@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -14,10 +15,9 @@ import (
 // web) provides, seen through the host's per-OS adapter: an OS event loop
 // hosting trays and windows. Its windows are already wrapped, so they present.
 type platformApp interface {
-	CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error)
+	CreateWindow(opts backend.WindowOptions) (backend.Window, error)
+	PollEvents(until time.Time, buf []backend.Event) []backend.Event
 	Wake()
-	Run() error
-	Quit()
 }
 
 // App pairs a platform application, which only does windowing, with the GPU
@@ -36,16 +36,30 @@ type App struct {
 
 var _ backend.Backend = (*App)(nil)
 
-// OpenWindow resolves opts against the host and opens the window.
-func (a *App) CreateWindow(
-	opts backend.WindowOptions,
-	handler backend.Handler,
-) (backend.Window, error) {
+// CreateWindow resolves opts against the host and creates the window, hidden.
+func (a *App) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
 	prepared, _, err := a.h.PrepareWindow(opts)
 	if err != nil {
 		return nil, err
 	}
-	return a.win.CreateWindow(prepared, handler)
+	return a.win.CreateWindow(prepared)
+}
+
+// PollEvents waits for the platform and returns the pending events of every
+// window, in OS order, appended to buf. See [backend.Backend.PollEvents].
+func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+	return a.win.PollEvents(until, buf)
+}
+
+// SetModalDelivery sets fn to receive the pending events immediately while an
+// OS modal loop (live resize, menu tracking) keeps PollEvents from returning,
+// so the windows keep drawing. fn runs on the thread that calls PollEvents.
+// Platforms without modal loops ignore it. It is not part of the
+// [backend.Backend] contract.
+func (a *App) SetModalDelivery(fn func([]backend.Event)) {
+	if s, ok := a.win.(interface{ SetModalDelivery(func([]backend.Event)) }); ok {
+		s.SetModalDelivery(fn)
+	}
 }
 
 // Start opens the platform application loop and the GPU driver. It is called
@@ -105,23 +119,17 @@ func (a *App) UploadTextures(uploads []backend.TextureUpload) error {
 	return a.up.UploadTextures(uploads)
 }
 
-// Wake interrupts the event loop so queued work runs.
+// Wake makes a waiting PollEvents return. It is safe from any goroutine.
 func (a *App) Wake() { a.win.Wake() }
 
-// Quit asks the event loop to exit.
-func (a *App) Quit() { a.win.Quit() }
-
-// Run drives the event loop until Quit, then runs the teardown and closes the
-// GPU driver.
-func (a *App) Run() error {
-	return errors.Join(a.win.Run(), a.Close())
-}
-
-// Close runs the teardown, frees the swapchains still open and closes the GPU
-// driver, once. Run calls it when the loop ends; callers call it to release an
-// app whose loop never ran.
+// Close releases the platform application, runs the teardown, frees the
+// swapchains still open and closes the GPU driver, once. The caller calls it
+// when its loop ends, or to release an app whose loop never ran.
 func (a *App) Close() error {
 	a.once.Do(func() {
+		if c, ok := a.win.(interface{ Close() }); ok {
+			c.Close()
+		}
 		if a.teardown != nil {
 			a.teardown()
 		}

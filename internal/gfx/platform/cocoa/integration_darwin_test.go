@@ -19,10 +19,7 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
-
-		var visEvents []bool
-		var focusEvents []bool
+		defer app.Close()
 
 		mb := menu.New(
 			menu.Submenu("File",
@@ -38,9 +35,6 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 			Role:       backend.WindowRolePanel,
 			HideOnBlur: true,
 			AppMenu:    &mb,
-		}, backend.Handler{
-			OnVisibilityChange: func(v bool) { visEvents = append(visEvents, v) },
-			OnFocusChange:      func(f bool) { focusEvents = append(focusEvents, f) },
 		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
@@ -103,6 +97,18 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 			t.Fatal("unpinned HideOnBlur panel should hide on resign key")
 		}
 
+		var visEvents []bool
+		var focusEvents []bool
+		for _, ev := range app.events.take(nil) {
+			switch r := ev.Raw.(type) {
+			case *backend.RawVisibilityEvent:
+				visEvents = append(visEvents, r.Visible)
+			case *backend.RawFocusInEvent:
+				focusEvents = append(focusEvents, true)
+			case *backend.RawFocusOutEvent:
+				focusEvents = append(focusEvents, false)
+			}
+		}
 		if len(focusEvents) != 4 || !focusEvents[0] || focusEvents[1] || !focusEvents[2] || focusEvents[3] {
 			t.Fatalf("focusEvents = %v, want [true false true false]", focusEvents)
 		}

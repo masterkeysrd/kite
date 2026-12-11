@@ -41,14 +41,10 @@ func (w *Window) applySizeHints() {
 }
 
 // notifyFrameChanged tells the app something about the window's frame changed
-// that is not its size, such as its position or maximized state, by repeating
-// the current size. The app reads the new frame state when it handles it.
+// that is not its size, such as its position or maximized state. The app reads
+// the new frame state when it handles the event.
 func (w *Window) notifyFrameChanged() {
-	if w.handler.OnResize == nil {
-		return
-	}
-	width, height, scale := w.Size()
-	w.handler.OnResize(width, height, scale)
+	w.emit(&backend.RawWindowStateEvent{})
 }
 
 // sendToRoot sends a client message to the root window, where the window

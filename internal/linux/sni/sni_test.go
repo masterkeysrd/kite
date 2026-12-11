@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -519,6 +520,73 @@ func fakeOwnerBus(
 		_ = conn.Close()
 		_ = busConn.Close()
 		<-done
+	}
+}
+
+func ownerChangedSignal(name, oldOwner, newOwner string) dbus.Message {
+	e := dbus.NewEncoder()
+	e.WriteString(name)
+	e.WriteString(oldOwner)
+	e.WriteString(newOwner)
+	return dbus.Message{
+		Type:      dbus.TypeSignal,
+		Interface: dbus.Interface,
+		Member:    "NameOwnerChanged",
+		Signature: "sss",
+		Body:      e.Bytes(),
+	}
+}
+
+// TestSupportWatcherReportsTrayHostChanges checks that the watcher reports
+// every appearance and disappearance of the tray host in order, and nothing for
+// other bus names, repeated state or other signals.
+func TestSupportWatcherReportsTrayHostChanges(t *testing.T) {
+	tests := []struct {
+		name string
+		msgs []dbus.Message
+		want []bool
+	}{
+		{
+			"appears then disappears",
+			[]dbus.Message{
+				ownerChangedSignal(sniWatcherService, "", ":1.5"),
+				ownerChangedSignal(sniWatcherService, ":1.5", ""),
+			},
+			[]bool{true, false},
+		},
+		{
+			"other names are ignored",
+			[]dbus.Message{ownerChangedSignal("org.example.Other", "", ":1.6")},
+			nil,
+		},
+		{
+			"an unchanged state is not reported twice",
+			[]dbus.Message{
+				ownerChangedSignal(sniWatcherService, "", ":1.5"),
+				ownerChangedSignal(sniWatcherService, ":1.5", ":1.7"),
+			},
+			[]bool{true},
+		},
+		{
+			"other signals are ignored",
+			[]dbus.Message{{Type: dbus.TypeSignal, Interface: dbus.Interface, Member: "Other"}},
+			nil,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []bool
+			w := &SupportWatcher{onChange: func(present bool) { got = append(got, present) }}
+			for _, msg := range tc.msgs {
+				w.handleSignal(msg)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("reported %v, want %v", got, tc.want)
+			}
+			if wantPresent := len(tc.want) > 0 && tc.want[len(tc.want)-1]; w.Present() != wantPresent {
+				t.Fatalf("Present() = %v, want %v", w.Present(), wantPresent)
+			}
+		})
 	}
 }
 

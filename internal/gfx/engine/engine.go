@@ -536,6 +536,11 @@ func (e *Engine) RequestFrame() {
 	}
 }
 
+// FrameRequested reports whether a frame was requested and not yet stepped.
+func (e *Engine) FrameRequested() bool {
+	return !e.IsClosed() && e.requested.Load()
+}
+
 func (e *Engine) StepFrame() bool {
 	if e.IsClosed() || !e.requested.Swap(false) {
 		return false

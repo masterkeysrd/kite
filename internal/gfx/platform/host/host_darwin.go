@@ -16,16 +16,13 @@ type cocoaApp struct {
 	r *renderer
 }
 
-func (a *cocoaApp) CreateWindow(
-	opts backend.WindowOptions,
-	handler backend.Handler,
-) (backend.Window, error) {
-	pw, err := a.App.CreateWindow(opts, handler)
+func (a *cocoaApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	pw, err := a.App.CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}
 	w := &cocoaWindow{Window: pw, swapchain: a.r.newSwapchain()}
-	w.win = w
+	w.win, w.emit = w, pw.Emit
 	return w, nil
 }
 

@@ -1,6 +1,7 @@
 package host
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -105,6 +106,40 @@ func TestSwapchainFrameLifecycle(t *testing.T) {
 	}
 	if got := rec.Resizes(); len(got) != 2 || got[1].WidthPx != 240 {
 		t.Errorf("resizes after window resize = %+v, want a second 240px wide", got)
+	}
+}
+
+func TestSwapchainNumbersFramesAndReportsDone(t *testing.T) {
+	tests := []struct {
+		name     string
+		frames   int
+		wantDone []uint64
+	}{
+		{"one drawn frame", 1, []uint64{1}},
+		{"three drawn frames", 3, []uint64{1, 2, 3}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := new(gputest.Recorder)
+			w := newWrapped(newTestRenderer(rec), &sizedWindow{width: 10, height: 10, scale: 1})
+			var done []uint64
+			w.emit = func(raw backend.RawEvent) {
+				if r, ok := raw.(*backend.RawFrameEvent); ok {
+					done = append(done, r.Done)
+				}
+			}
+			for i := 1; i <= tc.frames; i++ {
+				if w.BeginFrame() == nil {
+					t.Fatalf("BeginFrame %d = nil", i)
+				}
+				if err := w.EndFrame(); err != nil {
+					t.Fatalf("EndFrame %d: %v", i, err)
+				}
+			}
+			if !slices.Equal(done, tc.wantDone) {
+				t.Fatalf("done = %v, want %v", done, tc.wantDone)
+			}
+		})
 	}
 }
 

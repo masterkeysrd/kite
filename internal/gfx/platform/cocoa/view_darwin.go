@@ -85,37 +85,33 @@ func registerView() error {
 	})
 	add(selWindowShouldClose, func(self objc.ID, _ objc.SEL, _ objc.ID) bool {
 		w := windows[self]
-		return w == nil || w.handler.OnCloseRequested == nil || w.handler.OnCloseRequested()
+		if w == nil {
+			return true
+		}
+		w.emit(&backend.RawCloseRequestEvent{})
+		return false
 	})
 	onNotification(selWindowWillClose, func(w *Window) {
 		w.closed.Store(true)
-		if w.visible.Swap(false) && w.handler.OnVisibilityChange != nil {
-			w.handler.OnVisibilityChange(false)
+		if w.visible.Swap(false) {
+			w.emit(&backend.RawVisibilityEvent{Visible: false})
 		}
 	})
 	onNotification(selWindowDidBecomeKey, func(w *Window) {
 		if !w.focused.Swap(true) {
 			w.input(&backend.RawFocusInEvent{})
-			if w.handler.OnFocusChange != nil {
-				w.handler.OnFocusChange(true)
-			}
 		}
-		if w.handler.OnInput != nil {
-			t := w.Theme()
-			if !w.lastThemeSet || !t.Equal(w.lastTheme) {
-				w.lastTheme = t
-				w.lastThemeSet = true
-				w.input(&backend.RawThemeEvent{Theme: t})
-			}
+		t := w.Theme()
+		if !w.lastThemeSet || !t.Equal(w.lastTheme) {
+			w.lastTheme = t
+			w.lastThemeSet = true
+			w.input(&backend.RawThemeEvent{Theme: t})
 		}
 	})
 	onNotification(selWindowDidResignKey, func(w *Window) {
 		w.pendingDrag = false
 		if w.focused.Swap(false) {
 			w.input(&backend.RawFocusOutEvent{})
-			if w.handler.OnFocusChange != nil {
-				w.handler.OnFocusChange(false)
-			}
 		}
 		if w.role == backend.WindowRolePanel && w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
 			w.Hide()
@@ -127,8 +123,8 @@ func registerView() error {
 	} {
 		onNotification(name, func(w *Window) {
 			w.resize()
-			if w.view.InLiveResize() && w.handler.OnFrame != nil {
-				w.handler.OnFrame()
+			if w.appOwner != nil && w.view.InLiveResize() {
+				w.appOwner.deliverModal()
 			}
 		})
 	}

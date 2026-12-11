@@ -35,6 +35,30 @@ func Available() bool {
 	return watcherPresent(conn)
 }
 
+// WatchSupport starts following the tray host on the D-Bus session bus.
+// onChange runs on the bus reader goroutine each time a StatusNotifierWatcher
+// appears or disappears and must not block. The watcher reports the current
+// state through [SupportWatcher.Present] right away.
+func WatchSupport(onChange func(present bool)) (*SupportWatcher, error) {
+	conn, err := dbus.DialSession()
+	if err != nil {
+		return nil, err
+	}
+	w := &SupportWatcher{conn: conn, onChange: onChange}
+	conn.SetSignalHandler(w.handleSignal)
+	err = conn.AddMatch(
+		"type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',"+
+			"arg0='"+sniWatcherService+"'",
+		dbus.DefaultCallTimeout,
+	)
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	w.present.Store(watcherPresent(conn))
+	return w, nil
+}
+
 func (it *Item) initDesktopTheme(env xdg.Env) {
 	_ = it.conn.AddMatch(xdg.PortalSettingsMatchRule, xdg.PortalQueryTimeout)
 

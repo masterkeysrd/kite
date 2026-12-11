@@ -1,9 +1,22 @@
 // Package backend defines the contracts between the GFX engine and a native
 // windowing backend: the [Backend] and [Window] interfaces a backend
-// implements, the [Handler] callbacks it drives, creation options
-// ([StartOptions], [WindowOptions]), and the optional capability interfaces a
-// window can implement (resize, whole-window fade, title bar, IME, menus, and
-// so on). Windows are created hidden; [Window.Show] makes them visible.
+// implements, the [Event] stream it feeds, creation options ([StartOptions],
+// [WindowOptions]), and the optional capability interfaces a window can
+// implement (resize, whole-window fade, title bar, IME, menus, and so on).
+// Windows are created hidden; [Window.Show] makes them visible.
+//
+// The app owns the main thread and runs the loop: it calls
+// [Backend.PollEvents], which waits for the OS, and gets everything that
+// happened to the windows since the last call: input, resizes, focus,
+// visibility, close requests, frame completion ([RawFrameEvent]), capability
+// changes and system changes such as tray support. Every [Event] carries the
+// [WindowID] of its window (zero for backend-wide events), and the events of
+// all windows arrive in the order the OS produced them. A close request is
+// only a request: the window stays open until the app calls [Window.Close].
+// [Backend.Wake] ends a wait early; it is the only method safe from any
+// goroutine, and every other Backend and Window method is called on the thread
+// that calls PollEvents.
+//
 // Everywhere in the package transparency is one scale: 0 (the zero value) is
 // fully visible and 1 is invisible.
 //
@@ -31,7 +44,8 @@
 // The package knows nothing about the DOM or styles: every type a backend
 // sees ([Color], [Cursor], [BlendMode], [CornerRadii], ...) is defined here.
 //
-// Call all window methods except Wake on the main UI thread, and keep that
-// thread through Run. The native implementations and the code that selects
-// one for the running OS live under internal/gfx/platform.
+// The app steps its windows' frames itself, between calls to PollEvents. The
+// native implementations and the code that selects one for the running OS
+// live under internal/gfx/platform; the skyglow subpackage is the native
+// backend.
 package backend

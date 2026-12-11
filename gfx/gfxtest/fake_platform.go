@@ -35,7 +35,6 @@ func NewFakePlatform() *FakePlatform {
 		wake:    make(chan struct{}, 1),
 		opened:  make(chan *FakeWindow, 64),
 		running: make(chan struct{}),
-		quit:    make(chan struct{}),
 	}}
 }
 
@@ -135,9 +134,6 @@ func (p *FakePlatform) Trays() []tray.Tray {
 	return append([]tray.Tray(nil), p.app.trays...)
 }
 
-// Quit ends the fake event loop as [gfx.App.Quit] would.
-func (p *FakePlatform) Quit() { p.app.Quit() }
-
 type fakeApp struct {
 	mu          sync.Mutex
 	windows     []*FakeWindow
@@ -155,8 +151,9 @@ type fakeApp struct {
 	opened        chan *FakeWindow
 	running       chan struct{}
 	runOnce       sync.Once
-	quit          chan struct{}
-	once          sync.Once
+
+	evMu    sync.Mutex
+	pending []backend.Event
 }
 
 var (
@@ -167,18 +164,21 @@ var (
 // Start accepts the options and does nothing: the fake has no OS to prepare.
 func (a *fakeApp) Start(backend.StartOptions) error { return nil }
 
-func (a *fakeApp) CreateWindow(
-	opts backend.WindowOptions,
-	handler backend.Handler,
-) (backend.Window, error) {
+func (a *fakeApp) send(id backend.WindowID, raw backend.RawEvent) {
+	a.evMu.Lock()
+	a.pending = append(a.pending, backend.Event{Window: id, Raw: raw})
+	a.evMu.Unlock()
+	a.Wake()
+}
+
+func (a *fakeApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
 	w := &FakeWindow{
-		id:      backend.NewWindowID(),
-		app:     a,
-		opts:    opts,
-		handler: handler,
-		width:   opts.Width,
-		height:  opts.Height,
-		title:   opts.Title,
+		id:     backend.NewWindowID(),
+		app:    a,
+		opts:   opts,
+		width:  opts.Width,
+		height: opts.Height,
+		title:  opts.Title,
 
 		resizable: opts.Resizable,
 		minW:      opts.MinWidth,
@@ -236,37 +236,42 @@ func (a *fakeApp) Wake() {
 	}
 }
 
-func (a *fakeApp) Quit() { a.once.Do(func() { close(a.quit) }) }
+const fakeMaxWait = 10 * time.Millisecond
 
-func (a *fakeApp) Run() error {
+// PollEvents returns the events the windows emitted since the last call. It
+// waits for an event, a Wake or until, but never longer than fakeMaxWait, so
+// the app loop keeps stepping frames like the platform tick it replaces.
+func (a *fakeApp) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
 	a.runOnce.Do(func() { close(a.running) })
-	tick := time.NewTicker(10 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		a.mu.Lock()
-		wins := append([]*FakeWindow(nil), a.windows...)
-		a.mu.Unlock()
-		for _, w := range wins {
-			if !w.closed.Load() && w.handler.OnFrame != nil {
-				w.handler.OnFrame()
-			}
-		}
+	a.evMu.Lock()
+	idle := len(a.pending) == 0
+	a.evMu.Unlock()
+	if wait := min(time.Until(until), fakeMaxWait); idle && !until.IsZero() && wait > 0 {
+		timer := time.NewTimer(wait)
 		select {
-		case <-a.quit:
-			return nil
 		case <-a.wake:
-		case <-tick.C:
+		case <-timer.C:
 		}
+		timer.Stop()
 	}
+	select {
+	case <-a.wake:
+	default:
+	}
+	a.evMu.Lock()
+	buf = append(buf, a.pending...)
+	clear(a.pending)
+	a.pending = a.pending[:0]
+	a.evMu.Unlock()
+	return buf
 }
 
 // FakeWindow is a window or panel opened on a [FakePlatform]. Its methods are
 // safe to call from any goroutine.
 type FakeWindow struct {
-	id      backend.WindowID
-	app     *fakeApp
-	opts    backend.WindowOptions
-	handler backend.Handler
+	id   backend.WindowID
+	app  *fakeApp
+	opts backend.WindowOptions
 
 	mu            sync.Mutex
 	title         string
@@ -278,7 +283,6 @@ type FakeWindow struct {
 	appMenu       menu.Menu
 	closed        atomic.Bool
 	appMenuHost   atomic.Bool
-	capsChanged   atomic.Pointer[func()]
 
 	resizable          bool
 	minW, minH         float32
@@ -527,10 +531,10 @@ func (w *FakeWindow) reportResize() {
 	w.mu.Lock()
 	width, height := w.width, w.height
 	w.mu.Unlock()
-	if w.handler.OnResize != nil {
-		w.handler.OnResize(width, height, 1)
-	}
+	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: 1})
 }
+
+func (w *FakeWindow) emit(raw backend.RawEvent) { w.app.send(w.id, raw) }
 
 // capsWindow reports fewer capabilities than the window implements, so tests
 // can see how the app copes with a backend that lacks them.
@@ -634,18 +638,15 @@ func (w *FakeWindow) Resize(width, height, scale float32) {
 	w.mu.Lock()
 	w.width, w.height = width, height
 	w.mu.Unlock()
-	if w.handler.OnResize != nil {
-		w.handler.OnResize(width, height, scale)
-	}
+	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 }
 
 // RequestClose asks the app to close the window as the OS close button would
-// and reports whether the app allowed it.
+// and reports whether the app closed it. The app answers while the event is
+// delivered, so the result is only meaningful once the app is running.
 func (w *FakeWindow) RequestClose() bool {
-	if w.handler.OnCloseRequested == nil {
-		return true
-	}
-	return w.handler.OnCloseRequested()
+	w.emit(&backend.RawCloseRequestEvent{})
+	return w.closed.Load()
 }
 
 func (w *FakeWindow) Size() (float32, float32, float32) {
@@ -661,7 +662,6 @@ func (w *FakeWindow) SetTitle(s string) {
 func (*FakeWindow) SetCursor(backend.Cursor)       {}
 func (*FakeWindow) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
 func (w *FakeWindow) Wake()                        { w.app.Wake() }
-func (*FakeWindow) Run(backend.Handler) error      { return nil }
 func (w *FakeWindow) Close()                       { w.closed.Store(true) }
 
 func (w *FakeWindow) Show() {
@@ -702,10 +702,7 @@ type fakeMenuWindow struct {
 	*FakeWindow
 }
 
-var (
-	_ backend.AppMenuHoster    = (*fakeMenuWindow)(nil)
-	_ backend.CapsChangeTarget = (*fakeMenuWindow)(nil)
-)
+var _ backend.AppMenuHoster = (*fakeMenuWindow)(nil)
 
 func (w *fakeMenuWindow) SetAppMenu(m menu.Menu) {
 	w.mu.Lock()
@@ -714,16 +711,6 @@ func (w *fakeMenuWindow) SetAppMenu(m menu.Menu) {
 }
 
 func (w *fakeMenuWindow) HasAppMenuHost() bool { return w.appMenuHost.Load() }
-
-// OnCapsChanged registers fn to run when [FakeWindow.SetAppMenuHost] changes
-// whether a host takes the application menu.
-func (w *fakeMenuWindow) OnCapsChanged(fn func()) {
-	if fn == nil {
-		w.capsChanged.Store(nil)
-		return
-	}
-	w.capsChanged.Store(&fn)
-}
 
 // SetAppMenuHost simulates the OS application menu host (such as KDE's Global
 // Menu registrar) appearing or disappearing while the window is open. The app
@@ -734,7 +721,5 @@ func (w *FakeWindow) SetAppMenuHost(present bool) {
 	if w.appMenuHost.Swap(present) == present {
 		return
 	}
-	if fn := w.capsChanged.Load(); fn != nil {
-		(*fn)()
-	}
+	w.emit(&backend.RawCapsChangeEvent{})
 }

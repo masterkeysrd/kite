@@ -198,6 +198,12 @@ func SharedApplication() Application {
 	return sharedApplication()
 }
 
+// SetDelegateID sets the application delegate to the Objective-C object
+// delegate. NSApplication does not retain it: the caller keeps it alive.
+func (a Application) SetDelegateID(delegate objc.ID) {
+	foundation.Send1(a.id, selSetDelegate, uintptr(delegate))
+}
+
 func (a Application) NextEvent(until foundation.Date) Event {
 	const anyEventMask = ^uintptr(0)
 	return Event{foundation.Send4(

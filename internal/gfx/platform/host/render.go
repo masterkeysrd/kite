@@ -129,6 +129,12 @@ type swapchain struct {
 	width, height int
 	scale         float32
 	closed        bool
+
+	// begun counts the frames handed out by BeginFrame, from 1; done is the
+	// highest frame that is on screen or dropped. emit reports done as a
+	// [backend.RawFrameEvent].
+	begun, done uint64
+	emit        func(backend.RawEvent)
 }
 
 func (r *renderer) newSwapchain() *swapchain { return &swapchain{r: r} }
@@ -164,7 +170,17 @@ func (c *swapchain) BeginFrame() backend.Surface {
 	width, height, scale := c.win.Size()
 	list.SetViewport(geom.Size{Width: width, Height: height}, scale)
 	c.active = list
+	c.begun++
 	return list
+}
+
+// finish marks the frame in flight as done, drawn or dropped, and tells the
+// app, which may then reuse the buffer and the texture regions the frame used.
+func (c *swapchain) finish() {
+	c.done = c.begun
+	if c.emit != nil {
+		c.emit(&backend.RawFrameEvent{Done: c.done})
+	}
 }
 
 // EndFrame draws the frame begun by BeginFrame, creating the swapchain on
@@ -175,6 +191,7 @@ func (c *swapchain) EndFrame() error {
 	if list == nil {
 		return errors.New("gfx: EndFrame without BeginFrame")
 	}
+	defer c.finish()
 	if err := c.ensure(); err != nil {
 		return err
 	}

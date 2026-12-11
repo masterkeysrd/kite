@@ -2,18 +2,18 @@ package host
 
 import (
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 type stubPlatform struct{}
 
-func (stubPlatform) CreateWindow(backend.WindowOptions, backend.Handler) (backend.Window, error) {
+func (stubPlatform) CreateWindow(backend.WindowOptions) (backend.Window, error) {
 	return nil, nil
 }
-func (stubPlatform) Wake()      {}
-func (stubPlatform) Run() error { return nil }
-func (stubPlatform) Quit()      {}
+func (stubPlatform) PollEvents(_ time.Time, buf []backend.Event) []backend.Event { return buf }
+func (stubPlatform) Wake()                                                       {}
 
 type trayPlatform struct {
 	stubPlatform

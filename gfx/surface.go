@@ -793,8 +793,19 @@ func (s *surface) applyLive(c liveChange) {
 		c.apply(win)
 		s.refreshFrame()
 		engine.RefreshWindowControls(s.eng)
-		s.notify()
+		s.notifyAfterPoll()
 	})
+}
+
+// notifyAfterPoll reports the state once the platform's answer to a
+// native call, such as the resize that follows entering fullscreen, has
+// been routed, so the change arrives as one event.
+func (s *surface) notifyAfterPoll() {
+	if s.app == nil || !s.app.running.Load() {
+		s.notify()
+		return
+	}
+	s.app.afterNextPoll(s.notify)
 }
 
 func (s *surface) sizeLimits() (minW, minH, maxW, maxH float32) {

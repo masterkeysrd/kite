@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
@@ -25,11 +24,15 @@ type waylandApp struct {
 	r *renderer
 }
 
-func (a *waylandApp) CreateWindow(
-	opts backend.WindowOptions,
-	handler backend.Handler,
-) (backend.Window, error) {
-	pw, err := a.App.CreateWindow(opts, handler)
+func (a *waylandApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	var pw *wayland.Window
+	var err error
+	if parent, ok := opts.Parent.(*waylandWindow); ok && parent != nil {
+		opts.Parent = nil
+		pw, err = a.App.CreatePopup(opts, parent.Window)
+	} else {
+		pw, err = a.App.CreateWindow(opts)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -38,23 +41,20 @@ func (a *waylandApp) CreateWindow(
 
 func wrapWayland(r *renderer, pw *wayland.Window) *waylandWindow {
 	w := &waylandWindow{Window: pw, swapchain: r.newSwapchain()}
-	w.win = w
+	w.win, w.emit = w, pw.Emit
 	return w
 }
 
 // waylandWindow is a Wayland window that presents. Embedding the concrete
-// window keeps every optional target interface it implements; the child
-// popup methods are redefined because the platform's versions return and take
-// platform windows.
+// window keeps every optional target interface it implements.
 type waylandWindow struct {
 	*wayland.Window
 	*swapchain
 }
 
 var (
-	_ backend.Window           = (*waylandWindow)(nil)
-	_ backend.ChildPopupTarget = (*waylandWindow)(nil)
-	_ backend.PopupPlacer      = (*waylandWindow)(nil)
+	_ backend.Window      = (*waylandWindow)(nil)
+	_ backend.PopupPlacer = (*waylandWindow)(nil)
 )
 
 // Close frees the swapchain, then closes the window.
@@ -63,38 +63,20 @@ func (w *waylandWindow) Close() {
 	w.Window.Close()
 }
 
-// OpenChildPopup opens a popup that shares this window's display connection
-// and presents like any other window.
-func (w *waylandWindow) OpenChildPopup(
-	opts backend.WindowOptions,
-	handler backend.Handler,
-) (backend.Window, error) {
-	pw, err := w.Window.OpenChildPopup(opts, handler)
-	if err != nil {
-		return nil, err
+// EndFrame submits the frame and tells the surface that the turn presented, so
+// its frame callback stays armed.
+func (w *waylandWindow) EndFrame() error {
+	err := w.swapchain.EndFrame()
+	if err == nil {
+		w.Window.FramePresented()
 	}
-	return wrapWayland(w.r, pw), nil
+	return err
 }
 
-// ShowRelativeToParent maps the popup relative to parent, which must be a
-// window opened by the same app.
-func (w *waylandWindow) ShowRelativeToParent(
-	parent backend.Window,
-	anchor geom.Rect,
-	width, height float32,
-	grab bool,
-) bool {
-	pw, ok := parent.(*waylandWindow)
-	if !ok || pw == nil {
-		return false
-	}
-	return w.Window.ShowRelativeToParent(pw.Window, anchor, width, height, grab)
-}
-
-// Capabilities adds the child popup support the platform window no longer
-// advertises itself.
+// Capabilities adds the popup placement the platform window does not
+// advertise itself.
 func (w *waylandWindow) Capabilities() backend.Caps {
-	return w.Window.Capabilities() | backend.CapChildPopups | backend.CapChildPopupWindow
+	return w.Window.Capabilities() | backend.CapChildPopupWindow
 }
 
 // x11App adapts [x11.App] to [platformApp], wrapping each window with a
@@ -104,16 +86,13 @@ type x11App struct {
 	r *renderer
 }
 
-func (a *x11App) CreateWindow(
-	opts backend.WindowOptions,
-	handler backend.Handler,
-) (backend.Window, error) {
-	pw, err := a.App.CreateWindow(opts, handler)
+func (a *x11App) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	pw, err := a.App.CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}
 	w := &x11Window{Window: pw, swapchain: a.r.newSwapchain()}
-	w.win = w
+	w.win, w.emit = w, pw.Emit
 	return w, nil
 }
 

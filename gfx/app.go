@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -35,13 +34,35 @@ type App struct {
 	panels  []*PanelHandle
 	trays   []*TrayHandle
 
-	running  atomic.Bool
-	quitOnce sync.Once
-	quitReq  chan struct{}
-	pAppMu   sync.Mutex
-	pApp     *host.App
-	popup    *popupmenu.Host
-	runErr   error
+	running atomic.Bool
+	quit    atomic.Bool
+	pAppMu  sync.Mutex
+	pApp    *host.App
+	poller  eventPoller
+	popup   *popupmenu.Host
+	runErr  error
+
+	evMu          sync.Mutex
+	routes        []*windowRoute
+	openWins      map[backend.WindowID]struct{}
+	trayCount     int
+	traySupported atomic.Bool
+
+	polling   atomic.Bool
+	schedMu   sync.Mutex
+	scheduled []func()
+	afterPoll []func()
+
+	stepping  []*windowRoute
+	wantFrame bool
+	lastStep  time.Time
+}
+
+// popupHost returns the popup menu host of the running app, or nil.
+func (a *App) popupHost() *popupmenu.Host {
+	a.pAppMu.Lock()
+	defer a.pAppMu.Unlock()
+	return a.popup
 }
 
 // sharedFonts returns the single FontRegistry shared by all windows, panels,
@@ -173,6 +194,16 @@ func (s popupServices) SyncTheme(win backend.Window, eng *Engine) {
 	syncWindowTheme(win, eng)
 }
 
+func (s popupServices) Handle(
+	id backend.WindowID,
+	events func(backend.RawEvent),
+	frame func() bool,
+) {
+	s.app.handle(id, events, frame)
+}
+
+func (s popupServices) Forget(id backend.WindowID) { s.app.forget(id) }
+
 // ResolvedConfig returns the app-level configuration after merging the
 // explicit [AppConfig] fields, the KITE_* environment variables and
 // auto-detection, with the source of each value and any warnings recorded so
@@ -212,7 +243,6 @@ func newApp(cfg AppConfig, h *host.Host) *App {
 		cfg:     cfg,
 		host:    h,
 		backend: h.Backend(),
-		quitReq: make(chan struct{}),
 	}
 }
 
@@ -334,13 +364,8 @@ func (a *App) AddTray(cfg TrayConfig) *TrayHandle {
 
 // Quit requests that the application event loop exit cleanly.
 func (a *App) Quit() {
-	a.quitOnce.Do(func() { close(a.quitReq) })
-	a.pAppMu.Lock()
-	pApp := a.pApp
-	a.pAppMu.Unlock()
-	if pApp != nil {
-		pApp.Quit()
-	}
+	a.quit.Store(true)
+	a.wake()
 }
 
 func (a *App) setErr(err error) {
@@ -378,6 +403,7 @@ func (a *App) Run(ctx context.Context) error {
 		return err
 	}
 
+	pApp.SetModalDelivery(a.deliverModal)
 	a.pAppMu.Lock()
 	a.pApp = pApp
 	a.popup = popupmenu.New(popupServices{a}, pApp)
@@ -431,6 +457,9 @@ func (a *App) Run(ctx context.Context) error {
 			_ = t.Close()
 		}
 	}
+	a.evMu.Lock()
+	a.trayCount = len(trays)
+	a.evMu.Unlock()
 	for _, th := range trays {
 		if err := th.open(pApp); err != nil {
 			return err
@@ -485,21 +514,13 @@ func (a *App) Run(ctx context.Context) error {
 		openedWins = append(openedWins, win)
 	}
 
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		select {
-		case <-ctx.Done():
-		case <-a.quitReq:
-		case <-done:
-			return
-		}
-		pApp.Quit()
-	}()
+	stop := context.AfterFunc(ctx, a.Quit)
+	defer stop()
 
-	runErr := pApp.Run()
+	a.loop(pApp)
+	closeErr := pApp.Close()
 	a.mu.Lock()
-	combined := errors.Join(runErr, a.runErr)
+	combined := errors.Join(closeErr, a.runErr)
 	a.mu.Unlock()
 	return combined
 }
@@ -518,88 +539,15 @@ func (a *App) openSurfaceWindow(
 		winOpts.AppMenu = &wrapped
 	}
 
-	var win backend.Window
-	var imeTarget backend.IMECaretSetter
-	var hasIME bool
-	var frameSync backend.FrameSyncTarget
-	var lastIMERect geom.Rect
-	var lastIMEActive bool
-
-	handler := backend.Handler{
-		OnInput: eng.HandleBackendInput,
-		OnResize: func(w, ht, scale float32) {
-			s.refreshFrame()
-			eng.Resize(w, ht, scale)
-			engine.RefreshWindowControls(eng)
-			s.notify()
-		},
-		OnVisibilityChange: eng.SetVisible,
-		OnCloseRequested:   onCloseReq,
-		OnFocusChange: func(focused bool) {
-			s.focused.Store(focused)
-			engine.SetWindowFocused(eng, focused)
-			s.refreshFrame()
-			s.notify()
-			if focused {
-				a.pAppMu.Lock()
-				popup := a.popup
-				a.pAppMu.Unlock()
-				if popup != nil {
-					popup.CloseIfParent(eng)
-				}
-				eng.CloseContextMenu()
-			} else {
-				eng.CloseContextMenu()
-				a.pAppMu.Lock()
-				popup := a.popup
-				a.pAppMu.Unlock()
-				if popup != nil {
-					popup.CloseNonActivatingIfParent(eng)
-				}
-			}
-		},
-		OnFrame: func() {
-			if eng.IsClosed() {
-				if frameSync != nil {
-					frameSync.SyncFrame(false)
-				}
-				if win != nil {
-					win.Close()
-				}
-				return
-			}
-			before := engine.PresentCount(eng)
-			eng.StepFrame()
-			s.checkAppMenuSlot()
-			if frameSync != nil {
-				frameSync.SyncFrame(engine.PresentCount(eng) != before)
-			}
-			if err := eng.Err(); err != nil {
-				a.setErr(err)
-				a.Quit()
-				return
-			}
-			if win != nil {
-				win.SetCursor(eng.HoveredCursor())
-				if hasIME {
-					rect, active := eng.IMECaretRect()
-					if active != lastIMEActive || (active && rect != lastIMERect) {
-						lastIMERect, lastIMEActive = rect, active
-						imeTarget.SetIMECaretRect(rect, active)
-					}
-				}
-			}
-		},
-	}
-
-	var err error
-	win, err = pApp.CreateWindow(winOpts, handler)
+	win, err := pApp.CreateWindow(winOpts)
 	if err != nil {
 		return nil, err
 	}
+	events := &windowEvents{app: a, s: s, eng: eng, win: win, onClose: onCloseReq}
+	events.ime, _ = win.(backend.IMECaretSetter)
+	a.handle(win.ID(), events.handle, events.frame)
+	a.trackWindow(win.ID())
 	s.setWindow(win)
-	imeTarget, hasIME = win.(backend.IMECaretSetter)
-	frameSync, _ = win.(backend.FrameSyncTarget)
 
 	eng.Bind(pApp, win)
 
@@ -671,7 +619,7 @@ func (a *App) wireSurfaceMenuTargets(win backend.Window, eng *Engine, wiring men
 	}
 
 	caps := eng.Caps()
-	canFloat := caps.Has(backend.CapScreenCoords) || caps.Has(backend.CapChildPopups)
+	canFloat := caps.Has(backend.CapScreenCoords) || caps.Has(backend.CapChildPopupWindow)
 	if !canFloat {
 		return
 	}

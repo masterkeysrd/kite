@@ -16,16 +16,13 @@ type win32App struct {
 	r *renderer
 }
 
-func (a *win32App) CreateWindow(
-	opts backend.WindowOptions,
-	handler backend.Handler,
-) (backend.Window, error) {
-	pw, err := a.App.CreateWindow(opts, handler)
+func (a *win32App) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	pw, err := a.App.CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}
 	w := &win32Window{Window: pw, swapchain: a.r.newSwapchain()}
-	w.win = w
+	w.win, w.emit = w, pw.Emit
 	return w, nil
 }
 

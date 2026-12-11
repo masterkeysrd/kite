@@ -25,7 +25,7 @@ func convertRawInput(raw backend.RawEvent) input.RawInput {
 	case *backend.RawFocusOutEvent:
 		return (*input.RawFocusOut)(r)
 	case *backend.RawResizeEvent:
-		return (*input.RawResize)(r)
+		return &input.RawResize{Width: r.Width, Height: r.Height}
 	case *backend.RawColorSchemeEvent:
 		return (*input.RawColorScheme)(r)
 	case *backend.RawThemeEvent:

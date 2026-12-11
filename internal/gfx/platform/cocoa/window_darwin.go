@@ -5,9 +5,7 @@ package cocoa
 import (
 	"errors"
 	"math"
-	"runtime"
 	"sync/atomic"
-	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -68,12 +66,11 @@ type Window struct {
 	glassView     appkit.GlassEffectView
 	layer         mtl.Layer
 	wakeEvent     appkit.Event
-	handler       backend.Handler
+	events        *eventBuf
 	cursor        backend.Cursor
 	batch         wakeBatch
 	closed        atomic.Bool
 	disposed      atomic.Bool
-	running       bool
 	cursorSet     bool
 	title         string
 	role          backend.WindowRole
@@ -96,7 +93,6 @@ type Window struct {
 	positioned     atomic.Bool
 	visible        atomic.Bool
 	focused        atomic.Bool
-	needFrame      atomic.Bool
 	appOwner       *App
 	menuBarCleanup func()
 	imeRect        geom.Rect
@@ -128,10 +124,6 @@ var (
 	_ backend.Dragger           = (*Window)(nil)
 	_ backend.TitleBarStyler    = (*Window)(nil)
 )
-
-func CreateWindow(opts backend.WindowOptions) (*Window, error) {
-	return openWindow(opts, nil)
-}
 
 func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 	if err := initialize(); err != nil {
@@ -168,6 +160,9 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 		transparent:   opts.Backdrop == theme.BackdropTransparent,
 		macosCfg:      opts.MacOS,
 		appOwner:      appOwner,
+	}
+	if appOwner != nil {
+		w.events = &appOwner.events
 	}
 	w.transparency = backend.ClampTransparency(opts.Transparency)
 	if appOwner == nil {
@@ -356,9 +351,7 @@ func (w *Window) resize() {
 		Width:  backingPixels(float64(width), float64(scale)),
 		Height: backingPixels(float64(height), float64(scale)),
 	})
-	if w.handler.OnResize != nil {
-		w.handler.OnResize(width, height, scale)
-	}
+	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 }
 
 func (w *Window) SetTitle(s string) {
@@ -448,10 +441,9 @@ func (w *Window) Show() {
 		w.native.MakeKeyAndOrderFront()
 		w.app.ActivateIgnoringOtherApps(true)
 	}
-	if !wasVisible && w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(true)
+	if !wasVisible {
+		w.emit(&backend.RawVisibilityEvent{Visible: true})
 	}
-	w.needFrame.Store(true)
 	w.Wake()
 }
 
@@ -461,8 +453,8 @@ func (w *Window) Hide() {
 	}
 	wasVisible := w.visible.Swap(false)
 	w.native.OrderOut()
-	if wasVisible && w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(false)
+	if wasVisible {
+		w.emit(&backend.RawVisibilityEvent{Visible: false})
 	}
 }
 
@@ -492,7 +484,6 @@ func (w *Window) SetSize(width, height float32) {
 		})
 	}
 	w.resize()
-	w.needFrame.Store(true)
 	w.Wake()
 }
 
@@ -942,7 +933,6 @@ func (w *Window) SetTitleBarStyle(s backend.TitleBarStyle) bool {
 	w.native.SetTitle(w.title)
 	w.titleBarStyle = s
 	w.syncWindowSurfaceOpacity()
-	w.needFrame.Store(true)
 	w.resize()
 	return true
 }
@@ -978,9 +968,21 @@ func (w *Window) syncWindowSurfaceOpacity() {
 	w.native.InvalidateShadow()
 }
 
-func (w *Window) input(raw backend.RawEvent) {
-	if w.handler.OnInput != nil {
-		w.handler.OnInput(raw)
+func (w *Window) input(raw backend.RawEvent) { w.emit(raw) }
+
+// Emit queues raw as an event of this window and wakes the app's PollEvents.
+// The window wrapper reports finished frames through it, possibly from a
+// goroutine other than the main thread.
+func (w *Window) Emit(raw backend.RawEvent) {
+	w.emit(raw)
+	if w.appOwner != nil {
+		w.appOwner.Wake()
+	}
+}
+
+func (w *Window) emit(raw backend.RawEvent) {
+	if w.events != nil {
+		w.events.send(w.id, raw)
 	}
 }
 
@@ -989,7 +991,6 @@ func (w *Window) Wake() {
 		return
 	}
 	if w.appOwner != nil {
-		w.needFrame.Store(true)
 		w.appOwner.Wake()
 		return
 	}
@@ -1014,16 +1015,10 @@ func (w *Window) Close() {
 		w.appOwner.Wake()
 		return
 	}
-	if !w.running {
-		if !w.native.IsNil() {
-			w.native.Close()
-		}
-		w.dispose()
-		return
-	}
 	if !w.native.IsNil() {
 		w.native.Close()
 	}
+	w.dispose()
 }
 
 func (w *Window) dispose() {
@@ -1064,83 +1059,6 @@ func (w *Window) dispose() {
 	w.effectView = appkit.VisualEffectView{}
 	w.glassView = appkit.GlassEffectView{}
 	w.layer = mtl.Layer{}
-}
-
-func (w *Window) Run(h backend.Handler) error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	if w.closed.Load() || w.running {
-		return errors.New("cocoa: window is closed or running")
-	}
-	if !foundation.IsMainThread() {
-		return errors.New("cocoa: Run requires the main thread")
-	}
-	w.running = true
-	w.handler = h
-	defer w.dispose()
-	func() {
-		defer foundation.NewAutoreleasePool().Drain()
-		w.app.FinishLaunching()
-		if w.visible.Load() {
-			if w.nonActivating {
-				w.native.OrderFront()
-			} else {
-				w.native.MakeKeyAndOrderFront()
-				w.app.ActivateIgnoringOtherApps(true)
-			}
-			if !w.visible.Swap(true) && w.handler.OnVisibilityChange != nil {
-				w.handler.OnVisibilityChange(true)
-			}
-		}
-		w.resize()
-	}()
-	w.Wake()
-	for !w.closed.Load() {
-		w.iteration()
-	}
-	return nil
-}
-
-func (w *Window) iteration() {
-	defer foundation.NewAutoreleasePool().Drain()
-	past := foundation.DistantPast()
-	until := past
-	sleeping := w.batch.beginSleep()
-	if sleeping {
-		until = foundation.DistantFuture()
-	}
-	hadEvent := false
-	for !w.closed.Load() {
-		nativeEvent := w.app.NextEvent(until)
-		if sleeping {
-			w.batch.endSleep()
-			sleeping = false
-		}
-		if nativeEvent.IsNil() {
-			break
-		}
-		hadEvent = true
-		w.app.SendEvent(nativeEvent)
-		until = past
-	}
-	if sleeping {
-		w.batch.endSleep()
-	}
-	appkit.DrainMainQueue()
-	if w.closed.Load() {
-		return
-	}
-	if hadEvent {
-		w.app.UpdateWindows()
-	}
-	w.batch.consume()
-	if w.handler.OnFrame != nil {
-		start := time.Now()
-		w.handler.OnFrame()
-		if w.batch.pending.Load() {
-			time.Sleep(time.Until(start.Add(time.Second / 120)))
-		}
-	}
 }
 
 // noContentLimit is the content size NSWindow treats as unbounded.

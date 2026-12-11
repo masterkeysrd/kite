@@ -31,8 +31,6 @@ type recordingFrameSync struct {
 	results []bool
 }
 
-var _ backend.FrameSyncTarget = (*recordingFrameSync)(nil)
-
 func (r *recordingFrameSync) SyncFrame(presented bool) {
 	r.results = append(r.results, presented)
 }

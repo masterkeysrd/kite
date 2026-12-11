@@ -3,6 +3,7 @@ package backend
 import (
 	"image"
 	"sync/atomic"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -109,6 +110,10 @@ const (
 )
 
 type WindowOptions struct {
+	// Parent is the window a popup belongs to. It is nil for top-level
+	// windows and panels; a backend that places popups relative to their
+	// parent (Wayland) needs it at creation.
+	Parent              Window
 	CanvasID            string
 	Title               string
 	Width, Height       float32
@@ -152,15 +157,6 @@ func DefaultWindowOptions() WindowOptions {
 	}
 }
 
-type Handler struct {
-	OnResize           func(width, height, scaleFactor float32)
-	OnInput            func(RawEvent)
-	OnFrame            func()
-	OnCloseRequested   func() bool
-	OnVisibilityChange func(visible bool)
-	OnFocusChange      func(focused bool)
-}
-
 // WindowID identifies a window within one backend: assigned at creation by
 // [NewWindowID], never zero, never reused while the process lives.
 type WindowID uint64
@@ -181,12 +177,10 @@ type Window interface {
 	SetCursor(Cursor)
 	ColorScheme() event.ColorScheme
 	Wake()
-	Run(Handler) error
 	// BeginFrame returns the surface for the next frame, owned by the backend
 	// (pooled; see [Surface]). It returns nil when the window should not draw
 	// now: minimized, hidden, waiting for vsync, or every buffer still in
-	// flight. The frame signal ([Handler.OnFrame]) fires again when it can
-	// draw again.
+	// flight. A [RawFrameEvent] follows when it can draw again.
 	BeginFrame() Surface
 	// EndFrame submits the frame begun by the last non-nil BeginFrame and may
 	// return before it is on screen (the backend may draw it on another
@@ -219,17 +213,6 @@ type AppMenuHoster interface {
 	HasAppMenuHost() bool
 }
 
-// CapsChangeTarget is an optional interface implemented by native windows
-// whose [Caps] can change while the window is open, for example when the
-// desktop's Global Menu registrar starts or stops. The window calls the
-// registered function after its capabilities changed; shared code then reads
-// them again. This keeps the change free of any OS check.
-type CapsChangeTarget interface {
-	// OnCapsChanged registers fn, replacing any earlier one. fn may run on any
-	// goroutine and must not block.
-	OnCapsChanged(fn func())
-}
-
 // ContextMenuTarget is an optional interface implemented by native windows that
 // can display a native OS popup context menu at logical window coordinates.
 // It returns true if the OS displayed the menu, or false to fall back to Kite's
@@ -260,27 +243,14 @@ type ScreenMapper interface {
 	ShowAtScreen(pos geom.Point)
 }
 
-// FrameSyncTarget is an optional interface implemented by native windows (such
-// as Wayland) that arm a compositor frame callback before Handler.OnFrame.
-// Hosts call SyncFrame after stepping the engine so uncommitted callbacks can
-// be released immediately when OnFrame did not submit a frame.
-type FrameSyncTarget interface {
-	SyncFrame(presented bool)
-}
-
-// ChildPopupTarget is an optional interface implemented by native windows (such
-// as Wayland surfaces) that cannot expose global screen coordinates but can
-// host child popup windows anchored relative to a parent window's client area
-// (e.g. Wayland xdg_popup + xdg_positioner).
-type ChildPopupTarget interface {
-	OpenChildPopup(opts WindowOptions, handler Handler) (Window, error)
-}
-
-// ChildPopupWindow is an optional interface implemented by popup windows
-// created via [ChildPopupTarget.OpenChildPopup] to position and map the popup
-// relative to parent's logical client area.
+// PopupPlacer is an optional interface implemented by native windows (such as
+// Wayland surfaces) that cannot expose global screen coordinates but can host
+// child popup windows anchored relative to a parent window's client area (e.g.
+// Wayland xdg_popup + xdg_positioner). A popup is a [WindowRolePanel] window
+// created with [WindowOptions.Parent] set; ShowRelativeToParent then positions
+// and maps it relative to that parent's logical client area.
 type PopupPlacer interface {
-	ShowRelativeToParent(parent Window, anchor geom.Rect, width, height float32, grab bool) bool
+	ShowRelativeToParent(anchor geom.Rect, width, height float32, grab bool) bool
 }
 
 // Themer is an optional interface implemented by native windows that sync
@@ -518,12 +488,16 @@ type TrayService interface {
 // windows on the same platform thread. A backend that can have system tray
 // items also implements [TrayService].
 //
+// The app owns the thread and calls [Backend.PollEvents] in a loop. Wake is
+// safe from any goroutine; every other Backend and Window method is called on
+// the thread that calls PollEvents.
+//
 // Drawing is split between the backend and its windows: textures are shared by
 // every window and uploaded through the backend, each window draws its own
 // frames through [Window.BeginFrame] and [Window.EndFrame].
 type Backend interface {
 	// Start prepares the backend with the app's intent. It is called once,
-	// before windows are created and before Run.
+	// before windows are created and before the first PollEvents.
 	Start(StartOptions) error
 	// UploadTextures applies pixel updates to the texture pages shared by
 	// all windows. An upload affects only frames begun after it; frames
@@ -534,9 +508,17 @@ type Backend interface {
 	// must copy.
 	UploadTextures(uploads []TextureUpload) error
 	// CreateWindow creates a native window, hidden. The app shows it, usually
-	// after its first frame.
-	CreateWindow(opts WindowOptions, handler Handler) (Window, error)
+	// after its first frame. Its events are returned by [Backend.PollEvents].
+	CreateWindow(opts WindowOptions) (Window, error)
+	// PollEvents waits until an OS event arrives, until passes, or Wake is
+	// called, then returns the pending events appended to buf, in the order
+	// the OS produced them and tagged with their window. The zero until never
+	// waits. Consecutive resizes and pointer moves of one window may be
+	// coalesced; events of different kinds are never reordered.
+	PollEvents(until time.Time, buf []Event) []Event
+	// Wake makes a waiting PollEvents return early, or the next one return at
+	// once if none is waiting. It is safe from any goroutine, never blocks,
+	// coalesces repeated calls into one native post and does nothing after
+	// the backend is closed.
 	Wake()
-	Run() error
-	Quit()
 }

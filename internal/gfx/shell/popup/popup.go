@@ -33,14 +33,21 @@ const (
 )
 
 // Services is what a [Host] needs from the app that owns it: shared
-// resources for new popup engines and the way to sync the theme for a new
-// popup window.
+// resources for new popup engines, the way to sync the theme for a new popup
+// window, and the routing of a popup window's events from the backend's event
+// stream.
 type Services interface {
 	Traits() backend.Traits
 	Fonts() *text.FontRegistry
 	Atlas() *gpu.Atlas
 	Textures() engine.Uploader
 	SyncTheme(win backend.Window, eng *engine.Engine)
+	// Handle makes the app pass the events of window id to events, and step
+	// its frames through frame (which reports whether another frame is wanted
+	// right away), on the goroutine that runs the app loop, until Forget.
+	Handle(id backend.WindowID, events func(backend.RawEvent), frame func() bool)
+	// Forget stops routing the events of window id.
+	Forget(id backend.WindowID)
 }
 
 // popupLevel is one reusable OS popup window with its own engine.
@@ -104,7 +111,7 @@ func (h *Host) Show(
 	var kind popupKind
 	if _, ok := parentWin.(backend.ScreenMapper); ok {
 		kind = popupScreen
-	} else if parentEng.Caps().Has(backend.CapChildPopups) {
+	} else if parentEng.Caps().Has(backend.CapChildPopupWindow) {
 		kind = popupChild
 	} else {
 		return false
@@ -417,7 +424,7 @@ func (s *popupSurface) showChild(anchor geom.Rect, w, h, scale float32) bool {
 		return false
 	}
 	lvl.eng.Resize(w, h, scale)
-	if !cpw.ShowRelativeToParent(s.anchorWindow(), anchor, w, h, s.depth == 0) {
+	if !cpw.ShowRelativeToParent(anchor, w, h, s.depth == 0) {
 		return false
 	}
 	lvl.open.Store(true)
@@ -535,6 +542,7 @@ func (h *Host) ensureLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		h.mu.Unlock()
 		lvl.eng.SetWaker(nil)
 		lvl.eng.Close()
+		h.svc.Forget(lvl.win.ID())
 		lvl.win.Close()
 		return nil, errPopupHostClosed
 	}
@@ -585,62 +593,80 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 
 	lvl := &popupLevel{depth: depth, eng: eng}
 	var win backend.Window
-	handler := backend.Handler{
-		OnInput:  eng.HandleBackendInput,
-		OnResize: eng.Resize,
-		OnFocusChange: func(focused bool) {
-			lvl.focused.Store(focused)
-			if !focused && lvl.open.Load() && p.kind != popupChild {
-				h.scheduleBlurCheck()
-			}
-		},
-		OnVisibilityChange: func(visible bool) {
-			eng.SetVisible(visible)
-			if visible {
-				return
-			}
-			if p.kind != popupChild {
-				lvl.open.Store(false)
-				return
-			}
-			if lvl.open.CompareAndSwap(true, false) {
-				lvl.focused.Store(false)
-				h.dismissLevel(depth)
-			}
-		},
-		OnFrame: func() {
-			if eng.IsClosed() {
-				if fs, ok := win.(backend.FrameSyncTarget); ok {
-					fs.SyncFrame(false)
-				}
-				return
-			}
-			before := engine.PresentCount(eng)
-			eng.StepFrame()
-			if fs, ok := win.(backend.FrameSyncTarget); ok {
-				fs.SyncFrame(engine.PresentCount(eng) != before)
-			}
+	focusChanged := func(focused bool) {
+		lvl.focused.Store(focused)
+		if !focused && lvl.open.Load() && p.kind != popupChild {
+			h.scheduleBlurCheck()
+		}
+	}
+	visibilityChanged := func(visible bool) {
+		eng.SetVisible(visible)
+		if visible || (win != nil && win.Visible()) {
+			return
+		}
+		if p.kind != popupChild {
+			lvl.open.Store(false)
+			return
+		}
+		if lvl.open.CompareAndSwap(true, false) {
+			lvl.focused.Store(false)
+			h.dismissLevel(depth)
+		}
+	}
+	frame := func() bool {
+		if eng.IsClosed() {
+			return false
+		}
+		eng.StepFrame()
+		if win != nil {
+			win.SetCursor(eng.HoveredCursor())
+		}
+		return eng.FrameRequested()
+	}
+	handle := func(raw backend.RawEvent) {
+		switch r := raw.(type) {
+		case *backend.RawFrameEvent:
+		case *backend.RawResizeEvent:
+			eng.Resize(r.Width, r.Height, r.Scale)
+		case *backend.RawVisibilityEvent:
+			visibilityChanged(r.Visible)
+		case *backend.RawFocusInEvent:
+			eng.HandleBackendInput(raw)
+			focusChanged(true)
+		case *backend.RawFocusOutEvent:
+			eng.HandleBackendInput(raw)
+			focusChanged(false)
+		case *backend.RawCloseRequestEvent:
 			if win != nil {
-				win.SetCursor(eng.HoveredCursor())
+				win.Close()
 			}
-		},
+		default:
+			eng.HandleBackendInput(raw)
+		}
 	}
 
-	var err error
 	if p.kind == popupChild {
-		cpt, ok := p.parentWin.(backend.ChildPopupTarget)
-		if !ok {
+		parent := p.parentWin
+		if depth > 0 {
+			h.mu.Lock()
+			prev := h.cachedLevel(p, depth-1)
+			h.mu.Unlock()
+			if prev != nil {
+				parent = prev.win
+			}
+		}
+		if _, ok := parent.(backend.PopupPlacer); !ok {
 			eng.Close()
 			return nil, errors.New("gfx: parent window does not support child popups")
 		}
-		win, err = cpt.OpenChildPopup(winOpts, handler)
-	} else {
-		win, err = h.pApp.CreateWindow(winOpts, handler)
+		winOpts.Parent = parent
 	}
+	win, err := h.pApp.CreateWindow(winOpts)
 	if err != nil {
 		eng.Close()
 		return nil, err
 	}
+	h.svc.Handle(win.ID(), handle, frame)
 	eng.Bind(h.svc.Textures(), win)
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
@@ -696,6 +722,7 @@ func (h *Host) Cleanup() {
 	}
 	for _, lvl := range all {
 		if lvl.win != nil {
+			h.svc.Forget(lvl.win.ID())
 			lvl.win.Close()
 		}
 	}

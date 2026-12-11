@@ -51,7 +51,7 @@ func hasElementTag(root dom.Node, tag string) bool {
 type mockPlatformWindow struct {
 	mu             sync.Mutex
 	opts           backend.WindowOptions
-	handler        backend.Handler
+	events         *mockEvents
 	width          float32
 	height         float32
 	scale          float32
@@ -102,7 +102,7 @@ func (w *mockPlatformWindow) Wake() {
 	default:
 	}
 }
-func (w *mockPlatformWindow) Run(backend.Handler) error { return nil }
+func (w *mockPlatformWindow) emit(raw backend.RawEvent) { w.events.Send(w.id, raw) }
 func (w *mockPlatformWindow) BeginFrame() backend.Surface {
 	if w.list == nil {
 		w.list = backend.NewDisplayList()
@@ -140,10 +140,9 @@ func (w *mockPlatformWindow) Show() {
 	w.mu.Lock()
 	changed := !w.visible
 	w.visible = true
-	h := w.handler.OnVisibilityChange
 	w.mu.Unlock()
-	if changed && h != nil {
-		h(true)
+	if changed {
+		w.emit(&backend.RawVisibilityEvent{Visible: true})
 	}
 	w.Wake()
 }
@@ -151,10 +150,9 @@ func (w *mockPlatformWindow) Hide() {
 	w.mu.Lock()
 	changed := w.visible
 	w.visible = false
-	h := w.handler.OnVisibilityChange
 	w.mu.Unlock()
-	if changed && h != nil {
-		h(false)
+	if changed {
+		w.emit(&backend.RawVisibilityEvent{Visible: false})
 	}
 	w.Wake()
 }
@@ -202,15 +200,36 @@ type mockPlatformApp struct {
 	hasAppMenuHost bool
 	wakeCh         chan struct{}
 	actions        chan func()
-	quit           atomic.Bool
 	ready          chan struct{}
+	readyOnce      sync.Once
 	trayFactory    func() tray.Tray
+	events         *mockEvents
 }
 
 var (
 	_ backend.Backend     = (*mockPlatformApp)(nil)
 	_ backend.TrayService = (*mockPlatformApp)(nil)
 )
+
+type mockEvents struct {
+	mu      sync.Mutex
+	pending []backend.Event
+}
+
+func (q *mockEvents) Send(id backend.WindowID, raw backend.RawEvent) {
+	q.mu.Lock()
+	q.pending = append(q.pending, backend.Event{Window: id, Raw: raw})
+	q.mu.Unlock()
+}
+
+func (q *mockEvents) take(buf []backend.Event) []backend.Event {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	buf = append(buf, q.pending...)
+	clear(q.pending)
+	q.pending = q.pending[:0]
+	return buf
+}
 
 func (a *mockPlatformApp) Start(backend.StartOptions) error { return nil }
 
@@ -221,16 +240,17 @@ func newMockPlatformApp() *mockPlatformApp {
 		wakeCh:  make(chan struct{}, 16),
 		actions: make(chan func(), 64),
 		ready:   make(chan struct{}),
+		events:  &mockEvents{},
 	}
 }
 
-func (a *mockPlatformApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (a *mockPlatformApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
 	a.mu.Lock()
 	hasHost := a.hasAppMenuHost
 	a.mu.Unlock()
 	w := &mockPlatformWindow{
 		opts:           opts,
-		handler:        handler,
+		events:         a.events,
 		width:          opts.Width,
 		height:         opts.Height,
 		scale:          1,
@@ -272,41 +292,27 @@ func (a *mockPlatformApp) post(fn func()) {
 	a.Wake()
 }
 
-func (a *mockPlatformApp) Run() error {
-	close(a.ready)
-	for !a.quit.Load() {
-		// Drain posted test actions on the loop thread.
-		for {
-			select {
-			case fn := <-a.actions:
-				fn()
-			default:
-				goto drained
-			}
+func (a *mockPlatformApp) PollEvents(
+	until time.Time,
+	buf []backend.Event,
+) []backend.Event {
+	a.readyOnce.Do(func() { close(a.ready) })
+	for {
+		select {
+		case fn := <-a.actions:
+			fn()
+			continue
+		default:
 		}
-	drained:
-		a.mu.Lock()
-		wins := append([]*mockPlatformWindow(nil), a.windows...)
-		a.mu.Unlock()
-		for _, w := range wins {
-			if !w.closed.Load() && w.handler.OnFrame != nil {
-				w.handler.OnFrame()
-			}
-		}
-		if a.quit.Load() {
-			break
-		}
+		break
+	}
+	if wait := min(time.Until(until), 10*time.Millisecond); !until.IsZero() && wait > 0 {
 		select {
 		case <-a.wakeCh:
-		case <-time.After(10 * time.Millisecond):
+		case <-time.After(wait):
 		}
 	}
-	return nil
-}
-
-func (a *mockPlatformApp) Quit() {
-	a.quit.Store(true)
-	a.Wake()
+	return a.events.take(buf)
 }
 
 // flushMacros returns once every macro posted to win's engine before the call

@@ -397,12 +397,6 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
 			appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, cur))
 		}
 	}
-
-	if cc, ok := win.(backend.CapsChangeTarget); ok {
-		cc.OnCapsChanged(func() {
-			eng.PostMacro(func() { refreshAppMenuHost(win, eng, wiring) })
-		})
-	}
 }
 
 // refreshAppMenuHost reads again whether the OS can host the window's
@@ -511,6 +505,7 @@ func wireWindowControlsTargets(
 		h.OnClose = func() {
 			if onCloseReq == nil || onCloseReq() {
 				win.Close()
+				eng.Close()
 			}
 		}
 		if rp, ok := win.(backend.Reporter); ok {

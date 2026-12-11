@@ -315,7 +315,7 @@ type Window struct {
 	xkb                *xkb.State
 	app                *App
 	appMenu            *dbusmenu.AppMenu
-	handler            backend.Handler
+	events             *eventBuf
 	netWMWindowOpacity uintptr
 	argbVisual         bool
 	colormap           uintptr
@@ -334,14 +334,12 @@ type Window struct {
 	focused            bool
 	visible            atomic.Bool
 	pinned             atomic.Bool
-	needFrame          atomic.Bool
 	cursor             backend.Cursor
 	cursorSet          bool
 	cursors            map[backend.Cursor]uintptr
 	theme              theme.Theme
 	colorScheme        event.ColorScheme
 	appMenuRegistrar   *dbusmenu.RegistrarWatcher
-	capsChanged        atomic.Pointer[func()]
 	// menuRegistered reports that the exported menu is registered with the
 	// current Global Menu registrar. Only the window's thread touches it.
 	menuRegistered bool
@@ -351,7 +349,6 @@ type Window struct {
 	seeThrough atomic.Bool
 	winID      backend.WindowID
 	mu         sync.Mutex
-	running    bool
 	disposed   bool
 }
 
@@ -373,25 +370,10 @@ func (w *Window) HasAppMenuHost() bool {
 	return w.appMenuRegistrar.Present()
 }
 
-// OnCapsChanged registers fn to run when the Global Menu registrar appears or
-// disappears, which changes [backend.CapAppMenu].
-func (w *Window) OnCapsChanged(fn func()) {
-	if fn == nil {
-		w.capsChanged.Store(nil)
-		return
-	}
-	w.capsChanged.Store(&fn)
-}
-
+// notifyCapsChanged reports that the Global Menu registrar appeared or
+// disappeared, which changes [backend.CapAppMenu].
 func (w *Window) notifyCapsChanged() {
-	if fn := w.capsChanged.Load(); fn != nil {
-		(*fn)()
-	}
-}
-
-// OpenWindow opens a native X11 window.
-func CreateWindow(opts backend.WindowOptions) (*Window, error) {
-	return openWindow(opts)
+	w.emit(&backend.RawCapsChangeEvent{})
 }
 
 func openWindow(opts backend.WindowOptions) (*Window, error) {
@@ -947,7 +929,6 @@ func (w *Window) handlePropertyNotify(ev *xEvent) {
 	fullscreen := stateContains(states, w.netWMStateFullscreen)
 	if maximized != w.maximized || minimized != w.minimized || fullscreen != w.fullscreen {
 		w.maximized, w.minimized, w.fullscreen = maximized, minimized, fullscreen
-		w.needFrame.Store(true)
 		w.notifyFrameChanged()
 	}
 }
@@ -968,7 +949,6 @@ func (w *Window) Show() {
 			xlib.mapRaised(w.display, w.window)
 			xlib.flush(w.display)
 		}
-		w.needFrame.Store(true)
 		w.Wake()
 		return
 	}
@@ -982,11 +962,8 @@ func (w *Window) Show() {
 		xlib.flush(w.display)
 		w.mapped = true
 	}
-	w.needFrame.Store(true)
 	w.Wake()
-	if w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(true)
-	}
+	w.emit(&backend.RawVisibilityEvent{Visible: true})
 }
 
 // Hide unmaps the window and notifies OnVisibilityChange.
@@ -1002,12 +979,10 @@ func (w *Window) Hide() {
 		xlib.flush(w.display)
 		w.mapped = false
 	}
-	if wasFocused && w.handler.OnFocusChange != nil {
-		w.handler.OnFocusChange(false)
+	if wasFocused {
+		w.emit(&backend.RawFocusOutEvent{})
 	}
-	if w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(false)
-	}
+	w.emit(&backend.RawVisibilityEvent{Visible: false})
 }
 
 // Visible reports whether the window or panel is currently shown.
@@ -1072,11 +1047,10 @@ func (w *Window) SetSize(width, height float32) {
 		}
 		xlib.flush(w.display)
 	}
-	if changed && w.handler.OnResize != nil {
+	if changed {
 		rw, rh, rs := w.Size()
-		w.handler.OnResize(rw, rh, rs)
+		w.emit(&backend.RawResizeEvent{Width: rw, Height: rh, Scale: rs})
 	}
-	w.needFrame.Store(true)
 	w.Wake()
 }
 
@@ -1209,7 +1183,7 @@ func (w *Window) Close() {
 	w.mu.Lock()
 	waker := w.waker
 	app := w.app
-	shouldDispose := (app == nil || app.quit.Load()) && !w.running && !w.disposed
+	shouldDispose := (app == nil || app.quit.Load()) && !w.disposed
 	if shouldDispose {
 		w.disposed = true
 	}
@@ -1227,7 +1201,6 @@ func (w *Window) Close() {
 
 func (w *Window) dispose() {
 	if w.appMenuRegistrar != nil {
-		w.capsChanged.Store(nil)
 		_ = w.appMenuRegistrar.Close()
 		w.appMenuRegistrar = nil
 	}
@@ -1266,92 +1239,15 @@ func (w *Window) dispose() {
 	}
 }
 
-// Run maps the X11 window (unless Hidden) and runs the event and frame loop until Close is called.
-func (w *Window) Run(handler backend.Handler) error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	w.mu.Lock()
-	if w.closed.Load() || w.running || w.disposed {
-		w.mu.Unlock()
-		return errors.New("x11: window is closed or running")
-	}
-	w.running = true
-	w.mu.Unlock()
-	w.handler = handler
-	defer func() {
-		w.mu.Lock()
-		w.running = false
-		w.mu.Unlock()
-	}()
-
-	if w.visible.Load() && !w.mapped {
-		w.applyNetWMState()
-		xlib.mapWindow(w.display, w.window)
-		xlib.flush(w.display)
-		w.mapped = true
-	}
-
-	if w.handler.OnResize != nil {
-		width, height, scale := w.Size()
-		w.handler.OnResize(width, height, scale)
-	}
-	if w.visible.Load() {
-		w.needFrame.Store(true)
-	}
-
-	for !w.closed.Load() {
-		for !w.closed.Load() && xlib.pending(w.display) > 0 {
-			var ev xEvent
-			xlib.nextEvent(w.display, &ev)
-			w.handleEvent(&ev)
-		}
-		if w.closed.Load() {
-			break
-		}
-		if w.needFrame.Swap(false) || w.waker.Pending() {
-			w.waker.Drain()
-			if w.visible.Load() && w.handler.OnFrame != nil {
-				start := time.Now()
-				w.handler.OnFrame()
-				xlib.flush(w.display)
-				if w.waker.Pending() {
-					time.Sleep(time.Until(start.Add(time.Second / 120)))
-				}
-			}
-			continue
-		}
-		xlib.flush(w.display)
-		if xlib.pending(w.display) > 0 || w.waker.Pending() {
-			continue
-		}
-		fds := []unix.PollFd{
-			{Fd: int32(w.connFD), Events: unix.POLLIN},
-			{Fd: int32(w.waker.FD()), Events: unix.POLLIN},
-		}
-		if _, err := wake.Poll(fds, -1); err != nil {
-			return err
-		}
-		if fds[1].Revents&unix.POLLIN != 0 {
-			w.waker.Drain()
-			w.needFrame.Store(true)
-		}
-	}
-	return nil
-}
-
 func (w *Window) handleEvent(ev *xEvent) {
 	switch ev.typ() {
 	case evExpose:
-		w.needFrame.Store(true)
 	case evConfigureNotify:
 		ce := (*xConfigureEvent)(unsafe.Pointer(ev))
 		if ce.Width > 0 && ce.Height > 0 && (ce.Width != w.physW || ce.Height != w.physH) {
 			w.physW, w.physH = ce.Width, ce.Height
-			if w.handler.OnResize != nil {
-				width, height, scale := w.Size()
-				w.handler.OnResize(width, height, scale)
-			}
-			w.needFrame.Store(true)
+			width, height, scale := w.Size()
+			w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 		} else if ce.X != w.cfgX || ce.Y != w.cfgY {
 			w.notifyFrameChanged()
 		}
@@ -1361,28 +1257,19 @@ func (w *Window) handleEvent(ev *xEvent) {
 	case evClientMessage:
 		cm := (*xClientMessageEvent)(unsafe.Pointer(ev))
 		if w.wmDelete != 0 && uintptr(cm.Data[0]) == w.wmDelete {
-			if w.handler.OnCloseRequested == nil || w.handler.OnCloseRequested() {
-				w.closed.Store(true)
-			}
+			w.emit(&backend.RawCloseRequestEvent{})
 		}
 	case evFocusIn:
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
 			w.focused = true
 			w.emit(&backend.RawFocusInEvent{})
-			if w.handler.OnFocusChange != nil {
-				w.handler.OnFocusChange(true)
-			}
 		}
 	case evFocusOut:
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
-			wasFocused := w.focused
 			w.focused = false
 			w.emit(&backend.RawFocusOutEvent{})
-			if (wasFocused || w.visible.Load()) && w.handler.OnFocusChange != nil {
-				w.handler.OnFocusChange(false)
-			}
 			if w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
 				w.Hide()
 			}
@@ -1439,9 +1326,17 @@ func (w *Window) translateKeyEvent(ke *xKeyEvent) key.Key {
 	return xkb.TranslateKeysym(sym, "", xkb.ModifiersFromX11State(ke.State))
 }
 
+// Emit queues raw as an event of this window and wakes the app's PollEvents.
+// The window wrapper reports finished frames through it, possibly from a
+// goroutine other than the one that polls.
+func (w *Window) Emit(raw backend.RawEvent) {
+	w.emit(raw)
+	w.Wake()
+}
+
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.handler.OnInput != nil {
-		w.handler.OnInput(raw)
+	if w.events != nil {
+		w.events.send(w.winID, raw)
 	}
 }
 
@@ -1489,16 +1384,34 @@ func cGoString(p *byte) string {
 // App owns a shared X11 event loop capable of hosting multiple X11 windows
 // and StatusNotifierItem system trays on the same platform thread.
 type App struct {
-	opts  backend.StartOptions
-	env   backend.Environment
-	waker *wake.Waker
+	opts   backend.StartOptions
+	env    backend.Environment
+	waker  *wake.Waker
+	events eventBuf
 
-	mu      sync.Mutex
-	windows []*Window
-	trays   []*sni.Item
-	pending []func()
-	running bool
-	quit    atomic.Bool
+	mu        sync.Mutex
+	windows   []*Window
+	trays     []*sni.Item
+	trayWatch *sni.SupportWatcher
+	pending   []func()
+	started   bool
+	quit      atomic.Bool
+	lost      atomic.Bool
+}
+
+// watchTray reports tray host changes as [backend.RawTraySupportEvent]s. A
+// session without a bus has nothing to watch.
+func (a *App) watchTray() {
+	w, err := sni.WatchSupport(func(present bool) {
+		a.events.send(0, &backend.RawTraySupportEvent{Supported: present})
+		a.Wake()
+	})
+	if err != nil {
+		return
+	}
+	a.mu.Lock()
+	a.trayWatch = w
+	a.mu.Unlock()
 }
 
 // OpenApp initializes a multi-surface X11 application loop.
@@ -1517,8 +1430,9 @@ func OpenApp(opts backend.StartOptions, env backend.Environment) (*App, error) {
 	}, nil
 }
 
-// OpenWindow creates a new X11 window hosted by this App's event loop.
-func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+// CreateWindow creates a hidden X11 window hosted by this App's event loop;
+// its events are returned by [App.PollEvents].
+func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}
@@ -1532,18 +1446,15 @@ func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) 
 	if w.appMenu != nil {
 		w.appMenu.SetDispatcher(a.post)
 	}
-	w.handler = handler
+	w.events = &a.events
 	if w.visible.Load() && !w.mapped {
 		w.applyNetWMState()
 		xlib.mapWindow(w.display, w.window)
 		xlib.flush(w.display)
 		w.mapped = true
-		w.needFrame.Store(true)
 	}
-	if w.handler.OnResize != nil {
-		width, height, scale := w.Size()
-		w.handler.OnResize(width, height, scale)
-	}
+	width, height, scale := w.Size()
+	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 
 	a.mu.Lock()
 	if a.quit.Load() {
@@ -1622,7 +1533,10 @@ func (a *App) drainPending() {
 	}
 }
 
-// Wake wakes the application event loop from any goroutine.
+// Wake makes a waiting [App.PollEvents] return, or the next one return at
+// once, by writing the wake eventfd. Only the call that sets the pending flag
+// writes, so repeated calls coalesce; PollEvents clears the flag when it
+// returns. It is safe from any goroutine and does nothing after Close.
 func (a *App) Wake() {
 	if a.quit.Load() || a.waker == nil {
 		return
@@ -1630,21 +1544,14 @@ func (a *App) Wake() {
 	a.waker.Wake()
 }
 
-// Quit stops the application event loop and wakes it if blocked in Poll.
-func (a *App) Quit() {
+// Close stops the application: it closes the trays and the tray watcher and
+// the wake eventfd. The windows themselves are closed by their owner
+// afterwards. It is safe to call more than once.
+func (a *App) Close() {
 	if a.quit.Swap(true) {
 		return
 	}
-	a.mu.Lock()
-	running := a.running
-	waker := a.waker
-	a.mu.Unlock()
-	if waker != nil {
-		waker.Wake()
-	}
-	if !running {
-		a.cleanup()
-	}
+	a.cleanup()
 }
 
 func (a *App) cleanup() {
@@ -1653,9 +1560,12 @@ func (a *App) cleanup() {
 	a.windows = nil
 	trays := a.trays
 	a.trays = nil
+	watch := a.trayWatch
+	a.trayWatch = nil
 	a.pending = nil
 	a.mu.Unlock()
 
+	_ = watch.Close()
 	for _, t := range trays {
 		_ = t.Close()
 	}
@@ -1694,131 +1604,99 @@ func (a *App) activeWindows() (alive []*Window, lastClosed bool) {
 	return out, closedAny && len(alive) == 0 && len(a.trays) == 0
 }
 
-// Run runs the multiplexed X11 and tray event loop until Quit is called.
-func (a *App) Run() error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
-	a.mu.Lock()
-	if a.running || a.quit.Load() {
-		a.mu.Unlock()
-		return errors.New("x11: app is already running or closed")
+// PollEvents waits with poll(2) on the display connection of every window and
+// on the wake eventfds, until an X event arrives, Wake is called or until
+// passes (the zero until does not wait), then handles every pending X event,
+// runs the actions posted from tray and menu goroutines, prunes closed windows
+// and returns the events the handlers translated.
+func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+	if a.quit.Load() {
+		return a.events.take(buf)
 	}
-	a.running = true
+	a.mu.Lock()
+	first := !a.started
+	a.started = true
 	a.mu.Unlock()
+	if first {
+		a.watchTray()
+	}
 
-	defer func() {
-		a.mu.Lock()
-		a.running = false
-		a.mu.Unlock()
-		a.cleanup()
-	}()
+	a.drainPending()
+	windows, _ := a.activeWindows()
+	a.pump(windows)
+	if err := a.wait(windows, until); err != nil {
+		if !a.lost.Swap(true) {
+			a.events.send(0, &backend.RawDisplayLostEvent{})
+		}
+		return a.events.take(buf)
+	}
+	a.pump(windows)
+	return a.events.take(buf)
+}
 
+// pump handles every X event already read from the connections and runs the
+// posted actions.
+func (a *App) pump(windows []*Window) {
+	for _, w := range windows {
+		for !w.closed.Load() && w.display != 0 && xlib.pending(w.display) > 0 {
+			var ev xEvent
+			xlib.nextEvent(w.display, &ev)
+			w.handleEvent(&ev)
+		}
+	}
+	a.drainPending()
+}
+
+// wait flushes the displays and polls the connections and wake eventfds until
+// until. It does not wait when something is already ready.
+func (a *App) wait(windows []*Window, until time.Time) error {
 	type pollWin struct {
 		w        *Window
 		connIdx  int
 		wakerIdx int
 	}
-
-	for !a.quit.Load() {
-		a.drainPending()
-		if a.quit.Load() {
+	fds := []unix.PollFd{{Fd: int32(a.waker.FD()), Events: unix.POLLIN}}
+	var polled []pollWin
+	ready := !a.events.empty() || a.hasPending() || a.quit.Load()
+	for _, w := range windows {
+		if w.closed.Load() {
+			ready = true
 			break
 		}
-
-		windows, lastClosed := a.activeWindows()
-		if lastClosed {
-			a.quit.Store(true)
+		if w.display == 0 {
+			continue
+		}
+		xlib.flush(w.display)
+		if xlib.pending(w.display) > 0 || w.waker.Pending() {
+			ready = true
 			break
 		}
-		didWork := false
+		connIdx := len(fds)
+		fds = append(fds, unix.PollFd{Fd: int32(w.connFD), Events: unix.POLLIN})
+		wakerIdx := len(fds)
+		fds = append(fds, unix.PollFd{Fd: int32(w.waker.FD()), Events: unix.POLLIN})
+		polled = append(polled, pollWin{w: w, connIdx: connIdx, wakerIdx: wakerIdx})
+	}
 
-		for _, w := range windows {
-			if w.closed.Load() {
-				continue
-			}
-			for !w.closed.Load() && xlib.pending(w.display) > 0 {
-				var ev xEvent
-				xlib.nextEvent(w.display, &ev)
-				w.handleEvent(&ev)
-				didWork = true
-			}
-			if w.closed.Load() {
-				continue
-			}
-			if w.needFrame.Swap(false) || w.waker.Pending() {
-				w.waker.Drain()
-				if w.handler.OnFrame != nil {
-					start := time.Now()
-					w.handler.OnFrame()
-					if w.visible.Load() {
-						xlib.flush(w.display)
-					}
-					if w.waker.Pending() {
-						time.Sleep(time.Until(start.Add(time.Second / 120)))
-					}
-					didWork = true
-				}
+	var timeout time.Duration
+	if !ready && !until.IsZero() {
+		timeout = max(0, time.Until(until))
+	}
+	if _, err := wake.Poll(fds, timeout); err != nil {
+		return err
+	}
+	if fds[0].Revents&unix.POLLIN != 0 {
+		a.waker.Drain()
+	}
+	for _, pw := range polled {
+		if fds[pw.connIdx].Revents&(unix.POLLERR|unix.POLLHUP) != 0 {
+			pw.w.closed.Store(true)
+			if !a.lost.Swap(true) {
+				a.events.send(0, &backend.RawDisplayLostEvent{})
 			}
 		}
-
-		if didWork || a.hasPending() || a.quit.Load() {
-			continue
-		}
-
-		fds := []unix.PollFd{
-			{Fd: int32(a.waker.FD()), Events: unix.POLLIN},
-		}
-		var polled []pollWin
-		needImmediate := false
-
-		for _, w := range windows {
-			// A window closed during this pass is left out of the poll set;
-			// go back to the top so a last-window close ends the loop instead
-			// of blocking in Poll.
-			if w.closed.Load() {
-				needImmediate = true
-				break
-			}
-			if w.display == 0 {
-				continue
-			}
-			xlib.flush(w.display)
-			if xlib.pending(w.display) > 0 || w.needFrame.Load() || w.waker.Pending() {
-				needImmediate = true
-				break
-			}
-			connIdx := len(fds)
-			fds = append(fds, unix.PollFd{Fd: int32(w.connFD), Events: unix.POLLIN})
-			wakerIdx := len(fds)
-			fds = append(fds, unix.PollFd{Fd: int32(w.waker.FD()), Events: unix.POLLIN})
-			polled = append(polled, pollWin{
-				w:        w,
-				connIdx:  connIdx,
-				wakerIdx: wakerIdx,
-			})
-		}
-
-		if needImmediate || a.hasPending() || a.quit.Load() {
-			continue
-		}
-
-		if _, err := wake.Poll(fds, -1); err != nil {
-			return err
-		}
-		if fds[0].Revents&unix.POLLIN != 0 {
-			a.waker.Drain()
-		}
-		for _, pw := range polled {
-			w := pw.w
-			rev := fds[pw.connIdx].Revents
-			if rev&(unix.POLLERR|unix.POLLHUP) != 0 {
-				w.closed.Store(true)
-			}
-			if fds[pw.wakerIdx].Revents&unix.POLLIN != 0 {
-				w.waker.Drain()
-				w.needFrame.Store(true)
-			}
+		if fds[pw.wakerIdx].Revents&unix.POLLIN != 0 {
+			pw.w.waker.Drain()
 		}
 	}
 	return nil

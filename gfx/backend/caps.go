@@ -22,11 +22,8 @@ const (
 	CapPanel
 	// CapScreenCoords reports [ScreenMapper] support.
 	CapScreenCoords
-	// CapFrameSync reports [FrameSyncTarget] support.
-	CapFrameSync
-	// CapChildPopups reports [ChildPopupTarget] support.
-	CapChildPopups
-	// CapChildPopupWindow reports [PopupPlacer] support.
+	// CapChildPopupWindow reports [PopupPlacer] support: popups created with
+	// [WindowOptions.Parent] are placed relative to their parent.
 	CapChildPopupWindow
 	// CapTheme reports that the window reports the OS theme ([Reporter]).
 	CapTheme
@@ -65,7 +62,7 @@ const (
 
 var capNames = [...]string{
 	"IME", "AppMenu", "ContextMenu", "WindowMenu", "Panel", "ScreenCoords",
-	"FrameSync", "ChildPopups", "ChildPopupWindow", "Theme", "Backdrop",
+	"ChildPopupWindow", "Theme", "Backdrop",
 	"Opacity", "TitleBar", "WindowControls", "OverlayControls",
 	"HitTestRegions", "WindowSize", "WindowPosition", "Display",
 	"AlwaysOnTop", "Fullscreen", "WindowState", "Activation",
@@ -127,12 +124,6 @@ func assertedCaps(w any) Caps {
 	}
 	if _, ok := w.(ScreenMapper); ok {
 		c |= CapScreenCoords
-	}
-	if _, ok := w.(FrameSyncTarget); ok {
-		c |= CapFrameSync
-	}
-	if _, ok := w.(ChildPopupTarget); ok {
-		c |= CapChildPopups
 	}
 	if _, ok := w.(PopupPlacer); ok {
 		c |= CapChildPopupWindow

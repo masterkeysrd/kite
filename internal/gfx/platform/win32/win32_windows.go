@@ -37,7 +37,6 @@ var (
 	procDestroyWindow                 = user32.NewProc("DestroyWindow")
 	procDefWindowProcW                = user32.NewProc("DefWindowProcW")
 	procShowWindow                    = user32.NewProc("ShowWindow")
-	procUpdateWindow                  = user32.NewProc("UpdateWindow")
 	procSetWindowTextW                = user32.NewProc("SetWindowTextW")
 	procSetWindowPos                  = user32.NewProc("SetWindowPos")
 	procGetClientRect                 = user32.NewProc("GetClientRect")
@@ -50,11 +49,12 @@ var (
 	procSetCursor                     = user32.NewProc("SetCursor")
 	procGetKeyState                   = user32.NewProc("GetKeyState")
 	procPeekMessageW                  = user32.NewProc("PeekMessageW")
-	procGetMessageW                   = user32.NewProc("GetMessageW")
 	procTranslateMessage              = user32.NewProc("TranslateMessage")
 	procDispatchMessageW              = user32.NewProc("DispatchMessageW")
 	procPostMessageW                  = user32.NewProc("PostMessageW")
-	procPostQuitMessage               = user32.NewProc("PostQuitMessage")
+	procMsgWaitForMultipleObjectsEx   = user32.NewProc("MsgWaitForMultipleObjectsEx")
+	procSetTimer                      = user32.NewProc("SetTimer")
+	procKillTimer                     = user32.NewProc("KillTimer")
 	procBeginPaint                    = user32.NewProc("BeginPaint")
 	procEndPaint                      = user32.NewProc("EndPaint")
 	procSetCapture                    = user32.NewProc("SetCapture")
@@ -84,7 +84,6 @@ var (
 
 	procDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
 	procDwmGetWindowAttribute = dwmapi.NewProc("DwmGetWindowAttribute")
-	procDwmFlush              = dwmapi.NewProc("DwmFlush")
 
 	procDwmExtendFrameIntoClientArea = dwmapi.NewProc("DwmExtendFrameIntoClientArea")
 	procIsZoomed                     = user32.NewProc("IsZoomed")
@@ -197,12 +196,14 @@ const (
 	wmKillFocus                   = 0x0008
 	wmPaint                       = 0x000F
 	wmClose                       = 0x0010
+	wmQueryEndSession             = 0x0011
 	wmQuit                        = 0x0012
 	wmEraseBkgnd                  = 0x0014
 	wmSettingChange               = 0x001A
 	wmSetCursor                   = 0x0020
 	wmMouseActivate               = 0x0021
 	wmGetMinMaxInfo               = 0x0024
+	wmEndSession                  = 0x0016
 	wmNCCreate                    = 0x0081
 	wmNCCalcSize                  = 0x0083
 	wmNCHitTest                   = 0x0084
@@ -219,6 +220,7 @@ const (
 	wmIMEEndComposition           = 0x010E
 	wmIMEComposition              = 0x010F
 	wmSysCommand                  = 0x0112
+	wmTimer                       = 0x0113
 	wmMouseMove                   = 0x0200
 	wmLButtonDown                 = 0x0201
 	wmLButtonUp                   = 0x0202
@@ -228,6 +230,8 @@ const (
 	wmMButtonUp                   = 0x0208
 	wmMouseWheel                  = 0x020A
 	wmMouseHWheel                 = 0x020E
+	wmEnterMenuLoop               = 0x0211
+	wmExitMenuLoop                = 0x0212
 	wmCaptureChanged              = 0x0215
 	wmEnterSizeMove               = 0x0231
 	wmExitSizeMove                = 0x0232
@@ -236,8 +240,14 @@ const (
 	wmDwmColorizationColorChanged = 0x0320
 	wmApp                         = 0x8000
 	wmKiteWake                    = wmApp + 1
-	wmAppQuit                     = wmApp + 2
 	wmWindowClose                 = wmApp + 3
+
+	modalTimerID       = 1
+	modalTimerInterval = 8
+
+	qsAllInput          = 0x04FF
+	mwmoInputAvailable  = 0x0004
+	maxWaitMilliseconds = 1<<31 - 1
 
 	mouseBitLeft   uint8 = 1 << 0
 	mouseBitMiddle uint8 = 1 << 1
@@ -461,13 +471,12 @@ type Window struct {
 
 	scheme      atomic.Uint32
 	wakePending atomic.Bool
-	running     atomic.Bool
 	closed      atomic.Bool
 	destroyed   atomic.Bool
 	visible     atomic.Bool
 	pinned      atomic.Bool
 
-	handler          backend.Handler
+	events           *eventBuf
 	app              *App
 	inPopupMenu      bool
 	hcursor          uintptr
@@ -1313,20 +1322,11 @@ func (w *Window) Close() {
 	w.closed.Store(true)
 	if w.app != nil && !w.app.quit.Load() {
 		if windows.GetCurrentThreadId() == w.app.threadID {
-			w.app.removeWindow(w)
-			if w.hwnd != 0 {
-				_, _, _ = procShowWindow.Call(w.hwnd, swHide)
-			}
+			w.app.handleWindowClosed(w)
 			return
 		}
 		if w.hwnd != 0 {
 			_, _, _ = procPostMessageW.Call(w.hwnd, wmWindowClose, 0, 0)
-		}
-		return
-	}
-	if w.running.Load() {
-		if w.hwnd != 0 {
-			_, _, _ = procPostMessageW.Call(w.hwnd, wmKiteWake, 0, 0)
 		}
 		return
 	}
@@ -1347,90 +1347,53 @@ func (w *Window) destroyWindow() {
 	_, _, _ = procDestroyWindow.Call(hwnd)
 }
 
-func (w *Window) Run(handler backend.Handler) error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
-	if w.closed.Load() || w.destroyed.Load() || !w.running.CompareAndSwap(false, true) {
-		return errors.New("win32: window is closed or already running")
+// Emit queues raw as an event of this window and wakes the app's PollEvents.
+// The window wrapper reports finished frames through it, possibly from a
+// goroutine other than the one that polls.
+func (w *Window) Emit(raw backend.RawEvent) {
+	w.emit(raw)
+	if app := w.app; app != nil {
+		app.Wake()
 	}
-	defer w.running.Store(false)
-
-	w.handler = handler
-	if w.visible.Load() {
-		showCmd := uintptr(swShow)
-		if w.nonActivating {
-			showCmd = swShowNoActivate
-		}
-		_, _, _ = procShowWindow.Call(w.hwnd, showCmd)
-		_, _, _ = procUpdateWindow.Call(w.hwnd)
-		wasVisible := w.visible.Swap(true)
-		if !wasVisible {
-			w.notifyVisibility(true)
-		}
-		w.needFrame = true
-	}
-	w.notifyResize()
-
-	var m msg
-	for !w.closed.Load() {
-		for !w.closed.Load() {
-			r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, pmRemove)
-			if r == 0 {
-				break
-			}
-			if m.message == wmQuit {
-				w.closed.Store(true)
-				break
-			}
-			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
-		}
-		if w.closed.Load() {
-			break
-		}
-		if w.needFrame {
-			w.needFrame = false
-			w.renderFrame()
-		}
-		if w.closed.Load() {
-			break
-		}
-		if !w.needFrame {
-			r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-			if int32(r) <= 0 {
-				w.closed.Store(true)
-				break
-			}
-			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
-		}
-	}
-	return nil
 }
 
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.handler.OnInput != nil {
-		w.handler.OnInput(raw)
+	if w.events != nil {
+		w.events.send(w.winID, raw)
+	}
+}
+
+func (w *Window) sendQuitRequest() {
+	if app := w.app; app != nil {
+		app.events.send(0, &backend.RawQuitRequestEvent{})
+		app.Wake()
 	}
 }
 
 func (w *Window) notifyResize() {
-	if w.handler.OnResize != nil {
-		width, height, scale := w.Size()
-		w.handler.OnResize(width, height, scale)
-	}
+	width, height, scale := w.Size()
+	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 }
 
 func (w *Window) notifyVisibility(visible bool) {
-	if w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(visible)
+	w.emit(&backend.RawVisibilityEvent{Visible: visible})
+}
+
+func (w *Window) deliverModal() {
+	if app := w.app; app != nil && !w.closed.Load() {
+		app.deliverModal()
 	}
 }
 
-func (w *Window) renderFrame() {
-	if w.handler.OnFrame != nil && !w.closed.Load() {
-		w.handler.OnFrame()
+func (w *Window) startModalTimer() {
+	if w.hwnd != 0 {
+		_, _, _ = procSetTimer.Call(w.hwnd, modalTimerID, modalTimerInterval, 0)
+	}
+}
+
+func (w *Window) stopModalTimer() {
+	if w.hwnd != 0 {
+		_, _, _ = procKillTimer.Call(w.hwnd, modalTimerID)
 	}
 }
 
@@ -1546,20 +1509,44 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.needFrame = true
 		if w.inSizeMove {
 			w.needFrame = false
-			w.renderFrame()
+			w.deliverModal()
 		}
 		return 0
 
 	case wmEnterSizeMove:
 		w.inSizeMove = true
-		if w.handler.OnFocusChange != nil {
-			w.handler.OnFocusChange(true)
-		}
+		w.emit(&backend.RawFocusInEvent{})
+		w.startModalTimer()
 		return 0
 
 	case wmExitSizeMove:
 		w.inSizeMove = false
+		w.stopModalTimer()
 		w.needFrame = true
+		return 0
+
+	case wmEnterMenuLoop:
+		w.startModalTimer()
+
+	case wmExitMenuLoop:
+		w.stopModalTimer()
+		w.needFrame = true
+
+	case wmTimer:
+		if wParam == modalTimerID {
+			w.deliverModal()
+			return 0
+		}
+
+	case wmQueryEndSession:
+		w.sendQuitRequest()
+		return 1
+
+	case wmEndSession:
+		if wParam != 0 {
+			w.sendQuitRequest()
+			w.deliverModal()
+		}
 		return 0
 
 	case wmGetMinMaxInfo:
@@ -1586,7 +1573,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		_, _, _ = procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 		if w.inSizeMove {
 			w.needFrame = false
-			w.renderFrame()
+			w.deliverModal()
 		} else {
 			w.needFrame = true
 		}
@@ -1814,18 +1801,12 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 
 	case wmSetFocus:
 		w.emit(&backend.RawFocusInEvent{})
-		if w.handler.OnFocusChange != nil {
-			w.handler.OnFocusChange(true)
-		}
 		return 0
 
 	case wmKillFocus:
 		w.surrogate.reset()
 		w.pressedButtons = 0
 		w.emit(&backend.RawFocusOutEvent{})
-		if w.handler.OnFocusChange != nil {
-			w.handler.OnFocusChange(false)
-		}
 		return 0
 
 	case wmWindowClose:
@@ -1836,15 +1817,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		return 0
 
 	case wmClose:
-		if w.handler.OnCloseRequested != nil && !w.handler.OnCloseRequested() {
-			return 0
-		}
-		if w.app != nil {
-			w.app.handleWindowClosed(w)
-			return 0
-		}
-		w.closed.Store(true)
-		_, _, _ = procPostQuitMessage.Call(0)
+		w.emit(&backend.RawCloseRequestEvent{})
 		return 0
 	}
 
@@ -2506,7 +2479,10 @@ type App struct {
 	threadID    uint32
 	wakePending atomic.Bool
 	quit        atomic.Bool
-	running     atomic.Bool
+	events      eventBuf
+
+	modalMu sync.Mutex
+	modal   func([]backend.Event)
 
 	mu      sync.Mutex
 	windows []*Window
@@ -2515,10 +2491,8 @@ type App struct {
 
 // OpenApp initializes a multi-surface Win32 application loop.
 func OpenApp(opts backend.StartOptions) (*App, error) {
-	runtime.LockOSThread()
 	enableDPIAwareness()
 	if err := registerWindowClass(); err != nil {
-		runtime.UnlockOSThread()
 		return nil, err
 	}
 
@@ -2534,7 +2508,6 @@ func OpenApp(opts backend.StartOptions) (*App, error) {
 		0,
 	)
 	if hwnd == 0 {
-		runtime.UnlockOSThread()
 		return nil, fmt.Errorf("win32: CreateWindowExW app: %w", createErr)
 	}
 
@@ -2549,7 +2522,9 @@ func OpenApp(opts backend.StartOptions) (*App, error) {
 	return a, nil
 }
 
-func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+// CreateWindow creates a hidden window; its events are returned by
+// [App.PollEvents].
+func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("win32: app is closed")
 	}
@@ -2557,7 +2532,7 @@ func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) 
 	if err != nil {
 		return nil, err
 	}
-	w.handler = handler
+	w.events = &a.events
 	w.app = a
 
 	a.mu.Lock()
@@ -2598,97 +2573,108 @@ func (a *App) Wake() {
 	}
 }
 
-func (a *App) Quit() {
-	a.quit.Store(true)
-	if a.appHwnd != 0 {
-		_, _, _ = procPostMessageW.Call(a.appHwnd, wmAppQuit, 0, 0)
+// SetModalDelivery sets fn to receive the pending events immediately while an
+// OS modal loop (window move or resize, menu tracking) keeps PollEvents from
+// returning, so the windows keep drawing. A timer on the window wakes the
+// modal loop while it runs. fn runs on the thread that calls PollEvents. It is
+// not part of the [backend.Backend] contract.
+func (a *App) SetModalDelivery(fn func([]backend.Event)) {
+	a.modalMu.Lock()
+	a.modal = fn
+	a.modalMu.Unlock()
+}
+
+// deliverModal hands the pending events to the modal delivery hook, if any.
+func (a *App) deliverModal() {
+	a.modalMu.Lock()
+	fn := a.modal
+	a.modalMu.Unlock()
+	if fn == nil {
+		return
+	}
+	if evs := a.events.take(nil); len(evs) > 0 {
+		fn(evs)
 	}
 }
 
-func dwmFlush() bool {
-	if procDwmFlush.Find() == nil {
-		hr, _, _ := procDwmFlush.Call()
-		if int32(hr) == 0 {
+// PollEvents waits with MsgWaitForMultipleObjectsEx until a message arrives,
+// a Wake posts its message or until passes (the zero until does not wait),
+// then dispatches every queued message, which translates the window events,
+// and returns them.
+func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+	if a.quit.Load() {
+		return a.events.take(buf)
+	}
+	if !a.events.empty() || a.anyNeedFrame() {
+		until = time.Time{}
+	}
+	_, _, _ = procMsgWaitForMultipleObjectsEx.Call(
+		0, 0, uintptr(waitMilliseconds(until)), qsAllInput, mwmoInputAvailable,
+	)
+	a.pump()
+	a.clearNeedFrame()
+	return a.events.take(buf)
+}
+
+// waitMilliseconds converts until into a wait timeout, rounded up so the wait
+// never ends before the deadline.
+func waitMilliseconds(until time.Time) int64 {
+	if until.IsZero() {
+		return 0
+	}
+	d := time.Until(until)
+	if d <= 0 {
+		return 0
+	}
+	return int64(min((d+time.Millisecond-1)/time.Millisecond, maxWaitMilliseconds))
+}
+
+// pump dispatches the queued messages of the thread until it is empty.
+func (a *App) pump() {
+	var m msg
+	for !a.quit.Load() {
+		r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, pmRemove)
+		if r == 0 {
+			return
+		}
+		if m.message == wmQuit {
+			a.events.send(0, &backend.RawQuitRequestEvent{})
+			continue
+		}
+		_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+		_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+	}
+}
+
+func (a *App) anyNeedFrame() bool {
+	for _, w := range a.snapshotWindows() {
+		if w.needFrame && !w.closed.Load() {
 			return true
 		}
 	}
 	return false
 }
 
-func (a *App) Run() error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	defer runtime.UnlockOSThread() // balances OpenApp's LockOSThread
-
-	if a.quit.Load() || !a.running.CompareAndSwap(false, true) {
-		return errors.New("win32: app is closed or already running")
+func (a *App) clearNeedFrame() {
+	for _, w := range a.snapshotWindows() {
+		w.needFrame = false
 	}
-	defer a.running.Store(false)
-	defer a.cleanup()
+}
 
-	var m msg
-	for !a.quit.Load() {
-		for !a.quit.Load() {
-			r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, pmRemove)
-			if r == 0 {
-				break
-			}
-			if m.message == wmQuit {
-				a.quit.Store(true)
-				break
-			}
-			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
-		}
-		if a.quit.Load() {
-			break
-		}
-		presentedAny := false
-		for _, w := range a.snapshotWindows() {
-			if w.needFrame && !w.closed.Load() {
-				w.needFrame = false
-				w.renderFrame()
-				presentedAny = true
-			}
-		}
-		if a.quit.Load() {
-			break
-		}
-		anyNeedFrame := false
-		for _, w := range a.snapshotWindows() {
-			if w.needFrame && !w.closed.Load() {
-				anyNeedFrame = true
-				break
-			}
-		}
-		if !anyNeedFrame {
-			r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-			if int32(r) <= 0 {
-				a.quit.Store(true)
-				break
-			}
-			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
-		} else if presentedAny && !dwmFlush() {
-			time.Sleep(16 * time.Millisecond)
-		}
+// Close stops the application: it closes the trays, hides the windows and
+// destroys the message-only window. The windows themselves are closed by
+// their owner afterwards. It is safe to call more than once.
+func (a *App) Close() {
+	if a.quit.Swap(true) {
+		return
 	}
-	return nil
+	a.cleanup()
 }
 
 func (a *App) handleMessage(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 	switch message {
 	case wmKiteWake:
 		a.wakePending.Store(false)
-		for _, w := range a.snapshotWindows() {
-			if !w.closed.Load() {
-				w.needFrame = true
-			}
-		}
-		return 0
-	case wmAppQuit:
-		a.quit.Store(true)
-		_, _, _ = procPostQuitMessage.Call(0)
 		return 0
 	case wmMouseActivate:
 		// Non-activating floating menu popups return MA_NOACTIVATE so clicking
@@ -2740,26 +2726,11 @@ func (a *App) removeWindow(w *Window) {
 	a.mu.Unlock()
 }
 
-func (a *App) activeTrayCount() int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	count := 0
-	for _, t := range a.trays {
-		if !t.Closed() {
-			count++
-		}
-	}
-	return count
-}
-
 func (a *App) handleWindowClosed(w *Window) {
 	w.closed.Store(true)
 	a.removeWindow(w)
 	if w.hwnd != 0 {
 		_, _, _ = procShowWindow.Call(w.hwnd, swHide)
-	}
-	if len(a.snapshotWindows()) == 0 && a.activeTrayCount() == 0 {
-		a.Quit()
 	}
 }
 

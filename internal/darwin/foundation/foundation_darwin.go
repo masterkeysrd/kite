@@ -5,6 +5,7 @@ package foundation
 import (
 	"fmt"
 	"runtime"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -25,7 +26,10 @@ var (
 	selDistantPast          = objc.RegisterName("distantPast")
 	selLocalizedDescription = objc.RegisterName("localizedDescription")
 	selIsMainThread         = objc.RegisterName("isMainThread")
+	selDateSinceNow         = objc.RegisterName("dateWithTimeIntervalSinceNow:")
 )
+
+var sendDouble func(id objc.ID, sel objc.SEL, v float64) objc.ID
 
 var (
 	clsNSAutoreleasePool objc.ID
@@ -38,6 +42,7 @@ var (
 
 func init() {
 	loadMessageDispatch()
+	RegisterMsgSend(&sendDouble)
 	_, err := purego.Dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
 		panic(err)
@@ -117,6 +122,15 @@ func DistantFuture() Date {
 
 func DistantPast() Date {
 	return distantPast
+}
+
+// DateAfter returns the date wait from now, autoreleased by the caller's pool.
+// A zero or negative wait is [DistantPast], so waiting until it never blocks.
+func DateAfter(wait time.Duration) Date {
+	if wait <= 0 {
+		return distantPast
+	}
+	return Date{sendDouble(clsNSDate, selDateSinceNow, wait.Seconds())}
 }
 
 type Error struct{ id objc.ID }

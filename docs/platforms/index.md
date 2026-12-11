@@ -59,7 +59,7 @@ A dash means the port does not offer the feature today.
 
 Platforms do windowing only: a native GFX window never touches a GPU package, and exposes its drawing target as a native surface kind. The backend app pairs the platform with the GPU driver (Metal or Vulkan on macOS, Vulkan on Wayland and X11, Direct3D 11 on Windows, WebGL2 in the browser), and wraps every window so it draws through `Window.BeginFrame` and `Window.EndFrame` into a pooled `backend.Surface`. `BeginFrame` returns nil when the window must not draw now; the swapchain is created on the first frame, sized from the frame's viewport and scale, and freed in `Close`. Texture updates go through `backend.Backend.UploadTextures`. The Linux and browser drivers are created with the first swapchain, because no display or canvas exists before the first window, so earlier uploads are queued until then.
 
-Each native GFX window reports the optional features it implements as a `backend.Caps` set (`backend.CapsOf`). Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only while a KDE global menu host is active, and `SetOpacity` falls back to a client-side root layer where the OS cannot apply it. The set can change while the window is open. When the KDE Global Menu registrar starts or stops, the window reads its capabilities again, resolves the application menu presentation again and reports one `ChangedAppMenu` state change; the menu moves to or from the OS menu bar without an app restart.
+Each native GFX window reports the optional features it implements as a `backend.Caps` set (`backend.CapsOf`). Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only while a KDE global menu host is active, and `SetOpacity` falls back to a client-side root layer where the OS cannot apply it. Every window reports what happens to it (input, resize, focus, visibility, close requests, finished frames, capability changes) on one ordered event stream, `Backend.Events()`, tagged with the window's ID; tray support changes arrive on the same stream. Each backend queues events without bound, so a slow app never blocks the OS thread. The set can change while the window is open. When the KDE Global Menu registrar starts or stops, the window reads its capabilities again, resolves the application menu presentation again and reports one `ChangedAppMenu` state change; the menu moves to or from the OS menu bar without an app restart.
 
 | Capability | macOS (Cocoa) | Windows (Win32) | Wayland | X11 | Browser (web) |
 | --- | --- | --- | --- | --- | --- |
@@ -69,8 +69,7 @@ Each native GFX window reports the optional features it implements as a `backend
 | Window system menu | — | Yes | Yes | — | — |
 | Panels (show/hide, anchor, pin) | Yes | Yes | Yes | Yes | — |
 | Client-to-screen coordinates | Yes | Yes | — | Yes | — |
-| Compositor frame sync | — | — | Yes | — | — |
-| Child popup windows | — | — | Yes | — | — |
+| Child popup windows (`WindowOptions.Parent`) | — | — | Yes | — | — |
 | OS theme and color scheme | Yes | Yes | Yes | Yes | Yes |
 | Backdrop (`BackdropTransparent` and materials) | Yes | Yes | Yes | `BackdropTransparent` with an ARGB visual | `BackdropTransparent` when created with it |
 | Whole-window opacity | Yes | Yes | Yes | Yes | Yes |
@@ -112,6 +111,19 @@ The glyph rasterizer is process-wide: `AppConfig.Renderer.Rasterizer` (and `KITE
 Every `WindowConfig` and `PanelConfig` field is documented as either **creation** (applied when the surface opens, never changed afterwards) or **live** (changeable later through a setter on `WindowHandle` / `PanelHandle`). Live fields: `Title` (`SetTitle`), `Width` / `Height` (`SetSize`), `MinWidth` / `MinHeight` (`SetMinSize`), `MaxWidth` / `MaxHeight` (`SetMaxSize`), `FixedSize` (`SetResizable`), `AlwaysOnTop` (`SetAlwaysOnTop`), `TitleBar` (`SetTitleBar`; the `WindowState.TitleBar` field holds the resolved area and controls presentation), `Backdrop` (`SetBackdrop`), `ColorSchemePreference` (`SetColorSchemePreference`), `AppMenu` (`SetAppMenu`), `AppMenuConfig` (`SetAppMenuPresentation`; the `WindowState.AppMenu` field holds the resolved presentation), `ContextMenu` (`SetContextMenuPresentation`; the `WindowState.ContextMenu` field holds the resolved presentation) and, on panels, `Pinned` (`SetPinned`). Whole-surface opacity has no config field and is live only (`SetOpacity`). Every live field also has a field in `WindowState`, which reports the value in effect after fallbacks; `Config()` returns the value that was asked for. `WindowConfig.CloseAction` is creation-only, and `OnCloseRequested` overrides it at runtime.
 
 Live setters (backdrop, opacity, color-scheme preference, titlebar style, title, visibility, maximize/minimize) return nothing and may be called from any goroutine; they are applied on the platform thread. They go through the same host resolution as creation-time settings, so they get the same checks and capability fallbacks. A fallback (for example `SetBackdrop` on a backend without backdrop support) is applied and recorded as a warning, an operation the backend cannot perform (`Maximize` without window controls) is skipped and recorded as a warning, and an invalid value (NaN opacity, an unknown enum) is ignored and recorded as a warning. The outcome is visible in `State()` and in the `OnStateChange` notification. Warnings show up in `App.ResolvedConfig()` and in the `KITE_GFX_DEBUG` output.
+
+### GFX event loop
+
+`App.Run` owns the main thread and loops on `Backend.PollEvents(until, buf)`, which waits for the OS and returns every pending event with its window ID. `Backend.Wake` ends a wait early and is the only backend method safe from any goroutine; every other method runs on the thread that polls. Backend-wide events (window 0) include `RawQuitRequestEvent` (the OS asks the app to quit: Cmd+Q or the Dock on macOS, a Windows session ending) and `RawDisplayLostEvent` (the X11 or Wayland connection is gone). The app quits on both by default.
+
+| Platform | PollEvents waits with | Wake |
+| --- | --- | --- |
+| macOS | `nextEventMatchingMask:untilDate:` | posts an application-defined `NSEvent` |
+| Windows | `MsgWaitForMultipleObjectsEx` + `PeekMessage` | posts a private `WM_APP` message |
+| X11, Wayland | `ppoll` on the display fds and a wake eventfd | writes the eventfd |
+| Web | an internal channel and a timer | non-blocking channel send |
+
+While an OS modal loop runs (live resize, window move, menus) PollEvents does not return; the host delivers events through a modal hook so windows keep drawing.
 
 ## Share logic, write a view per port
 

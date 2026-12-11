@@ -46,7 +46,6 @@ func (w *controlsTestWindow) SetCursor(backend.Cursor)    {}
 func (w *controlsTestWindow) ColorScheme() event.ColorScheme {
 	return event.ColorSchemeLight
 }
-func (w *controlsTestWindow) Run(backend.Handler) error { return nil }
 func (w *controlsTestWindow) Wake() {
 	select {
 	case w.wakeCh <- struct{}{}:

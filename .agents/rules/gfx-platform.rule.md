@@ -82,9 +82,30 @@ backends).
   (plus `backend.TrayService` where a tray exists).
 - `Caps` belong to one surface: the host holds none. Fallbacks and warnings for a surface use that
   surface's `eng.Caps()` (`host.ResolveFor` / `ResolveLive`); `host.ResolveUnopened` checks only
-  validity before the window exists. A backend whose caps change while open implements
-  `backend.CapsChangeTarget`; shared code then refreshes the caps and re-resolves the affected
-  presentation (today the app menu).
+  validity before the window exists. A backend whose caps change while open sends
+  `backend.RawCapsChangeEvent`; shared code then refreshes the caps and re-resolves the
+  affected presentation (today the app menu).
+- A backend reports everything through `Backend.PollEvents`: one stream for every window, each
+  `backend.Event` tagged with its `WindowID` (zero for backend-wide events such as
+  `RawTraySupportEvent`). There is no handler; native callbacks append to the platform's own
+  pending buffer, which never blocks the OS thread. A close request is
+  `RawCloseRequestEvent` and the window stays open until the app calls `Window.Close`. Popups
+  are windows created with `WindowOptions.Parent`; `PopupPlacer.ShowRelativeToParent` places
+  them against that parent. Frames are numbered per window from 1 in `BeginFrame` order, and
+  the host's swapchain sends `RawFrameEvent{Done}` when a frame is finished; `Done` means only
+  finished frames.
+
+**Poll and wake**
+- `gfx.App.Run` runs the loop on the main thread: `PollEvents(until, buf)` (the only blocking
+  point), route by `WindowID`, run scheduled actions, step frames. There is no public queue,
+  `Run`, `Quit` or sink on a backend.
+- Threading: `Wake` is safe from any goroutine and coalesces with an atomic pending flag; every
+  other `Backend` and `Window` method is called on the thread that polls. Platforms append
+  translated events to their own pending buffer from native callbacks.
+- OS modal loops keep PollEvents from returning; an unexported modal-delivery hook set by the
+  app delivers pending events meanwhile.
+- Backend-wide events (Window 0): `RawQuitRequestEvent` (OS asks to quit) and
+  `RawDisplayLostEvent` (display connection gone); the app quits on both by default.
 
 **Backends and OS code**
 - The frame format (`Surface`, its draw value types, `TextureUpload`, `Cursor`) is public in

@@ -6,49 +6,64 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-// App drives one or more browser canvas windows in a shared lifecycle until Quit.
+// App drives one or more browser canvas windows in a shared lifecycle until
+// Close.
 type App struct {
 	opts    backend.StartOptions
+	events  *eventSink
 	mu      sync.Mutex
 	windows []*Window
-	running bool
-	quit    atomic.Bool
-	done    chan struct{}
+	closed  atomic.Bool
 }
 
 // OpenApp initializes a browser application lifecycle.
 func OpenApp(opts backend.StartOptions) (*App, error) {
-	return &App{
-		opts: opts,
-		done: make(chan struct{}),
-	}, nil
+	return &App{opts: opts, events: newEventSink()}, nil
 }
 
-// OpenWindow opens a canvas window, stores its handler, and attaches it to this App.
-func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
-	if a.quit.Load() {
-		return nil, errors.New("web: app has quit")
+// PollEvents waits on an internal channel until a browser callback queues an
+// event, Wake is called or until passes, and returns the queued events. The
+// zero until never waits.
+func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+	if !until.IsZero() && a.events.idle() {
+		if wait := time.Until(until); wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-a.events.signal:
+			case <-timer.C:
+			}
+			timer.Stop()
+		}
+	}
+	a.events.clearWake()
+	return a.events.take(buf)
+}
+
+// CreateWindow creates a hidden canvas window and attaches it to this App; its
+// events are returned by [App.PollEvents].
+func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
+	if a.closed.Load() {
+		return nil, errors.New("web: app is closed")
 	}
 	w, err := CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}
-	w.handler = handler
-	if w.handler.OnResize != nil {
-		width, height, scale := w.Size()
-		w.handler.OnResize(width, height, scale)
-	}
+	w.events = a.events
+	width, height, scale := w.Size()
+	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 
 	a.mu.Lock()
-	if a.quit.Load() {
+	if a.closed.Load() {
 		a.mu.Unlock()
 		w.Close()
-		return nil, errors.New("web: app has quit")
+		return nil, errors.New("web: app is closed")
 	}
 	a.windows = append(a.windows, w)
 	a.mu.Unlock()
@@ -67,65 +82,21 @@ func (a *App) OpenTray() (tray.Tray, error) {
 	return tray.NewMemoryTray(), nil
 }
 
-// Wake schedules an animation frame on all open windows.
+// Wake makes a waiting PollEvents return, or the next one return at once. It
+// is safe from any goroutine, never blocks and does nothing after Close.
 func (a *App) Wake() {
-	if a.quit.Load() {
+	if a.closed.Load() {
 		return
 	}
-	a.mu.Lock()
-	alive := a.windows[:0]
-	for _, w := range a.windows {
-		if !w.closed {
-			alive = append(alive, w)
-		}
-	}
-	a.windows = alive
-	windows := make([]*Window, len(alive))
-	copy(windows, alive)
-	a.mu.Unlock()
-
-	for _, w := range windows {
-		w.Wake()
-	}
+	a.events.wake()
 }
 
-// Run drives the open canvas windows until Quit is called.
-func (a *App) Run() error {
-	a.mu.Lock()
-	if a.running || a.quit.Load() {
-		a.mu.Unlock()
-		return errors.New("web: app is already running or closed")
-	}
-	a.running = true
-	a.mu.Unlock()
-
-	defer func() {
-		a.mu.Lock()
-		a.running = false
-		a.mu.Unlock()
-		a.closeAll()
-	}()
-
-	a.Wake()
-	<-a.done
-	return nil
-}
-
-// Quit stops the application loop and closes all managed windows.
-func (a *App) Quit() {
-	if a.quit.Swap(true) {
+// Close closes every window the app manages. It is safe to call more than
+// once.
+func (a *App) Close() {
+	if a.closed.Swap(true) {
 		return
 	}
-	a.mu.Lock()
-	running := a.running
-	a.mu.Unlock()
-	close(a.done)
-	if !running {
-		a.closeAll()
-	}
-}
-
-func (a *App) closeAll() {
 	a.mu.Lock()
 	windows := a.windows
 	a.windows = nil

@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"syscall/js"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
@@ -114,20 +115,9 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 		t.Fatalf("size %g × %g at scale %g", width, height, scale)
 	}
 
-	var lastInput backend.RawEvent
-	frames := 0
-	handler := backend.Handler{
-		OnFrame: func() {
-			frames++
-		},
-		OnInput: func(raw backend.RawEvent) {
-			lastInput = raw
-		},
-	}
-	finished := make(chan error, 1)
-	go func() {
-		finished <- window.Run(handler)
-	}()
+	events := newEventSink()
+	window.events = events
+	window.Wake()
 	for !window.pending {
 		runtime.Gosched()
 	}
@@ -137,9 +127,10 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 		t.Fatal("duplicate animation request")
 	}
 	browser.Get("window").Call("frame", 0)
-	if frames != 1 {
-		t.Fatal("missing frame")
+	if len(events.signal) != 1 {
+		t.Fatal("the animation frame did not wake the loop")
 	}
+	events.clearWake()
 
 	keyboardEvent := js.Global().Get("Event").New("keydown")
 	keyboardEvent.Set("key", "a")
@@ -147,15 +138,16 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 	keyboardEvent.Set("metaKey", true)
 	window.canvas.Call("dispatchEvent", keyboardEvent)
 
+	var lastInput backend.RawEvent
+	for _, ev := range events.take(nil) {
+		lastInput = ev.Raw
+	}
 	if pressed, ok := lastInput.(*backend.RawKeyEvent); !ok || pressed.Code != 'a' {
 		t.Fatalf("key: %+v", lastInput)
 	}
 
 	window.Wake()
 	window.Close()
-	if err := <-finished; err != nil {
-		t.Fatal(err)
-	}
 	if active := browser.Call("listeners").Int(); active != 0 {
 		t.Errorf("%d listeners still active", active)
 	}
@@ -179,11 +171,17 @@ func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 		t.Fatalf("observed box %q, want device-pixel-content-box", got)
 	}
 	var resized [3]float32
-	window.handler.OnResize = func(w, h, s float32) { resized = [3]float32{w, h, s} }
+	events := newEventSink()
+	window.events = events
 
 	// 175 × 121 device pixels at ratio 2 is 87.5 × 60.5 CSS pixels. clientWidth
 	// would have rounded this to 88 × 61 and left the canvas one pixel off.
 	browser.Call("resize", 175, 121)
+	for _, ev := range events.take(nil) {
+		if r, ok := ev.Raw.(*backend.RawResizeEvent); ok {
+			resized = [3]float32{r.Width, r.Height, r.Scale}
+		}
+	}
 	width, height, scale := window.Size()
 	if width != 87.5 || height != 60.5 || scale != 2 || resized != [3]float32{87.5, 60.5, 2} {
 		t.Fatalf("size %g × %g at scale %g, resize callback %v", width, height, scale, resized)
@@ -204,44 +202,38 @@ func TestBrowserAppLifecycle(t *testing.T) {
 		t.Fatalf("OpenTray returned %T, want *tray.MemoryTray", tr)
 	}
 
-	frames := 0
-	resized := false
-	win, err := app.CreateWindow(backend.WindowOptions{CanvasID: "app"}, backend.Handler{
-		OnResize: func(w, h, s float32) {
-			if w == 80 && h == 60 && s == 2 {
-				resized = true
-			}
-		},
-		OnFrame: func() {
-			frames++
-		},
-	})
+	win, err := app.CreateWindow(backend.WindowOptions{CanvasID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	resized := false
+	for _, ev := range app.PollEvents(time.Time{}, nil) {
+		r, ok := ev.Raw.(*backend.RawResizeEvent)
+		if ok && ev.Window == win.ID() && r.Width == 80 && r.Height == 60 && r.Scale == 2 {
+			resized = true
+		}
+	}
 	if !resized {
-		t.Fatal("expected initial OnResize callback")
+		t.Fatal("expected initial resize event")
 	}
 
-	finished := make(chan error, 1)
-	go func() {
-		finished <- app.Run()
-	}()
 	for !win.pending {
 		runtime.Gosched()
 	}
-
+	waiting := make(chan []backend.Event, 1)
+	go func() {
+		waiting <- app.PollEvents(time.Now().Add(time.Minute), nil)
+	}()
 	browser.Get("window").Call("frame", 0)
-	if frames != 1 {
-		t.Fatalf("frames = %d, want 1", frames)
+	select {
+	case <-waiting:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the animation frame did not wake PollEvents")
 	}
 
-	app.Quit()
-	if err := <-finished; err != nil {
-		t.Fatal(err)
-	}
+	app.Close()
 	if active := browser.Call("listeners").Int(); active != 0 {
-		t.Errorf("%d listeners still active after App.Quit", active)
+		t.Errorf("%d listeners still active after App.Close", active)
 	}
 }
 
@@ -352,17 +344,19 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 	}
 
 	var events []theme.Theme
-	win.handler.OnInput = func(raw backend.RawEvent) {
-		if rt, ok := raw.(*backend.RawThemeEvent); ok {
-			events = append(events, rt.Theme)
-		}
-	}
+	queue := newEventSink()
+	win.events = queue
 
 	mediaHarness.Call("setMatches", "(prefers-reduced-motion: reduce)", true)
 	mediaHarness.Call("setMatches", "(prefers-contrast: more)", true)
 	mediaHarness.Call("setMatches", "(prefers-reduced-transparency: reduce)", true)
 	mediaHarness.Call("setMatches", "(prefers-color-scheme: dark)", false)
 	mediaHarness.Call("setMatches", "(prefers-reduced-transparency: reduce)", false)
+	for _, ev := range queue.take(nil) {
+		if rt, ok := ev.Raw.(*backend.RawThemeEvent); ok {
+			events = append(events, rt.Theme)
+		}
+	}
 
 	if len(events) != 5 {
 		t.Fatalf("got %d RawTheme events, want 5", len(events))

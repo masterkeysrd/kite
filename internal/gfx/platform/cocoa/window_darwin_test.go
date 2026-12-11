@@ -20,7 +20,7 @@ func TestWindowOpacityTarget(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		winIfc, err := app.CreateWindow(backend.WindowOptions{
 			Title:         "OpacityTest",
@@ -28,7 +28,7 @@ func TestWindowOpacityTarget(t *testing.T) {
 			Height:        240,
 			Resizable:     true,
 			TitleBarStyle: backend.TitleBarCustom,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -76,7 +76,7 @@ func TestWindowInitialOpacity(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		winIfc, err := app.CreateWindow(backend.WindowOptions{
 			Title:        "InitialOpacityTest",
@@ -84,7 +84,7 @@ func TestWindowInitialOpacity(t *testing.T) {
 			Height:       240,
 			Resizable:    true,
 			Transparency: 0.5,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -108,7 +108,7 @@ func TestWindowTransparentBackdropOptIn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		customWin, err := app.CreateWindow(backend.WindowOptions{
 			Title:         "TransparentCustom",
@@ -117,7 +117,7 @@ func TestWindowTransparentBackdropOptIn(t *testing.T) {
 			Resizable:     true,
 			TitleBarStyle: backend.TitleBarCustom,
 			Backdrop:      theme.BackdropTransparent,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow custom: %v", err)
 		}
@@ -137,7 +137,7 @@ func TestWindowTransparentBackdropOptIn(t *testing.T) {
 			Height:    240,
 			Resizable: true,
 			Backdrop:  theme.BackdropTransparent,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow titled: %v", err)
 		}
@@ -167,7 +167,7 @@ func TestWindowOpaqueBackdropEndsTransparency(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		winIfc, err := app.CreateWindow(backend.WindowOptions{
 			Title:         "TransparentThenOpaque",
@@ -176,7 +176,7 @@ func TestWindowOpaqueBackdropEndsTransparency(t *testing.T) {
 			Resizable:     true,
 			TitleBarStyle: backend.TitleBarCustom,
 			Backdrop:      theme.BackdropTransparent,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -209,7 +209,7 @@ func TestWindowBackdropMaterialOverride(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		winIfc, err := app.CreateWindow(backend.WindowOptions{
 			Title:     "MaterialOverride",
@@ -220,7 +220,7 @@ func TestWindowBackdropMaterialOverride(t *testing.T) {
 			MacOS: backend.MacOSWindowConfig{
 				BackdropMaterial: backend.MacOSBackdropSidebar,
 			},
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -250,7 +250,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		nativeWin, err := app.CreateWindow(backend.WindowOptions{
 			Title:         "NativeChrome",
@@ -258,7 +258,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			Height:        300,
 			Resizable:     true,
 			TitleBarStyle: backend.TitleBarNative,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow native: %v", err)
 		}
@@ -278,7 +278,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			Height:        300,
 			Resizable:     true,
 			TitleBarStyle: backend.TitleBarCustom,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow custom: %v", err)
 		}
@@ -313,7 +313,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			Height:        200,
 			Frameless:     true,
 			TitleBarStyle: backend.TitleBarCustom,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow frameless: %v", err)
 		}
@@ -333,7 +333,7 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		win, err := app.CreateWindow(backend.WindowOptions{
 			Title:         "RuntimeChrome",
@@ -341,7 +341,7 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 			Height:        300,
 			Resizable:     true,
 			TitleBarStyle: backend.TitleBarNative,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -394,7 +394,7 @@ func TestStartDragDefersPerformWindowDrag(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		win, err := app.CreateWindow(backend.WindowOptions{
 			Title:         "DragProbe",
@@ -402,7 +402,7 @@ func TestStartDragDefersPerformWindowDrag(t *testing.T) {
 			Height:        300,
 			Resizable:     true,
 			TitleBarStyle: backend.TitleBarCustom,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -435,7 +435,7 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		win, err := app.CreateWindow(backend.WindowOptions{
 			Title:         "OpaqueRestore",
@@ -444,7 +444,7 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 			Resizable:     true,
 			Backdrop:      theme.BackdropWindow,
 			TitleBarStyle: backend.TitleBarNative,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -477,9 +477,16 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		var themeEvents []theme.Theme
+		drainThemeEvents := func() {
+			for _, ev := range app.events.take(nil) {
+				if rt, ok := ev.Raw.(*backend.RawThemeEvent); ok {
+					themeEvents = append(themeEvents, rt.Theme)
+				}
+			}
+		}
 		winIfc, err := app.CreateWindow(backend.WindowOptions{
 			Title:                 "ThemeBackdropTest",
 			Width:                 320,
@@ -487,12 +494,6 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 			Resizable:             true,
 			Backdrop:              theme.BackdropWindow,
 			ColorSchemePreference: theme.PreferenceDark,
-		}, backend.Handler{
-			OnInput: func(raw backend.RawEvent) {
-				if rt, ok := raw.(*backend.RawThemeEvent); ok {
-					themeEvents = append(themeEvents, rt.Theme)
-				}
-			},
 		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
@@ -573,8 +574,10 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		}
 
 		// Appearance change callback emits RawTheme.
+		drainThemeEvents()
 		before := len(themeEvents)
 		foundation.Send0(w.view.ID(), selViewDidChangeEffectiveAppearance)
+		drainThemeEvents()
 		if len(themeEvents) != before+1 {
 			t.Fatalf("RawTheme events = %d, want %d", len(themeEvents), before+1)
 		}
@@ -589,7 +592,7 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 			Width:  200,
 			Height: 160,
 			Role:   backend.WindowRolePanel,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow panel: %v", err)
 		}
@@ -630,14 +633,14 @@ func TestWindowFrameTargets(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
-		defer app.Quit()
+		defer app.Close()
 
 		winIfc, err := app.CreateWindow(backend.WindowOptions{
 			Title:     "FrameTest",
 			Width:     320,
 			Height:    240,
 			Resizable: true,
-		}, backend.Handler{})
+		})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}

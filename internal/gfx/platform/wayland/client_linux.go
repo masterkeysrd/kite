@@ -484,7 +484,6 @@ type Window struct {
 	kdeAppMenu           uintptr
 	appMenu              *dbusmenu.AppMenu
 	appMenuRegistrar     *dbusmenu.RegistrarWatcher
-	capsChanged          atomic.Pointer[func()]
 	blurManager          uintptr
 	kdeBlur              uintptr
 	bgEffectManager      uintptr
@@ -506,10 +505,16 @@ type Window struct {
 	outputs      map[uintptr]*wlOutputInfo // wl_output proxy -> mode/transform/scale
 	activeOutput uintptr
 
-	waker   *wake.Waker
-	xkb     *xkb.State
-	handler backend.Handler
-	app     *App
+	waker  *wake.Waker
+	xkb    *xkb.State
+	events *eventBuf
+	app    *App
+	// presented is set by [Window.FramePresented] when the frame of the
+	// current turn was submitted; the pacer reads it to keep or release the
+	// frame callback.
+	presented atomic.Bool
+	// parent is the window a popup was created for.
+	parent *Window
 
 	title              string
 	logicalW, logicalH float32
@@ -538,6 +543,7 @@ type Window struct {
 	activated          bool
 	needFrame          bool
 	inFrame            bool
+	framed             bool
 	pacer              framePacer
 
 	pointerSurface     uintptr
@@ -563,7 +569,6 @@ type Window struct {
 
 	closed   atomic.Bool
 	mu       sync.Mutex
-	running  bool
 	disposed bool
 }
 
@@ -572,7 +577,6 @@ var (
 	_ backend.AppMenuHoster    = (*Window)(nil)
 	_ backend.WindowMenuShower = (*Window)(nil)
 	_ backend.Anchorer         = (*Window)(nil)
-	_ backend.FrameSyncTarget  = (*Window)(nil)
 	_ backend.Themer           = (*Window)(nil)
 	_ backend.Reporter         = (*Window)(nil)
 	_ backend.Backdropper      = (*Window)(nil)
@@ -857,20 +861,10 @@ func (w *Window) HasAppMenuHost() bool {
 	return w.appMenuRegistrar.Present()
 }
 
-// OnCapsChanged registers fn to run when the Global Menu registrar appears or
-// disappears, which changes [backend.CapAppMenu].
-func (w *Window) OnCapsChanged(fn func()) {
-	if fn == nil {
-		w.capsChanged.Store(nil)
-		return
-	}
-	w.capsChanged.Store(&fn)
-}
-
+// notifyCapsChanged reports that the Global Menu registrar appeared or
+// disappeared, which changes [backend.CapAppMenu].
 func (w *Window) notifyCapsChanged() {
-	if fn := w.capsChanged.Load(); fn != nil {
-		(*fn)()
-	}
+	w.emit(&backend.RawCapsChangeEvent{})
 }
 
 func (w *Window) activeOutputLogicalSize() (float32, float32) {
@@ -1846,15 +1840,11 @@ func (w *Window) Show() {
 	}
 	// Trigger a resize so Vulkan rebuilds a fresh swapchain onto the newly mapped
 	// role surface and marks the engine dirty to submit the initial frame buffer.
-	if w.handler.OnResize != nil {
-		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
-	}
+	w.emitResize()
 	w.requestActivation()
 	w.needFrame = true
 	w.Wake()
-	if w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(true)
-	}
+	w.emit(&backend.RawVisibilityEvent{Visible: true})
 }
 
 // Hide unmaps the window or panel surface and notifies OnVisibilityChange.
@@ -1878,12 +1868,10 @@ func (w *Window) Hide() {
 	} else {
 		w.unmapSurface()
 	}
-	if wasFocused && w.handler.OnFocusChange != nil {
-		w.handler.OnFocusChange(false)
+	if wasFocused {
+		w.emit(&backend.RawFocusOutEvent{})
 	}
-	if w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(false)
-	}
+	w.emit(&backend.RawVisibilityEvent{Visible: false})
 }
 
 // Visible reports whether the window or panel is currently shown.
@@ -1931,8 +1919,8 @@ func (w *Window) SetSize(width, height float32) {
 			wl.displayFlush(w.display)
 		}
 	}
-	if changed && w.handler.OnResize != nil {
-		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
+	if changed {
+		w.emitResize()
 	}
 	if !w.inFrame {
 		w.needFrame = true
@@ -2027,14 +2015,22 @@ func (w *Window) requestActivation() {
 	wl.displayFlush(w.display)
 }
 
-// SyncFrame notifies the Wayland surface whether the current OnFrame turn
-// submitted a frame. When presented is false, any uncommitted
-// wl_surface.frame callback is released immediately so subsequent input frames
-// never stall waiting for a wl_callback.done that will never arrive.
-func (w *Window) SyncFrame(presented bool) {
-	if stale := w.pacer.endFrame(presented); stale != 0 {
+// FramePresented records that the frame of the current turn was submitted.
+// The window wrapper calls it after a successful EndFrame.
+func (w *Window) FramePresented() { w.presented.Store(true) }
+
+// finishFrame ends the current frame turn. When no frame was submitted, any
+// uncommitted wl_surface.frame callback is released immediately so subsequent
+// input frames never stall waiting for a wl_callback.done that will never
+// arrive.
+func (w *Window) finishFrame() {
+	if stale := w.pacer.endFrame(w.presented.Swap(false)); stale != 0 {
 		wl.proxyDestroy(stale)
 	}
+}
+
+func (w *Window) emitResize() {
+	w.emit(&backend.RawResizeEvent{Width: w.logicalW, Height: w.logicalH, Scale: w.scale})
 }
 
 func (w *Window) rootDisplayWindow() *Window {
@@ -2090,10 +2086,10 @@ func (w *Window) dismissPopupsAbove(p *Window) {
 	}
 }
 
-// OpenChildPopup creates a hidden Wayland surface sharing this window's
+// openChildPopup creates a hidden Wayland surface sharing this window's
 // wl_display connection so it can be mapped as an xdg_popup parented to this
 // window or to another child popup on the same connection.
-func (w *Window) OpenChildPopup(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+func (w *Window) openChildPopup(opts backend.WindowOptions) (*Window, error) {
 	root := w.rootDisplayWindow()
 	if root.closed.Load() || root.display == 0 || root.compositor == 0 || root.xdgWmBase == 0 {
 		return nil, errors.New("wayland: parent display unavailable for child popup")
@@ -2133,7 +2129,8 @@ func (w *Window) OpenChildPopup(opts backend.WindowOptions, handler backend.Hand
 		bgEffectCaps:     root.bgEffectCaps,
 		bgEffectCapsSeen: root.bgEffectCapsSeen,
 		waker:            waker,
-		handler:          handler,
+		events:           root.events,
+		parent:           w,
 		app:              root.app,
 		title:            opts.Title,
 		logicalW:         width,
@@ -2291,7 +2288,8 @@ func (w *Window) repositionRelative(parentWin *Window, anchor geom.Rect, width, 
 // to parent's logical client coordinates. On xdg_shell v3+ compositors, an
 // already-mapped popup with the same parent is repositioned in place so active
 // pointer/keyboard grabs stay intact without flicker.
-func (w *Window) ShowRelativeToParent(parent *Window, anchor geom.Rect, width, height float32, grab bool) bool {
+func (w *Window) ShowRelativeToParent(anchor geom.Rect, width, height float32, grab bool) bool {
+	parent := w.parent
 	if parent != nil {
 		if w.repositionRelative(parent, anchor, width, height) {
 			return true
@@ -2417,7 +2415,7 @@ func (w *Window) Close() {
 	w.mu.Lock()
 	waker := w.waker
 	app := w.app
-	shouldDispose := (app == nil || app.quit.Load()) && !w.running && !w.disposed
+	shouldDispose := (app == nil || app.quit.Load()) && !w.disposed
 	if shouldDispose {
 		w.disposed = true
 	}
@@ -2603,7 +2601,6 @@ func (w *Window) dispose() {
 		w.appMenu = nil
 	}
 	if w.appMenuRegistrar != nil {
-		w.capsChanged.Store(nil)
 		_ = w.appMenuRegistrar.Close()
 		w.appMenuRegistrar = nil
 	}
@@ -2657,171 +2654,19 @@ func (w *Window) dispose() {
 	}
 }
 
-// Run runs the Wayland event loop and frame pacing until Close is called.
-func (w *Window) Run(handler backend.Handler) error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	w.mu.Lock()
-	if w.closed.Load() || w.running || w.disposed {
-		w.mu.Unlock()
-		return errors.New("wayland: window is closed or running")
+// Emit queues raw as an event of this window and wakes the app's PollEvents.
+// The window wrapper reports finished frames through it, possibly from a
+// goroutine other than the one that polls.
+func (w *Window) Emit(raw backend.RawEvent) {
+	w.emit(raw)
+	if app := w.app; app != nil {
+		app.Wake()
 	}
-	w.running = true
-	w.mu.Unlock()
-	w.handler = handler
-	defer func() {
-		w.mu.Lock()
-		w.running = false
-		w.mu.Unlock()
-	}()
-
-	if w.handler.OnResize != nil {
-		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
-	}
-	w.needFrame = true
-
-	for !w.closed.Load() {
-		if err := w.drainLibdecor(); err != nil {
-			return err
-		}
-		if wl.displayDispatchPending(w.display) < 0 {
-			if err := w.displayErr("wl_display_dispatch_pending"); err != nil {
-				return err
-			}
-		}
-		if w.closed.Load() {
-			break
-		}
-
-		if w.waker.Pending() {
-			w.waker.Drain()
-			w.needFrame = true
-		}
-		if stale := w.pacer.expireIfStale(w.needFrame, time.Now()); stale != 0 {
-			wl.proxyDestroy(stale)
-		}
-		if w.needFrame && !w.pacer.active() {
-			w.needFrame = false
-			if w.handler.OnFrame != nil {
-				if w.visible {
-					// Arm wl_surface_frame before OnFrame so Vulkan's vkQueuePresentKHR commits it.
-					cb := marshal(w.surface, 3, &wlCallbackIface, 0, argPtr(0))
-					if cb != 0 {
-						w.pacer.arm(cb, time.Now())
-						wl.proxyAddListener(cb, unsafe.Pointer(&callbackListener[0]), w.id)
-					}
-					start := time.Now()
-					w.inFrame = true
-					w.handler.OnFrame()
-					w.inFrame = false
-					wl.displayFlush(w.display)
-					if err := w.drainLibdecor(); err != nil {
-						return err
-					}
-					if w.waker.Pending() && !w.pacer.active() {
-						time.Sleep(time.Until(start.Add(time.Second / 120)))
-					}
-				} else {
-					w.handler.OnFrame()
-				}
-			}
-			continue
-		}
-
-		prepared, prepErr := prepareDisplayRead(
-			func() int32 { return wl.displayPrepareRead(w.display) },
-			func() int32 { return wl.displayDispatchPending(w.display) },
-			func() error { return w.displayErr("wl_display_dispatch_pending") },
-		)
-		if prepErr != nil {
-			return prepErr
-		}
-		if w.closed.Load() {
-			if prepared {
-				wl.displayCancelRead(w.display)
-			}
-			break
-		}
-		wantWrite := false
-		if wl.displayFlush(w.display) < 0 {
-			if err := w.displayErr("wl_display_flush"); err != nil {
-				wl.displayCancelRead(w.display)
-				return err
-			}
-			// EAGAIN: outgoing Wayland socket buffer is full; poll for POLLOUT.
-			wantWrite = true
-		}
-
-		if w.waker.Pending() {
-			w.waker.Drain()
-			w.needFrame = true
-		}
-		timeout := time.Duration(-1)
-		if w.needFrame {
-			pt := w.pacer.pollTimeout(true, time.Now())
-			if pt == 0 {
-				if stale := w.pacer.reset(); stale != 0 {
-					wl.proxyDestroy(stale)
-				}
-				wl.displayCancelRead(w.display)
-				continue
-			}
-			timeout = pt
-		}
-		// libdecor-gtk's GLib idle/frame-clock sources do not expose a separate fd; pump
-		// briefly after open/configure so GTK finishes painting its headerbar subsurface.
-		if w.libdecorCtx != 0 && time.Now().Before(w.libdecorPumpUntil) {
-			if timeout < 0 || timeout > 25*time.Millisecond {
-				timeout = 25 * time.Millisecond
-			}
-		}
-
-		wlEvents := int16(unix.POLLIN)
-		if wantWrite {
-			wlEvents |= unix.POLLOUT
-		}
-		fds := []unix.PollFd{
-			{Fd: int32(w.displayFD), Events: wlEvents},
-			{Fd: int32(w.waker.FD()), Events: unix.POLLIN},
-		}
-		if w.libdecorCtx != 0 && w.libdecorFD >= 0 && w.libdecorFD != w.displayFD {
-			fds = append(fds, unix.PollFd{Fd: int32(w.libdecorFD), Events: unix.POLLIN})
-		}
-		_, err := wake.Poll(fds, timeout)
-		if err != nil {
-			wl.displayCancelRead(w.display)
-			return err
-		}
-
-		if fds[0].Revents&unix.POLLIN != 0 {
-			if wl.displayReadEvents(w.display) < 0 {
-				if err := w.displayErr("wl_display_read_events"); err != nil {
-					return err
-				}
-			}
-		} else {
-			wl.displayCancelRead(w.display)
-		}
-		if fds[0].Revents&(unix.POLLERR|unix.POLLHUP) != 0 {
-			if w.closed.Load() {
-				break
-			}
-			if err := w.displayErr("display poll"); err != nil {
-				return err
-			}
-			return errors.New("wayland: display connection closed")
-		}
-		if fds[1].Revents&unix.POLLIN != 0 {
-			w.waker.Drain()
-			w.needFrame = true
-		}
-	}
-	return nil
 }
 
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.handler.OnInput != nil {
-		w.handler.OnInput(raw)
+	if w.events != nil {
+		w.events.send(w.winID, raw)
 	}
 }
 
@@ -2898,9 +2743,7 @@ func (w *Window) updateScale(newScale float32) {
 	if w.csd != nil {
 		w.csd.updateLayout(w)
 	}
-	if w.handler.OnResize != nil {
-		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
-	}
+	w.emitResize()
 	w.needFrame = true
 }
 
@@ -3014,8 +2857,8 @@ func onBgEffectCapabilities(data, _ uintptr, flags uint32) {
 
 	if hasSurface && req != theme.BackdropOpaque {
 		next := w.applyBackdrop(req)
-		if next != prevActive && w.handler.OnInput != nil {
-			w.handler.OnInput(&backend.RawBackdropActiveEvent{Active: next})
+		if next != prevActive {
+			w.emit(&backend.RawBackdropActiveEvent{Active: next})
 		}
 	}
 	for _, ch := range children {
@@ -3028,8 +2871,8 @@ func onBgEffectCapabilities(data, _ uintptr, flags uint32) {
 		ch.mu.Unlock()
 		if chHasSurface && chReq != theme.BackdropOpaque {
 			chNext := ch.applyBackdrop(chReq)
-			if chNext != chPrev && ch.handler.OnInput != nil {
-				ch.handler.OnInput(&backend.RawBackdropActiveEvent{Active: chNext})
+			if chNext != chPrev {
+				ch.emit(&backend.RawBackdropActiveEvent{Active: chNext})
 			}
 		}
 	}
@@ -3288,9 +3131,6 @@ func onKeyboardEnter(data, _ uintptr, _ uint32, surface uintptr, _ uintptr) {
 	w.keyboardTarget = target
 	target.focused = true
 	target.emit(&backend.RawFocusInEvent{})
-	if target.handler.OnFocusChange != nil {
-		target.handler.OnFocusChange(true)
-	}
 }
 
 func onKeyboardLeave(data, _ uintptr, _ uint32, surface uintptr) {
@@ -3308,9 +3148,6 @@ func onKeyboardLeave(data, _ uintptr, _ uint32, surface uintptr) {
 	}
 	target.focused = false
 	target.emit(&backend.RawFocusOutEvent{})
-	if target.handler.OnFocusChange != nil {
-		target.handler.OnFocusChange(false)
-	}
 	if target.role == backend.WindowRolePanel && target.hideOnBlur && !target.pinned && target.visible && len(target.activePopups) == 0 {
 		target.Hide()
 	}
@@ -3423,8 +3260,8 @@ func onXdgSurfaceConfigure(data, xdgSurf uintptr, serial uint32) {
 	if w.csd != nil {
 		w.csd.updateLayout(w)
 	}
-	if resized && w.handler.OnResize != nil {
-		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
+	if resized {
+		w.emitResize()
 	}
 	w.needFrame = true
 }
@@ -3466,9 +3303,7 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 			}
 			if w.focused {
 				w.focused = false
-				if w.handler.OnFocusChange != nil {
-					w.handler.OnFocusChange(false)
-				}
+				w.emit(&backend.RawFocusOutEvent{})
 			}
 			if w.role == backend.WindowRolePanel && w.hideOnBlur && !w.pinned && w.visible && len(w.activePopups) == 0 {
 				w.Hide()
@@ -3500,8 +3335,8 @@ func onLayerSurfaceConfigure(data, layerSurf uintptr, serial, width, height uint
 		}
 	}
 	w.applySurfaceScale()
-	if resized && w.handler.OnResize != nil {
-		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
+	if resized {
+		w.emitResize()
 	}
 	w.needFrame = true
 }
@@ -3515,9 +3350,7 @@ func onLayerSurfaceClosed(data, _ uintptr) {
 		w.Hide()
 		return
 	}
-	if w.handler.OnCloseRequested == nil || w.handler.OnCloseRequested() {
-		w.closed.Store(true)
-	}
+	w.emit(&backend.RawCloseRequestEvent{})
 }
 
 func onXdgToplevelClose(data, _ uintptr) {
@@ -3525,9 +3358,7 @@ func onXdgToplevelClose(data, _ uintptr) {
 	if w == nil {
 		return
 	}
-	if w.handler.OnCloseRequested == nil || w.handler.OnCloseRequested() {
-		w.closed.Store(true)
-	}
+	w.emit(&backend.RawCloseRequestEvent{})
 }
 
 func onXdgPopupConfigure(data, _ uintptr, _, _, width, height int32) {
@@ -3708,8 +3539,8 @@ func onLibdecorConfigure(frame, configuration, data uintptr) {
 	resized := nw != w.logicalW || nh != w.logicalH
 	w.logicalW, w.logicalH = nw, nh
 	w.applySurfaceScale()
-	if resized && w.handler.OnResize != nil {
-		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
+	if resized {
+		w.emitResize()
 	}
 	w.needFrame = true
 }
@@ -3719,9 +3550,7 @@ func onLibdecorClose(_, data uintptr) {
 	if w == nil {
 		return
 	}
-	if w.handler.OnCloseRequested == nil || w.handler.OnCloseRequested() {
-		w.closed.Store(true)
-	}
+	w.emit(&backend.RawCloseRequestEvent{})
 }
 
 func onLibdecorCommit(_, data uintptr) {
@@ -3730,7 +3559,7 @@ func onLibdecorCommit(_, data uintptr) {
 		return
 	}
 	w.libdecorPumpUntil = time.Now().Add(250 * time.Millisecond)
-	if w.running && !w.inFrame {
+	if w.app != nil && w.app.loopTID.Load() != 0 && !w.inFrame {
 		marshal(w.surface, 6, nil, 0) // wl_surface::commit
 		wl.displayFlush(w.display)
 	}
@@ -4243,18 +4072,36 @@ func (c *builtinCSD) handlePointerButton(w *Window, serial, button, state uint32
 // App owns a shared Wayland event loop capable of hosting multiple Wayland
 // windows and StatusNotifierItem system trays on the same platform thread.
 type App struct {
-	opts  backend.StartOptions
-	env   backend.Environment
-	waker *wake.Waker
+	opts   backend.StartOptions
+	env    backend.Environment
+	waker  *wake.Waker
+	events eventBuf
 
 	mu           sync.Mutex
 	windows      []*Window
 	trays        []*sni.Item
+	trayWatch    *sni.SupportWatcher
 	pending      []func()
 	lastInputWin *Window
-	running      bool
+	started      bool
 	loopTID      atomic.Int64
 	quit         atomic.Bool
+	lost         atomic.Bool
+}
+
+// watchTray reports tray host changes as [backend.RawTraySupportEvent]s. A
+// session without a bus has nothing to watch.
+func (a *App) watchTray() {
+	w, err := sni.WatchSupport(func(present bool) {
+		a.events.send(0, &backend.RawTraySupportEvent{Supported: present})
+		a.Wake()
+	})
+	if err != nil {
+		return
+	}
+	a.mu.Lock()
+	a.trayWatch = w
+	a.mu.Unlock()
 }
 
 func (a *App) onLoopThread() bool {
@@ -4280,8 +4127,20 @@ func OpenApp(opts backend.StartOptions, env backend.Environment) (*App, error) {
 	}, nil
 }
 
-// OpenWindow creates a new Wayland window hosted by this App's event loop.
-func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+// CreatePopup creates a hidden popup window parented to parent, sharing its
+// display connection; its events are returned by [App.PollEvents].
+func (a *App) CreatePopup(opts backend.WindowOptions, parent *Window) (*Window, error) {
+	if a.quit.Load() {
+		return nil, errors.New("wayland: app has quit")
+	}
+	if parent == nil {
+		return nil, errors.New("wayland: popup needs a parent window")
+	}
+	return parent.openChildPopup(opts)
+}
+
+// CreateWindow creates a new Wayland window hosted by this App's event loop.
+func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("wayland: app has quit")
 	}
@@ -4295,10 +4154,8 @@ func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) 
 	if w.appMenu != nil {
 		w.appMenu.SetDispatcher(a.post)
 	}
-	w.handler = handler
-	if w.handler.OnResize != nil {
-		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
-	}
+	w.events = &a.events
+	w.emitResize()
 	if w.visible {
 		w.needFrame = true
 	}
@@ -4377,7 +4234,10 @@ func (a *App) drainPending() {
 	}
 }
 
-// Wake wakes the application event loop from any goroutine.
+// Wake makes a waiting [App.PollEvents] return, or the next one return at
+// once, by writing the wake eventfd. Only the call that sets the pending flag
+// writes, so repeated calls coalesce; PollEvents clears the flag when it
+// returns. It is safe from any goroutine and does nothing after Close.
 func (a *App) Wake() {
 	if a.quit.Load() || a.waker == nil {
 		return
@@ -4385,21 +4245,14 @@ func (a *App) Wake() {
 	a.waker.Wake()
 }
 
-// Quit stops the application event loop and wakes it if blocked in Poll.
-func (a *App) Quit() {
+// Close stops the application: it closes the trays, the tray watcher and the
+// wake eventfd. The windows themselves are closed by their owner afterwards.
+// It is safe to call more than once.
+func (a *App) Close() {
 	if a.quit.Swap(true) {
 		return
 	}
-	a.mu.Lock()
-	running := a.running
-	waker := a.waker
-	a.mu.Unlock()
-	if waker != nil {
-		waker.Wake()
-	}
-	if !running {
-		a.cleanup()
-	}
+	a.cleanup()
 }
 
 func (a *App) cleanup() {
@@ -4408,9 +4261,12 @@ func (a *App) cleanup() {
 	a.windows = nil
 	trays := a.trays
 	a.trays = nil
+	watch := a.trayWatch
+	a.trayWatch = nil
 	a.pending = nil
 	a.mu.Unlock()
 
+	_ = watch.Close()
 	for _, t := range trays {
 		_ = t.Close()
 	}
@@ -4449,247 +4305,234 @@ func (a *App) activeWindows() (alive []*Window, lastClosed bool) {
 	return out, closedAny && len(alive) == 0 && len(a.trays) == 0
 }
 
-// Run runs the multiplexed Wayland and tray event loop until Quit is called.
-func (a *App) Run() error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
+// PollEvents waits with poll(2) on the display connection of every window,
+// the libdecor descriptor and the wake eventfds, until a Wayland event
+// arrives, Wake is called or until passes (the zero until does not wait). It
+// then reads and dispatches the pending Wayland events, runs the actions
+// posted from tray and menu goroutines, arms the frame callbacks of the
+// windows that want a frame and returns the events the handlers translated.
+func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+	if a.quit.Load() {
+		return a.events.take(buf)
+	}
 	a.mu.Lock()
-	if a.running || a.quit.Load() {
-		a.mu.Unlock()
-		return errors.New("wayland: app is already running or closed")
-	}
-	a.running = true
-	a.loopTID.Store(int64(unix.Gettid()))
+	first := !a.started
+	a.started = true
 	a.mu.Unlock()
-
-	defer func() {
-		a.mu.Lock()
-		a.running = false
-		a.loopTID.Store(0)
-		a.mu.Unlock()
-		a.cleanup()
-	}()
-
-	type pollWin struct {
-		w          *Window
-		displayIdx int
-		wakerIdx   int
+	a.loopTID.Store(int64(unix.Gettid()))
+	if first {
+		a.watchTray()
 	}
 
-	for !a.quit.Load() {
-		a.drainPending()
-		if a.quit.Load() {
-			break
-		}
+	a.drainPending()
+	windows, _ := a.activeWindows()
+	a.endFrames(windows)
+	a.dispatchWindows(windows)
+	if err := a.wait(windows, until); err != nil {
+		a.loseDisplay(nil)
+		return a.events.take(buf)
+	}
+	a.dispatchWindows(windows)
+	a.drainPending()
+	a.startFrames(windows)
+	return a.events.take(buf)
+}
 
-		windows, lastClosed := a.activeWindows()
-		if lastClosed {
-			a.quit.Store(true)
-			break
-		}
-		didWork := false
+// loseDisplay marks w closed, when given, and reports the lost display
+// connection once.
+func (a *App) loseDisplay(w *Window) {
+	if w != nil {
+		w.closed.Store(true)
+	}
+	if !a.lost.Swap(true) {
+		a.events.send(0, &backend.RawDisplayLostEvent{})
+	}
+}
 
-		for _, w := range windows {
-			if w.closed.Load() {
-				continue
-			}
-			if w.ownsDisplay {
-				if err := w.drainLibdecor(); err != nil {
-					w.closed.Store(true)
-					continue
-				}
-				if wl.displayDispatchPending(w.display) < 0 {
-					if err := w.displayErr("wl_display_dispatch_pending"); err != nil {
-						w.closed.Store(true)
-						continue
-					}
-				}
-			}
-			if w.closed.Load() {
-				continue
-			}
-
-			if w.waker.Pending() {
-				w.waker.Drain()
-				w.needFrame = true
-			}
-			if stale := w.pacer.expireIfStale(w.needFrame, time.Now()); stale != 0 {
-				wl.proxyDestroy(stale)
-			}
-			if w.needFrame && !w.pacer.active() {
-				w.needFrame = false
-				if w.handler.OnFrame != nil {
-					if w.visible {
-						cb := marshal(w.surface, 3, &wlCallbackIface, 0, argPtr(0))
-						if cb != 0 {
-							w.pacer.arm(cb, time.Now())
-							wl.proxyAddListener(cb, unsafe.Pointer(&callbackListener[0]), w.id)
-						}
-						w.inFrame = true
-						w.handler.OnFrame()
-						w.inFrame = false
-						if w.display != 0 {
-							wl.displayFlush(w.display)
-						}
-						if w.ownsDisplay {
-							_ = w.drainLibdecor()
-						}
-					} else {
-						// Drain scheduled tasks (e.g. tray menu actions) on hidden windows
-						// without scheduling a Wayland surface frame callback.
-						w.handler.OnFrame()
-					}
-					didWork = true
-				}
-			}
-		}
-
-		if didWork || a.hasPending() || a.quit.Load() {
+// endFrames ends the frame turn of every window that armed a frame callback
+// on the previous poll.
+func (a *App) endFrames(windows []*Window) {
+	for _, w := range windows {
+		if !w.framed || w.closed.Load() {
 			continue
 		}
+		w.framed = false
+		w.inFrame = false
+		w.finishFrame()
+	}
+}
 
-		if a.waker.Pending() {
-			a.waker.Drain()
-			if a.hasPending() || a.quit.Load() {
-				continue
-			}
-		}
-
-		fds := []unix.PollFd{
-			{Fd: int32(a.waker.FD()), Events: unix.POLLIN},
-		}
-		var polled []pollWin
-		needImmediate := false
-		timeout := time.Duration(-1)
-
-		for _, w := range windows {
-			// A window closed during this pass (for example by a close event
-			// dispatched while preparing the read) would be left out of the
-			// poll set. If it was the last one, only the app waker remains and
-			// Poll blocks forever, so go back to the top instead.
-			if w.closed.Load() {
-				needImmediate = true
-				continue
-			}
-			if w.display == 0 {
-				continue
-			}
-			dispIdx := -1
-			if w.ownsDisplay {
-				prepared, prepErr := prepareDisplayRead(
-					func() int32 { return wl.displayPrepareRead(w.display) },
-					func() int32 { return wl.displayDispatchPending(w.display) },
-					func() error { return w.displayErr("wl_display_dispatch_pending") },
-				)
-				if prepErr != nil {
-					w.closed.Store(true)
-				}
-				if w.closed.Load() {
-					if prepared {
-						wl.displayCancelRead(w.display)
-					}
-					needImmediate = true
-					continue
-				}
-				wantWrite := false
-				if wl.displayFlush(w.display) < 0 {
-					if err := w.displayErr("wl_display_flush"); err != nil {
-						wl.displayCancelRead(w.display)
-						w.closed.Store(true)
-						needImmediate = true
-						continue
-					}
-					wantWrite = true
-				}
-				wlEvents := int16(unix.POLLIN)
-				if wantWrite {
-					wlEvents |= unix.POLLOUT
-				}
-				dispIdx = len(fds)
-				fds = append(fds, unix.PollFd{Fd: int32(w.displayFD), Events: wlEvents})
-			}
-			if w.waker.Pending() {
-				w.waker.Drain()
-				w.needFrame = true
-			}
-			if w.needFrame {
-				pt := w.pacer.pollTimeout(true, time.Now())
-				if pt == 0 {
-					if stale := w.pacer.reset(); stale != 0 {
-						wl.proxyDestroy(stale)
-					}
-					if dispIdx >= 0 {
-						wl.displayCancelRead(w.display)
-					}
-					needImmediate = true
-					break
-				}
-				if timeout < 0 || pt < timeout {
-					timeout = pt
-				}
-			}
-			if w.ownsDisplay && w.libdecorCtx != 0 && time.Now().Before(w.libdecorPumpUntil) {
-				if timeout < 0 || timeout > 25*time.Millisecond {
-					timeout = 25 * time.Millisecond
-				}
-			}
-
-			wakerIdx := len(fds)
-			fds = append(fds, unix.PollFd{Fd: int32(w.waker.FD()), Events: unix.POLLIN})
-			if w.ownsDisplay && w.libdecorCtx != 0 && w.libdecorFD >= 0 && w.libdecorFD != w.displayFD {
-				fds = append(fds, unix.PollFd{Fd: int32(w.libdecorFD), Events: unix.POLLIN})
-			}
-			polled = append(polled, pollWin{
-				w:          w,
-				displayIdx: dispIdx,
-				wakerIdx:   wakerIdx,
-			})
-		}
-
-		if needImmediate || a.hasPending() || a.quit.Load() {
-			for _, pw := range polled {
-				if pw.displayIdx >= 0 {
-					wl.displayCancelRead(pw.w.display)
-				}
-			}
+// dispatchWindows pumps libdecor and dispatches the Wayland events already
+// read from each window's display connection.
+func (a *App) dispatchWindows(windows []*Window) {
+	for _, w := range windows {
+		if w.closed.Load() || !w.ownsDisplay {
 			continue
 		}
-
-		_, err := wake.Poll(fds, timeout)
-		if err != nil {
-			for _, pw := range polled {
-				if pw.displayIdx >= 0 {
-					wl.displayCancelRead(pw.w.display)
-				}
+		if err := w.drainLibdecor(); err != nil {
+			a.loseDisplay(w)
+			continue
+		}
+		if wl.displayDispatchPending(w.display) < 0 {
+			if err := w.displayErr("wl_display_dispatch_pending"); err != nil {
+				a.loseDisplay(w)
 			}
-			return err
 		}
+	}
+}
 
-		if fds[0].Revents&unix.POLLIN != 0 {
-			a.waker.Drain()
+// startFrames arms a wl_surface.frame callback for each visible window that
+// wants a frame and has none in flight. The app draws right after PollEvents
+// returns; endFrames releases the callback again when nothing was presented.
+func (a *App) startFrames(windows []*Window) {
+	for _, w := range windows {
+		if w.closed.Load() {
+			continue
 		}
-		for _, pw := range polled {
-			w := pw.w
-			if pw.displayIdx >= 0 {
-				rev := fds[pw.displayIdx].Revents
-				if rev&unix.POLLIN != 0 {
-					if wl.displayReadEvents(w.display) < 0 {
-						if err := w.displayErr("wl_display_read_events"); err != nil {
-							w.closed.Store(true)
-						}
-					}
-				} else {
+		if w.waker.Pending() {
+			w.waker.Drain()
+			w.needFrame = true
+		}
+		if stale := w.pacer.expireIfStale(w.needFrame, time.Now()); stale != 0 {
+			wl.proxyDestroy(stale)
+		}
+		if !w.needFrame || w.pacer.active() {
+			continue
+		}
+		w.needFrame = false
+		w.framed = true
+		if !w.visible {
+			continue
+		}
+		cb := marshal(w.surface, 3, &wlCallbackIface, 0, argPtr(0))
+		if cb != 0 {
+			w.pacer.arm(cb, time.Now())
+			wl.proxyAddListener(cb, unsafe.Pointer(&callbackListener[0]), w.id)
+		}
+		w.inFrame = true
+	}
+}
+
+type pollWin struct {
+	w          *Window
+	displayIdx int
+	wakerIdx   int
+}
+
+// wait flushes the displays and polls the connections and wake eventfds until
+// until, then reads the events that arrived. It does not wait when something
+// is already ready.
+func (a *App) wait(windows []*Window, until time.Time) error {
+	fds := []unix.PollFd{{Fd: int32(a.waker.FD()), Events: unix.POLLIN}}
+	var polled []pollWin
+	ready := !a.events.empty() || a.hasPending() || a.quit.Load()
+	var timeout time.Duration
+	if !until.IsZero() {
+		timeout = max(0, time.Until(until))
+	}
+
+	for _, w := range windows {
+		if w.closed.Load() {
+			ready = true
+			continue
+		}
+		if w.display == 0 {
+			continue
+		}
+		dispIdx := -1
+		if w.ownsDisplay {
+			prepared, prepErr := prepareDisplayRead(
+				func() int32 { return wl.displayPrepareRead(w.display) },
+				func() int32 { return wl.displayDispatchPending(w.display) },
+				func() error { return w.displayErr("wl_display_dispatch_pending") },
+			)
+			if prepErr != nil {
+				a.loseDisplay(w)
+			}
+			if w.closed.Load() {
+				if prepared {
 					wl.displayCancelRead(w.display)
 				}
-				if rev&(unix.POLLERR|unix.POLLHUP) != 0 {
-					w.closed.Store(true)
+				ready = true
+				continue
+			}
+			wantWrite := false
+			if wl.displayFlush(w.display) < 0 {
+				if err := w.displayErr("wl_display_flush"); err != nil {
+					wl.displayCancelRead(w.display)
+					a.loseDisplay(w)
+					ready = true
+					continue
 				}
+				wantWrite = true
 			}
-			if fds[pw.wakerIdx].Revents&unix.POLLIN != 0 {
-				w.waker.Drain()
-				w.needFrame = true
+			wlEvents := int16(unix.POLLIN)
+			if wantWrite {
+				wlEvents |= unix.POLLOUT
 			}
+			dispIdx = len(fds)
+			fds = append(fds, unix.PollFd{Fd: int32(w.displayFD), Events: wlEvents})
+		}
+		if w.waker.Pending() {
+			w.waker.Drain()
+			w.needFrame = true
+		}
+		if w.needFrame {
+			pt := w.pacer.pollTimeout(true, time.Now())
+			if pt == 0 {
+				ready = true
+			} else {
+				timeout = min(timeout, pt)
+			}
+		}
+		if w.ownsDisplay && w.libdecorCtx != 0 && time.Now().Before(w.libdecorPumpUntil) {
+			timeout = min(timeout, 25*time.Millisecond)
+		}
+
+		wakerIdx := len(fds)
+		fds = append(fds, unix.PollFd{Fd: int32(w.waker.FD()), Events: unix.POLLIN})
+		if w.ownsDisplay && w.libdecorCtx != 0 && w.libdecorFD >= 0 && w.libdecorFD != w.displayFD {
+			fds = append(fds, unix.PollFd{Fd: int32(w.libdecorFD), Events: unix.POLLIN})
+		}
+		polled = append(polled, pollWin{w: w, displayIdx: dispIdx, wakerIdx: wakerIdx})
+	}
+	if ready {
+		timeout = 0
+	}
+
+	_, err := wake.Poll(fds, timeout)
+	if err != nil {
+		for _, pw := range polled {
+			if pw.displayIdx >= 0 {
+				wl.displayCancelRead(pw.w.display)
+			}
+		}
+		return err
+	}
+
+	if fds[0].Revents&unix.POLLIN != 0 {
+		a.waker.Drain()
+	}
+	for _, pw := range polled {
+		w := pw.w
+		if pw.displayIdx >= 0 {
+			rev := fds[pw.displayIdx].Revents
+			if rev&unix.POLLIN != 0 {
+				if wl.displayReadEvents(w.display) < 0 {
+					if err := w.displayErr("wl_display_read_events"); err != nil {
+						a.loseDisplay(w)
+					}
+				}
+			} else {
+				wl.displayCancelRead(w.display)
+			}
+			if rev&(unix.POLLERR|unix.POLLHUP) != 0 {
+				a.loseDisplay(w)
+			}
+		}
+		if fds[pw.wakerIdx].Revents&unix.POLLIN != 0 {
+			w.waker.Drain()
+			w.needFrame = true
 		}
 	}
 	return nil

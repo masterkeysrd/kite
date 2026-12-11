@@ -80,15 +80,8 @@ func TestNSTextInputClientABI(t *testing.T) {
 	view := appkit.NewView(viewClass, frame)
 	defer view.Release()
 
-	var received []backend.RawEvent
-	w := &Window{
-		view: view,
-		handler: backend.Handler{
-			OnInput: func(raw backend.RawEvent) {
-				received = append(received, raw)
-			},
-		},
-	}
+	events := &eventBuf{}
+	w := &Window{view: view, events: events}
 	windows[view.ID()] = w
 	defer delete(windows, view.ID())
 
@@ -156,11 +149,12 @@ func TestNSTextInputClientABI(t *testing.T) {
 	if foundation.SendBool(view.ID(), selHasMarkedText) {
 		t.Fatal("expected hasMarkedText == false after insertText")
 	}
+	received := events.take(nil)
 	if len(received) != 1 {
 		t.Fatalf("received %d events, want 1", len(received))
 	}
-	if rp, ok := received[0].(*backend.RawPasteEvent); !ok || rp.Text != "日本" {
-		t.Fatalf("inserted event = %#v, want RawPaste{\"日本\"}", received[0])
+	if rp, ok := received[0].Raw.(*backend.RawPasteEvent); !ok || rp.Text != "日本" {
+		t.Fatalf("inserted event = %#v, want RawPaste{\"日本\"}", received[0].Raw)
 	}
 
 	if arr := foundation.Send0(view.ID(), selValidAttributesForMarkedText); arr == 0 {

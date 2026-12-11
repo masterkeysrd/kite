@@ -172,10 +172,11 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	mockMainWin := pApp.windows[0]
 	closeAttempted := make(chan bool, 1)
 	pApp.post(func() {
-		closeAttempted <- mockMainWin.handler.OnCloseRequested()
+		mockMainWin.emit(&backend.RawCloseRequestEvent{})
+		closeAttempted <- mockMainWin.closed.Load()
 	})
 	if <-closeAttempted {
-		t.Fatal("expected OnCloseRequested to return false when CloseHides is true")
+		t.Fatal("expected the close request to leave the window open when CloseHides is true")
 	}
 	waitUntil(t, func() bool { return !mockMainWin.Visible() },
 		"main window hidden by the CloseHide action")
@@ -216,8 +217,8 @@ func (w *mockScreenCoordsWindow) ShowAtScreen(pos geom.Point) {
 	w.Show()
 }
 
-func (a *mockScreenCoordsApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	raw, err := a.mockPlatformApp.CreateWindow(opts, handler)
+func (a *mockScreenCoordsApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	raw, err := a.mockPlatformApp.CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -240,8 +241,8 @@ type nonActivatingScreenWindow struct {
 func (w *nonActivatingScreenWindow) ShowContextMenu(m menu.Menu, x, y float32) bool { return false }
 func (w *nonActivatingScreenWindow) ShowWindowMenu(x, y float32) bool               { return false }
 
-func (a *nonActivatingScreenApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	raw, err := a.mockPlatformApp.CreateWindow(opts, handler)
+func (a *nonActivatingScreenApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	raw, err := a.mockPlatformApp.CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -415,9 +416,7 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 	}, "floating popup to reopen")
 
 	pApp.post(func() {
-		if mainWin.handler.OnFocusChange != nil {
-			mainWin.handler.OnFocusChange(false)
-		}
+		mainWin.emit(&backend.RawFocusOutEvent{})
 	})
 	waitUntil(t, func() bool { return !popupWin.Visible() }, "popup to dismiss on parent blur")
 
@@ -502,7 +501,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	// Hovering (move without clicking) the "More" submenu row must open level 1 popup
 	// even after reusing level 0 from a same-length menu with no submenus.
 	pApp.post(func() {
-		popupWin.handler.OnInput(&backend.RawMouseEvent{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
+		popupWin.emit(&backend.RawMouseEvent{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
 	})
 	waitUntil(t, func() bool {
 		baseApp.mu.Lock()
@@ -516,17 +515,13 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 
 	// Emulate macOS key transfer: level 0 lost key when level 1 opened.
 	pApp.post(func() {
-		if popupWin.handler.OnFocusChange != nil {
-			popupWin.handler.OnFocusChange(false)
-		}
-		if subWin.handler.OnFocusChange != nil {
-			subWin.handler.OnFocusChange(true)
-		}
+		popupWin.emit(&backend.RawFocusOutEvent{})
+		subWin.emit(&backend.RawFocusInEvent{})
 	})
 
 	// Close the submenu via Escape; parent popupWin must stay open even after the 25ms blur window.
 	pApp.post(func() {
-		subWin.handler.OnInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}})
+		subWin.emit(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}})
 	})
 	waitUntil(t, func() bool { return !subWin.Visible() }, "submenu to hide on Escape")
 	time.Sleep(60 * time.Millisecond)
@@ -539,9 +534,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	mainWin := baseApp.windows[0]
 	baseApp.mu.Unlock()
 	pApp.post(func() {
-		if mainWin.handler.OnFocusChange != nil {
-			mainWin.handler.OnFocusChange(true)
-		}
+		mainWin.emit(&backend.RawFocusInEvent{})
 	})
 	waitUntil(t, func() bool { return !popupWin.Visible() }, "floating popup to close when parent regains focus")
 
@@ -564,10 +557,17 @@ type mockWaylandWindow struct {
 // Note: mockWaylandWindow intentionally omits ContextMenuTarget and ScreenCoordsTarget,
 // matching real Wayland windows.
 var (
-	_ backend.Window           = (*mockWaylandWindow)(nil)
-	_ backend.Anchorer         = (*mockWaylandWindow)(nil)
-	_ backend.ChildPopupTarget = (*mockWaylandWindow)(nil)
+	_ backend.Window      = (*mockWaylandWindow)(nil)
+	_ backend.Anchorer    = (*mockWaylandWindow)(nil)
+	_ backend.PopupPlacer = (*mockWaylandWindow)(nil)
 )
+
+// ShowRelativeToParent is never used on the main window: only its popups are
+// placed relative to a parent. A real Wayland window implements it for every
+// surface, which is how the app learns that it can host popups.
+func (w *mockWaylandWindow) ShowRelativeToParent(geom.Rect, float32, float32, bool) bool {
+	return false
+}
 
 func (w *mockWaylandWindow) ID() backend.WindowID              { return w.base.ID() }
 func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.Size() }
@@ -575,7 +575,6 @@ func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle
 func (w *mockWaylandWindow) SetCursor(c backend.Cursor)        { w.base.SetCursor(c) }
 func (w *mockWaylandWindow) ColorScheme() event.ColorScheme    { return w.base.ColorScheme() }
 func (w *mockWaylandWindow) Wake()                             { w.base.Wake() }
-func (w *mockWaylandWindow) Run(h backend.Handler) error       { return w.base.Run(h) }
 func (w *mockWaylandWindow) BeginFrame() backend.Surface       { return w.base.BeginFrame() }
 func (w *mockWaylandWindow) EndFrame() error                   { return w.base.EndFrame() }
 func (w *mockWaylandWindow) Show()                             { w.base.Show() }
@@ -594,11 +593,11 @@ func (w *mockWaylandWindow) Close() {
 	w.base.Close()
 }
 
-func (w *mockWaylandWindow) OpenChildPopup(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (w *mockWaylandWindow) openChildPopup(opts backend.WindowOptions) (backend.Window, error) {
 	base := &mockPlatformWindow{
 		id:      backend.NewWindowID(),
 		opts:    opts,
-		handler: handler,
+		events:  w.app.events,
 		width:   opts.Width,
 		height:  opts.Height,
 		scale:   1,
@@ -613,6 +612,7 @@ func (w *mockWaylandWindow) OpenChildPopup(opts backend.WindowOptions, handler b
 		closeOrderMu:       w.closeOrderMu,
 		closeOrder:         w.closeOrder,
 		label:              "popup-" + string(rune('0'+idx)),
+		parent:             opts.Parent,
 	}
 	w.popups = append(w.popups, p)
 	w.popupMu.Unlock()
@@ -643,9 +643,8 @@ var (
 	_ backend.PopupPlacer = (*mockWaylandPopup)(nil)
 )
 
-func (p *mockWaylandPopup) ShowRelativeToParent(parent backend.Window, anchor geom.Rect, width, height float32, grab bool) bool {
+func (p *mockWaylandPopup) ShowRelativeToParent(anchor geom.Rect, width, height float32, grab bool) bool {
 	p.relMu.Lock()
-	p.parent = parent
 	p.anchor = anchor
 	p.grab = grab
 	p.showCalls++
@@ -674,8 +673,14 @@ type mockWaylandApp struct {
 	mainWin      *mockWaylandWindow
 }
 
-func (a *mockWaylandApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	w, err := a.mockPlatformApp.CreateWindow(opts, handler)
+func (a *mockWaylandApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	if opts.Parent != nil {
+		a.mu.Lock()
+		root := a.mainWin
+		a.mu.Unlock()
+		return root.openChildPopup(opts)
+	}
+	w, err := a.mockPlatformApp.CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -748,7 +753,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Hover the "More" submenu row on level 0 to open level 1 child popup parented to lvl0.
 	pApp.post(func() {
-		lvl0.handler.OnInput(&backend.RawMouseEvent{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
+		lvl0.emit(&backend.RawMouseEvent{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
 	})
 
 	waitUntil(t, func() bool {
@@ -771,9 +776,6 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	// Simulate compositor xdg_popup::popup_done dismissing level 0 -> level 1 must hide too.
 	pApp.post(func() {
 		lvl0.Hide()
-		if lvl0.handler.OnVisibilityChange != nil {
-			lvl0.handler.OnVisibilityChange(false)
-		}
 	})
 	waitUntil(t, func() bool {
 		return !lvl0.Visible() && !lvl1.Visible()
@@ -807,8 +809,8 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		mw.base.handler.OnInput(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft, Up: false})
-		mw.base.handler.OnInput(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft, Up: true})
+		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft, Up: false})
+		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft, Up: true})
 	})
 	waitUntil(t, func() bool {
 		return lvl0.Visible()
@@ -833,7 +835,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		mw.base.handler.OnInput(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonNone, Move: true})
+		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonNone, Move: true})
 	})
 	waitUntil(t, func() bool {
 		lvl0.relMu.Lock()
@@ -843,7 +845,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Clicking outside the MenuBar on the parent window must dismiss the floating popup.
 	pApp.post(func() {
-		mw.base.handler.OnInput(&backend.RawMouseEvent{X: 300, Y: 220, Button: event.ButtonLeft, Up: false})
+		mw.base.emit(&backend.RawMouseEvent{X: 300, Y: 220, Button: event.ButtonLeft, Up: false})
 	})
 	waitUntil(t, func() bool {
 		return !lvl0.Visible()
@@ -901,8 +903,8 @@ func (a *trackingPlatformApp) UploadTextures(uploads []backend.TextureUpload) er
 	return nil
 }
 
-func (a *trackingPlatformApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	raw, err := a.nonActivatingScreenApp.CreateWindow(opts, handler)
+func (a *trackingPlatformApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	raw, err := a.nonActivatingScreenApp.CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}

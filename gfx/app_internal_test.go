@@ -97,7 +97,6 @@ func (*runFakeWindow) SetTitle(string)                   {}
 func (*runFakeWindow) SetCursor(backend.Cursor)          {}
 func (*runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
 func (*runFakeWindow) Wake()                             {}
-func (*runFakeWindow) Run(backend.Handler) error         { return nil }
 func (*runFakeWindow) Close()                            {}
 func (*runFakeWindow) BeginFrame() backend.Surface       { return nil }
 func (*runFakeWindow) EndFrame() error                   { return nil }
@@ -109,9 +108,24 @@ type runFakeApp struct {
 	mu      sync.Mutex
 	opts    []backend.WindowOptions
 	tray    *tray.MemoryTray
-	quit    chan struct{}
+	wake    chan struct{}
 	once    sync.Once
 	started chan struct{}
+	ids     []backend.WindowID
+	pending []backend.Event
+}
+
+func (a *runFakeApp) inject(ev backend.Event) {
+	a.mu.Lock()
+	a.pending = append(a.pending, ev)
+	a.mu.Unlock()
+	a.Wake()
+}
+
+func (a *runFakeApp) windowID(i int) backend.WindowID {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.ids[i]
 }
 
 var (
@@ -121,30 +135,47 @@ var (
 
 func (*runFakeApp) Start(backend.StartOptions) error { return nil }
 
-func (a *runFakeApp) CreateWindow(
-	o backend.WindowOptions,
-	_ backend.Handler,
-) (backend.Window, error) {
+func (a *runFakeApp) CreateWindow(o backend.WindowOptions) (backend.Window, error) {
 	a.mu.Lock()
 	a.opts = append(a.opts, o)
+	id := backend.NewWindowID()
+	a.ids = append(a.ids, id)
 	a.mu.Unlock()
-	return &runFakeWindow{id: backend.NewWindowID()}, nil
+	return &runFakeWindow{id: id}, nil
 }
 func (*runFakeApp) SupportsTray() bool                               { return true }
 func (a *runFakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) { return a.tray, nil }
 func (*runFakeApp) UploadTextures([]backend.TextureUpload) error     { return nil }
-func (*runFakeApp) Wake()                                            {}
-func (a *runFakeApp) Quit()                                          { a.once.Do(func() { close(a.quit) }) }
-func (a *runFakeApp) Run() error {
-	close(a.started)
-	<-a.quit
-	return nil
+func (a *runFakeApp) Wake() {
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (a *runFakeApp) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+	a.once.Do(func() { close(a.started) })
+	a.mu.Lock()
+	buf = append(buf, a.pending...)
+	idle := len(a.pending) == 0
+	a.pending = nil
+	a.mu.Unlock()
+	if !idle {
+		return buf
+	}
+	if !until.IsZero() {
+		select {
+		case <-a.wake:
+		case <-time.After(time.Until(until)):
+		}
+	}
+	return buf
 }
 
 func TestRunTrayBindsPanelToTray(t *testing.T) {
 	fake := &runFakeApp{
 		tray:    tray.NewMemoryTray(),
-		quit:    make(chan struct{}),
+		wake:    make(chan struct{}, 1),
 		started: make(chan struct{}),
 	}
 	app, err := NewAppOnBackend(AppConfig{Accessory: true}, &host.Backend{App: fake})

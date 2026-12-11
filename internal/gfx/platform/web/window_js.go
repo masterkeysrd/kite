@@ -31,7 +31,7 @@ type Window struct {
 	visible            bool
 	visibility         js.Value
 	transparency       float32
-	handler            backend.Handler
+	events             *eventSink
 	done               chan struct{}
 	cleanup            []func()
 	frame              js.Func
@@ -139,8 +139,8 @@ func CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	w.frame = js.FuncOf(func(js.Value, []js.Value) any {
 		w.pending = false
 		w.measure()
-		if !w.closed && w.handler.OnFrame != nil {
-			w.handler.OnFrame()
+		if !w.closed && w.events != nil {
+			w.events.wake()
 		}
 		return nil
 	})
@@ -273,9 +273,7 @@ func (w *Window) measure() {
 		return
 	}
 	w.width, w.height, w.scale = width, height, scale
-	if w.handler.OnResize != nil {
-		w.handler.OnResize(width, height, scale)
-	}
+	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 }
 
 func (w *Window) Size() (float32, float32, float32) {
@@ -349,9 +347,7 @@ func (w *Window) Show() {
 	}
 	w.visible = true
 	w.canvas.Get("style").Set("visibility", w.visibility)
-	if w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(true)
-	}
+	w.emit(&backend.RawVisibilityEvent{Visible: true})
 	w.Wake()
 }
 
@@ -362,9 +358,7 @@ func (w *Window) Hide() {
 	}
 	w.visible = false
 	w.canvas.Get("style").Set("visibility", "hidden")
-	if w.handler.OnVisibilityChange != nil {
-		w.handler.OnVisibilityChange(false)
-	}
+	w.emit(&backend.RawVisibilityEvent{Visible: false})
 }
 
 // Visible reports whether the canvas is shown.
@@ -420,9 +414,13 @@ func (w *Window) Transparency() float32 {
 	return w.transparency
 }
 
+// Emit sends raw on the app's event stream as an event of this window. The
+// window wrapper reports finished frames through it.
+func (w *Window) Emit(raw backend.RawEvent) { w.emit(raw) }
+
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.handler.OnInput != nil {
-		w.handler.OnInput(raw)
+	if w.events != nil {
+		w.events.Send(w.winID, raw)
 	}
 }
 
@@ -432,13 +430,6 @@ func (w *Window) Wake() {
 	}
 	w.pending = true
 	w.frameID = w.browser.Call("requestAnimationFrame", w.frame).Int()
-}
-
-func (w *Window) Run(handler backend.Handler) error {
-	w.handler = handler
-	w.Wake()
-	<-w.done
-	return nil
 }
 
 func (w *Window) Close() {
@@ -454,7 +445,7 @@ func (w *Window) Close() {
 		cleanup()
 	}
 	w.cleanup = nil
-	w.handler = backend.Handler{}
+	w.events = nil
 	close(w.done)
 }
 

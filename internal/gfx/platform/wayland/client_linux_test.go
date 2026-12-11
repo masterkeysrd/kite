@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -115,19 +114,8 @@ func TestLibdecorActivation(t *testing.T) {
 		w.decorManager, w.libdecorCtx, w.libdecorFrame, w.libdecorFD, lw, lh)
 	w.SetTitle("libdecor-updated")
 
-	var frames int
 	w.Show()
-	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(backend.Handler{
-		OnFrame: func() { frames++ },
-	}); err != nil {
-		w.Close()
-		t.Fatalf("w.Run: %v", err)
-	}
 	w.Close()
-	if frames == 0 {
-		t.Fatal("expected at least one OnFrame callback")
-	}
 
 	// Frameless windows must bypass libdecor and use raw xdg-shell.
 	framelessWin, err := CreateWindow(backend.WindowOptions{
@@ -186,17 +174,7 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 		t.Fatalf("expected fresh wl_surface (%#x) and xdg_toplevel (%#x)", w.surface, w.xdgToplevel)
 	}
 
-	var frames int
 	w.Show()
-	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(backend.Handler{
-		OnFrame: func() { frames++ },
-	}); err != nil {
-		t.Fatalf("w.Run: %v", err)
-	}
-	if frames == 0 {
-		t.Fatal("expected at least one OnFrame callback")
-	}
 }
 
 func TestBuiltinCSDActivation(t *testing.T) {
@@ -256,19 +234,8 @@ func TestBuiltinCSDActivation(t *testing.T) {
 		t.Fatalf("w.csd.title = %q, want %q", w.csd.title, "Updated")
 	}
 
-	var frames int
 	w.Show()
-	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(backend.Handler{
-		OnFrame: func() { frames++ },
-	}); err != nil {
-		w.Close()
-		t.Fatalf("w.Run: %v", err)
-	}
 	w.Close()
-	if frames == 0 {
-		t.Fatal("expected at least one OnFrame callback")
-	}
 }
 
 func TestWindowThemeAndBackdropFallback(t *testing.T) {
