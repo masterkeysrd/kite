@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // TrayHandle manages a system tray item registered with [App.AddTray].
@@ -39,7 +39,7 @@ func (th *TrayHandle) useCustomTrayMenu() bool {
 	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.backend == nil
 }
 
-func (th *TrayHandle) open(pApp platform.App) error {
+func (th *TrayHandle) open(pApp backend.App) error {
 	th.mu.Lock()
 	t := th.tray
 	th.mu.Unlock()

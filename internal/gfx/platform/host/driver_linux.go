@@ -5,7 +5,7 @@ package host
 import (
 	"fmt"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 )
@@ -22,7 +22,7 @@ type linuxVulkanSurfaceDriver struct{ *vulkan.Driver }
 
 var _ SurfaceDriver = linuxVulkanSurfaceDriver{}
 
-func (d linuxVulkanSurfaceDriver) OpenSurface(win platform.Window) (gpu.Surface, error) {
+func (d linuxVulkanSurfaceDriver) OpenSurface(win backend.Window) (gpu.Surface, error) {
 	transparent := WindowTransparentSurface(win)
 	if wl, ok := win.(waylandSurfaceWindow); ok {
 		display, surface := wl.WaylandSurface()
@@ -36,7 +36,7 @@ func (d linuxVulkanSurfaceDriver) OpenSurface(win platform.Window) (gpu.Surface,
 }
 
 // NewDriver opens the GPU driver selected by rs for the first window.
-func NewDriver(firstWin platform.Window, rs DriverSettings) (SurfaceDriver, error) {
+func NewDriver(firstWin backend.Window, rs DriverSettings) (SurfaceDriver, error) {
 	validation := vulkan.WithValidation(rs.Validation)
 	if wl, ok := firstWin.(waylandSurfaceWindow); ok {
 		display, surface := wl.WaylandSurface()

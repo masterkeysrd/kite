@@ -5,14 +5,14 @@ package wayland
 import (
 	"math"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 var (
-	_ platform.WindowSizeTarget  = (*Window)(nil)
-	_ platform.FullscreenTarget  = (*Window)(nil)
-	_ platform.WindowStateTarget = (*Window)(nil)
-	_ platform.ActivationTarget  = (*Window)(nil)
+	_ backend.WindowSizeTarget  = (*Window)(nil)
+	_ backend.FullscreenTarget  = (*Window)(nil)
+	_ backend.WindowStateTarget = (*Window)(nil)
+	_ backend.ActivationTarget  = (*Window)(nil)
 )
 
 // onLoop runs fn on the compositor loop thread, reporting whether the caller

@@ -7,8 +7,8 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
@@ -45,12 +45,12 @@ func (w *WindowHandle) Hide() {
 	})
 }
 
-func (w *WindowHandle) panelTarget(field string) (platform.PanelTarget, bool) {
+func (w *WindowHandle) panelTarget(field string) (backend.PanelTarget, bool) {
 	win := w.nativeWindow()
 	if win == nil {
 		return nil, false
 	}
-	pt, ok := win.(platform.PanelTarget)
+	pt, ok := win.(backend.PanelTarget)
 	if !ok || pt == nil {
 		w.warn(field, "showing and hiding is not supported by this backend")
 		return nil, false
@@ -269,28 +269,28 @@ func (w *WindowHandle) closeRequested() bool {
 
 // ResizeEdge identifies a window border or corner used for programmatic resize
 // interactions on frameless or custom-titlebar windows.
-type ResizeEdge = platform.ResizeEdge
+type ResizeEdge = backend.ResizeEdge
 
 // Supported [ResizeEdge] values.
 const (
 	// ResizeEdgeNone means no edge; the pointer is not over a resize area.
-	ResizeEdgeNone = platform.ResizeEdgeNone
+	ResizeEdgeNone = backend.ResizeEdgeNone
 	// ResizeEdgeTop resizes from the top border.
-	ResizeEdgeTop = platform.ResizeEdgeTop
+	ResizeEdgeTop = backend.ResizeEdgeTop
 	// ResizeEdgeBottom resizes from the bottom border.
-	ResizeEdgeBottom = platform.ResizeEdgeBottom
+	ResizeEdgeBottom = backend.ResizeEdgeBottom
 	// ResizeEdgeLeft resizes from the left border.
-	ResizeEdgeLeft = platform.ResizeEdgeLeft
+	ResizeEdgeLeft = backend.ResizeEdgeLeft
 	// ResizeEdgeRight resizes from the right border.
-	ResizeEdgeRight = platform.ResizeEdgeRight
+	ResizeEdgeRight = backend.ResizeEdgeRight
 	// ResizeEdgeTopLeft resizes from the top-left corner.
-	ResizeEdgeTopLeft = platform.ResizeEdgeTopLeft
+	ResizeEdgeTopLeft = backend.ResizeEdgeTopLeft
 	// ResizeEdgeTopRight resizes from the top-right corner.
-	ResizeEdgeTopRight = platform.ResizeEdgeTopRight
+	ResizeEdgeTopRight = backend.ResizeEdgeTopRight
 	// ResizeEdgeBottomLeft resizes from the bottom-left corner.
-	ResizeEdgeBottomLeft = platform.ResizeEdgeBottomLeft
+	ResizeEdgeBottomLeft = backend.ResizeEdgeBottomLeft
 	// ResizeEdgeBottomRight resizes from the bottom-right corner.
-	ResizeEdgeBottomRight = platform.ResizeEdgeBottomRight
+	ResizeEdgeBottomRight = backend.ResizeEdgeBottomRight
 )
 
 // ErrUnsupportedPlatform is returned by [App.Run] when the host cannot open a
@@ -299,20 +299,20 @@ var ErrUnsupportedPlatform = host.ErrUnsupportedPlatform
 
 // TitleBarArea says who owns the titlebar area of a window. The zero value
 // is the OS titlebar.
-type TitleBarArea = platform.TitleBarArea
+type TitleBarArea = backend.TitleBarArea
 
 // Supported [TitleBarArea] values.
 const (
 	// TitleBarAreaNative keeps the OS titlebar with its native controls and
 	// frame. It is the zero value.
-	TitleBarAreaNative = platform.TitleBarAreaNative
+	TitleBarAreaNative = backend.TitleBarAreaNative
 	// TitleBarAreaOverlay extends content under the titlebar. Native controls
 	// stay where the OS keeps them where it can (the macOS traffic lights).
 	// Mount a [TitleBar] to draw the bar.
-	TitleBarAreaOverlay = platform.TitleBarAreaOverlay
+	TitleBarAreaOverlay = backend.TitleBarAreaOverlay
 	// TitleBarAreaNone removes the OS frame entirely. Kite resizes the window
 	// from its edges and the [TitleBar] draws the window controls.
-	TitleBarAreaNone = platform.TitleBarAreaNone
+	TitleBarAreaNone = backend.TitleBarAreaNone
 )
 
 // TitleBarConfig says who owns the titlebar area of a window and who draws
@@ -331,7 +331,7 @@ type TitleBarConfig struct {
 // ControlRegion is the rectangle of an app-drawn window control as the backend
 // receives it for OS hit testing, in logical points from the window's
 // top-left corner. See [chrome.TitleBarRegions.BindControl].
-type ControlRegion = platform.ControlRegion
+type ControlRegion = backend.ControlRegion
 
 // EventWindowStateChange is dispatched on the window's document, as a
 // [*WindowStateEvent], each time [WindowState] changes.
@@ -362,12 +362,12 @@ func (s *surface) warnAppMenuFallback() {
 	}
 }
 
-func wireWindowMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) {
-	caps := platform.CapsOf(win)
-	appMenuTarget, isAppMenuTarget := win.(platform.AppMenuTarget)
+func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
+	caps := backend.CapsOf(win)
+	appMenuTarget, isAppMenuTarget := win.(backend.AppMenuTarget)
 	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
 	if !hasAppMenuHost {
-		caps &^= platform.CapAppMenu
+		caps &^= backend.CapAppMenu
 	}
 	eng.SetCaps(caps)
 	AttachContextMenuFallback(eng)
@@ -383,13 +383,13 @@ func wireWindowMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) 
 		h.OnAppMenuSlots = wiring.syncAppMenu
 		h.OnContextMenu = nil
 		h.ResolveContextMenu = wiring.resolveContext
-		if cm, ok := win.(platform.ContextMenuTarget); ok {
+		if cm, ok := win.(backend.ContextMenuTarget); ok {
 			h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
 				return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
 			}
 		}
 		h.OnWindowMenu = nil
-		if wm, ok := win.(platform.WindowMenuTarget); ok {
+		if wm, ok := win.(backend.WindowMenuTarget); ok {
 			h.OnWindowMenu = wm.ShowWindowMenu
 		}
 	})
@@ -402,7 +402,7 @@ func wireWindowMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) 
 		}
 	}
 
-	if cc, ok := win.(platform.CapsChangeTarget); ok {
+	if cc, ok := win.(backend.CapsChangeTarget); ok {
 		cc.OnCapsChanged(func() {
 			eng.PostMacro(func() { refreshAppMenuHost(win, eng, wiring) })
 		})
@@ -415,15 +415,15 @@ func wireWindowMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) 
 // and the window reports one state change when the presentation differs. A
 // menu the OS now hosts is handed over; one it stopped hosting is cleared
 // from the OS menu bar and stays in the window.
-func refreshAppMenuHost(win platform.Window, eng *Engine, wiring menuWiring) {
-	target, ok := win.(platform.AppMenuTarget)
+func refreshAppMenuHost(win backend.Window, eng *Engine, wiring menuWiring) {
+	target, ok := win.(backend.AppMenuTarget)
 	if !ok || eng.IsClosed() {
 		return
 	}
 	caps := eng.Caps()
-	next := caps &^ platform.CapAppMenu
+	next := caps &^ backend.CapAppMenu
 	if target.HasAppMenuHost() {
-		next |= platform.CapAppMenu
+		next |= backend.CapAppMenu
 	}
 	if next == caps {
 		return
@@ -468,14 +468,14 @@ func wrapMenuItems(eng *Engine, items []menu.Item) {
 }
 
 // wireWindowControlsTargets binds e's internal window-control host to win's
-// native [platform.WindowControlsTarget] (drag, resize, minimize, maximize,
+// native [backend.WindowControlsTarget] (drag, resize, minimize, maximize,
 // close, safe insets), publishes the capabilities of the titlebar, and
 // resolves the titlebar through resolveTitleBar. When onCloseReq is non-nil,
 // the close control honors it: the window only receives
-// [platform.WindowControlsTarget.Close] when onCloseReq returns true
+// [backend.WindowControlsTarget.Close] when onCloseReq returns true
 // (mirroring OnCloseRequested semantics, e.g. [CloseHide]).
 func wireWindowControlsTargets(
-	win platform.Window,
+	win backend.Window,
 	eng *Engine,
 	onCloseReq func() bool,
 	resolveTitleBar func(),
@@ -484,11 +484,11 @@ func wireWindowControlsTargets(
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 		h.OnTitleBarSlots = resolveTitleBar
 		h.OnSetControlRegions = nil
-		if rt, ok := win.(platform.ControlRegionsTarget); ok {
+		if rt, ok := win.(backend.ControlRegionsTarget); ok {
 			h.OnSetControlRegions = rt.SetControlRegions
 		}
 	})
-	ctrl, ok := win.(platform.WindowControlsTarget)
+	ctrl, ok := win.(backend.WindowControlsTarget)
 	if !ok {
 		resolveTitleBar()
 		return
@@ -496,7 +496,7 @@ func wireWindowControlsTargets(
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 		h.OnStartDrag = ctrl.StartDrag
 		h.OnStartResize = func(edge uint8) {
-			ctrl.StartResize(platform.ResizeEdge(edge))
+			ctrl.StartResize(backend.ResizeEdge(edge))
 		}
 		h.OnMinimize = ctrl.Minimize
 		h.OnToggleMaximize = func() {
@@ -514,15 +514,15 @@ func wireWindowControlsTargets(
 		h.OnSafeInset = ctrl.SafeInset
 		h.ControlsOnLeft = ctrl.ControlsOnLeft()
 	})
-	if wm, ok := win.(platform.WindowMenuTarget); ok {
+	if wm, ok := win.(backend.WindowMenuTarget); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 			h.OnShowWindowMenu = wm.ShowWindowMenu
 		})
 	}
-	if tb, ok := win.(platform.TitleBarTarget); ok {
+	if tb, ok := win.(backend.TitleBarTarget); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 			h.OnSetTitleBarStyle = func(s uint8) bool {
-				return tb.SetTitleBarStyle(platform.TitleBarStyle(s))
+				return tb.SetTitleBarStyle(backend.TitleBarStyle(s))
 			}
 		})
 	}
@@ -533,12 +533,12 @@ func wireWindowControlsTargets(
 
 // wireTitleBarCaps drops the overlay-controls capability from windows that
 // implement it but have no native controls to keep, such as frameless ones.
-func wireTitleBarCaps(win platform.Window, eng *Engine) {
-	oc, ok := win.(platform.OverlayControlsTarget)
+func wireTitleBarCaps(win backend.Window, eng *Engine) {
+	oc, ok := win.(backend.OverlayControlsTarget)
 	if !ok || oc.HasOverlayControls() {
 		return
 	}
-	eng.SetCaps(eng.Caps() &^ platform.CapOverlayControls)
+	eng.SetCaps(eng.Caps() &^ backend.CapOverlayControls)
 }
 
 // clearWindowControlsTargets detaches e's window-control host bindings.
@@ -561,7 +561,7 @@ func clearWindowControlsTargets(eng *Engine) {
 	})
 }
 
-func windowTransparentSurface(win platform.Window) bool {
+func windowTransparentSurface(win backend.Window) bool {
 	return host.WindowTransparentSurface(win)
 }
 
@@ -571,8 +571,8 @@ type transparentSurface interface {
 }
 
 type surfaceBackdropHost struct {
-	win         platform.Window
-	target      platform.BackdropTarget
+	win         backend.Window
+	target      backend.BackdropTarget
 	surface     transparentSurface
 	transparent bool
 }
@@ -590,9 +590,9 @@ func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 	return active
 }
 
-func syncWindowTheme(win platform.Window, eng *Engine, surf Surface, transparent bool) {
+func syncWindowTheme(win backend.Window, eng *Engine, surf Surface, transparent bool) {
 	var t Theme
-	if tt, ok := win.(platform.ThemeTarget); ok {
+	if tt, ok := win.(backend.ThemeTarget); ok {
 		t = tt.Theme()
 		engine.ConfigureThemeHost(eng, tt)
 	} else {
@@ -601,7 +601,7 @@ func syncWindowTheme(win platform.Window, eng *Engine, surf Surface, transparent
 	ts, _ := surf.(transparentSurface)
 	wantTransparent := windowTransparentSurface(win) || transparent
 	backdropActive := false
-	if bt, ok := win.(platform.BackdropTarget); ok {
+	if bt, ok := win.(backend.BackdropTarget); ok {
 		backdropActive = bt.BackdropActive()
 		wantTransparent = wantTransparent || backdropActive
 		if wantTransparent && ts != nil && !ts.SupportsTransparent() {

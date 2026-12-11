@@ -8,12 +8,12 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
 func macPalette(scheme event.ColorScheme) shell.Palette {
-	tr := platform.Traits{ShortcutOS: "darwin", MenuOverlay: platform.MenuOverlayMacOS}
+	tr := backend.Traits{ShortcutOS: "darwin", MenuOverlay: backend.MenuOverlayMacOS}
 	th := theme.Theme{SystemScheme: scheme, Scheme: scheme}.Normalized()
 	return shell.PaletteFor(tr, th, false)
 }
@@ -101,7 +101,7 @@ func TestMenuOverlayThemeForOS(t *testing.T) {
 
 	// Windows 11 (backdropActive == true): transparent client surface over DWM Acrylic,
 	// no duplicate inner border, WinUI 3 14px typography, 16px icons, full-width separators.
-	win11 := shell.PaletteForLook(platform.MenuOverlayWindows, dark, true)
+	win11 := shell.PaletteForLook(backend.MenuOverlayWindows, dark, true)
 	if win11.PopupBg.A != 0 {
 		t.Fatalf("win11 popupBg = %+v, want transparent over DWM Acrylic", win11.PopupBg)
 	}
@@ -114,19 +114,19 @@ func TestMenuOverlayThemeForOS(t *testing.T) {
 	}
 
 	// Older Windows / opaque fallback (backdropActive == false): opaque surface + 1px border.
-	win10 := shell.PaletteForLook(platform.MenuOverlayWindows, dark, false)
+	win10 := shell.PaletteForLook(backend.MenuOverlayWindows, dark, false)
 	if win10.PopupBg.A != 255 || win10.PopupBorder.Widths.Top != 1 {
 		t.Fatalf("win10 fallback = bgA:%d borderW:%v, want opaque + 1px border", win10.PopupBg.A, win10.PopupBorder.Widths.Top)
 	}
 
 	// macOS (backdropActive == true): subtle translucent tint over Liquid Glass, 13px radius, inset separators.
-	mac := shell.PaletteForLook(platform.MenuOverlayMacOS, dark, true)
+	mac := shell.PaletteForLook(backend.MenuOverlayMacOS, dark, true)
 	if mac.PopupBg.A == 0 || mac.PopupBg.A >= 64 || mac.PopupBorder.Widths.Top != 0 || mac.SepMarginH != 10 {
 		t.Fatalf("mac metrics = bgA:%d borderW:%v sepH:%v", mac.PopupBg.A, mac.PopupBorder.Widths.Top, mac.SepMarginH)
 	}
 
 	// KDE Plasma 6 Breeze: 6px corners, opaque surface (no blur bleed), inset separators, accent-bordered hover & checkbox.
-	kde := shell.PaletteForLook(platform.MenuOverlayKDE, dark, true)
+	kde := shell.PaletteForLook(backend.MenuOverlayKDE, dark, true)
 	if kde.PopupBorder.Radius.TopLeft != 6 || kde.SepMarginH != 4 || kde.RowRadius != 4 {
 		t.Fatalf("kde metrics = radius:%v sepH:%v rowR:%v, want 6/4/4",
 			kde.PopupBorder.Radius.TopLeft, kde.SepMarginH, kde.RowRadius)
@@ -148,7 +148,7 @@ func TestMenuOverlayThemeForOS(t *testing.T) {
 	}
 
 	// GNOME Adwaita: 12px corners, 260px minWidth, thin chevron, full-width separators, neutral hover pill without border.
-	gnome := shell.PaletteForLook(platform.MenuOverlayGNOME, dark, false)
+	gnome := shell.PaletteForLook(backend.MenuOverlayGNOME, dark, false)
 	if gnome.PopupBorder.Radius.TopLeft != 12 || gnome.SepMarginH != 0 || gnome.RowRadius != 6 || gnome.MinWidth != 260 || !gnome.ThinChevron {
 		t.Fatalf("gnome metrics = radius:%v sepH:%v rowR:%v minW:%v thin:%v, want 12/0/6/260/true",
 			gnome.PopupBorder.Radius.TopLeft, gnome.SepMarginH, gnome.RowRadius, gnome.MinWidth, gnome.ThinChevron)

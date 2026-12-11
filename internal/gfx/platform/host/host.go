@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -21,7 +21,7 @@ var ErrUnsupportedPlatform = errors.New(
 // tests never touch the process environment or open a display.
 type State struct {
 	Env    Environment
-	Traits platform.Traits
+	Traits backend.Traits
 	App    Config
 	// Backend replaces the native windowing layer with an in-process one. It
 	// is nil for real hosts.
@@ -34,12 +34,12 @@ type State struct {
 // resolved by [Host.PrepareWindow] first.
 type Backend struct {
 	// App is the platform event loop. Required.
-	App platform.App
+	App backend.App
 	// Driver is the shared GPU driver. When nil, windows use a no-op driver.
 	Driver gpu.Driver
 	// OpenSurface creates the presentation surface of one window. When nil,
 	// windows use a no-op surface.
-	OpenSurface func(platform.Window) (gpu.Surface, error)
+	OpenSurface func(backend.Window) (gpu.Surface, error)
 }
 
 // Host holds the process-lifetime inputs to window creation: the environment
@@ -48,7 +48,7 @@ type Backend struct {
 // capabilities of the surface they resolve. It is safe for concurrent use.
 type Host struct {
 	env     Environment
-	traits  platform.Traits
+	traits  backend.Traits
 	app     AppResolved
 	backend *Backend
 
@@ -99,7 +99,7 @@ func (h *Host) Backend() *Backend { return h.backend }
 func (h *Host) Environment() Environment { return h.env }
 
 // Traits returns the platform conventions recorded at open time.
-func (h *Host) Traits() platform.Traits { return h.traits }
+func (h *Host) Traits() backend.Traits { return h.traits }
 
 // Resolved returns the resolved app-level settings.
 func (h *Host) Resolved() AppResolved { return h.app }
@@ -155,7 +155,7 @@ func containsWarning(ws []Warning, w Warning) bool {
 // display backend and Wayland decoration are filled in. Capability fallbacks
 // are reported as warnings and recorded, not applied: the backend applies its
 // own per-window fallbacks.
-func (h *Host) PrepareWindow(opts platform.WindowOptions) (platform.WindowOptions, []Warning, error) {
+func (h *Host) PrepareWindow(opts backend.WindowOptions) (backend.WindowOptions, []Warning, error) {
 	res, warns, err := h.Resolve(SpecFromOptions(opts))
 	if err != nil {
 		return opts, nil, err
@@ -169,10 +169,10 @@ func (h *Host) PrepareWindow(opts platform.WindowOptions) (platform.WindowOption
 
 // OpenApp opens a shared native application loop. Windows opened through the
 // returned app are prepared with [Host.PrepareWindow] automatically.
-func (h *Host) OpenApp(opts platform.AppOptions) (platform.App, error) {
+func (h *Host) OpenApp(opts backend.AppOptions) (backend.App, error) {
 	opts.Env = h.env
 	opts.DisplayBackend = h.app.DisplayBackend.Value
-	var app platform.App
+	var app backend.App
 	if h.backend != nil {
 		app = h.backend.App
 	} else {
@@ -185,13 +185,13 @@ func (h *Host) OpenApp(opts platform.AppOptions) (platform.App, error) {
 }
 
 type hostApp struct {
-	platform.App
+	backend.App
 	h *Host
 }
 
-var _ platform.App = (*hostApp)(nil)
+var _ backend.App = (*hostApp)(nil)
 
-func (a *hostApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *hostApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	prepared, _, err := a.h.PrepareWindow(opts)
 	if err != nil {
 		return nil, err

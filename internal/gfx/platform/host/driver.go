@@ -1,7 +1,7 @@
 package host
 
 import (
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -9,13 +9,13 @@ import (
 // native window.
 type SurfaceDriver interface {
 	gpu.Driver
-	OpenSurface(win platform.Window) (gpu.Surface, error)
+	OpenSurface(win backend.Window) (gpu.Surface, error)
 }
 
 // DriverSettings is what [NewDriver] needs from the resolved app
 // configuration.
 type DriverSettings struct {
-	Driver     platform.GPUDriver
+	Driver     backend.GPUDriver
 	Validation bool
 }
 
@@ -31,8 +31,8 @@ func DriverSettingsOf(h *Host) DriverSettings {
 
 // WindowTransparentSurface reports whether win asked for a transparent
 // drawing surface.
-func WindowTransparentSurface(win platform.Window) bool {
-	if ts, ok := win.(platform.TransparentSurfaceTarget); ok {
+func WindowTransparentSurface(win backend.Window) bool {
+	if ts, ok := win.(backend.TransparentSurfaceTarget); ok {
 		return ts.TransparentSurface()
 	}
 	return false

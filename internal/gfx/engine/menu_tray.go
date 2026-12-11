@@ -9,9 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	port "github.com/masterkeysrd/kite/internal/gfx"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -113,9 +113,9 @@ func AppMenuSlots(e *Engine) (mounted, withRenderer int) {
 }
 
 // AppMenuPresentation returns the resolved app-menu presentation recorded by
-// [SetAppMenuPresentation]. It is [platform.PresentAuto] until the window
+// [SetAppMenuPresentation]. It is [backend.PresentAuto] until the window
 // resolves it, which in-window slots treat like managed.
-func AppMenuPresentation(e *Engine) platform.Presentation {
+func AppMenuPresentation(e *Engine) backend.Presentation {
 	e.menuMu.RLock()
 	defer e.menuMu.RUnlock()
 	return e.appMenuPres
@@ -126,8 +126,8 @@ func AppMenuPresentation(e *Engine) platform.Presentation {
 // The registered menu and its shortcuts stay active either way. When the value
 // changes, the host handler receives the menu (or an empty menu to clear the
 // OS menu bar) and the document is notified so in-window slots re-render.
-func SetAppMenuPresentation(e *Engine, p platform.Presentation) {
-	hosted := p == platform.PresentNative
+func SetAppMenuPresentation(e *Engine, p backend.Presentation) {
+	hosted := p == backend.PresentNative
 	e.menuMu.Lock()
 	prevPres := e.appMenuPres
 	e.appMenuPres = p
@@ -174,7 +174,7 @@ type MenuHost struct {
 	// ResolveContextMenu reports the presentation in effect for a menu opened
 	// with or without a renderer. Nil means native whenever OnContextMenu is
 	// set.
-	ResolveContextMenu func(hasRenderer bool) platform.Presentation
+	ResolveContextMenu func(hasRenderer bool) backend.Presentation
 }
 
 // ConfigureMenuHost atomically updates e's internal [MenuHost] callbacks.
@@ -237,7 +237,7 @@ func (e *Engine) ShowContextMenuWith(m menu.Menu, x, y float32, opts shell.Optio
 
 	native := host.OnContextMenu != nil
 	if native && host.ResolveContextMenu != nil {
-		native = host.ResolveContextMenu(opts.Renderer != nil) == platform.PresentNative
+		native = host.ResolveContextMenu(opts.Renderer != nil) == backend.PresentNative
 	}
 	if native && host.OnContextMenu(cloned.Clone(), x, y) {
 		opts.OnClose()

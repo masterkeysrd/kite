@@ -4,10 +4,10 @@ package regressions
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -29,7 +29,7 @@ type recordingFrameSync struct {
 	results []bool
 }
 
-var _ platform.FrameSyncTarget = (*recordingFrameSync)(nil)
+var _ backend.FrameSyncTarget = (*recordingFrameSync)(nil)
 
 func (r *recordingFrameSync) EndFrame(presented bool) {
 	r.results = append(r.results, presented)

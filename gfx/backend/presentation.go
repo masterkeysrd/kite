@@ -1,4 +1,4 @@
-package platform
+package backend
 
 // Presentation says who handles a window-chrome slot such as the context
 // menu: the OS or Kite. What a Kite-handled slot looks like is decided by a

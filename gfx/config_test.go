@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
@@ -69,7 +69,7 @@ func TestWindowConfigSpecDefaults(t *testing.T) {
 	if !o.Resizable || o.Hidden || o.Transparent || o.Frameless {
 		t.Errorf("zero window flags = %+v", o)
 	}
-	if o.Role != platform.WindowRoleNormal {
+	if o.Role != backend.WindowRoleNormal {
 		t.Errorf("zero window role = %v", o.Role)
 	}
 	if o.AlwaysOnTop || o.SkipTaskbar || o.HideOnBlur {
@@ -118,7 +118,7 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 	if o.Resizable || !o.Frameless || !o.Hidden || !o.Transparent {
 		t.Errorf("flags = %+v", o)
 	}
-	if o.TitleBarStyle != platform.TitleBarNative || o.Backdrop != BackdropWindow {
+	if o.TitleBarStyle != backend.TitleBarNative || o.Backdrop != BackdropWindow {
 		t.Errorf("chrome = %v %v", o.TitleBarStyle, o.Backdrop)
 	}
 	if o.ColorSchemePreference != PreferenceDark {
@@ -127,14 +127,14 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 	if o.MacOS.BackdropMaterial != MacOSBackdropLiquidGlass {
 		t.Errorf("macOS config = %+v", o.MacOS)
 	}
-	wantWin := platform.WindowsWindowConfig{
+	wantWin := backend.WindowsWindowConfig{
 		BackdropMaterial: WindowsBackdropMica,
 		CornerPreference: WindowsCornerRoundSmall,
 	}
 	if o.Windows != wantWin {
 		t.Errorf("windows config = %+v", o.Windows)
 	}
-	wantLinux := platform.LinuxWindowConfig{
+	wantLinux := backend.LinuxWindowConfig{
 		DisplayBackend:    LinuxBackendWayland,
 		WaylandDecoration: LinuxDecorLibdecor,
 		BackdropMode:      LinuxBackdropBlur,
@@ -147,7 +147,7 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 func TestPanelConfigSpec(t *testing.T) {
 	zero := resolvePanelConfig(PanelConfig{})
 	o := zero.spec.options()
-	if o.Role != platform.WindowRolePanel || !o.Frameless || o.Resizable {
+	if o.Role != backend.WindowRolePanel || !o.Frameless || o.Resizable {
 		t.Errorf("zero panel role/frame = %+v", o)
 	}
 	if !o.Hidden || !o.AlwaysOnTop || !o.SkipTaskbar || !o.HideOnBlur {
@@ -261,12 +261,12 @@ func TestWindowConfigTitleBarArea(t *testing.T) {
 	tests := []struct {
 		name          string
 		area          TitleBarArea
-		wantStyle     platform.TitleBarStyle
+		wantStyle     backend.TitleBarStyle
 		wantFrameless bool
 	}{
-		{"zero is the OS titlebar", TitleBarAreaNative, platform.TitleBarNative, false},
-		{"overlay extends content", TitleBarAreaOverlay, platform.TitleBarCustom, false},
-		{"none removes the frame", TitleBarAreaNone, platform.TitleBarNative, true},
+		{"zero is the OS titlebar", TitleBarAreaNative, backend.TitleBarNative, false},
+		{"overlay extends content", TitleBarAreaOverlay, backend.TitleBarCustom, false},
+		{"none removes the frame", TitleBarAreaNone, backend.TitleBarNative, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -275,7 +275,7 @@ func TestWindowConfigTitleBarArea(t *testing.T) {
 				t.Errorf("style=%v frameless=%v, want %v %v",
 					o.TitleBarStyle, o.Frameless, tc.wantStyle, tc.wantFrameless)
 			}
-			if got := platform.TitleBarAreaOf(o); got != tc.area {
+			if got := backend.TitleBarAreaOf(o); got != tc.area {
 				t.Errorf("area round trip = %v, want %v", got, tc.area)
 			}
 		})
@@ -284,13 +284,13 @@ func TestWindowConfigTitleBarArea(t *testing.T) {
 
 func TestPanelConfigStaysFrameless(t *testing.T) {
 	o := resolvePanelConfig(PanelConfig{}).spec.options()
-	if !o.Frameless || o.TitleBarStyle != platform.TitleBarNative {
+	if !o.Frameless || o.TitleBarStyle != backend.TitleBarNative {
 		t.Errorf("panel frameless=%v style=%v, want frameless native", o.Frameless, o.TitleBarStyle)
 	}
 }
 
 func TestEngineSetTitleBarStyleNoEngine(t *testing.T) {
-	if engine.SetTitleBarStyle(nil, uint8(platform.TitleBarCustom)) {
+	if engine.SetTitleBarStyle(nil, uint8(backend.TitleBarCustom)) {
 		t.Error("engine.SetTitleBarStyle(nil, ...) = true, want false")
 	}
 }

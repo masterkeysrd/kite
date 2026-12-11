@@ -5,10 +5,10 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 	"github.com/masterkeysrd/kite/kitex"
@@ -709,7 +709,7 @@ func AttachContextMenuFallback(eng *Engine) {
 
 type menuOverlayPalette = shell.Palette
 
-func menuOverlayThemeFor(tr platform.Traits, th Theme, backdropActive bool) menuOverlayPalette {
+func menuOverlayThemeFor(tr backend.Traits, th Theme, backdropActive bool) menuOverlayPalette {
 	return shell.PaletteFor(tr, th, backdropActive)
 }
 

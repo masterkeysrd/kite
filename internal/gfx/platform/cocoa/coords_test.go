@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestCoordinateSpaces(t *testing.T) {
@@ -360,15 +360,15 @@ func TestWakeSkipsPostWhileAwake(t *testing.T) {
 func TestWantsMacOSTransparentSurface(t *testing.T) {
 	tests := []struct {
 		name string
-		opts platform.WindowOptions
+		opts backend.WindowOptions
 		want bool
 	}{
-		{"transparent unset stays opaque", platform.WindowOptions{}, false},
-		{"transparent on standard titled window", platform.WindowOptions{Transparent: true}, true},
-		{"transparent frameless", platform.WindowOptions{Transparent: true, Frameless: true}, true},
-		{"transparent panel", platform.WindowOptions{Transparent: true, Role: platform.WindowRolePanel}, true},
-		{"transparent custom titlebar", platform.WindowOptions{Transparent: true, TitleBarStyle: platform.TitleBarCustom}, true},
-		{"custom titlebar without transparent stays opaque", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}, false},
+		{"transparent unset stays opaque", backend.WindowOptions{}, false},
+		{"transparent on standard titled window", backend.WindowOptions{Transparent: true}, true},
+		{"transparent frameless", backend.WindowOptions{Transparent: true, Frameless: true}, true},
+		{"transparent panel", backend.WindowOptions{Transparent: true, Role: backend.WindowRolePanel}, true},
+		{"transparent custom titlebar", backend.WindowOptions{Transparent: true, TitleBarStyle: backend.TitleBarCustom}, true},
+		{"custom titlebar without transparent stays opaque", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -382,7 +382,7 @@ func TestWantsMacOSTransparentSurface(t *testing.T) {
 func TestResolveMacOSBackdropMaterial(t *testing.T) {
 	tests := []struct {
 		name      string
-		pref      platform.MacOSBackdropMaterial
+		pref      backend.MacOSBackdropMaterial
 		backdrop  theme.Backdrop
 		isPanel   bool
 		glass     bool
@@ -393,20 +393,20 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 	}{
 		{
 			name:     "auto maps semantic backdrop",
-			pref:     platform.MacOSBackdropAuto,
+			pref:     backend.MacOSBackdropAuto,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialUnderWindowBackground,
 			wantOK:   true,
 		},
 		{
 			name:     "auto with none backdrop is unsupported",
-			pref:     platform.MacOSBackdropAuto,
+			pref:     backend.MacOSBackdropAuto,
 			backdrop: theme.BackdropNone,
 			wantOK:   false,
 		},
 		{
 			name:      "auto panel defaults to liquid glass on macOS 26",
-			pref:      platform.MacOSBackdropAuto,
+			pref:      backend.MacOSBackdropAuto,
 			backdrop:  theme.BackdropPanel,
 			isPanel:   true,
 			glass:     true,
@@ -416,7 +416,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:     "auto panel falls back to vibrancy below macOS 26",
-			pref:     platform.MacOSBackdropAuto,
+			pref:     backend.MacOSBackdropAuto,
 			backdrop: theme.BackdropPanel,
 			isPanel:  true,
 			glass:    false,
@@ -425,7 +425,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:      "liquid glass on macOS 26",
-			pref:      platform.MacOSBackdropLiquidGlass,
+			pref:      backend.MacOSBackdropLiquidGlass,
 			backdrop:  theme.BackdropWindow,
 			glass:     true,
 			wantGlass: true,
@@ -434,7 +434,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:      "liquid glass clear on macOS 26",
-			pref:      platform.MacOSBackdropLiquidGlassClear,
+			pref:      backend.MacOSBackdropLiquidGlassClear,
 			backdrop:  theme.BackdropPanel,
 			glass:     true,
 			wantGlass: true,
@@ -443,7 +443,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:     "liquid glass falls back to vibrancy below macOS 26",
-			pref:     platform.MacOSBackdropLiquidGlass,
+			pref:     backend.MacOSBackdropLiquidGlass,
 			backdrop: theme.BackdropPanel,
 			glass:    false,
 			wantMat:  nsVisualEffectMaterialPopover,
@@ -451,54 +451,54 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:     "under window background override",
-			pref:     platform.MacOSBackdropUnderWindowBackground,
+			pref:     backend.MacOSBackdropUnderWindowBackground,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialUnderWindowBackground,
 			wantOK:   true,
 		},
 		{
 			name:     "sidebar override",
-			pref:     platform.MacOSBackdropSidebar,
+			pref:     backend.MacOSBackdropSidebar,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialSidebar,
 			wantOK:   true,
 		},
 		{
 			name:     "popover override",
-			pref:     platform.MacOSBackdropPopover,
+			pref:     backend.MacOSBackdropPopover,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialPopover,
 			wantOK:   true,
 		},
 		{
 			name:     "hud window override",
-			pref:     platform.MacOSBackdropHUDWindow,
+			pref:     backend.MacOSBackdropHUDWindow,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialHUDWindow,
 			wantOK:   true,
 		},
 		{
 			name:     "unknown override is unsupported",
-			pref:     platform.MacOSBackdropMaterial(99),
+			pref:     backend.MacOSBackdropMaterial(99),
 			backdrop: theme.BackdropWindow,
 			wantOK:   false,
 		},
 		{
 			name:     "none backdrop clears even with glass override",
-			pref:     platform.MacOSBackdropLiquidGlass,
+			pref:     backend.MacOSBackdropLiquidGlass,
 			backdrop: theme.BackdropNone,
 			glass:    true,
 			wantOK:   false,
 		},
 		{
 			name:     "none backdrop clears even with material override",
-			pref:     platform.MacOSBackdropSidebar,
+			pref:     backend.MacOSBackdropSidebar,
 			backdrop: theme.BackdropNone,
 			wantOK:   false,
 		},
 		{
 			name:     "none backdrop clears even for glass panel",
-			pref:     platform.MacOSBackdropAuto,
+			pref:     backend.MacOSBackdropAuto,
 			backdrop: theme.BackdropNone,
 			isPanel:  true,
 			glass:    true,

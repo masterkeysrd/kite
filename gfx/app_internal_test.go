@@ -10,8 +10,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
@@ -94,24 +94,24 @@ func (runFakeWindow) SetTitle(string)                   {}
 func (runFakeWindow) SetCursor(style.CursorShape)       {}
 func (runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
 func (runFakeWindow) Wake()                             {}
-func (runFakeWindow) Run(platform.Handler) error        { return nil }
+func (runFakeWindow) Run(backend.Handler) error         { return nil }
 func (runFakeWindow) Close()                            {}
 
 type runFakeApp struct {
 	mu      sync.Mutex
-	opts    []platform.WindowOptions
+	opts    []backend.WindowOptions
 	tray    *tray.MemoryTray
 	quit    chan struct{}
 	once    sync.Once
 	started chan struct{}
 }
 
-var _ platform.App = (*runFakeApp)(nil)
+var _ backend.App = (*runFakeApp)(nil)
 
 func (a *runFakeApp) OpenWindow(
-	o platform.WindowOptions,
-	_ platform.Handler,
-) (platform.Window, error) {
+	o backend.WindowOptions,
+	_ backend.Handler,
+) (backend.Window, error) {
 	a.mu.Lock()
 	a.opts = append(a.opts, o)
 	a.mu.Unlock()

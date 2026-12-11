@@ -3,18 +3,18 @@ package win32
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestWindowCompiledCaps(t *testing.T) {
-	want := platform.CapIME | platform.CapWindowMenu | platform.CapPanel |
-		platform.CapScreenCoords | platform.CapTheme | platform.CapBackdrop |
-		platform.CapTransparentSurface | platform.CapOpacity | platform.CapTitleBar |
-		platform.CapWindowControls | platform.CapHitTestRegions |
-		platform.CapWindowSize | platform.CapWindowPosition | platform.CapDisplay |
-		platform.CapAlwaysOnTop | platform.CapFullscreen | platform.CapWindowState |
-		platform.CapActivation
-	if got := platform.AssertedCaps((*Window)(nil)); got != want {
+	want := backend.CapIME | backend.CapWindowMenu | backend.CapPanel |
+		backend.CapScreenCoords | backend.CapTheme | backend.CapBackdrop |
+		backend.CapTransparentSurface | backend.CapOpacity | backend.CapTitleBar |
+		backend.CapWindowControls | backend.CapHitTestRegions |
+		backend.CapWindowSize | backend.CapWindowPosition | backend.CapDisplay |
+		backend.CapAlwaysOnTop | backend.CapFullscreen | backend.CapWindowState |
+		backend.CapActivation
+	if got := backend.AssertedCaps((*Window)(nil)); got != want {
 		t.Fatalf("compiled caps = %v, want %v", got, want)
 	}
 }

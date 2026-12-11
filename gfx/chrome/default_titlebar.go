@@ -4,9 +4,9 @@ import (
 	"fmt"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 const (
@@ -75,7 +75,7 @@ func DefaultTitleBarStyle(p TitleBarFaceProps) style.Style {
 		Background(pal.BarBg).
 		Color(titleInk(p)).
 		Border(style.Border{Widths: style.Edges{Bottom: 1}, Color: pal.BarBorder})
-	if p.Controls != nil && p.Env.Traits.TitleBarChrome == platform.TitleBarChromeWindows {
+	if p.Controls != nil && p.Env.Traits.TitleBarChrome == backend.TitleBarChromeWindows {
 		s = s.PaddingRight(0)
 	}
 	return s

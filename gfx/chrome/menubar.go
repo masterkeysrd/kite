@@ -25,7 +25,7 @@ type MenuBarOptions struct {
 // application menu.
 //
 // Keyboard behaviour follows the platform's Traits: where
-// [platform.Traits.MenuBarAltKeys] is set, Alt or F10 focuses the bar and
+// [backend.Traits.MenuBarAltKeys] is set, Alt or F10 focuses the bar and
 // Alt plus the access key of an entry (the letter after "&" in its label)
 // opens it. While a menu is open, left and right move between top-level menus
 // and hovering another entry switches to it. Escape returns focus to where it

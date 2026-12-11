@@ -10,10 +10,10 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/kitex"
@@ -111,7 +111,7 @@ type simulatedWindowControls struct {
 	controlsOnLeft  bool
 	safeInset       geom.Edges
 	titleBar        gfx.TitleBarConfig
-	regions         []platform.ControlRegion
+	regions         []backend.ControlRegion
 	dragCount       int
 	lastResizeEdge  gfx.ResizeEdge
 	closeRequested  bool
@@ -248,16 +248,16 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 		h.OnSetTitleBarStyle = func(style uint8) bool {
 			sim.mu.Lock()
 			sim.titleBar.Area = gfx.TitleBarAreaNative
-			if style == uint8(platform.TitleBarCustom) {
+			if style == uint8(backend.TitleBarCustom) {
 				sim.titleBar.Area = gfx.TitleBarAreaOverlay
 			}
 			sim.mu.Unlock()
 			sim.syncState(eng)
 			return true
 		}
-		h.OnSetControlRegions = func(regions []platform.ControlRegion) {
+		h.OnSetControlRegions = func(regions []backend.ControlRegion) {
 			sim.mu.Lock()
-			sim.regions = append([]platform.ControlRegion(nil), regions...)
+			sim.regions = append([]backend.ControlRegion(nil), regions...)
 			sim.mu.Unlock()
 		}
 	})
@@ -694,10 +694,10 @@ func (e *Environment) SetTitleBar(cfg gfx.TitleBarConfig) {
 
 // ControlRegions returns the window control rectangles the titlebar last
 // published for OS hit testing.
-func (e *Environment) ControlRegions() []platform.ControlRegion {
+func (e *Environment) ControlRegions() []backend.ControlRegion {
 	e.winCtrl.mu.Lock()
 	defer e.winCtrl.mu.Unlock()
-	return append([]platform.ControlRegion(nil), e.winCtrl.regions...)
+	return append([]backend.ControlRegion(nil), e.winCtrl.regions...)
 }
 
 // SetActive sets whether the simulated window has focus, as the backend

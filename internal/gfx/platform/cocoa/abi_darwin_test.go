@@ -9,11 +9,11 @@ import (
 	"github.com/ebitengine/purego/objc"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestSetCursorNativeUpdates(t *testing.T) {
@@ -85,7 +85,7 @@ func TestNSTextInputClientABI(t *testing.T) {
 	var received []internalevent.RawInput
 	w := &Window{
 		view: view,
-		handler: platform.Handler{
+		handler: backend.Handler{
 			OnInput: func(raw internalevent.RawInput) {
 				received = append(received, raw)
 			},

@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // EventWindowStateChange is dispatched on a window's document each time its
@@ -24,7 +24,7 @@ type WindowControlsHost struct {
 	OnClose             func()
 	OnShowWindowMenu    func(x, y float32) bool
 	OnSetTitleBarStyle  func(style uint8) bool
-	OnSetControlRegions func(regions []platform.ControlRegion)
+	OnSetControlRegions func(regions []backend.ControlRegion)
 	OnMaximized         func() bool
 	OnSafeInset         func() geom.Edges
 	// OnTitleBarSlots runs after a titlebar slot mounts or unmounts, so the
@@ -39,8 +39,8 @@ type WindowControlsHost struct {
 
 	// TitleBarArea and TitleBarControls are the resolved titlebar, recorded
 	// by [SetTitleBarResolution].
-	TitleBarArea     platform.TitleBarArea
-	TitleBarControls platform.Presentation
+	TitleBarArea     backend.TitleBarArea
+	TitleBarControls backend.Presentation
 
 	titleBarSlots         int
 	titleBarSlotRenderers int
@@ -53,8 +53,8 @@ type WindowControlsState struct {
 	Focused          bool
 	ControlsOnLeft   bool
 	SafeInset        geom.Edges
-	TitleBarArea     platform.TitleBarArea
-	TitleBarControls platform.Presentation
+	TitleBarArea     backend.TitleBarArea
+	TitleBarControls backend.Presentation
 }
 
 // ConfigureWindowControls atomically updates e's internal [WindowControlsHost]
@@ -132,7 +132,7 @@ func StartWindowDrag(e *Engine) {
 }
 
 // StartWindowResize begins an OS-driven window resize along the given edge
-// (a [platform.ResizeEdge] value passed as uint8 to keep this package free of
+// (a [backend.ResizeEdge] value passed as uint8 to keep this package free of
 // platform imports) if a host handler is bound.
 func StartWindowResize(e *Engine, edge uint8) {
 	if e == nil {
@@ -203,7 +203,7 @@ func ShowWindowMenuAt(e *Engine, x, y float32) bool {
 
 // SetTitleBarStyle switches the window's native chrome between native
 // (style 0) and custom (style 1) titlebars via the host handler (a
-// [platform.TitleBarStyle] value passed as uint8), returning whether the host
+// [backend.TitleBarStyle] value passed as uint8), returning whether the host
 // applied the change. The caller resolves the titlebar again and records it
 // with [SetTitleBarResolution].
 func SetTitleBarStyle(e *Engine, style uint8) bool {
@@ -237,8 +237,8 @@ func SetWindowFocused(e *Engine, focused bool) {
 // [EventWindowStateChange] so mounted titlebars update.
 func SetTitleBarResolution(
 	e *Engine,
-	area platform.TitleBarArea,
-	controls platform.Presentation,
+	area backend.TitleBarArea,
+	controls backend.Presentation,
 ) {
 	if e == nil {
 		return
@@ -286,7 +286,7 @@ func TitleBarSlots(e *Engine) (mounted, withRenderer int) {
 // the backend for OS hit testing, when it supports it. Rectangles are in
 // logical points from the window's top-left corner. A nil or empty slice
 // withdraws them.
-func SetControlRegions(e *Engine, regions []platform.ControlRegion) {
+func SetControlRegions(e *Engine, regions []backend.ControlRegion) {
 	if e == nil {
 		return
 	}

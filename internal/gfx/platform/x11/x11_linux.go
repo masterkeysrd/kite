@@ -18,9 +18,9 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
 	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
@@ -276,9 +276,9 @@ func initX11() error {
 	return xlib.err
 }
 
-// Window implements platform.Window, platform.PanelTarget, and X11Surface on Linux X11/Xlib.
+// Window implements backend.Window, backend.PanelTarget, and X11Surface on Linux X11/Xlib.
 type Window struct {
-	env             platform.Environment
+	env             backend.Environment
 	display         uintptr
 	window          uintptr
 	connFD          int
@@ -316,14 +316,14 @@ type Window struct {
 	xkb                *xkb.State
 	app                *App
 	appMenu            *dbusmenu.AppMenu
-	handler            platform.Handler
+	handler            backend.Handler
 	netWMWindowOpacity uintptr
 	argbVisual         bool
 	colormap           uintptr
 	opacity            float32
 	physW, physH       int32
 	scale              float32
-	role               platform.WindowRole
+	role               backend.WindowRole
 	resizable          bool
 	customTitleBar     bool
 	hideOnBlur         bool
@@ -353,14 +353,14 @@ type Window struct {
 }
 
 var (
-	_ platform.Window                   = (*Window)(nil)
-	_ platform.AppMenuTarget            = (*Window)(nil)
-	_ platform.PanelTarget              = (*Window)(nil)
-	_ platform.ThemeTarget              = (*Window)(nil)
-	_ platform.BackdropTarget           = (*Window)(nil)
-	_ platform.TransparentSurfaceTarget = (*Window)(nil)
-	_ platform.OpacityTarget            = (*Window)(nil)
-	_ platform.WindowControlsTarget     = (*Window)(nil)
+	_ backend.Window                   = (*Window)(nil)
+	_ backend.AppMenuTarget            = (*Window)(nil)
+	_ backend.PanelTarget              = (*Window)(nil)
+	_ backend.ThemeTarget              = (*Window)(nil)
+	_ backend.BackdropTarget           = (*Window)(nil)
+	_ backend.TransparentSurfaceTarget = (*Window)(nil)
+	_ backend.OpacityTarget            = (*Window)(nil)
+	_ backend.WindowControlsTarget     = (*Window)(nil)
 )
 
 // HasAppMenuHost reports true on KDE X11 when a Global Menu registrar is
@@ -370,7 +370,7 @@ func (w *Window) HasAppMenuHost() bool {
 }
 
 // OnCapsChanged registers fn to run when the Global Menu registrar appears or
-// disappears, which changes [platform.CapAppMenu].
+// disappears, which changes [backend.CapAppMenu].
 func (w *Window) OnCapsChanged(fn func()) {
 	if fn == nil {
 		w.capsChanged.Store(nil)
@@ -386,17 +386,17 @@ func (w *Window) notifyCapsChanged() {
 }
 
 // OpenWindow opens a native X11 window.
-func OpenWindow(opts platform.WindowOptions) (platform.Window, error) {
+func OpenWindow(opts backend.WindowOptions) (backend.Window, error) {
 	return openWindow(opts)
 }
 
-func openWindow(opts platform.WindowOptions) (*Window, error) {
+func openWindow(opts backend.WindowOptions) (*Window, error) {
 	if err := initX11(); err != nil {
 		return nil, err
 	}
 
-	defaults := platform.DefaultWindowOptions()
-	if opts == (platform.WindowOptions{}) {
+	defaults := backend.DefaultWindowOptions()
+	if opts == (backend.WindowOptions{}) {
 		opts = defaults
 	}
 	if opts.Title == "" {
@@ -458,7 +458,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		return nil, errors.New("x11: XCreateWindow failed")
 	}
 
-	initialTheme := xdg.DetectTheme(opts.Env.XDG()).WithPreference(opts.ColorSchemePreference)
+	initialTheme := xdg.DetectTheme(xdgEnv(opts.Env)).WithPreference(opts.ColorSchemePreference)
 	initialTheme.ReducedTransparency = xdg.DetectReducedTransparency()
 	initialOpacity := opts.Opacity
 	if initialOpacity <= 0 {
@@ -477,7 +477,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		scale:          scale,
 		role:           opts.Role,
 		resizable:      opts.Resizable,
-		customTitleBar: opts.TitleBarStyle == platform.TitleBarCustom && !opts.Frameless && opts.Role != platform.WindowRolePanel,
+		customTitleBar: opts.TitleBarStyle == backend.TitleBarCustom && !opts.Frameless && opts.Role != backend.WindowRolePanel,
 		hideOnBlur:     opts.HideOnBlur,
 		nonActivating:  opts.NonActivating,
 		env:            opts.Env,
@@ -485,7 +485,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		theme:          initialTheme,
 		colorScheme:    initialTheme.Scheme,
 	}
-	if opts.Role != platform.WindowRolePanel && xdg.IsKDE(opts.Env.XDGCurrentDesktop) {
+	if opts.Role != backend.WindowRolePanel && xdg.IsKDE(opts.Env.XDGCurrentDesktop) {
 		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(bool) { w.notifyCapsChanged() })
 	}
 	w.visible.Store(!opts.Hidden)
@@ -641,7 +641,7 @@ func (w *Window) SetTitle(title string) {
 // sets _KDE_NET_WM_APPMENU_* properties (plus com.canonical.AppMenu.Registrar)
 // for KDE Plasma Global Menu / KWin titlebar Application Menu support.
 func (w *Window) SetAppMenu(m menu.Menu) {
-	if w.closed.Load() || w.role == platform.WindowRolePanel || w.display == 0 || w.window == 0 {
+	if w.closed.Load() || w.role == backend.WindowRolePanel || w.display == 0 || w.window == 0 {
 		return
 	}
 	svcAtom := internAtom(w.display, "_KDE_NET_WM_APPMENU_SERVICE_NAME", 0)
@@ -670,7 +670,7 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 	}
 
 	if w.appMenu == nil {
-		am, err := dbusmenu.NewAppMenu(w.env.XDG())
+		am, err := dbusmenu.NewAppMenu(xdgEnv(w.env))
 		if err != nil {
 			return
 		}
@@ -843,7 +843,7 @@ func (w *Window) StartDrag() {
 
 // StartResize sends an EWMH _NET_WM_MOVERESIZE resize client message for the
 // given edge to the root window so the window manager drives the resize.
-func (w *Window) StartResize(edge platform.ResizeEdge) {
+func (w *Window) StartResize(edge backend.ResizeEdge) {
 	if w.closed.Load() || w.display == 0 || w.window == 0 || w.netWMMoveResize == 0 {
 		return
 	}
@@ -906,11 +906,11 @@ func (w *Window) SafeInset() geom.Edges {
 // and a custom titlebar (no decorations) at runtime by rewriting the
 // _MOTIF_WM_HINTS decoration flag. It returns false when the window is closed,
 // unmapped, a panel, or the window manager did not publish motif hints.
-func (w *Window) SetTitleBarStyle(s platform.TitleBarStyle) bool {
-	if w.closed.Load() || w.display == 0 || w.window == 0 || w.role == platform.WindowRolePanel || w.motifHints == 0 {
+func (w *Window) SetTitleBarStyle(s backend.TitleBarStyle) bool {
+	if w.closed.Load() || w.display == 0 || w.window == 0 || w.role == backend.WindowRolePanel || w.motifHints == 0 {
 		return false
 	}
-	custom := s == platform.TitleBarCustom
+	custom := s == backend.TitleBarCustom
 	w.customTitleBar = custom
 	decor := uint64(1)
 	if custom {
@@ -1069,7 +1069,7 @@ func (w *Window) SetSize(width, height float32) {
 			w.applySizeHints()
 		}
 		xlib.resizeWindow(w.display, w.window, uint32(physW), uint32(physH))
-		if w.role == platform.WindowRolePanel && w.anchored {
+		if w.role == backend.WindowRolePanel && w.anchored {
 			wx, wy, ww, wh := w.workAreaPixels()
 			x, y := computePanelPositionInWorkArea(w.lastAnchor, w.hasLastAnchor, w.physW, w.physH, wx, wy, ww, wh)
 			xlib.moveWindow(w.display, w.window, x, y)
@@ -1113,8 +1113,8 @@ func (w *Window) SetPinned(pinned bool) {
 	w.pinned.Store(pinned)
 }
 
-var _ platform.ScreenCoordsTarget = (*Window)(nil)
-var _ platform.TitleBarTarget = (*Window)(nil)
+var _ backend.ScreenCoordsTarget = (*Window)(nil)
+var _ backend.TitleBarTarget = (*Window)(nil)
 
 // ClientToScreen converts logical window coordinates into logical root-screen coordinates.
 func (w *Window) ClientToScreen(x, y float32) (geom.Point, bool) {
@@ -1271,7 +1271,7 @@ func (w *Window) dispose() {
 }
 
 // Run maps the X11 window (unless Hidden) and runs the event and frame loop until Close is called.
-func (w *Window) Run(handler platform.Handler) error {
+func (w *Window) Run(handler backend.Handler) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	w.mu.Lock()
@@ -1493,7 +1493,7 @@ func cGoString(p *byte) string {
 // App owns a shared X11 event loop capable of hosting multiple X11 windows
 // and StatusNotifierItem system trays on the same platform thread.
 type App struct {
-	opts  platform.AppOptions
+	opts  backend.AppOptions
 	waker *wake.Waker
 
 	mu      sync.Mutex
@@ -1504,10 +1504,10 @@ type App struct {
 	quit    atomic.Bool
 }
 
-var _ platform.App = (*App)(nil)
+var _ backend.App = (*App)(nil)
 
 // OpenApp initializes a multi-surface X11 application loop.
-func OpenApp(opts platform.AppOptions) (platform.App, error) {
+func OpenApp(opts backend.AppOptions) (backend.App, error) {
 	if err := initX11(); err != nil {
 		return nil, err
 	}
@@ -1522,7 +1522,7 @@ func OpenApp(opts platform.AppOptions) (platform.App, error) {
 }
 
 // OpenWindow creates a new X11 window hosted by this App's event loop.
-func (a *App) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}
@@ -1570,7 +1570,7 @@ func (a *App) OpenTray() (tray.Tray, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}
-	item, err := sni.New(a.opts.Env.XDG())
+	item, err := sni.New(xdgEnv(a.opts.Env))
 	if err != nil {
 		return nil, err
 	}

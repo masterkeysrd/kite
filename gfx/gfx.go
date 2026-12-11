@@ -9,8 +9,8 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
@@ -140,20 +140,20 @@ type MenuIcon = menu.Icon
 // Presentation says who handles a window-chrome slot such as the context
 // menu: the OS ([PresentNative]) or Kite ([PresentManaged]). What a managed
 // slot looks like is decided by a renderer, never by configuration.
-type Presentation = platform.Presentation
+type Presentation = backend.Presentation
 
 // Supported [Presentation] values.
 const (
 	// PresentAuto lets Traits and Caps decide: native where the platform
 	// convention and backend support it, managed elsewhere. Providing a
 	// renderer resolves Auto to managed.
-	PresentAuto = platform.PresentAuto
+	PresentAuto = backend.PresentAuto
 	// PresentNative lets the OS draw and handle the slot. It falls back to
 	// managed where the backend has no native support.
-	PresentNative = platform.PresentNative
+	PresentNative = backend.PresentNative
 	// PresentManaged lets Kite handle the slot, drawn by a renderer or by
 	// the built-in look.
-	PresentManaged = platform.PresentManaged
+	PresentManaged = backend.PresentManaged
 )
 
 // ContextMenuConfig configures how a window presents context menus. It is

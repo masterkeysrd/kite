@@ -15,7 +15,7 @@ It runs on macOS (Metal, or Vulkan with `KITE_GFX_DRIVER=vulkan`), Linux (Waylan
 | [`gfx/offscreen`](offscreen/) | Engines that draw into nothing or into your own driver, for snapshots and tests. |
 | [`gfx/gfxtest`](gfxtest/) | A headless test harness with a recording driver and a fake platform. |
 
-Behaviour such as popups, menus and window state lives in `internal/gfx/shell`; native hosts live under `internal/gfx/platform`. Application code never imports either.
+Behaviour such as popups, menus and window state lives in `internal/gfx/shell`; native hosts live under `internal/gfx/platform` and implement the `gfx/backend` contract. Application code never imports either.
 
 ## Opening windows
 

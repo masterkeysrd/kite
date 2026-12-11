@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // ControlsSide is the edge of the titlebar where the OS caption buttons sit.
@@ -23,7 +23,7 @@ const (
 // monitor rectangle and WorkArea the part left after taskbars and docks, both
 // in logical screen points, and Scale is the monitor's device pixels per
 // logical point.
-type DisplayInfo = platform.DisplayInfo
+type DisplayInfo = backend.DisplayInfo
 
 // WindowState is a snapshot of the actual state of a window or panel, after
 // every capability fallback. Read it with State; the values the app asked for

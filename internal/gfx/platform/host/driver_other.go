@@ -2,10 +2,10 @@
 
 package host
 
-import "github.com/masterkeysrd/kite/internal/gfx/platform"
+import "github.com/masterkeysrd/kite/gfx/backend"
 
 // NewDriver reports [ErrUnsupportedPlatform]: no GPU driver exists for this
 // OS.
-func NewDriver(platform.Window, DriverSettings) (SurfaceDriver, error) {
+func NewDriver(backend.Window, DriverSettings) (SurfaceDriver, error) {
 	return nil, ErrUnsupportedPlatform
 }

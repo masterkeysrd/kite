@@ -1,17 +1,17 @@
 package win32
 
-import "github.com/masterkeysrd/kite/internal/gfx/platform"
+import "github.com/masterkeysrd/kite/gfx/backend"
 
 var (
-	_ platform.IMETarget                = (*Window)(nil)
-	_ platform.WindowMenuTarget         = (*Window)(nil)
-	_ platform.PanelTarget              = (*Window)(nil)
-	_ platform.ScreenCoordsTarget       = (*Window)(nil)
-	_ platform.ThemeTarget              = (*Window)(nil)
-	_ platform.BackdropTarget           = (*Window)(nil)
-	_ platform.TransparentSurfaceTarget = (*Window)(nil)
-	_ platform.OpacityTarget            = (*Window)(nil)
-	_ platform.TitleBarTarget           = (*Window)(nil)
-	_ platform.WindowControlsTarget     = (*Window)(nil)
-	_ platform.ControlRegionsTarget     = (*Window)(nil)
+	_ backend.IMETarget                = (*Window)(nil)
+	_ backend.WindowMenuTarget         = (*Window)(nil)
+	_ backend.PanelTarget              = (*Window)(nil)
+	_ backend.ScreenCoordsTarget       = (*Window)(nil)
+	_ backend.ThemeTarget              = (*Window)(nil)
+	_ backend.BackdropTarget           = (*Window)(nil)
+	_ backend.TransparentSurfaceTarget = (*Window)(nil)
+	_ backend.OpacityTarget            = (*Window)(nil)
+	_ backend.TitleBarTarget           = (*Window)(nil)
+	_ backend.WindowControlsTarget     = (*Window)(nil)
+	_ backend.ControlRegionsTarget     = (*Window)(nil)
 )

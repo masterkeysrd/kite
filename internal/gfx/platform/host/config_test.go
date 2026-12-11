@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-func linuxTraits() platform.Traits { return platform.Traits{ShortcutOS: "linux"} }
+func linuxTraits() backend.Traits { return backend.Traits{ShortcutOS: "linux"} }
 
 func TestResolveAppPrecedence(t *testing.T) {
 	tests := []struct {
@@ -18,44 +18,44 @@ func TestResolveAppPrecedence(t *testing.T) {
 		want   any
 		source Source
 	}{
-		{"backend option beats env", Environment{KiteBackend: "x11"}, Config{Linux: LinuxConfig{DisplayBackend: platform.LinuxBackendWayland}},
-			func(r AppResolved) (any, Source) { return r.DisplayBackend.Value, r.DisplayBackend.Source }, platform.LinuxBackendWayland, SourceOption},
+		{"backend option beats env", Environment{KiteBackend: "x11"}, Config{Linux: LinuxConfig{DisplayBackend: backend.LinuxBackendWayland}},
+			func(r AppResolved) (any, Source) { return r.DisplayBackend.Value, r.DisplayBackend.Source }, backend.LinuxBackendWayland, SourceOption},
 		{"backend env beats auto", Environment{KiteBackend: " X11 "}, Config{},
-			func(r AppResolved) (any, Source) { return r.DisplayBackend.Value, r.DisplayBackend.Source }, platform.LinuxBackendX11, SourceEnv},
+			func(r AppResolved) (any, Source) { return r.DisplayBackend.Value, r.DisplayBackend.Source }, backend.LinuxBackendX11, SourceEnv},
 		{"backend auto", Environment{}, Config{},
-			func(r AppResolved) (any, Source) { return r.DisplayBackend.Value, r.DisplayBackend.Source }, platform.LinuxBackendAuto, SourceAuto},
-		{"decor option beats env", Environment{KiteWaylandDecor: "none"}, Config{Linux: LinuxConfig{WaylandDecoration: platform.LinuxDecorSSD}},
-			func(r AppResolved) (any, Source) { return r.WaylandDecoration.Value, r.WaylandDecoration.Source }, platform.LinuxDecorSSD, SourceOption},
+			func(r AppResolved) (any, Source) { return r.DisplayBackend.Value, r.DisplayBackend.Source }, backend.LinuxBackendAuto, SourceAuto},
+		{"decor option beats env", Environment{KiteWaylandDecor: "none"}, Config{Linux: LinuxConfig{WaylandDecoration: backend.LinuxDecorSSD}},
+			func(r AppResolved) (any, Source) { return r.WaylandDecoration.Value, r.WaylandDecoration.Source }, backend.LinuxDecorSSD, SourceOption},
 		{"decor env beats auto", Environment{KiteWaylandDecor: "libdecor"}, Config{},
-			func(r AppResolved) (any, Source) { return r.WaylandDecoration.Value, r.WaylandDecoration.Source }, platform.LinuxDecorLibdecor, SourceEnv},
+			func(r AppResolved) (any, Source) { return r.WaylandDecoration.Value, r.WaylandDecoration.Source }, backend.LinuxDecorLibdecor, SourceEnv},
 		{"decor auto", Environment{}, Config{},
-			func(r AppResolved) (any, Source) { return r.WaylandDecoration.Value, r.WaylandDecoration.Source }, platform.LinuxDecorAuto, SourceAuto},
-		{"rasterizer option beats env", Environment{KiteRasterizer: "go"}, Config{Renderer: RendererConfig{Rasterizer: platform.RasterizerNative}},
-			func(r AppResolved) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source }, platform.RasterizerNative, SourceOption},
+			func(r AppResolved) (any, Source) { return r.WaylandDecoration.Value, r.WaylandDecoration.Source }, backend.LinuxDecorAuto, SourceAuto},
+		{"rasterizer option beats env", Environment{KiteRasterizer: "go"}, Config{Renderer: RendererConfig{Rasterizer: backend.RasterizerNative}},
+			func(r AppResolved) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source }, backend.RasterizerNative, SourceOption},
 		{"rasterizer env beats auto", Environment{KiteRasterizer: "GO"}, Config{},
-			func(r AppResolved) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source }, platform.RasterizerGo, SourceEnv},
+			func(r AppResolved) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source }, backend.RasterizerGo, SourceEnv},
 		{"rasterizer auto", Environment{}, Config{},
-			func(r AppResolved) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source }, platform.RasterizerAuto, SourceAuto},
-		{"validation off option beats env", Environment{KiteVulkanValidation: "1"}, Config{Diagnostics: DiagnosticsConfig{GPUValidation: platform.ToggleOff}},
+			func(r AppResolved) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source }, backend.RasterizerAuto, SourceAuto},
+		{"validation off option beats env", Environment{KiteVulkanValidation: "1"}, Config{Diagnostics: DiagnosticsConfig{GPUValidation: backend.ToggleOff}},
 			func(r AppResolved) (any, Source) { return r.GPUValidation.Value, r.GPUValidation.Source }, false, SourceOption},
 		{"validation env beats auto", Environment{KiteVulkanValidation: "1"}, Config{},
 			func(r AppResolved) (any, Source) { return r.GPUValidation.Value, r.GPUValidation.Source }, true, SourceEnv},
 		{"validation auto", Environment{}, Config{},
 			func(r AppResolved) (any, Source) { return r.GPUValidation.Value, r.GPUValidation.Source }, false, SourceAuto},
-		{"debug option beats env", Environment{KiteDebug: "0"}, Config{Diagnostics: DiagnosticsConfig{Debug: platform.ToggleOn}},
+		{"debug option beats env", Environment{KiteDebug: "0"}, Config{Diagnostics: DiagnosticsConfig{Debug: backend.ToggleOn}},
 			func(r AppResolved) (any, Source) { return r.Debug.Value, r.Debug.Source }, true, SourceOption},
 		{"debug env beats auto", Environment{KiteDebug: "1"}, Config{},
 			func(r AppResolved) (any, Source) { return r.Debug.Value, r.Debug.Source }, true, SourceEnv},
 		{"debug auto", Environment{}, Config{},
 			func(r AppResolved) (any, Source) { return r.Debug.Value, r.Debug.Source }, false, SourceAuto},
-		{"profiler option", Environment{}, Config{Diagnostics: DiagnosticsConfig{Profiler: platform.ToggleOn}},
+		{"profiler option", Environment{}, Config{Diagnostics: DiagnosticsConfig{Profiler: backend.ToggleOn}},
 			func(r AppResolved) (any, Source) { return r.Profiler.Value, r.Profiler.Source }, true, SourceOption},
 		{"driver option beats env", Environment{KiteDriver: "vulkan"}, Config{Renderer: RendererConfig{Driver: supportedDrivers()[0]}},
 			func(r AppResolved) (any, Source) { return r.Driver.Value, r.Driver.Source }, supportedDrivers()[0], SourceOption},
 		{"driver env beats auto", Environment{KiteDriver: supportedDrivers()[0].String()}, Config{},
 			func(r AppResolved) (any, Source) { return r.Driver.Value, r.Driver.Source }, supportedDrivers()[0], SourceEnv},
 		{"driver auto", Environment{}, Config{},
-			func(r AppResolved) (any, Source) { return r.Driver.Value, r.Driver.Source }, platform.GPUDriverAuto, SourceAuto},
+			func(r AppResolved) (any, Source) { return r.Driver.Value, r.Driver.Source }, backend.GPUDriverAuto, SourceAuto},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -81,11 +81,11 @@ func TestResolveAppInvalidEnvWarns(t *testing.T) {
 		field string
 		check func(AppResolved) bool
 	}{
-		{"backend", Environment{KiteBackend: "mir"}, "Linux.DisplayBackend", func(r AppResolved) bool { return r.DisplayBackend == Setting[platform.LinuxDisplayBackend]{} }},
-		{"decor", Environment{KiteWaylandDecor: "fancy"}, "Linux.WaylandDecoration", func(r AppResolved) bool { return r.WaylandDecoration == Setting[platform.LinuxWaylandDecoration]{} }},
-		{"driver unknown", Environment{KiteDriver: "bogus"}, "Renderer.Driver", func(r AppResolved) bool { return r.Driver == Setting[platform.GPUDriver]{} }},
-		{"driver unsupported", Environment{KiteDriver: "webgl"}, "Renderer.Driver", func(r AppResolved) bool { return r.Driver == Setting[platform.GPUDriver]{} }},
-		{"rasterizer", Environment{KiteRasterizer: "cairo"}, "Renderer.Rasterizer", func(r AppResolved) bool { return r.Rasterizer == Setting[platform.Rasterizer]{} }},
+		{"backend", Environment{KiteBackend: "mir"}, "Linux.DisplayBackend", func(r AppResolved) bool { return r.DisplayBackend == Setting[backend.LinuxDisplayBackend]{} }},
+		{"decor", Environment{KiteWaylandDecor: "fancy"}, "Linux.WaylandDecoration", func(r AppResolved) bool { return r.WaylandDecoration == Setting[backend.LinuxWaylandDecoration]{} }},
+		{"driver unknown", Environment{KiteDriver: "bogus"}, "Renderer.Driver", func(r AppResolved) bool { return r.Driver == Setting[backend.GPUDriver]{} }},
+		{"driver unsupported", Environment{KiteDriver: "webgl"}, "Renderer.Driver", func(r AppResolved) bool { return r.Driver == Setting[backend.GPUDriver]{} }},
+		{"rasterizer", Environment{KiteRasterizer: "cairo"}, "Renderer.Rasterizer", func(r AppResolved) bool { return r.Rasterizer == Setting[backend.Rasterizer]{} }},
 		{"validation", Environment{KiteVulkanValidation: "maybe"}, "Diagnostics.GPUValidation", func(r AppResolved) bool { return r.GPUValidation == Setting[bool]{} }},
 		{"debug", Environment{KiteDebug: "loud"}, "Diagnostics.Debug", func(r AppResolved) bool { return r.Debug == Setting[bool]{} }},
 	}
@@ -116,7 +116,7 @@ func TestResolveAppInvalidOptionErrors(t *testing.T) {
 		want string
 	}{
 		{"driver out of range", Config{Renderer: RendererConfig{Driver: 99}}, "Renderer.Driver"},
-		{"driver unsupported on os", Config{Renderer: RendererConfig{Driver: platform.GPUDriverWebGL}}, "not available"},
+		{"driver unsupported on os", Config{Renderer: RendererConfig{Driver: backend.GPUDriverWebGL}}, "not available"},
 		{"rasterizer out of range", Config{Renderer: RendererConfig{Rasterizer: 9}}, "Renderer.Rasterizer"},
 		{"toggle out of range", Config{Diagnostics: DiagnosticsConfig{Debug: 7}}, "Diagnostics.Debug"},
 		{"backend out of range", Config{Linux: LinuxConfig{DisplayBackend: 9}}, "Linux.DisplayBackend"},
@@ -134,7 +134,7 @@ func TestResolveAppInvalidOptionErrors(t *testing.T) {
 
 func TestResolveAppLinuxOnlySettingsOffLinux(t *testing.T) {
 	env := Environment{KiteBackend: "x11", KiteWaylandDecor: "ssd"}
-	h, err := New(State{Env: env, Traits: platform.Traits{ShortcutOS: "windows"}})
+	h, err := New(State{Env: env, Traits: backend.Traits{ShortcutOS: "windows"}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestResolveAppLinuxOnlySettingsOffLinux(t *testing.T) {
 		t.Errorf("linux env vars must not apply off linux: %+v", r)
 	}
 
-	h, err = New(State{Traits: platform.Traits{ShortcutOS: "windows"}, App: Config{Linux: LinuxConfig{DisplayBackend: platform.LinuxBackendX11}}})
+	h, err = New(State{Traits: backend.Traits{ShortcutOS: "windows"}, App: Config{Linux: LinuxConfig{DisplayBackend: backend.LinuxBackendX11}}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -1,39 +1,39 @@
 package wayland
 
-import "github.com/masterkeysrd/kite/internal/gfx/platform"
+import "github.com/masterkeysrd/kite/gfx/backend"
 
 var (
-	_ platform.IMETarget                = (*Window)(nil)
-	_ platform.AppMenuTarget            = (*Window)(nil)
-	_ platform.CapsChangeTarget         = (*Window)(nil)
-	_ platform.WindowMenuTarget         = (*Window)(nil)
-	_ platform.PanelTarget              = (*Window)(nil)
-	_ platform.FrameSyncTarget          = (*Window)(nil)
-	_ platform.ChildPopupTarget         = (*Window)(nil)
-	_ platform.ChildPopupWindow         = (*Window)(nil)
-	_ platform.ThemeTarget              = (*Window)(nil)
-	_ platform.BackdropTarget           = (*Window)(nil)
-	_ platform.TransparentSurfaceTarget = (*Window)(nil)
-	_ platform.OpacityTarget            = (*Window)(nil)
-	_ platform.TitleBarTarget           = (*Window)(nil)
-	_ platform.WindowControlsTarget     = (*Window)(nil)
+	_ backend.IMETarget                = (*Window)(nil)
+	_ backend.AppMenuTarget            = (*Window)(nil)
+	_ backend.CapsChangeTarget         = (*Window)(nil)
+	_ backend.WindowMenuTarget         = (*Window)(nil)
+	_ backend.PanelTarget              = (*Window)(nil)
+	_ backend.FrameSyncTarget          = (*Window)(nil)
+	_ backend.ChildPopupTarget         = (*Window)(nil)
+	_ backend.ChildPopupWindow         = (*Window)(nil)
+	_ backend.ThemeTarget              = (*Window)(nil)
+	_ backend.BackdropTarget           = (*Window)(nil)
+	_ backend.TransparentSurfaceTarget = (*Window)(nil)
+	_ backend.OpacityTarget            = (*Window)(nil)
+	_ backend.TitleBarTarget           = (*Window)(nil)
+	_ backend.WindowControlsTarget     = (*Window)(nil)
 )
 
-var _ platform.CapsReporter = (*Window)(nil)
+var _ backend.CapsReporter = (*Window)(nil)
 
 // Capabilities reports the optional features available on the running
 // compositor. The application menu is only advertised when a global menu host
 // (KDE AppMenu manager and registrar) is present.
-func (w *Window) Capabilities() platform.Caps {
-	c := platform.AssertedCaps(w)
+func (w *Window) Capabilities() backend.Caps {
+	c := backend.AssertedCaps(w)
 	if !w.HasAppMenuHost() {
-		c &^= platform.CapAppMenu
+		c &^= backend.CapAppMenu
 	}
 	if w.xdgToplevel == 0 {
-		c &^= platform.CapFullscreen
+		c &^= backend.CapFullscreen
 	}
 	if w.xdgActivation == 0 {
-		c &^= platform.CapActivation
+		c &^= backend.CapActivation
 	}
 	return c
 }

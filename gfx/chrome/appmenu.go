@@ -5,10 +5,10 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // AppMenuForm is the closed set of shapes the application menu slot can take:
@@ -185,7 +185,7 @@ func (a *AppMenu) sync() {
 		return
 	}
 	m := eng.AppMenu()
-	if engine.AppMenuPresentation(eng) == platform.PresentNative || m.IsEmpty() {
+	if engine.AppMenuPresentation(eng) == backend.PresentNative || m.IsEmpty() {
 		a.clear()
 		a.host.SetHidden(true)
 		return

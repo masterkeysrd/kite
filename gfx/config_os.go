@@ -1,33 +1,33 @@
 package gfx
 
 import (
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // MacOSBackdropMaterial selects the concrete macOS backdrop material a native
 // window uses for a semantic [Backdrop] role.
-type MacOSBackdropMaterial = platform.MacOSBackdropMaterial
+type MacOSBackdropMaterial = backend.MacOSBackdropMaterial
 
 // Supported [MacOSBackdropMaterial] values.
 const (
 	// MacOSBackdropAuto picks the material that matches the window's
 	// [Backdrop] role (for example Popover for [BackdropPanel]).
-	MacOSBackdropAuto = platform.MacOSBackdropAuto
+	MacOSBackdropAuto = backend.MacOSBackdropAuto
 	// MacOSBackdropLiquidGlass requests the macOS 26+ liquid glass material.
-	MacOSBackdropLiquidGlass = platform.MacOSBackdropLiquidGlass
+	MacOSBackdropLiquidGlass = backend.MacOSBackdropLiquidGlass
 	// MacOSBackdropLiquidGlassClear requests the macOS 26+ clear liquid glass
 	// material, a more transparent variant of [MacOSBackdropLiquidGlass].
-	MacOSBackdropLiquidGlassClear = platform.MacOSBackdropLiquidGlassClear
+	MacOSBackdropLiquidGlassClear = backend.MacOSBackdropLiquidGlassClear
 	// MacOSBackdropUnderWindowBackground requests the UnderWindowBackground
 	// vibrancy used behind primary window content.
-	MacOSBackdropUnderWindowBackground = platform.MacOSBackdropUnderWindowBackground
+	MacOSBackdropUnderWindowBackground = backend.MacOSBackdropUnderWindowBackground
 	// MacOSBackdropSidebar requests the Sidebar vibrancy used by source lists.
-	MacOSBackdropSidebar = platform.MacOSBackdropSidebar
+	MacOSBackdropSidebar = backend.MacOSBackdropSidebar
 	// MacOSBackdropPopover requests the Popover vibrancy used by menus and
 	// popovers.
-	MacOSBackdropPopover = platform.MacOSBackdropPopover
+	MacOSBackdropPopover = backend.MacOSBackdropPopover
 	// MacOSBackdropHUDWindow requests the dark HUD window material.
-	MacOSBackdropHUDWindow = platform.MacOSBackdropHUDWindow
+	MacOSBackdropHUDWindow = backend.MacOSBackdropHUDWindow
 )
 
 // MacOSWindowConfig carries optional macOS-specific surface overrides for a
@@ -40,44 +40,44 @@ type MacOSWindowConfig struct {
 	BackdropMaterial MacOSBackdropMaterial
 }
 
-func (c MacOSWindowConfig) toPlatform() platform.MacOSWindowConfig {
-	return platform.MacOSWindowConfig{BackdropMaterial: c.BackdropMaterial}
+func (c MacOSWindowConfig) toPlatform() backend.MacOSWindowConfig {
+	return backend.MacOSWindowConfig{BackdropMaterial: c.BackdropMaterial}
 }
 
 // WindowsBackdropMaterial selects the concrete DWM backdrop material a native
 // window uses for a semantic [Backdrop] role.
-type WindowsBackdropMaterial = platform.WindowsBackdropMaterial
+type WindowsBackdropMaterial = backend.WindowsBackdropMaterial
 
 // Supported [WindowsBackdropMaterial] values.
 const (
 	// WindowsBackdropAuto picks the material that matches the window's
 	// [Backdrop] role (for example Mica for [BackdropWindow]).
-	WindowsBackdropAuto = platform.WindowsBackdropAuto
+	WindowsBackdropAuto = backend.WindowsBackdropAuto
 	// WindowsBackdropMica requests the Windows 11 Mica material, tinted by
 	// the desktop wallpaper.
-	WindowsBackdropMica = platform.WindowsBackdropMica
+	WindowsBackdropMica = backend.WindowsBackdropMica
 	// WindowsBackdropMicaAlt requests the Windows 11 Mica Alt material, a
 	// stronger wallpaper tint used for tabbed windows and sidebars.
-	WindowsBackdropMicaAlt = platform.WindowsBackdropMicaAlt
+	WindowsBackdropMicaAlt = backend.WindowsBackdropMicaAlt
 	// WindowsBackdropAcrylic requests the Windows 11 Desktop Acrylic
 	// material, a blur of whatever is behind the window.
-	WindowsBackdropAcrylic = platform.WindowsBackdropAcrylic
+	WindowsBackdropAcrylic = backend.WindowsBackdropAcrylic
 )
 
 // WindowsCornerPreference selects the Windows 11 window corner rounding
 // behavior.
-type WindowsCornerPreference = platform.WindowsCornerPreference
+type WindowsCornerPreference = backend.WindowsCornerPreference
 
 // Supported [WindowsCornerPreference] values.
 const (
 	// WindowsCornerAuto follows the OS default corner rounding.
-	WindowsCornerAuto = platform.WindowsCornerAuto
+	WindowsCornerAuto = backend.WindowsCornerAuto
 	// WindowsCornerRound requests standard rounded corners.
-	WindowsCornerRound = platform.WindowsCornerRound
+	WindowsCornerRound = backend.WindowsCornerRound
 	// WindowsCornerRoundSmall requests small rounded corners.
-	WindowsCornerRoundSmall = platform.WindowsCornerRoundSmall
+	WindowsCornerRoundSmall = backend.WindowsCornerRoundSmall
 	// WindowsCornerDoNotRound keeps square corners.
-	WindowsCornerDoNotRound = platform.WindowsCornerDoNotRound
+	WindowsCornerDoNotRound = backend.WindowsCornerDoNotRound
 )
 
 // WindowsWindowConfig carries optional Windows-specific surface overrides for
@@ -92,61 +92,61 @@ type WindowsWindowConfig struct {
 	CornerPreference WindowsCornerPreference
 }
 
-func (c WindowsWindowConfig) toPlatform() platform.WindowsWindowConfig {
-	return platform.WindowsWindowConfig{
+func (c WindowsWindowConfig) toPlatform() backend.WindowsWindowConfig {
+	return backend.WindowsWindowConfig{
 		BackdropMaterial: c.BackdropMaterial,
 		CornerPreference: c.CornerPreference,
 	}
 }
 
 // LinuxDisplayBackend selects the Linux display server backend a window opens on.
-type LinuxDisplayBackend = platform.LinuxDisplayBackend
+type LinuxDisplayBackend = backend.LinuxDisplayBackend
 
 // Supported [LinuxDisplayBackend] values.
 const (
 	// LinuxBackendAuto uses KITE_GFX_BACKEND when set, otherwise Wayland
 	// when a Wayland session is available and X11 as a fallback.
-	LinuxBackendAuto = platform.LinuxBackendAuto
+	LinuxBackendAuto = backend.LinuxBackendAuto
 	// LinuxBackendWayland forces the Wayland backend.
-	LinuxBackendWayland = platform.LinuxBackendWayland
+	LinuxBackendWayland = backend.LinuxBackendWayland
 	// LinuxBackendX11 forces the X11 backend, including under XWayland.
-	LinuxBackendX11 = platform.LinuxBackendX11
+	LinuxBackendX11 = backend.LinuxBackendX11
 )
 
 // LinuxWaylandDecoration selects the Wayland server-side or client-side
 // decoration tier. A tier the session cannot provide falls back to the
 // [LinuxDecorAuto] order.
-type LinuxWaylandDecoration = platform.LinuxWaylandDecoration
+type LinuxWaylandDecoration = backend.LinuxWaylandDecoration
 
 // Supported [LinuxWaylandDecoration] values.
 const (
 	// LinuxDecorAuto uses KITE_WAYLAND_DECOR when set, otherwise prefers
 	// compositor decorations, then libdecor, then Kite's built-in ones.
-	LinuxDecorAuto = platform.LinuxDecorAuto
+	LinuxDecorAuto = backend.LinuxDecorAuto
 	// LinuxDecorSSD requests compositor server-side decorations.
-	LinuxDecorSSD = platform.LinuxDecorSSD
+	LinuxDecorSSD = backend.LinuxDecorSSD
 	// LinuxDecorLibdecor requests client-side decorations drawn by the
 	// libdecor library.
-	LinuxDecorLibdecor = platform.LinuxDecorLibdecor
+	LinuxDecorLibdecor = backend.LinuxDecorLibdecor
 	// LinuxDecorBuiltin requests Kite's built-in client-side decorations.
-	LinuxDecorBuiltin = platform.LinuxDecorBuiltin
+	LinuxDecorBuiltin = backend.LinuxDecorBuiltin
 	// LinuxDecorNone draws no decorations, leaving a frameless window.
-	LinuxDecorNone = platform.LinuxDecorNone
+	LinuxDecorNone = backend.LinuxDecorNone
 )
 
 // LinuxBackdropMode selects the Linux translucent backdrop strategy.
-type LinuxBackdropMode = platform.LinuxBackdropMode
+type LinuxBackdropMode = backend.LinuxBackdropMode
 
 // Supported [LinuxBackdropMode] values.
 const (
 	// LinuxBackdropAuto blurs the backdrop when the compositor supports it
 	// (ext-background-effect-v1 or KDE blur).
-	LinuxBackdropAuto = platform.LinuxBackdropAuto
+	LinuxBackdropAuto = backend.LinuxBackdropAuto
 	// LinuxBackdropBlur requests a blurred backdrop where the compositor
 	// supports it. It currently behaves like [LinuxBackdropAuto].
-	LinuxBackdropBlur = platform.LinuxBackdropBlur
+	LinuxBackdropBlur = backend.LinuxBackdropBlur
 	// LinuxBackdropNone disables translucent backdrops.
-	LinuxBackdropNone = platform.LinuxBackdropNone
+	LinuxBackdropNone = backend.LinuxBackdropNone
 )
 
 // LinuxWindowConfig carries optional Linux-specific surface overrides for a
@@ -162,8 +162,8 @@ type LinuxWindowConfig struct {
 	BackdropMode LinuxBackdropMode
 }
 
-func (c LinuxWindowConfig) toPlatform() platform.LinuxWindowConfig {
-	return platform.LinuxWindowConfig{
+func (c LinuxWindowConfig) toPlatform() backend.LinuxWindowConfig {
+	return backend.LinuxWindowConfig{
 		DisplayBackend:    c.DisplayBackend,
 		WaylandDecoration: c.WaylandDecoration,
 		BackdropMode:      c.BackdropMode,

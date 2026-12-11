@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // TestCustomTitleBarToggleRendersTitleBarAndMenuButton verifies the Appearance
@@ -166,7 +166,7 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			store := newCapabilitiesStore()
 			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 			env.Render(App.Props(AppProps{Store: store}))
-			env.Engine.SetCaps(platform.CapAppMenu)
+			env.Engine.SetCaps(backend.CapAppMenu)
 
 			click(t, env, "nav-window")
 			if tc.customTitleBar {

@@ -7,17 +7,17 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 var (
-	_ platform.WindowSizeTarget     = (*Window)(nil)
-	_ platform.WindowPositionTarget = (*Window)(nil)
-	_ platform.DisplayTarget        = (*Window)(nil)
-	_ platform.AlwaysOnTopTarget    = (*Window)(nil)
-	_ platform.FullscreenTarget     = (*Window)(nil)
-	_ platform.WindowStateTarget    = (*Window)(nil)
-	_ platform.ActivationTarget     = (*Window)(nil)
+	_ backend.WindowSizeTarget     = (*Window)(nil)
+	_ backend.WindowPositionTarget = (*Window)(nil)
+	_ backend.DisplayTarget        = (*Window)(nil)
+	_ backend.AlwaysOnTopTarget    = (*Window)(nil)
+	_ backend.FullscreenTarget     = (*Window)(nil)
+	_ backend.WindowStateTarget    = (*Window)(nil)
+	_ backend.ActivationTarget     = (*Window)(nil)
 )
 
 func (w *Window) usable() bool {
@@ -166,16 +166,16 @@ func (w *Window) Center() {
 
 // Display describes the X screen. X11 reports one rectangle for all monitors,
 // so on a multi-monitor desktop this is the whole desktop, not one monitor.
-func (w *Window) Display() (platform.DisplayInfo, bool) {
+func (w *Window) Display() (backend.DisplayInfo, bool) {
 	if !w.usable() {
-		return platform.DisplayInfo{}, false
+		return backend.DisplayInfo{}, false
 	}
 	screen := xlib.defaultScreen(w.display)
 	screenW := xlib.displayWidth(w.display, screen)
 	screenH := xlib.displayHeight(w.display, screen)
 	wx, wy, ww, wh := w.workAreaPixels()
 	scale := w.scale
-	return platform.DisplayInfo{
+	return backend.DisplayInfo{
 		Bounds: geom.Rect{Size: geom.Size{
 			Width:  scaleToLogical(screenW, scale),
 			Height: scaleToLogical(screenH, scale),
@@ -193,7 +193,7 @@ func (w *Window) Display() (platform.DisplayInfo, bool) {
 
 // SetAlwaysOnTop adds or removes _NET_WM_STATE_ABOVE. Panels always stay above.
 func (w *Window) SetAlwaysOnTop(onTop bool) {
-	if w.role == platform.WindowRolePanel {
+	if w.role == backend.WindowRolePanel {
 		return
 	}
 	w.setWMState(w.netWMStateAbove, 0, onTop)
@@ -202,7 +202,7 @@ func (w *Window) SetAlwaysOnTop(onTop bool) {
 // SetFullscreen adds or removes _NET_WM_STATE_FULLSCREEN. The window manager
 // resizes the window and the new size arrives as a configure event.
 func (w *Window) SetFullscreen(fullscreen bool) {
-	if w.role == platform.WindowRolePanel {
+	if w.role == backend.WindowRolePanel {
 		return
 	}
 	w.setWMState(w.netWMStateFullscreen, 0, fullscreen)

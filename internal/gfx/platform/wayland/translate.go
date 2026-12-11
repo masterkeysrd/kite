@@ -8,9 +8,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
@@ -128,34 +128,34 @@ const (
 // server-side and client-side decorations: explicit frameless windows,
 // floating panels, and custom-titlebar windows (which render their own
 // headerbar inside the content area) all request a frameless xdg_toplevel.
-func wantsFramelessDecorations(opts platform.WindowOptions) bool {
+func wantsFramelessDecorations(opts backend.WindowOptions) bool {
 	return opts.Frameless ||
-		opts.Role == platform.WindowRolePanel ||
-		opts.TitleBarStyle == platform.TitleBarCustom
+		opts.Role == backend.WindowRolePanel ||
+		opts.TitleBarStyle == backend.TitleBarCustom
 }
 
 // wantsTransparentSurface reports whether window options require a
 // per-pixel transparent Wayland surface: an explicit transparent request, a
 // custom-titlebar window (rounded corners composite against the compositor),
 // or an explicit partial initial opacity.
-func wantsTransparentSurface(opts platform.WindowOptions) bool {
+func wantsTransparentSurface(opts backend.WindowOptions) bool {
 	return opts.Transparent ||
-		(opts.TitleBarStyle == platform.TitleBarCustom && opts.Role != platform.WindowRolePanel) ||
+		(opts.TitleBarStyle == backend.TitleBarCustom && opts.Role != backend.WindowRolePanel) ||
 		(opts.Opacity > 0 && opts.Opacity < 1)
 }
 
-// resolveDecorOverride maps a typed platform.LinuxWaylandDecoration to
+// resolveDecorOverride maps a typed backend.LinuxWaylandDecoration to
 // the decoration override string accepted by chooseDecorationMode. The
 // host has already folded KITE_WAYLAND_DECOR into cfg.
-func resolveDecorOverride(cfg platform.LinuxWaylandDecoration) string {
+func resolveDecorOverride(cfg backend.LinuxWaylandDecoration) string {
 	switch cfg {
-	case platform.LinuxDecorSSD:
+	case backend.LinuxDecorSSD:
 		return "ssd"
-	case platform.LinuxDecorLibdecor:
+	case backend.LinuxDecorLibdecor:
 		return "libdecor"
-	case platform.LinuxDecorBuiltin:
+	case backend.LinuxDecorBuiltin:
 		return "builtin"
-	case platform.LinuxDecorNone:
+	case backend.LinuxDecorNone:
 		return "none"
 	default:
 		return ""
@@ -164,29 +164,29 @@ func resolveDecorOverride(cfg platform.LinuxWaylandDecoration) string {
 
 // wantsNativeBackdrop reports whether the typed Linux config permits the
 // native Wayland blur backdrop. LinuxBackdropNone suppresses it entirely.
-func wantsNativeBackdrop(cfg platform.LinuxBackdropMode) bool {
-	return cfg != platform.LinuxBackdropNone
+func wantsNativeBackdrop(cfg backend.LinuxBackdropMode) bool {
+	return cfg != backend.LinuxBackdropNone
 }
 
-// resizeEdge maps a Kite [platform.ResizeEdge] to the xdg_toplevel
+// resizeEdge maps a Kite [backend.ResizeEdge] to the xdg_toplevel
 // resize edge enum (wl_output/xdg-decoration edge values).
-func resizeEdge(edge platform.ResizeEdge) uint32 {
+func resizeEdge(edge backend.ResizeEdge) uint32 {
 	switch edge {
-	case platform.ResizeEdgeTop:
+	case backend.ResizeEdgeTop:
 		return xdgResizeEdgeTop
-	case platform.ResizeEdgeBottom:
+	case backend.ResizeEdgeBottom:
 		return xdgResizeEdgeBottom
-	case platform.ResizeEdgeLeft:
+	case backend.ResizeEdgeLeft:
 		return xdgResizeEdgeLeft
-	case platform.ResizeEdgeTopLeft:
+	case backend.ResizeEdgeTopLeft:
 		return xdgResizeEdgeTopLeft
-	case platform.ResizeEdgeBottomLeft:
+	case backend.ResizeEdgeBottomLeft:
 		return xdgResizeEdgeBottomLeft
-	case platform.ResizeEdgeRight:
+	case backend.ResizeEdgeRight:
 		return xdgResizeEdgeRight
-	case platform.ResizeEdgeTopRight:
+	case backend.ResizeEdgeTopRight:
 		return xdgResizeEdgeTopRight
-	case platform.ResizeEdgeBottomRight:
+	case backend.ResizeEdgeBottomRight:
 		return xdgResizeEdgeBottomRight
 	default:
 		return xdgResizeEdgeNone

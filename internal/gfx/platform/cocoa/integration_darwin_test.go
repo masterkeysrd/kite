@@ -6,16 +6,16 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestAppPanelAndMenuIntegration(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
@@ -31,15 +31,15 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 			),
 		)
 
-		winIfc, err := app.OpenWindow(platform.WindowOptions{
+		winIfc, err := app.OpenWindow(backend.WindowOptions{
 			Title:      "PanelTest",
 			Width:      280,
 			Height:     320,
-			Role:       platform.WindowRolePanel,
+			Role:       backend.WindowRolePanel,
 			Hidden:     true,
 			HideOnBlur: true,
 			AppMenu:    &mb,
-		}, platform.Handler{
+		}, backend.Handler{
 			OnVisibilityChange: func(v bool) { visEvents = append(visEvents, v) },
 			OnFocusChange:      func(f bool) { focusEvents = append(focusEvents, f) },
 		})

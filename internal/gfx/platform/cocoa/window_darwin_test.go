@@ -8,39 +8,39 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestWindowOpacityTarget(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(platform.WindowOptions{
+		winIfc, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "OpacityTest",
 			Width:         320,
 			Height:        240,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: platform.TitleBarCustom,
-		}, platform.Handler{})
+			TitleBarStyle: backend.TitleBarCustom,
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer winIfc.Close()
 
 		w := winIfc.(*Window)
-		target, ok := any(w).(platform.OpacityTarget)
+		target, ok := any(w).(backend.OpacityTarget)
 		if !ok {
-			t.Fatal("cocoa Window must implement platform.OpacityTarget")
+			t.Fatal("cocoa Window must implement backend.OpacityTarget")
 		}
 		if got := target.Opacity(); got != 1.0 {
 			t.Fatalf("initial Opacity() = %v, want 1", got)
@@ -75,20 +75,20 @@ func TestWindowInitialOpacity(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(platform.WindowOptions{
+		winIfc, err := app.OpenWindow(backend.WindowOptions{
 			Title:     "InitialOpacityTest",
 			Width:     320,
 			Height:    240,
 			Resizable: true,
 			Hidden:    true,
 			Opacity:   0.5,
-		}, platform.Handler{})
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -108,21 +108,21 @@ func TestWindowTransparentSurfaceOptIn(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		customWin, err := app.OpenWindow(platform.WindowOptions{
+		customWin, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "TransparentCustom",
 			Width:         320,
 			Height:        240,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: platform.TitleBarCustom,
+			TitleBarStyle: backend.TitleBarCustom,
 			Transparent:   true,
-		}, platform.Handler{})
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow custom: %v", err)
 		}
@@ -136,14 +136,14 @@ func TestWindowTransparentSurfaceOptIn(t *testing.T) {
 			t.Fatal("expected TransparentSurface() == true for transparent custom-titlebar window")
 		}
 
-		titledWin, err := app.OpenWindow(platform.WindowOptions{
+		titledWin, err := app.OpenWindow(backend.WindowOptions{
 			Title:       "TransparentTitled",
 			Width:       320,
 			Height:      240,
 			Resizable:   true,
 			Hidden:      true,
 			Transparent: true,
-		}, platform.Handler{})
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow titled: %v", err)
 		}
@@ -169,22 +169,22 @@ func TestWindowTransparentSurvivesBackdropNone(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(platform.WindowOptions{
+		winIfc, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "TransparentBackdropNone",
 			Width:         320,
 			Height:        240,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: platform.TitleBarCustom,
+			TitleBarStyle: backend.TitleBarCustom,
 			Transparent:   true,
 			Backdrop:      theme.BackdropWindow,
-		}, platform.Handler{})
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -210,30 +210,30 @@ func TestWindowBackdropMaterialOverride(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(platform.WindowOptions{
+		winIfc, err := app.OpenWindow(backend.WindowOptions{
 			Title:     "MaterialOverride",
 			Width:     320,
 			Height:    240,
 			Resizable: true,
 			Hidden:    true,
 			Backdrop:  theme.BackdropWindow,
-			MacOS: platform.MacOSWindowConfig{
-				BackdropMaterial: platform.MacOSBackdropSidebar,
+			MacOS: backend.MacOSWindowConfig{
+				BackdropMaterial: backend.MacOSBackdropSidebar,
 			},
-		}, platform.Handler{})
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer winIfc.Close()
 
 		w := winIfc.(*Window)
-		if w.macosCfg.BackdropMaterial != platform.MacOSBackdropSidebar {
+		if w.macosCfg.BackdropMaterial != backend.MacOSBackdropSidebar {
 			t.Fatalf("macosCfg.BackdropMaterial = %v, want Sidebar", w.macosCfg.BackdropMaterial)
 		}
 		if !w.backdropActive {
@@ -274,26 +274,26 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		nativeWin, err := app.OpenWindow(platform.WindowOptions{
+		nativeWin, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "NativeChrome",
 			Width:         400,
 			Height:        300,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: platform.TitleBarNative,
-		}, platform.Handler{})
+			TitleBarStyle: backend.TitleBarNative,
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow native: %v", err)
 		}
 		defer nativeWin.Close()
 
-		nativeCtrl, ok := nativeWin.(platform.WindowControlsTarget)
+		nativeCtrl, ok := nativeWin.(backend.WindowControlsTarget)
 		if !ok {
 			t.Fatal("cocoa Window must implement WindowControlsTarget")
 		}
@@ -304,20 +304,20 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			t.Errorf("native SafeInset() = %+v, want zero", got)
 		}
 
-		customWin, err := app.OpenWindow(platform.WindowOptions{
+		customWin, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "CustomChrome",
 			Width:         400,
 			Height:        300,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: platform.TitleBarCustom,
-		}, platform.Handler{})
+			TitleBarStyle: backend.TitleBarCustom,
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow custom: %v", err)
 		}
 		defer customWin.Close()
 
-		customCtrl := customWin.(platform.WindowControlsTarget)
+		customCtrl := customWin.(backend.WindowControlsTarget)
 		inset := customCtrl.SafeInset()
 		if inset.Top < 32 || inset.Top > 56 {
 			t.Errorf("custom SafeInset().Top = %v, want in [32, 56]", inset.Top)
@@ -340,20 +340,20 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			t.Error("newly created hidden custom window reported Maximized() = true")
 		}
 
-		framelessWin, err := app.OpenWindow(platform.WindowOptions{
+		framelessWin, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "FramelessCustom",
 			Width:         300,
 			Height:        200,
 			Frameless:     true,
 			Hidden:        true,
-			TitleBarStyle: platform.TitleBarCustom,
-		}, platform.Handler{})
+			TitleBarStyle: backend.TitleBarCustom,
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow frameless: %v", err)
 		}
 		defer framelessWin.Close()
 
-		if got := framelessWin.(platform.WindowControlsTarget).SafeInset(); got != (geom.Edges{}) {
+		if got := framelessWin.(backend.WindowControlsTarget).SafeInset(); got != (geom.Edges{}) {
 			t.Errorf("frameless SafeInset() = %+v, want zero", got)
 		}
 	})
@@ -363,30 +363,30 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		win, err := app.OpenWindow(platform.WindowOptions{
+		win, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "RuntimeChrome",
 			Width:         400,
 			Height:        300,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: platform.TitleBarNative,
-		}, platform.Handler{})
+			TitleBarStyle: backend.TitleBarNative,
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer win.Close()
 
-		tb, ok := win.(platform.TitleBarTarget)
+		tb, ok := win.(backend.TitleBarTarget)
 		if !ok {
 			t.Fatal("cocoa Window must implement TitleBarTarget")
 		}
-		ctrl := win.(platform.WindowControlsTarget)
+		ctrl := win.(backend.WindowControlsTarget)
 		native := win.(*Window)
 
 		if got := ctrl.SafeInset(); got != (geom.Edges{}) {
@@ -396,7 +396,7 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 			t.Error("initial StyleMask() has FullSizeContentView set, want clear")
 		}
 
-		if !tb.SetTitleBarStyle(platform.TitleBarCustom) {
+		if !tb.SetTitleBarStyle(backend.TitleBarCustom) {
 			t.Fatal("SetTitleBarStyle(TitleBarCustom) = false, want true")
 		}
 		if native.native.StyleMask()&appkit.WindowStyleFullSizeContentView == 0 {
@@ -405,11 +405,11 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 		if inset := ctrl.SafeInset(); inset.Top < 20 || inset.Left < 50 {
 			t.Errorf("custom SafeInset() = %+v, want Top >= 20 and Left >= 50", inset)
 		}
-		if native.titleBarStyle != platform.TitleBarCustom {
+		if native.titleBarStyle != backend.TitleBarCustom {
 			t.Errorf("titleBarStyle = %v, want TitleBarCustom", native.titleBarStyle)
 		}
 
-		if !tb.SetTitleBarStyle(platform.TitleBarNative) {
+		if !tb.SetTitleBarStyle(backend.TitleBarNative) {
 			t.Fatal("SetTitleBarStyle(TitleBarNative) = false, want true")
 		}
 		if native.native.StyleMask()&appkit.WindowStyleFullSizeContentView != 0 {
@@ -418,7 +418,7 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 		if got := ctrl.SafeInset(); got != (geom.Edges{}) {
 			t.Errorf("native SafeInset() = %+v, want zero", got)
 		}
-		if native.titleBarStyle != platform.TitleBarNative {
+		if native.titleBarStyle != backend.TitleBarNative {
 			t.Errorf("titleBarStyle = %v, want TitleBarNative", native.titleBarStyle)
 		}
 	})
@@ -428,20 +428,20 @@ func TestStartDragDefersPerformWindowDrag(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		win, err := app.OpenWindow(platform.WindowOptions{
+		win, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "DragProbe",
 			Width:         400,
 			Height:        300,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: platform.TitleBarCustom,
-		}, platform.Handler{})
+			TitleBarStyle: backend.TitleBarCustom,
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -470,13 +470,13 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		win, err := app.OpenWindow(platform.WindowOptions{
+		win, err := app.OpenWindow(backend.WindowOptions{
 			Title:         "OpaqueRestore",
 			Width:         400,
 			Height:        300,
@@ -484,27 +484,27 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 			Hidden:        true,
 			Transparent:   true,
 			Backdrop:      theme.BackdropWindow,
-			TitleBarStyle: platform.TitleBarNative,
-		}, platform.Handler{})
+			TitleBarStyle: backend.TitleBarNative,
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer win.Close()
 
 		native := win.(*Window)
-		tb, ok := win.(platform.TitleBarTarget)
+		tb, ok := win.(backend.TitleBarTarget)
 		if !ok {
 			t.Fatal("cocoa Window must implement TitleBarTarget")
 		}
 
-		if !tb.SetTitleBarStyle(platform.TitleBarCustom) {
+		if !tb.SetTitleBarStyle(backend.TitleBarCustom) {
 			t.Fatal("SetTitleBarStyle(TitleBarCustom) = false, want true")
 		}
 		if native.native.IsOpaque() {
 			t.Error("NSWindow IsOpaque() = true in TitleBarCustom, want false")
 		}
 
-		if !tb.SetTitleBarStyle(platform.TitleBarNative) {
+		if !tb.SetTitleBarStyle(backend.TitleBarNative) {
 			t.Fatal("SetTitleBarStyle(TitleBarNative) = false, want true")
 		}
 		if !native.native.IsOpaque() {
@@ -517,14 +517,14 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
 		var themeEvents []theme.Theme
-		winIfc, err := app.OpenWindow(platform.WindowOptions{
+		winIfc, err := app.OpenWindow(backend.WindowOptions{
 			Title:                 "ThemeBackdropTest",
 			Width:                 320,
 			Height:                240,
@@ -532,7 +532,7 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 			Hidden:                true,
 			Backdrop:              theme.BackdropWindow,
 			ColorSchemePreference: theme.PreferenceDark,
-		}, platform.Handler{
+		}, backend.Handler{
 			OnInput: func(raw internalevent.RawInput) {
 				if rt, ok := raw.(*internalevent.RawTheme); ok {
 					themeEvents = append(themeEvents, rt.Theme)
@@ -632,13 +632,13 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		}
 
 		// Panel without backdrop still reports TransparentSurface() == true.
-		panelIfc, err := app.OpenWindow(platform.WindowOptions{
+		panelIfc, err := app.OpenWindow(backend.WindowOptions{
 			Title:  "PanelTransparentTest",
 			Width:  200,
 			Height: 160,
-			Role:   platform.WindowRolePanel,
+			Role:   backend.WindowRolePanel,
 			Hidden: true,
-		}, platform.Handler{})
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow panel: %v", err)
 		}
@@ -675,19 +675,19 @@ func TestWindowFrameTargets(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(platform.WindowOptions{
+		winIfc, err := app.OpenWindow(backend.WindowOptions{
 			Title:     "FrameTest",
 			Width:     320,
 			Height:    240,
 			Resizable: true,
 			Hidden:    true,
-		}, platform.Handler{})
+		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}

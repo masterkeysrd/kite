@@ -5,13 +5,13 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
 type recordedActions struct {
 	calls []string
-	edge  platform.ResizeEdge
+	edge  backend.ResizeEdge
 	menuX float32
 	menuY float32
 }
@@ -20,7 +20,7 @@ var _ shell.WindowActions = (*recordedActions)(nil)
 
 func (r *recordedActions) StartDrag() { r.calls = append(r.calls, "drag") }
 
-func (r *recordedActions) StartResize(edge platform.ResizeEdge) {
+func (r *recordedActions) StartResize(edge backend.ResizeEdge) {
 	r.calls = append(r.calls, "resize")
 	r.edge = edge
 }
@@ -65,28 +65,28 @@ func TestPressTracker(t *testing.T) {
 func TestTitleBarBehaviorPress(t *testing.T) {
 	tests := []struct {
 		name   string
-		traits platform.Traits
+		traits backend.Traits
 		button event.MouseButton
 		double bool
 		want   []string
 		eaten  bool
 	}{
-		{"left press drags", platform.Traits{}, event.ButtonLeft, false,
+		{"left press drags", backend.Traits{}, event.ButtonLeft, false,
 			[]string{"drag"}, true},
-		{"double press maximizes by default", platform.Traits{}, event.ButtonLeft, true,
+		{"double press maximizes by default", backend.Traits{}, event.ButtonLeft, true,
 			[]string{"drag", "toggle"}, true},
 		{"double press minimizes by trait",
-			platform.Traits{TitleBarDoubleClick: platform.TitleBarDoubleClickMinimize},
+			backend.Traits{TitleBarDoubleClick: backend.TitleBarDoubleClickMinimize},
 			event.ButtonLeft, true, []string{"drag", "minimize"}, true},
 		{"double press does nothing by trait",
-			platform.Traits{TitleBarDoubleClick: platform.TitleBarDoubleClickNone},
+			backend.Traits{TitleBarDoubleClick: backend.TitleBarDoubleClickNone},
 			event.ButtonLeft, true, []string{"drag"}, true},
-		{"right press opens the window menu", platform.Traits{}, event.ButtonRight, false,
+		{"right press opens the window menu", backend.Traits{}, event.ButtonRight, false,
 			[]string{"menu"}, true},
 		{"right press does nothing by trait",
-			platform.Traits{TitleBarRightClick: platform.TitleBarRightClickNone},
+			backend.Traits{TitleBarRightClick: backend.TitleBarRightClickNone},
 			event.ButtonRight, false, nil, false},
-		{"middle press is ignored", platform.Traits{}, event.ButtonMiddle, false, nil, false},
+		{"middle press is ignored", backend.Traits{}, event.ButtonMiddle, false, nil, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,20 +138,20 @@ func TestResizeEdgeAt(t *testing.T) {
 	tests := []struct {
 		name string
 		x, y float32
-		want platform.ResizeEdge
+		want backend.ResizeEdge
 	}{
-		{"interior", 200, 150, platform.ResizeEdgeNone},
-		{"top", 200, 2, platform.ResizeEdgeTop},
-		{"bottom", 200, 297, platform.ResizeEdgeBottom},
-		{"left", 2, 150, platform.ResizeEdgeLeft},
-		{"right", 397, 150, platform.ResizeEdgeRight},
-		{"top left corner", 2, 2, platform.ResizeEdgeTopLeft},
-		{"top left corner from the left strip", 2, 10, platform.ResizeEdgeTopLeft},
-		{"top right corner", 397, 3, platform.ResizeEdgeTopRight},
-		{"bottom left corner", 3, 297, platform.ResizeEdgeBottomLeft},
-		{"bottom right corner", 397, 297, platform.ResizeEdgeBottomRight},
-		{"outside", -1, 10, platform.ResizeEdgeNone},
-		{"past the right edge", 400, 10, platform.ResizeEdgeNone},
+		{"interior", 200, 150, backend.ResizeEdgeNone},
+		{"top", 200, 2, backend.ResizeEdgeTop},
+		{"bottom", 200, 297, backend.ResizeEdgeBottom},
+		{"left", 2, 150, backend.ResizeEdgeLeft},
+		{"right", 397, 150, backend.ResizeEdgeRight},
+		{"top left corner", 2, 2, backend.ResizeEdgeTopLeft},
+		{"top left corner from the left strip", 2, 10, backend.ResizeEdgeTopLeft},
+		{"top right corner", 397, 3, backend.ResizeEdgeTopRight},
+		{"bottom left corner", 3, 297, backend.ResizeEdgeBottomLeft},
+		{"bottom right corner", 397, 297, backend.ResizeEdgeBottomRight},
+		{"outside", -1, 10, backend.ResizeEdgeNone},
+		{"past the right edge", 400, 10, backend.ResizeEdgeNone},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -160,7 +160,7 @@ func TestResizeEdgeAt(t *testing.T) {
 			}
 		})
 	}
-	if got := shell.ResizeEdgeAt(2, 2, w, h, 0); got != platform.ResizeEdgeNone {
+	if got := shell.ResizeEdgeAt(2, 2, w, h, 0); got != backend.ResizeEdgeNone {
 		t.Errorf("zero border = %v, want none", got)
 	}
 }

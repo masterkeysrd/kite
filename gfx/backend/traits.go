@@ -1,7 +1,7 @@
-package platform
+package backend
 
 // Traits describes OS-level behavioural conventions that shared UI code needs
-// but must not derive from runtime.GOOS itself. Traits are resolved once per
+// but must not derive from the OS name itself. Traits are resolved once per
 // environment by host.DefaultTraits (see platform/host) and carried on the
 // engine options so windows, panels, popups, and menus render with a single
 // consistent convention set.

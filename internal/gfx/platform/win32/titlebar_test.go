@@ -4,20 +4,20 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestWantsCustomTitleBar(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts platform.WindowOptions
+		opts backend.WindowOptions
 		want bool
 	}{
-		{"native default", platform.WindowOptions{}, false},
-		{"custom", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}, true},
-		{"custom frameless", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom, Frameless: true}, false},
-		{"custom panel", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom, Role: platform.WindowRolePanel}, false},
-		{"native frameless", platform.WindowOptions{Frameless: true}, false},
+		{"native default", backend.WindowOptions{}, false},
+		{"custom", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom}, true},
+		{"custom frameless", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom, Frameless: true}, false},
+		{"custom panel", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom, Role: backend.WindowRolePanel}, false},
+		{"native frameless", backend.WindowOptions{Frameless: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := wantsCustomTitleBar(tc.opts); got != tc.want {
@@ -139,18 +139,18 @@ func TestHitTestCustomTitleBar(t *testing.T) {
 
 func TestResizeEdgeToHitTest(t *testing.T) {
 	for _, tc := range []struct {
-		edge platform.ResizeEdge
+		edge backend.ResizeEdge
 		want uint32
 	}{
-		{platform.ResizeEdgeNone, 0},
-		{platform.ResizeEdgeTop, htTop},
-		{platform.ResizeEdgeBottom, htBottom},
-		{platform.ResizeEdgeLeft, htLeft},
-		{platform.ResizeEdgeRight, htRight},
-		{platform.ResizeEdgeTopLeft, htTopLeft},
-		{platform.ResizeEdgeTopRight, htTopRight},
-		{platform.ResizeEdgeBottomLeft, htBottomLeft},
-		{platform.ResizeEdgeBottomRight, htBottomRight},
+		{backend.ResizeEdgeNone, 0},
+		{backend.ResizeEdgeTop, htTop},
+		{backend.ResizeEdgeBottom, htBottom},
+		{backend.ResizeEdgeLeft, htLeft},
+		{backend.ResizeEdgeRight, htRight},
+		{backend.ResizeEdgeTopLeft, htTopLeft},
+		{backend.ResizeEdgeTopRight, htTopRight},
+		{backend.ResizeEdgeBottomLeft, htBottomLeft},
+		{backend.ResizeEdgeBottomRight, htBottomRight},
 	} {
 		if got := resizeEdgeToHitTest(tc.edge); got != tc.want {
 			t.Errorf("resizeEdgeToHitTest(%d) = %d, want %d", tc.edge, got, tc.want)
@@ -166,11 +166,11 @@ func controlRect(x, y, w, h float32) geom.Rect {
 }
 
 func TestHitTestControlRegions(t *testing.T) {
-	regions := []platform.ControlRegion{
-		{Kind: platform.ControlMinimize, Rect: controlRect(700, 0, 46, 32)},
-		{Kind: platform.ControlMaximize, Rect: controlRect(746, 0, 46, 32)},
-		{Kind: platform.ControlClose, Rect: controlRect(792, 0, 46, 32)},
-		{Kind: platform.ControlNone, Rect: controlRect(0, 0, 100, 32)},
+	regions := []backend.ControlRegion{
+		{Kind: backend.ControlMinimize, Rect: controlRect(700, 0, 46, 32)},
+		{Kind: backend.ControlMaximize, Rect: controlRect(746, 0, 46, 32)},
+		{Kind: backend.ControlClose, Rect: controlRect(792, 0, 46, 32)},
+		{Kind: backend.ControlNone, Rect: controlRect(0, 0, 100, 32)},
 	}
 	for _, tc := range []struct {
 		name  string
@@ -205,10 +205,10 @@ func TestHitTestControlRegions(t *testing.T) {
 }
 
 func BenchmarkHitTestControlRegions(b *testing.B) {
-	regions := []platform.ControlRegion{
-		{Kind: platform.ControlMinimize, Rect: controlRect(700, 0, 46, 32)},
-		{Kind: platform.ControlMaximize, Rect: controlRect(746, 0, 46, 32)},
-		{Kind: platform.ControlClose, Rect: controlRect(792, 0, 46, 32)},
+	regions := []backend.ControlRegion{
+		{Kind: backend.ControlMinimize, Rect: controlRect(700, 0, 46, 32)},
+		{Kind: backend.ControlMaximize, Rect: controlRect(746, 0, 46, 32)},
+		{Kind: backend.ControlClose, Rect: controlRect(792, 0, 46, 32)},
 	}
 	b.ReportAllocs()
 	for b.Loop() {

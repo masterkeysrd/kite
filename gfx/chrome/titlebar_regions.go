@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -104,8 +104,8 @@ func (r *TitleBarRegions) forget() {
 }
 
 // hitRegions returns the rectangles of the bound controls for the backend.
-func (r *TitleBarRegions) hitRegions() []platform.ControlRegion {
-	var out []platform.ControlRegion
+func (r *TitleBarRegions) hitRegions() []backend.ControlRegion {
+	var out []backend.ControlRegion
 	for el, b := range r.bound {
 		if !el.IsConnected() {
 			continue
@@ -114,21 +114,21 @@ func (r *TitleBarRegions) hitRegions() []platform.ControlRegion {
 		if !ok || rect.Size.Width <= 0 || rect.Size.Height <= 0 {
 			continue
 		}
-		out = append(out, platform.ControlRegion{Kind: hitKind(b.kind), Rect: rect})
+		out = append(out, backend.ControlRegion{Kind: hitKind(b.kind), Rect: rect})
 	}
 	return out
 }
 
-func hitKind(k ControlKind) platform.ControlKind {
+func hitKind(k ControlKind) backend.ControlKind {
 	switch k {
 	case ControlMinimize:
-		return platform.ControlMinimize
+		return backend.ControlMinimize
 	case ControlMaximize, ControlRestore:
-		return platform.ControlMaximize
+		return backend.ControlMaximize
 	case ControlClose:
-		return platform.ControlClose
+		return backend.ControlClose
 	}
-	return platform.ControlNone
+	return backend.ControlNone
 }
 
 // controlsCtl is the [ControlsController] of one controls group.

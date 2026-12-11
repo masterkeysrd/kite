@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func init() {
@@ -26,10 +26,10 @@ var initialize = sync.OnceValue(func() error {
 	return registerView()
 })
 
-// App implements [platform.App], sharing one main-thread NSApplication event
+// App implements [backend.App], sharing one main-thread NSApplication event
 // loop across multiple windows and system tray status items.
 type App struct {
-	opts          platform.AppOptions
+	opts          backend.AppOptions
 	nativeApp     appkit.Application
 	wakeEvent     appkit.Event
 	batch         wakeBatch
@@ -42,10 +42,10 @@ type App struct {
 	trays   []*appkit.StatusItem
 }
 
-var _ platform.App = (*App)(nil)
+var _ backend.App = (*App)(nil)
 
 // OpenApp initializes a multi-surface Cocoa application loop on the main thread.
-func OpenApp(opts platform.AppOptions) (platform.App, error) {
+func OpenApp(opts backend.AppOptions) (backend.App, error) {
 	if err := initialize(); err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func OpenApp(opts platform.AppOptions) (platform.App, error) {
 	}, nil
 }
 
-func (a *App) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("cocoa: app is closed")
 	}
@@ -85,7 +85,7 @@ func (a *App) OpenWindow(opts platform.WindowOptions, handler platform.Handler) 
 
 	a.mu.Lock()
 	a.windows = append(a.windows, w)
-	needDefaultMenu := !a.opts.Accessory && opts.Role != platform.WindowRolePanel && opts.AppMenu == nil && !a.menuInstalled
+	needDefaultMenu := !a.opts.Accessory && opts.Role != backend.WindowRolePanel && opts.AppMenu == nil && !a.menuInstalled
 	if needDefaultMenu {
 		a.menuInstalled = true
 	}

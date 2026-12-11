@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
 )
 
-func openApp(opts platform.AppOptions) (platform.App, error) {
+func openApp(opts backend.AppOptions) (backend.App, error) {
 	return selectLinuxApp(
 		opts,
 		linuxEnv{
@@ -25,14 +25,14 @@ func openApp(opts platform.AppOptions) (platform.App, error) {
 	)
 }
 
-type appOpener func(platform.AppOptions) (platform.App, error)
+type appOpener func(backend.AppOptions) (backend.App, error)
 
 func selectLinuxApp(
-	opts platform.AppOptions,
+	opts backend.AppOptions,
 	env linuxEnv,
 	openWayland appOpener,
 	openX11 appOpener,
-) (platform.App, error) {
+) (backend.App, error) {
 	switch strings.ToLower(strings.TrimSpace(env.backend)) {
 	case "":
 		// Auto-detect below.
@@ -68,14 +68,14 @@ func selectLinuxApp(
 
 // DefaultTraits returns the platform behavioural conventions for the running
 // Linux desktop session.
-func DefaultTraits() platform.Traits {
+func DefaultTraits() backend.Traits {
 	return traitsFor(CaptureEnvironment())
 }
 
-func traitsFor(env Environment) platform.Traits {
+func traitsFor(env Environment) backend.Traits {
 	return traitsForLinuxDesktop(env.XDGCurrentDesktop)
 }
 
-func supportedDrivers() []platform.GPUDriver {
-	return []platform.GPUDriver{platform.GPUDriverVulkan}
+func supportedDrivers() []backend.GPUDriver {
+	return []backend.GPUDriver{backend.GPUDriverVulkan}
 }

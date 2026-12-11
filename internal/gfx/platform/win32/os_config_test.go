@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestCanUseWin32LayeredOpacity(t *testing.T) {
@@ -103,18 +103,18 @@ func TestClampWin32Opacity(t *testing.T) {
 func TestResolveCornerPreference(t *testing.T) {
 	tests := []struct {
 		name      string
-		pref      platform.WindowsCornerPreference
-		role      platform.WindowRole
+		pref      backend.WindowsCornerPreference
+		role      backend.WindowRole
 		frameless bool
 		wantVal   uint32
 		wantOK    bool
 	}{
-		{"auto keeps OS default", platform.WindowsCornerAuto, platform.WindowRoleNormal, false, 0, false},
-		{"auto for panel keeps OS default", platform.WindowsCornerAuto, platform.WindowRolePanel, false, 0, false},
-		{"round", platform.WindowsCornerRound, platform.WindowRoleNormal, false, 2, true},
-		{"round small", platform.WindowsCornerRoundSmall, platform.WindowRoleNormal, false, 3, true},
-		{"do not round", platform.WindowsCornerDoNotRound, platform.WindowRoleNormal, false, 1, true},
-		{"do not round frameless", platform.WindowsCornerDoNotRound, platform.WindowRoleNormal, true, 1, true},
+		{"auto keeps OS default", backend.WindowsCornerAuto, backend.WindowRoleNormal, false, 0, false},
+		{"auto for panel keeps OS default", backend.WindowsCornerAuto, backend.WindowRolePanel, false, 0, false},
+		{"round", backend.WindowsCornerRound, backend.WindowRoleNormal, false, 2, true},
+		{"round small", backend.WindowsCornerRoundSmall, backend.WindowRoleNormal, false, 3, true},
+		{"do not round", backend.WindowsCornerDoNotRound, backend.WindowRoleNormal, false, 1, true},
+		{"do not round frameless", backend.WindowsCornerDoNotRound, backend.WindowRoleNormal, true, 1, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -130,43 +130,43 @@ func TestResolveCornerPreference(t *testing.T) {
 func TestWindowStylesForOptionsTransparent(t *testing.T) {
 	tests := []struct {
 		name      string
-		opts      platform.WindowOptions
+		opts      backend.WindowOptions
 		wantStyle uint32
 		wantEx    uint32
 	}{
 		{
 			name:      "transparent normal window adds WS_EX_NOREDIRECTIONBITMAP",
-			opts:      platform.WindowOptions{Resizable: true, Transparent: true},
+			opts:      backend.WindowOptions{Resizable: true, Transparent: true},
 			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "transparent frameless window adds WS_EX_NOREDIRECTIONBITMAP",
-			opts:      platform.WindowOptions{Frameless: true, Transparent: true},
+			opts:      backend.WindowOptions{Frameless: true, Transparent: true},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "transparent tray panel adds WS_EX_NOREDIRECTIONBITMAP",
-			opts:      platform.WindowOptions{Role: platform.WindowRolePanel, Transparent: true},
+			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, Transparent: true},
 			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "transparent non-activating popup uses DirectComposition without WS_CAPTION",
-			opts:      platform.WindowOptions{Role: platform.WindowRolePanel, NonActivating: true, Transparent: true},
+			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, NonActivating: true, Transparent: true},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoActivate | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "transparent + backdrop sets the flag once",
-			opts:      platform.WindowOptions{Resizable: true, Transparent: true, Backdrop: theme.BackdropWindow},
+			opts:      backend.WindowOptions{Resizable: true, Transparent: true, Backdrop: theme.BackdropWindow},
 			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "opaque window unchanged",
-			opts:      platform.WindowOptions{Resizable: true},
+			opts:      backend.WindowOptions{Resizable: true},
 			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow,
 		},

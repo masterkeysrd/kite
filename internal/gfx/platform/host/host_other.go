@@ -2,20 +2,20 @@
 
 package host
 
-import "github.com/masterkeysrd/kite/internal/gfx/platform"
+import "github.com/masterkeysrd/kite/gfx/backend"
 
-func openApp(platform.AppOptions) (platform.App, error) {
+func openApp(backend.AppOptions) (backend.App, error) {
 	return nil, ErrUnsupportedPlatform
 }
 
 // DefaultTraits returns the platform behavioural conventions for the running
 // environment.
-func DefaultTraits() platform.Traits {
+func DefaultTraits() backend.Traits {
 	return traitsFor(Environment{})
 }
 
-func traitsFor(Environment) platform.Traits {
+func traitsFor(Environment) backend.Traits {
 	return traitsForUnknown()
 }
 
-func supportedDrivers() []platform.GPUDriver { return nil }
+func supportedDrivers() []backend.GPUDriver { return nil }

@@ -5,8 +5,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 )
@@ -210,9 +210,9 @@ type surfaceSpec struct {
 	maxWidth, maxHeight   float32
 	resizable             bool
 	frameless             bool
-	titleBar              platform.TitleBarStyle
+	titleBar              backend.TitleBarStyle
 	titleBarControls      Presentation
-	role                  platform.WindowRole
+	role                  backend.WindowRole
 	hidden                bool
 	alwaysOnTop           bool
 	skipTaskbar           bool
@@ -228,8 +228,8 @@ type surfaceSpec struct {
 }
 
 // options converts the spec to native window options.
-func (s surfaceSpec) options() platform.WindowOptions {
-	return platform.WindowOptions{
+func (s surfaceSpec) options() backend.WindowOptions {
+	return backend.WindowOptions{
 		CanvasID:              s.canvasID,
 		Title:                 s.title,
 		Width:                 s.width,
@@ -306,7 +306,7 @@ func (c PanelConfig) spec() surfaceSpec {
 		width:                 defaultPanelWidth,
 		height:                defaultPanelHeight,
 		frameless:             true,
-		role:                  platform.WindowRolePanel,
+		role:                  backend.WindowRolePanel,
 		hidden:                !c.StartVisible,
 		alwaysOnTop:           true,
 		skipTaskbar:           true,
@@ -363,56 +363,56 @@ type AppMenuConfig struct {
 // GPUDriver selects the GPU driver an app renders with. The zero value
 // [GPUDriverAuto] lets the platform pick, and then lets the KITE_GFX_DRIVER
 // environment variable override that choice.
-type GPUDriver = platform.GPUDriver
+type GPUDriver = backend.GPUDriver
 
 // Supported [GPUDriver] values.
 const (
 	// GPUDriverAuto uses the platform default driver (Metal on macOS, Vulkan
 	// on Linux, Direct3D 11 on Windows, WebGL2 in browsers) unless
 	// KITE_GFX_DRIVER names another supported driver.
-	GPUDriverAuto = platform.GPUDriverAuto
+	GPUDriverAuto = backend.GPUDriverAuto
 	// GPUDriverMetal renders with Metal. Available on macOS only.
-	GPUDriverMetal = platform.GPUDriverMetal
+	GPUDriverMetal = backend.GPUDriverMetal
 	// GPUDriverVulkan renders with Vulkan. Available on macOS and Linux.
-	GPUDriverVulkan = platform.GPUDriverVulkan
+	GPUDriverVulkan = backend.GPUDriverVulkan
 	// GPUDriverD3D11 renders with Direct3D 11. Available on Windows only.
-	GPUDriverD3D11 = platform.GPUDriverD3D11
+	GPUDriverD3D11 = backend.GPUDriverD3D11
 	// GPUDriverWebGL renders with WebGL2. Available in browsers (js/wasm) only.
-	GPUDriverWebGL = platform.GPUDriverWebGL
+	GPUDriverWebGL = backend.GPUDriverWebGL
 )
 
 // Rasterizer selects the glyph rasterizer. The zero value [RasterizerAuto]
 // prefers the OS-native rasterizer, and lets KITE_GFX_RASTERIZER override that
 // choice. The rasterizer is process-wide: the last app created wins.
-type Rasterizer = platform.Rasterizer
+type Rasterizer = backend.Rasterizer
 
 // Supported [Rasterizer] values.
 const (
 	// RasterizerAuto uses the OS-native rasterizer (CoreText, DirectWrite or
 	// FreeType) and falls back to pure Go when it is unavailable, unless
 	// KITE_GFX_RASTERIZER selects one explicitly.
-	RasterizerAuto = platform.RasterizerAuto
+	RasterizerAuto = backend.RasterizerAuto
 	// RasterizerNative forces the OS-native glyph rasterizer.
-	RasterizerNative = platform.RasterizerNative
+	RasterizerNative = backend.RasterizerNative
 	// RasterizerGo forces the pure-Go glyph rasterizer, which renders
 	// identically on every OS.
-	RasterizerGo = platform.RasterizerGo
+	RasterizerGo = backend.RasterizerGo
 )
 
 // Toggle is a tri-state switch. The zero value [ToggleAuto] lets the
 // environment decide; [ToggleOn] and [ToggleOff] are explicit and cannot be
 // overridden by an environment variable.
-type Toggle = platform.Toggle
+type Toggle = backend.Toggle
 
 // Supported [Toggle] values.
 const (
 	// ToggleAuto defers to the matching environment variable and is off
 	// when that variable is unset.
-	ToggleAuto = platform.ToggleAuto
+	ToggleAuto = backend.ToggleAuto
 	// ToggleOn enables the feature regardless of the environment.
-	ToggleOn = platform.ToggleOn
+	ToggleOn = backend.ToggleOn
 	// ToggleOff disables the feature regardless of the environment.
-	ToggleOff = platform.ToggleOff
+	ToggleOff = backend.ToggleOff
 )
 
 // RendererConfig selects the GPU driver and glyph rasterizer for an app.

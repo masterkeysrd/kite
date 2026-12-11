@@ -12,8 +12,8 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
@@ -39,7 +39,7 @@ type App struct {
 	quitOnce sync.Once
 	quitReq  chan struct{}
 	pAppMu   sync.Mutex
-	pApp     platform.App
+	pApp     backend.App
 	drvMu    sync.Mutex
 	gpuDrv   host.SurfaceDriver
 	popup    *popupmenu.Host
@@ -159,17 +159,17 @@ type popupServices struct{ app *App }
 
 var _ popupmenu.Services = popupServices{}
 
-func (s popupServices) Traits() platform.Traits { return s.app.traits() }
+func (s popupServices) Traits() backend.Traits { return s.app.traits() }
 
 func (s popupServices) Fonts() *FontRegistry { return s.app.sharedFonts() }
 
 func (s popupServices) Atlas() *gpu.Atlas { return s.app.sharedAtlas() }
 
-func (s popupServices) OpenSurface(win platform.Window) (Driver, Surface, error) {
+func (s popupServices) OpenSurface(win backend.Window) (Driver, Surface, error) {
 	return s.app.openSurface(win)
 }
 
-func (s popupServices) SyncTheme(win platform.Window, eng *Engine, surf Surface) {
+func (s popupServices) SyncTheme(win backend.Window, eng *Engine, surf Surface) {
 	syncWindowTheme(win, eng, surf, false)
 }
 
@@ -218,7 +218,7 @@ func newApp(cfg AppConfig, h *host.Host) *App {
 
 // traits returns the app's resolved platform conventions, falling back to the
 // running environment's defaults for zero-valued apps.
-func (a *App) traits() platform.Traits {
+func (a *App) traits() backend.Traits {
 	if a == nil || a.host == nil || a.host.Traits().ShortcutOS == "" {
 		return defaultTraits()
 	}
@@ -228,7 +228,7 @@ func (a *App) traits() platform.Traits {
 // defaultTraits returns the running environment's platform conventions. It is
 // the single place gfx asks host for them, so internal/gfx/engine never links
 // native backends.
-func defaultTraits() platform.Traits {
+func defaultTraits() backend.Traits {
 	return host.DefaultTraits()
 }
 
@@ -354,7 +354,7 @@ func (a *App) setErr(err error) {
 	a.mu.Unlock()
 }
 
-func (a *App) openSurface(win platform.Window) (Driver, Surface, error) {
+func (a *App) openSurface(win backend.Window) (Driver, Surface, error) {
 	if b := a.backend; b != nil {
 		drv := b.Driver
 		if drv == nil {
@@ -404,7 +404,7 @@ func (a *App) Run(ctx context.Context) error {
 		defer runtime.UnlockOSThread()
 	}
 
-	pApp, err := a.host.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
+	pApp, err := a.host.OpenApp(backend.AppOptions{Accessory: a.cfg.Accessory})
 	if err != nil {
 		return err
 	}
@@ -430,7 +430,7 @@ func (a *App) Run(ctx context.Context) error {
 	a.mu.Unlock()
 
 	var openedTrays []tray.Tray
-	var openedWins []platform.Window
+	var openedWins []backend.Window
 	var openedSurfaces []Surface
 
 	cleanupAll := func() {
@@ -520,12 +520,12 @@ func (a *App) Run(ctx context.Context) error {
 				}
 				w := ph.win
 				ph.mu.Unlock()
-				if pt, ok := w.(platform.PanelTarget); ok && pt != nil && pt.Visible() {
+				if pt, ok := w.(backend.PanelTarget); ok && pt != nil && pt.Visible() {
 					pt.Hide()
 				}
 			}
 		})
-		if pt, ok := win.(platform.PanelTarget); ok {
+		if pt, ok := win.(backend.PanelTarget); ok {
 			pt.SetPinned(ph.pinned.Load())
 		}
 		if ph.cfg.autoHeight {
@@ -561,10 +561,10 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) openSurfaceWindow(
-	pApp platform.App,
+	pApp backend.App,
 	s *surface,
 	onCloseReq func() bool,
-) (platform.Window, Surface, error) {
+) (backend.Window, Surface, error) {
 	eng := s.eng
 	s.mu.Lock()
 	winOpts := s.opts
@@ -574,14 +574,14 @@ func (a *App) openSurfaceWindow(
 		winOpts.AppMenu = &wrapped
 	}
 
-	var win platform.Window
-	var imeTarget platform.IMETarget
+	var win backend.Window
+	var imeTarget backend.IMETarget
 	var hasIME bool
-	var frameSync platform.FrameSyncTarget
+	var frameSync backend.FrameSyncTarget
 	var lastIMERect geom.Rect
 	var lastIMEActive bool
 
-	handler := platform.Handler{
+	handler := backend.Handler{
 		OnInput: eng.HandleInput,
 		OnResize: func(w, ht, scale float32) {
 			s.refreshFrame()
@@ -654,8 +654,8 @@ func (a *App) openSurfaceWindow(
 		return nil, nil, err
 	}
 	s.setWindow(win)
-	imeTarget, hasIME = win.(platform.IMETarget)
-	frameSync, _ = win.(platform.FrameSyncTarget)
+	imeTarget, hasIME = win.(backend.IMETarget)
+	frameSync, _ = win.(backend.FrameSyncTarget)
 
 	drv, surf, err := a.openSurface(win)
 	if err != nil {
@@ -719,7 +719,7 @@ func (a *App) warnAppMenuFallback(s *surface) {
 	}
 }
 
-func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) {
+func (a *App) wireSurfaceMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
 	wireWindowMenuTargets(win, eng, wiring)
 	a.pAppMu.Lock()
 	popup := a.popup
@@ -729,7 +729,7 @@ func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, wiring me
 	}
 
 	caps := eng.Caps()
-	canFloat := caps.Has(platform.CapScreenCoords) || caps.Has(platform.CapChildPopups)
+	canFloat := caps.Has(backend.CapScreenCoords) || caps.Has(backend.CapChildPopups)
 	if !canFloat {
 		return
 	}

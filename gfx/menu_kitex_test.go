@@ -16,13 +16,13 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -500,7 +500,7 @@ func newBarEnv(t *testing.T, altKeys bool) *gfxtest.Environment {
 	env := gfxtest.New(t, 500, 300,
 		gfxtest.WithAppMenu(barMenu()),
 		gfxtest.WithConfig(func(c *offscreen.Config) {
-			c.Traits = platform.Traits{ShortcutOS: "linux", MenuBarAltKeys: altKeys}
+			c.Traits = backend.Traits{ShortcutOS: "linux", MenuBarAltKeys: altKeys}
 		}),
 	)
 	env.Render(gfx.View(gfx.ViewProps{},

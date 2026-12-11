@@ -5,10 +5,10 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -159,7 +159,7 @@ func (t *TitleBar) sync() {
 		return
 	}
 	st := engine.ReadWindowControls(eng)
-	if st.TitleBarArea == platform.TitleBarAreaNative {
+	if st.TitleBarArea == backend.TitleBarAreaNative {
 		t.clear()
 		t.host.SetHidden(true)
 		return
@@ -167,10 +167,10 @@ func (t *TitleBar) sync() {
 	t.host.SetHidden(false)
 	env := envOf(t.win.Document())
 	state := TitleBarState{Focused: st.Focused, Maximized: st.Maximized}
-	managed := st.TitleBarControls == platform.PresentManaged &&
+	managed := st.TitleBarControls == backend.PresentManaged &&
 		t.opts.ControlsVisibility != ControlsHidden
 	side := SideTrailing
-	if st.ControlsOnLeft || (managed && env.Traits.TitleBarChrome == platform.TitleBarChromeMacOS) {
+	if st.ControlsOnLeft || (managed && env.Traits.TitleBarChrome == backend.TitleBarChromeMacOS) {
 		side = SideLeading
 	}
 	t.syncControls(managed, state, env)
@@ -299,12 +299,12 @@ func (t *TitleBar) pressEdge(ev event.Event) {
 		return
 	}
 	st := engine.ReadWindowControls(eng)
-	if st.TitleBarArea != platform.TitleBarAreaNone || st.Maximized {
+	if st.TitleBarArea != backend.TitleBarAreaNone || st.Maximized {
 		return
 	}
 	w, h, _ := engine.ViewportSize(eng)
 	edge := shell.ResizeEdgeAt(me.Screen.X, me.Screen.Y, w, h, resizeBorder)
-	if edge == platform.ResizeEdgeNone {
+	if edge == backend.ResizeEdgeNone {
 		return
 	}
 	me.PreventDefault()
@@ -339,7 +339,7 @@ var _ shell.WindowActions = windowActions{}
 
 func (a windowActions) StartDrag() { engine.StartWindowDrag(a.eng) }
 
-func (a windowActions) StartResize(edge platform.ResizeEdge) {
+func (a windowActions) StartResize(edge backend.ResizeEdge) {
 	engine.StartWindowResize(a.eng, uint8(edge))
 }
 

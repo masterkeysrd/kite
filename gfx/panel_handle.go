@@ -7,8 +7,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // PanelHandle controls a persistent floating panel registered with
@@ -70,7 +70,7 @@ func (p *PanelHandle) syncAutoHeight() {
 	win := p.win
 	p.mu.Unlock()
 	if changed {
-		if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
+		if pt, ok := win.(backend.PanelTarget); ok && pt != nil {
 			pt.SetSize(p.cfg.spec.width, rounded)
 		}
 		p.eng.Resize(p.cfg.spec.width, rounded, p.eng.ScaleFactor())
@@ -80,7 +80,7 @@ func (p *PanelHandle) syncAutoHeight() {
 // visible reports whether the panel is currently shown, preferring the native
 // window's answer.
 func (p *PanelHandle) visible() bool {
-	if pt, ok := p.nativeWindow().(platform.PanelTarget); ok && pt != nil {
+	if pt, ok := p.nativeWindow().(backend.PanelTarget); ok && pt != nil {
 		return pt.Visible()
 	}
 	return p.eng.Visible()
@@ -116,7 +116,7 @@ func (p *PanelHandle) showNow() {
 	anchor := p.lastAnchor
 	hasAnchor := p.hasLastAnchor
 	p.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(backend.PanelTarget); ok && pt != nil {
 		pt.ShowAnchored(anchor, hasAnchor)
 	}
 }
@@ -131,7 +131,7 @@ func (p *PanelHandle) hideNow() {
 	p.explicitHide = true
 	win := p.win
 	p.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(backend.PanelTarget); ok && pt != nil {
 		pt.Hide()
 	}
 	p.eng.SetVisible(false)
@@ -174,7 +174,7 @@ func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
 	}
 	win := p.win
 	p.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(backend.PanelTarget); ok && pt != nil {
 		pt.ShowAnchored(anchor, hasAnchor)
 	}
 }
@@ -183,7 +183,7 @@ func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
 func (p *PanelHandle) SetPinned(v bool) {
 	p.pinned.Store(v)
 	p.post(func() {
-		if pt, ok := p.nativeWindow().(platform.PanelTarget); ok && pt != nil {
+		if pt, ok := p.nativeWindow().(backend.PanelTarget); ok && pt != nil {
 			pt.SetPinned(v)
 		}
 		p.notify()

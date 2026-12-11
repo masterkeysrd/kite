@@ -18,6 +18,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/devtools/inspector"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	shared "github.com/masterkeysrd/kite/internal/engine"
@@ -26,7 +27,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/focus"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -71,7 +71,7 @@ type Options struct {
 	// Traits carries the OS behavioural conventions for this engine's UI.
 	// Callers in package gfx fill it from host.DefaultTraits(); the engine
 	// never selects platform defaults itself.
-	Traits platform.Traits
+	Traits backend.Traits
 }
 
 type Engine struct {
@@ -115,7 +115,7 @@ type Engine struct {
 	appMenu                            menu.Menu
 	menuShortcuts                      []menuShortcutBinding
 	menuHost                           MenuHost
-	appMenuPres                        platform.Presentation
+	appMenuPres                        backend.Presentation
 	appMenuSlots                       int
 	appMenuSlotRenderers               int
 	ctxMenu                            menu.Menu
@@ -421,17 +421,17 @@ func (e *Engine) ScaleFactor() float32 {
 
 // Caps returns the native window capabilities bound with [Engine.SetCaps].
 // It is zero until a host binds a window.
-func (e *Engine) Caps() platform.Caps {
-	return platform.Caps(e.caps.Load())
+func (e *Engine) Caps() backend.Caps {
+	return backend.Caps(e.caps.Load())
 }
 
 // SetCaps records the capabilities of the native window driving e.
-func (e *Engine) SetCaps(c platform.Caps) {
+func (e *Engine) SetCaps(c backend.Caps) {
 	e.caps.Store(uint64(c))
 }
 
 // Traits returns the OS behavioural conventions this engine's UI renders with.
-func (e *Engine) Traits() platform.Traits {
+func (e *Engine) Traits() backend.Traits {
 	return e.options.Traits
 }
 

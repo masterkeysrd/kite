@@ -17,9 +17,9 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	syswin32 "github.com/masterkeysrd/kite/internal/win32"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -400,7 +400,7 @@ var (
 	nextPendingID  atomic.Uintptr
 )
 
-// Window implements platform.Window backed by a native Win32 HWND.
+// Window implements backend.Window backed by a native Win32 HWND.
 type Window struct {
 	hwnd      uintptr
 	style     uint32
@@ -409,7 +409,7 @@ type Window struct {
 	minHeight float32
 	maxWidth  float32
 	maxHeight float32
-	role      platform.WindowRole
+	role      backend.WindowRole
 
 	// fullscreen is set while the window is restyled to cover its monitor;
 	// the fs* fields hold what leaving fullscreen puts back.
@@ -432,7 +432,7 @@ type Window struct {
 	// (WS_EX_NOREDIRECTIONBITMAP premultiplied-alpha swapchain).
 	transparent bool
 	// windowsCfg carries optional Windows-specific window overrides.
-	windowsCfg platform.WindowsWindowConfig
+	windowsCfg backend.WindowsWindowConfig
 	// opacity is the current whole-window opacity in [0, 1].
 	opacity float32
 	// customTitleBar extends content into the titlebar area: WM_NCCALCSIZE
@@ -444,7 +444,7 @@ type Window struct {
 	// SetControlRegions; WM_NCHITTEST reports them as HTMINBUTTON,
 	// HTMAXBUTTON and HTCLOSE so Windows 11 shows the Snap Layouts flyout.
 	controlMu      sync.RWMutex
-	controlRegions []platform.ControlRegion
+	controlRegions []backend.ControlRegion
 	// hoveredControl is the HT* code of the drawn control the pointer is over
 	// through non-client messages, or 0.
 	hoveredControl uintptr
@@ -468,7 +468,7 @@ type Window struct {
 	visible     atomic.Bool
 	pinned      atomic.Bool
 
-	handler          platform.Handler
+	handler          backend.Handler
 	app              *App
 	inPopupMenu      bool
 	hcursor          uintptr
@@ -492,17 +492,17 @@ type Window struct {
 }
 
 var (
-	_ platform.Window                   = (*Window)(nil)
-	_ platform.IMETarget                = (*Window)(nil)
-	_ platform.WindowMenuTarget         = (*Window)(nil)
-	_ platform.PanelTarget              = (*Window)(nil)
-	_ platform.ScreenCoordsTarget       = (*Window)(nil)
-	_ platform.ThemeTarget              = (*Window)(nil)
-	_ platform.BackdropTarget           = (*Window)(nil)
-	_ platform.TransparentSurfaceTarget = (*Window)(nil)
-	_ platform.OpacityTarget            = (*Window)(nil)
-	_ platform.WindowControlsTarget     = (*Window)(nil)
-	_ platform.TitleBarTarget           = (*Window)(nil)
+	_ backend.Window                   = (*Window)(nil)
+	_ backend.IMETarget                = (*Window)(nil)
+	_ backend.WindowMenuTarget         = (*Window)(nil)
+	_ backend.PanelTarget              = (*Window)(nil)
+	_ backend.ScreenCoordsTarget       = (*Window)(nil)
+	_ backend.ThemeTarget              = (*Window)(nil)
+	_ backend.BackdropTarget           = (*Window)(nil)
+	_ backend.TransparentSurfaceTarget = (*Window)(nil)
+	_ backend.OpacityTarget            = (*Window)(nil)
+	_ backend.WindowControlsTarget     = (*Window)(nil)
+	_ backend.TitleBarTarget           = (*Window)(nil)
 )
 
 func enableDPIAwareness() {
@@ -552,18 +552,18 @@ func registerWindowClass() error {
 }
 
 // OpenWindow creates a native Win32 window with Per-Monitor DPI v2 sizing and theme styling.
-func OpenWindow(opts platform.WindowOptions) (platform.Window, error) {
+func OpenWindow(opts backend.WindowOptions) (backend.Window, error) {
 	return openWindow(opts)
 }
 
-func openWindow(opts platform.WindowOptions) (*Window, error) {
+func openWindow(opts backend.WindowOptions) (*Window, error) {
 	enableDPIAwareness()
 	if err := registerWindowClass(); err != nil {
 		return nil, err
 	}
 
-	defaults := platform.DefaultWindowOptions()
-	if opts == (platform.WindowOptions{}) {
+	defaults := backend.DefaultWindowOptions()
+	if opts == (backend.WindowOptions{}) {
 		opts = defaults
 	}
 	if opts.Title == "" {
@@ -593,7 +593,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		hidden:           opts.Hidden,
 		hideOnBlur:       opts.HideOnBlur,
 		nonActivating:    opts.NonActivating,
-		transparentPopup: opts.Role == platform.WindowRolePanel && opts.NonActivating && opts.Backdrop != theme.BackdropNone,
+		transparentPopup: opts.Role == backend.WindowRolePanel && opts.NonActivating && opts.Backdrop != theme.BackdropNone,
 		transparent:      opts.Transparent,
 		windowsCfg:       opts.Windows,
 		opacity:          1.0,
@@ -691,7 +691,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		if !w.transparentPopup || !opts.Frameless {
 			applyRoundedCornersForPreference(hwnd, opts.Windows.CornerPreference, opts.Role, opts.Frameless)
 		}
-	} else if !w.transparentPopup && (opts.Role == platform.WindowRolePanel || !opts.Frameless) {
+	} else if !w.transparentPopup && (opts.Role == backend.WindowRolePanel || !opts.Frameless) {
 		applyRoundedCornersForPreference(hwnd, opts.Windows.CornerPreference, opts.Role, opts.Frameless)
 	}
 	if w.transparent && !w.backdropActive.Load() && !w.transparentPopup {
@@ -871,7 +871,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	w.requestedBackdrop = b
 	w.themeMu.Unlock()
 	active := syswin32.ApplyWindowBackdropOverride(w.hwnd, b, uint8(w.windowsCfg.BackdropMaterial))
-	if w.role == platform.WindowRolePanel || (w.style&wsCaption) != 0 {
+	if w.role == backend.WindowRolePanel || (w.style&wsCaption) != 0 {
 		applyRoundedCornersForPreference(w.hwnd, w.windowsCfg.CornerPreference, w.role, false)
 	}
 	if !active && w.transparent {
@@ -1017,7 +1017,7 @@ func (w *Window) SetSize(width, height float32) {
 	if w.hwnd == 0 || w.destroyed.Load() || width <= 0 || height <= 0 {
 		return
 	}
-	if w.role == platform.WindowRolePanel && w.anchored {
+	if w.role == backend.WindowRolePanel && w.anchored {
 		workArea, monScale, monDPI := monitorWorkAreaForAnchor(w.hwnd, w.lastAnchor, w.hasLastAnchor, w.currentScale())
 		physW := max(int32(1), logicalToPhysical(width, monScale))
 		physH := max(int32(1), logicalToPhysical(height, monScale))
@@ -1182,7 +1182,7 @@ func (w *Window) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 
 	insertAfter := uintptr(0)
 	flags := uintptr(swpNoActivate)
-	if w.role == platform.WindowRolePanel {
+	if w.role == backend.WindowRolePanel {
 		insertAfter = hwndTopMost
 	} else {
 		flags |= swpNoZOrder
@@ -1258,7 +1258,7 @@ func (w *Window) ShowAtScreen(pos geom.Point) {
 
 	insertAfter := uintptr(0)
 	flags := uintptr(swpNoActivate)
-	if w.role == platform.WindowRolePanel {
+	if w.role == backend.WindowRolePanel {
 		insertAfter = hwndTopMost
 	} else {
 		flags |= swpNoZOrder
@@ -1326,7 +1326,7 @@ func (w *Window) destroyWindow() {
 	_, _, _ = procDestroyWindow.Call(hwnd)
 }
 
-func (w *Window) Run(handler platform.Handler) error {
+func (w *Window) Run(handler backend.Handler) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -1607,7 +1607,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		return 0
 
 	case wmNCCalcSize:
-		if w.role == platform.WindowRolePanel && (w.style&wsCaption) != 0 && wParam != 0 {
+		if w.role == backend.WindowRolePanel && (w.style&wsCaption) != 0 && wParam != 0 {
 			return 0
 		}
 		if w.customTitleBar && wParam != 0 {
@@ -1630,7 +1630,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		}
 
 	case wmNCHitTest:
-		if w.role == platform.WindowRolePanel && (w.style&wsCaption) != 0 {
+		if w.role == backend.WindowRolePanel && (w.style&wsCaption) != 0 {
 			return htClient
 		}
 		if w.customTitleBar {
@@ -1985,8 +1985,8 @@ func (w *Window) customTitleBarNCHitTest(lParam uintptr) int32 {
 
 // SetControlRegions replaces the app-drawn window controls reported to
 // WM_NCHITTEST. It is safe to call from any goroutine.
-func (w *Window) SetControlRegions(regions []platform.ControlRegion) {
-	cp := append([]platform.ControlRegion(nil), regions...)
+func (w *Window) SetControlRegions(regions []backend.ControlRegion) {
+	cp := append([]backend.ControlRegion(nil), regions...)
 	w.controlMu.Lock()
 	w.controlRegions = cp
 	w.controlMu.Unlock()
@@ -2109,7 +2109,7 @@ func (w *Window) StartDrag() {
 
 // StartResize begins an OS-driven resize along edge by posting the native
 // non-client resize message.
-func (w *Window) StartResize(edge platform.ResizeEdge) {
+func (w *Window) StartResize(edge backend.ResizeEdge) {
 	ht := resizeEdgeToHitTest(edge)
 	if w.hwnd == 0 || w.destroyed.Load() || ht == 0 {
 		return
@@ -2164,11 +2164,11 @@ func (w *Window) SafeInset() geom.Edges {
 // SetTitleBarStyle switches the window between native OS chrome and a custom
 // titlebar (WM_NCCALCSIZE removes the non-client caption) at runtime. It
 // returns false for destroyed, panel, or caption-less windows.
-func (w *Window) SetTitleBarStyle(s platform.TitleBarStyle) bool {
-	if w.hwnd == 0 || w.destroyed.Load() || w.role == platform.WindowRolePanel || (w.style&wsCaption) == 0 {
+func (w *Window) SetTitleBarStyle(s backend.TitleBarStyle) bool {
+	if w.hwnd == 0 || w.destroyed.Load() || w.role == backend.WindowRolePanel || (w.style&wsCaption) == 0 {
 		return false
 	}
-	custom := s == platform.TitleBarCustom
+	custom := s == backend.TitleBarCustom
 	w.customTitleBar = custom
 	applyCustomTitleBarThemeAttr(w.hwnd, custom)
 	if !w.backdropActive.Load() {
@@ -2196,7 +2196,7 @@ func (w *Window) SetTitleBarStyle(s platform.TitleBarStyle) bool {
 }
 
 func (w *Window) adjustOuterRect(rc *rect, dpi uint32) {
-	if w.role == platform.WindowRolePanel && (w.style&wsCaption) != 0 {
+	if w.role == backend.WindowRolePanel && (w.style&wsCaption) != 0 {
 		// WM_NCCALCSIZE collapses the caption/frame to 0 px on backdrop panels.
 		return
 	}
@@ -2383,7 +2383,7 @@ func applyRoundedCorners(hwnd uintptr) {
 // applyRoundedCornersForPreference applies the Win11 corner rounding policy
 // from WindowsWindowConfig.CornerPreference, falling back to the default
 // DWMWCP_ROUND behavior when the preference is Auto.
-func applyRoundedCornersForPreference(hwnd uintptr, pref platform.WindowsCornerPreference, role platform.WindowRole, frameless bool) {
+func applyRoundedCornersForPreference(hwnd uintptr, pref backend.WindowsCornerPreference, role backend.WindowRole, frameless bool) {
 	if override, ok := resolveCornerPreference(pref); ok {
 		if procDwmSetWindowAttribute.Find() == nil {
 			val := int32(override)
@@ -2477,10 +2477,10 @@ func cPtr[T any](addr uintptr) *T {
 	return *(**T)(unsafe.Pointer(&addr))
 }
 
-// App implements platform.App, driving multiple Win32 windows and system tray
+// App implements backend.App, driving multiple Win32 windows and system tray
 // items on a single OS-locked Win32 message loop.
 type App struct {
-	opts        platform.AppOptions
+	opts        backend.AppOptions
 	appHwnd     uintptr
 	threadID    uint32
 	wakePending atomic.Bool
@@ -2492,10 +2492,10 @@ type App struct {
 	trays   []*syswin32.Tray
 }
 
-var _ platform.App = (*App)(nil)
+var _ backend.App = (*App)(nil)
 
 // OpenApp initializes a multi-surface Win32 application loop.
-func OpenApp(opts platform.AppOptions) (platform.App, error) {
+func OpenApp(opts backend.AppOptions) (backend.App, error) {
 	runtime.LockOSThread()
 	enableDPIAwareness()
 	if err := registerWindowClass(); err != nil {
@@ -2530,7 +2530,7 @@ func OpenApp(opts platform.AppOptions) (platform.App, error) {
 	return a, nil
 }
 
-func (a *App) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("win32: app is closed")
 	}

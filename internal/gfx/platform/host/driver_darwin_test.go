@@ -5,16 +5,16 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 )
 
 type layerWindow struct {
-	platform.Window
+	backend.Window
 	surface uintptr
 }
 
@@ -30,7 +30,7 @@ func TestNewDriverSelection(t *testing.T) {
 	win := layerWindow{surface: layer.Ptr()}
 
 	t.Run("default selects metal", func(t *testing.T) {
-		drv, err := NewDriver(win, DriverSettings{Driver: platform.GPUDriverAuto})
+		drv, err := NewDriver(win, DriverSettings{Driver: backend.GPUDriverAuto})
 		if errors.Is(err, metal.ErrNoMetalDevice) {
 			t.Skipf("Metal unavailable: %v", err)
 		}
@@ -53,7 +53,7 @@ func TestNewDriverSelection(t *testing.T) {
 	})
 
 	t.Run("metal selects metal", func(t *testing.T) {
-		drv, err := NewDriver(win, DriverSettings{Driver: platform.GPUDriverMetal})
+		drv, err := NewDriver(win, DriverSettings{Driver: backend.GPUDriverMetal})
 		if errors.Is(err, metal.ErrNoMetalDevice) {
 			t.Skipf("Metal unavailable: %v", err)
 		}
@@ -67,7 +67,7 @@ func TestNewDriverSelection(t *testing.T) {
 	})
 
 	t.Run("vulkan selects vulkan", func(t *testing.T) {
-		drv, err := NewDriver(win, DriverSettings{Driver: platform.GPUDriverVulkan})
+		drv, err := NewDriver(win, DriverSettings{Driver: backend.GPUDriverVulkan})
 		if vulkan.IsUnavailable(err) {
 			t.Skipf("Vulkan unavailable: %v", err)
 		}
@@ -98,7 +98,7 @@ func TestNewDriverSelection(t *testing.T) {
 	})
 
 	t.Run("unknown returns error", func(t *testing.T) {
-		unknown := DriverSettings{Driver: platform.GPUDriver(99)}
+		unknown := DriverSettings{Driver: backend.GPUDriver(99)}
 		if _, err := NewDriver(win, unknown); err == nil {
 			t.Fatal("expected error for unknown driver")
 		}

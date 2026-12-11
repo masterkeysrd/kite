@@ -1,6 +1,4 @@
-package platform
-
-import "github.com/masterkeysrd/kite/internal/xdg"
+package backend
 
 // Environment is a snapshot of every process environment variable the GFX
 // stack consults, captured once by host.CaptureEnvironment. Backends receive
@@ -8,9 +6,7 @@ import "github.com/masterkeysrd/kite/internal/xdg"
 // process environment, so tests can supply a literal value.
 //
 // The KITE_* fields are diagnostic overrides; the remaining fields are
-// operating-system detection inputs, not configuration. [Environment.XDG]
-// hands the desktop ones to the xdg package, which never reads the process
-// environment itself.
+// operating-system detection inputs, not configuration.
 type Environment struct {
 	// KiteBackend is KITE_GFX_BACKEND (wayland or x11).
 	KiteBackend string
@@ -49,20 +45,6 @@ type Environment struct {
 	XDGCacheHome string
 	// XDGRuntimeDir is XDG_RUNTIME_DIR.
 	XDGRuntimeDir string
-}
-
-// XDG returns the variables the xdg package consults, for code that talks to
-// the Linux desktop on behalf of a backend.
-func (e Environment) XDG() xdg.Env {
-	return xdg.Env{
-		Home:           e.Home,
-		ConfigHome:     e.XDGConfigHome,
-		DataHome:       e.XDGDataHome,
-		CacheHome:      e.XDGCacheHome,
-		RuntimeDir:     e.XDGRuntimeDir,
-		CurrentDesktop: e.XDGCurrentDesktop,
-		GTKTheme:       e.GTKTheme,
-	}
 }
 
 // GPUDriver selects the GPU driver an app renders with. The zero value

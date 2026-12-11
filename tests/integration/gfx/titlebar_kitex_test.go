@@ -6,24 +6,24 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
-var windowsTraits = platform.Traits{
+var windowsTraits = backend.Traits{
 	ShortcutOS:     "windows",
-	TitleBarChrome: platform.TitleBarChromeWindows,
-	MenuOverlay:    platform.MenuOverlayWindows,
+	TitleBarChrome: backend.TitleBarChromeWindows,
+	MenuOverlay:    backend.MenuOverlayWindows,
 }
 
 func newBarEnv(
 	t testing.TB,
-	traits platform.Traits,
+	traits backend.Traits,
 	cfg gfx.TitleBarConfig,
 ) *gfxtest.Environment {
 	t.Helper()
@@ -224,15 +224,15 @@ func TestTitleBarPublishesControlRegions(t *testing.T) {
 	env.Flush()
 	env.Flush()
 
-	kinds := map[platform.ControlKind]bool{}
+	kinds := map[backend.ControlKind]bool{}
 	for _, r := range env.ControlRegions() {
 		if r.Rect.Size.Width <= 0 || r.Rect.Size.Height <= 0 {
 			t.Fatalf("region %+v has no area", r)
 		}
 		kinds[r.Kind] = true
 	}
-	for _, want := range []platform.ControlKind{
-		platform.ControlMinimize, platform.ControlMaximize, platform.ControlClose,
+	for _, want := range []backend.ControlKind{
+		backend.ControlMinimize, backend.ControlMaximize, backend.ControlClose,
 	} {
 		if !kinds[want] {
 			t.Errorf("control regions = %v, missing kind %d", env.ControlRegions(), want)
@@ -248,13 +248,13 @@ func TestTitleBarPublishesControlRegions(t *testing.T) {
 func TestTitleBarDoubleClickFollowsTrait(t *testing.T) {
 	tests := []struct {
 		name         string
-		trait        platform.TitleBarDoubleClick
+		trait        backend.TitleBarDoubleClick
 		wantMax      bool
 		wantMinimize bool
 	}{
-		{"maximize", platform.TitleBarDoubleClickMaximize, true, false},
-		{"minimize", platform.TitleBarDoubleClickMinimize, false, true},
-		{"none", platform.TitleBarDoubleClickNone, false, false},
+		{"maximize", backend.TitleBarDoubleClickMaximize, true, false},
+		{"minimize", backend.TitleBarDoubleClickMinimize, false, true},
+		{"none", backend.TitleBarDoubleClickNone, false, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -282,7 +282,7 @@ func TestTitleBarRightClickFollowsTrait(t *testing.T) {
 	}
 
 	mac := windowsTraits
-	mac.TitleBarRightClick = platform.TitleBarRightClickNone
+	mac.TitleBarRightClick = backend.TitleBarRightClickNone
 	env2 := newBarEnv(t, mac, overlayManaged)
 	renderBar(env2, gfx.TitleBarProps{Title: "App"})
 	x, y = emptyBarPoint(t, env2)

@@ -3,12 +3,12 @@ package shell
 import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // Palette holds the geometry and ink tokens of Kite's built-in menu look. It
-// is derived from the theme and the platform [platform.Traits], never from
+// is derived from the theme and the platform [backend.Traits], never from
 // the operating system name.
 type Palette struct {
 	BarBg              style.Color
@@ -45,20 +45,20 @@ type Palette struct {
 }
 
 // PaletteFor returns the palette for the platform look in tr.
-func PaletteFor(tr platform.Traits, th theme.Theme, backdropActive bool) Palette {
+func PaletteFor(tr backend.Traits, th theme.Theme, backdropActive bool) Palette {
 	return PaletteForLook(tr.MenuOverlay, th, backdropActive)
 }
 
 // PaletteForLook returns the palette of one visual family for th.
 func PaletteForLook(
-	look platform.MenuOverlayLook,
+	look backend.MenuOverlayLook,
 	th theme.Theme,
 	backdropActive bool,
 ) Palette {
 	dark := th.Scheme == event.ColorSchemeDark
-	isMacOS := look == platform.MenuOverlayMacOS
-	isWindows := look == platform.MenuOverlayWindows
-	isKDE := look == platform.MenuOverlayKDE
+	isMacOS := look == backend.MenuOverlayMacOS
+	isWindows := look == backend.MenuOverlayWindows
+	isKDE := look == backend.MenuOverlayKDE
 
 	var minWidth, cornerRadius, popupPad, itemGap float32
 	var rowPadV, rowPadLeft, rowPadRight, rowRadius float32

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 const (
@@ -21,21 +21,21 @@ type linuxEnv struct {
 	x11Display     string
 }
 
-type windowOpener func(platform.WindowOptions) (platform.Window, error)
+type windowOpener func(backend.WindowOptions) (backend.Window, error)
 
 func selectLinuxWindow(
-	opts platform.WindowOptions,
+	opts backend.WindowOptions,
 	env linuxEnv,
 	openWayland windowOpener,
 	openX11 windowOpener,
-) (platform.Window, error) {
+) (backend.Window, error) {
 	switch strings.ToLower(strings.TrimSpace(env.backend)) {
 	case "":
 		// KITE_GFX_BACKEND unset: honor the typed Go config, then auto-detect.
 		switch opts.Linux.DisplayBackend {
-		case platform.LinuxBackendWayland:
+		case backend.LinuxBackendWayland:
 			return openWayland(opts)
-		case platform.LinuxBackendX11:
+		case backend.LinuxBackendX11:
 			return openX11(opts)
 		}
 	case Wayland:

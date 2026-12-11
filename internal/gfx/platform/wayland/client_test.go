@@ -3,20 +3,20 @@ package wayland
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestResolveDecorOverride(t *testing.T) {
 	tests := []struct {
 		name string
-		cfg  platform.LinuxWaylandDecoration
+		cfg  backend.LinuxWaylandDecoration
 		want string
 	}{
-		{"auto config", platform.LinuxDecorAuto, ""},
-		{"ssd config", platform.LinuxDecorSSD, "ssd"},
-		{"libdecor config", platform.LinuxDecorLibdecor, "libdecor"},
-		{"builtin config", platform.LinuxDecorBuiltin, "builtin"},
-		{"none config", platform.LinuxDecorNone, "none"},
+		{"auto config", backend.LinuxDecorAuto, ""},
+		{"ssd config", backend.LinuxDecorSSD, "ssd"},
+		{"libdecor config", backend.LinuxDecorLibdecor, "libdecor"},
+		{"builtin config", backend.LinuxDecorBuiltin, "builtin"},
+		{"none config", backend.LinuxDecorNone, "none"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -30,17 +30,17 @@ func TestResolveDecorOverride(t *testing.T) {
 func TestWantsTransparentSurface(t *testing.T) {
 	tests := []struct {
 		name string
-		opts platform.WindowOptions
+		opts backend.WindowOptions
 		want bool
 	}{
-		{"default opaque", platform.WindowOptions{}, false},
-		{"explicit transparent", platform.WindowOptions{Transparent: true}, true},
-		{"custom titlebar", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}, true},
-		{"custom titlebar panel not transparent", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom, Role: platform.WindowRolePanel}, false},
-		{"partial opacity", platform.WindowOptions{Opacity: 0.5}, true},
-		{"full opacity", platform.WindowOptions{Opacity: 1}, false},
-		{"zero opacity means opaque", platform.WindowOptions{}, false},
-		{"transparent panel", platform.WindowOptions{Transparent: true, Role: platform.WindowRolePanel}, true},
+		{"default opaque", backend.WindowOptions{}, false},
+		{"explicit transparent", backend.WindowOptions{Transparent: true}, true},
+		{"custom titlebar", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom}, true},
+		{"custom titlebar panel not transparent", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom, Role: backend.WindowRolePanel}, false},
+		{"partial opacity", backend.WindowOptions{Opacity: 0.5}, true},
+		{"full opacity", backend.WindowOptions{Opacity: 1}, false},
+		{"zero opacity means opaque", backend.WindowOptions{}, false},
+		{"transparent panel", backend.WindowOptions{Transparent: true, Role: backend.WindowRolePanel}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -52,13 +52,13 @@ func TestWantsTransparentSurface(t *testing.T) {
 }
 
 func TestWantsNativeBackdrop(t *testing.T) {
-	if !wantsNativeBackdrop(platform.LinuxBackdropAuto) {
+	if !wantsNativeBackdrop(backend.LinuxBackdropAuto) {
 		t.Error("LinuxBackdropAuto should permit native backdrop")
 	}
-	if !wantsNativeBackdrop(platform.LinuxBackdropBlur) {
+	if !wantsNativeBackdrop(backend.LinuxBackdropBlur) {
 		t.Error("LinuxBackdropBlur should permit native backdrop")
 	}
-	if wantsNativeBackdrop(platform.LinuxBackdropNone) {
+	if wantsNativeBackdrop(backend.LinuxBackdropNone) {
 		t.Error("LinuxBackdropNone must suppress native backdrop")
 	}
 }

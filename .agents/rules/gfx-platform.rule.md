@@ -10,6 +10,7 @@ spec:
       - "gfx/*.go"
       - "gfx/offscreen/**"
       - "gfx/gfxtest/**"
+      - "gfx/backend/**"
       - "internal/gfx/platform/**"
       - "internal/gpu/**"
       - "internal/darwin/**"
@@ -20,7 +21,8 @@ spec:
     useWhen: Changing GFX app/window configuration, native backends, GPU drivers or OS services
 ---
 Background: `docs/platforms/index.md` (feature matrix and `KITE_*` env vars), package `doc.go`
-files under `internal/gfx/platform`.
+files under `gfx/backend` (the backend contract) and `internal/gfx/platform` (host and native
+backends).
 
 **Configuration**
 - Apps run only through `gfx.App` (`NewApp(cfg) (*App, error)`, `AddWindow` / `AddPanel` /
@@ -63,20 +65,22 @@ files under `internal/gfx/platform`.
 
 **Host, Traits, Caps**
 - `internal/gfx/platform/host` is the only code that reads the process environment; it captures
-  `platform.Environment` once (including `HOME` and the `XDG_*` directories). Backends read
+  `backend.Environment` once (including `HOME` and the `XDG_*` directories). Backends read
   settings from options, never `os.Getenv`. `internal/xdg`, `internal/linux/*` and the rest of
-  the GFX stack take that snapshot as parameters (`Environment.XDG()`);
+  the GFX stack take that snapshot as parameters (the Linux backends convert it with their
+  `xdgEnv` helper);
   `TestOnlyHostReadsProcessEnvironment` scans them. Standalone services outside the GFX stack,
   such as `platform/tray`, capture their own at their entry point.
-- Shared code never branches on `runtime.GOOS`; it reads `platform.Traits` (behaviour
-  conventions) or `platform.Caps` (feature support, via `CapsOf` / `CapsReporter`) instead of
+- Shared code never branches on `runtime.GOOS`; it reads `backend.Traits` (behaviour
+  conventions) or `backend.Caps` (feature support, via `CapsOf` / `CapsReporter`) instead of
   type-asserting optional interfaces.
-- `internal/gfx/engine` never imports `host` or a backend package.
+- `internal/gfx/engine` imports the `gfx/backend` contract but never `host` or a backend
+  implementation.
 - Test backends reach `gfx` only through `host.Backend` and `gfx.NewAppOnBackend`.
 - `Caps` belong to one surface: the host holds none. Fallbacks and warnings for a surface use that
   surface's `eng.Caps()` (`host.ResolveFor` / `ResolveLive`); `host.ResolveUnopened` checks only
   validity before the window exists. A backend whose caps change while open implements
-  `platform.CapsChangeTarget`; shared code then refreshes the caps and re-resolves the affected
+  `backend.CapsChangeTarget`; shared code then refreshes the caps and re-resolves the affected
   presentation (today the app menu).
 
 **Backends and OS code**

@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func FlipY(cocoaY, viewHeight float64) float32 {
@@ -158,7 +158,7 @@ const (
 )
 
 // resolvedMacOSBackdrop describes the concrete native backdrop a resolved
-// [platform.MacOSBackdropMaterial] maps to. Glass requests that cannot be
+// [backend.MacOSBackdropMaterial] maps to. Glass requests that cannot be
 // honored on the running macOS version (macOS < 26 lacks NSGlassEffectView)
 // fall back to the NSVisualEffectMaterial vibrancy instead.
 type resolvedMacOSBackdrop struct {
@@ -167,19 +167,19 @@ type resolvedMacOSBackdrop struct {
 	style    int
 }
 
-// resolveMacOSBackdropMaterial maps a [platform.MacOSBackdropMaterial] override
+// resolveMacOSBackdropMaterial maps a [backend.MacOSBackdropMaterial] override
 // for the semantic backdrop role b onto a concrete NSVisualEffectMaterial or
 // NSGlassEffectView style. isPanel reports whether the window is a floating
 // panel: panels default to liquid glass on macOS 26+. glassAvailable reports
 // whether the running macOS version provides NSGlassEffectView (macOS 26+);
 // when false, liquid-glass requests gracefully fall back to
 // NSVisualEffectMaterial vibrancy.
-func resolveMacOSBackdropMaterial(pref platform.MacOSBackdropMaterial, b theme.Backdrop, isPanel, glassAvailable bool) (resolvedMacOSBackdrop, bool) {
+func resolveMacOSBackdropMaterial(pref backend.MacOSBackdropMaterial, b theme.Backdrop, isPanel, glassAvailable bool) (resolvedMacOSBackdrop, bool) {
 	if b == theme.BackdropNone {
 		return resolvedMacOSBackdrop{}, false
 	}
 	switch pref {
-	case platform.MacOSBackdropAuto:
+	case backend.MacOSBackdropAuto:
 		if isPanel && glassAvailable {
 			return resolvedMacOSBackdrop{glass: true, style: glassStyleForBackdrop(b)}, true
 		}
@@ -188,10 +188,10 @@ func resolveMacOSBackdropMaterial(pref platform.MacOSBackdropMaterial, b theme.B
 			return resolvedMacOSBackdrop{}, false
 		}
 		return resolvedMacOSBackdrop{material: material}, true
-	case platform.MacOSBackdropLiquidGlass, platform.MacOSBackdropLiquidGlassClear:
+	case backend.MacOSBackdropLiquidGlass, backend.MacOSBackdropLiquidGlassClear:
 		if glassAvailable {
 			style := nsGlassEffectStyleRegular
-			if pref == platform.MacOSBackdropLiquidGlassClear {
+			if pref == backend.MacOSBackdropLiquidGlassClear {
 				style = nsGlassEffectStyleClear
 			}
 			return resolvedMacOSBackdrop{glass: true, style: style}, true
@@ -202,13 +202,13 @@ func resolveMacOSBackdropMaterial(pref platform.MacOSBackdropMaterial, b theme.B
 			material = nsVisualEffectMaterialPopover
 		}
 		return resolvedMacOSBackdrop{material: material}, true
-	case platform.MacOSBackdropUnderWindowBackground:
+	case backend.MacOSBackdropUnderWindowBackground:
 		return resolvedMacOSBackdrop{material: nsVisualEffectMaterialUnderWindowBackground}, true
-	case platform.MacOSBackdropSidebar:
+	case backend.MacOSBackdropSidebar:
 		return resolvedMacOSBackdrop{material: nsVisualEffectMaterialSidebar}, true
-	case platform.MacOSBackdropPopover:
+	case backend.MacOSBackdropPopover:
 		return resolvedMacOSBackdrop{material: nsVisualEffectMaterialPopover}, true
-	case platform.MacOSBackdropHUDWindow:
+	case backend.MacOSBackdropHUDWindow:
 		return resolvedMacOSBackdrop{material: nsVisualEffectMaterialHUDWindow}, true
 	default:
 		return resolvedMacOSBackdrop{}, false
@@ -217,7 +217,7 @@ func resolveMacOSBackdropMaterial(pref platform.MacOSBackdropMaterial, b theme.B
 
 // wantsMacOSTransparentSurface reports whether opts requests a per-pixel
 // transparent NSWindow surface.
-func wantsMacOSTransparentSurface(opts platform.WindowOptions) bool {
+func wantsMacOSTransparentSurface(opts backend.WindowOptions) bool {
 	return opts.Transparent
 }
 

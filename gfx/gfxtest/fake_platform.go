@@ -9,8 +9,8 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // FakePlatform is an in-memory stand-in for the operating system's windowing
@@ -62,7 +62,7 @@ func (p *FakePlatform) AppMenuHostAbsent() {
 // window: the app can neither place it nor read where it is.
 func (p *FakePlatform) NoWindowPosition() {
 	p.app.mu.Lock()
-	p.app.hide |= platform.CapWindowPosition
+	p.app.hide |= backend.CapWindowPosition
 	p.app.mu.Unlock()
 }
 
@@ -96,9 +96,9 @@ func (p *FakePlatform) NativeOpacityIn(title string) {
 	p.app.mu.Unlock()
 }
 
-func setCaps(m map[string]platform.Caps, title string, c platform.Caps) map[string]platform.Caps {
+func setCaps(m map[string]backend.Caps, title string, c backend.Caps) map[string]backend.Caps {
 	if m == nil {
-		m = make(map[string]platform.Caps)
+		m = make(map[string]backend.Caps)
 	}
 	m[title] |= c
 	return m
@@ -147,8 +147,8 @@ type fakeApp struct {
 	// menuTarget makes windows application menu targets even when no host is
 	// present at open time.
 	menuTarget  bool
-	hide        platform.Caps
-	hideByTitle map[string]platform.Caps
+	hide        backend.Caps
+	hideByTitle map[string]backend.Caps
 	// nativeOpacity holds the titles of windows that apply opacity natively.
 	nativeOpacity map[string]bool
 	wake          chan struct{}
@@ -159,12 +159,12 @@ type fakeApp struct {
 	once          sync.Once
 }
 
-var _ platform.App = (*fakeApp)(nil)
+var _ backend.App = (*fakeApp)(nil)
 
 func (a *fakeApp) OpenWindow(
-	opts platform.WindowOptions,
-	handler platform.Handler,
-) (platform.Window, error) {
+	opts backend.WindowOptions,
+	handler backend.Handler,
+) (backend.Window, error) {
 	w := &FakeWindow{
 		app:     a,
 		opts:    opts,
@@ -251,8 +251,8 @@ func (a *fakeApp) Run() error {
 // safe to call from any goroutine.
 type FakeWindow struct {
 	app     *fakeApp
-	opts    platform.WindowOptions
-	handler platform.Handler
+	opts    backend.WindowOptions
+	handler backend.Handler
 
 	mu            sync.Mutex
 	title         string
@@ -280,19 +280,19 @@ type FakeWindow struct {
 }
 
 var (
-	_ platform.Window               = (*FakeWindow)(nil)
-	_ platform.PanelTarget          = (*FakeWindow)(nil)
-	_ platform.WindowSizeTarget     = (*FakeWindow)(nil)
-	_ platform.WindowPositionTarget = (*FakeWindow)(nil)
-	_ platform.DisplayTarget        = (*FakeWindow)(nil)
-	_ platform.AlwaysOnTopTarget    = (*FakeWindow)(nil)
-	_ platform.FullscreenTarget     = (*FakeWindow)(nil)
-	_ platform.WindowStateTarget    = (*FakeWindow)(nil)
-	_ platform.ActivationTarget     = (*FakeWindow)(nil)
+	_ backend.Window               = (*FakeWindow)(nil)
+	_ backend.PanelTarget          = (*FakeWindow)(nil)
+	_ backend.WindowSizeTarget     = (*FakeWindow)(nil)
+	_ backend.WindowPositionTarget = (*FakeWindow)(nil)
+	_ backend.DisplayTarget        = (*FakeWindow)(nil)
+	_ backend.AlwaysOnTopTarget    = (*FakeWindow)(nil)
+	_ backend.FullscreenTarget     = (*FakeWindow)(nil)
+	_ backend.WindowStateTarget    = (*FakeWindow)(nil)
+	_ backend.ActivationTarget     = (*FakeWindow)(nil)
 )
 
 // fakeDisplay is the monitor every fake window reports.
-var fakeDisplay = platform.DisplayInfo{
+var fakeDisplay = backend.DisplayInfo{
 	Bounds:   geom.Rect{Size: geom.Size{Width: 1920, Height: 1080}},
 	WorkArea: geom.Rect{Size: geom.Size{Width: 1920, Height: 1040}},
 	Scale:    1,
@@ -347,7 +347,7 @@ func (w *FakeWindow) Center() {
 }
 
 // Display returns the fake monitor.
-func (w *FakeWindow) Display() (platform.DisplayInfo, bool) { return fakeDisplay, true }
+func (w *FakeWindow) Display() (backend.DisplayInfo, bool) { return fakeDisplay, true }
 
 // SetAlwaysOnTop records whether the window floats above others.
 func (w *FakeWindow) SetAlwaysOnTop(onTop bool) {
@@ -473,13 +473,13 @@ func (w *FakeWindow) reportResize() {
 // can see how the app copes with a backend that lacks them.
 type capsWindow struct {
 	*FakeWindow
-	hidden platform.Caps
+	hidden backend.Caps
 }
 
-var _ platform.CapsReporter = capsWindow{}
+var _ backend.CapsReporter = capsWindow{}
 
-func (c capsWindow) Capabilities() platform.Caps {
-	return platform.AssertedCaps(c.FakeWindow) &^ c.hidden
+func (c capsWindow) Capabilities() backend.Caps {
+	return backend.AssertedCaps(c.FakeWindow) &^ c.hidden
 }
 
 // opacityWindow is a [FakeWindow] that applies whole-window opacity natively.
@@ -488,7 +488,7 @@ type opacityWindow struct {
 	opacity float32
 }
 
-var _ platform.OpacityTarget = (*opacityWindow)(nil)
+var _ backend.OpacityTarget = (*opacityWindow)(nil)
 
 func (w *opacityWindow) SetOpacity(opacity float32) bool {
 	w.mu.Lock()
@@ -503,9 +503,9 @@ func (w *opacityWindow) Opacity() float32 {
 	return w.opacity
 }
 
-const frameCaps = platform.CapWindowSize | platform.CapWindowPosition | platform.CapDisplay |
-	platform.CapAlwaysOnTop | platform.CapFullscreen | platform.CapWindowState |
-	platform.CapActivation
+const frameCaps = backend.CapWindowSize | backend.CapWindowPosition | backend.CapDisplay |
+	backend.CapAlwaysOnTop | backend.CapFullscreen | backend.CapWindowState |
+	backend.CapActivation
 
 // Title returns the window title.
 func (w *FakeWindow) Title() string {
@@ -515,7 +515,7 @@ func (w *FakeWindow) Title() string {
 }
 
 // Panel reports whether the app opened this surface as a floating panel.
-func (w *FakeWindow) Panel() bool { return w.opts.Role == platform.WindowRolePanel }
+func (w *FakeWindow) Panel() bool { return w.opts.Role == backend.WindowRolePanel }
 
 // Frameless reports whether the surface was opened without native chrome.
 func (w *FakeWindow) Frameless() bool { return w.opts.Frameless }
@@ -602,7 +602,7 @@ func (w *FakeWindow) SetTitle(s string) {
 func (*FakeWindow) SetCursor(style.CursorShape)    {}
 func (*FakeWindow) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
 func (w *FakeWindow) Wake()                        { w.app.Wake() }
-func (*FakeWindow) Run(platform.Handler) error     { return nil }
+func (*FakeWindow) Run(backend.Handler) error      { return nil }
 func (w *FakeWindow) Close()                       { w.closed.Store(true) }
 
 func (w *FakeWindow) Show() {
@@ -644,8 +644,8 @@ type fakeMenuWindow struct {
 }
 
 var (
-	_ platform.AppMenuTarget    = (*fakeMenuWindow)(nil)
-	_ platform.CapsChangeTarget = (*fakeMenuWindow)(nil)
+	_ backend.AppMenuTarget    = (*fakeMenuWindow)(nil)
+	_ backend.CapsChangeTarget = (*fakeMenuWindow)(nil)
 )
 
 func (w *fakeMenuWindow) SetAppMenu(m menu.Menu) {

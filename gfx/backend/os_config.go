@@ -1,4 +1,4 @@
-package platform
+package backend
 
 // MacOSBackdropMaterial selects the concrete macOS backdrop material a native
 // window uses for a semantic [theme.Backdrop] role. The zero value

@@ -5,9 +5,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -24,7 +24,7 @@ type controlLook struct {
 	circles bool
 }
 
-func controlLookFor(chrome platform.TitleBarChrome, dark bool) controlLook {
+func controlLookFor(chrome backend.TitleBarChrome, dark bool) controlLook {
 	tint := func(lightA, darkA uint8) style.Color {
 		if dark {
 			return style.RGBA(255, 255, 255, darkA)
@@ -32,19 +32,19 @@ func controlLookFor(chrome platform.TitleBarChrome, dark bool) controlLook {
 		return style.RGBA(0, 0, 0, lightA)
 	}
 	switch chrome {
-	case platform.TitleBarChromeWindows:
+	case backend.TitleBarChromeWindows:
 		return controlLook{
 			width:      46,
 			hover:      tint(14, 20),
 			closeHover: style.Hex("#c42b1c"),
 		}
-	case platform.TitleBarChromeKDE:
+	case backend.TitleBarChromeKDE:
 		return controlLook{
 			width: 24, height: 24, radius: 12, gap: 6,
 			hover:      tint(18, 24),
 			closeHover: style.Hex("#da4453"),
 		}
-	case platform.TitleBarChromeMacOS:
+	case backend.TitleBarChromeMacOS:
 		return controlLook{width: 12, height: 12, radius: 6, gap: 8, circles: true}
 	}
 	return controlLook{
@@ -136,7 +136,7 @@ func (*DefaultWindowControlsRenderer) CreateControls(p WindowControlsProps) dom.
 	group.SetAttribute("role", "group")
 	group.SetStyle(DefaultWindowControlsStyle(p))
 	kinds := p.Controller.Kinds()
-	if p.Env.Traits.TitleBarChrome == platform.TitleBarChromeMacOS {
+	if p.Env.Traits.TitleBarChrome == backend.TitleBarChromeMacOS {
 		kinds = []ControlKind{kinds[2], kinds[0], kinds[1]}
 	}
 	for _, kind := range kinds {
@@ -199,7 +199,7 @@ func controlContentKey(p WindowControlProps) string {
 // macOS traffic lights).
 func DefaultWindowControlGlyph(p WindowControlProps) (image.Image, float32) {
 	chrome := p.Env.Traits.TitleBarChrome
-	if chrome == platform.TitleBarChromeMacOS {
+	if chrome == backend.TitleBarChromeMacOS {
 		return nil, 0
 	}
 	icons := iconsFor(chrome)

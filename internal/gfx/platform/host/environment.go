@@ -3,13 +3,13 @@ package host
 import (
 	"os"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // Environment is the process environment snapshot the GFX stack consults. It
-// is defined in package platform so backends can receive it without importing
+// is defined in package backend (gfx/backend) so backends can receive it without importing
 // host. host is the only package that reads the process environment.
-type Environment = platform.Environment
+type Environment = backend.Environment
 
 // CaptureEnvironment reads every environment variable the GFX stack consults
 // from the process environment. Build an [Environment] literal instead in

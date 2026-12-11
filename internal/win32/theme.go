@@ -47,7 +47,7 @@ func ParseReducedTransparency(transparencyEnabled, energySaver bool) bool {
 }
 
 // BackdropMaterialDwmValue maps a WindowsWindowConfig.BackdropMaterial override
-// (platform.WindowsBackdropMaterial, mirrored as a raw uint8 to keep this
+// (backend.WindowsBackdropMaterial, mirrored as a raw uint8 to keep this
 // package port-neutral of the gfx platform contract) onto a
 // DWM_SYSTEMBACKDROP_TYPE value. A zero (Auto) override returns (0, false).
 func BackdropMaterialDwmValue(material uint8) (int32, bool) {

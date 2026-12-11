@@ -8,9 +8,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestWLFixedToFloat32(t *testing.T) {
@@ -738,14 +738,14 @@ func TestPrepareDisplayRead(t *testing.T) {
 func TestWantsFramelessDecorations(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts platform.WindowOptions
+		opts backend.WindowOptions
 		want bool
 	}{
-		{"native default", platform.WindowOptions{}, false},
-		{"custom titlebar", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}, true},
-		{"frameless", platform.WindowOptions{Frameless: true}, true},
-		{"panel", platform.WindowOptions{Role: platform.WindowRolePanel}, true},
-		{"custom panel", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom, Role: platform.WindowRolePanel}, true},
+		{"native default", backend.WindowOptions{}, false},
+		{"custom titlebar", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom}, true},
+		{"frameless", backend.WindowOptions{Frameless: true}, true},
+		{"panel", backend.WindowOptions{Role: backend.WindowRolePanel}, true},
+		{"custom panel", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom, Role: backend.WindowRolePanel}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := wantsFramelessDecorations(tc.opts); got != tc.want {
@@ -757,19 +757,19 @@ func TestWantsFramelessDecorations(t *testing.T) {
 
 func TestResizeEdge(t *testing.T) {
 	for _, tc := range []struct {
-		edge platform.ResizeEdge
+		edge backend.ResizeEdge
 		want uint32
 	}{
-		{platform.ResizeEdgeNone, xdgResizeEdgeNone},
-		{platform.ResizeEdgeTop, xdgResizeEdgeTop},
-		{platform.ResizeEdgeBottom, xdgResizeEdgeBottom},
-		{platform.ResizeEdgeLeft, xdgResizeEdgeLeft},
-		{platform.ResizeEdgeRight, xdgResizeEdgeRight},
-		{platform.ResizeEdgeTopLeft, xdgResizeEdgeTopLeft},
-		{platform.ResizeEdgeTopRight, xdgResizeEdgeTopRight},
-		{platform.ResizeEdgeBottomLeft, xdgResizeEdgeBottomLeft},
-		{platform.ResizeEdgeBottomRight, xdgResizeEdgeBottomRight},
-		{platform.ResizeEdge(99), xdgResizeEdgeNone},
+		{backend.ResizeEdgeNone, xdgResizeEdgeNone},
+		{backend.ResizeEdgeTop, xdgResizeEdgeTop},
+		{backend.ResizeEdgeBottom, xdgResizeEdgeBottom},
+		{backend.ResizeEdgeLeft, xdgResizeEdgeLeft},
+		{backend.ResizeEdgeRight, xdgResizeEdgeRight},
+		{backend.ResizeEdgeTopLeft, xdgResizeEdgeTopLeft},
+		{backend.ResizeEdgeTopRight, xdgResizeEdgeTopRight},
+		{backend.ResizeEdgeBottomLeft, xdgResizeEdgeBottomLeft},
+		{backend.ResizeEdgeBottomRight, xdgResizeEdgeBottomRight},
+		{backend.ResizeEdge(99), xdgResizeEdgeNone},
 	} {
 		if got := resizeEdge(tc.edge); got != tc.want {
 			t.Errorf("resizeEdge(%d) = %d, want %d", tc.edge, got, tc.want)

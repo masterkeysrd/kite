@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // Source records where a resolved setting came from.
@@ -60,31 +60,31 @@ type Config struct {
 
 // RendererConfig selects the GPU driver and glyph rasterizer.
 type RendererConfig struct {
-	Driver     platform.GPUDriver
-	Rasterizer platform.Rasterizer
+	Driver     backend.GPUDriver
+	Rasterizer backend.Rasterizer
 }
 
 // DiagnosticsConfig holds debugging switches.
 type DiagnosticsConfig struct {
-	GPUValidation platform.Toggle
+	GPUValidation backend.Toggle
 	// Profiler is reserved: no profiler feature backs it yet.
-	Profiler platform.Toggle
-	Debug    platform.Toggle
+	Profiler backend.Toggle
+	Debug    backend.Toggle
 }
 
 // LinuxConfig holds app-level Linux settings.
 type LinuxConfig struct {
-	DisplayBackend    platform.LinuxDisplayBackend
-	WaylandDecoration platform.LinuxWaylandDecoration
+	DisplayBackend    backend.LinuxDisplayBackend
+	WaylandDecoration backend.LinuxWaylandDecoration
 }
 
 // AppResolved is the result of resolving [Config] against the [Environment]:
 // every value with its [Source], plus the warnings produced on the way.
 type AppResolved struct {
-	DisplayBackend    Setting[platform.LinuxDisplayBackend]
-	WaylandDecoration Setting[platform.LinuxWaylandDecoration]
-	Driver            Setting[platform.GPUDriver]
-	Rasterizer        Setting[platform.Rasterizer]
+	DisplayBackend    Setting[backend.LinuxDisplayBackend]
+	WaylandDecoration Setting[backend.LinuxWaylandDecoration]
+	Driver            Setting[backend.GPUDriver]
+	Rasterizer        Setting[backend.Rasterizer]
 	GPUValidation     Setting[bool]
 	Profiler          Setting[bool]
 	Debug             Setting[bool]
@@ -102,69 +102,69 @@ const (
 
 func normalize(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-func parseBackend(s string) (platform.LinuxDisplayBackend, bool) {
+func parseBackend(s string) (backend.LinuxDisplayBackend, bool) {
 	switch normalize(s) {
 	case "auto":
-		return platform.LinuxBackendAuto, true
+		return backend.LinuxBackendAuto, true
 	case Wayland:
-		return platform.LinuxBackendWayland, true
+		return backend.LinuxBackendWayland, true
 	case X11:
-		return platform.LinuxBackendX11, true
+		return backend.LinuxBackendX11, true
 	}
 	return 0, false
 }
 
-func backendName(b platform.LinuxDisplayBackend) string {
+func backendName(b backend.LinuxDisplayBackend) string {
 	switch b {
-	case platform.LinuxBackendWayland:
+	case backend.LinuxBackendWayland:
 		return Wayland
-	case platform.LinuxBackendX11:
+	case backend.LinuxBackendX11:
 		return X11
 	default:
 		return ""
 	}
 }
 
-func parseDriver(s string) (platform.GPUDriver, bool) {
+func parseDriver(s string) (backend.GPUDriver, bool) {
 	switch normalize(s) {
 	case "auto":
-		return platform.GPUDriverAuto, true
+		return backend.GPUDriverAuto, true
 	case "metal":
-		return platform.GPUDriverMetal, true
+		return backend.GPUDriverMetal, true
 	case "vulkan":
-		return platform.GPUDriverVulkan, true
+		return backend.GPUDriverVulkan, true
 	case "d3d11":
-		return platform.GPUDriverD3D11, true
+		return backend.GPUDriverD3D11, true
 	case "webgl":
-		return platform.GPUDriverWebGL, true
+		return backend.GPUDriverWebGL, true
 	}
 	return 0, false
 }
 
-func parseRasterizer(s string) (platform.Rasterizer, bool) {
+func parseRasterizer(s string) (backend.Rasterizer, bool) {
 	switch normalize(s) {
 	case "auto":
-		return platform.RasterizerAuto, true
+		return backend.RasterizerAuto, true
 	case "native":
-		return platform.RasterizerNative, true
+		return backend.RasterizerNative, true
 	case "go":
-		return platform.RasterizerGo, true
+		return backend.RasterizerGo, true
 	}
 	return 0, false
 }
 
-func parseDecor(s string) (platform.LinuxWaylandDecoration, bool) {
+func parseDecor(s string) (backend.LinuxWaylandDecoration, bool) {
 	switch normalize(s) {
 	case "auto":
-		return platform.LinuxDecorAuto, true
+		return backend.LinuxDecorAuto, true
 	case "ssd":
-		return platform.LinuxDecorSSD, true
+		return backend.LinuxDecorSSD, true
 	case "libdecor":
-		return platform.LinuxDecorLibdecor, true
+		return backend.LinuxDecorLibdecor, true
 	case "builtin":
-		return platform.LinuxDecorBuiltin, true
+		return backend.LinuxDecorBuiltin, true
 	case "none":
-		return platform.LinuxDecorNone, true
+		return backend.LinuxDecorNone, true
 	}
 	return 0, false
 }
@@ -181,35 +181,35 @@ func parseSwitch(s string) (value, ok bool) {
 
 func (c Config) validate() error {
 	var errs []error
-	if c.Renderer.Driver > platform.GPUDriverWebGL {
+	if c.Renderer.Driver > backend.GPUDriverWebGL {
 		errs = append(errs, fmt.Errorf("gfx: unknown Renderer.Driver %d", c.Renderer.Driver))
 	}
-	if c.Renderer.Rasterizer > platform.RasterizerGo {
+	if c.Renderer.Rasterizer > backend.RasterizerGo {
 		errs = append(errs, fmt.Errorf("gfx: unknown Renderer.Rasterizer %d", c.Renderer.Rasterizer))
 	}
-	for name, t := range map[string]platform.Toggle{
+	for name, t := range map[string]backend.Toggle{
 		"Diagnostics.GPUValidation": c.Diagnostics.GPUValidation,
 		"Diagnostics.Profiler":      c.Diagnostics.Profiler,
 		"Diagnostics.Debug":         c.Diagnostics.Debug,
 	} {
-		if t > platform.ToggleOff {
+		if t > backend.ToggleOff {
 			errs = append(errs, fmt.Errorf("gfx: unknown %s %d", name, t))
 		}
 	}
-	if c.Linux.DisplayBackend > platform.LinuxBackendX11 {
+	if c.Linux.DisplayBackend > backend.LinuxBackendX11 {
 		errs = append(errs, fmt.Errorf("gfx: unknown Linux.DisplayBackend %d (want auto, wayland or x11)", c.Linux.DisplayBackend))
 	}
-	if c.Linux.WaylandDecoration > platform.LinuxDecorNone {
+	if c.Linux.WaylandDecoration > backend.LinuxDecorNone {
 		errs = append(errs, fmt.Errorf("gfx: unknown Linux.WaylandDecoration %d", c.Linux.WaylandDecoration))
 	}
 	return errors.Join(errs...)
 }
 
-func resolveToggle(opt platform.Toggle, envValue, envName, field string, warns *[]Warning) Setting[bool] {
+func resolveToggle(opt backend.Toggle, envValue, envName, field string, warns *[]Warning) Setting[bool] {
 	switch opt {
-	case platform.ToggleOn:
+	case backend.ToggleOn:
 		return Setting[bool]{true, SourceOption}
-	case platform.ToggleOff:
+	case backend.ToggleOff:
 		return Setting[bool]{false, SourceOption}
 	}
 	if strings.TrimSpace(envValue) == "" {
@@ -223,7 +223,7 @@ func resolveToggle(opt platform.Toggle, envValue, envName, field string, warns *
 	return Setting[bool]{v, SourceEnv}
 }
 
-func resolveApp(env Environment, traits platform.Traits, cfg Config) (AppResolved, error) {
+func resolveApp(env Environment, traits backend.Traits, cfg Config) (AppResolved, error) {
 	if err := cfg.validate(); err != nil {
 		return AppResolved{}, err
 	}
@@ -232,8 +232,8 @@ func resolveApp(env Environment, traits platform.Traits, cfg Config) (AppResolve
 	isLinux := traits.ShortcutOS == "linux"
 
 	switch {
-	case cfg.Linux.DisplayBackend != platform.LinuxBackendAuto:
-		r.DisplayBackend = Setting[platform.LinuxDisplayBackend]{cfg.Linux.DisplayBackend, SourceOption}
+	case cfg.Linux.DisplayBackend != backend.LinuxBackendAuto:
+		r.DisplayBackend = Setting[backend.LinuxDisplayBackend]{cfg.Linux.DisplayBackend, SourceOption}
 		if !isLinux {
 			*warns = append(*warns, Warning{"Linux.DisplayBackend", "ignored: not running on linux"})
 		}
@@ -243,13 +243,13 @@ func resolveApp(env Environment, traits platform.Traits, cfg Config) (AppResolve
 		case !ok:
 			*warns = append(*warns, Warning{"Linux.DisplayBackend", fmt.Sprintf("invalid %s %q (want wayland or x11); using auto", envBackend, env.KiteBackend)})
 		case isLinux:
-			r.DisplayBackend = Setting[platform.LinuxDisplayBackend]{b, SourceEnv}
+			r.DisplayBackend = Setting[backend.LinuxDisplayBackend]{b, SourceEnv}
 		}
 	}
 
 	switch {
-	case cfg.Linux.WaylandDecoration != platform.LinuxDecorAuto:
-		r.WaylandDecoration = Setting[platform.LinuxWaylandDecoration]{cfg.Linux.WaylandDecoration, SourceOption}
+	case cfg.Linux.WaylandDecoration != backend.LinuxDecorAuto:
+		r.WaylandDecoration = Setting[backend.LinuxWaylandDecoration]{cfg.Linux.WaylandDecoration, SourceOption}
 		if !isLinux {
 			*warns = append(*warns, Warning{"Linux.WaylandDecoration", "ignored: not running on linux"})
 		}
@@ -259,40 +259,40 @@ func resolveApp(env Environment, traits platform.Traits, cfg Config) (AppResolve
 		case !ok:
 			*warns = append(*warns, Warning{"Linux.WaylandDecoration", fmt.Sprintf("invalid %s %q (want ssd, libdecor, builtin or none); using auto", envDecor, env.KiteWaylandDecor)})
 		case isLinux:
-			r.WaylandDecoration = Setting[platform.LinuxWaylandDecoration]{d, SourceEnv}
+			r.WaylandDecoration = Setting[backend.LinuxWaylandDecoration]{d, SourceEnv}
 		}
 	}
 
 	supported := supportedDrivers()
 	switch {
-	case cfg.Renderer.Driver != platform.GPUDriverAuto:
+	case cfg.Renderer.Driver != backend.GPUDriverAuto:
 		if !slices.Contains(supported, cfg.Renderer.Driver) {
 			return AppResolved{}, fmt.Errorf("gfx: Renderer.Driver %s is not available on %s (want one of %v)", cfg.Renderer.Driver, traits.ShortcutOS, supported)
 		}
-		r.Driver = Setting[platform.GPUDriver]{cfg.Renderer.Driver, SourceOption}
+		r.Driver = Setting[backend.GPUDriver]{cfg.Renderer.Driver, SourceOption}
 	case strings.TrimSpace(env.KiteDriver) != "":
 		d, ok := parseDriver(env.KiteDriver)
 		switch {
 		case !ok:
 			*warns = append(*warns, Warning{"Renderer.Driver", fmt.Sprintf("invalid %s %q; using auto", envDriver, env.KiteDriver)})
-		case d == platform.GPUDriverAuto:
+		case d == backend.GPUDriverAuto:
 		case !slices.Contains(supported, d):
 			*warns = append(*warns, Warning{"Renderer.Driver", fmt.Sprintf("%s %q is not available on %s (want one of %v); using auto", envDriver, env.KiteDriver, traits.ShortcutOS, supported)})
 		default:
-			r.Driver = Setting[platform.GPUDriver]{d, SourceEnv}
+			r.Driver = Setting[backend.GPUDriver]{d, SourceEnv}
 		}
 	}
 
 	switch {
-	case cfg.Renderer.Rasterizer != platform.RasterizerAuto:
-		r.Rasterizer = Setting[platform.Rasterizer]{cfg.Renderer.Rasterizer, SourceOption}
+	case cfg.Renderer.Rasterizer != backend.RasterizerAuto:
+		r.Rasterizer = Setting[backend.Rasterizer]{cfg.Renderer.Rasterizer, SourceOption}
 	case strings.TrimSpace(env.KiteRasterizer) != "":
 		rz, ok := parseRasterizer(env.KiteRasterizer)
 		switch {
 		case !ok:
 			*warns = append(*warns, Warning{"Renderer.Rasterizer", fmt.Sprintf("invalid %s %q (want native or go); using auto", envRasterizer, env.KiteRasterizer)})
-		case rz != platform.RasterizerAuto:
-			r.Rasterizer = Setting[platform.Rasterizer]{rz, SourceEnv}
+		case rz != backend.RasterizerAuto:
+			r.Rasterizer = Setting[backend.Rasterizer]{rz, SourceEnv}
 		}
 	}
 
@@ -327,15 +327,15 @@ func (r AppResolved) String() string {
 	return b.String()
 }
 
-func decorName(d platform.LinuxWaylandDecoration) string {
+func decorName(d backend.LinuxWaylandDecoration) string {
 	switch d {
-	case platform.LinuxDecorSSD:
+	case backend.LinuxDecorSSD:
 		return "ssd"
-	case platform.LinuxDecorLibdecor:
+	case backend.LinuxDecorLibdecor:
 		return "libdecor"
-	case platform.LinuxDecorBuiltin:
+	case backend.LinuxDecorBuiltin:
 		return "builtin"
-	case platform.LinuxDecorNone:
+	case backend.LinuxDecorNone:
 		return "none"
 	default:
 		return "auto"

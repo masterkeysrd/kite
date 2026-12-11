@@ -7,9 +7,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 )
 
@@ -190,18 +190,18 @@ func BenchmarkParseScale(b *testing.B) {
 func TestResolveWindowConfigAndAtoms(t *testing.T) {
 	tests := []struct {
 		name      string
-		opts      platform.WindowOptions
+		opts      backend.WindowOptions
 		wantCfg   windowConfig
 		wantAtoms []string
 	}{
 		{
 			name:    "default normal",
-			opts:    platform.DefaultWindowOptions(),
+			opts:    backend.DefaultWindowOptions(),
 			wantCfg: windowConfig{},
 		},
 		{
 			name: "normal frameless alwaysOnTop skipTaskbar",
-			opts: platform.WindowOptions{
+			opts: backend.WindowOptions{
 				Frameless:   true,
 				AlwaysOnTop: true,
 				SkipTaskbar: true,
@@ -215,7 +215,7 @@ func TestResolveWindowConfigAndAtoms(t *testing.T) {
 		},
 		{
 			name: "normal skipTaskbar only",
-			opts: platform.WindowOptions{SkipTaskbar: true},
+			opts: backend.WindowOptions{SkipTaskbar: true},
 			wantCfg: windowConfig{
 				skipTaskbar: true,
 			},
@@ -223,7 +223,7 @@ func TestResolveWindowConfigAndAtoms(t *testing.T) {
 		},
 		{
 			name: "normal alwaysOnTop only",
-			opts: platform.WindowOptions{AlwaysOnTop: true},
+			opts: backend.WindowOptions{AlwaysOnTop: true},
 			wantCfg: windowConfig{
 				alwaysOnTop: true,
 			},
@@ -231,8 +231,8 @@ func TestResolveWindowConfigAndAtoms(t *testing.T) {
 		},
 		{
 			name: "panel role implies frameless alwaysOnTop skipTaskbar",
-			opts: platform.WindowOptions{
-				Role: platform.WindowRolePanel,
+			opts: backend.WindowOptions{
+				Role: backend.WindowRolePanel,
 			},
 			wantCfg: windowConfig{
 				frameless:   true,
@@ -467,10 +467,10 @@ func TestWithStateAtom(t *testing.T) {
 }
 
 func TestResolveWindowConfigCustomTitleBar(t *testing.T) {
-	if cfg := resolveWindowConfig(platform.WindowOptions{}); cfg.frameless {
+	if cfg := resolveWindowConfig(backend.WindowOptions{}); cfg.frameless {
 		t.Error("default WindowOptions resolved frameless = true, want false")
 	}
-	if cfg := resolveWindowConfig(platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}); !cfg.frameless {
+	if cfg := resolveWindowConfig(backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom}); !cfg.frameless {
 		t.Error("TitleBarCustom resolved frameless = false, want true")
 	}
 }
@@ -478,20 +478,20 @@ func TestResolveWindowConfigCustomTitleBar(t *testing.T) {
 func TestX11MoveResizeDirection(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		edge    platform.ResizeEdge
+		edge    backend.ResizeEdge
 		wantDir uint32
 		wantOK  bool
 	}{
-		{"none is invalid", platform.ResizeEdgeNone, 0, false},
-		{"top-left corner", platform.ResizeEdgeTopLeft, 0, true},
-		{"top edge", platform.ResizeEdgeTop, 1, true},
-		{"top-right corner", platform.ResizeEdgeTopRight, 2, true},
-		{"right edge", platform.ResizeEdgeRight, 3, true},
-		{"bottom-right corner", platform.ResizeEdgeBottomRight, 4, true},
-		{"bottom edge", platform.ResizeEdgeBottom, 5, true},
-		{"bottom-left corner", platform.ResizeEdgeBottomLeft, 6, true},
-		{"left edge", platform.ResizeEdgeLeft, 7, true},
-		{"unknown edge is invalid", platform.ResizeEdge(99), 0, false},
+		{"none is invalid", backend.ResizeEdgeNone, 0, false},
+		{"top-left corner", backend.ResizeEdgeTopLeft, 0, true},
+		{"top edge", backend.ResizeEdgeTop, 1, true},
+		{"top-right corner", backend.ResizeEdgeTopRight, 2, true},
+		{"right edge", backend.ResizeEdgeRight, 3, true},
+		{"bottom-right corner", backend.ResizeEdgeBottomRight, 4, true},
+		{"bottom edge", backend.ResizeEdgeBottom, 5, true},
+		{"bottom-left corner", backend.ResizeEdgeBottomLeft, 6, true},
+		{"left edge", backend.ResizeEdgeLeft, 7, true},
+		{"unknown edge is invalid", backend.ResizeEdge(99), 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gotDir, gotOK := x11MoveResizeDirection(tc.edge)

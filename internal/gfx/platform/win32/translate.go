@@ -9,9 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 const (
@@ -444,10 +444,10 @@ const (
 // wantsCustomTitleBar reports whether a window opts into the custom
 // (content-into-titlebar) chrome. Frameless windows and floating panels keep
 // their existing presentation, so they never receive custom titlebar handling.
-func wantsCustomTitleBar(opts platform.WindowOptions) bool {
-	return opts.TitleBarStyle == platform.TitleBarCustom &&
+func wantsCustomTitleBar(opts backend.WindowOptions) bool {
+	return opts.TitleBarStyle == backend.TitleBarCustom &&
 		!opts.Frameless &&
-		opts.Role != platform.WindowRolePanel
+		opts.Role != backend.WindowRolePanel
 }
 
 // calcCustomTitleBarClientRect computes the client-area insets applied to
@@ -531,25 +531,25 @@ func hitTestCustomTitleBar(x, y, winW, winH, borderX, borderY int32, resizable, 
 	return htClient
 }
 
-// resizeEdgeToHitTest maps a Kite [platform.ResizeEdge] to its Win32 HT*
-// hit-test code, returning 0 for [platform.ResizeEdgeNone].
-func resizeEdgeToHitTest(edge platform.ResizeEdge) uint32 {
+// resizeEdgeToHitTest maps a Kite [backend.ResizeEdge] to its Win32 HT*
+// hit-test code, returning 0 for [backend.ResizeEdgeNone].
+func resizeEdgeToHitTest(edge backend.ResizeEdge) uint32 {
 	switch edge {
-	case platform.ResizeEdgeTop:
+	case backend.ResizeEdgeTop:
 		return htTop
-	case platform.ResizeEdgeBottom:
+	case backend.ResizeEdgeBottom:
 		return htBottom
-	case platform.ResizeEdgeLeft:
+	case backend.ResizeEdgeLeft:
 		return htLeft
-	case platform.ResizeEdgeRight:
+	case backend.ResizeEdgeRight:
 		return htRight
-	case platform.ResizeEdgeTopLeft:
+	case backend.ResizeEdgeTopLeft:
 		return htTopLeft
-	case platform.ResizeEdgeTopRight:
+	case backend.ResizeEdgeTopRight:
 		return htTopRight
-	case platform.ResizeEdgeBottomLeft:
+	case backend.ResizeEdgeBottomLeft:
 		return htBottomLeft
-	case platform.ResizeEdgeBottomRight:
+	case backend.ResizeEdgeBottomRight:
 		return htBottomRight
 	default:
 		return 0
@@ -565,14 +565,14 @@ const (
 )
 
 // controlHitCode maps a drawn window control kind to its Win32 HT* hit-test
-// code, returning 0 for [platform.ControlNone] and unknown kinds.
-func controlHitCode(kind platform.ControlKind) int32 {
+// code, returning 0 for [backend.ControlNone] and unknown kinds.
+func controlHitCode(kind backend.ControlKind) int32 {
 	switch kind {
-	case platform.ControlMinimize:
+	case backend.ControlMinimize:
 		return htMinButton
-	case platform.ControlMaximize:
+	case backend.ControlMaximize:
 		return htMaxButton
-	case platform.ControlClose:
+	case backend.ControlClose:
 		return htClose
 	default:
 		return 0
@@ -585,7 +585,7 @@ func controlHitCode(kind platform.ControlKind) int32 {
 // device pixels per logical point. It returns 0 when no control is hit, so
 // callers keep the code they had; Windows 11 shows the Snap Layouts flyout
 // when the code is HTMAXBUTTON.
-func hitTestControlRegions(x, y int32, scale float32, regions []platform.ControlRegion) int32 {
+func hitTestControlRegions(x, y int32, scale float32, regions []backend.ControlRegion) int32 {
 	if scale <= 0 {
 		scale = 1
 	}
@@ -694,13 +694,13 @@ func clampOpacity(opacity float32) float32 {
 // resolveCornerPreference maps a contract Windows corner preference override
 // onto the DWMWCP_* value for DWMWA_WINDOW_CORNER_PREFERENCE. WindowsCornerAuto
 // returns (0, false) so callers keep their existing default behavior.
-func resolveCornerPreference(pref platform.WindowsCornerPreference) (uint32, bool) {
+func resolveCornerPreference(pref backend.WindowsCornerPreference) (uint32, bool) {
 	switch pref {
-	case platform.WindowsCornerRound:
+	case backend.WindowsCornerRound:
 		return 2, true // DWMWCP_ROUND
-	case platform.WindowsCornerRoundSmall:
+	case backend.WindowsCornerRoundSmall:
 		return 3, true // DWMWCP_ROUNDSMALL
-	case platform.WindowsCornerDoNotRound:
+	case backend.WindowsCornerDoNotRound:
 		return 1, true // DWMWCP_DONOTROUND
 	default:
 		return 0, false
@@ -709,8 +709,8 @@ func resolveCornerPreference(pref platform.WindowsCornerPreference) (uint32, boo
 
 // windowStylesForOptions computes Win32 WS_* and WS_EX_* flags from WindowOptions,
 // handling normal windows, floating utility panels, AlwaysOnTop, and SkipTaskbar.
-func windowStylesForOptions(opts platform.WindowOptions) (style, exStyle uint32) {
-	if opts.Role == platform.WindowRolePanel {
+func windowStylesForOptions(opts backend.WindowOptions) (style, exStyle uint32) {
+	if opts.Role == backend.WindowRolePanel {
 		style = wsPopup | wsClipSiblings | wsClipChildren
 		exStyle = wsExToolWindow | wsExTopMost
 		if opts.NonActivating {

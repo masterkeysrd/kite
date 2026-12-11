@@ -13,11 +13,11 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -475,7 +475,7 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 	if got := win.State().AppMenu; got != gfx.PresentManaged {
 		t.Fatalf("AppMenu without a host = %v, want Managed", got)
 	}
-	if win.Engine().Caps().Has(platform.CapAppMenu) {
+	if win.Engine().Caps().Has(backend.CapAppMenu) {
 		t.Fatal("CapAppMenu set although no host is present")
 	}
 	before := appMenuChanges()
@@ -483,7 +483,7 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 	native.SetAppMenuHost(true)
 	waitUntil(t, func() bool { return win.State().AppMenu == gfx.PresentNative },
 		"the app menu to move to the OS once a host appears")
-	if !win.Engine().Caps().Has(platform.CapAppMenu) {
+	if !win.Engine().Caps().Has(backend.CapAppMenu) {
 		t.Error("CapAppMenu not set after the host appeared")
 	}
 	waitUntil(t, func() bool { return !native.AppMenu().IsEmpty() },
@@ -498,7 +498,7 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 	native.SetAppMenuHost(false)
 	waitUntil(t, func() bool { return win.State().AppMenu == gfx.PresentManaged },
 		"the app menu to return to the window once the host disappears")
-	if win.Engine().Caps().Has(platform.CapAppMenu) {
+	if win.Engine().Caps().Has(backend.CapAppMenu) {
 		t.Error("CapAppMenu still set after the host disappeared")
 	}
 	waitUntil(t, func() bool { return native.AppMenu().IsEmpty() },

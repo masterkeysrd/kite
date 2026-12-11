@@ -6,13 +6,13 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-// controlsTestWindow implements the minimal platform.Window surface plus
-// [platform.WindowControlsTarget] so window-control wiring can be exercised.
+// controlsTestWindow implements the minimal backend.Window surface plus
+// [backend.WindowControlsTarget] so window-control wiring can be exercised.
 type controlsTestWindow struct {
 	closed      atomic.Bool
 	closedCalls int
@@ -20,8 +20,8 @@ type controlsTestWindow struct {
 }
 
 var (
-	_ platform.Window               = (*controlsTestWindow)(nil)
-	_ platform.WindowControlsTarget = (*controlsTestWindow)(nil)
+	_ backend.Window               = (*controlsTestWindow)(nil)
+	_ backend.WindowControlsTarget = (*controlsTestWindow)(nil)
 )
 
 func newControlsTestWindow() *controlsTestWindow {
@@ -37,7 +37,7 @@ func (w *controlsTestWindow) SetCursor(style.CursorShape) {}
 func (w *controlsTestWindow) ColorScheme() event.ColorScheme {
 	return event.ColorSchemeLight
 }
-func (w *controlsTestWindow) Run(platform.Handler) error { return nil }
+func (w *controlsTestWindow) Run(backend.Handler) error { return nil }
 func (w *controlsTestWindow) Wake() {
 	select {
 	case w.wakeCh <- struct{}{}:
@@ -49,17 +49,17 @@ func (w *controlsTestWindow) Close() {
 	w.closedCalls++
 	w.Wake()
 }
-func (w *controlsTestWindow) Show()                           {}
-func (w *controlsTestWindow) Hide()                           {}
-func (w *controlsTestWindow) Visible() bool                   { return true }
-func (w *controlsTestWindow) SetSize(float32, float32)        {}
-func (w *controlsTestWindow) StartDrag()                      {}
-func (w *controlsTestWindow) StartResize(platform.ResizeEdge) {}
-func (w *controlsTestWindow) Minimize()                       {}
-func (w *controlsTestWindow) ToggleMaximize()                 {}
-func (w *controlsTestWindow) Maximized() bool                 { return false }
-func (w *controlsTestWindow) ControlsOnLeft() bool            { return false }
-func (w *controlsTestWindow) SafeInset() geom.Edges           { return geom.Edges{} }
+func (w *controlsTestWindow) Show()                          {}
+func (w *controlsTestWindow) Hide()                          {}
+func (w *controlsTestWindow) Visible() bool                  { return true }
+func (w *controlsTestWindow) SetSize(float32, float32)       {}
+func (w *controlsTestWindow) StartDrag()                     {}
+func (w *controlsTestWindow) StartResize(backend.ResizeEdge) {}
+func (w *controlsTestWindow) Minimize()                      {}
+func (w *controlsTestWindow) ToggleMaximize()                {}
+func (w *controlsTestWindow) Maximized() bool                { return false }
+func (w *controlsTestWindow) ControlsOnLeft() bool           { return false }
+func (w *controlsTestWindow) SafeInset() geom.Edges          { return geom.Edges{} }
 
 // TestWireWindowControlsTargetsHonorsCloseRequest verifies the caption close
 // button path routes through the window's close-request handler: when the

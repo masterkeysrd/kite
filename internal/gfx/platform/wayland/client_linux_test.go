@@ -11,7 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestABILayouts(t *testing.T) {
@@ -76,7 +76,7 @@ func TestLibdecorActivation(t *testing.T) {
 		t.Skip("no WAYLAND_DISPLAY available")
 	}
 
-	win, err := OpenWindow(platform.WindowOptions{
+	win, err := OpenWindow(backend.WindowOptions{
 		Title:     "libdecor-smoke",
 		Width:     320,
 		Height:    200,
@@ -121,7 +121,7 @@ func TestLibdecorActivation(t *testing.T) {
 
 	var frames int
 	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(platform.Handler{
+	if err := w.Run(backend.Handler{
 		OnFrame: func() { frames++ },
 	}); err != nil {
 		w.Close()
@@ -133,7 +133,7 @@ func TestLibdecorActivation(t *testing.T) {
 	}
 
 	// Frameless windows must bypass libdecor and use raw xdg-shell.
-	framelessWin, err := OpenWindow(platform.WindowOptions{
+	framelessWin, err := OpenWindow(backend.WindowOptions{
 		Title:     "frameless-smoke",
 		Width:     240,
 		Height:    160,
@@ -160,12 +160,12 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 	}
 	// Point libdecor at an empty plugin directory so libdecor-0 loads its built-in dummy
 	// plugin (same behavior as Ubuntu when libdecor-0-plugin-1-gtk/cairo is absent).
-	win, err := OpenWindow(platform.WindowOptions{
+	win, err := OpenWindow(backend.WindowOptions{
 		Title:     "dummy-fallback-smoke",
 		Width:     320,
 		Height:    200,
 		Resizable: true,
-		Env:       platform.Environment{LibdecorPluginDir: t.TempDir()},
+		Env:       backend.Environment{LibdecorPluginDir: t.TempDir()},
 	})
 	if err != nil {
 		t.Fatalf("OpenWindow: %v", err)
@@ -191,7 +191,7 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 
 	var frames int
 	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(platform.Handler{
+	if err := w.Run(backend.Handler{
 		OnFrame: func() { frames++ },
 	}); err != nil {
 		t.Fatalf("w.Run: %v", err)
@@ -206,12 +206,12 @@ func TestBuiltinCSDActivation(t *testing.T) {
 		t.Skip("no WAYLAND_DISPLAY available")
 	}
 
-	win, err := OpenWindow(platform.WindowOptions{
+	win, err := OpenWindow(backend.WindowOptions{
 		Title:     "builtin-csd-smoke",
 		Width:     320,
 		Height:    200,
 		Resizable: true,
-		Linux:     platform.LinuxWindowConfig{WaylandDecoration: platform.LinuxDecorBuiltin},
+		Linux:     backend.LinuxWindowConfig{WaylandDecoration: backend.LinuxDecorBuiltin},
 	})
 	if err != nil {
 		t.Fatalf("OpenWindow: %v", err)
@@ -256,7 +256,7 @@ func TestBuiltinCSDActivation(t *testing.T) {
 
 	var frames int
 	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(platform.Handler{
+	if err := w.Run(backend.Handler{
 		OnFrame: func() { frames++ },
 	}); err != nil {
 		w.Close()
@@ -365,7 +365,7 @@ func TestTransparentSurfaceFlags(t *testing.T) {
 	}
 
 	w = base()
-	w.titleBarStyle = platform.TitleBarCustom
+	w.titleBarStyle = backend.TitleBarCustom
 	if !w.TransparentSurface() {
 		t.Error("custom titlebar must request a transparent surface")
 	}
@@ -376,7 +376,7 @@ func TestTransparentSurfaceFlags(t *testing.T) {
 		t.Error("active backdrop must request a transparent surface")
 	}
 
-	w = &Window{ownsDisplay: false, role: platform.WindowRolePanel, opacity: 1}
+	w = &Window{ownsDisplay: false, role: backend.WindowRolePanel, opacity: 1}
 	if !w.TransparentSurface() {
 		t.Error("child panel popups must request a transparent surface")
 	}
@@ -415,7 +415,7 @@ func TestSetOpacityClamps(t *testing.T) {
 }
 
 func TestBackdropModeSuppression(t *testing.T) {
-	suppressed := &Window{opacity: 1, linuxCfg: platform.LinuxWindowConfig{BackdropMode: platform.LinuxBackdropNone}}
+	suppressed := &Window{opacity: 1, linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropNone}}
 	if suppressed.SetBackdrop(theme.BackdropWindow) {
 		t.Error("LinuxBackdropNone must suppress the native blur backdrop")
 	}
@@ -426,7 +426,7 @@ func TestBackdropModeSuppression(t *testing.T) {
 		t.Errorf("stored backdrop = %v, want BackdropNone under LinuxBackdropNone", suppressed.backdrop)
 	}
 
-	allowed := &Window{opacity: 1, linuxCfg: platform.LinuxWindowConfig{BackdropMode: platform.LinuxBackdropBlur}}
+	allowed := &Window{opacity: 1, linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropBlur}}
 	if allowed.SetBackdrop(theme.BackdropWindow) {
 		t.Error("blur backdrop cannot activate without compositor blur objects")
 	}

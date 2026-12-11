@@ -5,7 +5,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // ItemState is the bitmask of states a menu row can be in.
@@ -33,7 +33,7 @@ func (s ItemState) Has(f ItemState) bool { return s&f == f }
 // the resolved theme of the surface showing the menu.
 type Env struct {
 	Document       dom.Document
-	Traits         platform.Traits
+	Traits         backend.Traits
 	Theme          theme.Theme
 	BackdropActive bool
 	// Viewport is the size of the surface hosting Document.

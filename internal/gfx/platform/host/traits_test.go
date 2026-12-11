@@ -3,62 +3,62 @@ package host
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestTraitsForLinuxDesktop(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		desktop string
-		want    platform.Traits
+		want    backend.Traits
 	}{
 		{
 			name:    "KDE Plasma",
 			desktop: "KDE",
-			want: platform.Traits{
+			want: backend.Traits{
 				ShortcutOS:     "linux",
-				TitleBarChrome: platform.TitleBarChromeKDE,
-				MenuOverlay:    platform.MenuOverlayKDE,
+				TitleBarChrome: backend.TitleBarChromeKDE,
+				MenuOverlay:    backend.MenuOverlayKDE,
 				MenuBarAltKeys: true,
 			},
 		},
 		{
 			name:    "KDE Plasma colons",
 			desktop: "KDEPlasma",
-			want: platform.Traits{
+			want: backend.Traits{
 				ShortcutOS:     "linux",
-				TitleBarChrome: platform.TitleBarChromeKDE,
-				MenuOverlay:    platform.MenuOverlayKDE,
+				TitleBarChrome: backend.TitleBarChromeKDE,
+				MenuOverlay:    backend.MenuOverlayKDE,
 				MenuBarAltKeys: true,
 			},
 		},
 		{
 			name:    "GNOME",
 			desktop: "ubuntu:GNOME",
-			want: platform.Traits{
+			want: backend.Traits{
 				ShortcutOS:     "linux",
-				TitleBarChrome: platform.TitleBarChromeGNOME,
-				MenuOverlay:    platform.MenuOverlayGNOME,
+				TitleBarChrome: backend.TitleBarChromeGNOME,
+				MenuOverlay:    backend.MenuOverlayGNOME,
 				MenuBarAltKeys: true,
 			},
 		},
 		{
 			name:    "plain GNOME",
 			desktop: "GNOME",
-			want: platform.Traits{
+			want: backend.Traits{
 				ShortcutOS:     "linux",
-				TitleBarChrome: platform.TitleBarChromeGNOME,
-				MenuOverlay:    platform.MenuOverlayGNOME,
+				TitleBarChrome: backend.TitleBarChromeGNOME,
+				MenuOverlay:    backend.MenuOverlayGNOME,
 				MenuBarAltKeys: true,
 			},
 		},
 		{
 			name:    "empty desktop falls back to GNOME",
 			desktop: "",
-			want: platform.Traits{
+			want: backend.Traits{
 				ShortcutOS:     "linux",
-				TitleBarChrome: platform.TitleBarChromeGNOME,
-				MenuOverlay:    platform.MenuOverlayGNOME,
+				TitleBarChrome: backend.TitleBarChromeGNOME,
+				MenuOverlay:    backend.MenuOverlayGNOME,
 				MenuBarAltKeys: true,
 			},
 		},
@@ -74,19 +74,19 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 func TestTraitsPerOSConventionSets(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		got  platform.Traits
-		want platform.Traits
+		got  backend.Traits
+		want backend.Traits
 	}{
 		{
 			name: "darwin",
 			got:  traitsForDarwin(),
-			want: platform.Traits{
+			want: backend.Traits{
 				ShortcutOS:            "darwin",
-				TitleBarChrome:        platform.TitleBarChromeMacOS,
-				MenuOverlay:           platform.MenuOverlayMacOS,
+				TitleBarChrome:        backend.TitleBarChromeMacOS,
+				MenuOverlay:           backend.MenuOverlayMacOS,
 				AppMenuHostedByOS:     true,
 				TranslucentToolbarInk: true,
-				TitleBarRightClick:    platform.TitleBarRightClickNone,
+				TitleBarRightClick:    backend.TitleBarRightClickNone,
 
 				PrefersNativeContextMenus: true,
 			},
@@ -94,10 +94,10 @@ func TestTraitsPerOSConventionSets(t *testing.T) {
 		{
 			name: "windows",
 			got:  traitsForWindows(),
-			want: platform.Traits{
+			want: backend.Traits{
 				ShortcutOS:                "windows",
-				TitleBarChrome:            platform.TitleBarChromeWindows,
-				MenuOverlay:               platform.MenuOverlayWindows,
+				TitleBarChrome:            backend.TitleBarChromeWindows,
+				MenuOverlay:               backend.MenuOverlayWindows,
 				RendersTrayMenusInApp:     true,
 				DrawsPopupShadowsInClient: true,
 				MenuBarAltKeys:            true,
@@ -106,12 +106,12 @@ func TestTraitsPerOSConventionSets(t *testing.T) {
 		{
 			name: "js",
 			got:  traitsForJS(),
-			want: platform.Traits{ShortcutOS: "js"},
+			want: backend.Traits{ShortcutOS: "js"},
 		},
 		{
 			name: "unknown",
 			got:  traitsForUnknown(),
-			want: platform.Traits{ShortcutOS: "unknown"},
+			want: backend.Traits{ShortcutOS: "unknown"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

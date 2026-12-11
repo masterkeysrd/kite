@@ -70,7 +70,8 @@ Each line is a hard rule. Where a test enforces it, the test is named.
   mutex- or atomic-guarded. Never assume `MarkDirty` runs on the main thread.
 - GFX: only `internal/gfx/platform/host` reads environment variables
   (`TestOnlyHostReadsProcessEnvironment`); shared GFX code never branches on `runtime.GOOS`
-  (`TestSharedGfxCodeAvoidsRuntimeGOOS`); `internal/gfx/engine` imports no host or backend.
+  (`TestSharedGfxCodeAvoidsRuntimeGOOS`); `internal/gfx/engine` imports the `gfx/backend` contract
+  but no host or backend implementation.
 - Hot structs have size budgets (`TestHotStructSizeBudgets` in `term/style`, `gfx/style`,
   `term/backend`, `internal/gpu`).
 

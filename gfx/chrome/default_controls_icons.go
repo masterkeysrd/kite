@@ -4,7 +4,7 @@ import (
 	"image"
 	"sync"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -33,7 +33,7 @@ func (c captionIcons) of(kind ControlKind) *image.NRGBA {
 
 var (
 	captionIconsOnce sync.Once
-	captionIconsSet  map[platform.TitleBarChrome]captionIcons
+	captionIconsSet  map[backend.TitleBarChrome]captionIcons
 )
 
 func seg(ax, ay, bx, by float64) shell.StrokeSeg {
@@ -42,18 +42,18 @@ func seg(ax, ay, bx, by float64) shell.StrokeSeg {
 
 // iconsFor returns the glyphs of a caption look. Looks without glyphs of their
 // own use the GNOME ones.
-func iconsFor(chrome platform.TitleBarChrome) captionIcons {
+func iconsFor(chrome backend.TitleBarChrome) captionIcons {
 	captionIconsOnce.Do(buildCaptionIcons)
 	if icons, ok := captionIconsSet[chrome]; ok {
 		return icons
 	}
-	return captionIconsSet[platform.TitleBarChromeGNOME]
+	return captionIconsSet[backend.TitleBarChromeGNOME]
 }
 
 func buildCaptionIcons() {
-	captionIconsSet = map[platform.TitleBarChrome]captionIcons{
+	captionIconsSet = map[backend.TitleBarChrome]captionIcons{
 		// Windows 11 Fluent: 20x20 at 2x is 10x10 points with a 1pt stroke.
-		platform.TitleBarChromeWindows: {
+		backend.TitleBarChromeWindows: {
 			minimize: shell.RasterizeStroke(20, 1.0,
 				seg(2, 10, 18, 10),
 			),
@@ -70,7 +70,7 @@ func buildCaptionIcons() {
 			size: 10,
 		},
 		// KDE Breeze: 32x32 at 2x is 16x16 points with chevron glyphs.
-		platform.TitleBarChromeKDE: {
+		backend.TitleBarChromeKDE: {
 			minimize: shell.RasterizeStroke(32, 1.4,
 				seg(7, 12, 16, 21), seg(16, 21, 25, 12),
 			),
@@ -86,7 +86,7 @@ func buildCaptionIcons() {
 			size: 16,
 		},
 		// GNOME Adwaita: 32x32 at 2x is 16x16 points with a 1.5pt stroke.
-		platform.TitleBarChromeGNOME: {
+		backend.TitleBarChromeGNOME: {
 			minimize: shell.RasterizeStroke(32, 1.5,
 				seg(8, 21, 24, 21),
 			),

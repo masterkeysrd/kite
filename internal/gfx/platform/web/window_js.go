@@ -10,9 +10,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	input "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu/webgl"
 )
 
@@ -29,7 +29,7 @@ type Window struct {
 	transparent        bool
 	opacity            float32
 	handle             uintptr
-	handler            platform.Handler
+	handler            backend.Handler
 	done               chan struct{}
 	cleanup            []func()
 	frame              js.Func
@@ -48,14 +48,14 @@ type Window struct {
 }
 
 var (
-	_ platform.Window                   = (*Window)(nil)
-	_ platform.ThemeTarget              = (*Window)(nil)
-	_ platform.BackdropTarget           = (*Window)(nil)
-	_ platform.TransparentSurfaceTarget = (*Window)(nil)
-	_ platform.OpacityTarget            = (*Window)(nil)
+	_ backend.Window                   = (*Window)(nil)
+	_ backend.ThemeTarget              = (*Window)(nil)
+	_ backend.BackdropTarget           = (*Window)(nil)
+	_ backend.TransparentSurfaceTarget = (*Window)(nil)
+	_ backend.OpacityTarget            = (*Window)(nil)
 )
 
-func OpenWindow(opts platform.WindowOptions) (*Window, error) {
+func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 	browser := js.Global().Get("window")
 	doc := js.Global().Get("document")
 	if !browser.Truthy() || !doc.Truthy() || !doc.Get("body").Truthy() {
@@ -390,7 +390,7 @@ func (w *Window) Wake() {
 	w.frameID = w.browser.Call("requestAnimationFrame", w.frame).Int()
 }
 
-func (w *Window) Run(handler platform.Handler) error {
+func (w *Window) Run(handler backend.Handler) error {
 	w.handler = handler
 	w.Wake()
 	<-w.done
@@ -410,7 +410,7 @@ func (w *Window) Close() {
 		cleanup()
 	}
 	w.cleanup = nil
-	w.handler = platform.Handler{}
+	w.handler = backend.Handler{}
 	webgl.UnregisterCanvas(w.handle)
 	close(w.done)
 }

@@ -13,11 +13,11 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
@@ -36,17 +36,17 @@ const (
 // resources for new popup engines and the way to open a drawing surface and
 // sync the theme for a new popup window.
 type Services interface {
-	Traits() platform.Traits
+	Traits() backend.Traits
 	Fonts() *text.FontRegistry
 	Atlas() *gpu.Atlas
-	OpenSurface(win platform.Window) (gpu.Driver, gpu.Surface, error)
-	SyncTheme(win platform.Window, eng *engine.Engine, surf gpu.Surface)
+	OpenSurface(win backend.Window) (gpu.Driver, gpu.Surface, error)
+	SyncTheme(win backend.Window, eng *engine.Engine, surf gpu.Surface)
 }
 
 // popupLevel is one reusable OS popup window with its own engine.
 type popupLevel struct {
 	depth   int
-	win     platform.Window
+	win     backend.Window
 	surf    gpu.Surface
 	eng     *engine.Engine
 	focused atomic.Bool
@@ -67,12 +67,12 @@ const (
 // host only provides the surfaces.
 type Host struct {
 	svc  Services
-	pApp platform.App
+	pApp backend.App
 
 	mu          sync.Mutex
 	levels      []*popupLevel
 	trayLevels  []*popupLevel
-	childLevels map[platform.Window][]*popupLevel
+	childLevels map[backend.Window][]*popupLevel
 	stack       *shell.Stack
 	parentEng   *engine.Engine
 	onDismiss   func()
@@ -82,18 +82,18 @@ type Host struct {
 }
 
 // New returns a Host that opens its popup windows on pApp.
-func New(svc Services, pApp platform.App) *Host {
+func New(svc Services, pApp backend.App) *Host {
 	return &Host{
 		svc:         svc,
 		pApp:        pApp,
-		childLevels: make(map[platform.Window][]*popupLevel),
+		childLevels: make(map[backend.Window][]*popupLevel),
 	}
 }
 
 // Show opens m as a context menu of parentWin at (x, y) and reports whether
 // it was presented in popup windows.
 func (h *Host) Show(
-	parentWin platform.Window,
+	parentWin backend.Window,
 	parentEng *engine.Engine,
 	m menu.Menu,
 	x, y float32,
@@ -103,9 +103,9 @@ func (h *Host) Show(
 		return false
 	}
 	var kind popupKind
-	if _, ok := parentWin.(platform.ScreenCoordsTarget); ok {
+	if _, ok := parentWin.(backend.ScreenCoordsTarget); ok {
 		kind = popupScreen
-	} else if parentEng.Caps().Has(platform.CapChildPopups) {
+	} else if parentEng.Caps().Has(backend.CapChildPopups) {
 		kind = popupChild
 	} else {
 		return false
@@ -255,7 +255,7 @@ func (h *Host) dismissLevel(depth int) {
 type popupPresenter struct {
 	h             *Host
 	kind          popupKind
-	parentWin     platform.Window
+	parentWin     backend.Window
 	parentEng     *engine.Engine
 	trayAnchor    geom.Rect
 	hasTrayAnchor bool
@@ -303,7 +303,7 @@ func (p *popupPresenter) Reveal(depth int) {
 	p.h.blurSeq++
 	p.h.mu.Unlock()
 	lvl.focused.Store(true)
-	if pt, ok := lvl.win.(platform.PanelTarget); ok {
+	if pt, ok := lvl.win.(backend.PanelTarget); ok {
 		pt.Show()
 	}
 }
@@ -339,7 +339,7 @@ func (s *popupSurface) Env() shell.Env {
 
 func (s *popupSurface) ClientShadow() bool { return usesClientShadowFrame(s.lvl) }
 
-func (s *popupSurface) anchorWindow() platform.Window {
+func (s *popupSurface) anchorWindow() backend.Window {
 	if s.depth == 0 {
 		return s.p.parentWin
 	}
@@ -394,7 +394,7 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 	if !ok {
 		return false
 	}
-	if pt, ok := lvl.win.(platform.PanelTarget); ok {
+	if pt, ok := lvl.win.(backend.PanelTarget); ok {
 		pt.SetSize(winW, winH)
 	}
 	eng.Resize(winW, winH, scale)
@@ -410,7 +410,7 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 // compositor's configure ack precedes the first attach and commit.
 func (s *popupSurface) showChild(anchor geom.Rect, w, h, scale float32) bool {
 	lvl := s.lvl
-	cpw, ok := lvl.win.(platform.ChildPopupWindow)
+	cpw, ok := lvl.win.(backend.ChildPopupWindow)
 	if !ok {
 		return false
 	}
@@ -439,7 +439,7 @@ func (s *popupSurface) screenPoint(
 	if s.p.kind == popupTray && s.depth == 0 {
 		return geom.Point{}, true
 	}
-	sc, ok := s.anchorWindow().(platform.ScreenCoordsTarget)
+	sc, ok := s.anchorWindow().(backend.ScreenCoordsTarget)
 	if !ok {
 		return geom.Point{}, false
 	}
@@ -454,14 +454,14 @@ func (s *popupSurface) screenPoint(
 func (s *popupSurface) present(at geom.Point) {
 	win := s.lvl.win
 	if s.p.kind == popupTray && s.depth == 0 {
-		if pt, ok := win.(platform.PanelTarget); ok {
+		if pt, ok := win.(backend.PanelTarget); ok {
 			pt.ShowAnchored(s.p.trayAnchor, s.p.hasTrayAnchor)
 		}
 		return
 	}
-	if sc, ok := win.(platform.ScreenCoordsTarget); ok {
+	if sc, ok := win.(backend.ScreenCoordsTarget); ok {
 		sc.ShowAtScreen(at)
-	} else if pt, ok := win.(platform.PanelTarget); ok {
+	} else if pt, ok := win.(backend.PanelTarget); ok {
 		pt.ShowAnchored(geom.Rect{Origin: at}, true)
 	}
 }
@@ -472,7 +472,7 @@ func (s *popupSurface) Hide() {
 		return
 	}
 	lvl.focused.Store(false)
-	if pt, ok := lvl.win.(platform.PanelTarget); ok {
+	if pt, ok := lvl.win.(backend.PanelTarget); ok {
 		pt.Hide()
 	}
 	lvl.eng.SetVisible(false)
@@ -564,12 +564,12 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		Hidden:                true,
 		AutoHeight:            true,
 	})
-	winOpts := platform.WindowOptions{
+	winOpts := backend.WindowOptions{
 		Title:                 "Kite Menu",
 		Width:                 popupDefaultWidth,
 		Height:                popupDefaultHeight,
 		Frameless:             true,
-		Role:                  platform.WindowRolePanel,
+		Role:                  backend.WindowRolePanel,
 		Hidden:                true,
 		AlwaysOnTop:           true,
 		SkipTaskbar:           true,
@@ -586,8 +586,8 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 	}
 
 	lvl := &popupLevel{depth: depth, eng: eng}
-	var win platform.Window
-	handler := platform.Handler{
+	var win backend.Window
+	handler := backend.Handler{
 		OnInput:  eng.HandleInput,
 		OnResize: eng.Resize,
 		OnFocusChange: func(focused bool) {
@@ -612,14 +612,14 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		},
 		OnFrame: func() {
 			if eng.IsClosed() {
-				if fs, ok := win.(platform.FrameSyncTarget); ok {
+				if fs, ok := win.(backend.FrameSyncTarget); ok {
 					fs.EndFrame(false)
 				}
 				return
 			}
 			before := engine.PresentCount(eng)
 			eng.StepFrame()
-			if fs, ok := win.(platform.FrameSyncTarget); ok {
+			if fs, ok := win.(backend.FrameSyncTarget); ok {
 				fs.EndFrame(engine.PresentCount(eng) != before)
 			}
 			if win != nil {
@@ -630,7 +630,7 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 
 	var err error
 	if p.kind == popupChild {
-		cpt, ok := p.parentWin.(platform.ChildPopupTarget)
+		cpt, ok := p.parentWin.(backend.ChildPopupTarget)
 		if !ok {
 			eng.Close()
 			return nil, errors.New("gfx: parent window does not support child popups")
@@ -655,7 +655,7 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 	h.svc.SyncTheme(win, eng, surf)
 	eng.Resize(w, ht, scale)
 	lvl.win = win
-	lvl.eng.SetCaps(platform.CapsOf(win))
+	lvl.eng.SetCaps(backend.CapsOf(win))
 	lvl.surf = surf
 	return lvl, nil
 }
@@ -741,7 +741,7 @@ func syncPopupLevelTheme(lvl *popupLevel, parentEng *engine.Engine) {
 			lvl.eng.SetColorSchemePreference(parentTheme.Preference)
 		}
 		if !lvl.eng.Theme().Equal(parentTheme) {
-			if !lvl.eng.Caps().Has(platform.CapTheme) {
+			if !lvl.eng.Caps().Has(backend.CapTheme) {
 				lvl.eng.SetTheme(parentTheme)
 			} else {
 				cur := lvl.eng.Theme()

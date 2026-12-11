@@ -13,10 +13,10 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/kitex"
@@ -206,7 +206,7 @@ type mockScreenCoordsWindow struct {
 	shownAt      []geom.Point
 }
 
-var _ platform.ScreenCoordsTarget = (*mockScreenCoordsWindow)(nil)
+var _ backend.ScreenCoordsTarget = (*mockScreenCoordsWindow)(nil)
 
 func (w *mockScreenCoordsWindow) ClientToScreen(x, y float32) (geom.Point, bool) {
 	return geom.Point{X: w.screenOrigin.X + x, Y: w.screenOrigin.Y + y}, true
@@ -219,7 +219,7 @@ func (w *mockScreenCoordsWindow) ShowAtScreen(pos geom.Point) {
 	w.Show()
 }
 
-func (a *mockScreenCoordsApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *mockScreenCoordsApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	raw, err := a.mockPlatformApp.OpenWindow(opts, handler)
 	if err != nil {
 		return nil, err
@@ -243,7 +243,7 @@ type nonActivatingScreenWindow struct {
 func (w *nonActivatingScreenWindow) ShowContextMenu(m menu.Menu, x, y float32) bool { return false }
 func (w *nonActivatingScreenWindow) ShowWindowMenu(x, y float32) bool               { return false }
 
-func (a *nonActivatingScreenApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *nonActivatingScreenApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	raw, err := a.mockPlatformApp.OpenWindow(opts, handler)
 	if err != nil {
 		return nil, err
@@ -311,7 +311,7 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 	if !popupWin.opts.NonActivating {
 		t.Fatal("expected floating popup window options to set NonActivating")
 	}
-	if popupWin.opts.Role != platform.WindowRolePanel {
+	if popupWin.opts.Role != backend.WindowRolePanel {
 		t.Fatalf("popup role = %v, want WindowRolePanel", popupWin.opts.Role)
 	}
 
@@ -489,7 +489,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	popupWin := baseApp.windows[1]
 	baseApp.mu.Unlock()
 
-	if popupWin.opts.Role != platform.WindowRolePanel {
+	if popupWin.opts.Role != backend.WindowRolePanel {
 		t.Fatalf("popup role = %v, want WindowRolePanel", popupWin.opts.Role)
 	}
 	pw, ph, _ := popupWin.Size()
@@ -567,9 +567,9 @@ type mockWaylandWindow struct {
 // Note: mockWaylandWindow intentionally omits ContextMenuTarget and ScreenCoordsTarget,
 // matching real Wayland windows.
 var (
-	_ platform.Window           = (*mockWaylandWindow)(nil)
-	_ platform.PanelTarget      = (*mockWaylandWindow)(nil)
-	_ platform.ChildPopupTarget = (*mockWaylandWindow)(nil)
+	_ backend.Window           = (*mockWaylandWindow)(nil)
+	_ backend.PanelTarget      = (*mockWaylandWindow)(nil)
+	_ backend.ChildPopupTarget = (*mockWaylandWindow)(nil)
 )
 
 func (w *mockWaylandWindow) SurfaceHandle() uintptr            { return w.base.SurfaceHandle() }
@@ -578,7 +578,7 @@ func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle
 func (w *mockWaylandWindow) SetCursor(c style.CursorShape)     { w.base.SetCursor(c) }
 func (w *mockWaylandWindow) ColorScheme() event.ColorScheme    { return w.base.ColorScheme() }
 func (w *mockWaylandWindow) Wake()                             { w.base.Wake() }
-func (w *mockWaylandWindow) Run(h platform.Handler) error      { return w.base.Run(h) }
+func (w *mockWaylandWindow) Run(h backend.Handler) error       { return w.base.Run(h) }
 func (w *mockWaylandWindow) Show()                             { w.base.Show() }
 func (w *mockWaylandWindow) Hide()                             { w.base.Hide() }
 func (w *mockWaylandWindow) Visible() bool                     { return w.base.Visible() }
@@ -595,7 +595,7 @@ func (w *mockWaylandWindow) Close() {
 	w.base.Close()
 }
 
-func (w *mockWaylandWindow) OpenChildPopup(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (w *mockWaylandWindow) OpenChildPopup(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	base := &mockPlatformWindow{
 		opts:    opts,
 		handler: handler,
@@ -631,19 +631,19 @@ type mockWaylandPopup struct {
 	label        string
 
 	relMu     sync.Mutex
-	parent    platform.Window
+	parent    backend.Window
 	anchor    geom.Rect
 	grab      bool
 	showCalls int
 }
 
 var (
-	_ platform.Window           = (*mockWaylandPopup)(nil)
-	_ platform.PanelTarget      = (*mockWaylandPopup)(nil)
-	_ platform.ChildPopupWindow = (*mockWaylandPopup)(nil)
+	_ backend.Window           = (*mockWaylandPopup)(nil)
+	_ backend.PanelTarget      = (*mockWaylandPopup)(nil)
+	_ backend.ChildPopupWindow = (*mockWaylandPopup)(nil)
 )
 
-func (p *mockWaylandPopup) ShowRelativeToParent(parent platform.Window, anchor geom.Rect, width, height float32, grab bool) bool {
+func (p *mockWaylandPopup) ShowRelativeToParent(parent backend.Window, anchor geom.Rect, width, height float32, grab bool) bool {
 	p.relMu.Lock()
 	p.parent = parent
 	p.anchor = anchor
@@ -674,7 +674,7 @@ type mockWaylandApp struct {
 	mainWin      *mockWaylandWindow
 }
 
-func (a *mockWaylandApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *mockWaylandApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	w, err := a.mockPlatformApp.OpenWindow(opts, handler)
 	if err != nil {
 		return nil, err
@@ -940,7 +940,7 @@ type trackingPlatformApp struct {
 	evMu   *sync.Mutex
 }
 
-func (a *trackingPlatformApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *trackingPlatformApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	raw, err := a.nonActivatingScreenApp.OpenWindow(opts, handler)
 	if err != nil {
 		return nil, err
@@ -948,7 +948,7 @@ func (a *trackingPlatformApp) OpenWindow(opts platform.WindowOptions, handler pl
 	label := "main"
 	if opts.NonActivating {
 		label = "popup"
-	} else if opts.Role == platform.WindowRolePanel {
+	} else if opts.Role == backend.WindowRolePanel {
 		label = "panel"
 	}
 	return &trackingWindow{
@@ -977,7 +977,7 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 	app := newMockAppBackend(t, gfx.AppConfig{}, &host.Backend{
 		App:    pApp,
 		Driver: drv,
-		OpenSurface: func(win platform.Window) (gpu.Surface, error) {
+		OpenSurface: func(win backend.Window) (gpu.Surface, error) {
 			tw := win.(*trackingWindow)
 			s := &trackingAppSurface{
 				label:  tw.label,

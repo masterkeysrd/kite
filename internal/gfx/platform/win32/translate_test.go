@@ -7,9 +7,9 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestModifiersFromState(t *testing.T) {
@@ -574,67 +574,67 @@ func BenchmarkTranslateCharSurrogate(b *testing.B) {
 func TestWindowStylesForOptions(t *testing.T) {
 	tests := []struct {
 		name      string
-		opts      platform.WindowOptions
+		opts      backend.WindowOptions
 		wantStyle uint32
 		wantEx    uint32
 	}{
 		{
 			name:      "panel role uses popup + caption + toolwindow + topmost",
-			opts:      platform.WindowOptions{Role: platform.WindowRolePanel, Resizable: true},
+			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, Resizable: true},
 			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost,
 		},
 		{
 			name:      "normal always on top",
-			opts:      platform.WindowOptions{Resizable: true, AlwaysOnTop: true},
+			opts:      backend.WindowOptions{Resizable: true, AlwaysOnTop: true},
 			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExTopMost,
 		},
 		{
 			name:      "normal skip taskbar",
-			opts:      platform.WindowOptions{Frameless: true, SkipTaskbar: true},
+			opts:      backend.WindowOptions{Frameless: true, SkipTaskbar: true},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow,
 		},
 		{
 			name:      "normal skip taskbar + always on top",
-			opts:      platform.WindowOptions{Frameless: true, SkipTaskbar: true, AlwaysOnTop: true},
+			opts:      backend.WindowOptions{Frameless: true, SkipTaskbar: true, AlwaysOnTop: true},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost,
 		},
 		{
 			name:      "backdrop window adds WS_EX_NOREDIRECTIONBITMAP",
-			opts:      platform.WindowOptions{Resizable: true, Backdrop: theme.BackdropWindow},
+			opts:      backend.WindowOptions{Resizable: true, Backdrop: theme.BackdropWindow},
 			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "backdrop panel adds WS_CAPTION + WS_EX_NOREDIRECTIONBITMAP",
-			opts:      platform.WindowOptions{Role: platform.WindowRolePanel, Backdrop: theme.BackdropPanel},
+			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, Backdrop: theme.BackdropPanel},
 			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "non-activating panel popup adds WS_EX_NOACTIVATE",
-			opts:      platform.WindowOptions{Role: platform.WindowRolePanel, NonActivating: true},
+			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, NonActivating: true},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoActivate,
 		},
 		{
 			name:      "non-activating backdrop menu popup uses DirectComposition without WS_CAPTION",
-			opts:      platform.WindowOptions{Role: platform.WindowRolePanel, NonActivating: true, Backdrop: theme.BackdropPanel},
+			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, NonActivating: true, Backdrop: theme.BackdropPanel},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoActivate | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "tray panel (NonActivating false) has no WS_EX_NOACTIVATE",
-			opts:      platform.WindowOptions{Role: platform.WindowRolePanel, NonActivating: false},
+			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, NonActivating: false},
 			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost,
 		},
 		{
 			name:      "non-activating normal window adds WS_EX_NOACTIVATE",
-			opts:      platform.WindowOptions{Frameless: true, NonActivating: true},
+			opts:      backend.WindowOptions{Frameless: true, NonActivating: true},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExNoActivate,
 		},

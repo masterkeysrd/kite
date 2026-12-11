@@ -6,7 +6,7 @@ import (
 	"math"
 
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // SurfaceSpec is the role-independent description of one native surface.
@@ -25,28 +25,28 @@ type SurfaceSpec struct {
 	Opacity               float32
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference
-	MacOS                 platform.MacOSWindowConfig
-	Windows               platform.WindowsWindowConfig
-	Linux                 platform.LinuxWindowConfig
+	MacOS                 backend.MacOSWindowConfig
+	Windows               backend.WindowsWindowConfig
+	Linux                 backend.LinuxWindowConfig
 
 	// ContextMenu is the requested context menu presentation.
-	ContextMenu platform.Presentation
+	ContextMenu backend.Presentation
 	// ContextMenuRenderer reports that a context menu renderer was found by
 	// the renderer lookup. It is an input to resolution, never config.
 	ContextMenuRenderer bool
 
 	// TitleBarArea is who owns the titlebar area.
-	TitleBarArea platform.TitleBarArea
+	TitleBarArea backend.TitleBarArea
 	// TitleBarControls is the requested presentation of the window controls
 	// in an overlaid or removed titlebar.
-	TitleBarControls platform.Presentation
+	TitleBarControls backend.Presentation
 	// TitleBarRenderer reports that a window controls renderer was found by
 	// the renderer lookup. It is an input to resolution, never config.
 	TitleBarRenderer bool
 }
 
 // SpecFromOptions extracts the [SurfaceSpec] from native window options.
-func SpecFromOptions(opts platform.WindowOptions) SurfaceSpec {
+func SpecFromOptions(opts backend.WindowOptions) SurfaceSpec {
 	return SurfaceSpec{
 		Width:                 opts.Width,
 		Height:                opts.Height,
@@ -56,7 +56,7 @@ func SpecFromOptions(opts platform.WindowOptions) SurfaceSpec {
 		Opacity:               opts.Opacity,
 		Backdrop:              opts.Backdrop,
 		ColorSchemePreference: opts.ColorSchemePreference,
-		TitleBarArea:          platform.TitleBarAreaOf(opts),
+		TitleBarArea:          backend.TitleBarAreaOf(opts),
 		MacOS:                 opts.MacOS,
 		Windows:               opts.Windows,
 		Linux:                 opts.Linux,
@@ -67,9 +67,9 @@ func SpecFromOptions(opts platform.WindowOptions) SurfaceSpec {
 // capability fallbacks, plus the app-level choices every surface shares.
 type Resolved struct {
 	Spec              SurfaceSpec
-	DisplayBackend    platform.LinuxDisplayBackend
-	WaylandDecoration platform.LinuxWaylandDecoration
-	Driver            platform.GPUDriver
+	DisplayBackend    backend.LinuxDisplayBackend
+	WaylandDecoration backend.LinuxWaylandDecoration
+	Driver            backend.GPUDriver
 }
 
 func validFinite(v float32) bool {
@@ -116,15 +116,15 @@ func validateSpec(s SurfaceSpec) error {
 	if !s.ContextMenu.Valid() {
 		errs = append(errs, fmt.Errorf("gfx: unknown ContextMenu presentation %d", s.ContextMenu))
 	}
-	if s.MacOS.BackdropMaterial > platform.MacOSBackdropHUDWindow {
+	if s.MacOS.BackdropMaterial > backend.MacOSBackdropHUDWindow {
 		errs = append(errs, errors.New("gfx: unknown MacOS window setting"))
 	}
-	if s.Windows.BackdropMaterial > platform.WindowsBackdropAcrylic || s.Windows.CornerPreference > platform.WindowsCornerDoNotRound {
+	if s.Windows.BackdropMaterial > backend.WindowsBackdropAcrylic || s.Windows.CornerPreference > backend.WindowsCornerDoNotRound {
 		errs = append(errs, errors.New("gfx: unknown Windows window setting"))
 	}
-	if s.Linux.DisplayBackend > platform.LinuxBackendX11 ||
-		s.Linux.WaylandDecoration > platform.LinuxDecorNone ||
-		s.Linux.BackdropMode > platform.LinuxBackdropNone {
+	if s.Linux.DisplayBackend > backend.LinuxBackendX11 ||
+		s.Linux.WaylandDecoration > backend.LinuxDecorNone ||
+		s.Linux.BackdropMode > backend.LinuxBackdropNone {
 		errs = append(errs, errors.New("gfx: unknown Linux window setting"))
 	}
 	return errors.Join(errs...)
@@ -143,86 +143,86 @@ func validateSpec(s SurfaceSpec) error {
 // warning is nil unless a requested Native fell back to the built-in look.
 func ResolvePresentation(
 	field string,
-	p platform.Presentation,
+	p backend.Presentation,
 	hasRenderer, nativePreferred, nativeSupported bool,
-) (platform.Presentation, *Warning) {
+) (backend.Presentation, *Warning) {
 	switch p {
-	case platform.PresentManaged:
-		return platform.PresentManaged, nil
-	case platform.PresentNative:
+	case backend.PresentManaged:
+		return backend.PresentManaged, nil
+	case backend.PresentNative:
 		if nativeSupported {
-			return platform.PresentNative, nil
+			return backend.PresentNative, nil
 		}
 		if hasRenderer {
-			return platform.PresentManaged, nil
+			return backend.PresentManaged, nil
 		}
-		return platform.PresentManaged, &Warning{
+		return backend.PresentManaged, &Warning{
 			Field:   field,
 			Message: "Native requested, no native support → Managed with the built-in look",
 		}
 	default:
 		if hasRenderer {
-			return platform.PresentManaged, nil
+			return backend.PresentManaged, nil
 		}
 		if nativePreferred && nativeSupported {
-			return platform.PresentNative, nil
+			return backend.PresentNative, nil
 		}
-		return platform.PresentManaged, nil
+		return backend.PresentManaged, nil
 	}
 }
 
 // ResolveContextMenu resolves a context menu presentation against the host's
 // Traits and the given window capabilities. Native support is read from
-// [platform.CapContextMenu] only.
+// [backend.CapContextMenu] only.
 func (h *Host) ResolveContextMenu(
-	p platform.Presentation,
+	p backend.Presentation,
 	hasRenderer bool,
-	caps platform.Caps,
-) (platform.Presentation, *Warning) {
+	caps backend.Caps,
+) (backend.Presentation, *Warning) {
 	return ResolvePresentation(
 		"ContextMenu",
 		p,
 		hasRenderer,
 		h.traits.PrefersNativeContextMenus,
-		caps.Has(platform.CapContextMenu),
+		caps.Has(backend.CapContextMenu),
 	)
 }
 
 // ResolveAppMenu resolves an app menu presentation against the given window
-// capabilities. Native support is read from [platform.CapAppMenu] only, which
+// capabilities. Native support is read from [backend.CapAppMenu] only, which
 // backends report only while an OS global menu bar is available (macOS, a KDE
 // registrar). Where one is available it is the convention, so [PresentAuto]
 // without a renderer resolves to native.
 func (h *Host) ResolveAppMenu(
-	p platform.Presentation,
+	p backend.Presentation,
 	hasRenderer bool,
-	caps platform.Caps,
-) (platform.Presentation, *Warning) {
-	return ResolvePresentation("AppMenu", p, hasRenderer, true, caps.Has(platform.CapAppMenu))
+	caps backend.Caps,
+) (backend.Presentation, *Warning) {
+	return ResolvePresentation("AppMenu", p, hasRenderer, true, caps.Has(backend.CapAppMenu))
 }
 
 // ResolveTitleBarControls resolves the presentation of a window's controls.
-// With the OS titlebar ([platform.TitleBarAreaNative]) the OS always draws
+// With the OS titlebar ([backend.TitleBarAreaNative]) the OS always draws
 // them. Otherwise native controls exist only when content is overlaid and the
-// backend keeps them there, read from [platform.CapOverlayControls]; where
+// backend keeps them there, read from [backend.CapOverlayControls]; where
 // they exist they are the convention, so [PresentAuto] without a renderer
 // resolves to native.
 func (h *Host) ResolveTitleBarControls(
-	area platform.TitleBarArea,
-	p platform.Presentation,
+	area backend.TitleBarArea,
+	p backend.Presentation,
 	hasRenderer bool,
-	caps platform.Caps,
-) (platform.Presentation, *Warning) {
-	if area == platform.TitleBarAreaNative {
-		return platform.PresentNative, nil
+	caps backend.Caps,
+) (backend.Presentation, *Warning) {
+	if area == backend.TitleBarAreaNative {
+		return backend.PresentNative, nil
 	}
-	overlaid := area == platform.TitleBarAreaOverlay
+	overlaid := area == backend.TitleBarAreaOverlay
 	return ResolvePresentation(
 		"TitleBar",
 		p,
 		hasRenderer,
 		true,
-		overlaid && caps.Has(platform.CapOverlayControls),
+		overlaid && caps.Has(backend.CapOverlayControls),
 	)
 }
 
@@ -243,27 +243,27 @@ func (h *Host) Resolve(spec SurfaceSpec) (Resolved, []Warning, error) {
 		WaylandDecoration: h.app.WaylandDecoration.Value,
 		Driver:            h.app.Driver.Value,
 	}
-	if spec.Linux.DisplayBackend != platform.LinuxBackendAuto {
+	if spec.Linux.DisplayBackend != backend.LinuxBackendAuto {
 		res.DisplayBackend = spec.Linux.DisplayBackend
 	}
-	if spec.Linux.WaylandDecoration != platform.LinuxDecorAuto {
+	if spec.Linux.WaylandDecoration != backend.LinuxDecorAuto {
 		res.WaylandDecoration = spec.Linux.WaylandDecoration
 	}
 
 	os := h.traits.ShortcutOS
-	if spec.MacOS != (platform.MacOSWindowConfig{}) && os != "darwin" {
+	if spec.MacOS != (backend.MacOSWindowConfig{}) && os != "darwin" {
 		warns = append(warns, Warning{"MacOS", "settings ignored on " + os})
-		res.Spec.MacOS = platform.MacOSWindowConfig{}
+		res.Spec.MacOS = backend.MacOSWindowConfig{}
 	}
-	if spec.Windows != (platform.WindowsWindowConfig{}) && os != "windows" {
+	if spec.Windows != (backend.WindowsWindowConfig{}) && os != "windows" {
 		warns = append(warns, Warning{"Windows", "settings ignored on " + os})
-		res.Spec.Windows = platform.WindowsWindowConfig{}
+		res.Spec.Windows = backend.WindowsWindowConfig{}
 	}
-	if spec.Linux != (platform.LinuxWindowConfig{}) && os != "linux" {
+	if spec.Linux != (backend.LinuxWindowConfig{}) && os != "linux" {
 		warns = append(warns, Warning{"Linux", "settings ignored on " + os})
-		res.Spec.Linux = platform.LinuxWindowConfig{}
-		res.DisplayBackend = platform.LinuxBackendAuto
-		res.WaylandDecoration = platform.LinuxDecorAuto
+		res.Spec.Linux = backend.LinuxWindowConfig{}
+		res.DisplayBackend = backend.LinuxBackendAuto
+		res.WaylandDecoration = backend.LinuxDecorAuto
 	}
 
 	return res, warns, nil
@@ -275,7 +275,7 @@ func (h *Host) Resolve(spec SurfaceSpec) (Resolved, []Warning, error) {
 // the capabilities of that surface alone, because every window can differ.
 func (h *Host) ResolveFor(
 	spec SurfaceSpec,
-	caps platform.Caps,
+	caps backend.Caps,
 ) (Resolved, []Warning, error) {
 	res, warns, err := h.Resolve(spec)
 	if err != nil {
@@ -293,15 +293,15 @@ func (h *Host) ResolveFor(
 	if warn != nil {
 		warns = append(warns, *warn)
 	}
-	if spec.Backdrop != theme.BackdropNone && !caps.Has(platform.CapBackdrop) {
+	if spec.Backdrop != theme.BackdropNone && !caps.Has(backend.CapBackdrop) {
 		warns = append(warns, Warning{"Backdrop", fmt.Sprintf("Backdrop=%s requested, no backdrop support → solid color", spec.Backdrop)})
 		res.Spec.Backdrop = theme.BackdropNone
 	}
-	if spec.Transparent && !caps.Has(platform.CapTransparentSurface) {
+	if spec.Transparent && !caps.Has(backend.CapTransparentSurface) {
 		warns = append(warns, Warning{"Transparent", "transparent surface requested, no transparent surface support → opaque"})
 		res.Spec.Transparent = false
 	}
-	if spec.Opacity > 0 && spec.Opacity < 1 && !caps.Has(platform.CapOpacity) {
+	if spec.Opacity > 0 && spec.Opacity < 1 && !caps.Has(backend.CapOpacity) {
 		warns = append(warns, Warning{"Opacity", "no native opacity support → applied by the client"})
 	}
 	return res, warns, nil
@@ -321,7 +321,7 @@ func (h *Host) ResolveFor(
 func (h *Host) ResolveLive(
 	field string,
 	spec SurfaceSpec,
-	caps platform.Caps,
+	caps backend.Caps,
 ) (SurfaceSpec, bool) {
 	res, warns, err := h.ResolveFor(spec, caps)
 	return h.finishLive(field, spec, res, warns, err)
@@ -355,7 +355,7 @@ func (h *Host) finishLive(
 // recorded as a warning on field and RequireCaps returns false: the caller
 // leaves the window unchanged. what names the operation in the warning, for
 // example "moving the window".
-func (h *Host) RequireCaps(field string, caps, need platform.Caps, what string) bool {
+func (h *Host) RequireCaps(field string, caps, need backend.Caps, what string) bool {
 	if caps.Has(need) {
 		return true
 	}

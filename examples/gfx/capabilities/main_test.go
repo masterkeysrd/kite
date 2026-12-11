@@ -9,9 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func click(t *testing.T, env *gfxtest.Environment, id string) {
@@ -287,7 +287,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	// Managed shows the slot's bar even when the backend has an OS global bar
 	// and clears the OS bar so only one menu is active, while the registered
 	// AppMenu and its shortcuts stay alive.
-	env.Engine.SetCaps(platform.CapAppMenu)
+	env.Engine.SetCaps(backend.CapAppMenu)
 	click(t, env, "btn-appmenu-managed")
 	if env.GetNodeByID("kite-menubar") == nil {
 		t.Fatal("expected the in-window bar visible when App Menu is Managed")

@@ -5,11 +5,11 @@ package cocoa
 import (
 	"github.com/ebitengine/purego/objc"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 var viewClass objc.Class
@@ -119,7 +119,7 @@ func registerView() error {
 				w.handler.OnFocusChange(false)
 			}
 		}
-		if w.role == platform.WindowRolePanel && w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
+		if w.role == backend.WindowRolePanel && w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
 			w.Hide()
 		}
 	})

@@ -4,17 +4,17 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 var (
-	_ platform.WindowSizeTarget     = (*Window)(nil)
-	_ platform.WindowPositionTarget = (*Window)(nil)
-	_ platform.DisplayTarget        = (*Window)(nil)
-	_ platform.AlwaysOnTopTarget    = (*Window)(nil)
-	_ platform.FullscreenTarget     = (*Window)(nil)
-	_ platform.WindowStateTarget    = (*Window)(nil)
-	_ platform.ActivationTarget     = (*Window)(nil)
+	_ backend.WindowSizeTarget     = (*Window)(nil)
+	_ backend.WindowPositionTarget = (*Window)(nil)
+	_ backend.DisplayTarget        = (*Window)(nil)
+	_ backend.AlwaysOnTopTarget    = (*Window)(nil)
+	_ backend.FullscreenTarget     = (*Window)(nil)
+	_ backend.WindowStateTarget    = (*Window)(nil)
+	_ backend.ActivationTarget     = (*Window)(nil)
 )
 
 var procFlashWindowEx = user32.NewProc("FlashWindowEx")
@@ -121,7 +121,7 @@ func (w *Window) setWindowStyle(style uint32) {
 // SetResizable adds or removes the resize border and the maximize box, then
 // puts the content area back to its size under the new frame.
 func (w *Window) SetResizable(resizable bool) {
-	if !w.usable() || w.role == platform.WindowRolePanel || w.fullscreen {
+	if !w.usable() || w.role == backend.WindowRolePanel || w.fullscreen {
 		return
 	}
 	cur := w.windowStyle()
@@ -209,21 +209,21 @@ func logicalRect(r rect, scale float32) geom.Rect {
 
 // Display describes the monitor the window is on, in the same logical points
 // as [Window.Position].
-func (w *Window) Display() (platform.DisplayInfo, bool) {
+func (w *Window) Display() (backend.DisplayInfo, bool) {
 	if !w.usable() {
-		return platform.DisplayInfo{}, false
+		return backend.DisplayInfo{}, false
 	}
 	mon, _, _ := procMonitorFromWindow.Call(w.hwnd, monitorDefaultToNearest)
 	if mon == 0 {
-		return platform.DisplayInfo{}, false
+		return backend.DisplayInfo{}, false
 	}
 	var mi monitorInfo
 	mi.cbSize = uint32(unsafe.Sizeof(mi))
 	if r, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); r == 0 {
-		return platform.DisplayInfo{}, false
+		return backend.DisplayInfo{}, false
 	}
 	scale := w.currentScale()
-	return platform.DisplayInfo{
+	return backend.DisplayInfo{
 		Bounds:   logicalRect(mi.rcMonitor, scale),
 		WorkArea: logicalRect(mi.rcWork, scale),
 		Scale:    scale,
@@ -233,7 +233,7 @@ func (w *Window) Display() (platform.DisplayInfo, bool) {
 // SetAlwaysOnTop moves the window into or out of the topmost band. Panels
 // always stay topmost.
 func (w *Window) SetAlwaysOnTop(onTop bool) {
-	if !w.usable() || w.role == platform.WindowRolePanel {
+	if !w.usable() || w.role == backend.WindowRolePanel {
 		return
 	}
 	after := hwndNoTopMost
@@ -249,7 +249,7 @@ func (w *Window) SetAlwaysOnTop(onTop bool) {
 // SetFullscreen restyles the window to a borderless popup that covers its
 // monitor, or puts the saved frame back.
 func (w *Window) SetFullscreen(fullscreen bool) {
-	if !w.usable() || w.role == platform.WindowRolePanel || w.fullscreen == fullscreen {
+	if !w.usable() || w.role == backend.WindowRolePanel || w.fullscreen == fullscreen {
 		return
 	}
 	if fullscreen {

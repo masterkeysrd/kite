@@ -8,9 +8,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
@@ -212,8 +212,8 @@ type windowConfig struct {
 	nonActivating bool
 }
 
-func resolveWindowConfig(opts platform.WindowOptions) windowConfig {
-	if opts.Role == platform.WindowRolePanel {
+func resolveWindowConfig(opts backend.WindowOptions) windowConfig {
+	if opts.Role == backend.WindowRolePanel {
 		return windowConfig{
 			frameless:     true,
 			alwaysOnTop:   true,
@@ -222,7 +222,7 @@ func resolveWindowConfig(opts platform.WindowOptions) windowConfig {
 		}
 	}
 	return windowConfig{
-		frameless:     opts.Frameless || opts.TitleBarStyle == platform.TitleBarCustom,
+		frameless:     opts.Frameless || opts.TitleBarStyle == backend.TitleBarCustom,
 		alwaysOnTop:   opts.AlwaysOnTop,
 		skipTaskbar:   opts.SkipTaskbar,
 		nonActivating: opts.NonActivating,
@@ -282,26 +282,26 @@ type xClientMessageEvent struct {
 	Data        [5]uint64
 }
 
-// x11MoveResizeDirection maps a Kite [platform.ResizeEdge] to the EWMH
+// x11MoveResizeDirection maps a Kite [backend.ResizeEdge] to the EWMH
 // _NET_WM_MOVERESIZE direction constant (0..7, clockwise from top-left),
-// returning false for [platform.ResizeEdgeNone].
-func x11MoveResizeDirection(edge platform.ResizeEdge) (uint32, bool) {
+// returning false for [backend.ResizeEdgeNone].
+func x11MoveResizeDirection(edge backend.ResizeEdge) (uint32, bool) {
 	switch edge {
-	case platform.ResizeEdgeTopLeft:
+	case backend.ResizeEdgeTopLeft:
 		return netWMMoveResizeSizeTopLeft, true
-	case platform.ResizeEdgeTop:
+	case backend.ResizeEdgeTop:
 		return netWMMoveResizeSizeTop, true
-	case platform.ResizeEdgeTopRight:
+	case backend.ResizeEdgeTopRight:
 		return netWMMoveResizeSizeTopRight, true
-	case platform.ResizeEdgeRight:
+	case backend.ResizeEdgeRight:
 		return netWMMoveResizeSizeRight, true
-	case platform.ResizeEdgeBottomRight:
+	case backend.ResizeEdgeBottomRight:
 		return netWMMoveResizeSizeBottomRight, true
-	case platform.ResizeEdgeBottom:
+	case backend.ResizeEdgeBottom:
 		return netWMMoveResizeSizeBottom, true
-	case platform.ResizeEdgeBottomLeft:
+	case backend.ResizeEdgeBottomLeft:
 		return netWMMoveResizeSizeBottomLeft, true
-	case platform.ResizeEdgeLeft:
+	case backend.ResizeEdgeLeft:
 		return netWMMoveResizeSizeLeft, true
 	default:
 		return 0, false

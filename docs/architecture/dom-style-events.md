@@ -46,7 +46,7 @@ Both ports serialize declared pseudo-rules under `"Pseudo"` in `Style.MarshalJSO
 
 ## Event Propagation, Focus, and Clipboard
 
-Raw host events arriving between frames are buffered and coalesced in Stage 1 (ADR-015) so bursty pointer moves and scroll wheels do not trigger redundant work. Each port's `Synthesizer` converts coalesced input — terminal sequences via `ultraviolet` on Terminal, or OS/canvas events via `internal/gfx/platform` on GFX — into typed `core/event` structs.
+Raw host events arriving between frames are buffered and coalesced in Stage 1 (ADR-015) so bursty pointer moves and scroll wheels do not trigger redundant work. Each port's `Synthesizer` converts coalesced input — terminal sequences via `ultraviolet` on Terminal, or OS/canvas events from a `gfx/backend` implementation on GFX — into typed `core/event` structs.
 
 Dispatched events follow the standard three-phase DOM path: **Capture** (root down to target for opt-in listeners), **Target**, and **Bubble** (target back up to root). Listeners can call `StopPropagation()` to halt remaining propagation along the path, or `PreventDefault()` to cancel built-in UA behavior such as form submission or wheel scrolling (see [Events and focus](../core/events-and-focus.md)).
 

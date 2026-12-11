@@ -9,8 +9,8 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -178,10 +178,10 @@ func UseClipboard() Clipboard {
 }
 
 type traitsHost interface {
-	Traits() platform.Traits
+	Traits() backend.Traits
 }
 
-func currentTraits(doc dom.Document) platform.Traits {
+func currentTraits(doc dom.Document) backend.Traits {
 	if doc != nil {
 		if h, ok := dom.HostAs[traitsHost](doc); ok {
 			return h.Traits()
@@ -190,10 +190,10 @@ func currentTraits(doc dom.Document) platform.Traits {
 	return defaultTraits()
 }
 
-// UseTraits returns the host engine's [platform.Traits] conventions (shortcut
+// UseTraits returns the host engine's [backend.Traits] conventions (shortcut
 // style, titlebar chrome, menu overlay look, and OS shell behaviours). Traits
 // are fixed per engine, so the value never changes across re-renders.
-func UseTraits() platform.Traits {
+func UseTraits() backend.Traits {
 	return currentTraits(UseDocument()())
 }
 

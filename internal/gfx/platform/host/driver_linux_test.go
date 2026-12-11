@@ -4,24 +4,24 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 type stubWaylandWindow struct {
-	platform.Window
+	backend.Window
 	display, surface uintptr
 }
 
 func (w stubWaylandWindow) WaylandSurface() (uintptr, uintptr) { return w.display, w.surface }
 
 type stubX11Window struct {
-	platform.Window
+	backend.Window
 	display, window uintptr
 }
 
 func (w stubX11Window) X11Surface() (uintptr, uintptr) { return w.display, w.window }
 
-type stubUnsupportedWindow struct{ platform.Window }
+type stubUnsupportedWindow struct{ backend.Window }
 
 func TestNewDriverLinuxSelection(t *testing.T) {
 	_, err := NewDriver(stubWaylandWindow{}, DriverSettings{})

@@ -6,9 +6,9 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
@@ -58,7 +58,7 @@ type Config struct {
 	Surface gfx.Surface
 	// Traits are the platform conventions the engine follows. The zero value
 	// means the conventions of the running OS.
-	Traits platform.Traits
+	Traits backend.Traits
 }
 
 // New returns an engine configured by cfg. It opens nothing: no window, no
@@ -76,7 +76,7 @@ func New(cfg Config) *gfx.Engine {
 		cfg.ScaleFactor = 1
 	}
 	traits := cfg.Traits
-	if traits == (platform.Traits{}) {
+	if traits == (backend.Traits{}) {
 		traits = host.DefaultTraits()
 	}
 	var drv gpu.Driver = gpu.NopDriver{}

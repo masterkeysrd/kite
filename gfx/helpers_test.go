@@ -12,15 +12,15 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
 // newMockApp builds an App whose windows, panels and trays open on p, a
 // platform double that implements specific optional capabilities these tests
 // exercise. Simple tests should prefer gfxtest.FakePlatform.
-func newMockApp(t testing.TB, cfg gfx.AppConfig, p platform.App) *gfx.App {
+func newMockApp(t testing.TB, cfg gfx.AppConfig, p backend.App) *gfx.App {
 	t.Helper()
 	return newMockAppBackend(t, cfg, &host.Backend{App: p})
 }
@@ -51,8 +51,8 @@ func hasElementTag(root dom.Node, tag string) bool {
 
 type mockPlatformWindow struct {
 	mu             sync.Mutex
-	opts           platform.WindowOptions
-	handler        platform.Handler
+	opts           backend.WindowOptions
+	handler        backend.Handler
 	width          float32
 	height         float32
 	scale          float32
@@ -70,12 +70,12 @@ type mockPlatformWindow struct {
 }
 
 var (
-	_ platform.Window               = (*mockPlatformWindow)(nil)
-	_ platform.AppMenuTarget        = (*mockPlatformWindow)(nil)
-	_ platform.ContextMenuTarget    = (*mockPlatformWindow)(nil)
-	_ platform.WindowMenuTarget     = (*mockPlatformWindow)(nil)
-	_ platform.PanelTarget          = (*mockPlatformWindow)(nil)
-	_ platform.WindowControlsTarget = (*mockPlatformWindow)(nil)
+	_ backend.Window               = (*mockPlatformWindow)(nil)
+	_ backend.AppMenuTarget        = (*mockPlatformWindow)(nil)
+	_ backend.ContextMenuTarget    = (*mockPlatformWindow)(nil)
+	_ backend.WindowMenuTarget     = (*mockPlatformWindow)(nil)
+	_ backend.PanelTarget          = (*mockPlatformWindow)(nil)
+	_ backend.WindowControlsTarget = (*mockPlatformWindow)(nil)
 )
 
 func (w *mockPlatformWindow) SurfaceHandle() uintptr { return 0 }
@@ -99,7 +99,7 @@ func (w *mockPlatformWindow) Wake() {
 	default:
 	}
 }
-func (w *mockPlatformWindow) Run(platform.Handler) error { return nil }
+func (w *mockPlatformWindow) Run(backend.Handler) error { return nil }
 func (w *mockPlatformWindow) Close() {
 	w.closed.Store(true)
 	w.Wake()
@@ -170,13 +170,13 @@ func (w *mockPlatformWindow) SetPinned(pinned bool) {
 	w.mu.Unlock()
 }
 
-func (w *mockPlatformWindow) StartDrag()                      {}
-func (w *mockPlatformWindow) StartResize(platform.ResizeEdge) {}
-func (w *mockPlatformWindow) Minimize()                       {}
-func (w *mockPlatformWindow) ToggleMaximize()                 {}
-func (w *mockPlatformWindow) Maximized() bool                 { return false }
-func (w *mockPlatformWindow) ControlsOnLeft() bool            { return false }
-func (w *mockPlatformWindow) SafeInset() geom.Edges           { return geom.Edges{} }
+func (w *mockPlatformWindow) StartDrag()                     {}
+func (w *mockPlatformWindow) StartResize(backend.ResizeEdge) {}
+func (w *mockPlatformWindow) Minimize()                      {}
+func (w *mockPlatformWindow) ToggleMaximize()                {}
+func (w *mockPlatformWindow) Maximized() bool                { return false }
+func (w *mockPlatformWindow) ControlsOnLeft() bool           { return false }
+func (w *mockPlatformWindow) SafeInset() geom.Edges          { return geom.Edges{} }
 
 type mockPlatformApp struct {
 	mu             sync.Mutex
@@ -190,7 +190,7 @@ type mockPlatformApp struct {
 	trayFactory    func() tray.Tray
 }
 
-var _ platform.App = (*mockPlatformApp)(nil)
+var _ backend.App = (*mockPlatformApp)(nil)
 
 func newMockPlatformApp() *mockPlatformApp {
 	return &mockPlatformApp{
@@ -200,7 +200,7 @@ func newMockPlatformApp() *mockPlatformApp {
 	}
 }
 
-func (a *mockPlatformApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *mockPlatformApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	a.mu.Lock()
 	hasHost := a.hasAppMenuHost
 	a.mu.Unlock()

@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // Attributes the titlebar behaviour reads from elements. They are set by the
@@ -32,7 +32,7 @@ type WindowActions interface {
 	// StartDrag begins an OS-driven window move.
 	StartDrag()
 	// StartResize begins an OS-driven resize along edge.
-	StartResize(edge platform.ResizeEdge)
+	StartResize(edge backend.ResizeEdge)
 	// Minimize iconifies the window.
 	Minimize()
 	// ToggleMaximize maximizes or restores the window.
@@ -81,7 +81,7 @@ type TitleBarBehavior struct {
 	// Actions performs the window operations.
 	Actions WindowActions
 	// Traits holds the double-click and right-click conventions.
-	Traits platform.Traits
+	Traits backend.Traits
 	// Tracker recognizes double presses.
 	Tracker PressTracker
 }
@@ -100,7 +100,7 @@ func (b *TitleBarBehavior) Press(button event.MouseButton, x, y float32) bool {
 		b.Actions.StartDrag()
 		return true
 	case event.ButtonRight:
-		if b.Traits.TitleBarRightClick == platform.TitleBarRightClickWindowMenu {
+		if b.Traits.TitleBarRightClick == backend.TitleBarRightClickWindowMenu {
 			b.Actions.ShowWindowMenu(x, y)
 			return true
 		}
@@ -110,9 +110,9 @@ func (b *TitleBarBehavior) Press(button event.MouseButton, x, y float32) bool {
 
 func (b *TitleBarBehavior) doubleClick() {
 	switch b.Traits.TitleBarDoubleClick {
-	case platform.TitleBarDoubleClickMaximize:
+	case backend.TitleBarDoubleClickMaximize:
 		b.Actions.ToggleMaximize()
-	case platform.TitleBarDoubleClickMinimize:
+	case backend.TitleBarDoubleClickMinimize:
 		b.Actions.Minimize()
 	}
 }
@@ -159,12 +159,12 @@ func Interactive(n, root dom.Node) bool {
 
 // ResizeEdgeAt returns the window edge or corner under the point (x, y) of a
 // window of the given size, where border is the width of the resize strip. It
-// returns [platform.ResizeEdgeNone] inside the strip's interior, outside the
+// returns [backend.ResizeEdgeNone] inside the strip's interior, outside the
 // window, or when border is not positive. Corners take the corner strip of
 // twice the border.
-func ResizeEdgeAt(x, y, width, height, border float32) platform.ResizeEdge {
+func ResizeEdgeAt(x, y, width, height, border float32) backend.ResizeEdge {
 	if border <= 0 || x < 0 || y < 0 || x >= width || y >= height {
-		return platform.ResizeEdgeNone
+		return backend.ResizeEdgeNone
 	}
 	corner := border * 2
 	left, right := x < border, x >= width-border
@@ -173,21 +173,21 @@ func ResizeEdgeAt(x, y, width, height, border float32) platform.ResizeEdge {
 	nearTop, nearBottom := y < corner, y >= height-corner
 	switch {
 	case top && nearLeft, left && nearTop:
-		return platform.ResizeEdgeTopLeft
+		return backend.ResizeEdgeTopLeft
 	case top && nearRight, right && nearTop:
-		return platform.ResizeEdgeTopRight
+		return backend.ResizeEdgeTopRight
 	case bottom && nearLeft, left && nearBottom:
-		return platform.ResizeEdgeBottomLeft
+		return backend.ResizeEdgeBottomLeft
 	case bottom && nearRight, right && nearBottom:
-		return platform.ResizeEdgeBottomRight
+		return backend.ResizeEdgeBottomRight
 	case top:
-		return platform.ResizeEdgeTop
+		return backend.ResizeEdgeTop
 	case bottom:
-		return platform.ResizeEdgeBottom
+		return backend.ResizeEdgeBottom
 	case left:
-		return platform.ResizeEdgeLeft
+		return backend.ResizeEdgeLeft
 	case right:
-		return platform.ResizeEdgeRight
+		return backend.ResizeEdgeRight
 	}
-	return platform.ResizeEdgeNone
+	return backend.ResizeEdgeNone
 }

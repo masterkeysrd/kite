@@ -8,12 +8,12 @@ import (
 	"sync/atomic"
 
 	"github.com/masterkeysrd/kite/core/tray"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // App drives one or more browser canvas windows in a shared lifecycle until Quit.
 type App struct {
-	opts    platform.AppOptions
+	opts    backend.AppOptions
 	mu      sync.Mutex
 	windows []*Window
 	running bool
@@ -21,10 +21,10 @@ type App struct {
 	done    chan struct{}
 }
 
-var _ platform.App = (*App)(nil)
+var _ backend.App = (*App)(nil)
 
 // OpenApp initializes a browser application lifecycle.
-func OpenApp(opts platform.AppOptions) (platform.App, error) {
+func OpenApp(opts backend.AppOptions) (backend.App, error) {
 	return &App{
 		opts: opts,
 		done: make(chan struct{}),
@@ -32,7 +32,7 @@ func OpenApp(opts platform.AppOptions) (platform.App, error) {
 }
 
 // OpenWindow opens a canvas window, stores its handler, and attaches it to this App.
-func (a *App) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("web: app has quit")
 	}
