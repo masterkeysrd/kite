@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -68,15 +69,75 @@ func medianBytes(samples []uint64) float64 {
 	return (float64(sorted[(n-1)/2]) + float64(sorted[n/2])) / 2
 }
 
-func watchReady(rd io.Reader, ready chan<- time.Time) {
+const (
+	heapEnv        = "BENCH_HEAP"
+	readyLine      = "READY"
+	readyHeapLine  = "READY heap"
+	heapLinePrefix = "HEAP "
+)
+
+type readyEvent struct {
+	at   time.Time
+	heap bool
+}
+
+type heapSample struct {
+	live, afterGC uint64
+}
+
+func parseHeapLine(line string) (heapSample, bool) {
+	var h heapSample
+	rest, ok := strings.CutPrefix(line, heapLinePrefix)
+	if !ok {
+		return h, false
+	}
+	n, err := fmt.Sscanf(rest, "live=%d gc=%d", &h.live, &h.afterGC)
+	return h, err == nil && n == 2
+}
+
+func watchReady(rd io.Reader, ready chan<- readyEvent, heap chan<- heapSample) {
 	defer close(ready)
 	scan := bufio.NewScanner(rd)
+	seen := false
 	for scan.Scan() {
-		if scan.Text() == "READY" {
-			ready <- time.Now()
-			io.Copy(io.Discard, rd)
-			return
+		line := scan.Text()
+		switch {
+		case !seen && (line == readyLine || line == readyHeapLine):
+			seen = true
+			ready <- readyEvent{at: time.Now(), heap: line == readyHeapLine}
+		case seen:
+			if h, ok := parseHeapLine(line); ok {
+				select {
+				case heap <- h:
+				default:
+				}
+			}
 		}
+	}
+	if seen {
+		io.Copy(io.Discard, rd)
+	}
+}
+
+func readHeap(
+	ctx context.Context,
+	p *os.Process,
+	done <-chan struct{},
+	heap <-chan heapSample,
+	timeout time.Duration,
+) (heapSample, error) {
+	if err := requestHeap(p); err != nil {
+		return heapSample{}, fmt.Errorf("heap request: %w", err)
+	}
+	select {
+	case h := <-heap:
+		return h, nil
+	case <-ctx.Done():
+		return heapSample{}, ctx.Err()
+	case <-done:
+		return heapSample{}, errors.New("child exited before reporting its heap")
+	case <-time.After(timeout):
+		return heapSample{}, errors.New("timed out waiting for the child's heap report")
 	}
 }
 
@@ -128,6 +189,7 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 		args = append(args, "-autoscroll")
 	}
 	cmd := exec.Command(bin, args...)
+	cmd.Env = append(os.Environ(), heapEnv+"=1")
 	cmd.Stderr = os.Stderr
 	rd, wr, err := os.Pipe()
 	if err != nil {
@@ -147,8 +209,9 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 		defer pty.close()
 		output = &outputLog{}
 	}
-	ready := make(chan time.Time, 1)
-	go watchReady(rd, ready)
+	ready := make(chan readyEvent, 1)
+	heaps := make(chan heapSample, 1)
+	go watchReady(rd, ready, heaps)
 	launch := time.Now()
 	err = cmd.Start()
 	wr.Close()
@@ -164,12 +227,14 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 	go func() { waitErr = cmd.Wait(); close(done) }()
 	defer func() { cmd.Process.Kill(); <-done }()
 	var stamp time.Time
+	var reportsHeap bool
 	select {
 	case <-ctx.Done():
 		return r, ctx.Err()
 	case <-time.After(timeout):
 		return r, errors.New("timed out waiting for READY")
-	case stamp = <-ready:
+	case ev := <-ready:
+		stamp, reportsHeap = ev.at, ev.heap
 		if stamp.IsZero() {
 			return r, errors.New("stdout ended before READY")
 		}
@@ -224,6 +289,14 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 		r.Metrics["steady_footprint_bytes"] = new(medianBytes(footSamples))
 		r.Metrics["sampled_peak_rss_bytes"] = new(float64(rss))
 		r.Metrics["sampled_peak_footprint_bytes"] = new(float64(foot))
+		if reportsHeap {
+			h, err := readHeap(ctx, cmd.Process, done, heaps, timeout)
+			if err != nil {
+				return r, err
+			}
+			r.Metrics["heap_live_bytes"] = new(float64(h.live))
+			r.Metrics["heap_after_gc_bytes"] = new(float64(h.afterGC))
+		}
 	}
 	select {
 	case <-ctx.Done():

@@ -220,6 +220,7 @@ func formatMetric(name string, v *float64) string {
 var metricOrder = []string{"ready_ms", "cpu_pct", "frames", "fps", "p50_ms", "p95_ms", "p99_ms",
 	"steady_rss_bytes", "steady_footprint_bytes",
 	"sampled_peak_rss_bytes", "sampled_peak_footprint_bytes", "lifetime_peak_rss_bytes",
+	"heap_live_bytes", "heap_after_gc_bytes",
 	"bytes_total", "bytes_per_frame_median", "bytes_per_frame_p99", "writes_total", "writes_per_frame_median",
 	"esc_cursor", "esc_sgr", "esc_erase", "esc_other", "esc_printable"}
 
@@ -424,6 +425,8 @@ var comparisonMetrics = []struct {
 	{"cpu_pct", "lower is better"},
 	{"steady_footprint_bytes", "lower is better; steady = median of window samples, compare this"},
 	{"sampled_peak_footprint_bytes", "lower is better; peak includes transient driver allocations"},
+	{"heap_live_bytes", "lower is better; Go heap objects at the end of the window, before a forced GC"},
+	{"heap_after_gc_bytes", "lower is better; Go heap objects after a forced GC, the retained size"},
 }
 
 func buildComparison(scenarios []seriesPair) []compareRow {
@@ -529,7 +532,7 @@ func build(d *doc) *report {
 			sv.TermHead = termTableHead
 		}
 		if sv.HasWindows {
-			sv.SampleNotes = "CPU and memory sampled every ~100 ms inside the window; steady_* memory is the median of those samples (compare it across runs, peaks keep transient spikes); frame gaps below are adjacent submissions inside it."
+			sv.SampleNotes = "CPU and memory sampled every ~100 ms inside the window; steady_* memory is the median of those samples (compare it across runs, peaks keep transient spikes); heap_live_bytes and heap_after_gc_bytes are the child's Go heap objects read at the end of the window, before and after a forced GC; frame gaps below are adjacent submissions inside it."
 		}
 		rep.Scenarios = append(rep.Scenarios, sv)
 	}

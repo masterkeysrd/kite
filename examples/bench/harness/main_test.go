@@ -82,6 +82,98 @@ func TestSteadyMemoryIgnoresSpike(t *testing.T) {
 	}
 }
 
+func TestParseHeapLine(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want heapSample
+		ok   bool
+	}{
+		{"HEAP live=1048576 gc=524288", heapSample{1048576, 524288}, true},
+		{"HEAP live=1", heapSample{}, false},
+		{"HEAP live=x gc=2", heapSample{}, false},
+		{"READY heap", heapSample{}, false},
+		{"", heapSample{}, false},
+	} {
+		got, ok := parseHeapLine(tc.line)
+		if ok != tc.ok || (ok && got != tc.want) {
+			t.Errorf("parseHeapLine(%q) = %+v, %v; want %+v, %v", tc.line, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestWatchReady(t *testing.T) {
+	for _, tc := range []struct {
+		name, input string
+		heap        bool
+		sample      *heapSample
+		noReady     bool
+	}{
+		{name: "plain ready", input: "READY\n"},
+		{name: "ready with heap support", input: "READY heap\n", heap: true},
+		{
+			name:   "heap report after ready",
+			input:  "noise\nREADY heap\nHEAP live=10 gc=4\n",
+			heap:   true,
+			sample: &heapSample{10, 4},
+		},
+		{name: "heap before ready is ignored", input: "HEAP live=1 gc=1\nREADY\n"},
+		{name: "no ready", input: "HEAP live=1 gc=1\n", noReady: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ready := make(chan readyEvent, 1)
+			heaps := make(chan heapSample, 1)
+			watchReady(strings.NewReader(tc.input), ready, heaps)
+			ev := <-ready
+			if tc.noReady != ev.at.IsZero() || ev.heap != tc.heap {
+				t.Fatalf("ready event = %+v", ev)
+			}
+			select {
+			case got := <-heaps:
+				if tc.sample == nil || got != *tc.sample {
+					t.Fatalf("heap sample = %+v, want %v", got, tc.sample)
+				}
+			default:
+				if tc.sample != nil {
+					t.Fatal("missing heap sample")
+				}
+			}
+		})
+	}
+}
+
+func TestHeapMetricsRequireChildSupport(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("requires /bin/sh")
+	}
+	read := func(int) (sample, error) { return sample{at: time.Now(), rss: 1, footprint: 1}, nil }
+	const reports = "trap 'printf \"HEAP live=3145728 gc=1048576\\n\"' USR1; " +
+		"printf 'READY heap\\n'; printf '[]' > \"$4\"; sleep 1 & wait; wait"
+	for _, tc := range []struct {
+		name, script string
+		want         bool
+	}{
+		{"reports heap", reports, true},
+		{"plain ready is never signalled", "printf 'READY\\n'; printf '[]' > \"$4\"; sleep .6", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := measure(t.Context(), child(t, tc.script), "idle", 300*time.Millisecond, 0, 2*time.Second, read)
+			if err != nil {
+				t.Fatal(err)
+			}
+			live, gc := r.Metrics["heap_live_bytes"], r.Metrics["heap_after_gc_bytes"]
+			if !tc.want {
+				if live != nil || gc != nil {
+					t.Fatalf("unexpected heap metrics: %v %v", live, gc)
+				}
+				return
+			}
+			if live == nil || *live != 3<<20 || gc == nil || *gc != 1<<20 {
+				t.Fatalf("heap metrics = %v %v, want 3 MiB and 1 MiB", live, gc)
+			}
+		})
+	}
+}
+
 func child(t *testing.T, script string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "child")

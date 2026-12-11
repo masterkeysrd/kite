@@ -87,6 +87,8 @@ type Recorder struct {
 	cpu           *os.File
 	readyFile     *os.File
 	prefix        string
+	heap          bool
+	stopHeap      func()
 }
 
 var _ io.Closer = (*Recorder)(nil)
@@ -110,6 +112,9 @@ func New(opts Flags) (*Recorder, error) {
 		}
 		r.cpu = f
 	}
+	if os.Getenv(HeapEnv) == "1" {
+		r.stopHeap, r.heap = r.serveHeap()
+	}
 	return r, nil
 }
 
@@ -120,7 +125,11 @@ func (r *Recorder) Record(now time.Time) error {
 		return os.ErrClosed
 	}
 	if !r.ready && r.err == nil {
-		_, r.err = io.WriteString(r.stdout, "READY\n")
+		line := readyLine
+		if r.heap {
+			line = readyHeapLine
+		}
+		_, r.err = io.WriteString(r.stdout, line)
 		r.ready = r.err == nil
 	}
 	if r.err == nil && r.opts.Out != "" && r.opts.Scenario != "startup" && len(r.samples) < maxSamples {
@@ -136,6 +145,9 @@ func (r *Recorder) Close() error {
 		return r.err
 	}
 	r.closed = true
+	if r.stopHeap != nil {
+		r.stopHeap()
+	}
 	if r.cpu != nil {
 		pprof.StopCPUProfile()
 		r.err = errors.Join(r.err, r.cpu.Close())

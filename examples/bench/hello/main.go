@@ -2,16 +2,64 @@ package main
 
 import (
 	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"sync"
+	"time"
 
+	"github.com/masterkeysrd/kite/examples/bench/frames"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 )
 
-func main() {
-	err := gfx.Run(context.Background(), gfx.WindowConfig{}, func(w *gfx.WindowHandle) {
-		w.Engine().Mount(element.View("Hello, Kite!"))
-	})
+func run(args []string) error {
+	f, err := frames.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
 	if err != nil {
-		panic(err)
+		return err
+	}
+	rec, err := frames.New(f)
+	if err != nil {
+		return err
+	}
+	var exit sync.Once
+	finish := func(err error) {
+		exit.Do(func() {
+			if err := errors.Join(err, rec.Close()); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			os.Exit(0)
+		})
+	}
+	var timer *time.Timer
+	err = gfx.Run(context.Background(), gfx.WindowConfig{}, func(w *gfx.WindowHandle) {
+		eng := w.Engine()
+		eng.Mount(element.View("Hello, Kite!"))
+		eng.OnFrameRendered(func() {
+			if eng.Err() != nil {
+				return
+			}
+			if err := rec.Record(time.Now()); err != nil || f.Scenario == "startup" {
+				finish(err)
+			} else if timer == nil {
+				timer = time.AfterFunc(f.Duration, func() { finish(nil) })
+			}
+		})
+	})
+	if timer != nil {
+		timer.Stop()
+	}
+	return errors.Join(err, rec.Close())
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }

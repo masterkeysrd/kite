@@ -225,6 +225,36 @@ func TestBuildUnknownMetricOrder(t *testing.T) {
 	}
 }
 
+func TestHeapMetricsOrderAndComparison(t *testing.T) {
+	raw := `{"scenarios":{"idle":{"runs":[{"metrics":{"heap_after_gc_bytes":2097152,` +
+		`"zzz_custom":1,"heap_live_bytes":4194304,"lifetime_peak_rss_bytes":9,"bytes_total":5},` +
+		`"frame_marks_unix_ns":[]}],"medians":{"heap_after_gc_bytes":2097152,` +
+		`"zzz_custom":1,"heap_live_bytes":4194304,"lifetime_peak_rss_bytes":9,"bytes_total":5}}}}`
+	d, err := parseReport([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := metricKeys(d.Scenarios[0].Series.Medians)
+	want := "lifetime_peak_rss_bytes,heap_live_bytes,heap_after_gc_bytes,bytes_total,zzz_custom"
+	if strings.Join(keys, ",") != want {
+		t.Fatalf("keys = %v, want %s", keys, want)
+	}
+	if got := formatMetric("heap_after_gc_bytes", new(float64(2097152))); got != "2.0 MiB (2097152 B)" {
+		t.Fatalf("formatMetric = %q", got)
+	}
+	rows := buildComparison(d.Scenarios)
+	if len(rows) != 2 || rows[0].Metric != "heap_live_bytes" || rows[1].Metric != "heap_after_gc_bytes" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	var buf bytes.Buffer
+	if err := renderHTML(&buf, d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "heap_after_gc_bytes") {
+		t.Fatal("heap metrics missing from the HTML report")
+	}
+}
+
 func TestViewRoundTrip(t *testing.T) {
 	marks := []int64{}
 	for i := range 200 {

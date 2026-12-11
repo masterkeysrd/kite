@@ -50,6 +50,8 @@ go test -run 'HeapBudget' -v ./term/element ./gfx/element ./internal/styler
 go test -run '^$' -bench SharedStyles -benchmem ./internal/styler
 ```
 
+The benchmark harness (`examples/bench`) also reports the app's Go heap: `heap_live_bytes` at the end of the measurement window and `heap_after_gc_bytes` after a forced collection. See `examples/bench/README.md`.
+
 **While something animates, a GFX app shows about 200 MiB.** On Apple silicon the GPU driver reserves roughly 170 MiB for any app that is drawing, and releases it about a second after drawing stops. A blinking text caret, a spinner or a running animation keeps it reserved; once the window is still, the footprint drops back to the numbers above. Every Metal app behaves this way.
 
 To cap the Go heap, set [`GOMEMLIMIT`](https://pkg.go.dev/runtime#hdr-Environment_Variables).
