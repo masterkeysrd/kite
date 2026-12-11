@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 var viewClass objc.Class
@@ -97,7 +96,7 @@ func registerView() error {
 	})
 	onNotification(selWindowDidBecomeKey, func(w *Window) {
 		if !w.focused.Swap(true) {
-			w.input(&internalevent.RawFocusIn{})
+			w.input(&backend.RawFocusInEvent{})
 			if w.handler.OnFocusChange != nil {
 				w.handler.OnFocusChange(true)
 			}
@@ -107,14 +106,14 @@ func registerView() error {
 			if !w.lastThemeSet || !t.Equal(w.lastTheme) {
 				w.lastTheme = t
 				w.lastThemeSet = true
-				w.input(&internalevent.RawTheme{Theme: t})
+				w.input(&backend.RawThemeEvent{Theme: t})
 			}
 		}
 	})
 	onNotification(selWindowDidResignKey, func(w *Window) {
 		w.pendingDrag = false
 		if w.focused.Swap(false) {
-			w.input(&internalevent.RawFocusOut{})
+			w.input(&backend.RawFocusOutEvent{})
 			if w.handler.OnFocusChange != nil {
 				w.handler.OnFocusChange(false)
 			}
@@ -140,7 +139,7 @@ func registerView() error {
 			t := w.Theme()
 			w.lastTheme = t
 			w.lastThemeSet = true
-			w.input(&internalevent.RawTheme{Theme: t})
+			w.input(&backend.RawThemeEvent{Theme: t})
 		}
 	})
 	for _, binding := range []struct {
@@ -336,10 +335,10 @@ func (w *Window) addTrackingArea() {
 	w.view.AddTrackingArea(area)
 }
 
-func (w *Window) mouse(e appkit.Event) *internalevent.RawMouse {
+func (w *Window) mouse(e appkit.Event) *backend.RawMouseEvent {
 	point := w.view.ConvertPointFromWindow(e.LocationInWindow())
 	bounds := w.view.Bounds()
-	return &internalevent.RawMouse{
+	return &backend.RawMouseEvent{
 		X:   float32(point.X),
 		Y:   FlipY(point.Y, bounds.Size.Height),
 		Mod: modifiers(uint64(e.ModifierFlags())),
@@ -357,7 +356,7 @@ func (w *Window) key(e appkit.Event, up bool) {
 		return
 	}
 	k.IsRepeat = !up && e.IsRepeat()
-	w.input(&internalevent.RawKey{Key: k, Up: up})
+	w.input(&backend.RawKeyEvent{Key: k, Up: up})
 }
 
 func (w *Window) nativeCursor() appkit.Cursor {

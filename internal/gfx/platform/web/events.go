@@ -9,7 +9,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	input "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // ErrUnsupportedPlatform is returned for operations unsupported on the current target.
@@ -43,7 +43,7 @@ var namedKeys = map[string]rune{
 	"F12":        key.KeyF12,
 }
 
-func translateKey(name, code string, mod key.Mod, repeat, up bool) *input.RawKey {
+func translateKey(name, code string, mod key.Mod, repeat, up bool) *backend.RawKeyEvent {
 	k := key.Key{Mod: mod, IsRepeat: repeat}
 	if value, ok := namedKeys[name]; ok {
 		k.Code = value
@@ -61,7 +61,7 @@ func translateKey(name, code string, mod key.Mod, repeat, up bool) *input.RawKey
 			k.BaseCode = unicode.ToLower(rune(letter[0]))
 		}
 	}
-	return &input.RawKey{Key: k, Up: up}
+	return &backend.RawKeyEvent{Key: k, Up: up}
 }
 
 func modifiers(shift, ctrl, alt, meta bool) key.Mod {

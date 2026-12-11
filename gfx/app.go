@@ -582,7 +582,7 @@ func (a *App) openSurfaceWindow(
 	var lastIMEActive bool
 
 	handler := backend.Handler{
-		OnInput: eng.HandleInput,
+		OnInput: eng.HandleBackendInput,
 		OnResize: func(w, ht, scale float32) {
 			s.refreshFrame()
 			eng.Resize(w, ht, scale)

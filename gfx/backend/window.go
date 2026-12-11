@@ -7,7 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 // WindowRole classifies the native presentation behavior of a window.
@@ -156,7 +155,7 @@ func DefaultWindowOptions() WindowOptions {
 
 type Handler struct {
 	OnResize           func(width, height, scaleFactor float32)
-	OnInput            func(internalevent.RawInput)
+	OnInput            func(RawEvent)
 	OnFrame            func()
 	OnCloseRequested   func() bool
 	OnVisibilityChange func(visible bool)

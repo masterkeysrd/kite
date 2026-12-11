@@ -13,7 +13,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 func TestSetCursorNativeUpdates(t *testing.T) {
@@ -82,11 +81,11 @@ func TestNSTextInputClientABI(t *testing.T) {
 	view := appkit.NewView(viewClass, frame)
 	defer view.Release()
 
-	var received []internalevent.RawInput
+	var received []backend.RawEvent
 	w := &Window{
 		view: view,
 		handler: backend.Handler{
-			OnInput: func(raw internalevent.RawInput) {
+			OnInput: func(raw backend.RawEvent) {
 				received = append(received, raw)
 			},
 		},
@@ -161,7 +160,7 @@ func TestNSTextInputClientABI(t *testing.T) {
 	if len(received) != 1 {
 		t.Fatalf("received %d events, want 1", len(received))
 	}
-	if rp, ok := received[0].(*internalevent.RawPaste); !ok || rp.Text != "日本" {
+	if rp, ok := received[0].(*backend.RawPasteEvent); !ok || rp.Text != "日本" {
 		t.Fatalf("inserted event = %#v, want RawPaste{\"日本\"}", received[0])
 	}
 

@@ -11,7 +11,6 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 const (
@@ -387,20 +386,20 @@ func imeCaretPhysicalRect(r geom.Rect, scale float32) (left, top, right, bottom 
 // translateWheel converts a Win32 WM_MOUSEWHEEL or WM_MOUSEHWHEEL delta into a Kite RawMouse.
 // Kite follows DOM sign conventions: DeltaY > 0 scrolls down, DeltaY < 0 scrolls up,
 // and DeltaX > 0 scrolls right.
-func translateWheel(lx, ly float32, wheelDelta int16, horizontal bool, mod key.Mod) *internalevent.RawMouse {
+func translateWheel(lx, ly float32, wheelDelta int16, horizontal bool, mod key.Mod) *backend.RawMouseEvent {
 	if wheelDelta == 0 {
 		return nil
 	}
 	delta := float32(wheelDelta) / wheelDeltaNotch * wheelNotchPixels
 	if horizontal {
-		return &internalevent.RawMouse{
+		return &backend.RawMouseEvent{
 			X:      lx,
 			Y:      ly,
 			DeltaX: delta,
 			Mod:    mod,
 		}
 	}
-	return &internalevent.RawMouse{
+	return &backend.RawMouseEvent{
 		X:      lx,
 		Y:      ly,
 		DeltaY: -delta,

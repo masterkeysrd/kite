@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
@@ -120,46 +119,46 @@ func scaleToLogical(physical int32, scale float32) float32 {
 
 // translateButton translates an X11 ButtonPress or ButtonRelease event into RawMouse.
 // Returns nil if the event has no Kite representation (e.g. scroll release or unknown button).
-func translateButton(x, y int32, button, state uint32, release bool, scale float32) *internalevent.RawMouse {
+func translateButton(x, y int32, button, state uint32, release bool, scale float32) *backend.RawMouseEvent {
 	mod := xkb.ModifiersFromX11State(state)
 	lx := scaleToLogical(x, scale)
 	ly := scaleToLogical(y, scale)
 
 	switch button {
 	case x11ButtonLeft:
-		return &internalevent.RawMouse{X: lx, Y: ly, Button: event.ButtonLeft, Up: release, Mod: mod}
+		return &backend.RawMouseEvent{X: lx, Y: ly, Button: event.ButtonLeft, Up: release, Mod: mod}
 	case x11ButtonMiddle:
-		return &internalevent.RawMouse{X: lx, Y: ly, Button: event.ButtonMiddle, Up: release, Mod: mod}
+		return &backend.RawMouseEvent{X: lx, Y: ly, Button: event.ButtonMiddle, Up: release, Mod: mod}
 	case x11ButtonRight:
-		return &internalevent.RawMouse{X: lx, Y: ly, Button: event.ButtonRight, Up: release, Mod: mod}
+		return &backend.RawMouseEvent{X: lx, Y: ly, Button: event.ButtonRight, Up: release, Mod: mod}
 	case x11ButtonWheelUp:
 		if release {
 			return nil
 		}
-		return &internalevent.RawMouse{X: lx, Y: ly, DeltaY: -wheelStepLogical, Mod: mod}
+		return &backend.RawMouseEvent{X: lx, Y: ly, DeltaY: -wheelStepLogical, Mod: mod}
 	case x11ButtonWheelDn:
 		if release {
 			return nil
 		}
-		return &internalevent.RawMouse{X: lx, Y: ly, DeltaY: wheelStepLogical, Mod: mod}
+		return &backend.RawMouseEvent{X: lx, Y: ly, DeltaY: wheelStepLogical, Mod: mod}
 	case x11ButtonWheelLt:
 		if release {
 			return nil
 		}
-		return &internalevent.RawMouse{X: lx, Y: ly, DeltaX: -wheelStepLogical, Mod: mod}
+		return &backend.RawMouseEvent{X: lx, Y: ly, DeltaX: -wheelStepLogical, Mod: mod}
 	case x11ButtonWheelRt:
 		if release {
 			return nil
 		}
-		return &internalevent.RawMouse{X: lx, Y: ly, DeltaX: wheelStepLogical, Mod: mod}
+		return &backend.RawMouseEvent{X: lx, Y: ly, DeltaX: wheelStepLogical, Mod: mod}
 	default:
 		return nil
 	}
 }
 
 // translateMotion translates an X11 MotionNotify/EnterNotify/LeaveNotify event into RawMouse.
-func translateMotion(x, y int32, state uint32, scale float32) *internalevent.RawMouse {
-	return &internalevent.RawMouse{
+func translateMotion(x, y int32, state uint32, scale float32) *backend.RawMouseEvent {
+	return &backend.RawMouseEvent{
 		X:      scaleToLogical(x, scale),
 		Y:      scaleToLogical(y, scale),
 		Button: activeMouseButton(state),

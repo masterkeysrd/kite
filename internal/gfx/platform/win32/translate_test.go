@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 func TestModifiersFromState(t *testing.T) {
@@ -285,14 +284,14 @@ func TestTranslateWheel(t *testing.T) {
 		delta      int16
 		horizontal bool
 		mod        key.Mod
-		want       *internalevent.RawMouse
+		want       *backend.RawMouseEvent
 	}{
 		{
 			name:  "vertical scroll up (+120 -> negative DeltaY)",
 			lx:    100,
 			ly:    200,
 			delta: 120,
-			want:  &internalevent.RawMouse{X: 100, Y: 200, DeltaY: -48},
+			want:  &backend.RawMouseEvent{X: 100, Y: 200, DeltaY: -48},
 		},
 		{
 			name:  "vertical scroll down (-120 -> positive DeltaY)",
@@ -300,7 +299,7 @@ func TestTranslateWheel(t *testing.T) {
 			ly:    200,
 			delta: -120,
 			mod:   key.ModCtrl,
-			want:  &internalevent.RawMouse{X: 100, Y: 200, DeltaY: 48, Mod: key.ModCtrl},
+			want:  &backend.RawMouseEvent{X: 100, Y: 200, DeltaY: 48, Mod: key.ModCtrl},
 		},
 		{
 			name:       "horizontal scroll right (+120 -> positive DeltaX)",
@@ -308,7 +307,7 @@ func TestTranslateWheel(t *testing.T) {
 			ly:         75,
 			delta:      120,
 			horizontal: true,
-			want:       &internalevent.RawMouse{X: 50, Y: 75, DeltaX: 48},
+			want:       &backend.RawMouseEvent{X: 50, Y: 75, DeltaX: 48},
 		},
 		{
 			name:       "horizontal scroll left (-120 -> negative DeltaX)",
@@ -317,14 +316,14 @@ func TestTranslateWheel(t *testing.T) {
 			delta:      -120,
 			horizontal: true,
 			mod:        key.ModShift,
-			want:       &internalevent.RawMouse{X: 50, Y: 75, DeltaX: -48, Mod: key.ModShift},
+			want:       &backend.RawMouseEvent{X: 50, Y: 75, DeltaX: -48, Mod: key.ModShift},
 		},
 		{
 			name:  "high-resolution quarter notch",
 			lx:    10,
 			ly:    20,
 			delta: -30,
-			want:  &internalevent.RawMouse{X: 10, Y: 20, DeltaY: 12},
+			want:  &backend.RawMouseEvent{X: 10, Y: 20, DeltaY: 12},
 		},
 		{
 			name:  "zero delta ignored",
@@ -541,7 +540,7 @@ func BenchmarkTranslateVirtualKey(b *testing.B) {
 
 func BenchmarkTranslateWheel(b *testing.B) {
 	b.ReportAllocs()
-	var sink *internalevent.RawMouse
+	var sink *backend.RawMouseEvent
 	for b.Loop() {
 		sink = translateWheel(320, 240, -120, false, key.ModShift)
 	}

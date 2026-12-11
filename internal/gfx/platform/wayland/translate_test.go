@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 func TestWLFixedToFloat32(t *testing.T) {
@@ -56,15 +55,15 @@ func TestScales(t *testing.T) {
 
 func TestPointerTranslation(t *testing.T) {
 	if got := translatePointerButton(10, 20, btnLeft, pointerButtonPressed, key.ModShift); got == nil ||
-		*got != (internalevent.RawMouse{X: 10, Y: 20, Button: event.ButtonLeft, Mod: key.ModShift}) {
+		*got != (backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonLeft, Mod: key.ModShift}) {
 		t.Errorf("left press = %+v", got)
 	}
 	if got := translatePointerButton(10, 20, btnRight, pointerButtonReleased, 0); got == nil ||
-		*got != (internalevent.RawMouse{X: 10, Y: 20, Button: event.ButtonRight, Up: true}) {
+		*got != (backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonRight, Up: true}) {
 		t.Errorf("right release = %+v", got)
 	}
 	if got := translatePointerButton(10, 20, btnMiddle, pointerButtonPressed, key.ModCtrl); got == nil ||
-		*got != (internalevent.RawMouse{X: 10, Y: 20, Button: event.ButtonMiddle, Mod: key.ModCtrl}) {
+		*got != (backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonMiddle, Mod: key.ModCtrl}) {
 		t.Errorf("middle press = %+v", got)
 	}
 	if got := translatePointerButton(10, 20, 0x199, pointerButtonPressed, 0); got != nil {
@@ -587,7 +586,7 @@ func BenchmarkWLFixedToFloat32(b *testing.B) {
 
 func BenchmarkTranslatePointerButton(b *testing.B) {
 	b.ReportAllocs()
-	var sink *internalevent.RawMouse
+	var sink *backend.RawMouseEvent
 	for b.Loop() {
 		sink = translatePointerButton(100, 200, btnLeft, pointerButtonPressed, key.ModShift)
 	}
@@ -596,7 +595,7 @@ func BenchmarkTranslatePointerButton(b *testing.B) {
 
 func BenchmarkTranslatePointerAxis(b *testing.B) {
 	b.ReportAllocs()
-	var sink *internalevent.RawMouse
+	var sink *backend.RawMouseEvent
 	for b.Loop() {
 		sink = translatePointerAxis(100, 200, pointerAxisVertical, 256*15, 0)
 	}

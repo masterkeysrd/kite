@@ -588,7 +588,7 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 	lvl := &popupLevel{depth: depth, eng: eng}
 	var win backend.Window
 	handler := backend.Handler{
-		OnInput:  eng.HandleInput,
+		OnInput:  eng.HandleBackendInput,
 		OnResize: eng.Resize,
 		OnFocusChange: func(focused bool) {
 			lvl.focused.Store(focused)

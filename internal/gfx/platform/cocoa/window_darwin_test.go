@@ -11,7 +11,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 func TestWindowOpacityTarget(t *testing.T) {
@@ -533,8 +532,8 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 			Backdrop:              theme.BackdropWindow,
 			ColorSchemePreference: theme.PreferenceDark,
 		}, backend.Handler{
-			OnInput: func(raw internalevent.RawInput) {
-				if rt, ok := raw.(*internalevent.RawTheme); ok {
+			OnInput: func(raw backend.RawEvent) {
+				if rt, ok := raw.(*backend.RawThemeEvent); ok {
 					themeEvents = append(themeEvents, rt.Theme)
 				}
 			},

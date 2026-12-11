@@ -12,7 +12,6 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gpu/webgl"
 )
 
@@ -185,7 +184,7 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 					}
 					t = t.Normalized()
 				}
-				w.emit(&input.RawTheme{Theme: t})
+				w.emit(&backend.RawThemeEvent{Theme: t})
 			})
 		}
 		if w.reducedMotionQuery.Truthy() {
@@ -194,7 +193,7 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 				if e.Truthy() && e.Get("matches").Type() == js.TypeBoolean {
 					t.ReducedMotion = e.Get("matches").Bool()
 				}
-				w.emit(&input.RawTheme{Theme: t})
+				w.emit(&backend.RawThemeEvent{Theme: t})
 			})
 		}
 		if w.highContrastQuery.Truthy() {
@@ -203,7 +202,7 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 				if e.Truthy() && e.Get("matches").Type() == js.TypeBoolean {
 					t.HighContrast = e.Get("matches").Bool()
 				}
-				w.emit(&input.RawTheme{Theme: t})
+				w.emit(&backend.RawThemeEvent{Theme: t})
 			})
 		}
 		if w.reducedTransQuery.Truthy() {
@@ -212,7 +211,7 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 				if e.Truthy() && e.Get("matches").Type() == js.TypeBoolean {
 					t.ReducedTransparency = e.Get("matches").Bool()
 				}
-				w.emit(&input.RawTheme{Theme: t})
+				w.emit(&backend.RawThemeEvent{Theme: t})
 			})
 		}
 	}
@@ -376,7 +375,7 @@ func (w *Window) Opacity() float32 {
 	return w.opacity
 }
 
-func (w *Window) emit(raw input.RawInput) {
+func (w *Window) emit(raw backend.RawEvent) {
 	if w.handler.OnInput != nil {
 		w.handler.OnInput(raw)
 	}

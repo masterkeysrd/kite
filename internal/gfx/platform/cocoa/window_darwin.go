@@ -19,7 +19,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 const panelAnchorGap float32 = 4
@@ -984,7 +983,7 @@ func (w *Window) syncWindowSurfaceOpacity() {
 	w.native.InvalidateShadow()
 }
 
-func (w *Window) input(raw internalevent.RawInput) {
+func (w *Window) input(raw backend.RawEvent) {
 	if w.handler.OnInput != nil {
 		w.handler.OnInput(raw)
 	}

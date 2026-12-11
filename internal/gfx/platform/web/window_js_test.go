@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	input "github.com/masterkeysrd/kite/internal/event"
 )
 
 func installBrowser(t *testing.T) js.Value {
@@ -115,13 +114,13 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 		t.Fatalf("size %g × %g at scale %g", width, height, scale)
 	}
 
-	var lastInput input.RawInput
+	var lastInput backend.RawEvent
 	frames := 0
 	handler := backend.Handler{
 		OnFrame: func() {
 			frames++
 		},
-		OnInput: func(raw input.RawInput) {
+		OnInput: func(raw backend.RawEvent) {
 			lastInput = raw
 		},
 	}
@@ -148,7 +147,7 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 	keyboardEvent.Set("metaKey", true)
 	window.canvas.Call("dispatchEvent", keyboardEvent)
 
-	if pressed, ok := lastInput.(*input.RawKey); !ok || pressed.Code != 'a' {
+	if pressed, ok := lastInput.(*backend.RawKeyEvent); !ok || pressed.Code != 'a' {
 		t.Fatalf("key: %+v", lastInput)
 	}
 
@@ -349,8 +348,8 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 	}
 
 	var events []theme.Theme
-	win.handler.OnInput = func(raw input.RawInput) {
-		if rt, ok := raw.(*input.RawTheme); ok {
+	win.handler.OnInput = func(raw backend.RawEvent) {
+		if rt, ok := raw.(*backend.RawThemeEvent); ok {
 			events = append(events, rt.Theme)
 		}
 	}

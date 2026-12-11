@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
@@ -52,7 +51,7 @@ func integerScale(factor int32) float32 {
 }
 
 // translatePointerButton translates a wl_pointer.button event into RawMouse.
-func translatePointerButton(x, y float32, button, state uint32, mod key.Mod) *internalevent.RawMouse {
+func translatePointerButton(x, y float32, button, state uint32, mod key.Mod) *backend.RawMouseEvent {
 	var b event.MouseButton
 	switch button {
 	case btnLeft:
@@ -64,7 +63,7 @@ func translatePointerButton(x, y float32, button, state uint32, mod key.Mod) *in
 	default:
 		return nil
 	}
-	return &internalevent.RawMouse{
+	return &backend.RawMouseEvent{
 		X:      x,
 		Y:      y,
 		Button: b,
@@ -74,16 +73,16 @@ func translatePointerButton(x, y float32, button, state uint32, mod key.Mod) *in
 }
 
 // translatePointerAxis translates a wl_pointer.axis event into RawMouse.
-func translatePointerAxis(x, y float32, axis uint32, value int32, mod key.Mod) *internalevent.RawMouse {
+func translatePointerAxis(x, y float32, axis uint32, value int32, mod key.Mod) *backend.RawMouseEvent {
 	delta := wlFixedToFloat32(value)
 	if delta == 0 {
 		return nil
 	}
 	switch axis {
 	case pointerAxisVertical:
-		return &internalevent.RawMouse{X: x, Y: y, DeltaY: delta, Mod: mod}
+		return &backend.RawMouseEvent{X: x, Y: y, DeltaY: delta, Mod: mod}
 	case pointerAxisHorizontal:
-		return &internalevent.RawMouse{X: x, Y: y, DeltaX: delta, Mod: mod}
+		return &backend.RawMouseEvent{X: x, Y: y, DeltaX: delta, Mod: mod}
 	default:
 		return nil
 	}

@@ -20,7 +20,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
 	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
@@ -1373,7 +1372,7 @@ func (w *Window) handleEvent(ev *xEvent) {
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
 			w.focused = true
-			w.emit(&internalevent.RawFocusIn{})
+			w.emit(&backend.RawFocusInEvent{})
 			if w.handler.OnFocusChange != nil {
 				w.handler.OnFocusChange(true)
 			}
@@ -1383,7 +1382,7 @@ func (w *Window) handleEvent(ev *xEvent) {
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
 			wasFocused := w.focused
 			w.focused = false
-			w.emit(&internalevent.RawFocusOut{})
+			w.emit(&backend.RawFocusOutEvent{})
 			if (wasFocused || w.visible.Load()) && w.handler.OnFocusChange != nil {
 				w.handler.OnFocusChange(false)
 			}
@@ -1418,10 +1417,10 @@ func (w *Window) handleEvent(ev *xEvent) {
 		w.emit(translateMotion(me.X, me.Y, me.State, w.scale))
 	case evKeyPress:
 		ke := (*xKeyEvent)(unsafe.Pointer(ev))
-		w.emit(&internalevent.RawKey{Key: w.translateKeyEvent(ke), Up: false})
+		w.emit(&backend.RawKeyEvent{Key: w.translateKeyEvent(ke), Up: false})
 	case evKeyRelease:
 		ke := (*xKeyEvent)(unsafe.Pointer(ev))
-		w.emit(&internalevent.RawKey{Key: w.translateKeyEvent(ke), Up: true})
+		w.emit(&backend.RawKeyEvent{Key: w.translateKeyEvent(ke), Up: true})
 	}
 }
 
@@ -1443,7 +1442,7 @@ func (w *Window) translateKeyEvent(ke *xKeyEvent) key.Key {
 	return xkb.TranslateKeysym(sym, "", xkb.ModifiersFromX11State(ke.State))
 }
 
-func (w *Window) emit(raw internalevent.RawInput) {
+func (w *Window) emit(raw backend.RawEvent) {
 	if w.handler.OnInput != nil {
 		w.handler.OnInput(raw)
 	}
@@ -1459,7 +1458,7 @@ func (w *Window) releaseActiveButton() {
 	}
 	btn := w.activeButton
 	w.activeButton = event.ButtonNone
-	w.emit(&internalevent.RawMouse{
+	w.emit(&backend.RawMouseEvent{
 		X:      w.lastX,
 		Y:      w.lastY,
 		Button: btn,

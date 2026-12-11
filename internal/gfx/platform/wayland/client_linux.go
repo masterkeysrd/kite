@@ -24,7 +24,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
 	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
@@ -2822,7 +2821,7 @@ func (w *Window) Run(handler backend.Handler) error {
 	return nil
 }
 
-func (w *Window) emit(raw internalevent.RawInput) {
+func (w *Window) emit(raw backend.RawEvent) {
 	if w.handler.OnInput != nil {
 		w.handler.OnInput(raw)
 	}
@@ -2839,7 +2838,7 @@ func (w *Window) releaseActiveButton() {
 	}
 	btn := w.activeButton
 	w.activeButton = event.ButtonNone
-	w.emit(&internalevent.RawMouse{
+	w.emit(&backend.RawMouseEvent{
 		X:      w.pointerX,
 		Y:      w.pointerY,
 		Button: btn,
@@ -3018,7 +3017,7 @@ func onBgEffectCapabilities(data, _ uintptr, flags uint32) {
 	if hasSurface && req != theme.BackdropNone {
 		next := w.applyBackdrop(req)
 		if next != prevActive && w.handler.OnInput != nil {
-			w.handler.OnInput(&internalevent.RawBackdropActive{Active: next})
+			w.handler.OnInput(&backend.RawBackdropActiveEvent{Active: next})
 		}
 	}
 	for _, ch := range children {
@@ -3032,7 +3031,7 @@ func onBgEffectCapabilities(data, _ uintptr, flags uint32) {
 		if chHasSurface && chReq != theme.BackdropNone {
 			chNext := ch.applyBackdrop(chReq)
 			if chNext != chPrev && ch.handler.OnInput != nil {
-				ch.handler.OnInput(&internalevent.RawBackdropActive{Active: chNext})
+				ch.handler.OnInput(&backend.RawBackdropActiveEvent{Active: chNext})
 			}
 		}
 	}
@@ -3140,7 +3139,7 @@ func onPointerEnter(data, _ uintptr, serial uint32, surface uintptr, sx, sy int3
 	} else {
 		w.applyCursorFromNames(cursorNames(target.cursor))
 	}
-	target.emit(&internalevent.RawMouse{
+	target.emit(&backend.RawMouseEvent{
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
@@ -3169,7 +3168,7 @@ func onPointerLeave(data, _ uintptr, _ uint32, surface uintptr) {
 	if target.activeButton != event.ButtonNone {
 		target.releaseActiveButton()
 	}
-	target.emit(&internalevent.RawMouse{
+	target.emit(&backend.RawMouseEvent{
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
@@ -3193,7 +3192,7 @@ func onPointerMotion(data, _ uintptr, _ uint32, sx, sy int32) {
 		return
 	}
 	target.pointerX, target.pointerY = lx, ly
-	target.emit(&internalevent.RawMouse{
+	target.emit(&backend.RawMouseEvent{
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
@@ -3290,7 +3289,7 @@ func onKeyboardEnter(data, _ uintptr, _ uint32, surface uintptr, _ uintptr) {
 	w.keyboardSurface = surface
 	w.keyboardTarget = target
 	target.focused = true
-	target.emit(&internalevent.RawFocusIn{})
+	target.emit(&backend.RawFocusInEvent{})
 	if target.handler.OnFocusChange != nil {
 		target.handler.OnFocusChange(true)
 	}
@@ -3310,7 +3309,7 @@ func onKeyboardLeave(data, _ uintptr, _ uint32, surface uintptr) {
 		return
 	}
 	target.focused = false
-	target.emit(&internalevent.RawFocusOut{})
+	target.emit(&backend.RawFocusOutEvent{})
 	if target.handler.OnFocusChange != nil {
 		target.handler.OnFocusChange(false)
 	}
@@ -3343,7 +3342,7 @@ func onKeyboardKey(data, _ uintptr, serial, _, rawKey, state uint32) {
 	if target == nil || target.closed.Load() {
 		target = w
 	}
-	target.emit(&internalevent.RawKey{Key: k, Up: state == 0})
+	target.emit(&backend.RawKeyEvent{Key: k, Up: state == 0})
 }
 
 func onKeyboardModifiers(data, _ uintptr, _, depressed, latched, locked, group uint32) {
@@ -3623,7 +3622,7 @@ func onTextInputDone(data, _ uintptr, _ uint32) {
 		w.imePendingCommit = ""
 		w.imeHasCommit = false
 		if committed != "" {
-			w.emit(&internalevent.RawPaste{Text: committed})
+			w.emit(&backend.RawPasteEvent{Text: committed})
 		}
 	}
 }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	input "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func eventModifiers(e js.Value) key.Mod {
@@ -27,10 +27,10 @@ func (w *Window) bindInput() {
 		focus()
 	})
 	w.listen(w.textarea, "focus", func(js.Value) {
-		w.emit(&input.RawFocusIn{})
+		w.emit(&backend.RawFocusInEvent{})
 	})
 	w.listen(w.textarea, "blur", func(js.Value) {
-		w.emit(&input.RawFocusOut{})
+		w.emit(&backend.RawFocusOutEvent{})
 	})
 	for _, target := range []js.Value{w.canvas, w.textarea} {
 		for _, name := range []string{"keydown", "keyup"} {
@@ -61,18 +61,18 @@ func (w *Window) bindInput() {
 				return
 			}
 			e.Call("preventDefault")
-			w.emit(&input.RawPaste{Text: data.Call("getData", "text/plain").String()})
+			w.emit(&backend.RawPasteEvent{Text: data.Call("getData", "text/plain").String()})
 		})
 	}
 	w.listen(w.textarea, "compositionend", func(e js.Value) {
 		if text := e.Get("data"); text.Truthy() {
-			w.emit(&input.RawPaste{Text: text.String()})
+			w.emit(&backend.RawPasteEvent{Text: text.String()})
 		}
 		w.textarea.Set("value", "")
 	})
 	for _, name := range []string{"mousedown", "mouseup", "mousemove", "wheel"} {
 		w.listen(w.canvas, name, func(e js.Value) {
-			raw := &input.RawMouse{
+			raw := &backend.RawMouseEvent{
 				X:   float32(e.Get("offsetX").Float()),
 				Y:   float32(e.Get("offsetY").Float()),
 				Mod: eventModifiers(e),

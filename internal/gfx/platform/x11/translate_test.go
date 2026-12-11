@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 )
 
@@ -65,15 +64,15 @@ func TestCursorNames(t *testing.T) {
 
 func TestTranslateButtonAndMotion(t *testing.T) {
 	if got := translateButton(200, 100, x11ButtonLeft, xkb.X11ShiftMask, false, 2); got == nil ||
-		*got != (internalevent.RawMouse{X: 100, Y: 50, Button: event.ButtonLeft, Mod: key.ModShift}) {
+		*got != (backend.RawMouseEvent{X: 100, Y: 50, Button: event.ButtonLeft, Mod: key.ModShift}) {
 		t.Errorf("left down = %+v", got)
 	}
 	if got := translateButton(200, 100, x11ButtonRight, 0, true, 2); got == nil ||
-		*got != (internalevent.RawMouse{X: 100, Y: 50, Button: event.ButtonRight, Up: true}) {
+		*got != (backend.RawMouseEvent{X: 100, Y: 50, Button: event.ButtonRight, Up: true}) {
 		t.Errorf("right up = %+v", got)
 	}
 	if got := translateButton(100, 100, x11ButtonMiddle, xkb.X11ControlMask, false, 1); got == nil ||
-		*got != (internalevent.RawMouse{X: 100, Y: 100, Button: event.ButtonMiddle, Mod: key.ModCtrl}) {
+		*got != (backend.RawMouseEvent{X: 100, Y: 100, Button: event.ButtonMiddle, Mod: key.ModCtrl}) {
 		t.Errorf("middle down = %+v", got)
 	}
 	if got := translateButton(100, 100, x11ButtonWheelUp, 0, false, 1); got == nil || got.DeltaY != -16 {
@@ -92,7 +91,7 @@ func TestTranslateButtonAndMotion(t *testing.T) {
 		t.Errorf("wheel right = %+v, want DeltaX 16", got)
 	}
 	if got := translateMotion(300, 150, x11Button1Mask|xkb.X11Mod1Mask, 1.5); got == nil ||
-		*got != (internalevent.RawMouse{X: 200, Y: 100, Button: event.ButtonLeft, Move: true, Mod: key.ModAlt}) {
+		*got != (backend.RawMouseEvent{X: 200, Y: 100, Button: event.ButtonLeft, Move: true, Mod: key.ModAlt}) {
 		t.Errorf("motion = %+v", got)
 	}
 }
@@ -161,7 +160,7 @@ func TestParseColorSchemeOutput(t *testing.T) {
 
 func BenchmarkTranslateMotion(b *testing.B) {
 	b.ReportAllocs()
-	var sink *internalevent.RawMouse
+	var sink *backend.RawMouseEvent
 	for b.Loop() {
 		sink = translateMotion(300, 150, x11Button1Mask|xkb.X11Mod1Mask, 1.5)
 	}
@@ -170,7 +169,7 @@ func BenchmarkTranslateMotion(b *testing.B) {
 
 func BenchmarkTranslateButton(b *testing.B) {
 	b.ReportAllocs()
-	var sink *internalevent.RawMouse
+	var sink *backend.RawMouseEvent
 	for b.Loop() {
 		sink = translateButton(200, 100, x11ButtonLeft, xkb.X11ShiftMask, false, 2)
 	}

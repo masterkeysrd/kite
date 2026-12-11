@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/key"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestKeyTranslation(t *testing.T) {
@@ -91,22 +91,22 @@ func TestClassifyInsertedText(t *testing.T) {
 	}
 	if got := classifyInsertedText("a", false, true, 0, false); got == nil {
 		t.Fatal("expected RawKey for single char")
-	} else if rk, ok := got.(*internalevent.RawKey); !ok || rk.Code != 'a' || rk.Text != "a" {
+	} else if rk, ok := got.(*backend.RawKeyEvent); !ok || rk.Code != 'a' || rk.Text != "a" {
 		t.Fatalf("single char = %#v, want RawKey{Code:'a', Text:\"a\"}", got)
 	}
 	if got := classifyInsertedText("é", true, true, 0, false); got == nil {
 		t.Fatal("expected RawPaste for committed dead-key")
-	} else if rp, ok := got.(*internalevent.RawPaste); !ok || rp.Text != "é" {
+	} else if rp, ok := got.(*backend.RawPasteEvent); !ok || rp.Text != "é" {
 		t.Fatalf("dead-key commit = %#v, want RawPaste{\"é\"}", got)
 	}
 	if got := classifyInsertedText("日本", false, true, 0, false); got == nil {
 		t.Fatal("expected RawPaste for multi-rune text")
-	} else if rp, ok := got.(*internalevent.RawPaste); !ok || rp.Text != "日本" {
+	} else if rp, ok := got.(*backend.RawPasteEvent); !ok || rp.Text != "日本" {
 		t.Fatalf("multi-rune = %#v, want RawPaste{\"日本\"}", got)
 	}
 	if got := classifyInsertedText("😀", false, false, 0, false); got == nil {
 		t.Fatal("expected RawPaste for out-of-band emoji picker")
-	} else if rp, ok := got.(*internalevent.RawPaste); !ok || rp.Text != "😀" {
+	} else if rp, ok := got.(*backend.RawPasteEvent); !ok || rp.Text != "😀" {
 		t.Fatalf("out-of-band = %#v, want RawPaste{\"😀\"}", got)
 	}
 }

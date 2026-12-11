@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/key"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 const (
@@ -113,14 +113,14 @@ func shouldInterpretKeyEvent(code uint16, flags uint64, hasMarkedText bool) bool
 // insertText:replacementRange: into either a RawKey (plain single-rune typing)
 // or RawPaste (IME commit, dead-key composition, multi-rune, or out-of-band
 // insertion such as the emoji picker).
-func classifyInsertedText(text string, wasMarked, inKeyDown bool, mod key.Mod, repeat bool) internalevent.RawInput {
+func classifyInsertedText(text string, wasMarked, inKeyDown bool, mod key.Mod, repeat bool) backend.RawEvent {
 	if text == "" {
 		return nil
 	}
 	if !wasMarked && inKeyDown {
 		r, size := utf8.DecodeRuneInString(text)
 		if size == len(text) && unicode.IsPrint(r) {
-			return &internalevent.RawKey{
+			return &backend.RawKeyEvent{
 				Key: key.Key{
 					Code:     unicode.ToLower(r),
 					Text:     text,
@@ -130,5 +130,5 @@ func classifyInsertedText(text string, wasMarked, inKeyDown bool, mod key.Mod, r
 			}
 		}
 	}
-	return &internalevent.RawPaste{Text: text}
+	return &backend.RawPasteEvent{Text: text}
 }

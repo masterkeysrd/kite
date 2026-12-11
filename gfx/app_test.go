@@ -16,7 +16,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/kitex"
@@ -317,11 +316,11 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 
 	// Down moves focus to the first item; Enter activates it (opens submenu).
 	pApp.post(func() {
-		win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyDown}})
+		win.Engine().HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyDown}})
 	})
 	time.Sleep(30 * time.Millisecond)
 	pApp.post(func() {
-		win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEnter}})
+		win.Engine().HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEnter}})
 	})
 	waitUntil(t, func() bool {
 		baseApp.mu.Lock()
@@ -335,7 +334,7 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		pApp.post(func() {
-			win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEscape}})
+			win.Engine().HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}})
 		})
 		baseApp.mu.Lock()
 		closed := !baseApp.windows[1].Visible()
@@ -403,7 +402,7 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 
 	// Clicking inside the parent window dismisses the popup stack.
 	pApp.post(func() {
-		win.Engine().HandleInput(&internalevent.RawMouse{X: 50, Y: 50, Button: event.ButtonLeft})
+		win.Engine().HandleBackendInput(&backend.RawMouseEvent{X: 50, Y: 50, Button: event.ButtonLeft})
 	})
 	waitUntil(t, func() bool { return !popupWin.Visible() }, "popup to dismiss on parent click")
 
@@ -505,7 +504,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	// Hovering (move without clicking) the "More" submenu row must open level 1 popup
 	// even after reusing level 0 from a same-length menu with no submenus.
 	pApp.post(func() {
-		popupWin.handler.OnInput(&internalevent.RawMouse{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
+		popupWin.handler.OnInput(&backend.RawMouseEvent{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
 	})
 	waitUntil(t, func() bool {
 		baseApp.mu.Lock()
@@ -529,7 +528,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 
 	// Close the submenu via Escape; parent popupWin must stay open even after the 25ms blur window.
 	pApp.post(func() {
-		subWin.handler.OnInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEscape}})
+		subWin.handler.OnInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}})
 	})
 	waitUntil(t, func() bool { return !subWin.Visible() }, "submenu to hide on Escape")
 	time.Sleep(60 * time.Millisecond)
@@ -748,7 +747,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Hover the "More" submenu row on level 0 to open level 1 child popup parented to lvl0.
 	pApp.post(func() {
-		lvl0.handler.OnInput(&internalevent.RawMouse{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
+		lvl0.handler.OnInput(&backend.RawMouseEvent{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
 	})
 
 	waitUntil(t, func() bool {
@@ -807,8 +806,8 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		mw.base.handler.OnInput(&internalevent.RawMouse{X: cx, Y: cy, Button: event.ButtonLeft, Up: false})
-		mw.base.handler.OnInput(&internalevent.RawMouse{X: cx, Y: cy, Button: event.ButtonLeft, Up: true})
+		mw.base.handler.OnInput(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft, Up: false})
+		mw.base.handler.OnInput(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft, Up: true})
 	})
 	waitUntil(t, func() bool {
 		return lvl0.Visible()
@@ -833,7 +832,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		mw.base.handler.OnInput(&internalevent.RawMouse{X: cx, Y: cy, Button: event.ButtonNone, Move: true})
+		mw.base.handler.OnInput(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonNone, Move: true})
 	})
 	waitUntil(t, func() bool {
 		lvl0.relMu.Lock()
@@ -843,7 +842,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Clicking outside the MenuBar on the parent window must dismiss the floating popup.
 	pApp.post(func() {
-		mw.base.handler.OnInput(&internalevent.RawMouse{X: 300, Y: 220, Button: event.ButtonLeft, Up: false})
+		mw.base.handler.OnInput(&backend.RawMouseEvent{X: 300, Y: 220, Button: event.ButtonLeft, Up: false})
 	})
 	waitUntil(t, func() bool {
 		return !lvl0.Visible()

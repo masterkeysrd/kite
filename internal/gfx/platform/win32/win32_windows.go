@@ -19,7 +19,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	internalevent "github.com/masterkeysrd/kite/internal/event"
 	syswin32 "github.com/masterkeysrd/kite/internal/win32"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -884,7 +883,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	}
 	prev := w.backdropActive.Swap(active)
 	if active != prev {
-		w.emit(&internalevent.RawBackdropActive{Active: active})
+		w.emit(&backend.RawBackdropActiveEvent{Active: active})
 	}
 	w.needFrame = true
 	return active
@@ -1388,7 +1387,7 @@ func (w *Window) Run(handler backend.Handler) error {
 	return nil
 }
 
-func (w *Window) emit(raw internalevent.RawInput) {
+func (w *Window) emit(raw backend.RawEvent) {
 	if w.handler.OnInput != nil {
 		w.handler.OnInput(raw)
 	}
@@ -1593,7 +1592,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 				dark := next.Scheme == event.ColorSchemeDark
 				applyDarkTitleBar(hwnd, dark)
 			}
-			w.emit(&internalevent.RawTheme{Theme: next})
+			w.emit(&backend.RawThemeEvent{Theme: next})
 			w.needFrame = true
 		}
 		if !w.transparentPopup {
@@ -1674,7 +1673,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		scale := w.currentScale()
 		w.lastPointerX = physicalToLogical(px, scale)
 		w.lastPointerY = physicalToLogical(py, scale)
-		w.emit(&internalevent.RawMouse{
+		w.emit(&backend.RawMouseEvent{
 			X:      w.lastPointerX,
 			Y:      w.lastPointerY,
 			Button: activeButtonFromWParam(wParam),
@@ -1685,7 +1684,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 
 	case wmMouseLeave:
 		w.trackingMouse = false
-		w.emit(&internalevent.RawMouse{
+		w.emit(&backend.RawMouseEvent{
 			X:    -1,
 			Y:    -1,
 			Move: true,
@@ -1752,7 +1751,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			break
 		}
 		if k, ok := translateVirtualKey(vk, mod, repeat, up); ok {
-			w.emit(&internalevent.RawKey{Key: k, Up: up})
+			w.emit(&backend.RawKeyEvent{Key: k, Up: up})
 		}
 		if message == wmSysKeyDown || message == wmSysKeyUp {
 			break
@@ -1764,7 +1763,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		repeat := isKeyRepeat(lParam)
 		mod := currentKeyModifiers()
 		if k, ok := translateChar(&w.surrogate, unit, mod, repeat); ok {
-			w.emit(&internalevent.RawKey{Key: k, Up: false})
+			w.emit(&backend.RawKeyEvent{Key: k, Up: false})
 		}
 		return 0
 
@@ -1778,7 +1777,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmIMEComposition:
 		if lParam&gcsResultStr != 0 {
 			if text := readIMEResultString(hwnd); text != "" {
-				w.emit(&internalevent.RawPaste{Text: text})
+				w.emit(&backend.RawPasteEvent{Text: text})
 			}
 			remaining := lParam &^ gcsResultStr
 			if remaining == 0 {
@@ -1792,7 +1791,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.inIMEComposition = false
 
 	case wmSetFocus:
-		w.emit(&internalevent.RawFocusIn{})
+		w.emit(&backend.RawFocusInEvent{})
 		if w.handler.OnFocusChange != nil {
 			w.handler.OnFocusChange(true)
 		}
@@ -1801,7 +1800,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmKillFocus:
 		w.surrogate.reset()
 		w.pressedButtons = 0
-		w.emit(&internalevent.RawFocusOut{})
+		w.emit(&backend.RawFocusOutEvent{})
 		if w.handler.OnFocusChange != nil {
 			w.handler.OnFocusChange(false)
 		}
@@ -1852,7 +1851,7 @@ func (w *Window) handleMouseButton(hwnd uintptr, button event.MouseButton, bit u
 	} else if w.activeButton == button {
 		w.activeButton = event.ButtonNone
 	}
-	w.emit(&internalevent.RawMouse{
+	w.emit(&backend.RawMouseEvent{
 		X:      w.lastPointerX,
 		Y:      w.lastPointerY,
 		Button: button,
@@ -2020,7 +2019,7 @@ func (w *Window) hoverControl(hwnd, code, lParam uintptr) {
 	w.hoveredControl = code
 	w.lastPointerX = physicalToLogical(pt.x, scale)
 	w.lastPointerY = physicalToLogical(pt.y, scale)
-	w.emit(&internalevent.RawMouse{
+	w.emit(&backend.RawMouseEvent{
 		X:    w.lastPointerX,
 		Y:    w.lastPointerY,
 		Move: true,
@@ -2044,7 +2043,7 @@ func (w *Window) trackingNCMouse(hwnd uintptr) bool {
 // hovering.
 func (w *Window) leaveControl() {
 	w.hoveredControl = 0
-	w.emit(&internalevent.RawMouse{
+	w.emit(&backend.RawMouseEvent{
 		X:    -1,
 		Y:    -1,
 		Move: true,
@@ -2088,7 +2087,7 @@ func (w *Window) releaseActiveButton() {
 	}
 	btn := w.activeButton
 	w.activeButton = event.ButtonNone
-	w.emit(&internalevent.RawMouse{
+	w.emit(&backend.RawMouseEvent{
 		X:      w.lastPointerX,
 		Y:      w.lastPointerY,
 		Button: btn,
