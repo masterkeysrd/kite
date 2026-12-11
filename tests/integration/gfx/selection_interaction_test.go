@@ -7,8 +7,8 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 // Regression tests for GFX text selection — covers click caret placement

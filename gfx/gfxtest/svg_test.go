@@ -11,7 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 func TestDumpSVGDrawOrderAndClipping(t *testing.T) {

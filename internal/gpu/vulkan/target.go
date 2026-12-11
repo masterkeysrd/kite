@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 const (

@@ -2,7 +2,7 @@
 
 package d3d11
 
-import "github.com/masterkeysrd/kite/internal/gpu"
+import "github.com/masterkeysrd/kite/gfx/gpu"
 
 // Driver is a stub on non-Windows platforms where Direct3D 11 is unavailable.
 type Driver struct{}

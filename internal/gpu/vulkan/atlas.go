@@ -5,7 +5,7 @@ package vulkan
 import (
 	"fmt"
 
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // textureKey identifies one atlas page image. A page is recreated whenever its format, page

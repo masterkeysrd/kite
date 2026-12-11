@@ -5,8 +5,8 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 // Regression for the light sliver in a focused input's ring at rounded corners

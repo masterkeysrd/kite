@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/blend"
 )
 
 func rect(x, y, w, h float32) geom.Rect {
@@ -109,7 +108,7 @@ func TestBackdropAndBlendCommands(t *testing.T) {
 	if s.HasEffects() {
 		t.Fatal("empty scene should not report HasEffects")
 	}
-	mat := blend.Brightness(1.2)
+	mat := [20]float32{1.2, 0, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 0, 1, 0}
 	s.DrawBackdropFilter(BackdropFilterCmd{
 		Bounds:      rect(1, 2, 30, 40),
 		CornerRadii: UniformRadii(4),
@@ -117,7 +116,7 @@ func TestBackdropAndBlendCommands(t *testing.T) {
 		Matrix:      mat,
 		HasMatrix:   true,
 	})
-	s.PushBlend(blend.Multiply)
+	s.PushBlend(BlendMultiply)
 	s.DrawQuad(Quad{Bounds: rect(5, 6, 10, 10)})
 	s.PopBlend()
 	s.PopBlend() // extra pop must be ignored
@@ -137,7 +136,7 @@ func TestBackdropAndBlendCommands(t *testing.T) {
 	if len(s.BackdropFilters()) != 1 || s.BackdropFilters()[0].Matrix != mat {
 		t.Fatalf("backdrop filters = %+v", s.BackdropFilters())
 	}
-	if !slices.Equal(s.Blends(), []blend.Mode{blend.Multiply}) {
+	if !slices.Equal(s.Blends(), []BlendMode{BlendMultiply}) {
 		t.Fatalf("blends = %v", s.Blends())
 	}
 

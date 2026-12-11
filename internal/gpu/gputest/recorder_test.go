@@ -5,8 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/blend"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 func TestRecorderOwnsFrameData(t *testing.T) {
@@ -17,7 +16,7 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	scene.SetClearColor(gpu.RGBA8(10, 20, 30, 255))
 	scene.PushClip(bounds, gpu.UniformRadii(3))
 	scene.DrawBackdropFilter(gpu.BackdropFilterCmd{Bounds: bounds, BlurRadius: 4})
-	scene.PushBlend(blend.Screen)
+	scene.PushBlend(gpu.BlendScreen)
 	scene.DrawQuad(gpu.Quad{Bounds: bounds})
 	scene.PopBlend()
 	scene.DrawShadow(gpu.Shadow{Bounds: bounds})
@@ -40,7 +39,7 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	scene.DrawShadow(gpu.Shadow{})
 	scene.DrawQuad(gpu.Quad{})
 	scene.DrawBackdropFilter(gpu.BackdropFilterCmd{})
-	scene.PushBlend(blend.Multiply)
+	scene.PushBlend(gpu.BlendMultiply)
 	scene.PopBlend()
 	scene.PushClip(geom.Rect{}, gpu.CornerRadii{})
 	scene.PopClip()
@@ -62,7 +61,7 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 			t.Errorf("first frame %s bounds = %v, want %v", name, got, bounds)
 		}
 	}
-	if !slices.Equal(first.Blends, []blend.Mode{blend.Screen}) {
+	if !slices.Equal(first.Blends, []gpu.BlendMode{gpu.BlendScreen}) {
 		t.Errorf("first frame blends = %v, want [screen]", first.Blends)
 	}
 }

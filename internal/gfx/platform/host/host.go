@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // ErrUnsupportedPlatform is returned when a native windowing backend is not

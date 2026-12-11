@@ -9,7 +9,7 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 

@@ -5,7 +5,7 @@ package vulkan
 import (
 	"errors"
 
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // Driver stands in for the real driver on platforms the purego-based loader cannot drive

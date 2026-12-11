@@ -12,6 +12,7 @@ spec:
       - "gfx/gfxtest/**"
       - "gfx/backend/**"
       - "internal/gfx/platform/**"
+      - "gfx/gpu/**"
       - "internal/gpu/**"
       - "internal/darwin/**"
       - "internal/linux/**"
@@ -84,6 +85,10 @@ backends).
   presentation (today the app menu).
 
 **Backends and OS code**
+- The GPU contract (`Driver`, `Surface`, `Scene` and its draw types) is the public `gfx/gpu`
+  package and imports nothing under `internal/` (`TestImportsNothingInternal`); `gfx/gpu`
+  `BlendMode` matches `internal/blend.Mode` value for value. Drivers (`metal`, `vulkan`,
+  `d3d11`, `webgl`), `batch` and `gputest` stay under `internal/gpu/` and implement it.
 - Everything is `CGO_ENABLED=0`: native APIs go through `purego` or `syscall` wrappers produced
   by `internal/tools/gen{objc,cabi,com,wayland,vulkan}`. Edit the spec, then `go generate`.
 - OS-specific files use the `_<os>.go` suffix (or a `//go:build` line when the name can't carry

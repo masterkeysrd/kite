@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
@@ -414,7 +414,7 @@ func TestOffscreenMixBlendModes(t *testing.T) {
 			s := gpu.NewScene()
 			s.SetViewport(geom.Size{Width: width, Height: height}, 1)
 			s.SetClearColor(gpu.RGBA8(bg.R, bg.G, bg.B, bg.A))
-			s.PushBlend(mode)
+			s.PushBlend(gpu.BlendMode(mode))
 			s.DrawQuad(gpu.Quad{
 				Bounds:     bounds(16, 16, 32, 32),
 				Background: gpu.RGBA8(fg.R, fg.G, fg.B, fg.A),

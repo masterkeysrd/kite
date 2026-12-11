@@ -2,7 +2,7 @@ package gfxtest
 
 import (
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 

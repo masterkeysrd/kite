@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )

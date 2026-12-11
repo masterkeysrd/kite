@@ -2,7 +2,7 @@ package host
 
 import (
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // SurfaceDriver is a GPU driver that also opens a drawing surface for each

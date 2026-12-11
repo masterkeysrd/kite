@@ -4,12 +4,11 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/blend"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -434,8 +433,36 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 	if len(bfs) != 1 || bfs[0].BlurRadius != 8 || !bfs[0].HasMatrix || bfs[0].Matrix != bf.Matrix() {
 		t.Fatalf("BackdropFilters = %+v", bfs)
 	}
-	if got := painter.Scene.Blends(); len(got) != 2 || got[0] != blend.Multiply || got[1] != blend.Screen {
+	if got := painter.Scene.Blends(); len(got) != 2 || got[0] != gpu.BlendMultiply || got[1] != gpu.BlendScreen {
 		t.Fatalf("Blends = %v, want [multiply screen]", got)
+	}
+}
+
+func TestMixBlendModeMatchesGPUBlendMode(t *testing.T) {
+	tests := []struct {
+		name  string
+		style style.MixBlendMode
+		gpu   gpu.BlendMode
+	}{
+		{"normal", style.BlendNormal, gpu.BlendNormal},
+		{"multiply", style.BlendMultiply, gpu.BlendMultiply},
+		{"screen", style.BlendScreen, gpu.BlendScreen},
+		{"overlay", style.BlendOverlay, gpu.BlendOverlay},
+		{"darken", style.BlendDarken, gpu.BlendDarken},
+		{"lighten", style.BlendLighten, gpu.BlendLighten},
+		{"color-dodge", style.BlendColorDodge, gpu.BlendColorDodge},
+		{"color-burn", style.BlendColorBurn, gpu.BlendColorBurn},
+		{"hard-light", style.BlendHardLight, gpu.BlendHardLight},
+		{"soft-light", style.BlendSoftLight, gpu.BlendSoftLight},
+		{"difference", style.BlendDifference, gpu.BlendDifference},
+		{"exclusion", style.BlendExclusion, gpu.BlendExclusion},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := gpu.BlendMode(tc.style); got != tc.gpu {
+				t.Errorf("gpu.BlendMode(style %d) = %d, want %d", tc.style, got, tc.gpu)
+			}
+		})
 	}
 }
 

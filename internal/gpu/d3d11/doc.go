@@ -12,7 +12,7 @@ import (
 	_ "embed"
 	"errors"
 
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // ErrUnsupported is returned on platforms where Direct3D 11 is unavailable.

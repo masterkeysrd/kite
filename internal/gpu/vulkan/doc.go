@@ -22,7 +22,7 @@ package vulkan
 import (
 	"errors"
 
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // ErrUnsupported is returned by every entry point on a platform or architecture Vulkan cannot

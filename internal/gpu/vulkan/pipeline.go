@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan/shaders"
 )

@@ -4,7 +4,7 @@ package host
 
 import (
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/webgl"
 )
 

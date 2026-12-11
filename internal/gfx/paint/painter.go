@@ -10,12 +10,11 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/blend"
 	shared "github.com/masterkeysrd/kite/internal/engine"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -664,7 +663,7 @@ func (p *Painter) box(
 	}
 	hasBlend := c.MixBlendMode != style.BlendNormal
 	if hasBlend {
-		p.Scene.PushBlend(blend.Mode(c.MixBlendMode))
+		p.Scene.PushBlend(gpu.BlendMode(c.MixBlendMode))
 	}
 
 	s := c.BoxShadow

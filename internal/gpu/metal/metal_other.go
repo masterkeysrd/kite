@@ -2,7 +2,7 @@
 
 package metal
 
-import "github.com/masterkeysrd/kite/internal/gpu"
+import "github.com/masterkeysrd/kite/gfx/gpu"
 
 type Driver struct{}
 

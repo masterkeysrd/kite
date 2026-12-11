@@ -2,7 +2,7 @@ package gputest
 
 import (
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // Rect constructs a geom.Rect from origin (x, y) and size (w, h).

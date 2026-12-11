@@ -4,8 +4,7 @@ import (
 	"math"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/blend"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // Instance kinds shared with the Metal, Vulkan, Direct3D 11, and WebGL2 shaders.
@@ -79,11 +78,11 @@ type RenderStep struct {
 	CopyIndex     int
 	InstanceIndex int
 	HasBlur       bool
-	BlendMode     blend.Mode
+	BlendMode     gpu.BlendMode
 }
 
 type blendFrame struct {
-	mode           blend.Mode
+	mode           gpu.BlendMode
 	x0, y0, x1, y1 float32
 	hasBounds      bool
 }

@@ -8,7 +8,7 @@ Kite measures performance at three levels:
 
 1. **Native desktop workloads** (`examples/bench`) — end-to-end startup, idle CPU, animation frame pacing, and 10,000-row scrolling on a real OS window and GPU driver.
 2. **Headless frame pipeline** (`term` and `gfx`) — isolated Sync, Style, Layout, and Paint work on shared multi-thousand-row fixtures without terminal I/O or GPU presentation.
-3. **Subsystem microbenchmarks** — individual hot paths in `internal/engine`, `internal/gfx/paint`, `internal/gpu/*`, and OS-native glyph rasterizers.
+3. **Subsystem microbenchmarks** — individual hot paths in `internal/engine`, `internal/gfx/paint`, `gfx/gpu`, `internal/gpu/*`, and OS-native glyph rasterizers.
 
 All macOS numbers below were measured on an **Apple M5 Max (`darwin/arm64`, Go 1.27.4, `CGO_ENABLED=0`)**. Linux FreeType numbers ran in Docker (`linux/arm64`, `libfreetype.so.6`), Windows DirectWrite ran on **Windows 11 ARM64**, and WebGL2 ran under `go_js_wasm_exec` (`js/wasm`).
 

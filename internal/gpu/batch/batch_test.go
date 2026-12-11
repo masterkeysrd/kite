@@ -8,8 +8,8 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/blend"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
@@ -80,7 +80,7 @@ func TestFloatTailEncoding(t *testing.T) {
 		Matrix:     blend.Invert(1),
 		HasMatrix:  true,
 	})
-	s.PushBlend(blend.Multiply)
+	s.PushBlend(gpu.BlendMultiply)
 	s.DrawQuad(gpu.Quad{Bounds: bounds(15, 15, 20, 20)})
 	s.PopBlend()
 
@@ -103,8 +103,8 @@ func TestFloatTailEncoding(t *testing.T) {
 	if k := math.Float32frombits(compInst.KindAndPadding[0]); k != float32(KindBlendComposite) {
 		t.Errorf("blend kind = %g, want %d", k, KindBlendComposite)
 	}
-	if m := math.Float32frombits(compInst.KindAndPadding[3]); m != float32(blend.Multiply) {
-		t.Errorf("blend mode = %g, want %d", m, blend.Multiply)
+	if m := math.Float32frombits(compInst.KindAndPadding[3]); m != float32(gpu.BlendMultiply) {
+		t.Errorf("blend mode = %g, want %d", m, gpu.BlendMultiply)
 	}
 }
 
@@ -179,7 +179,7 @@ func TestBatcherEffects(t *testing.T) {
 		Matrix:     blend.Invert(1),
 		HasMatrix:  true,
 	})
-	s.PushBlend(blend.Multiply)
+	s.PushBlend(gpu.BlendMultiply)
 	s.DrawQuad(gpu.Quad{Bounds: bounds(15, 15, 20, 20)})
 	s.PopBlend()
 
@@ -221,15 +221,15 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 	})
 
 	// Nested blend layers: inner propagates its union bounds to outer.
-	s.PushBlend(blend.Screen)
+	s.PushBlend(gpu.BlendScreen)
 	s.DrawQuad(gpu.Quad{Bounds: bounds(100, 100, 40, 20)})
-	s.PushBlend(blend.Multiply)
+	s.PushBlend(gpu.BlendMultiply)
 	s.DrawQuad(gpu.Quad{Bounds: bounds(150, 110, 30, 50)})
 	s.PopBlend()
 	s.PopBlend()
 
 	// Empty blend layer should be elided completely.
-	s.PushBlend(blend.Overlay)
+	s.PushBlend(gpu.BlendOverlay)
 	s.PopBlend()
 
 	var b Batcher

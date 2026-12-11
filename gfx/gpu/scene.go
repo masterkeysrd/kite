@@ -2,7 +2,6 @@ package gpu
 
 import (
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/blend"
 )
 
 type Quad struct {
@@ -71,8 +70,8 @@ type Scene struct {
 	clips           []Clip
 	clipStack       []int
 	backdropFilters []BackdropFilterCmd
-	blends          []blend.Mode
-	blendStack      []blend.Mode
+	blends          []BlendMode
+	blendStack      []BlendMode
 }
 
 func NewScene() *Scene { return &Scene{scaleFactor: 1} }
@@ -152,7 +151,7 @@ func (s *Scene) DrawBackdropFilter(f BackdropFilterCmd) {
 	s.record(CmdBackdropFilter, len(s.backdropFilters), 1)
 	s.backdropFilters = append(s.backdropFilters, f)
 }
-func (s *Scene) PushBlend(mode blend.Mode) {
+func (s *Scene) PushBlend(mode BlendMode) {
 	index := len(s.blends)
 	s.record(CmdPushBlend, index, 1)
 	s.blends = append(s.blends, mode)
@@ -175,4 +174,4 @@ func (s *Scene) Glyphs() []GlyphInstance              { return s.glyphs }
 func (s *Scene) Images() []ImageQuad                  { return s.images }
 func (s *Scene) Clips() []Clip                        { return s.clips }
 func (s *Scene) BackdropFilters() []BackdropFilterCmd { return s.backdropFilters }
-func (s *Scene) Blends() []blend.Mode                 { return s.blends }
+func (s *Scene) Blends() []BlendMode                  { return s.blends }

@@ -1,7 +1,7 @@
 package engine
 
 import (
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // OpacityHost holds the internal host-side callbacks that wire an [Engine] to

@@ -4,8 +4,7 @@ import (
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/blend"
-	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 type FrameSnapshot struct {
@@ -19,7 +18,7 @@ type FrameSnapshot struct {
 	Images          []gpu.ImageQuad
 	Clips           []gpu.Clip
 	BackdropFilters []gpu.BackdropFilterCmd
-	Blends          []blend.Mode
+	Blends          []gpu.BlendMode
 }
 type ResizeCall struct {
 	WidthPx, HeightPx int
