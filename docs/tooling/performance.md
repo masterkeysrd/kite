@@ -43,6 +43,13 @@ Physical footprint on macOS (what Activity Monitor shows), a few seconds after l
 
 Memory grows with the number of mounted elements (about 9 KB per terminal row of five nodes), so very long lists cost more than what is visible on screen.
 
+Per-row retained heap and the style resolver are guarded by tests that fail when memory grows past a budget:
+
+```sh
+go test -run 'HeapBudget' -v ./term/element ./gfx/element ./internal/styler
+go test -run '^$' -bench SharedStyles -benchmem ./internal/styler
+```
+
 **While something animates, a GFX app shows about 200 MiB.** On Apple silicon the GPU driver reserves roughly 170 MiB for any app that is drawing, and releases it about a second after drawing stops. A blinking text caret, a spinner or a running animation keeps it reserved; once the window is still, the footprint drops back to the numbers above. Every Metal app behaves this way.
 
 To cap the Go heap, set [`GOMEMLIMIT`](https://pkg.go.dev/runtime#hdr-Environment_Variables).

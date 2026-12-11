@@ -97,6 +97,18 @@ func benchInternChurn[C comparable](b *testing.B, mk func(int) C) {
 	})
 }
 
+func BenchmarkResolver_SharedStyles(b *testing.B) {
+	const nodes, variants = 5000, 4
+	b.ReportAllocs()
+	for b.Loop() {
+		b.StopTimer()
+		parent, _ := newSharedStyleTree(nodes, variants)
+		r := newVariantResolver()
+		b.StartTimer()
+		r.ResolveTree(parent, nil, false)
+	}
+}
+
 func BenchmarkIntern_Term_Hit(b *testing.B) { benchInternHit(b, termValue(1)) }
 
 func BenchmarkIntern_Gfx_Hit(b *testing.B) { benchInternHit(b, gfxValue(1)) }

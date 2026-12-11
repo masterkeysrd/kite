@@ -1,12 +1,16 @@
 package styler_test
 
 import (
+	"image/color"
+	"runtime"
+	"strconv"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
+	termstyle "github.com/masterkeysrd/kite/term/style"
 )
 
 func computedString(t *testing.T, ro render.Object) *string {
@@ -85,6 +89,79 @@ func TestResolver_ParentChangeReresolvesChildren(t *testing.T) {
 	if got := computedString(t, child); *got != "red" || resolved != 2 {
 		t.Fatalf("child = %q after %d resolves, want red after 2", *got, resolved)
 	}
+}
+
+func newSharedStyleTree(nodes, variants int) (*render.Box, []render.Object) {
+	doc := dom.NewDocument()
+	parent := render.NewBox(doc.CreateElement("parent", nil), nil)
+	children := make([]render.Object, nodes)
+	for i := range children {
+		node := doc.CreateElement("box", nil)
+		node.SetAttribute("variant", strconv.Itoa(i%variants))
+		children[i] = render.NewBox(node, nil)
+		parent.InsertChild(children[i], nil)
+	}
+	return parent, children
+}
+
+func newVariantResolver() *styler.Resolver[termstyle.Style, termstyle.Computed] {
+	return styler.NewResolver(styler.Spec[termstyle.Style, termstyle.Computed]{
+		Defaults: termstyle.DefaultStyle(),
+		Root:     termstyle.DefaultStyle(),
+		Inherit:  func(parent *termstyle.Computed) termstyle.Computed { return *parent },
+		ResolveNode: func(
+			_ render.Object,
+			node dom.Node,
+			base termstyle.Computed,
+		) termstyle.Computed {
+			if v, ok := node.(dom.Element).Attribute("variant"); ok {
+				n, _ := strconv.Atoi(v)
+				base.Foreground = color.RGBA{R: uint8(n), G: 7, B: 7, A: 255}
+			}
+			return base
+		},
+		ProjectLayout: func(*termstyle.Computed) layout.Style { return layout.Style{} },
+		AffectsLayout: func(_, _ *termstyle.Computed) bool { return false },
+		AffectsPaint:  func(old, next *termstyle.Computed) bool { return *old != *next },
+	})
+}
+
+func TestResolver_SharedStylesHeapBudget(t *testing.T) {
+	const (
+		nodes    = 5000
+		variants = 4
+		budget   = 80 // bytes per node; ~15% above the measured value
+	)
+	parent, children := newSharedStyleTree(nodes, variants)
+	r := newVariantResolver()
+	before := retainedHeap()
+
+	r.ResolveTree(parent, nil, false)
+	perNode := (int64(retainedHeap()) - int64(before)) / nodes
+	runtime.KeepAlive(parent)
+
+	if got := r.InternedCount(); got != variants+1 {
+		t.Fatalf("InternedCount = %d, want %d distinct values", got, variants+1)
+	}
+	distinct := make(map[any]struct{})
+	for _, c := range children {
+		distinct[c.Computed()] = struct{}{}
+	}
+	if len(distinct) != variants {
+		t.Fatalf("nodes hold %d distinct computed pointers, want %d", len(distinct), variants)
+	}
+	t.Logf("resolver heap: %d bytes/node (budget %d)", perNode, budget)
+	if perNode > budget {
+		t.Errorf("resolver heap = %d bytes/node, exceeds budget %d", perNode, budget)
+	}
+}
+
+func retainedHeap() uint64 {
+	runtime.GC()
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
 }
 
 func TestResolver_InternTableStaysBoundedUnderChurn(t *testing.T) {
