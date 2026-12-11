@@ -86,7 +86,7 @@ func (s *overlaySurface) Show(face dom.Element, anchor geom.Rect, p Placement) b
 		return false
 	}
 	s.Hide()
-	pal := PaletteFor(env.Traits, env.Theme, env.BackdropActive)
+	pal := PaletteFor(env.Traits, env.Theme, env.MaterialActive)
 	size := estimateFace(face, pal)
 	bounds := geom.Rect{Size: env.Viewport}
 	if bounds.Size.Width <= 0 || bounds.Size.Height <= 0 {

@@ -66,7 +66,7 @@ const (
 // host only provides the surfaces.
 type Host struct {
 	svc  Services
-	pApp backend.App
+	pApp backend.Backend
 
 	mu          sync.Mutex
 	levels      []*popupLevel
@@ -81,7 +81,7 @@ type Host struct {
 }
 
 // New returns a Host that opens its popup windows on pApp.
-func New(svc Services, pApp backend.App) *Host {
+func New(svc Services, pApp backend.Backend) *Host {
 	return &Host{
 		svc:         svc,
 		pApp:        pApp,
@@ -102,7 +102,7 @@ func (h *Host) Show(
 		return false
 	}
 	var kind popupKind
-	if _, ok := parentWin.(backend.ScreenCoordsTarget); ok {
+	if _, ok := parentWin.(backend.ScreenMapper); ok {
 		kind = popupScreen
 	} else if parentEng.Caps().Has(backend.CapChildPopups) {
 		kind = popupChild
@@ -302,9 +302,7 @@ func (p *popupPresenter) Reveal(depth int) {
 	p.h.blurSeq++
 	p.h.mu.Unlock()
 	lvl.focused.Store(true)
-	if pt, ok := lvl.win.(backend.PanelTarget); ok {
-		pt.Show()
-	}
+	lvl.win.Show()
 }
 
 // popupSurface presents one menu level in one OS popup window.
@@ -331,7 +329,7 @@ func (s *popupSurface) Env() shell.Env {
 		Document:       eng.Document(),
 		Traits:         eng.Traits(),
 		Theme:          eng.Theme(),
-		BackdropActive: eng.BackdropActive(),
+		MaterialActive: materialBackdrop(eng),
 		Viewport:       geom.Size{Width: w, Height: h},
 	}
 }
@@ -345,11 +343,11 @@ func (s *popupSurface) anchorWindow() backend.Window {
 	return s.p.surfaces[s.depth-1].lvl.win
 }
 
-func popupWrapStyle(clientShadow bool) style.Style {
+func popupWrapStyle(clientShadow bool, background style.Color) style.Style {
 	s := style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Background(style.Transparent)
+		Background(background)
 	if clientShadow {
 		s = s.Padding(
 			winPopupShadowTop, winPopupShadowRight, winPopupShadowBottom, winPopupShadowLeft,
@@ -363,11 +361,12 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 	eng := lvl.eng
 	clientShadow := usesClientShadowFrame(lvl)
 	wrap := element.NewView(eng.Document())
-	wrap.SetStyle(popupWrapStyle(clientShadow))
+	background := popupRootBackground(lvl)
+	wrap.SetStyle(popupWrapStyle(clientShadow, background))
 	wrap.AppendChild(face)
 	eng.Mount(wrap)
 
-	pal := shell.PaletteFor(eng.Traits(), eng.Theme(), eng.BackdropActive())
+	pal := shell.PaletteFor(eng.Traits(), eng.Theme(), materialBackdrop(eng))
 	sz := engine.MeasureContentSize(eng, popupMeasureMaxWidth)
 	var insetW, insetH, insetL, insetT float32
 	if clientShadow {
@@ -380,7 +379,11 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 		Height: float32(math.Ceil(float64(max(popupMinHeight, sz.Height-insetH)))),
 	}
 	winW, winH := card.Width+insetW, card.Height+insetH
-	wrap.SetStyle(popupWrapStyle(clientShadow).Width(style.Px(winW)).Height(style.Px(winH)))
+	wrap.SetStyle(
+		popupWrapStyle(clientShadow, background).
+			Width(style.Px(winW)).
+			Height(style.Px(winH)),
+	)
 
 	_, _, scale := lvl.win.Size()
 	if scale <= 0 {
@@ -393,8 +396,8 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 	if !ok {
 		return false
 	}
-	if pt, ok := lvl.win.(backend.PanelTarget); ok {
-		pt.SetSize(winW, winH)
+	if rs, ok := lvl.win.(backend.Resizer); ok {
+		rs.SetContentSize(winW, winH)
 	}
 	eng.Resize(winW, winH, scale)
 	eng.SetVisible(true)
@@ -409,7 +412,7 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 // compositor's configure ack precedes the first attach and commit.
 func (s *popupSurface) showChild(anchor geom.Rect, w, h, scale float32) bool {
 	lvl := s.lvl
-	cpw, ok := lvl.win.(backend.ChildPopupWindow)
+	cpw, ok := lvl.win.(backend.PopupPlacer)
 	if !ok {
 		return false
 	}
@@ -438,7 +441,7 @@ func (s *popupSurface) screenPoint(
 	if s.p.kind == popupTray && s.depth == 0 {
 		return geom.Point{}, true
 	}
-	sc, ok := s.anchorWindow().(backend.ScreenCoordsTarget)
+	sc, ok := s.anchorWindow().(backend.ScreenMapper)
 	if !ok {
 		return geom.Point{}, false
 	}
@@ -453,14 +456,14 @@ func (s *popupSurface) screenPoint(
 func (s *popupSurface) present(at geom.Point) {
 	win := s.lvl.win
 	if s.p.kind == popupTray && s.depth == 0 {
-		if pt, ok := win.(backend.PanelTarget); ok {
+		if pt, ok := win.(backend.Anchorer); ok {
 			pt.ShowAnchored(s.p.trayAnchor, s.p.hasTrayAnchor)
 		}
 		return
 	}
-	if sc, ok := win.(backend.ScreenCoordsTarget); ok {
+	if sc, ok := win.(backend.ScreenMapper); ok {
 		sc.ShowAtScreen(at)
-	} else if pt, ok := win.(backend.PanelTarget); ok {
+	} else if pt, ok := win.(backend.Anchorer); ok {
 		pt.ShowAnchored(geom.Rect{Origin: at}, true)
 	}
 }
@@ -471,9 +474,7 @@ func (s *popupSurface) Hide() {
 		return
 	}
 	lvl.focused.Store(false)
-	if pt, ok := lvl.win.(backend.PanelTarget); ok {
-		pt.Hide()
-	}
+	lvl.win.Hide()
 	lvl.eng.SetVisible(false)
 }
 
@@ -568,7 +569,6 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		Height:                popupDefaultHeight,
 		Frameless:             true,
 		Role:                  backend.WindowRolePanel,
-		Hidden:                true,
 		AlwaysOnTop:           true,
 		SkipTaskbar:           true,
 		Backdrop:              theme.BackdropPanel,
@@ -635,7 +635,7 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		}
 		win, err = cpt.OpenChildPopup(winOpts, handler)
 	} else {
-		win, err = h.pApp.OpenWindow(winOpts, handler)
+		win, err = h.pApp.CreateWindow(winOpts, handler)
 	}
 	if err != nil {
 		eng.Close()
@@ -713,11 +713,20 @@ type transparentSurface interface {
 	SupportsTransparent() bool
 }
 
+func materialBackdrop(eng *engine.Engine) bool { return eng.MaterialActive() }
+
 func usesClientShadowFrame(lvl *popupLevel) bool {
 	return lvl != nil &&
 		lvl.eng.Traits().DrawsPopupShadowsInClient &&
-		host.WindowTransparentSurface(lvl.win) &&
-		!lvl.eng.BackdropActive()
+		host.WindowHasAlpha(lvl.win) &&
+		!materialBackdrop(lvl.eng)
+}
+
+func popupRootBackground(lvl *popupLevel) style.Color {
+	if lvl.eng.EffectiveBackdrop() != theme.BackdropOpaque {
+		return style.Transparent
+	}
+	return shell.PaletteFor(lvl.eng.Traits(), lvl.eng.Theme(), false).PopupBg
 }
 
 func syncPopupLevelTheme(lvl *popupLevel, parentEng *engine.Engine) {
@@ -742,11 +751,7 @@ func syncPopupLevelTheme(lvl *popupLevel, parentEng *engine.Engine) {
 	if ts, ok := lvl.win.(transparentSurface); ok {
 		canTransparent = ts.SupportsTransparent()
 	}
-	transparentWin := host.WindowTransparentSurface(lvl.win)
-	if canTransparent && (lvl.eng.BackdropActive() || transparentWin) {
-		lvl.eng.SetClearColor(style.Transparent)
-		return
+	if canTransparent && !lvl.eng.BackdropActive() && host.WindowHasAlpha(lvl.win) {
+		lvl.eng.SetBackdrop(theme.BackdropTransparent)
 	}
-	pal := shell.PaletteFor(lvl.eng.Traits(), lvl.eng.Theme(), false)
-	lvl.eng.SetClearColor(pal.PopupBg)
 }

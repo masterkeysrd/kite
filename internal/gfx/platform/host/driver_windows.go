@@ -29,7 +29,7 @@ func openGPU(
 		if !ok {
 			return nil, fmt.Errorf("gfx: window surface %T is not an HWND", ns)
 		}
-		surf, err := drv.NewHWNDSurface(hwnd.Window, WindowTransparentSurface(win))
+		surf, err := drv.NewHWNDSurface(hwnd.Window, WindowHasAlpha(win))
 		if err != nil {
 			return nil, err
 		}

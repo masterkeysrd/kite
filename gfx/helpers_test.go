@@ -19,7 +19,7 @@ import (
 // newMockApp builds an App whose windows, panels and trays open on p, a
 // platform double that implements specific optional capabilities these tests
 // exercise. Simple tests should prefer gfxtest.FakePlatform.
-func newMockApp(t testing.TB, cfg gfx.AppConfig, p backend.App) *gfx.App {
+func newMockApp(t testing.TB, cfg gfx.AppConfig, p backend.Backend) *gfx.App {
 	t.Helper()
 	return newMockAppBackend(t, cfg, &host.Backend{App: p})
 }
@@ -56,6 +56,7 @@ type mockPlatformWindow struct {
 	height         float32
 	scale          float32
 	visible        bool
+	id             backend.WindowID
 	pinned         bool
 	title          string
 	appMenu        menu.Menu
@@ -71,13 +72,15 @@ type mockPlatformWindow struct {
 }
 
 var (
-	_ backend.Window               = (*mockPlatformWindow)(nil)
-	_ backend.AppMenuTarget        = (*mockPlatformWindow)(nil)
-	_ backend.ContextMenuTarget    = (*mockPlatformWindow)(nil)
-	_ backend.WindowMenuTarget     = (*mockPlatformWindow)(nil)
-	_ backend.PanelTarget          = (*mockPlatformWindow)(nil)
-	_ backend.WindowControlsTarget = (*mockPlatformWindow)(nil)
+	_ backend.Window            = (*mockPlatformWindow)(nil)
+	_ backend.AppMenuHoster     = (*mockPlatformWindow)(nil)
+	_ backend.ContextMenuShower = (*mockPlatformWindow)(nil)
+	_ backend.WindowMenuShower  = (*mockPlatformWindow)(nil)
+	_ backend.Anchorer          = (*mockPlatformWindow)(nil)
+	_ backend.Dragger           = (*mockPlatformWindow)(nil)
 )
+
+func (w *mockPlatformWindow) ID() backend.WindowID { return w.id }
 
 func (w *mockPlatformWindow) Size() (float32, float32, float32) {
 	w.mu.Lock()
@@ -167,6 +170,9 @@ func (w *mockPlatformWindow) SetSize(width, height float32) {
 	w.setSizeCalls = append(w.setSizeCalls, geom.Size{Width: width, Height: height})
 	w.mu.Unlock()
 }
+func (w *mockPlatformWindow) SetContentSize(width, height float32) { w.SetSize(width, height) }
+func (w *mockPlatformWindow) SetSizeLimits(_, _, _, _ float32)     {}
+func (w *mockPlatformWindow) SetResizable(bool)                    {}
 func (w *mockPlatformWindow) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 	w.mu.Lock()
 	if hasAnchor {
@@ -201,7 +207,14 @@ type mockPlatformApp struct {
 	trayFactory    func() tray.Tray
 }
 
-var _ backend.App = (*mockPlatformApp)(nil)
+var (
+	_ backend.Backend     = (*mockPlatformApp)(nil)
+	_ backend.TrayService = (*mockPlatformApp)(nil)
+)
+
+func (a *mockPlatformApp) Start(backend.StartOptions) error { return nil }
+
+func (a *mockPlatformApp) SupportsTray() bool { return true }
 
 func newMockPlatformApp() *mockPlatformApp {
 	return &mockPlatformApp{
@@ -211,7 +224,7 @@ func newMockPlatformApp() *mockPlatformApp {
 	}
 }
 
-func (a *mockPlatformApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (a *mockPlatformApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	a.mu.Lock()
 	hasHost := a.hasAppMenuHost
 	a.mu.Unlock()
@@ -221,7 +234,7 @@ func (a *mockPlatformApp) OpenWindow(opts backend.WindowOptions, handler backend
 		width:          opts.Width,
 		height:         opts.Height,
 		scale:          1,
-		visible:        !opts.Hidden,
+		id:             backend.NewWindowID(),
 		hasAppMenuHost: hasHost,
 		wakeCh:         a.wakeCh,
 	}
@@ -234,7 +247,7 @@ func (a *mockPlatformApp) OpenWindow(opts backend.WindowOptions, handler backend
 	return w, nil
 }
 
-func (a *mockPlatformApp) OpenTray() (tray.Tray, error) {
+func (a *mockPlatformApp) AddTray(backend.TrayOptions) (tray.Tray, error) {
 	if a.trayFactory != nil {
 		return a.trayFactory(), nil
 	}

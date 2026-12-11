@@ -3,69 +3,72 @@ package backend
 import "strings"
 
 // Caps is a bit set of optional native window capabilities. Each bit mirrors
-// one optional *Target interface; use [CapsOf] to derive the set for a window.
+// one optional capability interface; use [CapsOf] to derive the set for a
+// window. A window implementing [Reporter] is asserted to report the theme,
+// the display and overlay controls; one that cannot know a fact clears its bit
+// in [CapsReporter].
 type Caps uint64
 
 const (
-	// CapIME reports [IMETarget] support.
+	// CapIME reports [IMECaretSetter] support.
 	CapIME Caps = 1 << iota
-	// CapAppMenu reports [AppMenuTarget] support.
+	// CapAppMenu reports [AppMenuHoster] support.
 	CapAppMenu
-	// CapContextMenu reports [ContextMenuTarget] support.
+	// CapContextMenu reports [ContextMenuShower] support.
 	CapContextMenu
-	// CapWindowMenu reports [WindowMenuTarget] support.
+	// CapWindowMenu reports [WindowMenuShower] support.
 	CapWindowMenu
-	// CapPanel reports [PanelTarget] support.
+	// CapPanel reports [Anchorer] support.
 	CapPanel
-	// CapScreenCoords reports [ScreenCoordsTarget] support.
+	// CapScreenCoords reports [ScreenMapper] support.
 	CapScreenCoords
 	// CapFrameSync reports [FrameSyncTarget] support.
 	CapFrameSync
 	// CapChildPopups reports [ChildPopupTarget] support.
 	CapChildPopups
-	// CapChildPopupWindow reports [ChildPopupWindow] support.
+	// CapChildPopupWindow reports [PopupPlacer] support.
 	CapChildPopupWindow
-	// CapTheme reports [ThemeTarget] support.
+	// CapTheme reports that the window reports the OS theme ([Reporter]).
 	CapTheme
-	// CapBackdrop reports [BackdropTarget] support.
+	// CapBackdrop reports [Backdropper] support: the window can be see-through,
+	// with or without a material ([theme.BackdropTransparent] and the others).
 	CapBackdrop
-	// CapTransparentSurface reports [TransparentSurfaceTarget] support.
-	CapTransparentSurface
-	// CapOpacity reports [OpacityTarget] support.
+	// CapOpacity reports [Fader] support.
 	CapOpacity
-	// CapTitleBar reports [TitleBarTarget] support.
+	// CapTitleBar reports [TitleBarStyler] support.
 	CapTitleBar
-	// CapWindowControls reports [WindowControlsTarget] support.
+	// CapWindowControls reports [Dragger] support.
 	CapWindowControls
-	// CapOverlayControls reports [OverlayControlsTarget] support: native window
-	// controls stay visible when content extends under the titlebar.
+	// CapOverlayControls reports that native window controls stay visible when
+	// content extends under the titlebar ([Reporter.HasOverlayControls]).
 	CapOverlayControls
-	// CapHitTestRegions reports [ControlRegionsTarget] support: app-drawn
+	// CapHitTestRegions reports [ControlRegionSetter] support: app-drawn
 	// window controls take part in OS hit testing (Windows Snap Layouts).
 	CapHitTestRegions
-	// CapWindowSize reports [WindowSizeTarget] support.
+	// CapWindowSize reports [Resizer] support.
 	CapWindowSize
-	// CapWindowPosition reports [WindowPositionTarget] support. Wayland has
-	// none: a client can neither set nor read its position.
+	// CapWindowPosition reports [Positioner] support. Wayland has none: a
+	// client can neither set nor read its position.
 	CapWindowPosition
-	// CapDisplay reports [DisplayTarget] support.
+	// CapDisplay reports that the window can report its monitor
+	// ([Reporter.Display]).
 	CapDisplay
-	// CapAlwaysOnTop reports [AlwaysOnTopTarget] support.
+	// CapAlwaysOnTop reports [Floater] support.
 	CapAlwaysOnTop
-	// CapFullscreen reports [FullscreenTarget] support.
+	// CapFullscreen reports [Fullscreener] support.
 	CapFullscreen
-	// CapWindowState reports [WindowStateTarget] support.
+	// CapWindowState reports [Maximizer] support.
 	CapWindowState
-	// CapActivation reports [ActivationTarget] support.
+	// CapActivation reports [Activator] support.
 	CapActivation
 )
 
 var capNames = [...]string{
 	"IME", "AppMenu", "ContextMenu", "WindowMenu", "Panel", "ScreenCoords",
 	"FrameSync", "ChildPopups", "ChildPopupWindow", "Theme", "Backdrop",
-	"TransparentSurface", "Opacity", "TitleBar", "WindowControls",
-	"OverlayControls", "HitTestRegions", "WindowSize", "WindowPosition",
-	"Display", "AlwaysOnTop", "Fullscreen", "WindowState", "Activation",
+	"Opacity", "TitleBar", "WindowControls", "OverlayControls",
+	"HitTestRegions", "WindowSize", "WindowPosition", "Display",
+	"AlwaysOnTop", "Fullscreen", "WindowState", "Activation",
 }
 
 // Has reports whether every capability in c is present in the set.
@@ -107,22 +110,22 @@ func CapsOf(w Window) Caps {
 
 func assertedCaps(w any) Caps {
 	var c Caps
-	if _, ok := w.(IMETarget); ok {
+	if _, ok := w.(IMECaretSetter); ok {
 		c |= CapIME
 	}
-	if _, ok := w.(AppMenuTarget); ok {
+	if _, ok := w.(AppMenuHoster); ok {
 		c |= CapAppMenu
 	}
-	if _, ok := w.(ContextMenuTarget); ok {
+	if _, ok := w.(ContextMenuShower); ok {
 		c |= CapContextMenu
 	}
-	if _, ok := w.(WindowMenuTarget); ok {
+	if _, ok := w.(WindowMenuShower); ok {
 		c |= CapWindowMenu
 	}
-	if _, ok := w.(PanelTarget); ok {
+	if _, ok := w.(Anchorer); ok {
 		c |= CapPanel
 	}
-	if _, ok := w.(ScreenCoordsTarget); ok {
+	if _, ok := w.(ScreenMapper); ok {
 		c |= CapScreenCoords
 	}
 	if _, ok := w.(FrameSyncTarget); ok {
@@ -131,52 +134,43 @@ func assertedCaps(w any) Caps {
 	if _, ok := w.(ChildPopupTarget); ok {
 		c |= CapChildPopups
 	}
-	if _, ok := w.(ChildPopupWindow); ok {
+	if _, ok := w.(PopupPlacer); ok {
 		c |= CapChildPopupWindow
 	}
-	if _, ok := w.(ThemeTarget); ok {
-		c |= CapTheme
+	if _, ok := w.(Reporter); ok {
+		c |= CapTheme | CapDisplay | CapOverlayControls
 	}
-	if _, ok := w.(BackdropTarget); ok {
+	if _, ok := w.(Backdropper); ok {
 		c |= CapBackdrop
 	}
-	if _, ok := w.(TransparentSurfaceTarget); ok {
-		c |= CapTransparentSurface
-	}
-	if _, ok := w.(OpacityTarget); ok {
+	if _, ok := w.(Fader); ok {
 		c |= CapOpacity
 	}
-	if _, ok := w.(TitleBarTarget); ok {
+	if _, ok := w.(TitleBarStyler); ok {
 		c |= CapTitleBar
 	}
-	if _, ok := w.(WindowControlsTarget); ok {
+	if _, ok := w.(Dragger); ok {
 		c |= CapWindowControls
 	}
-	if _, ok := w.(OverlayControlsTarget); ok {
-		c |= CapOverlayControls
-	}
-	if _, ok := w.(ControlRegionsTarget); ok {
+	if _, ok := w.(ControlRegionSetter); ok {
 		c |= CapHitTestRegions
 	}
-	if _, ok := w.(WindowSizeTarget); ok {
+	if _, ok := w.(Resizer); ok {
 		c |= CapWindowSize
 	}
-	if _, ok := w.(WindowPositionTarget); ok {
+	if _, ok := w.(Positioner); ok {
 		c |= CapWindowPosition
 	}
-	if _, ok := w.(DisplayTarget); ok {
-		c |= CapDisplay
-	}
-	if _, ok := w.(AlwaysOnTopTarget); ok {
+	if _, ok := w.(Floater); ok {
 		c |= CapAlwaysOnTop
 	}
-	if _, ok := w.(FullscreenTarget); ok {
+	if _, ok := w.(Fullscreener); ok {
 		c |= CapFullscreen
 	}
-	if _, ok := w.(WindowStateTarget); ok {
+	if _, ok := w.(Maximizer); ok {
 		c |= CapWindowState
 	}
-	if _, ok := w.(ActivationTarget); ok {
+	if _, ok := w.(Activator); ok {
 		c |= CapActivation
 	}
 	return c

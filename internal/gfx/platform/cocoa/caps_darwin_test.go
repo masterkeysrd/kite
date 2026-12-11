@@ -9,7 +9,7 @@ import (
 func TestWindowCompiledCaps(t *testing.T) {
 	want := backend.CapIME | backend.CapAppMenu | backend.CapContextMenu |
 		backend.CapPanel | backend.CapScreenCoords | backend.CapTheme |
-		backend.CapBackdrop | backend.CapTransparentSurface | backend.CapOpacity |
+		backend.CapBackdrop | backend.CapOpacity |
 		backend.CapTitleBar | backend.CapWindowControls | backend.CapOverlayControls |
 		backend.CapWindowSize | backend.CapWindowPosition | backend.CapDisplay |
 		backend.CapAlwaysOnTop | backend.CapFullscreen | backend.CapWindowState |

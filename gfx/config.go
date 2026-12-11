@@ -6,7 +6,6 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 )
@@ -51,9 +50,9 @@ type AppConfig struct {
 // Whole-window opacity has no config field: it is live only, through
 // [WindowHandle.SetOpacity].
 //
-// The fields Width, Height, ClearColor, Backdrop, ColorSchemePreference,
-// Transparent, MacOS, Windows and Linux are shared with [PanelConfig] and have
-// the same type and meaning there.
+// The fields Width, Height, Backdrop, ColorSchemePreference, MacOS, Windows
+// and Linux are shared with [PanelConfig] and have the same type and meaning
+// there.
 type WindowConfig struct {
 	// Title is the window title (live: [WindowHandle.SetTitle]). Empty means
 	// "Kite".
@@ -79,22 +78,18 @@ type WindowConfig struct {
 	// Hidden opens the window hidden; show it with [WindowHandle.Show]
 	// (creation).
 	Hidden bool
-	// ClearColor is the color the surface is cleared to before painting. The
-	// zero value means "use the theme"; set Transparent for a per-pixel
-	// transparent window (creation).
-	ClearColor style.Color
-	// Backdrop requests a native translucent backdrop (macOS vibrancy,
-	// Windows 11 Mica/Acrylic, KDE Wayland blur), falling back to an opaque
-	// surface where unsupported (live: [WindowHandle.SetBackdrop]).
+	// Backdrop makes the window see-through: [BackdropTransparent] shows the
+	// desktop unfiltered wherever the content paints nothing, and the
+	// materials (macOS vibrancy, Windows 11 Mica/Acrylic, KDE Wayland blur)
+	// show it through a blur. The zero value, [BackdropOpaque], is an opaque
+	// window painted with the root element's background (or the theme's canvas
+	// color when the root has none). Where the backend cannot do it the window
+	// falls back to opaque (live: [WindowHandle.SetBackdrop]).
 	Backdrop Backdrop
 	// ColorSchemePreference overrides the OS appearance for this window. The
 	// zero value inherits [AppConfig.ColorSchemePreference] (live:
 	// [WindowHandle.SetColorSchemePreference]).
 	ColorSchemePreference Preference
-	// Transparent requests a per-pixel transparent surface so OS backdrops,
-	// window shadows and the desktop show through (creation). Unless
-	// ClearColor is set, the window clears to a fully transparent color.
-	Transparent bool
 	// AppMenu is the initial application menu (live: [WindowHandle.SetAppMenu]).
 	AppMenu menu.Menu
 	// AppMenuConfig selects who shows the AppMenu: the OS global menu bar
@@ -138,9 +133,9 @@ type HeightRange struct {
 // on [PanelHandle]. Whole-panel opacity has no config field: it is live only,
 // through [PanelHandle.SetOpacity].
 //
-// The fields Width, Height, ClearColor, Backdrop, ColorSchemePreference,
-// Transparent, MacOS, Windows and Linux are shared with [WindowConfig] and
-// have the same type and meaning there.
+// The fields Width, Height, Backdrop, ColorSchemePreference, MacOS, Windows
+// and Linux are shared with [WindowConfig] and have the same type and meaning
+// there.
 type PanelConfig struct {
 	// Width and Height are the initial content size in logical points. Zero
 	// means 320 and 400 (live: [PanelHandle.SetSize]).
@@ -148,20 +143,13 @@ type PanelConfig struct {
 	// AutoHeight sizes the panel to its content within the range when either
 	// bound is set (creation).
 	AutoHeight HeightRange
-	// ClearColor is the color the surface is cleared to before painting. The
-	// zero value means "use the theme"; set Transparent for a per-pixel
-	// transparent panel (creation).
-	ClearColor style.Color
-	// Backdrop requests a native translucent backdrop (live:
-	// [PanelHandle.SetBackdrop]).
+	// Backdrop makes the panel see-through, with [BackdropTransparent] or a
+	// native material, as on [WindowConfig] (live: [PanelHandle.SetBackdrop]).
 	Backdrop Backdrop
 	// ColorSchemePreference overrides the OS appearance for this panel. The
 	// zero value inherits [AppConfig.ColorSchemePreference] (live:
 	// [PanelHandle.SetColorSchemePreference]).
 	ColorSchemePreference Preference
-	// Transparent requests a per-pixel transparent surface (creation). Unless
-	// ClearColor is set, the panel clears to a fully transparent color.
-	Transparent bool
 	// StayOpenOnBlur keeps the panel open when it loses focus (creation).
 	StayOpenOnBlur bool
 	// Pinned keeps the panel open across blur and Escape (live:
@@ -220,7 +208,6 @@ type surfaceSpec struct {
 	canvasID              string
 	backdrop              Backdrop
 	colorSchemePreference Preference
-	transparent           bool
 	appMenu               *menu.Menu
 	macos                 MacOSWindowConfig
 	windows               WindowsWindowConfig
@@ -240,14 +227,12 @@ func (s surfaceSpec) options() backend.WindowOptions {
 		Frameless:             s.frameless,
 		Role:                  s.role,
 		TitleBarStyle:         s.titleBar,
-		Hidden:                s.hidden,
 		AlwaysOnTop:           s.alwaysOnTop,
 		SkipTaskbar:           s.skipTaskbar,
 		HideOnBlur:            s.hideOnBlur,
 		AppMenu:               s.appMenu,
 		Backdrop:              s.backdrop,
 		ColorSchemePreference: s.colorSchemePreference,
-		Transparent:           s.transparent,
 		MacOS:                 s.macos.toPlatform(),
 		Windows:               s.windows.toPlatform(),
 		Linux:                 s.linux.toPlatform(),
@@ -278,7 +263,6 @@ func (c WindowConfig) spec() surfaceSpec {
 		canvasID:              c.CanvasID,
 		backdrop:              c.Backdrop,
 		colorSchemePreference: c.ColorSchemePreference,
-		transparent:           c.Transparent,
 		macos:                 c.MacOS,
 		windows:               c.Windows,
 		linux:                 c.Linux,
@@ -313,7 +297,6 @@ func (c PanelConfig) spec() surfaceSpec {
 		hideOnBlur:            !c.StayOpenOnBlur,
 		backdrop:              c.Backdrop,
 		colorSchemePreference: c.ColorSchemePreference,
-		transparent:           c.Transparent,
 		macos:                 c.MacOS,
 		windows:               c.Windows,
 		linux:                 c.Linux,

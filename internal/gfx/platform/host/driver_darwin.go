@@ -44,7 +44,7 @@ func openGPU(
 			if err != nil {
 				return nil, err
 			}
-			surf, err := drv.NewLayerSurface(layer, WindowTransparentSurface(win))
+			surf, err := drv.NewLayerSurface(layer, WindowHasAlpha(win))
 			if err != nil {
 				return nil, err
 			}
@@ -61,7 +61,7 @@ func openGPU(
 			if err != nil {
 				return nil, err
 			}
-			surf, err := drv.NewMetalLayerSurface(layer, WindowTransparentSurface(win))
+			surf, err := drv.NewMetalLayerSurface(layer, WindowHasAlpha(win))
 			if err != nil {
 				return nil, err
 			}

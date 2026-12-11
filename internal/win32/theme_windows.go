@@ -171,8 +171,8 @@ func ReadReducedTransparency() bool {
 // ApplyWindowBackdropOverride configures the DWM system backdrop on hwnd. A
 // non-zero materialOverride (see [BackdropMaterialDwmValue]) wins over the
 // semantic b mapping; Auto (0) uses the existing BackdropDwmValue(b) mapping.
-// A theme.BackdropNone backdrop always clears the backdrop regardless of any
-// material override (see [ResolveBackdropDwmValue]).
+// A theme.BackdropOpaque or theme.BackdropTransparent backdrop always clears
+// the backdrop regardless of any material override (see [ResolveBackdropDwmValue]).
 func ApplyWindowBackdropOverride(hwnd uintptr, b theme.Backdrop, materialOverride uint8) bool {
 	val, enabled := ResolveBackdropDwmValue(b, materialOverride)
 	return applyBackdropDwmValue(hwnd, val, enabled)

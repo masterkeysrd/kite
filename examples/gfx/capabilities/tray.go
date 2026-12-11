@@ -646,7 +646,7 @@ var trayBadgeChoices = []choice[trayBadgeState]{
 }
 
 var panelBackdropChoices = []choice[gfx.Backdrop]{
-	{"btn-panel-backdrop-" + gfx.BackdropNone.String(), "None", gfx.BackdropNone},
+	{"btn-panel-backdrop-" + gfx.BackdropOpaque.String(), "Opaque", gfx.BackdropOpaque},
 	{"btn-panel-backdrop-" + gfx.BackdropPanel.String(), "Panel", gfx.BackdropPanel},
 	{"btn-panel-backdrop-" + gfx.BackdropWindow.String(), "Window", gfx.BackdropWindow},
 }

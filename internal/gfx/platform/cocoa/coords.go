@@ -175,7 +175,7 @@ type resolvedMacOSBackdrop struct {
 // when false, liquid-glass requests gracefully fall back to
 // NSVisualEffectMaterial vibrancy.
 func resolveMacOSBackdropMaterial(pref backend.MacOSBackdropMaterial, b theme.Backdrop, isPanel, glassAvailable bool) (resolvedMacOSBackdrop, bool) {
-	if b == theme.BackdropNone {
+	if b == theme.BackdropOpaque || b == theme.BackdropTransparent {
 		return resolvedMacOSBackdrop{}, false
 	}
 	switch pref {
@@ -213,12 +213,6 @@ func resolveMacOSBackdropMaterial(pref backend.MacOSBackdropMaterial, b theme.Ba
 	default:
 		return resolvedMacOSBackdrop{}, false
 	}
-}
-
-// wantsMacOSTransparentSurface reports whether opts requests a per-pixel
-// transparent NSWindow surface.
-func wantsMacOSTransparentSurface(opts backend.WindowOptions) bool {
-	return opts.Transparent
 }
 
 func backdropMaterial(b theme.Backdrop) (material int, ok bool) {

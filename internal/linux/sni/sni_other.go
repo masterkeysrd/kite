@@ -8,3 +8,6 @@ import "github.com/masterkeysrd/kite/internal/xdg"
 func New(xdg.Env) (*Item, error) {
 	return nil, ErrUnsupportedPlatform
 }
+
+// Available reports false: there is no StatusNotifierItem tray off Linux.
+func Available() bool { return false }

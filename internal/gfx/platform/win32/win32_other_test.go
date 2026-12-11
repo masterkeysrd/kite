@@ -10,7 +10,7 @@ import (
 )
 
 func TestUnsupportedPlatformStubs(t *testing.T) {
-	if _, err := OpenWindow(backend.DefaultWindowOptions()); !errors.Is(err, ErrUnsupportedPlatform) {
+	if _, err := CreateWindow(backend.DefaultWindowOptions()); !errors.Is(err, ErrUnsupportedPlatform) {
 		t.Errorf("OpenWindow err = %v, want ErrUnsupportedPlatform", err)
 	}
 }

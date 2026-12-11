@@ -39,16 +39,19 @@ func (th *TrayHandle) useCustomTrayMenu() bool {
 	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.backend == nil
 }
 
-func (th *TrayHandle) open(pApp backend.App) error {
+func (th *TrayHandle) open(pApp backend.Backend) error {
 	th.mu.Lock()
 	t := th.tray
 	th.mu.Unlock()
 
 	if t == nil {
-		var err error
-		t, err = pApp.OpenTray()
-		if err != nil {
-			return err
+		if svc, ok := pApp.(backend.TrayService); ok {
+			var err error
+			if t, err = svc.AddTray(backend.TrayOptions{}); err != nil {
+				return err
+			}
+		} else {
+			t = tray.NewMemoryTray()
 		}
 		th.mu.Lock()
 		th.tray = t

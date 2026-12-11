@@ -148,11 +148,14 @@ func TestWindowThemeAndBackdropFallback(t *testing.T) {
 	if w.BackdropActive() || w.SetBackdrop(theme.BackdropWindow) {
 		t.Fatal("expected X11 backdrop to report false")
 	}
-	if w.TransparentSurface() {
-		t.Fatal("expected X11 transparent surface to report false without an ARGB visual")
+	if w.SetBackdrop(theme.BackdropTransparent) || w.BackdropActive() {
+		t.Fatal("expected BackdropTransparent to fall back to opaque without an ARGB visual")
 	}
 	w.argbVisual = true
-	if !w.TransparentSurface() {
-		t.Fatal("expected X11 transparent surface to report true with an ARGB visual")
+	if !w.SetBackdrop(theme.BackdropTransparent) || !w.BackdropActive() {
+		t.Fatal("expected BackdropTransparent to be see-through with an ARGB visual")
+	}
+	if w.SetBackdrop(theme.BackdropOpaque) || w.BackdropActive() {
+		t.Fatal("expected BackdropOpaque to end the see-through state")
 	}
 }

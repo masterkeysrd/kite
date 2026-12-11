@@ -80,11 +80,12 @@ func BackdropDwmValue(b theme.Backdrop) (int32, bool) {
 // ResolveBackdropDwmValue combines the semantic theme.Backdrop mapping with an
 // optional WindowsWindowConfig.BackdropMaterial override (see
 // [BackdropMaterialDwmValue]). A non-zero override wins over the semantic
-// mapping, but a theme.BackdropNone backdrop always resolves to
-// (dwmsbtNone, false) so clearing the backdrop actually clears it.
+// mapping, but theme.BackdropOpaque and theme.BackdropTransparent always
+// resolve to (dwmsbtNone, false): neither has a material, so clearing the
+// backdrop actually clears it.
 func ResolveBackdropDwmValue(b theme.Backdrop, materialOverride uint8) (int32, bool) {
 	val, enabled := BackdropDwmValue(b)
-	if b == theme.BackdropNone {
+	if b == theme.BackdropOpaque || b == theme.BackdropTransparent {
 		return dwmsbtNone, false
 	}
 	if ov, ok := BackdropMaterialDwmValue(materialOverride); ok {

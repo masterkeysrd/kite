@@ -35,13 +35,17 @@ func TestResolveSurfaceFallbacks(t *testing.T) {
 		check     func(Resolved) bool
 	}{
 		{"backdrop without cap", "linux", backend.CapOpacity, true, SurfaceSpec{Backdrop: theme.BackdropWindow}, "Backdrop",
-			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropNone }},
+			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropOpaque }},
 		{"backdrop with cap", "linux", backend.CapBackdrop, true, SurfaceSpec{Backdrop: theme.BackdropWindow}, "",
 			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropWindow }},
 		{"backdrop caps unknown", "linux", 0, false, SurfaceSpec{Backdrop: theme.BackdropWindow}, "",
 			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropWindow }},
-		{"transparent without cap", "linux", 0, true, SurfaceSpec{Transparent: true}, "Transparent",
-			func(r Resolved) bool { return !r.Spec.Transparent }},
+		{"transparent backdrop without cap", "linux", 0, true,
+			SurfaceSpec{Backdrop: theme.BackdropTransparent}, "Backdrop",
+			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropOpaque }},
+		{"transparent backdrop with cap", "linux", backend.CapBackdrop, true,
+			SurfaceSpec{Backdrop: theme.BackdropTransparent}, "",
+			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropTransparent }},
 		{"opacity without cap", "linux", 0, true, SurfaceSpec{Opacity: 0.5}, "Opacity",
 			func(r Resolved) bool { return r.Spec.Opacity == 0.5 }},
 		{"macos settings on linux", "linux", 0, false, macSidebar, "MacOS",
@@ -187,16 +191,16 @@ func TestHostDedupesWarnings(t *testing.T) {
 // whichever window opened first.
 func TestResolveForUsesTheSurfacesOwnCaps(t *testing.T) {
 	h := newTestHost(t, "linux", Config{})
-	backdrop := SurfaceSpec{Backdrop: theme.BackdropWindow, Transparent: true}
+	backdrop := SurfaceSpec{Backdrop: theme.BackdropWindow, Opacity: 0.5}
 	tests := []struct {
 		name         string
 		caps         backend.Caps
 		wantBackdrop theme.Backdrop
 		wantWarnings int
 	}{
-		{"first window supports both", backend.CapBackdrop | backend.CapTransparentSurface,
+		{"first window supports both", backend.CapBackdrop | backend.CapOpacity,
 			theme.BackdropWindow, 0},
-		{"second window supports neither", 0, theme.BackdropNone, 2},
+		{"second window supports neither", 0, theme.BackdropOpaque, 2},
 		{"third window supports backdrop only", backend.CapBackdrop, theme.BackdropWindow, 1},
 	}
 	for _, tc := range tests {
@@ -226,7 +230,7 @@ func TestResolveLiveUsesTheSurfacesOwnCaps(t *testing.T) {
 		t.Fatalf("a window with the capability must not warn: %v", got)
 	}
 	without, ok := h.ResolveLive("Backdrop", spec, 0)
-	if !ok || without.Backdrop != theme.BackdropNone {
+	if !ok || without.Backdrop != theme.BackdropOpaque {
 		t.Fatalf("window without the capability: got %+v, ok=%v", without, ok)
 	}
 	if got := h.Warnings(); len(got) != 1 || got[0].Field != "Backdrop" {
@@ -264,7 +268,7 @@ func TestResolveLive(t *testing.T) {
 			func(s SurfaceSpec) bool { return s.Backdrop == theme.BackdropWindow }},
 		{"backdrop without cap falls back", backend.CapOpacity, "Backdrop",
 			SurfaceSpec{Backdrop: theme.BackdropWindow}, true, "Backdrop",
-			func(s SurfaceSpec) bool { return s.Backdrop == theme.BackdropNone }},
+			func(s SurfaceSpec) bool { return s.Backdrop == theme.BackdropOpaque }},
 		{"opacity without cap applies with warning", 0, "Opacity",
 			SurfaceSpec{Opacity: 0.5}, true, "Opacity",
 			func(s SurfaceSpec) bool { return s.Opacity == 0.5 }},

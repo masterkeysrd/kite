@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
@@ -158,19 +159,25 @@ type fakeApp struct {
 	once          sync.Once
 }
 
-var _ backend.App = (*fakeApp)(nil)
+var (
+	_ backend.Backend     = (*fakeApp)(nil)
+	_ backend.TrayService = (*fakeApp)(nil)
+)
 
-func (a *fakeApp) OpenWindow(
+// Start accepts the options and does nothing: the fake has no OS to prepare.
+func (a *fakeApp) Start(backend.StartOptions) error { return nil }
+
+func (a *fakeApp) CreateWindow(
 	opts backend.WindowOptions,
 	handler backend.Handler,
 ) (backend.Window, error) {
 	w := &FakeWindow{
+		id:      backend.NewWindowID(),
 		app:     a,
 		opts:    opts,
 		handler: handler,
 		width:   opts.Width,
 		height:  opts.Height,
-		visible: !opts.Hidden,
 		title:   opts.Title,
 
 		resizable: opts.Resizable,
@@ -202,7 +209,11 @@ func (a *fakeApp) OpenWindow(
 	return w, nil
 }
 
-func (a *fakeApp) OpenTray() (tray.Tray, error) {
+// SupportsTray reports true: the fake always has a tray.
+func (a *fakeApp) SupportsTray() bool { return true }
+
+// AddTray hands out the next queued tray, or an in-memory one.
+func (a *fakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var t tray.Tray
@@ -252,6 +263,7 @@ func (a *fakeApp) Run() error {
 // FakeWindow is a window or panel opened on a [FakePlatform]. Its methods are
 // safe to call from any goroutine.
 type FakeWindow struct {
+	id      backend.WindowID
 	app     *fakeApp
 	opts    backend.WindowOptions
 	handler backend.Handler
@@ -314,16 +326,33 @@ func (w *FakeWindow) LastScene() SceneSnapshot {
 }
 
 var (
-	_ backend.Window               = (*FakeWindow)(nil)
-	_ backend.PanelTarget          = (*FakeWindow)(nil)
-	_ backend.WindowSizeTarget     = (*FakeWindow)(nil)
-	_ backend.WindowPositionTarget = (*FakeWindow)(nil)
-	_ backend.DisplayTarget        = (*FakeWindow)(nil)
-	_ backend.AlwaysOnTopTarget    = (*FakeWindow)(nil)
-	_ backend.FullscreenTarget     = (*FakeWindow)(nil)
-	_ backend.WindowStateTarget    = (*FakeWindow)(nil)
-	_ backend.ActivationTarget     = (*FakeWindow)(nil)
+	_ backend.Window       = (*FakeWindow)(nil)
+	_ backend.Anchorer     = (*FakeWindow)(nil)
+	_ backend.Resizer      = (*FakeWindow)(nil)
+	_ backend.Positioner   = (*FakeWindow)(nil)
+	_ backend.Reporter     = (*FakeWindow)(nil)
+	_ backend.Floater      = (*FakeWindow)(nil)
+	_ backend.Fullscreener = (*FakeWindow)(nil)
+	_ backend.Maximizer    = (*FakeWindow)(nil)
+	_ backend.Activator    = (*FakeWindow)(nil)
 )
+
+// ID returns the window's identity within the fake backend.
+func (w *FakeWindow) ID() backend.WindowID { return w.id }
+
+// Theme reports the theme of the color scheme the fake window runs in.
+func (w *FakeWindow) Theme() theme.Theme {
+	return theme.Theme{SystemScheme: w.ColorScheme()}.Normalized()
+}
+
+// HasOverlayControls reports false: a fake window has no native controls.
+func (w *FakeWindow) HasOverlayControls() bool { return false }
+
+// ControlsOnLeft reports false: a fake window has no native controls.
+func (w *FakeWindow) ControlsOnLeft() bool { return false }
+
+// SafeInset returns the zero value: a fake window has no native chrome.
+func (w *FakeWindow) SafeInset() geom.Edges { return geom.Edges{} }
 
 // fakeDisplay is the monitor every fake window reports.
 var fakeDisplay = backend.DisplayInfo{
@@ -522,7 +551,7 @@ type opacityWindow struct {
 	transparency float32
 }
 
-var _ backend.OpacityTarget = (*opacityWindow)(nil)
+var _ backend.Fader = (*opacityWindow)(nil)
 
 func (w *opacityWindow) SetTransparency(transparency float32) bool {
 	w.mu.Lock()
@@ -560,9 +589,6 @@ func (w *FakeWindow) Resizable() bool {
 	defer w.mu.Unlock()
 	return w.resizable
 }
-
-// Transparent reports whether a per-pixel transparent surface was requested.
-func (w *FakeWindow) Transparent() bool { return w.opts.Transparent }
 
 // Dimensions returns the content size in logical points.
 func (w *FakeWindow) Dimensions() (width, height float32) {
@@ -677,7 +703,7 @@ type fakeMenuWindow struct {
 }
 
 var (
-	_ backend.AppMenuTarget    = (*fakeMenuWindow)(nil)
+	_ backend.AppMenuHoster    = (*fakeMenuWindow)(nil)
 	_ backend.CapsChangeTarget = (*fakeMenuWindow)(nil)
 )
 

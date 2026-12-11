@@ -103,7 +103,7 @@ func installBrowser(t *testing.T) js.Value {
 
 func TestBrowserWindowLifecycle(t *testing.T) {
 	browser := installBrowser(t)
-	window, err := OpenWindow(backend.WindowOptions{CanvasID: "app"})
+	window, err := CreateWindow(backend.WindowOptions{CanvasID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 
 func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 	browser := installBrowser(t)
-	window, err := OpenWindow(backend.WindowOptions{CanvasID: "app"})
+	window, err := CreateWindow(backend.WindowOptions{CanvasID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 
 func TestBrowserAppLifecycle(t *testing.T) {
 	browser := installBrowser(t)
-	app, err := OpenApp(backend.AppOptions{})
+	app, err := OpenApp(backend.StartOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestBrowserAppLifecycle(t *testing.T) {
 
 	frames := 0
 	resized := false
-	win, err := app.OpenWindow(backend.WindowOptions{CanvasID: "app"}, backend.Handler{
+	win, err := app.CreateWindow(backend.WindowOptions{CanvasID: "app"}, backend.Handler{
 		OnResize: func(w, h, s float32) {
 			if w == 80 && h == 60 && s == 2 {
 				resized = true
@@ -247,14 +247,18 @@ func TestBrowserAppLifecycle(t *testing.T) {
 
 func TestBrowserWindowTransparentAndOpacity(t *testing.T) {
 	installBrowser(t)
-	window, err := OpenWindow(backend.WindowOptions{CanvasID: "app", Transparent: true, Transparency: 0.5})
+	window, err := CreateWindow(backend.WindowOptions{
+		CanvasID:     "app",
+		Backdrop:     theme.BackdropTransparent,
+		Transparency: 0.5,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer window.Close()
 
-	if !window.TransparentSurface() {
-		t.Fatal("expected TransparentSurface() true when Transparent option is set")
+	if !window.NeedsAlphaSurface() || !window.BackdropActive() {
+		t.Fatal("expected an alpha canvas for BackdropTransparent")
 	}
 	if got := window.Transparency(); got != 0.5 {
 		t.Fatalf("Transparency() = %v, want 0.5", got)
@@ -331,7 +335,7 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 		};
 	`).Invoke(browser.Get("window"))
 
-	win, err := OpenWindow(backend.WindowOptions{CanvasID: "app"})
+	win, err := CreateWindow(backend.WindowOptions{CanvasID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,8 +347,8 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 	if win.BackdropActive() || win.SetBackdrop(theme.BackdropWindow) {
 		t.Fatal("expected web backdrop to report false")
 	}
-	if win.TransparentSurface() {
-		t.Fatal("expected web transparent surface to report false without Transparent option")
+	if win.NeedsAlphaSurface() || win.SetBackdrop(theme.BackdropTransparent) {
+		t.Fatal("expected an opaque canvas without BackdropTransparent at creation")
 	}
 
 	var events []theme.Theme

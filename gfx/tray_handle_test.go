@@ -24,7 +24,6 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 		Width:      280,
 		Height:     180,
 		AutoHeight: gfx.HeightRange{Min: 90, Max: 300},
-		ClearColor: style.White,
 	})
 	th := app.AddTray(gfx.TrayConfig{
 		Title:   "Mini",

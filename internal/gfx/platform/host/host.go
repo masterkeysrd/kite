@@ -34,7 +34,7 @@ type State struct {
 type Backend struct {
 	// App is the platform event loop with its texture sink; its windows
 	// present display lists. Required.
-	App backend.App
+	App backend.Backend
 }
 
 // Host holds the process-lifetime inputs to window creation: the environment
@@ -162,34 +162,59 @@ func (h *Host) PrepareWindow(opts backend.WindowOptions) (backend.WindowOptions,
 	return opts, warns, nil
 }
 
-// OpenApp opens a shared application loop together with its GPU driver.
-// Windows opened through the returned app are prepared with
-// [Host.PrepareWindow] automatically. teardown, when non-nil, runs once when
-// the app finishes (after its loop ends, or on [App.Close]) and before the
-// GPU driver closes; callers close their windows there.
-func (h *Host) OpenApp(opts backend.AppOptions, teardown func()) (*App, error) {
-	opts.Env = h.env
-	opts.DisplayBackend = h.app.DisplayBackend.Value
-	opts.GPU = backend.GPUOptions{
-		Driver:     h.app.Driver.Value,
-		Validation: h.app.GPUValidation.Value,
-	}
+// appOptions is everything the host hands the platform when it starts an app:
+// what the app asked for ([backend.StartOptions]) plus the host's own
+// resolved configuration.
+type appOptions struct {
+	backend.StartOptions
+	// DisplayBackend is the resolved Linux display server.
+	DisplayBackend backend.LinuxDisplayBackend
+	// Env is the process environment snapshot backends consult.
+	Env backend.Environment
+	// GPU selects the GPU driver the app renders with.
+	GPU backend.GPUOptions
+}
+
+// OpenApp returns a shared application loop that is not started yet: call
+// [App.Start] before creating windows. Windows created through the returned
+// app are prepared with [Host.PrepareWindow] automatically. teardown, when
+// non-nil, runs once when the app finishes (after its loop ends, or on
+// [App.Close]) and before the GPU driver closes; callers close their windows
+// there.
+func (h *Host) OpenApp(teardown func()) *App {
 	app := &App{h: h, teardown: teardown}
 	if h.backend != nil {
 		app.win = h.backend.App
 		app.up = h.backend.App
-		return app, nil
+	}
+	return app
+}
+
+// start opens the platform application loop and the GPU driver, from what the
+// app asked for and the host's own configuration.
+func (h *Host) start(app *App, start backend.StartOptions) error {
+	if h.backend != nil {
+		return h.backend.App.Start(start)
+	}
+	opts := appOptions{
+		StartOptions:   start,
+		DisplayBackend: h.app.DisplayBackend.Value,
+		Env:            h.env,
+		GPU: backend.GPUOptions{
+			Driver:     h.app.Driver.Value,
+			Validation: h.app.GPUValidation.Value,
+		},
 	}
 	r := newRenderer()
 	win, err := openApp(opts, r)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	drv, open, err := openGPU(opts.GPU)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	r.bind(drv, open)
 	app.win, app.r = win, r
-	return app, nil
+	return nil
 }

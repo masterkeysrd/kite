@@ -58,7 +58,7 @@ func (d *webglDriver) openSurface(win backend.Window) (gpu.Surface, error) {
 	}
 	drv, err := webgl.NewCanvasDriverOptions(
 		canvas.Element,
-		webgl.CanvasDriverOptions{Transparent: WindowTransparentSurface(win)},
+		webgl.CanvasDriverOptions{Transparent: WindowHasAlpha(win)},
 	)
 	if err != nil {
 		return nil, err

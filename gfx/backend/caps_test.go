@@ -89,6 +89,10 @@ func (capsFrameWindow) Position() (geom.Point, bool)                     { retur
 func (capsFrameWindow) SetPosition(float32, float32)                     {}
 func (capsFrameWindow) Center()                                          {}
 func (capsFrameWindow) Display() (DisplayInfo, bool)                     { return DisplayInfo{}, false }
+func (capsFrameWindow) Theme() theme.Theme                               { return theme.Theme{} }
+func (capsFrameWindow) HasOverlayControls() bool                         { return false }
+func (capsFrameWindow) ControlsOnLeft() bool                             { return false }
+func (capsFrameWindow) SafeInset() geom.Edges                            { return geom.Edges{} }
 func (capsFrameWindow) SetAlwaysOnTop(bool)                              {}
 func (capsFrameWindow) SetFullscreen(bool)                               {}
 func (capsFrameWindow) Fullscreen() bool                                 { return false }
@@ -107,8 +111,8 @@ func (capsSizeOnlyWindow) SetSizeLimits(float32, float32, float32, float32) {}
 func (capsSizeOnlyWindow) SetResizable(bool)                                {}
 
 func TestCapsOfWindowFrame(t *testing.T) {
-	all := CapWindowSize | CapWindowPosition | CapDisplay | CapAlwaysOnTop |
-		CapFullscreen | CapWindowState | CapActivation
+	all := CapTheme | CapOverlayControls | CapWindowSize | CapWindowPosition |
+		CapDisplay | CapAlwaysOnTop | CapFullscreen | CapWindowState | CapActivation
 	tests := []struct {
 		name string
 		win  Window
@@ -120,7 +124,8 @@ func TestCapsOfWindowFrame(t *testing.T) {
 			"full frame",
 			capsFrameWindow{},
 			all,
-			"WindowSize|WindowPosition|Display|AlwaysOnTop|Fullscreen|WindowState|Activation",
+			"Theme|OverlayControls|WindowSize|WindowPosition|Display|" +
+				"AlwaysOnTop|Fullscreen|WindowState|Activation",
 		},
 	}
 	for _, tc := range tests {
@@ -136,9 +141,31 @@ func TestCapsOfWindowFrame(t *testing.T) {
 	}
 }
 
+type capsDragWindow struct{ capsBaseWindow }
+
+func (capsDragWindow) StartDrag()             {}
+func (capsDragWindow) StartResize(ResizeEdge) {}
+
+func TestCapsOfDragger(t *testing.T) {
+	if got := CapsOf(capsDragWindow{}); got != CapWindowControls {
+		t.Fatalf("CapsOf = %v, want WindowControls", got)
+	}
+}
+
+func TestNewWindowIDIsUniqueAndNeverZero(t *testing.T) {
+	seen := map[WindowID]bool{}
+	for range 100 {
+		id := NewWindowID()
+		if id == 0 || seen[id] {
+			t.Fatalf("window id %d is zero or was handed out twice", id)
+		}
+		seen[id] = true
+	}
+}
+
 func TestCapsStringAllNamed(t *testing.T) {
-	if len(capNames) != 24 {
-		t.Fatalf("capNames has %d entries, want 24", len(capNames))
+	if len(capNames) != 23 {
+		t.Fatalf("capNames has %d entries, want 23", len(capNames))
 	}
 	if got := CapActivation.String(); got != "Activation" {
 		t.Fatalf("last cap = %q", got)

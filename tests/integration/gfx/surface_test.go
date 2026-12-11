@@ -10,7 +10,6 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -32,7 +31,7 @@ func TestLiveBackdropFallsBackWithWarning(t *testing.T) {
 			eventually(t, func() bool {
 				return tc.config().Backdrop == gfx.BackdropWindow
 			}, "the requested backdrop")
-			if got := tc.state().Backdrop; got != gfx.BackdropNone {
+			if got := tc.state().Backdrop; got != gfx.BackdropOpaque {
 				t.Errorf("State.Backdrop = %v, want none after the fallback", got)
 			}
 		})
@@ -338,12 +337,14 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 }
 
 func TestWindowOpacityFadesCanvasThroughTheRootLayer(t *testing.T) {
-	base := style.Hex("#112233")
-	env := gfxtest.New(t, 400, 300, gfxtest.WithConfig(func(c *offscreen.Config) {
-		c.ClearColor = base
-	}))
+	env := gfxtest.New(t, 400, 300)
+	app := kitex.FC("noop", func(kitex.NoProps) kitex.Node { return gfx.View(gfx.ViewProps{}) })
+	env.Render(app())
+	want := env.LastScene().CanvasColor()
+	if want.A != 1 {
+		t.Fatalf("theme canvas of an opaque window = %+v, want opaque", want)
+	}
 	env.SetNativeOpacitySupported(false)
-	want := backend.RGBA8(base.R, base.G, base.B, base.A)
 
 	env.SetOpacity(0.5)
 	env.SetOpacity(0.5)
@@ -358,7 +359,7 @@ func TestWindowOpacityFadesCanvasThroughTheRootLayer(t *testing.T) {
 	}
 
 	env.SetOpacity(1)
-	env.Render(kitex.FC("noop", func(kitex.NoProps) kitex.Node { return gfx.View(gfx.ViewProps{}) })())
+	env.Render(app())
 	scene = env.LastScene()
 	if got := scene.CanvasColor(); got != want {
 		t.Fatalf("canvas after restoring opacity = %+v, want %+v", got, want)
@@ -428,8 +429,8 @@ func TestTransparentZeroValueSafety(t *testing.T) {
 		t.Fatal("LinuxWindowConfig zero value must be Auto")
 	}
 
-	// WindowConfig / PanelConfig zero values are opaque and non-transparent.
-	if (gfx.WindowConfig{}).Transparent || (gfx.PanelConfig{}).Transparent {
-		t.Fatal("config zero values must be non-transparent")
+	if (gfx.WindowConfig{}).Backdrop != gfx.BackdropOpaque ||
+		(gfx.PanelConfig{}).Backdrop != gfx.BackdropOpaque {
+		t.Fatal("config zero values must be opaque")
 	}
 }

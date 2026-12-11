@@ -51,6 +51,7 @@ type Painter struct {
 	surf                 backend.Surface
 	sceneTransparency    float32
 	canvas               backend.Color
+	spreadRoot           render.Object
 
 	// CaretHidden suppresses the text input caret for the blink's off phase.
 	CaretHidden bool
@@ -113,10 +114,14 @@ func (p *Painter) SetSceneTransparency(t float32) {
 // scene is drawn without one.
 func (p *Painter) SceneTransparency() float32 { return p.sceneTransparency }
 
-// SetCanvasColor sets the color of the canvas, the first thing every frame
+// SetCanvasColor sets the theme's canvas color, the first thing every frame
 // paints, under the root box and the overlays. Frames start fully transparent
-// and the backend never fills them, so a see-through window sets a transparent
-// canvas and paints only what the document draws.
+// and the backend never fills them, so an opaque window sets the theme color
+// and a see-through window sets a transparent one and paints only what the
+// document draws.
+//
+// Like a CSS canvas, the root element's background then spreads over the whole
+// frame, over this color; the root box does not paint it a second time.
 func (p *Painter) SetCanvasColor(c backend.Color) { p.canvas = c }
 
 // CanvasColor returns the color of the canvas.
@@ -167,13 +172,18 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	if p.sceneTransparency > 0 {
 		p.surf = frame.Layer(backend.LayerOptions{Transparency: p.sceneTransparency})
 	}
-	if !p.canvas.IsTransparent() {
+	root, rootStyle := canvasRoot(tree)
+	p.spreadRoot = root
+	coversCanvas := rootStyle != nil && rootStyle.Animation == nil &&
+		rootStyle.Background.A == 255
+	if !p.canvas.IsTransparent() && !coversCanvas {
 		p.surf.DrawRect(backend.Rect{
 			Bounds:     geom.Rect{Size: p.Scene.Viewport()},
 			Background: p.canvas,
 		})
 	}
 	p.fragment(tree.Fragment(), geom.Point{}, nil)
+	p.spreadRoot = nil
 	p.flushOutlines(0)
 	for _, o := range tree.Overlays() {
 		p.fragment(o.Fragment(), point(o.Offset()), nil)
@@ -197,6 +207,29 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 		p.drawHighlight(p.highlightBounds, &p.highlightStyle)
 	}
 	p.pruneAnimations(tree)
+}
+
+// canvasRoot returns the root element, the first box under the view, and its
+// style. Its background spreads over the whole canvas.
+func canvasRoot(tree *render.RenderView) (render.Object, *style.Computed) {
+	frag := tree.Fragment()
+	if frag == nil {
+		return nil, nil
+	}
+	for _, link := range frag.Children {
+		f := link.Fragment
+		if f == nil || len(f.Text) > 0 || f.IsLineBox {
+			continue
+		}
+		ro, _ := f.Node.(render.Object)
+		if ro == nil {
+			continue
+		}
+		if c, ok := ro.Computed().(*style.Computed); ok && c != nil {
+			return ro, c
+		}
+	}
+	return nil, nil
 }
 
 func isRenderAttached(ro render.Object, tree *render.RenderView) bool {
@@ -665,6 +698,17 @@ func (p *Painter) box(
 		c = &animated
 	} else if len(p.animEpochs) > 0 {
 		delete(p.animEpochs, ro)
+	}
+	if ro == p.spreadRoot {
+		if !c.Background.IsTransparent() {
+			p.surf.DrawRect(backend.Rect{
+				Bounds:     geom.Rect{Size: p.Scene.Viewport()},
+				Background: color(c.Background),
+			})
+		}
+		unfilled := *c
+		unfilled.Background = style.Color{}
+		c = &unfilled
 	}
 
 	bounds := rect(

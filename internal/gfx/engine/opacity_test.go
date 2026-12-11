@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
@@ -118,11 +117,9 @@ func TestEngineClientOpacityLeavesCanvasColorAlone(t *testing.T) {
 
 	ConfigureOpacityHost(e, &OpacityHost{OnSetTransparency: func(float32) bool { return false }})
 
-	base := style.Hex("#112233")
-	e.SetClearColor(base)
-	baseColor := backend.RGBA8(base.R, base.G, base.B, base.A)
+	baseColor := canvasColor(e.Theme().Scheme)
 	if got := e.painter.CanvasColor(); got != baseColor {
-		t.Fatalf("explicit canvas = %+v, want %+v", got, baseColor)
+		t.Fatalf("opaque canvas = %+v, want the theme color %+v", got, baseColor)
 	}
 
 	SetOpacity(e, 0.5)
@@ -144,10 +141,7 @@ func TestEngineClientOpacityLeavesCanvasColorAlone(t *testing.T) {
 	}
 }
 
-// Regression test for transparent surfaces — covers the audit fix where a
-// Transparent surface must keep a transparent canvas across theme changes and
-// SetBackdrop(BackdropNone) without being marked explicit.
-func TestEngineTransparentSurfaceKeepsCanvasAcrossThemeAndBackdrop(t *testing.T) {
+func TestEngineTransparentBackdropKeepsCanvasAcrossThemeAndBackdrop(t *testing.T) {
 	rec := &gputest.Recorder{}
 	e := New(Options{
 		Width:       320,
@@ -159,13 +153,18 @@ func TestEngineTransparentSurfaceKeepsCanvasAcrossThemeAndBackdrop(t *testing.T)
 
 	host := &stubBackdropHost{supported: true}
 	ConfigureBackdropHost(e, host)
-	SetTransparentSurface(e, true)
 
-	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
-		t.Fatalf("transparent surface canvas = %+v, want transparent", got)
+	if got := e.painter.CanvasColor(); got.A != 1 {
+		t.Fatalf("opaque canvas = %+v, want the opaque theme color", got)
 	}
-	if ExplicitClearColor(e) {
-		t.Fatal("transparent surface default canvas must not be marked explicit")
+	if !e.SetBackdrop(theme.BackdropTransparent) {
+		t.Fatal("SetBackdrop(BackdropTransparent) returned false")
+	}
+	if got := e.EffectiveBackdrop(); got != theme.BackdropTransparent {
+		t.Fatalf("effective backdrop = %v, want transparent", got)
+	}
+	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
+		t.Fatalf("transparent canvas = %+v, want transparent", got)
 	}
 
 	e.SetColorSchemePreference(theme.PreferenceLight)
@@ -183,13 +182,22 @@ func TestEngineTransparentSurfaceKeepsCanvasAcrossThemeAndBackdrop(t *testing.T)
 	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
 		t.Fatalf("canvas under BackdropWindow = %+v, want transparent", got)
 	}
-	if e.SetBackdrop(theme.BackdropNone) {
-		t.Fatal("SetBackdrop(BackdropNone) returned true")
+	if e.SetBackdrop(theme.BackdropOpaque) {
+		t.Fatal("SetBackdrop(BackdropOpaque) returned true")
 	}
-	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
-		t.Fatalf("canvas after BackdropNone on transparent surface = %+v, want still transparent", got)
+	want := canvasColor(theme.SchemeDark)
+	if got := e.painter.CanvasColor(); got != want {
+		t.Fatalf("canvas after BackdropOpaque = %+v, want the dark theme color %+v", got, want)
 	}
-	if ExplicitClearColor(e) {
-		t.Fatal("transparent surface must never become explicit through backdrop changes")
+}
+
+func TestCanvasColorFollowsScheme(t *testing.T) {
+	light := backend.RGBA8(0xed, 0xf3, 0xf5, 0xff)
+	dark := backend.RGBA8(0x0e, 0x1a, 0x1f, 0xff)
+	if got := canvasColor(theme.SchemeLight); got != light {
+		t.Errorf("light canvas = %+v, want %+v", got, light)
+	}
+	if got := canvasColor(theme.SchemeDark); got != dark {
+		t.Errorf("dark canvas = %+v, want %+v", got, dark)
 	}
 }

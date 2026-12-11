@@ -425,7 +425,8 @@ var SampleWindowCard = kitex.FC("SampleWindowCard", func(p SampleWindowCardProps
 })
 
 var winBackdropChoices = []choice[gfx.Backdrop]{
-	{"btn-win-backdrop-" + gfx.BackdropNone.String(), "None", gfx.BackdropNone},
+	{"btn-win-backdrop-" + gfx.BackdropOpaque.String(), "Opaque", gfx.BackdropOpaque},
+	{"btn-win-backdrop-" + gfx.BackdropTransparent.String(), "Transparent", gfx.BackdropTransparent},
 	{"btn-win-backdrop-" + gfx.BackdropWindow.String(), "Window", gfx.BackdropWindow},
 	{"btn-win-backdrop-" + gfx.BackdropSidebar.String(), "Sidebar", gfx.BackdropSidebar},
 	{"btn-win-backdrop-" + gfx.BackdropPanel.String(), "Panel", gfx.BackdropPanel},
@@ -460,6 +461,6 @@ var blurChoices = []choice[float32]{
 }
 
 var customBackdropChoices = []choice[gfx.Backdrop]{
-	{"custom-btn-backdrop-none", "None", gfx.BackdropNone},
+	{"custom-btn-backdrop-none", "Opaque", gfx.BackdropOpaque},
 	{"custom-btn-backdrop-window", "Window", gfx.BackdropWindow},
 }

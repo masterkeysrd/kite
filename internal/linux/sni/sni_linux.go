@@ -23,6 +23,18 @@ func New(env xdg.Env) (*Item, error) {
 	return it, nil
 }
 
+// Available reports whether the session has a system tray: a running
+// org.kde.StatusNotifierWatcher. Stock GNOME has none without the
+// AppIndicator extension.
+func Available() bool {
+	conn, err := dbus.DialSession()
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	return watcherPresent(conn)
+}
+
 func (it *Item) initDesktopTheme(env xdg.Env) {
 	_ = it.conn.AddMatch(xdg.PortalSettingsMatchRule, xdg.PortalQueryTimeout)
 

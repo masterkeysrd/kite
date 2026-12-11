@@ -3,6 +3,7 @@ package wayland
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -34,13 +35,14 @@ func TestWantsTransparentSurface(t *testing.T) {
 		want bool
 	}{
 		{"default opaque", backend.WindowOptions{}, false},
-		{"explicit transparent", backend.WindowOptions{Transparent: true}, true},
+		{"transparent backdrop", backend.WindowOptions{Backdrop: theme.BackdropTransparent}, true},
+		{"material backdrop is not a bare alpha surface", backend.WindowOptions{Backdrop: theme.BackdropWindow}, false},
 		{"custom titlebar", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom}, true},
 		{"custom titlebar panel not transparent", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom, Role: backend.WindowRolePanel}, false},
 		{"partial transparency", backend.WindowOptions{Transparency: 0.5}, true},
 		{"invisible", backend.WindowOptions{Transparency: 1}, true},
 		{"zero transparency means opaque", backend.WindowOptions{}, false},
-		{"transparent panel", backend.WindowOptions{Transparent: true, Role: backend.WindowRolePanel}, true},
+		{"transparent panel", backend.WindowOptions{Backdrop: theme.BackdropTransparent, Role: backend.WindowRolePanel}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

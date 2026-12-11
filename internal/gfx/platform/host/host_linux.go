@@ -25,11 +25,11 @@ type waylandApp struct {
 	r *renderer
 }
 
-func (a *waylandApp) OpenWindow(
+func (a *waylandApp) CreateWindow(
 	opts backend.WindowOptions,
 	handler backend.Handler,
 ) (backend.Window, error) {
-	pw, err := a.App.OpenWindow(opts, handler)
+	pw, err := a.App.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ type waylandWindow struct {
 var (
 	_ backend.Window           = (*waylandWindow)(nil)
 	_ backend.ChildPopupTarget = (*waylandWindow)(nil)
-	_ backend.ChildPopupWindow = (*waylandWindow)(nil)
+	_ backend.PopupPlacer      = (*waylandWindow)(nil)
 )
 
 // Close frees the swapchain, then closes the window.
@@ -104,11 +104,11 @@ type x11App struct {
 	r *renderer
 }
 
-func (a *x11App) OpenWindow(
+func (a *x11App) CreateWindow(
 	opts backend.WindowOptions,
 	handler backend.Handler,
 ) (backend.Window, error) {
-	pw, err := a.App.OpenWindow(opts, handler)
+	pw, err := a.App.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +132,7 @@ func (w *x11Window) Close() {
 	w.Window.Close()
 }
 
-func openApp(opts backend.AppOptions, r *renderer) (platformApp, error) {
+func openApp(opts appOptions, r *renderer) (platformApp, error) {
 	return selectLinuxApp(
 		opts,
 		linuxEnv{
@@ -140,15 +140,15 @@ func openApp(opts backend.AppOptions, r *renderer) (platformApp, error) {
 			waylandDisplay: opts.Env.WaylandDisplay,
 			x11Display:     opts.Env.Display,
 		},
-		func(o backend.AppOptions) (platformApp, error) {
-			app, err := wayland.OpenApp(o)
+		func(o appOptions) (platformApp, error) {
+			app, err := wayland.OpenApp(o.StartOptions, o.Env)
 			if err != nil {
 				return nil, err
 			}
 			return &waylandApp{App: app, r: r}, nil
 		},
-		func(o backend.AppOptions) (platformApp, error) {
-			app, err := x11.OpenApp(o)
+		func(o appOptions) (platformApp, error) {
+			app, err := x11.OpenApp(o.StartOptions, o.Env)
 			if err != nil {
 				return nil, err
 			}
@@ -157,10 +157,10 @@ func openApp(opts backend.AppOptions, r *renderer) (platformApp, error) {
 	)
 }
 
-type appOpener func(backend.AppOptions) (platformApp, error)
+type appOpener func(appOptions) (platformApp, error)
 
 func selectLinuxApp(
-	opts backend.AppOptions,
+	opts appOptions,
 	env linuxEnv,
 	openWayland appOpener,
 	openX11 appOpener,

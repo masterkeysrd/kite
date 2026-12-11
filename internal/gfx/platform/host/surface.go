@@ -21,7 +21,6 @@ type SurfaceSpec struct {
 	// may be negative on multi-monitor desktops and are only checked for
 	// being finite.
 	X, Y                  float32
-	Transparent           bool
 	Opacity               float32
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference
@@ -55,7 +54,6 @@ func SpecFromOptions(opts backend.WindowOptions) SurfaceSpec {
 		Height:                opts.Height,
 		MinWidth:              opts.MinWidth,
 		MinHeight:             opts.MinHeight,
-		Transparent:           opts.Transparent,
 		Opacity:               1 - opts.Transparency,
 		Backdrop:              opts.Backdrop,
 		ColorSchemePreference: opts.ColorSchemePreference,
@@ -296,13 +294,9 @@ func (h *Host) ResolveFor(
 	if warn != nil {
 		warns = append(warns, *warn)
 	}
-	if spec.Backdrop != theme.BackdropNone && !caps.Has(backend.CapBackdrop) {
+	if spec.Backdrop != theme.BackdropOpaque && !caps.Has(backend.CapBackdrop) {
 		warns = append(warns, Warning{"Backdrop", fmt.Sprintf("Backdrop=%s requested, no backdrop support → solid color", spec.Backdrop)})
-		res.Spec.Backdrop = theme.BackdropNone
-	}
-	if spec.Transparent && !caps.Has(backend.CapTransparentSurface) {
-		warns = append(warns, Warning{"Transparent", "transparent surface requested, no transparent surface support → opaque"})
-		res.Spec.Transparent = false
+		res.Spec.Backdrop = theme.BackdropOpaque
 	}
 	if spec.Opacity > 0 && spec.Opacity < 1 && !caps.Has(backend.CapOpacity) {
 		warns = append(warns, Warning{"Opacity", "no native opacity support → applied by the client"})

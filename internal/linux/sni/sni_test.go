@@ -409,6 +409,119 @@ func TestItemDegradesGracefullyWithoutWatcher(t *testing.T) {
 	<-busDone
 }
 
+// TestWatcherPresent checks the tray host query: true only when the bus says
+// org.kde.StatusNotifierWatcher has an owner; any error means no tray.
+func TestWatcherPresent(t *testing.T) {
+	tests := []struct {
+		name  string
+		reply func(serial, replyTo uint32) dbus.Message
+		want  bool
+	}{
+		{"owned", ownerReply(true), true},
+		{"not owned", ownerReply(false), false},
+		{"bus error", func(serial, replyTo uint32) dbus.Message {
+			return dbus.Message{
+				Type:        dbus.TypeError,
+				Serial:      serial,
+				ReplySerial: replyTo,
+				ErrorName:   "org.freedesktop.DBus.Error.Failed",
+			}
+		}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			conn, stop := fakeOwnerBus(t, tc.reply)
+			defer stop()
+			if got := watcherPresent(conn); got != tc.want {
+				t.Errorf("watcherPresent = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func ownerReply(owned bool) func(serial, replyTo uint32) dbus.Message {
+	return func(serial, replyTo uint32) dbus.Message {
+		e := dbus.NewEncoder()
+		e.WriteBool(owned)
+		return dbus.Message{
+			Type:        dbus.TypeMethodReturn,
+			Serial:      serial,
+			ReplySerial: replyTo,
+			Signature:   "b",
+			Body:        e.Bytes(),
+		}
+	}
+}
+
+// fakeOwnerBus serves Hello and answers NameHasOwner with reply, returning a
+// client connection and a function that shuts the fake bus down.
+func fakeOwnerBus(
+	t *testing.T,
+	reply func(serial, replyTo uint32) dbus.Message,
+) (*dbus.Conn, func()) {
+	t.Helper()
+	clientConn, busConn := net.Pipe()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		br := bufio.NewReader(busConn)
+		if b, err := br.ReadByte(); err != nil || b != 0 {
+			return
+		}
+		if _, err := br.ReadString('\n'); err != nil {
+			return
+		}
+		_, _ = busConn.Write([]byte("OK 0123456789abcdef\r\n"))
+		if _, err := br.ReadString('\n'); err != nil {
+			return
+		}
+		serial := uint32(1)
+		for {
+			msg, err := dbus.ReadMessage(br)
+			if err != nil {
+				return
+			}
+			if msg.Type != dbus.TypeMethodCall {
+				continue
+			}
+			serial++
+			var out dbus.Message
+			switch msg.Member {
+			case "Hello":
+				e := dbus.NewEncoder()
+				e.WriteString(":1.99")
+				out = dbus.Message{
+					Type:        dbus.TypeMethodReturn,
+					Serial:      serial,
+					ReplySerial: msg.Serial,
+					Signature:   "s",
+					Body:        e.Bytes(),
+				}
+			case "NameHasOwner":
+				out = reply(serial, msg.Serial)
+			default:
+				continue
+			}
+			if raw, err := dbus.MarshalMessage(out); err == nil {
+				_, _ = busConn.Write(raw)
+			}
+		}
+	}()
+	br, err := dbus.AuthenticateExternal(clientConn, 1000)
+	if err != nil {
+		t.Fatalf("AuthenticateExternal: %v", err)
+	}
+	conn, err := dbus.NewConn(clientConn, br)
+	if err != nil {
+		t.Fatalf("NewConn: %v", err)
+	}
+	return conn, func() {
+		_ = conn.Close()
+		_ = busConn.Close()
+		<-done
+	}
+}
+
 func BenchmarkEncodeSNIPixmap(b *testing.B) {
 	img := image.NewNRGBA(image.Rect(0, 0, 24, 24))
 	for y := range 24 {

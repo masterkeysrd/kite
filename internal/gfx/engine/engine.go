@@ -42,10 +42,6 @@ type Host interface {
 	Run(ctx context.Context, e *Engine) error
 }
 
-// DefaultClearColor is the canvas color of an engine whose [Options] leave
-// ClearColor unset.
-var DefaultClearColor = style.Hex("#edf3f5")
-
 // Options configures an [Engine] created by [New].
 type Options struct {
 	Width, Height, ScaleFactor float32
@@ -58,17 +54,11 @@ type Options struct {
 	Backdrop                   theme.Backdrop
 	BackdropActive             bool
 	Profiler                   bool
-	// ClearColor is the canvas color painted under the document. The zero
-	// value means "use the theme": the engine paints DefaultClearColor on an
-	// opaque window, nothing on a see-through one, and follows the backdrop
-	// and transparency state. A non-zero value is explicit and is never
-	// overridden.
-	ClearColor style.Color
-	Host       Host
-	AppMenu    menu.Menu
-	Tray       tray.Tray
-	Hidden     bool
-	AutoHeight bool
+	Host                       Host
+	AppMenu                    menu.Menu
+	Tray                       tray.Tray
+	Hidden                     bool
+	AutoHeight                 bool
 	// Traits carries the OS behavioural conventions for this engine's UI.
 	// Callers in package gfx fill it from host.DefaultTraits(); the engine
 	// never selects platform defaults itself.
@@ -132,9 +122,6 @@ type Engine struct {
 	backdropHost                       BackdropHost
 	backdrop                           theme.Backdrop
 	backdropActive                     bool
-	transparentSurface                 bool
-	autoCleared                        bool
-	explicitClear                      bool
 	opacityMu                          sync.RWMutex
 	opacity                            float32
 	opacitySet                         bool
@@ -240,7 +227,6 @@ func New(opts Options) *Engine {
 		theme:          initialTheme,
 		backdrop:       opts.Backdrop,
 		backdropActive: opts.BackdropActive,
-		explicitClear:  opts.ClearColor != (style.Color{}),
 		opacity:        1,
 		opacitySet:     true,
 	}
@@ -255,13 +241,7 @@ func New(opts Options) *Engine {
 	e.doc.SetHost(e)
 	shaper := text.NewShaper(opts.Fonts)
 	e.painter = paint.New(opts.Fonts, opts.Atlas)
-	c := opts.ClearColor
-	if !e.explicitClear {
-		c = DefaultClearColor
-		e.options.ClearColor = c
-	}
-	e.painter.SetCanvasColor(backend.RGBA8(c.R, c.G, c.B, c.A))
-	e.syncAutoClearColor()
+	e.syncCanvas()
 	metrics := port.DefaultLayoutMetrics()
 	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
 		Document:  e.doc,
@@ -384,16 +364,6 @@ func (e *Engine) resize(w, h, s float32) bool {
 func (e *Engine) Bind(up Uploader, p Presenter) {
 	e.uploader = up
 	e.presenter = p
-}
-
-// SetClearColor updates the canvas color the engine paints under the document
-// in subsequent frames. A transparent color paints no canvas.
-func (e *Engine) SetClearColor(c style.Color) {
-	e.themeMu.Lock()
-	e.explicitClear = true
-	e.themeMu.Unlock()
-	e.options.ClearColor = c
-	e.painter.SetCanvasColor(backend.RGBA8(c.R, c.G, c.B, c.A))
 }
 
 // SetColorScheme updates the host's preferred color scheme and restyles the

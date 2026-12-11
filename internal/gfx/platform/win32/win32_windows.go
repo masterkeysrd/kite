@@ -418,7 +418,7 @@ type Window struct {
 	fsRect      rect
 	fsMaximized bool
 	fsCustomBar bool
-	hidden      bool
+	winID       backend.WindowID
 	hideOnBlur  bool
 	// nonActivating marks a floating popup that must never take OS activation
 	// (menu popups); tray panels keep it false so they activate normally.
@@ -491,16 +491,16 @@ type Window struct {
 }
 
 var (
-	_ backend.IMETarget                = (*Window)(nil)
-	_ backend.WindowMenuTarget         = (*Window)(nil)
-	_ backend.PanelTarget              = (*Window)(nil)
-	_ backend.ScreenCoordsTarget       = (*Window)(nil)
-	_ backend.ThemeTarget              = (*Window)(nil)
-	_ backend.BackdropTarget           = (*Window)(nil)
-	_ backend.TransparentSurfaceTarget = (*Window)(nil)
-	_ backend.OpacityTarget            = (*Window)(nil)
-	_ backend.WindowControlsTarget     = (*Window)(nil)
-	_ backend.TitleBarTarget           = (*Window)(nil)
+	_ backend.IMECaretSetter   = (*Window)(nil)
+	_ backend.WindowMenuShower = (*Window)(nil)
+	_ backend.Anchorer         = (*Window)(nil)
+	_ backend.ScreenMapper     = (*Window)(nil)
+	_ backend.Themer           = (*Window)(nil)
+	_ backend.Reporter         = (*Window)(nil)
+	_ backend.Backdropper      = (*Window)(nil)
+	_ backend.Fader            = (*Window)(nil)
+	_ backend.Dragger          = (*Window)(nil)
+	_ backend.TitleBarStyler   = (*Window)(nil)
 )
 
 func enableDPIAwareness() {
@@ -550,7 +550,7 @@ func registerWindowClass() error {
 }
 
 // OpenWindow creates a native Win32 window with Per-Monitor DPI v2 sizing and theme styling.
-func OpenWindow(opts backend.WindowOptions) (*Window, error) {
+func CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts)
 }
 
@@ -588,11 +588,11 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		minHeight:        opts.MinHeight,
 		role:             opts.Role,
 		customTitleBar:   customTitleBar,
-		hidden:           opts.Hidden,
+		winID:            backend.NewWindowID(),
 		hideOnBlur:       opts.HideOnBlur,
 		nonActivating:    opts.NonActivating,
-		transparentPopup: opts.Role == backend.WindowRolePanel && opts.NonActivating && opts.Backdrop != theme.BackdropNone,
-		transparent:      opts.Transparent,
+		transparentPopup: opts.Role == backend.WindowRolePanel && opts.NonActivating && opts.Backdrop != theme.BackdropOpaque,
+		transparent:      opts.Backdrop == theme.BackdropTransparent,
 		windowsCfg:       opts.Windows,
 		logicalW:         opts.Width,
 		logicalH:         opts.Height,
@@ -676,7 +676,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	if opts.ColorSchemePreference != theme.PreferenceSystem {
 		w.SetColorSchemePreference(opts.ColorSchemePreference)
 	}
-	if opts.Backdrop != theme.BackdropNone && !w.transparentPopup {
+	if opts.Backdrop != theme.BackdropOpaque && !w.transparentPopup {
 		w.themeMu.Lock()
 		w.requestedBackdrop = opts.Backdrop
 		w.themeMu.Unlock()
@@ -691,8 +691,11 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	} else if !w.transparentPopup && (opts.Role == backend.WindowRolePanel || !opts.Frameless) {
 		applyRoundedCornersForPreference(hwnd, opts.Windows.CornerPreference, opts.Role, opts.Frameless)
 	}
-	if w.transparent && !w.backdropActive.Load() && !w.transparentPopup {
-		applyTransparentFrame(hwnd)
+	if w.transparent {
+		if !w.transparentPopup {
+			applyTransparentFrame(hwnd)
+		}
+		w.backdropActive.Store(true)
 	}
 	if customTitleBar {
 		// Keep WS_CAPTION + WS_THICKFRAME so Win11 rounded corners, DWM shadow,
@@ -865,6 +868,15 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 		w.backdropActive.Store(false)
 		return false
 	}
+	if w.transparentPopup && b == theme.BackdropTransparent {
+		w.transparent = true
+		prev := w.backdropActive.Swap(true)
+		if !prev {
+			w.emit(&backend.RawBackdropActiveEvent{Active: true})
+		}
+		w.needFrame = true
+		return true
+	}
 	w.themeMu.Lock()
 	w.requestedBackdrop = b
 	w.themeMu.Unlock()
@@ -872,11 +884,14 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	if w.role == backend.WindowRolePanel || (w.style&wsCaption) != 0 {
 		applyRoundedCornersForPreference(w.hwnd, w.windowsCfg.CornerPreference, w.role, false)
 	}
-	if !active && w.transparent {
-		// BackdropNone resets DwmExtendFrameIntoClientArea to {0,0,0,0};
-		// restore the full sheet-of-glass frame so per-pixel alpha transparency
-		// keeps showing through the DirectComposition premultiplied-alpha swapchain.
+	w.transparent = b == theme.BackdropTransparent
+	if w.transparent {
+		// BackdropTransparent has no DWM material, so the backdrop call reset
+		// DwmExtendFrameIntoClientArea to {0,0,0,0}; restore the full
+		// sheet-of-glass frame so per-pixel alpha transparency shows through the
+		// DirectComposition premultiplied-alpha swapchain.
 		applyTransparentFrame(w.hwnd)
+		active = true
 	} else if w.customTitleBar && !active {
 		applyCustomTitleBarFrame(w.hwnd)
 	}
@@ -888,8 +903,10 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	return active
 }
 
-func (w *Window) TransparentSurface() bool {
-	return w.backdropActive.Load() || w.transparentPopup || w.transparent
+// NeedsAlphaSurface reports that non-activating popups always draw to a
+// premultiplied alpha surface, whatever their backdrop.
+func (w *Window) NeedsAlphaSurface() bool {
+	return w.transparentPopup
 }
 
 // SetTransparency fades the whole window natively via WS_EX_LAYERED +
@@ -966,6 +983,12 @@ func (w *Window) ShowWindowMenu(x, y float32) bool {
 	}
 	return true
 }
+
+// ID returns the window's identity within the backend.
+func (w *Window) ID() backend.WindowID { return w.winID }
+
+// HasOverlayControls reports false: Win32 caption buttons are not overlaid.
+func (w *Window) HasOverlayControls() bool { return false }
 
 func (w *Window) Show() {
 	if w.hwnd == 0 || w.destroyed.Load() {
@@ -1334,7 +1357,7 @@ func (w *Window) Run(handler backend.Handler) error {
 	defer w.running.Store(false)
 
 	w.handler = handler
-	if !w.hidden {
+	if w.visible.Load() {
 		showCmd := uintptr(swShow)
 		if w.nonActivating {
 			showCmd = swShowNoActivate
@@ -1598,7 +1621,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			w.themeMu.RLock()
 			req := w.requestedBackdrop
 			w.themeMu.RUnlock()
-			if req != theme.BackdropNone {
+			if req != theme.BackdropOpaque {
 				w.SetBackdrop(req)
 			}
 		}
@@ -2478,7 +2501,7 @@ func cPtr[T any](addr uintptr) *T {
 // App is the Win32 windowing application, driving multiple Win32 windows and system tray
 // items on a single OS-locked Win32 message loop.
 type App struct {
-	opts        backend.AppOptions
+	opts        backend.StartOptions
 	appHwnd     uintptr
 	threadID    uint32
 	wakePending atomic.Bool
@@ -2491,7 +2514,7 @@ type App struct {
 }
 
 // OpenApp initializes a multi-surface Win32 application loop.
-func OpenApp(opts backend.AppOptions) (*App, error) {
+func OpenApp(opts backend.StartOptions) (*App, error) {
 	runtime.LockOSThread()
 	enableDPIAwareness()
 	if err := registerWindowClass(); err != nil {
@@ -2526,7 +2549,7 @@ func OpenApp(opts backend.AppOptions) (*App, error) {
 	return a, nil
 }
 
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("win32: app is closed")
 	}
@@ -2541,22 +2564,12 @@ func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*
 	a.windows = append(a.windows, w)
 	a.mu.Unlock()
 
-	if !opts.Hidden {
-		showCmd := uintptr(swShow)
-		if w.nonActivating {
-			showCmd = swShowNoActivate
-		}
-		_, _, _ = procShowWindow.Call(w.hwnd, showCmd)
-		_, _, _ = procUpdateWindow.Call(w.hwnd)
-		wasVisible := w.visible.Swap(true)
-		if !wasVisible {
-			w.notifyVisibility(true)
-		}
-		w.needFrame = true
-	}
 	w.notifyResize()
 	return w, nil
 }
+
+// SupportsTray reports true: the Windows notification area always exists.
+func (a *App) SupportsTray() bool { return true }
 
 func (a *App) OpenTray() (tray.Tray, error) {
 	if a.quit.Load() {

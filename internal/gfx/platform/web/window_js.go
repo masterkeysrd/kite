@@ -9,6 +9,7 @@ import (
 	"syscall/js"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
@@ -25,6 +26,10 @@ type Window struct {
 	reducedTransQuery  js.Value
 	colorSchemePref    theme.Preference
 	transparent        bool
+	seeThrough         bool
+	winID              backend.WindowID
+	visible            bool
+	visibility         js.Value
 	transparency       float32
 	handler            backend.Handler
 	done               chan struct{}
@@ -45,13 +50,13 @@ type Window struct {
 }
 
 var (
-	_ backend.ThemeTarget              = (*Window)(nil)
-	_ backend.BackdropTarget           = (*Window)(nil)
-	_ backend.TransparentSurfaceTarget = (*Window)(nil)
-	_ backend.OpacityTarget            = (*Window)(nil)
+	_ backend.Themer      = (*Window)(nil)
+	_ backend.Reporter    = (*Window)(nil)
+	_ backend.Backdropper = (*Window)(nil)
+	_ backend.Fader       = (*Window)(nil)
 )
 
-func OpenWindow(opts backend.WindowOptions) (*Window, error) {
+func CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	browser := js.Global().Get("window")
 	doc := js.Global().Get("document")
 	if !browser.Truthy() || !doc.Truthy() || !doc.Get("body").Truthy() {
@@ -71,7 +76,9 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 		browser:         browser,
 		document:        doc,
 		colorSchemePref: opts.ColorSchemePreference,
-		transparent:     opts.Transparent,
+		winID:           backend.NewWindowID(),
+		transparent:     opts.Backdrop == theme.BackdropTransparent,
+		seeThrough:      opts.Backdrop == theme.BackdropTransparent,
 		transparency:    initialTransparency,
 		done:            make(chan struct{}),
 	}
@@ -98,13 +105,17 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 		})
 	}
 	css := canvas.Get("style")
-	for _, prop := range []string{"cursor", "outline", "contain", "containIntrinsicSize"} {
+	for _, prop := range []string{
+		"cursor", "outline", "contain", "containIntrinsicSize", "visibility",
+	} {
 		original := css.Get(prop)
 		w.cleanup = append(w.cleanup, func() {
 			css.Set(prop, original)
 		})
 	}
 	intrinsicSize := fmt.Sprintf("%dpx %dpx", canvas.Get("width").Int(), canvas.Get("height").Int())
+	w.visibility = css.Get("visibility")
+	css.Set("visibility", "hidden")
 	css.Set("containIntrinsicSize", intrinsicSize)
 	css.Set("contain", "size")
 	css.Set("outline", "none")
@@ -328,15 +339,66 @@ func (w *Window) SetColorSchemePreference(pref theme.Preference) {
 	w.colorSchemePref = pref
 }
 
+// ID returns the window's identity within the backend.
+func (w *Window) ID() backend.WindowID { return w.winID }
+
+// Show reveals the canvas. Every canvas window starts hidden.
+func (w *Window) Show() {
+	if w.closed || w.visible {
+		return
+	}
+	w.visible = true
+	w.canvas.Get("style").Set("visibility", w.visibility)
+	if w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(true)
+	}
+	w.Wake()
+}
+
+// Hide hides the canvas without removing it from the page.
+func (w *Window) Hide() {
+	if w.closed || !w.visible {
+		return
+	}
+	w.visible = false
+	w.canvas.Get("style").Set("visibility", "hidden")
+	if w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(false)
+	}
+}
+
+// Visible reports whether the canvas is shown.
+func (w *Window) Visible() bool { return w.visible && !w.closed }
+
+// Display reports false: a page cannot know its monitor.
+func (w *Window) Display() (backend.DisplayInfo, bool) { return backend.DisplayInfo{}, false }
+
+// HasOverlayControls reports false: a canvas has no native window controls.
+func (w *Window) HasOverlayControls() bool { return false }
+
+// ControlsOnLeft reports false: a canvas has no native window controls.
+func (w *Window) ControlsOnLeft() bool { return false }
+
+// SafeInset returns the zero value: a canvas has no native chrome.
+func (w *Window) SafeInset() geom.Edges { return geom.Edges{} }
+
+// BackdropActive reports whether the canvas is see-through: only
+// [theme.BackdropTransparent], which needs an alpha canvas from creation.
 func (w *Window) BackdropActive() bool {
-	return false
+	return w.seeThrough
 }
 
-func (w *Window) SetBackdrop(theme.Backdrop) bool {
-	return false
+// SetBackdrop reports whether the canvas is see-through afterwards. Browsers
+// have no material backdrops, and the canvas alpha is fixed when the window is
+// created with [theme.BackdropTransparent].
+func (w *Window) SetBackdrop(b theme.Backdrop) bool {
+	w.seeThrough = b == theme.BackdropTransparent && w.transparent
+	return w.seeThrough
 }
 
-func (w *Window) TransparentSurface() bool {
+// NeedsAlphaSurface reports whether the canvas was created with an alpha
+// channel.
+func (w *Window) NeedsAlphaSurface() bool {
 	return w.transparent
 }
 

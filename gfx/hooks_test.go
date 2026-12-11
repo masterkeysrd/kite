@@ -194,7 +194,7 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 	Probe := kitex.FC("ThemeProbe", func(kitex.NoProps) kitex.Node {
 		th := gfx.UseTheme()
 		bg := gfx.UseWindowState(func(s gfx.WindowState) bool {
-			return s.Backdrop != gfx.BackdropNone
+			return s.Backdrop != gfx.BackdropOpaque
 		})
 		seenThemes = append(seenThemes, th)
 		seenBackdrops = append(seenBackdrops, bg)
@@ -273,13 +273,23 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 		t.Fatalf("expected opaque pane under BackdropSidebar, got quads=%+v", env.LastScene().Rects)
 	}
 
-	// Switching to BackdropNone restores the opaque canvas and reports none.
-	if env.SetBackdrop(gfx.BackdropNone) {
-		t.Fatal("SetBackdrop(BackdropNone) returned true")
+	// Switching to BackdropOpaque restores the opaque canvas and reports opaque.
+	if env.SetBackdrop(gfx.BackdropOpaque) {
+		t.Fatal("SetBackdrop(BackdropOpaque) returned true")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("none")
+	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("opaque")
 	if got := env.LastScene().CanvasColor(); got.A != 1 {
-		t.Fatalf("canvas alpha under BackdropNone = %v, want 1", got.A)
+		t.Fatalf("canvas alpha under BackdropOpaque = %v, want 1", got.A)
+	}
+
+	// BackdropTransparent is see-through without a material: the canvas is not
+	// painted and the Backdrop media query matches like any active backdrop.
+	if !env.SetBackdrop(gfx.BackdropTransparent) {
+		t.Fatal("SetBackdrop(BackdropTransparent) returned false")
+	}
+	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("transparent")
+	if got := env.LastScene().CanvasColor(); got.A != 0 {
+		t.Fatalf("canvas alpha under BackdropTransparent = %v, want 0", got.A)
 	}
 }
 

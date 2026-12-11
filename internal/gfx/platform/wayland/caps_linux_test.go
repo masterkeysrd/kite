@@ -11,9 +11,10 @@ import (
 func TestWindowCompiledCaps(t *testing.T) {
 	want := backend.CapIME | backend.CapAppMenu | backend.CapWindowMenu |
 		backend.CapPanel | backend.CapFrameSync | backend.CapTheme |
-		backend.CapBackdrop | backend.CapTransparentSurface | backend.CapOpacity |
+		backend.CapBackdrop | backend.CapOpacity |
 		backend.CapTitleBar | backend.CapWindowControls | backend.CapWindowSize |
-		backend.CapFullscreen | backend.CapWindowState | backend.CapActivation
+		backend.CapFullscreen | backend.CapWindowState | backend.CapActivation |
+		backend.CapDisplay | backend.CapOverlayControls
 	if got := backend.AssertedCaps((*Window)(nil)); got != want {
 		t.Fatalf("compiled caps = %v, want %v", got, want)
 	}

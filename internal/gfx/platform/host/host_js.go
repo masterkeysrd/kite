@@ -16,11 +16,11 @@ type webApp struct {
 	r *renderer
 }
 
-func (a *webApp) OpenWindow(
+func (a *webApp) CreateWindow(
 	opts backend.WindowOptions,
 	handler backend.Handler,
 ) (backend.Window, error) {
-	pw, err := a.App.OpenWindow(opts, handler)
+	pw, err := a.App.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -44,8 +44,8 @@ func (w *webWindow) Close() {
 	w.Window.Close()
 }
 
-func openApp(opts backend.AppOptions, r *renderer) (platformApp, error) {
-	app, err := web.OpenApp(opts)
+func openApp(opts appOptions, r *renderer) (platformApp, error) {
+	app, err := web.OpenApp(opts.StartOptions)
 	if err != nil {
 		return nil, err
 	}

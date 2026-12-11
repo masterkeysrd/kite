@@ -27,6 +27,7 @@ func TestNewAppRunsAgainstFakePlatform(t *testing.T) {
 	if w, h := win.Dimensions(); w != 200 || h != 100 {
 		t.Errorf("window size = %vx%v, want 200x100", w, h)
 	}
+	eventually(t, panel.Visible, "the panel to be shown after creation")
 	if !panel.Panel() || !panel.Frameless() || !panel.Visible() {
 		t.Errorf("panel = panel %v frameless %v visible %v",
 			panel.Panel(), panel.Frameless(), panel.Visible())

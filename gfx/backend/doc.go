@@ -1,8 +1,9 @@
 // Package backend defines the contracts between the GFX engine and a native
-// windowing backend: the [App] and [Window] interfaces a backend implements,
-// the [Handler] callbacks it drives, creation options ([AppOptions],
-// [WindowOptions]), and the optional capability targets a window can
-// implement (resize, whole-window fade, title bar, IME, menus, and so on).
+// windowing backend: the [Backend] and [Window] interfaces a backend
+// implements, the [Handler] callbacks it drives, creation options
+// ([StartOptions], [WindowOptions]), and the optional capability interfaces a
+// window can implement (resize, whole-window fade, title bar, IME, menus, and
+// so on). Windows are created hidden; [Window.Show] makes them visible.
 // Everywhere in the package transparency is one scale: 0 (the zero value) is
 // fully visible and 1 is invisible.
 //
@@ -16,7 +17,7 @@
 // [Surface]: ordered 2D commands in logical points with a viewport and scale,
 // the GFX counterpart of the terminal's cell buffer. The engine rasterizes
 // glyphs and images and packs them into texture pages that it hands to
-// [App.UploadTextures] as [TextureUpload]s. A window hands out the surface of
+// [Backend.UploadTextures] as [TextureUpload]s. A window hands out the surface of
 // each frame from [Window.BeginFrame], which returns nil when it should not
 // draw now, and submits it with [Window.EndFrame]; the surface belongs to the
 // app only until EndFrame. The backend creates and sizes its swapchain on the

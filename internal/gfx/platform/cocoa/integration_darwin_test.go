@@ -15,7 +15,7 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(backend.AppOptions{Accessory: true})
+		app, err := OpenApp(backend.StartOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
@@ -31,12 +31,11 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 			),
 		)
 
-		winIfc, err := app.OpenWindow(backend.WindowOptions{
+		winIfc, err := app.CreateWindow(backend.WindowOptions{
 			Title:      "PanelTest",
 			Width:      280,
 			Height:     320,
 			Role:       backend.WindowRolePanel,
-			Hidden:     true,
 			HideOnBlur: true,
 			AppMenu:    &mb,
 		}, backend.Handler{
@@ -53,7 +52,7 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 			t.Fatal("expected HasAppMenuHost to be true on macOS")
 		}
 		if w.Visible() {
-			t.Fatal("expected Hidden: true panel to start hidden")
+			t.Fatal("expected a new window to start hidden")
 		}
 
 		// Empty context menu returns false without popping up.

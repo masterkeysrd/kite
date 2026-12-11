@@ -312,7 +312,7 @@ func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 	}
 
 	click(t, env, "custom-btn-backdrop-none")
-	if env.Backdrop() != gfx.BackdropNone {
+	if env.Backdrop() != gfx.BackdropOpaque {
 		t.Fatalf("Backdrop() = %v after clicking None, want None", env.Backdrop())
 	}
 }

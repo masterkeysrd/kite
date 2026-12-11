@@ -95,8 +95,11 @@ func TestStringsAndEvents(t *testing.T) {
 	if PreferenceSystem.String() != "system" || PreferenceLight.String() != "light" || PreferenceDark.String() != "dark" {
 		t.Fatal("unexpected Preference.String() output")
 	}
-	if BackdropNone.String() != "none" || BackdropPanel.String() != "panel" ||
-		BackdropWindow.String() != "window" || BackdropSidebar.String() != "sidebar" {
+	if BackdropOpaque != 0 || BackdropOpaque.String() != "opaque" ||
+		BackdropPanel.String() != "panel" ||
+		BackdropWindow.String() != "window" || BackdropSidebar.String() != "sidebar" ||
+		BackdropTransparent.String() != "transparent" ||
+		(Backdrop(0)) != BackdropOpaque {
 		t.Fatal("unexpected Backdrop.String() output")
 	}
 	if (Theme{}).HasAccent() {
@@ -112,7 +115,7 @@ func TestStringsAndEvents(t *testing.T) {
 		t.Fatalf("unexpected BackdropEvent: %+v", be)
 	}
 	beOff := NewBackdropEvent(false, BackdropWindow)
-	if beOff.Active || beOff.Backdrop != BackdropNone {
-		t.Fatalf("expected inactive BackdropEvent to report BackdropNone, got %+v", beOff)
+	if beOff.Active || beOff.Backdrop != BackdropOpaque {
+		t.Fatalf("expected inactive BackdropEvent to report BackdropOpaque, got %+v", beOff)
 	}
 }

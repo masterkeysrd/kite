@@ -5,6 +5,7 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,17 +86,24 @@ func TestAddWindowEngineHasClipboard(t *testing.T) {
 	}
 }
 
-type runFakeWindow struct{}
+type runFakeWindow struct {
+	id      backend.WindowID
+	visible atomic.Bool
+}
 
-func (runFakeWindow) Size() (float32, float32, float32) { return 100, 100, 1 }
-func (runFakeWindow) SetTitle(string)                   {}
-func (runFakeWindow) SetCursor(backend.Cursor)          {}
-func (runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
-func (runFakeWindow) Wake()                             {}
-func (runFakeWindow) Run(backend.Handler) error         { return nil }
-func (runFakeWindow) Close()                            {}
-func (runFakeWindow) BeginFrame() backend.Surface       { return nil }
-func (runFakeWindow) EndFrame() error                   { return nil }
+func (w *runFakeWindow) ID() backend.WindowID            { return w.id }
+func (*runFakeWindow) Size() (float32, float32, float32) { return 100, 100, 1 }
+func (*runFakeWindow) SetTitle(string)                   {}
+func (*runFakeWindow) SetCursor(backend.Cursor)          {}
+func (*runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
+func (*runFakeWindow) Wake()                             {}
+func (*runFakeWindow) Run(backend.Handler) error         { return nil }
+func (*runFakeWindow) Close()                            {}
+func (*runFakeWindow) BeginFrame() backend.Surface       { return nil }
+func (*runFakeWindow) EndFrame() error                   { return nil }
+func (w *runFakeWindow) Show()                           { w.visible.Store(true) }
+func (w *runFakeWindow) Hide()                           { w.visible.Store(false) }
+func (w *runFakeWindow) Visible() bool                   { return w.visible.Load() }
 
 type runFakeApp struct {
 	mu      sync.Mutex
@@ -106,21 +114,27 @@ type runFakeApp struct {
 	started chan struct{}
 }
 
-var _ backend.App = (*runFakeApp)(nil)
+var (
+	_ backend.Backend     = (*runFakeApp)(nil)
+	_ backend.TrayService = (*runFakeApp)(nil)
+)
 
-func (a *runFakeApp) OpenWindow(
+func (*runFakeApp) Start(backend.StartOptions) error { return nil }
+
+func (a *runFakeApp) CreateWindow(
 	o backend.WindowOptions,
 	_ backend.Handler,
 ) (backend.Window, error) {
 	a.mu.Lock()
 	a.opts = append(a.opts, o)
 	a.mu.Unlock()
-	return runFakeWindow{}, nil
+	return &runFakeWindow{id: backend.NewWindowID()}, nil
 }
-func (a *runFakeApp) OpenTray() (tray.Tray, error)               { return a.tray, nil }
-func (*runFakeApp) UploadTextures([]backend.TextureUpload) error { return nil }
-func (*runFakeApp) Wake()                                        {}
-func (a *runFakeApp) Quit()                                      { a.once.Do(func() { close(a.quit) }) }
+func (*runFakeApp) SupportsTray() bool                               { return true }
+func (a *runFakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) { return a.tray, nil }
+func (*runFakeApp) UploadTextures([]backend.TextureUpload) error     { return nil }
+func (*runFakeApp) Wake()                                            {}
+func (a *runFakeApp) Quit()                                          { a.once.Do(func() { close(a.quit) }) }
 func (a *runFakeApp) Run() error {
 	close(a.started)
 	<-a.quit

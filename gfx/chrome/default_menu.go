@@ -82,7 +82,7 @@ func defaultFaceID(level int) string {
 }
 
 func paletteOf(env MenuEnv) shell.Palette {
-	return shell.PaletteFor(env.Traits, env.Theme, env.BackdropActive)
+	return shell.PaletteFor(env.Traits, env.Theme, env.MaterialActive)
 }
 
 func defaultFaceStyle(p MenuFaceProps) style.Style {

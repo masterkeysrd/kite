@@ -72,7 +72,7 @@ func overlayEnv(eng *engine.Engine) shell.Env {
 		Document:       eng.Document(),
 		Traits:         eng.Traits(),
 		Theme:          eng.Theme(),
-		BackdropActive: eng.BackdropActive(),
+		MaterialActive: eng.MaterialActive(),
 		Viewport:       geom.Size{Width: w, Height: h},
 	}
 }

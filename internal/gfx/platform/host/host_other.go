@@ -6,7 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-func openApp(backend.AppOptions, *renderer) (platformApp, error) {
+func openApp(appOptions, *renderer) (platformApp, error) {
 	return nil, ErrUnsupportedPlatform
 }
 

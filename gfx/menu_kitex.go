@@ -91,7 +91,7 @@ func (*DefaultKitexMenuRenderer) Item(p chrome.MenuItemProps) kitex.Node {
 	if p.Item.Kind == menu.KindSeparator {
 		return View(ViewProps{Role: "separator", Style: chrome.DefaultMenuSeparatorStyle(p)})
 	}
-	pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.BackdropActive)
+	pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.MaterialActive)
 	return View(ViewProps{Style: chrome.DefaultMenuItemStyle(p)},
 		defaultKitexRowLeft(p, pal),
 		menuRowRight.Props(menuRowRightProps{
@@ -569,7 +569,7 @@ func (*DefaultKitexMenuBarRenderer) Bar(p chrome.MenuBarProps) kitex.Node {
 // BarItem draws one entry, or a separator for separator items.
 func (*DefaultKitexMenuBarRenderer) BarItem(p chrome.MenuBarItemProps) kitex.Node {
 	if p.Item.Kind == menu.KindSeparator {
-		pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.BackdropActive)
+		pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.MaterialActive)
 		return View(ViewProps{
 			Role: "separator",
 			Style: style.S().
@@ -674,7 +674,7 @@ var _ KitexMenuButtonRenderer = (*DefaultKitexMenuButtonRenderer)(nil)
 
 // Button draws the button: the icon (or a hamburger glyph) and the label.
 func (*DefaultKitexMenuButtonRenderer) Button(p chrome.MenuButtonProps) kitex.Node {
-	pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.BackdropActive)
+	pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.MaterialActive)
 	glyph := p.Icon
 	size := pal.IconSize
 	if glyph == nil && p.Label == "" {
@@ -709,8 +709,8 @@ func AttachContextMenuFallback(eng *Engine) {
 
 type menuOverlayPalette = shell.Palette
 
-func menuOverlayThemeFor(tr backend.Traits, th Theme, backdropActive bool) menuOverlayPalette {
-	return shell.PaletteFor(tr, th, backdropActive)
+func menuOverlayThemeFor(tr backend.Traits, th Theme, materialActive bool) menuOverlayPalette {
+	return shell.PaletteFor(tr, th, materialActive)
 }
 
 func menuChevronIcon(disabled bool, pal menuOverlayPalette) image.Image {

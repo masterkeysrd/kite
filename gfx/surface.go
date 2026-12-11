@@ -543,12 +543,12 @@ func PanelOf(n dom.Node) *PanelHandle {
 	return nil
 }
 
-// SetBackdrop requests a native backdrop material, or [BackdropNone] for an
-// opaque surface. The change goes through the same validation and fallbacks
-// as the config: where the backend has no backdrop support the surface stays
-// opaque and a warning is recorded (see [App.ResolvedConfig]), and an unknown
-// value is ignored with a warning. The backdrop in effect is
-// [WindowState.Backdrop].
+// SetBackdrop requests a native backdrop material, [BackdropTransparent] for a
+// see-through surface, or [BackdropOpaque] for an opaque one. The change goes
+// through the same validation and fallbacks as the config: where the backend
+// has no backdrop support the surface stays opaque and a warning is recorded
+// (see [App.ResolvedConfig]), and an unknown value is ignored with a warning.
+// The backdrop in effect is [WindowState.Backdrop].
 //
 // It may be called from any goroutine; the change is applied on the platform
 // thread.
@@ -623,7 +623,7 @@ func (s *surface) SetOpacity(opacity float32) {
 // [backend.OpacityTarget] (when implemented). Opacity is live state: it starts
 // fully opaque and changes through [WindowHandle.SetOpacity].
 func wireWindowOpacityTarget(win backend.Window, eng *Engine) {
-	target, ok := win.(backend.OpacityTarget)
+	target, ok := win.(backend.Fader)
 	if ok {
 		engine.ConfigureOpacityHost(eng, &engine.OpacityHost{
 			OnSetTransparency: func(transparency float32) bool {
@@ -672,17 +672,17 @@ func (s *surface) refreshFrame() {
 	}
 	caps := s.eng.Caps()
 	var f frameCache
-	if t, ok := win.(backend.WindowPositionTarget); ok && caps.Has(backend.CapWindowPosition) {
+	if t, ok := win.(backend.Positioner); ok && caps.Has(backend.CapWindowPosition) {
 		if p, known := t.Position(); known {
 			f.position, f.positionKnown = p, true
 		}
 	}
-	if t, ok := win.(backend.DisplayTarget); ok && caps.Has(backend.CapDisplay) {
+	if t, ok := win.(backend.Reporter); ok && caps.Has(backend.CapDisplay) {
 		if d, known := t.Display(); known {
 			f.display, f.displayKnown = d, true
 		}
 	}
-	if t, ok := win.(backend.WindowStateTarget); ok && caps.Has(backend.CapWindowState) {
+	if t, ok := win.(backend.Maximizer); ok && caps.Has(backend.CapWindowState) {
 		f.minimized, f.minimizedKnown = t.Minimized(), true
 		maximized := t.Maximized()
 		engine.ConfigureWindowControls(s.eng, func(h *engine.WindowControlsHost) {
@@ -691,7 +691,7 @@ func (s *surface) refreshFrame() {
 			}
 		})
 	}
-	if t, ok := win.(backend.FullscreenTarget); ok && caps.Has(backend.CapFullscreen) {
+	if t, ok := win.(backend.Fullscreener); ok && caps.Has(backend.CapFullscreen) {
 		f.fullscreen, f.fullscreenKnown = t.Fullscreen(), true
 	}
 	s.mu.Lock()
@@ -835,7 +835,7 @@ func (s *surface) SetSize(size Size) {
 			s.mu.Unlock()
 		},
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.WindowSizeTarget); ok {
+			if t, ok := win.(backend.Resizer); ok {
 				t.SetContentSize(size.Width, size.Height)
 			}
 		},
@@ -903,7 +903,7 @@ func (s *surface) SetMaxSize(size Size) {
 }
 
 func (s *surface) applySizeLimits(win backend.Window) {
-	if t, ok := win.(backend.WindowSizeTarget); ok {
+	if t, ok := win.(backend.Resizer); ok {
 		minW, minH, maxW, maxH := s.sizeLimits()
 		t.SetSizeLimits(minW, minH, maxW, maxH)
 	}
@@ -928,7 +928,7 @@ func (s *surface) SetResizable(resizable bool) {
 			s.mu.Unlock()
 		},
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.WindowSizeTarget); ok {
+			if t, ok := win.(backend.Resizer); ok {
 				t.SetResizable(resizable)
 			}
 		},
@@ -952,7 +952,7 @@ func (s *surface) SetPosition(at Point) {
 		need:  backend.CapWindowPosition,
 		what:  "moving the window",
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.WindowPositionTarget); ok {
+			if t, ok := win.(backend.Positioner); ok {
 				t.SetPosition(at.X, at.Y)
 			}
 		},
@@ -968,7 +968,7 @@ func (s *surface) Center() {
 		need:  backend.CapWindowPosition,
 		what:  "centering the window",
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.WindowPositionTarget); ok {
+			if t, ok := win.(backend.Positioner); ok {
 				t.Center()
 			}
 		},
@@ -995,7 +995,7 @@ func (s *surface) SetAlwaysOnTop(onTop bool) {
 			s.mu.Unlock()
 		},
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.AlwaysOnTopTarget); ok {
+			if t, ok := win.(backend.Floater); ok {
 				t.SetAlwaysOnTop(onTop)
 			}
 		},
@@ -1011,7 +1011,7 @@ func (s *surface) SetFullscreen(fullscreen bool) {
 		need:  backend.CapFullscreen,
 		what:  "changing fullscreen",
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.FullscreenTarget); ok {
+			if t, ok := win.(backend.Fullscreener); ok {
 				t.SetFullscreen(fullscreen)
 			}
 		},
@@ -1027,7 +1027,7 @@ func (s *surface) Focus() {
 		need:  backend.CapActivation,
 		what:  "focusing the window",
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.ActivationTarget); ok {
+			if t, ok := win.(backend.Activator); ok {
 				t.Focus()
 			}
 		},
@@ -1043,7 +1043,7 @@ func (s *surface) RequestAttention() {
 		need:  backend.CapActivation,
 		what:  "requesting attention",
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.ActivationTarget); ok {
+			if t, ok := win.(backend.Activator); ok {
 				t.RequestAttention()
 			}
 		},
@@ -1055,13 +1055,8 @@ func (s *surface) RequestAttention() {
 // [WindowState.Maximized]. It may be called from any goroutine.
 func (s *surface) Maximize() {
 	s.windowState("Maximized", windowOp{
-		state: func(t backend.WindowStateTarget) {
+		state: func(t backend.Maximizer) {
 			t.Maximize()
-		},
-		controls: func(c backend.WindowControlsTarget) {
-			if !c.Maximized() {
-				c.ToggleMaximize()
-			}
 		},
 		host: func() {
 			if !engine.ReadWindowControls(s.eng).Maximized {
@@ -1076,13 +1071,8 @@ func (s *surface) Maximize() {
 // be called from any goroutine.
 func (s *surface) Restore() {
 	s.windowState("Maximized", windowOp{
-		state: func(t backend.WindowStateTarget) {
+		state: func(t backend.Maximizer) {
 			t.Restore()
-		},
-		controls: func(c backend.WindowControlsTarget) {
-			if c.Maximized() {
-				c.ToggleMaximize()
-			}
 		},
 		host: func() {
 			if engine.ReadWindowControls(s.eng).Maximized {
@@ -1098,15 +1088,12 @@ func (s *surface) Restore() {
 // may be called from any goroutine.
 func (s *surface) ToggleMaximize() {
 	s.windowState("Maximized", windowOp{
-		state: func(t backend.WindowStateTarget) {
+		state: func(t backend.Maximizer) {
 			if t.Maximized() {
 				t.Restore()
 				return
 			}
 			t.Maximize()
-		},
-		controls: func(c backend.WindowControlsTarget) {
-			c.ToggleMaximize()
 		},
 		host: func() {
 			engine.ToggleMaximizeWindow(s.eng)
@@ -1119,11 +1106,8 @@ func (s *surface) ToggleMaximize() {
 // [WindowState.Minimized]. It may be called from any goroutine.
 func (s *surface) Minimize() {
 	s.windowState("Minimized", windowOp{
-		state: func(t backend.WindowStateTarget) {
+		state: func(t backend.Maximizer) {
 			t.Minimize()
-		},
-		controls: func(c backend.WindowControlsTarget) {
-			c.Minimize()
 		},
 		host: func() {
 			engine.MinimizeWindow(s.eng)
@@ -1136,26 +1120,21 @@ const windowManagementUnsupported = "window management is not supported by this 
 // windowOp is one maximize, minimize or restore operation, in the forms the
 // backends can run it.
 type windowOp struct {
-	// state runs it through the backend's [backend.WindowStateTarget].
-	state func(backend.WindowStateTarget)
-	// controls runs it through the backend's window controls, when that is
-	// all it has.
-	controls func(backend.WindowControlsTarget)
+	// state runs it through the backend's [backend.Maximizer].
+	state func(backend.Maximizer)
 	// host runs it through the window-controls host of an engine that no
 	// app opened, such as a headless test engine.
 	host func()
 }
 
-// windowState runs op through the backend's [backend.WindowStateTarget], or
-// through its window controls when that is all it has. A surface no app
-// opened has no native window and runs the host form instead.
+// windowState runs op through the backend's [backend.Maximizer]. A surface no
+// app opened has no native window and runs the host form instead.
 func (s *surface) windowState(field string, op windowOp) {
 	if s.app == nil {
 		op.host()
 		return
 	}
-	managed := backend.CapWindowState | backend.CapWindowControls
-	if caps := s.eng.Caps(); s.isOpen() && caps&managed == 0 {
+	if caps := s.eng.Caps(); s.isOpen() && !caps.Has(backend.CapWindowState) {
 		s.warn(field, windowManagementUnsupported)
 		return
 	}
@@ -1165,13 +1144,10 @@ func (s *surface) windowState(field string, op windowOp) {
 			return
 		}
 		caps := s.eng.Caps()
-		state, hasState := win.(backend.WindowStateTarget)
-		ctrl, hasCtrl := win.(backend.WindowControlsTarget)
+		state, hasState := win.(backend.Maximizer)
 		switch {
 		case hasState && caps.Has(backend.CapWindowState):
 			op.state(state)
-		case hasCtrl && caps.Has(backend.CapWindowControls):
-			op.controls(ctrl)
 		default:
 			s.warn(field, windowManagementUnsupported)
 			return

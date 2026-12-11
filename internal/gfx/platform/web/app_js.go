@@ -13,7 +13,7 @@ import (
 
 // App drives one or more browser canvas windows in a shared lifecycle until Quit.
 type App struct {
-	opts    backend.AppOptions
+	opts    backend.StartOptions
 	mu      sync.Mutex
 	windows []*Window
 	running bool
@@ -22,7 +22,7 @@ type App struct {
 }
 
 // OpenApp initializes a browser application lifecycle.
-func OpenApp(opts backend.AppOptions) (*App, error) {
+func OpenApp(opts backend.StartOptions) (*App, error) {
 	return &App{
 		opts: opts,
 		done: make(chan struct{}),
@@ -30,11 +30,11 @@ func OpenApp(opts backend.AppOptions) (*App, error) {
 }
 
 // OpenWindow opens a canvas window, stores its handler, and attaches it to this App.
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("web: app has quit")
 	}
-	w, err := OpenWindow(opts)
+	w, err := CreateWindow(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -56,6 +56,9 @@ func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*
 	w.Wake()
 	return w, nil
 }
+
+// SupportsTray reports false: browsers have no system tray.
+func (a *App) SupportsTray() bool { return false }
 
 // OpenTray returns an in-memory [tray.MemoryTray] because browsers have no OS
 // system tray. The tray records its icon, title, tooltip and menu and can be

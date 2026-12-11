@@ -1,6 +1,9 @@
 package backend
 
 import (
+	"image"
+	"sync/atomic"
+
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -22,7 +25,7 @@ const (
 // content. TitleBarNative (the zero value) keeps the default OS window chrome;
 // TitleBarCustom extends content into the titlebar area so applications can
 // render unified headerbars while native drag, resize, and maximize semantics
-// stay available through [WindowControlsTarget].
+// stay available through [Dragger] and [Maximizer].
 type TitleBarStyle uint8
 
 const (
@@ -32,7 +35,7 @@ const (
 	// TitleBarCustom extends content into the titlebar area so apps render
 	// unified headerbars; native traffic-light buttons (macOS) or DWM window
 	// management (Windows) and compositor move/resize (Wayland/X11) remain
-	// available via [WindowControlsTarget].
+	// available via [Dragger] and [Maximizer].
 	TitleBarCustom
 )
 
@@ -114,7 +117,6 @@ type WindowOptions struct {
 	Frameless           bool
 	Role                WindowRole
 	TitleBarStyle       TitleBarStyle
-	Hidden              bool
 	AlwaysOnTop         bool
 	SkipTaskbar         bool
 	HideOnBlur          bool
@@ -125,9 +127,6 @@ type WindowOptions struct {
 	AppMenu               *menu.Menu
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference
-	// Transparent requests a per-pixel transparent window surface (premultiplied
-	// alpha swapchain).
-	Transparent bool
 	// Transparency is the initial whole-window transparency in [0, 1]: 0 (the
 	// zero value) is fully visible and 1 is invisible. It fades the whole window,
 	// chrome included, and is applied by the OS when the window implements
@@ -162,7 +161,21 @@ type Handler struct {
 	OnFocusChange      func(focused bool)
 }
 
+// WindowID identifies a window within one backend: assigned at creation by
+// [NewWindowID], never zero, never reused while the process lives.
+type WindowID uint64
+
+var lastWindowID atomic.Uint64
+
+// NewWindowID returns the next window ID. Backends call it once per window,
+// when they create it.
+func NewWindowID() WindowID { return WindowID(lastWindowID.Add(1)) }
+
+// Window is a native window owned by the backend. It is created hidden: the
+// app shows it, usually after its first frame.
 type Window interface {
+	// ID identifies the window; it is stable until the window closes.
+	ID() WindowID
 	Size() (width, height, scaleFactor float32)
 	SetTitle(string)
 	SetCursor(Cursor)
@@ -183,19 +196,25 @@ type Window interface {
 	// from the surface's viewport and scale, and frees it in Close after
 	// finishing or dropping in-flight frames.
 	EndFrame() error
+	// Show maps the window. Every window starts hidden.
+	Show()
+	// Hide unmaps the window without closing it.
+	Hide()
+	// Visible reports whether the window is mapped.
+	Visible() bool
 	Close()
 }
 
 // IMETarget is an optional interface implemented by native windows that
 // position OS input-method (IME) candidate windows near the active text caret.
-type IMETarget interface {
+type IMECaretSetter interface {
 	SetIMECaretRect(rect geom.Rect, active bool)
 }
 
 // AppMenuTarget is an optional interface implemented by native windows whose
 // OS/desktop shell can host an application menu outside the window (such as
 // the macOS global NSMenu bar or KDE Global Menu over dbusmenu).
-type AppMenuTarget interface {
+type AppMenuHoster interface {
 	SetAppMenu(m menu.Menu)
 	HasAppMenuHost() bool
 }
@@ -215,24 +234,20 @@ type CapsChangeTarget interface {
 // can display a native OS popup context menu at logical window coordinates.
 // It returns true if the OS displayed the menu, or false to fall back to Kite's
 // overlay menu.
-type ContextMenuTarget interface {
+type ContextMenuShower interface {
 	ShowContextMenu(m menu.Menu, x, y float32) bool
 }
 
 // WindowMenuTarget is an optional interface implemented by frameless native
 // windows that can invoke the OS window system menu.
-type WindowMenuTarget interface {
+type WindowMenuShower interface {
 	ShowWindowMenu(x, y float32) bool
 }
 
-// PanelTarget is an optional interface implemented by native windows that
-// support show/hide visibility toggling, resizing, pinning, and screen-anchor
-// placement (for tray panels and floating popovers).
-type PanelTarget interface {
-	Show()
-	Hide()
-	Visible() bool
-	SetSize(width, height float32)
+// Anchorer is an optional interface implemented by native windows that support
+// pinning and screen-anchor placement (for tray panels and floating popovers).
+// Showing, hiding and resizing go through [Window] and [Resizer].
+type Anchorer interface {
 	ShowAnchored(anchor geom.Rect, hasAnchor bool)
 	SetPinned(pinned bool)
 }
@@ -240,7 +255,7 @@ type PanelTarget interface {
 // ScreenCoordsTarget is an optional interface implemented by native windows
 // that can translate logical client coordinates into logical screen coordinates
 // and position floating popup windows at exact logical screen points.
-type ScreenCoordsTarget interface {
+type ScreenMapper interface {
 	ClientToScreen(x, y float32) (geom.Point, bool)
 	ShowAtScreen(pos geom.Point)
 }
@@ -264,31 +279,48 @@ type ChildPopupTarget interface {
 // ChildPopupWindow is an optional interface implemented by popup windows
 // created via [ChildPopupTarget.OpenChildPopup] to position and map the popup
 // relative to parent's logical client area.
-type ChildPopupWindow interface {
+type PopupPlacer interface {
 	ShowRelativeToParent(parent Window, anchor geom.Rect, width, height float32, grab bool) bool
 }
 
-// ThemeTarget is an optional interface implemented by native windows that
-// report full OS theme state (accent color, accessibility preferences, and
-// system color scheme) and sync native window chrome with an app-level color
-// scheme preference.
-type ThemeTarget interface {
-	Theme() theme.Theme
+// Themer is an optional interface implemented by native windows that sync
+// native window chrome with an app-level color scheme preference. The OS theme
+// itself is read through [Reporter].
+type Themer interface {
 	SetColorSchemePreference(pref theme.Preference)
 }
 
-// BackdropTarget is an optional interface implemented by native windows that
-// support translucent OS backdrops (macOS vibrancy, Win11 Mica/Acrylic, KDE blur).
-type BackdropTarget interface {
-	BackdropActive() bool
-	SetBackdrop(b theme.Backdrop) bool
+// Reporter is an optional interface implemented by native windows that report
+// facts about themselves in one place: the full OS theme state (accent color,
+// accessibility preferences, system color scheme), the monitor, and the
+// window controls layout. A value the backend cannot know is the zero value
+// (Display reports false), never a guess.
+type Reporter interface {
+	// Theme returns the OS theme state combined with the app's preference.
+	Theme() theme.Theme
+	// Display returns the current monitor, and false when it cannot be read.
+	Display() (DisplayInfo, bool)
+	// HasOverlayControls reports whether the native window controls stay
+	// visible when content extends under the titlebar, as the macOS traffic
+	// lights do.
+	HasOverlayControls() bool
+	// ControlsOnLeft reports whether the OS caption buttons render on the
+	// leading (left) edge of the titlebar.
+	ControlsOnLeft() bool
+	// SafeInset returns the content-area insets covered by native caption
+	// buttons or titlebar chrome, in logical points. It is the zero value for
+	// native chrome or when no inset applies.
+	SafeInset() geom.Edges
 }
 
-// TransparentSurfaceTarget is an optional interface implemented by native
-// windows whose GPU swapchain must be created with premultiplied alpha so OS
-// backdrops or transparent rounded edges show through.
-type TransparentSurfaceTarget interface {
-	TransparentSurface() bool
+// BackdropTarget is an optional interface implemented by native windows that
+// can be see-through: translucent OS backdrops (macOS vibrancy, Win11
+// Mica/Acrylic, KDE blur) and [theme.BackdropTransparent], which shows the
+// desktop unfiltered. A see-through window gets a premultiplied alpha
+// swapchain. [theme.BackdropOpaque] makes the window opaque again.
+type Backdropper interface {
+	BackdropActive() bool
+	SetBackdrop(b theme.Backdrop) bool
 }
 
 // OpacityTarget is an optional interface implemented by native windows that
@@ -298,7 +330,7 @@ type TransparentSurfaceTarget interface {
 // invisible. SetTransparency returns true if the OS applied the fade natively,
 // or false when the engine should fade the content through a root layer
 // instead (e.g. Wayland or Win32 WS_EX_NOREDIRECTIONBITMAP windows).
-type OpacityTarget interface {
+type Fader interface {
 	SetTransparency(transparency float32) bool
 	Transparency() float32
 }
@@ -314,7 +346,7 @@ func ClampTransparency(t float32) float32 {
 // WindowSizeTarget is an optional interface implemented by native windows
 // whose content size, size limits and user resizability can change at runtime.
 // All sizes are logical points of the content area.
-type WindowSizeTarget interface {
+type Resizer interface {
 	// SetContentSize resizes the content area. The backend reports the new
 	// size through [Handler.OnResize], which may arrive later.
 	SetContentSize(width, height float32)
@@ -328,7 +360,7 @@ type WindowSizeTarget interface {
 // WindowPositionTarget is an optional interface implemented by native windows
 // the app can place on the desktop and whose position can be read. Wayland
 // offers neither, so it does not implement it.
-type WindowPositionTarget interface {
+type Positioner interface {
 	// Position returns the top-left corner of the window in logical screen
 	// points, and false when it cannot be read.
 	Position() (geom.Point, bool)
@@ -350,22 +382,15 @@ type DisplayInfo struct {
 	Scale float32
 }
 
-// DisplayTarget is an optional interface implemented by native windows that
-// can report the monitor they are on.
-type DisplayTarget interface {
-	// Display returns the current monitor, and false when it cannot be read.
-	Display() (DisplayInfo, bool)
-}
-
 // AlwaysOnTopTarget is an optional interface implemented by native windows
 // that can float above other windows, or stop doing so, at runtime.
-type AlwaysOnTopTarget interface {
+type Floater interface {
 	SetAlwaysOnTop(onTop bool)
 }
 
 // FullscreenTarget is an optional interface implemented by native windows that
 // can enter and leave fullscreen at runtime.
-type FullscreenTarget interface {
+type Fullscreener interface {
 	// SetFullscreen enters or leaves fullscreen. The backend reports the new
 	// content size through [Handler.OnResize].
 	SetFullscreen(fullscreen bool)
@@ -375,7 +400,7 @@ type FullscreenTarget interface {
 
 // WindowStateTarget is an optional interface implemented by native windows
 // whose maximized and minimized state the app can set and read.
-type WindowStateTarget interface {
+type Maximizer interface {
 	// Maximize maximizes the window. It does nothing when it already is.
 	Maximize()
 	// Minimize iconifies the window.
@@ -390,7 +415,7 @@ type WindowStateTarget interface {
 
 // ActivationTarget is an optional interface implemented by native windows that
 // can take keyboard focus or ask the OS to draw the user's attention.
-type ActivationTarget interface {
+type Activator interface {
 	// Focus raises the window and gives it keyboard focus, as far as the OS
 	// lets a program do so.
 	Focus()
@@ -402,17 +427,8 @@ type ActivationTarget interface {
 // TitleBarTarget is an optional interface implemented by native windows that
 // can switch between [TitleBarNative] and [TitleBarCustom] chrome at runtime.
 // It returns true if the OS applied the change.
-type TitleBarTarget interface {
+type TitleBarStyler interface {
 	SetTitleBarStyle(style TitleBarStyle) bool
-}
-
-// OverlayControlsTarget is an optional interface implemented by native windows
-// whose OS window controls stay visible when content extends under the
-// titlebar ([TitleBarArea] Overlay), such as the macOS traffic lights.
-type OverlayControlsTarget interface {
-	// HasOverlayControls reports whether the native controls stay in the
-	// overlaid titlebar area.
-	HasOverlayControls() bool
 }
 
 // ControlKind names the window control a [ControlRegion] stands for.
@@ -441,53 +457,30 @@ type ControlRegion struct {
 // ControlRegionsTarget is an optional interface implemented by native windows
 // that let app-drawn window controls take part in OS hit testing, so hovering
 // a drawn maximise button shows the Windows 11 Snap Layouts flyout.
-type ControlRegionsTarget interface {
+type ControlRegionSetter interface {
 	// SetControlRegions replaces the published control rectangles. A nil or
 	// empty slice withdraws them.
 	SetControlRegions(regions []ControlRegion)
 }
 
-// WindowControlsTarget is an optional interface implemented by native windows
-// that can drive low-level window management for custom titlebars: dragging,
-// edge resizing, minimize/maximize toggling, and safe-area insets for native
-// caption buttons. Windows without custom chrome (frameless panels, popups)
-// may leave it unimplemented.
-type WindowControlsTarget interface {
+// Dragger is an optional interface implemented by native windows that can hand
+// OS-driven window moves and edge resizes to the OS for custom titlebars.
+// Windows without custom chrome (frameless panels, popups) may leave it
+// unimplemented. Minimizing and maximizing go through [Maximizer], closing
+// through [Window.Close], and the controls layout through [Reporter].
+type Dragger interface {
 	// StartDrag begins an OS-driven window move (drag-to-move).
 	StartDrag()
 	// StartResize begins an OS-driven resize along edge. It is a no-op when
 	// the platform keeps native border resize handles active.
 	StartResize(edge ResizeEdge)
-	// Minimize iconifies the window.
-	Minimize()
-	// ToggleMaximize maximizes the window when restored and restores it
-	// when maximized.
-	ToggleMaximize()
-	// Close closes the window.
-	Close()
-	// Maximized reports whether the window is currently maximized.
-	Maximized() bool
-	// ControlsOnLeft reports whether the OS caption buttons (traffic lights on
-	// macOS) render on the leading (left) edge of the titlebar.
-	ControlsOnLeft() bool
-	// SafeInset returns the content-area insets covered by native caption
-	// buttons or titlebar chrome, in logical points. It returns the zero
-	// [geom.Edges] for native chrome or when no inset applies.
-	SafeInset() geom.Edges
 }
 
-// AppOptions configures a multi-surface native application loop.
-type AppOptions struct {
+// StartOptions is what the app asks of its backend when it starts it.
+type StartOptions struct {
 	// Accessory hides the application from the macOS Dock (appropriate for
 	// tray-panel-only utilities).
 	Accessory bool
-	// DisplayBackend is the resolved Linux display server. The zero value
-	// auto-detects from Env.
-	DisplayBackend LinuxDisplayBackend
-	// Env is the process environment snapshot backends consult.
-	Env Environment
-	// GPU selects the GPU driver the app renders with.
-	GPU GPUOptions
 }
 
 // GPUOptions configures the GPU driver an app opens. The zero value picks the
@@ -501,13 +494,37 @@ type GPUOptions struct {
 	Validation bool
 }
 
-// App owns a shared OS event loop capable of hosting multiple native windows
-// and system tray items simultaneously on the same platform thread.
+// TrayOptions describes a system tray item to add. Zero values leave the
+// property unset.
+type TrayOptions struct {
+	// Icon is the tray icon.
+	Icon image.Image
+	// Tooltip is the hover text.
+	Tooltip string
+	// Menu is the item's menu.
+	Menu menu.Menu
+}
+
+// TrayService is an optional interface implemented by a backend whose system
+// can have a tray. A backend without one does not implement it.
+type TrayService interface {
+	// SupportsTray reports whether a tray is available right now.
+	SupportsTray() bool
+	// AddTray adds an item to the system tray.
+	AddTray(TrayOptions) (tray.Tray, error)
+}
+
+// Backend owns a shared OS event loop capable of hosting multiple native
+// windows on the same platform thread. A backend that can have system tray
+// items also implements [TrayService].
 //
-// Drawing is split between the app and its windows: textures are shared by
-// every window and uploaded through the app, each window draws its own frames
-// through [Window.BeginFrame] and [Window.EndFrame].
-type App interface {
+// Drawing is split between the backend and its windows: textures are shared by
+// every window and uploaded through the backend, each window draws its own
+// frames through [Window.BeginFrame] and [Window.EndFrame].
+type Backend interface {
+	// Start prepares the backend with the app's intent. It is called once,
+	// before windows are created and before Run.
+	Start(StartOptions) error
 	// UploadTextures applies pixel updates to the texture pages shared by
 	// all windows. An upload affects only frames begun after it; frames
 	// already submitted keep drawing with the pixels they were begun with
@@ -516,8 +533,9 @@ type App interface {
 	// Pixels are borrowed until the call returns; a backend that keeps them
 	// must copy.
 	UploadTextures(uploads []TextureUpload) error
-	OpenWindow(opts WindowOptions, handler Handler) (Window, error)
-	OpenTray() (tray.Tray, error)
+	// CreateWindow creates a native window, hidden. The app shows it, usually
+	// after its first frame.
+	CreateWindow(opts WindowOptions, handler Handler) (Window, error)
 	Wake()
 	Run() error
 	Quit()

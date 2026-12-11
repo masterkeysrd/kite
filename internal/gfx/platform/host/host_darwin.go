@@ -16,11 +16,11 @@ type cocoaApp struct {
 	r *renderer
 }
 
-func (a *cocoaApp) OpenWindow(
+func (a *cocoaApp) CreateWindow(
 	opts backend.WindowOptions,
 	handler backend.Handler,
 ) (backend.Window, error) {
-	pw, err := a.App.OpenWindow(opts, handler)
+	pw, err := a.App.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -44,8 +44,8 @@ func (w *cocoaWindow) Close() {
 	w.Window.Close()
 }
 
-func openApp(opts backend.AppOptions, r *renderer) (platformApp, error) {
-	app, err := cocoa.OpenApp(opts)
+func openApp(opts appOptions, r *renderer) (platformApp, error) {
+	app, err := cocoa.OpenApp(opts.StartOptions)
 	if err != nil {
 		return nil, err
 	}

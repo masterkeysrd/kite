@@ -170,7 +170,7 @@ func (s popupServices) Textures() engine.Uploader {
 }
 
 func (s popupServices) SyncTheme(win backend.Window, eng *Engine) {
-	syncWindowTheme(win, eng, false)
+	syncWindowTheme(win, eng)
 }
 
 // ResolvedConfig returns the app-level configuration after merging the
@@ -241,7 +241,6 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 		Width:                 spec.width,
 		Height:                spec.height,
 		ScaleFactor:           1,
-		ClearColor:            cfg.ClearColor,
 		Backdrop:              spec.backdrop,
 		ColorSchemePreference: spec.colorSchemePreference,
 		Fonts:                 a.sharedFonts(),
@@ -281,7 +280,6 @@ func (a *App) AddPanel(cfg PanelConfig) *PanelHandle {
 		Width:                 resolved.spec.width,
 		Height:                resolved.spec.height,
 		ScaleFactor:           1,
-		ClearColor:            cfg.ClearColor,
 		Backdrop:              resolved.spec.backdrop,
 		ColorSchemePreference: resolved.spec.colorSchemePreference,
 		Fonts:                 a.sharedFonts(),
@@ -371,15 +369,12 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	var cleanupAll func()
-	pApp, err := a.host.OpenApp(
-		backend.AppOptions{Accessory: a.cfg.Accessory},
-		func() {
-			if cleanupAll != nil {
-				cleanupAll()
-			}
-		},
-	)
-	if err != nil {
+	pApp := a.host.OpenApp(func() {
+		if cleanupAll != nil {
+			cleanupAll()
+		}
+	})
+	if err := pApp.Start(backend.StartOptions{Accessory: a.cfg.Accessory}); err != nil {
 		return err
 	}
 
@@ -470,12 +465,12 @@ func (a *App) Run(ctx context.Context) error {
 				}
 				w := ph.win
 				ph.mu.Unlock()
-				if pt, ok := w.(backend.PanelTarget); ok && pt != nil && pt.Visible() {
-					pt.Hide()
+				if w != nil && w.Visible() {
+					w.Hide()
 				}
 			}
 		})
-		if pt, ok := win.(backend.PanelTarget); ok {
+		if pt, ok := win.(backend.Anchorer); ok {
 			pt.SetPinned(ph.pinned.Load())
 		}
 		if ph.cfg.autoHeight {
@@ -524,7 +519,7 @@ func (a *App) openSurfaceWindow(
 	}
 
 	var win backend.Window
-	var imeTarget backend.IMETarget
+	var imeTarget backend.IMECaretSetter
 	var hasIME bool
 	var frameSync backend.FrameSyncTarget
 	var lastIMERect geom.Rect
@@ -598,19 +593,19 @@ func (a *App) openSurfaceWindow(
 	}
 
 	var err error
-	win, err = pApp.OpenWindow(winOpts, handler)
+	win, err = pApp.CreateWindow(winOpts, handler)
 	if err != nil {
 		return nil, err
 	}
 	s.setWindow(win)
-	imeTarget, hasIME = win.(backend.IMETarget)
+	imeTarget, hasIME = win.(backend.IMECaretSetter)
 	frameSync, _ = win.(backend.FrameSyncTarget)
 
 	eng.Bind(pApp, win)
 
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
-	syncWindowTheme(win, eng, winOpts.Transparent)
+	syncWindowTheme(win, eng)
 	wireWindowOpacityTarget(win, eng)
 	eng.Resize(w, ht, scale)
 	a.wireSurfaceMenuTargets(win, eng, s.menuWiring())
@@ -621,6 +616,9 @@ func (a *App) openSurfaceWindow(
 	s.refreshFrame()
 	s.flushPending()
 	s.notify()
+	if eng.Visible() {
+		win.Show()
+	}
 	return win, nil
 }
 

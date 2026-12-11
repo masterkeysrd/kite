@@ -460,20 +460,15 @@ func runMultiSurface(
 		Width:       mainWindowWidth,
 		Height:      mainWindowHeight,
 		Backdrop:    gfx.BackdropWindow,
-		Transparent: true,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: ctxPref},
 		CloseAction: gfx.CloseHide,
 		AppMenu:     buildMainMenuBar(store, initialSnap, actions),
 	}
-	// Transparent: true keeps the per-pixel transparent surface armed at all
-	// times; on macOS the window stays opaque until the titlebar overlay is on,
-	// so with Backdrop: None and background opacity < 100% the desktop shows
-	// straight through once the custom chrome is switched on.
 	if customTitleBar {
 		mainWinCfg.TitleBar = gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay}
 	}
 	if transparent {
-		mainWinCfg.Backdrop = gfx.BackdropNone
+		mainWinCfg.Backdrop = gfx.BackdropTransparent
 	}
 	mainWin = app.AddWindow(mainWinCfg)
 
@@ -486,8 +481,7 @@ func runMultiSurface(
 		Width:       760,
 		Height:      480,
 		Hidden:      true,
-		Transparent: true,
-		Backdrop:    gfx.BackdropNone,
+		Backdrop:    gfx.BackdropTransparent,
 		TitleBar:    gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
 		ContextMenu: gfx.ContextMenuConfig{Presentation: ctxPref},
 		CloseAction: gfx.CloseHide,

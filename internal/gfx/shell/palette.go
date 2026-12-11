@@ -45,15 +45,15 @@ type Palette struct {
 }
 
 // PaletteFor returns the palette for the platform look in tr.
-func PaletteFor(tr backend.Traits, th theme.Theme, backdropActive bool) Palette {
-	return PaletteForLook(tr.MenuOverlay, th, backdropActive)
+func PaletteFor(tr backend.Traits, th theme.Theme, materialActive bool) Palette {
+	return PaletteForLook(tr.MenuOverlay, th, materialActive)
 }
 
 // PaletteForLook returns the palette of one visual family for th.
 func PaletteForLook(
 	look backend.MenuOverlayLook,
 	th theme.Theme,
-	backdropActive bool,
+	materialActive bool,
 ) Palette {
 	dark := th.Scheme == event.ColorSchemeDark
 	isMacOS := look == backend.MenuOverlayMacOS
@@ -157,7 +157,7 @@ func PaletteForLook(
 			dividerBg = style.RGBA(255, 255, 255, 26)
 		}
 		shadow = style.BoxShadow{OffsetY: 8, Blur: 22, Color: style.RGBA(0, 0, 0, 140)}
-		if backdropActive {
+		if materialActive {
 			barBg = style.Transparent
 			switch {
 			case isMacOS:
@@ -219,7 +219,7 @@ func PaletteForLook(
 			dividerBg = style.RGBA(0, 0, 0, 23)
 			shadow = style.BoxShadow{OffsetY: 8, Blur: 22, Color: style.RGBA(0, 0, 0, 44)}
 		}
-		if backdropActive {
+		if materialActive {
 			barBg = style.Transparent
 			switch {
 			case isMacOS:
@@ -298,7 +298,7 @@ func PaletteForLook(
 	}
 
 	popupBorder := style.BorderRounded(1, popupBorderColor, cornerRadius)
-	if backdropActive && (isMacOS || isWindows) {
+	if materialActive && (isMacOS || isWindows) {
 		// macOS NSGlassEffectView and Windows 11 DWMWCP_ROUND already render the
 		// OS's native rounded hairline rim; avoid drawing a duplicate inner stroke.
 		popupBorder = style.BorderRounded(0, style.Transparent, cornerRadius)

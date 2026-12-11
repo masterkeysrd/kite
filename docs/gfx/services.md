@@ -17,16 +17,14 @@ platforms: [GFX]
 | `MinWidth`, `MinHeight` | Smallest content size the user can resize to |
 | `FixedSize` | Prevent the user from resizing the window |
 | `Hidden` | Open hidden; show it with `WindowHandle.Show` |
-| `ClearColor` | Canvas color the engine paints behind everything each frame, as an ordinary rectangle (frames themselves start fully transparent). The zero value means "use the theme": an opaque window paints the theme canvas, a see-through one paints none |
 | `TitleBar` | Who owns the titlebar area (`Area`: `TitleBarAreaNative`, `TitleBarAreaOverlay` or `TitleBarAreaNone`) and who draws the window controls (`Controls`: `PresentAuto`, `PresentNative` or `PresentManaged`). Change it later with `WindowHandle.SetTitleBar` ([Custom titlebars and window controls](#custom-titlebars-and-window-controls)) |
-| `Transparent` | Opt into a per-pixel transparent surface so OS or page content shows through (the clear color becomes transparent unless `ClearColor` is set) |
-| `Backdrop`, `ColorSchemePreference` | Native translucent material and light/dark override; both can change later through `WindowHandle` setters |
+| `Backdrop`, `ColorSchemePreference` | Whether anything shows through the window, and the light/dark override; both can change later through `WindowHandle` setters. `BackdropOpaque` (the zero value) is an opaque window, `BackdropTransparent` shows the desktop unfiltered where the content paints nothing, and `BackdropPanel`, `BackdropWindow` and `BackdropSidebar` show it through a native material ([Window background](#window-background)) |
 | `MacOS`, `Windows`, `Linux` | Typed per-OS overrides: macOS backdrop material, Windows DWM backdrop material & corner preference, Linux display backend / Wayland decoration tier / backdrop mode |
 | `AppMenu`, `AppMenuConfig`, `ContextMenu` | Initial application menu and who shows menus (`AppMenuConfig.Presentation` and `ContextMenu.Presentation`: `PresentAuto`, `PresentNative` or `PresentManaged`) |
 | `CloseAction` | What the close button does: `CloseAllow` (default, closes the window), `CloseHide` (hides it and keeps the app running) or `ClosePrevent`. `WindowHandle.OnCloseRequested` overrides it at runtime |
 | `CanvasID` | In a browser, the `<canvas id="...">` to draw into |
 
-`PanelConfig` and `TrayConfig` follow the same rules. `WindowConfig` and `PanelConfig` share `Width`, `Height`, `ClearColor`, `Backdrop`, `ColorSchemePreference`, `Transparent`, `MacOS`, `Windows` and `Linux` with identical meaning. Whole-window opacity is live state, not configuration: call `SetOpacity` on the handle.
+`PanelConfig` and `TrayConfig` follow the same rules. `WindowConfig` and `PanelConfig` share `Width`, `Height`, `Backdrop`, `ColorSchemePreference`, `MacOS`, `Windows` and `Linux` with identical meaning. Whole-window opacity is live state, not configuration: call `SetOpacity` on the handle.
 
 App-wide services and settings (`Fonts`, `Clipboard`, `ColorSchemePreference`, `Renderer`, `Diagnostics`, `Linux`, `Accessory`) belong to `gfx.AppConfig`, which `gfx.NewApp` validates immediately and returns as an error rather than failing later in `Run`.
 
@@ -37,7 +35,6 @@ err := gfx.Run(ctx, gfx.WindowConfig{
 	Height:    640,
 	MinWidth:  480,
 	MinHeight: 320,
-	ClearColor: style.Hex("#ffffff"),
 }, func(w *gfx.WindowHandle) {
 	gfx.CreateRoot(w.Engine()).Render(App())
 })
@@ -242,9 +239,15 @@ gfx.TitleBar.Props(gfx.TitleBarProps{Controls: gfx.KitexWindowControls(&BrandCon
 
 A renderer that builds its own regions marks them with `p.Regions` (`MarkDrag`, `MarkNoDrag`, `BindControl(el, kind)`); in Kitex, `gfx.NewTitleBarCtl(p)` returns the `DragRegionProps()`, `NoDragProps()` and `ControlProps(kind)` props for a `View`. `ControlsVisibility: ControlsHidden` hides the controls Kite draws. Low-level actions are handle methods: `WindowHandle.StartDrag`, `StartResize(edge)`, `ShowWindowMenu(x, y)`, `RequestClose` and the shared `Minimize`, `Maximize`, `ToggleMaximize` and `Restore`, plus `Close`; The titlebar buttons use the same handle methods, so on a backend without window management they record a warning and leave the window unchanged, and the close button follows `CloseAction` and `OnCloseRequested`; `Close` skips that check. In Kitex, reach the actions through `gfx.UseWindow()`, and read the layout hints (`Maximized`, `ControlsSide`, `SafeInset`, `TitleBar`) with `gfx.UseWindowState`.
 
+## Window background
+
+Frames start fully transparent and the backend never fills them. The engine paints the canvas like a browser: the root element's background (the element you mount) spreads over the whole window, even beyond the root's own box. With no root background, an opaque window (`BackdropOpaque`) paints the theme's canvas color (light or dark, following the resolved color scheme) and a see-through window paints nothing. A transparent root never makes a window see-through; only `Backdrop` does. To change the window color, style the root, for example `gfx.WithContainerStyle(style.S().Width(style.Pct(100)).Height(style.Pct(100)).Background(...))` on `gfx.CreateRoot`.
+
+`Backdrop` is the only see-through setting. A window or panel that cannot do the requested backdrop falls back to `BackdropOpaque` and records a warning (see `App.ResolvedConfig`): X11 without an ARGB visual cannot do `BackdropTransparent`, and a browser canvas can only be see-through when created with it. `style.Q().Backdrop()` matches any value other than `BackdropOpaque`, and `Backdrop(BackdropTransparent)` matches only the unfiltered one.
+
 ## Transparency & opacity
 
-`Transparent: true` requests a per-pixel transparent surface without requiring a backdrop, which pairs with root `View` `Background(RGBA)` or `SetClearColor(...)` for Ghostty/Alacritty-style adjustable background opacity. Whole-window opacity is live state, set with `SetOpacity(float32)` on `WindowHandle` and `PanelHandle` and read back from `State().Opacity`; the OS applies it natively where supported (macOS `NSWindow.setAlphaValue:`, Windows `WS_EX_LAYERED`, X11 `_NET_WM_WINDOW_OPACITY`, browser `canvas.style.opacity`) and the engine otherwise fades the rendered scene client-side. Select `s.Opacity` with `gfx.UseWindowState` to re-render on changes.
+`BackdropTransparent` gives a per-pixel transparent window without a material, which pairs with a root `View` `Background(RGBA)` for Ghostty/Alacritty-style adjustable background opacity. Whole-window opacity is live state, set with `SetOpacity(float32)` on `WindowHandle` and `PanelHandle` and read back from `State().Opacity`; the OS applies it natively where supported (macOS `NSWindow.setAlphaValue:`, Windows `WS_EX_LAYERED`, X11 `_NET_WM_WINDOW_OPACITY`, browser `canvas.style.opacity`) and the engine otherwise fades the rendered scene client-side. Select `s.Opacity` with `gfx.UseWindowState` to re-render on changes.
 
 The OS reduce-transparency accessibility signal is exposed as `Theme.ReducedTransparency` (via `gfx.UseTheme()`), and `style.Q().ReducedTransparency()` matches it declaratively inside `Style.Media(...)` so translucent surfaces can swap for solid ones. The optional `MacOS`, `Windows`, and `Linux` fields of `WindowConfig` and `PanelConfig` expose typed, zero-value-safe per-OS overrides (backdrop materials, corner style, display backend, and Wayland decoration tier) as plain Go structs with no build tags. Run `go run ./examples/gfx/capabilities` (Appearance tab, plus the `-custom-titlebar` and `-transparent` flags) for a live showcase.
 

@@ -9,6 +9,6 @@ import (
 )
 
 // OpenWindow reports an unsupported architecture error on 32-bit Linux.
-func OpenWindow(backend.WindowOptions) (backend.Window, error) {
+func CreateWindow(backend.WindowOptions) (backend.Window, error) {
 	return nil, errors.New("x11: unsupported Linux architecture")
 }

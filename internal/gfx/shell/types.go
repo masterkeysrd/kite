@@ -32,10 +32,13 @@ func (s ItemState) Has(f ItemState) bool { return s&f == f }
 // theme: the document the elements belong to, the platform conventions and
 // the resolved theme of the surface showing the menu.
 type Env struct {
-	Document       dom.Document
-	Traits         backend.Traits
-	Theme          theme.Theme
-	BackdropActive bool
+	Document dom.Document
+	Traits   backend.Traits
+	Theme    theme.Theme
+	// MaterialActive reports whether a native material (Panel, Window or
+	// Sidebar) shows behind the surface. Chrome then clears its background
+	// to let it through; a see-through window without a material does not.
+	MaterialActive bool
 	// Viewport is the size of the surface hosting Document.
 	Viewport geom.Size
 }

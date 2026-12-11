@@ -346,20 +346,26 @@ type Window struct {
 	// current Global Menu registrar. Only the window's thread touches it.
 	menuRegistered bool
 	closed         atomic.Bool
-	mu             sync.Mutex
-	running        bool
-	disposed       bool
+	// seeThrough is set while the backdrop is [theme.BackdropTransparent] on
+	// a window with an ARGB visual.
+	seeThrough atomic.Bool
+	winID      backend.WindowID
+	mu         sync.Mutex
+	running    bool
+	disposed   bool
 }
 
 var (
-	_ backend.AppMenuTarget            = (*Window)(nil)
-	_ backend.PanelTarget              = (*Window)(nil)
-	_ backend.ThemeTarget              = (*Window)(nil)
-	_ backend.BackdropTarget           = (*Window)(nil)
-	_ backend.TransparentSurfaceTarget = (*Window)(nil)
-	_ backend.OpacityTarget            = (*Window)(nil)
-	_ backend.WindowControlsTarget     = (*Window)(nil)
+	_ backend.AppMenuHoster = (*Window)(nil)
+	_ backend.Anchorer      = (*Window)(nil)
+	_ backend.Themer        = (*Window)(nil)
+	_ backend.Reporter      = (*Window)(nil)
+	_ backend.Backdropper   = (*Window)(nil)
+	_ backend.Fader         = (*Window)(nil)
+	_ backend.Dragger       = (*Window)(nil)
 )
+
+var _ backend.Anchorer = (*Window)(nil)
 
 // HasAppMenuHost reports true on KDE X11 when a Global Menu registrar is
 // active on D-Bus; false on other X11 sessions without an AppMenu host.
@@ -384,7 +390,7 @@ func (w *Window) notifyCapsChanged() {
 }
 
 // OpenWindow opens a native X11 window.
-func OpenWindow(opts backend.WindowOptions) (*Window, error) {
+func CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts)
 }
 
@@ -428,7 +434,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	var win uintptr
 	var argbVisual bool
 	var colormap uintptr
-	if opts.Transparent {
+	if opts.Backdrop == theme.BackdropTransparent {
 		var vinfo xVisualInfo
 		if xlib.matchVisualInfo(dpy, screen, 32, xTrueColor, &vinfo) != 0 && vinfo.Visual != 0 {
 			cmap := xlib.createColormap(dpy, root, vinfo.Visual, 0 /* AllocNone */)
@@ -460,6 +466,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	initialTheme.ReducedTransparency = xdg.DetectReducedTransparency()
 	initialTransparency := backend.ClampTransparency(opts.Transparency)
 	w := &Window{
+		winID:          backend.NewWindowID(),
 		display:        dpy,
 		window:         win,
 		connFD:         int(xlib.connectionNumber(dpy)),
@@ -483,7 +490,8 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	if opts.Role != backend.WindowRolePanel && xdg.IsKDE(opts.Env.XDGCurrentDesktop) {
 		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(bool) { w.notifyCapsChanged() })
 	}
-	w.visible.Store(!opts.Hidden)
+	w.visible.Store(false)
+	w.seeThrough.Store(argbVisual)
 	if xkbState, xerr := xkb.NewDefaultState(); xerr == nil {
 		w.xkb = xkbState
 	}
@@ -755,21 +763,21 @@ func (w *Window) SetColorSchemePreference(pref theme.Preference) {
 	w.mu.Unlock()
 }
 
-// BackdropActive reports false on X11 (graceful opaque fallback).
+// BackdropActive reports whether the window is see-through: only
+// [theme.BackdropTransparent] on a window created with a 32-bit ARGB visual.
+// X11 has no material backdrops.
 func (w *Window) BackdropActive() bool {
-	return false
+	return w.seeThrough.Load()
 }
 
-// SetBackdrop returns false on X11 (graceful opaque fallback).
-func (w *Window) SetBackdrop(theme.Backdrop) bool {
-	return false
-}
-
-// TransparentSurface reports whether the GPU swapchain must use premultiplied
-// alpha: true only when the window was created with a 32-bit ARGB TrueColor
-// visual (opts.Transparent); otherwise the opaque default swapchain applies.
-func (w *Window) TransparentSurface() bool {
-	return w.argbVisual
+// SetBackdrop reports whether the window is see-through afterwards. Only
+// [theme.BackdropTransparent] can be, and only when the window was created with
+// an ARGB visual (it needs a compositing manager to show the desktop);
+// otherwise the window stays opaque.
+func (w *Window) SetBackdrop(b theme.Backdrop) bool {
+	active := b == theme.BackdropTransparent && w.argbVisual
+	w.seeThrough.Store(active)
+	return active
 }
 
 // SetTransparency fades the whole window via the EWMH _NET_WM_WINDOW_OPACITY
@@ -944,6 +952,12 @@ func (w *Window) handlePropertyNotify(ev *xEvent) {
 	}
 }
 
+// ID returns the window's identity within the backend.
+func (w *Window) ID() backend.WindowID { return w.winID }
+
+// HasOverlayControls reports false: X11 has no native controls to overlay.
+func (w *Window) HasOverlayControls() bool { return false }
+
 // Show maps and raises the window if currently hidden and notifies OnVisibilityChange.
 func (w *Window) Show() {
 	if w.closed.Load() {
@@ -1095,8 +1109,8 @@ func (w *Window) SetPinned(pinned bool) {
 	w.pinned.Store(pinned)
 }
 
-var _ backend.ScreenCoordsTarget = (*Window)(nil)
-var _ backend.TitleBarTarget = (*Window)(nil)
+var _ backend.ScreenMapper = (*Window)(nil)
+var _ backend.TitleBarStyler = (*Window)(nil)
 
 // ClientToScreen converts logical window coordinates into logical root-screen coordinates.
 func (w *Window) ClientToScreen(x, y float32) (geom.Point, bool) {
@@ -1475,7 +1489,8 @@ func cGoString(p *byte) string {
 // App owns a shared X11 event loop capable of hosting multiple X11 windows
 // and StatusNotifierItem system trays on the same platform thread.
 type App struct {
-	opts  backend.AppOptions
+	opts  backend.StartOptions
+	env   backend.Environment
 	waker *wake.Waker
 
 	mu      sync.Mutex
@@ -1487,7 +1502,7 @@ type App struct {
 }
 
 // OpenApp initializes a multi-surface X11 application loop.
-func OpenApp(opts backend.AppOptions) (*App, error) {
+func OpenApp(opts backend.StartOptions, env backend.Environment) (*App, error) {
 	if err := initX11(); err != nil {
 		return nil, err
 	}
@@ -1497,12 +1512,13 @@ func OpenApp(opts backend.AppOptions) (*App, error) {
 	}
 	return &App{
 		opts:  opts,
+		env:   env,
 		waker: waker,
 	}, nil
 }
 
 // OpenWindow creates a new X11 window hosted by this App's event loop.
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}
@@ -1544,13 +1560,17 @@ func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*
 	return w, nil
 }
 
+// SupportsTray reports whether the session runs a StatusNotifierItem tray
+// host, which stock GNOME lacks without the AppIndicator extension.
+func (a *App) SupportsTray() bool { return sni.Available() }
+
 // OpenTray creates a D-Bus StatusNotifierItem tray whose callbacks are marshaled
 // onto this App's event loop thread.
 func (a *App) OpenTray() (tray.Tray, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}
-	item, err := sni.New(xdgEnv(a.opts.Env))
+	item, err := sni.New(xdgEnv(a.env))
 	if err != nil {
 		return nil, err
 	}

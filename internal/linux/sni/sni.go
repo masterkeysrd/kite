@@ -126,6 +126,26 @@ func (it *Item) registerWatcher() error {
 	return nil
 }
 
+// watcherPresent reports whether a StatusNotifierWatcher, the tray host, owns
+// its bus name on conn.
+func watcherPresent(conn *dbus.Conn) bool {
+	enc := dbus.NewEncoder()
+	enc.WriteString(sniWatcherService)
+	reply, err := conn.Call(
+		dbus.Service,
+		dbus.Path,
+		dbus.Interface,
+		"NameHasOwner",
+		"s",
+		enc.Bytes(),
+	)
+	if err != nil || reply.Type == dbus.TypeError {
+		return false
+	}
+	owned, err := dbus.NewDecoder(reply.Body).ReadBool()
+	return err == nil && owned
+}
+
 // SetDispatcher configures a callback marshaler (such as a Wayland/X11 App loop
 // poster) so tray click and menu callbacks run on the host's UI thread.
 func (it *Item) SetDispatcher(fn func(func())) {

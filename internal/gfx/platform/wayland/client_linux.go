@@ -524,6 +524,7 @@ type Window struct {
 	fullscreen         bool
 	minimized          bool
 	visible            bool
+	winID              backend.WindowID
 	pinned             bool
 	hideOnBlur         bool
 	focused            bool
@@ -567,20 +568,26 @@ type Window struct {
 }
 
 var (
-	_ backend.IMETarget                = (*Window)(nil)
-	_ backend.AppMenuTarget            = (*Window)(nil)
-	_ backend.WindowMenuTarget         = (*Window)(nil)
-	_ backend.PanelTarget              = (*Window)(nil)
-	_ backend.FrameSyncTarget          = (*Window)(nil)
-	_ backend.ThemeTarget              = (*Window)(nil)
-	_ backend.BackdropTarget           = (*Window)(nil)
-	_ backend.TransparentSurfaceTarget = (*Window)(nil)
-	_ backend.OpacityTarget            = (*Window)(nil)
-	_ backend.WindowControlsTarget     = (*Window)(nil)
+	_ backend.IMECaretSetter   = (*Window)(nil)
+	_ backend.AppMenuHoster    = (*Window)(nil)
+	_ backend.WindowMenuShower = (*Window)(nil)
+	_ backend.Anchorer         = (*Window)(nil)
+	_ backend.FrameSyncTarget  = (*Window)(nil)
+	_ backend.Themer           = (*Window)(nil)
+	_ backend.Reporter         = (*Window)(nil)
+	_ backend.Backdropper      = (*Window)(nil)
+	_ backend.Fader            = (*Window)(nil)
+	_ backend.Dragger          = (*Window)(nil)
 )
 
+// Display reports false: a Wayland client cannot know which monitor it is on.
+func (w *Window) Display() (backend.DisplayInfo, bool) { return backend.DisplayInfo{}, false }
+
+// HasOverlayControls reports false: Wayland has no native controls to overlay.
+func (w *Window) HasOverlayControls() bool { return false }
+
 // OpenWindow connects to the Wayland display and creates a configured xdg_toplevel or panel surface.
-func OpenWindow(opts backend.WindowOptions) (*Window, error) {
+func CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts)
 }
 
@@ -635,7 +642,8 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		resizable:     opts.Resizable,
 		minW:          opts.MinWidth,
 		minH:          opts.MinHeight,
-		visible:       !opts.Hidden,
+		visible:       false,
+		winID:         backend.NewWindowID(),
 		hideOnBlur:    opts.HideOnBlur,
 		activated:     true,
 		backdrop:      opts.Backdrop,
@@ -686,7 +694,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		}
 	}
 
-	if w.visible {
+	if w.role != backend.WindowRolePanel {
 		if err := w.mapSurface(); err != nil {
 			w.dispose()
 			return nil, err
@@ -695,7 +703,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		w.applySurfaceScale()
 		wl.displayFlush(display)
 	}
-	if opts.Backdrop != theme.BackdropNone {
+	if opts.Backdrop != theme.BackdropOpaque {
 		w.applyBackdrop(opts.Backdrop)
 	}
 	if opts.AppMenu != nil && !opts.AppMenu.IsEmpty() {
@@ -1286,17 +1294,19 @@ func (w *Window) BackdropActive() bool {
 // SetBackdrop requests or clears the KDE Wayland blur backdrop on this surface.
 // It returns true when native blur is active, or false on compositors without
 // org_kde_kwin_blur_manager (e.g. stock GNOME Wayland), when the typed Linux
-// config suppresses backdrops (LinuxBackdropNone), or when cleared to BackdropNone.
+// config suppresses backdrops (LinuxBackdropNone), or when cleared to
+// BackdropOpaque. BackdropTransparent needs no blur: it only clears the opaque
+// region so the surface composites with alpha, and reports true.
 func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	return w.applyBackdrop(b)
 }
 
-// TransparentSurface reports whether the GPU swapchain should use translucent
-// composite alpha so active native blur backdrops, explicit transparent
-// surfaces, partial whole-window opacity, custom-titlebar rounded corners, or
-// rounded child xdg_popup menus composite cleanly against the Wayland compositor.
-func (w *Window) TransparentSurface() bool {
-	if w.BackdropActive() || w.transparent || w.transparency > 0 {
+// NeedsAlphaSurface reports whether the GPU swapchain should use translucent
+// composite alpha even without a see-through backdrop: partial whole-window
+// opacity, custom-titlebar rounded corners, or rounded child xdg_popup menus
+// composite cleanly against the Wayland compositor.
+func (w *Window) NeedsAlphaSurface() bool {
+	if w.transparent || w.transparency > 0 {
 		return true
 	}
 	if w.titleBarStyle == backend.TitleBarCustom && w.role != backend.WindowRolePanel {
@@ -1340,11 +1350,12 @@ func (w *Window) Transparency() float32 {
 func (w *Window) applyBackdrop(b theme.Backdrop) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if b != theme.BackdropNone && !wantsNativeBackdrop(w.linuxCfg.BackdropMode) {
-		b = theme.BackdropNone
+	materialBackdrop := b != theme.BackdropOpaque && b != theme.BackdropTransparent
+	if materialBackdrop && !wantsNativeBackdrop(w.linuxCfg.BackdropMode) {
+		b = theme.BackdropOpaque
 	}
 	w.backdrop = b
-	if b == theme.BackdropNone {
+	if !materialBackdrop || b == theme.BackdropOpaque {
 		wasActive := w.backdropActive
 		if w.bgEffectSurface != 0 {
 			marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpSetBlurRegion, nil, 0, argPtr(0))
@@ -1358,14 +1369,18 @@ func (w *Window) applyBackdrop(b theme.Backdrop) bool {
 		if w.blurManager != 0 && w.surface != 0 && wasActive {
 			marshal(w.blurManager, orgKdeKwinBlurManagerOpUnset, nil, 0, argPtr(w.surface))
 		}
-		if w.surface != 0 && wasActive {
+		seeThrough := b == theme.BackdropTransparent && w.surface != 0
+		if seeThrough {
+			marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+		}
+		if w.surface != 0 && (wasActive || seeThrough) {
 			marshal(w.surface, wlSurfaceOpCommit, nil, 0)
 		}
-		w.backdropActive = false
-		if w.display != 0 && wasActive {
+		w.backdropActive = seeThrough
+		if w.display != 0 && (wasActive || seeThrough) {
 			wl.displayFlush(w.display)
 		}
-		return false
+		return seeThrough
 	}
 	if w.surface == 0 {
 		w.backdropActive = false
@@ -1801,6 +1816,9 @@ func (w *Window) SetTitleBarStyle(s backend.TitleBarStyle) bool {
 	return updated || w.xdgToplevel != 0
 }
 
+// ID returns the window's identity within the backend.
+func (w *Window) ID() backend.WindowID { return w.winID }
+
 // Show maps the window or panel surface if currently hidden and raises/activates it.
 func (w *Window) Show() {
 	if w.closed.Load() {
@@ -2125,6 +2143,7 @@ func (w *Window) OpenChildPopup(opts backend.WindowOptions, handler backend.Hand
 		titleBarStyle:    opts.TitleBarStyle,
 		frameless:        true,
 		visible:          false,
+		winID:            backend.NewWindowID(),
 		backdrop:         opts.Backdrop,
 		theme:            childTheme,
 		colorScheme:      childTheme.Scheme,
@@ -2158,7 +2177,7 @@ func (w *Window) OpenChildPopup(opts backend.WindowOptions, handler backend.Hand
 	root.childSurfaces[child.surface] = child
 
 	child.applySurfaceScale()
-	if opts.Backdrop != theme.BackdropNone {
+	if opts.Backdrop != theme.BackdropOpaque {
 		child.applyBackdrop(opts.Backdrop)
 	}
 	child.applySurfaceTransparency()
@@ -2993,7 +3012,7 @@ func onBgEffectCapabilities(data, _ uintptr, flags uint32) {
 	}
 	w.mu.Unlock()
 
-	if hasSurface && req != theme.BackdropNone {
+	if hasSurface && req != theme.BackdropOpaque {
 		next := w.applyBackdrop(req)
 		if next != prevActive && w.handler.OnInput != nil {
 			w.handler.OnInput(&backend.RawBackdropActiveEvent{Active: next})
@@ -3007,7 +3026,7 @@ func onBgEffectCapabilities(data, _ uintptr, flags uint32) {
 		chPrev := ch.backdropActive
 		chHasSurface := ch.surface != 0
 		ch.mu.Unlock()
-		if chHasSurface && chReq != theme.BackdropNone {
+		if chHasSurface && chReq != theme.BackdropOpaque {
 			chNext := ch.applyBackdrop(chReq)
 			if chNext != chPrev && ch.handler.OnInput != nil {
 				ch.handler.OnInput(&backend.RawBackdropActiveEvent{Active: chNext})
@@ -4224,7 +4243,8 @@ func (c *builtinCSD) handlePointerButton(w *Window, serial, button, state uint32
 // App owns a shared Wayland event loop capable of hosting multiple Wayland
 // windows and StatusNotifierItem system trays on the same platform thread.
 type App struct {
-	opts  backend.AppOptions
+	opts  backend.StartOptions
+	env   backend.Environment
 	waker *wake.Waker
 
 	mu           sync.Mutex
@@ -4242,10 +4262,10 @@ func (a *App) onLoopThread() bool {
 	return tid == 0 || tid == int64(unix.Gettid())
 }
 
-var _ backend.TitleBarTarget = (*Window)(nil)
+var _ backend.TitleBarStyler = (*Window)(nil)
 
 // OpenApp initializes a multi-surface Wayland application loop.
-func OpenApp(opts backend.AppOptions) (*App, error) {
+func OpenApp(opts backend.StartOptions, env backend.Environment) (*App, error) {
 	if err := initClient(); err != nil {
 		return nil, err
 	}
@@ -4255,12 +4275,13 @@ func OpenApp(opts backend.AppOptions) (*App, error) {
 	}
 	return &App{
 		opts:  opts,
+		env:   env,
 		waker: waker,
 	}, nil
 }
 
 // OpenWindow creates a new Wayland window hosted by this App's event loop.
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("wayland: app has quit")
 	}
@@ -4294,13 +4315,17 @@ func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*
 	return w, nil
 }
 
+// SupportsTray reports whether the session runs a StatusNotifierItem tray
+// host, which stock GNOME lacks without the AppIndicator extension.
+func (a *App) SupportsTray() bool { return sni.Available() }
+
 // OpenTray creates a D-Bus StatusNotifierItem tray whose callbacks are marshaled
 // onto this App's event loop thread.
 func (a *App) OpenTray() (tray.Tray, error) {
 	if a.quit.Load() {
 		return nil, errors.New("wayland: app has quit")
 	}
-	item, err := sni.New(xdgEnv(a.opts.Env))
+	item, err := sni.New(xdgEnv(a.env))
 	if err != nil {
 		return nil, err
 	}

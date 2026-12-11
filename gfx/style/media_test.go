@@ -441,13 +441,23 @@ func TestMediaQueryCombinatorsAndMediaFunc(t *testing.T) {
 
 func TestMediaQuery_Backdrop(t *testing.T) {
 	anyActive := Q().Backdrop()
-	if anyActive.MatchesContext(MediaContext{Backdrop: BackdropNone}) {
-		t.Error("Q().Backdrop() should not match BackdropNone")
+	for _, b := range []Backdrop{BackdropOpaque, BackdropTransparent} {
+		if anyActive.MatchesContext(MediaContext{Backdrop: b}) {
+			t.Errorf("Q().Backdrop() should match materials only, not %v", b)
+		}
 	}
 	for _, b := range []Backdrop{BackdropPanel, BackdropWindow, BackdropSidebar} {
 		if !anyActive.MatchesContext(MediaContext{Backdrop: b}) {
 			t.Errorf("Q().Backdrop() should match %v", b)
 		}
+	}
+	onlyTransparent := Q().Backdrop(BackdropTransparent)
+	if !onlyTransparent.MatchesContext(MediaContext{Backdrop: BackdropTransparent}) ||
+		onlyTransparent.MatchesContext(MediaContext{Backdrop: BackdropWindow}) {
+		t.Error("Q().Backdrop(Transparent) should match only BackdropTransparent")
+	}
+	if got := onlyTransparent.String(); got != "(backdrop: transparent)" {
+		t.Errorf("Q().Backdrop(Transparent).String() = %q", got)
 	}
 	if got := anyActive.String(); got != "(backdrop)" {
 		t.Errorf("Q().Backdrop().String() = %q, want %q", got, "(backdrop)")
@@ -459,8 +469,8 @@ func TestMediaQuery_Backdrop(t *testing.T) {
 		t.Error("Q().Backdrop(Window, Panel) should match Window and Panel")
 	}
 	if winOrPanel.MatchesContext(MediaContext{Backdrop: BackdropSidebar}) ||
-		winOrPanel.MatchesContext(MediaContext{Backdrop: BackdropNone}) {
-		t.Error("Q().Backdrop(Window, Panel) should not match Sidebar or None")
+		winOrPanel.MatchesContext(MediaContext{Backdrop: BackdropOpaque}) {
+		t.Error("Q().Backdrop(Window, Panel) should not match Sidebar or Opaque")
 	}
 	if got := winOrPanel.String(); got != "(backdrop: panel | window)" {
 		t.Errorf("winOrPanel.String() = %q, want %q", got, "(backdrop: panel | window)")
@@ -478,7 +488,9 @@ func TestMediaQuery_Backdrop(t *testing.T) {
 
 	// Disjoint intersection never matches.
 	disjoint := Q().Backdrop(BackdropWindow).And(Q().Backdrop(BackdropSidebar))
-	for _, b := range []Backdrop{BackdropNone, BackdropPanel, BackdropWindow, BackdropSidebar} {
+	for _, b := range []Backdrop{
+		BackdropOpaque, BackdropTransparent, BackdropPanel, BackdropWindow, BackdropSidebar,
+	} {
 		if disjoint.MatchesContext(MediaContext{Backdrop: b}) {
 			t.Errorf("disjoint backdrop query should not match %v", b)
 		}
@@ -493,9 +505,9 @@ func TestMediaQuery_Backdrop(t *testing.T) {
 		t.Error("Q().Dark().Backdrop(Window) should not match light + window")
 	}
 	noBackdrop := Q().Backdrop().Not()
-	if !noBackdrop.MatchesContext(MediaContext{Backdrop: BackdropNone}) ||
+	if !noBackdrop.MatchesContext(MediaContext{Backdrop: BackdropOpaque}) ||
 		noBackdrop.MatchesContext(MediaContext{Backdrop: BackdropSidebar}) {
-		t.Error("Q().Backdrop().Not() should match only BackdropNone")
+		t.Error("Q().Backdrop().Not() should match only BackdropOpaque")
 	}
 
 	// Unknown kind matches nothing rather than acting unconstrained.

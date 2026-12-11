@@ -41,6 +41,17 @@ func lastFrame(p *Painter) gputest.FrameSnapshot {
 	return gputest.Snapshot(v.(*backend.DisplayList))
 }
 
+// emptyRootLink is a root element without a background or content. Trees that
+// list several boxes side by side put it first so none of them is the root
+// whose background spreads over the canvas.
+func emptyRootLink(doc *internaldom.Document) layout.FragmentLink {
+	el := doc.CreateElement("root", nil)
+	ro := render.NewBox(el, el)
+	c := style.S().Apply(style.DefaultStyle())
+	ro.SetComputed(&c)
+	return layout.FragmentLink{Fragment: &layout.Fragment{Node: ro}}
+}
+
 func buildBenchPaintTree(t testing.TB, count int, clipped bool, offscreen bool) (*Painter, *render.RenderView) {
 	t.Helper()
 	doc := internaldom.NewDocument()
@@ -64,7 +75,7 @@ func buildBenchPaintTree(t testing.TB, count int, clipped bool, offscreen bool) 
 	rootFrag := &layout.Fragment{
 		Node:     view,
 		Size:     layout.Size{Width: port.PxToUnit(800), Height: port.PxToUnit(600)},
-		Children: make([]layout.FragmentLink, 0, count),
+		Children: append(make([]layout.FragmentLink, 0, count+1), emptyRootLink(doc)),
 	}
 
 	sample := "Kite GFX steady-state paint benchmark"
@@ -142,6 +153,39 @@ func BenchmarkPainter_OffscreenCulled(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		paintFrame(painter, view)
+	}
+}
+
+func BenchmarkPainter_RootBackground(b *testing.B) {
+	for _, tc := range []struct {
+		name   string
+		canvas backend.Color
+		root   style.Computed
+	}{
+		{"spread", backend.RGBA8(237, 243, 245, 255), filled("#112233")},
+		{"theme canvas", backend.RGBA8(237, 243, 245, 255), unfilled()},
+		{"see-through", backend.Color{}, unfilled()},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			doc := internaldom.NewDocument()
+			painter := New(text.NewFontRegistry())
+			painter.SetCanvasColor(tc.canvas)
+			painter.Scene.SetViewport(geom.Size{Width: 800, Height: 600}, 1)
+			view := render.NewRenderView()
+			view.SetViewportSize(geom.Size{Width: 800, Height: 600})
+			rootFrag := &layout.Fragment{
+				Node: view,
+				Size: layout.Size{Width: port.PxToUnit(800), Height: port.PxToUnit(600)},
+			}
+			rootFrag.Children = append(rootFrag.Children, layout.FragmentLink{
+				Fragment: paintBox{style: tc.root, size: sized(400, 300)}.fragment(doc),
+			})
+			view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
+			b.ReportAllocs()
+			for b.Loop() {
+				paintFrame(painter, view)
+			}
+		})
 	}
 }
 
@@ -299,9 +343,12 @@ func TestPainterSuppressedBorders(t *testing.T) {
 	}
 	ro.SetCachedLayout(layout.ConstraintSpace{}, cellFrag)
 	rootFrag := &layout.Fragment{
-		Node:     view,
-		Size:     layout.Size{Width: port.PxToUnit(200), Height: port.PxToUnit(120)},
-		Children: []layout.FragmentLink{{Offset: layout.Pt(port.PxToUnit(10), port.PxToUnit(10)), Fragment: cellFrag}},
+		Node: view,
+		Size: layout.Size{Width: port.PxToUnit(200), Height: port.PxToUnit(120)},
+		Children: []layout.FragmentLink{
+			emptyRootLink(doc),
+			{Offset: layout.Pt(port.PxToUnit(10), port.PxToUnit(10)), Fragment: cellFrag},
+		},
 	}
 	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
 
@@ -431,6 +478,7 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 		Node: view,
 		Size: layout.Size{Width: port.PxToUnit(200), Height: port.PxToUnit(200)},
 		Children: []layout.FragmentLink{
+			emptyRootLink(doc),
 			{Offset: layout.Pt(port.PxToUnit(10), port.PxToUnit(20)), Fragment: frag1},
 			{Offset: layout.Pt(port.PxToUnit(120), port.PxToUnit(20)), Fragment: frag2},
 		},
@@ -532,7 +580,7 @@ func filled(hex string, opts ...func(*style.Style)) style.Computed {
 
 func TestPainterGroupOpacityIsOneLayer(t *testing.T) {
 	faded := filled("#ffffff", func(s *style.Style) { *s = s.Opacity(0.25) })
-	frame := paintTree(t, New(text.NewFontRegistry()), sized(200, 100), paintBox{
+	frame := paintTree(t, New(text.NewFontRegistry()), sized(200, 100), paintBox{style: unfilled()}, paintBox{
 		style: faded, size: sized(100, 60), at: geom.Point{X: 10, Y: 10},
 		children: []paintBox{
 			{style: filled("#ff0000"), size: sized(60, 40), at: geom.Point{X: 5, Y: 5}},
@@ -566,37 +614,102 @@ func TestPainterGroupOpacityIsOneLayer(t *testing.T) {
 	}
 }
 
+func unfilled() style.Computed {
+	return style.S().Apply(style.DefaultStyle())
+}
+
 func TestPainterCanvas(t *testing.T) {
-	root := paintBox{style: filled("#112233"), size: sized(100, 50)}
+	themeCanvas := backend.RGBA8(237, 243, 245, 255)
+	seeThrough := backend.Color{}
+	viewport := sized(200, 100)
+	rootBox := sized(100, 50)
+	opaqueRoot := backend.RGBA8(17, 34, 51, 255)
 	for _, tc := range []struct {
 		name   string
 		canvas backend.Color
-		want   int
-		first  backend.Color
+		root   style.Computed
+		want   []backend.Color
 	}{
-		{"opaque window paints the canvas first", backend.RGBA8(237, 243, 245, 255), 2, backend.RGBA8(237, 243, 245, 255)},
-		{"see-through window paints only the root", backend.Color{}, 1, backend.RGBA8(17, 34, 51, 255)},
+		{
+			"opaque root background covers an opaque window",
+			themeCanvas, filled("#112233"), []backend.Color{opaqueRoot},
+		},
+		{
+			"opaque root background covers a see-through window",
+			seeThrough, filled("#112233"), []backend.Color{opaqueRoot},
+		},
+		{
+			"no root background paints the theme canvas on an opaque window",
+			themeCanvas, unfilled(), []backend.Color{themeCanvas},
+		},
+		{
+			"no root background paints nothing on a see-through window",
+			seeThrough, unfilled(), nil,
+		},
+		{
+			"translucent root background sits over the theme canvas",
+			themeCanvas, filled("#11223380"),
+			[]backend.Color{themeCanvas, backend.RGBA8(17, 34, 51, 128)},
+		},
+		{
+			"translucent root background alone on a see-through window",
+			seeThrough, filled("#11223380"), []backend.Color{backend.RGBA8(17, 34, 51, 128)},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := New(text.NewFontRegistry())
 			p.SetCanvasColor(tc.canvas)
-			frame := paintTree(t, p, sized(100, 50), root)
-			if len(frame.Rects) != tc.want {
-				t.Fatalf("rects = %d, want %d", len(frame.Rects), tc.want)
+			frame := paintTree(t, p, viewport, paintBox{style: tc.root, size: rootBox})
+			if len(frame.Rects) != len(tc.want) {
+				t.Fatalf("rects = %d (%+v), want %d", len(frame.Rects), frame.Rects, len(tc.want))
 			}
-			first := frame.Rects[0]
-			if first.Background != tc.first {
-				t.Errorf("first rect = %+v, want background %+v", first, tc.first)
-			}
-			if tc.want == 2 {
-				if first.Bounds != (geom.Rect{Size: sized(100, 50)}) {
-					t.Errorf("canvas bounds = %+v, want the viewport", first.Bounds)
+			for i, want := range tc.want {
+				r := frame.Rects[i]
+				if r.Background != want {
+					t.Errorf("rect %d background = %+v, want %+v", i, r.Background, want)
 				}
-				if frame.Rects[1].Background != backend.RGBA8(17, 34, 51, 255) {
-					t.Errorf("root background = %+v is not painted over the canvas", frame.Rects[1])
+				if r.Bounds != (geom.Rect{Size: viewport}) {
+					t.Errorf("rect %d bounds = %+v, want the whole viewport", i, r.Bounds)
 				}
 			}
 		})
+	}
+}
+
+func TestPainterRootBackgroundSpreadsBeyondItsBox(t *testing.T) {
+	viewport := sized(200, 100)
+	p := New(text.NewFontRegistry())
+	p.SetCanvasColor(backend.RGBA8(237, 243, 245, 255))
+	root := paintBox{
+		style: filled("#112233", func(s *style.Style) { *s = s.Border(style.BorderRounded(2, style.White, 0)) }),
+		size:  sized(100, 50),
+	}
+	frame := paintTree(t, p, viewport, root)
+	if len(frame.Rects) != 2 {
+		t.Fatalf("rects = %d, want the spread background and the root's border", len(frame.Rects))
+	}
+	if got := frame.Rects[0]; got.Bounds != (geom.Rect{Size: viewport}) ||
+		got.Background != backend.RGBA8(17, 34, 51, 255) {
+		t.Errorf("spread rect = %+v, want the root background over the viewport", got)
+	}
+	if got := frame.Rects[1]; got.Bounds != (geom.Rect{Size: sized(100, 50)}) ||
+		got.Background.A != 0 || got.BorderWidths.Top != 2 {
+		t.Errorf("root box rect = %+v, want its border without a second background", got)
+	}
+}
+
+func TestPainterOnlyTheRootBackgroundSpreads(t *testing.T) {
+	viewport := sized(200, 100)
+	p := New(text.NewFontRegistry())
+	frame := paintTree(t, p, viewport, paintBox{
+		style: unfilled(),
+		size:  viewport,
+		children: []paintBox{
+			{style: filled("#112233"), size: sized(40, 40)},
+		},
+	})
+	if len(frame.Rects) != 1 || frame.Rects[0].Bounds != (geom.Rect{Size: sized(40, 40)}) {
+		t.Fatalf("rects = %+v, want only the child's own box", frame.Rects)
 	}
 }
 
@@ -604,7 +717,7 @@ func TestPainterSceneTransparencyIsARootLayer(t *testing.T) {
 	p := New(text.NewFontRegistry())
 	p.SetCanvasColor(backend.RGBA8(255, 255, 255, 255))
 	p.SetSceneTransparency(0.5)
-	frame := paintTree(t, p, sized(100, 50),
+	frame := paintTree(t, p, sized(100, 50), paintBox{style: unfilled()},
 		paintBox{style: filled("#ff0000"), size: sized(40, 40)})
 	if len(frame.Commands) != 2 {
 		t.Fatalf("commands = %d, want canvas and box", len(frame.Commands))

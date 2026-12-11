@@ -5,16 +5,16 @@ package x11
 import "github.com/masterkeysrd/kite/gfx/backend"
 
 var (
-	_ backend.AppMenuTarget            = (*Window)(nil)
-	_ backend.CapsChangeTarget         = (*Window)(nil)
-	_ backend.PanelTarget              = (*Window)(nil)
-	_ backend.ScreenCoordsTarget       = (*Window)(nil)
-	_ backend.ThemeTarget              = (*Window)(nil)
-	_ backend.BackdropTarget           = (*Window)(nil)
-	_ backend.TransparentSurfaceTarget = (*Window)(nil)
-	_ backend.OpacityTarget            = (*Window)(nil)
-	_ backend.TitleBarTarget           = (*Window)(nil)
-	_ backend.WindowControlsTarget     = (*Window)(nil)
+	_ backend.AppMenuHoster    = (*Window)(nil)
+	_ backend.CapsChangeTarget = (*Window)(nil)
+	_ backend.Anchorer         = (*Window)(nil)
+	_ backend.ScreenMapper     = (*Window)(nil)
+	_ backend.Themer           = (*Window)(nil)
+	_ backend.Reporter         = (*Window)(nil)
+	_ backend.Backdropper      = (*Window)(nil)
+	_ backend.Fader            = (*Window)(nil)
+	_ backend.TitleBarStyler   = (*Window)(nil)
+	_ backend.Dragger          = (*Window)(nil)
 )
 
 var _ backend.CapsReporter = (*Window)(nil)
@@ -24,6 +24,7 @@ var _ backend.CapsReporter = (*Window)(nil)
 // registrar is active.
 func (w *Window) Capabilities() backend.Caps {
 	c := backend.AssertedCaps(w)
+	c &^= backend.CapOverlayControls
 	if !w.HasAppMenuHost() {
 		c &^= backend.CapAppMenu
 	}

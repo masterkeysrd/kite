@@ -11,13 +11,12 @@ import (
 )
 
 var (
-	_ backend.WindowSizeTarget     = (*Window)(nil)
-	_ backend.WindowPositionTarget = (*Window)(nil)
-	_ backend.DisplayTarget        = (*Window)(nil)
-	_ backend.AlwaysOnTopTarget    = (*Window)(nil)
-	_ backend.FullscreenTarget     = (*Window)(nil)
-	_ backend.WindowStateTarget    = (*Window)(nil)
-	_ backend.ActivationTarget     = (*Window)(nil)
+	_ backend.Resizer      = (*Window)(nil)
+	_ backend.Positioner   = (*Window)(nil)
+	_ backend.Floater      = (*Window)(nil)
+	_ backend.Fullscreener = (*Window)(nil)
+	_ backend.Maximizer    = (*Window)(nil)
+	_ backend.Activator    = (*Window)(nil)
 )
 
 func (w *Window) usable() bool {

@@ -33,7 +33,7 @@ func TestCardGlassFollowsBackgroundOpacity(t *testing.T) {
 	}
 
 	solidCtx := glassCtx
-	solidCtx.Backdrop = gfx.BackdropNone
+	solidCtx.Backdrop = gfx.BackdropOpaque
 	for _, op := range []bgOpacity{bgOpacityAuto, bgOpacity0} {
 		got := cardSurfaceFor(op).EvaluateMediaContext(solidCtx).BackgroundOpt().Value()
 		if got != demoutil.SurfaceBg {

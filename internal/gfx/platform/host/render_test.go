@@ -41,7 +41,7 @@ func TestWrappedWindowKeepsOptionalInterfacesAndCaps(t *testing.T) {
 	wrapped := newWrapped(newTestRenderer(new(gputest.Recorder)), bare)
 
 	var win backend.Window = wrapped
-	sizer, ok := win.(backend.WindowSizeTarget)
+	sizer, ok := win.(backend.Resizer)
 	if !ok {
 		t.Fatal("wrapped window lost WindowSizeTarget")
 	}

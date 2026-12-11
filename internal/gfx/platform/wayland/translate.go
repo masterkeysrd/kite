@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
@@ -133,11 +134,11 @@ func wantsFramelessDecorations(opts backend.WindowOptions) bool {
 }
 
 // wantsTransparentSurface reports whether window options require a
-// per-pixel transparent Wayland surface: an explicit transparent request, a
+// per-pixel transparent Wayland surface: [theme.BackdropTransparent], a
 // custom-titlebar window (rounded corners composite against the compositor),
 // or an initial transparency.
 func wantsTransparentSurface(opts backend.WindowOptions) bool {
-	return opts.Transparent ||
+	return opts.Backdrop == theme.BackdropTransparent ||
 		(opts.TitleBarStyle == backend.TitleBarCustom && opts.Role != backend.WindowRolePanel) ||
 		opts.Transparency > 0
 }

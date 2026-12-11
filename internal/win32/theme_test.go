@@ -58,7 +58,7 @@ func TestBackdropDwmValue(t *testing.T) {
 	}{
 		{
 			name:        "none",
-			backdrop:    theme.BackdropNone,
+			backdrop:    theme.BackdropOpaque,
 			wantVal:     1,
 			wantEnabled: false,
 		},
@@ -167,21 +167,21 @@ func TestResolveBackdropDwmValue(t *testing.T) {
 	}{
 		{
 			name:       "none ignores material override",
-			backdrop:   theme.BackdropNone,
+			backdrop:   theme.BackdropOpaque,
 			override:   1,
 			wantVal:    dwmsbtNone,
 			wantEnable: false,
 		},
 		{
 			name:       "none ignores acrylic override",
-			backdrop:   theme.BackdropNone,
+			backdrop:   theme.BackdropOpaque,
 			override:   3,
 			wantVal:    dwmsbtNone,
 			wantEnable: false,
 		},
 		{
 			name:       "none with auto override",
-			backdrop:   theme.BackdropNone,
+			backdrop:   theme.BackdropOpaque,
 			override:   0,
 			wantVal:    dwmsbtNone,
 			wantEnable: false,

@@ -70,8 +70,8 @@ func (p *PanelHandle) syncAutoHeight() {
 	win := p.win
 	p.mu.Unlock()
 	if changed {
-		if pt, ok := win.(backend.PanelTarget); ok && pt != nil {
-			pt.SetSize(p.cfg.spec.width, rounded)
+		if rs, ok := win.(backend.Resizer); ok && rs != nil {
+			rs.SetContentSize(p.cfg.spec.width, rounded)
 		}
 		p.eng.Resize(p.cfg.spec.width, rounded, p.eng.ScaleFactor())
 	}
@@ -80,8 +80,8 @@ func (p *PanelHandle) syncAutoHeight() {
 // visible reports whether the panel is currently shown, preferring the native
 // window's answer.
 func (p *PanelHandle) visible() bool {
-	if pt, ok := p.nativeWindow().(backend.PanelTarget); ok && pt != nil {
-		return pt.Visible()
+	if win := p.nativeWindow(); win != nil {
+		return win.Visible()
 	}
 	return p.eng.Visible()
 }
@@ -116,9 +116,19 @@ func (p *PanelHandle) showNow() {
 	anchor := p.lastAnchor
 	hasAnchor := p.hasLastAnchor
 	p.mu.Unlock()
-	if pt, ok := win.(backend.PanelTarget); ok && pt != nil {
-		pt.ShowAnchored(anchor, hasAnchor)
+	p.mapWindow(win, anchor, hasAnchor)
+}
+
+// mapWindow shows win, anchored when it supports anchoring.
+func (p *PanelHandle) mapWindow(win backend.Window, anchor geom.Rect, hasAnchor bool) {
+	if win == nil {
+		return
 	}
+	if pt, ok := win.(backend.Anchorer); ok && pt != nil {
+		pt.ShowAnchored(anchor, hasAnchor)
+		return
+	}
+	win.Show()
 }
 
 // Hide hides the panel and pauses rendering.
@@ -131,8 +141,8 @@ func (p *PanelHandle) hideNow() {
 	p.explicitHide = true
 	win := p.win
 	p.mu.Unlock()
-	if pt, ok := win.(backend.PanelTarget); ok && pt != nil {
-		pt.Hide()
+	if win != nil {
+		win.Hide()
 	}
 	p.eng.SetVisible(false)
 }
@@ -174,9 +184,7 @@ func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
 	}
 	win := p.win
 	p.mu.Unlock()
-	if pt, ok := win.(backend.PanelTarget); ok && pt != nil {
-		pt.ShowAnchored(anchor, hasAnchor)
-	}
+	p.mapWindow(win, anchor, hasAnchor)
 }
 
 // SetPinned controls whether the panel stays open across blur and Escape.
@@ -185,7 +193,7 @@ func (p *PanelHandle) SetPinned(v bool) {
 		p.pinned.Store(v)
 		return true
 	}, func() {
-		if pt, ok := p.nativeWindow().(backend.PanelTarget); ok && pt != nil {
+		if pt, ok := p.nativeWindow().(backend.Anchorer); ok && pt != nil {
 			pt.SetPinned(v)
 		}
 		p.notify()

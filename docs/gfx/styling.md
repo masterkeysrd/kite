@@ -90,7 +90,7 @@ var (
 
 Matching rules merge in declaration order during style resolution (on both `DefaultStyle()` and `RawStyle()`), before pseudo-state overrides (`Hover`, `Focus`, `Active`, `Disabled`) so interaction states win over base/media declarations unless a matching `@media` rule replaces that pseudo-state override. Whenever the window resizes or the OS color scheme changes, the engine automatically re-resolves only media-dependent nodes without re-rendering components.
 
-`style.Q().Backdrop(kinds...)` matches the host surface's active native backdrop (`BackdropWindow`, `BackdropSidebar`, `BackdropPanel`, or `BackdropNone` for opaque surfaces), and `style.Q().ReducedTransparency()` matches the OS reduce-transparency accessibility signal (`Theme.ReducedTransparency`), so frosted translucent surfaces can declaratively swap for crisp opaque ones:
+`style.Q().Backdrop()` matches any host surface with a material behind it (`BackdropWindow`, `BackdropSidebar` or `BackdropPanel`), so content can let the material show through. It does not match `BackdropTransparent` (the app alone decides how see-through its content is there) or `BackdropOpaque`; list kinds to match exactly those, such as `style.Q().Backdrop(style.BackdropTransparent)`. `style.Q().ReducedTransparency()` matches the OS reduce-transparency accessibility signal (`Theme.ReducedTransparency`), so frosted translucent surfaces can declaratively swap for crisp opaque ones:
 
 ```go
 card = style.S().

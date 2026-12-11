@@ -77,7 +77,9 @@ backends).
 - `internal/gfx/engine` imports the `gfx/backend` contract but never `host` or a backend
   implementation.
 - Test backends reach `gfx` only through `host.Backend{App}` and `gfx.NewAppOnBackend`; their
-  windows implement `BeginFrame`/`EndFrame` and their app `UploadTextures`.
+  windows implement `ID`, `Show`/`Hide`/`Visible` (windows start hidden) and
+  `BeginFrame`/`EndFrame`, and their `backend.Backend` implements `Start` and `UploadTextures`
+  (plus `backend.TrayService` where a tray exists).
 - `Caps` belong to one surface: the host holds none. Fallbacks and warnings for a surface use that
   surface's `eng.Caps()` (`host.ResolveFor` / `ResolveLive`); `host.ResolveUnopened` checks only
   validity before the window exists. A backend whose caps change while open implements

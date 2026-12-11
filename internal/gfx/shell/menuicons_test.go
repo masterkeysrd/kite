@@ -99,7 +99,7 @@ func TestMenuOverlayThemeForOS(t *testing.T) {
 		Scheme:       event.ColorSchemeDark,
 	}.Normalized()
 
-	// Windows 11 (backdropActive == true): transparent client surface over DWM Acrylic,
+	// Windows 11 (materialActive == true): transparent client surface over DWM Acrylic,
 	// no duplicate inner border, WinUI 3 14px typography, 16px icons, full-width separators.
 	win11 := shell.PaletteForLook(backend.MenuOverlayWindows, dark, true)
 	if win11.PopupBg.A != 0 {
@@ -113,13 +113,13 @@ func TestMenuOverlayThemeForOS(t *testing.T) {
 			win11.FontSize, win11.IconSize, win11.SepMarginH, win11.RowRadius)
 	}
 
-	// Older Windows / opaque fallback (backdropActive == false): opaque surface + 1px border.
+	// Older Windows / opaque fallback (materialActive == false): opaque surface + 1px border.
 	win10 := shell.PaletteForLook(backend.MenuOverlayWindows, dark, false)
 	if win10.PopupBg.A != 255 || win10.PopupBorder.Widths.Top != 1 {
 		t.Fatalf("win10 fallback = bgA:%d borderW:%v, want opaque + 1px border", win10.PopupBg.A, win10.PopupBorder.Widths.Top)
 	}
 
-	// macOS (backdropActive == true): subtle translucent tint over Liquid Glass, 13px radius, inset separators.
+	// macOS (materialActive == true): subtle translucent tint over Liquid Glass, 13px radius, inset separators.
 	mac := shell.PaletteForLook(backend.MenuOverlayMacOS, dark, true)
 	if mac.PopupBg.A == 0 || mac.PopupBg.A >= 64 || mac.PopupBorder.Widths.Top != 0 || mac.SepMarginH != 10 {
 		t.Fatalf("mac metrics = bgA:%d borderW:%v sepH:%v", mac.PopupBg.A, mac.PopupBorder.Widths.Top, mac.SepMarginH)

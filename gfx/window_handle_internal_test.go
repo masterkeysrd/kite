@@ -6,12 +6,13 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 )
 
 // controlsTestWindow implements the minimal backend.Window surface plus
-// [backend.WindowControlsTarget] so window-control wiring can be exercised.
+// [backend.Dragger] so window-control wiring can be exercised.
 type controlsTestWindow struct {
 	closed      atomic.Bool
 	closedCalls int
@@ -19,9 +20,17 @@ type controlsTestWindow struct {
 }
 
 var (
-	_ backend.Window               = (*controlsTestWindow)(nil)
-	_ backend.WindowControlsTarget = (*controlsTestWindow)(nil)
+	_ backend.Window   = (*controlsTestWindow)(nil)
+	_ backend.Dragger  = (*controlsTestWindow)(nil)
+	_ backend.Reporter = (*controlsTestWindow)(nil)
 )
+
+func (w *controlsTestWindow) ID() backend.WindowID { return 1 }
+func (w *controlsTestWindow) Theme() theme.Theme   { return theme.Theme{} }
+func (w *controlsTestWindow) Display() (backend.DisplayInfo, bool) {
+	return backend.DisplayInfo{}, false
+}
+func (w *controlsTestWindow) HasOverlayControls() bool { return false }
 
 func newControlsTestWindow() *controlsTestWindow {
 	return &controlsTestWindow{wakeCh: make(chan struct{}, 16)}
@@ -55,9 +64,6 @@ func (w *controlsTestWindow) Visible() bool                  { return true }
 func (w *controlsTestWindow) SetSize(float32, float32)       {}
 func (w *controlsTestWindow) StartDrag()                     {}
 func (w *controlsTestWindow) StartResize(backend.ResizeEdge) {}
-func (w *controlsTestWindow) Minimize()                      {}
-func (w *controlsTestWindow) ToggleMaximize()                {}
-func (w *controlsTestWindow) Maximized() bool                { return false }
 func (w *controlsTestWindow) ControlsOnLeft() bool           { return false }
 func (w *controlsTestWindow) SafeInset() geom.Edges          { return geom.Edges{} }
 

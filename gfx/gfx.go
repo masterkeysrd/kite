@@ -72,8 +72,11 @@ const (
 type Backdrop = theme.Backdrop
 
 const (
-	// BackdropNone uses a standard opaque window surface.
-	BackdropNone = theme.BackdropNone
+	// BackdropOpaque uses a standard opaque window surface.
+	BackdropOpaque = theme.BackdropOpaque
+	// BackdropTransparent requests a see-through window without a material:
+	// the desktop shows unfiltered wherever content paints nothing.
+	BackdropTransparent = theme.BackdropTransparent
 	// BackdropPanel requests a popover/utility panel backdrop (macOS Popover, Win11 Acrylic, KDE blur).
 	BackdropPanel = theme.BackdropPanel
 	// BackdropWindow requests a primary window backdrop (macOS UnderWindowBackground, Win11 Mica, KDE blur).

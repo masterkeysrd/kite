@@ -699,7 +699,7 @@ func windowStylesForOptions(opts backend.WindowOptions) (style, exStyle uint32) 
 		exStyle = wsExToolWindow | wsExTopMost
 		if opts.NonActivating {
 			exStyle |= wsExNoActivate
-			if opts.Backdrop != theme.BackdropNone || opts.Transparent {
+			if opts.Backdrop != theme.BackdropOpaque {
 				// Non-activating floating popups (menus) use DirectComposition
 				// premultiplied alpha without WS_CAPTION or DWMWA_SYSTEMBACKDROP_TYPE
 				// so DWM never fills inactive popups with flat gray fallback; Kite's
@@ -713,7 +713,7 @@ func windowStylesForOptions(opts backend.WindowOptions) (style, exStyle uint32) 
 		// rounded corners and DWM shadow even when Backdrop is None or Acrylic
 		// is disabled; WS_EX_NOREDIRECTIONBITMAP is added when Backdrop is set.
 		style |= wsCaption
-		if opts.Backdrop != theme.BackdropNone || opts.Transparent {
+		if opts.Backdrop != theme.BackdropOpaque {
 			exStyle |= wsExNoRedirectionBitmap
 		}
 		return style, exStyle
@@ -726,7 +726,7 @@ func windowStylesForOptions(opts backend.WindowOptions) (style, exStyle uint32) 
 	if opts.AlwaysOnTop {
 		exStyle |= wsExTopMost
 	}
-	if opts.Backdrop != theme.BackdropNone || opts.Transparent {
+	if opts.Backdrop != theme.BackdropOpaque {
 		exStyle |= wsExNoRedirectionBitmap
 	}
 	if opts.NonActivating {

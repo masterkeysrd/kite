@@ -28,19 +28,22 @@ const (
 type Backdrop = theme.Backdrop
 
 const (
-	// BackdropNone represents an opaque surface with no active native backdrop.
-	BackdropNone = theme.BackdropNone
+	// BackdropOpaque represents an opaque surface with nothing showing through.
+	BackdropOpaque = theme.BackdropOpaque
 	// BackdropPanel represents a floating popover/panel backdrop material.
 	BackdropPanel = theme.BackdropPanel
 	// BackdropWindow represents a primary window backdrop material.
 	BackdropWindow = theme.BackdropWindow
 	// BackdropSidebar represents a sidebar/navigation backdrop material.
 	BackdropSidebar = theme.BackdropSidebar
+	// BackdropTransparent represents a see-through surface without a material.
+	BackdropTransparent = theme.BackdropTransparent
 )
 
 const (
-	backdropAnyActiveMask uint8 = (1 << BackdropPanel) | (1 << BackdropWindow) | (1 << BackdropSidebar)
-	backdropUnmatchable   uint8 = 1 << 7
+	backdropAnyMaterialMask uint8 = (1 << BackdropPanel) | (1 << BackdropWindow) |
+		(1 << BackdropSidebar)
+	backdropUnmatchable uint8 = 1 << 7
 )
 
 func backdropBit(b Backdrop) uint8 {
@@ -247,11 +250,14 @@ func (b mediaBranch) formatParts() []string {
 		parts = append(parts, fmt.Sprintf("(prefers-color-scheme: %s)", b.colorScheme))
 	}
 	if b.backdropMask != 0 {
-		if b.backdropMask == backdropAnyActiveMask {
+		if b.backdropMask == backdropAnyMaterialMask {
 			parts = append(parts, "(backdrop)")
 		} else {
 			var names []string
-			for _, kind := range []Backdrop{BackdropNone, BackdropPanel, BackdropWindow, BackdropSidebar} {
+			for _, kind := range []Backdrop{
+				BackdropOpaque, BackdropTransparent, BackdropPanel,
+				BackdropWindow, BackdropSidebar,
+			} {
 				if b.backdropMask&backdropBit(kind) != 0 {
 					names = append(names, kind.String())
 				}
@@ -360,12 +366,15 @@ func (q MediaQuery) Landscape() MediaQuery {
 }
 
 // Backdrop constrains the active query branch to match the host surface's
-// effective native backdrop material. Calling Backdrop() with no arguments
-// matches any active native backdrop ([BackdropWindow], [BackdropSidebar], or
-// [BackdropPanel]). Passing one or more kinds matches only those specific
-// materials (e.g. Q().Backdrop(BackdropWindow, BackdropPanel)).
+// effective native backdrop. Calling Backdrop() with no arguments matches any
+// material ([BackdropWindow], [BackdropSidebar] or [BackdropPanel]), so content
+// can let the material show through. It does not match [BackdropTransparent]:
+// on a see-through window without a material the app alone decides how
+// transparent its content is. Passing one or more kinds matches only those
+// (e.g. Q().Backdrop(BackdropWindow, BackdropPanel) or
+// Q().Backdrop(BackdropTransparent)).
 func (q MediaQuery) Backdrop(kinds ...Backdrop) MediaQuery {
-	mask := backdropAnyActiveMask
+	mask := backdropAnyMaterialMask
 	if len(kinds) > 0 {
 		mask = 0
 		for _, k := range kinds {

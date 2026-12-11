@@ -29,7 +29,7 @@ var initialize = sync.OnceValue(func() error {
 // App is the Cocoa windowing application, sharing one main-thread NSApplication event
 // loop across multiple windows and system tray status items.
 type App struct {
-	opts          backend.AppOptions
+	opts          backend.StartOptions
 	nativeApp     appkit.Application
 	wakeEvent     appkit.Event
 	batch         wakeBatch
@@ -43,7 +43,7 @@ type App struct {
 }
 
 // OpenApp initializes a multi-surface Cocoa application loop on the main thread.
-func OpenApp(opts backend.AppOptions) (*App, error) {
+func OpenApp(opts backend.StartOptions) (*App, error) {
 	if err := initialize(); err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func OpenApp(opts backend.AppOptions) (*App, error) {
 	}, nil
 }
 
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
+func (a *App) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("cocoa: app is closed")
 	}
@@ -93,20 +93,12 @@ func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*
 		installMenu(a.nativeApp, w.native, w.title)
 	}
 
-	if !opts.Hidden {
-		w.visible.Store(true)
-		w.needFrame.Store(true)
-		if a.running.Load() {
-			w.native.MakeKeyAndOrderFront()
-			a.nativeApp.ActivateIgnoringOtherApps(true)
-		}
-		if w.handler.OnVisibilityChange != nil {
-			w.handler.OnVisibilityChange(true)
-		}
-	}
 	w.resize()
 	return w, nil
 }
+
+// SupportsTray reports true: the macOS menu bar always hosts status items.
+func (a *App) SupportsTray() bool { return true }
 
 func (a *App) OpenTray() (tray.Tray, error) {
 	if a.quit.Load() {
@@ -168,7 +160,7 @@ func (a *App) Run() error {
 		a.nativeApp.FinishLaunching()
 		anyVisible := false
 		for _, w := range a.snapshotWindows() {
-			if !w.closed.Load() && !w.hidden {
+			if !w.closed.Load() && w.visible.Load() {
 				w.native.MakeKeyAndOrderFront()
 				w.resize()
 				anyVisible = true

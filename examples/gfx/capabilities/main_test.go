@@ -687,7 +687,7 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 		t.Fatal("expected css-glass-dialog to close")
 	}
 
-	click(t, env, "btn-win-backdrop-none")
+	click(t, env, "btn-win-backdrop-opaque")
 	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
 	if got := env.LastScene().CanvasColor(); got.A != 1 {
 		t.Fatalf("opaque backdrop canvas alpha = %v, want 1", got.A)
@@ -710,19 +710,19 @@ func TestTrayPanelBackdropLivesInTrayTab(t *testing.T) {
 	}))
 
 	click(t, env, "nav-window")
-	if env.GetNodeByID("btn-panel-backdrop-none") != nil {
+	if env.GetNodeByID("btn-panel-backdrop-opaque") != nil {
 		t.Fatal("did not expect the panel backdrop in the Window tab")
 	}
 
 	click(t, env, "nav-tray")
-	click(t, env, "btn-panel-backdrop-none")
-	if len(panelBackdrops) != 1 || panelBackdrops[0] != gfx.BackdropNone {
-		t.Fatalf("panelBackdrops = %v, want [none]", panelBackdrops)
+	click(t, env, "btn-panel-backdrop-opaque")
+	if len(panelBackdrops) != 1 || panelBackdrops[0] != gfx.BackdropOpaque {
+		t.Fatalf("panelBackdrops = %v, want [opaque]", panelBackdrops)
 	}
-	if got := store.snapshot().PanelBackdrop; got != gfx.BackdropNone {
-		t.Fatalf("store panel backdrop = %v, want none", got)
+	if got := store.snapshot().PanelBackdrop; got != gfx.BackdropOpaque {
+		t.Fatalf("store panel backdrop = %v, want opaque", got)
 	}
-	expectContains(t, env, "event-log", "TrayPanel: backdrop -> none")
+	expectContains(t, env, "event-log", "TrayPanel: backdrop -> opaque")
 	// The main window backdrop is independent of the panel backdrop.
 	if got := env.EffectiveBackdrop(); got != gfx.BackdropWindow {
 		t.Fatalf("main window backdrop drifted to %v after panel backdrop change", got)

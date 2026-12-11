@@ -81,35 +81,33 @@ type Window struct {
 	frameless     bool
 	hideOnBlur    bool
 	nonActivating bool
-	hidden        bool
-	transparent   bool
-	// wantTransparent records the author's opts.Transparent request so
-	// SetTitleBarStyle can re-derive per-pixel transparency when the window
-	// switches between native and custom titlebar chrome at runtime.
-	wantTransparent bool
-	macosCfg        backend.MacOSWindowConfig
-	transparency    float32
-	backdrop        theme.Backdrop
-	backdropActive  bool
-	pref            theme.Preference
-	lastTheme       theme.Theme
-	lastThemeSet    bool
-	pinned          atomic.Bool
-	positioned      atomic.Bool
-	visible         atomic.Bool
-	focused         atomic.Bool
-	needFrame       atomic.Bool
-	appOwner        *App
-	menuBarCleanup  func()
-	imeRect         geom.Rect
-	imeActive       bool
-	imeRectSet      bool
-	markedLen       uint64
-	markedSelected  appkit.Range
-	inKeyDown       bool
-	imeHandledKey   bool
-	keyDownMod      key.Mod
-	keyDownRepeat   bool
+	id            backend.WindowID
+	// transparent is set while the backdrop is [theme.BackdropTransparent]: a
+	// per-pixel see-through window without a material.
+	transparent    bool
+	macosCfg       backend.MacOSWindowConfig
+	transparency   float32
+	backdrop       theme.Backdrop
+	backdropActive bool
+	pref           theme.Preference
+	lastTheme      theme.Theme
+	lastThemeSet   bool
+	pinned         atomic.Bool
+	positioned     atomic.Bool
+	visible        atomic.Bool
+	focused        atomic.Bool
+	needFrame      atomic.Bool
+	appOwner       *App
+	menuBarCleanup func()
+	imeRect        geom.Rect
+	imeActive      bool
+	imeRectSet     bool
+	markedLen      uint64
+	markedSelected appkit.Range
+	inKeyDown      bool
+	imeHandledKey  bool
+	keyDownMod     key.Mod
+	keyDownRepeat  bool
 	// pendingDrag arms a deferred window drag: a plain mouseDown on the
 	// titlebar must not call PerformWindowDrag immediately (AppKit logs
 	// "Window move completed without beginning"); the drag starts on the
@@ -118,20 +116,20 @@ type Window struct {
 }
 
 var (
-	_ backend.IMETarget                = (*Window)(nil)
-	_ backend.AppMenuTarget            = (*Window)(nil)
-	_ backend.ContextMenuTarget        = (*Window)(nil)
-	_ backend.PanelTarget              = (*Window)(nil)
-	_ backend.ScreenCoordsTarget       = (*Window)(nil)
-	_ backend.ThemeTarget              = (*Window)(nil)
-	_ backend.BackdropTarget           = (*Window)(nil)
-	_ backend.TransparentSurfaceTarget = (*Window)(nil)
-	_ backend.OpacityTarget            = (*Window)(nil)
-	_ backend.WindowControlsTarget     = (*Window)(nil)
-	_ backend.TitleBarTarget           = (*Window)(nil)
+	_ backend.IMECaretSetter    = (*Window)(nil)
+	_ backend.AppMenuHoster     = (*Window)(nil)
+	_ backend.ContextMenuShower = (*Window)(nil)
+	_ backend.Anchorer          = (*Window)(nil)
+	_ backend.ScreenMapper      = (*Window)(nil)
+	_ backend.Themer            = (*Window)(nil)
+	_ backend.Reporter          = (*Window)(nil)
+	_ backend.Backdropper       = (*Window)(nil)
+	_ backend.Fader             = (*Window)(nil)
+	_ backend.Dragger           = (*Window)(nil)
+	_ backend.TitleBarStyler    = (*Window)(nil)
 )
 
-func OpenWindow(opts backend.WindowOptions) (*Window, error) {
+func CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts, nil)
 }
 
@@ -160,17 +158,16 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 	}
 
 	w := &Window{
-		app:             appkit.SharedApplication(),
-		title:           opts.Title,
-		role:            opts.Role,
-		titleBarStyle:   opts.TitleBarStyle,
-		hideOnBlur:      opts.HideOnBlur,
-		nonActivating:   opts.NonActivating,
-		hidden:          opts.Hidden,
-		transparent:     wantsMacOSTransparentSurface(opts),
-		wantTransparent: opts.Transparent,
-		macosCfg:        opts.MacOS,
-		appOwner:        appOwner,
+		app:           appkit.SharedApplication(),
+		title:         opts.Title,
+		role:          opts.Role,
+		titleBarStyle: opts.TitleBarStyle,
+		hideOnBlur:    opts.HideOnBlur,
+		nonActivating: opts.NonActivating,
+		id:            backend.NewWindowID(),
+		transparent:   opts.Backdrop == theme.BackdropTransparent,
+		macosCfg:      opts.MacOS,
+		appOwner:      appOwner,
 	}
 	w.transparency = backend.ClampTransparency(opts.Transparency)
 	if appOwner == nil {
@@ -282,6 +279,10 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 		}
 	} else {
 		w.native.SetContentView(w.view)
+		if w.transparent {
+			w.backdrop = opts.Backdrop
+			w.backdropActive = true
+		}
 	}
 	w.native.SetDelegate(w.view)
 	w.native.MakeFirstResponder(w.view)
@@ -426,6 +427,9 @@ func (w *Window) wrapMenuAction(fn func()) {
 	fn()
 	w.Wake()
 }
+
+// ID returns the window's identity within the backend.
+func (w *Window) ID() backend.WindowID { return w.id }
 
 func (w *Window) Show() {
 	if w.closed.Load() || w.native.IsNil() {
@@ -678,6 +682,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	if w.closed.Load() || w.native.IsNil() || !foundation.IsMainThread() {
 		return w.backdropActive
 	}
+	w.transparent = b == theme.BackdropTransparent
 	material, ok := backdropMaterial(b)
 	resolved, glassOK := resolveMacOSBackdropMaterial(w.macosCfg.BackdropMaterial, b, w.role == backend.WindowRolePanel, appkit.GlassEffectAvailable())
 	if glassOK && resolved.glass {
@@ -700,10 +705,14 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 			w.effectView.Release()
 			w.effectView = appkit.VisualEffectView{}
 		}
-		w.backdrop = theme.BackdropNone
+		w.backdrop = theme.BackdropOpaque
 		w.backdropActive = false
+		if w.transparent {
+			w.backdrop = b
+			w.backdropActive = true
+		}
 		w.syncWindowSurfaceOpacity()
-		return false
+		return w.backdropActive
 	}
 
 	if !w.glassView.IsNil() {
@@ -771,8 +780,10 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	return true
 }
 
-func (w *Window) TransparentSurface() bool {
-	return w.backdropActive || w.transparent || w.role == backend.WindowRolePanel
+// NeedsAlphaSurface reports that panels always draw to an alpha surface: their
+// rounded corners show the desktop even without a backdrop.
+func (w *Window) NeedsAlphaSurface() bool {
+	return w.role == backend.WindowRolePanel
 }
 
 // StartDrag begins an OS-driven window move using the current NSEvent. When
@@ -930,7 +941,6 @@ func (w *Window) SetTitleBarStyle(s backend.TitleBarStyle) bool {
 	w.native.SetFrame(frame, true)
 	w.native.SetTitle(w.title)
 	w.titleBarStyle = s
-	w.transparent = w.wantTransparent
 	w.syncWindowSurfaceOpacity()
 	w.needFrame.Store(true)
 	w.resize()
@@ -947,8 +957,8 @@ func (w *Window) syncWindowSurfaceOpacity() {
 	wantFullClear := !w.glassView.IsNil() ||
 		w.frameless ||
 		w.role == backend.WindowRolePanel ||
-		(w.transparent && w.titleBarStyle == backend.TitleBarCustom)
-	wantNativeTitledTransparent := !wantFullClear && w.transparent && !w.backdropActive
+		(w.backdropActive && w.titleBarStyle == backend.TitleBarCustom)
+	wantNativeTitledTransparent := !wantFullClear && w.transparent
 	switch {
 	case wantFullClear:
 		w.native.SetOpaque(false)
@@ -1071,7 +1081,7 @@ func (w *Window) Run(h backend.Handler) error {
 	func() {
 		defer foundation.NewAutoreleasePool().Drain()
 		w.app.FinishLaunching()
-		if !w.hidden {
+		if w.visible.Load() {
 			if w.nonActivating {
 				w.native.OrderFront()
 			} else {

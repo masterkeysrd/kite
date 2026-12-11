@@ -10,14 +10,13 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
 var sharedSurfaceFields = []string{
-	"Width", "Height", "ClearColor", "Backdrop", "ColorSchemePreference",
-	"Transparent", "MacOS", "Windows", "Linux",
+	"Width", "Height", "Backdrop", "ColorSchemePreference",
+	"MacOS", "Windows", "Linux",
 }
 
 // TestSharedSurfaceFieldsMatch enforces that the appearance fields shared by
@@ -66,8 +65,11 @@ func TestWindowConfigSpecDefaults(t *testing.T) {
 	if o.Title != "Kite" || o.Width != 800 || o.Height != 600 {
 		t.Errorf("zero window title/size = %q %vx%v", o.Title, o.Width, o.Height)
 	}
-	if !o.Resizable || o.Hidden || o.Transparent || o.Frameless {
+	if !o.Resizable || o.Frameless {
 		t.Errorf("zero window flags = %+v", o)
+	}
+	if o.Backdrop != BackdropOpaque {
+		t.Errorf("zero window backdrop = %v, want opaque", o.Backdrop)
 	}
 	if o.Role != backend.WindowRoleNormal {
 		t.Errorf("zero window role = %v", o.Role)
@@ -90,7 +92,6 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 		FixedSize:             true,
 		TitleBar:              TitleBarConfig{Area: TitleBarAreaNone},
 		Hidden:                true,
-		Transparent:           true,
 		CanvasID:              "c",
 		Backdrop:              BackdropWindow,
 		ColorSchemePreference: PreferenceDark,
@@ -115,7 +116,7 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 	if o.MinWidth != 100 || o.MinHeight != 50 || o.CanvasID != "c" {
 		t.Errorf("min size/canvas = %vx%v %q", o.MinWidth, o.MinHeight, o.CanvasID)
 	}
-	if o.Resizable || !o.Frameless || !o.Hidden || !o.Transparent {
+	if o.Resizable || !o.Frameless {
 		t.Errorf("flags = %+v", o)
 	}
 	if o.TitleBarStyle != backend.TitleBarNative || o.Backdrop != BackdropWindow {
@@ -150,10 +151,10 @@ func TestPanelConfigSpec(t *testing.T) {
 	if o.Role != backend.WindowRolePanel || !o.Frameless || o.Resizable {
 		t.Errorf("zero panel role/frame = %+v", o)
 	}
-	if !o.Hidden || !o.AlwaysOnTop || !o.SkipTaskbar || !o.HideOnBlur {
+	if !o.AlwaysOnTop || !o.SkipTaskbar || !o.HideOnBlur {
 		t.Errorf("zero panel flags = %+v", o)
 	}
-	if o.Width != 320 || o.Height != 400 || o.Transparent {
+	if o.Width != 320 || o.Height != 400 || o.Backdrop != BackdropOpaque {
 		t.Errorf("zero panel size = %vx%v", o.Width, o.Height)
 	}
 	if zero.autoHeight || zero.pinned {
@@ -166,12 +167,12 @@ func TestPanelConfigSpec(t *testing.T) {
 		StartVisible:   true,
 		StayOpenOnBlur: true,
 		Pinned:         true,
-		Transparent:    true,
+		Backdrop:       BackdropTransparent,
 		AutoHeight:     HeightRange{Min: 90, Max: 60},
 		MacOS:          MacOSWindowConfig{BackdropMaterial: MacOSBackdropPopover},
 	})
 	o = full.spec.options()
-	if o.Hidden || o.HideOnBlur || !o.Transparent {
+	if o.HideOnBlur || o.Backdrop != BackdropTransparent {
 		t.Errorf("full panel flags = %+v", o)
 	}
 	if o.Width != 280 || o.Height != 180 {
@@ -201,24 +202,16 @@ func TestInheritPreference(t *testing.T) {
 	}
 }
 
-// TestZeroClearColorMeansTheme verifies that an unset ClearColor leaves the
-// engine on the theme-driven default and that a set one is explicit.
-func TestZeroClearColorMeansTheme(t *testing.T) {
-	app, err := NewApp(AppConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	themed := app.AddWindow(WindowConfig{})
-	if engine.ExplicitClearColor(themed.Engine()) {
-		t.Error("zero ClearColor must not be explicit")
-	}
-	explicit := app.AddWindow(WindowConfig{ClearColor: style.RGB(1, 2, 3)})
-	if !engine.ExplicitClearColor(explicit.Engine()) {
-		t.Error("set ClearColor must be explicit")
-	}
-	transparent := app.AddPanel(PanelConfig{Transparent: true})
-	if engine.ExplicitClearColor(transparent.Engine()) {
-		t.Error("Transparent without ClearColor must stay theme-driven")
+func TestBackdropReachesNativeOptions(t *testing.T) {
+	for _, b := range []Backdrop{
+		BackdropOpaque, BackdropTransparent, BackdropPanel, BackdropWindow, BackdropSidebar,
+	} {
+		if got := (WindowConfig{Backdrop: b}).spec().options().Backdrop; got != b {
+			t.Errorf("window backdrop %v reached the options as %v", b, got)
+		}
+		if got := resolvePanelConfig(PanelConfig{Backdrop: b}).spec.options().Backdrop; got != b {
+			t.Errorf("panel backdrop %v reached the options as %v", b, got)
+		}
 	}
 }
 
@@ -321,10 +314,8 @@ var configLifetimes = map[string]map[string]liveField{
 		"AlwaysOnTop":           {"SetAlwaysOnTop", "AlwaysOnTop"},
 		"TitleBar":              {"SetTitleBar", "TitleBar"},
 		"Hidden":                {},
-		"ClearColor":            {},
 		"Backdrop":              {"SetBackdrop", "Backdrop"},
 		"ColorSchemePreference": {"SetColorSchemePreference", "ColorScheme"},
-		"Transparent":           {},
 		"AppMenu":               {"SetAppMenu", "AppMenu"},
 		"AppMenuConfig":         {"SetAppMenuPresentation", "AppMenu"},
 		"ContextMenu":           {"SetContextMenuPresentation", "ContextMenu"},
@@ -338,10 +329,8 @@ var configLifetimes = map[string]map[string]liveField{
 		"Width":                 {"SetSize", "Size"},
 		"Height":                {"SetSize", "Size"},
 		"AutoHeight":            {},
-		"ClearColor":            {},
 		"Backdrop":              {"SetBackdrop", "Backdrop"},
 		"ColorSchemePreference": {"SetColorSchemePreference", "ColorScheme"},
-		"Transparent":           {},
 		"StayOpenOnBlur":        {},
 		"Pinned":                {"SetPinned", "Pinned"},
 		"StartVisible":          {},

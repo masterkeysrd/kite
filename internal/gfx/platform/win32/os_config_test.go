@@ -115,31 +115,35 @@ func TestWindowStylesForOptionsTransparent(t *testing.T) {
 	}{
 		{
 			name:      "transparent normal window adds WS_EX_NOREDIRECTIONBITMAP",
-			opts:      backend.WindowOptions{Resizable: true, Transparent: true},
+			opts:      backend.WindowOptions{Resizable: true, Backdrop: theme.BackdropTransparent},
 			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "transparent frameless window adds WS_EX_NOREDIRECTIONBITMAP",
-			opts:      backend.WindowOptions{Frameless: true, Transparent: true},
+			opts:      backend.WindowOptions{Frameless: true, Backdrop: theme.BackdropTransparent},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExNoRedirectionBitmap,
 		},
 		{
 			name:      "transparent tray panel adds WS_EX_NOREDIRECTIONBITMAP",
-			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, Transparent: true},
+			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, Backdrop: theme.BackdropTransparent},
 			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoRedirectionBitmap,
 		},
 		{
-			name:      "transparent non-activating popup uses DirectComposition without WS_CAPTION",
-			opts:      backend.WindowOptions{Role: backend.WindowRolePanel, NonActivating: true, Transparent: true},
+			name: "transparent non-activating popup uses DirectComposition without WS_CAPTION",
+			opts: backend.WindowOptions{
+				Role:          backend.WindowRolePanel,
+				NonActivating: true,
+				Backdrop:      theme.BackdropTransparent,
+			},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoActivate | wsExNoRedirectionBitmap,
 		},
 		{
-			name:      "transparent + backdrop sets the flag once",
-			opts:      backend.WindowOptions{Resizable: true, Transparent: true, Backdrop: theme.BackdropWindow},
+			name:      "material backdrop adds WS_EX_NOREDIRECTIONBITMAP",
+			opts:      backend.WindowOptions{Resizable: true, Backdrop: theme.BackdropWindow},
 			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExAppWindow | wsExNoRedirectionBitmap,
 		},

@@ -281,7 +281,8 @@ func TestBackdropMaterial(t *testing.T) {
 		wantMat  int
 		wantOK   bool
 	}{
-		{"none", theme.BackdropNone, 0, false},
+		{"opaque", theme.BackdropOpaque, 0, false},
+		{"transparent", theme.BackdropTransparent, 0, false},
 		{"panel", theme.BackdropPanel, 6, true},
 		{"window", theme.BackdropWindow, 21, true},
 		{"sidebar", theme.BackdropSidebar, 7, true},
@@ -357,25 +358,19 @@ func TestWakeSkipsPostWhileAwake(t *testing.T) {
 	batch.endSleep()
 }
 
-func TestWantsMacOSTransparentSurface(t *testing.T) {
-	tests := []struct {
-		name string
-		opts backend.WindowOptions
-		want bool
-	}{
-		{"transparent unset stays opaque", backend.WindowOptions{}, false},
-		{"transparent on standard titled window", backend.WindowOptions{Transparent: true}, true},
-		{"transparent frameless", backend.WindowOptions{Transparent: true, Frameless: true}, true},
-		{"transparent panel", backend.WindowOptions{Transparent: true, Role: backend.WindowRolePanel}, true},
-		{"transparent custom titlebar", backend.WindowOptions{Transparent: true, TitleBarStyle: backend.TitleBarCustom}, true},
-		{"custom titlebar without transparent stays opaque", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom}, false},
+func TestTransparentBackdropHasNoMaterial(t *testing.T) {
+	prefs := []backend.MacOSBackdropMaterial{
+		backend.MacOSBackdropAuto,
+		backend.MacOSBackdropLiquidGlass,
+		backend.MacOSBackdropSidebar,
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := wantsMacOSTransparentSurface(tc.opts); got != tc.want {
-				t.Errorf("wantsMacOSTransparentSurface(%+v) = %v, want %v", tc.opts, got, tc.want)
+	for _, pref := range prefs {
+		for _, panel := range []bool{false, true} {
+			_, ok := resolveMacOSBackdropMaterial(pref, theme.BackdropTransparent, panel, true)
+			if ok {
+				t.Errorf("BackdropTransparent resolved a material for pref=%v panel=%v", pref, panel)
 			}
-		})
+		}
 	}
 }
 
@@ -401,7 +396,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		{
 			name:     "auto with none backdrop is unsupported",
 			pref:     backend.MacOSBackdropAuto,
-			backdrop: theme.BackdropNone,
+			backdrop: theme.BackdropOpaque,
 			wantOK:   false,
 		},
 		{
@@ -486,20 +481,20 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		{
 			name:     "none backdrop clears even with glass override",
 			pref:     backend.MacOSBackdropLiquidGlass,
-			backdrop: theme.BackdropNone,
+			backdrop: theme.BackdropOpaque,
 			glass:    true,
 			wantOK:   false,
 		},
 		{
 			name:     "none backdrop clears even with material override",
 			pref:     backend.MacOSBackdropSidebar,
-			backdrop: theme.BackdropNone,
+			backdrop: theme.BackdropOpaque,
 			wantOK:   false,
 		},
 		{
 			name:     "none backdrop clears even for glass panel",
 			pref:     backend.MacOSBackdropAuto,
-			backdrop: theme.BackdropNone,
+			backdrop: theme.BackdropOpaque,
 			isPanel:  true,
 			glass:    true,
 			wantOK:   false,

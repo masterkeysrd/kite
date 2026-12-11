@@ -5,18 +5,18 @@ package wayland
 import "github.com/masterkeysrd/kite/gfx/backend"
 
 var (
-	_ backend.IMETarget                = (*Window)(nil)
-	_ backend.AppMenuTarget            = (*Window)(nil)
-	_ backend.CapsChangeTarget         = (*Window)(nil)
-	_ backend.WindowMenuTarget         = (*Window)(nil)
-	_ backend.PanelTarget              = (*Window)(nil)
-	_ backend.FrameSyncTarget          = (*Window)(nil)
-	_ backend.ThemeTarget              = (*Window)(nil)
-	_ backend.BackdropTarget           = (*Window)(nil)
-	_ backend.TransparentSurfaceTarget = (*Window)(nil)
-	_ backend.OpacityTarget            = (*Window)(nil)
-	_ backend.TitleBarTarget           = (*Window)(nil)
-	_ backend.WindowControlsTarget     = (*Window)(nil)
+	_ backend.IMECaretSetter   = (*Window)(nil)
+	_ backend.AppMenuHoster    = (*Window)(nil)
+	_ backend.CapsChangeTarget = (*Window)(nil)
+	_ backend.WindowMenuShower = (*Window)(nil)
+	_ backend.Anchorer         = (*Window)(nil)
+	_ backend.FrameSyncTarget  = (*Window)(nil)
+	_ backend.Themer           = (*Window)(nil)
+	_ backend.Reporter         = (*Window)(nil)
+	_ backend.Backdropper      = (*Window)(nil)
+	_ backend.Fader            = (*Window)(nil)
+	_ backend.TitleBarStyler   = (*Window)(nil)
+	_ backend.Dragger          = (*Window)(nil)
 )
 
 var _ backend.CapsReporter = (*Window)(nil)
@@ -26,6 +26,7 @@ var _ backend.CapsReporter = (*Window)(nil)
 // (KDE AppMenu manager and registrar) is present.
 func (w *Window) Capabilities() backend.Caps {
 	c := backend.AssertedCaps(w)
+	c &^= backend.CapDisplay | backend.CapOverlayControls
 	if !w.HasAppMenuHost() {
 		c &^= backend.CapAppMenu
 	}

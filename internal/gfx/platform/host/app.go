@@ -14,8 +14,7 @@ import (
 // web) provides, seen through the host's per-OS adapter: an OS event loop
 // hosting trays and windows. Its windows are already wrapped, so they present.
 type platformApp interface {
-	OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error)
-	OpenTray() (tray.Tray, error)
+	CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error)
 	Wake()
 	Run() error
 	Quit()
@@ -27,7 +26,7 @@ type platformApp interface {
 type App struct {
 	win      platformApp
 	h        *Host
-	up       backend.App
+	up       backend.Backend
 	r        *renderer
 	teardown func()
 
@@ -35,10 +34,10 @@ type App struct {
 	closeErr error
 }
 
-var _ backend.App = (*App)(nil)
+var _ backend.Backend = (*App)(nil)
 
 // OpenWindow resolves opts against the host and opens the window.
-func (a *App) OpenWindow(
+func (a *App) CreateWindow(
 	opts backend.WindowOptions,
 	handler backend.Handler,
 ) (backend.Window, error) {
@@ -46,11 +45,56 @@ func (a *App) OpenWindow(
 	if err != nil {
 		return nil, err
 	}
-	return a.win.OpenWindow(prepared, handler)
+	return a.win.CreateWindow(prepared, handler)
 }
 
-// OpenTray opens a system tray item.
-func (a *App) OpenTray() (tray.Tray, error) { return a.win.OpenTray() }
+// Start opens the platform application loop and the GPU driver. It is called
+// once, before windows are created.
+func (a *App) Start(opts backend.StartOptions) error {
+	if a.h.backend == nil && a.win != nil {
+		return errors.New("gfx: app already started")
+	}
+	return a.h.start(a, opts)
+}
+
+// SupportsTray reports whether the system has a tray, as the platform reports
+// it. It is false before Start and for a platform that cannot tell.
+func (a *App) SupportsTray() bool {
+	s, ok := a.win.(interface{ SupportsTray() bool })
+	return ok && s.SupportsTray()
+}
+
+// AddTray adds an item to the system tray (an in-memory tray in a browser) and
+// applies the options that are set.
+func (a *App) AddTray(opts backend.TrayOptions) (tray.Tray, error) {
+	if a.win == nil {
+		return nil, errors.New("gfx: app is not started")
+	}
+	var t tray.Tray
+	switch app := a.win.(type) {
+	case interface{ OpenTray() (tray.Tray, error) }:
+		var err error
+		if t, err = app.OpenTray(); err != nil {
+			return nil, err
+		}
+	case backend.TrayService:
+		return app.AddTray(opts)
+	default:
+		return nil, errors.New("gfx: the backend has no system tray")
+	}
+	if opts.Icon != nil {
+		t.SetIcon(tray.Icon{Image: opts.Icon})
+	}
+	if opts.Tooltip != "" {
+		t.SetTooltip(opts.Tooltip)
+	}
+	if !opts.Menu.IsEmpty() {
+		t.SetMenu(opts.Menu)
+	}
+	return t, nil
+}
+
+var _ backend.TrayService = (*App)(nil)
 
 // UploadTextures applies the uploads to the texture pages shared by all
 // windows.

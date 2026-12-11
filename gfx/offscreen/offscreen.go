@@ -7,7 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
@@ -42,9 +41,6 @@ type Config struct {
 	// whether a native translucent backdrop is active.
 	Backdrop       gfx.Backdrop
 	BackdropActive bool
-	// ClearColor is the color frames are cleared to. The zero value means
-	// "use the theme".
-	ClearColor style.Color
 	// AppMenu is the initial application menu.
 	AppMenu menu.Menu
 	// Tray is the system tray bound to the engine.
@@ -99,7 +95,6 @@ func New(cfg Config) *gfx.Engine {
 		ColorSchemePreference: cfg.ColorSchemePreference,
 		Backdrop:              cfg.Backdrop,
 		BackdropActive:        cfg.BackdropActive,
-		ClearColor:            cfg.ClearColor,
 		AppMenu:               cfg.AppMenu.Clone(),
 		Tray:                  cfg.Tray,
 		Hidden:                cfg.Hidden,

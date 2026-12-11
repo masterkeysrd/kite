@@ -206,7 +206,7 @@ func countOpaqueFullViewportQuads(scene gfxtest.SceneSnapshot, viewport geom.Siz
 func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
-		gfxtest.WithBackdrop(gfx.BackdropNone, true),
+		gfxtest.WithBackdrop(gfx.BackdropOpaque, true),
 	)
 	env.Render(App.Props(AppProps{Store: store}))
 

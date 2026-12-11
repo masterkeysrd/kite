@@ -13,6 +13,6 @@ import (
 var ErrUnsupportedPlatform = errors.New("win32: native windowing is only supported on Windows")
 
 // OpenWindow reports an unsupported platform error on non-Windows hosts.
-func OpenWindow(backend.WindowOptions) (backend.Window, error) {
+func CreateWindow(backend.WindowOptions) (backend.Window, error) {
 	return nil, ErrUnsupportedPlatform
 }

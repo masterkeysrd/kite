@@ -180,7 +180,7 @@ win := <-fp.Opened() // *gfxtest.FakeWindow
 | `fp.AppMenuHostAbsent()` / `FakeWindow.SetAppMenuHost(bool)` | Windows that can hand their menu to the OS but start without a host; start and stop the host while the app runs, as KDE's Global Menu registrar does |
 | `fp.NoWindowManagement()` / `fp.NoWindowManagementIn(title)` | Windows that cannot be sized, maximized, minimized or focused, for every window or only those with the title |
 | `fp.NativeOpacityIn(title)` | Windows with that title apply opacity natively; the others fade client-side |
-| `FakeWindow` accessors | `Title`, `Panel`, `Frameless`, `Resizable`, `Transparent`, `Dimensions`, `Visible`, `Pinned`, `Anchor`, `AppMenu`, `Closed`; `Resize` and `RequestClose` drive the app as the OS would |
+| `FakeWindow` accessors | `Title`, `Panel`, `Frameless`, `Resizable`, `Dimensions`, `Visible`, `Pinned`, `Anchor`, `AppMenu`, `Closed`; `Resize` and `RequestClose` drive the app as the OS would |
 
 To exercise one run, use `gfx.Run` / `gfx.RunTray` with a real platform, or the helpers above with `app.Run`. An app run through `FakePlatform` never opens a real window or GPU.
 

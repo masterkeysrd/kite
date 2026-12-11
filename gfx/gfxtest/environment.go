@@ -158,7 +158,7 @@ func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
 type simulatedBackdropHost struct{}
 
 func (simulatedBackdropHost) SetBackdrop(b gfx.Backdrop) bool {
-	return b != gfx.BackdropNone
+	return b != gfx.BackdropOpaque
 }
 
 // simulatedOpacityHost simulates a native whole-window fade target
@@ -535,7 +535,7 @@ func (e *Environment) Backdrop() gfx.Backdrop {
 }
 
 // EffectiveBackdrop returns the headless engine's active [gfx.Backdrop], or
-// [gfx.BackdropNone] when inactive.
+// [gfx.BackdropOpaque] when inactive.
 func (e *Environment) EffectiveBackdrop() gfx.Backdrop {
 	return e.Engine.EffectiveBackdrop()
 }

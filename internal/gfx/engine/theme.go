@@ -4,7 +4,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/render"
 )
 
@@ -65,7 +64,7 @@ func SyncInitialTheme(e *Engine, t theme.Theme, backdropActive bool) {
 	nextEffective := e.effectiveBackdropLocked()
 	e.themeMu.Unlock()
 
-	e.syncAutoClearColor()
+	e.syncCanvas()
 
 	themeChanged := !prev.Equal(next)
 	schemeChanged := prev.Scheme != next.Scheme
@@ -90,71 +89,37 @@ func SyncInitialTheme(e *Engine, t theme.Theme, backdropActive bool) {
 	}
 }
 
-// ExplicitClearColor reports whether the engine's clear color was set
-// explicitly by the host (an author-chosen color rather than the automatic
-// backdrop-driven default).
-func ExplicitClearColor(e *Engine) bool {
-	if e == nil {
-		return false
-	}
-	e.themeMu.RLock()
-	defer e.themeMu.RUnlock()
-	return e.explicitClear
-}
-
-func defaultBackdropFallbackClearColor(scheme theme.Scheme) style.Color {
+// canvasColor returns the theme's canvas color for scheme: the color an opaque
+// window shows wherever the root element has no background.
+func canvasColor(scheme theme.Scheme) backend.Color {
 	if scheme == theme.SchemeDark {
-		return style.Hex("#0e1a1f")
+		return backend.RGBA8(0x0e, 0x1a, 0x1f, 0xff)
 	}
-	return style.Hex("#edf3f5")
+	return backend.RGBA8(0xed, 0xf3, 0xf5, 0xff)
 }
 
 func (e *Engine) effectiveBackdropLocked() theme.Backdrop {
 	if !e.backdropActive {
-		return theme.BackdropNone
+		return theme.BackdropOpaque
 	}
 	return e.backdrop
 }
 
-// SetTransparentSurface marks e's surface as per-pixel transparent (host
-// requested via gfx.WindowConfig.Transparent), so automatic clear color management keeps
-// the clear color fully transparent across theme and backdrop changes without
-// marking it as author-explicit.
-func SetTransparentSurface(e *Engine, transparent bool) {
-	if e == nil {
-		return
-	}
-	e.themeMu.Lock()
-	e.transparentSurface = transparent
-	e.themeMu.Unlock()
-	e.syncAutoClearColor()
-}
-
-func (e *Engine) syncAutoClearColor() {
-	e.themeMu.Lock()
-	explicit := e.explicitClear
-	backdrop := e.backdrop
-	active := e.backdropActive
-	transparentSurface := e.transparentSurface
+// syncCanvas gives the painter the theme canvas color of an opaque window, or
+// a transparent one when something shows through the window (any effective
+// backdrop other than [theme.BackdropOpaque]).
+func (e *Engine) syncCanvas() {
+	e.themeMu.RLock()
+	seeThrough := e.effectiveBackdropLocked() != theme.BackdropOpaque
 	scheme := e.theme.Scheme
-	autoCleared := e.autoCleared
-	if explicit || (backdrop == theme.BackdropNone && !autoCleared && !transparentSurface) {
-		e.themeMu.Unlock()
-		return
-	}
-	var c style.Color
-	if active || transparentSurface {
-		c = style.Transparent
-		e.autoCleared = true
-	} else {
-		c = defaultBackdropFallbackClearColor(scheme)
-		e.autoCleared = backdrop != theme.BackdropNone
-	}
-	e.themeMu.Unlock()
+	e.themeMu.RUnlock()
 
-	e.options.ClearColor = c
+	var c backend.Color
+	if !seeThrough {
+		c = canvasColor(scheme)
+	}
 	if e.painter != nil {
-		e.painter.SetCanvasColor(backend.RGBA8(c.R, c.G, c.B, c.A))
+		e.painter.SetCanvasColor(c)
 	}
 }
 
@@ -175,7 +140,7 @@ func (e *Engine) Backdrop() theme.Backdrop {
 }
 
 // EffectiveBackdrop returns the active native backdrop material, or
-// [theme.BackdropNone] when no native backdrop is currently active.
+// [theme.BackdropOpaque] when no native backdrop is currently active.
 func (e *Engine) EffectiveBackdrop() theme.Backdrop {
 	e.themeMu.RLock()
 	defer e.themeMu.RUnlock()
@@ -190,9 +155,20 @@ func (e *Engine) BackdropActive() bool {
 	return e.backdropActive
 }
 
+// MaterialActive reports whether a native material (Panel, Window or Sidebar)
+// is currently showing behind the surface. Chrome clears its background only
+// then: on a [theme.BackdropTransparent] surface nothing would fill it.
+func (e *Engine) MaterialActive() bool {
+	e.themeMu.RLock()
+	defer e.themeMu.RUnlock()
+	b := e.effectiveBackdropLocked()
+	return b != theme.BackdropOpaque && b != theme.BackdropTransparent
+}
+
 // SetBackdrop requests a live change to the surface's native backdrop material
-// (or [theme.BackdropNone] to return to an opaque surface), updates automatic
-// clear color and backdrop-dependent @media rules, and dispatches
+// ([theme.BackdropTransparent] for a see-through one, or [theme.BackdropOpaque]
+// to return to an opaque surface), updates the canvas and
+// backdrop-dependent @media rules, and dispatches
 // [theme.BackdropEvent] when the effective backdrop changes.
 //
 // Returns true when a native translucent backdrop is active after the change.
@@ -208,7 +184,7 @@ func (e *Engine) SetBackdrop(b theme.Backdrop) bool {
 	if host != nil {
 		active = host.SetBackdrop(b)
 	}
-	if b == theme.BackdropNone {
+	if b == theme.BackdropOpaque {
 		active = false
 	}
 
@@ -217,7 +193,7 @@ func (e *Engine) SetBackdrop(b theme.Backdrop) bool {
 	nextEffective := e.effectiveBackdropLocked()
 	e.themeMu.Unlock()
 
-	e.syncAutoClearColor()
+	e.syncCanvas()
 	if prevActive != active || prevEffective != nextEffective {
 		e.tree.InvalidateMediaStyles()
 		e.tree.MarkDirty(render.DirtyPaint)
@@ -262,9 +238,8 @@ func (e *Engine) SetColorSchemePreference(pref theme.Preference) {
 }
 
 // SetBackdropActive updates whether a native translucent backdrop is currently
-// active, adjusts the automatic clear color when no explicit ClearColor was
-// set, invalidates backdrop-dependent @media styles, and dispatches
-// [theme.BackdropEvent] when the state changes.
+// active, updates the canvas, invalidates backdrop-dependent @media styles, and
+// dispatches [theme.BackdropEvent] when the state changes.
 func (e *Engine) SetBackdropActive(active bool) {
 	e.themeMu.Lock()
 	if e.backdropActive == active {
@@ -275,7 +250,7 @@ func (e *Engine) SetBackdropActive(active bool) {
 	effective := e.effectiveBackdropLocked()
 	e.themeMu.Unlock()
 
-	e.syncAutoClearColor()
+	e.syncCanvas()
 	e.tree.InvalidateMediaStyles()
 	e.tree.MarkDirty(render.DirtyPaint)
 	e.deliver(e.doc, theme.NewBackdropEvent(active, effective))
@@ -314,7 +289,7 @@ func (e *Engine) applyTheme(next theme.Theme) {
 	schemeChanged := prev.Scheme != next.Scheme
 	transparencyChanged := prev.ReducedTransparency != next.ReducedTransparency
 	if schemeChanged || transparencyChanged {
-		e.syncAutoClearColor()
+		e.syncCanvas()
 		e.tree.InvalidateMediaStyles()
 		if schemeChanged {
 			e.deliver(e.doc, event.NewColorSchemeEvent(next.Scheme))

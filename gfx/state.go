@@ -77,7 +77,7 @@ type WindowState struct {
 	// Opacity is the whole-window opacity in [0, 1].
 	Opacity float32
 	// Backdrop is the native backdrop material in effect, after fallback;
-	// BackdropNone means the surface is opaque.
+	// BackdropOpaque means the surface is opaque.
 	Backdrop Backdrop
 	// ColorScheme is the effective light or dark appearance.
 	ColorScheme ColorScheme

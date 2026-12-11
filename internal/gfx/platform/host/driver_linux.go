@@ -75,7 +75,7 @@ func (d *vulkanDriver) openSurface(win backend.Window) (gpu.Surface, error) {
 	if err != nil {
 		return nil, err
 	}
-	transparent := WindowTransparentSurface(win)
+	transparent := WindowHasAlpha(win)
 	switch s := ns.(type) {
 	case handle.Wayland:
 		drv, err := d.driverFor(func(o ...vulkan.Option) (*vulkan.Driver, error) {

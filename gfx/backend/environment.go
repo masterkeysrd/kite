@@ -2,8 +2,9 @@ package backend
 
 // Environment is a snapshot of every process environment variable the GFX
 // stack consults, captured once by host.CaptureEnvironment. Backends receive
-// it through [WindowOptions.Env] and [AppOptions.Env] instead of reading the
-// process environment, so tests can supply a literal value.
+// it through [WindowOptions.Env] (and the host, when it builds the backend)
+// instead of reading the process environment, so tests can supply a literal
+// value.
 //
 // The KITE_* fields are diagnostic overrides; the remaining fields are
 // operating-system detection inputs, not configuration.

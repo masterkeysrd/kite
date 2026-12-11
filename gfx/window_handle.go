@@ -29,8 +29,8 @@ type WindowHandle struct {
 func (w *WindowHandle) Show() {
 	w.post(func() {
 		w.eng.SetVisible(true)
-		if pt, ok := w.panelTarget("Visible"); ok {
-			pt.Show()
+		if win := w.nativeWindow(); win != nil {
+			win.Show()
 		}
 	})
 }
@@ -38,24 +38,11 @@ func (w *WindowHandle) Show() {
 // Hide hides the window without destroying it.
 func (w *WindowHandle) Hide() {
 	w.post(func() {
-		if pt, ok := w.panelTarget("Visible"); ok {
-			pt.Hide()
+		if win := w.nativeWindow(); win != nil {
+			win.Hide()
 		}
 		w.eng.SetVisible(false)
 	})
-}
-
-func (w *WindowHandle) panelTarget(field string) (backend.PanelTarget, bool) {
-	win := w.nativeWindow()
-	if win == nil {
-		return nil, false
-	}
-	pt, ok := win.(backend.PanelTarget)
-	if !ok || pt == nil {
-		w.warn(field, "showing and hiding is not supported by this backend")
-		return nil, false
-	}
-	return pt, true
 }
 
 // SetTitle changes the window title.
@@ -373,7 +360,7 @@ func (s *surface) warnAppMenuFallback() {
 
 func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
 	caps := backend.CapsOf(win)
-	appMenuTarget, isAppMenuTarget := win.(backend.AppMenuTarget)
+	appMenuTarget, isAppMenuTarget := win.(backend.AppMenuHoster)
 	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
 	if !hasAppMenuHost {
 		caps &^= backend.CapAppMenu
@@ -392,13 +379,13 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
 		h.OnAppMenuSlots = wiring.syncAppMenu
 		h.OnContextMenu = nil
 		h.ResolveContextMenu = wiring.resolveContext
-		if cm, ok := win.(backend.ContextMenuTarget); ok {
+		if cm, ok := win.(backend.ContextMenuShower); ok {
 			h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
 				return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
 			}
 		}
 		h.OnWindowMenu = nil
-		if wm, ok := win.(backend.WindowMenuTarget); ok {
+		if wm, ok := win.(backend.WindowMenuShower); ok {
 			h.OnWindowMenu = wm.ShowWindowMenu
 		}
 	})
@@ -425,7 +412,7 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
 // menu the OS now hosts is handed over; one it stopped hosting is cleared
 // from the OS menu bar and stays in the window.
 func refreshAppMenuHost(win backend.Window, eng *Engine, wiring menuWiring) {
-	target, ok := win.(backend.AppMenuTarget)
+	target, ok := win.(backend.AppMenuHoster)
 	if !ok || eng.IsClosed() {
 		return
 	}
@@ -477,11 +464,11 @@ func wrapMenuItems(eng *Engine, items []menu.Item) {
 }
 
 // wireWindowControlsTargets binds e's internal window-control host to win's
-// native [backend.WindowControlsTarget] (drag, resize, minimize, maximize,
-// close, safe insets), publishes the capabilities of the titlebar, and
-// resolves the titlebar through resolveTitleBar. When onCloseReq is non-nil,
-// the close control honors it: the window only receives
-// [backend.WindowControlsTarget.Close] when onCloseReq returns true
+// native [backend.Dragger], [backend.Maximizer] and [backend.Reporter] (drag,
+// resize, minimize, maximize, close, safe insets), publishes the capabilities
+// of the titlebar, and resolves the titlebar through resolveTitleBar. When
+// onCloseReq is non-nil, the close control honors it: the window only receives
+// [backend.Window.Close] when onCloseReq returns true
 // (mirroring OnCloseRequested semantics, e.g. [CloseHide]).
 func wireWindowControlsTargets(
 	win backend.Window,
@@ -493,42 +480,50 @@ func wireWindowControlsTargets(
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 		h.OnTitleBarSlots = resolveTitleBar
 		h.OnSetControlRegions = nil
-		if rt, ok := win.(backend.ControlRegionsTarget); ok {
+		if rt, ok := win.(backend.ControlRegionSetter); ok {
 			h.OnSetControlRegions = rt.SetControlRegions
 		}
 	})
-	ctrl, ok := win.(backend.WindowControlsTarget)
+	drag, ok := win.(backend.Dragger)
 	if !ok {
 		resolveTitleBar()
 		return
 	}
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
-		h.OnStartDrag = ctrl.StartDrag
+		h.OnStartDrag = drag.StartDrag
 		h.OnStartResize = func(edge uint8) {
-			ctrl.StartResize(backend.ResizeEdge(edge))
+			drag.StartResize(backend.ResizeEdge(edge))
 		}
-		h.OnMinimize = ctrl.Minimize
-		h.OnToggleMaximize = func() {
-			ctrl.ToggleMaximize()
-			if engine.RefreshWindowControls(eng) {
-				engine.NotifyStateChange(eng)
+		if mx, ok := win.(backend.Maximizer); ok {
+			h.OnMinimize = mx.Minimize
+			h.OnToggleMaximize = func() {
+				if mx.Maximized() {
+					mx.Restore()
+				} else {
+					mx.Maximize()
+				}
+				if engine.RefreshWindowControls(eng) {
+					engine.NotifyStateChange(eng)
+				}
 			}
+			h.OnMaximized = mx.Maximized
 		}
 		h.OnClose = func() {
 			if onCloseReq == nil || onCloseReq() {
-				ctrl.Close()
+				win.Close()
 			}
 		}
-		h.OnMaximized = ctrl.Maximized
-		h.OnSafeInset = ctrl.SafeInset
-		h.ControlsOnLeft = ctrl.ControlsOnLeft()
+		if rp, ok := win.(backend.Reporter); ok {
+			h.OnSafeInset = rp.SafeInset
+			h.ControlsOnLeft = rp.ControlsOnLeft()
+		}
 	})
-	if wm, ok := win.(backend.WindowMenuTarget); ok {
+	if wm, ok := win.(backend.WindowMenuShower); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 			h.OnShowWindowMenu = wm.ShowWindowMenu
 		})
 	}
-	if tb, ok := win.(backend.TitleBarTarget); ok {
+	if tb, ok := win.(backend.TitleBarStyler); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 			h.OnSetTitleBarStyle = func(s uint8) bool {
 				return tb.SetTitleBarStyle(backend.TitleBarStyle(s))
@@ -543,7 +538,7 @@ func wireWindowControlsTargets(
 // wireTitleBarCaps drops the overlay-controls capability from windows that
 // implement it but have no native controls to keep, such as frameless ones.
 func wireTitleBarCaps(win backend.Window, eng *Engine) {
-	oc, ok := win.(backend.OverlayControlsTarget)
+	oc, ok := win.(backend.Reporter)
 	if !ok || oc.HasOverlayControls() {
 		return
 	}
@@ -570,65 +565,61 @@ func clearWindowControlsTargets(eng *Engine) {
 	})
 }
 
-func windowTransparentSurface(win backend.Window) bool {
-	return host.WindowTransparentSurface(win)
-}
-
 type transparentSurface interface {
 	SetTransparent(transparent bool)
 	SupportsTransparent() bool
 }
 
 type surfaceBackdropHost struct {
-	win         backend.Window
-	target      backend.BackdropTarget
-	surface     transparentSurface
-	transparent bool
+	win     backend.Window
+	target  backend.Backdropper
+	surface transparentSurface
 }
 
 func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
-	if b != theme.BackdropNone && h.surface != nil && !h.surface.SupportsTransparent() {
-		_ = h.target.SetBackdrop(theme.BackdropNone)
+	if b != theme.BackdropOpaque && h.surface != nil && !h.surface.SupportsTransparent() {
+		_ = h.target.SetBackdrop(theme.BackdropOpaque)
 		h.surface.SetTransparent(false)
 		return false
 	}
 	active := h.target.SetBackdrop(b)
 	if h.surface != nil {
-		h.surface.SetTransparent((active || windowTransparentSurface(h.win) || h.transparent) && h.surface.SupportsTransparent())
+		h.surface.SetTransparent(host.WindowHasAlpha(h.win) && h.surface.SupportsTransparent())
 	}
 	return active
 }
 
-func syncWindowTheme(win backend.Window, eng *Engine, transparent bool) {
+func syncWindowTheme(win backend.Window, eng *Engine) {
 	var t Theme
-	if tt, ok := win.(backend.ThemeTarget); ok {
-		t = tt.Theme()
-		engine.ConfigureThemeHost(eng, tt)
+	if rp, ok := win.(backend.Reporter); ok {
+		t = rp.Theme()
+		if th, ok := win.(backend.Themer); ok {
+			engine.ConfigureThemeHost(eng, th)
+		}
 	} else {
 		t = Theme{SystemScheme: win.ColorScheme()}.Normalized()
 	}
 	ts, _ := win.(transparentSurface)
-	wantTransparent := windowTransparentSurface(win) || transparent
 	backdropActive := false
-	if bt, ok := win.(backend.BackdropTarget); ok {
+	if bt, ok := win.(backend.Backdropper); ok {
 		backdropActive = bt.BackdropActive()
-		wantTransparent = wantTransparent || backdropActive
-		if wantTransparent && ts != nil && !ts.SupportsTransparent() {
+		wantAlpha := backdropActive || host.WindowHasAlpha(win)
+		if wantAlpha && ts != nil && !ts.SupportsTransparent() {
 			if backdropActive {
-				_ = bt.SetBackdrop(theme.BackdropNone)
+				_ = bt.SetBackdrop(theme.BackdropOpaque)
 				backdropActive = false
 			}
 			ts.SetTransparent(false)
 		} else if ts != nil {
-			ts.SetTransparent(wantTransparent)
+			ts.SetTransparent(wantAlpha)
 		}
 		if ts != nil {
-			engine.ConfigureBackdropHost(eng, surfaceBackdropHost{win: win, target: bt, surface: ts, transparent: transparent})
+			engine.ConfigureBackdropHost(eng, surfaceBackdropHost{win: win, target: bt, surface: ts})
 		} else {
 			engine.ConfigureBackdropHost(eng, bt)
 		}
 	} else if ts != nil {
-		ts.SetTransparent(wantTransparent && ts.SupportsTransparent())
+		ts.SetTransparent(host.WindowHasAlpha(win) && ts.SupportsTransparent())
 	}
 	if ts != nil {
 		eng.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
@@ -638,10 +629,9 @@ func syncWindowTheme(win backend.Window, eng *Engine, transparent bool) {
 					eng.SetBackdropActive(false)
 					return
 				}
-				ts.SetTransparent((be.Active || windowTransparentSurface(win) || transparent) && ts.SupportsTransparent())
+				ts.SetTransparent((be.Active || host.WindowHasAlpha(win)) && ts.SupportsTransparent())
 			}
 		})
 	}
-	engine.SetTransparentSurface(eng, transparent)
 	engine.SyncInitialTheme(eng, t, backdropActive)
 }

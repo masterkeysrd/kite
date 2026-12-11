@@ -8,7 +8,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/gfx/style"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
@@ -96,7 +95,7 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 	}
 }
 
-func TestEngineBackdropAutoClearColor(t *testing.T) {
+func TestEngineBackdropDrivesCanvas(t *testing.T) {
 	rec := &gputest.Recorder{}
 	e := New(Options{
 		Width:          320,
@@ -120,24 +119,22 @@ func TestEngineBackdropAutoClearColor(t *testing.T) {
 		t.Fatal("expected BackdropActive() == true")
 	}
 	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
-		t.Fatalf("active backdrop clearColor = %+v, want transparent", got)
+		t.Fatalf("active backdrop canvas = %+v, want transparent", got)
 	}
 
-	// Deactivating backdrop switches auto clearColor to opaque dark fallback.
+	// Deactivating the backdrop switches the canvas to the opaque theme color.
 	e.SetBackdropActive(false)
 	if got := e.painter.CanvasColor(); got.A != 1 {
-		t.Fatalf("inactive backdrop clearColor alpha = %v, want 1", got.A)
+		t.Fatalf("inactive backdrop canvas alpha = %v, want 1", got.A)
 	}
 	if len(backdropEvents) != 1 || backdropEvents[0] {
 		t.Fatalf("backdropEvents = %v, want [false]", backdropEvents)
 	}
 
-	// Explicit SetClearColor disables automatic switching.
-	e.SetClearColor(style.RGBA(12, 34, 56, 200))
+	// Reactivating the backdrop makes the canvas transparent again.
 	e.SetBackdropActive(true)
-	want := backend.RGBA8(12, 34, 56, 200)
-	if got := e.painter.CanvasColor(); got != want {
-		t.Fatalf("explicit clearColor overwritten: got %+v, want %+v", got, want)
+	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
+		t.Fatalf("canvas after reactivating the backdrop = %+v, want transparent", got)
 	}
 }
 
@@ -188,7 +185,7 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 		t.Fatalf("gotBackdrops = %v, want [true]", gotBackdrops)
 	}
 	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
-		t.Fatalf("ClearColor after SyncInitialTheme(backdrop=true) = %+v, want transparent", got)
+		t.Fatalf("canvas after SyncInitialTheme(backdrop=true) = %+v, want transparent", got)
 	}
 
 	// Calling SyncInitialTheme again with identical values does not emit duplicate events.
@@ -208,10 +205,10 @@ type stubBackdropHost struct {
 
 func (h *stubBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 	h.calls = append(h.calls, b)
-	return h.supported && b != theme.BackdropNone
+	return h.supported && b != theme.BackdropOpaque
 }
 
-func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
+func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
 	rec := &gputest.Recorder{}
 	e := New(Options{
 		Width:       320,
@@ -232,8 +229,8 @@ func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
 		}
 	})
 
-	if e.EffectiveBackdrop() != theme.BackdropNone || e.MediaContext().Backdrop != theme.BackdropNone {
-		t.Fatalf("initial EffectiveBackdrop = %v, want none", e.EffectiveBackdrop())
+	if e.EffectiveBackdrop() != theme.BackdropOpaque || e.MediaContext().Backdrop != theme.BackdropOpaque {
+		t.Fatalf("initial EffectiveBackdrop = %v, want opaque", e.EffectiveBackdrop())
 	}
 
 	if !e.SetBackdrop(theme.BackdropWindow) {
@@ -243,7 +240,7 @@ func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
 		t.Fatalf("after BackdropWindow: pref=%v eff=%v ctx=%v", e.Backdrop(), e.EffectiveBackdrop(), e.MediaContext().Backdrop)
 	}
 	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
-		t.Fatalf("ClearColor under BackdropWindow = %+v, want transparent", got)
+		t.Fatalf("canvas under BackdropWindow = %+v, want transparent", got)
 	}
 
 	// Switch material in place (Window -> Sidebar) dispatches BackdropEvent with BackdropSidebar.
@@ -254,18 +251,46 @@ func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
 		t.Fatalf("after BackdropSidebar: eff=%v ctx=%v", e.EffectiveBackdrop(), e.MediaContext().Backdrop)
 	}
 
-	// Disabling backdrop restores opaque ClearColor.
-	if e.SetBackdrop(theme.BackdropNone) {
-		t.Fatal("SetBackdrop(BackdropNone) returned true")
+	// Disabling the backdrop restores the opaque theme canvas.
+	if e.SetBackdrop(theme.BackdropOpaque) {
+		t.Fatal("SetBackdrop(BackdropOpaque) returned true")
 	}
-	if e.EffectiveBackdrop() != theme.BackdropNone || e.BackdropActive() {
-		t.Fatalf("after BackdropNone: eff=%v active=%v", e.EffectiveBackdrop(), e.BackdropActive())
+	if e.EffectiveBackdrop() != theme.BackdropOpaque || e.BackdropActive() {
+		t.Fatalf("after BackdropOpaque: eff=%v active=%v", e.EffectiveBackdrop(), e.BackdropActive())
 	}
 	if got := e.painter.CanvasColor(); got.A != 1 {
-		t.Fatalf("ClearColor after disabling backdrop has alpha %v, want 1", got.A)
+		t.Fatalf("canvas after disabling backdrop has alpha %v, want 1", got.A)
 	}
 
-	if len(events) != 3 || events[0] != theme.BackdropWindow || events[1] != theme.BackdropSidebar || events[2] != theme.BackdropNone {
-		t.Fatalf("events = %v, want [window sidebar none]", events)
+	if len(events) != 3 || events[0] != theme.BackdropWindow || events[1] != theme.BackdropSidebar || events[2] != theme.BackdropOpaque {
+		t.Fatalf("events = %v, want [window sidebar opaque]", events)
+	}
+}
+
+// TestEngineMaterialActive checks that only an active material counts: a
+// see-through window without one is active but has no material behind it.
+func TestEngineMaterialActive(t *testing.T) {
+	tests := []struct {
+		backdrop theme.Backdrop
+		active   bool
+		want     bool
+	}{
+		{theme.BackdropOpaque, false, false},
+		{theme.BackdropTransparent, true, false},
+		{theme.BackdropPanel, true, true},
+		{theme.BackdropWindow, true, true},
+		{theme.BackdropSidebar, true, true},
+		{theme.BackdropWindow, false, false},
+	}
+	for _, tc := range tests {
+		e := New(Options{
+			Width: 100, Height: 100, ScaleFactor: 1,
+			Backdrop: tc.backdrop, BackdropActive: tc.active,
+		})
+		if got := e.MaterialActive(); got != tc.want {
+			t.Errorf("MaterialActive(%v, active=%v) = %v, want %v",
+				tc.backdrop, tc.active, got, tc.want)
+		}
+		e.Close()
 	}
 }

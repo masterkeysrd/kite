@@ -45,7 +45,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Windows Snap Layouts on drawn controls | — | `CapHitTestRegions`: a bound maximize control reports `HTMAXBUTTON` from Win32 `WM_NCHITTEST` (minimize `HTMINBUTTON`, close `HTCLOSE`), so hovering it shows the Snap flyout. Other backends ignore the published regions |
 | Native controls under an overlaid titlebar | — | `CapOverlayControls`: macOS keeps the traffic lights; elsewhere `Controls` resolves to Managed |
 | Window state | — | `WindowState` snapshot: `State()` / `Config()` / `OnStateChange` on every window and panel handle, `gfx.WindowOf`, `gfx.UseWindowState`; position, monitor, minimized and fullscreen are not reported yet ([Window handles and state](../gfx/services.md#window-handles-and-state)) |
-| Window transparency & opacity | — | Opt-in per-pixel `Transparent` surfaces, whole-window `SetOpacity` / `WindowState.Opacity` (native where supported, client-side root layer fallback), `Theme.ReducedTransparency` + `style.Q().ReducedTransparency()`, typed per-OS overrides (`MacOS`/`Windows`/`Linux` config fields) ([Services](../gfx/services.md)) |
+| Window transparency & opacity | — | `BackdropTransparent` (see-through without a material; the root background spreads over the canvas, the theme canvas color shows only on opaque windows), whole-window `SetOpacity` / `WindowState.Opacity` (native where supported, client-side root layer fallback), `Theme.ReducedTransparency` + `style.Q().ReducedTransparency()`, typed per-OS overrides (`MacOS`/`Windows`/`Linux` config fields) ([Services](../gfx/services.md)) |
 | Browser build | `backend/wasm` canvas | `gfx.Run` / `gfx.App` on `GOOS=js GOARCH=wasm` (WebGL2; trays are in-memory) |
 | Headless testing | `term/termtest` ([Testing](../term/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
@@ -57,7 +57,7 @@ A dash means the port does not offer the feature today.
 
 ### GFX backend capabilities
 
-Platforms do windowing only: a native GFX window never touches a GPU package, and exposes its drawing target as a native surface kind. The backend app pairs the platform with the GPU driver (Metal or Vulkan on macOS, Vulkan on Wayland and X11, Direct3D 11 on Windows, WebGL2 in the browser), and wraps every window so it draws through `Window.BeginFrame` and `Window.EndFrame` into a pooled `backend.Surface`. `BeginFrame` returns nil when the window must not draw now; the swapchain is created on the first frame, sized from the frame's viewport and scale, and freed in `Close`. Texture updates go through `backend.App.UploadTextures`. The Linux and browser drivers are created with the first swapchain, because no display or canvas exists before the first window, so earlier uploads are queued until then.
+Platforms do windowing only: a native GFX window never touches a GPU package, and exposes its drawing target as a native surface kind. The backend app pairs the platform with the GPU driver (Metal or Vulkan on macOS, Vulkan on Wayland and X11, Direct3D 11 on Windows, WebGL2 in the browser), and wraps every window so it draws through `Window.BeginFrame` and `Window.EndFrame` into a pooled `backend.Surface`. `BeginFrame` returns nil when the window must not draw now; the swapchain is created on the first frame, sized from the frame's viewport and scale, and freed in `Close`. Texture updates go through `backend.Backend.UploadTextures`. The Linux and browser drivers are created with the first swapchain, because no display or canvas exists before the first window, so earlier uploads are queued until then.
 
 Each native GFX window reports the optional features it implements as a `backend.Caps` set (`backend.CapsOf`). Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only while a KDE global menu host is active, and `SetOpacity` falls back to a client-side root layer where the OS cannot apply it. The set can change while the window is open. When the KDE Global Menu registrar starts or stops, the window reads its capabilities again, resolves the application menu presentation again and reports one `ChangedAppMenu` state change; the menu moves to or from the OS menu bar without an app restart.
 
@@ -72,8 +72,7 @@ Each native GFX window reports the optional features it implements as a `backend
 | Compositor frame sync | — | — | Yes | — | — |
 | Child popup windows | — | — | Yes | — | — |
 | OS theme and color scheme | Yes | Yes | Yes | Yes | Yes |
-| Translucent backdrop | Yes | Yes | Yes | Yes | Yes |
-| Transparent surface | Yes | Yes | Yes | Yes | Yes |
+| Backdrop (`BackdropTransparent` and materials) | Yes | Yes | Yes | `BackdropTransparent` with an ARGB visual | `BackdropTransparent` when created with it |
 | Whole-window opacity | Yes | Yes | Yes | Yes | Yes |
 | Runtime titlebar style | Yes | Yes | Yes | Yes | — |
 | Window controls (drag, resize, min/max) | Yes | Yes | Yes | Yes | — |

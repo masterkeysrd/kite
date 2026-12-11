@@ -61,8 +61,11 @@ func (p Preference) Resolve(system Scheme) Scheme {
 type Backdrop uint8
 
 const (
-	// BackdropNone uses a standard opaque window surface.
-	BackdropNone Backdrop = iota
+	// BackdropOpaque uses a standard opaque window surface.
+	BackdropOpaque Backdrop = iota
+	// BackdropTransparent requests a see-through window without a material:
+	// the desktop shows unfiltered wherever content paints nothing.
+	BackdropTransparent
 	// BackdropPanel requests a popover/utility panel translucent backdrop
 	// (macOS 26+ NSGlassEffectView Regular / macOS < 26 Popover vibrancy,
 	// Windows 11 Desktop Acrylic, Wayland ext-background-effect-v1 / KDE blur).
@@ -86,8 +89,10 @@ func (b Backdrop) String() string {
 		return "window"
 	case BackdropSidebar:
 		return "sidebar"
+	case BackdropTransparent:
+		return "transparent"
 	default:
-		return "none"
+		return "opaque"
 	}
 }
 
@@ -189,7 +194,7 @@ var _ event.InternalEvent = (*BackdropEvent)(nil)
 
 // NewBackdropEvent constructs a [BackdropEvent] reporting active and the
 // optional effective backdrop material. When active is false, Backdrop is
-// always [BackdropNone].
+// always [BackdropOpaque].
 func NewBackdropEvent(active bool, backdrop ...Backdrop) *BackdropEvent {
 	var b Backdrop
 	if active && len(backdrop) > 0 {

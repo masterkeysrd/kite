@@ -16,11 +16,11 @@ type win32App struct {
 	r *renderer
 }
 
-func (a *win32App) OpenWindow(
+func (a *win32App) CreateWindow(
 	opts backend.WindowOptions,
 	handler backend.Handler,
 ) (backend.Window, error) {
-	pw, err := a.App.OpenWindow(opts, handler)
+	pw, err := a.App.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -44,8 +44,8 @@ func (w *win32Window) Close() {
 	w.Window.Close()
 }
 
-func openApp(opts backend.AppOptions, r *renderer) (platformApp, error) {
-	app, err := win32.OpenApp(opts)
+func openApp(opts appOptions, r *renderer) (platformApp, error) {
+	app, err := win32.OpenApp(opts.StartOptions)
 	if err != nil {
 		return nil, err
 	}

@@ -203,7 +203,7 @@ type mockScreenCoordsWindow struct {
 	shownAt      []geom.Point
 }
 
-var _ backend.ScreenCoordsTarget = (*mockScreenCoordsWindow)(nil)
+var _ backend.ScreenMapper = (*mockScreenCoordsWindow)(nil)
 
 func (w *mockScreenCoordsWindow) ClientToScreen(x, y float32) (geom.Point, bool) {
 	return geom.Point{X: w.screenOrigin.X + x, Y: w.screenOrigin.Y + y}, true
@@ -216,8 +216,8 @@ func (w *mockScreenCoordsWindow) ShowAtScreen(pos geom.Point) {
 	w.Show()
 }
 
-func (a *mockScreenCoordsApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	raw, err := a.mockPlatformApp.OpenWindow(opts, handler)
+func (a *mockScreenCoordsApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+	raw, err := a.mockPlatformApp.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -240,8 +240,8 @@ type nonActivatingScreenWindow struct {
 func (w *nonActivatingScreenWindow) ShowContextMenu(m menu.Menu, x, y float32) bool { return false }
 func (w *nonActivatingScreenWindow) ShowWindowMenu(x, y float32) bool               { return false }
 
-func (a *nonActivatingScreenApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	raw, err := a.mockPlatformApp.OpenWindow(opts, handler)
+func (a *nonActivatingScreenApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+	raw, err := a.mockPlatformApp.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -565,10 +565,11 @@ type mockWaylandWindow struct {
 // matching real Wayland windows.
 var (
 	_ backend.Window           = (*mockWaylandWindow)(nil)
-	_ backend.PanelTarget      = (*mockWaylandWindow)(nil)
+	_ backend.Anchorer         = (*mockWaylandWindow)(nil)
 	_ backend.ChildPopupTarget = (*mockWaylandWindow)(nil)
 )
 
+func (w *mockWaylandWindow) ID() backend.WindowID              { return w.base.ID() }
 func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.Size() }
 func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle(t) }
 func (w *mockWaylandWindow) SetCursor(c backend.Cursor)        { w.base.SetCursor(c) }
@@ -595,6 +596,7 @@ func (w *mockWaylandWindow) Close() {
 
 func (w *mockWaylandWindow) OpenChildPopup(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
 	base := &mockPlatformWindow{
+		id:      backend.NewWindowID(),
 		opts:    opts,
 		handler: handler,
 		width:   opts.Width,
@@ -636,9 +638,9 @@ type mockWaylandPopup struct {
 }
 
 var (
-	_ backend.Window           = (*mockWaylandPopup)(nil)
-	_ backend.PanelTarget      = (*mockWaylandPopup)(nil)
-	_ backend.ChildPopupWindow = (*mockWaylandPopup)(nil)
+	_ backend.Window      = (*mockWaylandPopup)(nil)
+	_ backend.Anchorer    = (*mockWaylandPopup)(nil)
+	_ backend.PopupPlacer = (*mockWaylandPopup)(nil)
 )
 
 func (p *mockWaylandPopup) ShowRelativeToParent(parent backend.Window, anchor geom.Rect, width, height float32, grab bool) bool {
@@ -672,8 +674,8 @@ type mockWaylandApp struct {
 	mainWin      *mockWaylandWindow
 }
 
-func (a *mockWaylandApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	w, err := a.mockPlatformApp.OpenWindow(opts, handler)
+func (a *mockWaylandApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+	w, err := a.mockPlatformApp.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -899,8 +901,8 @@ func (a *trackingPlatformApp) UploadTextures(uploads []backend.TextureUpload) er
 	return nil
 }
 
-func (a *trackingPlatformApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	raw, err := a.nonActivatingScreenApp.OpenWindow(opts, handler)
+func (a *trackingPlatformApp) CreateWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+	raw, err := a.nonActivatingScreenApp.CreateWindow(opts, handler)
 	if err != nil {
 		return nil, err
 	}

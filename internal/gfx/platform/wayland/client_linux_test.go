@@ -76,7 +76,7 @@ func TestLibdecorActivation(t *testing.T) {
 		t.Skip("no WAYLAND_DISPLAY available")
 	}
 
-	win, err := OpenWindow(backend.WindowOptions{
+	win, err := CreateWindow(backend.WindowOptions{
 		Title:     "libdecor-smoke",
 		Width:     320,
 		Height:    200,
@@ -116,6 +116,7 @@ func TestLibdecorActivation(t *testing.T) {
 	w.SetTitle("libdecor-updated")
 
 	var frames int
+	w.Show()
 	time.AfterFunc(40*time.Millisecond, w.Close)
 	if err := w.Run(backend.Handler{
 		OnFrame: func() { frames++ },
@@ -129,7 +130,7 @@ func TestLibdecorActivation(t *testing.T) {
 	}
 
 	// Frameless windows must bypass libdecor and use raw xdg-shell.
-	framelessWin, err := OpenWindow(backend.WindowOptions{
+	framelessWin, err := CreateWindow(backend.WindowOptions{
 		Title:     "frameless-smoke",
 		Width:     240,
 		Height:    160,
@@ -156,7 +157,7 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 	}
 	// Point libdecor at an empty plugin directory so libdecor-0 loads its built-in dummy
 	// plugin (same behavior as Ubuntu when libdecor-0-plugin-1-gtk/cairo is absent).
-	win, err := OpenWindow(backend.WindowOptions{
+	win, err := CreateWindow(backend.WindowOptions{
 		Title:     "dummy-fallback-smoke",
 		Width:     320,
 		Height:    200,
@@ -186,6 +187,7 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 	}
 
 	var frames int
+	w.Show()
 	time.AfterFunc(40*time.Millisecond, w.Close)
 	if err := w.Run(backend.Handler{
 		OnFrame: func() { frames++ },
@@ -202,7 +204,7 @@ func TestBuiltinCSDActivation(t *testing.T) {
 		t.Skip("no WAYLAND_DISPLAY available")
 	}
 
-	win, err := OpenWindow(backend.WindowOptions{
+	win, err := CreateWindow(backend.WindowOptions{
 		Title:     "builtin-csd-smoke",
 		Width:     320,
 		Height:    200,
@@ -239,6 +241,14 @@ func TestBuiltinCSDActivation(t *testing.T) {
 		w.Close()
 		t.Fatalf("expected positive configured size, got (%v, %v)", lw, lh)
 	}
+	if w.Visible() {
+		w.Close()
+		t.Fatal("CreateWindow must leave the window hidden until Show")
+	}
+	if !w.Capabilities().Has(backend.CapFullscreen) {
+		w.Close()
+		t.Fatal("a hidden toplevel must already report CapFullscreen")
+	}
 
 	w.SetTitle("Updated")
 	if w.csd.title != "Updated" {
@@ -247,6 +257,7 @@ func TestBuiltinCSDActivation(t *testing.T) {
 	}
 
 	var frames int
+	w.Show()
 	time.AfterFunc(40*time.Millisecond, w.Close)
 	if err := w.Run(backend.Handler{
 		OnFrame: func() { frames++ },
@@ -285,17 +296,17 @@ func TestWindowThemeAndBackdropFallback(t *testing.T) {
 		t.Fatalf("after PreferenceSystem: %+v", got)
 	}
 
-	if w.BackdropActive() || w.TransparentSurface() {
-		t.Fatal("expected backdrop/transparent false initially")
+	if w.BackdropActive() || w.NeedsAlphaSurface() {
+		t.Fatal("expected backdrop/alpha false initially")
 	}
 	if w.SetBackdrop(theme.BackdropWindow) {
 		t.Fatal("expected SetBackdrop to return false without blurManager")
 	}
-	if w.BackdropActive() || w.TransparentSurface() {
-		t.Fatal("expected backdrop/transparent to stay false without blurManager")
+	if w.BackdropActive() || w.NeedsAlphaSurface() {
+		t.Fatal("expected backdrop/alpha to stay false without blurManager")
 	}
-	if w.SetBackdrop(theme.BackdropNone) {
-		t.Fatal("expected SetBackdrop(BackdropNone) to return false")
+	if w.SetBackdrop(theme.BackdropOpaque) {
+		t.Fatal("expected SetBackdrop(BackdropOpaque) to return false")
 	}
 
 	// ext-background-effect-v1 with capability=0 (blur disabled) must stay inactive.
@@ -335,41 +346,45 @@ func TestBlurRegionRects(t *testing.T) {
 	}
 }
 
-func TestTransparentSurfaceFlags(t *testing.T) {
+func TestNeedsAlphaSurface(t *testing.T) {
 	base := func() *Window {
 		return &Window{ownsDisplay: true}
 	}
 
 	w := base()
-	if w.TransparentSurface() {
-		t.Error("default window must not request a transparent surface")
+	if w.NeedsAlphaSurface() {
+		t.Error("default window must not request an alpha surface")
 	}
 	w.transparent = true
-	if !w.TransparentSurface() {
-		t.Error("transparent option must request a transparent surface")
+	if !w.NeedsAlphaSurface() {
+		t.Error("BackdropTransparent must request an alpha surface")
 	}
 
 	w = base()
 	w.transparency = 0.5
-	if !w.TransparentSurface() {
-		t.Error("partial transparency must request a transparent surface")
+	if !w.NeedsAlphaSurface() {
+		t.Error("partial transparency must request an alpha surface")
 	}
 
 	w = base()
 	w.titleBarStyle = backend.TitleBarCustom
-	if !w.TransparentSurface() {
-		t.Error("custom titlebar must request a transparent surface")
-	}
-
-	w = base()
-	w.backdropActive = true
-	if !w.TransparentSurface() {
-		t.Error("active backdrop must request a transparent surface")
+	if !w.NeedsAlphaSurface() {
+		t.Error("custom titlebar must request an alpha surface")
 	}
 
 	w = &Window{ownsDisplay: false, role: backend.WindowRolePanel}
-	if !w.TransparentSurface() {
-		t.Error("child panel popups must request a transparent surface")
+	if !w.NeedsAlphaSurface() {
+		t.Error("child panel popups must request an alpha surface")
+	}
+}
+
+func TestTransparentBackdropNeedsNoBlur(t *testing.T) {
+	w := &Window{linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropNone}}
+	if w.SetBackdrop(theme.BackdropTransparent) {
+		t.Error("a window without a surface cannot be see-through yet")
+	}
+	if w.backdrop != theme.BackdropTransparent {
+		t.Errorf("stored backdrop = %v, want transparent even when blur is suppressed", w.backdrop)
 	}
 }
 
@@ -391,8 +406,8 @@ func TestSetTransparencyClamps(t *testing.T) {
 	if got := w.Transparency(); got != 0.25 {
 		t.Errorf("Transparency() = %v, want 0.25", got)
 	}
-	if !w.TransparentSurface() {
-		t.Error("partially transparent window must report a transparent surface")
+	if !w.NeedsAlphaSurface() {
+		t.Error("partially transparent window must need an alpha surface")
 	}
 
 	nan := float32(0)
@@ -413,8 +428,8 @@ func TestBackdropModeSuppression(t *testing.T) {
 	if suppressed.BackdropActive() {
 		t.Error("suppressed backdrop must stay inactive")
 	}
-	if suppressed.backdrop != theme.BackdropNone {
-		t.Errorf("stored backdrop = %v, want BackdropNone under LinuxBackdropNone", suppressed.backdrop)
+	if suppressed.backdrop != theme.BackdropOpaque {
+		t.Errorf("stored backdrop = %v, want BackdropOpaque under LinuxBackdropNone", suppressed.backdrop)
 	}
 
 	allowed := &Window{linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropBlur}}

@@ -75,7 +75,7 @@ func envOf(doc dom.Document) MenuEnv {
 	w, h, _ := engine.ViewportSize(eng)
 	env.Traits = eng.Traits()
 	env.Theme = eng.Theme()
-	env.BackdropActive = eng.BackdropActive()
+	env.MaterialActive = eng.MaterialActive()
 	env.Viewport = geom.Size{Width: w, Height: h}
 	return env
 }
