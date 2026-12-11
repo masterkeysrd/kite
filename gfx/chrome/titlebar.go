@@ -124,7 +124,7 @@ func (t *TitleBar) Attach() {
 	t.attached = true
 	doc := t.win.Document()
 	t.behavior = shell.TitleBarBehavior{
-		Actions: windowActions{eng: eng},
+		Actions: windowActions{eng: eng, win: controllerOf(t.win)},
 		Traits:  eng.Traits(),
 	}
 	t.subs = []event.Subscription{
@@ -327,8 +327,13 @@ func (t *TitleBar) queuePublish() {
 	})
 }
 
-// windowActions performs titlebar actions on the window of an engine.
-type windowActions struct{ eng *engine.Engine }
+// windowActions performs titlebar actions on the window of an engine. The
+// minimize, maximize and close buttons go through the window's controller so
+// they share the handle's capability checks and close handling.
+type windowActions struct {
+	eng *engine.Engine
+	win WindowController
+}
 
 var _ shell.WindowActions = windowActions{}
 
@@ -338,11 +343,23 @@ func (a windowActions) StartResize(edge platform.ResizeEdge) {
 	engine.StartWindowResize(a.eng, uint8(edge))
 }
 
-func (a windowActions) Minimize() { engine.MinimizeWindow(a.eng) }
+func (a windowActions) Minimize() {
+	if a.win != nil {
+		a.win.Minimize()
+	}
+}
 
-func (a windowActions) ToggleMaximize() { engine.ToggleMaximizeWindow(a.eng) }
+func (a windowActions) ToggleMaximize() {
+	if a.win != nil {
+		a.win.ToggleMaximize()
+	}
+}
 
-func (a windowActions) Close() { engine.CloseWindow(a.eng) }
+func (a windowActions) Close() {
+	if a.win != nil {
+		a.win.RequestClose()
+	}
+}
 
 func (a windowActions) ShowWindowMenu(x, y float32) bool {
 	return engine.ShowWindowMenuAt(a.eng, x, y)

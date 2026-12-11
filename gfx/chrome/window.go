@@ -18,6 +18,25 @@ type Window interface {
 	Document() dom.Document
 }
 
+// WindowController is the window actions a titlebar's buttons run. A [Window]
+// that implements it, such as a window handle, gets working minimize,
+// maximize and close buttons: they go through the handle, so they follow its
+// capability checks and its close handling. Any other [Window] leaves the
+// buttons without effect.
+type WindowController interface {
+	// Minimize iconifies the window.
+	Minimize()
+	// ToggleMaximize maximizes a restored window and restores a maximized one.
+	ToggleMaximize()
+	// RequestClose asks the window to close, honouring its close action.
+	RequestClose()
+}
+
+func controllerOf(win Window) WindowController {
+	c, _ := win.(WindowController)
+	return c
+}
+
 type documentWindow struct{ doc dom.Document }
 
 func (w documentWindow) Document() dom.Document { return w.doc }

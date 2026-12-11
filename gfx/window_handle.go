@@ -136,10 +136,14 @@ func (w *WindowHandle) StartResize(edge ResizeEdge) {
 	engine.StartWindowResize(w.eng, uint8(edge))
 }
 
-// ToggleMaximize maximizes the window when it is restored and restores it when
-// it is maximized.
-func (w *WindowHandle) ToggleMaximize() {
-	engine.ToggleMaximizeWindow(w.eng)
+// RequestClose asks the window to close the way the OS close button does: it
+// follows [WindowConfig.CloseAction] or the [WindowHandle.OnCloseRequested]
+// handler, which may hide the window or keep it open. [WindowHandle.Close]
+// closes the window without asking. It may be called from any goroutine.
+func (w *WindowHandle) RequestClose() {
+	w.post(func() {
+		engine.CloseWindow(w.eng)
+	})
 }
 
 // ShowWindowMenu opens the window's system menu at the window point (x, y) and

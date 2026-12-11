@@ -98,7 +98,7 @@ type Environment struct {
 	root *kitex.Root
 	// t receives parser and engine errors.
 	t testing.TB
-	// winCtrl simulates native window-control state for UseWindowControls.
+	// winCtrl simulates native window-control state (maximize, minimize).
 	winCtrl *simulatedWindowControls
 	// opacity simulates a native whole-window opacity target.
 	opacity *simulatedOpacityHost

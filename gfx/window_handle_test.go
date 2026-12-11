@@ -5,11 +5,10 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
 )
 
 // TestCloseActions verifies the close request raised through the caption close
-// path (engine.CloseWindow -> wired OnClose) follows the window's CloseAction:
+// path (RequestClose -> wired OnClose) follows the window's CloseAction:
 // from the creation config or from OnCloseRequested, which takes precedence.
 func TestCloseActions(t *testing.T) {
 	tests := []struct {
@@ -61,9 +60,7 @@ func TestCloseActions(t *testing.T) {
 				return len(pApp.windows) == 1
 			}, "window to open")
 
-			pApp.post(func() {
-				engine.CloseWindow(win.Engine())
-			})
+			pApp.post(win.RequestClose)
 
 			waitUntil(t, func() bool {
 				pApp.mu.Lock()

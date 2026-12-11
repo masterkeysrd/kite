@@ -1021,58 +1021,106 @@ func (s *surface) RequestAttention() {
 // warning and leave the window unchanged. The result shows in
 // [WindowState.Maximized]. It may be called from any goroutine.
 func (s *surface) Maximize() {
-	s.windowState("Maximized",
-		func(t platform.WindowStateTarget) {
+	s.windowState("Maximized", windowOp{
+		state: func(t platform.WindowStateTarget) {
 			t.Maximize()
 		},
-		func(c platform.WindowControlsTarget) {
+		controls: func(c platform.WindowControlsTarget) {
 			if !c.Maximized() {
 				c.ToggleMaximize()
 			}
 		},
-	)
+		host: func() {
+			if !engine.ReadWindowControls(s.eng).Maximized {
+				engine.ToggleMaximizeWindow(s.eng)
+			}
+		},
+	})
 }
 
 // Restore returns a maximized or minimized window to its normal size. The
 // result shows in [WindowState.Maximized] and [WindowState.Minimized]. It may
 // be called from any goroutine.
 func (s *surface) Restore() {
-	s.windowState("Maximized",
-		func(t platform.WindowStateTarget) {
+	s.windowState("Maximized", windowOp{
+		state: func(t platform.WindowStateTarget) {
 			t.Restore()
 		},
-		func(c platform.WindowControlsTarget) {
+		controls: func(c platform.WindowControlsTarget) {
 			if c.Maximized() {
 				c.ToggleMaximize()
 			}
 		},
-	)
+		host: func() {
+			if engine.ReadWindowControls(s.eng).Maximized {
+				engine.ToggleMaximizeWindow(s.eng)
+			}
+		},
+	})
+}
+
+// ToggleMaximize maximizes the window when it is restored and restores it when
+// it is maximized. Backends without window management record a warning and
+// leave the window unchanged. The result shows in [WindowState.Maximized]. It
+// may be called from any goroutine.
+func (s *surface) ToggleMaximize() {
+	s.windowState("Maximized", windowOp{
+		state: func(t platform.WindowStateTarget) {
+			if t.Maximized() {
+				t.Restore()
+				return
+			}
+			t.Maximize()
+		},
+		controls: func(c platform.WindowControlsTarget) {
+			c.ToggleMaximize()
+		},
+		host: func() {
+			engine.ToggleMaximizeWindow(s.eng)
+		},
+	})
 }
 
 // Minimize iconifies the window. Backends without window management record a
 // warning and leave the window unchanged. The result shows in
 // [WindowState.Minimized]. It may be called from any goroutine.
 func (s *surface) Minimize() {
-	s.windowState("Minimized",
-		func(t platform.WindowStateTarget) {
+	s.windowState("Minimized", windowOp{
+		state: func(t platform.WindowStateTarget) {
 			t.Minimize()
 		},
-		func(c platform.WindowControlsTarget) {
+		controls: func(c platform.WindowControlsTarget) {
 			c.Minimize()
 		},
-	)
+		host: func() {
+			engine.MinimizeWindow(s.eng)
+		},
+	})
 }
 
 const windowManagementUnsupported = "window management is not supported by this backend"
 
-// windowState runs a maximize, minimize or restore operation through the
-// backend's [platform.WindowStateTarget], or through its window controls when
-// that is all it has.
-func (s *surface) windowState(
-	field string,
-	viaState func(platform.WindowStateTarget),
-	viaControls func(platform.WindowControlsTarget),
-) {
+// windowOp is one maximize, minimize or restore operation, in the forms the
+// backends can run it.
+type windowOp struct {
+	// state runs it through the backend's [platform.WindowStateTarget].
+	state func(platform.WindowStateTarget)
+	// controls runs it through the backend's window controls, when that is
+	// all it has.
+	controls func(platform.WindowControlsTarget)
+	// host runs it through the window-controls host of an engine that no
+	// app opened, such as a headless test engine.
+	host func()
+}
+
+// windowState runs op through the backend's [platform.WindowStateTarget], or
+// through its window controls when that is all it has. A surface no app
+// opened has no native window and runs the host form instead.
+func (s *surface) windowState(field string, op windowOp) {
+	if s.app == nil {
+		op.host()
+		return
+	}
 	managed := platform.CapWindowState | platform.CapWindowControls
 	if caps := s.eng.Caps(); s.isOpen() && caps&managed == 0 {
 		s.warn(field, windowManagementUnsupported)
@@ -1088,9 +1136,9 @@ func (s *surface) windowState(
 		ctrl, hasCtrl := win.(platform.WindowControlsTarget)
 		switch {
 		case hasState && caps.Has(platform.CapWindowState):
-			viaState(state)
+			op.state(state)
 		case hasCtrl && caps.Has(platform.CapWindowControls):
-			viaControls(ctrl)
+			op.controls(ctrl)
 		default:
 			s.warn(field, windowManagementUnsupported)
 			return

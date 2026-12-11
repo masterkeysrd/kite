@@ -5,10 +5,14 @@ import (
 	"runtime"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
@@ -285,4 +289,143 @@ func TestLiveSettersUseTheSurfacesOwnCaps(t *testing.T) {
 	if got := warningsOf(app, "Opacity"); len(got) != 1 {
 		t.Errorf("Opacity warnings = %q, want one for the window without native opacity", got)
 	}
+}
+
+func openFakeSurfaces(
+	t *testing.T,
+	fp *gfxtest.FakePlatform,
+	cfg gfx.WindowConfig,
+) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
+	t.Helper()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	win := app.AddWindow(cfg)
+	panel := app.AddPanel(gfx.PanelConfig{})
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	t.Cleanup(func() {
+		app.Quit()
+		if err := <-done; err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+	<-fp.Running()
+	waitUntil(t, func() bool {
+		return len(fp.Windows()) == 2 && win.Engine().Caps() != 0 && panel.Engine().Caps() != 0
+	}, "both surfaces to report their capabilities")
+	return app, win, panel
+}
+
+func TestToggleMaximizeRoundTrips(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
+	_, win, panel := openFakeSurfaces(t, fp, gfx.WindowConfig{})
+	windows := fp.Windows()
+	tests := []struct {
+		name   string
+		toggle func()
+		state  func() gfx.WindowState
+		native *gfxtest.FakeWindow
+	}{
+		{"window", win.ToggleMaximize, win.State, windows[0]},
+		{"panel", panel.ToggleMaximize, panel.State, windows[1]},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.toggle()
+			waitUntil(t, func() bool { return tc.state().Maximized && tc.native.Maximized() },
+				"the surface to maximize")
+			tc.toggle()
+			waitUntil(t, func() bool { return !tc.state().Maximized && !tc.native.Maximized() },
+				"the surface to restore")
+		})
+	}
+}
+
+func TestToggleMaximizeWithoutWindowManagementWarns(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
+	fp.NoWindowManagement()
+	app, win, _ := openFakeSurfaces(t, fp, gfx.WindowConfig{})
+
+	win.ToggleMaximize()
+	waitUntil(t, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
+		"a warning for the unsupported toggle")
+	if st := win.State(); st.Maximized {
+		t.Errorf("State().Maximized = true, want unchanged")
+	}
+	if fp.Windows()[0].Maximized() {
+		t.Error("the native window maximized although the backend has no window management")
+	}
+}
+
+func pressBarControl(t *testing.T, win *gfx.WindowHandle, id string) {
+	t.Helper()
+	eng := win.Engine()
+	run := func(fn func()) {
+		t.Helper()
+		done := make(chan struct{})
+		eng.PostMacro(func() {
+			defer close(done)
+			fn()
+		})
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for the platform loop")
+		}
+	}
+	run(func() {
+		bar := chrome.NewTitleBar(win, chrome.TitleBarOptions{Title: "T"})
+		win.Mount(bar.Element())
+	})
+	var rect geom.Rect
+	waitUntil(t, func() bool {
+		found := false
+		run(func() {
+			if el := eng.Document().GetElementByID(id); el != nil {
+				rect, found = el.GetBoundingClientRect()
+				found = found && rect.Size.Width > 0
+			}
+		})
+		return found
+	}, "the titlebar control to lay out")
+	x, y := rect.Origin.X+rect.Size.Width/2, rect.Origin.Y+rect.Size.Height/2
+	run(func() {
+		eng.SendMouse(x, y, event.ButtonLeft, false, false)
+		eng.SendMouse(x, y, event.ButtonLeft, true, false)
+	})
+}
+
+func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
+	managed := gfx.WindowConfig{TitleBar: gfx.TitleBarConfig{
+		Area:     gfx.TitleBarAreaOverlay,
+		Controls: gfx.PresentManaged,
+	}}
+	t.Run("maximize toggles the window", func(t *testing.T) {
+		fp := gfxtest.NewFakePlatform()
+		_, win, _ := openFakeSurfaces(t, fp, managed)
+		pressBarControl(t, win, "kite-titlebar-maximize")
+		waitUntil(t, func() bool { return win.State().Maximized && fp.Windows()[0].Maximized() },
+			"the titlebar button to maximize the window")
+	})
+	t.Run("backend without window management warns and keeps state", func(t *testing.T) {
+		fp := gfxtest.NewFakePlatform()
+		fp.NoWindowManagement()
+		app, win, _ := openFakeSurfaces(t, fp, managed)
+		pressBarControl(t, win, "kite-titlebar-maximize")
+		waitUntil(t, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
+			"a warning for the titlebar maximize button")
+		if win.State().Maximized || fp.Windows()[0].Maximized() {
+			t.Error("the window maximized although the backend has no window management")
+		}
+	})
+	t.Run("minimize warns on a backend without window management", func(t *testing.T) {
+		fp := gfxtest.NewFakePlatform()
+		fp.NoWindowManagement()
+		app, win, _ := openFakeSurfaces(t, fp, managed)
+		pressBarControl(t, win, "kite-titlebar-minimize")
+		waitUntil(t, func() bool { return len(warningsOf(app, "Minimized")) == 1 },
+			"a warning for the titlebar minimize button")
+		if fp.Windows()[0].Minimized() {
+			t.Error("the native window minimized although the backend has no window management")
+		}
+	})
 }
