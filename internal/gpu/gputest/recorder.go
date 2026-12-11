@@ -14,37 +14,71 @@ type CommandKind uint8
 
 // Command kinds.
 const (
-	CmdPushClip CommandKind = iota
-	CmdPopClip
-	CmdShadow
+	CmdShadow CommandKind = iota
 	CmdRect
 	CmdGlyphs
 	CmdImage
 	CmdBackdropFilter
-	CmdPushBlend
-	CmdPopBlend
 )
 
 // Command is one recorded command. Index and Count select a range of the
-// payload slice for Kind; commands without a payload leave both zero.
+// payload slice for Kind. Clip and Layer name the clip chain and innermost
+// layer the command was drawn through; look them up in the snapshot's Clips and
+// Layers.
 type Command struct {
 	Kind         CommandKind
 	Index, Count int
+	Clip         backend.ClipID
+	Layer        backend.LayerID
 }
 
-// FrameSnapshot is an independent copy of one submitted frame.
+// ClipInfo is one clip chain of a frame: its folded rectangle and the rounded
+// clips that still apply inside it, innermost first.
+type ClipInfo struct {
+	Bounds  geom.Rect
+	Rounded []backend.Clip
+}
+
+// LayerInfo is one layer of a frame.
+type LayerInfo struct {
+	Options backend.LayerOptions
+	Parent  backend.LayerID
+	Clip    backend.ClipID
+}
+
+// FrameSnapshot is an independent copy of one submitted frame. Clips holds
+// every clip chain and Layers every layer that a command refers to.
 type FrameSnapshot struct {
 	Viewport        geom.Size
 	ScaleFactor     float32
-	ClearColor      backend.Color
 	Commands        []Command
 	Rects           []backend.Rect
 	Shadows         []backend.Shadow
 	Glyphs          []backend.Glyph
 	Images          []backend.Image
-	Clips           []backend.Clip
 	BackdropFilters []backend.BackdropFilter
-	Blends          []backend.BlendMode
+	Clips           map[backend.ClipID]ClipInfo
+	Layers          map[backend.LayerID]LayerInfo
+}
+
+// LayerChain returns the layers around id, outermost first.
+func (f FrameSnapshot) LayerChain(id backend.LayerID) []backend.LayerID {
+	var chain []backend.LayerID
+	for ; id != backend.NoLayer; id = f.Layers[id].Parent {
+		chain = append(chain, id)
+	}
+	slices.Reverse(chain)
+	return chain
+}
+
+// HasLayerEffect reports whether any layer of the frame is faded or blended.
+func (f FrameSnapshot) HasLayerEffect() bool {
+	for _, l := range f.Layers {
+		if l.Options != (backend.LayerOptions{}) {
+			return true
+		}
+	}
+	return false
 }
 
 // ResizeCall is one recorded surface resize.
@@ -88,34 +122,80 @@ func (r *Recorder) Render(list *backend.DisplayList) error {
 	return nil
 }
 
+type surfaceKey struct {
+	clip  backend.ClipID
+	layer backend.LayerID
+}
+
+type cloner struct {
+	src      *backend.DisplayList
+	root     *backend.DisplayList
+	surfaces map[surfaceKey]backend.Surface
+}
+
+func (c *cloner) surface(clip backend.ClipID, layer backend.LayerID) backend.Surface {
+	if clip == backend.NoClip && layer == backend.NoLayer {
+		return c.root
+	}
+	key := surfaceKey{clip, layer}
+	if s, ok := c.surfaces[key]; ok {
+		return s
+	}
+	var base backend.Surface = c.root
+	if layer != backend.NoLayer {
+		opts, parent, layerClip := c.src.LayerInfo(layer)
+		base = c.layerSurface(layer, opts, parent, layerClip)
+	}
+	s := base
+	if clip != backend.NoClip {
+		s = s.Clip(c.src.ClipBounds(clip), backend.CornerRadii{})
+		var rounded []backend.Clip
+		for rc := range c.src.RoundedClips(clip) {
+			rounded = append(rounded, rc)
+		}
+		for _, rc := range slices.Backward(rounded) {
+			s = s.Clip(rc.Bounds, rc.Radii)
+		}
+	}
+	c.surfaces[key] = s
+	return s
+}
+
+func (c *cloner) layerSurface(
+	layer backend.LayerID,
+	opts backend.LayerOptions,
+	parent backend.LayerID,
+	clip backend.ClipID,
+) backend.Surface {
+	key := surfaceKey{backend.NoClip, layer}
+	if s, ok := c.surfaces[key]; ok {
+		return s
+	}
+	s := c.surface(clip, parent).Layer(opts)
+	c.surfaces[key] = s
+	return s
+}
+
 // cloneList returns an independent copy of list that reads back the same
-// items. Recorded clips are already intersected, so replaying them is exact.
+// items, with the same visible clips and layers.
 func cloneList(list *backend.DisplayList) *backend.DisplayList {
 	out := backend.NewDisplayList()
 	size, scale := list.Viewport()
 	out.SetViewport(size, scale)
-	out.SetClearColor(list.ClearColor())
+	c := cloner{src: list, root: out, surfaces: map[surfaceKey]backend.Surface{}}
 	for it := range list.Items() {
+		s := c.surface(it.Clip(), it.Layer())
 		switch it.Kind() {
-		case backend.ItemPushClip:
-			clip := it.Clip()
-			out.PushClip(clip.Bounds, clip.Radii)
-		case backend.ItemPopClip:
-			out.PopClip()
 		case backend.ItemShadow:
-			out.DrawShadow(it.Shadow())
+			s.DrawShadow(it.Shadow())
 		case backend.ItemRect:
-			out.DrawRect(it.Rect())
+			s.DrawRect(it.Rect())
 		case backend.ItemGlyphs:
-			out.DrawGlyphs(it.Glyphs()...)
+			s.DrawGlyphs(it.Glyphs()...)
 		case backend.ItemImage:
-			out.DrawImage(it.Image())
+			s.DrawImage(it.Image())
 		case backend.ItemBackdropFilter:
-			out.DrawBackdropFilter(it.BackdropFilter())
-		case backend.ItemPushBlend:
-			out.PushBlend(it.Blend())
-		case backend.ItemPopBlend:
-			out.PopBlend()
+			s.DrawBackdropFilter(it.BackdropFilter())
 		}
 	}
 	return out
@@ -136,39 +216,58 @@ func (r *Recorder) Lists() []*backend.DisplayList { return r.lists }
 // Snapshot copies list into a [FrameSnapshot].
 func Snapshot(list *backend.DisplayList) FrameSnapshot {
 	size, scale := list.Viewport()
-	f := FrameSnapshot{Viewport: size, ScaleFactor: scale, ClearColor: list.ClearColor()}
+	f := FrameSnapshot{
+		Viewport:    size,
+		ScaleFactor: scale,
+		Clips:       map[backend.ClipID]ClipInfo{},
+		Layers:      map[backend.LayerID]LayerInfo{},
+	}
 	for it := range list.Items() {
+		cmd := Command{Count: 1, Clip: it.Clip(), Layer: it.Layer()}
 		switch it.Kind() {
-		case backend.ItemPushClip:
-			f.Commands = append(f.Commands, Command{CmdPushClip, len(f.Clips), 1})
-			f.Clips = append(f.Clips, it.Clip())
-		case backend.ItemPopClip:
-			f.Commands = append(f.Commands, Command{Kind: CmdPopClip})
 		case backend.ItemShadow:
-			f.Commands = append(f.Commands, Command{CmdShadow, len(f.Shadows), 1})
+			cmd.Kind, cmd.Index = CmdShadow, len(f.Shadows)
 			f.Shadows = append(f.Shadows, it.Shadow())
 		case backend.ItemRect:
-			f.Commands = append(f.Commands, Command{CmdRect, len(f.Rects), 1})
+			cmd.Kind, cmd.Index = CmdRect, len(f.Rects)
 			f.Rects = append(f.Rects, it.Rect())
 		case backend.ItemGlyphs:
 			run := it.Glyphs()
-			f.Commands = append(f.Commands, Command{CmdGlyphs, len(f.Glyphs), len(run)})
+			cmd.Kind, cmd.Index, cmd.Count = CmdGlyphs, len(f.Glyphs), len(run)
 			f.Glyphs = append(f.Glyphs, run...)
 		case backend.ItemImage:
-			f.Commands = append(f.Commands, Command{CmdImage, len(f.Images), 1})
+			cmd.Kind, cmd.Index = CmdImage, len(f.Images)
 			f.Images = append(f.Images, it.Image())
 		case backend.ItemBackdropFilter:
-			index := len(f.BackdropFilters)
-			f.Commands = append(f.Commands, Command{CmdBackdropFilter, index, 1})
+			cmd.Kind, cmd.Index = CmdBackdropFilter, len(f.BackdropFilters)
 			f.BackdropFilters = append(f.BackdropFilters, it.BackdropFilter())
-		case backend.ItemPushBlend:
-			f.Commands = append(f.Commands, Command{CmdPushBlend, len(f.Blends), 1})
-			f.Blends = append(f.Blends, it.Blend())
-		case backend.ItemPopBlend:
-			f.Commands = append(f.Commands, Command{Kind: CmdPopBlend})
 		}
+		f.Commands = append(f.Commands, cmd)
+		f.noteClip(list, cmd.Clip)
+		f.noteLayer(list, cmd.Layer)
 	}
 	return f
+}
+
+func (f *FrameSnapshot) noteClip(list *backend.DisplayList, id backend.ClipID) {
+	if _, ok := f.Clips[id]; ok {
+		return
+	}
+	info := ClipInfo{Bounds: list.ClipBounds(id)}
+	for rc := range list.RoundedClips(id) {
+		info.Rounded = append(info.Rounded, rc)
+	}
+	f.Clips[id] = info
+}
+
+func (f *FrameSnapshot) noteLayer(list *backend.DisplayList, id backend.LayerID) {
+	for ; id != backend.NoLayer; id = f.Layers[id].Parent {
+		if _, ok := f.Layers[id]; ok {
+			return
+		}
+		opts, parent, clip := list.LayerInfo(id)
+		f.Layers[id] = LayerInfo{Options: opts, Parent: parent, Clip: clip}
+	}
 }
 
 // BeginFrame hands out the recorder's display list, emptied, so a Recorder can

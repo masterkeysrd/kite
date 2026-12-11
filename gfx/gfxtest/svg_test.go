@@ -23,14 +23,12 @@ func TestDumpSVGDrawOrderAndClipping(t *testing.T) {
 	blueQuad := backend.Rect{Bounds: bounds, Background: blue}
 
 	draw := func(scene backend.Surface) {
+		outer := scene.Clip(bounds, backend.CornerRadii{})
+		inner := outer.Clip(geom.Rect{Size: geom.Size{Width: 5, Height: 5}}, backend.CornerRadii{})
 		scene.DrawRect(redQuad)
-		scene.PushClip(bounds, backend.CornerRadii{})
-		scene.DrawShadow(backend.Shadow{Bounds: bounds, Color: blue})
-		scene.PushClip(bounds, backend.CornerRadii{})
-		scene.DrawRect(redQuad)
-		scene.PopClip()
-		scene.DrawRect(blueQuad)
-		scene.PopClip()
+		outer.DrawShadow(backend.Shadow{Bounds: bounds, Color: blue})
+		inner.DrawRect(redQuad)
+		outer.DrawRect(blueQuad)
 		scene.DrawRect(redQuad)
 	}
 
@@ -38,10 +36,41 @@ func TestDumpSVGDrawOrderAndClipping(t *testing.T) {
 	decodeScene(t, bounds.Size, draw, &root)
 	want := []string{
 		"#ff0000",
-		"define clip0", "url(#clip0)", "#0000ff",
-		"define clip1", "url(#clip1)", "#ff0000",
-		"pop", "#0000ff",
-		"pop", "#ff0000",
+		"define clip1", "url(#clip1)", "#0000ff", "pop",
+		"define clip2", "url(#clip2)", "#ff0000", "pop",
+		"define clip3", "url(#clip3)", "#0000ff", "pop",
+		"#ff0000",
+	}
+	if got := root.drawOrder(); !slices.Equal(got, want) {
+		t.Fatalf("draw order = %v, want %v", got, want)
+	}
+}
+
+func TestDumpSVGRoundedClipsNestAndLayersGroup(t *testing.T) {
+	bounds := geom.Rect{Size: geom.Size{Width: 10, Height: 10}}
+	red := backend.Rect{Bounds: bounds, Background: backend.Color{R: 1, A: 1}}
+	blue := backend.Rect{Bounds: bounds, Background: backend.Color{B: 1, A: 1}}
+
+	draw := func(scene backend.Surface) {
+		rounded := scene.
+			Clip(bounds, backend.UniformRadii(4)).
+			Clip(geom.Rect{Size: geom.Size{Width: 8, Height: 8}}, backend.UniformRadii(2))
+		rounded.DrawRect(red)
+		layer := scene.Layer(backend.LayerOptions{Transparency: 0.5})
+		layer.DrawRect(red)
+		layer.DrawRect(blue)
+		scene.DrawRect(blue)
+	}
+
+	var root svgNode
+	decodeScene(t, bounds.Size, draw, &root)
+	want := []string{
+		"define clip1", "url(#clip1)",
+		"define clip2", "url(#clip2)",
+		"define clip3", "url(#clip3)",
+		"#ff0000", "pop", "pop", "pop",
+		"opacity 0.5", "#ff0000", "#0000ff", "pop",
+		"#0000ff",
 	}
 	if got := root.drawOrder(); !slices.Equal(got, want) {
 		t.Fatalf("draw order = %v, want %v", got, want)
@@ -58,10 +87,10 @@ func TestDumpSVGTextures(t *testing.T) {
 		glyph.Color = backend.Color{B: 1, A: 1}
 		scene.DrawGlyphs(glyph)
 		scene.DrawImage(backend.Image{
-			Bounds:  bounds,
-			Region:  backend.TextureRegion{Page: 1, Format: backend.FormatRGBA8},
-			Tint:    backend.Color{R: 0.5, G: 1, B: 0.25, A: 0.5},
-			Opacity: 0.25,
+			Bounds:       bounds,
+			Region:       backend.TextureRegion{Page: 1, Format: backend.FormatRGBA8},
+			Tint:         backend.Color{R: 0.5, G: 1, B: 0.25, A: 0.5},
+			Transparency: 0.75,
 		})
 	}
 
@@ -140,6 +169,7 @@ type svgNode struct {
 	XMLName  xml.Name
 	ID       string    `xml:"id,attr"`
 	Clip     string    `xml:"clip-path,attr"`
+	Opacity  string    `xml:"opacity,attr"`
 	Fill     string    `xml:"fill,attr"`
 	Children []svgNode `xml:",any"`
 }
@@ -154,7 +184,12 @@ func (n svgNode) drawOrder() []string {
 	case "clipPath":
 		steps = append(steps, "define "+n.ID)
 	case "g":
-		steps = append(steps, n.Clip)
+		if n.Clip != "" {
+			steps = append(steps, n.Clip)
+		}
+		if n.Opacity != "" {
+			steps = append(steps, "opacity "+n.Opacity)
+		}
 	}
 	for _, child := range n.Children {
 		steps = append(steps, child.drawOrder()...)

@@ -432,8 +432,8 @@ type Window struct {
 	transparent bool
 	// windowsCfg carries optional Windows-specific window overrides.
 	windowsCfg backend.WindowsWindowConfig
-	// opacity is the current whole-window opacity in [0, 1].
-	opacity float32
+	// transparency is the current whole-window transparency in [0, 1].
+	transparency float32
 	// customTitleBar extends content into the titlebar area: WM_NCCALCSIZE
 	// removes the top non-client caption while keeping resize borders, and
 	// WM_NCHITTEST maps borders/caption strip for drag and resize.
@@ -594,7 +594,6 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		transparentPopup: opts.Role == backend.WindowRolePanel && opts.NonActivating && opts.Backdrop != theme.BackdropNone,
 		transparent:      opts.Transparent,
 		windowsCfg:       opts.Windows,
-		opacity:          1.0,
 		logicalW:         opts.Width,
 		logicalH:         opts.Height,
 		scale:            1.0,
@@ -893,13 +892,13 @@ func (w *Window) TransparentSurface() bool {
 	return w.backdropActive.Load() || w.transparentPopup || w.transparent
 }
 
-// SetOpacity applies whole-window opacity natively via WS_EX_LAYERED +
+// SetTransparency fades the whole window natively via WS_EX_LAYERED +
 // SetLayeredWindowAttributes. It returns false for DirectComposition
-// (WS_EX_NOREDIRECTIONBITMAP) windows so Kite's client-side scene opacity
-// handles them without conflicting with the layered-window pipeline.
-func (w *Window) SetOpacity(opacity float32) bool {
-	clamped := clampOpacity(opacity)
-	w.opacity = clamped
+// (WS_EX_NOREDIRECTIONBITMAP) windows so Kite's client-side root layer fades
+// them without conflicting with the layered-window pipeline.
+func (w *Window) SetTransparency(transparency float32) bool {
+	clamped := backend.ClampTransparency(transparency)
+	w.transparency = clamped
 	if !canUseWin32LayeredOpacity(w.exStyle) {
 		return false
 	}
@@ -919,15 +918,15 @@ func (w *Window) SetOpacity(opacity float32) bool {
 	_, _, _ = procSetLayeredWindowAttributes.Call(
 		w.hwnd,
 		0,
-		uintptr(opacityToAlphaByte(clamped)),
+		uintptr(opacityToAlphaByte(1-clamped)),
 		uintptr(lwaAlpha),
 	)
 	return true
 }
 
-// Opacity returns the current whole-window opacity in [0, 1].
-func (w *Window) Opacity() float32 {
-	return w.opacity
+// Transparency returns the current whole-window transparency in [0, 1].
+func (w *Window) Transparency() float32 {
+	return w.transparency
 }
 
 func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {

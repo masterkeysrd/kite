@@ -21,16 +21,14 @@ func MixedScene() *backend.DisplayList {
 		BlurRadius:   2,
 		SpreadRadius: 1,
 	})
-	s.PushClip(Rect(2, 4, 24, 20), backend.UniformRadii(3))
-	s.DrawRect(backend.Rect{Bounds: Rect(4, 6, 10, 10)})
-	s.PushClip(Rect(12, 14, 24, 20), backend.UniformRadii(1))
+	parent := s.Clip(Rect(2, 4, 24, 20), backend.UniformRadii(3))
+	parent.DrawRect(backend.Rect{Bounds: Rect(4, 6, 10, 10)})
+	child := parent.Clip(Rect(12, 14, 24, 20), backend.UniformRadii(1))
 	glyph := backend.Glyph{Region: backend.TextureRegion{Page: 2, Width: 8, Height: 14}}
-	s.DrawGlyphs(glyph, glyph)
-	s.PopClip()
-	s.DrawRect(backend.Rect{Bounds: Rect(4, 6, 10, 10)})
+	child.DrawGlyphs(glyph, glyph)
+	parent.DrawRect(backend.Rect{Bounds: Rect(4, 6, 10, 10)})
 	glyph.Region.Page++
-	s.DrawGlyphs(glyph)
-	s.PopClip()
+	parent.DrawGlyphs(glyph)
 	s.DrawImage(backend.Image{
 		Bounds: Rect(0, 0, 10, 10),
 		Region: backend.TextureRegion{Format: backend.FormatRGBA8, Page: 3},

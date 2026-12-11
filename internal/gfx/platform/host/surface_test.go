@@ -140,8 +140,31 @@ func TestPrepareWindowFillsEnvAndBackend(t *testing.T) {
 	if opts.Env != env || opts.Linux.DisplayBackend != backend.LinuxBackendWayland {
 		t.Errorf("PrepareWindow = %+v", opts)
 	}
-	if _, _, err := h.PrepareWindow(backend.WindowOptions{Opacity: 2}); err == nil {
+	if _, _, err := h.PrepareWindow(backend.WindowOptions{Transparency: -1}); err == nil {
 		t.Error("PrepareWindow must reject invalid options")
+	}
+}
+
+func TestSpecFromOptionsConvertsTransparencyToOpacity(t *testing.T) {
+	nan := float32(math.NaN())
+	for _, tc := range []struct {
+		name         string
+		transparency float32
+		want         float32
+	}{
+		{"zero options are fully visible", 0, 1},
+		{"quarter", 0.25, 0.75},
+		{"invisible", 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := SpecFromOptions(backend.WindowOptions{Transparency: tc.transparency}).Opacity
+			if got != tc.want {
+				t.Errorf("Opacity = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if got := SpecFromOptions(backend.WindowOptions{Transparency: nan}).Opacity; got == got {
+		t.Errorf("NaN transparency gave opacity %v, want NaN so Resolve rejects it", got)
 	}
 }
 

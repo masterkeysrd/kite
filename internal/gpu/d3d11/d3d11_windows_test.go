@@ -20,6 +20,11 @@ var (
 	mixedScene = gputest.MixedScene
 )
 
+func paintCanvas(s *backend.DisplayList, c backend.Color) {
+	size, _ := s.Viewport()
+	s.DrawRect(backend.Rect{Bounds: geom.Rect{Size: size}, Background: c})
+}
+
 func TestCOMStructSizes(t *testing.T) {
 	checks := []struct {
 		name string
@@ -213,7 +218,7 @@ func TestOffscreenScene(t *testing.T) {
 
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 64, Height: 64}, 2)
-	s.SetClearColor(backend.RGBA8(20, 40, 60, 255))
+	paintCanvas(s, backend.RGBA8(20, 40, 60, 255))
 	box := bounds(6, 6, 20, 18)
 	white := backend.RGBA8(255, 255, 255, 255)
 	s.DrawShadow(backend.Shadow{
@@ -231,11 +236,10 @@ func TestOffscreenScene(t *testing.T) {
 		BorderWidths: backend.UniformBorder(2),
 		CornerRadii:  backend.UniformRadii(3),
 	})
-	s.PushClip(bounds(40, 6, 12, 12), backend.UniformRadii(4))
-	s.DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
-	s.PopClip()
+	s.Clip(bounds(40, 6, 12, 12), backend.UniformRadii(4)).
+		DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
 	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
-	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
+	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
 
 	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
@@ -310,8 +314,8 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	white := backend.RGBA8(255, 255, 255, 255)
 	s1 := backend.NewDisplayList()
 	s1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
-	s1.SetClearColor(backend.RGBA8(10, 20, 30, 255))
-	s1.DrawImage(backend.Image{Bounds: bounds(10, 10, 16, 16), Region: image, Tint: white, Opacity: 1})
+	paintCanvas(s1, backend.RGBA8(10, 20, 30, 255))
+	s1.DrawImage(backend.Image{Bounds: bounds(10, 10, 16, 16), Region: image, Tint: white})
 	if err := surf1.Render(s1); err != nil {
 		_ = surf1.Close()
 		t.Fatal(err)
@@ -334,8 +338,8 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 
 	s2 := backend.NewDisplayList()
 	s2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
-	s2.SetClearColor(backend.RGBA8(40, 50, 60, 255))
-	s2.DrawImage(backend.Image{Bounds: bounds(30, 12, 20, 20), Region: image, Tint: white, Opacity: 1})
+	paintCanvas(s2, backend.RGBA8(40, 50, 60, 255))
+	s2.DrawImage(backend.Image{Bounds: bounds(30, 12, 20, 20), Region: image, Tint: white})
 	if err := surf2.Render(s2); err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +384,7 @@ func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
 	}
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: width, Height: height}, 1)
-	s.SetClearColor(backend.RGBA8(10, 20, 30, 255))
+	paintCanvas(s, backend.RGBA8(10, 20, 30, 255))
 	s.DrawRect(backend.Rect{
 		Bounds:     bounds(10, 8, 20, 14),
 		Background: backend.RGBA8(200, 100, 50, 255),

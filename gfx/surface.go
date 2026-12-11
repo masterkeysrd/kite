@@ -626,8 +626,8 @@ func wireWindowOpacityTarget(win backend.Window, eng *Engine) {
 	target, ok := win.(backend.OpacityTarget)
 	if ok {
 		engine.ConfigureOpacityHost(eng, &engine.OpacityHost{
-			OnSetOpacity: func(opacity float32) bool {
-				return target.SetOpacity(opacity)
+			OnSetTransparency: func(transparency float32) bool {
+				return target.SetTransparency(transparency)
 			},
 		})
 	} else {

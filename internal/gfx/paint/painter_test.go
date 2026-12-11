@@ -443,13 +443,9 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 	cmds := frame.Commands
 	wantKinds := []gputest.CommandKind{
 		gputest.CmdBackdropFilter,
-		gputest.CmdPushBlend,
 		gputest.CmdRect,
 		gputest.CmdRect,
-		gputest.CmdPopBlend,
-		gputest.CmdPushBlend,
 		gputest.CmdRect,
-		gputest.CmdPopBlend,
 	}
 	if len(cmds) != len(wantKinds) {
 		t.Fatalf("commands = %+v, want %d commands", cmds, len(wantKinds))
@@ -463,8 +459,228 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 	if len(bfs) != 1 || bfs[0].BlurRadius != 8 || !bfs[0].HasMatrix || bfs[0].Matrix != bf.Matrix() {
 		t.Fatalf("BackdropFilters = %+v", bfs)
 	}
-	if got := frame.Blends; len(got) != 2 || got[0] != backend.BlendMultiply || got[1] != backend.BlendScreen {
-		t.Fatalf("Blends = %v, want [multiply screen]", got)
+	blendOf := func(c gputest.Command) backend.BlendMode {
+		return frame.Layers[c.Layer].Options.Blend
+	}
+	if cmds[0].Layer != backend.NoLayer {
+		t.Errorf("the backdrop filter is drawn inside layer %v", cmds[0].Layer)
+	}
+	if cmds[1].Layer == backend.NoLayer || cmds[1].Layer != cmds[2].Layer ||
+		blendOf(cmds[1]) != backend.BlendMultiply {
+		t.Errorf("panel and child layers = %v, %v (%v)", cmds[1].Layer, cmds[2].Layer, blendOf(cmds[1]))
+	}
+	if cmds[3].Layer == cmds[1].Layer || blendOf(cmds[3]) != backend.BlendScreen {
+		t.Errorf("clipped box layer = %v (%v)", cmds[3].Layer, blendOf(cmds[3]))
+	}
+}
+
+type paintBox struct {
+	style    style.Computed
+	size     geom.Size
+	at       geom.Point
+	children []paintBox
+}
+
+func (b paintBox) fragment(doc *internaldom.Document) *layout.Fragment {
+	el := doc.CreateElement("box", nil)
+	ro := render.NewBox(el, el)
+	computed := b.style
+	ro.SetComputed(&computed)
+	frag := &layout.Fragment{
+		Node: ro,
+		Size: layout.Size{Width: port.PxToUnit(b.size.Width), Height: port.PxToUnit(b.size.Height)},
+	}
+	for _, child := range b.children {
+		frag.Children = append(frag.Children, layout.FragmentLink{
+			Offset:   layout.Pt(port.PxToUnit(child.at.X), port.PxToUnit(child.at.Y)),
+			Fragment: child.fragment(doc),
+		})
+	}
+	return frag
+}
+
+func paintTree(t *testing.T, p *Painter, size geom.Size, children ...paintBox) gputest.FrameSnapshot {
+	t.Helper()
+	doc := internaldom.NewDocument()
+	view := render.NewRenderView()
+	view.SetViewportSize(size)
+	root := &layout.Fragment{
+		Node: view,
+		Size: layout.Size{Width: port.PxToUnit(size.Width), Height: port.PxToUnit(size.Height)},
+	}
+	for _, child := range children {
+		root.Children = append(root.Children, layout.FragmentLink{
+			Offset:   layout.Pt(port.PxToUnit(child.at.X), port.PxToUnit(child.at.Y)),
+			Fragment: child.fragment(doc),
+		})
+	}
+	view.SetCachedLayout(layout.ConstraintSpace{}, root)
+	p.Scene.SetViewport(size, 1)
+	paintFrame(p, view)
+	return lastFrame(p)
+}
+
+func sized(w, h float32) geom.Size { return geom.Size{Width: w, Height: h} }
+
+func filled(hex string, opts ...func(*style.Style)) style.Computed {
+	s := style.S().Background(style.Hex(hex))
+	for _, opt := range opts {
+		opt(&s)
+	}
+	return s.Apply(style.DefaultStyle())
+}
+
+func TestPainterGroupOpacityIsOneLayer(t *testing.T) {
+	faded := filled("#ffffff", func(s *style.Style) { *s = s.Opacity(0.25) })
+	frame := paintTree(t, New(text.NewFontRegistry()), sized(200, 100), paintBox{
+		style: faded, size: sized(100, 60), at: geom.Point{X: 10, Y: 10},
+		children: []paintBox{
+			{style: filled("#ff0000"), size: sized(60, 40), at: geom.Point{X: 5, Y: 5}},
+			{style: filled("#0000ff"), size: sized(60, 40), at: geom.Point{X: 30, Y: 10}},
+		},
+	}, paintBox{style: filled("#00ff00"), size: sized(20, 20), at: geom.Point{X: 150, Y: 10}})
+
+	if len(frame.Rects) != 4 {
+		t.Fatalf("rects = %d, want 4", len(frame.Rects))
+	}
+	layer := frame.Commands[0].Layer
+	if layer == backend.NoLayer {
+		t.Fatal("a box with opacity < 1 must draw through a layer")
+	}
+	for i, c := range frame.Commands[:3] {
+		if c.Layer != layer {
+			t.Errorf("command %d is in layer %v, want %v", i, c.Layer, layer)
+		}
+		if got := frame.Rects[c.Index].Background.A; got != 1 {
+			t.Errorf("command %d alpha = %v: opacity must not be multiplied per item", i, got)
+		}
+	}
+	if opts := frame.Layers[layer].Options; opts.Transparency != 0.75 || opts.Blend != backend.BlendNormal {
+		t.Errorf("layer options = %+v, want transparency 0.75", opts)
+	}
+	if frame.Commands[3].Layer != backend.NoLayer {
+		t.Errorf("a sibling is drawn in layer %v", frame.Commands[3].Layer)
+	}
+	if got := len(frame.Layers); got != 1 {
+		t.Errorf("layers = %d, want exactly one", got)
+	}
+}
+
+func TestPainterCanvas(t *testing.T) {
+	root := paintBox{style: filled("#112233"), size: sized(100, 50)}
+	for _, tc := range []struct {
+		name   string
+		canvas backend.Color
+		want   int
+		first  backend.Color
+	}{
+		{"opaque window paints the canvas first", backend.RGBA8(237, 243, 245, 255), 2, backend.RGBA8(237, 243, 245, 255)},
+		{"see-through window paints only the root", backend.Color{}, 1, backend.RGBA8(17, 34, 51, 255)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := New(text.NewFontRegistry())
+			p.SetCanvasColor(tc.canvas)
+			frame := paintTree(t, p, sized(100, 50), root)
+			if len(frame.Rects) != tc.want {
+				t.Fatalf("rects = %d, want %d", len(frame.Rects), tc.want)
+			}
+			first := frame.Rects[0]
+			if first.Background != tc.first {
+				t.Errorf("first rect = %+v, want background %+v", first, tc.first)
+			}
+			if tc.want == 2 {
+				if first.Bounds != (geom.Rect{Size: sized(100, 50)}) {
+					t.Errorf("canvas bounds = %+v, want the viewport", first.Bounds)
+				}
+				if frame.Rects[1].Background != backend.RGBA8(17, 34, 51, 255) {
+					t.Errorf("root background = %+v is not painted over the canvas", frame.Rects[1])
+				}
+			}
+		})
+	}
+}
+
+func TestPainterSceneTransparencyIsARootLayer(t *testing.T) {
+	p := New(text.NewFontRegistry())
+	p.SetCanvasColor(backend.RGBA8(255, 255, 255, 255))
+	p.SetSceneTransparency(0.5)
+	frame := paintTree(t, p, sized(100, 50),
+		paintBox{style: filled("#ff0000"), size: sized(40, 40)})
+	if len(frame.Commands) != 2 {
+		t.Fatalf("commands = %d, want canvas and box", len(frame.Commands))
+	}
+	layer := frame.Commands[0].Layer
+	if layer == backend.NoLayer || frame.Commands[1].Layer != layer {
+		t.Fatalf("canvas and content layers = %v, %v, want one shared layer", layer, frame.Commands[1].Layer)
+	}
+	if got := frame.Layers[layer].Options.Transparency; got != 0.5 {
+		t.Errorf("root layer transparency = %v, want 0.5", got)
+	}
+	for _, r := range frame.Rects {
+		if r.Background.A != 1 {
+			t.Errorf("rect %+v was faded per item", r)
+		}
+	}
+}
+
+func TestPainterNestedOverflowClips(t *testing.T) {
+	clipped := func(s *style.Style) {
+		*s = s.OverflowX(style.OverflowClip).OverflowY(style.OverflowClip)
+	}
+	frame := paintTree(t, New(text.NewFontRegistry()), sized(200, 200), paintBox{
+		style: filled("#ffffff", clipped), size: sized(100, 100), at: geom.Point{X: 10, Y: 10},
+		children: []paintBox{{
+			style: filled("#eeeeee", clipped), size: sized(80, 80), at: geom.Point{X: 40, Y: 40},
+			children: []paintBox{{
+				style: filled("#ff0000"), size: sized(200, 200), at: geom.Point{X: -50, Y: -50},
+			}},
+		}},
+	})
+
+	if len(frame.Commands) != 3 {
+		t.Fatalf("commands = %d, want 3 backgrounds", len(frame.Commands))
+	}
+	if got := frame.Commands[0].Clip; got != backend.NoClip {
+		t.Errorf("a clipping box's own background is clipped by %v", got)
+	}
+	outer := frame.Clips[frame.Commands[1].Clip].Bounds
+	if want := (geom.Rect{Origin: geom.Point{X: 10, Y: 10}, Size: sized(100, 100)}); outer != want {
+		t.Errorf("outer clip = %+v, want %+v", outer, want)
+	}
+	inner := frame.Clips[frame.Commands[2].Clip].Bounds
+	if want := (geom.Rect{Origin: geom.Point{X: 50, Y: 50}, Size: sized(60, 60)}); inner != want {
+		t.Errorf("inner clip = %+v, want the intersection %+v", inner, want)
+	}
+}
+
+func TestPainterOutlineStaysInItsLayerAndClip(t *testing.T) {
+	outlined := func(s *style.Style) {
+		*s = s.Opacity(0.5).Outline(style.Outline{Width: 2, Color: style.Hex("#0000ff")})
+	}
+	clipped := func(s *style.Style) {
+		*s = s.OverflowX(style.OverflowClip).OverflowY(style.OverflowClip)
+	}
+	frame := paintTree(t, New(text.NewFontRegistry()), sized(200, 200), paintBox{
+		style: filled("#ffffff", clipped), size: sized(100, 100), at: geom.Point{X: 10, Y: 10},
+		children: []paintBox{
+			{style: filled("#eeeeee", outlined), size: sized(40, 40), at: geom.Point{X: 5, Y: 5}},
+			{style: filled("#ff0000"), size: sized(40, 40), at: geom.Point{X: 20, Y: 20}},
+		},
+	})
+	var outline *gputest.Command
+	for i := range frame.Commands {
+		if frame.Rects[frame.Commands[i].Index].BorderColor == backend.RGBA8(0, 0, 255, 255) {
+			outline = &frame.Commands[i]
+		}
+	}
+	if outline == nil {
+		t.Fatalf("outline ring was not painted: %+v", frame.Rects)
+	}
+	if outline.Layer == backend.NoLayer {
+		t.Error("the outline of a faded box must fade with it")
+	}
+	if outline.Clip == backend.NoClip {
+		t.Error("the outline escaped its ancestor's clip")
 	}
 }
 

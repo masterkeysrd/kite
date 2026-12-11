@@ -197,7 +197,7 @@ func (a *fakeApp) OpenWindow(
 		return capsWindow{FakeWindow: w, hidden: hide}, nil
 	}
 	if opacity {
-		return &opacityWindow{FakeWindow: w, opacity: 1}, nil
+		return &opacityWindow{FakeWindow: w}, nil
 	}
 	return w, nil
 }
@@ -516,25 +516,25 @@ func (c capsWindow) Capabilities() backend.Caps {
 	return backend.AssertedCaps(c.FakeWindow) &^ c.hidden
 }
 
-// opacityWindow is a [FakeWindow] that applies whole-window opacity natively.
+// opacityWindow is a [FakeWindow] that fades the whole window natively.
 type opacityWindow struct {
 	*FakeWindow
-	opacity float32
+	transparency float32
 }
 
 var _ backend.OpacityTarget = (*opacityWindow)(nil)
 
-func (w *opacityWindow) SetOpacity(opacity float32) bool {
+func (w *opacityWindow) SetTransparency(transparency float32) bool {
 	w.mu.Lock()
-	w.opacity = opacity
+	w.transparency = transparency
 	w.mu.Unlock()
 	return true
 }
 
-func (w *opacityWindow) Opacity() float32 {
+func (w *opacityWindow) Transparency() float32 {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.opacity
+	return w.transparency
 }
 
 const frameCaps = backend.CapWindowSize | backend.CapWindowPosition | backend.CapDisplay |

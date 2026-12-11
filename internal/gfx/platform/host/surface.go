@@ -45,7 +45,10 @@ type SurfaceSpec struct {
 	TitleBarRenderer bool
 }
 
-// SpecFromOptions extracts the [SurfaceSpec] from native window options.
+// SpecFromOptions extracts the [SurfaceSpec] from native window options. The
+// spec speaks the opacity of the gfx config while the options speak the
+// transparency of gfx/backend, so this is where the two scales meet:
+// Opacity = 1 - Transparency, and the zero options are fully visible.
 func SpecFromOptions(opts backend.WindowOptions) SurfaceSpec {
 	return SurfaceSpec{
 		Width:                 opts.Width,
@@ -53,7 +56,7 @@ func SpecFromOptions(opts backend.WindowOptions) SurfaceSpec {
 		MinWidth:              opts.MinWidth,
 		MinHeight:             opts.MinHeight,
 		Transparent:           opts.Transparent,
-		Opacity:               opts.Opacity,
+		Opacity:               1 - opts.Transparency,
 		Backdrop:              opts.Backdrop,
 		ColorSchemePreference: opts.ColorSchemePreference,
 		TitleBarArea:          backend.TitleBarAreaOf(opts),

@@ -75,7 +75,7 @@ func expectCards(t *testing.T, env *gfxtest.Environment, tab string, want, absen
 }
 
 func pageBrightness(env *gfxtest.Environment) float32 {
-	bg := env.LastScene().Rects[0].Background
+	bg := env.LastScene().Rects[1].Background
 	return (bg.R + bg.G + bg.B) / 3
 }
 
@@ -649,15 +649,15 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 	click(t, env, "nav-window")
 
 	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
-	if got := env.LastScene().ClearColor; got.A != 1 {
-		t.Fatalf("inactive backdrop clear alpha = %v, want 1", got.A)
+	if got := env.LastScene().CanvasColor(); got.A != 1 {
+		t.Fatalf("inactive backdrop canvas alpha = %v, want 1", got.A)
 	}
 
-	// Activating native backdrop after initial mount must clear to transparent.
+	// Activating native backdrop after initial mount must paint no canvas.
 	env.SetBackdropActive(true)
 	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Window")
-	if got := env.LastScene().ClearColor; got.A != 0 {
-		t.Fatalf("active backdrop clear alpha = %v, want 0", got.A)
+	if got := env.LastScene().CanvasColor(); got.A != 0 {
+		t.Fatalf("active backdrop canvas alpha = %v, want 0", got.A)
 	}
 
 	// The header switch is the only place the theme preference lives.
@@ -665,8 +665,8 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 	if got := env.Theme().Scheme; got != gfx.ColorSchemeDark {
 		t.Fatalf("after clicking Dark chip, scheme = %v, want dark", got)
 	}
-	if got := env.LastScene().ClearColor; got.A != 0 {
-		t.Fatalf("dark active backdrop clear alpha = %v, want 0", got.A)
+	if got := env.LastScene().CanvasColor(); got.A != 0 {
+		t.Fatalf("dark active backdrop canvas alpha = %v, want 0", got.A)
 	}
 	click(t, env, "cap-pref-system")
 
@@ -689,8 +689,8 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 
 	click(t, env, "btn-win-backdrop-none")
 	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
-	if got := env.LastScene().ClearColor; got.A != 1 {
-		t.Fatalf("opaque backdrop clear alpha = %v, want 1", got.A)
+	if got := env.LastScene().CanvasColor(); got.A != 1 {
+		t.Fatalf("opaque backdrop canvas alpha = %v, want 1", got.A)
 	}
 }
 

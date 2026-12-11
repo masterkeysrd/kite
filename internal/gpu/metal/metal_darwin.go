@@ -465,20 +465,14 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 		return errors.New("metal: acquire render target failed")
 	}
 	cmd := d.queue.CommandBuffer()
-	if scene.HasEffects() {
-		if err := s.renderEffects(d, scene, cmd, s.buffers[slot], target, !drawable.IsNil()); err != nil {
+	if s.batcher.Effects {
+		if err := s.renderEffects(d, cmd, s.buffers[slot], target, !drawable.IsNil()); err != nil {
 			return err
 		}
 	} else {
 		s.colorAttach.SetTexture(target)
 		s.colorAttach.SetLoadAction(mtl.LoadActionClear)
-		clear := scene.ClearColor().Premultiplied()
-		s.colorAttach.SetClearColor(mtl.ClearColor{
-			R: float64(clear.R),
-			G: float64(clear.G),
-			B: float64(clear.B),
-			A: float64(clear.A),
-		})
+		s.colorAttach.SetClearColor(mtl.ClearColor{})
 		encoder := cmd.RenderCommandEncoder(s.pass)
 		s.colorAttach.SetTexture(mtl.Texture{})
 		if encoder.IsNil() {
@@ -579,7 +573,6 @@ func (s *Surface) drawSingleEffect(
 
 func (s *Surface) renderEffects(
 	d *Driver,
-	scene *backend.DisplayList,
 	cmd mtl.CommandBuffer,
 	buf mtl.Buffer,
 	finalTarget mtl.Texture,
@@ -599,19 +592,11 @@ func (s *Surface) renderEffects(
 		mainTarget = s.sceneTarget
 	}
 
-	clear := scene.ClearColor().Premultiplied()
-	clearColor := mtl.ClearColor{
-		R: float64(clear.R),
-		G: float64(clear.G),
-		B: float64(clear.B),
-		A: float64(clear.A),
-	}
-
 	s.activeLayers = append(s.activeLayers[:0], mainTarget)
 	curTarget := mainTarget
 	var curEnc mtl.RenderCommandEncoder
 	var err error
-	curEnc, err = s.beginPass(d, cmd, buf, curTarget, mtl.LoadActionClear, clearColor, d.pipeline)
+	curEnc, err = s.beginPass(d, cmd, buf, curTarget, mtl.LoadActionClear, mtl.ClearColor{}, d.pipeline)
 	if err != nil {
 		return err
 	}
@@ -662,7 +647,7 @@ func (s *Surface) renderEffects(
 				}
 			}
 
-		case gpubatch.StepPushBlend:
+		case gpubatch.StepPushLayer:
 			if !curEnc.IsNil() {
 				curEnc.EndEncoding()
 				curEnc = mtl.RenderCommandEncoder{}
@@ -678,7 +663,7 @@ func (s *Surface) renderEffects(
 				return err
 			}
 
-		case gpubatch.StepPopBlend:
+		case gpubatch.StepPopLayer:
 			if !curEnc.IsNil() {
 				curEnc.EndEncoding()
 				curEnc = mtl.RenderCommandEncoder{}

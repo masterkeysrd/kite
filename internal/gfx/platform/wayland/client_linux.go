@@ -496,7 +496,7 @@ type Window struct {
 	transparent          bool
 	linuxCfg             backend.LinuxWindowConfig
 	env                  backend.Environment
-	opacity              float32
+	transparency         float32
 
 	surface       uintptr
 	cursorSurface uintptr
@@ -617,10 +617,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 
 	initialTheme := xdg.DetectTheme(xdgEnv(opts.Env)).WithPreference(opts.ColorSchemePreference)
 	initialTheme.ReducedTransparency = xdg.DetectReducedTransparency()
-	initialOpacity := opts.Opacity
-	if initialOpacity <= 0 {
-		initialOpacity = 1
-	}
+	initialTransparency := backend.ClampTransparency(opts.Transparency)
 	w := &Window{
 		display:       display,
 		displayFD:     int(wl.displayGetFD(display)),
@@ -647,7 +644,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		transparent:   wantsTransparentSurface(opts),
 		linuxCfg:      opts.Linux,
 		env:           opts.Env,
-		opacity:       initialOpacity,
+		transparency:  initialTransparency,
 	}
 	w.id = registerWindow(w)
 
@@ -725,7 +722,7 @@ func (w *Window) applySurfaceTransparency() {
 // needsOpaqueRegionClear reports whether the surface must composite with
 // per-pixel alpha (cleared opaque region) instead of the opaque default.
 func (w *Window) needsOpaqueRegionClear() bool {
-	if w.transparent || w.opacity < 1 {
+	if w.transparent || w.transparency > 0 {
 		return true
 	}
 	return w.titleBarStyle == backend.TitleBarCustom && w.role != backend.WindowRolePanel
@@ -1299,7 +1296,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 // surfaces, partial whole-window opacity, custom-titlebar rounded corners, or
 // rounded child xdg_popup menus composite cleanly against the Wayland compositor.
 func (w *Window) TransparentSurface() bool {
-	if w.BackdropActive() || w.transparent || w.opacity < 1 {
+	if w.BackdropActive() || w.transparent || w.transparency > 0 {
 		return true
 	}
 	if w.titleBarStyle == backend.TitleBarCustom && w.role != backend.WindowRolePanel {
@@ -1308,27 +1305,20 @@ func (w *Window) TransparentSurface() bool {
 	return !w.ownsDisplay && w.role == backend.WindowRolePanel
 }
 
-// SetOpacity adjusts the whole-window opacity. Wayland has no native
-// whole-window opacity protocol, so it always returns false and the engine
-// applies client-side scene opacity over the transparent swapchain. Partial
-// opacity clears the surface opaque region so premultiplied alpha composites.
-func (w *Window) SetOpacity(opacity float32) bool {
-	if opacity != opacity {
-		opacity = 1
-	}
+// SetTransparency adjusts the whole-window transparency. Wayland has no native
+// whole-window fade protocol, so it always returns false and the engine fades
+// the content through a root layer over the transparent swapchain. Partial
+// transparency clears the surface opaque region so premultiplied alpha
+// composites.
+func (w *Window) SetTransparency(transparency float32) bool {
+	transparency = backend.ClampTransparency(transparency)
 	w.mu.Lock()
-	if opacity < 0 {
-		opacity = 0
-	}
-	if opacity > 1 {
-		opacity = 1
-	}
-	w.opacity = opacity
+	w.transparency = transparency
 	closed := w.closed.Load()
 	surface := w.surface
 	display := w.display
 	w.mu.Unlock()
-	if closed || opacity >= 1 || surface == 0 {
+	if closed || transparency <= 0 || surface == 0 {
 		return false
 	}
 	marshal(surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
@@ -1339,12 +1329,12 @@ func (w *Window) SetOpacity(opacity float32) bool {
 	return false
 }
 
-// Opacity reports the current whole-window opacity in [0, 1].
-func (w *Window) Opacity() float32 {
+// Transparency reports the current whole-window transparency in [0, 1].
+func (w *Window) Transparency() float32 {
 	w.mu.Lock()
-	o := w.opacity
+	t := w.transparency
 	w.mu.Unlock()
-	return o
+	return t
 }
 
 func (w *Window) applyBackdrop(b theme.Backdrop) bool {
@@ -2108,10 +2098,7 @@ func (w *Window) OpenChildPopup(opts backend.WindowOptions, handler backend.Hand
 	if opts.ColorSchemePreference != theme.PreferenceSystem {
 		childTheme = childTheme.WithPreference(opts.ColorSchemePreference)
 	}
-	childOpacity := opts.Opacity
-	if childOpacity <= 0 {
-		childOpacity = 1
-	}
+	childTransparency := backend.ClampTransparency(opts.Transparency)
 	child := &Window{
 		display:          root.display,
 		displayFD:        root.displayFD,
@@ -2144,7 +2131,7 @@ func (w *Window) OpenChildPopup(opts backend.WindowOptions, handler backend.Hand
 		transparent:      wantsTransparentSurface(opts),
 		linuxCfg:         root.linuxCfg,
 		env:              root.env,
-		opacity:          childOpacity,
+		transparency:     childTransparency,
 	}
 	child.id = registerWindow(child)
 

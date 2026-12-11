@@ -14,6 +14,8 @@ import (
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
+const instanceColumns = 14
+
 const (
 	vertexShader     = 0x8B31
 	fragmentShader   = 0x8B30
@@ -79,7 +81,6 @@ type Driver struct {
 	lastBackingW  int
 	lastBackingH  int
 	lastScale     float32
-	lastClear     backend.Color
 	hasClear      bool
 	activeUnit    int
 	boundTex      [3]js.Value
@@ -195,7 +196,7 @@ func NewCanvasDriverOptions(canvas js.Value, opts CanvasDriverOptions) (*Driver,
 		gl.Call("uniform1i", uniform(name), unit)
 	}
 	d.instances = d.newTexture(0, nearest)
-	gl.Call("texImage2D", texture2D, 0, rgba32f, 11, 1, 0, rgba, floatType, js.Null())
+	gl.Call("texImage2D", texture2D, 0, rgba32f, instanceColumns, 1, 0, rgba, floatType, js.Null())
 	return d, nil
 }
 
@@ -308,11 +309,8 @@ func (d *Driver) Render(scene *backend.DisplayList) error {
 		return errClosed
 	}
 	gl := d.gl
-	clearColor := scene.ClearColor()
-	if !d.hasClear || clearColor != d.lastClear {
-		c := clearColor.Premultiplied()
-		gl.Call("clearColor", c.R, c.G, c.B, c.A)
-		d.lastClear = clearColor
+	if !d.hasClear {
+		gl.Call("clearColor", 0, 0, 0, 0)
 		d.hasClear = true
 	}
 	gl.Call("clear", argColorBufferBit)
@@ -338,8 +336,8 @@ func (d *Driver) Render(scene *backend.DisplayList) error {
 	}
 	batches := d.batcher.Build(scene)
 	instances := d.batcher.Instances
-	if scene.HasEffects() {
-		return d.renderEffects(scene, batches, backingW, backingH)
+	if d.batcher.Effects {
+		return d.renderEffects(batches, backingW, backingH)
 	}
 	batchIndex := 0
 	for start := 0; start < len(instances); {
@@ -353,7 +351,7 @@ func (d *Driver) Render(scene *backend.DisplayList) error {
 			floats = d.scratchFloats.Call("subarray", 0, len(bytes)/4)
 		}
 		d.bindTexture(0, d.instances)
-		gl.Call("texImage2D", argTexture2D, 0, argRGBA32F, 11, len(chunk), 0, argRGBA, argFloatType, floats)
+		gl.Call("texImage2D", argTexture2D, 0, argRGBA32F, instanceColumns, len(chunk), 0, argRGBA, argFloatType, floats)
 		for batchIndex < len(batches) {
 			batch := batches[batchIndex]
 			if batch.First >= end {
@@ -450,7 +448,7 @@ func (d *Driver) uploadInstances(chunk []gpubatch.Instance) {
 		floats = d.scratchFloats.Call("subarray", 0, len(bytes)/4)
 	}
 	d.bindTexture(0, d.instances)
-	d.gl.Call("texImage2D", argTexture2D, 0, argRGBA32F, 11, len(chunk), 0, argRGBA, argFloatType, floats)
+	d.gl.Call("texImage2D", argTexture2D, 0, argRGBA32F, instanceColumns, len(chunk), 0, argRGBA, argFloatType, floats)
 }
 
 func (d *Driver) drawEffectInstance(instIdx int, allUploaded bool) {
@@ -463,7 +461,7 @@ func (d *Driver) drawEffectInstance(instIdx int, allUploaded bool) {
 	d.gl.Call("drawArraysInstanced", triangleStrip, 0, 4, 1)
 }
 
-func (d *Driver) renderEffects(scene *backend.DisplayList, batches []gpubatch.DrawBatch, w, h int) error {
+func (d *Driver) renderEffects(batches []gpubatch.DrawBatch, w, h int) error {
 	gl := d.gl
 	if w <= 0 || h <= 0 {
 		return nil
@@ -481,10 +479,7 @@ func (d *Driver) renderEffects(scene *backend.DisplayList, batches []gpubatch.Dr
 	d.activeLayers = append(d.activeLayers[:0], d.sceneTarget)
 	cur := d.sceneTarget
 	d.bindTarget(cur)
-	c := scene.ClearColor().Premultiplied()
-	gl.Call("clearColor", c.R, c.G, c.B, c.A)
 	gl.Call("clear", argColorBufferBit)
-	d.hasClear = false
 	gl.Call("enable", glBlend)
 
 	copyIdx := d.batcher.CopyIndex
@@ -552,7 +547,7 @@ func (d *Driver) renderEffects(scene *backend.DisplayList, batches []gpubatch.Dr
 			}
 			gl.Call("enable", glBlend)
 
-		case gpubatch.StepPushBlend:
+		case gpubatch.StepPushLayer:
 			layerT := d.acquireLayerTarget(w, h)
 			d.activeLayers = append(d.activeLayers, layerT)
 			cur = layerT
@@ -561,7 +556,7 @@ func (d *Driver) renderEffects(scene *backend.DisplayList, batches []gpubatch.Dr
 			gl.Call("clear", argColorBufferBit)
 			gl.Call("enable", glBlend)
 
-		case gpubatch.StepPopBlend:
+		case gpubatch.StepPopLayer:
 			if len(d.activeLayers) <= 1 {
 				continue
 			}

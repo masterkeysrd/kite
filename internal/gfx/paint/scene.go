@@ -5,35 +5,26 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-// Scene is the painter's view of the frame it draws: the backend surface of
-// the current frame plus the viewport, scale and clip stack the painter reads
-// while painting. Without a surface bound by [Scene.Begin] every draw is
-// discarded.
+// Scene binds the painter to the frame it draws: the backend surface of the
+// current frame, and the viewport and scale the engine laid the document out
+// for. The painter reads both before it has a surface, so they live here and
+// not on the frame. Without a surface bound by [Scene.Begin] the painter draws
+// into a private list that is discarded.
 type Scene struct {
 	surf     backend.Surface
+	sink     *backend.DisplayList
 	viewport geom.Size
 	scale    float32
-	clear    backend.Color
-	clips    []backend.Clip
 }
 
 func newScene() *Scene { return &Scene{scale: 1} }
 
-// Begin binds the surface of the next frame and sends it the clear color. The
-// surface must not be used by anyone else until the frame ends.
-func (s *Scene) Begin(surf backend.Surface) {
-	s.surf = surf
-	s.clips = s.clips[:0]
-	if surf != nil {
-		surf.SetClearColor(s.clear)
-	}
-}
+// Begin binds the surface of the next frame. The surface must not be used by
+// anyone else until the frame ends.
+func (s *Scene) Begin(surf backend.Surface) { s.surf = surf }
 
 // End releases the surface.
-func (s *Scene) End() {
-	s.surf = nil
-	s.clips = s.clips[:0]
-}
+func (s *Scene) End() { s.surf = nil }
 
 // SetViewport sets the drawable size in logical points and the factor that
 // converts points to device pixels. A non-positive factor is treated as 1.
@@ -50,94 +41,14 @@ func (s *Scene) Viewport() geom.Size { return s.viewport }
 // ScaleFactor returns the device pixels per logical point.
 func (s *Scene) ScaleFactor() float32 { return s.scale }
 
-// SetClearColor sets the color frames are cleared to.
-func (s *Scene) SetClearColor(c backend.Color) {
-	s.clear = c
+func (s *Scene) surface() backend.Surface {
 	if s.surf != nil {
-		s.surf.SetClearColor(c)
+		return s.surf
 	}
-}
-
-// ClearColor returns the color frames are cleared to.
-func (s *Scene) ClearColor() backend.Color { return s.clear }
-
-// CurrentClip returns the innermost clip, already intersected with its
-// parents, and whether one is active.
-func (s *Scene) CurrentClip() (backend.Clip, bool) {
-	if len(s.clips) == 0 {
-		return backend.Clip{}, false
+	if s.sink == nil {
+		s.sink = backend.NewDisplayList()
 	}
-	return s.clips[len(s.clips)-1], true
-}
-
-// PushClip implements [backend.Surface].
-func (s *Scene) PushClip(bounds geom.Rect, radii backend.CornerRadii) {
-	clip := backend.NewClip(bounds, radii)
-	if parent, ok := s.CurrentClip(); ok {
-		clip = parent.Intersect(bounds, radii)
-	}
-	s.clips = append(s.clips, clip)
-	if s.surf != nil {
-		s.surf.PushClip(bounds, radii)
-	}
-}
-
-// PopClip implements [backend.Surface].
-func (s *Scene) PopClip() {
-	if len(s.clips) == 0 {
-		return
-	}
-	s.clips = s.clips[:len(s.clips)-1]
-	if s.surf != nil {
-		s.surf.PopClip()
-	}
-}
-
-// PushBlend implements [backend.Surface].
-func (s *Scene) PushBlend(mode backend.BlendMode) {
-	if s.surf != nil {
-		s.surf.PushBlend(mode)
-	}
-}
-
-// PopBlend implements [backend.Surface].
-func (s *Scene) PopBlend() {
-	if s.surf != nil {
-		s.surf.PopBlend()
-	}
-}
-
-// DrawRect implements [backend.Surface].
-func (s *Scene) DrawRect(r backend.Rect) {
-	if s.surf != nil {
-		s.surf.DrawRect(r)
-	}
-}
-
-// DrawShadow implements [backend.Surface].
-func (s *Scene) DrawShadow(sh backend.Shadow) {
-	if s.surf != nil {
-		s.surf.DrawShadow(sh)
-	}
-}
-
-// DrawGlyphs implements [backend.Surface].
-func (s *Scene) DrawGlyphs(glyphs ...backend.Glyph) {
-	if s.surf != nil {
-		s.surf.DrawGlyphs(glyphs...)
-	}
-}
-
-// DrawImage implements [backend.Surface].
-func (s *Scene) DrawImage(img backend.Image) {
-	if s.surf != nil {
-		s.surf.DrawImage(img)
-	}
-}
-
-// DrawBackdropFilter implements [backend.Surface].
-func (s *Scene) DrawBackdropFilter(f backend.BackdropFilter) {
-	if s.surf != nil {
-		s.surf.DrawBackdropFilter(f)
-	}
+	s.sink.Reset()
+	s.sink.SetViewport(s.viewport, s.scale)
+	return s.sink
 }

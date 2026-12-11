@@ -11,38 +11,65 @@ import "github.com/masterkeysrd/kite/core/geom"
 // pipelined), or draw immediately.
 //
 // Coordinates are logical points; [Surface.Viewport] gives the frame's size
-// and scale. Commands apply in call order. A surface is not safe for
-// concurrent use.
+// and scale. A surface is not safe for concurrent use.
 //
 // Drawing never fails and never panics, like the terminal backend's
 // Buffer.Set: empty or inverted rectangles, zero-length glyph runs, unknown
-// blend modes and unbalanced pops are dropped.
+// blend modes and draws through an ended layer are dropped.
+//
+// Every frame starts fully transparent and the backend never fills it: there
+// is no clear color. The engine paints the canvas as ordinary rectangles.
+//
+// # Clips
+//
+// A clip is a region that limits where drawing shows. Nothing else changes:
+// coordinates stay absolute and colors and order are untouched. A clip is not
+// a layer, a transform or a scroll offset. [Surface.Clip] returns a
+// sub-surface: everything drawn through it, of every kind, shows only inside
+// the exact intersection of its clip and every clip above it. There is no
+// pop: the clip belongs to the sub-surface, so it can't be left open.
+//
+// The parent and all sub-surfaces share one frame. Items keep call order
+// across all of them, and each item is drawn under the clip of the surface it
+// was drawn through. Sub-surfaces are valid until the frame ends. Radii are
+// clamped to half the shorter side. NaN or inverted bounds give an empty
+// clip, which drops everything drawn through it.
+//
+// The result is exact, as in CSS nested overflow with border-radius: two
+// rounded clips are never merged into one approximate rounded rectangle.
+// Backends may merge square clips into one rectangle. Kite's GPU backends
+// test up to two rounded clips per draw in the shader; deeper rounded nesting
+// is a known limit (the outer clips apply only through [Surface.Bounds]).
+//
+// # Layers
+//
+// A layer is a group of draws composited onto what is behind it as one image,
+// like a CSS stacking context with opacity or mix-blend-mode.
+// [Surface.Layer] returns a sub-surface: everything drawn through it forms
+// the group, which is faded by [LayerOptions.Transparency] and combined with
+// the backdrop by [LayerOptions.Blend] once, so overlapping children don't
+// show through each other. A layer keeps the clip and [Surface.Bounds] of the
+// surface it came from.
+//
+// A group is composited once, so its items are drawn together: a layer ends
+// as soon as anything is drawn through its parent or a sibling, and later
+// draws through an ended layer (or its sub-surfaces) are dropped.
 type Surface interface {
 	// Viewport returns the drawable size in logical points and the factor that
 	// converts points to device pixels. The factor is never zero or negative.
 	Viewport() (geom.Size, float32)
-	// SetClearColor sets the color the frame is cleared to before any command
-	// runs.
-	SetClearColor(Color)
-	// PushClip limits every item that follows, of every kind (rectangles,
-	// shadows, glyphs, images and backdrop filters alike), to bounds with
-	// rounded corners, until the matching PopClip. Clips nest by
-	// intersection: an item is limited to the overlap of all open clips.
-	//
-	// The backend applies clips per pixel and rounded radii are exact: a
-	// plain rectangle may use a scissor, a rounded one a stencil or shader
-	// mask. The engine decides what is clipped and skips items that lie
-	// entirely outside the clip, so the backend need not cull them.
-	PushClip(bounds geom.Rect, radii CornerRadii)
-	// PopClip ends the innermost clip opened by PushClip. A PopClip with no
-	// open clip is ignored.
-	PopClip()
-	// PushBlend composites the commands that follow with mode until the
-	// matching PopBlend.
-	PushBlend(BlendMode)
-	// PopBlend ends the innermost blend mode. It does nothing when none is
-	// active.
-	PopBlend()
+	// Clip returns a sub-surface limited to bounds with rounded corners, on
+	// top of the clips of the surface it is called on. Coordinates stay
+	// absolute.
+	Clip(bounds geom.Rect, radii CornerRadii) Surface
+	// Layer returns a sub-surface whose draws are composited as one group
+	// with opts. The zero [LayerOptions] has no effect.
+	Layer(opts LayerOptions) Surface
+	// Bounds returns the bounding rectangle of the surface's clip chain: the
+	// intersection of every clip's rectangle, the viewport when there is no
+	// clip, empty when nothing can show. Callers cull against it instead of
+	// intersecting clips themselves.
+	Bounds() geom.Rect
 	// DrawRect draws a rectangle.
 	DrawRect(Rect)
 	// DrawShadow draws a blurred drop shadow.
@@ -108,8 +135,21 @@ type Image struct {
 	CornerRadii CornerRadii
 	// Tint multiplies the sampled color.
 	Tint Color
-	// Opacity multiplies the alpha, in [0, 1].
-	Opacity float32
+	// Transparency is how see-through the image is, in [0, 1]: 0 (the zero
+	// value) is fully visible and 1 is invisible. NaN is 0.
+	Transparency float32
+}
+
+// LayerOptions says how a layer's group is composited. The zero value has no
+// effect.
+type LayerOptions struct {
+	// Transparency is how see-through the group is, in [0, 1]: 0 (the zero
+	// value) is fully visible and 1 is invisible. It is clamped and NaN is 0.
+	// The scale is the inverse of CSS opacity: transparency = 1 - opacity.
+	Transparency float32
+	// Blend combines the faded group with the backdrop. An unknown mode is
+	// [BlendNormal].
+	Blend BlendMode
 }
 
 // BackdropFilter filters what is already drawn behind a rectangle.

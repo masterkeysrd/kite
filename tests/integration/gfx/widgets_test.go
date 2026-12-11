@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -149,7 +150,7 @@ func TestPasswordInputDiscsAreCentered(t *testing.T) {
 	}
 	var discs []geom.Rect
 	var caret geom.Rect
-	for _, q := range scene.Rects[1:] {
+	for _, q := range scene.Rects[2:] {
 		switch {
 		case q.Background.A == 0:
 			// The focus ring is an outline, not a dot or the caret.
@@ -351,28 +352,28 @@ func TestOutlineIsClippedByScrollContainers(t *testing.T) {
 	env.Flush()
 
 	scene := env.LastScene()
-	depth, innerRing, frameRing := 0, -1, -1
+	innerRing, frameRing := backend.ClipID(0), backend.ClipID(0)
+	var sawInner, sawFrame bool
 	for _, cmd := range scene.Commands {
-		switch cmd.Kind {
-		case gfxtest.PushClip:
-			depth++
-		case gfxtest.PopClip:
-			depth--
-		case gfxtest.DrawRect:
-			q := scene.Rects[cmd.Index]
-			switch {
-			case q.Background.A != 0:
-			case q.BorderColor.R == 1:
-				innerRing = depth
-			case q.BorderColor.B == 1:
-				frameRing = depth
-			}
+		if cmd.Kind != gfxtest.DrawRect {
+			continue
+		}
+		q := scene.Rects[cmd.Index]
+		switch {
+		case q.Background.A != 0:
+		case q.BorderColor.R == 1:
+			innerRing, sawInner = cmd.Clip, true
+		case q.BorderColor.B == 1:
+			frameRing, sawFrame = cmd.Clip, true
 		}
 	}
-	if innerRing != 1 {
-		t.Errorf("a child's ring is inside %d clips, want 1: the frame must clip it", innerRing)
+	if !sawInner || !sawFrame {
+		t.Fatalf("rings painted: inner %v, frame %v", sawInner, sawFrame)
 	}
-	if frameRing != 0 {
-		t.Errorf("the frame's own ring is inside %d clips, want 0: its clip must not hide its own outline", frameRing)
+	if innerRing == backend.NoClip {
+		t.Error("a child's ring is not clipped: the frame must clip it")
+	}
+	if frameRing != backend.NoClip {
+		t.Errorf("the frame's own ring is clipped by %v: its clip must not hide its own outline", frameRing)
 	}
 }

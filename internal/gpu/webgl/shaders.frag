@@ -31,6 +31,9 @@ const int ColumnClipRadii = 7;
 const int ColumnUV = 8;
 const int ColumnShadow = 9;
 const int ColumnKind = 10;
+const int ColumnClipRect = 11;
+const int ColumnClip2Bounds = 12;
+const int ColumnClip2Radii = 13;
 
 vec4 field(int col) {
     return texelFetch(uInstances, ivec2(col, vInstance), 0);
@@ -242,10 +245,13 @@ vec4 fragmentMain() {
     if (kind == KindBlendComposite) {
         vec4 dst = texture(uGlyphs, clampedScreenUV(uGlyphs));
         vec4 src = texture(uImages, clampedScreenUV(uImages));
-        return compositeBlend(dst, src, int(kindVec.w + 0.5));
+        float transparency = clamp(kindVec.z, 0.0, 1.0);
+        return compositeBlend(dst, src * (1.0 - transparency), int(kindVec.w + 0.5));
     }
 
-    float clip = coverage(roundedDistance(field(ColumnClipBounds), field(ColumnClipRadii)));
+    float clip = coverage(roundedDistance(field(ColumnClipRect), vec4(0.0)));
+    clip = min(clip, coverage(roundedDistance(field(ColumnClipBounds), field(ColumnClipRadii))));
+    clip = min(clip, coverage(roundedDistance(field(ColumnClip2Bounds), field(ColumnClip2Radii))));
     if (clip == 0.0) {
         discard;
     }

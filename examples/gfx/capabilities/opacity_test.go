@@ -187,7 +187,7 @@ func countFrostedQuads(scene gfxtest.SceneSnapshot) int {
 // paint an opaque ShellPageStyle quad over the tinted root #page.
 func countOpaqueFullViewportQuads(scene gfxtest.SceneSnapshot, viewport geom.Size) int {
 	n := 0
-	for _, q := range scene.Rects {
+	for _, q := range scene.Rects[1:] {
 		if q.Background.A != 1 {
 			continue
 		}

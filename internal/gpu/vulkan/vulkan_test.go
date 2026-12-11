@@ -20,6 +20,11 @@ var (
 	mixedScene = gputest.MixedScene
 )
 
+func paintCanvas(s *backend.DisplayList, c backend.Color) {
+	size, _ := s.Viewport()
+	s.DrawRect(backend.Rect{Bounds: geom.Rect{Size: size}, Background: c})
+}
+
 // openDriver creates a Vulkan driver or skips the test when no Vulkan device is reachable.
 func openDriver(t testing.TB) *Driver {
 	t.Helper()
@@ -89,7 +94,7 @@ func TestOffscreenScene(t *testing.T) {
 
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 64, Height: 64}, 2)
-	s.SetClearColor(backend.RGBA8(20, 40, 60, 255))
+	paintCanvas(s, backend.RGBA8(20, 40, 60, 255))
 	box := bounds(6, 6, 20, 18)
 	white := backend.RGBA8(255, 255, 255, 255)
 	s.DrawShadow(backend.Shadow{
@@ -100,11 +105,10 @@ func TestOffscreenScene(t *testing.T) {
 		Bounds: box, Background: backend.RGBA8(30, 210, 90, 255), BorderColor: white,
 		BorderWidths: backend.UniformBorder(2), CornerRadii: backend.UniformRadii(3),
 	})
-	s.PushClip(bounds(40, 6, 12, 12), backend.UniformRadii(4))
-	s.DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
-	s.PopClip()
+	s.Clip(bounds(40, 6, 12, 12), backend.UniformRadii(4)).
+		DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
 	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
-	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
+	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
 	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
 	}
@@ -180,8 +184,8 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	white := backend.RGBA8(255, 255, 255, 255)
 	s1 := backend.NewDisplayList()
 	s1.SetViewport(geom.Size{Width: 64, Height: 64}, 1)
-	s1.SetClearColor(backend.RGBA8(10, 20, 30, 255))
-	s1.DrawImage(backend.Image{Bounds: bounds(8, 8, 16, 16), Region: imgRegion, Tint: white, Opacity: 1})
+	paintCanvas(s1, backend.RGBA8(10, 20, 30, 255))
+	s1.DrawImage(backend.Image{Bounds: bounds(8, 8, 16, 16), Region: imgRegion, Tint: white})
 	if err := surf1.Render(s1); err != nil {
 		t.Fatalf("surf1.Render: %v", err)
 	}
@@ -201,8 +205,8 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 
 	s2 := backend.NewDisplayList()
 	s2.SetViewport(geom.Size{Width: 96, Height: 64}, 1)
-	s2.SetClearColor(backend.RGBA8(50, 60, 70, 255))
-	s2.DrawImage(backend.Image{Bounds: bounds(20, 12, 16, 16), Region: imgRegion, Tint: white, Opacity: 1})
+	paintCanvas(s2, backend.RGBA8(50, 60, 70, 255))
+	s2.DrawImage(backend.Image{Bounds: bounds(20, 12, 16, 16), Region: imgRegion, Tint: white})
 	if err := surf2.Render(s2); err != nil {
 		t.Fatalf("surf2.Render after surf1.Close: %v", err)
 	}
@@ -253,7 +257,7 @@ func TestResizeRebuildsTarget(t *testing.T) {
 	// whole image while the viewport maps logical space onto it.
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 48, Height: 36}, 2)
-	s.SetClearColor(backend.RGBA8(1, 2, 3, 255))
+	paintCanvas(s, backend.RGBA8(1, 2, 3, 255))
 	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
 	}

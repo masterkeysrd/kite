@@ -2,6 +2,7 @@ package gfxtest
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 
@@ -9,11 +10,19 @@ import (
 	"github.com/masterkeysrd/kite/internal/svg"
 )
 
+type svgScope struct {
+	layer backend.LayerID
+	clip  backend.ClipID
+	part  int
+}
+
 type svgWriter struct {
 	*svg.Writer
 	textures map[texelOrigin]backend.TextureUpload
 	ids      map[textureKey]string
 	path     svg.PathData
+	open     []svgScope
+	seq      int
 }
 
 // DumpSVG converts the last recorded frame to SVG, embedding atlas textures
@@ -35,12 +44,65 @@ func (r *Recorder) DumpSVG() string {
 		w.textures[origin] = upload
 	}
 
-	w.path.RoundRect(0, 0, float64(viewport.Width), float64(viewport.Height), svg.Radii{})
-	w.fill(frame.ClearColor)
 	for _, cmd := range frame.Commands {
+		w.enter(&frame, cmd)
 		w.drawCommand(&frame, cmd)
 	}
+	w.closeScopes(0)
 	return w.String()
+}
+
+func (w *svgWriter) wanted(frame *SceneSnapshot, cmd Command) []svgScope {
+	var want []svgScope
+	for _, layer := range frame.LayerChain(cmd.Layer) {
+		want = append(want, svgScope{layer: layer})
+	}
+	if cmd.Clip == backend.NoClip {
+		return want
+	}
+	info := frame.Clips[cmd.Clip]
+	want = append(want, svgScope{clip: cmd.Clip})
+	for i := range slices.Backward(info.Rounded) {
+		want = append(want, svgScope{clip: cmd.Clip, part: len(info.Rounded) - i})
+	}
+	return want
+}
+
+func (w *svgWriter) closeScopes(keep int) {
+	for len(w.open) > keep {
+		w.End()
+		w.open = w.open[:len(w.open)-1]
+	}
+}
+
+func (w *svgWriter) enter(frame *SceneSnapshot, cmd Command) {
+	want := w.wanted(frame, cmd)
+	keep := 0
+	for keep < len(w.open) && keep < len(want) && w.open[keep] == want[keep] {
+		keep++
+	}
+	w.closeScopes(keep)
+	for _, scope := range want[keep:] {
+		w.openScope(frame, scope)
+		w.open = append(w.open, scope)
+	}
+}
+
+func (w *svgWriter) openScope(frame *SceneSnapshot, scope svgScope) {
+	if scope.layer != backend.NoLayer {
+		opts := frame.Layers[scope.layer].Options
+		w.Group(svg.Attrs{Opacity: float64(1 - opts.Transparency)})
+		return
+	}
+	info := frame.Clips[scope.clip]
+	w.seq++
+	id := fmt.Sprintf("clip%d", w.seq)
+	if scope.part == 0 {
+		w.clip(id, info.Bounds, backend.CornerRadii{})
+		return
+	}
+	shape := info.Rounded[len(info.Rounded)-scope.part]
+	w.clip(id, shape.Bounds, shape.Radii)
 }
 
 func (w *svgWriter) drawCommand(frame *SceneSnapshot, cmd Command) {
@@ -49,11 +111,6 @@ func (w *svgWriter) drawCommand(frame *SceneSnapshot, cmd Command) {
 		w.quad(frame.Rects[cmd.Index])
 	case DrawShadow:
 		w.shadow(frame.Shadows[cmd.Index], cmd.Index)
-	case PushClip:
-		clip := frame.Clips[cmd.Index]
-		w.clip(fmt.Sprintf("clip%d", cmd.Index), clip.Bounds, clip.Radii)
-	case PopClip:
-		w.End()
 	case DrawGlyphs:
 		for _, glyph := range frame.Glyphs[cmd.Index : cmd.Index+cmd.Count] {
 			w.texture(glyph.Region, glyph.Bounds, glyph.Color, 1)
@@ -68,7 +125,7 @@ func (w *svgWriter) drawImage(img backend.Image, index int) {
 		w.clip(fmt.Sprintf("imageClip%d", index), img.Bounds, img.CornerRadii)
 		defer w.End()
 	}
-	w.texture(img.Region, img.Bounds, img.Tint, img.Opacity)
+	w.texture(img.Region, img.Bounds, img.Tint, 1-img.Transparency)
 }
 
 func (w *svgWriter) roundRect(b geom.Rect, r backend.CornerRadii) {

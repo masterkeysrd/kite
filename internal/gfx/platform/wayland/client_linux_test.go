@@ -262,7 +262,6 @@ func TestBuiltinCSDActivation(t *testing.T) {
 
 func TestWindowThemeAndBackdropFallback(t *testing.T) {
 	w := &Window{
-		opacity: 1,
 		theme: theme.Theme{
 			SystemScheme: theme.SchemeDark,
 			Scheme:       theme.SchemeDark,
@@ -338,7 +337,7 @@ func TestBlurRegionRects(t *testing.T) {
 
 func TestTransparentSurfaceFlags(t *testing.T) {
 	base := func() *Window {
-		return &Window{ownsDisplay: true, opacity: 1}
+		return &Window{ownsDisplay: true}
 	}
 
 	w := base()
@@ -351,9 +350,9 @@ func TestTransparentSurfaceFlags(t *testing.T) {
 	}
 
 	w = base()
-	w.opacity = 0.5
+	w.transparency = 0.5
 	if !w.TransparentSurface() {
-		t.Error("partial opacity must request a transparent surface")
+		t.Error("partial transparency must request a transparent surface")
 	}
 
 	w = base()
@@ -368,46 +367,46 @@ func TestTransparentSurfaceFlags(t *testing.T) {
 		t.Error("active backdrop must request a transparent surface")
 	}
 
-	w = &Window{ownsDisplay: false, role: backend.WindowRolePanel, opacity: 1}
+	w = &Window{ownsDisplay: false, role: backend.WindowRolePanel}
 	if !w.TransparentSurface() {
 		t.Error("child panel popups must request a transparent surface")
 	}
 }
 
-func TestSetOpacityClamps(t *testing.T) {
-	w := &Window{opacity: 1}
-	if w.SetOpacity(2) {
-		t.Error("SetOpacity must return false so the engine applies client-side opacity")
+func TestSetTransparencyClamps(t *testing.T) {
+	w := &Window{}
+	if w.SetTransparency(2) {
+		t.Error("SetTransparency must return false so the engine fades the content itself")
 	}
-	if got := w.Opacity(); got != 1 {
-		t.Errorf("Opacity() = %v, want 1 after clamping high", got)
+	if got := w.Transparency(); got != 1 {
+		t.Errorf("Transparency() = %v, want 1 after clamping high", got)
 	}
-	if w.SetOpacity(-1) {
-		t.Error("SetOpacity must return false so the engine applies client-side opacity")
+	if w.SetTransparency(-1) {
+		t.Error("SetTransparency must return false so the engine fades the content itself")
 	}
-	if got := w.Opacity(); got != 0 {
-		t.Errorf("Opacity() = %v, want 0 after clamping low", got)
+	if got := w.Transparency(); got != 0 {
+		t.Errorf("Transparency() = %v, want 0 after clamping low", got)
 	}
-	w.SetOpacity(0.25)
-	if got := w.Opacity(); got != 0.25 {
-		t.Errorf("Opacity() = %v, want 0.25", got)
+	w.SetTransparency(0.25)
+	if got := w.Transparency(); got != 0.25 {
+		t.Errorf("Transparency() = %v, want 0.25", got)
 	}
 	if !w.TransparentSurface() {
-		t.Error("partial opacity window must report a transparent surface")
+		t.Error("partially transparent window must report a transparent surface")
 	}
 
 	nan := float32(0)
 	nan = nan / nan
-	if w.SetOpacity(nan) {
-		t.Error("SetOpacity must return false so the engine applies client-side opacity")
+	if w.SetTransparency(nan) {
+		t.Error("SetTransparency must return false so the engine fades the content itself")
 	}
-	if got := w.Opacity(); got != 1 {
-		t.Errorf("Opacity() = %v after NaN, want 1", got)
+	if got := w.Transparency(); got != 0 {
+		t.Errorf("Transparency() = %v after NaN, want 0", got)
 	}
 }
 
 func TestBackdropModeSuppression(t *testing.T) {
-	suppressed := &Window{opacity: 1, linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropNone}}
+	suppressed := &Window{linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropNone}}
 	if suppressed.SetBackdrop(theme.BackdropWindow) {
 		t.Error("LinuxBackdropNone must suppress the native blur backdrop")
 	}
@@ -418,7 +417,7 @@ func TestBackdropModeSuppression(t *testing.T) {
 		t.Errorf("stored backdrop = %v, want BackdropNone under LinuxBackdropNone", suppressed.backdrop)
 	}
 
-	allowed := &Window{opacity: 1, linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropBlur}}
+	allowed := &Window{linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropBlur}}
 	if allowed.SetBackdrop(theme.BackdropWindow) {
 		t.Error("blur backdrop cannot activate without compositor blur objects")
 	}

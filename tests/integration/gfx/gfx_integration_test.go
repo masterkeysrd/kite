@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/form"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -461,11 +462,10 @@ func TestDecorationsOutsideDescendantClip(t *testing.T) {
 
 	frame := env.LastScene()
 	want := []gfxtest.CommandKind{
+		gfxtest.DrawRect,
 		gfxtest.DrawShadow,
 		gfxtest.DrawRect,
-		gfxtest.PushClip,
 		gfxtest.DrawGlyphs,
-		gfxtest.PopClip,
 	}
 	if len(frame.Commands) != len(want) {
 		t.Fatalf("commands = %v, want %v", frame.Commands, want)
@@ -475,13 +475,33 @@ func TestDecorationsOutsideDescendantClip(t *testing.T) {
 			t.Errorf("command %d = %v, want %v", i, frame.Commands[i].Kind, kind)
 		}
 	}
-	if clip := frame.Clips[0].Bounds; clip.Size.Width != 160 || clip.Origin.Y != 5 {
+	for _, c := range frame.Commands[1:3] {
+		if c.Clip != backend.NoClip {
+			t.Errorf("a decoration of the clipping box is clipped by %v", c.Clip)
+		}
+	}
+	run := frame.Commands[3]
+	if clip := frame.Clips[run.Clip].Bounds; clip.Size.Width != 160 || clip.Origin.Y != 5 {
 		t.Errorf("asymmetric content clip = %v", clip)
 	}
 	if len(frame.Glyphs) == 0 {
 		t.Fatal("missing text run")
 	}
-	if alpha := frame.Glyphs[0].Color.A; alpha != 0.25 {
-		t.Errorf("nested text alpha = %g, want 0.25", alpha)
+	if alpha := frame.Glyphs[0].Color.A; alpha != 1 {
+		t.Errorf("text alpha = %g: opacity must not be multiplied per item", alpha)
+	}
+	boxLayer := frame.Commands[1].Layer
+	chain := frame.LayerChain(run.Layer)
+	if boxLayer == backend.NoLayer || frame.Commands[2].Layer != boxLayer {
+		t.Fatalf("decoration layers = %v, %v, want one shared layer", boxLayer, frame.Commands[2].Layer)
+	}
+	if len(chain) != 2 || (chain[0] != boxLayer && chain[1] != boxLayer) {
+		t.Fatalf("text layer chain = %v, want the text's own layer nested in the box layer",
+			chain)
+	}
+	for _, id := range chain {
+		if got := frame.Layers[id].Options.Transparency; got != 0.5 {
+			t.Errorf("layer %v transparency = %g, want 0.5", id, got)
+		}
 	}
 }

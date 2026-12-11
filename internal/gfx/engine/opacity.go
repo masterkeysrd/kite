@@ -1,18 +1,16 @@
 package engine
 
-import (
-	"github.com/masterkeysrd/kite/gfx/backend"
-)
-
 // OpacityHost holds the internal host-side callbacks that wire an [Engine] to
-// a native whole-window opacity target.
+// a native whole-window fade target.
 type OpacityHost struct {
-	// OnSetOpacity applies opacity natively; returns true if the OS handled
-	// it natively, or false to apply client-side scene opacity in Painter.
-	OnSetOpacity func(opacity float32) bool
+	// OnSetTransparency applies the fade natively and reports whether the OS
+	// handled it, or false to fade the scene client-side through a root layer.
+	// The value is on the scale of gfx/backend: 0 is fully visible and 1 is
+	// invisible, the inverse of the CSS-style opacity the engine's API takes.
+	OnSetTransparency func(transparency float32) bool
 }
 
-// ConfigureOpacityHost wires host to receive whole-window opacity updates from
+// ConfigureOpacityHost wires host to receive whole-window fade updates from
 // e. This package-level helper keeps host plumbing off [Engine]'s public API
 // surface.
 func ConfigureOpacityHost(e *Engine, host *OpacityHost) {
@@ -61,8 +59,8 @@ func (e *Engine) SetOpacity(opacity float32) {
 	SetOpacity(e, opacity)
 }
 
-// ClientOpacityActive reports whether e is applying whole-window opacity
-// client-side (scaling painted scene alpha) because the OS could not apply it
+// ClientOpacityActive reports whether e is fading the whole window
+// client-side (through a root layer) because the OS could not apply the fade
 // natively.
 func ClientOpacityActive(e *Engine) bool {
 	if e == nil {
@@ -87,25 +85,33 @@ func clampOpacity(v float32) float32 {
 	return v
 }
 
+// TransparencyOf converts a CSS-style opacity to the transparency scale of
+// gfx/backend, where 0 is fully visible and 1 is invisible. The opacity is
+// clamped to [0, 1] first and NaN is fully opaque. This is the one place the
+// two scales meet: the engine's API, like the gfx config, speaks opacity and
+// everything below it speaks transparency.
+func TransparencyOf(opacity float32) float32 { return 1 - clampOpacity(opacity) }
+
 // SetOpacity updates e's whole-window opacity, clamped to [0, 1]. When a host
-// [OpacityHost.OnSetOpacity] is bound and reports native handling, the OS owns
-// the opacity; otherwise the engine applies client-side scene opacity (scaling
-// the painter's fragment alpha and the clear color's alpha). Reports a state
-// change and requests a frame when the effective opacity changes.
+// [OpacityHost.OnSetTransparency] is bound and reports native handling, the OS
+// owns the fade; otherwise the engine fades the scene through a root layer.
+// Reports a state change and requests a frame when the effective opacity
+// changes.
 func SetOpacity(e *Engine, opacity float32) {
 	if e == nil {
 		return
 	}
 	clamped := clampOpacity(opacity)
+	transparency := TransparencyOf(clamped)
 
 	e.opacityMu.Lock()
 	prev := e.currentOpacityLocked()
-	hostFn := e.opacityHost.OnSetOpacity
+	hostFn := e.opacityHost.OnSetTransparency
 	e.opacityMu.Unlock()
 
 	native := false
 	if hostFn != nil {
-		native = hostFn(clamped)
+		native = hostFn(transparency)
 	}
 
 	e.opacityMu.Lock()
@@ -120,12 +126,11 @@ func SetOpacity(e *Engine, opacity float32) {
 
 	if e.painter != nil {
 		if native {
-			e.painter.SetSceneOpacity(1)
+			e.painter.SetSceneTransparency(0)
 		} else {
-			e.painter.SetSceneOpacity(clamped)
+			e.painter.SetSceneTransparency(transparency)
 		}
 	}
-	e.syncClearOpacity()
 
 	if prev != clamped && !e.IsClosed() {
 		e.notifyState()
@@ -133,32 +138,8 @@ func SetOpacity(e *Engine, opacity float32) {
 	}
 }
 
-// syncClearOpacity restores or applies the scene clear color, scaling its
-// alpha by the current client-side opacity so the window background fades with
-// the scene. The unscaled base color is read from e.options.ClearColor (never
-// the painter's already-scaled clear color) so repeated calls do not compound
-// alpha and returning to opacity 1 restores the original clear color. The clear
-// color is stored straight-alpha, so scaling only A preserves the hue.
-func (e *Engine) syncClearOpacity() {
-	e.opacityMu.RLock()
-	opacity := e.currentOpacityLocked()
-	client := e.clientOpacity
-	e.opacityMu.RUnlock()
-	if e.painter == nil {
-		return
-	}
-	e.themeMu.RLock()
-	c := e.options.ClearColor
-	e.themeMu.RUnlock()
-	base := backend.RGBA8(c.R, c.G, c.B, c.A)
-	if client && opacity < 1 {
-		base.A *= opacity
-	}
-	e.painter.Scene.SetClearColor(base)
-}
-
 // ResetOpacity restores e's opacity state to fully opaque with no
-// client-side fallback, used when a host detaches its opacity target.
+// client-side fallback, used when a host detaches its fade target.
 func ResetOpacity(e *Engine) {
 	if e == nil {
 		return
@@ -169,7 +150,6 @@ func ResetOpacity(e *Engine) {
 	e.clientOpacity = false
 	e.opacityMu.Unlock()
 	if e.painter != nil {
-		e.painter.SetSceneOpacity(1)
+		e.painter.SetSceneTransparency(0)
 	}
-	e.syncClearOpacity()
 }

@@ -126,12 +126,13 @@ type WindowOptions struct {
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference
 	// Transparent requests a per-pixel transparent window surface (premultiplied
-	// alpha swapchain). When Opacity is 0 the window is fully opaque.
+	// alpha swapchain).
 	Transparent bool
-	// Opacity is the initial whole-window opacity in [0, 1]. Zero (the default)
-	// means 1.0 (fully opaque); only an explicit runtime opacity change can make
-	// a window fully transparent.
-	Opacity float32
+	// Transparency is the initial whole-window transparency in [0, 1]: 0 (the
+	// zero value) is fully visible and 1 is invisible. It fades the whole window,
+	// chrome included, and is applied by the OS when the window implements
+	// [OpacityTarget]. NaN is 0.
+	Transparency float32
 	// MacOS carries optional macOS-specific window overrides.
 	MacOS MacOSWindowConfig
 	// Windows carries optional Windows-specific window overrides.
@@ -291,14 +292,23 @@ type TransparentSurfaceTarget interface {
 }
 
 // OpacityTarget is an optional interface implemented by native windows that
-// can adjust whole-window opacity natively (e.g. NSWindow.setAlphaValue:,
-// WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY, canvas.style.opacity).
-// SetOpacity returns true if the OS applied the opacity natively, or false
-// when the engine should apply client-side scene opacity instead (e.g. Wayland
-// or Win32 WS_EX_NOREDIRECTIONBITMAP windows).
+// can fade the whole window natively (e.g. NSWindow.setAlphaValue:,
+// WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY, canvas.style.opacity). The scale is
+// transparency, as everywhere in this package: 0 is fully visible and 1 is
+// invisible. SetTransparency returns true if the OS applied the fade natively,
+// or false when the engine should fade the content through a root layer
+// instead (e.g. Wayland or Win32 WS_EX_NOREDIRECTIONBITMAP windows).
 type OpacityTarget interface {
-	SetOpacity(opacity float32) bool
-	Opacity() float32
+	SetTransparency(transparency float32) bool
+	Transparency() float32
+}
+
+// ClampTransparency limits t to [0, 1]. NaN is 0, fully visible.
+func ClampTransparency(t float32) float32 {
+	if t != t {
+		return 0
+	}
+	return max(0, min(t, 1))
 }
 
 // WindowSizeTarget is an optional interface implemented by native windows

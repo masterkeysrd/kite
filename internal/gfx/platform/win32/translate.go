@@ -675,20 +675,6 @@ func opacityToAlphaByte(opacity float32) byte {
 	return byte(math.Round(float64(opacity) * 255))
 }
 
-// clampOpacity clamps opacity into [0, 1], mapping NaN to fully opaque.
-func clampOpacity(opacity float32) float32 {
-	if math.IsNaN(float64(opacity)) {
-		return 1
-	}
-	if opacity < 0 {
-		return 0
-	}
-	if opacity > 1 {
-		return 1
-	}
-	return opacity
-}
-
 // resolveCornerPreference maps a contract Windows corner preference override
 // onto the DWMWCP_* value for DWMWA_WINDOW_CORNER_PREFERENCE. WindowsCornerAuto
 // returns (0, false) so callers keep their existing default behavior.

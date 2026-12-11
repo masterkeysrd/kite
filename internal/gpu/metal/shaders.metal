@@ -22,9 +22,12 @@ struct Instance {
     float4 uv;
     float4 shadow;
     uint4 kindAndPadding;
+    float4 clipRect;
+    float4 clip2Bounds;
+    float4 clip2Radii;
 };
 
-static_assert(sizeof(Instance) == 176, "Instance must match the Go batch layout");
+static_assert(sizeof(Instance) == 224, "Instance must match the Go batch layout");
 
 struct Viewport {
     float2 size;
@@ -287,12 +290,14 @@ fragment float4 fragmentMain(Vertex v [[stage_in]],
     if (kind == KindBlendComposite) {
         float4 dst = glyphs.sample(linearClamp, clampedScreenUV(v.logical, view.size, glyphs));
         float4 src = images.sample(linearClamp, clampedScreenUV(v.logical, view.size, images));
-        return compositeBlend(dst, src, i.kindAndPadding.y);
+        float transparency = clamp(as_type<float>(i.kindAndPadding.z), 0.0f, 1.0f);
+        return compositeBlend(dst, src * (1.0f - transparency), i.kindAndPadding.y);
     }
 
     float pixel = 1.0f / view.scale;
-    float clipDistance = sdRoundedBox(v.logical, i.clipBounds, i.clipRadii);
-    float clip = coverage(clipDistance, pixel);
+    float clip = coverage(sdRoundedBox(v.logical, i.clipRect, float4(0.0f)), pixel);
+    clip = min(clip, coverage(sdRoundedBox(v.logical, i.clipBounds, i.clipRadii), pixel));
+    clip = min(clip, coverage(sdRoundedBox(v.logical, i.clip2Bounds, i.clip2Radii), pixel));
     if (clip == 0) {
         discard_fragment();
     }

@@ -17,7 +17,7 @@ platforms: [GFX]
 | `MinWidth`, `MinHeight` | Smallest content size the user can resize to |
 | `FixedSize` | Prevent the user from resizing the window |
 | `Hidden` | Open hidden; show it with `WindowHandle.Show` |
-| `ClearColor` | Color drawn behind everything each frame. The zero value means "use the theme" |
+| `ClearColor` | Canvas color the engine paints behind everything each frame, as an ordinary rectangle (frames themselves start fully transparent). The zero value means "use the theme": an opaque window paints the theme canvas, a see-through one paints none |
 | `TitleBar` | Who owns the titlebar area (`Area`: `TitleBarAreaNative`, `TitleBarAreaOverlay` or `TitleBarAreaNone`) and who draws the window controls (`Controls`: `PresentAuto`, `PresentNative` or `PresentManaged`). Change it later with `WindowHandle.SetTitleBar` ([Custom titlebars and window controls](#custom-titlebars-and-window-controls)) |
 | `Transparent` | Opt into a per-pixel transparent surface so OS or page content shows through (the clear color becomes transparent unless `ClearColor` is set) |
 | `Backdrop`, `ColorSchemePreference` | Native translucent material and light/dark override; both can change later through `WindowHandle` setters |

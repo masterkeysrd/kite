@@ -135,11 +135,11 @@ func wantsFramelessDecorations(opts backend.WindowOptions) bool {
 // wantsTransparentSurface reports whether window options require a
 // per-pixel transparent Wayland surface: an explicit transparent request, a
 // custom-titlebar window (rounded corners composite against the compositor),
-// or an explicit partial initial opacity.
+// or an initial transparency.
 func wantsTransparentSurface(opts backend.WindowOptions) bool {
 	return opts.Transparent ||
 		(opts.TitleBarStyle == backend.TitleBarCustom && opts.Role != backend.WindowRolePanel) ||
-		(opts.Opacity > 0 && opts.Opacity < 1)
+		opts.Transparency > 0
 }
 
 // resolveDecorOverride maps a typed backend.LinuxWaylandDecoration to

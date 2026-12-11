@@ -22,6 +22,9 @@ struct Instance {
     vec4 uv;
     vec4 shadow;
     uvec4 kindAndPadding;
+    vec4 clipRect;
+    vec4 clip2Bounds;
+    vec4 clip2Radii;
 };
 
 layout(set = 0, binding = 1, std430) buffer Instances {
@@ -285,13 +288,15 @@ void main() {
     if (kind == KindBlendComposite) {
         vec4 dst = texture(glyphs, clampedScreenUV(logical, size, textureSize(glyphs, 0)));
         vec4 src = texture(images, clampedScreenUV(logical, size, textureSize(images, 0)));
-        outputColor = compositeBlend(dst, src, i.kindAndPadding.y);
+        float transparency = clamp(uintBitsToFloat(i.kindAndPadding.z), 0.0, 1.0);
+        outputColor = compositeBlend(dst, src * (1.0 - transparency), i.kindAndPadding.y);
         return;
     }
 
     float pixel = 1.0 / scale;
-    float clipDistance = sdRoundedBox(logical, i.clipBounds, i.clipRadii);
-    float clip = coverage(clipDistance, pixel);
+    float clip = coverage(sdRoundedBox(logical, i.clipRect, vec4(0.0)), pixel);
+    clip = min(clip, coverage(sdRoundedBox(logical, i.clipBounds, i.clipRadii), pixel));
+    clip = min(clip, coverage(sdRoundedBox(logical, i.clip2Bounds, i.clip2Radii), pixel));
     if (clip == 0.0) {
         discard;
     }

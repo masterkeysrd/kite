@@ -1,7 +1,7 @@
 package backend
 
 // BlendMode identifies a CSS Compositing Level 1 separable blend mode used
-// by [DisplayList.PushBlend]. The values and order match the CSS
+// by [LayerOptions.Blend]. The values and order match the CSS
 // mix-blend-mode enumeration.
 type BlendMode uint8
 

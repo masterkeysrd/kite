@@ -25,7 +25,7 @@ type Window struct {
 	reducedTransQuery  js.Value
 	colorSchemePref    theme.Preference
 	transparent        bool
-	opacity            float32
+	transparency       float32
 	handler            backend.Handler
 	done               chan struct{}
 	cleanup            []func()
@@ -66,16 +66,13 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 	} else {
 		canvas = doc.Call("querySelector", "canvas")
 	}
-	initialOpacity := opts.Opacity
-	if initialOpacity <= 0 {
-		initialOpacity = 1
-	}
+	initialTransparency := backend.ClampTransparency(opts.Transparency)
 	w := &Window{
 		browser:         browser,
 		document:        doc,
 		colorSchemePref: opts.ColorSchemePreference,
 		transparent:     opts.Transparent,
-		opacity:         initialOpacity,
+		transparency:    initialTransparency,
 		done:            make(chan struct{}),
 	}
 	if !canvas.Truthy() {
@@ -93,9 +90,9 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 	}
 
 	w.canvas = canvas
-	if w.opacity < 1 {
+	if w.transparency > 0 {
 		initialCSS := canvas.Get("style")
-		initialCSS.Set("opacity", formatWebOpacity(w.opacity))
+		initialCSS.Set("opacity", formatWebOpacity(1-w.transparency))
 		w.cleanup = append(w.cleanup, func() {
 			initialCSS.Set("opacity", "")
 		})
@@ -343,30 +340,22 @@ func (w *Window) TransparentSurface() bool {
 	return w.transparent
 }
 
-// SetOpacity adjusts whole-window opacity via the canvas CSS opacity. It
-// returns true when the browser applied the opacity natively, or false when
-// the canvas is unavailable.
-func (w *Window) SetOpacity(opacity float32) bool {
-	if opacity != opacity {
-		opacity = 1
-	}
-	if opacity < 0 {
-		opacity = 0
-	}
-	if opacity > 1 {
-		opacity = 1
-	}
-	w.opacity = opacity
+// SetTransparency fades the whole window via the canvas CSS opacity. It
+// returns true when the browser applied the fade natively, or false when the
+// canvas is unavailable.
+func (w *Window) SetTransparency(transparency float32) bool {
+	transparency = backend.ClampTransparency(transparency)
+	w.transparency = transparency
 	if !w.canvas.Truthy() {
 		return false
 	}
-	w.canvas.Get("style").Set("opacity", formatWebOpacity(opacity))
+	w.canvas.Get("style").Set("opacity", formatWebOpacity(1-transparency))
 	return true
 }
 
-// Opacity reports the current whole-window opacity in [0, 1].
-func (w *Window) Opacity() float32 {
-	return w.opacity
+// Transparency reports the current whole-window transparency in [0, 1].
+func (w *Window) Transparency() float32 {
+	return w.transparency
 }
 
 func (w *Window) emit(raw backend.RawEvent) {

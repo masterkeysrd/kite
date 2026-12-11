@@ -154,8 +154,7 @@ func (e *Engine) syncAutoClearColor() {
 
 	e.options.ClearColor = c
 	if e.painter != nil {
-		e.painter.Scene.SetClearColor(backend.RGBA8(c.R, c.G, c.B, c.A))
-		e.syncClearOpacity()
+		e.painter.SetCanvasColor(backend.RGBA8(c.R, c.G, c.B, c.A))
 	}
 }
 

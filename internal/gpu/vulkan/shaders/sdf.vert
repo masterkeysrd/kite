@@ -23,6 +23,9 @@ struct Instance {
     vec4 uv;
     vec4 shadow;
     uvec4 kindAndPadding;
+    vec4 clipRect;
+    vec4 clip2Bounds;
+    vec4 clip2Radii;
 };
 
 layout(set = 0, binding = 1, std430) buffer Instances {

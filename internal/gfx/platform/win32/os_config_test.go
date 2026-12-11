@@ -67,34 +67,13 @@ func TestOpacityToAlphaByte(t *testing.T) {
 		{"quarter", 0.25, 64},
 		{"one is fully opaque", 1, 255},
 		{"above one clamps to 255", 2, 255},
-		{"NaN maps to fully opaque (after clampOpacity)", clampOpacity(float32(math.NaN())), 255},
+		{"opacity of a visible window", 1 - backend.ClampTransparency(float32(math.NaN())), 255},
+		{"opacity of a quarter-faded window", 1 - backend.ClampTransparency(0.25), 191},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := opacityToAlphaByte(tc.opacity); got != tc.want {
 				t.Errorf("opacityToAlphaByte(%v) = %d, want %d", tc.opacity, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestClampWin32Opacity(t *testing.T) {
-	tests := []struct {
-		name string
-		in   float32
-		want float32
-	}{
-		{"zero stays zero", 0, 0},
-		{"half", 0.5, 0.5},
-		{"one stays one", 1, 1},
-		{"negative clamps", -3, 0},
-		{"above one clamps", 5, 1},
-		{"NaN maps to fully opaque", float32(math.NaN()), 1},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := clampOpacity(tc.in); got != tc.want {
-				t.Errorf("clampOpacity(%v) = %v, want %v", tc.in, got, tc.want)
 			}
 		})
 	}

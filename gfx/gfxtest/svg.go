@@ -13,10 +13,6 @@ type CommandKind = gputest.CommandKind
 type Command = gputest.Command
 
 const (
-	// PushClip restricts subsequent drawing to a clip region.
-	PushClip = gputest.CmdPushClip
-	// PopClip restores the previous clip region.
-	PopClip = gputest.CmdPopClip
 	// DrawRect draws a box with its background and border.
 	DrawRect = gputest.CmdRect
 	// DrawShadow draws a box shadow.

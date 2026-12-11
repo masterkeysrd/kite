@@ -888,16 +888,15 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 	ctx.vsSetShaderResources(0, 1, &s.frameInstanceSRV[0])
 	ctx.psSetShaderResources(0, 1, &s.frameInstanceSRV[0])
 
-	if scene.HasEffects() {
-		if err := s.renderEffects(scene, batches); err != nil {
+	if s.batcher.Effects {
+		if err := s.renderEffects(batches); err != nil {
 			return err
 		}
 	} else {
 		s.frameRTV[0] = s.rtv
 		ctx.omSetRenderTargets(1, &s.frameRTV[0])
 
-		clear := scene.ClearColor().Premultiplied()
-		s.clearRGBA = [4]float32{clear.R, clear.G, clear.B, clear.A}
+		s.clearRGBA = [4]float32{}
 		if s.swapChain != nil && !s.composition && (!s.bgColorSet || s.lastBGColor != s.clearRGBA) {
 			_ = s.swapChain.setBackgroundColor(&s.clearRGBA)
 			s.lastBGColor = s.clearRGBA
@@ -1083,7 +1082,7 @@ func (s *Surface) drawSingleEffect(
 	return nil
 }
 
-func (s *Surface) renderEffects(scene *backend.DisplayList, batches []gpubatch.DrawBatch) error {
+func (s *Surface) renderEffects(batches []gpubatch.DrawBatch) error {
 	if err := s.ensureEffectTarget(&s.scratchA); err != nil {
 		return err
 	}
@@ -1109,8 +1108,7 @@ func (s *Surface) renderEffects(scene *backend.DisplayList, batches []gpubatch.D
 	d := s.driver
 	ctx := d.ctx
 
-	clear := scene.ClearColor().Premultiplied()
-	s.clearRGBA = [4]float32{clear.R, clear.G, clear.B, clear.A}
+	s.clearRGBA = [4]float32{}
 	if s.swapChain != nil && !s.composition && (!s.bgColorSet || s.lastBGColor != s.clearRGBA) {
 		_ = s.swapChain.setBackgroundColor(&s.clearRGBA)
 		s.lastBGColor = s.clearRGBA
@@ -1183,7 +1181,7 @@ func (s *Surface) renderEffects(scene *backend.DisplayList, batches []gpubatch.D
 			}
 			ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
 
-		case gpubatch.StepPushBlend:
+		case gpubatch.StepPushLayer:
 			layerT, err := s.acquireLayerTarget()
 			if err != nil {
 				return err
@@ -1195,7 +1193,7 @@ func (s *Surface) renderEffects(scene *backend.DisplayList, batches []gpubatch.D
 			ctx.clearRenderTargetView(cur.rtv, &zeroRGBA)
 			ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
 
-		case gpubatch.StepPopBlend:
+		case gpubatch.StepPopLayer:
 			if len(s.activeLayers) <= 1 {
 				continue
 			}

@@ -42,7 +42,7 @@ type Host interface {
 	Run(ctx context.Context, e *Engine) error
 }
 
-// DefaultClearColor is the clear color of an engine whose [Options] leave
+// DefaultClearColor is the canvas color of an engine whose [Options] leave
 // ClearColor unset.
 var DefaultClearColor = style.Hex("#edf3f5")
 
@@ -58,10 +58,11 @@ type Options struct {
 	Backdrop                   theme.Backdrop
 	BackdropActive             bool
 	Profiler                   bool
-	// ClearColor is the color the surface is cleared to before painting. The
-	// zero value means "use the theme": the engine clears to DefaultClearColor
-	// and follows the backdrop and transparency state. A non-zero value is
-	// explicit and is never overridden.
+	// ClearColor is the canvas color painted under the document. The zero
+	// value means "use the theme": the engine paints DefaultClearColor on an
+	// opaque window, nothing on a see-through one, and follows the backdrop
+	// and transparency state. A non-zero value is explicit and is never
+	// overridden.
 	ClearColor style.Color
 	Host       Host
 	AppMenu    menu.Menu
@@ -259,7 +260,7 @@ func New(opts Options) *Engine {
 		c = DefaultClearColor
 		e.options.ClearColor = c
 	}
-	e.painter.Scene.SetClearColor(backend.RGBA8(c.R, c.G, c.B, c.A))
+	e.painter.SetCanvasColor(backend.RGBA8(c.R, c.G, c.B, c.A))
 	e.syncAutoClearColor()
 	metrics := port.DefaultLayoutMetrics()
 	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
@@ -385,15 +386,14 @@ func (e *Engine) Bind(up Uploader, p Presenter) {
 	e.presenter = p
 }
 
-// SetClearColor updates the background color used to clear the surface before
-// painting subsequent frames.
+// SetClearColor updates the canvas color the engine paints under the document
+// in subsequent frames. A transparent color paints no canvas.
 func (e *Engine) SetClearColor(c style.Color) {
 	e.themeMu.Lock()
 	e.explicitClear = true
 	e.themeMu.Unlock()
 	e.options.ClearColor = c
-	e.painter.Scene.SetClearColor(backend.RGBA8(c.R, c.G, c.B, c.A))
-	e.syncClearOpacity()
+	e.painter.SetCanvasColor(backend.RGBA8(c.R, c.G, c.B, c.A))
 }
 
 // SetColorScheme updates the host's preferred color scheme and restyles the

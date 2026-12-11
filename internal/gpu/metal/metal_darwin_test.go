@@ -23,6 +23,11 @@ var (
 	mixedScene = gputest.MixedScene
 )
 
+func paintCanvas(s *backend.DisplayList, c backend.Color) {
+	size, _ := s.Viewport()
+	s.DrawRect(backend.Rect{Bounds: geom.Rect{Size: size}, Background: c})
+}
+
 func openTestDriver(tb testing.TB) *Driver {
 	tb.Helper()
 	drv, err := NewDriver()
@@ -154,16 +159,15 @@ func TestOffscreenScene(t *testing.T) {
 	}
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 64, Height: 64}, 2)
-	s.SetClearColor(backend.RGBA8(20, 40, 60, 255))
+	paintCanvas(s, backend.RGBA8(20, 40, 60, 255))
 	box := bounds(6, 6, 20, 18)
 	white := backend.RGBA8(255, 255, 255, 255)
 	s.DrawShadow(backend.Shadow{Bounds: box, Offset: geom.Point{X: 3, Y: 3}, BlurRadius: 2, SpreadRadius: 1, CornerRadii: backend.UniformRadii(3), Color: backend.RGBA8(0, 0, 0, 255)})
 	s.DrawRect(backend.Rect{Bounds: box, Background: backend.RGBA8(30, 210, 90, 255), BorderColor: white, BorderWidths: backend.UniformBorder(2), CornerRadii: backend.UniformRadii(3)})
-	s.PushClip(bounds(40, 6, 12, 12), backend.UniformRadii(4))
-	s.DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
-	s.PopClip()
+	s.Clip(bounds(40, 6, 12, 12), backend.UniformRadii(4)).
+		DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
 	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
-	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
+	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
 	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
 	}
@@ -233,9 +237,9 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	white := backend.RGBA8(255, 255, 255, 255)
 	scene1 := backend.NewDisplayList()
 	scene1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
-	scene1.SetClearColor(backend.RGBA8(15, 25, 35, 255))
+	paintCanvas(scene1, backend.RGBA8(15, 25, 35, 255))
 	scene1.DrawGlyphs(backend.Glyph{Bounds: bounds(8, 8, 16, 16), Region: glyph, Color: backend.RGBA8(240, 80, 40, 255)})
-	scene1.DrawImage(backend.Image{Bounds: bounds(32, 8, 16, 16), Region: img, Tint: white, Opacity: 1})
+	scene1.DrawImage(backend.Image{Bounds: bounds(32, 8, 16, 16), Region: img, Tint: white})
 	if err := s1.Render(scene1); err != nil {
 		t.Fatal(err)
 	}
@@ -263,9 +267,9 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 
 	scene2 := backend.NewDisplayList()
 	scene2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
-	scene2.SetClearColor(backend.RGBA8(45, 55, 65, 255))
+	paintCanvas(scene2, backend.RGBA8(45, 55, 65, 255))
 	scene2.DrawGlyphs(backend.Glyph{Bounds: bounds(12, 48, 20, 20), Region: glyph, Color: backend.RGBA8(90, 230, 120, 255)})
-	scene2.DrawImage(backend.Image{Bounds: bounds(48, 48, 20, 20), Region: img, Tint: white, Opacity: 1})
+	scene2.DrawImage(backend.Image{Bounds: bounds(48, 48, 20, 20), Region: img, Tint: white})
 	if err := s2.Render(scene2); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +319,7 @@ func TestOffscreenBackdropFilterColorMatrix(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := backend.NewDisplayList()
 			s.SetViewport(geom.Size{Width: width, Height: height}, 1)
-			s.SetClearColor(backend.RGBA8(bg.R, bg.G, bg.B, bg.A))
+			paintCanvas(s, backend.RGBA8(bg.R, bg.G, bg.B, bg.A))
 			s.DrawBackdropFilter(backend.BackdropFilter{
 				Bounds:      bounds(16, 16, 32, 32),
 				CornerRadii: backend.UniformRadii(6),
@@ -360,7 +364,7 @@ func TestOffscreenBackdropFilterBlur(t *testing.T) {
 
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: width, Height: height}, 1)
-	s.SetClearColor(backend.RGBA8(240, 20, 20, 255))
+	paintCanvas(s, backend.RGBA8(240, 20, 20, 255))
 	s.DrawRect(backend.Rect{
 		Bounds:     bounds(32, 0, 32, height),
 		Background: backend.RGBA8(20, 20, 240, 255),
@@ -415,13 +419,11 @@ func TestOffscreenMixBlendModes(t *testing.T) {
 		t.Run(mode.String(), func(t *testing.T) {
 			s := backend.NewDisplayList()
 			s.SetViewport(geom.Size{Width: width, Height: height}, 1)
-			s.SetClearColor(backend.RGBA8(bg.R, bg.G, bg.B, bg.A))
-			s.PushBlend(backend.BlendMode(mode))
-			s.DrawRect(backend.Rect{
+			paintCanvas(s, backend.RGBA8(bg.R, bg.G, bg.B, bg.A))
+			s.Layer(backend.LayerOptions{Blend: backend.BlendMode(mode)}).DrawRect(backend.Rect{
 				Bounds:     bounds(16, 16, 32, 32),
 				Background: backend.RGBA8(fg.R, fg.G, fg.B, fg.A),
 			})
-			s.PopBlend()
 
 			if err := surf.Render(s); err != nil {
 				t.Fatal(err)

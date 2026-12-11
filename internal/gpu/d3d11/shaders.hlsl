@@ -40,6 +40,9 @@ struct Instance {
     float4 uv;
     float4 shadow;
     uint4 kindAndPadding;
+    float4 clipRect;
+    float4 clip2Bounds;
+    float4 clip2Radii;
 };
 
 StructuredBuffer<Instance> instances : register(t0);
@@ -305,12 +308,14 @@ float4 PSMain(VSOut input) : SV_Target {
         images.GetDimensions(fw, fh);
         float4 dst = glyphs.SampleLevel(linearSampler, clampedScreenUV(input.logical, size, bw, bh), 0.0);
         float4 src = images.SampleLevel(linearSampler, clampedScreenUV(input.logical, size, fw, fh), 0.0);
-        return compositeBlend(dst, src, i.kindAndPadding.y);
+        float transparency = saturate(asfloat(i.kindAndPadding.z));
+        return compositeBlend(dst, src * (1.0 - transparency), i.kindAndPadding.y);
     }
 
     float pixel = 1.0 / scale;
-    float clipDistance = sdRoundedBox(input.logical, i.clipBounds, i.clipRadii);
-    float clipAlpha = coverage(clipDistance, pixel);
+    float clipAlpha = coverage(sdRoundedBox(input.logical, i.clipRect, float4(0.0, 0.0, 0.0, 0.0)), pixel);
+    clipAlpha = min(clipAlpha, coverage(sdRoundedBox(input.logical, i.clipBounds, i.clipRadii), pixel));
+    clipAlpha = min(clipAlpha, coverage(sdRoundedBox(input.logical, i.clip2Bounds, i.clip2Radii), pixel));
     if (clipAlpha == 0.0) {
         discard;
     }

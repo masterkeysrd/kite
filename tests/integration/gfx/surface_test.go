@@ -227,12 +227,12 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 
 	// Native path: simulated OS accepts opacity, so no client-side fallback.
 	env.SetNativeOpacitySupported(true)
-	env.SetOpacity(0.4)
+	env.SetOpacity(0.25)
 	if env.ClientOpacityActive() {
 		t.Fatal("expected no client-side opacity when native opacity is supported")
 	}
-	if got := env.NativeOpacity(); got != 0.4 {
-		t.Fatalf("NativeOpacity = %v, want 0.4", got)
+	if got := env.NativeTransparency(); got != 0.75 {
+		t.Fatalf("NativeTransparency = %v, want 0.75 for opacity 0.25", got)
 	}
 
 	// Client-side fallback: native target declines, engine scales scene alpha.
@@ -252,41 +252,40 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 	env.Render(App())
 
 	scene := env.LastScene()
-	if len(scene.Rects) == 0 {
+	if len(scene.Commands) == 0 {
 		t.Fatal("expected at least one painted quad")
 	}
 	var found bool
-	for _, q := range scene.Rects {
+	for _, c := range scene.Commands {
+		if c.Kind != gfxtest.DrawRect {
+			continue
+		}
+		q := scene.Rects[c.Index]
+		if q.Background.A != 1 {
+			t.Fatalf("painted quad alpha = %v: the fade is a layer, not a per-item alpha", q.Background.A)
+		}
+		chain := scene.LayerChain(c.Layer)
+		if len(chain) != 1 || scene.Layers[chain[0]].Options.Transparency != 0.5 {
+			t.Fatalf("quad %+v is in layers %v of %+v, want one root layer of transparency 0.5",
+				q, chain, scene.Layers)
+		}
 		if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
 			found = true
-			if math.Abs(float64(q.Background.A-0.5)) > 0.01 {
-				t.Fatalf("painted quad alpha = %v, want ~0.5 under client-side opacity", q.Background.A)
-			}
 		}
 	}
 	if !found {
 		t.Fatal("expected a red pane quad in the recorded scene")
 	}
-	// Clear color alpha scales with the client-side opacity as well.
-	if scene.ClearColor.A > 0 {
-		if math.Abs(float64(scene.ClearColor.A-0.5)) > 0.01 {
-			t.Fatalf("ClearColor.A = %v, want ~0.5 under client-side opacity", scene.ClearColor.A)
-		}
-	}
 
-	// Restoring full opacity disables the fallback and restores alpha 1.
+	// Restoring full opacity disables the fallback and drops the root layer.
 	env.SetOpacity(1)
 	if env.ClientOpacityActive() {
 		t.Fatal("expected client-side opacity disabled at full opacity")
 	}
 	env.Render(App())
 	scene = env.LastScene()
-	for _, q := range scene.Rects {
-		if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
-			if math.Abs(float64(q.Background.A-1)) > 0.01 {
-				t.Fatalf("painted quad alpha = %v, want 1 at full opacity", q.Background.A)
-			}
-		}
+	if scene.HasLayerEffect() {
+		t.Fatalf("layers at full opacity: %+v", scene.Layers)
 	}
 }
 
@@ -319,21 +318,9 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 		if !env.ClientOpacityActive() {
 			t.Fatalf("expected client-side opacity fallback after SetOpacity(%v)", v)
 		}
-		scene := env.LastScene()
-		var found bool
-		for _, q := range scene.Rects {
-			if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
-				found = true
-				if q.Background.A != 0 {
-					t.Fatalf("painted quad alpha = %v, want 0 under SetOpacity(%v)", q.Background.A, v)
-				}
-			}
-		}
-		if !found {
-			t.Fatalf("expected a red pane quad in the recorded scene after SetOpacity(%v)", v)
-		}
-		if scene.ClearColor.A != 0 {
-			t.Fatalf("ClearColor.A = %v, want 0 under SetOpacity(%v)", scene.ClearColor.A, v)
+		if scene := env.LastScene(); len(scene.Commands) != 0 {
+			t.Fatalf("a fully transparent root layer must drop its group, got %d commands after SetOpacity(%v)",
+				len(scene.Commands), v)
 		}
 	}
 
@@ -345,41 +332,39 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 		t.Fatal("expected client-side opacity disabled at full opacity")
 	}
 	env.Render(App())
-	scene := env.LastScene()
-	for _, q := range scene.Rects {
-		if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
-			if math.Abs(float64(q.Background.A-1)) > 0.01 {
-				t.Fatalf("painted quad alpha = %v, want 1 at full opacity", q.Background.A)
-			}
-		}
+	if scene := env.LastScene(); scene.HasLayerEffect() {
+		t.Fatalf("layers at full opacity: %+v", scene.Layers)
 	}
 }
 
-func TestWindowOpacityClearColorDoesNotCompound(t *testing.T) {
+func TestWindowOpacityFadesCanvasThroughTheRootLayer(t *testing.T) {
 	base := style.Hex("#112233")
-	// A transparent surface keeps the auto clear color transparent, so use an
-	// explicit opaque base to observe alpha scaling.
 	env := gfxtest.New(t, 400, 300, gfxtest.WithConfig(func(c *offscreen.Config) {
 		c.ClearColor = base
 	}))
 	env.SetNativeOpacitySupported(false)
+	want := backend.RGBA8(base.R, base.G, base.B, base.A)
 
 	env.SetOpacity(0.5)
 	env.SetOpacity(0.5)
 	scene := env.LastScene()
-	if math.Abs(float64(scene.ClearColor.A-0.5)) > 0.01 {
-		t.Fatalf("ClearColor.A after two SetOpacity(0.5) calls = %v, want ~0.5 (no compounding)", scene.ClearColor.A)
+	if got := scene.CanvasColor(); got != want {
+		t.Fatalf("canvas after two SetOpacity(0.5) calls = %+v, want unscaled %+v", got, want)
+	}
+	chain := scene.LayerChain(scene.Commands[0].Layer)
+	if len(chain) != 1 || scene.Layers[chain[0]].Options.Transparency != 0.5 {
+		t.Fatalf("canvas layers = %v of %+v, want one root layer of transparency 0.5 (no compounding)",
+			chain, scene.Layers)
 	}
 
 	env.SetOpacity(1)
 	env.Render(kitex.FC("noop", func(kitex.NoProps) kitex.Node { return gfx.View(gfx.ViewProps{}) })())
 	scene = env.LastScene()
-	if scene.ClearColor.A != 1 {
-		t.Fatalf("ClearColor.A = %v after restoring opacity, want 1 (unscaled)", scene.ClearColor.A)
+	if got := scene.CanvasColor(); got != want {
+		t.Fatalf("canvas after restoring opacity = %+v, want %+v", got, want)
 	}
-	want := backend.RGBA8(base.R, base.G, base.B, base.A)
-	if scene.ClearColor != want {
-		t.Fatalf("ClearColor after restoring opacity = %+v, want unscaled %+v", scene.ClearColor, want)
+	if scene.Commands[0].Layer != backend.NoLayer {
+		t.Fatalf("the canvas is still in layer %v at full opacity", scene.Commands[0].Layer)
 	}
 }
 

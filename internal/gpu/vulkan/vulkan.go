@@ -650,7 +650,7 @@ func (s *Surface) recordFrame(scene *backend.DisplayList, renderPass, framebuffe
 	if err := s.commands.begin(&s.api); err != nil {
 		return err
 	}
-	if scene.HasEffects() {
+	if s.batcher.Effects {
 		return s.recordEffects(scene, renderPass, framebuffer, width, height)
 	}
 	d := s.driver.device
@@ -667,7 +667,7 @@ func (s *Surface) recordFrame(scene *backend.DisplayList, renderPass, framebuffe
 		return err
 	}
 
-	beginRenderPass(&s.api, s.commands, renderPass, framebuffer, width, height, scene.ClearColor())
+	beginRenderPass(&s.api, s.commands, renderPass, framebuffer, width, height, backend.Color{})
 	s.api.cmdBindPipeline(s.commands.buffer, pipelineBindPointGraphics, gp)
 	// Both are dynamic state, so the target extent is supplied per frame rather than baked
 	// into the pipeline.
@@ -824,7 +824,7 @@ func (s *Surface) recordEffects(scene *backend.DisplayList, finalPass, finalFB u
 			} else {
 				effectSets += 2
 			}
-		case gpubatch.StepPopBlend:
+		case gpubatch.StepPopLayer:
 			if step.CopyIndex >= 0 {
 				effectSets += 2
 			}
@@ -865,7 +865,7 @@ func (s *Surface) recordEffects(scene *backend.DisplayList, finalPass, finalFB u
 		passOpen = false
 	}
 
-	openPass(cur, ep.clearPass, scene.ClearColor())
+	openPass(cur, ep.clearPass, backend.Color{})
 
 	nextSet := batchCount
 	copyIdx := s.batcher.CopyIndex
@@ -903,7 +903,7 @@ func (s *Surface) recordEffects(scene *backend.DisplayList, finalPass, finalFB u
 				nextSet++
 			}
 
-		case gpubatch.StepPushBlend:
+		case gpubatch.StepPushLayer:
 			closePass(cur)
 			layerT, err := s.acquireLayerTarget(ep.loadPass, format, width, height)
 			if err != nil {
@@ -919,7 +919,7 @@ func (s *Surface) recordEffects(scene *backend.DisplayList, finalPass, finalFB u
 			s.activeLayers = append(s.activeLayers, cur)
 			openPass(cur, ep.clearPass, backend.Color{})
 
-		case gpubatch.StepPopBlend:
+		case gpubatch.StepPopLayer:
 			closePass(cur)
 			if len(s.activeLayers) <= 1 {
 				continue

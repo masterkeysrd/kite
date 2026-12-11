@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
@@ -68,8 +69,12 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	if len(env.LastScene().BackdropFilters) == 0 {
 		t.Fatal("expected BackdropFilter command emitted on Filters tab")
 	}
-	if len(env.LastScene().Blends) == 0 {
-		t.Fatal("expected MixBlendMode command emitted on Filters tab")
+	blended := false
+	for _, layer := range env.LastScene().Layers {
+		blended = blended || layer.Options.Blend != backend.BlendNormal
+	}
+	if !blended {
+		t.Fatal("expected a blended layer emitted on Filters tab")
 	}
 	clickID(t, env, "gfx-bf-dark")
 	gfxtest.Expect(t, env.GetNodeByID("gfx-bf-label")).ToHaveTextContent("Backdrop: Dark Glass")

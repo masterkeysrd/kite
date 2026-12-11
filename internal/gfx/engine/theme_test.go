@@ -119,13 +119,13 @@ func TestEngineBackdropAutoClearColor(t *testing.T) {
 	if !e.BackdropActive() {
 		t.Fatal("expected BackdropActive() == true")
 	}
-	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
+	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
 		t.Fatalf("active backdrop clearColor = %+v, want transparent", got)
 	}
 
 	// Deactivating backdrop switches auto clearColor to opaque dark fallback.
 	e.SetBackdropActive(false)
-	if got := e.painter.Scene.ClearColor(); got.A != 1 {
+	if got := e.painter.CanvasColor(); got.A != 1 {
 		t.Fatalf("inactive backdrop clearColor alpha = %v, want 1", got.A)
 	}
 	if len(backdropEvents) != 1 || backdropEvents[0] {
@@ -136,7 +136,7 @@ func TestEngineBackdropAutoClearColor(t *testing.T) {
 	e.SetClearColor(style.RGBA(12, 34, 56, 200))
 	e.SetBackdropActive(true)
 	want := backend.RGBA8(12, 34, 56, 200)
-	if got := e.painter.Scene.ClearColor(); got != want {
+	if got := e.painter.CanvasColor(); got != want {
 		t.Fatalf("explicit clearColor overwritten: got %+v, want %+v", got, want)
 	}
 }
@@ -187,7 +187,7 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 	if len(gotBackdrops) != 1 || !gotBackdrops[0] {
 		t.Fatalf("gotBackdrops = %v, want [true]", gotBackdrops)
 	}
-	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
+	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
 		t.Fatalf("ClearColor after SyncInitialTheme(backdrop=true) = %+v, want transparent", got)
 	}
 
@@ -242,7 +242,7 @@ func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
 	if e.Backdrop() != theme.BackdropWindow || e.EffectiveBackdrop() != theme.BackdropWindow || e.MediaContext().Backdrop != theme.BackdropWindow {
 		t.Fatalf("after BackdropWindow: pref=%v eff=%v ctx=%v", e.Backdrop(), e.EffectiveBackdrop(), e.MediaContext().Backdrop)
 	}
-	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
+	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
 		t.Fatalf("ClearColor under BackdropWindow = %+v, want transparent", got)
 	}
 
@@ -261,7 +261,7 @@ func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
 	if e.EffectiveBackdrop() != theme.BackdropNone || e.BackdropActive() {
 		t.Fatalf("after BackdropNone: eff=%v active=%v", e.EffectiveBackdrop(), e.BackdropActive())
 	}
-	if got := e.painter.Scene.ClearColor(); got.A != 1 {
+	if got := e.painter.CanvasColor(); got.A != 1 {
 		t.Fatalf("ClearColor after disabling backdrop has alpha %v, want 1", got.A)
 	}
 

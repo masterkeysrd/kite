@@ -36,27 +36,42 @@ func TestBatcher(t *testing.T) {
 		t.Errorf("shadow box %v, expanded bounds %v", shadow.Box, shadow.Bounds)
 	}
 
+	type clipTest struct {
+		rect, round1 [4]float32
+		radius1      float32
+		round2       [4]float32
+		radius2      float32
+	}
 	viewport := [4]float32{0, 0, 100, 80}
-	parent := [4]float32{2, 4, 24, 20}
-	child := [4]float32{12, 14, 14, 10}
+	parentShape := [4]float32{2, 4, 24, 20}
+	childShape := [4]float32{12, 14, 24, 20}
+	none := clipTest{viewport, viewport, 0, Unbounded, 0}
+	inParent := clipTest{parentShape, parentShape, 3, Unbounded, 0}
+	inChild := clipTest{[4]float32{12, 14, 14, 10}, childShape, 1, parentShape, 3}
 	wantInstances := []struct {
-		kind   uint32
-		clip   [4]float32
-		radius float32
+		kind uint32
+		clip clipTest
 	}{
-		{KindShadow, viewport, 0},
-		{KindQuad, parent, 3},
-		{KindGlyph, child, 1},
-		{KindGlyph, child, 1},
-		{KindQuad, parent, 3},
-		{KindGlyph, parent, 3},
-		{KindImage, viewport, 0},
+		{KindShadow, none},
+		{KindQuad, inParent},
+		{KindGlyph, inChild},
+		{KindGlyph, inChild},
+		{KindQuad, inParent},
+		{KindGlyph, inParent},
+		{KindImage, none},
 	}
 	for idx, want := range wantInstances {
 		i := b.Instances[idx]
-		if i.KindAndPadding[0] != want.kind || i.ClipBounds != want.clip || i.ClipRadii != radii(backend.UniformRadii(want.radius)) {
-			t.Errorf("instance %d: kind %d, clip %v, radii %v; want %+v", idx, i.KindAndPadding[0], i.ClipBounds, i.ClipRadii, want)
+		got := clipTest{
+			i.ClipRect, i.ClipBounds, i.ClipRadii[0], i.Clip2Bounds, i.Clip2Radii[0],
 		}
+		if i.KindAndPadding[0] != want.kind || got != want.clip {
+			t.Errorf("instance %d: kind %d, clip %+v; want kind %d, clip %+v",
+				idx, i.KindAndPadding[0], got, want.kind, want.clip)
+		}
+	}
+	if b.Effects || b.CopyIndex != -1 {
+		t.Errorf("a scene without effects reports Effects = %v, CopyIndex = %d", b.Effects, b.CopyIndex)
 	}
 }
 
@@ -80,9 +95,8 @@ func TestFloatTailEncoding(t *testing.T) {
 		Matrix:     blend.Invert(1),
 		HasMatrix:  true,
 	})
-	s.PushBlend(backend.BlendMultiply)
-	s.DrawRect(backend.Rect{Bounds: bounds(15, 15, 20, 20)})
-	s.PopBlend()
+	layer := s.Layer(backend.LayerOptions{Blend: backend.BlendMultiply, Transparency: 0.25})
+	layer.DrawRect(backend.Rect{Bounds: bounds(15, 15, 20, 20)})
 
 	b.Build(s)
 	blurInst := b.Instances[b.Steps[0].InstanceIndex]
@@ -105,6 +119,9 @@ func TestFloatTailEncoding(t *testing.T) {
 	}
 	if m := math.Float32frombits(compInst.KindAndPadding[3]); m != float32(backend.BlendMultiply) {
 		t.Errorf("blend mode = %g, want %d", m, backend.BlendMultiply)
+	}
+	if tr := math.Float32frombits(compInst.KindAndPadding[2]); tr != 0.25 {
+		t.Errorf("layer transparency = %g, want 0.25", tr)
 	}
 }
 
@@ -130,7 +147,7 @@ func TestColorGlyph(t *testing.T) {
 }
 
 func TestInstanceLayout(t *testing.T) {
-	const wantSize = 176
+	const wantSize = 224
 	if got := unsafe.Sizeof(Instance{}); got != wantSize {
 		t.Fatalf("Instance is %d bytes, GPU shaders expect %d", got, wantSize)
 	}
@@ -179,16 +196,15 @@ func TestBatcherEffects(t *testing.T) {
 		Matrix:     blend.Invert(1),
 		HasMatrix:  true,
 	})
-	s.PushBlend(backend.BlendMultiply)
-	s.DrawRect(backend.Rect{Bounds: bounds(15, 15, 20, 20)})
-	s.PopBlend()
+	layer := s.Layer(backend.LayerOptions{Blend: backend.BlendMultiply})
+	layer.DrawRect(backend.Rect{Bounds: bounds(15, 15, 20, 20)})
 
 	var b Batcher
 	batches := b.Build(s)
 	if len(batches) != 2 {
 		t.Fatalf("batches = %d, want 2", len(batches))
 	}
-	wantSteps := []StepKind{StepDraw, StepBackdropFilter, StepPushBlend, StepDraw, StepPopBlend}
+	wantSteps := []StepKind{StepDraw, StepBackdropFilter, StepPushLayer, StepDraw, StepPopLayer}
 	if len(b.Steps) != len(wantSteps) {
 		t.Fatalf("steps = %+v, want %d", b.Steps, len(wantSteps))
 	}
@@ -221,16 +237,13 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 	})
 
 	// Nested blend layers: inner propagates its union bounds to outer.
-	s.PushBlend(backend.BlendScreen)
-	s.DrawRect(backend.Rect{Bounds: bounds(100, 100, 40, 20)})
-	s.PushBlend(backend.BlendMultiply)
-	s.DrawRect(backend.Rect{Bounds: bounds(150, 110, 30, 50)})
-	s.PopBlend()
-	s.PopBlend()
+	outerLayer := s.Layer(backend.LayerOptions{Blend: backend.BlendScreen})
+	outerLayer.DrawRect(backend.Rect{Bounds: bounds(100, 100, 40, 20)})
+	innerLayer := outerLayer.Layer(backend.LayerOptions{Blend: backend.BlendMultiply})
+	innerLayer.DrawRect(backend.Rect{Bounds: bounds(150, 110, 30, 50)})
 
-	// Empty blend layer should be elided completely.
-	s.PushBlend(backend.BlendOverlay)
-	s.PopBlend()
+	// An empty layer records nothing and so is elided completely.
+	s.Layer(backend.LayerOptions{Blend: backend.BlendOverlay})
 
 	var b Batcher
 	b.Build(s)
@@ -246,7 +259,7 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 			} else {
 				matrixStep = st
 			}
-		case StepPopBlend:
+		case StepPopLayer:
 			popCount++
 			if popCount == 1 {
 				innerPop = st
@@ -281,6 +294,137 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 	}
 	if got, want := b.Instances[outerPop.InstanceIndex].Bounds, ([4]float32{99, 99, 83, 63}); got != want {
 		t.Errorf("outer blend composite bounds = %v, want %v", got, want)
+	}
+}
+
+func TestBatcherLayerPaths(t *testing.T) {
+	white := backend.Color{R: 1, G: 1, B: 1, A: 1}
+	box := func(x float32) backend.Rect {
+		return backend.Rect{Bounds: bounds(x, 0, 10, 10), Background: white, BorderColor: white}
+	}
+	half := backend.LayerOptions{Transparency: 0.5}
+	for _, tc := range []struct {
+		name      string
+		draw      func(s *backend.DisplayList)
+		steps     []StepKind
+		effects   bool
+		wantAlpha []float32
+	}{
+		{"no effect layer is no group", func(s *backend.DisplayList) {
+			l := s.Layer(backend.LayerOptions{})
+			l.DrawRect(box(0))
+			l.DrawRect(box(20))
+		}, []StepKind{StepDraw}, false, []float32{1, 1}},
+		{"single item folds transparency", func(s *backend.DisplayList) {
+			s.Layer(half).DrawRect(box(0))
+		}, []StepKind{StepDraw}, false, []float32{0.5}},
+		{"single glyph run folds", func(s *backend.DisplayList) {
+			s.Layer(half).DrawGlyphs(
+				backend.Glyph{Bounds: bounds(0, 0, 4, 4), Color: white},
+				backend.Glyph{Bounds: bounds(5, 0, 4, 4), Color: white},
+			)
+		}, []StepKind{StepDraw}, false, []float32{0.5, 0.5}},
+		{"nested single item folds both", func(s *backend.DisplayList) {
+			s.Layer(half).Layer(half).DrawRect(box(0))
+		}, []StepKind{StepDraw}, false, []float32{0.25}},
+		{"folded layer leaves siblings alone", func(s *backend.DisplayList) {
+			s.Layer(half).DrawRect(box(0))
+			s.DrawRect(box(20))
+		}, []StepKind{StepDraw}, false, []float32{0.5, 1}},
+		{"overlapping items composite once", func(s *backend.DisplayList) {
+			l := s.Layer(half)
+			l.DrawRect(box(0))
+			l.DrawRect(box(5))
+		}, []StepKind{StepPushLayer, StepDraw, StepPopLayer}, true, []float32{1, 1}},
+		{"group after a plain draw", func(s *backend.DisplayList) {
+			s.DrawRect(box(30))
+			l := s.Layer(half)
+			l.DrawRect(box(0))
+			l.DrawRect(box(5))
+		}, []StepKind{StepDraw, StepPushLayer, StepDraw, StepPopLayer}, true, []float32{1, 1, 1}},
+		{"single item with blend mode is a group", func(s *backend.DisplayList) {
+			s.Layer(backend.LayerOptions{Blend: backend.BlendMultiply}).DrawRect(box(0))
+		}, []StepKind{StepPushLayer, StepDraw, StepPopLayer}, true, []float32{1}},
+		{"single backdrop filter is a group", func(s *backend.DisplayList) {
+			s.Layer(half).DrawBackdropFilter(backend.BackdropFilter{
+				Bounds:     bounds(0, 0, 10, 10),
+				BlurRadius: 2,
+			})
+		}, []StepKind{StepPushLayer, StepBackdropFilter, StepPopLayer}, true, nil},
+		{"nested groups", func(s *backend.DisplayList) {
+			outer := s.Layer(half)
+			outer.DrawRect(box(0))
+			inner := outer.Layer(half)
+			inner.DrawRect(box(5))
+			inner.DrawRect(box(8))
+		}, []StepKind{
+			StepPushLayer, StepDraw, StepPushLayer, StepDraw, StepPopLayer, StepPopLayer,
+		}, true, []float32{1, 1, 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := backend.NewDisplayList()
+			s.SetViewport(geom.Size{Width: 100, Height: 80}, 1)
+			tc.draw(s)
+			var b Batcher
+			b.Build(s)
+			var got []StepKind
+			for _, st := range b.Steps {
+				got = append(got, st.Kind)
+			}
+			if !slices.Equal(got, tc.steps) {
+				t.Fatalf("steps = %v, want %v", got, tc.steps)
+			}
+			if b.Effects != tc.effects {
+				t.Fatalf("Effects = %v, want %v", b.Effects, tc.effects)
+			}
+			var alpha []float32
+			for _, i := range b.Instances {
+				k := i.KindAndPadding[0]
+				if k == KindQuad || k == KindGlyph {
+					alpha = append(alpha, i.Color[3])
+				}
+			}
+			if !slices.Equal(alpha, tc.wantAlpha) {
+				t.Fatalf("instance alpha = %v, want %v", alpha, tc.wantAlpha)
+			}
+		})
+	}
+}
+
+func TestBatcherImageTransparency(t *testing.T) {
+	s := backend.NewDisplayList()
+	s.SetViewport(geom.Size{Width: 40, Height: 40}, 1)
+	white := backend.Color{R: 1, G: 1, B: 1, A: 1}
+	s.DrawImage(backend.Image{Bounds: bounds(0, 0, 8, 8), Tint: white, Transparency: 0.25})
+	s.Layer(backend.LayerOptions{Transparency: 0.5}).DrawImage(
+		backend.Image{Bounds: bounds(8, 0, 8, 8), Tint: white, Transparency: 0.5},
+	)
+	var b Batcher
+	b.Build(s)
+	if got := b.Instances[0].Color[3]; got != 0.75 {
+		t.Errorf("image alpha = %v, want 0.75", got)
+	}
+	if got := b.Instances[1].Color[3]; got != 0.25 {
+		t.Errorf("image alpha inside layer = %v, want 0.25", got)
+	}
+}
+
+func TestBatcherLayerAllocations(t *testing.T) {
+	s := backend.NewDisplayList()
+	s.SetViewport(geom.Size{Width: 100, Height: 80}, 1)
+	for i := range 4 {
+		x := float32(i * 20)
+		l := s.Clip(bounds(x, 0, 20, 20), backend.UniformRadii(2)).
+			Layer(backend.LayerOptions{Transparency: 0.5})
+		l.DrawRect(backend.Rect{Bounds: bounds(x, 0, 10, 10)})
+		l.DrawRect(backend.Rect{Bounds: bounds(x+5, 5, 10, 10)})
+	}
+	s.Layer(backend.LayerOptions{Transparency: 0.5}).DrawRect(
+		backend.Rect{Bounds: bounds(0, 40, 10, 10)},
+	)
+	var b Batcher
+	if n := testing.AllocsPerRun(100, func() { b.Build(s) }); n != 0 {
+		t.Fatalf("warm Batcher.Build with layers allocated %g times", n)
 	}
 }
 

@@ -247,7 +247,7 @@ func TestBrowserAppLifecycle(t *testing.T) {
 
 func TestBrowserWindowTransparentAndOpacity(t *testing.T) {
 	installBrowser(t)
-	window, err := OpenWindow(backend.WindowOptions{CanvasID: "app", Transparent: true, Opacity: 0.5})
+	window, err := OpenWindow(backend.WindowOptions{CanvasID: "app", Transparent: true, Transparency: 0.5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,36 +256,36 @@ func TestBrowserWindowTransparentAndOpacity(t *testing.T) {
 	if !window.TransparentSurface() {
 		t.Fatal("expected TransparentSurface() true when Transparent option is set")
 	}
-	if got := window.Opacity(); got != 0.5 {
-		t.Fatalf("Opacity() = %v, want 0.5", got)
+	if got := window.Transparency(); got != 0.5 {
+		t.Fatalf("Transparency() = %v, want 0.5", got)
 	}
 	if got := window.canvas.Get("style").Get("opacity").String(); got != "0.5" {
 		t.Fatalf("initial canvas opacity style = %q, want 0.5", got)
 	}
 
-	if !window.SetOpacity(0.25) {
-		t.Fatal("SetOpacity must return true on the browser platform")
+	if !window.SetTransparency(0.75) {
+		t.Fatal("SetTransparency must return true on the browser platform")
 	}
-	if got := window.Opacity(); got != 0.25 {
-		t.Fatalf("Opacity() = %v, want 0.25", got)
+	if got := window.Transparency(); got != 0.75 {
+		t.Fatalf("Transparency() = %v, want 0.75", got)
 	}
 	if got := window.canvas.Get("style").Get("opacity").String(); got != "0.25" {
 		t.Fatalf("canvas opacity style = %q, want 0.25", got)
 	}
 
-	if !window.SetOpacity(2) {
-		t.Fatal("SetOpacity must return true on the browser platform")
+	if !window.SetTransparency(-2) {
+		t.Fatal("SetTransparency must return true on the browser platform")
 	}
-	if got := window.Opacity(); got != 1 {
-		t.Fatalf("Opacity() = %v, want 1 after clamping high", got)
+	if got := window.Transparency(); got != 0 {
+		t.Fatalf("Transparency() = %v, want 0 after clamping low", got)
 	}
 	if got := window.canvas.Get("style").Get("opacity").String(); got != "" {
-		t.Fatalf("canvas opacity style = %q, want cleared for full opacity", got)
+		t.Fatalf("canvas opacity style = %q, want cleared for a fully visible window", got)
 	}
 
-	window.SetOpacity(-1)
-	if got := window.Opacity(); got != 0 {
-		t.Fatalf("Opacity() = %v, want 0 after clamping low", got)
+	window.SetTransparency(2)
+	if got := window.Transparency(); got != 1 {
+		t.Fatalf("Transparency() = %v, want 1 after clamping high", got)
 	}
 	if got := window.canvas.Get("style").Get("opacity").String(); got != "0" {
 		t.Fatalf("canvas opacity style = %q, want 0", got)

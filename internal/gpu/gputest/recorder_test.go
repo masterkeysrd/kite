@@ -13,16 +13,13 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	scene := backend.NewDisplayList()
 	bounds := geom.Rect{Size: geom.Size{Width: 30, Height: 20}}
 	scene.SetViewport(bounds.Size, 2)
-	scene.SetClearColor(backend.RGBA8(10, 20, 30, 255))
-	scene.PushClip(bounds, backend.UniformRadii(3))
-	scene.DrawBackdropFilter(backend.BackdropFilter{Bounds: bounds, BlurRadius: 4})
-	scene.PushBlend(backend.BlendScreen)
-	scene.DrawRect(backend.Rect{Bounds: bounds})
-	scene.PopBlend()
-	scene.DrawShadow(backend.Shadow{Bounds: bounds})
-	scene.DrawGlyphs(backend.Glyph{Bounds: bounds})
-	scene.DrawImage(backend.Image{Bounds: bounds})
-	scene.PopClip()
+	clip := scene.Clip(bounds, backend.UniformRadii(3))
+	clip.DrawBackdropFilter(backend.BackdropFilter{Bounds: bounds, BlurRadius: 4})
+	layer := clip.Layer(backend.LayerOptions{Blend: backend.BlendScreen})
+	layer.DrawRect(backend.Rect{Bounds: bounds})
+	clip.DrawShadow(backend.Shadow{Bounds: bounds})
+	clip.DrawGlyphs(backend.Glyph{Bounds: bounds})
+	clip.DrawImage(backend.Image{Bounds: bounds})
 	if err := recorder.Render(scene); err != nil {
 		t.Fatal(err)
 	}
@@ -33,28 +30,20 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	commands := slices.Clone(first.Commands)
 	scene.Reset()
 	scene.SetViewport(geom.Size{}, 1)
-	scene.SetClearColor(backend.Color{})
 	scene.DrawImage(backend.Image{})
 	scene.DrawGlyphs(backend.Glyph{})
 	scene.DrawShadow(backend.Shadow{})
 	scene.DrawRect(backend.Rect{})
 	scene.DrawBackdropFilter(backend.BackdropFilter{})
-	scene.PushBlend(backend.BlendMultiply)
-	scene.PopBlend()
-	scene.PushClip(geom.Rect{}, backend.CornerRadii{})
-	scene.PopClip()
+	scene.Clip(geom.Rect{}, backend.CornerRadii{}).DrawRect(backend.Rect{Bounds: bounds})
 	if err := recorder.Render(scene); err != nil {
 		t.Fatal(err)
 	}
-	wantClear := backend.RGBA8(10, 20, 30, 255)
 	if recorder.FrameCount() != 2 || first.Viewport != bounds.Size || first.ScaleFactor != 2 ||
-		first.ClearColor != wantClear || !slices.Equal(first.Commands, commands) {
+		!slices.Equal(first.Commands, commands) {
 		t.Fatalf("first frame settings or commands changed: %+v", first)
 	}
-	wantKinds := []CommandKind{
-		CmdPushClip, CmdBackdropFilter, CmdPushBlend, CmdRect, CmdPopBlend,
-		CmdShadow, CmdGlyphs, CmdImage, CmdPopClip,
-	}
+	wantKinds := []CommandKind{CmdBackdropFilter, CmdRect, CmdShadow, CmdGlyphs, CmdImage}
 	var kinds []CommandKind
 	for _, c := range first.Commands {
 		kinds = append(kinds, c.Kind)
@@ -67,15 +56,24 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 		"shadow":   boundsOf(first.Shadows, func(s backend.Shadow) geom.Rect { return s.Bounds }),
 		"glyph":    boundsOf(first.Glyphs, func(g backend.Glyph) geom.Rect { return g.Bounds }),
 		"image":    boundsOf(first.Images, func(i backend.Image) geom.Rect { return i.Bounds }),
-		"clip":     boundsOf(first.Clips, func(c backend.Clip) geom.Rect { return c.Bounds }),
 		"backdrop": boundsOf(first.BackdropFilters, func(f backend.BackdropFilter) geom.Rect { return f.Bounds }),
 	} {
 		if !slices.Equal(got, []geom.Rect{bounds}) {
 			t.Errorf("first frame %s bounds = %v, want %v", name, got, bounds)
 		}
 	}
-	if !slices.Equal(first.Blends, []backend.BlendMode{backend.BlendScreen}) {
-		t.Errorf("first frame blends = %v, want [screen]", first.Blends)
+	for _, c := range first.Commands {
+		info := first.Clips[c.Clip]
+		if c.Clip == backend.NoClip || info.Bounds != bounds || len(info.Rounded) != 1 ||
+			info.Rounded[0].Radii != backend.UniformRadii(3) {
+			t.Errorf("command %+v clip = %+v", c, info)
+		}
+	}
+	rect := first.Commands[1]
+	chain := first.LayerChain(rect.Layer)
+	if len(chain) != 1 || first.Layers[chain[0]].Options.Blend != backend.BlendScreen ||
+		first.Layers[chain[0]].Clip != rect.Clip || !first.HasLayerEffect() {
+		t.Errorf("rect layers = %v of %+v", chain, first.Layers)
 	}
 }
 
@@ -108,24 +106,36 @@ func TestRecorderKeepsIndependentDisplayLists(t *testing.T) {
 	box := geom.Rect{Size: geom.Size{Width: 4, Height: 4}}
 	scene := backend.NewDisplayList()
 	scene.SetViewport(box.Size, 2)
-	scene.PushClip(box, backend.UniformRadii(1))
-	scene.DrawRect(backend.Rect{Bounds: box})
-	scene.PopClip()
+	clip := scene.Clip(box, backend.UniformRadii(1))
+	clip.DrawRect(backend.Rect{Bounds: box})
+	clip.Layer(backend.LayerOptions{Transparency: 0.5}).DrawRect(backend.Rect{Bounds: box})
 	if err := recorder.Render(scene); err != nil {
 		t.Fatal(err)
 	}
 	scene.Reset()
 	list, ok := recorder.LastList()
-	if !ok || list == scene || list.Len() != 3 {
-		t.Fatalf("recorded list = %v (len %d), present = %v", list, list.Len(), ok)
+	if !ok || list == scene || list.Len() != 2 {
+		t.Fatalf("recorded list = %v, present = %v", list, ok)
 	}
 	var got []backend.ItemKind
+	var layers []backend.LayerOptions
 	for it := range list.Items() {
 		got = append(got, it.Kind())
+		opts, _, _ := list.LayerInfo(it.Layer())
+		layers = append(layers, opts)
+		if list.ClipBounds(it.Clip()) != box {
+			t.Fatalf("clip bounds = %v", list.ClipBounds(it.Clip()))
+		}
+		if n := len(slices.Collect(list.RoundedClips(it.Clip()))); n == 0 {
+			t.Fatal("rounded clip lost in the copy")
+		}
 	}
-	want := []backend.ItemKind{backend.ItemPushClip, backend.ItemRect, backend.ItemPopClip}
+	want := []backend.ItemKind{backend.ItemRect, backend.ItemRect}
 	if !slices.Equal(got, want) {
 		t.Fatalf("kinds = %v, want %v", got, want)
+	}
+	if layers[0] != (backend.LayerOptions{}) || layers[1].Transparency != 0.5 {
+		t.Fatalf("layers = %+v", layers)
 	}
 	if size, scale := list.Viewport(); size != box.Size || scale != 2 {
 		t.Fatalf("viewport = %v @%v", size, scale)

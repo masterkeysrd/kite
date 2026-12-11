@@ -2,7 +2,9 @@
 // windowing backend: the [App] and [Window] interfaces a backend implements,
 // the [Handler] callbacks it drives, creation options ([AppOptions],
 // [WindowOptions]), and the optional capability targets a window can
-// implement (resize, opacity, title bar, IME, menus, and so on).
+// implement (resize, whole-window fade, title bar, IME, menus, and so on).
+// Everywhere in the package transparency is one scale: 0 (the zero value) is
+// fully visible and 1 is invisible.
 //
 // A window reports which optional features it supports as a [Caps] set
 // ([CapsOf], [CapsReporter]); shared code reads [Caps] and [Traits] (OS

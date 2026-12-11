@@ -48,8 +48,9 @@ type Painter struct {
 	selectionDrawn       []bool
 	outlines             []pendingOutline
 	cleanups             []boxCleanup
-	sceneOpacity         float32
-	sceneOpacitySet      bool
+	surf                 backend.Surface
+	sceneTransparency    float32
+	canvas               backend.Color
 
 	// CaretHidden suppresses the text input caret for the blink's off phase.
 	CaretHidden bool
@@ -88,39 +89,38 @@ func New(fonts *text.FontRegistry, atlas ...*gpu.Atlas) *Painter {
 		sharedAtlas = gpu.NewAtlas(atlasPageSize)
 	}
 	return &Painter{
-		clipped:      make(map[clippedLeaf]struct{}),
-		nextClipped:  make(map[clippedLeaf]struct{}),
-		Scene:        newScene(),
-		Atlas:        sharedAtlas,
-		Fonts:        fonts,
-		sceneOpacity: 1,
+		clipped:     make(map[clippedLeaf]struct{}),
+		nextClipped: make(map[clippedLeaf]struct{}),
+		Scene:       newScene(),
+		Atlas:       sharedAtlas,
+		Fonts:       fonts,
 	}
 }
 
-// SetSceneOpacity sets the whole-scene client-side opacity multiplier applied
-// to every painted fragment during [Painter.Paint]. Values outside [0, 1] are
-// clamped; NaN defaults to fully opaque (1.0). The engine uses this for
-// client-side whole-window opacity fallback when the OS cannot apply opacity
-// natively.
-func (p *Painter) SetSceneOpacity(alpha float32) {
-	if alpha != alpha {
-		alpha = 1
-	} else if alpha > 1 {
-		alpha = 1
+// SetSceneTransparency sets how see-through the whole painted scene is: the
+// painter draws the document and its overlays through one root layer with this
+// transparency. Values outside [0, 1] are clamped and NaN is 0 (fully
+// visible). The engine uses it as the client-side whole-window fade when the OS
+// cannot apply transparency natively.
+func (p *Painter) SetSceneTransparency(t float32) {
+	if t != t {
+		t = 0
 	}
-	p.sceneOpacity = alpha
-	p.sceneOpacitySet = true
+	p.sceneTransparency = max(0, min(t, 1))
 }
 
-// SceneOpacity returns the current whole-scene client-side opacity multiplier.
-// An unset painter defaults to fully opaque (1.0); an explicitly set 0 (fully
-// transparent) is preserved.
-func (p *Painter) SceneOpacity() float32 {
-	if !p.sceneOpacitySet && p.sceneOpacity == 0 {
-		return 1
-	}
-	return p.sceneOpacity
-}
+// SceneTransparency returns the transparency of the root layer; 0 means the
+// scene is drawn without one.
+func (p *Painter) SceneTransparency() float32 { return p.sceneTransparency }
+
+// SetCanvasColor sets the color of the canvas, the first thing every frame
+// paints, under the root box and the overlays. Frames start fully transparent
+// and the backend never fills them, so a see-through window sets a transparent
+// canvas and paints only what the document draws.
+func (p *Painter) SetCanvasColor(c backend.Color) { p.canvas = c }
+
+// CanvasColor returns the color of the canvas.
+func (p *Painter) CanvasColor() backend.Color { return p.canvas }
 
 // ScrollbarTarget identifies the scrollbar axis and part currently hovered or active.
 type ScrollbarTarget = shared.ScrollbarTarget
@@ -162,13 +162,24 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.selection = selection
 	p.selectionDrawn = slices.Grow(p.selectionDrawn[:0], len(selection))[:len(selection)]
 	clear(p.selectionDrawn)
-	rootAlpha := p.SceneOpacity()
-	p.fragment(tree.Fragment(), geom.Point{}, rootAlpha, nil)
-	p.flushOutlines()
-	for _, o := range tree.Overlays() {
-		p.fragment(o.Fragment(), point(o.Offset()), rootAlpha, nil)
-		p.flushOutlines()
+	frame := p.Scene.surface()
+	p.surf = frame
+	if p.sceneTransparency > 0 {
+		p.surf = frame.Layer(backend.LayerOptions{Transparency: p.sceneTransparency})
 	}
+	if !p.canvas.IsTransparent() {
+		p.surf.DrawRect(backend.Rect{
+			Bounds:     geom.Rect{Size: p.Scene.Viewport()},
+			Background: p.canvas,
+		})
+	}
+	p.fragment(tree.Fragment(), geom.Point{}, nil)
+	p.flushOutlines(0)
+	for _, o := range tree.Overlays() {
+		p.fragment(o.Fragment(), point(o.Offset()), nil)
+		p.flushOutlines(0)
+	}
+	p.surf = frame
 	// Highlights normally paint inside text(), under the glyphs they cover so
 	// selected text keeps its own color. Any rect that matched no text
 	// fragment paints last; ResolveSelection has already clipped each rect to
@@ -216,21 +227,22 @@ func (p *Painter) pruneAnimations(tree *render.RenderView) {
 
 // pendingOutline is an outline waiting for the rest of its root to paint.
 type pendingOutline struct {
-	quad    backend.Rect
-	clip    backend.Clip
-	clipped bool
+	quad backend.Rect
+	surf backend.Surface
 }
 
 // queueOutline records the outline of a box so it can paint above the box's
 // neighbors, as browsers do, while keeping the clip of the box's ancestors.
 // The ring lies outside the border edge and follows the border's corner radii.
+// It waits for the end of the layer that holds the box, or of the root, like
+// the outline step of a CSS stacking context.
 //
 // A flush ring (no offset) shares its inner edge with the box's outer edge. Both
 // edges are anti-aliased along rounded corners and are composited separately, so
 // the page behind them would show through as a light sliver where each covers
 // about half a pixel. The ring is therefore widened half a device pixel inward,
 // under the box's edge, which it paints over.
-func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii backend.CornerRadii, alpha float32) {
+func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii backend.CornerRadii) {
 	grow := o.Offset + o.Width
 	if o.Width <= 0 || grow <= 0 || o.Color.IsTransparent() {
 		return
@@ -253,31 +265,26 @@ func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii backend.
 			bounds.Size.Height+2*grow,
 		),
 		BorderWidths: backend.UniformBorder(o.Width + overlap),
-		BorderColor:  color(o.Color, alpha),
+		BorderColor:  color(o.Color),
 		CornerRadii: backend.CornerRadii{
 			TopLeft:     expand(radii.TopLeft),
 			TopRight:    expand(radii.TopRight),
 			BottomLeft:  expand(radii.BottomLeft),
 			BottomRight: expand(radii.BottomRight),
 		},
-	}}
-	pending.clip, pending.clipped = p.Scene.CurrentClip()
+	}, surf: p.surf}
 	p.outlines = append(p.outlines, pending)
 }
 
-// flushOutlines paints the queued outlines. Each one is clipped to the region
-// that clipped its box, so a ring never escapes a scroll container.
-func (p *Painter) flushOutlines() {
-	for _, o := range p.outlines {
-		if o.clipped {
-			p.Scene.PushClip(o.clip.Bounds, o.clip.Radii)
-		}
-		p.drawQuad(o.quad)
-		if o.clipped {
-			p.Scene.PopClip()
-		}
+// flushOutlines paints the outlines queued since mark. Each one is drawn
+// through the surface that held its box, so a ring never escapes a scroll
+// container.
+func (p *Painter) flushOutlines(mark int) {
+	for _, o := range p.outlines[mark:] {
+		p.drawQuadOn(o.surf, o.quad)
 	}
-	p.outlines = p.outlines[:0]
+	clear(p.outlines[mark:])
+	p.outlines = p.outlines[:mark]
 }
 
 func (p *Painter) drawSelection(s SelectionRect) {
@@ -342,9 +349,11 @@ func insetRadii(radii backend.CornerRadii, left, top, right, bottom float32) bac
 	}
 }
 
-func (p *Painter) drawQuad(quad backend.Rect) {
+func (p *Painter) drawQuad(quad backend.Rect) { p.drawQuadOn(p.surf, quad) }
+
+func (p *Painter) drawQuadOn(surf backend.Surface, quad backend.Rect) {
 	quad.Bounds = snapRect(quad.Bounds, p.Scene.ScaleFactor())
-	p.Scene.DrawRect(quad)
+	surf.DrawRect(quad)
 }
 
 func (p *Painter) drawXRay(bounds geom.Rect, c *style.Computed, activeClip geom.Rect) {
@@ -489,21 +498,16 @@ func (p *Painter) drawHighlight(bounds geom.Rect, c *style.Computed) {
 	})
 }
 
-func color(c style.Color, alpha float32) backend.Color {
-	v := backend.RGBA8(c.R, c.G, c.B, c.A)
-	v.A *= alpha
-	return v
+func color(c style.Color) backend.Color {
+	return backend.RGBA8(c.R, c.G, c.B, c.A)
 }
 
-func (p *Painter) visibleClip() geom.Rect {
-	clip := geom.Rect{Size: p.Scene.Viewport()}
-	if current, ok := p.Scene.CurrentClip(); ok {
-		clip = clip.Intersect(current.Bounds)
-	}
-	return clip
-}
+func (p *Painter) visibleClip() geom.Rect { return p.surf.Bounds() }
 
-func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, painted render.Object) {
+// fragment paints f at o. painted is the nearest ancestor whose own box was
+// painted: render objects between it and f (inline elements, which have no
+// box fragment) still apply their opacity, through [Painter.openInlineLayer].
+func (p *Painter) fragment(f *layout.Fragment, o geom.Point, painted render.Object) {
 	if f == nil {
 		return
 	}
@@ -514,18 +518,21 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, pain
 		}
 		if ro != nil {
 			if c, ok := ro.Computed().(*style.Computed); ok {
-				p.text(f, o, c, accumulatedOpacity(ro, painted, alpha))
+				inline := p.openInlineLayer(ro, painted)
+				p.text(f, o, c)
+				p.closeLayer(inline)
 			}
 		}
 		return
 	}
 
 	var hasCleanup, skipChildren bool
+	var inline layerScope
 	if ro != nil && !f.IsLineBox {
 		if c, ok := ro.Computed().(*style.Computed); ok {
-			parentAlpha := accumulatedOpacity(ro.Parent(), painted, alpha)
+			inline = p.openInlineLayer(ro.Parent(), painted)
 			painted = ro
-			o, alpha, hasCleanup, skipChildren = p.box(f, o, c, ro, parentAlpha)
+			o, hasCleanup, skipChildren = p.box(f, o, c, ro)
 		}
 	}
 
@@ -538,7 +545,6 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, pain
 					X: o.X + offset.X,
 					Y: o.Y + offset.Y,
 				},
-				alpha,
 				painted,
 			)
 		}
@@ -549,12 +555,38 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, pain
 		p.cleanups[idx] = boxCleanup{}
 		p.cleanups = p.cleanups[:idx]
 	}
+	p.closeLayer(inline)
+}
+
+// openInlineLayer opens one layer for the combined opacity of node and its
+// ancestors up to, not including, painted. Those are inline elements without
+// a box fragment of their own, so no box opened a layer for them.
+func (p *Painter) openInlineLayer(node, painted render.Object) layerScope {
+	opacity := float32(1)
+	for ; node != nil && node != painted; node = node.Parent() {
+		if c, ok := node.Computed().(*style.Computed); ok && c.Opacity == c.Opacity {
+			opacity *= min(max(c.Opacity, 0), 1)
+		}
+	}
+	if opacity >= 1 {
+		return layerScope{}
+	}
+	scope := layerScope{open: true, prev: p.surf, mark: len(p.outlines)}
+	p.surf = p.surf.Layer(backend.LayerOptions{Transparency: 1 - opacity})
+	return scope
+}
+
+// layerScope is a layer a box opened for its subtree: the surface to return to
+// and the outlines queued before it, which wait for the end of the layer.
+type layerScope struct {
+	open bool
+	prev backend.Surface
+	mark int
 }
 
 type boxCleanup struct {
 	hasCaret bool
 	hasClip  bool
-	hasBlend bool
 	caret    backend.Rect
 	ro       render.Object
 	bounds   geom.Rect
@@ -563,7 +595,33 @@ type boxCleanup struct {
 	x, y     float32
 	maxX     float32
 	maxY     float32
-	alpha    float32
+	unclip   backend.Surface
+	layer    layerScope
+}
+
+func (p *Painter) openLayer(c *style.Computed) layerScope {
+	transparency := 1 - c.Opacity
+	if c.Opacity != c.Opacity {
+		transparency = 0
+	}
+	mode := c.MixBlendMode
+	if transparency <= 0 && mode == style.BlendNormal {
+		return layerScope{}
+	}
+	scope := layerScope{open: true, prev: p.surf, mark: len(p.outlines)}
+	p.surf = p.surf.Layer(backend.LayerOptions{
+		Transparency: transparency,
+		Blend:        backend.BlendMode(mode),
+	})
+	return scope
+}
+
+func (p *Painter) closeLayer(l layerScope) {
+	if !l.open {
+		return
+	}
+	p.flushOutlines(l.mark)
+	p.surf = l.prev
 }
 
 func (p *Painter) finishBox(b *boxCleanup) {
@@ -572,24 +630,13 @@ func (p *Painter) finishBox(b *boxCleanup) {
 		p.drawQuad(b.caret)
 	}
 	if b.hasClip {
-		p.Scene.PopClip()
+		p.surf = b.unclip
 	}
 
 	if (b.maxY > 0 && b.c.ScrollbarY) || (b.maxX > 0 && b.c.ScrollbarX) {
-		p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY, b.alpha)
+		p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY)
 	}
-	if b.hasBlend {
-		p.Scene.PopBlend()
-	}
-}
-
-func accumulatedOpacity(node, ancestor render.Object, alpha float32) float32 {
-	for ; node != nil && node != ancestor; node = node.Parent() {
-		if c, ok := node.Computed().(*style.Computed); ok {
-			alpha *= c.Opacity
-		}
-	}
-	return alpha
+	p.closeLayer(b.layer)
 }
 
 func (p *Painter) box(
@@ -597,8 +644,7 @@ func (p *Painter) box(
 	o geom.Point,
 	c *style.Computed,
 	ro render.Object,
-	parentAlpha float32,
-) (geom.Point, float32, bool, bool) {
+) (geom.Point, bool, bool) {
 	var animActive bool
 	if c.Animation != nil {
 		now := p.Now
@@ -621,7 +667,6 @@ func (p *Painter) box(
 		delete(p.animEpochs, ro)
 	}
 
-	alpha := parentAlpha * c.Opacity
 	bounds := rect(
 		o.X,
 		o.Y,
@@ -654,7 +699,7 @@ func (p *Painter) box(
 	if bf, ok := c.BackdropFilter.Get(); ok &&
 		bounds.Size.Width > 0 && bounds.Size.Height > 0 &&
 		activeClip.Overlaps(bounds) {
-		p.Scene.DrawBackdropFilter(backend.BackdropFilter{
+		p.surf.DrawBackdropFilter(backend.BackdropFilter{
 			Bounds:      snapRect(bounds, p.Scene.ScaleFactor()),
 			CornerRadii: radii,
 			BlurRadius:  bf.BlurRadius(),
@@ -662,10 +707,7 @@ func (p *Painter) box(
 			HasMatrix:   bf.HasMatrix(),
 		})
 	}
-	hasBlend := c.MixBlendMode != style.BlendNormal
-	if hasBlend {
-		p.Scene.PushBlend(backend.BlendMode(c.MixBlendMode))
-	}
+	layer := p.openLayer(c)
 
 	s := c.BoxShadow
 	if !s.Color.IsTransparent() &&
@@ -678,13 +720,13 @@ func (p *Painter) box(
 			bounds.Size.Height+2*pad,
 		)
 		if activeClip.Overlaps(shadowBounds) {
-			p.Scene.DrawShadow(backend.Shadow{
+			p.surf.DrawShadow(backend.Shadow{
 				Bounds:       snapRect(bounds, p.Scene.ScaleFactor()),
 				Offset:       geom.Point{X: s.OffsetX, Y: s.OffsetY},
 				BlurRadius:   s.Blur,
 				SpreadRadius: s.Spread,
 				CornerRadii:  radii,
-				Color:        color(s.Color, alpha),
+				Color:        color(s.Color),
 			})
 		}
 	}
@@ -694,9 +736,9 @@ func (p *Painter) box(
 		if mask := f.SuppressedBorders; mask == 0 {
 			p.drawQuad(backend.Rect{
 				Bounds:       bounds,
-				Background:   color(c.Background, alpha),
+				Background:   color(c.Background),
 				BorderWidths: backend.BorderWidths(b),
-				BorderColor:  color(c.Border.Color, alpha),
+				BorderColor:  color(c.Border.Color),
 				CornerRadii:  radii,
 			})
 		} else {
@@ -723,9 +765,9 @@ func (p *Painter) box(
 			if (!c.Background.IsTransparent() || drawBorders != (style.Edges{})) && activeClip.Overlaps(quadBounds) {
 				p.drawQuad(backend.Rect{
 					Bounds:       quadBounds,
-					Background:   color(c.Background, alpha),
+					Background:   color(c.Background),
 					BorderWidths: backend.BorderWidths(drawBorders),
-					BorderColor:  color(c.Border.Color, alpha),
+					BorderColor:  color(c.Border.Color),
 					CornerRadii:  radii,
 				})
 			}
@@ -739,7 +781,7 @@ func (p *Painter) box(
 			bounds.Size.Height+2*grow,
 		)
 		if activeClip.Overlaps(outlineBounds) {
-			p.queueOutline(c.Outline, bounds, radii, alpha)
+			p.queueOutline(c.Outline, bounds, radii)
 		}
 	}
 	if p.DebugXRay {
@@ -767,15 +809,15 @@ func (p *Painter) box(
 				if activeClip.Overlaps(content) {
 					id, src := img.ImageSource()
 					borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
-					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii, alpha)
+					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
 				}
 			}
 		}
-		if hasBlend {
-			p.cleanups = append(p.cleanups, boxCleanup{hasBlend: true})
-			return o, alpha, true, false
+		if layer.open {
+			p.cleanups = append(p.cleanups, boxCleanup{layer: layer})
+			return o, true, false
 		}
-		return o, alpha, false, false
+		return o, false, false
 	}
 
 	l, t, r, bt := b.Left+c.Padding.Left,
@@ -816,21 +858,19 @@ func (p *Painter) box(
 				if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
 					id, src := img.ImageSource()
 					borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
-					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii, alpha)
+					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
 				}
 			}
 			if (c.ScrollbarX && (c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll)) ||
 				(c.ScrollbarY && (c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll)) {
 				x, y, maxX, maxY := port.ResolveScrollOffset(ro, el, c)
 				if maxX > 0 || maxY > 0 {
-					p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY, alpha)
+					p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY)
 				}
 			}
 		}
-		if hasBlend {
-			p.Scene.PopBlend()
-		}
-		return o, alpha, false, true
+		p.closeLayer(layer)
+		return o, false, true
 	}
 
 	el, _ := ro.LogicalNode().(dom.Element)
@@ -838,7 +878,7 @@ func (p *Painter) box(
 		if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
 			id, src := img.ImageSource()
 			borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
-			p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii, alpha)
+			p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
 		}
 	}
 
@@ -853,20 +893,20 @@ func (p *Painter) box(
 	ro.ClearDirty(render.DirtyScroll)
 
 	inner := insetRadii(radii, l, t, r, bt)
-	p.Scene.PushClip(snapRect(clip, p.Scene.ScaleFactor()), inner)
+	unclip := p.surf
+	p.surf = unclip.Clip(snapRect(clip, p.Scene.ScaleFactor()), inner)
 	o.X -= x
 	o.Y -= y
 
 	var caretQuad backend.Rect
 	var hasCaret bool
 	if input != nil && !p.CaretHidden && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
-		caretQuad, hasCaret = p.caret(input, f, o, c, alpha)
+		caretQuad, hasCaret = p.caret(input, f, o, c)
 	}
 	p.maskText = input != nil && input.MaskedText()
 	p.cleanups = append(p.cleanups, boxCleanup{
 		hasCaret: hasCaret,
 		hasClip:  true,
-		hasBlend: hasBlend,
 		caret:    caretQuad,
 		ro:       ro,
 		bounds:   bounds,
@@ -876,9 +916,10 @@ func (p *Painter) box(
 		y:        y,
 		maxX:     maxX,
 		maxY:     maxY,
-		alpha:    alpha,
+		unclip:   unclip,
+		layer:    layer,
 	})
-	return o, alpha, true, false
+	return o, true, false
 }
 
 func (p *Painter) paintScrollbars(
@@ -886,15 +927,15 @@ func (p *Painter) paintScrollbars(
 	f *layout.Fragment,
 	c *style.Computed,
 	bounds geom.Rect,
-	x, y, maxX, maxY, alpha float32,
+	x, y, maxX, maxY float32,
 ) {
 	bars := port.ComputeScrollbars(f, c, bounds, x, y, maxX, maxY)
 	sb := c.ScrollbarStyle()
 	if bars.HasY {
-		p.drawScrollbarAxis(ro, port.ScrollbarAxisY, bars.Y, sb, alpha)
+		p.drawScrollbarAxis(ro, port.ScrollbarAxisY, bars.Y, sb)
 	}
 	if bars.HasX {
-		p.drawScrollbarAxis(ro, port.ScrollbarAxisX, bars.X, sb, alpha)
+		p.drawScrollbarAxis(ro, port.ScrollbarAxisX, bars.X, sb)
 	}
 }
 
@@ -903,15 +944,14 @@ func (p *Painter) drawScrollbarAxis(
 	axis port.ScrollbarAxis,
 	g port.ScrollbarAxisGeometry,
 	sb style.ScrollbarStyle,
-	alpha float32,
 ) {
 	if !sb.TrackColor.IsTransparent() || (!sb.TrackBorderColor.IsTransparent() && g.TrackBorder > 0) {
 		p.drawQuad(backend.Rect{
 			Bounds:       g.Track,
 			CornerRadii:  backend.UniformRadii(g.TrackRadius),
-			Background:   color(sb.TrackColor, alpha),
+			Background:   color(sb.TrackColor),
 			BorderWidths: backend.UniformBorder(g.TrackBorder),
-			BorderColor:  color(sb.TrackBorderColor, alpha),
+			BorderColor:  color(sb.TrackBorderColor),
 		})
 	}
 	thumbColor := sb.ThumbColor
@@ -924,7 +964,7 @@ func (p *Painter) drawScrollbarAxis(
 		p.drawQuad(backend.Rect{
 			Bounds:      g.Thumb,
 			CornerRadii: backend.UniformRadii(g.ThumbRadius),
-			Background:  color(thumbColor, alpha),
+			Background:  color(thumbColor),
 		})
 	}
 }
@@ -939,7 +979,6 @@ func (p *Painter) caret(
 	f *layout.Fragment,
 	o geom.Point,
 	c *style.Computed,
-	alpha float32,
 ) (backend.Rect, bool) {
 	if len(f.Children) == 0 {
 		return backend.Rect{}, false
@@ -969,11 +1008,11 @@ func (p *Painter) caret(
 			width,
 			line.FontAscentPx+line.DescentPx,
 		),
-		Background: color(c.Color, alpha),
+		Background: color(c.Color),
 	}, true
 }
 
-func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii backend.CornerRadii, alpha float32) {
+func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii backend.CornerRadii) {
 	if src == nil {
 		return
 	}
@@ -995,11 +1034,10 @@ func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii back
 		}
 	}
 
-	p.Scene.DrawImage(backend.Image{
+	p.surf.DrawImage(backend.Image{
 		Bounds:      bounds,
 		Region:      region,
 		CornerRadii: radii,
-		Opacity:     alpha,
 		Tint:        backend.RGBA8(255, 255, 255, 255),
 	})
 }
@@ -1007,7 +1045,7 @@ func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii back
 // maskDiscs draws one disc per shaped cluster of a password mask, centered on
 // the font box and on the cluster's advance. Drawing them instead of the font's
 // bullet glyph keeps the dots the same size and height in every font.
-func (p *Painter) maskDiscs(line *text.ShapedLine, o geom.Point, c *style.Computed, alpha float32) {
+func (p *Painter) maskDiscs(line *text.ShapedLine, o geom.Point, c *style.Computed) {
 	scale := p.Scene.ScaleFactor()
 	snap := func(v float32) float32 { return float32(math.Round(float64(v*scale))) / scale }
 	cy := o.Y + line.AscentPx + (line.DescentPx-line.FontAscentPx)/2
@@ -1016,27 +1054,24 @@ func (p *Painter) maskDiscs(line *text.ShapedLine, o geom.Point, c *style.Comput
 		cx := o.X + g.X + g.Advance/2
 		p.drawQuad(backend.Rect{
 			Bounds:      rect(snap(cx-d/2), snap(cy+g.Y-d/2), d, d),
-			Background:  color(c.Color, alpha),
+			Background:  color(c.Color),
 			CornerRadii: backend.UniformRadii(d / 2),
 		})
 	}
 }
 
-func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alpha float32) {
+func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed) {
 	line, _ := f.TextShape.(*text.ShapedLine)
 	if line == nil {
 		return
 	}
 	p.drawSelectionUnder(o, port.UnitToPx(f.Size.Width), port.UnitToPx(f.Size.Height))
 	if p.maskText {
-		p.maskDiscs(line, o, c, alpha)
+		p.maskDiscs(line, o, c)
 		return
 	}
 	scale := p.Scene.ScaleFactor()
-	clip := geom.Rect{Size: p.Scene.Viewport()}
-	if current, ok := p.Scene.CurrentClip(); ok {
-		clip = clip.Intersect(current.Bounds)
-	}
+	clip := p.visibleClip()
 	if clip.Size.Width <= 0 || clip.Size.Height <= 0 {
 		return
 	}
@@ -1086,9 +1121,9 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 			continue
 		}
 		isColor := region.Format == backend.FormatRGBA8
-		glyphColor := color(c.Color, alpha)
+		glyphColor := color(c.Color)
 		if isColor {
-			glyphColor = backend.RGBA8(255, 255, 255, uint8(math.Round(float64(min(max(alpha, 0), 1))*255)))
+			glyphColor = backend.RGBA8(255, 255, 255, 255)
 		}
 		p.batch = append(p.batch, backend.Glyph{
 			Bounds: rect(
@@ -1104,7 +1139,7 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 	}
 	for _, g := range p.batch {
 		if clip.Overlaps(g.Bounds) {
-			p.Scene.DrawGlyphs(p.batch...)
+			p.surf.DrawGlyphs(p.batch...)
 			return
 		}
 	}

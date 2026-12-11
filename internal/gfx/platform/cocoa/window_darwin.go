@@ -88,7 +88,7 @@ type Window struct {
 	// switches between native and custom titlebar chrome at runtime.
 	wantTransparent bool
 	macosCfg        backend.MacOSWindowConfig
-	opacity         float32
+	transparency    float32
 	backdrop        theme.Backdrop
 	backdropActive  bool
 	pref            theme.Preference
@@ -170,10 +170,9 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 		transparent:     wantsMacOSTransparentSurface(opts),
 		wantTransparent: opts.Transparent,
 		macosCfg:        opts.MacOS,
-		opacity:         1.0,
 		appOwner:        appOwner,
 	}
-	w.opacity = clampInitialOpacity(opts.Opacity)
+	w.transparency = backend.ClampTransparency(opts.Transparency)
 	if appOwner == nil {
 		if opts.Role == backend.WindowRolePanel {
 			w.app.SetActivationPolicy(appkit.ActivationPolicyAccessory)
@@ -295,8 +294,8 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 	w.SetTitle(opts.Title)
 
 	w.syncWindowSurfaceOpacity()
-	if w.opacity != 1.0 {
-		w.native.SetAlphaValue(float64(w.opacity))
+	if w.transparency != 0 {
+		w.native.SetAlphaValue(float64(1 - w.transparency))
 	}
 
 	if opts.Role == backend.WindowRolePanel {
@@ -659,34 +658,20 @@ func (w *Window) BackdropActive() bool {
 	return w.backdropActive
 }
 
-// clampOpacity clamps opacity into [0, 1], mapping NaN to fully opaque.
-func clampOpacity(opacity float32) float32 {
-	if math.IsNaN(float64(opacity)) {
-		return 1
-	}
-	if opacity < 0 {
-		return 0
-	}
-	if opacity > 1 {
-		return 1
-	}
-	return opacity
-}
-
-// SetOpacity applies whole-window opacity natively via NSWindow.setAlphaValue:.
+// SetTransparency fades the whole window natively via NSWindow.setAlphaValue:.
 // It always reports true because macOS can composite any window alpha natively.
-func (w *Window) SetOpacity(opacity float32) bool {
-	clamped := clampOpacity(opacity)
-	w.opacity = clamped
+func (w *Window) SetTransparency(transparency float32) bool {
+	clamped := backend.ClampTransparency(transparency)
+	w.transparency = clamped
 	if !w.closed.Load() && !w.native.IsNil() && foundation.IsMainThread() {
-		w.native.SetAlphaValue(float64(clamped))
+		w.native.SetAlphaValue(float64(1 - clamped))
 	}
 	return true
 }
 
-// Opacity returns the current whole-window opacity in [0, 1].
-func (w *Window) Opacity() float32 {
-	return w.opacity
+// Transparency returns the current whole-window transparency in [0, 1].
+func (w *Window) Transparency() float32 {
+	return w.transparency
 }
 
 func (w *Window) SetBackdrop(b theme.Backdrop) bool {
@@ -1146,19 +1131,6 @@ func (w *Window) iteration() {
 			time.Sleep(time.Until(start.Add(time.Second / 120)))
 		}
 	}
-}
-
-// clampInitialOpacity normalizes the initial whole-window opacity from
-// WindowOptions: values in (0, 1] pass through clamped, while zero (the
-// "unset" default) and NaN both mean fully opaque.
-func clampInitialOpacity(opacity float32) float32 {
-	if opacity <= 0 || math.IsNaN(float64(opacity)) {
-		return 1
-	}
-	if opacity > 1 {
-		return 1
-	}
-	return opacity
 }
 
 // noContentLimit is the content size NSWindow treats as unbounded.

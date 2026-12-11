@@ -37,9 +37,9 @@ func TestWantsTransparentSurface(t *testing.T) {
 		{"explicit transparent", backend.WindowOptions{Transparent: true}, true},
 		{"custom titlebar", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom}, true},
 		{"custom titlebar panel not transparent", backend.WindowOptions{TitleBarStyle: backend.TitleBarCustom, Role: backend.WindowRolePanel}, false},
-		{"partial opacity", backend.WindowOptions{Opacity: 0.5}, true},
-		{"full opacity", backend.WindowOptions{Opacity: 1}, false},
-		{"zero opacity means opaque", backend.WindowOptions{}, false},
+		{"partial transparency", backend.WindowOptions{Transparency: 0.5}, true},
+		{"invisible", backend.WindowOptions{Transparency: 1}, true},
+		{"zero transparency means opaque", backend.WindowOptions{}, false},
 		{"transparent panel", backend.WindowOptions{Transparent: true, Role: backend.WindowRolePanel}, true},
 	}
 	for _, tc := range tests {

@@ -88,6 +88,21 @@ type SceneSnapshot struct {
 	CommandCount int
 }
 
+// CanvasColor returns the canvas the engine paints under the document: the
+// background of the frame's first rectangle when it spans the viewport, and
+// transparent when the frame starts with anything else, as on a see-through
+// window.
+func (s SceneSnapshot) CanvasColor() backend.Color {
+	if len(s.Commands) == 0 || s.Commands[0].Kind != DrawRect {
+		return backend.Color{}
+	}
+	r := s.Rects[s.Commands[0].Index]
+	if r.Bounds.Origin != (geom.Point{}) || r.Bounds.Size != s.Viewport {
+		return backend.Color{}
+	}
+	return r.Background
+}
+
 // Environment drives a GFX engine with an in-memory recording driver.
 type Environment struct {
 	// Engine is the GFX engine under test.
@@ -146,31 +161,32 @@ func (simulatedBackdropHost) SetBackdrop(b gfx.Backdrop) bool {
 	return b != gfx.BackdropNone
 }
 
-// simulatedOpacityHost simulates a native whole-window opacity target
+// simulatedOpacityHost simulates a native whole-window fade target
 // (NSWindow.setAlphaValue:, WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY,
-// canvas.style.opacity) for headless opacity tests.
+// canvas.style.opacity) for headless opacity tests. It speaks transparency,
+// like [backend.OpacityTarget].
 type simulatedOpacityHost struct {
-	mu        sync.Mutex
-	opacity   float32
-	supported bool
-	calls     []float32
+	mu           sync.Mutex
+	transparency float32
+	supported    bool
+	calls        []float32
 }
 
-func (s *simulatedOpacityHost) setOpacity(opacity float32) bool {
+func (s *simulatedOpacityHost) setTransparency(transparency float32) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.calls = append(s.calls, opacity)
+	s.calls = append(s.calls, transparency)
 	if !s.supported {
 		return false
 	}
-	s.opacity = opacity
+	s.transparency = transparency
 	return true
 }
 
 func (s *simulatedOpacityHost) current() float32 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.opacity
+	return s.transparency
 }
 
 // New creates a viewport in logical pixels and registers Close with t.Cleanup.
@@ -197,7 +213,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 		opacity:  new(simulatedOpacityHost),
 	}
 	engine.ConfigureOpacityHost(eng, &engine.OpacityHost{
-		OnSetOpacity: e.opacity.setOpacity,
+		OnSetTransparency: e.opacity.setTransparency,
 	})
 	sim := e.winCtrl
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
@@ -547,33 +563,34 @@ func (e *Environment) Opacity() float32 {
 // SetOpacity updates the headless engine's whole-window opacity (clamped to
 // [0, 1]) and flushes so components using [gfx.UseWindowState] re-render.
 // When [SetNativeOpacitySupported] enabled native opacity simulation, the OS
-// applies it natively; otherwise the engine falls back to client-side scene
-// opacity.
+// applies it natively; otherwise the engine falls back to fading the content
+// through a root layer.
 func (e *Environment) SetOpacity(opacity float32) {
 	e.t.Helper()
 	engine.SetOpacity(e.Engine, opacity)
 	e.Flush()
 }
 
-// ClientOpacityActive reports whether the engine is applying whole-window
-// opacity client-side (scaling painted scene alpha) because the native
-// opacity target declined to handle it.
+// ClientOpacityActive reports whether the engine is fading the whole window
+// client-side (through a root layer) because the native opacity target
+// declined to handle it.
 func (e *Environment) ClientOpacityActive() bool {
 	return engine.ClientOpacityActive(e.Engine)
 }
 
 // SetNativeOpacitySupported toggles whether the simulated native window
-// accepts whole-window opacity natively. When false, [SetOpacity] exercises
-// the engine's client-side scene-opacity fallback path.
+// accepts the whole-window fade natively. When false, [SetOpacity] exercises
+// the engine's client-side root-layer fallback path.
 func (e *Environment) SetNativeOpacitySupported(supported bool) {
 	e.opacity.mu.Lock()
 	e.opacity.supported = supported
 	e.opacity.mu.Unlock()
 }
 
-// NativeOpacity returns the opacity value last applied by the simulated native
-// window (only updated when [SetNativeOpacitySupported] is enabled).
-func (e *Environment) NativeOpacity() float32 {
+// NativeTransparency returns the transparency last applied by the simulated
+// native window, 1 - opacity (only updated when [SetNativeOpacitySupported] is
+// enabled).
+func (e *Environment) NativeTransparency() float32 {
 	return e.opacity.current()
 }
 

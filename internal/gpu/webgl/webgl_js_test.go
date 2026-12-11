@@ -152,7 +152,7 @@ func TestDriverCalls(t *testing.T) {
 		if args.Index(2).Int() != rgba32f || pixels.IsNull() {
 			continue
 		}
-		if args.Index(3).Int() != 11 {
+		if args.Index(3).Int() != instanceColumns {
 			t.Errorf("instance texture width: %v", args.Index(3))
 		}
 		if len(rowCounts) == 0 && pixels.Index(40).Float() != float64(gpubatch.KindShadow) {
@@ -204,7 +204,6 @@ func TestGlyphTexelAlignment(t *testing.T) {
 	}
 
 	viewport := geom.Size{Width: 101, Height: 103}
-	black := backend.RGBA8(0, 0, 0, 255)
 	white := backend.RGBA8(255, 255, 255, 255)
 	for _, tc := range []struct {
 		name  string
@@ -223,7 +222,6 @@ func TestGlyphTexelAlignment(t *testing.T) {
 			x, y := width-side-4, height-side-4
 			scene := backend.NewDisplayList()
 			scene.SetViewport(viewport, tc.scale)
-			scene.SetClearColor(black)
 			scene.DrawGlyphs(backend.Glyph{
 				Bounds: bounds(float32(x)/tc.scale, float32(y)/tc.scale, side/tc.scale, side/tc.scale),
 				Region: region,
@@ -451,18 +449,19 @@ func TestRenderEffects_NoFramebufferTextureFeedbackLoop(t *testing.T) {
 			BlurRadius: blurRadius,
 			HasMatrix:  true,
 		})
-		s.PushBlend(1) // Multiply
-		s.DrawRect(backend.Rect{
+		multiply := s.Layer(backend.LayerOptions{Blend: backend.BlendMultiply})
+		multiply.DrawRect(backend.Rect{
 			Bounds:     bounds(30, 20, 60, 40),
 			Background: backend.RGBA8(220, 90, 90, 255),
 		})
-		s.PushBlend(11) // Exclusion (nested)
-		s.DrawRect(backend.Rect{
+		exclusion := multiply.Layer(backend.LayerOptions{
+			Blend:        backend.BlendExclusion,
+			Transparency: 0.25,
+		})
+		exclusion.DrawRect(backend.Rect{
 			Bounds:     bounds(40, 25, 30, 20),
 			Background: backend.RGBA8(90, 220, 120, 255),
 		})
-		s.PopBlend()
-		s.PopBlend()
 		return s
 	}
 

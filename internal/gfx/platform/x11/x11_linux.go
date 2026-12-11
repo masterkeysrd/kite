@@ -319,7 +319,7 @@ type Window struct {
 	netWMWindowOpacity uintptr
 	argbVisual         bool
 	colormap           uintptr
-	opacity            float32
+	transparency       float32
 	physW, physH       int32
 	scale              float32
 	role               backend.WindowRole
@@ -458,10 +458,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 
 	initialTheme := xdg.DetectTheme(xdgEnv(opts.Env)).WithPreference(opts.ColorSchemePreference)
 	initialTheme.ReducedTransparency = xdg.DetectReducedTransparency()
-	initialOpacity := opts.Opacity
-	if initialOpacity <= 0 {
-		initialOpacity = 1
-	}
+	initialTransparency := backend.ClampTransparency(opts.Transparency)
 	w := &Window{
 		display:        dpy,
 		window:         win,
@@ -469,7 +466,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		waker:          waker,
 		argbVisual:     argbVisual,
 		colormap:       colormap,
-		opacity:        initialOpacity,
+		transparency:   initialTransparency,
 		physW:          physW,
 		physH:          physH,
 		scale:          scale,
@@ -496,8 +493,8 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	w.utf8String = internAtom(dpy, "UTF8_STRING", 0)
 	w.motifHints = internAtom(dpy, "_MOTIF_WM_HINTS", 0)
 	w.netWMWindowOpacity = internAtom(dpy, "_NET_WM_WINDOW_OPACITY", 0)
-	if initialOpacity < 1 {
-		w.SetOpacity(initialOpacity)
+	if initialTransparency > 0 {
+		w.SetTransparency(initialTransparency)
 	}
 
 	if w.wmDelete != 0 {
@@ -775,22 +772,14 @@ func (w *Window) TransparentSurface() bool {
 	return w.argbVisual
 }
 
-// SetOpacity adjusts whole-window opacity via the EWMH _NET_WM_WINDOW_OPACITY
-// window property. It returns true when the window manager applied the opacity
+// SetTransparency fades the whole window via the EWMH _NET_WM_WINDOW_OPACITY
+// window property. It returns true when the window manager applied the fade
 // natively, or false when the property atom is unavailable (the engine then
-// falls back to client-side scene opacity).
-func (w *Window) SetOpacity(opacity float32) bool {
-	if opacity != opacity {
-		opacity = 1
-	}
-	if opacity < 0 {
-		opacity = 0
-	}
-	if opacity > 1 {
-		opacity = 1
-	}
+// fades the content through a root layer).
+func (w *Window) SetTransparency(transparency float32) bool {
+	transparency = backend.ClampTransparency(transparency)
 	w.mu.Lock()
-	w.opacity = opacity
+	w.transparency = transparency
 	dpy := w.display
 	win := w.window
 	atom := w.netWMWindowOpacity
@@ -798,24 +787,24 @@ func (w *Window) SetOpacity(opacity float32) bool {
 	if w.closed.Load() || dpy == 0 || win == 0 || atom == 0 {
 		return false
 	}
-	if opacity >= 1 {
+	if transparency <= 0 {
 		xlib.deleteProperty(dpy, win, atom)
 		xlib.flush(dpy)
 		return true
 	}
-	val := uint64(opacityToX11Cardinal(opacity))
+	val := uint64(opacityToX11Cardinal(1 - transparency))
 	xlib.changeProperty(dpy, win, atom, xaCardinal, 32, propModeReplace, unsafe.Pointer(&val), 1)
 	runtime.KeepAlive(val)
 	xlib.flush(dpy)
 	return true
 }
 
-// Opacity reports the current whole-window opacity in [0, 1].
-func (w *Window) Opacity() float32 {
+// Transparency reports the current whole-window transparency in [0, 1].
+func (w *Window) Transparency() float32 {
 	w.mu.Lock()
-	o := w.opacity
+	t := w.transparency
 	w.mu.Unlock()
-	return o
+	return t
 }
 
 // StartDrag sends an EWMH _NET_WM_MOVERESIZE move client message to the root

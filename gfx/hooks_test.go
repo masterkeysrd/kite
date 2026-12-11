@@ -257,8 +257,8 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 
 	env.Render(Probe())
 	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("window")
-	if got := env.LastScene().ClearColor; got.A != 0 {
-		t.Fatalf("clear alpha under BackdropWindow = %v, want 0", got.A)
+	if got := env.LastScene().CanvasColor(); got.A != 0 {
+		t.Fatalf("canvas alpha under BackdropWindow = %v, want 0", got.A)
 	}
 	if len(env.LastScene().Rects) != 0 {
 		t.Fatalf("expected transparent pane under BackdropWindow (0 background quads), got %d", len(env.LastScene().Rects))
@@ -273,13 +273,13 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 		t.Fatalf("expected opaque pane under BackdropSidebar, got quads=%+v", env.LastScene().Rects)
 	}
 
-	// Switching to BackdropNone restores opaque ClearColor and reports none.
+	// Switching to BackdropNone restores the opaque canvas and reports none.
 	if env.SetBackdrop(gfx.BackdropNone) {
 		t.Fatal("SetBackdrop(BackdropNone) returned true")
 	}
 	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("none")
-	if got := env.LastScene().ClearColor; got.A != 1 {
-		t.Fatalf("clear alpha under BackdropNone = %v, want 1", got.A)
+	if got := env.LastScene().CanvasColor(); got.A != 1 {
+		t.Fatalf("canvas alpha under BackdropNone = %v, want 1", got.A)
 	}
 }
 

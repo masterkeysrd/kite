@@ -3,7 +3,6 @@
 package cocoa
 
 import (
-	"math"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
@@ -41,31 +40,31 @@ func TestWindowOpacityTarget(t *testing.T) {
 		if !ok {
 			t.Fatal("cocoa Window must implement backend.OpacityTarget")
 		}
-		if got := target.Opacity(); got != 1.0 {
-			t.Fatalf("initial Opacity() = %v, want 1", got)
+		if got := target.Transparency(); got != 0 {
+			t.Fatalf("initial Transparency() = %v, want 0", got)
 		}
 		if got := w.native.AlphaValue(); got != 1.0 {
 			t.Fatalf("initial native AlphaValue() = %v, want 1", got)
 		}
 
-		if !target.SetOpacity(0.4) {
-			t.Fatal("SetOpacity(0.4) = false, want true on macOS")
+		if !target.SetTransparency(0.75) {
+			t.Fatal("SetTransparency(0.75) = false, want true on macOS")
 		}
-		if got := target.Opacity(); got != 0.4 {
-			t.Fatalf("Opacity() after SetOpacity(0.4) = %v, want 0.4", got)
+		if got := target.Transparency(); got != 0.75 {
+			t.Fatalf("Transparency() after SetTransparency(0.75) = %v, want 0.75", got)
 		}
-		if got := w.native.AlphaValue(); got < 0.39 || got > 0.41 {
-			t.Fatalf("native AlphaValue() = %v, want ~0.4", got)
+		if got := w.native.AlphaValue(); got < 0.24 || got > 0.26 {
+			t.Fatalf("native AlphaValue() = %v, want ~0.25", got)
 		}
 
-		// Out-of-range values clamp; NaN maps to fully opaque.
-		target.SetOpacity(-1)
-		if got := target.Opacity(); got != 0 {
-			t.Fatalf("Opacity() after SetOpacity(-1) = %v, want 0", got)
+		// Out-of-range values clamp; NaN maps to fully visible.
+		target.SetTransparency(-1)
+		if got := target.Transparency(); got != 0 {
+			t.Fatalf("Transparency() after SetTransparency(-1) = %v, want 0", got)
 		}
-		target.SetOpacity(2)
-		if got := target.Opacity(); got != 1 {
-			t.Fatalf("Opacity() after SetOpacity(2) = %v, want 1", got)
+		target.SetTransparency(2)
+		if got := target.Transparency(); got != 1 {
+			t.Fatalf("Transparency() after SetTransparency(2) = %v, want 1", got)
 		}
 	})
 }
@@ -81,12 +80,12 @@ func TestWindowInitialOpacity(t *testing.T) {
 		defer app.Quit()
 
 		winIfc, err := app.OpenWindow(backend.WindowOptions{
-			Title:     "InitialOpacityTest",
-			Width:     320,
-			Height:    240,
-			Resizable: true,
-			Hidden:    true,
-			Opacity:   0.5,
+			Title:        "InitialOpacityTest",
+			Width:        320,
+			Height:       240,
+			Resizable:    true,
+			Hidden:       true,
+			Transparency: 0.5,
 		}, backend.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
@@ -94,8 +93,8 @@ func TestWindowInitialOpacity(t *testing.T) {
 		defer winIfc.Close()
 
 		w := winIfc
-		if got := w.Opacity(); got != 0.5 {
-			t.Fatalf("Opacity() = %v, want 0.5 from WindowOptions.Opacity", got)
+		if got := w.Transparency(); got != 0.5 {
+			t.Fatalf("Transparency() = %v, want 0.5 from WindowOptions.Transparency", got)
 		}
 		if got := w.native.AlphaValue(); got < 0.49 || got > 0.51 {
 			t.Fatalf("native AlphaValue() = %v, want ~0.5", got)
@@ -245,28 +244,6 @@ func TestWindowBackdropMaterialOverride(t *testing.T) {
 			t.Fatalf("effectView material = %d, want Sidebar (%d)", got, nsVisualEffectMaterialSidebar)
 		}
 	})
-}
-
-func TestClampOpacity(t *testing.T) {
-	tests := []struct {
-		name string
-		in   float32
-		want float32
-	}{
-		{"zero stays zero", 0, 0},
-		{"half", 0.5, 0.5},
-		{"one stays one", 1, 1},
-		{"negative clamps to zero", -2, 0},
-		{"above one clamps to one", 3.5, 1},
-		{"NaN maps to fully opaque", float32(math.NaN()), 1},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := clampOpacity(tc.in); got != tc.want {
-				t.Errorf("clampOpacity(%v) = %v, want %v", tc.in, got, tc.want)
-			}
-		})
-	}
 }
 
 func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {

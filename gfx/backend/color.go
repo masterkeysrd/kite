@@ -78,8 +78,3 @@ type Clip struct {
 func NewClip(bounds geom.Rect, radii CornerRadii) Clip {
 	return Clip{bounds, radii.Clamp(min(bounds.Size.Width, bounds.Size.Height) / 2)}
 }
-
-// Intersect returns the clip of bounds with radii, restricted to c.Bounds.
-func (c Clip) Intersect(bounds geom.Rect, radii CornerRadii) Clip {
-	return NewClip(c.Bounds.Intersect(bounds), radii)
-}

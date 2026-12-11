@@ -75,8 +75,8 @@ func TestWindowConfigSpecDefaults(t *testing.T) {
 	if o.AlwaysOnTop || o.SkipTaskbar || o.HideOnBlur {
 		t.Errorf("zero window panel flags = %+v", o)
 	}
-	if o.Opacity != 0 {
-		t.Errorf("Opacity = %v, want 0 (live state only)", o.Opacity)
+	if o.Transparency != 0 {
+		t.Errorf("Transparency = %v, want 0 (live state only)", o.Transparency)
 	}
 }
 

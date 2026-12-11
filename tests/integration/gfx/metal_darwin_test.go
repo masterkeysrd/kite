@@ -6,10 +6,13 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/blend"
@@ -136,6 +139,65 @@ func absDiffU8(a, b uint8) int {
 		return int(a - b)
 	}
 	return int(b - a)
+}
+
+func TestMetalNestedRoundedClipsAreExact(t *testing.T) {
+	driver, err := metal.NewDriver()
+	if errors.Is(err, metal.ErrNoMetalDevice) {
+		t.Skipf("GPU unavailable: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = driver.Close() })
+	const size = 100
+	surface, err := driver.NewOffscreenSurface(size, size, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = surface.Close() })
+
+	disk := func(x, y, w, h float32) geom.Rect {
+		return geom.Rect{Origin: geom.Point{X: x, Y: y}, Size: geom.Size{Width: w, Height: h}}
+	}
+	list := backend.NewDisplayList()
+	list.SetViewport(geom.Size{Width: size, Height: size}, 1)
+	inner := list.
+		Clip(disk(10, 10, 80, 80), backend.UniformRadii(40)).
+		Clip(disk(30, 30, 60, 60), backend.UniformRadii(30))
+	inner.DrawRect(backend.Rect{
+		Bounds:     disk(0, 0, size, size),
+		Background: backend.RGBA8(255, 0, 0, 255),
+	})
+	if err := surface.Render(list); err != nil {
+		t.Fatal(err)
+	}
+	pixels := image.NewRGBA(image.Rect(0, 0, size, size))
+	if err := surface.ReadRGBA(pixels.Pix); err != nil {
+		t.Fatal(err)
+	}
+
+	type circle struct{ x, y, r float64 }
+	outer, second := circle{50, 50, 40}, circle{60, 60, 30}
+	signed := func(c circle, x, y float64) float64 {
+		return math.Hypot(x-c.x, y-c.y) - c.r
+	}
+	for y := range size {
+		for x := range size {
+			px, py := float64(x)+0.5, float64(y)+0.5
+			a, b := signed(outer, px, py), signed(second, px, py)
+			if math.Abs(a) < 1.5 || math.Abs(b) < 1.5 {
+				continue
+			}
+			want := color.RGBA{}
+			if a < 0 && b < 0 {
+				want = color.RGBA{R: 255, A: 255}
+			}
+			if got := pixels.RGBAAt(x, y); got != want {
+				t.Fatalf("pixel (%d, %d) = %v, want %v: the clips must intersect exactly", x, y, got, want)
+			}
+		}
+	}
 }
 
 func TestMetalGfxBackdropAndBlend(t *testing.T) {

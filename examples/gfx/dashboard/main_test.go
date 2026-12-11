@@ -14,7 +14,7 @@ func TestDashboardSnapshot(t *testing.T) {
 	env.Render(App())
 	frame := env.LastScene()
 	if len(frame.Images) != 1 ||
-		len(frame.Clips) == 0 ||
+		len(frame.Clips) < 2 ||
 		len(frame.Glyphs) == 0 ||
 		len(frame.Shadows) < 4 {
 		t.Fatal("expected a badge, clipped station list, glyphs and four card shadows")
