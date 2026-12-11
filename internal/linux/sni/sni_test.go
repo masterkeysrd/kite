@@ -255,10 +255,19 @@ func TestItemWireProtocolOverPipe(t *testing.T) {
 		Body:      layEnc.Bytes(),
 	}
 
+	repliedTo := func(serial uint32) bool {
+		for _, m := range signals {
+			if m.Type == dbus.TypeMethodReturn && m.ReplySerial == serial {
+				return true
+			}
+		}
+		return false
+	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		mu.Lock()
-		done := len(clicks) == 1 && menuClicks == 1 && len(signals) >= 8
+		done := len(clicks) == 1 && menuClicks == 1 && len(signals) >= 8 &&
+			repliedTo(103) && repliedTo(104)
 		mu.Unlock()
 		if done {
 			break
