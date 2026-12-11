@@ -60,10 +60,12 @@ func (w *WindowHandle) panelTarget(field string) (backend.PanelTarget, bool) {
 
 // SetTitle changes the window title.
 func (w *WindowHandle) SetTitle(title string) {
-	w.mu.Lock()
-	w.opts.Title = title
-	w.mu.Unlock()
-	w.post(func() {
+	w.recordThenPost(func() bool {
+		w.mu.Lock()
+		w.opts.Title = title
+		w.mu.Unlock()
+		return true
+	}, func() {
 		if win := w.nativeWindow(); win != nil {
 			win.SetTitle(title)
 		}
@@ -95,19 +97,22 @@ func (w *WindowHandle) SetTitleBar(cfg TitleBarConfig) {
 		return
 	}
 	style, frameless := cfg.Area.WindowChrome()
-	w.mu.Lock()
-	if w.win != nil && frameless != w.opts.Frameless {
+	var prevStyle backend.TitleBarStyle
+	w.recordThenPost(func() bool {
+		w.mu.Lock()
+		if w.win != nil && frameless != w.opts.Frameless {
+			w.mu.Unlock()
+			w.warn("TitleBar", "an open window cannot gain or lose its frame")
+			return false
+		}
+		prevStyle = w.opts.TitleBarStyle
+		w.opts.TitleBarStyle = style
+		w.opts.Frameless = frameless
+		w.tbControls = cfg.Controls
+		w.tbArea = cfg.Area
 		w.mu.Unlock()
-		w.warn("TitleBar", "an open window cannot gain or lose its frame")
-		return
-	}
-	prevStyle := w.opts.TitleBarStyle
-	w.opts.TitleBarStyle = style
-	w.opts.Frameless = frameless
-	w.tbControls = cfg.Controls
-	w.tbArea = cfg.Area
-	w.mu.Unlock()
-	w.post(func() {
+		return true
+	}, func() {
 		applied := engine.SetTitleBarStyle(w.eng, uint8(style))
 		if !applied && w.isOpen() {
 			w.mu.Lock()
@@ -171,10 +176,12 @@ func (w *WindowHandle) SetAppMenuPresentation(p Presentation) {
 		w.warn("AppMenu", "invalid value ignored: unknown presentation")
 		return
 	}
-	w.mu.Lock()
-	w.appMenu = p
-	w.mu.Unlock()
-	w.post(func() {
+	w.recordThenPost(func() bool {
+		w.mu.Lock()
+		w.appMenu = p
+		w.mu.Unlock()
+		return true
+	}, func() {
 		if w.app != nil && w.app.host != nil {
 			_, warn := w.app.host.ResolveAppMenu(p, false, w.eng.Caps())
 			if warn != nil {
@@ -199,10 +206,12 @@ func (w *WindowHandle) SetContextMenuPresentation(p Presentation) {
 	if _, ok := w.resolveLive("ContextMenu", spec); !ok {
 		return
 	}
-	w.mu.Lock()
-	w.ctxMenu = p
-	w.mu.Unlock()
-	w.post(func() {
+	w.recordThenPost(func() bool {
+		w.mu.Lock()
+		w.ctxMenu = p
+		w.mu.Unlock()
+		return true
+	}, func() {
 		w.rewireContextMenus()
 		w.notify()
 	})

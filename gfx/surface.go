@@ -28,6 +28,11 @@ type surface struct {
 
 	appMenuChecking atomic.Bool
 
+	// liveMu orders live setters: a setter records its value and queues its
+	// native call while holding it, so native calls run in the order values
+	// were recorded and the last setter called is the last one applied.
+	liveMu sync.Mutex
+
 	mu         sync.Mutex
 	win        backend.Window
 	opts       backend.WindowOptions
@@ -278,6 +283,24 @@ func (s *surface) post(fn func()) {
 		return
 	}
 	fn()
+}
+
+// recordThenPost runs record and, when it returns true, posts fn like
+// [surface.post]. On an open surface both happen under liveMu, so concurrent
+// setters apply in the order they recorded their values.
+func (s *surface) recordThenPost(record func() bool, fn func()) {
+	s.liveMu.Lock()
+	if s.isOpen() {
+		if record() {
+			s.eng.PostMacro(fn)
+		}
+		s.liveMu.Unlock()
+		return
+	}
+	s.liveMu.Unlock()
+	if record() {
+		fn()
+	}
 }
 
 func (s *surface) warn(field, message string) {
@@ -536,10 +559,12 @@ func (s *surface) SetBackdrop(b Backdrop) {
 	if !ok {
 		return
 	}
-	s.mu.Lock()
-	s.opts.Backdrop = b
-	s.mu.Unlock()
-	s.post(func() {
+	s.recordThenPost(func() bool {
+		s.mu.Lock()
+		s.opts.Backdrop = b
+		s.mu.Unlock()
+		return true
+	}, func() {
 		s.eng.SetBackdrop(res.Backdrop)
 		s.notify()
 	})
@@ -557,10 +582,12 @@ func (s *surface) SetColorSchemePreference(pref Preference) {
 }
 
 func (s *surface) applyColorSchemePreference(pref Preference) {
-	s.mu.Lock()
-	s.opts.ColorSchemePreference = pref
-	s.mu.Unlock()
-	s.post(func() {
+	s.recordThenPost(func() bool {
+		s.mu.Lock()
+		s.opts.ColorSchemePreference = pref
+		s.mu.Unlock()
+		return true
+	}, func() {
 		s.eng.SetColorSchemePreference(pref)
 		s.notify()
 	})
@@ -581,10 +608,12 @@ func (s *surface) SetOpacity(opacity float32) {
 	if !ok {
 		return
 	}
-	s.mu.Lock()
-	s.opacity, s.opacitySet = res.Opacity, true
-	s.mu.Unlock()
-	s.post(func() {
+	s.recordThenPost(func() bool {
+		s.mu.Lock()
+		s.opacity, s.opacitySet = res.Opacity, true
+		s.mu.Unlock()
+		return true
+	}, func() {
 		engine.SetOpacity(s.eng, res.Opacity)
 		s.notify()
 	})
@@ -739,11 +768,15 @@ func (s *surface) applyLive(c liveChange) {
 	if opened && !s.supports(c.field, c.need, c.what) {
 		return
 	}
+	s.liveMu.Lock()
+	defer func() {
+		s.liveMu.Unlock()
+		if !opened {
+			s.notify()
+		}
+	}()
 	if c.commit != nil {
 		c.commit()
-	}
-	if !opened {
-		s.notify()
 	}
 	s.postNative(func() {
 		win := s.nativeWindow()

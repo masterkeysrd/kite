@@ -181,8 +181,10 @@ func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
 
 // SetPinned controls whether the panel stays open across blur and Escape.
 func (p *PanelHandle) SetPinned(v bool) {
-	p.pinned.Store(v)
-	p.post(func() {
+	p.recordThenPost(func() bool {
+		p.pinned.Store(v)
+		return true
+	}, func() {
 		if pt, ok := p.nativeWindow().(backend.PanelTarget); ok && pt != nil {
 			pt.SetPinned(v)
 		}

@@ -360,8 +360,14 @@ func TestWindowFrameSettersFromOtherGoroutines(t *testing.T) {
 		wg.Go(func() {
 			f.h.SetPosition(gfx.Point{X: float32(i), Y: float32(i)})
 			f.h.SetAlwaysOnTop(i%2 == 0)
+			f.h.SetTitle(string(rune('a' + i)))
 		})
 	}
 	wg.Wait()
-	eventually(t, func() bool { return f.h.State().PositionKnown && f.win.AlwaysOnTop() == f.h.State().AlwaysOnTop }, "settled")
+	eventually(t, func() bool {
+		st := f.h.State()
+		return st.PositionKnown &&
+			f.win.AlwaysOnTop() == st.AlwaysOnTop &&
+			f.win.Title() == st.Title
+	}, "the native window to match State after concurrent setters")
 }
