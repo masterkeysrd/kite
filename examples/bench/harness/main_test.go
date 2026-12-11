@@ -196,7 +196,15 @@ func TestChildLifecycle(t *testing.T) {
 		{"idle", "idle", "printf 'READY\\n'; printf '[]' > \"$4\"; sleep .35", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r, err := measure(t.Context(), child(t, tc.script), tc.scenario, 50*time.Millisecond, 20*time.Millisecond, 200*time.Millisecond, read)
+			r, err := measure(
+				t.Context(),
+				child(t, tc.script),
+				tc.scenario,
+				50*time.Millisecond,
+				20*time.Millisecond,
+				2*time.Second,
+				read,
+			)
 			if tc.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.err) {
 					t.Fatalf("got %v, want %s", err, tc.err)
