@@ -69,7 +69,7 @@ type Engine struct {
 	doc                                *internaldom.Document
 	view                               *view
 	tree                               *render.RenderView
-	pipeline                           *shared.LayoutPipeline[style.Style, style.Computed]
+	pipeline                           *pipeline
 	loop                               frameloop.FrameLoop
 	sched                              *shared.Scheduler
 	focus                              *focus.Manager
@@ -77,7 +77,7 @@ type Engine struct {
 	synth                              *input.Synthesizer
 	painter                            *paint.Painter
 	uploader                           Uploader
-	presenter                          Presenter
+	target                             shared.Target[backend.Surface]
 	options                            Options
 	caps                               atomic.Uint64
 	stateNotify                        atomic.Pointer[func()]
@@ -136,21 +136,28 @@ type Engine struct {
 	forcedPseudo                       map[dom.Node]style.PseudoState
 }
 
+type pipeline = shared.Pipeline[style.Style, style.Computed, backend.Surface]
+
+type frames struct {
+	engine *Engine
+}
+
 type fontFrameRunner struct {
-	*shared.LayoutPipeline[style.Style, style.Computed]
+	*pipeline
 	fonts   *text.FontRegistry
 	version uint64
 }
 
 var _ frameloop.FrameRunner = (*fontFrameRunner)(nil)
 
-func (r *fontFrameRunner) RunFrame(t *trace.Tracer) {
+// Render refreshes font metrics before layout when the registry changes.
+func (r *fontFrameRunner) Render(t *trace.Tracer) error {
 	if version := text.RegistryVersion(r.fonts); version != r.version {
 		r.version = version
 		r.Context.Shaper = text.NewShaper(r.fonts)
 		r.View.MarkDirty(render.DirtyLayout)
 	}
-	r.LayoutPipeline.RunFrame(t)
+	return r.pipeline.Render(t)
 }
 
 type view struct {
@@ -174,7 +181,8 @@ func (v *view) GetComputedStyle(n dom.Node) *style.Computed {
 var _ animation.FrameScheduler = (*Engine)(nil)
 var _ shared.LayoutView = (*view)(nil)
 var _ dom.View = (*view)(nil)
-var _ shared.Presenter = (*Engine)(nil)
+var _ shared.Painter[backend.Surface] = frames{}
+var _ shared.Target[backend.Surface] = frames{}
 var _ port.InteractionState = (*Engine)(nil)
 var _ port.ForcedPseudoProvider = (*Engine)(nil)
 var _ port.MediaContextProvider = (*Engine)(nil)
@@ -186,20 +194,13 @@ type Uploader interface {
 	UploadTextures(uploads []backend.TextureUpload) error
 }
 
-// Presenter hands out the surface of each frame and submits it; a backend
-// window implements it ([backend.Window]).
-type Presenter interface {
-	BeginFrame() backend.Surface
-	EndFrame() error
-}
-
 // viewportSetter is implemented by surfaces that take their size from the
 // engine instead of from a window.
 type viewportSetter interface {
 	SetViewport(size geom.Size, scale float32)
 }
 
-// New returns an engine. Until the host binds a presenter with [Engine.Bind],
+// New returns an engine. Until the host binds a target with [Engine.Bind],
 // frames lay out but are not presented.
 func New(opts Options) *Engine {
 	if opts.Fonts == nil {
@@ -243,13 +244,14 @@ func New(opts Options) *Engine {
 	e.painter = paint.New(opts.Fonts, opts.Atlas)
 	e.syncCanvas()
 	metrics := port.DefaultLayoutMetrics()
-	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
-		Document:  e.doc,
-		View:      e.tree,
-		Focus:     e.focus,
-		Resolver:  styler.NewResolver(port.NewStyleSpec(e)),
-		Context:   &layout.Context{Metrics: &metrics, Shaper: shaper},
-		Presenter: e,
+	e.pipeline = &pipeline{
+		Document: e.doc,
+		View:     e.tree,
+		Focus:    e.focus,
+		Resolver: styler.NewResolver(port.NewStyleSpec(e)),
+		Context:  &layout.Context{Metrics: &metrics, Shaper: shaper},
+		Painter:  frames{e},
+		Target:   frames{e},
 	}
 	e.tree.SetLogicalNode(e.doc)
 	e.tree.MediaDependent = port.HasMediaRules
@@ -269,7 +271,7 @@ func New(opts Options) *Engine {
 		Version: func() uint64 {
 			return e.version
 		},
-		TransformOffset: gfxTransformOffset,
+		TransformOffset: transformOffset,
 		HasAnyTransform: func() bool {
 			return e.tree.HasDirty(render.DirtyPaint|render.ChildNeedsPaint) || e.painter.HasAnyTransform()
 		},
@@ -279,14 +281,18 @@ func New(opts Options) *Engine {
 			}
 			return e.painter.CanPruneHitTest(ro)
 		},
-		ScrollOffset:     gfxScrollOffset,
-		ScrollbarHitTest: gfxScrollbarHitTest,
+		ScrollOffset:     scrollOffset,
+		ScrollbarHitTest: scrollbarHitTest,
 	}
 	e.view = &view{RenderView: renderView, e: e}
 	e.doc.SetDefaultView(e.view)
 	e.pipeline.Bounds = e.view.LayoutBounds
 	e.loop = frameloop.FrameLoop{
-		Runner:    &fontFrameRunner{LayoutPipeline: e.pipeline, fonts: opts.Fonts, version: text.RegistryVersion(opts.Fonts)},
+		Runner: &fontFrameRunner{
+			pipeline: e.pipeline,
+			fonts:    opts.Fonts,
+			version:  text.RegistryVersion(opts.Fonts),
+		},
 		Clock:     clk,
 		Scheduler: e.sched,
 		Requested: func() bool {
@@ -361,9 +367,9 @@ func (e *Engine) resize(w, h, s float32) bool {
 // receives and frees it when it closes, so the engine owns nothing. It must be
 // called before the first presented frame and from the goroutine that steps
 // frames.
-func (e *Engine) Bind(up Uploader, p Presenter) {
+func (e *Engine) Bind(up Uploader, target shared.Target[backend.Surface]) {
 	e.uploader = up
-	e.presenter = p
+	e.target = target
 }
 
 // SetColorScheme updates the host's preferred color scheme and restyles the
@@ -553,7 +559,12 @@ func (e *Engine) StepFrame() bool {
 		}
 		e.requested.Store(false)
 	}
-	e.loop.Frame(e.tracer)
+	if err := e.loop.Frame(e.tracer); err != nil {
+		e.err = err
+	}
+	if e.pipeline.Deferred() && e.target != nil && e.err == nil {
+		e.requested.Store(true)
+	}
 	return true
 }
 
@@ -563,10 +574,6 @@ func (e *Engine) RequestAnimationFrame(fn func(time.Time)) func() {
 		e.RequestFrame()
 	}
 	return cancel
-}
-
-func (e *Engine) NeedsPresent(tree *render.RenderView) bool {
-	return tree.HasDirty(render.DirtyPaint | render.DirtyScroll | render.ChildNeedsPaint)
 }
 
 // resolveSelection maps the document selection to logical-pixel highlight
@@ -620,29 +627,30 @@ func (e *Engine) resolveSelection(tree *render.RenderView) []paint.SelectionRect
 	return out
 }
 
-func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
-	if e.err != nil || e.presenter == nil {
-		return
+// BeginFrame applies pending window changes before acquiring the surface.
+func (f frames) BeginFrame() backend.Surface {
+	e := f.engine
+	if e.err != nil || e.target == nil {
+		return nil
 	}
 	e.mu.Lock()
-	var pre []func()
-	if len(e.beforePresent) > 0 {
-		pre = append([]func(){}, e.beforePresent...)
-	}
+	pre := append([]func(){}, e.beforePresent...)
 	e.mu.Unlock()
 	if len(pre) > 0 {
 		for _, fn := range pre {
 			fn()
 		}
 		if e.err != nil {
-			return
+			return nil
 		}
 		e.view.EnsureFreshLayout()
 	}
-	surf := e.presenter.BeginFrame()
-	if surf == nil {
-		return
-	}
+	return e.target.BeginFrame()
+}
+
+// Paint records the scene at the window's logical size and scale.
+func (f frames) Paint(tree *render.RenderView, surf backend.Surface) {
+	e := f.engine
 	if vs, ok := surf.(viewportSetter); ok {
 		w, h, s := ViewportSize(e)
 		vs.SetViewport(geom.Size{Width: w, Height: h}, s)
@@ -661,24 +669,24 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	e.painter.Now = e.clock.Now()
 	e.painter.Paint(tree, e.resolveSelection(tree))
 	e.painter.Scene.End()
+}
+
+// EndFrame flushes texture updates before submitting the recorded scene.
+func (f frames) EndFrame() error {
+	e := f.engine
 	var uploadErr error
 	if e.uploader != nil {
 		uploadErr = e.painter.Atlas.Flush(e.uploader.UploadTextures)
 	}
-	endErr := e.presenter.EndFrame()
-	if e.err = uploadErr; e.err != nil {
-		return
+	endErr := e.target.EndFrame()
+	if uploadErr != nil {
+		return uploadErr
 	}
-	e.err = endErr
-	if e.err == nil {
+	if endErr == nil {
 		e.presentCount.Add(1)
 	}
-	flags := render.DirtyPaint | render.DirtyScroll | render.ChildNeedsPaint
-	tree.ClearDirtyRecursive(flags)
-	for _, o := range tree.Overlays() {
-		o.ClearDirtyRecursive(flags)
-	}
 	e.updatePaintAnimations()
+	return endErr
 }
 
 func (e *Engine) updatePaintAnimations() {

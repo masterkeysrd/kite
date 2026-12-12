@@ -17,9 +17,10 @@ var _ FrameRunner = (*delegatedPort)(nil)
 
 func (p *delegatedPort) NeedsFrame() bool { return p.dirty }
 
-func (p *delegatedPort) RunFrame(*trace.Tracer) {
+func (p *delegatedPort) Render(*trace.Tracer) error {
 	p.events = append(p.events, "commit")
 	p.dirty = false
+	return nil
 }
 
 type taskQueue struct{ macro, micro func() }
@@ -69,7 +70,9 @@ func TestFrameLoopDrivesDelegatedPort(t *testing.T) {
 	checkFrame := func(want ...string) {
 		t.Helper()
 		port.events = nil
-		loop.Frame(nil)
+		if err := loop.Frame(nil); err != nil {
+			t.Fatal(err)
+		}
 		if !slices.Equal(port.events, want) {
 			t.Fatalf("frame events = %v, want %v", port.events, want)
 		}
@@ -90,8 +93,11 @@ func TestFrameLoopDrivesDelegatedPort(t *testing.T) {
 
 type benchRunner struct{ dirty bool }
 
-func (r *benchRunner) NeedsFrame() bool       { return r.dirty }
-func (r *benchRunner) RunFrame(*trace.Tracer) { r.dirty = false }
+func (r *benchRunner) NeedsFrame() bool { return r.dirty }
+func (r *benchRunner) Render(*trace.Tracer) error {
+	r.dirty = false
+	return nil
+}
 
 type benchScheduler struct{}
 
@@ -108,7 +114,7 @@ func BenchmarkFrameLoop_Idle(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		loop.Frame(nil)
+		_ = loop.Frame(nil)
 	}
 }
 
@@ -124,7 +130,7 @@ func BenchmarkFrameLoop_DirtyCommit(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		runner.dirty = true
-		loop.Frame(nil)
+		_ = loop.Frame(nil)
 	}
 }
 
@@ -141,7 +147,7 @@ func BenchmarkFrameLoop_RAF(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		loop.RequestAnimationFrame(cb)
-		loop.Frame(nil)
+		_ = loop.Frame(nil)
 	}
 	_ = ticks
 }

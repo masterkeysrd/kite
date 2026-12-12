@@ -8,9 +8,10 @@ import (
 	"github.com/masterkeysrd/kite/internal/trace"
 )
 
+// FrameRunner renders a document when it has pending work or a frame request.
 type FrameRunner interface {
 	NeedsFrame() bool
-	RunFrame(*trace.Tracer)
+	Render(*trace.Tracer) error
 }
 
 type Scheduler interface {
@@ -31,7 +32,8 @@ type FrameLoop struct {
 	rafBatch        []*rafEntry
 }
 
-func (l *FrameLoop) Frame(tracer *trace.Tracer) {
+// Frame drains scheduled work and returns any error from rendering the frame.
+func (l *FrameLoop) Frame(tracer *trace.Tracer) error {
 	defer tracer.BeginThread("Frame", 1)()
 	endTasks := tracer.Begin("Phase:Tasks")
 	l.Scheduler.DrainMacrotasks(l.MacroTaskBudget)
@@ -39,10 +41,11 @@ func (l *FrameLoop) Frame(tracer *trace.Tracer) {
 	endTasks()
 	ranRAF := l.runAnimationFrames(tracer)
 	if !l.Runner.NeedsFrame() && !l.Requested() && !ranRAF && !l.HasPendingRAF() {
-		return
+		return nil
 	}
-	l.Runner.RunFrame(tracer)
+	err := l.Runner.Render(tracer)
 	l.AfterFrame()
+	return err
 }
 
 func (l *FrameLoop) runAnimationFrames(tracer *trace.Tracer) bool {

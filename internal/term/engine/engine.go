@@ -89,6 +89,7 @@ type Engine struct {
 	// frameBuffer is the internal drawing surface used by the paintEngine.
 	// Its contents are copied to the backend.Surface at the end of each frame.
 	frameBuffer *paint.FrameBuffer
+	frames      terminalFrames
 
 	// dispatcher performs 3-phase event dispatch.
 	dispatcher *event.Dispatcher
@@ -167,7 +168,7 @@ type Engine struct {
 
 	profilerMu sync.RWMutex
 
-	pipeline *shared.LayoutPipeline[style.Style, style.Computed]
+	pipeline *shared.Pipeline[style.Style, style.Computed, *paint.FrameBuffer]
 	loop     frameloop.FrameLoop
 
 	tracer *trace.Tracer
@@ -315,21 +316,25 @@ func New(b backend.Backend, opts Options) *Engine {
 		ScrollOffset:     termScrollOffset,
 		ScrollbarHitTest: termScrollbarHitTest,
 	}
-	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
-		Document:  e.document,
-		View:      e.renderView,
-		Resolver:  styler.NewResolver(term.NewStyleSpec(e.styleSpecOptions())),
-		Context:   term.NewLayoutContext(),
-		Focus:     e.focusManager,
-		Bounds:    e.view.LayoutBounds,
-		Presenter: tuiPresenter{e},
+	e.frames.engine = e
+	e.pipeline = &shared.Pipeline[style.Style, style.Computed, *paint.FrameBuffer]{
+		Document: e.document,
+		View:     e.renderView,
+		Resolver: styler.NewResolver(term.NewStyleSpec(e.styleSpecOptions())),
+		Context:  term.NewLayoutContext(),
+		Focus:    e.focusManager,
+		Bounds:   e.view.LayoutBounds,
+		Painter:  &e.frames,
+		Target:   &e.frames,
 	}
 	e.setRenderObject(e.document, e.renderView)
 	e.loop = frameloop.FrameLoop{
-		Runner:          e.pipeline,
-		Clock:           clk,
-		Done:            e.closeCh,
-		Requested:       e.frameRequested.Load,
+		Runner: e.pipeline,
+		Clock:  clk,
+		Done:   e.closeCh,
+		Requested: func() bool {
+			return e.frameRequested.Load() || e.cursorWasOverridden
+		},
 		Scheduler:       e.scheduler,
 		MacroTaskBudget: macroTaskBudget,
 		AfterFrame:      e.afterFrame,
@@ -713,7 +718,10 @@ func (e *Engine) Frame() {
 		e.frameCursorLive = false
 	}()
 
-	e.loop.Frame(e.Tracer())
+	defer e.frames.release()
+	if err := e.loop.Frame(e.Tracer()); err != nil {
+		kitelog.Warn("failed to end frame", "error", err)
+	}
 }
 
 func (e *Engine) afterFrame() {
@@ -1737,7 +1745,9 @@ func (e *Engine) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 
 // hasDirtyUIState returns true if the DOM, overlays, or render tree are dirty
 // and need to be synchronized, styled, laid out, or painted.
-func (e *Engine) hasDirtyUIState() bool { return e.pipeline.NeedsFrame() }
+func (e *Engine) hasDirtyUIState() bool {
+	return e.cursorWasOverridden || e.pipeline.NeedsFrame()
+}
 
 func (e *Engine) shouldRunFrame() bool {
 	if e.frameRequested.Load() {

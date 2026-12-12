@@ -11,45 +11,77 @@ import (
 	"github.com/masterkeysrd/kite/internal/trace"
 )
 
-type Presenter interface {
-	NeedsPresent(*render.RenderView) bool
-	Present(*trace.Tracer, *render.RenderView, bool)
+// Painter records a laid-out tree into a surface.
+type Painter[Surf any] interface {
+	Paint(view *render.RenderView, s Surf)
 }
 
-type LayoutPipeline[S any, C comparable] struct {
-	Document  dom.Document
-	View      *render.RenderView
-	Resolver  *styler.Resolver[S, C]
-	Context   *layout.Context
-	Focus     *focus.Manager
-	Bounds    func(dom.Node) (layout.Rect, bool)
-	Presenter Presenter
-	active    bool
+// Target lends a surface for one frame. A zero surface defers the frame.
+type Target[Surf any] interface {
+	BeginFrame() Surf
+	EndFrame() error
+}
+
+const paintFlags = render.DirtyPaint | render.DirtyScroll | render.ChildNeedsPaint
+
+// Pipeline owns the render tree and runs the five stages for one document.
+// Surf is comparable so the zero surface from BeginFrame is detected with ==.
+type Pipeline[S any, C comparable, Surf comparable] struct {
+	Document dom.Document
+	View     *render.RenderView
+	Resolver *styler.Resolver[S, C]
+	Context  *layout.Context
+	Focus    *focus.Manager
+	Bounds   func(dom.Node) (layout.Rect, bool)
+	Painter  Painter[Surf]
+	Target   Target[Surf]
+	active   bool
+	deferred bool
 	treeState
 	styleStack []render.Object
 }
 
-var _ frameloop.FrameRunner = (*LayoutPipeline[struct{}, struct{}])(nil)
+var _ frameloop.FrameRunner = (*Pipeline[struct{}, struct{}, any])(nil)
 
-func (p *LayoutPipeline[S, C]) RunFrame(t *trace.Tracer) {
+// Render updates the tree, records a frame when possible and returns the commit error.
+func (p *Pipeline[S, C, Surf]) Render(t *trace.Tracer) error {
 	p.active = true
-	var ran bool
-	if t == nil {
-		p.Sync()
-		p.Style()
-		ran = p.Layout(nil)
-		p.active = false
-		p.Presenter.Present(nil, p.View, ran)
-		return
-	}
-	t.Record("Phase:Sync", func() { p.Sync() })
-	t.Record("Phase:Style", func() { p.Style() })
-	t.Record("Phase:Layout", func() { ran = p.Layout(t) })
+	t.Record("Phase:Sync", p.Sync)
+	t.Record("Phase:Style", p.Style)
+	t.Record("Phase:Layout", func() { p.Layout(t) })
 	p.active = false
-	t.Record("Phase:Paint", func() { p.Presenter.Present(t, p.View, ran) })
+	t.Record("Phase:Paint", p.Paint)
+	if p.deferred {
+		return nil
+	}
+	var err error
+	t.Record("Phase:Commit", func() { err = p.Commit() })
+	return err
 }
 
-func (p *LayoutPipeline[S, C]) Sync() {
+// Paint acquires a surface and records the document and overlays into it.
+func (p *Pipeline[S, C, Surf]) Paint() {
+	s := p.Target.BeginFrame()
+	var zero Surf
+	p.deferred = s == zero
+	if p.deferred {
+		return
+	}
+	p.Painter.Paint(p.View, s)
+	p.View.ClearDirtyRecursive(paintFlags)
+	for _, overlay := range p.View.Overlays() {
+		overlay.ClearDirtyRecursive(paintFlags)
+	}
+}
+
+// Commit hands the recorded frame to the target.
+func (p *Pipeline[S, C, Surf]) Commit() error { return p.Target.EndFrame() }
+
+// Deferred reports whether the last frame is waiting for a surface.
+func (p *Pipeline[S, C, Surf]) Deferred() bool { return p.deferred }
+
+// Sync projects structural changes into the render tree and reconciles focus.
+func (p *Pipeline[S, C, Surf]) Sync() {
 	dn := internaldom.AsDirty(p.Document)
 	if dn.NeedsSync() || dn.ChildNeedsSync() {
 		p.syncRenderTree(p.Document, p.View)
@@ -74,7 +106,7 @@ func (p *LayoutPipeline[S, C]) Sync() {
 	p.Focus.SetInitialFocus()
 }
 
-func (p *LayoutPipeline[S, C]) propagateStyleDirty(root render.Object) {
+func (p *Pipeline[S, C, Surf]) propagateStyleDirty(root render.Object) {
 	if root == nil {
 		return
 	}
@@ -111,7 +143,8 @@ func (p *LayoutPipeline[S, C]) propagateStyleDirty(root render.Object) {
 	}
 }
 
-func (p *LayoutPipeline[S, C]) Style() {
+// Style resolves dirty styles for the document and overlays.
+func (p *Pipeline[S, C, Surf]) Style() {
 	p.propagateStyleDirty(p.View)
 	for _, overlay := range p.View.Overlays() {
 		p.propagateStyleDirty(overlay)
@@ -137,7 +170,8 @@ func (p *LayoutPipeline[S, C]) Style() {
 	}
 }
 
-func (p *LayoutPipeline[S, C]) Layout(tracer *trace.Tracer) bool {
+// Layout updates dirty fragments and reports whether layout ran.
+func (p *Pipeline[S, C, Surf]) Layout(tracer *trace.Tracer) bool {
 	root := p.View
 	overlays := root.Overlays()
 	layoutRan := root.HasDirty(render.DirtyLayout | render.ChildNeedsLayout)
@@ -169,12 +203,13 @@ func (p *LayoutPipeline[S, C]) Layout(tracer *trace.Tracer) bool {
 	return layoutRan
 }
 
-func (p *LayoutPipeline[S, C]) NeedsFrame() bool {
+// NeedsFrame reports pending tree work or an outstanding surface request.
+func (p *Pipeline[S, C, Surf]) NeedsFrame() bool {
 	needsSync, needsStyle := p.pendingDOMWork()
-	if needsSync || needsStyle {
-		return true
-	}
-	return p.View.HasDirty(render.DirtyStyle|render.ChildNeedsStyle|render.DirtyLayout|render.ChildNeedsLayout) || p.Presenter.NeedsPresent(p.View)
+	const styleFlags = render.DirtyStyle | render.ChildNeedsStyle
+	const layoutFlags = render.DirtyLayout | render.ChildNeedsLayout
+	const flags = styleFlags | layoutFlags | paintFlags
+	return p.deferred || needsSync || needsStyle || p.View.HasDirty(flags)
 }
 
 func clampScrollOffsets(ro render.Object) {

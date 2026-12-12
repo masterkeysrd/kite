@@ -5,8 +5,11 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	shared "github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 )
+
+var _ shared.Target[backend.Surface] = (*windowEvents)(nil)
 
 // eventPoller is the part of a backend the app loop drives.
 type eventPoller interface {
@@ -261,12 +264,25 @@ func (d *windowEvents) frame() bool {
 		d.lastCursor = cursor
 		d.main(func() { d.win.SetCursor(cursor) })
 	}
+	return eng.FrameRequested()
+}
+
+// BeginFrame acquires the window's recording surface.
+func (d *windowEvents) BeginFrame() backend.Surface {
+	return d.win.BeginFrame()
+}
+
+// EndFrame submits the recording and publishes the matching IME caret.
+func (d *windowEvents) EndFrame() error {
+	if err := d.win.EndFrame(); err != nil {
+		return err
+	}
 	if d.ime != nil {
-		rect, active := eng.IMECaretRect()
+		rect, active := d.eng.IMECaretRect()
 		if active != d.lastIMEActive || (active && rect != d.lastIMERect) {
 			d.lastIMERect, d.lastIMEActive = rect, active
 			d.main(func() { d.ime.SetIMECaretRect(rect, active) })
 		}
 	}
-	return eng.FrameRequested()
+	return nil
 }

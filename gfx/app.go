@@ -442,7 +442,7 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) openSurfaceWindow(
-	pApp backend.Backend,
+	app backend.Backend,
 	s *surface,
 	onCloseReq func() bool,
 ) (backend.Window, error) {
@@ -467,7 +467,7 @@ func (a *App) openSurfaceWindow(
 		closed:    eng.IsClosed,
 	})
 	events.loop = loop
-	win, err := pApp.CreateWindow(winOpts, loop.Inbox())
+	win, err := app.CreateWindow(winOpts, loop.Inbox())
 	if err != nil {
 		return nil, err
 	}
@@ -476,7 +476,7 @@ func (a *App) openSurfaceWindow(
 	a.trackWindow(events.id)
 	s.setWindow(win)
 
-	eng.Bind(pApp, win)
+	eng.Bind(app, events)
 
 	w, ht, scale := win.Size()
 	eng.SetWaker(loop.Wake)

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/form"
 	"github.com/masterkeysrd/kite/gfx"
@@ -15,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -70,9 +72,32 @@ func TestClipboardRoundTrip(t *testing.T) {
 	gfxtest.Expect(t, field).ToHaveValue("blue sky")
 }
 
+func recordGlyphScene(
+	t *testing.T,
+	p *paint.Painter,
+	tree *render.RenderView,
+	scale float32,
+) gfxtest.SceneSnapshot {
+	t.Helper()
+	var rec gfxtest.Recorder
+	surface := rec.BeginFrame()
+	size := geom.Size{Width: 100, Height: 60}
+	rec.SetViewport(size, scale)
+	p.Scene.SetViewport(size, scale)
+	p.Scene.Begin(surface)
+	p.Paint(tree, nil)
+	p.Scene.End()
+	if err := p.Atlas.Flush(rec.UploadTextures); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	return rec.LastScene()
+}
+
 func TestPaintUsesSuppliedGlyphs(t *testing.T) {
 	fonts := gfx.NewFontRegistry()
-	env := gfxtest.New(t, 100, 60, gfxtest.WithFonts(fonts))
 	c := style.DefaultStyle()
 	id, face := fonts.ResolveFace(c.FontFamily, c.FontWeight, false)
 	gid, ok := face.NominalGlyph('W')
@@ -88,8 +113,7 @@ func TestPaintUsesSuppliedGlyphs(t *testing.T) {
 	tree.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
 		ParentNode: tree, Text: []layout.ShapedCluster{{Bytes: []byte("i")}}, TextShape: line,
 	})
-	env.Engine.Present(nil, tree, false)
-	glyphs := env.LastScene().Glyphs
+	glyphs := recordGlyphScene(t, paint.New(fonts), tree, 1).Glyphs
 	if len(glyphs) != 2 {
 		t.Fatalf("paint emitted %d glyphs; want the two supplied glyphs", len(glyphs))
 	}
@@ -100,7 +124,7 @@ func TestPaintUsesSuppliedGlyphs(t *testing.T) {
 
 func TestTextLeafClipKeepsPartialInk(t *testing.T) {
 	fonts := gfx.NewFontRegistry()
-	env := gfxtest.New(t, 100, 60, gfxtest.WithFonts(fonts))
+	p := paint.New(fonts)
 	c := style.DefaultStyle()
 	c.OverflowX, c.OverflowY = style.OverflowClip, style.OverflowClip
 	id, face := fonts.ResolveFace(c.FontFamily, c.FontWeight, false)
@@ -110,21 +134,35 @@ func TestTextLeafClipKeepsPartialInk(t *testing.T) {
 	}
 	tree := render.NewRenderView()
 	tree.SetComputed(&c)
-	leaf := &layout.Fragment{ParentNode: tree, Text: []layout.ShapedCluster{{Bytes: []byte("W")}},
-		TextShape: &text.ShapedLine{AscentPx: 16, Glyphs: []text.PositionedGlyph{{FontID: id, GlyphID: uint16(gid), X: -12.25}}}}
+	leaf := &layout.Fragment{
+		ParentNode: tree,
+		Text:       []layout.ShapedCluster{{Bytes: []byte("W")}},
+		TextShape: &text.ShapedLine{
+			AscentPx: 16,
+			Glyphs:   []text.PositionedGlyph{{FontID: id, GlyphID: uint16(gid), X: -12.25}},
+		},
+	}
 	for _, scale := range []float32{1, 1.5, 2} {
-		env.Resize(100, 60, scale)
 		for _, tc := range []struct {
 			x    layout.Unit
 			want int
 		}{{40 * 64, 0}, {31*64 + 32, 1}, {40 * 64, 0}} {
-			inner := &layout.Fragment{Node: tree, Size: layout.Sz(100*64, 60*64), Children: []layout.FragmentLink{{Fragment: leaf, Offset: layout.Pt(tc.x, 0)}}}
-			outer := &layout.Fragment{Node: tree, Size: layout.Sz(20*64, 60*64), Children: []layout.FragmentLink{{Fragment: inner}}}
+			inner := &layout.Fragment{
+				Node:     tree,
+				Size:     layout.Sz(100*64, 60*64),
+				Children: []layout.FragmentLink{{Fragment: leaf, Offset: layout.Pt(tc.x, 0)}},
+			}
+			outer := &layout.Fragment{
+				Node:     tree,
+				Size:     layout.Sz(20*64, 60*64),
+				Children: []layout.FragmentLink{{Fragment: inner}},
+			}
 			tree.SetCachedLayout(layout.ConstraintSpace{}, outer)
 			for range 2 {
-				env.Engine.Present(nil, tree, false)
-				if got := len(env.LastScene().Glyphs); got != tc.want {
-					t.Fatalf("scale %g, origin %g: got %d glyphs, want %d", scale, float32(tc.x)/64, got, tc.want)
+				scene := recordGlyphScene(t, p, tree, scale)
+				if got := len(scene.Glyphs); got != tc.want {
+					t.Fatalf("scale %g, origin %g: got %d glyphs, want %d",
+						scale, float32(tc.x)/64, got, tc.want)
 				}
 			}
 		}

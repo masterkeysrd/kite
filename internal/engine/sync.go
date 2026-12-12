@@ -21,7 +21,7 @@ type syncTask struct {
 
 // syncRenderTree walks the logical DOM and ensures the render tree matches
 // its structure.
-func (p *LayoutPipeline[S, C]) syncRenderTree(rootNode dom.Node, rootRO render.Object) {
+func (p *Pipeline[S, C, Surf]) syncRenderTree(rootNode dom.Node, rootRO render.Object) {
 	p.syncStack = append(p.syncStack[:0], syncTask{node: rootNode, ro: rootRO})
 
 	for len(p.syncStack) > 0 {
@@ -65,7 +65,7 @@ func (p *LayoutPipeline[S, C]) syncRenderTree(rootNode dom.Node, rootRO render.O
 	}
 }
 
-func (p *LayoutPipeline[S, C]) syncOverlays(d dom.Document) {
+func (p *Pipeline[S, C, Surf]) syncOverlays(d dom.Document) {
 	if !hasOverlays(d) {
 		p.View.SetOverlays(nil)
 		return
@@ -96,7 +96,7 @@ func (p *LayoutPipeline[S, C]) syncOverlays(d dom.Document) {
 }
 
 //go:noinline
-func (p *LayoutPipeline[S, C]) collectOverlaysSlow(d dom.Document) []render.Object {
+func (p *Pipeline[S, C, Surf]) collectOverlaysSlow(d dom.Document) []render.Object {
 	var overlayROs []render.Object
 	for overlayEl := range d.Overlays() {
 		childRO := p.RenderObject(overlayEl)
@@ -115,7 +115,12 @@ func (p *LayoutPipeline[S, C]) collectOverlaysSlow(d dom.Document) []render.Obje
 	return overlayROs
 }
 
-func (p *LayoutPipeline[S, C]) diffChild(child dom.Node, parentRO render.Object, existing map[render.Object]struct{}, lastRO render.Object) render.Object {
+func (p *Pipeline[S, C, Surf]) diffChild(
+	child dom.Node,
+	parentRO render.Object,
+	existing map[render.Object]struct{},
+	lastRO render.Object,
+) render.Object {
 	if el, ok := child.(dom.Element); ok && internaldom.IsOverlay(el) {
 		return lastRO
 	}
@@ -149,7 +154,7 @@ func (p *LayoutPipeline[S, C]) diffChild(child dom.Node, parentRO render.Object,
 }
 
 // diffChildren synchronizes the children of n into the render object ro.
-func (p *LayoutPipeline[S, C]) diffChildren(n dom.Node, parentRO render.Object) {
+func (p *Pipeline[S, C, Surf]) diffChildren(n dom.Node, parentRO render.Object) {
 	// Get or create a map for the current depth
 	if p.diffDepth >= len(p.diffMaps) {
 		p.diffMaps = append(p.diffMaps, make(map[render.Object]struct{}))
@@ -184,7 +189,8 @@ func (p *LayoutPipeline[S, C]) diffChildren(n dom.Node, parentRO render.Object) 
 	}
 }
 
-func (p *LayoutPipeline[S, C]) ForgetSubtree(ro render.Object) {
+// ForgetSubtree removes the subtree's node associations.
+func (p *Pipeline[S, C, Surf]) ForgetSubtree(ro render.Object) {
 	if ro == nil {
 		return
 	}
@@ -199,7 +205,7 @@ func (p *LayoutPipeline[S, C]) ForgetSubtree(ro render.Object) {
 
 // CreateSubtree creates a new render object for the given logical node.
 // It also recursively creates render objects for any existing children.
-func (p *LayoutPipeline[S, C]) CreateSubtree(n dom.Node) render.Object {
+func (p *Pipeline[S, C, Surf]) CreateSubtree(n dom.Node) render.Object {
 	var ro render.Object
 
 	if n.Kind() == dom.KindText {
@@ -242,7 +248,8 @@ func unwrapProvider(n dom.Node) render.CustomObjectProvider {
 	return unwrapProvider(internaldom.Unwrap(n))
 }
 
-func (p *LayoutPipeline[S, C]) RenderObject(n dom.Node) render.Object {
+// RenderObject looks up the render object associated with n.
+func (p *Pipeline[S, C, Surf]) RenderObject(n dom.Node) render.Object {
 	if n == nil {
 		return nil
 	}
@@ -258,7 +265,8 @@ func (p *LayoutPipeline[S, C]) RenderObject(n dom.Node) render.Object {
 	return p.renderMap[curr]
 }
 
-func (p *LayoutPipeline[S, C]) SetRenderObject(n dom.Node, ro render.Object) {
+// SetRenderObject associates n with ro or clears the association for nil ro.
+func (p *Pipeline[S, C, Surf]) SetRenderObject(n dom.Node, ro render.Object) {
 	if n == nil {
 		return
 	}
@@ -282,7 +290,8 @@ func (p *LayoutPipeline[S, C]) SetRenderObject(n dom.Node, ro render.Object) {
 	}
 }
 
-func (p *LayoutPipeline[S, C]) EnsureFreshLayout(tracer *trace.Tracer) {
+// EnsureFreshLayout updates geometry for a synchronous document query.
+func (p *Pipeline[S, C, Surf]) EnsureFreshLayout(tracer *trace.Tracer) {
 	if p.active {
 		return
 	}
@@ -324,7 +333,7 @@ func hasOverlays(doc dom.Document) bool {
 	return true
 }
 
-func (p *LayoutPipeline[S, C]) pendingDOMWork() (needsSync, needsStyle bool) {
+func (p *Pipeline[S, C, Surf]) pendingDOMWork() (needsSync, needsStyle bool) {
 	root := internaldom.AsDirty(p.Document)
 	needsSync = root.NeedsSync() || root.ChildNeedsSync()
 	needsStyle = root.HasDirtyStyleChild()
@@ -356,7 +365,7 @@ func pendingOverlayWorkSlow(doc dom.Document) (needsSync, needsStyle bool) {
 }
 
 //go:noinline
-func (p *LayoutPipeline[S, C]) syncDirtyOverlaysSlow(doc dom.Document) {
+func (p *Pipeline[S, C, Surf]) syncDirtyOverlaysSlow(doc dom.Document) {
 	for overlay := range doc.Overlays() {
 		od := internaldom.AsDirty(overlay)
 		if od.NeedsSync() || od.ChildNeedsSync() {

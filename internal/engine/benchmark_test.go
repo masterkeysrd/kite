@@ -13,7 +13,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
-	"github.com/masterkeysrd/kite/internal/trace"
 )
 
 type benchComputed struct {
@@ -22,14 +21,18 @@ type benchComputed struct {
 	paint   int
 }
 
-type noopPresenter struct{}
+type benchPort struct{}
 
-var _ Presenter = noopPresenter{}
+var _ Painter[int] = benchPort{}
+var _ Target[int] = benchPort{}
 
-func (noopPresenter) NeedsPresent(*render.RenderView) bool            { return false }
-func (noopPresenter) Present(*trace.Tracer, *render.RenderView, bool) {}
+func (benchPort) Paint(*render.RenderView, int) {}
+func (benchPort) BeginFrame() int               { return 1 }
+func (benchPort) EndFrame() error               { return nil }
 
-func newBenchPipeline(rows, cols int) (*LayoutPipeline[benchComputed, benchComputed], dom.Element, []dom.Element) {
+type benchPipeline = Pipeline[benchComputed, benchComputed, int]
+
+func newBenchPipeline(rows, cols int) (*benchPipeline, dom.Element, []dom.Element) {
 	doc := internaldom.NewDocument()
 	root := doc.CreateElement("root", nil)
 	doc.AppendChild(root)
@@ -72,15 +75,16 @@ func newBenchPipeline(rows, cols int) (*LayoutPipeline[benchComputed, benchCompu
 		},
 	})
 
-	p := &LayoutPipeline[benchComputed, benchComputed]{
-		Document:  doc,
-		View:      view,
-		Resolver:  resolver,
-		Context:   &layout.Context{},
-		Focus:     focus.NewManager(doc, event.NewDispatcher()),
-		Presenter: noopPresenter{},
+	p := &benchPipeline{
+		Document: doc,
+		View:     view,
+		Resolver: resolver,
+		Context:  &layout.Context{},
+		Focus:    focus.NewManager(doc, event.NewDispatcher()),
+		Painter:  benchPort{},
+		Target:   benchPort{},
 	}
-	p.RunFrame(nil)
+	_ = p.Render(nil)
 	return p, root, leaves
 }
 
@@ -98,7 +102,9 @@ func BenchmarkPipelineRunFrame_Clean(b *testing.B) {
 	p, _, _ := newBenchPipeline(25, 4)
 	b.ReportAllocs()
 	for b.Loop() {
-		p.RunFrame(nil)
+		if err := p.Render(nil); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 

@@ -14,7 +14,7 @@ func (e *Engine) hitTestScrollbar(x, y float32) (shared.ScrollbarHit, bool) {
 	return e.view.HitTestScrollbar(x, y)
 }
 
-func gfxTransformOffset(ro render.Object, size geom.Size) geom.Point {
+func transformOffset(ro render.Object, size geom.Size) geom.Point {
 	c, _ := ro.Computed().(*style.Computed)
 	if c == nil || c.Transform.IsZero() {
 		return geom.Point{}
@@ -25,12 +25,12 @@ func gfxTransformOffset(ro render.Object, size geom.Size) geom.Point {
 	}
 }
 
-func gfxScrollOffset(ro render.Object, el dom.Element, _ *layout.Fragment) (sx, sy, maxX, maxY float32) {
+func scrollOffset(ro render.Object, el dom.Element, _ *layout.Fragment) (sx, sy, maxX, maxY float32) {
 	c, _ := ro.Computed().(*style.Computed)
 	return port.ResolveScrollOffset(ro, el, c)
 }
 
-func gfxScrollbarHitTest(
+func scrollbarHitTest(
 	ro render.Object,
 	el dom.Element,
 	f *layout.Fragment,
