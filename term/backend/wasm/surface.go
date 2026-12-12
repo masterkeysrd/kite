@@ -15,8 +15,6 @@ type Surface struct {
 	bounds geom.CellRect
 }
 
-var _ backend.Surface = (*Surface)(nil)
-
 // NewSurface allocates a blank terminal grid.
 func NewSurface(size geom.CellSize) *Surface {
 	s := new(Surface)

@@ -8,14 +8,18 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 )
 
-type terminalFrames struct {
-	engine  *Engine
-	surface backend.Surface
-	locked  bool
+type terminalTarget struct {
+	engine *Engine
+	canvas paint.Canvas
+	locked bool
 }
 
-var _ shared.Painter[*paint.FrameBuffer] = (*terminalFrames)(nil)
-var _ shared.Target[*paint.FrameBuffer] = (*terminalFrames)(nil)
+type terminalPainter struct {
+	engine *Engine
+}
+
+var _ shared.Painter[*paint.Canvas] = (*terminalPainter)(nil)
+var _ shared.Target[*paint.Canvas] = (*terminalTarget)(nil)
 
 const paintFlags = render.DirtyPaint | render.DirtyScroll | render.ChildNeedsPaint
 
@@ -32,55 +36,51 @@ func inlineSize(view *render.RenderView) geom.CellSize {
 	return size
 }
 
-// BeginFrame reuses clean cells or reserves the terminal for a repaint.
-func (f *terminalFrames) BeginFrame() *paint.FrameBuffer {
+// BeginFrame returns an unbound canvas for clean frames and nil for deferrals.
+func (f *terminalTarget) BeginFrame() *paint.Canvas {
 	e := f.engine
 	root := e.renderView
 	selection := e.resolveSelection()
-	if !root.HasDirty(paintFlags) && len(selection) == 0 && e.resolveCursor() == e.lastCursorState {
-		return e.frameBuffer
+	clean := !root.HasDirty(paintFlags) && len(selection) == 0
+	if clean && e.resolveCursor() == e.lastCursorState {
+		return &f.canvas
 	}
 	if !e.terminalGate.TryLock() {
 		return nil
 	}
 	f.locked = true
-	f.surface = e.backend.BeginFrame()
-	if f.surface == nil {
+	var surface backend.Surface
+	if e.inline {
+		surface = e.backend.BeginInlineFrame(inlineSize(root))
+	} else {
+		surface = e.backend.BeginFrame()
+	}
+	if surface == nil {
 		f.release()
 		return nil
 	}
-	if e.inline {
-		size := inlineSize(root)
-		if size != e.frameBuffer.Bounds().Size {
-			e.frameBuffer = paint.NewFrameBuffer(0, 0, size.Width, size.Height)
-		}
-		if s, ok := f.surface.(interface{ Resize(int, int) }); ok {
-			s.Resize(size.Width, size.Height)
-		}
-	}
+	f.canvas.Bind(surface)
 	e.paintCtx.Selection = selection
-	return e.frameBuffer
+	return &f.canvas
 }
 
-func (f *terminalFrames) release() {
+func (f *terminalTarget) release() {
 	if f.locked {
 		f.engine.paintCtx.Selection = nil
 		f.engine.paintCtx.Tracer = nil
-		f.surface = nil
+		f.canvas.Release()
 		f.locked = false
 		f.engine.terminalGate.Unlock()
 	}
 }
 
-// Paint records the root and overlays into the cell buffer.
-func (f *terminalFrames) Paint(root *render.RenderView, buf *paint.FrameBuffer) {
-	if f.surface == nil {
+// Paint composites the document and overlays directly on the backend surface.
+func (p *terminalPainter) Paint(root *render.RenderView, canvas *paint.Canvas) {
+	if !canvas.Bound() {
 		return
 	}
-	e := f.engine
-	buf.SetColorScheme(e.colorScheme)
-	buf.Reset()
-	buf.BumpVersion()
+	e := p.engine
+	canvas.SetColorScheme(e.colorScheme)
 	ctx := &e.paintCtx
 	ctx.Tracer = e.Tracer()
 	e.paintEngine.Now = e.clock.Now()
@@ -88,31 +88,24 @@ func (f *terminalFrames) Paint(root *render.RenderView, buf *paint.FrameBuffer) 
 	e.paintEngine.HighlightTarget = e.RenderObject(e.HighlightedNode())
 	e.paintEngine.HoveredScrollbar = e.scrollbars.HoveredTarget(e.RenderObject)
 	e.paintEngine.ActiveScrollbar = e.scrollbars.ActiveTarget(e.RenderObject)
-	e.paintEngine.PaintFragment(ctx, root.Fragment(), e.inlineRootOffset(), buf)
+	e.paintEngine.PaintFragment(ctx, root.Fragment(), e.inlineRootOffset(), canvas)
 	for _, overlay := range root.Overlays() {
-		e.paintEngine.PaintFragment(ctx, overlay.Fragment(), overlay.Offset(), buf)
+		e.paintEngine.PaintFragment(ctx, overlay.Fragment(), overlay.Offset(), canvas)
 	}
-	e.paintEngine.ResolveBorders(ctx, buf)
+	e.paintEngine.ResolveBorders(ctx, canvas)
 	e.paintEngine.PruneAnimations(root)
-	e.paintEngine.ApplySelection(buf, ctx.Selection)
-	e.paintEngine.PaintHighlight(buf)
+	e.paintEngine.ApplySelection(canvas, ctx.Selection)
+	e.paintEngine.PaintHighlight(canvas)
 }
 
-// EndFrame copies changed frames to the backend and updates the hardware cursor.
-func (f *terminalFrames) EndFrame() error {
-	if f.surface == nil {
+// EndFrame commits the painted surface and hardware cursor together.
+func (f *terminalTarget) EndFrame() error {
+	if !f.locked {
 		return nil
 	}
 	defer f.release()
 	e := f.engine
 	e.updateHardwareCursor(e.resolveCursor())
-	bounds := e.frameBuffer.Bounds()
-	for y := 0; y < bounds.Size.Height; y++ {
-		for x := 0; x < bounds.Size.Width; x++ {
-			cell := e.frameBuffer.CellAt(bounds.Origin.X+x, bounds.Origin.Y+y)
-			f.surface.Set(x, y, cell.Cell)
-		}
-	}
 	err := e.backend.EndFrame()
 	e.frameVersion++
 	e.updatePaintAnimations()

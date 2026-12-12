@@ -46,12 +46,12 @@ Gated by `DirtyLayout`. The engine delegates to `render.LayoutPhase` (which util
 *   The layout algorithms calculate intrinsic sizes, apply Flex/Block rules, and generate an immutable `Fragment` tree.
 
 ### 6. Paint Phase
-Gated by `DirtyPaint`. The engine creates a new `paint.Surface` (a FrameBuffer) from the backend.
-*   It walks the immutable `Fragment` tree, calculating absolute coordinates and pushing colors, borders, and text into the 2D grid.
-*   It handles overlays (e.g., modals, dropdowns) by painting them strictly after the main document tree.
+The target acquires a blank `backend.Surface` at the required frame size. The painter draws
+fragments and overlays directly into it, resolves junctions from `paint.Canvas` metadata,
+then applies selection and highlights.
 
 ### 7. Backend Sync (Commit)
-The engine calls `backend.EndFrame()`. The backend diffs the newly painted FrameBuffer against the previous frame and flushes the minimal set of ANSI escape sequences to the terminal.
+The target updates the hardware cursor and calls `backend.EndFrame()` to present the frame.
 
 ## Event Handling
 

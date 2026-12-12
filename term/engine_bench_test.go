@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
@@ -24,9 +25,21 @@ func newBenchmarkBackend(width, height int) *benchmarkBackend {
 	return &benchmarkBackend{Backend: mock.New(width, height), buf: backend.NewBuffer(width, height)}
 }
 
+// BeginFrame returns a blank buffer for each benchmark iteration.
 func (b *benchmarkBackend) BeginFrame() backend.Surface {
+	if b.IsInline() {
+		return b.Backend.BeginFrame()
+	}
 	b.buf.Reset()
 	return b.buf
+}
+
+// BeginInlineFrame delegates inline sizing to the recording backend.
+func (b *benchmarkBackend) BeginInlineFrame(size geom.CellSize) backend.Surface {
+	if b.IsInline() {
+		return b.Backend.BeginInlineFrame(size)
+	}
+	return b.BeginFrame()
 }
 
 func (*benchmarkBackend) EndFrame() error { return nil }

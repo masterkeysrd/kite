@@ -66,15 +66,10 @@ type PaintEngine struct {
 	highlightSize   geom.CellSize
 	highlightFound  bool
 
-	borderPoints []geom.CellPoint
-	clipStack    []geom.CellRect
-	rootSurface  Surface
-	rootBounds   geom.CellRect
+	rootSurface *Canvas
 
-	borderGroupGrid  []uint16 // 0 = not a border cell; >0 = border isolation layer ID
-	borderGridBounds geom.CellRect
-	borderGroup      uint16
-	nextBorderGroup  uint16
+	borderGroup     uint16
+	nextBorderGroup uint16
 
 	paintedOnce      bool
 	transformSubtree map[render.Object]struct{}
@@ -90,8 +85,6 @@ type PaintEngine struct {
 // NewPaintEngine creates a new PaintEngine.
 func NewPaintEngine() *PaintEngine {
 	return &PaintEngine{
-		borderPoints:    make([]geom.CellPoint, 0, 1024),
-		clipStack:       make([]geom.CellRect, 0, 16),
 		borderGroup:     1,
 		nextBorderGroup: 1,
 	}
@@ -114,7 +107,6 @@ func (p *PaintEngine) BeginFrame() {
 	p.hasAnimText = false
 	p.animText = animTextOverride{}
 	p.ResetHighlight()
-	p.clearRecordedBorders()
 	p.borderGroup = 1
 	p.nextBorderGroup = 1
 }
@@ -326,13 +318,17 @@ func (p *PaintEngine) popAnimTextOverride() {
 }
 
 // PaintFragment draws the immutable fragment tree onto the surface at the given origin.
-func (p *PaintEngine) PaintFragment(ctx *Context, frag *layout.Fragment, origin layout.Point, surface Surface) {
+func (p *PaintEngine) PaintFragment(
+	ctx *Context,
+	frag *layout.Fragment,
+	origin layout.Point,
+	surface *Canvas,
+) {
 	if frag == nil {
 		return
 	}
 	defer ctx.Begin("Paint:PaintFragment")()
 	p.rootSurface = surface
-	p.rootBounds = surface.Bounds()
 	defer func() {
 		p.rootSurface = nil
 	}()
@@ -340,48 +336,13 @@ func (p *PaintEngine) PaintFragment(ctx *Context, frag *layout.Fragment, origin 
 		p.nextBorderGroup = 1
 	}
 	p.borderGroup = 1
-	p.clipStack = p.clipStack[:0]
-	p.clipStack = append(p.clipStack, p.rootBounds)
 	p.paintFragment(ctx, frag, origin, color.Transparent, 1.0)
 }
 
-func (p *PaintEngine) clearRecordedBorders() {
-	if len(p.borderPoints) == 0 {
-		return
-	}
-	bounds := p.borderGridBounds
-	width := bounds.Size.Width
-	height := bounds.Size.Height
-	grid := p.borderGroupGrid
-	if width > 0 && height > 0 && len(grid) >= width*height {
-		if len(p.borderPoints) > (width*height)/4 {
-			clear(grid[:width*height])
-		} else {
-			ox, oy := bounds.Origin.X, bounds.Origin.Y
-			for _, pt := range p.borderPoints {
-				rx := pt.X - ox
-				ry := pt.Y - oy
-				if rx >= 0 && ry >= 0 && rx < width && ry < height {
-					grid[ry*width+rx] = 0
-				}
-			}
-		}
-	} else {
-		clear(grid)
-	}
-	p.borderPoints = p.borderPoints[:0]
-}
-
 // ResolveBorders resolves border junctions across the entire surface.
-func (p *PaintEngine) ResolveBorders(ctx *Context, surface Surface) {
+func (p *PaintEngine) ResolveBorders(ctx *Context, surface *Canvas) {
 	defer ctx.Begin("Paint:ResolveBorders")()
-	p.rootSurface = surface
-	p.rootBounds = surface.Bounds()
-	defer func() {
-		p.rootSurface = nil
-	}()
 	p.resolveBorders(surface)
-	p.clearRecordedBorders()
 	p.borderGroup = 1
 	p.nextBorderGroup = 1
 }
@@ -396,7 +357,7 @@ func (p *PaintEngine) ResetHighlight() {
 
 // PaintHighlight renders the captured single-element DevTools highlight on top
 // of the fully painted and border-resolved surface.
-func (p *PaintEngine) PaintHighlight(surface Surface) {
+func (p *PaintEngine) PaintHighlight(surface *Canvas) {
 	if !p.highlightFound || p.highlightFrag == nil || surface == nil {
 		p.ResetHighlight()
 		return
@@ -406,7 +367,7 @@ func (p *PaintEngine) PaintHighlight(surface Surface) {
 }
 
 // Paint draws the immutable fragment tree onto the surface and resolves borders.
-func (p *PaintEngine) Paint(ctx *Context, frag *layout.Fragment, surface Surface) {
+func (p *PaintEngine) Paint(ctx *Context, frag *layout.Fragment, surface *Canvas) {
 	if frag == nil {
 		return
 	}
@@ -423,102 +384,38 @@ func (p *PaintEngine) Paint(ctx *Context, frag *layout.Fragment, surface Surface
 	p.PaintHighlight(surface)
 }
 
-func (p *PaintEngine) ApplySelection(surface Surface, selection []SelectionRect) {
+// ApplySelection paints explicit selection colors or reverses the selected cells.
+func (p *PaintEngine) ApplySelection(surface *Canvas, selection []SelectionRect) {
 	p.applySelection(surface, selection)
 }
 
-func (p *PaintEngine) applySelection(surface Surface, selection []SelectionRect) {
-	if len(selection) == 0 {
-		return
-	}
-
-	bounds := surface.Bounds()
+func (p *PaintEngine) applySelection(surface *Canvas, selection []SelectionRect) {
 	for _, sr := range selection {
-		// Intersect with surface bounds
-		rect := sr.Rect.Intersect(bounds)
-		if rect.Size.Width <= 0 || rect.Size.Height <= 0 {
-			continue
-		}
-
-		for y := rect.Origin.Y; y < rect.Origin.Y+rect.Size.Height; y++ {
-			for x := rect.Origin.X; x < rect.Origin.X+rect.Size.Width; x++ {
-				cell := surface.CellAt(x, y)
-				fgSet := sr.Fg != nil && !style.IsTerminalDefault(sr.Fg)
-				bgSet := sr.Bg != nil && !style.IsTerminalDefault(sr.Bg)
-
-				if fgSet || bgSet {
-					if fgSet {
-						cell.Fg = sr.Fg
-					}
-					if bgSet {
-						cell.Bg = sr.Bg
-					}
-				} else {
-					cell.Style |= AttrInverse
+		fgSet := sr.Fg != nil && !style.IsTerminalDefault(sr.Fg)
+		bgSet := sr.Bg != nil && !style.IsTerminalDefault(sr.Bg)
+		surface.updateRows(sr.Rect, func(row []backend.Cell) {
+			for i := range row {
+				c := &row[i]
+				if bgSet {
+					c.Bg = surface.blendColors(c.Bg, sr.Bg)
 				}
-				surface.Set(x, y, cell)
+				if fgSet {
+					c.Fg = sr.Fg
+					if isTranslucent(sr.Fg) {
+						c.Fg = surface.blendColors(c.Bg, sr.Fg)
+					}
+				} else if !bgSet {
+					c.Style |= AttrInverse
+				}
 			}
-		}
-	}
-}
-
-func (p *PaintEngine) recordBorderCell(x, y int, bs BorderStyle) {
-	bounds := p.rootSurface.Bounds()
-	width := bounds.Size.Width
-	height := bounds.Size.Height
-	size := width * height
-	if size <= 0 {
-		return
-	}
-
-	if len(p.borderGroupGrid) < size {
-		newGrid := make([]uint16, size)
-		copy(newGrid, p.borderGroupGrid)
-		p.borderGroupGrid = newGrid
-	}
-	p.borderGridBounds = bounds
-
-	rx := x - bounds.Origin.X
-	ry := y - bounds.Origin.Y
-	if rx < 0 || ry < 0 || rx >= width || ry >= height {
-		return
-	}
-	idx := ry*width + rx
-	group := p.borderGroup
-	if group == 0 {
-		group = 1
-	}
-	if p.borderGroupGrid[idx] == 0 {
-		p.borderPoints = append(p.borderPoints, geom.CellPoint{X: x, Y: y})
-	}
-	p.borderGroupGrid[idx] = group
-}
-
-func (p *PaintEngine) clearBorderCell(x, y int) {
-	bounds := p.borderGridBounds
-	rx := x - bounds.Origin.X
-	ry := y - bounds.Origin.Y
-	if rx < 0 || ry < 0 || rx >= bounds.Size.Width || ry >= bounds.Size.Height {
-		return
-	}
-	idx := ry*bounds.Size.Width + rx
-	if idx < len(p.borderGroupGrid) {
-		p.borderGroupGrid[idx] = 0
+		})
 	}
 }
 
 func (p *PaintEngine) setCell(x, y int, c Cell) {
-	// Check against the current clip stack top.
-	clip := p.clipStack[len(p.clipStack)-1]
-	if x < clip.Origin.X || y < clip.Origin.Y || x >= clip.Origin.X+clip.Size.Width || y >= clip.Origin.Y+clip.Size.Height {
-		return
-	}
-
-	p.rootSurface.Set(x, y, c)
-	if c.BorderStyle != BorderNone && c.BorderStyle != BorderCustom {
-		p.recordBorderCell(x, y, c.BorderStyle)
-	} else if len(p.borderPoints) > 0 {
-		p.clearBorderCell(x, y)
+	pt := geom.CellPoint{X: x, Y: y}
+	if p.rootSurface.Bounds().Contains(pt) {
+		p.rootSurface.set(pt, c, p.borderGroup)
 	}
 }
 
@@ -527,27 +424,9 @@ func (p *PaintEngine) setCellMode(x, y int, c Cell, mode blend.Mode) {
 		p.setCell(x, y, c)
 		return
 	}
-	p.setCellBlended(x, y, c, mode)
-}
-
-func (p *PaintEngine) setCellBlended(x, y int, c Cell, mode blend.Mode) {
-	clip := p.clipStack[len(p.clipStack)-1]
-	if x < clip.Origin.X || y < clip.Origin.Y || x >= clip.Origin.X+clip.Size.Width || y >= clip.Origin.Y+clip.Size.Height {
-		return
-	}
-
-	if blender, ok := p.rootSurface.(interface {
-		SetBlended(int, int, Cell, blend.Mode)
-	}); ok {
-		blender.SetBlended(x, y, c, mode)
-	} else {
-		p.rootSurface.Set(x, y, c)
-	}
-
-	if c.BorderStyle != BorderNone && c.BorderStyle != BorderCustom {
-		p.recordBorderCell(x, y, c.BorderStyle)
-	} else if len(p.borderPoints) > 0 {
-		p.clearBorderCell(x, y)
+	pt := geom.CellPoint{X: x, Y: y}
+	if p.rootSurface.Bounds().Contains(pt) {
+		p.rootSurface.setBlended(pt, c, mode, p.borderGroup)
 	}
 }
 
@@ -557,7 +436,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	}
 	defer ctx.Begin("Paint:paintFragment")()
 
-	clip := p.clipStack[len(p.clipStack)-1]
+	clip := p.rootSurface.Bounds()
 	origin := geom.PointAs[int](position)
 	size := geom.SizeAs[int](frag.Size)
 	layoutRect := geom.CellRect{Origin: origin, Size: size}
@@ -719,7 +598,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 			if alpha < 1 {
 				m = lerpMatrix(blend.Identity(), m, alpha)
 			}
-			p.applyBackdropFilterRect(visibleRect, m)
+			p.rootSurface.filter(visibleRect, m)
 		}
 	}
 
@@ -729,7 +608,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	if !isTextNode && s != nil && s.Background != nil && !isTransparent(s.Background) {
 		effectiveBg = s.Background
 		if alpha < 1 {
-			effectiveBg = scaleColorAlpha(effectiveBg, alpha)
+			effectiveBg = p.rootSurface.scaledColor(effectiveBg, alpha)
 		}
 		if !isTransparent(effectiveBg) {
 			hasBg = true
@@ -739,30 +618,16 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 
 	// 1. Draw self (background and border).
 	if !isTextNode && s != nil {
-		if blendMode == style.BlendNormal {
-			if mask := frag.SuppressedBorders; mask != 0 {
-				p.paintSuppressedBox(fragRect, s, mask, alpha, blend.Normal)
-			} else {
-				hasBorder := s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right
-				if hasBg {
-					p.fillRect(fragRect, " ", color.Transparent, effectiveBg)
-				}
-				if hasBorder {
-					p.drawBorder(fragRect, s.Border, color.Transparent, alpha, blend.Normal)
-				}
-			}
+		mode := blend.Mode(blendMode)
+		if mask := frag.SuppressedBorders; mask != 0 {
+			p.paintSuppressedBox(fragRect, s, mask, alpha, mode)
 		} else {
-			mode := blend.Mode(blendMode)
-			if mask := frag.SuppressedBorders; mask != 0 {
-				p.paintSuppressedBox(fragRect, s, mask, alpha, mode)
-			} else {
-				hasBorder := s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right
-				if hasBg {
-					p.fillRectBlended(fragRect, " ", color.Transparent, effectiveBg, mode)
-				}
-				if hasBorder {
-					p.drawBorder(fragRect, s.Border, color.Transparent, alpha, mode)
-				}
+			if hasBg {
+				p.fillRect(fragRect, effectiveBg, mode)
+			}
+			edges := s.Border.Edges
+			if edges.Top || edges.Bottom || edges.Left || edges.Right {
+				p.drawBorder(fragRect, s.Border, color.Transparent, alpha, mode)
 			}
 		}
 	}
@@ -771,9 +636,9 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	if len(frag.Text) > 0 {
 		fg, bg, attrs := p.getInheritedStyleWithOverride(frag, hasInlineAnim, inlineAnimBg, hasInlineAnimBg)
 		if alpha < 1 {
-			fg = scaleColorAlpha(fg, alpha)
+			fg = p.rootSurface.scaledColor(fg, alpha)
 			if bg != nil && !isTransparent(bg) {
-				bg = scaleColorAlpha(bg, alpha)
+				bg = p.rootSurface.scaledColor(bg, alpha)
 			}
 		}
 		textBg := bg
@@ -781,79 +646,17 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 			textBg = color.Transparent
 		}
 
-		currentX := origin.X
-		if blendMode == style.BlendNormal {
-			for _, cluster := range frag.Text {
-				if cluster.BreakClass == layout.BreakMandatory {
-					continue
-				}
-				// Use unsafe to avoid allocation for string conversion.
-				cellWidth := int(cluster.Advance)
-				content := unsafe.String(unsafe.SliceData(cluster.Bytes), len(cluster.Bytes))
-				if content == "\t" {
-					// Expand tab into space cells of width 1.
-					for w := range cellWidth {
-						p.setCell(currentX+w, origin.Y, Cell{
-							Cell: backend.Cell{
-								Content: " ",
-								Width:   1,
-								Fg:      fg,
-								Bg:      textBg,
-								Style:   attrs,
-							},
-						})
-					}
-				} else {
-					p.setCell(currentX, origin.Y, Cell{
-						Cell: backend.Cell{
-							Content: content,
-							Width:   cellWidth,
-							Fg:      fg,
-							Bg:      textBg,
-							Style:   attrs,
-						},
-					})
-				}
-				currentX += cellWidth
-			}
-		} else {
-			mode := blend.Mode(blendMode)
-			for _, cluster := range frag.Text {
-				if cluster.BreakClass == layout.BreakMandatory {
-					continue
-				}
-				cellWidth := int(cluster.Advance)
-				content := unsafe.String(unsafe.SliceData(cluster.Bytes), len(cluster.Bytes))
-				if content == "\t" {
-					for w := range cellWidth {
-						p.setCellBlended(currentX+w, origin.Y, Cell{
-							Cell: backend.Cell{
-								Content: " ",
-								Width:   1,
-								Fg:      fg,
-								Bg:      textBg,
-								Style:   attrs,
-							},
-						}, mode)
-					}
-				} else {
-					p.setCellBlended(currentX, origin.Y, Cell{
-						Cell: backend.Cell{
-							Content: content,
-							Width:   cellWidth,
-							Fg:      fg,
-							Bg:      textBg,
-							Style:   attrs,
-						},
-					}, mode)
-				}
-				currentX += cellWidth
-			}
-		}
+		base := backend.Cell{Fg: fg, Bg: textBg, Style: attrs}
+		p.paintText(frag, origin, base, blend.Mode(blendMode))
 	}
 
-	// 3. Compute child clip stack based on this fragment's overflow style.
-	p.pushChildClip(frag, origin, size)
+	parent := p.rootSurface
+	if len(frag.Children) != 0 || p.DebugXRay {
+		childClip, clips := port.ChildClipRect(frag, origin, size, clip)
+		if clips && childClip != clip {
+			p.rootSurface = parent.Clip(childClip)
+		}
+	}
 
 	// 4. Handle Scroll translation (ADR-012).
 	scrollX, scrollY := 0, 0
@@ -882,13 +685,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 		p.paintFragment(ctx, childLink.Fragment, childOrigin, currentBlockBg, alpha)
 	}
 
-	// Pop child clip.
-	p.popClip()
-
-	// 7. Paint scrollbars OVER children (Task 36)
-	// Scrollbars are painted after popping the content clip so they can sit
-	// on the edge of the content area without being clipped by it. They are
-	// still clipped by the fragment's own clip (pushed at the start).
+	p.rootSurface = parent
 	p.paintScrollbars(frag, s, origin, size, alpha, blend.Mode(blendMode))
 
 	p.borderGroup = prevBorderGroup
@@ -937,14 +734,10 @@ func (p *PaintEngine) paintSuppressedBox(fragRect geom.CellRect, s *style.Comput
 	if s.Background != nil && !isTransparent(s.Background) {
 		bg := s.Background
 		if alpha < 1 {
-			bg = scaleColorAlpha(bg, alpha)
+			bg = p.rootSurface.scaledColor(bg, alpha)
 		}
 		if !isTransparent(bg) {
-			if mode == blend.Normal {
-				p.fillRect(drawRect, " ", color.Transparent, bg)
-			} else {
-				p.fillRectBlended(drawRect, " ", color.Transparent, bg, mode)
-			}
+			p.fillRect(drawRect, bg, mode)
 		}
 	}
 	if effectiveBorder.Edges.Top || effectiveBorder.Edges.Bottom || effectiveBorder.Edges.Left || effectiveBorder.Edges.Right {
@@ -988,8 +781,8 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 		baseThumbFG = p.defaultFg()
 	}
 	if alpha < 1 {
-		trackFG = scaleColorAlpha(trackFG, alpha)
-		baseThumbFG = scaleColorAlpha(baseThumbFG, alpha)
+		trackFG = p.rootSurface.scaledColor(trackFG, alpha)
+		baseThumbFG = p.rootSurface.scaledColor(baseThumbFG, alpha)
 	}
 	bg := color.Transparent
 
@@ -1004,13 +797,13 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 		if isActive {
 			if c, ok := sb.ThumbActiveColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
 				if alpha < 1 {
-					c = scaleColorAlpha(c, alpha)
+					c = p.rootSurface.scaledColor(c, alpha)
 				}
 				return c, 0
 			}
 			if c, ok := sb.ThumbHoverColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
 				if alpha < 1 {
-					c = scaleColorAlpha(c, alpha)
+					c = p.rootSurface.scaledColor(c, alpha)
 				}
 				return c, 0
 			}
@@ -1019,7 +812,7 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 		if isHovered {
 			if c, ok := sb.ThumbHoverColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
 				if alpha < 1 {
-					c = scaleColorAlpha(c, alpha)
+					c = p.rootSurface.scaledColor(c, alpha)
 				}
 				return c, 0
 			}
@@ -1091,18 +884,6 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 	}
 }
 
-func (p *PaintEngine) pushChildClip(frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize) {
-	parentClip := p.clipStack[len(p.clipStack)-1]
-	childClip, _ := port.ChildClipRect(frag, origin, size, parentClip)
-	p.clipStack = append(p.clipStack, childClip)
-}
-
-func (p *PaintEngine) popClip() {
-	if len(p.clipStack) > 0 {
-		p.clipStack = p.clipStack[:len(p.clipStack)-1]
-	}
-}
-
 func (p *PaintEngine) drawXRay(frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize) {
 	s := computedStyle(frag.Node)
 	if s == nil {
@@ -1145,14 +926,8 @@ func (p *PaintEngine) drawXRay(frag *layout.Fragment, origin geom.CellPoint, siz
 }
 
 func (p *PaintEngine) tintRect(r geom.CellRect, c color.Color) {
-	for y := 0; y < r.Size.Height; y++ {
-		for x := 0; x < r.Size.Width; x++ {
-			absX, absY := r.Origin.X+x, r.Origin.Y+y
-			cell := p.rootSurface.CellAt(absX, absY)
-			cell.Bg = c
-			p.setCell(absX, absY, cell)
-		}
-	}
+	clip := p.rootSurface.Bounds()
+	tintSurfaceRect(p.rootSurface, r.Intersect(clip), c)
 }
 
 var (
@@ -1161,7 +936,12 @@ var (
 	highlightContentBg = color.RGBA{R: 30, G: 80, B: 160, A: 255}
 )
 
-func (p *PaintEngine) drawHighlight(surface Surface, frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize) {
+func (p *PaintEngine) drawHighlight(
+	surface *Canvas,
+	frag *layout.Fragment,
+	origin geom.CellPoint,
+	size geom.CellSize,
+) {
 	s := computedStyle(frag.Node)
 	if s == nil {
 		tintSurfaceRect(surface, geom.CellRect{Origin: origin, Size: size}, highlightContentBg)
@@ -1203,18 +983,12 @@ func (p *PaintEngine) drawHighlight(surface Surface, frag *layout.Fragment, orig
 	tintSurfaceRect(surface, contentRect, highlightContentBg)
 }
 
-func tintSurfaceRect(surface Surface, r geom.CellRect, c color.Color) {
-	visible := r.Intersect(surface.Bounds())
-	if visible.Size.Width <= 0 || visible.Size.Height <= 0 {
-		return
-	}
-	for y := visible.Origin.Y; y < visible.Origin.Y+visible.Size.Height; y++ {
-		for x := visible.Origin.X; x < visible.Origin.X+visible.Size.Width; x++ {
-			cell := surface.CellAt(x, y)
-			cell.Bg = c
-			surface.Set(x, y, cell)
+func tintSurfaceRect(surface *Canvas, r geom.CellRect, c color.Color) {
+	surface.updateRows(r, func(row []backend.Cell) {
+		for i := range row {
+			row[i].Bg = c
 		}
-	}
+	})
 }
 
 func getFirstRune(s string) rune {
@@ -1227,82 +1001,37 @@ func getFirstRune(s string) rune {
 	return 0
 }
 
-func (p *PaintEngine) resolveBorders(surface Surface) {
-	if len(p.borderPoints) == 0 {
-		return
-	}
-
-	bounds := surface.Bounds()
-	width := bounds.Size.Width
-	height := bounds.Size.Height
-
-	sameGroup := func(nx, ny int, group uint16) bool {
-		nrx := nx - bounds.Origin.X
-		nry := ny - bounds.Origin.Y
-		if nrx < 0 || nry < 0 || nrx >= width || nry >= height {
-			return false
-		}
-		nIdx := nry*width + nrx
-		return nIdx < len(p.borderGroupGrid) && p.borderGroupGrid[nIdx] == group
-	}
-
-	for _, pt := range p.borderPoints {
-		x, y := pt.X, pt.Y
-		rx := x - bounds.Origin.X
-		ry := y - bounds.Origin.Y
-		if rx < 0 || ry < 0 || rx >= width || ry >= height {
+func (p *PaintEngine) resolveBorders(surface *Canvas) {
+	b := &surface.borders
+	for i := range b.entries {
+		c := &b.entries[i]
+		if c.BorderStyle == BorderNone || c.BorderStyle == BorderCustom {
 			continue
 		}
-		idx := ry*width + rx
-		if idx >= len(p.borderGroupGrid) {
+		idx := c.index
+		if b.slots[idx-1]|b.slots[idx+1]|b.slots[idx-b.stride]|b.slots[idx+b.stride] == 0 {
 			continue
 		}
-		group := p.borderGroupGrid[idx]
-		if group == 0 {
-			continue
-		}
-
-		c := surface.CellAt(x, y)
-		if c.BorderStyle == BorderNone {
-			continue
-		}
-
 		mask := 0
-		if sameGroup(x, y-1, group) {
-			up := surface.CellAt(x, y-1)
-			if up.BorderStyle == c.BorderStyle && colorsEqual(up.Fg, c.Fg) && colorsEqual(up.Bg, c.Bg) && p.connectsDown(up) {
-				mask |= 8
-			}
+		if up := b.neighbor(c, idx-b.stride); up != nil && p.connectsDown(up.Cell) {
+			mask |= 8
 		}
-		if sameGroup(x, y+1, group) {
-			down := surface.CellAt(x, y+1)
-			if down.BorderStyle == c.BorderStyle && colorsEqual(down.Fg, c.Fg) && colorsEqual(down.Bg, c.Bg) && p.connectsUp(down) {
-				mask |= 4
-			}
+		if down := b.neighbor(c, idx+b.stride); down != nil && p.connectsUp(down.Cell) {
+			mask |= 4
 		}
-		if sameGroup(x-1, y, group) {
-			left := surface.CellAt(x-1, y)
-			if left.BorderStyle == c.BorderStyle && colorsEqual(left.Fg, c.Fg) && colorsEqual(left.Bg, c.Bg) && p.connectsRight(left) {
-				mask |= 2
-			}
+		if left := b.neighbor(c, idx-1); left != nil && p.connectsRight(left.Cell) {
+			mask |= 2
 		}
-		if sameGroup(x+1, y, group) {
-			right := surface.CellAt(x+1, y)
-			if right.BorderStyle == c.BorderStyle && colorsEqual(right.Fg, c.Fg) && colorsEqual(right.Bg, c.Bg) && p.connectsLeft(right) {
-				mask |= 1
-			}
+		if right := b.neighbor(c, idx+1); right != nil && p.connectsLeft(right.Cell) {
+			mask |= 1
 		}
-
-		// Preserve existing corner glyphs when one of their arms was occluded
-		// or clipped by an overlapping/translated layer.
-		if isCornerGlyph(c.Content) && (mask == 0 || mask == 1 || mask == 2 || mask == 3 || mask == 4 || mask == 8 || mask == 12) {
+		if isCornerGlyph(c.Content) && (mask&3 == 0 || mask&12 == 0) {
 			continue
 		}
-
 		newContent := p.getJunctionGlyph(c.BorderStyle, mask)
 		if newContent != "" && newContent != c.Content {
 			c.Content = newContent
-			surface.Set(x, y, c)
+			surface.target.Set(c.point.X, c.point.Y, c.Cell.Cell)
 		}
 	}
 }
@@ -1466,144 +1195,63 @@ func (p *PaintEngine) getJunctionGlyph(style BorderStyle, mask int) string {
 	}
 }
 
-func (p *PaintEngine) fillRect(r geom.CellRect, content string, fg, bg color.Color) {
-	clip := p.clipStack[len(p.clipStack)-1]
-
-	visibleRect := r.Intersect(clip)
-	if visibleRect.Size.Width <= 0 || visibleRect.Size.Height <= 0 {
+func (p *PaintEngine) paintText(
+	frag *layout.Fragment,
+	origin geom.CellPoint,
+	base backend.Cell,
+	mode blend.Mode,
+) {
+	clip := p.rootSurface.Bounds()
+	start := geom.CellPoint{X: max(origin.X, clip.Origin.X), Y: origin.Y}
+	if !clip.Contains(start) {
 		return
 	}
-
-	if isTranslucent(bg) {
-		p.scrimRect(visibleRect, bg)
-		return
-	}
-
-	for y := 0; y < visibleRect.Size.Height; y++ {
-		for x := 0; x < visibleRect.Size.Width; x++ {
-			p.setCell(visibleRect.Origin.X+x, visibleRect.Origin.Y+y, Cell{
-				Cell: backend.Cell{
-					Content: content,
-					Width:   1,
-					Fg:      fg,
-					Bg:      bg,
-				},
-			})
+	end, cursor := origin.X, origin.X
+	for _, cluster := range frag.Text {
+		if cluster.BreakClass == layout.BreakMandatory {
+			continue
+		}
+		end = cursor + 1
+		cursor += int(cluster.Advance)
+		if len(cluster.Bytes) == 1 && cluster.Bytes[0] == '\t' {
+			end = cursor
 		}
 	}
+	end = min(end, clip.Origin.X+clip.Size.Width)
+	if end <= start.X {
+		return
+	}
+	fb := p.rootSurface
+	row := fb.readRow(start, end-start.X)
+	x := origin.X
+	for _, cluster := range frag.Text {
+		if cluster.BreakClass == layout.BreakMandatory {
+			continue
+		}
+		advance := int(cluster.Advance)
+		base.Content = unsafe.String(unsafe.SliceData(cluster.Bytes), len(cluster.Bytes))
+		base.Width = advance
+		stop := x + 1
+		if base.Content == "\t" {
+			base.Content, base.Width = " ", 1
+			stop = x + advance
+		}
+		for col := max(start.X, x); col < min(stop, end); col++ {
+			i := col - start.X
+			c := base
+			fb.compositeGlyph(&c, row[i].Bg, mode)
+			row[i] = c
+			if len(fb.borders.slots) > 0 {
+				fb.borders.erase(geom.CellPoint{X: col, Y: start.Y}, 1)
+			}
+		}
+		x += advance
+	}
+	fb.target.WriteRow(start, row)
 }
 
-func (p *PaintEngine) scrimRect(visibleRect geom.CellRect, bg color.Color) {
-	if blender, ok := p.rootSurface.(interface{ BlendBackdrop(int, int, color.Color) }); ok {
-		for y := 0; y < visibleRect.Size.Height; y++ {
-			absY := visibleRect.Origin.Y + y
-			for x := 0; x < visibleRect.Size.Width; x++ {
-				blender.BlendBackdrop(visibleRect.Origin.X+x, absY, bg)
-			}
-		}
-		return
-	}
-	for y := 0; y < visibleRect.Size.Height; y++ {
-		absY := visibleRect.Origin.Y + y
-		for x := 0; x < visibleRect.Size.Width; x++ {
-			absX := visibleRect.Origin.X + x
-			existing := p.rootSurface.CellAt(absX, absY)
-			existing.Bg = bg
-			p.rootSurface.Set(absX, absY, existing)
-		}
-	}
-}
-
-func (p *PaintEngine) fillRectBlended(r geom.CellRect, content string, fg, bg color.Color, mode blend.Mode) {
-	clip := p.clipStack[len(p.clipStack)-1]
-	visibleRect := r.Intersect(clip)
-	if visibleRect.Size.Width <= 0 || visibleRect.Size.Height <= 0 {
-		return
-	}
-
-	if isTranslucent(bg) {
-		p.scrimRectBlended(visibleRect, bg, mode)
-		return
-	}
-
-	for y := 0; y < visibleRect.Size.Height; y++ {
-		for x := 0; x < visibleRect.Size.Width; x++ {
-			p.setCellBlended(visibleRect.Origin.X+x, visibleRect.Origin.Y+y, Cell{
-				Cell: backend.Cell{
-					Content: content,
-					Width:   1,
-					Fg:      fg,
-					Bg:      bg,
-				},
-			}, mode)
-		}
-	}
-}
-
-func (p *PaintEngine) scrimRectBlended(visibleRect geom.CellRect, bg color.Color, mode blend.Mode) {
-	if blender, ok := p.rootSurface.(interface {
-		BlendBackdropMode(int, int, color.Color, blend.Mode)
-	}); ok {
-		for y := 0; y < visibleRect.Size.Height; y++ {
-			absY := visibleRect.Origin.Y + y
-			for x := 0; x < visibleRect.Size.Width; x++ {
-				blender.BlendBackdropMode(visibleRect.Origin.X+x, absY, bg, mode)
-			}
-		}
-		return
-	}
-	srcBg := toNRGBA(bg)
-	for y := 0; y < visibleRect.Size.Height; y++ {
-		absY := visibleRect.Origin.Y + y
-		for x := 0; x < visibleRect.Size.Width; x++ {
-			absX := visibleRect.Origin.X + x
-			existing := p.rootSurface.CellAt(absX, absY)
-			dstBg := toNRGBA(existing.Bg)
-			if dstBg.A == 0 {
-				def := p.defaultBg()
-				dstBg = color.NRGBA{R: def.R, G: def.G, B: def.B, A: 255}
-			}
-			existing.Bg = nrgbaToColor(blend.BlendNRGBA(dstBg, srcBg, mode))
-			p.rootSurface.Set(absX, absY, existing)
-		}
-	}
-}
-
-func (p *PaintEngine) applyBackdropFilterRect(visibleRect geom.CellRect, m blend.Matrix) {
-	if filterer, ok := p.rootSurface.(interface {
-		ApplyBackdropFilter(int, int, blend.Matrix)
-	}); ok {
-		for y := 0; y < visibleRect.Size.Height; y++ {
-			absY := visibleRect.Origin.Y + y
-			for x := 0; x < visibleRect.Size.Width; x++ {
-				filterer.ApplyBackdropFilter(visibleRect.Origin.X+x, absY, m)
-			}
-		}
-		return
-	}
-	for y := 0; y < visibleRect.Size.Height; y++ {
-		absY := visibleRect.Origin.Y + y
-		for x := 0; x < visibleRect.Size.Width; x++ {
-			absX := visibleRect.Origin.X + x
-			existing := p.rootSurface.CellAt(absX, absY)
-			bgNRGBA := toNRGBA(existing.Bg)
-			if bgNRGBA.A == 0 {
-				def := p.defaultBg()
-				bgNRGBA = color.NRGBA{R: def.R, G: def.G, B: def.B, A: 255}
-			}
-			existing.Bg = nrgbaToColor(m.ApplyNRGBA(bgNRGBA))
-			if hasVisibleGlyph(existing) {
-				fg := existing.Fg
-				if fg == nil || style.IsTerminalDefault(fg) {
-					fg = p.defaultFg()
-				}
-				if !isTransparent(fg) {
-					existing.Fg = nrgbaToColor(m.ApplyNRGBA(toNRGBA(fg)))
-				}
-			}
-			p.rootSurface.Set(absX, absY, existing)
-		}
-	}
+func (p *PaintEngine) fillRect(r geom.CellRect, bg color.Color, mode blend.Mode) {
+	p.rootSurface.fill(r, bg, mode)
 }
 
 func lerpMatrix(a, b blend.Matrix, t float32) blend.Matrix {
@@ -1620,7 +1268,7 @@ func (p *PaintEngine) resolveBorderColor(c color.Color, alpha float32) color.Col
 		c = p.defaultFg()
 	}
 	if alpha < 1 {
-		return scaleColorAlpha(c, alpha)
+		return p.rootSurface.scaledColor(c, alpha)
 	}
 	return c
 }
@@ -1633,7 +1281,7 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 	}
 	x := r.Origin.X
 	y := r.Origin.Y
-	clip := p.clipStack[len(p.clipStack)-1]
+	clip := p.rootSurface.Bounds()
 
 	// Helper to get glyphs for a side
 	getGlyphs := func(s style.BorderStyle) style.BorderGlyphs {
@@ -1820,25 +1468,10 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 }
 
 func (p *PaintEngine) defaultFg() color.Color {
-	if provider, ok := p.rootSurface.(interface{ DefaultFg() color.RGBA }); ok {
-		fg := provider.DefaultFg()
-		switch fg {
-		case defaultDarkFg:
-			return defaultDarkFgColor
-		case defaultLightFg:
-			return defaultLightFgColor
-		default:
-			return fg
-		}
+	if p.rootSurface != nil {
+		return p.rootSurface.defaultFgColor()
 	}
 	return defaultDarkFgColor
-}
-
-func (p *PaintEngine) defaultBg() color.RGBA {
-	if provider, ok := p.rootSurface.(interface{ DefaultBg() color.RGBA }); ok {
-		return provider.DefaultBg()
-	}
-	return defaultDarkBg
 }
 
 func (p *PaintEngine) getInheritedStyle(frag *layout.Fragment) (fg, bg color.Color, attrs backend.CellStyle) {
@@ -1994,29 +1627,16 @@ func clamp01(v float32) float32 {
 	return v
 }
 
-func scaleColorAlpha(c color.Color, alpha float32) color.Color {
+func (fb *Canvas) scaledColor(c color.Color, alpha float32) color.Color {
 	if alpha >= 1 || c == nil || style.IsTerminalDefault(c) {
 		return c
 	}
 	if alpha <= 0 {
 		return color.Transparent
 	}
-	if rgba, ok := c.(color.RGBA); ok && rgba.A == 255 {
-		a := uint8(float32(255)*alpha + 0.5)
-		if a == 0 {
-			return color.Transparent
-		}
-		return color.NRGBA{R: rgba.R, G: rgba.G, B: rgba.B, A: a}
-	}
 	n := toNRGBA(c)
-	if n.A == 0 {
-		return color.Transparent
-	}
-	a := uint8(float32(n.A)*alpha + 0.5)
-	if a == 0 {
-		return color.Transparent
-	}
-	return color.NRGBA{R: n.R, G: n.G, B: n.B, A: a}
+	n.A = uint8(float32(n.A)*alpha + 0.5)
+	return fb.boxNRGBA(n)
 }
 
 func computedStyle(node layout.Node) *style.Computed {

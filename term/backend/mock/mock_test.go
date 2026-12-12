@@ -13,7 +13,16 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestBackend(t *testing.T) {
+	termtest.TestBackend(t, func(t *testing.T, cfg termtest.BackendConfig) backend.Backend {
+		b := mock.New(12, 6)
+		b.SetInline(cfg.Inline)
+		return b
+	})
+}
 
 // TestBackend_Mock_RecordsBeginEndFrame verifies that the mock backend
 // records BeginFrame / EndFrame call counts and stores completed frames.

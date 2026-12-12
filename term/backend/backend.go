@@ -3,6 +3,8 @@ package backend
 import (
 	"image/color"
 	"io"
+	"math"
+	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term/style"
@@ -20,12 +22,19 @@ import (
 //	if err := backend.EndFrame(); err != nil { … }
 type Backend interface {
 	// Start initializes the terminal (e.g., enters alt-screen, enables raw mode).
-	// It must be called by the engine before any other methods.
+	// The engine calls Start after configuring the backend and before painting.
 	Start() error
 
-	// BeginFrame prepares a new frame and returns the Surface the paint
-	// engine should draw into. BeginFrame must be called before EndFrame.
+	// BeginFrame returns a blank surface for a full-screen frame. The mode is
+	// chosen at backend creation, not by the frame method. An inline backend
+	// uses its last inline size, or the terminal size before the first inline
+	// request. Both frame methods always return a blank surface and never panic.
 	BeginFrame() Surface
+
+	// BeginInlineFrame returns a blank surface for an inline frame of size.
+	// A full-screen backend ignores size and behaves as BeginFrame. The mode
+	// chosen at creation does not change. This method never panics.
+	BeginInlineFrame(size geom.CellSize) Surface
 
 	// EndFrame commits the current frame to the output target. It returns
 	// an error if the commit fails (e.g., a write error to the terminal).
@@ -145,13 +154,27 @@ const (
 	CursorBar
 )
 
+// Surface is a drawable region in absolute terminal coordinates. Operations
+// discard cells outside Bounds and ignore empty input without panicking.
 type Surface interface {
-	// Set writes cell c into position (x, y).
+	// Bounds returns the drawable rectangle.
+	Bounds() geom.CellRect
+	// Clip returns a shared view intersected with r, without moving the origin.
+	Clip(r geom.CellRect) Surface
+	// Set writes c at (x, y) if the point lies inside Bounds.
 	Set(x, y int, c Cell)
-
-	// CellAt returns the cell at absolute position (x, y).
+	// CellAt returns the cell at (x, y), or a zero cell outside Bounds.
 	CellAt(x, y int) Cell
+	// Fill writes c throughout the intersection of r and Bounds.
+	Fill(r geom.CellRect, c Cell)
+	// ReadRow copies the visible part of len(dst) cells starting at p into
+	// the start of dst and returns the populated prefix.
+	ReadRow(p geom.CellPoint, dst []Cell) []Cell
+	// WriteRow writes cells starting at p, skipping clipped source positions.
+	WriteRow(p geom.CellPoint, cells []Cell)
 }
+
+var _ Surface = (*Buffer)(nil)
 
 // Buffer is a simple implementation of Surface that stores cells in a flat slice.
 // It is useful for backends that need to buffer frames before rendering.
@@ -161,7 +184,14 @@ type Buffer struct {
 	Height int
 }
 
+// NewBuffer allocates a blank buffer. Negative dimensions become zero.
+// Frames too large for a signed 32-bit byte count produce an empty buffer.
 func NewBuffer(width, height int) *Buffer {
+	const maxCells = math.MaxInt32 / int(unsafe.Sizeof(Cell{}))
+	width, height = max(0, width), max(0, height)
+	if height > maxCells || width > maxCells/max(1, height) {
+		return &Buffer{}
+	}
 	return &Buffer{
 		Cells:  make([]Cell, width*height),
 		Width:  width,
@@ -169,6 +199,7 @@ func NewBuffer(width, height int) *Buffer {
 	}
 }
 
+// Set writes c at (x, y), ignoring coordinates outside Bounds.
 func (b *Buffer) Set(x, y int, c Cell) {
 	if x < 0 || y < 0 || x >= b.Width || y >= b.Height {
 		return
@@ -176,6 +207,7 @@ func (b *Buffer) Set(x, y int, c Cell) {
 	b.Cells[y*b.Width+x] = c
 }
 
+// CellAt returns the cell at (x, y) or a zero cell outside Bounds.
 func (b *Buffer) CellAt(x, y int) Cell {
 	if x < 0 || y < 0 || x >= b.Width || y >= b.Height {
 		return Cell{}
@@ -183,10 +215,9 @@ func (b *Buffer) CellAt(x, y int) Cell {
 	return b.Cells[y*b.Width+x]
 }
 
+// Reset clears the frame without changing its bounds.
 func (b *Buffer) Reset() {
-	for i := range b.Cells {
-		b.Cells[i] = Cell{}
-	}
+	clear(b.Cells)
 }
 
 // Resize changes the dimensions of the buffer, reallocating Cells if necessary.
@@ -205,10 +236,12 @@ func (b *Buffer) Resize(width, height int) {
 	}
 }
 
+// Bounds returns the full drawable area in absolute cell coordinates.
 func (b *Buffer) Bounds() geom.CellRect {
 	return geom.CellRect{Size: b.Size()}
 }
 
+// Size returns the buffer dimensions in cells.
 func (b *Buffer) Size() geom.CellSize {
 	return geom.CellSize{Width: b.Width, Height: b.Height}
 }

@@ -415,8 +415,8 @@ func BenchmarkPaint_Transform(b *testing.B) {
 	fb := NewFrameBuffer(0, 0, 80, 24)
 	pe := NewPaintEngine()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+
+	for b.Loop() {
 		fb.Reset()
 		pe.Paint(nil, root, fb)
 	}

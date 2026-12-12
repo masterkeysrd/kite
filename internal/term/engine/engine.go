@@ -85,11 +85,7 @@ type Engine struct {
 
 	// paintEngine drives the Paint pipeline.
 	paintEngine *paint.PaintEngine
-
-	// frameBuffer is the internal drawing surface used by the paintEngine.
-	// Its contents are copied to the backend.Surface at the end of each frame.
-	frameBuffer *paint.FrameBuffer
-	frames      terminalFrames
+	frames      terminalTarget
 
 	// dispatcher performs 3-phase event dispatch.
 	dispatcher *event.Dispatcher
@@ -168,7 +164,7 @@ type Engine struct {
 
 	profilerMu sync.RWMutex
 
-	pipeline *shared.Pipeline[style.Style, style.Computed, *paint.FrameBuffer]
+	pipeline *shared.Pipeline[style.Style, style.Computed, *paint.Canvas]
 	loop     frameloop.FrameLoop
 
 	tracer *trace.Tracer
@@ -271,9 +267,6 @@ func New(b backend.Backend, opts Options) *Engine {
 	}
 	e.renderView.SetInline(opts.Inline)
 
-	size := b.Size()
-	e.frameBuffer = paint.NewFrameBuffer(0, 0, size.Width, size.Height)
-
 	e.scheduler = shared.NewScheduler(numWorkers, clk, macroTaskDuration, e.RequestFrame)
 	e.installProfilerHooks()
 	promise.SetScheduler(e.scheduler)
@@ -317,14 +310,14 @@ func New(b backend.Backend, opts Options) *Engine {
 		ScrollbarHitTest: termScrollbarHitTest,
 	}
 	e.frames.engine = e
-	e.pipeline = &shared.Pipeline[style.Style, style.Computed, *paint.FrameBuffer]{
+	e.pipeline = &shared.Pipeline[style.Style, style.Computed, *paint.Canvas]{
 		Document: e.document,
 		View:     e.renderView,
 		Resolver: styler.NewResolver(term.NewStyleSpec(e.styleSpecOptions())),
 		Context:  term.NewLayoutContext(),
 		Focus:    e.focusManager,
 		Bounds:   e.view.LayoutBounds,
-		Painter:  &e.frames,
+		Painter:  &terminalPainter{engine: e},
 		Target:   &e.frames,
 	}
 	e.setRenderObject(e.document, e.renderView)
@@ -363,7 +356,6 @@ func New(b backend.Backend, opts Options) *Engine {
 	// Probe capabilities from the backend.
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
-	e.frameBuffer.SetColorScheme(e.colorScheme)
 
 	return e
 }
@@ -839,22 +831,14 @@ func (e *Engine) InsertAbove(node dom.Node) {
 	frag := render.LayoutSubtree(layoutCtx, ro, space)
 
 	if frag != nil && frag.Size.Height > 0 && frag.Size.Width > 0 {
-		height := int(frag.Size.Height)
-		fb := paint.NewFrameBuffer(0, 0, int(viewport.Width), height)
-		fb.SetColorScheme(e.colorScheme)
-		var paintCtx paint.Context
-		paintCtx.Tracer = e.Tracer()
-		e.paintEngine.PaintFragment(&paintCtx, frag, layout.Point{}, fb)
-		e.paintEngine.ResolveBorders(&paintCtx, fb)
+		buf := backend.NewBuffer(int(viewport.Width), int(frag.Size.Height))
+		var canvas paint.Canvas
+		canvas.Bind(buf)
+		canvas.SetColorScheme(e.colorScheme)
+		ctx := paint.Context{Tracer: e.Tracer()}
+		e.paintEngine.PaintFragment(&ctx, frag, layout.Point{}, &canvas)
+		e.paintEngine.ResolveBorders(&ctx, &canvas)
 
-		buf := backend.NewBuffer(int(viewport.Width), height)
-		bounds := fb.Bounds()
-		for y := 0; y < bounds.Size.Height; y++ {
-			for x := 0; x < bounds.Size.Width; x++ {
-				cell := fb.CellAt(bounds.Origin.X+x, bounds.Origin.Y+y)
-				buf.Set(x, y, cell.Cell)
-			}
-		}
 		if inserter, ok := e.backend.(backend.FrameInserter); ok {
 			inserter.InsertAboveForFrame(buf)
 		} else {
@@ -898,7 +882,8 @@ func (e *Engine) Dump(path string) error {
 		e.paintEngine.ActiveScrollbar = prevActive
 	}()
 
-	fb := paint.NewFrameBuffer(0, 0, size.Width, size.Height)
+	fb := &paint.Canvas{}
+	fb.Bind(backend.NewBuffer(size.Width, size.Height))
 	fb.SetColorScheme(e.colorScheme)
 	root := e.renderView
 	e.paintEngine.PaintFragment(nil, root.Fragment(), e.inlineRootOffset(), fb)
@@ -1639,9 +1624,6 @@ func (e *Engine) handleColorScheme(ev *event.ColorSchemeEvent) {
 		return
 	}
 	e.colorScheme = ev.Scheme
-	if e.frameBuffer != nil {
-		e.frameBuffer.SetColorScheme(e.colorScheme)
-	}
 	if e.renderView != nil {
 		e.renderView.MarkDirty(render.DirtyPaint)
 	}
@@ -1656,8 +1638,6 @@ func (e *Engine) handleResize(ev *event.ResizeEvent) {
 	viewport := geom.Size{Width: ev.Width, Height: ev.Height}
 	cells := geom.SizeAs[int](viewport)
 	e.backend.Resize(cells)
-	e.frameBuffer = paint.NewFrameBuffer(0, 0, cells.Width, cells.Height)
-	e.frameBuffer.SetColorScheme(e.colorScheme)
 	e.renderView.SetViewportSize(viewport)
 	if e.document != nil {
 		e.document.DispatchTo(ev)

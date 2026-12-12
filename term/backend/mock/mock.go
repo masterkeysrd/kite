@@ -25,7 +25,7 @@ var (
 
 // FrameRecord captures the state of one completed frame.
 type FrameRecord struct {
-	// Surface is the Buffer that was returned by BeginFrame and
+	// Surface is the Buffer returned by either frame method and
 	// subsequently drawn into by the paint engine.
 	Surface *backend.Buffer
 }
@@ -106,7 +106,7 @@ type Backend struct {
 	// Tests may set fields on caps before passing the backend to an engine.
 	caps backend.Caps
 
-	// BeginFrameCalls counts how many times BeginFrame was called.
+	// BeginFrameCalls counts both full-screen and inline frame requests.
 	BeginFrameCalls int
 	// EndFrameCalls counts how many times EndFrame was called.
 	EndFrameCalls int
@@ -139,7 +139,9 @@ type Backend struct {
 
 	insertedAboveClearMark int
 
-	current *backend.Buffer
+	current       *backend.Buffer
+	inlineSize    geom.CellSize
+	hasInlineSize bool
 
 	frameWaiters map[chan FrameRecord]struct{}
 }
@@ -215,14 +217,31 @@ func (b *Backend) ResumeCount() int {
 	return b.resumes
 }
 
-// BeginFrame allocates a fresh Buffer, records the call, and returns the
-// buffer as a backend.Surface.
+// BeginFrame returns a blank terminal frame, or the last inline size in inline mode.
 func (b *Backend) BeginFrame() backend.Surface {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.beginFrameLocked()
+}
 
+// BeginInlineFrame returns a blank inline frame. Full-screen backends ignore size.
+func (b *Backend) BeginInlineFrame(size geom.CellSize) backend.Surface {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.Inline {
+		b.inlineSize = size
+		b.hasInlineSize = true
+	}
+	return b.beginFrameLocked()
+}
+
+func (b *Backend) beginFrameLocked() backend.Surface {
 	b.BeginFrameCalls++
-	b.current = backend.NewBuffer(b.width, b.height)
+	size := geom.CellSize{Width: b.width, Height: b.height}
+	if b.Inline && b.hasInlineSize {
+		size = b.inlineSize
+	}
+	b.current = backend.NewBuffer(size.Width, size.Height)
 	return b.current
 }
 

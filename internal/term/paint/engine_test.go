@@ -1104,8 +1104,40 @@ func TestFrameBuffer_ColorBlending(t *testing.T) {
 	}
 }
 
+func TestPaintTextTrailingZeroAdvance(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		prefix []layout.ShapedCluster
+		x      int
+	}{
+		{"alone", nil, 0},
+		{"after text", []layout.ShapedCluster{{Bytes: []byte("x"), Advance: 1}}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fb := NewFrameBuffer(0, 0, 2, 1)
+			pe := NewPaintEngine()
+			pe.rootSurface = fb
+			space := layout.ShapedCluster{Bytes: []byte(" ")}
+			frag := &layout.Fragment{Text: append(tc.prefix, space)}
+			base := backend.Cell{Style: backend.CellBold}
+			pe.paintText(frag, geom.CellPoint{}, base, blend.Normal)
+			got := fb.CellAt(tc.x, 0)
+			if got.Content != " " || got.Style != base.Style || got.Width != 0 {
+				t.Errorf("trailing cell = %+v, want bold zero-advance space", got)
+			}
+		})
+	}
+}
+
+func benchmarkCell() (*Canvas, *backend.Cell) {
+	buf := backend.NewBuffer(1, 1)
+	fb := new(Canvas)
+	fb.Bind(buf)
+	return fb, &buf.Cells[0]
+}
+
 func BenchmarkFrameBuffer_ColorBlending(b *testing.B) {
-	fb := NewFrameBuffer(0, 0, 1, 1)
+	fb, dst := benchmarkCell()
 	parent := color.RGBA{0, 0, 255, 255}
 	child := color.RGBA{255, 0, 0, 128}
 
@@ -1118,7 +1150,7 @@ func BenchmarkFrameBuffer_ColorBlending(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		// Set parent first, then overlay child
-		fb.cells[0].Bg = parent
+		dst.Bg = parent
 		fb.Set(0, 0, cell)
 	}
 }
@@ -1222,7 +1254,7 @@ func BenchmarkPaint_NoOverflow(b *testing.B) {
 	pe := &PaintEngine{}
 
 	for b.Loop() {
-		fb.BumpVersion()
+		fb.resetMetadata()
 		pe.PaintFragment(nil, frag, layout.Point{}, fb)
 	}
 }
@@ -1246,7 +1278,7 @@ func BenchmarkPaint_DeepNestedClips(b *testing.B) {
 	pe := &PaintEngine{}
 
 	for b.Loop() {
-		fb.BumpVersion()
+		fb.resetMetadata()
 		pe.PaintFragment(nil, frag, layout.Point{}, fb)
 	}
 }
@@ -1290,7 +1322,7 @@ func BenchmarkPaint_All(b *testing.B) {
 	b.Run("FullPaint", func(b *testing.B) {
 		b.ReportAllocs()
 		for range b.N {
-			fb.BumpVersion()
+			fb.resetMetadata()
 			pe.Paint(nil, root, fb)
 		}
 	})
@@ -1303,7 +1335,6 @@ func BenchmarkResolveBorders(b *testing.B) {
 
 	// Fill with some borders using the same mechanism as the engine
 	pe.rootSurface = fb
-	pe.clipStack = append(pe.clipStack, fb.Bounds())
 	for y := 0; y < h; y += 2 {
 		for x := 0; x < w; x += 2 {
 			pe.setCell(x, y, Cell{Cell: backend.Cell{
@@ -1447,7 +1478,7 @@ func BenchmarkPaint_Highlight(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		fb.BumpVersion()
+		fb.resetMetadata()
 		pe.Paint(nil, rootFrag, fb)
 	}
 }
@@ -1540,7 +1571,7 @@ func BenchmarkPaint_CollapsedTable(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		fb.BumpVersion()
+		fb.resetMetadata()
 		pe.Paint(nil, rootFrag, fb)
 	}
 }
@@ -1806,7 +1837,7 @@ func BenchmarkFrameBuffer_ForegroundBlending(b *testing.B) {
 }
 
 func BenchmarkFrameBuffer_BlendBackdrop(b *testing.B) {
-	fb := NewFrameBuffer(0, 0, 1, 1)
+	fb, dst := benchmarkCell()
 	fb.Set(0, 0, Cell{Cell: backend.Cell{
 		Content: "A",
 		Width:   1,
@@ -1818,8 +1849,8 @@ func BenchmarkFrameBuffer_BlendBackdrop(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		fb.cells[0].Fg = color.RGBA{R: 255, G: 255, B: 255, A: 255}
-		fb.cells[0].Bg = color.RGBA{R: 0, G: 0, B: 255, A: 255}
+		dst.Fg = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+		dst.Bg = color.RGBA{R: 0, G: 0, B: 255, A: 255}
 		fb.BlendBackdrop(0, 0, scrim)
 	}
 }
@@ -1836,8 +1867,34 @@ func BenchmarkPaint_Opacity(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		fb.BumpVersion()
+		fb.resetMetadata()
 		pe.PaintFragment(nil, frag, layout.Point{}, fb)
+	}
+}
+
+func TestOpacityAllocations(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		bg   color.Color
+	}{
+		{"opaque", color.RGBA{R: 30, A: 255}},
+		{"translucent", color.NRGBA{R: 30, A: 128}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			allocs := func(children int) float64 {
+				s := &style.Computed{Background: tc.bg, Opacity: 0.5}
+				frag := buildBenchTree(children, s)
+				fb := NewFrameBuffer(0, 0, children, 1)
+				pe := NewPaintEngine()
+				return testing.AllocsPerRun(20, func() {
+					fb.resetMetadata()
+					pe.PaintFragment(nil, frag, layout.Point{}, fb)
+				})
+			}
+			if small, large := allocs(1), allocs(100); large > small {
+				t.Errorf("opacity allocations grew from %.0f to %.0f", small, large)
+			}
+		})
 	}
 }
 
@@ -1924,8 +1981,7 @@ func TestFrameBuffer_ApplyBackdropFilter(t *testing.T) {
 	})
 
 	m := blend.Brightness(0.5)
-	clipped := fb.Clip(geom.CellRect{Origin: geom.CellPoint{X: 0, Y: 0}, Size: geom.CellSize{Width: 3, Height: 1}})
-	clipFilter := clipped.(interface{ ApplyBackdropFilter(int, int, blend.Matrix) })
+	clipFilter := fb.Clip(geom.CellRect{Size: geom.CellSize{Width: 3, Height: 1}})
 	for x := range 5 {
 		clipFilter.ApplyBackdropFilter(x, 0, m)
 	}
@@ -2230,7 +2286,7 @@ func TestPaint_MixBlendMode_TranslucentScrimAndBorders(t *testing.T) {
 }
 
 func BenchmarkFrameBuffer_ApplyBackdropFilter(b *testing.B) {
-	fb := NewFrameBuffer(0, 0, 1, 1)
+	fb, dst := benchmarkCell()
 	m := blend.Brightness(0.8).Then(blend.Grayscale(0.5)).Then(blend.Contrast(1.1))
 	fg := color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	bg := color.RGBA{R: 40, G: 80, B: 160, A: 255}
@@ -2238,8 +2294,8 @@ func BenchmarkFrameBuffer_ApplyBackdropFilter(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		fb.cells[0].Fg = fg
-		fb.cells[0].Bg = bg
+		dst.Fg = fg
+		dst.Bg = bg
 		fb.ApplyBackdropFilter(0, 0, m)
 	}
 }
@@ -2266,7 +2322,7 @@ func BenchmarkPaint_BackdropFilter(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		fb.BumpVersion()
+		fb.resetMetadata()
 		pe.PaintFragment(nil, root, layout.Point{}, fb)
 	}
 }
@@ -2292,7 +2348,7 @@ func BenchmarkPaint_MixBlendMode(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		fb.BumpVersion()
+		fb.resetMetadata()
 		pe.PaintFragment(nil, root, layout.Point{}, fb)
 	}
 }

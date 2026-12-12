@@ -95,7 +95,9 @@ type Backend struct {
 	started atomic.Bool
 
 	// inline indicates inline mode is enabled.
-	inline bool
+	inline        bool
+	inlineSize    geom.CellSize
+	hasInlineSize bool
 
 	stopOnce     sync.Once
 	stopMu       sync.RWMutex
@@ -502,17 +504,29 @@ func (b *Backend) resume() error {
 	return err
 }
 
-// BeginFrame allocates a fresh Buffer for the current terminal size.
+// BeginFrame returns a blank terminal frame, or the last inline size in inline mode.
 func (b *Backend) BeginFrame() backend.Surface {
-	buf := b.bufferPool.Get().(*backend.Buffer)
 	size := b.Size()
-	if buf.Width != size.Width || buf.Height != size.Height {
+	if b.inline && b.hasInlineSize {
+		size = b.inlineSize
+	}
+	buf, _ := b.bufferPool.Get().(*backend.Buffer)
+	if buf == nil || buf.Size() != size {
 		buf = backend.NewBuffer(size.Width, size.Height)
 	} else {
 		buf.Reset()
 	}
 	b.current = buf
-	return b.current
+	return buf
+}
+
+// BeginInlineFrame returns a blank inline frame. Full-screen backends ignore size.
+func (b *Backend) BeginInlineFrame(size geom.CellSize) backend.Surface {
+	if b.inline {
+		b.inlineSize = size
+		b.hasInlineSize = true
+	}
+	return b.BeginFrame()
 }
 
 // EndFrame hands the current Buffer to the render goroutine.

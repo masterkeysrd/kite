@@ -7,29 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 )
 
-// Surface is the drawing target provided by the backend. All paint
-// operations are expressed in absolute terminal-cell coordinates.
-//
-// Implementations must be safe to call from the main goroutine only; no
-// concurrent access is expected.
-type Surface interface {
-	// Set writes cell c into position (x, y).
-	Set(x, y int, c Cell)
-
-	// CellAt returns the cell at absolute position (x, y).
-	CellAt(x, y int) Cell
-
-	// Bounds returns the total drawable area of this surface in absolute
-	// terminal-cell coordinates.
-	Bounds() geom.CellRect
-
-	// Clip returns a new Surface whose drawable area is restricted to the
-	// intersection of this surface's bounds and r. Coordinates passed to
-	// Set on the returned surface are still in absolute terms so that the
-	// clip can be composed without coordinate translations.
-	Clip(r geom.CellRect) Surface
-}
-
 // CellAttrs holds the text-attribute bitmask for a terminal cell.
 type CellAttrs = backend.CellStyle
 

@@ -135,6 +135,7 @@ See [`examples/`](examples/) for the full list and the [docs site](https://maste
 - **[Docs site](https://masterkeysrd.github.io/kite/)** with live demos and the [Learn Kite](https://masterkeysrd.github.io/kite/learn/) tutorial.
 - Start here: [Core concepts](docs/getting-started/concepts.md) · [Choose a platform](docs/platforms/index.md) · [Writing Kite code](docs/getting-started/code-style.md)
 - Guides: [Terminal](docs/term/elements.md) · [GFX](docs/gfx/elements.md) · [Kitex](docs/kitex/components.md) · [Layout](docs/core/layout.md) · [Testing (Terminal)](docs/term/testing.md) · [Testing (GFX)](docs/gfx/testing.md) · [DevTools](docs/tooling/devtools.md)
+- Terminal backend conformance: [`termtest.TestBackend`](docs/term/backends-and-terminal.md)
 - Deeper: [Architecture](docs/architecture/index.md) · [Performance & benchmarks](docs/tooling/performance.md)
 
 ## Contributing

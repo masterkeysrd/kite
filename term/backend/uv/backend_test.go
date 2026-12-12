@@ -19,7 +19,24 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestBackend(t *testing.T) {
+	termtest.TestBackend(t, func(t *testing.T, cfg termtest.BackendConfig) backend.Backend {
+		b, err := New(
+			WithInput(strings.NewReader("")),
+			WithOutput(io.Discard),
+			WithSize(12, 6),
+			WithEnviron([]string{"TERM=xterm-256color"}),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.SetInline(cfg.Inline)
+		return b
+	})
+}
 
 func TestColorSchemeDetection(t *testing.T) {
 	for value, want := range map[string]style.ColorScheme{
@@ -1052,8 +1069,7 @@ func TestInlineSuspendResume_NoGhostFrame(t *testing.T) {
 	defer b.Restore()
 
 	// Paint an initial 2-line inline frame.
-	f1 := b.BeginFrame().(*backend.Buffer)
-	f1.Resize(30, 2)
+	f1 := b.BeginInlineFrame(geom.CellSize{Width: 30, Height: 2})
 	for x, ch := range "OLD-INLINE-ROW-1" {
 		f1.Set(x, 0, backend.Cell{Content: string(ch), Width: 1})
 	}

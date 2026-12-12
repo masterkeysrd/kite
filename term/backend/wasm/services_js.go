@@ -128,8 +128,9 @@ func (b *Backend) SetProgramStatus(*backend.ProgramStatus) {
 func (b *Backend) SetProgramResume(*backend.ProgramResume) {
 }
 
-// SetInline has no effect on a fixed-grid canvas.
-func (b *Backend) SetInline(bool) {
+// SetInline selects the frame mode during backend setup.
+func (b *Backend) SetInline(inline bool) {
+	b.inline = inline
 }
 
 // InsertAbove is unsupported because canvas has no terminal scrollback.

@@ -19,6 +19,10 @@ type Backend struct {
 	canvas                 js.Value
 	renderer               *renderer
 	frame, previous        *Surface
+	terminalSize           geom.CellSize
+	inline                 bool
+	inlineSize             geom.CellSize
+	hasInlineSize          bool
 	cursor, previousCursor cursorState
 	fullRedraw             bool
 	mode                   atomic.Uint32
@@ -167,10 +171,29 @@ func (b *Backend) SetMouseMode(mode backend.MouseSupport) {
 	b.mode.Store(uint32(mode))
 }
 
-// BeginFrame returns an empty cell grid for the paint engine.
+// BeginFrame returns a blank terminal frame, or the last inline size in inline mode.
 func (b *Backend) BeginFrame() backend.Surface {
-	b.frame.Clear()
-	return b.frame
+	size := b.Size()
+	if b.inline && b.hasInlineSize {
+		size = b.inlineSize
+	}
+	if b.frame == nil || b.frame.Size() != size {
+		b.frame = NewSurface(size)
+		b.previous = NewSurface(size)
+		b.fullRedraw = true
+	} else {
+		b.frame.Clear()
+	}
+	return b.frame.grid
+}
+
+// BeginInlineFrame returns a blank inline frame. Full-screen backends ignore size.
+func (b *Backend) BeginInlineFrame(size geom.CellSize) backend.Surface {
+	if b.inline {
+		b.inlineSize = size
+		b.hasInlineSize = true
+	}
+	return b.BeginFrame()
 }
 
 // EndFrame paints changed cells and commits the cursor overlay.
@@ -183,6 +206,7 @@ func (b *Backend) EndFrame() error {
 }
 
 func (b *Backend) reset(size geom.CellSize) {
+	b.terminalSize = size
 	b.frame = NewSurface(size)
 	b.previous = NewSurface(size)
 	b.renderer.resize(b.canvas, size)
@@ -205,7 +229,7 @@ func (b *Backend) Resize(size geom.CellSize) {
 
 // Size returns the current terminal grid size in cells.
 func (b *Backend) Size() geom.CellSize {
-	return b.frame.Size()
+	return b.terminalSize
 }
 
 // Clear erases the canvas and invalidates the committed frame.

@@ -8,11 +8,8 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 )
 
-func setCell(pe *PaintEngine, fb Surface, x, y int, c Cell) {
+func setCell(pe *PaintEngine, fb *Canvas, x, y int, c Cell) {
 	pe.rootSurface = fb
-	if len(pe.clipStack) == 0 {
-		pe.clipStack = append(pe.clipStack, fb.Bounds())
-	}
 	pe.setCell(x, y, c)
 }
 

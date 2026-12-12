@@ -8,6 +8,36 @@ platforms: [Terminal]
 
 `term.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](testing.md) for deterministic headless interaction.
 
+Choose full-screen or inline mode during backend setup, before `Start`. The engine calls
+`SetInline` at creation using `term.Options.Inline`. `BeginFrame()` starts a full-screen
+frame and `BeginInlineFrame(size geom.CellSize)` requests an inline frame without resizing
+the terminal. Neither method changes the mode or panics. Both lend a blank `backend.Surface`
+until `EndFrame`. A full-screen backend ignores the inline size. On an inline backend,
+`BeginFrame()` uses the last inline size, or the terminal size before the first inline request.
+
+`backend.Buffer` implements the surface contract, including
+absolute-coordinate clips, rectangle fills and row reads and writes. Clipped reads return
+only the populated prefix of the destination slice.
+
+Third-party backends should run `termtest.TestBackend` from their own test package.
+Pass a factory that returns a fresh backend ready to draw, with a stable terminal size
+of at least 5 columns by 3 rows. `termtest.BackendConfig{}` selects full-screen mode;
+`cfg.Inline` requests inline mode. Register cleanup with `t.Cleanup`. The suite checks
+blank frames, size handling, absolute and nested clips, cell operations, fills and row
+transfers without committing frames.
+
+```go
+func TestBackend(t *testing.T) {
+	termtest.TestBackend(t, func(t *testing.T, cfg termtest.BackendConfig) backend.Backend {
+		b := mock.New(12, 6)
+		b.SetInline(cfg.Inline)
+		return b
+	})
+}
+```
+
+To run an application on a real terminal, pass the UV backend to `term.New`:
+
 ```go
 b, err := uv.New()
 if err != nil {
