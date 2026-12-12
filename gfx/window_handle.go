@@ -1,6 +1,7 @@
 package gfx
 
 import (
+	"slices"
 	"sync/atomic"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -27,22 +28,14 @@ type WindowHandle struct {
 
 // Show displays the window.
 func (w *WindowHandle) Show() {
-	w.post(func() {
-		w.eng.SetVisible(true)
-		if win := w.nativeWindow(); win != nil {
-			win.Show()
-		}
-	})
+	w.post(func() { w.eng.SetVisible(true) })
+	w.native(backend.Window.Show)
 }
 
 // Hide hides the window without destroying it.
 func (w *WindowHandle) Hide() {
-	w.post(func() {
-		if win := w.nativeWindow(); win != nil {
-			win.Hide()
-		}
-		w.eng.SetVisible(false)
-	})
+	w.native(backend.Window.Hide)
+	w.post(func() { w.eng.SetVisible(false) })
 }
 
 // SetTitle changes the window title.
@@ -53,18 +46,14 @@ func (w *WindowHandle) SetTitle(title string) {
 		w.mu.Unlock()
 		return true
 	}, func() {
-		if win := w.nativeWindow(); win != nil {
-			win.SetTitle(title)
-		}
+		w.native(func(win backend.Window) { win.SetTitle(title) })
 		w.notify()
 	})
 }
 
-// Close closes the window and its engine, regardless of any close handler.
+// Close closes the window and its engine, regardless of any close handler. The
+// window's host loop closes the native window.
 func (w *WindowHandle) Close() {
-	if win := w.nativeWindow(); win != nil {
-		win.Close()
-	}
 	w.eng.Close()
 }
 
@@ -100,14 +89,20 @@ func (w *WindowHandle) SetTitleBar(cfg TitleBarConfig) {
 		w.mu.Unlock()
 		return true
 	}, func() {
-		applied := engine.SetTitleBarStyle(w.eng, uint8(style))
-		if !applied && w.isOpen() {
+		revert := func() {
 			w.mu.Lock()
 			w.opts.TitleBarStyle = prevStyle
 			w.mu.Unlock()
 			if cfg.Area != TitleBarAreaNone {
 				w.warn("TitleBar", "runtime titlebar changes are not supported by this backend")
 			}
+			w.syncTitleBar()
+			w.notify()
+		}
+		refused := func() { w.eng.PostMacro(revert) }
+		if !engine.SetTitleBarStyle(w.eng, uint8(style), refused) && w.isOpen() {
+			revert()
+			return
 		}
 		w.syncTitleBar()
 		w.notify()
@@ -138,8 +133,9 @@ func (w *WindowHandle) RequestClose() {
 	})
 }
 
-// ShowWindowMenu opens the window's system menu at the window point (x, y) and
-// reports whether the platform handled it.
+// ShowWindowMenu asks the OS to open the window's system menu at the window
+// point (x, y) and reports whether the window has one. The OS shows the menu
+// without the caller waiting for it.
 func (w *WindowHandle) ShowWindowMenu(x, y float32) bool {
 	return engine.ShowWindowMenuAt(w.eng, x, y)
 }
@@ -199,8 +195,12 @@ func (w *WindowHandle) SetContextMenuPresentation(p Presentation) {
 		w.mu.Unlock()
 		return true
 	}, func() {
-		w.rewireContextMenus()
-		w.notify()
+		w.eng.CloseContextMenu()
+		w.menus().CloseAll()
+		w.mainDo(func() {
+			w.rewireContextMenus()
+			w.eng.PostMacro(w.notify)
+		})
 	})
 }
 
@@ -209,18 +209,11 @@ func (w *WindowHandle) rewireContextMenus() {
 	if win == nil {
 		return
 	}
-	w.eng.CloseContextMenu()
 	if w.app == nil {
-		wireWindowMenuTargets(win, w.eng, w.menuWiring())
+		wireWindowMenuTargets(win, w.eng, w.menuWiring(), runInline)
 		return
 	}
-	w.app.pAppMu.Lock()
-	popup := w.app.popup
-	w.app.pAppMu.Unlock()
-	if popup != nil {
-		popup.CloseAll()
-	}
-	w.app.wireSurfaceMenuTargets(win, w.eng, w.menuWiring())
+	w.app.wireSurfaceMenuTargets(w.surface, win, w.eng)
 }
 
 // ShowContextMenu displays a context menu at the logical window coordinates
@@ -354,7 +347,10 @@ func (s *surface) warnAppMenuFallback() {
 	}
 }
 
-func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
+// wireWindowMenuTargets binds eng's menu host to the native menu targets of
+// win. It runs on the app thread; the bindings run later on the engine's host
+// loop and hand their native calls to main without waiting.
+func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring, main mainRunner) {
 	caps := backend.CapsOf(win)
 	appMenuTarget, isAppMenuTarget := win.(backend.AppMenuHoster)
 	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
@@ -367,7 +363,8 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
 		if isAppMenuTarget {
 			h.OnAppMenu = func(m menu.Menu) {
-				appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, m))
+				wrapped := wrapMenuCallbacks(eng, m)
+				main(func() { appMenuTarget.SetAppMenu(wrapped) })
 			}
 		} else {
 			h.OnAppMenu = nil
@@ -376,13 +373,16 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
 		h.OnContextMenu = nil
 		h.ResolveContextMenu = wiring.resolveContext
 		if cm, ok := win.(backend.ContextMenuShower); ok {
-			h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
-				return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
+			h.OnContextMenu = func(m menu.Menu, x, y float32, done func(shown bool)) {
+				wrapped := wrapMenuCallbacks(eng, m)
+				main(func() { done(cm.ShowContextMenu(wrapped, x, y)) })
 			}
 		}
 		h.OnWindowMenu = nil
 		if wm, ok := win.(backend.WindowMenuShower); ok {
-			h.OnWindowMenu = wm.ShowWindowMenu
+			h.OnWindowMenu = func(x, y float32) {
+				main(func() { wm.ShowWindowMenu(x, y) })
+			}
 		}
 	})
 
@@ -395,20 +395,15 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
 	}
 }
 
-// refreshAppMenuHost reads again whether the OS can host the window's
-// application menu, after the backend reported that its capabilities changed.
-// The engine's capabilities follow, the menu presentation is resolved again,
-// and the window reports one state change when the presentation differs. A
-// menu the OS now hosts is handed over; one it stopped hosting is cleared
-// from the OS menu bar and stays in the window.
-func refreshAppMenuHost(win backend.Window, eng *Engine, wiring menuWiring) {
-	target, ok := win.(backend.AppMenuHoster)
-	if !ok || eng.IsClosed() {
+// applyAppMenuHost records whether the OS hosts the window's application menu
+// and resolves the menu presentation again when that changed.
+func applyAppMenuHost(eng *Engine, hosted bool, wiring menuWiring) {
+	if eng.IsClosed() {
 		return
 	}
 	caps := eng.Caps()
 	next := caps &^ backend.CapAppMenu
-	if target.HasAppMenuHost() {
+	if hosted {
 		next |= backend.CapAppMenu
 	}
 	if next == caps {
@@ -465,13 +460,17 @@ func wireWindowControlsTargets(
 	eng *Engine,
 	onCloseReq func() bool,
 	resolveTitleBar func(),
+	main mainRunner,
 ) {
 	wireTitleBarCaps(win, eng)
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 		h.OnTitleBarSlots = resolveTitleBar
 		h.OnSetControlRegions = nil
 		if rt, ok := win.(backend.ControlRegionSetter); ok {
-			h.OnSetControlRegions = rt.SetControlRegions
+			h.OnSetControlRegions = func(regions []backend.ControlRegion) {
+				regions = slices.Clone(regions)
+				main(func() { rt.SetControlRegions(regions) })
+			}
 		}
 	})
 	drag, ok := win.(backend.Dragger)
@@ -480,44 +479,55 @@ func wireWindowControlsTargets(
 		return
 	}
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
-		h.OnStartDrag = drag.StartDrag
+		h.OnStartDrag = func() { main(drag.StartDrag) }
 		h.OnStartResize = func(edge uint8) {
-			drag.StartResize(backend.ResizeEdge(edge))
+			main(func() { drag.StartResize(backend.ResizeEdge(edge)) })
 		}
 		if mx, ok := win.(backend.Maximizer); ok {
-			h.OnMinimize = mx.Minimize
+			h.OnMinimize = func() { main(mx.Minimize) }
 			h.OnToggleMaximize = func() {
-				if mx.Maximized() {
-					mx.Restore()
-				} else {
-					mx.Maximize()
-				}
-				if engine.RefreshWindowControls(eng) {
-					engine.NotifyStateChange(eng)
-				}
+				main(func() {
+					if mx.Maximized() {
+						mx.Restore()
+					} else {
+						mx.Maximize()
+					}
+					maximized := mx.Maximized()
+					eng.PostMacro(func() {
+						engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+							h.Maximized = maximized
+						})
+						engine.NotifyStateChange(eng)
+					})
+				})
 			}
-			h.OnMaximized = mx.Maximized
+			h.Maximized = mx.Maximized()
 		}
 		h.OnClose = func() {
 			if onCloseReq == nil || onCloseReq() {
-				win.Close()
 				eng.Close()
 			}
 		}
 		if rp, ok := win.(backend.Reporter); ok {
-			h.OnSafeInset = rp.SafeInset
+			h.SafeInset = rp.SafeInset()
 			h.ControlsOnLeft = rp.ControlsOnLeft()
 		}
 	})
 	if wm, ok := win.(backend.WindowMenuShower); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
-			h.OnShowWindowMenu = wm.ShowWindowMenu
+			h.OnShowWindowMenu = func(x, y float32) {
+				main(func() { wm.ShowWindowMenu(x, y) })
+			}
 		})
 	}
 	if tb, ok := win.(backend.TitleBarStyler); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
-			h.OnSetTitleBarStyle = func(s uint8) bool {
-				return tb.SetTitleBarStyle(backend.TitleBarStyle(s))
+			h.OnSetTitleBarStyle = func(s uint8, refused func()) {
+				main(func() {
+					if !tb.SetTitleBarStyle(backend.TitleBarStyle(s)) && refused != nil {
+						refused()
+					}
+				})
 			}
 		})
 	}
@@ -565,9 +575,18 @@ type surfaceBackdropHost struct {
 	win     backend.Window
 	target  backend.Backdropper
 	surface transparentSurface
+	eng     *Engine
+	main    mainRunner
 }
 
-func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
+func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) {
+	h.main(func() {
+		active := h.setBackdrop(b)
+		h.eng.PostMacro(func() { h.eng.SetBackdropActive(active) })
+	})
+}
+
+func (h surfaceBackdropHost) setBackdrop(b theme.Backdrop) bool {
 	if b != theme.BackdropOpaque && h.surface != nil && !h.surface.SupportsTransparent() {
 		_ = h.target.SetBackdrop(theme.BackdropOpaque)
 		h.surface.SetTransparent(false)
@@ -580,37 +599,93 @@ func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 	return active
 }
 
-func syncWindowTheme(win backend.Window, eng *Engine) {
-	var t Theme
+// mainBackdrop applies backdrop changes to a window that has no drawing
+// surface of its own on the app thread.
+type mainBackdrop struct {
+	target backend.Backdropper
+	eng    *Engine
+	main   mainRunner
+}
+
+func (h mainBackdrop) SetBackdrop(b theme.Backdrop) {
+	h.main(func() {
+		active := h.target.SetBackdrop(b)
+		h.eng.PostMacro(func() { h.eng.SetBackdropActive(active) })
+	})
+}
+
+// mainThemer applies color-scheme preferences to the native window on the app
+// thread.
+type mainThemer struct {
+	target backend.Themer
+	main   mainRunner
+}
+
+func (h mainThemer) SetColorSchemePreference(pref theme.Preference) {
+	h.main(func() { h.target.SetColorSchemePreference(pref) })
+}
+
+// windowTheme is what the app thread read from a native window to bring an
+// engine's theme and backdrop in line with it.
+type windowTheme struct {
+	win            backend.Window
+	theme          Theme
+	themer         backend.Themer
+	backdropper    backend.Backdropper
+	surface        transparentSurface
+	backdropActive bool
+}
+
+// readWindowTheme reads the theme and backdrop of win, and settles its surface
+// transparency. It must run on the app thread.
+func readWindowTheme(win backend.Window) windowTheme {
+	st := windowTheme{win: win}
 	if rp, ok := win.(backend.Reporter); ok {
-		t = rp.Theme()
-		if th, ok := win.(backend.Themer); ok {
-			engine.ConfigureThemeHost(eng, th)
-		}
+		st.theme = rp.Theme()
+		st.themer, _ = win.(backend.Themer)
 	} else {
-		t = Theme{SystemScheme: win.ColorScheme()}.Normalized()
+		st.theme = Theme{SystemScheme: win.ColorScheme()}.Normalized()
 	}
 	ts, _ := win.(transparentSurface)
-	backdropActive := false
+	st.surface = ts
 	if bt, ok := win.(backend.Backdropper); ok {
-		backdropActive = bt.BackdropActive()
-		wantAlpha := backdropActive || present.WindowHasAlpha(win)
+		st.backdropper = bt
+		st.backdropActive = bt.BackdropActive()
+		wantAlpha := st.backdropActive || present.WindowHasAlpha(win)
 		if wantAlpha && ts != nil && !ts.SupportsTransparent() {
-			if backdropActive {
+			if st.backdropActive {
 				_ = bt.SetBackdrop(theme.BackdropOpaque)
-				backdropActive = false
+				st.backdropActive = false
 			}
 			ts.SetTransparent(false)
 		} else if ts != nil {
 			ts.SetTransparent(wantAlpha)
 		}
-		if ts != nil {
-			engine.ConfigureBackdropHost(eng, surfaceBackdropHost{win: win, target: bt, surface: ts})
-		} else {
-			engine.ConfigureBackdropHost(eng, bt)
-		}
 	} else if ts != nil {
 		ts.SetTransparent(present.WindowHasAlpha(win) && ts.SupportsTransparent())
+	}
+	return st
+}
+
+// bind binds eng's theme and backdrop hosts to the window st was read from and
+// gives eng its initial theme. It must run where eng's document may be used.
+// The hosts run later on eng's own loop and hand their native calls to main
+// without waiting.
+func (st windowTheme) bind(eng *Engine, main mainRunner) {
+	if st.themer != nil {
+		engine.ConfigureThemeHost(eng, mainThemer{target: st.themer, main: main})
+	}
+	ts, win := st.surface, st.win
+	if st.backdropper != nil {
+		if ts != nil {
+			engine.ConfigureBackdropHost(eng, surfaceBackdropHost{
+				win: win, target: st.backdropper, surface: ts, eng: eng, main: main,
+			})
+		} else {
+			engine.ConfigureBackdropHost(eng, mainBackdrop{
+				target: st.backdropper, eng: eng, main: main,
+			})
+		}
 	}
 	if ts != nil {
 		eng.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
@@ -620,9 +695,20 @@ func syncWindowTheme(win backend.Window, eng *Engine) {
 					eng.SetBackdropActive(false)
 					return
 				}
-				ts.SetTransparent((be.Active || present.WindowHasAlpha(win)) && ts.SupportsTransparent())
+				main(func() {
+					ts.SetTransparent(
+						(be.Active || present.WindowHasAlpha(win)) && ts.SupportsTransparent(),
+					)
+				})
 			}
 		})
 	}
-	engine.SyncInitialTheme(eng, t, backdropActive)
+	engine.SyncInitialTheme(eng, st.theme, st.backdropActive)
+}
+
+// syncWindowTheme reads the theme and backdrop of win, which must be done on
+// the app thread, and binds eng's theme and backdrop hosts to it before eng's
+// loop runs.
+func syncWindowTheme(win backend.Window, eng *Engine, main mainRunner) {
+	readWindowTheme(win).bind(eng, main)
 }

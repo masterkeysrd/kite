@@ -315,7 +315,7 @@ type Window struct {
 	xkb                *xkb.State
 	app                *App
 	appMenu            *dbusmenu.AppMenu
-	events             *eventBuf
+	in                 backend.Inbox
 	netWMWindowOpacity uintptr
 	argbVisual         bool
 	colormap           uintptr
@@ -597,7 +597,8 @@ func (w *Window) NativeSurface() handle.Surface {
 	return handle.Xlib{Display: w.display, Window: w.window}
 }
 
-// Size returns the logical width, logical height, and HiDPI scale factor.
+// Size returns the logical width, logical height, and HiDPI scale factor. It
+// runs on the platform thread.
 func (w *Window) Size() (width, height, scaleFactor float32) {
 	return scaleToLogical(w.physW, w.scale), scaleToLogical(w.physH, w.scale), w.scale
 }
@@ -1328,17 +1329,13 @@ func (w *Window) translateKeyEvent(ke *xKeyEvent) key.Key {
 	return xkb.TranslateKeysym(sym, "", xkb.ModifiersFromX11State(ke.State))
 }
 
-// Emit queues raw as an event of this window and wakes the app's PollEvents.
-// The window wrapper reports finished frames through it, possibly from a
-// goroutine other than the one that polls.
-func (w *Window) Emit(raw backend.RawEvent) {
-	w.emit(raw)
-	w.Wake()
-}
+// Emit posts raw to the window's inbox. The window wrapper reports finished
+// frames through it, from its renderer goroutine.
+func (w *Window) Emit(raw backend.RawEvent) { w.emit(raw) }
 
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.events != nil {
-		w.events.send(w.winID, raw)
+	if w.in != nil {
+		w.in.Post(raw)
 	}
 }
 
@@ -1405,7 +1402,7 @@ type App struct {
 // session without a bus has nothing to watch.
 func (a *App) watchTray() {
 	w, err := sni.WatchSupport(func(present bool) {
-		a.events.send(0, &backend.RawTraySupportEvent{Supported: present})
+		a.events.send(&backend.RawTraySupportEvent{Supported: present})
 		a.Wake()
 	})
 	if err != nil {
@@ -1433,8 +1430,8 @@ func OpenApp(opts backend.StartOptions, env backend.Environment) (*App, error) {
 }
 
 // CreateWindow creates a hidden X11 window hosted by this App's event loop;
-// its events are returned by [App.PollEvents].
-func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
+// its events are posted to in.
+func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}
@@ -1448,7 +1445,7 @@ func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	if w.appMenu != nil {
 		w.appMenu.SetDispatcher(a.post)
 	}
-	w.events = &a.events
+	w.in = in
 	if w.visible.Load() && !w.mapped {
 		w.applyNetWMState()
 		xlib.mapWindow(w.display, w.window)
@@ -1610,8 +1607,9 @@ func (a *App) activeWindows() (alive []*Window, lastClosed bool) {
 // on the wake eventfds, until an X event arrives, Wake is called or until
 // passes (the zero until does not wait), then handles every pending X event,
 // runs the actions posted from tray and menu goroutines, prunes closed windows
-// and returns the events the handlers translated.
-func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+// and returns the app events the handlers translated. Window events go to the
+// windows' inboxes while the X events are handled.
+func (a *App) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	if a.quit.Load() {
 		return a.events.take(buf)
 	}
@@ -1628,7 +1626,7 @@ func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
 	a.pump(windows)
 	if err := a.wait(windows, until); err != nil {
 		if !a.lost.Swap(true) {
-			a.events.send(0, &backend.RawDisplayLostEvent{})
+			a.events.send(&backend.RawDisplayLostEvent{})
 		}
 		return a.events.take(buf)
 	}
@@ -1694,7 +1692,7 @@ func (a *App) wait(windows []*Window, until time.Time) error {
 		if fds[pw.connIdx].Revents&(unix.POLLERR|unix.POLLHUP) != 0 {
 			pw.w.closed.Store(true)
 			if !a.lost.Swap(true) {
-				a.events.send(0, &backend.RawDisplayLostEvent{})
+				a.events.send(&backend.RawDisplayLostEvent{})
 			}
 		}
 		if fds[pw.wakerIdx].Revents&unix.POLLIN != 0 {

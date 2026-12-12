@@ -305,6 +305,7 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 		AppMenu:     initialMenu,
 	})
+	pApp.hostOn(win.Engine())
 
 	done := make(chan error, 1)
 	go func() {
@@ -433,6 +434,7 @@ func TestInWindowMenuBarDropdownsWorkUnderPresentAuto(t *testing.T) {
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentAuto},
 	})
+	baseApp.hostOn(win.Engine())
 
 	done := make(chan error, 1)
 	go func() {
@@ -791,6 +793,7 @@ func runManagedAppMenuWindow(t *testing.T) (*mockPlatformApp, *gfx.App, *gfx.Win
 		Height:  300,
 		AppMenu: barMenu(),
 	})
+	pApp.hostOn(win.Engine())
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- app.Run(ctx) }()
@@ -1057,6 +1060,7 @@ func TestNativeContextMenuFallsBackToManagedWithWarning(t *testing.T) {
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentNative},
 	})
+	baseApp.hostOn(win.Engine())
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

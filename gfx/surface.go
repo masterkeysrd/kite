@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
+	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
 
 type stateListener struct {
@@ -27,6 +28,10 @@ type surface struct {
 	appMenuWarned atomic.Bool
 
 	appMenuChecking atomic.Bool
+
+	// popups owns the popup windows and the menu stack of the surface. It is
+	// set before the surface's host loop starts and used on that loop.
+	popups atomic.Pointer[popupmenu.Host]
 
 	// liveMu orders live setters: a setter records its value and queues its
 	// native call while holding it, so native calls run in the order values
@@ -257,6 +262,10 @@ func (s *surface) notify() {
 	engine.DeliverToDocument(s.eng, newWindowStateEvent(next, changed))
 }
 
+// menus returns the surface's menu host, which owns its popup windows, or nil
+// while the surface is not open.
+func (s *surface) menus() *popupmenu.Host { return s.popups.Load() }
+
 func (s *surface) isOpen() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -275,14 +284,44 @@ func (s *surface) setWindow(win backend.Window) {
 	s.mu.Unlock()
 }
 
-// post runs fn on the platform thread once the surface is open, and
-// immediately before that, when there is no native window to touch.
+// post runs fn on the surface's host loop, where its document lives, once the
+// surface is open, and immediately before that, when there is no loop yet. fn
+// must not touch the native window: use [surface.native] for that.
 func (s *surface) post(fn func()) {
 	if s.isOpen() {
 		s.eng.PostMacro(fn)
 		return
 	}
 	fn()
+}
+
+// mainDo runs fn on the app thread, which owns the native windows. A surface
+// with no app runs it at once.
+func (s *surface) mainDo(fn func()) {
+	if s.app == nil {
+		fn()
+		return
+	}
+	s.app.schedule(fn)
+}
+
+// native runs fn with the native window on the app thread. It does nothing
+// while the surface is not open.
+func (s *surface) native(fn func(win backend.Window)) {
+	win := s.nativeWindow()
+	if win == nil {
+		return
+	}
+	s.mainDo(func() { fn(win) })
+}
+
+// notifyHost reports the state on the surface's host loop.
+func (s *surface) notifyHost() {
+	if s.isOpen() {
+		s.eng.PostMacro(s.notify)
+		return
+	}
+	s.notify()
 }
 
 // recordThenPost runs record and, when it returns true, posts fn like
@@ -620,14 +659,16 @@ func (s *surface) SetOpacity(opacity float32) {
 }
 
 // wireWindowOpacityTarget binds eng's internal opacity host to win's native
-// [backend.OpacityTarget] (when implemented). Opacity is live state: it starts
-// fully opaque and changes through [WindowHandle.SetOpacity].
-func wireWindowOpacityTarget(win backend.Window, eng *Engine) {
+// [backend.Fader] (when implemented). Opacity is live state: it starts fully
+// opaque and changes through [WindowHandle.SetOpacity]. The fade runs on the
+// app thread without the engine waiting; the window's answer comes back to
+// the engine's loop.
+func wireWindowOpacityTarget(win backend.Window, eng *Engine, main mainRunner) {
 	target, ok := win.(backend.Fader)
 	if ok {
 		engine.ConfigureOpacityHost(eng, &engine.OpacityHost{
-			OnSetTransparency: func(transparency float32) bool {
-				return target.SetTransparency(transparency)
+			OnSetTransparency: func(transparency float32, applied func(native bool)) {
+				main(func() { applied(target.SetTransparency(transparency)) })
 			},
 		})
 	} else {
@@ -691,6 +732,14 @@ func (s *surface) refreshFrame() {
 			}
 		})
 	}
+	if t, ok := win.(backend.Reporter); ok {
+		inset := t.SafeInset()
+		engine.ConfigureWindowControls(s.eng, func(h *engine.WindowControlsHost) {
+			if h.OnSafeInset == nil {
+				h.SafeInset = inset
+			}
+		})
+	}
 	if t, ok := win.(backend.Fullscreener); ok && caps.Has(backend.CapFullscreen) {
 		f.fullscreen, f.fullscreenKnown = t.Fullscreen(), true
 	}
@@ -699,9 +748,10 @@ func (s *surface) refreshFrame() {
 	s.mu.Unlock()
 }
 
-// postNative runs fn on the platform thread. Before the native window exists
-// the call waits and runs once the window opens; a surface with no app never
-// opens, so there the call is dropped.
+// postNative runs fn on the app thread, which owns the native window. Before
+// the native window exists the call waits and runs once the window opens; a
+// surface with no app never opens, so there the call is dropped. fn must leave
+// the document to the host loop: it reports through [surface.notifyHost].
 func (s *surface) postNative(fn func()) {
 	s.mu.Lock()
 	if s.win == nil {
@@ -712,7 +762,7 @@ func (s *surface) postNative(fn func()) {
 		return
 	}
 	s.mu.Unlock()
-	s.eng.PostMacro(fn)
+	s.app.schedule(fn)
 }
 
 // flushPending runs the operations asked for before the window opened. It
@@ -787,25 +837,24 @@ func (s *surface) applyLive(c liveChange) {
 			if c.undo != nil {
 				c.undo()
 			}
-			s.notify()
+			s.notifyHost()
 			return
 		}
 		c.apply(win)
 		s.refreshFrame()
-		engine.RefreshWindowControls(s.eng)
 		s.notifyAfterPoll()
 	})
 }
 
-// notifyAfterPoll reports the state once the platform's answer to a
-// native call, such as the resize that follows entering fullscreen, has
-// been routed, so the change arrives as one event.
+// notifyAfterPoll reports the state once the platform answered a native call,
+// such as the resize that follows entering fullscreen, so the change arrives as
+// one event where it can. It runs on the app thread.
 func (s *surface) notifyAfterPoll() {
 	if s.app == nil || !s.app.running.Load() {
-		s.notify()
+		s.notifyHost()
 		return
 	}
-	s.app.afterNextPoll(s.notify)
+	s.app.afterNextPoll(s.notifyHost)
 }
 
 func (s *surface) sizeLimits() (minW, minH, maxW, maxH float32) {
@@ -1164,7 +1213,6 @@ func (s *surface) windowState(field string, op windowOp) {
 			return
 		}
 		s.refreshFrame()
-		engine.RefreshWindowControls(s.eng)
-		s.notify()
+		s.notifyHost()
 	})
 }

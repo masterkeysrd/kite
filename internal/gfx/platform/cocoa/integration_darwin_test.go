@@ -28,6 +28,7 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 			),
 		)
 
+		inbox := &testInbox{}
 		winIfc, err := app.CreateWindow(backend.WindowOptions{
 			Title:      "PanelTest",
 			Width:      280,
@@ -35,7 +36,7 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 			Role:       backend.WindowRolePanel,
 			HideOnBlur: true,
 			AppMenu:    &mb,
-		})
+		}, inbox)
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -99,8 +100,8 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 
 		var visEvents []bool
 		var focusEvents []bool
-		for _, ev := range app.events.take(nil) {
-			switch r := ev.Raw.(type) {
+		for _, ev := range inbox.take() {
+			switch r := ev.(type) {
 			case *backend.RawVisibilityEvent:
 				visEvents = append(visEvents, r.Visible)
 			case *backend.RawFocusInEvent:

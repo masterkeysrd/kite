@@ -155,10 +155,10 @@ func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
 	engine.NotifyStateChange(eng)
 }
 
-type simulatedBackdropHost struct{}
+type simulatedBackdropHost struct{ eng *gfx.Engine }
 
-func (simulatedBackdropHost) SetBackdrop(b gfx.Backdrop) bool {
-	return b != gfx.BackdropOpaque
+func (h simulatedBackdropHost) SetBackdrop(b gfx.Backdrop) {
+	h.eng.SetBackdropActive(b != gfx.BackdropOpaque)
 }
 
 // simulatedOpacityHost simulates a native whole-window fade target
@@ -172,15 +172,15 @@ type simulatedOpacityHost struct {
 	calls        []float32
 }
 
-func (s *simulatedOpacityHost) setTransparency(transparency float32) bool {
+func (s *simulatedOpacityHost) setTransparency(transparency float32, applied func(native bool)) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.calls = append(s.calls, transparency)
-	if !s.supported {
-		return false
+	native := s.supported
+	if native {
+		s.transparency = transparency
 	}
-	s.transparency = transparency
-	return true
+	s.mu.Unlock()
+	applied(native)
 }
 
 func (s *simulatedOpacityHost) current() float32 {
@@ -203,7 +203,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 		opt(&cfg)
 	}
 	eng := offscreen.New(cfg)
-	engine.ConfigureBackdropHost(eng, simulatedBackdropHost{})
+	engine.ConfigureBackdropHost(eng, simulatedBackdropHost{eng: eng})
 	gfx.AttachContextMenuFallback(eng)
 	e := &Environment{
 		Engine:   eng,
@@ -244,11 +244,10 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 			sim.closeRequested = true
 			sim.mu.Unlock()
 		}
-		h.OnShowWindowMenu = func(x, y float32) bool {
+		h.OnShowWindowMenu = func(x, y float32) {
 			sim.mu.Lock()
 			sim.windowMenuCalls = append(sim.windowMenuCalls, geom.Point{X: x, Y: y})
 			sim.mu.Unlock()
-			return true
 		}
 		h.OnMaximized = func() bool {
 			sim.mu.Lock()
@@ -260,7 +259,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 			defer sim.mu.Unlock()
 			return sim.safeInset
 		}
-		h.OnSetTitleBarStyle = func(style uint8) bool {
+		h.OnSetTitleBarStyle = func(style uint8, _ func()) {
 			sim.mu.Lock()
 			sim.titleBar.Area = gfx.TitleBarAreaNative
 			if style == uint8(backend.TitleBarCustom) {
@@ -268,7 +267,6 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 			}
 			sim.mu.Unlock()
 			sim.syncState(eng)
-			return true
 		}
 		h.OnSetControlRegions = func(regions []backend.ControlRegion) {
 			sim.mu.Lock()
@@ -542,12 +540,13 @@ func (e *Environment) EffectiveBackdrop() gfx.Backdrop {
 
 // SetBackdrop updates the simulated backdrop material on the headless test
 // engine and flushes so components using [gfx.UseWindowState] or
-// style.Q().Backdrop() re-render.
+// style.Q().Backdrop() re-render. It reports whether the simulated native
+// backdrop is active afterwards.
 func (e *Environment) SetBackdrop(b gfx.Backdrop) bool {
 	e.t.Helper()
-	active := e.Engine.SetBackdrop(b)
+	e.Engine.SetBackdrop(b)
 	e.Flush()
-	return active
+	return e.Engine.BackdropActive()
 }
 
 // BackdropActive reports whether the simulated native backdrop is active.

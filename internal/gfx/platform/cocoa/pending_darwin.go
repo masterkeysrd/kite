@@ -9,16 +9,17 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-// eventBuf holds the events the AppKit callbacks translated until the app
-// takes them in PollEvents.
+// eventBuf holds the app events (quit requests) the AppKit callbacks
+// translated until the app takes them in PollEvents. Window events go to the
+// window's inbox instead.
 type eventBuf struct {
 	mu      sync.Mutex
-	pending []backend.Event
+	pending []backend.RawEvent
 }
 
-func (b *eventBuf) send(id backend.WindowID, raw backend.RawEvent) {
+func (b *eventBuf) send(raw backend.RawEvent) {
 	b.mu.Lock()
-	b.pending = append(b.pending, backend.Event{Window: id, Raw: raw})
+	b.pending = append(b.pending, raw)
 	b.mu.Unlock()
 }
 
@@ -29,7 +30,7 @@ func (b *eventBuf) empty() bool {
 }
 
 // take appends the pending events to dst and empties the buffer.
-func (b *eventBuf) take(dst []backend.Event) []backend.Event {
+func (b *eventBuf) take(dst []backend.RawEvent) []backend.RawEvent {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	dst = append(dst, b.pending...)

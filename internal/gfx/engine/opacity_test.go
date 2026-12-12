@@ -41,12 +41,15 @@ func TestSetOpacityHandsTransparencyToTheHost(t *testing.T) {
 	defer e.Close()
 
 	var got []float32
-	ConfigureOpacityHost(e, &OpacityHost{OnSetTransparency: func(transparency float32) bool {
-		got = append(got, transparency)
-		return true
-	}})
+	ConfigureOpacityHost(e, &OpacityHost{
+		OnSetTransparency: func(transparency float32, applied func(bool)) {
+			got = append(got, transparency)
+			applied(true)
+		},
+	})
 	for _, opacity := range []float32{1, 0.25, 0, 2} {
 		SetOpacity(e, opacity)
+		e.Flush()
 	}
 	if want := []float32{0, 0.75, 1, 0}; !slices.Equal(got, want) {
 		t.Fatalf("host transparencies = %v, want %v", got, want)
@@ -68,13 +71,16 @@ func TestEngineOpacityZeroIsFullyTransparent(t *testing.T) {
 	e.Bind(rec, rec)
 	defer e.Close()
 
-	ConfigureOpacityHost(e, &OpacityHost{OnSetTransparency: func(float32) bool { return false }})
+	ConfigureOpacityHost(e, &OpacityHost{
+		OnSetTransparency: func(_ float32, applied func(bool)) { applied(false) },
+	})
 
 	if got := Opacity(e); got != 1 {
 		t.Fatalf("initial Opacity = %v, want 1", got)
 	}
 
 	SetOpacity(e, 0)
+	e.Flush()
 	if got := Opacity(e); got != 0 {
 		t.Fatalf("Opacity after SetOpacity(0) = %v, want 0 (fully transparent must be preserved)", got)
 	}
@@ -86,6 +92,7 @@ func TestEngineOpacityZeroIsFullyTransparent(t *testing.T) {
 	}
 
 	SetOpacity(e, -0.5)
+	e.Flush()
 	if got := Opacity(e); got != 0 {
 		t.Fatalf("Opacity after SetOpacity(-0.5) = %v, want 0", got)
 	}
@@ -94,6 +101,7 @@ func TestEngineOpacityZeroIsFullyTransparent(t *testing.T) {
 	}
 
 	SetOpacity(e, 1)
+	e.Flush()
 	if got := Opacity(e); got != 1 {
 		t.Fatalf("Opacity after SetOpacity(1) = %v, want 1", got)
 	}
@@ -115,7 +123,9 @@ func TestEngineClientOpacityLeavesCanvasColorAlone(t *testing.T) {
 	e.Bind(rec, rec)
 	defer e.Close()
 
-	ConfigureOpacityHost(e, &OpacityHost{OnSetTransparency: func(float32) bool { return false }})
+	ConfigureOpacityHost(e, &OpacityHost{
+		OnSetTransparency: func(_ float32, applied func(bool)) { applied(false) },
+	})
 
 	baseColor := canvasColor(e.Theme().Scheme)
 	if got := e.painter.CanvasColor(); got != baseColor {
@@ -124,6 +134,7 @@ func TestEngineClientOpacityLeavesCanvasColorAlone(t *testing.T) {
 
 	SetOpacity(e, 0.5)
 	SetOpacity(e, 0.5)
+	e.Flush()
 	if got := e.painter.CanvasColor(); got != baseColor {
 		t.Fatalf("canvas after SetOpacity(0.5) = %+v, want %+v (the root layer fades it)", got, baseColor)
 	}
@@ -151,14 +162,15 @@ func TestEngineTransparentBackdropKeepsCanvasAcrossThemeAndBackdrop(t *testing.T
 	e.Bind(rec, rec)
 	defer e.Close()
 
-	host := &stubBackdropHost{supported: true}
+	host := &stubBackdropHost{eng: e, supported: true}
 	ConfigureBackdropHost(e, host)
 
 	if got := e.painter.CanvasColor(); got.A != 1 {
 		t.Fatalf("opaque canvas = %+v, want the opaque theme color", got)
 	}
-	if !e.SetBackdrop(theme.BackdropTransparent) {
-		t.Fatal("SetBackdrop(BackdropTransparent) returned false")
+	e.SetBackdrop(theme.BackdropTransparent)
+	if !e.BackdropActive() {
+		t.Fatal("no backdrop active after SetBackdrop(BackdropTransparent)")
 	}
 	if got := e.EffectiveBackdrop(); got != theme.BackdropTransparent {
 		t.Fatalf("effective backdrop = %v, want transparent", got)
@@ -176,14 +188,16 @@ func TestEngineTransparentBackdropKeepsCanvasAcrossThemeAndBackdrop(t *testing.T
 		t.Fatalf("canvas after switching to dark = %+v, want still transparent", got)
 	}
 
-	if !e.SetBackdrop(theme.BackdropWindow) {
-		t.Fatal("SetBackdrop(BackdropWindow) returned false")
+	e.SetBackdrop(theme.BackdropWindow)
+	if !e.BackdropActive() {
+		t.Fatal("no backdrop active after SetBackdrop(BackdropWindow)")
 	}
 	if got := e.painter.CanvasColor(); got != (backend.Color{}) {
 		t.Fatalf("canvas under BackdropWindow = %+v, want transparent", got)
 	}
-	if e.SetBackdrop(theme.BackdropOpaque) {
-		t.Fatal("SetBackdrop(BackdropOpaque) returned true")
+	e.SetBackdrop(theme.BackdropOpaque)
+	if e.BackdropActive() {
+		t.Fatal("a backdrop is still active after SetBackdrop(BackdropOpaque)")
 	}
 	want := canvasColor(theme.SchemeDark)
 	if got := e.painter.CanvasColor(); got != want {

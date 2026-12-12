@@ -86,14 +86,17 @@ func TestPollWithZeroUntilDoesNotWait(t *testing.T) {
 
 func TestPollReturnsQueuedEventsAtOnce(t *testing.T) {
 	a := newPollApp(t)
-	a.events.send(7, &backend.RawFocusInEvent{})
+	a.events.send(&backend.RawQuitRequestEvent{})
 	start := time.Now()
 	got := a.PollEvents(time.Now().Add(time.Hour), nil)
 	if took := time.Since(start); took > pollSlack {
 		t.Errorf("PollEvents with queued events took %v", took)
 	}
-	if len(got) != 1 || got[0].Window != 7 {
-		t.Errorf("PollEvents = %+v, want the queued event of window 7", got)
+	if len(got) != 1 {
+		t.Fatalf("PollEvents = %+v, want the queued quit request", got)
+	}
+	if _, ok := got[0].(*backend.RawQuitRequestEvent); !ok {
+		t.Errorf("PollEvents returned %T, want a quit request", got[0])
 	}
 }
 
@@ -104,13 +107,13 @@ func TestWakeAndPollAfterCloseDoNothing(t *testing.T) {
 	if a.waker.Pending() {
 		t.Error("Wake after Close recorded a pending wake")
 	}
-	buf := []backend.Event{{Window: 1}}
+	buf := []backend.RawEvent{&backend.RawDisplayLostEvent{}}
 	start := time.Now()
 	got := a.PollEvents(time.Now().Add(time.Hour), buf)
 	if took := time.Since(start); took > pollSlack {
 		t.Errorf("PollEvents after Close took %v, want an immediate return", took)
 	}
-	if len(got) != 1 || got[0].Window != 1 {
+	if len(got) != 1 || got[0] != buf[0] {
 		t.Errorf("PollEvents after Close = %+v, want the buffer back", got)
 	}
 }

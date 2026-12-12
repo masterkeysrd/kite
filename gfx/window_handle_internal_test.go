@@ -16,7 +16,6 @@ import (
 type controlsTestWindow struct {
 	closed      atomic.Bool
 	closedCalls int
-	wakeCh      chan struct{}
 }
 
 var (
@@ -33,7 +32,7 @@ func (w *controlsTestWindow) Display() (backend.DisplayInfo, bool) {
 func (w *controlsTestWindow) HasOverlayControls() bool { return false }
 
 func newControlsTestWindow() *controlsTestWindow {
-	return &controlsTestWindow{wakeCh: make(chan struct{}, 16)}
+	return &controlsTestWindow{}
 }
 
 func (w *controlsTestWindow) Size() (float32, float32, float32) {
@@ -46,16 +45,9 @@ func (w *controlsTestWindow) SetCursor(backend.Cursor)    {}
 func (w *controlsTestWindow) ColorScheme() event.ColorScheme {
 	return event.ColorSchemeLight
 }
-func (w *controlsTestWindow) Wake() {
-	select {
-	case w.wakeCh <- struct{}{}:
-	default:
-	}
-}
 func (w *controlsTestWindow) Close() {
 	w.closed.Store(true)
 	w.closedCalls++
-	w.Wake()
 }
 func (w *controlsTestWindow) Show()                          {}
 func (w *controlsTestWindow) Hide()                          {}
@@ -68,8 +60,9 @@ func (w *controlsTestWindow) SafeInset() geom.Edges          { return geom.Edges
 
 // TestWireWindowControlsTargetsHonorsCloseRequest verifies the caption close
 // button path routes through the window's close-request handler: when the
-// handler returns false (e.g. CloseHide) the window is never closed, and
-// when it returns true the window closes.
+// handler returns false (e.g. CloseHide) the document is never closed, and
+// when it returns true the document closes, which makes the window's host loop
+// close the native window.
 func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -89,15 +82,18 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 
 			win := newControlsTestWindow()
 			eng := engine.New(engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
-			wireWindowControlsTargets(win, eng, onCloseReq, func() {})
+			wireWindowControlsTargets(win, eng, onCloseReq, func() {}, runInline)
 
 			engine.CloseWindow(eng)
 
 			if reqCalls != tc.wantReqCalls {
 				t.Fatalf("close-request calls = %d, want %d", reqCalls, tc.wantReqCalls)
 			}
-			if got := win.closedCalls > 0; got != tc.wantClosed {
-				t.Fatalf("window closed = %v, want %v", got, tc.wantClosed)
+			if got := eng.IsClosed(); got != tc.wantClosed {
+				t.Fatalf("document closed = %v, want %v", got, tc.wantClosed)
+			}
+			if win.closedCalls != 0 {
+				t.Fatalf("the control closed the native window itself %d times", win.closedCalls)
 			}
 
 			clearWindowControlsTargets(eng)
@@ -115,11 +111,11 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 func TestWireWindowControlsTargetsNilCloseRequestAlwaysCloses(t *testing.T) {
 	win := newControlsTestWindow()
 	eng := engine.New(engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
-	wireWindowControlsTargets(win, eng, nil, func() {})
+	wireWindowControlsTargets(win, eng, nil, func() {}, runInline)
 
 	engine.CloseWindow(eng)
-	if win.closedCalls != 1 {
-		t.Fatalf("closedCalls = %d, want 1", win.closedCalls)
+	if !eng.IsClosed() {
+		t.Fatal("the document stayed open")
 	}
 
 	clearWindowControlsTargets(eng)

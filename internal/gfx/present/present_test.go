@@ -1,39 +1,135 @@
 package present
 
 import (
+	"errors"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
+const waitLimit = 5 * time.Second
+
+// sizedWindow reports a window size and counts how often it was asked.
 type sizedWindow struct {
 	backend.Window
 	width, height, scale float32
 	contentW             float32
+	sizeCalls            atomic.Int32
 }
 
-func (w *sizedWindow) Size() (float32, float32, float32) { return w.width, w.height, w.scale }
-func (w *sizedWindow) SetContentSize(width, _ float32)   { w.contentW = width }
-func (w *sizedWindow) SetSizeLimits(_, _, _, _ float32)  {}
-func (w *sizedWindow) SetResizable(bool)                 {}
+func (w *sizedWindow) Size() (float32, float32, float32) {
+	w.sizeCalls.Add(1)
+	return w.width, w.height, w.scale
+}
+func (w *sizedWindow) SetContentSize(width, _ float32)  { w.contentW = width }
+func (w *sizedWindow) SetSizeLimits(_, _, _, _ float32) {}
+func (w *sizedWindow) SetResizable(bool)                {}
 
 type wrappedWindow struct {
 	*sizedWindow
 	*Swapchain
+	done    chan uint64
+	exposes atomic.Int32
+}
+
+func newHidden(r *Renderer, pw *sizedWindow) *wrappedWindow {
+	w := &wrappedWindow{sizedWindow: pw, Swapchain: r.NewSwapchain(), done: make(chan uint64, 64)}
+	w.Attach(w, func(raw backend.RawEvent) {
+		switch ev := raw.(type) {
+		case *backend.RawFrameEvent:
+			w.done <- ev.Done
+		case *backend.RawExposeEvent:
+			w.exposes.Add(1)
+		}
+	})
+	return w
 }
 
 func newWrapped(r *Renderer, pw *sizedWindow) *wrappedWindow {
-	w := &wrappedWindow{sizedWindow: pw, Swapchain: r.NewSwapchain()}
-	w.Attach(w, nil)
+	w := newHidden(r, pw)
+	w.SetShown(true)
+	w.exposes.Store(0)
 	return w
+}
+
+// frame records one frame of the given logical size and waits until the
+// renderer reports it done.
+func (w *wrappedWindow) frame(t *testing.T, width, height, scale float32) {
+	t.Helper()
+	if !w.begin(t, width, height, scale) {
+		return
+	}
+	if err := w.EndFrame(); err != nil {
+		t.Fatalf("EndFrame: %v", err)
+	}
+	w.wait(t)
+}
+
+func (w *wrappedWindow) begin(t *testing.T, width, height, scale float32) bool {
+	t.Helper()
+	surf := w.BeginFrame()
+	if surf == nil {
+		t.Fatal("BeginFrame = nil")
+		return false
+	}
+	surf.(*backend.DisplayList).SetViewport(geom.Size{Width: width, Height: height}, scale)
+	return true
+}
+
+func (w *wrappedWindow) wait(t *testing.T) uint64 {
+	t.Helper()
+	select {
+	case n := <-w.done:
+		return n
+	case <-time.After(waitLimit):
+		t.Fatal("timed out waiting for a frame to finish")
+		return 0
+	}
 }
 
 func newTestRenderer(rec *gputest.Recorder) *Renderer {
 	r := NewRenderer()
 	r.Bind(rec, func(backend.Window) (gpu.Surface, error) { return rec, nil })
+	return r
+}
+
+// gateSurface is a surface whose Render waits for the test to release it.
+type gateSurface struct {
+	gpu.Surface
+	entered chan struct{}
+	gate    chan struct{}
+	err     error
+	renders atomic.Int32
+}
+
+func newGateSurface() *gateSurface {
+	return &gateSurface{
+		Surface: new(gputest.Recorder),
+		entered: make(chan struct{}, 8),
+		gate:    make(chan struct{}),
+	}
+}
+
+func (s *gateSurface) Render(list *backend.DisplayList) error {
+	s.renders.Add(1)
+	s.entered <- struct{}{}
+	<-s.gate
+	if s.err != nil {
+		return s.err
+	}
+	return s.Surface.Render(list)
+}
+
+func newGateRenderer(s *gateSurface) *Renderer {
+	r := NewRenderer()
+	r.Bind(new(gputest.Recorder), func(backend.Window) (gpu.Surface, error) { return s, nil })
 	return r
 }
 
@@ -60,25 +156,20 @@ func TestWrappedWindowKeepsOptionalInterfacesAndCaps(t *testing.T) {
 
 func TestSwapchainFrameLifecycle(t *testing.T) {
 	rec := new(gputest.Recorder)
-	pw := &sizedWindow{width: 100, height: 50, scale: 2}
-	w := newWrapped(newTestRenderer(rec), pw)
+	w := newWrapped(newTestRenderer(rec), &sizedWindow{})
 
-	if rec.FrameCount() != 0 || len(rec.Resizes()) != 0 {
-		t.Fatal("swapchain was created before the first frame")
-	}
 	first := w.BeginFrame()
 	if first == nil {
 		t.Fatal("first BeginFrame = nil")
 	}
-	if size, scale := first.Viewport(); size.Width != 100 || size.Height != 50 || scale != 2 {
-		t.Errorf("viewport = %v @%v, want 100x50 @2", size, scale)
-	}
 	if w.BeginFrame() != nil {
 		t.Error("BeginFrame while a frame is open must return nil")
 	}
+	first.(*backend.DisplayList).SetViewport(geom.Size{Width: 100, Height: 50}, 2)
 	if err := w.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
+	w.wait(t)
 	if got := rec.Resizes(); len(got) != 1 || got[0].WidthPx != 200 || got[0].HeightPx != 100 {
 		t.Errorf("resizes after first frame = %+v, want one 200x100", got)
 	}
@@ -86,26 +177,60 @@ func TestSwapchainFrameLifecycle(t *testing.T) {
 		t.Errorf("frames = %d, want 1", rec.FrameCount())
 	}
 
-	second := w.BeginFrame()
-	if second == nil || second == first {
-		t.Fatalf("second BeginFrame = %v, want a different pooled surface", second)
-	}
-	if err := w.EndFrame(); err != nil {
-		t.Fatal(err)
-	}
+	w.frame(t, 100, 50, 2)
 	if got := len(rec.Resizes()); got != 1 {
 		t.Errorf("resizes after unchanged frame = %d, want 1", got)
 	}
 
-	pw.width = 120
-	if w.BeginFrame() == nil {
-		t.Fatal("BeginFrame after resize = nil")
-	}
-	if err := w.EndFrame(); err != nil {
-		t.Fatal(err)
-	}
+	w.frame(t, 120, 50, 2)
 	if got := rec.Resizes(); len(got) != 2 || got[1].WidthPx != 240 {
-		t.Errorf("resizes after window resize = %+v, want a second 240px wide", got)
+		t.Errorf("resizes after host resize = %+v, want a second 240px wide", got)
+	}
+}
+
+func TestSwapchainFrameSizeComesFromTheHost(t *testing.T) {
+	tests := []struct {
+		name         string
+		window       [3]float32
+		host         [3]float32
+		wantW, wantH int
+	}{
+		{"host smaller than window", [3]float32{999, 999, 1}, [3]float32{100, 50, 2}, 200, 100},
+		{"host larger than window", [3]float32{10, 10, 1}, [3]float32{300, 200, 1}, 300, 200},
+		{"window scale ignored", [3]float32{100, 50, 4}, [3]float32{100, 50, 1}, 100, 50},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := new(gputest.Recorder)
+			pw := &sizedWindow{width: tc.window[0], height: tc.window[1], scale: tc.window[2]}
+			w := newWrapped(newTestRenderer(rec), pw)
+
+			surf := w.BeginFrame().(*backend.DisplayList)
+			if size, _ := surf.Viewport(); size != (geom.Size{}) {
+				t.Errorf("viewport before the host set it = %v, want unset", size)
+			}
+			surf.SetViewport(geom.Size{Width: tc.host[0], Height: tc.host[1]}, tc.host[2])
+			if err := w.EndFrame(); err != nil {
+				t.Fatal(err)
+			}
+			w.wait(t)
+
+			got := rec.Resizes()
+			if len(got) != 1 || got[0].WidthPx != tc.wantW || got[0].HeightPx != tc.wantH {
+				t.Errorf("resizes = %+v, want one %dx%d", got, tc.wantW, tc.wantH)
+			}
+			last, ok := rec.LastList()
+			if !ok {
+				t.Fatal("no frame rendered")
+			}
+			if size, scale := last.Viewport(); size.Width != tc.host[0] ||
+				size.Height != tc.host[1] || scale != tc.host[2] {
+				t.Errorf("rendered viewport = %v @%v, want the host's %v", size, scale, tc.host)
+			}
+			if n := pw.sizeCalls.Load(); n != 0 {
+				t.Errorf("window Size called %d times, want 0", n)
+			}
+		})
 	}
 }
 
@@ -120,21 +245,16 @@ func TestSwapchainNumbersFramesAndReportsDone(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := new(gputest.Recorder)
-			w := newWrapped(newTestRenderer(rec), &sizedWindow{width: 10, height: 10, scale: 1})
+			w := newWrapped(newTestRenderer(new(gputest.Recorder)), &sizedWindow{})
 			var done []uint64
-			w.Attach(w, func(raw backend.RawEvent) {
-				if r, ok := raw.(*backend.RawFrameEvent); ok {
-					done = append(done, r.Done)
-				}
-			})
-			for i := 1; i <= tc.frames; i++ {
-				if w.BeginFrame() == nil {
-					t.Fatalf("BeginFrame %d = nil", i)
+			for range tc.frames {
+				if !w.begin(t, 10, 10, 1) {
+					return
 				}
 				if err := w.EndFrame(); err != nil {
-					t.Fatalf("EndFrame %d: %v", i, err)
+					t.Fatal(err)
 				}
+				done = append(done, w.wait(t))
 			}
 			if !slices.Equal(done, tc.wantDone) {
 				t.Fatalf("done = %v, want %v", done, tc.wantDone)
@@ -144,27 +264,153 @@ func TestSwapchainNumbersFramesAndReportsDone(t *testing.T) {
 }
 
 func TestSwapchainEndFrameWithoutBeginFrame(t *testing.T) {
-	w := newWrapped(newTestRenderer(new(gputest.Recorder)), &sizedWindow{scale: 1})
+	w := newWrapped(newTestRenderer(new(gputest.Recorder)), &sizedWindow{})
 	if err := w.EndFrame(); err == nil {
 		t.Error("EndFrame without BeginFrame = nil, want an error")
 	}
 }
 
-func TestSwapchainCloseFreesSurface(t *testing.T) {
-	rec := new(gputest.Recorder)
-	w := newWrapped(newTestRenderer(rec), &sizedWindow{width: 10, height: 10, scale: 1})
+func TestSwapchainOneFrameInTheRendererOneBeingRecorded(t *testing.T) {
+	s := newGateSurface()
+	w := newWrapped(newGateRenderer(s), &sizedWindow{})
+
+	w.begin(t, 10, 10, 1)
+	if err := w.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	<-s.entered
+	w.begin(t, 10, 10, 1)
+	if err := w.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	if w.BeginFrame() != nil {
+		t.Error("BeginFrame with every pooled list in use must return nil")
+	}
+
+	s.gate <- struct{}{}
+	if got := w.wait(t); got != 1 {
+		t.Fatalf("first done = %d, want 1", got)
+	}
 	if w.BeginFrame() == nil {
-		t.Fatal("BeginFrame = nil")
+		t.Error("BeginFrame after a frame finished = nil, want a free list")
 	}
 	if err := w.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
+	close(s.gate)
+	w.Release()
+}
+
+func TestSwapchainReportsRendererErrorsOnce(t *testing.T) {
+	boom := errors.New("render failed")
+	s := newGateSurface()
+	s.err = boom
+	close(s.gate)
+	w := newWrapped(newGateRenderer(s), &sizedWindow{})
+
+	w.begin(t, 10, 10, 1)
+	if err := w.EndFrame(); err != nil {
+		t.Fatalf("EndFrame of the failing frame = %v, want nil", err)
+	}
+	w.wait(t)
+
+	w.begin(t, 10, 10, 1)
+	if err := w.EndFrame(); !errors.Is(err, boom) {
+		t.Fatalf("EndFrame after the failure = %v, want %v", err, boom)
+	}
+	w.wait(t)
+	s.err = nil
+	w.begin(t, 10, 10, 1)
+	if err := w.EndFrame(); !errors.Is(err, boom) {
+		t.Fatalf("the second failing frame = %v, want %v", err, boom)
+	}
+	w.wait(t)
+	w.begin(t, 10, 10, 1)
+	if err := w.EndFrame(); err != nil {
+		t.Fatalf("EndFrame after the error was reported = %v, want nil", err)
+	}
+	w.wait(t)
+}
+
+func TestSwapchainCloseWaitsForTheFrameInFlight(t *testing.T) {
+	rec := new(gputest.Recorder)
+	s := newGateSurface()
+	s.Surface = rec
+	w := newWrapped(newGateRenderer(s), &sizedWindow{})
+
+	w.begin(t, 10, 10, 1)
+	if err := w.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	<-s.entered
+
+	released := make(chan struct{})
+	go func() {
+		w.Release()
+		close(released)
+	}()
+	select {
+	case <-released:
+		t.Fatal("Release returned while a frame was still rendering")
+	case <-time.After(50 * time.Millisecond):
+	}
+	s.gate <- struct{}{}
+	select {
+	case <-released:
+	case <-time.After(waitLimit):
+		t.Fatal("Release did not return after the frame finished")
+	}
+	if !rec.Closed() {
+		t.Error("Release did not close the surface")
+	}
+	if rec.FrameCount() != 1 {
+		t.Errorf("frames = %d, want the frame in flight drawn", rec.FrameCount())
+	}
+	if w.BeginFrame() != nil {
+		t.Error("BeginFrame after Release must return nil")
+	}
+	if err := w.EndFrame(); err == nil {
+		t.Error("EndFrame after Release = nil, want an error")
+	}
+}
+
+func TestSwapchainCloseFreesSurface(t *testing.T) {
+	rec := new(gputest.Recorder)
+	w := newWrapped(newTestRenderer(rec), &sizedWindow{})
+	w.frame(t, 10, 10, 1)
+	w.Release()
 	w.Release()
 	if !rec.Closed() {
 		t.Error("Release did not close the surface")
 	}
-	if w.BeginFrame() != nil {
-		t.Error("BeginFrame after Release must return nil")
+}
+
+func TestSwapchainPresentedRunsAfterRenderBeforeDone(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantCalled bool
+	}{
+		{"successful frame", nil, true},
+		{"failed frame", errors.New("render failed"), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newGateSurface()
+			s.err = tc.err
+			close(s.gate)
+			w := newWrapped(newGateRenderer(s), &sizedWindow{})
+			var called atomic.Bool
+			w.OnPresented(func() { called.Store(true) })
+			w.begin(t, 10, 10, 1)
+			if err := w.EndFrame(); err != nil {
+				t.Fatal(err)
+			}
+			w.wait(t)
+			if got := called.Load(); got != tc.wantCalled {
+				t.Errorf("presented called = %v, want %v", got, tc.wantCalled)
+			}
+		})
 	}
 }
 
@@ -178,18 +424,444 @@ func TestRendererQueuesUploadsUntilFirstSwapchain(t *testing.T) {
 		t.Fatal(err)
 	}
 	uploads[0].Pixels[0] = 9
-	if len(rec.Uploads()) != 0 {
-		t.Fatal("upload reached the driver before the first swapchain")
-	}
-	w := newWrapped(r, &sizedWindow{width: 4, height: 4, scale: 1})
-	if w.BeginFrame() == nil {
-		t.Fatal("BeginFrame = nil")
-	}
-	if err := w.EndFrame(); err != nil {
-		t.Fatal(err)
-	}
+	w := newWrapped(r, &sizedWindow{})
+	w.frame(t, 4, 4, 1)
 	got := rec.Uploads()
 	if len(got) != 1 || got[0].Pixels[0] != 1 {
 		t.Errorf("driver uploads = %+v, want the queued copy with pixel 1", got)
+	}
+}
+
+func TestRendererUploadWaitsForTheFrameInFlight(t *testing.T) {
+	s := newGateSurface()
+	rec := new(gputest.Recorder)
+	r := NewRenderer()
+	r.Bind(rec, func(backend.Window) (gpu.Surface, error) { return s, nil })
+	w := newWrapped(r, &sizedWindow{})
+
+	w.begin(t, 10, 10, 1)
+	if err := w.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	<-s.entered
+
+	blocked := make(chan error, 2)
+	w.begin(t, 10, 10, 1)
+	go func() {
+		blocked <- r.UploadTextures([]backend.TextureUpload{
+			{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{1}},
+		})
+		blocked <- w.EndFrame()
+	}()
+	for range 2 {
+		select {
+		case err := <-blocked:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(waitLimit):
+			t.Fatal("UploadTextures or EndFrame blocked while the GPU goroutine was busy")
+		}
+	}
+	if got := len(rec.Uploads()); got != 0 {
+		t.Fatalf("upload reached the driver during a render: %d", got)
+	}
+	close(s.gate)
+	w.wait(t)
+	w.wait(t)
+	if got := len(rec.Uploads()); got != 1 {
+		t.Errorf("driver uploads = %d, want 1", got)
+	}
+}
+
+type orderDriver struct {
+	mu  sync.Mutex
+	log []string
+}
+
+func (d *orderDriver) add(s string) {
+	d.mu.Lock()
+	d.log = append(d.log, s)
+	d.mu.Unlock()
+}
+
+func (d *orderDriver) UploadAtlas([]backend.TextureUpload) error { d.add("upload"); return nil }
+func (d *orderDriver) Close() error                              { d.add("driver.close"); return nil }
+
+type orderSurface struct {
+	d    *orderDriver
+	name string
+}
+
+func (s orderSurface) Resize(int, int, float32) error { return nil }
+func (s orderSurface) Render(*backend.DisplayList) error {
+	s.d.add("render:" + s.name)
+	return nil
+}
+func (s orderSurface) Close() error { s.d.add("close:" + s.name); return nil }
+
+func TestRendererAppliesQueueInOrderAcrossWindows(t *testing.T) {
+	d := &orderDriver{}
+	r := NewRenderer()
+	n := 0
+	r.Bind(d, func(backend.Window) (gpu.Surface, error) {
+		n++
+		return orderSurface{d: d, name: string(rune('a' + n - 1))}, nil
+	})
+	wa := newWrapped(r, &sizedWindow{})
+	wb := newWrapped(r, &sizedWindow{})
+	up := []backend.TextureUpload{{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{1}}}
+
+	wa.frame(t, 4, 4, 1)
+	if err := r.UploadTextures(up); err != nil {
+		t.Fatal(err)
+	}
+	wb.frame(t, 4, 4, 1)
+	wa.Release()
+	wb.Release()
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	want := []string{"render:a", "upload", "render:b", "close:a", "close:b", "driver.close"}
+	if !slices.Equal(d.log, want) {
+		t.Fatalf("driver order = %v, want %v", d.log, want)
+	}
+}
+
+func TestRendererSharesTheDriverAcrossWindowsUnderRace(t *testing.T) {
+	rec := new(gputest.Recorder)
+	r := newTestRenderer(rec)
+	const windows, frames = 4, 20
+	var wg sync.WaitGroup
+	for range windows {
+		w := newWrapped(r, &sizedWindow{})
+		wg.Go(func() {
+			for range frames {
+				surf := w.BeginFrame()
+				if surf == nil {
+					t.Error("BeginFrame = nil")
+					return
+				}
+				surf.(*backend.DisplayList).SetViewport(geom.Size{Width: 8, Height: 8}, 1)
+				if err := w.EndFrame(); err != nil {
+					t.Error(err)
+					return
+				}
+				select {
+				case <-w.done:
+				case <-time.After(waitLimit):
+					t.Error("timed out waiting for a frame")
+					return
+				}
+			}
+			w.Release()
+		})
+	}
+	wg.Wait()
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.FrameCount(); got != windows*frames {
+		t.Errorf("frames = %d, want %d", got, windows*frames)
+	}
+}
+
+func (w *wrappedWindow) end(t *testing.T) {
+	t.Helper()
+	if !w.begin(t, 8, 8, 1) {
+		return
+	}
+	if err := w.EndFrame(); err != nil {
+		t.Fatalf("EndFrame: %v", err)
+	}
+}
+
+func (w *wrappedWindow) settle(t *testing.T) {
+	t.Helper()
+	if !w.r.call(func() {}) {
+		t.Fatal("renderer closed")
+	}
+}
+
+func (w *wrappedWindow) pendingDone() []uint64 {
+	var got []uint64
+	for {
+		select {
+		case n := <-w.done:
+			got = append(got, n)
+		default:
+			return got
+		}
+	}
+}
+
+func TestSwapchainDropsFramesWhileTheWindowCannotTakeABuffer(t *testing.T) {
+	rec := new(gputest.Recorder)
+	w := newWrapped(newTestRenderer(rec), &sizedWindow{})
+	var presented atomic.Int32
+	w.OnPresented(func() { presented.Add(1) })
+
+	for _, tc := range []struct {
+		name       string
+		do         func()
+		wantFrames int
+		wantDone   []uint64
+	}{
+		{"not ready: the frame is dropped and reported done", func() {
+			w.SetReady(false)
+			w.end(t)
+			w.settle(t)
+		}, 0, []uint64{1}},
+		{"not ready: the next frame is dropped too", func() {
+			w.end(t)
+			w.settle(t)
+		}, 0, []uint64{2}},
+		{"ready: the next frame is drawn", func() {
+			w.SetReady(true)
+			w.end(t)
+			w.settle(t)
+		}, 1, []uint64{3}},
+		{"unmapped: the next frame is dropped", func() {
+			w.SetReady(false)
+			w.end(t)
+			w.settle(t)
+		}, 1, []uint64{4}},
+		{"remapped: the next frame is drawn", func() {
+			w.SetReady(true)
+			w.end(t)
+			w.settle(t)
+		}, 2, []uint64{5}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.do()
+			if got := rec.FrameCount(); got != tc.wantFrames {
+				t.Errorf("frames drawn = %d, want %d", got, tc.wantFrames)
+			}
+			if got := w.pendingDone(); !slices.Equal(got, tc.wantDone) {
+				t.Errorf("frames reported done = %v, want %v", got, tc.wantDone)
+			}
+		})
+	}
+	if got := presented.Load(); got != 2 {
+		t.Errorf("presented hook ran %d times, want once per drawn frame (2)", got)
+	}
+}
+
+func TestSwapchainDroppedFrameNeverTouchesTheSurface(t *testing.T) {
+	rec := new(gputest.Recorder)
+	w := newWrapped(newTestRenderer(rec), &sizedWindow{})
+	w.SetReady(false)
+	w.end(t)
+	w.settle(t)
+	if got := len(rec.Resizes()); got != 0 {
+		t.Errorf("surface resized %d times for a dropped frame, want 0", got)
+	}
+	if w.BeginFrame() == nil {
+		t.Error("BeginFrame after a dropped frame = nil, want the list back in the pool")
+	}
+}
+
+func TestSwapchainDrawsOnlyWhileShown(t *testing.T) {
+	rec := new(gputest.Recorder)
+	var opens atomic.Int32
+	r := NewRenderer()
+	r.Bind(rec, func(backend.Window) (gpu.Surface, error) {
+		opens.Add(1)
+		return rec, nil
+	})
+	w := newHidden(r, &sizedWindow{})
+
+	for _, tc := range []struct {
+		name        string
+		do          func()
+		wantFrames  int
+		wantOpens   int32
+		wantDone    []uint64
+		wantExposes int32
+	}{
+		{"before the first show: dropped, surface never opened", func() {
+			w.end(t)
+			w.settle(t)
+		}, 0, 0, []uint64{1}, 0},
+		{"shown: the next frame draws and one expose is posted", func() {
+			w.SetShown(true)
+			w.end(t)
+			w.settle(t)
+		}, 1, 1, []uint64{2}, 1},
+		{"shown again: nothing changes", func() {
+			w.SetShown(true)
+			w.end(t)
+			w.settle(t)
+		}, 2, 1, []uint64{3}, 1},
+		{"hidden: dropped", func() {
+			w.SetShown(false)
+			w.end(t)
+			w.settle(t)
+		}, 2, 1, []uint64{4}, 1},
+		{"hidden twice: still dropped", func() {
+			w.SetShown(false)
+			w.end(t)
+			w.settle(t)
+		}, 2, 1, []uint64{5}, 1},
+		{"shown again after hide: draws and posts a second expose", func() {
+			w.SetShown(true)
+			w.end(t)
+			w.settle(t)
+		}, 3, 1, []uint64{6}, 2},
+		{"shown but platform not ready: dropped, no expose", func() {
+			w.SetReady(false)
+			w.end(t)
+			w.settle(t)
+		}, 3, 1, []uint64{7}, 2},
+		{"platform ready again: draws and posts one expose", func() {
+			w.SetReady(true)
+			w.end(t)
+			w.settle(t)
+		}, 4, 1, []uint64{8}, 3},
+		{"ready while hidden: no expose until shown", func() {
+			w.SetShown(false)
+			w.SetReady(false)
+			w.SetReady(true)
+			w.end(t)
+			w.settle(t)
+		}, 4, 1, []uint64{9}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.do()
+			if got := rec.FrameCount(); got != tc.wantFrames {
+				t.Errorf("frames drawn = %d, want %d", got, tc.wantFrames)
+			}
+			if got := opens.Load(); got != tc.wantOpens {
+				t.Errorf("surfaces opened = %d, want %d", got, tc.wantOpens)
+			}
+			if got := w.pendingDone(); !slices.Equal(got, tc.wantDone) {
+				t.Errorf("frames reported done = %v, want %v", got, tc.wantDone)
+			}
+			if got := w.exposes.Load(); got != tc.wantExposes {
+				t.Errorf("expose events = %d, want %d", got, tc.wantExposes)
+			}
+		})
+	}
+}
+
+type recordingInbox struct {
+	mu     sync.Mutex
+	posted []backend.RawEvent
+}
+
+func (i *recordingInbox) Post(raw backend.RawEvent) {
+	i.mu.Lock()
+	i.posted = append(i.posted, raw)
+	i.mu.Unlock()
+}
+
+func TestObserveDrivesShownFromVisibilityEvents(t *testing.T) {
+	rec := new(gputest.Recorder)
+	w := newHidden(newTestRenderer(rec), &sizedWindow{})
+	in := &recordingInbox{}
+	obs := w.Observe(in)
+
+	for _, tc := range []struct {
+		name       string
+		post       backend.RawEvent
+		wantFrames int
+		wantExpose int32
+	}{
+		{"hidden at first", &backend.RawResizeEvent{}, 0, 0},
+		{"visible event shows the window", &backend.RawVisibilityEvent{Visible: true}, 1, 1},
+		{"hidden event hides it again", &backend.RawVisibilityEvent{Visible: false}, 1, 1},
+		{"visible again redraws", &backend.RawVisibilityEvent{Visible: true}, 2, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			obs.Post(tc.post)
+			w.end(t)
+			w.settle(t)
+			if got := rec.FrameCount(); got != tc.wantFrames {
+				t.Errorf("frames drawn = %d, want %d", got, tc.wantFrames)
+			}
+			if got := w.exposes.Load(); got != tc.wantExpose {
+				t.Errorf("expose events = %d, want %d", got, tc.wantExpose)
+			}
+		})
+	}
+	if got := len(in.posted); got != 4 {
+		t.Errorf("events forwarded = %d, want all 4", got)
+	}
+}
+
+// hiddenBlockSurface stands for a driver that blocks presenting to a window
+// that is not on screen, such as a CAMetalLayer drawable wait.
+type hiddenBlockSurface struct {
+	gpu.Surface
+	hidden  atomic.Bool
+	blocked atomic.Int32
+	release chan struct{}
+}
+
+func (s *hiddenBlockSurface) Render(list *backend.DisplayList) error {
+	if s.hidden.Load() {
+		s.blocked.Add(1)
+		<-s.release
+	}
+	return s.Surface.Render(list)
+}
+
+func TestHiddenWindowNeverStallsTheGPUGoroutine(t *testing.T) {
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	popupSurf := &hiddenBlockSurface{Surface: new(gputest.Recorder), release: release}
+	popupSurf.hidden.Store(true)
+	parentSurf := &hiddenBlockSurface{Surface: new(gputest.Recorder), release: release}
+
+	var popup backend.Window
+	r := NewRenderer()
+	r.Bind(new(gputest.Recorder), func(win backend.Window) (gpu.Surface, error) {
+		if win == popup {
+			return popupSurf, nil
+		}
+		return parentSurf, nil
+	})
+	parent := newWrapped(r, &sizedWindow{})
+	hiddenPopup := newHidden(r, &sizedWindow{})
+	popup = hiddenPopup
+
+	for _, tc := range []struct {
+		name string
+		do   func()
+	}{
+		{"popup level opens: its first frame is submitted hidden", func() {
+			hiddenPopup.end(t)
+		}},
+		{"parent frame still completes", func() { parent.frame(t, 8, 8, 1) }},
+		{"another parent frame still completes", func() { parent.frame(t, 8, 8, 1) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.do()
+			if got := popupSurf.blocked.Load(); got != 0 {
+				t.Errorf("hidden window was presented to %d times, want 0", got)
+			}
+		})
+	}
+	if got := hiddenPopup.pendingDone(); !slices.Equal(got, []uint64{1}) {
+		t.Errorf("hidden popup frames reported done = %v, want [1]", got)
+	}
+}
+
+func TestRendererCloseStopsOpenSwapchains(t *testing.T) {
+	rec := new(gputest.Recorder)
+	r := newTestRenderer(rec)
+	w := newWrapped(r, &sizedWindow{})
+	w.frame(t, 10, 10, 1)
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !rec.Closed() {
+		t.Error("Renderer.Close did not close the surface")
+	}
+	if w.BeginFrame() != nil {
+		t.Error("BeginFrame after Renderer.Close must return nil")
 	}
 }

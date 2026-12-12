@@ -43,9 +43,6 @@ type App struct {
 	menuInstalled bool
 	events        eventBuf
 
-	modalMu sync.Mutex
-	modal   func([]backend.Event)
-
 	mu      sync.Mutex
 	windows []*Window
 	trays   []*appkit.StatusItem
@@ -82,13 +79,12 @@ func OpenApp(opts backend.StartOptions) (*App, error) {
 	return a, nil
 }
 
-// CreateWindow creates a hidden window; its events are returned by
-// [App.PollEvents].
-func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
+// CreateWindow creates a hidden window; its events are posted to in.
+func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Window, error) {
 	if a.closed.Load() {
 		return nil, errors.New("cocoa: app is closed")
 	}
-	w, err := openWindow(opts, a)
+	w, err := openWindow(opts, a, in)
 	if err != nil {
 		return nil, err
 	}
@@ -147,29 +143,6 @@ func (a *App) postWakeEvent() {
 	a.nativeApp.PostEvent(ev, false)
 }
 
-// SetModalDelivery sets fn to receive the pending events immediately while an
-// AppKit modal loop (live resize) keeps PollEvents from returning, so the
-// window keeps drawing. fn runs on the main thread. It is not part of the
-// [backend.Backend] contract.
-func (a *App) SetModalDelivery(fn func([]backend.Event)) {
-	a.modalMu.Lock()
-	a.modal = fn
-	a.modalMu.Unlock()
-}
-
-// deliverModal hands the pending events to the modal delivery hook, if any.
-func (a *App) deliverModal() {
-	a.modalMu.Lock()
-	fn := a.modal
-	a.modalMu.Unlock()
-	if fn == nil {
-		return
-	}
-	if evs := a.events.take(nil); len(evs) > 0 {
-		fn(evs)
-	}
-}
-
 // launch finishes the application launch once, before the first event is
 // pumped, and brings the windows that are already visible to the front.
 func (a *App) launch() {
@@ -193,8 +166,10 @@ func (a *App) launch() {
 // PollEvents waits in NSApplication's event queue until an event arrives, a
 // Wake posts the wake event or until passes (the zero until, or a past one,
 // does not wait), sends the AppKit events it gets, drains the ones already
-// queued and returns the events the callbacks translated.
-func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+// queued and returns the app events the callbacks translated. Window events
+// go to the windows' inboxes while the AppKit events are sent, live resize
+// included.
+func (a *App) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	if a.closed.Load() || !foundation.IsMainThread() {
 		return a.events.take(buf)
 	}

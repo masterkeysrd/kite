@@ -30,10 +30,11 @@ func OpenApp(opts backend.StartOptions, canvas string) (*App, error) {
 	return &App{opts: opts, canvas: canvas, events: newEventSink()}, nil
 }
 
-// PollEvents waits on an internal channel until a browser callback queues an
-// event, Wake is called or until passes, and returns the queued events. The
-// zero until never waits.
-func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+// PollEvents waits on an internal channel until an app event is queued, Wake
+// is called or until passes, and returns the queued app events. The zero until
+// never waits. Window events never pass through it; they go to the windows'
+// inboxes.
+func (a *App) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	if !until.IsZero() && a.events.idle() {
 		if wait := time.Until(until); wait > 0 {
 			timer := time.NewTimer(wait)
@@ -49,8 +50,8 @@ func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
 }
 
 // CreateWindow creates a hidden canvas window and attaches it to this App; its
-// events are returned by [App.PollEvents].
-func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
+// events are posted to in.
+func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Window, error) {
 	if a.closed.Load() {
 		return nil, errors.New("web: app is closed")
 	}
@@ -61,7 +62,7 @@ func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	if err != nil {
 		return nil, err
 	}
-	w.events = a.events
+	w.in = in
 	width, height, scale := w.Size()
 	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 

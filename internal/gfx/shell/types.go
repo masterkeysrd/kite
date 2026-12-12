@@ -175,24 +175,36 @@ type Options struct {
 }
 
 // Surface is where one menu level is shown: an OS popup window or an overlay
-// in the owner document.
+// in the owner document. The document of a surface belongs to a loop of its
+// own, which is the stack's loop for an overlay and the popup window's loop
+// for a popup; the stack never touches it, it sends messages with
+// [Surface.Async] and [Surface.Hide], and what happens there reaches the stack
+// through [Presenter.Post].
 type Surface interface {
-	// Env returns the environment elements of this surface are built in.
+	// Env returns the environment elements of this surface are built in. It
+	// must run on the surface's loop, inside [Surface.Async].
 	Env() Env
-	// ClientShadow reports that faces must draw their own shadow.
+	// ClientShadow reports that faces must draw their own shadow. It is decided
+	// before the surface exists and never changes, so any goroutine may call
+	// it.
 	ClientShadow() bool
-	// Show mounts face as the level's content and shows it. anchor is in
-	// the coordinate space of the previous level (or of the owner window for
-	// level 0).
+	// Show mounts face as the level's content, measures, positions and shows
+	// it. anchor is in the coordinate space of the previous level (or of the
+	// owner window for level 0). It must run on the surface's loop, inside
+	// [Surface.Async], and reports false when the level cannot be shown.
 	Show(face dom.Element, anchor geom.Rect, p Placement) bool
-	// Hide removes the level from view.
+	// Hide removes the level from view. It never waits and runs in order with
+	// the work queued by [Surface.Async].
 	Hide()
+	// Async queues fn on the loop that owns the surface's document and
+	// returns at once. Work queued by Async and Hide runs in order.
+	Async(fn func())
 }
 
 // TextMeasurer is implemented by surfaces that can measure text with the
-// fonts their document renders with. Levels on other surfaces size their
-// shortcut column from a built-in estimate, which can be narrower than the
-// real text.
+// fonts their document renders with. It must run on the surface's loop.
+// Surfaces that cannot measure size their shortcut column from a built-in
+// estimate, which can be narrower than the real text.
 type TextMeasurer interface {
 	// MeasureText returns the advance width of s, in logical px, at
 	// fontSize in the default font.
@@ -205,7 +217,8 @@ type Presenter interface {
 	Surface(depth int) (Surface, bool)
 	// Activate runs the callback of an activated item.
 	Activate(fn func())
-	// Post runs fn later on the surface thread.
+	// Post runs fn later on the stack's loop, the loop of the window that owns
+	// the menu. It is safe from any goroutine.
 	Post(fn func())
 	// Reveal is called after the levels above depth closed, so the surface
 	// of depth can take keyboard focus back.

@@ -87,11 +87,17 @@ func TestConfigResolution(t *testing.T) {
 
 type stubPlatform struct{}
 
-func (stubPlatform) CreateWindow(backend.WindowOptions) (backend.Window, error) {
+func (stubPlatform) CreateWindow(backend.WindowOptions, backend.Inbox) (backend.Window, error) {
 	return nil, nil
 }
-func (stubPlatform) PollEvents(_ time.Time, buf []backend.Event) []backend.Event { return buf }
-func (stubPlatform) Wake()                                                       {}
+func (stubPlatform) PollEvents(_ time.Time, buf []backend.RawEvent) []backend.RawEvent {
+	return buf
+}
+func (stubPlatform) Wake() {}
+
+type nopInbox struct{}
+
+func (nopInbox) Post(backend.RawEvent) {}
 
 type trayPlatform struct {
 	stubPlatform
@@ -132,7 +138,7 @@ func TestCreateWindowInheritsResolvedLinuxSettings(t *testing.T) {
 		},
 		app: capturePlatform{opts: &got},
 	}
-	if _, err := b.CreateWindow(backend.WindowOptions{}); err != nil {
+	if _, err := b.CreateWindow(backend.WindowOptions{}, nopInbox{}); err != nil {
 		t.Fatal(err)
 	}
 	if got.Env != env || got.Linux.DisplayBackend != backend.LinuxBackendX11 ||
@@ -144,7 +150,7 @@ func TestCreateWindowInheritsResolvedLinuxSettings(t *testing.T) {
 		DisplayBackend:    backend.LinuxBackendWayland,
 		WaylandDecoration: backend.LinuxDecorSSD,
 	}}
-	if _, err := b.CreateWindow(explicit); err != nil {
+	if _, err := b.CreateWindow(explicit, nopInbox{}); err != nil {
 		t.Fatal(err)
 	}
 	if got.Linux.DisplayBackend != backend.LinuxBackendWayland ||
@@ -156,11 +162,31 @@ func TestCreateWindowInheritsResolvedLinuxSettings(t *testing.T) {
 type capturePlatform struct {
 	stubPlatform
 	opts *backend.WindowOptions
+	in   *backend.Inbox
 }
 
-func (p capturePlatform) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+func (p capturePlatform) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	*p.opts = opts
+	if p.in != nil {
+		*p.in = in
+	}
 	return nil, nil
+}
+
+func TestCreateWindowForwardsTheInbox(t *testing.T) {
+	var opts backend.WindowOptions
+	var got backend.Inbox
+	b := &Backend{app: capturePlatform{opts: &opts, in: &got}}
+	want := nopInbox{}
+	if _, err := b.CreateWindow(backend.WindowOptions{}, want); err != nil {
+		t.Fatal(err)
+	}
+	if got != backend.Inbox(want) {
+		t.Errorf("platform got inbox %v, want %v", got, want)
+	}
 }
 
 func TestOperationsBeforeStartFailCleanly(t *testing.T) {
@@ -174,7 +200,7 @@ func TestOperationsBeforeStartFailCleanly(t *testing.T) {
 	}{
 		{"UploadTextures", func() error { return b.UploadTextures(nil) }},
 		{"CreateWindow", func() error {
-			_, err := b.CreateWindow(backend.WindowOptions{})
+			_, err := b.CreateWindow(backend.WindowOptions{}, nopInbox{})
 			return err
 		}},
 		{"AddTray", func() error {
@@ -193,8 +219,7 @@ func TestOperationsBeforeStartFailCleanly(t *testing.T) {
 		t.Error("an unstarted backend reports a tray")
 	}
 	b.Wake()
-	b.SetModalDelivery(func([]backend.Event) {})
-	buf := []backend.Event{{Window: 1}}
+	buf := []backend.RawEvent{&backend.RawQuitRequestEvent{}}
 	if got := b.PollEvents(time.Now().Add(time.Hour), buf); len(got) != 1 {
 		t.Errorf("PollEvents before Start returned %d events, want the buffer back", len(got))
 	}

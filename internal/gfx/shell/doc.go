@@ -7,6 +7,13 @@
 // every level and row. Context menus use it today; menu bars and menu buttons
 // will share it.
 //
+// A stack runs on the loop of the window that owns the menu and never waits
+// for another loop. It reaches every [Surface] the same way, with messages
+// queued through [Surface.Async]: build and show a level, update a row, report
+// a row's rectangle. The level does the work on its own loop and answers
+// through [Presenter.Post]; the stack ignores answers from levels it already
+// closed.
+//
 // A [Presenter] provides the surfaces a stack draws on. [Overlay] shows levels
 // as overlays of the owner document; package popup (shell/popup) supplies a
 // presenter that shows each level in an OS popup window. It lives in its own

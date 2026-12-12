@@ -41,13 +41,10 @@ type App struct {
 	running atomic.Bool
 	quit    atomic.Bool
 	pAppMu  sync.Mutex
-	pApp    backend.Backend
 	poller  eventPoller
-	popup   *popupmenu.Host
 	runErr  error
 
 	evMu          sync.Mutex
-	routes        []*windowRoute
 	openWins      map[backend.WindowID]struct{}
 	trayCount     int
 	traySupported atomic.Bool
@@ -57,16 +54,8 @@ type App struct {
 	scheduled []func()
 	afterPoll []func()
 
-	stepping  []*windowRoute
-	wantFrame bool
-	lastStep  time.Time
-}
-
-// popupHost returns the popup menu host of the running app, or nil.
-func (a *App) popupHost() *popupmenu.Host {
-	a.pAppMu.Lock()
-	defer a.pAppMu.Unlock()
-	return a.popup
+	hostsMu sync.Mutex
+	hosts   []*hostLoop
 }
 
 // sharedFonts returns the single FontRegistry shared by all windows, panels,
@@ -103,40 +92,62 @@ func (a *App) sharedAtlas() *gpu.Atlas {
 	return a.atlas
 }
 
-// popupServices gives the popup menu host access to the shared resources of
-// the app that owns it.
-type popupServices struct{ app *App }
-
-var _ popupmenu.Services = popupServices{}
-
-func (s popupServices) Traits() backend.Traits { return s.app.traits() }
-
-func (s popupServices) Fonts() *FontRegistry { return s.app.sharedFonts() }
-
-func (s popupServices) Atlas() *gpu.Atlas { return s.app.sharedAtlas() }
-
-func (s popupServices) Textures() engine.Uploader {
-	s.app.pAppMu.Lock()
-	defer s.app.pAppMu.Unlock()
-	if s.app.pApp == nil {
-		return nil
+// popupParent describes surface s to its popup host: what the host builds
+// popup engines from, and the two calls it makes to the app thread.
+func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
+	return popupmenu.Parent{
+		Engine: s.eng,
+		Window: win,
+		Traits: a.traits(),
+		Fonts:  a.sharedFonts(),
+		Atlas:  a.sharedAtlas(),
+		Main:   a.schedule,
+		Open:   a.openPopupWindow,
 	}
-	return s.app.pApp
 }
 
-func (s popupServices) SyncTheme(win backend.Window, eng *Engine) {
-	syncWindowTheme(win, eng)
+// openPopupWindow starts the host loop of a popup window and creates its
+// native window on the app thread, the way every window opens, without
+// waiting for the app thread. The engine binds to the window, and takes its
+// theme from it, on its own loop once the window exists.
+func (a *App) openPopupWindow(req popupmenu.OpenRequest) popupmenu.HostLoop {
+	eng := req.Engine
+	loop := newHostLoop(hostLoopConfig{
+		handle:    req.Handle,
+		step:      req.Frame,
+		wanted:    eng.FrameRequested,
+		presented: func() uint64 { return engine.PresentCount(eng) },
+		closed:    eng.IsClosed,
+	})
+	eng.SetWaker(loop.Wake)
+	loop.Start()
+	a.schedule(func() {
+		opts := req.Options
+		if req.ParentWindow != nil {
+			if opts.Parent = req.ParentWindow(); opts.Parent == nil {
+				req.Ready(nil, errors.New("gfx: popup has no parent window"))
+				return
+			}
+		}
+		win, err := a.be.CreateWindow(opts, loop.Inbox())
+		if err != nil {
+			req.Ready(nil, err)
+			return
+		}
+		caps := backend.CapsOf(win)
+		_, _, scale := win.Size()
+		themeState := readWindowTheme(win)
+		eng.PostMacro(func() {
+			eng.Bind(a.be, win)
+			eng.SetCaps(caps)
+			w, h, _ := engine.ViewportSize(eng)
+			eng.Resize(w, h, scale)
+			themeState.bind(eng, a.schedule)
+		})
+		req.Ready(win, nil)
+	})
+	return loop
 }
-
-func (s popupServices) Handle(
-	id backend.WindowID,
-	events func(backend.RawEvent),
-	frame func() bool,
-) {
-	s.app.handle(id, events, frame)
-}
-
-func (s popupServices) Forget(id backend.WindowID) { s.app.forget(id) }
 
 // ResolvedConfig returns the app-level configuration after merging the
 // explicit [AppConfig] fields, the KITE_* environment variables and
@@ -331,19 +342,6 @@ func (a *App) Run(ctx context.Context) error {
 		return err
 	}
 
-	if s, ok := pApp.(interface{ SetModalDelivery(func([]backend.Event)) }); ok {
-		s.SetModalDelivery(a.deliverModal)
-	}
-	a.pAppMu.Lock()
-	a.pApp = pApp
-	a.popup = popupmenu.New(popupServices{a}, pApp)
-	a.pAppMu.Unlock()
-	defer func() {
-		a.pAppMu.Lock()
-		a.pApp = nil
-		a.popup = nil
-		a.pAppMu.Unlock()
-	}()
 	defer func() { _ = closeBackend() }()
 
 	a.mu.Lock()
@@ -356,30 +354,17 @@ func (a *App) Run(ctx context.Context) error {
 	var openedWins []backend.Window
 
 	cleanupAll = func() {
-		a.pAppMu.Lock()
-		popup := a.popup
-		a.pAppMu.Unlock()
-		if popup != nil {
-			popup.Cleanup()
-		}
+		a.stopHosts()
+		a.runScheduled()
 		for _, h := range windows {
-			h.eng.SetWaker(nil)
-			engine.ConfigureThemeHost(h.eng, nil)
-			engine.ConfigureBackdropHost(h.eng, nil)
-			clearWindowMenuTargets(h.eng)
-			clearWindowControlsTargets(h.eng)
-			clearWindowOpacityTarget(h.eng)
-			h.eng.Close()
+			h.menus().Cleanup()
+			a.detachEngine(h.eng)
 		}
 		for _, p := range panels {
-			p.eng.SetWaker(nil)
-			engine.ConfigureThemeHost(p.eng, nil)
-			engine.ConfigureBackdropHost(p.eng, nil)
-			clearWindowMenuTargets(p.eng)
-			clearWindowControlsTargets(p.eng)
-			clearWindowOpacityTarget(p.eng)
-			p.eng.Close()
+			p.menus().Cleanup()
+			a.detachEngine(p.eng)
 		}
+		a.runScheduled()
 		for _, w := range openedWins {
 			w.Close()
 		}
@@ -422,11 +407,12 @@ func (a *App) Run(ctx context.Context) error {
 				if !explicit {
 					ph.lastBlurHide = time.Now()
 				}
-				w := ph.win
 				ph.mu.Unlock()
-				if w != nil && w.Visible() {
-					w.Hide()
-				}
+				ph.native(func(w backend.Window) {
+					if w.Visible() {
+						w.Hide()
+					}
+				})
 			}
 		})
 		if pt, ok := win.(backend.Anchorer); ok {
@@ -472,35 +458,72 @@ func (a *App) openSurfaceWindow(
 	if err := a.res.CheckWindow(winOpts); err != nil {
 		return nil, err
 	}
-	win, err := pApp.CreateWindow(winOpts)
+	events := &windowEvents{app: a, s: s, eng: eng, onClose: onCloseReq, main: a.schedule}
+	loop := newHostLoop(hostLoopConfig{
+		handle:    events.handle,
+		step:      events.frame,
+		wanted:    eng.FrameRequested,
+		presented: func() uint64 { return engine.PresentCount(eng) },
+		closed:    eng.IsClosed,
+	})
+	events.loop = loop
+	win, err := pApp.CreateWindow(winOpts, loop.Inbox())
 	if err != nil {
 		return nil, err
 	}
-	events := &windowEvents{app: a, s: s, eng: eng, win: win, onClose: onCloseReq}
+	events.win, events.id = win, win.ID()
 	events.ime, _ = win.(backend.IMECaretSetter)
-	a.handle(win.ID(), events.handle, events.frame)
-	a.trackWindow(win.ID())
+	a.trackWindow(events.id)
 	s.setWindow(win)
 
 	eng.Bind(pApp, win)
 
 	w, ht, scale := win.Size()
-	eng.SetWaker(win.Wake)
-	syncWindowTheme(win, eng)
-	wireWindowOpacityTarget(win, eng)
+	eng.SetWaker(loop.Wake)
+	syncWindowTheme(win, eng, a.schedule)
+	wireWindowOpacityTarget(win, eng, a.schedule)
 	eng.Resize(w, ht, scale)
-	a.wireSurfaceMenuTargets(win, eng, s.menuWiring())
+	s.popups.Store(popupmenu.New(a.popupParent(s, win)))
+	a.wireSurfaceMenuTargets(s, win, eng)
 	a.warnSurfaceFallbacks(s)
 	a.warnContextMenuFallback(s)
 	a.warnAppMenuFallback(s)
-	wireWindowControlsTargets(win, eng, onCloseReq, s.syncTitleBar)
+	wireWindowControlsTargets(win, eng, onCloseReq, s.syncTitleBar, a.schedule)
 	s.refreshFrame()
 	s.flushPending()
 	s.notify()
 	if eng.Visible() {
 		win.Show()
 	}
+	a.hostsMu.Lock()
+	a.hosts = append(a.hosts, loop)
+	a.hostsMu.Unlock()
+	loop.Start()
 	return win, nil
+}
+
+// stopHosts ends every host goroutine and waits for each, so nothing touches an
+// engine or a swapchain while the windows close.
+func (a *App) stopHosts() {
+	a.hostsMu.Lock()
+	hosts := a.hosts
+	a.hosts = nil
+	a.hostsMu.Unlock()
+	for _, h := range hosts {
+		h.Stop()
+	}
+}
+
+// detachEngine unbinds eng from the native window and closes it. It runs after
+// the host goroutines stopped.
+func (a *App) detachEngine(eng *Engine) {
+	eng.SetWaker(nil)
+	engine.ConfigureThemeHost(eng, nil)
+	engine.ConfigureBackdropHost(eng, nil)
+	clearWindowMenuTargets(eng)
+	clearWindowControlsTargets(eng)
+	clearWindowOpacityTarget(eng)
+	eng.Close()
 }
 
 // warnSurfaceFallbacks records the capability fallbacks of a surface that just
@@ -533,15 +556,16 @@ func (a *App) warnAppMenuFallback(s *surface) {
 	}
 }
 
-func (a *App) wireSurfaceMenuTargets(win backend.Window, eng *Engine, wiring menuWiring) {
-	wireWindowMenuTargets(win, eng, wiring)
-	a.pAppMu.Lock()
-	popup := a.popup
-	a.pAppMu.Unlock()
+// wireSurfaceMenuTargets binds the menu host of eng to the native menu targets
+// of win and to the popup host of s, which shows managed menus in popup
+// windows when the window can place them. It runs on the app thread; the
+// bindings run on eng's loop.
+func (a *App) wireSurfaceMenuTargets(s *surface, win backend.Window, eng *Engine) {
+	wireWindowMenuTargets(win, eng, s.menuWiring(), a.schedule)
+	popup := s.menus()
 	if popup == nil {
 		return
 	}
-
 	caps := eng.Caps()
 	canFloat := caps.Has(backend.CapScreenCoords) || caps.Has(backend.CapChildPopupWindow)
 	if !canFloat {
@@ -549,7 +573,7 @@ func (a *App) wireSurfaceMenuTargets(win backend.Window, eng *Engine, wiring men
 	}
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
 		h.OnContextMenuManaged = func(m menu.Menu, x, y float32, opts shell.Options) bool {
-			return popup.Show(win, eng, m, x, y, opts)
+			return popup.Show(m, x, y, opts)
 		}
 		h.OnContextMenuManagedClose = popup.CloseAll
 	})

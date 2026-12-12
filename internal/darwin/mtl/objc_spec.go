@@ -16,11 +16,14 @@ const (
 	clsMTLTextureDescriptor        = "MTLTextureDescriptor"
 	clsMTLRenderPassDescriptor     = "MTLRenderPassDescriptor"
 	clsCAMetalLayer                = "CAMetalLayer"
+	clsCATransaction               = "CATransaction"
 )
 
 //genobjc:selectors
 const (
+	selBegin                                                  = "begin"
 	selColorAttachments                                       = "colorAttachments"
+	selCommitTransaction                                      = "commit"
 	selError                                                  = "error"
 	selGetBytesBytesPerRowFromRegionMipmapLevel               = "getBytes:bytesPerRow:fromRegion:mipmapLevel:"
 	selLayer                                                  = "layer"

@@ -184,7 +184,7 @@ win := <-fp.Opened() // *gfxtest.FakeWindow
 
 To exercise one run, build the app on a real backend (`skyglow.New`), or use the helpers above with `app.Run`. An app run through `FakePlatform` never opens a real window or GPU.
 
-`FakePlatform` runs a frame loop on its event-loop goroutine, so handle setters (`SetTitle`, `SetOpacity`, `Show`, ...) are applied on a different goroutine than the test, exactly like on a real platform thread. Wait for the outcome with a polling helper instead of reading `State()` right after the call:
+`FakePlatform` runs each window's host loop on a goroutine of its own, like a real backend, so handle setters (`SetTitle`, `SetOpacity`, `Show`, ...) are applied on other goroutines than the test. A test that drives the document directly posts to the window's frame loop with `win.Engine().PostMacro` instead of touching it from the test goroutine. Wait for the outcome with a polling helper instead of reading `State()` right after the call:
 
 ```go
 win.SetTitle("After")

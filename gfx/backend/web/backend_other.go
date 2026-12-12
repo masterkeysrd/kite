@@ -26,12 +26,12 @@ func (*Backend) Start(backend.StartOptions) error { return ErrUnsupportedPlatfor
 func (*Backend) UploadTextures([]backend.TextureUpload) error { return ErrUnsupportedPlatform }
 
 // CreateWindow reports [ErrUnsupportedPlatform].
-func (*Backend) CreateWindow(backend.WindowOptions) (backend.Window, error) {
+func (*Backend) CreateWindow(backend.WindowOptions, backend.Inbox) (backend.Window, error) {
 	return nil, ErrUnsupportedPlatform
 }
 
 // PollEvents returns buf: there are no events.
-func (*Backend) PollEvents(_ time.Time, buf []backend.Event) []backend.Event { return buf }
+func (*Backend) PollEvents(_ time.Time, buf []backend.RawEvent) []backend.RawEvent { return buf }
 
 // Wake does nothing.
 func (*Backend) Wake() {}

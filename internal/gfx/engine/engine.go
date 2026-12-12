@@ -662,8 +662,8 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	e.painter.Paint(tree, e.resolveSelection(tree))
 	e.painter.Scene.End()
 	var uploadErr error
-	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 && e.uploader != nil {
-		uploadErr = e.uploader.UploadTextures(uploads)
+	if e.uploader != nil {
+		uploadErr = e.painter.Atlas.Flush(e.uploader.UploadTextures)
 	}
 	endErr := e.presenter.EndFrame()
 	if e.err = uploadErr; e.err != nil {
@@ -700,6 +700,14 @@ func (e *Engine) updatePaintAnimations() {
 
 func (e *Engine) Err() error {
 	return e.err
+}
+
+// Repaint marks the whole document dirty for paint and requests a frame, for a
+// window whose content was lost or never shown. It must run on the engine's
+// loop.
+func (e *Engine) Repaint() {
+	e.tree.MarkDirty(render.DirtyPaint)
+	e.RequestFrame()
 }
 
 // PresentCount returns the number of frames successfully submitted to the GPU driver.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -68,7 +69,14 @@ func (p *atlasPage) place(size, width, height int) (geom.CellPoint, bool) {
 // Atlas packs glyphs and images into texture pages, one format per page.
 // Pages start small and grow per format up to the maximum page size; each
 // page keeps its size, so regions and their UVs never move.
+//
+// An Atlas is shared by every window of an app, so every method is safe for
+// concurrent use. [Atlas.Flush] keeps a window from drawing with regions whose
+// pixels another window drained but has not uploaded yet.
 type Atlas struct {
+	// flushMu serializes Flush; lock order: flushMu, then mu.
+	flushMu       sync.Mutex
+	mu            sync.Mutex
 	maxPageSize   int
 	regions       map[AtlasKey]backend.TextureRegion
 	glyphBearings map[AtlasKey]geom.Point
@@ -89,11 +97,23 @@ func NewAtlas(maxPageSize int) *Atlas {
 	}
 }
 func (a *Atlas) Lookup(key AtlasKey) (backend.TextureRegion, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lookup(key)
+}
+
+func (a *Atlas) lookup(key AtlasKey) (backend.TextureRegion, bool) {
 	r, ok := a.regions[key]
 	return r, ok
 }
 
 func (a *Atlas) LookupGlyph(key AtlasKey) (backend.TextureRegion, geom.Point, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lookupGlyph(key)
+}
+
+func (a *Atlas) lookupGlyph(key AtlasKey) (backend.TextureRegion, geom.Point, bool) {
 	region, ok := a.regions[key]
 	if !ok {
 		return backend.TextureRegion{}, geom.Point{}, false
@@ -106,7 +126,9 @@ func (a *Atlas) LookupGlyph(key AtlasKey) (backend.TextureRegion, geom.Point, bo
 }
 
 func (a *Atlas) InsertGlyph(key AtlasKey, format backend.TextureFormat, width, height int, bearing geom.Point, pixels []byte) (backend.TextureRegion, error) {
-	if region, _, ok := a.LookupGlyph(key); ok {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if region, _, ok := a.lookupGlyph(key); ok {
 		return region, nil
 	}
 	if width <= 0 || height <= 0 {
@@ -114,7 +136,7 @@ func (a *Atlas) InsertGlyph(key AtlasKey, format backend.TextureFormat, width, h
 		a.glyphBearings[key] = bearing
 		return backend.TextureRegion{}, nil
 	}
-	region, err := a.Insert(key, format, width, height, pixels)
+	region, err := a.insert(key, format, width, height, pixels)
 	if err != nil {
 		return backend.TextureRegion{}, err
 	}
@@ -123,7 +145,13 @@ func (a *Atlas) InsertGlyph(key AtlasKey, format backend.TextureFormat, width, h
 }
 
 func (a *Atlas) Insert(key AtlasKey, format backend.TextureFormat, width, height int, pixels []byte) (backend.TextureRegion, error) {
-	if r, ok := a.Lookup(key); ok {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.insert(key, format, width, height, pixels)
+}
+
+func (a *Atlas) insert(key AtlasKey, format backend.TextureFormat, width, height int, pixels []byte) (backend.TextureRegion, error) {
+	if r, ok := a.lookup(key); ok {
 		return r, nil
 	}
 
@@ -215,16 +243,51 @@ func (a *Atlas) place(format backend.TextureFormat, width, height int) (uint16, 
 }
 
 // PendingUploads returns a borrowed, read-only view. DrainUploads transfers ownership instead.
-func (a *Atlas) PendingUploads() []backend.TextureUpload { return a.uploads }
+func (a *Atlas) PendingUploads() []backend.TextureUpload {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.uploads
+}
+
 func (a *Atlas) DrainUploads() []backend.TextureUpload {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	uploads := a.uploads
 	a.uploads = nil
 	return uploads
 }
-func (a *Atlas) ClearUploads()  { clear(a.uploads); a.uploads = a.uploads[:0] }
-func (a *Atlas) PageCount() int { return len(a.pages) }
+
+// Flush hands every pending upload to upload and returns its error. Flushes
+// do not overlap, so when Flush returns, everything inserted before it was
+// called has reached upload, whichever window's flush drained it.
+func (a *Atlas) Flush(upload func([]backend.TextureUpload) error) error {
+	a.flushMu.Lock()
+	defer a.flushMu.Unlock()
+	uploads := a.DrainUploads()
+	if len(uploads) == 0 || upload == nil {
+		return nil
+	}
+	return upload(uploads)
+}
+
+func (a *Atlas) ClearUploads() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.clearUploads()
+}
+
+func (a *Atlas) clearUploads() { clear(a.uploads); a.uploads = a.uploads[:0] }
+
+func (a *Atlas) PageCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.pages)
+}
+
 func (a *Atlas) Reset() {
-	a.ClearUploads()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.clearUploads()
 	clear(a.regions)
 	clear(a.glyphBearings)
 	a.pages = a.pages[:0]

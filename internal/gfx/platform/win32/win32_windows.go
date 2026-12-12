@@ -53,8 +53,6 @@ var (
 	procDispatchMessageW              = user32.NewProc("DispatchMessageW")
 	procPostMessageW                  = user32.NewProc("PostMessageW")
 	procMsgWaitForMultipleObjectsEx   = user32.NewProc("MsgWaitForMultipleObjectsEx")
-	procSetTimer                      = user32.NewProc("SetTimer")
-	procKillTimer                     = user32.NewProc("KillTimer")
 	procBeginPaint                    = user32.NewProc("BeginPaint")
 	procEndPaint                      = user32.NewProc("EndPaint")
 	procSetCapture                    = user32.NewProc("SetCapture")
@@ -220,7 +218,6 @@ const (
 	wmIMEEndComposition           = 0x010E
 	wmIMEComposition              = 0x010F
 	wmSysCommand                  = 0x0112
-	wmTimer                       = 0x0113
 	wmMouseMove                   = 0x0200
 	wmLButtonDown                 = 0x0201
 	wmLButtonUp                   = 0x0202
@@ -230,20 +227,13 @@ const (
 	wmMButtonUp                   = 0x0208
 	wmMouseWheel                  = 0x020A
 	wmMouseHWheel                 = 0x020E
-	wmEnterMenuLoop               = 0x0211
-	wmExitMenuLoop                = 0x0212
 	wmCaptureChanged              = 0x0215
-	wmEnterSizeMove               = 0x0231
-	wmExitSizeMove                = 0x0232
 	wmMouseLeave                  = 0x02A3
 	wmDPIChanged                  = 0x02E0
 	wmDwmColorizationColorChanged = 0x0320
 	wmApp                         = 0x8000
 	wmKiteWake                    = wmApp + 1
 	wmWindowClose                 = wmApp + 3
-
-	modalTimerID       = 1
-	modalTimerInterval = 8
 
 	qsAllInput          = 0x04FF
 	mwmoInputAvailable  = 0x0004
@@ -476,14 +466,13 @@ type Window struct {
 	visible     atomic.Bool
 	pinned      atomic.Bool
 
-	events           *eventBuf
+	in               backend.Inbox
 	app              *App
 	inPopupMenu      bool
 	hcursor          uintptr
 	cursorShape      backend.Cursor
 	cursorSet        bool
 	needFrame        bool
-	inSizeMove       bool
 	trackingMouse    bool
 	pressedButtons   uint8
 	activeButton     event.MouseButton
@@ -1349,25 +1338,19 @@ func (w *Window) destroyWindow() {
 	_, _, _ = procDestroyWindow.Call(hwnd)
 }
 
-// Emit queues raw as an event of this window and wakes the app's PollEvents.
-// The window wrapper reports finished frames through it, possibly from a
-// goroutine other than the one that polls.
-func (w *Window) Emit(raw backend.RawEvent) {
-	w.emit(raw)
-	if app := w.app; app != nil {
-		app.Wake()
-	}
-}
+// Emit posts raw to the window's inbox. The window wrapper reports finished
+// frames through it, from its renderer goroutine.
+func (w *Window) Emit(raw backend.RawEvent) { w.emit(raw) }
 
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.events != nil {
-		w.events.send(w.winID, raw)
+	if w.in != nil {
+		w.in.Post(raw)
 	}
 }
 
 func (w *Window) sendQuitRequest() {
 	if app := w.app; app != nil {
-		app.events.send(0, &backend.RawQuitRequestEvent{})
+		app.events.send(&backend.RawQuitRequestEvent{})
 		app.Wake()
 	}
 }
@@ -1379,24 +1362,6 @@ func (w *Window) notifyResize() {
 
 func (w *Window) notifyVisibility(visible bool) {
 	w.emit(&backend.RawVisibilityEvent{Visible: visible})
-}
-
-func (w *Window) deliverModal() {
-	if app := w.app; app != nil && !w.closed.Load() {
-		app.deliverModal()
-	}
-}
-
-func (w *Window) startModalTimer() {
-	if w.hwnd != 0 {
-		_, _, _ = procSetTimer.Call(w.hwnd, modalTimerID, modalTimerInterval, 0)
-	}
-}
-
-func (w *Window) stopModalTimer() {
-	if w.hwnd != 0 {
-		_, _, _ = procKillTimer.Call(w.hwnd, modalTimerID)
-	}
 }
 
 // isPrintableVK reports whether vk is a character-producing virtual key that
@@ -1509,36 +1474,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.setSize(physicalToLogical(physW, scale), physicalToLogical(physH, scale), scale, 0)
 		w.notifyResize()
 		w.needFrame = true
-		if w.inSizeMove {
-			w.needFrame = false
-			w.deliverModal()
-		}
 		return 0
-
-	case wmEnterSizeMove:
-		w.inSizeMove = true
-		w.emit(&backend.RawFocusInEvent{})
-		w.startModalTimer()
-		return 0
-
-	case wmExitSizeMove:
-		w.inSizeMove = false
-		w.stopModalTimer()
-		w.needFrame = true
-		return 0
-
-	case wmEnterMenuLoop:
-		w.startModalTimer()
-
-	case wmExitMenuLoop:
-		w.stopModalTimer()
-		w.needFrame = true
-
-	case wmTimer:
-		if wParam == modalTimerID {
-			w.deliverModal()
-			return 0
-		}
 
 	case wmQueryEndSession:
 		w.sendQuitRequest()
@@ -1547,7 +1483,6 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmEndSession:
 		if wParam != 0 {
 			w.sendQuitRequest()
-			w.deliverModal()
 		}
 		return 0
 
@@ -1573,12 +1508,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		var ps paintStruct
 		_, _, _ = procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 		_, _, _ = procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-		if w.inSizeMove {
-			w.needFrame = false
-			w.deliverModal()
-		} else {
-			w.needFrame = true
-		}
+		w.needFrame = true
 		return 0
 
 	case wmEraseBkgnd:
@@ -2483,9 +2413,6 @@ type App struct {
 	quit        atomic.Bool
 	events      eventBuf
 
-	modalMu sync.Mutex
-	modal   func([]backend.Event)
-
 	mu      sync.Mutex
 	windows []*Window
 	trays   []*syswin32.Tray
@@ -2524,9 +2451,9 @@ func OpenApp(opts backend.StartOptions) (*App, error) {
 	return a, nil
 }
 
-// CreateWindow creates a hidden window; its events are returned by
-// [App.PollEvents].
-func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
+// CreateWindow creates a hidden window; its events are posted to in, also from
+// inside the OS modal loops of window moves, resizes and menus.
+func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("win32: app is closed")
 	}
@@ -2534,7 +2461,7 @@ func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	if err != nil {
 		return nil, err
 	}
-	w.events = &a.events
+	w.in = in
 	w.app = a
 
 	a.mu.Lock()
@@ -2575,35 +2502,11 @@ func (a *App) Wake() {
 	}
 }
 
-// SetModalDelivery sets fn to receive the pending events immediately while an
-// OS modal loop (window move or resize, menu tracking) keeps PollEvents from
-// returning, so the windows keep drawing. A timer on the window wakes the
-// modal loop while it runs. fn runs on the thread that calls PollEvents. It is
-// not part of the [backend.Backend] contract.
-func (a *App) SetModalDelivery(fn func([]backend.Event)) {
-	a.modalMu.Lock()
-	a.modal = fn
-	a.modalMu.Unlock()
-}
-
-// deliverModal hands the pending events to the modal delivery hook, if any.
-func (a *App) deliverModal() {
-	a.modalMu.Lock()
-	fn := a.modal
-	a.modalMu.Unlock()
-	if fn == nil {
-		return
-	}
-	if evs := a.events.take(nil); len(evs) > 0 {
-		fn(evs)
-	}
-}
-
 // PollEvents waits with MsgWaitForMultipleObjectsEx until a message arrives,
 // a Wake posts its message or until passes (the zero until does not wait),
-// then dispatches every queued message, which translates the window events,
-// and returns them.
-func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+// then dispatches every queued message, which posts the window events to
+// their inboxes, and returns the app events.
+func (a *App) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	if a.quit.Load() {
 		return a.events.take(buf)
 	}
@@ -2640,7 +2543,7 @@ func (a *App) pump() {
 			return
 		}
 		if m.message == wmQuit {
-			a.events.send(0, &backend.RawQuitRequestEvent{})
+			a.events.send(&backend.RawQuitRequestEvent{})
 			continue
 		}
 		_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))

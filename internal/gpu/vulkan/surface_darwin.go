@@ -83,11 +83,13 @@ func (d *Driver) NewMetalLayerSurface(metalLayer uintptr, transparent bool) (*Su
 	}
 	s.onResize = func(widthPx, heightPx int, scaleFactor float32) {
 		defer foundation.LockThreadWithPool()()
+		mtl.BeginTransaction()
 		mtlLayer.SetContentsScale(float64(scaleFactor))
 		mtlLayer.SetDrawableSize(foundation.Size{
 			Width:  float64(widthPx),
 			Height: float64(heightPx),
 		})
+		mtl.CommitTransaction()
 	}
 	s.onClose = func() {
 		defer foundation.LockThreadWithPool()()

@@ -1,2 +1,18 @@
 // Package cocoa implements native macOS windows and translates AppKit input to Kite events.
+//
+// # Threads
+//
+// Everything here runs on the main thread, which AppKit requires: the app calls
+// every App and Window method there, except BeginFrame and EndFrame of the
+// window wrapper, which belong to the window's host goroutine. Each window
+// posts its events (input, resizes, focus, visibility, close requests, state
+// changes) to the backend.Inbox it was created with, straight from the AppKit
+// callbacks. That includes callbacks inside AppKit's own modal loops (live
+// resize, window drag, menu tracking), where PollEvents does not return, so
+// hosts keep running while the main thread is stalled. Post never blocks and does
+// not wake PollEvents.
+//
+// A view resize reports the new size to the inbox and updates nothing on the
+// CAMetalLayer: the layer's drawable size is set by the Metal or Vulkan surface
+// from the pixel size of the frame being drawn, on the GPU goroutine.
 package cocoa

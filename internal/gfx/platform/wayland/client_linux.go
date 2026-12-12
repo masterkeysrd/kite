@@ -505,10 +505,10 @@ type Window struct {
 	outputs      map[uintptr]*wlOutputInfo // wl_output proxy -> mode/transform/scale
 	activeOutput uintptr
 
-	waker  *wake.Waker
-	xkb    *xkb.State
-	events *eventBuf
-	app    *App
+	waker *wake.Waker
+	xkb   *xkb.State
+	in    backend.Inbox
+	app   *App
 	// presented is set by [Window.FramePresented] when the frame of the
 	// current turn was submitted; the pacer reads it to keep or release the
 	// frame callback.
@@ -539,6 +539,7 @@ type Window struct {
 	hasFracScale       bool
 	hasPrefScale       bool
 	configured         bool
+	readyHook          func(ready bool)
 	maximized          bool
 	activated          bool
 	needFrame          bool
@@ -939,7 +940,7 @@ func (w *Window) unmapSurface() {
 		w.rootOwner.dismissPopupsAbove(w)
 	}
 
-	w.configured = false
+	w.setConfigured(false)
 	w.activated = false
 	w.wasActivated = false
 	w.focused = false
@@ -1139,7 +1140,8 @@ func (w *Window) NativeSurface() handle.Surface {
 	return handle.Wayland{Display: w.display, Surface: w.surface}
 }
 
-// Size returns the logical width, logical height, and HiDPI scale factor.
+// Size returns the logical width, logical height, and HiDPI scale factor. It
+// runs on the loop thread.
 func (w *Window) Size() (width, height, scaleFactor float32) {
 	return w.logicalW, w.logicalH, w.scale
 }
@@ -2091,7 +2093,7 @@ func (w *Window) dismissPopupsAbove(p *Window) {
 // openChildPopup creates a hidden Wayland surface sharing this window's
 // wl_display connection so it can be mapped as an xdg_popup parented to this
 // window or to another child popup on the same connection.
-func (w *Window) openChildPopup(opts backend.WindowOptions) (*Window, error) {
+func (w *Window) openChildPopup(opts backend.WindowOptions, in backend.Inbox) (*Window, error) {
 	root := w.rootDisplayWindow()
 	if root.closed.Load() || root.display == 0 || root.compositor == 0 || root.xdgWmBase == 0 {
 		return nil, errors.New("wayland: parent display unavailable for child popup")
@@ -2131,7 +2133,7 @@ func (w *Window) openChildPopup(opts backend.WindowOptions) (*Window, error) {
 		bgEffectCaps:     root.bgEffectCaps,
 		bgEffectCapsSeen: root.bgEffectCapsSeen,
 		waker:            waker,
-		events:           root.events,
+		in:               in,
 		parent:           w,
 		app:              root.app,
 		title:            opts.Title,
@@ -2366,7 +2368,7 @@ func (w *Window) showRelativeOnce(parent *Window, anchor geom.Rect, width, heigh
 	w.logicalW = float32(p.width)
 	w.logicalH = float32(p.height)
 	w.scale = root.scale
-	w.configured = false
+	w.setConfigured(false)
 	w.visible = true
 
 	grabbed := false
@@ -2656,19 +2658,40 @@ func (w *Window) dispose() {
 	}
 }
 
-// Emit queues raw as an event of this window and wakes the app's PollEvents.
-// The window wrapper reports finished frames through it, possibly from a
-// goroutine other than the one that polls.
-func (w *Window) Emit(raw backend.RawEvent) {
-	w.emit(raw)
-	if app := w.app; app != nil {
-		app.Wake()
+// OnReadyChange sets fn to run on the app thread whenever the window starts or
+// stops being able to take a buffer, and once now with the current state. A
+// Wayland surface can take a buffer only while it has a role (xdg_toplevel,
+// xdg_popup or layer surface) and has acked its first configure; committing a
+// buffer earlier, or after the role was destroyed, is a protocol error that
+// the compositor answers by closing the connection. The window wrapper turns
+// the change into the one [backend.RawExposeEvent] the host redraws on. It
+// must be called on the app thread.
+func (w *Window) OnReadyChange(fn func(ready bool)) {
+	w.readyHook = fn
+	if fn != nil {
+		fn(w.configured)
 	}
 }
 
+// setConfigured records whether the surface has a role that acked a configure
+// and tells the ready hook when that changes. It runs on the app thread.
+func (w *Window) setConfigured(configured bool) {
+	if w.configured == configured {
+		return
+	}
+	w.configured = configured
+	if w.readyHook != nil {
+		w.readyHook(configured)
+	}
+}
+
+// Emit posts raw to the window's inbox. The window wrapper reports finished
+// frames through it, from its renderer goroutine.
+func (w *Window) Emit(raw backend.RawEvent) { w.emit(raw) }
+
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.events != nil {
-		w.events.send(w.winID, raw)
+	if w.in != nil {
+		w.in.Post(raw)
 	}
 }
 
@@ -3248,7 +3271,7 @@ func onXdgSurfaceConfigure(data, xdgSurf uintptr, serial uint32) {
 	if w == nil {
 		return
 	}
-	w.configured = true
+	w.setConfigured(true)
 	resized := false
 	if w.pendingW > 0 && w.pendingH > 0 {
 		nw, nh := float32(w.pendingW), float32(w.pendingH)
@@ -3327,7 +3350,7 @@ func onLayerSurfaceConfigure(data, layerSurf uintptr, serial, width, height uint
 	if w == nil {
 		return
 	}
-	w.configured = true
+	w.setConfigured(true)
 	resized := false
 	if width > 0 && height > 0 {
 		nw, nh := float32(width), float32(height)
@@ -3535,7 +3558,7 @@ func onLibdecorConfigure(frame, configuration, data uintptr) {
 		}
 	}
 
-	w.configured = true
+	w.setConfigured(true)
 	w.libdecorPumpUntil = time.Now().Add(500 * time.Millisecond)
 	nw, nh := float32(cw), float32(ch)
 	resized := nw != w.logicalW || nh != w.logicalH
@@ -4095,7 +4118,7 @@ type App struct {
 // session without a bus has nothing to watch.
 func (a *App) watchTray() {
 	w, err := sni.WatchSupport(func(present bool) {
-		a.events.send(0, &backend.RawTraySupportEvent{Supported: present})
+		a.events.send(&backend.RawTraySupportEvent{Supported: present})
 		a.Wake()
 	})
 	if err != nil {
@@ -4130,19 +4153,24 @@ func OpenApp(opts backend.StartOptions, env backend.Environment) (*App, error) {
 }
 
 // CreatePopup creates a hidden popup window parented to parent, sharing its
-// display connection; its events are returned by [App.PollEvents].
-func (a *App) CreatePopup(opts backend.WindowOptions, parent *Window) (*Window, error) {
+// display connection; its events are posted to in.
+func (a *App) CreatePopup(
+	opts backend.WindowOptions,
+	parent *Window,
+	in backend.Inbox,
+) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("wayland: app has quit")
 	}
 	if parent == nil {
 		return nil, errors.New("wayland: popup needs a parent window")
 	}
-	return parent.openChildPopup(opts)
+	return parent.openChildPopup(opts, in)
 }
 
-// CreateWindow creates a new Wayland window hosted by this App's event loop.
-func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
+// CreateWindow creates a new Wayland window hosted by this App's event loop;
+// its events are posted to in.
+func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("wayland: app has quit")
 	}
@@ -4156,7 +4184,7 @@ func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	if w.appMenu != nil {
 		w.appMenu.SetDispatcher(a.post)
 	}
-	w.events = &a.events
+	w.in = in
 	w.emitResize()
 	if w.visible {
 		w.needFrame = true
@@ -4312,8 +4340,10 @@ func (a *App) activeWindows() (alive []*Window, lastClosed bool) {
 // arrives, Wake is called or until passes (the zero until does not wait). It
 // then reads and dispatches the pending Wayland events, runs the actions
 // posted from tray and menu goroutines, arms the frame callbacks of the
-// windows that want a frame and returns the events the handlers translated.
-func (a *App) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+// windows that want a frame and returns the app events the handlers
+// translated. Window events go to the windows' inboxes while the Wayland
+// events are dispatched.
+func (a *App) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	if a.quit.Load() {
 		return a.events.take(buf)
 	}
@@ -4347,7 +4377,7 @@ func (a *App) loseDisplay(w *Window) {
 		w.closed.Store(true)
 	}
 	if !a.lost.Swap(true) {
-		a.events.send(0, &backend.RawDisplayLostEvent{})
+		a.events.send(&backend.RawDisplayLostEvent{})
 	}
 }
 

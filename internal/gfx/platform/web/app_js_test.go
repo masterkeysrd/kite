@@ -62,18 +62,18 @@ func TestAppPollEventsWaiting(t *testing.T) {
 
 func TestAppPollEventsReturnsEventsInOrder(t *testing.T) {
 	app := newTestApp(t)
-	app.events.Send(1, &backend.RawFocusInEvent{})
-	app.events.Send(2, &backend.RawFocusOutEvent{})
-	app.events.Send(1, &backend.RawVisibilityEvent{Visible: true})
+	app.events.Send(&backend.RawTraySupportEvent{Supported: true})
+	app.events.Send(&backend.RawQuitRequestEvent{})
+	app.events.Send(&backend.RawDisplayLostEvent{})
 	got := app.PollEvents(time.Now().Add(time.Hour), nil)
-	wantWindows := []backend.WindowID{1, 2, 1}
-	if len(got) != len(wantWindows) {
-		t.Fatalf("PollEvents returned %d events, want %d", len(got), len(wantWindows))
+	if len(got) != 3 {
+		t.Fatalf("PollEvents returned %d events, want 3", len(got))
 	}
-	for i, id := range wantWindows {
-		if got[i].Window != id {
-			t.Fatalf("event %d belongs to window %d, want %d", i, got[i].Window, id)
-		}
+	if _, ok := got[0].(*backend.RawTraySupportEvent); !ok {
+		t.Fatalf("event 0 is %T, want a tray support event", got[0])
+	}
+	if _, ok := got[2].(*backend.RawDisplayLostEvent); !ok {
+		t.Fatalf("event 2 is %T, want a display loss", got[2])
 	}
 	if again := app.PollEvents(time.Time{}, nil); len(again) != 0 {
 		t.Fatalf("second PollEvents returned %d events, want none", len(again))

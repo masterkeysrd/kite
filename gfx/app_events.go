@@ -8,28 +8,15 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 )
 
-const (
-	framePeriod = time.Second / 120
-	idleWait    = 24 * time.Hour
-)
-
 // eventPoller is the part of a backend the app loop drives.
 type eventPoller interface {
-	PollEvents(until time.Time, buf []backend.Event) []backend.Event
+	PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent
 	Wake()
 }
 
-// windowRoute is how the loop reaches one window: its event handler and its
-// frame step.
-type windowRoute struct {
-	id    backend.WindowID
-	event func(backend.RawEvent)
-	frame func() bool
-}
-
 // loop runs the app's event loop on the calling thread until Quit: wait for
-// the OS, route the events to their windows, run the scheduled actions and
-// step the frames.
+// the OS, which posts every window's events to its host loop, handle the app
+// events it returns, and run the work the windows scheduled for this thread.
 func (a *App) loop(p eventPoller) {
 	a.pAppMu.Lock()
 	a.poller = p
@@ -39,25 +26,22 @@ func (a *App) loop(p eventPoller) {
 		a.poller = nil
 		a.pAppMu.Unlock()
 	}()
-	var evs []backend.Event
-	a.wantFrame = true
+	var evs []backend.RawEvent
 	for !a.quit.Load() {
 		a.polling.Store(true)
 		until := a.deadline()
 		evs = p.PollEvents(until, evs[:0])
 		a.polling.Store(false)
-		a.route(coalesceEvents(evs))
+		a.handleAppEvents(evs)
+		clear(evs)
 		a.runAfterPoll()
-		a.runScheduled()
-		a.stepFrames()
 		a.runScheduled()
 	}
 }
 
-// afterNextPoll queues fn to run on the loop thread right after the events of
-// the next PollEvents are routed, so the platform's answer to what the caller
-// just asked of it is part of the state fn reads. It must be called on the
-// loop thread.
+// afterNextPoll queues fn to run on the loop thread right after the next
+// PollEvents returns, so the platform's answer to what the caller just asked
+// of it is part of the state fn reads. It must be called on the loop thread.
 func (a *App) afterNextPoll(fn func()) {
 	a.schedMu.Lock()
 	a.afterPoll = append(a.afterPoll, fn)
@@ -74,78 +58,31 @@ func (a *App) runAfterPoll() {
 	}
 }
 
-// deliverModal handles events immediately while an OS modal loop keeps
-// PollEvents from returning, so the windows keep drawing.
-func (a *App) deliverModal(evs []backend.Event) {
-	a.route(coalesceEvents(evs))
-	a.runScheduled()
-	a.stepFrames()
-}
-
-// deadline is when PollEvents should return if nothing else wakes it: now
-// when work is pending, the next frame while an engine still wants one, and a
-// long idle wait otherwise.
+// deadline is when PollEvents should return if nothing else wakes it: now when
+// scheduled work is pending, and a long idle wait otherwise. Frames are not
+// the loop's business: each window's host loop paces its own.
 func (a *App) deadline() time.Time {
 	if a.quit.Load() || a.hasScheduled() {
 		return time.Time{}
 	}
-	if a.wantFrame {
-		return a.lastStep.Add(framePeriod)
-	}
 	return time.Now().Add(idleWait)
 }
 
-// route hands each event to its window by ID. Events of a window the app does
-// not track, such as one that already closed, are dropped.
-func (a *App) route(evs []backend.Event) {
+// handleAppEvents handles the events that belong to no window.
+func (a *App) handleAppEvents(evs []backend.RawEvent) {
 	for _, ev := range evs {
-		a.dispatch(ev)
-	}
-}
-
-func (a *App) dispatch(ev backend.Event) {
-	if ev.Window == 0 {
-		switch r := ev.Raw.(type) {
+		switch r := ev.(type) {
 		case *backend.RawTraySupportEvent:
 			a.traySupported.Store(r.Supported)
 		case *backend.RawQuitRequestEvent, *backend.RawDisplayLostEvent:
 			a.Quit()
 		}
-		return
-	}
-	a.evMu.Lock()
-	var fn func(backend.RawEvent)
-	for _, r := range a.routes {
-		if r.id == ev.Window {
-			fn = r.event
-			break
-		}
-	}
-	a.evMu.Unlock()
-	if fn != nil {
-		fn(ev.Raw)
 	}
 }
 
-// stepFrames steps every window's engine once and records whether any wants
-// another frame right away.
-func (a *App) stepFrames() {
-	a.evMu.Lock()
-	a.stepping = append(a.stepping[:0], a.routes...)
-	a.evMu.Unlock()
-	want := false
-	for _, r := range a.stepping {
-		if r.frame != nil && r.frame() {
-			want = true
-		}
-	}
-	clear(a.stepping)
-	a.wantFrame = want
-	a.lastStep = time.Now()
-}
-
-// schedule queues fn to run on the loop thread. It wakes a waiting
-// PollEvents only when the queue was empty and the loop is waiting.
+// schedule queues fn to run on the loop thread, where the native windows live.
+// It wakes a waiting PollEvents only when the queue was empty and the loop is
+// waiting. It is safe from any goroutine.
 func (a *App) schedule(fn func()) {
 	a.schedMu.Lock()
 	first := len(a.scheduled) == 0
@@ -187,21 +124,6 @@ func (a *App) wake() {
 	}
 }
 
-// handle makes route pass the events of window id to event and lets
-// stepFrames call frame, which reports whether the window wants another frame
-// right away.
-func (a *App) handle(id backend.WindowID, event func(backend.RawEvent), frame func() bool) {
-	a.evMu.Lock()
-	defer a.evMu.Unlock()
-	for _, r := range a.routes {
-		if r.id == id {
-			r.event, r.frame = event, frame
-			return
-		}
-	}
-	a.routes = append(a.routes, &windowRoute{id: id, event: event, frame: frame})
-}
-
 // trackWindow records a top-level window or panel the app opened.
 func (a *App) trackWindow(id backend.WindowID) {
 	a.evMu.Lock()
@@ -212,10 +134,9 @@ func (a *App) trackWindow(id backend.WindowID) {
 	a.evMu.Unlock()
 }
 
-// windowClosed stops routing window id and quits the app when it was the last
-// open window and no tray keeps the app alive.
+// windowClosed quits the app when window id was the last open window and no
+// tray keeps the app alive.
 func (a *App) windowClosed(id backend.WindowID) {
-	a.forget(id)
 	a.evMu.Lock()
 	_, tracked := a.openWins[id]
 	delete(a.openWins, id)
@@ -226,74 +147,36 @@ func (a *App) windowClosed(id backend.WindowID) {
 	}
 }
 
-// forget stops the app from routing the events of window id.
-func (a *App) forget(id backend.WindowID) {
-	a.evMu.Lock()
-	defer a.evMu.Unlock()
-	for i, r := range a.routes {
-		if r.id == id {
-			a.routes = append(a.routes[:i], a.routes[i+1:]...)
-			return
-		}
-	}
-}
-
-// coalesceEvents merges consecutive resizes and pointer moves of one window,
-// keeping the last. Events of different kinds are never reordered.
-func coalesceEvents(evs []backend.Event) []backend.Event {
-	out := evs[:0]
-	for _, ev := range evs {
-		if n := len(out); n > 0 && coalesces(out[n-1], ev) {
-			out[n-1] = ev
-			continue
-		}
-		out = append(out, ev)
-	}
-	clear(evs[len(out):])
-	return out
-}
-
-func coalesces(prev, next backend.Event) bool {
-	if prev.Window != next.Window {
-		return false
-	}
-	switch p := prev.Raw.(type) {
-	case *backend.RawResizeEvent:
-		_, ok := next.Raw.(*backend.RawResizeEvent)
-		return ok
-	case *backend.RawMouseEvent:
-		n, ok := next.Raw.(*backend.RawMouseEvent)
-		return ok && p.Move && n.Move && !p.Up && !n.Up &&
-			p.Button == n.Button && p.Mod == n.Mod &&
-			p.DeltaX == 0 && p.DeltaY == 0 && n.DeltaX == 0 && n.DeltaY == 0
-	}
-	return false
-}
-
-// windowEvents turns the backend events of one window into engine calls.
+// windowEvents turns the backend events of one window into engine calls. Its
+// methods run on the window's host loop, so the engine is only touched there;
+// whatever needs the native window goes to the app thread.
 type windowEvents struct {
 	app     *App
 	s       *surface
 	eng     *Engine
 	win     backend.Window
+	id      backend.WindowID
 	onClose func() bool
+	loop    *hostLoop
+	main    mainRunner
 
 	ime           backend.IMECaretSetter
 	lastIMERect   geom.Rect
 	lastIMEActive bool
+	lastCursor    backend.Cursor
 }
 
 func (d *windowEvents) handle(raw backend.RawEvent) {
 	switch r := raw.(type) {
 	case *backend.RawFrameEvent:
+	case *backend.RawExposeEvent:
+		d.eng.Repaint()
 	case *backend.RawResizeEvent:
-		d.s.refreshFrame()
 		d.eng.Resize(r.Width, r.Height, r.Scale)
 		engine.RefreshWindowControls(d.eng)
-		d.s.notify()
+		d.refreshState()
 	case *backend.RawWindowStateEvent:
-		d.s.refreshFrame()
-		d.s.notify()
+		d.refreshState()
 	case *backend.RawVisibilityEvent:
 		d.eng.SetVisible(r.Visible)
 	case *backend.RawCloseRequestEvent:
@@ -301,9 +184,7 @@ func (d *windowEvents) handle(raw backend.RawEvent) {
 			d.closeWindow()
 		}
 	case *backend.RawCapsChangeEvent:
-		d.eng.PostMacro(func() {
-			refreshAppMenuHost(d.win, d.eng, d.s.menuWiring())
-		})
+		d.refreshAppMenu()
 	case *backend.RawFocusInEvent:
 		d.eng.HandleBackendInput(raw)
 		d.focusChanged(true)
@@ -315,34 +196,54 @@ func (d *windowEvents) handle(raw backend.RawEvent) {
 	}
 }
 
+// refreshState reads the frame state from the native window on the app thread
+// and reports the state change on the host loop.
+func (d *windowEvents) refreshState() {
+	d.main(func() {
+		d.s.refreshFrame()
+		d.eng.PostMacro(d.s.notify)
+	})
+}
+
+// refreshAppMenu asks the native window, on the app thread, whether the OS can
+// host its application menu now, and applies the answer on the host loop.
+func (d *windowEvents) refreshAppMenu() {
+	wiring := d.s.menuWiring()
+	d.main(func() {
+		target, ok := d.win.(backend.AppMenuHoster)
+		if !ok {
+			return
+		}
+		hosted := target.HasAppMenuHost()
+		d.eng.PostMacro(func() { applyAppMenuHost(d.eng, hosted, wiring) })
+	})
+}
+
 func (d *windowEvents) focusChanged(focused bool) {
 	eng := d.eng
 	d.s.focused.Store(focused)
 	engine.SetWindowFocused(eng, focused)
-	d.s.refreshFrame()
-	d.s.notify()
-	popup := d.app.popupHost()
-	if focused {
-		if popup != nil {
-			popup.CloseIfParent(eng)
-		}
-		eng.CloseContextMenu()
-		return
-	}
+	d.refreshState()
 	eng.CloseContextMenu()
-	if popup != nil {
-		popup.CloseNonActivatingIfParent(eng)
-	}
+	d.s.menus().WindowFocusChanged(focused)
 }
 
-// closeWindow closes the native window and its engine and tells the app, which
-// quits when it was the last window and no tray is open.
+// closeWindow closes the window's menus and popup windows, then the engine, on
+// the host loop, ends the loop, and hands the native window to the app thread,
+// which closes it after its popups and quits the app when it was the last
+// window and no tray is open.
 func (d *windowEvents) closeWindow() {
-	d.win.Close()
+	d.s.menus().Cleanup()
 	d.eng.Close()
-	d.app.windowClosed(d.win.ID())
+	d.loop.Finish()
+	d.main(func() {
+		d.win.Close()
+		d.app.windowClosed(d.id)
+	})
 }
 
+// frame steps one frame of the window's document and sends what the frame
+// changed in the native window to the app thread.
 func (d *windowEvents) frame() bool {
 	eng := d.eng
 	if eng.IsClosed() {
@@ -356,12 +257,15 @@ func (d *windowEvents) frame() bool {
 		d.app.Quit()
 		return false
 	}
-	d.win.SetCursor(eng.HoveredCursor())
+	if cursor := eng.HoveredCursor(); cursor != d.lastCursor {
+		d.lastCursor = cursor
+		d.main(func() { d.win.SetCursor(cursor) })
+	}
 	if d.ime != nil {
 		rect, active := eng.IMECaretRect()
 		if active != d.lastIMEActive || (active && rect != d.lastIMERect) {
 			d.lastIMERect, d.lastIMEActive = rect, active
-			d.ime.SetIMECaretRect(rect, active)
+			d.main(func() { d.ime.SetIMECaretRect(rect, active) })
 		}
 	}
 	return eng.FrameRequested()

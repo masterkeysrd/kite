@@ -17,12 +17,16 @@ type win32App struct {
 	r *present.Renderer
 }
 
-func (a *win32App) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
-	pw, err := a.App.CreateWindow(opts)
+func (a *win32App) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
+	sc := a.r.NewSwapchain()
+	pw, err := a.App.CreateWindow(opts, sc.Observe(in))
 	if err != nil {
 		return nil, err
 	}
-	w := &win32Window{Window: pw, Swapchain: a.r.NewSwapchain()}
+	w := &win32Window{Window: pw, Swapchain: sc}
 	w.Attach(w, pw.Emit)
 	return w, nil
 }

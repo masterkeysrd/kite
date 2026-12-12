@@ -160,28 +160,47 @@ func NewWindowID() WindowID { return WindowID(lastWindowID.Add(1)) }
 
 // Window is a native window owned by the backend. It is created hidden: the
 // app shows it, usually after its first frame.
+//
+// Three goroutines meet at a window. The platform (main) thread calls every
+// method except BeginFrame and EndFrame, Size included. The window's host
+// goroutine calls BeginFrame and EndFrame, and nothing else. The backend's
+// renderer goroutine for the window draws the ended frames and posts
+// [RawFrameEvent] to the window's [Inbox]. The host learns the window size
+// from [RawResizeEvent]s and sets it on each frame's [Surface] viewport.
 type Window interface {
 	// ID identifies the window; it is stable until the window closes.
 	ID() WindowID
+	// Size returns the content size in logical points and the device pixels
+	// per logical point. It runs on the platform thread only; hosts use the
+	// size of the last [RawResizeEvent] instead.
 	Size() (width, height, scaleFactor float32)
 	SetTitle(string)
 	SetCursor(Cursor)
 	ColorScheme() event.ColorScheme
-	Wake()
 	// BeginFrame returns the surface for the next frame, owned by the backend
-	// (pooled; see [Surface]). It returns nil when the window should not draw
+	// (pooled; see [Surface]) with an unset viewport: the caller sets it from
+	// its own size. It returns nil when the window should not draw
 	// now: minimized, hidden, waiting for vsync, or every buffer still in
-	// flight. A [RawFrameEvent] follows when it can draw again.
+	// flight. A [RawFrameEvent] follows when it can draw again. It runs on
+	// the host goroutine.
 	BeginFrame() Surface
-	// EndFrame submits the frame begun by the last non-nil BeginFrame and may
-	// return before it is on screen (the backend may draw it on another
-	// goroutine or the GPU). It reports errors known at submission; a failure
-	// that surfaces later is returned by the next BeginFrame/EndFrame. The
-	// backend creates the window's swapchain on the first frame, sizes it
-	// from the surface's viewport and scale, and frees it in Close after
-	// finishing or dropping in-flight frames.
+	// EndFrame submits the frame begun by the last non-nil BeginFrame and
+	// returns before it is on screen: the backend draws it on the window's
+	// renderer goroutine and posts a [RawFrameEvent] to the window's [Inbox]
+	// when it is done. Frames are presented only while the window is shown
+	// (and, on Wayland, has a role and an acked configure): a frame ended
+	// before that, or while the window is hidden, is dropped. The backend
+	// reports it done without drawing it or opening the surface, and posts a
+	// [RawExposeEvent] when the window can show content again, so the host
+	// redraws everything. It reports errors known at submission; a failure that
+	// surfaces later is returned by the next BeginFrame/EndFrame. The backend
+	// creates the window's swapchain on the first frame, sizes it from the
+	// surface's viewport and scale, and frees it in Close after finishing or
+	// dropping in-flight frames. It runs on the host goroutine.
 	EndFrame() error
-	// Show maps the window. Every window starts hidden.
+	// Show maps the window. Every window starts hidden and takes no frame
+	// until shown; showing it posts [RawExposeEvent] once the backend can
+	// present to it.
 	Show()
 	// Hide unmaps the window without closing it.
 	Hide()
@@ -190,13 +209,13 @@ type Window interface {
 	Close()
 }
 
-// IMETarget is an optional interface implemented by native windows that
+// IMECaretSetter is an optional interface implemented by native windows that
 // position OS input-method (IME) candidate windows near the active text caret.
 type IMECaretSetter interface {
 	SetIMECaretRect(rect geom.Rect, active bool)
 }
 
-// AppMenuTarget is an optional interface implemented by native windows whose
+// AppMenuHoster is an optional interface implemented by native windows whose
 // OS/desktop shell can host an application menu outside the window (such as
 // the macOS global NSMenu bar or KDE Global Menu over dbusmenu).
 type AppMenuHoster interface {
@@ -204,7 +223,7 @@ type AppMenuHoster interface {
 	HasAppMenuHost() bool
 }
 
-// ContextMenuTarget is an optional interface implemented by native windows that
+// ContextMenuShower is an optional interface implemented by native windows that
 // can display a native OS popup context menu at logical window coordinates.
 // It returns true if the OS displayed the menu, or false to fall back to Kite's
 // overlay menu.
@@ -212,7 +231,7 @@ type ContextMenuShower interface {
 	ShowContextMenu(m menu.Menu, x, y float32) bool
 }
 
-// WindowMenuTarget is an optional interface implemented by frameless native
+// WindowMenuShower is an optional interface implemented by frameless native
 // windows that can invoke the OS window system menu.
 type WindowMenuShower interface {
 	ShowWindowMenu(x, y float32) bool
@@ -226,7 +245,7 @@ type Anchorer interface {
 	SetPinned(pinned bool)
 }
 
-// ScreenCoordsTarget is an optional interface implemented by native windows
+// ScreenMapper is an optional interface implemented by native windows
 // that can translate logical client coordinates into logical screen coordinates
 // and position floating popup windows at exact logical screen points.
 type ScreenMapper interface {
@@ -274,7 +293,7 @@ type Reporter interface {
 	SafeInset() geom.Edges
 }
 
-// BackdropTarget is an optional interface implemented by native windows that
+// Backdropper is an optional interface implemented by native windows that
 // can be see-through: translucent OS backdrops (macOS vibrancy, Win11
 // Mica/Acrylic, KDE blur) and [theme.BackdropTransparent], which shows the
 // desktop unfiltered. A see-through window gets a premultiplied alpha
@@ -284,7 +303,7 @@ type Backdropper interface {
 	SetBackdrop(b theme.Backdrop) bool
 }
 
-// OpacityTarget is an optional interface implemented by native windows that
+// Fader is an optional interface implemented by native windows that
 // can fade the whole window natively (e.g. NSWindow.setAlphaValue:,
 // WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY, canvas.style.opacity). The scale is
 // transparency, as everywhere in this package: 0 is fully visible and 1 is
@@ -304,12 +323,12 @@ func ClampTransparency(t float32) float32 {
 	return max(0, min(t, 1))
 }
 
-// WindowSizeTarget is an optional interface implemented by native windows
+// Resizer is an optional interface implemented by native windows
 // whose content size, size limits and user resizability can change at runtime.
 // All sizes are logical points of the content area.
 type Resizer interface {
 	// SetContentSize resizes the content area. The backend reports the new
-	// size through [Handler.OnResize], which may arrive later.
+	// size through a [RawResizeEvent], which may arrive later.
 	SetContentSize(width, height float32)
 	// SetSizeLimits bounds the content size the user can resize to. A zero
 	// value on an axis means no limit on that side.
@@ -318,7 +337,7 @@ type Resizer interface {
 	SetResizable(resizable bool)
 }
 
-// WindowPositionTarget is an optional interface implemented by native windows
+// Positioner is an optional interface implemented by native windows
 // the app can place on the desktop and whose position can be read. Wayland
 // offers neither, so it does not implement it.
 type Positioner interface {
@@ -343,23 +362,23 @@ type DisplayInfo struct {
 	Scale float32
 }
 
-// AlwaysOnTopTarget is an optional interface implemented by native windows
+// Floater is an optional interface implemented by native windows
 // that can float above other windows, or stop doing so, at runtime.
 type Floater interface {
 	SetAlwaysOnTop(onTop bool)
 }
 
-// FullscreenTarget is an optional interface implemented by native windows that
+// Fullscreener is an optional interface implemented by native windows that
 // can enter and leave fullscreen at runtime.
 type Fullscreener interface {
 	// SetFullscreen enters or leaves fullscreen. The backend reports the new
-	// content size through [Handler.OnResize].
+	// content size through a [RawResizeEvent].
 	SetFullscreen(fullscreen bool)
 	// Fullscreen reports whether the window is fullscreen.
 	Fullscreen() bool
 }
 
-// WindowStateTarget is an optional interface implemented by native windows
+// Maximizer is an optional interface implemented by native windows
 // whose maximized and minimized state the app can set and read.
 type Maximizer interface {
 	// Maximize maximizes the window. It does nothing when it already is.
@@ -374,7 +393,7 @@ type Maximizer interface {
 	Minimized() bool
 }
 
-// ActivationTarget is an optional interface implemented by native windows that
+// Activator is an optional interface implemented by native windows that
 // can take keyboard focus or ask the OS to draw the user's attention.
 type Activator interface {
 	// Focus raises the window and gives it keyboard focus, as far as the OS
@@ -385,7 +404,7 @@ type Activator interface {
 	RequestAttention()
 }
 
-// TitleBarTarget is an optional interface implemented by native windows that
+// TitleBarStyler is an optional interface implemented by native windows that
 // can switch between [TitleBarNative] and [TitleBarCustom] chrome at runtime.
 // It returns true if the OS applied the change.
 type TitleBarStyler interface {
@@ -415,7 +434,7 @@ type ControlRegion struct {
 	Rect geom.Rect
 }
 
-// ControlRegionsTarget is an optional interface implemented by native windows
+// ControlRegionSetter is an optional interface implemented by native windows
 // that let app-drawn window controls take part in OS hit testing, so hovering
 // a drawn maximise button shows the Windows 11 Snap Layouts flyout.
 type ControlRegionSetter interface {
@@ -479,9 +498,11 @@ type TrayService interface {
 // windows on the same platform thread. A backend that can have system tray
 // items also implements [TrayService].
 //
-// The app owns the thread and calls [Backend.PollEvents] in a loop. Wake is
-// safe from any goroutine; every other Backend and Window method is called on
-// the thread that calls PollEvents.
+// The app owns the main thread and calls [Backend.PollEvents] in a loop.
+// PollEvents returns only app events; the events of each window go to its
+// [Inbox]. Wake and UploadTextures are safe from any goroutine; every other
+// Backend method and every Window method except [Window.BeginFrame] and
+// [Window.EndFrame] is called on the thread that calls PollEvents.
 //
 // Drawing is split between the backend and its windows: textures are shared by
 // every window and uploaded through the backend, each window draws its own
@@ -494,7 +515,8 @@ type Backend interface {
 	// before windows are created and before the first PollEvents.
 	Start(StartOptions) error
 	// UploadTextures applies pixel updates to the texture pages shared by
-	// all windows. An upload affects only frames begun after it; frames
+	// all windows. It is safe from any goroutine and may be called while
+	// other windows draw. An upload affects only frames begun after it; frames
 	// already submitted keep drawing with the pixels they were begun with
 	// (the backend orders uploads after in-flight frames). The app does not
 	// reuse a texture region until every frame that used it has finished.
@@ -502,18 +524,20 @@ type Backend interface {
 	// must copy.
 	UploadTextures(uploads []TextureUpload) error
 	// CreateWindow creates a native window, hidden. The app shows it, usually
-	// after its first frame. Its events are returned by [Backend.PollEvents].
-	CreateWindow(opts WindowOptions) (Window, error)
+	// after its first frame. Every event of the window (input, resize, focus,
+	// visibility, close request, window state, capability change and frame
+	// completion) is posted to in, never returned by [Backend.PollEvents].
+	CreateWindow(opts WindowOptions, in Inbox) (Window, error)
 	// PollEvents waits until an OS event arrives, until passes, or Wake is
-	// called, then returns the pending events appended to buf, in the order
-	// the OS produced them and tagged with their window. The zero until never
-	// waits. Consecutive resizes and pointer moves of one window may be
-	// coalesced; events of different kinds are never reordered.
-	PollEvents(until time.Time, buf []Event) []Event
+	// called, then returns the pending app events appended to buf, in the
+	// order the OS produced them: [RawQuitRequestEvent], [RawDisplayLostEvent]
+	// and [RawTraySupportEvent]. The zero until never waits. It also pumps
+	// the OS, so window events reach their inboxes while it runs.
+	PollEvents(until time.Time, buf []RawEvent) []RawEvent
 	// Wake makes a waiting PollEvents return early, or the next one return at
 	// once if none is waiting. It is safe from any goroutine, never blocks,
 	// coalesces repeated calls into one native post and does nothing after
-	// the backend is closed.
+	// the backend is closed. Posting to an [Inbox] does not wake it.
 	Wake()
 	// Close releases the backend: the OS connection, the swapchains still
 	// open and the GPU driver. The app closes its windows first and calls

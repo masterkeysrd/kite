@@ -31,7 +31,7 @@ type Window struct {
 	visible            bool
 	visibility         js.Value
 	transparency       float32
-	events             *eventSink
+	in                 backend.Inbox
 	done               chan struct{}
 	cleanup            []func()
 	frame              js.Func
@@ -151,9 +151,6 @@ func CreateWindow(opts backend.WindowOptions, choice Canvas) (*Window, error) {
 	w.frame = js.FuncOf(func(js.Value, []js.Value) any {
 		w.pending = false
 		w.measure()
-		if !w.closed && w.events != nil {
-			w.events.wake()
-		}
 		return nil
 	})
 
@@ -288,6 +285,7 @@ func (w *Window) measure() {
 	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 }
 
+// Size returns the canvas size last measured. It runs on the platform thread.
 func (w *Window) Size() (float32, float32, float32) {
 	return w.width, w.height, w.scale
 }
@@ -426,13 +424,13 @@ func (w *Window) Transparency() float32 {
 	return w.transparency
 }
 
-// Emit sends raw on the app's event stream as an event of this window. The
-// window wrapper reports finished frames through it.
+// Emit posts raw to the window's inbox. The window wrapper reports finished
+// frames through it.
 func (w *Window) Emit(raw backend.RawEvent) { w.emit(raw) }
 
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.events != nil {
-		w.events.Send(w.winID, raw)
+	if w.in != nil {
+		w.in.Post(raw)
 	}
 }
 
@@ -457,7 +455,7 @@ func (w *Window) Close() {
 		cleanup()
 	}
 	w.cleanup = nil
-	w.events = nil
+	w.in = nil
 	close(w.done)
 }
 

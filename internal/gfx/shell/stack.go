@@ -27,18 +27,50 @@ const (
 	noIndex         = -1
 )
 
+// level is one menu level. The stack loop owns the menu, shown and the
+// highlight and open indexes (it writes them under mu); the level's own loop
+// owns rows and reads the rest under mu.
 type level struct {
-	menu        menu.Menu
-	surface     Surface
+	menu    menu.Menu
+	ctl     *levelCtl
+	surface Surface
+	rows    []dom.Element
+	shown   bool
+
+	mu          sync.Mutex
 	face        dom.Element
-	rows        []dom.Element
+	doc         dom.Document
 	cols        Columns
 	highlighted int
 	openIdx     int
-	ctl         *levelCtl
+}
+
+func (l *level) built(face dom.Element, doc dom.Document, cols Columns) {
+	l.mu.Lock()
+	l.face, l.doc, l.cols = face, doc, cols
+	l.mu.Unlock()
+}
+
+func (l *level) content() (dom.Element, dom.Document) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.face, l.doc
+}
+
+func (l *level) setHighlighted(i int) {
+	l.mu.Lock()
+	l.highlighted = i
+	l.mu.Unlock()
+}
+
+func (l *level) setOpenIdx(i int) {
+	l.mu.Lock()
+	l.openIdx = i
+	l.mu.Unlock()
 }
 
 type docHooks struct {
+	surface  Surface
 	keySub   event.Subscription
 	mouseSub event.Subscription
 }
@@ -47,6 +79,16 @@ type docHooks struct {
 // delay, keyboard navigation, type-ahead and dismissal, and asks a [Renderer]
 // to draw every level and row. The same stack serves context menus, menu bars
 // and menu buttons.
+//
+// A stack runs on one loop, the loop of the window that owns the menu, and
+// never waits for another. Every surface, an overlay of the same window or a
+// popup window, is reached the same way: the stack sends a message with
+// [Surface.Async] ("build and show this menu", "update row i", "report row i's
+// rectangle") and never touches the surface's document. The level builds its
+// face, measures, positions and shows on its own loop, and reports back with
+// [Presenter.Post]: shown, failed (the stack drops the level), or what the
+// pointer and keys did there. Messages to one level run in order, and replies
+// from a level the stack already closed are ignored.
 type Stack struct {
 	p       Presenter
 	r       Renderer
@@ -103,22 +145,15 @@ func (s *Stack) CloseSilently() { s.closeFrom(0, false) }
 // whole stack and runs the close callback.
 func (s *Stack) CloseFrom(depth int) { s.closeFrom(depth, true) }
 
-// Contains reports whether n is inside any showing level.
-func (s *Stack) Contains(n dom.Node) bool {
-	for _, l := range s.snapshot() {
-		if within(l.face, n) {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *Stack) snapshot() []*level {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]*level(nil), s.levels...)
 }
 
+// openLevel asks the surface of depth to build and show m. It reports whether
+// the request was sent; a level that then fails to show reports it later and
+// the stack drops it.
 func (s *Stack) openLevel(depth int, m menu.Menu, anchor geom.Rect, pl Placement) bool {
 	if m.IsEmpty() {
 		return false
@@ -127,41 +162,72 @@ func (s *Stack) openLevel(depth int, m menu.Menu, anchor geom.Rect, pl Placement
 	if !ok {
 		return false
 	}
-	env := surf.Env()
 	l := &level{menu: m, surface: surf, highlighted: noIndex, openIdx: noIndex}
 	l.rows = make([]dom.Element, len(m.Items))
-	var measure func(string, float32) float32
-	if tm, ok := surf.(TextMeasurer); ok {
-		measure = tm.MeasureText
-	}
-	l.cols = ColumnsOf(m, env.Traits.ShortcutOS, measure)
 	l.ctl = &levelCtl{s: s, l: l, depth: depth}
-	l.face = s.r.CreateFace(FaceProps{
-		Items:      m.Items,
-		Level:      depth,
-		Shadow:     surf.ClientShadow(),
-		Env:        env,
-		Columns:    l.cols,
-		Controller: l.ctl,
-	})
-	if l.face == nil {
-		return false
-	}
 	s.mu.Lock()
 	s.levels = append(s.levels[:min(depth, len(s.levels))], l)
 	s.mu.Unlock()
-	if !surf.Show(l.face, anchor, pl) {
-		s.mu.Lock()
-		s.levels = s.levels[:depth]
-		s.mu.Unlock()
-		return false
-	}
-	s.attach(env.Document)
+	surf.Async(func() { s.build(l, anchor, pl) })
 	s.setHighlight(l, firstEnabled(l.menu, 0, 1))
 	return true
 }
 
-func (s *Stack) attach(doc dom.Document) {
+// build creates the face of l and shows it. It runs on the level's loop and
+// tells the stack how it went.
+func (s *Stack) build(l *level, anchor geom.Rect, pl Placement) {
+	if !s.active(l) {
+		return
+	}
+	surf := l.surface
+	env := surf.Env()
+	var measure func(string, float32) float32
+	if tm, ok := surf.(TextMeasurer); ok {
+		measure = tm.MeasureText
+	}
+	cols := ColumnsOf(l.menu, env.Traits.ShortcutOS, measure)
+	l.built(nil, env.Document, cols)
+	face := s.r.CreateFace(FaceProps{
+		Items:      l.menu.Items,
+		Level:      l.ctl.depth,
+		Shadow:     surf.ClientShadow(),
+		Env:        env,
+		Columns:    cols,
+		Controller: l.ctl,
+	})
+	if face == nil {
+		s.p.Post(func() { s.drop(l) })
+		return
+	}
+	l.built(face, env.Document, cols)
+	s.attach(env.Document, surf)
+	if !surf.Show(face, anchor, pl) {
+		s.p.Post(func() { s.drop(l) })
+		return
+	}
+	s.p.Post(func() { s.levelShown(l) })
+}
+
+func (s *Stack) levelShown(l *level) {
+	if s.active(l) {
+		l.shown = true
+	}
+}
+
+// drop closes l and the levels above it after l failed to show. It does
+// nothing for a level the stack already closed.
+func (s *Stack) drop(l *level) {
+	s.mu.Lock()
+	idx := slices.Index(s.levels, l)
+	s.mu.Unlock()
+	if idx >= 0 {
+		s.closeFrom(idx, true)
+	}
+}
+
+// attach listens for keys and presses on doc, the document of surf. It runs on
+// the loop that owns the document and only posts to the stack's loop.
+func (s *Stack) attach(doc dom.Document, surf Surface) {
 	if doc == nil {
 		return
 	}
@@ -170,24 +236,48 @@ func (s *Stack) attach(doc dom.Document) {
 		s.mu.Unlock()
 		return
 	}
-	h := &docHooks{}
+	h := &docHooks{surface: surf}
 	s.docs[doc] = h
 	s.mu.Unlock()
 	h.keySub = doc.AddEventListener(event.EventKeyDown, func(ev event.Event) {
 		ke, ok := ev.(*event.KeyEvent)
-		if !ok || !s.HandleKey(ke) {
+		if !ok || !s.keyConsumed(ke) {
 			return
 		}
 		ke.PreventDefault()
 		ke.StopPropagation()
+		s.p.Post(func() { s.HandleKey(ke) })
 	}, event.Capture())
 	h.mouseSub = doc.AddEventListener(event.EventMouseDown, func(ev event.Event) {
-		n, ok := ev.Target().(dom.Node)
-		if ok && s.Contains(n) {
+		if n, ok := ev.Target().(dom.Node); ok && s.containsIn(doc, n) {
 			return
 		}
-		s.Close()
+		s.p.Post(s.Close)
 	}, event.Capture())
+}
+
+func (s *Stack) containsIn(doc dom.Document, n dom.Node) bool {
+	for _, l := range s.snapshot() {
+		face, ldoc := l.content()
+		if ldoc == doc && within(face, n) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Stack) active(l *level) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Contains(s.levels, l)
+}
+
+func (s *Stack) onLevel(l *level, fn func()) {
+	s.p.Post(func() {
+		if s.active(l) {
+			fn()
+		}
+	})
 }
 
 func (s *Stack) detachAll() {
@@ -196,12 +286,14 @@ func (s *Stack) detachAll() {
 	s.docs = make(map[dom.Document]*docHooks)
 	s.mu.Unlock()
 	for _, h := range docs {
-		if h.keySub != nil {
-			h.keySub.Cancel()
-		}
-		if h.mouseSub != nil {
-			h.mouseSub.Cancel()
-		}
+		h.surface.Async(func() {
+			if h.keySub != nil {
+				h.keySub.Cancel()
+			}
+			if h.mouseSub != nil {
+				h.mouseSub.Cancel()
+			}
+		})
 	}
 }
 
@@ -228,7 +320,7 @@ func (s *Stack) closeFrom(depth int, notify bool) {
 	}
 	if parent != nil {
 		idx := parent.openIdx
-		parent.openIdx = noIndex
+		parent.setOpenIdx(noIndex)
 		s.refresh(parent, idx)
 		s.p.Reveal(depth - 1)
 		return
@@ -250,16 +342,22 @@ func (s *Stack) setHighlight(l *level, idx int) {
 	if prev == idx {
 		return
 	}
-	l.highlighted = idx
+	l.setHighlighted(idx)
 	s.refresh(l, prev)
 	s.refresh(l, idx)
 }
 
+// refresh asks the level to restyle row idx from the state the stack holds
+// when the message runs.
 func (s *Stack) refresh(l *level, idx int) {
-	if idx < 0 || idx >= len(l.rows) || l.rows[idx] == nil {
+	if idx < 0 || idx >= len(l.menu.Items) {
 		return
 	}
-	s.r.UpdateItem(l.rows[idx], l.ctl.ItemProps(idx))
+	l.surface.Async(func() {
+		if row := l.rows[idx]; row != nil {
+			s.r.UpdateItem(row, l.ctl.ItemProps(idx))
+		}
+	})
 }
 
 func (s *Stack) hover(l *level, idx int) {
@@ -283,30 +381,48 @@ func (s *Stack) hover(l *level, idx int) {
 	})
 }
 
-func (s *Stack) openSubmenu(l *level, idx int) {
+// submenuOpenable reports whether item idx of l is an enabled submenu row of a
+// showing level whose submenu is not already open.
+func (s *Stack) submenuOpenable(l *level, idx int) bool {
 	depth := l.ctl.depth
 	s.mu.Lock()
 	current := len(s.levels) > depth && s.levels[depth] == l
 	showing := len(s.levels) > depth+1
 	s.mu.Unlock()
 	it := l.menu.Items[idx]
-	if !current || it.Disabled || it.Kind != menu.KindSubmenu {
+	if !current || !l.shown || it.Disabled || it.Kind != menu.KindSubmenu {
+		return false
+	}
+	return l.openIdx != idx || !showing
+}
+
+// openSubmenu asks l's loop for the rectangle of row idx. The level answers
+// with the rectangle and the stack opens the submenu beside it.
+func (s *Stack) openSubmenu(l *level, idx int) {
+	if !s.submenuOpenable(l, idx) {
 		return
 	}
-	if l.openIdx == idx && showing {
-		return
-	}
-	s.closeFrom(depth+1, false)
-	var anchor geom.Rect
-	if row := l.rows[idx]; row != nil {
-		if r, ok := row.GetBoundingClientRect(); ok {
-			anchor = r
+	l.surface.Async(func() {
+		var anchor geom.Rect
+		if row := l.rows[idx]; row != nil {
+			if r, ok := row.GetBoundingClientRect(); ok {
+				anchor = r
+			}
 		}
+		s.onLevel(l, func() { s.openSubmenuAt(l, idx, anchor) })
+	})
+}
+
+func (s *Stack) openSubmenuAt(l *level, idx int, anchor geom.Rect) {
+	if !s.submenuOpenable(l, idx) {
+		return
 	}
+	depth := l.ctl.depth
+	s.closeFrom(depth+1, false)
 	prev := l.openIdx
-	l.openIdx = idx
-	if !s.openLevel(depth+1, it.Submenu, anchor, PlaceRight) {
-		l.openIdx = noIndex
+	l.setOpenIdx(idx)
+	if !s.openLevel(depth+1, l.menu.Items[idx].Submenu, anchor, PlaceRight) {
+		l.setOpenIdx(noIndex)
 	}
 	s.refresh(l, prev)
 	s.refresh(l, idx)
@@ -380,12 +496,33 @@ func (s *Stack) HandleKey(ke *event.KeyEvent) bool {
 	return true
 }
 
-func (s *Stack) typeAhead(l *level, ke *event.KeyEvent) bool {
+var navKeys = []string{
+	"escape", "down", "up", "home", "end", "right", "left", "enter", " ", "tab",
+}
+
+// keyConsumed reports whether HandleKey would consume ke, without handling it.
+func (s *Stack) keyConsumed(ke *event.KeyEvent) bool {
+	if !s.IsOpen() {
+		return false
+	}
+	for _, k := range navKeys {
+		if ke.MatchString(k) {
+			return true
+		}
+	}
+	return typeAheadKey(ke)
+}
+
+func typeAheadKey(ke *event.KeyEvent) bool {
 	if ke.Mod&(key.ModCtrl|key.ModAlt|key.ModSuper) != 0 || ke.Text == "" {
 		return false
 	}
 	r := []rune(ke.Text)
-	if len(r) != 1 || !unicode.IsPrint(r[0]) {
+	return len(r) == 1 && unicode.IsPrint(r[0])
+}
+
+func (s *Stack) typeAhead(l *level, ke *event.KeyEvent) bool {
+	if !typeAheadKey(ke) {
 		return false
 	}
 	now := time.Now()
@@ -450,11 +587,14 @@ var _ Controller = (*levelCtl)(nil)
 func (c *levelCtl) ItemProps(i int) ItemProps {
 	l := c.l
 	it := l.menu.Items[i]
+	l.mu.Lock()
+	highlighted, openIdx, cols := l.highlighted, l.openIdx, l.cols
+	l.mu.Unlock()
 	var st ItemState
-	if l.highlighted == i {
+	if highlighted == i {
 		st |= ItemHighlighted
 	}
-	if l.openIdx == i {
+	if openIdx == i {
 		st |= ItemOpen
 	}
 	if it.Disabled {
@@ -475,7 +615,7 @@ func (c *levelCtl) ItemProps(i int) ItemProps {
 		Level:      c.depth,
 		State:      st,
 		Env:        env,
-		Columns:    l.cols,
+		Columns:    cols,
 		Controller: c,
 	}
 }
@@ -500,9 +640,9 @@ func (c *levelCtl) BindItem(el dom.Element, i int) {
 	l.rows[i] = el
 	el.SetAttribute("role", roleMenuItem)
 	el.AddEventListener(event.EventMouseEnter, func(event.Event) {
-		c.s.hover(l, i)
+		c.s.onLevel(l, func() { c.s.hover(l, i) })
 	})
 	el.AddEventListener(event.EventClick, func(event.Event) {
-		c.s.activate(l, i)
+		c.s.onLevel(l, func() { c.s.activate(l, i) })
 	})
 }

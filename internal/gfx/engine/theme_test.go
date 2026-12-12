@@ -199,13 +199,14 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 }
 
 type stubBackdropHost struct {
+	eng       *Engine
 	supported bool
 	calls     []theme.Backdrop
 }
 
-func (h *stubBackdropHost) SetBackdrop(b theme.Backdrop) bool {
+func (h *stubBackdropHost) SetBackdrop(b theme.Backdrop) {
 	h.calls = append(h.calls, b)
-	return h.supported && b != theme.BackdropOpaque
+	h.eng.SetBackdropActive(h.supported && b != theme.BackdropOpaque)
 }
 
 func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
@@ -219,7 +220,7 @@ func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
 	e.Bind(rec, rec)
 	defer e.Close()
 
-	host := &stubBackdropHost{supported: true}
+	host := &stubBackdropHost{eng: e, supported: true}
 	ConfigureBackdropHost(e, host)
 
 	var events []theme.Backdrop
@@ -233,8 +234,9 @@ func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
 		t.Fatalf("initial EffectiveBackdrop = %v, want opaque", e.EffectiveBackdrop())
 	}
 
-	if !e.SetBackdrop(theme.BackdropWindow) {
-		t.Fatal("SetBackdrop(BackdropWindow) returned false")
+	e.SetBackdrop(theme.BackdropWindow)
+	if !e.BackdropActive() {
+		t.Fatal("no backdrop active after SetBackdrop(BackdropWindow)")
 	}
 	if e.Backdrop() != theme.BackdropWindow || e.EffectiveBackdrop() != theme.BackdropWindow || e.MediaContext().Backdrop != theme.BackdropWindow {
 		t.Fatalf("after BackdropWindow: pref=%v eff=%v ctx=%v", e.Backdrop(), e.EffectiveBackdrop(), e.MediaContext().Backdrop)
@@ -244,17 +246,16 @@ func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
 	}
 
 	// Switch material in place (Window -> Sidebar) dispatches BackdropEvent with BackdropSidebar.
-	if !e.SetBackdrop(theme.BackdropSidebar) {
-		t.Fatal("SetBackdrop(BackdropSidebar) returned false")
+	e.SetBackdrop(theme.BackdropSidebar)
+	if !e.BackdropActive() {
+		t.Fatal("no backdrop active after SetBackdrop(BackdropSidebar)")
 	}
 	if e.EffectiveBackdrop() != theme.BackdropSidebar || e.MediaContext().Backdrop != theme.BackdropSidebar {
 		t.Fatalf("after BackdropSidebar: eff=%v ctx=%v", e.EffectiveBackdrop(), e.MediaContext().Backdrop)
 	}
 
 	// Disabling the backdrop restores the opaque theme canvas.
-	if e.SetBackdrop(theme.BackdropOpaque) {
-		t.Fatal("SetBackdrop(BackdropOpaque) returned true")
-	}
+	e.SetBackdrop(theme.BackdropOpaque)
 	if e.EffectiveBackdrop() != theme.BackdropOpaque || e.BackdropActive() {
 		t.Fatalf("after BackdropOpaque: eff=%v active=%v", e.EffectiveBackdrop(), e.BackdropActive())
 	}

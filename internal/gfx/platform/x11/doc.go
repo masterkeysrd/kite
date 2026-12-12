@@ -1,4 +1,17 @@
 //go:generate go run ../../../../internal/tools/gencabi -build "linux && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)" -out cabi_gen_linux.go
 
 // Package x11 implements native Linux X11/Xlib windows and translates X11 input to Kite events.
+//
+// # Threads
+//
+// The app calls every App and Window method on the thread that polls, except
+// BeginFrame and EndFrame of the window wrapper, which belong to the window's
+// host goroutine. PollEvents reads the X connection and posts each window's
+// events to the backend.Inbox it was created with, never to the app. Post never
+// blocks and does not wake PollEvents.
+//
+// The platform calls XInitThreads before it opens the display, so Xlib locks the
+// connection. That lets the Vulkan driver, on the GPU goroutine, use the
+// display and window handle that NativeSurface returns for its WSI calls while
+// the polling thread keeps reading events.
 package x11

@@ -110,11 +110,21 @@ The glyph rasterizer is process-wide: `AppConfig.Renderer.Rasterizer` (and `KITE
 
 Every `WindowConfig` and `PanelConfig` field is documented as either **creation** (applied when the surface opens, never changed afterwards) or **live** (changeable later through a setter on `WindowHandle` / `PanelHandle`). Live fields: `Title` (`SetTitle`), `Width` / `Height` (`SetSize`), `MinWidth` / `MinHeight` (`SetMinSize`), `MaxWidth` / `MaxHeight` (`SetMaxSize`), `FixedSize` (`SetResizable`), `AlwaysOnTop` (`SetAlwaysOnTop`), `TitleBar` (`SetTitleBar`; the `WindowState.TitleBar` field holds the resolved area and controls presentation), `Backdrop` (`SetBackdrop`), `ColorSchemePreference` (`SetColorSchemePreference`), `AppMenu` (`SetAppMenu`), `AppMenuConfig` (`SetAppMenuPresentation`; the `WindowState.AppMenu` field holds the resolved presentation), `ContextMenu` (`SetContextMenuPresentation`; the `WindowState.ContextMenu` field holds the resolved presentation) and, on panels, `Pinned` (`SetPinned`). Whole-surface opacity has no config field and is live only (`SetOpacity`). Every live field also has a field in `WindowState`, which reports the value in effect after fallbacks; `Config()` returns the value that was asked for. `WindowConfig.CloseAction` is creation-only, and `OnCloseRequested` overrides it at runtime.
 
-Live setters (backdrop, opacity, color-scheme preference, titlebar style, title, visibility, maximize/minimize) return nothing and may be called from any goroutine; they are applied on the platform thread. They go through the same resolution as creation-time settings, so they get the same checks and capability fallbacks. A fallback (for example `SetBackdrop` on a backend without backdrop support) is applied and recorded as a warning, an operation the backend cannot perform (`Maximize` without window controls) is skipped and recorded as a warning, and an invalid value (NaN opacity, an unknown enum) is ignored and recorded as a warning. The outcome is visible in `State()` and in the `OnStateChange` notification. Warnings show up in `App.ResolvedConfig()` and in the `KITE_GFX_DEBUG` output.
+Live setters (backdrop, opacity, color-scheme preference, titlebar style, title, visibility, maximize/minimize) return nothing and may be called from any goroutine; native effects run on the main thread and document changes on the window's host goroutine. They go through the same resolution as creation-time settings, so they get the same checks and capability fallbacks. A fallback (for example `SetBackdrop` on a backend without backdrop support) is applied and recorded as a warning, an operation the backend cannot perform (`Maximize` without window controls) is skipped and recorded as a warning, and an invalid value (NaN opacity, an unknown enum) is ignored and recorded as a warning. The outcome is visible in `State()` and in the `OnStateChange` notification. Warnings show up in `App.ResolvedConfig()` and in the `KITE_GFX_DEBUG` output.
 
 ### GFX event loop
 
-`App.Run` owns the main thread and loops on `Backend.PollEvents(until, buf)`, which waits for the OS and returns every pending event with its window ID. `Backend.Wake` ends a wait early and is the only backend method safe from any goroutine; every other method runs on the thread that polls. Backend-wide events (window 0) include `RawQuitRequestEvent` (the OS asks the app to quit: Cmd+Q or the Dock on macOS, a Windows session ending) and `RawDisplayLostEvent` (the X11 or Wayland connection is gone). The app quits on both by default.
+GFX runs on three kinds of goroutine, like the threads of a browser:
+
+| Goroutine | Count | Job |
+| --- | --- | --- |
+| Main thread (app loop) | 1 | `PollEvents` pumps the OS; app events; native window calls scheduled by other goroutines (cursor, title, show/hide, close, trays, popup menus) |
+| Host (window loop) | 1 per window | drains the window's inbox, dispatches input, runs Kitex/DOM work, style, layout and paint into a `DisplayList` (`BeginFrame`/`EndFrame`), paces frames |
+| GPU | 1 per backend | the only code that touches the GPU driver: surface open and resize, texture uploads, render and present for every window in FIFO order |
+
+`App.Run` owns the main thread and loops on `Backend.PollEvents(until, buf)`, which waits for the OS and returns only app events: `RawQuitRequestEvent` (the OS asks the app to quit: Cmd+Q or the Dock on macOS, a Windows session ending), `RawDisplayLostEvent` (the X11 or Wayland connection is gone) and `RawTraySupportEvent`. The app quits on the first two by default. Every event of a window (input, resize, focus, visibility, close request, window state, capability change, frame done) goes to that window's `backend.Inbox`, posted from OS callbacks (modal loops included) and, for frame completion, from the GPU goroutine. `Inbox.Post` never blocks and does not wake `PollEvents`. `Backend.Wake` ends a wait early and is the only backend method safe from any goroutine; every other method and every `Window` method except `BeginFrame` and `EndFrame` runs on the thread that polls. The host sets each frame's viewport from its own resize state, so `Window.Size` stays a main-thread method.
+
+A host keeps at most one frame in flight: it begins the next frame after the `RawFrameEvent` of the previous one, and a frame request that arrives meanwhile is remembered. A blocked handler stalls only its own host.
 
 | Platform | PollEvents waits with | Wake |
 | --- | --- | --- |
@@ -123,7 +133,11 @@ Live setters (backdrop, opacity, color-scheme preference, titlebar style, title,
 | X11, Wayland | `ppoll` on the display fds and a wake eventfd | writes the eventfd |
 | Web | an internal channel and a timer | non-blocking channel send |
 
-While an OS modal loop runs (live resize, window move, menus) PollEvents does not return; the backend delivers events through a modal hook so windows keep drawing.
+While an OS modal loop runs (live resize, window move, menu tracking) PollEvents does not return, but the platform keeps posting to the window inboxes, so hosts keep handling events and laying out, and the GPU goroutine keeps drawing. Only the main thread stalls.
+
+Nothing on a host loop waits for the main thread. Native window calls (title, cursor, show, hide, close, menus, backdrop, opacity, titlebar style) are queued to the main thread and return at once; what the engine needs to know afterwards comes back as an event or a state change (`State()`, `OnStateChange`). Whether a call is possible is decided up front from the window's `Caps`.
+
+Like a browser page, each window owns its popup menus. The menu stack (open levels, keyboard navigation, dismissal) runs on the window's own host loop. Each level shown in a native popup is an ordinary child window with a host loop of its own, so it keeps drawing during an OS modal loop. Popups never take focus, so keys arrive in the owning window and go straight to its stack. A window that loses focus closes its own menus, and closing a window closes its popup windows first, deepest level first.
 
 ## Share logic, write a view per port
 

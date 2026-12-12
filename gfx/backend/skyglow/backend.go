@@ -23,8 +23,8 @@ var errNotStarted = errors.New("skyglow: the backend is not started")
 // provides, seen through the per-OS adapter: an OS event loop hosting windows.
 // Its windows are already wrapped, so they present.
 type platformApp interface {
-	CreateWindow(opts backend.WindowOptions) (backend.Window, error)
-	PollEvents(until time.Time, buf []backend.Event) []backend.Event
+	CreateWindow(opts backend.WindowOptions, in backend.Inbox) (backend.Window, error)
+	PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent
 	Wake()
 }
 
@@ -38,9 +38,11 @@ type appOptions struct {
 	Env backend.Environment
 }
 
-// Backend runs a GFX app in native windows. Every method except Wake must be
-// called on the thread that calls PollEvents, which is the main thread on
-// macOS.
+// Backend runs a GFX app in native windows. Wake and UploadTextures are safe
+// from any goroutine; every other method must be called on the thread that
+// calls PollEvents, which is the main thread on macOS. One GPU goroutine draws
+// every window's frames in order and is the only code that touches the GPU
+// driver.
 type Backend struct {
 	cfg    resolved
 	env    backend.Environment
@@ -144,10 +146,13 @@ func (b *Backend) UploadTextures(uploads []backend.TextureUpload) error {
 	return r.UploadTextures(uploads)
 }
 
-// CreateWindow creates a native window, hidden. Linux settings the window
-// leaves on auto inherit the backend's resolved display server and Wayland
-// decoration.
-func (b *Backend) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+// CreateWindow creates a native window, hidden, whose events are posted to in.
+// Linux settings the window leaves on auto inherit the backend's resolved
+// display server and Wayland decoration.
+func (b *Backend) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	app := b.started()
 	if app == nil {
 		return nil, errNotStarted
@@ -159,13 +164,14 @@ func (b *Backend) CreateWindow(opts backend.WindowOptions) (backend.Window, erro
 	if opts.Linux.WaylandDecoration == backend.LinuxDecorAuto {
 		opts.Linux.WaylandDecoration = b.cfg.waylandDecoration.Value
 	}
-	return app.CreateWindow(opts)
+	return app.CreateWindow(opts, in)
 }
 
 // PollEvents waits until an OS event arrives, until passes, or Wake is called,
-// then returns the pending events appended to buf. The zero until never waits.
-// A backend that is not started has no events and returns buf at once.
-func (b *Backend) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+// then returns the pending app events appended to buf; window events go to
+// their inboxes. The zero until never waits. A backend that is not started has
+// no events and returns buf at once.
+func (b *Backend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	app := b.started()
 	if app == nil {
 		return buf
@@ -217,17 +223,6 @@ func (b *Backend) AddTray(opts backend.TrayOptions) (tray.Tray, error) {
 		t.SetMenu(opts.Menu)
 	}
 	return t, nil
-}
-
-// SetModalDelivery sets fn to receive the pending events immediately while an
-// OS modal loop (live resize, menu tracking) keeps PollEvents from returning,
-// so the windows keep drawing. fn runs on the thread that calls PollEvents.
-// Platforms without modal loops ignore it, and it does nothing before Start.
-func (b *Backend) SetModalDelivery(fn func([]backend.Event)) {
-	app := b.started()
-	if s, ok := app.(interface{ SetModalDelivery(func([]backend.Event)) }); ok {
-		s.SetModalDelivery(fn)
-	}
 }
 
 // Close releases the platform application, the swapchains still open and the

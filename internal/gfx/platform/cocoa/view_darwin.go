@@ -121,12 +121,7 @@ func registerView() error {
 		selWindowDidResize,
 		selWindowDidChangeBackingProperties,
 	} {
-		onNotification(name, func(w *Window) {
-			w.resize()
-			if w.appOwner != nil && w.view.InLiveResize() {
-				w.appOwner.deliverModal()
-			}
-		})
+		onNotification(name, func(w *Window) { w.resize() })
 	}
 	add(selViewDidChangeEffectiveAppearance, func(self objc.ID, cmd objc.SEL) {
 		foundation.SendSuperVoid(self, viewClass, cmd)

@@ -160,8 +160,11 @@ type MenuHost struct {
 	// OnAppMenuSlots runs after an app-menu slot mounts or unmounts, so the
 	// window can resolve the app-menu presentation again.
 	OnAppMenuSlots func()
-	// OnContextMenu opens the OS context menu and reports success.
-	OnContextMenu func(menu.Menu, float32, float32) bool
+	// OnContextMenu asks the OS to show the context menu and returns at once.
+	// The host calls done, from any goroutine, with whether the OS showed the
+	// menu and it has been dismissed; when it did not, the engine opens its
+	// own menu then.
+	OnContextMenu func(m menu.Menu, x, y float32, done func(shown bool))
 	// OnContextMenuManaged opens Kite's menu in OS popup windows and reports
 	// success; false falls through to the in-window overlay.
 	OnContextMenuManaged func(menu.Menu, float32, float32, shell.Options) bool
@@ -170,7 +173,8 @@ type MenuHost struct {
 	OnContextMenuClose    func()
 	// OnContextMenuManagedClose closes a menu showing in OS popup windows.
 	OnContextMenuManagedClose func()
-	OnWindowMenu              func(float32, float32) bool
+	// OnWindowMenu asks the OS to show the window menu and returns at once.
+	OnWindowMenu func(x, y float32)
 	// ResolveContextMenu reports the presentation in effect for a menu opened
 	// with or without a renderer. Nil means native whenever OnContextMenu is
 	// set.
@@ -239,11 +243,28 @@ func (e *Engine) ShowContextMenuWith(m menu.Menu, x, y float32, opts shell.Optio
 	if native && host.ResolveContextMenu != nil {
 		native = host.ResolveContextMenu(opts.Renderer != nil) == backend.PresentNative
 	}
-	if native && host.OnContextMenu(cloned.Clone(), x, y) {
-		opts.OnClose()
-		e.CloseContextMenu()
+	if native {
+		host.OnContextMenu(cloned.Clone(), x, y, func(shown bool) {
+			e.PostMacro(func() {
+				if shown {
+					opts.OnClose()
+					e.CloseContextMenu()
+					return
+				}
+				e.showOwnContextMenu(cloned, x, y, opts, host)
+			})
+		})
 		return
 	}
+	e.showOwnContextMenu(cloned, x, y, opts, host)
+}
+
+func (e *Engine) showOwnContextMenu(
+	cloned menu.Menu,
+	x, y float32,
+	opts shell.Options,
+	host MenuHost,
+) {
 	if host.OnContextMenuManaged != nil &&
 		host.OnContextMenuManaged(cloned.Clone(), x, y, opts) {
 		e.CloseContextMenu()
@@ -310,7 +331,9 @@ func CloseManagedMenu(e *Engine) {
 	}
 }
 
-// ShowWindowMenu invokes the native window system menu at (x, y) if supported.
+// ShowWindowMenu asks the OS to show the native window system menu at (x, y)
+// and reports whether the window has one. The OS shows it without the engine
+// waiting for it.
 func (e *Engine) ShowWindowMenu(x, y float32) bool {
 	e.menuMu.RLock()
 	handler := e.menuHost.OnWindowMenu
@@ -318,7 +341,8 @@ func (e *Engine) ShowWindowMenu(x, y float32) bool {
 	if handler == nil {
 		return false
 	}
-	return handler(x, y)
+	handler(x, y)
+	return true
 }
 
 // Tray returns the system tray bound to the engine, or nil.

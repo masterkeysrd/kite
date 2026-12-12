@@ -46,7 +46,7 @@ func hasElementTag(root dom.Node, tag string) bool {
 type mockPlatformWindow struct {
 	mu             sync.Mutex
 	opts           backend.WindowOptions
-	events         *mockEvents
+	in             backend.Inbox
 	width          float32
 	height         float32
 	scale          float32
@@ -58,6 +58,7 @@ type mockPlatformWindow struct {
 	hasAppMenuHost bool
 	nativeCtxMenu  bool
 	ctxMenuCalls   atomic.Int32
+	shows          atomic.Int32
 	setSizeCalls   []geom.Size
 	anchors        []geom.Rect
 	closed         atomic.Bool
@@ -97,7 +98,11 @@ func (w *mockPlatformWindow) Wake() {
 	default:
 	}
 }
-func (w *mockPlatformWindow) emit(raw backend.RawEvent) { w.events.Send(w.id, raw) }
+func (w *mockPlatformWindow) emit(raw backend.RawEvent) {
+	if w.in != nil {
+		w.in.Post(raw)
+	}
+}
 func (w *mockPlatformWindow) BeginFrame() backend.Surface {
 	if w.list == nil {
 		w.list = backend.NewDisplayList()
@@ -106,7 +111,8 @@ func (w *mockPlatformWindow) BeginFrame() backend.Surface {
 	return w.list
 }
 func (w *mockPlatformWindow) EndFrame() error {
-	w.frames.Add(1)
+	n := w.frames.Add(1)
+	w.emit(&backend.RawFrameEvent{Done: uint64(n)})
 	return nil
 }
 func (w *mockPlatformWindow) Close() {
@@ -132,6 +138,7 @@ func (w *mockPlatformWindow) ShowContextMenu(menu.Menu, float32, float32) bool {
 }
 func (w *mockPlatformWindow) ShowWindowMenu(float32, float32) bool { return true }
 func (w *mockPlatformWindow) Show() {
+	w.shows.Add(1)
 	w.mu.Lock()
 	changed := !w.visible
 	w.visible = true
@@ -198,33 +205,13 @@ type mockPlatformApp struct {
 	ready          chan struct{}
 	readyOnce      sync.Once
 	trayFactory    func() tray.Tray
-	events         *mockEvents
+	runner         func(func())
 }
 
 var (
 	_ backend.Backend     = (*mockPlatformApp)(nil)
 	_ backend.TrayService = (*mockPlatformApp)(nil)
 )
-
-type mockEvents struct {
-	mu      sync.Mutex
-	pending []backend.Event
-}
-
-func (q *mockEvents) Send(id backend.WindowID, raw backend.RawEvent) {
-	q.mu.Lock()
-	q.pending = append(q.pending, backend.Event{Window: id, Raw: raw})
-	q.mu.Unlock()
-}
-
-func (q *mockEvents) take(buf []backend.Event) []backend.Event {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	buf = append(buf, q.pending...)
-	clear(q.pending)
-	q.pending = q.pending[:0]
-	return buf
-}
 
 func (a *mockPlatformApp) Start(backend.StartOptions) error { return nil }
 
@@ -239,17 +226,19 @@ func newMockPlatformApp() *mockPlatformApp {
 		wakeCh:  make(chan struct{}, 16),
 		actions: make(chan func(), 64),
 		ready:   make(chan struct{}),
-		events:  &mockEvents{},
 	}
 }
 
-func (a *mockPlatformApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+func (a *mockPlatformApp) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	a.mu.Lock()
 	hasHost := a.hasAppMenuHost
 	a.mu.Unlock()
 	w := &mockPlatformWindow{
 		opts:           opts,
-		events:         a.events,
+		in:             in,
 		width:          opts.Width,
 		height:         opts.Height,
 		scale:          1,
@@ -286,15 +275,32 @@ func (a *mockPlatformApp) Wake() {
 	}
 }
 
+// hostOn makes post run its work on eng's frame loop, which owns the document
+// and the reconciler.
+func (a *mockPlatformApp) hostOn(eng *gfx.Engine) {
+	a.mu.Lock()
+	a.runner = eng.PostMacro
+	a.mu.Unlock()
+}
+
+// post runs fn on the frame loop bound by hostOn, or on the platform loop when
+// none is bound.
 func (a *mockPlatformApp) post(fn func()) {
+	a.mu.Lock()
+	run := a.runner
+	a.mu.Unlock()
+	if run != nil {
+		run(fn)
+		return
+	}
 	a.actions <- fn
 	a.Wake()
 }
 
 func (a *mockPlatformApp) PollEvents(
 	until time.Time,
-	buf []backend.Event,
-) []backend.Event {
+	buf []backend.RawEvent,
+) []backend.RawEvent {
 	a.readyOnce.Do(func() { close(a.ready) })
 	for {
 		select {
@@ -311,7 +317,7 @@ func (a *mockPlatformApp) PollEvents(
 		case <-time.After(wait):
 		}
 	}
-	return a.events.take(buf)
+	return buf
 }
 
 // flushMacros returns once every macro posted to win's engine before the call
@@ -386,6 +392,7 @@ func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *
 		AppMenu:  appMenu,
 		TitleBar: gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
 	})
+	pApp.hostOn(win.Engine())
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
 	<-pApp.ready

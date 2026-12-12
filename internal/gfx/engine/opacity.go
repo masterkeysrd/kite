@@ -3,11 +3,14 @@ package engine
 // OpacityHost holds the internal host-side callbacks that wire an [Engine] to
 // a native whole-window fade target.
 type OpacityHost struct {
-	// OnSetTransparency applies the fade natively and reports whether the OS
-	// handled it, or false to fade the scene client-side through a root layer.
-	// The value is on the scale of gfx/backend: 0 is fully visible and 1 is
-	// invisible, the inverse of the CSS-style opacity the engine's API takes.
-	OnSetTransparency func(transparency float32) bool
+	// OnSetTransparency asks the host to apply the fade natively and returns
+	// at once. The host calls applied, from any goroutine, with whether the OS
+	// handled the fade; when it did not, the engine fades the scene
+	// client-side through a root layer. Until then the engine assumes the OS
+	// handles it. The value is on the scale of gfx/backend: 0 is fully visible
+	// and 1 is invisible, the inverse of the CSS-style opacity the engine's
+	// API takes.
+	OnSetTransparency func(transparency float32, applied func(native bool))
 }
 
 // ConfigureOpacityHost wires host to receive whole-window fade updates from
@@ -93,8 +96,9 @@ func clampOpacity(v float32) float32 {
 func TransparencyOf(opacity float32) float32 { return 1 - clampOpacity(opacity) }
 
 // SetOpacity updates e's whole-window opacity, clamped to [0, 1]. When a host
-// [OpacityHost.OnSetTransparency] is bound and reports native handling, the OS
-// owns the fade; otherwise the engine fades the scene through a root layer.
+// [OpacityHost.OnSetTransparency] is bound the OS is asked to apply the fade
+// without waiting; if it reports that it cannot, the engine fades the scene
+// through a root layer then. Without a host the engine always fades the scene.
 // Reports a state change and requests a frame when the effective opacity
 // changes.
 func SetOpacity(e *Engine, opacity float32) {
@@ -107,25 +111,13 @@ func SetOpacity(e *Engine, opacity float32) {
 	e.opacityMu.Lock()
 	prev := e.currentOpacityLocked()
 	hostFn := e.opacityHost.OnSetTransparency
-	e.opacityMu.Unlock()
-
-	native := false
-	if hostFn != nil {
-		native = hostFn(transparency)
-	}
-
-	e.opacityMu.Lock()
 	e.opacity = clamped
 	e.opacitySet = true
-	if native {
-		e.clientOpacity = false
-	} else {
-		e.clientOpacity = clamped < 1
-	}
+	e.clientOpacity = hostFn == nil && clamped < 1
 	e.opacityMu.Unlock()
 
 	if e.painter != nil {
-		if native {
+		if hostFn != nil {
 			e.painter.SetSceneTransparency(0)
 		} else {
 			e.painter.SetSceneTransparency(transparency)
@@ -136,6 +128,33 @@ func SetOpacity(e *Engine, opacity float32) {
 		e.notifyState()
 		e.RequestFrame()
 	}
+	if hostFn != nil {
+		hostFn(transparency, func(native bool) {
+			e.PostMacro(func() { e.applyNativeFade(clamped, native) })
+		})
+	}
+}
+
+// applyNativeFade records whether the OS handled the fade of opacity. It
+// ignores a report for an opacity that was replaced since. It runs on the
+// engine's loop.
+func (e *Engine) applyNativeFade(opacity float32, native bool) {
+	e.opacityMu.Lock()
+	if e.opacity != opacity || e.clientOpacity == (!native && opacity < 1) {
+		e.opacityMu.Unlock()
+		return
+	}
+	e.clientOpacity = !native && opacity < 1
+	e.opacityMu.Unlock()
+	if e.painter != nil {
+		if native {
+			e.painter.SetSceneTransparency(0)
+		} else {
+			e.painter.SetSceneTransparency(TransparencyOf(opacity))
+		}
+	}
+	e.notifyState()
+	e.RequestFrame()
 }
 
 // ResetOpacity restores e's opacity state to fully opaque with no

@@ -53,8 +53,10 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - `WindowHandle` and `PanelHandle` share methods through the embedded `surface`; panel-only
   behaviour stays on `PanelHandle`. Imperative first: hooks (`UseWindow`, `UseWindowState`) are
   thin wrappers over `WindowOf` + `OnStateChange`.
-- Setters return nothing, are safe from any goroutine and apply on the platform thread. The
-  outcome shows in `State()` (actual) and `OnStateChange`; `Config()` holds requested values.
+- Setters return nothing and are safe from any goroutine. Native effects run on the main
+  thread (`app.schedule`); document changes go through `eng.PostMacro` and run on the window's
+  host goroutine. The outcome shows in `State()` (actual) and `OnStateChange`; `Config()` holds
+  requested values.
 - One change event (`EventWindowStateChange` with a `Changed` mask), never one per property.
   Values a backend can't read are zero with a `…Known` flag, never a magic number.
 
@@ -94,27 +96,53 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   `Resolver.ResolveUnopened` checks only validity before the window exists. A backend whose
   caps change while open sends `backend.RawCapsChangeEvent`; shared code then refreshes the
   caps and re-resolves the affected presentation (today the app menu).
-- A backend reports everything through `Backend.PollEvents`: one stream for every window, each
-  `backend.Event` tagged with its `WindowID` (zero for backend-wide events such as
-  `RawTraySupportEvent`). There is no handler; native callbacks append to the platform's own
-  pending buffer, which never blocks the OS thread. A close request is
+- A window's events go to its `backend.Inbox`, passed to `Backend.CreateWindow`: native
+  callbacks (modal loops included) and the GPU goroutine (`RawFrameEvent`) call `Inbox.Post`,
+  which never blocks and never wakes `PollEvents`. `Backend.PollEvents` returns only app events
+  (`RawQuitRequestEvent`, `RawDisplayLostEvent`, `RawTraySupportEvent`). A close request is
   `RawCloseRequestEvent` and the window stays open until the app calls `Window.Close`. Popups
   are windows created with `WindowOptions.Parent`; `PopupPlacer.ShowRelativeToParent` places
   them against that parent. Frames are numbered per window from 1 in `BeginFrame` order, and
   the swapchain (`internal/gfx/present`) sends `RawFrameEvent{Done}` when a frame is finished;
-  `Done` means only finished frames.
+  `Done` means only finished frames. A test window that draws must post it from `EndFrame`, or
+  its host loop never begins a second frame.
 
-**Poll and wake**
-- `gfx.App.Run` runs the loop on the main thread: `PollEvents(until, buf)` (the only blocking
-  point), route by `WindowID`, run scheduled actions, step frames. There is no public queue,
-  `Run`, `Quit` or sink on a backend.
-- Threading: `Wake` is safe from any goroutine and coalesces with an atomic pending flag; every
-  other `Backend` and `Window` method is called on the thread that polls. Platforms append
-  translated events to their own pending buffer from native callbacks.
-- OS modal loops keep PollEvents from returning; an unexported modal-delivery hook set by the
-  app delivers pending events meanwhile.
-- Backend-wide events (Window 0): `RawQuitRequestEvent` (OS asks to quit) and
-  `RawDisplayLostEvent` (display connection gone); the app quits on both by default.
+**Threads**
+- Three kinds of goroutine: the main thread (`App.Run` loop: `PollEvents`, app events, native
+  window calls other goroutines schedule with `app.schedule`), one host goroutine per window
+  (`gfx/host_loop.go`: inbox, input, Kitex/DOM work, style, layout, paint into a `DisplayList`,
+  at most one frame in flight) and one GPU goroutine per backend (`internal/gfx/present`: the
+  only code that touches the driver, every window's frames in one FIFO queue, no driver lock).
+- Everything that touches an engine runs on its host goroutine; reach it from elsewhere with
+  `eng.PostMacro`. Everything that touches a native window runs on the main thread, except
+  `Window.BeginFrame` and `Window.EndFrame`, which belong to the host goroutine. `Window.Size`
+  is main-thread only: the host sets each frame's viewport from its own resize state.
+- Nothing waits on the main thread. Other goroutines hand native calls to `app.schedule` and
+  return; there is no synchronous main-thread call. What the engine needs back (menu shown,
+  fade native or not, backdrop active, titlebar change refused) arrives as an engine call on its
+  loop (`PostMacro`) or a state event; "can the backend do this" is decided up front from
+  `Caps`. No code checks goroutine identity.
+- Each window owns its popups, like a browser page owns its dropdowns: one `popup.Host` per
+  surface, set in `surface.popups` before its host loop starts. The menu stack runs on that
+  window's host loop; every popup level is an ordinary child window (`WindowOptions.Parent`
+  where the backend needs one) with a host loop of its own, created through `App.openPopupWindow`
+  like any window. Loops never wait on each other: the stack reaches a level (popup window or
+  overlay, one path) only with `Surface.Async` / `Hide` messages (build and show, update row,
+  report row rect, hide) and never reads or writes its document; the level builds, measures,
+  positions and shows on its own loop and answers through `Presenter.Post` (the window's loop).
+  The stack ignores answers from levels it already closed. A popup window is created hidden and
+  shown once the first frame with its content has been submitted (`EndFrame`), not drawn (the
+  backend drops that frame and the show posts the expose that repaints it);
+  whether it draws its own shadow (`Traits.DrawsPopupShadowsInClient`) is decided when the level
+  is requested, before its window exists, and whether it can be see-through comes from the
+  window's caps (`CapBackdrop`), never from its surface. Popups never take focus, so keys arrive in the owning window. A window that loses focus
+  closes its own menus; closing a window closes its stack and popup windows first, deepest
+  level first.
+- `Wake` is safe from any goroutine and coalesces with an atomic pending flag. OS modal loops
+  keep `PollEvents` from returning, but the platform keeps posting to the inboxes, so hosts,
+  popup windows and the GPU goroutine keep running. There is no modal hook and no timer.
+- Backend-wide events: `RawQuitRequestEvent` (OS asks to quit) and `RawDisplayLostEvent`
+  (display connection gone); the app quits on both by default.
 
 **Backends and OS code**
 - The frame format (`Surface`, its draw value types, `TextureUpload`, `Cursor`) is public in
@@ -136,7 +164,14 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   and `CapsOf` result is kept, and embeds `present.Swapchain`, which adds a pool of two display
   lists. `Window.BeginFrame` hands out a list (nil once closed or while a frame is still open);
   `EndFrame` creates the swapchain on the first frame, sizes it from the viewport and scale, and
-  renders. `Close` frees the swapchain; `Backend.Close` closes the driver once, after the app's
+  renders. A window takes frames only while it is shown: the swapchain starts hidden and
+  `Swapchain.Observe` wraps the platform window's inbox so each `RawVisibilityEvent` calls
+  `SetShown`. A Wayland surface also needs a role and an acked first configure and tells its
+  swapchain through `SetReady`. While the window is not shown and ready the GPU goroutine drops
+  the frames it ends (never opening or touching the surface, still reporting them done), so it
+  never blocks presenting to a window the OS does not draw. Each transition to shown-and-ready
+  posts one `RawExposeEvent` from the swapchain, which makes the host repaint the whole document
+  (`Engine.Repaint`). Shared code has no per-OS branch. `Close` frees the swapchain; `Backend.Close` closes the driver once, after the app's
   teardown (`gfx.App.Run` closes its windows first). `Backend.UploadTextures` is queued by
   `present.Renderer` until the first swapchain exists because Linux and web create their driver
   together with it. Engines never hold a driver or swapchain. Drivers are chosen per OS in

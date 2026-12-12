@@ -8,11 +8,12 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-// eventSink collects the events the browser callbacks produce until the app
-// takes them in PollEvents. Send and wake never block.
+// eventSink collects the app events the browser produces until the app takes
+// them in PollEvents. Window events go to the window's inbox instead. Send and
+// wake never block.
 type eventSink struct {
 	mu      sync.Mutex
-	pending []backend.Event
+	pending []backend.RawEvent
 	signal  chan struct{}
 }
 
@@ -20,10 +21,10 @@ func newEventSink() *eventSink {
 	return &eventSink{signal: make(chan struct{}, 1)}
 }
 
-// Send queues raw as an event of window id and wakes a waiting PollEvents.
-func (s *eventSink) Send(id backend.WindowID, raw backend.RawEvent) {
+// Send queues raw and wakes a waiting PollEvents.
+func (s *eventSink) Send(raw backend.RawEvent) {
 	s.mu.Lock()
-	s.pending = append(s.pending, backend.Event{Window: id, Raw: raw})
+	s.pending = append(s.pending, raw)
 	s.mu.Unlock()
 	s.wake()
 }
@@ -51,7 +52,7 @@ func (s *eventSink) clearWake() {
 }
 
 // take appends the queued events to buf and empties the queue.
-func (s *eventSink) take(buf []backend.Event) []backend.Event {
+func (s *eventSink) take(buf []backend.RawEvent) []backend.RawEvent {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	buf = append(buf, s.pending...)

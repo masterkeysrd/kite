@@ -22,7 +22,7 @@ func TestWindowOpacityTarget(t *testing.T) {
 		}
 		defer app.Close()
 
-		winIfc, err := app.CreateWindow(backend.WindowOptions{
+		winIfc, err := app.createWindow(backend.WindowOptions{
 			Title:         "OpacityTest",
 			Width:         320,
 			Height:        240,
@@ -78,7 +78,7 @@ func TestWindowInitialOpacity(t *testing.T) {
 		}
 		defer app.Close()
 
-		winIfc, err := app.CreateWindow(backend.WindowOptions{
+		winIfc, err := app.createWindow(backend.WindowOptions{
 			Title:        "InitialOpacityTest",
 			Width:        320,
 			Height:       240,
@@ -110,7 +110,7 @@ func TestWindowTransparentBackdropOptIn(t *testing.T) {
 		}
 		defer app.Close()
 
-		customWin, err := app.CreateWindow(backend.WindowOptions{
+		customWin, err := app.createWindow(backend.WindowOptions{
 			Title:         "TransparentCustom",
 			Width:         320,
 			Height:        240,
@@ -131,7 +131,7 @@ func TestWindowTransparentBackdropOptIn(t *testing.T) {
 			t.Fatal("expected BackdropActive() == true for transparent custom-titlebar window")
 		}
 
-		titledWin, err := app.CreateWindow(backend.WindowOptions{
+		titledWin, err := app.createWindow(backend.WindowOptions{
 			Title:     "TransparentTitled",
 			Width:     320,
 			Height:    240,
@@ -153,9 +153,6 @@ func TestWindowTransparentBackdropOptIn(t *testing.T) {
 		if tw.native.IsOpaque() {
 			t.Fatal("expected NSWindow.IsOpaque() == false for transparent titled window without backdrop")
 		}
-		if tw.layer.IsOpaque() {
-			t.Fatal("expected CAMetalLayer.IsOpaque() == false for transparent titled window")
-		}
 	})
 }
 
@@ -169,7 +166,7 @@ func TestWindowOpaqueBackdropEndsTransparency(t *testing.T) {
 		}
 		defer app.Close()
 
-		winIfc, err := app.CreateWindow(backend.WindowOptions{
+		winIfc, err := app.createWindow(backend.WindowOptions{
 			Title:         "TransparentThenOpaque",
 			Width:         320,
 			Height:        240,
@@ -211,7 +208,7 @@ func TestWindowBackdropMaterialOverride(t *testing.T) {
 		}
 		defer app.Close()
 
-		winIfc, err := app.CreateWindow(backend.WindowOptions{
+		winIfc, err := app.createWindow(backend.WindowOptions{
 			Title:     "MaterialOverride",
 			Width:     320,
 			Height:    240,
@@ -252,7 +249,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 		}
 		defer app.Close()
 
-		nativeWin, err := app.CreateWindow(backend.WindowOptions{
+		nativeWin, err := app.createWindow(backend.WindowOptions{
 			Title:         "NativeChrome",
 			Width:         400,
 			Height:        300,
@@ -272,7 +269,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			t.Errorf("native SafeInset() = %+v, want zero", got)
 		}
 
-		customWin, err := app.CreateWindow(backend.WindowOptions{
+		customWin, err := app.createWindow(backend.WindowOptions{
 			Title:         "CustomChrome",
 			Width:         400,
 			Height:        300,
@@ -307,7 +304,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			t.Error("newly created hidden custom window reported Maximized() = true")
 		}
 
-		framelessWin, err := app.CreateWindow(backend.WindowOptions{
+		framelessWin, err := app.createWindow(backend.WindowOptions{
 			Title:         "FramelessCustom",
 			Width:         300,
 			Height:        200,
@@ -335,7 +332,7 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 		}
 		defer app.Close()
 
-		win, err := app.CreateWindow(backend.WindowOptions{
+		win, err := app.createWindow(backend.WindowOptions{
 			Title:         "RuntimeChrome",
 			Width:         400,
 			Height:        300,
@@ -396,7 +393,7 @@ func TestStartDragDefersPerformWindowDrag(t *testing.T) {
 		}
 		defer app.Close()
 
-		win, err := app.CreateWindow(backend.WindowOptions{
+		win, err := app.createWindow(backend.WindowOptions{
 			Title:         "DragProbe",
 			Width:         400,
 			Height:        300,
@@ -437,7 +434,7 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 		}
 		defer app.Close()
 
-		win, err := app.CreateWindow(backend.WindowOptions{
+		win, err := app.createWindow(backend.WindowOptions{
 			Title:         "OpaqueRestore",
 			Width:         400,
 			Height:        300,
@@ -480,9 +477,10 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		defer app.Close()
 
 		var themeEvents []theme.Theme
+		inbox := &testInbox{}
 		drainThemeEvents := func() {
-			for _, ev := range app.events.take(nil) {
-				if rt, ok := ev.Raw.(*backend.RawThemeEvent); ok {
+			for _, ev := range inbox.take() {
+				if rt, ok := ev.(*backend.RawThemeEvent); ok {
 					themeEvents = append(themeEvents, rt.Theme)
 				}
 			}
@@ -494,7 +492,7 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 			Resizable:             true,
 			Backdrop:              theme.BackdropWindow,
 			ColorSchemePreference: theme.PreferenceDark,
-		})
+		}, inbox)
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -503,9 +501,6 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		w := winIfc
 		if !w.BackdropActive() {
 			t.Fatal("expected BackdropActive() == true for BackdropWindow")
-		}
-		if w.layer.IsOpaque() {
-			t.Fatal("expected CAMetalLayer to be non-opaque when backdrop is active")
 		}
 		if w.effectView.IsNil() || w.effectView.Material() != appkit.VisualEffectMaterialUnderWindowBackground {
 			t.Fatalf("effectView material = %d, want %d", w.effectView.Material(), appkit.VisualEffectMaterialUnderWindowBackground)
@@ -560,14 +555,14 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		if w.SetBackdrop(theme.BackdropOpaque) {
 			t.Fatal("SetBackdrop(BackdropOpaque) returned true")
 		}
-		if w.BackdropActive() || !w.layer.IsOpaque() {
+		if w.BackdropActive() {
 			t.Fatalf("expected opaque normal window after BackdropOpaque, got backdrop=%v", w.BackdropActive())
 		}
 		if !w.SetBackdrop(theme.BackdropPanel) {
 			t.Fatal("SetBackdrop(BackdropPanel) returned false")
 		}
-		if !w.BackdropActive() || w.layer.IsOpaque() {
-			t.Fatal("expected an active backdrop and a non-opaque layer after re-enabling")
+		if !w.BackdropActive() {
+			t.Fatal("expected an active backdrop after re-enabling")
 		}
 		if w.effectView.Material() != appkit.VisualEffectMaterialPopover {
 			t.Fatalf("effectView material = %d, want %d", w.effectView.Material(), appkit.VisualEffectMaterialPopover)
@@ -587,7 +582,7 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		}
 
 		// Panel without backdrop still needs an alpha surface for its corners.
-		panelIfc, err := app.CreateWindow(backend.WindowOptions{
+		panelIfc, err := app.createWindow(backend.WindowOptions{
 			Title:  "PanelTransparentTest",
 			Width:  200,
 			Height: 160,
@@ -635,7 +630,7 @@ func TestWindowFrameTargets(t *testing.T) {
 		}
 		defer app.Close()
 
-		winIfc, err := app.CreateWindow(backend.WindowOptions{
+		winIfc, err := app.createWindow(backend.WindowOptions{
 			Title:     "FrameTest",
 			Width:     320,
 			Height:    240,

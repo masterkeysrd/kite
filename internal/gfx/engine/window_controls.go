@@ -22,8 +22,8 @@ type WindowControlsHost struct {
 	OnMinimize          func()
 	OnToggleMaximize    func()
 	OnClose             func()
-	OnShowWindowMenu    func(x, y float32) bool
-	OnSetTitleBarStyle  func(style uint8) bool
+	OnShowWindowMenu    func(x, y float32)
+	OnSetTitleBarStyle  func(style uint8, refused func())
 	OnSetControlRegions func(regions []backend.ControlRegion)
 	OnMaximized         func() bool
 	OnSafeInset         func() geom.Edges
@@ -187,7 +187,9 @@ func CloseWindow(e *Engine) {
 }
 
 // ShowWindowMenuAt invokes the window system menu at (x, y), preferring the
-// window-controls host handler and falling back to the engine's menu host.
+// window-controls host handler and falling back to the engine's menu host. It
+// reports whether the window has a window menu; the OS shows it without the
+// engine waiting for it.
 func ShowWindowMenuAt(e *Engine, x, y float32) bool {
 	if e == nil {
 		return false
@@ -196,17 +198,20 @@ func ShowWindowMenuAt(e *Engine, x, y float32) bool {
 	fn := e.winCtrl.OnShowWindowMenu
 	e.winCtrlMu.RUnlock()
 	if fn != nil {
-		return fn(x, y)
+		fn(x, y)
+		return true
 	}
 	return e.ShowWindowMenu(x, y)
 }
 
-// SetTitleBarStyle switches the window's native chrome between native
-// (style 0) and custom (style 1) titlebars via the host handler (a
-// [backend.TitleBarStyle] value passed as uint8), returning whether the host
-// applied the change. The caller resolves the titlebar again and records it
-// with [SetTitleBarResolution].
-func SetTitleBarStyle(e *Engine, style uint8) bool {
+// SetTitleBarStyle asks the host handler to switch the window's native chrome
+// between native (style 0) and custom (style 1) titlebars (a
+// [backend.TitleBarStyle] value passed as uint8), without waiting for the OS.
+// It reports whether a host handler is bound, which the window's capabilities
+// decide. When the OS then refuses the change, the host calls refused, from
+// any goroutine. The caller resolves the titlebar again and records it with
+// [SetTitleBarResolution].
+func SetTitleBarStyle(e *Engine, style uint8, refused func()) bool {
 	if e == nil {
 		return false
 	}
@@ -216,7 +221,8 @@ func SetTitleBarStyle(e *Engine, style uint8) bool {
 	if fn == nil {
 		return false
 	}
-	return fn(style)
+	fn(style, refused)
+	return true
 }
 
 // SetWindowFocused records whether the window has keyboard focus, for

@@ -17,6 +17,7 @@ var (
 	clsMTLTextureDescriptor        objc.ID
 	clsMTLRenderPassDescriptor     objc.ID
 	clsCAMetalLayer                objc.ID
+	clsCATransaction               objc.ID
 )
 
 func loadClasses() {
@@ -25,13 +26,16 @@ func loadClasses() {
 	clsMTLTextureDescriptor = objc.ID(objc.GetClass("MTLTextureDescriptor"))
 	clsMTLRenderPassDescriptor = objc.ID(objc.GetClass("MTLRenderPassDescriptor"))
 	clsCAMetalLayer = objc.ID(objc.GetClass("CAMetalLayer"))
+	clsCATransaction = objc.ID(objc.GetClass("CATransaction"))
 }
 
 var (
+	selBegin                                                         = objc.RegisterName("begin")
 	selBlitCommandEncoder                                            = objc.RegisterName("blitCommandEncoder")
 	selColorAttachments                                              = objc.RegisterName("colorAttachments")
 	selCommandBuffer                                                 = objc.RegisterName("commandBuffer")
 	selCommit                                                        = objc.RegisterName("commit")
+	selCommitTransaction                                             = objc.RegisterName("commit")
 	selContents                                                      = objc.RegisterName("contents")
 	selDrawPrimitivesVertexStartVertexCountInstanceCountBaseInstance = objc.RegisterName("drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:")
 	selEndEncoding                                                   = objc.RegisterName("endEncoding")

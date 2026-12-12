@@ -152,9 +152,6 @@ type fakeApp struct {
 	opened        chan *FakeWindow
 	running       chan struct{}
 	runOnce       sync.Once
-
-	evMu    sync.Mutex
-	pending []backend.Event
 }
 
 var (
@@ -171,17 +168,14 @@ func (a *fakeApp) Close() error { return nil }
 // Start accepts the options and does nothing: the fake has no OS to prepare.
 func (a *fakeApp) Start(backend.StartOptions) error { return nil }
 
-func (a *fakeApp) send(id backend.WindowID, raw backend.RawEvent) {
-	a.evMu.Lock()
-	a.pending = append(a.pending, backend.Event{Window: id, Raw: raw})
-	a.evMu.Unlock()
-	a.Wake()
-}
-
-func (a *fakeApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+func (a *fakeApp) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	w := &FakeWindow{
 		id:     backend.NewWindowID(),
 		app:    a,
+		in:     in,
 		opts:   opts,
 		width:  opts.Width,
 		height: opts.Height,
@@ -245,15 +239,11 @@ func (a *fakeApp) Wake() {
 
 const fakeMaxWait = 10 * time.Millisecond
 
-// PollEvents returns the events the windows emitted since the last call. It
-// waits for an event, a Wake or until, but never longer than fakeMaxWait, so
-// the app loop keeps stepping frames like the platform tick it replaces.
-func (a *fakeApp) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+// PollEvents waits for a Wake or until, but never longer than fakeMaxWait. The
+// fake has no app events: the windows post theirs to their inboxes.
+func (a *fakeApp) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	a.runOnce.Do(func() { close(a.running) })
-	a.evMu.Lock()
-	idle := len(a.pending) == 0
-	a.evMu.Unlock()
-	if wait := min(time.Until(until), fakeMaxWait); idle && !until.IsZero() && wait > 0 {
+	if wait := min(time.Until(until), fakeMaxWait); !until.IsZero() && wait > 0 {
 		timer := time.NewTimer(wait)
 		select {
 		case <-a.wake:
@@ -265,11 +255,6 @@ func (a *fakeApp) PollEvents(until time.Time, buf []backend.Event) []backend.Eve
 	case <-a.wake:
 	default:
 	}
-	a.evMu.Lock()
-	buf = append(buf, a.pending...)
-	clear(a.pending)
-	a.pending = a.pending[:0]
-	a.evMu.Unlock()
 	return buf
 }
 
@@ -278,6 +263,7 @@ func (a *fakeApp) PollEvents(until time.Time, buf []backend.Event) []backend.Eve
 type FakeWindow struct {
 	id   backend.WindowID
 	app  *fakeApp
+	in   backend.Inbox
 	opts backend.WindowOptions
 
 	mu            sync.Mutex
@@ -305,6 +291,7 @@ type FakeWindow struct {
 
 	framesMu sync.Mutex
 	frames   Recorder
+	begun    uint64
 }
 
 // BeginFrame hands out the surface the window records its next frame into.
@@ -314,11 +301,16 @@ func (w *FakeWindow) BeginFrame() backend.Surface {
 	return w.frames.BeginFrame()
 }
 
-// EndFrame records the frame so tests can inspect what the window drew.
+// EndFrame records the frame so tests can inspect what the window drew, and
+// reports it done to the window's inbox like a backend with a renderer does.
 func (w *FakeWindow) EndFrame() error {
 	w.framesMu.Lock()
-	defer w.framesMu.Unlock()
-	return w.frames.EndFrame()
+	err := w.frames.EndFrame()
+	w.begun++
+	done := w.begun
+	w.framesMu.Unlock()
+	w.emit(&backend.RawFrameEvent{Done: done})
+	return err
 }
 
 // FrameCount returns how many frames the window has drawn.
@@ -541,7 +533,11 @@ func (w *FakeWindow) reportResize() {
 	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: 1})
 }
 
-func (w *FakeWindow) emit(raw backend.RawEvent) { w.app.send(w.id, raw) }
+func (w *FakeWindow) emit(raw backend.RawEvent) {
+	if w.in != nil {
+		w.in.Post(raw)
+	}
+}
 
 // capsWindow reports fewer capabilities than the window implements, so tests
 // can see how the app copes with a backend that lacks them.
@@ -668,7 +664,6 @@ func (w *FakeWindow) SetTitle(s string) {
 }
 func (*FakeWindow) SetCursor(backend.Cursor)       {}
 func (*FakeWindow) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
-func (w *FakeWindow) Wake()                        { w.app.Wake() }
 func (w *FakeWindow) Close()                       { w.closed.Store(true) }
 
 func (w *FakeWindow) Show() {

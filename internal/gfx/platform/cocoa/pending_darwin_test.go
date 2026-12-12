@@ -44,23 +44,23 @@ func TestWakeFlagRemembersAWakeUntilCleared(t *testing.T) {
 	}
 }
 
-func TestEventBufKeepsOrderAndTagsWindows(t *testing.T) {
+func TestEventBufKeepsOrder(t *testing.T) {
 	var buf eventBuf
 	if !buf.empty() {
 		t.Fatal("new buffer is not empty")
 	}
-	buf.send(1, &backend.RawFocusInEvent{})
-	buf.send(2, &backend.RawFocusOutEvent{})
-	buf.send(1, &backend.RawVisibilityEvent{Visible: true})
+	buf.send(&backend.RawQuitRequestEvent{})
+	buf.send(&backend.RawTraySupportEvent{Supported: true})
+	buf.send(&backend.RawDisplayLostEvent{})
 	got := buf.take(nil)
-	want := []backend.WindowID{1, 2, 1}
-	if len(got) != len(want) {
-		t.Fatalf("took %d events, want %d", len(got), len(want))
+	if len(got) != 3 {
+		t.Fatalf("took %d events, want 3", len(got))
 	}
-	for i, id := range want {
-		if got[i].Window != id {
-			t.Fatalf("event %d belongs to window %d, want %d", i, got[i].Window, id)
-		}
+	if _, ok := got[0].(*backend.RawQuitRequestEvent); !ok {
+		t.Fatalf("event 0 is %T, want a quit request", got[0])
+	}
+	if _, ok := got[2].(*backend.RawDisplayLostEvent); !ok {
+		t.Fatalf("event 2 is %T, want a display loss", got[2])
 	}
 	if !buf.empty() || len(buf.take(nil)) != 0 {
 		t.Fatal("buffer kept events after take")
@@ -73,7 +73,7 @@ func TestEventBufIsSafeFromManyGoroutines(t *testing.T) {
 	for range 50 {
 		workers.Go(func() {
 			for range 20 {
-				buf.send(1, &backend.RawFocusInEvent{})
+				buf.send(&backend.RawQuitRequestEvent{})
 			}
 		})
 	}
@@ -83,41 +83,51 @@ func TestEventBufIsSafeFromManyGoroutines(t *testing.T) {
 	}
 }
 
-func TestDeliverModalHandsPendingEventsToTheHook(t *testing.T) {
+// testInbox records the events posted to a window.
+type testInbox struct {
+	mu  sync.Mutex
+	got []backend.RawEvent
+}
+
+func (i *testInbox) Post(raw backend.RawEvent) {
+	i.mu.Lock()
+	i.got = append(i.got, raw)
+	i.mu.Unlock()
+}
+
+func (i *testInbox) take() []backend.RawEvent {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	out := i.got
+	i.got = nil
+	return out
+}
+
+func (a *App) createWindow(opts backend.WindowOptions) (*Window, error) {
+	return a.CreateWindow(opts, nil)
+}
+
+func TestWindowEmitPostsToItsInbox(t *testing.T) {
 	tests := []struct {
-		name     string
-		hook     bool
-		pending  int
-		wantSeen int
-		wantLeft int
+		name string
+		in   *testInbox
+		want int
 	}{
-		{"no hook keeps the events", false, 2, 0, 2},
-		{"a hook gets the pending events", true, 2, 2, 0},
-		{"nothing pending does not call the hook", true, 0, 0, 0},
+		{"an inbox receives the event", &testInbox{}, 1},
+		{"no inbox drops the event", nil, 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			app := &App{}
-			seen := 0
-			calls := 0
-			if tc.hook {
-				app.SetModalDelivery(func(evs []backend.Event) {
-					calls++
-					seen += len(evs)
-				})
+			w := &Window{}
+			if tc.in != nil {
+				w.in = tc.in
 			}
-			for range tc.pending {
-				app.events.send(1, &backend.RawFocusInEvent{})
+			w.emit(&backend.RawFocusInEvent{})
+			if tc.in == nil {
+				return
 			}
-			app.deliverModal()
-			if seen != tc.wantSeen {
-				t.Fatalf("hook saw %d events, want %d", seen, tc.wantSeen)
-			}
-			if tc.pending == 0 && calls != 0 {
-				t.Fatalf("hook called %d times with nothing pending", calls)
-			}
-			if left := len(app.events.take(nil)); left != tc.wantLeft {
-				t.Fatalf("%d events left, want %d", left, tc.wantLeft)
+			if got := len(tc.in.take()); got != tc.want {
+				t.Fatalf("inbox got %d events, want %d", got, tc.want)
 			}
 		})
 	}

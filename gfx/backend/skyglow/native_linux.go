@@ -25,14 +25,17 @@ type waylandApp struct {
 	r *present.Renderer
 }
 
-func (a *waylandApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+func (a *waylandApp) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	var pw *wayland.Window
 	var err error
 	if parent, ok := opts.Parent.(*waylandWindow); ok && parent != nil {
 		opts.Parent = nil
-		pw, err = a.App.CreatePopup(opts, parent.Window)
+		pw, err = a.CreatePopup(opts, parent.Window, in)
 	} else {
-		pw, err = a.App.CreateWindow(opts)
+		pw, err = a.App.CreateWindow(opts, in)
 	}
 	if err != nil {
 		return nil, err
@@ -43,6 +46,9 @@ func (a *waylandApp) CreateWindow(opts backend.WindowOptions) (backend.Window, e
 func wrapWayland(r *present.Renderer, pw *wayland.Window) *waylandWindow {
 	w := &waylandWindow{Window: pw, Swapchain: r.NewSwapchain()}
 	w.Attach(w, pw.Emit)
+	w.OnPresented(pw.FramePresented)
+	pw.OnReadyChange(w.SetReady)
+	w.SetShown(true)
 	return w
 }
 
@@ -64,16 +70,6 @@ func (w *waylandWindow) Close() {
 	w.Window.Close()
 }
 
-// EndFrame submits the frame and tells the surface that the turn presented, so
-// its frame callback stays armed.
-func (w *waylandWindow) EndFrame() error {
-	err := w.Swapchain.EndFrame()
-	if err == nil {
-		w.Window.FramePresented()
-	}
-	return err
-}
-
 // Capabilities adds the popup placement the platform window does not
 // advertise itself.
 func (w *waylandWindow) Capabilities() backend.Caps {
@@ -87,12 +83,16 @@ type x11App struct {
 	r *present.Renderer
 }
 
-func (a *x11App) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
-	pw, err := a.App.CreateWindow(opts)
+func (a *x11App) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
+	sc := a.r.NewSwapchain()
+	pw, err := a.App.CreateWindow(opts, sc.Observe(in))
 	if err != nil {
 		return nil, err
 	}
-	w := &x11Window{Window: pw, Swapchain: a.r.NewSwapchain()}
+	w := &x11Window{Window: pw, Swapchain: sc}
 	w.Attach(w, pw.Emit)
 	return w, nil
 }

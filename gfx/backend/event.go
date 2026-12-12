@@ -6,19 +6,23 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 )
 
-// Event is one thing that happened, tagged with the window it belongs to.
-// Every window's events share one stream, in OS order. Window is zero for
-// backend-wide events such as [RawTraySupportEvent].
-type Event struct {
-	Window WindowID
-	Raw    RawEvent
-}
-
-// RawEvent is a fact a backend reports from [Backend.PollEvents]: host input, window
-// lifecycle and state, appearance and system changes. The app turns them into
-// DOM events. The set of implementations is closed: only the Raw*Event types
-// of this package satisfy it, and they are always delivered as pointers.
+// RawEvent is a fact a backend reports: host input, window lifecycle and
+// state, appearance and system changes. Window events go to the window's
+// [Inbox]; [Backend.PollEvents] returns only the app events
+// ([RawQuitRequestEvent], [RawDisplayLostEvent], [RawTraySupportEvent]). The
+// app turns them into DOM events. The set of implementations is closed: only
+// the Raw*Event types of this package satisfy it, and they are always
+// delivered as pointers.
 type RawEvent interface{ rawEvent() }
+
+// Inbox receives the events of one window. The backend calls Post on the
+// platform thread, inside OS callbacks and modal loops included, and from the
+// window's renderer goroutine for [RawFrameEvent]. Post never blocks, and the
+// events of one window arrive in the order the OS produced them. An Inbox is
+// safe for concurrent use.
+type Inbox interface {
+	Post(RawEvent)
+}
 
 // RawMouseEvent describes motion, a button transition, or wheel movement in
 // logical window units.
@@ -67,6 +71,16 @@ func (*RawResizeEvent) rawEvent() {}
 type RawFrameEvent struct{ Done uint64 }
 
 func (*RawFrameEvent) rawEvent() {}
+
+// RawExposeEvent reports that the window can show content again and
+// everything must be redrawn. A backend drops the frames it ended while the
+// window was not shown (never shown, or hidden) or could not take a buffer (a
+// Wayland surface without a role or before its first configure); it posts this
+// event when the window is shown and can take one, so the next frame draws the
+// whole window.
+type RawExposeEvent struct{}
+
+func (*RawExposeEvent) rawEvent() {}
 
 // RawCloseRequestEvent reports that the user asked to close the window. The
 // window stays open until the app calls [Window.Close].

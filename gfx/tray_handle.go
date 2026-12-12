@@ -101,18 +101,20 @@ func (th *TrayHandle) wrapTrayMenu(m menu.Menu) menu.Menu {
 	return m.Clone()
 }
 
-func (th *TrayHandle) trayMenuHostEngine() *Engine {
+// trayMenuSurface returns the surface whose popup host shows the tray's menu:
+// the bound panel, or else the app's first window.
+func (th *TrayHandle) trayMenuSurface() *surface {
 	th.mu.Lock()
 	panel := th.boundPanel
 	th.mu.Unlock()
 	if panel != nil {
-		return panel.eng
+		return panel.surface
 	}
 	if th.app != nil {
 		th.app.mu.Lock()
 		defer th.app.mu.Unlock()
 		if len(th.app.windows) > 0 {
-			return th.app.windows[0].eng
+			return th.app.windows[0].surface
 		}
 	}
 	return nil
@@ -127,14 +129,16 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 	th.mu.Unlock()
 
 	if th.useCustomTrayMenu() && hasMenu && (ev.Button == tray.ButtonRight || (panel == nil && ev.Button == tray.ButtonLeft)) {
-		if panel != nil && panel.visible() && !panel.pinned.Load() {
-			panel.hideNow()
+		if panel != nil {
+			panel.post(func() {
+				if panel.visible() && !panel.pinned.Load() {
+					panel.hideNow()
+				}
+			})
 		}
-		th.app.pAppMu.Lock()
-		popup := th.app.popup
-		th.app.pAppMu.Unlock()
-		if popup != nil {
-			popup.ShowTrayMenu(th.trayMenuHostEngine(), th.wrapTrayMenu(m), ev.Anchor, ev.HasAnchor)
+		if s := th.trayMenuSurface(); s != nil && s.menus() != nil {
+			host, trayMenu := s.menus(), th.wrapTrayMenu(m)
+			s.eng.PostMacro(func() { host.ShowTrayMenu(trayMenu, ev.Anchor, ev.HasAnchor) })
 			return
 		}
 	}
@@ -142,17 +146,21 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 	if panel != nil {
 		switch ev.Button {
 		case tray.ButtonLeft:
-			if panel.visible() {
-				panel.hideNow()
-			} else if !panel.recentlyHiddenByBlur() {
-				panel.showAnchoredNow(ev.Anchor, ev.HasAnchor)
-			}
+			panel.post(func() {
+				if panel.visible() {
+					panel.hideNow()
+				} else if !panel.recentlyHiddenByBlur() {
+					panel.showAnchoredNow(ev.Anchor, ev.HasAnchor)
+				}
+			})
 			return
 		case tray.ButtonRight:
 			if hasMenu {
-				if panel.visible() && !panel.pinned.Load() {
-					panel.hideNow()
-				}
+				panel.post(func() {
+					if panel.visible() && !panel.pinned.Load() {
+						panel.hideNow()
+					}
+				})
 				return
 			}
 		}

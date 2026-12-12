@@ -50,6 +50,6 @@ func (a *App) installDelegate() {
 }
 
 func (a *App) requestQuit() {
-	a.events.send(0, &backend.RawQuitRequestEvent{})
+	a.events.send(&backend.RawQuitRequestEvent{})
 	a.Wake()
 }

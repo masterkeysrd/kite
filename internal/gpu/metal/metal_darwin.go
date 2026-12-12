@@ -208,12 +208,14 @@ func (d *Driver) NewLayerSurface(metalLayer uintptr, transparent bool) (*Surface
 	colorAttach.SetStoreAction(mtl.StoreActionStore)
 
 	layer := mtl.LayerFromPtr(metalLayer).Retain()
+	mtl.BeginTransaction()
 	layer.SetDevice(d.device)
 	layer.SetPixelFormat(mtl.PixelFormatBGRA8Unorm)
 	layer.SetSRGBColorSpace()
 	layer.SetFramebufferOnly(true)
 	layer.SetDisplaySyncEnabled(true)
 	layer.SetOpaque(!transparent)
+	mtl.CommitTransaction()
 
 	return &Surface{
 		driver:      d,
@@ -354,8 +356,10 @@ func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		if s.width != 0 && (s.width != widthPx || s.height != heightPx) {
 			s.resized = true
 		}
+		mtl.BeginTransaction()
 		s.layer.SetContentsScale(float64(scaleFactor))
 		s.layer.SetDrawableSize(foundation.Size{Width: float64(widthPx), Height: float64(heightPx)})
+		mtl.CommitTransaction()
 	} else if s.width != widthPx || s.height != heightPx {
 		offscreenTarget := d.texture(mtl.PixelFormatBGRA8Unorm, widthPx, heightPx, mtl.TextureUsageShaderRead|mtl.TextureUsageRenderTarget)
 		if offscreenTarget.IsNil() {
@@ -455,6 +459,8 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 		if s.resized {
 			s.resized = false
 			syncTransaction = true
+			mtl.BeginTransaction()
+			defer mtl.CommitTransaction()
 			s.layer.SetPresentsWithTransaction(true)
 			defer s.layer.SetPresentsWithTransaction(false)
 		}
@@ -738,7 +744,10 @@ func (s *Surface) SetTransparent(transparent bool) {
 	if s == nil || s.layer.IsNil() {
 		return
 	}
+	defer foundation.LockThreadWithPool()()
+	mtl.BeginTransaction()
 	s.layer.SetOpaque(!transparent)
+	mtl.CommitTransaction()
 }
 
 // SupportsTransparent reports whether the Metal surface owns a CAMetalLayer

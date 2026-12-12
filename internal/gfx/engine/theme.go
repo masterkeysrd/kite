@@ -30,8 +30,11 @@ func ConfigureThemeHost(e *Engine, host ThemeHost) {
 // BackdropHost receives runtime backdrop material changes from an [Engine]
 // so the hosting native window or panel can switch or disable its native
 // translucent material (e.g. NSVisualEffectView, DWM/DirectComposition, KDE blur).
+//
+// SetBackdrop returns at once. The host reports what the window actually did
+// with [Engine.SetBackdropActive], from the engine's loop.
 type BackdropHost interface {
-	SetBackdrop(b theme.Backdrop) bool
+	SetBackdrop(b theme.Backdrop)
 }
 
 // ConfigureBackdropHost wires host to receive runtime backdrop changes from e.
@@ -171,24 +174,20 @@ func (e *Engine) MaterialActive() bool {
 // backdrop-dependent @media rules, and dispatches
 // [theme.BackdropEvent] when the effective backdrop changes.
 //
-// Returns true when a native translucent backdrop is active after the change.
-func (e *Engine) SetBackdrop(b theme.Backdrop) bool {
+// The native window applies the material without the engine waiting for it.
+// Whether a translucent backdrop became active is [Engine.BackdropActive],
+// updated through [Engine.SetBackdropActive] when the window reports. Without
+// a host, or for [theme.BackdropOpaque], no backdrop is active.
+func (e *Engine) SetBackdrop(b theme.Backdrop) {
 	e.themeMu.Lock()
 	prevActive := e.backdropActive
 	prevEffective := e.effectiveBackdropLocked()
 	host := e.backdropHost
 	e.backdrop = b
-	e.themeMu.Unlock()
-
-	active := false
-	if host != nil {
-		active = host.SetBackdrop(b)
-	}
-	if b == theme.BackdropOpaque {
+	active := prevActive
+	if host == nil || b == theme.BackdropOpaque {
 		active = false
 	}
-
-	e.themeMu.Lock()
 	e.backdropActive = active
 	nextEffective := e.effectiveBackdropLocked()
 	e.themeMu.Unlock()
@@ -201,7 +200,9 @@ func (e *Engine) SetBackdrop(b theme.Backdrop) bool {
 		e.notifyState()
 		e.RequestFrame()
 	}
-	return active
+	if host != nil {
+		host.SetBackdrop(b)
+	}
 }
 
 // SetTheme replaces the engine's theme snapshot (recomputing effective Scheme

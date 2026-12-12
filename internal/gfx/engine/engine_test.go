@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -55,6 +56,39 @@ func TestEngineBindPresentsAndUploads(t *testing.T) {
 		t.Fatalf("expected upload and present after Bind: renders=%d uploads=%d", win.renders, app.uploads)
 	}
 	eng.Close()
+}
+
+func TestEngineRepaintPresentsAFullFrameWithoutChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		repaint     bool
+		wantRenders int
+	}{
+		{"nothing changed", false, 1},
+		{"after a repaint", true, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			win := &spyWindow{}
+			eng := engine.New(engine.Options{Width: 240, Height: 120, ScaleFactor: 1})
+			defer eng.Close()
+			eng.Mount(element.View("Content"))
+			eng.Bind(&spyApp{}, win)
+			eng.Flush()
+			if win.renders != 1 {
+				t.Fatalf("renders after the first flush = %d, want 1", win.renders)
+			}
+			if tc.repaint {
+				eng.Repaint()
+			}
+			eng.StepFrame()
+			if win.renders != tc.wantRenders {
+				t.Errorf("renders = %d, want %d", win.renders, tc.wantRenders)
+			}
+			if tc.repaint && len(slices.Collect(win.list.Items())) == 0 {
+				t.Error("the repainted frame is empty, want the whole document")
+			}
+		})
+	}
 }
 
 func TestEngineSharedAtlasAcrossSurfaces(t *testing.T) {

@@ -4,13 +4,33 @@ package web
 
 import (
 	"runtime"
+	"sync"
 	"syscall/js"
 	"testing"
-	"time"
 
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
+
+// recordingInbox records the events posted to a window.
+type recordingInbox struct {
+	mu  sync.Mutex
+	got []backend.RawEvent
+}
+
+func (i *recordingInbox) Post(raw backend.RawEvent) {
+	i.mu.Lock()
+	i.got = append(i.got, raw)
+	i.mu.Unlock()
+}
+
+func (i *recordingInbox) take() []backend.RawEvent {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	out := i.got
+	i.got = nil
+	return out
+}
 
 func installBrowser(t *testing.T) js.Value {
 	t.Helper()
@@ -114,8 +134,8 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 		t.Fatalf("size %g × %g at scale %g", width, height, scale)
 	}
 
-	events := newEventSink()
-	window.events = events
+	events := &recordingInbox{}
+	window.in = events
 	window.Wake()
 	for !window.pending {
 		runtime.Gosched()
@@ -126,10 +146,9 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 		t.Fatal("duplicate animation request")
 	}
 	browser.Get("window").Call("frame", 0)
-	if len(events.signal) != 1 {
-		t.Fatal("the animation frame did not wake the loop")
+	if window.pending {
+		t.Fatal("the animation frame left the request pending")
 	}
-	events.clearWake()
 
 	keyboardEvent := js.Global().Get("Event").New("keydown")
 	keyboardEvent.Set("key", "a")
@@ -138,8 +157,8 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 	window.canvas.Call("dispatchEvent", keyboardEvent)
 
 	var lastInput backend.RawEvent
-	for _, ev := range events.take(nil) {
-		lastInput = ev.Raw
+	for _, ev := range events.take() {
+		lastInput = ev
 	}
 	if pressed, ok := lastInput.(*backend.RawKeyEvent); !ok || pressed.Code != 'a' {
 		t.Fatalf("key: %+v", lastInput)
@@ -170,14 +189,14 @@ func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 		t.Fatalf("observed box %q, want device-pixel-content-box", got)
 	}
 	var resized [3]float32
-	events := newEventSink()
-	window.events = events
+	events := &recordingInbox{}
+	window.in = events
 
 	// 175 × 121 device pixels at ratio 2 is 87.5 × 60.5 CSS pixels. clientWidth
 	// would have rounded this to 88 × 61 and left the canvas one pixel off.
 	browser.Call("resize", 175, 121)
-	for _, ev := range events.take(nil) {
-		if r, ok := ev.Raw.(*backend.RawResizeEvent); ok {
+	for _, ev := range events.take() {
+		if r, ok := ev.(*backend.RawResizeEvent); ok {
 			resized = [3]float32{r.Width, r.Height, r.Scale}
 		}
 	}
@@ -194,33 +213,28 @@ func TestBrowserAppLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	win, err := app.CreateWindow(backend.WindowOptions{})
+	inbox := &recordingInbox{}
+	win, err := app.CreateWindow(backend.WindowOptions{}, inbox)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resized := false
-	for _, ev := range app.PollEvents(time.Time{}, nil) {
-		r, ok := ev.Raw.(*backend.RawResizeEvent)
-		if ok && ev.Window == win.ID() && r.Width == 80 && r.Height == 60 && r.Scale == 2 {
+	for _, ev := range inbox.take() {
+		r, ok := ev.(*backend.RawResizeEvent)
+		if ok && r.Width == 80 && r.Height == 60 && r.Scale == 2 {
 			resized = true
 		}
 	}
 	if !resized {
-		t.Fatal("expected initial resize event")
+		t.Fatal("expected initial resize event in the window inbox")
 	}
 
 	for !win.pending {
 		runtime.Gosched()
 	}
-	waiting := make(chan []backend.Event, 1)
-	go func() {
-		waiting <- app.PollEvents(time.Now().Add(time.Minute), nil)
-	}()
 	browser.Get("window").Call("frame", 0)
-	select {
-	case <-waiting:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the animation frame did not wake PollEvents")
+	if win.pending {
+		t.Fatal("the animation frame left the request pending")
 	}
 
 	app.Close()
@@ -335,16 +349,16 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 	}
 
 	var events []theme.Theme
-	queue := newEventSink()
-	win.events = queue
+	queue := &recordingInbox{}
+	win.in = queue
 
 	mediaHarness.Call("setMatches", "(prefers-reduced-motion: reduce)", true)
 	mediaHarness.Call("setMatches", "(prefers-contrast: more)", true)
 	mediaHarness.Call("setMatches", "(prefers-reduced-transparency: reduce)", true)
 	mediaHarness.Call("setMatches", "(prefers-color-scheme: dark)", false)
 	mediaHarness.Call("setMatches", "(prefers-reduced-transparency: reduce)", false)
-	for _, ev := range queue.take(nil) {
-		if rt, ok := ev.Raw.(*backend.RawThemeEvent); ok {
+	for _, ev := range queue.take() {
+		if rt, ok := ev.(*backend.RawThemeEvent); ok {
 			events = append(events, rt.Theme)
 		}
 	}

@@ -72,25 +72,29 @@ func (b *Backend) UploadTextures(uploads []backend.TextureUpload) error {
 	return r.UploadTextures(uploads)
 }
 
-// CreateWindow creates a canvas window, hidden.
-func (b *Backend) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+// CreateWindow creates a canvas window, hidden, whose events are posted to in.
+func (b *Backend) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	app, r := b.started()
 	if app == nil {
 		return nil, errNotStarted
 	}
-	pw, err := app.CreateWindow(opts)
+	sc := r.NewSwapchain()
+	pw, err := app.CreateWindow(opts, sc.Observe(in))
 	if err != nil {
 		return nil, err
 	}
-	w := &window{Window: pw, Swapchain: r.NewSwapchain()}
+	w := &window{Window: pw, Swapchain: sc}
 	w.Attach(w, pw.Emit)
 	return w, nil
 }
 
-// PollEvents waits until a browser event arrives, until passes, or Wake is
-// called, then returns the pending events appended to buf. The zero until
+// PollEvents waits until an app event arrives, until passes, or Wake is
+// called, then returns the pending app events appended to buf. The zero until
 // never waits. A backend that is not started has no events.
-func (b *Backend) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+func (b *Backend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	app, _ := b.started()
 	if app == nil {
 		return buf

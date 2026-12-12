@@ -387,6 +387,51 @@ func TestSetTransparencyClamps(t *testing.T) {
 	}
 }
 
+type recordingInbox struct{ posted []backend.RawEvent }
+
+func (i *recordingInbox) Post(raw backend.RawEvent) { i.posted = append(i.posted, raw) }
+
+func TestSurfaceReadinessTellsTheWindowWrapperWithoutPostingExpose(t *testing.T) {
+	in := &recordingInbox{}
+	w := &Window{in: in}
+	var ready []bool
+	w.OnReadyChange(func(r bool) { ready = append(ready, r) })
+
+	for _, tc := range []struct {
+		name       string
+		configured bool
+		wantReady  []bool
+		wantExpose int
+	}{
+		{"initial state is reported", false, []bool{false}, 0},
+		{"first configure acked", true, []bool{false, true}, 0},
+		{"configure again changes nothing", true, []bool{false, true}, 0},
+		{"unmapped", false, []bool{false, true, false}, 0},
+		{"remapped and configured", true, []bool{false, true, false, true}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w.setConfigured(tc.configured)
+			if len(ready) != len(tc.wantReady) {
+				t.Fatalf("ready changes = %v, want %v", ready, tc.wantReady)
+			}
+			for i := range ready {
+				if ready[i] != tc.wantReady[i] {
+					t.Fatalf("ready changes = %v, want %v", ready, tc.wantReady)
+				}
+			}
+			exposes := 0
+			for _, raw := range in.posted {
+				if _, ok := raw.(*backend.RawExposeEvent); ok {
+					exposes++
+				}
+			}
+			if exposes != tc.wantExpose {
+				t.Errorf("expose events = %d, want %d", exposes, tc.wantExpose)
+			}
+		})
+	}
+}
+
 func TestBackdropModeSuppression(t *testing.T) {
 	suppressed := &Window{linuxCfg: backend.LinuxWindowConfig{BackdropMode: backend.LinuxBackdropNone}}
 	if suppressed.SetBackdrop(theme.BackdropWindow) {

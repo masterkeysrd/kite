@@ -1,21 +1,39 @@
 // Package backend defines the contracts between the GFX engine and a native
 // windowing backend: the [Backend] and [Window] interfaces a backend
-// implements, the [Event] stream it feeds, creation options ([StartOptions],
-// [WindowOptions]), and the optional capability interfaces a window can
-// implement (resize, whole-window fade, title bar, IME, menus, and so on).
-// Windows are created hidden; [Window.Show] makes them visible.
+// implements, the [RawEvent] stream it feeds, creation options
+// ([StartOptions], [WindowOptions]), and the optional capability interfaces a
+// window can implement (resize, whole-window fade, title bar, IME, menus, and
+// so on). Windows are created hidden; [Window.Show] makes them visible.
 //
-// The app owns the main thread and runs the loop: it calls
-// [Backend.PollEvents], which waits for the OS, and gets everything that
-// happened to the windows since the last call: input, resizes, focus,
-// visibility, close requests, frame completion ([RawFrameEvent]), capability
-// changes and system changes such as tray support. Every [Event] carries the
-// [WindowID] of its window (zero for backend-wide events), and the events of
-// all windows arrive in the order the OS produced them. A close request is
-// only a request: the window stays open until the app calls [Window.Close].
-// [Backend.Wake] ends a wait early; it is the only method safe from any
-// goroutine, and every other Backend and Window method is called on the thread
-// that calls PollEvents.
+// Three kinds of goroutine take part, like the threads of a browser:
+//
+//   - The main thread is the app loop. It calls [Backend.PollEvents], which
+//     waits for the OS and returns only app events ([RawQuitRequestEvent],
+//     [RawDisplayLostEvent], [RawTraySupportEvent]). It also calls every
+//     Backend and Window method except the ones listed below: creating,
+//     showing, hiding and closing windows, cursor, title, trays.
+//   - One host goroutine per window handles that window's events, runs the
+//     document work and records each frame with [Window.BeginFrame] and
+//     [Window.EndFrame]. It is the only caller of those two methods and sets
+//     each frame's viewport from the size of the last [RawResizeEvent];
+//     [Window.Size] stays a main-thread method.
+//   - One GPU goroutine per backend, owned by the backend, is the only code
+//     that touches the GPU driver. It takes the ended frames of every window
+//     from one FIFO queue together with the texture uploads, draws and
+//     presents it, and posts [RawFrameEvent] to the window's [Inbox]. Drivers
+//     therefore need no thread safety of their own.
+//
+// Every event of a window (input, resizes, focus, visibility, close requests,
+// window state, capability changes, frame completion) goes to the [Inbox]
+// passed to [Backend.CreateWindow]. The backend calls [Inbox.Post] on the
+// platform thread, inside OS callbacks and modal loops (Win32 move and
+// resize, macOS live resize, menu tracking) included, and from its GPU
+// goroutine for [RawFrameEvent]. Post never blocks. A stalled main thread
+// never stops the other windows from handling events and drawing. A close
+// request is only a request: the window stays open until the app calls
+// [Window.Close]. [Backend.Wake] ends a PollEvents wait early; with
+// [Backend.UploadTextures] it is safe from any goroutine. Posting to an Inbox
+// does not wake PollEvents.
 //
 // Everywhere in the package transparency is one scale: 0 (the zero value) is
 // fully visible and 1 is invisible.
@@ -44,8 +62,7 @@
 // The package knows nothing about the DOM or styles: every type a backend
 // sees ([Color], [Cursor], [BlendMode], [CornerRadii], ...) is defined here.
 //
-// The app steps its windows' frames itself, between calls to PollEvents. The
-// app is built from a backend ([Backend.Traits] reports its conventions and
+// The app is built from a backend ([Backend.Traits] reports its conventions and
 // [Backend.Close] releases it), so the choice of backend belongs to the
 // program: the skyglow subpackage is the native backend for macOS, Windows
 // and Linux, and the web subpackage runs in a browser. The OS-specific

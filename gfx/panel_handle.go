@@ -67,22 +67,20 @@ func (p *PanelHandle) syncAutoHeight() {
 	if changed {
 		p.lastAutoHeight = rounded
 	}
-	win := p.win
 	p.mu.Unlock()
 	if changed {
-		if rs, ok := win.(backend.Resizer); ok && rs != nil {
-			rs.SetContentSize(p.cfg.spec.width, rounded)
-		}
-		p.eng.Resize(p.cfg.spec.width, rounded, p.eng.ScaleFactor())
+		width := p.cfg.spec.width
+		p.native(func(win backend.Window) {
+			if rs, ok := win.(backend.Resizer); ok && rs != nil {
+				rs.SetContentSize(width, rounded)
+			}
+		})
+		p.eng.Resize(width, rounded, p.eng.ScaleFactor())
 	}
 }
 
-// visible reports whether the panel is currently shown, preferring the native
-// window's answer.
+// visible reports whether the panel is currently shown, as its document knows.
 func (p *PanelHandle) visible() bool {
-	if win := p.nativeWindow(); win != nil {
-		return win.Visible()
-	}
 	return p.eng.Visible()
 }
 
@@ -112,23 +110,22 @@ func (p *PanelHandle) showNow() {
 		p.lastAnchor = liveAnchor
 		p.hasLastAnchor = true
 	}
-	win := p.win
 	anchor := p.lastAnchor
 	hasAnchor := p.hasLastAnchor
 	p.mu.Unlock()
-	p.mapWindow(win, anchor, hasAnchor)
+	p.mapWindow(anchor, hasAnchor)
 }
 
-// mapWindow shows win, anchored when it supports anchoring.
-func (p *PanelHandle) mapWindow(win backend.Window, anchor geom.Rect, hasAnchor bool) {
-	if win == nil {
-		return
-	}
-	if pt, ok := win.(backend.Anchorer); ok && pt != nil {
-		pt.ShowAnchored(anchor, hasAnchor)
-		return
-	}
-	win.Show()
+// mapWindow shows the native window on the app thread, anchored when it
+// supports anchoring.
+func (p *PanelHandle) mapWindow(anchor geom.Rect, hasAnchor bool) {
+	p.native(func(win backend.Window) {
+		if pt, ok := win.(backend.Anchorer); ok && pt != nil {
+			pt.ShowAnchored(anchor, hasAnchor)
+			return
+		}
+		win.Show()
+	})
 }
 
 // Hide hides the panel and pauses rendering.
@@ -139,11 +136,8 @@ func (p *PanelHandle) Hide() {
 func (p *PanelHandle) hideNow() {
 	p.mu.Lock()
 	p.explicitHide = true
-	win := p.win
 	p.mu.Unlock()
-	if win != nil {
-		win.Hide()
-	}
+	p.native(backend.Window.Hide)
 	p.eng.SetVisible(false)
 }
 
@@ -182,9 +176,8 @@ func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
 		p.lastAnchor = anchor
 		p.hasLastAnchor = true
 	}
-	win := p.win
 	p.mu.Unlock()
-	p.mapWindow(win, anchor, hasAnchor)
+	p.mapWindow(anchor, hasAnchor)
 }
 
 // SetPinned controls whether the panel stays open across blur and Escape.
@@ -193,9 +186,11 @@ func (p *PanelHandle) SetPinned(v bool) {
 		p.pinned.Store(v)
 		return true
 	}, func() {
-		if pt, ok := p.nativeWindow().(backend.Anchorer); ok && pt != nil {
-			pt.SetPinned(v)
-		}
+		p.native(func(win backend.Window) {
+			if pt, ok := win.(backend.Anchorer); ok && pt != nil {
+				pt.SetPinned(v)
+			}
+		})
 		p.notify()
 	})
 }

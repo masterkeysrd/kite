@@ -2,6 +2,7 @@ package gfx_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +17,10 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/present"
+	"github.com/masterkeysrd/kite/internal/gfx/shell"
+	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -65,6 +70,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		},
 	})
 	tr.BindPanel(panel)
+	pApp.hostOn(panel.Engine())
 
 	done := make(chan error, 1)
 	go func() { done <- app.Run(t.Context()) }()
@@ -86,10 +92,14 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	})
 	<-synced
 
-	if !panel.State().Visible {
-		t.Fatal("expected panel to become visible after tray left-click")
-	}
+	waitUntil(t, func() bool { return panel.State().Visible },
+		"panel visible after tray left-click")
 	mockPanelWin := pApp.windows[1]
+	waitUntil(t, func() bool {
+		mockPanelWin.mu.Lock()
+		defer mockPanelWin.mu.Unlock()
+		return len(mockPanelWin.anchors) == 1 && mockPanelWin.height == 100
+	}, "panel anchored and auto-sized to 100")
 	mockPanelWin.mu.Lock()
 	if len(mockPanelWin.anchors) != 1 || mockPanelWin.anchors[0] != anchor {
 		mockPanelWin.mu.Unlock()
@@ -217,8 +227,11 @@ func (w *mockScreenCoordsWindow) ShowAtScreen(pos geom.Point) {
 	w.Show()
 }
 
-func (a *mockScreenCoordsApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
-	raw, err := a.mockPlatformApp.CreateWindow(opts)
+func (a *mockScreenCoordsApp) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
+	raw, err := a.mockPlatformApp.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}
@@ -241,8 +254,11 @@ type nonActivatingScreenWindow struct {
 func (w *nonActivatingScreenWindow) ShowContextMenu(m menu.Menu, x, y float32) bool { return false }
 func (w *nonActivatingScreenWindow) ShowWindowMenu(x, y float32) bool               { return false }
 
-func (a *nonActivatingScreenApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
-	raw, err := a.mockPlatformApp.CreateWindow(opts)
+func (a *nonActivatingScreenApp) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
+	raw, err := a.mockPlatformApp.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}
@@ -269,6 +285,7 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
+	baseApp.hostOn(win.Engine())
 
 	done := make(chan error, 1)
 	go func() {
@@ -369,6 +386,7 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
+	baseApp.hostOn(win.Engine())
 
 	done := make(chan error, 1)
 	go func() {
@@ -439,6 +457,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
+	baseApp.hostOn(win.Engine())
 
 	done := make(chan error, 1)
 	go func() {
@@ -477,13 +496,15 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 			),
 		},
 	)
-	pApp.post(func() {
-		win.ShowContextMenu(ctxMenu, gfx.Point{X: 350, Y: 260}, gfx.ContextMenuOptions{})
-	})
-
 	baseApp.mu.Lock()
 	popupWin := baseApp.windows[1]
 	baseApp.mu.Unlock()
+	showsBefore := popupWin.shows.Load()
+	pApp.post(func() {
+		win.ShowContextMenu(ctxMenu, gfx.Point{X: 350, Y: 260}, gfx.ContextMenuOptions{})
+	})
+	waitUntil(t, func() bool { return popupWin.shows.Load() > showsBefore },
+		"the reused level to be placed with the second menu")
 
 	if popupWin.opts.Role != backend.WindowRolePanel {
 		t.Fatalf("popup role = %v, want WindowRolePanel", popupWin.opts.Role)
@@ -574,7 +595,6 @@ func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.S
 func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle(t) }
 func (w *mockWaylandWindow) SetCursor(c backend.Cursor)        { w.base.SetCursor(c) }
 func (w *mockWaylandWindow) ColorScheme() event.ColorScheme    { return w.base.ColorScheme() }
-func (w *mockWaylandWindow) Wake()                             { w.base.Wake() }
 func (w *mockWaylandWindow) BeginFrame() backend.Surface       { return w.base.BeginFrame() }
 func (w *mockWaylandWindow) EndFrame() error                   { return w.base.EndFrame() }
 func (w *mockWaylandWindow) Show()                             { w.base.Show() }
@@ -593,11 +613,14 @@ func (w *mockWaylandWindow) Close() {
 	w.base.Close()
 }
 
-func (w *mockWaylandWindow) openChildPopup(opts backend.WindowOptions) (backend.Window, error) {
+func (w *mockWaylandWindow) openChildPopup(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	base := &mockPlatformWindow{
 		id:      backend.NewWindowID(),
 		opts:    opts,
-		events:  w.app.events,
+		in:      in,
 		width:   opts.Width,
 		height:  opts.Height,
 		scale:   1,
@@ -613,7 +636,11 @@ func (w *mockWaylandWindow) openChildPopup(opts backend.WindowOptions) (backend.
 		closeOrder:         w.closeOrder,
 		label:              "popup-" + string(rune('0'+idx)),
 		parent:             opts.Parent,
+		sc:                 w.app.renderer().NewSwapchain(),
 	}
+	p.sc.Attach(p, p.emit)
+	p.sc.SetReady(false)
+	p.sc.SetShown(true)
 	w.popups = append(w.popups, p)
 	w.popupMu.Unlock()
 
@@ -635,6 +662,10 @@ type mockWaylandPopup struct {
 	anchor    geom.Rect
 	grab      bool
 	showCalls int
+
+	sc         *present.Swapchain
+	configured atomic.Bool
+	drawn      atomic.Int32
 }
 
 var (
@@ -643,6 +674,12 @@ var (
 	_ backend.PopupPlacer = (*mockWaylandPopup)(nil)
 )
 
+func (p *mockWaylandPopup) BeginFrame() backend.Surface { return p.sc.BeginFrame() }
+
+func (p *mockWaylandPopup) EndFrame() error { return p.sc.EndFrame() }
+
+// ShowRelativeToParent gives the popup its role and acks its first
+// configure, the way a Wayland xdg_popup becomes able to take a buffer.
 func (p *mockWaylandPopup) ShowRelativeToParent(anchor geom.Rect, width, height float32, grab bool) bool {
 	p.relMu.Lock()
 	p.anchor = anchor
@@ -655,32 +692,95 @@ func (p *mockWaylandPopup) ShowRelativeToParent(anchor geom.Rect, width, height 
 	p.height = height
 	p.visible = true
 	p.mu.Unlock()
+	p.configured.Store(true)
+	p.sc.SetReady(true)
 	p.Wake()
 	return true
+}
+
+// Hide unmaps the popup, which destroys its role.
+func (p *mockWaylandPopup) Hide() {
+	p.sc.SetReady(false)
+	p.configured.Store(false)
+	p.mockPlatformWindow.Hide()
 }
 
 func (p *mockWaylandPopup) Close() {
 	p.closeOrderMu.Lock()
 	*p.closeOrder = append(*p.closeOrder, p.label)
 	p.closeOrderMu.Unlock()
+	p.sc.Release()
 	p.mockPlatformWindow.Close()
 }
+
+// roleSurface is the GPU surface of a mock Wayland popup. Drawing to a popup
+// that has no configured role is the protocol error that made the compositor
+// drop the connection.
+type roleSurface struct {
+	app *mockWaylandApp
+	win *mockWaylandPopup
+}
+
+func (s roleSurface) Resize(int, int, float32) error { return nil }
+
+func (s roleSurface) Render(*backend.DisplayList) error {
+	if !s.win.configured.Load() {
+		s.app.violations.Add(1)
+	}
+	s.win.drawn.Add(1)
+	return nil
+}
+
+func (s roleSurface) Close() error { return nil }
 
 type mockWaylandApp struct {
 	*mockPlatformApp
 	closeOrderMu sync.Mutex
 	closeOrder   []string
 	mainWin      *mockWaylandWindow
+
+	rendMu     sync.Mutex
+	rend       *present.Renderer
+	violations atomic.Int32
 }
 
-func (a *mockWaylandApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+func (a *mockWaylandApp) renderer() *present.Renderer {
+	a.rendMu.Lock()
+	defer a.rendMu.Unlock()
+	if a.rend == nil {
+		a.rend = present.NewRenderer()
+		a.rend.Bind(new(gputest.Recorder), func(win backend.Window) (gpu.Surface, error) {
+			popup, ok := win.(*mockWaylandPopup)
+			if !ok {
+				return nil, errors.New("not a mock popup")
+			}
+			return roleSurface{app: a, win: popup}, nil
+		})
+	}
+	return a.rend
+}
+
+func (a *mockWaylandApp) Close() error {
+	a.rendMu.Lock()
+	r := a.rend
+	a.rendMu.Unlock()
+	if r == nil {
+		return nil
+	}
+	return r.Close()
+}
+
+func (a *mockWaylandApp) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	if opts.Parent != nil {
 		a.mu.Lock()
 		root := a.mainWin
 		a.mu.Unlock()
-		return root.openChildPopup(opts)
+		return root.openChildPopup(opts, in)
 	}
-	w, err := a.mockPlatformApp.CreateWindow(opts)
+	w, err := a.mockPlatformApp.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}
@@ -709,6 +809,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 		Width:  400,
 		Height: 300,
 	})
+	baseApp.hostOn(win.Engine())
 
 	done := make(chan error, 1)
 	go func() {
@@ -903,8 +1004,11 @@ func (a *trackingPlatformApp) UploadTextures(uploads []backend.TextureUpload) er
 	return nil
 }
 
-func (a *trackingPlatformApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
-	raw, err := a.nonActivatingScreenApp.CreateWindow(opts)
+func (a *trackingPlatformApp) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
+	raw, err := a.nonActivatingScreenApp.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}
@@ -922,6 +1026,341 @@ func (a *trackingPlatformApp) CreateWindow(opts backend.WindowOptions) (backend.
 	}
 	a.onNewWindow(label, tw)
 	return tw, nil
+}
+
+func TestWaylandPopupsNeverDrawBeforeTheyHaveARole(t *testing.T) {
+	baseApp := newMockPlatformApp()
+	pApp := &mockWaylandApp{mockPlatformApp: baseApp}
+	app := newMockApp(t, gfx.AppConfig{}, pApp)
+	win := app.AddWindow(gfx.WindowConfig{Title: "Wayland Popup", Width: 400, Height: 300})
+	baseApp.hostOn(win.Engine())
+
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	<-baseApp.ready
+
+	m := menu.New(
+		menu.Item{ID: "act-one", Label: "First Item"},
+		menu.Submenu("More", menu.Item{ID: "sub-one", Label: "Nested Child"}),
+	)
+	popup := func(i int) *mockWaylandPopup {
+		pApp.mu.Lock()
+		mw := pApp.mainWin
+		pApp.mu.Unlock()
+		if mw == nil {
+			return nil
+		}
+		mw.popupMu.Lock()
+		defer mw.popupMu.Unlock()
+		if i >= len(mw.popups) {
+			return nil
+		}
+		return mw.popups[i]
+	}
+	drawn := func(i int) int32 {
+		if p := popup(i); p != nil {
+			return p.drawn.Load()
+		}
+		return 0
+	}
+	visible := func(i int) bool {
+		p := popup(i)
+		return p != nil && p.Visible() && p.drawn.Load() > 0
+	}
+
+	for _, tc := range []struct {
+		name string
+		do   func()
+		want func() bool
+	}{
+		{
+			"context menu",
+			func() { pApp.post(func() { win.Engine().ShowContextMenu(m, 64, 48) }) },
+			func() bool { return visible(0) },
+		},
+		{
+			"submenu",
+			func() {
+				pApp.post(func() {
+					popup(0).emit(&backend.RawMouseEvent{
+						X: 40, Y: 52, Button: event.ButtonNone, Move: true,
+					})
+				})
+			},
+			func() bool { return visible(1) },
+		},
+		{
+			"menu dismissed",
+			func() { pApp.post(func() { popup(0).Hide() }) },
+			func() bool { return !popup(0).Visible() && !popup(1).Visible() },
+		},
+	} {
+		tc.do()
+		waitUntil(t, tc.want, tc.name)
+	}
+
+	before := drawn(0)
+	pApp.post(func() { win.Engine().ShowContextMenu(m, 64, 48) })
+	waitUntil(t, func() bool {
+		return popup(0).Visible() && drawn(0) > before
+	}, "reused level to draw its new content after it was mapped again")
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+	if got := pApp.violations.Load(); got != 0 {
+		t.Errorf("%d frames were drawn to a popup without a configured role", got)
+	}
+}
+
+type presentingWindow struct {
+	*nonActivatingScreenWindow
+	sc    *present.Swapchain
+	drawn atomic.Int32
+}
+
+var _ backend.Window = (*presentingWindow)(nil)
+
+func (w *presentingWindow) BeginFrame() backend.Surface { return w.sc.BeginFrame() }
+
+func (w *presentingWindow) EndFrame() error { return w.sc.EndFrame() }
+
+func (w *presentingWindow) Close() {
+	w.sc.Release()
+	w.nonActivatingScreenWindow.Close()
+}
+
+// shownSurface is the GPU surface of a presenting mock window. Drawing to a
+// window that was never shown is the present that blocks on a hidden window.
+type shownSurface struct {
+	app *mockPresentApp
+	win *presentingWindow
+}
+
+func (s shownSurface) Resize(int, int, float32) error { return nil }
+
+func (s shownSurface) Render(*backend.DisplayList) error {
+	if s.win.shows.Load() == 0 {
+		s.app.violations.Add(1)
+	}
+	s.win.drawn.Add(1)
+	return nil
+}
+
+func (s shownSurface) Close() error { return nil }
+
+// mockPresentApp opens windows that present through a swapchain on a GPU
+// goroutine, observing their visibility the way the native backends do.
+type mockPresentApp struct {
+	*nonActivatingScreenApp
+	violations atomic.Int32
+
+	mu   sync.Mutex
+	rend *present.Renderer
+	wins []*presentingWindow
+}
+
+func (a *mockPresentApp) renderer() *present.Renderer {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.rend == nil {
+		a.rend = present.NewRenderer()
+		a.rend.Bind(new(gputest.Recorder), func(win backend.Window) (gpu.Surface, error) {
+			w, ok := win.(*presentingWindow)
+			if !ok {
+				return nil, errors.New("not a presenting mock window")
+			}
+			return shownSurface{app: a, win: w}, nil
+		})
+	}
+	return a.rend
+}
+
+func (a *mockPresentApp) Close() error { return a.renderer().Close() }
+
+func (a *mockPresentApp) CreateWindow(
+	opts backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
+	sc := a.renderer().NewSwapchain()
+	raw, err := a.nonActivatingScreenApp.CreateWindow(opts, sc.Observe(in))
+	if err != nil {
+		return nil, err
+	}
+	w := &presentingWindow{nonActivatingScreenWindow: raw.(*nonActivatingScreenWindow), sc: sc}
+	sc.Attach(w, w.emit)
+	a.mu.Lock()
+	a.wins = append(a.wins, w)
+	a.mu.Unlock()
+	return w, nil
+}
+
+func (a *mockPresentApp) win(i int) *presentingWindow {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if i >= len(a.wins) {
+		return nil
+	}
+	return a.wins[i]
+}
+
+func (a *mockPresentApp) drawn(i int) int32 {
+	if w := a.win(i); w != nil {
+		return w.drawn.Load()
+	}
+	return 0
+}
+
+func TestSubmenuLevelsAreNotPresentedBeforeTheyAreShown(t *testing.T) {
+	baseApp := newMockPlatformApp()
+	pApp := &mockPresentApp{nonActivatingScreenApp: &nonActivatingScreenApp{mockPlatformApp: baseApp}}
+	app := newMockApp(t, gfx.AppConfig{}, pApp)
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:       "Main",
+		Width:       400,
+		Height:      300,
+		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
+	})
+	baseApp.hostOn(win.Engine())
+
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	<-baseApp.ready
+
+	m := menu.New(
+		menu.Item{ID: "act-one", Label: "First Item"},
+		menu.Submenu("More", menu.Item{ID: "sub-one", Label: "Nested Child"}),
+	)
+	shown := func(i int) bool {
+		w := pApp.win(i)
+		return w != nil && w.Visible() && w.drawn.Load() > 0
+	}
+
+	for _, tc := range []struct {
+		name string
+		do   func()
+		want func() bool
+	}{
+		{
+			"main window draws once shown",
+			func() {},
+			func() bool { return shown(0) },
+		},
+		{
+			"context menu level draws after it is shown",
+			func() {
+				baseApp.post(func() {
+					win.ShowContextMenu(m, gfx.Point{X: 64, Y: 48}, gfx.ContextMenuOptions{})
+				})
+			},
+			func() bool { return shown(1) },
+		},
+		{
+			"submenu level draws after it is shown",
+			func() {
+				baseApp.post(func() {
+					pApp.win(1).emit(&backend.RawMouseEvent{
+						X: 40, Y: 52, Button: event.ButtonNone, Move: true,
+					})
+				})
+			},
+			func() bool { return shown(2) },
+		},
+	} {
+		tc.do()
+		waitUntil(t, tc.want, tc.name)
+	}
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+	if got := pApp.violations.Load(); got != 0 {
+		t.Errorf("%d frames were presented to a window that was not shown yet", got)
+	}
+}
+
+func TestHiddenWindowsRedrawWhenShownAgain(t *testing.T) {
+	baseApp := newMockPlatformApp()
+	pApp := &mockPresentApp{nonActivatingScreenApp: &nonActivatingScreenApp{mockPlatformApp: baseApp}}
+	app := newMockApp(t, gfx.AppConfig{}, pApp)
+	win := app.AddWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
+	panel := app.AddPanel(gfx.PanelConfig{Width: 240, Height: 160})
+	tr := app.AddTray(gfx.TrayConfig{Title: "Status"})
+	tr.BindPanel(panel)
+	baseApp.hostOn(win.Engine())
+
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	<-baseApp.ready
+
+	memTray := tr.Tray().(*tray.MemoryTray)
+	anchor := geom.Rect{Origin: geom.Point{X: 800}, Size: geom.Size{Width: 24, Height: 22}}
+	drawnMore := func(i int, after int32) func() bool {
+		return func() bool { return pApp.drawn(i) > after }
+	}
+	var before int32
+
+	for _, tc := range []struct {
+		name string
+		do   func()
+		want func() bool
+	}{
+		{
+			"panel is not presented to while hidden",
+			func() {},
+			func() bool { return pApp.win(1) != nil && pApp.win(1).shows.Load() == 0 },
+		},
+		{
+			"hidden panel shown from the tray draws",
+			func() {
+				baseApp.post(func() {
+					memTray.Click(tray.ClickEvent{
+						Button: tray.ButtonLeft, Anchor: anchor, HasAnchor: true,
+					})
+				})
+			},
+			drawnMore(1, 0),
+		},
+		{
+			"panel hidden",
+			func() { panel.Hide() },
+			func() bool { return !pApp.win(1).Visible() },
+		},
+		{
+			"panel shown again redraws",
+			func() {
+				before = pApp.drawn(1)
+				panel.Show()
+			},
+			func() bool { return pApp.win(1).Visible() && pApp.drawn(1) > before },
+		},
+		{
+			"window hidden",
+			func() { win.Hide() },
+			func() bool { return !pApp.win(0).Visible() },
+		},
+		{
+			"window shown again redraws",
+			func() {
+				before = pApp.drawn(0)
+				win.Show()
+			},
+			func() bool { return pApp.win(0).Visible() && pApp.drawn(0) > before },
+		},
+	} {
+		tc.do()
+		waitUntil(t, tc.want, tc.name)
+	}
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+	if got := pApp.violations.Load(); got != 0 {
+		t.Errorf("%d frames were presented to a window that was not shown yet", got)
+	}
 }
 
 func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
@@ -960,6 +1399,7 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 		StartVisible: true,
 	})
 	gfx.CreateRoot(panel.Engine()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
+	baseApp.hostOn(mainWin.Engine())
 
 	done := make(chan error, 1)
 	go func() {
@@ -1026,5 +1466,380 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 		if _, ok := idxOf["window.Close:"+label]; !ok {
 			t.Fatalf("missing window.Close:%s in %v", label, events)
 		}
+	}
+}
+
+// blockMain stalls the app thread, as an OS modal loop does, until the
+// returned function runs.
+func blockMain(t *testing.T, a *mockPlatformApp) (release func()) {
+	t.Helper()
+	entered, gate := make(chan struct{}), make(chan struct{})
+	a.actions <- func() {
+		close(entered)
+		<-gate
+	}
+	a.Wake()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the app thread did not pick up the block")
+	}
+	var once sync.Once
+	release = func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release)
+	return release
+}
+
+type managedMenuRig struct {
+	base *mockPlatformApp
+	app  *gfx.App
+	done chan error
+}
+
+func startManagedMenuApp(
+	t *testing.T,
+	windows int,
+) (*managedMenuRig, []*gfx.WindowHandle) {
+	t.Helper()
+	base := newMockPlatformApp()
+	pApp := &nonActivatingScreenApp{mockPlatformApp: base}
+	app := newMockApp(t, gfx.AppConfig{}, pApp)
+	var handles []*gfx.WindowHandle
+	for range windows {
+		handles = append(handles, app.AddWindow(gfx.WindowConfig{
+			Title:       "Main",
+			Width:       400,
+			Height:      300,
+			ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
+		}))
+	}
+	base.hostOn(handles[0].Engine())
+	rig := &managedMenuRig{base: base, app: app, done: make(chan error, 1)}
+	go func() { rig.done <- app.Run(context.Background()) }()
+	waitUntil(t, func() bool {
+		base.mu.Lock()
+		defer base.mu.Unlock()
+		return len(base.windows) == windows
+	}, "windows open")
+	return rig, handles
+}
+
+func (r *managedMenuRig) stop(t *testing.T) {
+	t.Helper()
+	r.app.Quit()
+	if err := <-r.done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+}
+
+func (r *managedMenuRig) window(i int) *mockPlatformWindow {
+	r.base.mu.Lock()
+	defer r.base.mu.Unlock()
+	return r.base.windows[i]
+}
+
+func (r *managedMenuRig) windowCount() int {
+	r.base.mu.Lock()
+	defer r.base.mu.Unlock()
+	return len(r.base.windows)
+}
+
+func rigMenu() menu.Menu {
+	return menu.New(
+		menu.Item{ID: "one", Label: "One"},
+		menu.Item{ID: "two", Label: "Two"},
+	)
+}
+
+func TestMenuKeysReachTheStackWithoutTheAppThread(t *testing.T) {
+	rig, wins := startManagedMenuApp(t, 1)
+	win := wins[0]
+	owner := new(int)
+	rig.base.post(func() {
+		win.Engine().ShowContextMenuWith(rigMenu(), 100, 100, shell.Options{Owner: owner})
+	})
+	waitUntil(t, func() bool { return rig.windowCount() == 2 && rig.window(1).Visible() },
+		"floating popup to open")
+	popupWin := rig.window(1)
+	menuOpen := func() bool {
+		return onLoop(t, rig.base, func() bool {
+			got, open := engine.MenuOwner(win.Engine())
+			return open && got == any(owner)
+		})
+	}
+	if !menuOpen() {
+		t.Fatal("the menu is not tracked as open")
+	}
+
+	release := blockMain(t, rig.base)
+	rig.window(0).emit(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}})
+	waitUntil(t, func() bool { return !menuOpen() },
+		"Escape to close the stack with the app thread blocked")
+	if !popupWin.Visible() {
+		t.Fatal("the popup window hid without the app thread")
+	}
+	release()
+	waitUntil(t, func() bool { return !popupWin.Visible() },
+		"popup window to hide once the app thread runs")
+	rig.stop(t)
+}
+
+func TestPopupWindowKeepsDrawingWhileTheAppThreadIsBlocked(t *testing.T) {
+	rig, wins := startManagedMenuApp(t, 1)
+	rig.base.post(func() {
+		wins[0].ShowContextMenu(rigMenu(), gfx.Point{X: 100, Y: 100}, gfx.ContextMenuOptions{})
+	})
+	waitUntil(t, func() bool { return rig.windowCount() == 2 && rig.window(1).Visible() },
+		"floating popup to open")
+	popupWin := rig.window(1)
+	waitUntil(t, func() bool { return popupWin.frames.Load() > 0 },
+		"popup to draw its first frame")
+
+	release := blockMain(t, rig.base)
+	drawn := popupWin.frames.Load()
+	for _, size := range []float32{230, 240, 250} {
+		popupWin.emit(&backend.RawResizeEvent{Width: size, Height: size, Scale: 1})
+		waitUntil(t, func() bool { return popupWin.frames.Load() > drawn },
+			"popup to draw while the app thread is blocked")
+		drawn = popupWin.frames.Load()
+	}
+	release()
+	rig.stop(t)
+}
+
+func TestOpeningAMenuInOneWindowClosesTheOthers(t *testing.T) {
+	rig, wins := startManagedMenuApp(t, 2)
+	rig.base.post(func() {
+		wins[0].ShowContextMenu(rigMenu(), gfx.Point{X: 50, Y: 50}, gfx.ContextMenuOptions{})
+	})
+	waitUntil(t, func() bool { return rig.windowCount() == 3 && rig.window(2).Visible() },
+		"first window's popup to open")
+	first := rig.window(2)
+
+	wins[1].Engine().PostMacro(func() {
+		wins[1].ShowContextMenu(rigMenu(), gfx.Point{X: 60, Y: 60}, gfx.ContextMenuOptions{})
+	})
+	waitUntil(t, func() bool { return rig.windowCount() == 4 && rig.window(3).Visible() },
+		"second window's popup to open")
+	second := rig.window(3)
+	if !first.Visible() {
+		t.Fatal("opening a menu in another window closed this window's menu without focus moving")
+	}
+
+	rig.window(0).emit(&backend.RawFocusOutEvent{})
+	waitUntil(t, func() bool { return !first.Visible() },
+		"the first window's menu to close on blur")
+	if !second.Visible() {
+		t.Fatal("the second window's menu closed with the first window's")
+	}
+	rig.stop(t)
+}
+
+func TestClosingAWindowClosesItsPopupsFirst(t *testing.T) {
+	var events []string
+	var evMu sync.Mutex
+	base := newMockPlatformApp()
+	pApp := &trackingPlatformApp{
+		nonActivatingScreenApp: &nonActivatingScreenApp{mockPlatformApp: base},
+		events:                 &events,
+		evMu:                   &evMu,
+		textures:               &trackingTextures{},
+		onNewWindow:            func(string, *trackingWindow) {},
+	}
+	app := newMockApp(t, gfx.AppConfig{}, pApp)
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:       "Main",
+		Width:       400,
+		Height:      300,
+		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
+	})
+	other := app.AddWindow(gfx.WindowConfig{Title: "Other", Width: 200, Height: 100})
+	base.hostOn(win.Engine())
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	<-base.ready
+
+	base.post(func() { win.ShowContextMenu(rigMenu(), gfx.Point{X: 50, Y: 50}, gfx.ContextMenuOptions{}) })
+	waitUntil(t, func() bool {
+		base.mu.Lock()
+		defer base.mu.Unlock()
+		return len(base.windows) == 3 && base.windows[2].Visible()
+	}, "popup to open")
+
+	win.Close()
+	waitUntil(t, func() bool {
+		evMu.Lock()
+		defer evMu.Unlock()
+		return len(events) >= 2
+	}, "the window and its popup to close")
+	evMu.Lock()
+	order := append([]string(nil), events...)
+	evMu.Unlock()
+	if len(order) != 2 || order[0] != "window.Close:popup" || order[1] != "window.Close:main" {
+		t.Fatalf("close order = %v, want popup before main", order)
+	}
+	if other.Engine().IsClosed() {
+		t.Fatal("closing one window closed another")
+	}
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+}
+
+func TestNativeContextMenuIsSentWithoutWaitingForTheAppThread(t *testing.T) {
+	base := newMockPlatformApp()
+	app := newMockApp(t, gfx.AppConfig{}, base)
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:       "Main",
+		Width:       400,
+		Height:      300,
+		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentNative},
+	})
+	base.hostOn(win.Engine())
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	<-base.ready
+	waitUntil(t, func() bool {
+		base.mu.Lock()
+		defer base.mu.Unlock()
+		return len(base.windows) == 1
+	}, "main window open")
+	base.mu.Lock()
+	native := base.windows[0]
+	base.mu.Unlock()
+	native.mu.Lock()
+	native.nativeCtxMenu = true
+	native.mu.Unlock()
+
+	release := blockMain(t, base)
+	returned := make(chan struct{})
+	base.post(func() {
+		win.ShowContextMenu(rigMenu(), gfx.Point{X: 10, Y: 10}, gfx.ContextMenuOptions{})
+		close(returned)
+	})
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("ShowContextMenu waited for the app thread")
+	}
+	if got := native.ctxMenuCalls.Load(); got != 0 {
+		t.Fatalf("native menu calls = %d before the app thread ran, want 0", got)
+	}
+	release()
+	waitUntil(t, func() bool { return native.ctxMenuCalls.Load() == 1 }, "the native menu call")
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+}
+
+func TestSettersReportThroughStateEventsWhileTheAppThreadIsBlocked(t *testing.T) {
+	base := newMockPlatformApp()
+	app := newMockApp(t, gfx.AppConfig{}, base)
+	win := app.AddWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	<-base.ready
+	waitUntil(t, func() bool {
+		base.mu.Lock()
+		defer base.mu.Unlock()
+		return len(base.windows) == 1
+	}, "main window open")
+
+	var changed atomic.Uint64
+	win.OnStateChange(func(_ gfx.WindowState, c gfx.Changed) { changed.Store(uint64(c)) })
+	release := blockMain(t, base)
+	for _, tc := range []struct {
+		name string
+		set  func()
+		got  func() bool
+	}{
+		{
+			"opacity",
+			func() { win.SetOpacity(0.5) },
+			func() bool { return win.State().Opacity == 0.5 },
+		},
+		{
+			"backdrop request",
+			func() { win.SetBackdrop(gfx.BackdropTransparent) },
+			func() bool { return win.Config().Backdrop == gfx.BackdropTransparent },
+		},
+	} {
+		tc.set()
+		waitUntil(t, tc.got, tc.name+" visible in State or Config with the app thread blocked")
+	}
+	if changed.Load() == 0 {
+		t.Fatal("no state change event arrived while the app thread was blocked")
+	}
+	release()
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+}
+
+func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
+	tests := []struct {
+		name         string
+		waitForFrame bool
+	}{
+		{"click after the resized frame", true},
+		{"click right after the resize", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			base := newMockPlatformApp()
+			app := newMockApp(t, gfx.AppConfig{}, base)
+			win := app.AddWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
+			gfx.CreateRoot(win.Engine()).Render(gfx.View(gfx.ViewProps{
+				Style: style.S().Width(style.Pct(100)).Height(style.Pct(100)),
+			}, gfx.View(gfx.ViewProps{
+				Style: style.S().Height(style.Pct(50)),
+			}), gfx.View(gfx.ViewProps{
+				ID:    "target",
+				Style: style.S().Height(style.Pct(50)),
+			})))
+			base.hostOn(win.Engine())
+			done := make(chan error, 1)
+			go func() { done <- app.Run(context.Background()) }()
+			<-base.ready
+			waitUntil(t, func() bool {
+				base.mu.Lock()
+				defer base.mu.Unlock()
+				return len(base.windows) == 1
+			}, "main window open")
+			mw := base.windows[0]
+
+			var hits atomic.Int32
+			var bound atomic.Bool
+			base.post(func() {
+				target := win.Engine().Document().GetElementByID("target")
+				if target == nil {
+					return
+				}
+				target.AddEventListener(event.EventMouseDown, func(event.Event) { hits.Add(1) })
+				bound.Store(true)
+			})
+			waitUntil(t, bound.Load, "listener on the target")
+
+			mw.SetSize(400, 600)
+			before := engine.PresentCount(win.Engine())
+			mw.emit(&backend.RawResizeEvent{Width: 400, Height: 600, Scale: 1})
+			if tc.waitForFrame {
+				waitUntil(t, func() bool {
+					return engine.PresentCount(win.Engine()) > before
+				}, "a frame at the new size")
+			}
+			mw.emit(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft})
+			mw.emit(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft, Up: true})
+			waitUntil(t, func() bool { return hits.Load() > 0 },
+				"the click at y=400, outside the old 300 px window, to hit the target")
+
+			app.Quit()
+			if err := <-done; err != nil {
+				t.Fatalf("app.Run error: %v", err)
+			}
+		})
 	}
 }

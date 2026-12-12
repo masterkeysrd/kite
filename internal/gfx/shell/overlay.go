@@ -70,6 +70,10 @@ func (s *overlaySurface) Env() Env { return s.o.env() }
 
 func (s *overlaySurface) ClientShadow() bool { return true }
 
+// Async runs fn at once: an overlay lives in the document of the stack's loop,
+// so its messages already run in order on the loop that sent them.
+func (s *overlaySurface) Async(fn func()) { fn() }
+
 // MeasureText implements [TextMeasurer]; it returns 0 when the overlay has
 // no measure function, which leaves the built-in estimate in charge.
 func (s *overlaySurface) MeasureText(text string, fontSize float32) float32 {

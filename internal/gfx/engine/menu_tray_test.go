@@ -160,11 +160,12 @@ func TestContextMenuNativeAndFallback(t *testing.T) {
 
 	// Native handler claiming the menu suppresses fallback.
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
-			return true
+		h.OnContextMenu = func(m menu.Menu, x, y float32, done func(bool)) {
+			done(true)
 		}
 	})
 	eng.ShowContextMenu(ctxMenu, 5, 6)
+	eng.Flush()
 	if fallbackCalls != 1 {
 		t.Fatalf("expected fallback not to be called when native returns true, got %d", fallbackCalls)
 	}
@@ -174,11 +175,12 @@ func TestContextMenuNativeAndFallback(t *testing.T) {
 
 	// Native handler returning false falls back to Kite.
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
-			return false
+		h.OnContextMenu = func(m menu.Menu, x, y float32, done func(bool)) {
+			done(false)
 		}
 	})
 	eng.ShowContextMenu(ctxMenu, 7, 8)
+	eng.Flush()
 	if fallbackCalls != 2 {
 		t.Fatalf("fallbackCalls = %d, want 2", fallbackCalls)
 	}
@@ -193,9 +195,8 @@ func TestWindowMenuHandler(t *testing.T) {
 	}
 	var gotX, gotY float32
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		h.OnWindowMenu = func(x, y float32) bool {
+		h.OnWindowMenu = func(x, y float32) {
 			gotX, gotY = x, y
-			return true
 		}
 	})
 	if !eng.ShowWindowMenu(42, 18) {

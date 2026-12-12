@@ -69,7 +69,6 @@ func (*runFakeWindow) Size() (float32, float32, float32) { return 100, 100, 1 }
 func (*runFakeWindow) SetTitle(string)                   {}
 func (*runFakeWindow) SetCursor(backend.Cursor)          {}
 func (*runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
-func (*runFakeWindow) Wake()                             {}
 func (*runFakeWindow) Close()                            {}
 func (*runFakeWindow) BeginFrame() backend.Surface       { return nil }
 func (*runFakeWindow) EndFrame() error                   { return nil }
@@ -85,20 +84,24 @@ type runFakeApp struct {
 	once    sync.Once
 	started chan struct{}
 	ids     []backend.WindowID
-	pending []backend.Event
+	inboxes []backend.Inbox
+	pending []backend.RawEvent
 }
 
-func (a *runFakeApp) inject(ev backend.Event) {
+// inject queues an app event for PollEvents.
+func (a *runFakeApp) inject(ev backend.RawEvent) {
 	a.mu.Lock()
 	a.pending = append(a.pending, ev)
 	a.mu.Unlock()
 	a.Wake()
 }
 
-func (a *runFakeApp) windowID(i int) backend.WindowID {
+// post delivers a window event to the inbox of window i.
+func (a *runFakeApp) post(i int, ev backend.RawEvent) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.ids[i]
+	in := a.inboxes[i]
+	a.mu.Unlock()
+	in.Post(ev)
 }
 
 var (
@@ -112,11 +115,15 @@ func (*runFakeApp) Traits() backend.Traits { return backend.Traits{ShortcutOS: "
 
 func (*runFakeApp) Close() error { return nil }
 
-func (a *runFakeApp) CreateWindow(o backend.WindowOptions) (backend.Window, error) {
+func (a *runFakeApp) CreateWindow(
+	o backend.WindowOptions,
+	in backend.Inbox,
+) (backend.Window, error) {
 	a.mu.Lock()
 	a.opts = append(a.opts, o)
 	id := backend.NewWindowID()
 	a.ids = append(a.ids, id)
+	a.inboxes = append(a.inboxes, in)
 	a.mu.Unlock()
 	return &runFakeWindow{id: id}, nil
 }
@@ -130,7 +137,7 @@ func (a *runFakeApp) Wake() {
 	}
 }
 
-func (a *runFakeApp) PollEvents(until time.Time, buf []backend.Event) []backend.Event {
+func (a *runFakeApp) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	a.once.Do(func() { close(a.started) })
 	a.mu.Lock()
 	buf = append(buf, a.pending...)
@@ -171,6 +178,10 @@ func TestTrayPanelBindsToTray(t *testing.T) {
 		t.Error("tray panel must start hidden")
 	}
 	fake.tray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
+	deadline := time.Now().Add(2 * time.Second)
+	for !panel.visible() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if !panel.visible() {
 		t.Error("left click on the tray did not show the panel")
 	}

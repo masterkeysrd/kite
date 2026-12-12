@@ -66,7 +66,7 @@ type Window struct {
 	glassView     appkit.GlassEffectView
 	layer         mtl.Layer
 	wakeEvent     appkit.Event
-	events        *eventBuf
+	in            backend.Inbox
 	cursor        backend.Cursor
 	batch         wakeBatch
 	closed        atomic.Bool
@@ -125,7 +125,7 @@ var (
 	_ backend.TitleBarStyler    = (*Window)(nil)
 )
 
-func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
+func openWindow(opts backend.WindowOptions, appOwner *App, in backend.Inbox) (*Window, error) {
 	if err := initialize(); err != nil {
 		return nil, err
 	}
@@ -162,9 +162,7 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 		transparent:   opts.Backdrop == theme.BackdropTransparent,
 		macosCfg:      opts.MacOS,
 		appOwner:      appOwner,
-	}
-	if appOwner != nil {
-		w.events = &appOwner.events
+		in:            in,
 	}
 	w.transparency = backend.ClampTransparency(opts.Transparency)
 	if appOwner == nil {
@@ -242,7 +240,6 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 			w.native.SetContentView(gv.View())
 			w.native.SetOpaque(false)
 			w.native.SetClearBackground()
-			w.layer.SetOpaque(false)
 			w.glassView = gv
 			w.backdrop = opts.Backdrop
 			w.backdropActive = true
@@ -267,7 +264,6 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 				w.native.SetOpaque(false)
 				w.native.SetClearBackground()
 			}
-			w.layer.SetOpaque(false)
 			w.effectView = ev
 			w.backdrop = opts.Backdrop
 			w.backdropActive = true
@@ -310,7 +306,6 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 		w.layer.SetCornerRadius(panelRadius)
 		w.layer.SetCornerCurveContinuous()
 		w.layer.SetMasksToBounds(true)
-		w.layer.SetOpaque(false)
 	} else if opts.AlwaysOnTop {
 		w.native.SetLevel(appkit.WindowLevelFloating)
 	}
@@ -339,6 +334,8 @@ func (w *Window) NativeSurface() handle.Surface {
 	return handle.MetalLayer{Layer: w.layer.Ptr()}
 }
 
+// Size returns the content size read from the view. It runs on the main
+// thread.
 func (w *Window) Size() (float32, float32, float32) {
 	b := w.view.Bounds()
 	return float32(b.Size.Width),
@@ -346,13 +343,10 @@ func (w *Window) Size() (float32, float32, float32) {
 		float32(w.native.BackingScaleFactor())
 }
 
+// resize reports the view geometry. The layer's drawable size follows from the
+// surface's Resize on the renderer goroutine, never from here.
 func (w *Window) resize() {
 	width, height, scale := w.Size()
-	w.layer.SetContentsScale(float64(scale))
-	w.layer.SetDrawableSize(foundation.Size{
-		Width:  backingPixels(float64(width), float64(scale)),
-		Height: backingPixels(float64(height), float64(scale)),
-	})
 	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 }
 
@@ -742,7 +736,6 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 		w.native.SetClearBackground()
 		w.layer.SetCornerRadius(13)
 		w.layer.SetCornerCurveContinuous()
-		w.layer.SetOpaque(false)
 		w.glassView = gv
 		w.backdrop = b
 		w.backdropActive = true
@@ -939,9 +932,10 @@ func (w *Window) SetTitleBarStyle(s backend.TitleBarStyle) bool {
 	return true
 }
 
-// syncWindowSurfaceOpacity keeps NSWindow opacity/backgroundColor and
-// CAMetalLayer.opaque consistent across openWindow, SetBackdrop, and
-// SetTitleBarStyle.
+// syncWindowSurfaceOpacity keeps NSWindow opacity/backgroundColor consistent
+// across openWindow, SetBackdrop, and SetTitleBarStyle. It leaves
+// CAMetalLayer.opaque to the Metal driver, which sets it from the GPU
+// goroutine through Surface.SetTransparent.
 func (w *Window) syncWindowSurfaceOpacity() {
 	if w.closed.Load() || w.native.IsNil() || !foundation.IsMainThread() {
 		return
@@ -965,26 +959,18 @@ func (w *Window) syncWindowSurfaceOpacity() {
 		w.native.SetOpaque(true)
 		w.native.SetDefaultBackground()
 	}
-	wantLayerTransparent := w.backdropActive || w.transparent || w.role == backend.WindowRolePanel
-	w.layer.SetOpaque(!wantLayerTransparent)
 	w.native.InvalidateShadow()
 }
 
 func (w *Window) input(raw backend.RawEvent) { w.emit(raw) }
 
-// Emit queues raw as an event of this window and wakes the app's PollEvents.
-// The window wrapper reports finished frames through it, possibly from a
-// goroutine other than the main thread.
-func (w *Window) Emit(raw backend.RawEvent) {
-	w.emit(raw)
-	if w.appOwner != nil {
-		w.appOwner.Wake()
-	}
-}
+// Emit posts raw to the window's inbox. The window wrapper reports finished
+// frames through it, from its renderer goroutine.
+func (w *Window) Emit(raw backend.RawEvent) { w.emit(raw) }
 
 func (w *Window) emit(raw backend.RawEvent) {
-	if w.events != nil {
-		w.events.send(w.id, raw)
+	if w.in != nil {
+		w.in.Post(raw)
 	}
 }
 
