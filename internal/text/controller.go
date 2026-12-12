@@ -730,7 +730,8 @@ func (b *Controller) moveVertically(delta int) {
 		return
 	}
 	b.CaretPosition()
-	offset := view.MoveCursorVertically(b.ContentElement, b.buf.ByteOffset(), delta, b.lastKnownCX, b.lastKnownCY)
+	pos := geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
+	offset := view.MoveCursorVertically(b.ContentElement, b.buf.ByteOffset(), delta, pos)
 	b.buf.SetOffset(offset)
 }
 

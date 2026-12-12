@@ -83,8 +83,6 @@ type Engine struct {
 	stateNotify                        atomic.Pointer[func()]
 	viewport                           atomic.Pointer[viewportSize]
 	owner                              atomic.Pointer[ownerBox]
-	tracer                             *trace.Tracer
-	version                            uint64
 	requested, closed, xray            atomic.Bool
 	visible, autoHeight, appMenuHosted atomic.Bool
 	mu                                 sync.Mutex
@@ -161,7 +159,7 @@ func (r *fontFrameRunner) Render(t *trace.Tracer) error {
 }
 
 type view struct {
-	*shared.RenderView
+	*shared.DocumentView[style.Style, style.Computed, backend.Surface]
 	e *Engine
 }
 
@@ -171,7 +169,7 @@ func (v *view) ColorScheme() style.ColorScheme {
 
 func (v *view) GetComputedStyle(n dom.Node) *style.Computed {
 	v.EnsureFreshLayout()
-	if ro := v.RenderObject(n); ro != nil {
+	if ro := v.e.pipeline.RenderObject(n); ro != nil {
 		c, _ := ro.Computed().(*style.Computed)
 		return c
 	}
@@ -244,49 +242,23 @@ func New(opts Options) *Engine {
 	e.painter = paint.New(opts.Fonts, opts.Atlas)
 	e.syncCanvas()
 	metrics := port.DefaultLayoutMetrics()
-	e.pipeline = &pipeline{
-		Document: e.doc,
-		View:     e.tree,
-		Focus:    e.focus,
-		Resolver: styler.NewResolver(port.NewStyleSpec(e)),
-		Context:  &layout.Context{Metrics: &metrics, Shaper: shaper},
-		Painter:  frames{e},
-		Target:   frames{e},
-	}
-	e.tree.SetLogicalNode(e.doc)
 	e.tree.MediaDependent = port.HasMediaRules
-	e.pipeline.SetRenderObject(e.doc, e.tree)
-	renderView := &shared.RenderView{
-		QuantumScale: port.QuantumPerPixel,
-		Tree:         e.tree,
-		Document:     e.doc,
-		RenderObject: e.pipeline.RenderObject,
-		EnsureFreshLayout: func() {
-			e.pipeline.EnsureFreshLayout(e.tracer)
-		},
-		TextHitTester: text.HitTester{},
-		RootOffset: func() layout.Point {
-			return layout.Point{}
-		},
-		Version: func() uint64 {
-			return e.version
-		},
-		TransformOffset: transformOffset,
-		HasAnyTransform: func() bool {
-			return e.tree.HasDirty(render.DirtyPaint|render.ChildNeedsPaint) || e.painter.HasAnyTransform()
-		},
-		CanPruneSubtree: func(ro render.Object) bool {
-			if e.tree.HasDirty(render.DirtyPaint | render.ChildNeedsPaint) {
-				return false
-			}
-			return e.painter.CanPruneHitTest(ro)
-		},
+	strategies := shared.Port[style.Style, style.Computed, backend.Surface]{
+		Resolver:         styler.NewResolver(port.NewStyleSpec(e)),
+		Context:          &layout.Context{Metrics: &metrics, Shaper: shaper},
+		Painter:          frames{e},
+		Target:           frames{e},
+		QuantumScale:     port.QuantumPerPixel,
+		TextHitTester:    text.HitTester{},
+		TransformOffset:  transformOffset,
+		HasAnyTransform:  e.painter.HasAnyTransform,
+		CanPruneSubtree:  e.painter.CanPruneHitTest,
 		ScrollOffset:     scrollOffset,
 		ScrollbarHitTest: scrollbarHitTest,
 	}
-	e.view = &view{RenderView: renderView, e: e}
+	e.pipeline = shared.NewPipeline(e.doc, e.tree, e.focus, strategies)
+	e.view = &view{DocumentView: e.pipeline.DocumentView(), e: e}
 	e.doc.SetDefaultView(e.view)
-	e.pipeline.Bounds = e.view.LayoutBounds
 	e.loop = frameloop.FrameLoop{
 		Runner: &fontFrameRunner{
 			pipeline: e.pipeline,
@@ -559,7 +531,7 @@ func (e *Engine) StepFrame() bool {
 		}
 		e.requested.Store(false)
 	}
-	if err := e.loop.Frame(e.tracer); err != nil {
+	if err := e.loop.Frame(e.pipeline.Tracer.Load()); err != nil {
 		e.err = err
 	}
 	if e.pipeline.Deferred() && e.target != nil && e.err == nil {
@@ -724,7 +696,6 @@ func PresentCount(e *Engine) uint64 {
 }
 
 func (e *Engine) afterFrame() {
-	e.version++
 	e.mu.Lock()
 	callbacks := append([]func(){}, e.frames...)
 	e.mu.Unlock()
@@ -772,11 +743,9 @@ func (e *Engine) PostMacro(fn func()) {
 }
 
 func (e *Engine) StartProfiling() {
-	e.tracer = trace.NewTracer()
+	e.pipeline.Tracer.Store(trace.NewTracer())
 }
 
 func (e *Engine) StopProfiling() *trace.Tracer {
-	tracer := e.tracer
-	e.tracer = nil
-	return tracer
+	return e.pipeline.Tracer.Swap(nil)
 }

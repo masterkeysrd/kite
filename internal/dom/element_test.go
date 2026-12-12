@@ -22,7 +22,7 @@ func (m *mockView) ByteOffsetAtPoint(n dom.Node, x, y float32) int { return 0 }
 func (m *mockView) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
 	return geom.Point{}, false
 }
-func (m *mockView) MoveCursorVertically(n dom.Node, offset int, delta int, x, y float32) int {
+func (m *mockView) MoveCursorVertically(_ dom.Node, offset, _ int, _ geom.Point) int {
 	return offset
 }
 func (m *mockView) ScrollbarSize(dom.Node) geom.Size       { return geom.Size{} }

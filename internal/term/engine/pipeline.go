@@ -107,7 +107,6 @@ func (f *terminalTarget) EndFrame() error {
 	e := f.engine
 	e.updateHardwareCursor(e.resolveCursor())
 	err := e.backend.EndFrame()
-	e.frameVersion++
 	e.updatePaintAnimations()
 	return err
 }

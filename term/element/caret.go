@@ -82,7 +82,8 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool)
 		return c.Offset, false
 
 	case dom.DirectionUp:
-		newOffset := view.MoveCursorVertically(c.Element, c.Offset, -1, c.lastKnownCX, c.lastKnownCY)
+		pos := geom.Point{X: c.lastKnownCX, Y: c.lastKnownCY}
+		newOffset := view.MoveCursorVertically(c.Element, c.Offset, -1, pos)
 		if newOffset == c.Offset {
 			return c.Offset, true // Boundary reached: top edge of text
 		}
@@ -90,7 +91,8 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool)
 		return c.Offset, false
 
 	case dom.DirectionDown:
-		newOffset := view.MoveCursorVertically(c.Element, c.Offset, 1, c.lastKnownCX, c.lastKnownCY)
+		pos := geom.Point{X: c.lastKnownCX, Y: c.lastKnownCY}
+		newOffset := view.MoveCursorVertically(c.Element, c.Offset, 1, pos)
 		if newOffset == c.Offset {
 			return c.Offset, true // Boundary reached: bottom edge of text
 		}

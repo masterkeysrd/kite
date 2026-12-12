@@ -4,11 +4,12 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	shared "github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/term"
+	"github.com/masterkeysrd/kite/internal/term/paint"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
 type domViewProxy struct {
-	*shared.RenderView
+	*shared.DocumentView[style.Style, style.Computed, *paint.Canvas]
 	e *Engine
 }
 

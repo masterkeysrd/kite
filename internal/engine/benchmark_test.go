@@ -75,15 +75,13 @@ func newBenchPipeline(rows, cols int) (*benchPipeline, dom.Element, []dom.Elemen
 		},
 	})
 
-	p := &benchPipeline{
-		Document: doc,
-		View:     view,
+	port := Port[benchComputed, benchComputed, int]{
 		Resolver: resolver,
 		Context:  &layout.Context{},
-		Focus:    focus.NewManager(doc, event.NewDispatcher()),
 		Painter:  benchPort{},
 		Target:   benchPort{},
 	}
+	p := NewPipeline(doc, view, focus.NewManager(doc, event.NewDispatcher()), port)
 	_ = p.Render(nil)
 	return p, root, leaves
 }
@@ -188,14 +186,9 @@ func BenchmarkRenderView_NodeAtPoint(b *testing.B) {
 		})
 	}
 	tree.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
-	view := RenderView{
-		QuantumScale:      1,
-		Tree:              tree,
-		Document:          doc,
-		TextHitTester:     benchTextHitTester{},
-		EnsureFreshLayout: func() {},
-		RootOffset:        func() layout.Point { return layout.Point{} },
-	}
+	p := testViewPipeline(doc, tree)
+	p.TextHitTester = benchTextHitTester{}
+	view := p.DocumentView()
 	b.ReportAllocs()
 	for b.Loop() {
 		n, off := view.NodeAtPoint(20, 20)

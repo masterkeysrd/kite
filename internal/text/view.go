@@ -12,15 +12,13 @@ type CaretView interface {
 	GetCaretPosition(n dom.Node, offset int) (geom.Point, bool)
 
 	// MoveCursorVertically returns the new rune offset after moving up (delta < 0)
-	// or down (delta > 0) from the current offset. x and y are the current
-	// content-relative coordinates used for vertical tracking.
-	MoveCursorVertically(n dom.Node, offset int, delta int, x, y float32) int
+	// or down (delta > 0) from the content-relative position.
+	MoveCursorVertically(n dom.Node, offset, delta int, pos geom.Point) int
 
 	// ByteOffsetAtPoint returns the byte offset within the node at the given
 	// content-relative coordinates.
 	ByteOffsetAtPoint(n dom.Node, x, y float32) int
-	// LayoutVersion returns a monotonic version number of the layout state.
-	// Incrementing this means the layout has been recomputed.
+	// LayoutVersion identifies the last committed frame.
 	LayoutVersion() uint64
 }
 

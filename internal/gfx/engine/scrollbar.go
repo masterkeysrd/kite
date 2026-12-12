@@ -25,20 +25,17 @@ func transformOffset(ro render.Object, size geom.Size) geom.Point {
 	}
 }
 
-func scrollOffset(ro render.Object, el dom.Element, _ *layout.Fragment) (sx, sy, maxX, maxY float32) {
+func scrollOffset(
+	ro render.Object, el dom.Element, _ *layout.Fragment,
+) (sx, sy, maxX, maxY float32) {
 	c, _ := ro.Computed().(*style.Computed)
 	return port.ResolveScrollOffset(ro, el, c)
 }
 
-func scrollbarHitTest(
-	ro render.Object,
-	el dom.Element,
-	f *layout.Fragment,
-	bounds geom.Rect,
-	activeClip geom.Rect,
-	pt geom.Point,
-	sx, sy, maxX, maxY float32,
-) (shared.ScrollbarHit, bool) {
+func scrollbarHitTest(q shared.ScrollbarQuery) (shared.ScrollbarHit, bool) {
+	ro, el, f := q.Object, q.Element, q.Fragment
+	bounds, activeClip, pt := q.Bounds, q.Clip, q.Point
+	sx, sy, maxX, maxY := q.Offset.X, q.Offset.Y, q.Max.X, q.Max.Y
 	c, _ := ro.Computed().(*style.Computed)
 	if c == nil || (!c.ScrollbarX && !c.ScrollbarY) {
 		return shared.ScrollbarHit{}, false

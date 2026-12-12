@@ -79,7 +79,7 @@ const (
 // operations; the worker pool runs concurrent goroutines for user-submitted
 // task only.
 type Engine struct {
-	view       *shared.RenderView
+	view       *shared.DocumentView[style.Style, style.Computed, *paint.Canvas]
 	document   dom.Document
 	renderView *render.RenderView
 
@@ -121,10 +121,6 @@ type Engine struct {
 	// colorScheme is the terminal color scheme snapshot.
 	colorScheme style.ColorScheme
 
-	// frameVersion is a monotonically-increasing counter incremented each
-	// time a frame is committed.
-	frameVersion uint64
-
 	// frameRequested is set when RequestFrame / RequestFrameAt has been
 	// called since the last frame was committed.
 	frameRequested atomic.Bool
@@ -162,12 +158,8 @@ type Engine struct {
 	textHitTester   layout.TextHitTester
 	layoutPathBuf   []layout.Node
 
-	profilerMu sync.RWMutex
-
 	pipeline *shared.Pipeline[style.Style, style.Computed, *paint.Canvas]
 	loop     frameloop.FrameLoop
-
-	tracer *trace.Tracer
 
 	activeElements []internaldom.DirtyElement
 	scrollbars     shared.ScrollbarController
@@ -271,14 +263,7 @@ func New(b backend.Backend, opts Options) *Engine {
 	e.installProfilerHooks()
 	promise.SetScheduler(e.scheduler)
 
-	if opts.Profiler {
-		e.StartProfiling()
-	}
-
 	e.dispatcher = event.NewDispatcher()
-
-	// Link document to render view
-	e.renderView.SetLogicalNode(e.document)
 	e.renderView.MediaDependent = term.HasMediaRules
 	e.renderView.SetViewportSize(geom.SizeAs[float32](b.Size()))
 
@@ -287,40 +272,25 @@ func New(b backend.Backend, opts Options) *Engine {
 	}
 	e.focusManager = focus.NewManager(e.document, e.dispatcher)
 
-	e.view = &shared.RenderView{
-		QuantumScale:      1,
-		Tree:              e.renderView,
-		Document:          e.document,
-		RenderObject:      e.RenderObject,
-		EnsureFreshLayout: e.EnsureFreshLayout,
-		RootOffset:        e.inlineRootOffset,
-		Version:           func() uint64 { return e.frameVersion },
-		TextHitTester:     e.textHitTester,
-		TransformOffset:   e.termTransformOffset,
-		HasAnyTransform: func() bool {
-			return e.renderView.HasDirty(paintFlags) || e.paintEngine.HasAnyTransform()
-		},
-		CanPruneSubtree: func(ro render.Object) bool {
-			if e.renderView.HasDirty(paintFlags) {
-				return false
-			}
-			return e.paintEngine.CanPruneHitTest(ro)
-		},
+	e.frames.engine = e
+	strategies := shared.Port[style.Style, style.Computed, *paint.Canvas]{
+		Resolver:         styler.NewResolver(term.NewStyleSpec(e.styleSpecOptions())),
+		Context:          term.NewLayoutContext(),
+		Painter:          &terminalPainter{engine: e},
+		Target:           &e.frames,
+		RootOffset:       e.inlineRootOffset,
+		TextHitTester:    e.textHitTester,
+		TransformOffset:  e.termTransformOffset,
+		HasAnyTransform:  e.paintEngine.HasAnyTransform,
+		CanPruneSubtree:  e.paintEngine.CanPruneHitTest,
 		ScrollOffset:     termScrollOffset,
 		ScrollbarHitTest: termScrollbarHitTest,
 	}
-	e.frames.engine = e
-	e.pipeline = &shared.Pipeline[style.Style, style.Computed, *paint.Canvas]{
-		Document: e.document,
-		View:     e.renderView,
-		Resolver: styler.NewResolver(term.NewStyleSpec(e.styleSpecOptions())),
-		Context:  term.NewLayoutContext(),
-		Focus:    e.focusManager,
-		Bounds:   e.view.LayoutBounds,
-		Painter:  &terminalPainter{engine: e},
-		Target:   &e.frames,
+	e.pipeline = shared.NewPipeline(e.document, e.renderView, e.focusManager, strategies)
+	e.view = e.pipeline.DocumentView()
+	if opts.Profiler {
+		e.StartProfiling()
 	}
-	e.setRenderObject(e.document, e.renderView)
 	e.loop = frameloop.FrameLoop{
 		Runner: e.pipeline,
 		Clock:  clk,
@@ -340,7 +310,7 @@ func New(b backend.Backend, opts Options) *Engine {
 
 	terminal.SetOnDocument(e.document, &TerminalProxy{e: e, clipboard: provider})
 	if d, ok := e.document.(*internaldom.Document); ok {
-		d.SetDefaultView(&domViewProxy{RenderView: e.view, e: e})
+		d.SetDefaultView(&domViewProxy{DocumentView: e.view, e: e})
 	}
 	e.synthesizer = internalevent.NewSynthesizer(e.view, e, internalevent.SynthesizerOptions{
 		ScrollableResolver: e.resolveScrollable,
@@ -418,9 +388,7 @@ func (e *Engine) FocusedTarget() event.EventTarget {
 
 // Tracer returns the engine's active tracer, or nil if profiling is disabled.
 func (e *Engine) Tracer() *trace.Tracer {
-	e.profilerMu.RLock()
-	defer e.profilerMu.RUnlock()
-	return e.tracer
+	return e.pipeline.Tracer.Load()
 }
 
 // WithProfiler enables or disables the engine's built-in profiler.
@@ -449,23 +417,13 @@ func (e *Engine) installProfilerHooks() {
 
 // StartProfiling starts a new frame and background-job recording.
 func (e *Engine) StartProfiling() {
-	e.profilerMu.Lock()
-	defer e.profilerMu.Unlock()
-
-	e.tracer = trace.NewTracer()
-
+	e.pipeline.Tracer.Store(trace.NewTracer())
 }
 
 // StopProfiling stops recording and returns the accumulated tracer.
-// If profiling was not active, it returns nil.
+// If profiling is inactive, it returns nil.
 func (e *Engine) StopProfiling() *trace.Tracer {
-	e.profilerMu.Lock()
-	defer e.profilerMu.Unlock()
-
-	t := e.tracer
-	e.tracer = nil
-
-	return t
+	return e.pipeline.Tracer.Swap(nil)
 }
 
 // FocusManager returns the engine's focus.Manager so that tests and
@@ -1757,11 +1715,18 @@ func (e *Engine) shouldRunFrame() bool {
 	return false
 }
 
-func (e *Engine) RenderObject(n dom.Node) render.Object        { return e.pipeline.RenderObject(n) }
-func (e *Engine) setRenderObject(n dom.Node, ro render.Object) { e.pipeline.SetRenderObject(n, ro) }
+func (e *Engine) RenderObject(n dom.Node) render.Object {
+	return e.pipeline.RenderObject(n)
+}
+
+func (e *Engine) setRenderObject(n dom.Node, ro render.Object) {
+	e.pipeline.SetRenderObject(n, ro)
+}
 
 // EnsureFreshLayout forces an immediate Sync and Layout pass if the DOM or
 // Render tree is dirty. This guarantees that subsequent reads of layout data
 // (like element bounds or cursor positions) are accurate. This is analogous to
 // forced synchronous layout in web browsers.
-func (e *Engine) EnsureFreshLayout() { e.pipeline.EnsureFreshLayout(e.Tracer()) }
+func (e *Engine) EnsureFreshLayout() {
+	e.pipeline.EnsureFreshLayout()
+}

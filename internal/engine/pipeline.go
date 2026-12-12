@@ -1,7 +1,10 @@
 package engine
 
 import (
+	"sync/atomic"
+
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine/frameloop"
 	"github.com/masterkeysrd/kite/internal/focus"
@@ -24,17 +27,33 @@ type Target[Surf any] interface {
 
 const paintFlags = render.DirtyPaint | render.DirtyScroll | render.ChildNeedsPaint
 
+// Port supplies the layout, painting and input strategies for one document.
+type Port[S any, C comparable, Surf comparable] struct {
+	Resolver *styler.Resolver[S, C]
+	Context  *layout.Context
+	Painter  Painter[Surf]
+	Target   Target[Surf]
+
+	QuantumScale     float32
+	TextHitTester    layout.TextHitTester
+	RootOffset       func() layout.Point
+	TransformOffset  func(render.Object, geom.Size) geom.Point
+	HasAnyTransform  func() bool
+	CanPruneSubtree  func(render.Object) bool
+	ScrollOffset     func(render.Object, dom.Element, *layout.Fragment) (x, y, maxX, maxY float32)
+	ScrollbarHitTest func(ScrollbarQuery) (ScrollbarHit, bool)
+}
+
 // Pipeline owns the render tree and runs the five stages for one document.
 // Surf is comparable so the zero surface from BeginFrame is detected with ==.
 type Pipeline[S any, C comparable, Surf comparable] struct {
+	Port[S, C, Surf]
 	Document dom.Document
 	View     *render.RenderView
-	Resolver *styler.Resolver[S, C]
-	Context  *layout.Context
 	Focus    *focus.Manager
-	Bounds   func(dom.Node) (layout.Rect, bool)
-	Painter  Painter[Surf]
-	Target   Target[Surf]
+	Tracer   atomic.Pointer[trace.Tracer]
+	view     DocumentView[S, C, Surf]
+	version  uint64
 	active   bool
 	deferred bool
 	treeState
@@ -42,6 +61,31 @@ type Pipeline[S any, C comparable, Surf comparable] struct {
 }
 
 var _ frameloop.FrameRunner = (*Pipeline[struct{}, struct{}, any])(nil)
+
+// NewPipeline binds the document and its geometry view to the render tree.
+func NewPipeline[S any, C comparable, Surf comparable](
+	doc dom.Document,
+	tree *render.RenderView,
+	manager *focus.Manager,
+	port Port[S, C, Surf],
+) *Pipeline[S, C, Surf] {
+	if port.QuantumScale <= 0 {
+		port.QuantumScale = 1
+	}
+	p := &Pipeline[S, C, Surf]{Document: doc, View: tree, Focus: manager, Port: port}
+	p.view.pipeline = p
+	tree.SetLogicalNode(doc)
+	p.SetRenderObject(doc, tree)
+	return p
+}
+
+// DocumentView returns the document's persistent layout and hit-test view.
+func (p *Pipeline[S, C, Surf]) DocumentView() *DocumentView[S, C, Surf] {
+	return &p.view
+}
+
+// LayoutVersion identifies the last committed frame.
+func (p *Pipeline[S, C, Surf]) LayoutVersion() uint64 { return p.version }
 
 // Render updates the tree, records a frame when possible and returns the commit error.
 func (p *Pipeline[S, C, Surf]) Render(t *trace.Tracer) error {
@@ -75,7 +119,13 @@ func (p *Pipeline[S, C, Surf]) Paint() {
 }
 
 // Commit hands the recorded frame to the target.
-func (p *Pipeline[S, C, Surf]) Commit() error { return p.Target.EndFrame() }
+func (p *Pipeline[S, C, Surf]) Commit() error {
+	if err := p.Target.EndFrame(); err != nil {
+		return err
+	}
+	p.version++
+	return nil
+}
 
 // Deferred reports whether the last frame is waiting for a surface.
 func (p *Pipeline[S, C, Surf]) Deferred() bool { return p.deferred }

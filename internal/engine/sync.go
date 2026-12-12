@@ -4,7 +4,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/internal/trace"
 )
 
 type treeState struct {
@@ -213,7 +212,7 @@ func (p *Pipeline[S, C, Surf]) CreateSubtree(n dom.Node) render.Object {
 	} else if cp := unwrapProvider(n); cp != nil {
 		ro = cp.CreateRenderObject()
 	} else if overlay, ok := n.(dom.AnchoredOverlay); ok {
-		ro = render.NewOverlay(overlay, p.Bounds)
+		ro = render.NewOverlay(overlay, p.view.LayoutBounds)
 	} else {
 		// Fallback for nodes that don't implement CustomObjectProvider.
 		ro = render.NewBox(n, n.EventTarget())
@@ -291,7 +290,7 @@ func (p *Pipeline[S, C, Surf]) SetRenderObject(n dom.Node, ro render.Object) {
 }
 
 // EnsureFreshLayout updates geometry for a synchronous document query.
-func (p *Pipeline[S, C, Surf]) EnsureFreshLayout(tracer *trace.Tracer) {
+func (p *Pipeline[S, C, Surf]) EnsureFreshLayout() {
 	if p.active {
 		return
 	}
@@ -300,7 +299,8 @@ func (p *Pipeline[S, C, Surf]) EnsureFreshLayout(tracer *trace.Tracer) {
 	}
 
 	needsSync, needsStyle := p.pendingDOMWork()
-	const layoutFlags = render.DirtyStyle | render.ChildNeedsStyle | render.DirtyLayout | render.ChildNeedsLayout
+	const styleFlags = render.DirtyStyle | render.ChildNeedsStyle
+	const layoutFlags = styleFlags | render.DirtyLayout | render.ChildNeedsLayout
 	if !needsSync && !needsStyle && !p.View.HasDirty(layoutFlags) {
 		return
 	}
@@ -313,7 +313,7 @@ func (p *Pipeline[S, C, Surf]) EnsureFreshLayout(tracer *trace.Tracer) {
 	}
 	if needsStyle || p.View.HasDirty(layoutFlags) {
 		p.Style()
-		p.Layout(tracer)
+		p.Layout(p.Tracer.Load())
 	}
 }
 

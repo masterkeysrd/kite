@@ -30,7 +30,9 @@ func (e *Engine) termTransformOffset(ro render.Object, size geom.Size) geom.Poin
 	return geom.Point{X: float32(dx), Y: float32(dy)}
 }
 
-func termScrollOffset(ro render.Object, el dom.Element, f *layout.Fragment) (sx, sy, maxX, maxY float32) {
+func termScrollOffset(
+	ro render.Object, el dom.Element, f *layout.Fragment,
+) (sx, sy, maxX, maxY float32) {
 	if ro == nil || el == nil || f == nil {
 		return 0, 0, 0, 0
 	}
@@ -57,15 +59,10 @@ func termScrollOffset(ro render.Object, el dom.Element, f *layout.Fragment) (sx,
 	return float32(scrollX), float32(scrollY), float32(maxSX), float32(maxSY)
 }
 
-func termScrollbarHitTest(
-	ro render.Object,
-	el dom.Element,
-	f *layout.Fragment,
-	bounds geom.Rect,
-	activeClip geom.Rect,
-	pt geom.Point,
-	sx, sy, maxX, maxY float32,
-) (shared.ScrollbarHit, bool) {
+func termScrollbarHitTest(q shared.ScrollbarQuery) (shared.ScrollbarHit, bool) {
+	ro, el, f := q.Object, q.Element, q.Fragment
+	bounds, activeClip, pt := q.Bounds, q.Clip, q.Point
+	sx, sy, maxX, maxY := q.Offset.X, q.Offset.Y, q.Max.X, q.Max.Y
 	if !f.HasScrollbarY && !f.HasScrollbarX {
 		return shared.ScrollbarHit{}, false
 	}
