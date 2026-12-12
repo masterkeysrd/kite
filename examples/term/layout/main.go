@@ -768,13 +768,15 @@ var GroupedTable = kx.FC("GroupedTable", func(p GroupedTableProps) kx.Node {
 		term.TBody(term.TBodyProps{},
 			kx.Map(tableRows, func(r tableRowSpec, _ int) kx.Node {
 				return term.TR(term.TRProps{Key: r.ID},
-					term.TD(term.TDProps{
-						ID:      r.Group.ID,
-						RowSpan: r.GroupRows,
-						Style:   s.Group,
-					},
-						kx.Text(r.Group.Text),
-					),
+					kx.If(r.Group.Text != "", func() kx.Node {
+						return term.TD(term.TDProps{
+							ID:      r.Group.ID,
+							RowSpan: r.GroupRows,
+							Style:   s.Group,
+						},
+							kx.Text(r.Group.Text),
+						)
+					}),
 					kx.Map(r.Cells, func(c tableCell, _ int) kx.Node {
 						return term.TD(term.TDProps{Key: c.ID, ID: c.ID, Style: s.Cell},
 							kx.Text(c.Text),

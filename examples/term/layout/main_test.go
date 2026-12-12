@@ -103,6 +103,18 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		ToContainText("Table Border Collapse & Cell Spanning").
 		ToContainText("Release")
 
+	for _, col := range []struct{ first, second string }{
+		{"cell-gfx", "cell-term"},
+		{"cell-gpu", "cell-tty"},
+		{"cell-st1", "cell-st2"},
+	} {
+		a, b := boundsOf(t, h, col.first), boundsOf(t, h, col.second)
+		if a.Origin.X != b.Origin.X || a.Size.Width != b.Size.Width {
+			t.Fatalf("%s %+v not in the column of %s %+v under the row span",
+				col.second, b, col.first, a)
+		}
+	}
+
 	collapsedH := boundsOf(t, h, "layout-table").Size.Height
 	h.ClickByID("table-separate")
 	h.Flush()
