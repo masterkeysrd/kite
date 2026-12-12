@@ -989,6 +989,21 @@ func (s Style) BackgroundOpt() Optional[Color] {
 	return Some(s.visual.background)
 }
 
+// BackgroundClip sets the background painting area without clipping children.
+func (s Style) BackgroundClip(v BackgroundClip) Style {
+	s.visual.backgroundClip = v
+	s.visual.set |= visualBackgroundClip
+	return s
+}
+
+// BackgroundClipOpt returns the optional background painting area.
+func (s Style) BackgroundClipOpt() Optional[BackgroundClip] {
+	if s.visual.set&visualBackgroundClip == 0 {
+		return None[BackgroundClip]()
+	}
+	return Some(s.visual.backgroundClip)
+}
+
 // Border sets the box's border widths, color, and corner radii.
 func (s Style) Border(v Border) Style {
 	s.visual.border = v

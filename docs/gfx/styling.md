@@ -24,6 +24,13 @@ GFX supports rounded borders (`BorderRounded`), drop shadows (`BoxShadow`), non-
 
 <kite-example port="gfx" name="doc-styling-decoration" reactive="doc-styling-decoration-reactive" imperative="doc-styling-decoration-imperative" title="Decoration and transforms" hint="Compare rounded borders, shadows, non-shifting outlines, opacity, and paint-only lifts."></kite-example>
 
+`BackgroundClip(v)` sets CSS `background-clip` for the box's own fill, not its children.
+`style.BackgroundClipBorderBox` (default) paints under the border. Use
+`style.BackgroundClipPaddingBox` to stop at its inner edge, or `style.BackgroundClipContentBox`
+to exclude padding too. The fill follows the corresponding inner corner radii. The property
+is not inherited: set it on individual cells even when borders collapse. As in CSS, the root
+background spreads over the canvas.
+
 ## Interaction states
 
 Pseudo-state overrides take a `*style.Style` pointer and apply in cascade order (weakest → strongest) on both `DefaultStyle()` and `RawStyle()`:
@@ -233,6 +240,7 @@ Scrollbars sit flush inside the container's border-box (outside padding) and sup
 | `FontFamily`, `FontSize`, `LineHeight` | Inherited. Defaults to `sans-serif` at `14 px`; non-positive `LineHeight` uses font metrics. Families resolve via the [font registry](services.md#fonts). |
 | `FontWeight`, `FontStyle`, `Color` | Inherited. Weight (`FontWeightNormal`, `FontWeightMedium`, `FontWeightBold`, `300..900`), italic, and text color. |
 | `TextAlign`, `TextOverflow`, `WhiteSpace`, `OverflowWrap` | Alignment, ellipsis truncation, and line wrapping. |
+| `BackgroundClip(v)` | Border box (default), padding box, or content box; not inherited |
 | `Background(c)` | `style.Hex("#116f73")`, `style.RGB`, `style.RGBA`, `style.White`, `style.Black`, `style.Transparent`, or `c.WithAlpha(0.5)` |
 | `Border(...)` | `style.BorderAll(w, c)`, `style.BorderRounded(w, c, r)`, or `style.Border{Widths, Color, Radius}` |
 | `BorderCollapse(m)` | Inherited; `BorderSeparate` (default) or `BorderCollapse` (merges touching table, row, and cell borders into single seams) |

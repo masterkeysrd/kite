@@ -8,6 +8,22 @@ import (
 	"github.com/masterkeysrd/kite/core/animation"
 )
 
+func TestBackgroundClipJSON(t *testing.T) {
+	for _, tc := range []struct {
+		clip BackgroundClip
+		want string
+	}{
+		{BackgroundClipBorderBox, `{"BackgroundClip":0}`},
+		{BackgroundClipPaddingBox, `{"BackgroundClip":1}`},
+		{BackgroundClipContentBox, `{"BackgroundClip":2}`},
+	} {
+		data, err := S().BackgroundClip(tc.clip).MarshalJSON()
+		if err != nil || string(data) != tc.want {
+			t.Errorf("JSON = %s, %v; want %s", data, err, tc.want)
+		}
+	}
+}
+
 func TestStyleAndComputedMarshalJSON(t *testing.T) {
 	anim := &Animation{
 		From:     S().TranslateX(Pct(0)),

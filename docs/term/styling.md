@@ -92,6 +92,7 @@ heading := element.Box(headingStyle, "Build summary")
 | --- | --- |
 | `Foreground(c)` | Text color; **inherited** by descendants |
 | `Bold(b)`, `Italic(b)`, `Underline(b)`, `Strikethrough(b)` | Boolean text attributes; **inherited** (set `false` explicitly to clear an ancestor's attribute) |
+| `BackgroundClip(v)` | Background painting area; **not inherited** |
 | `Background(c)`, `Reverse(b)` | Cell background fill and foreground/background swap; **not inherited** |
 | `Opacity(v)` | Subtree opacity multiplier in `[0, 1]` (default `1.0`); **not inherited**, multiplies down the paint tree across backgrounds, text, borders, and scrollbars (`0` hides the subtree while keeping layout space) |
 | `MixBlendMode(m)` | CSS separable blend mode (`BlendNormal` through `BlendExclusion`); **not inherited**, composites the element's cells against existing backdrop colors |
@@ -103,6 +104,11 @@ heading := element.Box(headingStyle, "Build summary")
 | `WhiteSpace(v)`, `WordBreak(v)`, `OverflowWrap(v)` | Whitespace preservation (`WhiteSpaceNormal`, `WhiteSpacePre`, `WhiteSpacePreWrap`, `WhiteSpaceNoWrap`) and break rules (`WordBreak*`, `OverflowWrap*`); **inherited** |
 
 Because text attributes and wrapping inherit from parent boxes, set defaults once on a container and override only where needed.
+
+A terminal border occupies a whole cell. The default `style.BackgroundClipBorderBox` fills
+that cell behind the line. `BackgroundClip(style.BackgroundClipPaddingBox)` preserves the
+underlying background in border cells. `style.BackgroundClipContentBox` also skips padding
+cells. Set the clip on each header cell to keep its fill inside collapsed table lines.
 
 ## Colors and preferred color scheme
 

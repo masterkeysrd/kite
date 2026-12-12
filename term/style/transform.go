@@ -50,7 +50,7 @@ func isZeroTranslateDim(d Dimension) bool {
 	}
 }
 
-// ResolveAxis resolves a paint-time translation dimension against an element's
+// ResolveTransformAxis resolves a paint-time translation dimension against an element's
 // border-box extent along that axis, rounding percentage offsets to the nearest
 // integer cell.
 func ResolveTransformAxis(d Dimension, extent int) int {

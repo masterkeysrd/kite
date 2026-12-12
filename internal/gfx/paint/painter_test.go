@@ -314,6 +314,53 @@ func BenchmarkPainter_Scrollbars(b *testing.B) {
 	}
 }
 
+func TestPainterBackgroundClip(t *testing.T) {
+	outer := rect(0, 0, 60, 40)
+	widths := style.EdgesTRBL(2, 3, 4, 1)
+	radii := backend.CornerRadii{TopLeft: 8, TopRight: 10, BottomLeft: 5, BottomRight: 12}
+	for _, tc := range []struct {
+		clip   style.BackgroundClip
+		bounds geom.Rect
+		radii  backend.CornerRadii
+		quads  int
+	}{
+		{style.BackgroundClipBorderBox, outer, radii, 1},
+		{style.BackgroundClipPaddingBox, rect(1, 2, 56, 34), backend.CornerRadii{
+			TopLeft: 6, TopRight: 7, BottomLeft: 1, BottomRight: 8,
+		}, 2},
+		{style.BackgroundClipContentBox, rect(5, 4, 48, 30), backend.CornerRadii{
+			TopLeft: 3, TopRight: 3, BottomLeft: 0, BottomRight: 5,
+		}, 2},
+	} {
+		t.Run(tc.clip.String(), func(t *testing.T) {
+			c := style.S().Background(style.White).BackgroundClip(tc.clip).Padding(2, 4).
+				Border(style.Border{
+					Widths: widths, Radius: style.CornerRadii(radii), Color: style.Black,
+				}).Apply(style.DefaultStyle())
+			box := paintBox{style: c, size: outer.Size}
+			root := paintBox{
+				style: style.DefaultStyle(), size: outer.Size, children: []paintBox{box},
+			}
+			qs := paintTree(t, New(text.NewFontRegistry()), outer.Size, root).Rects
+			if len(qs) != tc.quads {
+				t.Fatalf("got %d quads, want %d", len(qs), tc.quads)
+			}
+			if q := qs[0]; q.Bounds != tc.bounds || q.CornerRadii != tc.radii ||
+				q.Background != color(style.White) {
+				t.Errorf("fill = %+v, want %v with radii %v", q, tc.bounds, tc.radii)
+			}
+			border := qs[len(qs)-1]
+			if border.Bounds != outer || border.CornerRadii != radii ||
+				border.BorderWidths != backend.BorderWidths(widths) {
+				t.Errorf("clip changed border: %+v", border)
+			}
+			if tc.quads == 2 && border.Background.A != 0 {
+				t.Error("border repainted the background")
+			}
+		})
+	}
+}
+
 func TestPainterSuppressedBorders(t *testing.T) {
 	doc := internaldom.NewDocument()
 	fonts := text.NewFontRegistry()
@@ -366,6 +413,59 @@ func TestPainterSuppressedBorders(t *testing.T) {
 	wantWidths := backend.BorderWidths{Top: 0, Right: 1, Bottom: 1, Left: 0}
 	if q.BorderWidths != wantWidths {
 		t.Errorf("quad BorderWidths = %+v, want %+v", q.BorderWidths, wantWidths)
+	}
+}
+
+func TestPainterCollapsedBackgroundClip(t *testing.T) {
+	for _, tc := range []struct {
+		clip style.BackgroundClip
+		want geom.Rect
+	}{
+		{style.BackgroundClipBorderBox, rect(2, 1, 38, 19)},
+		{style.BackgroundClipPaddingBox, rect(2, 2, 36, 16)},
+		{style.BackgroundClipContentBox, rect(5, 5, 30, 10)},
+	} {
+		t.Run(tc.clip.String(), func(t *testing.T) {
+			doc := internaldom.NewDocument()
+			size := sized(40, 20)
+			c := style.S().Display(style.DisplayTableCell).BorderCollapse(style.BorderCollapse).
+				Background(style.White).BackgroundClip(tc.clip).Padding(3).
+				Border(style.BorderAll(2, style.Black)).Apply(style.DefaultStyle())
+			cell := paintBox{style: c, size: size}.fragment(doc)
+			cell.SuppressedBorders = layout.EdgeLeft
+			cell.TablePerimeter = layout.EdgeTop
+			view := render.NewRenderView()
+			view.SetViewportSize(size)
+			view.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
+				Node: view, Size: cell.Size,
+				Children: []layout.FragmentLink{emptyRootLink(doc), {Fragment: cell}},
+			})
+			p := New(text.NewFontRegistry())
+			p.Scene.SetViewport(size, 1)
+			paintFrame(p, view)
+			qs := lastFrame(p).Rects
+			if len(qs) != 2 || qs[0].Bounds != tc.want || qs[0].Background != color(style.White) ||
+				qs[1].Background.A != 0 || qs[1].BorderWidths.Left != 0 {
+				t.Errorf("quads = %+v, want fill %v and no left border", qs, tc.want)
+			}
+		})
+	}
+}
+
+func TestGroupedCellBackground(t *testing.T) {
+	for _, tc := range []struct {
+		outer layout.EdgeMask
+		want  geom.Rect
+	}{
+		{layout.EdgeTop | layout.EdgeLeft, rect(1, 0.5, 19, 9.5)},
+		{layout.EdgeRight | layout.EdgeBottom, rect(0, 0, 19, 9.5)},
+		{0, rect(0, 0, 20, 10)},
+	} {
+		widths := backend.BorderWidths{Top: 1, Bottom: 1, Left: 2, Right: 2}
+		got := tableBackground(rect(0, 0, 20, 10), widths, tc.outer)
+		if got != tc.want {
+			t.Errorf("edges %d: got %v, want %v", tc.outer, got, tc.want)
+		}
 	}
 }
 

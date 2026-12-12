@@ -118,6 +118,30 @@ const (
 	OverflowWrapBreakWord                     // Allow fallback breaks only when laying out lines, not in intrinsic sizing.
 )
 
+// BackgroundClip selects the box painted by the background color.
+type BackgroundClip uint8
+
+const (
+	// BackgroundClipBorderBox extends the background under the border.
+	BackgroundClipBorderBox BackgroundClip = iota
+	// BackgroundClipPaddingBox excludes the border.
+	BackgroundClipPaddingBox
+	// BackgroundClipContentBox excludes the border and padding.
+	BackgroundClipContentBox
+)
+
+// String returns the CSS background-clip keyword.
+func (c BackgroundClip) String() string {
+	switch c {
+	case BackgroundClipPaddingBox:
+		return "padding-box"
+	case BackgroundClipContentBox:
+		return "content-box"
+	default:
+		return "border-box"
+	}
+}
+
 // Overflow describes how a box handles content outside its bounds on one axis.
 type Overflow uint8
 

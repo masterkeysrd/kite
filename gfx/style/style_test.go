@@ -8,6 +8,34 @@ import (
 	"unsafe"
 )
 
+func TestStyleBackgroundClip(t *testing.T) {
+	if S().BackgroundClipOpt().IsSet() {
+		t.Fatal("unset clip reported as explicit")
+	}
+	for _, clip := range []BackgroundClip{
+		BackgroundClipBorderBox, BackgroundClipPaddingBox, BackgroundClipContentBox,
+	} {
+		t.Run(clip.String(), func(t *testing.T) {
+			s := S().BackgroundClip(clip)
+			if s.BackgroundClipOpt() != Some(clip) {
+				t.Errorf("unexpected declaration: %v", s.BackgroundClipOpt())
+			}
+			from := S().BackgroundClip((clip + 1) % 3)
+			if from.Equal(s) || !from.Merge(s).Equal(s) || !s.Merge(S()).Equal(s) {
+				t.Error("incorrect sparse merge or equality")
+			}
+			rule := from.Hover(&s).HoverOpt().Value()
+			if rule == nil {
+				t.Fatal("missing hover style")
+			}
+			after := rule.Apply(from.Apply(DefaultStyle()))
+			if after.BackgroundClip != clip || after != s.Apply(DefaultStyle()) {
+				t.Errorf("hover clip = %v, want %v", after.BackgroundClip, clip)
+			}
+		})
+	}
+}
+
 func TestSparseStyles(t *testing.T) {
 	unset := None[float32]()
 	zero := Some(float32(0))

@@ -927,6 +927,21 @@ func (s Style) Background(v color.Color) Style {
 	return s
 }
 
+// BackgroundClipOpt returns the optional background painting area.
+func (s Style) BackgroundClipOpt() Optional[BackgroundClip] {
+	if s.visual.set&visBackgroundClip == 0 {
+		return Optional[BackgroundClip]{}
+	}
+	return Some(s.visual.backgroundClip)
+}
+
+// BackgroundClip sets the background painting area without clipping children.
+func (s Style) BackgroundClip(v BackgroundClip) Style {
+	s.visual.backgroundClip = v
+	s.visual.set |= visBackgroundClip
+	return s
+}
+
 // BoldOpt returns the optional value of Bold.
 func (s Style) BoldOpt() Optional[bool] { return s.visual.attrOpt(visBold, attrBold) }
 

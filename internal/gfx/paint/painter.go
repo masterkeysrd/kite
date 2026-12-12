@@ -372,13 +372,51 @@ func snapRect(r geom.Rect, scale float32) geom.Rect {
 	return rect(left, top, right-left, bottom-top)
 }
 
-func insetRadii(radii backend.CornerRadii, left, top, right, bottom float32) backend.CornerRadii {
+func insetRadii(radii backend.CornerRadii, e style.Edges) backend.CornerRadii {
 	return backend.CornerRadii{
-		TopLeft:     max(0, radii.TopLeft-max(left, top)),
-		TopRight:    max(0, radii.TopRight-max(right, top)),
-		BottomLeft:  max(0, radii.BottomLeft-max(left, bottom)),
-		BottomRight: max(0, radii.BottomRight-max(right, bottom)),
+		TopLeft:     max(0, radii.TopLeft-max(e.Left, e.Top)),
+		TopRight:    max(0, radii.TopRight-max(e.Right, e.Top)),
+		BottomLeft:  max(0, radii.BottomLeft-max(e.Left, e.Bottom)),
+		BottomRight: max(0, radii.BottomRight-max(e.Right, e.Bottom)),
 	}
+}
+
+func innerBackground(q backend.Rect, c *style.Computed) backend.Rect {
+	e := style.Edges(q.BorderWidths)
+	if c.BackgroundClip == style.BackgroundClipContentBox {
+		e.Left += c.Padding.Left
+		e.Right += c.Padding.Right
+		e.Top += c.Padding.Top
+		e.Bottom += c.Padding.Bottom
+	}
+	return backend.Rect{
+		Bounds: rect(
+			q.Bounds.Origin.X+e.Left,
+			q.Bounds.Origin.Y+e.Top,
+			max(0, q.Bounds.Size.Width-e.Left-e.Right),
+			max(0, q.Bounds.Size.Height-e.Top-e.Bottom),
+		),
+		CornerRadii: insetRadii(q.CornerRadii, e),
+		Background:  q.Background,
+	}
+}
+
+func tableBackground(r geom.Rect, b backend.BorderWidths, edges layout.EdgeMask) geom.Rect {
+	if edges&layout.EdgeLeft != 0 {
+		r.Origin.X += b.Left / 2
+		r.Size.Width -= b.Left / 2
+	}
+	if edges&layout.EdgeRight != 0 {
+		r.Size.Width -= b.Right / 2
+	}
+	if edges&layout.EdgeTop != 0 {
+		r.Origin.Y += b.Top / 2
+		r.Size.Height -= b.Top / 2
+	}
+	if edges&layout.EdgeBottom != 0 {
+		r.Size.Height -= b.Bottom / 2
+	}
+	return r
 }
 
 func (p *Painter) drawQuad(quad backend.Rect) { p.drawQuadOn(p.surf, quad) }
@@ -776,43 +814,54 @@ func (p *Painter) box(
 
 	b := c.Border.Widths
 	if (!c.Background.IsTransparent() || b != (style.Edges{})) && activeClip.Overlaps(bounds) {
-		if mask := f.SuppressedBorders; mask == 0 {
-			p.drawQuad(backend.Rect{
-				Bounds:       bounds,
-				Background:   color(c.Background),
-				BorderWidths: backend.BorderWidths(b),
-				BorderColor:  color(c.Border.Color),
-				CornerRadii:  radii,
-			})
-		} else {
-			quadBounds := bounds
-			drawBorders := b
+		q := backend.Rect{
+			Bounds:       bounds,
+			Background:   color(c.Background),
+			BorderWidths: backend.BorderWidths(b),
+			BorderColor:  color(c.Border.Color),
+			CornerRadii:  radii,
+		}
+		if mask := f.SuppressedBorders; mask != 0 {
 			if mask&layout.EdgeTop != 0 {
-				quadBounds.Origin.Y += b.Top
-				quadBounds.Size.Height = max(0, quadBounds.Size.Height-b.Top)
-				drawBorders.Top = 0
+				q.Bounds.Origin.Y += b.Top
+				q.Bounds.Size.Height = max(0, q.Bounds.Size.Height-b.Top)
+				q.BorderWidths.Top = 0
 			}
 			if mask&layout.EdgeRight != 0 {
-				quadBounds.Size.Width = max(0, quadBounds.Size.Width-b.Right)
-				drawBorders.Right = 0
+				q.Bounds.Size.Width = max(0, q.Bounds.Size.Width-b.Right)
+				q.BorderWidths.Right = 0
 			}
 			if mask&layout.EdgeBottom != 0 {
-				quadBounds.Size.Height = max(0, quadBounds.Size.Height-b.Bottom)
-				drawBorders.Bottom = 0
+				q.Bounds.Size.Height = max(0, q.Bounds.Size.Height-b.Bottom)
+				q.BorderWidths.Bottom = 0
 			}
 			if mask&layout.EdgeLeft != 0 {
-				quadBounds.Origin.X += b.Left
-				quadBounds.Size.Width = max(0, quadBounds.Size.Width-b.Left)
-				drawBorders.Left = 0
+				q.Bounds.Origin.X += b.Left
+				q.Bounds.Size.Width = max(0, q.Bounds.Size.Width-b.Left)
+				q.BorderWidths.Left = 0
 			}
-			if (!c.Background.IsTransparent() || drawBorders != (style.Edges{})) && activeClip.Overlaps(quadBounds) {
-				p.drawQuad(backend.Rect{
-					Bounds:       quadBounds,
-					Background:   color(c.Background),
-					BorderWidths: backend.BorderWidths(drawBorders),
-					BorderColor:  color(c.Border.Color),
-					CornerRadii:  radii,
-				})
+		}
+		if c.Display == style.DisplayTableCell && c.BorderCollapse == style.BorderCollapse {
+			q.CornerRadii = backend.CornerRadii{}
+		}
+		if q.Background.A > 0 && c.BackgroundClip != style.BackgroundClipBorderBox {
+			fill := innerBackground(q, c)
+			if fill.Bounds.Size.Width > 0 && fill.Bounds.Size.Height > 0 &&
+				activeClip.Overlaps(fill.Bounds) {
+				p.drawQuad(fill)
+			}
+			q.Background = backend.Color{}
+		} else if f.TablePerimeter != 0 && q.Background.A > 0 {
+			snapped := snapRect(q.Bounds, p.Scene.ScaleFactor())
+			fill := tableBackground(snapped, q.BorderWidths, f.TablePerimeter)
+			if activeClip.Overlaps(fill) {
+				p.surf.DrawRect(backend.Rect{Bounds: fill, Background: q.Background})
+			}
+			q.Background = backend.Color{}
+		}
+		if q.Background.A > 0 || q.BorderWidths != (backend.BorderWidths{}) {
+			if f.SuppressedBorders == 0 || activeClip.Overlaps(q.Bounds) {
+				p.drawQuad(q)
 			}
 		}
 	}
@@ -851,7 +900,7 @@ func (p *Painter) box(
 				)
 				if activeClip.Overlaps(content) {
 					id, src := img.ImageSource()
-					borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
+					borderInnerRadii := insetRadii(radii, b)
 					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
 				}
 			}
@@ -900,7 +949,7 @@ func (p *Painter) box(
 			if activeClip.Overlaps(content) {
 				if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
 					id, src := img.ImageSource()
-					borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
+					borderInnerRadii := insetRadii(radii, b)
 					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
 				}
 			}
@@ -920,7 +969,7 @@ func (p *Painter) box(
 	if activeClip.Overlaps(content) {
 		if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
 			id, src := img.ImageSource()
-			borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
+			borderInnerRadii := insetRadii(radii, b)
 			p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
 		}
 	}
@@ -935,7 +984,7 @@ func (p *Painter) box(
 	input, _ := el.(element.TextControl)
 	ro.ClearDirty(render.DirtyScroll)
 
-	inner := insetRadii(radii, l, t, r, bt)
+	inner := insetRadii(radii, style.EdgesTRBL(t, r, bt, l))
 	unclip := p.surf
 	p.surf = unclip.Clip(snapRect(clip, p.Scene.ScaleFactor()), inner)
 	o.X -= x

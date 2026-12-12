@@ -10,6 +10,21 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
+func TestInterpolateBackgroundClip(t *testing.T) {
+	for _, clip := range []style.BackgroundClip{
+		style.BackgroundClipBorderBox,
+		style.BackgroundClipPaddingBox,
+		style.BackgroundClipContentBox,
+	} {
+		from := style.S().BackgroundClip((clip + 1) % 3)
+		to := style.S().BackgroundClip(clip)
+		if !style.Interpolate(from, to, 0.49).Equal(from) ||
+			!style.Interpolate(from, to, 0.5).Equal(to) {
+			t.Errorf("clip must switch to %s at the midpoint", clip)
+		}
+	}
+}
+
 func TestInterpolateGridTracks(t *testing.T) {
 	type tracks = []style.GridTrackSize
 	tests := []struct {

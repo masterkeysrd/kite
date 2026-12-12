@@ -435,6 +435,7 @@ type tableCellGrid struct {
 	ColSpan           int
 	RowSpan           int
 	SuppressedBorders EdgeMask
+	perimeter         EdgeMask
 }
 
 type tableRowGrid struct {
@@ -656,6 +657,18 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
 			rEdge := borderEdgeOf(cs, EdgeRight)
 			endR := min(ri+cell.RowSpan, numRows)
 			endC := min(cell.ColStart+cell.ColSpan, numCols)
+			if ri == 0 && cs.BorderWidth.Top > 0 {
+				cell.perimeter |= EdgeTop
+			}
+			if endR == numRows && cs.BorderWidth.Bottom > 0 {
+				cell.perimeter |= EdgeBottom
+			}
+			if cell.ColStart == 0 && lEdge.width > 0 {
+				cell.perimeter |= EdgeLeft
+			}
+			if endC == numCols && rEdge.width > 0 {
+				cell.perimeter |= EdgeRight
+			}
 			rightCol := min(cell.ColStart+cell.ColSpan-1, numCols-1)
 			for r := ri; r < endR; r++ {
 				rowBase := r * numCols

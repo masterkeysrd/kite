@@ -499,6 +499,7 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 					ContainerSpace:    Size{Width: cellAvailWidth, Height: rowAvailHeight},
 					IsFixedInlineSize: true,
 					SuppressedBorders: cellSuppressed,
+					TablePerimeter:    cell.perimeter,
 				}
 				cellFrag := GetAlgorithm(cell.Node).Layout(ctx, cell.Node, cellSpace)
 
@@ -605,6 +606,21 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 			IsFixedInlineSize: true,
 		}
 
+		if collapsed && r < len(rowsData) {
+			row := &rowsData[r]
+			if row.GlobalRow == 0 && row.TopEdge.width > 0 {
+				rowSpace.TablePerimeter |= EdgeTop
+			}
+			if row.GlobalRow+1 == len(tableBuilder.grid.Rows) && row.BottomEdge.width > 0 {
+				rowSpace.TablePerimeter |= EdgeBottom
+			}
+			if len(row.ColLeftEdges) > 0 && row.ColLeftEdges[0].width > 0 {
+				rowSpace.TablePerimeter |= EdgeLeft
+			}
+			if n := len(row.ColRightEdges); n > 0 && row.ColRightEdges[n-1].width > 0 {
+				rowSpace.TablePerimeter |= EdgeRight
+			}
+		}
 		rowBuilder := AcquireBoxFragmentBuilder(rowNode, rowSpace)
 		if rowSpace.IsFixedInlineSize {
 			rowBuilder.SetInlineSize(rowSpace.AvailableSize.Width)
@@ -694,6 +710,7 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 					IsFixedInlineSize: true,
 					IsFixedBlockSize:  true,
 					SuppressedBorders: cellMask,
+					TablePerimeter:    cm.space.TablePerimeter,
 				}
 				cellFrag = GetAlgorithm(cm.cell.Node).Layout(ctx, cm.cell.Node, usedSpace)
 			}
@@ -1115,6 +1132,7 @@ func (a *TableRowAlgorithm) LayoutWithData(ctx *Context, node Node, space Constr
 				ContainerSpace:    Size{Width: cellAvailWidth, Height: space.AvailableSize.Height},
 				IsFixedInlineSize: true,
 				SuppressedBorders: cellSuppressed,
+				TablePerimeter:    cell.perimeter,
 			}
 
 			childAlgo := GetAlgorithm(cell.Node)
@@ -1149,6 +1167,7 @@ func (a *TableRowAlgorithm) LayoutWithData(ctx *Context, node Node, space Constr
 					IsFixedInlineSize: true,
 					IsFixedBlockSize:  true,
 					SuppressedBorders: cellMask,
+					TablePerimeter:    cm.space.TablePerimeter,
 				}
 				cellFrag = GetAlgorithm(cm.cell.Node).Layout(ctx, cm.cell.Node, usedSpace)
 			}

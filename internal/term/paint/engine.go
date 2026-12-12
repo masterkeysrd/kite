@@ -619,16 +619,40 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	// 1. Draw self (background and border).
 	if !isTextNode && s != nil {
 		mode := blend.Mode(blendMode)
-		if mask := frag.SuppressedBorders; mask != 0 {
-			p.paintSuppressedBox(fragRect, s, mask, alpha, mode)
-		} else {
-			if hasBg {
-				p.fillRect(fragRect, effectiveBg, mode)
+		mask := frag.SuppressedBorders
+		border := s.Border
+		borderRect := fragRect
+		if mask != 0 {
+			mask &= borderMask(border)
+			borderRect = insetCells(fragRect, mask)
+			border.Edges.Top = border.Edges.Top && mask&layout.EdgeTop == 0
+			border.Edges.Right = border.Edges.Right && mask&layout.EdgeRight == 0
+			border.Edges.Bottom = border.Edges.Bottom && mask&layout.EdgeBottom == 0
+			border.Edges.Left = border.Edges.Left && mask&layout.EdgeLeft == 0
+		}
+		if hasBg {
+			fill := borderRect
+			if s.BackgroundClip != style.BackgroundClipBorderBox {
+				fill = insetCells(fragRect, borderMask(s.Border))
+				if s.BackgroundClip == style.BackgroundClipContentBox {
+					pad := s.Padding
+					fill.Origin.X += pad.Left
+					fill.Origin.Y += pad.Top
+					fill.Size.Width = max(0, fill.Size.Width-pad.Left-pad.Right)
+					fill.Size.Height = max(0, fill.Size.Height-pad.Top-pad.Bottom)
+				}
+			} else if s.Display == style.DisplayTable {
+				fill = fragRect
 			}
-			edges := s.Border.Edges
-			if edges.Top || edges.Bottom || edges.Left || edges.Right {
-				p.drawBorder(fragRect, s.Border, color.Transparent, alpha, mode)
-			}
+			p.fillRect(fill, effectiveBg, mode)
+		}
+		edges := border.Edges
+		if edges.Top || edges.Bottom || edges.Left || edges.Right {
+			p.rootSurface.borders.collapsed = s.BorderCollapse == style.BorderCollapse &&
+				(s.Display == style.DisplayTableCell || s.Display == style.DisplayTableRow ||
+					s.Display == style.DisplayTable)
+			p.drawBorder(borderRect, border, color.Transparent, alpha, mode)
+			p.rootSurface.borders.collapsed = false
 		}
 	}
 
@@ -695,54 +719,41 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	p.animStack = p.animStack[:animStackDepth]
 }
 
-func (p *PaintEngine) paintSuppressedBox(fragRect geom.CellRect, s *style.Computed, mask layout.EdgeMask, alpha float32, mode blend.Mode) {
-	effectiveBorder := s.Border
-	drawRect := fragRect
-	borderRect := fragRect
-	if mask&layout.EdgeTop != 0 && effectiveBorder.Edges.Top {
-		effectiveBorder.Edges.Top = false
-		borderRect.Origin.Y++
-		borderRect.Size.Height = max(0, borderRect.Size.Height-1)
-		if s.Display != style.DisplayTable {
-			drawRect.Origin.Y++
-			drawRect.Size.Height = max(0, drawRect.Size.Height-1)
-		}
+func borderMask(border style.Border) layout.EdgeMask {
+	var mask layout.EdgeMask
+	if border.Edges.Top {
+		mask |= layout.EdgeTop
 	}
-	if mask&layout.EdgeBottom != 0 && effectiveBorder.Edges.Bottom {
-		effectiveBorder.Edges.Bottom = false
-		borderRect.Size.Height = max(0, borderRect.Size.Height-1)
-		if s.Display != style.DisplayTable {
-			drawRect.Size.Height = max(0, drawRect.Size.Height-1)
-		}
+	if border.Edges.Bottom {
+		mask |= layout.EdgeBottom
 	}
-	if mask&layout.EdgeLeft != 0 && effectiveBorder.Edges.Left {
-		effectiveBorder.Edges.Left = false
-		borderRect.Origin.X++
-		borderRect.Size.Width = max(0, borderRect.Size.Width-1)
-		if s.Display != style.DisplayTable {
-			drawRect.Origin.X++
-			drawRect.Size.Width = max(0, drawRect.Size.Width-1)
-		}
+	if border.Edges.Left {
+		mask |= layout.EdgeLeft
 	}
-	if mask&layout.EdgeRight != 0 && effectiveBorder.Edges.Right {
-		effectiveBorder.Edges.Right = false
-		borderRect.Size.Width = max(0, borderRect.Size.Width-1)
-		if s.Display != style.DisplayTable {
-			drawRect.Size.Width = max(0, drawRect.Size.Width-1)
-		}
+	if border.Edges.Right {
+		mask |= layout.EdgeRight
 	}
-	if s.Background != nil && !isTransparent(s.Background) {
-		bg := s.Background
-		if alpha < 1 {
-			bg = p.rootSurface.scaledColor(bg, alpha)
-		}
-		if !isTransparent(bg) {
-			p.fillRect(drawRect, bg, mode)
-		}
+	return mask
+}
+
+func insetCells(r geom.CellRect, mask layout.EdgeMask) geom.CellRect {
+	if mask&layout.EdgeTop != 0 {
+		r.Origin.Y++
+		r.Size.Height--
 	}
-	if effectiveBorder.Edges.Top || effectiveBorder.Edges.Bottom || effectiveBorder.Edges.Left || effectiveBorder.Edges.Right {
-		p.drawBorder(borderRect, effectiveBorder, color.Transparent, alpha, mode)
+	if mask&layout.EdgeBottom != 0 {
+		r.Size.Height--
 	}
+	if mask&layout.EdgeLeft != 0 {
+		r.Origin.X++
+		r.Size.Width--
+	}
+	if mask&layout.EdgeRight != 0 {
+		r.Size.Width--
+	}
+	r.Size.Width = max(0, r.Size.Width)
+	r.Size.Height = max(0, r.Size.Height)
+	return r
 }
 
 func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, origin geom.CellPoint, size geom.CellSize, alpha float32, mode blend.Mode) {

@@ -62,6 +62,7 @@ type Computed struct {
 	FontStyle      FontStyle          // Requested upright or italic face.
 	Cursor         CursorShape        // Pointer shape over the element.
 	BorderCollapse BorderCollapseMode // Table border model (separate or collapse).
+	BackgroundClip BackgroundClip     // Painting area for the background fill.
 	MixBlendMode   MixBlendMode       // CSS separable blend mode for compositing onto the backdrop.
 }
 
@@ -195,6 +196,7 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 	}
 	return c.Color != other.Color ||
 		c.Background != other.Background ||
+		c.BackgroundClip != other.BackgroundClip ||
 		c.SelectionBackground != other.SelectionBackground ||
 		c.BoxShadow != other.BoxShadow ||
 		c.Outline != other.Outline ||

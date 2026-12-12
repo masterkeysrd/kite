@@ -656,6 +656,7 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 	s := tableTabStyle
 	collapse, setCollapse := kx.UseState(st.BorderCollapse)
 	borderKind, setBorderKind := kx.UseState("single")
+	clip, setClip := kx.UseState(st.BackgroundClipBorderBox)
 
 	return term.Box(term.BoxProps{ID: "tab-panel-table", Style: s.Panel},
 		demoutil.SectionCard(
@@ -691,6 +692,20 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 						},
 					})
 				}),
+				term.Span.Style(s.Label,
+					kx.Text("Clip:"),
+				),
+				kx.Map(clipChoices, func(c choice[st.BackgroundClip], _ int) kx.Node {
+					return Chip.Props(ChipProps{
+						Key:    c.ID,
+						ID:     c.ID,
+						Label:  c.Label,
+						Active: clip() == c.Value,
+						OnPress: func() {
+							setClip(c.Value)
+						},
+					})
+				}),
 			),
 			term.Box.Style(s.Hint,
 				kx.Text("BorderCollapse merges touching row and cell borders into "+
@@ -700,6 +715,7 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 				GroupedTable.Props(GroupedTableProps{
 					BorderKind: borderKind(),
 					Collapse:   collapse(),
+					Clip:       clip(),
 				}),
 			),
 		),
@@ -749,17 +765,20 @@ func newGroupedTableStyle(brd st.Border, collapse st.BorderCollapseMode) Grouped
 type GroupedTableProps struct {
 	BorderKind string
 	Collapse   st.BorderCollapseMode
+	// Clip selects the background area of each header cell.
+	Clip st.BackgroundClip
 }
 
 // GroupedTable is a table with a header, row-spanning groups and a footer.
 var GroupedTable = kx.FC("GroupedTable", func(p GroupedTableProps) kx.Node {
 	s := newGroupedTableStyle(borderFor(p.BorderKind), p.Collapse)
+	head := s.Head.BackgroundClip(p.Clip)
 
 	return term.Table(term.TableProps{ID: "layout-table", Style: s.Table},
 		term.THead(term.THeadProps{},
 			term.TR(term.TRProps{},
 				kx.Map(tableHeads, func(label string, _ int) kx.Node {
-					return term.TH(term.THProps{Key: label, Style: s.Head},
+					return term.TH(term.THProps{Key: label, Style: head},
 						kx.Text(label),
 					)
 				}),
@@ -1363,6 +1382,12 @@ var borderChoices = []choice[string]{
 	{"table-border-single", "Single", "single"},
 	{"table-border-rounded", "Rounded", "rounded"},
 	{"table-border-double", "Double", "double"},
+}
+
+var clipChoices = []choice[st.BackgroundClip]{
+	{"table-clip-border", "Border", st.BackgroundClipBorderBox},
+	{"table-clip-padding", "Padding", st.BackgroundClipPaddingBox},
+	{"table-clip-content", "Content", st.BackgroundClipContentBox},
 }
 
 var tableHeads = []string{"Group", "Port", "Pipeline", "Status"}

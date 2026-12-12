@@ -115,7 +115,41 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		}
 	}
 
-	collapsedH := boundsOf(t, h, "layout-table").Size.Height
+	table := boundsOf(t, h, "layout-table")
+	left, top := int(table.Origin.X), int(table.Origin.Y)
+	right := left + int(table.Size.Width) - 1
+	for _, tc := range []struct {
+		id              string
+		border, padding bool
+	}{
+		{"", true, true},
+		{"table-clip-padding", false, true},
+		{"table-clip-content", false, false},
+		{"table-clip-border", true, true},
+	} {
+		if tc.id != "" {
+			h.ClickByID(tc.id)
+			h.Flush()
+		}
+		surface := h.Env.Backend.LastFrame().Surface
+		if got := surface.CellAt(left+1, top+1).Bg; (got == tableHead) != tc.padding {
+			t.Errorf("%q: header padding background = %v, want fill=%t", tc.id, got, tc.padding)
+		}
+		if got := surface.CellAt(left+2, top+1).Bg; got != tableHead {
+			t.Errorf("%q: header content background = %v, want %v", tc.id, got, tableHead)
+		}
+		for x := left; x <= right; x++ {
+			if (surface.CellAt(x, top).Bg == tableHead) != tc.border {
+				t.Errorf("%q: top border x=%d, want fill=%t", tc.id, x, tc.border)
+			}
+		}
+		for _, x := range []int{left, right} {
+			if (surface.CellAt(x, top+1).Bg == tableHead) != tc.border {
+				t.Errorf("%q: side border x=%d, want fill=%t", tc.id, x, tc.border)
+			}
+		}
+	}
+	collapsedH := table.Size.Height
 	h.ClickByID("table-separate")
 	h.Flush()
 	separateH := boundsOf(t, h, "layout-table").Size.Height

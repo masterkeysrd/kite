@@ -16,4 +16,10 @@
 // [PaintEngine.ResolveBorders] runs once on the root canvas after the document
 // and overlays. It joins neighboring borders using the canvas's border records
 // without reading the surface. Selection and highlights follow resolution.
+//
+// A border glyph occupies a whole cell. With background-clip: border-box
+// (the default), the box fills that cell, including both sides of the line.
+// Padding-box preserves the underlying background in border cells; content-box
+// also preserves it in padding cells. In collapsed tables each cell selects its
+// own clip, and only the owner of a shared edge may fill its border cells.
 package paint

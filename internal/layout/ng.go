@@ -52,6 +52,8 @@ type Fragment struct {
 	IsLineBox     bool
 	// SuppressedBorders marks edges whose border stroke was suppressed by border-collapse.
 	SuppressedBorders EdgeMask
+	// TablePerimeter marks edges on the outside of a collapsed table grid.
+	TablePerimeter EdgeMask
 }
 
 // BreakToken represents the state needed to resume layout of a node in a new
@@ -113,6 +115,8 @@ type ConstraintSpace struct {
 	// SuppressedBorders carries collapsed table-cell border edges to omit during
 	// painting so cells stamp the mask directly onto their fragment without copying.
 	SuppressedBorders EdgeMask
+	// TablePerimeter marks edges on the outside of a collapsed table grid.
+	TablePerimeter EdgeMask
 
 	// BreakToken is the token to resume layout from.
 	BreakToken *BreakToken

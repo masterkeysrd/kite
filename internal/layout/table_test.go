@@ -1548,6 +1548,49 @@ func BenchmarkTableLayoutRowSpan(b *testing.B) {
 	}
 }
 
+func TestGroupedTableEdges(t *testing.T) {
+	for _, mode := range []layout.BorderCollapseMode{layout.BorderSeparate, layout.BorderCollapse} {
+		cs := &layout.Style{Display: layout.DisplayTableCell, BorderWidth: uniformEdges(1)}
+		cell := func() *mockTableCellNode { return tableTextCell("x", 1, 1, cs) }
+		head := tableTextCell("Head", 2, 1, cs)
+		span := tableTextCell("Release", 1, 2, cs)
+		foot := tableTextCell("Footer", 2, 1, cs)
+		tbl := &mockNode{
+			style: &layout.Style{
+				Display: layout.DisplayTable, BorderCollapse: mode, BorderWidth: uniformEdges(1),
+			},
+			firstChild: linkSiblings(
+				tableRow(head), tableRow(span, cell()), tableRow(cell()), tableRow(foot),
+			),
+		}
+		frag := layoutTestTable(tbl)
+		sides := layout.EdgeLeft | layout.EdgeRight
+		for _, tc := range []struct {
+			name        string
+			frag        *layout.Fragment
+			lost, outer layout.EdgeMask
+		}{
+			{"table", frag, sides | layout.EdgeTop | layout.EdgeBottom, 0},
+			{"head", head.Fragment(), 0, sides | layout.EdgeTop},
+			{"span", span.Fragment(), layout.EdgeTop, layout.EdgeLeft},
+			{"foot", foot.Fragment(), layout.EdgeTop, sides | layout.EdgeBottom},
+		} {
+			if tc.frag == nil {
+				t.Fatalf("%s: missing fragment", tc.name)
+			}
+			if mode == layout.BorderSeparate {
+				tc.lost, tc.outer = 0, 0
+			}
+			if got := tc.frag.SuppressedBorders; got != tc.lost {
+				t.Errorf("%s mode %d lost %v, want %v", tc.name, mode, got, tc.lost)
+			}
+			if got := tc.frag.TablePerimeter; got != tc.outer {
+				t.Errorf("%s mode %d perimeter %v, want %v", tc.name, mode, got, tc.outer)
+			}
+		}
+	}
+}
+
 func TestTableLayout_BorderSeparateVsCollapse(t *testing.T) {
 	makeTable := func(mode layout.BorderCollapseMode) (*mockNode, *mockTableCellNode, *mockTableCellNode, *mockTableCellNode, *mockTableCellNode) {
 		cs := &layout.Style{

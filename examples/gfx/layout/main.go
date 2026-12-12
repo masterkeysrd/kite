@@ -262,6 +262,7 @@ var TableTab = kitex.FC("TableTab", func(kitex.NoProps) kitex.Node {
 
 	mode, setMode := kitex.UseState(style.BorderCollapse)
 	theme, setTheme := kitex.UseState("solid")
+	clip, setClip := kitex.UseState(style.BackgroundClipBorderBox)
 
 	return gfx.View(gfx.ViewProps{ID: "panel-table", Style: s.Panel},
 		LabCard.Props(labCardProps{
@@ -278,10 +279,14 @@ var TableTab = kitex.FC("TableTab", func(kitex.NoProps) kitex.Node {
 				ChipRow.Props(chipRowProps{
 					Chips: chipsFor(borderThemeOptions, theme(), setTheme),
 				}),
+				ControlLabel.Props(controlLabelProps{Text: "Clip:"}),
+				ChipRow.Props(chipRowProps{
+					Chips: chipsFor(clipOptions, clip(), setClip),
+				}),
 			),
 		},
 			gfx.View.Style(s.Stage,
-				BorderTable.Props(borderTableProps{Mode: mode(), Theme: theme()}),
+				BorderTable.Props(borderTableProps{Mode: mode(), Theme: theme(), Clip: clip()}),
 			),
 		),
 	)
@@ -341,6 +346,7 @@ func newBorderTableStyle() BorderTableStyle {
 type borderTableProps struct {
 	Mode  style.BorderCollapseMode
 	Theme string
+	Clip  style.BackgroundClip
 }
 
 // BorderTable is the sample table drawn with one border mode and theme.
@@ -350,7 +356,7 @@ var BorderTable = kitex.FC("BorderTable", func(p borderTableProps) kitex.Node {
 	outerBorder, headBorder, cellBorder := tableBorders(p.Theme)
 
 	table := s.Table.BorderCollapse(p.Mode).Border(outerBorder)
-	head := s.Head.Border(headBorder)
+	head := s.Head.Border(headBorder).BackgroundClip(p.Clip)
 	cell := s.Cell.Border(cellBorder)
 	span := s.Span.Border(cellBorder)
 	foot := s.Foot.Border(cellBorder)
@@ -359,7 +365,11 @@ var BorderTable = kitex.FC("BorderTable", func(p borderTableProps) kitex.Node {
 		gfx.THead(gfx.TableGroupProps{},
 			gfx.TR(gfx.TableRowProps{},
 				kitex.Map(tableHeaders, func(h string, _ int) kitex.Node {
-					return gfx.TH(gfx.TableCellProps{Key: h, Style: head},
+					return gfx.TH(gfx.TableCellProps{
+						Key:   h,
+						ID:    "table-head-" + h,
+						Style: head,
+					},
 						kitex.Text(h),
 					)
 				}),
@@ -1143,6 +1153,12 @@ var borderThemeOptions = []option[string]{
 	{"table-solid", "Solid 1px", "solid"},
 	{"table-rgba", "Translucent", "translucent"},
 	{"table-mixed", "2px header", "mixed"},
+}
+
+var clipOptions = []option[style.BackgroundClip]{
+	{"table-clip-border", "Border", style.BackgroundClipBorderBox},
+	{"table-clip-padding", "Padding", style.BackgroundClipPaddingBox},
+	{"table-clip-content", "Content", style.BackgroundClipContentBox},
 }
 
 var scrollModeOptions = []option[style.ScrollbarMode]{

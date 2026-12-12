@@ -1,11 +1,13 @@
 package main
 
 import (
+	"math"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
@@ -33,6 +35,56 @@ func clickID(t *testing.T, env *gfxtest.Environment, id string) {
 	r := boundsOf(t, env, id)
 	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 	env.Flush()
+}
+
+func TestTableHeaderClip(t *testing.T) {
+	env := gfxtest.New(t, windowWidth, windowHeight)
+	env.Render(App())
+	env.Flush()
+	clickID(t, env, "nav-table")
+	header := boundsOf(t, env, "table-head-Group")
+	snap := func(x float32) float32 { return float32(math.Round(float64(x))) }
+	left, top := snap(header.Origin.X), snap(header.Origin.Y)
+	right := snap(header.Origin.X + header.Size.Width)
+	bottom := snap(header.Origin.Y + header.Size.Height)
+	for _, tc := range []struct {
+		id   string
+		clip style.BackgroundClip
+		x, y float32
+		r, b float32
+	}{
+		{"", style.BackgroundClipBorderBox, 0.5, 0.5, 0, 0},
+		{"table-clip-padding", style.BackgroundClipPaddingBox, 1, 1, 1, 1},
+		{"table-clip-content", style.BackgroundClipContentBox, 13, 9, 13, 9},
+		{"table-clip-border", style.BackgroundClipBorderBox, 0.5, 0.5, 0, 0},
+	} {
+		if tc.id != "" {
+			clickID(t, env, tc.id)
+		}
+		c, ok := style.ComputedFor(env.GetNodeByID("table-head-Group"))
+		if !ok || c.BackgroundClip != tc.clip {
+			t.Fatalf("%q: expected header clip %s", tc.id, tc.clip)
+		}
+		want := geom.Rect{
+			Origin: geom.Point{X: left + tc.x, Y: top + tc.y},
+			Size: geom.Size{
+				Width:  right - left - tc.x - tc.r,
+				Height: bottom - top - tc.y - tc.b,
+			},
+		}
+		bg := c.Background
+		color := backend.RGBA8(bg.R, bg.G, bg.B, bg.A)
+		canvas := geom.Rect{Size: geom.Size{Width: windowWidth, Height: windowHeight}}
+		var fills []geom.Rect
+		for _, q := range env.LastScene().Rects {
+			if q.Bounds != canvas && q.Background == color && q.Bounds.Overlaps(header) {
+				fills = append(fills, q.Bounds)
+			}
+		}
+		if len(fills) != 1 || fills[0] != want {
+			t.Errorf("%q: header fills = %v, want %v", tc.id, fills, want)
+		}
+	}
 }
 
 func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {

@@ -202,6 +202,7 @@ func (b *BoxFragmentBuilder) ToFragment() *Fragment {
 		HasScrollbarX:     b.hasScrollbarX,
 		HasScrollbarY:     b.hasScrollbarY,
 		SuppressedBorders: b.suppressedBorders,
+		TablePerimeter:    b.space.TablePerimeter,
 	}
 	b.node = nil
 	b.breakToken = nil

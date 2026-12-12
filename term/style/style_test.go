@@ -9,6 +9,38 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
+func TestStyleBackgroundClip(t *testing.T) {
+	if S().BackgroundClipOpt().IsSet() {
+		t.Fatal("unset clip reported as explicit")
+	}
+	for _, tc := range []struct {
+		clip BackgroundClip
+		want string
+	}{
+		{BackgroundClipBorderBox, `{"BackgroundClip":0}`},
+		{BackgroundClipPaddingBox, `{"BackgroundClip":1}`},
+		{BackgroundClipContentBox, `{"BackgroundClip":2}`},
+	} {
+		t.Run(tc.clip.String(), func(t *testing.T) {
+			s := S().BackgroundClip(tc.clip)
+			if s.BackgroundClipOpt() != Some(tc.clip) {
+				t.Errorf("unexpected declaration: %v", s.BackgroundClipOpt())
+			}
+			if data, err := s.MarshalJSON(); err != nil || string(data) != tc.want {
+				t.Errorf("JSON = %s, %v; want %s", data, err, tc.want)
+			}
+			from := S().BackgroundClip((tc.clip + 1) % 3)
+			if from.Equal(s) || !from.Merge(s).Equal(s) || !s.Merge(S()).Equal(s) {
+				t.Error("incorrect sparse merge or equality")
+			}
+			after := from.Hover(s).EvaluatePseudo(PseudoHover).Apply(DefaultStyle())
+			if after.BackgroundClip != tc.clip || after != s.Apply(DefaultStyle()) {
+				t.Errorf("hover clip = %v, want %v", after.BackgroundClip, tc.clip)
+			}
+		})
+	}
+}
+
 func TestStyle_ScrollbarCascade(t *testing.T) {
 	base := S().ScrollbarY(true).ScrollbarThumb('+', color.White)
 	override := S().ScrollbarX(true).ScrollbarTrack('.', color.Black)

@@ -33,6 +33,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Entry point | `term.New` + `term.CreateRoot` + `app.Run` | a backend (`skyglow.New`, `web.New`) passed to `gfx.NewApp` |
 | Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../term/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Elements](../gfx/elements.md)) |
 | Style package | `term/style` ([Styling](../term/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
+| `BackgroundClip` | Whole cells | Pixel bounds with inner corner radii |
 | Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Pct`, `style.Fr` |
 | Layout modes | Block, inline, flex, grid, table, list | Block, inline, flex, grid, table, list |
 | Form controls | Input, textarea, select, checkbox, radio, label | Text input, textarea, select, button, checkbox, radio, label, progress |

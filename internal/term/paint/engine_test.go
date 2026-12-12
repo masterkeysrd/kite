@@ -1483,6 +1483,53 @@ func BenchmarkPaint_Highlight(b *testing.B) {
 	}
 }
 
+func TestPaintBackgroundClip(t *testing.T) {
+	behind := style.RGB(20, 30, 40)
+	fill := style.RGB(120, 130, 140)
+	for _, box := range []struct {
+		name   string
+		style  style.Style
+		mask   layout.EdgeMask
+		border int
+	}{
+		{"plain", style.S(), 0, 0},
+		{"border", style.S().Border(style.SingleBorder()), 0, 1},
+		{"collapsed", style.S().Border(style.SingleBorder()).Display(style.DisplayTableCell).
+			BorderCollapse(style.BorderCollapse), layout.EdgeLeft, 1},
+	} {
+		for _, tc := range []struct {
+			clip  style.BackgroundClip
+			inset int
+		}{
+			{style.BackgroundClipBorderBox, 0},
+			{style.BackgroundClipPaddingBox, box.border},
+			{style.BackgroundClipContentBox, box.border + 1},
+		} {
+			t.Run(box.name+"/"+tc.clip.String(), func(t *testing.T) {
+				c := box.style.Padding(1).Background(fill).BackgroundClip(tc.clip).
+					Apply(style.DefaultStyle())
+				child := makeBoxFrag(layout.Sz(7, 5), &c)
+				child.SuppressedBorders = box.mask
+				root := makeBoxFrag(child.Size, &style.Computed{Background: behind, Opacity: 1},
+					layout.FragmentLink{Fragment: child})
+				fb := NewFrameBuffer(0, 0, 7, 5)
+				NewPaintEngine().Paint(nil, root, fb)
+				for y := range 5 {
+					for x := range 7 {
+						want := fill
+						if min(x, y, 6-x, 4-y) < tc.inset || x == 0 && box.mask != 0 {
+							want = behind
+						}
+						if got := fb.CellAt(x, y).Bg; got != want {
+							t.Errorf("(%d,%d) background = %v, want %v", x, y, got, want)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestPaint_TableSuppressedBordersAndBgIsolation(t *testing.T) {
 	// Left cell keeps right border (Double, Yellow); right cell suppresses left border
 	// and has a Red background. Right cell's background must not overwrite the winning
@@ -1534,6 +1581,37 @@ func TestPaint_TableSuppressedBordersAndBgIsolation(t *testing.T) {
 	// Right cell interior (5,1) keeps its Red background.
 	if got := fb.CellAt(5, 1); got.Bg != red {
 		t.Errorf("right cell interior (5,1) Bg = %+v, want red", got.Bg)
+	}
+}
+
+func TestCollapsedJunctionBackgrounds(t *testing.T) {
+	head, body := style.RGB(1, 2, 3), style.RGB(4, 5, 6)
+	cell := func(bg color.Color) *layout.Fragment {
+		return makeBoxFrag(layout.Sz(5, 3), &style.Computed{
+			Display: style.DisplayTableCell, BorderCollapse: style.BorderCollapse,
+			Background: bg, Border: style.SingleBorder(), Opacity: 1,
+		})
+	}
+	top, bottom := cell(head), cell(body)
+	bottom.SuppressedBorders = layout.EdgeTop
+	root := makeBoxFrag(layout.Sz(5, 5), &style.Computed{Opacity: 1},
+		layout.FragmentLink{Fragment: top},
+		layout.FragmentLink{Offset: layout.Pt(0, 2), Fragment: bottom})
+	fb := NewFrameBuffer(0, 0, 5, 5)
+	NewPaintEngine().Paint(nil, root, fb)
+	for _, tc := range []struct {
+		x, y  int
+		glyph string
+		bg    color.Color
+	}{
+		{0, 2, "├", head}, {4, 2, "┤", head},
+		{0, 3, "│", body}, {4, 3, "│", body},
+	} {
+		got := fb.CellAt(tc.x, tc.y)
+		if got.Content != tc.glyph || got.Bg != tc.bg {
+			t.Errorf("(%d,%d): got %q on %v, want %q on %v",
+				tc.x, tc.y, got.Content, got.Bg, tc.glyph, tc.bg)
+		}
 	}
 }
 

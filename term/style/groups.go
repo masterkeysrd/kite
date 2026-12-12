@@ -359,6 +359,7 @@ const (
 	visWhiteSpace
 	visWordBreak
 	visOverflowWrap
+	visBackgroundClip
 )
 
 const (
@@ -375,17 +376,18 @@ const (
 )
 
 type visualStyle struct {
-	foreground   color.Color
-	background   color.Color
-	opacity      float32
-	set          uint16
-	attrs        uint8
-	textAlign    TextAlign
-	textWrap     TextWrap
-	textOverflow TextOverflow
-	whiteSpace   WhiteSpace
-	wordBreak    WordBreak
-	overflowWrap OverflowWrap
+	foreground     color.Color
+	background     color.Color
+	opacity        float32
+	set            uint16
+	attrs          uint8
+	textAlign      TextAlign
+	textWrap       TextWrap
+	textOverflow   TextOverflow
+	whiteSpace     WhiteSpace
+	wordBreak      WordBreak
+	overflowWrap   OverflowWrap
+	backgroundClip BackgroundClip
 }
 
 func (v *visualStyle) setAttr(visBit uint16, attrBit uint8, val bool) {
@@ -415,6 +417,9 @@ func (v *visualStyle) merge(other visualStyle) {
 	}
 	if s&visBackground != 0 {
 		v.background = other.background
+	}
+	if s&visBackgroundClip != 0 {
+		v.backgroundClip = other.backgroundClip
 	}
 	if s&visOpacity != 0 {
 		v.opacity = other.opacity
@@ -452,6 +457,9 @@ func (v visualStyle) apply(base *Computed) {
 	}
 	if s&visBackground != 0 {
 		base.Background = v.background
+	}
+	if s&visBackgroundClip != 0 {
+		base.BackgroundClip = v.backgroundClip
 	}
 	if s&visOpacity != 0 {
 		base.Opacity = v.opacity
@@ -512,6 +520,9 @@ func (v visualStyle) equal(other visualStyle) bool {
 	if s&visBackground != 0 && !equalColor(v.background, other.background) {
 		return false
 	}
+	if s&visBackgroundClip != 0 && v.backgroundClip != other.backgroundClip {
+		return false
+	}
 	if s&visOpacity != 0 && v.opacity != other.opacity {
 		return false
 	}
@@ -535,6 +546,9 @@ func (v visualStyle) marshalJSON(m map[string]any) {
 	}
 	if s&visBackground != 0 {
 		m["Background"] = v.background
+	}
+	if s&visBackgroundClip != 0 {
+		m["BackgroundClip"] = v.backgroundClip
 	}
 	if s&visAttrMask != 0 {
 		if s&visBold != 0 {

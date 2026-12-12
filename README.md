@@ -104,6 +104,9 @@ Run it with `go run .`. The terminal version uses `term.Button` and a terminal h
 ## Examples
 
 Every example runs with `go run ./examples/<port>/<name>`.
+In either layout example, use **Clip** on the Table tab to compare `BackgroundClip` settings.
+See [terminal styling](docs/term/styling.md) and [GFX styling](docs/gfx/styling.md) for the
+border, padding, and content box options.
 
 | Example | Terminal | GFX |
 | --- | --- | --- |

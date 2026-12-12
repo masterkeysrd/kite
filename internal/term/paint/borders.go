@@ -4,16 +4,18 @@ import "github.com/masterkeysrd/kite/core/geom"
 
 type borderEntry struct {
 	Cell
-	point geom.CellPoint
-	index int
-	group uint16
+	point     geom.CellPoint
+	index     int
+	group     uint16
+	collapsed bool
 }
 
 type borderIndex struct {
-	bounds  geom.CellRect
-	stride  int
-	slots   []int
-	entries []borderEntry
+	bounds    geom.CellRect
+	stride    int
+	slots     []int
+	entries   []borderEntry
+	collapsed bool
 }
 
 func (b *borderIndex) reset(bounds geom.CellRect) {
@@ -61,6 +63,7 @@ func (b *borderIndex) record(pt geom.CellPoint, c Cell, group uint16) {
 	entry := &b.entries[slot-1]
 	entry.Cell = c
 	entry.group = max(1, group)
+	entry.collapsed = b.collapsed
 }
 
 func (b *borderIndex) erase(pt geom.CellPoint, width int) {
@@ -81,8 +84,10 @@ func (b *borderIndex) neighbor(c *borderEntry, idx int) *borderEntry {
 		return nil
 	}
 	n := &b.entries[slot-1]
-	if n.group != c.group || n.BorderStyle != c.BorderStyle ||
-		!colorsEqual(n.Fg, c.Fg) || !colorsEqual(n.Bg, c.Bg) {
+	if n.group != c.group || n.BorderStyle != c.BorderStyle || !colorsEqual(n.Fg, c.Fg) {
+		return nil
+	}
+	if (!c.collapsed || !n.collapsed) && !colorsEqual(n.Bg, c.Bg) {
 		return nil
 	}
 	return n

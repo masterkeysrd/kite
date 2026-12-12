@@ -604,16 +604,18 @@ const (
 	visualColor
 	visualBackground
 	visualOpacity
+	visualBackgroundClip
 )
 
-// visualStyle stores hot paint declarations inline with a 4-bit presence mask.
+// visualStyle stores hot paint declarations inline with a presence mask.
 // Fields are ordered largest-alignment first (4 -> 1).
 type visualStyle struct {
-	border     Border
-	opacity    float32
-	color      Color
-	background Color
-	set        uint8
+	border         Border
+	opacity        float32
+	color          Color
+	background     Color
+	backgroundClip BackgroundClip
+	set            uint8
 }
 
 func (v *visualStyle) merge(o visualStyle) {
@@ -634,6 +636,9 @@ func (v *visualStyle) merge(o visualStyle) {
 	if s&visualBackground != 0 {
 		v.background = o.background
 	}
+	if s&visualBackgroundClip != 0 {
+		v.backgroundClip = o.backgroundClip
+	}
 	if s&visualOpacity != 0 {
 		v.opacity = o.opacity
 	}
@@ -647,6 +652,9 @@ func (v *visualStyle) apply(base *Computed) {
 	}
 	if s&visualBackground != 0 {
 		base.Background = v.background
+	}
+	if s&visualBackgroundClip != 0 {
+		base.BackgroundClip = v.backgroundClip
 	}
 	if s&visualBorder != 0 {
 		base.Border = v.border
@@ -673,6 +681,9 @@ func (v visualStyle) equal(o visualStyle) bool {
 	if s&visualBorder != 0 && v.border != o.border {
 		return false
 	}
+	if s&visualBackgroundClip != 0 && v.backgroundClip != o.backgroundClip {
+		return false
+	}
 	if s&visualOpacity != 0 && v.opacity != o.opacity {
 		return false
 	}
@@ -686,6 +697,9 @@ func (v *visualStyle) marshalJSON(m map[string]any) {
 	}
 	if s&visualBackground != 0 {
 		m["Background"] = v.background
+	}
+	if s&visualBackgroundClip != 0 {
+		m["BackgroundClip"] = v.backgroundClip
 	}
 	if s&visualBorder != 0 {
 		m["Border"] = v.border

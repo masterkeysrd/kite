@@ -84,6 +84,8 @@ type Computed struct {
 	OverflowX      Overflow           `json:"overflowX"`
 	OverflowY      Overflow           `json:"overflowY"`
 	MixBlendMode   MixBlendMode       `json:"mixBlendMode"`
+	// BackgroundClip limits the background fill, not the border or children.
+	BackgroundClip BackgroundClip `json:"backgroundClip"`
 }
 
 // AffectsLayout returns true if the change between c and other requires a re-layout.
@@ -147,6 +149,7 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 	}
 	return c.Foreground != other.Foreground ||
 		c.Background != other.Background ||
+		c.BackgroundClip != other.BackgroundClip ||
 		c.Bold != other.Bold ||
 		c.Italic != other.Italic ||
 		c.Underline != other.Underline ||
