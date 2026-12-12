@@ -812,3 +812,37 @@ func BenchmarkResolver_PseudoRules(b *testing.B) {
 		}
 	})
 }
+
+func TestResolver_PseudoRuleMediaRules(t *testing.T) {
+	base, narrow, wide := style.Hex("#111111"), style.Hex("#222222"), style.Hex("#333333")
+	hover := style.S().
+		Background(narrow).
+		Media(style.Q().MinWidth(80), style.S().Background(wide))
+	for _, tc := range []struct {
+		name    string
+		width   float32
+		hovered bool
+		want    color.Color
+	}{
+		{"narrow idle", 40, false, base},
+		{"narrow hover", 40, true, narrow},
+		{"wide idle", 100, false, base},
+		{"wide hover", 100, true, wide},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := styler.NewResolver(term.StyleSpec())
+			doc := &fakeDocument{view: &fakeView{size: geom.Size{Width: tc.width, Height: 20}}}
+			node := &fakeNode{
+				kind:     dom.KindElement,
+				doc:      doc,
+				hovered:  tc.hovered,
+				rawStyle: style.S().Background(base).Hover(hover),
+			}
+			ro := render.NewBlock(node, nil)
+			r.ResolveTree(ro, nil, false)
+			if got := term.ComputedStyle(ro).Background; got != tc.want {
+				t.Errorf("Background = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

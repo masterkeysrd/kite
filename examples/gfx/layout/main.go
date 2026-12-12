@@ -355,11 +355,11 @@ var BorderTable = kitex.FC("BorderTable", func(p borderTableProps) kitex.Node {
 
 	outerBorder, headBorder, cellBorder := tableBorders(p.Theme)
 
-	table := s.Table.BorderCollapse(p.Mode).Border(outerBorder)
-	head := s.Head.Border(headBorder).BackgroundClip(p.Clip)
-	cell := s.Cell.Border(cellBorder)
-	span := s.Span.Border(cellBorder)
-	foot := s.Foot.Border(cellBorder)
+	table := s.Table.BorderCollapse(p.Mode).Merge(outerBorder)
+	head := s.Head.Merge(headBorder).BackgroundClip(p.Clip)
+	cell := s.Cell.Merge(cellBorder)
+	span := s.Span.Merge(cellBorder)
+	foot := s.Foot.Merge(cellBorder)
 
 	return gfx.Table(gfx.TableProps{ID: "layout-table", Style: table},
 		gfx.THead(gfx.TableGroupProps{},
@@ -1322,21 +1322,34 @@ var responsiveCards = []responsiveCardProps{
 	},
 }
 
-func tableBorders(theme string) (outer, head, cell style.Border) {
+var (
+	tableLine           = demoutil.Border
+	darkTableLine       = style.Hex("#334155")
+	translucentLine     = style.RGBA(15, 23, 42, 64)
+	darkTranslucentLine = style.RGBA(148, 163, 184, 72)
+)
+
+func tableBorders(theme string) (outer, head, cell style.Style) {
 	switch theme {
 	case "translucent":
-		c := style.RGBA(15, 23, 42, 64)
+		line := tableBorder(1, translucentLine, darkTranslucentLine)
 
-		return style.BorderAll(1, c), style.BorderAll(1, c), style.BorderAll(1, c)
+		return line, line, line
 	case "mixed":
-		return style.BorderAll(2, demoutil.Accent),
-			style.BorderAll(2, demoutil.Accent),
-			style.BorderAll(1, demoutil.Line)
+		accent := tableBorder(2, demoutil.Accent, demoutil.Sky)
+
+		return accent, accent, tableBorder(1, tableLine, darkTableLine)
 	default:
-		return style.BorderAll(1, demoutil.Line),
-			style.BorderAll(1, demoutil.Line),
-			style.BorderAll(1, demoutil.Line)
+		line := tableBorder(1, tableLine, darkTableLine)
+
+		return line, line, line
 	}
+}
+
+func tableBorder(width float32, light, dark style.Color) style.Style {
+	return style.S().
+		Border(style.BorderAll(width, light)).
+		Media(style.Q().Dark(), style.S().Border(style.BorderAll(width, dark)))
 }
 
 func scrollbarFor(palette string, mode style.ScrollbarMode) style.Scrollbar {

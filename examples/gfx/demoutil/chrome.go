@@ -227,7 +227,7 @@ var navButtonStyle = newNavButtonStyle()
 func newNavButtonStyle() NavButtonStyle {
 	lightHover := style.S().Background(NavLightHoverBg).Color(Ink)
 	darkGlassHover := style.S().
-		Background(style.RGBA(255, 255, 255, 26)).
+		Background(NavDarkGlassHoverBg).
 		Color(White)
 
 	button := style.S().

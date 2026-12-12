@@ -185,51 +185,69 @@ func isIndeterminateNode(n dom.Node) bool {
 	return ok && ind.Indeterminate()
 }
 
-func applyPseudo(s style.Style, c style.Computed, ps style.PseudoState) style.Computed {
+type mediaScope struct {
+	node  dom.Node
+	state InteractionState
+}
+
+func applyPseudo(
+	s style.Style,
+	c style.Computed,
+	ps style.PseudoState,
+	scope mediaScope,
+) style.Computed {
 	if ps == style.PseudoNone {
 		return c
 	}
 	if ps&style.PseudoHover != 0 {
-		if rule := s.HoverOpt().Value(); rule != nil {
+		if rule := scope.resolve(s.HoverOpt().Value()); rule != nil {
 			c = rule.Apply(c)
 		}
 	}
 	if ps&style.PseudoFocusWithin != 0 {
-		if rule := s.FocusWithinOpt().Value(); rule != nil {
+		if rule := scope.resolve(s.FocusWithinOpt().Value()); rule != nil {
 			c = rule.Apply(c)
 		}
 	}
 	if ps&style.PseudoFocus != 0 {
-		if rule := s.FocusOpt().Value(); rule != nil {
+		if rule := scope.resolve(s.FocusOpt().Value()); rule != nil {
 			c = rule.Apply(c)
 		}
 	}
 	if ps&style.PseudoFocusVisible != 0 {
-		if rule := s.FocusVisibleOpt().Value(); rule != nil {
+		if rule := scope.resolve(s.FocusVisibleOpt().Value()); rule != nil {
 			c = rule.Apply(c)
 		}
 	}
 	if ps&style.PseudoActive != 0 {
-		if rule := s.ActiveOpt().Value(); rule != nil {
+		if rule := scope.resolve(s.ActiveOpt().Value()); rule != nil {
 			c = rule.Apply(c)
 		}
 	}
 	if ps&style.PseudoChecked != 0 {
-		if rule := s.CheckedOpt().Value(); rule != nil {
+		if rule := scope.resolve(s.CheckedOpt().Value()); rule != nil {
 			c = rule.Apply(c)
 		}
 	}
 	if ps&style.PseudoIndeterminate != 0 {
-		if rule := s.IndeterminateOpt().Value(); rule != nil {
+		if rule := scope.resolve(s.IndeterminateOpt().Value()); rule != nil {
 			c = rule.Apply(c)
 		}
 	}
 	if ps&style.PseudoDisabled != 0 {
-		if rule := s.DisabledOpt().Value(); rule != nil {
+		if rule := scope.resolve(s.DisabledOpt().Value()); rule != nil {
 			c = rule.Apply(c)
 		}
 	}
 	return c
+}
+
+func (m mediaScope) resolve(rule *style.Style) *style.Style {
+	if rule == nil || !rule.HasMediaRules() {
+		return rule
+	}
+	evaluated := rule.EvaluateMediaContext(mediaContext(m.node, m.state))
+	return &evaluated
 }
 
 func resolve(n dom.Node, c style.Computed, state InteractionState) style.Computed {
@@ -258,13 +276,14 @@ func resolve(n dom.Node, c style.Computed, state InteractionState) style.Compute
 		if defaultHasPseudo || rawHasPseudo {
 			ps = ResolvePseudoState(n, state)
 		}
+		scope := mediaScope{node: n, state: state}
 		c = defaultStyle.Apply(c)
 		if defaultHasPseudo {
-			c = applyPseudo(defaultStyle, c, ps)
+			c = applyPseudo(defaultStyle, c, ps, scope)
 		}
 		c = s.Apply(c)
 		if rawHasPseudo {
-			c = applyPseudo(s, c, ps)
+			c = applyPseudo(s, c, ps, scope)
 		}
 		// Selection rules are range-scoped (ADR-036): they are not part of
 		// the interaction-state applies above. Only Background is honored —

@@ -174,6 +174,15 @@ layout := style.S().
 	Media(wide, style.S().FlexDirection(style.FlexRow))
 ```
 
+A pseudo-state style can carry its own media rules, like `@media` around `:hover` in CSS. This hover background changes with the host appearance:
+
+```go
+hover := style.S().
+	Background(style.Hex("#cbd5e1")).
+	Media(style.Q().Dark(), style.S().Background(style.Hex("#334155")))
+button := style.S().Hover(hover)
+```
+
 ## Organizing styles with a `Theme` struct
 
 As an app grows, keep color tokens in a `Palette`, derive reusable `style.Style` presets once in `newTheme(p Palette)`, and share the `Theme` through `kitex.CreateContext`. For styles used by only one component, group them in a small component-local struct instead of loose package globals.

@@ -131,19 +131,13 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecO
 		de.SetConditionalStyle(conditionalDefaults || authorStyle.HasPseudoRules() || authorStyle.HasMediaRules())
 	}
 	if authorStyle.HasMediaRules() {
-		var ctx style.MediaContext
-		if doc := n.OwnerDocument(); doc != nil {
-			if view := doc.DefaultView(); view != nil {
-				ctx.Viewport = view.ViewportSize()
-				if provider, ok := view.(interface{ ColorScheme() style.ColorScheme }); ok {
-					ctx.ColorScheme = provider.ColorScheme()
-				}
-			}
-		}
-		authorStyle = authorStyle.EvaluateMediaContext(ctx)
+		authorStyle = authorStyle.EvaluateMediaContext(mediaContext(n))
 	}
 	if authorStyle.HasPseudoRules() {
 		authorStyle = authorStyle.EvaluatePseudo(computePseudoState(n, de, opts))
+		if authorStyle.HasMediaRules() {
+			authorStyle = authorStyle.EvaluateMediaContext(mediaContext(n))
+		}
 	}
 	c = authorStyle.Apply(c)
 
@@ -172,6 +166,23 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecO
 	}
 
 	return c
+}
+
+func mediaContext(n dom.Node) style.MediaContext {
+	var ctx style.MediaContext
+	doc := n.OwnerDocument()
+	if doc == nil {
+		return ctx
+	}
+	view := doc.DefaultView()
+	if view == nil {
+		return ctx
+	}
+	ctx.Viewport = view.ViewportSize()
+	if provider, ok := view.(interface{ ColorScheme() style.ColorScheme }); ok {
+		ctx.ColorScheme = provider.ColorScheme()
+	}
+	return ctx
 }
 
 // ResolvePseudoState computes the complete active PseudoState bitmask for n,

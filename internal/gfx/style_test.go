@@ -214,6 +214,25 @@ func BenchmarkResolve_PseudoStates(b *testing.B) {
 	}
 }
 
+func BenchmarkResolve_PseudoRuleMedia(b *testing.B) {
+	hover := style.S().
+		Background(style.Hex("#cbd5e1")).
+		Media(style.Q().ColorScheme(style.ColorSchemeDark), style.S().Background(style.Hex("#334155")))
+	box := &styledBox{author: style.S().Background(style.White).Hover(&hover)}
+	box.Element = internaldom.NewElement(nil, "box", box)
+	ro := render.NewBox(box, box)
+	state := mediaInteraction{
+		interaction: interaction{hover: true},
+		media:       style.MediaContext{ColorScheme: style.ColorSchemeDark},
+	}
+	r := styler.NewResolver(NewStyleSpec(state))
+	b.ReportAllocs()
+	for b.Loop() {
+		ro.MarkDirty(render.DirtyStyle)
+		_ = r.Resolve(ro, nil)
+	}
+}
+
 func TestScrollbarInheritanceAndLayoutProjection(t *testing.T) {
 	parentBox := &styledBox{
 		author: style.S().
@@ -420,5 +439,36 @@ func TestMediaQueriesResolutionAndCascade(t *testing.T) {
 	got := resolver.Resolve(ro, nil)
 	if got.Background != style.Hex("#123456") {
 		t.Fatalf("DefaultView fallback Background = %v, want #123456", got.Background)
+	}
+}
+
+func TestPseudoRuleMediaRules(t *testing.T) {
+	light, dark := style.Hex("#cbd5e1"), style.Hex("#334155")
+	hover := style.S().
+		Background(light).
+		Media(style.Q().ColorScheme(style.ColorSchemeDark), style.S().Background(dark))
+	box := &styledBox{author: style.S().Background(style.White).Hover(&hover)}
+	box.Element = internaldom.NewElement(nil, "box", box)
+	for _, tc := range []struct {
+		name    string
+		scheme  style.ColorScheme
+		hovered bool
+		want    style.Color
+	}{
+		{"light idle", style.ColorSchemeLight, false, style.White},
+		{"light hover", style.ColorSchemeLight, true, light},
+		{"dark idle", style.ColorSchemeDark, false, style.White},
+		{"dark hover", style.ColorSchemeDark, true, dark},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := mediaInteraction{
+				interaction: interaction{hover: tc.hovered},
+				media:       style.MediaContext{ColorScheme: tc.scheme},
+			}
+			got := styler.NewResolver(NewStyleSpec(state)).Resolve(render.NewBox(box, box), nil)
+			if got.Background != tc.want {
+				t.Errorf("Background = %v, want %v", got.Background, tc.want)
+			}
+		})
 	}
 }

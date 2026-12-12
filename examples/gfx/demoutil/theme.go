@@ -8,15 +8,16 @@ var (
 	Black = style.Hex("#000000")
 
 	// Light mode surfaces & ink
-	PageBg    = style.Hex("#f1f5f9")
-	SurfaceBg = style.Hex("#ffffff")
-	SubtleBg  = style.Hex("#f8fafc")
-	ControlBg = style.Hex("#f1f5f9")
-	HoverBg   = style.Hex("#e2e8f0")
-	Ink       = style.Hex("#0f172a")
-	Muted     = style.Hex("#64748b")
-	Line      = style.RGBA(15, 23, 42, 24)
-	Border    = style.Hex("#cbd5e1")
+	PageBg         = style.Hex("#f1f5f9")
+	SurfaceBg      = style.Hex("#ffffff")
+	SubtleBg       = style.Hex("#f8fafc")
+	ControlBg      = style.Hex("#f1f5f9")
+	ControlHoverBg = style.Hex("#cbd5e1")
+	HoverBg        = style.Hex("#e2e8f0")
+	Ink            = style.Hex("#0f172a")
+	Muted          = style.Hex("#64748b")
+	Line           = style.RGBA(15, 23, 42, 24)
+	Border         = style.Hex("#cbd5e1")
 
 	// Dark mode surfaces & ink
 	DarkPageBg    = style.Hex("#0f172a")
@@ -25,7 +26,7 @@ var (
 	DarkPanelBg   = style.Hex("#161d2b")
 	DarkTileBg    = style.Hex("#1e2738")
 	DarkControlBg = style.Hex("#222b3d")
-	DarkHoverBg   = style.Hex("#253047")
+	DarkHoverBg   = style.Hex("#334155")
 	DarkInk       = style.Hex("#f1f5f9")
 	DarkText      = style.Hex("#e2e8f0")
 	DarkMuted     = style.Hex("#94a3b8")
@@ -39,8 +40,9 @@ var (
 	SidebarBorder             = style.Hex("#1e293b")
 	SidebarText               = style.Hex("#94a3b8")
 	SidebarMuted              = style.Hex("#64748b")
-	NavHoverBg                = style.RGBA(255, 255, 255, 16)
-	NavLightHoverBg           = style.RGBA(15, 23, 42, 18)
+	NavHoverBg                = style.RGBA(255, 255, 255, 36)
+	NavLightHoverBg           = style.RGBA(15, 23, 42, 36)
+	NavDarkGlassHoverBg       = style.RGBA(255, 255, 255, 44)
 	NavActiveBg               = style.RGBA(56, 189, 248, 36)
 	NavLightActiveBg          = style.RGBA(2, 132, 199, 34)
 
@@ -88,6 +90,12 @@ var (
 	QuietHoverStyle  = style.S().
 				Background(HoverBg).
 				Media(DarkQuery, style.S().Background(DarkHoverBg))
+	ControlHoverStyle = style.S().
+				Background(ControlHoverBg).
+				Media(DarkQuery, style.S().
+					Background(DarkHoverBg).
+					Color(DarkInk))
+	SkyHoverStyle = style.S().Background(Sky).Border(style.BorderRounded(1, Sky, 6))
 	NavHoverStyle = style.S().Background(NavHoverBg).Color(White)
 
 	PageStyle = style.S().
@@ -240,7 +248,7 @@ var (
 			Color(Ink).
 			Border(style.BorderRounded(1, Line, 6)).
 			FocusVisible(&FocusRing).
-			Hover(&QuietHoverStyle).
+			Hover(&ControlHoverStyle).
 			Media(DarkQuery, style.S().
 				Background(DarkControlBg).
 				Color(DarkText).
@@ -254,7 +262,8 @@ var (
 			Media(DarkQuery, style.S().
 				Background(SkyFill).
 				Color(SkyInk).
-				Border(style.BorderRounded(1, SkyFill, 6)))
+				Border(style.BorderRounded(1, SkyFill, 6)).
+				Hover(&SkyHoverStyle))
 
 	ChipLabelStyle = style.S().
 			FontSize(12).
