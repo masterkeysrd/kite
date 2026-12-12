@@ -22,8 +22,10 @@ var errRendererClosed = errors.New("gfx: renderer closed")
 // hands it work through one FIFO queue, so drivers need no thread safety of
 // their own and an upload queued before a frame is applied before it.
 type Renderer struct {
-	drv  gpu.Driver
-	open func(backend.Window) (gpu.Surface, error)
+	drv        gpu.Driver
+	atlas      *gpu.DeviceAtlas
+	openDevice func(backend.Window) (DeviceSurface, error)
+	open       func(backend.Window) (gpu.Surface, error)
 
 	qmu     sync.Mutex
 	queue   []func()
@@ -62,6 +64,19 @@ func (r *Renderer) Bind(
 	open func(backend.Window) (gpu.Surface, error),
 ) {
 	r.drv, r.open = drv, open
+	r.atlas = gpu.NewDeviceAtlas(2048)
+}
+
+// DeviceSurface is a surface with a private device. Closing it frees both.
+type DeviceSurface interface {
+	gpu.Surface
+	gpu.Driver
+}
+
+// BindDevices opens a separate device and surface for each window on its
+// first drawn frame. All devices still use the backend's one GPU goroutine.
+func (r *Renderer) BindDevices(open func(backend.Window) (DeviceSurface, error)) {
+	r.openDevice = open
 }
 
 // enqueue appends fn to the work queue and wakes the GPU goroutine, starting
@@ -183,6 +198,16 @@ func (r *Renderer) takeUploadErr() error {
 // openChain opens the drawing surface of sc and applies the uploads that
 // waited for it. It runs on the GPU goroutine.
 func (r *Renderer) openChain(sc *Swapchain) (gpu.Surface, error) {
+	if r.openDevice != nil {
+		surf, err := r.openDevice(sc.win)
+		if err != nil {
+			return nil, err
+		}
+		sc.drv = surf
+		r.chains[sc] = struct{}{}
+		return surf, nil
+	}
+	sc.drv = r.drv
 	if r.open == nil {
 		return nil, errors.New("gfx: renderer has no driver")
 	}
@@ -284,6 +309,8 @@ type Swapchain struct {
 	closeErr  error
 
 	// Owned by the GPU goroutine.
+	atlas         *gpu.DeviceAtlas
+	drv           gpu.Driver
 	surf          gpu.Surface
 	sized         bool
 	width, height int
@@ -443,6 +470,13 @@ func (c *Swapchain) Observe(in backend.Inbox) backend.Inbox {
 // renderJob draws one frame on the GPU goroutine and reports it done. A frame
 // of a window that is not shown and ready is dropped, not drawn.
 func (c *Swapchain) renderJob(list *backend.DisplayList, slot int, n uint64) {
+	if c.atlas == nil {
+		c.atlas = c.r.atlas
+		if c.atlas == nil {
+			c.atlas = gpu.NewDeviceAtlas(2048)
+		}
+	}
+	c.atlas.Apply(list)
 	var err error
 	drawn := canDraw(c.state.Load())
 	if drawn {
@@ -474,6 +508,9 @@ func (c *Swapchain) render(list *backend.DisplayList) error {
 			return err
 		}
 		c.sized, c.width, c.height, c.scale = true, w, h, scale
+	}
+	if err := c.atlas.Upload(c.drv); err != nil {
+		return err
 	}
 	return c.surf.Render(list)
 }

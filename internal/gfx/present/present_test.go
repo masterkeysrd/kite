@@ -500,6 +500,88 @@ func (s orderSurface) Render(*backend.DisplayList) error {
 }
 func (s orderSurface) Close() error { s.d.add("close:" + s.name); return nil }
 
+type deviceProbe struct {
+	gputest.Recorder
+	opened       bool
+	uploadCounts []int
+}
+
+func (d *deviceProbe) UploadAtlas(u []backend.TextureUpload) error {
+	if !d.opened {
+		return errors.New("upload before first surface")
+	}
+	return d.Recorder.UploadAtlas(u)
+}
+
+func (d *deviceProbe) Render(l *backend.DisplayList) error {
+	d.uploadCounts = append(d.uploadCounts, len(d.Uploads()))
+	return d.Recorder.Render(l)
+}
+
+func TestRetainedDefinitionsByDevice(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		private bool
+	}{
+		{"shared", false},
+		{"private", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewRenderer()
+			t.Cleanup(func() { _ = r.Close() })
+			devices := []*deviceProbe{{}, {}}
+			opens := 0
+			open := func(backend.Window) (DeviceSurface, error) {
+				d := devices[0]
+				if tc.private {
+					d = devices[opens]
+				}
+				opens++
+				d.opened = true
+				return d, nil
+			}
+			if tc.private {
+				r.BindDevices(open)
+			} else {
+				r.Bind(devices[0], func(w backend.Window) (gpu.Surface, error) { return open(w) })
+			}
+			id := backend.ImageTextureID(7)
+			for range 2 {
+				w := newHidden(r, &sizedWindow{})
+				before := opens
+				s := w.BeginFrame()
+				if s == nil {
+					t.Fatal("missing recording surface")
+				}
+				s.DefineTexture(id, backend.TextureData{
+					Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{127},
+				})
+				if err := w.EndFrame(); err != nil {
+					t.Fatal(err)
+				}
+				w.wait(t)
+				if opens != before {
+					t.Fatal("hidden definition opened a surface")
+				}
+				w.SetShown(true)
+				w.frame(t, 4, 4, 1)
+				w.frame(t, 4, 4, 1)
+			}
+			for i, d := range devices {
+				want := []int{1, 1}
+				if !tc.private && i == 0 {
+					want = []int{1, 1, 1, 1}
+				} else if !tc.private {
+					want = nil
+				}
+				if !slices.Equal(d.uploadCounts, want) {
+					t.Errorf("device %d: uploads at draw = %v, want %v", i, d.uploadCounts, want)
+				}
+			}
+		})
+	}
+}
+
 func TestRendererAppliesQueueInOrderAcrossWindows(t *testing.T) {
 	d := &orderDriver{}
 	r := NewRenderer()

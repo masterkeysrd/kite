@@ -1,6 +1,7 @@
 package gpu
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
@@ -9,6 +10,55 @@ import (
 
 func rect(x, y, w, h float32) geom.Rect {
 	return geom.Rect{Origin: geom.Point{X: x, Y: y}, Size: geom.Size{Width: w, Height: h}}
+}
+
+func TestDeviceAtlasDefinitions(t *testing.T) {
+	id := backend.GlyphTextureID(1, 2, 3)
+	for _, tc := range []struct {
+		name     string
+		separate bool
+	}{
+		{"shared device", false},
+		{"separate devices", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewDeviceAtlas(8)
+			b := a
+			if tc.separate {
+				b = NewDeviceAtlas(8)
+			}
+			list := backend.NewDisplayList()
+			for _, device := range []*DeviceAtlas{a, b} {
+				list.Reset()
+				list.DefineTexture(id, backend.TextureData{
+					Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{42},
+				})
+				device.Apply(list)
+			}
+			list.Reset()
+			list.DefineTexture(id, backend.TextureData{
+				Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{255},
+			})
+			for i, device := range []*DeviceAtlas{a, b} {
+				if _, ok := device.Resolve(id); !ok {
+					t.Fatalf("device %d did not place texture", i)
+				}
+				want := 1
+				if i == 1 && !tc.separate {
+					want = 0
+				}
+				if len(device.uploads) != want {
+					t.Fatalf("device %d: got %d uploads, want %d", i, len(device.uploads), want)
+				}
+				if want != 0 && !slices.Equal(device.uploads[0].Pixels, []byte{42}) {
+					t.Fatal("atlas did not retain its own pixels")
+				}
+				if err := device.Upload(NopDriver{}); err != nil || len(device.uploads) != 0 {
+					t.Fatalf("upload: %v, %d outstanding", err, len(device.uploads))
+				}
+			}
+		})
+	}
 }
 
 func TestAtlasPacking(t *testing.T) {

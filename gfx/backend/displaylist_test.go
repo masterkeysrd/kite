@@ -535,6 +535,74 @@ func drawLayers(list *DisplayList) {
 	}
 }
 
+func TestDisplayListTextureDefinitions(t *testing.T) {
+	l := NewDisplayList()
+	glyph, image := GlyphTextureID(17, 0, 0), ImageTextureID(17)
+	cases := []struct {
+		id   TextureID
+		data TextureData
+	}{
+		{glyph, TextureData{FormatR8, 2, 1, []byte{1, 2}}},
+		{image, TextureData{FormatRGBA8, 1, 1, []byte{3, 4, 5, 6}}},
+	}
+	for _, tc := range cases {
+		data := tc.data
+		data.Pixels = slices.Clone(data.Pixels)
+		l.Clip(geom.Rect{}, CornerRadii{}).DefineTexture(tc.id, data)
+		clear(data.Pixels)
+	}
+	n := 0
+	for id, data := range l.Defines() {
+		if n >= len(cases) {
+			t.Fatal("unexpected extra definition")
+		}
+		want := cases[n]
+		if id != want.id || data.Width != want.data.Width || data.Height != want.data.Height ||
+			data.Format != want.data.Format || !slices.Equal(data.Pixels, want.data.Pixels) {
+			t.Errorf("definition %d = %v %v, want %v", n, id, data, want)
+		}
+		n++
+	}
+	if n != len(cases) || glyph == image {
+		t.Fatalf("got %d definitions, distinct IDs = %v", n, glyph != image)
+	}
+	l.Reset()
+	for range l.Defines() {
+		t.Fatal("definition survived reset")
+	}
+	if allocs := testing.AllocsPerRun(10, func() {
+		l.Reset()
+		for _, tc := range cases {
+			l.DefineTexture(tc.id, tc.data)
+		}
+	}); allocs != 0 {
+		t.Errorf("pooled definitions allocated %v times", allocs)
+	}
+}
+
+func BenchmarkDisplayListTextDefinitions(b *testing.B) {
+	list := NewDisplayList()
+	glyphs := make([]Glyph, 96)
+	bitmap := TextureData{Format: FormatR8, Width: 8, Height: 16, Pixels: make([]byte, 128)}
+	for i := range glyphs {
+		glyphs[i] = Glyph{Bounds: rect(float32(i*8), 0, 8, 16)}
+	}
+	record := func() {
+		list.Reset()
+		for i := range glyphs {
+			list.DefineTexture(GlyphTextureID(1, uint32(i), 0), bitmap)
+		}
+		for range 80 {
+			list.DrawGlyphs(glyphs...)
+		}
+	}
+	record()
+	b.ReportAllocs()
+	for b.Loop() {
+		record()
+	}
+}
+
 func BenchmarkDisplayList1000Primitives(b *testing.B) {
 	list := NewDisplayList()
 	drawFrame(list)

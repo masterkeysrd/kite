@@ -10,32 +10,16 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-type AtlasKey struct {
-	Namespace       uint8
-	OwnerID         uint64
-	ItemID, Variant uint32
-}
+// AtlasKey identifies one rasterized glyph or image.
+type AtlasKey = backend.TextureID
 
-const (
-	glyphNamespace uint8 = iota
-	imageNamespace
-)
-
+// GlyphAtlasKey identifies a glyph at a particular raster size and phase.
 func GlyphAtlasKey(fontID uint64, glyphID, scaleBits uint32) AtlasKey {
-	return AtlasKey{
-		Namespace: glyphNamespace,
-		OwnerID:   fontID,
-		ItemID:    glyphID,
-		Variant:   scaleBits,
-	}
+	return backend.GlyphTextureID(fontID, glyphID, scaleBits)
 }
 
-func ImageAtlasKey(imageID uint64) AtlasKey {
-	return AtlasKey{
-		Namespace: imageNamespace,
-		OwnerID:   imageID,
-	}
-}
+// ImageAtlasKey identifies an immutable source image.
+func ImageAtlasKey(imageID uint64) AtlasKey { return backend.ImageTextureID(imageID) }
 
 type atlasPage struct {
 	format                     backend.TextureFormat
@@ -75,24 +59,69 @@ func (p *atlasPage) place(size, width, height int) (geom.CellPoint, bool) {
 // pixels another window drained but has not uploaded yet.
 type Atlas struct {
 	// flushMu serializes Flush; lock order: flushMu, then mu.
-	flushMu       sync.Mutex
-	mu            sync.Mutex
-	maxPageSize   int
-	regions       map[AtlasKey]backend.TextureRegion
+	flushMu sync.Mutex
+	mu      sync.Mutex
+	atlasStorage
 	glyphBearings map[AtlasKey]geom.Point
-	pages         []atlasPage
-	uploads       []backend.TextureUpload
+}
+
+type atlasStorage struct {
+	maxPageSize int
+	regions     map[backend.TextureID]backend.TextureRegion
+	pages       []atlasPage
+	uploads     []backend.TextureUpload
+}
+
+func newStorage(size int) atlasStorage {
+	if size <= 0 {
+		size = 1024
+	}
+	return atlasStorage{
+		maxPageSize: min(size, math.MaxUint16),
+		regions:     make(map[backend.TextureID]backend.TextureRegion),
+	}
+}
+
+// DeviceAtlas owns the placement of immutable textures on one device.
+// Only the backend's GPU goroutine may use it.
+type DeviceAtlas struct{ atlasStorage }
+
+// NewDeviceAtlas creates empty texture pages with the given maximum side.
+func NewDeviceAtlas(size int) *DeviceAtlas {
+	return &DeviceAtlas{newStorage(size)}
+}
+
+// Apply places new definitions, retaining their pixels until Upload succeeds.
+func (a *DeviceAtlas) Apply(list *backend.DisplayList) {
+	for id, t := range list.Defines() {
+		_, _ = a.insert(id, t.Format, t.Width, t.Height, t.Pixels)
+	}
+}
+
+// Resolve returns the placement of a previously defined texture.
+func (a *DeviceAtlas) Resolve(id backend.TextureID) (backend.TextureRegion, bool) {
+	return a.lookup(id)
+}
+
+// Upload writes outstanding definitions after the device has opened a surface.
+// On failure the pixels remain available for the next drawn frame.
+func (a *DeviceAtlas) Upload(drv Driver) error {
+	if len(a.uploads) == 0 {
+		return nil
+	}
+	if err := drv.UploadAtlas(a.uploads); err != nil {
+		return err
+	}
+	clear(a.uploads)
+	a.uploads = a.uploads[:0]
+	return nil
 }
 
 // NewAtlas returns an atlas whose pages are at most maxPageSize texels on a
 // side (1024 when maxPageSize <= 0). No single item may exceed that size.
 func NewAtlas(maxPageSize int) *Atlas {
-	if maxPageSize <= 0 {
-		maxPageSize = 1024
-	}
 	return &Atlas{
-		maxPageSize:   min(maxPageSize, math.MaxUint16),
-		regions:       make(map[AtlasKey]backend.TextureRegion),
+		atlasStorage:  newStorage(maxPageSize),
 		glyphBearings: make(map[AtlasKey]geom.Point),
 	}
 }
@@ -102,7 +131,7 @@ func (a *Atlas) Lookup(key AtlasKey) (backend.TextureRegion, bool) {
 	return a.lookup(key)
 }
 
-func (a *Atlas) lookup(key AtlasKey) (backend.TextureRegion, bool) {
+func (a *atlasStorage) lookup(key backend.TextureID) (backend.TextureRegion, bool) {
 	r, ok := a.regions[key]
 	return r, ok
 }
@@ -150,7 +179,12 @@ func (a *Atlas) Insert(key AtlasKey, format backend.TextureFormat, width, height
 	return a.insert(key, format, width, height, pixels)
 }
 
-func (a *Atlas) insert(key AtlasKey, format backend.TextureFormat, width, height int, pixels []byte) (backend.TextureRegion, error) {
+func (a *atlasStorage) insert(
+	key backend.TextureID,
+	format backend.TextureFormat,
+	width, height int,
+	pixels []byte,
+) (backend.TextureRegion, error) {
 	if r, ok := a.lookup(key); ok {
 		return r, nil
 	}
@@ -217,7 +251,9 @@ func (a *Atlas) insert(key AtlasKey, format backend.TextureFormat, width, height
 
 // place finds room for a width×height item in a page of format, opening a
 // new page when none fits. It returns the page index and its size.
-func (a *Atlas) place(format backend.TextureFormat, width, height int) (uint16, int, geom.CellPoint, error) {
+func (a *atlasStorage) place(
+	format backend.TextureFormat, width, height int,
+) (uint16, int, geom.CellPoint, error) {
 	size := min(minAtlasPageSize, a.maxPageSize)
 	for i := range a.pages {
 		p := &a.pages[i]

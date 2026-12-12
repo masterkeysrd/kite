@@ -70,6 +70,11 @@ type Surface interface {
 	// clip, empty when nothing can show. Callers cull against it instead of
 	// intersecting clips themselves.
 	Bounds() geom.Rect
+	// DefineTexture provides the immutable pixels for id. Each window defines
+	// each texture before its first draw using it, even if another window
+	// already defined it. Pixels are borrowed only for this call. Definitions
+	// are frame-wide and are not affected by clipping or layer visibility.
+	DefineTexture(id TextureID, t TextureData)
 	// DrawRect draws a rectangle.
 	DrawRect(Rect)
 	// DrawShadow draws a blurred drop shadow.

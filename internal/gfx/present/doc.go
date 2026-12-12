@@ -15,6 +15,13 @@
 // together with the first surface. A render or upload error is returned once by
 // the next EndFrame of the window.
 //
+// Frame-local texture definitions are applied even when the window cannot
+// draw. Placement belongs to the device: windows bound to a shared driver
+// share one atlas; separately bound devices each get their own. Only the
+// not-yet-uploaded pixels are retained. The next drawn frame on that device
+// opens its surface, uploads those pixels and then renders. There is no
+// eviction yet and no full CPU copy of atlas pages.
+//
 // A window takes a frame only while it is shown. A swapchain starts hidden;
 // Observe wraps the platform window's inbox so each backend.RawVisibilityEvent
 // calls SetShown. A window that also cannot take a buffer (a Wayland surface

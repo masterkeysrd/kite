@@ -4,6 +4,9 @@
 // hardware drivers (Metal, Vulkan, Direct3D 11, WebGL2 under this directory)
 // implement to draw a [backend.DisplayList].
 //
+// [DeviceAtlas] holds one device's texture placements and copies outstanding
+// definitions until their first successful upload. Placements never move.
+//
 // The frame format itself, the [backend.Surface] interface and its standard
 // recording implementation [backend.DisplayList], is public in gfx/backend.
 // Drivers and the batcher read a list back with [backend.DisplayList.Items].

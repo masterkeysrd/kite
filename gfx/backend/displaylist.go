@@ -78,6 +78,8 @@ type layerNode struct {
 // one run: the items whose layer chain contains it. Sub-surfaces are pooled by
 // the list and valid until [DisplayList.Reset].
 type DisplayList struct {
+	defines  []textureDefine
+	pixels   []byte
 	items    []item
 	rects    []Rect
 	shadows  []Shadow
@@ -101,6 +103,8 @@ func NewDisplayList() *DisplayList { return &DisplayList{scale: 1} }
 // Reset discards the recorded items while keeping the allocated storage, the
 // viewport and the scale factor.
 func (l *DisplayList) Reset() {
+	l.defines = l.defines[:0]
+	l.pixels = l.pixels[:0]
 	l.items = l.items[:0]
 	l.rects = l.rects[:0]
 	l.shadows = l.shadows[:0]
@@ -111,6 +115,41 @@ func (l *DisplayList) Reset() {
 	l.layers = l.layers[:0]
 	l.open = l.open[:0]
 	l.subUsed = 0
+}
+
+type textureDefine struct {
+	id            TextureID
+	format        TextureFormat
+	width, height int
+	start, end    int
+}
+
+// DefineTexture copies a definition into the frame's pooled pixel storage.
+func (l *DisplayList) DefineTexture(id TextureID, t TextureData) {
+	bpp := t.Format.BytesPerPixel()
+	n := len(t.Pixels)
+	if bpp == 0 || t.Width <= 0 || t.Height <= 0 || n%bpp != 0 ||
+		n/bpp%t.Width != 0 || n/bpp/t.Width != t.Height {
+		return
+	}
+	start := len(l.pixels)
+	l.pixels = append(l.pixels, t.Pixels...)
+	l.defines = append(l.defines, textureDefine{id, t.Format, t.Width, t.Height, start, len(l.pixels)})
+}
+
+func (s *subSurface) DefineTexture(id TextureID, t TextureData) { s.list.DefineTexture(id, t) }
+
+// Defines yields the frame's texture definitions in recording order. Pixels
+// borrow the list's storage until Reset and must not be modified.
+func (l *DisplayList) Defines() iter.Seq2[TextureID, TextureData] {
+	return func(yield func(TextureID, TextureData) bool) {
+		for _, d := range l.defines {
+			pixels := l.pixels[d.start:d.end:d.end]
+			if !yield(d.id, TextureData{d.format, d.width, d.height, pixels}) {
+				return
+			}
+		}
+	}
 }
 
 // SetViewport sets the drawable size in logical points and the factor that

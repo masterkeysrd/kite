@@ -2,7 +2,6 @@ package paint
 
 import (
 	"image"
-	"image/draw"
 	"math"
 	"slices"
 	"time"
@@ -1064,15 +1063,12 @@ func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii back
 	key := gpu.ImageAtlasKey(id)
 	region, ok := p.Atlas.Lookup(key)
 	if !ok {
-		b := src.Bounds()
-		if b.Empty() || b.Dx() > atlasPageSize || b.Dy() > atlasPageSize {
+		data := rasterImage(src).data
+		if data.Width == 0 {
 			return
 		}
-
-		dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-		draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
 		var err error
-		region, err = p.Atlas.Insert(key, backend.FormatRGBA8, b.Dx(), b.Dy(), dst.Pix)
+		region, err = p.Atlas.Insert(key, data.Format, data.Width, data.Height, data.Pixels)
 		if err != nil {
 			return
 		}
@@ -1141,20 +1137,11 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed) {
 		)
 		region, bearing, ok := p.Atlas.LookupGlyph(key)
 		if !ok {
-			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, c.FontSize, float32(phase)*0.25)
-			bearing = geom.Point{X: bmp.BearingX, Y: bmp.BearingY}
-			format := backend.FormatR8
-			if bmp.IsColor {
-				format = backend.FormatRGBA8
-			}
-			w, h := 0, 0
-			var pixels []byte
-			if visible && bmp.Width > 0 && bmp.Height > 0 {
-				w, h = bmp.Width, bmp.Height
-				pixels = bmp.Pixels
-			}
+			r := rasterGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, c.FontSize, float32(phase)*0.25)
+			bearing = r.bearing
+			d := r.data
 			var err error
-			region, err = p.Atlas.InsertGlyph(key, format, w, h, bearing, pixels)
+			region, err = p.Atlas.InsertGlyph(key, d.Format, d.Width, d.Height, bearing, d.Pixels)
 			if err != nil {
 				complete = false
 				continue
