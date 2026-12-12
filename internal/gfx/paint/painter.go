@@ -46,6 +46,9 @@ type Painter struct {
 	selection            []SelectionRect
 	selectionDrawn       []bool
 	outlines             []pendingOutline
+	tableBorders         []tableBorder
+	borderScopes         []borderScope
+	borderScope          int
 	cleanups             []boxCleanup
 	surf                 backend.Surface
 	sceneTransparency    float32
@@ -255,6 +258,47 @@ func (p *Painter) pruneAnimations(tree *render.RenderView) {
 			delete(p.animEpochs, ro)
 		}
 	}
+}
+
+type tableBorder struct {
+	quad  backend.Rect
+	scope int
+}
+
+type borderScope struct {
+	parent int
+	surf   backend.Surface
+	layer  backend.LayerOptions
+	clip   geom.Rect
+	radii  backend.CornerRadii
+}
+
+func (p *Painter) pushBorderScope(s borderScope) {
+	s.parent = p.borderScope
+	p.borderScopes = append(p.borderScopes, s)
+	p.borderScope = len(p.borderScopes)
+}
+
+func (p *Painter) borderSurface(id int) backend.Surface {
+	s := &p.borderScopes[id-1]
+	if s.surf == nil {
+		parent := p.borderSurface(s.parent)
+		if s.layer != (backend.LayerOptions{}) {
+			s.surf = parent.Layer(s.layer)
+		} else {
+			s.surf = parent.Clip(s.clip, s.radii)
+		}
+	}
+	return s.surf
+}
+
+func (p *Painter) flushTableBorders(first, scopes int) {
+	for _, border := range p.tableBorders[first:] {
+		p.drawQuadOn(p.borderSurface(border.scope), border.quad)
+	}
+	p.tableBorders = p.tableBorders[:first]
+	clear(p.borderScopes[scopes:])
+	p.borderScopes = p.borderScopes[:scopes]
 }
 
 // pendingOutline is an outline waiting for the rest of its root to paint.
@@ -596,13 +640,27 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, painted render.Obje
 		return
 	}
 
-	var hasCleanup, skipChildren bool
+	var hasCleanup, skipChildren, collapsedTable bool
 	var inline layerScope
+	parentScope := p.borderScope
+	first, scopes := len(p.tableBorders), len(p.borderScopes)
 	if ro != nil && !f.IsLineBox {
 		if c, ok := ro.Computed().(*style.Computed); ok {
+			switch c.Display {
+			case style.DisplayTable:
+				collapsedTable = c.BorderCollapse == style.BorderCollapse
+				p.borderScope = 0
+			case style.DisplayTableHeaderGroup, style.DisplayTableRowGroup,
+				style.DisplayTableFooterGroup, style.DisplayTableRow, style.DisplayTableCell:
+			default:
+				p.borderScope = 0
+			}
 			inline = p.openInlineLayer(ro.Parent(), painted)
 			painted = ro
 			o, hasCleanup, skipChildren = p.box(f, o, c, ro)
+			if c.Display == style.DisplayTableCell {
+				p.borderScope = 0
+			}
 		}
 	}
 
@@ -619,6 +677,10 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, painted render.Obje
 			)
 		}
 	}
+	if collapsedTable {
+		p.flushTableBorders(first, scopes)
+	}
+	p.borderScope = parentScope
 	if hasCleanup {
 		idx := len(p.cleanups) - 1
 		p.finishBox(&p.cleanups[idx])
@@ -641,8 +703,15 @@ func (p *Painter) openInlineLayer(node, painted render.Object) layerScope {
 	if opacity >= 1 {
 		return layerScope{}
 	}
+	return p.beginLayer(backend.LayerOptions{Transparency: 1 - opacity})
+}
+
+func (p *Painter) beginLayer(opts backend.LayerOptions) layerScope {
 	scope := layerScope{open: true, prev: p.surf, mark: len(p.outlines)}
-	p.surf = p.surf.Layer(backend.LayerOptions{Transparency: 1 - opacity})
+	p.surf = p.surf.Layer(opts)
+	if p.borderScope != 0 {
+		p.pushBorderScope(borderScope{layer: opts})
+	}
 	return scope
 }
 
@@ -678,12 +747,10 @@ func (p *Painter) openLayer(c *style.Computed) layerScope {
 	if transparency <= 0 && mode == style.BlendNormal {
 		return layerScope{}
 	}
-	scope := layerScope{open: true, prev: p.surf, mark: len(p.outlines)}
-	p.surf = p.surf.Layer(backend.LayerOptions{
+	return p.beginLayer(backend.LayerOptions{
 		Transparency: transparency,
 		Blend:        backend.BlendMode(mode),
 	})
-	return scope
 }
 
 func (p *Painter) closeLayer(l layerScope) {
@@ -789,6 +856,9 @@ func (p *Painter) box(
 		})
 	}
 	layer := p.openLayer(c)
+	if c.Display == style.DisplayTable && c.BorderCollapse == style.BorderCollapse {
+		p.pushBorderScope(borderScope{surf: p.surf})
+	}
 
 	s := c.BoxShadow
 	if !s.Color.IsTransparent() &&
@@ -859,8 +929,18 @@ func (p *Painter) box(
 			}
 			q.Background = backend.Color{}
 		}
-		if q.Background.A > 0 || q.BorderWidths != (backend.BorderWidths{}) {
-			if f.SuppressedBorders == 0 || activeClip.Overlaps(q.Bounds) {
+		if f.SuppressedBorders == 0 || activeClip.Overlaps(q.Bounds) {
+			if p.borderScope != 0 && q.BorderWidths != (backend.BorderWidths{}) {
+				stroke := q
+				stroke.Background = backend.Color{}
+				if c.Display == style.DisplayTable {
+					stroke.Bounds = bounds
+				}
+				p.tableBorders = append(p.tableBorders, tableBorder{stroke, p.borderScope})
+				q.BorderWidths = backend.BorderWidths{}
+				q.BorderColor = backend.Color{}
+			}
+			if q.Background.A > 0 || q.BorderWidths != (backend.BorderWidths{}) {
 				p.drawQuad(q)
 			}
 		}
@@ -986,7 +1066,11 @@ func (p *Painter) box(
 
 	inner := insetRadii(radii, style.EdgesTRBL(t, r, bt, l))
 	unclip := p.surf
-	p.surf = unclip.Clip(snapRect(clip, p.Scene.ScaleFactor()), inner)
+	clip = snapRect(clip, p.Scene.ScaleFactor())
+	p.surf = unclip.Clip(clip, inner)
+	if p.borderScope != 0 && c.Display != style.DisplayTableCell {
+		p.pushBorderScope(borderScope{clip: clip, radii: inner})
+	}
 	o.X -= x
 	o.Y -= y
 

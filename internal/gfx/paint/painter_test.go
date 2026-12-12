@@ -469,6 +469,94 @@ func TestGroupedCellBackground(t *testing.T) {
 	}
 }
 
+func groupedTable(mode style.BorderCollapseMode, clip style.BackgroundClip) paintBox {
+	part := func(display style.Display, size geom.Size) paintBox {
+		c := style.S().Display(display).BorderCollapse(mode).Background(style.White).
+			Border(style.BorderAll(1, style.Black)).Apply(style.DefaultStyle())
+		return paintBox{style: c, size: size}
+	}
+	table := part(style.DisplayTable, sized(600, 384))
+	group := part(style.DisplayTableRowGroup, table.size)
+	for r := range 12 {
+		row := part(style.DisplayTableRow, sized(600, 32))
+		row.at.Y = float32(r * 32)
+		for col := range 6 {
+			cell := part(style.DisplayTableCell, sized(100, 32))
+			cell.at.X = float32(col * 100)
+			cell.style.BackgroundClip = clip
+			cell.style.Padding = style.EdgesTRBL(3, 3, 3, 3)
+			row.children = append(row.children, cell)
+		}
+		group.children = append(group.children, row)
+	}
+	table.children = []paintBox{group}
+	return table
+}
+
+func TestPainterTablePasses(t *testing.T) {
+	for _, tc := range []struct {
+		clip style.BackgroundClip
+		want geom.Rect
+	}{
+		{style.BackgroundClipBorderBox, rect(0, 0, 100, 32)},
+		{style.BackgroundClipPaddingBox, rect(1, 1, 98, 30)},
+		{style.BackgroundClipContentBox, rect(4, 4, 92, 24)},
+	} {
+		t.Run(tc.clip.String(), func(t *testing.T) {
+			table := groupedTable(style.BorderCollapse, tc.clip)
+			table.children[0].children[0].style.Opacity = 0.5
+			p := New(text.NewFontRegistry())
+			root := paintBox{style: style.DefaultStyle(), size: table.size}
+			qs := paintTree(t, p, table.size, root, table).Rects
+			const parts = 2 + 12*(1+6)
+			if len(qs) != 2*parts {
+				t.Fatalf("got %d quads, want %d fills and %d borders", len(qs), parts, parts)
+			}
+			if qs[3].Bounds != tc.want {
+				t.Errorf("first cell fill = %v, want %v", qs[3].Bounds, tc.want)
+			}
+			for i, fill := range qs[:parts] {
+				stroke := qs[parts+i]
+				filled := fill.Background == color(style.White) &&
+					fill.BorderWidths == (backend.BorderWidths{})
+				bordered := stroke.Background.A == 0 &&
+					stroke.BorderWidths == backend.UniformBorder(1)
+				if !filled || !bordered {
+					t.Fatalf("part %d: fill %+v, border %+v", i, fill, stroke)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkPainter_GroupedTable(b *testing.B) {
+	for _, tc := range []struct {
+		name string
+		mode style.BorderCollapseMode
+	}{
+		{"collapse", style.BorderCollapse},
+		{"separate", style.BorderSeparate},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			doc := internaldom.NewDocument()
+			table := groupedTable(tc.mode, style.BackgroundClipBorderBox)
+			frag := table.fragment(doc)
+			view := render.NewRenderView()
+			view.SetViewportSize(table.size)
+			view.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
+				Node: view, Size: frag.Size,
+				Children: []layout.FragmentLink{emptyRootLink(doc), {Fragment: frag}},
+			})
+			p := New(text.NewFontRegistry())
+			p.Scene.SetViewport(table.size, 1)
+			b.ReportAllocs()
+			for b.Loop() {
+				paintFrame(p, view)
+			}
+		})
+	}
+}
+
 func BenchmarkPainter_CollapsedTable(b *testing.B) {
 	doc := internaldom.NewDocument()
 	fonts := text.NewFontRegistry()

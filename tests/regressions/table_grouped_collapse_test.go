@@ -2,8 +2,10 @@
 package regressions
 
 import (
+	"math"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
 	g "github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	gs "github.com/masterkeysrd/kite/gfx/style"
@@ -92,6 +94,142 @@ func TestGroupedCollapseTerm(t *testing.T) {
 				t.Errorf("footer side: %q, want %q", got, tc.vertical)
 			}
 		})
+	}
+}
+
+func TestHeaderJunctionPaintOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		border gs.Border
+	}{
+		{"single", gs.BorderAll(1, gs.Black)},
+		{"rounded", gs.BorderRounded(1, gs.Black, 5)},
+		{"double-width", gs.BorderAll(2, gs.Black)},
+	} {
+		for _, grid := range []struct {
+			name string
+			mode gs.BorderCollapseMode
+			span int
+		}{
+			{"collapse", gs.BorderCollapse, 1},
+			{"collapse-span", gs.BorderCollapse, 2},
+			{"separate", gs.BorderSeparate, 1},
+			{"separate-span", gs.BorderSeparate, 2},
+		} {
+			t.Run(tc.name+"/"+grid.name, func(t *testing.T) {
+				checkHeaderJunctions(t, tc.border, grid.mode, grid.span)
+			})
+		}
+	}
+}
+
+func checkHeaderJunctions(t *testing.T, border gs.Border, mode gs.BorderCollapseMode, span int) {
+	t.Helper()
+	env := gfxtest.New(t, 300, 160)
+	table := gs.S().Width(gs.Pct(100)).Border(border).BorderCollapse(mode)
+	cell := gs.S().Padding(8).Border(border)
+	head := cell.Background(gs.RGB(210, 30, 40))
+	a, b := g.TH(head, "A").SetRowSpan(span), g.TH(head, "B")
+	bottom := g.TD(cell, "D").SetColSpan(3 - span)
+	env.Mount(g.Table(table, g.THead(
+		g.TR(a, b, g.TH(head, "C")),
+		g.TR(bottom, g.TD(cell, "E")),
+	)))
+	env.Flush()
+	qs := env.LastScene().Rects
+	lastFill, firstStroke, fills := -1, len(qs), 0
+	for i, q := range qs {
+		if q.Background == backend.RGBA8(210, 30, 40, 255) {
+			lastFill = i
+			fills++
+		}
+		if q.BorderWidths != (backend.BorderWidths{}) {
+			firstStroke = min(firstStroke, i)
+		}
+	}
+	if fills != 3 || firstStroke == len(qs) {
+		t.Fatalf("header fills=%d first stroke=%d of %d", fills, firstStroke, len(qs))
+	}
+	if mode == gs.BorderSeparate {
+		if firstStroke >= lastFill || qs[lastFill].CornerRadii.TopRight != border.Radius.TopRight {
+			t.Error("separate borders must retain box order and corner radii")
+		}
+		return
+	}
+	if firstStroke <= lastFill {
+		t.Errorf("first border at %d must follow last header fill at %d", firstStroke, lastFill)
+	}
+	w := border.Widths.Top
+	for _, el := range []*g.TableCellElement{a, b} {
+		x, y, width, _ := gfxBounds(t, env, el)
+		edge := float32(math.Round(float64(x + width)))
+		for _, dx := range []float32{-1.25, -0.75, -0.25, 0.25} {
+			for _, dy := range []float32{0.25, 0.75} {
+				px, py := edge+dx*w, y+dy*w
+				var got backend.Color
+				for i, q := range qs {
+					bg, stroke := countQuadsCoveringPoint(qs[i:i+1], px, py)
+					if bg != 0 {
+						got = q.Background
+					}
+					if stroke != 0 {
+						got = q.BorderColor
+					}
+				}
+				if got != backend.RGBA8(0, 0, 0, 255) {
+					t.Errorf("junction (%g,%g) = %v, want black", px, py, got)
+				}
+			}
+		}
+	}
+}
+
+func TestCollapsedOuterCorners(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		table, head, body float32
+	}{
+		{"cells win top", 2, 2, 1},
+		{"equal", 1, 1, 1},
+		{"cells win", 1, 2, 2},
+		{"table wins", 2, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkOuterCorners(t, tc.table, tc.head, tc.body)
+		})
+	}
+}
+
+func checkOuterCorners(t *testing.T, table, head, body float32) {
+	env := gfxtest.New(t, 300, 160)
+	line := gs.RGBA(15, 23, 42, 64)
+	cell := gs.S().Padding(8)
+	th := cell.Border(gs.BorderAll(head, line)).Background(gs.RGB(210, 30, 40))
+	td := cell.Border(gs.BorderAll(body, line))
+	tbl := g.Table(
+		g.THead(g.TR(g.TH(th, "A"), g.TH(th, "B"))),
+		g.TBody(g.TR(g.TD(td, "C"), g.TD(td, "D"))),
+	).Style(gs.S().Width(gs.Pct(100)).Border(gs.BorderAll(table, line)).
+		BorderCollapse(gs.BorderCollapse))
+	env.Mount(tbl)
+	env.Flush()
+	x, y, w, h := gfxBounds(t, env, tbl)
+	snap := func(v float32) float32 { return float32(math.Round(float64(v))) }
+	left, top, right, bottom := snap(x), snap(y), snap(x+w), snap(y+h)
+	qs := env.LastScene().Rects[1:]
+	in := min(table, head, body) / 4
+	for _, p := range []struct {
+		name string
+		x, y float32
+	}{
+		{"top left", left + in, top + in},
+		{"top right", right - in, top + in},
+		{"bottom left", left + in, bottom - in},
+		{"bottom right", right - in, bottom - in},
+	} {
+		if _, hits := countQuadsCoveringPoint(qs, p.x, p.y); hits != 1 {
+			t.Errorf("%s corner (%g,%g): strokes=%d, want 1", p.name, p.x, p.y, hits)
+		}
 	}
 }
 
