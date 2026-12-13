@@ -111,8 +111,10 @@ func (w *mockPlatformWindow) BeginFrame() backend.Surface {
 	return w.list
 }
 func (w *mockPlatformWindow) EndFrame() error {
-	n := w.frames.Add(1)
-	w.emit(&backend.RawFrameEvent{Done: uint64(n)})
+	w.frames.Add(1)
+	if w.Visible() {
+		w.emit(&backend.RawBeginFrameEvent{})
+	}
 	return nil
 }
 func (w *mockPlatformWindow) Close() {
@@ -145,6 +147,7 @@ func (w *mockPlatformWindow) Show() {
 	w.mu.Unlock()
 	if changed {
 		w.emit(&backend.RawVisibilityEvent{Visible: true})
+		w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 	}
 	w.Wake()
 }
@@ -252,6 +255,7 @@ func (a *mockPlatformApp) CreateWindow(
 	a.mu.Lock()
 	a.windows = append(a.windows, w)
 	a.mu.Unlock()
+	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 	return w, nil
 }
 

@@ -6,15 +6,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
-
-const waitLimit = 5 * time.Second
 
 // sizedWindow reports a window size and counts how often it was asked.
 type sizedWindow struct {
@@ -32,30 +29,45 @@ func (w *sizedWindow) SetContentSize(width, _ float32)  { w.contentW = width }
 func (w *sizedWindow) SetSizeLimits(_, _, _, _ float32) {}
 func (w *sizedWindow) SetResizable(bool)                {}
 
+type fakeTicks struct{ paused bool }
+
+func (t *fakeTicks) Pause()  { t.paused = true }
+func (t *fakeTicks) Resume() { t.paused = false }
+
+type testChange struct {
+	w    *Swapchain
+	kind Change
+}
+
+func (c testChange) Apply() { c.w.Changed(c.kind) }
+
 type wrappedWindow struct {
 	*sizedWindow
 	*Swapchain
+	tokens  atomic.Uint64
 	done    chan uint64
 	exposes atomic.Int32
 }
 
 func newHidden(r *Renderer, pw *sizedWindow) *wrappedWindow {
 	w := &wrappedWindow{sizedWindow: pw, Swapchain: r.NewSwapchain(), done: make(chan uint64, 64)}
+	w.ticks = &fakeTicks{}
 	w.Attach(w, func(raw backend.RawEvent) {
-		switch ev := raw.(type) {
-		case *backend.RawFrameEvent:
-			w.done <- ev.Done
-		case *backend.RawExposeEvent:
-			w.exposes.Add(1)
+		if ev, ok := raw.(*backend.RawBeginFrameEvent); ok {
+			if ev.Repaint {
+				w.exposes.Add(1)
+			}
+			w.done <- w.tokens.Add(1)
 		}
 	})
+	<-w.done
+	w.exposes.Store(0)
 	return w
 }
 
 func newWrapped(r *Renderer, pw *sizedWindow) *wrappedWindow {
 	w := newHidden(r, pw)
-	w.SetShown(true)
-	w.exposes.Store(0)
+	w.Request(Show, testChange{w.Swapchain, Show})
 	return w
 }
 
@@ -85,11 +97,13 @@ func (w *wrappedWindow) begin(t *testing.T, width, height, scale float32) bool {
 
 func (w *wrappedWindow) wait(t *testing.T) uint64 {
 	t.Helper()
+	w.Tick()
+	w.settle(t)
 	select {
 	case n := <-w.done:
 		return n
-	case <-time.After(waitLimit):
-		t.Fatal("timed out waiting for a frame to finish")
+	default:
+		t.Fatal("missing token after tick and presentation")
 		return 0
 	}
 }
@@ -107,6 +121,12 @@ type gateSurface struct {
 	gate    chan struct{}
 	err     error
 	renders atomic.Int32
+	closes  atomic.Int32
+}
+
+func (s *gateSurface) Close() error {
+	s.closes.Add(1)
+	return s.Surface.Close()
 }
 
 func newGateSurface() *gateSurface {
@@ -234,18 +254,19 @@ func TestSwapchainFrameSizeComesFromTheHost(t *testing.T) {
 	}
 }
 
-func TestSwapchainNumbersFramesAndReportsDone(t *testing.T) {
+func TestSwapchainOneTokenPerPresentedFrameAndTick(t *testing.T) {
 	tests := []struct {
 		name     string
 		frames   int
 		wantDone []uint64
 	}{
-		{"one drawn frame", 1, []uint64{1}},
-		{"three drawn frames", 3, []uint64{1, 2, 3}},
+		{"one drawn frame", 1, []uint64{2}},
+		{"three drawn frames", 3, []uint64{2, 3, 4}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			w := newWrapped(newTestRenderer(new(gputest.Recorder)), &sizedWindow{})
+			rec := new(gputest.Recorder)
+			w := newWrapped(newTestRenderer(rec), &sizedWindow{})
 			var done []uint64
 			for range tc.frames {
 				if !w.begin(t, 10, 10, 1) {
@@ -255,6 +276,9 @@ func TestSwapchainNumbersFramesAndReportsDone(t *testing.T) {
 					t.Fatal(err)
 				}
 				done = append(done, w.wait(t))
+			}
+			if rec.FrameCount() != tc.frames {
+				t.Fatalf("frames drawn = %d, want %d", rec.FrameCount(), tc.frames)
 			}
 			if !slices.Equal(done, tc.wantDone) {
 				t.Fatalf("done = %v, want %v", done, tc.wantDone)
@@ -270,7 +294,7 @@ func TestSwapchainEndFrameWithoutBeginFrame(t *testing.T) {
 	}
 }
 
-func TestSwapchainOneFrameInTheRendererOneBeingRecorded(t *testing.T) {
+func TestSwapchainRejectsRecordingDuringDrawing(t *testing.T) {
 	s := newGateSurface()
 	w := newWrapped(newGateRenderer(s), &sizedWindow{})
 
@@ -279,25 +303,20 @@ func TestSwapchainOneFrameInTheRendererOneBeingRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-s.entered
-	w.begin(t, 10, 10, 1)
-	if err := w.EndFrame(); err != nil {
-		t.Fatal(err)
+	w.Tick()
+	if w.BeginFrame() != nil || w.state != stateDrawing || !w.busy[w.slot] {
+		t.Fatal("a second recording used a renderer-owned list")
 	}
-	if w.BeginFrame() != nil {
-		t.Error("BeginFrame with every pooled list in use must return nil")
-	}
-
-	s.gate <- struct{}{}
-	if got := w.wait(t); got != 1 {
-		t.Fatalf("first done = %d, want 1", got)
-	}
-	if w.BeginFrame() == nil {
-		t.Error("BeginFrame after a frame finished = nil, want a free list")
-	}
-	if err := w.EndFrame(); err != nil {
-		t.Fatal(err)
-	}
+	first := w.pool[w.slot]
 	close(s.gate)
+	if got := w.wait(t); got != 2 {
+		t.Fatalf("next token = %d, want 2", got)
+	}
+	w.frame(t, 10, 10, 1)
+	if s.renders.Load() != 2 || w.pool[w.slot] == first || len(w.pool) != 2 ||
+		w.busy != [2]bool{} || w.active != nil {
+		t.Fatal("pool ownership or render count after two frames")
+	}
 	w.Release()
 }
 
@@ -332,7 +351,7 @@ func TestSwapchainReportsRendererErrorsOnce(t *testing.T) {
 	w.wait(t)
 }
 
-func TestSwapchainCloseWaitsForTheFrameInFlight(t *testing.T) {
+func TestSwapchainReleaseDefersTeardownUntilPresented(t *testing.T) {
 	rec := new(gputest.Recorder)
 	s := newGateSurface()
 	s.Surface = rec
@@ -344,21 +363,19 @@ func TestSwapchainCloseWaitsForTheFrameInFlight(t *testing.T) {
 	}
 	<-s.entered
 
-	released := make(chan struct{})
-	go func() {
-		w.Release()
-		close(released)
-	}()
-	select {
-	case <-released:
-		t.Fatal("Release returned while a frame was still rendering")
-	case <-time.After(50 * time.Millisecond):
+	w.Release()
+	w.Release()
+	if w.state != stateWaiting || rec.Closed() || w.BeginFrame() != nil {
+		t.Fatal("close during drawing did not defer teardown")
 	}
-	s.gate <- struct{}{}
-	select {
-	case <-released:
-	case <-time.After(waitLimit):
-		t.Fatal("Release did not return after the frame finished")
+	close(s.gate)
+	w.settle(t)
+	w.settle(t)
+	if s.closes.Load() != 1 || s.renders.Load() != 1 {
+		t.Fatal("expected one draw followed by one teardown")
+	}
+	if !w.closed || w.state != stateChanging || len(w.pending) != 0 {
+		t.Fatal("presentation did not complete teardown")
 	}
 	if !rec.Closed() {
 		t.Error("Release did not close the surface")
@@ -380,6 +397,7 @@ func TestSwapchainCloseFreesSurface(t *testing.T) {
 	w.frame(t, 10, 10, 1)
 	w.Release()
 	w.Release()
+	w.settle(t)
 	if !rec.Closed() {
 		t.Error("Release did not close the surface")
 	}
@@ -445,30 +463,22 @@ func TestRendererUploadWaitsForTheFrameInFlight(t *testing.T) {
 	}
 	<-s.entered
 
-	blocked := make(chan error, 2)
-	w.begin(t, 10, 10, 1)
-	go func() {
-		blocked <- r.UploadTextures([]backend.TextureUpload{
-			{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{1}},
-		})
-		blocked <- w.EndFrame()
-	}()
-	for range 2 {
-		select {
-		case err := <-blocked:
-			if err != nil {
-				t.Fatal(err)
-			}
-		case <-time.After(waitLimit):
-			t.Fatal("UploadTextures or EndFrame blocked while the GPU goroutine was busy")
-		}
+	if w.BeginFrame() != nil {
+		t.Fatal("recording during draw")
 	}
+	if err := r.UploadTextures([]backend.TextureUpload{
+		{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{1}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	other := newWrapped(r, &sizedWindow{})
+	other.end(t)
 	if got := len(rec.Uploads()); got != 0 {
 		t.Fatalf("upload reached the driver during a render: %d", got)
 	}
 	close(s.gate)
 	w.wait(t)
-	w.wait(t)
+	other.wait(t)
 	if got := len(rec.Uploads()); got != 1 {
 		t.Errorf("driver uploads = %d, want 1", got)
 	}
@@ -559,12 +569,15 @@ func TestRetainedDefinitionsByDevice(t *testing.T) {
 				if err := w.EndFrame(); err != nil {
 					t.Fatal(err)
 				}
-				w.wait(t)
+				w.settle(t)
+				if w.kept == nil || w.state != stateHidden {
+					t.Fatal("missing retained list")
+				}
 				if opens != before {
 					t.Fatal("hidden definition opened a surface")
 				}
-				w.SetShown(true)
-				w.frame(t, 4, 4, 1)
+				w.Request(Show, testChange{w.Swapchain, Show})
+				w.wait(t)
 				w.frame(t, 4, 4, 1)
 			}
 			for i, d := range devices {
@@ -632,10 +645,12 @@ func TestRendererSharesTheDriverAcrossWindowsUnderRace(t *testing.T) {
 					t.Error(err)
 					return
 				}
+				w.Tick()
+				w.settle(t)
 				select {
 				case <-w.done:
-				case <-time.After(waitLimit):
-					t.Error("timed out waiting for a frame")
+				default:
+					t.Error("missing token after presentation")
 					return
 				}
 			}
@@ -680,7 +695,7 @@ func (w *wrappedWindow) pendingDone() []uint64 {
 	}
 }
 
-func TestSwapchainDropsFramesWhileTheWindowCannotTakeABuffer(t *testing.T) {
+func TestSwapchainWithholdsTokensUntilConfigured(t *testing.T) {
 	rec := new(gputest.Recorder)
 	w := newWrapped(newTestRenderer(rec), &sizedWindow{})
 	var presented atomic.Int32
@@ -692,30 +707,27 @@ func TestSwapchainDropsFramesWhileTheWindowCannotTakeABuffer(t *testing.T) {
 		wantFrames int
 		wantDone   []uint64
 	}{
-		{"not ready: the frame is dropped and reported done", func() {
-			w.SetReady(false)
+		{"awaiting configure", func() {
+			w.Request(Show, nil)
 			w.end(t)
+			w.unavailable(t)
+		}, 0, nil},
+		{"still awaiting configure", func() { w.unavailable(t) }, 0, nil},
+		{"configured: retained frame drawn", func() {
+			w.Changed(Show)
 			w.settle(t)
-		}, 0, []uint64{1}},
-		{"not ready: the next frame is dropped too", func() {
-			w.end(t)
-			w.settle(t)
-		}, 0, []uint64{2}},
-		{"ready: the next frame is drawn", func() {
-			w.SetReady(true)
-			w.end(t)
-			w.settle(t)
-		}, 1, []uint64{3}},
-		{"unmapped: the next frame is dropped", func() {
-			w.SetReady(false)
-			w.end(t)
-			w.settle(t)
-		}, 1, []uint64{4}},
+			w.Tick()
+		}, 1, []uint64{2}},
+		{"unmapped", func() {
+			w.Request(Role, nil)
+			w.unavailable(t)
+		}, 1, nil},
 		{"remapped: the next frame is drawn", func() {
-			w.SetReady(true)
+			w.Changed(Show)
+			w.Tick()
 			w.end(t)
 			w.settle(t)
-		}, 2, []uint64{5}},
+		}, 2, []uint64{3}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.do()
@@ -732,12 +744,21 @@ func TestSwapchainDropsFramesWhileTheWindowCannotTakeABuffer(t *testing.T) {
 	}
 }
 
+func (w *wrappedWindow) unavailable(t *testing.T) {
+	t.Helper()
+	w.Tick()
+	w.settle(t)
+	if w.BeginFrame() != nil {
+		t.Fatal("unexpected recording without a live token")
+	}
+}
+
 func TestSwapchainDroppedFrameNeverTouchesTheSurface(t *testing.T) {
 	rec := new(gputest.Recorder)
 	w := newWrapped(newTestRenderer(rec), &sizedWindow{})
-	w.SetReady(false)
-	w.end(t)
-	w.settle(t)
+	w.Request(Role, nil)
+	w.unavailable(t)
+	w.Changed(Show)
 	if got := len(rec.Resizes()); got != 0 {
 		t.Errorf("surface resized %d times for a dropped frame, want 0", got)
 	}
@@ -764,52 +785,50 @@ func TestSwapchainDrawsOnlyWhileShown(t *testing.T) {
 		wantDone    []uint64
 		wantExposes int32
 	}{
-		{"before the first show: dropped, surface never opened", func() {
+		{"before first show: retained", func() {
 			w.end(t)
+			w.unavailable(t)
+		}, 0, 0, nil, 0},
+		{"shown: retained frame draws", func() {
+			w.Request(Show, testChange{w.Swapchain, Show})
 			w.settle(t)
-		}, 0, 0, []uint64{1}, 0},
-		{"shown: the next frame draws and one expose is posted", func() {
-			w.SetShown(true)
-			w.end(t)
-			w.settle(t)
+			w.Tick()
 		}, 1, 1, []uint64{2}, 1},
-		{"shown again: nothing changes", func() {
-			w.SetShown(true)
+		{"shown again: replace token", func() {
+			w.Request(Show, testChange{w.Swapchain, Show})
+			w.Tick()
 			w.end(t)
 			w.settle(t)
-		}, 2, 1, []uint64{3}, 1},
-		{"hidden: dropped", func() {
-			w.SetShown(false)
+		}, 2, 1, []uint64{3}, 2},
+		{"hidden: no recording", func() {
+			w.Request(Hide, testChange{w.Swapchain, Hide})
+			w.unavailable(t)
+		}, 2, 1, nil, 2},
+		{"hidden twice: no recording", func() {
+			w.Request(Hide, testChange{w.Swapchain, Hide})
+			w.unavailable(t)
+		}, 2, 1, nil, 2},
+		{"shown after hide: repaint", func() {
+			w.Request(Show, testChange{w.Swapchain, Show})
+			w.Tick()
 			w.end(t)
 			w.settle(t)
-		}, 2, 1, []uint64{4}, 1},
-		{"hidden twice: still dropped", func() {
-			w.SetShown(false)
+		}, 3, 1, []uint64{4}, 3},
+		{"shown but unconfigured", func() {
+			w.Request(Role, nil)
+			w.unavailable(t)
+		}, 3, 1, nil, 3},
+		{"configured: repaint", func() {
+			w.Changed(Show)
+			w.Tick()
 			w.end(t)
 			w.settle(t)
-		}, 2, 1, []uint64{5}, 1},
-		{"shown again after hide: draws and posts a second expose", func() {
-			w.SetShown(true)
-			w.end(t)
-			w.settle(t)
-		}, 3, 1, []uint64{6}, 2},
-		{"shown but platform not ready: dropped, no expose", func() {
-			w.SetReady(false)
-			w.end(t)
-			w.settle(t)
-		}, 3, 1, []uint64{7}, 2},
-		{"platform ready again: draws and posts one expose", func() {
-			w.SetReady(true)
-			w.end(t)
-			w.settle(t)
-		}, 4, 1, []uint64{8}, 3},
-		{"ready while hidden: no expose until shown", func() {
-			w.SetShown(false)
-			w.SetReady(false)
-			w.SetReady(true)
-			w.end(t)
-			w.settle(t)
-		}, 4, 1, []uint64{9}, 3},
+		}, 4, 1, []uint64{5}, 4},
+		{"configured while hidden: no token", func() {
+			w.Request(Hide, testChange{w.Swapchain, Hide})
+			w.Request(Role, testChange{w.Swapchain, Hide})
+			w.unavailable(t)
+		}, 4, 1, nil, 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.do()
@@ -840,11 +859,10 @@ func (i *recordingInbox) Post(raw backend.RawEvent) {
 	i.mu.Unlock()
 }
 
-func TestObserveDrivesShownFromVisibilityEvents(t *testing.T) {
+func TestChangesDriveShownIndependentlyOfVisibilityEvents(t *testing.T) {
 	rec := new(gputest.Recorder)
 	w := newHidden(newTestRenderer(rec), &sizedWindow{})
 	in := &recordingInbox{}
-	obs := w.Observe(in)
 
 	for _, tc := range []struct {
 		name       string
@@ -858,8 +876,20 @@ func TestObserveDrivesShownFromVisibilityEvents(t *testing.T) {
 		{"visible again redraws", &backend.RawVisibilityEvent{Visible: true}, 2, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			obs.Post(tc.post)
-			w.end(t)
+			in.Post(tc.post)
+			if v, ok := tc.post.(*backend.RawVisibilityEvent); !ok {
+				w.end(t)
+			} else if v.Visible {
+				kept := w.kept != nil
+				w.Request(Show, testChange{w.Swapchain, Show})
+				w.Tick()
+				if !kept {
+					w.end(t)
+				}
+			} else {
+				w.Request(Hide, testChange{w.Swapchain, Hide})
+				w.unavailable(t)
+			}
 			w.settle(t)
 			if got := rec.FrameCount(); got != tc.wantFrames {
 				t.Errorf("frames drawn = %d, want %d", got, tc.wantFrames)
@@ -927,8 +957,8 @@ func TestHiddenWindowNeverStallsTheGPUGoroutine(t *testing.T) {
 			}
 		})
 	}
-	if got := hiddenPopup.pendingDone(); !slices.Equal(got, []uint64{1}) {
-		t.Errorf("hidden popup frames reported done = %v, want [1]", got)
+	if got := hiddenPopup.pendingDone(); len(got) != 0 || hiddenPopup.kept == nil {
+		t.Errorf("expected retained popup without more tokens, got %v", got)
 	}
 }
 

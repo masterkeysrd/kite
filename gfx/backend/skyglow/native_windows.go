@@ -3,6 +3,7 @@
 package skyglow
 
 import (
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/win32"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
@@ -22,7 +23,7 @@ func (a *win32App) CreateWindow(
 	in backend.Inbox,
 ) (backend.Window, error) {
 	sc := a.r.NewSwapchain()
-	pw, err := a.App.CreateWindow(opts, sc.Observe(in))
+	pw, err := a.App.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}
@@ -40,10 +41,16 @@ type win32Window struct {
 
 var _ backend.Window = (*win32Window)(nil)
 
-// Close frees the swapchain, then closes the window.
-func (w *win32Window) Close() {
-	w.Release()
-	w.Window.Close()
+func (w *win32Window) Show()                     { w.NativeChange(present.Show, w.Window) }
+func (w *win32Window) Hide()                     { w.NativeChange(present.Hide, w.Window) }
+func (w *win32Window) Close()                    { w.NativeChange(present.Close, w.Window) }
+func (w *win32Window) ShowAtScreen(p geom.Point) { w.AtScreen(w.Window, p) }
+func (w *win32Window) ShowAnchored(r geom.Rect, anchored bool) {
+	mode := present.Unanchored
+	if anchored {
+		mode = present.Anchored
+	}
+	w.AtAnchor(w.Window, r, mode)
 }
 
 func openApp(opts appOptions, r *present.Renderer) (platformApp, error) {

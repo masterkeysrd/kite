@@ -128,7 +128,7 @@ func TestPopupShowsOnlyAfterItsFirstFrame(t *testing.T) {
 			r.drainMain()
 		}, 0},
 		{"a frame done that was not the mounted content", func() {
-			req.Handle(&backend.RawFrameEvent{Done: 1})
+			req.Handle(&backend.RawBeginFrameEvent{})
 			r.drainMain()
 		}, 0},
 		{"the mounted content is submitted, before it is drawn", func() {
@@ -138,14 +138,14 @@ func TestPopupShowsOnlyAfterItsFirstFrame(t *testing.T) {
 			r.drainMain()
 		}, 1},
 		{"its frame being drawn does not show it again", func() {
-			req.Handle(&backend.RawFrameEvent{Done: 2})
+			req.Handle(&backend.RawBeginFrameEvent{})
 			r.drainMain()
 		}, 1},
 		{"later frames do not show it again", func() {
 			frames++
 			req.Engine.RequestFrame()
 			req.Engine.StepFrame()
-			req.Handle(&backend.RawFrameEvent{Done: 3})
+			req.Handle(&backend.RawBeginFrameEvent{})
 			r.drainMain()
 		}, 1},
 	} {
@@ -158,7 +158,7 @@ func TestPopupShowsOnlyAfterItsFirstFrame(t *testing.T) {
 	}
 }
 
-func TestPopupExposeRequestsAFullRedraw(t *testing.T) {
+func TestPopupRepaintTokenRequestsAFullRedraw(t *testing.T) {
 	win := &fakeWindow{}
 	r := newPopupRig(t, backend.Traits{}, 0, win)
 	if !r.host.Show(rigMenu(), 10, 20, shell.Options{}) {
@@ -173,8 +173,8 @@ func TestPopupExposeRequestsAFullRedraw(t *testing.T) {
 		raw           backend.RawEvent
 		wantRequested bool
 	}{
-		{"frame done changes nothing", &backend.RawFrameEvent{Done: 1}, false},
-		{"expose asks for a frame", &backend.RawExposeEvent{}, true},
+		{"plain token changes nothing", &backend.RawBeginFrameEvent{}, false},
+		{"repaint token asks for a frame", &backend.RawBeginFrameEvent{Repaint: true}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for eng.FrameRequested() {
@@ -203,7 +203,7 @@ func TestPopupClosedBeforeItsFirstFrameNeverShows(t *testing.T) {
 	req.Engine.StepFrame()
 	frames++
 	req.Engine.StepFrame()
-	req.Handle(&backend.RawFrameEvent{Done: 1})
+	req.Handle(&backend.RawBeginFrameEvent{})
 	r.drainMain()
 	if len(win.shownAt) != 0 || win.hidden != 0 {
 		t.Errorf("window shown %d times, hidden %d times, want neither",

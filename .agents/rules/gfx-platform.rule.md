@@ -97,15 +97,14 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   caps change while open sends `backend.RawCapsChangeEvent`; shared code then refreshes the
   caps and re-resolves the affected presentation (today the app menu).
 - A window's events go to its `backend.Inbox`, passed to `Backend.CreateWindow`: native
-  callbacks (modal loops included) and the GPU goroutine (`RawFrameEvent`) call `Inbox.Post`,
+  callbacks (modal loops included) and the backend window call `Inbox.Post`,
   which never blocks and never wakes `PollEvents`. `Backend.PollEvents` returns only app events
   (`RawQuitRequestEvent`, `RawDisplayLostEvent`, `RawTraySupportEvent`). A close request is
   `RawCloseRequestEvent` and the window stays open until the app calls `Window.Close`. Popups
   are windows created with `WindowOptions.Parent`; `PopupPlacer.ShowRelativeToParent` places
-  them against that parent. Frames are numbered per window from 1 in `BeginFrame` order, and
-  the swapchain (`internal/gfx/present`) sends `RawFrameEvent{Done}` when a frame is finished;
-  `Done` means only finished frames. A test window that draws must post it from `EndFrame`, or
-  its host loop never begins a second frame.
+  them against that parent. Backends and fakes issue `RawBeginFrameEvent` on open and when
+  ready for another frame. Repaint hints merge by logical OR in the inbox. The host needs
+  both a token and work; an idle host holds its token with refresh ticks paused.
 
 **Threads**
 - Three kinds of goroutine: the main thread (`App.Run` loop: `PollEvents`, app events, native
@@ -131,8 +130,8 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   report row rect, hide) and never reads or writes its document; the level builds, measures,
   positions and shows on its own loop and answers through `Presenter.Post` (the window's loop).
   The stack ignores answers from levels it already closed. A popup window is created hidden and
-  shown once the first frame with its content has been submitted (`EndFrame`), not drawn (the
-  backend drops that frame and the show posts the expose that repaints it);
+  shown once the first frame with its content has been submitted (`EndFrame`). The backend
+  retains that list and presents it first once the window can take a buffer;
   whether it draws its own shadow (`Traits.DrawsPopupShadowsInClient`) is decided when the level
   is requested, before its window exists, and whether it can be see-through comes from the
   window's caps (`CapBackdrop`), never from its surface. Popups never take focus, so keys arrive in the owning window. A window that loses focus
@@ -162,16 +161,13 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - The backend pairs them: skyglow (`native_<os>.go`) and web wrap each platform window (popups
   too) in a type that embeds the concrete platform window pointer, so every optional interface
   and `CapsOf` result is kept, and embeds `present.Swapchain`, which adds a pool of two display
-  lists. `Window.BeginFrame` hands out a list (nil once closed or while a frame is still open);
-  `EndFrame` creates the swapchain on the first frame, sizes it from the viewport and scale, and
-  renders. A window takes frames only while it is shown: the swapchain starts hidden and
-  `Swapchain.Observe` wraps the platform window's inbox so each `RawVisibilityEvent` calls
-  `SetShown`. A Wayland surface also needs a role and an acked first configure and tells its
-  swapchain through `SetReady`. While the window is not shown and ready the GPU goroutine drops
-  the frames it ends (never opening or touching the surface, still reporting them done), so it
-  never blocks presenting to a window the OS does not draw. Each transition to shown-and-ready
-  posts one `RawExposeEvent` from the swapchain, which makes the host repaint the whole document
-  (`Engine.Repaint`). Shared code has no per-OS branch. `Close` frees the swapchain; `Backend.Close` closes the driver once, after the app's
+  lists. `Window.BeginFrame` consumes a live token and records the generation, or returns nil.
+  The first list stays undrawn until show. A surface change revokes outstanding tokens and
+  recordings. `EndFrame` preserves texture definitions even for discarded recordings. During
+  drawing, changes wait as state until `Presented`, never by blocking a goroutine. A Wayland
+  role must acknowledge its configure before presentation. See `docs/architecture/index.md`.
+  Shared code has no per-OS branch. `Close` defers teardown until the last draw completes.
+  `Backend.Close` closes the driver once, after the app's
   teardown (`gfx.App.Run` closes its windows first). `Backend.UploadTextures` is queued by
   `present.Renderer` until the first swapchain exists because Linux and web create their driver
   together with it. Engines never hold a driver or swapchain. Drivers are chosen per OS in

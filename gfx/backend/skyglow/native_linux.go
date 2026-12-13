@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
@@ -47,8 +48,13 @@ func wrapWayland(r *present.Renderer, pw *wayland.Window) *waylandWindow {
 	w := &waylandWindow{Window: pw, Swapchain: r.NewSwapchain()}
 	w.Attach(w, pw.Emit)
 	w.OnPresented(pw.FramePresented)
-	pw.OnReadyChange(w.SetReady)
-	w.SetShown(true)
+	pw.OnReadyChange(func(ready bool) {
+		if ready {
+			w.Configured()
+		} else {
+			w.RequireConfigure()
+		}
+	})
 	return w
 }
 
@@ -64,10 +70,33 @@ var (
 	_ backend.PopupPlacer = (*waylandWindow)(nil)
 )
 
-// Close frees the swapchain, then closes the window.
+func (w *waylandWindow) Show() {
+	w.NativeChange(present.Show, w.Window)
+}
+
+func (w *waylandWindow) Hide() {
+	w.NativeChange(present.Hide, w.Window)
+}
+
 func (w *waylandWindow) Close() {
-	w.Release()
-	w.Window.Close()
+	w.NativeChange(present.Close, w.Window)
+}
+
+func (w *waylandWindow) ShowAnchored(r geom.Rect, anchored bool) {
+	mode := present.Unanchored
+	if anchored {
+		mode = present.Anchored
+	}
+	w.AtAnchor(w.Window, r, mode)
+}
+func (w *waylandWindow) ShowRelativeToParent(r geom.Rect, width, height float32, grab bool) bool {
+	w.Place(w.Window, present.Placement{
+		Rect:   r,
+		Width:  width,
+		Height: height,
+		Grab:   grab,
+	})
+	return true
 }
 
 // Capabilities adds the popup placement the platform window does not
@@ -83,12 +112,9 @@ type x11App struct {
 	r *present.Renderer
 }
 
-func (a *x11App) CreateWindow(
-	opts backend.WindowOptions,
-	in backend.Inbox,
-) (backend.Window, error) {
+func (a *x11App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (backend.Window, error) {
 	sc := a.r.NewSwapchain()
-	pw, err := a.App.CreateWindow(opts, sc.Observe(in))
+	pw, err := a.App.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}
@@ -106,10 +132,28 @@ type x11Window struct {
 
 var _ backend.Window = (*x11Window)(nil)
 
-// Close frees the swapchain, then closes the window.
+func (w *x11Window) Show() {
+	w.NativeChange(present.Show, w.Window)
+}
+
+func (w *x11Window) Hide() {
+	w.NativeChange(present.Hide, w.Window)
+}
+
 func (w *x11Window) Close() {
-	w.Release()
-	w.Window.Close()
+	w.NativeChange(present.Close, w.Window)
+}
+
+func (w *x11Window) ShowAtScreen(p geom.Point) {
+	w.AtScreen(w.Window, p)
+}
+
+func (w *x11Window) ShowAnchored(r geom.Rect, anchored bool) {
+	mode := present.Unanchored
+	if anchored {
+		mode = present.Anchored
+	}
+	w.AtAnchor(w.Window, r, mode)
 }
 
 func openApp(opts appOptions, r *present.Renderer) (platformApp, error) {

@@ -6,7 +6,7 @@ import (
 	"math"
 	"slices"
 	"sync"
-	"sync/atomic"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -22,6 +22,7 @@ var errRendererClosed = errors.New("gfx: renderer closed")
 // hands it work through one FIFO queue, so drivers need no thread safety of
 // their own and an upload queued before a frame is applied before it.
 type Renderer struct {
+	mainQueue
 	drv        gpu.Driver
 	atlas      *gpu.DeviceAtlas
 	openDevice func(backend.Window) (DeviceSurface, error)
@@ -270,9 +271,8 @@ type transparentSurface interface {
 	SupportsTransparent() bool
 }
 
-// framePoolSize is the number of display lists a window rotates through: one
-// in the GPU goroutine and one being recorded. A window loop keeps one frame
-// in flight, so two lists never run out.
+// framePoolSize bounds the rotating list pool. Only one recording or drawing
+// may own a list at a time.
 const framePoolSize = 2
 
 // Swapchain is the drawing state of one window. It is created with the window
@@ -287,26 +287,21 @@ type Swapchain struct {
 	r   *Renderer
 	win backend.Window
 
-	// emit delivers the window's raw events to its inbox; presented, when
-	// set, runs on the GPU goroutine after each successful render and before
-	// the frame is reported done.
-	emit      func(backend.RawEvent)
+	lifecycle
 	presented func()
 
-	state atomic.Uint32
+	mu       sync.Mutex
+	pool     [framePoolSize]*backend.DisplayList
+	busy     [framePoolSize]bool
+	next     int
+	active   *backend.DisplayList
+	slot     int
+	role     roleState
+	awaiting bool
+	err      error
+	closed   bool
 
-	mu     sync.Mutex
-	pool   [framePoolSize]*backend.DisplayList
-	busy   [framePoolSize]bool
-	next   int
-	active *backend.DisplayList
-	slot   int
-	begun  uint64
-	err    error
-	closed bool
-
-	closeOnce sync.Once
-	closeErr  error
+	closeErr error
 
 	// Owned by the GPU goroutine.
 	atlas         *gpu.DeviceAtlas
@@ -326,22 +321,26 @@ func (r *Renderer) NewSwapchain() *Swapchain { return &Swapchain{r: r} }
 // Attach sets the window the swapchain draws for and the function that
 // delivers its raw events. It must be called before the first frame.
 func (c *Swapchain) Attach(win backend.Window, emit func(backend.RawEvent)) {
-	c.win, c.emit = win, emit
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.win, c.inbox = win, emitter(emit)
+	if c.ticks == nil {
+		c.ticks = &refresh{window: c, period: time.Second / 60}
+	}
+	c.firstToken()
 }
 
 // OnPresented sets fn to run on the GPU goroutine after every frame that
 // rendered without error, before the frame is reported done.
 func (c *Swapchain) OnPresented(fn func()) { c.presented = fn }
 
-// BeginFrame hands out the next pooled display list, emptied and with an unset
-// viewport: the host sets the viewport from its own size, so the swapchain
-// never asks the window. It returns nil once the window is closed, while the
-// previous frame has not been ended, and while every pooled list is still in
-// the GPU goroutine.
+// BeginFrame consumes a live token and snapshots its generation. It returns
+// nil without a token or while a previous recording is still open. The host
+// sets the viewport from its own size.
 func (c *Swapchain) BeginFrame() backend.Surface {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || c.active != nil {
+	if c.closed || c.state != stateTokenOut || c.active != nil {
 		return nil
 	}
 	for i := range framePoolSize {
@@ -358,7 +357,8 @@ func (c *Swapchain) BeginFrame() backend.Surface {
 		list.Reset()
 		list.SetViewport(geom.Size{}, 1)
 		c.active, c.slot = list, slot
-		c.begun++
+		c.state, c.recorded = stateRecording, c.generation
+		c.busy[slot] = true
 		return list
 	}
 	return nil
@@ -369,7 +369,7 @@ func (c *Swapchain) BeginFrame() backend.Surface {
 // found, once.
 func (c *Swapchain) EndFrame() error {
 	c.mu.Lock()
-	list, slot, n := c.active, c.slot, c.begun
+	list := c.active
 	c.active = nil
 	if list == nil {
 		c.mu.Unlock()
@@ -377,99 +377,46 @@ func (c *Swapchain) EndFrame() error {
 	}
 	err := c.err
 	c.err = nil
-	if c.closed {
+	if c.state != stateRecording || c.recorded != c.generation {
+		var defs *backend.DisplayList
+		for id, data := range list.Defines() {
+			if defs == nil {
+				defs = backend.NewDisplayList()
+			}
+			defs.DefineTexture(id, data)
+		}
+		if defs != nil && !c.r.enqueue(func() { c.define(defs) }) {
+			err = errors.Join(err, errRendererClosed)
+		}
+		c.busy[c.slot] = false
 		c.mu.Unlock()
-		return errors.Join(err, errors.New("gfx: window closed"))
+		return err
 	}
-	c.busy[slot] = true
-	c.mu.Unlock()
-	if !c.r.enqueue(func() { c.renderJob(list, slot, n) }) {
-		c.mu.Lock()
-		c.busy[slot] = false
+	if !c.first {
+		c.draw(list)
+		c.mu.Unlock()
+		return err
+	}
+	c.first = false
+	c.state = stateHidden
+	c.kept = list
+	if !c.r.enqueue(func() { c.define(list) }) {
+		c.busy[c.slot] = false
+		c.kept = nil
 		c.mu.Unlock()
 		return errors.Join(err, errRendererClosed)
+	}
+	if pending := c.early; pending != nil {
+		c.early = nil
+		c.generation++
+		c.change(*pending)
+	} else {
+		c.mu.Unlock()
 	}
 	return err
 }
 
-const (
-	stateShown uint32 = 1 << iota
-	stateBlocked
-)
-
-// SetShown tells the swapchain whether its window is on screen. A swapchain
-// starts hidden: until the first SetShown(true) the GPU goroutine drops every
-// ended frame and never opens the surface, so it cannot block presenting to a
-// window the OS does not draw. [Swapchain.Observe] drives it from the window's
-// visibility events. SetShown never waits and is safe from any goroutine.
-func (c *Swapchain) SetShown(shown bool) {
-	c.update(func(s uint32) uint32 {
-		if shown {
-			return s | stateShown
-		}
-		return s &^ stateShown
-	})
-}
-
-// SetReady tells the swapchain whether its window can take a buffer now apart
-// from being shown, such as a Wayland surface that has a role and has acked its
-// first configure. A swapchain starts ready. SetReady never waits and is safe
-// from any goroutine.
-func (c *Swapchain) SetReady(ready bool) {
-	c.update(func(s uint32) uint32 {
-		if ready {
-			return s &^ stateBlocked
-		}
-		return s | stateBlocked
-	})
-}
-
-// update applies fn to the state. While the window is not shown and ready the
-// GPU goroutine drops every ended frame without touching the surface and still
-// reports it done, so frame pacing never stalls. Each transition to shown and
-// ready posts one [backend.RawExposeEvent].
-func (c *Swapchain) update(fn func(uint32) uint32) {
-	for {
-		old := c.state.Load()
-		next := fn(old)
-		if next == old {
-			return
-		}
-		if !c.state.CompareAndSwap(old, next) {
-			continue
-		}
-		if !canDraw(old) && canDraw(next) && c.emit != nil {
-			c.emit(&backend.RawExposeEvent{})
-		}
-		return
-	}
-}
-
-func canDraw(state uint32) bool { return state&stateShown != 0 && state&stateBlocked == 0 }
-
-type visibilityInbox struct {
-	backend.Inbox
-	c *Swapchain
-}
-
-func (v visibilityInbox) Post(raw backend.RawEvent) {
-	if ev, ok := raw.(*backend.RawVisibilityEvent); ok {
-		v.c.SetShown(ev.Visible)
-	}
-	v.Inbox.Post(raw)
-}
-
-// Observe returns an inbox for the platform window that forwards every event
-// to in and marks the swapchain shown or hidden on each
-// [backend.RawVisibilityEvent]. The swapchain must be attached before the
-// window can be shown.
-func (c *Swapchain) Observe(in backend.Inbox) backend.Inbox {
-	return visibilityInbox{Inbox: in, c: c}
-}
-
-// renderJob draws one frame on the GPU goroutine and reports it done. A frame
-// of a window that is not shown and ready is dropped, not drawn.
-func (c *Swapchain) renderJob(list *backend.DisplayList, slot int, n uint64) {
+func (c *Swapchain) define(list *backend.DisplayList) {
 	if c.atlas == nil {
 		c.atlas = c.r.atlas
 		if c.atlas == nil {
@@ -477,21 +424,15 @@ func (c *Swapchain) renderJob(list *backend.DisplayList, slot int, n uint64) {
 		}
 	}
 	c.atlas.Apply(list)
-	var err error
-	drawn := canDraw(c.state.Load())
-	if drawn {
-		err = errors.Join(c.r.takeUploadErr(), c.render(list))
-	}
-	c.mu.Lock()
-	c.busy[slot] = false
-	c.err = errors.Join(c.err, err)
-	c.mu.Unlock()
-	if drawn && err == nil && c.presented != nil {
+}
+
+func (c *Swapchain) renderJob(list *backend.DisplayList) {
+	c.define(list)
+	err := errors.Join(c.r.takeUploadErr(), c.render(list))
+	if err == nil && c.presented != nil {
 		c.presented()
 	}
-	if c.emit != nil {
-		c.emit(&backend.RawFrameEvent{Done: n})
-	}
+	c.Presented(err)
 }
 
 // render opens the surface on first use, resizes it when the frame's pixel
@@ -564,21 +505,9 @@ func (c *Swapchain) SetTransparent(transparent bool) {
 	})
 }
 
-// Release stops the swapchain: it closes the surface after the frame in
-// flight and waits for that. The window's Close calls it first.
+// Release queues teardown after any drawing completes.
 func (c *Swapchain) Release() {
-	c.mu.Lock()
-	c.closed = true
-	c.active = nil
-	c.mu.Unlock()
-	c.closeOnce.Do(func() {
-		if !c.r.call(func() {
-			delete(c.r.chains, c)
-			c.closeErr = c.closeSurface()
-		}) {
-			return
-		}
-	})
+	c.Request(Close, nil)
 }
 
 // closeSurface frees the surface. It runs on the GPU goroutine and marks the
@@ -586,6 +515,12 @@ func (c *Swapchain) Release() {
 func (c *Swapchain) closeSurface() error {
 	c.mu.Lock()
 	c.closed = true
+	c.ticks.Pause()
+	c.state = stateChanging
+	if c.kept != nil {
+		c.busy[c.slot] = false
+		c.kept = nil
+	}
 	c.mu.Unlock()
 	surf := c.surf
 	c.surf = nil

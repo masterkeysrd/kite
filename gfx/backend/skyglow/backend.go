@@ -176,7 +176,11 @@ func (b *Backend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.
 	if app == nil {
 		return buf
 	}
-	return app.PollEvents(until, buf)
+	buf = app.PollEvents(until, buf)
+	if b.r != nil {
+		b.r.Dispatch()
+	}
+	return buf
 }
 
 // Wake makes a waiting PollEvents return early, or the next one return at
@@ -236,11 +240,12 @@ func (b *Backend) Close() error {
 		return nil
 	}
 	b.once.Do(func() {
-		if c, ok := app.(interface{ Close() }); ok {
-			c.Close()
-		}
 		if r != nil {
 			b.err = r.Close()
+			r.Dispatch()
+		}
+		if c, ok := app.(interface{ Close() }); ok {
+			c.Close()
 		}
 	})
 	return b.err

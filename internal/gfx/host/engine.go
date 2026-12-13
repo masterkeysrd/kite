@@ -40,8 +40,10 @@ func Loop(e *Window) *engine.Loop[backend.RawEvent] { return &e.loop }
 // Start transfers the document to its own goroutine until Close requests shutdown.
 func Start(e *Window, stopped func(error)) {
 	e.running.Store(true)
-	e.loop.Period = time.Second / 120
-	e.loop.Presented = e.presentCount.Load
+	e.loop.Tokens = e
+	if e.target != nil && !e.Visible() {
+		e.loop.Visible = nil
+	}
 	go func() {
 		err := e.loop.Run(context.Background())
 		e.shutdown()
@@ -97,6 +99,7 @@ type Window struct {
 	stateNotify                        atomic.Pointer[func()]
 	viewport                           atomic.Pointer[viewportSize]
 	owner                              atomic.Pointer[ownerBox]
+	paused                             atomic.Bool
 	requested, closed, xray            atomic.Bool
 	visible, autoHeight, appMenuHosted atomic.Bool
 	mu                                 sync.Mutex
@@ -291,6 +294,7 @@ func New(opts Options) *Window {
 		Coalesce:        wheel,
 		Tracer:          e.pipeline.Tracer.Load,
 		Requested:       e.FrameRequested,
+		Paused:          e.paused.Load,
 		Visible:         e.Visible,
 		Advance:         e.advanceAnimations,
 		BeforeFrame:     func() { e.requested.Store(false) },
@@ -569,7 +573,23 @@ func (e *Window) FrameRequested() bool {
 	return !e.IsClosed() && e.requested.Load()
 }
 
+// Pause suspends task processing and rendering until Resume.
+func (e *Window) Pause() {
+	e.paused.Store(true)
+	e.loop.Wake()
+}
+
+// Resume restarts a paused loop and requests a frame.
+func (e *Window) Resume() {
+	if e.paused.Swap(false) {
+		e.RequestFrame()
+	}
+}
+
 func (e *Window) StepFrame() bool {
+	if e.paused.Load() {
+		return false
+	}
 	if e.IsClosed() || !e.requested.Load() {
 		return false
 	}

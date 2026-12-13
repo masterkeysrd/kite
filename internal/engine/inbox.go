@@ -18,8 +18,10 @@ const (
 	Wheel
 	// Resize includes viewport and scale changes.
 	Resize
-	// FrameDone releases the in-flight frame.
-	FrameDone
+	// FrameToken permits a frame when the document has work.
+	FrameToken
+	// RepaintToken also requests a frame on a clean document.
+	RepaintToken
 )
 
 // InputKey separates streams with different buttons or modifiers.
@@ -38,6 +40,7 @@ type samples[R any] struct {
 type Inbox[R any] struct {
 	Classify   func(R) InputKey
 	mu         sync.Mutex
+	token      InputKind
 	discrete   []R
 	head       int
 	continuous []samples[R]
@@ -64,6 +67,9 @@ func (in *Inbox[R]) Post(raw R) {
 	in.mu.Lock()
 	var wake bool
 	switch key.Kind {
+	case FrameToken, RepaintToken:
+		wake = in.token == Discrete
+		in.token = max(in.token, key.Kind)
 	case Motion, Wheel, Resize:
 		wake = len(in.continuous) == 0
 		in.appendSample(key, raw)
@@ -84,6 +90,11 @@ func (in *Inbox[R]) PostBatch(batch []R) {
 	in.mu.Lock()
 	for len(batch) != 0 {
 		key := in.Classify(batch[0])
+		if key.Kind == FrameToken || key.Kind == RepaintToken {
+			in.token = max(in.token, key.Kind)
+			batch = batch[1:]
+			continue
+		}
 		if key.Kind != Motion && key.Kind != Wheel && key.Kind != Resize {
 			in.discrete = append(in.discrete, batch[0])
 			batch = batch[1:]

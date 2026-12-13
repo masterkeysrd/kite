@@ -9,8 +9,11 @@ import (
 
 func classify(raw backend.RawEvent) engine.InputKey {
 	switch r := raw.(type) {
-	case *backend.RawFrameEvent:
-		return engine.InputKey{Kind: engine.FrameDone}
+	case *backend.RawBeginFrameEvent:
+		if r.Repaint {
+			return engine.InputKey{Kind: engine.RepaintToken}
+		}
+		return engine.InputKey{Kind: engine.FrameToken}
 	case *backend.RawResizeEvent:
 		return engine.InputKey{Kind: engine.Resize}
 	case *backend.RawMouseEvent:
@@ -136,7 +139,7 @@ func (e *Window) applyWindowFocus(raw input.RawInput) FocusChange {
 
 // HandleBackendInput converts input reported by a backend and handles it.
 func (e *Window) HandleBackendInput(raw backend.RawEvent) {
-	if _, exposed := raw.(*backend.RawExposeEvent); exposed {
+	if token, ok := raw.(*backend.RawBeginFrameEvent); ok && token.Repaint {
 		e.Repaint()
 		return
 	}

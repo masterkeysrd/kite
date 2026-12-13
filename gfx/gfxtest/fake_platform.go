@@ -197,6 +197,7 @@ func (a *fakeApp) CreateWindow(
 	case a.opened <- w:
 	default:
 	}
+	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 	if hosted || menuTarget {
 		w.appMenuHost.Store(hosted)
 		return &fakeMenuWindow{FakeWindow: w}, nil
@@ -291,7 +292,6 @@ type FakeWindow struct {
 
 	framesMu sync.Mutex
 	frames   Recorder
-	begun    uint64
 }
 
 // BeginFrame hands out the surface the window records its next frame into.
@@ -306,10 +306,10 @@ func (w *FakeWindow) BeginFrame() backend.Surface {
 func (w *FakeWindow) EndFrame() error {
 	w.framesMu.Lock()
 	err := w.frames.EndFrame()
-	w.begun++
-	done := w.begun
 	w.framesMu.Unlock()
-	w.emit(&backend.RawFrameEvent{Done: done})
+	if w.Visible() {
+		w.emit(&backend.RawBeginFrameEvent{})
+	}
 	return err
 }
 
@@ -670,6 +670,7 @@ func (w *FakeWindow) Show() {
 	w.mu.Lock()
 	w.visible = true
 	w.mu.Unlock()
+	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 }
 
 func (w *FakeWindow) Hide() {
@@ -691,6 +692,7 @@ func (w *FakeWindow) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 		w.anchor, w.hasAnchor = anchor, true
 	}
 	w.mu.Unlock()
+	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 }
 
 func (w *FakeWindow) SetPinned(pinned bool) {

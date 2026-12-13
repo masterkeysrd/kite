@@ -3,6 +3,7 @@
 package skyglow
 
 import (
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/cocoa"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
@@ -17,12 +18,9 @@ type cocoaApp struct {
 	r *present.Renderer
 }
 
-func (a *cocoaApp) CreateWindow(
-	opts backend.WindowOptions,
-	in backend.Inbox,
-) (backend.Window, error) {
+func (a *cocoaApp) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (backend.Window, error) {
 	sc := a.r.NewSwapchain()
-	pw, err := a.App.CreateWindow(opts, sc.Observe(in))
+	pw, err := a.App.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}
@@ -40,10 +38,28 @@ type cocoaWindow struct {
 
 var _ backend.Window = (*cocoaWindow)(nil)
 
-// Close frees the swapchain, then closes the window.
+func (w *cocoaWindow) Show() {
+	w.NativeChange(present.Show, w.Window)
+}
+
+func (w *cocoaWindow) Hide() {
+	w.NativeChange(present.Hide, w.Window)
+}
+
 func (w *cocoaWindow) Close() {
-	w.Release()
-	w.Window.Close()
+	w.NativeChange(present.Close, w.Window)
+}
+
+func (w *cocoaWindow) ShowAtScreen(p geom.Point) {
+	w.AtScreen(w.Window, p)
+}
+
+func (w *cocoaWindow) ShowAnchored(r geom.Rect, anchored bool) {
+	mode := present.Unanchored
+	if anchored {
+		mode = present.Anchored
+	}
+	w.AtAnchor(w.Window, r, mode)
 }
 
 func openApp(opts appOptions, r *present.Renderer) (platformApp, error) {

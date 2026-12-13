@@ -421,6 +421,11 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 	g := lvl.mount(face, scale)
 	lvl.open.Store(true)
 	lvl.focused.Store(true)
+	if lvl.presented() != 0 {
+		lvl.mapped = true
+		h.p.Main(func() { s.place(anchor, g, pl) })
+		return true
+	}
 	lvl.awaiting = &placement{
 		surface:   s,
 		anchor:    anchor,
@@ -733,9 +738,8 @@ func (h *Host) ready(lvl *popupLevel, win backend.Window, err error) {
 func (h *Host) handle(lvl *popupLevel, raw backend.RawEvent) {
 	eng := lvl.eng
 	switch r := raw.(type) {
-	case *backend.RawFrameEvent:
-	case *backend.RawExposeEvent:
-		eng.Repaint()
+	case *backend.RawBeginFrameEvent:
+		eng.HandleBackendInput(r)
 	case *backend.RawResizeEvent:
 		eng.Resize(r.Width, r.Height, r.Scale)
 	case *backend.RawVisibilityEvent:

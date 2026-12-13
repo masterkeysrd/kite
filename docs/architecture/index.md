@@ -41,8 +41,17 @@ A `DispatchEvent` inside a listener or posted task runs its listeners without in
 checkpoints. Their microtasks run after the outer callback returns. The loop owns this rule;
 `event.NewDispatcher()` only routes events.
 
-`Loop.frameDue` checks for work, visibility and the frame period. Native windows allow only
-one frame in flight. Tasks keep running while rendering is deferred.
+`Loop.frameDue` requires work and permission from the port. The terminal supplies its own
+minimum frame interval. GFX keeps one backend token until work arrives. Token hints merge in
+the inbox, preserving any repaint request. Each backend window pauses its refresh timer while
+a token is outstanding and remembers a tick during drawing. Hidden windows run tasks and
+timers without animation frames. Pausing stops the loop until resume requests a repaint.
+
+The first GFX display list is recorded while hidden. Its texture definitions enter the device
+atlas without acquiring a drawable. Show presents the retained list first, after the platform
+is ready. Surface changes revoke unused tokens and invalidate recordings by generation.
+Discarded recordings still define their textures in the device atlas, but never draw.
+Once drawing starts, the backend defers the native change until presentation finishes.
 
 ## Update the rendering
 

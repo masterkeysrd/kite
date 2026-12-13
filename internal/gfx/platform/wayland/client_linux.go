@@ -2679,7 +2679,7 @@ func (w *Window) dispose() {
 // xdg_popup or layer surface) and has acked its first configure; committing a
 // buffer earlier, or after the role was destroyed, is a protocol error that
 // the compositor answers by closing the connection. The window wrapper turns
-// the change into the one [backend.RawExposeEvent] the host redraws on. It
+// the change into a surface transition after the configure acknowledgement. It
 // must be called on the app thread.
 func (w *Window) OnReadyChange(fn func(ready bool)) {
 	w.readyHook = fn

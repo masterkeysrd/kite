@@ -17,8 +17,8 @@
 // own loop and answers through the window's loop. A popup window is created
 // hidden and positioned and shown only after the first frame drawn with the
 // mounted content ended, so it never appears empty or with the previous menu.
-// That frame is dropped by the backend, because a window takes frames only
-// while shown, and showing the window posts an expose event that repaints it.
+// The backend keeps the first list undrawn until placement. Reused levels
+// request placement after mounting so the backend can issue a repaint token.
 // Whether a level draws its own drop shadow, and so asks for a see-through
 // window, is decided from the platform traits when the level is requested,
 // before its window exists, and never changes.

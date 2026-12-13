@@ -3,6 +3,8 @@ package host_test
 import (
 	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 
@@ -37,6 +39,102 @@ func (w *spyWindow) BeginFrame() backend.Surface {
 func (w *spyWindow) EndFrame() error {
 	w.renders++
 	return nil
+}
+
+func TestHiddenAndPausedTimers(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		paused bool
+		want   int
+	}{{"hidden", false, 1}, {"paused", true, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				e := host.New(host.Options{Width: 20, Height: 20, Hidden: true})
+				defer e.Close()
+				if tc.paused {
+					e.Pause()
+				}
+				calls := 0
+				time.AfterFunc(time.Second, func() { e.PostMacro(func() { calls++ }) })
+				<-time.After(2 * time.Second)
+				synctest.Wait()
+				e.Flush()
+				if calls != tc.want {
+					t.Errorf("timer calls = %d, want %d", calls, tc.want)
+				}
+				e.Resume()
+				e.Flush()
+				if calls != 1 {
+					t.Errorf("resumed calls = %d, want 1", calls)
+				}
+			})
+		})
+	}
+}
+
+type revokedWindow struct {
+	spyWindow
+	revoked bool
+}
+
+func (w *revokedWindow) BeginFrame() backend.Surface {
+	if w.revoked {
+		return nil
+	}
+	return w.spyWindow.BeginFrame()
+}
+
+func TestRevokedFrameKeepsPaintDirty(t *testing.T) {
+	for _, cause := range []string{"hide", "role"} {
+		t.Run(cause, func(t *testing.T) {
+			e := host.New(host.Options{Width: 20, Height: 20})
+			defer e.Close()
+			win := &revokedWindow{}
+			e.Bind(&spyApp{}, win)
+			e.Flush()
+			loop := host.Loop(e)
+			loop.Tokens = e
+			before := win.renders
+			loop.Post(&backend.RawBeginFrameEvent{})
+			if err := loop.Frame(nil); err != nil || win.renders != before {
+				t.Fatalf("idle frame: %v, renders %d", err, win.renders-before)
+			}
+			win.revoked = true
+			e.Repaint()
+			err := loop.Frame(nil)
+			if err != nil || !loop.Runner.NeedsFrame() || win.renders != before {
+				t.Fatalf("revoked frame: %v, renders %d", err, win.renders-before)
+			}
+			win.revoked = false
+			loop.Post(&backend.RawBeginFrameEvent{Repaint: true})
+			if err := loop.Frame(nil); err != nil || win.renders != before+1 {
+				t.Fatalf("replacement frame: %v, renders %d", err, win.renders-before)
+			}
+		})
+	}
+}
+
+func TestMergedFrameTokens(t *testing.T) {
+	for _, hints := range [][2]bool{{true, false}, {false, true}, {true, true}} {
+		e := host.New(host.Options{Width: 20, Height: 20})
+		win := &spyWindow{}
+		e.Bind(&spyApp{}, win)
+		e.Flush()
+		loop := host.Loop(e)
+		loop.Tokens = e
+		before := win.renders
+		for _, hint := range hints {
+			loop.Post(&backend.RawBeginFrameEvent{Repaint: hint})
+		}
+		if err := loop.Frame(nil); err != nil {
+			t.Fatal(err)
+		}
+		e.Flush()
+		if win.renders != before+1 {
+			t.Errorf("hints %v: frames = %d", hints, win.renders-before)
+		}
+		e.Close()
+	}
 }
 
 func TestEngineBindPresentsAndUploads(t *testing.T) {

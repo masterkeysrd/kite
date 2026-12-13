@@ -165,7 +165,7 @@ func NewWindowID() WindowID { return WindowID(lastWindowID.Add(1)) }
 // method except BeginFrame and EndFrame, Size included. The window's host
 // goroutine calls BeginFrame and EndFrame, and nothing else. The backend's
 // renderer goroutine for the window draws the ended frames and posts
-// [RawFrameEvent] to the window's [Inbox]. The host learns the window size
+// [RawBeginFrameEvent] to the window's [Inbox]. The host learns the window size
 // from [RawResizeEvent]s and sets it on each frame's [Surface] viewport.
 type Window interface {
 	// ID identifies the window; it is stable until the window closes.
@@ -179,28 +179,13 @@ type Window interface {
 	ColorScheme() event.ColorScheme
 	// BeginFrame returns the surface for the next frame, owned by the backend
 	// (pooled; see [Surface]) with an unset viewport: the caller sets it from
-	// its own size. It returns nil when the window should not draw
-	// now: minimized, hidden, waiting for vsync, or every buffer still in
-	// flight. A [RawFrameEvent] follows when it can draw again. It runs on
-	// the host goroutine.
+	// its own size. Without a live token it returns nil.
 	BeginFrame() Surface
-	// EndFrame submits the frame begun by the last non-nil BeginFrame and
-	// returns before it is on screen: the backend draws it on the window's
-	// renderer goroutine and posts a [RawFrameEvent] to the window's [Inbox]
-	// when it is done. Frames are presented only while the window is shown
-	// (and, on Wayland, has a role and an acked configure): a frame ended
-	// before that, or while the window is hidden, is dropped. The backend
-	// reports it done without drawing it or opening the surface, and posts a
-	// [RawExposeEvent] when the window can show content again, so the host
-	// redraws everything. It reports errors known at submission; a failure that
-	// surfaces later is returned by the next BeginFrame/EndFrame. The backend
-	// creates the window's swapchain on the first frame, sizes it from the
-	// surface's viewport and scale, and frees it in Close after finishing or
-	// dropping in-flight frames. It runs on the host goroutine.
+	// EndFrame submits the current recording without waiting for presentation.
+	// A revoked recording returns to the pool. The replacement token requests
+	// a full repaint. The first recording is kept undrawn until Show.
 	EndFrame() error
-	// Show maps the window. Every window starts hidden and takes no frame
-	// until shown; showing it posts [RawExposeEvent] once the backend can
-	// present to it.
+	// Show maps the window once the first recording is complete.
 	Show()
 	// Hide unmaps the window without closing it.
 	Hide()

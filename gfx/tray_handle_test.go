@@ -55,7 +55,7 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 	showDone := make(chan struct{})
 	pApp.post(func() {
 		memTray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
-		close(showDone)
+		eng.PostMacro(func() { close(showDone) })
 	})
 	<-showDone
 	if !eng.Visible() {

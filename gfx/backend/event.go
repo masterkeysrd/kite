@@ -18,7 +18,7 @@ type RawEvent interface{ rawEvent() }
 
 // Inbox receives the events of one window. The backend calls Post on the
 // platform thread, inside OS callbacks and modal loops included, and from the
-// window's renderer goroutine for [RawFrameEvent]. Post never blocks, and the
+// window's backend for [RawBeginFrameEvent]. Post never blocks, and the
 // events of one window arrive in the order the OS produced them. An Inbox is
 // safe for concurrent use.
 type Inbox interface {
@@ -65,23 +65,11 @@ type RawResizeEvent struct{ Width, Height, Scale float32 }
 
 func (*RawResizeEvent) rawEvent() {}
 
-// RawFrameEvent says frames of a window finished: every frame up to Done
-// (frames are numbered per window from 1, in [Window.BeginFrame] order) is on
-// screen or dropped, its buffer is free, and the texture regions it used may
-// be reused. It also means a nil BeginFrame can be retried.
-type RawFrameEvent struct{ Done uint64 }
+// RawBeginFrameEvent permits one frame. Repaint requests a frame even when
+// the document is clean. The window can revoke permission before BeginFrame.
+type RawBeginFrameEvent struct{ Repaint bool }
 
-func (*RawFrameEvent) rawEvent() {}
-
-// RawExposeEvent reports that the window can show content again and
-// everything must be redrawn. A backend drops the frames it ended while the
-// window was not shown (never shown, or hidden) or could not take a buffer (a
-// Wayland surface without a role or before its first configure); it posts this
-// event when the window is shown and can take one, so the next frame draws the
-// whole window.
-type RawExposeEvent struct{}
-
-func (*RawExposeEvent) rawEvent() {}
+func (*RawBeginFrameEvent) rawEvent() {}
 
 // RawCloseRequestEvent reports that the user asked to close the window. The
 // window stays open until the app calls [Window.Close].

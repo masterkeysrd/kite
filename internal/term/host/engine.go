@@ -126,6 +126,7 @@ type Terminal struct {
 	// nextFrameAt is the scheduled time for the next frame (from
 	// RequestFrameAt). Zero means "as soon as possible".
 	nextFrameAt time.Time
+	pacingUntil time.Time
 
 	// shutdownTimeout bounds how long Stop waits for pending jobs.
 	shutdownTimeout time.Duration
@@ -649,7 +650,15 @@ func (e *Terminal) Frame() {
 	}
 }
 
+// FrameDelay reports the time until the terminal can start another frame.
+func (e *Terminal) FrameDelay() time.Duration {
+	return e.pacingUntil.Sub(e.clock.Now())
+}
+
 func (e *Terminal) beforeFrame() {
+	if e.loop.Pacer != nil {
+		e.pacingUntil = e.clock.Now().Add(MinFrameInterval)
+	}
 	e.frameRequested.Store(false)
 	e.nextFrameAt = time.Time{}
 	if e.repaintAfterExec.Swap(false) {
@@ -987,7 +996,7 @@ func (e *Terminal) Run(ctx context.Context) error {
 
 	defer e.frames.release()
 	e.loop.Input = e.backend.Events()
-	e.loop.Period = MinFrameInterval
+	e.loop.Pacer = e
 	err = e.loop.Run(ctx)
 	select {
 	case <-e.closeCh:

@@ -421,7 +421,7 @@ func TestSurfaceReadinessTellsTheWindowWrapperWithoutPostingExpose(t *testing.T)
 			}
 			exposes := 0
 			for _, raw := range in.posted {
-				if _, ok := raw.(*backend.RawExposeEvent); ok {
+				if _, ok := raw.(*backend.RawBeginFrameEvent); ok {
 					exposes++
 				}
 			}

@@ -13,8 +13,7 @@
 //
 // A surface can take a buffer only while it has a role and has acked its first
 // configure. Window.OnReadyChange tells the window wrapper when that starts or
-// stops, so its GPU goroutine drops frames meanwhile; the wrapper posts
-// backend.RawExposeEvent when the surface becomes ready so the host redraws.
+// stops. A role change ends only after the new configure is acknowledged.
 //
 // The Vulkan driver presents from the GPU goroutine through the wl_display and
 // wl_surface that NativeSurface returns. Its WSI works on a proxy wrapper with

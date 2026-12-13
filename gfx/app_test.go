@@ -639,8 +639,6 @@ func (w *mockWaylandWindow) openChildPopup(
 		sc:                 w.app.renderer().NewSwapchain(),
 	}
 	p.sc.Attach(p, p.emit)
-	p.sc.SetReady(false)
-	p.sc.SetShown(true)
 	w.popups = append(w.popups, p)
 	w.popupMu.Unlock()
 
@@ -690,19 +688,33 @@ func (p *mockWaylandPopup) ShowRelativeToParent(anchor geom.Rect, width, height 
 	p.mu.Lock()
 	p.width = width
 	p.height = height
-	p.visible = true
 	p.mu.Unlock()
-	p.configured.Store(true)
-	p.sc.SetReady(true)
-	p.Wake()
+	p.sc.Request(present.Show, popupChange{p, present.Show})
 	return true
 }
 
-// Hide unmaps the popup, which destroys its role.
+type popupChange struct {
+	win  *mockWaylandPopup
+	kind present.Change
+}
+
+func (c popupChange) Apply() {
+	p := c.win
+	if c.kind == present.Hide {
+		p.configured.Store(false)
+		p.mockPlatformWindow.Hide()
+	} else {
+		p.mu.Lock()
+		p.visible = true
+		p.mu.Unlock()
+		p.configured.Store(true)
+	}
+	p.sc.Changed(c.kind)
+	p.Wake()
+}
+
 func (p *mockWaylandPopup) Hide() {
-	p.sc.SetReady(false)
-	p.configured.Store(false)
-	p.mockPlatformWindow.Hide()
+	p.sc.Request(present.Hide, popupChange{p, present.Hide})
 }
 
 func (p *mockWaylandPopup) Close() {
@@ -1126,6 +1138,25 @@ func (w *presentingWindow) BeginFrame() backend.Surface { return w.sc.BeginFrame
 
 func (w *presentingWindow) EndFrame() error { return w.sc.EndFrame() }
 
+type mockChange struct {
+	w    *presentingWindow
+	kind present.Change
+}
+
+func (c mockChange) Apply() {
+	if c.kind == present.Hide {
+		c.w.nonActivatingScreenWindow.Hide()
+	} else {
+		c.w.nonActivatingScreenWindow.Show()
+	}
+	c.w.sc.Changed(c.kind)
+}
+
+func (w *presentingWindow) Show()                        { w.sc.Request(present.Show, mockChange{w, present.Show}) }
+func (w *presentingWindow) Hide()                        { w.sc.Request(present.Hide, mockChange{w, present.Hide}) }
+func (w *presentingWindow) ShowAnchored(geom.Rect, bool) { w.Show() }
+func (w *presentingWindow) ShowAtScreen(geom.Point)      { w.Show() }
+
 func (w *presentingWindow) Close() {
 	w.sc.Release()
 	w.nonActivatingScreenWindow.Close()
@@ -1184,7 +1215,7 @@ func (a *mockPresentApp) CreateWindow(
 	in backend.Inbox,
 ) (backend.Window, error) {
 	sc := a.renderer().NewSwapchain()
-	raw, err := a.nonActivatingScreenApp.CreateWindow(opts, sc.Observe(in))
+	raw, err := a.nonActivatingScreenApp.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}

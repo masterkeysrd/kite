@@ -82,7 +82,7 @@ func (b *Backend) CreateWindow(
 		return nil, errNotStarted
 	}
 	sc := r.NewSwapchain()
-	pw, err := app.CreateWindow(opts, sc.Observe(in))
+	pw, err := app.CreateWindow(opts, in)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,11 @@ func (b *Backend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.
 	if app == nil {
 		return buf
 	}
-	return app.PollEvents(until, buf)
+	buf = app.PollEvents(until, buf)
+	if _, r := b.started(); r != nil {
+		r.Dispatch()
+	}
+	return buf
 }
 
 // Wake makes a waiting PollEvents return early, or the next one return at
@@ -118,8 +122,9 @@ func (b *Backend) Close() error {
 		return nil
 	}
 	b.once.Do(func() {
-		app.Close()
 		b.err = r.Close()
+		r.Dispatch()
+		app.Close()
 	})
 	return b.err
 }
@@ -133,8 +138,6 @@ type window struct {
 
 var _ backend.Window = (*window)(nil)
 
-// Close frees the swapchain, then closes the window.
-func (w *window) Close() {
-	w.Release()
-	w.Window.Close()
-}
+func (w *window) Show()  { w.NativeChange(present.Show, w.Window) }
+func (w *window) Hide()  { w.NativeChange(present.Hide, w.Window) }
+func (w *window) Close() { w.NativeChange(present.Close, w.Window) }

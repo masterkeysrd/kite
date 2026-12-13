@@ -44,11 +44,11 @@ type Loop[R any] struct {
 	BeforeFrame     func()
 	AfterFrame      func()
 	Done            <-chan struct{}
-	Period          time.Duration
+	Pacer           interface{ FrameDelay() time.Duration }
+	Tokens          interface{ Repaint() }
 	Tracer          func() *trace.Tracer
 	Visible         func() bool
 	Paused          func() bool
-	Presented       func() uint64
 	Input           <-chan R
 	Dispatch        func(R)
 	Coalesce        func(InputKey, []R) R
@@ -56,8 +56,7 @@ type Loop[R any] struct {
 	Advance         func()
 	Deadline        func() time.Time
 
-	lastFrame    time.Time
-	inFlight     bool
+	hasToken     bool
 	scroll       []func()
 	coalesced    []R
 	rafPending   atomic.Pointer[rafEntry]
@@ -145,9 +144,6 @@ func (l *Loop[R]) continuous(key InputKey, raw []R) {
 
 func (l *Loop[R]) task() {
 	if raw, ok := l.next(); ok {
-		if l.Classify(raw).Kind == FrameDone {
-			l.inFlight = false
-		}
 		l.Dispatch(raw)
 		if l.Release != nil {
 			l.Release(raw)
@@ -161,8 +157,21 @@ func (l *Loop[R]) task() {
 // frameDue returns the rendering decision and the next timer delay. A zero
 // delay without a frame means only a task or an external wake can make progress.
 func (l *Loop[R]) frameDue() (bool, time.Duration) {
-	if l.inFlight || (l.Visible != nil && !l.Visible()) {
+	if l.Visible != nil && !l.Visible() || l.Paused != nil && l.Paused() {
 		return false, 0
+	}
+	if l.Tokens != nil {
+		l.mu.Lock()
+		token := l.token
+		l.token = Discrete
+		l.mu.Unlock()
+		if token == RepaintToken {
+			l.Tokens.Repaint()
+		}
+		l.hasToken = l.hasToken || token != Discrete
+		if !l.hasToken {
+			return false, 0
+		}
 	}
 	wanted := l.Requested() || l.Runner.NeedsFrame() || len(l.scroll) != 0 || l.HasPendingRAF()
 	if !wanted && l.Inbox != nil {
@@ -178,8 +187,8 @@ func (l *Loop[R]) frameDue() (bool, time.Duration) {
 	if !wanted {
 		return false, delay
 	}
-	if l.Period > 0 {
-		if wait := l.Period - time.Since(l.lastFrame); wait > 0 {
+	if l.Pacer != nil {
+		if wait := l.Pacer.FrameDelay(); wait > 0 {
 			return false, wait
 		}
 	}
@@ -187,21 +196,12 @@ func (l *Loop[R]) frameDue() (bool, time.Duration) {
 }
 
 func (l *Loop[R]) render(tracer *trace.Tracer) error {
-	var before uint64
-	if l.Presented != nil {
-		before = l.Presented()
-	}
-	var started time.Time
-	if l.Period > 0 {
-		started = time.Now()
-	}
 	if l.Inbox != nil && l.dispatchContinuous(l.continuous) {
 		if due, _ := l.frameDue(); !due {
-			l.lastFrame = started
 			return nil
 		}
 	}
-	l.lastFrame = started
+	l.hasToken = false
 	if l.BeforeFrame != nil {
 		l.BeforeFrame()
 	}
@@ -219,9 +219,6 @@ func (l *Loop[R]) render(tracer *trace.Tracer) error {
 		l.runAnimationFrames(tracer)
 	}
 	err := l.Runner.Render(tracer)
-	if l.Presented != nil {
-		l.inFlight = l.Presented() != before
-	}
 	l.AfterFrame()
 	return err
 }
