@@ -118,6 +118,114 @@ func TestTrailStaticReleasesBox(t *testing.T) {
 	}
 }
 
+func TestStaticFlushHeapIsBounded(t *testing.T) {
+	const warmup, measured = 200, 2000
+	// Allow room for text scrollback lines counted by trail and GC noise,
+	// not a DOM or render object tree per flushed item.
+	const maxBytesPerItem = 256
+
+	label := style.S().Bold(true)
+	message := style.S().Italic(true)
+	plain := kitex.FC("PlainRow", func(text string) kitex.Node {
+		return term.Box(term.BoxProps{},
+			term.Box(term.BoxProps{},
+				term.Span.Style(label,
+					kitex.Text("worker: "),
+				),
+				term.Span.Style(message,
+					kitex.Text(text),
+				),
+			),
+		)
+	})
+	nested := kitex.FC("NestedRow", func(text string) kitex.Node {
+		return term.Box(term.BoxProps{},
+			term.Box(term.BoxProps{},
+				term.Span.Style(label,
+					kitex.Text("worker: "),
+					term.Span.Style(message,
+						kitex.Text(text),
+					),
+				),
+			),
+		)
+	})
+	for _, tc := range []struct {
+		name  string
+		row   kitex.Component[string]
+		batch int
+		live  bool
+	}{
+		{"plain/1", plain, 1, false},
+		{"plain/20", plain, 20, false},
+		{"nested/1", nested, 1, false},
+		{"nested/20", nested, 20, false},
+		{"live/1", nested, 1, true},
+		{"live/20", nested, 20, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			items := make([]int, warmup+measured)
+			var advance func(int)
+			var displayed int
+			status := kitex.FC("Status", func(n int) kitex.Node {
+				displayed = n
+				return nested.Props(fmt.Sprintf("processed %d", n))
+			})
+			app := kitex.FC("Log", func(_ kitex.NoProps) kitex.Node {
+				count, setCount := kitex.UseState(0)
+				advance = setCount
+				n := count()
+				logRows := trail.Static(items[:n], func(_ int, index int) kitex.Node {
+					return tc.row.Props(fmt.Sprintf("completed job %d", index))
+				})
+				if !tc.live {
+					return logRows
+				}
+				return kitex.Fragment(logRows, status.Props(n))
+			})
+			b := mock.New(48, 8)
+			inst, err := trail.New(app(), trail.WithBackend(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer inst.Unmount()
+			inst.Frame()
+			flush := func(start, end int) {
+				for n := start + tc.batch; n <= end; n += tc.batch {
+					advance(n)
+					inst.Frame()
+					if got := len(b.InsertedAbove); got != tc.batch {
+						t.Fatalf("at %d: flushed %d, want %d", n, got, tc.batch)
+					}
+					if tc.live && displayed != n {
+						t.Fatalf("status shows %d, want %d", displayed, n)
+					}
+					b.InsertedAbove = nil
+					b.Frames = nil
+				}
+			}
+			flush(0, warmup)
+			before := staticLiveHeap()
+			flush(warmup, warmup+measured)
+			after := staticLiveHeap()
+			runtime.KeepAlive(inst)
+			growth := float64(after-before) / measured
+			t.Logf("heap %d -> %d: %.2f bytes/item", before, after, growth)
+			if growth >= maxBytesPerItem {
+				t.Errorf("growth %.2f bytes/item, want < %d", growth, maxBytesPerItem)
+			}
+		})
+	}
+}
+
+func staticLiveHeap() int64 {
+	runtime.GC()
+	runtime.GC()
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+	return int64(stats.HeapAlloc)
+}
+
 func TestTrail_Static(t *testing.T) {
 	var addItems func(...string)
 	var updateProgress func(string)
