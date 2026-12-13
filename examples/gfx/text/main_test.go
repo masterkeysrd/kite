@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
@@ -45,6 +47,61 @@ func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
 	}
 	if env.AtlasUploadCount() == 0 {
 		t.Fatal("expected glyph texture definitions")
+	}
+}
+
+func TestTextColorsFollowColorScheme(t *testing.T) {
+	lightOnly := map[style.Color]string{
+		demoutil.Ink:    "Ink",
+		demoutil.Muted:  "Muted",
+		demoutil.Accent: "Accent",
+	}
+	for _, tc := range []struct {
+		name      string
+		scheme    gfx.ColorScheme
+		wantLight bool
+	}{
+		{"light", gfx.ColorSchemeLight, true},
+		{"dark", gfx.ColorSchemeDark, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := gfxtest.New(t, 920, 700, gfxtest.WithColorScheme(tc.scheme))
+			env.Render(App())
+			env.Flush()
+			texts, light := 0, 0
+			var walk func(n dom.Node)
+			walk = func(n dom.Node) {
+				for child := range n.ChildNodes() {
+					if child.Kind() == dom.KindText {
+						el, ok := n.(dom.Element)
+						if !ok {
+							continue
+						}
+						c, ok := style.ComputedFor(el)
+						if !ok {
+							continue
+						}
+						texts++
+						if name, ok := lightOnly[c.Color]; ok {
+							light++
+							if !tc.wantLight {
+								t.Errorf("<%s id=%q> text uses light-mode %s in dark mode",
+									el.TagName(), el.ID(), name)
+							}
+						}
+						continue
+					}
+					walk(child)
+				}
+			}
+			walk(env.Engine.Document())
+			if texts == 0 {
+				t.Fatal("no text elements found")
+			}
+			if tc.wantLight && light == 0 {
+				t.Error("light mode found no light-mode text colors; the check can't detect any")
+			}
+		})
 	}
 }
 

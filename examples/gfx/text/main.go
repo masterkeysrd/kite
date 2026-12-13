@@ -22,11 +22,18 @@ const (
 
 var (
 	ink      = demoutil.Ink
-	muted    = demoutil.Muted
 	teal     = demoutil.Accent
 	sky      = demoutil.Sky
 	border   = demoutil.Line
 	darkLine = demoutil.DarkLine
+
+	inkText = style.S().Color(ink).
+		Media(demoutil.DarkQuery, style.S().Color(demoutil.DarkInk))
+
+	accentText = style.S().Color(teal).
+			Media(demoutil.DarkQuery, style.S().Color(sky))
+
+	mutedText = demoutil.MutedStyle
 
 	stageStyle = demoutil.StageStyle.
 			Display(style.DisplayFlex).
@@ -147,7 +154,7 @@ type ScriptsSectionStyle struct {
 
 var scriptsSectionStyle = ScriptsSectionStyle{
 	Stage:     stageStyle,
-	Paragraph: style.S().FontSize(15).LineHeight(24).Color(ink),
+	Paragraph: inkText.FontSize(15).LineHeight(24),
 }
 
 // ScriptsSection shows a mixed-script paragraph and one row per script.
@@ -211,18 +218,16 @@ var weightsSectionStyle = WeightsSectionStyle{
 		AlignItems(style.AlignCenter).
 		Gap(8, 14),
 
-	Italic: style.S().
+	Italic: inkText.
 		FontSize(15).
-		FontStyle(style.FontStyleItalic).
-		Color(ink),
+		FontStyle(style.FontStyleItalic),
 
-	BoldItalic: style.S().
+	BoldItalic: accentText.
 		FontSize(15).
 		FontWeight(style.FontWeightBold).
-		FontStyle(style.FontStyleItalic).
-		Color(teal),
+		FontStyle(style.FontStyleItalic),
 
-	InlineLabel: style.S().FontSize(14).Color(ink),
+	InlineLabel: inkText.FontSize(14),
 
 	CodePill: style.S().
 		FontFamily("monospace").
@@ -489,7 +494,7 @@ type ScriptRowStyle struct {
 var scriptRowStyle = ScriptRowStyle{
 	Row:  rowStyle,
 	Tag:  scriptTagStyle,
-	Text: style.S().FontSize(14).LineHeight(22).Color(ink),
+	Text: inkText.FontSize(14).LineHeight(22),
 }
 
 // ScriptRowProps configures a ScriptRow.
@@ -531,7 +536,7 @@ type EmojiRowProps struct {
 // EmojiRow renders the emoji sample at one font size.
 var EmojiRow = kitex.FC("EmojiRow", func(p EmojiRowProps) kitex.Node {
 	s := emojiRowStyle
-	sample := style.S().FontSize(p.Size).LineHeight(p.Size * 1.45).Color(ink)
+	sample := inkText.FontSize(p.Size).LineHeight(p.Size * 1.45)
 
 	return gfx.View.Style(s.Row,
 		gfx.Text.Style(s.Tag,
@@ -551,13 +556,12 @@ type WeightRowStyle struct {
 var weightRowStyle = WeightRowStyle{
 	Row: rowStyle,
 
-	Label: style.S().
+	Label: mutedText.
 		FontFamily("monospace").
 		FontSize(11).
-		Color(muted).
 		Width(style.Px(96)),
 
-	Text: style.S().FontSize(15).Color(ink),
+	Text: inkText.FontSize(15),
 }
 
 // WeightRowProps configures a WeightRow.
