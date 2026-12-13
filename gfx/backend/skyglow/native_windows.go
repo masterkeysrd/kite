@@ -29,6 +29,7 @@ func (a *win32App) CreateWindow(
 	}
 	w := &win32Window{Window: pw, Swapchain: sc}
 	w.Attach(w, pw.Emit)
+	pw.BindResize(sc)
 	return w, nil
 }
 

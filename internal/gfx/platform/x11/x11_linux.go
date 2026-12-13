@@ -598,6 +598,19 @@ func (w *Window) NativeSurface() handle.Surface {
 	return handle.Xlib{Display: w.display, Window: w.window}
 }
 
+// SetCanvasColor preserves the north-west pixels and fills new server area.
+func (w *Window) SetCanvasColor(c backend.Color) {
+	if w.closed.Load() || w.window == 0 {
+		return
+	}
+	const backgroundPixel, bitGravity, northWest = 1 << 1, 1 << 4, 1
+	pixel := uint64(c.A*255+0.5)<<24 | uint64(c.R*255+0.5)<<16 |
+		uint64(c.G*255+0.5)<<8 | uint64(c.B*255+0.5)
+	attrs := xSetWindowAttributes{BackgroundPixel: pixel, BitGravity: northWest}
+	xlib.changeAttributes(w.display, w.window, backgroundPixel|bitGravity, &attrs)
+	xlib.flush(w.display)
+}
+
 // Size returns the logical width, logical height, and HiDPI scale factor. It
 // runs on the platform thread.
 func (w *Window) Size() (width, height, scaleFactor float32) {

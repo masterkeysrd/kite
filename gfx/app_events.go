@@ -273,6 +273,16 @@ func (d *windowEvents) frame() {
 	}
 }
 
+// SetCanvasColor matches exposed native pixels to the host canvas.
+func (d *windowEvents) SetCanvasColor(c backend.Color) {
+	if surface, ok := d.win.(interface{ SetFrameCanvas(backend.Color) }); ok {
+		surface.SetFrameCanvas(c)
+	}
+	if win, ok := d.win.(interface{ SetCanvasColor(backend.Color) }); ok {
+		d.main(func() { win.SetCanvasColor(c) })
+	}
+}
+
 // BeginFrame acquires the window's recording surface.
 func (d *windowEvents) BeginFrame() backend.Surface {
 	return d.win.BeginFrame()

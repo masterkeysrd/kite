@@ -14,6 +14,22 @@ Kite is one component and event model with several **ports**. A port supplies th
 
 GFX is the port where Kite draws every pixel itself, with its own layout engine and GPU renderer. A web view port would delegate drawing to an embedded browser, and a native port to the operating system's controls.
 
+## Live resize
+
+Frames stay at the top left at their recorded scale. Uncovered pixels use the theme
+canvas, clear for see-through backdrops.
+
+- macOS: `CAMetalLayer` uses top-left gravity. Cocoa pumps pending presentations in
+  the resize transaction for one screen refresh at most while waiting for a frame.
+  Only the Metal driver sets `presentsWithTransaction`, so its frames land inside
+  that transaction. MoltenVK presents outside it: a frame that misses the step shows
+  the canvas strip briefly (top-left anchoring only).
+- Windows: `WM_SIZE` waits up to one refresh during interactive sizing. HWND buffers
+  use no scaling. DirectComposition uses a buffer-sized visual without a transform.
+- Wayland: the committed buffer determines the surface size. There is no resize wait.
+- X11: north-west bit gravity preserves content. The server fills exposed pixels
+  from the window background without synchronizing with the client.
+
 ## GFX display pacing
 
 | Platform | Source | Fallback |
@@ -157,11 +173,11 @@ GFX runs on three kinds of goroutine, like the threads of a browser:
 | --- | --- | --- |
 | Main thread (app loop) | 1 | `PollEvents` pumps the OS; app events; native window calls scheduled by other goroutines (cursor, title, show/hide, close, trays, popup menus) |
 | Host (window loop) | 1 per window | drains the window's inbox, dispatches input, runs Kitex/DOM work, style, layout and paint into a `DisplayList` (`BeginFrame`/`EndFrame`), paces frames |
-| GPU | 1 per backend | the only code that touches the GPU driver: surface open and resize, texture uploads, render and present for every window in FIFO order |
+| GPU | 1 per backend | open and resize surfaces, upload textures, draw and submit in FIFO order |
 
 `App.Run` owns the main thread and loops on `Backend.PollEvents(until, buf)`, which waits for the OS and returns only app events: `RawQuitRequestEvent` (the OS asks the app to quit: Cmd+Q or the Dock on macOS, a Windows session ending), `RawDisplayLostEvent` (the X11 or Wayland connection is gone) and `RawTraySupportEvent`. The app quits on the first two by default. Every event of a window (input, resize, focus, visibility, close request, window state, capability change, frame token) goes to that window's `backend.Inbox`, posted from OS callbacks (modal loops included) or by the backend's frame state machine. `Inbox.Post` never blocks and does not wake `PollEvents`. `Backend.Wake` ends a wait early and is the only backend method safe from any goroutine; every other method and every `Window` method except `BeginFrame` and `EndFrame` runs on the thread that polls. The host sets each frame's viewport from its own resize state, so `Window.Size` stays a main-thread method.
 
-Each window has a refresh timer. `RawBeginFrameEvent` permits one frame; the timer pauses
+A display source paces each window. `RawBeginFrameEvent` permits one frame; ticks pause
 while the host holds the token. A `Repaint` hint makes a clean document due. The first list
 stays undrawn until show, including the first Wayland configure acknowledgement. The backend
 revokes recordings across surface changes and defers those changes during drawing.

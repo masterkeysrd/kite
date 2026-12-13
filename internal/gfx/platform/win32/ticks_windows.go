@@ -39,6 +39,7 @@ func (w *Window) DisplayTicks(target platform.TickTarget) platform.TickSource {
 	dc, _, _ := getTickDC.Call(w.hwnd)
 	hz, _, _ := tickCaps.Call(dc, verticalRefresh)
 	releaseTickDC.Call(w.hwnd, dc)
+	w.refreshHz = int(hz)
 	w.ticks.Bind(target)
 	w.ticks.fallback.Init(&w.ticks, int(hz))
 	return &w.ticks

@@ -66,6 +66,42 @@ type lifecycle struct {
 	inbox      backend.Inbox
 	closing    bool
 	finish     Operation
+	resize     backend.RawResizeEvent
+	resized    chan struct{}
+}
+
+// ResizeFrame posts geometry before granting a resize opportunity. A token
+// already held by the host remains valid, including the first-frame token.
+func (w *Window) ResizeFrame(size backend.RawResizeEvent) <-chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.resize = size
+	w.resized = make(chan struct{})
+	w.inbox.Post(&size)
+	w.tick()
+	return w.resized
+}
+
+// EndResize releases the step without changing normal display pacing.
+func (w *Window) EndResize(done <-chan struct{}) {
+	w.mu.Lock()
+	if w.resized == done {
+		w.resized = nil
+	}
+	w.mu.Unlock()
+}
+
+func (w *Window) finishResize() {
+	if w.resized == nil || w.state != stateDrawing {
+		return
+	}
+	vp, scale := w.pool[w.slot].Viewport()
+	if vp.Width != w.resize.Width || vp.Height != w.resize.Height || scale != w.resize.Scale {
+		w.ticked = true
+		return
+	}
+	close(w.resized)
+	w.resized = nil
 }
 
 func (w *Window) sendTokenIfDue() {
@@ -218,6 +254,7 @@ func (w *Window) Presented(err error) {
 	switch {
 	case err == nil:
 		w.notShown = 0
+		w.finishResize()
 		if w.presented != nil {
 			w.presented()
 		}

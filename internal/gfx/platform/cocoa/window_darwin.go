@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 const panelAnchorGap float32 = 4
@@ -60,6 +61,8 @@ const customTitlebarLeadingPadding float32 = 8
 type Window struct {
 	displayClock   displayClock
 	presentation   presentation
+	resizeTarget   platform.ResizeTarget
+	canvas         backend.Color
 	app            appkit.Application
 	native         appkit.Window
 	view           appkit.View
@@ -350,7 +353,25 @@ func (w *Window) Size() (float32, float32, float32) {
 // surface's Resize on the renderer goroutine, never from here.
 func (w *Window) resize() {
 	width, height, scale := w.Size()
-	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
+	size := backend.RawResizeEvent{Width: width, Height: height, Scale: scale}
+	if w.resizeTarget == nil || !w.view.InLiveResize() || width <= 0 || height <= 0 {
+		w.emit(&size)
+		return
+	}
+	hz := 0
+	if screen := w.native.Screen(); screen.SupportsSelector(appkit.MaxRateSelector) {
+		hz = int(foundation.Send0(screen.ID(), appkit.MaxRateSelector))
+	}
+	platform.ResizeStep(w.resizeTarget, size, hz, &presents)
+}
+
+// BindResize connects live geometry to the window's frame state.
+func (w *Window) BindResize(target platform.ResizeTarget) { w.resizeTarget = target }
+
+// SetCanvasColor matches the native background to the painted canvas.
+func (w *Window) SetCanvasColor(c backend.Color) {
+	w.canvas = c
+	w.syncWindowSurfaceOpacity()
 }
 
 func (w *Window) SetTitle(s string) {
@@ -944,7 +965,7 @@ func (w *Window) syncWindowSurfaceOpacity() {
 		return
 	}
 	wantFullClear := !w.glassView.IsNil() ||
-		w.frameless ||
+		(w.frameless && (w.canvas.A == 0 || w.transparent || w.backdropActive)) ||
 		w.role == backend.WindowRolePanel ||
 		(w.backdropActive && w.titleBarStyle == backend.TitleBarCustom)
 	wantNativeTitledTransparent := !wantFullClear && w.transparent
@@ -960,7 +981,11 @@ func (w *Window) syncWindowSurfaceOpacity() {
 		w.native.SetNearlyClearBackground()
 	default:
 		w.native.SetOpaque(true)
-		w.native.SetDefaultBackground()
+		if c := w.canvas; c.A > 0 {
+			w.native.SetCanvas(c.R, c.G, c.B)
+		} else {
+			w.native.SetDefaultBackground()
+		}
 	}
 	w.native.InvalidateShadow()
 }

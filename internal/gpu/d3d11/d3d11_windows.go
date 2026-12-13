@@ -414,34 +414,16 @@ func (s *Surface) createSwapChain(widthPx, heightPx int) error {
 			return nil
 		}
 		s.dcompFailed = true
+		return fmt.Errorf("d3d11: cannot create transparent composition swapchain")
 	}
 
-	type candidate struct {
-		swapEffect uint32
-		scaling    uint32
-	}
-	candidates := [...]candidate{
-		{dxgiSwapEffectFlipDiscard, dxgiScalingNone},
-		{dxgiSwapEffectFlipDiscard, dxgiScalingStretch},
-		{dxgiSwapEffectFlipSequential, dxgiScalingNone},
-		{dxgiSwapEffectFlipSequential, dxgiScalingStretch},
-	}
-
+	candidates := [...]uint32{dxgiSwapEffectFlipDiscard, dxgiSwapEffectFlipSequential}
 	var sc *idxgiSwapChain1
 	var lastHR hresult
-	for _, c := range candidates {
-		desc := dxgiSwapChainDesc1{
-			Width:       uint32(widthPx),
-			Height:      uint32(heightPx),
-			Format:      dxgiFormatB8G8R8A8Unorm,
-			SampleDesc:  dxgiSampleDesc{Count: 1},
-			BufferUsage: dxgiUsageRenderTargetOutput,
-			BufferCount: swapChainBufferCount,
-			Scaling:     c.scaling,
-			SwapEffect:  c.swapEffect,
-			AlphaMode:   dxgiAlphaModeIgnore,
-		}
-		desc.Flags = frameLatencyWaitable
+	for _, effect := range candidates {
+		desc := bufferDesc(widthPx, heightPx, effect)
+		desc.Scaling = dxgiScalingNone
+		desc.AlphaMode = dxgiAlphaModeIgnore
 		sc, lastHR = factory.createSwapChainForHwnd(s.driver.device, s.hwnd, &desc)
 		if sc == nil {
 			desc.Flags = 0
@@ -473,7 +455,33 @@ func (s *Surface) createSwapChain(widthPx, heightPx int) error {
 	return nil
 }
 
-func (s *Surface) tryCreateCompositionSwapChain(dxgiDev *idxgiDevice, factory *idxgiFactory2, widthPx, heightPx int) bool {
+func attachBuffer(v *idCompositionVisual, t *idCompositionTarget, sc *idxgiSwapChain1) error {
+	if err := v.setContent(unsafe.Pointer(sc)); err != nil {
+		return err
+	}
+	return t.setRoot(v)
+}
+
+func bufferDesc(width, height int, effect uint32) dxgiSwapChainDesc1 {
+	return dxgiSwapChainDesc1{
+		Width:       uint32(width),
+		Height:      uint32(height),
+		Format:      dxgiFormatB8G8R8A8Unorm,
+		SampleDesc:  dxgiSampleDesc{Count: 1},
+		BufferUsage: dxgiUsageRenderTargetOutput,
+		BufferCount: swapChainBufferCount,
+		Scaling:     dxgiScalingStretch,
+		SwapEffect:  effect,
+		AlphaMode:   dxgiAlphaModePremultiplied,
+		Flags:       frameLatencyWaitable,
+	}
+}
+
+func (s *Surface) tryCreateCompositionSwapChain(
+	dxgiDev *idxgiDevice,
+	factory *idxgiFactory2,
+	widthPx, heightPx int,
+) bool {
 	dcompDev, ok := s.driver.ensureDCompDevice(dxgiDev)
 	if !ok {
 		return false
@@ -494,18 +502,7 @@ func (s *Surface) tryCreateCompositionSwapChain(dxgiDev *idxgiDevice, factory *i
 	}
 	var sc *idxgiSwapChain1
 	for _, effect := range swapEffects {
-		desc := dxgiSwapChainDesc1{
-			Width:       uint32(widthPx),
-			Height:      uint32(heightPx),
-			Format:      dxgiFormatB8G8R8A8Unorm,
-			SampleDesc:  dxgiSampleDesc{Count: 1},
-			BufferUsage: dxgiUsageRenderTargetOutput,
-			BufferCount: swapChainBufferCount,
-			Scaling:     dxgiScalingStretch,
-			SwapEffect:  effect,
-			AlphaMode:   dxgiAlphaModePremultiplied,
-		}
-		desc.Flags = frameLatencyWaitable
+		desc := bufferDesc(widthPx, heightPx, effect)
 		sc, _ = factory.createSwapChainForComposition(s.driver.device, &desc)
 		if sc == nil {
 			desc.Flags = 0
@@ -522,13 +519,7 @@ func (s *Surface) tryCreateCompositionSwapChain(dxgiDev *idxgiDevice, factory *i
 		return false
 	}
 
-	if err := dcompVisual.setContent(unsafe.Pointer(sc)); err != nil {
-		releaseCOM(&sc)
-		releaseCOM(&dcompVisual)
-		releaseCOM(&dcompTarget)
-		return false
-	}
-	if err := dcompTarget.setRoot(dcompVisual); err != nil {
+	if err := attachBuffer(dcompVisual, dcompTarget, sc); err != nil {
 		_ = dcompVisual.setContent(nil)
 		releaseCOM(&sc)
 		releaseCOM(&dcompVisual)
@@ -572,6 +563,11 @@ func (s *Surface) createSwapChainRTV(sc *idxgiSwapChain1) (*id3d11RenderTargetVi
 	}
 	defer releaseCOM(&backBuf)
 	return s.driver.device.createRenderTargetView(backBuf)
+}
+
+// SetFrameCanvas supplies the color outside an unscaled HWND buffer.
+func (s *Surface) SetFrameCanvas(c backend.Color) {
+	s.clearRGBA = [4]float32{c.R, c.G, c.B, c.A}
 }
 
 // SetTransparent toggles whether the HWND swapchain should use DirectComposition
@@ -925,7 +921,6 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 		s.frameRTV[0] = s.rtv
 		ctx.omSetRenderTargets(1, &s.frameRTV[0])
 
-		s.clearRGBA = [4]float32{}
 		if s.swapChain != nil && !s.composition && (!s.bgColorSet || s.lastBGColor != s.clearRGBA) {
 			_ = s.swapChain.setBackgroundColor(&s.clearRGBA)
 			s.lastBGColor = s.clearRGBA
@@ -1143,7 +1138,6 @@ func (s *Surface) renderEffects(batches []gpubatch.DrawBatch) error {
 	d := s.driver
 	ctx := d.ctx
 
-	s.clearRGBA = [4]float32{}
 	if s.swapChain != nil && !s.composition && (!s.bgColorSet || s.lastBGColor != s.clearRGBA) {
 		_ = s.swapChain.setBackgroundColor(&s.clearRGBA)
 		s.lastBGColor = s.clearRGBA

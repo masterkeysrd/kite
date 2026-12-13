@@ -15,6 +15,7 @@
 // window's events to the backend.Inbox it was created with, never to the app.
 // Post never blocks and does not wake PollEvents.
 //
+// Committing the new buffer changes the surface size without a resize wait.
 // A surface can take a buffer only while it has a role and has acked its first
 // configure. Window.OnReadyChange tells the window wrapper when that starts or
 // stops. A role change ends only after the new configure is acknowledged.

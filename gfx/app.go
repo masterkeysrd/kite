@@ -121,7 +121,7 @@ func (a *App) openPopupWindow(req popupmenu.OpenRequest) {
 		_, _, scale := win.Size()
 		themeState := readWindowTheme(win)
 		eng.PostMacro(func() {
-			eng.Bind(win)
+			eng.Bind(&windowEvents{win: win, eng: eng, main: a.schedule})
 			eng.SetCaps(caps)
 			w, h, _ := host.ViewportSize(eng)
 			eng.Resize(w, h, scale)

@@ -19,6 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	syswin32 "github.com/masterkeysrd/kite/internal/win32"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -402,15 +403,19 @@ var (
 
 // Window implements backend.Window backed by a native Win32 HWND.
 type Window struct {
-	ticks     windowsTicks
-	hwnd      uintptr
-	style     uint32
-	exStyle   uint32
-	minWidth  float32
-	minHeight float32
-	maxWidth  float32
-	maxHeight float32
-	role      backend.WindowRole
+	resizeTarget platform.ResizeTarget
+	refreshHz    int
+	inSizeMove   bool
+	canvasClass  *uint16
+	ticks        windowsTicks
+	hwnd         uintptr
+	style        uint32
+	exStyle      uint32
+	minWidth     float32
+	minHeight    float32
+	maxWidth     float32
+	maxHeight    float32
+	role         backend.WindowRole
 
 	// fullscreen is set while the window is restyled to cover its monitor;
 	// the fs* fields hold what leaving fullscreen puts back.
@@ -605,13 +610,27 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	}
 
 	pendingID := nextPendingID.Add(1)
+	name, err := windows.UTF16PtrFromString(fmt.Sprintf("%s-%d", windowClassName, pendingID))
+	if err != nil {
+		return nil, err
+	}
+	wc := wndClassExW{
+		style: csOwnDC, lpfnWndProc: wndProcCB, hInstance: hInstance,
+		hCursor: w.hcursor, lpszClassName: name,
+	}
+	wc.cbSize = uint32(unsafe.Sizeof(wc))
+	atom, _, regErr := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
+	if atom == 0 {
+		return nil, fmt.Errorf("win32: register canvas class: %w", regErr)
+	}
+	w.canvasClass = name
 	windowMu.Lock()
 	pendingWindows[pendingID] = w
 	windowMu.Unlock()
 
 	hwnd, _, createErr := procCreateWindowExW.Call(
 		uintptr(winExStyle),
-		uintptr(unsafe.Pointer(classNameUTF)),
+		uintptr(unsafe.Pointer(name)),
 		uintptr(unsafe.Pointer(titleUTF)),
 		uintptr(winStyle),
 		cwUseDefault,
@@ -633,6 +652,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	windowMu.Unlock()
 
 	if hwnd == 0 {
+		unregisterCanvasClass(name, hInstance)
 		return nil, fmt.Errorf("win32: CreateWindowExW: %w", createErr)
 	}
 
@@ -1340,6 +1360,28 @@ func (w *Window) destroyWindow() {
 	delete(windowMap, hwnd)
 	windowMu.Unlock()
 	_, _, _ = procDestroyWindow.Call(hwnd)
+	if w.canvasClass != nil {
+		unregisterCanvasClass(w.canvasClass, hInstance)
+	}
+}
+
+// SetCanvasColor updates the background of this HWND's private class.
+func (w *Window) SetCanvasColor(c backend.Color) {
+	if w.destroyed.Load() || w.canvasClass == nil {
+		return
+	}
+	var brush uintptr
+	if c.A > 0 {
+		rgb := uint32(c.R*255+0.5) | uint32(c.G*255+0.5)<<8 | uint32(c.B*255+0.5)<<16
+		brush = createCanvasBrush(rgb)
+		if brush == 0 {
+			return
+		}
+	}
+	const backgroundBrush = -10
+	if old := setClassBrush(w.hwnd, backgroundBrush, brush); old != 0 {
+		deleteCanvasBrush(old)
+	}
 }
 
 // Emit posts raw to the window's inbox. The window wrapper reports finished
@@ -1359,9 +1401,22 @@ func (w *Window) sendQuitRequest() {
 	}
 }
 
+const (
+	wmEnterSizeMove = 0x0231
+	wmExitSizeMove  = 0x0232
+)
+
+// BindResize connects sizing messages to the window's frame state.
+func (w *Window) BindResize(target platform.ResizeTarget) { w.resizeTarget = target }
+
 func (w *Window) notifyResize() {
 	width, height, scale := w.Size()
-	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
+	size := backend.RawResizeEvent{Width: width, Height: height, Scale: scale}
+	if w.inSizeMove && w.resizeTarget != nil {
+		platform.ResizeStep(w.resizeTarget, size, w.refreshHz, nil)
+		return
+	}
+	w.emit(&size)
 }
 
 func (w *Window) notifyVisibility(visible bool) {
@@ -1465,6 +1520,10 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.needFrame = true
 		return 0
 
+	case wmEnterSizeMove, wmExitSizeMove:
+		w.inSizeMove = message == wmEnterSizeMove
+		return 0
+
 	case wmMove, wmSize:
 		p, known := w.Position()
 		var flags backend.DisplayFlags
@@ -1536,7 +1595,9 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		return 0
 
 	case wmEraseBkgnd:
-		return 1
+		if w.canvasClass == nil {
+			return 1
+		}
 
 	case wmSettingChange, wmDwmColorizationColorChanged, wmPowerBroadcast:
 		sys := readSystemTheme()

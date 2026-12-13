@@ -6,6 +6,8 @@
 //
 // The polling thread requests and receives X Present NotifyMSC completions.
 // Without Present, a one-shot timer uses the RandR rate.
+// Resize does not wait for a frame. North-west bit gravity anchors the old
+// pixels and the server fills exposed pixels with the theme canvas.
 // Window.Present presents and completes on the renderer goroutine.
 // The app calls native window operations on the thread that polls.
 // BeginFrame and EndFrame of the window wrapper belong to the window's

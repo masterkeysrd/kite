@@ -384,6 +384,7 @@ func (e *Window) setLayoutViewport(w, h float32) {
 // first presented frame, from the goroutine that steps frames.
 func (e *Window) Bind(target engine.Target[backend.Surface]) {
 	e.target = target
+	e.syncCanvas()
 }
 
 // SetColorScheme updates the host's preferred color scheme and restyles the

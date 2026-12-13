@@ -150,6 +150,12 @@ func (w Window) SetDefaultBackground() {
 	foundation.Send1(w.id, selSetBackgroundColor, uintptr(bg))
 }
 
+// SetCanvas sets an opaque sRGB window background.
+func (w Window) SetCanvas(r, g, b float32) {
+	c := msgCanvas(clsNSColor, CanvasSelector, float64(r), float64(g), float64(b), 1)
+	foundation.Send1(w.id, selSetBackgroundColor, uintptr(c))
+}
+
 func MainScreen() Screen {
 	if EnsureInitialized() != nil {
 		return Screen{}

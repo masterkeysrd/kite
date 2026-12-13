@@ -12,6 +12,8 @@ type x11ABI interface {
 	eventData(dpy uintptr, cookie *xEvent) int32
 	//gencabi:sym XFreeEventData
 	freeEventData(dpy uintptr, cookie *xEvent)
+	//gencabi:sym XChangeWindowAttributes
+	changeAttributes(dpy, window uintptr, mask uint64, attrs *xSetWindowAttributes) int32
 	//gencabi:sym XInitThreads
 	initThreads() int32
 	//gencabi:sym XOpenDisplay

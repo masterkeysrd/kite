@@ -237,6 +237,7 @@ type Swapchain struct {
 	closeErr error
 
 	// Owned by the GPU goroutine.
+	canvas        backend.Color
 	atlas         *gpu.DeviceAtlas
 	drv           gpu.Driver
 	surf          gpu.Surface
@@ -246,6 +247,7 @@ type Swapchain struct {
 }
 
 var _ transparentSurface = (*Swapchain)(nil)
+var _ platform.ResizeTarget = (*Swapchain)(nil)
 
 // NewSwapchain returns the swapchain of one window. Call [Swapchain.Attach]
 // before the first frame.
@@ -382,9 +384,17 @@ func (c *Swapchain) renderJob(list *backend.DisplayList) {
 	c.win.Present(f, c.done)
 }
 
+// SetFrameCanvas orders native buffer fill changes before subsequent draws.
+func (c *Swapchain) SetFrameCanvas(color backend.Color) {
+	c.r.enqueue(func() { c.canvas = color })
+}
+
 func (c *Swapchain) prepare(list *backend.DisplayList) error {
 	if err := c.ensure(); err != nil {
 		return err
+	}
+	if surface, ok := c.surf.(interface{ SetFrameCanvas(backend.Color) }); ok {
+		surface.SetFrameCanvas(c.canvas)
 	}
 	vp, scale := list.Viewport()
 	w := int(math.Round(float64(vp.Width * scale)))

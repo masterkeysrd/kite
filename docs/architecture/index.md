@@ -81,6 +81,20 @@ During GFX shutdown the app keeps polling until each window has presented its
 last submitted frame, released its surface on the renderer and closed natively.
 `Backend.Close` then queues driver closure and joins the renderer.
 
+## Live resize
+
+Event loop rule, exception 2: the main thread may hold an interactive resize step
+for the resizing window's successful presentation at the requested size and scale.
+Posting geometry before a refresh opportunity lets an idle host draw immediately.
+The deadline is one period at the screen's maximum refresh rate on macOS or the
+window DC's vertical refresh rate on Windows, with 60 Hz as the fallback. A missed
+frame leaves the old pixels anchored over the theme canvas. This bound releases a
+window loop waiting for a native open. It does not interrupt native presentation.
+
+Cocoa services only its private presentation queue inside the resize transaction.
+If the renderer owns the Vulkan queue lock, the frame stays queued for the regular
+main-thread selector. Windows presents on the renderer during the message.
+
 ## Shared Core vs. Terminal vs. GFX
 
 Everything from DOM mutation through LayoutNG runs on the exact same shared engine. Units, typography, paint surfaces, and host bindings are owned cleanly by each port.

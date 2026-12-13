@@ -17,10 +17,53 @@ type presentation struct {
 	next  *presentation
 }
 
-var presents struct {
+type presentQueue struct {
 	sync.Mutex
 	head, tail *presentation
 	target     objc.ID
+	ready      chan struct{}
+}
+
+var presents = presentQueue{ready: make(chan struct{}, 1)}
+var _ platform.ResizePump = (*presentQueue)(nil)
+
+func (q *presentQueue) Pending() <-chan struct{} { return q.ready }
+
+func (q *presentQueue) signal() {
+	select {
+	case q.ready <- struct{}{}:
+	default:
+	}
+}
+
+func (q *presentQueue) PresentNext() {
+	q.Lock()
+	p := q.head
+	q.Unlock()
+	if p == nil {
+		return
+	}
+	var err error
+	if f, ok := p.frame.(interface{ TryPresent() (bool, error) }); ok {
+		var submitted bool
+		submitted, err = f.TryPresent()
+		if !submitted {
+			return
+		}
+	} else {
+		err = p.frame.Present()
+	}
+	q.Lock()
+	q.head = p.next
+	if q.head == nil {
+		q.tail = nil
+	} else {
+		q.signal()
+	}
+	done := p.done
+	*p = presentation{}
+	q.Unlock()
+	done(err)
 }
 
 var (
@@ -53,6 +96,7 @@ func (w *Window) Present(f platform.Frame, done func(error)) {
 	first := presents.tail == nil
 	if first {
 		presents.head = p
+		presents.signal()
 	} else {
 		presents.tail.next = p
 	}
@@ -64,10 +108,14 @@ func (w *Window) Present(f platform.Frame, done func(error)) {
 }
 
 func drainPresents() {
-	presents.Lock()
-	batch := presents.head
-	presents.head, presents.tail = nil, nil
-	presents.Unlock()
+	presents.drain()
+}
+
+func (q *presentQueue) drain() {
+	q.Lock()
+	batch := q.head
+	q.head, q.tail = nil, nil
+	q.Unlock()
 	for batch != nil {
 		p := batch
 		batch = p.next

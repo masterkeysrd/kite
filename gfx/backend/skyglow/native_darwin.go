@@ -26,6 +26,7 @@ func (a *cocoaApp) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (b
 	}
 	w := &cocoaWindow{Window: pw, Swapchain: sc}
 	w.Attach(w, pw.Emit)
+	pw.BindResize(sc)
 	return w, nil
 }
 

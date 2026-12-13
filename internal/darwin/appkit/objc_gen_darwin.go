@@ -64,9 +64,11 @@ func loadClasses() {
 
 var (
 	AddLinkSelector                                                                         = objc.RegisterName("addToRunLoop:forMode:")
+	CanvasSelector                                                                          = objc.RegisterName("colorWithSRGBRed:green:blue:alpha:")
 	DisplayLinkSelector                                                                     = objc.RegisterName("displayLinkWithTarget:selector:")
 	InvalidateLinkSelector                                                                  = objc.RegisterName("invalidate")
 	MainRunLoopSelector                                                                     = objc.RegisterName("mainRunLoop")
+	MaxRateSelector                                                                         = objc.RegisterName("maximumFramesPerSecond")
 	PauseLinkSelector                                                                       = objc.RegisterName("setPaused:")
 	selAccessibilityDisplayShouldIncreaseContrast                                           = objc.RegisterName("accessibilityDisplayShouldIncreaseContrast")
 	selAccessibilityDisplayShouldReduceMotion                                               = objc.RegisterName("accessibilityDisplayShouldReduceMotion")
@@ -290,6 +292,7 @@ var (
 )
 
 var (
+	msgCanvas                        func(objc.ID, objc.SEL, float64, float64, float64, float64) objc.ID
 	msgColorWithWhiteAlpha           func(objc.ID, objc.SEL, float64, float64) objc.ID
 	msgConvertPoint                  func(objc.ID, objc.SEL, foundation.Point, objc.ID) foundation.Point
 	msgConvertRect                   func(objc.ID, objc.SEL, foundation.Rect, objc.ID) foundation.Rect
@@ -317,6 +320,7 @@ var (
 )
 
 func init() {
+	foundation.RegisterMsgSend(&msgCanvas)
 	foundation.RegisterMsgSend(&msgColorWithWhiteAlpha)
 	foundation.RegisterMsgSend(&msgConvertPoint)
 	foundation.RegisterMsgSendStret(&msgConvertRect)
@@ -985,6 +989,10 @@ func (s Screen) IsNil() bool {
 
 func (s Screen) ID() objc.ID {
 	return s.id
+}
+
+func (s Screen) SupportsSelector(sel objc.SEL) bool {
+	return uint8(foundation.Send1(s.id, selRespondsToSelector, uintptr(sel))) != 0
 }
 
 func (s Screen) Frame() foundation.Rect {

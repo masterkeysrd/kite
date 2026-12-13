@@ -11,6 +11,8 @@ import (
 //genobjc:selectors
 const (
 	DisplayLinkSelector    = "displayLinkWithTarget:selector:"
+	MaxRateSelector        = "maximumFramesPerSecond"
+	CanvasSelector         = "colorWithSRGBRed:green:blue:alpha:"
 	MainRunLoopSelector    = "mainRunLoop"
 	AddLinkSelector        = "addToRunLoop:forMode:"
 	PauseLinkSelector      = "setPaused:"
@@ -137,6 +139,7 @@ const (
 
 //genobjc:trampolines
 type appkitTrampolines interface {
+	msgCanvas(objc.ID, objc.SEL, float64, float64, float64, float64) objc.ID
 	msgColorWithWhiteAlpha(objc.ID, objc.SEL, float64, float64) objc.ID
 	msgConvertPoint(objc.ID, objc.SEL, foundation.Point, objc.ID) foundation.Point
 	//genobjc:stret
@@ -453,6 +456,8 @@ type StatusBarButton interface {
 
 //genobjc:id
 type Screen interface {
+	//genobjc:sel respondsToSelector:
+	SupportsSelector(sel objc.SEL) bool
 	//genobjc:sel frame
 	//genobjc:stret
 	Frame() foundation.Rect

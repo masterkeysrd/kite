@@ -15,6 +15,7 @@ type x11Lib struct {
 	handle                uintptr
 	eventData             func(dpy uintptr, cookie *xEvent) int32
 	freeEventData         func(dpy uintptr, cookie *xEvent)
+	changeAttributes      func(dpy uintptr, window uintptr, mask uint64, attrs *xSetWindowAttributes) int32
 	initThreads           func() int32
 	openDisplay           func(name *byte) uintptr
 	closeDisplay          func(dpy uintptr) int32
@@ -84,6 +85,13 @@ func (l *x11Lib) load() error {
 			return fmt.Errorf("x11: symbol XFreeEventData unavailable: %w", err)
 		}
 		purego.RegisterFunc(&l.freeEventData, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XChangeWindowAttributes")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XChangeWindowAttributes unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.changeAttributes, addr)
 	}
 	{
 		addr, err := purego.Dlsym(handle, "XInitThreads")

@@ -20,6 +20,28 @@ func (h *stubThemeHost) SetColorSchemePreference(pref theme.Preference) {
 	h.prefs = append(h.prefs, pref)
 }
 
+type canvasTarget struct {
+	gputest.Recorder
+	canvas backend.Color
+}
+
+func (target *canvasTarget) SetCanvasColor(c backend.Color) { target.canvas = c }
+
+func TestNativeCanvasFollowsTheme(t *testing.T) {
+	e := New(Options{Width: 400, Height: 300, ScaleFactor: 1, ColorScheme: event.ColorSchemeDark})
+	defer e.Close()
+	target := new(canvasTarget)
+	e.Bind(target)
+	for _, pref := range []theme.Preference{theme.PreferenceSystem, theme.PreferenceLight,
+		theme.PreferenceDark} {
+		e.SetColorSchemePreference(pref)
+		want := canvasColor(e.Theme().Scheme)
+		if target.canvas != want || e.painter.CanvasColor() != want {
+			t.Errorf("preference %v: native %v, want %v", pref, target.canvas, want)
+		}
+	}
+}
+
 func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 	rec := &gputest.Recorder{}
 	e := New(Options{

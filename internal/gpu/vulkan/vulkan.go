@@ -412,6 +412,7 @@ type Surface struct {
 	width  int
 	height int
 
+	canvas   backend.Color
 	viewport viewport
 	scissor  rect2D
 
@@ -670,6 +671,22 @@ func (s *Surface) Present() error {
 	}
 	d := s.driver.device
 	d.queueMu.Lock()
+	return s.presentLocked(d)
+}
+
+// TryPresent leaves the image pending if the renderer owns the queue.
+func (s *Surface) TryPresent() (bool, error) {
+	if s.swapchain == nil {
+		return true, nil
+	}
+	d := s.driver.device
+	if !d.queueMu.TryLock() {
+		return false, nil
+	}
+	return true, s.presentLocked(d)
+}
+
+func (s *Surface) presentLocked(d *device) error {
 	state, err := s.swapchain.present(&s.api, d)
 	d.queueMu.Unlock()
 	if state != swapchainReady {
@@ -703,11 +720,11 @@ func (s *Surface) recordFrame(scene *backend.DisplayList, renderPass, framebuffe
 		return err
 	}
 
-	beginRenderPass(&s.api, s.commands, renderPass, framebuffer, width, height, backend.Color{})
+	beginRenderPass(&s.api, s.commands, renderPass, framebuffer, width, height, s.canvas)
 	s.api.cmdBindPipeline(s.commands.buffer, pipelineBindPointGraphics, gp)
 	// Both are dynamic state, so the target extent is supplied per frame rather than baked
 	// into the pipeline.
-	s.viewport = viewportOf(width, height)
+	s.viewport = s.frameViewport(scene, width, height)
 	s.scissor = rect2D{Extent: extent2D{Width: width, Height: height}}
 	s.api.cmdSetViewport(s.commands.buffer, 0, 1, &s.viewport)
 	s.api.cmdSetScissor(s.commands.buffer, 0, 1, &s.scissor)
@@ -879,7 +896,7 @@ func (s *Surface) recordEffects(scene *backend.DisplayList, finalPass, finalFB u
 		return err
 	}
 
-	s.viewport = viewportOf(width, height)
+	s.viewport = s.frameViewport(scene, width, height)
 	s.scissor = rect2D{Extent: extent2D{Width: width, Height: height}}
 	s.activeLayers = append(s.activeLayers[:0], mainSlot)
 	cur := mainSlot
@@ -987,7 +1004,8 @@ func (s *Surface) recordEffects(scene *backend.DisplayList, finalPass, finalFB u
 	}
 
 	if isSwapchain {
-		return s.recordSingleEffect(nextSet, finalPass, finalFB, swapchainReplaceGP, backend.Color{}, 0, mainSlot.view, copyIdx, width, height)
+		return s.recordSingleEffect(nextSet, finalPass, finalFB, swapchainReplaceGP,
+			s.canvas, 0, mainSlot.view, copyIdx, width, height)
 	}
 	transitionImage(&s.api, s.commands, s.target.block.image, &s.target.block.layout,
 		pipelineStageTransferBit, accessTransferReadBit, imageLayoutTransferSrcOptimal)
@@ -1041,6 +1059,20 @@ func (s *Surface) prepareBuffer(scene *backend.DisplayList) error {
 // minFrameBufferCapacity is the size allocated on first use, so a handful of glyphs does not
 // force a reallocation on the next frame.
 const minFrameBufferCapacity = 64 * 1024
+
+// SetFrameCanvas supplies the fill outside the frame on fixed-extent surfaces.
+func (s *Surface) SetFrameCanvas(c backend.Color) { s.canvas = c }
+
+func (s *Surface) frameViewport(scene *backend.DisplayList, width, height uint32) viewport {
+	if s.swapchain == nil {
+		return viewportOf(width, height)
+	}
+	size, scale := scene.Viewport()
+	return viewportOf(
+		uint32(math.Round(float64(size.Width*scale))),
+		uint32(math.Round(float64(size.Height*scale))),
+	)
+}
 
 // viewportOf builds the viewport covering a whole target. Vulkan's depth range is 0..1.
 func viewportOf(width, height uint32) viewport {

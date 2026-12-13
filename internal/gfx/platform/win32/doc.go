@@ -1,3 +1,5 @@
+//go:generate go run golang.org/x/sys/windows/mkwinsyscall -output brush_gen_windows.go brush_spec.go
+
 // Package win32 implements native Windows Win32 windows with Per-Monitor DPI v2
 // and IMM32 IME input, translating Win32 messages into Kite events.
 //
@@ -15,6 +17,8 @@
 // timer is needed to keep them alive. Post never blocks and does not wake
 // PollEvents.
 //
-// The swap chain of a window is created for its HWND and presented by the GPU
-// goroutine, not by this thread.
+// Interactive WM_SIZE waits up to one refresh for matching presentation.
+// Each HWND has a private class brush matching its canvas. Unscaled HWND
+// buffers and untransformed composition visuals start at the client origin.
+// The GPU goroutine presents both kinds of swapchain.
 package win32

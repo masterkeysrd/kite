@@ -122,6 +122,9 @@ func (e *Window) syncCanvas() {
 	if e.painter != nil {
 		e.painter.SetCanvasColor(c)
 	}
+	if target, ok := e.target.(interface{ SetCanvasColor(backend.Color) }); ok {
+		target.SetCanvasColor(c)
+	}
 }
 
 // Theme returns the engine's current resolved OS theme snapshot, including the
