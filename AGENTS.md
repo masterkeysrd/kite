@@ -114,7 +114,10 @@ Each line is a hard rule. Where a test enforces it, the test is named.
 At the end of a task, update only what your change affected:
 
 - A package's responsibility changed → its `doc.go`.
-- User-visible API changed → `README.md` and the relevant `docs/` page.
+- User-visible API changed → the relevant `docs/` page.
+- `README.md` changes only when its own content changes: the pitch, quick start, install
+  steps or the package table (a package added, removed or moved). API details, contracts
+  and test helpers go in `docs/` and the package's `doc.go`, never the README.
 - A port gained or lost a feature → `docs/platforms/index.md`.
 - An area invariant changed → the matching `.agents/rules/*.rule.md`.
 - A repo-wide rule changed → this file. Don't add package descriptions or feature lists here.

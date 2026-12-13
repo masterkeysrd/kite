@@ -31,8 +31,7 @@
 ## Why Kite
 
 - **The web model, in Go.** A logical DOM, a CSS-like cascade with `:hover` and `:focus`,
-  Flexbox and Grid layout, and capture/target/bubble events. Each document loop drains
-  microtasks after the outermost callback returns.
+  Flexbox and Grid layout, and capture/target/bubble events.
 - **One component model, two ports.** Write Kitex components (or build the DOM directly) and run them in a **terminal** or in a **GFX** window drawn by the GPU on macOS, Linux, Windows and the browser.
 - **Pure Go.** No cgo on any platform; native APIs are called through generated bindings.
 - **Built to be tested.** Headless test harnesses for both ports, plus a DevTools inspector for running apps.
@@ -128,8 +127,8 @@ See [`examples/`](examples/) for the full list and the [docs site](https://maste
 | Area | Packages |
 | --- | --- |
 | Components | [`kitex`](kitex/) (reactive components and hooks), [`kitex/kitextest`](kitex/kitextest/) |
-| Terminal port | [`term`](term/), [`term/element`](term/element/), [`term/style`](term/style/), [`term/termtest`](term/termtest/), [`trail`](/term/trail/) (inline CLIs) |
-| GFX port | [`gfx`](./gfx/), [`gfx/element`](gfx/element/), [`gfx/style`](gfx/style/), [`gfx/chrome`](gfx/chrome/) (menus, titlebar), [`gfx/offscreen`](gfx/offscreen/), [`gfx/gfxtest`](gfx/gfxtest/) |
+| Terminal port | [`term`](term/), [`term/element`](term/element/), [`term/style`](term/style/), [`term/termtest`](term/termtest/), [`trail`](trail/) (inline CLIs) |
+| GFX port | [`gfx`](gfx/), [`gfx/element`](gfx/element/), [`gfx/style`](gfx/style/), [`gfx/chrome`](gfx/chrome/) (menus, titlebar), [`gfx/offscreen`](gfx/offscreen/), [`gfx/gfxtest`](gfx/gfxtest/) |
 | Shared contracts | [`core/dom`](core/dom/), [`core/event`](core/event/), [`core/animation`](core/animation/), [`core/promise`](core/promise/), and the rest of [`core/`](core/) |
 | Ecosystem | [`kites`](kites/) (state), [`wind`](wind/) (async data), [`flight`](flight/) (navigation), [`form`](form/) (forms) |
 | Tools | [`devtools`](devtools/) (inspector, X-Ray, profiler), [`x/stage`](x/stage/) (component playground) |
@@ -140,7 +139,6 @@ See [`examples/`](examples/) for the full list and the [docs site](https://maste
 - **[Docs site](https://masterkeysrd.github.io/kite/)** with live demos and the [Learn Kite](https://masterkeysrd.github.io/kite/learn/) tutorial.
 - Start here: [Core concepts](docs/getting-started/concepts.md) · [Choose a platform](docs/platforms/index.md) · [Writing Kite code](docs/getting-started/code-style.md)
 - Guides: [Terminal](docs/term/elements.md) · [GFX](docs/gfx/elements.md) · [Kitex](docs/kitex/components.md) · [Layout](docs/core/layout.md) · [Testing (Terminal)](docs/term/testing.md) · [Testing (GFX)](docs/gfx/testing.md) · [DevTools](docs/tooling/devtools.md)
-  [GFX tests](docs/gfx/testing.md) can inspect the pixels with `env.Definitions()`.
 - Terminal backend conformance: [`termtest.TestBackend`](docs/term/backends-and-terminal.md)
 - Deeper: [Architecture](docs/architecture/index.md) · [Performance & benchmarks](docs/tooling/performance.md)
 
