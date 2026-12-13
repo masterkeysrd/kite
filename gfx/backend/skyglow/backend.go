@@ -38,7 +38,7 @@ type appOptions struct {
 	Env backend.Environment
 }
 
-// Backend runs a GFX app in native windows. Wake and UploadTextures are safe
+// Backend runs a GFX app in native windows. Wake is safe
 // from any goroutine; every other method must be called on the thread that
 // calls PollEvents, which is the main thread on macOS. One GPU goroutine draws
 // every window's frames in order and is the only code that touches the GPU
@@ -132,18 +132,6 @@ func (b *Backend) Start(opts backend.StartOptions) error {
 	r.Bind(drv, open)
 	b.app, b.r = app, r
 	return nil
-}
-
-// UploadTextures applies pixel updates to the texture pages shared by all
-// windows.
-func (b *Backend) UploadTextures(uploads []backend.TextureUpload) error {
-	b.mu.Lock()
-	r := b.r
-	b.mu.Unlock()
-	if r == nil {
-		return errNotStarted
-	}
-	return r.UploadTextures(uploads)
 }
 
 // CreateWindow creates a native window, hidden, whose events are posted to in.

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"sync"
 
 	"github.com/masterkeysrd/kite/core/geom"
@@ -37,13 +36,8 @@ type Renderer struct {
 	closeErr  error
 
 	// Owned by the GPU goroutine.
-	chains  map[*Swapchain]struct{}
-	started bool
-	pending []backend.TextureUpload
-	quit    bool
-
-	errMu     sync.Mutex
-	uploadErr error
+	chains map[*Swapchain]struct{}
+	quit   bool
 }
 
 // NewRenderer returns a renderer with no driver; call [Renderer.Bind] before
@@ -152,50 +146,7 @@ func (r *Renderer) run() {
 	}
 }
 
-// UploadTextures copies the uploads and queues them for the driver without
-// waiting for the GPU. Uploads that arrive before the first swapchain exists
-// are kept until it does. An error the driver reports is returned by the next
-// frame of any window. It is safe from any goroutine.
-func (r *Renderer) UploadTextures(uploads []backend.TextureUpload) error {
-	cp := make([]backend.TextureUpload, len(uploads))
-	for i, u := range uploads {
-		u.Pixels = slices.Clone(u.Pixels)
-		cp[i] = u
-	}
-	if !r.enqueue(func() { r.applyUploads(cp) }) {
-		return errRendererClosed
-	}
-	return nil
-}
-
-// applyUploads runs on the GPU goroutine.
-func (r *Renderer) applyUploads(uploads []backend.TextureUpload) {
-	if !r.started {
-		r.pending = append(r.pending, uploads...)
-		return
-	}
-	r.noteUploadErr(r.drv.UploadAtlas(uploads))
-}
-
-func (r *Renderer) noteUploadErr(err error) {
-	if err == nil {
-		return
-	}
-	r.errMu.Lock()
-	r.uploadErr = errors.Join(r.uploadErr, err)
-	r.errMu.Unlock()
-}
-
-func (r *Renderer) takeUploadErr() error {
-	r.errMu.Lock()
-	defer r.errMu.Unlock()
-	err := r.uploadErr
-	r.uploadErr = nil
-	return err
-}
-
-// openChain opens the drawing surface of sc and applies the uploads that
-// waited for it. It runs on the GPU goroutine.
+// openChain opens the drawing surface on the GPU goroutine.
 func (r *Renderer) openChain(sc *Swapchain) (gpu.Surface, error) {
 	if r.openDevice != nil {
 		surf, err := r.openDevice(sc.win)
@@ -214,15 +165,7 @@ func (r *Renderer) openChain(sc *Swapchain) (gpu.Surface, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.started = true
 	r.chains[sc] = struct{}{}
-	pending := r.pending
-	r.pending = nil
-	if len(pending) > 0 {
-		if err := r.drv.UploadAtlas(pending); err != nil {
-			return surf, err
-		}
-	}
 	return surf, nil
 }
 
@@ -249,7 +192,6 @@ func (r *Renderer) shutdown() {
 		err = errors.Join(err, sc.closeSurface())
 	}
 	r.chains = map[*Swapchain]struct{}{}
-	r.pending = nil
 	if r.drv != nil {
 		err = errors.Join(err, r.drv.Close())
 	}
@@ -428,7 +370,7 @@ func (c *Swapchain) define(list *backend.DisplayList) {
 
 func (c *Swapchain) renderJob(list *backend.DisplayList) {
 	c.define(list)
-	if err := errors.Join(c.r.takeUploadErr(), c.prepare(list)); err != nil {
+	if err := c.prepare(list); err != nil {
 		c.Presented(err)
 		return
 	}

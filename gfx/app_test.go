@@ -998,16 +998,21 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 type trackingTextures struct {
 	mu      sync.Mutex
-	uploads []backend.TextureUpload
+	atlas   *gpu.DeviceAtlas
+	uploads []gpu.Upload
 }
 
-func (d *trackingTextures) record(uploads []backend.TextureUpload) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
+func (d *trackingTextures) UploadAtlas(_ *gpu.DeviceAtlas, uploads []gpu.Upload) error {
 	d.uploads = append(d.uploads, uploads...)
+	return nil
 }
+
+func (*trackingTextures) Close() error { return nil }
+
+var _ gpu.Driver = (*trackingTextures)(nil)
 
 type trackingWindow struct {
+	textures *trackingTextures
 	*nonActivatingScreenWindow
 	label  string
 	events *[]string
@@ -1029,9 +1034,16 @@ type trackingPlatformApp struct {
 	onNewWindow func(label string, w *trackingWindow)
 }
 
-func (a *trackingPlatformApp) UploadTextures(uploads []backend.TextureUpload) error {
-	a.textures.record(uploads)
-	return nil
+func (w *trackingWindow) EndFrame() error {
+	d := w.textures
+	d.mu.Lock()
+	if d.atlas == nil {
+		d.atlas = gpu.NewDeviceAtlas(2048)
+	}
+	d.atlas.Apply(w.list)
+	err := d.atlas.Upload(d)
+	d.mu.Unlock()
+	return errors.Join(err, w.nonActivatingScreenWindow.EndFrame())
 }
 
 func (a *trackingPlatformApp) CreateWindow(
@@ -1049,6 +1061,7 @@ func (a *trackingPlatformApp) CreateWindow(
 		label = "panel"
 	}
 	tw := &trackingWindow{
+		textures:                  a.textures,
 		nonActivatingScreenWindow: raw.(*nonActivatingScreenWindow),
 		label:                     label,
 		events:                    a.events,
@@ -1494,7 +1507,7 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 
 	waitUntil(t, func() bool { return framesOf("popup") > 0 }, "popup window to draw")
 
-	// With a single shared *gpu.Atlas, every upload across all surfaces occupies a
+	// With a single shared device atlas, every upload across all surfaces occupies a
 	// unique (Format, Page, X, Y) slot (separate atlases would collide at (0,0)).
 	type slotKey struct {
 		format uint8
@@ -1507,7 +1520,7 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 		k := slotKey{uint8(u.Format), u.Page, u.X, u.Y}
 		if seenSlots[k] {
 			drv.mu.Unlock()
-			t.Fatalf("duplicate atlas upload slot %+v across surfaces — expected single shared *gpu.Atlas", k)
+			t.Fatalf("duplicate atlas slot %+v across windows sharing one device", k)
 		}
 		seenSlots[k] = true
 	}

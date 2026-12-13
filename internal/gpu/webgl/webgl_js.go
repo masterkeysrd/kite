@@ -67,6 +67,7 @@ type pageKey struct {
 }
 
 type Driver struct {
+	placements    *gpu.DeviceAtlas
 	canvas        js.Value
 	gl            js.Value
 	program       js.Value
@@ -271,10 +272,11 @@ func (d *Driver) copyBytes(data []byte) js.Value {
 	return d.scratch
 }
 
-func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
+func (d *Driver) UploadAtlas(atlas *gpu.DeviceAtlas, uploads []gpu.Upload) error {
 	if !d.gl.Truthy() {
 		return errClosed
 	}
+	d.placements = atlas
 	for _, u := range uploads {
 		internal, format, unit := argR8, argRed, 1
 		if u.Format == backend.FormatRGBA8 {
@@ -342,7 +344,7 @@ func (d *Driver) draw(scene *backend.DisplayList) error {
 		gl.Call("uniform1f", d.scale, scale)
 		d.lastScale = scale
 	}
-	batches := d.batcher.Build(scene)
+	batches := d.batcher.Build(scene, d.placements)
 	instances := d.batcher.Instances
 	if d.batcher.Effects {
 		return d.renderEffects(batches, backingW, backingH)

@@ -31,6 +31,5 @@
 //
 // The package lives apart from package shell because it drives engines, which
 // themselves depend on shell. The owning window supplies what a popup needs
-// through [Parent]: traits, fonts, the glyph atlas shared until textures move
-// to the GPU goroutine, and the two calls to the app thread.
+// through [Parent]: traits, fonts, the shared raster cache, and the two calls to the app thread.
 package popup

@@ -72,27 +72,10 @@ func TestDriverCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pages := []pageKey{
-		{format: backend.FormatR8, page: 2},
-		{format: backend.FormatR8, page: 3},
-		{format: backend.FormatRGBA8, page: 3},
-	}
-	for _, page := range pages {
-		upload := backend.TextureUpload{
-			Format:     page.format,
-			Page:       page.page,
-			PageWidth:  8,
-			PageHeight: 8,
-			Width:      3,
-			Height:     1,
-			Pixels:     make([]byte, 3*page.format.BytesPerPixel()),
-		}
-		if err := driver.UploadAtlas([]backend.TextureUpload{upload}); err != nil {
-			t.Fatal(err)
-		}
-	}
-
 	scene := mixedScene()
+	if err := gputest.UploadScene(driver, scene); err != nil {
+		t.Fatal(err)
+	}
 	scene.SetViewport(geom.Size{Width: 101, Height: 103}, 1.25)
 	if err := gputest.DrawAndPresent(driver, scene); err != nil {
 		t.Fatal(err)
@@ -182,10 +165,10 @@ func TestGlyphTexelAlignment(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = driver.Close() })
 
-	atlas := gpu.NewAtlas(16)
-	if _, err := atlas.Insert(gpu.GlyphAtlasKey(1, 1, 0), backend.FormatR8, 1, 1, []byte{255}); err != nil {
-		t.Fatal(err)
-	}
+	defs := backend.NewDisplayList()
+	defs.DefineTexture(backend.GlyphTextureID(1, 1, 0), backend.TextureData{
+		Width: 1, Height: 1, Pixels: []byte{255},
+	})
 	const side = 5
 	const patch = side + 2
 	mask := []byte{
@@ -195,11 +178,9 @@ func TestGlyphTexelAlignment(t *testing.T) {
 		0, 255, 0, 255, 0,
 		0, 0, 0, 0, 0,
 	}
-	region, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 1), backend.FormatR8, side, side, mask)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.UploadAtlas(atlas.PendingUploads()); err != nil {
+	id := backend.GlyphTextureID(1, 2, 1)
+	defs.DefineTexture(id, backend.TextureData{Width: side, Height: side, Pixels: mask})
+	if err := gputest.UploadScene(driver, defs); err != nil {
 		t.Fatal(err)
 	}
 
@@ -222,10 +203,11 @@ func TestGlyphTexelAlignment(t *testing.T) {
 			x, y := width-side-4, height-side-4
 			scene := backend.NewDisplayList()
 			scene.SetViewport(viewport, tc.scale)
+			size := side / tc.scale
 			scene.DrawGlyphs(backend.Glyph{
-				Bounds: bounds(float32(x)/tc.scale, float32(y)/tc.scale, side/tc.scale, side/tc.scale),
-				Region: region,
-				Color:  white,
+				Bounds:  bounds(float32(x)/tc.scale, float32(y)/tc.scale, size, size),
+				Texture: id,
+				Color:   white,
 			})
 			if err := gputest.DrawAndPresent(driver, scene); err != nil {
 				t.Fatal(err)
@@ -294,26 +276,10 @@ func BenchmarkDriverRender(b *testing.B) {
 	if err := driver.Resize(800, 600, 1); err != nil {
 		b.Fatal(err)
 	}
-	for _, page := range []pageKey{
-		{format: backend.FormatR8, page: 2},
-		{format: backend.FormatR8, page: 3},
-		{format: backend.FormatRGBA8, page: 3},
-	} {
-		upload := backend.TextureUpload{
-			Format:     page.format,
-			Page:       page.page,
-			PageWidth:  64,
-			PageHeight: 64,
-			Width:      4,
-			Height:     4,
-			Pixels:     make([]byte, 16*page.format.BytesPerPixel()),
-		}
-		if err := driver.UploadAtlas([]backend.TextureUpload{upload}); err != nil {
-			b.Fatal(err)
-		}
-	}
-
 	scene := mixedScene()
+	if err := gputest.UploadScene(driver, scene); err != nil {
+		b.Fatal(err)
+	}
 	scene.SetViewport(geom.Size{Width: 800, Height: 600}, 1)
 	if err := gputest.DrawAndPresent(driver, scene); err != nil {
 		b.Fatal(err)
@@ -335,7 +301,7 @@ func BenchmarkDriverUploadAtlas(b *testing.B) {
 	}
 	defer driver.Close()
 
-	uploads := []backend.TextureUpload{{
+	uploads := []gpu.Upload{{
 		Format:     backend.FormatR8,
 		Page:       0,
 		PageWidth:  256,
@@ -346,13 +312,13 @@ func BenchmarkDriverUploadAtlas(b *testing.B) {
 		Height:     16,
 		Pixels:     make([]byte, 16*16),
 	}}
-	if err := driver.UploadAtlas(uploads); err != nil {
+	if err := driver.UploadAtlas(nil, uploads); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := driver.UploadAtlas(uploads); err != nil {
+		if err := driver.UploadAtlas(nil, uploads); err != nil {
 			b.Fatal(err)
 		}
 	}

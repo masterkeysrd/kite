@@ -15,7 +15,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/engine"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -38,7 +37,8 @@ type Painter struct {
 	clipped, nextClipped map[clippedLeaf]struct{}
 	animEpochs           map[render.Object]animEpoch
 	Scene                *Scene
-	Atlas                *gpu.Atlas
+	rasters              *RasterCache
+	defined              map[backend.TextureID]struct{}
 	Fonts                *text.FontRegistry
 	batch                []backend.Glyph
 	shaper               *text.Shaper
@@ -84,19 +84,20 @@ type Painter struct {
 	transformSubtree map[render.Object]struct{}
 }
 
-func New(fonts *text.FontRegistry, atlas ...*gpu.Atlas) *Painter {
-	var sharedAtlas *gpu.Atlas
-	if len(atlas) > 0 && atlas[0] != nil {
-		sharedAtlas = atlas[0]
-	} else {
-		sharedAtlas = gpu.NewAtlas(atlasPageSize)
+func New(fonts *text.FontRegistry) *Painter {
+	return NewShared(fonts, nil)
+}
+
+// NewShared creates a window painter sharing immutable rasters with its app.
+func NewShared(fonts *text.FontRegistry, cache *RasterCache) *Painter {
+	if cache == nil {
+		cache = new(RasterCache)
 	}
 	return &Painter{
-		clipped:     make(map[clippedLeaf]struct{}),
-		nextClipped: make(map[clippedLeaf]struct{}),
-		Scene:       newScene(),
-		Atlas:       sharedAtlas,
-		Fonts:       fonts,
+		Scene:   newScene(),
+		rasters: cache,
+		defined: make(map[backend.TextureID]struct{}, 32),
+		Fonts:   fonts,
 	}
 }
 
@@ -1193,23 +1194,15 @@ func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii back
 		return
 	}
 
-	key := gpu.ImageAtlasKey(id)
-	region, ok := p.Atlas.Lookup(key)
-	if !ok {
-		data := rasterImage(src).data
-		if data.Width == 0 {
-			return
-		}
-		var err error
-		region, err = p.Atlas.Insert(key, data.Format, data.Width, data.Height, data.Pixels)
-		if err != nil {
-			return
-		}
+	key := backend.ImageTextureID(id)
+	r := p.rasters.get(key, func() raster { return rasterImage(src) })
+	if !p.define(key, r.data) {
+		return
 	}
 
 	p.surf.DrawImage(backend.Image{
 		Bounds:      bounds,
-		Region:      region,
+		Texture:     key,
 		CornerRadii: radii,
 		Tint:        backend.RGBA8(255, 255, 255, 255),
 	})
@@ -1233,6 +1226,13 @@ func (p *Painter) maskDiscs(line *text.ShapedLine, o geom.Point, c *style.Comput
 	}
 }
 
+func (p *Painter) rememberClipped(key clippedLeaf) {
+	if p.nextClipped == nil {
+		p.nextClipped = make(map[clippedLeaf]struct{})
+	}
+	p.nextClipped[key] = struct{}{}
+}
+
 func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed) {
 	line, _ := f.TextShape.(*text.ShapedLine)
 	if line == nil {
@@ -1250,12 +1250,11 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed) {
 	}
 	key := clippedLeaf{line, o, clip, scale, c.FontSize}
 	if _, ok := p.clipped[key]; ok {
-		p.nextClipped[key] = struct{}{}
+		p.rememberClipped(key)
 		return
 	}
-	complete := true
 	ppem := c.FontSize * scale
-	p.batch = p.batch[:0]
+	p.batch = slices.Grow(p.batch[:0], len(line.Glyphs))
 	for _, g := range line.Glyphs {
 		physicalX := (o.X + g.X) * scale
 		physicalY := (o.Y + line.AscentPx + g.Y) * scale
@@ -1263,28 +1262,21 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed) {
 		baseX := float32(quarterPixel >> 2)
 		phase := uint32(quarterPixel & 3)
 		baseY := float32(math.Round(float64(physicalY)))
-		key := gpu.GlyphAtlasKey(
+		key := backend.GlyphTextureID(
 			uint64(g.FontID)<<32|uint64(math.Float32bits(c.FontSize)),
 			uint32(g.GlyphID),
 			math.Float32bits(ppem)&^3|phase,
 		)
-		region, bearing, ok := p.Atlas.LookupGlyph(key)
-		if !ok {
-			r := rasterGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, c.FontSize, float32(phase)*0.25)
-			bearing = r.bearing
-			d := r.data
-			var err error
-			region, err = p.Atlas.InsertGlyph(key, d.Format, d.Width, d.Height, bearing, d.Pixels)
-			if err != nil {
-				complete = false
-				continue
-			}
-		}
-
-		if region.Width == 0 || region.Height == 0 {
+		r := p.rasters.get(key, func() raster {
+			return rasterGlyph(p.Fonts, g.FontID, g.GlyphID, glyphScale{
+				ppem: ppem, size: c.FontSize, phase: float32(phase) * 0.25,
+			})
+		})
+		if !p.define(key, r.data) {
 			continue
 		}
-		isColor := region.Format == backend.FormatRGBA8
+		bearing := r.bearing
+		isColor := r.data.Format == backend.FormatRGBA8
 		glyphColor := color(c.Color)
 		if isColor {
 			glyphColor = backend.RGBA8(255, 255, 255, 255)
@@ -1293,10 +1285,10 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed) {
 			Bounds: rect(
 				(baseX+bearing.X)/scale,
 				(baseY-bearing.Y)/scale,
-				float32(region.Width)/scale,
-				float32(region.Height)/scale,
+				float32(r.data.Width)/scale,
+				float32(r.data.Height)/scale,
 			),
-			Region:  region,
+			Texture: key,
 			Color:   glyphColor,
 			IsColor: isColor,
 		})
@@ -1307,7 +1299,5 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed) {
 			return
 		}
 	}
-	if complete {
-		p.nextClipped[key] = struct{}{}
-	}
+	p.rememberClipped(key)
 }

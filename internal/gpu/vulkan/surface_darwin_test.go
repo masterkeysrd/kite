@@ -103,7 +103,7 @@ func TestMetalLayerSwapchainRenderAndResize(t *testing.T) {
 		t.Fatalf("initial swapchain extent = %dx%d, want 128x128", s.swapchain.width, s.swapchain.height)
 	}
 
-	if err := d.UploadAtlas(atlasUploads()); err != nil {
+	if err := gputest.UploadScene(d, mixedScene()); err != nil {
 		t.Fatalf("UploadAtlas: %v", err)
 	}
 	scene := mixedScene()
@@ -148,7 +148,7 @@ func TestMetalLayerOutOfDateRebuild(t *testing.T) {
 	if err := s.Resize(128, 128, 2); err != nil {
 		t.Fatalf("Resize: %v", err)
 	}
-	if err := d.UploadAtlas(atlasUploads()); err != nil {
+	if err := gputest.UploadScene(d, mixedScene()); err != nil {
 		t.Fatalf("UploadAtlas: %v", err)
 	}
 	scene := mixedScene()

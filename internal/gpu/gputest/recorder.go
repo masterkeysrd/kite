@@ -89,12 +89,13 @@ type ResizeCall struct {
 
 // Recorder retains independent copies of submitted data until Reset.
 type Recorder struct {
-	frames  []FrameSnapshot
-	uploads []backend.TextureUpload
-	resizes []ResizeCall
-	closed  bool
-	list    *backend.DisplayList
-	lists   []*backend.DisplayList
+	frames      []FrameSnapshot
+	uploads     []gpu.Upload
+	definitions map[backend.TextureID]backend.TextureData
+	resizes     []ResizeCall
+	closed      bool
+	list        *backend.DisplayList
+	lists       []*backend.DisplayList
 }
 
 var _ gpu.Driver = (*Recorder)(nil)
@@ -107,7 +108,7 @@ func (r *Recorder) Resize(widthPx, heightPx int, scaleFactor float32) error {
 }
 
 // UploadAtlas records a copy of the uploads.
-func (r *Recorder) UploadAtlas(uploads []backend.TextureUpload) error {
+func (r *Recorder) UploadAtlas(_ *gpu.DeviceAtlas, uploads []gpu.Upload) error {
 	for _, upload := range uploads {
 		upload.Pixels = slices.Clone(upload.Pixels)
 		r.uploads = append(r.uploads, upload)
@@ -118,7 +119,16 @@ func (r *Recorder) UploadAtlas(uploads []backend.TextureUpload) error {
 // Draw records a copy of list.
 func (r *Recorder) Draw(list *backend.DisplayList) (gpu.DrawnFrame, error) {
 	r.frames = append(r.frames, Snapshot(list))
-	r.lists = append(r.lists, cloneList(list))
+	copyList := cloneList(list)
+	r.lists = append(r.lists, copyList)
+	for id, data := range copyList.Defines() {
+		if r.definitions == nil {
+			r.definitions = make(map[backend.TextureID]backend.TextureData)
+		}
+		if _, exists := r.definitions[id]; !exists {
+			r.definitions[id] = data
+		}
+	}
 	return gpu.NopSurface{}, nil
 }
 
@@ -182,6 +192,9 @@ func cloneList(list *backend.DisplayList) *backend.DisplayList {
 	out := backend.NewDisplayList()
 	size, scale := list.Viewport()
 	out.SetViewport(size, scale)
+	for id, data := range list.Defines() {
+		out.DefineTexture(id, data)
+	}
 	c := cloner{src: list, root: out, surfaces: map[surfaceKey]backend.Surface{}}
 	for it := range list.Items() {
 		s := c.surface(it.Clip(), it.Layer())
@@ -219,6 +232,7 @@ func Snapshot(list *backend.DisplayList) FrameSnapshot {
 	f := FrameSnapshot{
 		Viewport:    size,
 		ScaleFactor: scale,
+		Commands:    make([]Command, 0, list.Len()),
 		Clips:       map[backend.ClipID]ClipInfo{},
 		Layers:      map[backend.LayerID]LayerInfo{},
 	}
@@ -297,17 +311,16 @@ func (r *Recorder) EndFrame() error {
 	return DrawAndPresent(r, r.list)
 }
 
-// UploadTextures records the uploads like [Recorder.UploadAtlas], so a Recorder
-// can stand in for an app's texture sink.
-func (r *Recorder) UploadTextures(uploads []backend.TextureUpload) error {
-	return r.UploadAtlas(uploads)
+// Definitions returns the read-only textures recorded across frames until Reset.
+func (r *Recorder) Definitions() map[backend.TextureID]backend.TextureData {
+	return r.definitions
 }
 
 // Close records that the recorder was closed.
 func (r *Recorder) Close() error { r.closed = true; return nil }
 
-// Uploads returns the recorded texture uploads.
-func (r *Recorder) Uploads() []backend.TextureUpload { return r.uploads }
+// DeviceWrites returns the device updates captured by a driver probe.
+func DeviceWrites(r *Recorder) []gpu.Upload { return r.uploads }
 
 // Resizes returns the recorded resize calls.
 func (r *Recorder) Resizes() []ResizeCall { return r.resizes }

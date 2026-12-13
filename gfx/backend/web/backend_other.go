@@ -22,9 +22,6 @@ func (*Backend) Traits() backend.Traits { return backend.Traits{ShortcutOS: "js"
 // Start reports [ErrUnsupportedPlatform].
 func (*Backend) Start(backend.StartOptions) error { return ErrUnsupportedPlatform }
 
-// UploadTextures reports [ErrUnsupportedPlatform].
-func (*Backend) UploadTextures([]backend.TextureUpload) error { return ErrUnsupportedPlatform }
-
 // CreateWindow reports [ErrUnsupportedPlatform].
 func (*Backend) CreateWindow(backend.WindowOptions, backend.Inbox) (backend.Window, error) {
 	return nil, ErrUnsupportedPlatform

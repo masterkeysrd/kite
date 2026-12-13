@@ -35,7 +35,7 @@ func (c *fakeClock) advance(d time.Duration) {
 func TestCaretBlinks(t *testing.T) {
 	rec := new(gputest.Recorder)
 	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	t.Cleanup(e.Close)
 	clock := &fakeClock{now: time.Unix(1000, 0)}
 	e.clock = clock
@@ -94,7 +94,7 @@ func TestCaretBlinks(t *testing.T) {
 func TestCaretBlinkTimerRequestsFrame(t *testing.T) {
 	rec := new(gputest.Recorder)
 	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	t.Cleanup(e.Close)
 	input := element.TextInput("Hello")
 	e.Mount(input)
@@ -118,7 +118,7 @@ func newBlinkEngine(t *testing.T) (*Window, *element.TextInputElement, *fakeCloc
 	t.Helper()
 	rec := new(gputest.Recorder)
 	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	t.Cleanup(e.Close)
 	clock := &fakeClock{now: time.Unix(1000, 0)}
 	e.clock = clock
@@ -236,7 +236,7 @@ func TestCaretDoesNotBlinkWhileMouseIsDown(t *testing.T) {
 func TestIMECaretRectTextInputAndStates(t *testing.T) {
 	rec := new(gputest.Recorder)
 	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	t.Cleanup(e.Close)
 
 	// Unfocused and before mount/layout must not panic and must report inactive.
@@ -318,7 +318,7 @@ func TestIMECaretRectTextInputAndStates(t *testing.T) {
 func TestIMECaretRectTextArea(t *testing.T) {
 	rec := new(gputest.Recorder)
 	e := New(Options{Width: 300, Height: 200, ScaleFactor: 1})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	t.Cleanup(e.Close)
 
 	area := element.TextArea("abc")
@@ -363,7 +363,7 @@ func BenchmarkPaintFrameWithInput(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			rec := new(gputest.Recorder)
 			e := New(Options{Width: 300, Height: 150, ScaleFactor: 2})
-			e.Bind(rec, rec)
+			e.Bind(rec)
 			b.Cleanup(e.Close)
 			input := element.TextInput("correct horse battery staple").Password(tc.password)
 			e.Mount(input)

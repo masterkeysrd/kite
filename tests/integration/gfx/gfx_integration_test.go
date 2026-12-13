@@ -87,11 +87,19 @@ func recordGlyphScene(
 	p.Scene.Begin(surface)
 	p.Paint(tree, nil)
 	p.Scene.End()
-	if err := p.Atlas.Flush(rec.UploadTextures); err != nil {
-		t.Fatal(err)
-	}
 	if err := rec.EndFrame(); err != nil {
 		t.Fatal(err)
+	}
+	list, ok := rec.LastList()
+	if !ok {
+		t.Fatal("missing glyph frame")
+	}
+	for id, data := range list.Defines() {
+		got, found := rec.Definitions()[id]
+		if !found || got.Format != data.Format || got.Width != data.Width ||
+			got.Height != data.Height || len(got.Pixels) != len(data.Pixels) {
+			t.Fatalf("missing or incomplete glyph definition %v", id)
+		}
 	}
 	return rec.LastScene()
 }
@@ -117,7 +125,8 @@ func TestPaintUsesSuppliedGlyphs(t *testing.T) {
 	if len(glyphs) != 2 {
 		t.Fatalf("paint emitted %d glyphs; want the two supplied glyphs", len(glyphs))
 	}
-	if dx := glyphs[1].Bounds.Origin.X - glyphs[0].Bounds.Origin.X; dx != 36 || glyphs[0].Region != glyphs[1].Region {
+	dx := glyphs[1].Bounds.Origin.X - glyphs[0].Bounds.Origin.X
+	if dx != 36 || glyphs[0].Texture != glyphs[1].Texture {
 		t.Fatalf("supplied glyph positions or atlas reuse lost: %+v", glyphs)
 	}
 }
@@ -286,8 +295,9 @@ func TestLiveFontRegistration(t *testing.T) {
 	for _, i := range []int{0, 2} {
 		oldAdvance := before[i+1].Bounds.Origin.X - before[i].Bounds.Origin.X
 		newAdvance := after[i+1].Bounds.Origin.X - after[i].Bounds.Origin.X
-		if before[i].Region == after[i].Region || newAdvance <= oldAdvance {
-			t.Errorf("run %d: atlas region %v -> %v, advance %g -> %g; want new, wider monospace glyph", i/2, before[i].Region, after[i].Region, oldAdvance, newAdvance)
+		if before[i].Texture == after[i].Texture || newAdvance <= oldAdvance {
+			t.Errorf("run %d: texture %v -> %v, advance %g -> %g; want new, wider glyph",
+				i/2, before[i].Texture, after[i].Texture, oldAdvance, newAdvance)
 		}
 	}
 }
@@ -453,17 +463,23 @@ func TestGfxScaleAndInteraction(t *testing.T) {
 	}
 	for i, g := range retina.Glyphs {
 		lo := base.Glyphs[i]
-		if g.Region.Format.BytesPerPixel() != 1 {
+		low, hasLow := env.Definitions()[lo.Texture]
+		hi, hasHigh := env.Definitions()[g.Texture]
+		if !hasLow || !hasHigh {
+			t.Fatalf("glyph %d has no definition", i)
+		}
+		if hi.Format.BytesPerPixel() != 1 {
 			t.Errorf("glyph %d is not R8", i)
 		}
-		if g.Region.Width <= lo.Region.Width || g.Region.Height <= lo.Region.Height {
+		if hi.Width <= low.Width || hi.Height <= low.Height {
 			t.Errorf("glyph %d did not gain raster resolution", i)
 		}
 		scale := retina.ScaleFactor
 		physicalX := g.Bounds.Origin.X * scale
 		physicalY := g.Bounds.Origin.Y * scale
 		if physicalX != float32(int(physicalX)) || physicalY != float32(int(physicalY)) ||
-			g.Bounds.Size.Width*scale != float32(g.Region.Width) || g.Bounds.Size.Height*scale != float32(g.Region.Height) {
+			g.Bounds.Size.Width*scale != float32(hi.Width) ||
+			g.Bounds.Size.Height*scale != float32(hi.Height) {
 			t.Errorf("glyph %d not aligned to device texels: %+v", i, g)
 		}
 		var gutter float32 = 2

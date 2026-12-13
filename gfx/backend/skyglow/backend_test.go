@@ -198,7 +198,13 @@ func TestOperationsBeforeStartFailCleanly(t *testing.T) {
 		name string
 		call func() error
 	}{
-		{"UploadTextures", func() error { return b.UploadTextures(nil) }},
+		{"texture surface", func() error {
+			win, err := b.CreateWindow(backend.WindowOptions{}, nopInbox{})
+			if win != nil {
+				t.Error("unstarted backend returned a window for texture definitions")
+			}
+			return err
+		}},
 		{"CreateWindow", func() error {
 			_, err := b.CreateWindow(backend.WindowOptions{}, nopInbox{})
 			return err

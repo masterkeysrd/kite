@@ -69,7 +69,7 @@ func recordGFXFrame(t *testing.T) *trace.Tracer {
 	b := new(gputest.Recorder)
 	e := gfx.New(gfx.Options{Width: 300, Height: 150, ScaleFactor: 1})
 	t.Cleanup(e.Close)
-	e.Bind(b, b)
+	e.Bind(b)
 	e.Mount(gfxelement.View())
 	e.StartProfiling()
 	e.Flush()

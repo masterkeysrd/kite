@@ -9,7 +9,7 @@ type NopDriver struct{}
 var _ Driver = NopDriver{}
 
 // UploadAtlas discards the uploads.
-func (NopDriver) UploadAtlas([]backend.TextureUpload) error { return nil }
+func (NopDriver) UploadAtlas(*DeviceAtlas, []Upload) error { return nil }
 
 // Close does nothing.
 func (NopDriver) Close() error { return nil }

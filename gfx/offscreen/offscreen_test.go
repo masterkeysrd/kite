@@ -14,17 +14,12 @@ import (
 )
 
 type countingFrames struct {
-	uploads, renders atomic.Int32
-	w, h             atomic.Int32
-	list             *backend.DisplayList
+	definitions, renders atomic.Int32
+	w, h                 atomic.Int32
+	list                 *backend.DisplayList
 }
 
 var _ offscreen.Frames = (*countingFrames)(nil)
-
-func (f *countingFrames) UploadTextures(uploads []backend.TextureUpload) error {
-	f.uploads.Add(int32(len(uploads)))
-	return nil
-}
 
 func (f *countingFrames) BeginFrame() backend.Surface {
 	if f.list == nil {
@@ -35,6 +30,9 @@ func (f *countingFrames) BeginFrame() backend.Surface {
 }
 
 func (f *countingFrames) EndFrame() error {
+	for range f.list.Defines() {
+		f.definitions.Add(1)
+	}
 	f.renders.Add(1)
 	vp, scale := f.list.Viewport()
 	f.w.Store(int32(vp.Width * scale))
@@ -132,8 +130,8 @@ func TestOffscreenFramesReceiveUploadsAndLists(t *testing.T) {
 	if frames.renders.Load() == 0 {
 		t.Fatal("expected a presented display list")
 	}
-	if frames.uploads.Load() == 0 {
-		t.Fatal("expected texture uploads for the glyphs of the text")
+	if frames.definitions.Load() == 0 {
+		t.Fatal("expected texture definitions for the glyphs of the text")
 	}
 	eng.Close()
 	if err := eng.Err(); err != nil {

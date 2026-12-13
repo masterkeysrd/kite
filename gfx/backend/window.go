@@ -489,13 +489,9 @@ type TrayService interface {
 //
 // The app owns the main thread and calls [Backend.PollEvents] in a loop.
 // PollEvents returns only app events; the events of each window go to its
-// [Inbox]. Wake and UploadTextures are safe from any goroutine; every other
-// Backend method and every Window method except [Window.BeginFrame] and
-// [Window.EndFrame] is called on the thread that calls PollEvents.
-//
-// Drawing is split between the backend and its windows: textures are shared by
-// every window and uploaded through the backend, each window draws its own
-// frames through [Window.BeginFrame] and [Window.EndFrame].
+// [Inbox]. Wake is safe from any goroutine. The window loop owns
+// [Window.BeginFrame] and [Window.EndFrame]. Other methods run on the thread
+// that calls PollEvents. Each window defines textures through its [Surface].
 type Backend interface {
 	// Traits returns the platform conventions of the backend, fixed for its
 	// lifetime. It is safe to call before [Backend.Start].
@@ -503,15 +499,6 @@ type Backend interface {
 	// Start prepares the backend with the app's intent. It is called once,
 	// before windows are created and before the first PollEvents.
 	Start(StartOptions) error
-	// UploadTextures applies pixel updates to the texture pages shared by
-	// all windows. It is safe from any goroutine and may be called while
-	// other windows draw. An upload affects only frames begun after it; frames
-	// already submitted keep drawing with the pixels they were begun with
-	// (the backend orders uploads after in-flight frames). The app does not
-	// reuse a texture region until every frame that used it has finished.
-	// Pixels are borrowed until the call returns; a backend that keeps them
-	// must copy.
-	UploadTextures(uploads []TextureUpload) error
 	// CreateWindow creates a native window, hidden. The app shows it, usually
 	// after its first frame. Every event of the window (input, resize, focus,
 	// visibility, close request, window state, capability change and frame

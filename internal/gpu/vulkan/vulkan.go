@@ -44,6 +44,7 @@ const quadVertexCount = 4
 // device, queue, allocator, atlas pages, and compiled shader/pipeline cache. One Driver
 // serves any number of Surfaces.
 type Driver struct {
+	placements       *gpu.DeviceAtlas
 	loader           *loader
 	api              *api
 	device           *device
@@ -179,7 +180,7 @@ func newDriver(probe *SurfaceDesc, instanceExtensions []string, o options) (*Dri
 }
 
 // UploadAtlas validates and copies glyph and image atlas regions into shared device images.
-func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
+func (d *Driver) UploadAtlas(atlas *gpu.DeviceAtlas, uploads []gpu.Upload) error {
 	if d == nil {
 		return errClosed
 	}
@@ -188,6 +189,7 @@ func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
 	if d.closed {
 		return errClosed
 	}
+	d.placements = atlas
 	if len(uploads) == 0 {
 		return nil
 	}
@@ -587,7 +589,7 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 		return err
 	}
 
-	batches := s.batcher.Build(scene)
+	batches := s.batcher.Build(scene, s.driver.placements)
 	for _, batch := range batches {
 		if !batch.Textured {
 			continue

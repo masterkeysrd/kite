@@ -10,22 +10,65 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/blend"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
 var (
 	bounds     = gputest.Rect
 	mixedScene = gputest.MixedScene
+	testAtlas  = sceneAtlas()
+	maskID     = backend.GlyphTextureID(1, 2, 0)
+	imageID    = backend.ImageTextureID(3)
 )
+
+func sceneAtlas() *gpu.DeviceAtlas {
+	a := gpu.NewDeviceAtlas(16)
+	a.Apply(gputest.MixedScene())
+	return a
+}
+
+func TestBatcherDropsUnknownTextures(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		atlas *gpu.DeviceAtlas
+		want  []uint32
+	}{
+		{"unopened", nil, nil},
+		{"empty", gpu.NewDeviceAtlas(16), nil},
+		{"mixed", testAtlas, []uint32{KindGlyph, KindImage}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := backend.NewDisplayList()
+			s.SetViewport(geom.Size{Width: 10, Height: 10}, 1)
+			box := bounds(0, 0, 5, 5)
+			s.DrawGlyphs(
+				backend.Glyph{Bounds: box, Texture: backend.GlyphTextureID(9, 9, 9)},
+				backend.Glyph{Bounds: box, Texture: maskID},
+			)
+			s.DrawImage(backend.Image{Bounds: box, Texture: backend.ImageTextureID(9)})
+			s.DrawImage(backend.Image{Bounds: box, Texture: imageID})
+			var b Batcher
+			b.Build(s, tc.atlas)
+			var got []uint32
+			for _, inst := range b.Instances {
+				got = append(got, inst.KindAndPadding[0])
+			}
+			if !slices.Equal(got, tc.want) || len(b.Batches) != len(tc.want) {
+				t.Fatalf("kinds %v, batches %+v, want %v", got, b.Batches, tc.want)
+			}
+		})
+	}
+}
 
 func TestBatcher(t *testing.T) {
 	var b Batcher
-	b.Build(mixedScene())
+	b.Build(mixedScene(), testAtlas)
 
 	wantBatches := []DrawBatch{
-		{First: 0, Count: 5, Format: backend.FormatR8, Page: 2, Textured: true},
-		{First: 5, Count: 1, Format: backend.FormatR8, Page: 3, Textured: true},
-		{First: 6, Count: 1, Format: backend.FormatRGBA8, Page: 3, Textured: true},
+		{First: 0, Count: 5, Format: backend.FormatR8, Page: 0, Textured: true},
+		{First: 5, Count: 1, Format: backend.FormatR8, Page: 1, Textured: true},
+		{First: 6, Count: 1, Format: backend.FormatRGBA8, Page: 2, Textured: true},
 	}
 	if !slices.Equal(b.Batches, wantBatches) {
 		t.Fatalf("batches = %+v, want %+v", b.Batches, wantBatches)
@@ -77,7 +120,7 @@ func TestBatcher(t *testing.T) {
 
 func TestFloatTailEncoding(t *testing.T) {
 	b := Batcher{FloatTail: true}
-	b.Build(mixedScene())
+	b.Build(mixedScene(), testAtlas)
 
 	glyph := b.Instances[2]
 	gotKind := math.Float32frombits(glyph.KindAndPadding[0])
@@ -98,7 +141,7 @@ func TestFloatTailEncoding(t *testing.T) {
 	layer := s.Layer(backend.LayerOptions{Blend: backend.BlendMultiply, Transparency: 0.25})
 	layer.DrawRect(backend.Rect{Bounds: bounds(15, 15, 20, 20)})
 
-	b.Build(s)
+	b.Build(s, testAtlas)
 	blurInst := b.Instances[b.Steps[0].InstanceIndex]
 	if k := math.Float32frombits(blurInst.KindAndPadding[0]); k != float32(KindBlurH) {
 		t.Errorf("blurH kind = %g, want %d", k, KindBlurH)
@@ -132,11 +175,11 @@ func TestColorGlyph(t *testing.T) {
 		Bounds:  bounds(4, 4, 16, 16),
 		Color:   backend.Color{R: 0.2, G: 0.4, B: 0.6, A: 0.5},
 		IsColor: true,
-		Region:  backend.TextureRegion{Format: backend.FormatRGBA8, Page: 1},
+		Texture: imageID,
 	})
 
 	var b Batcher
-	b.Build(s)
+	b.Build(s, testAtlas)
 	got := b.Instances[0]
 	if got.KindAndPadding[0] != KindImage {
 		t.Errorf("color glyph kind = %d, want KindImage (%d)", got.KindAndPadding[0], KindImage)
@@ -177,11 +220,11 @@ func TestInstanceLayout(t *testing.T) {
 func TestBatcherAllocations(t *testing.T) {
 	s := mixedScene()
 	var b Batcher
-	if n := testing.AllocsPerRun(100, func() { b.Build(s) }); n != 0 {
+	if n := testing.AllocsPerRun(100, func() { b.Build(s, testAtlas) }); n != 0 {
 		t.Fatalf("warm Batcher.Build allocated %g times", n)
 	}
 	fb := Batcher{FloatTail: true}
-	if n := testing.AllocsPerRun(100, func() { fb.Build(s) }); n != 0 {
+	if n := testing.AllocsPerRun(100, func() { fb.Build(s, testAtlas) }); n != 0 {
 		t.Fatalf("warm FloatTail Batcher.Build allocated %g times", n)
 	}
 }
@@ -200,7 +243,7 @@ func TestBatcherEffects(t *testing.T) {
 	layer.DrawRect(backend.Rect{Bounds: bounds(15, 15, 20, 20)})
 
 	var b Batcher
-	batches := b.Build(s)
+	batches := b.Build(s, testAtlas)
 	if len(batches) != 2 {
 		t.Fatalf("batches = %d, want 2", len(batches))
 	}
@@ -246,7 +289,7 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 	s.Layer(backend.LayerOptions{Blend: backend.BlendOverlay})
 
 	var b Batcher
-	b.Build(s)
+	b.Build(s, testAtlas)
 
 	var matrixStep, blurStep, innerPop, outerPop *RenderStep
 	popCount := 0
@@ -320,8 +363,8 @@ func TestBatcherLayerPaths(t *testing.T) {
 		}, []StepKind{StepDraw}, false, []float32{0.5}},
 		{"single glyph run folds", func(s *backend.DisplayList) {
 			s.Layer(half).DrawGlyphs(
-				backend.Glyph{Bounds: bounds(0, 0, 4, 4), Color: white},
-				backend.Glyph{Bounds: bounds(5, 0, 4, 4), Color: white},
+				backend.Glyph{Bounds: bounds(0, 0, 4, 4), Texture: maskID, Color: white},
+				backend.Glyph{Bounds: bounds(5, 0, 4, 4), Texture: maskID, Color: white},
 			)
 		}, []StepKind{StepDraw}, false, []float32{0.5, 0.5}},
 		{"nested single item folds both", func(s *backend.DisplayList) {
@@ -366,7 +409,7 @@ func TestBatcherLayerPaths(t *testing.T) {
 			s.SetViewport(geom.Size{Width: 100, Height: 80}, 1)
 			tc.draw(s)
 			var b Batcher
-			b.Build(s)
+			b.Build(s, testAtlas)
 			var got []StepKind
 			for _, st := range b.Steps {
 				got = append(got, st.Kind)
@@ -395,12 +438,14 @@ func TestBatcherImageTransparency(t *testing.T) {
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 40, Height: 40}, 1)
 	white := backend.Color{R: 1, G: 1, B: 1, A: 1}
-	s.DrawImage(backend.Image{Bounds: bounds(0, 0, 8, 8), Tint: white, Transparency: 0.25})
+	s.DrawImage(backend.Image{Bounds: bounds(0, 0, 8, 8), Texture: imageID,
+		Tint: white, Transparency: 0.25})
 	s.Layer(backend.LayerOptions{Transparency: 0.5}).DrawImage(
-		backend.Image{Bounds: bounds(8, 0, 8, 8), Tint: white, Transparency: 0.5},
+		backend.Image{Bounds: bounds(8, 0, 8, 8), Texture: imageID,
+			Tint: white, Transparency: 0.5},
 	)
 	var b Batcher
-	b.Build(s)
+	b.Build(s, testAtlas)
 	if got := b.Instances[0].Color[3]; got != 0.75 {
 		t.Errorf("image alpha = %v, want 0.75", got)
 	}
@@ -423,7 +468,7 @@ func TestBatcherLayerAllocations(t *testing.T) {
 		backend.Rect{Bounds: bounds(0, 40, 10, 10)},
 	)
 	var b Batcher
-	if n := testing.AllocsPerRun(100, func() { b.Build(s) }); n != 0 {
+	if n := testing.AllocsPerRun(100, func() { b.Build(s, testAtlas) }); n != 0 {
 		t.Fatalf("warm Batcher.Build with layers allocated %g times", n)
 	}
 }
@@ -431,19 +476,19 @@ func TestBatcherLayerAllocations(t *testing.T) {
 func BenchmarkBatcher(b *testing.B) {
 	s := mixedScene()
 	var batcher Batcher
-	batcher.Build(s)
+	batcher.Build(s, testAtlas)
 	b.ReportAllocs()
 	for b.Loop() {
-		batcher.Build(s)
+		batcher.Build(s, testAtlas)
 	}
 }
 
 func BenchmarkBatcherFloatTail(b *testing.B) {
 	s := mixedScene()
 	batcher := Batcher{FloatTail: true}
-	batcher.Build(s)
+	batcher.Build(s, testAtlas)
 	b.ReportAllocs()
 	for b.Loop() {
-		batcher.Build(s)
+		batcher.Build(s, testAtlas)
 	}
 }

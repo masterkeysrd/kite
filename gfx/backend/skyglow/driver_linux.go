@@ -30,14 +30,14 @@ type vulkanDriver struct {
 
 var _ gpu.Driver = (*vulkanDriver)(nil)
 
-func (d *vulkanDriver) UploadAtlas(uploads []backend.TextureUpload) error {
+func (d *vulkanDriver) UploadAtlas(atlas *gpu.DeviceAtlas, uploads []gpu.Upload) error {
 	d.mu.Lock()
 	drv := d.drv
 	d.mu.Unlock()
 	if drv == nil {
 		return errNoWindowSurface
 	}
-	return drv.UploadAtlas(uploads)
+	return drv.UploadAtlas(atlas, uploads)
 }
 
 func (d *vulkanDriver) Close() error {

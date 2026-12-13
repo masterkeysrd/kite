@@ -54,8 +54,9 @@ type effectTarget struct {
 // shaders, pipeline states, DirectComposition device, and GPU texture atlas
 // shared across all Surfaces in an application.
 type Driver struct {
-	device *id3d11Device
-	ctx    *id3d11DeviceContext
+	placements *gpu.DeviceAtlas
+	device     *id3d11Device
+	ctx        *id3d11DeviceContext
 
 	vertexShader      *id3d11VertexShader
 	pixelShader       *id3d11PixelShader
@@ -764,10 +765,11 @@ func dxgiAtlasFormat(f backend.TextureFormat) uint32 {
 }
 
 // UploadAtlas validates and uploads glyph and image atlas sub-rectangles.
-func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
+func (d *Driver) UploadAtlas(atlas *gpu.DeviceAtlas, uploads []gpu.Upload) error {
 	if d == nil || d.closed {
 		return errClosed
 	}
+	d.placements = atlas
 	if len(uploads) == 0 {
 		return nil
 	}
@@ -882,7 +884,7 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 	d := s.driver
 	ctx := d.ctx
 
-	batches := s.batcher.Build(scene)
+	batches := s.batcher.Build(scene, d.placements)
 	for _, batch := range batches {
 		if batch.Textured && d.pages[textureKey{batch.Format, batch.Page}] == nil {
 			return fmt.Errorf("d3d11: atlas page %d format %d not uploaded", batch.Page, batch.Format)

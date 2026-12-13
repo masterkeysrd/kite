@@ -20,8 +20,6 @@ type benchmarkDriver struct {
 
 var _ offscreen.Frames = (*benchmarkDriver)(nil)
 
-func (*benchmarkDriver) UploadTextures([]backend.TextureUpload) error { return nil }
-
 func (d *benchmarkDriver) BeginFrame() backend.Surface {
 	if d.list == nil {
 		d.list = backend.NewDisplayList()

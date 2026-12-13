@@ -228,9 +228,6 @@ func (a *fakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) {
 	return t, nil
 }
 
-// UploadTextures discards the uploads.
-func (a *fakeApp) UploadTextures([]backend.TextureUpload) error { return nil }
-
 func (a *fakeApp) Wake() {
 	select {
 	case a.wake <- struct{}{}:

@@ -132,6 +132,12 @@ func (l *DisplayList) DefineTexture(id TextureID, t TextureData) {
 		n/bpp%t.Width != 0 || n/bpp/t.Width != t.Height {
 		return
 	}
+	if l.defines == nil {
+		const initialDefinitions = 32
+		const initialBytes = initialDefinitions * 8 * 16
+		l.defines = make([]textureDefine, 0, initialDefinitions)
+		l.pixels = make([]byte, 0, max(initialBytes, n))
+	}
 	start := len(l.pixels)
 	l.pixels = append(l.pixels, t.Pixels...)
 	l.defines = append(l.defines, textureDefine{id, t.Format, t.Width, t.Height, start, len(l.pixels)})

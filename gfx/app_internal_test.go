@@ -133,7 +133,6 @@ func (a *runFakeApp) CreateWindow(
 }
 func (*runFakeApp) SupportsTray() bool                               { return true }
 func (a *runFakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) { return a.tray, nil }
-func (*runFakeApp) UploadTextures([]backend.TextureUpload) error     { return nil }
 func (a *runFakeApp) Wake() {
 	select {
 	case a.wake <- struct{}{}:

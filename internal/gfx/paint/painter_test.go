@@ -1,6 +1,8 @@
 package paint
 
 import (
+	"image"
+	"strings"
 	"sync"
 	"testing"
 
@@ -10,7 +12,6 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -1017,7 +1018,7 @@ func TestPainterSharedAtlasReusesGlyphs(t *testing.T) {
 	doc := internaldom.NewDocument()
 	fonts := text.NewFontRegistry()
 	shaper := text.NewShaper(fonts)
-	sharedAtlas := gpu.NewAtlas(atlasPageSize)
+	cache := new(RasterCache)
 
 	cardStyle := style.DefaultStyle()
 	cardStyle.Color = style.Hex("#14262e")
@@ -1050,23 +1051,46 @@ func TestPainterSharedAtlasReusesGlyphs(t *testing.T) {
 	}
 	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
 
-	p1 := New(fonts, sharedAtlas)
+	p1 := NewShared(fonts, cache)
 	p1.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
 	paintFrame(p1, view)
-	uploads1 := sharedAtlas.DrainUploads()
-	if len(uploads1) == 0 {
-		t.Fatal("expected first painter to upload glyphs into shared atlas")
+	entries := len(cache.entries)
+	if len(p1.defined) == 0 {
+		t.Fatal("first painter did not define glyphs")
 	}
 	glyphs1 := append([]backend.Glyph(nil), lastFrame(p1).Glyphs...)
 	if len(glyphs1) == 0 {
 		t.Fatal("expected glyphs painted on first painter")
 	}
 
-	p2 := New(fonts, sharedAtlas)
+	p2 := NewShared(fonts, cache)
 	p2.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
 	paintFrame(p2, view)
-	if uploads2 := sharedAtlas.PendingUploads(); len(uploads2) != 0 {
-		t.Fatalf("expected 0 extra uploads on second painter sharing atlas, got %d", len(uploads2))
+	if len(cache.entries) != entries {
+		t.Fatal("second painter added duplicate rasters")
+	}
+	for _, p := range []*Painter{p1, p2} {
+		v, _ := frameLists.Load(p)
+		list, ok := v.(*backend.DisplayList)
+		if !ok {
+			t.Fatal("no list")
+		}
+		seen := make(map[backend.TextureID]bool)
+		for id, data := range list.Defines() {
+			if seen[id] || len(data.Pixels) == 0 {
+				t.Fatal("duplicate or empty definition")
+			}
+			seen[id] = true
+		}
+		for _, g := range glyphs1 {
+			if !seen[g.Texture] {
+				t.Fatal("window did not define glyph")
+			}
+		}
+		paintFrame(p, view)
+		for range list.Defines() {
+			t.Fatal("second frame repeated a definition")
+		}
 	}
 	glyphs2 := lastFrame(p2).Glyphs
 	if len(glyphs2) != len(glyphs1) {
@@ -1079,15 +1103,61 @@ func TestPainterSharedAtlasReusesGlyphs(t *testing.T) {
 	}
 }
 
+type orderProbe struct {
+	backend.Surface
+	id    backend.TextureID
+	calls string
+}
+
+var _ backend.Surface = (*orderProbe)(nil)
+
+func (p *orderProbe) DefineTexture(id backend.TextureID, data backend.TextureData) {
+	if id == p.id && data.Width == 1 && data.Height == 1 && len(data.Pixels) == 4 {
+		p.calls += "define "
+	}
+}
+
+func (p *orderProbe) DrawImage(img backend.Image) {
+	if img.Texture == p.id {
+		p.calls += "draw "
+	}
+}
+
+func TestPainterDefinesBeforeDraw(t *testing.T) {
+	var cache RasterCache
+	for _, name := range []string{"first window", "second window"} {
+		t.Run(name, func(t *testing.T) {
+			p := NewShared(nil, &cache)
+			probe := &orderProbe{Surface: backend.NewDisplayList(), id: backend.ImageTextureID(42)}
+			p.surf = probe
+			src := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+			for range 2 {
+				p.image(42, src, rect(0, 0, 1, 1), backend.CornerRadii{})
+			}
+			if probe.calls != "define draw draw " {
+				t.Fatalf("calls = %q, want one definition before both draws", probe.calls)
+			}
+		})
+	}
+}
+
 func BenchmarkPainter_SharedAtlas(b *testing.B) {
+	benchmarkText(b, 1)
+}
+
+func BenchmarkPainterTextHeavy(b *testing.B) {
+	benchmarkText(b, 100)
+}
+
+func benchmarkText(b *testing.B, repeats int) {
 	doc := internaldom.NewDocument()
 	fonts := text.NewFontRegistry()
 	shaper := text.NewShaper(fonts)
-	sharedAtlas := gpu.NewAtlas(atlasPageSize)
+	cache := new(RasterCache)
 
 	cardStyle := style.DefaultStyle()
 	cardStyle.Color = style.Hex("#14262e")
-	sample := "Kite GFX shared atlas benchmark"
+	sample := strings.Repeat("Kite GFX shared atlas benchmark", repeats)
 	line := shaper.ShapeGlyphs(sample, &cardStyle)
 
 	el := doc.CreateElement("box", nil)
@@ -1111,14 +1181,19 @@ func BenchmarkPainter_SharedAtlas(b *testing.B) {
 	}
 	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
 
-	warmup := New(fonts, sharedAtlas)
+	b.Cleanup(frameLists.Clear)
+	warmup := NewShared(fonts, cache)
 	warmup.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
 	paintFrame(warmup, view)
-	sharedAtlas.DrainUploads()
-
 	b.ReportAllocs()
+	if repeats > 1 {
+		for b.Loop() {
+			paintFrame(warmup, view)
+		}
+		return
+	}
 	for b.Loop() {
-		p := New(fonts, sharedAtlas)
+		p := NewShared(fonts, cache)
 		p.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
 		paintFrame(p, view)
 	}

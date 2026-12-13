@@ -14,7 +14,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
@@ -63,19 +62,10 @@ func openTestOffscreen(tb testing.TB, widthPx, heightPx int, scaleFactor float32
 func BenchmarkOffscreenRender(b *testing.B) {
 	drv, surf := openTestOffscreen(b, 200, 160, 2)
 
-	uploads := []backend.TextureUpload{
-		{Page: 2, Format: backend.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: backend.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: backend.FormatRGBA8, Pixels: []byte{255, 255, 255, 255}},
-	}
-	for i := range uploads {
-		uploads[i].PageWidth, uploads[i].PageHeight = 1, 1
-		uploads[i].Width, uploads[i].Height = 1, 1
-	}
-	if err := drv.UploadAtlas(uploads); err != nil {
+	scene := mixedScene()
+	if err := gputest.UploadScene(drv, scene); err != nil {
 		b.Fatal(err)
 	}
-	scene := mixedScene()
 	if err := gputest.DrawAndPresent(surf, scene); err != nil {
 		b.Fatal(err)
 	}
@@ -109,20 +99,11 @@ func BenchmarkSurface_Render(b *testing.B) {
 		}
 	})
 
-	uploads := []backend.TextureUpload{
-		{Page: 2, Format: backend.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: backend.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: backend.FormatRGBA8, Pixels: []byte{255, 255, 255, 255}},
-	}
-	for i := range uploads {
-		uploads[i].PageWidth, uploads[i].PageHeight = 1, 1
-		uploads[i].Width, uploads[i].Height = 1, 1
-	}
-	if err := drv.UploadAtlas(uploads); err != nil {
+	scene := mixedScene()
+	if err := gputest.UploadScene(drv, scene); err != nil {
 		b.Fatal(err)
 	}
 
-	scene := mixedScene()
 	if err := gputest.DrawAndPresent(s1, scene); err != nil {
 		b.Fatal(err)
 	}
@@ -145,16 +126,9 @@ func TestOffscreenScene(t *testing.T) {
 	const width, height = 128, 128
 	drv, surf := openTestOffscreen(t, width, height, 2)
 
-	atlas := gpu.NewAtlas(16)
-	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 3), backend.FormatR8, 2, 2, bytes.Repeat([]byte{128}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := atlas.Insert(gpu.ImageAtlasKey(1), backend.FormatRGBA8, 2, 2, bytes.Repeat([]byte{190, 120, 60, 255}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := drv.UploadAtlas(atlas.DrainUploads()); err != nil {
+	defs := backend.NewDisplayList()
+	glyph, image := gputest.SceneTextures(defs)
+	if err := gputest.UploadScene(drv, defs); err != nil {
 		t.Fatal(err)
 	}
 	s := backend.NewDisplayList()
@@ -166,8 +140,8 @@ func TestOffscreenScene(t *testing.T) {
 	s.DrawRect(backend.Rect{Bounds: box, Background: backend.RGBA8(30, 210, 90, 255), BorderColor: white, BorderWidths: backend.UniformBorder(2), CornerRadii: backend.UniformRadii(3)})
 	s.Clip(bounds(40, 6, 12, 12), backend.UniformRadii(4)).
 		DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
-	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
-	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
+	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Texture: glyph, Color: white})
+	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Texture: image, Tint: white})
 	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
 	}
@@ -221,16 +195,16 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 		}
 	})
 
-	atlas := gpu.NewAtlas(16)
-	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(7, 8, 9), backend.FormatR8, 2, 2, bytes.Repeat([]byte{255}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, err := atlas.Insert(gpu.ImageAtlasKey(42), backend.FormatRGBA8, 2, 2, bytes.Repeat([]byte{10, 180, 220, 255}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := drv.UploadAtlas(atlas.DrainUploads()); err != nil {
+	glyph, img := backend.GlyphTextureID(7, 8, 9), backend.ImageTextureID(42)
+	defs := backend.NewDisplayList()
+	defs.DefineTexture(glyph, backend.TextureData{
+		Width: 2, Height: 2, Pixels: bytes.Repeat([]byte{255}, 4),
+	})
+	defs.DefineTexture(img, backend.TextureData{
+		Format: backend.FormatRGBA8, Width: 2, Height: 2,
+		Pixels: bytes.Repeat([]byte{10, 180, 220, 255}, 4),
+	})
+	if err := gputest.UploadScene(drv, defs); err != nil {
 		t.Fatal(err)
 	}
 
@@ -238,8 +212,10 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	scene1 := backend.NewDisplayList()
 	scene1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
 	paintCanvas(scene1, backend.RGBA8(15, 25, 35, 255))
-	scene1.DrawGlyphs(backend.Glyph{Bounds: bounds(8, 8, 16, 16), Region: glyph, Color: backend.RGBA8(240, 80, 40, 255)})
-	scene1.DrawImage(backend.Image{Bounds: bounds(32, 8, 16, 16), Region: img, Tint: white})
+	scene1.DrawGlyphs(backend.Glyph{
+		Bounds: bounds(8, 8, 16, 16), Texture: glyph, Color: backend.RGBA8(240, 80, 40, 255),
+	})
+	scene1.DrawImage(backend.Image{Bounds: bounds(32, 8, 16, 16), Texture: img, Tint: white})
 	if err := gputest.DrawAndPresent(s1, scene1); err != nil {
 		t.Fatal(err)
 	}
@@ -268,8 +244,10 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	scene2 := backend.NewDisplayList()
 	scene2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
 	paintCanvas(scene2, backend.RGBA8(45, 55, 65, 255))
-	scene2.DrawGlyphs(backend.Glyph{Bounds: bounds(12, 48, 20, 20), Region: glyph, Color: backend.RGBA8(90, 230, 120, 255)})
-	scene2.DrawImage(backend.Image{Bounds: bounds(48, 48, 20, 20), Region: img, Tint: white})
+	scene2.DrawGlyphs(backend.Glyph{
+		Bounds: bounds(12, 48, 20, 20), Texture: glyph, Color: backend.RGBA8(90, 230, 120, 255),
+	})
+	scene2.DrawImage(backend.Image{Bounds: bounds(48, 48, 20, 20), Texture: img, Tint: white})
 	if err := gputest.DrawAndPresent(s2, scene2); err != nil {
 		t.Fatal(err)
 	}

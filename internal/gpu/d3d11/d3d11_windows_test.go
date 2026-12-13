@@ -203,16 +203,9 @@ func TestOffscreenScene(t *testing.T) {
 		}
 	})
 
-	atlas := gpu.NewAtlas(16)
-	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 3), backend.FormatR8, 2, 2, bytes.Repeat([]byte{128}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := atlas.Insert(gpu.ImageAtlasKey(1), backend.FormatRGBA8, 2, 2, bytes.Repeat([]byte{190, 120, 60, 255}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.UploadAtlas(atlas.DrainUploads()); err != nil {
+	defs := backend.NewDisplayList()
+	glyph, image := gputest.SceneTextures(defs)
+	if err := gputest.UploadScene(d, defs); err != nil {
 		t.Fatal(err)
 	}
 
@@ -238,8 +231,8 @@ func TestOffscreenScene(t *testing.T) {
 	})
 	s.Clip(bounds(40, 6, 12, 12), backend.UniformRadii(4)).
 		DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
-	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
-	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
+	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Texture: glyph, Color: white})
+	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Texture: image, Tint: white})
 
 	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
@@ -289,12 +282,13 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 		t.Fatal("NewHWNDSurface(0) succeeded, want error")
 	}
 
-	atlas := gpu.NewAtlas(16)
-	image, err := atlas.Insert(gpu.ImageAtlasKey(7), backend.FormatRGBA8, 2, 2, bytes.Repeat([]byte{180, 90, 45, 255}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.UploadAtlas(atlas.DrainUploads()); err != nil {
+	image := backend.ImageTextureID(7)
+	defs := backend.NewDisplayList()
+	defs.DefineTexture(image, backend.TextureData{
+		Format: backend.FormatRGBA8, Width: 2, Height: 2,
+		Pixels: bytes.Repeat([]byte{180, 90, 45, 255}, 4),
+	})
+	if err := gputest.UploadScene(d, defs); err != nil {
 		t.Fatal(err)
 	}
 
@@ -315,7 +309,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	s1 := backend.NewDisplayList()
 	s1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
 	paintCanvas(s1, backend.RGBA8(10, 20, 30, 255))
-	s1.DrawImage(backend.Image{Bounds: bounds(10, 10, 16, 16), Region: image, Tint: white})
+	s1.DrawImage(backend.Image{Bounds: bounds(10, 10, 16, 16), Texture: image, Tint: white})
 	if err := gputest.DrawAndPresent(surf1, s1); err != nil {
 		_ = surf1.Close()
 		t.Fatal(err)
@@ -339,7 +333,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	s2 := backend.NewDisplayList()
 	s2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
 	paintCanvas(s2, backend.RGBA8(40, 50, 60, 255))
-	s2.DrawImage(backend.Image{Bounds: bounds(30, 12, 20, 20), Region: image, Tint: white})
+	s2.DrawImage(backend.Image{Bounds: bounds(30, 12, 20, 20), Texture: image, Tint: white})
 	if err := gputest.DrawAndPresent(surf2, s2); err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +434,7 @@ func TestUploadAtlasValidation(t *testing.T) {
 	}
 	defer d.Close()
 
-	bad := []backend.TextureUpload{{
+	bad := []gpu.Upload{{
 		Page:       0,
 		Format:     backend.FormatRGBA8,
 		PageWidth:  4,
@@ -451,7 +445,7 @@ func TestUploadAtlasValidation(t *testing.T) {
 		Height:     1,
 		Pixels:     make([]byte, 8),
 	}}
-	if err := d.UploadAtlas(bad); !errors.Is(err, errInvalidAtlasUpload) {
+	if err := d.UploadAtlas(nil, bad); !errors.Is(err, errInvalidAtlasUpload) {
 		t.Fatalf("out-of-bounds UploadAtlas = %v, want %v", err, errInvalidAtlasUpload)
 	}
 }
@@ -476,15 +470,10 @@ func BenchmarkOffscreenRender(b *testing.B) {
 		}
 	})
 
-	uploads := []backend.TextureUpload{
-		{Page: 2, Format: backend.FormatR8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255}},
-		{Page: 3, Format: backend.FormatR8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255}},
-		{Page: 3, Format: backend.FormatRGBA8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255, 255, 255, 255}},
-	}
-	if err := driver.UploadAtlas(uploads); err != nil {
+	scene := mixedScene()
+	if err := gputest.UploadScene(driver, scene); err != nil {
 		b.Fatal(err)
 	}
-	scene := mixedScene()
 	if err := gputest.DrawAndPresent(surf, scene); err != nil {
 		b.Fatal(err)
 	}

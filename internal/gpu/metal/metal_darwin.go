@@ -28,6 +28,7 @@ const frameRingSize = 2
 // Driver owns the shared Metal GPU device, compiled pipelines, sampler, and
 // atlas page textures used by all Surfaces in an application.
 type Driver struct {
+	placements      *gpu.DeviceAtlas
 	mu              sync.RWMutex
 	device          mtl.Device
 	queue           mtl.CommandQueue
@@ -141,7 +142,7 @@ func (d *Driver) texture(format mtl.PixelFormat, width, height int, usage mtl.Te
 
 // UploadAtlas uploads glyph and image atlas sub-rectangles into the Driver's
 // shared GPU atlas textures.
-func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
+func (d *Driver) UploadAtlas(atlas *gpu.DeviceAtlas, uploads []gpu.Upload) error {
 	if d == nil {
 		return errClosed
 	}
@@ -150,6 +151,7 @@ func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
 	if d.device.IsNil() {
 		return errClosed
 	}
+	d.placements = atlas
 	if len(uploads) == 0 {
 		return nil
 	}
@@ -462,7 +464,7 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 		return errClosed
 	}
 
-	batches := s.batcher.Build(scene)
+	batches := s.batcher.Build(scene, d.placements)
 	for _, b := range batches {
 		if b.Textured && d.pages[textureKey{b.Format, b.Page}].IsNil() {
 			return fmt.Errorf("metal: atlas page %d format %d not uploaded", b.Page, b.Format)

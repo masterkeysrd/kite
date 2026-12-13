@@ -16,10 +16,10 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
 
@@ -33,7 +33,7 @@ type App struct {
 	resolved ResolvedConfig
 	mu       sync.Mutex
 	fonts    *FontRegistry
-	atlas    *gpu.Atlas
+	rasters  paint.RasterCache
 	windows  []*WindowHandle
 	panels   []*PanelHandle
 	trays    []*TrayHandle
@@ -81,28 +81,17 @@ func (a *App) clipboard() Clipboard {
 	return clipboard.New()
 }
 
-// sharedAtlas returns the single *gpu.Atlas shared across windows, panels,
-// and floating popups when using a shared GPU driver.
-func (a *App) sharedAtlas() *gpu.Atlas {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.atlas == nil {
-		a.atlas = gpu.NewAtlas(2048)
-	}
-	return a.atlas
-}
-
 // popupParent describes surface s to its popup host: what the host builds
 // popup engines from, and the two calls it makes to the app thread.
 func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
 	return popupmenu.Parent{
-		Engine: s.eng,
-		Window: win,
-		Traits: a.traits(),
-		Fonts:  a.sharedFonts(),
-		Atlas:  a.sharedAtlas(),
-		Main:   a.schedule,
-		Open:   a.openPopupWindow,
+		Engine:  s.eng,
+		Window:  win,
+		Traits:  a.traits(),
+		Fonts:   a.sharedFonts(),
+		Rasters: &a.rasters,
+		Main:    a.schedule,
+		Open:    a.openPopupWindow,
 	}
 }
 
@@ -132,7 +121,7 @@ func (a *App) openPopupWindow(req popupmenu.OpenRequest) {
 		_, _, scale := win.Size()
 		themeState := readWindowTheme(win)
 		eng.PostMacro(func() {
-			eng.Bind(a.be, win)
+			eng.Bind(win)
 			eng.SetCaps(caps)
 			w, h, _ := host.ViewportSize(eng)
 			eng.Resize(w, h, scale)
@@ -200,7 +189,7 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 		Backdrop:              spec.backdrop,
 		ColorSchemePreference: spec.colorSchemePreference,
 		Fonts:                 a.sharedFonts(),
-		Atlas:                 a.sharedAtlas(),
+		Rasters:               &a.rasters,
 		Clipboard:             a.clipboard(),
 		Hidden:                spec.hidden,
 		Traits:                a.traits(),
@@ -239,7 +228,7 @@ func (a *App) AddPanel(cfg PanelConfig) *PanelHandle {
 		Backdrop:              resolved.spec.backdrop,
 		ColorSchemePreference: resolved.spec.colorSchemePreference,
 		Fonts:                 a.sharedFonts(),
-		Atlas:                 a.sharedAtlas(),
+		Rasters:               &a.rasters,
 		Clipboard:             a.clipboard(),
 		Hidden:                resolved.spec.hidden,
 		Traits:                a.traits(),
@@ -459,7 +448,7 @@ func (a *App) openSurfaceWindow(
 	a.trackWindow(events.id)
 	s.setWindow(win)
 
-	eng.Bind(app, events)
+	eng.Bind(events)
 
 	w, ht, scale := win.Size()
 	syncWindowTheme(win, eng, a.schedule)

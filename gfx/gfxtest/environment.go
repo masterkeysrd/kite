@@ -107,7 +107,7 @@ func (s SceneSnapshot) CanvasColor() backend.Color {
 type Environment struct {
 	// Engine is the GFX engine under test.
 	Engine *gfx.Engine
-	// recorder captures frames and atlas uploads from Engine.
+	// recorder captures frames and texture definitions from Engine.
 	recorder *Recorder
 	// root owns the component tree, if Render mounted one.
 	root *kitex.Root
@@ -402,9 +402,14 @@ func (e *Environment) FrameCount() int {
 	return e.recorder.FrameCount()
 }
 
-// AtlasUploadCount returns the total number of recorded atlas uploads.
+// AtlasUploadCount returns the number of distinct recorded texture definitions.
 func (e *Environment) AtlasUploadCount() int {
-	return len(e.recorder.Uploads())
+	return len(e.recorder.Definitions())
+}
+
+// Definitions returns the read-only textures recorded across frames.
+func (e *Environment) Definitions() map[backend.TextureID]backend.TextureData {
+	return e.recorder.Definitions()
 }
 
 // LastScene returns the most recent frame or a zero snapshot if none was recorded.

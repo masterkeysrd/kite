@@ -22,7 +22,7 @@
 //     [Window.Size] stays a main-thread method.
 //   - One GPU goroutine per backend, owned by the backend, is the only code
 //     that touches the GPU driver. It takes the ended frames of every window
-//     from one FIFO queue together with the texture uploads, draws and
+//     from one FIFO queue, applies their texture definitions, then draws and
 //     presents them. Drivers need no thread safety of their own.
 //
 // Every event of a window (input, resizes, focus, visibility, close requests,
@@ -35,8 +35,8 @@
 // surface are available. Post never blocks. A stalled main thread
 // never stops the other windows from handling events and drawing. A close
 // request is only a request: the window stays open until the app calls
-// [Window.Close]. [Backend.Wake] ends a PollEvents wait early; with
-// [Backend.UploadTextures] it is safe from any goroutine. Posting to an Inbox
+// [Window.Close]. [Backend.Wake] ends a PollEvents wait early and is
+// safe from any goroutine. Posting to an Inbox
 // does not wake PollEvents.
 //
 // Everywhere in the package transparency is one scale: 0 (the zero value) is
@@ -50,9 +50,10 @@
 //
 // The contract covers windowing, input and drawing. The frame format is the
 // [Surface]: ordered 2D commands in logical points with a viewport and scale,
-// the GFX counterpart of the terminal's cell buffer. The engine rasterizes
-// glyphs and images and packs them into texture pages that it hands to
-// [Backend.UploadTextures] as [TextureUpload]s. A window hands out the surface of
+// the GFX counterpart of the terminal's cell buffer. The app caches immutable
+// glyph and image pixels. Each window records [Surface.DefineTexture]
+// before its first draw by [TextureID]. The device owns texture placement.
+// Retained and discarded lists still define textures. A window hands out the surface of
 // each frame from [Window.BeginFrame], which returns nil when it should not
 // draw now, and submits it with [Window.EndFrame]; the surface belongs to the
 // app only until EndFrame. The backend creates and sizes its swapchain on the

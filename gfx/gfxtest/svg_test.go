@@ -81,6 +81,13 @@ func TestDumpSVGTextures(t *testing.T) {
 	bounds := geom.Rect{Size: geom.Size{Width: 2, Height: 3}}
 	glyph := backend.Glyph{Bounds: bounds, Color: backend.Color{R: 1, A: 0.5}}
 	draw := func(scene backend.Surface) {
+		scene.DefineTexture(glyph.Texture, backend.TextureData{
+			Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{128},
+		})
+		scene.DefineTexture(backend.ImageTextureID(1), backend.TextureData{
+			Format: backend.FormatRGBA8, Width: 1, Height: 1,
+			Pixels: []byte{100, 60, 40, 200},
+		})
 		scene.DrawGlyphs(glyph)
 		glyph.Bounds.Origin.X = 4
 		scene.DrawGlyphs(glyph)
@@ -88,19 +95,14 @@ func TestDumpSVGTextures(t *testing.T) {
 		scene.DrawGlyphs(glyph)
 		scene.DrawImage(backend.Image{
 			Bounds:       bounds,
-			Region:       backend.TextureRegion{Page: 1, Format: backend.FormatRGBA8},
+			Texture:      backend.ImageTextureID(1),
 			Tint:         backend.Color{R: 0.5, G: 1, B: 0.25, A: 0.5},
 			Transparency: 0.75,
 		})
 	}
 
-	mask := backend.TextureUpload{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{128}}
-	image := backend.TextureUpload{
-		Page: 1, Format: backend.FormatRGBA8, Width: 1, Height: 1,
-		Pixels: []byte{100, 60, 40, 200},
-	}
 	var doc textureDocument
-	decodeScene(t, geom.Size{Width: 8, Height: 8}, draw, &doc, mask, image)
+	decodeScene(t, geom.Size{Width: 8, Height: 8}, draw, &doc)
 	if got := len(doc.Images); got != 3 {
 		t.Fatalf("texture definitions = %d, want 3", got)
 	}
@@ -148,17 +150,24 @@ func decodeScene(
 	viewport geom.Size,
 	draw func(backend.Surface),
 	dst any,
-	uploads ...backend.TextureUpload,
 ) {
 	t.Helper()
 	var recorder gfxtest.Recorder
-	if err := recorder.UploadTextures(uploads); err != nil {
-		t.Fatal(err)
-	}
 	recorder.SetViewport(viewport, 1)
 	draw(recorder.BeginFrame())
 	if err := recorder.EndFrame(); err != nil {
 		t.Fatal(err)
+	}
+	frame := recorder.LastScene()
+	for _, glyph := range frame.Glyphs {
+		if _, ok := recorder.Definitions()[glyph.Texture]; !ok {
+			t.Fatalf("missing glyph definition %v", glyph.Texture)
+		}
+	}
+	for _, img := range frame.Images {
+		if _, ok := recorder.Definitions()[img.Texture]; !ok {
+			t.Fatalf("missing image definition %v", img.Texture)
+		}
 	}
 	if err := xml.Unmarshal([]byte(recorder.DumpSVG()), dst); err != nil {
 		t.Fatal(err)

@@ -15,8 +15,6 @@ type countingGPUDriver struct {
 	list    *backend.DisplayList
 }
 
-func (d *countingGPUDriver) UploadTextures([]backend.TextureUpload) error { return nil }
-
 func (d *countingGPUDriver) BeginFrame() backend.Surface {
 	if d.list == nil {
 		d.list = backend.NewDisplayList()
@@ -43,7 +41,7 @@ func TestGFXEnginePresentCountDistinguishesNonPresentingFrames(t *testing.T) {
 		Height:      120,
 		ScaleFactor: 1,
 	})
-	eng.Bind(drv, drv)
+	eng.Bind(drv)
 	defer eng.Close()
 
 	box := element.View("idle").Style(style.S().Width(style.Px(100)).Height(style.Px(40)))

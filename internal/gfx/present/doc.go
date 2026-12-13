@@ -8,6 +8,8 @@
 //
 // The first recording stays undrawn until show. Both retained and discarded
 // recordings define textures on the renderer queue without opening a surface.
+// Each device has one atlas: shared across native windows, private to a
+// browser canvas. There is no eviction. Pending pixels survive upload errors.
 // The renderer applies uploads, resizes and draws in FIFO order. The platform
 // presents each submitted buffer and signals completion. A close queues GPU
 // teardown after completion, then schedules native closure on the app thread.

@@ -37,7 +37,7 @@ func TestTransparencyOf(t *testing.T) {
 func TestSetOpacityHandsTransparencyToTheHost(t *testing.T) {
 	rec := &gputest.Recorder{}
 	e := New(Options{Width: 320, Height: 240, ScaleFactor: 1})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	defer e.Close()
 
 	var got []float32
@@ -68,7 +68,7 @@ func TestEngineOpacityZeroIsFullyTransparent(t *testing.T) {
 		Height:      240,
 		ScaleFactor: 1,
 	})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	defer e.Close()
 
 	ConfigureOpacityHost(e, &OpacityHost{
@@ -120,7 +120,7 @@ func TestEngineClientOpacityLeavesCanvasColorAlone(t *testing.T) {
 		Height:      240,
 		ScaleFactor: 1,
 	})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	defer e.Close()
 
 	ConfigureOpacityHost(e, &OpacityHost{
@@ -159,7 +159,7 @@ func TestEngineTransparentBackdropKeepsCanvasAcrossThemeAndBackdrop(t *testing.T
 		Height:      240,
 		ScaleFactor: 1,
 	})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	defer e.Close()
 
 	host := &stubBackdropHost{eng: e, supported: true}

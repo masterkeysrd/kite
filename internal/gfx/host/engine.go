@@ -27,7 +27,6 @@ import (
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
-	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
@@ -62,7 +61,7 @@ type Host interface {
 type Options struct {
 	Width, Height, ScaleFactor float32
 	Fonts                      *text.FontRegistry
-	Atlas                      *gpu.Atlas
+	Rasters                    *paint.RasterCache
 	Clipboard                  clipboard.Clipboard
 	ColorScheme                event.ColorScheme
 	Theme                      theme.Theme
@@ -92,7 +91,6 @@ type Window struct {
 	dispatch                           *event.Dispatcher
 	synth                              *input.Synthesizer
 	painter                            *paint.Painter
-	uploader                           Uploader
 	target                             engine.Target[backend.Surface]
 	options                            Options
 	caps                               atomic.Uint64
@@ -202,12 +200,6 @@ var _ port.ForcedPseudoProvider = (*Window)(nil)
 var _ port.MediaContextProvider = (*Window)(nil)
 var _ input.FocusReader = (*Window)(nil)
 
-// Uploader receives the texture updates the painter produces; the app's
-// backend implements it ([backend.App]).
-type Uploader interface {
-	UploadTextures(uploads []backend.TextureUpload) error
-}
-
 // viewportSetter is implemented by surfaces that take their size from the
 // engine instead of from a window.
 type viewportSetter interface {
@@ -261,7 +253,7 @@ func New(opts Options) *Window {
 	internaldom.SetFocusHandle(e.doc, e.focus)
 	e.doc.SetHost(e)
 	shaper := text.NewShaper(opts.Fonts)
-	e.painter = paint.New(opts.Fonts, opts.Atlas)
+	e.painter = paint.NewShared(opts.Fonts, opts.Rasters)
 	e.syncCanvas()
 	metrics := port.DefaultLayoutMetrics()
 	e.tree.MediaDependent = port.HasMediaRules
@@ -387,13 +379,10 @@ func (e *Window) setLayoutViewport(w, h float32) {
 	})
 }
 
-// Bind attaches the app that receives texture uploads and the window the
-// engine presents to. The window sizes its swapchain from the frames it
-// receives and frees it when it closes, so the engine owns nothing. It must be
-// called before the first presented frame and from the goroutine that steps
-// frames.
-func (e *Window) Bind(up Uploader, target engine.Target[backend.Surface]) {
-	e.uploader = up
+// Bind attaches the window the engine presents to. The window sizes its
+// swapchain from incoming frames and frees it on close. Call Bind before the
+// first presented frame, from the goroutine that steps frames.
+func (e *Window) Bind(target engine.Target[backend.Surface]) {
 	e.target = target
 }
 
@@ -708,17 +697,10 @@ func (f frames) Paint(tree *render.RenderView, surf backend.Surface) {
 	e.painter.Scene.End()
 }
 
-// EndFrame flushes texture updates before submitting the recorded scene.
+// EndFrame submits the recorded scene including its texture definitions.
 func (f frames) EndFrame() error {
 	e := f.host
-	var uploadErr error
-	if e.uploader != nil {
-		uploadErr = e.painter.Atlas.Flush(e.uploader.UploadTextures)
-	}
 	endErr := e.target.EndFrame()
-	if uploadErr != nil {
-		return uploadErr
-	}
 	if endErr == nil {
 		e.presentCount.Add(1)
 	}

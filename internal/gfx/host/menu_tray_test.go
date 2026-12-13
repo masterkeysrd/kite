@@ -23,7 +23,6 @@ type recordingDriver struct {
 	renders atomic.Int32
 }
 
-func (d *recordingDriver) UploadTextures([]backend.TextureUpload) error { return nil }
 func (d *recordingDriver) BeginFrame() backend.Surface {
 	return backend.NewDisplayList()
 }
@@ -300,7 +299,7 @@ func TestVisibilityPausesRenderAndRAFWhileDrainingTasks(t *testing.T) {
 		Height: 100,
 		Hidden: true,
 	})
-	eng.Bind(drv, drv)
+	eng.Bind(drv)
 	defer eng.Close()
 
 	var visEvents []bool

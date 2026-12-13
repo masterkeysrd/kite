@@ -89,7 +89,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - `internal/gfx/engine` imports the `gfx/backend` contract but never a backend implementation.
 - Test backends are passed straight to `gfx.NewApp`; their windows implement `ID`,
   `Show`/`Hide`/`Visible` (windows start hidden) and `BeginFrame`/`EndFrame`, and their
-  `backend.Backend` implements `Traits`, `Start`, `UploadTextures`, `CreateWindow`,
+  `backend.Backend` implements `Traits`, `Start`, `CreateWindow`,
   `PollEvents`, `Wake` and `Close` (plus `backend.TrayService` where a tray exists).
 - `Caps` belong to one surface: the resolver holds none. Fallbacks and warnings for a surface
   use that surface's `eng.Caps()` (`Resolver.ResolveFor` / `ResolveLive`);
@@ -144,7 +144,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   (display connection gone); the app quits on both by default.
 
 **Backends and OS code**
-- The frame format (`Surface`, its draw value types, `TextureUpload`, `Cursor`) is public in
+- The frame format (`Surface`, its draw value types, `TextureID`, `TextureData`, `Cursor`) is public in
   `gfx/backend`, which imports no `core/dom`, `gfx/style`, `kitex` or `internal/` package
   (`TestImportsNothingInternal`); `backend.BlendMode` matches `internal/blend.Mode` value for
   value. `backend.DisplayList` is the standard `Surface` (private typed slices plus an order
@@ -167,10 +167,11 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   drawing, changes wait as state until `Presented`, never by blocking a goroutine. A Wayland
   role must acknowledge its configure before presentation. See `docs/architecture/index.md`.
   Shared code has no per-OS branch. `Close` defers teardown until the last draw completes.
-  `Backend.Close` closes the driver once, after the app's
-  teardown (`gfx.App.Run` closes its windows first). `Backend.UploadTextures` is queued by
-  `present.Renderer` until the first swapchain exists because Linux and web create their driver
-  together with it. Engines never hold a driver or swapchain. Drivers are chosen per OS in
+  `Backend.Close` closes the shared native driver after the app closes its windows.
+  Each window defines textures on first use from an app-wide raster cache. The GPU
+  goroutine places them once per device and uploads outstanding pixels before drawing.
+  Skyglow shares one atlas across windows. Web opens a device and atlas per canvas.
+  Engines never hold a driver or swapchain. Drivers are chosen per OS in
   skyglow's `driver_<os>.go` and in web's `driver_js.go`; `gfx/backend/web` has real code only
   on js/wasm and a stub elsewhere, and does not implement `backend.TrayService`.
 - Everything is `CGO_ENABLED=0`: native APIs go through `purego` or `syscall` wrappers produced

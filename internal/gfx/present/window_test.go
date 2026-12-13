@@ -227,11 +227,11 @@ func TestTokenRevocation(t *testing.T) {
 				t.Fatal("token reused")
 			}
 			if tc.phase == stateRecording {
-				region, ok := w.atlas.Resolve(id)
+				_, ok := w.atlas.Resolve(id)
 				if !ok {
 					t.Fatal("discard lost texture ID")
 				}
-				w.active.DrawImage(backend.Image{Bounds: gputest.Rect(0, 0, 8, 8), Region: region})
+				w.active.DrawImage(backend.Image{Bounds: gputest.Rect(0, 0, 8, 8), Texture: id})
 			}
 			if err := w.EndFrame(); err != nil {
 				t.Fatal(err)
@@ -243,9 +243,10 @@ func TestTokenRevocation(t *testing.T) {
 			if tc.phase == stateRecording {
 				f, ok := rec.LastFrame()
 				region, found := w.atlas.Resolve(id)
-				u := rec.Uploads()
-				if !ok || !found || len(f.Images) != 1 || f.Images[0].Region != region ||
-					len(u) != 1 || !bytes.Equal(u[0].Pixels, pixels) {
+				u := gputest.DeviceWrites(rec)
+				if !ok || !found || len(f.Images) != 1 || f.Images[0].Texture != id ||
+					len(u) != 1 || u[0].Page != region.Page || u[0].X != region.X ||
+					u[0].Y != region.Y || !bytes.Equal(u[0].Pixels, pixels) {
 					t.Fatal("replacement draw did not use discarded definition")
 				}
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/internal/gpu/batch"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
@@ -550,17 +551,23 @@ func TestSwapchainPresentedRunsAfterRenderBeforeDone(t *testing.T) {
 func TestRendererQueuesUploadsUntilFirstSwapchain(t *testing.T) {
 	rec := new(gputest.Recorder)
 	r := newTestRenderer(rec)
-	uploads := []backend.TextureUpload{
-		{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{1}},
-	}
-	if err := r.UploadTextures(uploads); err != nil {
+	w := newHidden(r, &sizedWindow{})
+	w.begin(t, 4, 4, 1)
+	pixels := []byte{1}
+	id := backend.GlyphTextureID(1, 2, 3)
+	w.active.DefineTexture(id, backend.TextureData{Width: 1, Height: 1, Pixels: pixels})
+	pixels[0] = 9
+	if err := w.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
-	uploads[0].Pixels[0] = 9
-	w := newWrapped(r, &sizedWindow{})
-	w.frame(t, 4, 4, 1)
-	got := rec.Uploads()
-	if len(got) != 1 || got[0].Pixels[0] != 1 {
+	w.settle(t)
+	if _, ok := w.atlas.Resolve(id); !ok || w.surf != nil || len(gputest.DeviceWrites(rec)) != 0 {
+		t.Fatal("expected placement without surface or upload")
+	}
+	w.Request(Show, testChange{w.Swapchain, Show})
+	w.wait(t)
+	got := gputest.DeviceWrites(rec)
+	if len(got) != 1 || !slices.Equal(got[0].Pixels, []byte{1}) {
 		t.Errorf("driver uploads = %+v, want the queued copy with pixel 1", got)
 	}
 }
@@ -581,20 +588,21 @@ func TestRendererUploadWaitsForTheFrameInFlight(t *testing.T) {
 	if w.BeginFrame() != nil {
 		t.Fatal("recording during draw")
 	}
-	if err := r.UploadTextures([]backend.TextureUpload{
-		{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{1}},
-	}); err != nil {
+	other := newWrapped(r, &sizedWindow{})
+	other.begin(t, 8, 8, 1)
+	other.active.DefineTexture(backend.ImageTextureID(1), backend.TextureData{
+		Width: 1, Height: 1, Pixels: []byte{1},
+	})
+	if err := other.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
-	other := newWrapped(r, &sizedWindow{})
-	other.end(t)
-	if got := len(rec.Uploads()); got != 0 {
+	if got := len(gputest.DeviceWrites(rec)); got != 0 {
 		t.Fatalf("upload reached the driver during a render: %d", got)
 	}
 	close(s.gate)
 	w.wait(t)
 	other.wait(t)
-	if got := len(rec.Uploads()); got != 1 {
+	if got := len(gputest.DeviceWrites(rec)); got != 1 {
 		t.Errorf("driver uploads = %d, want 1", got)
 	}
 }
@@ -610,8 +618,11 @@ func (d *orderDriver) add(s string) {
 	d.mu.Unlock()
 }
 
-func (d *orderDriver) UploadAtlas([]backend.TextureUpload) error { d.add("upload"); return nil }
-func (d *orderDriver) Close() error                              { d.add("driver.close"); return nil }
+func (d *orderDriver) UploadAtlas(*gpu.DeviceAtlas, []gpu.Upload) error {
+	d.add("upload")
+	return nil
+}
+func (d *orderDriver) Close() error { d.add("driver.close"); return nil }
 
 type orderSurface struct {
 	d    *orderDriver
@@ -629,17 +640,29 @@ type deviceProbe struct {
 	gputest.Recorder
 	opened       bool
 	uploadCounts []int
+	placements   *gpu.DeviceAtlas
+	drawn        int
 }
 
-func (d *deviceProbe) UploadAtlas(u []backend.TextureUpload) error {
+func (d *deviceProbe) UploadAtlas(a *gpu.DeviceAtlas, u []gpu.Upload) error {
 	if !d.opened {
 		return errors.New("upload before first surface")
 	}
-	return d.Recorder.UploadAtlas(u)
+	d.placements = a
+	return d.Recorder.UploadAtlas(a, u)
 }
 
 func (d *deviceProbe) Draw(l *backend.DisplayList) (gpu.DrawnFrame, error) {
-	d.uploadCounts = append(d.uploadCounts, len(d.Uploads()))
+	writes := gputest.DeviceWrites(&d.Recorder)
+	d.uploadCounts = append(d.uploadCounts, len(writes))
+	var b batch.Batcher
+	for _, draw := range b.Build(l, d.placements) {
+		if draw.Textured && len(writes) == 1 && draw.Page == writes[0].Page &&
+			draw.Format == writes[0].Format &&
+			slices.Equal(writes[0].Pixels, []byte{127, 63, 31, 255}) {
+			d.drawn += draw.Count
+		}
+	}
 	return d.Recorder.Draw(l)
 }
 
@@ -678,8 +701,14 @@ func TestRetainedDefinitionsByDevice(t *testing.T) {
 				if s == nil {
 					t.Fatal("missing recording surface")
 				}
+				w.active.SetViewport(geom.Size{Width: 4, Height: 4}, 1)
 				s.DefineTexture(id, backend.TextureData{
-					Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{127},
+					Format: backend.FormatRGBA8, Width: 1, Height: 1,
+					Pixels: []byte{127, 63, 31, 255},
+				})
+				s.DrawImage(backend.Image{
+					Bounds: gputest.Rect(0, 0, 4, 4), Texture: id,
+					Tint: backend.RGBA8(255, 255, 255, 255),
 				})
 				if err := w.EndFrame(); err != nil {
 					t.Fatal(err)
@@ -702,6 +731,10 @@ func TestRetainedDefinitionsByDevice(t *testing.T) {
 				} else if !tc.private {
 					want = nil
 				}
+				if d.drawn != len(want)/2 {
+					t.Errorf("device %d drew %d retained textures, want %d",
+						i, d.drawn, len(want)/2)
+				}
 				if !slices.Equal(d.uploadCounts, want) {
 					t.Errorf("device %d: uploads at draw = %v, want %v", i, d.uploadCounts, want)
 				}
@@ -720,13 +753,15 @@ func TestRendererAppliesQueueInOrderAcrossWindows(t *testing.T) {
 	})
 	wa := newWrapped(r, &sizedWindow{})
 	wb := newWrapped(r, &sizedWindow{})
-	up := []backend.TextureUpload{{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{1}}}
-
 	wa.frame(t, 4, 4, 1)
-	if err := r.UploadTextures(up); err != nil {
+	wb.begin(t, 4, 4, 1)
+	wb.active.DefineTexture(backend.ImageTextureID(1), backend.TextureData{
+		Width: 1, Height: 1, Pixels: []byte{1},
+	})
+	if err := wb.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
-	wb.frame(t, 4, 4, 1)
+	wb.wait(t)
 	wa.Release()
 	wb.Release()
 	if err := r.Close(); err != nil {

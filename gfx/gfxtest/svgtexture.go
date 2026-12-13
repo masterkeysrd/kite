@@ -12,13 +12,9 @@ import (
 	"github.com/masterkeysrd/kite/internal/svg"
 )
 
-type texelOrigin struct {
-	page, x, y uint16
-}
-
 type textureKey struct {
-	origin texelOrigin
-	tint   backend.Color
+	texture backend.TextureID
+	tint    backend.Color
 }
 
 func channel(v float32) uint8 {
@@ -26,7 +22,7 @@ func channel(v float32) uint8 {
 }
 
 func (w *svgWriter) texture(
-	region backend.TextureRegion,
+	texture backend.TextureID,
 	b geom.Rect,
 	tint backend.Color,
 	opacity float32,
@@ -34,7 +30,7 @@ func (w *svgWriter) texture(
 	if opacity <= 0 {
 		return
 	}
-	id, ok := w.textureID(textureKey{texelOrigin{region.Page, region.X, region.Y}, tint})
+	id, ok := w.textureID(textureKey{texture, tint})
 	if !ok {
 		return
 	}
@@ -54,11 +50,11 @@ func (w *svgWriter) textureID(key textureKey) (string, bool) {
 	if id, ok := w.ids[key]; ok {
 		return id, true
 	}
-	upload, ok := w.textures[key.origin]
+	definition, ok := w.textures[key.texture]
 	if !ok {
 		return "", false
 	}
-	data, err := encodeTexturePNG(upload, key.tint)
+	data, err := encodeTexturePNG(definition, key.tint)
 	if err != nil {
 		return "", false
 	}
@@ -70,7 +66,7 @@ func (w *svgWriter) textureID(key textureKey) (string, bool) {
 	return id, true
 }
 
-func encodeTexturePNG(u backend.TextureUpload, tint backend.Color) ([]byte, error) {
+func encodeTexturePNG(u backend.TextureData, tint backend.Color) ([]byte, error) {
 	img := image.NewNRGBA(image.Rect(0, 0, int(u.Width), int(u.Height)))
 	if u.Format == backend.FormatR8 {
 		r, g, b := channel(tint.R), channel(tint.G), channel(tint.B)

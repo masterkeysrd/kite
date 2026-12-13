@@ -54,22 +54,10 @@ func (b *Backend) Start(opts backend.StartOptions) error {
 	if err != nil {
 		return err
 	}
-	drv, open := openGPU()
 	r := present.NewRenderer()
-	r.Bind(drv, open)
+	r.BindDevices(openCanvas)
 	b.app, b.r = app, r
 	return nil
-}
-
-// UploadTextures applies pixel updates to the texture pages shared by all
-// windows. Uploads that arrive before the first window draws are kept until
-// its canvas exists.
-func (b *Backend) UploadTextures(uploads []backend.TextureUpload) error {
-	_, r := b.started()
-	if r == nil {
-		return errNotStarted
-	}
-	return r.UploadTextures(uploads)
 }
 
 // CreateWindow creates a canvas window, hidden, whose events are posted to in.

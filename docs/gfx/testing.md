@@ -102,7 +102,12 @@ if len(scene.Glyphs) == 0 {
 }
 ```
 
-A scene holds the viewport, scale factor, draw commands (each carrying its clip and layer), quads, shadows, glyphs, images, and the clip and layer tables (`Clips`, `Layers`, `LayerChain`), plus `CommandCount`. `CanvasColor()` reads back the canvas rectangle the engine paints first. `env.FrameCount()` and `env.AtlasUploadCount()` count frames and texture uploads, which is useful for checking that an idle app doesn't redraw.
+A scene holds the viewport, scale factor, draw commands (each carrying its clip and layer), quads, shadows, glyphs, images, and the clip and layer tables (`Clips`, `Layers`, `LayerChain`), plus `CommandCount`. `CanvasColor()` reads back the canvas rectangle the engine paints first.
+
+`env.FrameCount()` counts frames. `env.AtlasUploadCount()` counts distinct texture IDs
+recorded by the environment, not GPU writes. Look up `glyph.Texture` or `image.Texture`
+in `env.Definitions()` for the immutable pixels, including those defined in earlier frames.
+`Recorder.Definitions()` provides the same lookup for a standalone recorder.
 
 When a drawing assertion fails, call `env.DumpSVG()`. It returns the last frame as an SVG string you can write to a file and open in a browser:
 

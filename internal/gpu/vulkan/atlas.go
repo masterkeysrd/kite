@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 // textureKey identifies one atlas page image. A page is recreated whenever its format, page
@@ -35,7 +36,7 @@ func newAtlas(al *allocator) *atlas {
 
 // page returns the image view for an upload, creating or recreating the page image when the
 // requested extent differs from the one on file.
-func (at *atlas) page(upload backend.TextureUpload) (*atlasPage, error) {
+func (at *atlas) page(upload gpu.Upload) (*atlasPage, error) {
 	key := textureKey{upload.Format, upload.Page}
 	page, ok := at.pages[key]
 	if ok && page.width == upload.PageWidth && page.height == upload.PageHeight {
@@ -65,7 +66,7 @@ func (at *atlas) page(upload backend.TextureUpload) (*atlasPage, error) {
 // uploadAll validates and copies a batch of sub-rectangles into page images in a single
 // transfer submission. Every upload is validated before any page image or staging buffer is
 // allocated so a malformed entry leaves the atlas untouched.
-func (at *atlas) uploadAll(c *commandBuffers, fence *frameFence, uploads []backend.TextureUpload) error {
+func (at *atlas) uploadAll(c *commandBuffers, fence *frameFence, uploads []gpu.Upload) error {
 	if len(uploads) == 0 {
 		return nil
 	}

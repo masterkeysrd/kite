@@ -10,6 +10,37 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
+func TestRasterCacheGlyphBearings(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		glyph uint32
+		first raster
+	}{
+		{"visible", 42, raster{
+			bearing: geom.Point{X: 1.5, Y: 9.25},
+			data: backend.TextureData{
+				Width: 3, Height: 2, Pixels: []byte{10, 20, 30, 40, 50, 60},
+			},
+		}},
+		{"space", 32, raster{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var cache RasterCache
+			id := backend.GlyphTextureID(1, tc.glyph, 0)
+			cache.get(id, func() raster { return tc.first })
+			got := cache.get(id, func() raster { return raster{bearing: geom.Point{X: 99}} })
+			if got.bearing != tc.first.bearing ||
+				!bytes.Equal(got.data.Pixels, tc.first.data.Pixels) {
+				t.Fatalf("duplicate changed raster: %+v", got)
+			}
+			var fresh RasterCache
+			if _, ok := fresh.entries[id]; ok {
+				t.Fatal("new cache retained glyph bearing")
+			}
+		})
+	}
+}
+
 func TestRasterCacheConcurrentFirstUse(t *testing.T) {
 	var cache RasterCache
 	for _, tc := range []struct {

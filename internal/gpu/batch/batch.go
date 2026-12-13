@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 // Instance kinds shared with the Metal, Vulkan, Direct3D 11, and WebGL2 shaders.
@@ -158,6 +159,7 @@ type Batcher struct {
 	chainValid  bool
 	clip        clipState
 	batchClosed bool
+	recordSteps bool
 }
 
 type clipState struct {
@@ -227,7 +229,7 @@ func (b *Batcher) loadClip(s *backend.DisplayList, id backend.ClipID) {
 	}
 }
 
-func (b *Batcher) add(kind uint32, i Instance, texture *backend.TextureRegion, recordStep bool) {
+func (b *Batcher) add(kind uint32, i Instance, texture *gpu.Region) {
 	if b.FloatTail {
 		i.KindAndPadding[0] = floatKindBits[kind]
 	} else {
@@ -242,7 +244,7 @@ func (b *Batcher) add(kind uint32, i Instance, texture *backend.TextureRegion, r
 	if needsBatch {
 		b.Batches = append(b.Batches, DrawBatch{First: len(b.Instances)})
 		b.batchClosed = false
-		if recordStep {
+		if b.recordSteps {
 			b.Steps = append(b.Steps, RenderStep{Kind: StepDraw, BatchIndex: len(b.Batches) - 1})
 		}
 	}
@@ -281,7 +283,7 @@ func (b *Batcher) chainOf(s *backend.DisplayList, layer backend.LayerID) []backe
 	return b.chain
 }
 
-func (b *Batcher) openFrame(s *backend.DisplayList, id backend.LayerID, recordStep bool) {
+func (b *Batcher) openFrame(s *backend.DisplayList, id backend.LayerID) {
 	opts, _, _ := s.LayerInfo(id)
 	f := layerFrame{
 		layer:   id,
@@ -291,7 +293,7 @@ func (b *Batcher) openFrame(s *backend.DisplayList, id backend.LayerID, recordSt
 		first:   len(b.Instances),
 	}
 	b.batchClosed = true
-	if !f.pending && recordStep {
+	if !f.pending && b.recordSteps {
 		b.Steps = append(b.Steps, RenderStep{Kind: StepPushLayer, BlendMode: opts.Blend})
 		b.Effects = true
 	}
@@ -385,13 +387,9 @@ func (b *Batcher) closeFrame(vp geom.Size) {
 	})
 }
 
-func (b *Batcher) enterLayers(
-	s *backend.DisplayList,
-	layer backend.LayerID,
-	foldable bool,
-	recordStep bool,
-	vp geom.Size,
-) {
+func (b *Batcher) enterLayers(s *backend.DisplayList, cmd backend.Item, vp geom.Size) {
+	layer := cmd.Layer()
+	foldable := cmd.Kind() != backend.ItemBackdropFilter
 	if layer == backend.NoLayer && len(b.frames) == 0 {
 		return
 	}
@@ -404,7 +402,7 @@ func (b *Batcher) enterLayers(
 		b.closeFrame(vp)
 	}
 	for _, id := range chain[k:] {
-		b.openFrame(s, id, recordStep)
+		b.openFrame(s, id)
 	}
 	for j := range b.frames {
 		f := &b.frames[j]
@@ -418,7 +416,7 @@ func (b *Batcher) enterLayers(
 }
 
 // Build compiles s into draw batches, instances, and effect steps.
-func (b *Batcher) Build(s *backend.DisplayList) []DrawBatch {
+func (b *Batcher) Build(s *backend.DisplayList, atlas *gpu.DeviceAtlas) []DrawBatch {
 	b.Instances = b.Instances[:0]
 	b.Batches = b.Batches[:0]
 	b.Steps = b.Steps[:0]
@@ -429,14 +427,12 @@ func (b *Batcher) Build(s *backend.DisplayList) []DrawBatch {
 	b.chainValid = false
 	b.clip.valid = false
 	vp, _ := s.Viewport()
-	hasEffects := s.HasEffects()
+	b.recordSteps = s.HasEffects()
 
 	for cmd := range s.Items() {
-		kind := cmd.Kind()
-		foldable := kind != backend.ItemBackdropFilter
 		b.loadClip(s, cmd.Clip())
-		b.enterLayers(s, cmd.Layer(), foldable, hasEffects, vp)
-		switch kind {
+		b.enterLayers(s, cmd, vp)
+		switch cmd.Kind() {
 		case backend.ItemRect:
 			q := cmd.Rect()
 			w := q.BorderWidths
@@ -447,7 +443,7 @@ func (b *Batcher) Build(s *backend.DisplayList) []DrawBatch {
 				BorderColor:  color(q.BorderColor),
 				BorderWidths: [4]float32{w.Top, w.Right, w.Bottom, w.Left},
 				Radii:        radii(q.CornerRadii),
-			}, nil, hasEffects)
+			}, nil)
 		case backend.ItemShadow:
 			q := cmd.Shadow()
 			blur := max(q.BlurRadius, 0)
@@ -463,27 +459,35 @@ func (b *Batcher) Build(s *backend.DisplayList) []DrawBatch {
 				Shadow: [4]float32{q.Offset.X, q.Offset.Y, blur, q.SpreadRadius},
 				Radii:  radii(q.CornerRadii),
 				Color:  color(q.Color),
-			}, nil, hasEffects)
+			}, nil)
 		case backend.ItemGlyphs:
 			for _, g := range cmd.Glyphs() {
+				region, ok := atlas.Resolve(g.Texture)
+				if !ok {
+					continue
+				}
 				i := Instance{
 					Bounds: rect(g.Bounds),
 					Box:    rect(g.Bounds),
 					Color:  color(g.Color),
 				}
 				if b.FloatTail {
-					i.KindAndPadding[1] = math.Float32bits(float32(g.Region.Width))
-					i.KindAndPadding[2] = math.Float32bits(float32(g.Region.Height))
+					i.KindAndPadding[1] = math.Float32bits(float32(region.Width))
+					i.KindAndPadding[2] = math.Float32bits(float32(region.Height))
 				}
 				kind := KindGlyph
 				if g.IsColor {
 					kind = KindImage
 					i.Color = [4]float32{1, 1, 1, g.Color.A}
 				}
-				b.add(kind, i, &g.Region, hasEffects)
+				b.add(kind, i, &region)
 			}
 		case backend.ItemImage:
 			q := cmd.Image()
+			region, ok := atlas.Resolve(q.Texture)
+			if !ok {
+				continue
+			}
 			tint := color(q.Tint)
 			tint[3] *= 1 - q.Transparency
 			b.add(KindImage, Instance{
@@ -491,7 +495,7 @@ func (b *Batcher) Build(s *backend.DisplayList) []DrawBatch {
 				Box:    rect(q.Bounds),
 				Color:  tint,
 				Radii:  radii(q.CornerRadii),
-			}, &q.Region, hasEffects)
+			}, &region)
 		case backend.ItemBackdropFilter:
 			f := cmd.BackdropFilter()
 			blur := max(f.BlurRadius, 0)

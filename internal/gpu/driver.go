@@ -3,10 +3,10 @@ package gpu
 import "github.com/masterkeysrd/kite/gfx/backend"
 
 // Driver owns the GPU device, compiled shaders/pipelines, and GPU texture
-// pages. One Driver serves all Surfaces in an application.
+// pages. One Driver serves every surface on the same device.
 type Driver interface {
-	// UploadAtlas applies pixel updates to the shared texture pages.
-	UploadAtlas(uploads []backend.TextureUpload) error
+	// UploadAtlas binds the device's placements and copies borrowed pixels.
+	UploadAtlas(atlas *DeviceAtlas, uploads []Upload) error
 	Close() error
 }
 

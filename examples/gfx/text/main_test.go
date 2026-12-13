@@ -44,7 +44,7 @@ func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
 		t.Fatal("expected shaped glyphs in rendered showcase frame")
 	}
 	if env.AtlasUploadCount() == 0 {
-		t.Fatal("expected glyph atlas uploads")
+		t.Fatal("expected glyph texture definitions")
 	}
 }
 
@@ -87,7 +87,7 @@ func TestTypographySandboxInteraction(t *testing.T) {
 
 func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 	if runtime.GOOS != "darwin" {
-		t.Skip("verifies macOS Apple Color Emoji RGBA8 painter upload end-to-end")
+		t.Skip("verifies macOS Apple Color Emoji RGBA8 painter definition end-to-end")
 	}
 	recorder := new(gfxtest.Recorder)
 	engine := offscreen.New(offscreen.Config{
@@ -111,10 +111,10 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 			continue
 		}
 		colorGlyphs++
-		if g.Region.Format.BytesPerPixel() != 4 {
+		if recorder.Definitions()[g.Texture].Format.BytesPerPixel() != 4 {
 			t.Fatalf(
-				"color glyph uploaded with %d bpp, want 4 (FormatRGBA8)",
-				g.Region.Format.BytesPerPixel(),
+				"color glyph defined with %d bpp, want 4 (FormatRGBA8)",
+				recorder.Definitions()[g.Texture].Format.BytesPerPixel(),
 			)
 		}
 		if g.Color.R != 1 || g.Color.G != 1 || g.Color.B != 1 || g.Color.A <= 0 {
@@ -125,14 +125,14 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 		t.Fatal("expected at least one RGBA8 color emoji glyph in showcase scene")
 	}
 
-	rgbaUploads := 0
-	for _, u := range recorder.Uploads() {
+	rgbaDefinitions := 0
+	for _, u := range recorder.Definitions() {
 		if u.Format.BytesPerPixel() == 4 && len(u.Pixels) == int(u.Width)*int(u.Height)*4 {
-			rgbaUploads++
+			rgbaDefinitions++
 		}
 	}
-	if rgbaUploads == 0 {
-		t.Fatal("expected FormatRGBA8 atlas uploads for color emoji glyphs")
+	if rgbaDefinitions == 0 {
+		t.Fatal("expected FormatRGBA8 texture definitions for color emoji glyphs")
 	}
 }
 

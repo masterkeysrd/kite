@@ -18,14 +18,14 @@ type svgScope struct {
 
 type svgWriter struct {
 	*svg.Writer
-	textures map[texelOrigin]backend.TextureUpload
+	textures map[backend.TextureID]backend.TextureData
 	ids      map[textureKey]string
 	path     svg.PathData
 	open     []svgScope
 	seq      int
 }
 
-// DumpSVG converts the last recorded frame to SVG, embedding atlas textures
+// DumpSVG converts the last recorded frame to SVG, embedding recorded pixels
 // so glyphs and images can be viewed without external assets.
 func (r *Recorder) DumpSVG() string {
 	frame := r.LastScene()
@@ -36,12 +36,8 @@ func (r *Recorder) DumpSVG() string {
 			Height:     float64(viewport.Height),
 			Standalone: true,
 		}),
-		textures: make(map[texelOrigin]backend.TextureUpload),
+		textures: r.Definitions(),
 		ids:      make(map[textureKey]string),
-	}
-	for _, upload := range r.Uploads() {
-		origin := texelOrigin{upload.Page, upload.X, upload.Y}
-		w.textures[origin] = upload
 	}
 
 	for _, cmd := range frame.Commands {
@@ -113,7 +109,7 @@ func (w *svgWriter) drawCommand(frame *SceneSnapshot, cmd Command) {
 		w.shadow(frame.Shadows[cmd.Index], cmd.Index)
 	case DrawGlyphs:
 		for _, glyph := range frame.Glyphs[cmd.Index : cmd.Index+cmd.Count] {
-			w.texture(glyph.Region, glyph.Bounds, glyph.Color, 1)
+			w.texture(glyph.Texture, glyph.Bounds, glyph.Color, 1)
 		}
 	case DrawImage:
 		w.drawImage(frame.Images[cmd.Index], cmd.Index)
@@ -125,7 +121,7 @@ func (w *svgWriter) drawImage(img backend.Image, index int) {
 		w.clip(fmt.Sprintf("imageClip%d", index), img.Bounds, img.CornerRadii)
 		defer w.End()
 	}
-	w.texture(img.Region, img.Bounds, img.Tint, 1-img.Transparency)
+	w.texture(img.Texture, img.Bounds, img.Tint, 1-img.Transparency)
 }
 
 func (w *svgWriter) roundRect(b geom.Rect, r backend.CornerRadii) {

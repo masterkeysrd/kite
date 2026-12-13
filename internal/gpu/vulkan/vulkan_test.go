@@ -60,35 +60,13 @@ func openOffscreen(t testing.TB, width, height int, scale float32) (*Driver, *Su
 	return drv, surf
 }
 
-// atlasUploads are the 1x1 white pages the benchmark's mixed scene samples.
-func atlasUploads() []backend.TextureUpload {
-	uploads := []backend.TextureUpload{
-		{Page: 2, Format: backend.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: backend.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: backend.FormatRGBA8, Pixels: []byte{255, 255, 255, 255}},
-	}
-	for i := range uploads {
-		uploads[i].PageWidth, uploads[i].PageHeight = 1, 1
-		uploads[i].Width, uploads[i].Height = 1, 1
-	}
-	return uploads
-}
-
 func TestOffscreenScene(t *testing.T) {
 	const width, height = 128, 128
 	drv, surf := openOffscreen(t, width, height, 2)
 
-	atlas := gpu.NewAtlas(16)
-	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 3), backend.FormatR8, 2, 2, bytes.Repeat([]byte{128}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := atlas.Insert(gpu.ImageAtlasKey(1), backend.FormatRGBA8, 2, 2,
-		bytes.Repeat([]byte{190, 120, 60, 255}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := drv.UploadAtlas(atlas.DrainUploads()); err != nil {
+	defs := backend.NewDisplayList()
+	glyph, image := gputest.SceneTextures(defs)
+	if err := gputest.UploadScene(drv, defs); err != nil {
 		t.Fatal(err)
 	}
 
@@ -107,8 +85,8 @@ func TestOffscreenScene(t *testing.T) {
 	})
 	s.Clip(bounds(40, 6, 12, 12), backend.UniformRadii(4)).
 		DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
-	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
-	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
+	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Texture: glyph, Color: white})
+	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Texture: image, Tint: white})
 	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
 	}
@@ -171,13 +149,13 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	}
 
 	// Upload atlas once to the shared Driver; both surfaces sample from it.
-	atlas := gpu.NewAtlas(16)
-	imgRegion, err := atlas.Insert(gpu.ImageAtlasKey(7), backend.FormatRGBA8, 2, 2,
-		bytes.Repeat([]byte{40, 160, 220, 255}, 4))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := drv.UploadAtlas(atlas.DrainUploads()); err != nil {
+	imgID := backend.ImageTextureID(7)
+	defs := backend.NewDisplayList()
+	defs.DefineTexture(imgID, backend.TextureData{
+		Format: backend.FormatRGBA8, Width: 2, Height: 2,
+		Pixels: bytes.Repeat([]byte{40, 160, 220, 255}, 4),
+	})
+	if err := gputest.UploadScene(drv, defs); err != nil {
 		t.Fatalf("UploadAtlas: %v", err)
 	}
 
@@ -185,7 +163,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	s1 := backend.NewDisplayList()
 	s1.SetViewport(geom.Size{Width: 64, Height: 64}, 1)
 	paintCanvas(s1, backend.RGBA8(10, 20, 30, 255))
-	s1.DrawImage(backend.Image{Bounds: bounds(8, 8, 16, 16), Region: imgRegion, Tint: white})
+	s1.DrawImage(backend.Image{Bounds: bounds(8, 8, 16, 16), Texture: imgID, Tint: white})
 	if err := gputest.DrawAndPresent(surf1, s1); err != nil {
 		t.Fatalf("surf1.Render: %v", err)
 	}
@@ -206,7 +184,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	s2 := backend.NewDisplayList()
 	s2.SetViewport(geom.Size{Width: 96, Height: 64}, 1)
 	paintCanvas(s2, backend.RGBA8(50, 60, 70, 255))
-	s2.DrawImage(backend.Image{Bounds: bounds(20, 12, 16, 16), Region: imgRegion, Tint: white})
+	s2.DrawImage(backend.Image{Bounds: bounds(20, 12, 16, 16), Texture: imgID, Tint: white})
 	if err := gputest.DrawAndPresent(surf2, s2); err != nil {
 		t.Fatalf("surf2.Render after surf1.Close: %v", err)
 	}
@@ -284,16 +262,21 @@ func TestDriverRejectsBadInput(t *testing.T) {
 	if err := gputest.DrawAndPresent(surf, nil); err == nil {
 		t.Error("Render(nil) accepted")
 	}
-	bad := backend.TextureUpload{Page: 1, Format: backend.FormatR8, PageWidth: 4, PageHeight: 4,
+	bad := gpu.Upload{Page: 1, Format: backend.FormatR8, PageWidth: 4, PageHeight: 4,
 		X: 3, Width: 4, Height: 1, Pixels: []byte{1, 2, 3, 4}}
-	if err := drv.UploadAtlas([]backend.TextureUpload{bad}); !errors.Is(err, errInvalidAtlasUpload) {
+	if err := drv.UploadAtlas(nil, []gpu.Upload{bad}); !errors.Is(err, errInvalidAtlasUpload) {
 		t.Errorf("UploadAtlas overflow = %v, want %v", err, errInvalidAtlasUpload)
 	}
 	// A textured batch whose page was never uploaded must be reported, not drawn black.
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 16, Height: 16}, 1)
-	s.DrawImage(backend.Image{Bounds: bounds(0, 0, 8, 8),
-		Region: backend.TextureRegion{Format: backend.FormatRGBA8, Page: 77}})
+	id := backend.ImageTextureID(77)
+	s.DefineTexture(id, backend.TextureData{
+		Format: backend.FormatRGBA8, Width: 1, Height: 1, Pixels: make([]byte, 4),
+	})
+	drv.placements = gpu.NewDeviceAtlas(16)
+	drv.placements.Apply(s)
+	s.DrawImage(backend.Image{Bounds: bounds(0, 0, 8, 8), Texture: id})
 	if err := gputest.DrawAndPresent(surf, s); err == nil {
 		t.Error("Render with an unuploaded atlas page accepted")
 	}
@@ -331,7 +314,7 @@ func TestClosedDriverAndSurfaceRejectWork(t *testing.T) {
 	if err := drv.Close(); err != nil {
 		t.Errorf("second drv.Close: %v", err)
 	}
-	if err := drv.UploadAtlas(atlasUploads()); !errors.Is(err, errClosed) {
+	if err := gputest.UploadScene(drv, mixedScene()); !errors.Is(err, errClosed) {
 		t.Errorf("UploadAtlas after Close = %v, want %v", err, errClosed)
 	}
 	if _, err := drv.NewOffscreenSurface(16, 16, 1); !errors.Is(err, errClosed) {
@@ -770,7 +753,7 @@ func BenchmarkOffscreenRender(b *testing.B) {
 			b.Error(err)
 		}
 	})
-	if err := driver.UploadAtlas(atlasUploads()); err != nil {
+	if err := gputest.UploadScene(driver, mixedScene()); err != nil {
 		b.Fatal(err)
 	}
 	scene := mixedScene()

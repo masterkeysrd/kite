@@ -10,6 +10,7 @@ import (
 // engine: texture uploads go to the driver and each finished frame is rendered
 // to the surface. It lets tests draw offscreen through real drivers.
 type Frames struct {
+	atlas   *gpu.DeviceAtlas
 	driver  gpu.Driver
 	surface gpu.Surface
 	list    *backend.DisplayList
@@ -17,12 +18,10 @@ type Frames struct {
 
 // NewFrames returns Frames that upload to driver and render to surface.
 func NewFrames(driver gpu.Driver, surface gpu.Surface) *Frames {
-	return &Frames{driver: driver, surface: surface, list: backend.NewDisplayList()}
-}
-
-// UploadTextures applies the uploads to the driver.
-func (f *Frames) UploadTextures(uploads []backend.TextureUpload) error {
-	return f.driver.UploadAtlas(uploads)
+	return &Frames{
+		atlas: gpu.NewDeviceAtlas(2048), driver: driver,
+		surface: surface, list: backend.NewDisplayList(),
+	}
 }
 
 // BeginFrame hands out the emptied display list.
@@ -38,6 +37,10 @@ func (f *Frames) SetViewport(size geom.Size, scale float32) {
 
 // EndFrame renders the display list to the surface.
 func (f *Frames) EndFrame() error {
+	f.atlas.Apply(f.list)
+	if err := f.atlas.Upload(f.driver); err != nil {
+		return err
+	}
 	return DrawAndPresent(f.surface, f.list)
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 type surfaceWindow struct {
@@ -24,7 +25,13 @@ func TestOpenGPULinuxSelection(t *testing.T) {
 	}
 	defer drv.Close()
 
-	if err := drv.UploadAtlas([]backend.TextureUpload{{}}); err == nil {
+	list := backend.NewDisplayList()
+	list.DefineTexture(backend.GlyphTextureID(1, 1, 0), backend.TextureData{
+		Width: 1, Height: 1, Pixels: []byte{255},
+	})
+	atlas := gpu.NewDeviceAtlas(16)
+	atlas.Apply(list)
+	if err := atlas.Upload(drv); err == nil {
 		t.Fatal("UploadAtlas before any surface opened succeeded")
 	}
 	_, err = open(surfaceWindow{surface: handle.Wayland{}})

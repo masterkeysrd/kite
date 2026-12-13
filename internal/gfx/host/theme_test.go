@@ -28,7 +28,7 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 		ScaleFactor: 1,
 		ColorScheme: event.ColorSchemeDark,
 	})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	defer e.Close()
 
 	host := &stubThemeHost{}
@@ -105,7 +105,7 @@ func TestEngineBackdropDrivesCanvas(t *testing.T) {
 		Backdrop:       theme.BackdropPanel,
 		BackdropActive: true,
 	})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	defer e.Close()
 
 	var backdropEvents []bool
@@ -147,7 +147,7 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 		ColorScheme: event.ColorSchemeLight,
 		Backdrop:    theme.BackdropWindow,
 	})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	defer e.Close()
 
 	var gotThemes []theme.Theme
@@ -217,7 +217,7 @@ func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
 		ScaleFactor: 1,
 		ColorScheme: event.ColorSchemeDark,
 	})
-	e.Bind(rec, rec)
+	e.Bind(rec)
 	defer e.Close()
 
 	host := &stubBackdropHost{eng: e, supported: true}

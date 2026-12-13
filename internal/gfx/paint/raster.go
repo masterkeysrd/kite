@@ -36,6 +36,17 @@ func (c *RasterCache) get(id backend.TextureID, makeRaster func() raster) raster
 	return r
 }
 
+func (p *Painter) define(id backend.TextureID, data backend.TextureData) bool {
+	if data.Width == 0 || data.Width > atlasPageSize || data.Height > atlasPageSize {
+		return false
+	}
+	if _, ok := p.defined[id]; !ok {
+		p.surf.DefineTexture(id, data)
+		p.defined[id] = struct{}{}
+	}
+	return true
+}
+
 func rasterImage(src image.Image) raster {
 	b := src.Bounds()
 	if b.Empty() || b.Dx() > atlasPageSize || b.Dy() > atlasPageSize {
@@ -48,10 +59,12 @@ func rasterImage(src image.Image) raster {
 	}}
 }
 
-func rasterGlyph(
-	fonts *text.FontRegistry, font text.FontID, glyph uint16, ppem, size, phase float32,
-) raster {
-	bmp, ok := text.RasterizeGlyph(fonts, font, glyph, ppem, size, phase)
+type glyphScale struct {
+	ppem, size, phase float32
+}
+
+func rasterGlyph(fonts *text.FontRegistry, font text.FontID, glyph uint16, s glyphScale) raster {
+	bmp, ok := text.RasterizeGlyph(fonts, font, glyph, s.ppem, s.size, s.phase)
 	r := raster{bearing: geom.Point{X: bmp.BearingX, Y: bmp.BearingY}}
 	if !ok || bmp.Width <= 0 || bmp.Height <= 0 {
 		return r

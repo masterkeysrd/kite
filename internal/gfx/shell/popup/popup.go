@@ -17,9 +17,9 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
-	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 const (
@@ -42,8 +42,8 @@ type Parent struct {
 	Traits backend.Traits
 	// Fonts is the registry shared by every engine of the app.
 	Fonts *text.FontRegistry
-	// Atlas is the glyph atlas shared by every engine of the app.
-	Atlas *gpu.Atlas
+	// Rasters shares immutable pixels across windows.
+	Rasters *paint.RasterCache
 	// Main queues fn on the app thread, where native windows live, and
 	// returns at once. It is safe from any goroutine.
 	Main func(fn func())
@@ -644,7 +644,7 @@ func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
 		ScaleFactor:           1,
 		Traits:                h.p.Traits,
 		Fonts:                 h.p.Fonts,
-		Atlas:                 h.p.Atlas,
+		Rasters:               h.p.Rasters,
 		ColorScheme:           parentEng.ColorScheme(),
 		Backdrop:              backdrop,
 		ColorSchemePreference: pref,

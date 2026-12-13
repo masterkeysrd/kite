@@ -47,21 +47,18 @@ type Config struct {
 	Tray tray.Tray
 	// Hidden starts the engine hidden (not visible).
 	Hidden bool
-	// Frames receives the engine's texture uploads and presented display
-	// lists. Nil discards both.
+	// Frames receives display lists including texture definitions. Nil discards them.
 	Frames Frames
 	// Traits are the platform conventions the engine follows. The zero value
 	// means the conventions of the running OS.
 	Traits backend.Traits
 }
 
-// Frames is where an offscreen engine sends what it draws: the texture
-// updates of the app and the frames of its single window, which it paints into
+// Frames receives the frames of one window. The engine defines textures on
 // the surface from BeginFrame before calling EndFrame. A surface that also
 // implements SetViewport(geom.Size, float32) is sized by the engine before
 // painting. A recorder for golden tests or SVG export implements it.
 type Frames interface {
-	UploadTextures(uploads []backend.TextureUpload) error
 	BeginFrame() backend.Surface
 	EndFrame() error
 }
@@ -102,7 +99,7 @@ func New(cfg Config) *gfx.Engine {
 		Traits:                traits,
 	})
 	if cfg.Frames != nil {
-		eng.Bind(cfg.Frames, cfg.Frames)
+		eng.Bind(cfg.Frames)
 	}
 	return eng
 }

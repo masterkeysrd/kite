@@ -17,9 +17,9 @@ const (
 	DrawRect = gputest.CmdRect
 	// DrawShadow draws a box shadow.
 	DrawShadow = gputest.CmdShadow
-	// DrawGlyphs draws a run of glyphs from the atlas.
+	// DrawGlyphs draws a run of glyphs by texture ID.
 	DrawGlyphs = gputest.CmdGlyphs
-	// DrawImage draws an image from the atlas.
+	// DrawImage draws an image by texture ID.
 	DrawImage = gputest.CmdImage
 )
 

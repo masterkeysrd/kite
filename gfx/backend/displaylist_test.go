@@ -515,9 +515,9 @@ func drawFrame(list *DisplayList) {
 		})
 		for i := range label {
 			label[i] = Glyph{
-				Bounds: rect(float32(24+i*8), bounds.Origin.Y, 8, 16),
-				Region: TextureRegion{X: uint16(i * 8), Width: 8, Height: 16},
-				Color:  foreground,
+				Bounds:  rect(float32(24+i*8), bounds.Origin.Y, 8, 16),
+				Texture: GlyphTextureID(1, uint32(i), 0),
+				Color:   foreground,
 			}
 		}
 		clip.DrawGlyphs(label[:]...)

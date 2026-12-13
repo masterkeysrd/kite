@@ -1,7 +1,7 @@
 // Package offscreen creates GFX engines that render without a native window:
 // into nothing (headless layout and input), or into a caller-supplied
-// [gfx.Driver] and [gfx.Surface] such as a recorder that captures frames for
-// SVG export, golden tests or GPU read-back.
+// [Frames] target such as a recorder that captures commands and texture
+// definitions for SVG export, golden tests or GPU read-back.
 //
 // It is the production counterpart of the [gfxtest] harness, which builds on
 // it. Run drives the shared document loop. Applications that open native

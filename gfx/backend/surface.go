@@ -118,24 +118,24 @@ type Shadow struct {
 	Color Color
 }
 
-// Glyph is one text glyph drawn from a texture region.
+// Glyph draws one text glyph. An unknown texture is skipped.
 type Glyph struct {
 	// Bounds is where the glyph is drawn, in logical points.
 	Bounds geom.Rect
-	// Region is the glyph's pixels in the app-wide textures.
-	Region TextureRegion
+	// Texture identifies the glyph's immutable pixels.
+	Texture TextureID
 	// Color tints coverage glyphs; it is ignored for color glyphs.
 	Color Color
 	// IsColor marks a glyph whose pixels already carry color.
 	IsColor bool
 }
 
-// Image is a textured, optionally rounded and tinted rectangle.
+// Image draws a rounded, tinted rectangle. An unknown texture is skipped.
 type Image struct {
 	// Bounds is where the image is drawn, in logical points.
 	Bounds geom.Rect
-	// Region is the image's pixels in the app-wide textures.
-	Region TextureRegion
+	// Texture identifies the image's immutable pixels.
+	Texture TextureID
 	// CornerRadii rounds the corners of Bounds.
 	CornerRadii CornerRadii
 	// Tint multiplies the sampled color.

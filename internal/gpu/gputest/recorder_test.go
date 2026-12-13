@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 func TestRecorderOwnsFrameData(t *testing.T) {
@@ -150,18 +151,51 @@ func boundsOf[T any](items []T, bounds func(T) geom.Rect) []geom.Rect {
 	return result
 }
 
+func TestRecorderDefinitions(t *testing.T) {
+	ids := []backend.TextureID{backend.GlyphTextureID(1, 2, 3), backend.ImageTextureID(4)}
+	for _, id := range ids {
+		var recorder Recorder
+		for _, value := range []byte{12, 99} {
+			s := recorder.BeginFrame()
+			s.DefineTexture(id, backend.TextureData{Width: 1, Height: 1, Pixels: []byte{value}})
+			if err := recorder.EndFrame(); err != nil {
+				t.Fatal(err)
+			}
+			list, ok := recorder.LastList()
+			if !ok {
+				t.Fatal("missing list")
+			}
+			count := 0
+			for key, data := range list.Defines() {
+				count++
+				if key != id || !slices.Equal(data.Pixels, []byte{value}) {
+					t.Fatalf("list definition = %v, %+v", key, data)
+				}
+			}
+			if count != 1 || !slices.Equal(recorder.Definitions()[id].Pixels, []byte{12}) {
+				t.Fatal("definition missing or overwritten")
+			}
+		}
+		recorder.Reset()
+		if len(recorder.Definitions()) != 0 {
+			t.Fatal("reset retained texture data")
+		}
+	}
+}
+
 func TestRecorderDriverCalls(t *testing.T) {
 	var recorder Recorder
 	if err := recorder.Resize(100, 200, 2); err != nil {
 		t.Fatal(err)
 	}
-	uploads := []backend.TextureUpload{{Page: 3, Pixels: []byte{12}}}
-	if err := recorder.UploadAtlas(uploads); err != nil {
+	uploads := []gpu.Upload{{Page: 3, Pixels: []byte{12}}}
+	if err := recorder.UploadAtlas(nil, uploads); err != nil {
 		t.Fatal(err)
 	}
 	uploads[0].Page = 0
 	uploads[0].Pixels[0] = 255
-	if got := recorder.Uploads(); len(got) != 1 || got[0].Page != 3 || !slices.Equal(got[0].Pixels, []byte{12}) {
+	got := DeviceWrites(&recorder)
+	if len(got) != 1 || got[0].Page != 3 || !slices.Equal(got[0].Pixels, []byte{12}) {
 		t.Fatalf("recorded uploads = %+v", got)
 	}
 	if !slices.Equal(recorder.Resizes(), []ResizeCall{{100, 200, 2}}) {
@@ -171,7 +205,8 @@ func TestRecorderDriverCalls(t *testing.T) {
 		t.Fatal("close was not recorded")
 	}
 	recorder.Reset()
-	if _, ok := recorder.LastFrame(); ok || recorder.Closed() || len(recorder.Resizes()) != 0 || len(recorder.Uploads()) != 0 {
+	if _, ok := recorder.LastFrame(); ok || recorder.Closed() ||
+		len(recorder.Resizes()) != 0 || len(DeviceWrites(&recorder)) != 0 {
 		t.Fatal("reset retained driver state")
 	}
 }

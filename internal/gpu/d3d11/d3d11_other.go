@@ -16,7 +16,7 @@ type Surface struct{}
 func NewDriver() (*Driver, error)                                       { return nil, ErrUnsupported }
 func (*Driver) NewHWNDSurface(uintptr, bool) (*Surface, error)          { return nil, ErrUnsupported }
 func (*Driver) NewOffscreenSurface(int, int, float32) (*Surface, error) { return nil, ErrUnsupported }
-func (*Driver) UploadAtlas([]backend.TextureUpload) error               { return ErrUnsupported }
+func (*Driver) UploadAtlas(*gpu.DeviceAtlas, []gpu.Upload) error        { return ErrUnsupported }
 func (*Driver) Close() error                                            { return nil }
 
 func (*Surface) Resize(int, int, float32) error                    { return ErrUnsupported }

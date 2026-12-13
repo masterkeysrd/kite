@@ -12,7 +12,7 @@ type Driver struct{}
 type Surface struct{}
 
 func NewDriver() (*Driver, error) { return nil, ErrUnsupported }
-func (*Driver) UploadAtlas([]backend.TextureUpload) error {
+func (*Driver) UploadAtlas(*gpu.DeviceAtlas, []gpu.Upload) error {
 	return ErrUnsupported
 }
 func (*Driver) NewLayerSurface(uintptr, bool) (*Surface, error) {

@@ -270,8 +270,6 @@ func (a *mockPlatformApp) AddTray(backend.TrayOptions) (tray.Tray, error) {
 	return mt, nil
 }
 
-func (a *mockPlatformApp) UploadTextures([]backend.TextureUpload) error { return nil }
-
 func (a *mockPlatformApp) Wake() {
 	select {
 	case a.wakeCh <- struct{}{}:
