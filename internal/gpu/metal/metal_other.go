@@ -4,6 +4,7 @@ package metal
 
 import (
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 type Driver struct{}
@@ -22,9 +23,9 @@ func (*Driver) NewOffscreenSurface(int, int, float32) (*Surface, error) {
 }
 func (*Driver) Close() error { return nil }
 
-func (*Surface) Resize(int, int, float32) error    { return ErrUnsupported }
-func (*Surface) Render(*backend.DisplayList) error { return ErrUnsupported }
-func (*Surface) ReadRGBA([]byte) error             { return ErrUnsupported }
-func (*Surface) SetTransparent(bool)               {}
-func (*Surface) SupportsTransparent() bool         { return false }
-func (*Surface) Close() error                      { return nil }
+func (*Surface) Resize(int, int, float32) error                    { return ErrUnsupported }
+func (*Surface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) { return nil, ErrUnsupported }
+func (*Surface) ReadRGBA([]byte) error                             { return ErrUnsupported }
+func (*Surface) SetTransparent(bool)                               {}
+func (*Surface) SupportsTransparent() bool                         { return false }
+func (*Surface) Close() error                                      { return nil }

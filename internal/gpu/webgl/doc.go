@@ -8,5 +8,6 @@
 // caller of every Driver and Surface method, so the GL calls of one frame never
 // interleave with those of another and no lock is needed. There is no true
 // parallelism and no OffscreenCanvas worker: a host goroutine and the GPU
-// goroutine take turns on the same thread.
+// goroutine take turns on the same thread. Draw submits WebGL commands;
+// Present returns nil because the browser composites the canvas.
 package webgl

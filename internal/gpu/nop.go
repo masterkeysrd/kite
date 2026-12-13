@@ -22,8 +22,13 @@ var _ Surface = NopSurface{}
 // Resize does nothing.
 func (NopSurface) Resize(int, int, float32) error { return nil }
 
-// Render discards the list.
-func (NopSurface) Render(*backend.DisplayList) error { return nil }
+// Draw discards the list.
+func (s NopSurface) Draw(*backend.DisplayList) (DrawnFrame, error) { return s, nil }
+
+var _ DrawnFrame = NopSurface{}
+
+// Present completes a frame without a display.
+func (NopSurface) Present() error { return nil }
 
 // Close does nothing.
 func (NopSurface) Close() error { return nil }

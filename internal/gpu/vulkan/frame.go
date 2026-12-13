@@ -153,7 +153,10 @@ func submitAndWait(d *device, a *api, c *commandBuffers, fence *frameFence) erro
 		CommandBufferCount: 1,
 		PCommandBuffers:    uintptr(unsafe.Pointer(&c.submitCmds[0])),
 	}
-	if err := resultError("vkQueueSubmit", a.queueSubmit(d.queue, 1, &c.submit, fence.handle)); err != nil {
+	d.queueMu.Lock()
+	result := a.queueSubmit(d.queue, 1, &c.submit, fence.handle)
+	d.queueMu.Unlock()
+	if err := resultError("vkQueueSubmit", result); err != nil {
 		return err
 	}
 	runtime.KeepAlive(c)
@@ -195,7 +198,10 @@ func submitAsync(d *device, a *api, c *commandBuffers, fence *frameFence, waitSe
 		SignalSemaphoreCount: 1,
 		PSignalSemaphores:    uintptr(unsafe.Pointer(&c.signalSems[0])),
 	}
-	if err := resultError("vkQueueSubmit", a.queueSubmit(d.queue, 1, &c.submit, fence.handle)); err != nil {
+	d.queueMu.Lock()
+	result := a.queueSubmit(d.queue, 1, &c.submit, fence.handle)
+	d.queueMu.Unlock()
+	if err := resultError("vkQueueSubmit", result); err != nil {
 		return err
 	}
 	runtime.KeepAlive(c)

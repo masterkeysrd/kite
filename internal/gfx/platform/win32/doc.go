@@ -3,9 +3,9 @@
 //
 // # Threads
 //
-// A Win32 window belongs to the thread that created it, so the app calls every
-// App and Window method on that thread, except BeginFrame and EndFrame of the
-// window wrapper, which belong to the window's host goroutine. Each window
+// Window.Present runs on the renderer and reports the result there.
+// Native window operations run on the thread that created the HWND.
+// BeginFrame and EndFrame belong to the window's host goroutine. Each window
 // posts its events to the backend.Inbox it was created with, straight from
 // its window procedure. That includes the messages Windows dispatches inside
 // its modal loops (moving, sizing, menu tracking), where PollEvents does not

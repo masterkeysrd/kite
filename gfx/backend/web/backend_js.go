@@ -114,6 +114,12 @@ func (b *Backend) Wake() {
 	}
 }
 
+// WindowsClosed reports whether every canvas close has run on the app thread.
+func (b *Backend) WindowsClosed() bool {
+	_, r := b.started()
+	return r == nil || r.WindowsClosed()
+}
+
 // Close closes the windows the platform still holds, the swapchains and the
 // WebGL driver, once. It is safe to call more than once and before Start.
 func (b *Backend) Close() error {

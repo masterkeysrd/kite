@@ -38,5 +38,14 @@ func (f *Frames) SetViewport(size geom.Size, scale float32) {
 
 // EndFrame renders the display list to the surface.
 func (f *Frames) EndFrame() error {
-	return f.surface.Render(f.list)
+	return DrawAndPresent(f.surface, f.list)
+}
+
+// DrawAndPresent completes both phases on the test thread.
+func DrawAndPresent(s gpu.Surface, list *backend.DisplayList) error {
+	f, err := s.Draw(list)
+	if err != nil {
+		return err
+	}
+	return f.Present()
 }

@@ -229,6 +229,11 @@ func (b *Backend) AddTray(opts backend.TrayOptions) (tray.Tray, error) {
 	return t, nil
 }
 
+// WindowsClosed reports whether every native close has run on the app thread.
+func (b *Backend) WindowsClosed() bool {
+	return b.r == nil || b.r.WindowsClosed()
+}
+
 // Close releases the platform application, the swapchains still open and the
 // GPU driver, once. The caller closes its windows first. It is safe to call
 // more than once and before Start.

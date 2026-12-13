@@ -58,6 +58,7 @@ const customTitlebarLeadingInset float32 = 78
 const customTitlebarLeadingPadding float32 = 8
 
 type Window struct {
+	presentation   presentation
 	app            appkit.Application
 	native         appkit.Window
 	view           appkit.View

@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"unsafe"
 )
 
@@ -232,6 +233,7 @@ func (l *loader) instanceExtensionNames() []string {
 // submits everything to. The driver uses a single queue family for graphics, transfer and
 // presentation to keep synchronisation to one fence.
 type device struct {
+	queueMu     sync.Mutex
 	instance    uintptr
 	physical    uintptr
 	logical     uintptr

@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -735,12 +736,14 @@ type roleSurface struct {
 
 func (s roleSurface) Resize(int, int, float32) error { return nil }
 
-func (s roleSurface) Render(*backend.DisplayList) error {
+func (*mockWaylandPopup) Present(f platform.Frame, done func(error)) { done(f.Present()) }
+
+func (s roleSurface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) {
 	if !s.win.configured.Load() {
 		s.app.violations.Add(1)
 	}
 	s.win.drawn.Add(1)
-	return nil
+	return gpu.NopSurface{}, nil
 }
 
 func (s roleSurface) Close() error { return nil }
@@ -1171,12 +1174,14 @@ type shownSurface struct {
 
 func (s shownSurface) Resize(int, int, float32) error { return nil }
 
-func (s shownSurface) Render(*backend.DisplayList) error {
+func (*presentingWindow) Present(f platform.Frame, done func(error)) { done(f.Present()) }
+
+func (s shownSurface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) {
 	if s.win.shows.Load() == 0 {
 		s.app.violations.Add(1)
 	}
 	s.win.drawn.Add(1)
-	return nil
+	return gpu.NopSurface{}, nil
 }
 
 func (s shownSurface) Close() error { return nil }

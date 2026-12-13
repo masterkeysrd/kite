@@ -47,7 +47,6 @@ func (a *waylandApp) CreateWindow(
 func wrapWayland(r *present.Renderer, pw *wayland.Window) *waylandWindow {
 	w := &waylandWindow{Window: pw, Swapchain: r.NewSwapchain()}
 	w.Attach(w, pw.Emit)
-	w.OnPresented(pw.FramePresented)
 	pw.OnReadyChange(func(ready bool) {
 		if ready {
 			w.Configured()

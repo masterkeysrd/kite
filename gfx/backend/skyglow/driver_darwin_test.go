@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 )
@@ -92,7 +93,7 @@ func TestOpenGPUSelection(t *testing.T) {
 		}
 		s := backend.NewDisplayList()
 		s.SetViewport(geom.Size{Width: 64, Height: 64}, 1)
-		if err := surf.Render(s); err != nil {
+		if err := gputest.DrawAndPresent(surf, s); err != nil {
 			t.Fatalf("Render: %v", err)
 		}
 	})

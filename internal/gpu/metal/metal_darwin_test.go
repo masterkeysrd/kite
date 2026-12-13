@@ -76,13 +76,13 @@ func BenchmarkOffscreenRender(b *testing.B) {
 		b.Fatal(err)
 	}
 	scene := mixedScene()
-	if err := surf.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(surf, scene); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := surf.Render(scene); err != nil {
+		if err := gputest.DrawAndPresent(surf, scene); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -123,19 +123,19 @@ func BenchmarkSurface_Render(b *testing.B) {
 	}
 
 	scene := mixedScene()
-	if err := s1.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(s1, scene); err != nil {
 		b.Fatal(err)
 	}
-	if err := s2.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(s2, scene); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := s1.Render(scene); err != nil {
+		if err := gputest.DrawAndPresent(s1, scene); err != nil {
 			b.Fatal(err)
 		}
-		if err := s2.Render(scene); err != nil {
+		if err := gputest.DrawAndPresent(s2, scene); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -168,7 +168,7 @@ func TestOffscreenScene(t *testing.T) {
 		DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
 	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
 	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
-	if err := surf.Render(s); err != nil {
+	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
 	}
 	pixels := make([]byte, width*height*4)
@@ -240,7 +240,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	paintCanvas(scene1, backend.RGBA8(15, 25, 35, 255))
 	scene1.DrawGlyphs(backend.Glyph{Bounds: bounds(8, 8, 16, 16), Region: glyph, Color: backend.RGBA8(240, 80, 40, 255)})
 	scene1.DrawImage(backend.Image{Bounds: bounds(32, 8, 16, 16), Region: img, Tint: white})
-	if err := s1.Render(scene1); err != nil {
+	if err := gputest.DrawAndPresent(s1, scene1); err != nil {
 		t.Fatal(err)
 	}
 
@@ -261,7 +261,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	if err := s1.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := s1.Render(scene1); !errors.Is(err, errClosed) {
+	if err := gputest.DrawAndPresent(s1, scene1); !errors.Is(err, errClosed) {
 		t.Fatalf("closed surface Render = %v, want %v", err, errClosed)
 	}
 
@@ -270,7 +270,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	paintCanvas(scene2, backend.RGBA8(45, 55, 65, 255))
 	scene2.DrawGlyphs(backend.Glyph{Bounds: bounds(12, 48, 20, 20), Region: glyph, Color: backend.RGBA8(90, 230, 120, 255)})
 	scene2.DrawImage(backend.Image{Bounds: bounds(48, 48, 20, 20), Region: img, Tint: white})
-	if err := s2.Render(scene2); err != nil {
+	if err := gputest.DrawAndPresent(s2, scene2); err != nil {
 		t.Fatal(err)
 	}
 
@@ -326,7 +326,7 @@ func TestOffscreenBackdropFilterColorMatrix(t *testing.T) {
 				Matrix:      tc.mat,
 				HasMatrix:   true,
 			})
-			if err := surf.Render(s); err != nil {
+			if err := gputest.DrawAndPresent(surf, s); err != nil {
 				t.Fatal(err)
 			}
 			if err := surf.ReadRGBA(pixels); err != nil {
@@ -373,7 +373,7 @@ func TestOffscreenBackdropFilterBlur(t *testing.T) {
 		Bounds:     bounds(16, 16, 32, 32),
 		BlurRadius: 4,
 	})
-	if err := surf.Render(s); err != nil {
+	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
 	}
 	pixels := make([]byte, width*height*4)
@@ -425,7 +425,7 @@ func TestOffscreenMixBlendModes(t *testing.T) {
 				Background: backend.RGBA8(fg.R, fg.G, fg.B, fg.A),
 			})
 
-			if err := surf.Render(s); err != nil {
+			if err := gputest.DrawAndPresent(surf, s); err != nil {
 				t.Fatal(err)
 			}
 			if err := surf.ReadRGBA(pixels); err != nil {

@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 // Driver stands in for the real driver on platforms the purego-based loader cannot drive
@@ -33,12 +34,12 @@ func (*Driver) NewWaylandSurface(uintptr, uintptr, bool) (*Surface, error) {
 func (*Driver) NewXlibSurface(uintptr, uintptr, bool) (*Surface, error) { return nil, ErrUnsupported }
 func (*Driver) Close() error                                            { return nil }
 
-func (*Surface) Resize(int, int, float32) error    { return ErrUnsupported }
-func (*Surface) Render(*backend.DisplayList) error { return ErrUnsupported }
-func (*Surface) ReadRGBA([]byte) error             { return ErrUnsupported }
-func (*Surface) SetTransparent(bool)               {}
-func (*Surface) SupportsTransparent() bool         { return false }
-func (*Surface) Close() error                      { return nil }
+func (*Surface) Resize(int, int, float32) error                    { return ErrUnsupported }
+func (*Surface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) { return nil, ErrUnsupported }
+func (*Surface) ReadRGBA([]byte) error                             { return ErrUnsupported }
+func (*Surface) SetTransparent(bool)                               {}
+func (*Surface) SupportsTransparent() bool                         { return false }
+func (*Surface) Close() error                                      { return nil }
 
 // IsUnavailable reports whether an error from this package means the machine simply cannot
 // run Vulkan. On unsupported architectures every driver error qualifies.

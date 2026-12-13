@@ -549,7 +549,7 @@ func registerWindowClass() error {
 	return classInitErr
 }
 
-// OpenWindow creates a native Win32 window with Per-Monitor DPI v2 sizing and theme styling.
+// CreateWindow creates a native Win32 window with Per-Monitor DPI v2 sizing and theme styling.
 func CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts)
 }

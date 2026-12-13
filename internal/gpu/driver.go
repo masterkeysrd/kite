@@ -14,6 +14,12 @@ type Driver interface {
 // (swapchain, layer, or render texture) attached to a Driver.
 type Surface interface {
 	Resize(widthPx, heightPx int, scaleFactor float32) error
-	Render(list *backend.DisplayList) error
+	Draw(list *backend.DisplayList) (DrawnFrame, error)
 	Close() error
+}
+
+// DrawnFrame owns the submitted buffer until Present returns. Call Present
+// once before drawing, resizing or closing the same surface again.
+type DrawnFrame interface {
+	Present() error
 }

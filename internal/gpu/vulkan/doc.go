@@ -14,11 +14,10 @@
 //
 // # Threads
 //
-// The driver is single-threaded. The backend's GPU goroutine (internal/gfx/present)
-// is the only caller of every Driver and Surface method, so Vulkan's external
-// synchronization rules hold without a lock: one goroutine owns the instance,
-// device, every queue and every swapchain, and submits and presents in a single
-// order. The main thread never calls in.
+// The renderer owns the device and swapchains. Draw acquires an image and
+// submits commands. Linux presents on that goroutine; Cocoa presents from
+// the main thread. A device queue lock serializes presentation, submissions
+// and queue idle operations. The renderer handles swapchain rebuilds.
 //
 // Surfaces are created on the GPU goroutine from the native handle of the
 // window (VK_KHR_xlib_surface, VK_KHR_wayland_surface, VK_EXT_metal_surface).
@@ -33,12 +32,9 @@
 // requests on a separate "mesa vk display queue", so presenting off the main
 // thread works. The surface must have a role and have acked its first configure
 // before the first present, because the WSI attaches and commits a buffer: the
-// Wayland window tells its swapchain when it can take one, and frames ended
-// before are dropped (see internal/gfx/present). On macOS the driver sets contentsScale and
-// drawableSize on the CAMetalLayer when it creates the surface and again when
-// it resizes it, both on the GPU goroutine. The Wayland finding comes from a
-// trace on Ubuntu with Mesa; the X11 and macOS combinations have been reasoned
-// about from the code and the specifications, not run.
+// Wayland window tells its swapchain when it can take one. On macOS the driver
+// sets contentsScale and drawableSize on the CAMetalLayer when it creates
+// or resizes the surface on the GPU goroutine.
 //
 // The driver runs on 64-bit macOS and Linux, the platforms whose dlopen ABI the loader can
 // drive without cgo. On any other platform or architecture, and in the browser build, the

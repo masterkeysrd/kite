@@ -6,7 +6,7 @@
 //
 // The first recording stays undrawn until show. Both retained and discarded
 // recordings define textures on the renderer queue without opening a surface.
-// The renderer applies uploads, resizes and draws in FIFO order. A window
-// releases its surface after the final draw and schedules native teardown
-// on the platform thread.
+// The renderer applies uploads, resizes and draws in FIFO order. The platform
+// presents each submitted buffer and signals completion. A close queues GPU
+// teardown after completion, then schedules native closure on the app thread.
 package present

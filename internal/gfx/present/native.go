@@ -73,6 +73,7 @@ func (n nativeChange) Apply() {
 	switch {
 	case n.kind == Close:
 		n.target.Close()
+		n.chain.r.windows--
 		return
 	case n.kind == Hide:
 		n.target.Hide()

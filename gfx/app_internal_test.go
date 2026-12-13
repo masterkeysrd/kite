@@ -2,6 +2,7 @@ package gfx
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,6 +11,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/present"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 func newRunFakeApp() *runFakeApp {
@@ -154,6 +158,161 @@ func (a *runFakeApp) PollEvents(until time.Time, buf []backend.RawEvent) []backe
 		}
 	}
 	return buf
+}
+
+type stopBackend struct {
+	*runFakeApp
+	r         *present.Renderer
+	queued    chan stopFrame
+	frame     stopFrame
+	windows   int
+	opened    int
+	openErr   error
+	inFlight  int
+	requested int
+	closed    int
+	presented int
+	released  atomic.Int32
+	quit      bool
+	joined    bool
+	early     bool
+}
+
+type stopFrame struct {
+	frame platform.Frame
+	done  func(error)
+}
+
+type stopWindow struct {
+	*runFakeWindow
+	app *stopBackend
+	sc  *present.Swapchain
+}
+
+type stopNative struct{ w *stopWindow }
+
+func (n stopNative) Show()  { n.w.runFakeWindow.Show() }
+func (n stopNative) Hide()  { n.w.runFakeWindow.Hide() }
+func (n stopNative) Wake()  { n.w.app.Wake() }
+func (n stopNative) Close() { n.w.app.closed++ }
+
+func (w *stopWindow) Present(f platform.Frame, done func(error)) {
+	w.app.queued <- stopFrame{f, done}
+	w.app.Wake()
+}
+
+func (w *stopWindow) Close() {
+	w.app.requested++
+	w.sc.NativeChange(present.Close, stopNative{w})
+	w.app.Wake()
+}
+
+type stopSurface struct {
+	gpu.NopSurface
+	app *stopBackend
+}
+
+func (s stopSurface) Close() error {
+	s.app.released.Add(1)
+	return nil
+}
+
+func (b *stopBackend) CreateWindow(
+	_ backend.WindowOptions, _ backend.Inbox,
+) (backend.Window, error) {
+	if b.opened == b.windows {
+		b.quit = true
+		return nil, b.openErr
+	}
+	b.opened++
+	w := &stopWindow{
+		runFakeWindow: &runFakeWindow{id: backend.NewWindowID()},
+		app:           b, sc: b.r.NewSwapchain(),
+	}
+	w.sc.Attach(w, func(backend.RawEvent) {})
+	if b.inFlight != 0 && b.opened == b.windows {
+		w.sc.NativeChange(present.Show, stopNative{w})
+		if w.sc.BeginFrame() == nil {
+			return nil, errors.New("missing first token")
+		}
+		if err := w.sc.EndFrame(); err != nil {
+			return nil, err
+		}
+		b.r.Dispatch()
+	}
+	return w, nil
+}
+
+func (b *stopBackend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
+	if !until.IsZero() {
+		<-b.wake
+	}
+	b.r.Dispatch()
+	select {
+	case b.frame = <-b.queued:
+	default:
+	}
+	if !b.quit && (b.inFlight == 0 || b.frame.frame != nil) {
+		b.quit = true
+		return append(buf, &backend.RawQuitRequestEvent{})
+	}
+	if b.requested == b.windows && b.frame.frame != nil {
+		b.presented++
+		b.frame.done(b.frame.frame.Present())
+		b.frame = stopFrame{}
+	}
+	return buf
+}
+
+func (b *stopBackend) WindowsClosed() bool { return b.r.WindowsClosed() }
+
+func (b *stopBackend) Close() error {
+	b.early = b.closed != b.windows || int(b.released.Load()) != b.inFlight || !b.WindowsClosed()
+	err := b.r.Close()
+	b.joined = true
+	return err
+}
+
+func TestRunClosesWindowsBeforeBackend(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		windows, frames int
+		openErr         error
+	}{
+		{"queued", 1, 1, nil},
+		{"idle", 1, 0, nil},
+		{"one of two", 2, 1, nil},
+		{"partial startup", 1, 1, errors.New("second window failed")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &stopBackend{
+				runFakeApp: newRunFakeApp(), r: present.NewRenderer(),
+				queued: make(chan stopFrame, 1), windows: tc.windows,
+				inFlight: tc.frames, openErr: tc.openErr,
+			}
+			b.r.Bind(gpu.NopDriver{}, func(backend.Window) (gpu.Surface, error) {
+				return stopSurface{app: b}, nil
+			})
+			app, err := NewApp(b, AppConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range tc.windows {
+				app.AddWindow(WindowConfig{Width: 100, Height: 100})
+			}
+			if tc.openErr != nil {
+				app.AddWindow(WindowConfig{Width: 100, Height: 100})
+			}
+			b.Wake()
+			if err := app.Run(t.Context()); !errors.Is(err, tc.openErr) {
+				t.Fatalf("Run: %v, want %v", err, tc.openErr)
+			}
+			if b.early || !b.joined || b.presented != tc.frames || b.requested != tc.windows {
+				t.Fatalf("early=%v joined=%v presented=%d closes=%d", b.early, b.joined,
+					b.presented, b.requested)
+			}
+		})
+	}
 }
 
 func TestTrayPanelBindsToTray(t *testing.T) {

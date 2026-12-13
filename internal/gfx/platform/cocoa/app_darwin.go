@@ -27,6 +27,9 @@ var initialize = sync.OnceValue(func() error {
 	if err := registerView(); err != nil {
 		return err
 	}
+	if err := registerPresenter(); err != nil {
+		return err
+	}
 	return registerAppDelegate()
 })
 

@@ -4,8 +4,9 @@
 //
 // # Threads
 //
-// The app calls every App and Window method on the thread that polls, except
-// BeginFrame and EndFrame of the window wrapper, which belong to the window's
+// Window.Present presents and completes on the renderer goroutine.
+// The app calls native window operations on the thread that polls.
+// BeginFrame and EndFrame of the window wrapper belong to the window's
 // host goroutine. PollEvents reads the X connection and posts each window's
 // events to the backend.Inbox it was created with, never to the app. Post never
 // blocks and does not wake PollEvents.

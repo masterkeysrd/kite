@@ -304,7 +304,15 @@ func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
 	return nil
 }
 
-func (d *Driver) Render(scene *backend.DisplayList) error {
+// Draw submits commands to the canvas. The browser presents it automatically.
+func (d *Driver) Draw(scene *backend.DisplayList) (gpu.DrawnFrame, error) {
+	if err := d.draw(scene); err != nil {
+		return nil, err
+	}
+	return gpu.NopSurface{}, nil
+}
+
+func (d *Driver) draw(scene *backend.DisplayList) error {
 	if !d.gl.Truthy() {
 		return errClosed
 	}

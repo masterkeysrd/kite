@@ -155,7 +155,15 @@ revokes recordings across surface changes and defers those changes during drawin
 | X11, Wayland | `ppoll` on the display fds and a wake eventfd | writes the eventfd |
 | Web | an internal channel and a timer | non-blocking channel send |
 
-While an OS modal loop runs (live resize, window move, menu tracking) PollEvents does not return, but the platform keeps posting to the window inboxes, so hosts keep handling events and laying out, and the GPU goroutine keeps drawing. Only the main thread stalls.
+During live resize, window moves and menu tracking, native callbacks keep delivering
+window events even when `PollEvents` cannot return. Windows, X11, Wayland and web
+present and complete on the renderer. Cocoa queues a main-thread selector in common
+run-loop modes and presents inside a Core Animation transaction. Metal retains the
+scheduled drawable until presentation; MoltenVK serializes queue submits and presents.
+
+On quit the app pumps OS events and pending presentations until all asynchronous
+window closes complete. The renderer frees each surface before native closure, then
+closes the driver as its last job before `Backend.Close` returns.
 
 Nothing on a host loop waits for the main thread. Native window calls (title, cursor, show, hide, close, menus, backdrop, opacity, titlebar style) are queued to the main thread and return at once; what the engine needs to know afterwards comes back as an event or a state change (`State()`, `OnStateChange`). Whether a call is possible is decided up front from the window's `Caps`.
 

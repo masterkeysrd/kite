@@ -177,16 +177,10 @@ func (w *Window) Request(kind Change, op Operation) {
 }
 
 func (w *Window) change(req request) {
-	fromRenderer := w.state == stateWaiting
 	w.state = stateChanging
 	if req.kind == Close {
 		w.closed = true
 		w.finish = req.op
-		if fromRenderer {
-			w.mu.Unlock()
-			w.teardown()
-			return
-		}
 		w.r.enqueue(w.teardown)
 		w.mu.Unlock()
 		return
@@ -256,6 +250,9 @@ func (w *Window) Presented(err error) {
 	if w.state != stateDrawing && w.state != stateWaiting {
 		w.mu.Unlock()
 		return
+	}
+	if err == nil && w.presented != nil {
+		w.presented()
 	}
 	w.err = errors.Join(w.err, err)
 	w.busy[w.slot] = false

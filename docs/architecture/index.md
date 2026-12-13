@@ -65,7 +65,14 @@ Once drawing starts, the backend defers the native change until presentation fin
 4. **Style:** `internal/styler` walks dirty render objects and resolves sparse `Optional[T]` declarations, inheritance, and active pseudo-states into flat `style.Computed` structs.
 5. **Layout:** Dirty subtrees run unit-agnostic LayoutNG formatting contexts in `internal/layout`, emitting a fresh tree of immutable `layout.Fragment` nodes while clean subtrees reuse cached fragments.
 6. **Paint:** The port's paint engine walks the fragment tree, applying overflow clips, clamped scroll offsets, pre-resolved selection rectangles, and overlays to produce either a terminal cell `FrameBuffer` (`internal/term/paint`) or an ordered `backend.Surface` frame (`internal/gfx/paint`).
-7. **Commit:** The finished frame crosses the output boundary. Terminal flushes a generic `backend.Buffer` to `term/backend/{uv,wasm,mock}`; GFX sends dirty texture atlas pages through `Backend.UploadTextures` and submits the frame with `Window.EndFrame`; the backend wraps each window with a swapchain it creates on the first frame, never the platform (Metal, Vulkan, Direct3D 11, or WebGL2).
+7. **Commit:** Terminal flushes a `backend.Buffer`. GFX submits a display list with
+   `Window.EndFrame`. The renderer prepares textures and size, then calls `Draw`.
+   The platform window presents the buffer and reports completion. A draw error
+   also releases the frame. Surface changes wait as state until completion.
+
+During GFX shutdown the app keeps polling until each window has presented its
+last submitted frame, released its surface on the renderer and closed natively.
+`Backend.Close` then queues driver closure and joins the renderer.
 
 ## Shared Core vs. Terminal vs. GFX
 

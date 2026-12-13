@@ -11,18 +11,17 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 var errRendererClosed = errors.New("gfx: renderer closed")
 
-// Renderer is the drawing half of a backend: one shared GPU driver and the
-// swapchains of its windows. One GPU goroutine, started on first use, is the
-// only code that touches the driver and its surfaces; every other goroutine
-// hands it work through one FIFO queue, so drivers need no thread safety of
-// their own and an upload queued before a frame is applied before it.
+// Renderer runs uploads, drawing and teardown in FIFO order on one GPU
+// goroutine. A platform window owns each drawn frame until completion.
 type Renderer struct {
 	mainQueue
+	windows    int
 	drv        gpu.Driver
 	atlas      *gpu.DeviceAtlas
 	openDevice func(backend.Window) (DeviceSurface, error)
@@ -234,18 +233,11 @@ func (r *Renderer) Close() error {
 	r.closeOnce.Do(func() {
 		r.qmu.Lock()
 		r.closing = true
-		wasRunning := r.running
-		if wasRunning {
-			r.push(r.shutdown)
-		}
+		r.push(r.shutdown)
 		r.qmu.Unlock()
-		if !wasRunning {
-			if r.drv != nil {
-				r.closeErr = r.drv.Close()
-			}
-			return
-		}
 		r.wakeLoop()
+		// Event loop rules, exception 3: Backend.Close joins the renderer
+		// after all windows have closed. No presentation needs the app thread.
 		<-r.done
 	})
 	return r.closeErr
@@ -285,9 +277,9 @@ const framePoolSize = 2
 // wait for the GPU.
 type Swapchain struct {
 	r   *Renderer
-	win backend.Window
-
+	win presentingWindow
 	lifecycle
+	done      func(error)
 	presented func()
 
 	mu       sync.Mutex
@@ -318,20 +310,29 @@ var _ transparentSurface = (*Swapchain)(nil)
 // before the first frame.
 func (r *Renderer) NewSwapchain() *Swapchain { return &Swapchain{r: r} }
 
-// Attach sets the window the swapchain draws for and the function that
-// delivers its raw events. It must be called before the first frame.
-func (c *Swapchain) Attach(win backend.Window, emit func(backend.RawEvent)) {
+// WindowsClosed reports on the app thread whether all native closes have run.
+func (r *Renderer) WindowsClosed() bool { return r.windows == 0 }
+
+type presentingWindow interface {
+	backend.Window
+	platform.Presenter
+}
+
+// Attach registers a window on the app thread before the first frame.
+func (c *Swapchain) Attach(win presentingWindow, emit func(backend.RawEvent)) {
+	c.r.windows++
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.win, c.inbox = win, emitter(emit)
+	c.done = c.Presented
 	if c.ticks == nil {
 		c.ticks = &refresh{window: c, period: time.Second / 60}
 	}
 	c.firstToken()
 }
 
-// OnPresented sets fn to run on the GPU goroutine after every frame that
-// rendered without error, before the frame is reported done.
+// OnPresented sets a nonblocking hook for successful platform completion,
+// before the next token or pending window change.
 func (c *Swapchain) OnPresented(fn func()) { c.presented = fn }
 
 // BeginFrame consumes a live token and snapshots its generation. It returns
@@ -428,16 +429,19 @@ func (c *Swapchain) define(list *backend.DisplayList) {
 
 func (c *Swapchain) renderJob(list *backend.DisplayList) {
 	c.define(list)
-	err := errors.Join(c.r.takeUploadErr(), c.render(list))
-	if err == nil && c.presented != nil {
-		c.presented()
+	if err := errors.Join(c.r.takeUploadErr(), c.prepare(list)); err != nil {
+		c.Presented(err)
+		return
 	}
-	c.Presented(err)
+	f, err := c.surf.Draw(list)
+	if err != nil {
+		c.Presented(err)
+		return
+	}
+	c.win.Present(f, c.done)
 }
 
-// render opens the surface on first use, resizes it when the frame's pixel
-// size or scale changes, and renders.
-func (c *Swapchain) render(list *backend.DisplayList) error {
+func (c *Swapchain) prepare(list *backend.DisplayList) error {
 	if err := c.ensure(); err != nil {
 		return err
 	}
@@ -450,10 +454,7 @@ func (c *Swapchain) render(list *backend.DisplayList) error {
 		}
 		c.sized, c.width, c.height, c.scale = true, w, h, scale
 	}
-	if err := c.atlas.Upload(c.drv); err != nil {
-		return err
-	}
-	return c.surf.Render(list)
+	return c.atlas.Upload(c.drv)
 }
 
 // ensure opens the surface when it does not exist yet. It runs on the GPU

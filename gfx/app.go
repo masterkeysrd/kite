@@ -352,6 +352,10 @@ func (a *App) Run(ctx context.Context) error {
 			p.eng.Close()
 		}
 		a.runScheduled()
+		if !windowsClosed(pApp) {
+			a.Quit()
+			a.loop(pApp)
+		}
 		for _, t := range openedTrays {
 			_ = t.Close()
 		}

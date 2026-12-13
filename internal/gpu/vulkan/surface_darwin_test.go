@@ -9,6 +9,7 @@ import (
 
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
 func openMetalLayerSurface(t *testing.T) (*Driver, *Surface, mtl.Layer) {
@@ -88,7 +89,7 @@ func TestMetalLayerSwapchainRenderAndResize(t *testing.T) {
 	if s.swapchain != nil {
 		t.Fatal("swapchain created before initial Resize")
 	}
-	if err := s.Render(mixedScene()); !errors.Is(err, errNoSwapchain) {
+	if err := gputest.DrawAndPresent(s, mixedScene()); !errors.Is(err, errNoSwapchain) {
 		t.Fatalf("Render before Resize = %v, want %v", err, errNoSwapchain)
 	}
 
@@ -107,7 +108,7 @@ func TestMetalLayerSwapchainRenderAndResize(t *testing.T) {
 	}
 	scene := mixedScene()
 	for i := range 3 {
-		if err := s.Render(scene); err != nil {
+		if err := gputest.DrawAndPresent(s, scene); err != nil {
 			t.Fatalf("Render frame %d: %v", i, err)
 		}
 	}
@@ -119,7 +120,7 @@ func TestMetalLayerSwapchainRenderAndResize(t *testing.T) {
 		t.Fatalf("resized swapchain extent = %dx%d, want 256x192", s.swapchain.width, s.swapchain.height)
 	}
 	for i := range 2 {
-		if err := s.Render(scene); err != nil {
+		if err := gputest.DrawAndPresent(s, scene); err != nil {
 			t.Fatalf("Render after resize frame %d: %v", i, err)
 		}
 	}
@@ -151,7 +152,7 @@ func TestMetalLayerOutOfDateRebuild(t *testing.T) {
 		t.Fatalf("UploadAtlas: %v", err)
 	}
 	scene := mixedScene()
-	if err := s.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(s, scene); err != nil {
 		t.Fatalf("initial Render: %v", err)
 	}
 	oldSwapchain := s.swapchain.handle
@@ -164,7 +165,7 @@ func TestMetalLayerOutOfDateRebuild(t *testing.T) {
 		layer.SetDrawableSize(foundation.Size{Width: 192, Height: 144})
 	}()
 
-	if err := s.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(s, scene); err != nil {
 		t.Fatalf("Render after layer resize: %v", err)
 	}
 	if s.swapchain.handle == oldSwapchain {
@@ -176,7 +177,7 @@ func TestMetalLayerOutOfDateRebuild(t *testing.T) {
 	if s.width != 192 || s.height != 144 {
 		t.Fatalf("surface size = %dx%d, want 192x144", s.width, s.height)
 	}
-	if err := s.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(s, scene); err != nil {
 		t.Fatalf("Render after rebuild: %v", err)
 	}
 }

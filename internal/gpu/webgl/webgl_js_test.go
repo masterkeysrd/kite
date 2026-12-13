@@ -94,7 +94,7 @@ func TestDriverCalls(t *testing.T) {
 
 	scene := mixedScene()
 	scene.SetViewport(geom.Size{Width: 101, Height: 103}, 1.25)
-	if err := driver.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(driver, scene); err != nil {
 		t.Fatal(err)
 	}
 	uniform2f := canvas.Call("calls", "uniform2f")
@@ -227,7 +227,7 @@ func TestGlyphTexelAlignment(t *testing.T) {
 				Region: region,
 				Color:  white,
 			})
-			if err := driver.Render(scene); err != nil {
+			if err := gputest.DrawAndPresent(driver, scene); err != nil {
 				t.Fatal(err)
 			}
 
@@ -315,13 +315,13 @@ func BenchmarkDriverRender(b *testing.B) {
 
 	scene := mixedScene()
 	scene.SetViewport(geom.Size{Width: 800, Height: 600}, 1)
-	if err := driver.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(driver, scene); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := driver.Render(scene); err != nil {
+		if err := gputest.DrawAndPresent(driver, scene); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -468,7 +468,7 @@ func TestRenderEffects_NoFramebufferTextureFeedbackLoop(t *testing.T) {
 	// Render multiple frames toggling blur vs matrix-only backdrop filters so
 	// pooled FBO targets and sceneTarget are reused across frames.
 	for _, blur := range []float32{0, 6, 0, 8} {
-		if err := driver.Render(buildEffectScene(blur)); err != nil {
+		if err := gputest.DrawAndPresent(driver, buildEffectScene(blur)); err != nil {
 			t.Fatal(err)
 		}
 	}

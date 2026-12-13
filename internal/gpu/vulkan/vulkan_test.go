@@ -109,7 +109,7 @@ func TestOffscreenScene(t *testing.T) {
 		DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
 	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
 	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
-	if err := surf.Render(s); err != nil {
+	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
 	}
 
@@ -186,7 +186,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	s1.SetViewport(geom.Size{Width: 64, Height: 64}, 1)
 	paintCanvas(s1, backend.RGBA8(10, 20, 30, 255))
 	s1.DrawImage(backend.Image{Bounds: bounds(8, 8, 16, 16), Region: imgRegion, Tint: white})
-	if err := surf1.Render(s1); err != nil {
+	if err := gputest.DrawAndPresent(surf1, s1); err != nil {
 		t.Fatalf("surf1.Render: %v", err)
 	}
 	px1 := make([]byte, 64*64*4)
@@ -207,7 +207,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	s2.SetViewport(geom.Size{Width: 96, Height: 64}, 1)
 	paintCanvas(s2, backend.RGBA8(50, 60, 70, 255))
 	s2.DrawImage(backend.Image{Bounds: bounds(20, 12, 16, 16), Region: imgRegion, Tint: white})
-	if err := surf2.Render(s2); err != nil {
+	if err := gputest.DrawAndPresent(surf2, s2); err != nil {
 		t.Fatalf("surf2.Render after surf1.Close: %v", err)
 	}
 	px2 := make([]byte, 96*64*4)
@@ -258,7 +258,7 @@ func TestResizeRebuildsTarget(t *testing.T) {
 	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 48, Height: 36}, 2)
 	paintCanvas(s, backend.RGBA8(1, 2, 3, 255))
-	if err := surf.Render(s); err != nil {
+	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
 	}
 	pixels := make([]byte, 96*72*4)
@@ -281,7 +281,7 @@ func TestDriverRejectsBadInput(t *testing.T) {
 			t.Errorf("NewOffscreenSurface(%v, %v, %v) accepted", dims[0], dims[1], dims[2])
 		}
 	}
-	if err := surf.Render(nil); err == nil {
+	if err := gputest.DrawAndPresent(surf, nil); err == nil {
 		t.Error("Render(nil) accepted")
 	}
 	bad := backend.TextureUpload{Page: 1, Format: backend.FormatR8, PageWidth: 4, PageHeight: 4,
@@ -294,7 +294,7 @@ func TestDriverRejectsBadInput(t *testing.T) {
 	s.SetViewport(geom.Size{Width: 16, Height: 16}, 1)
 	s.DrawImage(backend.Image{Bounds: bounds(0, 0, 8, 8),
 		Region: backend.TextureRegion{Format: backend.FormatRGBA8, Page: 77}})
-	if err := surf.Render(s); err == nil {
+	if err := gputest.DrawAndPresent(surf, s); err == nil {
 		t.Error("Render with an unuploaded atlas page accepted")
 	}
 }
@@ -318,7 +318,7 @@ func TestClosedDriverAndSurfaceRejectWork(t *testing.T) {
 	if err := surf.Close(); err != nil {
 		t.Errorf("second surf.Close: %v", err)
 	}
-	if err := surf.Render(backend.NewDisplayList()); !errors.Is(err, errClosed) {
+	if err := gputest.DrawAndPresent(surf, backend.NewDisplayList()); !errors.Is(err, errClosed) {
 		t.Errorf("surf.Render after Close = %v, want %v", err, errClosed)
 	}
 	if err := surf.ReadRGBA(make([]byte, 32*32*4)); !errors.Is(err, errClosed) {
@@ -774,13 +774,13 @@ func BenchmarkOffscreenRender(b *testing.B) {
 		b.Fatal(err)
 	}
 	scene := mixedScene()
-	if err := surface.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(surface, scene); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := surface.Render(scene); err != nil {
+		if err := gputest.DrawAndPresent(surface, scene); err != nil {
 			b.Fatal(err)
 		}
 	}

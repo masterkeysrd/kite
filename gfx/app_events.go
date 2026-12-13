@@ -24,6 +24,11 @@ type eventPoller interface {
 	Wake()
 }
 
+func windowsClosed(p eventPoller) bool {
+	closing, ok := p.(interface{ WindowsClosed() bool })
+	return !ok || closing.WindowsClosed()
+}
+
 // loop runs the app's event loop on the calling thread until Quit: wait for
 // the OS, which posts every window's events to its host loop, handle the app
 // events it returns, and run the work the windows scheduled for this thread.
@@ -47,7 +52,9 @@ func (a *App) loop(p eventPoller) {
 		}
 		if stopping && a.active.Load() == 0 {
 			a.runScheduled()
-			return
+			if a.active.Load() == 0 && windowsClosed(p) {
+				return
+			}
 		}
 		a.polling.Store(true)
 		until := a.deadline()

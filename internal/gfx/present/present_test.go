@@ -9,6 +9,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
@@ -41,7 +42,21 @@ type testChange struct {
 
 func (c testChange) Apply() { c.w.Changed(c.kind) }
 
+func (w *wrappedWindow) Present(f platform.Frame, done func(error)) {
+	if w.pendingPresent != nil {
+		w.pendingPresent <- queuedFrame{f, done}
+		return
+	}
+	done(f.Present())
+}
+
+type queuedFrame struct {
+	frame platform.Frame
+	done  func(error)
+}
+
 type wrappedWindow struct {
+	pendingPresent chan queuedFrame
 	*sizedWindow
 	*Swapchain
 	tokens  atomic.Uint64
@@ -137,14 +152,14 @@ func newGateSurface() *gateSurface {
 	}
 }
 
-func (s *gateSurface) Render(list *backend.DisplayList) error {
+func (s *gateSurface) Draw(list *backend.DisplayList) (gpu.DrawnFrame, error) {
 	s.renders.Add(1)
 	s.entered <- struct{}{}
 	<-s.gate
 	if s.err != nil {
-		return s.err
+		return nil, s.err
 	}
-	return s.Surface.Render(list)
+	return s.Surface.Draw(list)
 }
 
 func newGateRenderer(s *gateSurface) *Renderer {
@@ -320,6 +335,64 @@ func TestSwapchainRejectsRecordingDuringDrawing(t *testing.T) {
 	w.Release()
 }
 
+func BenchmarkFrameHandoff(b *testing.B) {
+	r := NewRenderer()
+	r.Bind(gpu.NopDriver{}, func(backend.Window) (gpu.Surface, error) {
+		return gpu.NopSurface{}, nil
+	})
+	w := newWrapped(r, &sizedWindow{})
+	list := backend.NewDisplayList()
+	list.SetViewport(geom.Size{Width: 8, Height: 8}, 1)
+	b.ReportAllocs()
+	for b.Loop() {
+		w.state = stateDrawing
+		w.renderJob(list)
+	}
+	if w.err != nil || w.state != stateReady {
+		b.Fatalf("state=%v error=%v", w.state, w.err)
+	}
+	if err := r.Close(); err != nil {
+		b.Fatal(err)
+	}
+}
+
+func TestPresentationOnAnotherGoroutine(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		err       error
+		wantHooks int32
+	}{
+		{"success", nil, 1},
+		{"failure", errors.New("present failed"), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTestRenderer(new(gputest.Recorder))
+			defer r.Close()
+			w := newWrapped(r, &sizedWindow{})
+			w.pendingPresent = make(chan queuedFrame, 1)
+			var hooks atomic.Int32
+			w.OnPresented(func() { hooks.Add(1) })
+			w.begin(t, 10, 10, 1)
+			if err := w.EndFrame(); err != nil {
+				t.Fatal(err)
+			}
+			p := <-w.pendingPresent
+			w.Tick()
+			if w.tokens.Load() != 1 || hooks.Load() != 0 || w.BeginFrame() != nil {
+				t.Fatal("frame released before presentation")
+			}
+			p.done(errors.Join(p.frame.Present(), tc.err))
+			if got := w.pendingDone(); !slices.Equal(got, []uint64{2}) {
+				t.Fatalf("tokens = %v, want [2]", got)
+			}
+			if hooks.Load() != tc.wantHooks || !errors.Is(w.err, tc.err) {
+				t.Fatalf("hooks = %d, error = %v", hooks.Load(), w.err)
+			}
+			w.Release()
+		})
+	}
+}
+
 func TestSwapchainReportsRendererErrorsOnce(t *testing.T) {
 	boom := errors.New("render failed")
 	s := newGateSurface()
@@ -349,6 +422,44 @@ func TestSwapchainReportsRendererErrorsOnce(t *testing.T) {
 		t.Fatalf("EndFrame after the error was reported = %v, want nil", err)
 	}
 	w.wait(t)
+}
+
+func TestQueuedPresentationDefersTeardownToRenderer(t *testing.T) {
+	for _, result := range []error{nil, errors.New("presentation failed")} {
+		rec := new(gputest.Recorder)
+		r := newTestRenderer(rec)
+		w := newWrapped(r, &sizedWindow{})
+		w.pendingPresent = make(chan queuedFrame, 1)
+		w.begin(t, 8, 8, 1)
+		if err := w.EndFrame(); err != nil {
+			t.Fatal(err)
+		}
+		p := <-w.pendingPresent
+		entered, resume := make(chan struct{}), make(chan struct{})
+		r.enqueue(func() {
+			close(entered)
+			<-resume
+		})
+		<-entered
+		w.Release()
+		p.done(errors.Join(p.frame.Present(), result))
+		if rec.Closed() {
+			t.Error("presentation goroutine freed the GPU surface")
+		}
+		drained := make(chan struct{})
+		r.enqueue(func() { close(drained) })
+		close(resume)
+		<-drained
+		if !rec.Closed() {
+			t.Error("renderer did not tear down the surface before shutdown")
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !rec.Closed() || !errors.Is(w.err, result) {
+			t.Fatalf("closed=%v error=%v", rec.Closed(), w.err)
+		}
+	}
 }
 
 func TestSwapchainReleaseDefersTeardownUntilPresented(t *testing.T) {
@@ -504,9 +615,9 @@ type orderSurface struct {
 }
 
 func (s orderSurface) Resize(int, int, float32) error { return nil }
-func (s orderSurface) Render(*backend.DisplayList) error {
+func (s orderSurface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) {
 	s.d.add("render:" + s.name)
-	return nil
+	return gpu.NopSurface{}, nil
 }
 func (s orderSurface) Close() error { s.d.add("close:" + s.name); return nil }
 
@@ -523,9 +634,9 @@ func (d *deviceProbe) UploadAtlas(u []backend.TextureUpload) error {
 	return d.Recorder.UploadAtlas(u)
 }
 
-func (d *deviceProbe) Render(l *backend.DisplayList) error {
+func (d *deviceProbe) Draw(l *backend.DisplayList) (gpu.DrawnFrame, error) {
 	d.uploadCounts = append(d.uploadCounts, len(d.Uploads()))
-	return d.Recorder.Render(l)
+	return d.Recorder.Draw(l)
 }
 
 func TestRetainedDefinitionsByDevice(t *testing.T) {
@@ -913,12 +1024,12 @@ type hiddenBlockSurface struct {
 	release chan struct{}
 }
 
-func (s *hiddenBlockSurface) Render(list *backend.DisplayList) error {
+func (s *hiddenBlockSurface) Draw(list *backend.DisplayList) (gpu.DrawnFrame, error) {
 	if s.hidden.Load() {
 		s.blocked.Add(1)
 		<-s.release
 	}
-	return s.Surface.Render(list)
+	return s.Surface.Draw(list)
 }
 
 func TestHiddenWindowNeverStallsTheGPUGoroutine(t *testing.T) {

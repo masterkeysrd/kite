@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
@@ -110,7 +111,7 @@ type Surface struct {
 
 	batcher gpubatch.Batcher
 
-	// Reusable per-frame binding arrays kept on Surface to avoid heap escapes in Render.
+	// Reusable per-frame binding arrays kept on Surface to avoid heap escapes in Draw.
 	frameRTV         [1]*id3d11RenderTargetView
 	vsCBs            [2]*id3d11Buffer
 	frameSampler     [1]*id3d11SamplerState
@@ -827,8 +828,17 @@ func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
 	return nil
 }
 
-// Render records and submits one frame for scene.
-func (s *Surface) Render(scene *backend.DisplayList) error {
+var _ gpu.DrawnFrame = (*Surface)(nil)
+
+// Draw fills the back buffer without presenting it.
+func (s *Surface) Draw(scene *backend.DisplayList) (gpu.DrawnFrame, error) {
+	if err := s.draw(scene); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Surface) draw(scene *backend.DisplayList) error {
 	if s == nil || s.closed {
 		return errSurfaceClosed
 	}
@@ -945,6 +955,12 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 		}
 	}
 
+	return nil
+}
+
+// Present hands the back buffer to DXGI, if the surface is on screen.
+func (s *Surface) Present() error {
+	d := s.driver
 	if s.swapChain != nil {
 		hr := s.swapChain.present(s.syncInterval, 0)
 		if hr == dxgiStatusOccluded {

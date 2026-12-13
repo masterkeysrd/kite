@@ -115,11 +115,11 @@ func (r *Recorder) UploadAtlas(uploads []backend.TextureUpload) error {
 	return nil
 }
 
-// Render records a copy of list.
-func (r *Recorder) Render(list *backend.DisplayList) error {
+// Draw records a copy of list.
+func (r *Recorder) Draw(list *backend.DisplayList) (gpu.DrawnFrame, error) {
 	r.frames = append(r.frames, Snapshot(list))
 	r.lists = append(r.lists, cloneList(list))
-	return nil
+	return gpu.NopSurface{}, nil
 }
 
 type surfaceKey struct {
@@ -294,7 +294,7 @@ func (r *Recorder) EndFrame() error {
 	if r.list == nil {
 		return nil
 	}
-	return r.Render(r.list)
+	return DrawAndPresent(r, r.list)
 }
 
 // UploadTextures records the uploads like [Recorder.UploadAtlas], so a Recorder

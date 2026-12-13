@@ -169,7 +169,7 @@ func TestMetalNestedRoundedClipsAreExact(t *testing.T) {
 		Bounds:     disk(0, 0, size, size),
 		Background: backend.RGBA8(255, 0, 0, 255),
 	})
-	if err := surface.Render(list); err != nil {
+	if err := gputest.DrawAndPresent(surface, list); err != nil {
 		t.Fatal(err)
 	}
 	pixels := image.NewRGBA(image.Rect(0, 0, size, size))

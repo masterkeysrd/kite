@@ -241,7 +241,7 @@ func TestOffscreenScene(t *testing.T) {
 	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
 	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white})
 
-	if err := surf.Render(s); err != nil {
+	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
 	}
 	pixels := make([]byte, width*height*4)
@@ -316,7 +316,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	s1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
 	paintCanvas(s1, backend.RGBA8(10, 20, 30, 255))
 	s1.DrawImage(backend.Image{Bounds: bounds(10, 10, 16, 16), Region: image, Tint: white})
-	if err := surf1.Render(s1); err != nil {
+	if err := gputest.DrawAndPresent(surf1, s1); err != nil {
 		_ = surf1.Close()
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	s2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
 	paintCanvas(s2, backend.RGBA8(40, 50, 60, 255))
 	s2.DrawImage(backend.Image{Bounds: bounds(30, 12, 20, 20), Region: image, Tint: white})
-	if err := surf2.Render(s2); err != nil {
+	if err := gputest.DrawAndPresent(surf2, s2); err != nil {
 		t.Fatal(err)
 	}
 	px2 := make([]byte, w2*h2*4)
@@ -389,7 +389,7 @@ func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
 		Bounds:     bounds(10, 8, 20, 14),
 		Background: backend.RGBA8(200, 100, 50, 255),
 	})
-	if err := surf.Render(s); err != nil {
+	if err := gputest.DrawAndPresent(surf, s); err != nil {
 		t.Fatal(err)
 	}
 
@@ -419,7 +419,7 @@ func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
 	if err := surf.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := surf.Render(s); !errors.Is(err, errSurfaceClosed) {
+	if err := gputest.DrawAndPresent(surf, s); !errors.Is(err, errSurfaceClosed) {
 		t.Errorf("Render after Surface.Close = %v, want %v", err, errSurfaceClosed)
 	}
 	if err := d.Close(); err != nil {
@@ -485,13 +485,13 @@ func BenchmarkOffscreenRender(b *testing.B) {
 		b.Fatal(err)
 	}
 	scene := mixedScene()
-	if err := surf.Render(scene); err != nil {
+	if err := gputest.DrawAndPresent(surf, scene); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := surf.Render(scene); err != nil {
+		if err := gputest.DrawAndPresent(surf, scene); err != nil {
 			b.Fatal(err)
 		}
 	}

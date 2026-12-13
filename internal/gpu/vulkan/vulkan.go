@@ -398,7 +398,8 @@ type Surface struct {
 	buffer   *allocation
 	capacity int
 
-	swapchainDirty bool
+	swapchainDirty      bool
+	rebuildAfterPresent bool
 
 	scratchA     *effectTarget
 	scratchB     *effectTarget
@@ -422,7 +423,7 @@ var _ gpu.Surface = (*Surface)(nil)
 
 // SetTransparent toggles whether the surface swapchain should request a non-opaque composite
 // alpha mode (e.g. PRE_MULTIPLIED for compositor blur). When changed, the swapchain is rebuilt
-// on the next Resize or Render.
+// on the next Resize or Draw.
 func (s *Surface) SetTransparent(transparent bool) {
 	if s == nil || s.closed || s.surface.Handle == 0 {
 		return
@@ -491,7 +492,7 @@ func (s *Surface) resizeLocked(widthPx, heightPx int, scaleFactor float32) error
 		if err := s.createSwapchain(uint32(widthPx), uint32(heightPx)); err != nil {
 			return err
 		}
-		s.swapchainDirty = false
+		s.swapchainDirty, s.rebuildAfterPresent = false, false
 		if s.width != widthPx || s.height != heightPx {
 			s.destroyEffectTargets()
 		}
@@ -520,7 +521,10 @@ func (s *Surface) createSwapchain(width, height uint32) error {
 	}
 	var oldHandle uintptr
 	if s.swapchain != nil {
-		if err := resultError("vkDeviceWaitIdle", s.api.deviceWaitIdle(d.logical)); err != nil {
+		d.queueMu.Lock()
+		result := s.api.deviceWaitIdle(d.logical)
+		d.queueMu.Unlock()
+		if err := resultError("vkDeviceWaitIdle", result); err != nil {
 			return err
 		}
 		oldHandle = s.swapchain.handle
@@ -551,8 +555,17 @@ func (s *Surface) rebuildSwapchain() error {
 	return nil
 }
 
-// Render records and submits one frame for the scene.
-func (s *Surface) Render(scene *backend.DisplayList) error {
+var _ gpu.DrawnFrame = (*Surface)(nil)
+
+// Draw acquires a swapchain image and submits the scene.
+func (s *Surface) Draw(scene *backend.DisplayList) (gpu.DrawnFrame, error) {
+	if err := s.draw(scene); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Surface) draw(scene *backend.DisplayList) error {
 	if s == nil || s.closed || s.driver == nil {
 		return errClosed
 	}
@@ -592,11 +605,20 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 		if s.swapchain == nil {
 			return errNoSwapchain
 		}
-		if s.swapchainDirty {
+		if s.onResize != nil && !s.swapchainDirty && !s.rebuildAfterPresent {
+			caps, err := surfaceCapabilities(&s.api, d, s.surface.Handle)
+			if err != nil {
+				return err
+			}
+			w, h := s.swapchain.width, s.swapchain.height
+			extent := resolveSurfaceExtent(w, h, caps)
+			s.swapchainDirty = extent.Width != w || extent.Height != h
+		}
+		if s.swapchainDirty || s.rebuildAfterPresent {
 			if err := s.rebuildSwapchain(); err != nil {
 				return err
 			}
-			s.swapchainDirty = false
+			s.swapchainDirty, s.rebuildAfterPresent = false, false
 		}
 		state, err := s.swapchain.acquire(&s.api, d)
 		if err != nil {
@@ -625,13 +647,7 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 			s.swapchain.acquired, s.swapchain.rendered); err != nil {
 			return err
 		}
-		presentState, err := s.swapchain.present(&s.api, d)
-		if err != nil {
-			return err
-		}
-		if needsRebuild || presentState != swapchainReady {
-			return s.rebuildSwapchain()
-		}
+		s.swapchainDirty = needsRebuild
 		return nil
 	}
 
@@ -643,6 +659,21 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 		return err
 	}
 	return submitAndWait(d, &s.api, s.commands, s.fence)
+}
+
+// Present queues the submitted image. Only the renderer rebuilds the swapchain.
+func (s *Surface) Present() error {
+	if s.swapchain == nil {
+		return nil
+	}
+	d := s.driver.device
+	d.queueMu.Lock()
+	state, err := s.swapchain.present(&s.api, d)
+	d.queueMu.Unlock()
+	if state != swapchainReady {
+		s.rebuildAfterPresent = true
+	}
+	return err
 }
 
 // recordFrame records the clear, the pipeline state and one draw per batch.
@@ -1066,7 +1097,10 @@ func (s *Surface) closeLocked(destroyOwnedSurface bool) error {
 		d := driver.device
 		err = s.finishFrame()
 		if s.swapchain != nil && s.api.queueWaitIdleProc != 0 && d.queue != 0 {
-			if waitErr := resultError("vkQueueWaitIdle", s.api.queueWaitIdle(d.queue)); waitErr != nil && err == nil {
+			d.queueMu.Lock()
+			result := s.api.queueWaitIdle(d.queue)
+			d.queueMu.Unlock()
+			if waitErr := resultError("vkQueueWaitIdle", result); waitErr != nil && err == nil {
 				err = waitErr
 			}
 		}

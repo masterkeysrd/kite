@@ -10,5 +10,6 @@
 // focus, visibility, close) to the backend.Inbox its window was created with,
 // from the JavaScript callbacks, and nothing is queued for PollEvents, which
 // returns only app events. Post never blocks. The WebGL driver draws on the
-// canvas from the GPU goroutine.
+// canvas from the GPU goroutine. Window.Present completes the frame on
+// that goroutine; the browser handles display.
 package web

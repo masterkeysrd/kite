@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
@@ -58,7 +59,7 @@ type Surface struct {
 	batcher      gpubatch.Batcher
 	width        int
 	height       int
-	resized      bool
+	drawable     mtl.Drawable
 	closed       bool
 }
 
@@ -353,10 +354,8 @@ func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	}
 
 	if !s.layer.IsNil() {
-		if s.width != 0 && (s.width != widthPx || s.height != heightPx) {
-			s.resized = true
-		}
 		mtl.BeginTransaction()
+		s.layer.SetPresentsWithTransaction(true)
 		s.layer.SetContentsScale(float64(scaleFactor))
 		s.layer.SetDrawableSize(foundation.Size{Width: float64(widthPx), Height: float64(heightPx)})
 		mtl.CommitTransaction()
@@ -418,7 +417,27 @@ func (s *Surface) prepareBuffer(d *Driver, slot int, scene *backend.DisplayList)
 	return nil
 }
 
-func (s *Surface) Render(scene *backend.DisplayList) error {
+var _ gpu.DrawnFrame = (*Surface)(nil)
+
+// Draw submits the scene and retains the drawable across the thread hop.
+func (s *Surface) Draw(scene *backend.DisplayList) (gpu.DrawnFrame, error) {
+	if err := s.draw(scene); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Present presents the scheduled drawable in the caller's transaction.
+func (s *Surface) Present() error {
+	if !s.drawable.IsNil() {
+		s.drawable.Present()
+		foundation.Release(s.drawable.ID())
+		s.drawable = mtl.Drawable{}
+	}
+	return nil
+}
+
+func (s *Surface) draw(scene *backend.DisplayList) error {
 	if s == nil || s.closed || s.driver == nil {
 		return errClosed
 	}
@@ -454,16 +473,7 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 	}
 	target := s.target
 	var drawable mtl.Drawable
-	syncTransaction := false
 	if !s.layer.IsNil() {
-		if s.resized {
-			s.resized = false
-			syncTransaction = true
-			mtl.BeginTransaction()
-			defer mtl.CommitTransaction()
-			s.layer.SetPresentsWithTransaction(true)
-			defer s.layer.SetPresentsWithTransaction(false)
-		}
 		drawable = s.layer.NextDrawable()
 		target = drawable.Texture()
 	}
@@ -505,18 +515,17 @@ func (s *Surface) Render(scene *backend.DisplayList) error {
 		}
 		encoder.EndEncoding()
 	}
-	if !drawable.IsNil() && !syncTransaction {
-		cmd.PresentDrawable(drawable)
-	} else if drawable.IsNil() && d.storageMode == mtl.StorageModeManaged {
+	if drawable.IsNil() && d.storageMode == mtl.StorageModeManaged {
 		blit := cmd.BlitCommandEncoder()
 		blit.SynchronizeResource(target)
 		blit.EndEncoding()
 	}
 	s.inFlight[slot] = cmd.Retain()
 	cmd.Commit()
-	if !drawable.IsNil() && syncTransaction {
+	if !drawable.IsNil() {
 		cmd.WaitUntilScheduled()
-		drawable.Present()
+		foundation.Retain(drawable.ID())
+		s.drawable = drawable
 	}
 	s.frameSlot = (slot + 1) % frameRingSize
 
@@ -782,7 +791,6 @@ func (s *Surface) Close() error {
 	s.driver = nil
 	s.width = 0
 	s.height = 0
-	s.resized = false
 	s.frameSlot = 0
 	return err
 }

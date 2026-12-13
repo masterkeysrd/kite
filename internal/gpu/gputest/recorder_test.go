@@ -20,7 +20,7 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	clip.DrawShadow(backend.Shadow{Bounds: bounds})
 	clip.DrawGlyphs(backend.Glyph{Bounds: bounds})
 	clip.DrawImage(backend.Image{Bounds: bounds})
-	if err := recorder.Render(scene); err != nil {
+	if err := DrawAndPresent(&recorder, scene); err != nil {
 		t.Fatal(err)
 	}
 	first, ok := recorder.LastFrame()
@@ -36,7 +36,7 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	scene.DrawRect(backend.Rect{})
 	scene.DrawBackdropFilter(backend.BackdropFilter{})
 	scene.Clip(geom.Rect{}, backend.CornerRadii{}).DrawRect(backend.Rect{Bounds: bounds})
-	if err := recorder.Render(scene); err != nil {
+	if err := DrawAndPresent(&recorder, scene); err != nil {
 		t.Fatal(err)
 	}
 	if recorder.FrameCount() != 2 || first.Viewport != bounds.Size || first.ScaleFactor != 2 ||
@@ -109,7 +109,7 @@ func TestRecorderKeepsIndependentDisplayLists(t *testing.T) {
 	clip := scene.Clip(box, backend.UniformRadii(1))
 	clip.DrawRect(backend.Rect{Bounds: box})
 	clip.Layer(backend.LayerOptions{Transparency: 0.5}).DrawRect(backend.Rect{Bounds: box})
-	if err := recorder.Render(scene); err != nil {
+	if err := DrawAndPresent(&recorder, scene); err != nil {
 		t.Fatal(err)
 	}
 	scene.Reset()
