@@ -3,7 +3,6 @@ package present
 import (
 	"errors"
 	"sync"
-	"time"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
@@ -49,43 +48,6 @@ type tickSource interface {
 	Resume()
 }
 
-type refresh struct {
-	window *Window
-	timer  *time.Timer
-	period time.Duration
-	next   time.Time
-}
-
-func (t *refresh) Pause() {
-	if t.timer != nil {
-		t.timer.Stop()
-	}
-	t.next = time.Time{}
-}
-
-func (t *refresh) Resume() {
-	if !t.next.IsZero() {
-		return
-	}
-	t.next = time.Now().Add(t.period)
-	if t.timer == nil {
-		t.timer = time.AfterFunc(t.period, t.fire)
-	} else {
-		t.timer.Reset(t.period)
-	}
-}
-
-func (t *refresh) fire() {
-	w := t.window
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if t.next.IsZero() || time.Now().Before(t.next) {
-		return
-	}
-	t.next = time.Time{}
-	w.tick()
-}
-
 // Window is the shared surface state embedded in a backend window.
 type Window = Swapchain
 
@@ -99,6 +61,7 @@ type lifecycle struct {
 	early      *request
 	ticked     bool
 	repaint    bool
+	notShown   int
 	ticks      tickSource
 	inbox      backend.Inbox
 	closing    bool
@@ -221,8 +184,8 @@ func (w *Window) Changed(result Change) {
 		w.kept = nil
 		w.draw(list)
 	default:
-		w.state = stateReady
-		w.ticks.Resume()
+		w.state, w.ticked, w.repaint = stateReady, true, true
+		w.sendTokenIfDue()
 	}
 }
 
@@ -251,10 +214,23 @@ func (w *Window) Presented(err error) {
 		w.mu.Unlock()
 		return
 	}
-	if err == nil && w.presented != nil {
-		w.presented()
+	const limit = 3
+	switch {
+	case err == nil:
+		w.notShown = 0
+		if w.presented != nil {
+			w.presented()
+		}
+	case errors.Is(err, backend.ErrFrameNotShown):
+		w.notShown = min(limit, w.notShown+1)
+		w.repaint = true
+		w.ticked = w.state == stateDrawing && w.notShown < limit
+		if w.notShown == limit {
+			w.err = errors.Join(w.err, err)
+		}
+	default:
+		w.err = errors.Join(w.err, err)
 	}
-	w.err = errors.Join(w.err, err)
 	w.busy[w.slot] = false
 	if w.state == stateWaiting {
 		w.nextChange()

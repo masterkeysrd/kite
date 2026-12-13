@@ -42,6 +42,10 @@ type testChange struct {
 
 func (c testChange) Apply() { c.w.Changed(c.kind) }
 
+func (w *wrappedWindow) DisplayTicks(platform.TickTarget) platform.TickSource {
+	return w.ticks
+}
+
 func (w *wrappedWindow) Present(f platform.Frame, done func(error)) {
 	if w.pendingPresent != nil {
 		w.pendingPresent <- queuedFrame{f, done}

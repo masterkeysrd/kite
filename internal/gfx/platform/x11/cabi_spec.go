@@ -8,6 +8,10 @@ import "unsafe"
 //gencabi:flags RTLD_LAZY|RTLD_LOCAL
 //gencabi:struct x11Lib
 type x11ABI interface {
+	//gencabi:sym XGetEventData
+	eventData(dpy uintptr, cookie *xEvent) int32
+	//gencabi:sym XFreeEventData
+	freeEventData(dpy uintptr, cookie *xEvent)
 	//gencabi:sym XInitThreads
 	initThreads() int32
 	//gencabi:sym XOpenDisplay
@@ -94,6 +98,30 @@ type x11ABI interface {
 	freeColormap(dpy, cmap uintptr) int32
 	//gencabi:sym XCreateWindow
 	createWindow(dpy, parent uintptr, x, y int32, w, h, borderWidth uint32, depth int32, class uint32, visual uintptr, valuemask uint64, attrs *xSetWindowAttributes) uintptr
+}
+
+//gencabi:lib libXpresent.so.1 libXpresent.so
+//gencabi:flags RTLD_LAZY|RTLD_LOCAL
+//gencabi:struct presentLib
+type presentABI interface {
+	//gencabi:sym XPresentQueryExtension
+	query(dpy uintptr, opcode, event, fault *int32) int32
+	//gencabi:sym XPresentSelectInput
+	selectInput(dpy, window uintptr, mask uint32) uintptr
+	//gencabi:sym XPresentNotifyMSC
+	notify(dpy, window uintptr, serial uint32, target, divisor, remainder uint64)
+}
+
+//gencabi:lib libXrandr.so.2 libXrandr.so
+//gencabi:flags RTLD_LAZY|RTLD_LOCAL
+//gencabi:struct randrLib
+type randrABI interface {
+	//gencabi:sym XRRGetScreenInfo
+	info(dpy, root uintptr) uintptr
+	//gencabi:sym XRRConfigCurrentRate
+	rate(info uintptr) int16
+	//gencabi:sym XRRFreeScreenConfigInfo
+	free(info uintptr)
 }
 
 //gencabi:lib libXcursor.so.1 libXcursor.so

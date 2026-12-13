@@ -513,7 +513,8 @@ type Window struct {
 	// presented is set by [Window.FramePresented] when the frame of the
 	// current turn was submitted; the pacer reads it to keep or release the
 	// frame callback.
-	presented atomic.Bool
+	presented    atomic.Bool
+	displayClock waylandTicks
 	// parent is the window a popup was created for.
 	parent *Window
 
@@ -944,6 +945,7 @@ func (w *Window) unmapSurface() {
 	w.activated = false
 	w.wasActivated = false
 	w.focused = false
+	w.displayClock.cancel()
 	if cb := w.pacer.reset(); cb != 0 {
 		wl.proxyDestroy(cb)
 	}
@@ -2477,6 +2479,7 @@ func (w *Window) dispose() {
 			w.rootOwner.keyboardSurface = 0
 		}
 	}
+	w.displayClock.cancel()
 	if cb := w.pacer.reset(); cb != 0 {
 		wl.proxyDestroy(cb)
 	}
@@ -2529,6 +2532,10 @@ func (w *Window) dispose() {
 	if w.cursorTheme != 0 && wl.cursorThemeDestroy != nil {
 		wl.cursorThemeDestroy(w.cursorTheme)
 		w.cursorTheme = 0
+	}
+	if w.displayClock.manager != 0 {
+		marshal(w.displayClock.manager, wpPresentationOpDestroy, nil, wlMarshalFlagDestroy)
+		w.displayClock.manager = 0
 	}
 	if w.viewporter != 0 {
 		marshal(w.viewporter, 0, nil, wlMarshalFlagDestroy)
@@ -2842,6 +2849,10 @@ func onRegistryGlobal(data, registry uintptr, name uint32, ifacePtr *byte, versi
 	case "wp_fractional_scale_manager_v1":
 		if w.fracScaleManager == 0 {
 			w.fracScaleManager = bind(&wpFractionalScaleManagerV1Iface, 1)
+		}
+	case "wp_presentation":
+		if w.displayClock.manager == 0 {
+			w.displayClock.bindManager(bind(&wpPresentationIface, 1))
 		}
 	case "wp_viewporter":
 		if w.viewporter == 0 {
@@ -4438,6 +4449,10 @@ func (a *App) startFrames(windows []*Window) {
 		if w.waker.Pending() {
 			w.waker.Drain()
 			w.needFrame = true
+		}
+		if w.displayClock.bound {
+			w.needFrame = false
+			continue
 		}
 		if stale := w.pacer.expireIfStale(w.needFrame, time.Now()); stale != 0 {
 			wl.proxyDestroy(stale)

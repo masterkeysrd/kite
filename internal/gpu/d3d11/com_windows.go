@@ -358,6 +358,31 @@ func (d *idCompositionDevice) createVisual() (*idCompositionVisual, error) {
 	return visual, nil
 }
 
+const frameLatencyWaitable = 0x40
+
+// TakeFrameLatency transfers the wait handle once per swapchain generation.
+func (s *Surface) TakeFrameLatency() (uintptr, bool) {
+	if !s.latencyPending {
+		return 0, false
+	}
+	s.latencyPending = false
+	if s.chainFlags&frameLatencyWaitable == 0 || s.swapChain == nil {
+		return 0, true
+	}
+	var sc *idxgiSwapChain2
+	hr, _, _ := syscall.SyscallN(s.swapChain.vtbl.QueryInterface,
+		uintptr(unsafe.Pointer(s.swapChain)),
+		uintptr(unsafe.Pointer(&iidIDXGISwapChain2)),
+		uintptr(unsafe.Pointer(&sc)))
+	if hresult(uint32(hr)).failed() || sc == nil {
+		return 0, true
+	}
+	defer releaseCOM(&sc)
+	handle, _, _ := syscall.SyscallN(sc.vtbl.GetFrameLatencyWaitableObject,
+		uintptr(unsafe.Pointer(sc)))
+	return handle, true
+}
+
 func (sc *idxgiSwapChain1) present(syncInterval, flags uint32) hresult {
 	r1, _, _ := syscall.SyscallN(sc.vtbl.Present,
 		uintptr(unsafe.Pointer(sc)),

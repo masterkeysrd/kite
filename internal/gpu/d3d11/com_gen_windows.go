@@ -24,6 +24,8 @@ var (
 	iidIDXGIAdapter = guid{0x2411e7e1, 0x12ac, 0x4ccf, [8]byte{0xbd, 0x14, 0x97, 0x98, 0xe8, 0x53, 0x4d, 0xc0}}
 	// {50c83a1c-e072-4c48-87b0-3630fa36a6d0}
 	iidIDXGIFactory2 = guid{0x50c83a1c, 0xe072, 0x4c48, [8]byte{0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}}
+	// {a8be2ac4-199f-4946-b331-79599fb98de7}
+	iidIDXGISwapChain2 = guid{0xa8be2ac4, 0x199f, 0x4946, [8]byte{0xb3, 0x31, 0x79, 0x59, 0x9f, 0xb9, 0x8d, 0xe7}}
 	// {6f15aaf2-d208-4e89-9ab4-489535d34f9c}
 	iidID3D11Texture2D = guid{0x6f15aaf2, 0xd208, 0x4e89, [8]byte{0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}}
 	// {4d93059d-097b-4651-9a60-f0f25116e2f3}
@@ -202,6 +204,21 @@ type idxgiSwapChain1VTable struct {
 	GetBackgroundColor       uintptr // 26
 	SetRotation              uintptr // 27
 	GetRotation              uintptr // 28
+}
+
+type idxgiSwapChain2 struct {
+	vtbl *idxgiSwapChain2VTable
+}
+
+type idxgiSwapChain2VTable struct {
+	idxgiSwapChain1VTable
+	SetSourceSize                 uintptr // 29
+	GetSourceSize                 uintptr // 30
+	SetMaximumFrameLatency        uintptr // 31
+	GetMaximumFrameLatency        uintptr // 32
+	GetFrameLatencyWaitableObject uintptr // 33
+	SetMatrixTransform            uintptr // 34
+	GetMatrixTransform            uintptr // 35
 }
 
 type id3d11Device struct {

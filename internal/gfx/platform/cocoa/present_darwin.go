@@ -30,6 +30,9 @@ var (
 
 func registerPresenter() error {
 	methods := []objc.MethodDef{{
+		Cmd: updateSelector,
+		Fn:  updateClocks,
+	}, {
 		Cmd: drainSelector,
 		Fn:  func(objc.ID, objc.SEL, objc.ID) { drainPresents() },
 	}}

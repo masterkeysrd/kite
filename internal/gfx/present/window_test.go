@@ -2,11 +2,173 @@ package present
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
+
+type displayFake struct {
+	fakeTicks
+	committed bool
+	wayland   bool
+}
+
+func (f *displayFake) fire(w *wrappedWindow) bool {
+	if f.paused || (f.wayland && !f.committed) {
+		return false
+	}
+	f.committed = false
+	w.Tick()
+	return true
+}
+
+func TestDisplayPacing(t *testing.T) {
+	for _, name := range []string{"wayland", "macOS"} {
+		t.Run(name, func(t *testing.T) {
+			r := newTestRenderer(new(gputest.Recorder))
+			defer r.Close()
+			w := newWrapped(r, &sizedWindow{})
+			f := &displayFake{wayland: name == "wayland"}
+			f.Pause()
+			w.ticks = f
+			w.pendingPresent = make(chan queuedFrame, 1)
+			if f.fire(w) {
+				t.Fatal("idle token consumed a tick")
+			}
+			w.end(t)
+			p := <-w.pendingPresent
+			if err := p.frame.Present(); err != nil {
+				t.Fatal(err)
+			}
+			f.committed = true
+			if !f.fire(w) || !w.ticked || len(w.done) != 0 {
+				t.Fatal("tick during drawing")
+			}
+			p.done(nil)
+			if len(w.done) != 1 || f.fire(w) {
+				t.Fatal("remembered tick or idle pause")
+			}
+			<-w.done
+			w.Request(Hide, testChange{w.Swapchain, Hide})
+			if !f.paused || f.fire(w) {
+				t.Fatal("hidden ticks")
+			}
+			w.Request(Show, testChange{w.Swapchain, Show})
+			if len(w.done) != 1 || w.exposes.Load() != 1 || !f.paused {
+				t.Fatal("no immediate repaint on remap")
+			}
+			<-w.done
+			w.end(t)
+			p = <-w.pendingPresent
+			if f.wayland && f.fire(w) {
+				t.Fatal("callback before mapping commit")
+			}
+			if err := p.frame.Present(); err != nil {
+				t.Fatal(err)
+			}
+			f.committed = true
+			p.done(nil)
+			if len(w.done) != 0 || !f.fire(w) || len(w.done) != 1 || f.fire(w) {
+				t.Fatal("normal pacing after remap")
+			}
+		})
+	}
+}
+
+type recoverySurface struct {
+	gpu.NopSurface
+	misses   int
+	rebuilds int
+	dirty    bool
+	shown    bool
+}
+
+var _ gpu.Surface = (*recoverySurface)(nil)
+var _ gpu.DrawnFrame = (*recoverySurface)(nil)
+
+func (s *recoverySurface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) {
+	if s.dirty {
+		s.dirty = false
+		s.rebuilds++
+	}
+	return s, nil
+}
+
+func (s *recoverySurface) Present() error {
+	if s.misses > 0 {
+		s.misses--
+		s.dirty = true
+		return backend.ErrFrameNotShown
+	}
+	s.shown = true
+	return nil
+}
+
+func TestFrameRecovery(t *testing.T) {
+	for _, n := range []int{1, 2, 3} {
+		t.Run(string(rune('0'+n)), func(t *testing.T) {
+			s := &recoverySurface{misses: n}
+			r := NewRenderer()
+			r.Bind(gpu.NopDriver{}, func(backend.Window) (gpu.Surface, error) { return s, nil })
+			defer r.Close()
+			w := newWrapped(r, &sizedWindow{})
+			w.pendingPresent = make(chan queuedFrame, 1)
+			for i := 1; i <= n; i++ {
+				w.end(t)
+				p := <-w.pendingPresent
+				if i == 3 {
+					w.Tick()
+				}
+				p.done(p.frame.Present())
+				if s.shown || !s.dirty || s.rebuilds != i-1 {
+					t.Fatal("unexpected presentation or missing rebuild")
+				}
+				if i == 3 {
+					if len(w.done) != 0 || !errors.Is(w.err, backend.ErrFrameNotShown) {
+						t.Fatal("missing retry limit or error")
+					}
+					w.Tick()
+				}
+				if len(w.done) != 1 || int(w.exposes.Load()) != i {
+					t.Fatal("missing repaint")
+				}
+				<-w.done
+			}
+			w.begin(t, 8, 8, 1)
+			var want error
+			if n == 3 {
+				want = backend.ErrFrameNotShown
+			}
+			if err := w.EndFrame(); !errors.Is(err, want) {
+				t.Fatalf("error = %v, want %v", err, want)
+			}
+			p := <-w.pendingPresent
+			p.done(p.frame.Present())
+			if !s.shown || s.rebuilds != n || s.dirty {
+				t.Fatal("recovery did not rebuild and show the new frame")
+			}
+			if w.notShown != 0 || len(w.done) != 0 || w.state != stateReady {
+				t.Fatal("successful presentation did not restore pacing")
+			}
+		})
+	}
+	t.Run("draw error", func(t *testing.T) {
+		s := newGateSurface()
+		s.err = errors.New("draw failed")
+		close(s.gate)
+		r := newGateRenderer(s)
+		defer r.Close()
+		w := newWrapped(r, &sizedWindow{})
+		w.end(t)
+		w.settle(t)
+		if len(w.done) != 0 || !errors.Is(w.err, s.err) {
+			t.Fatal("unexpected draw retry or missing error")
+		}
+	})
+}
 
 func TestTokenRevocation(t *testing.T) {
 	for _, tc := range []struct {

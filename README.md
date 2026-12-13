@@ -123,16 +123,13 @@ border, padding, and content box options.
 
 See [`examples/`](examples/) for the full list and the [docs site](https://masterkeysrd.github.io/kite/) for live browser demos.
 
-GFX backends report `backend.DisplayState` and optional occlusion separately.
-See [platform support](docs/platforms/index.md) for the states each backend reports.
-
 ## Packages
 
 | Area | Packages |
 | --- | --- |
 | Components | [`kitex`](kitex/) (reactive components and hooks), [`kitex/kitextest`](kitex/kitextest/) |
-| Terminal port | [`term`](term/), [`term/element`](term/element/), [`term/style`](term/style/), [`term/termtest`](term/termtest/), [`trail`](trail/) (inline CLIs) |
-| GFX port | [`gfx`](gfx/), [`gfx/element`](gfx/element/), [`gfx/style`](gfx/style/), [`gfx/chrome`](gfx/chrome/) (menus, titlebar), [`gfx/offscreen`](gfx/offscreen/), [`gfx/gfxtest`](gfx/gfxtest/) |
+| Terminal port | [`term`](term/), [`term/element`](term/element/), [`term/style`](term/style/), [`term/termtest`](term/termtest/), [`trail`](/term/trail/) (inline CLIs) |
+| GFX port | [`gfx`](./gfx/), [`gfx/element`](gfx/element/), [`gfx/style`](gfx/style/), [`gfx/chrome`](gfx/chrome/) (menus, titlebar), [`gfx/offscreen`](gfx/offscreen/), [`gfx/gfxtest`](gfx/gfxtest/) |
 | Shared contracts | [`core/dom`](core/dom/), [`core/event`](core/event/), [`core/animation`](core/animation/), [`core/promise`](core/promise/), and the rest of [`core/`](core/) |
 | Ecosystem | [`kites`](kites/) (state), [`wind`](wind/) (async data), [`flight`](flight/) (navigation), [`form`](form/) (forms) |
 | Tools | [`devtools`](devtools/) (inspector, X-Ray, profiler), [`x/stage`](x/stage/) (component playground) |

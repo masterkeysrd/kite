@@ -58,6 +58,7 @@ const customTitlebarLeadingInset float32 = 78
 const customTitlebarLeadingPadding float32 = 8
 
 type Window struct {
+	displayClock   displayClock
 	presentation   presentation
 	app            appkit.Application
 	native         appkit.Window
@@ -1015,6 +1016,7 @@ func (w *Window) dispose() {
 	if w.disposed.Swap(true) {
 		return
 	}
+	w.displayClock.close()
 	if w.menuBarCleanup != nil {
 		w.menuBarCleanup()
 		w.menuBarCleanup = nil

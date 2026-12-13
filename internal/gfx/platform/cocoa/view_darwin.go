@@ -145,7 +145,9 @@ func registerView() error {
 	} {
 		onNotification(objc.RegisterName(name), state)
 	}
+	onNotification(refreshSelector, func(w *Window) { w.displayClock.Fire() })
 	onNotification(objc.RegisterName("windowDidChangeOcclusionState:"), func(w *Window) {
+		w.updateClock()
 		const visible = 1 << 1
 		w.emit(&backend.RawOcclusionEvent{Occluded: w.native.OcclusionState()&visible == 0})
 	})

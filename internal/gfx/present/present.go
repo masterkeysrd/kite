@@ -6,7 +6,6 @@ import (
 	"math"
 	"slices"
 	"sync"
-	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -316,18 +315,18 @@ func (r *Renderer) WindowsClosed() bool { return r.windows == 0 }
 type presentingWindow interface {
 	backend.Window
 	platform.Presenter
+	DisplayTicks(platform.TickTarget) platform.TickSource
 }
 
 // Attach registers a window on the app thread before the first frame.
 func (c *Swapchain) Attach(win presentingWindow, emit func(backend.RawEvent)) {
 	c.r.windows++
+	ticks := win.DisplayTicks(c)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.win, c.inbox = win, emitter(emit)
 	c.done = c.Presented
-	if c.ticks == nil {
-		c.ticks = &refresh{window: c, period: time.Second / 60}
-	}
+	c.ticks = ticks
 	c.firstToken()
 }
 

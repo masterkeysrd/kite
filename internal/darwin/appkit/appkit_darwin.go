@@ -120,6 +120,7 @@ const (
 
 var (
 	defaultMode             objc.ID
+	commonModes             objc.ID
 	emptyArray              objc.ID
 	calibratedRGBColorSpace objc.ID
 )
@@ -155,6 +156,11 @@ var initialize = sync.OnceValue(func() error {
 				return fmt.Errorf("cocoa: NSDefaultRunLoopMode not found")
 			}
 			defaultMode = *mode
+			common := lookup(handle, "NSRunLoopCommonModes")
+			if common == nil {
+				return fmt.Errorf("cocoa: NSRunLoopCommonModes not found")
+			}
+			commonModes = *common
 			if cs := lookup(handle, "NSCalibratedRGBColorSpace"); cs != nil {
 				calibratedRGBColorSpace = *cs
 			}
@@ -185,6 +191,13 @@ var initialize = sync.OnceValue(func() error {
 
 func DefaultRunLoopMode() objc.ID {
 	return defaultMode
+}
+
+// CommonRunLoopModes returns Foundation's NSRunLoopCommonModes constant. The
+// run loop recognises the common modes by this object's identity, so a string
+// with the same text registers a separate mode that never runs.
+func CommonRunLoopModes() objc.ID {
+	return commonModes
 }
 
 var sharedApplication = sync.OnceValue(func() Application {

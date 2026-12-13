@@ -121,6 +121,20 @@ type idxgiSwapChain1 interface {
 	GetRotation()
 }
 
+//gencom:iid a8be2ac4-199f-4946-b331-79599fb98de7
+//gencom:iid-name iidIDXGISwapChain2
+//gencom:slots 36
+type idxgiSwapChain2 interface {
+	idxgiSwapChain1
+	SetSourceSize()
+	GetSourceSize()
+	SetMaximumFrameLatency()
+	GetMaximumFrameLatency()
+	GetFrameLatencyWaitableObject()
+	SetMatrixTransform()
+	GetMatrixTransform()
+}
+
 //gencom:slots 43
 type id3d11Device interface {
 	iUnknown

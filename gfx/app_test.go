@@ -156,19 +156,25 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		close(escDone)
 	})
 	<-escDone
-	waitUntil(t, func() bool { return !panel.State().Visible }, "panel hidden on Escape")
+	waitUntil(t, func() bool {
+		return !mockPanelWin.Visible() && !panel.State().Visible
+	}, "panel hidden on Escape")
 
 	// Pin panel and show again -> Escape must NOT hide.
+	panel.SetPinned(true)
+	panel.Show()
+	waitUntil(t, func() bool {
+		mockPanelWin.mu.Lock()
+		shown := mockPanelWin.pinned && mockPanelWin.visible
+		mockPanelWin.mu.Unlock()
+		return shown && panel.State().Visible
+	}, "pinned panel shown")
 	pinDone := make(chan struct{})
 	pApp.post(func() {
-		panel.SetPinned(true)
-		panel.Show()
 		panel.Engine().SendKey(gfx.Key{Code: 0x1b})
 		close(pinDone)
 	})
 	<-pinDone
-	waitUntil(t, func() bool { return panel.State().Visible }, "pinned panel shown")
-	time.Sleep(60 * time.Millisecond)
 	if !panel.State().Visible {
 		t.Fatal("pinned panel should not hide on Escape")
 	}
@@ -736,7 +742,16 @@ type roleSurface struct {
 
 func (s roleSurface) Resize(int, int, float32) error { return nil }
 
-func (*mockWaylandPopup) Present(f platform.Frame, done func(error)) { done(f.Present()) }
+func (*mockWaylandPopup) DisplayTicks(target platform.TickTarget) platform.TickSource {
+	ticks := new(platform.Demand)
+	ticks.Bind(target)
+	return ticks
+}
+
+func (p *mockWaylandPopup) Present(f platform.Frame, done func(error)) {
+	done(f.Present())
+	p.sc.Tick()
+}
 
 func (s roleSurface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) {
 	if !s.win.configured.Load() {
@@ -1174,7 +1189,16 @@ type shownSurface struct {
 
 func (s shownSurface) Resize(int, int, float32) error { return nil }
 
-func (*presentingWindow) Present(f platform.Frame, done func(error)) { done(f.Present()) }
+func (*presentingWindow) DisplayTicks(target platform.TickTarget) platform.TickSource {
+	ticks := new(platform.Demand)
+	ticks.Bind(target)
+	return ticks
+}
+
+func (w *presentingWindow) Present(f platform.Frame, done func(error)) {
+	done(f.Present())
+	w.sc.Tick()
+}
 
 func (s shownSurface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) {
 	if s.win.shows.Load() == 0 {

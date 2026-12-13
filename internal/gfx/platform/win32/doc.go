@@ -3,6 +3,8 @@
 //
 // # Threads
 //
+// A worker receives DXGI latency signals after presentation. Without a
+// usable wait handle a one-shot timer uses the display refresh rate.
 // Window.Present runs on the renderer and reports the result there.
 // Native window operations run on the thread that created the HWND.
 // BeginFrame and EndFrame belong to the window's host goroutine. Each window

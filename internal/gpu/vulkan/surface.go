@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"slices"
 	"unsafe"
+
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // surfaceExtensionName is the instance extension that provides surface creation. It is
@@ -241,13 +243,17 @@ func (s *swapchain) present(a *api, d *device) (swapchainState, error) {
 	runtime.KeepAlive(waits)
 	runtime.KeepAlive(info)
 	s.hasCurrent = false
+	return presentResult(result)
+}
+
+func presentResult(result vkResult) (swapchainState, error) {
 	switch result {
 	case success:
 		return swapchainReady, nil
 	case suboptimalKhr:
 		return swapchainSuboptimal, nil
 	case errorOutOfDateKhr:
-		return swapchainOutOfDate, nil
+		return swapchainOutOfDate, backend.ErrFrameNotShown
 	default:
 		return swapchainReady, resultError("vkQueuePresentKHR", result)
 	}

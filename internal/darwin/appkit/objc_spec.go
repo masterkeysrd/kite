@@ -8,8 +8,18 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 )
 
+//genobjc:selectors
+const (
+	DisplayLinkSelector    = "displayLinkWithTarget:selector:"
+	MainRunLoopSelector    = "mainRunLoop"
+	AddLinkSelector        = "addToRunLoop:forMode:"
+	PauseLinkSelector      = "setPaused:"
+	InvalidateLinkSelector = "invalidate"
+)
+
 //genobjc:classes
 const (
+	RunLoopClass          = "NSRunLoop"
 	clsNSApplication      = "NSApplication"
 	clsNSWindow           = "NSWindow"
 	clsNSEvent            = "NSEvent"
@@ -261,6 +271,10 @@ type Window interface {
 //genobjc:id
 //genobjc:release
 type View interface {
+	//genobjc:sel respondsToSelector:
+	SupportsSelector(sel objc.SEL) bool
+	//genobjc:sel displayLinkWithTarget:selector:
+	DisplayLink(target objc.ID, selector objc.SEL) objc.ID
 	//genobjc:sel setWantsLayer:
 	SetWantsLayer(enabled bool)
 	//genobjc:sel setLayer:

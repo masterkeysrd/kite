@@ -34,6 +34,7 @@ type Window struct {
 	in                 backend.Inbox
 	done               chan struct{}
 	cleanup            []func()
+	ticks              browserTicks
 	frame              js.Func
 	pending            bool
 	frameID            int
@@ -151,6 +152,9 @@ func CreateWindow(opts backend.WindowOptions, choice Canvas) (*Window, error) {
 	w.frame = js.FuncOf(func(js.Value, []js.Value) any {
 		w.pending = false
 		w.measure()
+		if w.Visible() {
+			w.ticks.Fire()
+		}
 		return nil
 	})
 
@@ -463,6 +467,7 @@ func (w *Window) Close() {
 		return
 	}
 	w.closed = true
+	w.ticks.Stop()
 	if w.pending {
 		w.browser.Call("cancelAnimationFrame", w.frameID)
 	}

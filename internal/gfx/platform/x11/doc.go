@@ -4,6 +4,8 @@
 //
 // # Threads
 //
+// The polling thread requests and receives X Present NotifyMSC completions.
+// Without Present, a one-shot timer uses the RandR rate.
 // Window.Present presents and completes on the renderer goroutine.
 // The app calls native window operations on the thread that polls.
 // BeginFrame and EndFrame of the window wrapper belong to the window's

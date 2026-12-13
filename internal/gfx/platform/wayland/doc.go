@@ -5,6 +5,9 @@
 //
 // # Threads
 //
+// The renderer requests wl_surface.frame before the WSI commit. A failed
+// registration uses wp_presentation feedback when available. Both callbacks
+// run on the default queue, separate from the WSI queue.
 // Window.Present runs on the renderer and reports successful commits to
 // FramePresented before completion. Other native operations run on the app thread.
 // BeginFrame and EndFrame of the window wrapper belong to the window's

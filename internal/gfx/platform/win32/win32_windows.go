@@ -402,6 +402,7 @@ var (
 
 // Window implements backend.Window backed by a native Win32 HWND.
 type Window struct {
+	ticks     windowsTicks
 	hwnd      uintptr
 	style     uint32
 	exStyle   uint32
@@ -1330,6 +1331,7 @@ func (w *Window) destroyWindow() {
 	if w.destroyed.Swap(true) {
 		return
 	}
+	w.ticks.close()
 	hwnd := w.hwnd
 	if hwnd == 0 {
 		return

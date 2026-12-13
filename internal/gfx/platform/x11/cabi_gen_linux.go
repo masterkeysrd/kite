@@ -13,6 +13,8 @@ import (
 
 type x11Lib struct {
 	handle                uintptr
+	eventData             func(dpy uintptr, cookie *xEvent) int32
+	freeEventData         func(dpy uintptr, cookie *xEvent)
 	initThreads           func() int32
 	openDisplay           func(name *byte) uintptr
 	closeDisplay          func(dpy uintptr) int32
@@ -69,6 +71,20 @@ func (l *x11Lib) load() error {
 		return fmt.Errorf("x11: dlopen failed: %w", err)
 	}
 	l.handle = handle
+	{
+		addr, err := purego.Dlsym(handle, "XGetEventData")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XGetEventData unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.eventData, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XFreeEventData")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XFreeEventData unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.freeEventData, addr)
+	}
 	{
 		addr, err := purego.Dlsym(handle, "XInitThreads")
 		if err != nil || addr == 0 {
@@ -351,6 +367,94 @@ func (l *x11Lib) load() error {
 			return fmt.Errorf("x11: symbol XCreateWindow unavailable: %w", err)
 		}
 		purego.RegisterFunc(&l.createWindow, addr)
+	}
+	return nil
+}
+
+type presentLib struct {
+	handle      uintptr
+	query       func(dpy uintptr, opcode *int32, event *int32, fault *int32) int32
+	selectInput func(dpy uintptr, window uintptr, mask uint32) uintptr
+	notify      func(dpy uintptr, window uintptr, serial uint32, target uint64, divisor uint64, remainder uint64)
+}
+
+func (l *presentLib) load() error {
+	var handle uintptr
+	var err error
+	for _, name := range []string{"libXpresent.so.1", "libXpresent.so"} {
+		handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("x11: dlopen failed: %w", err)
+	}
+	l.handle = handle
+	{
+		addr, err := purego.Dlsym(handle, "XPresentQueryExtension")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XPresentQueryExtension unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.query, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XPresentSelectInput")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XPresentSelectInput unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.selectInput, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XPresentNotifyMSC")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XPresentNotifyMSC unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.notify, addr)
+	}
+	return nil
+}
+
+type randrLib struct {
+	handle uintptr
+	info   func(dpy uintptr, root uintptr) uintptr
+	rate   func(info uintptr) int16
+	free   func(info uintptr)
+}
+
+func (l *randrLib) load() error {
+	var handle uintptr
+	var err error
+	for _, name := range []string{"libXrandr.so.2", "libXrandr.so"} {
+		handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("x11: dlopen failed: %w", err)
+	}
+	l.handle = handle
+	{
+		addr, err := purego.Dlsym(handle, "XRRGetScreenInfo")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XRRGetScreenInfo unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.info, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XRRConfigCurrentRate")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XRRConfigCurrentRate unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.rate, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XRRFreeScreenConfigInfo")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XRRFreeScreenConfigInfo unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.free, addr)
 	}
 	return nil
 }

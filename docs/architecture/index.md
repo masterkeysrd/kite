@@ -43,7 +43,7 @@ checkpoints. Their microtasks run after the outer callback returns. The loop own
 
 `Loop.frameDue` requires work and permission from the port. The terminal supplies its own
 minimum frame interval. GFX keeps one backend token until work arrives. Token hints merge in
-the inbox, preserving any repaint request. Each backend window pauses its refresh timer while
+the inbox, preserving any repaint request. Each backend window pauses its display source while
 a token is outstanding and remembers a tick during drawing. Hidden windows run tasks and
 timers without animation frames. Pausing stops the loop until resume requests a repaint.
 
@@ -52,6 +52,13 @@ atlas without acquiring a drawable. Show presents the retained list first, after
 is ready. Surface changes revoke unused tokens and invalidate recordings by generation.
 Discarded recordings still define their textures in the device atlas, but never draw.
 Once drawing starts, the backend defers the native change until presentation finishes.
+A shown surface with no retained list receives a repaint token immediately. This lets
+Wayland commit a mapping buffer before the first compositor callback. All platforms
+follow the same rule. `backend.ErrFrameNotShown` requests another full repaint without
+waiting for a refresh. The third consecutive miss waits for a new tick and records the
+error for the next `EndFrame`. A successful presentation resets the count. Other draw
+errors do not trigger immediate retries.
+See [display sources](../platforms/index.md#gfx-display-pacing).
 
 ## Update the rendering
 

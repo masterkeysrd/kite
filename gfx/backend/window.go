@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"errors"
 	"image"
 	"sync/atomic"
 	"time"
@@ -11,6 +12,9 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 )
+
+// ErrFrameNotShown means presentation did not queue the frame for display.
+var ErrFrameNotShown = errors.New("gfx: frame not shown")
 
 // WindowRole classifies the native presentation behavior of a window.
 type WindowRole uint8

@@ -277,6 +277,7 @@ func initX11() error {
 
 // Window implements backend.Window and backend.PanelTarget on Linux X11/Xlib.
 type Window struct {
+	ticks           xTicks
 	env             backend.Environment
 	display         uintptr
 	window          uintptr
@@ -1203,6 +1204,8 @@ func (w *Window) Close() {
 }
 
 func (w *Window) dispose() {
+	w.ticks.Stop()
+	w.ticks.fallback.Stop()
 	if w.appMenuRegistrar != nil {
 		_ = w.appMenuRegistrar.Close()
 		w.appMenuRegistrar = nil
@@ -1244,6 +1247,8 @@ func (w *Window) dispose() {
 
 func (w *Window) handleEvent(ev *xEvent) {
 	switch ev.typ() {
+	case genericEvent:
+		w.presentComplete(ev)
 	case evExpose:
 	case evConfigureNotify:
 		ce := (*xConfigureEvent)(unsafe.Pointer(ev))
@@ -1644,6 +1649,7 @@ func (a *App) pump(windows []*Window) {
 			xlib.nextEvent(w.display, &ev)
 			w.handleEvent(&ev)
 		}
+		w.armTicks()
 	}
 	a.drainPending()
 }

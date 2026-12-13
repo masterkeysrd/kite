@@ -196,6 +196,12 @@ func (n stopNative) Hide()  { n.w.runFakeWindow.Hide() }
 func (n stopNative) Wake()  { n.w.app.Wake() }
 func (n stopNative) Close() { n.w.app.closed++ }
 
+func (*stopWindow) DisplayTicks(target platform.TickTarget) platform.TickSource {
+	ticks := new(platform.Demand)
+	ticks.Bind(target)
+	return ticks
+}
+
 func (w *stopWindow) Present(f platform.Frame, done func(error)) {
 	w.app.queued <- stopFrame{f, done}
 	w.app.Wake()

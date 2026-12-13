@@ -1,7 +1,11 @@
+//go:generate go run ../../../tools/gencabi -build darwin -out cabi_gen_darwin.go
+
 // Package cocoa implements native macOS windows and translates AppKit input to Kite events.
 //
 // # Threads
 //
+// CADisplayLink runs on the main run loop in common modes. Earlier AppKit
+// versions use the Core Video callback thread. Occlusion stops both links.
 // The renderer calls Window.Present without waiting. A private queue uses
 // a main-thread selector in common modes, including modal panels and event
 // tracking. Each frame completes after its Core Animation transaction.

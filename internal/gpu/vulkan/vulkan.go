@@ -672,6 +672,9 @@ func (s *Surface) Present() error {
 	d.queueMu.Unlock()
 	if state != swapchainReady {
 		s.rebuildAfterPresent = true
+		if state == swapchainSuboptimal && err != nil {
+			return errors.Join(backend.ErrFrameNotShown, err)
+		}
 	}
 	return err
 }

@@ -90,6 +90,8 @@ type Surface struct {
 	dcompTarget    *idCompositionTarget
 	dcompVisual    *idCompositionVisual
 	swapChain      *idxgiSwapChain1
+	chainFlags     uint32
+	latencyPending bool
 	offscreenTex   *id3d11Texture2D
 	offscreenSRV   *id3d11ShaderResourceView
 	stagingTex     *id3d11Texture2D
@@ -438,8 +440,14 @@ func (s *Surface) createSwapChain(widthPx, heightPx int) error {
 			SwapEffect:  c.swapEffect,
 			AlphaMode:   dxgiAlphaModeIgnore,
 		}
+		desc.Flags = frameLatencyWaitable
 		sc, lastHR = factory.createSwapChainForHwnd(s.driver.device, s.hwnd, &desc)
+		if sc == nil {
+			desc.Flags = 0
+			sc, lastHR = factory.createSwapChainForHwnd(s.driver.device, s.hwnd, &desc)
+		}
 		if sc != nil {
+			s.chainFlags, s.latencyPending = desc.Flags, true
 			break
 		}
 	}
@@ -496,8 +504,14 @@ func (s *Surface) tryCreateCompositionSwapChain(dxgiDev *idxgiDevice, factory *i
 			SwapEffect:  effect,
 			AlphaMode:   dxgiAlphaModePremultiplied,
 		}
+		desc.Flags = frameLatencyWaitable
 		sc, _ = factory.createSwapChainForComposition(s.driver.device, &desc)
+		if sc == nil {
+			desc.Flags = 0
+			sc, _ = factory.createSwapChainForComposition(s.driver.device, &desc)
+		}
 		if sc != nil {
+			s.chainFlags, s.latencyPending = desc.Flags, true
 			break
 		}
 	}
@@ -654,7 +668,10 @@ func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		}
 		s.driver.ctx.omSetRenderTargets(0, nil)
 		releaseCOM(&s.rtv)
-		if err := s.swapChain.resizeBuffers(0, uint32(widthPx), uint32(heightPx), dxgiFormatUnknown, 0); err != nil {
+		err := s.swapChain.resizeBuffers(
+			0, uint32(widthPx), uint32(heightPx), dxgiFormatUnknown, s.chainFlags,
+		)
+		if err != nil {
 			return err
 		}
 		rtv, err := s.createSwapChainRTV(s.swapChain)

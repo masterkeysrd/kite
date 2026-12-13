@@ -8,9 +8,12 @@ var _ platform.Presenter = (*Window)(nil)
 
 // Present reports a successful buffer commit before releasing the frame.
 func (w *Window) Present(f platform.Frame, done func(error)) {
+	w.displayClock.arm(w)
 	err := f.Present()
 	if err == nil {
 		w.FramePresented()
+	} else {
+		w.displayClock.cancel()
 	}
 	done(err)
 }

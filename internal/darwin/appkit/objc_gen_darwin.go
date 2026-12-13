@@ -11,6 +11,7 @@ import (
 )
 
 var (
+	RunLoopClass          objc.ID
 	clsNSApplication      objc.ID
 	clsNSWindow           objc.ID
 	clsNSEvent            objc.ID
@@ -36,6 +37,7 @@ var (
 )
 
 func loadClasses() {
+	RunLoopClass = objc.ID(objc.GetClass("NSRunLoop"))
 	clsNSApplication = objc.ID(objc.GetClass("NSApplication"))
 	clsNSWindow = objc.ID(objc.GetClass("NSWindow"))
 	clsNSEvent = objc.ID(objc.GetClass("NSEvent"))
@@ -61,6 +63,11 @@ func loadClasses() {
 }
 
 var (
+	AddLinkSelector                                                                         = objc.RegisterName("addToRunLoop:forMode:")
+	DisplayLinkSelector                                                                     = objc.RegisterName("displayLinkWithTarget:selector:")
+	InvalidateLinkSelector                                                                  = objc.RegisterName("invalidate")
+	MainRunLoopSelector                                                                     = objc.RegisterName("mainRunLoop")
+	PauseLinkSelector                                                                       = objc.RegisterName("setPaused:")
 	selAccessibilityDisplayShouldIncreaseContrast                                           = objc.RegisterName("accessibilityDisplayShouldIncreaseContrast")
 	selAccessibilityDisplayShouldReduceMotion                                               = objc.RegisterName("accessibilityDisplayShouldReduceMotion")
 	selAccessibilityDisplayShouldReduceTransparency                                         = objc.RegisterName("accessibilityDisplayShouldReduceTransparency")
@@ -108,6 +115,7 @@ var (
 	selDataForType                                                                          = objc.RegisterName("dataForType:")
 	selDeminiaturize                                                                        = objc.RegisterName("deminiaturize:")
 	selDiscardMarkedText                                                                    = objc.RegisterName("discardMarkedText")
+	selDisplayLinkWithTargetSelector                                                        = objc.RegisterName("displayLinkWithTarget:selector:")
 	selEffectiveAppearance                                                                  = objc.RegisterName("effectiveAppearance")
 	selFinishLaunching                                                                      = objc.RegisterName("finishLaunching")
 	selFrame                                                                                = objc.RegisterName("frame")
@@ -577,6 +585,14 @@ func (v View) ID() objc.ID {
 
 func (v View) Release() {
 	foundation.Release(v.id)
+}
+
+func (v View) SupportsSelector(sel objc.SEL) bool {
+	return uint8(foundation.Send1(v.id, selRespondsToSelector, uintptr(sel))) != 0
+}
+
+func (v View) DisplayLink(target objc.ID, selector objc.SEL) objc.ID {
+	return foundation.Send2(v.id, selDisplayLinkWithTargetSelector, uintptr(target), uintptr(selector))
 }
 
 func (v View) SetWantsLayer(enabled bool) {

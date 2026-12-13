@@ -1,4 +1,6 @@
-// Package platform defines the window side of frame presentation.
+// Package platform defines presentation and display pacing contracts.
+// Tick sources receive demand under the surface lock and dispatch native
+// work asynchronously. Only Windows and X11 use a refresh timer fallback.
 package platform
 
 // Frame holds a submitted buffer until the window presents it once.

@@ -14,6 +14,19 @@ Kite is one component and event model with several **ports**. A port supplies th
 
 GFX is the port where Kite draws every pixel itself, with its own layout engine and GPU renderer. A web view port would delegate drawing to an embedded browser, and a native port to the operating system's controls.
 
+## GFX display pacing
+
+| Platform | Source | Fallback |
+| --- | --- | --- |
+| macOS | Per-view `CADisplayLink` (14+) | `CVDisplayLink` on earlier systems |
+| Windows | DXGI frame-latency waitable object | Display-rate timer without a usable handle |
+| Wayland | `wl_surface.frame` on the default queue | `wp_presentation` if registration fails |
+| X11 | X Present `NotifyMSC` completion | RandR-rate timer without Present |
+| Browser | `requestAnimationFrame` | None |
+
+A window holding a frame token requests no further ticks. Hidden windows receive none.
+The two timer fallbacks use 60 Hz if the display frequency is unknown.
+
 ## What you share between ports
 
 These packages never import a port, so the same code runs on every port.

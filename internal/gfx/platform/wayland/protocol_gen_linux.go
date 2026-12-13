@@ -44,6 +44,8 @@ var (
 	orgKdeKwinBlurIface               wlInterface
 	extBackgroundEffectManagerV1Iface wlInterface
 	extBackgroundEffectSurfaceV1Iface wlInterface
+	wpPresentationIface               wlInterface
+	wpPresentationFeedbackIface       wlInterface
 )
 
 // Wayland request opcodes derived from protocol XML order.
@@ -179,6 +181,8 @@ const (
 	extBackgroundEffectManagerV1OpGetBackgroundEffect uint32 = 1
 	extBackgroundEffectSurfaceV1OpDestroy             uint32 = 0
 	extBackgroundEffectSurfaceV1OpSetBlurRegion       uint32 = 1
+	wpPresentationOpDestroy                           uint32 = 0
+	wpPresentationOpFeedback                          uint32 = 1
 )
 
 func initInterfaces() {
@@ -581,5 +585,22 @@ func initInterfaces() {
 			{"set_blur_region", "?o", []*wlInterface{&wlRegionIface}},
 		},
 		nil,
+	)
+	set(&wpPresentationIface, "wp_presentation", 1,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"feedback", "on", []*wlInterface{&wlSurfaceIface, &wpPresentationFeedbackIface}},
+		},
+		[]msgSpec{
+			{"clock_id", "u", []*wlInterface{nil}},
+		},
+	)
+	set(&wpPresentationFeedbackIface, "wp_presentation_feedback", 1,
+		nil,
+		[]msgSpec{
+			{"sync_output", "o", []*wlInterface{&wlOutputIface}},
+			{"presented", "uuuuuuu", []*wlInterface{nil, nil, nil, nil, nil, nil, nil}},
+			{"discarded", "", nil},
+		},
 	)
 }

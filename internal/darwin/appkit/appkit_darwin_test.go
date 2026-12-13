@@ -5,6 +5,7 @@ package appkit
 import (
 	"testing"
 
+	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 )
@@ -169,5 +170,36 @@ func TestWindowNonActivatingFlag(t *testing.T) {
 	}
 	if IsNonActivating(Window{}) {
 		t.Fatal("expected zero Window IsNonActivating to be false")
+	}
+}
+
+func TestRunLoopModesAreFoundationConstants(t *testing.T) {
+	if err := EnsureInitialized(); err != nil {
+		t.Fatal(err)
+	}
+	handle, err := purego.Dlopen(
+		"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+		purego.RTLD_NOW|purego.RTLD_GLOBAL,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lookup func(uintptr, string) *objc.ID
+	purego.RegisterLibFunc(&lookup, purego.RTLD_DEFAULT, "dlsym")
+	for _, tc := range []struct {
+		name   string
+		symbol string
+		got    objc.ID
+	}{
+		{"default", "kCFRunLoopDefaultMode", DefaultRunLoopMode()},
+		{"common", "kCFRunLoopCommonModes", CommonRunLoopModes()},
+	} {
+		sym := lookup(handle, tc.symbol)
+		if sym == nil {
+			t.Fatalf("%s not found", tc.symbol)
+		}
+		if want := *sym; tc.got != want {
+			t.Errorf("%s mode = %#x, want the %s object %#x", tc.name, tc.got, tc.symbol, want)
+		}
 	}
 }
