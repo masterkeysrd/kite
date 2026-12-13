@@ -903,7 +903,12 @@ func (b *Backend) renderLoop() {
 	for {
 		var req renderRequest
 		if len(pending) > 0 {
-			req, pending = pending[0], pending[1:]
+			req = pending[0]
+			pending[0] = renderRequest{}
+			pending = pending[1:]
+			if len(pending) == 0 {
+				pending = nil
+			}
 		} else {
 			var ok bool
 			req, ok = <-b.renderCh

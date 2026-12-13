@@ -7,10 +7,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -217,6 +219,44 @@ func TestBackend_InlineMode_And_InsertAbove(t *testing.T) {
 	output := buf.String()
 	if !strings.Contains(output, "Hi") || !strings.Contains(output, "!") {
 		t.Errorf("expected inserted content to be written to screen, got %q", output)
+	}
+}
+
+func TestBackendReleasesPendingRequests(t *testing.T) {
+	for _, count := range []int{1, 3} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			b := &Backend{
+				screen:   uv.NewTerminalScreen(io.Discard, nil),
+				renderCh: make(chan renderRequest, 1),
+				width:    80,
+				height:   24,
+			}
+			for range count {
+				b.InsertAbove(backend.NewBuffer(10, 1))
+			}
+			if len(b.pendingRequests) != count {
+				t.Fatal("pre-start requests not queued")
+			}
+			payloads := make([]weak.Pointer[backend.Buffer], count)
+			for i := range payloads {
+				payloads[i] = weak.Make(b.pendingRequests[i].insertAbove)
+			}
+			b.started.Store(true)
+			b.renderWG.Add(1)
+			go b.renderLoop()
+			defer b.stopRenderLoop()
+			barrier := make(chan struct{})
+			b.renderCh <- renderRequest{barrier: barrier}
+			<-barrier
+			for range 5 {
+				runtime.GC()
+			}
+			for i, ptr := range payloads {
+				if ptr.Value() != nil {
+					t.Errorf("payload %d retained after barrier", i)
+				}
+			}
+		})
 	}
 }
 
