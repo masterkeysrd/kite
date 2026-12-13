@@ -49,6 +49,21 @@ func asBase(n dom.Node) *BaseNode {
 	return nil
 }
 
+// AddEventListener binds a listener to the node's current document at invocation.
+func (b *BaseNode) AddEventListener(
+	typ event.EventType,
+	fn event.Listener,
+	opts ...event.Option,
+) event.Subscription {
+	return b.Target.AddEventListener(typ, func(e event.Event) {
+		if d, ok := b.ownerDocument.(*Document); ok && d != nil && d.Callbacks != nil {
+			d.Callbacks.InvokeListener(fn, e)
+			return
+		}
+		fn(e)
+	}, opts...)
+}
+
 func (b *BaseNode) MarkStyleChildDirty() {
 	if b.childNeedsStyle {
 		return

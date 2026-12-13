@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -37,15 +37,9 @@ func (w *fakeWindow) SetCursor(backend.Cursor) {}
 
 type plainWindow struct{ backend.Window }
 
-type idleLoop struct{}
-
-func (idleLoop) Wake() {}
-
-func (idleLoop) Stop() {}
-
 type popupRig struct {
 	host   *Host
-	parent *engine.Engine
+	parent *host.Window
 	reqs   []OpenRequest
 	main   []func()
 }
@@ -57,7 +51,7 @@ func newPopupRig(
 	window backend.Window,
 ) *popupRig {
 	t.Helper()
-	parent := engine.New(engine.Options{Width: 300, Height: 300, ScaleFactor: 1, Traits: traits})
+	parent := host.New(host.Options{Width: 300, Height: 300, ScaleFactor: 1, Traits: traits})
 	t.Cleanup(parent.Close)
 	parent.SetCaps(caps)
 	r := &popupRig{parent: parent}
@@ -66,9 +60,8 @@ func newPopupRig(
 		Window: window,
 		Traits: traits,
 		Main:   func(fn func()) { r.main = append(r.main, fn) },
-		Open: func(req OpenRequest) HostLoop {
+		Open: func(req OpenRequest) {
 			r.reqs = append(r.reqs, req)
-			return idleLoop{}
 		},
 	})
 	t.Cleanup(r.host.Cleanup)
@@ -131,7 +124,7 @@ func TestPopupShowsOnlyAfterItsFirstFrame(t *testing.T) {
 		{"window not created yet", func() {}, 0},
 		{"window ready and content mounted", func() {
 			req.Ready(win, nil)
-			req.Frame()
+			req.Engine.StepFrame()
 			r.drainMain()
 		}, 0},
 		{"a frame done that was not the mounted content", func() {
@@ -140,7 +133,8 @@ func TestPopupShowsOnlyAfterItsFirstFrame(t *testing.T) {
 		}, 0},
 		{"the mounted content is submitted, before it is drawn", func() {
 			frames++
-			req.Frame()
+			req.Engine.RequestFrame()
+			req.Engine.StepFrame()
 			r.drainMain()
 		}, 1},
 		{"its frame being drawn does not show it again", func() {
@@ -149,7 +143,8 @@ func TestPopupShowsOnlyAfterItsFirstFrame(t *testing.T) {
 		}, 1},
 		{"later frames do not show it again", func() {
 			frames++
-			req.Frame()
+			req.Engine.RequestFrame()
+			req.Engine.StepFrame()
 			req.Handle(&backend.RawFrameEvent{Done: 3})
 			r.drainMain()
 		}, 1},
@@ -171,7 +166,7 @@ func TestPopupExposeRequestsAFullRedraw(t *testing.T) {
 	}
 	req := r.reqs[0]
 	req.Ready(win, nil)
-	req.Frame()
+	req.Engine.StepFrame()
 	eng := r.host.levelAt(popupScreen, 0).eng
 	for _, tc := range []struct {
 		name          string
@@ -183,7 +178,7 @@ func TestPopupExposeRequestsAFullRedraw(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for eng.FrameRequested() {
-				req.Frame()
+				req.Engine.StepFrame()
 			}
 			req.Handle(tc.raw)
 			if got := eng.FrameRequested(); got != tc.wantRequested {
@@ -203,11 +198,11 @@ func TestPopupClosedBeforeItsFirstFrameNeverShows(t *testing.T) {
 	frames := uint64(0)
 	r.host.levelAt(popupScreen, 0).presented = func() uint64 { return frames }
 	req.Ready(win, nil)
-	req.Frame()
+	req.Engine.StepFrame()
 	r.host.CloseAll()
-	req.Frame()
+	req.Engine.StepFrame()
 	frames++
-	req.Frame()
+	req.Engine.StepFrame()
 	req.Handle(&backend.RawFrameEvent{Done: 1})
 	r.drainMain()
 	if len(win.shownAt) != 0 || win.hidden != 0 {
@@ -262,9 +257,9 @@ func TestPopupTransparencyIsDecidedFromTheWindowCaps(t *testing.T) {
 			}
 			req := r.reqs[0]
 			spy := &backdropSpy{}
-			engine.ConfigureBackdropHost(r.host.levelAt(popupScreen, 0).eng, spy)
+			host.ConfigureBackdropHost(r.host.levelAt(popupScreen, 0).eng, spy)
 			req.Ready(tc.window, nil)
-			req.Frame()
+			req.Engine.StepFrame()
 			if got := len(spy.calls); got != tc.wantBackdrop {
 				t.Errorf("backdrop requests = %d, want %d", got, tc.wantBackdrop)
 			}
@@ -342,7 +337,7 @@ func TestParentLoopNeverWaitsForAPopupLoop(t *testing.T) {
 	returnsPromptly(t, "open level", func() { r.host.Show(rigMenu(), 10, 20, shell.Options{}) })
 	req := r.reqs[0]
 	req.Ready(win, nil)
-	req.Frame()
+	req.Engine.StepFrame()
 	r.parent.StepFrame()
 	st := r.host.currentStack()
 	if st == nil {
@@ -385,7 +380,7 @@ func TestShadowLevelRootStaysTransparent(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			eng := engine.New(engine.Options{Width: 100, Height: 100, ScaleFactor: 1})
+			eng := host.New(host.Options{Width: 100, Height: 100, ScaleFactor: 1})
 			defer eng.Close()
 			lvl := &popupLevel{eng: eng, shadow: tc.shadow}
 			if got, want := popupRootBackground(lvl), tc.want(lvl); got != want {
@@ -398,30 +393,30 @@ func TestShadowLevelRootStaysTransparent(t *testing.T) {
 func TestPopupRootBackground(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts engine.Options
+		opts host.Options
 		want func(lvl *popupLevel) style.Color
 	}{
 		{
 			"opaque popup paints the palette color on its root",
-			engine.Options{},
+			host.Options{},
 			func(lvl *popupLevel) style.Color {
 				return shell.PaletteFor(lvl.eng.Traits(), lvl.eng.Theme(), false).PopupBg
 			},
 		},
 		{
 			"see-through popup leaves its root transparent",
-			engine.Options{Backdrop: theme.BackdropTransparent, BackdropActive: true},
+			host.Options{Backdrop: theme.BackdropTransparent, BackdropActive: true},
 			func(*popupLevel) style.Color { return style.Transparent },
 		},
 		{
 			"material popup leaves its root transparent",
-			engine.Options{Backdrop: theme.BackdropPanel, BackdropActive: true},
+			host.Options{Backdrop: theme.BackdropPanel, BackdropActive: true},
 			func(*popupLevel) style.Color { return style.Transparent },
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.opts.Width, tc.opts.Height, tc.opts.ScaleFactor = 100, 100, 1
-			eng := engine.New(tc.opts)
+			eng := host.New(tc.opts)
 			defer eng.Close()
 			lvl := &popupLevel{eng: eng}
 			if got, want := popupRootBackground(lvl), tc.want(lvl); got != want {
@@ -453,7 +448,7 @@ func TestMaterialBackdropIgnoresPlainTransparency(t *testing.T) {
 		{"panel is a material", theme.BackdropPanel, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			eng := engine.New(engine.Options{
+			eng := host.New(host.Options{
 				Width: 100, Height: 100, ScaleFactor: 1,
 				Backdrop: tc.b, BackdropActive: true,
 			})

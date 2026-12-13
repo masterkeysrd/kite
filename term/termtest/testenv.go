@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
@@ -66,8 +67,7 @@ func (e *Environment) DispatchKey(target event.EventTarget, k key.Key) {
 		path[i], path[j] = path[j], path[i]
 	}
 
-	d := event.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.DispatcherFor(e.Document()).Dispatch(ev, path)
 }
 
 // Option configures an Environment created with New.

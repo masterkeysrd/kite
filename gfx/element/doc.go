@@ -1,6 +1,7 @@
 // Package element builds GFX widget trees from DOM elements. Keep a widget
 // reference to update it directly: an event handler can change a field without
-// rebuilding the view that contains it.
+// rebuilding the view that contains it. Widget listeners run in the callback
+// scope of the owning document.
 //
 // For example, this button clears a text field when activated:
 //

@@ -1,6 +1,6 @@
 ---
 title: Overview & Pipeline
-description: Layered architecture, the seven-stage frame loop, and how Terminal and GFX share one core engine.
+description: The shared document event loop and rendering pipeline for Terminal and GFX.
 ---
 
 Kite is a browser-inspired, in-memory UI framework for Go that shares one logical DOM, layout engine, event system, and reactive component model across multiple rendering **ports**. Today Kite ships a terminal port (`term`) and a GPU-accelerated graphics port (`gfx`), with web view and native ports planned (see [Choose a platform](../platforms/index.md)).
@@ -18,16 +18,40 @@ Kite is organized into five layers where dependencies flow downward: shared laye
 - **4. Shared Engine (`internal/*`):** Implements the `core/*` contracts with a unit-agnostic frame loop (`internal/engine`), logical DOM implementation (`internal/dom`), 4-layer style cascade (`internal/styler`), and LayoutNG algorithms (`internal/layout`, `internal/text`).
 - **5. Port Output:** Translates finished layout fragments into each target's native medium — a cell `FrameBuffer` and `term/backend/{uv,wasm,mock}` on Terminal, or an ordered `backend.Surface` frame, OS-native glyph rasterizers, and `Metal`/`Vulkan`/`Direct3D 11`/`WebGL2` drivers on GFX.
 
-## The Seven-Stage Frame Pipeline
+## The document event loop
 
-Every Kite application runs through a central **Engine** (`term.Engine` or `gfx.Engine`) built on the shared frame loop in `internal/engine`. Rather than repainting cells or pixels immediately when a property mutates, Kite marks fine-grained dirty flags and batches work into one predictable seven-stage pass per frame.
+`host.Terminal` and `host.Window` each own an `internal/engine.Loop` and a rendering pipeline.
+Each native window, including each popup, runs its own loop. The app thread pumps OS events
+and executes scheduled native calls. Offscreen windows can also step the loop explicitly.
 
-![Kite seven-stage rendering pipeline](../assets/architecture/pipeline.svg)
+`Post` queues raw input and `PostMacro` queues work from any goroutine. Neither waits for
+execution. Buffered terminal input enters the same inbox in bounded batches. A turn takes
+one discrete input in FIFO order, or one timer or message if no input is waiting. Each task
+ends with a microtask checkpoint.
 
-The active host decides when a frame begins. On Terminal, a TTY backend wakes `term.Engine` on input, resize, or scheduled timers; on GFX, each window's host goroutine drains its event inbox and steps the engine's frames (at most one frame in flight, paced by the GPU goroutine's frame-done event) while the app's main thread only pumps the OS, so a stalled OS modal loop never stops a window from laying out and drawing, while engines from `gfx/offscreen` step frames explicitly on demand. Once awake, the engine runs seven stages in strict order:
+**Author code** means any callback the loop invokes, including Kite's own element listeners.
+Each listener, timer, posted task, animation frame callback and microtask enters a callback
+scope. When the outermost callback returns, the loop performs a checkpoint. Checkpoints do
+not nest: the active checkpoint drains the queue, including newly queued microtasks, to
+exhaustion.
 
-1. **Input & Coalesce:** Raw host events queued between frames are drained and coalesced just before dispatch (ADR-015). Intermediate pointer moves collapse into the latest position and rapid scroll wheel deltas sum together before the port's `Synthesizer` converts them into semantic DOM events and dispatches them through the tree.
-2. **Task Drain:** The engine coordinates with `core/scheduler` to drain main-thread queues: budget-capped macrotasks, all pending microtasks (such as resolved `core/promise` callbacks), and a single per-frame snapshot of `RequestAnimationFrame` callbacks sharing one host timestamp. Dirty `kitex` components reconcile here. `UseLayoutEffect` runs synchronously right after reconciliation (before Sync), whereas `UseEffect` is deferred via `PostMacro` to flush at the start of the next frame's Task Drain (ADR-026).
+For native input, microtasks run between listeners, even on the same target. A direct
+`DispatchEvent` outside a callback, including a call from a test, behaves the same way.
+A `DispatchEvent` inside a listener or posted task runs its listeners without intervening
+checkpoints. Their microtasks run after the outer callback returns. The loop owns this rule;
+`event.NewDispatcher()` only routes events.
+
+`Loop.frameDue` checks for work, visibility and the frame period. Native windows allow only
+one frame in flight. Tasks keep running while rendering is deferred.
+
+## Update the rendering
+
+1. **Continuous input:** Deliver the latest motion and summed wheel deltas for each compatible
+   stream. `Loop.Coalesced()` exposes the original samples in arrival order during dispatch.
+2. **Document updates:** Apply the latest resize and scale, deliver queued scroll events,
+   account for media changes and advance animations. Run a snapshot of `RequestAnimationFrame`
+   callbacks with one timestamp. Requests from those callbacks belong to a later frame.
+   `Pipeline.Render` runs the following stages:
 3. **Sync:** The engine walks dirty subtrees of the logical DOM — including closed UA shadow internals — and projects structural insertions and removals into the detached render tree, creating or removing render objects and propagating dirty flags.
 4. **Style:** `internal/styler` walks dirty render objects and resolves sparse `Optional[T]` declarations, inheritance, and active pseudo-states into flat `style.Computed` structs.
 5. **Layout:** Dirty subtrees run unit-agnostic LayoutNG formatting contexts in `internal/layout`, emitting a fresh tree of immutable `layout.Fragment` nodes while clean subtrees reuse cached fragments.

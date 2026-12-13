@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 var sharedSurfaceFields = []string{
@@ -385,7 +385,7 @@ func TestPanelConfigStaysFrameless(t *testing.T) {
 }
 
 func TestEngineSetTitleBarStyleNoEngine(t *testing.T) {
-	if engine.SetTitleBarStyle(nil, uint8(backend.TitleBarCustom), nil) {
+	if host.SetTitleBarStyle(nil, uint8(backend.TitleBarCustom), nil) {
 		t.Error("engine.SetTitleBarStyle(nil, ...) = true, want false")
 	}
 }

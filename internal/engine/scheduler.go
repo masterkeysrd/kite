@@ -5,23 +5,24 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/scheduler"
 
 	kitelog "github.com/masterkeysrd/kite/core/log"
-	"github.com/masterkeysrd/kite/internal/engine/frameloop"
 )
 
-var _ frameloop.Scheduler = (*Scheduler)(nil)
+var _ TaskQueue = (*Scheduler)(nil)
 
-// Scheduler runs background jobs and drains foreground queues during a frame.
+// Scheduler runs background jobs and queues foreground work for the document loop.
 type Scheduler struct {
 	taskMu     sync.Mutex
 	macroQueue []func()
 	macroHead  int
 	microQueue []func()
-	microHead  int
+	microBatch []func()
+	microHead  atomic.Int64
 
 	workerCtx    context.Context
 	workerCancel context.CancelFunc
@@ -153,48 +154,62 @@ func (s *Scheduler) QueueMacrotask(task func()) {
 	}
 }
 
-func (s *Scheduler) DrainMicrotasks() {
+func (s *Scheduler) drainMicrotasks(loop taskInvoker) {
+	depth := loop.callbackDepth()
+	defer func() { *depth = 0 }()
 	for {
 		s.taskMu.Lock()
-		if s.microHead >= len(s.microQueue) {
-			if len(s.microQueue) > 0 {
-				s.microQueue = s.microQueue[:0]
-				s.microHead = 0
+		start := int(s.microHead.Load())
+		if start == len(s.microBatch) {
+			if len(s.microQueue) == 0 {
+				s.taskMu.Unlock()
+				return
 			}
-			s.taskMu.Unlock()
-			break
+			s.microBatch, s.microQueue = s.microQueue, s.microBatch[:0]
+			start = 0
+			s.microHead.Store(0)
 		}
-		task := s.microQueue[s.microHead]
-		s.microQueue[s.microHead] = nil // Avoid memory leak by clearing reference
-		s.microHead++
-		if s.microHead == len(s.microQueue) {
-			s.microQueue = s.microQueue[:0]
-			s.microHead = 0
-		}
+		batch := s.microBatch
 		s.taskMu.Unlock()
 
-		task()
+		for i := start; i < len(batch); i++ {
+			task := batch[i]
+			batch[i] = nil
+			s.microHead.Store(int64(i + 1))
+			*depth++
+			task()
+			*depth--
+		}
 	}
 }
 
-func (s *Scheduler) DrainMacrotasks(budget int) {
+func (s *Scheduler) drainMacrotasks(budget int, loop taskInvoker) {
+	depth := loop.callbackDepth()
+	base := *depth
+	defer func() {
+		if *depth != base {
+			*depth = base
+			loop.Checkpoint()
+		}
+	}()
 	var deadline time.Time
 	if s.macroTaskDuration > 0 {
 		deadline = s.clock.Now().Add(s.macroTaskDuration)
 	}
-	drained := 0
-	for {
+	for drained := 0; ; drained++ {
 		s.taskMu.Lock()
-		if s.macroHead >= len(s.macroQueue) || drained >= budget || (drained > 0 && !deadline.IsZero() && s.clock.Now().After(deadline)) {
-			if s.macroHead >= len(s.macroQueue) && len(s.macroQueue) > 0 {
-				s.macroQueue = s.macroQueue[:0]
-				s.macroHead = 0
-			}
+		if drained != 0 && base == 0 && s.microPending() {
 			s.taskMu.Unlock()
-			break
+			loop.Checkpoint()
+			s.taskMu.Lock()
+		}
+		if len(s.macroQueue) == 0 || drained >= budget ||
+			(drained > 0 && !deadline.IsZero() && s.clock.Now().After(deadline)) {
+			s.taskMu.Unlock()
+			return
 		}
 		task := s.macroQueue[s.macroHead]
-		s.macroQueue[s.macroHead] = nil // Avoid memory leak by clearing reference
+		s.macroQueue[s.macroHead] = nil
 		s.macroHead++
 		if s.macroHead == len(s.macroQueue) {
 			s.macroQueue = s.macroQueue[:0]
@@ -202,16 +217,20 @@ func (s *Scheduler) DrainMacrotasks(budget int) {
 		}
 		s.taskMu.Unlock()
 
+		*depth++
 		task()
-		drained++
-		s.DrainMicrotasks()
+		*depth--
 	}
 }
 
 func (s *Scheduler) HasPendingTasks() bool {
 	s.taskMu.Lock()
 	defer s.taskMu.Unlock()
-	return s.microHead < len(s.microQueue) || s.macroHead < len(s.macroQueue)
+	return s.microPending() || s.macroHead < len(s.macroQueue)
+}
+
+func (s *Scheduler) microPending() bool {
+	return len(s.microQueue) != 0 || int(s.microHead.Load()) < len(s.microBatch)
 }
 
 func (s *Scheduler) Stop(timeout time.Duration) {

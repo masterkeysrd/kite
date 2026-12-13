@@ -10,13 +10,13 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 )
 
 // Engine handles input, lays out the document, and presents frames to its
 // window.
-type Engine = engine.Engine
+type Engine = host.Window
 
 // Document is the root of the engine's DOM tree.
 type Document = dom.Document

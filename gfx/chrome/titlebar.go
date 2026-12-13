@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -128,11 +128,11 @@ func (t *TitleBar) Attach() {
 		Traits:  eng.Traits(),
 	}
 	t.subs = []event.Subscription{
-		doc.AddEventListener(engine.EventWindowStateChange, func(event.Event) { t.sync() }),
+		doc.AddEventListener(host.EventWindowStateChange, func(event.Event) { t.sync() }),
 		doc.AddEventListener(event.EventMouseDown, t.pressEdge, event.Capture()),
 		t.host.AddEventListener(event.EventMouseDown, t.pressBar),
 	}
-	t.release = engine.RegisterTitleBarSlot(eng, t.opts.Controls != nil)
+	t.release = host.RegisterTitleBarSlot(eng, t.opts.Controls != nil)
 	t.sync()
 }
 
@@ -151,14 +151,14 @@ func (t *TitleBar) Detach() {
 	t.host.SetHidden(true)
 }
 
-func (t *TitleBar) engine() *engine.Engine { return engineOfDoc(t.win.Document()) }
+func (t *TitleBar) engine() *host.Window { return engineOfDoc(t.win.Document()) }
 
 func (t *TitleBar) sync() {
 	eng := t.engine()
 	if eng == nil || !t.attached {
 		return
 	}
-	st := engine.ReadWindowControls(eng)
+	st := host.ReadWindowControls(eng)
 	if st.TitleBarArea == backend.TitleBarAreaNative {
 		t.clear()
 		t.host.SetHidden(true)
@@ -200,10 +200,10 @@ func (t *TitleBar) sync() {
 
 // announceFace tells the slots inside the bar that it is now part of the
 // document, so an [AutoForm] app menu re-reads whether it sits in a titlebar.
-func (t *TitleBar) announceFace(eng *engine.Engine) {
+func (t *TitleBar) announceFace(eng *host.Window) {
 	doc := t.win.Document()
 	eng.PostMacro(func() {
-		engine.DeliverToDocument(eng, event.NewBaseEvent(engine.EventAppMenuChange, doc, false))
+		host.DeliverToDocument(eng, event.NewBaseEvent(host.EventAppMenuChange, doc, false))
 	})
 }
 
@@ -249,7 +249,7 @@ func (t *TitleBar) clear() {
 	}
 	t.publishQueued = false
 	if eng := t.engine(); eng != nil {
-		engine.SetControlRegions(eng, nil)
+		host.SetControlRegions(eng, nil)
 	}
 }
 
@@ -298,11 +298,11 @@ func (t *TitleBar) pressEdge(ev event.Event) {
 	if !ok || eng == nil || me.Button != event.ButtonLeft {
 		return
 	}
-	st := engine.ReadWindowControls(eng)
+	st := host.ReadWindowControls(eng)
 	if st.TitleBarArea != backend.TitleBarAreaNone || st.Maximized {
 		return
 	}
-	w, h, _ := engine.ViewportSize(eng)
+	w, h, _ := host.ViewportSize(eng)
 	edge := shell.ResizeEdgeAt(me.Screen.X, me.Screen.Y, w, h, resizeBorder)
 	if edge == backend.ResizeEdgeNone {
 		return
@@ -322,7 +322,7 @@ func (t *TitleBar) queuePublish() {
 		t.publishQueued = false
 		t.cancelFrame = nil
 		if t.attached {
-			engine.SetControlRegions(eng, t.regions.hitRegions())
+			host.SetControlRegions(eng, t.regions.hitRegions())
 		}
 	})
 }
@@ -331,16 +331,16 @@ func (t *TitleBar) queuePublish() {
 // minimize, maximize and close buttons go through the window's controller so
 // they share the handle's capability checks and close handling.
 type windowActions struct {
-	eng *engine.Engine
+	eng *host.Window
 	win WindowController
 }
 
 var _ shell.WindowActions = windowActions{}
 
-func (a windowActions) StartDrag() { engine.StartWindowDrag(a.eng) }
+func (a windowActions) StartDrag() { host.StartWindowDrag(a.eng) }
 
 func (a windowActions) StartResize(edge backend.ResizeEdge) {
-	engine.StartWindowResize(a.eng, uint8(edge))
+	host.StartWindowResize(a.eng, uint8(edge))
 }
 
 func (a windowActions) Minimize() {
@@ -362,5 +362,5 @@ func (a windowActions) Close() {
 }
 
 func (a windowActions) ShowWindowMenu(x, y float32) bool {
-	return engine.ShowWindowMenuAt(a.eng, x, y)
+	return host.ShowWindowMenuAt(a.eng, x, y)
 }

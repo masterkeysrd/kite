@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/blend"
-	shared "github.com/masterkeysrd/kite/internal/engine"
+	"github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	port "github.com/masterkeysrd/kite/internal/term"
@@ -50,8 +50,8 @@ type PaintEngine struct {
 
 	// HoveredScrollbar and ActiveScrollbar identify the scrollbar part currently
 	// under the pointer or being dragged so its thumb renders hover/active tints.
-	HoveredScrollbar shared.ScrollbarTarget
-	ActiveScrollbar  shared.ScrollbarTarget
+	HoveredScrollbar engine.ScrollbarTarget
+	ActiveScrollbar  engine.ScrollbarTarget
 
 	// Now is the current frame timestamp used by paint-driven declarative
 	// style animations. When zero, time.Now() is used.
@@ -797,13 +797,13 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 	}
 	bg := color.Transparent
 
-	resolveThumbStyle := func(axis shared.ScrollbarAxis) (color.Color, backend.CellStyle) {
+	resolveThumbStyle := func(axis engine.ScrollbarAxis) (color.Color, backend.CellStyle) {
 		isActive := p.ActiveScrollbar.Object == frag.Node &&
 			p.ActiveScrollbar.Axis == axis &&
-			p.ActiveScrollbar.Part == shared.ScrollbarPartThumb
+			p.ActiveScrollbar.Part == engine.ScrollbarPartThumb
 		isHovered := p.HoveredScrollbar.Object == frag.Node &&
 			p.HoveredScrollbar.Axis == axis &&
-			p.HoveredScrollbar.Part == shared.ScrollbarPartThumb
+			p.HoveredScrollbar.Part == engine.ScrollbarPartThumb
 
 		if isActive {
 			if c, ok := sb.ThumbActiveColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
@@ -849,7 +849,7 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 		}
 
 		thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbVertical))
-		thumbFG, thumbAttrs := resolveThumbStyle(shared.ScrollbarAxisY)
+		thumbFG, thumbAttrs := resolveThumbStyle(engine.ScrollbarAxisY)
 		for i := range bars.Y.ThumbLength {
 			p.setCellMode(trackX, bars.Y.Thumb.Origin.Y+i, Cell{
 				Cell: backend.Cell{
@@ -880,7 +880,7 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 		}
 
 		thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbHorizontal))
-		thumbFG, thumbAttrs := resolveThumbStyle(shared.ScrollbarAxisX)
+		thumbFG, thumbAttrs := resolveThumbStyle(engine.ScrollbarAxisX)
 		for i := range bars.X.ThumbLength {
 			p.setCellMode(bars.X.Thumb.Origin.X+i, trackY, Cell{
 				Cell: backend.Cell{

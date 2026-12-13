@@ -1,4 +1,4 @@
-// Package focus implements focus management for Kite.
+// Package focus manages focus on the owning document's event loop.
 //
 // focus.Manager owns the current focus node, the Reason (programmatic,
 // pointer, keyboard, restore), and a Scope stack. IsFocusVisible returns true

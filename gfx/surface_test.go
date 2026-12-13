@@ -17,7 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -40,7 +40,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	go func() { done1 <- appNoHost.Run(context.Background()) }()
 	<-pAppNoHost.ready
 
-	if winNoHost.State().AppMenu == gfx.PresentNative || engine.AppMenuHosted(winNoHost.Engine()) {
+	if winNoHost.State().AppMenu == gfx.PresentNative || host.AppMenuHosted(winNoHost.Engine()) {
 		t.Fatal("expected AppMenuHosted() == false when HasAppMenuHost() == false")
 	}
 	mw1 := pAppNoHost.windows[0]
@@ -73,7 +73,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	go func() { done2 <- appHost.Run(context.Background()) }()
 	<-pAppHost.ready
 
-	if winHost.State().AppMenu != gfx.PresentNative || !engine.AppMenuHosted(winHost.Engine()) {
+	if winHost.State().AppMenu != gfx.PresentNative || !host.AppMenuHosted(winHost.Engine()) {
 		t.Fatal("expected AppMenuHosted() == true when HasAppMenuHost() == true")
 	}
 	mw2 := pAppHost.windows[0]
@@ -132,7 +132,7 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 		defer mw.mu.Unlock()
 		return mw.appMenu.IsEmpty()
 	}, "OS AppMenu target cleared under Managed")
-	if onLoop(t, pApp, func() bool { return engine.AppMenuHosted(win.Engine()) }) {
+	if onLoop(t, pApp, func() bool { return host.AppMenuHosted(win.Engine()) }) {
 		t.Fatal("expected engine AppMenuHosted() == false under Managed")
 	}
 	pApp.post(func() {
@@ -205,7 +205,7 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 	mw.mu.Lock()
 	_, osHasMenu := mw.appMenu.FindByID("reload")
 	mw.mu.Unlock()
-	if !osHasMenu || !onLoop(t, pApp, func() bool { return engine.AppMenuHosted(win.Engine()) }) {
+	if !osHasMenu || !onLoop(t, pApp, func() bool { return host.AppMenuHosted(win.Engine()) }) {
 		t.Fatal("mounting AppMenu slots changed OS menu hosting")
 	}
 	if hasElement(t, pApp, win, "kite-menubutton") || hasElement(t, pApp, win, "kite-menubar") {

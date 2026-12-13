@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 type countingGPUDriver struct {
@@ -38,7 +38,7 @@ func (r *recordingFrameSync) SyncFrame(presented bool) {
 func TestGFXEnginePresentCountDistinguishesNonPresentingFrames(t *testing.T) {
 	drv := &countingGPUDriver{}
 
-	eng := engine.New(engine.Options{
+	eng := host.New(host.Options{
 		Width:       200,
 		Height:      120,
 		ScaleFactor: 1,
@@ -52,9 +52,9 @@ func TestGFXEnginePresentCountDistinguishesNonPresentingFrames(t *testing.T) {
 	var sync recordingFrameSync
 
 	stepAndSync := func() {
-		before := engine.PresentCount(eng)
+		before := host.PresentCount(eng)
 		eng.StepFrame()
-		sync.SyncFrame(engine.PresentCount(eng) != before)
+		sync.SyncFrame(host.PresentCount(eng) != before)
 	}
 
 	// First frame renders and presents the initial tree.

@@ -1,4 +1,10 @@
-// Package engine runs a document's rendering pipeline. Sync projects the DOM
+// Package engine runs the document loop and rendering pipeline for both ports.
+// Loop runs one task per turn. Its outermost callback returns to a guarded
+// microtask checkpoint. A due frame delivers continuous input from reusable
+// sample buffers and runs resize and scroll notifications, advances animations and
+// runs a snapshot of animation callbacks before rendering.
+//
+// Sync projects the DOM
 // into a render tree, Style resolves computed styles, and Layout builds fragments.
 // Paint records the fragments into a port surface and Commit submits it. If the
 // target has no surface available, the frame stays pending for the next turn.

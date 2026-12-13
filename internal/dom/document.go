@@ -25,6 +25,23 @@ type OverlayRecord struct {
 	order  int
 }
 
+// ScrollSteps queues scroll notifications for a rendering update.
+type ScrollSteps interface {
+	QueueScroll(func())
+}
+
+type callbackScope interface {
+	InvokeListener(event.Listener, event.Event)
+}
+
+// DispatcherFor returns the owning dispatcher or a standalone dispatcher.
+func DispatcherFor(doc dom.Document) *event.Dispatcher {
+	if d, ok := doc.(*Document); ok && d != nil && d.Dispatcher != nil {
+		return d.Dispatcher
+	}
+	return event.NewDispatcher()
+}
+
 // Document is the concrete, exported implementation of Document.
 type Document struct {
 	BaseNode
@@ -36,6 +53,13 @@ type Document struct {
 	focusHandle FocusHandle
 	host        any
 	defaultView dom.View
+
+	// ScrollSteps queues notifications for the document's next rendering update.
+	ScrollSteps ScrollSteps
+	// Callbacks invokes listeners in the owning document's callback scope.
+	Callbacks callbackScope
+	// Dispatcher routes events along paths in this document.
+	Dispatcher *event.Dispatcher
 
 	selection *Selection
 
@@ -991,7 +1015,7 @@ func (d *Document) handlePaste(ev event.Event) {
 				// This ensures that listeners get the data they were expecting.
 				newEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 				newEv.SetText(text)
-				d.DispatchToTarget(newEv)
+				DispatcherFor(d).Dispatch(newEv, []event.EventTarget{d})
 			}
 		}, func(err error) {
 			// Ignore errors for now.

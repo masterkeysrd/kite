@@ -1,0 +1,443 @@
+package engine
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/trace"
+)
+
+type delegatedPort struct {
+	dirty  bool
+	events []string
+}
+
+var _ FrameRunner = (*delegatedPort)(nil)
+
+func (p *delegatedPort) NeedsFrame() bool { return p.dirty }
+
+func (p *delegatedPort) Render(*trace.Tracer) error {
+	p.events = append(p.events, "commit")
+	p.dirty = false
+	return nil
+}
+
+type taskQueue struct{ macro, micro func() }
+
+var _ TaskQueue = (*taskQueue)(nil)
+
+func (q *taskQueue) QueueMacrotask(fn func()) { q.macro = fn }
+func (q *taskQueue) HasPendingTasks() bool    { return q.macro != nil || q.micro != nil }
+
+func (q *taskQueue) drainMacrotasks(_ int, loop taskInvoker) {
+	if q.macro != nil {
+		fn := q.macro
+		q.macro = nil
+		loop.Invoke(fn)
+	}
+}
+
+func (q *taskQueue) drainMicrotasks(loop taskInvoker) {
+	for q.micro != nil {
+		fn := q.micro
+		q.micro = nil
+		loop.Invoke(fn)
+	}
+}
+
+type frameClock struct{ now time.Time }
+
+func (c frameClock) Now() time.Time { return c.now }
+
+func TestLoopPostMacroBeforeRun(t *testing.T) {
+	for _, count := range []int{1, 1000} {
+		done := make(chan struct{})
+		var got []int
+		loop := Loop[int]{
+			Inbox: NewInbox(func(int) InputKey { return InputKey{} }),
+			Done:  done, Runner: &delegatedPort{}, Scheduler: &Scheduler{},
+			Requested: func() bool { return false },
+			Dispatch:  func(i int) { got = append(got, i) },
+		}
+		for i := range count {
+			loop.PostMacro(func() { got = append(got, count+i) })
+			loop.Post(i)
+		}
+		loop.PostMacro(func() { close(done) })
+		if err := loop.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2*count {
+			t.Fatalf("got %d tasks, want %d", len(got), 2*count)
+		}
+		for i, v := range got {
+			if v != i {
+				t.Fatalf("task %d = %d", i, v)
+			}
+		}
+	}
+}
+
+func TestLoopBufferedInput(t *testing.T) {
+	for _, count := range []int{1, 3, 500} {
+		input := make(chan int, 2*count)
+		for i := range count {
+			input <- i
+			input <- -i - 1
+		}
+		close(input)
+		var discrete, samples []int
+		loop := Loop[int]{
+			Inbox: NewInbox(func(raw int) InputKey {
+				if raw < 0 {
+					return InputKey{Kind: Motion}
+				}
+				return InputKey{}
+			}),
+			Input: input, Scheduler: &Scheduler{}, Runner: &delegatedPort{},
+			Requested: func() bool { return false },
+		}
+		loop.Dispatch = func(raw int) {
+			if raw < 0 {
+				samples = append(samples, loop.Coalesced()...)
+			} else {
+				discrete = append(discrete, raw)
+			}
+		}
+		if err := loop.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if len(discrete) != count || len(samples) != count {
+			t.Fatalf("got %d discrete and %d samples, want %d each", len(discrete), len(samples), count)
+		}
+		for i := range count {
+			if discrete[i] != i || samples[i] != -i-1 {
+				t.Fatalf("index %d: discrete %d, sample %d", i, discrete[i], samples[i])
+			}
+		}
+	}
+}
+
+func TestLoopTurnOrder(t *testing.T) {
+	for _, kind := range []string{"motion", "resize"} {
+		t.Run(kind, func(t *testing.T) {
+			port := &delegatedPort{}
+			queue := &Scheduler{}
+			record := func(s string) { port.events = append(port.events, s) }
+			loop := Loop[string]{
+				Inbox: NewInbox(func(raw string) InputKey {
+					switch raw {
+					case "motion":
+						return InputKey{Kind: Motion}
+					case "resize":
+						return InputKey{Kind: Resize}
+					}
+					return InputKey{}
+				}),
+				Scheduler: queue, Runner: port, Clock: frameClock{},
+				Requested: func() bool { return false },
+				Dispatch: func(raw string) {
+					record(raw)
+					if raw == "key" {
+						queue.QueueMicrotask(func() { record("micro") })
+					}
+				},
+				Advance:    func() { record("advance") },
+				AfterFrame: func() { record("after") },
+			}
+			loop.PostMacro(func() { record("macro") })
+			loop.Post(kind)
+			loop.Post("key")
+			loop.Post(kind)
+			loop.QueueScroll(func() { record("scroll") })
+			loop.RequestAnimationFrame(func(time.Time) {
+				record("raf")
+				loop.RequestAnimationFrame(func(time.Time) { record("next") })
+			})
+			for i, want := range [][]string{
+				{"key", "micro", kind, "scroll", "advance", "raf", "commit", "after"},
+				{"macro", "advance", "next", "commit", "after"},
+				nil,
+			} {
+				port.events = nil
+				if _, err := loop.turn(); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(port.events, want) {
+					t.Fatalf("turn %d: got %v, want %v", i, port.events, want)
+				}
+			}
+		})
+	}
+}
+
+func TestLoopMicrotaskSnapshotOrder(t *testing.T) {
+	for _, count := range []int{1, 16, 1000} {
+		queue := &Scheduler{}
+		loop := Loop[int]{Scheduler: queue}
+		var got []int
+		queue.QueueMacrotask(func() {
+			for i := range count {
+				queue.QueueMicrotask(func() {
+					got = append(got, i)
+					queue.QueueMicrotask(func() { got = append(got, count+i) })
+				})
+			}
+		})
+		queue.QueueMacrotask(func() { got = append(got, 2*count) })
+		queue.drainMacrotasks(2, &loop)
+		if len(got) != 2*count+1 || queue.HasPendingTasks() {
+			t.Fatalf("got %d callbacks, pending %v", len(got), queue.HasPendingTasks())
+		}
+		for i, v := range got {
+			if i != v {
+				t.Fatalf("callback %d: got %d", i, v)
+			}
+		}
+	}
+}
+
+func TestLoopCheckpointReentry(t *testing.T) {
+	for _, count := range []int{1, 3} {
+		queue := &Scheduler{}
+		loop := &Loop[any]{Scheduler: queue}
+		var got []string
+		queue.QueueMicrotask(func() {
+			if loop.depth != 1 || !loop.checking {
+				t.Errorf("microtask depth %d, checking %v", loop.depth, loop.checking)
+			}
+			got = append(got, "start")
+			queue.QueueMicrotask(func() { got = append(got, "queued") })
+			for range count {
+				loop.Checkpoint()
+			}
+			got = append(got, "end")
+		})
+		loop.Checkpoint()
+		want := []string{"start", "end", "queued"}
+		if !slices.Equal(got, want) || loop.depth != 0 || loop.checking {
+			t.Fatalf("got %v, depth %d, checking %v", got, loop.depth, loop.checking)
+		}
+	}
+}
+
+func TestLoopListenerCheckpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		first int
+	}{
+		{"same target", 1},
+		{"parent capture then target", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			queue := &Scheduler{}
+			loop := &Loop[any]{Scheduler: queue}
+			doc := internaldom.NewDocument()
+			doc.Callbacks = loop
+			d := event.NewDispatcher()
+			parent := internaldom.NewElement(doc, "parent", nil)
+			target := internaldom.NewElement(doc, "target", nil)
+			parent.AppendChild(target)
+			path := []event.EventTarget{parent, target}
+			var got []string
+			first := func(event.Event) {
+				got = append(got, "first")
+				queue.QueueMicrotask(func() {
+					got = append(got, "micro")
+					queue.QueueMicrotask(func() { got = append(got, "nested") })
+				})
+			}
+			path[tc.first].AddEventListener(event.EventClick, first, event.Capture())
+			path[1].AddEventListener(event.EventClick, func(event.Event) {
+				got = append(got, "second")
+			})
+			loop.Inbox = NewInbox(func(any) InputKey { return InputKey{} })
+			loop.Dispatch = func(any) {
+				d.Dispatch(event.NewBaseEvent(event.EventClick, path[1], true), path)
+			}
+			loop.Post(event.EventClick)
+			loop.task()
+			want := []string{"first", "micro", "nested", "second"}
+			if !slices.Equal(got, want) {
+				t.Fatalf("order = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestFrameLoopDrivesDelegatedPort(t *testing.T) {
+	port := &delegatedPort{}
+	queue := &taskQueue{}
+	clock := frameClock{now: time.Unix(10, 0)}
+	requested := false
+	loop := Loop[any]{
+		Runner:    port,
+		Scheduler: queue,
+		Clock:     clock,
+		Requested: func() bool { return requested },
+		AfterFrame: func() {
+			port.events = append(port.events, "after")
+			requested = false
+		},
+	}
+	queue.macro = func() {
+		port.events = append(port.events, "macro")
+		queue.micro = func() {
+			port.events = append(port.events, "micro")
+			port.dirty = true
+		}
+	}
+	checkFrame := func(want []string) {
+		t.Helper()
+		port.events = nil
+		if err := loop.Frame(nil); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(port.events, want) {
+			t.Fatalf("frame events = %v, want %v", port.events, want)
+		}
+	}
+	checkFrame([]string{"macro", "micro", "commit", "after"})
+	checkFrame(nil)
+	loop.RequestAnimationFrame(func(now time.Time) {
+		if now != clock.now {
+			t.Errorf("RAF time = %v, want %v", now, clock.now)
+		}
+		port.events = append(port.events, "raf")
+	})
+	checkFrame([]string{"raf", "commit", "after"})
+	requested = true
+	checkFrame([]string{"commit", "after"})
+	checkFrame(nil)
+}
+
+type benchRunner struct{ dirty bool }
+
+func (r *benchRunner) NeedsFrame() bool { return r.dirty }
+func (r *benchRunner) Render(*trace.Tracer) error {
+	r.dirty = false
+	return nil
+}
+
+type benchScheduler struct{}
+
+var _ TaskQueue = benchScheduler{}
+
+func (benchScheduler) QueueMacrotask(func()) {}
+func (benchScheduler) HasPendingTasks() bool { return false }
+
+func (benchScheduler) drainMacrotasks(int, taskInvoker) {}
+func (benchScheduler) drainMicrotasks(taskInvoker)      {}
+
+func BenchmarkLoopNativeDispatchThreeListeners(b *testing.B) {
+	doc := internaldom.NewDocument()
+	loop := &Loop[any]{Scheduler: &Scheduler{}}
+	doc.Callbacks = loop
+	parent := internaldom.NewElement(doc, "parent", nil)
+	target := internaldom.NewElement(doc, "target", nil)
+	parent.AppendChild(target)
+	path := []event.EventTarget{parent, target}
+	d := event.NewDispatcher()
+	calls := 0
+	listener := func(event.Event) { calls++ }
+	parent.AddEventListener(event.EventClick, listener, event.Capture())
+	target.AddEventListener(event.EventClick, listener)
+	parent.AddEventListener(event.EventClick, listener)
+	e := event.NewBaseEvent(event.EventClick, target, true)
+	d.Dispatch(e, path)
+	calls = 0
+	b.ReportAllocs()
+	for b.Loop() {
+		d.Dispatch(e, path)
+	}
+	if calls != 3*b.N {
+		b.Fatalf("got %d listener calls, want %d", calls, 3*b.N)
+	}
+}
+
+func BenchmarkFrameLoop_Idle(b *testing.B) {
+	loop := Loop[any]{
+		Runner:     &benchRunner{},
+		Scheduler:  benchScheduler{},
+		Clock:      frameClock{now: time.Unix(10, 0)},
+		Requested:  func() bool { return false },
+		AfterFrame: func() {},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = loop.Frame(nil)
+	}
+}
+
+func BenchmarkFrameLoop_DirtyCommit(b *testing.B) {
+	runner := &benchRunner{}
+	loop := Loop[any]{
+		Runner:     runner,
+		Scheduler:  benchScheduler{},
+		Clock:      frameClock{now: time.Unix(10, 0)},
+		Requested:  func() bool { return false },
+		AfterFrame: func() {},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		runner.dirty = true
+		_ = loop.Frame(nil)
+	}
+}
+
+func BenchmarkFrameLoop_RAF(b *testing.B) {
+	loop := Loop[any]{
+		Runner:     &benchRunner{},
+		Scheduler:  benchScheduler{},
+		Clock:      frameClock{now: time.Unix(10, 0)},
+		Requested:  func() bool { return false },
+		AfterFrame: func() {},
+	}
+	var ticks int
+	cb := func(time.Time) { ticks++ }
+	b.ReportAllocs()
+	for b.Loop() {
+		loop.RequestAnimationFrame(cb)
+		_ = loop.Frame(nil)
+	}
+	_ = ticks
+}
+
+func TestLoopAnimationCancellation(t *testing.T) {
+	for _, cancelled := range []int{0, 1} {
+		loop := Loop[any]{Clock: frameClock{}, Scheduler: &Scheduler{}}
+		var got []int
+		for i := range 2 {
+			cancel := loop.RequestAnimationFrame(func(time.Time) { got = append(got, i) })
+			if i == cancelled {
+				cancel()
+			}
+		}
+		if !loop.HasPendingRAF() {
+			t.Fatal("live callback was hidden by cancellation")
+		}
+		loop.runAnimationFrames(nil)
+		if !slices.Equal(got, []int{1 - cancelled}) || loop.HasPendingRAF() {
+			t.Fatalf("cancelled %d, got %v", cancelled, got)
+		}
+	}
+}
+
+func TestFrameLoopReleasesCancelledCallbacks(t *testing.T) {
+	var loop Loop[any]
+	cancel := loop.RequestAnimationFrame(func(time.Time) {})
+	cancelled := loop.rafCallbacks[0]
+	cancel()
+	if cancelled.fn.Load() != nil || cancelled.callback != nil {
+		t.Fatal("cancel retained the animation callback")
+	}
+	loop.RequestAnimationFrame(func(time.Time) {})
+	pending := loop.rafCallbacks[1]
+	loop.ClearRAF()
+	if pending.fn.Load() != nil || loop.HasPendingRAF() {
+		t.Fatal("clearing the queue retained a callback")
+	}
+}

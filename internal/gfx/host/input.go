@@ -1,0 +1,325 @@
+package host
+
+import (
+	"slices"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	input "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/focus"
+	_ "github.com/masterkeysrd/kite/internal/focus/spatial"
+)
+
+func (e *Window) IsFocused(n dom.Node) bool {
+	return e.focus.Current() == n || e.ForcedPseudo(n)&style.PseudoFocus != 0
+}
+
+func (e *Window) IsFocusVisible(n dom.Node) bool {
+	return (e.focus.Current() == n && e.focus.Reason() == focus.ReasonKeyboard) || e.ForcedPseudo(n)&style.PseudoFocusVisible != 0
+}
+
+func (e *Window) IsFocusWithin(n dom.Node) bool {
+	if e.ForcedPseudo(n)&style.PseudoFocusWithin != 0 {
+		return true
+	}
+	cur := e.focus.Current()
+	return cur != nil && (cur == n || n.Contains(cur))
+}
+
+func (e *Window) IsHovered(n dom.Node) bool {
+	if e.ForcedPseudo(n)&style.PseudoHover != 0 {
+		return true
+	}
+	return e.hover != nil && (e.hover == n || n.Contains(e.hover))
+}
+
+// HoveredCursor returns the pointer shape for the element under the pointer.
+func (e *Window) HoveredCursor() backend.Cursor {
+	if e.scrollbars.IsActive() {
+		return backend.CursorDefault
+	}
+	if e.hover != nil {
+		if c := e.view.GetComputedStyle(e.hover); c != nil {
+			return cursorOf(c.Cursor)
+		}
+	}
+	return backend.CursorDefault
+}
+
+func cursorOf(shape style.CursorShape) backend.Cursor {
+	switch shape {
+	case style.CursorPointer:
+		return backend.CursorPointer
+	case style.CursorText:
+		return backend.CursorText
+	case style.CursorNotAllowed:
+		return backend.CursorNotAllowed
+	case style.CursorGrab:
+		return backend.CursorGrab
+	case style.CursorResizeEW:
+		return backend.CursorResizeEW
+	case style.CursorResizeNS:
+		return backend.CursorResizeNS
+	default:
+		return backend.CursorDefault
+	}
+}
+
+func (e *Window) IsActive(n dom.Node) bool {
+	if e.ForcedPseudo(n)&style.PseudoActive != 0 {
+		return true
+	}
+	return e.active != nil && (e.active == n || n.Contains(e.active))
+}
+
+func dirtyPath(n dom.Node) {
+	for ; n != nil; n = n.Parent() {
+		if d := internaldom.AsDirtyElement(n); d != nil {
+			d.MarkStyleDirty()
+		}
+	}
+}
+
+func change(target *dom.Node, n dom.Node) {
+	if *target != n {
+		dirtyPath(*target)
+		dirtyPath(n)
+		*target = n
+	}
+}
+
+func (e *Window) HandleInput(raw input.RawInput) {
+	if e.IsClosed() {
+		return
+	}
+	switch raw := raw.(type) {
+	case *input.RawResize:
+		e.resize(raw.Width, raw.Height, e.ScaleFactor())
+	case *input.RawColorScheme:
+		e.applySystemColorScheme(raw.Scheme)
+		return
+	case *input.RawTheme:
+		e.applySystemTheme(raw.Theme)
+		return
+	case *input.RawBackdropActive:
+		e.SetBackdropActive(raw.Active)
+		return
+	case *input.RawKey, *input.RawPaste:
+		e.restartCaretBlink()
+	case *input.RawMouse:
+		if raw.Button != event.ButtonNone {
+			e.blink.pressed.Store(!raw.Up)
+			e.restartCaretBlink()
+		} else if raw.Move {
+			e.blink.pressed.Store(false)
+		}
+		if consumed, needsFrame := e.scrollbars.HandleActiveDrag(raw, e.view.HitTestScrollbar, e.pipeline.RenderObject); consumed {
+			if needsFrame || e.pipeline.NeedsFrame() {
+				e.RequestFrame()
+			}
+			return
+		}
+		if raw.DeltaX == 0 && raw.DeltaY == 0 {
+			ptHit := e.view.HitTestPoint(raw.X, raw.Y)
+			if consumed, needsFrame := e.scrollbars.HandleMouseWithHit(raw, ptHit.Scrollbar, ptHit.HasScrollbar, e.view.HitTestScrollbar, e.pipeline.RenderObject); consumed {
+				if needsFrame || e.pipeline.NeedsFrame() {
+					e.RequestFrame()
+				}
+				return
+			}
+			e.view.CacheHitTarget(raw.X, raw.Y, ptHit.Target)
+			defer e.view.ClearHitCache()
+		}
+	case *input.RawFocusIn:
+		e.blink.windowBlurred.Store(false)
+		e.restartCaretBlink()
+	case *input.RawFocusOut:
+		e.blink.windowBlurred.Store(true)
+		e.restartCaretBlink()
+	}
+	previousHover := e.hover
+	for _, ev := range slices.Clone(e.synth.Process(raw)) {
+		n, _ := ev.Target().(dom.Node)
+		switch ev.Type() {
+		case event.EventMouseDown:
+			change(&e.hover, n)
+			if m, ok := ev.(*event.MouseEvent); ok && m.Button == event.ButtonLeft {
+				e.setLocalMouseCoords(m, n)
+				change(&e.active, n)
+			}
+		case event.EventMouseUp:
+			change(&e.hover, n)
+			if m, ok := ev.(*event.MouseEvent); ok {
+				e.setLocalMouseCoords(m, n)
+			}
+			change(&e.active, nil)
+		case event.EventMouseMove, event.EventWheel:
+			change(&e.hover, n)
+		}
+		if n == nil {
+			n = e.doc
+		}
+		clip, isClipboard := ev.(*event.ClipboardEvent)
+		if isClipboard && clip.Type() == event.EventPaste &&
+			len(clip.Items) == 0 && e.Clipboard() != nil {
+			e.Clipboard().ReadText().Then(func(s string) {
+				e.PostMacro(func() {
+					if n.IsConnected() {
+						clip.Items["text/plain"] = []byte(s)
+						e.deliver(n, clip)
+					}
+				})
+			}, nil)
+			continue
+		}
+		e.deliver(n, ev)
+		if _, isWheel := ev.(*event.WheelEvent); isWheel {
+			if m, ok := raw.(*input.RawMouse); ok {
+				e.scrollbars.RefreshHover(m.X, m.Y, e.view.HitTestScrollbar, e.pipeline.RenderObject)
+			}
+		}
+	}
+	if m, ok := raw.(*input.RawMouse); ok && previousHover == e.hover {
+		motion := m.Move && m.Button == event.ButtonNone
+		wheel := m.DeltaX != 0 || m.DeltaY != 0
+		if (motion || wheel) && !e.pipeline.NeedsFrame() {
+			return
+		}
+	}
+	e.RequestFrame()
+}
+
+// setLocalMouseCoords fills ev.Local with coordinates relative to the hit
+// node's border box, matching the terminal port. Text controls translate
+// their mousedown through Local to place the caret.
+func (e *Window) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
+	if target == nil {
+		return
+	}
+	if bounds, found := e.view.GetBoundingClientRect(target); found {
+		ev.Local = geom.Point{
+			X: ev.Screen.X - bounds.Origin.X,
+			Y: ev.Screen.Y - bounds.Origin.Y,
+		}
+	}
+}
+
+func (e *Window) deliver(n dom.Node, ev event.Event) {
+	var path []event.EventTarget
+	for cur := n; cur != nil; cur = cur.Parent() {
+		if d, ok := cur.(dom.Disableable); ok && d.IsDisabled() {
+			switch ev.Type() {
+			case event.EventClick, event.EventMouseDown, event.EventKeyDown,
+				event.EventPaste, event.EventCut:
+				return
+			}
+		}
+		path = append(path, cur)
+	}
+	slices.Reverse(path)
+	e.dispatch.Dispatch(ev, path)
+	if ev.DefaultPrevented() {
+		return
+	}
+	switch v := ev.(type) {
+	case *event.MouseEvent:
+		if v.Type() == event.EventMouseDown && v.Button == event.ButtonLeft {
+			focused := false
+			for cur := n; cur != nil && !focused; cur = cur.Parent() {
+				if el, ok := cur.(dom.Element); ok {
+					focused = e.focus.SetFocus(el, focus.ReasonPointer)
+				}
+			}
+			if !focused {
+				e.focus.Blur()
+			}
+		}
+	case *event.ClipboardEvent:
+		if (v.Type() == event.EventCopy || v.Type() == event.EventCut) && e.Clipboard() != nil {
+			if text := v.Text(); text != "" {
+				e.Clipboard().WriteText(text)
+			}
+		}
+	case *event.WheelEvent:
+		e.scroll(n, v)
+	case *event.KeyEvent:
+		if v.Type() == event.EventKeyDown || v.Type() == event.EventKeyPress {
+			if !v.PropagationStopped() {
+				if fn, ok := e.matchMenuShortcut(v.Key); ok {
+					fn()
+					v.PreventDefault()
+					return
+				}
+			}
+			if v.Type() == event.EventKeyDown && !v.PropagationStopped() {
+				switch {
+				case v.MatchString("tab"):
+					e.doc.NextFocus()
+				case v.MatchString("shift+tab"):
+					e.doc.PreviousFocus()
+				case v.MatchString("up"):
+					e.doc.NavigateFocus(dom.DirectionUp)
+				case v.MatchString("down"):
+					e.doc.NavigateFocus(dom.DirectionDown)
+				case v.MatchString("left"):
+					e.doc.NavigateFocus(dom.DirectionLeft)
+				case v.MatchString("right"):
+					e.doc.NavigateFocus(dom.DirectionRight)
+				}
+			}
+		}
+	}
+}
+
+func (e *Window) scroll(n dom.Node, w *event.WheelEvent) {
+	for ; n != nil; n = n.Parent() {
+		el, ok := n.(dom.Element)
+		if !ok {
+			continue
+		}
+		// Parent can return the raw inner element; the wrapper is what
+		// implements Scrollable (ADR-0036).
+		if s, ok := internaldom.Outer(n).(event.Scrollable); ok {
+			s.OnWheel(w)
+			return
+		}
+		c := e.view.GetComputedStyle(n)
+		if c == nil {
+			continue
+		}
+		x, y := el.Scroll()
+		mx, my := e.view.GetMaxScroll(el)
+		nx, ny := x, y
+		if c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll {
+			nx = max(0, min(mx, x+w.DeltaX))
+		}
+		if c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll {
+			ny = max(0, min(my, y+w.DeltaY))
+		}
+		if x != nx || y != ny {
+			el.ScrollTo(nx, ny)
+			return
+		}
+	}
+}
+
+func (e *Window) SendMouse(x, y float32, button event.MouseButton, up, move bool) {
+	e.HandleInput(&input.RawMouse{X: x, Y: y, Button: button, Up: up, Move: move})
+}
+
+func (e *Window) SendWheel(x, y, dx, dy float32) {
+	e.HandleInput(&input.RawMouse{X: x, Y: y, DeltaX: dx, DeltaY: dy})
+}
+
+func (e *Window) SendKey(k key.Key) {
+	e.HandleInput(&input.RawKey{Key: k})
+}
+
+func (e *Window) SendPaste(s string) {
+	e.HandleInput(&input.RawPaste{Text: s})
+}

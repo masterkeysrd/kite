@@ -5,11 +5,18 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	shared "github.com/masterkeysrd/kite/internal/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
-var _ shared.Target[backend.Surface] = (*windowEvents)(nil)
+const idleWait = 24 * time.Hour
+
+type mainRunner func(fn func())
+
+func runInline(fn func()) { fn() }
+
+var _ backend.Inbox = (*engine.Loop[backend.RawEvent])(nil)
+var _ engine.Target[backend.Surface] = (*windowEvents)(nil)
 
 // eventPoller is the part of a backend the app loop drives.
 type eventPoller interface {
@@ -30,9 +37,23 @@ func (a *App) loop(p eventPoller) {
 		a.pAppMu.Unlock()
 	}()
 	var evs []backend.RawEvent
-	for !a.quit.Load() {
+	stopping := false
+	for {
+		if a.quit.Load() && !stopping {
+			stopping = true
+			for _, w := range a.hosts {
+				w.eng.Close()
+			}
+		}
+		if stopping && a.active.Load() == 0 {
+			a.runScheduled()
+			return
+		}
 		a.polling.Store(true)
 		until := a.deadline()
+		if stopping && !a.hasScheduled() {
+			until = time.Now().Add(idleWait)
+		}
 		evs = p.PollEvents(until, evs[:0])
 		a.polling.Store(false)
 		a.handleAppEvents(evs)
@@ -160,7 +181,6 @@ type windowEvents struct {
 	win     backend.Window
 	id      backend.WindowID
 	onClose func() bool
-	loop    *hostLoop
 	main    mainRunner
 
 	ime           backend.IMECaretSetter
@@ -176,7 +196,7 @@ func (d *windowEvents) handle(raw backend.RawEvent) {
 		d.eng.Repaint()
 	case *backend.RawResizeEvent:
 		d.eng.Resize(r.Width, r.Height, r.Scale)
-		engine.RefreshWindowControls(d.eng)
+		host.RefreshWindowControls(d.eng)
 		d.refreshState()
 	case *backend.RawWindowStateEvent:
 		d.refreshState()
@@ -225,7 +245,7 @@ func (d *windowEvents) refreshAppMenu() {
 func (d *windowEvents) focusChanged(focused bool) {
 	eng := d.eng
 	d.s.focused.Store(focused)
-	engine.SetWindowFocused(eng, focused)
+	host.SetWindowFocused(eng, focused)
 	d.refreshState()
 	eng.CloseContextMenu()
 	d.s.menus().WindowFocusChanged(focused)
@@ -236,35 +256,26 @@ func (d *windowEvents) focusChanged(focused bool) {
 // which closes it after its popups and quits the app when it was the last
 // window and no tray is open.
 func (d *windowEvents) closeWindow() {
-	d.s.menus().Cleanup()
 	d.eng.Close()
-	d.loop.Finish()
-	d.main(func() {
-		d.win.Close()
-		d.app.windowClosed(d.id)
+}
+
+func (d *windowEvents) stopped() {
+	d.app.detachEngine(d.eng)
+	d.s.menus().CleanupThen(func() {
+		d.main(func() {
+			d.win.Close()
+			d.app.windowClosed(d.id)
+		})
 	})
 }
 
-// frame steps one frame of the window's document and sends what the frame
-// changed in the native window to the app thread.
-func (d *windowEvents) frame() bool {
+func (d *windowEvents) frame() {
 	eng := d.eng
-	if eng.IsClosed() {
-		d.closeWindow()
-		return false
-	}
-	eng.StepFrame()
 	d.s.checkAppMenuSlot()
-	if err := eng.Err(); err != nil {
-		d.app.setErr(err)
-		d.app.Quit()
-		return false
-	}
 	if cursor := eng.HoveredCursor(); cursor != d.lastCursor {
 		d.lastCursor = cursor
 		d.main(func() { d.win.SetCursor(cursor) })
 	}
-	return eng.FrameRequested()
 }
 
 // BeginFrame acquires the window's recording surface.

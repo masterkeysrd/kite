@@ -284,8 +284,7 @@ func (s *Selection) changed() {
 	}
 
 	ev := event.NewSelectionChange(0, 0)
-	ev.SetTarget(s.doc)
-	s.doc.DispatchToTarget(ev)
+	DispatcherFor(s.doc).Dispatch(ev, []event.EventTarget{s.doc})
 }
 
 func (s *Selection) NewRange() *Range {

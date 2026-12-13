@@ -309,9 +309,15 @@ func (e *Element) ScrollTo(x, y float32) {
 	e.scroll.Y = y
 	e.MarkNeedsScrollSync()
 
-	// Dispatch event.EventScroll.
 	ev := event.NewScrollEvent(x, y, dx, dy)
+	if doc, ok := e.OwnerDocument().(*Document); ok && doc.ScrollSteps != nil {
+		doc.ScrollSteps.QueueScroll(func() { e.dispatchScroll(ev) })
+		return
+	}
+	e.dispatchScroll(ev)
+}
 
+func (e *Element) dispatchScroll(ev event.Event) {
 	// Build the ancestor path for dispatch (root -> target).
 	var path []event.EventTarget
 	for p := e.self; p != nil; p = p.Parent() {
@@ -322,8 +328,7 @@ func (e *Element) ScrollTo(x, y float32) {
 		path[i], path[j] = path[j], path[i]
 	}
 
-	dispatcher := event.NewDispatcher()
-	dispatcher.Dispatch(ev, path)
+	DispatcherFor(e.OwnerDocument()).Dispatch(ev, path)
 }
 
 func (e *Element) ScrollBy(dx, dy float32) {

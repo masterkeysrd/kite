@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 func click(t *testing.T, env *gfxtest.Environment, id string) {
@@ -292,7 +292,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	if env.GetNodeByID("kite-menubar") == nil {
 		t.Fatal("expected the in-window bar visible when App Menu is Managed")
 	}
-	if engine.AppMenuHosted(env.Engine) {
+	if host.AppMenuHosted(env.Engine) {
 		t.Fatal("expected OS global bar cleared while the in-window bar is active")
 	}
 	if _, ok := env.AppMenu().FindByID("file-refresh"); !ok {
@@ -304,7 +304,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	if env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected the in-window bar hidden when App Menu is Native and OS-hosted")
 	}
-	if !engine.AppMenuHosted(env.Engine) {
+	if !host.AppMenuHosted(env.Engine) {
 		t.Fatal("expected OS global bar restored when no in-window menu is active")
 	}
 	click(t, env, "btn-appmenu-auto")

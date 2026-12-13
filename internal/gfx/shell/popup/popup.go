@@ -16,7 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -35,7 +35,7 @@ const (
 // popup engines are built from.
 type Parent struct {
 	// Engine is the engine of the owning window. Its loop runs the host.
-	Engine *engine.Engine
+	Engine *host.Window
 	// Window is the native window of the owning window.
 	Window backend.Window
 	// Traits are the platform conventions popup engines render with.
@@ -49,7 +49,7 @@ type Parent struct {
 	Main func(fn func())
 	// Open starts the loop of a popup window and creates its native window on
 	// the app thread, the way every window opens. It returns without waiting.
-	Open func(req OpenRequest) HostLoop
+	Open func(req OpenRequest)
 }
 
 // OpenRequest describes one popup window for [Parent.Open].
@@ -57,25 +57,14 @@ type OpenRequest struct {
 	// Options are the native window options.
 	Options backend.WindowOptions
 	// Engine is the popup's engine; its loop is the window's loop.
-	Engine *engine.Engine
+	Engine *host.Window
 	// Handle handles one event of the window on the window's loop.
 	Handle func(backend.RawEvent)
-	// Frame steps one frame on the window's loop and reports whether another
-	// is wanted.
-	Frame func() bool
 	// ParentWindow, when set, returns the native window the popup is a child
 	// of. It runs on the app thread right before the window is created.
 	ParentWindow func() backend.Window
 	// Ready runs on the app thread once the window exists, or failed.
 	Ready func(win backend.Window, err error)
-}
-
-// HostLoop is the loop of one popup window.
-type HostLoop interface {
-	// Wake makes the loop run again.
-	Wake()
-	// Stop ends the loop and waits until it returned.
-	Stop()
 }
 
 type popupKind uint8
@@ -96,8 +85,7 @@ type popupLevel struct {
 	depth  int
 	kind   popupKind
 	shadow bool
-	eng    *engine.Engine
-	loop   HostLoop
+	eng    *host.Window
 
 	win backend.Window
 
@@ -348,14 +336,19 @@ func (p *popupPresenter) Reveal(depth int) {
 	if lvl == nil || !lvl.open.Load() {
 		return
 	}
-	p.h.mu.Lock()
-	p.h.blurSeq++
-	p.h.mu.Unlock()
-	lvl.focused.Store(true)
-	p.h.p.Main(func() {
-		if lvl.win != nil {
-			lvl.win.Show()
+	lvl.post(func() {
+		if !lvl.open.Load() {
+			return
 		}
+		p.h.mu.Lock()
+		p.h.blurSeq++
+		p.h.mu.Unlock()
+		lvl.focused.Store(true)
+		p.h.p.Main(func() {
+			if lvl.win != nil {
+				lvl.win.Show()
+			}
+		})
 	})
 }
 
@@ -374,13 +367,13 @@ var (
 // MeasureText implements [shell.TextMeasurer] with the popup engine's fonts.
 // It must run on the popup's loop, inside [popupSurface.Async].
 func (s *popupSurface) MeasureText(text string, fontSize float32) float32 {
-	return engine.MeasureText(s.lvl.eng, text, fontSize)
+	return host.MeasureText(s.lvl.eng, text, fontSize)
 }
 
 // Env describes the popup's engine. It must run on the popup's loop.
 func (s *popupSurface) Env() shell.Env {
 	eng := s.lvl.eng
-	w, h, _ := engine.ViewportSize(eng)
+	w, h, _ := host.ViewportSize(eng)
 	return shell.Env{
 		Document:       eng.Document(),
 		Traits:         eng.Traits(),
@@ -423,7 +416,7 @@ type popupGeometry struct {
 func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placement) bool {
 	lvl := s.lvl
 	h := s.p.h
-	_, _, scale := engine.ViewportSize(h.p.Engine)
+	_, _, scale := host.ViewportSize(h.p.Engine)
 	h.syncLevelTheme(lvl)
 	g := lvl.mount(face, scale)
 	lvl.open.Store(true)
@@ -449,7 +442,7 @@ func (l *popupLevel) mount(face dom.Element, scale float32) popupGeometry {
 	eng.Mount(wrap)
 
 	pal := shell.PaletteFor(eng.Traits(), eng.Theme(), materialBackdrop(eng))
-	sz := engine.MeasureContentSize(eng, popupMeasureMaxWidth)
+	sz := host.MeasureContentSize(eng, popupMeasureMaxWidth)
 	var insetW, insetH, insetL, insetT float32
 	if l.shadow {
 		insetW = winPopupShadowLeft + winPopupShadowRight
@@ -640,7 +633,7 @@ func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
 	pref := parentEng.Theme().Preference
 	shadow := drawsClientShadow(kind, h.p.Traits)
 	backdrop := popupBackdrop(shadow)
-	eng := engine.New(engine.Options{
+	eng := host.New(host.Options{
 		Width:                 popupDefaultWidth,
 		Height:                popupDefaultHeight,
 		ScaleFactor:           1,
@@ -675,13 +668,12 @@ func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
 		kind:      kind,
 		shadow:    shadow,
 		eng:       eng,
-		presented: func() uint64 { return engine.PresentCount(eng) },
+		presented: func() uint64 { return host.PresentCount(eng) },
 	}
 	req := OpenRequest{
 		Options: winOpts,
 		Engine:  eng,
 		Handle:  func(raw backend.RawEvent) { h.handle(lvl, raw) },
-		Frame:   func() bool { return h.frame(lvl) },
 		Ready:   func(win backend.Window, err error) { h.ready(lvl, win, err) },
 	}
 	if kind == popupChild {
@@ -695,7 +687,17 @@ func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
 			return nil
 		}
 	}
-	lvl.loop = h.p.Open(req)
+	eng.OnFrameRendered(func() { h.frame(lvl) })
+	eng.OnStop(func() {
+		host.ConfigureThemeHost(eng, nil)
+		host.ConfigureBackdropHost(eng, nil)
+		h.p.Main(func() {
+			if lvl.win != nil {
+				lvl.win.Close()
+			}
+		})
+	})
+	h.p.Open(req)
 	return lvl
 }
 
@@ -775,18 +777,13 @@ func (h *Host) frameSubmitted(lvl *popupLevel) {
 }
 
 func (h *Host) visibilityChanged(lvl *popupLevel, visible bool) {
+	if !visible && lvl.hides.Load() > 0 {
+		lvl.hides.Add(-1)
+		return
+	}
 	lvl.eng.SetVisible(visible)
 	if visible || lvl.kind != popupChild {
 		return
-	}
-	for {
-		n := lvl.hides.Load()
-		if n <= 0 {
-			break
-		}
-		if lvl.hides.CompareAndSwap(n, n-1) {
-			return
-		}
 	}
 	lvl.mapped = false
 	if lvl.open.CompareAndSwap(true, false) {
@@ -795,12 +792,8 @@ func (h *Host) visibilityChanged(lvl *popupLevel, visible bool) {
 	}
 }
 
-func (h *Host) frame(lvl *popupLevel) bool {
+func (h *Host) frame(lvl *popupLevel) {
 	eng := lvl.eng
-	if eng.IsClosed() {
-		return false
-	}
-	eng.StepFrame()
 	h.frameSubmitted(lvl)
 	if cursor := eng.HoveredCursor(); cursor != lvl.lastCursor {
 		lvl.lastCursor = cursor
@@ -810,7 +803,6 @@ func (h *Host) frame(lvl *popupLevel) bool {
 			}
 		})
 	}
-	return eng.FrameRequested()
 }
 
 func (h *Host) scheduleBlurCheck() {
@@ -849,25 +841,20 @@ func (h *Host) scheduleBlurCheck() {
 
 // release stops a level's loop and closes its engine and window.
 func (h *Host) release(lvl *popupLevel) {
-	lvl.eng.SetWaker(nil)
-	if lvl.loop != nil {
-		lvl.loop.Stop()
-	}
-	engine.ConfigureThemeHost(lvl.eng, nil)
-	engine.ConfigureBackdropHost(lvl.eng, nil)
 	lvl.eng.Close()
-	h.p.Main(func() {
-		if lvl.win != nil {
-			lvl.win.Close()
-		}
-	})
 }
 
 // Cleanup closes the open menu stack and every popup window, deepest level
 // first, before the owning window closes. The host cannot be used afterwards.
 // It runs on the window's loop, or on the app thread once that loop stopped.
 func (h *Host) Cleanup() {
+	h.CleanupThen(func() {})
+}
+
+// CleanupThen schedules done after all native close calls have been scheduled.
+func (h *Host) CleanupThen(done func()) {
 	if h == nil {
+		done()
 		return
 	}
 	h.CloseAll()
@@ -875,6 +862,7 @@ func (h *Host) Cleanup() {
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
+		done()
 		return
 	}
 	h.closed = true
@@ -891,9 +879,14 @@ func (h *Host) Cleanup() {
 			}
 		}
 	}
-	for _, lvl := range all {
-		h.release(lvl)
+	for _, lvl := range slices.Backward(all) {
+		next := done
+		done = func() {
+			lvl.eng.OnStop(next)
+			h.release(lvl)
+		}
 	}
+	done()
 }
 
 const (
@@ -903,7 +896,7 @@ const (
 	winPopupShadowLeft   float32 = 14
 )
 
-func materialBackdrop(eng *engine.Engine) bool { return eng.MaterialActive() }
+func materialBackdrop(eng *host.Window) bool { return eng.MaterialActive() }
 
 // drawsClientShadow reports whether popups of kind draw their own drop shadow.
 // The platform decides through its traits: where it draws popup shadows in the

@@ -1,5 +1,6 @@
 // Package shell holds the behaviour of window chrome for the GPU port,
-// independent of how any of it looks.
+// independent of how any of it looks. The menu stack runs on the owning
+// window's document loop.
 //
 // [Stack] is the menu controller. It owns one surface per menu level, the
 // submenu hover delay, keyboard navigation (arrows, Home, End, Enter, Esc),

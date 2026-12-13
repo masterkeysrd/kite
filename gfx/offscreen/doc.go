@@ -4,8 +4,8 @@
 // SVG export, golden tests or GPU read-back.
 //
 // It is the production counterpart of the [gfxtest] harness, which builds on
-// it. Applications that open real windows use [gfx.NewApp], [gfx.Run] or
-// [gfx.RunTray] instead.
+// it. Run drives the shared document loop. Applications that open native
+// windows use [gfx.NewApp].
 //
 //	eng := offscreen.New(offscreen.Config{Width: 640, Height: 480, ScaleFactor: 2})
 //	defer eng.Close()

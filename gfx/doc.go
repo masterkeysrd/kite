@@ -1,6 +1,7 @@
 // Package gfx renders Kite components in native windows, floating panels and
 // browser canvases. A component describes a tree of widgets; the engine lays it
-// out, draws it, and routes input to the elements in that tree.
+// out, draws it, and routes input to the elements in that tree. Each window
+// has a document loop independent of the app thread and other windows.
 //
 // # Building a window
 //

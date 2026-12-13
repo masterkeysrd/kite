@@ -7,7 +7,7 @@ type Dispatcher struct {
 	targetsBuf []EventTarget
 }
 
-// NewDispatcher creates a Dispatcher.
+// NewDispatcher creates a dispatcher.
 func NewDispatcher() *Dispatcher {
 	return &Dispatcher{}
 }
@@ -22,6 +22,8 @@ func (d *Dispatcher) Dispatch(e Event, path []EventTarget) {
 
 	// Step i's target is the deepest ancestor of the real target that step i can see.
 	targets := d.computeRetargeting(path)
+	d.targetsBuf = nil
+	defer func() { d.targetsBuf = targets }()
 	realTarget := path[len(path)-1]
 
 	ie, ok := any(e).(InternalEvent)
@@ -31,7 +33,7 @@ func (d *Dispatcher) Dispatch(e Event, path []EventTarget) {
 		return
 	}
 
-	d.dispatchPhases(e, ie, path, targets, realTarget)
+	d.dispatchPhases(e, ie, path, targets)
 
 	// Post-dispatch default action runs unless a listener called PreventDefault().
 	if !e.DefaultPrevented() {
@@ -46,8 +48,8 @@ func (d *Dispatcher) dispatchPhases(
 	ie InternalEvent,
 	path []EventTarget,
 	targets []EventTarget,
-	realTarget EventTarget,
 ) {
+	realTarget := path[len(path)-1]
 	// Phase 1: Capture — root → target's parent.
 	ie.SetPhase(PhaseCapture)
 	for i, et := range path[:len(path)-1] {
@@ -97,6 +99,8 @@ func (d *Dispatcher) DispatchWheel(e *WheelEvent, path []EventTarget, scrollable
 	}
 
 	targets := d.computeRetargeting(path)
+	d.targetsBuf = nil
+	defer func() { d.targetsBuf = targets }()
 	realTarget := path[len(path)-1]
 
 	ie, ok := any(e).(InternalEvent)

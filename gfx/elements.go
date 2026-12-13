@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -143,7 +143,7 @@ func CreateRoot(eng *Engine, opts ...RootOption) *kitex.Root {
 	defaultStyle := style.S().
 		Width(style.Pct(100)).
 		Height(style.Pct(100))
-	if engine.AutoHeight(eng) {
+	if host.AutoHeight(eng) {
 		defaultStyle = style.S().Width(style.Pct(100))
 	}
 	cfg := rootConfig{

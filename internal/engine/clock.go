@@ -45,7 +45,7 @@ func (t *Timer) Stop() {
 func (s *Scheduler) SetTimeout(fn func(), delay time.Duration) *Timer {
 	var stopOnce sync.Once
 	t := time.AfterFunc(delay, func() {
-		s.QueueMicrotask(fn)
+		s.QueueMacrotask(fn)
 	})
 	return &Timer{
 		stop: func() {
@@ -67,7 +67,7 @@ func (s *Scheduler) SetInterval(fn func(), interval time.Duration) *Timer {
 		for {
 			select {
 			case <-ticker.C:
-				s.QueueMicrotask(fn)
+				s.QueueMacrotask(fn)
 			case <-done:
 				return
 			}

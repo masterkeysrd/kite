@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 // TestCustomTitleBarToggleRendersTitleBarAndMenuButton verifies the Appearance
@@ -178,7 +178,7 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			// env.AppMenu() is the engine's registered AppMenu, which stays
 			// registered in every hosting mode; the OS global bar is active
 			// exactly while the engine reports OS hosting.
-			osMenuActive := engine.AppMenuHosted(env.Engine)
+			osMenuActive := host.AppMenuHosted(env.Engine)
 			windowBarActive := env.GetNodeByID("kite-menubar") != nil
 			menuBtnActive := env.GetNodeByID("kite-menubutton") != nil
 			titleBarActive := env.GetNodeByID("kite-titlebar") != nil

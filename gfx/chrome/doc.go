@@ -5,7 +5,7 @@
 // The package is imperative. It builds and updates DOM elements and never
 // imports Kitex; the Kitex wrappers live in package gfx and only call what
 // is available here. Content widgets (buttons, inputs, views) stay in
-// package element.
+// package element. Chrome updates run on the owning window's document loop.
 //
 // # Presentation and renderers
 //

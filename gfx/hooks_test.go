@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -454,7 +454,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	env := gfxtest.New(t, 300, 200, gfxtest.WithTray(ct))
 
 	var barRebuildCount atomic.Int32
-	engine.ConfigureMenuHost(env.Engine, func(h *engine.MenuHost) {
+	host.ConfigureMenuHost(env.Engine, func(h *host.MenuHost) {
 		h.OnAppMenu = func(m menu.Menu) {
 			if !m.IsEmpty() {
 				barRebuildCount.Add(1)

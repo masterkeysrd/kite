@@ -16,7 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -515,7 +515,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	}
 
 	// Engine's in-DOM overlay should NOT be opened when the floating popup window handles it.
-	if _, _, open := engine.ContextMenu(win.Engine()); open {
+	if _, _, open := host.ContextMenu(win.Engine()); open {
 		t.Fatal("expected floating popup window to handle context menu without opening in-DOM overlay")
 	}
 
@@ -918,7 +918,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	}, "MenuBar dropdown to open as Wayland child popup on mouse down")
 	waitUntil(t, func() bool {
 		return onLoop(t, pApp.mockPlatformApp, func() bool {
-			owner, open := engine.MenuOwner(win.Engine())
+			owner, open := host.MenuOwner(win.Engine())
 			return open && owner != nil
 		})
 	}, "the popup menu to be tracked as open")
@@ -1563,7 +1563,7 @@ func TestMenuKeysReachTheStackWithoutTheAppThread(t *testing.T) {
 	popupWin := rig.window(1)
 	menuOpen := func() bool {
 		return onLoop(t, rig.base, func() bool {
-			got, open := engine.MenuOwner(win.Engine())
+			got, open := host.MenuOwner(win.Engine())
 			return open && got == any(owner)
 		})
 	}
@@ -1824,11 +1824,11 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 			waitUntil(t, bound.Load, "listener on the target")
 
 			mw.SetSize(400, 600)
-			before := engine.PresentCount(win.Engine())
+			before := host.PresentCount(win.Engine())
 			mw.emit(&backend.RawResizeEvent{Width: 400, Height: 600, Scale: 1})
 			if tc.waitForFrame {
 				waitUntil(t, func() bool {
-					return engine.PresentCount(win.Engine()) > before
+					return host.PresentCount(win.Engine()) > before
 				}, "a frame at the new size")
 			}
 			mw.emit(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft})

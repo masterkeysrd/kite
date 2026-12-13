@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
@@ -100,7 +100,7 @@ func (w *WindowHandle) SetTitleBar(cfg TitleBarConfig) {
 			w.notify()
 		}
 		refused := func() { w.eng.PostMacro(revert) }
-		if !engine.SetTitleBarStyle(w.eng, uint8(style), refused) && w.isOpen() {
+		if !host.SetTitleBarStyle(w.eng, uint8(style), refused) && w.isOpen() {
 			revert()
 			return
 		}
@@ -113,14 +113,14 @@ func (w *WindowHandle) SetTitleBar(cfg TitleBarConfig) {
 // titlebar. Call it from a press handler. Backends without window management
 // ignore it.
 func (w *WindowHandle) StartDrag() {
-	engine.StartWindowDrag(w.eng)
+	host.StartWindowDrag(w.eng)
 }
 
 // StartResize begins an OS-driven resize along edge. Call it from a press
 // handler on a custom resize strip. Backends without window management ignore
 // it.
 func (w *WindowHandle) StartResize(edge ResizeEdge) {
-	engine.StartWindowResize(w.eng, uint8(edge))
+	host.StartWindowResize(w.eng, uint8(edge))
 }
 
 // RequestClose asks the window to close the way the OS close button does: it
@@ -129,7 +129,7 @@ func (w *WindowHandle) StartResize(edge ResizeEdge) {
 // closes the window without asking. It may be called from any goroutine.
 func (w *WindowHandle) RequestClose() {
 	w.post(func() {
-		engine.CloseWindow(w.eng)
+		host.CloseWindow(w.eng)
 	})
 }
 
@@ -137,7 +137,7 @@ func (w *WindowHandle) RequestClose() {
 // point (x, y) and reports whether the window has one. The OS shows the menu
 // without the caller waiting for it.
 func (w *WindowHandle) ShowWindowMenu(x, y float32) bool {
-	return engine.ShowWindowMenuAt(w.eng, x, y)
+	return host.ShowWindowMenuAt(w.eng, x, y)
 }
 
 // SetAppMenu replaces the window's application menu.
@@ -320,7 +320,7 @@ type ControlRegion = backend.ControlRegion
 
 // EventWindowStateChange is dispatched on the window's document, as a
 // [*WindowStateEvent], each time [WindowState] changes.
-const EventWindowStateChange = engine.EventWindowStateChange
+const EventWindowStateChange = host.EventWindowStateChange
 
 // menuWiring is what a surface hands the window menu wiring: how to resolve
 // the context menu presentation for each menu, and how to resolve the app menu
@@ -360,7 +360,7 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring, m
 	eng.SetCaps(caps)
 	AttachContextMenuFallback(eng)
 
-	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
 		if isAppMenuTarget {
 			h.OnAppMenu = func(m menu.Menu) {
 				wrapped := wrapMenuCallbacks(eng, m)
@@ -388,7 +388,7 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring, m
 
 	wiring.syncAppMenu()
 
-	if hasAppMenuHost && engine.AppMenuHosted(eng) {
+	if hasAppMenuHost && host.AppMenuHosted(eng) {
 		if cur := eng.AppMenu(); !cur.IsEmpty() {
 			appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, cur))
 		}
@@ -417,7 +417,7 @@ func applyAppMenuHost(eng *Engine, hosted bool, wiring menuWiring) {
 }
 
 func clearWindowMenuTargets(eng *Engine) {
-	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
 		h.OnAppMenu = nil
 		h.OnAppMenuSlots = nil
 		h.OnContextMenu = nil
@@ -463,7 +463,7 @@ func wireWindowControlsTargets(
 	main mainRunner,
 ) {
 	wireTitleBarCaps(win, eng)
-	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 		h.OnTitleBarSlots = resolveTitleBar
 		h.OnSetControlRegions = nil
 		if rt, ok := win.(backend.ControlRegionSetter); ok {
@@ -478,7 +478,7 @@ func wireWindowControlsTargets(
 		resolveTitleBar()
 		return
 	}
-	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 		h.OnStartDrag = func() { main(drag.StartDrag) }
 		h.OnStartResize = func(edge uint8) {
 			main(func() { drag.StartResize(backend.ResizeEdge(edge)) })
@@ -494,10 +494,10 @@ func wireWindowControlsTargets(
 					}
 					maximized := mx.Maximized()
 					eng.PostMacro(func() {
-						engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+						host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 							h.Maximized = maximized
 						})
-						engine.NotifyStateChange(eng)
+						host.NotifyStateChange(eng)
 					})
 				})
 			}
@@ -514,14 +514,14 @@ func wireWindowControlsTargets(
 		}
 	})
 	if wm, ok := win.(backend.WindowMenuShower); ok {
-		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+		host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 			h.OnShowWindowMenu = func(x, y float32) {
 				main(func() { wm.ShowWindowMenu(x, y) })
 			}
 		})
 	}
 	if tb, ok := win.(backend.TitleBarStyler); ok {
-		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+		host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 			h.OnSetTitleBarStyle = func(s uint8, refused func()) {
 				main(func() {
 					if !tb.SetTitleBarStyle(backend.TitleBarStyle(s)) && refused != nil {
@@ -531,9 +531,9 @@ func wireWindowControlsTargets(
 			}
 		})
 	}
-	engine.RefreshWindowControls(eng)
+	host.RefreshWindowControls(eng)
 	resolveTitleBar()
-	engine.NotifyStateChange(eng)
+	host.NotifyStateChange(eng)
 }
 
 // wireTitleBarCaps drops the overlay-controls capability from windows that
@@ -548,7 +548,7 @@ func wireTitleBarCaps(win backend.Window, eng *Engine) {
 
 // clearWindowControlsTargets detaches e's window-control host bindings.
 func clearWindowControlsTargets(eng *Engine) {
-	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 		h.OnStartDrag = nil
 		h.OnStartResize = nil
 		h.OnMinimize = nil
@@ -673,16 +673,16 @@ func readWindowTheme(win backend.Window) windowTheme {
 // without waiting.
 func (st windowTheme) bind(eng *Engine, main mainRunner) {
 	if st.themer != nil {
-		engine.ConfigureThemeHost(eng, mainThemer{target: st.themer, main: main})
+		host.ConfigureThemeHost(eng, mainThemer{target: st.themer, main: main})
 	}
 	ts, win := st.surface, st.win
 	if st.backdropper != nil {
 		if ts != nil {
-			engine.ConfigureBackdropHost(eng, surfaceBackdropHost{
+			host.ConfigureBackdropHost(eng, surfaceBackdropHost{
 				win: win, target: st.backdropper, surface: ts, eng: eng, main: main,
 			})
 		} else {
-			engine.ConfigureBackdropHost(eng, mainBackdrop{
+			host.ConfigureBackdropHost(eng, mainBackdrop{
 				target: st.backdropper, eng: eng, main: main,
 			})
 		}
@@ -703,7 +703,7 @@ func (st windowTheme) bind(eng *Engine, main mainRunner) {
 			}
 		})
 	}
-	engine.SyncInitialTheme(eng, st.theme, st.backdropActive)
+	host.SyncInitialTheme(eng, st.theme, st.backdropActive)
 }
 
 // syncWindowTheme reads the theme and backdrop of win, which must be done on

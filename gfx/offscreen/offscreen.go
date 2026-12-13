@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 // Default viewport used when [Config.Width] or [Config.Height] is not set.
@@ -84,7 +84,7 @@ func New(cfg Config) *gfx.Engine {
 	if traits == (backend.Traits{}) {
 		traits = skyglow.DefaultTraits()
 	}
-	eng := engine.New(engine.Options{
+	eng := host.New(host.Options{
 		Width:                 cfg.Width,
 		Height:                cfg.Height,
 		ScaleFactor:           cfg.ScaleFactor,
@@ -107,31 +107,15 @@ func New(cfg Config) *gfx.Engine {
 	return eng
 }
 
-// loop is the [engine.Host] that steps frames on demand.
+// loop drives the same document turns as a native window without presentation pacing.
 type loop struct{}
 
-var _ engine.Host = loop{}
+var _ host.Host = loop{}
 
-func (loop) Run(ctx context.Context, eng *engine.Engine) error {
-	wake := make(chan struct{}, 1)
-	eng.SetWaker(func() {
-		select {
-		case wake <- struct{}{}:
-		default:
-		}
-	})
-	defer eng.SetWaker(nil)
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-eng.Stopping():
-			return nil
-		case <-wake:
-			eng.StepFrame()
-			if err := eng.Err(); err != nil {
-				return err
-			}
-		}
+func (loop) Run(ctx context.Context, eng *host.Window) error {
+	err := host.Loop(eng).Run(ctx)
+	if ctx.Err() != nil && err == ctx.Err() {
+		return nil
 	}
+	return err
 }

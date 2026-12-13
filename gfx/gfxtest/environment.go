@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/kitex"
@@ -138,7 +138,7 @@ type simulatedWindowControls struct {
 // [gfx.UseWindowState] consumers re-render.
 func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
 	s.mu.Lock()
-	state := engine.WindowControlsState{
+	state := host.WindowControlsState{
 		Maximized:        s.maximized,
 		ControlsOnLeft:   s.controlsOnLeft,
 		SafeInset:        s.safeInset,
@@ -146,13 +146,13 @@ func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
 		TitleBarControls: s.titleBar.Controls,
 	}
 	s.mu.Unlock()
-	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 		h.Maximized = state.Maximized
 		h.ControlsOnLeft = state.ControlsOnLeft
 		h.SafeInset = state.SafeInset
 	})
-	engine.SetTitleBarResolution(eng, state.TitleBarArea, state.TitleBarControls)
-	engine.NotifyStateChange(eng)
+	host.SetTitleBarResolution(eng, state.TitleBarArea, state.TitleBarControls)
+	host.NotifyStateChange(eng)
 }
 
 type simulatedBackdropHost struct{ eng *gfx.Engine }
@@ -203,7 +203,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 		opt(&cfg)
 	}
 	eng := offscreen.New(cfg)
-	engine.ConfigureBackdropHost(eng, simulatedBackdropHost{eng: eng})
+	host.ConfigureBackdropHost(eng, simulatedBackdropHost{eng: eng})
 	gfx.AttachContextMenuFallback(eng)
 	e := &Environment{
 		Engine:   eng,
@@ -212,11 +212,11 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 		winCtrl:  new(simulatedWindowControls),
 		opacity:  new(simulatedOpacityHost),
 	}
-	engine.ConfigureOpacityHost(eng, &engine.OpacityHost{
+	host.ConfigureOpacityHost(eng, &host.OpacityHost{
 		OnSetTransparency: e.opacity.setTransparency,
 	})
 	sim := e.winCtrl
-	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 		h.OnStartDrag = func() {
 			sim.mu.Lock()
 			sim.dragCount++
@@ -231,7 +231,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 			sim.mu.Lock()
 			sim.minimized = true
 			sim.mu.Unlock()
-			engine.NotifyStateChange(eng)
+			host.NotifyStateChange(eng)
 		}
 		h.OnToggleMaximize = func() {
 			sim.mu.Lock()
@@ -433,7 +433,7 @@ func (e *Environment) AppMenu() menu.Menu {
 // ContextMenu returns the active fallback context menu, its origin, and
 // whether one is open.
 func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
-	return engine.ContextMenu(e.Engine)
+	return host.ContextMenu(e.Engine)
 }
 
 // SetAppMenuHosted simulates the resolved application menu presentation of
@@ -446,26 +446,26 @@ func (e *Environment) SetAppMenuHosted(hosted bool) {
 	if hosted {
 		p = gfx.PresentNative
 	}
-	engine.SetAppMenuPresentation(e.Engine, p)
+	host.SetAppMenuPresentation(e.Engine, p)
 	e.Flush()
 }
 
 // AppMenuHosted reports whether the simulated OS menu bar shows the
 // application menu.
 func (e *Environment) AppMenuHosted() bool {
-	return engine.AppMenuHosted(e.Engine)
+	return host.AppMenuHosted(e.Engine)
 }
 
 // SetAutoHeight marks whether the headless test engine behaves like an
 // auto-height panel during layout and [gfx.CreateRoot].
 func (e *Environment) SetAutoHeight(v bool) {
-	engine.SetAutoHeight(e.Engine, v)
+	host.SetAutoHeight(e.Engine, v)
 }
 
 // MeasureContentHeight measures the laid-out content height of the mounted root
 // at width in logical pixels.
 func (e *Environment) MeasureContentHeight(width float32) float32 {
-	return engine.MeasureContentHeight(e.Engine, width)
+	return host.MeasureContentHeight(e.Engine, width)
 }
 
 // TriggerMenu triggers the enabled menu item with id (searching the active
@@ -556,7 +556,7 @@ func (e *Environment) BackdropActive() bool {
 
 // Opacity returns the headless engine's current whole-window opacity in [0, 1].
 func (e *Environment) Opacity() float32 {
-	return engine.Opacity(e.Engine)
+	return host.Opacity(e.Engine)
 }
 
 // SetOpacity updates the headless engine's whole-window opacity (clamped to
@@ -566,7 +566,7 @@ func (e *Environment) Opacity() float32 {
 // through a root layer.
 func (e *Environment) SetOpacity(opacity float32) {
 	e.t.Helper()
-	engine.SetOpacity(e.Engine, opacity)
+	host.SetOpacity(e.Engine, opacity)
 	e.Flush()
 }
 
@@ -574,7 +574,7 @@ func (e *Environment) SetOpacity(opacity float32) {
 // client-side (through a root layer) because the native opacity target
 // declined to handle it.
 func (e *Environment) ClientOpacityActive() bool {
-	return engine.ClientOpacityActive(e.Engine)
+	return host.ClientOpacityActive(e.Engine)
 }
 
 // SetNativeOpacitySupported toggles whether the simulated native window
@@ -725,10 +725,10 @@ func (e *Environment) ControlRegions() []backend.ControlRegion {
 // reports it, and flushes so titlebars dim or restore.
 func (e *Environment) SetActive(active bool) {
 	e.t.Helper()
-	engine.SetWindowFocused(e.Engine, active)
+	host.SetWindowFocused(e.Engine, active)
 	doc := e.Engine.Document()
-	ev := event.NewBaseEvent(engine.EventWindowStateChange, doc, false)
-	engine.DeliverToDocument(e.Engine, ev)
+	ev := event.NewBaseEvent(host.EventWindowStateChange, doc, false)
+	host.DeliverToDocument(e.Engine, ev)
 	e.Flush()
 }
 

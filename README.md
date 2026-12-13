@@ -30,7 +30,9 @@
 
 ## Why Kite
 
-- **The web model, in Go.** A logical DOM, a CSS-like cascade with `:hover` and `:focus`, Flexbox and Grid layout, and capture/target/bubble events.
+- **The web model, in Go.** A logical DOM, a CSS-like cascade with `:hover` and `:focus`,
+  Flexbox and Grid layout, and capture/target/bubble events. Each document loop drains
+  microtasks after the outermost callback returns.
 - **One component model, two ports.** Write Kitex components (or build the DOM directly) and run them in a **terminal** or in a **GFX** window drawn by the GPU on macOS, Linux, Windows and the browser.
 - **Pure Go.** No cgo on any platform; native APIs are called through generated bindings.
 - **Built to be tested.** Headless test harnesses for both ports, plus a DevTools inspector for running apps.

@@ -15,7 +15,11 @@ Reconciliation hot paths avoid runtime reflection altogether. At component regis
 
 ## Hooks and JIT Complexity Memoization
 
-Stateful logic composes through hooks backed by an implicit render stack (ADR-026): `UseState`, `UseReducer`, `UseRef`, `UseMemo`, `UseCallback`, `UseEffect` / `UseEffectCleanup`, `UseLayoutEffect` / `UseLayoutEffectCleanup`, and `CreateContext` / `UseContext`. During Stage 2 (Task Drain), `UseLayoutEffect` runs synchronously immediately after reconciliation — before Stage 3 (Sync) — while `UseEffect` schedules onto `PostMacro` so it executes after the frame commits. Unmounting a component invokes `Destroy()`, running cleanup callbacks, unsubscribing from context providers, and recursing through child boundaries before removing DOM nodes. Port-specific hooks build directly on these primitives in [Terminal hooks](../term/hooks.md) and [GFX hooks](../gfx/hooks.md).
+Stateful logic composes through hooks backed by an implicit render stack. `UseLayoutEffect`
+runs synchronously after reconciliation, before Sync. `UseEffect` schedules a separate task
+through `PostMacro`. Unmounting invokes `Destroy()`, runs cleanup callbacks, unsubscribes from
+context providers and recurses through child boundaries before removing DOM nodes. See
+[Terminal hooks](../term/hooks.md) and [GFX hooks](../gfx/hooks.md).
 
 To keep large reactive trees responsive at 60 FPS without forcing manual memo wrappers everywhere, `kitex` applies automatic **JIT complexity memoization**: once a component subtree is complex enough to benefit, reconciliation skips re-rendering it when its comparable props are unchanged and it has no passed children. Context providers track subscribed consumers directly and bypass memoization whenever a provided value changes, ensuring updates still reach deep descendants.
 

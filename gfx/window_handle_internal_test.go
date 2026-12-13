@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 // controlsTestWindow implements the minimal backend.Window surface plus
@@ -81,10 +81,10 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 			}
 
 			win := newControlsTestWindow()
-			eng := engine.New(engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
+			eng := host.New(host.Options{Width: 200, Height: 100, ScaleFactor: 1})
 			wireWindowControlsTargets(win, eng, onCloseReq, func() {}, runInline)
 
-			engine.CloseWindow(eng)
+			host.CloseWindow(eng)
 
 			if reqCalls != tc.wantReqCalls {
 				t.Fatalf("close-request calls = %d, want %d", reqCalls, tc.wantReqCalls)
@@ -97,7 +97,7 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 			}
 
 			clearWindowControlsTargets(eng)
-			engine.CloseWindow(eng)
+			host.CloseWindow(eng)
 			if reqCalls != tc.wantReqCalls {
 				t.Fatalf("close-request called again after teardown: %d calls", reqCalls)
 			}
@@ -110,10 +110,10 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 // without a close-request handler close unconditionally.
 func TestWireWindowControlsTargetsNilCloseRequestAlwaysCloses(t *testing.T) {
 	win := newControlsTestWindow()
-	eng := engine.New(engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
+	eng := host.New(host.Options{Width: 200, Height: 100, ScaleFactor: 1})
 	wireWindowControlsTargets(win, eng, nil, func() {}, runInline)
 
-	engine.CloseWindow(eng)
+	host.CloseWindow(eng)
 	if !eng.IsClosed() {
 		t.Fatal("the document stayed open")
 	}

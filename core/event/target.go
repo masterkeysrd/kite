@@ -118,10 +118,7 @@ func (t *Target) DispatchTo(e Event) {
 		if phase == PhaseBubble && reg.capture {
 			continue
 		}
-		reg.fn(e)
-		if reg.once {
-			reg.cancelled.Store(true)
-		}
+		t.invoke(reg, e)
 		if e.PropagationStopped() {
 			break
 		}
@@ -164,10 +161,7 @@ func (t *Target) DispatchToTarget(e Event) {
 		if !reg.capture || reg.cancelled.Load() {
 			continue
 		}
-		reg.fn(e)
-		if reg.once {
-			reg.cancelled.Store(true)
-		}
+		t.invoke(reg, e)
 		if e.PropagationStopped() {
 			break
 		}
@@ -179,10 +173,7 @@ func (t *Target) DispatchToTarget(e Event) {
 			if reg.capture || reg.cancelled.Load() {
 				continue
 			}
-			reg.fn(e)
-			if reg.once {
-				reg.cancelled.Store(true)
-			}
+			t.invoke(reg, e)
 			if e.PropagationStopped() {
 				break
 			}
@@ -201,6 +192,13 @@ func (t *Target) DispatchToTarget(e Event) {
 		t.listeners[typ][i] = nil
 	}
 	t.listeners[typ] = surviving
+}
+
+func (t *Target) invoke(reg *registration, e Event) {
+	if reg.once {
+		reg.cancelled.Store(true)
+	}
+	reg.fn(e)
 }
 
 type disableable interface {

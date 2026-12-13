@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -402,7 +402,7 @@ func UseTray() tray.Tray {
 		if doc == nil {
 			return nil
 		}
-		sub := doc.AddEventListener(engine.EventTrayChange, func(event.Event) {
+		sub := doc.AddEventListener(host.EventTrayChange, func(event.Event) {
 			setBound(resolveTray(doc))
 		})
 		if cur := resolveTray(doc); cur != bound() {

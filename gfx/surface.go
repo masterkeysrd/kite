@@ -7,7 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
@@ -82,8 +82,8 @@ func newSurface(
 		tbControls: tbControls,
 		tbArea:     backend.TitleBarAreaOf(opts),
 	}
-	engine.ConfigureStateNotifier(eng, s.notify)
-	engine.SetOwner(eng, s)
+	host.ConfigureStateNotifier(eng, s.notify)
+	host.SetOwner(eng, s)
 	s.last = s.State()
 	return s
 }
@@ -176,9 +176,9 @@ func (s *surface) Theme() Theme {
 // State returns the surface's actual state. It is safe to call from any
 // goroutine.
 func (s *surface) State() WindowState {
-	w, h, scale := engine.ViewportSize(s.eng)
-	ctrl := engine.ReadWindowControls(s.eng)
+	ctrl := host.ReadWindowControls(s.eng)
 	s.mu.Lock()
+	w, h, scale := host.ReportedViewport(s.eng)
 	st := WindowState{
 		Title:       s.opts.Title,
 		AlwaysOnTop: s.opts.AlwaysOnTop,
@@ -206,7 +206,7 @@ func (s *surface) State() WindowState {
 	st.Visible = s.eng.Visible()
 	st.Focused = s.focused.Load()
 	st.Maximized = ctrl.Maximized
-	st.Opacity = engine.Opacity(s.eng)
+	st.Opacity = host.Opacity(s.eng)
 	st.Backdrop = s.eng.EffectiveBackdrop()
 	st.ColorScheme = s.eng.Theme().Scheme
 	st.SafeInset = ctrl.SafeInset
@@ -259,7 +259,7 @@ func (s *surface) notify() {
 	for _, l := range listeners {
 		l.fn(next, changed)
 	}
-	engine.DeliverToDocument(s.eng, newWindowStateEvent(next, changed))
+	host.DeliverToDocument(s.eng, newWindowStateEvent(next, changed))
 }
 
 // menus returns the surface's menu host, which owns its popup windows, or nil
@@ -354,9 +354,9 @@ func (s *surface) liveSpec() resolve.SurfaceSpec {
 	spec.TitleBarControls = s.tbControls
 	spec.MaxWidth, spec.MaxHeight = s.maxW, s.maxH
 	s.mu.Unlock()
-	_, withRenderer := engine.TitleBarSlots(s.eng)
+	_, withRenderer := host.TitleBarSlots(s.eng)
 	spec.TitleBarRenderer = withRenderer > 0
-	spec.Opacity = engine.Opacity(s.eng)
+	spec.Opacity = host.Opacity(s.eng)
 	return spec
 }
 
@@ -368,7 +368,7 @@ func (s *surface) resolveTitleBarControls(area TitleBarArea) (Presentation, *res
 	requested := s.tbControls
 	opened := s.win != nil
 	s.mu.Unlock()
-	_, withRenderer := engine.TitleBarSlots(s.eng)
+	_, withRenderer := host.TitleBarSlots(s.eng)
 	if !opened && s.app != nil {
 		nativeKept := area == TitleBarAreaOverlay &&
 			s.app.traits().TitleBarChrome == backend.TitleBarChromeMacOS
@@ -404,7 +404,7 @@ func (s *surface) syncTitleBar() {
 	if warn != nil {
 		s.warn(warn.Field, warn.Message)
 	}
-	engine.SetTitleBarResolution(s.eng, area, controls)
+	host.SetTitleBarResolution(s.eng, area, controls)
 }
 
 // resolveContextMenu applies the resolution rules to requested for this
@@ -461,11 +461,11 @@ func (s *surface) requestedAppMenu() Presentation {
 // window opens the backend capabilities are unknown, so the OS convention
 // stands in for them.
 func (s *surface) appMenuPresentation(opened bool) Presentation {
-	if p := engine.AppMenuPresentation(s.eng); p != PresentAuto {
+	if p := host.AppMenuPresentation(s.eng); p != PresentAuto {
 		return p
 	}
 	requested := s.requestedAppMenu()
-	_, withRenderer := engine.AppMenuSlots(s.eng)
+	_, withRenderer := host.AppMenuSlots(s.eng)
 	if !opened && s.app != nil {
 		res, _ := resolve.ResolvePresentation(
 			"AppMenu", requested, withRenderer > 0, true, s.app.traits().AppMenuHostedByOS,
@@ -480,9 +480,9 @@ func (s *surface) appMenuPresentation(opened bool) Presentation {
 // It runs when the window opens, when the presentation is set, and when an
 // app-menu slot mounts or unmounts.
 func (s *surface) syncAppMenu() {
-	_, withRenderer := engine.AppMenuSlots(s.eng)
+	_, withRenderer := host.AppMenuSlots(s.eng)
 	res := s.resolveAppMenu(s.requestedAppMenu(), withRenderer > 0)
-	engine.SetAppMenuPresentation(s.eng, res)
+	host.SetAppMenuPresentation(s.eng, res)
 }
 
 // checkAppMenuSlot records one warning when the window's application menu is
@@ -513,10 +513,10 @@ func (s *surface) checkAppMenuSlot() {
 const appMenuSlotGrace = 150 * time.Millisecond
 
 func (s *surface) appMenuUnreachable() bool {
-	if s.eng.AppMenu().IsEmpty() || engine.AppMenuPresentation(s.eng) != PresentManaged {
+	if s.eng.AppMenu().IsEmpty() || host.AppMenuPresentation(s.eng) != PresentManaged {
 		return false
 	}
-	mounted, _ := engine.AppMenuSlots(s.eng)
+	mounted, _ := host.AppMenuSlots(s.eng)
 	return mounted == 0
 }
 
@@ -548,15 +548,15 @@ func surfaceOf(n dom.Node) *surface {
 	if !ok || eng == nil {
 		return nil
 	}
-	if s, ok := engine.Owner(eng).(*surface); ok {
+	if s, ok := host.Owner(eng).(*surface); ok {
 		return s
 	}
 	bare := &surface{app: nil, eng: eng}
 	bare.opts.Resizable = true
 	bare.window = &WindowHandle{surface: bare}
-	got, _ := engine.ClaimOwner(eng, bare).(*surface)
+	got, _ := host.ClaimOwner(eng, bare).(*surface)
 	if got == bare {
-		engine.ConfigureStateNotifier(eng, bare.notify)
+		host.ConfigureStateNotifier(eng, bare.notify)
 		bare.last = bare.State()
 	}
 	return got
@@ -653,7 +653,7 @@ func (s *surface) SetOpacity(opacity float32) {
 		s.mu.Unlock()
 		return true
 	}, func() {
-		engine.SetOpacity(s.eng, res.Opacity)
+		host.SetOpacity(s.eng, res.Opacity)
 		s.notify()
 	})
 }
@@ -666,21 +666,21 @@ func (s *surface) SetOpacity(opacity float32) {
 func wireWindowOpacityTarget(win backend.Window, eng *Engine, main mainRunner) {
 	target, ok := win.(backend.Fader)
 	if ok {
-		engine.ConfigureOpacityHost(eng, &engine.OpacityHost{
+		host.ConfigureOpacityHost(eng, &host.OpacityHost{
 			OnSetTransparency: func(transparency float32, applied func(native bool)) {
 				main(func() { applied(target.SetTransparency(transparency)) })
 			},
 		})
 	} else {
-		engine.ConfigureOpacityHost(eng, nil)
+		host.ConfigureOpacityHost(eng, nil)
 	}
 }
 
 // clearWindowOpacityTarget detaches eng's native opacity target bindings and
 // restores fully opaque state.
 func clearWindowOpacityTarget(eng *Engine) {
-	engine.ConfigureOpacityHost(eng, nil)
-	engine.ResetOpacity(eng)
+	host.ConfigureOpacityHost(eng, nil)
+	host.ResetOpacity(eng)
 }
 
 // frameCache holds what the native window last reported about its frame:
@@ -726,7 +726,7 @@ func (s *surface) refreshFrame() {
 	if t, ok := win.(backend.Maximizer); ok && caps.Has(backend.CapWindowState) {
 		f.minimized, f.minimizedKnown = t.Minimized(), true
 		maximized := t.Maximized()
-		engine.ConfigureWindowControls(s.eng, func(h *engine.WindowControlsHost) {
+		host.ConfigureWindowControls(s.eng, func(h *host.WindowControlsHost) {
 			if h.OnMaximized == nil {
 				h.Maximized = maximized
 			}
@@ -734,7 +734,7 @@ func (s *surface) refreshFrame() {
 	}
 	if t, ok := win.(backend.Reporter); ok {
 		inset := t.SafeInset()
-		engine.ConfigureWindowControls(s.eng, func(h *engine.WindowControlsHost) {
+		host.ConfigureWindowControls(s.eng, func(h *host.WindowControlsHost) {
 			if h.OnSafeInset == nil {
 				h.SafeInset = inset
 			}
@@ -1119,8 +1119,8 @@ func (s *surface) Maximize() {
 			t.Maximize()
 		},
 		host: func() {
-			if !engine.ReadWindowControls(s.eng).Maximized {
-				engine.ToggleMaximizeWindow(s.eng)
+			if !host.ReadWindowControls(s.eng).Maximized {
+				host.ToggleMaximizeWindow(s.eng)
 			}
 		},
 	})
@@ -1135,8 +1135,8 @@ func (s *surface) Restore() {
 			t.Restore()
 		},
 		host: func() {
-			if engine.ReadWindowControls(s.eng).Maximized {
-				engine.ToggleMaximizeWindow(s.eng)
+			if host.ReadWindowControls(s.eng).Maximized {
+				host.ToggleMaximizeWindow(s.eng)
 			}
 		},
 	})
@@ -1156,7 +1156,7 @@ func (s *surface) ToggleMaximize() {
 			t.Maximize()
 		},
 		host: func() {
-			engine.ToggleMaximizeWindow(s.eng)
+			host.ToggleMaximizeWindow(s.eng)
 		},
 	})
 }
@@ -1170,7 +1170,7 @@ func (s *surface) Minimize() {
 			t.Minimize()
 		},
 		host: func() {
-			engine.MinimizeWindow(s.eng)
+			host.MinimizeWindow(s.eng)
 		},
 	})
 }

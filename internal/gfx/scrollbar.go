@@ -4,26 +4,26 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
-	shared "github.com/masterkeysrd/kite/internal/engine"
+	"github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )
 
 // ScrollbarAxis identifies which axis a scrollbar controls.
-type ScrollbarAxis = shared.ScrollbarAxis
+type ScrollbarAxis = engine.ScrollbarAxis
 
 const (
-	ScrollbarAxisX = shared.ScrollbarAxisX
-	ScrollbarAxisY = shared.ScrollbarAxisY
+	ScrollbarAxisX = engine.ScrollbarAxisX
+	ScrollbarAxisY = engine.ScrollbarAxisY
 )
 
 // ScrollbarPart identifies which interactive part of a scrollbar was hit.
-type ScrollbarPart = shared.ScrollbarPart
+type ScrollbarPart = engine.ScrollbarPart
 
 const (
-	ScrollbarPartNone  = shared.ScrollbarPartNone
-	ScrollbarPartTrack = shared.ScrollbarPartTrack
-	ScrollbarPartThumb = shared.ScrollbarPartThumb
+	ScrollbarPartNone  = engine.ScrollbarPartNone
+	ScrollbarPartTrack = engine.ScrollbarPartTrack
+	ScrollbarPartThumb = engine.ScrollbarPartThumb
 )
 
 // ScrollbarAxisGeometry describes the exact painted and hit-testable geometry
@@ -267,7 +267,7 @@ func computeScrollbarAxis(
 	trackRadius := max(0, sb.Radius)
 	thumbRadius := max(0, trackRadius-trackBorder)
 
-	thumbLength, offset, maxOffset := shared.ScrollbarThumbMetrics(length, scroll, maxScroll, 20)
+	thumbLength, offset, maxOffset := engine.ScrollbarThumbMetrics(length, scroll, maxScroll, 20)
 
 	var lane, track, thumb geom.Rect
 	if vertical {

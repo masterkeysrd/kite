@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 // PanelHandle controls a persistent floating panel registered with
@@ -53,7 +53,7 @@ func (p *PanelHandle) syncAutoHeight() {
 	}
 	defer p.syncingAutoHeight.Store(false)
 
-	measured := engine.MeasureContentHeight(p.eng, p.cfg.spec.width)
+	measured := host.MeasureContentHeight(p.eng, p.cfg.spec.width)
 	clamped := max(p.cfg.minHeight, measured)
 	if p.cfg.maxHeight > 0 {
 		clamped = min(clamped, p.cfg.maxHeight)

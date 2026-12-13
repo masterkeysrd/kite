@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 // AppMenuForm is the closed set of shapes the application menu slot can take:
@@ -126,10 +126,10 @@ func (a *AppMenu) Attach() {
 		return
 	}
 	a.attached = true
-	a.sub = a.win.Document().AddEventListener(engine.EventAppMenuChange, func(event.Event) {
+	a.sub = a.win.Document().AddEventListener(host.EventAppMenuChange, func(event.Event) {
 		a.sync()
 	})
-	a.release = engine.RegisterAppMenuSlot(eng, a.opts.hasRenderer())
+	a.release = host.RegisterAppMenuSlot(eng, a.opts.hasRenderer())
 	a.sync()
 }
 
@@ -185,7 +185,7 @@ func (a *AppMenu) sync() {
 		return
 	}
 	m := eng.AppMenu()
-	if engine.AppMenuPresentation(eng) == backend.PresentNative || m.IsEmpty() {
+	if host.AppMenuPresentation(eng) == backend.PresentNative || m.IsEmpty() {
 		a.clear()
 		a.host.SetHidden(true)
 		return

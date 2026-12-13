@@ -6,7 +6,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/engine/frameloop"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -60,7 +59,7 @@ type Pipeline[S any, C comparable, Surf comparable] struct {
 	styleStack []render.Object
 }
 
-var _ frameloop.FrameRunner = (*Pipeline[struct{}, struct{}, any])(nil)
+var _ FrameRunner = (*Pipeline[struct{}, struct{}, any])(nil)
 
 // NewPipeline binds the document and its geometry view to the render tree.
 func NewPipeline[S any, C comparable, Surf comparable](

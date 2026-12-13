@@ -201,6 +201,7 @@ func BenchmarkRenderView_NodeAtPoint(b *testing.B) {
 func BenchmarkScheduler_Microtasks(b *testing.B) {
 	s := NewScheduler(0, RealClock(), 4*time.Millisecond, nil)
 	defer s.Stop(time.Second)
+	loop := &Loop[any]{Scheduler: s}
 	var count int
 	task := func() { count++ }
 	b.ReportAllocs()
@@ -208,7 +209,7 @@ func BenchmarkScheduler_Microtasks(b *testing.B) {
 		for range 16 {
 			s.QueueMicrotask(task)
 		}
-		s.DrainMicrotasks()
+		loop.Checkpoint()
 	}
 	_ = count
 }
@@ -216,6 +217,7 @@ func BenchmarkScheduler_Microtasks(b *testing.B) {
 func BenchmarkScheduler_Macrotasks(b *testing.B) {
 	s := NewScheduler(0, RealClock(), 4*time.Millisecond, nil)
 	defer s.Stop(time.Second)
+	loop := &Loop[any]{Scheduler: s}
 	var count int
 	task := func() { count++ }
 	b.ReportAllocs()
@@ -223,7 +225,7 @@ func BenchmarkScheduler_Macrotasks(b *testing.B) {
 		for range 16 {
 			s.QueueMacrotask(task)
 		}
-		s.DrainMacrotasks(32)
+		s.drainMacrotasks(32, loop)
 	}
 	_ = count
 }

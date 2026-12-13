@@ -1,7 +1,8 @@
 // Package term builds terminal user interfaces around a logical DOM. Input events
 // travel through that tree in capture, target, and bubble phases. Each frame,
 // the engine resolves styles, lays out elements in terminal cells, and paints
-// the result to the application's chosen backend.
+// the result to the application's chosen backend. The document loop delivers
+// discrete input as tasks and combines motion, wheel and resize per frame.
 //
 // For example, to run a mounted element with the backend/uv terminal backend:
 //

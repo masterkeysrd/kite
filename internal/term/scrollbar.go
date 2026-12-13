@@ -4,7 +4,7 @@ import (
 	"math"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	shared "github.com/masterkeysrd/kite/internal/engine"
+	"github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -116,7 +116,7 @@ func ComputeScrollbars(
 		trackYStart := origin.Y + bw.Top
 		viewHeight := max(0, size.Height-bw.Top-bw.Bottom-int(sbSize.Height))
 		if viewHeight > 0 {
-			thumbLenF, _, _ := shared.ScrollbarThumbMetrics(float32(viewHeight), float32(scrollY), float32(maxSY), 1)
+			thumbLenF, _, _ := engine.ScrollbarThumbMetrics(float32(viewHeight), float32(scrollY), float32(maxSY), 1)
 			thumbHeight := max(1, min(viewHeight, int(thumbLenF)))
 			maxOffset := max(0, viewHeight-thumbHeight)
 			thumbPos := 0
@@ -146,7 +146,7 @@ func ComputeScrollbars(
 		trackXStart := origin.X + bw.Left
 		viewWidth := max(0, size.Width-bw.Left-bw.Right-int(sbSize.Width))
 		if viewWidth > 0 {
-			thumbLenF, _, _ := shared.ScrollbarThumbMetrics(float32(viewWidth), float32(scrollX), float32(maxSX), 1)
+			thumbLenF, _, _ := engine.ScrollbarThumbMetrics(float32(viewWidth), float32(scrollX), float32(maxSX), 1)
 			thumbWidth := max(1, min(viewWidth, int(thumbLenF)))
 			maxOffset := max(0, viewWidth-thumbWidth)
 			thumbPos := 0

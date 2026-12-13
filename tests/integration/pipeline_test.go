@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	gfxelement "github.com/masterkeysrd/kite/gfx/element"
-	gfx "github.com/masterkeysrd/kite/internal/gfx/engine"
+	gfx "github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
-	term "github.com/masterkeysrd/kite/internal/term/engine"
+	term "github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/internal/trace"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	termelement "github.com/masterkeysrd/kite/term/element"

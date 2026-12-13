@@ -1,6 +1,7 @@
 // Package gfxtest tests GFX widgets without opening a window. Its
 // in-memory driver records what the engine asks the GPU to draw, rather than
-// reading pixels back from a GPU.
+// reading pixels back from a GPU. The environment steps the offscreen
+// window's document loop explicitly.
 //
 // Create an [Environment] with [New], then mount a DOM element or render a
 // Kitex component. Input helpers flush the engine so assertions can inspect

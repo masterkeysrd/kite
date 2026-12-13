@@ -1,5 +1,6 @@
 // Package popup presents menu levels in floating OS popup windows for the GPU
-// port.
+// port. Popup document loops schedule native window closes in depth order,
+// with the owning window closing last.
 //
 // Every window owns one [Host], the way a browser page owns its dropdowns and
 // context menus. The host runs the menu stack on the loop of its window: open

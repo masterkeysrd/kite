@@ -2,6 +2,7 @@ package gfx
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 func TestHandleAppEventsRecordsTraySupport(t *testing.T) {
@@ -72,25 +74,22 @@ func TestHostInboxMergesEvents(t *testing.T) {
 			[]backend.RawEvent{move(1, event.ButtonLeft), move(2, 0)},
 		},
 		{
-			"a kind between two resizes keeps both",
+			"focus precedes the merged resize",
 			[]backend.RawEvent{resize(1), focus, resize(2)},
-			[]backend.RawEvent{resize(1), focus, resize(2)},
+			[]backend.RawEvent{focus, resize(2)},
 		},
 		{
-			"a resize between two moves keeps all three",
+			"moves merge across resize",
 			[]backend.RawEvent{move(1, 0), resize(1), move(2, 0)},
-			[]backend.RawEvent{move(1, 0), resize(1), move(2, 0)},
+			[]backend.RawEvent{move(2, 0), resize(1)},
 		},
 		{
-			"a scroll is never merged",
+			"wheel samples retain both deltas",
 			[]backend.RawEvent{
 				&backend.RawMouseEvent{Move: true, DeltaY: 1},
 				&backend.RawMouseEvent{Move: true, DeltaY: 1},
 			},
-			[]backend.RawEvent{
-				&backend.RawMouseEvent{Move: true, DeltaY: 1},
-				&backend.RawMouseEvent{Move: true, DeltaY: 1},
-			},
+			[]backend.RawEvent{&backend.RawMouseEvent{Move: true, DeltaY: 2}},
 		},
 		{
 			"key events are never merged",
@@ -100,11 +99,35 @@ func TestHostInboxMergesEvents(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			in := newHostInbox()
+			win := host.New(host.Options{Width: 20, Height: 20})
+			t.Cleanup(win.Close)
+			in := host.Loop(win)
+			var got []backend.RawEvent
+			var samples []backend.RawEvent
+			in.Dispatch = func(raw backend.RawEvent) {
+				got = append(got, raw)
+				if batch := in.Coalesced(); len(batch) > 0 {
+					samples = append(samples, batch...)
+				} else {
+					samples = append(samples, raw)
+				}
+			}
 			for _, ev := range tc.in {
 				in.Post(ev)
 			}
-			got := in.take(nil)
+			for range tc.in {
+				if err := in.Frame(nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(samples) != len(tc.in) {
+				t.Fatalf("samples = %v, want %v", samples, tc.in)
+			}
+			for _, raw := range tc.in {
+				if !slices.Contains(samples, raw) {
+					t.Errorf("missing sample %+v", raw)
+				}
+			}
 			if len(got) != len(tc.want) {
 				t.Fatalf("got %d events, want %d", len(got), len(tc.want))
 			}
@@ -114,47 +137,6 @@ func TestHostInboxMergesEvents(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestHostInboxPostWakesAndNeverBlocks(t *testing.T) {
-	in := newHostInbox()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for range 1000 {
-			in.Post(&backend.RawKeyEvent{})
-		}
-	}()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Post blocked with nobody receiving")
-	}
-	select {
-	case <-in.signal:
-	default:
-		t.Fatal("Post did not signal the loop")
-	}
-	if n := len(in.take(nil)); n != 1000 {
-		t.Fatalf("took %d events, want 1000", n)
-	}
-	if n := len(in.take(nil)); n != 0 {
-		t.Fatalf("a second take returned %d events, want 0", n)
-	}
-}
-
-func TestHostInboxTakeSwapsBuffers(t *testing.T) {
-	in := newHostInbox()
-	in.Post(&backend.RawKeyEvent{})
-	buf := make([]backend.RawEvent, 0, 8)
-	got := in.take(buf)
-	in.Post(&backend.RawFocusInEvent{})
-	if len(got) != 1 {
-		t.Fatalf("first take = %d events, want 1", len(got))
-	}
-	if _, ok := got[0].(*backend.RawKeyEvent); !ok {
-		t.Fatalf("first take = %T, want the key event the later post must not overwrite", got[0])
 	}
 }
 

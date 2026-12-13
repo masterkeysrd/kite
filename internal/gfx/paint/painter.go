@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	shared "github.com/masterkeysrd/kite/internal/engine"
+	"github.com/masterkeysrd/kite/internal/engine"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -130,7 +130,7 @@ func (p *Painter) SetCanvasColor(c backend.Color) { p.canvas = c }
 func (p *Painter) CanvasColor() backend.Color { return p.canvas }
 
 // ScrollbarTarget identifies the scrollbar axis and part currently hovered or active.
-type ScrollbarTarget = shared.ScrollbarTarget
+type ScrollbarTarget = engine.ScrollbarTarget
 
 // HasAnyTransform reports whether the last painted frame contained any
 // transformed node (or has not painted yet).

@@ -22,7 +22,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -330,7 +330,7 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	if !openedWithAppMenu {
 		t.Fatal("expected a managed context menu to still pass WindowOptions.AppMenu to native window")
 	}
-	if win.State().AppMenu != gfx.PresentNative || !engine.AppMenuHosted(win.Engine()) {
+	if win.State().AppMenu != gfx.PresentNative || !host.AppMenuHosted(win.Engine()) {
 		t.Fatal("expected the app menu to stay OS-hosted under a managed context menu")
 	}
 
@@ -355,7 +355,7 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
 	waitUntil(t, func() bool {
-		_, _, open := engine.ContextMenu(win.Engine())
+		_, _, open := host.ContextMenu(win.Engine())
 		return open
 	}, "Kite overlay context menu to open")
 
@@ -405,7 +405,7 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
 	waitUntil(t, func() bool {
-		_, _, open := engine.ContextMenu(win.Engine())
+		_, _, open := host.ContextMenu(win.Engine())
 		return open
 	}, "overlay context menu reopened after switching back to Custom")
 	if got := mw.ctxMenuCalls.Load(); got != 1 {

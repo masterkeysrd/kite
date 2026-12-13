@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
@@ -54,8 +54,8 @@ type App struct {
 	scheduled []func()
 	afterPoll []func()
 
-	hostsMu sync.Mutex
-	hosts   []*hostLoop
+	hosts  []*windowEvents
+	active atomic.Int64
 }
 
 // sharedFonts returns the single FontRegistry shared by all windows, panels,
@@ -110,17 +110,11 @@ func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
 // native window on the app thread, the way every window opens, without
 // waiting for the app thread. The engine binds to the window, and takes its
 // theme from it, on its own loop once the window exists.
-func (a *App) openPopupWindow(req popupmenu.OpenRequest) popupmenu.HostLoop {
+func (a *App) openPopupWindow(req popupmenu.OpenRequest) {
 	eng := req.Engine
-	loop := newHostLoop(hostLoopConfig{
-		handle:    req.Handle,
-		step:      req.Frame,
-		wanted:    eng.FrameRequested,
-		presented: func() uint64 { return engine.PresentCount(eng) },
-		closed:    eng.IsClosed,
-	})
-	eng.SetWaker(loop.Wake)
-	loop.Start()
+	loop := host.Loop(eng)
+	loop.Dispatch = req.Handle
+	a.startHost(eng)
 	a.schedule(func() {
 		opts := req.Options
 		if req.ParentWindow != nil {
@@ -129,7 +123,7 @@ func (a *App) openPopupWindow(req popupmenu.OpenRequest) popupmenu.HostLoop {
 				return
 			}
 		}
-		win, err := a.be.CreateWindow(opts, loop.Inbox())
+		win, err := a.be.CreateWindow(opts, loop)
 		if err != nil {
 			req.Ready(nil, err)
 			return
@@ -140,13 +134,12 @@ func (a *App) openPopupWindow(req popupmenu.OpenRequest) popupmenu.HostLoop {
 		eng.PostMacro(func() {
 			eng.Bind(a.be, win)
 			eng.SetCaps(caps)
-			w, h, _ := engine.ViewportSize(eng)
+			w, h, _ := host.ViewportSize(eng)
 			eng.Resize(w, h, scale)
 			themeState.bind(eng, a.schedule)
 		})
 		req.Ready(win, nil)
 	})
-	return loop
 }
 
 // ResolvedConfig returns the app-level configuration after merging the
@@ -200,7 +193,7 @@ func defaultTraits() backend.Traits {
 func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 	spec := cfg.spec()
 	spec.inheritPreference(a.cfg.ColorSchemePreference)
-	engOpts := engine.Options{
+	engOpts := host.Options{
 		Width:                 spec.width,
 		Height:                spec.height,
 		ScaleFactor:           1,
@@ -215,7 +208,7 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 	if spec.appMenu != nil {
 		engOpts.AppMenu = spec.appMenu.Clone()
 	}
-	eng := engine.New(engOpts)
+	eng := host.New(engOpts)
 	AttachContextMenuFallback(eng)
 
 	s := newSurface(
@@ -239,7 +232,7 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 func (a *App) AddPanel(cfg PanelConfig) *PanelHandle {
 	resolved := resolvePanelConfig(cfg)
 	resolved.spec.inheritPreference(a.cfg.ColorSchemePreference)
-	engOpts := engine.Options{
+	engOpts := host.Options{
 		Width:                 resolved.spec.width,
 		Height:                resolved.spec.height,
 		ScaleFactor:           1,
@@ -251,13 +244,13 @@ func (a *App) AddPanel(cfg PanelConfig) *PanelHandle {
 		Hidden:                resolved.spec.hidden,
 		Traits:                a.traits(),
 	}
-	eng := engine.New(engOpts)
+	eng := host.New(engOpts)
 	return a.attachPanelEngine(eng, resolved)
 }
 
 func (a *App) attachPanelEngine(eng *Engine, cfg panelConfig) *PanelHandle {
 	if cfg.autoHeight {
-		engine.SetAutoHeight(eng, true)
+		host.SetAutoHeight(eng, true)
 	}
 	AttachContextMenuFallback(eng)
 
@@ -351,23 +344,14 @@ func (a *App) Run(ctx context.Context) error {
 	a.mu.Unlock()
 
 	var openedTrays []tray.Tray
-	var openedWins []backend.Window
-
 	cleanupAll = func() {
-		a.stopHosts()
-		a.runScheduled()
 		for _, h := range windows {
-			h.menus().Cleanup()
-			a.detachEngine(h.eng)
+			h.eng.Close()
 		}
 		for _, p := range panels {
-			p.menus().Cleanup()
-			a.detachEngine(p.eng)
+			p.eng.Close()
 		}
 		a.runScheduled()
-		for _, w := range openedWins {
-			w.Close()
-		}
 		for _, t := range openedTrays {
 			_ = t.Close()
 		}
@@ -383,11 +367,10 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	for _, wh := range windows {
-		win, err := a.openSurfaceWindow(pApp, wh.surface, wh.closeRequested)
+		_, err := a.openSurfaceWindow(pApp, wh.surface, wh.closeRequested)
 		if err != nil {
 			return err
 		}
-		openedWins = append(openedWins, win)
 	}
 
 	for _, ph := range panels {
@@ -427,9 +410,11 @@ func (a *App) Run(ctx context.Context) error {
 		if len(trays) == 1 && ph.eng.Tray() == nil {
 			ph.eng.SetTray(trays[0].Tray())
 		}
-		openedWins = append(openedWins, win)
 	}
 
+	for _, w := range a.hosts {
+		a.startHost(w.eng)
+	}
 	stop := context.AfterFunc(ctx, a.Quit)
 	defer stop()
 
@@ -459,15 +444,9 @@ func (a *App) openSurfaceWindow(
 		return nil, err
 	}
 	events := &windowEvents{app: a, s: s, eng: eng, onClose: onCloseReq, main: a.schedule}
-	loop := newHostLoop(hostLoopConfig{
-		handle:    events.handle,
-		step:      events.frame,
-		wanted:    eng.FrameRequested,
-		presented: func() uint64 { return engine.PresentCount(eng) },
-		closed:    eng.IsClosed,
-	})
-	events.loop = loop
-	win, err := app.CreateWindow(winOpts, loop.Inbox())
+	loop := host.Loop(eng)
+	loop.Dispatch = events.handle
+	win, err := app.CreateWindow(winOpts, loop)
 	if err != nil {
 		return nil, err
 	}
@@ -479,7 +458,6 @@ func (a *App) openSurfaceWindow(
 	eng.Bind(app, events)
 
 	w, ht, scale := win.Size()
-	eng.SetWaker(loop.Wake)
 	syncWindowTheme(win, eng, a.schedule)
 	wireWindowOpacityTarget(win, eng, a.schedule)
 	eng.Resize(w, ht, scale)
@@ -495,35 +473,33 @@ func (a *App) openSurfaceWindow(
 	if eng.Visible() {
 		win.Show()
 	}
-	a.hostsMu.Lock()
-	a.hosts = append(a.hosts, loop)
-	a.hostsMu.Unlock()
-	loop.Start()
+	eng.OnFrameRendered(events.frame)
+	eng.OnStop(events.stopped)
+	a.hosts = append(a.hosts, events)
 	return win, nil
 }
 
-// stopHosts ends every host goroutine and waits for each, so nothing touches an
-// engine or a swapchain while the windows close.
-func (a *App) stopHosts() {
-	a.hostsMu.Lock()
-	hosts := a.hosts
-	a.hosts = nil
-	a.hostsMu.Unlock()
-	for _, h := range hosts {
-		h.Stop()
-	}
+func (a *App) startHost(eng *Engine) {
+	a.active.Add(1)
+	host.Start(eng, func(err error) {
+		a.schedule(func() {
+			a.active.Add(-1)
+			if err != nil {
+				a.setErr(err)
+				a.Quit()
+			}
+		})
+	})
 }
 
-// detachEngine unbinds eng from the native window and closes it. It runs after
-// the host goroutines stopped.
+// detachEngine unbinds the native window on its host loop.
 func (a *App) detachEngine(eng *Engine) {
 	eng.SetWaker(nil)
-	engine.ConfigureThemeHost(eng, nil)
-	engine.ConfigureBackdropHost(eng, nil)
+	host.ConfigureThemeHost(eng, nil)
+	host.ConfigureBackdropHost(eng, nil)
 	clearWindowMenuTargets(eng)
 	clearWindowControlsTargets(eng)
 	clearWindowOpacityTarget(eng)
-	eng.Close()
 }
 
 // warnSurfaceFallbacks records the capability fallbacks of a surface that just
@@ -571,7 +547,7 @@ func (a *App) wireSurfaceMenuTargets(s *surface, win backend.Window, eng *Engine
 	if !canFloat {
 		return
 	}
-	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
 		h.OnContextMenuManaged = func(m menu.Menu, x, y float32, opts shell.Options) bool {
 			return popup.Show(m, x, y, opts)
 		}

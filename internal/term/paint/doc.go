@@ -1,6 +1,7 @@
 // Package paint rasterises terminal layout fragments into the blank backend
 // surface returned by BeginFrame or BeginInlineFrame. The document and overlays
-// share one [Canvas].
+// share one [Canvas]. The terminal host requests another frame when the
+// painter reports active animation.
 // Uniform backgrounds use Fill. Compositing, selection and highlights process
 // row spans with ReadRow and WriteRow, using one reusable row of scratch space.
 //
