@@ -26,6 +26,7 @@ func (p *Pipeline[S, C, Surf]) syncRenderTree(rootNode dom.Node, rootRO render.O
 	for len(p.syncStack) > 0 {
 		idx := len(p.syncStack) - 1
 		task := p.syncStack[idx]
+		p.syncStack[idx] = syncTask{}
 		p.syncStack = p.syncStack[:idx]
 
 		dn := internaldom.AsDirty(task.node)
@@ -125,7 +126,7 @@ func (p *Pipeline[S, C, Surf]) diffChild(
 	}
 	childRO := p.RenderObject(child)
 	if childRO == nil {
-		childRO = p.CreateSubtree(child)
+		childRO = p.createSubtree(child)
 	}
 
 	delete(existing, childRO)
@@ -159,9 +160,9 @@ func (p *Pipeline[S, C, Surf]) diffChildren(n dom.Node, parentRO render.Object) 
 		p.diffMaps = append(p.diffMaps, make(map[render.Object]struct{}))
 	}
 	existing := p.diffMaps[p.diffDepth]
-	clear(existing)
 	p.diffDepth++
 	defer func() {
+		clear(existing)
 		p.diffDepth--
 	}()
 
@@ -205,6 +206,14 @@ func (p *Pipeline[S, C, Surf]) ForgetSubtree(ro render.Object) {
 // CreateSubtree creates a new render object for the given logical node.
 // It also recursively creates render objects for any existing children.
 func (p *Pipeline[S, C, Surf]) CreateSubtree(n dom.Node) render.Object {
+	pending := len(p.syncStack)
+	ro := p.createSubtree(n)
+	clear(p.syncStack[pending:])
+	p.syncStack = p.syncStack[:pending]
+	return ro
+}
+
+func (p *Pipeline[S, C, Surf]) createSubtree(n dom.Node) render.Object {
 	var ro render.Object
 
 	if n.Kind() == dom.KindText {

@@ -17,6 +17,66 @@ var label = kitex.NewHostElement("label",
 	func(node kitex.HostNode, _, props *labelProps) { node.(*kitextest.MemoryNode).Value = props.Value },
 )
 
+type refProps struct {
+	Key string
+	Ref kitex.RefSetter
+}
+
+func (p refProps) HostRef() kitex.RefSetter { return p.Ref }
+
+func TestHostRefLifecycle(t *testing.T) {
+	box := kitex.NewHostElement("ref-box",
+		func(kitex.Host) kitex.HostNode { return new(kitextest.MemoryNode) },
+		func(kitex.HostNode, *refProps, *refProps) {},
+	)
+	for _, name := range []string{"detach", "move", "redirect", "replace", "remove"} {
+		t.Run(name, func(t *testing.T) {
+			var ref kitex.Ref[*kitextest.MemoryNode]
+			other := kitex.CreateRef[*kitextest.MemoryNode]()
+			app := kitex.FC("RefApp", func(stage int) kitex.Node {
+				ref = kitex.UseRef[*kitextest.MemoryNode](nil)
+				if stage == 0 {
+					return box(refProps{Key: "a", Ref: ref})
+				}
+				switch name {
+				case "move":
+					return box(refProps{Key: "b", Ref: ref})
+				case "replace":
+					return box(refProps{Key: "a", Ref: other})
+				case "remove":
+					return box(refProps{Key: "a"})
+				default:
+					return nil
+				}
+			})
+			h := kitextest.RenderWithHost(t, app.Props(0))
+			first := ref.Current
+			if first == nil {
+				t.Fatal("missing mounted ref")
+			}
+			var want *kitextest.MemoryNode
+			if name == "redirect" {
+				want = new(kitextest.MemoryNode)
+				ref.Current = want
+			}
+			h.Root.Render(app.Props(1))
+			h.Flush()
+			if name == "move" {
+				if len(h.Container.Children) != 1 || h.Container.Children[0] == first {
+					t.Fatal("expected a new host node")
+				}
+				want = h.Container.Children[0]
+			}
+			if name == "replace" && other.Current != first {
+				t.Error("replacement ref not attached to existing node")
+			}
+			if ref.Current != want {
+				t.Errorf("Current = %p, want %p", ref.Current, want)
+			}
+		})
+	}
+}
+
 func TestHostComponentLifecycle(t *testing.T) {
 	theme := kitex.CreateContext("default")
 	var flip kitex.StateSetter[bool]

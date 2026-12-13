@@ -112,7 +112,22 @@ func (n *elementNode[P]) containsProvider() bool  { return n.hasProvider }
 func (n *elementNode[P]) isProvider() bool        { return false }
 func (n *elementNode[P]) hasDirectProvider() bool { return n.hasDirectP }
 
-func (n *elementNode[P]) Release() {}
+type refCarrier interface {
+	HostRef() RefSetter
+}
+
+func (n *elementNode[P]) hostRef() RefSetter {
+	if carrier, ok := any(&n.props).(refCarrier); ok {
+		return carrier.HostRef()
+	}
+	return nil
+}
+
+func (n *elementNode[P]) Release() {
+	if setter, ok := n.hostRef().(hostRefSetter); ok {
+		setter.clearHostRef(n.ref)
+	}
+}
 
 func (n *elementNode[P]) getSource() (string, int, string, int) {
 	return n.declFile, n.declLine, n.instFile, n.instLine
@@ -159,10 +174,8 @@ func (n *elementNode[P]) mountHost(parent hostParent) []HostNode {
 		}
 	}
 
-	if carrier, ok := any(&n.props).(interface{ HostRef() RefSetter }); ok {
-		if setter := carrier.HostRef(); setter != nil {
-			setter.SetHostRef(n.ref)
-		}
+	if setter := n.hostRef(); setter != nil {
+		setter.SetHostRef(n.ref)
 	}
 	return n.refs
 }
@@ -177,17 +190,23 @@ func (n *elementNode[P]) updateHost(els []HostNode, old Node) {
 	}
 
 	var oldProps *P
-	if old != nil {
-		if oldEl, ok := old.(*elementNode[P]); ok {
-			oldProps = &oldEl.props
-		}
+	oldEl, _ := old.(*elementNode[P])
+	if oldEl != nil {
+		oldProps = &oldEl.props
 	}
 	n.apply(oldProps)
 
-	if carrier, ok := any(&n.props).(interface{ HostRef() RefSetter }); ok {
-		if setter := carrier.HostRef(); setter != nil {
-			setter.SetHostRef(n.ref)
+	setter := n.hostRef()
+	if oldEl != nil {
+		if prev, ok := oldEl.hostRef().(hostRefSetter); ok {
+			if prev == setter {
+				return
+			}
+			prev.clearHostRef(n.ref)
 		}
+	}
+	if setter != nil {
+		setter.SetHostRef(n.ref)
 	}
 }
 

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -19,6 +21,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/trail"
 )
@@ -72,6 +75,46 @@ func TestTrail_New_DynamicFrames(t *testing.T) {
 	frame3 := b.LastFrame().Surface
 	if frame3.Height != 1 {
 		t.Errorf("expected 1-row frame after shrinking, got %d", frame3.Height)
+	}
+}
+
+func TestTrailStaticReleasesBox(t *testing.T) {
+	for _, items := range [][]string{{"one"}, {"one", "two"}} {
+		t.Run(fmt.Sprint(len(items)), func(t *testing.T) {
+			var box weak.Pointer[element.BoxElement]
+			probe := kitex.FC("StaticProbe", func(value string) kitex.Node {
+				ref := kitex.UseRef[dom.Element](nil)
+				kitex.UseLayoutEffect(func() {
+					if ref.Current == nil || ref.Current.Parent() == nil {
+						return
+					}
+					if parent := ref.Current.Parent().Parent(); parent != nil {
+						outer, _ := parent.EventTarget().(*element.BoxElement)
+						box = weak.Make(outer)
+					}
+				})
+				return term.Box(term.BoxProps{Ref: ref}, kitex.Text(value))
+			})
+			app := trail.Static(items, func(value string, _ int) kitex.Node {
+				return probe.Props(value)
+			})
+			b := mock.New(80, 24)
+			inst, err := trail.New(app, trail.WithBackend(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			inst.Frame()
+			if box == (weak.Pointer[element.BoxElement]{}) || len(b.InsertedAbove) != len(items) {
+				t.Fatal("Static box did not mount and flush")
+			}
+			for range 5 {
+				runtime.GC()
+			}
+			if box.Value() != nil {
+				t.Error("flushed Static box retained")
+			}
+			runtime.KeepAlive(inst)
+		})
 	}
 }
 

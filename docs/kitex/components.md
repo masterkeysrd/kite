@@ -119,7 +119,7 @@ func (p LabelsProps) Equal(other any) bool {
 
 ## Refs versus state
 
-Use [state](hooks.md) for a value that should change what the user sees. Use `UseRef` for a handle needed later by an effect or event handler. `Current` persists across renders; assigning it doesn't schedule one. This component attaches a typed ref (`kitex.Ref[*element.InputElement]` on Terminal, `kitex.Ref[*element.TextInputElement]` on GFX) to the input, then focuses the mounted element when the button is pressed:
+Use [state](hooks.md) for a value that should change what the user sees. Use `UseRef` for a handle needed later by an effect or event handler. `Current` persists across renders; assigning it doesn't schedule one. A ref attached to an element is set when the element mounts and reset to its zero value when the element unmounts or the ref moves off it, as in React, so a ref never keeps a removed element alive. This component attaches a typed ref (`kitex.Ref[*element.InputElement]` on Terminal, `kitex.Ref[*element.TextInputElement]` on GFX) to the input, then focuses the mounted element when the button is pressed:
 
 <kite-platforms>
 

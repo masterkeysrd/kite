@@ -190,12 +190,18 @@ func initHookState[T any](comp componentInstance, idx int, initial T) (func() T,
 	return get, set
 }
 
-// RefSetter is an unexported interface implemented by Ref[T] where T is a DOM Node.
+// RefSetter receives a mounted host node.
 type RefSetter interface {
 	SetHostRef(HostNode)
 }
 
-// RefObject is the container that holds the mutable Current value.
+type hostRefSetter interface {
+	RefSetter
+	clearHostRef(HostNode)
+}
+
+// RefObject holds a mutable Current value. Detaching a host ref resets Current
+// to its zero value only if it still points to the detached node.
 type RefObject[T any] struct {
 	Current T
 }
@@ -207,9 +213,22 @@ func (r *RefObject[T]) getValue() any {
 func (r *RefObject[T]) hookKind() string { return "Ref" }
 func (r *RefObject[T]) hookValue() any   { return r.Current }
 
+// SetHostRef stores a compatible host node or resets Current for nil.
 func (r *RefObject[T]) SetHostRef(node HostNode) {
-	if val, ok := any(node).(T); ok {
+	if r == nil {
+		return
+	}
+	if node == nil {
+		var zero T
+		r.Current = zero
+	} else if val, ok := node.(T); ok {
 		r.Current = val
+	}
+}
+
+func (r *RefObject[T]) clearHostRef(node HostNode) {
+	if r != nil && any(r.Current) == node {
+		r.SetHostRef(nil)
 	}
 }
 
@@ -221,8 +240,9 @@ func CreateRef[T any]() Ref[T] {
 	return &RefObject[T]{}
 }
 
-// UseRef returns a persistent Ref using the component hook state mechanism.
-// Modifying the Ref does not trigger component dirty/re-render.
+// UseRef returns a persistent ref. Changing Current does not schedule a render.
+// When a host unmounts or replaces its ref, Current resets to the zero value
+// unless it has already been assigned elsewhere.
 func UseRef[T any](initial T) Ref[T] {
 	compVal := getCurrentComponent()
 	if compVal == nil {

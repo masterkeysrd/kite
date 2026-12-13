@@ -165,6 +165,7 @@ func (p *Pipeline[S, C, Surf]) propagateStyleDirty(root render.Object) {
 	for len(p.styleStack) > 0 {
 		idx := len(p.styleStack) - 1
 		ro := p.styleStack[idx]
+		p.styleStack[idx] = nil
 		p.styleStack = p.styleStack[:idx]
 
 		n := ro.LogicalNode()
