@@ -505,10 +505,11 @@ type Window struct {
 	outputs      map[uintptr]*wlOutputInfo // wl_output proxy -> mode/transform/scale
 	activeOutput uintptr
 
-	waker *wake.Waker
-	xkb   *xkb.State
-	in    backend.Inbox
-	app   *App
+	waker          *wake.Waker
+	xkb            *xkb.State
+	in             backend.Inbox
+	lastFrameState backend.RawWindowStateEvent
+	app            *App
 	// presented is set by [Window.FramePresented] when the frame of the
 	// current turn was submitted; the pacer reads it to keep or release the
 	// frame callback.
@@ -527,7 +528,6 @@ type Window struct {
 	minW, minH         float32
 	maxW, maxH         float32
 	fullscreen         bool
-	minimized          bool
 	visible            bool
 	winID              backend.WindowID
 	pinned             bool
@@ -1720,12 +1720,27 @@ func (w *Window) StartResize(edge backend.ResizeEdge) {
 	}
 }
 
+func (w *Window) notifyFrameChanged() {
+	var flags backend.DisplayFlags
+	if w.maximized {
+		flags |= backend.DisplayMaximized
+	}
+	if w.fullscreen {
+		flags |= backend.DisplayFullscreen
+	}
+	frame := backend.RawWindowStateEvent{State: backend.DisplayStateOf(flags)}
+	if frame != w.lastFrameState && w.in != nil {
+		w.lastFrameState = frame
+		snapshot := frame
+		w.emit(&snapshot)
+	}
+}
+
 // Minimize requests the compositor to iconify the window.
 func (w *Window) Minimize() {
 	if w.closed.Load() || w.display == 0 {
 		return
 	}
-	w.minimized = true
 	if w.xdgToplevel != 0 {
 		marshal(w.xdgToplevel, xdgToplevelOpSetMinimized, nil, 0)
 		wl.displayFlush(w.display)
@@ -3318,9 +3333,7 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 		}
 		w.maximized = maximized
 		w.fullscreen = fullscreen
-		if activated {
-			w.minimized = false
-		}
+		w.notifyFrameChanged()
 		w.activated = activated
 		if w.wasActivated && prevActivated && !activated {
 			if len(w.activePopups) > 0 && !w.activePopups[0].popupGrabbed {
@@ -3554,7 +3567,10 @@ func onLibdecorConfigure(frame, configuration, data uintptr) {
 	if ld.configurationGetWindowState != nil {
 		var ws uint32
 		if ld.configurationGetWindowState(configuration, &ws) {
-			w.maximized = (ws & libdecorStateMaximized) != 0
+			const fullscreen = 1 << 2
+			w.maximized = ws&libdecorStateMaximized != 0
+			w.fullscreen = ws&fullscreen != 0
+			w.notifyFrameChanged()
 		}
 	}
 
@@ -4058,9 +4074,7 @@ func (c *builtinCSD) handlePointerButton(w *Window, serial, button, state uint32
 	case csdHitClose:
 		onXdgToplevelClose(w.id, w.xdgToplevel)
 	case csdHitMinimize:
-		if w.xdgToplevel != 0 {
-			marshal(w.xdgToplevel, 13, nil, 0) // xdg_toplevel::set_minimized
-		}
+		w.Minimize()
 	case csdHitMaximize:
 		if c.resizable && w.xdgToplevel != 0 {
 			if w.maximized {

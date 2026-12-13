@@ -2,6 +2,7 @@ package backend
 
 import (
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
 )
@@ -93,11 +94,73 @@ type RawVisibilityEvent struct{ Visible bool }
 
 func (*RawVisibilityEvent) rawEvent() {}
 
-// RawWindowStateEvent reports that the window moved, was maximized, minimized
-// or put into fullscreen: the app reads the state again.
-type RawWindowStateEvent struct{}
+// DisplayState is how a window is shown.
+type DisplayState uint8
+
+const (
+	// DisplayStateUnknown means the platform cannot read the state.
+	DisplayStateUnknown DisplayState = iota
+	// DisplayStateNormal identifies a restored window.
+	DisplayStateNormal
+	// DisplayStateMinimized identifies an iconified window.
+	DisplayStateMinimized
+	// DisplayStateMaximized identifies a maximized window.
+	DisplayStateMaximized
+	// DisplayStateFullscreen identifies a fullscreen window.
+	DisplayStateFullscreen
+)
+
+// String returns the display state name.
+func (s DisplayState) String() string {
+	names := [...]string{"unknown", "normal", "minimized", "maximized", "fullscreen"}
+	if int(s) >= len(names) {
+		return "DisplayState(?)"
+	}
+	return names[s]
+}
+
+// DisplayFlags holds simultaneous native window state flags.
+type DisplayFlags uint8
+
+const (
+	// DisplayMinimized indicates native minimization.
+	DisplayMinimized DisplayFlags = 1 << iota
+	// DisplayMaximized indicates native maximization.
+	DisplayMaximized
+	// DisplayFullscreen indicates native fullscreen mode.
+	DisplayFullscreen
+)
+
+// DisplayStateOf resolves a readable snapshot. Minimization takes precedence
+// over fullscreen, and fullscreen takes precedence over maximization.
+func DisplayStateOf(flags DisplayFlags) DisplayState {
+	switch {
+	case flags&DisplayMinimized != 0:
+		return DisplayStateMinimized
+	case flags&DisplayFullscreen != 0:
+		return DisplayStateFullscreen
+	case flags&DisplayMaximized != 0:
+		return DisplayStateMaximized
+	default:
+		return DisplayStateNormal
+	}
+}
+
+// RawWindowStateEvent snapshots the window frame on the platform thread.
+// Position is in logical screen coordinates when PositionKnown is true.
+type RawWindowStateEvent struct {
+	State         DisplayState
+	Position      geom.Point
+	PositionKnown bool
+}
 
 func (*RawWindowStateEvent) rawEvent() {}
+
+// RawOcclusionEvent reports whether the OS completely obscures the window.
+// Platforms without an occlusion signal omit this event.
+type RawOcclusionEvent struct{ Occluded bool }
+
+func (*RawOcclusionEvent) rawEvent() {}
 
 // RawCapsChangeEvent reports that the capabilities of the window changed while
 // it was open, for example when the desktop's Global Menu registrar started or

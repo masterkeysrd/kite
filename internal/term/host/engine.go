@@ -313,8 +313,17 @@ func New(b backend.Backend, opts Options) *Terminal {
 		d.ScrollSteps = &e.loop
 		d.SetDefaultView(&domViewProxy{DocumentView: e.view, e: e})
 	}
+	e.caps = b.Caps()
+	e.colorScheme = e.caps.ColorScheme
+	size := b.Size()
+	initial := internalevent.DocumentFacts{Shown: true}
+	initial.Theme.Scheme = e.colorScheme
+	initial.Viewport = internalevent.RawResize{
+		Width: float32(size.Width), Height: float32(size.Height),
+	}
 	e.synthesizer = internalevent.NewSynthesizer(e.view, e, internalevent.SynthesizerOptions{
-		ScrollableResolver: e.resolveScrollable,
+		ClickRadius: internalevent.CellTolerance,
+		Initial:     initial,
 	})
 
 	e.document.AddEventListener(event.EventSelectionChange, func(ev event.Event) {
@@ -323,10 +332,6 @@ func New(b backend.Backend, opts Options) *Terminal {
 		}
 		e.RequestFrame()
 	})
-
-	// Probe capabilities from the backend.
-	e.caps = b.Caps()
-	e.colorScheme = e.caps.ColorScheme
 
 	return e
 }
@@ -1350,8 +1355,8 @@ func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent) {
 func (e *Terminal) ColorScheme() style.ColorScheme { return e.colorScheme }
 
 func (e *Terminal) SetColorScheme(scheme style.ColorScheme) {
-	if scheme != e.colorScheme {
-		e.handleColorScheme(event.NewColorSchemeEvent(scheme))
+	for _, ev := range e.synthesizer.Process(&internalevent.RawColorScheme{Scheme: scheme}) {
+		e.dispatchEvent(ev)
 	}
 }
 

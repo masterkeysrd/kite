@@ -1,6 +1,7 @@
 package host
 
 import (
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/engine"
 	input "github.com/masterkeysrd/kite/internal/event"
@@ -34,8 +35,111 @@ func wheel(_ engine.InputKey, raw []backend.RawEvent) backend.RawEvent {
 	return &last
 }
 
+// FocusChange is how a raw event changed the window's focus.
+type FocusChange uint8
+
+const (
+	// FocusUnchanged means the window's focus did not change.
+	FocusUnchanged FocusChange = iota
+	// FocusGained means the window became focused.
+	FocusGained
+	// FocusLost means the window lost focus.
+	FocusLost
+)
+
+// WindowUpdate carries synthesized changes that also affect the window shell.
+type WindowUpdate struct {
+	Frame               *backend.RawWindowStateEvent
+	StateChange         *event.BaseEvent
+	Visibility          *event.VisibilityEvent
+	Focus               FocusChange
+	Resize, CapsChanged bool
+}
+
+// DispatchWindow handles one loop delivery and returns its shell effects.
+func DispatchWindow(e *Window, raw backend.RawEvent) WindowUpdate {
+	if e.IsClosed() {
+		return WindowUpdate{}
+	}
+	switch r := raw.(type) {
+	case *backend.RawWindowStateEvent:
+		return e.windowState(r)
+	case *backend.RawFocusInEvent, *backend.RawFocusOutEvent:
+		return WindowUpdate{Focus: e.applyWindowFocus(convertRawInput(raw))}
+	case *backend.RawCapsChangeEvent:
+		return WindowUpdate{CapsChanged: true}
+	case *backend.RawResizeEvent:
+		e.Resize(r.Width, r.Height, r.Scale)
+		RefreshWindowControls(e)
+		return WindowUpdate{Resize: true}
+	default:
+		e.HandleBackendInput(raw)
+		return WindowUpdate{}
+	}
+}
+
+func windowSnapshot(r *backend.RawWindowStateEvent) input.RawWindowState {
+	frame := input.RawWindowState{Position: r.Position, PositionKnown: r.PositionKnown}
+	switch r.State {
+	case backend.DisplayStateNormal:
+		frame.State = input.DisplayNormal
+	case backend.DisplayStateMinimized:
+		frame.State = input.DisplayMinimized
+	case backend.DisplayStateMaximized:
+		frame.State = input.DisplayMaximized
+	case backend.DisplayStateFullscreen:
+		frame.State = input.DisplayFullscreen
+	default:
+		frame.State = input.DisplayUnknown
+	}
+	return frame
+}
+
+func (e *Window) windowState(r *backend.RawWindowStateEvent) WindowUpdate {
+	update := WindowUpdate{Frame: r}
+	frame := windowSnapshot(r)
+	for _, ev := range e.synth.Process(&frame) {
+		switch v := ev.(type) {
+		case *event.VisibilityEvent:
+			update.Visibility = v
+		case *event.BaseEvent:
+			update.StateChange = v
+		}
+	}
+	return update
+}
+
+// ApplyVisibility publishes a transition after the shell records its snapshot.
+func ApplyVisibility(e *Window, update WindowUpdate) {
+	if update.Visibility != nil {
+		e.publishVisibility(update.Visibility)
+	}
+}
+
+func (e *Window) applyWindowFocus(raw input.RawInput) FocusChange {
+	events := e.synth.Process(raw)
+	if len(events) == 0 {
+		return FocusUnchanged
+	}
+	ev := events[0]
+	focused := ev.Type() == event.EventWindowFocus
+	e.blink.windowBlurred.Store(!focused)
+	e.restartCaretBlink()
+	SetWindowFocused(e, focused)
+	e.deliver(e.doc, ev)
+	e.RequestFrame()
+	if focused {
+		return FocusGained
+	}
+	return FocusLost
+}
+
 // HandleBackendInput converts input reported by a backend and handles it.
 func (e *Window) HandleBackendInput(raw backend.RawEvent) {
+	if _, exposed := raw.(*backend.RawExposeEvent); exposed {
+		e.Repaint()
+		return
+	}
 	if _, mouse := raw.(*backend.RawMouseEvent); mouse {
 		if pending, ok := e.loop.PendingResize(); ok {
 			size := pending.(*backend.RawResizeEvent)
@@ -59,8 +163,15 @@ func convertRawInput(raw backend.RawEvent) input.RawInput {
 		return (*input.RawFocusIn)(r)
 	case *backend.RawFocusOutEvent:
 		return (*input.RawFocusOut)(r)
+	case *backend.RawVisibilityEvent:
+		return (*input.RawVisibility)(r)
+	case *backend.RawWindowStateEvent:
+		snapshot := windowSnapshot(r)
+		return &snapshot
+	case *backend.RawOcclusionEvent:
+		return (*input.RawOcclusion)(r)
 	case *backend.RawResizeEvent:
-		return &input.RawResize{Width: r.Width, Height: r.Height}
+		return (*input.RawResize)(r)
 	case *backend.RawColorSchemeEvent:
 		return (*input.RawColorScheme)(r)
 	case *backend.RawThemeEvent:

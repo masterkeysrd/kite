@@ -47,6 +47,57 @@ func TestHandleAppEventsQuits(t *testing.T) {
 	}
 }
 
+func TestWindowEventsFrameSnapshot(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		frame   backend.RawWindowStateEvent
+		changed Changed
+	}{
+		{"minimized", backend.RawWindowStateEvent{State: backend.DisplayStateMinimized},
+			ChangedMinimized | ChangedVisible | ChangedFullscreen},
+		{"maximized", backend.RawWindowStateEvent{State: backend.DisplayStateMaximized},
+			ChangedMinimized | ChangedMaximized | ChangedFullscreen},
+		{"fullscreen", backend.RawWindowStateEvent{State: backend.DisplayStateFullscreen},
+			ChangedMinimized | ChangedFullscreen},
+		{"normal", backend.RawWindowStateEvent{State: backend.DisplayStateNormal},
+			ChangedMinimized | ChangedFullscreen},
+		{"moved", backend.RawWindowStateEvent{
+			Position: Point{X: 50, Y: 7}, PositionKnown: true,
+		}, ChangedPosition},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eng := host.New(host.Options{Width: 20, Height: 20})
+			t.Cleanup(eng.Close)
+			s := surfaceOf(eng.Document())
+			if s == nil {
+				t.Fatal("missing surface")
+			}
+			d := windowEvents{eng: eng, s: s}
+			var count int
+			eng.Document().AddEventListener(EventWindowStateChange, func(ev event.Event) {
+				count++
+				change, ok := ev.(*WindowStateEvent)
+				if !ok || change.Changed != tc.changed || change.State != s.State() {
+					t.Errorf("state event = %+v, want changed mask %v", ev, tc.changed)
+				}
+			})
+			d.handle(&tc.frame)
+			d.handle(&tc.frame)
+			got := s.State()
+			state := tc.frame.State
+			known := state != backend.DisplayStateUnknown
+			minimized := state == backend.DisplayStateMinimized
+			if count != 1 || got.Visible == minimized || got.Minimized != minimized ||
+				got.Maximized != (state == backend.DisplayStateMaximized) ||
+				got.Fullscreen != (state == backend.DisplayStateFullscreen) ||
+				got.MinimizedKnown != known || got.FullscreenKnown != known ||
+				got.Position != tc.frame.Position || got.PositionKnown != tc.frame.PositionKnown {
+				t.Errorf("got %d changes, state %+v, want one for %+v", count, got, tc.frame)
+			}
+		})
+	}
+}
+
 func TestHostInboxMergesEvents(t *testing.T) {
 	move := func(x float32, btn event.MouseButton) *backend.RawMouseEvent {
 		return &backend.RawMouseEvent{X: x, Move: true, Button: btn}

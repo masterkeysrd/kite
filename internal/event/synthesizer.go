@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	pub "github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/theme"
 )
 
 // FocusReader returns the currently focused render object. The Synthesizer
@@ -15,16 +16,32 @@ type FocusReader interface {
 	FocusedTarget() pub.EventTarget
 }
 
+// HitTolerance measures pointer travel in the port's logical units.
+type HitTolerance float32
+
+const (
+	// CellTolerance allows one terminal cell of travel.
+	CellTolerance HitTolerance = 1
+	// PixelTolerance allows three logical pixels of travel.
+	PixelTolerance HitTolerance = 3
+	// EventWindowStateChange identifies changes to the window snapshot.
+	EventWindowStateChange pub.EventType = "windowstatechange"
+)
+
+// DocumentFacts initializes the document without firing events.
+type DocumentFacts struct {
+	Shown    bool
+	Viewport RawResize
+	Theme    theme.Theme
+	Backdrop RawBackdrop
+}
+
 // SynthesizerOptions configures a Synthesizer.
 type SynthesizerOptions struct {
-	// ClickRadius is the maximum logical distance that the mouse may move
-	// between mousedown and mouseup and still be synthesized as a click.
-	// Default is 3.
-	ClickRadius int
-
-	// ScrollableResolver maps a target to its Scrollable, or nil.
-	// Used by DispatchWheel.
-	ScrollableResolver func(pub.EventTarget) pub.Scrollable
+	// ClickRadius defaults to PixelTolerance.
+	ClickRadius HitTolerance
+	// Initial contains the facts known when the document opens.
+	Initial DocumentFacts
 }
 
 // Synthesizer converts raw backend input (RawInput) into structured events
@@ -33,11 +50,10 @@ type SynthesizerOptions struct {
 //
 // Synthesizer is not safe for concurrent use.
 type Synthesizer struct {
-	hit                HitTester
-	focus              FocusReader
-	clickRadius        float32
-	scrollableResolver func(pub.EventTarget) pub.Scrollable
-	lastHovered        pub.EventTarget
+	hit         HitTester
+	focus       FocusReader
+	clickRadius float32
+	lastHovered pub.EventTarget
 
 	// pendingDown is set when a mousedown is received; cleared on mouseup.
 	pendingDown *pub.MouseEvent
@@ -45,7 +61,12 @@ type Synthesizer struct {
 	pendingDownPos geom.Point
 
 	// outBuf is a reused buffer for returned events.
-	outBuf []pub.Event
+	outBuf      []pub.Event
+	facts       DocumentFacts
+	frame       RawWindowState
+	occluded    bool
+	windowFocus pub.EventType
+	scheme      pub.ColorScheme
 }
 
 // NewSynthesizer creates a Synthesizer with the given HitTester, FocusReader,
@@ -53,29 +74,15 @@ type Synthesizer struct {
 func NewSynthesizer(hit HitTester, focus FocusReader, opts SynthesizerOptions) *Synthesizer {
 	radius := opts.ClickRadius
 	if radius <= 0 {
-		radius = 3
+		radius = PixelTolerance
 	}
 	return &Synthesizer{
-		hit:                hit,
-		focus:              focus,
-		clickRadius:        float32(radius),
-		scrollableResolver: opts.ScrollableResolver,
+		facts:       opts.Initial,
+		scheme:      opts.Initial.Theme.Scheme,
+		hit:         hit,
+		focus:       focus,
+		clickRadius: float32(radius),
 	}
-}
-
-// ResolveScrollables takes a path of event targets and returns a map of those
-// that implement Scrollable.
-func (s *Synthesizer) ResolveScrollables(path []pub.EventTarget) map[pub.EventTarget]pub.Scrollable {
-	if s.scrollableResolver == nil {
-		return nil
-	}
-	res := make(map[pub.EventTarget]pub.Scrollable)
-	for _, t := range path {
-		if s := s.scrollableResolver(t); s != nil {
-			res[t] = s
-		}
-	}
-	return res
 }
 
 // Process converts a raw backend event into zero or more high-level events.
@@ -87,20 +94,48 @@ func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 	case *RawKey:
 		return s.processKey(e)
 	case *RawColorScheme:
-		s.outBuf = append(s.outBuf, pub.NewColorSchemeEvent(e.Scheme))
-		return s.outBuf
+		s.colorScheme(e.Scheme)
+	case *RawTheme:
+		s.colorScheme(e.Theme.Scheme)
+		if !s.facts.Theme.Equal(e.Theme) {
+			s.facts.Theme = e.Theme
+			s.outBuf = append(s.outBuf, theme.NewChangeEvent(e.Theme))
+		}
+	case *RawBackdropActive:
+		s.backdrop(RawBackdrop{Active: e.Active})
+	case *RawBackdrop:
+		s.backdrop(*e)
+	case *RawVisibility:
+		was := s.visible()
+		s.facts.Shown = e.Visible
+		s.visibilityChange(was)
+	case *RawOcclusion:
+		was := s.visible()
+		s.occluded = e.Occluded
+		s.visibilityChange(was)
+	case *RawWindowState:
+		was := s.visible()
+		prev := s.frame
+		s.frame = *e
+		s.visibilityChange(was)
+		if prev != s.frame {
+			s.outBuf = append(s.outBuf, NewWindowStateChange())
+		}
 	case *RawResize:
-		return s.processResize(e)
+		if s.facts.Viewport != *e {
+			s.facts.Viewport = *e
+			s.outBuf = append(s.outBuf, pub.NewResizeEvent(e.Width, e.Height))
+		}
 	case *RawFocusIn:
-		return s.processFocusIn()
+		s.focusChange(pub.EventWindowFocus)
 	case *RawFocusOut:
-		return s.processFocusOut()
+		s.focusChange(pub.EventWindowBlur)
 	case *RawPaste:
 		return s.processBracketedPaste(e)
 	case *RawClipboard:
 		return s.processClipboard(e)
 	}
-	return nil
+	return s.outBuf
 }
 
 // processKey converts a RawKey into a KeyEvent, and optionally a
@@ -335,10 +370,18 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
 	return s.outBuf
 }
 
-func (s *Synthesizer) processResize(raw *RawResize) []pub.Event {
-	re := pub.NewResizeEvent(raw.Width, raw.Height)
-	s.outBuf = append(s.outBuf, re)
-	return s.outBuf
+func (s *Synthesizer) colorScheme(next pub.ColorScheme) {
+	if next != s.scheme {
+		s.scheme = next
+		s.outBuf = append(s.outBuf, pub.NewColorSchemeEvent(next))
+	}
+}
+
+func (s *Synthesizer) backdrop(next RawBackdrop) {
+	if s.facts.Backdrop != next {
+		s.facts.Backdrop = next
+		s.outBuf = append(s.outBuf, theme.NewBackdropEvent(next.Active, next.Material))
+	}
 }
 
 // processBracketedPaste converts a RawPaste into a PasteEvent and
@@ -465,16 +508,28 @@ func (s *Synthesizer) appendHoverTransition(
 	return events
 }
 
-func (s *Synthesizer) processFocusIn() []pub.Event {
-	fe := pub.NewWindowFocusEvent(pub.EventWindowFocus)
-	s.outBuf = append(s.outBuf, fe)
-	return s.outBuf
+func (s *Synthesizer) focusChange(next pub.EventType) {
+	if s.windowFocus != next {
+		s.windowFocus = next
+		s.outBuf = append(s.outBuf, pub.NewWindowFocusEvent(next))
+	}
 }
 
-func (s *Synthesizer) processFocusOut() []pub.Event {
-	be := pub.NewWindowFocusEvent(pub.EventWindowBlur)
-	s.outBuf = append(s.outBuf, be)
-	return s.outBuf
+type visibility bool
+
+func (s *Synthesizer) visible() visibility {
+	return visibility(s.facts.Shown && s.frame.State != DisplayMinimized && !s.occluded)
+}
+
+func (s *Synthesizer) visibilityChange(previous visibility) {
+	if next := s.visible(); previous != next {
+		s.outBuf = append(s.outBuf, pub.NewVisibilityEvent(bool(next)))
+	}
+}
+
+// NewWindowStateChange creates the base event for a changed window snapshot.
+func NewWindowStateChange() *pub.BaseEvent {
+	return pub.NewBaseEvent(EventWindowStateChange, nil, false)
 }
 
 // HitTester resolves the event target at a screen-space point. This is

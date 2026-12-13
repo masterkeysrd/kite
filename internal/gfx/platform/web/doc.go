@@ -1,4 +1,5 @@
-// Package web hosts GFX windows on browser canvases.
+// Package web hosts GFX windows on browser canvases. Page visibility supplies
+// occlusion; fullscreen is reported for the canvas that owns fullscreen.
 //
 // # Threads
 //

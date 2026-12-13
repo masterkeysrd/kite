@@ -58,27 +58,28 @@ const customTitlebarLeadingInset float32 = 78
 const customTitlebarLeadingPadding float32 = 8
 
 type Window struct {
-	app           appkit.Application
-	native        appkit.Window
-	view          appkit.View
-	toolbar       appkit.Toolbar
-	effectView    appkit.VisualEffectView
-	glassView     appkit.GlassEffectView
-	layer         mtl.Layer
-	wakeEvent     appkit.Event
-	in            backend.Inbox
-	cursor        backend.Cursor
-	batch         wakeBatch
-	closed        atomic.Bool
-	disposed      atomic.Bool
-	cursorSet     bool
-	title         string
-	role          backend.WindowRole
-	titleBarStyle backend.TitleBarStyle
-	frameless     bool
-	hideOnBlur    bool
-	nonActivating bool
-	id            backend.WindowID
+	app            appkit.Application
+	native         appkit.Window
+	view           appkit.View
+	toolbar        appkit.Toolbar
+	effectView     appkit.VisualEffectView
+	glassView      appkit.GlassEffectView
+	layer          mtl.Layer
+	wakeEvent      appkit.Event
+	in             backend.Inbox
+	lastFrameState backend.RawWindowStateEvent
+	cursor         backend.Cursor
+	batch          wakeBatch
+	closed         atomic.Bool
+	disposed       atomic.Bool
+	cursorSet      bool
+	title          string
+	role           backend.WindowRole
+	titleBarStyle  backend.TitleBarStyle
+	frameless      bool
+	hideOnBlur     bool
+	nonActivating  bool
+	id             backend.WindowID
 	// transparent is set while the backdrop is [theme.BackdropTransparent]: a
 	// per-pixel see-through window without a material.
 	transparent    bool

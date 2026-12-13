@@ -5,6 +5,9 @@
 // window can implement (resize, whole-window fade, title bar, IME, menus, and
 // so on). Windows are created hidden; [Window.Show] makes them visible.
 //
+// Each window posts frame snapshots and show/hide transitions separately.
+// Complete occlusion is an independent, optional signal.
+//
 // Three kinds of goroutine take part, like the threads of a browser:
 //
 //   - The main thread is the app loop. It calls [Backend.PollEvents], which

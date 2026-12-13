@@ -1251,7 +1251,8 @@ func (w *Window) handleEvent(ev *xEvent) {
 			w.physW, w.physH = ce.Width, ce.Height
 			width, height, scale := w.Size()
 			w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
-		} else if ce.X != w.cfgX || ce.Y != w.cfgY {
+		}
+		if ce.X != w.cfgX || ce.Y != w.cfgY {
 			w.notifyFrameChanged()
 		}
 		w.cfgX, w.cfgY = ce.X, ce.Y

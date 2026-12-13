@@ -5,9 +5,108 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/theme"
 	internal "github.com/masterkeysrd/kite/internal/event"
 )
+
+func TestSynthesizerDocumentFacts(t *testing.T) {
+	state := internal.EventWindowStateChange
+	color := event.EventColorSchemeChange
+	dark := theme.Theme{SystemScheme: theme.SchemeDark, Scheme: theme.SchemeDark}
+	for _, tc := range []struct {
+		name string
+		raw  internal.RawInput
+		want []event.EventType
+	}{
+		{"focus", &internal.RawFocusIn{}, []event.EventType{event.EventWindowFocus}},
+		{"blur", &internal.RawFocusOut{}, []event.EventType{event.EventWindowBlur}},
+		{"maximize", &internal.RawWindowState{State: internal.DisplayMaximized},
+			[]event.EventType{state}},
+		{"fullscreen", &internal.RawWindowState{State: internal.DisplayFullscreen},
+			[]event.EventType{state}},
+		{"move", &internal.RawWindowState{
+			Position: geom.Point{X: 3, Y: -5}, PositionKnown: true,
+		}, []event.EventType{state}},
+		{"resize", &internal.RawResize{Width: 42, Height: 30}, []event.EventType{event.EventResize}},
+		{"scale", &internal.RawResize{Scale: 2}, []event.EventType{event.EventResize}},
+		{"theme", &internal.RawTheme{Theme: theme.Theme{ReducedMotion: true}},
+			[]event.EventType{event.EventThemeChange}},
+		{"scheme", &internal.RawColorScheme{Scheme: dark.Scheme}, []event.EventType{color}},
+		{"theme and scheme", &internal.RawTheme{Theme: dark},
+			[]event.EventType{color, event.EventThemeChange}},
+		{"backdrop", &internal.RawBackdropActive{Active: true},
+			[]event.EventType{event.EventBackdropChange}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := internal.NewSynthesizer(nil, nil, internal.SynthesizerOptions{})
+			got := s.Process(tc.raw)
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+			for i, want := range tc.want {
+				if got[i].Type() != want {
+					t.Errorf("event %d: got %s, want %s", i, got[i].Type(), want)
+				}
+			}
+			if repeat := s.Process(tc.raw); len(repeat) != 0 {
+				t.Errorf("no event when nothing changed: got %v", repeat)
+			}
+		})
+	}
+}
+
+func TestSynthesizerVisibility(t *testing.T) {
+	s := internal.NewSynthesizer(nil, nil, internal.SynthesizerOptions{})
+	for _, tc := range []struct {
+		name             string
+		raw              internal.RawInput
+		changed, visible bool
+	}{
+		{"hidden", &internal.RawVisibility{}, false, false},
+		{"shown", &internal.RawVisibility{Visible: true}, true, true},
+		{"visibility from minimized", &internal.RawWindowState{
+			State: internal.DisplayMinimized,
+		}, true, false},
+		{"occluded while minimized", &internal.RawOcclusion{Occluded: true}, false, false},
+		{"restore under cover", &internal.RawWindowState{
+			State: internal.DisplayNormal,
+		}, false, false},
+		{"uncover", &internal.RawOcclusion{}, true, true},
+		{"occlude", &internal.RawOcclusion{Occluded: true}, true, false},
+		{"hide under cover", &internal.RawVisibility{}, false, false},
+		{"uncover hidden", &internal.RawOcclusion{}, false, false},
+		{"minimize hidden", &internal.RawWindowState{
+			State: internal.DisplayMinimized,
+		}, false, false},
+		{"show minimized", &internal.RawVisibility{Visible: true}, false, false},
+		{"restore", &internal.RawWindowState{State: internal.DisplayNormal}, true, true},
+		{"hide", &internal.RawVisibility{}, true, false},
+	} {
+		got := s.Process(tc.raw)
+		t.Run(tc.name, func(t *testing.T) {
+			if _, frame := tc.raw.(*internal.RawWindowState); frame {
+				if len(got) == 0 || got[len(got)-1].Type() != internal.EventWindowStateChange {
+					t.Fatalf("missing state change: %v", got)
+				}
+				got = got[:len(got)-1]
+			}
+			if !tc.changed && len(got) != 0 || tc.changed && len(got) != 1 {
+				t.Fatalf("got %v, expected change: %v", got, tc.changed)
+			}
+			if tc.changed {
+				v, ok := got[0].(*event.VisibilityEvent)
+				if !ok || v.Type() != event.EventVisibilityChange || v.Visible != tc.visible {
+					t.Errorf("got %v, want visibility %v", got, tc.visible)
+				}
+			}
+			if repeat := s.Process(tc.raw); len(repeat) != 0 {
+				t.Errorf("repeated fact produced %v", repeat)
+			}
+		})
+	}
+}
 
 // stubHitTester returns a fixed event.EventTarget regardless of coordinates.
 type stubHitTester struct {
@@ -22,6 +121,32 @@ type stubFocus struct {
 }
 
 func (f *stubFocus) FocusedTarget() event.EventTarget { return f.target }
+
+func TestSynthesizerHitTolerance(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		radius internal.HitTolerance
+		click  bool
+	}{
+		{"cells", internal.CellTolerance, false},
+		{"pixels", internal.PixelTolerance, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hit := &stubHitTester{result: event.NewTarget()}
+			opts := internal.SynthesizerOptions{ClickRadius: tc.radius}
+			s := internal.NewSynthesizer(hit, nil, opts)
+			s.Process(&internal.RawMouse{Button: event.ButtonLeft})
+			up := &internal.RawMouse{X: 2, Button: event.ButtonLeft, Up: true}
+			clicked := false
+			for _, ev := range s.Process(up) {
+				clicked = clicked || ev.Type() == event.EventClick
+			}
+			if clicked != tc.click {
+				t.Errorf("click = %v, want %v", clicked, tc.click)
+			}
+		})
+	}
+}
 
 func TestSynthesizer_ClickWithinTolerance(t *testing.T) {
 	t.Parallel()

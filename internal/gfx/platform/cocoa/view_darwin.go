@@ -117,11 +117,46 @@ func registerView() error {
 			w.Hide()
 		}
 	})
+	state := func(w *Window) {
+		p, known := w.Position()
+		var flags backend.DisplayFlags
+		if w.Minimized() {
+			flags |= backend.DisplayMinimized
+		}
+		if w.Maximized() {
+			flags |= backend.DisplayMaximized
+		}
+		if w.Fullscreen() {
+			flags |= backend.DisplayFullscreen
+		}
+		frame := backend.RawWindowStateEvent{
+			State:    backend.DisplayStateOf(flags),
+			Position: p, PositionKnown: known,
+		}
+		if frame != w.lastFrameState && w.in != nil {
+			w.lastFrameState = frame
+			snapshot := frame
+			w.emit(&snapshot)
+		}
+	}
+	for _, name := range []string{
+		"windowDidMove:", "windowDidMiniaturize:", "windowDidDeminiaturize:",
+		"windowDidEnterFullScreen:", "windowDidExitFullScreen:",
+	} {
+		onNotification(objc.RegisterName(name), state)
+	}
+	onNotification(objc.RegisterName("windowDidChangeOcclusionState:"), func(w *Window) {
+		const visible = 1 << 1
+		w.emit(&backend.RawOcclusionEvent{Occluded: w.native.OcclusionState()&visible == 0})
+	})
 	for _, name := range []objc.SEL{
 		selWindowDidResize,
 		selWindowDidChangeBackingProperties,
 	} {
-		onNotification(name, func(w *Window) { w.resize() })
+		onNotification(name, func(w *Window) {
+			w.resize()
+			state(w)
+		})
 	}
 	add(selViewDidChangeEffectiveAppearance, func(self objc.ID, cmd objc.SEL) {
 		foundation.SendSuperVoid(self, viewClass, cmd)

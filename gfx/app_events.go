@@ -190,32 +190,29 @@ type windowEvents struct {
 }
 
 func (d *windowEvents) handle(raw backend.RawEvent) {
-	switch r := raw.(type) {
-	case *backend.RawFrameEvent:
-	case *backend.RawExposeEvent:
-		d.eng.Repaint()
-	case *backend.RawResizeEvent:
-		d.eng.Resize(r.Width, r.Height, r.Scale)
-		host.RefreshWindowControls(d.eng)
-		d.refreshState()
-	case *backend.RawWindowStateEvent:
-		d.refreshState()
-	case *backend.RawVisibilityEvent:
-		d.eng.SetVisible(r.Visible)
-	case *backend.RawCloseRequestEvent:
+	if _, closing := raw.(*backend.RawCloseRequestEvent); closing {
 		if d.onClose == nil || d.onClose() {
 			d.closeWindow()
 		}
-	case *backend.RawCapsChangeEvent:
+		return
+	}
+	d.syncShell(host.DispatchWindow(d.eng, raw))
+}
+
+func (d *windowEvents) syncShell(update host.WindowUpdate) {
+	switch {
+	case update.Frame != nil:
+		d.s.applyFrame(update)
+	case update.CapsChanged:
 		d.refreshAppMenu()
-	case *backend.RawFocusInEvent:
-		d.eng.HandleBackendInput(raw)
-		d.focusChanged(true)
-	case *backend.RawFocusOutEvent:
-		d.eng.HandleBackendInput(raw)
-		d.focusChanged(false)
-	default:
-		d.eng.HandleBackendInput(raw)
+	case update.Focus != host.FocusUnchanged:
+		focused := update.Focus == host.FocusGained
+		d.s.focused.Store(focused)
+		d.eng.CloseContextMenu()
+		d.s.menus().WindowFocusChanged(focused)
+		d.refreshState()
+	case update.Resize:
+		d.refreshState()
 	}
 }
 
@@ -240,15 +237,6 @@ func (d *windowEvents) refreshAppMenu() {
 		hosted := target.HasAppMenuHost()
 		d.eng.PostMacro(func() { applyAppMenuHost(d.eng, hosted, wiring) })
 	})
-}
-
-func (d *windowEvents) focusChanged(focused bool) {
-	eng := d.eng
-	d.s.focused.Store(focused)
-	host.SetWindowFocused(eng, focused)
-	d.refreshState()
-	eng.CloseContextMenu()
-	d.s.menus().WindowFocusChanged(focused)
 }
 
 // closeWindow closes the window's menus and popup windows, then the engine, on

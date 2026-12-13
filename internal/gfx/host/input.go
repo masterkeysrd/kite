@@ -93,13 +93,32 @@ func change(target *dom.Node, n dom.Node) {
 	}
 }
 
+func (e *Window) deliverFacts(raw input.RawInput) {
+	var batch [2]event.Event
+	for _, ev := range append(batch[:0], e.synth.Process(raw)...) {
+		if v, ok := ev.(*event.VisibilityEvent); ok {
+			e.publishVisibility(v)
+		} else {
+			e.deliver(e.doc, ev)
+		}
+	}
+}
+
 func (e *Window) HandleInput(raw input.RawInput) {
 	if e.IsClosed() {
 		return
 	}
 	switch raw := raw.(type) {
 	case *input.RawResize:
-		e.resize(raw.Width, raw.Height, e.ScaleFactor())
+		scale := raw.Scale
+		if scale <= 0 {
+			scale = e.ScaleFactor()
+		}
+		e.Resize(raw.Width, raw.Height, scale)
+		return
+	case *input.RawVisibility, *input.RawOcclusion:
+		e.applyVisibility(raw)
+		return
 	case *input.RawColorScheme:
 		e.applySystemColorScheme(raw.Scheme)
 		return
@@ -135,12 +154,12 @@ func (e *Window) HandleInput(raw input.RawInput) {
 			e.view.CacheHitTarget(raw.X, raw.Y, ptHit.Target)
 			defer e.view.ClearHitCache()
 		}
-	case *input.RawFocusIn:
-		e.blink.windowBlurred.Store(false)
-		e.restartCaretBlink()
-	case *input.RawFocusOut:
-		e.blink.windowBlurred.Store(true)
-		e.restartCaretBlink()
+	case *input.RawFocusIn, *input.RawFocusOut:
+		e.applyWindowFocus(raw)
+		return
+	case *input.RawWindowState:
+		e.deliverFacts(raw)
+		return
 	}
 	previousHover := e.hover
 	for _, ev := range slices.Clone(e.synth.Process(raw)) {

@@ -94,12 +94,16 @@ func UseViewport() Size {
 			return nil
 		}
 		sub := doc.AddEventListener(event.EventResize, func(ev event.Event) {
+			var next Size
 			if view := doc.DefaultView(); view != nil {
-				setSize(view.ViewportSize())
+				next = view.ViewportSize()
+			} else if resize, ok := ev.(*event.ResizeEvent); ok {
+				next = Size{Width: resize.Width, Height: resize.Height}
+			} else {
 				return
 			}
-			if resize, ok := ev.(*event.ResizeEvent); ok {
-				setSize(Size{Width: resize.Width, Height: resize.Height})
+			if next != size() {
+				setSize(next)
 			}
 		})
 		if cur := currentViewport(doc); cur != size() {

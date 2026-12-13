@@ -4,6 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/render"
 )
 
@@ -76,15 +77,12 @@ func SyncInitialTheme(e *Window, t theme.Theme, backdropActive bool) {
 	if schemeChanged || themeChanged || backdropChanged {
 		e.tree.InvalidateMediaStyles()
 	}
-	if schemeChanged {
-		e.deliver(e.doc, event.NewColorSchemeEvent(next.Scheme))
-	}
 	if themeChanged {
-		e.deliver(e.doc, theme.NewChangeEvent(next))
+		e.deliverFacts(&input.RawTheme{Theme: next})
 	}
 	if backdropChanged {
 		e.tree.MarkDirty(render.DirtyPaint)
-		e.deliver(e.doc, theme.NewBackdropEvent(backdropActive, nextEffective))
+		e.deliverFacts(&input.RawBackdrop{Active: backdropActive, Material: nextEffective})
 	}
 	if themeChanged || backdropChanged {
 		e.notifyState()
@@ -196,7 +194,7 @@ func (e *Window) SetBackdrop(b theme.Backdrop) {
 	if prevActive != active || prevEffective != nextEffective {
 		e.tree.InvalidateMediaStyles()
 		e.tree.MarkDirty(render.DirtyPaint)
-		e.deliver(e.doc, theme.NewBackdropEvent(active, nextEffective))
+		e.deliverFacts(&input.RawBackdrop{Active: active, Material: nextEffective})
 		e.notifyState()
 		e.RequestFrame()
 	}
@@ -254,7 +252,7 @@ func (e *Window) SetBackdropActive(active bool) {
 	e.syncCanvas()
 	e.tree.InvalidateMediaStyles()
 	e.tree.MarkDirty(render.DirtyPaint)
-	e.deliver(e.doc, theme.NewBackdropEvent(active, effective))
+	e.deliverFacts(&input.RawBackdrop{Active: active, Material: effective})
 	e.notifyState()
 	e.RequestFrame()
 }
@@ -292,11 +290,8 @@ func (e *Window) applyTheme(next theme.Theme) {
 	if schemeChanged || transparencyChanged {
 		e.syncCanvas()
 		e.tree.InvalidateMediaStyles()
-		if schemeChanged {
-			e.deliver(e.doc, event.NewColorSchemeEvent(next.Scheme))
-		}
 	}
-	e.deliver(e.doc, theme.NewChangeEvent(next))
+	e.deliverFacts(&input.RawTheme{Theme: next})
 	e.notifyState()
 	e.RequestFrame()
 }

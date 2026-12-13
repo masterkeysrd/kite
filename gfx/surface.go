@@ -55,8 +55,7 @@ type surface struct {
 
 	// maxW and maxH are the requested maximum content size; zero is no limit.
 	maxW, maxH float32
-	// frame caches what the native window last reported: position, display,
-	// minimized and fullscreen state. It is refreshed on the platform thread.
+	// frame holds the latest platform snapshot and monitor information.
 	frame frameCache
 	// pending holds operations asked for before the native window exists.
 	pending []func()
@@ -245,7 +244,24 @@ func (s *surface) OnStateChange(fn func(WindowState, Changed)) (cancel func()) {
 	}
 }
 
+func (s *surface) applyFrame(update host.WindowUpdate) {
+	f := update.Frame
+	host.ConfigureWindowControls(s.eng, func(h *host.WindowControlsHost) {
+		h.Maximized = f.State == backend.DisplayStateMaximized
+	})
+	s.mu.Lock()
+	s.frame.position, s.frame.positionKnown = f.Position, f.PositionKnown
+	s.frame.state = f.State
+	s.mu.Unlock()
+	host.ApplyVisibility(s.eng, update)
+	s.publish(update)
+}
+
 func (s *surface) notify() {
+	s.publish(host.WindowUpdate{})
+}
+
+func (s *surface) publish(update host.WindowUpdate) {
 	next := s.State()
 	s.mu.Lock()
 	changed := diffState(s.last, next)
@@ -259,7 +275,7 @@ func (s *surface) notify() {
 	for _, l := range listeners {
 		l.fn(next, changed)
 	}
-	host.DeliverToDocument(s.eng, newWindowStateEvent(next, changed))
+	host.DeliverToDocument(s.eng, newWindowStateEvent(next, changed, update))
 }
 
 // menus returns the surface's menu host, which owns its popup windows, or nil
@@ -687,21 +703,20 @@ func clearWindowOpacityTarget(eng *Engine) {
 // where it is, which monitor it is on, and whether it is minimized or
 // fullscreen. surface.mu guards it.
 type frameCache struct {
-	position        Point
-	positionKnown   bool
-	display         DisplayInfo
-	displayKnown    bool
-	minimized       bool
-	minimizedKnown  bool
-	fullscreen      bool
-	fullscreenKnown bool
+	position      Point
+	positionKnown bool
+	display       DisplayInfo
+	displayKnown  bool
+	state         backend.DisplayState
 }
 
 func (c *frameCache) fill(st *WindowState) {
 	st.Position, st.PositionKnown = c.position, c.positionKnown
 	st.Display, st.DisplayKnown = c.display, c.displayKnown
-	st.Minimized, st.MinimizedKnown = c.minimized, c.minimizedKnown
-	st.Fullscreen, st.FullscreenKnown = c.fullscreen, c.fullscreenKnown
+	st.Minimized = c.state == backend.DisplayStateMinimized
+	st.Fullscreen = c.state == backend.DisplayStateFullscreen
+	st.MinimizedKnown = c.state != backend.DisplayStateUnknown
+	st.FullscreenKnown = st.MinimizedKnown
 }
 
 // refreshFrame reads the frame state from the native window into the cache.
@@ -723,14 +738,16 @@ func (s *surface) refreshFrame() {
 			f.display, f.displayKnown = d, true
 		}
 	}
+	var flags backend.DisplayFlags
+	stateKnown := false
 	if t, ok := win.(backend.Maximizer); ok && caps.Has(backend.CapWindowState) {
-		f.minimized, f.minimizedKnown = t.Minimized(), true
-		maximized := t.Maximized()
-		host.ConfigureWindowControls(s.eng, func(h *host.WindowControlsHost) {
-			if h.OnMaximized == nil {
-				h.Maximized = maximized
-			}
-		})
+		stateKnown = true
+		if t.Minimized() {
+			flags |= backend.DisplayMinimized
+		}
+		if t.Maximized() {
+			flags |= backend.DisplayMaximized
+		}
 	}
 	if t, ok := win.(backend.Reporter); ok {
 		inset := t.SafeInset()
@@ -741,9 +758,23 @@ func (s *surface) refreshFrame() {
 		})
 	}
 	if t, ok := win.(backend.Fullscreener); ok && caps.Has(backend.CapFullscreen) {
-		f.fullscreen, f.fullscreenKnown = t.Fullscreen(), true
+		stateKnown = true
+		if t.Fullscreen() {
+			flags |= backend.DisplayFullscreen
+		}
+	}
+	if stateKnown {
+		f.state = backend.DisplayStateOf(flags)
+		host.ConfigureWindowControls(s.eng, func(h *host.WindowControlsHost) {
+			if h.OnMaximized == nil {
+				h.Maximized = f.state == backend.DisplayStateMaximized
+			}
+		})
 	}
 	s.mu.Lock()
+	if !stateKnown {
+		f.state = s.frame.state
+	}
 	s.frame = f
 	s.mu.Unlock()
 }

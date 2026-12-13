@@ -52,6 +52,21 @@ func TestConvertRawInput(t *testing.T) {
 			want: &input.RawFocusOut{},
 		},
 		{
+			name: "visibility",
+			in:   &backend.RawVisibilityEvent{Visible: true},
+			want: &input.RawVisibility{Visible: true},
+		},
+		{
+			name: "occlusion",
+			in:   &backend.RawOcclusionEvent{Occluded: true},
+			want: &input.RawOcclusion{Occluded: true},
+		},
+		{
+			name: "window state",
+			in:   &backend.RawWindowStateEvent{State: backend.DisplayStateMinimized},
+			want: &input.RawWindowState{State: input.DisplayMinimized},
+		},
+		{
 			name: "resize",
 			in:   &backend.RawResizeEvent{Width: 640, Height: 480},
 			want: &input.RawResize{Width: 640, Height: 480},
@@ -103,6 +118,84 @@ func TestHandleBackendInputResize(t *testing.T) {
 
 	if w, h := e.options.Width, e.options.Height; w != 320 || h != 200 {
 		t.Fatalf("size = %vx%v, want 320x200", w, h)
+	}
+}
+
+func TestLoopResizeFacts(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		width, scale float32
+		want         int
+	}{
+		{"size", 320, 1, 1},
+		{"scale only", 300, 2, 1},
+		{"back to initial", 300, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
+			t.Cleanup(e.Close)
+			count := 0
+			e.Document().AddEventListener(event.EventResize, func(ev event.Event) {
+				count++
+				r, ok := ev.(*event.ResizeEvent)
+				if !ok || r.Width != tc.width || r.Height != 150 || e.ScaleFactor() != tc.scale {
+					t.Errorf("resize = %+v, scale %v", ev, e.ScaleFactor())
+				}
+			})
+			loop := Loop(e)
+			loop.Post(&backend.RawResizeEvent{Width: 400, Height: 200, Scale: 1})
+			loop.Post(&backend.RawResizeEvent{Width: tc.width, Height: 150, Scale: tc.scale})
+			if err := loop.Frame(nil); err != nil {
+				t.Fatal(err)
+			}
+			if count != tc.want {
+				t.Errorf("got %d resize events, want %d", count, tc.want)
+			}
+		})
+	}
+}
+
+func TestDispatchWindowFocusChange(t *testing.T) {
+	in, out := &backend.RawFocusInEvent{}, &backend.RawFocusOutEvent{}
+	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
+	t.Cleanup(e.Close)
+	DispatchWindow(e, in)
+	for i, step := range []struct {
+		raw  backend.RawEvent
+		want FocusChange
+	}{
+		{out, FocusLost},
+		{out, FocusUnchanged},
+		{in, FocusGained},
+		{in, FocusUnchanged},
+	} {
+		if got := DispatchWindow(e, step.raw).Focus; got != step.want {
+			t.Errorf("step %d: Focus = %d, want %d", i, got, step.want)
+		}
+	}
+}
+
+func TestRepeatedWindowFactsDoNotAllocate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  backend.RawEvent
+	}{
+		{"focus", &backend.RawFocusInEvent{}},
+		{"visibility", &backend.RawVisibilityEvent{Visible: true}},
+		{"occlusion", &backend.RawOcclusionEvent{Occluded: true}},
+		{"state", &backend.RawWindowStateEvent{State: backend.DisplayStateNormal}},
+		{"theme", &backend.RawThemeEvent{}},
+		{"backdrop", &backend.RawBackdropActiveEvent{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
+			t.Cleanup(e.Close)
+			DispatchWindow(e, tc.raw)
+			allocs := testing.AllocsPerRun(100, func() { DispatchWindow(e, tc.raw) })
+			if allocs != 0 {
+				t.Errorf("got %v allocations per duplicate, want zero", allocs)
+			}
+		})
 	}
 }
 

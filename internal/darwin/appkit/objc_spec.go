@@ -190,6 +190,8 @@ type Window interface {
 	SetContentMaxSize(size foundation.Size)
 	//genobjc:sel isMiniaturized
 	IsMiniaturized() bool
+	//genobjc:sel occlusionState
+	OcclusionState() int
 	//genobjc:sel setFrameOrigin:
 	SetFrameOrigin(pt foundation.Point)
 	//genobjc:sel screen

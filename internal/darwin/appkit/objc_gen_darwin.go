@@ -157,6 +157,7 @@ var (
 	selNextEventMatchingMaskUntilDateInModeDequeue                                          = objc.RegisterName("nextEventMatchingMask:untilDate:inMode:dequeue:")
 	selNumberOfItems                                                                        = objc.RegisterName("numberOfItems")
 	selObjectAtIndex                                                                        = objc.RegisterName("objectAtIndex:")
+	selOcclusionState                                                                       = objc.RegisterName("occlusionState")
 	selOpenHandCursor                                                                       = objc.RegisterName("openHandCursor")
 	selOpenURL                                                                              = objc.RegisterName("openURL:")
 	selOperationNotAllowedCursor                                                            = objc.RegisterName("operationNotAllowedCursor")
@@ -436,6 +437,10 @@ func (w Window) SetContentMaxSize(size foundation.Size) {
 
 func (w Window) IsMiniaturized() bool {
 	return foundation.SendBool(w.id, selIsMiniaturized)
+}
+
+func (w Window) OcclusionState() int {
+	return int(foundation.Send0(w.id, selOcclusionState))
 }
 
 func (w Window) SetFrameOrigin(pt foundation.Point) {

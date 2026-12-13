@@ -65,7 +65,14 @@ cancel := win.OnStateChange(func(s gfx.WindowState, c gfx.Changed) {
 defer cancel()
 ```
 
-Values a backend cannot read are zero with a `...Known` flag set to false: `PositionKnown` is false on Wayland (it can neither place nor read a window) and on the web; `MinimizedKnown`, `FullscreenKnown` and `DisplayKnown` are false wherever the backend does not implement the matching operation (see the feature table in [Platforms](../platforms/index.md)). Size changes arrive through `State().Size` and may lag the call, because the OS applies them. `MinSize` and `MaxSize` use a zero axis for "no limit"; a minimum larger than the maximum is ignored with a warning.
+Values a backend cannot read have a false `...Known` flag. `PositionKnown` is false
+on Wayland and the web. `DisplayKnown` describes monitor information. A window's
+`backend.RawWindowStateEvent` carries one `backend.DisplayState`; an unknown state
+clears both `MinimizedKnown` and `FullscreenKnown`. The [platform table](../platforms/index.md)
+lists the states each backend reports. Visibility excludes minimized and fully
+occluded windows. Size changes arrive through `State().Size` and may lag the call,
+because the OS applies them. `MinSize` and `MaxSize` use a zero axis for "no limit";
+a minimum larger than the maximum is ignored with a warning.
 
 Close the window through the user's close button with `win.OnCloseRequested(func() gfx.CloseAction { return gfx.CloseHide })`; return `gfx.ClosePrevent` while an "unsaved changes" dialog is open. `win.Close()` always closes.
 

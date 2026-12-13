@@ -123,6 +123,9 @@ border, padding, and content box options.
 
 See [`examples/`](examples/) for the full list and the [docs site](https://masterkeysrd.github.io/kite/) for live browser demos.
 
+GFX backends report `backend.DisplayState` and optional occlusion separately.
+See [platform support](docs/platforms/index.md) for the states each backend reports.
+
 ## Packages
 
 | Area | Packages |

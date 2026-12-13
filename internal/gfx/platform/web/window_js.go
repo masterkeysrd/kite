@@ -155,6 +155,8 @@ func CreateWindow(opts backend.WindowOptions, choice Canvas) (*Window, error) {
 	})
 
 	w.measure()
+	w.listen(doc, "fullscreenchange", func(js.Value) { w.reportState() })
+	w.listen(doc, "visibilitychange", func(js.Value) { w.reportOcclusion() })
 	w.listen(browser, "resize", func(js.Value) {
 		w.measure()
 	})
@@ -427,6 +429,20 @@ func (w *Window) Transparency() float32 {
 // Emit posts raw to the window's inbox. The window wrapper reports finished
 // frames through it.
 func (w *Window) Emit(raw backend.RawEvent) { w.emit(raw) }
+
+func (w *Window) reportState() {
+	doc := w.canvas.Get("ownerDocument")
+	var flags backend.DisplayFlags
+	if doc.Get("fullscreenElement").Equal(w.canvas) {
+		flags |= backend.DisplayFullscreen
+	}
+	w.emit(&backend.RawWindowStateEvent{State: backend.DisplayStateOf(flags)})
+}
+
+func (w *Window) reportOcclusion() {
+	hidden := w.canvas.Get("ownerDocument").Get("hidden").Truthy()
+	w.emit(&backend.RawOcclusionEvent{Occluded: hidden})
+}
 
 func (w *Window) emit(raw backend.RawEvent) {
 	if w.in != nil {

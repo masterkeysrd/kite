@@ -130,11 +130,9 @@ func (w *Window) Restore() {
 	w.ToggleMaximize()
 }
 
-// Minimized reports whether the app minimized the window and the compositor
-// has not activated it since. Wayland never says whether a window is
-// minimized, so this is a best-effort record.
+// Minimized is false because Wayland does not report minimization.
 func (w *Window) Minimized() bool {
-	return w.minimized
+	return false
 }
 
 // Focus asks the compositor to activate the window through xdg-activation.

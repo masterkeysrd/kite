@@ -45,7 +45,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Custom titlebars & window controls | — | `WindowConfig.TitleBar` (`Area` Native / Overlay / None, `Controls` Auto / Native / Managed): macOS full-size content view with native traffic lights, Win32 `WM_NCCALCSIZE`, frameless Wayland/X11; the `gfx.TitleBar` slot with `TitleBarRenderer` / `WindowControlsRenderer`, drag, double-click and right-click conventions from `Traits`, edge resizing for `None`; `WindowHandle.StartDrag` / `StartResize` / `RequestClose` / `ShowWindowMenu`, and the shared `Maximize` / `ToggleMaximize` / `Minimize` / `Restore` ([Services](../gfx/services.md#custom-titlebars-and-window-controls)) |
 | Windows Snap Layouts on drawn controls | — | `CapHitTestRegions`: a bound maximize control reports `HTMAXBUTTON` from Win32 `WM_NCHITTEST` (minimize `HTMINBUTTON`, close `HTCLOSE`), so hovering it shows the Snap flyout. Other backends ignore the published regions |
 | Native controls under an overlaid titlebar | — | `CapOverlayControls`: macOS keeps the traffic lights; elsewhere `Controls` resolves to Managed |
-| Window state | — | `WindowState` snapshot: `State()` / `Config()` / `OnStateChange` on every window and panel handle, `gfx.WindowOf`, `gfx.UseWindowState`; position, monitor, minimized and fullscreen are not reported yet ([Window handles and state](../gfx/services.md#window-handles-and-state)) |
+| Window state | — | [Window handles and state](../gfx/services.md#window-handles-and-state) |
 | Window transparency & opacity | — | `BackdropTransparent` (see-through without a material; the root background spreads over the canvas, the theme canvas color shows only on opaque windows), whole-window `SetOpacity` / `WindowState.Opacity` (native where supported, client-side root layer fallback), `Theme.ReducedTransparency` + `style.Q().ReducedTransparency()`, typed per-OS overrides (`MacOS`/`Windows`/`Linux` config fields) ([Services](../gfx/services.md)) |
 | Browser build | `backend/wasm` canvas | `gfx.App` on the `web` backend, `GOOS=js GOARCH=wasm` (WebGL2; trays are in-memory) |
 | Headless testing | `term/termtest` ([Testing](../term/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
@@ -82,9 +82,27 @@ Each native GFX window reports the optional features it implements as a `backend
 | Live always on top | Yes | Yes | — | Yes | — |
 | Fullscreen | Yes | Yes | Yes | Yes | — |
 | Maximize, minimize, restore | Yes | Yes | Yes | Yes | — |
+| Occlusion | AppKit | — | — | — | Page Visibility API |
 | Focus and request attention | Yes | Yes | Yes | Yes | — |
 
-Notes: on Wayland a client cannot place or read its position, so `PositionKnown` stays false, and `Minimized` is a best-effort record because the compositor never reports it; Wayland focus and attention need `xdg-activation` and compositors may only highlight the window. On X11 `Display` describes the whole screen, not one monitor, and size, position and fullscreen results are confirmed by the window manager. Browser canvases do not own a window, so these operations are unsupported there and record a warning.
+A document is visible when shown, not minimized and not fully occluded. Browser
+occlusion tracks a hidden page, not a canvas covered by another element.
+
+| Platform | Reported display states |
+| --- | --- |
+| Cocoa | Normal, minimized, maximized, fullscreen |
+| Win32 | Normal, minimized, maximized, fullscreen |
+| Wayland | Normal, maximized, fullscreen |
+| X11 | Normal, minimized, maximized, fullscreen |
+| Web | Normal, fullscreen |
+
+Minimization takes precedence over fullscreen, then maximization. A platform
+that cannot read the state reports unknown. Wayland does not confirm minimize
+requests or expose window position, so `PositionKnown` stays false. Focus and
+attention need `xdg-activation` and compositors may only highlight the window.
+On X11 `Display` describes the whole screen, not one monitor, and the window
+manager confirms size, position and fullscreen. Browser canvases report their
+fullscreen status but do not own a native window.
 
 A presentation setting such as `WindowConfig.ContextMenu` asks for the OS (`PresentNative`) or Kite (`PresentManaged`) to handle a slot, or leaves the choice to the platform (`PresentAuto`). Whether a native menu is available comes only from the capability rows above (for context menus, "Native context menu"), never from the OS name: where it is missing, `PresentNative` falls back to `PresentManaged` and records a warning.
 

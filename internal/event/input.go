@@ -2,6 +2,7 @@ package event
 
 import (
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
 )
@@ -42,8 +43,43 @@ type RawFocusOut struct{}
 
 func (*RawFocusOut) rawInput() {}
 
-// RawResize reports viewport dimensions in logical port units.
-type RawResize struct{ Width, Height float32 }
+// RawVisibility reports whether the window is shown.
+type RawVisibility struct{ Visible bool }
+
+func (*RawVisibility) rawInput() {}
+
+// RawOcclusion reports complete occlusion independently of showing.
+type RawOcclusion struct{ Occluded bool }
+
+func (*RawOcclusion) rawInput() {}
+
+// DisplayState is the port-neutral display mode of a window.
+type DisplayState uint8
+
+const (
+	// DisplayUnknown means the platform cannot read the mode.
+	DisplayUnknown DisplayState = iota
+	// DisplayNormal denotes a restored window.
+	DisplayNormal
+	// DisplayMinimized hides the document independently of occlusion.
+	DisplayMinimized
+	// DisplayMaximized denotes a maximized window.
+	DisplayMaximized
+	// DisplayFullscreen denotes a fullscreen window.
+	DisplayFullscreen
+)
+
+// RawWindowState carries the platform frame snapshot.
+type RawWindowState struct {
+	State         DisplayState
+	Position      geom.Point
+	PositionKnown bool
+}
+
+func (*RawWindowState) rawInput() {}
+
+// RawResize reports logical viewport dimensions and device scale.
+type RawResize struct{ Width, Height, Scale float32 }
 
 func (*RawResize) rawInput() {}
 
@@ -63,6 +99,14 @@ func (*RawTheme) rawInput() {}
 type RawBackdropActive struct{ Active bool }
 
 func (*RawBackdropActive) rawInput() {}
+
+// RawBackdrop pairs native activation with the effective material.
+type RawBackdrop struct {
+	Active   bool
+	Material theme.Backdrop
+}
+
+func (*RawBackdrop) rawInput() {}
 
 // RawClipboard delivers clipboard text to the focused target.
 type RawClipboard struct{ Content string }

@@ -40,11 +40,22 @@ func (w *Window) applySizeHints() {
 	xlib.flush(w.display)
 }
 
-// notifyFrameChanged tells the app something about the window's frame changed
-// that is not its size, such as its position or maximized state. The app reads
-// the new frame state when it handles the event.
 func (w *Window) notifyFrameChanged() {
-	w.emit(&backend.RawWindowStateEvent{})
+	p, known := w.Position()
+	var flags backend.DisplayFlags
+	if w.minimized {
+		flags |= backend.DisplayMinimized
+	}
+	if w.maximized {
+		flags |= backend.DisplayMaximized
+	}
+	if w.fullscreen {
+		flags |= backend.DisplayFullscreen
+	}
+	w.emit(&backend.RawWindowStateEvent{
+		State:    backend.DisplayStateOf(flags),
+		Position: p, PositionKnown: known,
+	})
 }
 
 // sendToRoot sends a client message to the root window, where the window

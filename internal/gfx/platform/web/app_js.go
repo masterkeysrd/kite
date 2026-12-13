@@ -63,6 +63,8 @@ func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Windo
 		return nil, err
 	}
 	w.in = in
+	w.reportState()
+	w.reportOcclusion()
 	width, height, scale := w.Size()
 	w.emit(&backend.RawResizeEvent{Width: width, Height: height, Scale: scale})
 

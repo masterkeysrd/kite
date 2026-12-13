@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
+	input "github.com/masterkeysrd/kite/internal/event"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
@@ -424,12 +425,22 @@ func (e *Window) SetVisible(v bool) {
 	if e.IsClosed() {
 		return
 	}
-	if e.visible.Swap(v) == v {
+	e.applyVisibility(&input.RawVisibility{Visible: v})
+}
+
+func (e *Window) applyVisibility(raw input.RawInput) {
+	events := e.synth.Process(raw)
+	if len(events) == 0 {
 		return
 	}
-	e.deliver(e.doc, event.NewVisibilityEvent(v))
+	e.publishVisibility(events[0].(*event.VisibilityEvent))
 	e.notifyState()
-	if v {
+}
+
+func (e *Window) publishVisibility(ev *event.VisibilityEvent) {
+	e.visible.Store(ev.Visible)
+	e.deliver(e.doc, ev)
+	if ev.Visible {
 		e.tree.MarkDirty(render.DirtyPaint)
 		e.RequestFrame()
 	}

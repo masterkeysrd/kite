@@ -217,6 +217,9 @@ func New(opts Options) *Window {
 	if opts.Fonts == nil {
 		opts.Fonts = text.NewFontRegistry()
 	}
+	if opts.ScaleFactor <= 0 {
+		opts.ScaleFactor = 1
+	}
 	initialTheme := opts.Theme
 	if opts.ColorScheme != event.ColorSchemeUnknown && initialTheme.SystemScheme == theme.SchemeUnknown && initialTheme.Scheme == theme.SchemeUnknown {
 		initialTheme.SystemScheme = opts.ColorScheme
@@ -295,7 +298,19 @@ func New(opts Options) *Window {
 		Done:            e.stopReq,
 		MacroTaskBudget: math.MaxInt,
 	}
-	e.synth = input.NewSynthesizer(e.view, e, input.SynthesizerOptions{})
+	e.synth = input.NewSynthesizer(e.view, e, input.SynthesizerOptions{
+		ClickRadius: input.PixelTolerance,
+		Initial: input.DocumentFacts{
+			Shown: !opts.Hidden,
+			Theme: initialTheme,
+			Backdrop: input.RawBackdrop{
+				Active: opts.BackdropActive, Material: e.EffectiveBackdrop(),
+			},
+			Viewport: input.RawResize{
+				Width: opts.Width, Height: opts.Height, Scale: opts.ScaleFactor,
+			},
+		},
+	})
 	e.doc.AddEventListener(event.EventSelectionChange, func(event.Event) {
 		e.restartCaretBlink()
 		e.RequestFrame()
@@ -318,11 +333,10 @@ func (e *Window) Mount(el dom.Element) {
 }
 
 func (e *Window) Resize(w, h, s float32) {
-	prevScale := e.options.ScaleFactor
-	if e.resize(w, h, s) {
-		e.deliver(e.doc, event.NewResizeEvent(w, h))
-		e.notifyState()
-	} else if prevScale != e.options.ScaleFactor {
+	e.resize(w, h, s)
+	size := input.RawResize{Width: w, Height: h, Scale: e.options.ScaleFactor}
+	if events := e.synth.Process(&size); len(events) != 0 {
+		e.deliver(e.doc, events[0])
 		e.notifyState()
 	}
 	e.RequestFrame()
@@ -351,17 +365,15 @@ func ViewportSize(e *Window) (w, h, scale float32) {
 	return e.options.Width, e.options.Height, e.options.ScaleFactor
 }
 
-func (e *Window) resize(w, h, s float32) bool {
+func (e *Window) resize(w, h, s float32) {
 	if s <= 0 {
 		s = 1
 	}
-	prevW, prevH := e.options.Width, e.options.Height
 	e.viewport.Store(&viewportSize{w: w, h: h, scale: s})
 	e.options.ScaleFactor = s
 	e.options.Width, e.options.Height = w, h
 	e.setLayoutViewport(w, h)
 	e.painter.Scene.SetViewport(geom.Size{Width: w, Height: h}, s)
-	return w != prevW || h != prevH
 }
 
 func (e *Window) setLayoutViewport(w, h float32) {

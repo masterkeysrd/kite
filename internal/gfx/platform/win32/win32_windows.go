@@ -188,6 +188,7 @@ const (
 	processPerMonitorDPIAware            = 2
 	hresultAccessDenied                  = 0x80070005
 
+	wmMove                        = 0x0003
 	wmSize                        = 0x0005
 	wmActivate                    = 0x0006
 	wmSetFocus                    = 0x0007
@@ -467,6 +468,7 @@ type Window struct {
 	pinned      atomic.Bool
 
 	in               backend.Inbox
+	lastFrameState   backend.RawWindowStateEvent
 	app              *App
 	inPopupMenu      bool
 	hcursor          uintptr
@@ -1461,8 +1463,28 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.needFrame = true
 		return 0
 
-	case wmSize:
-		if wParam == sizeMinimized {
+	case wmMove, wmSize:
+		p, known := w.Position()
+		var flags backend.DisplayFlags
+		if w.Minimized() {
+			flags |= backend.DisplayMinimized
+		}
+		if w.Maximized() {
+			flags |= backend.DisplayMaximized
+		}
+		if w.Fullscreen() {
+			flags |= backend.DisplayFullscreen
+		}
+		frame := backend.RawWindowStateEvent{
+			State:    backend.DisplayStateOf(flags),
+			Position: p, PositionKnown: known,
+		}
+		if frame != w.lastFrameState && w.in != nil {
+			w.lastFrameState = frame
+			snapshot := frame
+			w.emit(&snapshot)
+		}
+		if message == wmMove || wParam == sizeMinimized {
 			return 0
 		}
 		physW := int32(lParam & 0xFFFF)

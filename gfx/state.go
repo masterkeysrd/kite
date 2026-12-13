@@ -5,6 +5,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	input "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 // ControlsSide is the edge of the titlebar where the OS caption buttons sit.
@@ -236,9 +238,13 @@ var (
 	_ event.InternalEvent = (*WindowStateEvent)(nil)
 )
 
-func newWindowStateEvent(s WindowState, c Changed) *WindowStateEvent {
+func newWindowStateEvent(s WindowState, c Changed, update host.WindowUpdate) *WindowStateEvent {
+	base := update.StateChange
+	if base == nil {
+		base = input.NewWindowStateChange()
+	}
 	return &WindowStateEvent{
-		BaseEvent: *event.NewBaseEvent(EventWindowStateChange, nil, false),
+		BaseEvent: *base,
 		State:     s,
 		Changed:   c,
 	}

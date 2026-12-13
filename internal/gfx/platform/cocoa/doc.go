@@ -5,7 +5,7 @@
 // Everything here runs on the main thread, which AppKit requires: the app calls
 // every App and Window method there, except BeginFrame and EndFrame of the
 // window wrapper, which belong to the window's host goroutine. Each window
-// posts its events (input, resizes, focus, visibility, close requests, state
+// posts its events (input, resizes, focus, visibility, occlusion, close requests, state
 // changes) to the backend.Inbox it was created with, straight from the AppKit
 // callbacks. That includes callbacks inside AppKit's own modal loops (live
 // resize, window drag, menu tracking), where PollEvents does not return, so
