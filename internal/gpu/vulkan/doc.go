@@ -17,7 +17,9 @@
 // The renderer owns the device and swapchains. Draw acquires an image and
 // submits commands. Linux presents on that goroutine; Cocoa presents from
 // the main thread. A device queue lock serializes presentation, submissions
-// and queue idle operations. The renderer handles swapchain rebuilds.
+// and queue idle operations. Cocoa never waits for the lock: a failed try
+// registers a wake and rechecks the lock to cover a concurrent release.
+// The renderer handles swapchain rebuilds.
 //
 // Surfaces are created on the GPU goroutine from the native handle of the
 // window (VK_KHR_xlib_surface, VK_KHR_wayland_surface, VK_EXT_metal_surface).

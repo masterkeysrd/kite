@@ -421,6 +421,9 @@ func (s *Surface) prepareBuffer(d *Driver, slot int, scene *backend.DisplayList)
 
 var _ gpu.DrawnFrame = (*Surface)(nil)
 
+// SetFrameCanvas leaves exposed regions to the native view.
+func (*Surface) SetFrameCanvas(backend.Color) {}
+
 // Draw submits the scene and retains the drawable across the thread hop.
 func (s *Surface) Draw(scene *backend.DisplayList) (gpu.DrawnFrame, error) {
 	if err := s.draw(scene); err != nil {
@@ -428,6 +431,12 @@ func (s *Surface) Draw(scene *backend.DisplayList) (gpu.DrawnFrame, error) {
 	}
 	return s, nil
 }
+
+// TakeFrameLatency leaves pacing to the display link.
+func (*Surface) TakeFrameLatency() (uintptr, bool) { return 0, false }
+
+// TryPresent submits the scheduled drawable without a queue lock.
+func (s *Surface) TryPresent(gpu.PresentWake) (bool, error) { return true, s.Present() }
 
 // Present presents the scheduled drawable in the caller's transaction.
 func (s *Surface) Present() error {
@@ -751,14 +760,15 @@ func (s *Surface) ReadRGBA(dst []byte) error {
 // SetTransparent toggles whether the layer-backed surface composites with
 // per-pixel alpha so the host window's transparent backdrop shows through.
 // Offscreen surfaces without a CAMetalLayer ignore the request.
-func (s *Surface) SetTransparent(transparent bool) {
+func (s *Surface) SetTransparent(transparent bool) error {
 	if s == nil || s.layer.IsNil() {
-		return
+		return nil
 	}
 	defer foundation.LockThreadWithPool()()
 	mtl.BeginTransaction()
 	s.layer.SetOpaque(!transparent)
 	mtl.CommitTransaction()
+	return nil
 }
 
 // SupportsTransparent reports whether the Metal surface owns a CAMetalLayer

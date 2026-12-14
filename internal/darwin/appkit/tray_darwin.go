@@ -162,7 +162,7 @@ func (s *StatusItem) Close() error {
 	s.mu.Unlock()
 
 	unregisterStatusItemCallback(tag)
-	DispatchMain(s.destroyOnMainThread)
+	dispatchMain(s.destroyOnMainThread)
 	return nil
 }
 
@@ -183,7 +183,7 @@ func (s *StatusItem) destroyOnMainThread() {
 }
 
 func (s *StatusItem) requestSyncIcon() {
-	DispatchMain(func() {
+	dispatchMain(func() {
 		if s.closed.Load() {
 			return
 		}
@@ -218,7 +218,7 @@ func (s *StatusItem) requestSyncIcon() {
 }
 
 func (s *StatusItem) requestSyncTitle() {
-	DispatchMain(func() {
+	dispatchMain(func() {
 		if s.closed.Load() {
 			return
 		}
@@ -239,7 +239,7 @@ func (s *StatusItem) requestSyncTitle() {
 }
 
 func (s *StatusItem) requestSyncTooltip() {
-	DispatchMain(func() {
+	dispatchMain(func() {
 		if s.closed.Load() {
 			return
 		}

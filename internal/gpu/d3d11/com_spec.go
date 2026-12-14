@@ -411,7 +411,7 @@ type idCompositionVisual interface {
 	SetClipObject()
 	SetClipRect()
 	//gencom:wrap setContent IDCompositionVisual::SetContent
-	SetContent(content unsafe.Pointer) error
+	SetContent(content unsafe.Pointer) hresult
 	AddVisual()
 	RemoveVisual()
 	RemoveAllVisuals()
@@ -424,7 +424,7 @@ type idCompositionVisual interface {
 type idCompositionTarget interface {
 	iUnknown
 	//gencom:wrap setRoot IDCompositionTarget::SetRoot
-	SetRoot(visual *idCompositionVisual) error
+	SetRoot(visual *idCompositionVisual) hresult
 }
 
 //gencom:iid c37ea93a-e7aa-450d-b16f-9746cb0407f3
@@ -433,7 +433,7 @@ type idCompositionTarget interface {
 type idCompositionDevice interface {
 	iUnknown
 	//gencom:wrap commit IDCompositionDevice::Commit
-	Commit() error
+	Commit() hresult
 	WaitForCommitCompletion()
 	GetFrameStatistics()
 	CreateTargetForHwnd()

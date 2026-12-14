@@ -35,9 +35,9 @@ func TestWindowOpacityTarget(t *testing.T) {
 		defer winIfc.Close()
 
 		w := winIfc
-		target, ok := any(w).(backend.Fader)
-		if !ok {
-			t.Fatal("cocoa Window must implement backend.OpacityTarget")
+		target := w
+		if !w.Capabilities().Has(backend.CapOpacity) {
+			t.Fatal("cocoa Window must support native opacity")
 		}
 		if got := target.Transparency(); got != 0 {
 			t.Fatalf("initial Transparency() = %v, want 0", got)
@@ -344,7 +344,7 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 		}
 		defer win.Close()
 
-		var tb backend.TitleBarStyler = win
+		tb := win
 		var ctrl backend.Reporter = win
 		native := win
 
@@ -448,7 +448,7 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 		defer win.Close()
 
 		native := win
-		var tb backend.TitleBarStyler = win
+		tb := win
 
 		if !tb.SetTitleBarStyle(backend.TitleBarCustom) {
 			t.Fatal("SetTitleBarStyle(TitleBarCustom) = false, want true")

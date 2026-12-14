@@ -16,17 +16,16 @@ type mainRunner func(fn func())
 func runInline(fn func()) { fn() }
 
 var _ backend.Inbox = (*engine.Loop[backend.RawEvent])(nil)
-var _ engine.Target[backend.Surface] = (*windowEvents)(nil)
+var _ host.WindowTarget = (*windowEvents)(nil)
 
 // eventPoller is the part of a backend the app loop drives.
 type eventPoller interface {
+	// PollEvents pumps the app thread and appends only app events.
 	PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent
+	// Wake interrupts polling without blocking the calling goroutine.
 	Wake()
-}
-
-func windowsClosed(p eventPoller) bool {
-	closing, ok := p.(interface{ WindowsClosed() bool })
-	return !ok || closing.WindowsClosed()
+	// WindowsClosed reports completed native teardown on the app thread.
+	WindowsClosed() bool
 }
 
 // loop runs the app's event loop on the calling thread until Quit: wait for
@@ -52,7 +51,7 @@ func (a *App) loop(p eventPoller) {
 		}
 		if stopping && a.active.Load() == 0 {
 			a.runScheduled()
-			if a.active.Load() == 0 && windowsClosed(p) {
+			if a.active.Load() == 0 && p.WindowsClosed() {
 				return
 			}
 		}
@@ -211,6 +210,7 @@ func (d *windowEvents) syncShell(update host.WindowUpdate) {
 	case update.Frame != nil:
 		d.s.applyFrame(update)
 	case update.CapsChanged:
+		refreshBackdrop(d.win, d.eng)
 		d.refreshAppMenu()
 	case update.Focus != host.FocusUnchanged:
 		focused := update.Focus == host.FocusGained
@@ -228,22 +228,17 @@ func (d *windowEvents) syncShell(update host.WindowUpdate) {
 func (d *windowEvents) refreshState() {
 	d.main(func() {
 		d.s.refreshFrame()
-		d.eng.PostMacro(d.s.notify)
+		d.s.notifyHost()
 	})
 }
 
-// refreshAppMenu asks the native window, on the app thread, whether the OS can
-// host its application menu now, and applies the answer on the host loop.
+// refreshAppMenu applies whether the OS can host the application menu now.
+// It runs on the host loop when [backend.RawCapsChangeEvent] arrives; the
+// backend published the new capabilities before posting it.
 func (d *windowEvents) refreshAppMenu() {
 	wiring := d.s.menuWiring()
-	d.main(func() {
-		target, ok := d.win.(backend.AppMenuHoster)
-		if !ok {
-			return
-		}
-		hosted := target.HasAppMenuHost()
-		d.eng.PostMacro(func() { applyAppMenuHost(d.eng, hosted, wiring) })
-	})
+	hosted := d.win.Capabilities().Has(backend.CapAppMenu)
+	d.eng.PostMacro(func() { applyAppMenuHost(d.eng, hosted, wiring) })
 }
 
 // closeWindow closes the window's menus and popup windows, then the engine, on
@@ -269,18 +264,15 @@ func (d *windowEvents) frame() {
 	d.s.checkAppMenuSlot()
 	if cursor := eng.HoveredCursor(); cursor != d.lastCursor {
 		d.lastCursor = cursor
-		d.main(func() { d.win.SetCursor(cursor) })
+		d.main(func() {
+			d.win.SetCursor(cursor)
+		})
 	}
 }
 
 // SetCanvasColor matches exposed native pixels to the host canvas.
 func (d *windowEvents) SetCanvasColor(c backend.Color) {
-	if surface, ok := d.win.(interface{ SetFrameCanvas(backend.Color) }); ok {
-		surface.SetFrameCanvas(c)
-	}
-	if win, ok := d.win.(interface{ SetCanvasColor(backend.Color) }); ok {
-		d.main(func() { win.SetCanvasColor(c) })
-	}
+	d.win.SetCanvasColor(c)
 }
 
 // BeginFrame acquires the window's recording surface.
@@ -297,7 +289,9 @@ func (d *windowEvents) EndFrame() error {
 		rect, active := d.eng.IMECaretRect()
 		if active != d.lastIMEActive || (active && rect != d.lastIMERect) {
 			d.lastIMERect, d.lastIMEActive = rect, active
-			d.main(func() { d.ime.SetIMECaretRect(rect, active) })
+			d.main(func() {
+				d.ime.SetIMECaretRect(rect, active)
+			})
 		}
 	}
 	return nil

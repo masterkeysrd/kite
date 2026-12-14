@@ -54,7 +54,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   behaviour stays on `PanelHandle`. Imperative first: hooks (`UseWindow`, `UseWindowState`) are
   thin wrappers over `WindowOf` + `OnStateChange`.
 - Setters return nothing and are safe from any goroutine. Native effects run on the main
-  thread (`app.schedule`); document changes go through `eng.PostMacro` and run on the window's
+  thread through the platform command queue; document changes go through `eng.PostMacro` on the
   host goroutine. The outcome shows in `State()` (actual) and `OnStateChange`; `Config()` holds
   requested values.
 - One change event (`EventWindowStateChange` with a `Changed` mask), never one per property.
@@ -84,43 +84,54 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   Standalone services outside the GFX stack, such as `platform/tray`, capture their own at
   their entry point.
 - Shared code never branches on `runtime.GOOS`; it reads `backend.Traits` (behaviour
-  conventions) or `backend.Caps` (feature support, via `CapsOf` / `CapsReporter`) instead of
+  conventions) or `backend.Caps` (feature support, via `Window.Capabilities`) instead of
   type-asserting optional interfaces.
 - `internal/gfx/engine` imports the `gfx/backend` contract but never a backend implementation.
-- Test backends are passed straight to `gfx.NewApp`; their windows implement `ID`,
-  `Show`/`Hide`/`Visible` (windows start hidden) and `BeginFrame`/`EndFrame`, and their
-  `backend.Backend` implements `Traits`, `Start`, `CreateWindow`,
-  `PollEvents`, `Wake` and `Close` (plus `backend.TrayService` where a tray exists).
+- Test backends passed to `gfx.NewApp` implement the same contract as native backends.
+  `CreateWindow` returns a hidden `backend.Window`. Reads (`ID`, `Size`, `ColorScheme`,
+  `Capabilities`) return cached values without a native call; `ID` and `Capabilities` are
+  safe from any goroutine, `Size` and `ColorScheme` are app-thread only. Every command (any
+  other method except `BeginFrame` and `EndFrame`) may be called from any goroutine,
+  returns nothing and never waits. Its callback runs on the thread that calls
+  `Backend.PollEvents`, in call order per window. Unsupported operations answer false.
+  Fakes enqueue calls and answers in a FIFO (`internal/testutil.FIFO`), `Wake` on enqueue
+  and drain in `PollEvents`. Only documented frame targets or isolated stubs unreachable
+  through `backend.Backend` may answer inline (`platformtest.Window`). Implement each method
+  explicitly and guard `backend.Window` at compile time. `Window.Capabilities` is the only
+  source of capabilities; a backend publishes the new snapshot before it posts
+  `RawCapsChangeEvent`.
+  `backend.Backend` implements `Traits`, `Start`, `CreateWindow`, `PollEvents`, `Wake`,
+  `WindowsClosed` and `Close` (plus `backend.TrayService` where a tray exists).
 - `Caps` belong to one surface: the resolver holds none. Fallbacks and warnings for a surface
   use that surface's `eng.Caps()` (`Resolver.ResolveFor` / `ResolveLive`);
   `Resolver.ResolveUnopened` checks only validity before the window exists. A backend whose
   caps change while open sends `backend.RawCapsChangeEvent`; shared code then refreshes the
-  caps and re-resolves the affected presentation (today the app menu).
+  caps and re-resolves affected presentation, including the app menu and backdrop.
 - A window's events go to its `backend.Inbox`, passed to `Backend.CreateWindow`: native
   callbacks (modal loops included) and the backend window call `Inbox.Post`,
   which never blocks and never wakes `PollEvents`. `Backend.PollEvents` returns only app events
   (`RawQuitRequestEvent`, `RawDisplayLostEvent`, `RawTraySupportEvent`). A close request is
   `RawCloseRequestEvent` and the window stays open until the app calls `Window.Close`. Popups
-  are windows created with `WindowOptions.Parent`; `PopupPlacer.ShowRelativeToParent` places
-  them against that parent. Backends and fakes issue `RawBeginFrameEvent` on open and when
+  are windows created with `WindowOptions.Parent`. Use `Window.PlaceChild` with
+  `CapChildPopupWindow` or `MapPoint` and `ShowAtScreen` with `CapScreenCoords`.
+  Backends and fakes issue `RawBeginFrameEvent` on open and when
   ready for another frame. Repaint hints merge by logical OR in the inbox. The host needs
   both a token and work; an idle host holds its token with refresh ticks paused.
 
 **Threads**
-- Three kinds of goroutine: the main thread (`App.Run` loop: `PollEvents`, app events, native
-  window calls other goroutines schedule with `app.schedule`), one host goroutine per window
-  (`gfx/host_loop.go`: inbox, input, Kitex/DOM work, style, layout, paint into a `DisplayList`,
-  at most one frame in flight) and one GPU goroutine per backend (`internal/gfx/present`: the
-  only code that touches the driver, every window's frames in one FIFO queue, no driver lock).
-- Everything that touches an engine runs on its host goroutine; reach it from elsewhere with
-  `eng.PostMacro`. Everything that touches a native window runs on the main thread, except
-  `Window.BeginFrame` and `Window.EndFrame`, which belong to the host goroutine. `Window.Size`
-  is main-thread only: the host sets each frame's viewport from its own resize state.
-- Nothing waits on the main thread. Other goroutines hand native calls to `app.schedule` and
-  return; there is no synchronous main-thread call. What the engine needs back (menu shown,
-  fade native or not, backdrop active, titlebar change refused) arrives as an engine call on its
-  loop (`PostMacro`) or a state event; "can the backend do this" is decided up front from
-  `Caps`. No code checks goroutine identity.
+- `platform.Platform` starts, polls and creates windows on the app thread. Native commands
+  dispatch themselves through a private FIFO. No exported arbitrary main-thread dispatch.
+  Answers arrive by callback or event. Present bypasses commands: Cocoa uses a separate
+  common-mode selector and never waits for a queue lock; other systems present on the renderer.
+- The window host owns its engine and display list. Use `eng.PostMacro` for engine changes.
+  Each backend has one renderer goroutine. Alpha belongs to the backend window: the
+  composed window (`present.Renderer.Compose`) switches its swapchain alpha on the renderer
+  when the backdrop or role needs it and sets the native backdrop back to opaque when the GPU
+  cannot composite alpha. `Window.SetBackdrop` answers true only when the backdrop is active
+  and see-through; `gfx` forwards that answer to the engine with `PostMacro`. A later loss
+  of alpha sends `RawCapsChangeEvent` and reports the backdrop inactive. Composition
+  failures with a usable device fall back to opaque as a warning; device loss is an error.
+  Only `Backend.Close` joins the renderer, after the last native close.
 - Each window owns its popups, like a browser page owns its dropdowns: one `popup.Host` per
   surface, set in `surface.popups` before its host loop starts. The menu stack runs on that
   window's host loop; every popup level is an ordinary child window (`WindowOptions.Parent`
@@ -134,9 +145,9 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   retains that list and presents it first once the window can take a buffer;
   whether it draws its own shadow (`Traits.DrawsPopupShadowsInClient`) is decided when the level
   is requested, before its window exists, and whether it can be see-through comes from the
-  window's caps (`CapBackdrop`), never from its surface. Popups never take focus, so keys arrive in the owning window. A window that loses focus
-  closes its own menus; closing a window closes its stack and popup windows first, deepest
-  level first.
+  window's caps (`CapBackdrop`), never from its surface. Popups never take focus, so keys
+  arrive in the owning window. A window that loses focus closes its own menus; closing a
+  window closes its stack and popup windows first, deepest level first.
 - `Wake` is safe from any goroutine and coalesces with an atomic pending flag. OS modal loops
   keep `PollEvents` from returning, but the platform keeps posting to the inboxes, so hosts,
   popup windows and the GPU goroutine keep running. There is no modal hook and no timer.
@@ -155,13 +166,11 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - Platforms (`cocoa`, `win32`, `x11`, `wayland`, `web`) do windowing only and never import GPU
   packages (`internal/gpu/...`). A window exposes its native drawing target through
   `NativeSurface() handle.Surface` (`internal/gfx/handle`: `MetalLayer`, `HWND`, `Wayland`,
-  `Xlib`, `Canvas`), and `OpenApp` returns the platform's concrete app type. `handle` holds only
-  those kinds and imports nothing from Kite. Drivers create their surfaces from those kinds and
-  know no platforms.
-- The backend pairs them: skyglow (`native_<os>.go`) and web wrap each platform window (popups
-  too) in a type that embeds the concrete platform window pointer, so every optional interface
-  and `CapsOf` result is kept, and embeds `present.Swapchain`, which adds a pool of two display
-  lists. `Window.BeginFrame` consumes a live token and records the generation, or returns nil.
+  `Xlib`, `Canvas`). `handle` also defines the retry wake and imports nothing from Kite.
+  Drivers create surfaces from handles and know no platform implementations.
+- Skyglow and web use `present.Renderer.Compose` for every `platform.Window`, including
+  popups. The swapchain owns two display lists. `Window.BeginFrame` consumes a live token
+  and records the generation, or returns nil.
   The first list stays undrawn until show. A surface change revokes outstanding tokens and
   recordings. `EndFrame` preserves texture definitions even for discarded recordings. During
   drawing, changes wait as state until `Presented`, never by blocking a goroutine. A Wayland

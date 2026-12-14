@@ -162,25 +162,64 @@ var lastWindowID atomic.Uint64
 // when they create it.
 func NewWindowID() WindowID { return WindowID(lastWindowID.Add(1)) }
 
-// Window is a native window owned by the backend. It is created hidden: the
-// app shows it, usually after its first frame.
+// ChildPlacement positions a popup relative to its parent.
+type ChildPlacement struct {
+	// Anchor is the parent-local rectangle the popup attaches to.
+	Anchor geom.Rect
+	// Size is the popup extent in logical points.
+	Size geom.Size
+	// Depth is the menu level. Only depth zero takes the grab.
+	Depth int
+}
+
+// Window is a native window as the app sees it, created hidden by
+// [Backend.CreateWindow].
 //
-// Three goroutines meet at a window. The platform (main) thread calls every
-// method except BeginFrame and EndFrame, Size included. The window's host
-// goroutine calls BeginFrame and EndFrame, and nothing else. The backend's
-// renderer goroutine for the window draws the ended frames and posts
-// [RawBeginFrameEvent] to the window's [Inbox]. The host learns the window size
-// from [RawResizeEvent]s and sets it on each frame's [Surface] viewport.
+// Its methods are of three kinds:
+//
+//   - Commands change or ask the native window: every method except the
+//     reads and the frame methods below. A command may be called from any
+//     goroutine, returns nothing and never waits. It runs on the window
+//     system's thread; an answer arrives through its callback on the thread
+//     that calls [Backend.PollEvents], in call order per window. An
+//     operation the window's [Caps] do not include answers false. Every
+//     backend, test backends included, dispatches through the window system
+//     or enqueues the call, calls Wake and runs it inside PollEvents. Only a
+//     frame target or a unit-test stub never reachable through a [Backend]
+//     answers inline, and its doc comment says so.
+//   - Reads (ID, Size, ColorScheme, Capabilities) return cached values and
+//     never make a native call; each states which goroutine may call it.
+//   - Frame methods (BeginFrame, EndFrame) belong to the window's host
+//     goroutine alone.
 type Window interface {
-	// ID identifies the window; it is stable until the window closes.
+	// ID returns the stable identity on any goroutine, including after close.
 	ID() WindowID
-	// Size returns the content size in logical points and the device pixels
-	// per logical point. It runs on the platform thread only; hosts use the
-	// size of the last [RawResizeEvent] instead.
+	// Size reads the initial logical extent and pixel scale on the app thread.
+	// Hosts track subsequent changes through [RawResizeEvent].
 	Size() (width, height, scaleFactor float32)
-	SetTitle(string)
-	SetCursor(Cursor)
+	// ColorScheme reads the initial system preference on the app thread.
 	ColorScheme() event.ColorScheme
+	// Capabilities returns the latest published capability snapshot. It is
+	// safe from any goroutine, never waits and makes no native call. The
+	// backend publishes a new snapshot before it posts [RawCapsChangeEvent],
+	// so a read made on receiving that event is current.
+	Capabilities() Caps
+	// SetTitle requests new title text on the app thread.
+	SetTitle(string)
+	// SetCursor requests the pointer shape on the app thread.
+	SetCursor(Cursor)
+	// SetCanvasColor runs on the host at binding and when the canvas changes.
+	// Dispatch both native background and exposed frame fill without waiting.
+	SetCanvasColor(Color)
+	// MapPoint requests client-to-screen conversion on the app thread and
+	// answers once there, with false if CapScreenCoords is unavailable.
+	MapPoint(geom.Point, func(geom.Point, bool))
+	// ShowAtScreen requests a popup at a mapped point on the app thread.
+	// Only windows with CapScreenCoords can show it.
+	ShowAtScreen(geom.Point)
+	// PlaceChild requests parent-relative placement on the app thread.
+	// Report failure there if unsupported. Only depth zero takes a grab.
+	PlaceChild(ChildPlacement, func(bool))
 	// BeginFrame returns the surface for the next frame, owned by the backend
 	// (pooled; see [Surface]) with an unset viewport: the caller sets it from
 	// its own size. Without a live token it returns nil.
@@ -193,9 +232,18 @@ type Window interface {
 	Show()
 	// Hide unmaps the window without closing it.
 	Hide()
-	// Visible reports whether the window is mapped.
-	Visible() bool
+	// Close requests teardown on the app thread after outstanding frames.
 	Close()
+	// ShowContextMenu reports whether the native menu opened at the point.
+	ShowContextMenu(menu.Menu, geom.Point, func(bool))
+	// ShowWindowMenu reports whether the system window menu opened.
+	ShowWindowMenu(geom.Point, func(bool))
+	// SetTransparency reports whether the native opacity change succeeded.
+	SetTransparency(float32, func(bool))
+	// SetTitleBarStyle reports whether the window accepted the new chrome.
+	SetTitleBarStyle(TitleBarStyle, func(bool))
+	// SetBackdrop reports whether a nonopaque backdrop became active.
+	SetBackdrop(theme.Backdrop, func(bool))
 }
 
 // IMECaretSetter is an optional interface implemented by native windows that
@@ -212,44 +260,12 @@ type AppMenuHoster interface {
 	HasAppMenuHost() bool
 }
 
-// ContextMenuShower is an optional interface implemented by native windows that
-// can display a native OS popup context menu at logical window coordinates.
-// It returns true if the OS displayed the menu, or false to fall back to Kite's
-// overlay menu.
-type ContextMenuShower interface {
-	ShowContextMenu(m menu.Menu, x, y float32) bool
-}
-
-// WindowMenuShower is an optional interface implemented by frameless native
-// windows that can invoke the OS window system menu.
-type WindowMenuShower interface {
-	ShowWindowMenu(x, y float32) bool
-}
-
 // Anchorer is an optional interface implemented by native windows that support
 // pinning and screen-anchor placement (for tray panels and floating popovers).
 // Showing, hiding and resizing go through [Window] and [Resizer].
 type Anchorer interface {
 	ShowAnchored(anchor geom.Rect, hasAnchor bool)
 	SetPinned(pinned bool)
-}
-
-// ScreenMapper is an optional interface implemented by native windows
-// that can translate logical client coordinates into logical screen coordinates
-// and position floating popup windows at exact logical screen points.
-type ScreenMapper interface {
-	ClientToScreen(x, y float32) (geom.Point, bool)
-	ShowAtScreen(pos geom.Point)
-}
-
-// PopupPlacer is an optional interface implemented by native windows (such as
-// Wayland surfaces) that cannot expose global screen coordinates but can host
-// child popup windows anchored relative to a parent window's client area (e.g.
-// Wayland xdg_popup + xdg_positioner). A popup is a [WindowRolePanel] window
-// created with [WindowOptions.Parent] set; ShowRelativeToParent then positions
-// and maps it relative to that parent's logical client area.
-type PopupPlacer interface {
-	ShowRelativeToParent(anchor geom.Rect, width, height float32, grab bool) bool
 }
 
 // Themer is an optional interface implemented by native windows that sync
@@ -280,28 +296,6 @@ type Reporter interface {
 	// buttons or titlebar chrome, in logical points. It is the zero value for
 	// native chrome or when no inset applies.
 	SafeInset() geom.Edges
-}
-
-// Backdropper is an optional interface implemented by native windows that
-// can be see-through: translucent OS backdrops (macOS vibrancy, Win11
-// Mica/Acrylic, KDE blur) and [theme.BackdropTransparent], which shows the
-// desktop unfiltered. A see-through window gets a premultiplied alpha
-// swapchain. [theme.BackdropOpaque] makes the window opaque again.
-type Backdropper interface {
-	BackdropActive() bool
-	SetBackdrop(b theme.Backdrop) bool
-}
-
-// Fader is an optional interface implemented by native windows that
-// can fade the whole window natively (e.g. NSWindow.setAlphaValue:,
-// WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY, canvas.style.opacity). The scale is
-// transparency, as everywhere in this package: 0 is fully visible and 1 is
-// invisible. SetTransparency returns true if the OS applied the fade natively,
-// or false when the engine should fade the content through a root layer
-// instead (e.g. Wayland or Win32 WS_EX_NOREDIRECTIONBITMAP windows).
-type Fader interface {
-	SetTransparency(transparency float32) bool
-	Transparency() float32
 }
 
 // ClampTransparency limits t to [0, 1]. NaN is 0, fully visible.
@@ -391,13 +385,6 @@ type Activator interface {
 	// RequestAttention asks the OS to flash or bounce the window's taskbar or
 	// Dock entry until the user brings the window forward.
 	RequestAttention()
-}
-
-// TitleBarStyler is an optional interface implemented by native windows that
-// can switch between [TitleBarNative] and [TitleBarCustom] chrome at runtime.
-// It returns true if the OS applied the change.
-type TitleBarStyler interface {
-	SetTitleBarStyle(style TitleBarStyle) bool
 }
 
 // ControlKind names the window control a [ControlRegion] stands for.
@@ -490,8 +477,8 @@ type TrayService interface {
 // The app owns the main thread and calls [Backend.PollEvents] in a loop.
 // PollEvents returns only app events; the events of each window go to its
 // [Inbox]. Wake is safe from any goroutine. The window loop owns
-// [Window.BeginFrame] and [Window.EndFrame]. Other methods run on the thread
-// that calls PollEvents. Each window defines textures through its [Surface].
+// [Window.BeginFrame], [Window.EndFrame] and [Window.SetCanvasColor].
+// Other backend methods run on the thread that calls PollEvents.
 type Backend interface {
 	// Traits returns the platform conventions of the backend, fixed for its
 	// lifetime. It is safe to call before [Backend.Start].
@@ -508,13 +495,20 @@ type Backend interface {
 	// called, then returns the pending app events appended to buf, in the
 	// order the OS produced them: [RawQuitRequestEvent], [RawDisplayLostEvent]
 	// and [RawTraySupportEvent]. The zero until never waits. It also pumps
-	// the OS, so window events reach their inboxes while it runs.
+	// the OS, so window events reach their inboxes while it runs. Window
+	// commands accepted before the call starts have run on the window
+	// system's thread when it returns; an answer that needs further work
+	// (GPU negotiation) may arrive during a later call.
 	PollEvents(until time.Time, buf []RawEvent) []RawEvent
 	// Wake makes a waiting PollEvents return early, or the next one return at
 	// once if none is waiting. It is safe from any goroutine, never blocks,
 	// coalesces repeated calls into one native post and does nothing after
 	// the backend is closed. Posting to an [Inbox] does not wake it.
 	Wake()
+	// WindowsClosed runs on the app thread during shutdown after the hosts
+	// stop. Return true only when all requested native closes have finished;
+	// until then the app keeps pumping PollEvents.
+	WindowsClosed() bool
 	// Close releases the backend: the OS connection, the swapchains still
 	// open and the GPU driver. The app closes its windows first and calls
 	// Close once its loop ends, or to release a backend whose loop never

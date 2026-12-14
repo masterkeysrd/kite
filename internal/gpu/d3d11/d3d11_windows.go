@@ -86,7 +86,9 @@ type Surface struct {
 	hwnd           uintptr
 	transparent    bool
 	composition    bool
-	swapchainDirty bool
+	attachPending  bool
+	retained       *backend.DisplayList
+	chainErr       error
 	dcompFailed    bool
 	dcompTarget    *idCompositionTarget
 	dcompVisual    *idCompositionVisual
@@ -336,20 +338,17 @@ func (d *Driver) createPlaceholder(format backend.TextureFormat, dxgiFmt uint32,
 	return nil
 }
 
-func (d *Driver) ensureDCompDevice(dxgiDev *idxgiDevice) (*idCompositionDevice, bool) {
+func (d *Driver) ensureDCompDevice(dxgiDev *idxgiDevice) (*idCompositionDevice, error) {
 	if d.dcompDevice != nil {
-		return d.dcompDevice, true
-	}
-	if d.dcompFailed {
-		return nil, false
+		return d.dcompDevice, nil
 	}
 	dev, err := dcompCreateDevice(dxgiDev)
 	if err != nil {
 		d.dcompFailed = true
-		return nil, false
+		return nil, err
 	}
 	d.dcompDevice = dev
-	return dev, true
+	return dev, nil
 }
 
 func (s *Surface) ensureInstanceBuffer(needed int) error {
@@ -409,12 +408,16 @@ func (s *Surface) createSwapChain(widthPx, heightPx int) error {
 	defer releaseCOM(&factory)
 
 	if s.transparent {
-		if s.tryCreateCompositionSwapChain(dxgiDev, factory, widthPx, heightPx) {
-			s.dcompFailed = false
+		err := s.tryCreateCompositionSwapChain(dxgiDev, factory, widthPx, heightPx)
+		if err == nil {
 			return nil
 		}
-		s.dcompFailed = true
-		return fmt.Errorf("d3d11: cannot create transparent composition swapchain")
+		if err := s.rejectComposition(err); err != nil {
+			return err
+		}
+		if s.swapChain != nil {
+			return nil
+		}
 	}
 
 	candidates := [...]uint32{dxgiSwapEffectFlipDiscard, dxgiSwapEffectFlipSequential}
@@ -424,10 +427,14 @@ func (s *Surface) createSwapChain(widthPx, heightPx int) error {
 		desc := bufferDesc(widthPx, heightPx, effect)
 		desc.Scaling = dxgiScalingNone
 		desc.AlphaMode = dxgiAlphaModeIgnore
-		sc, lastHR = factory.createSwapChainForHwnd(s.driver.device, s.hwnd, &desc)
-		if sc == nil {
-			desc.Flags = 0
+		for _, desc.Flags = range [...]uint32{frameLatencyWaitable, 0} {
 			sc, lastHR = factory.createSwapChainForHwnd(s.driver.device, s.hwnd, &desc)
+			if lastHR == dxgiErrorDeviceRemoved || lastHR == dxgiErrorDeviceReset {
+				return hrError("IDXGIFactory2::CreateSwapChainForHwnd", lastHR)
+			}
+			if sc != nil {
+				break
+			}
 		}
 		if sc != nil {
 			s.chainFlags, s.latencyPending = desc.Flags, true
@@ -456,10 +463,10 @@ func (s *Surface) createSwapChain(widthPx, heightPx int) error {
 }
 
 func attachBuffer(v *idCompositionVisual, t *idCompositionTarget, sc *idxgiSwapChain1) error {
-	if err := v.setContent(unsafe.Pointer(sc)); err != nil {
-		return err
+	if hr := v.setContent(unsafe.Pointer(sc)); hr.failed() {
+		return chainError("IDCompositionVisual::SetContent", hr)
 	}
-	return t.setRoot(v)
+	return chainError("IDCompositionTarget::SetRoot", t.setRoot(v))
 }
 
 func bufferDesc(width, height int, effect uint32) dxgiSwapChainDesc1 {
@@ -481,79 +488,62 @@ func (s *Surface) tryCreateCompositionSwapChain(
 	dxgiDev *idxgiDevice,
 	factory *idxgiFactory2,
 	widthPx, heightPx int,
-) bool {
-	dcompDev, ok := s.driver.ensureDCompDevice(dxgiDev)
-	if !ok {
-		return false
-	}
-	dcompTarget, err := dcompDev.createTargetForHwnd(s.hwnd, true)
+) error {
+	dev, err := s.driver.ensureDCompDevice(dxgiDev)
 	if err != nil {
-		return false
+		return err
 	}
-	dcompVisual, err := dcompDev.createVisual()
+	target, err := dev.createTargetForHwnd(s.hwnd, true)
 	if err != nil {
-		releaseCOM(&dcompTarget)
-		return false
+		return err
 	}
-
-	swapEffects := [...]uint32{
-		dxgiSwapEffectFlipDiscard,
-		dxgiSwapEffectFlipSequential,
+	visual, err := dev.createVisual()
+	if err != nil {
+		releaseCOM(&target)
+		return err
 	}
 	var sc *idxgiSwapChain1
-	for _, effect := range swapEffects {
-		desc := bufferDesc(widthPx, heightPx, effect)
-		sc, _ = factory.createSwapChainForComposition(s.driver.device, &desc)
+	defer func() {
 		if sc == nil {
-			desc.Flags = 0
-			sc, _ = factory.createSwapChainForComposition(s.driver.device, &desc)
+			releaseCOM(&visual)
+			releaseCOM(&target)
+		}
+	}()
+	var hr hresult
+	var flags uint32
+	for _, effect := range [...]uint32{dxgiSwapEffectFlipDiscard, dxgiSwapEffectFlipSequential} {
+		desc := bufferDesc(widthPx, heightPx, effect)
+		for _, desc.Flags = range [...]uint32{frameLatencyWaitable, 0} {
+			sc, hr = factory.createSwapChainForComposition(s.driver.device, &desc)
+			if hr == dxgiErrorDeviceRemoved || hr == dxgiErrorDeviceReset {
+				return chainError("CreateSwapChainForComposition", hr)
+			}
+			if sc != nil {
+				flags = desc.Flags
+				break
+			}
 		}
 		if sc != nil {
-			s.chainFlags, s.latencyPending = desc.Flags, true
 			break
 		}
 	}
 	if sc == nil {
-		releaseCOM(&dcompVisual)
-		releaseCOM(&dcompTarget)
-		return false
+		return hrError("IDXGIFactory2::CreateSwapChainForComposition", hr)
 	}
-
-	if err := attachBuffer(dcompVisual, dcompTarget, sc); err != nil {
-		_ = dcompVisual.setContent(nil)
-		releaseCOM(&sc)
-		releaseCOM(&dcompVisual)
-		releaseCOM(&dcompTarget)
-		return false
-	}
-	if err := dcompDev.commit(); err != nil {
-		_ = dcompVisual.setContent(nil)
-		_ = dcompTarget.setRoot(nil)
-		releaseCOM(&sc)
-		releaseCOM(&dcompVisual)
-		releaseCOM(&dcompTarget)
-		return false
-	}
-
 	rtv, err := s.createSwapChainRTV(sc)
 	if err != nil {
-		_ = dcompVisual.setContent(nil)
-		_ = dcompTarget.setRoot(nil)
-		_ = dcompDev.commit()
 		releaseCOM(&sc)
-		releaseCOM(&dcompVisual)
-		releaseCOM(&dcompTarget)
-		return false
+		return err
 	}
-
-	_ = factory.makeWindowAssociation(s.hwnd, dxgiMWANoAltEnter)
-	s.dcompTarget = dcompTarget
-	s.dcompVisual = dcompVisual
-	s.swapChain = sc
-	s.rtv = rtv
-	s.composition = true
+	if s.swapChain != nil {
+		s.releaseSwapChain()
+	}
+	s.dcompTarget, s.dcompVisual = target, visual
+	s.swapChain, s.rtv = sc, rtv
+	s.chainFlags, s.latencyPending = flags, true
+	s.composition, s.attachPending = true, true
 	s.bgColorSet = false
-	return true
+	return nil
 }
 
 func (s *Surface) createSwapChainRTV(sc *idxgiSwapChain1) (*id3d11RenderTargetView, error) {
@@ -572,33 +562,50 @@ func (s *Surface) SetFrameCanvas(c backend.Color) {
 
 // SetTransparent toggles whether the HWND swapchain should use DirectComposition
 // with premultiplied alpha so Windows 11 DWM backdrops (Mica/Acrylic) show through.
-func (s *Surface) SetTransparent(transparent bool) {
+func (s *Surface) SetTransparent(transparent bool) error {
 	if s == nil || s.closed || s.driver == nil || s.driver.closed || s.hwnd == 0 {
-		return
+		return nil
 	}
-	if transparent {
-		s.transparent = true
-		if s.swapChain != nil && !s.composition && !s.dcompFailed && !s.driver.dcompFailed {
-			s.swapchainDirty = true
-		}
-		return
+	if s.chainErr != nil {
+		return s.chainErr
 	}
-	s.transparent = false
+	s.transparent = transparent && !s.dcompFailed && !s.driver.dcompFailed
+	if s.transparent == s.composition {
+		return nil
+	}
+	if !s.transparent {
+		s.releaseSwapChain()
+	}
+	s.chainErr = s.createSwapChain(max(1, s.width), max(1, s.height))
+	return s.chainErr
 }
 
-// SupportsTransparent reports whether DirectComposition premultiplied-alpha
-// presentation is available for this HWND.
+// SupportsTransparent reports whether the composition chain was validated.
 func (s *Surface) SupportsTransparent() bool {
-	if s == nil || s.closed || s.driver == nil || s.driver.closed || s.hwnd == 0 {
-		return false
+	return s != nil && !s.closed && s.composition && s.chainErr == nil
+}
+
+func (s *Surface) rejectComposition(err error) error {
+	if errors.Is(err, errRemoved) || errors.Is(err, errReset) {
+		return err
 	}
-	if s.composition {
-		return true
+	if reason := s.driver.device.getDeviceRemovedReason(); reason.failed() {
+		return hrError("ID3D11Device::GetDeviceRemovedReason", reason)
 	}
-	if s.dcompFailed || s.driver.dcompFailed {
-		return false
+	s.dcompFailed, s.transparent = true, false
+	return nil
+}
+
+func (s *Surface) fallback(err error, width, height int) error {
+	if !s.composition {
+		return err
 	}
-	return procDCompCreateDevice.Find() == nil
+	if fatal := s.rejectComposition(err); fatal != nil {
+		return fatal
+	}
+	s.releaseSwapChain()
+	s.attachPending = false
+	return s.createSwapChain(width, height)
 }
 
 // SetSyncInterval configures the DXGI Present sync interval (1 for vsync on
@@ -631,7 +638,7 @@ func (s *Surface) releaseSwapChain() {
 	releaseCOM(&s.swapChain)
 	releaseCOM(&s.dcompVisual)
 	releaseCOM(&s.dcompTarget)
-	s.composition = false
+	s.composition, s.attachPending = false, false
 	s.bgColorSet = false
 }
 
@@ -649,35 +656,33 @@ func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	}
 
 	if s.hwnd != 0 {
-		if s.swapchainDirty {
-			s.releaseSwapChain()
-			s.swapchainDirty = false
+		if s.chainErr != nil {
+			return s.chainErr
+		}
+		if s.swapChain != nil && s.width == widthPx && s.height == heightPx {
+			return nil
 		}
 		if s.swapChain == nil {
 			if err := s.createSwapChain(widthPx, heightPx); err != nil {
 				return err
 			}
-			s.width, s.height = widthPx, heightPx
-			return nil
-		}
-		if s.width == widthPx && s.height == heightPx {
-			return nil
-		}
-		s.driver.ctx.omSetRenderTargets(0, nil)
-		releaseCOM(&s.rtv)
-		err := s.swapChain.resizeBuffers(
-			0, uint32(widthPx), uint32(heightPx), dxgiFormatUnknown, s.chainFlags,
-		)
-		if err != nil {
-			return err
-		}
-		rtv, err := s.createSwapChainRTV(s.swapChain)
-		if err != nil {
-			return err
-		}
-		s.rtv = rtv
-		if s.composition && s.driver.dcompDevice != nil {
-			_ = s.driver.dcompDevice.commit()
+		} else {
+			s.driver.ctx.omSetRenderTargets(0, nil)
+			releaseCOM(&s.rtv)
+			err := s.swapChain.resizeBuffers(
+				0, uint32(widthPx), uint32(heightPx), dxgiFormatUnknown, s.chainFlags,
+			)
+			if err == nil {
+				s.rtv, err = s.createSwapChainRTV(s.swapChain)
+			}
+			if err == nil && s.composition && !s.attachPending {
+				err = chainError("IDCompositionDevice::Commit", s.driver.dcompDevice.commit())
+			}
+			if err != nil {
+				if err := s.fallback(err, widthPx, heightPx); err != nil {
+					return err
+				}
+			}
 		}
 		if s.width != widthPx || s.height != heightPx {
 			s.releaseEffectTargets()
@@ -850,6 +855,9 @@ func (s *Surface) Draw(scene *backend.DisplayList) (gpu.DrawnFrame, error) {
 	if err := s.draw(scene); err != nil {
 		return nil, err
 	}
+	if s.attachPending {
+		s.retained = scene
+	}
 	return s, nil
 }
 
@@ -863,12 +871,8 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 	if scene == nil {
 		return errNilScene
 	}
-	if s.hwnd != 0 && s.swapchainDirty && s.width > 0 && s.height > 0 {
-		s.releaseSwapChain()
-		s.swapchainDirty = false
-		if err := s.createSwapChain(s.width, s.height); err != nil {
-			return err
-		}
+	if s.chainErr != nil {
+		return s.chainErr
 	}
 	if s.hwnd != 0 && (s.swapChain == nil || s.rtv == nil) {
 		return errNoSwapchain
@@ -972,9 +976,46 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 	return nil
 }
 
+// TryPresent submits the back buffer on the renderer.
+func (s *Surface) TryPresent(gpu.PresentWake) (bool, error) { return true, s.Present() }
+
+func (s *Surface) finishAttachment(
+	err error,
+	restore func() error,
+	redraw func(*backend.DisplayList) error,
+) error {
+	list := s.retained
+	s.retained = nil
+	if err == nil {
+		s.attachPending = false
+		return nil
+	}
+	if fatal := s.rejectComposition(err); fatal != nil {
+		return fatal
+	}
+	if err := restore(); err != nil {
+		return err
+	}
+	return redraw(list)
+}
+
+func (s *Surface) restoreOpaque() error {
+	s.releaseSwapChain()
+	return s.createSwapChain(s.width, s.height)
+}
+
 // Present hands the back buffer to DXGI, if the surface is on screen.
 func (s *Surface) Present() error {
 	d := s.driver
+	if s.attachPending {
+		err := attachBuffer(s.dcompVisual, s.dcompTarget, s.swapChain)
+		if err == nil {
+			err = chainError("IDCompositionDevice::Commit", d.dcompDevice.commit())
+		}
+		if err := s.finishAttachment(err, s.restoreOpaque, s.draw); err != nil {
+			return err
+		}
+	}
 	if s.swapChain != nil {
 		hr := s.swapChain.present(s.syncInterval, 0)
 		if hr == dxgiStatusOccluded {

@@ -10,10 +10,12 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
+	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
 // newMockApp builds an App whose windows, panels and trays open on p, a
@@ -44,6 +46,7 @@ func hasElementTag(root dom.Node, tag string) bool {
 }
 
 type mockPlatformWindow struct {
+	calls          *testutil.FIFO
 	mu             sync.Mutex
 	opts           backend.WindowOptions
 	in             backend.Inbox
@@ -68,12 +71,10 @@ type mockPlatformWindow struct {
 }
 
 var (
-	_ backend.Window            = (*mockPlatformWindow)(nil)
-	_ backend.AppMenuHoster     = (*mockPlatformWindow)(nil)
-	_ backend.ContextMenuShower = (*mockPlatformWindow)(nil)
-	_ backend.WindowMenuShower  = (*mockPlatformWindow)(nil)
-	_ backend.Anchorer          = (*mockPlatformWindow)(nil)
-	_ backend.Dragger           = (*mockPlatformWindow)(nil)
+	_ backend.Window        = (*mockPlatformWindow)(nil)
+	_ backend.AppMenuHoster = (*mockPlatformWindow)(nil)
+	_ backend.Anchorer      = (*mockPlatformWindow)(nil)
+	_ backend.Dragger       = (*mockPlatformWindow)(nil)
 )
 
 func (w *mockPlatformWindow) ID() backend.WindowID { return w.id }
@@ -84,9 +85,11 @@ func (w *mockPlatformWindow) Size() (float32, float32, float32) {
 	return w.width, w.height, w.scale
 }
 func (w *mockPlatformWindow) SetTitle(s string) {
-	w.mu.Lock()
-	w.title = s
-	w.mu.Unlock()
+	w.enqueue(func() {
+		w.mu.Lock()
+		w.title = s
+		w.mu.Unlock()
+	})
 }
 func (w *mockPlatformWindow) SetCursor(backend.Cursor) {}
 func (w *mockPlatformWindow) ColorScheme() gfx.ColorScheme {
@@ -103,6 +106,8 @@ func (w *mockPlatformWindow) emit(raw backend.RawEvent) {
 		w.in.Post(raw)
 	}
 }
+func (a *mockPlatformApp) WindowsClosed() bool { return a.calls.Empty() }
+
 func (w *mockPlatformWindow) BeginFrame() backend.Surface {
 	if w.list == nil {
 		w.list = backend.NewDisplayList()
@@ -118,8 +123,7 @@ func (w *mockPlatformWindow) EndFrame() error {
 	return nil
 }
 func (w *mockPlatformWindow) Close() {
-	w.closed.Store(true)
-	w.Wake()
+	w.enqueue(func() { w.closed.Store(true) })
 }
 func (w *mockPlatformWindow) HasAppMenuHost() bool {
 	w.mu.Lock()
@@ -131,15 +135,46 @@ func (w *mockPlatformWindow) SetAppMenu(m menu.Menu) {
 	w.appMenu = m.Clone()
 	w.mu.Unlock()
 }
-func (w *mockPlatformWindow) ShowContextMenu(menu.Menu, float32, float32) bool {
-	w.ctxMenuCalls.Add(1)
-	w.mu.Lock()
-	native := w.nativeCtxMenu
-	w.mu.Unlock()
-	return native
+func (w *mockPlatformWindow) enqueue(job func()) { w.calls.Push(job, w.Wake) }
+func (w *mockPlatformWindow) Capabilities() backend.Caps {
+	caps := backend.CapContextMenu | backend.CapWindowMenu | backend.CapPanel |
+		backend.CapWindowControls | backend.CapWindowSize
+	if w.HasAppMenuHost() {
+		caps |= backend.CapAppMenu
+	}
+	return caps
 }
-func (w *mockPlatformWindow) ShowWindowMenu(float32, float32) bool { return true }
-func (w *mockPlatformWindow) Show() {
+func (w *mockPlatformWindow) MapPoint(_ geom.Point, done func(geom.Point, bool)) {
+	w.enqueue(func() { done(geom.Point{}, false) })
+}
+func (*mockPlatformWindow) ShowAtScreen(geom.Point)      {}
+func (*mockPlatformWindow) SetCanvasColor(backend.Color) {}
+func (w *mockPlatformWindow) PlaceChild(_ backend.ChildPlacement, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *mockPlatformWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
+	w.enqueue(func() {
+		w.ctxMenuCalls.Add(1)
+		w.mu.Lock()
+		native := w.nativeCtxMenu
+		w.mu.Unlock()
+		done(native)
+	})
+}
+func (w *mockPlatformWindow) ShowWindowMenu(_ geom.Point, done func(bool)) {
+	w.enqueue(func() { done(true) })
+}
+func (w *mockPlatformWindow) SetTransparency(_ float32, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *mockPlatformWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *mockPlatformWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *mockPlatformWindow) Show() { w.enqueue(w.show) }
+func (w *mockPlatformWindow) show() {
 	w.shows.Add(1)
 	w.mu.Lock()
 	changed := !w.visible
@@ -151,7 +186,8 @@ func (w *mockPlatformWindow) Show() {
 	}
 	w.Wake()
 }
-func (w *mockPlatformWindow) Hide() {
+func (w *mockPlatformWindow) Hide() { w.enqueue(w.hide) }
+func (w *mockPlatformWindow) hide() {
 	w.mu.Lock()
 	changed := w.visible
 	w.visible = false
@@ -199,6 +235,7 @@ func (w *mockPlatformWindow) ControlsOnLeft() bool           { return false }
 func (w *mockPlatformWindow) SafeInset() geom.Edges          { return geom.Edges{} }
 
 type mockPlatformApp struct {
+	calls          testutil.FIFO
 	mu             sync.Mutex
 	windows        []*mockPlatformWindow
 	trays          []*tray.MemoryTray
@@ -240,6 +277,7 @@ func (a *mockPlatformApp) CreateWindow(
 	hasHost := a.hasAppMenuHost
 	a.mu.Unlock()
 	w := &mockPlatformWindow{
+		calls:          &a.calls,
 		opts:           opts,
 		in:             in,
 		width:          opts.Width,
@@ -303,6 +341,7 @@ func (a *mockPlatformApp) PollEvents(
 	until time.Time,
 	buf []backend.RawEvent,
 ) []backend.RawEvent {
+	a.calls.Drain()
 	a.readyOnce.Do(func() { close(a.ready) })
 	for {
 		select {

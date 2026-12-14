@@ -31,7 +31,7 @@ func TestNativeCanvasFollowsTheme(t *testing.T) {
 	e := New(Options{Width: 400, Height: 300, ScaleFactor: 1, ColorScheme: event.ColorSchemeDark})
 	defer e.Close()
 	target := new(canvasTarget)
-	e.Bind(target)
+	BindWindow(e, target)
 	for _, pref := range []theme.Preference{theme.PreferenceSystem, theme.PreferenceLight,
 		theme.PreferenceDark} {
 		e.SetColorSchemePreference(pref)

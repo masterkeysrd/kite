@@ -9,7 +9,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
+
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 const (
@@ -229,11 +232,32 @@ func (l *loader) instanceExtensionNames() []string {
 	return names
 }
 
+type queueLock struct {
+	sync.Mutex
+	waiting atomic.Pointer[gpu.PresentWake]
+}
+
+func (q *queueLock) register(wake gpu.PresentWake) bool {
+	q.waiting.Store(&wake)
+	if !q.TryLock() {
+		return false
+	}
+	q.waiting.Store(nil)
+	return true
+}
+
+func (q *queueLock) Unlock() {
+	q.Mutex.Unlock()
+	if w := q.waiting.Swap(nil); w != nil && *w != nil {
+		(*w).WakePresent()
+	}
+}
+
 // device holds the selected physical device, its logical device, and the queue the driver
 // submits everything to. The driver uses a single queue family for graphics, transfer and
 // presentation to keep synchronisation to one fence.
 type device struct {
-	queueMu     sync.Mutex
+	queueMu     queueLock
 	instance    uintptr
 	physical    uintptr
 	logical     uintptr

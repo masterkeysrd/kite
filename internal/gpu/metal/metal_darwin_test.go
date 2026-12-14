@@ -476,12 +476,16 @@ func TestSurfaceSetTransparentTogglesLayerOpaque(t *testing.T) {
 		t.Fatal("expected CAMetalLayer to start opaque")
 	}
 
-	surf.SetTransparent(true)
+	if err := surf.SetTransparent(true); err != nil {
+		t.Fatal(err)
+	}
 	if layer.IsOpaque() {
 		t.Fatal("expected layer to be non-opaque after SetTransparent(true)")
 	}
 
-	surf.SetTransparent(false)
+	if err := surf.SetTransparent(false); err != nil {
+		t.Fatal(err)
+	}
 	if !layer.IsOpaque() {
 		t.Fatal("expected layer to be opaque again after SetTransparent(false)")
 	}
@@ -498,5 +502,7 @@ func TestSurfaceSetTransparentTogglesLayerOpaque(t *testing.T) {
 	if offscreen.SupportsTransparent() {
 		t.Fatal("expected SupportsTransparent() == false for an offscreen surface")
 	}
-	offscreen.SetTransparent(true)
+	if err := offscreen.SetTransparent(true); err != nil {
+		t.Fatal(err)
+	}
 }

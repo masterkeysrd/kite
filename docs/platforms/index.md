@@ -87,14 +87,27 @@ A dash means the port does not offer the feature today.
 
 ### GFX backend capabilities
 
-Platforms do windowing only: a native GFX window never touches a GPU package, and exposes its drawing target as a native surface kind. The backend app pairs the platform with the GPU driver (Metal or Vulkan on macOS, Vulkan on Wayland and X11, Direct3D 11 on Windows, WebGL2 in the browser), and wraps every window so it draws through `Window.BeginFrame` and `Window.EndFrame` into a pooled `backend.Surface`. `BeginFrame` returns nil when the window must not draw now; the swapchain is created on the first frame, sized from the frame's viewport and scale, and freed in `Close`.
+Platforms expose native drawing targets without importing GPU packages. The backend
+pairs the platform with Metal or Vulkan on macOS, Vulkan on Wayland and X11, Direct3D 11
+on Windows or WebGL2 in the browser. Skyglow and web both use `Renderer.Compose` to bind
+each platform window to a swapchain. `Window.BeginFrame` returns a pooled `backend.Surface`
+or nil without a token. `Window.EndFrame` submits the viewport and scale for drawing.
+
+The renderer opens the drawing surface for transparency negotiation or drawing. A native
+see-through backdrop stays active while the renderer checks support. The first answer and
+changes arrive as `RawCapsChangeEvent`. Unsupported alpha clears `CapBackdrop`, sets the
+native backdrop to opaque and restores an opaque canvas without changing the requested
+backdrop. Each driver answers from the real capability: Metal from its `CAMetalLayer`,
+Vulkan from the surface's `supportedCompositeAlpha`, WebGL2 from the context's alpha
+attribute, and Direct3D 11 by building and validating the DirectComposition chain.
 
 Each window calls `Surface.DefineTexture` before its first glyph or image draw by `TextureID`.
 Skyglow windows share one device atlas. Each browser canvas has a separate WebGL2 device
 and atlas. The renderer retains definitions from discarded frames and applies the hidden
 first frame's definitions before show. Pending pixels reach the device before drawing.
 
-Each native GFX window reports the optional features it implements as a `backend.Caps` set (`backend.CapsOf`). Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only while a KDE global menu host is active, and `SetOpacity` falls back to a client-side root layer where the OS cannot apply it. Every window reports what happens to it (input, resize, focus, visibility, close requests, finished frames, capability changes) on one ordered event stream, `Backend.Events()`, tagged with the window's ID; tray support changes arrive on the same stream. Each backend queues events without bound, so a slow app never blocks the OS thread. The set can change while the window is open. When the KDE Global Menu registrar starts or stops, the window reads its capabilities again, resolves the application menu presentation again and reports one `ChangedAppMenu` state change; the menu moves to or from the OS menu bar without an app restart.
+Each native GFX window reports the optional features it supports as a `backend.Caps` set (`Window.Capabilities`), a cached snapshot the backend updates before it posts `RawCapsChangeEvent`. Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only while a KDE global menu host is active, and `SetOpacity` falls back to a client-side root layer where the OS cannot apply it. Each window posts its events to its own `backend.Inbox` without waiting. Tray support changes
+arrive through `Backend.PollEvents`. The set can change while the window is open. When the KDE Global Menu registrar starts or stops, the window reads its capabilities again, resolves the application menu presentation again and reports one `ChangedAppMenu` state change; the menu moves to or from the OS menu bar without an app restart.
 
 | Capability | macOS (Cocoa) | Windows (Win32) | Wayland | X11 | Browser (web) |
 | --- | --- | --- | --- | --- | --- |
@@ -175,7 +188,11 @@ GFX runs on three kinds of goroutine, like the threads of a browser:
 | Host (window loop) | 1 per window | drains the window's inbox, dispatches input, runs Kitex/DOM work, style, layout and paint into a `DisplayList` (`BeginFrame`/`EndFrame`), paces frames |
 | GPU | 1 per backend | open and resize surfaces, upload textures, draw and submit in FIFO order |
 
-`App.Run` owns the main thread and loops on `Backend.PollEvents(until, buf)`, which waits for the OS and returns only app events: `RawQuitRequestEvent` (the OS asks the app to quit: Cmd+Q or the Dock on macOS, a Windows session ending), `RawDisplayLostEvent` (the X11 or Wayland connection is gone) and `RawTraySupportEvent`. The app quits on the first two by default. Every event of a window (input, resize, focus, visibility, close request, window state, capability change, frame token) goes to that window's `backend.Inbox`, posted from OS callbacks (modal loops included) or by the backend's frame state machine. `Inbox.Post` never blocks and does not wake `PollEvents`. `Backend.Wake` ends a wait early and is the only backend method safe from any goroutine; every other method and every `Window` method except `BeginFrame` and `EndFrame` runs on the thread that polls. The host sets each frame's viewport from its own resize state, so `Window.Size` stays a main-thread method.
+`App.Run` owns the main thread and loops on `Backend.PollEvents(until, buf)`, which waits for the OS and returns only app events: `RawQuitRequestEvent` (the OS asks the app to quit: Cmd+Q or the Dock on macOS, a Windows session ending), `RawDisplayLostEvent` (the X11 or Wayland connection is gone) and `RawTraySupportEvent`. The app quits on the first two by default. Every event of a window (input, resize, focus, visibility, close request, window state, capability change, frame token) goes to that window's `backend.Inbox`, posted from OS callbacks (modal loops included) or by the backend's frame state machine. `Inbox.Post` never blocks and does not wake `PollEvents`. `Backend.Wake` ends a wait early. The host owns `BeginFrame`, `EndFrame` and
+`SetCanvasColor`. Every window dispatches native commands from any goroutine. Answers run
+in call order per window on the thread that calls `Backend.PollEvents`. The app polls until
+`Backend.WindowsClosed()` confirms native teardown. `Window.Size` supplies the initial
+viewport; the host uses its own resize state for subsequent frames.
 
 A display source paces each window. `RawBeginFrameEvent` permits one frame; ticks pause
 while the host holds the token. A `Repaint` hint makes a clean document due. The first list

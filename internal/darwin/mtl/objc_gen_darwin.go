@@ -57,6 +57,8 @@ var (
 	selObjectAtIndexedSubscript                                      = objc.RegisterName("objectAtIndexedSubscript:")
 	selPresent                                                       = objc.RegisterName("present")
 	selPresentDrawable                                               = objc.RegisterName("presentDrawable:")
+	selPresentedTime                                                 = objc.RegisterName("presentedTime")
+	selPresentsWithTransaction                                       = objc.RegisterName("presentsWithTransaction")
 	selRenderCommandEncoderWithDescriptor                            = objc.RegisterName("renderCommandEncoderWithDescriptor:")
 	selRenderPassDescriptor                                          = objc.RegisterName("renderPassDescriptor")
 	selReplaceRegionMipmapLevelWithBytesBytesPerRow                  = objc.RegisterName("replaceRegion:mipmapLevel:withBytes:bytesPerRow:")
@@ -109,6 +111,7 @@ var (
 	msgLayerSetBounds                         func(objc.ID, objc.SEL, foundation.Rect)
 	msgLayerSetContentsScale                  func(objc.ID, objc.SEL, float64)
 	msgLayerSetDrawableSize                   func(objc.ID, objc.SEL, foundation.Size)
+	msgDrawablePresentedTime                  func(objc.ID, objc.SEL) float64
 )
 
 func init() {
@@ -118,6 +121,7 @@ func init() {
 	foundation.RegisterMsgSend(&msgLayerSetBounds)
 	foundation.RegisterMsgSend(&msgLayerSetContentsScale)
 	foundation.RegisterMsgSend(&msgLayerSetDrawableSize)
+	foundation.RegisterMsgSend(&msgDrawablePresentedTime)
 }
 
 type Device struct {
@@ -488,6 +492,10 @@ func (l Layer) SetDrawableSize(size foundation.Size) {
 	msgLayerSetDrawableSize(l.id, selSetDrawableSize, size)
 }
 
+func (l Layer) PresentsWithTransaction() bool {
+	return foundation.SendBool(l.id, selPresentsWithTransaction)
+}
+
 func (l Layer) SetPresentsWithTransaction(enabled bool) {
 	foundation.Send1(l.id, selSetPresentsWithTransaction, foundation.BoolArg(enabled))
 }
@@ -530,4 +538,8 @@ func (d Drawable) Texture() Texture {
 
 func (d Drawable) Present() {
 	foundation.Send0(d.id, selPresent)
+}
+
+func (d Drawable) PresentedTime() float64 {
+	return msgDrawablePresentedTime(d.id, selPresentedTime)
 }

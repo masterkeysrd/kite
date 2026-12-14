@@ -30,6 +30,9 @@ func (*Backend) CreateWindow(backend.WindowOptions, backend.Inbox) (backend.Wind
 // PollEvents returns buf: there are no events.
 func (*Backend) PollEvents(_ time.Time, buf []backend.RawEvent) []backend.RawEvent { return buf }
 
+// WindowsClosed always reports true because creation is unsupported.
+func (*Backend) WindowsClosed() bool { return true }
+
 // Wake does nothing.
 func (*Backend) Wake() {}
 

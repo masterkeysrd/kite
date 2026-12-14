@@ -3,6 +3,8 @@
 package appkit
 
 import (
+	"os"
+	"os/exec"
 	"testing"
 
 	"github.com/ebitengine/purego"
@@ -130,6 +132,18 @@ func BenchmarkExtractTextNSString(b *testing.B) {
 }
 
 func TestCachedCursors(t *testing.T) {
+	const isolated = "before-shared-application"
+	if os.Args[len(os.Args)-1] != isolated {
+		binary, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestCachedCursors$", isolated)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("isolated cursor check: %v\n%s", err, output)
+		}
+		return
+	}
 	defer foundation.LockThreadWithPool()()
 	if err := EnsureInitialized(); err != nil {
 		t.Fatal(err)

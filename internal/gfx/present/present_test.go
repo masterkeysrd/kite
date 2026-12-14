@@ -10,18 +10,24 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/batch"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
-// sizedWindow reports a window size and counts how often it was asked.
+// sizedWindow reports a window size and counts how often it was asked. It is
+// a frame target the tests drive directly, never reached through a backend.
 type sizedWindow struct {
-	backend.Window
+	platformtest.Window
 	width, height, scale float32
 	contentW             float32
 	sizeCalls            atomic.Int32
 }
+
+var _ backend.Window = (*sizedWindow)(nil)
+
+func (*sizedWindow) Capabilities() backend.Caps { return backend.CapWindowSize }
 
 func (w *sizedWindow) Size() (float32, float32, float32) {
 	w.sizeCalls.Add(1)
@@ -186,10 +192,10 @@ func TestWrappedWindowKeepsOptionalInterfacesAndCaps(t *testing.T) {
 	if bare.contentW != 320 {
 		t.Errorf("SetContentSize reached the platform window = %v, want 320", bare.contentW)
 	}
-	if got, want := backend.CapsOf(win), backend.CapsOf(bare); got != want {
-		t.Errorf("CapsOf(wrapped) = %v, want %v", got, want)
+	if got, want := win.Capabilities(), bare.Capabilities(); got != want {
+		t.Errorf("wrapped Capabilities = %v, want %v", got, want)
 	}
-	if !backend.CapsOf(win).Has(backend.CapWindowSize) {
+	if !win.Capabilities().Has(backend.CapWindowSize) {
 		t.Error("wrapped window does not report CapWindowSize")
 	}
 }
@@ -625,6 +631,7 @@ func (d *orderDriver) UploadAtlas(*gpu.DeviceAtlas, []gpu.Upload) error {
 func (d *orderDriver) Close() error { d.add("driver.close"); return nil }
 
 type orderSurface struct {
+	gpu.NopSurface
 	d    *orderDriver
 	name string
 }
@@ -828,9 +835,11 @@ func (w *wrappedWindow) end(t *testing.T) {
 
 func (w *wrappedWindow) settle(t *testing.T) {
 	t.Helper()
-	if !w.r.call(func() {}) {
+	settled := make(chan struct{})
+	if !w.r.enqueue(func() { close(settled) }) {
 		t.Fatal("renderer closed")
 	}
+	<-settled
 }
 
 func (w *wrappedWindow) pendingDone() []uint64 {

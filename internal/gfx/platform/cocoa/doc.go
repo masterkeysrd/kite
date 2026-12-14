@@ -17,9 +17,10 @@
 // hosts keep running while the main thread is stalled. Post never blocks and does
 // not wake PollEvents.
 //
+// Separate common-mode selectors service window commands and presentation.
 // Live resize pumps only pending frames in AppKit's transaction for up to
-// one screen period. A busy presentation queue lock defers the frame to the
-// normal selector. Top-left gravity exposes the window canvas on timeout.
+// one screen period. A busy queue leaves the frame pending until the renderer
+// signals release. Top-left gravity exposes the window canvas on timeout.
 // A view resize reports the new size to the inbox and updates nothing on the
 // CAMetalLayer: the layer's drawable size is set by the Metal or Vulkan surface
 // from the pixel size of the frame being drawn, on the GPU goroutine.

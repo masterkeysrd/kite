@@ -4,10 +4,10 @@ package skyglow
 
 import (
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/present"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-func openApp(appOptions, *present.Renderer) (platformApp, error) {
+func openApp(appOptions) (platform.Platform, error) {
 	return nil, ErrUnsupportedPlatform
 }
 

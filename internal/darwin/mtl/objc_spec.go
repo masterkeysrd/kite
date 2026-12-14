@@ -204,6 +204,8 @@ type Layer interface {
 	SetContentsScale(scale float64)
 	//genobjc:sel setDrawableSize:
 	SetDrawableSize(size foundation.Size)
+	//genobjc:sel presentsWithTransaction
+	PresentsWithTransaction() bool
 	//genobjc:sel setPresentsWithTransaction:
 	SetPresentsWithTransaction(enabled bool)
 	//genobjc:sel setCornerRadius:
@@ -224,4 +226,6 @@ type Drawable interface {
 	Texture() Texture
 	//genobjc:sel present
 	Present()
+	//genobjc:sel presentedTime
+	PresentedTime() float64
 }

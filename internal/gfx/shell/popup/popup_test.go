@@ -1,6 +1,7 @@
 package popup
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,13 +16,22 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
+// fakeWindow is a unit-test stub never reached through a backend: the popup
+// tests run without an app, so it answers inline.
 type fakeWindow struct {
-	backend.Window
 	shownAt []geom.Point
 	hidden  int
 }
 
-var _ backend.ScreenMapper = (*fakeWindow)(nil)
+var _ backend.Window = (*fakeWindow)(nil)
+
+func (*fakeWindow) Capabilities() backend.Caps { return backend.CapScreenCoords }
+
+func (*fakeWindow) ID() backend.WindowID { return 1 }
+
+func (w *fakeWindow) MapPoint(p geom.Point, done func(geom.Point, bool)) {
+	done(w.ClientToScreen(p.X, p.Y))
+}
 
 func (w *fakeWindow) ClientToScreen(x, y float32) (geom.Point, bool) {
 	return geom.Point{X: x, Y: y}, true
@@ -31,11 +41,32 @@ func (w *fakeWindow) ShowAtScreen(p geom.Point) { w.shownAt = append(w.shownAt, 
 
 func (w *fakeWindow) Hide() { w.hidden++ }
 
-func (w *fakeWindow) Close() {}
+func (*fakeWindow) Close()                                               {}
+func (*fakeWindow) SetCursor(backend.Cursor)                             {}
+func (*fakeWindow) SetTitle(string)                                      {}
+func (*fakeWindow) SetCanvasColor(backend.Color)                         {}
+func (*fakeWindow) PlaceChild(_ backend.ChildPlacement, done func(bool)) { done(false) }
+func (*fakeWindow) BeginFrame() backend.Surface                          { return nil }
+func (*fakeWindow) EndFrame() error                                      { return nil }
+func (*fakeWindow) Show()                                                {}
+func (*fakeWindow) Size() (float32, float32, float32)                    { return 300, 300, 1 }
+func (*fakeWindow) ColorScheme() event.ColorScheme                       { return event.ColorSchemeLight }
+func (*fakeWindow) ShowWindowMenu(_ geom.Point, done func(bool))         { done(false) }
+func (*fakeWindow) SetTransparency(_ float32, done func(bool))           { done(false) }
+func (*fakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool))        { done(false) }
+func (*fakeWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
+	done(false)
+}
+func (*fakeWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool)) {
+	done(false)
+}
 
-func (w *fakeWindow) SetCursor(backend.Cursor) {}
+// plainWindow reports no capabilities.
+type plainWindow struct{ *fakeWindow }
 
-type plainWindow struct{ backend.Window }
+var _ backend.Window = plainWindow{}
+
+func (plainWindow) Capabilities() backend.Caps { return 0 }
 
 type popupRig struct {
 	host   *Host
@@ -215,22 +246,21 @@ type seeThroughWindow struct {
 	fakeWindow
 	t       *testing.T
 	queried bool
+	reads   atomic.Int32
 }
 
-var _ backend.Backdropper = (*seeThroughWindow)(nil)
+var _ backend.Window = (*seeThroughWindow)(nil)
 
-func (w *seeThroughWindow) BackdropActive() bool            { return false }
-func (w *seeThroughWindow) SetBackdrop(theme.Backdrop) bool { return true }
-
-func (w *seeThroughWindow) SupportsTransparent() bool {
-	w.queried = true
-	w.t.Error("the popup asked the surface whether it can be see-through")
-	return true
+// Capabilities counts reads: the popup decides from this snapshot alone.
+func (w *seeThroughWindow) Capabilities() backend.Caps {
+	w.reads.Add(1)
+	return backend.CapBackdrop | backend.CapScreenCoords
 }
 
-func (w *seeThroughWindow) SetTransparent(bool) {
+func (w *seeThroughWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
 	w.queried = true
-	w.t.Error("the popup changed the surface transparency")
+	w.t.Error("the popup changed the window's backdrop itself")
+	done(true)
 }
 
 type backdropSpy struct{ calls []theme.Backdrop }
@@ -263,8 +293,9 @@ func TestPopupTransparencyIsDecidedFromTheWindowCaps(t *testing.T) {
 			if got := len(spy.calls); got != tc.wantBackdrop {
 				t.Errorf("backdrop requests = %d, want %d", got, tc.wantBackdrop)
 			}
-			if w, ok := tc.window.(*seeThroughWindow); ok && w.queried {
-				t.Error("the surface was queried")
+			if w, ok := tc.window.(*seeThroughWindow); ok && (w.queried || w.reads.Load() == 0) {
+				t.Errorf("backdrop changed natively=%v, caps reads=%d; want false and > 0",
+					w.queried, w.reads.Load())
 			}
 		})
 	}
@@ -293,7 +324,7 @@ func TestPopupShadowIsDecidedBeforeTheWindowExists(t *testing.T) {
 		},
 		{
 			"child popup keeps the OS frame",
-			shadowTraits, backend.CapChildPopupWindow, plainWindow{}, popupChild,
+			shadowTraits, backend.CapChildPopupWindow, plainWindow{new(fakeWindow)}, popupChild,
 			false, theme.BackdropPanel,
 		},
 		{

@@ -8,6 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
 )
 
@@ -18,15 +19,6 @@ var ErrUnsupportedPlatform = errors.New(
 )
 
 var errNotStarted = errors.New("skyglow: the backend is not started")
-
-// platformApp is what a platform application (Cocoa, Win32, Wayland, X11)
-// provides, seen through the per-OS adapter: an OS event loop hosting windows.
-// Its windows are already wrapped, so they present.
-type platformApp interface {
-	CreateWindow(opts backend.WindowOptions, in backend.Inbox) (backend.Window, error)
-	PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent
-	Wake()
-}
 
 // appOptions is everything the backend hands the platform when it starts an
 // app: what the app asked for plus the backend's own resolved configuration.
@@ -49,7 +41,7 @@ type Backend struct {
 	traits backend.Traits
 
 	mu   sync.Mutex
-	app  platformApp
+	app  platform.Platform
 	r    *present.Renderer
 	once sync.Once
 	err  error
@@ -95,7 +87,7 @@ func (b *Backend) Warnings() []string {
 	return out
 }
 
-func (b *Backend) started() platformApp {
+func (b *Backend) started() platform.Platform {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.app
@@ -115,7 +107,7 @@ func (b *Backend) Start(opts backend.StartOptions) error {
 		StartOptions:   opts,
 		DisplayBackend: b.cfg.displayBackend.Value,
 		Env:            b.env,
-	}, r)
+	})
 	if err != nil {
 		return fmt.Errorf("skyglow: %w", err)
 	}
@@ -124,9 +116,7 @@ func (b *Backend) Start(opts backend.StartOptions) error {
 		Validation: b.cfg.gpuValidation.Value,
 	})
 	if err != nil {
-		if c, ok := app.(interface{ Close() }); ok {
-			c.Close()
-		}
+		app.Close()
 		return fmt.Errorf("skyglow: %w", err)
 	}
 	r.Bind(drv, open)
@@ -152,7 +142,7 @@ func (b *Backend) CreateWindow(
 	if opts.Linux.WaylandDecoration == backend.LinuxDecorAuto {
 		opts.Linux.WaylandDecoration = b.cfg.waylandDecoration.Value
 	}
-	return app.CreateWindow(opts, in)
+	return b.r.Compose(app, opts, in)
 }
 
 // PollEvents waits until an OS event arrives, until passes, or Wake is called,
@@ -164,11 +154,7 @@ func (b *Backend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.
 	if app == nil {
 		return buf
 	}
-	buf = app.PollEvents(until, buf)
-	if b.r != nil {
-		b.r.Dispatch()
-	}
-	return buf
+	return app.PollEvents(until, buf)
 }
 
 // Wake makes a waiting PollEvents return early, or the next one return at
@@ -235,11 +221,8 @@ func (b *Backend) Close() error {
 	b.once.Do(func() {
 		if r != nil {
 			b.err = r.Close()
-			r.Dispatch()
 		}
-		if c, ok := app.(interface{ Close() }); ok {
-			c.Close()
-		}
+		app.Close()
 	})
 	return b.err
 }

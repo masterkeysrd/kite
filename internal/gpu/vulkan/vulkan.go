@@ -427,17 +427,15 @@ var _ gpu.Surface = (*Surface)(nil)
 // SetTransparent toggles whether the surface swapchain should request a non-opaque composite
 // alpha mode (e.g. PRE_MULTIPLIED for compositor blur). When changed, the swapchain is rebuilt
 // on the next Resize or Draw.
-func (s *Surface) SetTransparent(transparent bool) {
-	if s == nil || s.closed || s.surface.Handle == 0 {
-		return
-	}
-	if s.surface.Transparent == transparent {
-		return
+func (s *Surface) SetTransparent(transparent bool) error {
+	if s == nil || s.closed || s.surface.Handle == 0 || s.surface.Transparent == transparent {
+		return nil
 	}
 	s.surface.Transparent = transparent
 	if s.swapchain != nil {
 		s.swapchainDirty = true
 	}
+	return nil
 }
 
 // SupportsTransparent reports whether the Vulkan surface advertises a non-opaque composite
@@ -674,13 +672,16 @@ func (s *Surface) Present() error {
 	return s.presentLocked(d)
 }
 
+// TakeFrameLatency leaves pacing to the window system.
+func (*Surface) TakeFrameLatency() (uintptr, bool) { return 0, false }
+
 // TryPresent leaves the image pending if the renderer owns the queue.
-func (s *Surface) TryPresent() (bool, error) {
+func (s *Surface) TryPresent(wake gpu.PresentWake) (bool, error) {
 	if s.swapchain == nil {
 		return true, nil
 	}
 	d := s.driver.device
-	if !d.queueMu.TryLock() {
+	if !d.queueMu.TryLock() && !d.queueMu.register(wake) {
 		return false, nil
 	}
 	return true, s.presentLocked(d)

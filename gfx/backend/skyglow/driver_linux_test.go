@@ -8,13 +8,17 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
+// surfaceWindow is a frame-only target: openGPU reads its native surface.
 type surfaceWindow struct {
-	backend.Window
+	platformtest.Window
 	surface handle.Surface
 }
+
+var _ backend.Window = surfaceWindow{}
 
 func (w surfaceWindow) NativeSurface() handle.Surface { return w.surface }
 

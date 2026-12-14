@@ -1,0 +1,78 @@
+package platformtest
+
+import (
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/gfx/backend"
+)
+
+// Window is a [backend.Window] for frame-only targets and unit-test stubs
+// that are never reachable through a [backend.Backend]. It has no event loop,
+// so it answers every callback inline, on the calling goroutine: it reports
+// no capabilities, so each answer is false. Tests embed it and override what
+// they observe.
+type Window struct{}
+
+var _ backend.Window = Window{}
+
+// ID returns the zero ID.
+func (Window) ID() backend.WindowID { return 0 }
+
+// Size reports a 1×1 window at scale 1.
+func (Window) Size() (float32, float32, float32) { return 1, 1, 1 }
+
+// ColorScheme reports the light scheme.
+func (Window) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
+
+// Capabilities reports none.
+func (Window) Capabilities() backend.Caps { return 0 }
+
+// SetTitle ignores the title.
+func (Window) SetTitle(string) {}
+
+// SetCursor ignores the cursor.
+func (Window) SetCursor(backend.Cursor) {}
+
+// SetCanvasColor ignores the color.
+func (Window) SetCanvasColor(backend.Color) {}
+
+// MapPoint answers false inline.
+func (Window) MapPoint(_ geom.Point, done func(geom.Point, bool)) { done(geom.Point{}, false) }
+
+// ShowAtScreen ignores the point.
+func (Window) ShowAtScreen(geom.Point) {}
+
+// PlaceChild answers false inline.
+func (Window) PlaceChild(_ backend.ChildPlacement, done func(bool)) { done(false) }
+
+// BeginFrame returns no surface.
+func (Window) BeginFrame() backend.Surface { return nil }
+
+// EndFrame does nothing.
+func (Window) EndFrame() error { return nil }
+
+// Show does nothing.
+func (Window) Show() {}
+
+// Hide does nothing.
+func (Window) Hide() {}
+
+// Close does nothing.
+func (Window) Close() {}
+
+// ShowContextMenu answers false inline.
+func (Window) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) { done(false) }
+
+// ShowWindowMenu answers false inline.
+func (Window) ShowWindowMenu(_ geom.Point, done func(bool)) { done(false) }
+
+// SetTransparency answers false inline.
+func (Window) SetTransparency(_ float32, done func(bool)) { done(false) }
+
+// SetTitleBarStyle answers false inline.
+func (Window) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool)) { done(false) }
+
+// SetBackdrop answers false inline.
+func (Window) SetBackdrop(_ theme.Backdrop, done func(bool)) { done(false) }

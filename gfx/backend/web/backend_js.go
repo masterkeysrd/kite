@@ -20,7 +20,7 @@ type Backend struct {
 	cfg Config
 
 	mu   sync.Mutex
-	app  *webplat.App
+	app  *webplat.System
 	r    *present.Renderer
 	once sync.Once
 	err  error
@@ -36,7 +36,7 @@ func New(cfg Config) (*Backend, error) { return &Backend{cfg: cfg}, nil }
 // generic fallback visuals.
 func (*Backend) Traits() backend.Traits { return backend.Traits{ShortcutOS: "js"} }
 
-func (b *Backend) started() (*webplat.App, *present.Renderer) {
+func (b *Backend) started() (*webplat.System, *present.Renderer) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.app, b.r
@@ -50,8 +50,8 @@ func (b *Backend) Start(opts backend.StartOptions) error {
 	if b.app != nil {
 		return errors.New("web: the backend is already started")
 	}
-	app, err := webplat.OpenApp(opts, b.cfg.Canvas)
-	if err != nil {
+	app := &webplat.System{Canvas: b.cfg.Canvas}
+	if err := app.Start(opts); err != nil {
 		return err
 	}
 	r := present.NewRenderer()
@@ -69,14 +69,7 @@ func (b *Backend) CreateWindow(
 	if app == nil {
 		return nil, errNotStarted
 	}
-	sc := r.NewSwapchain()
-	pw, err := app.CreateWindow(opts, in)
-	if err != nil {
-		return nil, err
-	}
-	w := &window{Window: pw, Swapchain: sc}
-	w.Attach(w, pw.Emit)
-	return w, nil
+	return r.Compose(app, opts, in)
 }
 
 // PollEvents waits until an app event arrives, until passes, or Wake is
@@ -87,11 +80,7 @@ func (b *Backend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.
 	if app == nil {
 		return buf
 	}
-	buf = app.PollEvents(until, buf)
-	if _, r := b.started(); r != nil {
-		r.Dispatch()
-	}
-	return buf
+	return app.PollEvents(until, buf)
 }
 
 // Wake makes a waiting PollEvents return early, or the next one return at
@@ -117,21 +106,7 @@ func (b *Backend) Close() error {
 	}
 	b.once.Do(func() {
 		b.err = r.Close()
-		r.Dispatch()
 		app.Close()
 	})
 	return b.err
 }
-
-// window is a canvas window that presents. Embedding the concrete window
-// keeps every optional capability it implements.
-type window struct {
-	*webplat.Window
-	*present.Swapchain
-}
-
-var _ backend.Window = (*window)(nil)
-
-func (w *window) Show()  { w.NativeChange(present.Show, w.Window) }
-func (w *window) Hide()  { w.NativeChange(present.Hide, w.Window) }
-func (w *window) Close() { w.NativeChange(present.Close, w.Window) }

@@ -9,11 +9,16 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
 	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
 func newRunFakeApp() *runFakeApp {
@@ -63,10 +68,41 @@ func TestAddWindowEngineHasClipboard(t *testing.T) {
 	}
 }
 
+var _ backend.Window = (*runFakeWindow)(nil)
+
+func (w *runFakeWindow) enqueue(job func())       { w.backend.calls.Push(job, w.backend.Wake) }
+func (*runFakeWindow) Capabilities() backend.Caps { return 0 }
+func (w *runFakeWindow) MapPoint(_ geom.Point, done func(geom.Point, bool)) {
+	w.enqueue(func() { done(geom.Point{}, false) })
+}
+func (*runFakeWindow) ShowAtScreen(geom.Point)      {}
+func (*runFakeWindow) SetCanvasColor(backend.Color) {}
+func (w *runFakeWindow) PlaceChild(_ backend.ChildPlacement, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *runFakeWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *runFakeWindow) ShowWindowMenu(_ geom.Point, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *runFakeWindow) SetTransparency(_ float32, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *runFakeWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *runFakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+
 type runFakeWindow struct {
+	backend *runFakeApp
 	id      backend.WindowID
 	visible atomic.Bool
 }
+
+func (a *runFakeApp) WindowsClosed() bool { return a.calls.Empty() }
 
 func (w *runFakeWindow) ID() backend.WindowID            { return w.id }
 func (*runFakeWindow) Size() (float32, float32, float32) { return 100, 100, 1 }
@@ -76,11 +112,12 @@ func (*runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSch
 func (*runFakeWindow) Close()                            {}
 func (*runFakeWindow) BeginFrame() backend.Surface       { return nil }
 func (*runFakeWindow) EndFrame() error                   { return nil }
-func (w *runFakeWindow) Show()                           { w.visible.Store(true) }
-func (w *runFakeWindow) Hide()                           { w.visible.Store(false) }
+func (w *runFakeWindow) Show()                           { w.enqueue(func() { w.visible.Store(true) }) }
+func (w *runFakeWindow) Hide()                           { w.enqueue(func() { w.visible.Store(false) }) }
 func (w *runFakeWindow) Visible() bool                   { return w.visible.Load() }
 
 type runFakeApp struct {
+	calls   testutil.FIFO
 	mu      sync.Mutex
 	opts    []backend.WindowOptions
 	tray    *tray.MemoryTray
@@ -129,7 +166,7 @@ func (a *runFakeApp) CreateWindow(
 	a.ids = append(a.ids, id)
 	a.inboxes = append(a.inboxes, in)
 	a.mu.Unlock()
-	return &runFakeWindow{id: id}, nil
+	return &runFakeWindow{id: id, backend: a}, nil
 }
 func (*runFakeApp) SupportsTray() bool                               { return true }
 func (a *runFakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) { return a.tray, nil }
@@ -141,6 +178,7 @@ func (a *runFakeApp) Wake() {
 }
 
 func (a *runFakeApp) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
+	a.calls.Drain()
 	a.once.Do(func() { close(a.started) })
 	a.mu.Lock()
 	buf = append(buf, a.pending...)
@@ -162,6 +200,7 @@ func (a *runFakeApp) PollEvents(until time.Time, buf []backend.RawEvent) []backe
 type stopBackend struct {
 	*runFakeApp
 	r         *present.Renderer
+	commands  platform.Queue
 	queued    chan stopFrame
 	frame     stopFrame
 	windows   int
@@ -177,6 +216,12 @@ type stopBackend struct {
 	early     bool
 }
 
+var _ backend.Inbox = (*stopBackend)(nil)
+var _ platform.Platform = stopPlatform{}
+var _ platform.Native = stopNative{}
+
+func (*stopBackend) Post(backend.RawEvent) {}
+
 type stopFrame struct {
 	frame platform.Frame
 	done  func(error)
@@ -185,15 +230,33 @@ type stopFrame struct {
 type stopWindow struct {
 	*runFakeWindow
 	app *stopBackend
-	sc  *present.Swapchain
+	sc  backend.Window
 }
 
-type stopNative struct{ w *stopWindow }
+type stopNative struct {
+	*platformtest.Native
+	w *stopWindow
+}
 
-func (n stopNative) Show()  { n.w.runFakeWindow.Show() }
-func (n stopNative) Hide()  { n.w.runFakeWindow.Hide() }
-func (n stopNative) Wake()  { n.w.app.Wake() }
+func (n stopNative) ID() backend.WindowID                       { return n.w.id }
+func (n stopNative) Present(f platform.Frame, done func(error)) { n.w.Present(f, done) }
+func (n stopNative) DisplayTicks(t platform.TickTarget) platform.TickSource {
+	return n.w.DisplayTicks(t)
+}
 func (n stopNative) Close() { n.w.app.closed++ }
+
+type stopPlatform struct {
+	platform.Platform
+	w *stopWindow
+}
+
+func (p stopPlatform) CreateWindow(
+	_ backend.WindowOptions, _ backend.Inbox, target platform.Target,
+) (platform.Window, error) {
+	b := p.w.app
+	native := stopNative{Native: new(platformtest.Native), w: p.w}
+	return platform.Bind(native, &b.commands, b, target), nil
+}
 
 func (*stopWindow) DisplayTicks(target platform.TickTarget) platform.TickSource {
 	ticks := new(platform.Demand)
@@ -208,7 +271,7 @@ func (w *stopWindow) Present(f platform.Frame, done func(error)) {
 
 func (w *stopWindow) Close() {
 	w.app.requested++
-	w.sc.NativeChange(present.Close, stopNative{w})
+	w.sc.Close()
 	w.app.Wake()
 }
 
@@ -231,19 +294,23 @@ func (b *stopBackend) CreateWindow(
 	}
 	b.opened++
 	w := &stopWindow{
-		runFakeWindow: &runFakeWindow{id: backend.NewWindowID()},
-		app:           b, sc: b.r.NewSwapchain(),
+		runFakeWindow: &runFakeWindow{id: backend.NewWindowID(), backend: b.runFakeApp},
+		app:           b,
 	}
-	w.sc.Attach(w, func(backend.RawEvent) {})
+	var err error
+	w.sc, err = b.r.Compose(stopPlatform{w: w}, backend.WindowOptions{}, b)
+	if err != nil {
+		return nil, err
+	}
 	if b.inFlight != 0 && b.opened == b.windows {
-		w.sc.NativeChange(present.Show, stopNative{w})
+		w.sc.Show()
 		if w.sc.BeginFrame() == nil {
 			return nil, errors.New("missing first token")
 		}
 		if err := w.sc.EndFrame(); err != nil {
 			return nil, err
 		}
-		b.r.Dispatch()
+		b.commands.Drain()
 	}
 	return w, nil
 }
@@ -252,7 +319,8 @@ func (b *stopBackend) PollEvents(until time.Time, buf []backend.RawEvent) []back
 	if !until.IsZero() {
 		<-b.wake
 	}
-	b.r.Dispatch()
+	b.calls.Drain()
+	b.commands.Drain()
 	select {
 	case b.frame = <-b.queued:
 	default:

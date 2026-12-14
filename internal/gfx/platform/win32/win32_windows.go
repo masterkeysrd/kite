@@ -496,19 +496,6 @@ type Window struct {
 	hasLastAnchor    bool
 }
 
-var (
-	_ backend.IMECaretSetter   = (*Window)(nil)
-	_ backend.WindowMenuShower = (*Window)(nil)
-	_ backend.Anchorer         = (*Window)(nil)
-	_ backend.ScreenMapper     = (*Window)(nil)
-	_ backend.Themer           = (*Window)(nil)
-	_ backend.Reporter         = (*Window)(nil)
-	_ backend.Backdropper      = (*Window)(nil)
-	_ backend.Fader            = (*Window)(nil)
-	_ backend.Dragger          = (*Window)(nil)
-	_ backend.TitleBarStyler   = (*Window)(nil)
-)
-
 func enableDPIAwareness() {
 	dpiInitOnce.Do(func() {
 		if procSetProcessDpiAwarenessContext.Find() == nil {
@@ -2492,6 +2479,7 @@ func cPtr[T any](addr uintptr) *T {
 // items on a single OS-locked Win32 message loop.
 type App struct {
 	opts        backend.StartOptions
+	commands    platform.Queue
 	appHwnd     uintptr
 	threadID    uint32
 	wakePending atomic.Bool
@@ -2665,6 +2653,7 @@ func (a *App) handleMessage(hwnd uintptr, message uint32, wParam, lParam uintptr
 	switch message {
 	case wmKiteWake:
 		a.wakePending.Store(false)
+		a.commands.Drain()
 		return 0
 	case wmMouseActivate:
 		// Non-activating floating menu popups return MA_NOACTIVATE so clicking

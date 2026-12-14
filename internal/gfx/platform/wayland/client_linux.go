@@ -574,18 +574,6 @@ type Window struct {
 	disposed bool
 }
 
-var (
-	_ backend.IMECaretSetter   = (*Window)(nil)
-	_ backend.AppMenuHoster    = (*Window)(nil)
-	_ backend.WindowMenuShower = (*Window)(nil)
-	_ backend.Anchorer         = (*Window)(nil)
-	_ backend.Themer           = (*Window)(nil)
-	_ backend.Reporter         = (*Window)(nil)
-	_ backend.Backdropper      = (*Window)(nil)
-	_ backend.Fader            = (*Window)(nil)
-	_ backend.Dragger          = (*Window)(nil)
-)
-
 // Display reports false: a Wayland client cannot know which monitor it is on.
 func (w *Window) Display() (backend.DisplayInfo, bool) { return backend.DisplayInfo{}, false }
 
@@ -4158,8 +4146,6 @@ func (a *App) onLoopThread() bool {
 	tid := a.loopTID.Load()
 	return tid == 0 || tid == int64(unix.Gettid())
 }
-
-var _ backend.TitleBarStyler = (*Window)(nil)
 
 // OpenApp initializes a multi-surface Wayland application loop.
 func OpenApp(opts backend.StartOptions, env backend.Environment) (*App, error) {

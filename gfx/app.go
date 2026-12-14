@@ -102,7 +102,13 @@ func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
 func (a *App) openPopupWindow(req popupmenu.OpenRequest) {
 	eng := req.Engine
 	loop := host.Loop(eng)
-	loop.Dispatch = req.Handle
+	var popup backend.Window
+	loop.Dispatch = func(raw backend.RawEvent) {
+		if _, changed := raw.(*backend.RawCapsChangeEvent); changed {
+			refreshBackdrop(popup, eng)
+		}
+		req.Handle(raw)
+	}
 	a.startHost(eng)
 	a.schedule(func() {
 		opts := req.Options
@@ -117,15 +123,17 @@ func (a *App) openPopupWindow(req popupmenu.OpenRequest) {
 			req.Ready(nil, err)
 			return
 		}
-		caps := backend.CapsOf(win)
+		caps := win.Capabilities()
 		_, _, scale := win.Size()
 		themeState := readWindowTheme(win)
 		eng.PostMacro(func() {
-			eng.Bind(&windowEvents{win: win, eng: eng, main: a.schedule})
+			host.BindWindow(eng, &windowEvents{win: win, eng: eng, main: a.schedule})
 			eng.SetCaps(caps)
 			w, h, _ := host.ViewportSize(eng)
 			eng.Resize(w, h, scale)
 			themeState.bind(eng, a.schedule)
+			popup = win
+			refreshBackdrop(win, eng)
 		})
 		req.Ready(win, nil)
 	})
@@ -341,7 +349,7 @@ func (a *App) Run(ctx context.Context) error {
 			p.eng.Close()
 		}
 		a.runScheduled()
-		if !windowsClosed(pApp) {
+		if !pApp.WindowsClosed() {
 			a.Quit()
 			a.loop(pApp)
 		}
@@ -384,11 +392,7 @@ func (a *App) Run(ctx context.Context) error {
 					ph.lastBlurHide = time.Now()
 				}
 				ph.mu.Unlock()
-				ph.native(func(w backend.Window) {
-					if w.Visible() {
-						w.Hide()
-					}
-				})
+				ph.native(func(w backend.Window) { w.Hide() })
 			}
 		})
 		if pt, ok := win.(backend.Anchorer); ok {
@@ -448,11 +452,11 @@ func (a *App) openSurfaceWindow(
 	a.trackWindow(events.id)
 	s.setWindow(win)
 
-	eng.Bind(events)
+	host.BindWindow(eng, events)
 
 	w, ht, scale := win.Size()
 	syncWindowTheme(win, eng, a.schedule)
-	wireWindowOpacityTarget(win, eng, a.schedule)
+	wireWindowOpacityTarget(win, eng)
 	eng.Resize(w, ht, scale)
 	s.popups.Store(popupmenu.New(a.popupParent(s, win)))
 	a.wireSurfaceMenuTargets(s, win, eng)

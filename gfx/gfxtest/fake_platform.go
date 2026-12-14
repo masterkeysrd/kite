@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
+	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
 // FakePlatform is an in-memory stand-in for the operating system's windowing
@@ -136,6 +137,7 @@ func (p *FakePlatform) Trays() []tray.Tray {
 }
 
 type fakeApp struct {
+	calls       testutil.FIFO
 	mu          sync.Mutex
 	windows     []*FakeWindow
 	trays       []tray.Tray
@@ -149,6 +151,7 @@ type fakeApp struct {
 	// nativeOpacity holds the titles of windows that apply opacity natively.
 	nativeOpacity map[string]bool
 	wake          chan struct{}
+	announced     int
 	opened        chan *FakeWindow
 	running       chan struct{}
 	runOnce       sync.Once
@@ -193,10 +196,7 @@ func (a *fakeApp) CreateWindow(
 	hide := a.hide | a.hideByTitle[opts.Title]
 	opacity := a.nativeOpacity[opts.Title]
 	a.mu.Unlock()
-	select {
-	case a.opened <- w:
-	default:
-	}
+	a.Wake()
 	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 	if hosted || menuTarget {
 		w.appMenuHost.Store(hosted)
@@ -240,6 +240,14 @@ const fakeMaxWait = 10 * time.Millisecond
 // PollEvents waits for a Wake or until, but never longer than fakeMaxWait. The
 // fake has no app events: the windows post theirs to their inboxes.
 func (a *fakeApp) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
+	a.calls.Drain()
+	for a.announced < len(a.windows) {
+		select {
+		case a.opened <- a.windows[a.announced]:
+		default:
+		}
+		a.announced++
+	}
 	a.runOnce.Do(func() { close(a.running) })
 	if wait := min(time.Until(until), fakeMaxWait); !until.IsZero() && wait > 0 {
 		timer := time.NewTimer(wait)
@@ -289,6 +297,47 @@ type FakeWindow struct {
 
 	framesMu sync.Mutex
 	frames   Recorder
+}
+
+func (a *fakeApp) WindowsClosed() bool { return a.calls.Empty() }
+
+func (w *FakeWindow) enqueue(job func()) { w.app.calls.Push(job, w.app.Wake) }
+
+// Capabilities reports what a fake window can do. The application menu
+// host is stored before [FakeWindow.SetAppMenuHost] posts the change.
+func (w *FakeWindow) Capabilities() backend.Caps {
+	caps := backend.CapTheme | backend.CapDisplay | backend.CapWindowSize | backend.CapPanel |
+		backend.CapWindowPosition | backend.CapAlwaysOnTop | backend.CapFullscreen |
+		backend.CapWindowState | backend.CapActivation
+	if w.appMenuHost.Load() {
+		caps |= backend.CapAppMenu
+	}
+	return caps
+}
+
+func (w *FakeWindow) MapPoint(_ geom.Point, done func(geom.Point, bool)) {
+	w.enqueue(func() { done(geom.Point{}, false) })
+}
+
+func (w *FakeWindow) ShowAtScreen(geom.Point)      {}
+func (w *FakeWindow) SetCanvasColor(backend.Color) {}
+func (w *FakeWindow) PlaceChild(_ backend.ChildPlacement, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *FakeWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *FakeWindow) ShowWindowMenu(_ geom.Point, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *FakeWindow) SetTransparency(_ float32, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *FakeWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *FakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
+	w.enqueue(func() { done(false) })
 }
 
 // BeginFrame hands out the surface the window records its next frame into.
@@ -543,10 +592,11 @@ type capsWindow struct {
 	hidden backend.Caps
 }
 
-var _ backend.CapsReporter = capsWindow{}
+var _ backend.Window = capsWindow{}
 
+// Capabilities returns the fake window's caps without the hidden ones.
 func (c capsWindow) Capabilities() backend.Caps {
-	return backend.AssertedCaps(c.FakeWindow) &^ c.hidden
+	return c.FakeWindow.Capabilities() &^ c.hidden
 }
 
 // opacityWindow is a [FakeWindow] that fades the whole window natively.
@@ -555,13 +605,20 @@ type opacityWindow struct {
 	transparency float32
 }
 
-var _ backend.Fader = (*opacityWindow)(nil)
+var _ backend.Window = (*opacityWindow)(nil)
 
-func (w *opacityWindow) SetTransparency(transparency float32) bool {
-	w.mu.Lock()
-	w.transparency = transparency
-	w.mu.Unlock()
-	return true
+// Capabilities adds native opacity to the fake window's caps.
+func (w *opacityWindow) Capabilities() backend.Caps {
+	return w.FakeWindow.Capabilities() | backend.CapOpacity
+}
+
+func (w *opacityWindow) SetTransparency(transparency float32, done func(bool)) {
+	w.enqueue(func() {
+		w.mu.Lock()
+		w.transparency = transparency
+		w.mu.Unlock()
+		done(true)
+	})
 }
 
 func (w *opacityWindow) Transparency() float32 {
@@ -655,25 +712,31 @@ func (w *FakeWindow) Size() (float32, float32, float32) {
 	return w.width, w.height, 1
 }
 func (w *FakeWindow) SetTitle(s string) {
-	w.mu.Lock()
-	w.title = s
-	w.mu.Unlock()
+	w.enqueue(func() {
+		w.mu.Lock()
+		w.title = s
+		w.mu.Unlock()
+	})
 }
 func (*FakeWindow) SetCursor(backend.Cursor)       {}
 func (*FakeWindow) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
-func (w *FakeWindow) Close()                       { w.closed.Store(true) }
+func (w *FakeWindow) Close()                       { w.enqueue(func() { w.closed.Store(true) }) }
 
 func (w *FakeWindow) Show() {
-	w.mu.Lock()
-	w.visible = true
-	w.mu.Unlock()
-	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
+	w.enqueue(func() {
+		w.mu.Lock()
+		w.visible = true
+		w.mu.Unlock()
+		w.emit(&backend.RawBeginFrameEvent{Repaint: true})
+	})
 }
 
 func (w *FakeWindow) Hide() {
-	w.mu.Lock()
-	w.visible = false
-	w.mu.Unlock()
+	w.enqueue(func() {
+		w.mu.Lock()
+		w.visible = false
+		w.mu.Unlock()
+	})
 }
 
 func (w *FakeWindow) SetSize(width, height float32) {
@@ -703,7 +766,10 @@ type fakeMenuWindow struct {
 	*FakeWindow
 }
 
-var _ backend.AppMenuHoster = (*fakeMenuWindow)(nil)
+var (
+	_ backend.Window        = (*fakeMenuWindow)(nil)
+	_ backend.AppMenuHoster = (*fakeMenuWindow)(nil)
+)
 
 func (w *fakeMenuWindow) SetAppMenu(m menu.Menu) {
 	w.mu.Lock()

@@ -12,6 +12,7 @@ import (
 
 type resizeProbe struct {
 	queue                     sync.Mutex
+	wake                      platform.PresentWake
 	done                      chan struct{}
 	tries, regular, completed int
 }
@@ -23,9 +24,12 @@ func (p *resizeProbe) ResizeFrame(backend.RawResizeEvent) <-chan struct{} { retu
 
 func (*resizeProbe) EndResize(<-chan struct{}) {}
 
-func (p *resizeProbe) TryPresent() (bool, error) {
+func (*resizeProbe) TakeFrameLatency() (uintptr, bool) { return 0, false }
+
+func (p *resizeProbe) TryPresent(wake platform.PresentWake) (bool, error) {
 	p.tries++
 	if !p.queue.TryLock() {
+		p.wake = wake
 		return false, nil
 	}
 	p.queue.Unlock()
@@ -64,13 +68,27 @@ func TestResizePumpsPresentation(t *testing.T) {
 					t.Fatalf("tries %d, blocking presents %d", p.tries, p.regular)
 				}
 				if busy {
-					p.queue.Unlock()
 					if time.Since(start) != time.Second/120 || q.head != frame || p.completed != 0 {
 						t.Fatal("busy present did not survive the deadline")
 					}
 					q.drain()
-					if p.regular != 1 {
-						t.Fatal("normal presentation did not resume")
+					if p.tries != 2 || p.regular != 0 || q.head != frame || p.completed != 0 {
+						t.Fatal("normal drain lost or blocked on the pending frame")
+					}
+					p.queue.Unlock()
+					if p.wake == nil {
+						t.Fatal("no retry requested")
+					}
+					p.wake.WakePresent()
+					p.wake.WakePresent()
+					if len(q.ready) != 1 || !q.posted {
+						t.Fatal("retry not coalesced")
+					}
+					q.drain()
+					p.wake.WakePresent()
+					q.drain()
+					if p.tries != 3 || p.regular != 0 {
+						t.Fatal("normal presentation did not resume exactly once without waiting")
 					}
 				} else if time.Since(start) != 0 {
 					t.Fatal("ready frame waited for timeout")

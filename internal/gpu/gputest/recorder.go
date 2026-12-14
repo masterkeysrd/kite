@@ -89,6 +89,7 @@ type ResizeCall struct {
 
 // Recorder retains independent copies of submitted data until Reset.
 type Recorder struct {
+	gpu.NopSurface
 	frames      []FrameSnapshot
 	uploads     []gpu.Upload
 	definitions map[backend.TextureID]backend.TextureData

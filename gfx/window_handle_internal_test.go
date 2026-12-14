@@ -6,13 +6,32 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
-// controlsTestWindow implements the minimal backend.Window surface plus
-// [backend.Dragger] so window-control wiring can be exercised.
+func (*controlsTestWindow) Capabilities() backend.Caps   { return backend.CapWindowControls }
+func (*controlsTestWindow) SetCanvasColor(backend.Color) {}
+func (*controlsTestWindow) ShowAtScreen(geom.Point)      {}
+func (*controlsTestWindow) MapPoint(_ geom.Point, done func(geom.Point, bool)) {
+	done(geom.Point{}, false)
+}
+func (*controlsTestWindow) PlaceChild(_ backend.ChildPlacement, done func(bool)) {
+	done(false)
+}
+func (*controlsTestWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
+	done(false)
+}
+func (*controlsTestWindow) ShowWindowMenu(_ geom.Point, done func(bool)) { done(false) }
+func (*controlsTestWindow) SetTransparency(_ float32, done func(bool))   { done(false) }
+func (*controlsTestWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool)) {
+	done(false)
+}
+func (*controlsTestWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) { done(false) }
+
+// controlsTestWindow answers inline only in controls tests without a backend or app.
 type controlsTestWindow struct {
 	closed      atomic.Bool
 	closedCalls int

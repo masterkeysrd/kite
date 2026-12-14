@@ -315,6 +315,22 @@ func (f *idxgiFactory2) createSwapChainForComposition(dev *id3d11Device, desc *d
 	return sc, hr
 }
 
+var (
+	errRemoved = hrError("DirectComposition", dxgiErrorDeviceRemoved)
+	errReset   = hrError("DirectComposition", dxgiErrorDeviceReset)
+)
+
+func chainError(op string, hr hresult) error {
+	switch hr {
+	case dxgiErrorDeviceRemoved:
+		return errRemoved
+	case dxgiErrorDeviceReset:
+		return errReset
+	default:
+		return hrError(op, hr)
+	}
+}
+
 func dcompCreateDevice(dxgiDev *idxgiDevice) (*idCompositionDevice, error) {
 	if err := procDCompCreateDevice.Find(); err != nil {
 		return nil, fmt.Errorf("d3d11: load DCompositionCreateDevice: %w", err)
@@ -324,7 +340,7 @@ func dcompCreateDevice(dxgiDev *idxgiDevice) (*idCompositionDevice, error) {
 		uintptr(unsafe.Pointer(dxgiDev)),
 		uintptr(unsafe.Pointer(&iidIDCompositionDevice)),
 		uintptr(unsafe.Pointer(&dev)))
-	if err := hrError("DCompositionCreateDevice", hresult(uint32(r1))); err != nil {
+	if err := chainError("DCompositionCreateDevice", hresult(uint32(r1))); err != nil {
 		return nil, err
 	}
 	return dev, nil
@@ -341,7 +357,7 @@ func (d *idCompositionDevice) createTargetForHwnd(hwnd uintptr, topmost bool) (*
 		hwnd,
 		top,
 		uintptr(unsafe.Pointer(&target)))
-	if err := hrError("IDCompositionDevice::CreateTargetForHwnd", hresult(uint32(r1))); err != nil {
+	if err := chainError("IDCompositionDevice::CreateTargetForHwnd", hresult(uint32(r1))); err != nil {
 		return nil, err
 	}
 	return target, nil
@@ -352,7 +368,7 @@ func (d *idCompositionDevice) createVisual() (*idCompositionVisual, error) {
 	r1, _, _ := syscall.SyscallN(d.vtbl.CreateVisual,
 		uintptr(unsafe.Pointer(d)),
 		uintptr(unsafe.Pointer(&visual)))
-	if err := hrError("IDCompositionDevice::CreateVisual", hresult(uint32(r1))); err != nil {
+	if err := chainError("IDCompositionDevice::CreateVisual", hresult(uint32(r1))); err != nil {
 		return nil, err
 	}
 	return visual, nil
@@ -398,7 +414,7 @@ func (sc *idxgiSwapChain1) getBufferTexture2D(index uint32) (*id3d11Texture2D, e
 		uintptr(index),
 		uintptr(unsafe.Pointer(&iidID3D11Texture2D)),
 		uintptr(unsafe.Pointer(&tex)))
-	if err := hrError("IDXGISwapChain::GetBuffer", hresult(uint32(r1))); err != nil {
+	if err := chainError("IDXGISwapChain::GetBuffer", hresult(uint32(r1))); err != nil {
 		return nil, err
 	}
 	return tex, nil
@@ -412,7 +428,7 @@ func (sc *idxgiSwapChain1) resizeBuffers(bufferCount, width, height, format, fla
 		uintptr(height),
 		uintptr(format),
 		uintptr(flags))
-	return hrError("IDXGISwapChain::ResizeBuffers", hresult(uint32(r1)))
+	return chainError("IDXGISwapChain::ResizeBuffers", hresult(uint32(r1)))
 }
 
 func (sc *idxgiSwapChain1) setBackgroundColor(rgba *[4]float32) error {
@@ -480,7 +496,7 @@ func (d *id3d11Device) createRenderTargetView(tex *id3d11Texture2D) (*id3d11Rend
 		uintptr(unsafe.Pointer(tex)),
 		0,
 		uintptr(unsafe.Pointer(&rtv)))
-	if err := hrError("ID3D11Device::CreateRenderTargetView", hresult(uint32(r1))); err != nil {
+	if err := chainError("ID3D11Device::CreateRenderTargetView", hresult(uint32(r1))); err != nil {
 		return nil, err
 	}
 	return rtv, nil

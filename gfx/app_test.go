@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -221,17 +222,27 @@ type mockScreenCoordsWindow struct {
 	shownAt      []geom.Point
 }
 
-var _ backend.ScreenMapper = (*mockScreenCoordsWindow)(nil)
+var _ backend.Window = (*mockScreenCoordsWindow)(nil)
+
+func (w *mockScreenCoordsWindow) Capabilities() backend.Caps {
+	return w.mockPlatformWindow.Capabilities() | backend.CapScreenCoords
+}
+
+func (w *mockScreenCoordsWindow) MapPoint(p geom.Point, done func(geom.Point, bool)) {
+	w.enqueue(func() { done(w.ClientToScreen(p.X, p.Y)) })
+}
 
 func (w *mockScreenCoordsWindow) ClientToScreen(x, y float32) (geom.Point, bool) {
 	return geom.Point{X: w.screenOrigin.X + x, Y: w.screenOrigin.Y + y}, true
 }
 
 func (w *mockScreenCoordsWindow) ShowAtScreen(pos geom.Point) {
-	w.mu.Lock()
-	w.shownAt = append(w.shownAt, pos)
-	w.mu.Unlock()
-	w.Show()
+	w.enqueue(func() {
+		w.mu.Lock()
+		w.shownAt = append(w.shownAt, pos)
+		w.mu.Unlock()
+		w.show()
+	})
 }
 
 func (a *mockScreenCoordsApp) CreateWindow(
@@ -258,8 +269,14 @@ type nonActivatingScreenWindow struct {
 	*mockScreenCoordsWindow
 }
 
-func (w *nonActivatingScreenWindow) ShowContextMenu(m menu.Menu, x, y float32) bool { return false }
-func (w *nonActivatingScreenWindow) ShowWindowMenu(x, y float32) bool               { return false }
+var _ backend.Window = (*nonActivatingScreenWindow)(nil)
+
+func (w *nonActivatingScreenWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *nonActivatingScreenWindow) ShowWindowMenu(_ geom.Point, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
 
 func (a *nonActivatingScreenApp) CreateWindow(
 	opts backend.WindowOptions,
@@ -582,19 +599,38 @@ type mockWaylandWindow struct {
 	label        string
 }
 
-// Note: mockWaylandWindow intentionally omits ContextMenuTarget and ScreenCoordsTarget,
-// matching real Wayland windows.
+// Note: mockWaylandWindow intentionally reports neither CapContextMenu nor
+// CapScreenCoords, matching real Wayland windows.
 var (
-	_ backend.Window      = (*mockWaylandWindow)(nil)
-	_ backend.Anchorer    = (*mockWaylandWindow)(nil)
-	_ backend.PopupPlacer = (*mockWaylandWindow)(nil)
+	_ backend.Window   = (*mockWaylandWindow)(nil)
+	_ backend.Anchorer = (*mockWaylandWindow)(nil)
 )
 
-// ShowRelativeToParent is never used on the main window: only its popups are
-// placed relative to a parent. A real Wayland window implements it for every
-// surface, which is how the app learns that it can host popups.
-func (w *mockWaylandWindow) ShowRelativeToParent(geom.Rect, float32, float32, bool) bool {
-	return false
+func (*mockWaylandWindow) Capabilities() backend.Caps {
+	return backend.CapChildPopupWindow | backend.CapPanel
+}
+func (w *mockWaylandWindow) MapPoint(p geom.Point, done func(geom.Point, bool)) {
+	w.base.MapPoint(p, done)
+}
+func (*mockWaylandWindow) ShowAtScreen(geom.Point)      {}
+func (*mockWaylandWindow) SetCanvasColor(backend.Color) {}
+func (w *mockWaylandWindow) PlaceChild(_ backend.ChildPlacement, done func(bool)) {
+	w.base.enqueue(func() { done(false) })
+}
+func (w *mockWaylandWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
+	w.base.enqueue(func() { done(false) })
+}
+func (w *mockWaylandWindow) ShowWindowMenu(_ geom.Point, done func(bool)) {
+	w.base.enqueue(func() { done(false) })
+}
+func (w *mockWaylandWindow) SetTransparency(_ float32, done func(bool)) {
+	w.base.enqueue(func() { done(false) })
+}
+func (w *mockWaylandWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool)) {
+	w.base.enqueue(func() { done(false) })
+}
+func (w *mockWaylandWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
+	w.base.enqueue(func() { done(false) })
 }
 
 func (w *mockWaylandWindow) ID() backend.WindowID              { return w.base.ID() }
@@ -625,6 +661,7 @@ func (w *mockWaylandWindow) openChildPopup(
 	in backend.Inbox,
 ) (backend.Window, error) {
 	base := &mockPlatformWindow{
+		calls:   &w.app.calls,
 		id:      backend.NewWindowID(),
 		opts:    opts,
 		in:      in,
@@ -674,30 +711,33 @@ type mockWaylandPopup struct {
 }
 
 var (
-	_ backend.Window      = (*mockWaylandPopup)(nil)
-	_ backend.Anchorer    = (*mockWaylandPopup)(nil)
-	_ backend.PopupPlacer = (*mockWaylandPopup)(nil)
+	_ backend.Window   = (*mockWaylandPopup)(nil)
+	_ backend.Anchorer = (*mockWaylandPopup)(nil)
 )
 
 func (p *mockWaylandPopup) BeginFrame() backend.Surface { return p.sc.BeginFrame() }
 
 func (p *mockWaylandPopup) EndFrame() error { return p.sc.EndFrame() }
 
-// ShowRelativeToParent gives the popup its role and acks its first
-// configure, the way a Wayland xdg_popup becomes able to take a buffer.
-func (p *mockWaylandPopup) ShowRelativeToParent(anchor geom.Rect, width, height float32, grab bool) bool {
-	p.relMu.Lock()
-	p.anchor = anchor
-	p.grab = grab
-	p.showCalls++
-	p.relMu.Unlock()
+func (p *mockWaylandPopup) Capabilities() backend.Caps {
+	return backend.CapChildPopupWindow | backend.CapPanel
+}
 
-	p.mu.Lock()
-	p.width = width
-	p.height = height
-	p.mu.Unlock()
-	p.sc.Request(present.Show, popupChange{p, present.Show})
-	return true
+func (p *mockWaylandPopup) PlaceChild(c backend.ChildPlacement, done func(bool)) {
+	p.enqueue(func() {
+		p.relMu.Lock()
+		p.anchor = c.Anchor
+		p.grab = c.Depth == 0
+		p.showCalls++
+		p.relMu.Unlock()
+
+		p.mu.Lock()
+		p.width = c.Size.Width
+		p.height = c.Size.Height
+		p.mu.Unlock()
+		p.sc.Request(present.Show, popupChange{p, present.Show})
+		done(true)
+	})
 }
 
 type popupChange struct {
@@ -736,6 +776,7 @@ func (p *mockWaylandPopup) Close() {
 // that has no configured role is the protocol error that made the compositor
 // drop the connection.
 type roleSurface struct {
+	gpu.NopSurface
 	app *mockWaylandApp
 	win *mockWaylandPopup
 }
@@ -1175,12 +1216,14 @@ type mockChange struct {
 }
 
 func (c mockChange) Apply() {
-	if c.kind == present.Hide {
-		c.w.nonActivatingScreenWindow.Hide()
-	} else {
-		c.w.nonActivatingScreenWindow.Show()
-	}
-	c.w.sc.Changed(c.kind)
+	c.w.enqueue(func() {
+		if c.kind == present.Hide {
+			c.w.hide()
+		} else {
+			c.w.show()
+		}
+		c.w.sc.Changed(c.kind)
+	})
 }
 
 func (w *presentingWindow) Show()                        { w.sc.Request(present.Show, mockChange{w, present.Show}) }
@@ -1196,6 +1239,7 @@ func (w *presentingWindow) Close() {
 // shownSurface is the GPU surface of a presenting mock window. Drawing to a
 // window that was never shown is the present that blocks on a hidden window.
 type shownSurface struct {
+	gpu.NopSurface
 	app *mockPresentApp
 	win *presentingWindow
 }
@@ -1842,6 +1886,7 @@ func TestSettersReportThroughStateEventsWhileTheAppThreadIsBlocked(t *testing.T)
 		tc.set()
 		waitUntil(t, tc.got, tc.name+" visible in State or Config with the app thread blocked")
 	}
+	flushMacros(t, win)
 	if changed.Load() == 0 {
 		t.Fatal("no state change event arrived while the app thread was blocked")
 	}

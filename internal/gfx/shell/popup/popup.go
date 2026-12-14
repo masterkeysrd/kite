@@ -161,7 +161,7 @@ func (h *Host) Show(m menu.Menu, x, y float32, opts shell.Options) bool {
 		return false
 	}
 	var kind popupKind
-	if _, ok := h.p.Window.(backend.ScreenMapper); ok {
+	if h.p.Window.Capabilities().Has(backend.CapScreenCoords) {
 		kind = popupScreen
 	} else if h.p.Engine.Caps().Has(backend.CapChildPopupWindow) {
 		kind = popupChild
@@ -485,17 +485,43 @@ func (s *popupSurface) place(anchor geom.Rect, g popupGeometry, pl shell.Placeme
 		return
 	}
 	if s.p.kind == popupChild {
-		cpw, ok := win.(backend.PopupPlacer)
-		if !ok || !cpw.ShowRelativeToParent(anchor, g.winW, g.winH, s.depth == 0) {
+		if !win.Capabilities().Has(backend.CapChildPopupWindow) {
 			s.p.h.fail(lvl)
+			return
 		}
+		size := geom.Size{Width: g.winW, Height: g.winH}
+		child := backend.ChildPlacement{Anchor: anchor, Size: size, Depth: s.depth}
+		win.PlaceChild(child, func(placed bool) {
+			if !placed {
+				s.p.h.fail(lvl)
+			}
+		})
 		return
 	}
-	at, ok := s.screenPoint(anchor, g.card, pl, g.pal)
-	if !ok {
+	if s.p.kind == popupTray && s.depth == 0 {
+		s.placeAt(win, g, geom.Point{})
+		return
+	}
+	parent := s.anchorWindow()
+	if parent == nil || !parent.Capabilities().Has(backend.CapScreenCoords) {
 		s.p.h.fail(lvl)
 		return
 	}
+	parent.MapPoint(anchor.Origin, func(origin geom.Point, mapped bool) {
+		if lvl.win == nil || lvl.win.ID() != win.ID() {
+			return
+		}
+		if !mapped {
+			s.p.h.fail(lvl)
+			return
+		}
+		anchor.Origin = origin
+		at := shell.Place(anchor, g.card, unboundedScreen, pl, shell.OffsetsFor(g.pal))
+		s.placeAt(win, g, at)
+	})
+}
+
+func (s *popupSurface) placeAt(win backend.Window, g popupGeometry, at geom.Point) {
 	if rs, ok := win.(backend.Resizer); ok {
 		rs.SetContentSize(g.winW, g.winH)
 	}
@@ -518,39 +544,23 @@ func (s *popupSurface) anchorWindow() backend.Window {
 	return prev.win
 }
 
-func (s *popupSurface) screenPoint(
-	anchor geom.Rect,
-	size geom.Size,
-	pl shell.Placement,
-	pal shell.Palette,
-) (geom.Point, bool) {
-	if s.p.kind == popupTray && s.depth == 0 {
-		return geom.Point{}, true
-	}
-	sc, ok := s.anchorWindow().(backend.ScreenMapper)
-	if !ok {
-		return geom.Point{}, false
-	}
-	origin, ok := sc.ClientToScreen(anchor.Origin.X, anchor.Origin.Y)
-	if !ok {
-		return geom.Point{}, false
-	}
-	rect := geom.Rect{Origin: origin, Size: anchor.Size}
-	return shell.Place(rect, size, unboundedScreen, pl, shell.OffsetsFor(pal)), true
-}
-
 func (s *popupSurface) present(at geom.Point) {
 	win := s.lvl.win
+	if win == nil {
+		return
+	}
 	if s.p.kind == popupTray && s.depth == 0 {
 		if pt, ok := win.(backend.Anchorer); ok {
 			pt.ShowAnchored(s.p.trayAnchor, s.p.hasTrayAnchor)
 		}
 		return
 	}
-	if sc, ok := win.(backend.ScreenMapper); ok {
-		sc.ShowAtScreen(at)
+	if win.Capabilities().Has(backend.CapScreenCoords) {
+		win.ShowAtScreen(at)
 	} else if pt, ok := win.(backend.Anchorer); ok {
 		pt.ShowAnchored(geom.Rect{Origin: at}, true)
+	} else {
+		s.p.h.fail(s.lvl)
 	}
 }
 
@@ -713,7 +723,7 @@ func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
 // whether it can be comes from its capabilities, never from its surface.
 func (h *Host) ready(lvl *popupLevel, win backend.Window, err error) {
 	if err == nil && lvl.kind == popupChild {
-		if _, ok := win.(backend.PopupPlacer); !ok {
+		if !win.Capabilities().Has(backend.CapChildPopupWindow) {
 			err = errors.New("gfx: parent window does not support child popups")
 		}
 	}
@@ -725,7 +735,7 @@ func (h *Host) ready(lvl *popupLevel, win backend.Window, err error) {
 		return
 	}
 	lvl.win = win
-	canTransparent := backend.CapsOf(win).Has(backend.CapBackdrop)
+	canTransparent := win.Capabilities().Has(backend.CapBackdrop)
 	eng := lvl.eng
 	eng.PostMacro(func() {
 		if lvl.shadow && canTransparent && !eng.BackdropActive() {

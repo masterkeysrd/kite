@@ -108,7 +108,39 @@ A program that builds for both keeps one `newBackend` function per build: `backe
 | `web` | `GOOS=js GOARCH=wasm go build` | HTML `<canvas>` + WebGL2 via Go's `wasm_exec.js`; trays are in-memory (no OS tray) |
 | `gfx.NewApp(b, cfg)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a single GPU `Driver`, shared `Atlas`, and shared `FontRegistry`; an accessory app with one tray item and one hidden panel sets `AppConfig.Accessory` (see [Menus, tray, and multi-window apps](menus-and-tray.md)) |
 | `offscreen.New(cfg)` | `go run .` | No window or GPU; runs until `ctx` cancels or `eng.Close()` |
-| `offscreen.New` with `Driver`/`Surface` | `gfx/gfxtest` | Presents to your own `gfx.Driver` and `gfx.Surface` (see [Testing GFX apps](testing.md)) |
+| `offscreen.New` with `Frames` | `gfx/gfxtest` | Records through `offscreen.Frames` without a native background (see [Testing GFX apps](testing.md)) |
+
+### Implementing a backend
+
+`Backend.CreateWindow` returns a hidden `Window`. Its methods are commands, reads and
+frame methods. Reads return cached values and make no native call: `ID` and
+`Capabilities` work on any goroutine, while `Size` and `ColorScheme` give the initial
+metadata on the app thread. `Capabilities` is the only source of a window's feature set;
+publish a new snapshot before posting `RawCapsChangeEvent`, so a read made on receiving
+the event is current. The host alone calls `BeginFrame` and `EndFrame`. Every other method
+is a command: it accepts calls from any goroutine, returns nothing and never waits.
+Callbacks run in per-window call order on the `Backend.PollEvents` thread, and commands
+accepted before a `PollEvents` call have run on the window system's thread when it returns.
+Test backends follow the same rule: they enqueue commands and answers, call `Wake` and drain
+them inside `PollEvents`. Only a value never reachable
+through a `Backend` (a frame-only target, a unit-test stub used without an app) answers
+inline, and says so in its doc comment. Caps alone decide support; an unsupported operation
+answers false.
+
+Use `MapPoint` and `ShowAtScreen` with `CapScreenCoords`, or `PlaceChild` with
+`CapChildPopupWindow`. `ChildPlacement` carries the parent-relative anchor, size and
+menu depth. Only depth zero takes the grab.
+
+The host calls `SetCanvasColor` at binding and on canvas changes. Dispatch the frame fill
+and native background to their owners without waiting. `SetBackdrop` answers true only
+when the effect is active and actually see-through. The backend window owns alpha: it
+switches its swapchain to an alpha mode when the backdrop or the panel role needs one, and
+sets the native backdrop back to opaque when the GPU cannot composite alpha. A capability
+lost later (a composition chain that fails while the device still works) falls back to an
+opaque chain, redraws the retained frame, sends `RawCapsChangeEvent` and
+`RawBackdropActiveEvent`; it is a warning. A lost GPU device is an error that stops the
+app. During shutdown keep polling until `WindowsClosed` reports
+that requested native closes have completed.
 
 To drive frames manually, skip `Run`, mount a tree, and call `Flush` or `StepFrame`.
 

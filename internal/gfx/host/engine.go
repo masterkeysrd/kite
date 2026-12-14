@@ -92,6 +92,7 @@ type Window struct {
 	synth                              *input.Synthesizer
 	painter                            *paint.Painter
 	target                             engine.Target[backend.Surface]
+	canvas                             WindowTarget
 	options                            Options
 	caps                               atomic.Uint64
 	stateNotify                        atomic.Pointer[func()]
@@ -379,11 +380,23 @@ func (e *Window) setLayoutViewport(w, h float32) {
 	})
 }
 
-// Bind attaches the window the engine presents to. The window sizes its
-// swapchain from incoming frames and frees it on close. Call Bind before the
-// first presented frame, from the goroutine that steps frames.
+// WindowTarget receives frames and the color of exposed native pixels.
+type WindowTarget interface {
+	engine.Target[backend.Surface]
+	// SetCanvasColor forwards the host's current fill without blocking it.
+	SetCanvasColor(backend.Color)
+}
+
+// BindWindow attaches a native frame target and synchronizes its initial fill
+// on the host before its first frame.
+func BindWindow(e *Window, target WindowTarget) {
+	e.target, e.canvas = target, target
+	e.syncCanvas()
+}
+
+// Bind attaches a frame-only target on the host before the first frame.
 func (e *Window) Bind(target engine.Target[backend.Surface]) {
-	e.target = target
+	e.target, e.canvas = target, nil
 	e.syncCanvas()
 }
 

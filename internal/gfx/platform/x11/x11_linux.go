@@ -358,8 +358,6 @@ var (
 	_ backend.Anchorer      = (*Window)(nil)
 	_ backend.Themer        = (*Window)(nil)
 	_ backend.Reporter      = (*Window)(nil)
-	_ backend.Backdropper   = (*Window)(nil)
-	_ backend.Fader         = (*Window)(nil)
 	_ backend.Dragger       = (*Window)(nil)
 )
 
@@ -1099,9 +1097,6 @@ func (w *Window) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 func (w *Window) SetPinned(pinned bool) {
 	w.pinned.Store(pinned)
 }
-
-var _ backend.ScreenMapper = (*Window)(nil)
-var _ backend.TitleBarStyler = (*Window)(nil)
 
 // ClientToScreen converts logical window coordinates into logical root-screen coordinates.
 func (w *Window) ClientToScreen(x, y float32) (geom.Point, bool) {

@@ -59,7 +59,10 @@ type Config struct {
 // implements SetViewport(geom.Size, float32) is sized by the engine before
 // painting. A recorder for golden tests or SVG export implements it.
 type Frames interface {
+	// BeginFrame provides a recording target on the host goroutine. All
+	// canvas pixels are painted in-frame; there is no native background.
 	BeginFrame() backend.Surface
+	// EndFrame finishes that recording on the host and reports any error.
 	EndFrame() error
 }
 

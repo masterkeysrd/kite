@@ -8,37 +8,48 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 )
 
-type capsBaseWindow struct{ Window }
+// capsReader is the part of [Window] these tests exercise: every window
+// reports its caps explicitly through Capabilities.
+type capsReader interface{ Capabilities() Caps }
 
-type capsIMEWindow struct{ capsBaseWindow }
+type capsBaseWindow struct{}
+
+func (capsBaseWindow) Capabilities() Caps { return 0 }
+
+type capsIMEWindow struct{}
+
+func (capsIMEWindow) Capabilities() Caps      { return CapIME }
+func (capsSizeOnlyWindow) Capabilities() Caps { return CapWindowSize }
+func (capsDragWindow) Capabilities() Caps     { return CapWindowControls }
+func (capsFrameWindow) Capabilities() Caps {
+	return CapTheme | CapOverlayControls | CapWindowSize | CapWindowPosition |
+		CapDisplay | CapAlwaysOnTop | CapFullscreen | CapWindowState | CapActivation
+}
 
 func (capsIMEWindow) SetIMECaretRect(geom.Rect, bool) {}
 
 type capsBackdropWindow struct{ capsIMEWindow }
 
-func (capsBackdropWindow) BackdropActive() bool            { return false }
-func (capsBackdropWindow) SetBackdrop(theme.Backdrop) bool { return false }
+func (capsBackdropWindow) Capabilities() Caps { return CapIME | CapBackdrop }
 
-type capsMenuWindow struct{ capsBaseWindow }
+type capsMenuWindow struct{}
 
 func (capsMenuWindow) SetAppMenu(menu.Menu) {}
 func (capsMenuWindow) HasAppMenuHost() bool { return false }
-func (capsMenuWindow) ShowWindowMenu(x, y float32) bool {
-	return false
-}
+func (capsMenuWindow) Capabilities() Caps   { return CapAppMenu | CapWindowMenu }
 
 type capsReportedWindow struct{ capsMenuWindow }
 
 func (capsReportedWindow) Capabilities() Caps { return 0 }
 
-func TestCapsOf(t *testing.T) {
+func TestCapabilities(t *testing.T) {
 	tests := []struct {
 		name string
-		win  Window
+		win  capsReader
 		want Caps
 		str  string
 	}{
-		{"nil", nil, 0, "none"},
+		{"empty set", nil, 0, "none"},
 		{"bare", capsBaseWindow{}, 0, "none"},
 		{"ime", capsIMEWindow{}, CapIME, "IME"},
 		{"ime+backdrop", capsBackdropWindow{}, CapIME | CapBackdrop, "IME|Backdrop"},
@@ -47,9 +58,12 @@ func TestCapsOf(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := CapsOf(tc.win)
+			var got Caps
+			if tc.win != nil {
+				got = tc.win.Capabilities()
+			}
 			if got != tc.want {
-				t.Fatalf("CapsOf = %v, want %v", got, tc.want)
+				t.Fatalf("Capabilities = %v, want %v", got, tc.want)
 			}
 			if got.String() != tc.str {
 				t.Fatalf("String = %q, want %q", got.String(), tc.str)
@@ -80,7 +94,7 @@ func TestCapsHas(t *testing.T) {
 	}
 }
 
-type capsFrameWindow struct{ capsBaseWindow }
+type capsFrameWindow struct{}
 
 func (capsFrameWindow) SetContentSize(float32, float32)                  {}
 func (capsFrameWindow) SetSizeLimits(float32, float32, float32, float32) {}
@@ -104,18 +118,18 @@ func (capsFrameWindow) Minimized() bool                                  { retur
 func (capsFrameWindow) Focus()                                           {}
 func (capsFrameWindow) RequestAttention()                                {}
 
-type capsSizeOnlyWindow struct{ capsBaseWindow }
+type capsSizeOnlyWindow struct{}
 
 func (capsSizeOnlyWindow) SetContentSize(float32, float32)                  {}
 func (capsSizeOnlyWindow) SetSizeLimits(float32, float32, float32, float32) {}
 func (capsSizeOnlyWindow) SetResizable(bool)                                {}
 
-func TestCapsOfWindowFrame(t *testing.T) {
+func TestCapabilitiesWindowFrame(t *testing.T) {
 	all := CapTheme | CapOverlayControls | CapWindowSize | CapWindowPosition |
 		CapDisplay | CapAlwaysOnTop | CapFullscreen | CapWindowState | CapActivation
 	tests := []struct {
 		name string
-		win  Window
+		win  capsReader
 		want Caps
 		str  string
 	}{
@@ -130,9 +144,9 @@ func TestCapsOfWindowFrame(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := CapsOf(tc.win)
+			got := tc.win.Capabilities()
 			if got != tc.want {
-				t.Fatalf("CapsOf = %v, want %v", got, tc.want)
+				t.Fatalf("Capabilities = %v, want %v", got, tc.want)
 			}
 			if got.String() != tc.str {
 				t.Fatalf("String = %q, want %q", got.String(), tc.str)
@@ -141,14 +155,14 @@ func TestCapsOfWindowFrame(t *testing.T) {
 	}
 }
 
-type capsDragWindow struct{ capsBaseWindow }
+type capsDragWindow struct{}
 
 func (capsDragWindow) StartDrag()             {}
 func (capsDragWindow) StartResize(ResizeEdge) {}
 
-func TestCapsOfDragger(t *testing.T) {
-	if got := CapsOf(capsDragWindow{}); got != CapWindowControls {
-		t.Fatalf("CapsOf = %v, want WindowControls", got)
+func TestCapabilitiesDragger(t *testing.T) {
+	if got := (capsDragWindow{}).Capabilities(); got != CapWindowControls {
+		t.Fatalf("Capabilities = %v, want WindowControls", got)
 	}
 }
 

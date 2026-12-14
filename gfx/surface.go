@@ -674,19 +674,11 @@ func (s *surface) SetOpacity(opacity float32) {
 	})
 }
 
-// wireWindowOpacityTarget binds eng's internal opacity host to win's native
-// [backend.Fader] (when implemented). Opacity is live state: it starts fully
-// opaque and changes through [WindowHandle.SetOpacity]. The fade runs on the
-// app thread without the engine waiting; the window's answer comes back to
-// the engine's loop.
-func wireWindowOpacityTarget(win backend.Window, eng *Engine, main mainRunner) {
-	target, ok := win.(backend.Fader)
-	if ok {
-		host.ConfigureOpacityHost(eng, &host.OpacityHost{
-			OnSetTransparency: func(transparency float32, applied func(native bool)) {
-				main(func() { applied(target.SetTransparency(transparency)) })
-			},
-		})
+// wireWindowOpacityTarget binds native opacity when supported. The window
+// dispatches the fade and returns its answer to the engine's loop.
+func wireWindowOpacityTarget(win backend.Window, eng *Engine) {
+	if win.Capabilities().Has(backend.CapOpacity) {
+		host.ConfigureOpacityHost(eng, &host.OpacityHost{OnSetTransparency: win.SetTransparency})
 	} else {
 		host.ConfigureOpacityHost(eng, nil)
 	}
@@ -872,20 +864,24 @@ func (s *surface) applyLive(c liveChange) {
 			return
 		}
 		c.apply(win)
-		s.refreshFrame()
-		s.notifyAfterPoll()
+		s.refreshAfterCommand()
 	})
 }
 
-// notifyAfterPoll reports the state once the platform answered a native call,
-// such as the resize that follows entering fullscreen, so the change arrives as
-// one event where it can. It runs on the app thread.
-func (s *surface) notifyAfterPoll() {
-	if s.app == nil || !s.app.running.Load() {
+// refreshAfterCommand reads the frame state once the native window has run
+// the command just issued, and reports it on the host loop. Commands accepted
+// before a PollEvents call have run when it returns ([backend.Backend]), so
+// the read happens right after the next poll. It runs on the app thread.
+func (s *surface) refreshAfterCommand() {
+	refresh := func() {
+		s.refreshFrame()
 		s.notifyHost()
+	}
+	if s.app == nil || !s.app.running.Load() {
+		refresh()
 		return
 	}
-	s.app.afterNextPoll(s.notifyHost)
+	s.app.afterNextPoll(refresh)
 }
 
 func (s *surface) sizeLimits() (minW, minH, maxW, maxH float32) {
@@ -1243,7 +1239,6 @@ func (s *surface) windowState(field string, op windowOp) {
 			s.warn(field, windowManagementUnsupported)
 			return
 		}
-		s.refreshFrame()
-		s.notifyHost()
+		s.refreshAfterCommand()
 	})
 }

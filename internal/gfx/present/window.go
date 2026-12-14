@@ -2,10 +2,28 @@ package present
 
 import (
 	"errors"
-	"sync"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
+
+type roleState uint8
+
+const (
+	configured roleState = iota
+	unconfigured
+)
+
+// RequireConfigure marks a role as unable to accept buffers on the app thread.
+func (c *Swapchain) RequireConfigure() { c.role = unconfigured }
+
+// Configured completes a pending role change after the platform acknowledges it.
+func (c *Swapchain) Configured() {
+	c.role = configured
+	if c.awaiting {
+		c.awaiting = false
+		c.Changed(Show)
+	}
+}
 
 type state uint8
 
@@ -35,12 +53,21 @@ const (
 
 // Operation starts a platform change without waiting for its completion.
 type Operation interface {
+	// Apply starts the change from the requesting or completing goroutine
+	// without waiting for the native command to finish.
 	Apply()
 }
 
 type request struct {
-	kind Change
-	op   Operation
+	kind   Change
+	op     Operation
+	cancel func()
+}
+
+func (r *request) discard() {
+	if r != nil && r.cancel != nil {
+		r.cancel()
+	}
 }
 
 type tickSource interface {
@@ -52,22 +79,26 @@ type tickSource interface {
 type Window = Swapchain
 
 type lifecycle struct {
-	state      state
-	generation uint64
-	recorded   uint64
-	first      bool
-	kept       *backend.DisplayList
-	pending    []request
-	early      *request
-	ticked     bool
-	repaint    bool
-	notShown   int
-	ticks      tickSource
-	inbox      backend.Inbox
-	closing    bool
-	finish     Operation
-	resize     backend.RawResizeEvent
-	resized    chan struct{}
+	state                      state
+	generation                 uint64
+	recorded                   uint64
+	first                      bool
+	kept                       *backend.DisplayList
+	pending                    []request
+	early                      *request
+	ticked                     bool
+	repaint                    bool
+	notShown                   int
+	ticks                      tickSource
+	inbox                      backend.Inbox
+	closing                    bool
+	alphaKnown, alphaSupported bool
+	alphaPending               []alphaRequest
+	alphaEnabled               bool
+	owner                      *composed
+	finish                     Operation
+	resize                     backend.RawResizeEvent
+	resized                    chan struct{}
 }
 
 // ResizeFrame posts geometry before granting a resize opportunity. A token
@@ -136,13 +167,19 @@ func (w *Window) firstToken() {
 
 // Request revokes a recording or defers a platform change until presentation.
 func (w *Window) Request(kind Change, op Operation) {
+	w.request(request{kind: kind, op: op})
+}
+
+func (w *Window) request(req request) {
+	kind := req.kind
 	w.mu.Lock()
 	if w.closed || w.closing {
 		w.mu.Unlock()
+		req.discard()
 		return
 	}
-	req := request{kind, op}
 	if w.first && (kind == Show || kind == Hide) {
+		w.early.discard()
 		w.early = nil
 		if kind == Show {
 			w.early = &req
@@ -152,6 +189,10 @@ func (w *Window) Request(kind Change, op Operation) {
 	}
 	if kind == Close {
 		w.closing = true
+		w.early.discard()
+		for i := range w.pending {
+			w.pending[i].discard()
+		}
 		w.early = nil
 		w.pending = nil
 	}
@@ -269,6 +310,10 @@ func (w *Window) Presented(err error) {
 		w.err = errors.Join(w.err, err)
 	}
 	w.busy[w.slot] = false
+	for _, req := range w.alphaPending {
+		w.r.enqueue(func() { w.negotiate(req) })
+	}
+	w.alphaPending = nil
 	if w.state == stateWaiting {
 		w.nextChange()
 		return
@@ -277,27 +322,4 @@ func (w *Window) Presented(err error) {
 	w.ticks.Resume()
 	w.sendTokenIfDue()
 	w.mu.Unlock()
-}
-
-type mainQueue struct {
-	mu   sync.Mutex
-	work []Operation
-}
-
-// Dispatch executes the pending native operations on the platform thread.
-func (q *mainQueue) Dispatch() {
-	q.mu.Lock()
-	work := q.work
-	q.work = nil
-	q.mu.Unlock()
-	for _, op := range work {
-		op.Apply()
-	}
-}
-
-func (w *Window) schedule(op Operation) {
-	q := &w.r.mainQueue
-	q.mu.Lock()
-	q.work = append(q.work, op)
-	q.mu.Unlock()
 }

@@ -2,11 +2,7 @@ package backend
 
 import "strings"
 
-// Caps is a bit set of optional native window capabilities. Each bit mirrors
-// one optional capability interface; use [CapsOf] to derive the set for a
-// window. A window implementing [Reporter] is asserted to report the theme,
-// the display and overlay controls; one that cannot know a fact clears its bit
-// in [CapsReporter].
+// Caps is the set of features a window reports through [Window.Capabilities].
 type Caps uint64
 
 const (
@@ -14,25 +10,24 @@ const (
 	CapIME Caps = 1 << iota
 	// CapAppMenu reports [AppMenuHoster] support.
 	CapAppMenu
-	// CapContextMenu reports [ContextMenuShower] support.
+	// CapContextMenu reports [Window.ShowContextMenu] support.
 	CapContextMenu
-	// CapWindowMenu reports [WindowMenuShower] support.
+	// CapWindowMenu reports [Window.ShowWindowMenu] support.
 	CapWindowMenu
 	// CapPanel reports [Anchorer] support.
 	CapPanel
-	// CapScreenCoords reports [ScreenMapper] support.
+	// CapScreenCoords reports [Window.MapPoint] and [Window.ShowAtScreen] support.
 	CapScreenCoords
-	// CapChildPopupWindow reports [PopupPlacer] support: popups created with
+	// CapChildPopupWindow reports [Window.PlaceChild] support: popups created with
 	// [WindowOptions.Parent] are placed relative to their parent.
 	CapChildPopupWindow
 	// CapTheme reports that the window reports the OS theme ([Reporter]).
 	CapTheme
-	// CapBackdrop reports [Backdropper] support: the window can be see-through,
-	// with or without a material ([theme.BackdropTransparent] and the others).
+	// CapBackdrop reports support for see-through windows via [Window.SetBackdrop].
 	CapBackdrop
-	// CapOpacity reports [Fader] support.
+	// CapOpacity reports [Window.SetTransparency] support.
 	CapOpacity
-	// CapTitleBar reports [TitleBarStyler] support.
+	// CapTitleBar reports [Window.SetTitleBarStyle] support.
 	CapTitleBar
 	// CapWindowControls reports [Dragger] support.
 	CapWindowControls
@@ -85,89 +80,3 @@ func (s Caps) String() string {
 	}
 	return strings.Join(names, "|")
 }
-
-// CapsReporter is an optional interface implemented by windows whose runtime
-// capabilities differ from the interfaces they implement, such as a feature
-// that is compiled in but unavailable on the running desktop.
-type CapsReporter interface {
-	Capabilities() Caps
-}
-
-// CapsOf returns the capabilities of w. Windows implementing [CapsReporter]
-// are trusted; otherwise capabilities derive from interface assertions.
-func CapsOf(w Window) Caps {
-	if w == nil {
-		return 0
-	}
-	if r, ok := w.(CapsReporter); ok {
-		return r.Capabilities()
-	}
-	return assertedCaps(w)
-}
-
-func assertedCaps(w any) Caps {
-	var c Caps
-	if _, ok := w.(IMECaretSetter); ok {
-		c |= CapIME
-	}
-	if _, ok := w.(AppMenuHoster); ok {
-		c |= CapAppMenu
-	}
-	if _, ok := w.(ContextMenuShower); ok {
-		c |= CapContextMenu
-	}
-	if _, ok := w.(WindowMenuShower); ok {
-		c |= CapWindowMenu
-	}
-	if _, ok := w.(Anchorer); ok {
-		c |= CapPanel
-	}
-	if _, ok := w.(ScreenMapper); ok {
-		c |= CapScreenCoords
-	}
-	if _, ok := w.(PopupPlacer); ok {
-		c |= CapChildPopupWindow
-	}
-	if _, ok := w.(Reporter); ok {
-		c |= CapTheme | CapDisplay | CapOverlayControls
-	}
-	if _, ok := w.(Backdropper); ok {
-		c |= CapBackdrop
-	}
-	if _, ok := w.(Fader); ok {
-		c |= CapOpacity
-	}
-	if _, ok := w.(TitleBarStyler); ok {
-		c |= CapTitleBar
-	}
-	if _, ok := w.(Dragger); ok {
-		c |= CapWindowControls
-	}
-	if _, ok := w.(ControlRegionSetter); ok {
-		c |= CapHitTestRegions
-	}
-	if _, ok := w.(Resizer); ok {
-		c |= CapWindowSize
-	}
-	if _, ok := w.(Positioner); ok {
-		c |= CapWindowPosition
-	}
-	if _, ok := w.(Floater); ok {
-		c |= CapAlwaysOnTop
-	}
-	if _, ok := w.(Fullscreener); ok {
-		c |= CapFullscreen
-	}
-	if _, ok := w.(Maximizer); ok {
-		c |= CapWindowState
-	}
-	if _, ok := w.(Activator); ok {
-		c |= CapActivation
-	}
-	return c
-}
-
-// AssertedCaps returns capabilities derived purely from interface assertions,
-// ignoring any [CapsReporter]. Backends use it to start from the compiled-in
-// set and clear bits that are unavailable at runtime.
-func AssertedCaps(w any) Caps { return assertedCaps(w) }

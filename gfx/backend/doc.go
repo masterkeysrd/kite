@@ -1,9 +1,14 @@
 // Package backend defines the contracts between the GFX engine and a native
 // windowing backend: the [Backend] and [Window] interfaces a backend
 // implements, the [RawEvent] stream it feeds, creation options
-// ([StartOptions], [WindowOptions]), and the optional capability interfaces a
-// window can implement (resize, whole-window fade, title bar, IME, menus, and
-// so on). Windows are created hidden; [Window.Show] makes them visible.
+// ([StartOptions], [WindowOptions]) and the capability set each window reports
+// through [Window.Capabilities]. Windows are created hidden; [Window.Show]
+// makes them visible.
+// [Window.SetBackdrop] answers true only for an active, see-through effect.
+// The backend window owns alpha: it selects its swapchain alpha mode and
+// sets the native backdrop back to opaque when the GPU cannot composite
+// alpha. A later loss is reported with [RawCapsChangeEvent] and
+// [RawBackdropActiveEvent]; a lost GPU device is an error instead.
 //
 // Each window posts frame snapshots and show/hide transitions separately.
 // Complete occlusion is an independent, optional signal.
@@ -12,18 +17,27 @@
 //
 //   - The main thread is the app loop. It calls [Backend.PollEvents], which
 //     waits for the OS and returns only app events ([RawQuitRequestEvent],
-//     [RawDisplayLostEvent], [RawTraySupportEvent]). It also calls every
-//     Backend and Window method except the ones listed below: creating,
-//     showing, hiding and closing windows, cursor, title, trays.
+//     [RawDisplayLostEvent], [RawTraySupportEvent]). It creates hidden windows
+//     and handles native commands. Except for BeginFrame and EndFrame, every
+//     [Window] method accepts calls from any goroutine and never waits.
 //   - One host goroutine per window handles that window's events, runs the
 //     document work and records each frame with [Window.BeginFrame] and
 //     [Window.EndFrame]. It is the only caller of those two methods and sets
-//     each frame's viewport from the size of the last [RawResizeEvent];
-//     [Window.Size] stays a main-thread method.
-//   - One GPU goroutine per backend, owned by the backend, is the only code
-//     that touches the GPU driver. It takes the ended frames of every window
-//     from one FIFO queue, applies their texture definitions, then draws and
-//     presents them. Drivers need no thread safety of their own.
+//     each frame's viewport from the size of the last [RawResizeEvent].
+//     [Window.Size] and [Window.ColorScheme] supply startup metadata on the
+//     main thread. At binding and on canvas
+//     changes the host calls [Window.SetCanvasColor]. The window dispatches
+//     the frame fill and native background to their owners without waiting.
+//   - One GPU goroutine per backend prepares and draws submitted frames.
+//     Cocoa presents on the main thread without waiting for a queue lock;
+//     other platforms present on the GPU goroutine.
+//
+// During shutdown the main thread polls until [Backend.WindowsClosed]
+// confirms that all requested native closes finished. [Backend.Close] can
+// then release the driver. Window callbacks run on the PollEvents thread in
+// per-window call order, including unsupported answers. Popup placement
+// uses [Window.MapPoint] and [Window.ShowAtScreen] with [CapScreenCoords]
+// or [Window.PlaceChild] with [CapChildPopupWindow].
 //
 // Every event of a window (input, resizes, focus, visibility, close requests,
 // window state, capability changes, frame tokens) goes to the [Inbox]
@@ -43,7 +57,7 @@
 // fully visible and 1 is invisible.
 //
 // A window reports which optional features it supports as a [Caps] set
-// ([CapsOf], [CapsReporter]); shared code reads [Caps] and [Traits] (OS
+// ([Window.Capabilities]); shared code reads [Caps] and [Traits] (OS
 // behaviour conventions) instead of branching on the operating system.
 // [Environment] is the snapshot of process environment variables that backends
 // receive instead of reading the environment themselves.

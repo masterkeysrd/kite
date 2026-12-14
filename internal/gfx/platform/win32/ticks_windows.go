@@ -7,10 +7,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-type latencyFrame interface {
-	TakeFrameLatency() (uintptr, bool)
-}
-
 type windowsTicks struct {
 	platform.Demand
 	fallback platform.Refresh
@@ -53,11 +49,9 @@ func (t *windowsTicks) Pause() {
 }
 
 func (t *windowsTicks) present(frame platform.Frame) {
-	if f, ok := frame.(latencyFrame); ok {
-		if handle, changed := f.TakeFrameLatency(); changed {
-			t.wait.stop()
-			t.wait = t.newWait(windows.Handle(handle))
-		}
+	if handle, changed := frame.TakeFrameLatency(); changed {
+		t.wait.stop()
+		t.wait = t.newWait(windows.Handle(handle))
 	}
 	if !t.Active() {
 		return

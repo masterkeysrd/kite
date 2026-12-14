@@ -14,7 +14,11 @@ type testPresent struct{ result error }
 
 var _ platform.Frame = testPresent{}
 
+func (testPresent) TakeFrameLatency() (uintptr, bool) { return 0, false }
+
 func (f testPresent) Present() error { return f.result }
+
+func (f testPresent) TryPresent(platform.PresentWake) (bool, error) { return true, f.Present() }
 
 func TestPresentCommit(t *testing.T) {
 	for _, err := range []error{nil, backend.ErrFrameNotShown, errors.New("present failed")} {

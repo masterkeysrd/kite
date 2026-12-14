@@ -226,6 +226,8 @@ func (p *loopPoller) Wake() {
 	}
 }
 
+func (*loopPoller) WindowsClosed() bool { return true }
+
 func (p *loopPoller) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	p.polls.Add(1)
 	p.inPoll.Store(true)

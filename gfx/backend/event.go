@@ -152,7 +152,9 @@ func (*RawOcclusionEvent) rawEvent() {}
 
 // RawCapsChangeEvent reports that the capabilities of the window changed while
 // it was open, for example when the desktop's Global Menu registrar started or
-// stopped. The app reads [CapsOf] again.
+// stopped, or the GPU could not keep the window see-through. The backend
+// publishes the new snapshot before it posts the event, so
+// [Window.Capabilities] read on receiving it returns the new set.
 type RawCapsChangeEvent struct{}
 
 func (*RawCapsChangeEvent) rawEvent() {}

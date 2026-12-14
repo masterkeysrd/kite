@@ -6,12 +6,16 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
 )
 
+// stubWindow names the opener that produced it; the selector never calls it.
 type stubWindow struct {
-	backend.Window
+	platformtest.Window
 	name string
 }
+
+var _ backend.Window = stubWindow{}
 
 func TestSelectLinuxWindow(t *testing.T) {
 	errWL := errors.New("wl down")

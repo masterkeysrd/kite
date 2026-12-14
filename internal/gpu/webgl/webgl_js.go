@@ -110,6 +110,18 @@ type effectTarget struct {
 var _ gpu.Driver = (*Driver)(nil)
 var _ gpu.Surface = (*Driver)(nil)
 
+// SupportsTransparent reports browser canvas compositing.
+func (d *Driver) SupportsTransparent() bool {
+	attrs := d.gl.Call("getContextAttributes")
+	return attrs.Truthy() && attrs.Get("alpha").Truthy()
+}
+
+// SetTransparent leaves compositing to the browser.
+func (*Driver) SetTransparent(bool) error { return nil }
+
+// SetFrameCanvas leaves the canvas fill to the browser.
+func (*Driver) SetFrameCanvas(backend.Color) {}
+
 var errClosed = errors.New("webgl: driver closed")
 
 // CanvasDriverOptions configures the WebGL2 context backing a canvas driver.

@@ -8,3 +8,10 @@
 // surfaces from those kinds and know nothing about platforms. The package
 // imports nothing from Kite, so both sides can depend on it.
 package handle
+
+// PresentWake notifies the presentation queue when a deferred frame can retry.
+type PresentWake interface {
+	// WakePresent schedules one coalesced main-thread retry after unlock
+	// from any goroutine without waiting for presentation.
+	WakePresent()
+}

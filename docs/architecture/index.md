@@ -79,7 +79,31 @@ See [display sources](../platforms/index.md#gfx-display-pacing).
 
 During GFX shutdown the app keeps polling until each window has presented its
 last submitted frame, released its surface on the renderer and closed natively.
-`Backend.Close` then queues driver closure and joins the renderer.
+`Backend.WindowsClosed` reports this on the app thread. `Backend.Close` then
+queues driver closure and joins the renderer.
+
+The host sends canvas changes through `Window.SetCanvasColor`. The composed
+window orders the fill before subsequent GPU draws and queues the native
+background on the platform thread. Offscreen targets only record frames.
+
+## GFX window commands
+
+`platform.Platform` starts, creates windows and polls synchronously on the app thread.
+Each `platform.Window` queues native commands in call order, returning answers through
+callbacks or events. Cocoa uses a common-mode selector, Windows a private message on
+the hidden window, X11 and Wayland an eventfd, and web the browser event loop.
+Published snapshots and native handles need no round trip. `Present` bypasses commands:
+Cocoa uses its own presentation queue and other platforms present on the renderer.
+The swapchain orders show, hide, role changes and close against outstanding frames.
+
+Skyglow and web use `Renderer.Compose` to bind the platform window to a swapchain.
+The composed window delivers callbacks in call order on the polling thread, even if a
+backdrop answer needs GPU work. It negotiates alpha for the backdrop or window role,
+reports capability changes and restores an opaque native backdrop on loss of support.
+On Windows the GPU builds the composition chain without presenting and attaches it
+just before the first present. Composition failures on a healthy device fall back to
+an opaque HWND chain, redrawing the retained list if attachment failed. Device loss
+and failures of the opaque chain remain errors.
 
 ## Live resize
 
@@ -92,8 +116,10 @@ frame leaves the old pixels anchored over the theme canvas. This bound releases 
 window loop waiting for a native open. It does not interrupt native presentation.
 
 Cocoa services only its private presentation queue inside the resize transaction.
-If the renderer owns the Vulkan queue lock, the frame stays queued for the regular
-main-thread selector. Windows presents on the renderer during the message.
+Inside and outside resize, Cocoa tries the Vulkan queue lock without waiting.
+A miss keeps the frame queued. Registration rechecks the lock so a concurrent
+release cannot strand the frame. Unlock signals one coalesced retry when needed.
+Windows presents on the renderer during the message.
 
 ## Shared Core vs. Terminal vs. GFX
 

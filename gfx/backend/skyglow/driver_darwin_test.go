@@ -9,15 +9,19 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 )
 
+// layerWindow is a frame-only target: openGPU reads its native surface.
 type layerWindow struct {
-	backend.Window
+	platformtest.Window
 	layer uintptr
 }
+
+var _ backend.Window = layerWindow{}
 
 func (w layerWindow) NativeSurface() handle.Surface {
 	return handle.MetalLayer{Layer: w.layer}

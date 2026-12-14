@@ -50,13 +50,6 @@ type Window struct {
 	devicePxKnown bool
 }
 
-var (
-	_ backend.Themer      = (*Window)(nil)
-	_ backend.Reporter    = (*Window)(nil)
-	_ backend.Backdropper = (*Window)(nil)
-	_ backend.Fader       = (*Window)(nil)
-)
-
 // Canvas selects the canvas element a window draws into. The zero value uses
 // the first canvas of the page, or creates one when the page has none.
 type Canvas struct {

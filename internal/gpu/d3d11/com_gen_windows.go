@@ -591,9 +591,9 @@ type idCompositionVisualVTable struct {
 	SetCompositeMode           uintptr // 19
 }
 
-func (self *idCompositionVisual) setContent(content unsafe.Pointer) error {
+func (self *idCompositionVisual) setContent(content unsafe.Pointer) hresult {
 	r, _, _ := syscall.SyscallN(self.vtbl.SetContent, uintptr(unsafe.Pointer(self)), uintptr(unsafe.Pointer(content)))
-	return hrError("IDCompositionVisual::SetContent", hresult(uint32(r)))
+	return hresult(uint32(r))
 }
 
 type idCompositionTarget struct {
@@ -605,9 +605,9 @@ type idCompositionTargetVTable struct {
 	SetRoot uintptr // 3
 }
 
-func (self *idCompositionTarget) setRoot(visual *idCompositionVisual) error {
+func (self *idCompositionTarget) setRoot(visual *idCompositionVisual) hresult {
 	r, _, _ := syscall.SyscallN(self.vtbl.SetRoot, uintptr(unsafe.Pointer(self)), uintptr(unsafe.Pointer(visual)))
-	return hrError("IDCompositionTarget::SetRoot", hresult(uint32(r)))
+	return hresult(uint32(r))
 }
 
 type idCompositionDevice struct {
@@ -642,7 +642,7 @@ type idCompositionDeviceVTable struct {
 	CheckDeviceState           uintptr // 26
 }
 
-func (self *idCompositionDevice) commit() error {
+func (self *idCompositionDevice) commit() hresult {
 	r, _, _ := syscall.SyscallN(self.vtbl.Commit, uintptr(unsafe.Pointer(self)))
-	return hrError("IDCompositionDevice::Commit", hresult(uint32(r)))
+	return hresult(uint32(r))
 }

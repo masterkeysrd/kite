@@ -22,6 +22,8 @@ type presentQueue struct {
 	head, tail *presentation
 	target     objc.ID
 	ready      chan struct{}
+	posted     bool
+	active     bool
 }
 
 var presents = presentQueue{ready: make(chan struct{}, 1)}
@@ -36,22 +38,38 @@ func (q *presentQueue) signal() {
 	}
 }
 
-func (q *presentQueue) PresentNext() {
+var _ platform.PresentWake = (*presentQueue)(nil)
+
+func (q *presentQueue) WakePresent() {
+	q.Lock()
+	q.signal()
+	post := !q.posted && q.target != 0
+	q.posted = true
+	q.Unlock()
+	if post {
+		foundation.Send3(q.target, postSelector, uintptr(drainSelector), 0, 0)
+	}
+}
+
+func (q *presentQueue) PresentNext() { q.tryNext() }
+
+func (q *presentQueue) tryNext() bool {
+	if q.active {
+		return false
+	}
 	q.Lock()
 	p := q.head
 	q.Unlock()
 	if p == nil {
-		return
+		return false
 	}
-	var err error
-	if f, ok := p.frame.(interface{ TryPresent() (bool, error) }); ok {
-		var submitted bool
-		submitted, err = f.TryPresent()
-		if !submitted {
-			return
-		}
-	} else {
-		err = p.frame.Present()
+	q.active = true
+	mtl.BeginTransaction()
+	submitted, err := p.frame.TryPresent(q)
+	mtl.CommitTransaction()
+	q.active = false
+	if !submitted {
+		return false
 	}
 	q.Lock()
 	q.head = p.next
@@ -64,6 +82,7 @@ func (q *presentQueue) PresentNext() {
 	*p = presentation{}
 	q.Unlock()
 	done(err)
+	return true
 }
 
 var (
@@ -75,6 +94,9 @@ func registerPresenter() error {
 	methods := []objc.MethodDef{{
 		Cmd: updateSelector,
 		Fn:  updateClocks,
+	}, {
+		Cmd: commandSelector,
+		Fn:  func(objc.ID, objc.SEL, objc.ID) { commands.Drain() },
 	}, {
 		Cmd: drainSelector,
 		Fn:  func(objc.ID, objc.SEL, objc.ID) { drainPresents() },
@@ -103,7 +125,7 @@ func (w *Window) Present(f platform.Frame, done func(error)) {
 	presents.tail = p
 	presents.Unlock()
 	if first {
-		foundation.Send3(presents.target, postSelector, uintptr(drainSelector), 0, 0)
+		presents.WakePresent()
 	}
 }
 
@@ -113,17 +135,24 @@ func drainPresents() {
 
 func (q *presentQueue) drain() {
 	q.Lock()
-	batch := q.head
-	q.head, q.tail = nil, nil
+	q.posted = false
+	last := q.tail
 	q.Unlock()
-	for batch != nil {
-		p := batch
-		batch = p.next
-		f, done := p.frame, p.done
-		*p = presentation{}
-		mtl.BeginTransaction()
-		err := f.Present()
-		mtl.CommitTransaction()
-		done(err)
+	for last != nil {
+		q.Lock()
+		end := q.head == last
+		q.Unlock()
+		if !q.tryNext() {
+			return
+		}
+		if end {
+			q.Lock()
+			more := q.head != nil
+			q.Unlock()
+			if more {
+				q.WakePresent()
+			}
+			return
+		}
 	}
 }

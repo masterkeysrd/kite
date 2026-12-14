@@ -97,6 +97,10 @@ func (s *recoverySurface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) {
 	return s, nil
 }
 
+func (s *recoverySurface) TryPresent(gpu.PresentWake) (bool, error) {
+	return true, s.Present()
+}
+
 func (s *recoverySurface) Present() error {
 	if s.misses > 0 {
 		s.misses--

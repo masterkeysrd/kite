@@ -4,13 +4,11 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
-	"github.com/masterkeysrd/kite/internal/gfx/present"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -351,7 +349,7 @@ func (s *surface) warnAppMenuFallback() {
 // win. It runs on the app thread; the bindings run later on the engine's host
 // loop and hand their native calls to main without waiting.
 func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring, main mainRunner) {
-	caps := backend.CapsOf(win)
+	caps := win.Capabilities()
 	appMenuTarget, isAppMenuTarget := win.(backend.AppMenuHoster)
 	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
 	if !hasAppMenuHost {
@@ -372,16 +370,15 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring, m
 		h.OnAppMenuSlots = wiring.syncAppMenu
 		h.OnContextMenu = nil
 		h.ResolveContextMenu = wiring.resolveContext
-		if cm, ok := win.(backend.ContextMenuShower); ok {
-			h.OnContextMenu = func(m menu.Menu, x, y float32, done func(shown bool)) {
-				wrapped := wrapMenuCallbacks(eng, m)
-				main(func() { done(cm.ShowContextMenu(wrapped, x, y)) })
+		if caps.Has(backend.CapContextMenu) {
+			h.OnContextMenu = func(m menu.Menu, x, y float32, done func(bool)) {
+				win.ShowContextMenu(wrapMenuCallbacks(eng, m), geom.Point{X: x, Y: y}, done)
 			}
 		}
 		h.OnWindowMenu = nil
-		if wm, ok := win.(backend.WindowMenuShower); ok {
+		if caps.Has(backend.CapWindowMenu) {
 			h.OnWindowMenu = func(x, y float32) {
-				main(func() { wm.ShowWindowMenu(x, y) })
+				win.ShowWindowMenu(geom.Point{X: x, Y: y}, ignoreAnswer)
 			}
 		}
 	})
@@ -513,24 +510,22 @@ func wireWindowControlsTargets(
 			h.ControlsOnLeft = rp.ControlsOnLeft()
 		}
 	})
-	if wm, ok := win.(backend.WindowMenuShower); ok {
-		host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
+	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
+		if eng.Caps().Has(backend.CapWindowMenu) {
 			h.OnShowWindowMenu = func(x, y float32) {
-				main(func() { wm.ShowWindowMenu(x, y) })
+				win.ShowWindowMenu(geom.Point{X: x, Y: y}, ignoreAnswer)
 			}
-		})
-	}
-	if tb, ok := win.(backend.TitleBarStyler); ok {
-		host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
+		}
+		if eng.Caps().Has(backend.CapTitleBar) {
 			h.OnSetTitleBarStyle = func(s uint8, refused func()) {
-				main(func() {
-					if !tb.SetTitleBarStyle(backend.TitleBarStyle(s)) && refused != nil {
+				win.SetTitleBarStyle(backend.TitleBarStyle(s), func(applied bool) {
+					if !applied && refused != nil {
 						refused()
 					}
 				})
 			}
-		})
-	}
+		}
+	})
 	host.RefreshWindowControls(eng)
 	resolveTitleBar()
 	host.NotifyStateChange(eng)
@@ -566,51 +561,34 @@ func clearWindowControlsTargets(eng *Engine) {
 	})
 }
 
-type transparentSurface interface {
-	SetTransparent(transparent bool)
-	SupportsTransparent() bool
-}
-
-type surfaceBackdropHost struct {
-	win     backend.Window
-	target  backend.Backdropper
-	surface transparentSurface
-	eng     *Engine
-	main    mainRunner
-}
-
-func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) {
-	h.main(func() {
-		active := h.setBackdrop(b)
-		h.eng.PostMacro(func() { h.eng.SetBackdropActive(active) })
-	})
-}
-
-func (h surfaceBackdropHost) setBackdrop(b theme.Backdrop) bool {
-	if b != theme.BackdropOpaque && h.surface != nil && !h.surface.SupportsTransparent() {
-		_ = h.target.SetBackdrop(theme.BackdropOpaque)
-		h.surface.SetTransparent(false)
-		return false
+func refreshBackdrop(win backend.Window, eng *Engine) {
+	if eng.IsClosed() {
+		return
 	}
-	active := h.target.SetBackdrop(b)
-	if h.surface != nil {
-		h.surface.SetTransparent(present.WindowHasAlpha(h.win) && h.surface.SupportsTransparent())
+	var caps backend.Caps
+	if win != nil {
+		caps = win.Capabilities()
 	}
-	return active
+	eng.SetCaps(eng.Caps()&^backend.CapBackdrop | caps&backend.CapBackdrop)
+	if !caps.Has(backend.CapBackdrop) {
+		eng.SetBackdropActive(false)
+	}
 }
 
-// mainBackdrop applies backdrop changes to a window that has no drawing
-// surface of its own on the app thread.
-type mainBackdrop struct {
-	target backend.Backdropper
+func ignoreAnswer(bool) {}
+
+type nativeBackdrop struct {
+	window backend.Window
 	eng    *Engine
-	main   mainRunner
 }
 
-func (h mainBackdrop) SetBackdrop(b theme.Backdrop) {
-	h.main(func() {
-		active := h.target.SetBackdrop(b)
-		h.eng.PostMacro(func() { h.eng.SetBackdropActive(active) })
+func (h nativeBackdrop) SetBackdrop(b theme.Backdrop) {
+	h.window.SetBackdrop(b, func(active bool) {
+		h.eng.PostMacro(func() {
+			if !h.eng.IsClosed() {
+				h.eng.SetBackdropActive(active)
+			}
+		})
 	})
 }
 
@@ -628,16 +606,11 @@ func (h mainThemer) SetColorSchemePreference(pref theme.Preference) {
 // windowTheme is what the app thread read from a native window to bring an
 // engine's theme and backdrop in line with it.
 type windowTheme struct {
-	win            backend.Window
-	theme          Theme
-	themer         backend.Themer
-	backdropper    backend.Backdropper
-	surface        transparentSurface
-	backdropActive bool
+	win    backend.Window
+	theme  Theme
+	themer backend.Themer
 }
 
-// readWindowTheme reads the theme and backdrop of win, and settles its surface
-// transparency. It must run on the app thread.
 func readWindowTheme(win backend.Window) windowTheme {
 	st := windowTheme{win: win}
 	if rp, ok := win.(backend.Reporter); ok {
@@ -646,64 +619,17 @@ func readWindowTheme(win backend.Window) windowTheme {
 	} else {
 		st.theme = Theme{SystemScheme: win.ColorScheme()}.Normalized()
 	}
-	ts, _ := win.(transparentSurface)
-	st.surface = ts
-	if bt, ok := win.(backend.Backdropper); ok {
-		st.backdropper = bt
-		st.backdropActive = bt.BackdropActive()
-		wantAlpha := st.backdropActive || present.WindowHasAlpha(win)
-		if wantAlpha && ts != nil && !ts.SupportsTransparent() {
-			if st.backdropActive {
-				_ = bt.SetBackdrop(theme.BackdropOpaque)
-				st.backdropActive = false
-			}
-			ts.SetTransparent(false)
-		} else if ts != nil {
-			ts.SetTransparent(wantAlpha)
-		}
-	} else if ts != nil {
-		ts.SetTransparent(present.WindowHasAlpha(win) && ts.SupportsTransparent())
-	}
 	return st
 }
 
-// bind binds eng's theme and backdrop hosts to the window st was read from and
-// gives eng its initial theme. It must run where eng's document may be used.
-// The hosts run later on eng's own loop and hand their native calls to main
-// without waiting.
 func (st windowTheme) bind(eng *Engine, main mainRunner) {
 	if st.themer != nil {
 		host.ConfigureThemeHost(eng, mainThemer{target: st.themer, main: main})
 	}
-	ts, win := st.surface, st.win
-	if st.backdropper != nil {
-		if ts != nil {
-			host.ConfigureBackdropHost(eng, surfaceBackdropHost{
-				win: win, target: st.backdropper, surface: ts, eng: eng, main: main,
-			})
-		} else {
-			host.ConfigureBackdropHost(eng, mainBackdrop{
-				target: st.backdropper, eng: eng, main: main,
-			})
-		}
-	}
-	if ts != nil {
-		eng.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
-			if be, ok := ev.(*theme.BackdropEvent); ok {
-				if be.Active && !ts.SupportsTransparent() {
-					ts.SetTransparent(false)
-					eng.SetBackdropActive(false)
-					return
-				}
-				main(func() {
-					ts.SetTransparent(
-						(be.Active || present.WindowHasAlpha(win)) && ts.SupportsTransparent(),
-					)
-				})
-			}
-		})
-	}
-	host.SyncInitialTheme(eng, st.theme, st.backdropActive)
+	host.ConfigureBackdropHost(eng, nativeBackdrop{window: st.win, eng: eng})
+	active := eng.Backdrop() != theme.BackdropOpaque &&
+		st.win.Capabilities().Has(backend.CapBackdrop)
+	host.SyncInitialTheme(eng, st.theme, active)
 }
 
 // syncWindowTheme reads the theme and backdrop of win, which must be done on

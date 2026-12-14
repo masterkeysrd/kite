@@ -117,20 +117,6 @@ type Window struct {
 	pendingDrag bool
 }
 
-var (
-	_ backend.IMECaretSetter    = (*Window)(nil)
-	_ backend.AppMenuHoster     = (*Window)(nil)
-	_ backend.ContextMenuShower = (*Window)(nil)
-	_ backend.Anchorer          = (*Window)(nil)
-	_ backend.ScreenMapper      = (*Window)(nil)
-	_ backend.Themer            = (*Window)(nil)
-	_ backend.Reporter          = (*Window)(nil)
-	_ backend.Backdropper       = (*Window)(nil)
-	_ backend.Fader             = (*Window)(nil)
-	_ backend.Dragger           = (*Window)(nil)
-	_ backend.TitleBarStyler    = (*Window)(nil)
-)
-
 func openWindow(opts backend.WindowOptions, appOwner *App, in backend.Inbox) (*Window, error) {
 	if err := initialize(); err != nil {
 		return nil, err

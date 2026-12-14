@@ -1,5 +1,8 @@
 // Package present owns the frame state and display-list pool of each backend
-// window. The platform display source paces tokens while a surface can draw.
+// window. Renderer.Compose binds a platform window to its swapchain for both
+// native and browser backends. The renderer negotiates transparency in queue
+// order and posts capability changes without blocking the window system.
+// The platform display source paces tokens while a surface can draw.
 // A shown surface without a kept list receives an immediate repaint token.
 // Two consecutive missed presents can retry without waiting for a refresh.
 // BeginFrame consumes the token. A surface change invalidates an outstanding

@@ -18,7 +18,6 @@ var errRendererClosed = errors.New("gfx: renderer closed")
 // Renderer runs uploads, drawing and teardown in FIFO order on one GPU
 // goroutine. A platform window owns each drawn frame until completion.
 type Renderer struct {
-	mainQueue
 	windows    int
 	drv        gpu.Driver
 	atlas      *gpu.DeviceAtlas
@@ -103,29 +102,6 @@ func (r *Renderer) wakeLoop() {
 	}
 }
 
-// call runs fn on the GPU goroutine and waits for it. It reports false when
-// the renderer closed before fn ran.
-func (r *Renderer) call(fn func()) bool {
-	ran := make(chan struct{})
-	if !r.enqueue(func() {
-		fn()
-		close(ran)
-	}) {
-		return false
-	}
-	select {
-	case <-ran:
-		return true
-	case <-r.done:
-		select {
-		case <-ran:
-			return true
-		default:
-			return false
-		}
-	}
-}
-
 func (r *Renderer) run() {
 	defer close(r.done)
 	for !r.quit {
@@ -199,20 +175,13 @@ func (r *Renderer) shutdown() {
 	r.quit = true
 }
 
-type transparentSurface interface {
-	SetTransparent(transparent bool)
-	SupportsTransparent() bool
-}
-
 // framePoolSize bounds the rotating list pool. Only one recording or drawing
 // may own a list at a time.
 const framePoolSize = 2
 
-// Swapchain is the drawing state of one window. It is created with the window
-// but opens its GPU surface on the first frame, on the renderer's GPU
-// goroutine, sizes it from the frame's viewport, and is freed when the window
-// closes. Window wrappers embed it so the window gains BeginFrame, EndFrame,
-// SetTransparent and SupportsTransparent.
+// Swapchain owns one window's drawing state. The GPU goroutine opens the
+// surface for backdrop negotiation or the first frame, sizes it from the
+// viewport and releases it when the window closes.
 //
 // BeginFrame and EndFrame run on the window's frame-loop goroutine and never
 // wait for the GPU.
@@ -224,6 +193,7 @@ type Swapchain struct {
 	presented func()
 
 	mu       sync.Mutex
+	answers  []*answerSlot
 	pool     [framePoolSize]*backend.DisplayList
 	busy     [framePoolSize]bool
 	next     int
@@ -246,7 +216,6 @@ type Swapchain struct {
 	scale         float32
 }
 
-var _ transparentSurface = (*Swapchain)(nil)
 var _ platform.ResizeTarget = (*Swapchain)(nil)
 
 // NewSwapchain returns the swapchain of one window. Call [Swapchain.Attach]
@@ -256,9 +225,16 @@ func (r *Renderer) NewSwapchain() *Swapchain { return &Swapchain{r: r} }
 // WindowsClosed reports on the app thread whether all native closes have run.
 func (r *Renderer) WindowsClosed() bool { return r.windows == 0 }
 
+type emitter func(backend.RawEvent)
+
+func (e emitter) Post(raw backend.RawEvent) { e(raw) }
+
+var _ backend.Inbox = emitter(nil)
+
 type presentingWindow interface {
 	backend.Window
 	platform.Presenter
+	// DisplayTicks binds the window's refresh source once on the app thread.
 	DisplayTicks(platform.TickTarget) platform.TickSource
 }
 
@@ -382,6 +358,13 @@ func (c *Swapchain) renderJob(list *backend.DisplayList) {
 		return
 	}
 	c.win.Present(f, c.done)
+	if c.alphaEnabled && !c.surf.SupportsTransparent() {
+		c.alphaEnabled = false
+		c.publishAlpha(false)
+		if c.owner != nil {
+			c.owner.correctBackdrop(func(bool) {})
+		}
+	}
 }
 
 // SetFrameCanvas orders native buffer fill changes before subsequent draws.
@@ -393,9 +376,7 @@ func (c *Swapchain) prepare(list *backend.DisplayList) error {
 	if err := c.ensure(); err != nil {
 		return err
 	}
-	if surface, ok := c.surf.(interface{ SetFrameCanvas(backend.Color) }); ok {
-		surface.SetFrameCanvas(c.canvas)
-	}
+	c.surf.SetFrameCanvas(c.canvas)
 	vp, scale := list.Viewport()
 	w := int(math.Round(float64(vp.Width * scale)))
 	h := int(math.Round(float64(vp.Height * scale)))
@@ -425,36 +406,72 @@ func (c *Swapchain) ensure() error {
 	return err
 }
 
-// transparent runs fn with the swapchain's transparency control on the GPU
-// goroutine and waits for it. fn receives nil when there is none.
-func (c *Swapchain) transparent(fn func(transparentSurface)) {
-	c.r.call(func() {
-		if c.ensure() != nil {
-			fn(nil)
-			return
-		}
-		ts, _ := c.surf.(transparentSurface)
-		fn(ts)
-	})
+type alphaRequest struct {
+	mode alphaMode
+	done func(bool)
 }
 
-// SupportsTransparent reports whether the swapchain can composite with
-// per-pixel transparency.
-func (c *Swapchain) SupportsTransparent() bool {
-	var ok bool
-	c.transparent(func(ts transparentSurface) {
-		ok = ts != nil && ts.SupportsTransparent()
-	})
-	return ok
+func (c *Swapchain) requestAlpha(req alphaRequest) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.closing {
+		if req.done != nil {
+			req.done(false)
+		}
+		return
+	}
+	if c.state == stateDrawing || c.state == stateWaiting {
+		c.alphaPending = append(c.alphaPending, req)
+		return
+	}
+	c.r.enqueue(func() { c.negotiate(req) })
 }
 
-// SetTransparent turns per-pixel transparency of the swapchain on or off.
-func (c *Swapchain) SetTransparent(transparent bool) {
-	c.transparent(func(ts transparentSurface) {
-		if ts != nil {
-			ts.SetTransparent(transparent)
+type alphaMode uint8
+
+const (
+	alphaOpaque alphaMode = iota
+	alphaTransparent
+)
+
+func (c *Swapchain) negotiate(req alphaRequest) {
+	ok := false
+	err := c.ensure()
+	if err == nil {
+		err = c.surf.SetTransparent(req.mode == alphaTransparent)
+	}
+	if err == nil && req.mode == alphaTransparent {
+		ok = c.surf.SupportsTransparent()
+		if !ok {
+			err = c.surf.SetTransparent(false)
 		}
-	})
+		if err == nil {
+			c.publishAlpha(ok)
+		}
+	}
+	if err != nil {
+		c.mu.Lock()
+		c.err = errors.Join(c.err, err)
+		c.mu.Unlock()
+	}
+	c.alphaEnabled = ok
+	if req.done != nil {
+		req.done(ok)
+	}
+}
+
+// publishAlpha stores the answer, then posts the change after releasing the
+// lock, so a receiver that reads Capabilities sees the new set.
+func (c *Swapchain) publishAlpha(ok bool) {
+	c.mu.Lock()
+	changed := !c.alphaKnown || ok != c.alphaSupported
+	c.alphaKnown, c.alphaSupported = true, ok
+	post := changed && !c.closed && !c.closing
+	inbox := c.inbox
+	c.mu.Unlock()
+	if post {
+		inbox.Post(&backend.RawCapsChangeEvent{})
+	}
 }
 
 // Release queues teardown after any drawing completes.
@@ -482,21 +499,14 @@ func (c *Swapchain) closeSurface() error {
 	return surf.Close()
 }
 
-type alphaSurface interface {
-	NeedsAlphaSurface() bool
-}
-
-// WindowHasAlpha reports whether win's drawing surface needs an alpha channel:
-// something shows through the window (its backdrop is not opaque), or the
-// platform needs alpha for the window's shape.
+// WindowHasAlpha reads the initial native requirements before opening the driver surface.
 func WindowHasAlpha(win backend.Window) bool {
-	if bt, ok := win.(backend.Backdropper); ok && bt.BackdropActive() {
-		return true
+	w, ok := win.(*composed)
+	if !ok {
+		return false
 	}
-	if as, ok := win.(alphaSurface); ok {
-		return as.NeedsAlphaSurface()
-	}
-	return false
+	f := w.Facts()
+	return f.Backdrop || f.Alpha
 }
 
 type nativeSurfaceWindow interface {

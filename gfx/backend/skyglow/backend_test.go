@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 )
 
@@ -87,7 +88,11 @@ func TestConfigResolution(t *testing.T) {
 
 type stubPlatform struct{}
 
-func (stubPlatform) CreateWindow(backend.WindowOptions, backend.Inbox) (backend.Window, error) {
+func (stubPlatform) Start(backend.StartOptions) error { return nil }
+func (stubPlatform) Close()                           {}
+func (stubPlatform) CreateWindow(
+	backend.WindowOptions, backend.Inbox, platform.Target,
+) (platform.Window, error) {
 	return nil, nil
 }
 func (stubPlatform) PollEvents(_ time.Time, buf []backend.RawEvent) []backend.RawEvent {
@@ -109,7 +114,7 @@ func (p trayPlatform) SupportsTray() bool { return p.supported }
 func TestSupportsTrayAsksThePlatform(t *testing.T) {
 	tests := []struct {
 		name string
-		app  platformApp
+		app  platform.Platform
 		want bool
 	}{
 		{"not started", nil, false},
@@ -168,7 +173,8 @@ type capturePlatform struct {
 func (p capturePlatform) CreateWindow(
 	opts backend.WindowOptions,
 	in backend.Inbox,
-) (backend.Window, error) {
+	_ platform.Target,
+) (platform.Window, error) {
 	*p.opts = opts
 	if p.in != nil {
 		*p.in = in
@@ -176,16 +182,31 @@ func (p capturePlatform) CreateWindow(
 	return nil, nil
 }
 
+// recordInbox keeps every event posted to it, in order.
+type recordInbox struct{ posted []backend.RawEvent }
+
+func (r *recordInbox) Post(raw backend.RawEvent) { r.posted = append(r.posted, raw) }
+
 func TestCreateWindowForwardsTheInbox(t *testing.T) {
 	var opts backend.WindowOptions
 	var got backend.Inbox
 	b := &Backend{app: capturePlatform{opts: &opts, in: &got}}
-	want := nopInbox{}
+	want := new(recordInbox)
 	if _, err := b.CreateWindow(backend.WindowOptions{}, want); err != nil {
 		t.Fatal(err)
 	}
-	if got != backend.Inbox(want) {
-		t.Errorf("platform got inbox %v, want %v", got, want)
+	if got == nil {
+		t.Fatal("platform got no inbox")
+	}
+	resize := &backend.RawResizeEvent{Width: 10, Height: 20, Scale: 1}
+	got.Post(resize)
+	if len(want.posted) != 1 || want.posted[0] != backend.RawEvent(resize) {
+		t.Fatalf("platform event reached the app as %v, want %v at once", want.posted, resize)
+	}
+	got.Post(&backend.RawCapsChangeEvent{})
+	if len(want.posted) != 1 {
+		t.Errorf("caps change reached the app before the window published it: %v",
+			want.posted)
 	}
 }
 

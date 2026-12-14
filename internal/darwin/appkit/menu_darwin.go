@@ -89,9 +89,9 @@ func registerMenuTarget() error {
 	return nil
 }
 
-// DispatchMain schedules fn to run on the macOS main thread. If already on
+// dispatchMain schedules fn to run on the macOS main thread. If already on
 // the main thread, fn runs synchronously.
-func DispatchMain(fn func()) {
+func dispatchMain(fn func()) {
 	if fn == nil {
 		return
 	}
@@ -115,7 +115,7 @@ func DispatchMain(fn func()) {
 	)
 }
 
-// DrainMainQueue runs all pending closures queued via DispatchMain on the
+// DrainMainQueue runs all pending closures queued via dispatchMain on the
 // current (main) thread.
 func DrainMainQueue() {
 	for {

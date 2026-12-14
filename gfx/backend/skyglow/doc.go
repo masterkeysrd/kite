@@ -22,8 +22,8 @@
 // error when either is unavailable. Windows opened on Linux inherit the
 // resolved display server and decoration unless their own options set one.
 //
-// The per-OS code is split by file suffix: native_<os>.go adapts each
-// platform's windowing package and wraps its windows so they present,
+// The per-OS code is split by file suffix: native_<os>.go selects and starts
+// the platform, internal/gfx/present composes its windows with swapchains,
 // driver_<os>.go opens the GPU driver and one drawing surface per window, and
 // backend_select.go chooses between Wayland and X11. The shared frame glue
 // lives in internal/gfx/present. On an OS without a native backend [New]

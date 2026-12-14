@@ -14,7 +14,7 @@ func TestWindowCompiledCaps(t *testing.T) {
 		backend.CapWindowSize | backend.CapWindowPosition | backend.CapDisplay |
 		backend.CapAlwaysOnTop | backend.CapFullscreen | backend.CapWindowState |
 		backend.CapActivation
-	if got := backend.AssertedCaps((*Window)(nil)); got != want {
+	if got := new(Window).Capabilities(); got != want {
 		t.Fatalf("compiled caps = %v, want %v", got, want)
 	}
 }
