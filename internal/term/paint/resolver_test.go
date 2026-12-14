@@ -15,6 +15,7 @@ func setCell(pe *PaintEngine, fb *Canvas, x, y int, c Cell) {
 
 func TestResolveBorders(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 5, 5)
+	fb.borders.collapsed = true
 	pe := NewPaintEngine()
 
 	// Create a horizontal line at y=2
@@ -38,6 +39,7 @@ func TestResolveBorders(t *testing.T) {
 
 func TestResolveBorders_Styles(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 5, 5)
+	fb.borders.collapsed = true
 
 	pe := NewPaintEngine()
 
@@ -61,6 +63,7 @@ func TestResolveBorders_Styles(t *testing.T) {
 
 func TestResolveBorders_MixedStyles(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 5, 5)
+	fb.borders.collapsed = true
 
 	pe := NewPaintEngine()
 
@@ -87,6 +90,7 @@ func TestResolveBorders_MixedStyles(t *testing.T) {
 
 func TestResolveBorders_RoundedTee(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 5, 5)
+	fb.borders.collapsed = true
 
 	pe := NewPaintEngine()
 
@@ -122,6 +126,7 @@ func TestResolveBorders_RoundedTee(t *testing.T) {
 
 func TestResolveBorders_NoMangleText(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 3, 3)
+	fb.borders.collapsed = true
 
 	pe := NewPaintEngine()
 
@@ -145,6 +150,7 @@ func TestResolveBorders_NoMangleText(t *testing.T) {
 
 func TestResolveBorders_ParallelNoMerge(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 5, 5)
+	fb.borders.collapsed = true
 
 	pe := NewPaintEngine()
 
@@ -199,6 +205,7 @@ func TestResolveBorders_SameBackgroundOnly(t *testing.T) {
 
 func TestResolveBorders_SameTypeOnly(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 5, 5)
+	fb.borders.collapsed = true
 
 	pe := NewPaintEngine()
 
@@ -222,6 +229,7 @@ func TestResolveBorders_SameTypeOnly(t *testing.T) {
 
 func TestResolveBorders_SameColorOnly(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 5, 5)
+	fb.borders.collapsed = true
 
 	blue := color.RGBA{0, 0, 255, 255}
 	red := color.RGBA{255, 0, 0, 255}
@@ -250,6 +258,7 @@ func TestResolveBorders_StaleGridResizeBug(t *testing.T) {
 
 	// 1. Paint on a large 10x10 surface
 	fbLarge := NewFrameBuffer(0, 0, 10, 10)
+	fbLarge.borders.collapsed = true
 
 	// Create horizontal line at y=5 on fbLarge
 	for x := range 10 {
@@ -273,6 +282,7 @@ func TestResolveBorders_StaleGridResizeBug(t *testing.T) {
 
 	// 2. Now paint again on the large 10x10 surface
 	fbLarge3 := NewFrameBuffer(0, 0, 10, 10)
+	fbLarge3.borders.collapsed = true
 	// Create horizontal line at y=5 on fbLarge3
 	for x := range 10 {
 		setCell(pe, fbLarge3, x, 5, Cell{Cell: backend.Cell{Content: "─"}, BorderStyle: BorderSingle})

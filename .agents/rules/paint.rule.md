@@ -22,7 +22,10 @@ benchmark.
 - Scroll offsets are clamped on read to the content extent; only scroll containers translate.
   Paint clears `DirtyScroll`.
 - Term: `PaintEngine.resolveBorders` runs exactly once, on the root `Surface`, after the whole
-  tree is painted — never on a clipped sub-surface. Junctions use "heaviest style wins".
+  tree is painted — never on a clipped sub-surface. Only join cells painted under computed
+  `BorderCollapse` on both sides, regardless of display type. Require matching border styles,
+  foreground colors and transform groups, but not backgrounds. Preserve "heaviest style wins"
+  for conflicting edges. Only table layout overlaps borders.
 - Both painters honour `Fragment.SuppressedBorders`: skip losing edges and inset quads/fills on
   suppressed cell sides so collapsed seams never double-blend or get covered by a losing
   cell's background. Term keeps `resolveBorders` junction merging.

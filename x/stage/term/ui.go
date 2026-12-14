@@ -100,6 +100,20 @@ func renderUI(stg *stage.Stage) kitex.Node {
 	return StageApp.Props(StageAppProps{Stage: stg})
 }
 
+type StageAppStyle struct {
+	Root style.Style
+}
+
+var stageAppStyle = StageAppStyle{
+	Root: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexRow).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
+		Background(color.RGBA{R: 31, G: 41, B: 55, A: 255}).
+		BorderCollapse(style.BorderCollapse),
+}
+
 // StageAppProps is the properties for the master StageApp component.
 type StageAppProps struct {
 	Stage *stage.Stage
@@ -566,6 +580,7 @@ var PlayableArea = kitex.FC("PlayableArea", func(props PlayableAreaProps) kitex.
 
 // StageApp renders the interactive playground user interface.
 var StageApp = kitex.FC("StageApp", func(props StageAppProps) kitex.Node {
+	s := stageAppStyle
 	// 1. Trie structure to support nested sections
 	type trieNode struct {
 		Name     string
@@ -987,13 +1002,8 @@ var StageApp = kitex.FC("StageApp", func(props StageAppProps) kitex.Node {
 
 	// Master Screen Layout
 	return term.Box(term.BoxProps{
-		Ref: rootRef,
-		Style: style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow). // Layout: Sidebar | PlayableArea
-			Width(style.Pct(100)).
-			Height(style.Pct(100)).
-			Background(color.RGBA{R: 31, G: 41, B: 55, A: 255}), // Gray 800
+		Ref:   rootRef,
+		Style: s.Root,
 	},
 		// Sidebar component list (takes 25% width, full height)
 		term.Box.Style(

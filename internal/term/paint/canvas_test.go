@@ -99,6 +99,7 @@ func TestResolveBordersWithoutReads(t *testing.T) {
 			buf := backend.NewBuffer(3, 3)
 			var canvas Canvas
 			canvas.Bind(buf)
+			canvas.borders.collapsed = true
 			for y := 0; y <= tc.last; y++ {
 				canvas.Set(1, y, Cell{Cell: backend.Cell{Content: "│"}, BorderStyle: BorderSingle})
 			}

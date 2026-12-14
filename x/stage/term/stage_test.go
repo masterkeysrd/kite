@@ -17,7 +17,30 @@ import (
 	"github.com/masterkeysrd/kite/term/element"
 
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestStageAppPanelJunctions(t *testing.T) {
+	stg := stage.New().GlobalBool("Show Border", true)
+	stg.Register("Button", []stage.Scene{{
+		Name: "Default",
+		Render: func(*stage.Context) kitex.Node {
+			return kitex.Text("Button")
+		},
+	}})
+
+	h := termtest.Render(t, Root(stg), termtest.WithSize(140, 65))
+	for _, tc := range []struct {
+		x, y int
+		want string
+	}{
+		{34, 1, "├"},
+		{34, 46, "├"},
+		{87, 46, "┬"},
+	} {
+		h.ExpectScreen().CellAt(tc.x, tc.y).ToHaveContent(tc.want)
+	}
+}
 
 func TestStageApp_ReconcilesKnobs(t *testing.T) {
 	stg := stage.New()

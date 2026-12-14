@@ -140,7 +140,13 @@ Everything from DOM mutation through LayoutNG runs on the exact same shared engi
 
 ### Terminal Port Highlights
 
-Because terminal borders occupy whole character cells, Terminal's layout metrics enable **border collapse**: touching cell and row borders overlap onto shared coordinates, and after the entire fragment tree paints onto the root surface, `PaintEngine.resolveBorders` runs one global pass to merge cardinal neighbors into crisp Unicode junctions (`┼`, `├`, `┬`) using a "Heaviest Style Wins" rule (ADR-006). The hardware cursor is style-driven (ADR-031) rather than provider-driven, translating a collapsed `dom.Selection` into physical cell coordinates with the focused element's cursor shape and blink style.
+Only table layout overlaps touching borders into shared seams under `BorderCollapse`.
+After the tree paints, `PaintEngine.resolveBorders` runs once on the root surface. It joins
+compatible cardinal neighbors (`┼`, `├`, `┬`) only when both cells were painted under computed
+`BorderCollapse`. For ordinary boxes this changes glyphs, not layout. Border conflicts retain
+"heaviest style wins" precedence. The hardware cursor is style-driven rather than provider-driven,
+translating a collapsed `dom.Selection` into physical cell coordinates with the focused element's
+cursor shape and blink style.
 
 In **inline mode** (`term.Options{Inline: true}`), the viewport grows vertically to fit content without claiming the alternate screen. `Engine.InsertAbove(node)` lays out and commits detached subtrees permanently into terminal scrollback above the live region — the primitive powering `trail` and its Ink-compatible `<Static>` component (ADR-034; see [Inline CLI (Trail)](../term/trail.md)).
 

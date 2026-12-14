@@ -264,7 +264,14 @@ list := style.S().
 
 ## Tables and border collapse
 
-By default, tables use `style.BorderSeparate` (matching CSS `border-collapse: separate`), where each cell and table draws its own independent border. To merge adjacent table, row, and cell borders into shared 1-cell seams with box-drawing junction resolution (`┼`, `┬`, `┴`, `├`, `┤`), set `BorderCollapse(style.BorderCollapse)` on the table or an ancestor container (`BorderCollapse` is inherited):
+With `style.BorderSeparate` (the default), each box keeps its own border glyphs. A junction
+(`┼`, `┬`, `┴`, `├`, `┤`) requires both touching border cells to have computed
+`style.BorderCollapse`, matching border styles and foreground colors, and the same transform
+group. Background colors may differ.
+
+`BorderCollapse` is inherited. Setting it on a container lets a child divider join its frame
+without changing either box's geometry. Only table layout overlaps adjacent table, row, and
+cell borders into shared one-cell seams. Set it on the table or an ancestor:
 
 ```go
 tbl := style.S().

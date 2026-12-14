@@ -10,16 +10,13 @@ import (
 
 func TestBorderSnapping_Integration(t *testing.T) {
 	e := termtest.New(t, 20, 10)
+	defer e.Close()
 
-	// Create two boxes flush against each other.
-	// Box 1: (0,0) to (10, 5)
-	// Box 2: (0,5) to (10, 10)
-	// They share the horizontal line at y=5 (relative to parent)
-	// But in Kite, they are block elements, so Box 2 starts after Box 1.
+	box := style.S().Width(style.Cells(10)).Height(style.Cells(3)).Border(style.SingleBorder())
 	root := element.Box(
-		element.Box().Style(style.S().Width(style.Cells(10)).Height(style.Cells(3)).Border(style.SingleBorder())),
-		element.Box().Style(style.S().Width(style.Cells(10)).Height(style.Cells(3)).Border(style.SingleBorder()).Margin(-1, 0, 0, 0)),
-	).Style(style.S().Padding(1))
+		element.Box().Style(box),
+		element.Box().Style(box.Margin(-1, 0, 0, 0)),
+	).Style(style.S().Padding(1).BorderCollapse(style.BorderCollapse))
 
 	e.Mount(root)
 	e.RenderFrame()

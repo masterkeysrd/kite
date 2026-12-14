@@ -1351,6 +1351,27 @@ func BenchmarkResolveBorders(b *testing.B) {
 	}
 }
 
+func BenchmarkResolveCollapsedBorders(b *testing.B) {
+	fb := NewFrameBuffer(0, 0, 99, 90)
+	fb.borders.collapsed = true
+	pe := NewPaintEngine()
+	vertical := Cell{Cell: backend.Cell{Content: "│"}, BorderStyle: BorderSingle}
+	horizontal := Cell{Cell: backend.Cell{Content: "─"}, BorderStyle: BorderSingle}
+	for y := 0; y < 90; y += 3 {
+		for x := 0; x < 99; x += 3 {
+			fb.Set(x+1, y, vertical)
+			fb.Set(x+1, y+2, vertical)
+			for dx := range 3 {
+				fb.Set(x+dx, y+1, horizontal)
+			}
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		pe.resolveBorders(fb)
+	}
+}
+
 func BenchmarkColorsEqual_IdenticalRGBA(b *testing.B) {
 	c1 := color.Color(color.RGBA{R: 255, G: 100, B: 50, A: 255})
 	c2 := color.Color(color.RGBA{R: 255, G: 100, B: 50, A: 255})
@@ -1617,9 +1638,10 @@ func TestCollapsedJunctionBackgrounds(t *testing.T) {
 
 func BenchmarkPaint_CollapsedTable(b *testing.B) {
 	cellStyle := &style.Computed{
-		Display: style.DisplayTableCell,
-		Border:  style.SingleBorder(),
-		Opacity: 1,
+		Display:        style.DisplayTableCell,
+		BorderCollapse: style.BorderCollapse,
+		Border:         style.SingleBorder(),
+		Opacity:        1,
 	}
 	const cols, rows = 6, 12
 	var children []layout.FragmentLink

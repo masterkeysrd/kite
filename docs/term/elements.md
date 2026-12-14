@@ -270,7 +270,10 @@ Also accepts all shared `ElementProps` fields.
 
 ## Table
 
-Structure tables with `THead`, `TBody`, and `TFoot` sections holding `TR` rows of `TH` and `TD` cells. Cells in each column share a resolved width, and touching cell borders collapse automatically into shared box-drawing junctions.
+Structure tables with `THead`, `TBody`, and `TFoot` sections holding `TR` rows of `TH` and `TD`
+cells. Cells in each column share a resolved width. Borders are separate by default. Set
+`BorderCollapse(style.BorderCollapse)` on the table or an ancestor for shared seams and
+box-drawing junctions.
 
 <kite-example name="doc-elements-table" reactive="doc-elements-table-reactive" imperative="doc-elements-table-imperative" title="Table" hint="Linux spans two body rows; the footer spans both columns."></kite-example>
 

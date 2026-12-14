@@ -109,6 +109,7 @@ func TestPaint_TransformIsolatesBorderJunctions(t *testing.T) {
 	// Background non-translated box at (0, 0) size 6x4 with single white border.
 	bgBoxStyle := style.S().
 		Border(style.SingleBorder().Color(white)).
+		BorderCollapse(style.BorderCollapse).
 		Background(bg).
 		Apply(style.DefaultStyle())
 
@@ -117,6 +118,7 @@ func TestPaint_TransformIsolatesBorderJunctions(t *testing.T) {
 	// top-left corner (0, 0) and top border!
 	floatBoxStyle := style.S().
 		Border(style.SingleBorder().Color(white)).
+		BorderCollapse(style.BorderCollapse).
 		Background(bg).
 		Transform(style.Translate(style.Cells(1), style.Cells(0))).
 		Apply(style.DefaultStyle())
@@ -205,16 +207,25 @@ func TestPaint_TransformInnerSubtreeBordersStillResolve(t *testing.T) {
 		},
 	}
 
-	fb := NewFrameBuffer(0, 0, 12, 6)
-	pe := NewPaintEngine()
-	pe.Paint(nil, root, fb)
-
-	// Shared seam at visual (5, 1) and (5, 3) inside the translated parent must resolve to "┬" and "┴".
-	if got := fb.CellAt(5, 1).Content; got != "┬" {
-		t.Errorf("inner shared top junction (5,1) = %q, want ┬", got)
-	}
-	if got := fb.CellAt(5, 3).Content; got != "┴" {
-		t.Errorf("inner shared bottom junction (5,3) = %q, want ┴", got)
+	for _, tc := range []struct {
+		name        string
+		mode        style.BorderCollapseMode
+		top, bottom string
+	}{
+		{"collapsed", style.BorderCollapse, "┬", "┴"},
+		{"separate", style.BorderSeparate, "┌", "└"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cellStyle.BorderCollapse = tc.mode
+			fb := NewFrameBuffer(0, 0, 12, 6)
+			NewPaintEngine().Paint(nil, root, fb)
+			if got := fb.CellAt(5, 1).Content; got != tc.top {
+				t.Errorf("inner shared top junction (5,1) = %q, want %q", got, tc.top)
+			}
+			if got := fb.CellAt(5, 3).Content; got != tc.bottom {
+				t.Errorf("inner shared bottom junction (5,3) = %q, want %q", got, tc.bottom)
+			}
+		})
 	}
 }
 

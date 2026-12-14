@@ -19,7 +19,13 @@ Compound and replaced controls — `<input>`, `<textarea>`, `<select>`, `<checkb
 
 Scroll state lives on the logical DOM through a lazy `*scrollState` pointer allocated on first use (ADR-012). Every `dom.Element` exposes `Scroll()`, `ScrollTo(x, y)`, and `ScrollBy(dx, dy)` and marks its render object `DirtyScroll` on mutation. Calling these methods is valid on any element, because the stored offset represents raw author intent; during Paint, the engine only applies scroll translation when computed `OverflowX` or `OverflowY` is `Scroll` or `Auto`, clamping the offset on read against actual content bounds without overwriting the stored value.
 
-Overflow clipping happens during Paint after a fragment draws its own background and border onto the unclipped parent surface (ADR-011). A node's overflow setting never clips its own border-box. When either axis is non-`Visible`, the paint engine calls `surface.Clip(contentBoxRect)` before recursing into descendants; if only one axis is clipped, the clip rectangle spans the full surface extent on the `Visible` axis so that axis remains unconstrained. On Terminal, `PaintEngine.resolveBorders` runs exactly once on the root `Surface` after the entire tree has painted — never on a clipped sub-surface — so the junction resolver sees every touching border across the viewport.
+Overflow clipping happens during paint after a fragment draws its own background and border
+onto the unclipped parent surface. A node's overflow setting never clips its own border-box.
+When either axis is non-`Visible`, the paint engine calls `surface.Clip(contentBoxRect)` before
+recursing into descendants. If only one axis is clipped, the clip rectangle spans the full
+surface extent on the `Visible` axis. On Terminal, `PaintEngine.resolveBorders` runs once on
+the root `Surface` after the entire tree paints, never on a clipped sub-surface. It joins
+compatible neighbors only if both border cells were painted under computed `BorderCollapse`.
 
 Out-of-flow popups, tooltips, and modals register with `Document.ShowOverlay` and `HideOverlay`, which maintain a list sorted by `zIndex` (ADR-008). Anchored overlays (`dom.AnchoredOverlay`) default to `Display: InlineBlock` so they shrink-wrap to content instead of triggering false horizontal overflows. At layout time, `OverlayAlgorithm` positions them relative to their anchor's `GetBoundingClientRect()`, flipping to the opposite side when they overflow the viewport and falling back to best-fit placement (the side with the most room) when both sides overflow. Modal dialogs pair this overlay layer with a `focus.Scope` so keyboard focus stays trapped inside the dialog until dismissed.
 

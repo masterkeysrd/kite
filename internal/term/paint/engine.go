@@ -648,9 +648,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 		}
 		edges := border.Edges
 		if edges.Top || edges.Bottom || edges.Left || edges.Right {
-			p.rootSurface.borders.collapsed = s.BorderCollapse == style.BorderCollapse &&
-				(s.Display == style.DisplayTableCell || s.Display == style.DisplayTableRow ||
-					s.Display == style.DisplayTable)
+			p.rootSurface.borders.collapsed = s.BorderCollapse == style.BorderCollapse
 			p.drawBorder(borderRect, border, color.Transparent, alpha, mode)
 			p.rootSurface.borders.collapsed = false
 		}
@@ -1016,7 +1014,7 @@ func (p *PaintEngine) resolveBorders(surface *Canvas) {
 	b := &surface.borders
 	for i := range b.entries {
 		c := &b.entries[i]
-		if c.BorderStyle == BorderNone || c.BorderStyle == BorderCustom {
+		if !c.collapsed || c.BorderStyle == BorderNone || c.BorderStyle == BorderCustom {
 			continue
 		}
 		idx := c.index

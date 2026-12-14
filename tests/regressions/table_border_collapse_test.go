@@ -15,6 +15,37 @@ import (
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
+func TestTerminalDividerJunctions(t *testing.T) {
+	collapse := style.S().BorderCollapse(style.BorderCollapse)
+	separate := style.S().BorderCollapse(style.BorderSeparate)
+	for _, tc := range []struct {
+		name           string
+		frame, divider style.Style
+		middle         string
+	}{
+		{"default", style.S(), style.S(), "│───│"},
+		{"inherited", collapse, style.S(), "├───┤"},
+		{"divider opts out", collapse, separate, "│───│"},
+		{"divider only", style.S(), collapse, "│───│"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := termtest.New(t, 5, 5)
+			defer env.Close()
+
+			frame := tc.frame.Border(style.SingleBorder()).Height(style.Cells(5))
+			line := style.SingleBorder().Left(false).Right(false).Bottom(false)
+			divider := tc.divider.Border(line).Height(style.Cells(1)).Margin(1, 0)
+			env.Mount(element.Box(element.Box().Style(divider)).Style(frame))
+			env.RenderFrame()
+
+			want := "┌───┐\n│   │\n" + tc.middle + "\n│   │\n└───┘\n"
+			if got := env.DumpText(); got != want {
+				t.Errorf("screen:\n%swant:\n%s", got, want)
+			}
+		})
+	}
+}
+
 func gfxBounds(t *testing.T, _ *gfxtest.Environment, el dom.Element) (x, y, w, h float32) {
 	t.Helper()
 	b, ok := el.GetBoundingClientRect()

@@ -84,10 +84,10 @@ func (b *borderIndex) neighbor(c *borderEntry, idx int) *borderEntry {
 		return nil
 	}
 	n := &b.entries[slot-1]
-	if n.group != c.group || n.BorderStyle != c.BorderStyle || !colorsEqual(n.Fg, c.Fg) {
+	if !n.collapsed || n.group != c.group || n.BorderStyle != c.BorderStyle {
 		return nil
 	}
-	if (!c.collapsed || !n.collapsed) && !colorsEqual(n.Bg, c.Bg) {
+	if !colorsEqual(n.Fg, c.Fg) {
 		return nil
 	}
 	return n
