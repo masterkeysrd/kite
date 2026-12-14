@@ -25,7 +25,8 @@ benchmark.
   tree is painted — never on a clipped sub-surface. Only join cells painted under computed
   `BorderCollapse` on both sides, regardless of display type. Require matching border styles,
   foreground colors and transform groups, but not backgrounds. Preserve "heaviest style wins"
-  for conflicting edges. Only table layout overlaps borders.
+  for conflicting edges. Only table layout overlaps borders. Canvas bitmap glyphs are
+  non-border cells, even under `BorderCollapse`; overwrites erase prior border metadata.
 - Both painters honour `Fragment.SuppressedBorders`: skip losing edges and inset quads/fills on
   suppressed cell sides so collapsed seams never double-blend or get covered by a losing
   cell's background. Term keeps `resolveBorders` junction merging.

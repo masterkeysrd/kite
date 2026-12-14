@@ -38,6 +38,7 @@ var portCatalogs = map[string]portCatalog{
 		imperativePkg: "term/element",
 		rows: []elementRowSpec{
 			{reactive: []string{"Box"}, aliases: []string{"Div"}, imperative: []string{"Box"}},
+			{reactive: []string{"Canvas"}, imperative: []string{"Canvas"}},
 			{reactive: []string{"Span"}, imperative: []string{"Span"}},
 			{
 				reactiveExtra: "`kitex.Text`, `kitex.Textf`",

@@ -9,7 +9,14 @@ platforms: [Terminal]
 
 ## Component gallery (`examples/term/widgets`)
 
-Run `go run ./examples/term/widgets` to browse one live card for every terminal element: `Box`, `Span` and `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`, `Select`, `Table`, `Overlay`, and `Dialog`. Pick a category in the sidebar or search by name. Press `Tab` to move between controls, and `Ctrl+C` to quit. For the GFX version, see [GFX apps](../../../website/src/content/docs/examples/gfx/index.mdx).
+Run `go run ./examples/term/widgets` to browse one live card for every terminal element:
+`Box`, `Span` and `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`,
+`Select`, `Table`, `Overlay`, `Dialog`, and `Canvas`. Pick a category in the sidebar or search
+by name. Choose **Display** to see the Braille sparkline. For full charts, run
+`go run ./examples/term/canvas`.
+
+Press `Tab` to move between controls, and `Ctrl+C` to quit. For the GFX version, see
+[GFX apps](../../../website/src/content/docs/examples/gfx/index.mdx).
 
 <kite-example name="example-widgets" title="examples/term/widgets" hint="Click a category, search for a component, and try each card." layout="tabs"></kite-example>
 

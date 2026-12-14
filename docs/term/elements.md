@@ -14,6 +14,48 @@ In reactive components, state drives `term.Input`, `term.Button`, and `term.Form
 
 Use `ID` / `WithID` for lookup, `Class` / `WithClass` to identify a group, and `WithTabIndex` to control keyboard navigation. For custom attributes use `Attributes` or `SetAttribute(name, value)`, for example `form.SetAttribute("data-screen", "auth")`. Disable a control with `Disabled` rather than merely changing its color. A password mask changes **display**, not the value delivered to the change handler; use `Mask` / `WithMask` for a custom mask rune, and never log password values.
 
+## Canvas
+
+`element.Canvas(width, height, mode)` creates a retained bitmap. Dimensions are in drawing
+units, with `(0, 0)` at the top left and positive y pointing down. Its default size in cells
+rounds each dimension up. Style sizes change the box, not the bitmap. Paint clips the bitmap
+to the content box and ancestor clips without stretching it. Canvas glyphs do not join borders.
+
+| `element` mode | Units per cell | Color |
+| --- | --- | --- |
+| `CanvasBlock` (zero) | 1 × 1 | Foreground and background |
+| `CanvasHalfBlock` | 1 × 2 | Independent top and bottom colors (`▀` and `▄`) |
+| `CanvasBraille` | 2 × 4 | All dots share the last color set in their cell |
+
+Draw on the window loop. `Context()` returns the same context across resizes. Its `Color`
+(default white) and Block `Background` (default transparent) are `color.NRGBA` values.
+`Size()` returns a `geom.CellSize` in drawing units. `Set(x, y)` plots a unit. `Line(a, b)`
+includes both `geom.CellPoint` endpoints. `Rect(r)` and `FillRect(r)` take a `geom.CellRect`.
+`Circle(center, radius)` draws an outline. `Text(x, y, text)` writes printable single-cell
+clusters only in Block mode. `Clear()` erases the bitmap. Drawing requests paint, not layout.
+
+`Resize(width, height, mode)` or a change to the corresponding Kitex props clears the bitmap
+and dispatches a non-bubbling `resize` event with the new drawing dimensions. Register a
+listener with `OnEvent(event.EventResize, handler)`. Identical settings preserve the contents.
+Mouse and wheel `Local` coordinates identify the top-left drawing unit of the terminal cell
+relative to the content box. Hit testing is cell-accurate in every mode. `Screen` stays in cells.
+
+With Kitex, use a ref and draw in `UseLayoutEffect`:
+
+```go
+var Spark = kitex.FC("Spark", func(kitex.NoProps) kitex.Node {
+    ref := kitex.UseRef[*element.CanvasElement](nil)
+    kitex.UseLayoutEffect(func() {
+        if canvas := ref.Current; canvas != nil {
+            canvas.Context().Line(geom.CellPoint{Y: 7}, geom.CellPoint{X: 31})
+        }
+    })
+    return term.Canvas(term.CanvasProps{
+        Ref: ref, Width: 32, Height: 8, Mode: element.CanvasBraille,
+    })
+})
+```
+
 ## Button
 
 A `Button` activates on click, or on Space or Enter while focused; disabling it removes it from focus order and suppresses activation. Inside a `Form`, buttons default to `"submit"`, so set `"button"` explicitly for non-submitting actions.
@@ -351,6 +393,7 @@ func pinNotice(doc dom.Document, notice dom.Element) func() {
 | Reactive tag (Kitex) | Imperative (`element`) | Use it for |
 | --- | --- | --- |
 | `term.Box` (`term.Div`) | `element.Box` | Creates a generic container for block, flex, or grid layout. |
+| `term.Canvas` | `element.Canvas` | Displays a retained bitmap. |
 | `term.Span` | `element.Span` | Creates an inline container for styled text runs. |
 | `kitex.Text`, `kitex.Textf` | `element.Text` (or `string`) | Text leaf node; update containers in place with `.SetText(...)`. |
 | `term.Br` | `element.Br` | Forces a line break inside inline content. |

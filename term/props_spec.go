@@ -5,8 +5,19 @@ package term
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
+
+// CanvasProps configures a retained terminal bitmap.
+type CanvasProps struct {
+	// Width sets the bitmap width in drawing units.
+	Width int
+	// Height sets the bitmap height in drawing units.
+	Height int
+	// Mode sets the drawing units per terminal cell.
+	Mode element.CanvasMode
+}
 
 // LabelProps specifies attributes for Label elements.
 type LabelProps struct {

@@ -66,7 +66,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Pct`, `style.Fr` |
 | Layout modes | Block, inline, flex, grid, table, list | Block, inline, flex, grid, table, list |
 | Form controls | Input, textarea, select, checkbox, radio, label | Text input, textarea, select, button, checkbox, radio, label, progress |
-| Other elements | Lists, tables, dialogs, overlays | Lists, tables, dialogs, image, overlay |
+| Other elements | Lists, tables, dialogs, overlays, canvas | Lists, tables, dialogs, image, overlay |
 | Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `AppConfig.Clipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
 | Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating tray panels via `gfx.App` |
 | OS theme & native backdrops | `core/theme` contract | Live OS theme/accent/accessibility (`UseTheme`), app-level Light/Dark overrides, `style.Q().Backdrop(...)`, and native backdrops (macOS vibrancy / Liquid Glass, Windows 11 Mica & Acrylic, Wayland `ext-background-effect-v1` / KDE blur) |

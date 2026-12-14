@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -75,9 +76,40 @@ func tags(h *termtest.Harness) map[string]bool {
 	return seen
 }
 
+func TestCanvasSparkline(t *testing.T) {
+	h := mount(t)
+	click(t, h, "nav-display")
+	dump := h.DumpText()
+	for _, want := range []string{"Canvas · Sparkline", "Full charts: examples/term/canvas"} {
+		if !strings.Contains(dump, want) {
+			t.Errorf("missing %q\n%s", want, dump)
+		}
+	}
+
+	r, ok := node(t, h, "demo-canvas").GetBoundingClientRect()
+	if !ok || r.Size.Width != 38 || r.Size.Height != 2 {
+		t.Fatalf("expected a 38×2 sparkline, got %+v", r)
+	}
+	surface := h.Env.Backend.LastFrame().Surface
+	for x := int(r.Origin.X); x < int(r.Origin.X+r.Size.Width); x++ {
+		found := false
+		for y := int(r.Origin.Y); y < int(r.Origin.Y+r.Size.Height); y++ {
+			if strings.ContainsFunc(surface.CellAt(x, y).Content, func(c rune) bool {
+				return c >= '⠁' && c <= '⣿'
+			}) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("no Braille dots in sparkline column %d\n%s", x, dump)
+		}
+	}
+}
+
 func TestEveryElementHasACard(t *testing.T) {
 	h := mount(t)
-	text(t, h, "count", "13 of 13 components")
+	text(t, h, "count", "14 of 14 components")
 	for _, e := range entries {
 		if h.GetNodeByID("card-"+e.ID) == nil {
 			t.Errorf("card for %s missing", e.Name)
@@ -93,7 +125,7 @@ func TestGalleryShowsEveryTerminalTag(t *testing.T) {
 	seen := tags(h)
 	for _, tag := range []string{
 		"box", "span", "br", "label", "button", "input", "textarea", "checkbox",
-		"radiogroup", "radio", "select", "option", "ul", "ol", "li",
+		"radiogroup", "radio", "select", "option", "ul", "ol", "li", "canvas",
 		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "overlay", "dialog",
 	} {
 		if !seen[tag] {
@@ -151,25 +183,25 @@ func TestCategoriesAndSearchFilterTheCards(t *testing.T) {
 	text(t, h, "nav-forms-count", "6")
 
 	click(t, h, "nav-forms")
-	text(t, h, "count", "6 of 13 components")
+	text(t, h, "count", "6 of 14 components")
 	if h.GetNodeByID("card-button") == nil || h.GetNodeByID("card-box") != nil {
 		t.Fatal("the Forms category should keep only form cards")
 	}
 
 	click(t, h, "search")
 	h.Type("radio")
-	text(t, h, "count", "1 of 13 components")
+	text(t, h, "count", "1 of 14 components")
 	if h.GetNodeByID("card-radio") == nil || h.GetNodeByID("card-button") != nil {
 		t.Fatal("searching for radio should keep only the radio card")
 	}
 
 	click(t, h, "nav-all")
-	text(t, h, "count", "1 of 13 components")
+	text(t, h, "count", "1 of 14 components")
 
 	click(t, h, "search")
 	h.Play("<End>", "zzz")
 	text(t, h, "empty", "No components match “radiozzz”.")
-	text(t, h, "count", "0 of 13 components")
+	text(t, h, "count", "0 of 14 components")
 }
 
 func TestButtonCountsClicksAndDisabledOneIsInert(t *testing.T) {

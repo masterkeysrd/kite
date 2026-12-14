@@ -7,8 +7,199 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
+
+// CanvasProps configures a retained terminal bitmap.
+type CanvasProps struct {
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
+	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// Width sets the bitmap width in drawing units.
+	Width int
+	// Height sets the bitmap height in drawing units.
+	Height int
+	// Mode sets the drawing units per terminal cell.
+	Mode element.CanvasMode
+}
+
+func (p CanvasProps) elementProps() ElementProps {
+	return ElementProps{
+		Key:                      p.Key,
+		ID:                       p.ID,
+		Class:                    p.Class,
+		Style:                    p.Style,
+		Hidden:                   p.Hidden,
+		Disabled:                 p.Disabled,
+		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
+		OnKeyDown:                p.OnKeyDown,
+		OnKeyDownCapture:         p.OnKeyDownCapture,
+		OnKeyUp:                  p.OnKeyUp,
+		OnKeyUpCapture:           p.OnKeyUpCapture,
+		OnKeyPress:               p.OnKeyPress,
+		OnKeyPressCapture:        p.OnKeyPressCapture,
+		OnMouseDown:              p.OnMouseDown,
+		OnMouseDownCapture:       p.OnMouseDownCapture,
+		OnMouseUp:                p.OnMouseUp,
+		OnMouseUpCapture:         p.OnMouseUpCapture,
+		OnMouseMove:              p.OnMouseMove,
+		OnMouseMoveCapture:       p.OnMouseMoveCapture,
+		OnClick:                  p.OnClick,
+		OnClickCapture:           p.OnClickCapture,
+		OnDrag:                   p.OnDrag,
+		OnDragCapture:            p.OnDragCapture,
+		OnWheel:                  p.OnWheel,
+		OnWheelCapture:           p.OnWheelCapture,
+		OnFocus:                  p.OnFocus,
+		OnFocusCapture:           p.OnFocusCapture,
+		OnBlur:                   p.OnBlur,
+		OnBlurCapture:            p.OnBlurCapture,
+		OnFocusIn:                p.OnFocusIn,
+		OnFocusInCapture:         p.OnFocusInCapture,
+		OnFocusOut:               p.OnFocusOut,
+		OnFocusOutCapture:        p.OnFocusOutCapture,
+		OnChange:                 p.OnChange,
+		OnChangeCapture:          p.OnChangeCapture,
+		OnInput:                  p.OnInput,
+		OnInputCapture:           p.OnInputCapture,
+		OnScroll:                 p.OnScroll,
+		OnScrollCapture:          p.OnScrollCapture,
+		OnSelectionChange:        p.OnSelectionChange,
+		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
+		OnPaste:                  p.OnPaste,
+		OnPasteCapture:           p.OnPasteCapture,
+		OnCopy:                   p.OnCopy,
+		OnCopyCapture:            p.OnCopyCapture,
+		OnCut:                    p.OnCut,
+		OnCutCapture:             p.OnCutCapture,
+		OnMouseEnter:             p.OnMouseEnter,
+		OnMouseLeave:             p.OnMouseLeave,
+		OnMouseOver:              p.OnMouseOver,
+		OnMouseOverCapture:       p.OnMouseOverCapture,
+		OnMouseOut:               p.OnMouseOut,
+		OnMouseOutCapture:        p.OnMouseOutCapture,
+		Ref:                      p.Ref,
+	}
+}
+
+// HostRef returns the ref setter for the host element.
+func (p CanvasProps) HostRef() kitex.RefSetter {
+	return p.Ref
+}
+
+func (p CanvasProps) withStyle(s style.Style) CanvasProps {
+	p.Style = s
+	return p
+}
 
 // LabelProps specifies attributes for Label elements.
 type LabelProps struct {

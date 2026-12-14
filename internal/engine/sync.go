@@ -7,10 +7,16 @@ import (
 )
 
 type treeState struct {
+	wakePaint func()
 	renderMap map[dom.Node]render.Object
 	syncStack []syncTask
 	diffMaps  []map[render.Object]struct{}
 	diffDepth int
+}
+
+// SetPaintWakeup schedules a frame for retained content changes on the loop.
+func (p *Pipeline[S, C, Surf]) SetPaintWakeup(wake func()) {
+	p.wakePaint = wake
 }
 
 type syncTask struct {
@@ -155,6 +161,9 @@ func (p *Pipeline[S, C, Surf]) diffChild(
 
 // diffChildren synchronizes the children of n into the render object ro.
 func (p *Pipeline[S, C, Surf]) diffChildren(n dom.Node, parentRO render.Object) {
+	if _, replaced := parentRO.(*render.Replaced); replaced {
+		return
+	}
 	// Get or create a map for the current depth
 	if p.diffDepth >= len(p.diffMaps) {
 		p.diffMaps = append(p.diffMaps, make(map[render.Object]struct{}))
@@ -197,6 +206,9 @@ func (p *Pipeline[S, C, Surf]) ForgetSubtree(ro render.Object) {
 	for child := ro.FirstChild(); child != nil; child = child.NextSibling() {
 		p.ForgetSubtree(child)
 	}
+	if r, ok := ro.(*render.Replaced); ok {
+		r.Source.Bind(nil)
+	}
 	if ln := ro.LogicalNode(); ln != nil {
 		p.SetRenderObject(ln, nil)
 		p.Resolver.Invalidate(ln)
@@ -218,6 +230,8 @@ func (p *Pipeline[S, C, Surf]) createSubtree(n dom.Node) render.Object {
 
 	if n.Kind() == dom.KindText {
 		ro = render.NewText(n, n.EventTarget())
+	} else if source, ok := internaldom.Unwrap(n).(*internaldom.Replaced); ok {
+		ro = render.NewReplaced(n, source, p.wakePaint)
 	} else if cp := unwrapProvider(n); cp != nil {
 		ro = cp.CreateRenderObject()
 	} else if overlay, ok := n.(dom.AnchoredOverlay); ok {

@@ -19,6 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
+	"github.com/masterkeysrd/kite/term/element"
 	st "github.com/masterkeysrd/kite/term/style"
 )
 
@@ -1121,6 +1122,61 @@ var ResetDialog = kx.FC("ResetDialog", func(p ResetDialogProps) kx.Node {
 	)
 })
 
+// CanvasDemoStyle styles the sparkline and its chart hint.
+type CanvasDemoStyle struct {
+	// Column stacks the plot above the hint.
+	Column st.Style
+	// Stroke colors the sample line.
+	Stroke color.Color
+	// Hint styles the full example path.
+	Hint st.Style
+}
+
+var canvasDemoStyle = CanvasDemoStyle{
+	Column: columnStyle,
+	Stroke: accent,
+	Hint:   hintStyle,
+}
+
+// CanvasDemo plots a fixed series using Braille dots.
+var CanvasDemo = kx.FC("CanvasDemo", func(kx.NoProps) kx.Node {
+	s := canvasDemoStyle
+	ref := kx.UseRef[*element.CanvasElement](nil)
+	kx.UseLayoutEffect(func() {
+		if ref.Current == nil {
+			return
+		}
+		ctx := ref.Current.Context()
+		ctx.Color, _ = color.NRGBAModel.Convert(s.Stroke).(color.NRGBA)
+		size := ctx.Size()
+		samples := [...]int{1, 3, 2, 5, 4, 0, 2, 6, 3, 4, 2, 5, 7, 3, 4, 6}
+		var previous geom.CellPoint
+		for i, value := range samples {
+			point := geom.CellPoint{
+				X: i * (size.Width - 1) / (len(samples) - 1),
+				Y: size.Height - 1 - value,
+			}
+			if i > 0 {
+				ctx.Line(previous, point)
+			}
+			previous = point
+		}
+	})
+
+	return term.Box.Style(s.Column,
+		term.Canvas(term.CanvasProps{
+			ID:     "demo-canvas",
+			Ref:    ref,
+			Width:  76,
+			Height: 8,
+			Mode:   element.CanvasBraille,
+		}),
+		term.Box.Style(s.Hint,
+			kx.Text("Full charts: examples/term/canvas"),
+		),
+	)
+})
+
 type category struct{ ID, Name string }
 
 var startCategory = flag.String("category", "all", "category the gallery starts on")
@@ -1222,6 +1278,11 @@ var entries = []entry{
 		"A modal layer that traps focus. Close it from your own handler, for " +
 			"example on Escape.",
 		DialogDemo,
+	},
+	{
+		"canvas", "display", "Canvas · Sparkline", "term.Canvas",
+		"Plot a series with eight Braille dots per terminal cell.",
+		CanvasDemo,
 	},
 }
 

@@ -27,6 +27,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
 	"github.com/masterkeysrd/kite/internal/term"
+	"github.com/masterkeysrd/kite/internal/term/bitmap"
 	"github.com/masterkeysrd/kite/internal/term/cursor"
 	"github.com/masterkeysrd/kite/internal/term/paint"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
@@ -277,6 +278,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		ScrollbarHitTest: termScrollbarHitTest,
 	}
 	e.pipeline = engine.NewPipeline(e.document, e.renderView, e.focusManager, strategies)
+	e.pipeline.SetPaintWakeup(e.RequestFrame)
 	e.view = e.pipeline.DocumentView()
 	if opts.Profiler {
 		e.StartProfiling()
@@ -1167,10 +1169,10 @@ func (e *Terminal) setLocalWheelCoords(ev *event.WheelEvent, target dom.Node) {
 		return
 	}
 	if bounds, found := v.GetBoundingClientRect(target); found {
-		ev.Local = geom.Point{
+		ev.Local = e.localPoint(target, geom.Point{
 			X: ev.Screen.X - bounds.Origin.X,
 			Y: ev.Screen.Y - bounds.Origin.Y,
-		}
+		})
 	}
 }
 
@@ -1466,11 +1468,24 @@ func (e *Terminal) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 		return
 	}
 	if bounds, found := v.GetBoundingClientRect(target); found {
-		ev.Local = geom.Point{
+		ev.Local = e.localPoint(target, geom.Point{
 			X: ev.Screen.X - bounds.Origin.X,
 			Y: ev.Screen.Y - bounds.Origin.Y,
-		}
+		})
 	}
+}
+
+func (e *Terminal) localPoint(target dom.Node, pt geom.Point) geom.Point {
+	r, ok := e.RenderObject(target).(*render.Replaced)
+	if !ok || r.Fragment() == nil {
+		return pt
+	}
+	if grid, ok := r.Source.Content.(*bitmap.Grid); ok {
+		inset := term.CanvasBounds(r.Fragment(), geom.CellPoint{}).Origin
+		pt.X = (pt.X - float32(inset.X)) * float32(grid.Scale.Width)
+		pt.Y = (pt.Y - float32(inset.Y)) * float32(grid.Scale.Height)
+	}
+	return pt
 }
 
 func (e *Terminal) RenderObject(n dom.Node) render.Object {

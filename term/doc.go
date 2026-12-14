@@ -22,6 +22,8 @@
 // Use element and style to build the interface, event to handle input, and dom
 // to navigate the document. New constructs the engine; TerminalFrom retrieves its host services.
 // The termtest package runs it without a physical TTY.
+// [Canvas] exposes a retained bitmap through a ref to *element.CanvasElement.
+// Draw in kitex.UseLayoutEffect on the owning window loop.
 //
 // CreateRoot mounts a Kitex component tree; CreateRootIn manages an existing
 // element. Box, Input and other typed tags create virtual nodes for that host.

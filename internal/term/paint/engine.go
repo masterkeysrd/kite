@@ -652,6 +652,10 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 			p.drawBorder(borderRect, border, color.Transparent, alpha, mode)
 			p.rootSurface.borders.collapsed = false
 		}
+		if replaced, ok := ro.(*render.Replaced); ok {
+			bounds := port.CanvasBounds(frag, origin)
+			p.paintBitmap(replaced, bounds, alpha, mode)
+		}
 	}
 
 	// 2. Render text clusters for THIS fragment.

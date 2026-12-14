@@ -25,6 +25,9 @@ type THProps = TDProps
 // Box creates a generic container for block, flex, or grid layout.
 var Box = newContainerTag[BoxProps](vdom.Box)
 
+// Canvas displays a retained bitmap.
+var Canvas = newLeafTag[CanvasProps](vdom.Canvas)
+
 // Div is an HTML-style alias for [Box].
 var Div = newContainerTag[BoxProps](vdom.Div)
 

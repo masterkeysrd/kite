@@ -20,6 +20,29 @@ type TBodyProps = ElementProps
 type TFootProps = ElementProps
 type TRProps = ElementProps
 
+// Canvas mounts a retained bitmap and keeps it across unrelated prop changes.
+var Canvas = newTag("canvas", canvasInstantiate, canvasUpdate)
+
+func canvasInstantiate(doc dom.Document, p *CanvasProps) dom.Node {
+	return element.NewCanvas(doc, p.Width, p.Height, p.Mode)
+}
+
+func canvasUpdate(node dom.Node, old, next *CanvasProps) {
+	canvas := node.(*element.CanvasElement)
+	var prev ElementProps
+	if old != nil {
+		prev = old.elementProps()
+	}
+	base := next.elementProps()
+	updateElementBase(canvas, &prev, &base)
+	if old == nil {
+		return
+	}
+	if old.Width != next.Width || old.Height != next.Height || old.Mode != next.Mode {
+		canvas.Resize(next.Width, next.Height, next.Mode)
+	}
+}
+
 func boxInstantiate(doc dom.Document) dom.Node {
 	return element.NewBox(doc)
 }

@@ -181,6 +181,7 @@ var Textarea = TextArea
 
 type TextareaProps = TextAreaProps
 
+func (p *CanvasProps) fields() *vdom.CanvasProps         { return (*vdom.CanvasProps)(p) }
 func (p *ElementProps) fields() *vdom.ElementProps       { return (*vdom.ElementProps)(p) }
 func (p *LabelProps) fields() *vdom.LabelProps           { return (*vdom.LabelProps)(p) }
 func (p *ButtonProps) fields() *vdom.ButtonProps         { return (*vdom.ButtonProps)(p) }
