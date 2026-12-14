@@ -31,6 +31,8 @@ const (
 	EventThemeChange       EventType = "themechange"
 	EventBackdropChange    EventType = "backdropchange"
 	EventVisibilityChange  EventType = "visibilitychange"
+	EventCloseRequest      EventType = "closerequest"
+	EventClose             EventType = "close"
 	EventResize            EventType = "resize"
 	EventWindowFocus       EventType = "windowfocus"
 	EventWindowBlur        EventType = "windowblur"
@@ -354,6 +356,49 @@ func NewVisibilityEvent(visible bool) *VisibilityEvent {
 	return &VisibilityEvent{
 		BaseEvent: BaseEvent{typ: EventVisibilityChange},
 		Visible:   visible,
+	}
+}
+
+// CloseReason says why a window is asked to close.
+type CloseReason uint8
+
+const (
+	// CloseReasonUser is a close the user or the program asked for on this
+	// window: the close button, Alt+F4 or a close call. It is the zero value.
+	CloseReasonUser CloseReason = iota
+	// CloseReasonQuit is a close that is part of an app quit.
+	CloseReasonQuit
+)
+
+// String returns the reason's name.
+func (r CloseReason) String() string {
+	switch r {
+	case CloseReasonUser:
+		return "user"
+	case CloseReasonQuit:
+		return "quit"
+	default:
+		return "unknown"
+	}
+}
+
+// CloseRequestEvent is dispatched on a window's document before the window
+// closes, like the browser's beforeunload. A listener refuses the close with
+// PreventDefault. It does not bubble.
+type CloseRequestEvent struct {
+	BaseEvent
+	// Reason says why the window is asked to close.
+	Reason CloseReason
+}
+
+var _ Event = (*CloseRequestEvent)(nil)
+var _ InternalEvent = (*CloseRequestEvent)(nil)
+
+// NewCloseRequestEvent creates a CloseRequestEvent for reason.
+func NewCloseRequestEvent(reason CloseReason) *CloseRequestEvent {
+	return &CloseRequestEvent{
+		BaseEvent: BaseEvent{typ: EventCloseRequest},
+		Reason:    reason,
 	}
 }
 

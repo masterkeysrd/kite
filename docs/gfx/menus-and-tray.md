@@ -6,16 +6,16 @@ platforms: [GFX]
 
 GFX builds on the port-neutral [`core/menu` and `core/tray`](../platforms/tray.md) contracts to coordinate top-level windows, menu bars, context menus, system tray items, and floating tray panels on a single OS event loop.
 
-## Multi-surface apps (`gfx.NewApp`)
+## Multi-surface apps (`gfx.New`)
 
-Use `gfx.NewApp` when an application needs more than one surface — such as a main window paired with a system tray icon and a floating popover panel, or multiple top-level windows sharing one font registry:
+Use `gfx.New` when an application needs more than one surface — such as a main window paired with a system tray icon and a floating popover panel, or multiple top-level windows sharing one font registry:
 
 ```go
 b, err := skyglow.New(skyglow.Config{})
 if err != nil {
 	log.Fatal(err)
 }
-app, err := gfx.NewApp(b, gfx.AppConfig{})
+app, err := gfx.New(b, gfx.AppConfig{})
 if err != nil {
 	log.Fatal(err)
 }
@@ -59,7 +59,7 @@ Each surface uses a dedicated, zero-value-safe config struct:
 
 | Struct | Entry point | Zero-value defaults |
 | --- | --- | --- |
-| `gfx.AppConfig` | `gfx.NewApp(b, cfg)` | Standard Dock/taskbar app (`Accessory: false`), shared system `FontRegistry`, OS clipboard, automatic renderer. Invalid settings are returned by `NewApp` |
+| `gfx.AppConfig` | `gfx.New(b, cfg)` | Standard Dock/taskbar app (`Accessory: false`), shared system `FontRegistry`, OS clipboard, automatic renderer. Invalid settings are returned by `New` |
 | `gfx.WindowConfig` | `app.AddWindow(cfg)` | Resizable (`FixedSize: false`) 800 × 600 window titled `"Kite"`, visible (`Hidden: false`), `ContextMenu` presentation `PresentAuto` |
 | `gfx.PanelConfig` | `app.AddPanel(cfg)` | 320 × 400 frameless always-on-top panel, starts hidden (`StartVisible: false`), hides on blur (`StayOpenOnBlur: false`) |
 | `gfx.TrayConfig` | `app.AddTray(cfg)` | Native OS tray item opened during `app.Run`; in a browser an in-memory tray (no OS tray) |
@@ -82,7 +82,7 @@ b, err := skyglow.New(skyglow.Config{})
 if err != nil {
 	log.Fatal(err)
 }
-app, err := gfx.NewApp(b, gfx.AppConfig{Accessory: true})
+app, err := gfx.New(b, gfx.AppConfig{Accessory: true})
 if err != nil {
 	log.Fatal(err)
 }
@@ -101,7 +101,8 @@ gfx.CreateRoot(panel.Engine()).Render(StatusPanel())
 err = app.Run(ctx)
 ```
 
-Call `app.Quit()` (for example when the panel's engine stops) to end the app.
+A tray keeps the app alive without windows. Tray click hooks run on the app goroutine.
+Call `app.Quit()` to [request a quit](services.md#app-lifecycle) without blocking.
 
 While the panel is hidden, its engine skips GPU presentation and pauses `RequestAnimationFrame` while continuing to drain scheduled callbacks (`PostMacro` / tray menu clicks). Components can react to open/hide transitions with [`gfx.UseWindowState`](hooks.md#visibility-and-declarative-menu--tray-hooks) (`s.Visible`), and imperative code with `panel.OnStateChange`.
 

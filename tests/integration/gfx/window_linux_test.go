@@ -18,7 +18,7 @@ func runSmoke(ctx context.Context, cfg gfx.WindowConfig, text kitex.Node) error 
 	if err != nil {
 		return err
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		_ = b.Close()
 		return err

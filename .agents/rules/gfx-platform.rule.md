@@ -29,7 +29,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 
 **Configuration**
 - Apps run only through `gfx.App`: the program builds a backend (`skyglow.New`, `web.New`) and
-  calls `NewApp(b backend.Backend, cfg) (*App, error)`, then `AddWindow` / `AddPanel` /
+  calls `New(b backend.Backend, cfg) (*App, error)`, then `AddWindow` / `AddPanel` /
   `AddTray`, `Run`. `gfx` never chooses a backend; there is no `gfx.Run` / `gfx.RunTray`.
   Examples pick one per build with `backend_native.go` (`//go:build !js`, skyglow) and
   `backend_js.go` (web). Headless or caller-supplied targets use `gfx/offscreen`; tests use
@@ -46,7 +46,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - Precedence is explicit config > `KITE_*` env var > auto-detection. An invalid explicit value is
   an error; an invalid env value is a warning and falls back to auto. Each entry point reads
   only its own variables: `skyglow.New` reads `KITE_GFX_DRIVER`, `KITE_VULKAN_VALIDATION`,
-  `KITE_GFX_BACKEND` and `KITE_WAYLAND_DECOR` (`skyglow.Config`); `gfx.NewApp` reads
+  `KITE_GFX_BACKEND` and `KITE_WAYLAND_DECOR` (`skyglow.Config`); `gfx.New` reads
   `KITE_GFX_RASTERIZER` and `KITE_GFX_DEBUG` (`AppConfig`).
 
 **Handles and state**
@@ -87,7 +87,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   conventions) or `backend.Caps` (feature support, via `Window.Capabilities`) instead of
   type-asserting optional interfaces.
 - `internal/gfx/engine` imports the `gfx/backend` contract but never a backend implementation.
-- Test backends passed to `gfx.NewApp` implement the same contract as native backends.
+- Test backends passed to `gfx.New` implement the same contract as native backends.
   `CreateWindow` returns a hidden `backend.Window`. Reads (`ID`, `Size`, `ColorScheme`,
   `Capabilities`) return cached values without a native call; `ID` and `Capabilities` are
   safe from any goroutine, `Size` and `ColorScheme` are app-thread only. Every command (any
@@ -151,8 +151,17 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - `Wake` is safe from any goroutine and coalesces with an atomic pending flag. OS modal loops
   keep `PollEvents` from returning, but the platform keeps posting to the inboxes, so hosts,
   popup windows and the GPU goroutine keep running. There is no modal hook and no timer.
-- Backend-wide events: `RawQuitRequestEvent` (OS asks to quit) and `RawDisplayLostEvent`
-  (display connection gone); the app quits on both by default.
+- `Run(ctx)` owns the main thread once. Keep `OnStart` short. Poll, handle app events,
+  execute one snapshot of actions, then advance the lifecycle. Never dispatch document
+  events on the pump. `TestEveryWindowDrawsWhileMainBlocked` guards window independence.
+- `Quit` never waits. OS quit, `Quit` and last-window policy ask listening windows by
+  message, then `OnQuitRequested`. `QuitAuto` follows `Traits.StayAfterLastWindow`;
+  a tray suppresses automatic quit. A silent window allows at `Traits.QuitDeadline`
+  unless `AppConfig.QuitDeadline` overrides it. Cancellation and display loss skip votes.
+- One app goroutine runs tray clicks, `OnQuitRequested` and `OnStop`. Cancel the startup
+  context and run `OnStop` before closing windows. Poll through `WindowsClosed` before
+  `Backend.Close` joins the renderer (`TestRunClosesWindowsBeforeBackend`). Only the
+  program installs signal handlers, with `signal.NotifyContext`.
 
 **Backends and OS code**
 - The frame format (`Surface`, its draw value types, `TextureID`, `TextureData`, `Cursor`) is public in

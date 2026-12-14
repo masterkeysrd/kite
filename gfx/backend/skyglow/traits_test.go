@@ -16,6 +16,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 			name:    "KDE Plasma",
 			desktop: "KDE",
 			want: backend.Traits{
+				QuitDeadline:   backend.DefaultQuitDeadline,
 				ShortcutOS:     "linux",
 				TitleBarChrome: backend.TitleBarChromeKDE,
 				MenuOverlay:    backend.MenuOverlayKDE,
@@ -26,6 +27,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 			name:    "KDE Plasma colons",
 			desktop: "KDEPlasma",
 			want: backend.Traits{
+				QuitDeadline:   backend.DefaultQuitDeadline,
 				ShortcutOS:     "linux",
 				TitleBarChrome: backend.TitleBarChromeKDE,
 				MenuOverlay:    backend.MenuOverlayKDE,
@@ -36,6 +38,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 			name:    "GNOME",
 			desktop: "ubuntu:GNOME",
 			want: backend.Traits{
+				QuitDeadline:   backend.DefaultQuitDeadline,
 				ShortcutOS:     "linux",
 				TitleBarChrome: backend.TitleBarChromeGNOME,
 				MenuOverlay:    backend.MenuOverlayGNOME,
@@ -46,6 +49,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 			name:    "plain GNOME",
 			desktop: "GNOME",
 			want: backend.Traits{
+				QuitDeadline:   backend.DefaultQuitDeadline,
 				ShortcutOS:     "linux",
 				TitleBarChrome: backend.TitleBarChromeGNOME,
 				MenuOverlay:    backend.MenuOverlayGNOME,
@@ -56,6 +60,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 			name:    "empty desktop falls back to GNOME",
 			desktop: "",
 			want: backend.Traits{
+				QuitDeadline:   backend.DefaultQuitDeadline,
 				ShortcutOS:     "linux",
 				TitleBarChrome: backend.TitleBarChromeGNOME,
 				MenuOverlay:    backend.MenuOverlayGNOME,
@@ -81,6 +86,8 @@ func TestTraitsPerOSConventionSets(t *testing.T) {
 			name: "darwin",
 			got:  traitsForDarwin(),
 			want: backend.Traits{
+				QuitDeadline:          backend.DefaultQuitDeadline,
+				StayAfterLastWindow:   true,
 				ShortcutOS:            "darwin",
 				TitleBarChrome:        backend.TitleBarChromeMacOS,
 				MenuOverlay:           backend.MenuOverlayMacOS,
@@ -95,6 +102,7 @@ func TestTraitsPerOSConventionSets(t *testing.T) {
 			name: "windows",
 			got:  traitsForWindows(),
 			want: backend.Traits{
+				QuitDeadline:              backend.DefaultQuitDeadline,
 				ShortcutOS:                "windows",
 				TitleBarChrome:            backend.TitleBarChromeWindows,
 				MenuOverlay:               backend.MenuOverlayWindows,

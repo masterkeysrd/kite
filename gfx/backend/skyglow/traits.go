@@ -10,6 +10,8 @@ import (
 // icon masks that bake their translucent ink alpha.
 func traitsForDarwin() backend.Traits {
 	return backend.Traits{
+		QuitDeadline:          backend.DefaultQuitDeadline,
+		StayAfterLastWindow:   true,
 		ShortcutOS:            "darwin",
 		TitleBarChrome:        backend.TitleBarChromeMacOS,
 		MenuOverlay:           backend.MenuOverlayMacOS,
@@ -26,6 +28,7 @@ func traitsForDarwin() backend.Traits {
 // popup drop shadows on transparent surfaces.
 func traitsForWindows() backend.Traits {
 	return backend.Traits{
+		QuitDeadline:              backend.DefaultQuitDeadline,
 		ShortcutOS:                "windows",
 		TitleBarChrome:            backend.TitleBarChromeWindows,
 		MenuOverlay:               backend.MenuOverlayWindows,
@@ -40,6 +43,7 @@ func traitsForWindows() backend.Traits {
 // conventions; every other session falls back to GNOME Adwaita.
 func traitsForLinuxDesktop(desktop string) backend.Traits {
 	tr := backend.Traits{
+		QuitDeadline:   backend.DefaultQuitDeadline,
 		ShortcutOS:     "linux",
 		TitleBarChrome: backend.TitleBarChromeGNOME,
 		MenuOverlay:    backend.MenuOverlayGNOME,

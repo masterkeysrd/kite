@@ -41,6 +41,38 @@ func TestKeyEvent_MatchString(t *testing.T) {
 	}
 }
 
+func TestNewCloseRequestEvent(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		reason event.CloseReason
+		name   string
+	}{
+		{event.CloseReasonUser, "user"},
+		{event.CloseReasonQuit, "quit"},
+		{event.CloseReason(9), "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev := event.NewCloseRequestEvent(tc.reason)
+			if ev.Type() != event.EventCloseRequest {
+				t.Errorf("Type() = %q, want %q", ev.Type(), event.EventCloseRequest)
+			}
+			if ev.Reason != tc.reason || ev.Reason.String() != tc.name {
+				t.Errorf("Reason = %v (%q), want %v (%q)", ev.Reason, ev.Reason, tc.reason, tc.name)
+			}
+			if ev.Bubbles() || ev.DefaultPrevented() {
+				t.Errorf("Bubbles() = %v, DefaultPrevented() = %v, want false, false",
+					ev.Bubbles(), ev.DefaultPrevented())
+			}
+			ev.PreventDefault()
+			if !ev.DefaultPrevented() {
+				t.Error("PreventDefault did not refuse the close request")
+			}
+		})
+	}
+}
+
 func TestNewVisibilityEvent(t *testing.T) {
 	t.Parallel()
 

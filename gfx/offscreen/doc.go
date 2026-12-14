@@ -5,7 +5,7 @@
 //
 // It is the production counterpart of the [gfxtest] harness, which builds on
 // it. Run drives the shared document loop. Applications that open native
-// windows use [gfx.NewApp].
+// windows use [gfx.New].
 //
 //	eng := offscreen.New(offscreen.Config{Width: 640, Height: 480, ScaleFactor: 2})
 //	defer eng.Close()

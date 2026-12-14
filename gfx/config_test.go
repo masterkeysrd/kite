@@ -328,8 +328,8 @@ func TestCaptureAppEnvironment(t *testing.T) {
 	}
 }
 
-func TestNewAppResolvedConfigRecordsSources(t *testing.T) {
-	app, err := NewApp(newRunFakeApp(), AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerGo}})
+func TestNewResolvedConfigRecordsSources(t *testing.T) {
+	app, err := New(newRunFakeApp(), AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerGo}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,15 +340,15 @@ func TestNewAppResolvedConfigRecordsSources(t *testing.T) {
 	}
 }
 
-func TestNewAppInvalidExplicitSettingFailsImmediately(t *testing.T) {
-	app, err := NewApp(
+func TestNewInvalidExplicitSettingFailsImmediately(t *testing.T) {
+	app, err := New(
 		newRunFakeApp(), AppConfig{Renderer: RendererConfig{Rasterizer: Rasterizer(99)}},
 	)
 	if err == nil || !strings.Contains(err.Error(), "Renderer.Rasterizer") {
-		t.Fatalf("NewApp error = %v, want Renderer.Rasterizer validation failure", err)
+		t.Fatalf("New error = %v, want Renderer.Rasterizer validation failure", err)
 	}
 	if app != nil {
-		t.Error("NewApp must not return an app alongside an error")
+		t.Error("New must not return an app alongside an error")
 	}
 }
 

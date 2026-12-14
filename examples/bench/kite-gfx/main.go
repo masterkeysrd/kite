@@ -6,7 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -44,6 +46,9 @@ func benchmarkScene(f frames.Flags, submitted func(time.Time)) kitex.Node {
 }
 
 func run(args []string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	f, err := frames.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
@@ -78,13 +83,14 @@ func run(args []string) error {
 	if err != nil {
 		return errors.Join(err, rec.Close())
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		_ = b.Close()
 		return errors.Join(err, rec.Close())
 	}
 	gfx.CreateRoot(app.AddWindow(cfg).Engine()).Render(root)
-	err = app.Run(context.Background())
+
+	err = app.Run(ctx)
 	if timer != nil {
 		timer.Stop()
 	}

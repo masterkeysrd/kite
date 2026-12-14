@@ -1,10 +1,10 @@
 // Package web is the Kite GFX backend for browsers (js/wasm). It draws into
 // canvas elements with WebGL2 and receives input from DOM events.
 //
-// [New] returns a backend to hand to gfx.NewApp:
+// [New] returns a backend to hand to gfx.New:
 //
 //	b, err := web.New(web.Config{Canvas: "app"})
-//	app, err := gfx.NewApp(b, gfx.AppConfig{})
+//	app, err := gfx.New(b, gfx.AppConfig{})
 //
 // The first window draws into the canvas named by [Config.Canvas]; further
 // windows get canvases the backend creates. A browser has no system tray, so

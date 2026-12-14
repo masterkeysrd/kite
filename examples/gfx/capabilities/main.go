@@ -5,7 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
+	"os/signal"
 	"runtime"
+	"syscall"
 
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
@@ -325,6 +328,9 @@ var prefChoices = []choice[gfx.Preference]{
 }
 
 func runTrayOnly(store *capabilitiesStore) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	var eng *gfx.Engine
 	actions := hostActions{
 		HidePanel: func() {
@@ -356,7 +362,7 @@ func runTrayOnly(store *capabilitiesStore) error {
 	if err != nil {
 		return err
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{Accessory: true})
+	app, err := gfx.New(b, gfx.AppConfig{Accessory: true})
 	if err != nil {
 		_ = b.Close()
 		return err
@@ -373,7 +379,8 @@ func runTrayOnly(store *capabilitiesStore) error {
 		<-eng.Stopping()
 		app.Quit()
 	}()
-	return app.Run(context.Background())
+
+	return app.Run(ctx)
 }
 
 func runMultiSurface(
@@ -384,7 +391,7 @@ func runMultiSurface(
 	if err != nil {
 		return err
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		_ = b.Close()
 		return err
@@ -538,7 +545,9 @@ func runMultiSurface(
 		TrayOnly: false,
 	}))
 
-	return app.Run(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return app.Run(ctx)
 }
 
 func main() {

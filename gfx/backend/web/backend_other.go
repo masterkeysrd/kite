@@ -17,7 +17,9 @@ var _ backend.Backend = (*Backend)(nil)
 func New(Config) (*Backend, error) { return nil, ErrUnsupportedPlatform }
 
 // Traits returns the browser conventions.
-func (*Backend) Traits() backend.Traits { return backend.Traits{ShortcutOS: "js"} }
+func (*Backend) Traits() backend.Traits {
+	return backend.Traits{ShortcutOS: "js", QuitDeadline: backend.DefaultQuitDeadline}
+}
 
 // Start reports [ErrUnsupportedPlatform].
 func (*Backend) Start(backend.StartOptions) error { return ErrUnsupportedPlatform }

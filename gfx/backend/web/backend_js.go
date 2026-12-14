@@ -34,7 +34,9 @@ func New(cfg Config) (*Backend, error) { return &Backend{cfg: cfg}, nil }
 
 // Traits returns the browser conventions: Ctrl-style shortcuts and the
 // generic fallback visuals.
-func (*Backend) Traits() backend.Traits { return backend.Traits{ShortcutOS: "js"} }
+func (*Backend) Traits() backend.Traits {
+	return backend.Traits{ShortcutOS: "js", QuitDeadline: backend.DefaultQuitDeadline}
+}
 
 func (b *Backend) started() (*webplat.System, *present.Renderer) {
 	b.mu.Lock()

@@ -2,7 +2,11 @@ package event
 
 import (
 	"sync/atomic"
+
+	"github.com/masterkeysrd/kite/internal/event/interest"
 )
+
+type closeInterest = interest.State
 
 // registration holds a single listener registration on an EventTarget.
 type registration struct {
@@ -44,6 +48,13 @@ func nextRegID() uint64 { return regIDGen.Add(1) }
 // single main-loop goroutine.
 type Target struct {
 	listeners map[EventType][]*registration
+	closeInterest
+}
+
+func (t *Target) publishInterest(typ EventType) {
+	if typ == EventCloseRequest {
+		interest.Publish(&t.closeInterest, len(t.listeners[typ]))
+	}
 }
 
 func NewTarget() *Target { return &Target{} }
@@ -71,6 +82,7 @@ func (t *Target) AddEventListener(typ EventType, fn Listener, opts ...Option) Su
 		t.listeners = make(map[EventType][]*registration)
 	}
 	t.listeners[typ] = append(t.listeners[typ], reg)
+	t.publishInterest(typ)
 	return &subscription{reg: reg, target: t}
 }
 
@@ -83,6 +95,7 @@ func (t *Target) RemoveRegistration(id uint64) {
 				copy(regs[i:], regs[i+1:])
 				regs[len(regs)-1] = nil
 				t.listeners[typ] = regs[:len(regs)-1]
+				t.publishInterest(typ)
 				return
 			}
 		}
@@ -136,6 +149,9 @@ func (t *Target) DispatchTo(e Event) {
 		t.listeners[typ][i] = nil
 	}
 	t.listeners[typ] = surviving
+	if len(surviving) == 0 {
+		t.publishInterest(typ)
+	}
 }
 
 // DispatchToTarget invokes capture-registered listeners followed by
@@ -192,6 +208,9 @@ func (t *Target) DispatchToTarget(e Event) {
 		t.listeners[typ][i] = nil
 	}
 	t.listeners[typ] = surviving
+	if len(surviving) == 0 {
+		t.publishInterest(typ)
+	}
 }
 
 func (t *Target) invoke(reg *registration, e Event) {

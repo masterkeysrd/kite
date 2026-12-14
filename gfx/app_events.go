@@ -40,32 +40,20 @@ func (a *App) loop(p eventPoller) {
 		a.poller = nil
 		a.pAppMu.Unlock()
 	}()
+	a.callbacks.start()
 	var evs []backend.RawEvent
-	stopping := false
 	for {
-		if a.quit.Load() && !stopping {
-			stopping = true
-			for _, w := range a.hosts {
-				w.eng.Close()
-			}
-		}
-		if stopping && a.active.Load() == 0 {
-			a.runScheduled()
-			if a.active.Load() == 0 && p.WindowsClosed() {
-				return
-			}
-		}
 		a.polling.Store(true)
-		until := a.deadline()
-		if stopping && !a.hasScheduled() {
-			until = time.Now().Add(idleWait)
-		}
-		evs = p.PollEvents(until, evs[:0])
+		evs = p.PollEvents(a.deadline(), evs[:0])
 		a.polling.Store(false)
 		a.handleAppEvents(evs)
 		clear(evs)
-		a.runAfterPoll()
 		a.runScheduled()
+		a.advance()
+		if a.life.phase == closingWindows && a.active.Load() == 0 &&
+			!a.hasScheduled() && p.WindowsClosed() {
+			return
+		}
 	}
 }
 
@@ -78,22 +66,17 @@ func (a *App) afterNextPoll(fn func()) {
 	a.schedMu.Unlock()
 }
 
-func (a *App) runAfterPoll() {
-	a.schedMu.Lock()
-	batch := a.afterPoll
-	a.afterPoll = nil
-	a.schedMu.Unlock()
-	for _, fn := range batch {
-		fn()
-	}
-}
-
 // deadline is when PollEvents should return if nothing else wakes it: now when
 // scheduled work is pending, and a long idle wait otherwise. Frames are not
 // the loop's business: each window's host loop paces its own.
 func (a *App) deadline() time.Time {
-	if a.quit.Load() || a.hasScheduled() {
+	l := &a.life
+	if a.quit.Load() || a.hasScheduled() ||
+		l.phase < stopping && (l.forced || l.ctx != nil && l.ctx.Err() != nil) {
 		return time.Time{}
+	}
+	if l.vote != nil {
+		return l.vote.until
 	}
 	return time.Now().Add(idleWait)
 }
@@ -104,8 +87,11 @@ func (a *App) handleAppEvents(evs []backend.RawEvent) {
 		switch r := ev.(type) {
 		case *backend.RawTraySupportEvent:
 			a.traySupported.Store(r.Supported)
-		case *backend.RawQuitRequestEvent, *backend.RawDisplayLostEvent:
-			a.Quit()
+		case *backend.RawDisplayLostEvent:
+			a.life.forced = true
+			a.quit.Store(true)
+		case *backend.RawQuitRequestEvent:
+			a.quit.Store(true)
 		}
 	}
 }
@@ -129,19 +115,17 @@ func (a *App) hasScheduled() bool {
 	return len(a.scheduled) > 0 || len(a.afterPoll) > 0
 }
 
-// runScheduled runs the queued actions, including those they queue.
+// runScheduled snapshots both queues before any action can add more work.
 func (a *App) runScheduled() {
-	for {
-		a.schedMu.Lock()
-		batch := a.scheduled
-		a.scheduled = nil
-		a.schedMu.Unlock()
-		if len(batch) == 0 {
-			return
-		}
-		for _, fn := range batch {
-			fn()
-		}
+	a.schedMu.Lock()
+	after, batch := a.afterPoll, a.scheduled
+	a.afterPoll, a.scheduled = nil, nil
+	a.schedMu.Unlock()
+	for _, fn := range after {
+		fn()
+	}
+	for _, fn := range batch {
+		fn()
 	}
 }
 
@@ -172,8 +156,11 @@ func (a *App) windowClosed(id backend.WindowID) {
 	delete(a.openWins, id)
 	last := tracked && len(a.openWins) == 0 && a.trayCount == 0
 	a.evMu.Unlock()
+	if a.life.vote != nil {
+		delete(a.life.vote.waiting, id)
+	}
 	if last {
-		a.schedule(a.Quit)
+		a.life.lastClosed = true
 	}
 }
 
@@ -186,6 +173,7 @@ type windowEvents struct {
 	eng     *Engine
 	win     backend.Window
 	id      backend.WindowID
+	listens func() bool
 	onClose func() bool
 	main    mainRunner
 
@@ -250,6 +238,7 @@ func (d *windowEvents) closeWindow() {
 }
 
 func (d *windowEvents) stopped() {
+	host.NotifyClose(d.eng)
 	d.app.detachEngine(d.eng)
 	d.s.menus().CleanupThen(func() {
 		d.main(func() {

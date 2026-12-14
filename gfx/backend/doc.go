@@ -13,9 +13,10 @@
 // Each window posts frame snapshots and show/hide transitions separately.
 // Complete occlusion is an independent, optional signal.
 //
-// Three kinds of goroutine take part, like the threads of a browser:
+// Four kinds of goroutine take part:
 //
-//   - The main thread is the app loop. It calls [Backend.PollEvents], which
+//   - The app loop runs tray clicks, the final quit vote and stop hooks.
+//   - The main thread calls [Backend.PollEvents], which
 //     waits for the OS and returns only app events ([RawQuitRequestEvent],
 //     [RawDisplayLostEvent], [RawTraySupportEvent]). It creates hidden windows
 //     and handles native commands. Except for BeginFrame and EndFrame, every

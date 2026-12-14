@@ -166,7 +166,7 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 		}
 	}
 	if onClick != nil {
-		onClick(ev)
+		th.app.callbacks.post(func() { onClick(ev) })
 	}
 }
 

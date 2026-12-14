@@ -21,6 +21,9 @@ package main
 import (
 	"context"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
@@ -29,7 +32,8 @@ import (
 
 var counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	count, setCount := kitex.UseState(0)
-	return gfx.Button(gfx.ButtonProps{
+	
+    return gfx.Button(gfx.ButtonProps{
 		OnPress: func() {
 			setCount.Update(func(n int) int { return n + 1 })
 		},
@@ -37,27 +41,38 @@ var counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 })
 
 func main() {
-	b, err := skyglow.New(skyglow.Config{})
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	
+    b, err := skyglow.New(skyglow.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	
+    app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		log.Fatal(err)
 	}
-	w := app.AddWindow(gfx.WindowConfig{Title: "Counter", Width: 320, Height: 160})
-	gfx.CreateRoot(w.Engine()).Render(counter())
-	if err := app.Run(context.Background()); err != nil {
+	
+    w := app.AddWindow(gfx.WindowConfig{
+        Title: "Counter",
+        Width: 320,
+        Height: 160,
+    })
+	
+    gfx.CreateRoot(w.Engine()).Render(counter())
+	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }
 ```
 
-Run `go mod tidy`, then `go run .`. Click the button to increment the count. Kitex re-renders the component when the state changes. Close the window to exit.
+Run `go mod tidy`, then `go run .`. Click the button to increment the count. Kitex re-renders the component when the state changes. Closing the last window requests a quit on Windows and Linux. On macOS use Cmd+Q.
+Ctrl+C cancels the context on all three platforms.
 
 ## Native, browser, and headless
 
-You choose where the app runs by building a backend and passing it to `gfx.NewApp`: `skyglow` for native windows, `web` for a browser canvas. A program that targets both keeps one `newBackend` function per build, in a `backend_native.go` file (`//go:build !js`, calling `skyglow.New`) and a `backend_js.go` file (calling `web.New`). Every desktop backend builds with `CGO_ENABLED=0` and runs from `main` on the main OS thread:
+You choose where the app runs by building a backend and passing it to `gfx.New`: `skyglow` for native windows, `web` for a browser canvas. A program that targets both keeps one `newBackend` function per build, in a `backend_native.go` file (`//go:build !js`, calling `skyglow.New`) and a `backend_js.go` file (calling `web.New`). Every desktop backend builds with `CGO_ENABLED=0` and runs from `main` on the main OS thread:
 
 | Target | Window & GPU | Notes |
 | --- | --- | --- |

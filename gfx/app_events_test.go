@@ -47,6 +47,32 @@ func TestHandleAppEventsQuits(t *testing.T) {
 	}
 }
 
+func TestQuitSkipsUninterestedWindow(t *testing.T) {
+	for _, name := range []string{"empty", "cancelled", "once fired"} {
+		t.Run(name, func(t *testing.T) {
+			eng := host.New(host.Options{Width: 20, Height: 20})
+			t.Cleanup(eng.Close)
+			w := &windowEvents{eng: eng, listens: host.CloseInterest(eng)}
+			a := &App{cfg: AppConfig{QuitDeadline: time.Hour}, hosts: []*windowEvents{w}}
+			a.OnQuitRequested(func() QuitAction { return QuitAllow })
+			doc := eng.Document()
+			fn := func(event.Event) {}
+			switch name {
+			case "cancelled":
+				doc.AddEventListener(event.EventCloseRequest, fn).Cancel()
+			case "once fired":
+				doc.AddEventListener(event.EventCloseRequest, fn, event.Once())
+				host.RequestQuit(eng)
+			}
+			a.Quit()
+			a.advance()
+			if a.life.phase != askingApp || a.life.vote != nil {
+				t.Errorf("quit did not reach the app vote in one turn: phase %d", a.life.phase)
+			}
+		})
+	}
+}
+
 func TestWindowEventsFrameSnapshot(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -357,7 +383,7 @@ func TestAppQuitsItself(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := newRunFakeApp()
-			app, err := NewApp(fake, AppConfig{})
+			app, err := New(fake, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -405,7 +431,7 @@ func TestRunEndsOnQuitAndOnContextCancel(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := newRunFakeApp()
-			app, err := NewApp(fake, AppConfig{})
+			app, err := New(fake, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
 			}

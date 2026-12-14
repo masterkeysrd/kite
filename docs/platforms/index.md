@@ -59,7 +59,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 
 | | Terminal | GFX |
 | --- | --- | --- |
-| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | a backend (`skyglow.New`, `web.New`) passed to `gfx.NewApp` |
+| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | a backend (`skyglow.New`, `web.New`) passed to `gfx.New` |
 | Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../term/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Elements](../gfx/elements.md)) |
 | Style package | `term/style` ([Styling](../term/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
 | `BackgroundClip` | Whole cells | Pixel bounds with inner corner radii |
@@ -155,7 +155,7 @@ A presentation setting such as `WindowConfig.ContextMenu` asks for the OS (`Pres
 
 ### GFX environment variables
 
-Each entry point reads only its own variables. `skyglow.New` captures the process environment once and resolves the backend variables against `skyglow.Config`; `gfx.NewApp` resolves the app variables against `gfx.AppConfig`. The precedence is **explicit field > environment variable > auto-detect**: a program that sets a specific value cannot be overridden by the user, and a field left at `Auto` may be. An invalid environment value produces a warning and falls back to auto; an invalid explicit field is an error from `skyglow.New` or `gfx.NewApp`. Set `KITE_GFX_DEBUG=1` (or `Diagnostics.Debug: gfx.ToggleOn`) to print the resolved app config, with the source of every value (`option`, `env` or `auto`), and its warnings to stderr. `App.ResolvedConfig()` returns the same data, and `skyglow.Backend.Warnings()` lists the backend's warnings. The browser backend (`gfx/backend/web`) reads no environment variables.
+Each entry point reads only its own variables. `skyglow.New` captures the process environment once and resolves the backend variables against `skyglow.Config`; `gfx.New` resolves the app variables against `gfx.AppConfig`. The precedence is **explicit field > environment variable > auto-detect**: a program that sets a specific value cannot be overridden by the user, and a field left at `Auto` may be. An invalid environment value produces a warning and falls back to auto; an invalid explicit field is an error from `skyglow.New` or `gfx.New`. Set `KITE_GFX_DEBUG=1` (or `Diagnostics.Debug: gfx.ToggleOn`) to print the resolved app config, with the source of every value (`option`, `env` or `auto`), and its warnings to stderr. `App.ResolvedConfig()` returns the same data, and `skyglow.Backend.Warnings()` lists the backend's warnings. The browser backend (`gfx/backend/web`) reads no environment variables.
 
 These variables are a diagnostic interface, not stable public API. They choose which backend, driver or diagnostic runs, never how an app looks or behaves.
 
@@ -165,8 +165,8 @@ These variables are a diagnostic interface, not stable public API. They choose w
 | `KITE_GFX_DRIVER` | `skyglow.New` | `skyglow.Config.Driver` | `metal`, `vulkan` (macOS); `vulkan` (Linux); `d3d11` (Windows) |
 | `KITE_WAYLAND_DECOR` | `skyglow.New` | `skyglow.Config.WaylandDecoration` | `ssd`, `libdecor`, `builtin`, `none` (Wayland only) |
 | `KITE_VULKAN_VALIDATION` | `skyglow.New` | `skyglow.Config.GPUValidation` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
-| `KITE_GFX_RASTERIZER` | `gfx.NewApp` | `AppConfig.Renderer.Rasterizer` | `native`, `go` |
-| `KITE_GFX_DEBUG` | `gfx.NewApp` | `AppConfig.Diagnostics.Debug` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
+| `KITE_GFX_RASTERIZER` | `gfx.New` | `AppConfig.Renderer.Rasterizer` | `native`, `go` |
+| `KITE_GFX_DEBUG` | `gfx.New` | `AppConfig.Diagnostics.Debug` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
 
 `DISPLAY`, `WAYLAND_DISPLAY`, `GTK_THEME`, `GDK_SCALE`, `QT_SCALE_FACTOR`, `LIBDECOR_PLUGIN_DIR` and `XDG_CURRENT_DESKTOP` are OS detection inputs captured by `skyglow.New` into the same snapshot and passed to the platform code; they are not configuration.
 
@@ -180,11 +180,12 @@ Live setters (backdrop, opacity, color-scheme preference, titlebar style, title,
 
 ### GFX event loop
 
-GFX runs on three kinds of goroutine, like the threads of a browser:
+GFX separates the OS pump from application callbacks and window work:
 
 | Goroutine | Count | Job |
 | --- | --- | --- |
-| Main thread (app loop) | 1 | `PollEvents` pumps the OS; app events; native window calls scheduled by other goroutines (cursor, title, show/hide, close, trays, popup menus) |
+| Main thread | 1 | `OnStart`, then poll, app events, one action snapshot and lifecycle |
+| App loop | 1 | Tray clicks, `OnQuitRequested` and `OnStop`, with microtask checkpoints |
 | Host (window loop) | 1 per window | drains the window's inbox, dispatches input, runs Kitex/DOM work, style, layout and paint into a `DisplayList` (`BeginFrame`/`EndFrame`), paces frames |
 | GPU | 1 per backend | open and resize surfaces, upload textures, draw and submit in FIFO order |
 
@@ -193,6 +194,11 @@ GFX runs on three kinds of goroutine, like the threads of a browser:
 in call order per window on the thread that calls `Backend.PollEvents`. The app polls until
 `Backend.WindowsClosed()` confirms native teardown. `Window.Size` supplies the initial
 viewport; the host uses its own resize state for subsequent frames.
+
+`Traits.StayAfterLastWindow` keeps macOS apps alive without windows. Linux, Windows and web
+request a quit at the last window. A tray suppresses that policy. OS requests can be refused;
+display loss and context cancellation cannot. `Traits.QuitDeadline` defaults to five seconds
+for window votes. See [App lifecycle](../gfx/services.md#app-lifecycle).
 
 A display source paces each window. `RawBeginFrameEvent` permits one frame; ticks pause
 while the host holds the token. A `Repaint` hint makes a clean document due. The first list
@@ -273,17 +279,25 @@ var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 })
 
 func main() {
-	b, err := skyglow.New(skyglow.Config{})
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	
+    b, err := skyglow.New(skyglow.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	
+    app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		log.Fatal(err)
 	}
-	w := app.AddWindow(gfx.WindowConfig{Title: "Counter"})
-	gfx.CreateRoot(w.Engine()).Render(Counter())
-	if err := app.Run(context.Background()); err != nil {
+	
+    w := app.AddWindow(gfx.WindowConfig{
+        Title: "Counter",
+    })
+	
+    gfx.CreateRoot(w.Engine()).Render(Counter())
+	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }

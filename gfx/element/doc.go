@@ -10,7 +10,7 @@
 //		reset := element.Button("Reset").OnClick(func(*event.MouseEvent) {
 //			field.SetValue("")
 //		})
-//		app, err := gfx.NewApp(b, gfx.AppConfig{})
+//		app, err := gfx.New(b, gfx.AppConfig{})
 //		if err != nil {
 //			return err
 //		}

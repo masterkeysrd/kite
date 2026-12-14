@@ -4,10 +4,10 @@
 // Direct3D 11 on Windows).
 //
 //	b, err := skyglow.New(skyglow.Config{})
-//	app, err := gfx.NewApp(b, gfx.AppConfig{})
+//	app, err := gfx.New(b, gfx.AppConfig{})
 //
 // The app owns the main thread and polls the backend: [Backend.PollEvents]
-// waits for the OS and returns every window's events, and [Backend.Wake] ends
+// waits for the OS and returns app events only, and [Backend.Wake] ends
 // a wait from any goroutine. Every other method is called on the thread that
 // polls. Config holds what only the backend decides: the GPU driver and its
 // validation layers, the Linux display server and the Wayland decorations.

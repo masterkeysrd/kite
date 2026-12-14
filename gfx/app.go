@@ -25,7 +25,7 @@ import (
 
 // App coordinates multiple native windows, floating tray panels, and system
 // tray items on one shared OS event loop. It is the only way to run a GFX
-// application; build one with [NewApp] and a backend.
+// application; build one with [New] and a backend.
 type App struct {
 	cfg      AppConfig
 	be       backend.Backend
@@ -38,11 +38,13 @@ type App struct {
 	panels   []*PanelHandle
 	trays    []*TrayHandle
 
-	running atomic.Bool
-	quit    atomic.Bool
-	pAppMu  sync.Mutex
-	poller  eventPoller
-	runErr  error
+	life      lifecycle
+	callbacks appLoop
+	running   atomic.Bool
+	quit      atomic.Bool
+	pAppMu    sync.Mutex
+	poller    eventPoller
+	runErr    error
 
 	evMu          sync.Mutex
 	openWins      map[backend.WindowID]struct{}
@@ -111,6 +113,10 @@ func (a *App) openPopupWindow(req popupmenu.OpenRequest) {
 	}
 	a.startHost(eng)
 	a.schedule(func() {
+		if a.life.phase >= stopping || a.life.forced || a.life.ctx.Err() != nil {
+			req.Ready(nil, errors.New("gfx: app stopping"))
+			return
+		}
 		opts := req.Options
 		if req.ParentWindow != nil {
 			if opts.Parent = req.ParentWindow(); opts.Parent == nil {
@@ -149,14 +155,20 @@ func (a *App) ResolvedConfig() ResolvedConfig {
 	return r
 }
 
-// NewApp constructs a multi-surface application that runs on b, such as a
+// New constructs a multi-surface application that runs on b, such as a
 // skyglow or web backend. It resolves cfg against the KITE_GFX_RASTERIZER and
 // KITE_GFX_DEBUG environment variables and returns an error for an invalid
 // explicit setting before any window exists. Nothing opens until [App.Run],
 // which starts b and closes it when the app ends.
-func NewApp(b backend.Backend, cfg AppConfig) (*App, error) {
+func New(b backend.Backend, cfg AppConfig) (*App, error) {
 	if b == nil {
-		return nil, errors.New("gfx: NewApp needs a backend")
+		return nil, errors.New("gfx: New needs a backend")
+	}
+	if cfg.QuitPolicy > QuitExplicitly {
+		return nil, errors.New("gfx: invalid QuitPolicy")
+	}
+	if cfg.QuitDeadline < 0 {
+		return nil, errors.New("gfx: negative QuitDeadline")
 	}
 	resolved, err := resolveAppConfig(cfg, captureAppEnvironment())
 	if err != nil {
@@ -300,63 +312,57 @@ func (a *App) setErr(err error) {
 	a.mu.Unlock()
 }
 
-// Run opens the platform application loop, materializes all registered windows,
-// panels, and trays, binds GPU drivers, and runs until ctx is cancelled or
-// [App.Quit] is called.
+// Run starts the backend and registered surfaces on the main OS thread.
+// It returns after shutdown, including any error from OnStart. Context
+// cancellation and display loss cannot be refused. Run may be called once.
 func (a *App) Run(ctx context.Context) error {
-	if ctx.Err() != nil {
-		return nil
-	}
 	if !a.running.CompareAndSwap(false, true) {
 		return errors.New("gfx: app is already running or has run")
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	var cleanupAll func()
-	var closeOnce sync.Once
-	var closeErr error
-	closeBackend := func() error {
-		closeOnce.Do(func() {
-			if cleanupAll != nil {
-				cleanupAll()
-			}
-			closeErr = a.be.Close()
-		})
-		return closeErr
-	}
-	pApp := a.be
-	if err := pApp.Start(backend.StartOptions{Accessory: a.cfg.Accessory}); err != nil {
-		_ = closeBackend()
+	if err := a.be.Start(backend.StartOptions{Accessory: a.cfg.Accessory}); err != nil {
+		_ = a.be.Close()
 		return err
 	}
-
-	defer func() { _ = closeBackend() }()
-
-	a.mu.Lock()
-	trays := append([]*TrayHandle(nil), a.trays...)
-	windows := append([]*WindowHandle(nil), a.windows...)
-	panels := append([]*PanelHandle(nil), a.panels...)
-	a.mu.Unlock()
-
+	a.life.ctx, a.life.cancel = context.WithCancel(ctx)
+	defer a.life.cancel()
+	stop := context.AfterFunc(ctx, a.wake)
+	defer stop()
 	var openedTrays []tray.Tray
-	cleanupAll = func() {
-		for _, h := range windows {
-			h.eng.Close()
-		}
-		for _, p := range panels {
-			p.eng.Close()
-		}
-		a.runScheduled()
-		if !pApp.WindowsClosed() {
-			a.Quit()
-			a.loop(pApp)
-		}
-		for _, t := range openedTrays {
-			_ = t.Close()
-		}
+	err := a.openRegistered(&openedTrays)
+	for _, w := range a.hosts {
+		a.startHost(w.eng)
 	}
+	if err == nil && a.life.start != nil {
+		err = a.life.start(a.life.ctx)
+	}
+	if err != nil {
+		a.setErr(err)
+		a.life.forced = true
+	}
+	a.loop(a.be)
+	for _, t := range openedTrays {
+		_ = t.Close()
+	}
+	err = a.be.Close()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return errors.Join(err, a.runErr)
+}
+
+func (a *App) openRegistered(openedTrays *[]tray.Tray) error {
+	pApp := a.be
+	a.mu.Lock()
+	trays := slices.Clone(a.trays)
+	windows := slices.Clone(a.windows)
+	panels := slices.Clone(a.panels)
+	a.mu.Unlock()
 	a.evMu.Lock()
 	a.trayCount = len(trays)
 	a.evMu.Unlock()
@@ -364,7 +370,7 @@ func (a *App) Run(ctx context.Context) error {
 		if err := th.open(pApp); err != nil {
 			return err
 		}
-		openedTrays = append(openedTrays, th.Tray())
+		*openedTrays = append(*openedTrays, th.Tray())
 	}
 
 	for _, wh := range windows {
@@ -409,18 +415,7 @@ func (a *App) Run(ctx context.Context) error {
 		}
 	}
 
-	for _, w := range a.hosts {
-		a.startHost(w.eng)
-	}
-	stop := context.AfterFunc(ctx, a.Quit)
-	defer stop()
-
-	a.loop(pApp)
-	err := closeBackend()
-	a.mu.Lock()
-	combined := errors.Join(err, a.runErr)
-	a.mu.Unlock()
-	return combined
+	return nil
 }
 
 func (a *App) openSurfaceWindow(
@@ -448,6 +443,7 @@ func (a *App) openSurfaceWindow(
 		return nil, err
 	}
 	events.win, events.id = win, win.ID()
+	events.listens = host.CloseInterest(eng)
 	events.ime, _ = win.(backend.IMECaretSetter)
 	a.trackWindow(events.id)
 	s.setWindow(win)
@@ -483,7 +479,7 @@ func (a *App) startHost(eng *Engine) {
 			a.active.Add(-1)
 			if err != nil {
 				a.setErr(err)
-				a.Quit()
+				a.life.forced = true
 			}
 		})
 	})

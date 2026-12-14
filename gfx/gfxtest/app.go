@@ -11,7 +11,7 @@ import (
 // [gfx.App.Run]. It fails the test if cfg is invalid.
 func NewApp(tb testing.TB, cfg gfx.AppConfig, p *FakePlatform) *gfx.App {
 	tb.Helper()
-	app, err := gfx.NewApp(p.app, cfg)
+	app, err := gfx.New(p.app, cfg)
 	if err != nil {
 		tb.Fatalf("gfxtest.NewApp: %v", err)
 	}

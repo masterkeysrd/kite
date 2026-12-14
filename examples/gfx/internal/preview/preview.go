@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -48,11 +50,14 @@ func Run(name string, width, height float32, component kitex.Node) {
 }
 
 func runWindow(cfg gfx.WindowConfig, component kitex.Node) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	b, err := newBackend()
 	if err != nil {
 		return err
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		_ = b.Close()
 		return err
@@ -63,7 +68,8 @@ func runWindow(cfg gfx.WindowConfig, component kitex.Node) error {
 		rootNode = wrapWithRibbon(component, addr)
 	}
 	gfx.CreateRoot(w.Engine()).Render(rootNode)
-	return app.Run(context.Background())
+
+	return app.Run(ctx)
 }
 
 func startProfiler(port int) (*http.Server, error) {

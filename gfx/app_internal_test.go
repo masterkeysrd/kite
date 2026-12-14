@@ -31,7 +31,7 @@ func newRunFakeApp() *runFakeApp {
 
 func TestRunWithCancelledContextOpensNothing(t *testing.T) {
 	fake := newRunFakeApp()
-	app, err := NewApp(fake, AppConfig{})
+	app, err := New(fake, AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,18 +46,18 @@ func TestRunWithCancelledContextOpensNothing(t *testing.T) {
 	}
 }
 
-func TestNewAppRejectsInvalidInput(t *testing.T) {
+func TestNewRejectsInvalidInput(t *testing.T) {
 	bad := AppConfig{Renderer: RendererConfig{Rasterizer: Rasterizer(99)}}
-	if _, err := NewApp(newRunFakeApp(), bad); err == nil {
-		t.Error("NewApp accepted an unknown rasterizer")
+	if _, err := New(newRunFakeApp(), bad); err == nil {
+		t.Error("New accepted an unknown rasterizer")
 	}
-	if _, err := NewApp(nil, AppConfig{}); err == nil {
-		t.Error("NewApp accepted a nil backend")
+	if _, err := New(nil, AppConfig{}); err == nil {
+		t.Error("New accepted a nil backend")
 	}
 }
 
 func TestAddWindowEngineHasClipboard(t *testing.T) {
-	app, err := NewApp(newRunFakeApp(), AppConfig{})
+	app, err := New(newRunFakeApp(), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestRunClosesWindowsBeforeBackend(t *testing.T) {
 			b.r.Bind(gpu.NopDriver{}, func(backend.Window) (gpu.Surface, error) {
 				return stopSurface{app: b}, nil
 			})
-			app, err := NewApp(b, AppConfig{})
+			app, err := New(b, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -390,7 +390,7 @@ func TestRunClosesWindowsBeforeBackend(t *testing.T) {
 
 func TestTrayPanelBindsToTray(t *testing.T) {
 	fake := newRunFakeApp()
-	app, err := NewApp(fake, AppConfig{Accessory: true})
+	app, err := New(fake, AppConfig{Accessory: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
@@ -13,9 +14,13 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 )
 
-// AppConfig configures an [App] created by [NewApp]. The zero value is valid:
+// AppConfig configures an [App] created by [New]. The zero value is valid:
 // every field defaults to automatic behavior.
 type AppConfig struct {
+	// QuitPolicy controls whether closing the last window requests a quit.
+	QuitPolicy QuitPolicy
+	// QuitDeadline bounds the window vote. Zero uses the backend default.
+	QuitDeadline time.Duration
 	// Accessory hides the application from the macOS Dock (appropriate for
 	// tray-panel-only utilities).
 	Accessory bool

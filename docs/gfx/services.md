@@ -4,9 +4,32 @@ description: Open a window or browser canvas, register fonts, and use the system
 platforms: [GFX]
 ---
 
+## App lifecycle
+
+Register hooks before calling `app.Run(ctx)` once. `app.OnStart(func(context.Context) error)`
+runs on the main thread after startup. Keep it short. An error stops the app and returns
+through `Run`. The hook context is cancelled at Stop. Kite installs no signal handlers;
+pass `signal.NotifyContext` to `Run` to stop on Ctrl+C or SIGTERM.
+
+`AppConfig.QuitPolicy` controls the last window. `gfx.QuitAuto` follows the backend:
+macOS stays open, Linux and Windows request a quit. `gfx.QuitAfterLastWindow` requests a
+quit on every platform; `gfx.QuitExplicitly` keeps the app running. A tray suppresses
+last-window quits under every policy.
+
+`app.Quit()` never waits. It, an OS quit and the last-window policy ask listening documents
+for permission. A listener for `event.EventCloseRequest` receives `*event.CloseRequestEvent`
+with `Reason == event.CloseReasonQuit`. Calling `PreventDefault` cancels the quit. Silence
+counts as consent at `AppConfig.QuitDeadline` (zero uses the backend default of five seconds).
+The deadline limits voting, not cleanup. `app.OnQuitRequested(func() gfx.QuitAction)` then
+returns `gfx.QuitAllow` (zero) or `gfx.QuitRefuse`. Cancellation and display loss skip voting.
+
+Tray clicks, the final vote and `app.OnStop(func())` run serially on the app goroutine.
+After `OnStop`, each remaining window delivers `event.EventClose` on its own loop. The main
+thread keeps pumping until native teardown completes, then closes the backend.
+
 ## Open a window
 
-Build a backend, pass it to `gfx.NewApp`, describe the window with a `gfx.WindowConfig` and call `App.Run`, which blocks on the main OS thread until the window closes or `ctx` cancels. `App.AddWindow` returns the window's `*gfx.WindowHandle` before the window opens; mount a Kitex root with `gfx.CreateRoot(h.Engine()).Render(...)` or an imperative tree with `h.Engine().Mount(...)`. Every setting lives in a plain struct whose zero value is the default; there are no functional options.
+Build a backend, pass it to `gfx.New`, describe the window with a `gfx.WindowConfig` and call `App.Run(ctx)`, which owns the main OS thread until the app stops. `App.AddWindow` returns the window's `*gfx.WindowHandle` before the window opens; mount a Kitex root with `gfx.CreateRoot(h.Engine()).Render(...)` or an imperative tree with `h.Engine().Mount(...)`. Every setting lives in a plain struct whose zero value is the default; there are no functional options.
 
 | `WindowConfig` field | Effect |
 | --- | --- |
@@ -23,14 +46,14 @@ Build a backend, pass it to `gfx.NewApp`, describe the window with a `gfx.Window
 
 `PanelConfig` and `TrayConfig` follow the same rules. `WindowConfig` and `PanelConfig` share `Width`, `Height`, `Backdrop`, `ColorSchemePreference`, `MacOS`, `Windows` and `Linux` with identical meaning. Whole-window opacity is live state, not configuration: call `SetOpacity` on the handle.
 
-App-wide services and settings (`Fonts`, `Clipboard`, `ColorSchemePreference`, `Renderer`, `Diagnostics`, `Accessory`) belong to `gfx.AppConfig`, which `gfx.NewApp` validates immediately and returns as an error rather than failing later in `Run`. Settings that only a backend decides (the GPU driver, validation layers, the Linux display server, Wayland decorations, and in a browser the canvas) belong to `skyglow.Config` and `web.Config`. The first browser window draws into the canvas named by `web.Config.Canvas`; further windows get canvases the backend creates.
+App-wide services and settings (`Fonts`, `Clipboard`, `ColorSchemePreference`, `Renderer`, `Diagnostics`, `Accessory`) belong to `gfx.AppConfig`, which `gfx.New` validates immediately and returns as an error rather than failing later in `Run`. Settings that only a backend decides (the GPU driver, validation layers, the Linux display server, Wayland decorations, and in a browser the canvas) belong to `skyglow.Config` and `web.Config`. The first browser window draws into the canvas named by `web.Config.Canvas`; further windows get canvases the backend creates.
 
 ```go
 b, err := skyglow.New(skyglow.Config{})
 if err != nil {
 	log.Fatal(err)
 }
-app, err := gfx.NewApp(b, gfx.AppConfig{})
+app, err := gfx.New(b, gfx.AppConfig{})
 if err != nil {
 	log.Fatal(err)
 }
@@ -90,7 +113,7 @@ b, err := skyglow.New(skyglow.Config{})
 b, err = web.New(web.Config{Canvas: "app"})
 
 // Several windows, panels and trays on one OS loop.
-app, err := gfx.NewApp(b, gfx.AppConfig{})
+app, err := gfx.New(b, gfx.AppConfig{})
 win := app.AddWindow(gfx.WindowConfig{Title: "Main"})
 err = app.Run(ctx)
 
@@ -106,7 +129,7 @@ A program that builds for both keeps one `newBackend` function per build: `backe
 | `skyglow` (Linux 64-bit) | `go run .` | Wayland with X11 fallback + Vulkan (`KITE_GFX_BACKEND=wayland\|x11`, `KITE_WAYLAND_DECOR=auto\|ssd\|libdecor\|builtin\|none`) |
 | `skyglow` (Windows 64-bit) | `go run .` | Win32 `HWND` (Per-Monitor DPI v2, `IMM32` IME, dark titlebar) + Direct3D 11 / DXGI (hardware or WARP) |
 | `web` | `GOOS=js GOARCH=wasm go build` | HTML `<canvas>` + WebGL2 via Go's `wasm_exec.js`; trays are in-memory (no OS tray) |
-| `gfx.NewApp(b, cfg)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a single GPU `Driver`, shared `Atlas`, and shared `FontRegistry`; an accessory app with one tray item and one hidden panel sets `AppConfig.Accessory` (see [Menus, tray, and multi-window apps](menus-and-tray.md)) |
+| `gfx.New(b, cfg)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a single GPU `Driver`, shared `Atlas`, and shared `FontRegistry`; an accessory app with one tray item and one hidden panel sets `AppConfig.Accessory` (see [Menus, tray, and multi-window apps](menus-and-tray.md)) |
 | `offscreen.New(cfg)` | `go run .` | No window or GPU; runs until `ctx` cancels or `eng.Close()` |
 | `offscreen.New` with `Frames` | `gfx/gfxtest` | Records through `offscreen.Frames` without a native background (see [Testing GFX apps](testing.md)) |
 
@@ -168,12 +191,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{Fonts: fonts})
+	app, err := gfx.New(b, gfx.AppConfig{Fonts: fonts})
 	if err != nil {
 		log.Fatal(err)
 	}
 	gfx.CreateRoot(app.AddWindow(gfx.WindowConfig{}).Engine()).Render(App())
-	if err := app.Run(context.Background()); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }

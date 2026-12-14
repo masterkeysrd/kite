@@ -64,6 +64,9 @@ package main
 import (
 	"context"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
@@ -84,17 +87,27 @@ var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 })
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	b, err := skyglow.New(skyglow.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+
+	app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		log.Fatal(err)
 	}
-	w := app.AddWindow(gfx.WindowConfig{Title: "Counter", Width: 320, Height: 160})
+
+	w := app.AddWindow(gfx.WindowConfig{
+		Title:  "Counter",
+		Width:  320,
+		Height: 160,
+	})
+
 	gfx.CreateRoot(w.Engine()).Render(Counter())
-	if err := app.Run(context.Background()); err != nil {
+	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }

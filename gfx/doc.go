@@ -21,7 +21,7 @@
 //		if err != nil {
 //			return err
 //		}
-//		app, err := gfx.NewApp(b, gfx.AppConfig{})
+//		app, err := gfx.New(b, gfx.AppConfig{})
 //		if err != nil {
 //			return err
 //		}
@@ -37,11 +37,14 @@
 // ([github.com/masterkeysrd/kite/gfx/backend/skyglow]) for native windows on
 // macOS, Windows and Linux, or web
 // ([github.com/masterkeysrd/kite/gfx/backend/web]) for a browser canvas, and
-// passes it to [NewApp]. [NewApp] coordinates any mix of windows, panels and
+// passes it to [New]. [New] coordinates any mix of windows, panels and
 // trays on one event loop with [App.AddWindow], [App.AddPanel] and
-// [App.AddTray]. Nothing opens until [App.Run], which starts the backend, owns
-// the event loop, returns when the last window closes, the context is
-// cancelled, or an error occurs, and closes the backend. On macOS, call it on
+// [App.AddTray]. [App.Run] starts the backend and calls [App.OnStart] on
+// the main thread. A tray suppresses the last-window [QuitPolicy]. [App.Quit]
+// and OS quit requests ask listening documents, then [App.OnQuitRequested].
+// Context cancellation and display loss bypass voting. The app loop runs tray
+// clicks, the final vote and [App.OnStop]. Run keeps polling until all windows
+// close, closes the backend and cannot run again. On macOS, call it on
 // the main OS thread. If you already have a DOM element rather than a Kitex
 // component tree, pass it to [Engine.Mount].
 //

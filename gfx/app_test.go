@@ -62,12 +62,15 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	panelRoot := gfx.CreateRoot(panel.Engine())
 	panelRoot.Render(PanelContent())
 
+	rightDelivered := make(chan struct{})
 	var rightHits atomic.Int32
 	tr := app.AddTray(gfx.TrayConfig{
 		Title: "Status",
 		OnClick: func(ev tray.ClickEvent) {
 			if ev.Button == tray.ButtonRight {
-				rightHits.Add(1)
+				if rightHits.Add(1) == 1 {
+					close(rightDelivered)
+				}
 			}
 		},
 	})
@@ -182,6 +185,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 
 	// Right-click forwards to user click handler when no tray menu is set.
 	memTray.Click(tray.ClickEvent{Button: tray.ButtonRight})
+	<-rightDelivered
 	if rightHits.Load() != 1 {
 		t.Fatalf("rightHits = %d, want 1", rightHits.Load())
 	}
@@ -1699,6 +1703,44 @@ func TestMenuKeysReachTheStackWithoutTheAppThread(t *testing.T) {
 	waitUntil(t, func() bool { return !popupWin.Visible() },
 		"popup window to hide once the app thread runs")
 	rig.stop(t)
+}
+
+func TestEveryWindowDrawsWhileMainBlocked(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		count int
+	}{
+		{"two", 2},
+		{"four", 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rig, handles := startManagedMenuApp(t, tc.count)
+			release := blockMain(t, rig.base)
+			defer rig.stop(t)
+			defer release()
+			for range 2 {
+				for i, handle := range handles {
+					win := rig.window(i)
+					before := win.frames.Load()
+					frame := make(chan struct{}, 1)
+					handle.Engine().OnFrameRendered(func() {
+						if win.frames.Load() > before {
+							select {
+							case frame <- struct{}{}:
+							default:
+							}
+						}
+					})
+					win.emit(&backend.RawBeginFrameEvent{Repaint: true})
+					select {
+					case <-frame:
+					case <-time.After(2 * time.Second):
+						t.Fatalf("window %d stalled", i)
+					}
+				}
+			}
+		})
+	}
 }
 
 func TestPopupWindowKeepsDrawingWhileTheAppThreadIsBlocked(t *testing.T) {

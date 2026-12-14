@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -41,6 +43,9 @@ func run(name, output string) error {
 }
 
 func runWindow(spec demo.Spec) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	cfg := gfx.AppConfig{}
 	if spec.Fonts != nil {
 		registry := gfx.NewSystemFontRegistry()
@@ -49,18 +54,26 @@ func runWindow(spec demo.Spec) error {
 		}
 		cfg.Fonts = registry
 	}
+
 	b, err := newBackend()
 	if err != nil {
 		return err
 	}
-	app, err := gfx.NewApp(b, cfg)
+
+	app, err := gfx.New(b, cfg)
 	if err != nil {
 		_ = b.Close()
 		return err
 	}
-	win := app.AddWindow(gfx.WindowConfig{Title: spec.Name, Width: spec.Width, Height: spec.Height})
+
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:  spec.Name,
+		Width:  spec.Width,
+		Height: spec.Height,
+	})
+
 	demo.Mount(spec, win.Engine())
-	return app.Run(context.Background())
+	return app.Run(ctx)
 }
 
 func exportSVG(spec demo.Spec, output string) error {

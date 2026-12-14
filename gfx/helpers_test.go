@@ -23,9 +23,9 @@ import (
 // exercise. Simple tests should prefer gfxtest.FakePlatform.
 func newMockApp(t testing.TB, cfg gfx.AppConfig, p backend.Backend) *gfx.App {
 	t.Helper()
-	app, err := gfx.NewApp(p, cfg)
+	app, err := gfx.New(p, cfg)
 	if err != nil {
-		t.Fatalf("NewApp: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	return app
 }

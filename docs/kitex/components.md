@@ -203,7 +203,7 @@ func run(ctx context.Context) error {
 
 ```go
 func run(ctx context.Context, b backend.Backend) error {
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		return err
 	}

@@ -23,6 +23,7 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 	input "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
@@ -409,6 +410,23 @@ func (e *Window) SetColorScheme(s event.ColorScheme) {
 func (e *Window) Flush() {
 	e.RequestFrame()
 	e.StepFrame()
+}
+
+// CloseInterest returns a thread-safe reader of close request interest.
+func CloseInterest(e *Window) func() bool {
+	return interest.Watch(&e.doc.Target)
+}
+
+// RequestQuit asks the document for permission on the window loop.
+func RequestQuit(e *Window) bool {
+	ev := event.NewCloseRequestEvent(event.CloseReasonQuit)
+	e.deliver(e.doc, ev)
+	return !ev.DefaultPrevented()
+}
+
+// NotifyClose fires the final document event on the window loop.
+func NotifyClose(e *Window) {
+	e.deliver(e.doc, event.NewBaseEvent(event.EventClose, e.doc, false))
 }
 
 func (e *Window) Document() dom.Document {

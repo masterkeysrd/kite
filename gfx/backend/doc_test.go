@@ -39,7 +39,7 @@ var envGuardAllowlist = map[string]string{
 	filepath.Join("gfx", "backend", "skyglow", "environment.go"): "the native backend captures " +
 		"the backend variables (KITE_GFX_DRIVER, validation, display backend, decoration) " +
 		"and the desktop detection inputs once",
-	filepath.Join("gfx", "config.go"): "gfx.NewApp reads the app variables " +
+	filepath.Join("gfx", "config.go"): "gfx.New reads the app variables " +
 		"(KITE_GFX_RASTERIZER, KITE_GFX_DEBUG)",
 	filepath.Join("internal", "linux", "dbus", "wire.go"): "standalone D-Bus transport shared " +
 		"with platform/tray; DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR locate the bus and " +

@@ -354,14 +354,18 @@ Also accepts all shared `ElementProps` fields.
 Every tag wraps an imperative element in `gfx/element`. Use `h.Engine().Mount(root)` in place of `gfx.CreateRoot(h.Engine()).Render(...)` when mounting an element tree directly:
 
 ```go
+ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+defer stop()
+
 root := NewButtonDemo()
 
-app, err := gfx.NewApp(b, gfx.AppConfig{})
+app, err := gfx.New(b, gfx.AppConfig{})
 if err != nil {
 	log.Fatal(err)
 }
+
 app.AddWindow(gfx.WindowConfig{}).Engine().Mount(root)
-err = app.Run(context.Background())
+err = app.Run(ctx)
 ```
 
 ## Available elements
