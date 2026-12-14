@@ -352,7 +352,13 @@ Mount `historyPanel(historySummary())` to connect them. Changed provider values 
 
 ## Timers
 
-`UseTimeout(handler, delay, deps...)` schedules a one-shot callback and `UseInterval(handler, interval, deps...)` schedules repeated callbacks (positive interval). Both clean up on unmount and restart when dependencies change — ideal for debouncing:
+`UseInterval(handler, interval)` calls `handler` every `interval`, like a `useInterval` hook on the web. Each tick calls the handler from the latest render, so it always sees current state and re-rendering never restarts the timer; only a new `interval` does. A zero or negative interval pauses it, the way `null` does on the web, and a positive value starts a fresh timer:
+
+```go
+kitex.UseInterval(tick, interval) // interval is 0 while paused
+```
+
+`UseTimeout(handler, delay, deps...)` schedules a one-shot callback that restarts when `delay` or its dependencies change — ideal for debouncing. Both timers stop on unmount:
 
 <kite-platforms>
 

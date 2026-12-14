@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unsafe"
 
@@ -1218,6 +1219,74 @@ func TestUseInterval(t *testing.T) {
 	if ticks.Load() != currentTicks {
 		t.Errorf("ticks continued after unmount: was %d, now %d", currentTicks, ticks.Load())
 	}
+}
+
+type intervalProps struct {
+	Interval time.Duration
+	Handler  string
+}
+
+type intervalStep struct {
+	props intervalProps
+	wait  time.Duration
+	want  map[string]int32
+}
+
+// TestUseIntervalPausesAndCallsTheLatestHandler runs on synctest's fake
+// clock: each wait advances virtual time without sleeping for real.
+func TestUseIntervalPausesAndCallsTheLatestHandler(t *testing.T) {
+	ms := time.Millisecond
+	for _, tc := range []struct {
+		name  string
+		steps []intervalStep
+	}{
+		{"zero never ticks", []intervalStep{
+			{intervalProps{0, "a"}, 50 * ms, map[string]int32{"a": 0}},
+		}},
+		{"negative never ticks", []intervalStep{
+			{intervalProps{-ms, "a"}, 50 * ms, map[string]int32{"a": 0}},
+		}},
+		{"pause then resume", []intervalStep{
+			{intervalProps{10 * ms, "a"}, 25 * ms, map[string]int32{"a": 2}},
+			{intervalProps{0, "a"}, 50 * ms, map[string]int32{"a": 2}},
+			{intervalProps{10 * ms, "a"}, 25 * ms, map[string]int32{"a": 4}},
+		}},
+		{"new handler keeps the timer", []intervalStep{
+			{intervalProps{10 * ms, "a"}, 15 * ms, map[string]int32{"a": 1, "b": 0}},
+			{intervalProps{10 * ms, "b"}, 8 * ms, map[string]int32{"a": 1, "b": 1}},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				runIntervalSteps(t, tc.steps)
+			})
+		})
+	}
+}
+
+func runIntervalSteps(t *testing.T, steps []intervalStep) {
+	scheduler := kitextest.InstallScheduler(t)
+	root := newTestRoot(t)
+	counts := map[string]*atomic.Int32{"a": new(atomic.Int32), "b": new(atomic.Int32)}
+	app := kitex.FC("IntervalApp", func(p intervalProps) kitex.Node {
+		kitex.UseInterval(func() {
+			counts[p.Handler].Add(1)
+		}, p.Interval)
+		return testBox()
+	})
+	for i, s := range steps {
+		root.Render(app.Props(s.props))
+		scheduler.Flush()
+		time.Sleep(s.wait)
+		synctest.Wait()
+		for name, want := range s.want {
+			if got := counts[name].Load(); got != want {
+				t.Errorf("step %d: handler %s ran %d times, want %d", i, name, got, want)
+			}
+		}
+	}
+	root.Render(nil)
+	scheduler.Flush()
 }
 
 func TestUseAsyncEffect(t *testing.T) {

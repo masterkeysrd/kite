@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 	"weak"
@@ -909,24 +910,34 @@ func UseTimeout(handler func(), delay time.Duration, deps ...any) {
 	}, append([]any{delay}, deps...)...)
 }
 
-// UseInterval schedules a callback to run repeatedly at the specified interval.
-// The interval timer is automatically cancelled when the component is unmounted
-// or if the interval/dependencies change.
-func UseInterval(handler func(), interval time.Duration, deps ...any) {
+// UseInterval calls handler every interval, like setInterval wrapped in a
+// useInterval hook on the web. Each tick calls the handler from the latest
+// render, so re-rendering never restarts the timer; only a change of
+// interval does, and the new timer waits a full interval. A zero or
+// negative interval pauses: no timer runs until the interval is positive
+// again. The timer stops when the component unmounts.
+func UseInterval(handler func(), interval time.Duration) {
 	host := UseHost()
+	latest := UseRef[*atomic.Pointer[func()]](nil)
+	if latest.Current == nil {
+		latest.Current = new(atomic.Pointer[func()])
+	}
+	latest.Current.Store(&handler)
+	current := latest.Current
 	UseEffectCleanup(func() func() {
-		if host == nil {
+		if host == nil || interval <= 0 {
 			return nil
 		}
 
 		ticker := time.NewTicker(interval)
 		done := make(chan struct{})
+		tick := func() { (*current.Load())() }
 
 		go func() {
 			for {
 				select {
 				case <-ticker.C:
-					host.Schedule(handler)
+					host.Schedule(tick)
 				case <-done:
 					return
 				}
@@ -937,7 +948,7 @@ func UseInterval(handler func(), interval time.Duration, deps ...any) {
 			ticker.Stop()
 			close(done)
 		}
-	}, append([]any{interval}, deps...)...)
+	}, interval)
 }
 
 type schedulerHost interface{ Scheduler() promise.Scheduler }
