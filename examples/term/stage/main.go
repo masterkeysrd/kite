@@ -33,18 +33,36 @@ type StageStyle struct {
 	Border       st.Style
 }
 
+type scenePalette struct {
+	text, muted, outline, ocean, sunset, forest, onCard color.Color
+}
+
+var (
+	white        = st.RGB(255, 255, 255)
+	ink          = st.RGB(13, 17, 24)
+	purple       = st.RGB(79, 70, 229)
+	emerald      = st.RGB(16, 185, 129)
+	disabledFill = st.RGB(107, 114, 128)
+	dangerFill   = st.RGB(220, 38, 38)
+	successFill  = st.RGB(22, 163, 74)
+	warningFill  = st.RGB(202, 138, 4)
+	trackFill    = st.RGB(55, 65, 81)
+	darkScene    = scenePalette{
+		text: st.RGB(241, 245, 249), muted: st.RGB(156, 163, 175),
+		outline: st.RGB(116, 133, 155), ocean: st.RGB(96, 165, 250),
+		sunset: st.RGB(248, 113, 113), forest: emerald, onCard: ink,
+	}
+	lightScene = scenePalette{
+		text: st.RGB(22, 32, 49), muted: st.RGB(75, 85, 99),
+		outline: st.RGB(100, 116, 139), ocean: st.RGB(29, 78, 216),
+		sunset: dangerFill, forest: st.RGB(4, 120, 87), onCard: white,
+	}
+)
+
 var stageStyle = StageStyle{
-	WrapperDark: st.S().
-		Padding(2).
-		Background(st.RGB(17, 24, 39)).
-		Foreground(st.RGB(243, 244, 246)),
-
-	WrapperLight: st.S().
-		Padding(2).
-		Background(st.RGB(243, 244, 246)).
-		Foreground(st.RGB(17, 24, 39)),
-
-	Border: st.S().Border(true, st.BorderDouble, st.RGB(79, 70, 229)),
+	WrapperDark:  st.S().Padding(1, 2).Foreground(darkScene.text),
+	WrapperLight: st.S().Padding(1, 2).Foreground(lightScene.text),
+	Border:       st.S().Border(true, st.BorderSingle, darkScene.outline),
 }
 
 // ButtonSceneStyle holds the styles of the button scenes.
@@ -55,20 +73,9 @@ type ButtonSceneStyle struct {
 }
 
 var buttonSceneStyle = ButtonSceneStyle{
-	Enabled: st.S().
-		Padding(0, 2).
-		Foreground(st.RGB(255, 255, 255)).
-		Background(st.RGB(79, 70, 229)),
-
-	Disabled: st.S().
-		Padding(0, 2).
-		Foreground(st.RGB(255, 255, 255)).
-		Background(st.RGB(107, 114, 128)),
-
-	Danger: st.S().
-		Padding(0, 2).
-		Background(st.RGB(220, 38, 38)).
-		Foreground(st.RGB(255, 255, 255)),
+	Enabled:  st.S().Padding(0, 2).Foreground(white).Background(purple),
+	Disabled: st.S().Padding(0, 2).Foreground(white).Background(disabledFill),
+	Danger:   st.S().Padding(0, 2).Foreground(white).Background(dangerFill),
 }
 
 // InputSceneStyle holds the styles of the text input scene.
@@ -83,10 +90,7 @@ var inputSceneStyle = InputSceneStyle{
 		FlexDirection(st.FlexColumn).
 		Width(st.Cells(40)),
 
-	Input: st.S().
-		Width(st.Pct(100)).
-		Padding(0, 1).
-		Border(true, st.BorderSingle, st.RGB(156, 163, 175)),
+	Input: st.S().Width(st.Pct(100)).Padding(0, 1),
 }
 
 // BadgeSceneStyle holds the styles of the status badge scene.
@@ -98,10 +102,10 @@ type BadgeSceneStyle struct {
 }
 
 var badgeSceneStyle = BadgeSceneStyle{
-	Default: st.S().Padding(0, 2).Foreground(st.RGB(255, 255, 255)),
-	Success: st.S().Padding(0, 2).Foreground(st.RGB(255, 255, 255)).Background(st.RGB(22, 163, 74)),
-	Warning: st.S().Padding(0, 2).Foreground(st.RGB(255, 255, 255)).Background(st.RGB(202, 138, 4)),
-	Error:   st.S().Padding(0, 2).Foreground(st.RGB(255, 255, 255)).Background(st.RGB(220, 38, 38)),
+	Default: st.S().Padding(0, 2),
+	Success: st.S().Padding(0, 2).Foreground(ink).Background(successFill),
+	Warning: st.S().Padding(0, 2).Foreground(ink).Background(warningFill),
+	Error:   st.S().Padding(0, 2).Foreground(white).Background(dangerFill),
 }
 
 // CounterSceneStyle holds the styles of the counter and progress scenes.
@@ -125,22 +129,14 @@ var counterSceneStyle = CounterSceneStyle{
 		FlexDirection(st.FlexColumn).
 		AlignItems(st.AlignCenter),
 
-	CounterLabel: st.S().
-		MarginBottom(1).
-		Foreground(st.RGB(156, 163, 175)),
-
+	CounterLabel:   st.S().MarginBottom(1),
 	CounterActions: st.S().MarginTop(1),
-
-	Count: st.S().
-		Padding(0, 3).
-		Background(st.RGB(79, 70, 229)).
-		Foreground(st.RGB(255, 255, 255)),
-
+	Count:          st.S().Padding(0, 3).Background(purple).Foreground(white),
 	LogButton: st.S().
 		Padding(0, 2).
 		Border(false).
-		Background(st.RGB(16, 185, 129)).
-		Foreground(st.RGB(255, 255, 255)),
+		Background(emerald).
+		Foreground(ink),
 
 	Column: st.S().
 		Display(st.DisplayFlex).
@@ -155,11 +151,11 @@ var counterSceneStyle = CounterSceneStyle{
 
 	ProgressTrack: st.S().
 		Width(st.Pct(100)).
-		Background(st.RGB(55, 65, 81)),
+		Background(trackFill),
 
-	BarLow:  st.S().Background(st.RGB(220, 38, 38)),
-	BarMid:  st.S().Background(st.RGB(202, 138, 4)),
-	BarHigh: st.S().Background(st.RGB(22, 163, 74)),
+	BarLow:  st.S().Background(dangerFill),
+	BarMid:  st.S().Background(warningFill),
+	BarHigh: st.S().Background(successFill),
 }
 
 // CardProps are the stage-editable props of the Card scene.
@@ -179,9 +175,9 @@ func NewStage() *stage.Stage {
 	stg.GlobalBool("Show Border", true)
 
 	stg.WithContextDecorator(func(c *stage.Context, node kx.Node) kx.Node {
-		theme := c.GlobalString("Theme", "Dark")
-		showBorder := c.GlobalBool("Show Border", true)
-		return term.Box.Style(wrapperStyle(theme, showBorder), node)
+		return term.Box.Style(wrapperStyle(c),
+			node,
+		)
 	})
 
 	stg.Register("DesignSystem/Buttons/Button", []stage.Scene{
@@ -231,6 +227,7 @@ func NewStage() *stage.Stage {
 			Name: "Basic Input",
 			Render: func(c *stage.Context) kx.Node {
 				s := inputSceneStyle
+				s.Input = s.Input.Border(true, st.BorderSingle, sceneColors(c).outline)
 				placeholder := c.Text("Placeholder Text", "Enter username...")
 				val := c.Text("Value String", "")
 
@@ -278,6 +275,7 @@ func NewStage() *stage.Stage {
 			Name: "Basic Counter",
 			Render: func(c *stage.Context) kx.Node {
 				s := counterSceneStyle
+				s.CounterLabel = s.CounterLabel.Foreground(sceneColors(c).muted)
 				count := c.Int("Count", 0)
 
 				return term.Box.Style(s.Counter,
@@ -346,7 +344,8 @@ func NewStage() *stage.Stage {
 				Title:      props.Title,
 				Subtitle:   props.Subtitle,
 				ShowAction: props.ShowAction,
-				Color:      themeColor(props.Theme),
+				Color:      sceneColors(c).themeColor(props.Theme),
+				onCard:     sceneColors(c).onCard,
 				OnAction: func() {
 					c.Log("Card action clicked!")
 				},
@@ -376,6 +375,7 @@ type CardViewProps struct {
 	Subtitle   string
 	ShowAction bool
 	Color      color.Color
+	onCard     color.Color
 	OnAction   func()
 }
 
@@ -401,7 +401,7 @@ var Card = kx.FC("Card", func(p CardViewProps) kx.Node {
 			return kx.Fragment(
 				term.Box.Style(s.Spacer),
 				term.Button(term.ButtonProps{
-					Style: cardActionStyle(p.Color),
+					Style: cardActionStyle(p.Color, p.onCard),
 					OnClick: func(e *event.MouseEvent) {
 						p.OnAction()
 					},
@@ -413,28 +413,37 @@ var Card = kx.FC("Card", func(p CardViewProps) kx.Node {
 	)
 })
 
-func wrapperStyle(theme string, showBorder bool) st.Style {
-	s := stageStyle
-	wrapper := s.WrapperDark
-	if theme == "Light" {
-		wrapper = s.WrapperLight
+func sceneColors(c *stage.Context) *scenePalette {
+	if c.GlobalString("Theme", "Dark") == "Light" {
+		return &lightScene
 	}
-	if showBorder {
+	return &darkScene
+}
+
+func wrapperStyle(c *stage.Context) st.Style {
+	s := stageStyle
+	colors := sceneColors(c)
+	wrapper := s.WrapperDark
+	if colors == &lightScene {
+		wrapper = s.WrapperLight
+		s.Border = st.S().Border(true, st.BorderSingle, colors.outline)
+	}
+	if c.GlobalBool("Show Border", true) {
 		wrapper = wrapper.Merge(s.Border)
 	}
 	return wrapper
 }
 
-func themeColor(theme string) color.Color {
+func (p *scenePalette) themeColor(theme string) color.Color {
 	switch theme {
 	case "Ocean":
-		return st.RGB(59, 130, 246)
+		return p.ocean
 	case "Sunset":
-		return st.RGB(239, 68, 68)
+		return p.sunset
 	case "Forest":
-		return st.RGB(16, 185, 129)
+		return p.forest
 	}
-	return st.RGBA(0, 0, 0, 0)
+	return color.Transparent
 }
 
 func cardStyle(themeColor color.Color) st.Style {
@@ -449,11 +458,11 @@ func cardTitleStyle(themeColor color.Color) st.Style {
 		Bold(true)
 }
 
-func cardActionStyle(themeColor color.Color) st.Style {
+func cardActionStyle(themeColor, foreground color.Color) st.Style {
 	return st.S().
 		Padding(0, 1).
 		Background(themeColor).
-		Foreground(st.RGB(255, 255, 255))
+		Foreground(foreground)
 }
 
 func main() {
