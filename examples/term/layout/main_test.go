@@ -25,6 +25,37 @@ func boundsOf(t *testing.T, h *termtest.Harness, id string) geom.Rect {
 	return r
 }
 
+func TestLayoutShowcase_TwoAxisScrollOnWideTerminals(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		width  int
+		height int
+	}{
+		{"narrow", 100, 42},
+		{"wide", 200, 45},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := mountLayout(t, tc.width, tc.height)
+			h.KeyPress("5")
+			h.Flush()
+
+			if row := boundsOf(t, h, "wide-row-0"); row.Size.Height != 1 {
+				t.Fatalf("wide canvas row wraps: height %g, want 1", row.Size.Height)
+			}
+			box := boundsOf(t, h, "scroll-both")
+			el := h.Env.Engine.Document().GetElementByID("scroll-both")
+			trackY := int(box.Origin.Y + box.Size.Height - 2)
+			h.Env.DragAndDrop(int(box.Origin.X+2), trackY,
+				int(box.Origin.X+box.Size.Width-4), trackY)
+			h.Flush()
+			if sx, _ := el.Scroll(); sx <= 0 {
+				t.Fatalf("expected horizontal scroll at %dx%d, got scrollX=%g",
+					tc.width, tc.height, sx)
+			}
+		})
+	}
+}
+
 func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	h := mountLayout(t, 100, 42)
 

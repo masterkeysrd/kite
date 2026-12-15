@@ -1121,8 +1121,9 @@ var twoAxisScrollStyle = TwoAxisScrollStyle{
 		ScrollbarX(true).
 		ScrollbarY(true),
 	Row: st.S().
-		Width(st.Cells(130)).
+		Width(st.Cells(240)).
 		Padding(0, 1).
+		WhiteSpace(st.WhiteSpaceNoWrap).
 		Background(demoutil.CardBg),
 }
 
@@ -1137,11 +1138,12 @@ var TwoAxisScroll = kx.FC("TwoAxisScroll", func(p ScrollBoxProps) kx.Node {
 		kx.Map(indexes(14), func(i int, _ int) kx.Node {
 			return term.Box(term.BoxProps{
 				Key:   fmt.Sprintf("wide-row-%d", i),
+				ID:    fmt.Sprintf("wide-row-%d", i),
 				Style: s.Row,
 			},
 				kx.Textf("Wide canvas line %02d — drag the horizontal or vertical "+
 					"scrollbar thumb, or click any track to page across this "+
-					"130-column surface.", i+1),
+					"240-column surface.", i+1),
 			)
 		}),
 	)
