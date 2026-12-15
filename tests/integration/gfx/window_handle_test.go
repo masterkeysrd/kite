@@ -182,15 +182,25 @@ func TestSettersAreSafeAcrossGoroutines(t *testing.T) {
 
 func TestWindowOfFindsTheHandle(t *testing.T) {
 	_, win, panel := liveFixture(t)
-	if got := gfx.WindowOf(win.Document()); got != win {
-		t.Errorf("WindowOf(window document) = %p, want %p", got, win)
-	}
-	if got := gfx.WindowOf(panel.Document()); got != nil {
-		t.Errorf("WindowOf(panel document) = %p, want nil", got)
-	}
-	if got := gfx.PanelOf(panel.Document()); got != panel {
-		t.Errorf("PanelOf(panel document) = %p, want %p", got, panel)
-	}
+	var checks sync.WaitGroup
+	checks.Add(2)
+	win.Post(func() {
+		defer checks.Done()
+		if got := gfx.WindowOf(win.Document()); got != win {
+			t.Errorf("WindowOf(window document) = %p, want %p", got, win)
+		}
+	})
+	panel.RequestAnimationFrame(func(time.Time) {
+		defer checks.Done()
+		if got := gfx.WindowOf(panel.Document()); got != nil {
+			t.Errorf("WindowOf(panel document) = %p, want nil", got)
+		}
+		if got := gfx.PanelOf(panel.Document()); got != panel {
+			t.Errorf("PanelOf(panel document) = %p, want %p", got, panel)
+		}
+	})
+	panel.Show()
+	checks.Wait()
 }
 
 // useOpacityFromPublicAPI is gfx.UseWindowState rebuilt from WindowOf and

@@ -89,7 +89,11 @@ func (a *App) handleAppEvents(evs []backend.RawEvent) {
 		switch r := ev.(type) {
 		case *backend.RawTraySupportEvent:
 			a.traySupported.Store(r.Supported)
+		case *backend.BackendError:
+			a.setErr(r)
+			a.forceStop()
 		case *backend.RawDisplayLostEvent:
+			a.setErr(&backend.BackendError{Err: errDisplayLost})
 			a.life.forced = true
 			a.quit.Store(true)
 		case *backend.RawQuitRequestEvent:
@@ -195,6 +199,10 @@ var _ backend.Inbox = (*windowEvents)(nil)
 
 // Post forwards native events from any goroutine until this binding ends.
 func (d *windowEvents) Post(raw backend.RawEvent) {
+	if err, ok := raw.(*backend.BackendError); ok {
+		d.app.reportFailure(nil, err)
+		return
+	}
 	d.inputMu.Lock()
 	defer d.inputMu.Unlock()
 	if d.input != nil {
@@ -209,7 +217,11 @@ func (d *windowEvents) disconnect() {
 }
 
 func (d *windowEvents) handle(raw backend.RawEvent) {
-	switch raw.(type) {
+	switch failure := raw.(type) {
+	case *backend.WindowError:
+		d.app.reportFailure(d.s.ownerWindow(), failure)
+		d.closeWindow()
+		return
 	case *backend.RawCloseRequestEvent:
 		d.request()
 		return

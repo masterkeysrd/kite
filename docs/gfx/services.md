@@ -27,7 +27,27 @@ Tray clicks, the final vote and `app.OnStop(func())` run serially on the app gor
 After `OnStop`, each remaining window delivers `event.EventClose` on its own loop. The main
 thread keeps pumping until native teardown completes, then closes the backend.
 
+## Failures
+
+Register `app.OnError(func(w gfx.Window, err error) { ... })` before `Run`. A surface,
+swapchain or document host failure closes that window, dispatches `event.EventClose`,
+and posts a `*backend.WindowError` to the handler on the app loop. The usual last-window
+policy applies. Use `errors.As` for the category and `errors.Is` for the cause.
+
+Device or display loss stops the app without a quit vote. `OnStop` runs and `Run` returns
+an error containing `*backend.BackendError`. Invalid live settings and supported fallbacks
+produce resolver warnings, not window failures.
+
 ## Loop ownership
+
+Setup before the first `Open` permits direct DOM access. `Close` retains the document,
+not setup access. While closed, queue work with `win.Post` or `win.Update`. The next
+successful `Open` runs queued tasks in order before `load`. Start reopening before
+awaiting an update queued while closed.
+
+With `-tags kitedebug`, DOM access while the document loop is idle panics, including
+between openings. The check does not identify the caller. Use `-race` for concurrent
+access during a task. Release builds omit the check.
 
 The OS pump runs no user callbacks. Each window has a document loop. The app loop runs
 tray actions, quit voting, bound actions and shutdown. `gfx.UseWindow()` controls

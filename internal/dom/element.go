@@ -59,21 +59,34 @@ func newElement(tag string, doc dom.Document, self dom.Node) *Element {
 func (e *Element) asBase() *BaseNode { return &e.BaseNode }
 
 // TagName returns the tag name.
-func (e *Element) TagName() string { return e.tagName }
+func (e *Element) TagName() string {
+	e.assertInTask()
+	return e.tagName
+}
 
 // ID returns the element's identifier.
-func (e *Element) ID() string { return e.id }
+func (e *Element) ID() string {
+	e.assertInTask()
+	return e.id
+}
 
 // Class returns the element's classification.
-func (e *Element) Class() string { return e.class }
+func (e *Element) Class() string {
+	e.assertInTask()
+	return e.class
+}
 
 // SetClass sets the element's classification.
-func (e *Element) SetClass(class string) { e.class = class }
+func (e *Element) SetClass(class string) {
+	e.assertInTask()
+	e.class = class
+}
 
 // SetID sets the element's identifier. Registry maintenance
 // when the node is disconnected only the stored id field is
 // updated; the identity registry is touched only when the node is connected.
 func (e *Element) SetID(id string) {
+	e.assertInTask()
 	if e.id == id {
 		return
 	}
@@ -93,6 +106,7 @@ func (e *Element) SetID(id string) {
 }
 
 func (e *Element) Attribute(name string) (string, bool) {
+	e.assertInTask()
 	switch name {
 	case "id":
 		return e.id, e.id != ""
@@ -107,6 +121,7 @@ func (e *Element) Attribute(name string) (string, bool) {
 }
 
 func (e *Element) SetAttribute(name, value string) {
+	e.assertInTask()
 	switch name {
 	case "id":
 		e.SetID(value)
@@ -126,6 +141,7 @@ func (e *Element) SetAttribute(name, value string) {
 }
 
 func (e *Element) RemoveAttribute(name string) {
+	e.assertInTask()
 	switch name {
 	case "id":
 		e.SetID("")
@@ -145,6 +161,7 @@ func (e *Element) RemoveAttribute(name string) {
 }
 
 func (e *Element) HasAttribute(name string) bool {
+	e.assertInTask()
 	switch name {
 	case "id":
 		return e.id != ""
@@ -159,6 +176,7 @@ func (e *Element) HasAttribute(name string) bool {
 }
 
 func (e *Element) EachAttribute(fn func(name, value string) bool) {
+	e.assertInTask()
 	if e.id != "" {
 		if !fn("id", e.id) {
 			return
@@ -181,6 +199,7 @@ func (e *Element) EachAttribute(fn func(name, value string) bool) {
 
 // ReplaceWith replaces this element with the given nodes.
 func (e *Element) ReplaceWith(nodes ...dom.Node) dom.Element {
+	e.assertInTask()
 	parent := e.parent
 	if parent == nil {
 		return e
@@ -198,12 +217,17 @@ func (e *Element) ReplaceWith(nodes ...dom.Node) dom.Element {
 // Children is a helper that returns only Element children.
 // Deprecated: use ChildNodes() and filter by kind.
 func (e *Element) Children() iter.Seq[dom.Node] {
+	e.assertInTask()
 	return e.ChildNodes()
 }
 
-func (e *Element) IsDirtyStyle() bool { return e.dirtyStyle }
+func (e *Element) IsDirtyStyle() bool {
+	e.assertInTask()
+	return e.dirtyStyle
+}
 
 func (e *Element) MarkStyleDirty() {
+	e.assertInTask()
 	if e.dirtyStyle {
 		return
 	}
@@ -220,19 +244,28 @@ func (e *Element) MarkStyleDirty() {
 }
 
 func (e *Element) ClearDirtyStyle() {
+	e.assertInTask()
 	e.dirtyStyle = false
 }
 
 func (e *Element) ClearStyleFlags() {
+	e.assertInTask()
 	e.dirtyStyle = false
 	e.childNeedsStyle = false
 }
 
-func (e *Element) SetConditionalStyle(v bool) { e.conditionalStyle = v }
+func (e *Element) SetConditionalStyle(v bool) {
+	e.assertInTask()
+	e.conditionalStyle = v
+}
 
-func (e *Element) IsHovered() bool { return e.hovered }
+func (e *Element) IsHovered() bool {
+	e.assertInTask()
+	return e.hovered
+}
 
 func (e *Element) SetHovered(v bool) {
+	e.assertInTask()
 	if e.hovered == v {
 		return
 	}
@@ -242,9 +275,13 @@ func (e *Element) SetHovered(v bool) {
 	}
 }
 
-func (e *Element) IsActive() bool { return e.active }
+func (e *Element) IsActive() bool {
+	e.assertInTask()
+	return e.active
+}
 
 func (e *Element) SetActive(v bool) {
+	e.assertInTask()
 	if e.active == v {
 		return
 	}
@@ -257,6 +294,7 @@ func (e *Element) SetActive(v bool) {
 // AttachUARoot attaches root as the closed UA shadow subtree for this host.
 // See dom.Element.AttachUARoot for the full contract.
 func (e *Element) AttachUARoot(root dom.Node) {
+	e.assertInTask()
 	if e.uaRoot != nil {
 		panic("dom: AttachUARoot called more than once on the same element")
 	}
@@ -277,6 +315,7 @@ func (e *Element) AttachUARoot(root dom.Node) {
 }
 
 func (e *Element) Scroll() (x, y float32) {
+	e.assertInTask()
 	if e.scroll == nil {
 		return 0, 0
 	}
@@ -284,6 +323,7 @@ func (e *Element) Scroll() (x, y float32) {
 }
 
 func (e *Element) ScrollTo(x, y float32) {
+	e.assertInTask()
 	if e.scroll == nil {
 		e.scroll = &ScrollState{}
 	}
@@ -332,11 +372,13 @@ func (e *Element) dispatchScroll(ev event.Event) {
 }
 
 func (e *Element) ScrollBy(dx, dy float32) {
+	e.assertInTask()
 	x, y := e.Scroll()
 	e.ScrollTo(x+dx, y+dy)
 }
 
 func (e *Element) GetBoundingClientRect() (geom.Rect, bool) {
+	e.assertInTask()
 	if doc := e.OwnerDocument(); doc != nil {
 		if view := doc.DefaultView(); view != nil {
 			return view.GetBoundingClientRect(e.self)
@@ -366,6 +408,7 @@ func isFocusableByDefault(tag string) bool {
 }
 
 func (e *Element) IsFocusable() bool {
+	e.assertInTask()
 	if e.hasTabIndex {
 		return true
 	}
@@ -373,6 +416,7 @@ func (e *Element) IsFocusable() bool {
 }
 
 func (e *Element) TabIndex() int {
+	e.assertInTask()
 	if e.hasTabIndex {
 		return e.tabIndex
 	}
@@ -383,11 +427,13 @@ func (e *Element) TabIndex() int {
 }
 
 func (e *Element) SetTabIndex(index int) {
+	e.assertInTask()
 	e.tabIndex = index
 	e.hasTabIndex = true
 }
 
 func (e *Element) Focus() {
+	e.assertInTask()
 	if doc := e.ownerDocument; doc != nil {
 		if e.outer != nil {
 			if el, ok := e.outer.(dom.Element); ok {
@@ -400,6 +446,7 @@ func (e *Element) Focus() {
 }
 
 func (e *Element) Blur() {
+	e.assertInTask()
 	if doc := e.ownerDocument; doc != nil {
 		target := dom.Element(e)
 		if e.outer != nil {

@@ -35,6 +35,7 @@ func (l *Loop[R]) callbackDepth() *int { return &l.depth }
 
 // Loop owns one document. R is the port's raw event type.
 type Loop[R any] struct {
+	taskScope
 
 	// Document work and frame scheduling.
 	*Inbox[R]
@@ -287,6 +288,10 @@ func (l *Loop[R]) Frame(tracer *trace.Tracer) error {
 }
 
 func (l *Loop[R]) turn() (time.Duration, error) {
+	if checkTasks {
+		l.taskScope.enter()
+		defer l.taskScope.leave()
+	}
 	var tracer *trace.Tracer
 	if l.Tracer != nil {
 		tracer = l.Tracer()
@@ -313,8 +318,19 @@ func (l *Loop[R]) turn() (time.Duration, error) {
 	return delay, nil
 }
 
+// RunLifecycle runs host setup or teardown on the document goroutine outside Run.
+func (l *Loop[R]) RunLifecycle(fn func()) {
+	if checkTasks && l.taskScope.enter() {
+		defer l.taskScope.leave()
+	}
+	fn()
+}
+
 // Run processes one task per turn until cancellation, shutdown or input EOF.
 func (l *Loop[R]) Run(ctx context.Context) error {
+	if checkTasks {
+		l.taskScope.leave()
+	}
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for {

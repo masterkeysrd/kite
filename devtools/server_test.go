@@ -9,11 +9,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -110,6 +112,108 @@ func TestDevToolsInstallServerLifecycle(t *testing.T) {
 	}
 }
 
+func getOnLoop(eng *term.Engine, url string) (*http.Response, error) {
+	return requestOnLoop(eng, func() (*http.Response, error) { return http.Get(url) })
+}
+
+func postOnLoop(eng *term.Engine, url, mime string, body io.Reader) (*http.Response, error) {
+	return requestOnLoop(eng, func() (*http.Response, error) { return http.Post(url, mime, body) })
+}
+
+func requestOnLoop(eng *term.Engine, send func() (*http.Response, error)) (*http.Response, error) {
+	done := make(chan struct{})
+	var resp *http.Response
+	var err error
+	go func() {
+		resp, err = send()
+		close(done)
+	}()
+	for {
+		select {
+		case <-done:
+			return resp, err
+		default:
+			if eng.HasPendingTasks() {
+				eng.Frame()
+			}
+			runtime.Gosched()
+		}
+	}
+}
+
+func BenchmarkInspectorSnapshot(b *testing.B) {
+	eng := term.New(mock.New(80, 24))
+	defer eng.Stop()
+	eng.Document().AppendChild(element.NewInput(eng.Document(), "snapshot"))
+	eng.Frame()
+	insp := inspector.New(eng)
+	for b.Loop() {
+		insp.TakeSnapshot()
+	}
+}
+
+func BenchmarkBroadcastIdle(b *testing.B) {
+	eng := term.New(mock.New(80, 24))
+	defer eng.Stop()
+	srv := devtools.NewDevToolsServer(eng, inspector.New(eng))
+	for b.Loop() {
+		srv.Broadcast()
+	}
+}
+
+func TestBlockedInspector(t *testing.T) {
+	for _, path := range []string{"/debug/xray", "/debug/trace/start", "/extensions/x/action"} {
+		t.Run(path, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				eng := term.New(mock.New(10, 5))
+				defer eng.Stop()
+				mux := http.NewServeMux()
+				devtools.NewDevToolsServer(eng, inspector.New(eng)).SetupRoutes(mux)
+				reply := httptest.NewRecorder()
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					body := strings.NewReader(`{"enabled":true}`)
+					mux.ServeHTTP(reply, httptest.NewRequest(http.MethodPost, path, body))
+				}()
+				synctest.Wait()
+				if !eng.HasPendingTasks() {
+					t.Error("inspection was not posted")
+				}
+				index := httptest.NewRecorder()
+				mux.ServeHTTP(index, httptest.NewRequest(http.MethodGet, "/", nil))
+				if index.Code != http.StatusOK || index.Body.Len() == 0 {
+					t.Error("dashboard unavailable")
+				}
+				other := term.New(mock.New(10, 5))
+				defer other.Stop()
+				peer := http.NewServeMux()
+				devtools.NewDevToolsServer(other, inspector.New(other)).SetupRoutes(peer)
+				ok := httptest.NewRecorder()
+				go func() {
+					body := strings.NewReader(`{"enabled":true}`)
+					peer.ServeHTTP(ok, httptest.NewRequest(http.MethodPost, "/debug/xray", body))
+				}()
+				synctest.Wait()
+				other.Frame()
+				synctest.Wait()
+				if ok.Code != http.StatusOK || !other.DebugXRay() {
+					t.Error("second inspector did not apply its request")
+				}
+				<-done
+				if reply.Code != http.StatusGatewayTimeout ||
+					strings.TrimSpace(reply.Body.String()) != "not responding" {
+					t.Errorf("inspection: %d %s", reply.Code, reply.Body)
+				}
+				eng.Frame()
+				if eng.DebugXRay() {
+					t.Error("expired request changed overlay")
+				}
+			})
+		})
+	}
+}
+
 func TestDevToolsServer_Profiling(t *testing.T) {
 	// Initialize Engine with a mock backend.
 	b := mock.New(80, 24)
@@ -129,7 +233,7 @@ func TestDevToolsServer_Profiling(t *testing.T) {
 	defer ts.Close()
 
 	// 1. Start profiling.
-	respStart, err := http.Post(ts.URL+"/debug/trace/start", "application/json", nil)
+	respStart, err := postOnLoop(eng, ts.URL+"/debug/trace/start", "application/json", nil)
 	if err != nil {
 		t.Fatalf("failed to POST /debug/trace/start: %v", err)
 	}
@@ -149,9 +253,9 @@ func TestDevToolsServer_Profiling(t *testing.T) {
 	}
 
 	// 2. Submit a background task and run some frames.
+	eng.Document().AppendChild(element.NewInput(eng.Document(), "trace"))
 	doneChan := make(chan struct{})
 	eng.Scheduler().RunBackground(func(ctx context.Context) {
-		time.Sleep(10 * time.Millisecond)
 		close(doneChan)
 	})
 
@@ -169,7 +273,7 @@ func TestDevToolsServer_Profiling(t *testing.T) {
 	eng.Frame()
 
 	// 3. Stop profiling and get trace events.
-	respStop, err := http.Post(ts.URL+"/debug/trace/stop", "application/json", nil)
+	respStop, err := postOnLoop(eng, ts.URL+"/debug/trace/stop", "application/json", nil)
 	if err != nil {
 		t.Fatalf("failed to POST /debug/trace/stop: %v", err)
 	}
@@ -520,7 +624,7 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	}
 
 	// 2. GET /extensions/{id}/plugin.js returns script with JS content type.
-	respScript, err := http.Get(ts.URL + "/extensions/mini-plugin/plugin.js")
+	respScript, err := getOnLoop(eng, ts.URL+"/extensions/mini-plugin/plugin.js")
 	if err != nil {
 		t.Fatalf("GET plugin.js failed: %v", err)
 	}
@@ -540,7 +644,7 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	}
 
 	// Extension with empty UIScript() returns 404.
-	respPlainScript, err := http.Get(ts.URL + "/extensions/custom/plugin.js")
+	respPlainScript, err := getOnLoop(eng, ts.URL+"/extensions/custom/plugin.js")
 	if err != nil {
 		t.Fatalf("GET empty-script plugin.js failed: %v", err)
 	}
@@ -570,7 +674,7 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	}
 
 	// 4. POST /extensions/{id}/action mutates state and returns result.
-	respAction, err := http.Post(
+	respAction, err := postOnLoop(eng,
 		ts.URL+"/extensions/mini-plugin/action",
 		"application/json",
 		strings.NewReader(`{"action":"reset","params":{"value":42}}`),
@@ -597,7 +701,7 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	}
 
 	// Non-ActionExtension returns 400.
-	respNoAction, err := http.Post(
+	respNoAction, err := postOnLoop(eng,
 		ts.URL+"/extensions/custom/action",
 		"application/json",
 		strings.NewReader(`{"action":"reset"}`),
@@ -611,7 +715,7 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	}
 
 	// 5. Unknown extension returns 404 for both plugin.js and action.
-	respUnknownScript, err := http.Get(ts.URL + "/extensions/unknown/plugin.js")
+	respUnknownScript, err := getOnLoop(eng, ts.URL+"/extensions/unknown/plugin.js")
 	if err != nil {
 		t.Fatalf("GET unknown plugin.js failed: %v", err)
 	}
@@ -620,7 +724,7 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 		t.Errorf("expected 404 for unknown plugin.js, got %d", respUnknownScript.StatusCode)
 	}
 
-	respUnknownAction, err := http.Post(
+	respUnknownAction, err := postOnLoop(eng,
 		ts.URL+"/extensions/unknown/action",
 		"application/json",
 		strings.NewReader(`{"action":"reset","params":{"value":42}}`),
@@ -662,7 +766,7 @@ func TestDevToolsServer_DebugOverlayEndpoints(t *testing.T) {
 		{"/debug/picker", `{"active":true}`},
 		{"/debug/highlight", `{"key":"n1"}`},
 	} {
-		r, err := http.Post(ts.URL+tc.path, "application/json", strings.NewReader(tc.body))
+		r, err := postOnLoop(eng, ts.URL+tc.path, "application/json", strings.NewReader(tc.body))
 		if err != nil {
 			t.Fatalf("POST %s failed: %v", tc.path, err)
 		}
@@ -673,7 +777,8 @@ func TestDevToolsServer_DebugOverlayEndpoints(t *testing.T) {
 	}
 
 	// Grid-only endpoint returns 400 cleanly on targets without GridTarget.
-	r, err := http.Post(ts.URL+"/debug/grid", "application/json", strings.NewReader(`{"step":8}`))
+	r, err := postOnLoop(eng, ts.URL+"/debug/grid", "application/json",
+		strings.NewReader(`{"step":8}`))
 	if err != nil {
 		t.Fatalf("POST /debug/grid failed: %v", err)
 	}
@@ -770,10 +875,12 @@ func TestDevToolsServer_BroadcastKeepsNewestSnapshot(t *testing.T) {
 	srv.Broadcast()
 	srv.Broadcast()
 	srv.Broadcast()
+	eng.Frame()
 
 	insp.SelectNode(box)
 	insp.SetPickerActive(false)
 	srv.Broadcast()
+	eng.Frame()
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -861,7 +968,7 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 
 	// Invalid / empty key returns 400.
 	for _, body := range []string{`{"key":"","state":"hover","enabled":true}`, `{"key":"missing","state":"hover","enabled":true}`} {
-		r, err := http.Post(ts.URL+"/debug/pseudo", "application/json", strings.NewReader(body))
+		r, err := postOnLoop(eng, ts.URL+"/debug/pseudo", "application/json", strings.NewReader(body))
 		if err != nil {
 			t.Fatalf("POST /debug/pseudo: %v", err)
 		}
@@ -890,7 +997,8 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 	postPseudo := func(state string, enabled bool) {
 		t.Helper()
 		payload, _ := json.Marshal(map[string]any{"key": btnSnap.Key, "state": state, "enabled": enabled})
-		r, err := http.Post(ts.URL+"/debug/pseudo", "application/json", strings.NewReader(string(payload)))
+		r, err := postOnLoop(eng, ts.URL+"/debug/pseudo", "application/json",
+			strings.NewReader(string(payload)))
 		if err != nil {
 			t.Fatalf("POST /debug/pseudo (%s=%v): %v", state, enabled, err)
 		}
@@ -1123,7 +1231,7 @@ func TestDevToolsServer_TermPickerAndHighlight(t *testing.T) {
 
 	post := func(path, body string) {
 		t.Helper()
-		r, err := http.Post(baseURL+path, "application/json", strings.NewReader(body))
+		r, err := postOnLoop(eng, baseURL+path, "application/json", strings.NewReader(body))
 		if err != nil {
 			t.Fatalf("POST %s: %v", path, err)
 		}

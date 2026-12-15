@@ -167,7 +167,7 @@ func (a *App) startPanels() {
 			a.forceStop()
 			return
 		}
-		a.startHost(panel.eng)
+		a.startHost(panel.eng, panel)
 	}
 }
 

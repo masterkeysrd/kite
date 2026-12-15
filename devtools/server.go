@@ -1,11 +1,14 @@
 package devtools
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net"
 	"net/http"
 	"strings"
@@ -28,6 +31,7 @@ type DevToolsServer struct {
 	mu           sync.RWMutex
 	clients      []chan []byte
 	lastSnapshot []byte
+	removed      <-chan struct{}
 }
 
 func NewDevToolsServer(eng inspector.Target, insp *inspector.Inspector) *DevToolsServer {
@@ -76,21 +80,72 @@ func (s *DevToolsServer) HasClients() bool {
 func (s *DevToolsServer) SetupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/stream", s.handleStream)
-	mux.HandleFunc("/debug/trace/start", s.handleTraceStart)
-	mux.HandleFunc("/debug/trace/stop", s.handleTraceStop)
-	mux.HandleFunc("POST /debug/xray", s.handleDebugXRay)
+	onLoop := func(pattern string, handle http.HandlerFunc) {
+		mux.HandleFunc(pattern, s.inspect(handle))
+	}
+	onLoop("/debug/trace/start", s.handleTraceStart)
+	onLoop("/debug/trace/stop", s.handleTraceStop)
+	onLoop("POST /debug/xray", s.handleDebugXRay)
 	mux.HandleFunc("OPTIONS /debug/xray", s.handleExtensionActionOptions)
-	mux.HandleFunc("POST /debug/grid", s.handleDebugGrid)
+	onLoop("POST /debug/grid", s.handleDebugGrid)
 	mux.HandleFunc("OPTIONS /debug/grid", s.handleExtensionActionOptions)
-	mux.HandleFunc("POST /debug/picker", s.handleDebugPicker)
+	onLoop("POST /debug/picker", s.handleDebugPicker)
 	mux.HandleFunc("OPTIONS /debug/picker", s.handleExtensionActionOptions)
-	mux.HandleFunc("POST /debug/highlight", s.handleDebugHighlight)
+	onLoop("POST /debug/highlight", s.handleDebugHighlight)
 	mux.HandleFunc("OPTIONS /debug/highlight", s.handleExtensionActionOptions)
-	mux.HandleFunc("POST /debug/pseudo", s.handleDebugPseudo)
+	onLoop("POST /debug/pseudo", s.handleDebugPseudo)
 	mux.HandleFunc("OPTIONS /debug/pseudo", s.handleExtensionActionOptions)
-	mux.HandleFunc("GET /extensions/{id}/plugin.js", s.handleExtensionScript)
-	mux.HandleFunc("POST /extensions/{id}/action", s.handleExtensionAction)
+	onLoop("GET /extensions/{id}/plugin.js", s.handleExtensionScript)
+	onLoop("POST /extensions/{id}/action", s.handleExtensionAction)
 	mux.HandleFunc("OPTIONS /extensions/{id}/action", s.handleExtensionActionOptions)
+}
+
+const inspectionTimeout = time.Second
+
+type inspectionReply struct {
+	bytes.Buffer
+	header http.Header
+	status int
+}
+
+var _ http.ResponseWriter = (*inspectionReply)(nil)
+
+// Header returns the loop-local response headers.
+func (r *inspectionReply) Header() http.Header { return r.header }
+
+// WriteHeader records the status for the requesting goroutine.
+func (r *inspectionReply) WriteHeader(code int) { r.status = code }
+
+func (s *DevToolsServer) inspect(handle http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), inspectionTimeout)
+		defer cancel()
+		req := r.Clone(ctx)
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		replies := make(chan *inspectionReply, 1)
+		s.runOnEngine(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			reply := &inspectionReply{header: make(http.Header), status: http.StatusOK}
+			handle(reply, req)
+			replies <- reply
+		})
+		select {
+		case reply := <-replies:
+			maps.Copy(w.Header(), reply.header)
+			w.WriteHeader(reply.status)
+			_, _ = reply.WriteTo(w)
+		case <-ctx.Done():
+			setExtensionActionCORS(w)
+			http.Error(w, "not responding", http.StatusGatewayTimeout)
+		}
+	}
 }
 
 func (s *DevToolsServer) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -152,27 +207,47 @@ func (s *DevToolsServer) handleStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	if s.eng != nil {
-		s.eng.PostMacro(s.Broadcast)
-		s.eng.RequestFrame()
-	}
+	initial := make(chan struct{})
+	s.runOnEngine(func() {
+		s.broadcast()
+		close(initial)
+	})
 
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
+	probe := time.NewTicker(inspectionTimeout)
+	defer probe.Stop()
+	answer := initial
 	for {
 		select {
+		case <-probe.C:
+			if answer != nil {
+				fmt.Fprint(w, "data: {\"status\":\"not responding\"}\n\n")
+				flusher.Flush()
+				continue
+			}
+			pong := make(chan struct{})
+			answer = pong
+			s.runOnEngine(func() { close(pong) })
+		case <-answer:
+			answer = nil
 		case data := <-ch:
 			fmt.Fprintf(w, "data: %s\n\n", data)
 			flusher.Flush()
+		case <-s.removed:
+			return
 		case <-r.Context().Done():
 			return
 		}
 	}
 }
 
+// Broadcast requests a snapshot on the document loop from any goroutine.
 func (s *DevToolsServer) Broadcast() {
-	s.broadcast()
+	if s.HasClients() {
+		s.runOnEngine(s.broadcast)
+	}
 }
 
 func (s *DevToolsServer) broadcast() {
@@ -315,7 +390,7 @@ func (s *DevToolsServer) handleExtensionAction(w http.ResponseWriter, r *http.Re
 	}
 
 	if s.eng != nil {
-		s.eng.PostMacro(s.Broadcast)
+		s.eng.PostMacro(s.broadcast)
 		s.eng.RequestFrame()
 	} else {
 		s.Broadcast()
@@ -366,12 +441,10 @@ func (s *DevToolsServer) handleDebugXRay(w http.ResponseWriter, r *http.Request)
 		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	s.runOnEngine(func() {
-		if s.eng != nil {
-			s.eng.SetDebugXRay(body.Enabled)
-		}
-		s.Broadcast()
-	})
+	if s.eng != nil {
+		s.eng.SetDebugXRay(body.Enabled)
+	}
+	s.broadcast()
 	writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true, "enabled": body.Enabled})
 }
 
@@ -389,10 +462,8 @@ func (s *DevToolsServer) handleDebugGrid(w http.ResponseWriter, r *http.Request)
 		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	s.runOnEngine(func() {
-		grid.SetDebugGrid(body.Step)
-		s.Broadcast()
-	})
+	grid.SetDebugGrid(body.Step)
+	s.broadcast()
 	writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true, "step": body.Step})
 }
 
@@ -410,15 +481,13 @@ func (s *DevToolsServer) handleDebugPicker(w http.ResponseWriter, r *http.Reques
 		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	s.runOnEngine(func() {
-		if s.insp != nil {
-			s.insp.SetPickerActive(body.Active)
-		}
-		if !body.Active {
-			hl.SetHighlightedNode(nil)
-		}
-		s.Broadcast()
-	})
+	if s.insp != nil {
+		s.insp.SetPickerActive(body.Active)
+	}
+	if !body.Active {
+		hl.SetHighlightedNode(nil)
+	}
+	s.broadcast()
 	writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true, "active": body.Active})
 }
 
@@ -436,13 +505,7 @@ func (s *DevToolsServer) handleDebugHighlight(w http.ResponseWriter, r *http.Req
 		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	s.runOnEngine(func() {
-		if body.Key == "" {
-			hl.SetHighlightedNode(nil)
-			return
-		}
-		hl.SetHighlightedNode(hl.NodeByKey(body.Key))
-	})
+	hl.SetHighlightedNode(hl.NodeByKey(body.Key))
 	writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true, "key": body.Key})
 }
 
@@ -471,10 +534,8 @@ func (s *DevToolsServer) handleDebugPseudo(w http.ResponseWriter, r *http.Reques
 		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unknown node key"})
 		return
 	}
-	s.runOnEngine(func() {
-		pt.SetForcedPseudoState(node, body.State, body.Enabled)
-		s.Broadcast()
-	})
+	pt.SetForcedPseudoState(node, body.State, body.Enabled)
+	s.broadcast()
 	writeJSONResponse(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"key":     body.Key,

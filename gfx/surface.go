@@ -184,6 +184,13 @@ type Window interface {
 var _ Window = (*WindowHandle)(nil)
 var _ Window = (*PanelHandle)(nil)
 
+func (s *surface) ownerWindow() Window {
+	if s.window != nil {
+		return s.window
+	}
+	return s.panel
+}
+
 // Body returns the document body during setup and on the window loop.
 // It survives Close and returns nil after Destroy.
 func (s *surface) Body() dom.Element {

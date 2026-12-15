@@ -34,10 +34,14 @@ func newTextNode(data string, doc dom.Document, self dom.Node) *TextNode {
 }
 
 // Data returns the current text content.
-func (t *TextNode) Data() string { return t.data }
+func (t *TextNode) Data() string {
+	t.assertInTask()
+	return t.data
+}
 
 // SetData replaces the text content and notifies the parent's render object.
 func (t *TextNode) SetData(data string) {
+	t.assertInTask()
 	if t.data == data {
 		return
 	}

@@ -139,16 +139,8 @@ func (i *Inspector) SetPickerActive(active bool) {
 // SelectedKey returns the stable session key of the last picked DOM node.
 func (i *Inspector) SelectedKey() string {
 	i.mu.RLock()
-	key := i.selectedKey
-	node := i.selectedNode
-	i.mu.RUnlock()
-	if key != "" || node == nil {
-		return key
-	}
-	if kp, ok := i.target.(nodeKeyProvider); ok {
-		return kp.KeyForNode(node)
-	}
-	return ""
+	defer i.mu.RUnlock()
+	return i.selectedKey
 }
 
 // SelectNode records n as the picked DOM node and increments the selection sequence.

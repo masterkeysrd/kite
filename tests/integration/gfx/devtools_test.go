@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -344,6 +344,7 @@ func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 
 	// Connect an SSE client so disconnect cleanup can be verified afterward.
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -360,7 +361,18 @@ func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 	postPseudo := func(state string, enabled bool) {
 		t.Helper()
 		body, _ := json.Marshal(map[string]any{"key": btnSnap.Key, "state": state, "enabled": enabled})
-		r, err := http.Post(ts.URL+"/debug/pseudo", "application/json", strings.NewReader(string(body)))
+		var r *http.Response
+		done := make(chan error, 1)
+		go func() {
+			resp, err := http.Post(ts.URL+"/debug/pseudo", "application/json", bytes.NewReader(body))
+			r = resp
+			done <- err
+		}()
+		for len(done) == 0 {
+			env.Flush()
+			runtime.Gosched()
+		}
+		err := <-done
 		if err != nil {
 			t.Fatalf("POST /debug/pseudo (%s=%v): %v", state, enabled, err)
 		}

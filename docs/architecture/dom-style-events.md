@@ -15,6 +15,17 @@ Every `dom.Element` retains a stable `outer` back-pointer (ADR-0036). When a hig
 
 Compound and replaced controls — `<input>`, `<textarea>`, `<select>`, `<checkbox>`, `<radio>`, and GFX `<progress>` — construct their internal presentation inside a closed **UA Shadow Subtree** attached via `Element.AttachUARoot` (ADR-009). Author-facing traversal methods (`ChildNodes()`, `FirstChild()`, `LastChild()`, `Children()`, and `GetElementByID()`) never expose UA nodes, and `dom.IsUANode(n)` answers membership in $O(1)$ via a flag on `baseNode`. Every node inside the UA subtree has its `outer` pointer retargeted to the host control so user events collapse cleanly to the control itself, and UA nodes never implement `dom.Focusable`. Engine phases (Sync, Style, Layout, and Paint) walk `internaldom.LayoutChildren(n)` to visit public children and UA internals uniformly, while text inputs across both ports share Unicode editing, selection, and caret scrolling through `internal/text` (ADR-013).
 
+## Document task scope
+
+With `-tags kitedebug`, DOM entry points call `assertInTask` through the document's
+callback binding. The loop's private `taskScope` permits initial setup, loop turns and
+host lifecycle tasks. It rejects idle access, including after the loop stops. Use
+`-race` to detect overlapping access during a task. Release builds omit the check.
+
+A GFX window retains its document across `Close` without returning to setup. `win.Post`
+and `win.Update` queue work while closed. The next successful `Open` drains those tasks
+in order before dispatching `load`.
+
 ## Scrolling, Overflow Clipping, and Overlays
 
 Scroll state lives on the logical DOM through a lazy `*scrollState` pointer allocated on first use (ADR-012). Every `dom.Element` exposes `Scroll()`, `ScrollTo(x, y)`, and `ScrollBy(dx, dy)` and marks its render object `DirtyScroll` on mutation. Calling these methods is valid on any element, because the stored offset represents raw author intent; during Paint, the engine only applies scroll translation when computed `OverflowX` or `OverflowY` is `Scroll` or `Auto`, clamping the offset on read against actual content bounds without overwriting the stored value.

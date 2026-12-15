@@ -129,7 +129,8 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - A window's events go to its `backend.Inbox`, passed to `Backend.CreateWindow`: native
   callbacks (modal loops included) and the backend window call `Inbox.Post`,
   which never blocks and never wakes `PollEvents`. `Backend.PollEvents` returns only app events
-  (`RawQuitRequestEvent`, `RawDisplayLostEvent`, `RawTraySupportEvent`). A close request is
+  (`RawQuitRequestEvent`, `RawDisplayLostEvent`, `RawTraySupportEvent`, `*BackendError`).
+  A close request is
   `RawCloseRequestEvent` and the window stays open until the app calls `Window.Close`. Popups
   are windows created with `WindowOptions.Parent`. Use `Window.PlaceChild` with
   `CapChildPopupWindow` or `MapPoint` and `ShowAtScreen` with `CapScreenCoords`.
@@ -138,6 +139,14 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   both a token and work; an idle host holds its token with refresh ticks paused.
 
 **Threads**
+- `kitedebug` rejects idle DOM access, including after `Close`. Only initial setup before
+  the first `Open` permits direct access outside tasks. While closed, `Post` and `Update`
+  queue work for the next successful `Open`, before `load`. Use `-race` for overlap;
+  never inspect goroutine identity or call stacks.
+- Report surface and host errors as `backend.WindowError` on the affected window's inbox.
+  Close only that window and run `OnError` on the app loop. `backend.BackendError` and
+  display loss force shutdown and reach `Run`. Preserve causes for `errors.Is`/`errors.As`.
+  Capability fallbacks and invalid live values remain resolver warnings.
 - `platform.Platform` starts, polls and creates windows on the app thread. Native commands
   dispatch themselves through a private FIFO. No exported arbitrary main-thread dispatch.
   Answers arrive by callback or event. Present bypasses commands: Cocoa uses a separate
@@ -154,7 +163,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - Each window owns its popups, like a browser page owns its dropdowns: one `popup.Host` per
   surface, set in `surface.popups` before its host loop starts. The menu stack runs on that
   window's host loop; every popup level is an ordinary child window (`WindowOptions.Parent`
-  where the backend needs one) with a host loop of its own, created through `App.openPopupWindow`
+  where the backend needs one) with a host loop of its own, created through `App.startPopup`
   like any window. Loops never wait on each other: the stack reaches a level (popup window or
   overlay, one path) only with `Surface.Async` / `Hide` messages (build and show, update row,
   report row rect, hide) and never reads or writes its document; the level builds, measures,

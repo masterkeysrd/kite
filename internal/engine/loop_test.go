@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -96,6 +97,62 @@ func TestFrameDuringAwait(t *testing.T) {
 	if !slices.Equal(port.events, []string{"task", "commit", "complete"}) {
 		t.Fatalf("after checkpoint: %v", port.events)
 	}
+}
+
+func TestDocumentTaskScope(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		doc := internaldom.NewDocument()
+		done := make(chan struct{})
+		loop := Loop[int]{
+			Inbox:     NewInbox(func(int) InputKey { return InputKey{} }),
+			Runner:    &delegatedPort{},
+			Scheduler: &Scheduler{},
+			Requested: func() bool { return false },
+			Done:      done,
+		}
+		doc.Callbacks = &loop
+		body := doc.Body()
+		checkIdle := func(phase string) {
+			t.Helper()
+			var want any
+			if checkTasks {
+				want = "kite: DOM access while the document loop is idle"
+			}
+			for _, tc := range []struct {
+				name string
+				call func()
+			}{
+				{"document", func() { doc.Body() }},
+				{"node", func() { body.FirstChild() }},
+				{"element", func() { body.SetID("idle") }},
+			} {
+				result := make(chan any, 1)
+				go func() {
+					defer func() { result <- recover() }()
+					tc.call()
+				}()
+				if got := <-result; got != want {
+					t.Errorf("%s/%s: got %v, want %v", phase, tc.name, got, want)
+				}
+			}
+		}
+		go func() {
+			if err := loop.Run(t.Context()); err != nil {
+				t.Error(err)
+			}
+		}()
+		synctest.Wait()
+		checkIdle("waiting")
+		loop.PostMacro(func() {
+			doc.Body().SetID("running")
+			close(done)
+		})
+		<-done
+		synctest.Wait()
+		checkIdle("stopped")
+		loop.RunLifecycle(func() { doc.Body().SetID("cleanup") })
+		checkIdle("after cleanup")
+	})
 }
 
 func TestLoopPostMacroBeforeRun(t *testing.T) {

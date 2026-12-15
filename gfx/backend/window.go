@@ -495,8 +495,8 @@ type Backend interface {
 	CreateWindow(opts WindowOptions, in Inbox) (Window, error)
 	// PollEvents waits until an OS event arrives, until passes, or Wake is
 	// called, then returns the pending app events appended to buf, in the
-	// order the OS produced them: [RawQuitRequestEvent], [RawDisplayLostEvent]
-	// and [RawTraySupportEvent]. The zero until never waits. It also pumps
+	// order the OS produced them: [RawQuitRequestEvent], [RawDisplayLostEvent],
+	// [RawTraySupportEvent] and [BackendError]. A zero until never waits. It pumps
 	// the OS, so window events reach their inboxes while it runs. Window
 	// commands accepted before the call starts have run on the window
 	// system's thread when it returns; an answer that needs further work

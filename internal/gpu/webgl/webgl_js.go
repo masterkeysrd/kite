@@ -330,6 +330,9 @@ func (d *Driver) draw(scene *backend.DisplayList) error {
 	if !d.gl.Truthy() {
 		return errClosed
 	}
+	if d.gl.Call("isContextLost").Bool() {
+		return &backend.BackendError{Err: errors.New("webgl: context lost")}
+	}
 	gl := d.gl
 	if !d.hasClear {
 		gl.Call("clearColor", 0, 0, 0, 0)

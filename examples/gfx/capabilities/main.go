@@ -366,6 +366,9 @@ func runTrayOnly(store *capabilitiesStore) error {
 		return err
 	}
 	panel = app.AddPanel(panelCfg)
+	if addr, ok := installDevTools(ctx, map[string]gfx.Window{"Tray panel": panel}); ok {
+		store.log("DevTools: F12 / Alt+P Pick • http://" + addr)
+	}
 	app.AddTray(trayCfg).BindPanel(panel)
 	gfx.CreateRoot(panel.Body()).Render(TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
@@ -493,10 +496,6 @@ func runMultiSurface(
 	}
 	mainWin = app.CreateWindow(mainWinCfg)
 
-	if addr, ok := installDevTools(mainWin); ok {
-		store.log("DevTools: F12 / Alt+P Pick • http://" + addr)
-	}
-
 	customWin = app.CreateWindow(gfx.WindowConfig{
 		Title:       "Kite Custom Titlebar",
 		Width:       760,
@@ -523,6 +522,14 @@ func runMultiSurface(
 		AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
 		Backdrop:   gfx.BackdropPanel,
 	})
+
+	if addr, ok := installDevTools(ctx, map[string]gfx.Window{
+		"Capabilities":    mainWin,
+		"Custom titlebar": customWin,
+		"Tray panel":      panel,
+	}); ok {
+		store.log("DevTools: F12 / Alt+P Pick • http://" + addr)
+	}
 
 	trayCfg := gfx.TrayConfig{
 		Icon:    initialSnap.TrayIcon(),

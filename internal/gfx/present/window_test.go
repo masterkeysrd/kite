@@ -111,6 +111,43 @@ func (s *recoverySurface) Present() error {
 	return nil
 }
 
+func TestRendererFailureScope(t *testing.T) {
+	cause := errors.New("draw")
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"window", cause},
+		{"backend", errors.Join(&backend.BackendError{Err: cause})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var event backend.RawEvent
+
+			w := &Window{}
+			w.owner = &composed{}
+			w.inbox = emitter(func(raw backend.RawEvent) {
+				event = raw
+			})
+			w.recordFailure(tc.err)
+
+			var got error
+			switch e := event.(type) {
+			case *backend.BackendError:
+				if tc.name == "backend" {
+					got = e
+				}
+			case *backend.WindowError:
+				if tc.name == "window" {
+					got = e
+				}
+			}
+			if !errors.Is(got, cause) {
+				t.Errorf("unexpected failure: %T %v", event, event)
+			}
+		})
+	}
+}
+
 func TestFrameRecovery(t *testing.T) {
 	for _, n := range []int{1, 2, 3} {
 		t.Run(string(rune('0'+n)), func(t *testing.T) {

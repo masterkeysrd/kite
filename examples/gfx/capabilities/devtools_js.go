@@ -2,8 +2,12 @@
 
 package main
 
-import "github.com/masterkeysrd/kite/gfx"
+import (
+	"context"
 
-func installDevTools(*gfx.WindowHandle) (string, bool) {
+	"github.com/masterkeysrd/kite/gfx"
+)
+
+func installDevTools(context.Context, map[string]gfx.Window) (string, bool) {
 	return "", false
 }

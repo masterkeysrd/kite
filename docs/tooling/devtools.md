@@ -21,6 +21,47 @@ kitexdt.Register(inspector)
 
 Leave `ServerAddr` unset for the default `localhost:8080`, or request a loopback ephemeral port as above. The inspector exposes live application state; keep it on loopback. Set `DisableServer: true` to use only X-Ray debugging, or `DisableXRay: true` to leave rendered visuals untouched.
 
+## Multiple windows
+
+Call `devtools.InstallWindows` during setup to share a listener across named GFX
+windows and panels. Cancel the context when the app exits. Each returned inspector
+has its own extensions, snapshots, picker and profiling state.
+
+```go
+targets, err := devtools.InstallWindows(ctx, map[string]gfx.Window{
+    "Main": mainWin,
+    "Custom": customWin,
+    "Tray": panel,
+}, devtools.Options{})
+if err != nil {
+    return err
+}
+for _, target := range targets {
+    kitexdt.Register(target)
+}
+```
+
+In the native capabilities example, **F12** opens the dashboard for the window or
+panel receiving the key. Use the target selector to switch documents. Floating Kite
+menus appear while their popup documents exist. Non-activating menus leave keyboard
+focus with their parent. In-document overlays belong to the parent target; OS-native
+menus have no Kite document. `GET /targets` lists names and dashboard paths without
+querying the document loops.
+
+## Window responsiveness
+
+GFX and terminal inspectors post requests to the document loop. The loop handles node
+lookups, overlay changes, profiling and extension actions, then sends a buffered reply.
+HTTP requests that receive no reply within one second return 504 `not responding`.
+The dashboard checks the loop while connected and shows `not responding` without losing
+the last snapshot. Other windows and the dashboard remain available. Keep extension
+callbacks short: they run on the inspected loop, not on an HTTP goroutine.
+
+With `-tags kitedebug`, direct DOM access is allowed during initial setup and document
+loop tasks. A closed GFX window keeps its document but is idle. Do not read it from an
+inspector goroutine. `win.Post` and `win.Update` queue work for the next successful
+`Open`; expired inspection requests do not apply changes when the window reopens.
+
 ## Diagnose a frame
 
 1. Press **Ctrl+D** in the app (or click **X-Ray** in the inspector) to toggle X-Ray mode. Inspect margin, padding, border, and content bounds directly on top of the live UI.

@@ -51,7 +51,12 @@ func TestWindowLifecycle(t *testing.T) {
 			}
 			var got []event.EventType
 			log := func(e event.Event) { got = append(got, e.Type()) }
-			w.Document().AddEventListener(event.EventLoad, log)
+			w.Document().AddEventListener(event.EventLoad, func(e event.Event) {
+				if len(got) > 0 && body.ID() != "updated" {
+					t.Error("load ran before the queued update")
+				}
+				log(e)
+			})
 			w.Document().AddEventListener(event.EventClose, log)
 			w.OnReadyToShow(func(e event.Event) {
 				log(e)
@@ -91,17 +96,39 @@ func TestWindowLifecycle(t *testing.T) {
 				_, err := w.Open().Await(ctx)
 				return err
 			})
+			var update *promise.Promise[promise.None]
 			b.beforePoll = func() {
 				if len(b.ids) == 0 || w.isOpen() {
 					return
 				}
-				if len(b.ids) == 1 && w.Body() == body {
+				if len(b.ids) == 1 {
+					if update != nil {
+						return
+					}
+					w.Post(func() {
+						if w.Body() != body {
+							t.Error("close replaced the body")
+						}
+						body.SetID("posted")
+					})
+					update = w.Update(t.Context(), func() {
+						if w.Body().ID() != "posted" {
+							t.Error("update ran before post")
+						}
+						body.SetID("updated")
+					})
 					w.Open().Catch(func(err error) { t.Error(err); cancel() })
 					return
 				}
 				cancel()
 			}
 			if err := a.Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if update == nil {
+				t.Fatal("no update queued during close")
+			}
+			if _, err := update.Await(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			want := []event.EventType{
@@ -315,7 +342,11 @@ func TestQuitSources(t *testing.T) {
 				}
 				stops.Add(1)
 			})
-			if err := a.Run(ctx); !errors.Is(err, startErr) {
+			err = a.Run(ctx)
+			if tc.name == "display lost" {
+				startErr = errDisplayLost
+			}
+			if !errors.Is(err, startErr) {
 				t.Fatalf("Run = %v, want %v", err, startErr)
 			}
 			if votes.Load() != tc.votes || hooks.Load() != tc.hooks ||
@@ -439,7 +470,7 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 			eng := host.New(host.Options{Width: 50, Height: 50, Hidden: true})
 			answers := 0
 			open := func() {
-				a.openPopupWindow(popup.OpenRequest{
+				a.startPopup(popup.OpenRequest{
 					Engine: eng,
 					Ready: func(win backend.Window, err error) {
 						answers++
@@ -448,7 +479,7 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 						}
 						eng.Close()
 					},
-				})
+				}, nil)
 			}
 			if source == "stop hook" {
 				a.OnStop(open)
@@ -465,7 +496,11 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 					return nil
 				})
 			}
-			if err := a.Run(ctx); err != nil || answers != 1 || len(b.opts) != 0 {
+			var want error
+			if source == "display lost" {
+				want = errDisplayLost
+			}
+			if err := a.Run(ctx); !errors.Is(err, want) || answers != 1 || len(b.opts) != 0 {
 				t.Errorf("Run = %v, answers %d, created %d", err, answers, len(b.opts))
 			}
 		})

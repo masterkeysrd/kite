@@ -587,18 +587,31 @@ func (s *Surface) SupportsTransparent() bool {
 
 func (s *Surface) rejectComposition(err error) error {
 	if errors.Is(err, errRemoved) || errors.Is(err, errReset) {
-		return err
+		return &backend.BackendError{Err: err}
 	}
 	if reason := s.driver.device.getDeviceRemovedReason(); reason.failed() {
-		return hrError("ID3D11Device::GetDeviceRemovedReason", reason)
+		return &backend.BackendError{Err: hrError("ID3D11Device::GetDeviceRemovedReason", reason)}
 	}
 	s.dcompFailed, s.transparent = true, false
 	return nil
 }
 
+func (s *Surface) classify(err error) error {
+	if err == nil || s == nil || s.driver == nil || s.driver.device == nil {
+		return err
+	}
+	if _, fatal := errors.AsType[*backend.BackendError](err); fatal {
+		return err
+	}
+	if reason := s.driver.device.getDeviceRemovedReason(); reason.failed() {
+		return &backend.BackendError{Err: err}
+	}
+	return err
+}
+
 func (s *Surface) fallback(err error, width, height int) error {
 	if !s.composition {
-		return err
+		return s.classify(err)
 	}
 	if fatal := s.rejectComposition(err); fatal != nil {
 		return fatal
@@ -664,7 +677,7 @@ func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		}
 		if s.swapChain == nil {
 			if err := s.createSwapChain(widthPx, heightPx); err != nil {
-				return err
+				return s.classify(err)
 			}
 		} else {
 			s.driver.ctx.omSetRenderTargets(0, nil)
@@ -853,7 +866,7 @@ var _ gpu.DrawnFrame = (*Surface)(nil)
 // Draw fills the back buffer without presenting it.
 func (s *Surface) Draw(scene *backend.DisplayList) (gpu.DrawnFrame, error) {
 	if err := s.draw(scene); err != nil {
-		return nil, err
+		return nil, s.classify(err)
 	}
 	if s.attachPending {
 		s.retained = scene
@@ -1023,7 +1036,9 @@ func (s *Surface) Present() error {
 		}
 		if hr == dxgiErrorDeviceRemoved || hr == dxgiErrorDeviceReset {
 			reason := d.device.getDeviceRemovedReason()
-			return fmt.Errorf("d3d11: Present failed (device lost 0x%08x, reason 0x%08x)", uint32(hr), uint32(reason))
+			err := fmt.Errorf("d3d11: Present failed (device lost 0x%08x, reason 0x%08x)",
+				uint32(hr), uint32(reason))
+			return &backend.BackendError{Err: err}
 		}
 		if hr.failed() {
 			return hrError("IDXGISwapChain::Present", hr)

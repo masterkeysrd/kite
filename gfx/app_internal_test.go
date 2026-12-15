@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
@@ -26,6 +27,18 @@ func newRunFakeApp() *runFakeApp {
 		tray:    tray.NewMemoryTray(),
 		wake:    make(chan struct{}, 1),
 		started: make(chan struct{}),
+	}
+}
+
+// FixtureHost returns a fixture's immutable host reference without touching its DOM.
+func FixtureHost(w Window) *host.Window {
+	switch h := w.(type) {
+	case *WindowHandle:
+		return h.eng
+	case *PanelHandle:
+		return h.eng
+	default:
+		return nil
 	}
 }
 

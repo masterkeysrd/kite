@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"log"
 
 	"github.com/masterkeysrd/kite/devtools"
@@ -10,12 +11,16 @@ import (
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 )
 
-func installDevTools(win *gfx.WindowHandle) (string, bool) {
-	insp, err := devtools.InstallWindow(win, devtools.Options{})
+func installDevTools(ctx context.Context, windows map[string]gfx.Window) (string, bool) {
+	targets, err := devtools.InstallWindows(ctx, windows, devtools.Options{})
 	if err != nil {
 		log.Printf("devtools: %v", err)
 		return "", false
 	}
-	kitexdt.Register(insp)
-	return insp.ServerAddr(), true
+	var addr string
+	for _, insp := range targets {
+		kitexdt.Register(insp)
+		addr = insp.ServerAddr()
+	}
+	return addr, true
 }

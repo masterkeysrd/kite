@@ -331,7 +331,12 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	if !openedWithAppMenu {
 		t.Fatal("expected a managed context menu to still pass WindowOptions.AppMenu to native window")
 	}
-	if win.State().AppMenu != gfx.PresentNative || !host.AppMenuHosted(testHost(win)) {
+	inspect := func(check func(*host.Window) bool) bool {
+		answer := make(chan bool, 1)
+		win.Post(func() { answer <- check(testHost(win)) })
+		return <-answer
+	}
+	if win.State().AppMenu != gfx.PresentNative || !inspect(host.AppMenuHosted) {
 		t.Fatal("expected the app menu to stay OS-hosted under a managed context menu")
 	}
 
@@ -345,7 +350,10 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		_, ok := mw.appMenu.FindByID("copy")
 		return ok
 	}, "native AppMenuTarget updated under a managed context menu")
-	if _, ok := testHost(win).AppMenu().FindByID("copy"); !ok {
+	if !inspect(func(e *host.Window) bool {
+		_, ok := e.AppMenu().FindByID("copy")
+		return ok
+	}) {
 		t.Fatal("expected engine AppMenu to retain items")
 	}
 
@@ -356,8 +364,10 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
 	waitUntil(t, func() bool {
-		_, _, open := host.ContextMenu(testHost(win))
-		return open
+		return inspect(func(e *host.Window) bool {
+			_, _, open := host.ContextMenu(e)
+			return open
+		})
 	}, "Kite overlay context menu to open")
 
 	if got := mw.ctxMenuCalls.Load(); got != 0 {
@@ -406,8 +416,10 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
 	waitUntil(t, func() bool {
-		_, _, open := host.ContextMenu(testHost(win))
-		return open
+		return inspect(func(e *host.Window) bool {
+			_, _, open := host.ContextMenu(e)
+			return open
+		})
 	}, "overlay context menu reopened after switching back to Custom")
 	if got := mw.ctxMenuCalls.Load(); got != 1 {
 		t.Fatalf("native ContextMenuTarget calls = %d, want 1 after switching back to Custom", got)

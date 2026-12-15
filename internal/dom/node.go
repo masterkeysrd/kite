@@ -55,6 +55,7 @@ func (b *BaseNode) AddEventListener(
 	fn event.Listener,
 	opts ...event.Option,
 ) event.Subscription {
+	b.assertInTask()
 	return b.Target.AddEventListener(typ, func(e event.Event) {
 		if d, ok := b.ownerDocument.(*Document); ok && d != nil && d.Callbacks != nil {
 			d.Callbacks.InvokeListener(fn, e)
@@ -65,6 +66,7 @@ func (b *BaseNode) AddEventListener(
 }
 
 func (b *BaseNode) MarkStyleChildDirty() {
+	b.assertInTask()
 	if b.childNeedsStyle {
 		return
 	}
@@ -84,31 +86,58 @@ func (b *BaseNode) MarkStyleChildDirty() {
 	}
 }
 
-func (b *BaseNode) HasDirtyStyleChild() bool { return b.childNeedsStyle }
+func (b *BaseNode) HasDirtyStyleChild() bool {
+	b.assertInTask()
+	return b.childNeedsStyle
+}
 
 func (b *BaseNode) ClearStyleFlags() {
+	b.assertInTask()
 	b.childNeedsStyle = false
 }
 
-func (b *BaseNode) Kind() dom.Kind { return b.kind }
+func (b *BaseNode) Kind() dom.Kind {
+	b.assertInTask()
+	return b.kind
+}
 
-func (b *BaseNode) NodeName() string { return b.name }
+func (b *BaseNode) NodeName() string {
+	b.assertInTask()
+	return b.name
+}
 
-func (b *BaseNode) Parent() dom.Node { return b.parent }
+func (b *BaseNode) Parent() dom.Node {
+	b.assertInTask()
+	return b.parent
+}
 
 func (b *BaseNode) ParentElement() dom.Element {
+	b.assertInTask()
 	if el, ok := b.parent.(dom.Element); ok {
 		return el
 	}
 	return nil
 }
 
-func (b *BaseNode) NextSibling() dom.Node       { return b.next }
-func (b *BaseNode) PreviousSibling() dom.Node   { return b.prev }
-func (b *BaseNode) OwnerDocument() dom.Document { return b.ownerDocument }
-func (b *BaseNode) IsConnected() bool           { return b.connected }
+func (b *BaseNode) NextSibling() dom.Node {
+	b.assertInTask()
+	return b.next
+}
+func (b *BaseNode) PreviousSibling() dom.Node {
+	b.assertInTask()
+	return b.prev
+}
+func (b *BaseNode) OwnerDocument() dom.Document {
+	b.assertInTask()
+	return b.ownerDocument
+}
+func (b *BaseNode) IsConnected() bool {
+	b.assertInTask()
+	return b.connected
+}
 
 func (b *BaseNode) MarkNeedsSync() {
+	b.assertInTask()
 	if b.needsSync {
 		return
 	}
@@ -129,10 +158,17 @@ func (b *BaseNode) MarkNeedsSync() {
 	}
 }
 
-func (b *BaseNode) NeedsSync() bool      { return b.needsSync }
-func (b *BaseNode) ChildNeedsSync() bool { return b.childNeedsSync }
+func (b *BaseNode) NeedsSync() bool {
+	b.assertInTask()
+	return b.needsSync
+}
+func (b *BaseNode) ChildNeedsSync() bool {
+	b.assertInTask()
+	return b.childNeedsSync
+}
 
 func (b *BaseNode) MarkNeedsScrollSync() {
+	b.assertInTask()
 	if b.needsScrollSync {
 		return
 	}
@@ -152,27 +188,42 @@ func (b *BaseNode) MarkNeedsScrollSync() {
 	}
 }
 
-func (b *BaseNode) NeedsScrollSync() bool { return b.needsScrollSync }
+func (b *BaseNode) NeedsScrollSync() bool {
+	b.assertInTask()
+	return b.needsScrollSync
+}
 
 func (b *BaseNode) ClearSyncFlags() {
+	b.assertInTask()
 	b.needsSync = false
 	b.needsScrollSync = false
 	b.childNeedsSync = false
 }
 
 func (b *BaseNode) EventTarget() event.EventTarget {
+	b.assertInTask()
 	if b.outer != nil {
 		return b.outer
 	}
 	return b.self
 }
 
-func (b *BaseNode) FirstChild() dom.Node { return b.firstChild }
-func (b *BaseNode) LastChild() dom.Node  { return b.lastChild }
+func (b *BaseNode) FirstChild() dom.Node {
+	b.assertInTask()
+	return b.firstChild
+}
+func (b *BaseNode) LastChild() dom.Node {
+	b.assertInTask()
+	return b.lastChild
+}
 
-func (b *BaseNode) HasChildNodes() bool { return b.firstChild != nil }
+func (b *BaseNode) HasChildNodes() bool {
+	b.assertInTask()
+	return b.firstChild != nil
+}
 
 func (b *BaseNode) ChildNodes() iter.Seq[dom.Node] {
+	b.assertInTask()
 	return func(yield func(dom.Node) bool) {
 		for n := b.firstChild; n != nil; {
 			next := n.NextSibling()
@@ -185,10 +236,12 @@ func (b *BaseNode) ChildNodes() iter.Seq[dom.Node] {
 }
 
 func (b *BaseNode) AppendChild(child dom.Node) dom.Node {
+	b.assertInTask()
 	return b.self.InsertBefore(child, nil)
 }
 
 func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
+	b.assertInTask()
 	if b.kind == dom.KindText {
 		panic("dom: text node does not support children")
 	}
@@ -264,6 +317,7 @@ func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 }
 
 func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
+	b.assertInTask()
 	if child.Parent() != b.self {
 		panic("dom: node to be removed is not a child of this node")
 	}
@@ -301,6 +355,7 @@ func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
 }
 
 func (b *BaseNode) ReplaceChild(newChild, oldChild dom.Node) dom.Node {
+	b.assertInTask()
 	ref := oldChild.NextSibling()
 	b.RemoveChild(oldChild)
 	b.InsertBefore(newChild, ref)
@@ -308,6 +363,7 @@ func (b *BaseNode) ReplaceChild(newChild, oldChild dom.Node) dom.Node {
 }
 
 func (b *BaseNode) Contains(descendant dom.Node) bool {
+	b.assertInTask()
 	db := asBase(descendant)
 	if db == nil {
 		return false
@@ -326,6 +382,7 @@ func (b *BaseNode) Contains(descendant dom.Node) bool {
 }
 
 func (b *BaseNode) TextContent() string {
+	b.assertInTask()
 	if b.kind == dom.KindText {
 		if tn, ok := b.self.(dom.TextNode); ok {
 			return tn.Data()

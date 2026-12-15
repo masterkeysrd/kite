@@ -112,7 +112,7 @@ export function getPlugin(id: string): MiniPluginDefinition | undefined {
 }
 
 export async function dispatchExtensionAction(extId: string, action: string, params?: any): Promise<any> {
-  const res = await fetch(`/extensions/${encodeURIComponent(extId)}/action`, {
+  const res = await fetch(`extensions/${encodeURIComponent(extId)}/action`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, params }),
@@ -142,7 +142,7 @@ export function ensurePluginScriptLoaded(extId: string): Promise<void> {
   const promise = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
     script.type = 'module';
-    script.src = `/extensions/${encodeURIComponent(extId)}/plugin.js`;
+    script.src = `extensions/${encodeURIComponent(extId)}/plugin.js`;
     script.onload = () => resolve();
     script.onerror = () => {
       loadedScripts.delete(extId);

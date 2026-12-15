@@ -65,7 +65,11 @@ func TestExecProcessRunning(t *testing.T) {
 			defer signal.Close()
 			cmd.Stdout = signal
 			done := make(chan error, 1)
-			run := func() { done <- terminal.FromDocument(e.Document()).ExecProcess(ctx, cmd) }
+			proxy := terminal.FromDocument(e.Document())
+
+			run := func() {
+				done <- proxy.ExecProcess(ctx, cmd)
+			}
 			if callback {
 				e.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
 					if ev.(*event.KeyEvent).Code == 'a' {
@@ -73,6 +77,7 @@ func TestExecProcessRunning(t *testing.T) {
 					}
 				})
 			}
+
 			runDone := make(chan error, 1)
 			go func() { runDone <- e.Run(ctx) }()
 			defer func() { cancel(); <-runDone }()
@@ -164,7 +169,10 @@ func TestExecErrors(t *testing.T) {
 	defer signal.Close()
 	cmd.Stdout = signal
 	done := make(chan error, 1)
-	go func() { done <- e.ExecProcess(ctx, cmd) }()
+	go func() {
+		done <- e.ExecProcess(ctx, cmd)
+	}()
+
 	var ack [1]byte
 	if _, err := io.ReadFull(ready, ack[:]); err != nil {
 		t.Fatal(err)

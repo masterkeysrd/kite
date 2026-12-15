@@ -71,7 +71,7 @@ export function ProfilerSidebar({
   const startProfiling = async () => {
     try {
       setErrorMsg(null);
-      const res = await fetch('/debug/trace/start', { method: 'POST' });
+      const res = await fetch('debug/trace/start', { method: 'POST' });
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
       setIsProfiling(true);
       setTraceEvents(null);
@@ -84,7 +84,7 @@ export function ProfilerSidebar({
   const stopProfiling = async () => {
     try {
       setErrorMsg(null);
-      const res = await fetch('/debug/trace/stop', { method: 'POST' });
+      const res = await fetch('debug/trace/stop', { method: 'POST' });
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
       const data = await res.json();
       setTraceEvents(data);

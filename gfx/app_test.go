@@ -38,6 +38,12 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		CloseAction: gfx.CloseHide,
 	})
 
+	doc := mainWin.Document()
+	body := mainWin.Body()
+	var retained bool
+	doc.AddEventListener(event.EventClose, func(event.Event) {
+		retained = body != nil && mainWin.Body() == body
+	})
 	panel := app.AddPanel(gfx.PanelConfig{
 		Width:      300,
 		Height:     200,
@@ -208,7 +214,8 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	if !memTray.Closed() {
 		t.Fatal("expected tray to be closed on shutdown")
 	}
-	if !pApp.windows[0].closed.Load() || !pApp.windows[1].closed.Load() || mainWin.Body() == nil {
+	if !pApp.windows[0].closed.Load() || !pApp.windows[1].closed.Load() ||
+		!retained || mainWin.Document() != doc {
 		t.Fatal("shutdown must close both native windows and retain the window document")
 	}
 }
@@ -548,7 +555,12 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	}
 
 	// Engine's in-DOM overlay should NOT be opened when the floating popup window handles it.
-	if _, _, open := host.ContextMenu(testHost(win)); open {
+	opened := make(chan bool, 1)
+	pApp.post(func() {
+		_, _, open := host.ContextMenu(testHost(win))
+		opened <- open
+	})
+	if <-opened {
 		t.Fatal("expected floating popup window to handle context menu without opening in-DOM overlay")
 	}
 
@@ -1742,7 +1754,7 @@ func TestEveryWindowDrawsWhileMainBlocked(t *testing.T) {
 					win := rig.window(i)
 					before := win.frames.Load()
 					frame := make(chan struct{}, 1)
-					testHost(handle).OnFrameRendered(func() {
+					handle.OnFrameRendered(func() {
 						if win.frames.Load() > before {
 							select {
 							case frame <- struct{}{}:
@@ -1794,7 +1806,7 @@ func TestOpeningAMenuInOneWindowClosesTheOthers(t *testing.T) {
 		"first window's popup to open")
 	first := rig.window(2)
 
-	testHost(wins[1]).PostMacro(func() {
+	wins[1].Post(func() {
 		wins[1].ShowContextMenu(rigMenu(), gfx.Point{X: 60, Y: 60}, gfx.ContextMenuOptions{})
 	})
 	waitUntil(t, func() bool { return rig.windowCount() == 4 && rig.window(3).Visible() },
@@ -1833,6 +1845,7 @@ func TestClosingAWindowClosesItsPopupsFirst(t *testing.T) {
 	})
 
 	other := app.TestWindow(gfx.WindowConfig{Title: "Other", Width: 200, Height: 100})
+	otherHost := testHost(other)
 	base.hostOn(testHost(win))
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
@@ -1857,7 +1870,7 @@ func TestClosingAWindowClosesItsPopupsFirst(t *testing.T) {
 	if len(order) != 2 || order[0] != "window.Close:popup" || order[1] != "window.Close:main" {
 		t.Fatalf("close order = %v, want popup before main", order)
 	}
-	if testHost(other).IsClosed() {
+	if otherHost.IsClosed() {
 		t.Fatal("closing one window closed another")
 	}
 	app.Quit()
@@ -1981,7 +1994,8 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 				ID:    "target",
 				Style: style.S().Height(style.Pct(50)),
 			})))
-			base.hostOn(testHost(win))
+			windowHost := testHost(win)
+			base.hostOn(windowHost)
 			done := make(chan error, 1)
 			go func() { done <- app.Run(context.Background()) }()
 			<-base.ready
@@ -2005,11 +2019,11 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 			waitUntil(t, bound.Load, "listener on the target")
 
 			mw.SetSize(400, 600)
-			before := host.PresentCount(testHost(win))
+			before := host.PresentCount(windowHost)
 			mw.emit(&backend.RawResizeEvent{Width: 400, Height: 600, Scale: 1})
 			if tc.waitForFrame {
 				waitUntil(t, func() bool {
-					return host.PresentCount(testHost(win)) > before
+					return host.PresentCount(windowHost) > before
 				}, "a frame at the new size")
 			}
 			mw.emit(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft})

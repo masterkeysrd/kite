@@ -33,6 +33,9 @@ type ScrollSteps interface {
 }
 
 type callbackScope interface {
+	// AssertInTask rejects calls from any goroutine during idle periods in debug builds.
+	AssertInTask()
+	// InvokeListener runs a listener on the document loop and checkpoints its microtasks.
 	InvokeListener(event.Listener, event.Event)
 }
 
@@ -132,22 +135,28 @@ func NewDocumentWithBody(body dom.Element) *Document {
 // CreateElement returns a new, detached Element with the given tag name owned
 // by this document.
 func (d *Document) CreateElement(tag string, self dom.Node) dom.Element {
+	d.assertInTask()
 	return newElement(tag, d, self)
 }
 
 // CreateTextNode returns a new, detached TextNode with the given data owned
 // by this document.
 func (d *Document) CreateTextNode(data string, self dom.Node) dom.TextNode {
+	d.assertInTask()
 	return newTextNode(data, d, self)
 }
 
 // GetElementByID returns the Element whose ID equals id, or nil.
 func (d *Document) GetElementByID(id string) dom.Element {
+	d.assertInTask()
 	return d.byID[id]
 }
 
 // Body returns the document's body, independently of overlay and sibling order.
-func (d *Document) Body() dom.Element { return d.body }
+func (d *Document) Body() dom.Element {
+	d.assertInTask()
+	return d.body
+}
 
 // SetBody installs the root supplied by a port during document creation or terminal mount.
 func SetBody(doc dom.Document, body dom.Element) {
@@ -163,6 +172,7 @@ func SetBody(doc dom.Document, body dom.Element) {
 }
 
 func (d *Document) ShowOverlay(el dom.Element, zIndex int) {
+	d.assertInTask()
 	// If el is already an overlay, update its zIndex.
 	for i, o := range d.overlays {
 		if o.el == el {
@@ -195,6 +205,7 @@ func (d *Document) ShowOverlay(el dom.Element, zIndex int) {
 }
 
 func (d *Document) HideOverlay(el dom.Element) {
+	d.assertInTask()
 	for i, o := range d.overlays {
 		if o.el == el {
 			d.overlays = collections.DeleteAt(d.overlays, i)
@@ -210,16 +221,19 @@ func (d *Document) HideOverlay(el dom.Element) {
 }
 
 func (d *Document) NumOverlays() int {
+	d.assertInTask()
 	return len(d.overlays)
 }
 
 func (d *Document) OverlayAt(i int) dom.Element {
+	d.assertInTask()
 	return d.overlays[i].el
 }
 
 var emptyOverlaysIter = func(yield func(dom.Element) bool) {}
 
 func (d *Document) Overlays() iter.Seq[dom.Element] {
+	d.assertInTask()
 	if len(d.overlays) == 0 {
 		return emptyOverlaysIter
 	}
@@ -250,12 +264,14 @@ func IsOverlay(el dom.Element) bool {
 }
 
 func (d *Document) Focus(el dom.Element) {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		d.focusHandle.Focus(el)
 	}
 }
 
 func (d *Document) IsFocused(el dom.Element) bool {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		return d.focusHandle.IsFocused(el)
 	}
@@ -263,18 +279,21 @@ func (d *Document) IsFocused(el dom.Element) bool {
 }
 
 func (d *Document) PushScope(scope *dom.FocusScope) {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		d.focusHandle.PushScope(scope)
 	}
 }
 
 func (d *Document) PopScope() {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		d.focusHandle.PopScope()
 	}
 }
 
 func (d *Document) ActiveScope() *dom.FocusScope {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		return d.focusHandle.ActiveScope()
 	}
@@ -282,10 +301,12 @@ func (d *Document) ActiveScope() *dom.FocusScope {
 }
 
 func (d *Document) Mutating() bool {
+	d.assertInTask()
 	return d.mutating
 }
 
 func (d *Document) CurrentFocus() dom.Element {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		return d.focusHandle.Current()
 	}
@@ -293,6 +314,7 @@ func (d *Document) CurrentFocus() dom.Element {
 }
 
 func (d *Document) NextFocus() bool {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		return d.focusHandle.Next()
 	}
@@ -300,6 +322,7 @@ func (d *Document) NextFocus() bool {
 }
 
 func (d *Document) PreviousFocus() bool {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		return d.focusHandle.Previous()
 	}
@@ -307,6 +330,7 @@ func (d *Document) PreviousFocus() bool {
 }
 
 func (d *Document) NavigateFocus(dir dom.Direction) bool {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		return d.focusHandle.NavigateFocus(dir)
 	}
@@ -314,6 +338,7 @@ func (d *Document) NavigateFocus(dir dom.Direction) bool {
 }
 
 func (d *Document) MoveCaret(dir dom.Direction) bool {
+	d.assertInTask()
 	if d.focusHandle != nil {
 		return d.focusHandle.MoveCaret(dir)
 	}
@@ -327,6 +352,7 @@ func SetFocusHandle(doc dom.Document, handle FocusHandle) {
 }
 
 func (d *Document) Selection() dom.Selection {
+	d.assertInTask()
 	return d.selection
 }
 
@@ -342,13 +368,26 @@ func (d *Document) clipboard() (context.Context, clipboard.Clipboard) {
 	}
 	return ctx, nil
 }
-func (d *Document) Host() any        { return d.host }
-func (d *Document) SetHost(host any) { d.host = host }
+func (d *Document) Host() any {
+	d.assertInTask()
+	return d.host
+}
+func (d *Document) SetHost(host any) {
+	d.assertInTask()
+	d.host = host
+}
 
-func (d *Document) DefaultView() dom.View     { return d.defaultView }
-func (d *Document) SetDefaultView(v dom.View) { d.defaultView = v }
+func (d *Document) DefaultView() dom.View {
+	d.assertInTask()
+	return d.defaultView
+}
+func (d *Document) SetDefaultView(v dom.View) {
+	d.assertInTask()
+	d.defaultView = v
+}
 
 func (d *Document) CreateRange() dom.Range {
+	d.assertInTask()
 	return &Range{doc: d}
 }
 
@@ -503,6 +542,7 @@ func (d *Document) handleMouseUp(ev event.Event) {
 }
 
 func (d *Document) InvalidateTextNodeCache() {
+	d.assertInTask()
 	d.textNodesValid = false
 	d.cachedTextNodes = nil
 	d.lastQueryRoot = nil
@@ -510,11 +550,13 @@ func (d *Document) InvalidateTextNodeCache() {
 }
 
 func (d *Document) InvalidatePreorderCache() {
+	d.assertInTask()
 	d.preorderValid = false
 	d.preorderOrders = nil
 }
 
 func (d *Document) PreorderValid() bool {
+	d.assertInTask()
 	return d.preorderValid
 }
 
@@ -784,6 +826,7 @@ func (d *Document) computePreorderIndices() {
 }
 
 func (d *Document) PreorderOrders() map[any]NodeOrder {
+	d.assertInTask()
 	if !d.preorderValid {
 		d.computePreorderIndices()
 	}

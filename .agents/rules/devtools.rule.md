@@ -19,4 +19,10 @@ Background: `docs/tooling/devtools.md`.
 - `:hov` forcing (`POST /debug/pseudo`) and picker mode (`Ctrl+Shift+C` / `Alt+P` or
   `POST /debug/picker`) are cleared or restored when the last SSE client disconnects. Term's
   picker temporarily enables `MouseModeTrack` and restores the previous mouse mode on exit.
+- Post inspection work through `PostMacro` on both ports. Snapshot and encode on the
+  document loop. Never perform network I/O on the loop or inspect nodes from HTTP handlers
+  outside that task. Use buffered replies and a one-second deadline; report `not responding`
+  without blocking other requests. Skip expired work before changing state.
+- Shared GFX dashboards route by target path. Bind popup targets before their loops start
+  and remove them on host stop. Never hold the target registry lock while inspecting a document.
 - Keep both engines' implementations in step when a target interface changes.

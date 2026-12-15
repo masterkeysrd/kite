@@ -139,6 +139,10 @@ func (w *WindowHandle) openNative() error {
 		return nil
 	}
 	_, err := a.openSurfaceWindow(a.be, w.surface, w.closeRequested)
+	if _, fatal := errors.AsType[*backend.BackendError](err); fatal {
+		a.setErr(err)
+		a.forceStop()
+	}
 	return err
 }
 

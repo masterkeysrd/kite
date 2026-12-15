@@ -91,22 +91,26 @@ func TestCreateRootLifetime(t *testing.T) {
 			fonts := NewFontRegistry()
 			for range tc.opens {
 				done := make(chan struct{})
-				host.Activate(eng, fonts)
+				host.Loop(eng).RunLifecycle(func() { host.Activate(eng, fonts) })
 				eng.PostMacro(func() { close(done) })
 				if err := host.RunSession(eng, done); err != nil {
 					t.Fatal(err)
 				}
-				if child == nil {
-					child = body.FirstChild()
-				}
-				if child == nil || body.FirstChild() != child || mounted != 1 || cleaned != 0 {
-					t.Fatal("close did not retain the mounted tree")
-				}
+				host.Loop(eng).RunLifecycle(func() {
+					if child == nil {
+						child = body.FirstChild()
+					}
+					if child == nil || body.FirstChild() != child || mounted != 1 || cleaned != 0 {
+						t.Fatal("close did not retain the mounted tree")
+					}
+				})
 			}
 			eng.Close()
-			if body.FirstChild() != nil || cleaned != tc.want {
-				t.Errorf("destroy left children or ran %d cleanups, want %d", cleaned, tc.want)
-			}
+			host.Loop(eng).RunLifecycle(func() {
+				if body.FirstChild() != nil || cleaned != tc.want {
+					t.Errorf("destroy left children or ran %d cleanups, want %d", cleaned, tc.want)
+				}
+			})
 		})
 	}
 }

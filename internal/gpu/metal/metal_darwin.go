@@ -492,6 +492,9 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 		return errors.New("metal: acquire render target failed")
 	}
 	cmd := d.queue.CommandBuffer()
+	if cmd.IsNil() {
+		return &backend.BackendError{Err: errors.New("metal: command queue unavailable")}
+	}
 	if s.batcher.Effects {
 		if err := s.renderEffects(d, cmd, s.buffers[slot], target, !drawable.IsNil()); err != nil {
 			return err

@@ -1,6 +1,7 @@
 // Package devtools provides standard developer tools for Kite applications,
 // including an X-Ray mode for visual debugging and a web-based DOM inspector.
 //
-// To integrate these tools, call Install(eng, opts) after initializing the
-// engine, before running the frame loop.
+// Use [Install] for a terminal engine or [InstallWindow] for one GFX document.
+// [InstallWindows] shares a dashboard across named windows, panels and their
+// floating popups. Install during setup, before running the document loops.
 package devtools

@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
-var errRendererClosed = errors.New("gfx: renderer closed")
+var errRendererClosed = &backend.BackendError{Err: errors.New("gfx: renderer closed")}
 
 // Renderer runs uploads, drawing and teardown in FIFO order on one GPU
 // goroutine. A platform window owns each drawn frame until completion.
@@ -135,7 +135,7 @@ func (r *Renderer) openChain(sc *Swapchain) (gpu.Surface, error) {
 	}
 	sc.drv = r.drv
 	if r.open == nil {
-		return nil, errors.New("gfx: renderer has no driver")
+		return nil, &backend.BackendError{Err: errors.New("gfx: renderer has no driver")}
 	}
 	surf, err := r.open(sc.win)
 	if err != nil {
@@ -392,7 +392,10 @@ func (c *Swapchain) prepare(list *backend.DisplayList) error {
 		}
 		c.sized, c.width, c.height, c.scale = true, w, h, scale
 	}
-	return c.atlas.Upload(c.drv)
+	if err := c.atlas.Upload(c.drv); err != nil {
+		return &backend.BackendError{Err: err}
+	}
+	return nil
 }
 
 // ensure opens the surface when it does not exist yet. It runs on the GPU
@@ -457,7 +460,7 @@ func (c *Swapchain) negotiate(req alphaRequest) {
 	}
 	if err != nil {
 		c.mu.Lock()
-		c.err = errors.Join(c.err, err)
+		c.recordFailure(err)
 		c.mu.Unlock()
 	}
 	c.alphaEnabled = ok

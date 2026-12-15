@@ -24,7 +24,7 @@
 //   - The app loop runs tray clicks, the final quit vote and stop hooks.
 //   - The main thread calls [Backend.PollEvents], which
 //     waits for the OS and returns only app events ([RawQuitRequestEvent],
-//     [RawDisplayLostEvent], [RawTraySupportEvent]). It creates hidden windows
+//     [RawDisplayLostEvent], [RawTraySupportEvent], [BackendError]). It creates hidden windows
 //     and handles native commands. Except for BeginFrame and EndFrame, every
 //     [Window] method accepts calls from any goroutine and never waits.
 //   - One host goroutine per window handles that window's events, runs the

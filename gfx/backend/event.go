@@ -10,10 +10,10 @@ import (
 // RawEvent is a fact a backend reports: host input, window lifecycle and
 // state, appearance and system changes. Window events go to the window's
 // [Inbox]; [Backend.PollEvents] returns only the app events
-// ([RawQuitRequestEvent], [RawDisplayLostEvent], [RawTraySupportEvent]). The
-// app turns them into DOM events. The set of implementations is closed: only
-// the Raw*Event types of this package satisfy it, and they are always
-// delivered as pointers.
+// ([RawQuitRequestEvent], [RawDisplayLostEvent], [RawTraySupportEvent] and
+// [BackendError]). The inbox accepts [WindowError] for a local failure and
+// [BackendError] for a fatal failure. All events are pointers to types in
+// this package.
 type RawEvent interface{ rawEvent() }
 
 // Inbox receives the events of one window. The backend calls Post on the

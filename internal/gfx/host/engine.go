@@ -47,8 +47,10 @@ func Start(e *Window, stopped func(error)) {
 	}
 	go func() {
 		err := e.loop.Run(context.Background())
-		e.shutdown()
-		stopped(err)
+		e.loop.RunLifecycle(func() {
+			e.shutdown()
+			stopped(err)
+		})
 	}()
 }
 
@@ -73,16 +75,18 @@ func Activate(e *Window, fonts *text.FontRegistry) {
 // RunSession runs one native binding on the document goroutine. Closing done
 // ends the binding without unmounting the tree or disposing its scheduler.
 func RunSession(e *Window, done <-chan struct{}) error {
-	e.beginSession(done)
+	e.loop.RunLifecycle(func() { e.beginSession(done) })
 	err := e.loop.Run(context.Background())
-	e.endSession()
+	e.loop.RunLifecycle(e.endSession)
 	return err
 }
 
 // OpenError dispatches a single failure on the dormant document's loop.
 func OpenError(e *Window) {
-	e.loop.Invoke(func() {
-		e.deliver(e.doc, event.NewBaseEvent(event.EventOpenError, e.doc, false))
+	e.loop.RunLifecycle(func() {
+		e.loop.Invoke(func() {
+			e.deliver(e.doc, event.NewBaseEvent(event.EventOpenError, e.doc, false))
+		})
 	})
 }
 
@@ -175,6 +179,7 @@ type Window struct {
 	// Loop callbacks and shutdown signals.
 	mu                          sync.Mutex
 	waker                       func()
+	inspectPopup                func(*Window)
 	stop, frames, beforePresent []func()
 	done                        chan struct{}
 	stopReq                     chan struct{}
@@ -669,7 +674,7 @@ func (e *Window) Close() {
 	if e.running.Load() {
 		return
 	}
-	e.shutdown()
+	e.loop.RunLifecycle(e.shutdown)
 }
 
 // WorkerContext ends when the document scheduler shuts down.
@@ -732,7 +737,7 @@ func (e *Window) Run(ctx context.Context) error {
 		return e.err
 	}
 	err := e.options.Host.Run(ctx, e)
-	e.shutdown()
+	e.loop.RunLifecycle(e.shutdown)
 	return errors.Join(err, e.err)
 }
 
@@ -962,6 +967,16 @@ func (e *Window) afterFrame() {
 	e.mu.Unlock()
 	for _, fn := range callbacks {
 		e.loop.Invoke(fn)
+	}
+}
+
+// OnInspectPopup sets the popup setup hook on the parent document loop.
+func (e *Window) OnInspectPopup(fn func(*Window)) { e.inspectPopup = fn }
+
+// InspectPopup registers a child document before its loop starts.
+func (e *Window) InspectPopup(child *Window) {
+	if e.inspectPopup != nil {
+		e.inspectPopup(child)
 	}
 }
 

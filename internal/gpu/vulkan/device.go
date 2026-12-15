@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -33,7 +34,13 @@ func resultError(op string, result vkResult) error {
 	if result == success {
 		return nil
 	}
-	return fmt.Errorf("vulkan: %s: %s", op, resultName(result))
+	err := fmt.Errorf("vulkan: %s: %s", op, resultName(result))
+	switch result {
+	case errorDeviceLost, errorOutOfDeviceMemory, errorOutOfHostMemory:
+		return &backend.BackendError{Err: err}
+	default:
+		return err
+	}
 }
 
 // resultName names the failure codes a caller can act on; anything else prints its numeric

@@ -322,11 +322,12 @@ func (a *mockPlatformApp) Wake() {
 	}
 }
 
-// hostOn makes post run its work on eng's frame loop, which owns the document
-// and the reconciler.
 func testHost(w gfx.Window) *host.Window {
-	eng, _ := dom.HostAs[*host.Window](w.Body().OwnerDocument())
-	return eng
+	if h := gfx.FixtureHost(w); h != nil {
+		return h
+	}
+	h, _ := dom.HostAs[*host.Window](w.Body().OwnerDocument())
+	return h
 }
 
 func waitWindow(w *gfx.WindowHandle) {
@@ -384,7 +385,7 @@ func (a *mockPlatformApp) PollEvents(
 func flushMacros(t *testing.T, win *gfx.WindowHandle) {
 	t.Helper()
 	done := make(chan struct{})
-	testHost(win).PostMacro(func() { close(done) })
+	win.Post(func() { close(done) })
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):

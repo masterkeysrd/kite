@@ -113,6 +113,44 @@ function ToolbarIcon({ name }: { name: keyof typeof iconPaths }) {
   return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={iconPaths[name]} /></svg>;
 }
 
+type Target = { name: string; path: string };
+
+function TargetPicker() {
+  const [targets, setTargets] = useState<Target[]>([]);
+  useEffect(() => {
+    if (!location.pathname.startsWith('/targets/')) return;
+    const controller = new AbortController();
+    const refresh = async () => {
+      try {
+        const res = await fetch('/targets', { signal: controller.signal });
+        if (res.ok) setTargets(await res.json());
+      } catch {
+        return;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 1000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
+  if (!targets.length) return null;
+  return (
+    <select
+      class="topbar-btn"
+      aria-label="Inspected window"
+      value={location.pathname}
+      onChange={(event) => location.assign(event.currentTarget.value)}
+    >
+      {!targets.some((t) => t.path === location.pathname) && (
+        <option value={location.pathname} disabled>Closed</option>
+      )}
+      {targets.map((t) => <option key={t.path} value={t.path}>{t.name}</option>)}
+    </select>
+  );
+}
+
 export function App() {
   const [payload, setPayload] = useState<Payload | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -124,7 +162,9 @@ export function App() {
   const [pluginError, setPluginError] = useState<string | null>(null);
 
   // Stream status & pause/resume
-  const [connStatus, setConnStatus] = useState<'connected' | 'reconnecting'>('reconnecting');
+  const [connStatus, setConnStatus] = useState<
+    'connected' | 'reconnecting' | 'not responding'
+  >('reconnecting');
   const [isPaused, setIsPaused] = useState(false);
   const isPausedRef = useRef(false);
   const latestPayloadRef = useRef<Payload | null>(null);
@@ -178,7 +218,7 @@ export function App() {
   }, [isResizing]);
 
   useEffect(() => {
-    const evtSource = new EventSource('/stream');
+    const evtSource = new EventSource('stream');
     evtSource.onopen = () => {
       setConnStatus('connected');
     };
@@ -186,8 +226,13 @@ export function App() {
       setConnStatus('reconnecting');
     };
     evtSource.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      if (message.status === 'not responding') {
+        setConnStatus('not responding');
+        return;
+      }
       setConnStatus('connected');
-      const data: Payload = JSON.parse(event.data);
+      const data: Payload = message;
       latestPayloadRef.current = data;
       if (!isPausedRef.current) {
         setPayload(data);
@@ -222,17 +267,17 @@ export function App() {
   }, []);
 
   const togglePicker = useCallback(() => {
-    postDebug('/debug/picker', { active: !(payload?.pickerActive ?? false) });
+    postDebug('debug/picker', { active: !(payload?.pickerActive ?? false) });
   }, [payload?.pickerActive, postDebug]);
 
   const cycleGrid = useCallback(() => {
     const cur = payload?.debugGrid ?? 0;
     const next = cur <= 0 ? 8 : cur < 16 ? 16 : 0;
-    postDebug('/debug/grid', { step: next });
+    postDebug('debug/grid', { step: next });
   }, [payload?.debugGrid, postDebug]);
 
   const toggleXRay = useCallback(() => {
-    postDebug('/debug/xray', { enabled: !(payload?.debugXRay ?? false) });
+    postDebug('debug/xray', { enabled: !(payload?.debugXRay ?? false) });
   }, [payload?.debugXRay, postDebug]);
 
   const canHighlight = Boolean(payload?.hasHighlight || payload?.hasOverlay);
@@ -243,11 +288,11 @@ export function App() {
     const next = nodeKey ?? '';
     if (lastHighlightKeyRef.current === next) return;
     lastHighlightKeyRef.current = next;
-    postDebug('/debug/highlight', { key: next });
+    postDebug('debug/highlight', { key: next });
   }, [canHighlight, postDebug]);
 
   const handleTogglePseudo = useCallback((nodeKey: string, state: string, enabled: boolean) => {
-    postDebug('/debug/pseudo', { key: nodeKey, state, enabled });
+    postDebug('debug/pseudo', { key: nodeKey, state, enabled });
   }, [postDebug]);
 
   const togglePause = () => {
@@ -414,6 +459,7 @@ export function App() {
           </nav>
         </div>
         <div class="topbar-controls">
+          <TargetPicker />
           {canHighlight && (
             <button
               class={`topbar-btn ${payload?.pickerActive ? 'topbar-btn-active' : ''}`}
@@ -452,7 +498,8 @@ export function App() {
             }
           >
             <span class="status-dot" />
-            {connStatus === 'connected' ? 'Connected' : 'Reconnecting'}
+            {connStatus === 'not responding' ? connStatus :
+              connStatus === 'connected' ? 'Connected' : 'Reconnecting'}
           </span>
           <button
             class={`topbar-btn ${isPaused ? 'topbar-btn-paused' : ''}`}

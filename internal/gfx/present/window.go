@@ -284,6 +284,18 @@ func (w *Window) draw(list *backend.DisplayList) {
 	}
 }
 
+func (w *Window) recordFailure(err error) {
+	if w.owner == nil {
+		w.err = errors.Join(w.err, err)
+		return
+	}
+	if _, fatal := errors.AsType[*backend.BackendError](err); fatal {
+		w.inbox.Post(&backend.BackendError{Err: err})
+		return
+	}
+	w.inbox.Post(&backend.WindowError{Err: err})
+}
+
 // Presented releases the drawn list and starts any waiting platform change.
 func (w *Window) Presented(err error) {
 	w.mu.Lock()
@@ -304,10 +316,10 @@ func (w *Window) Presented(err error) {
 		w.repaint = true
 		w.ticked = w.state == stateDrawing && w.notShown < limit
 		if w.notShown == limit {
-			w.err = errors.Join(w.err, err)
+			w.recordFailure(err)
 		}
 	default:
-		w.err = errors.Join(w.err, err)
+		w.recordFailure(err)
 	}
 	w.busy[w.slot] = false
 	for _, req := range w.alphaPending {

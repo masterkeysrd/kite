@@ -21,6 +21,13 @@ spec:
 Background: `docs/architecture/dom-style-events.md`, `docs/core/animation.md`. For DOM work also
 load the `dom-operations` skill.
 
+**Document task scope**
+- With `kitedebug`, DOM entry points call `assertInTask` against the loop's private
+  `taskScope`. Permit initial setup, loop turns and host lifecycle tasks only. Leave the
+  document idle after the loop stops. Use `-race` for overlap, never goroutine IDs or stacks.
+- `Close` retains the GFX document without restoring setup access. `win.Post` and
+  `win.Update` queue work for the next successful `Open`, before `load`.
+
 **Sync phase (pre-layout)**
 - Every frame starts with an explicit Sync phase that projects the logical DOM into the render
   tree. Structural changes set `NeedsSync` / `ChildNeedsSync`, which propagate to the root.

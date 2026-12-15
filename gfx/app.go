@@ -52,6 +52,7 @@ type App struct {
 	pAppMu    sync.Mutex
 	poller    eventPoller
 	runErr    error
+	onError   func(Window, error)
 
 	// Native window and tray counts.
 	evMu          sync.Mutex
@@ -103,25 +104,37 @@ func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
 		Fonts:   a.sharedFonts(),
 		Rasters: &a.rasters,
 		Main:    a.schedule,
-		Open:    a.openPopupWindow,
+		Open: func(req popupmenu.OpenRequest) {
+			s.eng.InspectPopup(req.Engine)
+			a.startPopup(req, s.ownerWindow())
+		},
 	}
 }
 
-// openPopupWindow schedules native creation from the owning window loop.
-func (a *App) openPopupWindow(req popupmenu.OpenRequest) {
-	popup := &popupSession{app: a, req: req}
+func (a *App) startPopup(req popupmenu.OpenRequest, owner Window) {
+	popup := &popupSession{app: a, req: req, owner: owner}
 	host.Loop(req.Engine).Dispatch = popup.dispatch
-	a.startHost(req.Engine)
+	a.startHost(req.Engine, owner)
 	a.schedule(popup.open)
 }
 
 type popupSession struct {
-	app *App
-	req popupmenu.OpenRequest
-	win backend.Window
+	owner Window
+	app   *App
+	req   popupmenu.OpenRequest
+	win   backend.Window
 }
 
 func (p *popupSession) dispatch(raw backend.RawEvent) {
+	switch err := raw.(type) {
+	case *backend.BackendError:
+		p.app.reportFailure(nil, err)
+		return
+	case *backend.WindowError:
+		p.app.reportFailure(p.owner, err)
+		p.req.Engine.Close()
+		return
+	}
 	if _, changed := raw.(*backend.RawCapsChangeEvent); changed {
 		refreshBackdrop(p.win, p.req.Engine)
 	}
@@ -370,7 +383,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	if err := a.be.Start(backend.StartOptions{Accessory: a.cfg.Accessory}); err != nil {
 		_ = a.be.Close()
-		return err
+		return &backend.BackendError{Err: err}
 	}
 	a.life.ctx, a.life.cancel = context.WithCancel(scheduler.WithScheduler(ctx, &a.callbacks))
 	defer a.life.cancel()
@@ -411,7 +424,7 @@ func (a *App) startRegistered() []tray.Tray {
 	err := a.openRegistered(&openedTrays)
 	for _, w := range a.hosts {
 		if w.done == nil {
-			a.startHost(w.eng)
+			a.startHost(w.eng, w.s.ownerWindow())
 		}
 	}
 	if err != nil {
@@ -426,6 +439,9 @@ func (a *App) closeBackend(openedTrays []tray.Tray) error {
 		_ = t.Close()
 	}
 	err := a.be.Close()
+	if err != nil {
+		err = &backend.BackendError{Err: err}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return errors.Join(err, a.runErr)
@@ -585,22 +601,23 @@ func (d *windowEvents) startWindow() {
 }
 
 func (d *windowEvents) runWindow(appearance windowTheme, width, height, scale float32) {
-	host.Activate(d.eng, d.app.sharedFonts())
-	host.BindWindow(d.eng, d)
-	appearance.bind(d.eng, d.main)
-	wireWindowOpacityTarget(d.win, d.eng)
-	d.eng.Resize(width, height, scale)
-	d.wireShell()
-	d.main(d.s.flushPending)
-	d.eng.PostMacro(d.s.notify)
-	if !d.s.window.hidden {
-		host.OnReady(d.eng, d.showReadyWindow)
-	}
+	host.Loop(d.eng).RunLifecycle(func() {
+		host.Activate(d.eng, d.app.sharedFonts())
+		host.BindWindow(d.eng, d)
+		appearance.bind(d.eng, d.main)
+		wireWindowOpacityTarget(d.win, d.eng)
+		d.eng.Resize(width, height, scale)
+		d.wireShell()
+		d.main(d.s.flushPending)
+		d.eng.PostMacro(d.s.notify)
+		if !d.s.window.hidden {
+			host.OnReady(d.eng, d.showReadyWindow)
+		}
+	})
 	if err := host.RunSession(d.eng, d.done); err != nil {
-		d.app.setErr(err)
-		d.main(d.app.forceStop)
+		d.app.reportFailure(d.s.window, err)
 	}
-	d.stopped()
+	host.Loop(d.eng).RunLifecycle(d.stopped)
 }
 
 func (d *windowEvents) showReadyWindow() {
@@ -640,19 +657,34 @@ func (d *windowEvents) wireShell() {
 	wireWindowControlsTargets(d, s.syncTitleBar)
 }
 
-func (a *App) startHost(eng *host.Window) {
+func (a *App) startHost(eng *host.Window, owner Window) {
 	a.active.Add(1)
-	host.Start(eng, a.hostStopped)
+	host.Start(eng, func(err error) {
+		if err != nil {
+			a.reportFailure(owner, err)
+		}
+		a.schedule(func() { a.active.Add(-1) })
+	})
 }
 
-func (a *App) hostStopped(err error) {
-	a.schedule(func() {
-		a.active.Add(-1)
-		if err != nil {
-			a.setErr(err)
-			a.forceStop()
+var errDisplayLost = errors.New("gfx: display connection lost")
+
+// OnError registers the app-loop handler for window failures before Run.
+// Backend failures stop the app and are returned by Run instead.
+func (a *App) OnError(fn func(Window, error)) { a.onError = fn }
+
+func (a *App) reportFailure(owner Window, err error) {
+	if _, fatal := errors.AsType[*backend.BackendError](err); fatal {
+		a.setErr(err)
+		a.schedule(a.forceStop)
+		return
+	}
+	if fn := a.onError; fn != nil {
+		if _, local := errors.AsType[*backend.WindowError](err); !local {
+			err = &backend.WindowError{Err: err}
 		}
-	})
+		a.callbacks.post(func() { fn(owner, err) })
+	}
 }
 
 // detachEngine unbinds the native window on its host loop.

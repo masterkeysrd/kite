@@ -2,6 +2,7 @@ package gfx
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -359,6 +360,63 @@ func TestLoopHandlesAppEventsInOrder(t *testing.T) {
 	}
 }
 
+func TestWindowFailureScope(t *testing.T) {
+	cause := errors.New("draw failed")
+	for _, tc := range []struct {
+		name string
+		raw  backend.RawEvent
+		want error
+	}{
+		{"surface", &backend.WindowError{Err: cause}, nil},
+		{"device", &backend.BackendError{Err: cause}, cause},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
+			a, err := New(b, AppConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := a.CreateWindow(WindowConfig{CloseAction: ClosePrevent})
+			other := a.CreateWindow(WindowConfig{})
+			var reports, closes, responses atomic.Int32
+			first.Document().AddEventListener(event.EventClose, func(event.Event) {
+				closes.Add(1)
+			})
+			a.OnError(func(w Window, err error) {
+				var local *backend.WindowError
+				if w != first || !errors.Is(err, cause) || !errors.As(err, &local) {
+					t.Errorf("unexpected report: %v, %v", w, err)
+				}
+				reports.Add(1)
+				other.Post(func() {
+					responses.Add(1)
+					other.Close()
+				})
+			})
+			a.OnStart(func(ctx context.Context) error {
+				for _, w := range []*WindowHandle{first, other} {
+					if _, err := w.Open().Await(ctx); err != nil {
+						return err
+					}
+				}
+				b.post(0, tc.raw)
+				return nil
+			})
+			err = a.Run(t.Context())
+			if !errors.Is(err, tc.want) || closes.Load() != 1 {
+				t.Fatalf("Run = %v, closes = %d", err, closes.Load())
+			}
+			want := int32(1)
+			if tc.want != nil {
+				want = 0
+			}
+			if reports.Load() != want || responses.Load() != want {
+				t.Errorf("reports = %d, responses = %d", reports.Load(), responses.Load())
+			}
+		})
+	}
+}
+
 func TestAppQuitsItself(t *testing.T) {
 	closeReq := func(f *runFakeApp) { f.post(0, &backend.RawCloseRequestEvent{}) }
 	tests := []struct {
@@ -405,8 +463,12 @@ func TestAppQuitsItself(t *testing.T) {
 				if !tc.wantQuit {
 					t.Fatalf("app quit (%v), want it alive", err)
 				}
-				if err != nil {
-					t.Fatalf("Run() = %v, want nil", err)
+				var want error
+				if tc.name == "display lost" {
+					want = errDisplayLost
+				}
+				if !errors.Is(err, want) {
+					t.Fatalf("Run() = %v, want %v", err, want)
 				}
 			case <-time.After(wait):
 				if tc.wantQuit {

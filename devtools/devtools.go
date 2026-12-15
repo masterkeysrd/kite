@@ -1,6 +1,7 @@
 package devtools
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"time"
@@ -50,6 +51,14 @@ type Options struct {
 
 // InstallWindow attaches developer tools during setup or on the GFX window loop.
 func InstallWindow(win gfx.Window, opts Options) (*inspector.Inspector, error) {
+	window, err := windowHost(win)
+	if err != nil {
+		return nil, err
+	}
+	return Install(window.InspectorTarget(), opts)
+}
+
+func windowHost(win gfx.Window) (*host.Window, error) {
 	if win == nil {
 		return nil, fmt.Errorf("devtools: missing window")
 	}
@@ -61,11 +70,63 @@ func InstallWindow(win gfx.Window, opts Options) (*inspector.Inspector, error) {
 	if !ok || window == nil {
 		return nil, fmt.Errorf("devtools: missing GFX document host")
 	}
-	return Install(window.InspectorTarget(), opts)
+	return window, nil
 }
 
 // Install registers standard developer tools on the given engine.
 func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
+	l, err := listen(opts)
+	if err != nil {
+		return nil, err
+	}
+	s := newTarget(eng, l)
+	var open func()
+	if l != nil {
+		ctx := s.start(l)
+		open = func() { openDashboard(ctx, s.insp.ServerAddr()+"/") }
+	}
+	s.install(opts, open)
+	return s.insp, nil
+}
+
+func listen(opts Options) (net.Listener, error) {
+	if opts.DisableServer {
+		return nil, nil
+	}
+	if opts.ServerAddr == "" {
+		opts.ServerAddr = DefaultServerAddr
+	}
+	l, err := listenExclusiveLoopback(opts.ServerAddr)
+	if err != nil {
+		kitelog.Warn("devtools: trying random port", "addr", opts.ServerAddr, "err", err)
+		l, err = net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return nil, fmt.Errorf("devtools: failed to find any available port: %w", err)
+		}
+	}
+	kitelog.Info("devtools: inspector listening", "addr", l.Addr().String())
+	return l, nil
+}
+
+func newTarget(eng inspector.Target, l net.Listener) *DevToolsServer {
+	var addr string
+	if l != nil {
+		addr = l.Addr().String()
+	}
+	return NewDevToolsServer(eng, inspector.NewWithServerAddr(eng, addr))
+}
+
+func openDashboard(ctx context.Context, address string) {
+	go func() {
+		url := fmt.Sprintf("http://%s?v=%d", address, time.Now().UnixMilli())
+		if err := OpenFloatingInspector(ctx, url); err != nil {
+			kitelog.Warn("devtools: failed to open floating inspector", "err", err)
+		}
+	}()
+}
+
+func (s *DevToolsServer) install(opts Options, openInspector func()) {
+	eng, insp := s.eng, s.insp
 	if opts.XRayHotkey == "" {
 		opts.XRayHotkey = DefaultXRayHotkey
 	}
@@ -79,56 +140,12 @@ func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
 	if opts.ToolsHotkey == "" {
 		opts.ToolsHotkey = DefaultToolsHotkey
 	}
-	if opts.ServerAddr == "" {
-		opts.ServerAddr = DefaultServerAddr
-	}
-
-	var (
-		addr string
-		l    net.Listener
-	)
-
-	if !opts.DisableServer {
-		var err error
-		l, err = listenExclusiveLoopback(opts.ServerAddr)
-		if err != nil {
-			kitelog.Warn("devtools: requested address failed, trying random port", "addr", opts.ServerAddr, "err", err)
-			l, err = net.Listen("tcp4", "127.0.0.1:0")
-			if err != nil {
-				return nil, fmt.Errorf("devtools: failed to find any available port: %w", err)
-			}
-		}
-		addr = l.Addr().String()
-	}
-
-	insp := inspector.NewWithServerAddr(eng, addr)
-	var (
-		srv           *DevToolsServer
-		openInspector func()
-	)
 	notify := func() {
-		if srv != nil {
-			srv.Broadcast()
-		}
+		s.broadcast()
 		eng.RequestFrame()
 	}
-
-	if l != nil {
-		srv = NewDevToolsServer(eng, insp)
-		ctx := srv.start(l)
-		eng.OnFrameRendered(srv.Broadcast)
-
-		kitelog.Info("devtools: inspector server started", "addr", addr)
-
-		openInspector = func() {
-			go func() {
-				url := fmt.Sprintf("http://%s/?v=%d", addr, time.Now().UnixMilli())
-				if err := OpenFloatingInspector(ctx, url); err != nil {
-					kitelog.Warn("devtools: failed to open floating inspector", "err", err)
-				}
-			}()
-		}
-
+	if openInspector != nil {
+		eng.OnFrameRendered(s.broadcast)
 		installHotkey(eng, opts.ToolsHotkey, openInspector)
 	}
 
@@ -151,7 +168,7 @@ func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
 	if hl, ok := eng.(inspector.HighlightTarget); ok {
 		if !opts.DisablePicker {
 			ensureInspectorOpen := func() {
-				if openInspector != nil && (srv == nil || !srv.HasClients()) {
+				if openInspector != nil && !s.HasClients() {
 					openInspector()
 				}
 			}
@@ -165,8 +182,6 @@ func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
 			installPicker(eng, hl, insp, pickerHotkeys, notify, ensureInspectorOpen)
 		}
 	}
-
-	return insp, nil
 }
 
 func nextGridStep(current float32) float32 {
