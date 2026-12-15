@@ -5,5 +5,8 @@
 // as full blocks, half blocks or Braille dots. Use [CanvasElement.Context]
 // on the window loop to change cells without changing layout.
 //
+// [TextAreaElement] defaults to one cell of right padding for the caret at
+// the end of a full row. Author styles can override the padding.
+//
 //	ui := element.Box(element.Span("Hello"), element.Button("Continue"))
 package element

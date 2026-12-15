@@ -116,9 +116,6 @@ func (e *Terminal) resolveCursor() cursorRecord {
 	pos, clip := box.Fragment().ChildViewport(bounds.Origin, clip)
 	pos.X += x
 	pos.Y += y
-	if clip.Size.Width > 0 && pos.X == clip.Origin.X+clip.Size.Width {
-		pos.X--
-	}
 
 	cell := geom.PointAs[int](pos)
 	if !viewport.Contains(cell) || !clip.Contains(pos) {

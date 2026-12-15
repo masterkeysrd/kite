@@ -27,8 +27,11 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
-// TextAreaElement is a multi-line text-input widget implemented as a UA shadow
-// host (ADR-009).
+// TextAreaElement is a multi-line text-input widget with one overridable
+// cell of right padding. A full row's caret occupies that cell until the next
+// character wraps. At a soft wrap, typing and horizontal arrows use the end
+// of the preceding row. A click or vertical move uses its destination row.
+// An explicit selection uses the start of the following row.
 type TextAreaElement struct {
 	initialValue string
 	elementBase[TextAreaElement]
@@ -107,7 +110,7 @@ var defaultTextAreaStyle = style.S().
 	Cursor(style.Cursor{Shape: style.Some(style.CursorBar), Blink: style.Some(true)}).
 	Width(style.Cells(20)).
 	Height(style.Cells(5)).
-	Padding(0).
+	Padding(0, 1, 0, 0).
 	Scrollbar(style.Scrollbar{Y: style.Some(true)})
 
 // NewTextArea creates a new TextAreaElement owned by doc with an optional

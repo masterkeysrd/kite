@@ -1,7 +1,10 @@
 package cursor
 
 import (
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/text"
+	"github.com/masterkeysrd/kite/term/element"
 )
 
 // FromTextFragment translates a byte offset within an IFC fragment tree into a
@@ -82,11 +85,19 @@ func (tester FragmentHitTester) PositionForOffset(root *layout.Fragment, byteOff
 	}
 	var last layout.FragmentLink
 	var lastBytes int
-	for _, child := range root.Children {
+	original := byteOffset
+	for i, child := range root.Children {
 		if child.Fragment == nil || isSynthesizedAdornment(child.Fragment) {
 			continue
 		}
 		length := countLineBytes(child.Fragment)
+		boundary := byteOffset == length && length > 0 && i+1 < len(root.Children)
+		if boundary && child.Fragment.IsLineBox && root.Node != nil {
+			area, ok := internaldom.Outer(root.Node.LogicalNode()).(*element.TextAreaElement)
+			if ok && text.PrefersLineEnd(&area.Controller, original) {
+				return tester.positionInChild(child, length)
+			}
+		}
 		if byteOffset < length {
 			return tester.positionInChild(child, byteOffset)
 		}

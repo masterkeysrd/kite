@@ -118,7 +118,16 @@ Also accepts all shared `ElementProps` fields.
 
 ## TextArea
 
-`TextArea` extends single-line input with word wrapping and vertical scrolling when content exceeds its height. Enter inserts `"\n"`, Up and Down move between lines, and Home and End jump to the start and end of the text.
+`TextArea` wraps words and scrolls vertically when content exceeds its height.
+Enter inserts `"\n"`, Up and Down move between lines, and Home and End jump to the
+start and end of the text.
+
+The default right padding is one cell. When text fills a row, the caret occupies
+that cell on the same row. The next character wraps. At a soft wrap, typing and
+horizontal arrows place the caret at the preceding row's end. Clicking past the
+last character keeps the caret on the clicked row. Clicking column zero or moving
+vertically to it selects the start of that row. An explicit selection at a wrap
+uses the following row. With `Padding(0)`, a caret just outside a full row is clipped.
 
 <kite-example name="doc-elements-textarea" reactive="doc-elements-textarea-reactive" imperative="doc-elements-textarea-imperative" title="TextArea" hint="Edit lines or press Enter to add a new line."></kite-example>
 

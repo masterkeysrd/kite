@@ -24,7 +24,7 @@ func TestTextControlHardwareCaret(t *testing.T) {
 		{"empty textarea", element.TextArea(""), 0, 0},
 		{"textarea placeholder", element.TextArea("").WithPlaceholder("hint"), 0, 0},
 		{"trailing newline", element.TextArea("a\nb\n"), 0, 2},
-		{"wrapped textarea", element.TextArea("abcdef").Style(style.S().Width(style.Cells(4))), 2, 1},
+		{"wrapped textarea", element.TextArea("abcdef").Style(style.S().Width(style.Cells(4))), 3, 1},
 		{"scrolled textarea", element.TextArea("a\nb\nc\nd").Style(style.S().Height(style.Cells(2))), 1, 1},
 	}
 

@@ -80,7 +80,7 @@ func TestTextArea_Regression_SoftWrapNav(t *testing.T) {
 	defer e.Close()
 
 	txa := element.NewTextArea(e.Document(), "123456789012345")
-	txa.Style(style.S().Width(style.Cells(10)).Height(style.Cells(5)))
+	txa.Style(style.S().Width(style.Cells(11)).Height(style.Cells(5)))
 	root := element.Box(txa)
 	e.Mount(root)
 	e.RenderFrame()
@@ -207,7 +207,7 @@ func TestTextArea_Bug4_DownFromLastRowSoftWrap(t *testing.T) {
 	// Single long line that soft-wraps at column 10 → produces two visual rows.
 	// Place cursor at start of the second (last) visual row.
 	txa := element.NewTextArea(e.Document(), "1234567890abcde")
-	txa.Style(style.S().Width(style.Cells(10)).Height(style.Cells(5)))
+	txa.Style(style.S().Width(style.Cells(11)).Height(style.Cells(5)))
 	root := element.Box(txa)
 	e.Mount(root)
 	e.RenderFrame()

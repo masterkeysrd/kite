@@ -17,7 +17,171 @@ import (
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestTextAreaWrapCaret(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		offset      int
+		x, y        int
+	}{
+		{"short", "abc", 3, 3, 0},
+		{"full", "abcd", 4, 4, 0},
+		{"overflow", "abcde", 5, 1, 1},
+		{"wide fit", "ab界", 5, 4, 0},
+		{"wide overflow", "abc界", 6, 2, 1},
+		{"wide boundary", "abc界", 3, 0, 1},
+		{"word wrap", "ab cd", 5, 2, 1},
+		{"word boundary", "ab cd", 3, 0, 1},
+		{"boundary", "abcde", 4, 0, 1},
+		{"before newline", "abcd\ne", 4, 4, 0},
+		{"after newline", "abcd\ne", 5, 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := termtest.New(t, 12, 6)
+			defer env.Close()
+			area := element.TextArea(tc.value).Style(style.S().Width(style.Cells(5)))
+			env.Mount(area)
+			area.SetSelectionRange(tc.offset, tc.offset)
+			env.Flush()
+			got := env.Backend.CursorState()
+			if !got.Visible || got.X != tc.x || got.Y != tc.y {
+				t.Errorf("cursor %+v, want (%d,%d)", got, tc.x, tc.y)
+			}
+			pos := area.CaretPosition()
+			if pos.X != float32(tc.x) || pos.Y != float32(tc.y) {
+				t.Errorf("logical caret %+v, want (%d,%d)", pos, tc.x, tc.y)
+			}
+		})
+	}
+}
+
+func TestTextAreaWrapNavigation(t *testing.T) {
+	for _, tc := range []struct {
+		value              string
+		boundary, prev, dx int
+	}{
+		{"abcde", 4, 3, 1},
+		{"ab界界", 5, 2, 2},
+	} {
+		value := tc.value
+		env := termtest.New(t, 12, 6)
+		field := style.S().Width(style.Cells(5))
+		area := element.TextArea(value).Style(field)
+		env.Mount(area)
+		env.Flush()
+		if got := env.DumpText(); !strings.HasPrefix(got, value[:tc.boundary]) {
+			t.Errorf("%q: first row should be full: %q", value, got)
+		}
+		env.Click(4, 0)
+		env.Flush()
+		for _, step := range []struct {
+			key    string
+			offset int
+			x, y   int
+		}{
+			{"", tc.boundary, 4, 0},
+			{"left", tc.prev, tc.prev, 0},
+			{"right", tc.boundary, 4, 0},
+			{"right", len(value), tc.dx, 1},
+			{"left", tc.boundary, 4, 0},
+			{"down", len(value), tc.dx, 1},
+			{"up", tc.dx, tc.dx, 0},
+		} {
+			if step.key != "" {
+				env.KeyPress(step.key)
+				env.Flush()
+			}
+			got := env.Backend.CursorState()
+			off := area.Buffer().ByteOffset()
+			if off != step.offset || !got.Visible || got.X != step.x || got.Y != step.y {
+				t.Errorf("%q after %q: offset %d, cursor %+v, want %d at (%d,%d)",
+					value, step.key, off, got, step.offset, step.x, step.y)
+			}
+		}
+		env.Close()
+	}
+}
+
+func TestTextAreaWrapAffinity(t *testing.T) {
+	for _, value := range []string{"abcd", "ab c"} {
+		env := termtest.New(t, 12, 6)
+		area := element.TextArea(value).Style(style.S().Width(style.Cells(5)))
+		env.Mount(area)
+		env.Flush()
+		area.SetSelectionRange(3, 3)
+		env.KeyPress("x")
+		env.Flush()
+		typed := env.Backend.CursorState()
+		if value == "abcd" && (!typed.Visible || typed.X != 4 || typed.Y != 0) {
+			t.Errorf("typed into wrap: cursor %v, want (4,0)", typed)
+		}
+		x, offset := 4, 4
+		if value == "ab c" {
+			x, offset = 3, 3
+		}
+		for _, pt := range [][2]int{{x, 0}, {0, 1}, {x, 0}} {
+			env.Click(pt[0], pt[1])
+			env.Flush()
+			pos := area.CaretPosition()
+			got := env.Backend.CursorState()
+			if area.Buffer().ByteOffset() != offset || !got.Visible || got.X != pt[0] ||
+				got.Y != pt[1] || int(pos.X) != got.X || int(pos.Y) != got.Y {
+				t.Errorf("%q click %v: caret %v hardware %v", area.Text(), pt, pos, got)
+			}
+		}
+		env.Close()
+	}
+}
+
+func TestTextAreaControlledSameValue(t *testing.T) {
+	for _, span := range [][2]int{{2, 2}, {1, 3}} {
+		h := termtest.Render(t, term.TextArea(term.TextAreaProps{ID: "area", Value: "abc"}))
+		area, ok := h.GetNodeByID("area").(*element.TextAreaElement)
+		if !ok {
+			t.Fatal("missing textarea")
+		}
+		h.Type("d")
+		area.SetSelectionRange(span[0], span[1])
+		buf := area.Buffer()
+		version, offset := buf.Version(), buf.ByteOffset()
+		h.Rerender(term.TextArea(term.TextAreaProps{ID: "area", Value: "abcd"}))
+		start, end := area.SelectionRange()
+		if area.Buffer() != buf || buf.Version() != version || buf.ByteOffset() != offset ||
+			[2]int{start, end} != span {
+			t.Errorf("echo changed buffer or selection %v to (%d,%d)", span, start, end)
+		}
+	}
+}
+
+func BenchmarkTextAreaWrapLayout(b *testing.B) {
+	env := termtest.New(b, 20, 5)
+	defer env.Close()
+	area := element.TextArea("").Style(style.S().Width(style.Cells(5)))
+	env.Mount(area)
+	env.Flush()
+	first, second := "abcd", "efgh"
+	b.ReportAllocs()
+	for b.Loop() {
+		area.SetValue(first)
+		env.Flush()
+		first, second = second, first
+	}
+}
+
+func BenchmarkTextAreaWrapCaret(b *testing.B) {
+	env := termtest.New(b, 20, 5)
+	defer env.Close()
+	area := element.TextArea("abcd").Style(style.S().Width(style.Cells(5)))
+	env.Mount(area)
+	env.Flush()
+	b.ReportAllocs()
+	for b.Loop() {
+		area.InvalidateCaret()
+		area.CaretPosition()
+	}
+}
 
 func TestTextArea_PublicChildren_HidesUANode(t *testing.T) {
 	txa := element.TextArea("")
@@ -312,7 +476,7 @@ func TestTextArea_WrapConsistency(t *testing.T) {
 	// Line 2: "BCDEFGHIJ"
 	text := " • ABCDEFGHIJ"
 	txa := element.NewTextArea(eng.Document(), text)
-	txa.Style(style.S().Width(style.Cells(10)).Padding(0, 0))
+	txa.Style(style.S().Width(style.Cells(11)))
 	root := element.Box(txa)
 	eng.Mount(root)
 	eng.Frame()
@@ -323,13 +487,11 @@ func TestTextArea_WrapConsistency(t *testing.T) {
 	uaDivFrag := frag.Children[0].Fragment
 
 	if len(uaDivFrag.Children) != 2 {
-		t.Errorf("expected 2 lines, got %d", len(uaDivFrag.Children))
-		for i, l := range uaDivFrag.Children {
-			t.Logf("Line %d width: %d", i, l.Fragment.Size.Width)
-		}
-	} else {
-		if w := uaDivFrag.Children[1].Fragment.Size.Width; w != 10 {
-			t.Errorf("expected second line width 10, got %d", w)
+		t.Fatalf("expected two text rows, got %d", len(uaDivFrag.Children))
+	}
+	for i, want := range []int{3, 10} {
+		if got := uaDivFrag.Children[i].Fragment.Size.Width; int(got) != want {
+			t.Errorf("row %d width = %d, want %d", i, got, want)
 		}
 	}
 }
@@ -345,7 +507,7 @@ func TestTextArea_CursorVisibilityAtBoundary(t *testing.T) {
 	// 10 cells wide.
 	// "1234567890" is 10 cells.
 	txa := element.NewTextArea(eng.Document(), "1234567890")
-	txa.Style(style.S().Width(style.Cells(10)).Padding(0, 0))
+	txa.Style(style.S().Width(style.Cells(11)))
 	eng.Mount(txa)
 	txa.Focus()
 	eng.Frame()
@@ -355,8 +517,22 @@ func TestTextArea_CursorVisibilityAtBoundary(t *testing.T) {
 		t.Fatal("expected the trailing caret to remain visible")
 	}
 
-	if cs.X != 9 {
-		t.Errorf("expected cursor in the last visible cell, got X=%d", cs.X)
+	if cs.X != 10 || cs.Y != 0 {
+		t.Errorf("expected cursor at (10,0), got (%d,%d)", cs.X, cs.Y)
+	}
+}
+
+func TestTextAreaZeroPadding(t *testing.T) {
+	for _, value := range []string{"abcd", "ab界"} {
+		env := termtest.New(t, 12, 5)
+		area := element.TextArea(value).Style(style.S().Width(style.Cells(4)).Padding(0))
+		env.Mount(area)
+		env.Flush()
+		pos := area.CaretPosition()
+		if pos.X != 4 || pos.Y != 0 || env.Backend.CursorState().Visible {
+			t.Errorf("%q: expected clipped cursor at (4,0), got %v", value, pos)
+		}
+		env.Close()
 	}
 }
 

@@ -3,7 +3,12 @@ package cursor
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/term/element"
 )
 
 // ---------------------------------------------------------------------------
@@ -174,6 +179,41 @@ func TestFromTextFragment_TwoLines_HardBreak(t *testing.T) {
 		x, y, ok := FromTextFragment(root, tc.offset)
 		if ok != tc.wantOk || x != tc.wantX || y != tc.wantY {
 			t.Errorf("offset %d: want (%d,%d,%v), got (%d,%d,%v)", tc.offset, tc.wantX, tc.wantY, tc.wantOk, x, y, ok)
+		}
+	}
+}
+
+type caretNode struct {
+	layout.Node
+	area *element.TextAreaElement
+}
+
+var _ layout.Node = caretNode{}
+
+func (n caretNode) LogicalNode() dom.Node { return n.area }
+
+func TestTextAreaSoftWrapAffinity(t *testing.T) {
+	for _, tc := range []struct {
+		code rune
+		from int
+	}{
+		{key.KeyLeft, 6},
+		{key.KeyRight, 4},
+	} {
+		area := element.NewTextArea(internaldom.NewDocument(), "hellow")
+		root := ifcRoot(
+			lineFrag(textFrag(shapedASCII("hello"))),
+			lineFrag(textFrag(shapedASCII("w"))),
+		)
+		root.Node = caretNode{area: area}
+		area.SetSelectionRange(tc.from, tc.from)
+		area.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: tc.code}))
+		if x, y, ok := FromTextFragment(root, 5); !ok || x != 5 || y != 0 {
+			t.Errorf("after key %v: (%d,%d,%v), want (5,0,true)", tc.code, x, y, ok)
+		}
+		area.SetSelectionRange(5, 5)
+		if x, y, ok := FromTextFragment(root, 5); !ok || x != 0 || y != 1 {
+			t.Errorf("explicit selection: (%d,%d,%v), want (0,1,true)", x, y, ok)
 		}
 	}
 }
