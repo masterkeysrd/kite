@@ -25,6 +25,13 @@ type canvasTarget struct {
 	canvas backend.Color
 }
 
+func (target *canvasTarget) EndFrame() (backend.FrameOutcome, error) {
+	if err := target.Recorder.EndFrame(); err != nil {
+		return backend.FrameDiscarded, err
+	}
+	return backend.FrameSubmitted, nil
+}
+
 func (target *canvasTarget) SetCanvasColor(c backend.Color) { target.canvas = c }
 
 func TestNativeCanvasFollowsTheme(t *testing.T) {

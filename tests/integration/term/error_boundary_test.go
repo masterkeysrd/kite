@@ -79,6 +79,10 @@ func TestErrorBoundary_SkipsResetOnClosedTerminal(t *testing.T) {
 		},
 		child(),
 	))
+	eng.Frame()
+	if resetFn == nil {
+		t.Fatal("initial render did not install the boundary reset")
+	}
 
 	shouldPanic = false
 	resetFn()

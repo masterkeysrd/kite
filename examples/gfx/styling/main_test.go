@@ -121,7 +121,7 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	}
 	clickID(t, env, "surf-sb-overlay")
 
-	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
 	for _, id := range []string{
 		"shadow-low", "shadow-medium", "shadow-high", "outline-card", "outline-neighbor",
@@ -134,7 +134,7 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 			t.Fatalf("%s has poor dark-mode contrast: bg=%v fg=%v", id, cs.Background, cs.Color)
 		}
 	}
-	env.Engine.SetColorScheme(gfx.ColorSchemeLight)
+	env.Window.SetColorScheme(gfx.ColorSchemeLight)
 	env.Flush()
 
 	// 5. Pseudo & Themes tab: OS theme (UseTheme + @media) + button presses + Kitex theme context.

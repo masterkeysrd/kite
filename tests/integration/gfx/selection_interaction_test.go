@@ -30,21 +30,22 @@ func highlightQuads(quads []backend.Rect) []backend.Rect {
 }
 
 func drag(env *gfxtest.Environment, x, y, x2, y2 float32) {
-	env.Engine.SendMouse(x, y, event.ButtonLeft, false, false)
+	env.Window.SendMouse(x, y, event.ButtonLeft, false, false)
 	env.Flush()
-	env.Engine.SendMouse(x2, y2, event.ButtonLeft, false, true)
+	env.Window.SendMouse(x2, y2, event.ButtonLeft, false, true)
 	env.Flush()
-	env.Engine.SendMouse(x2, y2, event.ButtonLeft, true, false)
+	env.Window.SendMouse(x2, y2, event.ButtonLeft, true, false)
 	env.Flush()
 }
 
 func TestGfxDragSelection(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
-	env.Mount(element.View(element.Text("Hello World")))
+	env.Window.Body().AppendChild(element.View(element.Text("Hello World")))
+	env.Flush()
 
 	drag(env, 5, 5, 40, 5)
 
-	sel := env.Engine.Document().Selection()
+	sel := env.Window.Document().Selection()
 	if sel.RangeCount() != 1 {
 		t.Fatalf("range count = %d, want 1", sel.RangeCount())
 	}
@@ -58,11 +59,12 @@ func TestGfxDragSelection(t *testing.T) {
 
 func TestGfxDragSelectionReverse(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
-	env.Mount(element.View(element.Text("Hello World")))
+	env.Window.Body().AppendChild(element.View(element.Text("Hello World")))
+	env.Flush()
 
 	drag(env, 40, 5, 5, 5)
 
-	sel := env.Engine.Document().Selection()
+	sel := env.Window.Document().Selection()
 	if sel.RangeCount() != 1 {
 		t.Fatalf("range count = %d, want 1", sel.RangeCount())
 	}
@@ -73,14 +75,15 @@ func TestGfxDragSelectionReverse(t *testing.T) {
 
 func TestGfxClickClearsSelection(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
-	env.Mount(element.View(element.Text("Hello World")))
+	env.Window.Body().AppendChild(element.View(element.Text("Hello World")))
+	env.Flush()
 
 	drag(env, 5, 5, 40, 5)
-	if env.Engine.Document().Selection().RangeCount() != 1 {
+	if env.Window.Document().Selection().RangeCount() != 1 {
 		t.Fatal("drag produced no selection")
 	}
 	env.Click(60, 5)
-	if got := env.Engine.Document().Selection().RangeCount(); got != 0 {
+	if got := env.Window.Document().Selection().RangeCount(); got != 0 {
 		t.Errorf("range count after click = %d, want 0 (collapsed drag removed)", got)
 	}
 }
@@ -88,7 +91,8 @@ func TestGfxClickClearsSelection(t *testing.T) {
 func TestGfxInputCaretAtClick(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
 	field := element.TextInput("blue sky")
-	env.Mount(element.View(field))
+	env.Window.Body().AppendChild(element.View(field))
+	env.Flush()
 
 	env.Click(30, 10)
 	if got := field.CaretOffset(); got <= 0 || got > 5 {
@@ -99,7 +103,8 @@ func TestGfxInputCaretAtClick(t *testing.T) {
 func TestGfxInputDragSelection(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
 	field := element.TextInput("blue sky")
-	env.Mount(element.View(field))
+	env.Window.Body().AppendChild(element.View(field))
+	env.Flush()
 
 	drag(env, 8, 10, 24, 10)
 
@@ -119,7 +124,8 @@ func TestGfxInputCopyDragSelection(t *testing.T) {
 	clip := new(textClipboard)
 	env := gfxtest.New(t, 400, 120, gfxtest.WithClipboard(clip))
 	field := element.TextInput("blue sky")
-	env.Mount(element.View(field))
+	env.Window.Body().AppendChild(element.View(field))
+	env.Flush()
 
 	drag(env, 8, 10, 24, 10)
 	env.Play("<Cmd+c>")
@@ -137,10 +143,11 @@ func TestGfxScrolledSelectionFollowsScroll(t *testing.T) {
 		element.View(element.Text("fourth line")),
 		element.View(element.Text("fifth line")),
 	).Style(style.S().Height(style.Px(60)).OverflowY(style.OverflowScroll))
-	env.Mount(list)
+	env.Window.Body().AppendChild(list)
+	env.Flush()
 
 	drag(env, 5, 40, 60, 40)
-	sel := env.Engine.Document().Selection()
+	sel := env.Window.Document().Selection()
 	if sel.RangeCount() != 1 || sel.String() == "" {
 		t.Fatalf("drag produced selection %d/%q", sel.RangeCount(), sel.String())
 	}
@@ -167,10 +174,11 @@ func TestGfxSelectionRuleColors(t *testing.T) {
 	root := element.View(inner).Style(
 		style.S().Selection(&selRule),
 	)
-	env.Mount(root)
+	env.Window.Body().AppendChild(root)
+	env.Flush()
 
 	drag(env, 5, 5, 40, 5)
-	if env.Engine.Document().Selection().RangeCount() != 1 {
+	if env.Window.Document().Selection().RangeCount() != 1 {
 		t.Fatal("drag produced no selection")
 	}
 

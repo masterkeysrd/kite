@@ -381,7 +381,7 @@ func (m *titleBarMount) options(doc dom.Document, p TitleBarProps) chrome.TitleB
 // right presses, the window controls and, for [TitleBarAreaNone], edge
 // resizing.
 var TitleBar = kitex.FC("TitleBar", func(p TitleBarProps) kitex.Node {
-	win := UseWindow()
+	win := WindowOf(UseDocument()())
 	root := kitex.UseRef[*element.ViewElement](nil)
 	mount := kitex.UseRef[*titleBarMount](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {

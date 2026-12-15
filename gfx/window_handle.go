@@ -1,18 +1,24 @@
 package gfx
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"sync/atomic"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
-// WindowHandle controls a window registered with [App.AddWindow]. Its state,
+// WindowHandle controls a window registered with [App.CreateWindow]. Its state,
 // configuration, theme and change notifications are shared with [PanelHandle]
 // and documented on the methods below. Every setter may be called from any
 // goroutine and takes effect on the platform thread; read the outcome with
@@ -20,20 +26,158 @@ import (
 type WindowHandle struct {
 	*surface
 
+	// Creation policy retained across sessions.
 	defaultClose CloseAction
-	onClose      atomic.Pointer[func() CloseAction]
+	hidden       bool
+
+	// Current native session and deferred visibility request.
+	session     *windowEvents
+	opening     atomic.Pointer[promise.Promise[promise.None]]
+	showPending atomic.Bool
 }
 
-// Show displays the window.
+// ErrDestroyed reports an operation on a permanently destroyed window.
+var ErrDestroyed = errors.New("gfx: window destroyed")
+
+var errNotRunning = errors.New("gfx: app not running")
+
+type openRequest struct {
+	window   *WindowHandle
+	complete func(promise.None, error)
+}
+
+// Open starts native creation without waiting. The result belongs to the app loop.
+func (w *WindowHandle) Open() *promise.Promise[promise.None] {
+	ctx := context.Background()
+	if w.app != nil {
+		ctx = scheduler.WithScheduler(ctx, &w.app.callbacks)
+	}
+	p, done := promise.Deferred[promise.None](ctx)
+	if w.destroyed.Load() {
+		done(promise.None{}, ErrDestroyed)
+		return p
+	}
+	if w.isOpen() {
+		done(promise.None{}, nil)
+		return p
+	}
+	for !w.opening.CompareAndSwap(nil, p) {
+		if pending := w.opening.Load(); pending != nil {
+			return pending
+		}
+	}
+	complete := func(value promise.None, err error) {
+		w.opening.Store(nil)
+		done(value, err)
+	}
+	req := &openRequest{window: w, complete: complete}
+	if err := req.submit(); err != nil {
+		complete(promise.None{}, err)
+	}
+	return p
+}
+
+func (r *openRequest) submit() error {
+	w := r.window
+	a := w.app
+	if a == nil || !a.accepting.Load() || a.life.ctx.Err() != nil {
+		return errNotRunning
+	}
+	w.mu.Lock()
+	opts := w.opts
+	w.mu.Unlock()
+	if _, _, err := a.res.Resolve(resolve.SpecFromOptions(opts)); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.accepting.Load() {
+		return errNotRunning
+	}
+	if a.opening == nil {
+		a.opening = make(map[*openRequest]struct{})
+	}
+	a.opening[r] = struct{}{}
+	a.schedule(r.create)
+	return nil
+}
+
+func (r *openRequest) reject() { r.complete(promise.None{}, errNotRunning) }
+
+func (r *openRequest) create() {
+	w := r.window
+	a := w.app
+	a.mu.Lock()
+	_, pending := a.opening[r]
+	delete(a.opening, r)
+	a.mu.Unlock()
+	if !pending {
+		return
+	}
+	err := w.openNative()
+	if err != nil && err != ErrDestroyed && err != errNotRunning {
+		a.jobs.Go(func() { r.fail(err) })
+		return
+	}
+	r.complete(promise.None{}, err)
+}
+
+func (r *openRequest) fail(err error) {
+	host.OpenError(r.window.eng)
+	r.complete(promise.None{}, err)
+}
+
+func (w *WindowHandle) openNative() error {
+	a := w.app
+	if w.destroyed.Load() {
+		return ErrDestroyed
+	}
+	if !a.accepting.Load() || a.life.ctx.Err() != nil || a.life.forced {
+		return errNotRunning
+	}
+	if w.isOpen() {
+		return nil
+	}
+	_, err := a.openSurfaceWindow(a.be, w.surface, w.closeRequested)
+	return err
+}
+
+// Show requests visibility after the first retained frame.
 func (w *WindowHandle) Show() {
-	w.post(func() { w.eng.SetVisible(true) })
-	w.native(backend.Window.Show)
+	if w.app == nil {
+		w.eng.SetVisible(true)
+		return
+	}
+	w.Post(w.showWhenReady)
+}
+
+func (w *WindowHandle) showWhenReady() {
+	d := w.currentSession()
+	if d == nil {
+		return
+	}
+	if host.Ready(w.eng) {
+		d.win.Show()
+	} else {
+		w.showPending.Store(true)
+	}
 }
 
 // Hide hides the window without destroying it.
 func (w *WindowHandle) Hide() {
-	w.native(backend.Window.Hide)
-	w.post(func() { w.eng.SetVisible(false) })
+	if w.app == nil {
+		w.eng.SetVisible(false)
+		return
+	}
+	w.Post(w.hideNative)
+}
+
+func (w *WindowHandle) hideNative() {
+	w.showPending.Store(false)
+	host.OnReady(w.eng, nil)
+	if d := w.currentSession(); d != nil {
+		d.win.Hide()
+	}
 }
 
 // SetTitle changes the window title.
@@ -43,16 +187,111 @@ func (w *WindowHandle) SetTitle(title string) {
 		w.opts.Title = title
 		w.mu.Unlock()
 		return true
-	}, func() {
-		w.native(func(win backend.Window) { win.SetTitle(title) })
-		w.notify()
-	})
+	}, func() { w.applyTitle(title) })
 }
 
-// Close closes the window and its engine, regardless of any close handler. The
-// window's host loop closes the native window.
+func (w *WindowHandle) applyTitle(title string) {
+	w.native(func(win backend.Window) { win.SetTitle(title) })
+	w.notify()
+}
+
+func (w *WindowHandle) currentSession() *windowEvents {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.session
+}
+
+// Close requests a cancellable close on the document loop. It keeps the
+// document and its tree available for a later Open.
 func (w *WindowHandle) Close() {
-	w.eng.Close()
+	if d := w.currentSession(); d != nil && !w.destroyed.Load() {
+		w.Post(func() {
+			if w.currentSession() == d {
+				d.request()
+			}
+		})
+	}
+}
+
+// Destroy permanently releases the window and its tree without a close vote.
+func (w *WindowHandle) Destroy() {
+	if w.destroyed.Swap(true) {
+		return
+	}
+	if a := w.app; a != nil {
+		a.mu.Lock()
+		w.eng.CancelWorkers()
+		if a.running.Load() && !a.joining {
+			a.jobs.Go(w.eng.WaitWorkers)
+		}
+		a.windows = slices.DeleteFunc(a.windows, func(x *WindowHandle) bool { return w == x })
+		a.mu.Unlock()
+		a.focused.CompareAndSwap(w, nil)
+	}
+	if d := w.currentSession(); d != nil {
+		d.closeWindow()
+	} else {
+		w.eng.Close()
+	}
+}
+
+// Update queues fn in order with Post and returns a caller-owned result.
+func (w *WindowHandle) Update(ctx context.Context, fn func()) *promise.Promise[promise.None] {
+	p, done := promise.Deferred[promise.None](ctx)
+	if w.destroyed.Load() {
+		done(promise.None{}, ErrDestroyed)
+		return p
+	}
+	if w.eng.Scheduler().IsStopped() {
+		done(promise.None{}, errNotRunning)
+		return p
+	}
+	cancel := func() { done(promise.None{}, context.Canceled) }
+	stop := context.AfterFunc(w.eng.WorkerContext(), cancel)
+	run := updateTask(ctx, fn, done)
+	w.eng.PostMacro(func() {
+		if stop() {
+			run()
+		}
+	})
+	return p
+}
+
+// Post queues fn as a macrotask on the window loop, from any goroutine.
+func (w *WindowHandle) Post(fn func()) {
+	if fn != nil && !w.destroyed.Load() {
+		w.eng.PostMacro(fn)
+	}
+}
+
+// Focused reports whether this window owns application focus.
+func (w *WindowHandle) Focused() bool {
+	return !w.destroyed.Load() && w.app != nil && w.app.FocusedWindow() == w
+}
+
+// FocusedWindow returns the focused top-level window, or nil.
+func (a *App) FocusedWindow() *WindowHandle { return a.focused.Load() }
+
+// Pause suspends tasks and frames until Resume.
+func (w *WindowHandle) Pause() {
+	if !w.destroyed.Load() {
+		w.eng.Pause()
+	}
+}
+
+// Resume wakes the document loop and requests a repaint.
+func (w *WindowHandle) Resume() {
+	if !w.destroyed.Load() {
+		w.Post(w.eng.Repaint)
+		w.eng.Resume()
+	}
+}
+
+// OnReadyToShow adds a listener for the first retained frame of each Open.
+func (w *WindowHandle) OnReadyToShow(fn event.Listener) {
+	if fn != nil {
+		w.post(func() { w.eng.Document().AddEventListener(event.EventReadyToShow, fn) })
+	}
 }
 
 // SetTitleBar changes who owns the titlebar area and who draws the window
@@ -70,41 +309,59 @@ func (w *WindowHandle) SetTitleBar(cfg TitleBarConfig) {
 	if _, ok := w.resolveLive("TitleBar", spec); !ok {
 		return
 	}
+	change := titleBarChange{window: w, cfg: cfg}
+	w.recordThenPost(change.record, change.apply)
+}
+
+type titleBarChange struct {
+	window   *WindowHandle
+	cfg      TitleBarConfig
+	previous backend.TitleBarStyle
+}
+
+func (c *titleBarChange) record() bool {
+	w, cfg := c.window, c.cfg
 	style, frameless := cfg.Area.WindowChrome()
-	var prevStyle backend.TitleBarStyle
-	w.recordThenPost(func() bool {
-		w.mu.Lock()
-		if w.win != nil && frameless != w.opts.Frameless {
-			w.mu.Unlock()
-			w.warn("TitleBar", "an open window cannot gain or lose its frame")
-			return false
-		}
-		prevStyle = w.opts.TitleBarStyle
-		w.opts.TitleBarStyle = style
-		w.opts.Frameless = frameless
-		w.tbControls = cfg.Controls
-		w.tbArea = cfg.Area
+	w.mu.Lock()
+	if w.win != nil && frameless != w.opts.Frameless {
 		w.mu.Unlock()
-		return true
-	}, func() {
-		revert := func() {
-			w.mu.Lock()
-			w.opts.TitleBarStyle = prevStyle
-			w.mu.Unlock()
-			if cfg.Area != TitleBarAreaNone {
-				w.warn("TitleBar", "runtime titlebar changes are not supported by this backend")
-			}
-			w.syncTitleBar()
-			w.notify()
-		}
-		refused := func() { w.eng.PostMacro(revert) }
-		if !host.SetTitleBarStyle(w.eng, uint8(style), refused) && w.isOpen() {
-			revert()
-			return
-		}
-		w.syncTitleBar()
-		w.notify()
-	})
+		w.warn("TitleBar", "an open window cannot gain or lose its frame")
+		return false
+	}
+	c.previous = w.opts.TitleBarStyle
+	w.opts.TitleBarStyle = style
+	w.opts.Frameless = frameless
+	w.tbControls = cfg.Controls
+	w.tbArea = cfg.Area
+	w.mu.Unlock()
+	return true
+}
+
+func (c *titleBarChange) apply() {
+	w := c.window
+	style, _ := c.cfg.Area.WindowChrome()
+	if !host.SetTitleBarStyle(w.eng, uint8(style), c.refused) && w.isOpen() {
+		c.restore()
+		return
+	}
+	w.syncTitleBar()
+	w.notify()
+}
+
+func (c *titleBarChange) refused() {
+	c.window.eng.PostMacro(c.restore)
+}
+
+func (c *titleBarChange) restore() {
+	w := c.window
+	w.mu.Lock()
+	w.opts.TitleBarStyle = c.previous
+	w.mu.Unlock()
+	if c.cfg.Area != TitleBarAreaNone {
+		w.warn("TitleBar", "runtime titlebar changes are not supported by this backend")
+	}
+	w.syncTitleBar()
+	w.notify()
 }
 
 // StartDrag begins an OS-driven window move, as when the user drags the
@@ -121,22 +378,17 @@ func (w *WindowHandle) StartResize(edge ResizeEdge) {
 	host.StartWindowResize(w.eng, uint8(edge))
 }
 
-// RequestClose asks the window to close the way the OS close button does: it
-// follows [WindowConfig.CloseAction] or the [WindowHandle.OnCloseRequested]
-// handler, which may hide the window or keep it open. [WindowHandle.Close]
-// closes the window without asking. It may be called from any goroutine.
+// RequestClose requests the same cancellable close as the OS close button.
 func (w *WindowHandle) RequestClose() {
-	w.post(func() {
+	if w.app == nil {
 		host.CloseWindow(w.eng)
-	})
+		return
+	}
+	w.Close()
 }
 
-// ShowWindowMenu asks the OS to open the window's system menu at the window
-// point (x, y) and reports whether the window has one. The OS shows the menu
-// without the caller waiting for it.
-func (w *WindowHandle) ShowWindowMenu(x, y float32) bool {
-	return host.ShowWindowMenuAt(w.eng, x, y)
-}
+// ShowWindowMenu requests the system menu at window coordinates.
+func (w *WindowHandle) ShowWindowMenu(x, y float32) { host.ShowWindowMenuAt(w.eng, x, y) }
 
 // SetAppMenu replaces the window's application menu.
 func (w *WindowHandle) SetAppMenu(m menu.Menu) {
@@ -195,11 +447,13 @@ func (w *WindowHandle) SetContextMenuPresentation(p Presentation) {
 	}, func() {
 		w.eng.CloseContextMenu()
 		w.menus().CloseAll()
-		w.mainDo(func() {
-			w.rewireContextMenus()
-			w.eng.PostMacro(w.notify)
-		})
+		w.mainDo(w.refreshContextMenus)
 	})
+}
+
+func (w *WindowHandle) refreshContextMenus() {
+	w.rewireContextMenus()
+	w.eng.PostMacro(w.notify)
 }
 
 func (w *WindowHandle) rewireContextMenus() {
@@ -219,32 +473,30 @@ func (w *WindowHandle) rewireContextMenus() {
 // options. It runs immediately, so call it from the platform thread, for
 // example from an event handler.
 func (w *WindowHandle) ShowContextMenu(m menu.Menu, at Point, opts ContextMenuOptions) {
+	if w.destroyed.Load() {
+		return
+	}
 	w.eng.ShowContextMenuWith(m, at.X, at.Y, shell.Options{
 		Renderer:  opts.Renderer,
 		Placement: opts.Placement,
 	})
 }
 
-// OnCloseRequested registers fn to decide what happens when the user asks to
-// close the window, through the OS close button or the caption buttons of a
-// custom titlebar. It replaces [WindowConfig.CloseAction] and runs on the
-// platform thread. A nil fn restores the configured action. [WindowHandle.Close]
-// closes the window without asking.
-func (w *WindowHandle) OnCloseRequested(fn func() CloseAction) {
-	if fn == nil {
-		w.onClose.Store(nil)
-		return
+// OnCloseRequested adds a document listener for user and quit requests.
+// Call PreventDefault on the event to refuse the request.
+func (w *WindowHandle) OnCloseRequested(fn event.Listener) {
+	if fn != nil {
+		w.post(func() { w.eng.Document().AddEventListener(event.EventCloseRequest, fn) })
 	}
-	w.onClose.Store(&fn)
 }
 
-// closeRequested reports whether the OS may close the window.
 func (w *WindowHandle) closeRequested() bool {
-	action := w.defaultClose
-	if fn := w.onClose.Load(); fn != nil {
-		action = (*fn)()
+	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
+	host.DeliverToDocument(w.eng, ev)
+	if ev.DefaultPrevented() || w.destroyed.Load() {
+		return false
 	}
-	switch action {
+	switch w.defaultClose {
 	case CloseHide:
 		w.Hide()
 		return false
@@ -348,7 +600,12 @@ func (s *surface) warnAppMenuFallback() {
 // wireWindowMenuTargets binds eng's menu host to the native menu targets of
 // win. It runs on the app thread; the bindings run later on the engine's host
 // loop and hand their native calls to main without waiting.
-func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring, main mainRunner) {
+func wireWindowMenuTargets(
+	win backend.Window,
+	eng *host.Window,
+	wiring menuWiring,
+	main mainRunner,
+) {
 	caps := win.Capabilities()
 	appMenuTarget, isAppMenuTarget := win.(backend.AppMenuHoster)
 	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
@@ -356,33 +613,12 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring, m
 		caps &^= backend.CapAppMenu
 	}
 	eng.SetCaps(caps)
-	AttachContextMenuFallback(eng)
+	attachMenuFallback(eng)
 
+	bindings := nativeMenus{win: win, eng: eng, main: main, target: appMenuTarget}
 	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
-		if isAppMenuTarget {
-			h.OnAppMenu = func(m menu.Menu) {
-				wrapped := wrapMenuCallbacks(eng, m)
-				main(func() { appMenuTarget.SetAppMenu(wrapped) })
-			}
-		} else {
-			h.OnAppMenu = nil
-		}
-		h.OnAppMenuSlots = wiring.syncAppMenu
-		h.OnContextMenu = nil
-		h.ResolveContextMenu = wiring.resolveContext
-		if caps.Has(backend.CapContextMenu) {
-			h.OnContextMenu = func(m menu.Menu, x, y float32, done func(bool)) {
-				win.ShowContextMenu(wrapMenuCallbacks(eng, m), geom.Point{X: x, Y: y}, done)
-			}
-		}
-		h.OnWindowMenu = nil
-		if caps.Has(backend.CapWindowMenu) {
-			h.OnWindowMenu = func(x, y float32) {
-				win.ShowWindowMenu(geom.Point{X: x, Y: y}, ignoreAnswer)
-			}
-		}
+		bindings.install(h, wiring, caps)
 	})
-
 	wiring.syncAppMenu()
 
 	if hasAppMenuHost && host.AppMenuHosted(eng) {
@@ -392,9 +628,46 @@ func wireWindowMenuTargets(win backend.Window, eng *Engine, wiring menuWiring, m
 	}
 }
 
+type nativeMenus struct {
+	win    backend.Window
+	eng    *host.Window
+	main   mainRunner
+	target backend.AppMenuHoster
+}
+
+func (m nativeMenus) install(h *host.MenuHost, wiring menuWiring, caps backend.Caps) {
+	h.OnAppMenu = nil
+	if m.target != nil {
+		h.OnAppMenu = m.setAppMenu
+	}
+	h.OnAppMenuSlots = wiring.syncAppMenu
+	h.ResolveContextMenu = wiring.resolveContext
+	h.OnContextMenu = nil
+	if caps.Has(backend.CapContextMenu) {
+		h.OnContextMenu = m.showContextMenu
+	}
+	h.OnWindowMenu = nil
+	if caps.Has(backend.CapWindowMenu) {
+		h.OnWindowMenu = m.showWindowMenu
+	}
+}
+
+func (m nativeMenus) setAppMenu(value menu.Menu) {
+	wrapped := wrapMenuCallbacks(m.eng, value)
+	m.main(func() { m.target.SetAppMenu(wrapped) })
+}
+
+func (m nativeMenus) showContextMenu(value menu.Menu, x, y float32, done func(bool)) {
+	m.win.ShowContextMenu(wrapMenuCallbacks(m.eng, value), geom.Point{X: x, Y: y}, done)
+}
+
+func (m nativeMenus) showWindowMenu(x, y float32) {
+	m.win.ShowWindowMenu(geom.Point{X: x, Y: y}, ignoreAnswer)
+}
+
 // applyAppMenuHost records whether the OS hosts the window's application menu
 // and resolves the menu presentation again when that changed.
-func applyAppMenuHost(eng *Engine, hosted bool, wiring menuWiring) {
+func applyAppMenuHost(eng *host.Window, hosted bool, wiring menuWiring) {
 	if eng.IsClosed() {
 		return
 	}
@@ -413,7 +686,7 @@ func applyAppMenuHost(eng *Engine, hosted bool, wiring menuWiring) {
 	}
 }
 
-func clearWindowMenuTargets(eng *Engine) {
+func clearWindowMenuTargets(eng *host.Window) {
 	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
 		h.OnAppMenu = nil
 		h.OnAppMenuSlots = nil
@@ -425,13 +698,13 @@ func clearWindowMenuTargets(eng *Engine) {
 	})
 }
 
-func wrapMenuCallbacks(eng *Engine, m menu.Menu) menu.Menu {
+func wrapMenuCallbacks(eng *host.Window, m menu.Menu) menu.Menu {
 	out := m.Clone()
 	wrapMenuItems(eng, out.Items)
 	return out
 }
 
-func wrapMenuItems(eng *Engine, items []menu.Item) {
+func wrapMenuItems(eng *host.Window, items []menu.Item) {
 	for i := range items {
 		if fn := items[i].OnClick; fn != nil {
 			cb := fn
@@ -445,95 +718,86 @@ func wrapMenuItems(eng *Engine, items []menu.Item) {
 	}
 }
 
-// wireWindowControlsTargets binds e's internal window-control host to win's
-// native [backend.Dragger], [backend.Maximizer] and [backend.Reporter] (drag,
-// resize, minimize, maximize, close, safe insets), publishes the capabilities
-// of the titlebar, and resolves the titlebar through resolveTitleBar. When
-// onCloseReq is non-nil, the close control honors it: the window only receives
-// [backend.Window.Close] when onCloseReq returns true
-// (mirroring OnCloseRequested semantics, e.g. [CloseHide]).
-func wireWindowControlsTargets(
-	win backend.Window,
-	eng *Engine,
-	onCloseReq func() bool,
-	resolveTitleBar func(),
-	main mainRunner,
-) {
-	wireTitleBarCaps(win, eng)
-	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
+func wireWindowControlsTargets(d *windowEvents, resolveTitleBar func()) {
+	wireTitleBarCaps(d.win, d.eng)
+	host.ConfigureWindowControls(d.eng, func(h *host.WindowControlsHost) {
 		h.OnTitleBarSlots = resolveTitleBar
-		h.OnSetControlRegions = nil
-		if rt, ok := win.(backend.ControlRegionSetter); ok {
-			h.OnSetControlRegions = func(regions []backend.ControlRegion) {
-				regions = slices.Clone(regions)
-				main(func() { rt.SetControlRegions(regions) })
-			}
-		}
+		d.bindDragControls(h)
+		d.bindWindowActions(h)
+		d.bindTitleBar(h)
 	})
-	drag, ok := win.(backend.Dragger)
-	if !ok {
-		resolveTitleBar()
-		return
-	}
-	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
-		h.OnStartDrag = func() { main(drag.StartDrag) }
-		h.OnStartResize = func(edge uint8) {
-			main(func() { drag.StartResize(backend.ResizeEdge(edge)) })
-		}
-		if mx, ok := win.(backend.Maximizer); ok {
-			h.OnMinimize = func() { main(mx.Minimize) }
-			h.OnToggleMaximize = func() {
-				main(func() {
-					if mx.Maximized() {
-						mx.Restore()
-					} else {
-						mx.Maximize()
-					}
-					maximized := mx.Maximized()
-					eng.PostMacro(func() {
-						host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
-							h.Maximized = maximized
-						})
-						host.NotifyStateChange(eng)
-					})
-				})
-			}
-			h.Maximized = mx.Maximized()
-		}
-		h.OnClose = func() {
-			if onCloseReq == nil || onCloseReq() {
-				eng.Close()
-			}
-		}
-		if rp, ok := win.(backend.Reporter); ok {
-			h.SafeInset = rp.SafeInset()
-			h.ControlsOnLeft = rp.ControlsOnLeft()
-		}
-	})
-	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
-		if eng.Caps().Has(backend.CapWindowMenu) {
-			h.OnShowWindowMenu = func(x, y float32) {
-				win.ShowWindowMenu(geom.Point{X: x, Y: y}, ignoreAnswer)
-			}
-		}
-		if eng.Caps().Has(backend.CapTitleBar) {
-			h.OnSetTitleBarStyle = func(s uint8, refused func()) {
-				win.SetTitleBarStyle(backend.TitleBarStyle(s), func(applied bool) {
-					if !applied && refused != nil {
-						refused()
-					}
-				})
-			}
-		}
-	})
-	host.RefreshWindowControls(eng)
+	host.RefreshWindowControls(d.eng)
 	resolveTitleBar()
-	host.NotifyStateChange(eng)
+	host.NotifyStateChange(d.eng)
+}
+
+func (d *windowEvents) bindDragControls(h *host.WindowControlsHost) {
+	h.OnSetControlRegions = nil
+	if target, ok := d.win.(backend.ControlRegionSetter); ok {
+		h.OnSetControlRegions = func(regions []backend.ControlRegion) {
+			d.setControlRegions(target, regions)
+		}
+	}
+	if drag, ok := d.win.(backend.Dragger); ok {
+		h.OnStartDrag = func() { d.main(drag.StartDrag) }
+		h.OnStartResize = func(edge uint8) { d.startResize(drag, edge) }
+	}
+}
+
+func (d *windowEvents) setControlRegions(
+	target backend.ControlRegionSetter,
+	regions []backend.ControlRegion,
+) {
+	regions = slices.Clone(regions)
+	d.main(func() { target.SetControlRegions(regions) })
+}
+
+func (d *windowEvents) startResize(drag backend.Dragger, edge uint8) {
+	d.main(func() { drag.StartResize(backend.ResizeEdge(edge)) })
+}
+
+func (d *windowEvents) bindWindowActions(h *host.WindowControlsHost) {
+	h.OnClose = d.request
+	if d.win.Capabilities().Has(backend.CapWindowState) {
+		h.OnMinimize = func() { d.win.Minimize(ignoreAnswer) }
+		h.OnToggleMaximize = d.toggleMaximize
+	}
+	if d.eng.Caps().Has(backend.CapWindowMenu) {
+		h.OnShowWindowMenu = func(x, y float32) {
+			d.win.ShowWindowMenu(geom.Point{X: x, Y: y}, ignoreAnswer)
+		}
+	}
+}
+
+func (d *windowEvents) toggleMaximize() {
+	if host.ReadWindowControls(d.eng).Maximized {
+		d.win.Restore(ignoreAnswer)
+	} else {
+		d.win.Maximize(ignoreAnswer)
+	}
+}
+
+func (d *windowEvents) bindTitleBar(h *host.WindowControlsHost) {
+	if rp, ok := d.win.(backend.Reporter); ok {
+		h.SafeInset = rp.SafeInset()
+		h.ControlsOnLeft = rp.ControlsOnLeft()
+	}
+	if d.eng.Caps().Has(backend.CapTitleBar) {
+		h.OnSetTitleBarStyle = d.setTitleBarStyle
+	}
+}
+
+func (d *windowEvents) setTitleBarStyle(style uint8, refused func()) {
+	d.win.SetTitleBarStyle(backend.TitleBarStyle(style), func(applied bool) {
+		if !applied && refused != nil {
+			refused()
+		}
+	})
 }
 
 // wireTitleBarCaps drops the overlay-controls capability from windows that
 // implement it but have no native controls to keep, such as frameless ones.
-func wireTitleBarCaps(win backend.Window, eng *Engine) {
+func wireTitleBarCaps(win backend.Window, eng *host.Window) {
 	oc, ok := win.(backend.Reporter)
 	if !ok || oc.HasOverlayControls() {
 		return
@@ -542,7 +806,7 @@ func wireTitleBarCaps(win backend.Window, eng *Engine) {
 }
 
 // clearWindowControlsTargets detaches e's window-control host bindings.
-func clearWindowControlsTargets(eng *Engine) {
+func clearWindowControlsTargets(eng *host.Window) {
 	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
 		h.OnStartDrag = nil
 		h.OnStartResize = nil
@@ -561,7 +825,7 @@ func clearWindowControlsTargets(eng *Engine) {
 	})
 }
 
-func refreshBackdrop(win backend.Window, eng *Engine) {
+func refreshBackdrop(win backend.Window, eng *host.Window) {
 	if eng.IsClosed() {
 		return
 	}
@@ -579,16 +843,18 @@ func ignoreAnswer(bool) {}
 
 type nativeBackdrop struct {
 	window backend.Window
-	eng    *Engine
+	eng    *host.Window
 }
 
 func (h nativeBackdrop) SetBackdrop(b theme.Backdrop) {
-	h.window.SetBackdrop(b, func(active bool) {
-		h.eng.PostMacro(func() {
-			if !h.eng.IsClosed() {
-				h.eng.SetBackdropActive(active)
-			}
-		})
+	h.window.SetBackdrop(b, h.backdropApplied)
+}
+
+func (h nativeBackdrop) backdropApplied(active bool) {
+	h.eng.PostMacro(func() {
+		if !h.eng.IsClosed() {
+			h.eng.SetBackdropActive(active)
+		}
 	})
 }
 
@@ -622,7 +888,7 @@ func readWindowTheme(win backend.Window) windowTheme {
 	return st
 }
 
-func (st windowTheme) bind(eng *Engine, main mainRunner) {
+func (st windowTheme) bind(eng *host.Window, main mainRunner) {
 	if st.themer != nil {
 		host.ConfigureThemeHost(eng, mainThemer{target: st.themer, main: main})
 	}
@@ -635,6 +901,6 @@ func (st windowTheme) bind(eng *Engine, main mainRunner) {
 // syncWindowTheme reads the theme and backdrop of win, which must be done on
 // the app thread, and binds eng's theme and backdrop hosts to it before eng's
 // loop runs.
-func syncWindowTheme(win backend.Window, eng *Engine, main mainRunner) {
+func syncWindowTheme(win backend.Window, eng *host.Window, main mainRunner) {
 	readWindowTheme(win).bind(eng, main)
 }

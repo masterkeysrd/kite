@@ -24,8 +24,6 @@ var (
 	_ backend.Resizer             = (*composed)(nil)
 	_ backend.Positioner          = (*composed)(nil)
 	_ backend.IMECaretSetter      = (*composed)(nil)
-	_ backend.Maximizer           = (*composed)(nil)
-	_ backend.Fullscreener        = (*composed)(nil)
 	_ backend.Anchorer            = (*composed)(nil)
 	_ backend.Floater             = (*composed)(nil)
 	_ backend.Dragger             = (*composed)(nil)
@@ -116,9 +114,6 @@ func (w *composed) HasAppMenuHost() bool     { return w.Facts().AppMenu }
 func (w *composed) HasOverlayControls() bool { return w.Facts().Overlay }
 func (w *composed) ControlsOnLeft() bool     { return w.Facts().Left }
 func (w *composed) SafeInset() geom.Edges    { return w.Facts().Inset }
-func (w *composed) Fullscreen() bool         { return w.Facts().Fullscreen }
-func (w *composed) Maximized() bool          { return w.Facts().Maximized }
-func (w *composed) Minimized() bool          { return w.Facts().Minimized }
 
 type answerSlot struct{ deliver func() }
 
@@ -237,20 +232,26 @@ func (w *composed) SetAlwaysOnTop(on bool) {
 		w.Do(platform.Unfloat)
 	}
 }
-func (w *composed) SetFullscreen(on bool) {
+func (w *composed) SetFullscreen(on bool, done func(bool)) {
+	action := platform.LeaveFullscreen
 	if on {
-		w.Do(platform.EnterFullscreen)
-	} else {
-		w.Do(platform.LeaveFullscreen)
+		action = platform.EnterFullscreen
 	}
+	w.Window.Display(action, w.ordered(done))
 }
 func (w *composed) Center()           { w.Do(platform.Center) }
 func (w *composed) Focus()            { w.Do(platform.Focus) }
 func (w *composed) RequestAttention() { w.Do(platform.Attention) }
-func (w *composed) Maximize()         { w.Do(platform.Maximize) }
-func (w *composed) Minimize()         { w.Do(platform.Minimize) }
-func (w *composed) Restore()          { w.Do(platform.Restore) }
-func (w *composed) StartDrag()        { w.Do(platform.Drag) }
+func (w *composed) Maximize(done func(bool)) {
+	w.Window.Display(platform.Maximize, w.ordered(done))
+}
+func (w *composed) Minimize(done func(bool)) {
+	w.Window.Display(platform.Minimize, w.ordered(done))
+}
+func (w *composed) Restore(done func(bool)) {
+	w.Window.Display(platform.Restore, w.ordered(done))
+}
+func (w *composed) StartDrag() { w.Do(platform.Drag) }
 
 type operation func()
 

@@ -24,21 +24,17 @@ func benchmarkScene(f frames.Flags, submitted func(time.Time)) kitex.Node {
 		if win == nil {
 			panic("benchmark requires a GFX window")
 		}
-		eng := win.Engine()
 		root, tick := newScene(f.Scenario)
 		var start time.Time
 		advance := func(now time.Time) { tick(now.Sub(start)) }
-		eng.OnFrameRendered(func() {
-			if eng.Err() != nil {
-				return
-			}
+		win.OnFrameRendered(func() {
 			now := time.Now()
 			if start.IsZero() {
 				start = now
 			}
 			submitted(now)
 			if tick != nil && (f.Scenario != "scroll" || f.AutoScroll) {
-				eng.RequestAnimationFrame(advance)
+				win.RequestAnimationFrame(advance)
 			}
 		})
 		return root
@@ -88,7 +84,13 @@ func run(args []string) error {
 		_ = b.Close()
 		return errors.Join(err, rec.Close())
 	}
-	gfx.CreateRoot(app.AddWindow(cfg).Engine()).Render(root)
+	win := app.CreateWindow(cfg)
+	gfx.CreateRoot(win.Body()).Render(root)
+
+	app.OnStart(func(ctx context.Context) error {
+		_, err := win.Open().Await(ctx)
+		return err
+	})
 
 	err = app.Run(ctx)
 	if timer != nil {

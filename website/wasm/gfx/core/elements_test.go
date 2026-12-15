@@ -94,7 +94,7 @@ var elementDemoPairs = []elementDemoPair{
 	},
 }
 
-func assertRendersScene(t *testing.T, width, height float32, mount func(*gfx.Engine)) {
+func assertRendersScene(t *testing.T, width, height float32, mount func(*offscreen.Window)) {
 	t.Helper()
 	recorder := new(gfxtest.Recorder)
 	eng := offscreen.New(offscreen.Config{
@@ -140,22 +140,22 @@ func TestElementDemosMountAndRenderBothVariants(t *testing.T) {
 		}
 
 		t.Run(pair.name+"/registered", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfx.Engine) {
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
 				demo.Mount(spec, eng)
 			})
 		})
 
 		t.Run(pair.name+"/reactive", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfx.Engine) {
-				gfx.CreateRoot(eng).Render(
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
+				gfx.CreateRoot(eng.Document().Body()).Render(
 					gfx.View.Style(demo.Default.Container, pair.reactive()),
 				)
 			})
 		})
 
 		t.Run(pair.name+"/imperative", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfx.Engine) {
-				eng.Mount(element.View(demo.Default.Container, pair.imperative()))
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
+				eng.Body().AppendChild(element.View(demo.Default.Container, pair.imperative()))
 			})
 		})
 	}
@@ -172,7 +172,7 @@ func mountBoth(
 
 	t.Run(name+"/reactive", func(t *testing.T) {
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		gfx.CreateRoot(env.Engine).Render(
+		gfx.CreateRoot(env.Window.Document().Body()).Render(
 			gfx.View.Style(demo.Default.Container, pair.reactive()),
 		)
 		env.Flush()
@@ -181,7 +181,7 @@ func mountBoth(
 
 	t.Run(name+"/imperative", func(t *testing.T) {
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		env.Engine.Mount(element.View(demo.Default.Container, pair.imperative()))
+		env.Window.Body().AppendChild(element.View(demo.Default.Container, pair.imperative()))
 		env.Flush()
 		check(t, env)
 	})

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 )
@@ -49,11 +50,10 @@ func TestEngine_PromiseAgainstStoppedSchedulerRejectsCleanly(t *testing.T) {
 	sched := e.Scheduler()
 	e.Stop()
 
-	promise.SetScheduler(sched)
-	defer promise.SetScheduler(nil)
+	owner := scheduler.WithScheduler(t.Context(), sched)
 
 	for i := range 32 {
-		p := promise.New(func(ctx context.Context) (int, error) {
+		p := promise.New(owner, func(ctx context.Context) (int, error) {
 			return i, nil
 		})
 
@@ -88,7 +88,8 @@ func TestEngine_Stop_ClearsPromiseSchedulerWithoutClobberingNewer(t *testing.T) 
 	// Stopping e1 after e2 started must not clear e2's scheduler.
 	e1.Stop()
 
-	p := promise.New(func(ctx context.Context) (string, error) {
+	owner := scheduler.WithScheduler(t.Context(), e2.Scheduler())
+	p := promise.New(owner, func(ctx context.Context) (string, error) {
 		return "ok", nil
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -98,12 +99,10 @@ func TestEngine_Stop_ClearsPromiseSchedulerWithoutClobberingNewer(t *testing.T) 
 		t.Fatalf("expected promise on e2 to succeed, got (%q, %v)", got, err)
 	}
 
-	// Stopping e2 must clear its own global registration so subsequent promises
-	// fall back cleanly instead of targeting a stopped scheduler.
 	e2.Stop()
 
 	for i := range 32 {
-		p2 := promise.New(func(ctx context.Context) (int, error) {
+		p2 := promise.New(t.Context(), func(ctx context.Context) (int, error) {
 			return i, nil
 		})
 		ctx2, cancel2 := context.WithTimeout(context.Background(), 2*time.Second)
@@ -214,29 +213,21 @@ func TestEngine_Scheduler_SpawnCancelAndDrainOnStop(t *testing.T) {
 	e := host.New(b, host.Options{NumWorkers: 2})
 	sched := e.Scheduler()
 
-	type spawner interface {
-		TrySpawn(func(context.Context)) bool
-	}
-	ts, ok := sched.(spawner)
-	if !ok {
-		t.Fatal("expected defaultScheduler to implement TrySpawn")
-	}
-
-	if ts.TrySpawn(nil) {
-		t.Fatal("expected TrySpawn(nil) to return false")
+	if sched.Spawn(nil) {
+		t.Fatal("expected Spawn(nil) to return false")
 	}
 
 	const n = 8
 	var started atomic.Int32
 	var exited atomic.Int32
 	for range n {
-		if !ts.TrySpawn(func(ctx context.Context) {
+		if !sched.Spawn(func(ctx context.Context) {
 			started.Add(1)
 			<-ctx.Done()
 			time.Sleep(5 * time.Millisecond)
 			exited.Add(1)
 		}) {
-			t.Fatal("expected TrySpawn to succeed before Stop")
+			t.Fatal("expected Spawn to succeed before Stop")
 		}
 	}
 
@@ -248,13 +239,13 @@ func TestEngine_Scheduler_SpawnCancelAndDrainOnStop(t *testing.T) {
 		t.Fatalf("expected %d spawned tasks to start, got %d", n, started.Load())
 	}
 
-	// Race concurrent TrySpawn calls against e.Stop().
+	// Race concurrent Spawn calls against e.Stop().
 	var raceWG sync.WaitGroup
 	var raceExited atomic.Int32
 	var raceStarted atomic.Int32
 	for range 16 {
 		raceWG.Go(func() {
-			ts.TrySpawn(func(ctx context.Context) {
+			sched.Spawn(func(ctx context.Context) {
 				raceStarted.Add(1)
 				<-ctx.Done()
 				raceExited.Add(1)
@@ -273,10 +264,10 @@ func TestEngine_Scheduler_SpawnCancelAndDrainOnStop(t *testing.T) {
 	}
 
 	var postStopRan atomic.Bool
-	if ts.TrySpawn(func(ctx context.Context) {
+	if sched.Spawn(func(ctx context.Context) {
 		postStopRan.Store(true)
 	}) {
-		t.Fatal("expected TrySpawn after Stop to return false")
+		t.Fatal("expected Spawn after Stop to return false")
 	}
 	sched.Spawn(func(ctx context.Context) {
 		postStopRan.Store(true)

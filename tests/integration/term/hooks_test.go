@@ -8,9 +8,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/core/promise"
+
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/kitex/kitextest"
+
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -19,7 +19,7 @@ import (
 )
 
 func TestUseKeyLifecycle(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+
 	doc := dom.NewDocument()
 	container := doc.CreateElement("container", nil)
 	type props struct {
@@ -45,15 +45,15 @@ func TestUseKeyLifecycle(t *testing.T) {
 	}
 	for _, p := range []props{{"q", 1, false}, {"q", 2, false}, {"x", 2, false}, {"x", 2, true}, {"", 2, false}} {
 		term.Render(app.Props(p), container)
-		scheduler.Flush()
+
 		press('q', true)
 		press('q', false)
 		press('x', false)
 	}
 	term.Render(app.Props(props{"q", 3, false}), container)
-	scheduler.Flush()
+
 	term.Render(nil, container)
-	scheduler.Flush()
+
 	press('q', false)
 	if !reflect.DeepEqual(hits, []int{1, 2, 2}) {
 		t.Fatalf("shortcut hits: %v", hits)
@@ -61,8 +61,7 @@ func TestUseKeyLifecycle(t *testing.T) {
 }
 
 func TestUseKeyFocusedInput(t *testing.T) {
-	prev := kitex.CurrentScheduler()
-	defer func() { kitex.SetScheduler(prev); promise.SetScheduler(prev) }()
+
 	env := termtest.New(t, 30, 5)
 	defer env.Close()
 	container := element.Box()
@@ -89,7 +88,7 @@ func TestUseKeyFocusedInput(t *testing.T) {
 }
 
 func TestUseFocus(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+
 	doc := dom.NewDocument()
 
 	type State struct {
@@ -111,10 +110,8 @@ func TestUseFocus(t *testing.T) {
 
 	container := doc.CreateElement("container", nil)
 	term.Render(FocusApp(), container)
-	scheduler.Flush()
 
 	term.Render(FocusApp(), container)
-	scheduler.Flush()
 
 	// TestUseFocus_InitiallyFalse
 	if state.isFocused != false {
@@ -162,7 +159,7 @@ func TestUseFocus(t *testing.T) {
 }
 
 func TestUseKeyboard(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+
 	doc := dom.NewDocument()
 
 	type State struct {
@@ -183,7 +180,6 @@ func TestUseKeyboard(t *testing.T) {
 	// We need to simulate the macro/micro loop to flush the UseEffect
 	container := doc.CreateElement("container", nil)
 	term.Render(KeyboardApp(), container)
-	scheduler.Flush()
 
 	// Dispatch key press to document
 	keyEv := event.NewKeyEvent(event.EventKeyDown, key.Key{Text: "A", Code: 'A'})
@@ -196,7 +192,6 @@ func TestUseKeyboard(t *testing.T) {
 	// TestUseKeyboard_Cleanup
 	// Unmount the component to trigger cleanup
 	term.Render(nil, container)
-	scheduler.Flush()
 
 	// Dispatch another key press
 	keyEv2 := event.NewKeyEvent(event.EventKeyDown, key.Key{Text: "B", Code: 'B'})
@@ -209,8 +204,7 @@ func TestUseKeyboard(t *testing.T) {
 }
 
 func TestUseColorScheme(t *testing.T) {
-	prev := kitex.CurrentScheduler()
-	defer func() { kitex.SetScheduler(prev); promise.SetScheduler(prev) }()
+
 	env := termtest.New(t, 20, 5)
 	defer env.Close()
 	container := element.Box()
@@ -240,11 +234,6 @@ func TestUseColorScheme(t *testing.T) {
 }
 
 func TestUseViewportSize_NilInitialRender(t *testing.T) {
-	prevSched := kitex.CurrentScheduler()
-	defer func() {
-		kitex.SetScheduler(prevSched)
-		promise.SetScheduler(prevSched)
-	}()
 
 	env := termtest.New(t, 80, 24)
 	container := element.NewBox(env.Document())
@@ -301,11 +290,6 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 }
 
 func TestUseWindowFocus_NilInitialRender(t *testing.T) {
-	prevSched := kitex.CurrentScheduler()
-	defer func() {
-		kitex.SetScheduler(prevSched)
-		promise.SetScheduler(prevSched)
-	}()
 
 	env := termtest.New(t, 80, 24)
 	container := element.NewBox(env.Document())
@@ -360,12 +344,12 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 }
 
 func TestUseDocument_NilInitialRenderNested(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+
 	doc := dom.NewDocument()
 	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
 	defer func() {
 		term.Render(nil, container)
-		scheduler.Flush()
+
 	}()
 
 	ctx := kitex.CreateContext("default")
@@ -382,7 +366,6 @@ func TestUseDocument_NilInitialRenderNested(t *testing.T) {
 	})
 
 	term.Render(parent(), container)
-	scheduler.Flush()
 
 	if gotDoc != doc {
 		t.Fatalf("expected UseDocument to resolve %v while returning nil inside Provider/Fragment, got %v", doc, gotDoc)

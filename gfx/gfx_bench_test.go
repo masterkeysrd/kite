@@ -62,11 +62,15 @@ func BenchmarkEngine_RepaintScaling(b *testing.B) {
 	}
 }
 
-func mountDashboard(tb testing.TB, d data.Dashboard) (*gfx.Engine, []dom.TextNode) {
+func mountDashboard(tb testing.TB, d data.Dashboard) (*offscreen.Window, []dom.TextNode) {
 	return mountDashboardWithDriver(tb, d, &benchmarkDriver{})
 }
 
-func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmarkDriver) (*gfx.Engine, []dom.TextNode) {
+func mountDashboardWithDriver(
+	tb testing.TB,
+	d data.Dashboard,
+	driver *benchmarkDriver,
+) (*offscreen.Window, []dom.TextNode) {
 	eng := offscreen.New(offscreen.Config{
 		Width:  dashboardWidth,
 		Height: dashboardHeight,
@@ -103,7 +107,8 @@ func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmark
 
 	main := element.View(sidebar, content).Style(style.S().Width(full).Height(full).
 		Display(style.DisplayFlex).FlexDirection(style.FlexRow))
-	eng.Mount(element.View(header, main).Style(columns.Width(full).Height(full).LineHeight(cellHeight)))
+	rootStyle := columns.Width(full).Height(full).LineHeight(cellHeight)
+	eng.Body().AppendChild(element.View(header, main).Style(rootStyle))
 	return eng, titles
 }
 

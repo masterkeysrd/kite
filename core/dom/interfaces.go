@@ -301,8 +301,8 @@ type Document interface {
 	// is maintained by SetID and RemoveChild.
 	GetElementByID(id string) Element
 
-	// Body returns the root element of the document (similar to <body>).
-	// If no body is mounted, it returns nil.
+	// Body returns the document's body on its owning loop or during setup.
+	// Every document starts with a body; the result is never nil.
 	Body() Element
 
 	// Focus acquisition and state.

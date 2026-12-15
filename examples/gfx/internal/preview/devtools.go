@@ -17,8 +17,8 @@ const ribbonHeight float32 = 36
 
 func devToolsRibbonHeight() float32 { return ribbonHeight }
 
-func installDevTools(app *gfx.Engine) (string, bool) {
-	insp, err := devtools.Install(app, devtools.Options{})
+func installDevTools(win *gfx.WindowHandle) (string, bool) {
+	insp, err := devtools.InstallWindow(win, devtools.Options{})
 	if err != nil {
 		log.Printf("devtools: %v", err)
 		return "", false

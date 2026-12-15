@@ -1,16 +1,13 @@
 package vdom
 
 import (
-	"sync"
-
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
+	"github.com/masterkeysrd/kite/internal/term/terminal"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
-
-	"github.com/masterkeysrd/kite/internal/term/terminal"
 )
 
 func NewHost(container dom.Element) kitex.Host { return domHost{container: container} }
@@ -42,7 +39,7 @@ func (domHost) ParentOf(n kitex.HostNode) kitex.HostNode { return n.(dom.Node).P
 
 func (domHost) NextSiblingOf(n kitex.HostNode) kitex.HostNode { return n.(dom.Node).NextSibling() }
 
-func (h domHost) Scheduler() promise.Scheduler {
+func (h domHost) Scheduler() scheduler.Scheduler {
 	if host := terminal.FromDocument(h.Document()); host != nil {
 		return host.Scheduler()
 	}
@@ -85,46 +82,11 @@ func (h domHost) IsClosed() bool {
 }
 func (h domHost) PrepareRoot(onClose func()) {
 	if term := terminal.FromDocument(h.Document()); term != nil {
-		bindTerminalScheduler(term)
+
 		if onClose != nil {
 			term.OnClose(onClose)
 		}
 	}
-}
-
-var (
-	schedulerMu    sync.Mutex
-	boundTerminals = make(map[terminal.Terminal]struct{})
-)
-
-func bindTerminalScheduler(term terminal.Terminal) {
-	if term == nil || term.IsClosed() {
-		return
-	}
-
-	sched := term.Scheduler()
-	promise.SetScheduler(sched)
-
-	schedulerMu.Lock()
-	kitex.SetScheduler(sched)
-	_, alreadyBound := boundTerminals[term]
-	if !alreadyBound {
-		boundTerminals[term] = struct{}{}
-	}
-	schedulerMu.Unlock()
-
-	if !alreadyBound {
-		term.OnClose(func() {
-			unbindTerminalScheduler(term, sched)
-		})
-	}
-}
-
-func unbindTerminalScheduler(term terminal.Terminal, sched terminal.Scheduler) {
-	schedulerMu.Lock()
-	delete(boundTerminals, term)
-	kitex.ClearScheduler(sched)
-	schedulerMu.Unlock()
 }
 
 func Instantiate(n kitex.Node, doc dom.Document) []dom.Node {

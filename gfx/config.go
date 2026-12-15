@@ -44,7 +44,7 @@ type AppConfig struct {
 	Diagnostics DiagnosticsConfig
 }
 
-// WindowConfig configures a top-level window registered via [App.AddWindow] or
+// WindowConfig configures a top-level window registered via [App.CreateWindow] or
 // opened by [Run]. The zero value produces a visible, resizable 800×600 window
 // titled "Kite".
 //
@@ -106,8 +106,7 @@ type WindowConfig struct {
 	// [WindowHandle.SetContextMenuPresentation]).
 	ContextMenu ContextMenuConfig
 	// CloseAction is what the window does when the user asks to close it. The
-	// zero value closes it. [WindowHandle.OnCloseRequested] overrides it at
-	// runtime (creation).
+	// zero value closes it unless a listener prevents the request (creation).
 	CloseAction CloseAction
 	// MacOS carries optional macOS-specific overrides. Every nested field is
 	// applied when the window opens (creation).

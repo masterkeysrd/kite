@@ -22,7 +22,11 @@ import (
 //
 //	fp := gfxtest.NewFakePlatform()
 //	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-//	app.AddWindow(gfx.WindowConfig{Title: "A"})
+//	h := app.CreateWindow(gfx.WindowConfig{Title: "A"})
+//	app.OnStart(func(ctx context.Context) error {
+//		_, err := h.Open().Await(ctx)
+//		return err
+//	})
 //	go app.Run(ctx)
 //	win := <-fp.Opened()
 //
@@ -195,8 +199,15 @@ func (a *fakeApp) CreateWindow(
 	menuTarget := a.menuTarget
 	hide := a.hide | a.hideByTitle[opts.Title]
 	opacity := a.nativeOpacity[opts.Title]
+	w.hiddenCaps = hide
 	a.mu.Unlock()
 	a.Wake()
+	if w.Capabilities().Has(backend.CapWindowState) {
+		pos, known := w.Position()
+		w.emit(&backend.RawWindowStateEvent{
+			State: backend.DisplayStateNormal, Position: pos, PositionKnown: known,
+		})
+	}
 	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 	if hosted || menuTarget {
 		w.appMenuHost.Store(hosted)
@@ -295,8 +306,10 @@ type FakeWindow struct {
 	focusCalls         int
 	attentionCalls     int
 
-	framesMu sync.Mutex
-	frames   Recorder
+	framesMu   sync.Mutex
+	frames     Recorder
+	kept       bool
+	hiddenCaps backend.Caps
 }
 
 func (a *fakeApp) WindowsClosed() bool { return a.calls.Empty() }
@@ -312,7 +325,7 @@ func (w *FakeWindow) Capabilities() backend.Caps {
 	if w.appMenuHost.Load() {
 		caps |= backend.CapAppMenu
 	}
-	return caps
+	return caps &^ w.hiddenCaps
 }
 
 func (w *FakeWindow) MapPoint(_ geom.Point, done func(geom.Point, bool)) {
@@ -349,14 +362,20 @@ func (w *FakeWindow) BeginFrame() backend.Surface {
 
 // EndFrame records the frame so tests can inspect what the window drew, and
 // reports it done to the window's inbox like a backend with a renderer does.
-func (w *FakeWindow) EndFrame() error {
+func (w *FakeWindow) EndFrame() (backend.FrameOutcome, error) {
 	w.framesMu.Lock()
-	err := w.frames.EndFrame()
-	w.framesMu.Unlock()
+	defer w.framesMu.Unlock()
+	if w.frames.FrameCount() == 0 && !w.Visible() {
+		w.kept = true
+		return backend.FrameKept, nil
+	}
+	if err := w.frames.EndFrame(); err != nil {
+		return backend.FrameDiscarded, err
+	}
 	if w.Visible() {
 		w.emit(&backend.RawBeginFrameEvent{})
 	}
-	return err
+	return backend.FrameSubmitted, nil
 }
 
 // FrameCount returns how many frames the window has drawn.
@@ -375,15 +394,13 @@ func (w *FakeWindow) LastScene() SceneSnapshot {
 }
 
 var (
-	_ backend.Window       = (*FakeWindow)(nil)
-	_ backend.Anchorer     = (*FakeWindow)(nil)
-	_ backend.Resizer      = (*FakeWindow)(nil)
-	_ backend.Positioner   = (*FakeWindow)(nil)
-	_ backend.Reporter     = (*FakeWindow)(nil)
-	_ backend.Floater      = (*FakeWindow)(nil)
-	_ backend.Fullscreener = (*FakeWindow)(nil)
-	_ backend.Maximizer    = (*FakeWindow)(nil)
-	_ backend.Activator    = (*FakeWindow)(nil)
+	_ backend.Window     = (*FakeWindow)(nil)
+	_ backend.Anchorer   = (*FakeWindow)(nil)
+	_ backend.Resizer    = (*FakeWindow)(nil)
+	_ backend.Positioner = (*FakeWindow)(nil)
+	_ backend.Reporter   = (*FakeWindow)(nil)
+	_ backend.Floater    = (*FakeWindow)(nil)
+	_ backend.Activator  = (*FakeWindow)(nil)
 )
 
 // ID returns the window's identity within the fake backend.
@@ -437,7 +454,7 @@ func (w *FakeWindow) SetResizable(resizable bool) {
 func (w *FakeWindow) Position() (geom.Point, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.pos, true
+	return w.pos, w.Capabilities().Has(backend.CapWindowPosition)
 }
 
 // SetPosition moves the window.
@@ -470,7 +487,13 @@ func (w *FakeWindow) SetAlwaysOnTop(onTop bool) {
 
 // SetFullscreen enters or leaves fullscreen. Entering resizes the content to
 // the fake monitor; leaving restores the previous size.
-func (w *FakeWindow) SetFullscreen(fullscreen bool) {
+func (w *FakeWindow) SetFullscreen(fullscreen bool, done func(bool)) {
+	w.displayCommand(backend.CapFullscreen, func() {
+		w.setFullscreen(fullscreen)
+	}, done)
+}
+
+func (w *FakeWindow) setFullscreen(fullscreen bool) {
 	w.mu.Lock()
 	if w.fullscreen == fullscreen {
 		w.mu.Unlock()
@@ -494,25 +517,56 @@ func (w *FakeWindow) Fullscreen() bool {
 	return w.fullscreen
 }
 
-// Maximize maximizes the window.
-func (w *FakeWindow) Maximize() {
-	w.mu.Lock()
-	w.maximized, w.minimized = true, false
-	w.mu.Unlock()
+func (w *FakeWindow) displayCommand(capability backend.Caps, apply func(), done func(bool)) {
+	w.enqueue(func() {
+		if w.closed.Load() || !w.Capabilities().Has(capability) {
+			done(false)
+			return
+		}
+		apply()
+		var flags backend.DisplayFlags
+		if w.Minimized() {
+			flags |= backend.DisplayMinimized
+		}
+		if w.Maximized() {
+			flags |= backend.DisplayMaximized
+		}
+		if w.Fullscreen() {
+			flags |= backend.DisplayFullscreen
+		}
+		pos, known := w.Position()
+		w.emit(&backend.RawWindowStateEvent{
+			State: backend.DisplayStateOf(flags), Position: pos, PositionKnown: known,
+		})
+		done(true)
+	})
 }
 
-// Minimize iconifies the window.
-func (w *FakeWindow) Minimize() {
-	w.mu.Lock()
-	w.minimized = true
-	w.mu.Unlock()
+// Maximize maximizes the window on the polling thread.
+func (w *FakeWindow) Maximize(done func(bool)) {
+	w.displayCommand(backend.CapWindowState, func() {
+		w.mu.Lock()
+		w.maximized, w.minimized = true, false
+		w.mu.Unlock()
+	}, done)
 }
 
-// Restore returns the window to its normal state.
-func (w *FakeWindow) Restore() {
-	w.mu.Lock()
-	w.maximized, w.minimized = false, false
-	w.mu.Unlock()
+// Minimize iconifies the window on the polling thread.
+func (w *FakeWindow) Minimize(done func(bool)) {
+	w.displayCommand(backend.CapWindowState, func() {
+		w.mu.Lock()
+		w.minimized = true
+		w.mu.Unlock()
+	}, done)
+}
+
+// Restore returns the window to its normal state on the polling thread.
+func (w *FakeWindow) Restore(done func(bool)) {
+	w.displayCommand(backend.CapWindowState, func() {
+		w.mu.Lock()
+		w.maximized, w.minimized = false, false
+		w.mu.Unlock()
+	}, done)
 }
 
 // Maximized reports whether the window is maximized.
@@ -723,12 +777,21 @@ func (*FakeWindow) ColorScheme() event.ColorScheme { return event.ColorSchemeLig
 func (w *FakeWindow) Close()                       { w.enqueue(func() { w.closed.Store(true) }) }
 
 func (w *FakeWindow) Show() {
-	w.enqueue(func() {
-		w.mu.Lock()
-		w.visible = true
-		w.mu.Unlock()
-		w.emit(&backend.RawBeginFrameEvent{Repaint: true})
-	})
+	w.enqueue(w.show)
+}
+
+func (w *FakeWindow) show() {
+	w.framesMu.Lock()
+	if w.kept {
+		w.kept = false
+		_ = w.frames.EndFrame()
+	}
+	w.framesMu.Unlock()
+	w.mu.Lock()
+	w.visible = true
+	w.mu.Unlock()
+	w.emit(&backend.RawVisibilityEvent{Visible: true})
+	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 }
 
 func (w *FakeWindow) Hide() {
@@ -736,6 +799,7 @@ func (w *FakeWindow) Hide() {
 		w.mu.Lock()
 		w.visible = false
 		w.mu.Unlock()
+		w.emit(&backend.RawVisibilityEvent{})
 	})
 }
 
@@ -746,13 +810,14 @@ func (w *FakeWindow) SetSize(width, height float32) {
 }
 
 func (w *FakeWindow) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
-	w.mu.Lock()
-	w.visible = true
-	if hasAnchor {
-		w.anchor, w.hasAnchor = anchor, true
-	}
-	w.mu.Unlock()
-	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
+	w.enqueue(func() {
+		w.mu.Lock()
+		if hasAnchor {
+			w.anchor, w.hasAnchor = anchor, true
+		}
+		w.mu.Unlock()
+		w.show()
+	})
 }
 
 func (w *FakeWindow) SetPinned(pinned bool) {

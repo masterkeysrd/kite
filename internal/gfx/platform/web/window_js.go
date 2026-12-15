@@ -427,6 +427,18 @@ func (w *Window) Transparency() float32 {
 // frames through it.
 func (w *Window) Emit(raw backend.RawEvent) { w.emit(raw) }
 
+// SetFullscreen leaves browser-controlled fullscreen unchanged.
+func (*Window) SetFullscreen(bool) {}
+
+// Maximize cannot change a browser tab's size.
+func (*Window) Maximize() {}
+
+// Minimize cannot iconify a browser tab.
+func (*Window) Minimize() {}
+
+// Restore cannot restore a browser tab.
+func (*Window) Restore() {}
+
 func (w *Window) reportState() {
 	doc := w.canvas.Get("ownerDocument")
 	var flags backend.DisplayFlags

@@ -18,6 +18,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -252,7 +253,6 @@ func New(b backend.Backend, opts Options) *Terminal {
 
 	e.scheduler = engine.NewScheduler(numWorkers, clk, macroTaskDuration, e.RequestFrame)
 	e.installProfilerHooks()
-	promise.SetScheduler(e.scheduler)
 
 	e.dispatcher = event.NewDispatcher()
 	e.renderView.MediaDependent = term.HasMediaRules
@@ -371,12 +371,7 @@ func (e *Terminal) AddEventListener(target any, typ event.EventType, fn event.Li
 
 // Mount appends root as the body of the document.
 func (e *Terminal) Mount(root dom.Element) {
-	if currentBody := e.document.Body(); currentBody != nil {
-		e.document.RemoveChild(currentBody)
-	}
-	if root != nil {
-		e.document.AppendChild(root)
-	}
+	internaldom.SetBody(e.document, root)
 
 	// Auto-focus the first focusable element in the new tree, if any, so the
 	// user can start interacting with the UI right away. This mirrors browser behaviour:
@@ -626,7 +621,7 @@ func (e *Terminal) Post(fn func()) {
 	e.scheduler.QueueMicrotask(fn)
 }
 
-// PostMacro queues a task for an input-free turn of the document loop.
+// PostMacro queues a task for an input-free iteration of the document loop.
 //
 // PostMacro is safe to call from any goroutine.
 func (e *Terminal) PostMacro(fn func()) {
@@ -963,7 +958,7 @@ func (e *Terminal) Stop() {
 		}
 		close(e.closeCh)
 		e.loop.ClearRAF()
-		promise.ClearSchedulerIf(e.scheduler)
+
 		e.scheduler.Stop(e.shutdownTimeout)
 	})
 }
@@ -1062,7 +1057,8 @@ func (e *Terminal) dispatchClipboardEvent(ce *event.ClipboardEvent) {
 		return
 	}
 
-	onEngineResult(e, cb.ListFormats(), func(formats []string, err error) {
+	ctx := scheduler.WithTask(context.Background(), e.scheduler)
+	onEngineResult(e, cb.ListFormats(ctx), func(formats []string, err error) {
 		if err != nil {
 			e.dispatchGenericEvent(ce)
 			return
@@ -1082,7 +1078,7 @@ func (e *Terminal) dispatchClipboardEvent(ce *event.ClipboardEvent) {
 		}
 
 		for _, mime := range missing {
-			onEngineResult(e, cb.Read(mime), func(data []byte, err error) {
+			onEngineResult(e, cb.Read(ctx, mime), func(data []byte, err error) {
 				if err == nil && len(data) > 0 {
 					ce.Items[mime] = data
 				}

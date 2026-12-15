@@ -1,6 +1,8 @@
 package gfx
 
 import (
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
@@ -164,31 +166,63 @@ func (a *App) windowClosed(id backend.WindowID) {
 	}
 }
 
-// windowEvents turns the backend events of one window into engine calls. Its
-// methods run on the window's host loop, so the engine is only touched there;
-// whatever needs the native window goes to the app thread.
+// windowEvents binds a native window to one document-loop session.
 type windowEvents struct {
+	// Native and document bindings.
 	app     *App
 	s       *surface
-	eng     *Engine
+	eng     *host.Window
 	win     backend.Window
 	id      backend.WindowID
 	listens func() bool
 	onClose func() bool
 	main    mainRunner
 
+	// Session lifetime and synchronized input delivery.
+	done    chan struct{}
+	stop    sync.Once
+	inputMu sync.Mutex
+	input   backend.Inbox
+
+	// Last frame state sent to the backend.
 	ime           backend.IMECaretSetter
 	lastIMERect   geom.Rect
 	lastIMEActive bool
 	lastCursor    backend.Cursor
 }
 
+var _ backend.Inbox = (*windowEvents)(nil)
+
+// Post forwards native events from any goroutine until this binding ends.
+func (d *windowEvents) Post(raw backend.RawEvent) {
+	d.inputMu.Lock()
+	defer d.inputMu.Unlock()
+	if d.input != nil {
+		d.input.Post(raw)
+	}
+}
+
+func (d *windowEvents) disconnect() {
+	d.inputMu.Lock()
+	d.input = nil
+	d.inputMu.Unlock()
+}
+
 func (d *windowEvents) handle(raw backend.RawEvent) {
-	if _, closing := raw.(*backend.RawCloseRequestEvent); closing {
-		if d.onClose == nil || d.onClose() {
-			d.closeWindow()
-		}
+	switch raw.(type) {
+	case *backend.RawCloseRequestEvent:
+		d.request()
 		return
+	case *backend.RawFocusInEvent:
+		d.s.focused.Store(true)
+		if w := d.s.window; w != nil && d.app != nil && !w.destroyed.Load() {
+			d.app.focused.Store(w)
+		}
+	case *backend.RawFocusOutEvent:
+		d.s.focused.Store(false)
+		if w := d.s.window; w != nil && d.app != nil {
+			d.app.focused.CompareAndSwap(w, nil)
+		}
 	}
 	d.syncShell(host.DispatchWindow(d.eng, raw))
 }
@@ -202,7 +236,6 @@ func (d *windowEvents) syncShell(update host.WindowUpdate) {
 		d.refreshAppMenu()
 	case update.Focus != host.FocusUnchanged:
 		focused := update.Focus == host.FocusGained
-		d.s.focused.Store(focused)
 		d.eng.CloseContextMenu()
 		d.s.menus().WindowFocusChanged(focused)
 		d.refreshState()
@@ -229,27 +262,72 @@ func (d *windowEvents) refreshAppMenu() {
 	d.eng.PostMacro(func() { applyAppMenuHost(d.eng, hosted, wiring) })
 }
 
-// closeWindow closes the window's menus and popup windows, then the engine, on
-// the host loop, ends the loop, and hands the native window to the app thread,
-// which closes it after its popups and quits the app when it was the last
-// window and no tray is open.
+func (d *windowEvents) request() {
+	if d.onClose == nil || d.onClose() {
+		d.closeWindow()
+	}
+}
+
 func (d *windowEvents) closeWindow() {
-	d.eng.Close()
+	if d.done == nil {
+		d.eng.Close()
+		return
+	}
+	d.stop.Do(func() {
+		d.disconnect()
+		close(d.done)
+	})
 }
 
 func (d *windowEvents) stopped() {
-	host.NotifyClose(d.eng)
+	if d.done == nil {
+		host.NotifyClose(d.eng)
+	}
+	d.disconnect()
 	d.app.detachEngine(d.eng)
-	d.s.menus().CleanupThen(func() {
-		d.main(func() {
-			d.win.Close()
-			d.app.windowClosed(d.id)
-		})
+	if d.done != nil && d.s.destroyed.Load() {
+		d.eng.Close()
+	}
+	d.s.menus().CleanupThen(d.scheduleClose)
+}
+
+func (d *windowEvents) scheduleClose() {
+	d.main(d.closeNative)
+}
+
+func (d *windowEvents) closeNative() {
+	d.win.Close()
+	d.app.windowClosed(d.id)
+	if d.done == nil {
+		return
+	}
+	a := d.app
+	a.hosts = slices.DeleteFunc(a.hosts, func(other *windowEvents) bool {
+		return other == d
 	})
+	d.releaseSession()
+	a.active.Add(-1)
+}
+
+func (d *windowEvents) releaseSession() {
+	w := d.s.window
+	d.app.focused.CompareAndSwap(w, nil)
+	w.focused.Store(false)
+	d.s.popups.Store(nil)
+	w.showPending.Store(false)
+	w.mu.Lock()
+	w.session, w.win = nil, nil
+	w.mu.Unlock()
+	if w.destroyed.Load() {
+		w.eng.Close()
+	}
 }
 
 func (d *windowEvents) frame() {
 	eng := d.eng
+	if w := d.s.window; w != nil && host.Ready(eng) && w.showPending.Swap(false) {
+		d.win.Show()
+	}
 	d.s.checkAppMenuSlot()
 	if cursor := eng.HoveredCursor(); cursor != d.lastCursor {
 		d.lastCursor = cursor
@@ -270,9 +348,10 @@ func (d *windowEvents) BeginFrame() backend.Surface {
 }
 
 // EndFrame submits the recording and publishes the matching IME caret.
-func (d *windowEvents) EndFrame() error {
-	if err := d.win.EndFrame(); err != nil {
-		return err
+func (d *windowEvents) EndFrame() (backend.FrameOutcome, error) {
+	outcome, err := d.win.EndFrame()
+	if err != nil || outcome == backend.FrameDiscarded {
+		return outcome, err
 	}
 	if d.ime != nil {
 		rect, active := d.eng.IMECaretRect()
@@ -283,5 +362,5 @@ func (d *windowEvents) EndFrame() error {
 			})
 		}
 	}
-	return nil
+	return outcome, nil
 }

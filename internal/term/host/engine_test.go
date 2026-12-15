@@ -108,16 +108,16 @@ type fakeMultiMIMEClipboard struct {
 
 var _ terminal.Clipboard = (*fakeMultiMIMEClipboard)(nil)
 
-func (f *fakeMultiMIMEClipboard) ReadText() *promise.Promise[string] {
+func (f *fakeMultiMIMEClipboard) ReadText(_ context.Context) *promise.Promise[string] {
 	return promise.Resolved(string(f.items["text/plain"]))
 }
 
-func (f *fakeMultiMIMEClipboard) WriteText(text string) *promise.Promise[struct{}] {
+func (f *fakeMultiMIMEClipboard) WriteText(_ context.Context, text string) *promise.Promise[promise.None] {
 	f.items["text/plain"] = []byte(text)
-	return promise.Resolved(struct{}{})
+	return promise.Resolved(promise.None{})
 }
 
-func (f *fakeMultiMIMEClipboard) ListFormats() *promise.Promise[[]string] {
+func (f *fakeMultiMIMEClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
 	var out []string
 	for k := range f.items {
 		out = append(out, k)
@@ -125,13 +125,13 @@ func (f *fakeMultiMIMEClipboard) ListFormats() *promise.Promise[[]string] {
 	return promise.Resolved(out)
 }
 
-func (f *fakeMultiMIMEClipboard) Read(mime string) *promise.Promise[[]byte] {
+func (f *fakeMultiMIMEClipboard) Read(_ context.Context, mime string) *promise.Promise[[]byte] {
 	return promise.Resolved(f.items[mime])
 }
 
-func (f *fakeMultiMIMEClipboard) Write(mime string, data []byte) *promise.Promise[struct{}] {
+func (f *fakeMultiMIMEClipboard) Write(_ context.Context, mime string, data []byte) *promise.Promise[promise.None] {
 	f.items[mime] = append([]byte(nil), data...)
-	return promise.Resolved(struct{}{})
+	return promise.Resolved(promise.None{})
 }
 
 func newTestPasteEngine(t *testing.T, cb terminal.Clipboard) (*host.Terminal, *element.TextAreaElement) {

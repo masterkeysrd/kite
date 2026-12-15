@@ -8,7 +8,8 @@ Create an `Environment` with `New`, then mount a DOM element or render a Kitex c
 func TestFieldEditing(t *testing.T) {
 	env := gfxtest.New(t, 320, 120)
 	field := element.TextInput("")
-	env.Mount(field)
+	env.Window.Body().AppendChild(field)
+	env.Flush()
 
 	field.Focus()
 	env.Play("notes", "<Backspace>")

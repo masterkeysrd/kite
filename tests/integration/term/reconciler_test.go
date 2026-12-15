@@ -179,8 +179,6 @@ func matchingComponents(name string) []*kitex.VDOMSnapshot {
 func hasComponent(name string) bool { return len(matchingComponents(name)) > 0 }
 
 func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
-	prevSched := kitex.CurrentScheduler()
-	defer kitex.SetScheduler(prevSched)
 
 	b := mock.New(80, 24)
 	eng := term.New(b)
@@ -225,8 +223,6 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 }
 
 func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
-	prevSched := kitex.CurrentScheduler()
-	defer kitex.SetScheduler(prevSched)
 
 	b := mock.New(80, 24)
 	eng := term.New(b)

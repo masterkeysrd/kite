@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/hex"
 	"fmt"
 	"slices"
@@ -150,51 +151,69 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 	pasted, setPasted := kitex.UseState(clipboardNoText)
 	formats, setFormats := kitex.UseState(clipboardNoFormats)
 
-	copyText := func() {
+	copyText := kitex.UseAsync(func(ctx context.Context) {
 		if !ops.Begin("Copying text") {
 			return
 		}
 		text := draft()
-		ops.Service.WriteText(text).Then(func(struct{}) {
-			ops.Done(
-				"Copied text to the clipboard.",
-				fmt.Sprintf("copied text (%d runes)", utf8.RuneCountInString(text)),
-			)
-		}, ops.Fail("Copy"))
-	}
+		_, err := ops.Service.WriteText(ctx, text).Await(ctx)
+		if err != nil {
+			ops.Fail("Copy")(err)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		ops.Done(
+			"Copied text to the clipboard.",
+			fmt.Sprintf("copied text (%d runes)", utf8.RuneCountInString(text)),
+		)
+	})
 
-	pasteText := func() {
+	pasteText := kitex.UseAsync(func(ctx context.Context) {
 		if !ops.Begin("Reading text") {
 			return
 		}
-		ops.Service.ReadText().Then(func(text string) {
-			if text == "" {
-				text = "Clipboard text is empty."
-			}
-			setPasted(text)
-			ops.Done(
-				"Read text from the clipboard.",
-				fmt.Sprintf("read text (%d bytes)", len(text)),
-			)
-		}, ops.Fail("Paste"))
-	}
+		text, err := ops.Service.ReadText(ctx).Await(ctx)
+		if err != nil {
+			ops.Fail("Paste")(err)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if text == "" {
+			text = "Clipboard text is empty."
+		}
+		setPasted(text)
+		ops.Done(
+			"Read text from the clipboard.",
+			fmt.Sprintf("read text (%d bytes)", len(text)),
+		)
+	})
 
-	listFormats := func() {
+	listFormats := kitex.UseAsync(func(ctx context.Context) {
 		if !ops.Begin("Listing formats") {
 			return
 		}
-		ops.Service.ListFormats().Then(func(items []string) {
-			result := strings.Join(items, "\n")
-			if len(items) == 0 {
-				result = "No formats available."
-			}
-			setFormats(result)
-			ops.Done(
-				"Updated the clipboard format list.",
-				fmt.Sprintf("listed %d format(s)", len(items)),
-			)
-		}, ops.Fail("List formats"))
-	}
+		items, err := ops.Service.ListFormats(ctx).Await(ctx)
+		if err != nil {
+			ops.Fail("List formats")(err)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		result := strings.Join(items, "\n")
+		if len(items) == 0 {
+			result = "No formats available."
+		}
+		setFormats(result)
+		ops.Done(
+			"Updated the clipboard format list.",
+			fmt.Sprintf("listed %d format(s)", len(items)),
+		)
+	})
 
 	provider := Pill.Props(PillProps{ID: "clip-provider-pill", Text: "OS Clipboard"})
 	if ops.Service == nil {
@@ -300,7 +319,7 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 		}
 	}
 
-	writeMIME := func() {
+	writeMIME := kitex.UseAsync(func(ctx context.Context) {
 		mime := strings.TrimSpace(mimeType())
 		if mime == "" {
 			ops.Reject("Enter a MIME type.")
@@ -310,15 +329,21 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 			return
 		}
 		payload := []byte(mimeData())
-		ops.Service.Write(mime, payload).Then(func(struct{}) {
-			ops.Done(
-				fmt.Sprintf("Wrote %s to the clipboard.", mime),
-				fmt.Sprintf("wrote %s (%d bytes)", mime, len(payload)),
-			)
-		}, ops.Fail("Write MIME"))
-	}
+		_, err := ops.Service.Write(ctx, mime, payload).Await(ctx)
+		if err != nil {
+			ops.Fail("Write MIME")(err)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		ops.Done(
+			fmt.Sprintf("Wrote %s to the clipboard.", mime),
+			fmt.Sprintf("wrote %s (%d bytes)", mime, len(payload)),
+		)
+	})
 
-	readMIME := func() {
+	readMIME := kitex.UseAsync(func(ctx context.Context) {
 		mime := strings.TrimSpace(mimeType())
 		if mime == "" {
 			ops.Reject("Enter a MIME type.")
@@ -327,14 +352,20 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 		if !ops.Begin("Reading " + mime) {
 			return
 		}
-		ops.Service.Read(mime).Then(func(data []byte) {
-			setMIMEOutput(formatMIMEPayload(mime, data))
-			ops.Done(
-				fmt.Sprintf("Read %s from the clipboard.", mime),
-				fmt.Sprintf("read %s (%d bytes)", mime, len(data)),
-			)
-		}, ops.Fail("Read MIME"))
-	}
+		data, err := ops.Service.Read(ctx, mime).Await(ctx)
+		if err != nil {
+			ops.Fail("Read MIME")(err)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		setMIMEOutput(formatMIMEPayload(mime, data))
+		ops.Done(
+			fmt.Sprintf("Read %s from the clipboard.", mime),
+			fmt.Sprintf("read %s (%d bytes)", mime, len(data)),
+		)
+	})
 
 	presets := mimePresetChips(mimeType(), applyPreset)
 

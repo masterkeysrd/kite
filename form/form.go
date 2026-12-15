@@ -11,7 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -299,7 +299,7 @@ func Use[T any](opts Options[T]) API[T] {
 			run()
 			return
 		}
-		if term, ok := host.(interface{ Scheduler() promise.Scheduler }); ok {
+		if term, ok := host.(interface{ Scheduler() scheduler.Scheduler }); ok {
 			if sched := term.Scheduler(); sched != nil {
 				sched.Spawn(func(schedCtx context.Context) {
 					stopAfter := context.AfterFunc(schedCtx, cancel)

@@ -15,7 +15,7 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/kitex/kitextest"
+
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -598,7 +598,7 @@ func BenchmarkVDOMConstruction(b *testing.B) {
 }
 
 func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+
 	doc := dom.NewDocument()
 	fm := focus.NewManager(doc, event.NewDispatcher())
 	internaldom.SetFocusHandle(doc, fm)
@@ -618,7 +618,6 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	container := doc.CreateElement("container", nil)
 	doc.AppendChild(container)
 	term.Render(App(), container)
-	scheduler.Flush()
 
 	realInp := container.FirstChild().(*element.InputElement)
 
@@ -631,7 +630,6 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	// Change state value to empty (clear programmatically) and re-render
 	state.value = ""
 	term.Render(App(), container)
-	scheduler.Flush()
 
 	// Verify it remains focused
 	if fm.Current() != realInp {

@@ -40,23 +40,27 @@ var appStyle = AppStyle{
 		Media(darkQ, style.S().
 			Background(demoutil.DarkPageBg).
 			Color(demoutil.DarkInk)),
+
 	Shell: style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
 		Flex(1, 1, style.Px(0)).
 		Width(style.Pct(100)).
 		MinHeight(style.Px(0)),
+
 	Main: style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Flex(1, 1, style.Px(0)).
 		MinWidth(style.Px(0)).
 		MinHeight(style.Px(0)),
+
 	Split: style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
 		Flex(1, 1, style.Px(0)).
 		MinHeight(style.Px(0)),
+
 	Content: style.S().
 		Flex(1, 1, style.Px(0)).
 		MinWidth(style.Px(0)).
@@ -64,6 +68,7 @@ var appStyle = AppStyle{
 		OverflowY(style.OverflowAuto).
 		OverflowX(style.OverflowHidden).
 		ScrollbarY(true),
+
 	Grid: style.S().
 		Display(style.DisplayGrid).
 		GridTemplateColumns(style.Fr(1), style.Fr(1)).
@@ -331,18 +336,11 @@ func runTrayOnly(store *capabilitiesStore) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	var eng *gfx.Engine
+	var panel *gfx.PanelHandle
+	var app *gfx.App
 	actions := hostActions{
-		HidePanel: func() {
-			if eng != nil {
-				eng.SetVisible(false)
-			}
-		},
-		Quit: func() {
-			if eng != nil {
-				eng.Close()
-			}
-		},
+		HidePanel: func() { panel.Hide() },
+		Quit:      func() { app.Quit() },
 	}
 
 	trayCfg := gfx.TrayConfig{
@@ -362,23 +360,18 @@ func runTrayOnly(store *capabilitiesStore) error {
 	if err != nil {
 		return err
 	}
-	app, err := gfx.New(b, gfx.AppConfig{Accessory: true})
+	app, err = gfx.New(b, gfx.AppConfig{Accessory: true})
 	if err != nil {
 		_ = b.Close()
 		return err
 	}
-	panel := app.AddPanel(panelCfg)
+	panel = app.AddPanel(panelCfg)
 	app.AddTray(trayCfg).BindPanel(panel)
-	eng = panel.Engine()
-	gfx.CreateRoot(eng).Render(TrayPanelView.Props(TrayPanelProps{
+	gfx.CreateRoot(panel.Body()).Render(TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
 		Actions:  actions,
 		TrayOnly: true,
 	}))
-	go func() {
-		<-eng.Stopping()
-		app.Quit()
-	}()
 
 	return app.Run(ctx)
 }
@@ -387,6 +380,9 @@ func runMultiSurface(
 	store *capabilitiesStore,
 	customMenus, customTitleBar, transparent bool,
 ) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	b, err := newBackend()
 	if err != nil {
 		return err
@@ -495,13 +491,13 @@ func runMultiSurface(
 	if transparent {
 		mainWinCfg.Backdrop = gfx.BackdropTransparent
 	}
-	mainWin = app.AddWindow(mainWinCfg)
+	mainWin = app.CreateWindow(mainWinCfg)
 
-	if addr, ok := installDevTools(mainWin.Engine()); ok {
+	if addr, ok := installDevTools(mainWin); ok {
 		store.log("DevTools: F12 / Alt+P Pick • http://" + addr)
 	}
 
-	customWin = app.AddWindow(gfx.WindowConfig{
+	customWin = app.CreateWindow(gfx.WindowConfig{
 		Title:       "Kite Custom Titlebar",
 		Width:       760,
 		Height:      480,
@@ -510,6 +506,15 @@ func runMultiSurface(
 		TitleBar:    gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
 		ContextMenu: gfx.ContextMenuConfig{Presentation: ctxPref},
 		CloseAction: gfx.CloseHide,
+	})
+
+	openCustom := app.Bind(customWin.Open)
+	app.OnStart(func(ctx context.Context) error {
+		if _, err := mainWin.Open().Await(ctx); err != nil {
+			return err
+		}
+		_, err := openCustom(ctx).Await(ctx)
+		return err
 	})
 
 	panel = app.AddPanel(gfx.PanelConfig{
@@ -531,22 +536,25 @@ func runMultiSurface(
 	trayHandle = app.AddTray(trayCfg)
 	trayHandle.BindPanel(panel)
 
-	gfx.CreateRoot(mainWin.Engine()).Render(App.Props(AppProps{
-		Store:   store,
-		Actions: actions,
-	}))
-	gfx.CreateRoot(customWin.Engine()).Render(SampleWindowView.Props(SampleWindowProps{
-		Store:   store,
-		Actions: actions,
-	}))
-	gfx.CreateRoot(panel.Engine()).Render(TrayPanelView.Props(TrayPanelProps{
-		Store:    store,
-		Actions:  actions,
-		TrayOnly: false,
-	}))
+	gfx.CreateRoot(mainWin.Body()).
+		Render(App.Props(AppProps{
+			Store:   store,
+			Actions: actions,
+		}))
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	gfx.CreateRoot(customWin.Body()).
+		Render(SampleWindowView.Props(SampleWindowProps{
+			Store:   store,
+			Actions: actions,
+		}))
+
+	gfx.CreateRoot(panel.Body()).
+		Render(TrayPanelView.Props(TrayPanelProps{
+			Store:    store,
+			Actions:  actions,
+			TrayOnly: false,
+		}))
+
 	return app.Run(ctx)
 }
 

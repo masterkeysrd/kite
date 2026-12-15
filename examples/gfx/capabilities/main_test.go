@@ -11,7 +11,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 func click(t *testing.T, env *gfxtest.Environment, id string) {
@@ -40,8 +39,8 @@ func rightClick(t *testing.T, env *gfxtest.Environment, id string) {
 	}
 	x := r.Origin.X + r.Size.Width/2
 	y := r.Origin.Y + r.Size.Height/2
-	env.Engine.SendMouse(x, y, event.ButtonRight, false, false)
-	env.Engine.SendMouse(x, y, event.ButtonRight, true, false)
+	env.Window.SendMouse(x, y, event.ButtonRight, false, false)
+	env.Window.SendMouse(x, y, event.ButtonRight, true, false)
 	env.Flush()
 }
 
@@ -99,7 +98,7 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 		t.Fatal("expected light background initially")
 	}
 
-	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
 	if pageBrightness(env) >= 0.5 {
 		t.Fatal("expected dark background after SetColorScheme(ColorSchemeDark)")
@@ -287,12 +286,12 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	// Managed shows the slot's bar even when the backend has an OS global bar
 	// and clears the OS bar so only one menu is active, while the registered
 	// AppMenu and its shortcuts stay alive.
-	env.Engine.SetCaps(backend.CapAppMenu)
+	env.Window.SetCaps(backend.CapAppMenu)
 	click(t, env, "btn-appmenu-managed")
 	if env.GetNodeByID("kite-menubar") == nil {
 		t.Fatal("expected the in-window bar visible when App Menu is Managed")
 	}
-	if host.AppMenuHosted(env.Engine) {
+	if env.AppMenuHosted() {
 		t.Fatal("expected OS global bar cleared while the in-window bar is active")
 	}
 	if _, ok := env.AppMenu().FindByID("file-refresh"); !ok {
@@ -304,7 +303,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	if env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected the in-window bar hidden when App Menu is Native and OS-hosted")
 	}
-	if !host.AppMenuHosted(env.Engine) {
+	if !env.AppMenuHosted() {
 		t.Fatal("expected OS global bar restored when no in-window menu is active")
 	}
 	click(t, env, "btn-appmenu-auto")

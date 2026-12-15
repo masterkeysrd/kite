@@ -23,6 +23,18 @@ var _ platform.Native = (*Native)(nil)
 // Present presents f at once and reports the result to done.
 func (*Native) Present(f platform.Frame, done func(error)) { done(f.Present()) }
 
+// SetFullscreen ignores unsupported fullscreen requests.
+func (*Native) SetFullscreen(bool) {}
+
+// Maximize ignores unsupported maximization requests.
+func (*Native) Maximize() {}
+
+// Minimize ignores unsupported minimization requests.
+func (*Native) Minimize() {}
+
+// Restore ignores unsupported restore requests.
+func (*Native) Restore() {}
+
 // ID returns the zero ID; tests that need one override it.
 func (*Native) ID() backend.WindowID { return 0 }
 

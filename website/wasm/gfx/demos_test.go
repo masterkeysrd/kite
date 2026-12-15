@@ -42,7 +42,7 @@ func TestAllDemosMountAndRender(t *testing.T) {
 			}
 
 			env := gfxtest.New(t, spec.Width, spec.Height, opts...)
-			demo.Mount(spec, env.Engine)
+			demo.Mount(spec, env.Window)
 			env.Flush()
 
 			if got := env.LastScene().CommandCount; got == 0 {

@@ -1,12 +1,14 @@
 package host
 
 import (
+	"context"
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -186,7 +188,8 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		clip, isClipboard := ev.(*event.ClipboardEvent)
 		if isClipboard && clip.Type() == event.EventPaste &&
 			len(clip.Items) == 0 && e.Clipboard() != nil {
-			e.Clipboard().ReadText().Then(func(s string) {
+			ctx := scheduler.WithTask(context.Background(), e.Scheduler())
+			e.Clipboard().ReadText(ctx).Then(func(s string) {
 				e.PostMacro(func() {
 					if n.IsConnected() {
 						clip.Items["text/plain"] = []byte(s)
@@ -261,7 +264,8 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 	case *event.ClipboardEvent:
 		if (v.Type() == event.EventCopy || v.Type() == event.EventCut) && e.Clipboard() != nil {
 			if text := v.Text(); text != "" {
-				e.Clipboard().WriteText(text)
+				ctx := scheduler.WithTask(context.Background(), e.Scheduler())
+				e.Clipboard().WriteText(ctx, text)
 			}
 		}
 	case *event.WheelEvent:

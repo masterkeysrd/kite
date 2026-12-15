@@ -33,7 +33,7 @@ func TestFocusVisibleStyleAppliesToKeyboardFocusOnly(t *testing.T) {
 		first := element.Button("First").Style(s)
 		second := element.Button("Second").Style(s)
 		env := gfxtest.New(t, 400, 200)
-		env.Mount(element.View(first, second))
+		env.Window.Body().AppendChild(element.View(first, second))
 		env.Flush()
 		return env, first, second
 	}
@@ -86,7 +86,7 @@ func TestFocusVisibleStyleAppliesToKeyboardFocusOnly(t *testing.T) {
 func TestCheckboxRingIsKeyboardOnly(t *testing.T) {
 	box := element.Checkbox(false)
 	env := gfxtest.New(t, 300, 100)
-	env.Mount(element.View(box))
+	env.Window.Body().AppendChild(element.View(box))
 	env.Flush()
 
 	clickEl(t, env, box)

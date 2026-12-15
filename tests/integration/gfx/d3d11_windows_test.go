@@ -71,7 +71,7 @@ func TestD3D11GfxCard(t *testing.T) {
 			gfx.Image(gfx.ImageProps{Source: badge}),
 		)
 	})
-	gfx.CreateRoot(eng).Render(app())
+	gfx.CreateRoot(eng.Document().Body()).Render(app())
 	readFrame := func() *image.RGBA {
 		t.Helper()
 		eng.Flush()

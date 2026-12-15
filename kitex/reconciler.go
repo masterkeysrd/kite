@@ -40,13 +40,17 @@ func (r *Root) enqueue(work dirtyWork) {
 	if !slices.Contains(r.dirty, work) {
 		r.dirty = append(r.dirty, work)
 	}
+	r.scheduleAndUnlock()
+}
+
+func (r *Root) scheduleAndUnlock() {
 	schedule := r.flushingDepth == 0 && !r.scheduled
 	if schedule {
 		r.scheduled = true
 	}
 	r.flushMu.Unlock()
 	if schedule {
-		r.host.Schedule(r.flush)
+		r.host.Schedule(r.flushTask)
 	}
 }
 
@@ -57,13 +61,17 @@ func (r *Root) flush() {
 		r.flushMu.Unlock()
 		return
 	}
+	budget := flushPassBudget
+	if r.pending {
+		budget++
+	}
 	r.flushingDepth++
 	r.flushMu.Unlock()
 	r.flushEffects()
-	r.finishFlush()
+	r.finishFlush(budget)
 }
 
-func (r *Root) finishFlush() {
+func (r *Root) finishFlush(budget int) {
 	released := false
 	defer func() {
 		if !released {
@@ -73,7 +81,7 @@ func (r *Root) finishFlush() {
 		}
 	}()
 
-	for range flushPassBudget {
+	for range budget {
 		if !r.runDirtyBatch() {
 			released = true
 			return
@@ -84,22 +92,22 @@ func (r *Root) finishFlush() {
 		r.afterCommit()
 	}
 
-	// Yield after the final pass. If work remains, arrange another flush
-	// unless an outer flush owns it or the DOM host has no scheduler.
+	released = true
+	r.yieldFlush()
+}
+
+func (r *Root) yieldFlush() {
 	r.flushMu.Lock()
 	r.flushingDepth--
-	released = true
-	schedule := len(r.dirty) > 0 && r.flushingDepth == 0 && !r.scheduled
-	if h, ok := r.host.(schedulerHost); ok && h.Scheduler() == nil {
-		schedule = false
+	if !r.pending && len(r.dirty) == 0 {
+		r.flushMu.Unlock()
+		return
 	}
-	if schedule {
-		r.scheduled = true
+	if r.host.Scheduler() == nil {
+		r.flushMu.Unlock()
+		return
 	}
-	r.flushMu.Unlock()
-	if schedule {
-		r.host.Schedule(r.flush)
-	}
+	r.scheduleAndUnlock()
 }
 
 // runDirtyBatch processes one snapshot of the root's dirty queue.
@@ -107,65 +115,86 @@ func (r *Root) runDirtyBatch() bool {
 	renderMutex.Lock()
 	defer renderMutex.Unlock()
 
+	batch, ok := r.takeBatch()
+	if !ok {
+		return false
+	}
+	if batch.pending && !r.unmounted.Load() {
+		r.reconcileTree(batch.next)
+	}
+	for _, work := range batch.dirty {
+		if failure, ok := work.(*boundaryFailure); ok {
+			failure.flush()
+			continue
+		}
+		renderDirtyComponent(work.(componentInstance))
+	}
+	clear(batch.dirty)
+	return true
+}
+
+type renderBatch struct {
+	next    Node
+	pending bool
+	dirty   []dirtyWork
+}
+
+func (r *Root) takeBatch() (renderBatch, bool) {
 	r.flushMu.Lock()
-	if len(r.dirty) == 0 {
+	defer r.flushMu.Unlock()
+	if !r.pending && len(r.dirty) == 0 {
 		// Release the guard before unlocking. Otherwise a worker could enqueue
 		// work, see an active flush, and leave that work unscheduled.
 		r.flushingDepth--
-		r.flushMu.Unlock()
+		return renderBatch{}, false
+	}
+	batch := renderBatch{next: r.next, pending: r.pending, dirty: r.dirty}
+	r.next, r.pending = nil, false
+	r.dirty, r.buffer = r.buffer[:0], r.dirty
+	return batch, true
+}
+
+func activeComponent(comp componentInstance) bool {
+	if !comp.IsDirty() {
 		return false
 	}
-	currentDirty := r.dirty
-	r.dirty = r.buffer[:0]
-	r.buffer = currentDirty
-	r.flushMu.Unlock()
-	for _, work := range currentDirty {
-		if f, ok := work.(*boundaryFailure); ok {
-			f.flush()
-			continue
-		}
-		comp := work.(componentInstance)
-		if !comp.IsDirty() {
-			continue
-		}
-		ref := comp.getRef()
-		if ref == nil {
-			continue
-		}
-		ref.mu.Lock()
-		activeNode := ref.node
-		ref.mu.Unlock()
-		if activeNode != comp {
-			continue
-		}
-		parentEl := comp.getDOMParent()
-		if parentEl.node == nil {
-			continue
-		}
-		if parentEl.closed() {
-			comp.ClearDirty()
-			continue
-		}
-		oldRendered := comp.Rendered()
-		err, stack := catchRender(func() {
-			defer comp.restoreContexts()()
-			comp.ClearDirty()
-			refs := comp.realNodes()
-			anchor := resolveDOMAnchor(comp, parentEl, refs)
-			next := comp.ReRender()
-			comp.setRefs(reconcile(parentEl, oldRendered, next, refs, anchor))
-			updateAncestorRefs(comp)
-		})
-		if err != nil {
-			if oldRendered != comp.Rendered() {
-				discardBranch(oldRendered, parentEl)
-			}
-			handleDirtyPanic(comp, err, stack)
-		}
+	ref := comp.getRef()
+	if ref == nil {
+		return false
 	}
-	clear(currentDirty)
+	ref.mu.Lock()
+	defer ref.mu.Unlock()
+	return ref.node == comp
+}
 
-	return true
+func renderDirtyComponent(comp componentInstance) {
+	if !activeComponent(comp) {
+		return
+	}
+	parentEl := comp.getDOMParent()
+	if parentEl.node == nil {
+		return
+	}
+	if parentEl.closed() {
+		comp.ClearDirty()
+		return
+	}
+	oldRendered := comp.Rendered()
+	err, stack := catchRender(func() {
+		defer comp.restoreContexts()()
+		comp.ClearDirty()
+		refs := comp.realNodes()
+		anchor := resolveDOMAnchor(comp, parentEl, refs)
+		next := comp.ReRender()
+		comp.setRefs(reconcile(parentEl, oldRendered, next, refs, anchor))
+		updateAncestorRefs(comp)
+	})
+	if err != nil {
+		if oldRendered != comp.Rendered() {
+			discardBranch(oldRendered, parentEl)
+		}
+		handleDirtyPanic(comp, err, stack)
+	}
 }
 
 // RenderWithHost mounts or reconciles a Virtual DOM root node into the specified host container.
@@ -185,12 +214,19 @@ func RenderWithHost(root Node, host Host, container HostNode) {
 		activeRoots[container] = r
 	}
 	renderMutex.Unlock()
-	r.renderTree(root)
+	r.flushMu.Lock()
+	r.next, r.pending = root, true
+	r.flushMu.Unlock()
+	r.flush()
 }
 
 func (r *Root) clearTree() {
 	renderMutex.Lock()
 	defer renderMutex.Unlock()
+	r.clearTreeLocked()
+}
+
+func (r *Root) clearTreeLocked() {
 	p := hostParent{r, r.container}
 	if el := r.Container(); el != nil && activeRoots[el] == r {
 		delete(activeRoots, el)
@@ -198,62 +234,20 @@ func (r *Root) clearTree() {
 	if r.tree != nil {
 		reconcile(p, r.tree, nil, r.tree.(nodeInternal).realNodes(), nil)
 		r.tree = nil
+		r.firstRef[0] = nil
 	}
 }
 
-func (r *Root) renderTree(next Node) {
-	if r.container == nil || r.host == nil {
-		return
-	}
+func (r *Root) reconcileTree(next Node) {
 	if next == nil {
-		r.clearTree()
+		r.clearTreeLocked()
 		return
-	}
-	if !r.reconcileTree(next) {
-		return
-	}
-	finished := false
-	defer func() {
-		if !finished {
-			r.flushMu.Lock()
-			r.flushingDepth--
-			r.flushMu.Unlock()
-		}
-	}()
-	r.afterCommit()
-	finished = true
-	r.finishFlush()
-}
-
-func (r *Root) reconcileTree(next Node) bool {
-	renderMutex.Lock()
-	defer renderMutex.Unlock()
-	if r.unmounted.Load() {
-		return false
 	}
 	p := hostParent{r, r.container}
 	if p.closed() {
-		return false
+		return
 	}
-	if h, ok := r.host.(interface{ PrepareRoot(func()) }); ok {
-		var closeRoot func()
-		if r.closeWithTerminal {
-			closeRoot = r.Unmount
-			r.closeWithTerminal = false
-		}
-		h.PrepareRoot(closeRoot)
-	}
-	r.flushMu.Lock()
-	r.flushingDepth++
-	r.flushMu.Unlock()
-	committed := false
-	defer func() {
-		if !committed {
-			r.flushMu.Lock()
-			r.flushingDepth--
-			r.flushMu.Unlock()
-		}
-	}()
+	r.prepareContainer()
 	old := r.tree
 	r.tree = next
 	if el := r.Container(); el != nil {
@@ -262,15 +256,24 @@ func (r *Root) reconcileTree(next Node) bool {
 	setDOMParent(next, p)
 	if old != nil {
 		reconcile(p, old, next, old.(nodeInternal).realNodes(), nil)
-	} else {
-		for _, n := range p.mount(next) {
-			if n != nil {
-				r.host.AppendChild(r.container, n)
-			}
+		return
+	}
+	for _, n := range p.mount(next) {
+		if n != nil {
+			r.host.AppendChild(r.container, n)
 		}
 	}
-	committed = true
-	return true
+}
+
+func (r *Root) prepareContainer() {
+	if h, ok := r.host.(interface{ PrepareRoot(func()) }); ok {
+		var closeRoot func()
+		if r.closeWithTerminal {
+			closeRoot = r.Unmount
+			r.closeWithTerminal = false
+		}
+		h.PrepareRoot(closeRoot)
+	}
 }
 
 func reconcile(parent hostParent, oldNode, newNode Node, realNodes []HostNode, anchor HostNode) []HostNode {

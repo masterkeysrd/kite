@@ -8,5 +8,5 @@ import (
 )
 
 func devToolsRibbonHeight() float32                    { return 0 }
-func installDevTools(*gfx.Engine) (string, bool)       { return "", false }
+func installDevTools(*gfx.WindowHandle) (string, bool) { return "", false }
 func wrapWithRibbon(c kitex.Node, _ string) kitex.Node { return c }

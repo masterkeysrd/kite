@@ -100,13 +100,19 @@ func main() {
 		log.Fatal(err)
 	}
 
-	w := app.AddWindow(gfx.WindowConfig{
+	w := app.CreateWindow(gfx.WindowConfig{
 		Title:  "Counter",
 		Width:  320,
 		Height: 160,
 	})
 
-	gfx.CreateRoot(w.Engine()).Render(Counter())
+	gfx.CreateRoot(w.Body()).Render(Counter())
+
+	app.OnStart(func(ctx context.Context) error {
+		_, err := w.Open().Await(ctx)
+		return err
+	})
+
 	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}

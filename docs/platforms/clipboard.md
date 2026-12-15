@@ -52,4 +52,8 @@ Register it with `editor.AddEventListener(event.EventPaste, func(e event.Event) 
 
 ## Read or write explicitly
 
-For a Copy button use `WriteText(text)`. For an attachment workflow use `ListFormats()`, `Read(mime)`, and `Write(mime, data)` on the provider; all return promises. Handle failures separately from a successful empty text result. If rich content is optional, keep plain text as the fallback rather than failing the whole edit.
+For a Copy button use `WriteText(ctx, text)`. For an attachment workflow use
+`ListFormats(ctx)`, `Read(ctx, mime)` and `Write(ctx, mime, data)`. Each operation
+returns a promise bound to the caller's loop. Writes resolve with `promise.None`.
+Handle failures separately from a successful empty text result. If rich content is
+optional, keep plain text as the fallback rather than failing the whole edit.

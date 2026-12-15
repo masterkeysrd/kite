@@ -1,6 +1,13 @@
 package kitex_test
 
 import (
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -8,6 +15,77 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
+
+// TestKitexImports rejects direct engine and port imports. The only allowed
+// transitive internal dependency is internal/event/interest through kitexdt →
+// devtools/inspector → core/dom → core/event.
+func TestKitexImports(t *testing.T) {
+	const module = "github.com/masterkeysrd/kite/"
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, spec := range file.Imports {
+			name, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return err
+			}
+			local, ok := strings.CutPrefix(name, module)
+			if !ok {
+				continue
+			}
+			area, _, _ := strings.Cut(local, "/")
+			switch area {
+			case "internal", "gfx", "term":
+				t.Errorf("%s imports %s", path, name)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRootScheduledRender(t *testing.T) {
+	for _, mode := range []string{"flush", "unmount"} {
+		t.Run(mode, func(t *testing.T) {
+			h := new(kitextest.MemoryHost)
+			container := new(kitextest.MemoryNode)
+			root := kitex.CreateRoot(h, container)
+			defer root.Unmount()
+			var order []string
+			app := kitex.FC("Scheduled", func(kitex.NoProps) kitex.Node {
+				order = append(order, "render")
+				kitex.UseLayoutEffectEveryRender(func() {
+					order = append(order, nodeText(container), "layout")
+				})
+				return kitex.Text("committed")
+			})
+			root.Render(app())
+			root.Render(app())
+			if len(order) != 0 || len(container.Children) != 0 {
+				t.Fatal("render ran before host task")
+			}
+			want := []string{"render", "committed", "layout"}
+			if mode == "unmount" {
+				root.Unmount()
+				want = nil
+			}
+			h.Flush()
+			if !slices.Equal(order, want) {
+				t.Errorf("order %v, want %v", order, want)
+			}
+		})
+	}
+}
 
 func TestInertRoot(t *testing.T) {
 	for _, root := range []*kitex.Root{nil, kitex.CreateRoot(nil, nil)} {
@@ -122,22 +200,26 @@ func TestRootRetainsContainer(t *testing.T) {
 
 	root := kitex.CreateRoot(h, container)
 	t.Cleanup(root.Unmount)
-	root.Render(kitex.Text("first"))
+	render := func(node kitex.Node) {
+		root.Render(node)
+		h.Flush()
+	}
+	render(kitex.Text("first"))
 	if got := nodeText(container); got != "first" {
 		t.Fatalf("initial text = %q", got)
 	}
 
-	root.Render(kitex.Text("second"))
+	render(kitex.Text("second"))
 	if got := nodeText(container); got != "second" {
 		t.Fatalf("updated text = %q", got)
 	}
 
-	root.Render(nil)
+	render(nil)
 	if len(container.Children) != 0 {
 		t.Fatal("Render(nil) left a child in the container")
 	}
 
-	root.Render(kitex.Text("third"))
+	render(kitex.Text("third"))
 	if got := nodeText(container); got != "third" {
 		t.Fatalf("text after remount = %q", got)
 	}

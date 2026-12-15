@@ -41,18 +41,24 @@ const (
 )
 
 type lifecycle struct {
-	start      func(context.Context) error
-	request    func() QuitAction
-	stop       func()
+
+	// Hooks registered before Run.
+	start   func(context.Context) error
+	request func() QuitAction
+	stop    func()
+
+	// App thread state and cancellation.
 	ctx        context.Context
 	cancel     context.CancelFunc
 	phase      appPhase
 	forced     bool
 	lastClosed bool
-	vote       *quitVote
-	decision   QuitAction
-	answered   bool
-	stopDone   bool
+
+	// Outstanding quit votes and shutdown acknowledgement.
+	vote     *quitVote
+	decision QuitAction
+	answered bool
+	stopDone bool
 }
 
 type quitVote struct {
@@ -61,8 +67,9 @@ type quitVote struct {
 	refused bool
 }
 
-// OnStart registers the startup hook before Run. It runs on the main thread
-// once the backend starts. Its context ends at Stop. An error ends Run.
+// OnStart registers the startup hook before Run. The app loop starts it
+// on its own goroutine. It may await; use Update for app state. Its context
+// ends at Stop. An error ends Run.
 func (a *App) OnStart(fn func(context.Context) error) { a.life.start = fn }
 
 // OnQuitRequested registers the app loop's final vote before Run. Cancellation
@@ -100,20 +107,22 @@ func (a *App) askWindows() {
 			continue
 		}
 		v.waiting[w.id] = struct{}{}
-		w.eng.PostMacro(func() {
-			if !time.Now().Before(v.until) {
-				return
-			}
-			allow := host.RequestQuit(w.eng)
-			answered := time.Now()
-			a.schedule(func() {
-				if a.life.vote == v && answered.Before(v.until) {
-					delete(v.waiting, w.id)
-					v.refused = v.refused || !allow
-				}
-			})
-		})
+		w.eng.PostMacro(func() { a.requestWindowVote(w, v) })
 	}
+}
+
+func (a *App) requestWindowVote(w *windowEvents, v *quitVote) {
+	if !time.Now().Before(v.until) {
+		return
+	}
+	allow := host.RequestQuit(w.eng)
+	answered := time.Now()
+	a.schedule(func() {
+		if a.life.vote == v && answered.Before(v.until) {
+			delete(v.waiting, w.id)
+			v.refused = v.refused || !allow
+		}
+	})
 }
 
 func (a *App) advance() {
@@ -121,12 +130,7 @@ func (a *App) advance() {
 	requested := a.quit.Swap(false) || l.lastClosed && a.quitAfterLast()
 	l.lastClosed = false
 	if l.phase >= stopping {
-		if l.phase == stopping && l.stopDone {
-			l.phase = closingWindows
-			for _, w := range a.hosts {
-				w.eng.Close()
-			}
-		}
+		a.closeStoppedWindows()
 		return
 	}
 	if l.forced || l.ctx != nil && l.ctx.Err() != nil {
@@ -137,26 +141,8 @@ func (a *App) advance() {
 		a.askWindows()
 	}
 	if l.phase == askingWindows {
-		v := l.vote
-		if v.refused {
-			l.phase, l.vote = running, nil
-			return
-		}
-		if len(v.waiting) != 0 && time.Now().Before(v.until) {
-			return
-		}
-		l.vote = nil
-		if l.request == nil {
-			a.beginStop()
-			return
-		}
-		l.phase = askingApp
-		a.callbacks.post(func() {
-			answer := l.request()
-			a.callbacks.checkpoint(func() {
-				a.schedule(func() { l.decision, l.answered = answer, true })
-			})
-		})
+		a.finishWindowVote()
+		return
 	}
 	if l.phase == askingApp && l.answered {
 		l.answered = false
@@ -168,18 +154,68 @@ func (a *App) advance() {
 	}
 }
 
+func (a *App) closeStoppedWindows() {
+	if a.life.phase != stopping || !a.life.stopDone {
+		return
+	}
+	a.life.phase = closingWindows
+	for _, w := range a.hosts {
+		w.closeWindow()
+	}
+}
+
+func (a *App) finishWindowVote() {
+	l := &a.life
+	v := l.vote
+	if v.refused {
+		l.phase, l.vote = running, nil
+		return
+	}
+	if len(v.waiting) != 0 && time.Now().Before(v.until) {
+		return
+	}
+	l.vote = nil
+	if l.request == nil {
+		a.beginStop()
+		return
+	}
+	l.phase = askingApp
+	a.callbacks.post(a.requestAppVote)
+}
+
+func (a *App) requestAppVote() {
+	answer := a.life.request()
+	a.callbacks.checkpoint(func() { a.postAppVote(answer) })
+}
+
+func (a *App) postAppVote(answer QuitAction) {
+	a.schedule(func() { a.life.decision, a.life.answered = answer, true })
+}
+
 func (a *App) beginStop() {
+	a.accepting.Store(false)
+	a.mu.Lock()
+	pending := a.opening
+	a.opening = nil
+	a.mu.Unlock()
+	for request := range pending {
+		request.reject()
+	}
 	l := &a.life
 	l.phase, l.vote = stopping, nil
 	if l.cancel != nil {
 		l.cancel()
 	}
-	a.callbacks.finish(func() {
-		if l.stop != nil {
-			l.stop()
-		}
-		a.callbacks.checkpoint(func() {
-			a.schedule(func() { l.stopDone = true })
-		})
-	})
+	a.callbacks.finish(a.runStopHook)
+}
+
+func (a *App) runStopHook() {
+	if a.life.stop != nil {
+		a.life.stop()
+	}
+	a.callbacks.checkpoint(a.postStopDone)
+}
+
+func (a *App) postStopDone() {
+	a.schedule(func() { a.life.stopDone = true })
 }

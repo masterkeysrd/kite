@@ -59,8 +59,14 @@ func (w *controlsTestWindow) Size() (float32, float32, float32) {
 }
 func (w *controlsTestWindow) SetTitle(string)             {}
 func (w *controlsTestWindow) BeginFrame() backend.Surface { return nil }
-func (w *controlsTestWindow) EndFrame() error             { return nil }
-func (w *controlsTestWindow) SetCursor(backend.Cursor)    {}
+func (*controlsTestWindow) EndFrame() (backend.FrameOutcome, error) {
+	return backend.FrameDiscarded, nil
+}
+func (*controlsTestWindow) Maximize(done func(bool))              { done(false) }
+func (*controlsTestWindow) Minimize(done func(bool))              { done(false) }
+func (*controlsTestWindow) Restore(done func(bool))               { done(false) }
+func (*controlsTestWindow) SetFullscreen(_ bool, done func(bool)) { done(false) }
+func (w *controlsTestWindow) SetCursor(backend.Cursor)            {}
 func (w *controlsTestWindow) ColorScheme() event.ColorScheme {
 	return event.ColorSchemeLight
 }
@@ -101,7 +107,8 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 
 			win := newControlsTestWindow()
 			eng := host.New(host.Options{Width: 200, Height: 100, ScaleFactor: 1})
-			wireWindowControlsTargets(win, eng, onCloseReq, func() {}, runInline)
+			d := &windowEvents{win: win, eng: eng, onClose: onCloseReq, main: runInline}
+			wireWindowControlsTargets(d, func() {})
 
 			host.CloseWindow(eng)
 
@@ -130,7 +137,7 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 func TestWireWindowControlsTargetsNilCloseRequestAlwaysCloses(t *testing.T) {
 	win := newControlsTestWindow()
 	eng := host.New(host.Options{Width: 200, Height: 100, ScaleFactor: 1})
-	wireWindowControlsTargets(win, eng, nil, func() {}, runInline)
+	wireWindowControlsTargets(&windowEvents{win: win, eng: eng, main: runInline}, func() {})
 
 	host.CloseWindow(eng)
 	if !eng.IsClosed() {

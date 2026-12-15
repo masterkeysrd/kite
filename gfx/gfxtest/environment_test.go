@@ -130,7 +130,7 @@ func TestEnvironmentAppMenuPresentationHelpers(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		primaryMod = key.ModSuper
 	}
-	env.Engine.SendKey(key.Key{Code: 'r', Mod: primaryMod})
+	env.Window.SendKey(key.Key{Code: 'r', Mod: primaryMod})
 	env.Flush()
 	if _, ok := env.AppMenu().FindByID("reload"); !ok {
 		t.Fatal("expected engine AppMenu to stay registered while the slot shows it")

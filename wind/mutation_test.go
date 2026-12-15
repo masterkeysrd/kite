@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
@@ -18,8 +17,9 @@ type queuedScheduler struct {
 	background []func(context.Context)
 }
 
-func (s *queuedScheduler) RunBackground(task func(context.Context)) {
+func (s *queuedScheduler) RunBackground(task func(context.Context)) bool {
 	s.background = append(s.background, task)
+	return true
 }
 
 func (s *queuedScheduler) startBackground() <-chan struct{} {
@@ -38,10 +38,8 @@ func (s *queuedScheduler) startBackground() <-chan struct{} {
 
 func TestMutationCloseWaitsForWorker(t *testing.T) {
 	sched := &queuedScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.ClearSchedulerIf(sched)
 
-	client := NewClient()
+	client := scheduledClient(sched)
 	started := make(chan struct{})
 	canceled := make(chan struct{})
 	release := make(chan struct{})
@@ -92,8 +90,7 @@ func TestMutationCloseWaitsForWorker(t *testing.T) {
 
 func TestMutation_CancelsRequestsOnUnmount(t *testing.T) {
 	sched := &queuedScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.SetScheduler(nil)
+
 	hostRoot := kitextest.NewImmediateRoot()
 	defer hostRoot.Render(nil)
 	started := make(chan context.Context, 2)
@@ -118,7 +115,7 @@ func TestMutation_CancelsRequestsOnUnmount(t *testing.T) {
 		})
 		return kitextest.Group(kitextest.Props{})
 	})
-	client := NewClient()
+	client := scheduledClient(sched)
 	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 	mutation.Mutate(1)
 	mutation.Mutate(2)
@@ -176,8 +173,7 @@ func TestMutation_SuppressesSettledCallbacksAfterUnmount(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			sched := &queuedScheduler{}
-			promise.SetScheduler(sched)
-			defer promise.SetScheduler(nil)
+
 			hostRoot := kitextest.NewImmediateRoot()
 			defer hostRoot.Render(nil)
 			callbacks := 0
@@ -194,7 +190,7 @@ func TestMutation_SuppressesSettledCallbacksAfterUnmount(t *testing.T) {
 				})
 				return kitextest.Group(kitextest.Props{})
 			})
-			hostRoot.Render(Provider(ProviderProps{Client: NewClient()}, app()))
+			hostRoot.Render(Provider(ProviderProps{Client: scheduledClient(sched)}, app()))
 			mutation.Mutate(1)
 			<-sched.startBackground()
 			sched.Flush()
@@ -214,8 +210,6 @@ func TestMutation_SuppressesSettledCallbacksAfterUnmount(t *testing.T) {
 
 func TestMutationPanic(t *testing.T) {
 	sched := &queuedScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.ClearSchedulerIf(sched)
 
 	var result MutationResult[int]
 	var reported error
@@ -227,7 +221,7 @@ func TestMutationPanic(t *testing.T) {
 		result = UseMutation(mutate, opts)
 		return kitextest.Group(kitextest.Props{})
 	})
-	mountWindTest(t, NewClient(), app())
+	mountWindTest(t, scheduledClient(sched), app())
 
 	result.Mutate(7)
 	<-sched.startBackground()
@@ -245,10 +239,8 @@ func TestOptimisticMutation(t *testing.T) {
 	for _, outcome := range []string{"success", "error", "panic"} {
 		t.Run(outcome, func(t *testing.T) {
 			sched := &queuedScheduler{}
-			promise.SetScheduler(sched)
-			defer promise.ClearSchedulerIf(sched)
 
-			client := NewClient()
+			client := scheduledClient(sched)
 			SetQueryData(client, "count", 1)
 			failure := errors.New("offline")
 			var result MutationResult[int]
@@ -334,10 +326,8 @@ func TestOptimisticMutation(t *testing.T) {
 
 func TestMutationPreparationAbort(t *testing.T) {
 	sched := &queuedScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.ClearSchedulerIf(sched)
 
-	client := NewClient()
+	client := scheduledClient(sched)
 	SetQueryData(client, "count", 1)
 	failure := errors.New("cannot prepare")
 	var calls []int
@@ -396,15 +386,13 @@ func TestMutationPreparationAbort(t *testing.T) {
 
 func TestMutationNilFunction(t *testing.T) {
 	sched := &queuedScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.ClearSchedulerIf(sched)
 
 	var result MutationResult[int]
 	app := kitex.FC("Mutation", func(kitex.NoProps) kitex.Node {
 		result = UseMutation[int, int](nil)
 		return kitextest.Group(kitextest.Props{})
 	})
-	mountWindTest(t, NewClient(), app())
+	mountWindTest(t, scheduledClient(sched), app())
 
 	result.Mutate(7)
 	sched.Flush()
@@ -412,4 +400,8 @@ func TestMutationNilFunction(t *testing.T) {
 	if result.IsPending || result.IsError || len(sched.background) != 0 {
 		t.Fatalf("nil mutation started work: %+v", result)
 	}
+}
+
+func (*queuedScheduler) IsStopped() bool {
+	return false
 }

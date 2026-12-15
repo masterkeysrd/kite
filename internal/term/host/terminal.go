@@ -222,67 +222,81 @@ type ClipboardProxy struct {
 
 var _ terminal.Clipboard = (*ClipboardProxy)(nil)
 
-func (c *ClipboardProxy) ReadText() *promise.Promise[string] {
-	return promise.New(func(ctx context.Context) (string, error) {
-		p := c.Read("text/plain")
-		data, err := p.Await(ctx)
-		if err != nil {
-			return "", err
-		}
-		return string(data), nil
+// ReadText requests plain text from the terminal.
+func (c *ClipboardProxy) ReadText(ctx context.Context) *promise.Promise[string] {
+	return promise.New(ctx, func(ctx context.Context) (string, error) {
+		data, err := c.read(ctx, "text/plain")
+		return string(data), err
 	})
 }
 
-func (c *ClipboardProxy) WriteText(text string) *promise.Promise[struct{}] {
-	return c.Write("text/plain", []byte(text))
+// WriteText submits plain text to the terminal.
+func (c *ClipboardProxy) WriteText(
+	ctx context.Context,
+	text string,
+) *promise.Promise[promise.None] {
+	return c.Write(ctx, "text/plain", []byte(text))
 }
 
-func (c *ClipboardProxy) ListFormats() *promise.Promise[[]string] {
-	return promise.Resolved([]string{"text/plain"})
+// ListFormats reports terminal text support.
+func (c *ClipboardProxy) ListFormats(ctx context.Context) *promise.Promise[[]string] {
+	p, done := promise.Deferred[[]string](ctx)
+	done([]string{"text/plain"}, nil)
+	return p
 }
 
-func (c *ClipboardProxy) Read(mime string) *promise.Promise[[]byte] {
-	return promise.New(func(ctx context.Context) ([]byte, error) {
-		ch := make(chan []byte, 1)
-
-		c.e.clipboard.mu.Lock()
-		c.e.clipboard.pending = append(c.e.clipboard.pending, pendingRead{mime: mime, ch: ch})
-		firstForMime := true
-		for _, p := range c.e.clipboard.pending[:len(c.e.clipboard.pending)-1] {
-			if p.mime == mime {
-				firstForMime = false
-				break
-			}
-		}
-		c.e.clipboard.mu.Unlock()
-
-		if firstForMime {
-			c.e.backend.Clipboard().Request(mime)
-		}
-
-		select {
-		case data := <-ch:
-			return data, nil
-		case <-time.After(500 * time.Millisecond):
-			// Timeout: remove ourselves from the pending list if still there.
-			c.e.clipboard.mu.Lock()
-			for i, p := range c.e.clipboard.pending {
-				if p.ch == ch {
-					c.e.clipboard.pending = collections.DeleteAt(c.e.clipboard.pending, i)
-					break
-				}
-			}
-			c.e.clipboard.mu.Unlock()
-			return nil, nil
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+// Read requests the MIME payload and returns the result to the caller's loop.
+func (c *ClipboardProxy) Read(ctx context.Context, mime string) *promise.Promise[[]byte] {
+	return promise.New(ctx, func(ctx context.Context) ([]byte, error) {
+		return c.read(ctx, mime)
 	})
 }
 
-func (c *ClipboardProxy) Write(mime string, data []byte) *promise.Promise[struct{}] {
+func (c *ClipboardProxy) read(ctx context.Context, mime string) ([]byte, error) {
+	ch := make(chan []byte, 1)
+
+	c.e.clipboard.mu.Lock()
+	c.e.clipboard.pending = append(c.e.clipboard.pending, pendingRead{mime: mime, ch: ch})
+	firstForMime := true
+	for _, p := range c.e.clipboard.pending[:len(c.e.clipboard.pending)-1] {
+		if p.mime == mime {
+			firstForMime = false
+			break
+		}
+	}
+	c.e.clipboard.mu.Unlock()
+
+	if firstForMime {
+		c.e.backend.Clipboard().Request(mime)
+	}
+
+	select {
+	case data := <-ch:
+		return data, nil
+	case <-time.After(500 * time.Millisecond):
+	case <-ctx.Done():
+	}
+	c.e.clipboard.mu.Lock()
+	for i, p := range c.e.clipboard.pending {
+		if p.ch == ch {
+			c.e.clipboard.pending = collections.DeleteAt(c.e.clipboard.pending, i)
+			break
+		}
+	}
+	c.e.clipboard.mu.Unlock()
+	return nil, ctx.Err()
+}
+
+// Write submits a MIME payload and acknowledges submission on the caller's loop.
+func (c *ClipboardProxy) Write(
+	ctx context.Context,
+	mime string,
+	data []byte,
+) *promise.Promise[promise.None] {
+	p, done := promise.Deferred[promise.None](ctx)
 	c.e.backend.Clipboard().Set(mime, data)
-	return promise.Resolved(struct{}{})
+	done(promise.None{}, nil)
+	return p
 }
 
 func (tp *TerminalProxy) RequestAnimationFrame(fn func(time.Time)) func() {

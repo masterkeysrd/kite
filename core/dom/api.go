@@ -23,7 +23,7 @@ func RegisterImplementation(i Implementation) {
 	impl = i
 }
 
-// NewDocument creates and returns a new, empty Document.
+// NewDocument creates a document with an empty body.
 func NewDocument() Document {
 	if impl.NewDocument == nil {
 		panic("dom: implementation not registered. Did you forget to import internal/dom?")

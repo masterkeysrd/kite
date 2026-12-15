@@ -245,17 +245,17 @@ var LogActions = kitex.FC("LogActions", func(kitex.NoProps) kitex.Node {
 		}
 	})
 
-	handleCopy := func() {
+	handleCopy := kitex.UseAsync(func(ctx context.Context) {
 		host := getTerm()
 		doc := getDoc()
 		if host == nil || doc == nil {
 			return
 		}
 		if target := doc.GetElementByID("build-log"); target != nil {
-			host.Clipboard().WriteText(target.TextContent())
-			setCopied(true)
+			_, err := host.Clipboard().WriteText(ctx, target.TextContent()).Await(ctx)
+			setCopied(err == nil)
 		}
-	}
+	})
 
 	label := "Copy log"
 	if copied() {

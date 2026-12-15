@@ -93,7 +93,7 @@ func TestTable_BorderSeparateVsCollapse_BothPorts(t *testing.T) {
 				gfxel.TR(c00, c01),
 				gfxel.TR(c10, c11),
 			).Style(tableStyle)
-			env.Mount(tbl)
+			env.Window.Body().AppendChild(tbl)
 			env.Flush()
 			return env, c00, c01, c10
 		}
@@ -188,7 +188,7 @@ func TestTable_BorderCollapse_Inheritance(t *testing.T) {
 		tbl := gfxel.Table(gfxel.TR(c0, c1))
 		// Set BorderCollapse on ancestor container, not on Table directly.
 		container := gfxel.View(gfxstyle.S().BorderCollapse(gfxstyle.BorderCollapse), tbl)
-		env.Mount(container)
+		env.Window.Body().AppendChild(container)
 		env.Flush()
 
 		x0, _, w0, _ := gfxBounds(t, env, c0)
@@ -229,7 +229,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 			Border(gfxstyle.BorderAll(1, translucent)).
 			BorderCollapse(gfxstyle.BorderCollapse))
 
-		env.Mount(tbl)
+		env.Window.Body().AppendChild(tbl)
 		env.Flush()
 
 		x0, y0, w0, h0 := gfxBounds(t, env, c00)
@@ -276,7 +276,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 			gfxel.TBody(gfxel.TR(b0), gfxel.TR(b1)),
 		).Style(gfxstyle.S().BorderCollapse(gfxstyle.BorderCollapse))
 
-		env.Mount(tbl)
+		env.Window.Body().AppendChild(tbl)
 		env.Flush()
 
 		hx, hy, _, hh := gfxBounds(t, env, h0)
@@ -351,7 +351,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 			gfxel.TR(pub),
 		)).Style(gfxstyle.S().BorderCollapse(gfxstyle.BorderCollapse))
 
-		env.Mount(tbl)
+		env.Window.Body().AppendChild(tbl)
 		env.Flush()
 
 		qx, _, qw, _ := gfxBounds(t, env, q)

@@ -9,7 +9,7 @@ import (
 )
 
 func ExampleNew() {
-	port := promise.New(func(context.Context) (int, error) {
+	port := promise.New(context.Background(), func(context.Context) (int, error) {
 		return strconv.Atoi("8080")
 	})
 

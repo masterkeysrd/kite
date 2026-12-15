@@ -50,7 +50,7 @@ func TestBenchmarkSceneFrames(t *testing.T) {
 
 			if tc.continuous {
 				for want := 2; want <= 3; want++ {
-					if !env.Engine.StepFrame() {
+					if !env.Window.StepFrame() {
 						t.Fatalf("submission %d was not self-scheduled", want)
 					}
 					checkFrames(want)
@@ -60,14 +60,14 @@ func TestBenchmarkSceneFrames(t *testing.T) {
 
 			checkQuiescent := func(want int) {
 				t.Helper()
-				if env.Engine.StepFrame() {
+				if env.Window.StepFrame() {
 					t.Fatal("unexpected self-scheduled frame")
 				}
 				checkFrames(want)
 			}
 			checkQuiescent(1)
 			if tc.opts.Scenario == "scroll" {
-				scene := env.Engine.Document().Body().FirstChild()
+				scene := env.Window.Document().Body().FirstChild()
 				list, ok := scene.(*element.ViewElement)
 				if !ok {
 					t.Fatalf("benchmark scroll view is %T", scene)

@@ -1,12 +1,14 @@
 package gfx
 
 import (
+	"context"
 	"strconv"
 	"sync"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -201,11 +203,48 @@ func UseTraits() backend.Traits {
 	return currentTraits(UseDocument()())
 }
 
-// UseWindow returns the handle of the window the component is rendered into,
-// or nil when it is rendered inside a panel (see [UsePanel]) or a terminal
-// app. It is [WindowOf] applied to the component's document.
-func UseWindow() *WindowHandle {
-	return WindowOf(UseDocument()())
+// UseApp binds app actions to the current document's loop.
+func UseApp() AppBridge {
+	if s := surfaceOf(UseDocument()()); s != nil {
+		return s.bridge()
+	}
+	return AppBridge{}
+}
+
+// WindowControls operates on the component's own window.
+type WindowControls interface {
+	// Update queues work on the component's window loop.
+	Update(context.Context, func()) *promise.Promise[promise.None]
+	// SetTitle requests a new title.
+	SetTitle(string)
+	// SetTitleBar updates the title bar configuration.
+	SetTitleBar(TitleBarConfig)
+	// RequestClose starts a cancellable close request.
+	RequestClose()
+	// Focus requests keyboard focus.
+	Focus()
+	// Focused reports the last known focus state.
+	Focused() bool
+	// State returns the latest cached window state.
+	State() WindowState
+	// StartDrag begins moving the window.
+	StartDrag()
+	// StartResize begins resizing from an edge.
+	StartResize(ResizeEdge)
+	// ToggleMaximize switches between normal and maximized states.
+	ToggleMaximize()
+	// ShowWindowMenu requests the system menu at the given point.
+	ShowWindowMenu(x, y float32)
+}
+
+var _ WindowControls = (*WindowHandle)(nil)
+
+// UseWindow returns local controls or nil outside a window.
+func UseWindow() WindowControls {
+	if w := WindowOf(UseDocument()()); w != nil {
+		return w
+	}
+	return nil
 }
 
 // UsePanel returns the handle of the panel the component is rendered into, or
@@ -221,7 +260,7 @@ func UsePanel() *PanelHandle {
 // comparable, for example:
 //
 //	maximized := gfx.UseWindowState(func(s gfx.WindowState) bool {
-//		return s.Maximized
+//		return s.Display == gfx.DisplayStateMaximized
 //	})
 //
 // It is [WindowHandle.State] plus [WindowHandle.OnStateChange] behind a

@@ -105,9 +105,10 @@ func (s SceneSnapshot) CanvasColor() backend.Color {
 
 // Environment drives a GFX engine with an in-memory recording driver.
 type Environment struct {
-	// Engine is the GFX engine under test.
-	Engine *gfx.Engine
-	// recorder captures frames and texture definitions from Engine.
+	// Window is the offscreen window under test.
+	Window *offscreen.Window
+	eng    *host.Window
+	// recorder captures frames and texture definitions from Window.
 	recorder *Recorder
 	// root owns the component tree, if Render mounted one.
 	root *kitex.Root
@@ -136,7 +137,7 @@ type simulatedWindowControls struct {
 // syncState mirrors the simulated state into the engine's cached
 // WindowControlsHost snapshot and reports a window state change so
 // [gfx.UseWindowState] consumers re-render.
-func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
+func (s *simulatedWindowControls) syncState(eng *host.Window) {
 	s.mu.Lock()
 	state := host.WindowControlsState{
 		Maximized:        s.maximized,
@@ -155,7 +156,7 @@ func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
 	host.NotifyStateChange(eng)
 }
 
-type simulatedBackdropHost struct{ eng *gfx.Engine }
+type simulatedBackdropHost struct{ eng *host.Window }
 
 func (h simulatedBackdropHost) SetBackdrop(b gfx.Backdrop) {
 	h.eng.SetBackdropActive(b != gfx.BackdropOpaque)
@@ -202,11 +203,13 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	eng := offscreen.New(cfg)
+	win := offscreen.New(cfg)
+	eng, _ := dom.HostAs[*host.Window](win.Document())
 	host.ConfigureBackdropHost(eng, simulatedBackdropHost{eng: eng})
-	gfx.AttachContextMenuFallback(eng)
+	gfx.AttachContextMenuFallback(win)
 	e := &Environment{
-		Engine:   eng,
+		Window:   win,
+		eng:      eng,
 		recorder: recorder,
 		t:        t,
 		winCtrl:  new(simulatedWindowControls),
@@ -289,7 +292,7 @@ func NewTrayPanel(t testing.TB, w, h float32, opts ...Option) *Environment {
 	if mt := e.Tray(); mt != nil {
 		mt.OnClick(func(ev tray.ClickEvent) {
 			if ev.Button == tray.ButtonLeft {
-				e.Engine.SetVisible(!e.Engine.Visible())
+				e.eng.SetVisible(!e.eng.Visible())
 			}
 		})
 	}
@@ -298,32 +301,22 @@ func NewTrayPanel(t testing.TB, w, h float32, opts ...Option) *Environment {
 
 // Close releases the engine's resources.
 func (e *Environment) Close() {
-	e.Engine.Close()
+	e.eng.Close()
 }
 
 // Flush processes pending frame work and fails the test on engine errors.
 func (e *Environment) Flush() {
 	e.t.Helper()
-	e.Engine.Flush()
-	if err := e.Engine.Err(); err != nil {
+	e.eng.Flush()
+	if err := e.eng.Err(); err != nil {
 		e.t.Fatal(err)
 	}
-}
-
-// Mount replaces any rendered component tree with el and flushes the engine.
-func (e *Environment) Mount(el dom.Element) {
-	if e.root != nil {
-		e.root.Unmount()
-		e.root = nil
-	}
-	e.Engine.Mount(el)
-	e.Flush()
 }
 
 // Render reconciles n into the environment's component root and flushes the engine.
 func (e *Environment) Render(n kitex.Node) {
 	if e.root == nil {
-		e.root = gfx.CreateRoot(e.Engine)
+		e.root = gfx.CreateRoot(e.eng.Document().Body())
 	}
 	e.root.Render(n)
 	e.Flush()
@@ -331,14 +324,14 @@ func (e *Environment) Render(n kitex.Node) {
 
 // Resize changes the logical viewport dimensions and scale factor, then flushes.
 func (e *Environment) Resize(w, h, s float32) {
-	e.Engine.Resize(w, h, s)
+	e.eng.Resize(w, h, s)
 	e.Flush()
 }
 
 // Click presses and releases the left mouse button at (x, y), then flushes.
 func (e *Environment) Click(x, y float32) {
-	e.Engine.SendMouse(x, y, event.ButtonLeft, false, false)
-	e.Engine.SendMouse(x, y, event.ButtonLeft, true, false)
+	e.eng.SendMouse(x, y, event.ButtonLeft, false, false)
+	e.eng.SendMouse(x, y, event.ButtonLeft, true, false)
 	e.Flush()
 }
 
@@ -350,21 +343,21 @@ func (e *Environment) DoubleClick(x, y float32) {
 
 // MoveTo moves the pointer to (x, y) without pressing a button, then flushes.
 func (e *Environment) MoveTo(x, y float32) {
-	e.Engine.SendMouse(x, y, event.ButtonNone, false, true)
+	e.eng.SendMouse(x, y, event.ButtonNone, false, true)
 	e.Flush()
 }
 
 // DragAndDrop drags the left mouse button from (x, y) to (x2, y2), releases it, and flushes.
 func (e *Environment) DragAndDrop(x, y, x2, y2 float32) {
-	e.Engine.SendMouse(x, y, event.ButtonLeft, false, false)
-	e.Engine.SendMouse(x2, y2, event.ButtonLeft, false, true)
-	e.Engine.SendMouse(x2, y2, event.ButtonLeft, true, false)
+	e.eng.SendMouse(x, y, event.ButtonLeft, false, false)
+	e.eng.SendMouse(x2, y2, event.ButtonLeft, false, true)
+	e.eng.SendMouse(x2, y2, event.ButtonLeft, true, false)
 	e.Flush()
 }
 
 // Wheel sends wheel deltas (dx, dy) at (x, y) and flushes the engine.
 func (e *Environment) Wheel(x, y, dx, dy float32) {
-	e.Engine.SendWheel(x, y, dx, dy)
+	e.eng.SendWheel(x, y, dx, dy)
 	e.Flush()
 }
 
@@ -373,7 +366,7 @@ func (e *Environment) Wheel(x, y, dx, dy float32) {
 func (e *Environment) Play(actions ...string) {
 	e.t.Helper()
 	for _, action := range actions {
-		if err := testutil.PlayGfx(action, e.Engine.SendKey); err != nil {
+		if err := testutil.PlayGfx(action, e.eng.SendKey); err != nil {
 			e.t.Fatal(err)
 		}
 		e.Flush()
@@ -394,7 +387,7 @@ func (e *Environment) GetNodeByID(id string) dom.Element {
 		}
 		return nil
 	}
-	return visit(e.Engine.Document())
+	return visit(e.eng.Document())
 }
 
 // FrameCount returns the total number of recorded frames.
@@ -426,19 +419,19 @@ func (e *Environment) LastDisplayList() (*backend.DisplayList, bool) {
 // Tray returns the engine's [tray.MemoryTray], or nil if overridden with a
 // non-MemoryTray backend.
 func (e *Environment) Tray() *tray.MemoryTray {
-	mt, _ := e.Engine.Tray().(*tray.MemoryTray)
+	mt, _ := e.eng.Tray().(*tray.MemoryTray)
 	return mt
 }
 
 // AppMenu returns a clone of the engine's current application menu.
 func (e *Environment) AppMenu() menu.Menu {
-	return e.Engine.AppMenu()
+	return e.eng.AppMenu()
 }
 
 // ContextMenu returns the active fallback context menu, its origin, and
 // whether one is open.
 func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
-	return host.ContextMenu(e.Engine)
+	return host.ContextMenu(e.eng)
 }
 
 // SetAppMenuHosted simulates the resolved application menu presentation of
@@ -451,33 +444,33 @@ func (e *Environment) SetAppMenuHosted(hosted bool) {
 	if hosted {
 		p = gfx.PresentNative
 	}
-	host.SetAppMenuPresentation(e.Engine, p)
+	host.SetAppMenuPresentation(e.eng, p)
 	e.Flush()
 }
 
 // AppMenuHosted reports whether the simulated OS menu bar shows the
 // application menu.
 func (e *Environment) AppMenuHosted() bool {
-	return host.AppMenuHosted(e.Engine)
+	return host.AppMenuHosted(e.eng)
 }
 
 // SetAutoHeight marks whether the headless test engine behaves like an
 // auto-height panel during layout and [gfx.CreateRoot].
 func (e *Environment) SetAutoHeight(v bool) {
-	host.SetAutoHeight(e.Engine, v)
+	host.SetAutoHeight(e.eng, v)
 }
 
 // MeasureContentHeight measures the laid-out content height of the mounted root
 // at width in logical pixels.
 func (e *Environment) MeasureContentHeight(width float32) float32 {
-	return host.MeasureContentHeight(e.Engine, width)
+	return host.MeasureContentHeight(e.eng, width)
 }
 
 // TriggerMenu triggers the enabled menu item with id (searching the active
 // context menu first, then the menu bar) and flushes the engine.
 func (e *Environment) TriggerMenu(id string) bool {
 	e.t.Helper()
-	ok := e.Engine.TriggerMenu(id)
+	ok := e.eng.TriggerMenu(id)
 	e.Flush()
 	return ok
 }
@@ -494,25 +487,25 @@ func (e *Environment) ClickTray(ev tray.ClickEvent) {
 // SetVisible updates the engine's visibility and flushes.
 func (e *Environment) SetVisible(v bool) {
 	e.t.Helper()
-	e.Engine.SetVisible(v)
+	e.eng.SetVisible(v)
 	e.Flush()
 }
 
 // Visible reports whether the engine is currently visible.
 func (e *Environment) Visible() bool {
-	return e.Engine.Visible()
+	return e.eng.Visible()
 }
 
 // ShowContextMenu opens m at (x, y) and flushes.
 func (e *Environment) ShowContextMenu(m menu.Menu, x, y float32) {
 	e.t.Helper()
-	e.Engine.ShowContextMenu(m, x, y)
+	e.eng.ShowContextMenu(m, x, y)
 	e.Flush()
 }
 
 // Theme returns the engine's current resolved [gfx.Theme].
 func (e *Environment) Theme() gfx.Theme {
-	return e.Engine.Theme()
+	return e.eng.Theme()
 }
 
 // SetTheme replaces the simulated OS/app theme snapshot on the headless test
@@ -520,7 +513,7 @@ func (e *Environment) Theme() gfx.Theme {
 // or `@media` color-scheme rules update immediately.
 func (e *Environment) SetTheme(t gfx.Theme) {
 	e.t.Helper()
-	e.Engine.SetTheme(t)
+	e.eng.SetTheme(t)
 	e.Flush()
 }
 
@@ -528,19 +521,19 @@ func (e *Environment) SetTheme(t gfx.Theme) {
 // headless test engine and flushes.
 func (e *Environment) SetColorSchemePreference(p gfx.Preference) {
 	e.t.Helper()
-	e.Engine.SetColorSchemePreference(p)
+	e.eng.SetColorSchemePreference(p)
 	e.Flush()
 }
 
 // Backdrop returns the headless engine's configured [gfx.Backdrop] preference.
 func (e *Environment) Backdrop() gfx.Backdrop {
-	return e.Engine.Backdrop()
+	return e.eng.Backdrop()
 }
 
 // EffectiveBackdrop returns the headless engine's active [gfx.Backdrop], or
 // [gfx.BackdropOpaque] when inactive.
 func (e *Environment) EffectiveBackdrop() gfx.Backdrop {
-	return e.Engine.EffectiveBackdrop()
+	return e.eng.EffectiveBackdrop()
 }
 
 // SetBackdrop updates the simulated backdrop material on the headless test
@@ -549,19 +542,19 @@ func (e *Environment) EffectiveBackdrop() gfx.Backdrop {
 // backdrop is active afterwards.
 func (e *Environment) SetBackdrop(b gfx.Backdrop) bool {
 	e.t.Helper()
-	e.Engine.SetBackdrop(b)
+	e.eng.SetBackdrop(b)
 	e.Flush()
-	return e.Engine.BackdropActive()
+	return e.eng.BackdropActive()
 }
 
 // BackdropActive reports whether the simulated native backdrop is active.
 func (e *Environment) BackdropActive() bool {
-	return e.Engine.BackdropActive()
+	return e.eng.BackdropActive()
 }
 
 // Opacity returns the headless engine's current whole-window opacity in [0, 1].
 func (e *Environment) Opacity() float32 {
-	return host.Opacity(e.Engine)
+	return host.Opacity(e.eng)
 }
 
 // SetOpacity updates the headless engine's whole-window opacity (clamped to
@@ -571,7 +564,7 @@ func (e *Environment) Opacity() float32 {
 // through a root layer.
 func (e *Environment) SetOpacity(opacity float32) {
 	e.t.Helper()
-	host.SetOpacity(e.Engine, opacity)
+	host.SetOpacity(e.eng, opacity)
 	e.Flush()
 }
 
@@ -579,7 +572,7 @@ func (e *Environment) SetOpacity(opacity float32) {
 // client-side (through a root layer) because the native opacity target
 // declined to handle it.
 func (e *Environment) ClientOpacityActive() bool {
-	return host.ClientOpacityActive(e.Engine)
+	return host.ClientOpacityActive(e.eng)
 }
 
 // SetNativeOpacitySupported toggles whether the simulated native window
@@ -601,7 +594,7 @@ func (e *Environment) NativeTransparency() float32 {
 // ReducedTransparency reports the headless engine's current
 // OS-reported reduce-transparency accessibility flag.
 func (e *Environment) ReducedTransparency() bool {
-	return e.Engine.Theme().ReducedTransparency
+	return e.eng.Theme().ReducedTransparency
 }
 
 // SetReducedTransparency updates the simulated OS reduce-transparency
@@ -609,9 +602,9 @@ func (e *Environment) ReducedTransparency() bool {
 // [gfx.UseTheme] or style.Q().ReducedTransparency() re-render.
 func (e *Environment) SetReducedTransparency(v bool) {
 	e.t.Helper()
-	t := e.Engine.Theme()
+	t := e.eng.Theme()
 	t.ReducedTransparency = v
-	e.Engine.SetTheme(t)
+	e.eng.SetTheme(t)
 	e.Flush()
 }
 
@@ -619,7 +612,7 @@ func (e *Environment) SetReducedTransparency(v bool) {
 // flushes so components using [gfx.UseWindowState] re-render.
 func (e *Environment) SetBackdropActive(active bool) {
 	e.t.Helper()
-	e.Engine.SetBackdropActive(active)
+	e.eng.SetBackdropActive(active)
 	e.Flush()
 }
 
@@ -637,7 +630,7 @@ func (e *Environment) SetMaximized(v bool) {
 	e.winCtrl.mu.Lock()
 	e.winCtrl.maximized = v
 	e.winCtrl.mu.Unlock()
-	e.winCtrl.syncState(e.Engine)
+	e.winCtrl.syncState(e.eng)
 	e.Flush()
 }
 
@@ -672,7 +665,7 @@ func (e *Environment) SetControlsOnLeft(v bool) {
 	e.winCtrl.mu.Lock()
 	e.winCtrl.controlsOnLeft = v
 	e.winCtrl.mu.Unlock()
-	e.winCtrl.syncState(e.Engine)
+	e.winCtrl.syncState(e.eng)
 	e.Flush()
 }
 
@@ -691,7 +684,7 @@ func (e *Environment) SetSafeInset(insets geom.Edges) {
 	e.winCtrl.mu.Lock()
 	e.winCtrl.safeInset = insets
 	e.winCtrl.mu.Unlock()
-	e.winCtrl.syncState(e.Engine)
+	e.winCtrl.syncState(e.eng)
 	e.Flush()
 }
 
@@ -714,7 +707,7 @@ func (e *Environment) SetTitleBar(cfg gfx.TitleBarConfig) {
 	e.winCtrl.mu.Lock()
 	e.winCtrl.titleBar = cfg
 	e.winCtrl.mu.Unlock()
-	e.winCtrl.syncState(e.Engine)
+	e.winCtrl.syncState(e.eng)
 	e.Flush()
 }
 
@@ -730,10 +723,10 @@ func (e *Environment) ControlRegions() []backend.ControlRegion {
 // reports it, and flushes so titlebars dim or restore.
 func (e *Environment) SetActive(active bool) {
 	e.t.Helper()
-	host.SetWindowFocused(e.Engine, active)
-	doc := e.Engine.Document()
+	host.SetWindowFocused(e.eng, active)
+	doc := e.eng.Document()
 	ev := event.NewBaseEvent(host.EventWindowStateChange, doc, false)
-	host.DeliverToDocument(e.Engine, ev)
+	host.DeliverToDocument(e.eng, ev)
 	e.Flush()
 }
 

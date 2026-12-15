@@ -1,6 +1,7 @@
 package gfx_test
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"image/color"
@@ -27,7 +28,7 @@ func TestUseColorSchemeFollowsTheHost(t *testing.T) {
 	env.Render(Probe())
 	gfxtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("dark")
 
-	env.Engine.SetColorScheme(gfx.ColorSchemeLight)
+	env.Window.SetColorScheme(gfx.ColorSchemeLight)
 	env.Flush()
 	gfxtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("light")
 	if renders < 2 {
@@ -170,7 +171,7 @@ func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
 	}
 
 	// Switch to dark scheme: background updates declaratively via @media.
-	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
 	cs, _ = style.ComputedFor(shell)
 	if cs.Background != style.Hex("#111827") {
@@ -295,20 +296,20 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 
 type hookFakeClipboard struct{}
 
-func (hookFakeClipboard) ReadText() *promise.Promise[string] {
+func (hookFakeClipboard) ReadText(_ context.Context) *promise.Promise[string] {
 	return promise.Resolved("ok")
 }
-func (hookFakeClipboard) WriteText(string) *promise.Promise[struct{}] {
-	return promise.Resolved(struct{}{})
+func (hookFakeClipboard) WriteText(context.Context, string) *promise.Promise[promise.None] {
+	return promise.Resolved(promise.None{})
 }
-func (hookFakeClipboard) ListFormats() *promise.Promise[[]string] {
+func (hookFakeClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
 	return promise.Resolved([]string{"text/plain"})
 }
-func (hookFakeClipboard) Read(string) *promise.Promise[[]byte] {
+func (hookFakeClipboard) Read(context.Context, string) *promise.Promise[[]byte] {
 	return promise.Resolved([]byte("ok"))
 }
-func (hookFakeClipboard) Write(string, []byte) *promise.Promise[struct{}] {
-	return promise.Resolved(struct{}{})
+func (hookFakeClipboard) Write(context.Context, string, []byte) *promise.Promise[promise.None] {
+	return promise.Resolved(promise.None{})
 }
 
 func TestUseClipboardResolvesHostProvider(t *testing.T) {
@@ -420,7 +421,7 @@ func TestUseTrayHooksAndNilSafety(t *testing.T) {
 
 	// Attaching a tray after mount notifies UseTray* hooks.
 	lateTray := tray.NewMemoryTray()
-	envNil.Engine.SetTray(lateTray)
+	envNil.Window.SetTray(lateTray)
 	envNil.Flush()
 	gfxtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("bound")
 	if lateTray.Title() != "0" || lateTray.Tooltip() != "Tip: 0" || lateTray.Icon().Image != img {
@@ -454,7 +455,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	env := gfxtest.New(t, 300, 200, gfxtest.WithTray(ct))
 
 	var barRebuildCount atomic.Int32
-	host.ConfigureMenuHost(env.Engine, func(h *host.MenuHost) {
+	host.ConfigureMenuHost(testHost(env.Window), func(h *host.MenuHost) {
 		h.OnAppMenu = func(m menu.Menu) {
 			if !m.IsEmpty() {
 				barRebuildCount.Add(1)

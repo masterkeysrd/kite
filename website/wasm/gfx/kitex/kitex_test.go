@@ -80,7 +80,7 @@ func findElement(env *gfxtest.Environment, match func(dom.Element) bool) dom.Ele
 		}
 		return nil
 	}
-	return visit(env.Engine.Document())
+	return visit(env.Window.Document())
 }
 
 func findByText(t *testing.T, env *gfxtest.Environment, text string) dom.Element {
@@ -129,7 +129,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-card", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-card")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		heading := findByText(t, env, "Tasks")
@@ -148,12 +148,12 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-ref", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-ref")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		input := findByTag(t, env, "text-input")
 		clickEl(t, env, findButton(t, env, "Focus input"))
-		focused := env.Engine.Document().CurrentFocus()
+		focused := env.Window.Document().CurrentFocus()
 		if focused != input {
 			t.Fatalf("expected input focused, got %v", focused)
 		}
@@ -162,7 +162,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-error-boundary", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-error-boundary")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		assertInBounds := func(el dom.Element) {
@@ -197,7 +197,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-state", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-state")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		card := findButton(t, env, "Increment").ParentElement().ParentElement()
@@ -217,7 +217,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-context", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-context")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		toggle := findButton(t, env, "Change theme")

@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	windowhost "github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 	"github.com/masterkeysrd/kite/kitex"
@@ -299,7 +300,7 @@ func renderContextMenu(p ContextMenuProps, children ...kitex.Node) kitex.Node {
 func UseContextMenu(m menu.Menu, opts ContextMenuOptions) func(at Point) {
 	getDoc := UseDocument()
 	return func(at Point) {
-		if eng, ok := dom.HostAs[*Engine](getDoc()); ok && eng != nil {
+		if eng, ok := dom.HostAs[*windowhost.Window](getDoc()); ok && eng != nil {
 			eng.ShowContextMenuWith(m, at.X, at.Y, shell.Options{
 				Renderer:  opts.Renderer,
 				Placement: opts.Placement,
@@ -696,14 +697,18 @@ func (*DefaultKitexMenuButtonRenderer) Button(p chrome.MenuButtonProps) kitex.No
 	)
 }
 
-// AttachContextMenuFallback registers Kite's built-in overlay menu as the
-// context menu fallback handler on eng. The menu is drawn by the renderer the
-// opener passed, or by [chrome.DefaultMenuRenderer].
-//
-// [Window], [TrayPanel], and [App] attach this fallback automatically; call
-// AttachContextMenuFallback directly only when building a [Headless] or [Custom]
-// host that should render context menus with Kite's overlay UI.
-func AttachContextMenuFallback(eng *Engine) {
+// AttachContextMenuFallback installs the built-in overlay menu on a headless
+// window. App windows and panels already have this fallback.
+func AttachContextMenuFallback(w Window) {
+	if w == nil || w.Body() == nil {
+		return
+	}
+	if eng, ok := dom.HostAs[*windowhost.Window](w.Body().OwnerDocument()); ok {
+		attachMenuFallback(eng)
+	}
+}
+
+func attachMenuFallback(eng *windowhost.Window) {
 	popupmenu.AttachContextMenuFallback(eng)
 }
 

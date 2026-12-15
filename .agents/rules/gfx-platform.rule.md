@@ -29,7 +29,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 
 **Configuration**
 - Apps run only through `gfx.App`: the program builds a backend (`skyglow.New`, `web.New`) and
-  calls `New(b backend.Backend, cfg) (*App, error)`, then `AddWindow` / `AddPanel` /
+  calls `New(b backend.Backend, cfg) (*App, error)`, then `CreateWindow` / `AddPanel` /
   `AddTray`, `Run`. `gfx` never chooses a backend; there is no `gfx.Run` / `gfx.RunTray`.
   Examples pick one per build with `backend_native.go` (`//go:build !js`, skyglow) and
   `backend_js.go` (web). Headless or caller-supplied targets use `gfx/offscreen`; tests use
@@ -50,6 +50,25 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   `KITE_GFX_RASTERIZER` and `KITE_GFX_DEBUG` (`AppConfig`).
 
 **Handles and state**
+- `CreateWindow` builds a closed document without native resources, tasks or effects.
+  Use `gfx.CreateRoot(win.Body())` or an app-owned element, not an engine accessor.
+  `Root.Render` queues work through `Host.Schedule`. Drain setup tasks, including the
+  initial commit and its synchronous layout effects, before `load` and the first frame.
+  The body fills the viewport except for auto-height panels, and paints the canvas.
+  The app loop starts `OnStart` on its own goroutine. Use `Update` for loop state
+  after a wait. `Open` returns a promise without waiting for native
+  creation. Dispatch `load` on the document loop. Only `FrameKept` fires the
+  cancellable `readytoshow` once per opening; `Hidden` suppresses automatic show.
+  `FrameDiscarded` preserves texture definitions and revocation issues another token.
+  `FrameSubmitted` queues drawing. Only kept and submitted frames count.
+- `Post` schedules document work. `Pause` suspends tasks and frames until `Resume`.
+  `FocusedWindow` tracks focus or nil. User close and quit dispatch cancellable
+  `closerequest`. `Close` retains the document after `close`; `Destroy` skips the vote,
+  unmounts the body root and invalidates the handle. Apps unmount their own element roots.
+- `Monitor`, `MonitorKnown` and `ChangedMonitor` describe the monitor. `Display` and
+  `ChangedDisplay` reflect `RawWindowStateEvent`. `Maximize`, `Minimize`, `Restore` and
+  `SetFullscreen` are mandatory async commands gated by `CapWindowState` and `CapFullscreen`.
+  Web reports browser fullscreen but answers false to all four commands.
 - `WindowHandle` and `PanelHandle` share methods through the embedded `surface`; panel-only
   behaviour stays on `PanelHandle`. Imperative first: hooks (`UseWindow`, `UseWindowState`) are
   thin wrappers over `WindowOf` + `OnStateChange`.
@@ -151,7 +170,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - `Wake` is safe from any goroutine and coalesces with an atomic pending flag. OS modal loops
   keep `PollEvents` from returning, but the platform keeps posting to the inboxes, so hosts,
   popup windows and the GPU goroutine keep running. There is no modal hook and no timer.
-- `Run(ctx)` owns the main thread once. Keep `OnStart` short. Poll, handle app events,
+- `Run(ctx)` owns the main thread once. Poll, handle app events,
   execute one snapshot of actions, then advance the lifecycle. Never dispatch document
   events on the pump. `TestEveryWindowDrawsWhileMainBlocked` guards window independence.
 - `Quit` never waits. OS quit, `Quit` and last-window policy ask listening windows by

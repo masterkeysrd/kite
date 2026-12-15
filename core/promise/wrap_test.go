@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
 func contextWrappers() map[string]func(context.Context, func(context.Context) (int, error)) *Promise[int] {
@@ -33,16 +35,15 @@ func TestWrap_PreservesCallerContext(t *testing.T) {
 			}
 			t.Run(name+"/"+mode, func(t *testing.T) {
 				sched := &mockScheduler{}
-				SetScheduler(nil)
-				if scheduled {
-					SetScheduler(sched)
-				}
-				t.Cleanup(func() { SetScheduler(nil) })
 				type contextKey struct{}
 				deadline := time.Now().Add(time.Minute)
 				ctx, cancel := context.WithDeadline(context.WithValue(context.Background(), contextKey{}, "caller"), deadline)
 				defer cancel()
-				p := wrap(ctx, func(got context.Context) (int, error) {
+				var parent context.Context = ctx
+				if scheduled {
+					parent = scheduler.WithScheduler(ctx, sched)
+				}
+				p := wrap(parent, func(got context.Context) (int, error) {
 					if got.Value(contextKey{}) != "caller" {
 						t.Error("wrapped function lost caller context value")
 					}
@@ -71,8 +72,7 @@ func TestWrap_Cancellation(t *testing.T) {
 			for _, beforeStart := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/beforeStart=%t", name, source, beforeStart), func(t *testing.T) {
 					sched := &mockScheduler{}
-					SetScheduler(sched)
-					t.Cleanup(func() { SetScheduler(nil) })
+
 					callerCtx, cancelCaller := context.WithCancelCause(context.Background())
 					defer cancelCaller(nil)
 					schedulerCtx, cancelScheduler := context.WithCancelCause(context.Background())
@@ -86,7 +86,8 @@ func TestWrap_Cancellation(t *testing.T) {
 						cancel()
 					}
 					called := false
-					p := wrap(callerCtx, func(ctx context.Context) (int, error) {
+					owner := scheduler.WithScheduler(callerCtx, sched)
+					p := wrap(owner, func(ctx context.Context) (int, error) {
 						called = true
 						cancel()
 						select {
@@ -116,8 +117,7 @@ func TestWrap_Cancellation(t *testing.T) {
 func TestWrap_ExpiredDeadline(t *testing.T) {
 	for name, wrap := range contextWrappers() {
 		t.Run(name, func(t *testing.T) {
-			SetScheduler(nil)
-			t.Cleanup(func() { SetScheduler(nil) })
+
 			ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 			defer cancel()
 			p := wrap(ctx, func(context.Context) (int, error) {
@@ -134,8 +134,7 @@ func TestWrap_ExpiredDeadline(t *testing.T) {
 func TestWrap_CallerCancellationWithoutScheduler(t *testing.T) {
 	for name, wrap := range contextWrappers() {
 		t.Run(name, func(t *testing.T) {
-			SetScheduler(nil)
-			t.Cleanup(func() { SetScheduler(nil) })
+
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			p := wrap(ctx, func(ctx context.Context) (int, error) {
@@ -155,7 +154,6 @@ func TestWrap_CallerCancellationWithoutScheduler(t *testing.T) {
 }
 
 func TestWrap(t *testing.T) {
-	SetScheduler(nil)
 
 	syncFn := func(ctx context.Context) (string, error) {
 		return "wrapped", nil
@@ -174,7 +172,6 @@ func TestWrap(t *testing.T) {
 }
 
 func TestWrapWithProps(t *testing.T) {
-	SetScheduler(nil)
 
 	type Props struct {
 		ID int

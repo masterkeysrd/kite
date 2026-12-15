@@ -28,7 +28,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	pAppNoHost.hasAppMenuHost = false
 	appNoHost := newMockApp(t, gfx.AppConfig{}, pAppNoHost)
 
-	winNoHost := appNoHost.AddWindow(gfx.WindowConfig{
+	winNoHost := appNoHost.TestWindow(gfx.WindowConfig{
 		Title:       "Win11NoHost",
 		Width:       400,
 		Height:      300,
@@ -38,9 +38,9 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 
 	done1 := make(chan error, 1)
 	go func() { done1 <- appNoHost.Run(context.Background()) }()
-	<-pAppNoHost.ready
+	waitWindow(winNoHost)
 
-	if winNoHost.State().AppMenu == gfx.PresentNative || host.AppMenuHosted(winNoHost.Engine()) {
+	if winNoHost.State().AppMenu == gfx.PresentNative || host.AppMenuHosted(testHost(winNoHost)) {
 		t.Fatal("expected AppMenuHosted() == false when HasAppMenuHost() == false")
 	}
 	mw1 := pAppNoHost.windows[0]
@@ -61,7 +61,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	pAppHost.hasAppMenuHost = true
 	appHost := newMockApp(t, gfx.AppConfig{}, pAppHost)
 
-	winHost := appHost.AddWindow(gfx.WindowConfig{
+	winHost := appHost.TestWindow(gfx.WindowConfig{
 		Title:       "MacHost",
 		Width:       400,
 		Height:      300,
@@ -71,9 +71,10 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 
 	done2 := make(chan error, 1)
 	go func() { done2 <- appHost.Run(context.Background()) }()
-	<-pAppHost.ready
+	waitWindow(winHost)
+	waitUntil(t, func() bool { return winHost.State().Visible }, "host window visible")
 
-	if winHost.State().AppMenu != gfx.PresentNative || !host.AppMenuHosted(winHost.Engine()) {
+	if winHost.State().AppMenu != gfx.PresentNative || !host.AppMenuHosted(testHost(winHost)) {
 		t.Fatal("expected AppMenuHosted() == true when HasAppMenuHost() == true")
 	}
 	mw2 := pAppHost.windows[0]
@@ -95,8 +96,8 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 	defer cleanup()
 
 	pApp.post(func() {
-		gfx.CreateRoot(win.Engine()).Render(gfx.AppMenu.Props(gfx.AppMenuProps{}))
-		win.Engine().Flush()
+		gfx.CreateRoot(win.Body()).Render(gfx.AppMenu.Props(gfx.AppMenuProps{}))
+		testHost(win).Flush()
 	})
 
 	primaryMod := key.ModCtrl
@@ -132,11 +133,11 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 		defer mw.mu.Unlock()
 		return mw.appMenu.IsEmpty()
 	}, "OS AppMenu target cleared under Managed")
-	if onLoop(t, pApp, func() bool { return host.AppMenuHosted(win.Engine()) }) {
+	if onLoop(t, pApp, func() bool { return host.AppMenuHosted(testHost(win)) }) {
 		t.Fatal("expected engine AppMenuHosted() == false under Managed")
 	}
 	pApp.post(func() {
-		win.Engine().SendKey(key.Key{Code: 'r', Mod: primaryMod})
+		testHost(win).SendKey(key.Key{Code: 'r', Mod: primaryMod})
 	})
 	waitUntil(t, func() bool { return barHits.Load() == 1 }, "menu shortcut to fire under Managed")
 	if barHits.Load() != 1 {
@@ -186,11 +187,11 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 	}
 	pApp.post(func() {
 		if root == nil {
-			root = gfx.CreateRoot(win.Engine())
+			root = gfx.CreateRoot(win.Body())
 		}
 		root.Render(slotTree(true, true))
-		win.Engine().Flush()
-		mounted.Store(win.Engine().Document().GetElementByID("kite-titlebar") != nil)
+		testHost(win).Flush()
+		mounted.Store(testHost(win).Document().GetElementByID("kite-titlebar") != nil)
 	})
 	waitUntil(t, mounted.Load, "slots to mount")
 
@@ -205,7 +206,7 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 	mw.mu.Lock()
 	_, osHasMenu := mw.appMenu.FindByID("reload")
 	mw.mu.Unlock()
-	if !osHasMenu || !onLoop(t, pApp, func() bool { return host.AppMenuHosted(win.Engine()) }) {
+	if !osHasMenu || !onLoop(t, pApp, func() bool { return host.AppMenuHosted(testHost(win)) }) {
 		t.Fatal("mounting AppMenu slots changed OS menu hosting")
 	}
 	if hasElement(t, pApp, win, "kite-menubutton") || hasElement(t, pApp, win, "kite-menubar") {
@@ -224,7 +225,7 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 		return mw.appMenu.IsEmpty()
 	}, "OS AppMenu target cleared under Managed")
 	pApp.post(func() {
-		win.Engine().SendKey(key.Key{Code: 'r', Mod: primaryMod})
+		testHost(win).SendKey(key.Key{Code: 'r', Mod: primaryMod})
 	})
 	waitUntil(t, func() bool { return btnHits.Load() == 1 }, "menu shortcut to fire under Managed")
 
@@ -232,7 +233,7 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 	// and the OS bar stay as resolution left them.
 	pApp.post(func() {
 		root.Render(slotTree(false, true))
-		win.Engine().Flush()
+		testHost(win).Flush()
 	})
 	waitUntil(t, func() bool {
 		return !hasElement(t, pApp, win, "kite-menubutton")
@@ -265,8 +266,8 @@ func TestLiveSettersUseTheSurfacesOwnCaps(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	fp.NativeOpacityIn("native")
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	native := app.AddWindow(gfx.WindowConfig{Title: "native"})
-	plain := app.AddWindow(gfx.WindowConfig{Title: "plain"})
+	native := app.TestWindow(gfx.WindowConfig{Title: "native"})
+	plain := app.TestWindow(gfx.WindowConfig{Title: "plain"})
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
 	t.Cleanup(func() {
@@ -277,7 +278,7 @@ func TestLiveSettersUseTheSurfacesOwnCaps(t *testing.T) {
 	})
 	<-fp.Running()
 	waitUntil(t, func() bool {
-		return len(fp.Windows()) == 2 && native.Engine().Caps() != 0 && plain.Engine().Caps() != 0
+		return len(fp.Windows()) == 2 && testHost(native).Caps() != 0 && testHost(plain).Caps() != 0
 	}, "both windows to report their capabilities")
 
 	native.SetOpacity(0.5)
@@ -300,7 +301,7 @@ func openFakeSurfaces(
 ) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
 	t.Helper()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	win := app.AddWindow(cfg)
+	win := app.TestWindow(cfg)
 	panel := app.AddPanel(gfx.PanelConfig{})
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
@@ -312,7 +313,7 @@ func openFakeSurfaces(
 	})
 	<-fp.Running()
 	waitUntil(t, func() bool {
-		return len(fp.Windows()) == 2 && win.Engine().Caps() != 0 && panel.Engine().Caps() != 0
+		return len(fp.Windows()) == 2 && testHost(win).Caps() != 0 && testHost(panel).Caps() != 0
 	}, "both surfaces to report their capabilities")
 	return app, win, panel
 }
@@ -333,11 +334,13 @@ func TestToggleMaximizeRoundTrips(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.toggle()
-			waitUntil(t, func() bool { return tc.state().Maximized && tc.native.Maximized() },
-				"the surface to maximize")
+			waitUntil(t, func() bool {
+				return tc.state().Display == gfx.DisplayStateMaximized && tc.native.Maximized()
+			}, "the surface to maximize")
 			tc.toggle()
-			waitUntil(t, func() bool { return !tc.state().Maximized && !tc.native.Maximized() },
-				"the surface to restore")
+			waitUntil(t, func() bool {
+				return tc.state().Display == gfx.DisplayStateNormal && !tc.native.Maximized()
+			}, "the surface to restore")
 		})
 	}
 }
@@ -350,8 +353,8 @@ func TestToggleMaximizeWithoutWindowManagementWarns(t *testing.T) {
 	win.ToggleMaximize()
 	waitUntil(t, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
 		"a warning for the unsupported toggle")
-	if st := win.State(); st.Maximized {
-		t.Errorf("State().Maximized = true, want unchanged")
+	if st := win.State(); st.Display != gfx.DisplayStateUnknown {
+		t.Errorf("Display = %v, want unknown", st.Display)
 	}
 	if fp.Windows()[0].Maximized() {
 		t.Error("the native window maximized although the backend has no window management")
@@ -360,7 +363,7 @@ func TestToggleMaximizeWithoutWindowManagementWarns(t *testing.T) {
 
 func pressBarControl(t *testing.T, win *gfx.WindowHandle, id string) {
 	t.Helper()
-	eng := win.Engine()
+	eng := testHost(win)
 	run := func(fn func()) {
 		t.Helper()
 		done := make(chan struct{})
@@ -376,7 +379,7 @@ func pressBarControl(t *testing.T, win *gfx.WindowHandle, id string) {
 	}
 	run(func() {
 		bar := chrome.NewTitleBar(win, chrome.TitleBarOptions{Title: "T"})
-		win.Mount(bar.Element())
+		win.Body().AppendChild(bar.Element())
 	})
 	var rect geom.Rect
 	waitUntil(t, func() bool {
@@ -405,7 +408,9 @@ func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
 		fp := gfxtest.NewFakePlatform()
 		_, win, _ := openFakeSurfaces(t, fp, managed)
 		pressBarControl(t, win, "kite-titlebar-maximize")
-		waitUntil(t, func() bool { return win.State().Maximized && fp.Windows()[0].Maximized() },
+		waitUntil(t, func() bool {
+			return win.State().Display == gfx.DisplayStateMaximized && fp.Windows()[0].Maximized()
+		},
 			"the titlebar button to maximize the window")
 	})
 	t.Run("backend without window management warns and keeps state", func(t *testing.T) {
@@ -415,7 +420,7 @@ func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
 		pressBarControl(t, win, "kite-titlebar-maximize")
 		waitUntil(t, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
 			"a warning for the titlebar maximize button")
-		if win.State().Maximized || fp.Windows()[0].Maximized() {
+		if win.State().Display == gfx.DisplayStateMaximized || fp.Windows()[0].Maximized() {
 			t.Error("the window maximized although the backend has no window management")
 		}
 	})
@@ -436,9 +441,10 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	fp.AppMenuHostAbsent()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		AppMenu: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 	})
+
 	var (
 		mu      sync.Mutex
 		changes []gfx.Changed
@@ -468,14 +474,15 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 		}
 	})
 	<-fp.Running()
-	waitUntil(t, func() bool { return len(fp.Windows()) == 1 && win.Engine().Caps() != 0 },
+	waitUntil(t, func() bool { return len(fp.Windows()) == 1 && testHost(win).Caps() != 0 },
 		"the window to report its capabilities")
+	waitUntil(t, func() bool { return win.State().Visible }, "initial menu state applied")
 	native := fp.Windows()[0]
 
 	if got := win.State().AppMenu; got != gfx.PresentManaged {
 		t.Fatalf("AppMenu without a host = %v, want Managed", got)
 	}
-	if win.Engine().Caps().Has(backend.CapAppMenu) {
+	if testHost(win).Caps().Has(backend.CapAppMenu) {
 		t.Fatal("CapAppMenu set although no host is present")
 	}
 	before := appMenuChanges()
@@ -483,7 +490,7 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 	native.SetAppMenuHost(true)
 	waitUntil(t, func() bool { return win.State().AppMenu == gfx.PresentNative },
 		"the app menu to move to the OS once a host appears")
-	if !win.Engine().Caps().Has(backend.CapAppMenu) {
+	if !testHost(win).Caps().Has(backend.CapAppMenu) {
 		t.Error("CapAppMenu not set after the host appeared")
 	}
 	waitUntil(t, func() bool { return !native.AppMenu().IsEmpty() },
@@ -498,7 +505,7 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 	native.SetAppMenuHost(false)
 	waitUntil(t, func() bool { return win.State().AppMenu == gfx.PresentManaged },
 		"the app menu to return to the window once the host disappears")
-	if win.Engine().Caps().Has(backend.CapAppMenu) {
+	if testHost(win).Caps().Has(backend.CapAppMenu) {
 		t.Error("CapAppMenu still set after the host disappeared")
 	}
 	waitUntil(t, func() bool { return native.AppMenu().IsEmpty() },

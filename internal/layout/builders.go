@@ -190,11 +190,22 @@ func (b *BoxFragmentBuilder) AddChild(frag *Fragment, offset Point) {
 // ToFragment finalizes the builder and returns an immutable Fragment.
 // It also returns the builder to the pool.
 func (b *BoxFragmentBuilder) ToFragment() *Fragment {
+	var frag *Fragment
 	var children []FragmentLink
-	if len(b.children) > 0 {
-		children = slices.Clone(b.children)
+	if len(b.children) == 1 {
+		box := new(struct {
+			fragment Fragment
+			link     [1]FragmentLink
+		})
+		box.link[0] = b.children[0]
+		frag, children = &box.fragment, box.link[:]
+	} else {
+		frag = new(Fragment)
+		if len(b.children) > 0 {
+			children = slices.Clone(b.children)
+		}
 	}
-	frag := &Fragment{
+	*frag = Fragment{
 		Node:              b.node,
 		Size:              b.size,
 		Children:          children,

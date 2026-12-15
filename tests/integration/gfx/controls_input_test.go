@@ -47,7 +47,7 @@ func TestProgressFillTracksTheValue(t *testing.T) {
 			if tc.max > 0 {
 				bar.SetMax(tc.max)
 			}
-			env.Mount(element.View(bar))
+			env.Window.Body().AppendChild(element.View(bar))
 			env.Flush()
 			track := rectOf(t, bar)
 			if track.Size.Width != 160 || track.Size.Height != 8 {
@@ -70,7 +70,8 @@ func TestProgressFillTracksTheValue(t *testing.T) {
 func TestProgressExposesItsValue(t *testing.T) {
 	env := gfxtest.New(t, 300, 100)
 	bar := element.Progress(0.5)
-	env.Mount(element.View(bar))
+	env.Window.Body().AppendChild(element.View(bar))
+	env.Flush()
 	attr := func(name string) string { v, _ := bar.Attribute(name); return v }
 	if bar.Role() != "progressbar" || attr("aria-valuenow") != "0.5" || attr("aria-valuemax") != "1" || attr("aria-valuemin") != "0" {
 		t.Errorf("role=%q now=%q max=%q min=%q", bar.Role(), attr("aria-valuenow"), attr("aria-valuemax"), attr("aria-valuemin"))
@@ -91,7 +92,7 @@ func TestIndeterminateProgressSlidesAndStops(t *testing.T) {
 	env := gfxtest.New(t, 300, 100)
 	bar := element.Progress(0)
 	bar.SetIndeterminate(true)
-	env.Mount(element.View(bar))
+	env.Window.Body().AppendChild(element.View(bar))
 	env.Flush()
 	track := rectOf(t, bar)
 	start, ok := fillRect(env)
@@ -127,7 +128,7 @@ func TestProgressDoesNotRestartWhenReRendered(t *testing.T) {
 	env := gfxtest.New(t, 300, 100)
 	bar := element.Progress(0)
 	bar.SetIndeterminate(true)
-	env.Mount(element.View(bar))
+	env.Window.Body().AppendChild(element.View(bar))
 	env.Flush()
 	var advanced geom.Rect
 	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
@@ -162,14 +163,14 @@ func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
 		OverflowY(style.OverflowAuto).
 		OverflowX(style.OverflowHidden))
 
-	env.Mount(scroller)
+	env.Window.Body().AppendChild(scroller)
 	env.Flush()
 
 	if _, ok := fillRect(env); ok {
 		t.Fatal("offscreen indeterminate progress bar should be culled from scene")
 	}
 	// While scrolled offscreen, the progress bar must not request further frames.
-	if env.Engine.StepFrame() {
+	if env.Window.StepFrame() {
 		t.Fatal("offscreen indeterminate progress bar scheduled an idle frame")
 	}
 
@@ -180,7 +181,7 @@ func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
 	if !ok {
 		t.Fatal("scrolled-in indeterminate progress bar was not painted")
 	}
-	if !env.Engine.StepFrame() {
+	if !env.Window.StepFrame() {
 		t.Fatal("visible indeterminate progress bar did not schedule a follow-up frame")
 	}
 	if bar.IsDirtyStyle() {
@@ -190,7 +191,7 @@ func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
 	moved := false
 	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline) && !moved; {
 		time.Sleep(15 * time.Millisecond)
-		env.Engine.StepFrame()
+		env.Window.StepFrame()
 		if now, ok := fillRect(env); ok && now.Origin.X > start.Origin.X+1 {
 			moved = true
 		}
@@ -202,7 +203,7 @@ func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
 	// Scroll back above the fold; animation must pause again (zero idle frames).
 	scroller.ScrollTo(0, 0)
 	env.Flush()
-	if env.Engine.StepFrame() {
+	if env.Window.StepFrame() {
 		t.Fatal("indeterminate progress bar kept scheduling frames after scrolling offscreen")
 	}
 }
@@ -214,7 +215,7 @@ func TestStyleTransformMovesPaintedBoxWithoutAffectingLayout(t *testing.T) {
 		Height(style.Px(20)).
 		Background(style.Hex("#0066cc")).
 		Transform(style.Translate(style.Px(10), style.Pct(50))))
-	env.Mount(element.View(box))
+	env.Window.Body().AppendChild(element.View(box))
 	env.Flush()
 
 	// Layout bounds stay at (0, 0) while the painted quad shifts by (+10, +10).
@@ -273,7 +274,7 @@ var dialogDemo = kitex.FC("DialogDemo", func(p dialogProps) kitex.Node {
 })
 
 func focusedID(env *gfxtest.Environment) string {
-	if el, ok := env.Engine.FocusedTarget().(dom.Element); ok {
+	if el, ok := env.Window.FocusedTarget().(dom.Element); ok {
 		return el.ID()
 	}
 	return ""
@@ -363,7 +364,7 @@ func TestDialogKeepsWheelInput(t *testing.T) {
 	page := element.View(element.View().Style(style.S().Height(style.Px(900)))).Style(style.S().
 		Width(style.Pct(100)).Height(style.Pct(100)).
 		OverflowY(style.OverflowAuto).OverflowX(style.OverflowHidden))
-	env.Mount(page)
+	env.Window.Body().AppendChild(page)
 	env.Flush()
 	env.Wheel(200, 150, 0, 40)
 	if _, y := page.Scroll(); y != 40 {
@@ -393,7 +394,8 @@ func TestTextAreaEditsAcrossLines(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	var changes []string
 	area := element.TextArea("").OnChange(func(v string) { changes = append(changes, v) })
-	env.Mount(element.View(area))
+	env.Window.Body().AppendChild(element.View(area))
+	env.Flush()
 	area.Focus()
 	env.Flush()
 
@@ -421,7 +423,8 @@ func TestTextAreaEditsAcrossLines(t *testing.T) {
 func TestTextAreaCaretMovesBetweenLines(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	area := element.TextArea("one\ntwo\nthree")
-	env.Mount(element.View(area))
+	env.Window.Body().AppendChild(element.View(area))
+	env.Flush()
 	area.Focus()
 	env.Flush()
 
@@ -453,7 +456,8 @@ func TestTextAreaCaretMovesBetweenLines(t *testing.T) {
 func TestTextAreaTrailingNewlineKeepsAnEmptyLine(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	area := element.TextArea("abc\n")
-	env.Mount(element.View(area))
+	env.Window.Body().AppendChild(element.View(area))
+	env.Flush()
 	area.Focus()
 	env.Flush()
 	glyph := env.LastScene().Glyphs[0].Bounds
@@ -466,7 +470,7 @@ func TestTextAreaTrailingNewlineKeepsAnEmptyLine(t *testing.T) {
 func TestTextAreaPlaceholderAndNewlineNormalizing(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	area := element.TextArea("").Placeholder("Write something")
-	env.Mount(element.View(area))
+	env.Window.Body().AppendChild(element.View(area))
 	env.Flush()
 	if got := len(env.LastScene().Glyphs); got != len("Write something")-1 {
 		t.Errorf("placeholder drew %d glyphs, want one per non-space letter (%d)", got, len("Write something")-1)
@@ -481,7 +485,7 @@ func TestTextAreaPlaceholderAndNewlineNormalizing(t *testing.T) {
 		t.Errorf("typing should replace the placeholder, glyphs=%d", got)
 	}
 
-	env.Engine.SendPaste("a\r\nb\rc")
+	env.Window.SendPaste("a\r\nb\rc")
 	env.Flush()
 	if area.Value() != "Hia\nb\nc" {
 		t.Errorf("pasted line endings should become newlines, value = %q", area.Value())
@@ -497,10 +501,11 @@ func TestTextAreaPlaceholderAndNewlineNormalizing(t *testing.T) {
 func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	long := element.TextArea("")
-	env.Mount(element.View(long))
+	env.Window.Body().AppendChild(element.View(long))
+	env.Flush()
 	long.Focus()
 	env.Flush()
-	env.Engine.SendPaste("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron")
+	env.Window.SendPaste("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron")
 	env.Flush()
 	rows := map[float32]bool{}
 	for _, g := range env.LastScene().Glyphs {
@@ -512,7 +517,8 @@ func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 
 	tall := element.TextArea("")
 	env2 := gfxtest.New(t, 400, 300)
-	env2.Mount(element.View(tall))
+	env2.Window.Body().AppendChild(element.View(tall))
+	env2.Flush()
 	tall.Focus()
 	env2.Flush()
 	for range 12 {
@@ -530,7 +536,8 @@ func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 func TestTextAreaSelectionAndDisabled(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	area := element.TextArea("first\nsecond")
-	env.Mount(element.View(area))
+	env.Window.Body().AppendChild(element.View(area))
+	env.Flush()
 	area.Focus()
 	env.Flush()
 
@@ -635,7 +642,7 @@ func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 		RowGap(8).
 		Color(style.Hex("#f1f5f9")).
 		Background(style.Hex("#0f172a")))
-	env.Mount(root)
+	env.Window.Body().AppendChild(root)
 	env.Flush()
 
 	luminance := func(c backend.Color) float32 {
@@ -670,7 +677,7 @@ func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 	checkContrast("light")
 	inLight, _ := style.ComputedFor(input)
 
-	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
 	checkContrast("dark")
 	inDark, _ := style.ComputedFor(input)

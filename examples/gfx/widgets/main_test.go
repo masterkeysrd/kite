@@ -88,7 +88,7 @@ func tags(env *gfxtest.Environment) map[string]bool {
 			walk(c)
 		}
 	}
-	walk(env.Engine.Document())
+	walk(env.Window.Document())
 	return seen
 }
 

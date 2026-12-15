@@ -54,9 +54,9 @@ func mountBar(
 	opts chrome.TitleBarOptions,
 ) *chrome.TitleBar {
 	t.Helper()
-	win := gfx.WindowOf(env.Engine.Document())
+	win := gfx.WindowOf(env.Window.Document())
 	bar := chrome.NewTitleBar(win, opts)
-	env.Mount(bar.Element())
+	env.Window.Body().AppendChild(bar.Element())
 	env.Flush()
 	env.Flush()
 	return bar
@@ -73,8 +73,8 @@ func emptyBarPoint(t *testing.T, env *gfxtest.Environment) (float32, float32) {
 }
 
 func rightClick(env *gfxtest.Environment, x, y float32) {
-	env.Engine.SendMouse(x, y, event.ButtonRight, false, false)
-	env.Engine.SendMouse(x, y, event.ButtonRight, true, false)
+	env.Window.SendMouse(x, y, event.ButtonRight, false, false)
+	env.Window.SendMouse(x, y, event.ButtonRight, true, false)
 	env.Flush()
 }
 
@@ -112,7 +112,7 @@ func TestTitleBarRendersNothingForNativeArea(t *testing.T) {
 
 func TestTitleBarStateReportsResolvedConfig(t *testing.T) {
 	env := gfxtest.New(t, 480, 320)
-	win := gfx.WindowOf(env.Engine.Document())
+	win := gfx.WindowOf(env.Window.Document())
 	if got := win.State().TitleBar; got.Area != gfx.TitleBarAreaNative ||
 		got.Controls != gfx.PresentNative {
 		t.Fatalf("initial TitleBar state = %+v, want native area and controls", got)
@@ -221,7 +221,6 @@ func TestTitleBarControlsActOnTheWindow(t *testing.T) {
 func TestTitleBarPublishesControlRegions(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
 	renderBar(env, gfx.TitleBarProps{Title: "App"})
-	env.Flush()
 	env.Flush()
 
 	kinds := map[backend.ControlKind]bool{}

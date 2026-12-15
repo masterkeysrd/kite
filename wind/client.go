@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -239,7 +240,7 @@ func (c *Client) executeStream(entry *queryEntry, cfg streamConfig) {
 
 	throttle := cfg.throttle.UnwrapOr(defaultStreamThrottle)
 
-	started := promise.Spawn(func(schedCtx context.Context) {
+	run := func(schedCtx context.Context) {
 		defer c.wg.Done()
 		defer cancel()
 
@@ -279,7 +280,7 @@ func (c *Client) executeStream(entry *queryEntry, cfg streamConfig) {
 				}
 				entry.mu.Unlock()
 
-				promise.Resolved(any(nil)).Then(func(any) {
+				c.notification().Then(func(any) {
 					if c.isClosed() {
 						return
 					}
@@ -300,7 +301,7 @@ func (c *Client) executeStream(entry *queryEntry, cfg streamConfig) {
 					entry.updatePending = true
 					entry.mu.Unlock()
 
-					promise.Resolved(any(nil)).Then(func(any) {
+					c.notification().Then(func(any) {
 						entry.mu.Lock()
 						if ctx.Err() == nil && !entry.closed {
 							entry.updatePending = false
@@ -323,7 +324,7 @@ func (c *Client) executeStream(entry *queryEntry, cfg streamConfig) {
 						}
 						entry.mu.Unlock()
 
-						promise.Resolved(any(nil)).Then(func(any) {
+						c.notification().Then(func(any) {
 							entry.mu.Lock()
 							if ctx.Err() == nil && !entry.closed {
 								entry.updatePending = false
@@ -350,7 +351,7 @@ func (c *Client) executeStream(entry *queryEntry, cfg streamConfig) {
 								entry.throttleTimer = nil
 								entry.mu.Unlock()
 
-								promise.Resolved(any(nil)).Then(func(any) {
+								c.notification().Then(func(any) {
 									if c.isClosed() {
 										return
 									}
@@ -398,15 +399,20 @@ func (c *Client) executeStream(entry *queryEntry, cfg streamConfig) {
 		entry.mu.Unlock()
 
 		if shouldNotify {
-			promise.Resolved(any(nil)).Then(func(any) {
+			c.notification().Then(func(any) {
 				if c.isClosed() {
 					return
 				}
 				entry.notifySubscribers()
 			}, nil)
 		}
-	})
-	if !started {
+	}
+	loop := scheduler.FromContext(rootCtx)
+	if loop == nil {
+		go run(rootCtx)
+		return
+	}
+	if !loop.Spawn(run) {
 		entry.mu.Lock()
 		if !entry.closed && entry.state.isFetching {
 			entry.state.isFetching = false
@@ -558,7 +564,7 @@ func (c *Client) invalidateEntries(entries []*queryEntry) {
 				entry.refetchPending = true
 				entry.mu.Unlock()
 
-				promise.Resolved(any(nil)).Then(func(any) {
+				c.notification().Then(func(any) {
 					if c.isClosed() {
 						return
 					}
@@ -620,7 +626,7 @@ func (c *Client) scheduleManualNotify(entry *queryEntry) {
 	entry.manualNotifyPending = true
 	entry.mu.Unlock()
 
-	promise.Resolved(any(nil)).Then(func(any) {
+	c.notification().Then(func(any) {
 		entry.mu.Lock()
 		entry.manualNotifyPending = false
 		closed := entry.closed
@@ -776,4 +782,10 @@ func cancelEntries(entries []*queryEntry) {
 			entry.notifySubscribers()
 		}
 	}
+}
+
+func (c *Client) notification() *promise.Promise[any] {
+	p, done := promise.Deferred[any](c.rootCtx)
+	done(nil, nil)
+	return p
 }

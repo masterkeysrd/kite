@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
@@ -55,17 +54,20 @@ func newBoundedPoolScheduler(workers int) *boundedPoolScheduler {
 	return s
 }
 
-func (s *boundedPoolScheduler) RunBackground(task func(context.Context)) {
+func (s *boundedPoolScheduler) RunBackground(task func(context.Context)) bool {
 	select {
 	case <-s.ctx.Done():
+		return false
 	case s.jobs <- task:
 	}
+	return true
 }
 
-func (s *boundedPoolScheduler) Spawn(task func(context.Context)) {
+func (s *boundedPoolScheduler) Spawn(task func(context.Context)) bool {
 	s.wg.Go(func() {
 		task(s.ctx)
 	})
+	return true
 }
 
 func (s *boundedPoolScheduler) QueueMicrotask(task func()) {
@@ -687,16 +689,16 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 
 func TestStream_BoundedWorkerPoolNonStarvation(t *testing.T) {
 	sched := newBoundedPoolScheduler(4)
-	promise.SetScheduler(sched)
+
 	defer func() {
-		promise.ClearSchedulerIf(sched)
+
 		sched.Close()
 	}()
 
 	hostRoot := kitextest.NewImmediateRoot()
 	defer hostRoot.Render(nil)
 
-	client := NewClient()
+	client := scheduledClient(sched)
 	t.Cleanup(client.Close)
 
 	var openStreams atomic.Int32
@@ -839,13 +841,11 @@ func TestClient_Close(t *testing.T) {
 
 	t.Run("does not deadlock when scheduler microtasks are never flushed", func(t *testing.T) {
 		sched := &testScheduler{}
-		promise.SetScheduler(sched)
-		defer promise.ClearSchedulerIf(sched)
 
 		hostRoot := kitextest.NewImmediateRoot()
 		defer hostRoot.Render(nil)
 
-		c := NewClient()
+		c := scheduledClient(sched)
 		started := make(chan struct{})
 		cancelled := make(chan struct{})
 
@@ -1176,4 +1176,8 @@ func TestClient_Close_ConcurrentRerenderNoRace(t *testing.T) {
 		wg.Wait()
 		hostRoot.Render(nil)
 	}
+}
+
+func (*boundedPoolScheduler) IsStopped() bool {
+	return false
 }

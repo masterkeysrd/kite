@@ -102,12 +102,15 @@ func TestOnStateChangeReportsEachChange(t *testing.T) {
 func TestStateChangeIsDispatchedOnTheDocument(t *testing.T) {
 	_, win, _ := liveFixture(t)
 	var rec stateRecorder
-	win.Document().AddEventListener(gfx.EventWindowStateChange, func(ev event.Event) {
-		if se, ok := ev.(*gfx.WindowStateEvent); ok {
-			rec.record(se.State, se.Changed)
-		}
+	win.Post(func() {
+		win.Document().AddEventListener(gfx.EventWindowStateChange, func(ev event.Event) {
+			if se, ok := ev.(*gfx.WindowStateEvent); ok {
+				rec.record(se.State, se.Changed)
+			}
+		})
+		win.SetTitle("Via DOM")
 	})
-	win.SetTitle("Via DOM")
+
 	eventually(t, func() bool {
 		return rec.seen(gfx.ChangedTitle, func(s gfx.WindowState) bool {
 			return s.Title == "Via DOM"
@@ -119,7 +122,7 @@ func TestUnsupportedWindowManagementWarns(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	fp.NoWindowManagement()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	win := app.AddWindow(gfx.WindowConfig{})
+	win := testWindow(app, gfx.WindowConfig{})
 	stop := runApp(t, app)
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
@@ -127,7 +130,7 @@ func TestUnsupportedWindowManagementWarns(t *testing.T) {
 		}
 	})
 	waitOpened(t, fp)
-	waitCapsKnown(t, win.Engine())
+	waitCapsKnown(t, win)
 	tests := []struct {
 		name  string
 		call  func()
@@ -145,9 +148,8 @@ func TestUnsupportedWindowManagementWarns(t *testing.T) {
 			}
 		})
 	}
-	if st := win.State(); st.Maximized || st.MinimizedKnown {
-		t.Errorf("State = maximized %v, minimized known %v; want both false",
-			st.Maximized, st.MinimizedKnown)
+	if st := win.State(); st.Display != gfx.DisplayStateUnknown {
+		t.Errorf("Display = %v, want unknown", st.Display)
 	}
 }
 
@@ -210,7 +212,7 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	fp.HostAppMenu()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	win := app.AddWindow(gfx.WindowConfig{})
+	win := testWindow(app, gfx.WindowConfig{})
 	stop := runApp(t, app)
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
@@ -218,7 +220,7 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 		}
 	})
 	waitOpened(t, fp)
-	waitCapsKnown(t, win.Engine())
+	waitCapsKnown(t, win)
 
 	var rec stateRecorder
 	cancel := win.OnStateChange(rec.record)
@@ -239,7 +241,7 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 
 func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
 	env := gfxtest.New(t, 300, 200)
-	var hookHandle *gfx.WindowHandle
+	var hookHandle gfx.WindowControls
 	Probe := kitex.FC("WrapperProbe", func(kitex.NoProps) kitex.Node {
 		hookHandle = gfx.UseWindow()
 		viaHook := gfx.UseWindowState(func(s gfx.WindowState) float32 {
@@ -252,7 +254,7 @@ func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
 	})
 	env.Render(Probe())
 	gfxtest.Expect(t, env.GetNodeByID("wrap")).ToHaveTextContent("hook=1 api=1")
-	if want := gfx.WindowOf(env.Engine.Document()); hookHandle == nil || hookHandle != want {
+	if want := gfx.WindowOf(env.Window.Document()); hookHandle == nil || hookHandle != want {
 		t.Errorf("UseWindow() = %p, want WindowOf(document) = %p", hookHandle, want)
 	}
 
@@ -282,7 +284,7 @@ func TestWindowHandleStateAndActions(t *testing.T) {
 		})
 		left := ws.ControlsSide == gfx.ControlsLeft
 		custom := ws.TitleBar.Area == gfx.TitleBarAreaOverlay
-		maxLabel := boolLabel("Maximized", ws.Maximized)
+		maxLabel := boolLabel("Maximized", ws.Display == gfx.DisplayStateMaximized)
 		leftLabel := boolLabel("ControlsOnLeft", left)
 		customLabel := boolLabel("CustomTitleBar", custom)
 		return gfx.View(gfx.ViewProps{ID: "wc-root", Style: style.S().Padding(10)},
@@ -549,7 +551,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 
 	var escapeHits int
 	var escapePrevented bool
-	doc := env.Engine.Document()
+	doc := env.Window.Document()
 	doc.AddEventListener(event.EventKeyDown, func(ev event.Event) {
 		if ke, ok := ev.(*event.KeyEvent); ok && ke.MatchString("escape") {
 			escapeHits++
@@ -568,7 +570,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 	env.Render(App())
 
 	// Closed MenuButton: Escape must pass through untouched.
-	env.Engine.SendKey(key.Key{Code: 0x1b}) // Escape
+	env.Window.SendKey(key.Key{Code: 0x1b}) // Escape
 	env.Flush()
 	if escapeHits != 1 {
 		t.Fatalf("escapeHits = %d, want 1: closed MenuButton must not swallow Escape", escapeHits)
@@ -583,7 +585,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 		t.Fatal("expected dropdown to open")
 	}
 	escapeHits = 0
-	env.Engine.SendKey(key.Key{Code: 0x1b})
+	env.Window.SendKey(key.Key{Code: 0x1b})
 	env.Flush()
 	if escapeHits != 0 {
 		t.Fatalf("escapeHits = %d, want 0: open MenuButton must consume Escape", escapeHits)
@@ -594,7 +596,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 
 	// After closing, Escape passes through again.
 	escapePrevented = false
-	env.Engine.SendKey(key.Key{Code: 0x1b})
+	env.Window.SendKey(key.Key{Code: 0x1b})
 	env.Flush()
 	if escapeHits != 1 {
 		t.Fatalf("escapeHits = %d, want 1 after menu closed", escapeHits)

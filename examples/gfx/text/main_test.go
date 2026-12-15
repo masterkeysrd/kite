@@ -94,7 +94,7 @@ func TestTextColorsFollowColorScheme(t *testing.T) {
 					walk(child)
 				}
 			}
-			walk(env.Engine.Document())
+			walk(env.Window.Document())
 			if texts == 0 {
 				t.Fatal("no text elements found")
 			}
@@ -155,7 +155,7 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 		Frames:      recorder,
 	})
 	defer engine.Close()
-	gfx.CreateRoot(engine).Render(App())
+	gfx.CreateRoot(engine.Document().Body()).Render(App())
 	engine.Flush()
 	if err := engine.Err(); err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestTypographyShowcaseSelectsLaunchAccurately(t *testing.T) {
 	// vertically-centered [32px] badge's top!).
 	y := r.Origin.Y + 4
 	env.DragAndDrop(r.Origin.X+1, y, r.Origin.X+90, y)
-	got := env.Engine.Document().Selection().String()
+	got := env.Window.Document().Selection().String()
 	if !strings.HasPrefix(got, "L") ||
 		!strings.Contains(got, "Laun") ||
 		strings.Contains(got, "32px") {

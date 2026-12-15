@@ -51,12 +51,17 @@ func run(args []string) error {
 		_ = b.Close()
 		return errors.Join(err, rec.Close())
 	}
-	eng := app.AddWindow(gfx.WindowConfig{}).Engine()
-	eng.Mount(element.View("Hello, Kite!"))
+	eng := app.CreateWindow(gfx.WindowConfig{})
+
+	app.OnStart(func(ctx context.Context) error {
+		_, err := eng.Open().Await(ctx)
+		return err
+	})
+
+	eng.Post(func() {
+		eng.Body().AppendChild(element.View("Hello, Kite!"))
+	})
 	eng.OnFrameRendered(func() {
-		if eng.Err() != nil {
-			return
-		}
 		if err := rec.Record(time.Now()); err != nil || f.Scenario == "startup" {
 			finish(err)
 		} else if timer == nil {

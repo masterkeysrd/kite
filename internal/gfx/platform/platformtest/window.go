@@ -50,8 +50,20 @@ func (Window) PlaceChild(_ backend.ChildPlacement, done func(bool)) { done(false
 // BeginFrame returns no surface.
 func (Window) BeginFrame() backend.Surface { return nil }
 
-// EndFrame does nothing.
-func (Window) EndFrame() error { return nil }
+// EndFrame discards the absent recording.
+func (Window) EndFrame() (backend.FrameOutcome, error) { return backend.FrameDiscarded, nil }
+
+// Maximize reports no window management.
+func (Window) Maximize(done func(bool)) { done(false) }
+
+// Minimize reports no window management.
+func (Window) Minimize(done func(bool)) { done(false) }
+
+// Restore reports no window management.
+func (Window) Restore(done func(bool)) { done(false) }
+
+// SetFullscreen reports no fullscreen support.
+func (Window) SetFullscreen(_ bool, done func(bool)) { done(false) }
 
 // Show does nothing.
 func (Window) Show() {}

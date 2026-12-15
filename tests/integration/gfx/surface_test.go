@@ -160,7 +160,7 @@ func TestLiveTitleBarIgnoresFrameChangeOnOpenWindow(t *testing.T) {
 func TestLiveBackdropBeforeOpenIsApplied(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	win := app.AddWindow(gfx.WindowConfig{})
+	win := testWindow(app, gfx.WindowConfig{})
 	win.SetBackdrop(gfx.BackdropWindow)
 	if got := win.Config().Backdrop; got != gfx.BackdropWindow {
 		t.Errorf("Config.Backdrop = %v, want the requested value", got)

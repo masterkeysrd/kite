@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/core"
@@ -77,22 +78,22 @@ func TestStylingDemosMountAndRenderBothVariants(t *testing.T) {
 		}
 
 		t.Run(pair.name+"/registered", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfx.Engine) {
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
 				demo.Mount(spec, eng)
 			})
 		})
 
 		t.Run(pair.name+"/reactive", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfx.Engine) {
-				gfx.CreateRoot(eng).Render(
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
+				gfx.CreateRoot(eng.Document().Body()).Render(
 					gfx.View.Style(demo.Default.Container, pair.reactive()),
 				)
 			})
 		})
 
 		t.Run(pair.name+"/imperative", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfx.Engine) {
-				eng.Mount(element.View(demo.Default.Container, pair.imperative()))
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
+				eng.Body().AppendChild(element.View(demo.Default.Container, pair.imperative()))
 			})
 		})
 	}

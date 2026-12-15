@@ -35,9 +35,30 @@ func findSnapshotNode(node *inspector.NodeSnapshot, id string) *inspector.NodeSn
 	return nil
 }
 
+func TestInstallWindow(t *testing.T) {
+	for _, state := range []string{"setup", "destroyed"} {
+		t.Run(state, func(t *testing.T) {
+			app := gfxtest.NewApp(t, gfx.AppConfig{}, gfxtest.NewFakePlatform())
+			win := app.CreateWindow(gfx.WindowConfig{})
+			defer win.Destroy()
+			if state == "destroyed" {
+				win.Destroy()
+			}
+			insp, err := devtools.InstallWindow(win, devtools.Options{DisableServer: true})
+			if state == "destroyed" {
+				if err != gfx.ErrDestroyed || insp != nil {
+					t.Errorf("destroyed window: inspector=%v, error=%v", insp, err)
+				}
+			} else if err != nil || insp == nil {
+				t.Errorf("setup: inspector=%v, error=%v", insp, err)
+			}
+		})
+	}
+}
+
 func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 	env := gfxtest.New(t, 400, 240)
-	insp, err := devtools.Install(env.Engine, devtools.Options{
+	insp, err := devtools.InstallWindow(env.Window, devtools.Options{
 		DisableServer: true,
 	})
 	if err != nil {
@@ -105,7 +126,7 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 	// 2. Ctrl+D toggles GFX X-Ray overlay on and off, repainting immediately.
 	normalQuads := len(env.LastScene().Rects)
 	env.Play("<Ctrl+d>")
-	if !env.Engine.DebugXRay() {
+	if !env.Window.DebugXRay() {
 		t.Fatal("Ctrl+D did not enable DebugXRay")
 	}
 	xrayQuads := len(env.LastScene().Rects)
@@ -117,7 +138,7 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 	}
 
 	env.Play("<Ctrl+d>")
-	if env.Engine.DebugXRay() {
+	if env.Window.DebugXRay() {
 		t.Fatal("second Ctrl+D did not disable DebugXRay")
 	}
 	if got := len(env.LastScene().Rects); got != normalQuads {
@@ -125,11 +146,11 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 	}
 
 	// 3. Performance profiler records frames and exports valid Chrome Trace JSON.
-	env.Engine.StartProfiling()
-	env.Engine.RequestFrame()
+	env.Window.StartProfiling()
+	env.Window.RequestFrame()
 	env.Flush()
 	var buf bytes.Buffer
-	if err := env.Engine.WriteProfile(&buf); err != nil {
+	if err := env.Window.WriteProfile(&buf); err != nil {
 		t.Fatalf("WriteProfile: %v", err)
 	}
 	var events []map[string]any
@@ -140,7 +161,7 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 
 func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	env := gfxtest.New(t, 400, 240)
-	insp, err := devtools.Install(env.Engine, devtools.Options{
+	insp, err := devtools.InstallWindow(env.Window, devtools.Options{
 		DisableServer: true,
 	})
 	if err != nil {
@@ -169,7 +190,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 
 	// 1. Ctrl+G cycles the alignment grid overlay: 0 -> 8 -> 16 -> 0.
 	env.Play("<Ctrl+g>")
-	if got := env.Engine.DebugGrid(); got != 8 {
+	if got := env.Window.DebugGrid(); got != 8 {
 		t.Fatalf("DebugGrid after first Ctrl+G = %v, want 8", got)
 	}
 	grid8Quads := len(env.LastScene().Rects)
@@ -182,7 +203,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	}
 
 	env.Play("<Ctrl+g>")
-	if got := env.Engine.DebugGrid(); got != 16 {
+	if got := env.Window.DebugGrid(); got != 16 {
 		t.Fatalf("DebugGrid after second Ctrl+G = %v, want 16", got)
 	}
 	grid16Quads := len(env.LastScene().Rects)
@@ -191,7 +212,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	}
 
 	env.Play("<Ctrl+g>")
-	if got := env.Engine.DebugGrid(); got != 0 {
+	if got := env.Window.DebugGrid(); got != 0 {
 		t.Fatalf("DebugGrid after third Ctrl+G = %v, want 0", got)
 	}
 	if got := len(env.LastScene().Rects); got != baseQuads {
@@ -203,17 +224,17 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	if btn == nil {
 		t.Fatal("pick-target button missing")
 	}
-	env.Engine.SetHighlightedNode(btn)
+	env.Window.SetHighlightedNode(btn)
 	env.Flush()
 	hlQuads := len(env.LastScene().Rects)
 	if hlQuads < baseQuads+6 {
 		t.Fatalf("highlight produced %d quads, want at least %d (4 guides + content + border)", hlQuads, baseQuads+6)
 	}
 	snap := insp.TakeSnapshot()
-	if snap.HighlightedKey == "" || env.Engine.NodeByKey(snap.HighlightedKey) != btn {
+	if snap.HighlightedKey == "" || env.Window.NodeByKey(snap.HighlightedKey) != btn {
 		t.Fatalf("HighlightedKey=%q did not resolve back to pick-target", snap.HighlightedKey)
 	}
-	env.Engine.SetHighlightedNode(nil)
+	env.Window.SetHighlightedNode(nil)
 	env.Flush()
 	if got := len(env.LastScene().Rects); got != baseQuads {
 		t.Fatalf("highlight cleared produced %d quads, want %d", got, baseQuads)
@@ -234,8 +255,8 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	cy := btnRect.Origin.Y + btnRect.Size.Height/2
 
 	env.MoveTo(cx, cy)
-	if env.Engine.HighlightedNode() != btn {
-		t.Fatalf("hover during picker highlighted %v, want pick-target", env.Engine.HighlightedNode())
+	if env.Window.HighlightedNode() != btn {
+		t.Fatalf("hover during picker highlighted %v, want pick-target", env.Window.HighlightedNode())
 	}
 
 	env.Click(cx, cy)
@@ -245,11 +266,11 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	if insp.PickerActive() {
 		t.Fatal("single-shot picker should deactivate after selecting an element")
 	}
-	if env.Engine.HighlightedNode() != nil {
+	if env.Window.HighlightedNode() != nil {
 		t.Fatal("single-shot picker should clear highlight after selecting an element")
 	}
 	pickedSnap := insp.TakeSnapshot()
-	if pickedSnap.SelectionSeq == 0 || env.Engine.NodeByKey(pickedSnap.SelectedKey) != btn {
+	if pickedSnap.SelectionSeq == 0 || env.Window.NodeByKey(pickedSnap.SelectedKey) != btn {
 		t.Fatalf("picked snapshot seq=%d key=%q did not resolve to pick-target", pickedSnap.SelectionSeq, pickedSnap.SelectedKey)
 	}
 
@@ -262,22 +283,22 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	// Escape cancels an active picker session and clears highlight.
 	env.Play("<Ctrl+Shift+c>")
 	env.MoveTo(cx, cy)
-	if env.Engine.HighlightedNode() != btn {
+	if env.Window.HighlightedNode() != btn {
 		t.Fatal("expected highlight before Escape")
 	}
 	env.Play("<Esc>")
 	if insp.PickerActive() {
 		t.Fatal("Escape did not cancel picker mode")
 	}
-	if env.Engine.HighlightedNode() != nil {
+	if env.Window.HighlightedNode() != nil {
 		t.Fatal("Escape did not clear highlighted node")
 	}
 }
 
 func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 	env := gfxtest.New(t, 400, 240)
-	insp := inspector.New(env.Engine)
-	srv := devtools.NewDevToolsServer(env.Engine, insp)
+	insp := inspector.New(env.Window)
+	srv := devtools.NewDevToolsServer(env.Window, insp)
 	mux := http.NewServeMux()
 	srv.SetupRoutes(mux)
 	ts := httptest.NewServer(mux)
@@ -308,7 +329,7 @@ func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 
 	snap := insp.TakeSnapshot()
 	if !snap.HasPseudo {
-		t.Fatal("expected HasPseudo=true on gfx.Engine snapshot")
+		t.Fatal("expected HasPseudo=true on GFX window snapshot")
 	}
 	btnSnap := findSnapshotNode(snap.DOM, "target-btn")
 	if btnSnap == nil || btnSnap.Key == "" {

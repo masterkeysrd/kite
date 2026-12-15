@@ -29,7 +29,7 @@ type mockViewportView struct {
 func (v *mockViewportView) ViewportSize() geom.Size { return v.size }
 
 func TestUseViewportSize(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	view := &mockViewportView{size: geom.Size{Width: 80, Height: 24}}
 	if setter, ok := doc.(interface{ SetDefaultView(dom.View) }); ok {
@@ -102,7 +102,7 @@ func (m *mockTerminal) Window() term.Window {
 }
 
 func TestUseTerminal(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	mockTerm := &mockTerminal{scheduler: scheduler}
 	doc.SetHost(mockTerm)
@@ -176,7 +176,7 @@ func (m *mockTitleBellTerminal) OnClose(fn func()) {}
 func (m *mockTitleBellTerminal) IsClosed() bool { return false }
 
 func TestUseTitleAndUseBell(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	mockTerm := &mockTitleBellTerminal{scheduler: scheduler}
 	doc.SetHost(mockTerm)
@@ -252,7 +252,7 @@ func TestUseTitleAndUseBell(t *testing.T) {
 }
 
 func TestUseWindowFocus(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
 
@@ -295,7 +295,7 @@ func TestUseWindowFocus(t *testing.T) {
 }
 
 func TestUseProgramResume(t *testing.T) {
-	scheduler := kitextest.InstallScheduler(t)
+	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	mockTerm := &mockTerminal{scheduler: scheduler}
 	doc.SetHost(mockTerm)

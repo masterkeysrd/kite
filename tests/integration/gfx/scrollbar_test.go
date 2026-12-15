@@ -18,8 +18,9 @@ func TestPointerInputFrameRequests(t *testing.T) {
 	env := gfxtest.New(t, 120, 120)
 	child := element.View().Style(style.S().Width(style.Px(100)).Height(style.Px(200)))
 	box := element.View(child).Style(style.S().Width(style.Px(100)).Height(style.Px(100)).OverflowY(style.OverflowScroll))
-	env.Mount(box)
-	eng := env.Engine
+	env.Window.Body().AppendChild(box)
+	env.Flush()
+	eng := env.Window
 	wakes := 0
 	eng.SetWaker(func() { wakes++ })
 	for _, tc := range []struct {
@@ -52,7 +53,7 @@ func TestPointerInputFrameRequests(t *testing.T) {
 
 func TestPointerListenersAndPendingFrames(t *testing.T) {
 	env := gfxtest.New(t, 120, 120)
-	eng := env.Engine
+	eng := env.Window
 	s := style.S().Width(style.Px(100)).Height(style.Px(100))
 	box := element.View().Style(s)
 	moves, wheels := 0, 0
@@ -61,7 +62,8 @@ func TestPointerListenersAndPendingFrames(t *testing.T) {
 		wheels++
 		box.Style(s.Cursor(style.CursorPointer))
 	})
-	env.Mount(box)
+	env.Window.Body().AppendChild(box)
+	env.Flush()
 	move := func() { eng.SendMouse(10, 10, event.ButtonNone, false, true) }
 	move()
 	if !eng.StepFrame() {
@@ -89,7 +91,8 @@ func TestScrollbarTrackAndThumbTravel(t *testing.T) {
 	child := element.View().Style(style.S().Width(style.Px(1000)).Height(style.Px(1000)))
 	box := element.View(child).Style(style.S().Width(style.Px(100)).Height(style.Px(100)).
 		OverflowX(style.OverflowScroll).OverflowY(style.OverflowScroll).ScrollbarX(true).ScrollbarY(true))
-	env.Mount(box)
+	env.Window.Body().AppendChild(box)
+	env.Flush()
 	for _, scroll := range []float32{0, 10000} {
 		box.ScrollTo(scroll, scroll)
 		env.Flush()
@@ -135,11 +138,11 @@ func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 			OverflowX(style.OverflowScroll).
 			OverflowY(style.OverflowScroll).
 			ScrollbarWidth(14))
-		env.Mount(box)
+		env.Window.Body().AppendChild(box)
 		env.Flush()
 
 		// Child width in classic mode: 120 - border(4) - padding(24) - customWidth(14) = 78.
-		childRect, ok := env.Engine.Document().DefaultView().GetBoundingClientRect(child)
+		childRect, ok := env.Window.Document().DefaultView().GetBoundingClientRect(child)
 		if !ok || childRect.Size.Width != 78 {
 			t.Fatalf("classic child width = %g (ok=%v), want 78", childRect.Size.Width, ok)
 		}
@@ -170,11 +173,11 @@ func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 			OverflowY(style.OverflowAuto).
 			ScrollbarMode(style.ScrollbarOverlay).
 			ScrollbarWidth(10))
-		env.Mount(box)
+		env.Window.Body().AppendChild(box)
 		env.Flush()
 
 		// Overlay reserves NO gutter: child width = 120 - border(4) - padding(24) = 92.
-		childRect, ok := env.Engine.Document().DefaultView().GetBoundingClientRect(child)
+		childRect, ok := env.Window.Document().DefaultView().GetBoundingClientRect(child)
 		if !ok || childRect.Size.Width != 92 {
 			t.Fatalf("overlay child width = %g (ok=%v), want 92", childRect.Size.Width, ok)
 		}
@@ -190,7 +193,7 @@ func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 
 func TestScrollbarThumbDragToScroll(t *testing.T) {
 	env := gfxtest.New(t, 160, 160)
-	eng := env.Engine
+	eng := env.Window
 	child := element.View().Style(style.S().Width(style.Px(500)).Height(style.Px(500)))
 	box := element.View(child).Style(style.S().
 		Width(style.Px(100)).
@@ -204,7 +207,8 @@ func TestScrollbarThumbDragToScroll(t *testing.T) {
 	box.OnEvent(event.EventClick, func(event.Event) { clicks++ })
 	box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
 	box.SetTabIndex(0)
-	env.Mount(element.View(box, other))
+	env.Window.Body().AppendChild(element.View(box, other))
+	env.Flush()
 	other.Focus()
 	env.Flush()
 
@@ -260,7 +264,7 @@ func TestScrollbarThumbDragToScroll(t *testing.T) {
 
 func TestScrollbarTrackClickToPage(t *testing.T) {
 	env := gfxtest.New(t, 140, 140)
-	eng := env.Engine
+	eng := env.Window
 	child := element.View().Style(style.S().Width(style.Px(300)).Height(style.Px(350)))
 	box := element.View(child).Style(style.S().
 		Width(style.Px(100)).
@@ -273,7 +277,8 @@ func TestScrollbarTrackClickToPage(t *testing.T) {
 	box.OnEvent(event.EventClick, func(event.Event) { clicks++ })
 	box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
 	box.SetTabIndex(0)
-	env.Mount(element.View(box, other))
+	env.Window.Body().AppendChild(element.View(box, other))
+	env.Flush()
 	other.Focus()
 	env.Flush()
 
@@ -319,7 +324,7 @@ func TestScrollbarTrackClickToPage(t *testing.T) {
 
 func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 	env := gfxtest.New(t, 120, 120)
-	eng := env.Engine
+	eng := env.Window
 	thumb := style.Hex("#336699")
 	hover := style.Hex("#5588bb")
 	active := style.Hex("#114477")
@@ -337,7 +342,8 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 			ThumbActiveColor: style.Some(active),
 			TrackColor:       style.Some(track),
 		}))
-	env.Mount(box)
+	env.Window.Body().AppendChild(box)
+	env.Flush()
 
 	wakes := 0
 	eng.SetWaker(func() { wakes++ })
@@ -393,7 +399,7 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 	t.Run("ancestor and self transform", func(t *testing.T) {
 		env := gfxtest.New(t, 200, 200)
-		eng := env.Engine
+		eng := env.Window
 		innerChild := element.View().Style(style.S().Width(style.Px(90)).Height(style.Px(300)))
 		inner := element.View(innerChild).Style(style.S().
 			Width(style.Px(100)).
@@ -404,7 +410,8 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 			Width(style.Px(160)).
 			Height(style.Px(160)).
 			Transform(style.Translate(style.Px(20), style.Px(10))))
-		env.Mount(outer)
+		env.Window.Body().AppendChild(outer)
+		env.Flush()
 
 		// Inner shifted by (20+15, 10+5) = (35, 15).
 		// Untransformed track at (95, 60) must miss.
@@ -424,7 +431,7 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 
 	t.Run("ancestor scroll and clip", func(t *testing.T) {
 		env := gfxtest.New(t, 200, 200)
-		eng := env.Engine
+		eng := env.Window
 		innerChild := element.View().Style(style.S().Width(style.Px(80)).Height(style.Px(400)))
 		inner := element.View(innerChild).Style(style.S().
 			Width(style.Px(90)).
@@ -435,7 +442,8 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 			Width(style.Px(100)).
 			Height(style.Px(100)).
 			OverflowY(style.OverflowScroll))
-		env.Mount(outer)
+		env.Window.Body().AppendChild(outer)
+		env.Flush()
 
 		// Scroll outer down by 100px: inner starts at Y = 80 - 100 = -20, clipped to outer [0, 100].
 		outer.ScrollTo(0, 100)
@@ -452,7 +460,7 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 
 	t.Run("overlay blocks underlying scrollbar", func(t *testing.T) {
 		env := gfxtest.New(t, 200, 200)
-		eng := env.Engine
+		eng := env.Window
 		child := element.View().Style(style.S().Width(style.Px(90)).Height(style.Px(400)))
 		box := element.View(child).Style(style.S().
 			Width(style.Px(100)).
@@ -465,8 +473,9 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 			MarginTop(40).
 			MarginLeft(50).
 			Background(style.White))
-		env.Mount(box)
-		env.Engine.Document().ShowOverlay(popup, 10)
+		env.Window.Body().AppendChild(box)
+		env.Flush()
+		env.Window.Document().ShowOverlay(popup, 10)
 		env.Flush()
 
 		// Click covered region at (95, 70) -> blocked by overlay, box must not scroll.
@@ -499,11 +508,11 @@ func TestScrollbarInheritanceAndModeSwitch(t *testing.T) {
 		ScrollbarWidth(12).
 		ScrollbarColor(style.Hex("#225588"), style.Hex("#ddeeff")).
 		ScrollbarY(false))
-	env.Mount(parent)
+	env.Window.Body().AppendChild(parent)
 	env.Flush()
 
 	// Child inherits Width=12 and Mode=Classic, but NOT ScrollbarY=false.
-	contentRect, ok := env.Engine.Document().DefaultView().GetBoundingClientRect(childContent)
+	contentRect, ok := env.Window.Document().DefaultView().GetBoundingClientRect(childContent)
 	if !ok || contentRect.Size.Width != 88 {
 		t.Fatalf("inherited classic width=12 content width = %g (ok=%v), want 88", contentRect.Size.Width, ok)
 	}
@@ -511,7 +520,7 @@ func TestScrollbarInheritanceAndModeSwitch(t *testing.T) {
 	// Switch parent to Overlay mode -> child inherits Overlay and frees the 12px gutter.
 	parent.SetStyle(parent.RawStyle().ScrollbarMode(style.ScrollbarOverlay))
 	env.Flush()
-	contentRect, ok = env.Engine.Document().DefaultView().GetBoundingClientRect(childContent)
+	contentRect, ok = env.Window.Document().DefaultView().GetBoundingClientRect(childContent)
 	if !ok || contentRect.Size.Width != 100 {
 		t.Fatalf("inherited overlay content width = %g (ok=%v), want 100", contentRect.Size.Width, ok)
 	}
@@ -520,7 +529,7 @@ func TestScrollbarInheritanceAndModeSwitch(t *testing.T) {
 func TestUnifiedHitTest_TransformedAndClippedDOMTargets(t *testing.T) {
 	t.Run("transformed button escaping OverflowVisible parent", func(t *testing.T) {
 		env := gfxtest.New(t, 240, 120)
-		eng := env.Engine
+		eng := env.Window
 
 		clicks := 0
 		btn := element.View().Style(style.S().
@@ -531,7 +540,7 @@ func TestUnifiedHitTest_TransformedAndClippedDOMTargets(t *testing.T) {
 
 		// Parent is only 60x60 OverflowVisible; transformed child renders at X=[120,160), Y=[20,50).
 		parent := element.View(btn).Style(style.S().Width(style.Px(60)).Height(style.Px(60)))
-		env.Mount(parent)
+		env.Window.Body().AppendChild(parent)
 		env.Flush()
 
 		// Untransformed origin (10, 10) must NOT click the button.
@@ -553,7 +562,7 @@ func TestUnifiedHitTest_TransformedAndClippedDOMTargets(t *testing.T) {
 
 	t.Run("overflow clipped child ignores clicks outside clip rect", func(t *testing.T) {
 		env := gfxtest.New(t, 200, 200)
-		eng := env.Engine
+		eng := env.Window
 
 		clicks := 0
 		btn := element.View().Style(style.S().Width(style.Px(100)).Height(style.Px(100)))
@@ -565,7 +574,7 @@ func TestUnifiedHitTest_TransformedAndClippedDOMTargets(t *testing.T) {
 			Padding(10).
 			OverflowX(style.OverflowHidden).
 			OverflowY(style.OverflowHidden))
-		env.Mount(clipBox)
+		env.Window.Body().AppendChild(clipBox)
 		env.Flush()
 
 		// Child content is clipped to [10, 50) x [10, 50). Click in right padding at (55, 25) must miss btn.

@@ -146,7 +146,7 @@ func TestFrameRecovery(t *testing.T) {
 			if n == 3 {
 				want = backend.ErrFrameNotShown
 			}
-			if err := w.EndFrame(); !errors.Is(err, want) {
+			if _, err := w.EndFrame(); !errors.Is(err, want) {
 				t.Fatalf("error = %v, want %v", err, want)
 			}
 			p := <-w.pendingPresent
@@ -216,7 +216,7 @@ func TestTokenRevocation(t *testing.T) {
 			w.Tick()
 			w.Tick()
 			if tc.phase == stateRecording {
-				if err := w.EndFrame(); err != nil {
+				if _, err := w.EndFrame(); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -237,7 +237,7 @@ func TestTokenRevocation(t *testing.T) {
 				}
 				w.active.DrawImage(backend.Image{Bounds: gputest.Rect(0, 0, 8, 8), Texture: id})
 			}
-			if err := w.EndFrame(); err != nil {
+			if _, err := w.EndFrame(); err != nil {
 				t.Fatal(err)
 			}
 			w.wait(t)
@@ -260,14 +260,15 @@ func TestTokenRevocation(t *testing.T) {
 
 func TestFirstFrame(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		action Change
-		want   state
+		name    string
+		action  Change
+		want    state
+		outcome backend.FrameOutcome
 	}{
-		{"early show", Show, stateReady},
-		{"cancel show", Hide, stateHidden},
-		{"new role", Role, stateTokenOut},
-		{"close", Close, stateChanging},
+		{"early show", Show, stateReady, backend.FrameKept},
+		{"cancel show", Hide, stateHidden, backend.FrameKept},
+		{"new role", Role, stateTokenOut, backend.FrameDiscarded},
+		{"close", Close, stateChanging, backend.FrameDiscarded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := new(gputest.Recorder)
@@ -286,8 +287,12 @@ func TestFirstFrame(t *testing.T) {
 			if tc.action != Show {
 				w.Request(tc.action, testChange{w.Swapchain, tc.action})
 			}
-			if err := w.EndFrame(); err != nil {
+			outcome, err := w.EndFrame()
+			if err != nil {
 				t.Fatal(err)
+			}
+			if outcome != tc.outcome {
+				t.Errorf("outcome = %v, want %v", outcome, tc.outcome)
 			}
 			w.settle(t)
 			if w.state != tc.want {

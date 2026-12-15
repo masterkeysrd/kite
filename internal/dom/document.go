@@ -1,6 +1,7 @@
 package dom
 
 import (
+	"context"
 	"iter"
 	"slices"
 	"unicode/utf8"
@@ -8,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/internal/collections"
 )
 
@@ -45,6 +47,7 @@ func DispatcherFor(doc dom.Document) *event.Dispatcher {
 // Document is the concrete, exported implementation of Document.
 type Document struct {
 	BaseNode
+	body dom.Element
 	byID map[string]dom.Element
 
 	overlays  []OverlayRecord
@@ -96,9 +99,13 @@ type TextNodeRecord struct {
 // Compile-time assertion.
 var _ dom.Document = (*Document)(nil)
 
-// NewDocument creates and returns a new, empty Document.
-// The document itself is always connected.
+// NewDocument creates a connected document with an empty body.
 func NewDocument() *Document {
+	return NewDocumentWithBody(nil)
+}
+
+// NewDocumentWithBody adopts a detached port element as the document's body.
+func NewDocumentWithBody(body dom.Element) *Document {
 	d := &Document{
 		byID: make(map[string]dom.Element),
 
@@ -111,6 +118,7 @@ func NewDocument() *Document {
 	d.name = "#document"
 	d.needsSync = true
 	d.selection = newSelection(d)
+	SetBody(d, body)
 
 	d.AddEventListener(event.EventMouseDown, d.handleMouseDown)
 	d.AddEventListener(event.EventMouseMove, d.handleMouseMove)
@@ -138,13 +146,20 @@ func (d *Document) GetElementByID(id string) dom.Element {
 	return d.byID[id]
 }
 
-func (d *Document) Body() dom.Element {
-	for child := range d.ChildNodes() {
-		if el, ok := child.(dom.Element); ok {
-			return el
-		}
+// Body returns the document's body, independently of overlay and sibling order.
+func (d *Document) Body() dom.Element { return d.body }
+
+// SetBody installs the root supplied by a port during document creation or terminal mount.
+func SetBody(doc dom.Document, body dom.Element) {
+	d := doc.(*Document)
+	if d.body != nil && d.body.Parent() == d {
+		d.RemoveChild(d.body)
 	}
-	return nil
+	if body == nil {
+		body = d.CreateElement("body", nil)
+	}
+	d.body = body
+	d.InsertBefore(body, d.FirstChild())
 }
 
 func (d *Document) ShowOverlay(el dom.Element, zIndex int) {
@@ -315,11 +330,17 @@ func (d *Document) Selection() dom.Selection {
 	return d.selection
 }
 
-func (d *Document) clipboard() clipboard.Clipboard {
-	if host, ok := dom.HostAs[interface{ Clipboard() clipboard.Clipboard }](d); ok {
-		return host.Clipboard()
+func (d *Document) clipboard() (context.Context, clipboard.Clipboard) {
+	ctx := context.Background()
+	if host, ok := dom.HostAs[interface {
+		// Clipboard returns the document loop's clipboard provider.
+		Clipboard() clipboard.Clipboard
+		// Scheduler returns the loop for clipboard notifications.
+		Scheduler() scheduler.Scheduler
+	}](d); ok {
+		return scheduler.WithTask(ctx, host.Scheduler()), host.Clipboard()
 	}
-	return nil
+	return ctx, nil
 }
 func (d *Document) Host() any        { return d.host }
 func (d *Document) SetHost(host any) { d.host = host }
@@ -986,9 +1007,9 @@ func (d *Document) handleCopy(ev event.Event) {
 	}
 
 	// Synchronize to the system clipboard if a provider is available.
-	if cb := d.clipboard(); cb != nil {
+	if ctx, cb := d.clipboard(); cb != nil {
 		if text := ce.Text(); text != "" {
-			cb.WriteText(text)
+			cb.WriteText(ctx, text)
 		}
 	}
 }
@@ -1008,8 +1029,8 @@ func (d *Document) handlePaste(ev event.Event) {
 		return
 	}
 
-	if cb := d.clipboard(); cb != nil {
-		cb.ReadText().Then(func(text string) {
+	if ctx, cb := d.clipboard(); cb != nil {
+		cb.ReadText(ctx).Then(func(text string) {
 			if text != "" {
 				// Re-dispatch a new paste event with the retrieved text.
 				// This ensures that listeners get the data they were expecting.

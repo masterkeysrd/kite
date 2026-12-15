@@ -58,9 +58,18 @@ func eventually(t *testing.T, cond func() bool, what string) {
 	}
 }
 
-func waitCapsKnown(t *testing.T, eng *gfx.Engine) {
+func testWindow(a *gfx.App, cfg gfx.WindowConfig) *gfx.WindowHandle {
+	w := a.CreateWindow(cfg)
+	a.OnStart(func(ctx context.Context) error {
+		_, err := w.Open().Await(ctx)
+		return err
+	})
+	return w
+}
+
+func waitCapsKnown(t *testing.T, win gfx.Window) {
 	t.Helper()
-	eventually(t, func() bool { return eng.Caps() != 0 }, "the surface to report its capabilities")
+	eventually(t, func() bool { return win.Capabilities() != 0 }, "known capabilities")
 }
 
 // liveFixture runs an app with one window and one panel on a fake platform
@@ -69,7 +78,7 @@ func liveFixture(t *testing.T) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
 	t.Helper()
 	fp := gfxtest.NewFakePlatform()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	win := app.AddWindow(gfx.WindowConfig{})
+	win := testWindow(app, gfx.WindowConfig{})
 	panel := app.AddPanel(gfx.PanelConfig{})
 	stop := runApp(t, app)
 	t.Cleanup(func() {
@@ -84,7 +93,7 @@ func liveFixture(t *testing.T) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("app did not reach its event loop")
 	}
-	waitCapsKnown(t, win.Engine())
-	waitCapsKnown(t, panel.Engine())
+	waitCapsKnown(t, win)
+	waitCapsKnown(t, panel)
 	return app, win, panel
 }

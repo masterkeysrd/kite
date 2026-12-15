@@ -79,14 +79,12 @@ func TestWindowEventsFrameSnapshot(t *testing.T) {
 		frame   backend.RawWindowStateEvent
 		changed Changed
 	}{
-		{"minimized", backend.RawWindowStateEvent{State: backend.DisplayStateMinimized},
-			ChangedMinimized | ChangedVisible | ChangedFullscreen},
-		{"maximized", backend.RawWindowStateEvent{State: backend.DisplayStateMaximized},
-			ChangedMinimized | ChangedMaximized | ChangedFullscreen},
-		{"fullscreen", backend.RawWindowStateEvent{State: backend.DisplayStateFullscreen},
-			ChangedMinimized | ChangedFullscreen},
-		{"normal", backend.RawWindowStateEvent{State: backend.DisplayStateNormal},
-			ChangedMinimized | ChangedFullscreen},
+		{"minimized", backend.RawWindowStateEvent{State: DisplayStateMinimized},
+			ChangedDisplay | ChangedVisible},
+		{"maximized", backend.RawWindowStateEvent{State: DisplayStateMaximized}, ChangedDisplay},
+		{"fullscreen", backend.RawWindowStateEvent{State: DisplayStateFullscreen}, ChangedDisplay},
+		{"normal", backend.RawWindowStateEvent{State: DisplayStateNormal}, ChangedDisplay},
+		{"unknown", backend.RawWindowStateEvent{State: DisplayStateUnknown}, ChangedDisplay},
 		{"moved", backend.RawWindowStateEvent{
 			Position: Point{X: 50, Y: 7}, PositionKnown: true,
 		}, ChangedPosition},
@@ -99,6 +97,9 @@ func TestWindowEventsFrameSnapshot(t *testing.T) {
 				t.Fatal("missing surface")
 			}
 			d := windowEvents{eng: eng, s: s}
+			if tc.name == "unknown" {
+				d.handle(&backend.RawWindowStateEvent{State: DisplayStateNormal})
+			}
 			var count int
 			eng.Document().AddEventListener(EventWindowStateChange, func(ev event.Event) {
 				count++
@@ -111,12 +112,8 @@ func TestWindowEventsFrameSnapshot(t *testing.T) {
 			d.handle(&tc.frame)
 			got := s.State()
 			state := tc.frame.State
-			known := state != backend.DisplayStateUnknown
 			minimized := state == backend.DisplayStateMinimized
-			if count != 1 || got.Visible == minimized || got.Minimized != minimized ||
-				got.Maximized != (state == backend.DisplayStateMaximized) ||
-				got.Fullscreen != (state == backend.DisplayStateFullscreen) ||
-				got.MinimizedKnown != known || got.FullscreenKnown != known ||
+			if count != 1 || got.Visible == minimized || got.Display != state ||
 				got.Position != tc.frame.Position || got.PositionKnown != tc.frame.PositionKnown {
 				t.Errorf("got %d changes, state %+v, want one for %+v", count, got, tc.frame)
 			}
@@ -387,7 +384,9 @@ func TestAppQuitsItself(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			app.AddWindow(tc.cfg)
+			loaded := make(chan struct{})
+			w := app.TestWindow(tc.cfg)
+			w.Post(func() { close(loaded) })
 			if tc.tray {
 				app.AddTray(TrayConfig{Title: "T"})
 			}
@@ -395,7 +394,7 @@ func TestAppQuitsItself(t *testing.T) {
 			defer cancel()
 			done := make(chan error, 1)
 			go func() { done <- app.Run(ctx) }()
-			<-fake.started
+			<-loaded
 			tc.event(fake)
 			wait := 300 * time.Millisecond
 			if tc.wantQuit {

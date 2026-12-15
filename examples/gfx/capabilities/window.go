@@ -148,6 +148,8 @@ var WindowFrameCard = kitex.FC("WindowFrameCard", func(p WindowCardProps) kitex.
 		position = fmt.Sprintf("%.0f, %.0f", st.Position.X, st.Position.Y)
 	}
 
+	fullscreen := st.Display == gfx.DisplayStateFullscreen
+	minimized := st.Display == gfx.DisplayStateMinimized
 	return Card.Props(CardProps{ID: "card-window-frame", Title: "Size & position"},
 		ChipRow.Props(ChipRowProps{
 			Label: "Size:",
@@ -155,7 +157,7 @@ var WindowFrameCard = kitex.FC("WindowFrameCard", func(p WindowCardProps) kitex.
 		}),
 		ChipRow.Props(ChipRowProps{
 			Label: "Fullscreen:",
-			Chips: chipsOf(onOffChoices("fullscreen"), st.Fullscreen, setFullscreen),
+			Chips: chipsOf(onOffChoices("fullscreen"), fullscreen, setFullscreen),
 		}),
 		ChipRow.Props(ChipRowProps{
 			Label: "Always on top:",
@@ -172,7 +174,7 @@ var WindowFrameCard = kitex.FC("WindowFrameCard", func(p WindowCardProps) kitex.
 		Readout.Props(ReadoutProps{
 			ID: "window-frame-readout",
 			Text: fmt.Sprintf("Size %.0fx%.0f • Position %s • Min=%v Full=%v",
-				st.Size.Width, st.Size.Height, position, st.Minimized, st.Fullscreen),
+				st.Size.Width, st.Size.Height, position, minimized, fullscreen),
 		}),
 	)
 })
@@ -236,7 +238,8 @@ var TitleBarCard = kitex.FC("TitleBarCard", func(p WindowCardProps) kitex.Node {
 		Readout.Props(ReadoutProps{
 			ID: "titlebar-debug",
 			Text: fmt.Sprintf("Max=%v Left=%v Inset=%.0f",
-				winState.Maximized, winState.ControlsSide == gfx.ControlsLeft,
+				winState.Display == gfx.DisplayStateMaximized,
+				winState.ControlsSide == gfx.ControlsLeft,
 				winState.SafeInset.Top),
 		}),
 	)
@@ -406,7 +409,7 @@ var SampleWindowCard = kitex.FC("SampleWindowCard", func(p SampleWindowCardProps
 	status := fmt.Sprintf(
 		"Maximized: %v   •   ControlsOnLeft: %v   •   "+
 			"SafeInset: %.0f/%.0f/%.0f/%.0f   •   CustomTitleBar: %v",
-		winState.Maximized, winState.ControlsSide == gfx.ControlsLeft,
+		winState.Display == gfx.DisplayStateMaximized, winState.ControlsSide == gfx.ControlsLeft,
 		inset.Top, inset.Right, inset.Bottom, inset.Left,
 		winState.TitleBar.Area != gfx.TitleBarAreaNative)
 

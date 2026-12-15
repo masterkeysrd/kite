@@ -53,7 +53,7 @@ func TestGreeter(t *testing.T) {
 | Method | Use it to |
 | --- | --- |
 | `env.Render(node)` | Mount a Kitex node, or re-render it with new props |
-| `env.Mount(element)` | Mount an imperative `gfx/element` tree instead |
+| `env.Window.Body().AppendChild(element)` | Append an imperative tree, then call `env.Flush()` |
 | `env.Flush()` | Process pending work after a change you made outside the helpers |
 | `env.Resize(w, h, scale)` | Change the viewport and scale factor |
 
@@ -146,7 +146,7 @@ The headless environment simulates the host-side window state that custom titleb
 
 | Method | Use it to |
 | --- | --- |
-| `env.Maximized()` / `env.SetMaximized(v)` | Inspect or flip the simulated maximize state (driving `WindowState.Maximized`) |
+| `env.Maximized()` / `env.SetMaximized(v)` | Inspect or flip the simulated maximize state (driving `WindowState.Display`) |
 | `env.Minimized()` | Check whether a caption button or control requested minimize |
 | `env.ControlsOnLeft()` / `env.SafeInset()` | Inspect the simulated caption-button placement and content-area insets |
 | `env.TitleBar()` / `env.SetTitleBar(cfg)` | Inspect or set the resolved titlebar (area and controls presentation) a backend would report; mounted `gfx.TitleBar` slots follow it |
@@ -167,8 +167,14 @@ The headless environment simulates the host-side window state that custom titleb
 fp := gfxtest.NewFakePlatform()
 mem := tray.NewMemoryTray()
 fp.BindTray(mem) // the next tray the app opens
+
 app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-app.AddWindow(gfx.WindowConfig{Title: "Main"})
+handle := app.CreateWindow(gfx.WindowConfig{Title: "Main"})
+
+app.OnStart(func(ctx context.Context) error {
+    _, err := handle.Open().Await(ctx)
+    return err
+})
 app.AddTray(gfx.TrayConfig{Title: "Mini"})
 
 go app.Run(ctx)
@@ -189,11 +195,13 @@ win := <-fp.Opened() // *gfxtest.FakeWindow
 
 To exercise one run, build the app on a real backend (`skyglow.New`), or use the helpers above with `app.Run`. An app run through `FakePlatform` never opens a real window or GPU.
 
-`FakePlatform` runs each window's host loop on a goroutine of its own, like a real backend, so handle setters (`SetTitle`, `SetOpacity`, `Show`, ...) are applied on other goroutines than the test. A test that drives the document directly posts to the window's frame loop with `win.Engine().PostMacro` instead of touching it from the test goroutine. Wait for the outcome with a polling helper instead of reading `State()` right after the call:
+`FakePlatform` runs each window's host loop on a goroutine of its own, like a real backend, so handle setters (`SetTitle`, `SetOpacity`, `Show`, ...) are applied on other goroutines than the test. A test that drives the document directly posts to the window's frame loop with `win.Post` instead of touching it from the test goroutine. Wait for the outcome with a polling helper instead of reading `State()` right after the call:
 
 ```go
 win.SetTitle("After")
-eventually(t, func() bool { return win.State().Title == "After" }, "the new title")
+eventually(t, func() bool {
+    return win.State().Title == "After"
+}, "the new title")
 ```
 
 Setters on handles that are not running (before `app.Run`, or the bare handle that `gfx.WindowOf` returns for a headless `gfxtest.Environment`) apply immediately.

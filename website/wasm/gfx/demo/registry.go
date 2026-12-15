@@ -96,11 +96,13 @@ func List() []string {
 	return defaultRegistry.list()
 }
 
-// Mount mounts spec onto eng using either spec.Element or gfx.CreateRoot.
-func Mount(spec Spec, eng *gfx.Engine) {
+// Mount renders spec into the supplied window's body.
+func Mount(spec Spec, win gfx.Window) {
 	if spec.Element != nil {
-		eng.Mount(spec.Element())
+		win.Body().AppendChild(spec.Element())
 		return
 	}
-	gfx.CreateRoot(eng).Render(spec.Node())
+
+	root := gfx.CreateRoot(win.Body())
+	root.Render(spec.Node())
 }

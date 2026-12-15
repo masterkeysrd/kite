@@ -104,7 +104,7 @@ func (w *wrappedWindow) frame(t *testing.T, width, height, scale float32) {
 	if !w.begin(t, width, height, scale) {
 		return
 	}
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatalf("EndFrame: %v", err)
 	}
 	w.wait(t)
@@ -212,7 +212,7 @@ func TestSwapchainFrameLifecycle(t *testing.T) {
 		t.Error("BeginFrame while a frame is open must return nil")
 	}
 	first.(*backend.DisplayList).SetViewport(geom.Size{Width: 100, Height: 50}, 2)
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
 	w.wait(t)
@@ -256,7 +256,7 @@ func TestSwapchainFrameSizeComesFromTheHost(t *testing.T) {
 				t.Errorf("viewport before the host set it = %v, want unset", size)
 			}
 			surf.SetViewport(geom.Size{Width: tc.host[0], Height: tc.host[1]}, tc.host[2])
-			if err := w.EndFrame(); err != nil {
+			if _, err := w.EndFrame(); err != nil {
 				t.Fatal(err)
 			}
 			w.wait(t)
@@ -298,7 +298,7 @@ func TestSwapchainOneTokenPerPresentedFrameAndTick(t *testing.T) {
 				if !w.begin(t, 10, 10, 1) {
 					return
 				}
-				if err := w.EndFrame(); err != nil {
+				if _, err := w.EndFrame(); err != nil {
 					t.Fatal(err)
 				}
 				done = append(done, w.wait(t))
@@ -315,7 +315,7 @@ func TestSwapchainOneTokenPerPresentedFrameAndTick(t *testing.T) {
 
 func TestSwapchainEndFrameWithoutBeginFrame(t *testing.T) {
 	w := newWrapped(newTestRenderer(new(gputest.Recorder)), &sizedWindow{})
-	if err := w.EndFrame(); err == nil {
+	if _, err := w.EndFrame(); err == nil {
 		t.Error("EndFrame without BeginFrame = nil, want an error")
 	}
 }
@@ -325,7 +325,7 @@ func TestSwapchainRejectsRecordingDuringDrawing(t *testing.T) {
 	w := newWrapped(newGateRenderer(s), &sizedWindow{})
 
 	w.begin(t, 10, 10, 1)
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
 	<-s.entered
@@ -384,7 +384,7 @@ func TestPresentationOnAnotherGoroutine(t *testing.T) {
 			var hooks atomic.Int32
 			w.OnPresented(func() { hooks.Add(1) })
 			w.begin(t, 10, 10, 1)
-			if err := w.EndFrame(); err != nil {
+			if _, err := w.EndFrame(); err != nil {
 				t.Fatal(err)
 			}
 			p := <-w.pendingPresent
@@ -412,24 +412,24 @@ func TestSwapchainReportsRendererErrorsOnce(t *testing.T) {
 	w := newWrapped(newGateRenderer(s), &sizedWindow{})
 
 	w.begin(t, 10, 10, 1)
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatalf("EndFrame of the failing frame = %v, want nil", err)
 	}
 	w.wait(t)
 
 	w.begin(t, 10, 10, 1)
-	if err := w.EndFrame(); !errors.Is(err, boom) {
+	if _, err := w.EndFrame(); !errors.Is(err, boom) {
 		t.Fatalf("EndFrame after the failure = %v, want %v", err, boom)
 	}
 	w.wait(t)
 	s.err = nil
 	w.begin(t, 10, 10, 1)
-	if err := w.EndFrame(); !errors.Is(err, boom) {
+	if _, err := w.EndFrame(); !errors.Is(err, boom) {
 		t.Fatalf("the second failing frame = %v, want %v", err, boom)
 	}
 	w.wait(t)
 	w.begin(t, 10, 10, 1)
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatalf("EndFrame after the error was reported = %v, want nil", err)
 	}
 	w.wait(t)
@@ -442,7 +442,7 @@ func TestQueuedPresentationDefersTeardownToRenderer(t *testing.T) {
 		w := newWrapped(r, &sizedWindow{})
 		w.pendingPresent = make(chan queuedFrame, 1)
 		w.begin(t, 8, 8, 1)
-		if err := w.EndFrame(); err != nil {
+		if _, err := w.EndFrame(); err != nil {
 			t.Fatal(err)
 		}
 		p := <-w.pendingPresent
@@ -480,7 +480,7 @@ func TestSwapchainReleaseDefersTeardownUntilPresented(t *testing.T) {
 	w := newWrapped(newGateRenderer(s), &sizedWindow{})
 
 	w.begin(t, 10, 10, 1)
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
 	<-s.entered
@@ -508,7 +508,7 @@ func TestSwapchainReleaseDefersTeardownUntilPresented(t *testing.T) {
 	if w.BeginFrame() != nil {
 		t.Error("BeginFrame after Release must return nil")
 	}
-	if err := w.EndFrame(); err == nil {
+	if _, err := w.EndFrame(); err == nil {
 		t.Error("EndFrame after Release = nil, want an error")
 	}
 }
@@ -543,7 +543,7 @@ func TestSwapchainPresentedRunsAfterRenderBeforeDone(t *testing.T) {
 			var called atomic.Bool
 			w.OnPresented(func() { called.Store(true) })
 			w.begin(t, 10, 10, 1)
-			if err := w.EndFrame(); err != nil {
+			if _, err := w.EndFrame(); err != nil {
 				t.Fatal(err)
 			}
 			w.wait(t)
@@ -563,7 +563,7 @@ func TestRendererQueuesUploadsUntilFirstSwapchain(t *testing.T) {
 	id := backend.GlyphTextureID(1, 2, 3)
 	w.active.DefineTexture(id, backend.TextureData{Width: 1, Height: 1, Pixels: pixels})
 	pixels[0] = 9
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
 	w.settle(t)
@@ -586,7 +586,7 @@ func TestRendererUploadWaitsForTheFrameInFlight(t *testing.T) {
 	w := newWrapped(r, &sizedWindow{})
 
 	w.begin(t, 10, 10, 1)
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
 	<-s.entered
@@ -599,7 +599,7 @@ func TestRendererUploadWaitsForTheFrameInFlight(t *testing.T) {
 	other.active.DefineTexture(backend.ImageTextureID(1), backend.TextureData{
 		Width: 1, Height: 1, Pixels: []byte{1},
 	})
-	if err := other.EndFrame(); err != nil {
+	if _, err := other.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(gputest.DeviceWrites(rec)); got != 0 {
@@ -717,7 +717,7 @@ func TestRetainedDefinitionsByDevice(t *testing.T) {
 					Bounds: gputest.Rect(0, 0, 4, 4), Texture: id,
 					Tint: backend.RGBA8(255, 255, 255, 255),
 				})
-				if err := w.EndFrame(); err != nil {
+				if _, err := w.EndFrame(); err != nil {
 					t.Fatal(err)
 				}
 				w.settle(t)
@@ -765,7 +765,7 @@ func TestRendererAppliesQueueInOrderAcrossWindows(t *testing.T) {
 	wb.active.DefineTexture(backend.ImageTextureID(1), backend.TextureData{
 		Width: 1, Height: 1, Pixels: []byte{1},
 	})
-	if err := wb.EndFrame(); err != nil {
+	if _, err := wb.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
 	wb.wait(t)
@@ -798,7 +798,7 @@ func TestRendererSharesTheDriverAcrossWindowsUnderRace(t *testing.T) {
 					return
 				}
 				surf.(*backend.DisplayList).SetViewport(geom.Size{Width: 8, Height: 8}, 1)
-				if err := w.EndFrame(); err != nil {
+				if _, err := w.EndFrame(); err != nil {
 					t.Error(err)
 					return
 				}
@@ -828,7 +828,7 @@ func (w *wrappedWindow) end(t *testing.T) {
 	if !w.begin(t, 8, 8, 1) {
 		return
 	}
-	if err := w.EndFrame(); err != nil {
+	if _, err := w.EndFrame(); err != nil {
 		t.Fatalf("EndFrame: %v", err)
 	}
 }

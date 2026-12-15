@@ -6,8 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/promise"
-
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -86,17 +85,25 @@ func (h *MemoryHost) Schedule(fn func()) {
 func (h *MemoryHost) Flush() {
 	for {
 		h.mu.Lock()
+		if len(h.tasks) == 0 {
+			h.mu.Unlock()
+			return
+		}
 		batch := h.tasks
 		h.tasks = nil
 		h.mu.Unlock()
 
-		if len(batch) == 0 {
-			return
-		}
-
 		for _, task := range batch {
 			task()
 		}
+		clear(batch)
+		h.mu.Lock()
+		if len(h.tasks) == 0 {
+			h.tasks = batch[:0]
+			h.mu.Unlock()
+			return
+		}
+		h.mu.Unlock()
 	}
 }
 
@@ -133,23 +140,48 @@ type immediateHost struct{ MemoryHost }
 
 var _ kitex.Host = (*immediateHost)(nil)
 
-func (*immediateHost) Schedule(task func()) { task() }
-func NewImmediateRoot() *kitex.Root         { return kitex.CreateRoot(new(immediateHost), new(MemoryNode)) }
+func (*immediateHost) Schedule(task func())           { task() }
+func (*immediateHost) Scheduler() scheduler.Scheduler { return nil }
 
+func NewImmediateRoot() *kitex.Root {
+	return kitex.CreateRoot(new(immediateHost), new(MemoryNode))
+}
+
+// Scheduler runs background jobs and queues callbacks for manual flushing.
 type Scheduler struct{ MemoryHost }
 
-var _ promise.Scheduler = (*Scheduler)(nil)
+var _ scheduler.Scheduler = (*Scheduler)(nil)
 
-func (*Scheduler) RunBackground(task func(context.Context)) { go task(context.Background()) }
-func (s *Scheduler) Spawn(task func(context.Context))       { s.RunBackground(task) }
-func (*Scheduler) QueueMicrotask(task func())               { task() }
-func (s *Scheduler) QueueMacrotask(task func())             { s.Schedule(task) }
-
-func InstallScheduler(t testing.TB) *Scheduler {
-	t.Helper()
-	previous := kitex.CurrentScheduler()
-	scheduler := new(Scheduler)
-	kitex.SetScheduler(scheduler)
-	t.Cleanup(func() { kitex.SetScheduler(previous) })
-	return scheduler
+// RunBackground submits work to the harness.
+func (*Scheduler) RunBackground(task func(context.Context)) bool {
+	go task(context.Background())
+	return true
 }
+
+// Spawn starts a harness worker.
+func (s *Scheduler) Spawn(task func(context.Context)) bool { return s.RunBackground(task) }
+
+// QueueMicrotask queues a callback for Flush.
+func (s *Scheduler) QueueMicrotask(task func()) { s.Schedule(task) }
+
+// QueueMacrotask queues a task for Flush.
+func (s *Scheduler) QueueMacrotask(task func()) { s.Schedule(task) }
+
+// Scheduler returns a queue tied to the memory host.
+func (h *MemoryHost) Scheduler() scheduler.Scheduler { return (*memoryLoop)(h) }
+
+type memoryLoop MemoryHost
+
+var _ scheduler.Scheduler = (*memoryLoop)(nil)
+
+func (s *memoryLoop) QueueMacrotask(fn func()) { (*MemoryHost)(s).Schedule(fn) }
+func (s *memoryLoop) QueueMicrotask(fn func()) { (*MemoryHost)(s).Schedule(fn) }
+func (*memoryLoop) IsStopped() bool            { return false }
+func (*memoryLoop) Spawn(fn func(context.Context)) bool {
+	go fn(context.Background())
+	return true
+}
+func (s *memoryLoop) RunBackground(fn func(context.Context)) bool { return s.Spawn(fn) }
+
+// IsStopped reports whether the harness rejects jobs.
+func (*Scheduler) IsStopped() bool { return false }

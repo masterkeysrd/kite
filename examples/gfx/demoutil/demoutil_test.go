@@ -58,7 +58,7 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 		t.Fatalf("light card background = %v, want %v", cLight.Background, demoutil.SurfaceBg)
 	}
 
-	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
 	cDark, _ := style.ComputedFor(card)
 	if cDark.Background != demoutil.DarkSurfaceBg {

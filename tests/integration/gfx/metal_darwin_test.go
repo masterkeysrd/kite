@@ -34,13 +34,13 @@ func TestMetalGfxCard(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	eng := offscreen.New(offscreen.Config{
+	win := offscreen.New(offscreen.Config{
 		Width:       180,
 		Height:      120,
 		ScaleFactor: 2,
 		Frames:      gputest.NewFrames(driver, surface),
 	})
-	t.Cleanup(eng.Close)
+	t.Cleanup(win.Close)
 	card := style.S().
 		Width(style.Px(174)).
 		Height(style.Px(114)).
@@ -79,11 +79,11 @@ func TestMetalGfxCard(t *testing.T) {
 			gfx.Image(gfx.ImageProps{Source: badge}),
 		)
 	})
-	gfx.CreateRoot(eng).Render(app())
+	gfx.CreateRoot(win.Document().Body()).Render(app())
 	readFrame := func() *image.RGBA {
 		t.Helper()
-		eng.Flush()
-		if err := eng.Err(); err != nil {
+		win.Flush()
+		if err := win.Err(); err != nil {
 			t.Fatal(err)
 		}
 		pixels := image.NewRGBA(image.Rect(0, 0, 360, 240))
@@ -96,7 +96,7 @@ func TestMetalGfxCard(t *testing.T) {
 	if c := before.RGBAAt(320, 200); c != (color.RGBA{220, 230, 240, 255}) {
 		t.Fatalf("card background = %v", c)
 	}
-	btn := eng.Document().GetElementByID("button")
+	btn := win.Document().GetElementByID("button")
 	if btn == nil {
 		t.Fatal("button not mounted")
 	}
@@ -127,8 +127,8 @@ func TestMetalGfxCard(t *testing.T) {
 		t.Fatalf("button interior %v: %d fill pixels, %d glyph pixels", interior, fill, ink)
 	}
 	x, y := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-	eng.SendMouse(x, y, event.ButtonLeft, false, false)
-	eng.SendMouse(x, y, event.ButtonLeft, true, false)
+	win.SendMouse(x, y, event.ButtonLeft, false, false)
+	win.SendMouse(x, y, event.ButtonLeft, true, false)
 	if n := countPixels(readFrame(), color.RGBA{170, 50, 20, 255}); n < 100 {
 		t.Fatalf("clicked button: %d updated fill pixels", n)
 	}
@@ -213,13 +213,13 @@ func TestMetalGfxBackdropAndBlend(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	eng := offscreen.New(offscreen.Config{
+	win := offscreen.New(offscreen.Config{
 		Width:       240,
 		Height:      120,
 		ScaleFactor: 1,
 		Frames:      gputest.NewFrames(driver, surface),
 	})
-	t.Cleanup(eng.Close)
+	t.Cleanup(win.Close)
 
 	bg := color.NRGBA{R: 60, G: 120, B: 200, A: 255}
 	blendFG := color.NRGBA{R: 220, G: 80, B: 100, A: 255}
@@ -252,9 +252,9 @@ func TestMetalGfxBackdropAndBlend(t *testing.T) {
 		)
 	})
 
-	gfx.CreateRoot(eng).Render(app())
-	eng.Flush()
-	if err := eng.Err(); err != nil {
+	gfx.CreateRoot(win.Document().Body()).Render(app())
+	win.Flush()
+	if err := win.Err(); err != nil {
 		t.Fatal(err)
 	}
 	pixels := image.NewNRGBA(image.Rect(0, 0, 240, 120))

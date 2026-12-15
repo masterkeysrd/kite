@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
@@ -115,12 +116,15 @@ func (w *mockPlatformWindow) BeginFrame() backend.Surface {
 	w.list.Reset()
 	return w.list
 }
-func (w *mockPlatformWindow) EndFrame() error {
-	w.frames.Add(1)
+func (w *mockPlatformWindow) EndFrame() (backend.FrameOutcome, error) {
+	first := w.frames.Add(1) == 1
 	if w.Visible() {
 		w.emit(&backend.RawBeginFrameEvent{})
 	}
-	return nil
+	if first {
+		return backend.FrameKept, nil
+	}
+	return backend.FrameSubmitted, nil
 }
 func (w *mockPlatformWindow) Close() {
 	w.enqueue(func() { w.closed.Store(true) })
@@ -228,11 +232,14 @@ func (w *mockPlatformWindow) SetPinned(pinned bool) {
 
 func (w *mockPlatformWindow) StartDrag()                     {}
 func (w *mockPlatformWindow) StartResize(backend.ResizeEdge) {}
-func (w *mockPlatformWindow) Minimize()                      {}
-func (w *mockPlatformWindow) ToggleMaximize()                {}
-func (w *mockPlatformWindow) Maximized() bool                { return false }
-func (w *mockPlatformWindow) ControlsOnLeft() bool           { return false }
-func (w *mockPlatformWindow) SafeInset() geom.Edges          { return geom.Edges{} }
+func (w *mockPlatformWindow) Minimize(done func(bool))       { w.enqueue(func() { done(false) }) }
+func (w *mockPlatformWindow) Maximize(done func(bool))       { w.enqueue(func() { done(false) }) }
+func (w *mockPlatformWindow) Restore(done func(bool))        { w.enqueue(func() { done(false) }) }
+func (w *mockPlatformWindow) SetFullscreen(_ bool, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *mockPlatformWindow) ControlsOnLeft() bool  { return false }
+func (w *mockPlatformWindow) SafeInset() geom.Edges { return geom.Edges{} }
 
 type mockPlatformApp struct {
 	calls          testutil.FIFO
@@ -317,7 +324,18 @@ func (a *mockPlatformApp) Wake() {
 
 // hostOn makes post run its work on eng's frame loop, which owns the document
 // and the reconciler.
-func (a *mockPlatformApp) hostOn(eng *gfx.Engine) {
+func testHost(w gfx.Window) *host.Window {
+	eng, _ := dom.HostAs[*host.Window](w.Body().OwnerDocument())
+	return eng
+}
+
+func waitWindow(w *gfx.WindowHandle) {
+	ready := make(chan struct{})
+	w.Post(func() { close(ready) })
+	<-ready
+}
+
+func (a *mockPlatformApp) hostOn(eng *host.Window) {
 	a.mu.Lock()
 	a.runner = eng.PostMacro
 	a.mu.Unlock()
@@ -366,7 +384,7 @@ func (a *mockPlatformApp) PollEvents(
 func flushMacros(t *testing.T, win *gfx.WindowHandle) {
 	t.Helper()
 	done := make(chan struct{})
-	win.Engine().PostMacro(func() { close(done) })
+	testHost(win).PostMacro(func() { close(done) })
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
@@ -405,7 +423,7 @@ func onLoop[T any](t *testing.T, pApp *mockPlatformApp, fn func() T) T {
 func hasElement(t *testing.T, pApp *mockPlatformApp, win *gfx.WindowHandle, id string) bool {
 	t.Helper()
 	return onLoop(t, pApp, func() bool {
-		return win.Engine().Document().GetElementByID(id) != nil
+		return testHost(win).Document().GetElementByID(id) != nil
 	})
 }
 
@@ -426,17 +444,19 @@ func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *
 	appMenu := menu.New(
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r", OnClick: onClick}),
 	)
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		Title:    "Coord",
 		Width:    400,
 		Height:   300,
 		AppMenu:  appMenu,
 		TitleBar: gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
 	})
-	pApp.hostOn(win.Engine())
+
+	pApp.hostOn(testHost(win))
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
-	<-pApp.ready
+	waitWindow(win)
+	waitUntil(t, pApp.windows[0].Visible, "OS-hosted window shown after first frame")
 	cleanup := func() {
 		app.Quit()
 		if err := <-done; err != nil {

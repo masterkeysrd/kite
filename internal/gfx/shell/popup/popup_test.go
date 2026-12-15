@@ -47,13 +47,19 @@ func (*fakeWindow) SetTitle(string)                                      {}
 func (*fakeWindow) SetCanvasColor(backend.Color)                         {}
 func (*fakeWindow) PlaceChild(_ backend.ChildPlacement, done func(bool)) { done(false) }
 func (*fakeWindow) BeginFrame() backend.Surface                          { return nil }
-func (*fakeWindow) EndFrame() error                                      { return nil }
-func (*fakeWindow) Show()                                                {}
-func (*fakeWindow) Size() (float32, float32, float32)                    { return 300, 300, 1 }
-func (*fakeWindow) ColorScheme() event.ColorScheme                       { return event.ColorSchemeLight }
-func (*fakeWindow) ShowWindowMenu(_ geom.Point, done func(bool))         { done(false) }
-func (*fakeWindow) SetTransparency(_ float32, done func(bool))           { done(false) }
-func (*fakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool))        { done(false) }
+func (*fakeWindow) EndFrame() (backend.FrameOutcome, error) {
+	return backend.FrameDiscarded, nil
+}
+func (*fakeWindow) Maximize(done func(bool))                      { done(false) }
+func (*fakeWindow) Minimize(done func(bool))                      { done(false) }
+func (*fakeWindow) Restore(done func(bool))                       { done(false) }
+func (*fakeWindow) SetFullscreen(_ bool, done func(bool))         { done(false) }
+func (*fakeWindow) Show()                                         {}
+func (*fakeWindow) Size() (float32, float32, float32)             { return 300, 300, 1 }
+func (*fakeWindow) ColorScheme() event.ColorScheme                { return event.ColorSchemeLight }
+func (*fakeWindow) ShowWindowMenu(_ geom.Point, done func(bool))  { done(false) }
+func (*fakeWindow) SetTransparency(_ float32, done func(bool))    { done(false) }
+func (*fakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) { done(false) }
 func (*fakeWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
 	done(false)
 }

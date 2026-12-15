@@ -287,13 +287,13 @@ func (c *Swapchain) BeginFrame() backend.Surface {
 // EndFrame queues the frame begun by BeginFrame for the GPU goroutine and
 // returns without waiting for it. It returns the error an earlier frame
 // found, once.
-func (c *Swapchain) EndFrame() error {
+func (c *Swapchain) EndFrame() (backend.FrameOutcome, error) {
 	c.mu.Lock()
 	list := c.active
 	c.active = nil
 	if list == nil {
 		c.mu.Unlock()
-		return errors.New("gfx: EndFrame without BeginFrame")
+		return backend.FrameDiscarded, errors.New("gfx: EndFrame without BeginFrame")
 	}
 	err := c.err
 	c.err = nil
@@ -310,12 +310,18 @@ func (c *Swapchain) EndFrame() error {
 		}
 		c.busy[c.slot] = false
 		c.mu.Unlock()
-		return err
+		return backend.FrameDiscarded, err
 	}
 	if !c.first {
 		c.draw(list)
+		if c.state != stateDrawing {
+			err = errors.Join(err, c.err)
+			c.err = nil
+			c.mu.Unlock()
+			return backend.FrameDiscarded, err
+		}
 		c.mu.Unlock()
-		return err
+		return backend.FrameSubmitted, err
 	}
 	c.first = false
 	c.state = stateHidden
@@ -324,7 +330,7 @@ func (c *Swapchain) EndFrame() error {
 		c.busy[c.slot] = false
 		c.kept = nil
 		c.mu.Unlock()
-		return errors.Join(err, errRendererClosed)
+		return backend.FrameDiscarded, errors.Join(err, errRendererClosed)
 	}
 	if pending := c.early; pending != nil {
 		c.early = nil
@@ -333,7 +339,7 @@ func (c *Swapchain) EndFrame() error {
 	} else {
 		c.mu.Unlock()
 	}
-	return err
+	return backend.FrameKept, err
 }
 
 func (c *Swapchain) define(list *backend.DisplayList) {

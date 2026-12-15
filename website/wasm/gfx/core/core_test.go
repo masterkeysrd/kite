@@ -88,7 +88,7 @@ func findElement(env *gfxtest.Environment, match func(dom.Element) bool) dom.Ele
 		}
 		return nil
 	}
-	return visit(env.Engine.Document())
+	return visit(env.Window.Document())
 }
 
 func findByText(t *testing.T, env *gfxtest.Environment, text string) dom.Element {
@@ -146,7 +146,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-events-key", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events-key")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		status := findByText(t, env, "Press Enter or Esc")
@@ -162,7 +162,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-events-focus", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events-focus")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		status := findByText(t, env, "Drawer closed")
@@ -178,7 +178,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-events", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		trace := findByText(t, env, "Click Trace click to watch each phase.")
@@ -198,7 +198,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-layout-flex", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-flex")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		status := findByText(t, env, "All changes saved")
@@ -224,7 +224,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-layout-list", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-list")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		findByTag(t, env, "ul")
@@ -240,7 +240,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-layout-scroll", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-scroll")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		pane := findByText(t, env, "Queued").ParentElement()

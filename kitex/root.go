@@ -7,32 +7,47 @@ import (
 
 // Root manages a Kitex tree in a single DOM container. It must not be copied.
 type Root struct {
-	closeWithTerminal      bool
+	// Host binding and lifetime.
+	host              Host
+	container         HostNode
+	closeWithTerminal bool
+
+	// Effects queued by commits on the host loop.
 	effectsMu              sync.Mutex
 	effectsScheduled       bool
 	effects, layoutEffects []*effectHookState
-	host                   Host
-	container              HostNode
-	tree                   Node
+
+	// Committed tree, protected by renderMutex.
+	tree     Node
+	firstRef [1]HostNode
 
 	// flushMu is separate from renderMutex so callbacks on worker goroutines
 	// can queue dirty components while the current batch is rendering.
 	flushMu       sync.Mutex
+	flushTask     func()
 	flushingDepth int
 	scheduled     bool
+	pending       bool
+	next          Node
 	dirty         []dirtyWork
 	buffer        []dirtyWork
 	unmounted     atomic.Bool
 }
 
-// Render reconciles node into the container. A nil node clears the tree without
-// closing the root. Render does nothing on a nil or unmounted root.
+// Render schedules reconciliation from any goroutine. The host builds the tree
+// on its loop using the latest node supplied before the flush. A nil node clears
+// the tree without closing the root. Nil and unmounted roots ignore renders.
 func (r *Root) Render(node Node) {
-	if r == nil || r.unmounted.Load() {
+	if r == nil || r.host == nil || r.container == nil {
 		return
 	}
-
-	r.renderTree(node)
+	r.flushMu.Lock()
+	if r.unmounted.Load() {
+		r.flushMu.Unlock()
+		return
+	}
+	r.next, r.pending = node, true
+	r.scheduleAndUnlock()
 }
 
 // Unmount permanently closes the root and synchronously cleans up its tree
@@ -41,7 +56,9 @@ func (r *Root) Unmount() {
 	if r == nil || r.unmounted.Swap(true) {
 		return
 	}
-
+	r.flushMu.Lock()
+	r.next, r.pending = nil, false
+	r.flushMu.Unlock()
 	r.clearTree()
 }
 
@@ -55,7 +72,11 @@ func (r *Root) Container() HostNode {
 }
 
 func CreateHostRoot(host Host, container HostNode) *Root {
-	return &Root{host: host, container: container}
+	r := &Root{host: host, container: container}
+	if container != nil {
+		r.flushTask = r.flush
+	}
+	return r
 }
 
 func CreateRoot(host Host, container HostNode) *Root { return CreateHostRoot(host, container) }

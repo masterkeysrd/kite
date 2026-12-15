@@ -6,6 +6,17 @@ platforms: [GFX]
 
 The `gfx` package exposes GFX-specific hooks for Kitex components covering viewport size, color scheme, document access, window/panel visibility, menu bars, and bound system trays. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
 
+## Window and app actions
+
+`gfx.UseWindow()` returns `WindowControls` for the component's window, or nil in a panel.
+Use `SetTitle`, `RequestClose` and `Focus` to request changes. `State` and `Focused`
+read cached snapshots. `Update(ctx, fn)` queues work on the window loop. `UseWindowState` subscribes to changes.
+
+`gfx.UseApp()` binds `Invoke` and `Post` to the document's loop. In imperative window
+code use `win.App()` inside `win.Post`. Use `kitex.UseAsync` to await an app action
+without blocking frames. Its context is cancelled when the component unmounts.
+See [loop ownership](services.md) for shared actions and background work.
+
 ## Viewport size (`UseViewport`)
 
 Call `gfx.UseViewport()` to read the host window's current content dimensions in logical pixels (`gfx.Size` / `geom.Size`). The hook subscribes to `event.EventResize` on the owning document, re-renders automatically whenever the logical viewport size changes, and cancels its listener on unmount.
@@ -29,7 +40,7 @@ When only styling changes across breakpoints, prefer declarative [`style.Media(.
 
 Call `gfx.UseColorScheme()` to read the host's preferred appearance (`gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` when the host reports no preference) when component logic or a shared `Theme` context depends on it. For declarative style-only dark/light overrides without re-rendering, prefer `style.Q().Dark()` / `style.Q().Light()` inside `Style.Media(...)` or `Style.MediaFunc(...)`.
 
-The hook subscribes to `event.EventColorSchemeChange` on the owning document, re-renders automatically whenever the OS or host switches between light and dark mode, and cleans up its subscription on unmount. On headless or test hosts, set the initial preference with `offscreen.Config.ColorScheme` (or `gfxtest.WithColorScheme(...)`) and update it with `Engine.SetColorScheme(...)`.
+The hook subscribes to `event.EventColorSchemeChange` on the owning document, re-renders automatically whenever the OS or host switches between light and dark mode, and cleans up its subscription on unmount. On headless or test hosts, set the initial preference with `offscreen.Config.ColorScheme` (or `gfxtest.WithColorScheme(...)`) and update it with `env.Window.SetColorScheme(...)` in `gfxtest`.
 
 ```go
 var (

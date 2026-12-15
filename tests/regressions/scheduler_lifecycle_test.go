@@ -9,11 +9,11 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
-
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/trail"
 )
@@ -28,10 +28,8 @@ func TestIssue17_SequentialTeardownDoesNotDeadlockPromises(t *testing.T) {
 	inst.Unmount()
 	inst.Engine().Stop()
 
-	// Previously, Engine.Stop() left promise's globalScheduler pointing to the
-	// stopped scheduler, causing the 17th promise.New call to block forever.
 	for i := range 32 {
-		p := promise.New(func(ctx context.Context) (int, error) {
+		p := promise.New(t.Context(), func(ctx context.Context) (int, error) {
 			return i, nil
 		})
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -63,7 +61,8 @@ func TestIssue17_OverlappingEngineTeardownDoesNotClobberNewerEngine(t *testing.T
 	inst1.Engine().Stop()
 
 	for i := range 32 {
-		p := promise.New(func(ctx context.Context) (int, error) {
+		ctx := scheduler.WithScheduler(t.Context(), inst2.Engine().Scheduler())
+		p := promise.New(ctx, func(ctx context.Context) (int, error) {
 			return i, nil
 		})
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

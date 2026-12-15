@@ -1,12 +1,146 @@
 package gfx
 
 import (
+	"context"
 	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
+
+func TestCreateRootSetup(t *testing.T) {
+	for _, name := range []string{"visible", "hidden"} {
+		t.Run(name, func(t *testing.T) {
+			app, err := New(newRunFakeApp(), AppConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			win := app.CreateWindow(WindowConfig{Hidden: name == "hidden"})
+			defer win.Destroy()
+			var order []string
+			content := kitex.FC("Content", func(kitex.NoProps) kitex.Node {
+				order = append(order, "render")
+				kitex.UseLayoutEffectEveryRender(func() {
+					if win.Body().FirstChild() == nil {
+						t.Error("layout effect before commit")
+					}
+					order = append(order, "layout")
+				})
+				return View(ViewProps{})
+			})
+			win.Document().AddEventListener(event.EventLoad, func(event.Event) {
+				order = append(order, "load")
+			})
+			win.OnReadyToShow(func(event.Event) {
+				order = append(order, "readytoshow")
+				cancel()
+			})
+			CreateRoot(win.Body()).Render(content())
+			if len(order) != 0 || win.Body().FirstChild() != nil {
+				t.Fatal("work ran during setup")
+			}
+			app.OnStart(func(ctx context.Context) error {
+				_, err := win.Open().Await(ctx)
+				return err
+			})
+			if err := app.Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"render", "layout", "load", "readytoshow"}
+			if !slices.Equal(order, want) {
+				t.Errorf("order %v, want %v", order, want)
+			}
+		})
+	}
+}
+
+func TestCreateRootLifetime(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		opens int
+		want  int
+	}{
+		{"destroy before open", 0, 0},
+		{"close and reopen", 2, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eng := host.New(host.Options{Dormant: true, Hidden: true})
+			defer eng.Close()
+			body := eng.Document().Body()
+			mounted, cleaned := 0, 0
+			Content := kitex.FC("Content", func(kitex.NoProps) kitex.Node {
+				kitex.UseLayoutEffectCleanup(func() func() {
+					mounted++
+					return func() { cleaned++ }
+				})
+				return View(ViewProps{})
+			})
+			root := CreateRoot(body)
+			root.Render(Content())
+			if body.FirstChild() != nil || mounted != 0 {
+				t.Fatal("render or layout effect ran before Open")
+			}
+			var child = body.FirstChild()
+			fonts := NewFontRegistry()
+			for range tc.opens {
+				done := make(chan struct{})
+				host.Activate(eng, fonts)
+				eng.PostMacro(func() { close(done) })
+				if err := host.RunSession(eng, done); err != nil {
+					t.Fatal(err)
+				}
+				if child == nil {
+					child = body.FirstChild()
+				}
+				if child == nil || body.FirstChild() != child || mounted != 1 || cleaned != 0 {
+					t.Fatal("close did not retain the mounted tree")
+				}
+			}
+			eng.Close()
+			if body.FirstChild() != nil || cleaned != tc.want {
+				t.Errorf("destroy left children or ran %d cleanups, want %d", cleaned, tc.want)
+			}
+		})
+	}
+}
+
+func TestCreateRootContainer(t *testing.T) {
+	for _, name := range []string{"body", "imperative subtree"} {
+		t.Run(name, func(t *testing.T) {
+			eng := host.New(host.Options{Width: 100, Height: 80})
+			defer eng.Close()
+			doc := eng.Document()
+			body := doc.Body()
+			container := body
+			sibling := element.View().WithID("imperative")
+			if name == "imperative subtree" {
+				container = element.View()
+				body.AppendChild(element.View(sibling, container))
+			}
+			root := CreateRoot(container)
+			root.Render(View(ViewProps{ID: "managed"}))
+			eng.Flush()
+			child := doc.GetElementByID("managed")
+			if child == nil || child != container.FirstChild() || root.Container() != container {
+				t.Fatal("root did not render directly into the supplied element")
+			}
+			root.Unmount()
+			if doc.Body() != body || !container.IsConnected() || container.FirstChild() != nil {
+				t.Fatal("unmount changed the container or left children behind")
+			}
+			if name == "imperative subtree" && doc.GetElementByID("imperative") != sibling {
+				t.Error("unmount removed the imperative sibling")
+			}
+		})
+	}
+}
 
 func TestContainerTagStyle_NilGuardAndProps(t *testing.T) {
 	s := style.S().Padding(8, 12).Color(style.White)

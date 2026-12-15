@@ -59,16 +59,22 @@ var _ backend.Window = nativeLayerWindow{}
 
 func (w nativeLayerWindow) NativeSurface() handle.Surface { return w.native.NativeSurface() }
 
-func (nativeLayerWindow) ID() backend.WindowID                         { return 0 }
-func (nativeLayerWindow) Size() (float32, float32, float32)            { return 128, 128, 1 }
-func (nativeLayerWindow) ColorScheme() event.ColorScheme               { return event.ColorSchemeLight }
-func (nativeLayerWindow) Capabilities() backend.Caps                   { return 0 }
-func (nativeLayerWindow) SetTitle(string)                              {}
-func (nativeLayerWindow) SetCursor(backend.Cursor)                     {}
-func (nativeLayerWindow) SetCanvasColor(backend.Color)                 {}
-func (nativeLayerWindow) ShowAtScreen(geom.Point)                      {}
-func (nativeLayerWindow) BeginFrame() backend.Surface                  { return nil }
-func (nativeLayerWindow) EndFrame() error                              { return nil }
+func (nativeLayerWindow) ID() backend.WindowID              { return 0 }
+func (nativeLayerWindow) Size() (float32, float32, float32) { return 128, 128, 1 }
+func (nativeLayerWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
+func (nativeLayerWindow) Capabilities() backend.Caps        { return 0 }
+func (nativeLayerWindow) SetTitle(string)                   {}
+func (nativeLayerWindow) SetCursor(backend.Cursor)          {}
+func (nativeLayerWindow) SetCanvasColor(backend.Color)      {}
+func (nativeLayerWindow) ShowAtScreen(geom.Point)           {}
+func (nativeLayerWindow) BeginFrame() backend.Surface       { return nil }
+func (nativeLayerWindow) EndFrame() (backend.FrameOutcome, error) {
+	return backend.FrameDiscarded, nil
+}
+func (nativeLayerWindow) Maximize(done func(bool))                     { done(false) }
+func (nativeLayerWindow) Minimize(done func(bool))                     { done(false) }
+func (nativeLayerWindow) Restore(done func(bool))                      { done(false) }
+func (nativeLayerWindow) SetFullscreen(_ bool, done func(bool))        { done(false) }
 func (nativeLayerWindow) Show()                                        {}
 func (nativeLayerWindow) Hide()                                        {}
 func (nativeLayerWindow) Close()                                       {}

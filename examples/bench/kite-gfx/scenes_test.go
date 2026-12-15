@@ -28,7 +28,8 @@ func sceneRect(t *testing.T, n dom.Node) geom.Rect {
 func TestStartupScene(t *testing.T) {
 	env := gfxtest.New(t, 800, 700)
 	root, tick := newScene("startup")
-	env.Mount(root)
+	env.Window.Body().AppendChild(root)
+	env.Flush()
 	panel := root.FirstChild()
 	r := sceneRect(t, panel)
 	if tick != nil || r.Origin != (geom.Point{X: 24, Y: 24}) || r.Size.Width != 240 || r.Size.Height <= 0 || r.Size.Height >= 120 {
@@ -72,7 +73,8 @@ func TestScrollScene(t *testing.T) {
 	if !ok || tick == nil {
 		t.Fatalf("scroll should use a scroll view and a callback, got %T", root)
 	}
-	env.Mount(list)
+	env.Window.Body().AppendChild(list)
+	env.Flush()
 	first, last := list.FirstChild(), list.LastChild()
 	for i, row := 0, first; i <= 10 && row != nil; i, row = i+1, row.NextSibling() {
 		label, reading := row.FirstChild(), row.LastChild()
@@ -120,7 +122,8 @@ func TestAnimationScene(t *testing.T) {
 	if tick == nil {
 		t.Fatal("animate scene must supply a frame callback")
 	}
-	env.Mount(root)
+	env.Window.Body().AppendChild(root)
+	env.Flush()
 	panel := root.FirstChild()
 	panelBounds := sceneRect(t, panel)
 	if heading := panel.FirstChild(); heading == nil || heading.TextContent() != "Signal levels" {

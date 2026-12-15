@@ -35,6 +35,8 @@ func (l *Loop[R]) callbackDepth() *int { return &l.depth }
 
 // Loop owns one document. R is the port's raw event type.
 type Loop[R any] struct {
+
+	// Document work and frame scheduling.
 	*Inbox[R]
 	Runner          FrameRunner
 	Clock           interface{ Now() time.Time }
@@ -49,13 +51,16 @@ type Loop[R any] struct {
 	Tracer          func() *trace.Tracer
 	Visible         func() bool
 	Paused          func() bool
-	Input           <-chan R
-	Dispatch        func(R)
-	Coalesce        func(InputKey, []R) R
-	Release         func(R)
-	Advance         func()
-	Deadline        func() time.Time
 
+	// Native input and event dispatch.
+	Input    <-chan R
+	Dispatch func(R)
+	Coalesce func(InputKey, []R) R
+	Release  func(R)
+	Advance  func()
+	Deadline func() time.Time
+
+	// Pending frame and callback state.
 	hasToken     bool
 	scroll       []func()
 	coalesced    []R
@@ -69,6 +74,36 @@ type Loop[R any] struct {
 
 var _ taskInvoker = (*Loop[any])(nil)
 var _ internaldom.ScrollSteps = (*Loop[any])(nil)
+
+// ResetInput drops a stopped loop's native input and its unused frame token.
+func (l *Loop[R]) ResetInput() {
+	l.mu.Lock()
+	l.token = Discrete
+	l.discrete, l.Inbox.continuous, l.batch = nil, nil, nil
+	l.head = 0
+	l.mu.Unlock()
+	l.hasToken = false
+}
+
+// DrainSetup runs the opening snapshot on the loop before load or input.
+func (l *Loop[R]) DrainSetup(n int) {
+	for {
+		if l.Paused != nil && l.Paused() {
+			select {
+			case <-l.Done:
+				return
+			case <-l.signal:
+				continue
+			}
+		}
+		l.Checkpoint()
+		if n == 0 {
+			return
+		}
+		l.Scheduler.drainMacrotasks(1, l)
+		n--
+	}
+}
 
 // Checkpoint drains microtasks outside callbacks and active checkpoints.
 func (l *Loop[R]) Checkpoint() {
@@ -238,6 +273,7 @@ func (l *Loop[R]) Frame(tracer *trace.Tracer) error {
 	if tasks {
 		l.task()
 	} else if l.Scheduler.HasPendingTasks() {
+		l.Checkpoint()
 		l.Scheduler.drainMacrotasks(l.MacroTaskBudget, l)
 		l.Checkpoint()
 	}
@@ -289,49 +325,64 @@ func (l *Loop[R]) Run(ctx context.Context) error {
 			return nil
 		default:
 		}
-		input := l.Input
-		var delay time.Duration
-		if l.Paused != nil && l.Paused() {
-			input = nil
-		} else {
-			if tasks, _ := l.pending(); !tasks {
-				select {
-				case raw, ok := <-input:
-					if !ok {
-						return nil
-					}
-					l.receive(raw)
-				default:
-				}
-			}
-			var err error
-			delay, err = l.turn()
-			if err != nil {
-				return err
-			}
-			if tasks, _ := l.pending(); tasks || l.Scheduler.HasPendingTasks() {
-				continue
-			}
-		}
-		var tick <-chan time.Time
-		if delay > 0 {
-			timer.Reset(delay)
-			tick = timer.C
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-l.Done:
-			return nil
-		case raw, ok := <-input:
-			if !ok {
-				return nil
-			}
-			l.receive(raw)
-		case <-l.signal:
-		case <-tick:
+		if more, err := l.runTurn(ctx, timer); !more {
+			return err
 		}
 	}
+}
+
+func (l *Loop[R]) runTurn(ctx context.Context, timer *time.Timer) (bool, error) {
+	if l.Paused != nil && l.Paused() {
+		return l.wait(ctx, nil, nil)
+	}
+	if !l.receivePending() {
+		return false, nil
+	}
+	delay, err := l.turn()
+	if err != nil {
+		return false, err
+	}
+	if tasks, _ := l.pending(); tasks || l.Scheduler.HasPendingTasks() {
+		return true, nil
+	}
+	var tick <-chan time.Time
+	if delay > 0 {
+		timer.Reset(delay)
+		tick = timer.C
+	}
+	return l.wait(ctx, l.Input, tick)
+}
+
+func (l *Loop[R]) receivePending() bool {
+	if tasks, _ := l.pending(); tasks {
+		return true
+	}
+	select {
+	case raw, ok := <-l.Input:
+		if !ok {
+			return false
+		}
+		l.receive(raw)
+	default:
+	}
+	return true
+}
+
+func (l *Loop[R]) wait(ctx context.Context, input <-chan R, tick <-chan time.Time) (bool, error) {
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-l.Done:
+		return false, nil
+	case raw, ok := <-input:
+		if !ok {
+			return false, nil
+		}
+		l.receive(raw)
+	case <-l.signal:
+	case <-tick:
+	}
+	return true, nil
 }
 
 func (l *Loop[R]) receive(first R) {

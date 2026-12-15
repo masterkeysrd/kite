@@ -183,23 +183,24 @@ cb := clipboard.New()
 
 </kite-platforms>
 
-Then use the provider the same way on either port:
+Use the handler's `ctx` on either port to route the result to the caller's loop:
 
 ```go
-// Copy plain text asynchronously, or store a custom MIME payload.
-cb.WriteText(doc.Selection().String()).Catch(logClipboardError)
-cb.Write("text/markdown", []byte("**selected**")).Catch(logClipboardError)
+cb.WriteText(ctx, doc.Selection().String()).Catch(logClipboardError)
+cb.Write(ctx, "text/markdown", []byte("**selected**")).Catch(logClipboardError)
 
-// Inspect available MIME formats before reading rich or plain content.
-cb.ListFormats().Then(func(formats []string) {
-	if slices.Contains(formats, "image/png") {
-		cb.Read("image/png").Then(func(data []byte) {
-			attachImage(data)
-		}, logClipboardError)
-		return
-	}
-	cb.ReadText().Then(insertText, logClipboardError)
-}, logClipboardError)
+formats, err := cb.ListFormats(ctx).Await(ctx)
+if err != nil {
+	logClipboardError(err)
+	return
+}
+if slices.Contains(formats, "image/png") {
+	cb.Read(ctx, "image/png").Then(attachImage, logClipboardError)
+} else {
+	cb.ReadText(ctx).Then(insertText, logClipboardError)
+}
 ```
 
-Handle errors explicitly rather than assuming every platform or terminal supports every MIME format. For `Write(mime, data)` and custom paste handling, see [Clipboard](../platforms/clipboard.md).
+Handle errors explicitly rather than assuming every platform or terminal supports every
+MIME format. For `Write(ctx, mime, data)` and custom paste handling, see
+[Clipboard](../platforms/clipboard.md).

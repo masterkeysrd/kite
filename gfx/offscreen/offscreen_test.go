@@ -42,7 +42,7 @@ func (f *countingFrames) EndFrame() error {
 
 type fakeClipboard struct{ gfx.Clipboard }
 
-func runAsync(app *gfx.Engine, ctx context.Context) <-chan error {
+func runAsync(app *offscreen.Window, ctx context.Context) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- app.Run(ctx) }()
 	return done
@@ -100,7 +100,7 @@ func TestOffscreenCustomRunPresentsFrames(t *testing.T) {
 		ScaleFactor: 2,
 		Frames:      frames,
 	})
-	app.Mount(element.View("hello").Style(style.S().Width(style.Px(50))))
+	app.Body().AppendChild(element.View("hello").Style(style.S().Width(style.Px(50))))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := runAsync(app, ctx)
@@ -122,7 +122,7 @@ func TestOffscreenFramesReceiveUploadsAndLists(t *testing.T) {
 		ScaleFactor: 2,
 		Frames:      frames,
 	})
-	eng.Mount(element.View("hello").Style(style.S().Width(style.Px(80))))
+	eng.Body().AppendChild(element.View("hello").Style(style.S().Width(style.Px(80))))
 	eng.Flush()
 	if err := eng.Err(); err != nil {
 		t.Fatalf("Flush() err = %v", err)

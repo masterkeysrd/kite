@@ -142,7 +142,12 @@ func (n *elementNode[P]) setSource(declFile string, declLine int, instFile strin
 
 func (n *elementNode[P]) mountHost(parent hostParent) []HostNode {
 	n.ref = n.createHost(parent.root.host, &n.props)
-	n.refs = []HostNode{n.ref}
+	if n.ref != nil && parent.root.firstRef[0] == nil {
+		parent.root.firstRef[0] = n.ref
+		n.refs = parent.root.firstRef[:]
+	} else {
+		n.refs = []HostNode{n.ref}
+	}
 	n.apply(nil)
 
 	parentEl := hostParent{parent.root, n.ref}

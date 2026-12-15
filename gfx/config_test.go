@@ -447,6 +447,9 @@ var (
 )
 
 func TestConfigFieldLifetimes(t *testing.T) {
+	if got := (WindowState{}).Display; got != DisplayStateUnknown {
+		t.Errorf("unreported display state = %v, want unknown", got)
+	}
 	tests := []struct {
 		name   string
 		cfg    reflect.Type

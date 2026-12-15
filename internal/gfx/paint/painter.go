@@ -804,13 +804,11 @@ func (p *Painter) box(
 	} else if len(p.animEpochs) > 0 {
 		delete(p.animEpochs, ro)
 	}
-	if ro == p.spreadRoot {
-		if !c.Background.IsTransparent() {
-			p.surf.DrawRect(backend.Rect{
-				Bounds:     geom.Rect{Size: p.Scene.Viewport()},
-				Background: color(c.Background),
-			})
-		}
+	if ro == p.spreadRoot && !c.Background.IsTransparent() {
+		p.surf.DrawRect(backend.Rect{
+			Bounds:     geom.Rect{Size: p.Scene.Viewport()},
+			Background: color(c.Background),
+		})
 		unfilled := *c
 		unfilled.Background = style.Color{}
 		c = &unfilled

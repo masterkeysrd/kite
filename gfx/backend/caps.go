@@ -47,9 +47,9 @@ const (
 	CapDisplay
 	// CapAlwaysOnTop reports [Floater] support.
 	CapAlwaysOnTop
-	// CapFullscreen reports [Fullscreener] support.
+	// CapFullscreen supports requests to enter and leave fullscreen.
 	CapFullscreen
-	// CapWindowState reports [Maximizer] support.
+	// CapWindowState supports maximize, minimize and restore requests.
 	CapWindowState
 	// CapActivation reports [Activator] support.
 	CapActivation

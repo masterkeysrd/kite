@@ -3,8 +3,14 @@ package promise
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
-	"time"
+	"testing/synctest"
+
+	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
 type mockScheduler struct {
@@ -13,12 +19,16 @@ type mockScheduler struct {
 	microtasks      []func()
 }
 
-func (m *mockScheduler) RunBackground(task func(ctx context.Context)) {
+func (*mockScheduler) IsStopped() bool { return false }
+
+func (m *mockScheduler) RunBackground(task func(ctx context.Context)) bool {
 	m.backgroundTasks = append(m.backgroundTasks, task)
+	return true
 }
 
-func (m *mockScheduler) Spawn(task func(ctx context.Context)) {
+func (m *mockScheduler) Spawn(task func(ctx context.Context)) bool {
 	m.spawnedTasks = append(m.spawnedTasks, task)
+	return true
 }
 
 func (m *mockScheduler) QueueMicrotask(task func()) {
@@ -49,13 +59,13 @@ func (m *mockScheduler) flushMicrotasks() {
 	}
 }
 
-var _ Scheduler = (*mockScheduler)(nil)
+var _ scheduler.Scheduler = (*mockScheduler)(nil)
 
 func TestPromise_Fulfill(t *testing.T) {
 	sched := &mockScheduler{}
-	SetScheduler(sched)
+	ctx := scheduler.WithScheduler(t.Context(), sched)
 
-	p := New(func(ctx context.Context) (string, error) {
+	p := New(ctx, func(ctx context.Context) (string, error) {
 		return "hello", nil
 	})
 
@@ -87,10 +97,10 @@ func TestPromise_Fulfill(t *testing.T) {
 
 func TestPromise_Reject(t *testing.T) {
 	sched := &mockScheduler{}
-	SetScheduler(sched)
+	ctx := scheduler.WithScheduler(t.Context(), sched)
 
 	errTest := errors.New("test error")
-	p := New(func(ctx context.Context) (string, error) {
+	p := New(ctx, func(ctx context.Context) (string, error) {
 		return "", errTest
 	})
 
@@ -114,9 +124,9 @@ func TestPromise_Reject(t *testing.T) {
 
 func TestPromise_Chaining_Settled(t *testing.T) {
 	sched := &mockScheduler{}
-	SetScheduler(sched)
+	ctx := scheduler.WithScheduler(t.Context(), sched)
 
-	p := New(func(ctx context.Context) (string, error) {
+	p := New(ctx, func(ctx context.Context) (string, error) {
 		return "instant", nil
 	})
 
@@ -141,9 +151,9 @@ func TestPromise_Chaining_Settled(t *testing.T) {
 
 func TestPromise_Finally(t *testing.T) {
 	sched := &mockScheduler{}
-	SetScheduler(sched)
+	ctx := scheduler.WithScheduler(t.Context(), sched)
 
-	p := New(func(ctx context.Context) (int, error) {
+	p := New(ctx, func(ctx context.Context) (int, error) {
 		return 42, nil
 	})
 
@@ -164,16 +174,16 @@ func TestPromise_Await(t *testing.T) {
 	// For Await, we need real concurrency or at least a way to trigger resolution.
 	// But in this unit test, we'll just check if it works with the mock.
 	sched := &mockScheduler{}
-	SetScheduler(sched)
+	ctx := scheduler.WithScheduler(t.Context(), sched)
 
-	p := New(func(ctx context.Context) (string, error) {
-		time.Sleep(10 * time.Millisecond)
+	p := New(ctx, func(ctx context.Context) (string, error) {
+
 		return "awaited", nil
 	})
 
 	// Run background in another goroutine so we can Await here
 	go func() {
-		time.Sleep(5 * time.Millisecond)
+
 		sched.flushBackground()
 	}()
 
@@ -186,98 +196,173 @@ func TestPromise_Await(t *testing.T) {
 	}
 }
 
-func TestPromise_ClearSchedulerIf(t *testing.T) {
-	s1 := &mockScheduler{}
-	s2 := &mockScheduler{}
-	SetScheduler(s1)
-	defer SetScheduler(nil)
-
-	if ClearSchedulerIf(nil) {
-		t.Fatal("ClearSchedulerIf(nil) should return false")
-	}
-	if ClearSchedulerIf(s2) {
-		t.Fatal("ClearSchedulerIf(s2) should return false when s1 is active")
-	}
-	if getScheduler() != s1 {
-		t.Fatal("expected s1 to remain active")
-	}
-	if !ClearSchedulerIf(s1) {
-		t.Fatal("ClearSchedulerIf(s1) should return true when s1 is active")
-	}
-	if getScheduler() != nil {
-		t.Fatal("expected globalScheduler to be nil after ClearSchedulerIf(s1)")
-	}
-	if ClearSchedulerIf(s1) {
-		t.Fatal("second ClearSchedulerIf(s1) should return false")
+func TestPromiseOwner(t *testing.T) {
+	for _, source := range []string{"other loop", "worker"} {
+		t.Run(source, func(t *testing.T) {
+			a, b := new(mockScheduler), new(mockScheduler)
+			p, complete := Deferred[int](scheduler.WithScheduler(t.Context(), a))
+			calls := 0
+			count := func() { calls++ }
+			p.Finally(count)
+			resolve := func() { complete(42, nil) }
+			if source == "other loop" {
+				b.QueueMicrotask(resolve)
+				b.flushMicrotasks()
+			} else {
+				var wg sync.WaitGroup
+				wg.Go(resolve)
+				wg.Wait()
+			}
+			p.Finally(count)
+			if calls != 0 || len(b.microtasks) != 0 {
+				t.Fatal("callback escaped its loop")
+			}
+			a.flushMicrotasks()
+			if calls != 2 {
+				t.Errorf("got %d callbacks", calls)
+			}
+		})
 	}
 }
 
-type tryStoppableMock struct {
-	mockScheduler
-	stopped    bool
-	trySpawned bool
-}
-
-func (m *tryStoppableMock) IsStopped() bool { return m.stopped }
-func (m *tryStoppableMock) TrySpawn(task func(ctx context.Context)) bool {
-	if m.stopped {
-		return false
-	}
-	m.trySpawned = true
-	go task(context.Background())
-	return true
-}
-
-func TestPromise_Spawn(t *testing.T) {
-	prev := getScheduler()
-	defer SetScheduler(prev)
-
-	if Spawn(nil) {
-		t.Fatal("expected Spawn(nil) to return false")
-	}
-
-	SetScheduler(nil)
-	fallbackDone := make(chan struct{})
-	if !Spawn(func(ctx context.Context) {
-		if ctx == nil {
-			t.Error("expected non-nil context in fallback Spawn")
+func TestNoGlobalScheduler(t *testing.T) {
+	names := []string{"SetScheduler(", "ClearSchedulerIf(", "globalScheduler", "CurrentScheduler("}
+	for _, path := range []string{".", "../scheduler", "../../kitex"} {
+		files, err := filepath.Glob(filepath.Join(path, "*.go"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("scan %s: %v", path, err)
 		}
-		close(fallbackDone)
-	}) {
-		t.Fatal("expected Spawn with nil scheduler to return true")
+		for _, file := range files {
+			if strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range names {
+				if strings.Contains(string(data), name) {
+					t.Errorf("%s contains %s", file, name)
+				}
+			}
+		}
 	}
-	select {
-	case <-fallbackDone:
-	case <-time.After(time.Second):
-		t.Fatal("expected fallback Spawn task to execute")
-	}
+}
 
-	ms := &mockScheduler{}
-	SetScheduler(ms)
-	if !Spawn(func(ctx context.Context) {}) {
-		t.Fatal("expected Spawn with mockScheduler to return true")
+func BenchmarkPromiseCreateSettle(b *testing.B) {
+	for b.Loop() {
+		Resolved(42)
 	}
-	if len(ms.spawnedTasks) != 1 {
-		t.Fatalf("expected 1 spawned task recorded on mockScheduler, got %d", len(ms.spawnedTasks))
-	}
+}
 
-	ts := &tryStoppableMock{}
-	SetScheduler(ts)
-	ran := make(chan struct{})
-	if !Spawn(func(ctx context.Context) { close(ran) }) {
-		t.Fatal("expected Spawn with active tryStoppableMock to return true")
+func BenchmarkPromiseAwait(b *testing.B) {
+	p := Resolved(42)
+	for b.Loop() {
+		if _, err := p.Await(b.Context()); err != nil {
+			b.Fatal(err)
+		}
 	}
-	if !ts.trySpawned {
-		t.Fatal("expected TrySpawn to be used when implemented")
-	}
-	select {
-	case <-ran:
-	case <-time.After(time.Second):
-		t.Fatal("expected spawned task to run")
-	}
+}
 
-	ts.stopped = true
-	if Spawn(func(ctx context.Context) {}) {
-		t.Fatal("expected Spawn on stopped scheduler to return false")
+func BenchmarkPromise(b *testing.B) {
+	for b.Loop() {
+		p := Resolved(42)
+		if _, err := p.Await(b.Context()); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestPromise_LoopIsolation(t *testing.T) {
+	a, b := new(mockScheduler), new(mockScheduler)
+	ctx := scheduler.WithScheduler(t.Context(), a)
+	other := scheduler.WithScheduler(ctx, b)
+	owner := scheduler.FromContext
+	if owner(ctx) != a || owner(other) != b || owner(t.Context()) != nil {
+		t.Fatal("loop binding escaped its context")
+	}
+}
+
+func TestGo(t *testing.T) {
+	failure := errors.New("worker error")
+	for _, tc := range []struct {
+		name string
+		loop scheduler.Scheduler
+		want error
+	}{
+		{"plain", nil, failure},
+		{"active", new(mockScheduler), failure},
+		{"stopped", stoppedLoop{}, context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := scheduler.WithScheduler(t.Context(), tc.loop)
+			job := func(context.Context) error { return failure }
+			p := Go(ctx, job)
+			if loop, ok := tc.loop.(*mockScheduler); ok {
+				if len(loop.spawnedTasks) != 1 {
+					t.Fatal("expected one independent worker")
+				}
+				go loop.spawnedTasks[0](ctx)
+			}
+			if _, err := p.Await(ctx); !errors.Is(err, tc.want) {
+				t.Errorf("Go: %v, want %v", err, tc.want)
+			}
+			if _, err := Go(ctx, nil).Await(ctx); !errors.Is(err, context.Canceled) {
+				t.Errorf("nil Go: %v", err)
+			}
+		})
+	}
+}
+
+type stoppedLoop struct{ *mockScheduler }
+
+func (stoppedLoop) IsStopped() bool                  { return true }
+func (stoppedLoop) Spawn(func(context.Context)) bool { return false }
+
+func TestAwaitOnLoop(t *testing.T) {
+	synctest.Test(t, exerciseTaskContext)
+}
+
+func exerciseTaskContext(t *testing.T) {
+	type key struct{}
+	loop := new(mockScheduler)
+	base, cancel := context.WithCancel(context.WithValue(t.Context(), key{}, 42))
+	defer cancel()
+	task := scheduler.WithTask(base, loop)
+	pending, finish := Deferred[int](task)
+	for _, p := range []*Promise[int]{pending, Resolved(1), RejectedPromise[int](context.Canceled)} {
+		if _, err := p.Await(task); !errors.Is(err, ErrAwaitOnLoop) {
+			t.Errorf("task Await: %v", err)
+		}
+	}
+	worker := func(ctx context.Context) error {
+		if ctx.Value(key{}) != 42 || scheduler.FromContext(ctx) != loop {
+			t.Error("worker lost values or owner")
+		}
+		_, err := pending.Await(ctx)
+		return err
+	}
+	a := Go(task, worker)
+	b := New(task, func(ctx context.Context) (None, error) { return None{}, worker(ctx) })
+	go loop.spawnedTasks[0](t.Context())
+	go loop.flushBackground()
+	synctest.Wait()
+	for _, p := range []*Promise[None]{a, b} {
+		select {
+		case <-p.done:
+			t.Fatal("worker did not block")
+		default:
+		}
+	}
+	cancel()
+	synctest.Wait()
+	for _, p := range []*Promise[None]{a, b} {
+		if _, err := p.Await(t.Context()); !errors.Is(err, context.Canceled) {
+			t.Errorf("worker: %v", err)
+		}
+	}
+	finish(1, nil)
+	if len(loop.microtasks) != 0 {
+		t.Error("blocking Await queued loop work")
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/platform/open"
@@ -19,6 +20,10 @@ type openRequest struct {
 	target   string
 	emptyMsg string
 	run      openAction
+}
+
+func (r openRequest) execute(ctx context.Context) (promise.None, error) {
+	return promise.None{}, r.run(ctx, r.target)
 }
 
 type openLaunchState struct {
@@ -52,13 +57,15 @@ var OpenCard = kitex.FC("OpenCard", func(p OpenCardProps) kitex.Node {
 		status: "Choose a resource to send a request to your desktop.",
 	})
 
+	win := gfx.UseWindow()
 	current := state()
 	pending := current.pending
-	kitex.UseAsyncEffect(func(ctx context.Context) {
+	launch := kitex.UseAsync(func(ctx context.Context) {
+		pending := state().pending
 		if pending == nil {
 			return
 		}
-		err := pending.run(ctx, pending.target)
+		_, err := promise.New(ctx, pending.execute).Await(ctx)
 		if ctx.Err() != nil {
 			return
 		}
@@ -69,10 +76,16 @@ var OpenCard = kitex.FC("OpenCard", func(p OpenCardProps) kitex.Node {
 			failed = true
 		}
 		setState(openLaunchState{status: status, failed: failed})
-		if p.Store != nil {
-			p.Store.log("Launcher: " + status)
+		if p.Store == nil {
+			return
 		}
-	}, pending)
+		logRequest := func() { p.Store.log("Launcher: " + status) }
+		if win == nil {
+			logRequest()
+			return
+		}
+		_, _ = win.Update(ctx, logRequest).Await(ctx)
+	})
 
 	submit := func(r openRequest) {
 		if state().pending != nil {
@@ -86,6 +99,7 @@ var OpenCard = kitex.FC("OpenCard", func(p OpenCardProps) kitex.Node {
 			pending: &r,
 			status:  r.label + ": sending request…",
 		})
+		launch()
 	}
 
 	return Card.Props(CardProps{

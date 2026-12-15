@@ -66,13 +66,23 @@ func runWindow(spec demo.Spec) error {
 		return err
 	}
 
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.CreateWindow(gfx.WindowConfig{
 		Title:  spec.Name,
 		Width:  spec.Width,
 		Height: spec.Height,
 	})
+	app.OnStart(func(ctx context.Context) error {
+		_, err := win.Open().Await(ctx)
+		return err
+	})
 
-	demo.Mount(spec, win.Engine())
+	if spec.Element != nil {
+		win.Post(func() {
+			demo.Mount(spec, win)
+		})
+	} else {
+		demo.Mount(spec, win)
+	}
 	return app.Run(ctx)
 }
 

@@ -5,11 +5,12 @@ import (
 	"net"
 	"time"
 
-	"github.com/masterkeysrd/kite/devtools/inspector"
-
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	kitelog "github.com/masterkeysrd/kite/core/log"
+	"github.com/masterkeysrd/kite/devtools/inspector"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 const (
@@ -45,6 +46,22 @@ type Options struct {
 
 	// ToolsHotkey opens the tools dashboard. Defaults to "f12" if empty.
 	ToolsHotkey string
+}
+
+// InstallWindow attaches developer tools during setup or on the GFX window loop.
+func InstallWindow(win gfx.Window, opts Options) (*inspector.Inspector, error) {
+	if win == nil {
+		return nil, fmt.Errorf("devtools: missing window")
+	}
+	body := win.Body()
+	if body == nil {
+		return nil, gfx.ErrDestroyed
+	}
+	window, ok := dom.HostAs[*host.Window](body.OwnerDocument())
+	if !ok || window == nil {
+		return nil, fmt.Errorf("devtools: missing GFX document host")
+	}
+	return Install(window.InspectorTarget(), opts)
 }
 
 // Install registers standard developer tools on the given engine.

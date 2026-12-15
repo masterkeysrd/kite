@@ -3,7 +3,13 @@
 // implements, the [RawEvent] stream it feeds, creation options
 // ([StartOptions], [WindowOptions]) and the capability set each window reports
 // through [Window.Capabilities]. Windows are created hidden; [Window.Show]
-// makes them visible.
+// makes them visible. [Window.EndFrame] reports [FrameKept] for the first
+// retained recording, [FrameSubmitted] when queued to draw and [FrameDiscarded]
+// on revocation. Discarded recordings still define textures. A replacement
+// token requests a repaint when the surface is available again.
+// [Window.Maximize], [Window.Minimize], [Window.Restore] and [Window.SetFullscreen]
+// answer asynchronously on the polling thread. [RawWindowStateEvent] reports
+// the actual [DisplayState], independent of monitor geometry in [DisplayInfo].
 // [Window.SetBackdrop] answers true only for an active, see-through effect.
 // The backend window owns alpha: it selects its swapchain alpha mode and
 // sets the native backdrop back to opaque when the GPU cannot composite

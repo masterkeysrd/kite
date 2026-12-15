@@ -30,14 +30,12 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	pApp := newMockPlatformApp()
 	app := newMockApp(t, gfx.AppConfig{Accessory: false}, pApp)
 
-	mainWin := app.AddWindow(gfx.WindowConfig{
-		Title:   "Main",
-		Width:   640,
-		Height:  480,
-		AppMenu: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
-	})
-	mainWin.OnCloseRequested(func() gfx.CloseAction {
-		return gfx.CloseHide
+	mainWin := app.TestWindow(gfx.WindowConfig{
+		Title:       "Main",
+		Width:       640,
+		Height:      480,
+		AppMenu:     menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+		CloseAction: gfx.CloseHide,
 	})
 
 	panel := app.AddPanel(gfx.PanelConfig{
@@ -59,7 +57,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 			Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
 		}, children...)
 	})
-	panelRoot := gfx.CreateRoot(panel.Engine())
+	panelRoot := gfx.CreateRoot(panel.Body())
 	panelRoot.Render(PanelContent())
 
 	rightDelivered := make(chan struct{})
@@ -75,7 +73,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		},
 	})
 	tr.BindPanel(panel)
-	pApp.hostOn(panel.Engine())
+	pApp.hostOn(testHost(panel))
 
 	done := make(chan error, 1)
 	go func() { done <- app.Run(t.Context()) }()
@@ -156,7 +154,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	// Escape hides panel when unpinned; stays open when pinned.
 	escDone := make(chan struct{})
 	pApp.post(func() {
-		panel.Engine().SendKey(gfx.Key{Code: 0x1b}) // Escape
+		testHost(panel).SendKey(gfx.Key{Code: 0x1b}) // Escape
 		close(escDone)
 	})
 	<-escDone
@@ -175,7 +173,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	}, "pinned panel shown")
 	pinDone := make(chan struct{})
 	pApp.post(func() {
-		panel.Engine().SendKey(gfx.Key{Code: 0x1b})
+		testHost(panel).SendKey(gfx.Key{Code: 0x1b})
 		close(pinDone)
 	})
 	<-pinDone
@@ -210,8 +208,8 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	if !memTray.Closed() {
 		t.Fatal("expected tray to be closed on shutdown")
 	}
-	if !mainWin.Engine().IsClosed() || !panel.Engine().IsClosed() {
-		t.Fatal("expected engines to be closed on shutdown")
+	if !pApp.windows[0].closed.Load() || !pApp.windows[1].closed.Load() || mainWin.Body() == nil {
+		t.Fatal("shutdown must close both native windows and retain the window document")
 	}
 }
 
@@ -307,13 +305,14 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &nonActivatingScreenApp{mockPlatformApp: baseApp}
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		Title:       "Main",
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
-	baseApp.hostOn(win.Engine())
+
+	baseApp.hostOn(testHost(win))
 
 	done := make(chan error, 1)
 	go func() {
@@ -360,11 +359,11 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 
 	// Down moves focus to the first item; Enter activates it (opens submenu).
 	pApp.post(func() {
-		win.Engine().HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyDown}})
+		testHost(win).HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyDown}})
 	})
 	time.Sleep(30 * time.Millisecond)
 	pApp.post(func() {
-		win.Engine().HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEnter}})
+		testHost(win).HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEnter}})
 	})
 	waitUntil(t, func() bool {
 		baseApp.mu.Lock()
@@ -378,7 +377,9 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		pApp.post(func() {
-			win.Engine().HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}})
+			testHost(win).HandleBackendInput(&backend.RawKeyEvent{
+				Key: key.Key{Code: key.KeyEscape},
+			})
 		})
 		baseApp.mu.Lock()
 		closed := !baseApp.windows[1].Visible()
@@ -408,13 +409,14 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &nonActivatingScreenApp{mockPlatformApp: baseApp}
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		Title:       "Main",
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
-	baseApp.hostOn(win.Engine())
+
+	baseApp.hostOn(testHost(win))
 
 	done := make(chan error, 1)
 	go func() {
@@ -447,7 +449,9 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 
 	// Clicking inside the parent window dismisses the popup stack.
 	pApp.post(func() {
-		win.Engine().HandleBackendInput(&backend.RawMouseEvent{X: 50, Y: 50, Button: event.ButtonLeft})
+		testHost(win).HandleBackendInput(&backend.RawMouseEvent{
+			X: 50, Y: 50, Button: event.ButtonLeft,
+		})
 	})
 	waitUntil(t, func() bool { return !popupWin.Visible() }, "popup to dismiss on parent click")
 
@@ -479,13 +483,14 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 		origin:          geom.Point{X: 100, Y: 80},
 	}
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		Title:       "Main",
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
-	baseApp.hostOn(win.Engine())
+
+	baseApp.hostOn(testHost(win))
 
 	done := make(chan error, 1)
 	go func() {
@@ -543,7 +548,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	}
 
 	// Engine's in-DOM overlay should NOT be opened when the floating popup window handles it.
-	if _, _, open := host.ContextMenu(win.Engine()); open {
+	if _, _, open := host.ContextMenu(testHost(win)); open {
 		t.Fatal("expected floating popup window to handle context menu without opening in-DOM overlay")
 	}
 
@@ -643,11 +648,19 @@ func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle
 func (w *mockWaylandWindow) SetCursor(c backend.Cursor)        { w.base.SetCursor(c) }
 func (w *mockWaylandWindow) ColorScheme() event.ColorScheme    { return w.base.ColorScheme() }
 func (w *mockWaylandWindow) BeginFrame() backend.Surface       { return w.base.BeginFrame() }
-func (w *mockWaylandWindow) EndFrame() error                   { return w.base.EndFrame() }
-func (w *mockWaylandWindow) Show()                             { w.base.Show() }
-func (w *mockWaylandWindow) Hide()                             { w.base.Hide() }
-func (w *mockWaylandWindow) Visible() bool                     { return w.base.Visible() }
-func (w *mockWaylandWindow) SetSize(width, height float32)     { w.base.SetSize(width, height) }
+func (w *mockWaylandWindow) EndFrame() (backend.FrameOutcome, error) {
+	return w.base.EndFrame()
+}
+func (w *mockWaylandWindow) Maximize(done func(bool)) { w.base.Maximize(done) }
+func (w *mockWaylandWindow) Minimize(done func(bool)) { w.base.Minimize(done) }
+func (w *mockWaylandWindow) Restore(done func(bool))  { w.base.Restore(done) }
+func (w *mockWaylandWindow) SetFullscreen(on bool, done func(bool)) {
+	w.base.SetFullscreen(on, done)
+}
+func (w *mockWaylandWindow) Show()                         { w.base.Show() }
+func (w *mockWaylandWindow) Hide()                         { w.base.Hide() }
+func (w *mockWaylandWindow) Visible() bool                 { return w.base.Visible() }
+func (w *mockWaylandWindow) SetSize(width, height float32) { w.base.SetSize(width, height) }
 func (w *mockWaylandWindow) ShowAnchored(anchor geom.Rect, has bool) {
 	w.base.ShowAnchored(anchor, has)
 }
@@ -721,7 +734,7 @@ var (
 
 func (p *mockWaylandPopup) BeginFrame() backend.Surface { return p.sc.BeginFrame() }
 
-func (p *mockWaylandPopup) EndFrame() error { return p.sc.EndFrame() }
+func (p *mockWaylandPopup) EndFrame() (backend.FrameOutcome, error) { return p.sc.EndFrame() }
 
 func (p *mockWaylandPopup) Capabilities() backend.Caps {
 	return backend.CapChildPopupWindow | backend.CapPanel
@@ -879,12 +892,13 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Default PresentAuto on Wayland (no ContextMenuTarget, no ScreenCoordsTarget)
 	// must route context menus and cascading submenus through ChildPopupTarget.
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		Title:  "Wayland Popup",
 		Width:  400,
 		Height: 300,
 	})
-	baseApp.hostOn(win.Engine())
+
+	baseApp.hostOn(testHost(win))
 
 	done := make(chan error, 1)
 	go func() {
@@ -898,7 +912,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	)
 
 	pApp.post(func() {
-		win.Engine().ShowContextMenu(m, 64, 48)
+		testHost(win).ShowContextMenu(m, 64, 48)
 	})
 
 	waitUntil(t, func() bool {
@@ -966,20 +980,20 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	)
 	var barMounted atomic.Bool
 	pApp.post(func() {
-		gfx.CreateRoot(win.Engine()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{
+		gfx.CreateRoot(win.Body()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{
 			ID:   "wl-bar",
 			Menu: barMenu,
 		}))
-		win.Engine().Flush()
+		testHost(win).Flush()
 		barMounted.Store(
-			win.Engine().Document().GetElementByID("kite-menubar-item-file") != nil &&
-				win.Engine().Document().GetElementByID("kite-menubar-item-edit") != nil,
+			testHost(win).Document().GetElementByID("kite-menubar-item-file") != nil &&
+				testHost(win).Document().GetElementByID("kite-menubar-item-edit") != nil,
 		)
 	})
 	waitUntil(t, barMounted.Load, "MenuBar File and Edit buttons mounted")
 
 	pApp.post(func() {
-		fileBtn := win.Engine().Document().GetElementByID("kite-menubar-item-file")
+		fileBtn := testHost(win).Document().GetElementByID("kite-menubar-item-file")
 		r, ok := fileBtn.GetBoundingClientRect()
 		if !ok {
 			return
@@ -993,7 +1007,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	}, "MenuBar dropdown to open as Wayland child popup on mouse down")
 	waitUntil(t, func() bool {
 		return onLoop(t, pApp.mockPlatformApp, func() bool {
-			owner, open := host.MenuOwner(win.Engine())
+			owner, open := host.MenuOwner(testHost(win))
 			return open && owner != nil
 		})
 	}, "the popup menu to be tracked as open")
@@ -1005,7 +1019,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Hovering "Edit" while "File" is open must switch the dropdown to "Edit" without clicking.
 	pApp.post(func() {
-		editBtn := win.Engine().Document().GetElementByID("kite-menubar-item-edit")
+		editBtn := testHost(win).Document().GetElementByID("kite-menubar-item-edit")
 		r, ok := editBtn.GetBoundingClientRect()
 		if !ok {
 			return
@@ -1079,7 +1093,9 @@ type trackingPlatformApp struct {
 	onNewWindow func(label string, w *trackingWindow)
 }
 
-func (w *trackingWindow) EndFrame() error {
+var _ backend.Window = (*trackingWindow)(nil)
+
+func (w *trackingWindow) EndFrame() (backend.FrameOutcome, error) {
 	d := w.textures
 	d.mu.Lock()
 	if d.atlas == nil {
@@ -1088,7 +1104,8 @@ func (w *trackingWindow) EndFrame() error {
 	d.atlas.Apply(w.list)
 	err := d.atlas.Upload(d)
 	d.mu.Unlock()
-	return errors.Join(err, w.nonActivatingScreenWindow.EndFrame())
+	outcome, endErr := w.nonActivatingScreenWindow.EndFrame()
+	return outcome, errors.Join(err, endErr)
 }
 
 func (a *trackingPlatformApp) CreateWindow(
@@ -1120,8 +1137,8 @@ func TestWaylandPopupsNeverDrawBeforeTheyHaveARole(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &mockWaylandApp{mockPlatformApp: baseApp}
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.AddWindow(gfx.WindowConfig{Title: "Wayland Popup", Width: 400, Height: 300})
-	baseApp.hostOn(win.Engine())
+	win := app.TestWindow(gfx.WindowConfig{Title: "Wayland Popup", Width: 400, Height: 300})
+	baseApp.hostOn(testHost(win))
 
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
@@ -1163,7 +1180,7 @@ func TestWaylandPopupsNeverDrawBeforeTheyHaveARole(t *testing.T) {
 	}{
 		{
 			"context menu",
-			func() { pApp.post(func() { win.Engine().ShowContextMenu(m, 64, 48) }) },
+			func() { pApp.post(func() { testHost(win).ShowContextMenu(m, 64, 48) }) },
 			func() bool { return visible(0) },
 		},
 		{
@@ -1188,7 +1205,7 @@ func TestWaylandPopupsNeverDrawBeforeTheyHaveARole(t *testing.T) {
 	}
 
 	before := drawn(0)
-	pApp.post(func() { win.Engine().ShowContextMenu(m, 64, 48) })
+	pApp.post(func() { testHost(win).ShowContextMenu(m, 64, 48) })
 	waitUntil(t, func() bool {
 		return popup(0).Visible() && drawn(0) > before
 	}, "reused level to draw its new content after it was mapped again")
@@ -1212,7 +1229,7 @@ var _ backend.Window = (*presentingWindow)(nil)
 
 func (w *presentingWindow) BeginFrame() backend.Surface { return w.sc.BeginFrame() }
 
-func (w *presentingWindow) EndFrame() error { return w.sc.EndFrame() }
+func (w *presentingWindow) EndFrame() (backend.FrameOutcome, error) { return w.sc.EndFrame() }
 
 type mockChange struct {
 	w    *presentingWindow
@@ -1337,13 +1354,14 @@ func TestSubmenuLevelsAreNotPresentedBeforeTheyAreShown(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &mockPresentApp{nonActivatingScreenApp: &nonActivatingScreenApp{mockPlatformApp: baseApp}}
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		Title:       "Main",
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
-	baseApp.hostOn(win.Engine())
+
+	baseApp.hostOn(testHost(win))
 
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
@@ -1406,11 +1424,11 @@ func TestHiddenWindowsRedrawWhenShownAgain(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &mockPresentApp{nonActivatingScreenApp: &nonActivatingScreenApp{mockPlatformApp: baseApp}}
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.AddWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
+	win := app.TestWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
 	panel := app.AddPanel(gfx.PanelConfig{Width: 240, Height: 160})
 	tr := app.AddTray(gfx.TrayConfig{Title: "Status"})
 	tr.BindPanel(panel)
-	baseApp.hostOn(win.Engine())
+	baseApp.hostOn(testHost(win))
 
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
@@ -1506,21 +1524,22 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
 
-	mainWin := app.AddWindow(gfx.WindowConfig{
+	mainWin := app.TestWindow(gfx.WindowConfig{
 		Title:       "Main",
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
-	gfx.CreateRoot(mainWin.Engine()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
+
+	gfx.CreateRoot(mainWin.Body()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
 
 	panel := app.AddPanel(gfx.PanelConfig{
 		Width:        240,
 		Height:       160,
 		StartVisible: true,
 	})
-	gfx.CreateRoot(panel.Engine()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
-	baseApp.hostOn(mainWin.Engine())
+	gfx.CreateRoot(panel.Body()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
+	baseApp.hostOn(testHost(mainWin))
 
 	done := make(chan error, 1)
 	go func() {
@@ -1627,14 +1646,14 @@ func startManagedMenuApp(
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
 	var handles []*gfx.WindowHandle
 	for range windows {
-		handles = append(handles, app.AddWindow(gfx.WindowConfig{
+		handles = append(handles, app.TestWindow(gfx.WindowConfig{
 			Title:       "Main",
 			Width:       400,
 			Height:      300,
 			ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 		}))
 	}
-	base.hostOn(handles[0].Engine())
+	base.hostOn(testHost(handles[0]))
 	rig := &managedMenuRig{base: base, app: app, done: make(chan error, 1)}
 	go func() { rig.done <- app.Run(context.Background()) }()
 	waitUntil(t, func() bool {
@@ -1677,14 +1696,14 @@ func TestMenuKeysReachTheStackWithoutTheAppThread(t *testing.T) {
 	win := wins[0]
 	owner := new(int)
 	rig.base.post(func() {
-		win.Engine().ShowContextMenuWith(rigMenu(), 100, 100, shell.Options{Owner: owner})
+		testHost(win).ShowContextMenuWith(rigMenu(), 100, 100, shell.Options{Owner: owner})
 	})
 	waitUntil(t, func() bool { return rig.windowCount() == 2 && rig.window(1).Visible() },
 		"floating popup to open")
 	popupWin := rig.window(1)
 	menuOpen := func() bool {
 		return onLoop(t, rig.base, func() bool {
-			got, open := host.MenuOwner(win.Engine())
+			got, open := host.MenuOwner(testHost(win))
 			return open && got == any(owner)
 		})
 	}
@@ -1723,7 +1742,7 @@ func TestEveryWindowDrawsWhileMainBlocked(t *testing.T) {
 					win := rig.window(i)
 					before := win.frames.Load()
 					frame := make(chan struct{}, 1)
-					handle.Engine().OnFrameRendered(func() {
+					testHost(handle).OnFrameRendered(func() {
 						if win.frames.Load() > before {
 							select {
 							case frame <- struct{}{}:
@@ -1775,7 +1794,7 @@ func TestOpeningAMenuInOneWindowClosesTheOthers(t *testing.T) {
 		"first window's popup to open")
 	first := rig.window(2)
 
-	wins[1].Engine().PostMacro(func() {
+	testHost(wins[1]).PostMacro(func() {
 		wins[1].ShowContextMenu(rigMenu(), gfx.Point{X: 60, Y: 60}, gfx.ContextMenuOptions{})
 	})
 	waitUntil(t, func() bool { return rig.windowCount() == 4 && rig.window(3).Visible() },
@@ -1806,14 +1825,15 @@ func TestClosingAWindowClosesItsPopupsFirst(t *testing.T) {
 		onNewWindow:            func(string, *trackingWindow) {},
 	}
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		Title:       "Main",
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
-	other := app.AddWindow(gfx.WindowConfig{Title: "Other", Width: 200, Height: 100})
-	base.hostOn(win.Engine())
+
+	other := app.TestWindow(gfx.WindowConfig{Title: "Other", Width: 200, Height: 100})
+	base.hostOn(testHost(win))
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
 	<-base.ready
@@ -1837,7 +1857,7 @@ func TestClosingAWindowClosesItsPopupsFirst(t *testing.T) {
 	if len(order) != 2 || order[0] != "window.Close:popup" || order[1] != "window.Close:main" {
 		t.Fatalf("close order = %v, want popup before main", order)
 	}
-	if other.Engine().IsClosed() {
+	if testHost(other).IsClosed() {
 		t.Fatal("closing one window closed another")
 	}
 	app.Quit()
@@ -1849,13 +1869,14 @@ func TestClosingAWindowClosesItsPopupsFirst(t *testing.T) {
 func TestNativeContextMenuIsSentWithoutWaitingForTheAppThread(t *testing.T) {
 	base := newMockPlatformApp()
 	app := newMockApp(t, gfx.AppConfig{}, base)
-	win := app.AddWindow(gfx.WindowConfig{
+	win := app.TestWindow(gfx.WindowConfig{
 		Title:       "Main",
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentNative},
 	})
-	base.hostOn(win.Engine())
+
+	base.hostOn(testHost(win))
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
 	<-base.ready
@@ -1896,7 +1917,7 @@ func TestNativeContextMenuIsSentWithoutWaitingForTheAppThread(t *testing.T) {
 func TestSettersReportThroughStateEventsWhileTheAppThreadIsBlocked(t *testing.T) {
 	base := newMockPlatformApp()
 	app := newMockApp(t, gfx.AppConfig{}, base)
-	win := app.AddWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
+	win := app.TestWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
 	<-base.ready
@@ -1951,8 +1972,8 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			base := newMockPlatformApp()
 			app := newMockApp(t, gfx.AppConfig{}, base)
-			win := app.AddWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
-			gfx.CreateRoot(win.Engine()).Render(gfx.View(gfx.ViewProps{
+			win := app.TestWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
+			gfx.CreateRoot(win.Body()).Render(gfx.View(gfx.ViewProps{
 				Style: style.S().Width(style.Pct(100)).Height(style.Pct(100)),
 			}, gfx.View(gfx.ViewProps{
 				Style: style.S().Height(style.Pct(50)),
@@ -1960,7 +1981,7 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 				ID:    "target",
 				Style: style.S().Height(style.Pct(50)),
 			})))
-			base.hostOn(win.Engine())
+			base.hostOn(testHost(win))
 			done := make(chan error, 1)
 			go func() { done <- app.Run(context.Background()) }()
 			<-base.ready
@@ -1974,7 +1995,7 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 			var hits atomic.Int32
 			var bound atomic.Bool
 			base.post(func() {
-				target := win.Engine().Document().GetElementByID("target")
+				target := testHost(win).Document().GetElementByID("target")
 				if target == nil {
 					return
 				}
@@ -1984,11 +2005,11 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 			waitUntil(t, bound.Load, "listener on the target")
 
 			mw.SetSize(400, 600)
-			before := host.PresentCount(win.Engine())
+			before := host.PresentCount(testHost(win))
 			mw.emit(&backend.RawResizeEvent{Width: 400, Height: 600, Scale: 1})
 			if tc.waitForFrame {
 				waitUntil(t, func() bool {
-					return host.PresentCount(win.Engine()) > before
+					return host.PresentCount(testHost(win)) > before
 				}, "a frame at the new size")
 			}
 			mw.emit(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft})

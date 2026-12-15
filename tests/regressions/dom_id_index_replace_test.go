@@ -128,7 +128,7 @@ func TestKitexIfElseFnSameIDKeepsNewElement_GFX(t *testing.T) {
 	setFirst(false)
 	env.Flush()
 
-	got := env.Engine.Document().GetElementByID("stage")
+	got := env.Window.Document().GetElementByID("stage")
 	if got == nil {
 		t.Fatal("GetElementByID(stage) = nil after branch swap")
 	}

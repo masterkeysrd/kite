@@ -19,6 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
@@ -51,6 +52,60 @@ func Start(e *Window, stopped func(error)) {
 	}()
 }
 
+// Activate prepares a retained document on its loop before the load event.
+func Activate(e *Window, fonts *text.FontRegistry) {
+	runner := e.loop.Runner.(*fontFrameRunner)
+	if runner.fonts != fonts {
+		runner.fonts = fonts
+		runner.version = text.RegistryVersion(fonts)
+		runner.Context.Shaper = text.NewShaper(fonts)
+		e.tree.MarkDirty(render.DirtyLayout)
+	}
+	*e.painter = *paint.NewShared(fonts, e.options.Rasters)
+	w, h, scale := ViewportSize(e)
+	e.resize(w, h, scale)
+	e.syncCanvas()
+	e.loop.Visible = nil
+	e.loop.Tokens = e
+	e.Repaint()
+}
+
+// RunSession runs one native binding on the document goroutine. Closing done
+// ends the binding without unmounting the tree or disposing its scheduler.
+func RunSession(e *Window, done <-chan struct{}) error {
+	e.beginSession(done)
+	err := e.loop.Run(context.Background())
+	e.endSession()
+	return err
+}
+
+// OpenError dispatches a single failure on the dormant document's loop.
+func OpenError(e *Window) {
+	e.loop.Invoke(func() {
+		e.deliver(e.doc, event.NewBaseEvent(event.EventOpenError, e.doc, false))
+	})
+}
+
+func (e *Window) beginSession(done <-chan struct{}) {
+	e.loop.Done = done
+	e.sched.Activate()
+	e.loop.DrainSetup(e.sched.PendingMacrotasks())
+	e.loop.Invoke(func() {
+		e.deliver(e.doc, event.NewBaseEvent(event.EventLoad, e.doc, false))
+	})
+}
+
+func (e *Window) endSession() {
+	NotifyClose(e)
+	e.sched.Suspend()
+	e.loop.ResetInput()
+	e.loop.Dispatch = e.HandleBackendInput
+	e.loop.Done = e.stopReq
+	e.target, e.canvas, e.show = nil, nil, nil
+	e.visible.Store(false)
+	e.synth.Process(&input.RawVisibility{Visible: false})
+}
+
 // Host owns the surface a [Window] presents to and the loop that drives its
 // frames. Run blocks until ctx is cancelled, [Window.Close] is called, or an
 // error occurs. The engine tears itself down after Run returns.
@@ -58,23 +113,29 @@ type Host interface {
 	Run(ctx context.Context, e *Window) error
 }
 
-// Options configures an [Window] created by [New].
+// Options configures a [Window] created by [New].
 type Options struct {
+	// Viewport and document resources.
 	Width, Height, ScaleFactor float32
 	Fonts                      *text.FontRegistry
 	Rasters                    *paint.RasterCache
 	Clipboard                  clipboard.Clipboard
-	ColorScheme                event.ColorScheme
-	Theme                      theme.Theme
-	ColorSchemePreference      theme.Preference
-	Backdrop                   theme.Backdrop
-	BackdropActive             bool
-	Profiler                   bool
-	Host                       Host
-	AppMenu                    menu.Menu
-	Tray                       tray.Tray
-	Hidden                     bool
-	AutoHeight                 bool
+
+	// Initial appearance.
+	ColorScheme           event.ColorScheme
+	Theme                 theme.Theme
+	ColorSchemePreference theme.Preference
+	Backdrop              theme.Backdrop
+	BackdropActive        bool
+
+	// Runtime bindings and startup policy.
+	Profiler   bool
+	Host       Host
+	AppMenu    menu.Menu
+	Tray       tray.Tray
+	Hidden     bool
+	Dormant    bool
+	AutoHeight bool
 	// Traits carries the OS behavioural conventions for this engine's UI.
 	// Callers in package gfx fill it from the backend's Traits; the engine
 	// never selects platform defaults itself.
@@ -82,18 +143,26 @@ type Options struct {
 }
 
 type Window struct {
-	doc                                *internaldom.Document
-	view                               *view
-	tree                               *render.RenderView
-	pipeline                           *pipeline
-	loop                               engine.Loop[backend.RawEvent]
-	sched                              *engine.Scheduler
-	focus                              *focus.Manager
-	dispatch                           *event.Dispatcher
-	synth                              *input.Synthesizer
-	painter                            *paint.Painter
-	target                             engine.Target[backend.Surface]
-	canvas                             WindowTarget
+
+	// Document and rendering pipeline.
+	doc      *internaldom.Document
+	view     *view
+	tree     *render.RenderView
+	pipeline *pipeline
+	loop     engine.Loop[backend.RawEvent]
+	sched    *engine.Scheduler
+	focus    *focus.Manager
+	dispatch *event.Dispatcher
+	synth    *input.Synthesizer
+	painter  *paint.Painter
+
+	// Native frame binding for the active session.
+	target frameTarget
+	canvas WindowTarget
+	ready  bool
+	show   func()
+
+	// Configuration and cross-goroutine snapshots.
 	options                            Options
 	caps                               atomic.Uint64
 	stateNotify                        atomic.Pointer[func()]
@@ -102,52 +171,62 @@ type Window struct {
 	paused                             atomic.Bool
 	requested, closed, xray            atomic.Bool
 	visible, autoHeight, appMenuHosted atomic.Bool
-	mu                                 sync.Mutex
-	waker                              func()
-	stop, frames, beforePresent        []func()
-	done                               chan struct{}
-	stopReq                            chan struct{}
-	stopOnce                           sync.Once
-	running                            atomic.Bool
-	presentCount                       atomic.Uint64
-	hover, active                      dom.Node
-	scrollbars                         engine.ScrollbarController
-	err                                error
-	clock                              engine.Clock
-	blink                              caretBlink
-	menuMu                             sync.RWMutex
-	appMenu                            menu.Menu
-	menuShortcuts                      []menuShortcutBinding
-	menuHost                           MenuHost
-	appMenuPres                        backend.Presentation
-	appMenuSlots                       int
-	appMenuSlotRenderers               int
-	ctxMenu                            menu.Menu
-	ctxMenuPos                         geom.Point
-	ctxMenuOpen                        bool
-	ctxOnClose                         func()
-	menuTrack                          menuTracking
-	tray                               tray.Tray
-	winCtrlMu                          sync.RWMutex
-	winCtrl                            WindowControlsHost
-	themeMu                            sync.RWMutex
-	theme                              theme.Theme
-	themeHost                          ThemeHost
-	backdropHost                       BackdropHost
-	backdrop                           theme.Backdrop
-	backdropActive                     bool
-	opacityMu                          sync.RWMutex
-	opacity                            float32
-	opacitySet                         bool
-	clientOpacity                      bool
-	opacityHost                        OpacityHost
-	debugMu                            sync.RWMutex
-	debugGrid                          float32
-	highlightedNode                    dom.Node
-	nodeKeys                           map[dom.Node]string
-	nodesByKey                         map[string]dom.Node
-	nextNodeKey                        uint64
-	forcedPseudo                       map[dom.Node]style.PseudoState
+
+	// Loop callbacks and shutdown signals.
+	mu                          sync.Mutex
+	waker                       func()
+	stop, frames, beforePresent []func()
+	done                        chan struct{}
+	stopReq                     chan struct{}
+	stopOnce                    sync.Once
+	running                     atomic.Bool
+	presentCount                atomic.Uint64
+
+	// Interaction state owned by the document loop.
+	hover, active dom.Node
+	scrollbars    engine.ScrollbarController
+	err           error
+	clock         engine.Clock
+	blink         caretBlink
+
+	// Menus and tray bindings.
+	menuMu               sync.RWMutex
+	appMenu              menu.Menu
+	menuShortcuts        []menuShortcutBinding
+	menuHost             MenuHost
+	appMenuPres          backend.Presentation
+	appMenuSlots         int
+	appMenuSlotRenderers int
+	ctxMenu              menu.Menu
+	ctxMenuPos           geom.Point
+	ctxMenuOpen          bool
+	ctxOnClose           func()
+	menuTrack            menuTracking
+	tray                 tray.Tray
+
+	// Window controls and appearance.
+	winCtrlMu      sync.RWMutex
+	winCtrl        WindowControlsHost
+	themeMu        sync.RWMutex
+	theme          theme.Theme
+	themeHost      ThemeHost
+	backdropHost   BackdropHost
+	backdrop       theme.Backdrop
+	backdropActive bool
+	opacityMu      sync.RWMutex
+	opacity        float32
+	opacitySet     bool
+	clientOpacity  bool
+	opacityHost    OpacityHost
+
+	// Inspector state.
+	debugMu         sync.RWMutex
+	debugGrid       float32
+	highlightedNode dom.Node
+	nodeKeys        map[dom.Node]string
+	nodesByKey      map[string]dom.Node
+	nextNodeKey     uint64
+	forcedPseudo    map[dom.Node]style.PseudoState
 }
 
 type pipeline = engine.Pipeline[style.Style, style.Computed, backend.Surface]
@@ -208,27 +287,46 @@ type viewportSetter interface {
 	SetViewport(size geom.Size, scale float32)
 }
 
-// New returns an engine. Until the host binds a target with [Window.Bind],
-// frames lay out but are not presented.
+// New constructs a document host on the caller goroutine, without starting its loop.
 func New(opts Options) *Window {
-	if opts.Fonts == nil {
+	if opts.Fonts == nil && !opts.Dormant {
 		opts.Fonts = text.NewFontRegistry()
 	}
 	if opts.ScaleFactor <= 0 {
 		opts.ScaleFactor = 1
 	}
+	appearance := opts.initialTheme()
+	opts.ColorScheme = appearance.Scheme
+	e := newDocumentWindow(opts, appearance)
+	e.initDocument()
+	version := e.initPipeline()
+	e.initLoop(version)
+	e.initInput()
+	e.Resize(opts.Width, opts.Height, opts.ScaleFactor)
+	if opts.Profiler {
+		e.StartProfiling()
+	}
+	return e
+}
+
+func (opts Options) initialTheme() theme.Theme {
 	initialTheme := opts.Theme
-	if opts.ColorScheme != event.ColorSchemeUnknown && initialTheme.SystemScheme == theme.SchemeUnknown && initialTheme.Scheme == theme.SchemeUnknown {
+	unknown := initialTheme.SystemScheme == theme.SchemeUnknown &&
+		initialTheme.Scheme == theme.SchemeUnknown
+	if opts.ColorScheme != event.ColorSchemeUnknown && unknown {
 		initialTheme.SystemScheme = opts.ColorScheme
 	}
 	if opts.ColorSchemePreference != theme.PreferenceSystem {
 		initialTheme.Preference = opts.ColorSchemePreference
 	}
-	initialTheme = initialTheme.Normalized()
-	opts.ColorScheme = initialTheme.Scheme
+	return initialTheme.Normalized()
+}
 
+func newDocumentWindow(opts Options, initialTheme theme.Theme) *Window {
+	body := &documentBody{ViewElement: element.View()}
+	body.Element = body.OwnerDocument().CreateElement("body", body)
 	e := &Window{
-		doc:            internaldom.NewDocument(),
+		doc:            internaldom.NewDocumentWithBody(body),
 		tree:           render.NewRenderView(),
 		options:        opts,
 		done:           make(chan struct{}),
@@ -241,9 +339,14 @@ func New(opts Options) *Window {
 		opacity:        1,
 		opacitySet:     true,
 	}
+	body.window = e
 	e.menuShortcuts = compileMenuShortcuts(e.appMenu, opts.Traits.ShortcutOS)
 	e.visible.Store(!opts.Hidden)
 	e.autoHeight.Store(opts.AutoHeight)
+	return e
+}
+
+func (e *Window) initDocument() {
 	clk := engine.RealClock()
 	e.clock = clk
 	e.sched = engine.NewScheduler(2, clk, 0, e.RequestFrame)
@@ -254,7 +357,19 @@ func New(opts Options) *Window {
 	e.focus = focus.NewManager(e.doc, e.dispatch)
 	internaldom.SetFocusHandle(e.doc, e.focus)
 	e.doc.SetHost(e)
-	shaper := text.NewShaper(opts.Fonts)
+	if e.options.Dormant {
+		e.sched.Suspend()
+	}
+}
+
+func (e *Window) initPipeline() uint64 {
+	opts := e.options
+	var shaper layout.TextShaper
+	var version uint64
+	if opts.Fonts != nil {
+		shaper = text.NewShaper(opts.Fonts)
+		version = text.RegistryVersion(opts.Fonts)
+	}
 	e.painter = paint.NewShared(opts.Fonts, opts.Rasters)
 	e.syncCanvas()
 	metrics := port.DefaultLayoutMetrics()
@@ -275,13 +390,17 @@ func New(opts Options) *Window {
 	e.pipeline = engine.NewPipeline(e.doc, e.tree, e.focus, strategies)
 	e.view = &view{DocumentView: e.pipeline.DocumentView(), e: e}
 	e.doc.SetDefaultView(e.view)
+	return version
+}
+
+func (e *Window) initLoop(version uint64) {
 	e.loop = engine.Loop[backend.RawEvent]{
 		Runner: &fontFrameRunner{
 			pipeline: e.pipeline,
-			fonts:    opts.Fonts,
-			version:  text.RegistryVersion(opts.Fonts),
+			fonts:    e.options.Fonts,
+			version:  version,
 		},
-		Clock:           clk,
+		Clock:           e.clock,
 		Scheduler:       e.sched,
 		Inbox:           engine.NewInbox(classify),
 		Dispatch:        e.HandleBackendInput,
@@ -296,11 +415,15 @@ func New(opts Options) *Window {
 		Done:            e.stopReq,
 		MacroTaskBudget: math.MaxInt,
 	}
+}
+
+func (e *Window) initInput() {
+	opts := e.options
 	e.synth = input.NewSynthesizer(e.view, e, input.SynthesizerOptions{
 		ClickRadius: input.PixelTolerance,
 		Initial: input.DocumentFacts{
 			Shown: !opts.Hidden,
-			Theme: initialTheme,
+			Theme: e.theme,
 			Backdrop: input.RawBackdrop{
 				Active: opts.BackdropActive, Material: e.EffectiveBackdrop(),
 			},
@@ -313,19 +436,30 @@ func New(opts Options) *Window {
 		e.restartCaretBlink()
 		e.RequestFrame()
 	})
-	e.Resize(opts.Width, opts.Height, opts.ScaleFactor)
-	if opts.Profiler {
-		e.StartProfiling()
+}
+
+type documentBody struct {
+	*element.ViewElement
+	window *Window
+}
+
+var _ element.Element = (*documentBody)(nil)
+
+func (b *documentBody) DefaultStyle() style.Style {
+	s := style.S().Width(style.Pct(100))
+	if AutoHeight(b.window) {
+		return s
 	}
-	return e
+	return s.Height(style.Pct(100))
 }
 
 func (e *Window) Mount(el dom.Element) {
-	if b := e.doc.Body(); b != nil && !internaldom.IsOverlay(b) {
-		e.doc.RemoveChild(b)
+	body := e.doc.Body()
+	for body.FirstChild() != nil {
+		body.RemoveChild(body.FirstChild())
 	}
-	if el != nil {
-		e.doc.InsertBefore(el, e.doc.FirstChild())
+	if el != nil && el != body {
+		body.AppendChild(el)
 	}
 	e.RequestFrame()
 }
@@ -381,9 +515,25 @@ func (e *Window) setLayoutViewport(w, h float32) {
 	})
 }
 
+type frameTarget interface {
+	// BeginFrame lends the host a surface or returns nil without a token.
+	BeginFrame() backend.Surface
+	// EndFrame returns the host's recording outcome without waiting for a draw.
+	EndFrame() (backend.FrameOutcome, error)
+}
+
+type offscreenTarget struct{ engine.Target[backend.Surface] }
+
+func (t offscreenTarget) EndFrame() (backend.FrameOutcome, error) {
+	if err := t.Target.EndFrame(); err != nil {
+		return backend.FrameDiscarded, err
+	}
+	return backend.FrameSubmitted, nil
+}
+
 // WindowTarget receives frames and the color of exposed native pixels.
 type WindowTarget interface {
-	engine.Target[backend.Surface]
+	frameTarget
 	// SetCanvasColor forwards the host's current fill without blocking it.
 	SetCanvasColor(backend.Color)
 }
@@ -392,12 +542,22 @@ type WindowTarget interface {
 // on the host before its first frame.
 func BindWindow(e *Window, target WindowTarget) {
 	e.target, e.canvas = target, target
+	e.ready, e.show = false, nil
 	e.syncCanvas()
 }
 
+// OnReady installs the default show action before the host's first frame.
+func OnReady(e *Window, show func()) { e.show = show }
+
+// Ready reports on the host loop whether the backend retained the first frame.
+func Ready(e *Window) bool { return e.ready }
+
 // Bind attaches a frame-only target on the host before the first frame.
 func (e *Window) Bind(target engine.Target[backend.Surface]) {
-	e.target, e.canvas = target, nil
+	e.target, e.canvas = nil, nil
+	if target != nil {
+		e.target = offscreenTarget{target}
+	}
 	e.syncCanvas()
 }
 
@@ -512,6 +672,15 @@ func (e *Window) Close() {
 	e.shutdown()
 }
 
+// WorkerContext ends when the document scheduler shuts down.
+func (e *Window) WorkerContext() context.Context { return e.sched.Context() }
+
+// CancelWorkers stops admission even for retained, closed windows.
+func (e *Window) CancelWorkers() { e.sched.Cancel() }
+
+// WaitWorkers joins workers after the native pump has finished.
+func (e *Window) WaitWorkers() { e.sched.Wait() }
+
 // Stopping returns a channel that is closed once Close has been called.
 func (e *Window) Stopping() <-chan struct{} {
 	return e.stopReq
@@ -542,6 +711,10 @@ func (e *Window) shutdown() {
 		fn()
 	}
 	e.Mount(nil)
+	if e.options.Dormant {
+		e.sched.Cancel()
+		return
+	}
 	e.sched.Stop(time.Second)
 }
 
@@ -665,6 +838,10 @@ func (e *Window) resolveSelection(tree *render.RenderView) []paint.SelectionRect
 		}
 	}
 	rs := render.ResolveSelection(root, ovSels, source, nodeOrder, port.QuantumPerPixel)
+	return selectionRects(rs)
+}
+
+func selectionRects(rs []render.SelectionRect) []paint.SelectionRect {
 	if len(rs) == 0 {
 		return nil
 	}
@@ -676,8 +853,14 @@ func (e *Window) resolveSelection(tree *render.RenderView) []paint.SelectionRect
 		}
 		out[i] = paint.SelectionRect{
 			Rect: geom.Rect{
-				Origin: geom.Point{X: port.UnitToPx(r.Rect.Origin.X), Y: port.UnitToPx(r.Rect.Origin.Y)},
-				Size:   geom.Size{Width: port.UnitToPx(r.Rect.Size.Width), Height: port.UnitToPx(r.Rect.Size.Height)},
+				Origin: geom.Point{
+					X: port.UnitToPx(r.Rect.Origin.X),
+					Y: port.UnitToPx(r.Rect.Origin.Y),
+				},
+				Size: geom.Size{
+					Width:  port.UnitToPx(r.Rect.Size.Width),
+					Height: port.UnitToPx(r.Rect.Size.Height),
+				},
 			},
 			Bg: backend.RGBA8(bg.R, bg.G, bg.B, bg.A),
 		}
@@ -732,9 +915,17 @@ func (f frames) Paint(tree *render.RenderView, surf backend.Surface) {
 // EndFrame submits the recorded scene including its texture definitions.
 func (f frames) EndFrame() error {
 	e := f.host
-	endErr := e.target.EndFrame()
-	if endErr == nil {
+	outcome, endErr := e.target.EndFrame()
+	if outcome == backend.FrameKept || outcome == backend.FrameSubmitted {
 		e.presentCount.Add(1)
+	}
+	if outcome == backend.FrameKept && !e.ready {
+		e.ready = true
+		ev := event.NewBaseEvent(event.EventReadyToShow, e.doc, false)
+		e.deliver(e.doc, ev)
+		if !ev.DefaultPrevented() && e.show != nil && !e.IsClosed() {
+			e.show()
+		}
 	}
 	if e.painter.HasActiveAnimation {
 		e.RequestFrame()
@@ -808,7 +999,8 @@ func (e *Window) PostMacro(fn func()) {
 	if fn == nil || e.IsClosed() {
 		return
 	}
-	e.loop.PostMacro(fn)
+	e.sched.QueueMacrotask(fn)
+	e.loop.Wake()
 }
 
 func (e *Window) StartProfiling() {

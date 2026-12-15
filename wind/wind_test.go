@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
@@ -623,15 +623,13 @@ func TestQueryPanicThenRefetch(t *testing.T) {
 
 func TestQueryNilFetcher(t *testing.T) {
 	sched := &queuedScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.ClearSchedulerIf(sched)
 
 	var result capture[Result[int]]
 	app := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
 		result.set(Use[string, int]("key", nil))
 		return kitextest.Group(kitextest.Props{})
 	})
-	client := NewClient()
+	client := scheduledClient(sched)
 	mountWindTest(t, client, app())
 
 	if result.get().IsFetching {
@@ -701,8 +699,7 @@ func TestRequestDeduping(t *testing.T) {
 	client := NewClient()
 
 	sched := &queuedScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.ClearSchedulerIf(sched)
+	client.rootCtx = scheduler.WithScheduler(client.rootCtx, sched)
 
 	var fetchCount counter
 	fetcher := func(context.Context, string) (string, error) {
@@ -1062,10 +1059,8 @@ func TestStream_Coalescing(t *testing.T) {
 
 	// Set test scheduler
 	sched := &testScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.SetScheduler(nil)
 
-	client := NewClient()
+	client := scheduledClient(sched)
 
 	source := func(ctx context.Context, _ string) iter.Seq2[string, error] {
 		return func(yield func(string, error) bool) {
@@ -1125,10 +1120,8 @@ func TestStream_InvalidationCoalescing(t *testing.T) {
 
 	// Set test scheduler
 	sched := &testScheduler{}
-	promise.SetScheduler(sched)
-	defer promise.SetScheduler(nil)
 
-	client := NewClient()
+	client := scheduledClient(sched)
 	var startCount int
 	var mu sync.Mutex
 
@@ -1228,12 +1221,14 @@ type testScheduler struct {
 	microtasks []func()
 }
 
-func (s *testScheduler) RunBackground(task func(ctx context.Context)) {
+func (s *testScheduler) RunBackground(task func(ctx context.Context)) bool {
 	go task(context.Background())
+	return true
 }
 
-func (s *testScheduler) Spawn(task func(ctx context.Context)) {
+func (s *testScheduler) Spawn(task func(ctx context.Context)) bool {
 	go task(context.Background())
+	return true
 }
 
 func (s *testScheduler) QueueMicrotask(task func()) {
@@ -1460,7 +1455,7 @@ func newSingleSlotScheduler() *singleSlotScheduler {
 	return &singleSlotScheduler{sem: make(chan struct{}, 1)}
 }
 
-func (s *singleSlotScheduler) RunBackground(task func(ctx context.Context)) {
+func (s *singleSlotScheduler) RunBackground(task func(ctx context.Context)) bool {
 	s.mu.Lock()
 	s.calls++
 	s.mu.Unlock()
@@ -1469,10 +1464,12 @@ func (s *singleSlotScheduler) RunBackground(task func(ctx context.Context)) {
 		defer func() { <-s.sem }()
 		task(context.Background())
 	}()
+	return true
 }
 
-func (s *singleSlotScheduler) Spawn(task func(ctx context.Context)) {
+func (s *singleSlotScheduler) Spawn(task func(ctx context.Context)) bool {
 	go task(context.Background())
+	return true
 }
 
 func (s *singleSlotScheduler) QueueMicrotask(task func()) {
@@ -1507,10 +1504,8 @@ func TestUse_SingleWorkerSlot_NoDeadlock(t *testing.T) {
 	defer hostRoot.Render(nil)
 
 	sched := newSingleSlotScheduler()
-	promise.SetScheduler(sched)
-	defer promise.ClearSchedulerIf(sched)
 
-	client := NewClient()
+	client := scheduledClient(sched)
 	defer client.Close()
 
 	var result capture[Result[string]]
@@ -1631,14 +1626,12 @@ func TestSetGetUpdateQueryData(t *testing.T) {
 
 	t.Run("SetQueryData coalesces burst notifications under scheduler", func(t *testing.T) {
 		sched := &testScheduler{}
-		promise.SetScheduler(sched)
-		defer promise.ClearSchedulerIf(sched)
 
 		hostRoot := kitextest.NewImmediateRoot()
 
 		defer hostRoot.Render(nil)
 
-		client := NewClient()
+		client := scheduledClient(sched)
 		t.Cleanup(client.Close)
 
 		SetQueryData(client, "burst_seed", 0)
@@ -2008,4 +2001,18 @@ func TestUse_RemountAfterError_ClearsStaleErrorDuringRetry(t *testing.T) {
 	if errs := effectErrors.all(); len(errs) != 0 {
 		t.Fatalf("expected no errors recorded by UseEffect after recovery, got %v", errs)
 	}
+}
+
+func scheduledClient(loop scheduler.Scheduler) *Client {
+	c := NewClient()
+	c.rootCtx = scheduler.WithScheduler(c.rootCtx, loop)
+	return c
+}
+
+func (*singleSlotScheduler) IsStopped() bool {
+	return false
+}
+
+func (*testScheduler) IsStopped() bool {
+	return false
 }

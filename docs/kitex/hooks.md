@@ -230,6 +230,23 @@ Use `UseCallback` when passing a handler to a memoized child or context consumer
 
 ## Effects and async work
 
+`kitex.UseAsync(fn)` returns a `func()` handler. Each invocation runs `fn` on its own
+goroutine. The handler can await a promise while the loop
+continues processing input and frames. Unmount cancels its context and disables the handler.
+
+```go
+refresh := kitex.UseAsync(func(ctx context.Context) {
+    items, err := promise.New(ctx, fetchItems).Await(ctx)
+    if err == nil && ctx.Err() == nil {
+        setItems(items)
+    }
+})
+```
+
+`promise.New` uses the worker pool. `promise.Go` starts a dedicated goroutine. Both
+preserve context values and cancellation. Kitex setters are safe from either worker.
+For DOM or app state, use [Update](../gfx/services.md#loop-ownership).
+
 **Unlike React, omitting `deps` means once on mount, not after every render.** Pass dependencies to re-run when values change, or choose an `EveryRender` variant when work truly belongs on every render. Cleanup runs before the next setup and on unmount.
 
 | Hook | When setup runs | Teardown |

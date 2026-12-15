@@ -44,7 +44,8 @@ func TestBackdropQueryMatchesMaterialsOnly(t *testing.T) {
 			env.SetBackdrop(tc.backdrop)
 			env.SetBackdropActive(tc.backdrop != gfx.BackdropOpaque)
 			clear := box.Media(tc.query, style.S().Background(style.Transparent))
-			env.Mount(element.View(element.View().Style(clear)))
+			env.Window.Body().AppendChild(element.View(element.View().Style(clear)))
+			env.Flush()
 
 			painted := false
 			for _, r := range env.LastScene().Rects {

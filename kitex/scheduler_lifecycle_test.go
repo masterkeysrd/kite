@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
@@ -18,18 +18,21 @@ type lifecycleScheduler struct {
 	work sync.WaitGroup
 }
 
-func (s *lifecycleScheduler) Spawn(task func(context.Context)) { s.work.Go(func() { task(s.ctx) }) }
+func (s *lifecycleScheduler) Spawn(task func(context.Context)) bool {
+	s.work.Go(func() { task(s.ctx) })
+	return true
+}
 
-var _ promise.Scheduler = (*lifecycleScheduler)(nil)
+var _ scheduler.Scheduler = (*lifecycleScheduler)(nil)
 
 type scheduledHost struct {
 	kitextest.MemoryHost
-	scheduler promise.Scheduler
+	scheduler scheduler.Scheduler
 }
 
 var _ kitex.Host = (*scheduledHost)(nil)
 
-func (h *scheduledHost) Scheduler() promise.Scheduler { return h.scheduler }
+func (h *scheduledHost) Scheduler() scheduler.Scheduler { return h.scheduler }
 
 func TestUseAsyncEffect_SchedulerStopCancelsAndDrains(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
@@ -55,6 +58,7 @@ func TestUseAsyncEffect_SchedulerStopCancelsAndDrains(t *testing.T) {
 
 	root.Render(comp())
 	host.Flush()
+	scheduler.Flush()
 
 	select {
 	case <-started:

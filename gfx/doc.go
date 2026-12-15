@@ -26,8 +26,12 @@
 //			return err
 //		}
 //		cfg := gfx.WindowConfig{Title: "New notebook", Width: 400, Height: 160}
-//		w := app.AddWindow(cfg)
-//		gfx.CreateRoot(w.Engine()).Render(form)
+//		w := app.CreateWindow(cfg)
+//		gfx.CreateRoot(w.Body()).Render(form)
+//		app.OnStart(func(ctx context.Context) error {
+//			_, err := w.Open().Await(ctx)
+//			return err
+//		})
 //		return app.Run(ctx)
 //	}
 //
@@ -38,15 +42,14 @@
 // macOS, Windows and Linux, or web
 // ([github.com/masterkeysrd/kite/gfx/backend/web]) for a browser canvas, and
 // passes it to [New]. [New] coordinates any mix of windows, panels and
-// trays on one event loop with [App.AddWindow], [App.AddPanel] and
-// [App.AddTray]. [App.Run] starts the backend and calls [App.OnStart] on
-// the main thread. A tray suppresses the last-window [QuitPolicy]. [App.Quit]
+// trays with [App.CreateWindow], [App.AddPanel] and [App.AddTray].
+// [App.Run] starts the backend and starts [App.OnStart] asynchronously.
+// A tray suppresses the last-window [QuitPolicy]. [App.Quit]
 // and OS quit requests ask listening documents, then [App.OnQuitRequested].
 // Context cancellation and display loss bypass voting. The app loop runs tray
 // clicks, the final vote and [App.OnStop]. Run keeps polling until all windows
 // close, closes the backend and cannot run again. On macOS, call it on
-// the main OS thread. If you already have a DOM element rather than a Kitex
-// component tree, pass it to [Engine.Mount].
+// the main OS thread. Append imperative elements to the window body.
 //
 // # Window handles and state
 //

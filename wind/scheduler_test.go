@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
@@ -18,16 +18,18 @@ type hostScheduler struct {
 	workers sync.WaitGroup
 }
 
-var _ promise.Scheduler = (*hostScheduler)(nil)
+var _ scheduler.Scheduler = (*hostScheduler)(nil)
 
-func (s *hostScheduler) RunBackground(job func(context.Context)) {
+func (s *hostScheduler) RunBackground(job func(context.Context)) bool {
 	s.Spawn(job)
+	return true
 }
 
-func (s *hostScheduler) Spawn(job func(context.Context)) {
+func (s *hostScheduler) Spawn(job func(context.Context)) bool {
 	s.workers.Go(func() {
 		job(s.ctx)
 	})
+	return true
 }
 
 func (s *hostScheduler) QueueMicrotask(fn func()) {
@@ -47,11 +49,10 @@ func TestSchedulerStopDrainsStreamBeforeUnmount(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	host := new(kitextest.MemoryHost)
 	scheduler := &hostScheduler{host: host, ctx: ctx, cancel: cancel}
-	promise.SetScheduler(scheduler)
-	defer promise.ClearSchedulerIf(scheduler)
+
 	defer scheduler.stop()
 
-	client := NewClient()
+	client := scheduledClient(scheduler)
 	defer client.Close()
 	root := kitex.CreateHostRoot(host, new(kitextest.MemoryNode))
 	defer root.Unmount()
@@ -92,4 +93,8 @@ func TestSchedulerStopDrainsStreamBeforeUnmount(t *testing.T) {
 	default:
 		t.Fatal("scheduler stopped before stream exited")
 	}
+}
+
+func (*hostScheduler) IsStopped() bool {
+	return false
 }

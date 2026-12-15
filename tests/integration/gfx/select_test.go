@@ -28,7 +28,7 @@ func fruitSelect() (*element.SelectElement, *[]string) {
 func mountSelect(t *testing.T, sel *element.SelectElement) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, 400, 400)
-	env.Mount(element.View(sel).Style(style.S().Padding(20)))
+	env.Window.Body().AppendChild(element.View(sel).Style(style.S().Padding(20)))
 	env.Flush()
 	return env
 }
@@ -250,7 +250,7 @@ func TestSelectIsRemovedCleanlyWhileOpen(t *testing.T) {
 	sel, _ := fruitSelect()
 	host := element.View(sel)
 	env := gfxtest.New(t, 400, 400)
-	env.Mount(host)
+	env.Window.Body().AppendChild(host)
 	env.Flush()
 	clickEl(t, env, sel)
 	host.RemoveChild(sel)

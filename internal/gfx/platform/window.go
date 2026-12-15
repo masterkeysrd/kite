@@ -98,6 +98,9 @@ type Window interface {
 	SetPosition(float32, float32)
 	// StartResize requests interactive resizing from the indicated edge.
 	StartResize(backend.ResizeEdge)
+	// Display queues a display command from any goroutine, never waits and
+	// answers on the window thread, false if unsupported or closed.
+	Display(Action, func(bool))
 	// Do queues a window action, ignoring unsupported actions.
 	Do(Action)
 }
@@ -141,6 +144,14 @@ type Native interface {
 	BackdropActive() bool
 	// PlacePopup assigns a child role or returns false if unavailable.
 	PlacePopup(Placement) bool
+	// SetFullscreen updates native fullscreen on the window thread.
+	SetFullscreen(bool)
+	// Maximize requests maximization on the window thread.
+	Maximize()
+	// Minimize requests iconification on the window thread.
+	Minimize()
+	// Restore requests normal display on the window thread.
+	Restore()
 	// SetTitle applies the requested native title.
 	SetTitle(string)
 	// SetCursor installs the pointer shape over the window.
@@ -204,7 +215,6 @@ type Facts struct {
 	Inset                                   geom.Edges
 	Transparency                            float32
 	Visible, DisplayKnown, PositionKnown    bool
-	Maximized, Minimized, Fullscreen        bool
 	Overlay, Left, Backdrop, Alpha, AppMenu bool
 }
 
@@ -288,12 +298,6 @@ func (w *Commands) sample() {
 	}
 	if v, ok := n.(backend.Positioner); ok {
 		f.Position, f.PositionKnown = v.Position()
-	}
-	if v, ok := n.(backend.Maximizer); ok {
-		f.Maximized, f.Minimized = v.Maximized(), v.Minimized()
-	}
-	if v, ok := n.(backend.Fullscreener); ok {
-		f.Fullscreen = v.Fullscreen()
 	}
 	f.Backdrop = n.BackdropActive()
 	f.Alpha = n.NeedsAlphaSurface()
@@ -482,6 +486,29 @@ func (w *Commands) StartResize(edge backend.ResizeEdge) {
 	send(w, func(v backend.Dragger) { v.StartResize(edge) })
 }
 
+// Display: any goroutine; runs on the window system's thread; never waits.
+func (w *Commands) Display(a Action, done func(bool)) {
+	capability := backend.CapWindowState
+	if a == EnterFullscreen || a == LeaveFullscreen {
+		capability = backend.CapFullscreen
+	}
+	w.answer(capability, func() bool {
+		switch a {
+		case EnterFullscreen, LeaveFullscreen:
+			w.n.SetFullscreen(a == EnterFullscreen)
+		case Maximize:
+			w.n.Maximize()
+		case Minimize:
+			w.n.Minimize()
+		case Restore:
+			w.n.Restore()
+		default:
+			return false
+		}
+		return true
+	}, done)
+}
+
 // Do: any goroutine; runs on the window system's thread; never waits.
 func (w *Commands) Do(a Action) {
 	switch a {
@@ -493,14 +520,6 @@ func (w *Commands) Do(a Action) {
 		send(w, func(v backend.Resizer) { v.SetResizable(a == AllowResize) })
 	case Float, Unfloat:
 		send(w, func(v backend.Floater) { v.SetAlwaysOnTop(a == Float) })
-	case EnterFullscreen, LeaveFullscreen:
-		send(w, func(v backend.Fullscreener) { v.SetFullscreen(a == EnterFullscreen) })
-	case Maximize:
-		send(w, backend.Maximizer.Maximize)
-	case Minimize:
-		send(w, backend.Maximizer.Minimize)
-	case Restore:
-		send(w, backend.Maximizer.Restore)
 	case Focus:
 		send(w, backend.Activator.Focus)
 	case Attention:

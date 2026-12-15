@@ -25,7 +25,7 @@ Each native window, including each popup, runs its own loop. The app thread pump
 and executes scheduled native calls. Offscreen windows can also step the loop explicitly.
 
 `Post` queues raw input and `PostMacro` queues work from any goroutine. Neither waits for
-execution. Buffered terminal input enters the same inbox in bounded batches. A turn takes
+execution. Buffered terminal input enters the same inbox in bounded batches. The loop takes
 one discrete input in FIFO order, or one timer or message if no input is waiting. Each task
 ends with a microtask checkpoint.
 

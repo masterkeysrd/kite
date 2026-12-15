@@ -1,6 +1,7 @@
 package gfx_test
 
 import (
+	"context"
 	"image"
 	"os"
 	"runtime"
@@ -29,32 +30,33 @@ type textClipboard struct{ text string }
 
 var _ gfx.Clipboard = (*textClipboard)(nil)
 
-func (c *textClipboard) ReadText() *promise.Promise[string] {
+func (c *textClipboard) ReadText(ctx context.Context) *promise.Promise[string] {
 	return promise.Resolved(c.text)
 }
 
-func (c *textClipboard) WriteText(s string) *promise.Promise[struct{}] {
+func (c *textClipboard) WriteText(ctx context.Context, s string) *promise.Promise[promise.None] {
 	c.text = s
-	return promise.Resolved(struct{}{})
+	return promise.Resolved(promise.None{})
 }
 
-func (c *textClipboard) ListFormats() *promise.Promise[[]string] {
+func (c *textClipboard) ListFormats(ctx context.Context) *promise.Promise[[]string] {
 	return promise.Resolved([]string{"text/plain"})
 }
 
-func (c *textClipboard) Read(string) *promise.Promise[[]byte] {
+func (c *textClipboard) Read(context.Context, string) *promise.Promise[[]byte] {
 	return promise.Resolved([]byte(c.text))
 }
 
-func (c *textClipboard) Write(_ string, data []byte) *promise.Promise[struct{}] {
-	return c.WriteText(string(data))
+func (c *textClipboard) Write(ctx context.Context, _ string, data []byte) *promise.Promise[promise.None] {
+	return c.WriteText(ctx, string(data))
 }
 
 func TestClipboardRoundTrip(t *testing.T) {
 	clip := new(textClipboard)
 	env := gfxtest.New(t, 200, 60, gfxtest.WithClipboard(clip))
 	field := element.TextInput("blue sky")
-	env.Mount(field)
+	env.Window.Body().AppendChild(field)
+	env.Flush()
 	field.Focus()
 	field.SetSelectionRange(0, 4)
 	env.Play("<Cmd+c>")
@@ -183,7 +185,8 @@ func TestTextLeafClipFollowsScroll(t *testing.T) {
 	first := element.View("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(255, 0, 0)))
 	last := element.View("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(0, 0, 255)))
 	scroll := element.View(first, last).Style(style.S().Height(style.Px(40)).OverflowY(style.OverflowScroll))
-	env.Mount(scroll)
+	env.Window.Body().AppendChild(scroll)
+	env.Flush()
 	for _, scale := range []float32{1, 1.5, 2} {
 		env.Resize(120, 100, scale)
 		for _, y := range []float32{0, 60, 0} {
@@ -225,11 +228,12 @@ func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
 
 func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
 	env := gfxtest.New(t, 160, 240)
-	title := element.NewTextNode(env.Engine.Document(), "short")
+	title := element.NewTextNode(env.Window.Document(), "short")
 	first := element.View(title)
 	next := element.View("next")
 	column := style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)
-	env.Mount(element.View(element.View(first, next).Style(column.Width(style.Px(80)))).Style(column))
+	env.Window.Body().AppendChild(element.View(element.View(first, next).Style(column.Width(style.Px(80)))).Style(column))
+	env.Flush()
 	bounds := func(row *element.ViewElement) gfx.Rect {
 		t.Helper()
 		r, ok := row.GetBoundingClientRect()
@@ -257,7 +261,8 @@ func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
 func TestTextInputPlaceholderInk(t *testing.T) {
 	env := gfxtest.New(t, 200, 60)
 	field := element.TextInput("").Placeholder("X").Style(style.S().Color(style.RGB(255, 0, 0)))
-	env.Mount(field)
+	env.Window.Body().AppendChild(field)
+	env.Flush()
 	for _, v := range []string{"", "X", ""} {
 		field.SetValue(v)
 		env.Flush()
@@ -279,7 +284,8 @@ func TestLiveFontRegistration(t *testing.T) {
 	label := func() *element.ViewElement {
 		return element.View(element.Text("ii").Style(style.S().FontFamily("live")))
 	}
-	env.Mount(element.View(label(), element.Overlay(label())))
+	env.Window.Body().AppendChild(element.View(label(), element.Overlay(label())))
+	env.Flush()
 	before := env.LastScene().Glyphs
 	if len(before) != 4 {
 		t.Fatalf("initial scene has %d glyphs, want 4", len(before))
@@ -303,7 +309,7 @@ func TestLiveFontRegistration(t *testing.T) {
 }
 
 func TestFrameWake(t *testing.T) {
-	e := gfxtest.New(t, 100, 100).Engine
+	e := gfxtest.New(t, 100, 100).Window
 	e.Flush()
 	wakes, frames := 0, 0
 	e.SetWaker(func() {
@@ -414,7 +420,7 @@ func TestGfxReactiveApp(t *testing.T) {
 	if !selection || caret {
 		t.Fatalf("selection highlight = %v, visible caret = %v; want highlight without caret", selection, caret)
 	}
-	snap := env.Engine.InspectorTarget().InspectionSnapshot()
+	snap := env.Window.InspectorTarget().InspectionSnapshot()
 	if snap.DOM == nil || snap.Fragments == nil {
 		t.Error("missing inspector trees")
 	}
@@ -430,7 +436,8 @@ func TestGfxScaleAndInteraction(t *testing.T) {
 	focusStyle := style.S().Color(style.RGB(10, 20, 30))
 	btn := element.Button("Scale").Style(style.S().Hover(&hoverStyle).Focus(&focusStyle))
 	container := style.S().Display(style.DisplayFlex).Padding(0, 7.5)
-	env.Mount(element.View(btn).Style(container))
+	env.Window.Body().AppendChild(element.View(btn).Style(container))
+	env.Flush()
 	r, _ := btn.GetBoundingClientRect()
 	if r.Origin.X != 7.5 {
 		t.Errorf("button x = %g, want 7.5", r.Origin.X)
@@ -512,7 +519,8 @@ func TestDecorationsOutsideDescendantClip(t *testing.T) {
 		BoxShadow(style.BoxShadow{Color: ink, Blur: 6}).
 		OverflowY(style.OverflowClip)
 	text := element.Text("Ink").Style(style.S().Opacity(0.5))
-	env.Mount(element.View(text).Style(box))
+	env.Window.Body().AppendChild(element.View(text).Style(box))
+	env.Flush()
 
 	frame := env.LastScene()
 	want := []gfxtest.CommandKind{

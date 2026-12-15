@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
@@ -23,10 +23,13 @@ var testSpan = testElement("span")
 
 func testBox(children ...kitex.Node) kitex.Node { return boxWith(testProps{}, children...) }
 
-type testHost struct{ kitextest.MemoryHost }
+type testHost struct {
+	kitextest.MemoryHost
+	loop scheduler.Scheduler
+}
 
-func (*testHost) Schedule(f func())            { f() }
-func (*testHost) Scheduler() promise.Scheduler { return nil }
+func (*testHost) Schedule(f func())                { f() }
+func (h *testHost) Scheduler() scheduler.Scheduler { return h.loop }
 
 var _ kitex.Host = (*testHost)(nil)
 

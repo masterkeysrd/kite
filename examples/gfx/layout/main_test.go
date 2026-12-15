@@ -250,9 +250,9 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 	scrollEl := env.GetNodeByID("scroll-vertical")
 	// Vertical scrollbar sits flush inside right border (1px border, 12px amber width).
 	trackX := sbBox.Origin.X + sbBox.Size.Width - 6
-	env.Engine.SendMouse(trackX, sbBox.Origin.Y+15, event.ButtonLeft, false, false)
-	env.Engine.SendMouse(trackX, sbBox.Origin.Y+120, event.ButtonLeft, false, true)
-	env.Engine.SendMouse(trackX, sbBox.Origin.Y+120, event.ButtonLeft, true, false)
+	env.Window.SendMouse(trackX, sbBox.Origin.Y+15, event.ButtonLeft, false, false)
+	env.Window.SendMouse(trackX, sbBox.Origin.Y+120, event.ButtonLeft, false, true)
+	env.Window.SendMouse(trackX, sbBox.Origin.Y+120, event.ButtonLeft, true, false)
 	env.Flush()
 	if _, sy := scrollEl.Scroll(); sy <= 0 {
 		t.Fatalf("expected thumb drag to scroll vertical container, got scrollY=%g", sy)
@@ -326,7 +326,7 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	}
 
 	// Switch to dark color scheme: workspace background adapts via @media.
-	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
 	gfxtest.Expect(t, env.GetNodeByID("responsive-scheme")).ToHaveTextContent("Scheme: dark")
 	wsStyle, _ = style.ComputedFor(ws)

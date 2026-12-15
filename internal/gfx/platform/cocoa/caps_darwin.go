@@ -12,8 +12,6 @@ var (
 	_ backend.Resizer        = (*Window)(nil)
 	_ backend.Positioner     = (*Window)(nil)
 	_ backend.Floater        = (*Window)(nil)
-	_ backend.Fullscreener   = (*Window)(nil)
-	_ backend.Maximizer      = (*Window)(nil)
 	_ backend.Activator      = (*Window)(nil)
 )
 

@@ -1,0 +1,282 @@
+package gfx
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
+)
+
+type failingOpenBackend struct {
+	*runFakeApp
+	failure error
+}
+
+var _ backend.Backend = (*failingOpenBackend)(nil)
+
+func (b *failingOpenBackend) CreateWindow(
+	backend.WindowOptions, backend.Inbox,
+) (backend.Window, error) {
+	return nil, b.failure
+}
+
+func TestStartOpenFailure(t *testing.T) {
+	native := errors.New("creation failed")
+	for _, tc := range []struct {
+		name   string
+		want   error
+		events int
+	}{
+		{"immediate", ErrDestroyed, 0},
+		{"native", native, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, err := New(&failingOpenBackend{newRunFakeApp(), native}, AppConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := app.TestWindow(WindowConfig{})
+			events := 0
+			w.Document().AddEventListener(event.EventOpenError, func(event.Event) { events++ })
+			if tc.want == ErrDestroyed {
+				w.Destroy()
+			}
+			if err := app.Run(t.Context()); !errors.Is(err, tc.want) || events != tc.events {
+				t.Errorf("Run = %v, openerror count = %d", err, events)
+			}
+		})
+	}
+}
+
+func TestWindowAppBridge(t *testing.T) {
+	app, err := New(newRunFakeApp(), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := app.TestWindow(WindowConfig{})
+	settings := app.CreateWindow(WindowConfig{})
+	open := app.Bind(settings.Open)
+	posted := false
+	invoke := func(ctx context.Context) *promise.Promise[promise.None] {
+		if !posted || !settings.isOpen() {
+			t.Error("invoke ran before post or bound open")
+		}
+		if _, err := settings.Open().Await(ctx); !errors.Is(err, promise.ErrAwaitOnLoop) {
+			t.Errorf("task Await = %v", err)
+		}
+		return settings.Open()
+	}
+	run := func(ctx context.Context) error {
+		defer app.Quit()
+		bridge := main.App()
+		bridge.Post(func() { posted = true })
+		if _, err := open(ctx).Await(ctx); err != nil {
+			t.Errorf("bound open: %v", err)
+			return err
+		}
+		if _, err := bridge.Invoke(invoke).Await(ctx); err != nil {
+			t.Errorf("invoke: %v", err)
+		}
+		return nil
+	}
+	main.Post(func() {
+		promise.Go(main.App().ctx, run)
+	})
+	if err := app.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBindCallerLoops(t *testing.T) {
+	app, err := New(newRunFakeApp(), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var windows [2]kitextest.MemoryHost
+	var calls [2]int
+	actions := 0
+	bound := app.Bind(func() *promise.Promise[promise.None] {
+		actions++
+		return promise.Resolved(promise.None{})
+	})
+	invoke := func(i int) {
+		ctx := scheduler.WithScheduler(t.Context(), windows[i].Scheduler())
+		bound(ctx).Finally(func() { calls[i]++ })
+	}
+	app.OnStart(func(ctx context.Context) error {
+		for i := range windows {
+			windows[i].Schedule(func() { invoke(i) })
+			windows[i].Flush()
+		}
+		_, err := bound(ctx).Await(ctx)
+		app.Quit()
+		return err
+	})
+	if err := app.Run(t.Context()); err != nil || actions != 3 || calls != [2]int{} {
+		t.Fatalf("Run = %v, actions = %d, callbacks = %v", err, actions, calls)
+	}
+	for i := range windows {
+		windows[i].Flush()
+		if calls[i] != 1 || calls[1] != i {
+			t.Errorf("after window %d: callbacks = %v", i, calls)
+		}
+	}
+}
+
+func TestBindTwoWindows(t *testing.T) {
+	app, err := New(newRunFakeApp(), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	failure := errors.New("action rejected")
+	bound := app.Bind(func() *promise.Promise[promise.None] {
+		calls++
+		return promise.RejectedPromise[promise.None](failure)
+	})
+	var replies atomic.Int32
+	receive := func(err error) {
+		if !errors.Is(err, failure) {
+			t.Errorf("bound action: %v", err)
+		}
+		if replies.Add(1) == 2 {
+			app.Quit()
+		}
+	}
+	for range 2 {
+		w := app.TestWindow(WindowConfig{})
+		w.Post(func() { bound(w.App().ctx).Catch(receive) })
+	}
+	if err := app.Run(t.Context()); err != nil || calls != 2 || replies.Load() != 2 {
+		t.Errorf("Run = %v, calls = %d, replies = %d", err, calls, replies.Load())
+	}
+}
+
+func TestUpdateOrder(t *testing.T) {
+	for _, target := range []string{"app", "window"} {
+		t.Run(target, func(t *testing.T) { exerciseUpdates(t, target) })
+	}
+}
+
+func exerciseUpdates(t *testing.T, target string) {
+	t.Helper()
+	app, err := New(newRunFakeApp(), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := app.CreateWindow(WindowConfig{})
+	post, update := app.callbacks.post, app.Update
+	if target == "window" {
+		post, update = w.Post, w.Update
+	}
+	var sequence string
+	var count int
+	const copies = 128
+	increment := func() { count++ }
+	stress := func(task context.Context) *promise.Promise[promise.None] {
+		copied := func() {
+			p := update(task, increment)
+			if _, err := p.Await(task); !errors.Is(err, promise.ErrAwaitOnLoop) {
+				t.Errorf("copied task: %v", err)
+			}
+		}
+		return promise.Go(task, func(worker context.Context) error {
+			var group sync.WaitGroup
+			for range copies {
+				group.Go(copied)
+			}
+			group.Wait()
+			_, err := update(worker, increment).Await(worker)
+			return err
+		})
+	}
+	first := func() { sequence += "A" }
+	second := func() { sequence += "B" }
+	third := func() { sequence += "C" }
+	app.OnStart(func(ctx context.Context) error {
+		defer app.Quit()
+		if _, err := w.Open().Await(ctx); err != nil {
+			return err
+		}
+		post(first)
+		update(ctx, second)
+		post(third)
+		_, err := w.App().Invoke(stress).Await(ctx)
+		return err
+	})
+	if err := app.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if count != copies+1 || sequence != "ABC" {
+		t.Errorf("count=%d order=%q", count, sequence)
+	}
+}
+
+func TestRunJoinsWorkers(t *testing.T) {
+	synctest.Test(t, exerciseShutdown)
+}
+
+func exerciseShutdown(t *testing.T) {
+	fake := newRunFakeApp()
+	app, err := New(fake, AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := app.CreateWindow(WindowConfig{})
+	started := make(chan struct{}, 2)
+	var stopped atomic.Int32
+	pending, _ := promise.Deferred[int](t.Context())
+	wait := func(ctx context.Context) {
+		started <- struct{}{}
+		if _, err := pending.Await(ctx); !errors.Is(err, context.Canceled) {
+			t.Errorf("worker: %v", err)
+		}
+		stopped.Add(1)
+	}
+	component := kitex.FC("Waiting", func(kitex.NoProps) kitex.Node {
+		trigger := kitex.UseAsync(wait)
+		kitex.UseLayoutEffect(trigger)
+		return View(ViewProps{})
+	})
+	CreateRoot(w.Body()).Render(component())
+	job := func(ctx context.Context) error { wait(ctx); return nil }
+	frame := func(time.Time) { app.Quit() }
+	request := func() { w.RequestAnimationFrame(frame) }
+	app.OnStart(func(ctx context.Context) error {
+		if _, err := w.Open().Await(ctx); err != nil {
+			return err
+		}
+		promise.Go(ctx, job)
+		<-started
+		<-started
+		if _, err := w.Update(ctx, request).Await(ctx); err != nil {
+			return err
+		}
+		fake.post(0, &backend.RawBeginFrameEvent{})
+		<-ctx.Done()
+		stopped.Add(1)
+		return nil
+	})
+	before := runtime.NumGoroutine()
+	if err := app.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := stopped.Load(); got != 3 {
+		t.Errorf("joined %d workers, want 3", got)
+	}
+	synctest.Wait()
+	if after := runtime.NumGoroutine(); after > before {
+		t.Errorf("goroutines before Run: %d, after: %d", before, after)
+	}
+}

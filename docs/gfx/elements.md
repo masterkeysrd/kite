@@ -351,7 +351,7 @@ Also accepts all shared `ElementProps` fields.
 
 ## Mounting an imperative tree
 
-Every tag wraps an imperative element in `gfx/element`. Use `h.Engine().Mount(root)` in place of `gfx.CreateRoot(h.Engine()).Render(...)` when mounting an element tree directly:
+Every tag wraps an imperative element in `gfx/element`. Append an imperative tree to the body on the window loop:
 
 ```go
 ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -364,7 +364,17 @@ if err != nil {
 	log.Fatal(err)
 }
 
-app.AddWindow(gfx.WindowConfig{}).Engine().Mount(root)
+win := app.CreateWindow(gfx.WindowConfig{})
+
+win.Post(func() {
+    win.Body().AppendChild(root)
+})
+
+app.OnStart(func(ctx context.Context) error {
+    _, err := win.Open().Await(ctx)
+    return err
+})
+
 err = app.Run(ctx)
 ```
 

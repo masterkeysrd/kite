@@ -52,7 +52,7 @@ func TestSystemClipboard_MultiMIME(t *testing.T) {
 		},
 	}
 
-	formats, err := cb.ListFormats().Await(t.Context())
+	formats, err := cb.ListFormats(t.Context()).Await(t.Context())
 	if err != nil {
 		t.Fatalf("ListFormats error: %v", err)
 	}
@@ -60,20 +60,20 @@ func TestSystemClipboard_MultiMIME(t *testing.T) {
 		t.Fatalf("ListFormats = %v, want text/plain and image/png", formats)
 	}
 
-	txt, err := cb.ReadText().Await(t.Context())
+	txt, err := cb.ReadText(t.Context()).Await(t.Context())
 	if err != nil || txt != "hello" {
 		t.Fatalf("ReadText = (%q, %v), want (%q, nil)", txt, err, "hello")
 	}
 
-	img, err := cb.Read("image/png").Await(t.Context())
+	img, err := cb.Read(t.Context(), "image/png").Await(t.Context())
 	if err != nil || string(img) != "\x89PNG" {
 		t.Fatalf("Read(image/png) = (%q, %v), want PNG header", img, err)
 	}
 
-	if _, err := cb.WriteText("updated").Await(t.Context()); err != nil {
+	if _, err := cb.WriteText(t.Context(), "updated").Await(t.Context()); err != nil {
 		t.Fatalf("WriteText error: %v", err)
 	}
-	txt, err = cb.ReadText().Await(t.Context())
+	txt, err = cb.ReadText(t.Context()).Await(t.Context())
 	if err != nil || txt != "updated" {
 		t.Fatalf("ReadText after WriteText = (%q, %v), want (%q, nil)", txt, err, "updated")
 	}

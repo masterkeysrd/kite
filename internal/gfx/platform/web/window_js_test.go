@@ -7,10 +7,45 @@ import (
 	"sync"
 	"syscall/js"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
+
+func TestBrowserDisplayCommands(t *testing.T) {
+	installBrowser(t)
+	s := System{Canvas: "app"}
+	if err := s.Start(backend.StartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	win, err := s.CreateWindow(backend.WindowOptions{}, &recordingInbox{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actions := []platform.Action{
+		platform.Maximize, platform.Minimize, platform.Restore,
+		platform.EnterFullscreen, platform.LeaveFullscreen,
+	}
+	answers := 0
+	for i, action := range actions {
+		win.Display(action, func(ok bool) {
+			if ok || answers != i {
+				t.Errorf("action %v: answer %d = %v, want %d = false", action, answers, ok, i)
+			}
+			answers++
+		})
+	}
+	if answers != 0 {
+		t.Errorf("%d inline answers", answers)
+	}
+	s.PollEvents(time.Now(), nil)
+	if answers != len(actions) {
+		t.Errorf("%d answers, want %d", answers, len(actions))
+	}
+}
 
 // recordingInbox records the events posted to a window.
 type recordingInbox struct {
@@ -70,12 +105,13 @@ func installBrowser(t *testing.T) js.Value {
 		}
 
 		const canvas = new Element();
-		const document = {
+		const document = Object.assign(new Element(), {
 			getElementById: id => id === 'app' ? canvas : null,
 			createElement: () => new Element(),
 			body: { appendChild() {} }
-		};
+		});
 
+		canvas.ownerDocument = document;
 		let observerCallback = null;
 		let observedBox = null;
 		class ResizeObserverEntry {

@@ -84,23 +84,23 @@ func TestBrowserClipboardRoundTrip(t *testing.T) {
 	clipboard := New()
 	ctx := t.Context()
 
-	if _, err := clipboard.WriteText("雪").Await(ctx); err != nil {
+	if _, err := clipboard.WriteText(ctx, "雪").Await(ctx); err != nil {
 		t.Fatal(err)
 	}
-	text, err := clipboard.ReadText().Await(ctx)
+	text, err := clipboard.ReadText(ctx).Await(ctx)
 	if err != nil || text != "雪" {
 		t.Fatalf("ReadText: %q, %v", text, err)
 	}
 
 	payload := []byte{0x89, 'P', 'N', 'G', 0, 0xff}
-	if _, err := clipboard.Write("image/png", payload).Await(ctx); err != nil {
+	if _, err := clipboard.Write(ctx, "image/png", payload).Await(ctx); err != nil {
 		t.Fatal(err)
 	}
-	formats, err := clipboard.ListFormats().Await(ctx)
+	formats, err := clipboard.ListFormats(ctx).Await(ctx)
 	if err != nil || !slices.Equal(formats, []string{"image/png"}) {
 		t.Fatalf("ListFormats: %v, %v", formats, err)
 	}
-	data, err := clipboard.Read("image/png").Await(ctx)
+	data, err := clipboard.Read(ctx, "image/png").Await(ctx)
 	if err != nil || !bytes.Equal(data, payload) {
 		t.Fatalf("Read(image/png): %x, %v", data, err)
 	}
@@ -112,7 +112,7 @@ func TestBrowserClipboardPermissionDenied(t *testing.T) {
 		return Promise.reject(new Error('permission denied'));
 	`))
 
-	_, err := New().ReadText().Await(t.Context())
+	_, err := New().ReadText(t.Context()).Await(t.Context())
 	if err == nil || !strings.Contains(err.Error(), "permission denied") {
 		t.Fatalf("ReadText: %v", err)
 	}

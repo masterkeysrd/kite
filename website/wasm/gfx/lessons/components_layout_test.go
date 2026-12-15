@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -62,9 +63,11 @@ func TestNarrowLessonToolbars(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, width, height)
 			if tc.name == "grid" {
-				env.Mount(gridLayout())
+				env.Window.Body().AppendChild(gridLayout())
+				env.Flush()
 			} else {
-				env.Mount(serviceTable())
+				env.Window.Body().AppendChild(serviceTable())
+				env.Flush()
 			}
 			for _, id := range tc.ids {
 				el := env.GetNodeByID(id)
@@ -80,9 +83,10 @@ func TestNarrowLessonToolbars(t *testing.T) {
 
 func TestGfxGuideGridPresets(t *testing.T) {
 	env := gfxtest.New(t, 520, 300)
-	clock := &gfxGuideGridClock{Engine: env.Engine}
-	env.Engine.Document().SetHost(clock)
-	env.Mount(gridLayout())
+	clock := &gfxGuideGridClock{Window: env.Window}
+	env.Window.Document().SetHost(clock)
+	env.Window.Body().AppendChild(gridLayout())
+	env.Flush()
 
 	cpuFraction := func() float64 {
 		t.Helper()
@@ -156,12 +160,12 @@ func TestGfxGuideGridPresets(t *testing.T) {
 }
 
 type gfxGuideGridClock struct {
-	*gfx.Engine
+	*offscreen.Window
 	elapsed time.Duration
 }
 
 func (c *gfxGuideGridClock) RequestAnimationFrame(frame func(time.Time)) func() {
-	return c.Engine.RequestAnimationFrame(func(time.Time) {
+	return c.Window.RequestAnimationFrame(func(time.Time) {
 		frame(time.Unix(0, int64(c.elapsed)))
 	})
 }

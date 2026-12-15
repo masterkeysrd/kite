@@ -9,10 +9,8 @@ import (
 )
 
 var (
-	_ backend.Resizer      = (*Window)(nil)
-	_ backend.Fullscreener = (*Window)(nil)
-	_ backend.Maximizer    = (*Window)(nil)
-	_ backend.Activator    = (*Window)(nil)
+	_ backend.Resizer   = (*Window)(nil)
+	_ backend.Activator = (*Window)(nil)
 )
 
 // onLoop runs fn on the compositor loop thread, reporting whether the caller

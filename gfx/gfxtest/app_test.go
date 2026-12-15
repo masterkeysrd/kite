@@ -1,6 +1,7 @@
 package gfxtest_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -10,10 +11,19 @@ import (
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 )
 
+func testWindow(a *gfx.App, cfg gfx.WindowConfig) *gfx.WindowHandle {
+	w := a.CreateWindow(cfg)
+	a.OnStart(func(ctx context.Context) error {
+		_, err := w.Open().Await(ctx)
+		return err
+	})
+	return w
+}
+
 func TestNewAppRunsAgainstFakePlatform(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	app.AddWindow(gfx.WindowConfig{Title: "A", Width: 200, Height: 100, FixedSize: true})
+	testWindow(app, gfx.WindowConfig{Title: "A", Width: 200, Height: 100, FixedSize: true})
 	app.AddPanel(gfx.PanelConfig{Width: 100, Height: 120, StartVisible: true})
 
 	stop := runApp(t, app)
@@ -45,8 +55,15 @@ func TestNewAppRunsAgainstFakePlatform(t *testing.T) {
 func TestWindowDefaultsAndHidden(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	app.AddWindow(gfx.WindowConfig{})
-	app.AddWindow(gfx.WindowConfig{Hidden: true})
+	first := app.CreateWindow(gfx.WindowConfig{})
+	second := app.CreateWindow(gfx.WindowConfig{Hidden: true})
+	app.OnStart(func(ctx context.Context) error {
+		if _, err := first.Open().Await(ctx); err != nil {
+			return err
+		}
+		_, err := second.Open().Await(ctx)
+		return err
+	})
 	app.AddPanel(gfx.PanelConfig{})
 
 	stop := runApp(t, app)
@@ -58,6 +75,7 @@ func TestWindowDefaultsAndHidden(t *testing.T) {
 	if w != 800 || h != 600 || def.Title() != "Kite" {
 		t.Errorf("default window = %vx%v %q", w, h, def.Title())
 	}
+	eventually(t, def.Visible, "first frame shown")
 	if !def.Resizable() || !def.Visible() {
 		t.Errorf("default window resizable %v visible %v",
 			def.Resizable(), def.Visible())
@@ -76,7 +94,7 @@ func TestWindowDefaultsAndHidden(t *testing.T) {
 func TestSetTitleReachesPlatform(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	h := app.AddWindow(gfx.WindowConfig{Title: "Before"})
+	h := testWindow(app, gfx.WindowConfig{Title: "Before"})
 	stop := runApp(t, app)
 	win := waitOpened(t, fp)
 	select {
@@ -127,7 +145,7 @@ func TestFakePlatformHostedAppMenu(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	fp.HostAppMenu()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	app.AddWindow(gfx.WindowConfig{AppMenu: menu.New(menu.Item{ID: "file", Label: "File"})})
+	testWindow(app, gfx.WindowConfig{AppMenu: menu.New(menu.Item{ID: "file", Label: "File"})})
 	stop := runApp(t, app)
 	win := waitOpened(t, fp)
 	deadline := time.Now().Add(5 * time.Second)

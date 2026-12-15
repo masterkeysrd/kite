@@ -2,7 +2,6 @@ package vdom
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/gfx/element"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -48,7 +47,7 @@ func (domHost) NextSiblingOf(n kitex.HostNode) kitex.HostNode {
 	return n.(dom.Node).NextSibling()
 }
 
-func (h domHost) Scheduler() promise.Scheduler {
+func (h domHost) Scheduler() scheduler.Scheduler {
 	if host := hostFor(h.Document()); host != nil {
 		return host.Scheduler()
 	}
@@ -103,13 +102,6 @@ func (h domHost) PrepareRoot(onClose func()) {
 		return
 	}
 
-	sched := host.Scheduler()
-	promise.SetScheduler(sched)
-	kitex.SetScheduler(sched)
-	host.OnClose(func() {
-		kitex.ClearScheduler(sched)
-		promise.ClearSchedulerIf(sched)
-	})
 	if onClose != nil {
 		host.OnClose(onClose)
 	}

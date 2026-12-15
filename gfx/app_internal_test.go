@@ -29,13 +29,29 @@ func newRunFakeApp() *runFakeApp {
 	}
 }
 
+// TestWindow registers a window for explicit startup in app fixtures.
+func (a *App) TestWindow(cfg WindowConfig) *WindowHandle {
+	w := a.CreateWindow(cfg)
+	previous := a.life.start
+	a.OnStart(func(ctx context.Context) error {
+		if previous != nil {
+			if err := previous(ctx); err != nil {
+				return err
+			}
+		}
+		_, err := w.Open().Await(ctx)
+		return err
+	})
+	return w
+}
+
 func TestRunWithCancelledContextOpensNothing(t *testing.T) {
 	fake := newRunFakeApp()
 	app, err := New(fake, AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	app.AddWindow(WindowConfig{Title: "t", Width: 320, Height: 240})
+	app.TestWindow(WindowConfig{Title: "t", Width: 320, Height: 240})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := app.Run(ctx); err != nil {
@@ -56,14 +72,14 @@ func TestNewRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestAddWindowEngineHasClipboard(t *testing.T) {
+func TestCreateWindowHasClipboard(t *testing.T) {
 	app, err := New(newRunFakeApp(), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	win := app.AddWindow(WindowConfig{})
-	defer win.Engine().Close()
-	if win.Engine().Clipboard() == nil {
+	win := app.CreateWindow(WindowConfig{})
+	defer win.Destroy()
+	if win.eng.Clipboard() == nil {
 		t.Fatal("window engine has no clipboard by default")
 	}
 }
@@ -100,6 +116,9 @@ type runFakeWindow struct {
 	backend *runFakeApp
 	id      backend.WindowID
 	visible atomic.Bool
+	in      backend.Inbox
+	list    *backend.DisplayList
+	kept    bool
 }
 
 func (a *runFakeApp) WindowsClosed() bool { return a.calls.Empty() }
@@ -110,11 +129,37 @@ func (*runFakeWindow) SetTitle(string)                   {}
 func (*runFakeWindow) SetCursor(backend.Cursor)          {}
 func (*runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
 func (*runFakeWindow) Close()                            {}
-func (*runFakeWindow) BeginFrame() backend.Surface       { return nil }
-func (*runFakeWindow) EndFrame() error                   { return nil }
-func (w *runFakeWindow) Show()                           { w.enqueue(func() { w.visible.Store(true) }) }
-func (w *runFakeWindow) Hide()                           { w.enqueue(func() { w.visible.Store(false) }) }
-func (w *runFakeWindow) Visible() bool                   { return w.visible.Load() }
+func (w *runFakeWindow) BeginFrame() backend.Surface {
+	w.list.Reset()
+	return w.list
+}
+func (w *runFakeWindow) EndFrame() (backend.FrameOutcome, error) {
+	if !w.kept {
+		w.kept = true
+		return backend.FrameKept, nil
+	}
+	return backend.FrameSubmitted, nil
+}
+func (w *runFakeWindow) Maximize(done func(bool)) { w.enqueue(func() { done(false) }) }
+func (w *runFakeWindow) Minimize(done func(bool)) { w.enqueue(func() { done(false) }) }
+func (w *runFakeWindow) Restore(done func(bool))  { w.enqueue(func() { done(false) }) }
+func (w *runFakeWindow) SetFullscreen(_ bool, done func(bool)) {
+	w.enqueue(func() { done(false) })
+}
+func (w *runFakeWindow) Show() {
+	w.enqueue(func() {
+		w.visible.Store(true)
+		w.in.Post(&backend.RawVisibilityEvent{Visible: true})
+		w.in.Post(&backend.RawBeginFrameEvent{})
+	})
+}
+func (w *runFakeWindow) Hide() {
+	w.enqueue(func() {
+		w.visible.Store(false)
+		w.in.Post(&backend.RawVisibilityEvent{})
+	})
+}
+func (w *runFakeWindow) Visible() bool { return w.visible.Load() }
 
 type runFakeApp struct {
 	calls   testutil.FIFO
@@ -166,7 +211,8 @@ func (a *runFakeApp) CreateWindow(
 	a.ids = append(a.ids, id)
 	a.inboxes = append(a.inboxes, in)
 	a.mu.Unlock()
-	return &runFakeWindow{id: id, backend: a}, nil
+	in.Post(&backend.RawBeginFrameEvent{})
+	return &runFakeWindow{id: id, backend: a, in: in, list: backend.NewDisplayList()}, nil
 }
 func (*runFakeApp) SupportsTray() bool                               { return true }
 func (a *runFakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) { return a.tray, nil }
@@ -178,7 +224,7 @@ func (a *runFakeApp) Wake() {
 }
 
 func (a *runFakeApp) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
-	a.calls.Drain()
+	defer a.calls.Drain()
 	a.once.Do(func() { close(a.started) })
 	a.mu.Lock()
 	buf = append(buf, a.pending...)
@@ -307,7 +353,7 @@ func (b *stopBackend) CreateWindow(
 		if w.sc.BeginFrame() == nil {
 			return nil, errors.New("missing first token")
 		}
-		if err := w.sc.EndFrame(); err != nil {
+		if _, err := w.sc.EndFrame(); err != nil {
 			return nil, err
 		}
 		b.commands.Drain()
@@ -325,7 +371,8 @@ func (b *stopBackend) PollEvents(until time.Time, buf []backend.RawEvent) []back
 	case b.frame = <-b.queued:
 	default:
 	}
-	if !b.quit && (b.inFlight == 0 || b.frame.frame != nil) {
+	if !b.quit && b.opened == b.windows && b.openErr == nil &&
+		(b.inFlight == 0 || b.frame.frame != nil) {
 		b.quit = true
 		return append(buf, &backend.RawQuitRequestEvent{})
 	}
@@ -371,10 +418,10 @@ func TestRunClosesWindowsBeforeBackend(t *testing.T) {
 				t.Fatal(err)
 			}
 			for range tc.windows {
-				app.AddWindow(WindowConfig{Width: 100, Height: 100})
+				app.TestWindow(WindowConfig{Width: 100, Height: 100})
 			}
 			if tc.openErr != nil {
-				app.AddWindow(WindowConfig{Width: 100, Height: 100})
+				app.TestWindow(WindowConfig{Width: 100, Height: 100})
 			}
 			b.Wake()
 			if err := app.Run(t.Context()); !errors.Is(err, tc.openErr) {

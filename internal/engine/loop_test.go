@@ -1,11 +1,14 @@
 package engine
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/trace"
 )
@@ -51,6 +54,49 @@ func (q *taskQueue) drainMicrotasks(loop taskInvoker) {
 type frameClock struct{ now time.Time }
 
 func (c frameClock) Now() time.Time { return c.now }
+
+func TestFrameDuringAwait(t *testing.T) {
+	port := &delegatedPort{dirty: true}
+	clock := RealClock()
+	queue := NewScheduler(1, clock, 0, nil)
+	loop := Loop[any]{
+		MacroTaskBudget: 1,
+		Runner:          port,
+		Scheduler:       queue,
+		Clock:           clock,
+		Requested:       func() bool { return false },
+		AfterFrame:      func() {},
+	}
+	ctx := scheduler.WithScheduler(t.Context(), queue)
+	p, finish := promise.Deferred[int](ctx)
+	defer queue.Stop(time.Second)
+	started := make(chan struct{})
+	result := promise.Go(ctx, func(worker context.Context) error {
+		close(started)
+		if n, err := p.Await(worker); err != nil || n != 42 {
+			t.Errorf("Await = %d, %v", n, err)
+		}
+		return nil
+	})
+	result.Finally(func() { port.events = append(port.events, "complete") })
+	<-started
+	queue.QueueMacrotask(func() { port.events = append(port.events, "task") })
+	if err := loop.Frame(nil); err != nil {
+		t.Fatal(err)
+	}
+	finish(42, nil)
+	queue.Wait()
+	if _, err := result.Await(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(port.events, []string{"task", "commit"}) {
+		t.Fatalf("before checkpoint: %v", port.events)
+	}
+	loop.Checkpoint()
+	if !slices.Equal(port.events, []string{"task", "commit", "complete"}) {
+		t.Fatalf("after checkpoint: %v", port.events)
+	}
+}
 
 func TestLoopPostMacroBeforeRun(t *testing.T) {
 	for _, count := range []int{1, 1000} {

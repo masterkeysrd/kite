@@ -131,7 +131,7 @@ func checkHeaderJunctions(t *testing.T, border gs.Border, mode gs.BorderCollapse
 	head := cell.Background(gs.RGB(210, 30, 40))
 	a, b := g.TH(head, "A").SetRowSpan(span), g.TH(head, "B")
 	bottom := g.TD(cell, "D").SetColSpan(3 - span)
-	env.Mount(g.Table(table, g.THead(
+	env.Window.Body().AppendChild(g.Table(table, g.THead(
 		g.TR(a, b, g.TH(head, "C")),
 		g.TR(bottom, g.TD(cell, "E")),
 	)))
@@ -211,7 +211,7 @@ func checkOuterCorners(t *testing.T, table, head, body float32) {
 		g.TBody(g.TR(g.TD(td, "C"), g.TD(td, "D"))),
 	).Style(gs.S().Width(gs.Pct(100)).Border(gs.BorderAll(table, line)).
 		BorderCollapse(gs.BorderCollapse))
-	env.Mount(tbl)
+	env.Window.Body().AppendChild(tbl)
 	env.Flush()
 	x, y, w, h := gfxBounds(t, env, tbl)
 	snap := func(v float32) float32 { return float32(math.Round(float64(v))) }
@@ -262,7 +262,7 @@ func checkGroupedGFX(t *testing.T, mode gs.BorderCollapseMode, border gs.Border)
 	td := func(s string) *g.TableCellElement { return g.TD(body, s) }
 	release := g.TD(group, "Release").SetRowSpan(2)
 	foot := g.TD(group, "Footer").SetColSpan(4)
-	env.Mount(g.Table(
+	env.Window.Body().AppendChild(g.Table(
 		g.THead(g.TR(g.TH(head, "Group"), g.TH(head, "Port"),
 			g.TH(head, "Engine"), g.TH(head, "Status"))),
 		g.TBody(

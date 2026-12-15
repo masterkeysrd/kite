@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
@@ -62,12 +63,17 @@ func runWindow(cfg gfx.WindowConfig, component kitex.Node) error {
 		_ = b.Close()
 		return err
 	}
-	w := app.AddWindow(cfg)
+	w := app.CreateWindow(cfg)
+	app.OnStart(func(ctx context.Context) error {
+		_, err := w.Open().Await(ctx)
+		return err
+	})
+
 	rootNode := component
-	if addr, ok := installDevTools(w.Engine()); ok {
+	if addr, ok := installDevTools(w); ok {
 		rootNode = wrapWithRibbon(component, addr)
 	}
-	gfx.CreateRoot(w.Engine()).Render(rootNode)
+	gfx.CreateRoot(w.Body()).Render(rootNode)
 
 	return app.Run(ctx)
 }
@@ -97,11 +103,12 @@ func startProfiler(port int) (*http.Server, error) {
 		})
 	}
 	server := &http.Server{Addr: addr, Handler: mux}
-	go func() {
-		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	serve := func(context.Context) error { return server.Serve(listener) }
+	promise.Go(context.Background(), serve).Catch(func(err error) {
+		if !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("preview profiler: %v", err)
 		}
-	}()
+	})
 	return server, nil
 }
 
@@ -114,7 +121,7 @@ func render(name string, width, height float32, component kitex.Node, path strin
 		Frames:      recorder,
 	})
 	defer engine.Close()
-	gfx.CreateRoot(engine).Render(component)
+	gfx.CreateRoot(engine.Document().Body()).Render(component)
 	engine.Flush()
 	if err := engine.Err(); err != nil {
 		return err

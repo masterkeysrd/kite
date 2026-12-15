@@ -20,7 +20,7 @@ if err != nil {
 	log.Fatal(err)
 }
 
-mainWin := app.AddWindow(gfx.WindowConfig{
+mainWin := app.CreateWindow(gfx.WindowConfig{
 	Title:       "Dashboard",
 	Width:       960,
 	Height:      640,
@@ -43,8 +43,13 @@ tr := app.AddTray(gfx.TrayConfig{
 })
 tr.BindPanel(panel)
 
-gfx.CreateRoot(mainWin.Engine()).Render(MainView())
-gfx.CreateRoot(panel.Engine()).Render(PanelView())
+gfx.CreateRoot(mainWin.Body()).Render(MainView())
+gfx.CreateRoot(panel.Body()).Render(PanelView())
+
+app.OnStart(func(ctx context.Context) error {
+    _, err := mainWin.Open().Await(ctx)
+    return err
+})
 
 if err := app.Run(ctx); err != nil {
 	log.Fatal(err)
@@ -60,7 +65,7 @@ Each surface uses a dedicated, zero-value-safe config struct:
 | Struct | Entry point | Zero-value defaults |
 | --- | --- | --- |
 | `gfx.AppConfig` | `gfx.New(b, cfg)` | Standard Dock/taskbar app (`Accessory: false`), shared system `FontRegistry`, OS clipboard, automatic renderer. Invalid settings are returned by `New` |
-| `gfx.WindowConfig` | `app.AddWindow(cfg)` | Resizable (`FixedSize: false`) 800 × 600 window titled `"Kite"`, visible (`Hidden: false`), `ContextMenu` presentation `PresentAuto` |
+| `gfx.WindowConfig` | `app.CreateWindow(cfg)` | Resizable (`FixedSize: false`) 800 × 600 window titled `"Kite"`, visible (`Hidden: false`), `ContextMenu` presentation `PresentAuto` |
 | `gfx.PanelConfig` | `app.AddPanel(cfg)` | 320 × 400 frameless always-on-top panel, starts hidden (`StartVisible: false`), hides on blur (`StayOpenOnBlur: false`) |
 | `gfx.TrayConfig` | `app.AddTray(cfg)` | Native OS tray item opened during `app.Run`; in a browser an in-memory tray (no OS tray) |
 
@@ -68,9 +73,9 @@ Each surface uses a dedicated, zero-value-safe config struct:
 
 ### Handles
 
-- **`*gfx.WindowHandle`**: `Show()`, `Hide()`, `Close()`, `SetTitle(string)`, `Maximize()`, `Restore()`, `Minimize()`, `SetTitleBar(TitleBarConfig)`, `StartDrag()`, `StartResize(ResizeEdge)`, `RequestClose()`, `ShowWindowMenu(x, y)`, `SetAppMenu(menu.Menu)`, `SetAppMenuPresentation(Presentation)`, `SetContextMenuPresentation(Presentation)`, `ShowContextMenu(menu.Menu, Point, ContextMenuOptions)`, `OnCloseRequested(func() CloseAction)`, plus the surface methods shared with `PanelHandle` (below).
+- **`*gfx.WindowHandle`**: `Show()`, `Hide()`, `Close()`, `SetTitle(string)`, `Maximize()`, `Restore()`, `Minimize()`, `SetTitleBar(TitleBarConfig)`, `StartDrag()`, `StartResize(ResizeEdge)`, `RequestClose()`, `ShowWindowMenu(x, y)`, `SetAppMenu(menu.Menu)`, `SetAppMenuPresentation(Presentation)`, `SetContextMenuPresentation(Presentation)`, `ShowContextMenu(menu.Menu, Point, ContextMenuOptions)`, `Open() *promise.Promise[promise.None]`, `Destroy()`, `OnReadyToShow(event.Listener)`, `OnCloseRequested(event.Listener)`, plus the surface methods shared with `PanelHandle` (below).
 - **`*gfx.PanelHandle`**: `Show()`, `Hide()`, `Toggle()`, `ShowAnchored(anchor, hasAnchor)`, `SetPinned(bool)`, plus the shared surface methods. When `AutoHeight` is configured (`HeightRange{Min, Max}`), the panel measures its mounted content height before present and resizes smoothly within `[Min, Max]`.
-- **Shared by windows and panels**: `Engine()`, `Document()`, `Mount(el)`, `Theme()`, `State() gfx.WindowState` (actual values after fallbacks), `Config() gfx.SurfaceConfig` (requested values), `OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`, `SetBackdrop`, `SetColorSchemePreference`, `SetOpacity`. Setters return nothing and may be called from any goroutine; see [Window handles and state](services.md#window-handles-and-state).
+- **Shared by windows and panels**: `Body()`, `Document()`, `Theme()`, `State() gfx.WindowState` (actual values after fallbacks), `Config() gfx.SurfaceConfig` (requested values), `OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`, `SetBackdrop`, `SetColorSchemePreference`, `SetOpacity`. Setters return nothing and may be called from any goroutine; see [Window handles and state](services.md#window-handles-and-state).
 - **`*gfx.TrayHandle`**: `Tray()`, `SetIcon(icon)`, `SetTitle(title)`, `SetTooltip(tip)`, `SetMenu(m)`, `OnClick(fn)`, `BindPanel(panel)`. Binding a panel wires left-click to toggle the panel anchored to the tray icon's live screen rect, and hides unpinned panels automatically on right-click before opening the tray menu.
 
 ## Tray-panel apps
@@ -97,7 +102,7 @@ app.AddTray(gfx.TrayConfig{
 	Tooltip: "Quick Status",
 	Menu:    buildTrayMenu(),
 }).BindPanel(panel)
-gfx.CreateRoot(panel.Engine()).Render(StatusPanel())
+gfx.CreateRoot(panel.Body()).Render(StatusPanel())
 err = app.Run(ctx)
 ```
 

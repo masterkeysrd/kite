@@ -11,6 +11,7 @@ import (
 	"weak"
 
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
 // StateSetter updates a state slot created by [UseState]. Call it directly as
@@ -542,36 +543,6 @@ func (e *effectHookState) hookValue() any {
 	return e.deps
 }
 
-var (
-	// schedulerMu guards the internal scheduler and bound-terminal tracking,
-	// which Render assigns from the host document while effect scheduling reads
-	// it from any goroutine.
-	schedulerMu sync.Mutex
-	scheduler   promise.Scheduler
-)
-
-func SetScheduler(s promise.Scheduler) {
-	schedulerMu.Lock()
-	defer schedulerMu.Unlock()
-	scheduler = s
-}
-
-func CurrentScheduler() promise.Scheduler {
-	schedulerMu.Lock()
-	defer schedulerMu.Unlock()
-	return scheduler
-}
-
-// PostMacro schedules a function to run as a macrotask on the main thread.
-func PostMacro(fn func()) {
-	if sched := CurrentScheduler(); sched != nil {
-		sched.QueueMacrotask(fn)
-	} else {
-		// Fallback or run directly if not registered (e.g. in tests)
-		go fn()
-	}
-}
-
 func UseHostResolver() func() Host {
 	comp := getCurrentComponent().(componentInstance)
 	ref := comp.getRef()
@@ -706,56 +677,55 @@ func UseEffectEveryRenderCleanup(effect func() func()) {
 	runEffectHook(compVal.(componentInstance), false, true, nil, effect, nil)
 }
 
-// UseAsyncEffect schedules a post-commit asynchronous side effect using the
-// active scheduler's Spawn method (or promise.Spawn when no host scheduler is
-// attached). The context passed to effect is cancelled before re-running when
-// deps change, when the component unmounts, and when the scheduler stops.
+// UseAsyncEffect starts a worker after commit. Dependency changes, unmount
+// and scheduler shutdown cancel its context.
 func UseAsyncEffect(effect func(ctx context.Context), deps ...any) {
-	root := getCurrentComponent().(componentInstance).getRoot()
+	host := UseHost()
 	UseEffectCleanup(func() func() {
+		ctx, cancel := context.WithCancel(hostContext(host))
 		if effect == nil {
-			return nil
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		task := func(schedCtx context.Context) {
-			stopLink := context.AfterFunc(schedCtx, cancel)
-			defer stopLink()
-			if schedCtx.Err() != nil {
-				cancel()
-			}
-			if ctx.Err() != nil {
-				return
-			}
-			effect(ctx)
-		}
-
-		h, isDOM := root.host.(schedulerHost)
-		if !isDOM {
-			go task(ctx)
-			return cancel
-		}
-		sched := h.Scheduler()
-		if sched == nil {
-			sched = CurrentScheduler()
-		}
-		if sched != nil {
-			if ts, ok := sched.(interface {
-				TrySpawn(func(context.Context)) bool
-			}); ok {
-				if !ts.TrySpawn(task) {
-					cancel()
-					return nil
-				}
-			} else {
-				sched.Spawn(task)
-			}
-		} else if !promise.Spawn(task) {
 			cancel()
 			return nil
 		}
-
+		startAsync(ctx, effect)
 		return cancel
 	}, deps...)
+}
+
+func hostContext(host Host) context.Context {
+	ctx := context.Background()
+	if s := host.Scheduler(); s != nil {
+		return scheduler.WithScheduler(ctx, s)
+	}
+	return ctx
+}
+
+type asyncLifetime struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func startAsync(ctx context.Context, fn func(context.Context)) {
+	promise.Go(ctx, func(ctx context.Context) error {
+		fn(ctx)
+		return nil
+	})
+}
+
+// UseAsync starts each handler invocation on its own goroutine. Unmount
+// cancels outstanding calls and suppresses later invocations.
+func UseAsync(fn func(context.Context)) func() {
+	host := UseHost()
+	life := UseMemo(func() asyncLifetime {
+		ctx, cancel := context.WithCancel(hostContext(host))
+		return asyncLifetime{ctx, cancel}
+	})
+	UseLayoutEffectCleanup(func() func() { return life.cancel })
+	return func() {
+		if life.ctx.Err() == nil {
+			startAsync(life.ctx, fn)
+		}
+	}
 }
 
 // UseLayoutEffect schedules a layout side effect that runs synchronously after reconciliation.
@@ -867,14 +837,11 @@ func (r *Root) afterCommit() {
 	r.effectsMu.Unlock()
 
 	if schedule {
-		if h, ok := r.host.(schedulerHost); ok && h.Scheduler() == nil {
-			if s := CurrentScheduler(); s != nil {
-				s.QueueMacrotask(r.flushEffects)
-				return
-			}
+		if loop := r.host.Scheduler(); loop != nil {
+			loop.QueueMacrotask(r.flushEffects)
+		} else {
+			r.host.Schedule(r.flushEffects)
 		}
-
-		r.host.Schedule(r.flushEffects)
 	}
 }
 
@@ -949,14 +916,4 @@ func UseInterval(handler func(), interval time.Duration) {
 			close(done)
 		}
 	}, interval)
-}
-
-type schedulerHost interface{ Scheduler() promise.Scheduler }
-
-func ClearScheduler(s promise.Scheduler) {
-	schedulerMu.Lock()
-	defer schedulerMu.Unlock()
-	if scheduler == s {
-		scheduler = nil
-	}
 }

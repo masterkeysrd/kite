@@ -57,7 +57,7 @@ func TestLiveResizeStep(t *testing.T) {
 						return
 					}
 					list.SetViewport(geom.Size{Width: ev.Width, Height: ev.Height}, ev.Scale)
-					if err := w.EndFrame(); err != nil {
+					if _, err := w.EndFrame(); err != nil {
 						t.Error(err)
 					}
 				}()

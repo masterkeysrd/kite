@@ -7,7 +7,7 @@ platforms: [GFX]
 ## App lifecycle
 
 Register hooks before calling `app.Run(ctx)` once. `app.OnStart(func(context.Context) error)`
-runs on the main thread after startup. Keep it short. An error stops the app and returns
+runs in its own goroutine after backend startup. An error stops the app and returns
 through `Run`. The hook context is cancelled at Stop. Kite installs no signal handlers;
 pass `signal.NotifyContext` to `Run` to stop on Ctrl+C or SIGTERM.
 
@@ -27,9 +27,71 @@ Tray clicks, the final vote and `app.OnStop(func())` run serially on the app gor
 After `OnStop`, each remaining window delivers `event.EventClose` on its own loop. The main
 thread keeps pumping until native teardown completes, then closes the backend.
 
+## Loop ownership
+
+The OS pump runs no user callbacks. Each window has a document loop. The app loop runs
+tray actions, quit voting, bound actions and shutdown. `gfx.UseWindow()` controls
+the component's window. `gfx.UseApp()` and `win.App()` provide a window-bound bridge:
+`Invoke(fn)` runs an app action and returns its result to the window; `Post(fn)` sends work
+without a result. `app.Bind(settings.Open)` produces an action shareable by many windows:
+
+```go
+openSettings := kitex.UseAsync(func(ctx context.Context) {
+    if _, err := p.OpenSettings(ctx).Await(ctx); err != nil {
+        setStatus(err.Error())
+    }
+})
+```
+
+`UseAsync` starts each invocation on its own goroutine and cancels it on unmount.
+`Await` blocks that goroutine, not a loop. State setters work directly. After a wait,
+use `win.Update(ctx, fn)` for window or DOM changes and `app.Update(ctx, fn)` for app
+state. These queue `fn` in order with other tasks and return a promise to the caller.
+
+```go
+promise.Go(ctx, func(ctx context.Context) error {
+    notes, err := promise.New(ctx, loadNotes).Await(ctx)
+    if err != nil {
+        return err
+    }
+    render := func() { renderNotes(win.Body(), notes) }
+    _, err = win.Update(ctx, render).Await(ctx)
+    return err
+})
+```
+
+`Bind` and `Invoke` run their actions on the app loop. An action returns a promise;
+the caller's promise follows it. `Await` with a loop task context immediately returns
+`promise.ErrAwaitOnLoop`. Inside a `UseAsync` handler, use the window bridge like this:
+
+```go
+open := func(context.Context) *promise.Promise[promise.None] {
+    return settings.Open()
+}
+_, err := bridge.Invoke(open).Await(ctx)
+```
+
+`Then` and `Catch` run on the creator's loop. Without a loop, callbacks run inline.
+
 ## Open a window
 
-Build a backend, pass it to `gfx.New`, describe the window with a `gfx.WindowConfig` and call `App.Run(ctx)`, which owns the main OS thread until the app stops. `App.AddWindow` returns the window's `*gfx.WindowHandle` before the window opens; mount a Kitex root with `gfx.CreateRoot(h.Engine()).Render(...)` or an imperative tree with `h.Engine().Mount(...)`. Every setting lives in a plain struct whose zero value is the default; there are no functional options.
+`app.CreateWindow(cfg)` returns a closed `*gfx.WindowHandle` with a document and body.
+It creates no native window. `gfx.CreateRoot(win.Body()).Render(node)` queues the initial
+render. `Open` starts the document loop, which commits the tree and runs layout effects
+before `load` and the first frame. For an imperative tree, use `win.Post` to call
+`win.Body().AppendChild(el)` on the document loop. `gfx.CreateRoot(container)` can also render into one element of that tree;
+the application unmounts that root before removing its container.
+
+`win.Open()` returns a promise without waiting. An open window returns success immediately.
+Invalid configuration, a stopped app or a destroyed window rejects immediately. Native
+creation failure rejects the promise and dispatches `openerror`. Stop rejects pending opens.
+The document loop dispatches `load`, then `readytoshow` after the first kept frame.
+`win.OnReadyToShow` adds a listener. `PreventDefault()` or `WindowConfig.Hidden` suppresses
+automatic showing. An early `Show` waits for the kept frame. Showing or hiding fires
+`visibilitychange`. Hidden windows process tasks but do not draw. `Pause` suspends tasks
+and frames; `Resume` wakes the loop. Use `win.Post(fn)` for document work from another
+goroutine. `win.Focused()` and `app.FocusedWindow()` report focus; the latter returns nil
+when no window has focus.
 
 | `WindowConfig` field | Effect |
 | --- | --- |
@@ -42,7 +104,7 @@ Build a backend, pass it to `gfx.New`, describe the window with a `gfx.WindowCon
 | `Backdrop`, `ColorSchemePreference` | Whether anything shows through the window, and the light/dark override; both can change later through `WindowHandle` setters. `BackdropOpaque` (the zero value) is an opaque window, `BackdropTransparent` shows the desktop unfiltered where the content paints nothing, and `BackdropPanel`, `BackdropWindow` and `BackdropSidebar` show it through a native material ([Window background](#window-background)) |
 | `MacOS`, `Windows`, `Linux` | Typed per-OS overrides: macOS backdrop material, Windows DWM backdrop material & corner preference, Linux display backend / Wayland decoration tier / backdrop mode |
 | `AppMenu`, `AppMenuConfig`, `ContextMenu` | Initial application menu and who shows menus (`AppMenuConfig.Presentation` and `ContextMenu.Presentation`: `PresentAuto`, `PresentNative` or `PresentManaged`) |
-| `CloseAction` | What the close button does: `CloseAllow` (default, closes the window), `CloseHide` (hides it and keeps the app running) or `ClosePrevent`. `WindowHandle.OnCloseRequested` overrides it at runtime |
+| `CloseAction` | What the close button does: `CloseAllow` (default, closes the window), `CloseHide` (hides it and keeps the app running) or `ClosePrevent`. `WindowHandle.OnCloseRequested` listeners can prevent the action |
 
 `PanelConfig` and `TrayConfig` follow the same rules. `WindowConfig` and `PanelConfig` share `Width`, `Height`, `Backdrop`, `ColorSchemePreference`, `MacOS`, `Windows` and `Linux` with identical meaning. Whole-window opacity is live state, not configuration: call `SetOpacity` on the handle.
 
@@ -57,14 +119,20 @@ app, err := gfx.New(b, gfx.AppConfig{})
 if err != nil {
 	log.Fatal(err)
 }
-win := app.AddWindow(gfx.WindowConfig{
+win := app.CreateWindow(gfx.WindowConfig{
 	Title:     "Notes",
 	Width:     960,
 	Height:    640,
 	MinWidth:  480,
 	MinHeight: 320,
 })
-gfx.CreateRoot(win.Engine()).Render(App())
+gfx.CreateRoot(win.Body()).Render(App())
+
+app.OnStart(func(ctx context.Context) error {
+    _, err := win.Open().Await(ctx)
+    return err
+})
+
 err = app.Run(ctx)
 ```
 
@@ -81,23 +149,31 @@ err = app.Run(ctx)
 win := gfx.WindowOf(button)
 win.SetOpacity(0.8)
 cancel := win.OnStateChange(func(s gfx.WindowState, c gfx.Changed) {
-	if c.Has(gfx.ChangedMaximized) {
-		log.Printf("maximized = %v", s.Maximized)
+	if c.Has(gfx.ChangedDisplay) {
+		log.Printf("display state = %v", s.Display)
 	}
 })
 defer cancel()
 ```
 
 Values a backend cannot read have a false `...Known` flag. `PositionKnown` is false
-on Wayland and the web. `DisplayKnown` describes monitor information. A window's
-`backend.RawWindowStateEvent` carries one `backend.DisplayState`; an unknown state
-clears both `MinimizedKnown` and `FullscreenKnown`. The [platform table](../platforms/index.md)
+on Wayland and the web. `MonitorKnown` indicates whether `Monitor` is available;
+`ChangedMonitor` signals a change. `Display` is a `gfx.DisplayState` (Unknown, Normal,
+Minimized, Maximized or Fullscreen) from `backend.RawWindowStateEvent`. `Maximize`,
+`Minimize`, `Restore` and `SetFullscreen` are asynchronous. Their backend callbacks run
+in call order on the `PollEvents` thread and answer false when unsupported. Web reports
+browser fullscreen but cannot execute these commands. The [platform table](../platforms/index.md)
 lists the states each backend reports. Visibility excludes minimized and fully
 occluded windows. Size changes arrive through `State().Size` and may lag the call,
 because the OS applies them. `MinSize` and `MaxSize` use a zero axis for "no limit";
 a minimum larger than the maximum is ignored with a warning.
 
-Close the window through the user's close button with `win.OnCloseRequested(func() gfx.CloseAction { return gfx.CloseHide })`; return `gfx.ClosePrevent` while an "unsaved changes" dialog is open. `win.Close()` always closes.
+The close button, Alt+F4 and `win.Close()` dispatch `closerequest` with `CloseReasonUser`.
+Quit votes use `CloseReasonQuit`. Register a listener with `win.OnCloseRequested` and call
+`e.PreventDefault()` to refuse. Otherwise a user request follows `CloseAction`.
+Closing dispatches `close`, stops the loop and releases the native window. `Open` reuses
+its document and configuration. `Destroy` skips the vote, closes an open window and
+unmounts the body root. Afterwards `Body` returns nil and `Open` returns `gfx.ErrDestroyed`.
 
 In Kitex components, `gfx.UseWindow()` returns the same handle and `gfx.UseWindowState(sel)` re-renders only when the selected part of `State()` changes. Both are thin wrappers: `gfx.WindowOf(document)` plus `OnStateChange`.
 
@@ -114,11 +190,17 @@ b, err = web.New(web.Config{Canvas: "app"})
 
 // Several windows, panels and trays on one OS loop.
 app, err := gfx.New(b, gfx.AppConfig{})
-win := app.AddWindow(gfx.WindowConfig{Title: "Main"})
+win := app.CreateWindow(gfx.WindowConfig{Title: "Main"})
+
+app.OnStart(func(ctx context.Context) error {
+    _, err := win.Open().Await(ctx)
+    return err
+})
+
 err = app.Run(ctx)
 
-// No window or GPU, or your own driver and surface.
-eng := offscreen.New(offscreen.Config{Width: 960, Height: 640, Driver: driver, Surface: surface})
+// Record frames without a native window.
+eng := offscreen.New(offscreen.Config{Width: 960, Height: 640, Frames: frames})
 ```
 
 A program that builds for both keeps one `newBackend` function per build: `backend_native.go` (`//go:build !js`) returns `skyglow.New(skyglow.Config{})` and `backend_js.go` returns `web.New(web.Config{})`. The `web` package compiles everywhere, but only runs in a browser.
@@ -149,6 +231,11 @@ them inside `PollEvents`. Only a value never reachable
 through a `Backend` (a frame-only target, a unit-test stub used without an app) answers
 inline, and says so in its doc comment. Caps alone decide support; an unsupported operation
 answers false.
+
+`EndFrame` returns a `FrameOutcome` and an error. `FrameKept` holds the first recording
+undrawn until `Show`; `FrameSubmitted` queues drawing. `FrameDiscarded` still applies
+texture definitions. Revocation provides a replacement token; the discarded recording
+does not trigger `readytoshow` or count as a presentation.
 
 Use `MapPoint` and `ShowAtScreen` with `CapScreenCoords`, or `PlaceChild` with
 `CapChildPopupWindow`. `ChildPlacement` carries the parent-relative anchor, size and
@@ -183,21 +270,32 @@ Register your own faces and pass the registry as `AppConfig.Fonts`:
 var interRegular []byte
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	fonts := gfx.NewSystemFontRegistry()
 	if _, err := fonts.RegisterTTF("Inter", style.FontWeightNormal, false, interRegular); err != nil {
 		log.Fatal(err)
 	}
+
 	b, err := newBackend()
 	if err != nil {
 		log.Fatal(err)
 	}
+
 	app, err := gfx.New(b, gfx.AppConfig{Fonts: fonts})
 	if err != nil {
 		log.Fatal(err)
 	}
-	gfx.CreateRoot(app.AddWindow(gfx.WindowConfig{}).Engine()).Render(App())
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+
+	win := app.CreateWindow(gfx.WindowConfig{})
+	gfx.CreateRoot(win.Body()).Render(App())
+
+	app.OnStart(func(ctx context.Context) error {
+        _, err := win.Open().Await(ctx)
+        return err
+    })
+
 	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
@@ -210,21 +308,23 @@ Then select the family in a style: `style.S().FontFamily("Inter")`. Call `Regist
 
 An `App` installs `platform/clipboard`, the operating system's clipboard, so clipboard access works with no setup. Offscreen engines have no clipboard. Supply your own `core/clipboard.Clipboard` with `AppConfig.Clipboard` (or `offscreen.Config.Clipboard`) when you want a fake in tests or a different provider.
 
-For explicit copy and paste buttons, call the provider. Every method returns a promise whose callbacks run back on the main thread, so you can set Kitex state inside them:
+For explicit copy and paste buttons, pass the handler context to the provider. A shared
+clipboard routes each result to the loop carried by that invocation's context.
 
 ```go
-board := clipboard.New()
+board := gfx.UseClipboard()
 
-copyText := func() {
-	board.WriteText(draft()).Then(func(struct{}) {
-		setStatus("Copied.")
-	}, func(err error) {
+copyText := kitex.UseAsync(func(ctx context.Context) {
+	if _, err := board.WriteText(ctx, draft()).Await(ctx); err != nil {
 		setStatus("Copy failed: " + err.Error())
-	})
-}
+		return
+	}
+	setStatus("Copied.")
+})
 ```
 
-Besides `ReadText` and `WriteText`, `ListFormats`, `Read(mime)`, and `Write(mime, data)` handle other types such as `image/png` and `text/html`. Which formats exist depends on the platform, and a read can fail, so always handle the rejection. See the [Clipboard guide](../platforms/clipboard.md) for paste events and format preference, and run `go run ./examples/gfx/capabilities` (open the **Clipboard** tab) for a working workbench.
+Besides `ReadText` and `WriteText`, `ListFormats(ctx)`, `Read(ctx, mime)`, and
+`Write(ctx, mime, data)` handle other types such as `image/png` and `text/html`. Which formats exist depends on the platform, and a read can fail, so always handle the rejection. See the [Clipboard guide](../platforms/clipboard.md) for paste events and format preference, and run `go run ./examples/gfx/capabilities` (open the **Clipboard** tab) for a working workbench.
 
 ## Open links and files
 
@@ -310,11 +410,15 @@ func (*BrandControls) Control(p chrome.WindowControlProps) kitex.Node {
 gfx.TitleBar.Props(gfx.TitleBarProps{Controls: gfx.KitexWindowControls(&BrandControls{})})
 ```
 
-A renderer that builds its own regions marks them with `p.Regions` (`MarkDrag`, `MarkNoDrag`, `BindControl(el, kind)`); in Kitex, `gfx.NewTitleBarCtl(p)` returns the `DragRegionProps()`, `NoDragProps()` and `ControlProps(kind)` props for a `View`. `ControlsVisibility: ControlsHidden` hides the controls Kite draws. Low-level actions are handle methods: `WindowHandle.StartDrag`, `StartResize(edge)`, `ShowWindowMenu(x, y)`, `RequestClose` and the shared `Minimize`, `Maximize`, `ToggleMaximize` and `Restore`, plus `Close`; The titlebar buttons use the same handle methods, so on a backend without window management they record a warning and leave the window unchanged, and the close button follows `CloseAction` and `OnCloseRequested`; `Close` skips that check. In Kitex, reach the actions through `gfx.UseWindow()`, and read the layout hints (`Maximized`, `ControlsSide`, `SafeInset`, `TitleBar`) with `gfx.UseWindowState`.
+A renderer that builds its own regions marks them with `p.Regions` (`MarkDrag`, `MarkNoDrag`, `BindControl(el, kind)`); in Kitex, `gfx.NewTitleBarCtl(p)` returns the `DragRegionProps()`, `NoDragProps()` and `ControlProps(kind)` props for a `View`. `ControlsVisibility: ControlsHidden` hides the controls Kite draws. Low-level actions are handle methods: `WindowHandle.StartDrag`, `StartResize(edge)`, `ShowWindowMenu(x, y)`, `RequestClose` and the shared `Minimize`, `Maximize`, `ToggleMaximize` and `Restore`, plus `Close`; The titlebar buttons use the same handle methods, so on a backend without window management they record a warning and leave the window unchanged, and the close button follows `CloseAction` and `OnCloseRequested`, as does `Close`. In Kitex, reach the actions through `gfx.UseWindow()`, and read the layout hints (`Display`, `ControlsSide`, `SafeInset`, `TitleBar`) with `gfx.UseWindowState`.
 
 ## Window background
 
-Frames start fully transparent and the backend never fills them. The engine paints the canvas like a browser: the root element's background (the element you mount) spreads over the whole window, even beyond the root's own box. With no root background, an opaque window (`BackdropOpaque`) paints the theme's canvas color (light or dark, following the resolved color scheme) and a see-through window paints nothing. A transparent root never makes a window see-through; only `Backdrop` does. To change the window color, style the root, for example `gfx.WithContainerStyle(style.S().Width(style.Pct(100)).Height(style.Pct(100)).Background(...))` on `gfx.CreateRoot`.
+The body fills the viewport. Auto-height panels use full width and content height.
+The body's background covers the canvas even beyond its box. Set the background on
+`win.Body()` using the GFX element's `SetStyle` method. Without a body background,
+an opaque window uses the theme's canvas color and a see-through window paints nothing.
+Only `Backdrop` makes a window see-through.
 
 `Backdrop` is the only see-through setting. A window or panel that cannot do the requested backdrop falls back to `BackdropOpaque` and records a warning (see `App.ResolvedConfig`): X11 without an ARGB visual cannot do `BackdropTransparent`, and a browser canvas can only be see-through when created with it. `style.Q().Backdrop()` matches any value other than `BackdropOpaque`, and `Backdrop(BackdropTransparent)` matches only the unfiltered one.
 

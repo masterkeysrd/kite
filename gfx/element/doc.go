@@ -14,7 +14,16 @@
 //		if err != nil {
 //			return err
 //		}
-//		app.AddWindow(gfx.WindowConfig{}).Engine().Mount(element.View(field, reset))
+//		win := app.CreateWindow(gfx.WindowConfig{})
+//		win.Post(func() {
+//			win.Body().AppendChild(element.View(field, reset))
+//		})
+//
+//		app.OnStart(func(ctx context.Context) error {
+//			_, err := win.Open().Await(ctx)
+//			return err
+//		})
+//
 //		return app.Run(ctx)
 //	}
 //

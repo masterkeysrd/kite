@@ -5,10 +5,11 @@ platforms: [Terminal, GFX]
 ---
 
 
-Install DevTools during development, before entering the engine loop (works identically with `term.Engine` and `gfx.Engine`):
+For GFX, install DevTools on the window before `Open`. For a terminal engine, use
+`devtools.Install(eng, opts)` before entering its loop.
 
 ```go
-inspector, err := devtools.Install(eng, devtools.Options{
+inspector, err := devtools.InstallWindow(win, devtools.Options{
     ServerAddr: "127.0.0.1:0",
 })
 if err != nil {

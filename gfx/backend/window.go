@@ -30,7 +30,7 @@ const (
 // content. TitleBarNative (the zero value) keeps the default OS window chrome;
 // TitleBarCustom extends content into the titlebar area so applications can
 // render unified headerbars while native drag, resize, and maximize semantics
-// stay available through [Dragger] and [Maximizer].
+// stay available through [Dragger] and [Window.Maximize].
 type TitleBarStyle uint8
 
 const (
@@ -40,7 +40,7 @@ const (
 	// TitleBarCustom extends content into the titlebar area so apps render
 	// unified headerbars; native traffic-light buttons (macOS) or DWM window
 	// management (Windows) and compositor move/resize (Wayland/X11) remain
-	// available via [Dragger] and [Maximizer].
+	// available via [Dragger] and [Window.Maximize].
 	TitleBarCustom
 )
 
@@ -172,6 +172,18 @@ type ChildPlacement struct {
 	Depth int
 }
 
+// FrameOutcome describes the recording handed back to [Window.EndFrame].
+type FrameOutcome uint8
+
+const (
+	// FrameDiscarded means no list was retained or queued for drawing.
+	FrameDiscarded FrameOutcome = iota
+	// FrameKept identifies the first list held undrawn until Show.
+	FrameKept
+	// FrameSubmitted identifies a list queued for drawing.
+	FrameSubmitted
+)
+
 // Window is a native window as the app sees it, created hidden by
 // [Backend.CreateWindow].
 //
@@ -224,10 +236,25 @@ type Window interface {
 	// (pooled; see [Surface]) with an unset viewport: the caller sets it from
 	// its own size. Without a live token it returns nil.
 	BeginFrame() Surface
-	// EndFrame submits the current recording without waiting for presentation.
-	// A revoked recording returns to the pool. The replacement token requests
-	// a full repaint. The first recording is kept undrawn until Show.
-	EndFrame() error
+	// EndFrame finishes the host goroutine's recording without waiting for
+	// presentation. FrameKept holds the first list undrawn until Show;
+	// FrameSubmitted queues a draw. FrameDiscarded still applies texture
+	// definitions. Revocation grants a replacement repaint token when the
+	// surface becomes available. Errors can describe earlier draws.
+	EndFrame() (FrameOutcome, error)
+	// Maximize requests maximization from any goroutine without waiting.
+	// PollEvents answers whether the request is supported and accepted.
+	Maximize(func(bool))
+	// Minimize requests iconification from any goroutine without waiting.
+	// PollEvents answers whether the request is supported and accepted.
+	Minimize(func(bool))
+	// Restore requests normal display from any goroutine without waiting.
+	// PollEvents answers whether the request is supported and accepted.
+	Restore(func(bool))
+	// SetFullscreen requests fullscreen or windowed mode from any goroutine
+	// without waiting. PollEvents answers false for unsupported requests.
+	// RawWindowStateEvent reports the actual state for all four commands.
+	SetFullscreen(bool, func(bool))
 	// Show maps the window once the first recording is complete.
 	Show()
 	// Hide unmaps the window without closing it.
@@ -351,31 +378,6 @@ type Floater interface {
 	SetAlwaysOnTop(onTop bool)
 }
 
-// Fullscreener is an optional interface implemented by native windows that
-// can enter and leave fullscreen at runtime.
-type Fullscreener interface {
-	// SetFullscreen enters or leaves fullscreen. The backend reports the new
-	// content size through a [RawResizeEvent].
-	SetFullscreen(fullscreen bool)
-	// Fullscreen reports whether the window is fullscreen.
-	Fullscreen() bool
-}
-
-// Maximizer is an optional interface implemented by native windows
-// whose maximized and minimized state the app can set and read.
-type Maximizer interface {
-	// Maximize maximizes the window. It does nothing when it already is.
-	Maximize()
-	// Minimize iconifies the window.
-	Minimize()
-	// Restore returns a maximized or minimized window to its normal state.
-	Restore()
-	// Maximized reports whether the window is maximized.
-	Maximized() bool
-	// Minimized reports whether the window is iconified.
-	Minimized() bool
-}
-
 // Activator is an optional interface implemented by native windows that
 // can take keyboard focus or ask the OS to draw the user's attention.
 type Activator interface {
@@ -422,7 +424,7 @@ type ControlRegionSetter interface {
 // Dragger is an optional interface implemented by native windows that can hand
 // OS-driven window moves and edge resizes to the OS for custom titlebars.
 // Windows without custom chrome (frameless panels, popups) may leave it
-// unimplemented. Minimizing and maximizing go through [Maximizer], closing
+// unimplemented. Minimizing and maximizing go through [Window.Maximize], closing
 // through [Window.Close], and the controls layout through [Reporter].
 type Dragger interface {
 	// StartDrag begins an OS-driven window move (drag-to-move).

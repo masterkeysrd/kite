@@ -43,7 +43,7 @@ func TestSpanFlowsInline(t *testing.T) {
 	height := func(children ...any) float32 {
 		env := gfxtest.New(t, 300, 200)
 		box := element.View(children...)
-		env.Mount(box)
+		env.Window.Body().AppendChild(box)
 		env.Flush()
 		return rectOf(t, box).Size.Height
 	}
@@ -60,7 +60,7 @@ func TestBrEndsTheLine(t *testing.T) {
 	height := func(children ...any) float32 {
 		env := gfxtest.New(t, 300, 200)
 		box := element.View(children...)
-		env.Mount(box)
+		env.Window.Body().AppendChild(box)
 		env.Flush()
 		return rectOf(t, box).Size.Height
 	}
@@ -76,7 +76,7 @@ func TestBrEndsTheLine(t *testing.T) {
 	if br.IsFocusable() || !br.IsBr() || br.IsPlaceholderBr() {
 		t.Error("a content <br> is a non-focusable newline")
 	}
-	placeholder := element.NewPlaceholderBr(gfxtest.New(t, 10, 10).Engine.Document())
+	placeholder := element.NewPlaceholderBr(gfxtest.New(t, 10, 10).Window.Document())
 	if placeholder.IsBr() || !placeholder.IsPlaceholderBr() {
 		t.Error("a placeholder <br> only reserves an empty line and stands for no text")
 	}
@@ -93,7 +93,7 @@ func TestListsDrawMarkersAndStack(t *testing.T) {
 	}
 	mount := func(it items) *gfxtest.Environment {
 		env := gfxtest.New(t, 300, 200)
-		env.Mount(it.list)
+		env.Window.Body().AppendChild(it.list)
 		env.Flush()
 		return env
 	}
@@ -136,7 +136,7 @@ func TestTableAlignsColumnsAndSpans(t *testing.T) {
 		),
 	)
 	env := gfxtest.New(t, 400, 300)
-	env.Mount(table)
+	env.Window.Body().AppendChild(table)
 	env.Flush()
 
 	h0, h1, c0, c1, total := rectOf(t, head[0]), rectOf(t, head[1]), rectOf(t, row[0]), rectOf(t, row[1]), rectOf(t, span)
@@ -158,7 +158,7 @@ func TestTableRowSpanReservesTheCell(t *testing.T) {
 	tall := element.TD("tall").SetRowSpan(2)
 	right := []*element.TableCellElement{element.TD("a"), element.TD("b")}
 	env := gfxtest.New(t, 400, 300)
-	env.Mount(element.Table(element.TBody(
+	env.Window.Body().AppendChild(element.Table(element.TBody(
 		element.TR(tall, right[0]),
 		element.TR(right[1]),
 	)))
@@ -176,7 +176,7 @@ func TestCheckboxTogglesByClickAndSpace(t *testing.T) {
 	env := gfxtest.New(t, 200, 100)
 	var changes []bool
 	box := element.Checkbox(false).OnChange(func(v bool) { changes = append(changes, v) })
-	env.Mount(element.View(box))
+	env.Window.Body().AppendChild(element.View(box))
 	env.Flush()
 	if marks(env) != 0 {
 		t.Fatal("an unchecked box must not draw its mark")
@@ -205,7 +205,8 @@ func TestCheckboxProgrammaticChangeDoesNotCallOnChange(t *testing.T) {
 	calls, events := 0, 0
 	box := element.Checkbox(false).OnChange(func(bool) { calls++ })
 	box.OnEvent(event.EventChange, func(event.Event) { events++ })
-	env.Mount(element.View(box))
+	env.Window.Body().AppendChild(element.View(box))
+	env.Flush()
 	box.SetChecked(true)
 	box.SetChecked(true)
 	if calls != 0 || events != 1 || !box.Checked() {
@@ -216,7 +217,7 @@ func TestCheckboxProgrammaticChangeDoesNotCallOnChange(t *testing.T) {
 func TestDisabledCheckboxIgnoresInput(t *testing.T) {
 	env := gfxtest.New(t, 200, 100)
 	box := element.Checkbox(false).Disabled(true)
-	env.Mount(element.View(box))
+	env.Window.Body().AppendChild(element.View(box))
 	env.Flush()
 	clickEl(t, env, box)
 	env.Play(" ")
@@ -242,7 +243,7 @@ func TestLabelActivatesItsControl(t *testing.T) {
 	off := element.Checkbox(false).WithID("off").Disabled(true)
 	offLabel := element.Label("Off").For("off").Style(block)
 
-	env.Mount(element.View(
+	env.Window.Body().AppendChild(element.View(
 		element.View(byID, forLabel), element.View(wrapper),
 		element.View(fieldLabel, field), element.View(off, offLabel),
 	))
@@ -280,7 +281,7 @@ func TestRadioGroupSelectsOneAndNavigatesWithArrows(t *testing.T) {
 	a, b, c := element.Radio("a"), element.Radio("b"), element.Radio("c")
 	var picked []string
 	group := element.RadioGroup(element.View(a, b, c)).OnChange(func(v string) { picked = append(picked, v) })
-	env.Mount(group)
+	env.Window.Body().AppendChild(group)
 	env.Flush()
 	if group.Value() != "" || a.Checked() || marks(env) != 0 {
 		t.Fatal("no radio is selected at first")
@@ -324,7 +325,7 @@ func TestDisabledRadioGroupIgnoresInput(t *testing.T) {
 	env := gfxtest.New(t, 300, 200)
 	a, b := element.Radio("a"), element.Radio("b")
 	group := element.RadioGroup(a, b).Disabled(true)
-	env.Mount(group)
+	env.Window.Body().AppendChild(group)
 	env.Flush()
 	clickEl(t, env, a)
 	if group.Value() != "" || a.IsFocusable() {

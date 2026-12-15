@@ -28,13 +28,23 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	app, err := gfx.New(b, gfx.AppConfig{})
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	win := app.AddWindow(gfx.WindowConfig{Title: "Notes", Width: 640, Height: 480})
-	gfx.CreateRoot(win.Engine()).Render(Notes())
+	win := app.CreateWindow(gfx.WindowConfig{
+        Title: "Notes",
+        Width: 640,
+        Height: 480,
+    })
+
+	gfx.CreateRoot(win.Body()).Render(Notes())
+
+	app.OnStart(func(ctx context.Context) error {
+        _, err := win.Open().Await(ctx)
+        return err
+    })
 
 	if err := app.Run(context.Background()); err != nil {
 		log.Fatal(err)
@@ -42,7 +52,7 @@ func main() {
 }
 ```
 
-The same code runs in a browser when built with `GOOS=js GOARCH=wasm` and given `web.New(web.Config{Canvas: "app"})` as the backend; the first window uses that canvas (or the first canvas of the page when `Canvas` is empty) and further windows get canvases the backend creates. If you already have a DOM element rather than a Kitex tree, pass it to `Engine.Mount`.
+The same code runs in a browser when built with `GOOS=js GOARCH=wasm` and given `web.New(web.Config{Canvas: "app"})` as the backend; the first window uses that canvas (or the first canvas of the page when `Canvas` is empty) and further windows get canvases the backend creates. If you have a DOM element instead of a Kitex tree, use `win.Post` to call `win.Body().AppendChild(el)` on the window loop.
 
 ## Window handles and state
 

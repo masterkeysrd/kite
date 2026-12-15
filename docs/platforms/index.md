@@ -184,7 +184,8 @@ GFX separates the OS pump from application callbacks and window work:
 
 | Goroutine | Count | Job |
 | --- | --- | --- |
-| Main thread | 1 | `OnStart`, then poll, app events, one action snapshot and lifecycle |
+| Main thread | 1 | Poll, app events, one action snapshot and lifecycle |
+| Async startup | 1 | `OnStart` can await `Open` and use `app.Update` for app state |
 | App loop | 1 | Tray clicks, `OnQuitRequested` and `OnStop`, with microtask checkpoints |
 | Host (window loop) | 1 per window | drains the window's inbox, dispatches input, runs Kitex/DOM work, style, layout and paint into a `DisplayList` (`BeginFrame`/`EndFrame`), paces frames |
 | GPU | 1 per backend | open and resize surfaces, upload textures, draw and submit in FIFO order |
@@ -273,6 +274,7 @@ func main() {
 ```go
 var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	count, increment := counter.UseCounter()
+
 	return gfx.Button(gfx.ButtonProps{OnPress: increment},
 		kitex.Textf("Count: %d", count()),
 	)
@@ -292,11 +294,16 @@ func main() {
 		log.Fatal(err)
 	}
 	
-    w := app.AddWindow(gfx.WindowConfig{
+    w := app.CreateWindow(gfx.WindowConfig{
         Title: "Counter",
     })
-	
-    gfx.CreateRoot(w.Engine()).Render(Counter())
+
+    gfx.CreateRoot(w.Body()).Render(Counter())
+    app.OnStart(func(ctx context.Context) error {
+        _, err := w.Open().Await(ctx)
+        return err
+    })
+
 	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
@@ -304,6 +311,14 @@ func main() {
 ```
 
 </kite-platforms>
+
+A GFX window owns its body before `Open`. `Close` retains the document for reopening;
+`Destroy` unmounts its body root. Only `FrameKept` triggers `readytoshow`. A revoked
+recording returns `FrameDiscarded` and gets a replacement token; `FrameSubmitted`
+means queued for drawing. `WindowState.Monitor` describes the monitor, while `Display`
+reports the state from window events. Maximize, minimize, restore and fullscreen are
+asynchronous commands. Browser windows report browser fullscreen changes but answer
+false to all four commands.
 
 Styling and units still differ: a terminal gap of `1` is one cell, while a GFX gap is measured in pixels. Keep style definitions next to each view.
 

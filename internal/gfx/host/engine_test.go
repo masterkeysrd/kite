@@ -6,13 +6,52 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
-
 	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
+
+func TestDocumentBodyGeometry(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		auto bool
+		want float32
+	}{
+		{"viewport", false, 80},
+		{"auto height panel", true, 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := host.New(host.Options{Width: 100, Height: 80, AutoHeight: tc.auto})
+			defer e.Close()
+			rec := new(gputest.Recorder)
+			e.Bind(rec)
+			body, ok := e.Document().Body().(element.Element)
+			if !ok {
+				t.Fatal("body is not a GFX element")
+			}
+			body.SetStyle(style.S().Background(style.RGB(20, 60, 80)))
+			e.Mount(element.View().Style(style.S().Height(style.Px(20))))
+			e.Flush()
+			box, ok := body.GetBoundingClientRect()
+			if !ok || box.Size.Width != 100 || box.Size.Height != tc.want {
+				t.Errorf("body = %v, want 100 x %v", box, tc.want)
+			}
+			frame, ok := rec.LastFrame()
+			if !ok || len(frame.Rects) == 0 {
+				t.Fatal("missing canvas")
+			}
+			fill := frame.Rects[0]
+			want := backend.RGBA8(20, 60, 80, 255)
+			if fill.Bounds.Size != frame.Viewport || fill.Background != want {
+				t.Errorf("canvas fill = %+v, viewport = %v", fill, frame.Viewport)
+			}
+		})
+	}
+}
 
 type spyWindow struct {
 	definitions int
@@ -34,6 +73,68 @@ func (w *spyWindow) EndFrame() error {
 	}
 	w.renders++
 	return nil
+}
+
+type outcomeWindow struct {
+	spyWindow
+	outcome backend.FrameOutcome
+}
+
+var _ host.WindowTarget = (*outcomeWindow)(nil)
+
+func (*outcomeWindow) SetCanvasColor(backend.Color) {}
+
+func (w *outcomeWindow) EndFrame() (backend.FrameOutcome, error) {
+	return w.outcome, nil
+}
+
+func TestReadyAfterRevocation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		prevent bool
+		shows   int
+	}{
+		{"show", false, 1},
+		{"prevent", true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := host.New(host.Options{Width: 20, Height: 20})
+			defer e.Close()
+			e.Mount(element.View())
+			w := new(outcomeWindow)
+			ready, shown := 0, 0
+			e.Document().AddEventListener(event.EventReadyToShow, func(ev event.Event) {
+				ready++
+				if tc.prevent {
+					ev.PreventDefault()
+				}
+			})
+			for cycle := range 2 {
+				host.BindWindow(e, w)
+				host.OnReady(e, func() { shown++ })
+				for _, step := range []struct {
+					outcome backend.FrameOutcome
+					count   uint64
+					ready   int
+				}{
+					{backend.FrameDiscarded, 0, 0},
+					{backend.FrameKept, 1, 1},
+					{backend.FrameSubmitted, 2, 1},
+				} {
+					w.outcome = step.outcome
+					e.Repaint()
+					e.Flush()
+					want := cycle + step.ready
+					if ready != want || shown != want*tc.shows {
+						t.Errorf("outcome %v: ready=%d shown=%d", step.outcome, ready, shown)
+					}
+					if got := host.PresentCount(e); got != uint64(2*cycle)+step.count {
+						t.Errorf("outcome %v: count=%d", step.outcome, got)
+					}
+				}
+			}
+		})
+	}
 }
 
 func TestHiddenAndPausedTimers(t *testing.T) {

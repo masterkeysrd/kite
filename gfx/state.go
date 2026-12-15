@@ -27,16 +27,25 @@ const (
 // logical point.
 type DisplayInfo = backend.DisplayInfo
 
+// DisplayState describes how the OS displays a window.
+type DisplayState = backend.DisplayState
+
+const (
+	// DisplayStateUnknown means no state has been reported.
+	DisplayStateUnknown = backend.DisplayStateUnknown
+	// DisplayStateNormal means the window is restored.
+	DisplayStateNormal = backend.DisplayStateNormal
+	// DisplayStateMinimized means the window is iconified.
+	DisplayStateMinimized = backend.DisplayStateMinimized
+	// DisplayStateMaximized means the window fills the work area.
+	DisplayStateMaximized = backend.DisplayStateMaximized
+	// DisplayStateFullscreen means the window is fullscreen.
+	DisplayStateFullscreen = backend.DisplayStateFullscreen
+)
+
 // WindowState is a snapshot of the actual state of a window or panel, after
-// every capability fallback. Read it with State; the values the app asked for
-// are in Config. The struct is comparable.
-//
-// Values the backend cannot read are zero and the matching Known flag is
-// false: Position is unknown on Wayland, and every flag is false on a backend
-// that implements none of the matching operations (see the platform matrix in
-// docs/platforms/index.md). Position, Display, Minimized and Fullscreen are
-// read from the OS when the window opens and again after every setter, resize
-// and focus change.
+// capability fallback. Position and Monitor carry validity flags. Display
+// comes from window state events and is independent of monitor geometry.
 type WindowState struct {
 	// Title is the window title.
 	Title string
@@ -62,18 +71,8 @@ type WindowState struct {
 	Visible bool
 	// Focused reports whether the surface has keyboard focus.
 	Focused bool
-	// Maximized reports whether the window is maximized.
-	Maximized bool
-	// Minimized reports whether the window is iconified, valid when
-	// MinimizedKnown is true.
-	Minimized bool
-	// MinimizedKnown is false until a backend can read the minimized state.
-	MinimizedKnown bool
-	// Fullscreen reports whether the window is fullscreen, valid when
-	// FullscreenKnown is true.
-	Fullscreen bool
-	// FullscreenKnown is false until a backend can read the fullscreen state.
-	FullscreenKnown bool
+	// Display is the last reported display state, or DisplayStateUnknown.
+	Display DisplayState
 	// AlwaysOnTop reports whether the surface floats above other windows.
 	AlwaysOnTop bool
 	// Opacity is the whole-window opacity in [0, 1].
@@ -91,11 +90,10 @@ type WindowState struct {
 	SafeInset Edges
 	// ControlsSide is the edge where the caption buttons sit.
 	ControlsSide ControlsSide
-	// Display is the monitor the window is on, valid when DisplayKnown is
-	// true.
-	Display DisplayInfo
-	// DisplayKnown is false until a backend can report the current monitor.
-	DisplayKnown bool
+	// Monitor describes the current screen when MonitorKnown is true.
+	Monitor DisplayInfo
+	// MonitorKnown reports whether the backend supplied monitor geometry.
+	MonitorKnown bool
 	// AppMenu is the application menu presentation in effect, after
 	// resolution: [PresentNative] when the OS menu bar (macOS, KDE Global
 	// Menu) shows it, [PresentManaged] when the [AppMenu] slot does.
@@ -126,12 +124,8 @@ const (
 	ChangedVisible
 	// ChangedFocused reports a new Focused.
 	ChangedFocused
-	// ChangedMaximized reports a new Maximized.
-	ChangedMaximized
-	// ChangedMinimized reports a new Minimized or MinimizedKnown.
-	ChangedMinimized
-	// ChangedFullscreen reports a new Fullscreen or FullscreenKnown.
-	ChangedFullscreen
+	// ChangedDisplay reports a different window display state.
+	ChangedDisplay
 	// ChangedAlwaysOnTop reports a new AlwaysOnTop.
 	ChangedAlwaysOnTop
 	// ChangedOpacity reports a new Opacity.
@@ -146,8 +140,8 @@ const (
 	ChangedSafeInset
 	// ChangedControlsSide reports a new ControlsSide.
 	ChangedControlsSide
-	// ChangedDisplay reports a new Display or DisplayKnown.
-	ChangedDisplay
+	// ChangedMonitor reports new monitor geometry or availability.
+	ChangedMonitor
 	// ChangedAppMenu reports a new AppMenu.
 	ChangedAppMenu
 	// ChangedContextMenu reports a new ContextMenu.
@@ -163,9 +157,9 @@ const (
 )
 
 var changedNames = [...]string{
-	"Title", "Size", "Scale", "Position", "Visible", "Focused", "Maximized",
-	"Minimized", "Fullscreen", "AlwaysOnTop", "Opacity", "Backdrop",
-	"ColorScheme", "TitleBar", "SafeInset", "ControlsSide", "Display",
+	"Title", "Size", "Scale", "Position", "Visible", "Focused", "Display",
+	"AlwaysOnTop", "Opacity", "Backdrop",
+	"ColorScheme", "TitleBar", "SafeInset", "ControlsSide", "Monitor",
 	"AppMenu", "ContextMenu", "Pinned", "MinSize", "MaxSize", "Resizable",
 }
 
@@ -201,11 +195,7 @@ func diffState(prev, next WindowState) Changed {
 		ChangedPosition)
 	set(prev.Visible != next.Visible, ChangedVisible)
 	set(prev.Focused != next.Focused, ChangedFocused)
-	set(prev.Maximized != next.Maximized, ChangedMaximized)
-	set(prev.Minimized != next.Minimized || prev.MinimizedKnown != next.MinimizedKnown,
-		ChangedMinimized)
-	set(prev.Fullscreen != next.Fullscreen || prev.FullscreenKnown != next.FullscreenKnown,
-		ChangedFullscreen)
+	set(prev.Display != next.Display, ChangedDisplay)
 	set(prev.AlwaysOnTop != next.AlwaysOnTop, ChangedAlwaysOnTop)
 	set(prev.Opacity != next.Opacity, ChangedOpacity)
 	set(prev.Backdrop != next.Backdrop, ChangedBackdrop)
@@ -213,8 +203,8 @@ func diffState(prev, next WindowState) Changed {
 	set(prev.TitleBar != next.TitleBar, ChangedTitleBar)
 	set(prev.SafeInset != next.SafeInset, ChangedSafeInset)
 	set(prev.ControlsSide != next.ControlsSide, ChangedControlsSide)
-	set(prev.Display != next.Display || prev.DisplayKnown != next.DisplayKnown,
-		ChangedDisplay)
+	set(prev.Monitor != next.Monitor || prev.MonitorKnown != next.MonitorKnown,
+		ChangedMonitor)
 	set(prev.AppMenu != next.AppMenu, ChangedAppMenu)
 	set(prev.ContextMenu != next.ContextMenu, ChangedContextMenu)
 	set(prev.Pinned != next.Pinned, ChangedPinned)

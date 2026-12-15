@@ -55,7 +55,7 @@ func TestMetalFlushOutlineHasNoSeamAtRoundedCorners(t *testing.T) {
 				Outline(style.Outline{Width: 1, Color: teal})}),
 		)
 	})
-	gfx.CreateRoot(eng).Render(app())
+	gfx.CreateRoot(eng.Document().Body()).Render(app())
 	eng.Flush()
 	if err := eng.Err(); err != nil {
 		t.Fatal(err)

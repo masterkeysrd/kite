@@ -32,9 +32,9 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 	})
 	th.BindPanel(panel)
 
-	eng := panel.Engine()
+	eng := testHost(panel)
 	pApp.hostOn(eng)
-	root := gfx.CreateRoot(eng)
+	root := gfx.CreateRoot(eng.Document().Body())
 	root.Render(gfx.View(gfx.ViewProps{
 		Style: style.S().Height(style.Px(140)),
 	}))

@@ -1,17 +1,31 @@
 package kitex
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/masterkeysrd/kite/core/scheduler"
+)
 
 type HostNode = any
 
 type Host interface {
+	// Scheduler returns the root's loop scheduler to any goroutine, or nil for inline hosts.
+	Scheduler() scheduler.Scheduler
+	// NewText creates a text node on the host loop.
 	NewText(string) HostNode
+	// SetText replaces a text node's contents on the host loop.
 	SetText(HostNode, string)
+	// AppendChild attaches a child at the end on the host loop.
 	AppendChild(parent, child HostNode)
+	// InsertBefore places a child before its sibling on the host loop.
 	InsertBefore(parent, child, before HostNode)
+	// RemoveChild detaches a child on the host loop.
 	RemoveChild(parent, child HostNode)
+	// ParentOf returns the parent or nil on the host loop.
 	ParentOf(node HostNode) HostNode
+	// NextSiblingOf returns the following sibling or nil on the host loop.
 	NextSiblingOf(node HostNode) HostNode
+	// Schedule accepts work from any goroutine for execution on the host loop.
 	Schedule(fn func())
 }
 
@@ -24,11 +38,14 @@ func (p hostParent) contains(n HostNode) bool {
 	if n == nil || p.node == nil {
 		return false
 	}
-	parent := p.root.host.ParentOf(n)
+	return p.same(p.root.host.ParentOf(n), p.node)
+}
+
+func (p hostParent) same(a, b HostNode) bool {
 	if h, ok := p.root.host.(interface{ SameNode(HostNode, HostNode) bool }); ok {
-		return h.SameNode(parent, p.node)
+		return h.SameNode(a, b)
 	}
-	return parent == p.node
+	return a == b
 }
 
 func (p hostParent) remove(n HostNode) { p.root.host.RemoveChild(p.node, n) }
@@ -36,6 +53,9 @@ func (p hostParent) remove(n HostNode) { p.root.host.RemoveChild(p.node, n) }
 func (p hostParent) mount(n Node) []HostNode { return n.(nodeInternal).mountHost(p) }
 
 func (p hostParent) release(n HostNode) {
+	if first := p.root.firstRef[0]; first != nil && p.same(first, n) {
+		p.root.firstRef[0] = nil
+	}
 	if h, ok := p.root.host.(interface{ ReleaseNode(HostNode) }); ok {
 		h.ReleaseNode(n)
 	}

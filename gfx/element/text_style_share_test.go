@@ -15,9 +15,10 @@ type computedProvider interface {
 
 func TestTextNodeSharesParentComputedStyle(t *testing.T) {
 	env := gfxtest.New(t, 200, 100)
-	text := element.NewTextNode(env.Engine.Document(), "hello")
+	text := element.NewTextNode(env.Window.Document(), "hello")
 	view := element.View(text)
-	env.Mount(view)
+	env.Window.Body().AppendChild(view)
+	env.Flush()
 
 	provider, ok := view.OwnerDocument().DefaultView().(computedProvider)
 	if !ok {

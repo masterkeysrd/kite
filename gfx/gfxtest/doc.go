@@ -9,7 +9,8 @@
 //
 //	env := gfxtest.New(t, 320, 120)
 //	field := element.TextInput("")
-//	env.Mount(field)
+//	env.Window.Body().AppendChild(field)
+//	env.Flush()
 //	field.Focus()
 //	env.Play("notes", "<Backspace>")
 //	gfxtest.Expect(t, field).ToHaveValue("note")

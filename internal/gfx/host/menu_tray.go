@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	input "github.com/masterkeysrd/kite/internal/event"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
@@ -456,7 +457,9 @@ func AutoHeight(e *Window) bool {
 
 // SetAutoHeight marks whether e is hosted by an auto-height panel.
 func SetAutoHeight(e *Window, v bool) {
-	e.autoHeight.Store(v)
+	if e.autoHeight.Swap(v) != v {
+		internaldom.AsDirtyElement(e.doc.Body()).MarkStyleDirty()
+	}
 }
 
 // MeasureContentHeight ensures fresh sync, style, and layout at width and
@@ -465,6 +468,10 @@ func SetAutoHeight(e *Window, v bool) {
 func MeasureContentHeight(e *Window, width float32) float32 {
 	if e.IsClosed() {
 		return 0
+	}
+	if !AutoHeight(e) {
+		SetAutoHeight(e, true)
+		defer SetAutoHeight(e, false)
 	}
 	e.view.EnsureFreshLayout()
 	measureWidth := width

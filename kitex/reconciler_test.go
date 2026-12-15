@@ -337,7 +337,9 @@ func BenchmarkReconcilerMount(b *testing.B) {
 			testSpan(testProps{ID: "s5"}, kitex.Text("text 5")),
 		)
 		root.Render(tree)
+		host.Flush()
 		root.Render(nil)
+		host.Flush()
 	}
 }
 

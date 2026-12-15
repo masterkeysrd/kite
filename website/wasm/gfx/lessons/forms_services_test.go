@@ -36,7 +36,8 @@ func TestGfxGuideSignupForm(t *testing.T) {
 
 func TestGfxGuideServiceTable(t *testing.T) {
 	env := gfxtest.New(t, 520, 300)
-	env.Mount(serviceTable())
+	env.Window.Body().AppendChild(serviceTable())
+	env.Flush()
 
 	ids := [...]string{"gateway", "worker", "cache"}
 	initial := [...]string{"12 ms", "88 ms", "4 ms"}

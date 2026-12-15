@@ -9,7 +9,7 @@
 //
 //	eng := offscreen.New(offscreen.Config{Width: 640, Height: 480, ScaleFactor: 2})
 //	defer eng.Close()
-//	gfx.CreateRoot(eng).Render(ui)
+//	gfx.CreateRoot(eng.Body()).Render(ui)
 //	eng.Flush()
 //
 // The engine uses embedded fonts, no clipboard and the default theme unless

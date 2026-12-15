@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
@@ -13,16 +14,16 @@ import (
 )
 
 func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
-	prevSched := kitex.CurrentScheduler()
-	defer kitex.SetScheduler(prevSched)
+	var first, second scheduler.Scheduler
 
 	b1 := mock.New(80, 24)
 	e1 := term.New(b1, term.WithOptions(term.Options{NumWorkers: 2}))
 	c1 := element.NewBox(e1.Document())
 	e1.Mount(c1)
-	term.Render(kitex.Text("first"), c1)
+	term.Render(probe(&first), c1)
+	e1.Frame()
 
-	if kitex.CurrentScheduler() != e1.Scheduler() {
+	if first != e1.Scheduler() {
 		t.Fatal("expected internalScheduler to be e1's scheduler after mounting on e1")
 	}
 
@@ -31,26 +32,27 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	defer e2.Stop()
 	c2 := element.NewBox(e2.Document())
 	e2.Mount(c2)
-	term.Render(kitex.Text("second"), c2)
+	term.Render(probe(&second), c2)
+	e2.Frame()
 
-	if kitex.CurrentScheduler() != e2.Scheduler() {
+	if second != e2.Scheduler() || second.IsStopped() {
 		t.Fatal("expected internalScheduler to be e2's scheduler after mounting on e2")
 	}
 
 	// Unmounting and stopping e1 must not overwrite or clear e2's scheduler.
 	term.Unmount(c1)
-	if kitex.CurrentScheduler() != e2.Scheduler() {
+	if second != e2.Scheduler() || second.IsStopped() {
 		t.Fatal("Unmount(c1) clobbered e2's internalScheduler")
 	}
 
 	e1.Stop()
-	if kitex.CurrentScheduler() != e2.Scheduler() {
+	if second != e2.Scheduler() || second.IsStopped() {
 		t.Fatal("e1.Stop() clobbered e2's internalScheduler")
 	}
 
 	// Promises must still run cleanly (not pointed at e1's stopped scheduler).
 	for i := range 24 {
-		p := promise.New(func(ctx context.Context) (int, error) {
+		p := promise.New(scheduler.WithScheduler(t.Context(), second), func(ctx context.Context) (int, error) {
 			return i, nil
 		})
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -61,16 +63,13 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 		}
 	}
 
-	// Stopping e2 should clear kitex's internalScheduler since e2 owns it.
 	e2.Stop()
-	if kitex.CurrentScheduler() != nil {
-		t.Fatal("expected internalScheduler to be nil after e2.Stop()")
+	if !second.IsStopped() {
+		t.Fatal("second scheduler still running")
 	}
 }
 
 func TestCreateRootIn_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
-	prevSched := kitex.CurrentScheduler()
-	defer kitex.SetScheduler(prevSched)
 
 	b := mock.New(80, 24)
 	e := term.New(b, term.WithOptions(term.Options{NumWorkers: 2}))
@@ -78,9 +77,11 @@ func TestCreateRootIn_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
 	e.Mount(element.Box(host))
 
 	root := term.CreateRootIn(host)
-	root.Render(kitex.Text("embedded"))
+	var embedded scheduler.Scheduler
+	root.Render(probe(&embedded))
+	e.Frame()
 
-	if kitex.CurrentScheduler() != e.Scheduler() {
+	if embedded != e.Scheduler() {
 		t.Fatal("expected CreateRootIn.Render to bind internalScheduler to engine scheduler")
 	}
 
@@ -88,7 +89,15 @@ func TestCreateRootIn_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
 	root.Unmount()
 	e.Stop()
 
-	if kitex.CurrentScheduler() != nil {
-		t.Fatal("expected internalScheduler to be nil after e.Stop() following CreateRootIn.Unmount()")
+	if !embedded.IsStopped() {
+		t.Fatal("embedded loop still running")
 	}
+}
+
+func probe(out *scheduler.Scheduler) kitex.Node {
+	render := kitex.FC("SchedulerProbe", func(kitex.NoProps) kitex.Node {
+		*out = kitex.UseHost().Scheduler()
+		return kitex.Text("probe")
+	})
+	return render()
 }

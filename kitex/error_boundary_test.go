@@ -325,4 +325,5 @@ func TestErrorBoundary_PropagatesPanicWithoutBoundary(t *testing.T) {
 		panic("unhandled")
 	})
 	h.Root.Render(crashing())
+	h.Flush()
 }

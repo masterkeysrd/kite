@@ -3,6 +3,7 @@ package offscreen
 import (
 	"context"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
@@ -66,11 +67,22 @@ type Frames interface {
 	EndFrame() error
 }
 
-// New returns an engine configured by cfg. It opens nothing: no window, no
-// GPU. [gfx.Engine.Run] steps frames as they are requested until its context
-// is cancelled or [gfx.Engine.Close] is called; tests and exporters usually
-// call [gfx.Engine.Flush] instead.
-func New(cfg Config) *gfx.Engine {
+type document = host.Window
+
+// Window owns an offscreen document and its frame target.
+type Window struct{ *document }
+
+var _ gfx.Window = (*Window)(nil)
+
+// Body returns the element that owns the offscreen viewport.
+func (w *Window) Body() dom.Element { return w.Document().Body() }
+
+// Capabilities reports the capabilities of this offscreen target.
+func (w *Window) Capabilities() backend.Caps { return w.Caps() }
+
+// New creates a window without a native surface or GPU. Run drives the
+// document loop; Flush steps it manually for tests and exporters.
+func New(cfg Config) *Window {
 	if cfg.Width <= 0 {
 		cfg.Width = DefaultWidth
 	}
@@ -104,7 +116,7 @@ func New(cfg Config) *gfx.Engine {
 	if cfg.Frames != nil {
 		eng.Bind(cfg.Frames)
 	}
-	return eng
+	return &Window{document: eng}
 }
 
 // loop drives the same document turns as a native window without presentation pacing.

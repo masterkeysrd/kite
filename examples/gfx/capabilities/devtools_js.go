@@ -4,4 +4,6 @@ package main
 
 import "github.com/masterkeysrd/kite/gfx"
 
-func installDevTools(*gfx.Engine) (string, bool) { return "", false }
+func installDevTools(*gfx.WindowHandle) (string, bool) {
+	return "", false
+}

@@ -8,9 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/scheduler"
-
 	kitelog "github.com/masterkeysrd/kite/core/log"
+	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
 var _ TaskQueue = (*Scheduler)(nil)
@@ -27,7 +26,11 @@ type Scheduler struct {
 	workerCtx    context.Context
 	workerCancel context.CancelFunc
 	workerWG     sync.WaitGroup
-	jobQueue     chan func(ctx context.Context)
+	workers      int
+	dormant      bool
+	deferred     []func()
+	jobQueue     []func(context.Context)
+	ready        *sync.Cond
 
 	spawnMu  sync.Mutex
 	stopping bool
@@ -44,66 +47,99 @@ type Scheduler struct {
 
 var _ scheduler.Scheduler = (*Scheduler)(nil)
 
-// NewScheduler starts a fixed worker pool and binds its queues to the host frame loop.
-func NewScheduler(numWorkers int, clk Clock, macroTaskDuration time.Duration, onRequestFrame func()) *Scheduler {
-	const queuedJobsPerWorker = 4
+// NewScheduler binds queues to the host loop and starts workers on first use.
+func NewScheduler(
+	numWorkers int,
+	clk Clock,
+	macroTaskDuration time.Duration,
+	onRequestFrame func(),
+) *Scheduler {
 	workerCtx, workerCancel := context.WithCancel(context.Background())
 	s := &Scheduler{
 		workerCtx:         workerCtx,
 		workerCancel:      workerCancel,
-		jobQueue:          make(chan func(ctx context.Context), numWorkers*queuedJobsPerWorker),
 		clock:             clk,
 		macroTaskDuration: macroTaskDuration,
 		onRequestFrame:    onRequestFrame,
 	}
 
-	for i := range numWorkers {
-		s.workerWG.Add(1)
-		go func(id int) {
-			s.runWorker(workerCtx, id)
-		}(i + 1)
-	}
-
+	s.workers = max(1, numWorkers)
+	s.ready = sync.NewCond(&s.spawnMu)
 	return s
 }
 
+// Suspend holds new background jobs until the document loop starts.
+func (s *Scheduler) Suspend() {
+	s.spawnMu.Lock()
+	s.dormant = true
+	s.spawnMu.Unlock()
+}
+
+// Activate delivers deferred work on the document loop.
+func (s *Scheduler) Activate() {
+	s.spawnMu.Lock()
+	s.dormant = false
+	jobs := s.deferred
+	s.deferred = nil
+	s.spawnMu.Unlock()
+	for _, job := range jobs {
+		job()
+	}
+}
+
+// Context ends when the scheduler stops accepting work.
+func (s *Scheduler) Context() context.Context { return s.workerCtx }
+
+// IsStopped reports whether shutdown has begun.
 func (s *Scheduler) IsStopped() bool {
 	return s.workerCtx.Err() != nil
 }
 
-func (s *Scheduler) TryRunBackground(task func(ctx context.Context)) bool {
-	select {
-	case <-s.workerCtx.Done():
+// RunBackground submits a job without blocking the loop.
+func (s *Scheduler) RunBackground(task func(ctx context.Context)) bool {
+	s.spawnMu.Lock()
+	if s.stopping || task == nil {
+		s.spawnMu.Unlock()
 		return false
-	default:
 	}
-
+	if s.dormant {
+		s.deferred = append(s.deferred, func() { s.RunBackground(task) })
+		s.spawnMu.Unlock()
+		return true
+	}
+	s.spawnMu.Unlock()
 	var endSubmit func()
 	if s.OnJobSubmit != nil {
 		endSubmit = s.OnJobSubmit("anonymous")
 	}
 
-	select {
-	case <-s.workerCtx.Done():
-		if endSubmit != nil {
-			endSubmit()
-		}
-		return false
-	case s.jobQueue <- func(ctx context.Context) {
+	job := func(ctx context.Context) {
 		if endSubmit != nil {
 			endSubmit()
 		}
 		task(ctx)
-	}:
-		return true
 	}
+	s.spawnMu.Lock()
+	if s.stopping {
+		s.spawnMu.Unlock()
+		if endSubmit != nil {
+			endSubmit()
+		}
+		return false
+	}
+	for i := range s.workers {
+		s.workerWG.Add(1)
+		go s.runWorker(s.workerCtx, i+1)
+	}
+	s.workers = 0
+	s.jobQueue = append(s.jobQueue, job)
+	s.ready.Signal()
+	s.spawnMu.Unlock()
+	return true
 }
 
-func (s *Scheduler) RunBackground(task func(ctx context.Context)) {
-	_ = s.TryRunBackground(task)
-}
-
-func (s *Scheduler) TrySpawn(task func(ctx context.Context)) bool {
+// Spawn starts a worker outside the pool.
+func (s *Scheduler) Spawn(task func(ctx context.Context)) bool {
 	if task == nil {
 		return false
 	}
@@ -112,6 +148,11 @@ func (s *Scheduler) TrySpawn(task func(ctx context.Context)) bool {
 	if s.stopping || s.workerCtx.Err() != nil {
 		s.spawnMu.Unlock()
 		return false
+	}
+	if s.dormant {
+		s.deferred = append(s.deferred, func() { s.Spawn(task) })
+		s.spawnMu.Unlock()
+		return true
 	}
 	s.spawnWG.Add(1)
 	s.spawnMu.Unlock()
@@ -132,10 +173,7 @@ func (s *Scheduler) TrySpawn(task func(ctx context.Context)) bool {
 	return true
 }
 
-func (s *Scheduler) Spawn(task func(ctx context.Context)) {
-	_ = s.TrySpawn(task)
-}
-
+// QueueMicrotask queues a callback for the next checkpoint.
 func (s *Scheduler) QueueMicrotask(task func()) {
 	s.taskMu.Lock()
 	s.microQueue = append(s.microQueue, task)
@@ -145,6 +183,7 @@ func (s *Scheduler) QueueMicrotask(task func()) {
 	}
 }
 
+// QueueMacrotask appends a task to the document queue.
 func (s *Scheduler) QueueMacrotask(task func()) {
 	s.taskMu.Lock()
 	s.macroQueue = append(s.macroQueue, task)
@@ -223,6 +262,14 @@ func (s *Scheduler) drainMacrotasks(budget int, loop taskInvoker) {
 	}
 }
 
+// PendingMacrotasks returns the size of the current queue from any goroutine.
+func (s *Scheduler) PendingMacrotasks() int {
+	s.taskMu.Lock()
+	defer s.taskMu.Unlock()
+	return len(s.macroQueue) - s.macroHead
+}
+
+// HasPendingTasks reports whether the loop has queued work.
 func (s *Scheduler) HasPendingTasks() bool {
 	s.taskMu.Lock()
 	defer s.taskMu.Unlock()
@@ -233,16 +280,29 @@ func (s *Scheduler) microPending() bool {
 	return len(s.microQueue) != 0 || int(s.microHead.Load()) < len(s.microBatch)
 }
 
-func (s *Scheduler) Stop(timeout time.Duration) {
+// Cancel rejects new work and signals workers without waiting for them.
+func (s *Scheduler) Cancel() {
 	s.spawnMu.Lock()
 	s.stopping = true
+	s.deferred = nil
 	s.workerCancel()
+	s.ready.Broadcast()
 	s.spawnMu.Unlock()
+}
+
+// Wait joins accepted workers.
+func (s *Scheduler) Wait() {
+	s.workerWG.Wait()
+	s.spawnWG.Wait()
+}
+
+// Stop cancels workers and waits up to the given timeout.
+func (s *Scheduler) Stop(timeout time.Duration) {
+	s.Cancel()
 
 	done := make(chan struct{})
 	go func() {
-		s.workerWG.Wait()
-		s.spawnWG.Wait()
+		s.Wait()
 		close(done)
 	}()
 
@@ -255,13 +315,27 @@ func (s *Scheduler) Stop(timeout time.Duration) {
 func (s *Scheduler) runWorker(ctx context.Context, workerID int) {
 	defer s.workerWG.Done()
 	for {
-		select {
-		case <-ctx.Done():
+		task := s.nextJob()
+		if task == nil {
 			return
-		case task := <-s.jobQueue:
-			s.executeTask(ctx, task, workerID, "anonymous")
 		}
+		s.executeTask(ctx, task, workerID, "anonymous")
 	}
+}
+
+func (s *Scheduler) nextJob() func(context.Context) {
+	s.spawnMu.Lock()
+	defer s.spawnMu.Unlock()
+	for len(s.jobQueue) == 0 {
+		if s.stopping {
+			return nil
+		}
+		s.ready.Wait()
+	}
+	job := s.jobQueue[0]
+	s.jobQueue[0] = nil
+	s.jobQueue = s.jobQueue[1:]
+	return job
 }
 
 func (s *Scheduler) executeTask(ctx context.Context, task func(ctx context.Context), workerID int, name string) {

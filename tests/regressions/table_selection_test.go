@@ -130,7 +130,7 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 		).Style(gfxstyle.S().BorderCollapse(gfxstyle.BorderCollapse)),
 	).Style(gfxstyle.S().Padding(10))
 
-	env.Mount(root)
+	env.Window.Body().AppendChild(root)
 	env.Flush()
 
 	relBounds, ok := releaseCell.GetBoundingClientRect()
@@ -142,12 +142,12 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 	endX := relBounds.Origin.X + relBounds.Size.Width - 4
 
 	// Drag-select across "Release".
-	env.Engine.SendMouse(startX, midY, event.ButtonLeft, false, false)
-	env.Engine.SendMouse(endX, midY, event.ButtonLeft, false, true)
-	env.Engine.SendMouse(endX, midY, event.ButtonLeft, true, false)
+	env.Window.SendMouse(startX, midY, event.ButtonLeft, false, false)
+	env.Window.SendMouse(endX, midY, event.ButtonLeft, false, true)
+	env.Window.SendMouse(endX, midY, event.ButtonLeft, true, false)
 	env.Flush()
 
-	if got := env.Engine.Document().Selection().String(); got != "Release" {
+	if got := env.Window.Document().Selection().String(); got != "Release" {
 		t.Fatalf("selected text = %q, want %q", got, "Release")
 	}
 
@@ -176,9 +176,9 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 	}
 	bEndX := buildBounds.Origin.X + buildBounds.Size.Width - 4
 
-	env.Engine.SendMouse(startX, midY, event.ButtonLeft, false, false)
-	env.Engine.SendMouse(bEndX, midY, event.ButtonLeft, false, true)
-	env.Engine.SendMouse(bEndX, midY, event.ButtonLeft, true, false)
+	env.Window.SendMouse(startX, midY, event.ButtonLeft, false, false)
+	env.Window.SendMouse(bEndX, midY, event.ButtonLeft, false, true)
+	env.Window.SendMouse(bEndX, midY, event.ButtonLeft, true, false)
 	env.Flush()
 
 	hitRel, hitBuild := false, false

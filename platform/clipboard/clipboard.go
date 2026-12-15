@@ -37,8 +37,8 @@ func New() *SystemClipboard {
 }
 
 // ReadText returns the current "text/plain" content from the OS clipboard.
-func (c *SystemClipboard) ReadText() *promise.Promise[string] {
-	return promise.New(func(ctx context.Context) (string, error) {
+func (c *SystemClipboard) ReadText(ctx context.Context) *promise.Promise[string] {
+	return promise.New(ctx, func(ctx context.Context) (string, error) {
 		data, err := c.backend.read(ctx, "text/plain")
 		if err != nil {
 			return "", err
@@ -48,14 +48,14 @@ func (c *SystemClipboard) ReadText() *promise.Promise[string] {
 }
 
 // WriteText stores plain text into the OS clipboard.
-func (c *SystemClipboard) WriteText(text string) *promise.Promise[struct{}] {
-	return c.Write("text/plain", []byte(text))
+func (c *SystemClipboard) WriteText(ctx context.Context, text string) *promise.Promise[promise.None] {
+	return c.Write(ctx, "text/plain", []byte(text))
 }
 
 // ListFormats returns the deduplicated list of MIME types currently available
 // on the OS clipboard.
-func (c *SystemClipboard) ListFormats() *promise.Promise[[]string] {
-	return promise.New(func(ctx context.Context) ([]string, error) {
+func (c *SystemClipboard) ListFormats(ctx context.Context) *promise.Promise[[]string] {
+	return promise.New(ctx, func(ctx context.Context) ([]string, error) {
 		formats, err := c.backend.listFormats(ctx)
 		if err != nil {
 			return nil, err
@@ -65,16 +65,16 @@ func (c *SystemClipboard) ListFormats() *promise.Promise[[]string] {
 }
 
 // Read retrieves the payload for the given MIME type from the OS clipboard.
-func (c *SystemClipboard) Read(mime string) *promise.Promise[[]byte] {
-	return promise.New(func(ctx context.Context) ([]byte, error) {
+func (c *SystemClipboard) Read(ctx context.Context, mime string) *promise.Promise[[]byte] {
+	return promise.New(ctx, func(ctx context.Context) ([]byte, error) {
 		return c.backend.read(ctx, mime)
 	})
 }
 
 // Write stores data for the given MIME type into the OS clipboard.
-func (c *SystemClipboard) Write(mime string, data []byte) *promise.Promise[struct{}] {
-	return promise.New(func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, c.backend.write(ctx, mime, data)
+func (c *SystemClipboard) Write(ctx context.Context, mime string, data []byte) *promise.Promise[promise.None] {
+	return promise.New(ctx, func(ctx context.Context) (promise.None, error) {
+		return promise.None{}, c.backend.write(ctx, mime, data)
 	})
 }
 

@@ -78,7 +78,7 @@ func findElement(env *gfxtest.Environment, match func(dom.Element) bool) dom.Ele
 		}
 		return nil
 	}
-	return visit(env.Engine.Document())
+	return visit(env.Window.Document())
 }
 
 func hasText(env *gfxtest.Environment, text string) bool {
@@ -97,7 +97,7 @@ func hasText(env *gfxtest.Environment, text string) bool {
 		}
 		return false
 	}
-	return visit(env.Engine.Document())
+	return visit(env.Window.Document())
 }
 
 func findButton(t *testing.T, env *gfxtest.Environment, label string) dom.Element {
@@ -114,7 +114,7 @@ func findButton(t *testing.T, env *gfxtest.Environment, label string) dom.Elemen
 		}
 		return nil
 	}
-	el := visit(env.Engine.Document())
+	el := visit(env.Window.Document())
 	if el == nil {
 		t.Fatalf("missing button %q", label)
 	}
@@ -145,7 +145,7 @@ func TestEcosystemDemosInteractions(t *testing.T) {
 	t.Run("doc-flight", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-flight")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		if !hasText(env, "Inbox") {
@@ -164,7 +164,7 @@ func TestEcosystemDemosInteractions(t *testing.T) {
 	t.Run("doc-form", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-form")
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		demo.Mount(spec, env.Engine)
+		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		input := findByTag(t, env, "text-input").(*element.TextInputElement)

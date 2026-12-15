@@ -38,15 +38,27 @@ func TestListRowHeapBudget(t *testing.T) {
 		rows   = 2000
 		budget = 11_000 // bytes per row; ~15% above the measured value
 	)
-	rowStyle := style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).
-		Height(style.Px(48)).Padding(0, 20)
-	label := style.S().Display(style.DisplayBlock).Flex(1).
-		FontSize(15).FontWeight(style.FontWeightBold)
-	reading := style.S().Display(style.DisplayBlock).Width(style.Px(168)).
-		TextAlign(style.TextAlignRight).FontSize(13).Color(style.Hex("#6ce5b8"))
+	rowStyle := style.S().
+		Display(style.DisplayFlex).
+		AlignItems(style.AlignCenter).
+		Height(style.Px(48)).
+		Padding(0, 20)
+
+	label := style.S().
+		Display(style.DisplayBlock).
+		Flex(1).
+		FontSize(15).
+		FontWeight(style.FontWeightBold)
+
+	reading := style.S().
+		Display(style.DisplayBlock).
+		Width(style.Px(168)).
+		TextAlign(style.TextAlignRight).
+		FontSize(13).
+		Color(style.Hex("#6ce5b8"))
 
 	env := gfxtest.New(t, 800, 700)
-	env.Mount(element.View())
+	env.Window.Body().AppendChild(element.View())
 	env.Flush()
 	before := retainedHeap()
 
@@ -57,7 +69,9 @@ func TestListRowHeapBudget(t *testing.T) {
 			element.Text(strconv.Itoa(1200+i%800)+" mV  /  NOMINAL").Style(reading),
 		).Style(rowStyle)
 	}
-	env.Mount(element.View(entries...).Style(style.S().OverflowY(style.OverflowAuto)))
+	body := env.Window.Body()
+	body.RemoveChild(body.FirstChild())
+	body.AppendChild(element.View(entries...).Style(style.S().OverflowY(style.OverflowAuto)))
 	env.Flush()
 	perRow := (int64(retainedHeap()) - int64(before)) / rows
 	runtime.KeepAlive(env)

@@ -23,8 +23,8 @@ func runSmoke(ctx context.Context, cfg gfx.WindowConfig, text kitex.Node) error 
 		_ = b.Close()
 		return err
 	}
-	w := app.AddWindow(cfg)
-	gfx.CreateRoot(w.Engine()).Render(gfx.View(gfx.ViewProps{
+	w := testWindow(app, cfg)
+	gfx.CreateRoot(w.Body()).Render(gfx.View(gfx.ViewProps{
 		Style: smokeStyle(),
 	}, text))
 	return app.Run(ctx)

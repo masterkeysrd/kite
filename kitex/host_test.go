@@ -231,6 +231,7 @@ func BenchmarkHostKeyedMove(b *testing.B) {
 	for b.Loop() {
 		a, z = z, a
 		h.Root.Render(kitex.Fragment(label(a), label(z)))
+		h.Flush()
 	}
 }
 
@@ -241,6 +242,7 @@ func TestHostTextUpdatesInPlace(t *testing.T) {
 	}
 	text := h.Container.Children[0]
 	h.Root.Render(kitex.Text("second"))
+	h.Flush()
 	if len(h.Container.Children) != 1 || h.Container.Children[0] != text || text.Value != "second" {
 		t.Errorf("text was replaced or not updated: %+v", h.Container.Children)
 	}

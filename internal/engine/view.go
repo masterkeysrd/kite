@@ -348,12 +348,12 @@ func (view *DocumentView[S, C, Surf]) ScrolledBounds(n dom.Node) (layout.Rect, l
 		return layout.Rect{}, layout.Rect{}, false
 	}
 
-	var path []layout.Node
+	var ancestors [16]layout.Node
+	path := ancestors[:0]
 	for curr := ro; curr != nil; curr = curr.Parent() {
 		path = append(path, curr)
 	}
 
-	// Check overlays first
 	for _, overlay := range view.pipeline.View.Overlays() {
 		if frag := overlay.Fragment(); frag != nil {
 			scale := view.pipeline.QuantumScale

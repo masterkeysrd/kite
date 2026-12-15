@@ -7,7 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 // TestCustomTitleBarToggleRendersTitleBarAndMenuButton verifies the Appearance
@@ -166,7 +165,7 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			store := newCapabilitiesStore()
 			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 			env.Render(App.Props(AppProps{Store: store}))
-			env.Engine.SetCaps(backend.CapAppMenu)
+			env.Window.SetCaps(backend.CapAppMenu)
 
 			click(t, env, "nav-window")
 			if tc.customTitleBar {
@@ -178,7 +177,7 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			// env.AppMenu() is the engine's registered AppMenu, which stays
 			// registered in every hosting mode; the OS global bar is active
 			// exactly while the engine reports OS hosting.
-			osMenuActive := host.AppMenuHosted(env.Engine)
+			osMenuActive := env.AppMenuHosted()
 			windowBarActive := env.GetNodeByID("kite-menubar") != nil
 			menuBtnActive := env.GetNodeByID("kite-menubutton") != nil
 			titleBarActive := env.GetNodeByID("kite-titlebar") != nil

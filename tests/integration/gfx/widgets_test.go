@@ -16,7 +16,8 @@ import (
 func TestTextInputEditing(t *testing.T) {
 	env := gfxtest.New(t, 300, 150)
 	input := element.TextInput("").Placeholder("Hint").Password(true)
-	env.Mount(input)
+	env.Window.Body().AppendChild(input)
+	env.Flush()
 	if input.FirstChild() != nil {
 		t.Fatal("public traversal exposed UA content")
 	}
@@ -56,7 +57,8 @@ func TestButtonActivation(t *testing.T) {
 				OnClick(func(*event.MouseEvent) {
 					clicks++
 				})
-			env.Mount(button)
+			env.Window.Body().AppendChild(button)
+			env.Flush()
 			env.Click(2, 2)
 			env.Play("<Enter>", " ")
 			if clicks != tc.want {
@@ -99,7 +101,8 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, 300, 150)
 			input := element.TextInput("Hello").Style(tc.style)
-			env.Mount(input)
+			env.Window.Body().AppendChild(input)
+			env.Flush()
 			input.Focus()
 			env.Flush()
 			box, _ := input.GetBoundingClientRect()
@@ -124,7 +127,8 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 	small, large := gfxtest.New(t, 300, 150), gfxtest.New(t, 300, 150)
 	for env, size := range map[*gfxtest.Environment]float32{small: 14, large: 40} {
 		input := element.TextInput("Hi").Style(style.S().FontSize(size))
-		env.Mount(input)
+		env.Window.Body().AppendChild(input)
+		env.Flush()
 		input.Focus()
 		env.Flush()
 	}
@@ -141,7 +145,8 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 func TestPasswordInputDiscsAreCentered(t *testing.T) {
 	env := gfxtest.New(t, 300, 150)
 	input := element.TextInput("secret").Password(true).Placeholder("Password")
-	env.Mount(input)
+	env.Window.Body().AppendChild(input)
+	env.Flush()
 	input.Focus()
 	env.Flush()
 	scene := env.LastScene()
@@ -191,14 +196,15 @@ func TestPasswordInputDiscsAreCentered(t *testing.T) {
 func TestClickOutsideBlursFocusedInput(t *testing.T) {
 	env := gfxtest.New(t, 300, 150)
 	input := element.TextInput("Hello")
-	env.Mount(input)
+	env.Window.Body().AppendChild(input)
+	env.Flush()
 	r, _ := input.GetBoundingClientRect()
 
 	env.Click(r.Origin.X+10, r.Origin.Y+10)
 	gfxtest.Expect(t, input).ToBeFocused()
 
 	env.Click(280, 140)
-	if env.Engine.FocusedTarget() != nil && env.Engine.FocusedTarget() == dom.Element(input) {
+	if env.Window.FocusedTarget() != nil && env.Window.FocusedTarget() == dom.Element(input) {
 		t.Fatal("input kept focus after clicking outside")
 	}
 	for _, q := range env.LastScene().Rects[1:] {
@@ -215,7 +221,8 @@ func TestClickOutsideBlursFocusedInput(t *testing.T) {
 func TestSelectionHighlightPaintsUnderText(t *testing.T) {
 	env := gfxtest.New(t, 300, 150)
 	input := element.TextInput("Hello")
-	env.Mount(input)
+	env.Window.Body().AppendChild(input)
+	env.Flush()
 	input.Focus()
 	input.SetSelectionRange(0, 5)
 	env.Flush()
@@ -254,7 +261,7 @@ func TestFocusDoesNotShiftLayout(t *testing.T) {
 	below := element.View("below")
 
 	env := gfxtest.New(t, 400, 200)
-	env.Mount(element.View(element.View(button, neighbor), input, below))
+	env.Window.Body().AppendChild(element.View(element.View(button, neighbor), input, below))
 	env.Flush()
 
 	type layout struct {
@@ -303,7 +310,7 @@ func TestOutlineIsPaintedOutsideTheBoxAndAboveNeighbors(t *testing.T) {
 		Margin(-22, 20, 0, 20).
 		Background(style.Hex("#00ff00")))
 	env := gfxtest.New(t, 300, 200)
-	env.Mount(element.View(outlined, overlapping))
+	env.Window.Body().AppendChild(element.View(outlined, overlapping))
 	env.Flush()
 
 	scene := env.LastScene()
@@ -348,7 +355,7 @@ func TestOutlineIsClippedByScrollContainers(t *testing.T) {
 		OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden).
 		Outline(style.Outline{Width: 3, Color: style.Hex("#0000ff")}))
 	env := gfxtest.New(t, 200, 120)
-	env.Mount(element.View(frame))
+	env.Window.Body().AppendChild(element.View(frame))
 	env.Flush()
 
 	scene := env.LastScene()

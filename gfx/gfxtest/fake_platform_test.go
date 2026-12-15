@@ -52,7 +52,7 @@ func (f *frameFixture) warned(field string) bool {
 func openFrame(t *testing.T, cfg gfx.WindowConfig, fp *gfxtest.FakePlatform) *frameFixture {
 	t.Helper()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	f := &frameFixture{app: app, h: app.AddWindow(cfg)}
+	f := &frameFixture{app: app, h: testWindow(app, cfg)}
 	f.stop = runApp(t, app)
 	f.win = waitOpened(t, fp)
 	select {
@@ -163,10 +163,10 @@ func TestWindowFrameSetters(t *testing.T) {
 		{
 			name: "SetFullscreen",
 			do:   func(h *gfx.WindowHandle) { h.SetFullscreen(true) },
-			want: gfx.ChangedFullscreen | gfx.ChangedSize,
+			want: gfx.ChangedDisplay | gfx.ChangedSize,
 			check: func(t *testing.T, f *frameFixture, s gfx.WindowState) {
-				if !s.Fullscreen || !s.FullscreenKnown {
-					t.Errorf("Fullscreen = %v known %v", s.Fullscreen, s.FullscreenKnown)
+				if s.Display != gfx.DisplayStateFullscreen {
+					t.Errorf("Display = %v, want fullscreen", s.Display)
 				}
 				if s.Size != (gfx.Size{Width: 1920, Height: 1080}) {
 					t.Errorf("Size = %v, want the monitor", s.Size)
@@ -176,20 +176,20 @@ func TestWindowFrameSetters(t *testing.T) {
 		{
 			name: "Maximize",
 			do:   func(h *gfx.WindowHandle) { h.Maximize() },
-			want: gfx.ChangedMaximized,
+			want: gfx.ChangedDisplay,
 			check: func(t *testing.T, f *frameFixture, s gfx.WindowState) {
-				if !s.Maximized {
-					t.Error("Maximized = false")
+				if s.Display != gfx.DisplayStateMaximized {
+					t.Errorf("Display = %v, want maximized", s.Display)
 				}
 			},
 		},
 		{
 			name: "Minimize",
 			do:   func(h *gfx.WindowHandle) { h.Minimize() },
-			want: gfx.ChangedMinimized,
+			want: gfx.ChangedDisplay | gfx.ChangedVisible,
 			check: func(t *testing.T, f *frameFixture, s gfx.WindowState) {
-				if !s.Minimized || !s.MinimizedKnown {
-					t.Errorf("Minimized = %v known %v", s.Minimized, s.MinimizedKnown)
+				if s.Display != gfx.DisplayStateMinimized || s.Visible {
+					t.Errorf("Display = %v visible %v", s.Display, s.Visible)
 				}
 			},
 		},
@@ -216,12 +216,14 @@ func TestWindowFrameSetters(t *testing.T) {
 func TestWindowFrameRestore(t *testing.T) {
 	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewFakePlatform())
 	f.h.Maximize()
-	eventually(t, func() bool { return f.h.State().Maximized }, "maximized")
+	eventually(t, func() bool {
+		return f.h.State().Display == gfx.DisplayStateMaximized
+	}, "maximized")
 	before := f.count()
 	f.h.Restore()
-	eventually(t, func() bool { return !f.h.State().Maximized }, "restored")
+	eventually(t, func() bool { return f.h.State().Display == gfx.DisplayStateNormal }, "restored")
 	eventually(t, func() bool { return f.count() > before }, "a state change")
-	if !f.last().changed.Has(gfx.ChangedMaximized) {
+	if !f.last().changed.Has(gfx.ChangedDisplay) {
 		t.Errorf("Changed = %v, want Maximized", f.last().changed)
 	}
 }
@@ -229,9 +231,11 @@ func TestWindowFrameRestore(t *testing.T) {
 func TestWindowFrameFullscreenRoundTrip(t *testing.T) {
 	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewFakePlatform())
 	f.h.SetFullscreen(true)
-	eventually(t, func() bool { return f.h.State().Fullscreen }, "fullscreen")
+	eventually(t, func() bool {
+		return f.h.State().Display == gfx.DisplayStateFullscreen
+	}, "fullscreen")
 	f.h.SetFullscreen(false)
-	eventually(t, func() bool { return !f.h.State().Fullscreen }, "windowed")
+	eventually(t, func() bool { return f.h.State().Display == gfx.DisplayStateNormal }, "windowed")
 	if got := f.h.State().Size; got != (gfx.Size{Width: 800, Height: 600}) {
 		t.Errorf("Size after leaving fullscreen = %v, want 800x600", got)
 	}
@@ -321,11 +325,11 @@ func TestWindowFrameInitialConfigAndKnownFlags(t *testing.T) {
 	if st.Resizable || !st.AlwaysOnTop {
 		t.Errorf("Resizable %v AlwaysOnTop %v", st.Resizable, st.AlwaysOnTop)
 	}
-	if !st.PositionKnown || !st.DisplayKnown || !st.MinimizedKnown || !st.FullscreenKnown {
-		t.Errorf("known flags = %+v", st)
+	if !st.PositionKnown || !st.MonitorKnown || st.Display != gfx.DisplayStateNormal {
+		t.Errorf("initial state = %+v", st)
 	}
-	if st.Display.Scale != 1 || st.Display.Bounds.Size.Width != 1920 {
-		t.Errorf("Display = %+v", st.Display)
+	if st.Monitor.Scale != 1 || st.Monitor.Bounds.Size.Width != 1920 {
+		t.Errorf("Monitor = %+v", st.Monitor)
 	}
 	if !strings.Contains(gfx.ChangedMinSize.String(), "MinSize") {
 		t.Error("Changed names are missing MinSize")
@@ -335,7 +339,7 @@ func TestWindowFrameInitialConfigAndKnownFlags(t *testing.T) {
 func TestWindowFrameSettersBeforeRun(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	h := app.AddWindow(gfx.WindowConfig{})
+	h := testWindow(app, gfx.WindowConfig{})
 	h.SetMaxSize(gfx.Size{Width: 700, Height: 650})
 	h.SetPosition(gfx.Point{X: 25, Y: 35})
 	if got := h.State().MaxSize; got != (gfx.Size{Width: 700, Height: 650}) {

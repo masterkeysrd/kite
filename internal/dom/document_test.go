@@ -1,13 +1,37 @@
 package dom
 
 import (
+	"context"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 )
+
+func TestDocumentBody(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		new  func() dom.Document
+	}{
+		{"public", dom.NewDocument},
+		{"internal", func() dom.Document { return NewDocument() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := tc.new()
+			body := doc.Body()
+			if body == nil || body.OwnerDocument() != doc || !body.IsConnected() {
+				t.Fatal("missing connected document body")
+			}
+			doc.InsertBefore(doc.CreateElement("other", nil), body)
+			if doc.Body() != body || body.Parent() != doc || body.TagName() != "body" {
+				t.Error("document body changed when a sibling was inserted")
+			}
+		})
+	}
+}
 
 func TestDocument_Overlays_Sorting(t *testing.T) {
 	doc := NewDocument()
@@ -111,36 +135,37 @@ type mockClipboard struct {
 
 var _ clipboard.Clipboard = (*mockClipboard)(nil)
 
+func (*mockClipboard) Scheduler() scheduler.Scheduler   { return nil }
 func (m *mockClipboard) Clipboard() clipboard.Clipboard { return m }
 
-func (m *mockClipboard) ReadText() *promise.Promise[string] {
+func (m *mockClipboard) ReadText(_ context.Context) *promise.Promise[string] {
 	return promise.Resolved(m.data)
 }
 
-func (m *mockClipboard) WriteText(text string) *promise.Promise[struct{}] {
+func (m *mockClipboard) WriteText(_ context.Context, text string) *promise.Promise[promise.None] {
 	m.data = text
-	return promise.Resolved(struct{}{})
+	return promise.Resolved(promise.None{})
 }
 
-func (m *mockClipboard) ListFormats() *promise.Promise[[]string] {
+func (m *mockClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
 	if m.data == "" {
 		return promise.Resolved([]string(nil))
 	}
 	return promise.Resolved([]string{event.MimeTextPlain})
 }
 
-func (m *mockClipboard) Read(mime string) *promise.Promise[[]byte] {
+func (m *mockClipboard) Read(_ context.Context, mime string) *promise.Promise[[]byte] {
 	if mime == event.MimeTextPlain {
 		return promise.Resolved([]byte(m.data))
 	}
 	return promise.Resolved([]byte(nil))
 }
 
-func (m *mockClipboard) Write(mime string, data []byte) *promise.Promise[struct{}] {
+func (m *mockClipboard) Write(_ context.Context, mime string, data []byte) *promise.Promise[promise.None] {
 	if mime == event.MimeTextPlain {
 		m.data = string(data)
 	}
-	return promise.Resolved(struct{}{})
+	return promise.Resolved(promise.None{})
 }
 
 func TestDocument_ClipboardCopy(t *testing.T) {
