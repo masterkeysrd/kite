@@ -64,12 +64,14 @@ Both ports share the same dashboard fixture (`tests/data`): a shell header, ten 
 
 ### Single Title Update on a 2,000-Row Dashboard
 
-Medians of three 500-update runs after warmup (`Updates/s` is the reciprocal of median engine time, **not** displayed FPS):
+Medians of three 500-update runs after warmup (`Updates/s` is the reciprocal of median engine time, **not** displayed FPS). Each update sets a unique title on a different row; the titles are formatted before the timed loop, so the numbers are engine cost only:
 
 | Port | Time/update (median) | Updates/s | Heap bytes/update | Allocs/update |
 | :--- | ---: | ---: | ---: | ---: |
-| Terminal (`term/engine_bench_test.go`) | `0.78 ms` | `1,277` | `76,027 B` | `46` |
-| GFX (`gfx/gfx_bench_test.go`) | `1.30 ms` | `768` | `97,876 B` | `117` |
+| Terminal (`term/engine_bench_test.go`) | `0.69 ms` | `1,452` | `73,961 B` | `23` |
+| GFX (`gfx/gfx_bench_test.go`) | `1.36 ms` | `738` | `82,596 B` | `53` |
+
+Most of the heap bytes in both ports are two copies of the 2,000-entry child-link array of the scrolling column (about 64 KiB). GFX allocates more than the terminal because it shapes each new title with full Unicode segmentation, bidi analysis and font fallback.
 
 ### Clean-Tree Frame Check (`Unchanged`)
 
@@ -77,7 +79,7 @@ Average of 500 calls on a clean 2,000-row tree after warmup:
 
 | Port | Behavior | Time/call | Heap bytes/call | Allocs/call |
 | :--- | :--- | ---: | ---: | ---: |
-| Terminal | Checks dirty flags and skips the frame | `61.8 ns` | `0 B` | `0` |
+| Terminal | Checks dirty flags and skips the frame | `39.3 ns` | `0 B` | `0` |
 | GFX | Explicitly flushes a clean scene repaint | `0.71 ms` | `1,829 B` | `0` |
 
 ### Allocation Scaling as Mounted Rows Grow (`TitleEditScaling`)
@@ -86,9 +88,9 @@ Alternating two titles on one visible row (averages of 20 edits/frames). Separat
 
 | Mounted rows | Terminal: same length | GFX: same length | Terminal: wrap | GFX: wrap |
 | ---: | ---: | ---: | ---: | ---: |
-| 200 | `41 allocs` (`0.38 ms`) | `40 allocs` (`0.16 ms`) | `130 allocs` (`0.36 ms`) | `136 allocs` (`0.26 ms`) |
-| 2,000 | `41 allocs` (`0.79 ms`) | `40 allocs` (`1.32 ms`) | `127 allocs` (`0.78 ms`) | `136 allocs` (`2.43 ms`) |
-| 10,000 | `41 allocs` (`6.14 ms`) | `41 allocs` (`12.82 ms`) | `127 allocs` (`6.18 ms`) | `138 allocs` (`16.44 ms`) |
+| 200 | `20 allocs` (`0.23 ms`) | `21 allocs` (`0.20 ms`) | `57 allocs` (`0.23 ms`) | `70 allocs` (`0.36 ms`) |
+| 2,000 | `22 allocs` (`0.81 ms`) | `21 allocs` (`1.56 ms`) | `57 allocs` (`0.70 ms`) | `70 allocs` (`2.77 ms`) |
+| 10,000 | `21 allocs` (`7.49 ms`) | `21 allocs` (`12.20 ms`) | `59 allocs` (`9.66 ms`) | `70 allocs` (`19.33 ms`) |
 
 ### Clean Repaint & Offscreen Glyph Clipping (`RepaintScaling`)
 
@@ -96,9 +98,9 @@ Medians of three 100-flush runs on a 960×640 GFX viewport with a warm double-bu
 
 | Mounted rows | Time/flush (median) | Heap bytes/flush | Allocs/flush | Glyphs submitted/frame |
 | ---: | ---: | ---: | ---: | ---: |
-| 200 | `0.082 ms` | `0 B` | `0` | `341` |
-| 2,000 | `0.684 ms` | `0 B` | `0` | `341` |
-| 10,000 | `5.365 ms` | `0 B` | `0` | `341` |
+| 200 | `0.089 ms` | `0 B` | `0` | `341` |
+| 2,000 | `0.689 ms` | `0 B` | `0` | `341` |
+| 10,000 | `4.257 ms` | `0 B` | `0` | `341` |
 
 ---
 
@@ -141,7 +143,10 @@ All desktop platforms rasterize glyphs with `CGO_ENABLED=0` and are cached per `
 | **Windows 11 `arm64`** (`DirectWrite` via `syscall` COM) | `1,680 ns/op` · `640 B/op` · `9 allocs` | `2,409 ns/op` · `5,368 B/op` · `9 allocs` |
 | **Linux `arm64`** (`libfreetype.so.6` via `purego.SyscallN`) | `1,996 ns/op` · `408 B/op` · `2 allocs` | `2,187 ns/op` · `5,368 B/op` · `9 allocs` |
 | **COLRv1 Color Emoji** (pure-Go vector gradients) | `20.1 µs/op` · `10.3 KB/op` · `17 allocs` | *(cached once per emoji in `FormatRGBA8`)* |
-| **Cached Text Shaping** (`BenchmarkCachedShaping`) | `128.0 ns/op` · `0 B/op` · `0 allocs` | — |
+| **Cached Text Shaping** (`BenchmarkCachedShaping`) | `132.8 ns/op` · `0 B/op` · `0 allocs` | — |
+| **Uncached Short String** (`BenchmarkUniqueShortShaping`) | `4.26 µs/op` · `6,348 B/op` · `32 allocs` | — |
+| **Uncached, Primary Font** (`BenchmarkShapePrimaryFastPath`) | `5.60 µs/op` · `8,064 B/op` · `17 allocs` | — |
+| **Uncached, Font Fallback** (`BenchmarkShapeWithFallback`) | `6.05 µs/op` · `7,424 B/op` · `56 allocs` | — |
 
 ---
 
@@ -152,6 +157,8 @@ All desktop platforms rasterize glyphs with `CGO_ENABLED=0` and are cached per `
 - **Paint-only declarative animations:** `style.Animation` and `style.Transform` interpolate during paint without dirtying style or layout, and automatically stop scheduling frames when scrolled offscreen.
 - **Zero-alloc batching, overlay checks, & frame loops:** GPU batchers (Metal, Vulkan, Direct3D 11, WebGL2), `FrameLoop`, `Scheduler` queues, indexed overlay checks (`NumOverlays` / `OverlayAt`, avoiding iterator closure escapes), and `Painter` reuse backing buffers across frames.
 - **Shared styles:** Elements that look the same share one resolved style instead of each keeping a copy.
+- **Fragments allocated with their links:** Boxes with one or two children, and lines holding a single text run, allocate the fragment and its child links in one block. Fragments stay immutable, and the pooled builders are never shared with them.
+- **Reused shaping buffers:** The GFX shaper keeps one line wrapper and its scratch buffers under its lock, sizes its output slices up front, and stores each paragraph's bytes once, with clusters slicing into them.
 - **Direct `CGO_ENABLED=0` OS bindings:** Hot-path FFI calls (`CoreText`, `FreeType`, `Vulkan`, `Metal`, `DirectWrite`) invoke symbols via `purego.SyscallN` / `syscall.SyscallN` rather than reflection-boxed wrappers.
 
 ---
