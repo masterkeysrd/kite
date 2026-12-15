@@ -712,9 +712,9 @@ async function verifyExample(slug, expectedLabels, exercise) {
 }
 
 // Controls & Text (2)
-await verifyExample('widgets', ['Component gallery', '13 of 13 components', 'Span and Br'], async (d, expect) => {
+await verifyExample('widgets', ['Component gallery', '14 of 14 components', 'Span and Br'], async (d, expect) => {
   await d.press('Forms')
-  expect('6 of 13 components')
+  expect('6 of 14 components')
   assert(!d.contains('Span and Br'), 'example-widgets Forms category kept a text card')
 })
 await verifyExample('text', ['Terminal Text & Unicode Showcase', 'KITE / TERM', 'Combining marks'])
