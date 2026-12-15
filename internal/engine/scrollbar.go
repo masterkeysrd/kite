@@ -141,7 +141,7 @@ func (c *ScrollbarController) ActiveTarget(lookup func(dom.Node) render.Object) 
 // DirtyPaint only when the target changes.
 func (c *ScrollbarController) SetHover(hit ScrollbarHit, ok bool, lookup func(dom.Node) render.Object) bool {
 	var next scrollbarHover
-	if ok && hit.Element != nil && hit.Part != ScrollbarPartNone {
+	if ok && hit.MaxScroll > 0 && hit.Element != nil && hit.Part != ScrollbarPartNone {
 		next = scrollbarHover{
 			el:   hit.Element,
 			axis: hit.Axis,
@@ -309,6 +309,9 @@ func (c *ScrollbarController) handleHit(
 	hoverChanged := c.SetHover(hit, ok, lookup)
 
 	if !m.Up && !m.Move && m.Button == event.ButtonLeft && ok {
+		if hit.MaxScroll <= 0 {
+			return true, hoverChanged
+		}
 		sx, sy := hit.Element.Scroll()
 		if hit.Part == ScrollbarPartThumb {
 			startScroll := sx

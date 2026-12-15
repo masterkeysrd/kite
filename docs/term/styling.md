@@ -246,7 +246,13 @@ Wrap the root in `themeCtx.Provider(lightTheme, app)` when switching themes at r
 
 ## Scrollbars
 
-Terminal scrollbars are opt-in per axis (`ScrollbarX(true)` / `ScrollbarY(true)`) and reserve a 1-cell gutter flush inside the container's border-box when scrollable (`OverflowScroll` or overflowing `OverflowAuto`).
+Terminal scrollbars use classic gutters only and are opt-in per axis
+(`ScrollbarX(true)` / `ScrollbarY(true)`).
+`OverflowScroll` reserves a one-cell gutter inside the border. When the content fits,
+the track uses its configured glyph and color with the faint attribute and has no thumb.
+It blocks presses without paging, dragging, or hover feedback. `OverflowAuto` draws no
+bar and reserves no gutter on an axis where the content fits. GFX also supports
+[overlay scrollbars](../gfx/styling.md), which stay hidden on fitting axes in both modes.
 
 ```go
 root := style.S().

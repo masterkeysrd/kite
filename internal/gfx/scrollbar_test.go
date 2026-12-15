@@ -104,13 +104,40 @@ func TestComputeScrollbars_BorderBoxPlacementAndCorner(t *testing.T) {
 		t.Fatalf("X.Lane = %+v, want {Origin:{18 104} Size:{98 10}}", bars.X.Lane)
 	}
 
-	// Only Y visible -> Y spans full padding-box height 92.
-	onlyY := ComputeScrollbars(frag, &c, bounds, 0, 0, 0, 300)
-	if onlyY.HasX || !onlyY.HasY {
-		t.Fatalf("expected only Y visible, got X=%v Y=%v", onlyY.HasX, onlyY.HasY)
+	mixed := ComputeScrollbars(frag, &c, bounds, 0, 0, 0, 300)
+	if !mixed.HasX || !mixed.HasY || mixed.X.Thumb != (geom.Rect{}) || mixed.X.ThumbLength != 0 {
+		t.Fatalf("expected a disabled X and active Y, got %+v", mixed)
 	}
-	if onlyY.Y.Lane != (geom.Rect{Origin: geom.Point{X: 116, Y: 22}, Size: geom.Size{Width: 10, Height: 92}}) {
-		t.Fatalf("onlyY.Y.Lane = %+v, want height 92", onlyY.Y.Lane)
+	if mixed.Y != bars.Y || mixed.X.Lane != bars.X.Lane || mixed.X.Track != bars.X.Track {
+		t.Fatalf("disabled X changed shared corner geometry: %+v", mixed)
+	}
+}
+
+func TestComputeScrollbars_FittingAxes(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		mode                     style.ScrollbarMode
+		maxY                     float32
+		wantXLength, wantYLength float32
+	}{
+		{"classic fitting", style.ScrollbarClassic, 0, 90, 70},
+		{"classic mixed", style.ScrollbarClassic, 200, 90, 70},
+		{"overlay fitting", style.ScrollbarOverlay, 0, 0, 0},
+		{"overlay mixed", style.ScrollbarOverlay, 200, 0, 80},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := style.S().OverflowX(style.OverflowScroll).OverflowY(style.OverflowScroll).
+				ScrollbarMode(tc.mode).Apply(style.DefaultStyle())
+			classic := tc.mode == style.ScrollbarClassic
+			frag := &layout.Fragment{HasScrollbarX: classic, HasScrollbarY: classic}
+			bounds := geom.Rect{Size: geom.Size{Width: 100, Height: 80}}
+			bars := ComputeScrollbars(frag, &c, bounds, 0, 0, 0, tc.maxY)
+			if bars.HasX != (tc.wantXLength > 0) || bars.HasY != (tc.wantYLength > 0) ||
+				bars.X.TrackLength != tc.wantXLength || bars.Y.TrackLength != tc.wantYLength ||
+				bars.X.ThumbLength != 0 || (bars.Y.ThumbLength > 0) != (tc.maxY > 0) {
+				t.Errorf("unexpected bars: %+v", bars)
+			}
+		})
 	}
 }
 

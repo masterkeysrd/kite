@@ -1256,6 +1256,35 @@ func buildDeepBenchTree(depth, nLeaves int, wrapStyle, leafStyle *style.Computed
 	return current
 }
 
+func BenchmarkPaint_Scrollbars(b *testing.B) {
+	s := style.S().OverflowY(style.OverflowScroll).ScrollbarY(true).Apply(style.DefaultStyle())
+	for _, tc := range []struct {
+		name   string
+		height layout.Unit
+	}{
+		{"fitting", 12},
+		{"overflow", 48},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			child := &layout.Fragment{Size: layout.Sz(60, tc.height), Node: &mockNode{s: &s}}
+			frag := &layout.Fragment{
+				Size:          layout.Sz(80, 24),
+				Node:          &mockNode{s: &s},
+				Metrics:       term.LayoutMetrics(),
+				HasScrollbarY: true,
+				Children:      []layout.FragmentLink{{Fragment: child}},
+			}
+			fb := NewFrameBuffer(0, 0, 80, 24)
+			pe := &PaintEngine{}
+			b.ReportAllocs()
+			for b.Loop() {
+				fb.resetMetadata()
+				pe.PaintFragment(nil, frag, layout.Point{}, fb)
+			}
+		})
+	}
+}
+
 // BenchmarkPaint_NoOverflow measures the paint overhead when every node has
 // OverflowVisible (the default fast path). The new overflowClips branch must
 // cost < 3 % relative to a baseline.

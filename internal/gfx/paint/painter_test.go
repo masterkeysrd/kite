@@ -309,9 +309,21 @@ func BenchmarkPainter_Scrollbars(b *testing.B) {
 	}
 	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
 
-	b.ReportAllocs()
-	for b.Loop() {
-		paintFrame(painter, view)
+	for _, tc := range []struct {
+		name   string
+		extent float32
+	}{
+		{"fitting", 100},
+		{"overflow", 800},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			size := port.PxToUnit(tc.extent)
+			childFrag.Size = layout.Sz(size, size)
+			b.ReportAllocs()
+			for b.Loop() {
+				paintFrame(painter, view)
+			}
+		})
 	}
 }
 

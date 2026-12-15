@@ -12,6 +12,63 @@ import (
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
+func TestTermScrollbarRange(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mode   style.Overflow
+		width  int
+		gutter float32
+		first  string
+	}{
+		{"auto", style.OverflowAuto, 9, 0, ""},
+		{"forced", style.OverflowScroll, 9, 1, "─"},
+		{"mixed", style.OverflowScroll, 20, 1, "━"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := termtest.New(t, 20, 10)
+			defer env.Close()
+			child := element.Box().Style(style.S().
+				Width(style.Cells(tc.width)).Height(style.Cells(4)))
+			box := element.Box(child).Style(style.S().Width(style.Cells(10)).Height(style.Cells(5)).
+				OverflowX(tc.mode).OverflowY(tc.mode).ScrollbarX(true).ScrollbarY(true))
+			downs := 0
+			box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
+			env.Mount(box)
+			env.Flush()
+			bars := box.OwnerDocument().DefaultView().ScrollbarSize(box)
+			if bars.Width != tc.gutter || bars.Height != tc.gutter {
+				t.Errorf("gutter = %v, want %g on both axes", bars, tc.gutter)
+			}
+			cell := env.Backend.LastFrame().Surface.CellAt
+			if cell(0, 4).Content != tc.first || cell(9, 4).Content != "" {
+				t.Errorf("unexpected horizontal bar or corner:\n%s", env.DumpText())
+			}
+			if tc.gutter == 0 {
+				if cell(9, 0).Content != "" {
+					t.Error("unexpected auto track")
+				}
+				return
+			}
+			env.Click(9, 3)
+			env.MouseMove(9, 0)
+			env.MouseDown(9, 0, event.ButtonLeft)
+			env.Flush()
+			for y := range 4 {
+				c := env.Backend.LastFrame().Surface.CellAt(9, y)
+				if c.Content != "│" || c.Style != backend.CellFaint {
+					t.Errorf("disabled cell %d = %+v", y, c)
+				}
+			}
+			env.MouseMove(9, 3)
+			env.MouseUp(9, 3, event.ButtonLeft)
+			env.Flush()
+			if x, y := box.Scroll(); x != 0 || y != 0 || downs != 0 {
+				t.Errorf("disabled track: scroll=(%g,%g), downs=%d", x, y, downs)
+			}
+		})
+	}
+}
+
 func TestPaint_ScrollbarRendering(t *testing.T) {
 	env := termtest.New(t, 20, 10)
 	defer env.Close()

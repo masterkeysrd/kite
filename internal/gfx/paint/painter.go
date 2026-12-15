@@ -726,6 +726,7 @@ type layerScope struct {
 type boxCleanup struct {
 	hasCaret bool
 	hasClip  bool
+	hasBars  bool
 	caret    backend.Rect
 	ro       render.Object
 	bounds   geom.Rect
@@ -767,7 +768,7 @@ func (p *Painter) finishBox(b *boxCleanup) {
 	if b.hasCaret {
 		p.drawQuad(b.caret)
 	}
-	if (b.maxY > 0 && b.c.ScrollbarY) || (b.maxX > 0 && b.c.ScrollbarX) {
+	if b.hasBars {
 		p.surf = b.barSurf
 		p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY)
 	}
@@ -1010,11 +1011,11 @@ func (p *Painter) box(
 	}
 	inner := port.InsetRadii(radii, b)
 	childClip := backend.Clip{Bounds: clip, Radii: inner}
-	if !inner.IsZero() && (maxX > 0 || maxY > 0) {
-		if showX, showY := port.ScrollbarAxesVisible(f, c, maxX, maxY); showX || showY {
-			p.clipDescendants(c, backend.Clip{Bounds: port.PaddingBox(bounds, b), Radii: inner})
-			childClip.Radii = backend.CornerRadii{}
-		}
+	showX, showY := port.ScrollbarAxesVisible(f, c, maxX, maxY)
+	hasBars := showX || showY
+	if hasBars && !inner.IsZero() {
+		p.clipDescendants(c, backend.Clip{Bounds: port.PaddingBox(bounds, b), Radii: inner})
+		childClip.Radii = backend.CornerRadii{}
 	}
 	if activeClip.Overlaps(content) {
 		if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
@@ -1023,7 +1024,7 @@ func (p *Painter) box(
 		}
 	}
 	if culled {
-		if maxX > 0 || maxY > 0 {
+		if hasBars {
 			p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY)
 		}
 		p.surf = unclip
@@ -1046,6 +1047,7 @@ func (p *Painter) box(
 	p.cleanups = append(p.cleanups, boxCleanup{
 		hasCaret: hasCaret,
 		hasClip:  true,
+		hasBars:  hasBars,
 		caret:    caretQuad,
 		ro:       ro,
 		bounds:   bounds,
@@ -1086,13 +1088,22 @@ func (p *Painter) drawScrollbarAxis(
 	sb style.ScrollbarStyle,
 ) {
 	if !sb.TrackColor.IsTransparent() || (!sb.TrackBorderColor.IsTransparent() && g.TrackBorder > 0) {
+		track := color(sb.TrackColor)
+		border := color(sb.TrackBorderColor)
+		if g.MaxScroll <= 0 {
+			track.A *= 0.5
+			border.A *= 0.5
+		}
 		p.drawQuad(backend.Rect{
 			Bounds:       g.Track,
 			CornerRadii:  backend.UniformRadii(g.TrackRadius),
-			Background:   color(sb.TrackColor),
+			Background:   track,
 			BorderWidths: backend.UniformBorder(g.TrackBorder),
-			BorderColor:  color(sb.TrackBorderColor),
+			BorderColor:  border,
 		})
+	}
+	if g.ThumbLength == 0 {
+		return
 	}
 	thumbColor := sb.ThumbColor
 	if p.ActiveScrollbar.Object == ro && p.ActiveScrollbar.Axis == axis && p.ActiveScrollbar.Part == port.ScrollbarPartThumb {

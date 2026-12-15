@@ -834,9 +834,18 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 		return baseThumbFG, 0
 	}
 
-	// Vertical Scrollbar
+	trackStyle := func(g port.ScrollbarAxisGeometry, glyph string) (string, backend.CellStyle) {
+		if custom, ok := sb.TrackGlyph.Get(); ok {
+			glyph = string(custom)
+		}
+		if g.MaxScroll <= 0 {
+			return glyph, backend.CellFaint
+		}
+		return glyph, 0
+	}
+
 	if bars.HasY {
-		trackGlyph := string(sb.TrackGlyph.UnwrapOr(style.DefaultScrollbarTrackVertical))
+		trackGlyph, attrs := trackStyle(bars.Y, string(style.DefaultScrollbarTrackVertical))
 		trackX := bars.Y.Track.Origin.X
 		trackYStart := bars.Y.Track.Origin.Y
 		for i := range bars.Y.TrackLength {
@@ -845,11 +854,14 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 					Content: trackGlyph,
 					Width:   1,
 					Fg:      trackFG,
+					Style:   attrs,
 					Bg:      bg,
 				},
 			}, mode)
 		}
-
+	}
+	if bars.Y.ThumbLength > 0 {
+		trackX := bars.Y.Track.Origin.X
 		thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbVertical))
 		thumbFG, thumbAttrs := resolveThumbStyle(engine.ScrollbarAxisY)
 		for i := range bars.Y.ThumbLength {
@@ -867,7 +879,7 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 
 	// Horizontal Scrollbar
 	if bars.HasX {
-		trackGlyph := string(sb.TrackGlyph.UnwrapOr(style.DefaultScrollbarTrackHorizontal))
+		trackGlyph, attrs := trackStyle(bars.X, string(style.DefaultScrollbarTrackHorizontal))
 		trackY := bars.X.Track.Origin.Y
 		trackXStart := bars.X.Track.Origin.X
 		for i := range bars.X.TrackLength {
@@ -876,11 +888,14 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 					Content: trackGlyph,
 					Width:   1,
 					Fg:      trackFG,
+					Style:   attrs,
 					Bg:      bg,
 				},
 			}, mode)
 		}
-
+	}
+	if bars.X.ThumbLength > 0 {
+		trackY := bars.X.Track.Origin.Y
 		thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbHorizontal))
 		thumbFG, thumbAttrs := resolveThumbStyle(engine.ScrollbarAxisX)
 		for i := range bars.X.ThumbLength {

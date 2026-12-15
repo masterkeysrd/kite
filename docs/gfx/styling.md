@@ -228,7 +228,18 @@ dashboard := style.S().
 | `ScrollbarColor(thumb, track)` | Inherited; sets thumb and track colors and derives hover/active thumb tints when unset |
 | `Scrollbar(style.Scrollbar{...})` | Full sparse scrollbar configuration (`X`, `Y`, `Mode`, `Width`, `Radius`, `Inset`, `TrackColor`, `TrackBorderColor`, `ThumbColor`, `ThumbHoverColor`, `ThumbActiveColor`) |
 
-Scrollbars sit flush inside the container's border-box (outside padding) and support thumb dragging, track click-to-page, and hover/active feedback. Any `View` with a constrained height and `OverflowY(style.OverflowAuto)` scrolls; there is no separate scroll element.
+Scrollbar lanes sit inside the border, outside the padding. Tracks avoid rounded corners.
+When content overflows, scrollbars support thumb dragging, track click-to-page, and
+hover/active feedback. Any `View` with a constrained height and `OverflowY(style.OverflowAuto)`
+scrolls when needed; there is no separate scroll element.
+
+On an enabled axis where the content fits, `OverflowAuto` draws no bar and reserves no gutter.
+With `OverflowScroll`, classic scrollbars keep the gutter and draw the track and border at
+half their configured opacity without a thumb. The gutter blocks presses without paging,
+dragging, or hover feedback.
+
+Overlay scrollbars never reserve space. With either `OverflowScroll` or `OverflowAuto`,
+an overlay on a fitting axis is hidden and clicks reach the content beneath it.
 
 </details>
 

@@ -125,6 +125,84 @@ func TestPointerListenersAndPendingFrames(t *testing.T) {
 	}
 }
 
+func TestScrollbarRange(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		mode          style.Overflow
+		lane          style.ScrollbarMode
+		width, gutter float32
+		draws         int
+	}{
+		{"auto", style.OverflowAuto, style.ScrollbarClassic, 90, 0, 0},
+		{"forced", style.OverflowScroll, style.ScrollbarClassic, 90, 10, 2},
+		{"mixed", style.OverflowScroll, style.ScrollbarClassic, 300, 10, 3},
+		{"overlay scroll", style.OverflowScroll, style.ScrollbarOverlay, 100, 0, 0},
+		{"overlay auto", style.OverflowAuto, style.ScrollbarOverlay, 100, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := gfxtest.New(t, 120, 120)
+			defer env.Close()
+			child := element.View().Style(style.S().
+				Width(style.Px(tc.width)).Height(style.Px(100 - tc.gutter)))
+			box := element.View(child).Style(style.S().Width(style.Px(100)).Height(style.Px(100)).
+				Border(style.BorderRounded(0, style.White, 8)).ScrollbarMode(tc.lane).
+				OverflowX(tc.mode).OverflowY(tc.mode))
+			downs := 0
+			box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
+			env.Window.Body().AppendChild(box)
+			env.Flush()
+			size := box.OwnerDocument().DefaultView().ScrollbarSize(box)
+			if size.Width != tc.gutter || size.Height != tc.gutter {
+				t.Errorf("gutter = %v, want %g on both axes", size, tc.gutter)
+			}
+			if tc.lane == style.ScrollbarOverlay {
+				clicks := 0
+				child.OnClick(func(*event.MouseEvent) { clicks++ })
+				env.Click(95, 80)
+				env.Click(80, 95)
+				env.Flush()
+				if clicks != 2 || downs != 2 {
+					t.Errorf("content got %d clicks and %d presses, want two each", clicks, downs)
+				}
+			}
+			if tc.draws > 0 {
+				env.Click(95, 80)
+				env.Window.SendMouse(95, 15, event.ButtonNone, false, true)
+				env.Window.SendMouse(95, 15, event.ButtonLeft, false, false)
+				env.Flush()
+			}
+			var bars []backend.Rect
+			for _, q := range env.LastScene().Rects {
+				if q.Bounds.Size.Width <= 10 || q.Bounds.Size.Height <= 10 {
+					bars = append(bars, q)
+				}
+			}
+			if len(bars) != tc.draws {
+				t.Fatalf("got %d scrollbar draws, want %d: %+v", len(bars), tc.draws, bars)
+			}
+			if tc.draws == 0 {
+				return
+			}
+			y := gfx.Rect{Origin: gfx.Point{X: 91, Y: 8}, Size: gfx.Size{Width: 8, Height: 82}}
+			x := gfx.Rect{Origin: gfx.Point{X: 8, Y: 91}, Size: gfx.Size{Width: 82, Height: 8}}
+			wantAlpha := float32(0.5)
+			if tc.draws == 3 {
+				wantAlpha = 1
+			}
+			if bars[0].Bounds != y || bars[1].Bounds != x || bars[0].Background.A != 0.5 ||
+				bars[0].BorderColor.A != 0.5 || bars[1].Background.A != wantAlpha {
+				t.Errorf("unexpected inset tracks: %+v", bars)
+			}
+			env.Window.SendMouse(95, 80, event.ButtonLeft, false, true)
+			env.Window.SendMouse(95, 80, event.ButtonLeft, true, false)
+			env.Flush()
+			if sx, sy := box.Scroll(); sx != 0 || sy != 0 || downs != 0 {
+				t.Errorf("disabled track: scroll=(%g,%g), downs=%d", sx, sy, downs)
+			}
+		})
+	}
+}
+
 func TestScrollbarRoundedClips(t *testing.T) {
 	for _, radius := range []float32{0, 14} {
 		env := gfxtest.New(t, 120, 120)

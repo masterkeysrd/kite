@@ -14,7 +14,7 @@ type ScrollbarAxisGeometry struct {
 	Track       geom.CellRect // 1-cell-thick track rect flush inside the border-box.
 	Thumb       geom.CellRect // 1-cell-thick thumb rect inside Track.
 	TrackLength int           // Number of track cells along the scroll axis.
-	ThumbLength int           // Number of thumb cells (>= 1).
+	ThumbLength int           // Number of thumb cells, zero for a disabled track.
 	ThumbPos    int           // Offset of thumb from track start in cells.
 	MaxOffset   int           // TrackLength - ThumbLength.
 	MaxScroll   int           // Maximum scroll offset in cells.
@@ -106,7 +106,7 @@ func ComputeScrollbars(
 
 	var out ScrollbarsGeometry
 
-	if frag.HasScrollbarY && maxSY > 0 {
+	if frag.HasScrollbarY && (maxSY > 0 || s.OverflowY == style.OverflowScroll) {
 		trackX := origin.X + size.Width - bw.Right - 1
 		trackYStart := origin.Y + bw.Top
 		viewHeight := max(0, size.Height-bw.Top-bw.Bottom-int(sbSize.Height))
@@ -136,7 +136,7 @@ func ComputeScrollbars(
 		}
 	}
 
-	if frag.HasScrollbarX && maxSX > 0 {
+	if frag.HasScrollbarX && (maxSX > 0 || s.OverflowX == style.OverflowScroll) {
 		trackY := origin.Y + size.Height - bw.Bottom - 1
 		trackXStart := origin.X + bw.Left
 		viewWidth := max(0, size.Width-bw.Left-bw.Right-int(sbSize.Width))
@@ -166,5 +166,13 @@ func ComputeScrollbars(
 		}
 	}
 
+	if maxSX <= 0 {
+		out.X.Thumb = geom.CellRect{}
+		out.X.ThumbLength = 0
+	}
+	if maxSY <= 0 {
+		out.Y.Thumb = geom.CellRect{}
+		out.Y.ThumbLength = 0
+	}
 	return out
 }

@@ -616,7 +616,7 @@ func (view *DocumentView[S, C, Surf]) hitTestPointFragment(
 			}
 		}
 
-		if port.ScrollbarHitTest != nil && el != nil && (maxX > 0 || maxY > 0) {
+		if port.ScrollbarHitTest != nil && el != nil && (hasBar || maxX > 0 || maxY > 0) {
 			bounds := layout.Rect{Origin: origin, Size: frag.Size}
 			if activeClip.Overlaps(bounds) {
 				query := ScrollbarQuery{

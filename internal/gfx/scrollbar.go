@@ -139,8 +139,8 @@ func ChildClipRect(
 	return content, clip, true
 }
 
-// ScrollbarAxesVisible reports which scrollbar axes should be rendered and
-// interactive for f given its computed style and maximum scroll extents.
+// ScrollbarAxesVisible reports which tracks are painted and hit-tested.
+// Only axes with a positive scroll range have a thumb.
 func ScrollbarAxesVisible(f *layout.Fragment, c *style.Computed, maxX, maxY float32) (visX, visY bool) {
 	if f == nil || c == nil {
 		return false, false
@@ -149,8 +149,14 @@ func ScrollbarAxesVisible(f *layout.Fragment, c *style.Computed, maxX, maxY floa
 	if sb.Width <= 0 {
 		return false, false
 	}
-	canX := c.ScrollbarX && (c.OverflowX == style.OverflowScroll || c.OverflowX == style.OverflowAuto) && maxX > 0
-	canY := c.ScrollbarY && (c.OverflowY == style.OverflowScroll || c.OverflowY == style.OverflowAuto) && maxY > 0
+	visible := func(mode style.Overflow, limit float32) bool {
+		if limit <= 0 {
+			return sb.Mode == style.ScrollbarClassic && mode == style.OverflowScroll
+		}
+		return mode == style.OverflowScroll || mode == style.OverflowAuto
+	}
+	canX := c.ScrollbarX && visible(c.OverflowX, maxX)
+	canY := c.ScrollbarY && visible(c.OverflowY, maxY)
 	if sb.Mode == style.ScrollbarClassic {
 		canX = canX && f.HasScrollbarX
 		canY = canY && f.HasScrollbarY
@@ -301,6 +307,10 @@ func computeScrollbarAxis(
 			},
 			Size: geom.Size{Width: thumbLength, Height: thumbThickness},
 		}
+	}
+	if maxScroll <= 0 {
+		thumb = geom.Rect{}
+		thumbLength = 0
 	}
 	if pageSize <= 0 {
 		pageSize = length
