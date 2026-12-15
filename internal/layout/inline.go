@@ -40,6 +40,12 @@ func ReleaseInlineItemsBuilder(b *InlineItemsBuilder) {
 type LineBox struct {
 	Size     Size
 	Children []FragmentLink
+	single   *fragmentWithOneLink
+}
+
+type singleTextLine struct {
+	line fragmentWithOneLink
+	text Fragment
 }
 
 var lineBoxPool = sync.Pool{
@@ -50,16 +56,29 @@ var lineBoxPool = sync.Pool{
 	},
 }
 
+// ToFragment returns an immutable line and releases the pooled line box.
 func (lb *LineBox) ToFragment() *Fragment {
+	var frag *Fragment
 	var children []FragmentLink
-	if len(lb.Children) > 0 {
-		children = slices.Clone(lb.Children)
+	if len(lb.Children) == 1 {
+		box := lb.single
+		if box == nil {
+			box = new(fragmentWithOneLink)
+		}
+		box.links[0] = lb.Children[0]
+		frag, children = &box.fragment, box.links[:]
+	} else {
+		frag = new(Fragment)
+		if len(lb.Children) > 0 {
+			children = slices.Clone(lb.Children)
+		}
 	}
-	frag := &Fragment{
+	*frag = Fragment{
 		IsLineBox: true,
 		Size:      lb.Size,
 		Children:  children,
 	}
+	lb.single = nil
 	clear(lb.Children)
 	lb.Children = lb.Children[:0]
 	lineBoxPool.Put(lb)
@@ -616,7 +635,14 @@ lineEnded:
 			if styleNode == nil {
 				styleNode = li.node
 			}
-			frag = &Fragment{
+			if len(l.lineItems) == 1 {
+				packed := new(singleTextLine)
+				line.single = &packed.line
+				frag = &packed.text
+			} else {
+				frag = new(Fragment)
+			}
+			*frag = Fragment{
 				Size:       Size{Width: li.width, Height: li.height},
 				Node:       li.node,
 				Text:       li.text,

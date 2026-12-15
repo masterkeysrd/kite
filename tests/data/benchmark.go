@@ -77,9 +77,13 @@ func RunDashboard(b *testing.B, mount func(*testing.B, Dashboard) ([]dom.TextNod
 	})
 	b.Run("UpdateOneTitle", func(b *testing.B) {
 		titles, frame := setup(b)
-		for i := 0; b.Loop(); i++ {
-			idx := i % len(titles)
-			titles[idx].SetData(fmt.Sprintf("Updated Title #%d (run %d)", idx, i))
+		updates := make([]string, b.N)
+		for i := range updates {
+			updates[i] = fmt.Sprintf("Updated Title #%d (run %d)", i%len(titles), i)
+		}
+		b.ResetTimer()
+		for i, update := range updates {
+			titles[i%len(titles)].SetData(update)
 			frame()
 		}
 	})

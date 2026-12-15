@@ -1,12 +1,64 @@
 package layout_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
+
+// TestSingleRunLineOwnership compares packed lines with a trailing zero-width break.
+func TestSingleRunLineOwnership(t *testing.T) {
+	ctx := testCellContext()
+	text := newTextNode("title")
+	atomic := scaleBox(layout.DisplayInlineBlock)
+	atomic.style.Width = layout.Length(5)
+	atomic.style.Height = layout.Length(2)
+	for _, tc := range []struct {
+		name string
+		item layout.InlineItem
+	}{
+		{"text", layout.InlineItem{
+			Type: layout.InlineText, Node: text, Text: ctx.Shaper.ShapeRun("title", text).Clusters,
+		}},
+		{"atomic", layout.InlineItem{Type: layout.InlineAtomic, Node: atomic}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := func(items ...layout.InlineItem) *layout.Fragment {
+				t.Helper()
+				breaker := layout.AcquireLineBreaker(
+					items, 20, layout.TextAlignRight, layout.AlignStart, layout.TextOverflowClip,
+				)
+				defer layout.ReleaseLineBreaker(breaker)
+				line, ok := breaker.NextLine(ctx)
+				if !ok {
+					t.Fatal("missing line")
+				}
+				return line.ToFragment()
+			}
+			got := build(tc.item)
+			if len(got.Children) != 1 {
+				t.Fatalf("got %d children, want one", len(got.Children))
+			}
+			child := got.Children[0].Fragment
+			if tc.item.Type == layout.InlineAtomic && child != atomic.Fragment() {
+				t.Fatal("atomic child lost its independent identity")
+			}
+			br := layout.InlineItem{Type: layout.InlineBr}
+			build(br)
+			want := *build(tc.item, br)
+			if len(want.Children) != 2 {
+				t.Fatal("expected general path with break")
+			}
+			want.Children = want.Children[:1]
+			if !reflect.DeepEqual(got, &want) {
+				t.Errorf("packed line differs after reuse: %+v, want %+v", got, want)
+			}
+		})
+	}
+}
 
 func TestInlineLayout_BasicText(t *testing.T) {
 	textNode := &mockTextNode{
@@ -835,6 +887,19 @@ func TestInlineLayout_SpaceCollapsing(t *testing.T) {
 			}
 			break
 		}
+	}
+}
+
+// BenchmarkSingleRunLine measures uncached layout of a single text item.
+func BenchmarkSingleRunLine(b *testing.B) {
+	ctx := &layout.Context{Shaper: &retainingShaper{}}
+	block := shapedBlock(newTextNode("title"))
+	space := fixedWidth(20)
+	algo := layout.GetAlgorithm(block)
+	b.ReportAllocs()
+	for b.Loop() {
+		block.cachedFragment = nil
+		algo.Layout(ctx, block, space)
 	}
 }
 

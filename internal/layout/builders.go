@@ -187,19 +187,33 @@ func (b *BoxFragmentBuilder) AddChild(frag *Fragment, offset Point) {
 	})
 }
 
+// fragmentWithOneLink owns a fragment and its only child link for the same lifetime.
+type fragmentWithOneLink struct {
+	fragment Fragment
+	links    [1]FragmentLink
+}
+
+// fragmentWithTwoLinks keeps both child links independent of the pooled builder.
+type fragmentWithTwoLinks struct {
+	fragment Fragment
+	links    [2]FragmentLink
+}
+
 // ToFragment finalizes the builder and returns an immutable Fragment.
 // It also returns the builder to the pool.
 func (b *BoxFragmentBuilder) ToFragment() *Fragment {
 	var frag *Fragment
 	var children []FragmentLink
-	if len(b.children) == 1 {
-		box := new(struct {
-			fragment Fragment
-			link     [1]FragmentLink
-		})
-		box.link[0] = b.children[0]
-		frag, children = &box.fragment, box.link[:]
-	} else {
+	switch len(b.children) {
+	case 1:
+		box := new(fragmentWithOneLink)
+		box.links[0] = b.children[0]
+		frag, children = &box.fragment, box.links[:]
+	case 2:
+		box := new(fragmentWithTwoLinks)
+		copy(box.links[:], b.children)
+		frag, children = &box.fragment, box.links[:]
+	default:
 		frag = new(Fragment)
 		if len(b.children) > 0 {
 			children = slices.Clone(b.children)
