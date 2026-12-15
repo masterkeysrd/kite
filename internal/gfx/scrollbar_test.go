@@ -8,6 +8,67 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
+func TestChildClipRectPaddingAndGutters(t *testing.T) {
+	c := style.S().Padding(4).OverflowX(style.OverflowHidden).OverflowY(style.OverflowScroll).
+		Apply(style.DefaultStyle())
+	f := &layout.Fragment{
+		HasScrollbarY: true, HasScrollbarX: true,
+		Metrics: layout.LayoutMetrics{ScrollbarWidth: PxToUnit(6), ScrollbarHeight: PxToUnit(2)},
+	}
+	bounds := geom.Rect{Size: geom.Size{Width: 80, Height: 40}}
+	content, clip, ok := ChildClipRect(f, &c, bounds, bounds.Size)
+	if !ok || clip != (geom.Rect{Size: geom.Size{Width: 74, Height: 38}}) {
+		t.Errorf("padding clip = %v, %t", clip, ok)
+	}
+	want := geom.Rect{Origin: geom.Point{X: 4, Y: 4}, Size: geom.Size{Width: 66, Height: 30}}
+	if content != want {
+		t.Errorf("content = %v, want %v", content, want)
+	}
+}
+
+func TestRoundedScrollbarEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		radii          style.CornerRadii
+		mx, my         float32
+		x0, x1, y0, y1 float32
+	}{
+		{"top left", style.CornerRadii{TopLeft: 22}, 100, 100, 2, 88, 2, 68},
+		{"right", style.CornerRadii{TopRight: 14}, 0, 100, 0, 0, 14, 78},
+		{"left", style.CornerRadii{BottomLeft: 18}, 100, 0, 18, 98, 0, 0},
+		{"uneven", style.CornerRadii{TopRight: 9, BottomRight: 22, BottomLeft: 14},
+			100, 100, 14, 78, 9, 58},
+		{"lane wider", style.CornerRadii{BottomRight: 7}, 100, 100, 2, 88, 2, 68},
+		{"vertical only", style.CornerRadii{BottomRight: 7}, 0, 100, 0, 0, 2, 73},
+		{"horizontal only", style.CornerRadii{BottomRight: 7}, 100, 0, 2, 93, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			border := style.BorderAll(2, style.Black)
+			border.Radius = tc.radii
+			c := style.S().Border(border).OverflowX(style.OverflowAuto).
+				OverflowY(style.OverflowAuto).Apply(style.DefaultStyle())
+			f := &layout.Fragment{HasScrollbarX: tc.mx > 0, HasScrollbarY: tc.my > 0}
+			bounds := geom.Rect{Size: geom.Size{Width: 100, Height: 80}}
+			start := ComputeScrollbars(f, &c, bounds, 0, 0, tc.mx, tc.my)
+			end := ComputeScrollbars(f, &c, bounds, tc.mx, tc.my, tc.mx, tc.my)
+			if start.HasX != f.HasScrollbarX || start.HasY != f.HasScrollbarY {
+				t.Fatalf("unexpected axes: %+v", start)
+			}
+			x, y := start.X, start.Y
+			if x.Lane.Origin.X != tc.x0 || x.Track.Origin.X != tc.x0 ||
+				x.TrackLength != tc.x1-tc.x0 || x.Thumb.Origin.X != tc.x0 ||
+				end.X.Thumb.Origin.X+end.X.Thumb.Size.Width != tc.x1 {
+				t.Errorf("horizontal: %+v, want [%g,%g)", x, tc.x0, tc.x1)
+			}
+			if y.Lane.Origin.Y != tc.y0 || y.Track.Origin.Y != tc.y0 ||
+				y.TrackLength != tc.y1-tc.y0 || y.Thumb.Origin.Y != tc.y0 ||
+				end.Y.Thumb.Origin.Y+end.Y.Thumb.Size.Height != tc.y1 {
+				t.Errorf("vertical: %+v, want [%g,%g)", y, tc.y0, tc.y1)
+			}
+		})
+	}
+}
+
 func TestComputeScrollbars_BorderBoxPlacementAndCorner(t *testing.T) {
 	c := style.S().
 		Border(style.Border{

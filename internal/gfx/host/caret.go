@@ -109,7 +109,7 @@ func (e *Window) IMECaretRect() (geom.Rect, bool) {
 		return geom.Rect{}, false
 	}
 
-	bounds, ok := e.view.GetBoundingClientRect(input)
+	bounds, ancestorClip, ok := e.view.GetScrolledAbsoluteBounds(input)
 	if !ok {
 		return geom.Rect{}, false
 	}
@@ -123,28 +123,12 @@ func (e *Window) IMECaretRect() (geom.Rect, bool) {
 		return geom.Rect{}, false
 	}
 
-	b := c.Border.Widths
-	l, t, r, bt := b.Left+c.Padding.Left,
-		b.Top+c.Padding.Top,
-		b.Right+c.Padding.Right,
-		b.Bottom+c.Padding.Bottom
-	content := geom.Rect{
-		Origin: geom.Point{
-			X: bounds.Origin.X + l,
-			Y: bounds.Origin.Y + t,
-		},
-		Size: geom.Size{
-			Width:  max(0, bounds.Size.Width-l-r),
-			Height: max(0, bounds.Size.Height-t-bt),
-		},
+	viewport := e.view.ViewportSize()
+	content, clip, clips := port.ChildClipRect(f, c, bounds, viewport)
+	if !clips {
+		clip = geom.Rect{Size: viewport}
 	}
-	sbSize := f.ScrollbarSize()
-	if sbSize.Width > 0 {
-		content.Size.Width = max(0, content.Size.Width-port.UnitToPx(sbSize.Width))
-	}
-	if sbSize.Height > 0 {
-		content.Size.Height = max(0, content.Size.Height-port.UnitToPx(sbSize.Height))
-	}
+	clip = clip.Intersect(ancestorClip).Intersect(geom.Rect{Size: viewport})
 
 	sx, sy := input.Scroll()
 	mx, my := ro.MaxScroll()
@@ -208,28 +192,19 @@ func (e *Window) IMECaretRect() (geom.Rect, bool) {
 		}
 	}
 
-	if content.Size.Width > 0 {
-		if caretRect.Size.Width > content.Size.Width {
-			caretRect.Size.Width = content.Size.Width
-		}
-		caretRect.Origin.X = min(
-			max(caretRect.Origin.X, content.Origin.X),
-			content.Origin.X+content.Size.Width-caretRect.Size.Width,
-		)
-	} else {
-		caretRect.Origin.X = content.Origin.X
+	if clip.Size.Width <= 0 || clip.Size.Height <= 0 {
+		return geom.Rect{}, false
 	}
-	if content.Size.Height > 0 {
-		if caretRect.Size.Height > content.Size.Height {
-			caretRect.Size.Height = content.Size.Height
-		}
-		caretRect.Origin.Y = min(
-			max(caretRect.Origin.Y, content.Origin.Y),
-			content.Origin.Y+content.Size.Height-caretRect.Size.Height,
-		)
-	} else {
-		caretRect.Origin.Y = content.Origin.Y
-	}
+	caretRect.Size.Width = min(caretRect.Size.Width, clip.Size.Width)
+	caretRect.Size.Height = min(caretRect.Size.Height, clip.Size.Height)
+	caretRect.Origin.X = min(
+		max(caretRect.Origin.X, clip.Origin.X),
+		clip.Origin.X+clip.Size.Width-caretRect.Size.Width,
+	)
+	caretRect.Origin.Y = min(
+		max(caretRect.Origin.Y, clip.Origin.Y),
+		clip.Origin.Y+clip.Size.Height-caretRect.Size.Height,
+	)
 
 	return caretRect, true
 }

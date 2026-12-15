@@ -21,9 +21,13 @@ Scroll state lives on the logical DOM through a lazy `*scrollState` pointer allo
 
 Overflow clipping happens during paint after a fragment draws its own background and border
 onto the unclipped parent surface. A node's overflow setting never clips its own border-box.
-When either axis is non-`Visible`, the paint engine calls `surface.Clip(contentBoxRect)` before
-recursing into descendants. If only one axis is clipped, the clip rectangle spans the full
-surface extent on the `Visible` axis. On Terminal, `PaintEngine.resolveBorders` runs once on
+On each non-`Visible` axis, descendant painting and hit testing clip to the padding box
+excluding reserved scrollbar gutters. The scroll extent includes the end padding, so it is
+visible after the last item at maximum scroll. On a `Visible` axis the clip spans the full
+surface extent. GFX clips a rounded scroll container's descendants and scrollbars to
+its inner border curve. A second, square clip excludes the gutters from descendant
+painting. Scrollbar tracks stop before the corner curves and the opposite lane.
+On Terminal, `PaintEngine.resolveBorders` runs once on
 the root `Surface` after the entire tree paints, never on a clipped sub-surface. It joins
 compatible neighbors only if both border cells were painted under computed `BorderCollapse`.
 

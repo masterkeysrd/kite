@@ -420,6 +420,22 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentCl
 	return Rect{}, Rect{}, false
 }
 
+// ChildClip intersects the parent clip with the padding box minus gutters
+// on each non-visible axis.
+func (f *Fragment) ChildClip(s *Style, origin Point, parent Rect) Rect {
+	b, bars := s.BorderWidth, f.ScrollbarSize()
+	clip := parent
+	if s.OverflowX != OverflowVisible {
+		clip.Origin.X = origin.X + b.Left
+		clip.Size.Width = max(0, f.Size.Width-b.Left-b.Right-bars.Width)
+	}
+	if s.OverflowY != OverflowVisible {
+		clip.Origin.Y = origin.Y + b.Top
+		clip.Size.Height = max(0, f.Size.Height-b.Top-b.Bottom-bars.Height)
+	}
+	return parent.Intersect(clip)
+}
+
 // ChildViewport returns the scrolled origin and clip for a fragment's children.
 func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
 	return f.childViewport(origin, currentClip, 1)
@@ -441,30 +457,7 @@ func (f *Fragment) childViewport(origin Point, currentClip Rect, scale float32) 
 		clipY := s.OverflowY != OverflowVisible
 
 		if clipX || clipY {
-			bw := s.BorderWidth
-			pad := s.Padding
-			insetLeft := bw.Left + pad.Left
-			insetTop := bw.Top + pad.Top
-			insetRight := bw.Right + pad.Right
-			insetBottom := bw.Bottom + pad.Bottom
-
-			var fragClip Rect
-			if clipX {
-				fragClip.Origin.X = origin.X + insetLeft
-				fragClip.Size.Width = max(0, f.Size.Width-insetLeft-insetRight)
-			} else {
-				fragClip.Origin.X = currentClip.Origin.X
-				fragClip.Size.Width = currentClip.Size.Width
-			}
-
-			if clipY {
-				fragClip.Origin.Y = origin.Y + insetTop
-				fragClip.Size.Height = max(0, f.Size.Height-insetTop-insetBottom)
-			} else {
-				fragClip.Origin.Y = currentClip.Origin.Y
-				fragClip.Size.Height = currentClip.Size.Height
-			}
-			newClip = currentClip.Intersect(fragClip)
+			newClip = f.ChildClip(s, origin, currentClip)
 		}
 
 		// 3. Compute scroll translation if this is a scroll container.

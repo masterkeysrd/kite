@@ -1,6 +1,8 @@
+// Regression tests for Scroll — covers offsets and hits inside scrolled padding.
 package regressions
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -9,6 +11,39 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestScrolledPaddingHit(t *testing.T) {
+	env := termtest.New(t, 16, 8)
+	defer env.Close()
+	child := element.Box("abcdefghij").Style(
+		style.S().Width(style.Cells(10)).Height(style.Cells(8)),
+	)
+	field := style.S().Width(style.Cells(8)).Height(style.Cells(6)).Padding(1).
+		Overflow(style.OverflowAuto).ScrollbarX(false).ScrollbarY(false)
+	box := element.Box(child).Style(field)
+	env.Mount(box)
+	env.Flush()
+	view := env.Document().DefaultView()
+	if x, y := view.GetMaxScroll(box); x != 4 || y != 4 {
+		t.Errorf("maximum scroll = (%g,%g), want (4,4)", x, y)
+	}
+	clicked := false
+	child.OnClick(func(*event.MouseEvent) {
+		clicked = true
+	})
+	box.ScrollTo(1, 1)
+	env.Flush()
+	for _, x := range []int{0, 4, 7} {
+		clicked = false
+		env.Click(x, 0)
+		if !clicked {
+			t.Errorf("missed child in padding at (%d,0)", x)
+		}
+	}
+	if got := env.DumpText(); !strings.HasPrefix(got, "abcdefgh") {
+		t.Errorf("expected scrolled text in padding, got %q", got)
+	}
+}
 
 func TestScroll_PreservedAcrossMoves(t *testing.T) {
 	doc := dom.NewDocument()

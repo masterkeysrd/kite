@@ -634,30 +634,7 @@ func (view *DocumentView[S, C, Surf]) hitTestPointFragment(
 		}
 
 		if clips {
-			bw := ls.BorderWidth
-			pad := ls.Padding
-			sbSize := frag.ScrollbarSize()
-			insetL := bw.Left + pad.Left
-			insetT := bw.Top + pad.Top
-			insetR := bw.Right + pad.Right + sbSize.Width
-			insetB := bw.Bottom + pad.Bottom + sbSize.Height
-
-			var clip layout.Rect
-			if clipX {
-				clip.Origin.X = origin.X + insetL
-				clip.Size.Width = max(0, frag.Size.Width-insetL-insetR)
-			} else {
-				clip.Origin.X = activeClip.Origin.X
-				clip.Size.Width = activeClip.Size.Width
-			}
-			if clipY {
-				clip.Origin.Y = origin.Y + insetT
-				clip.Size.Height = max(0, frag.Size.Height-insetT-insetB)
-			} else {
-				clip.Origin.Y = activeClip.Origin.Y
-				clip.Size.Height = activeClip.Size.Height
-			}
-			childClip = activeClip.Intersect(clip)
+			childClip = frag.ChildClip(ls, origin, activeClip)
 			if childClip.Size.Width <= 0 || childClip.Size.Height <= 0 || !childClip.Contains(ptU) {
 				skipChildren = true
 			}

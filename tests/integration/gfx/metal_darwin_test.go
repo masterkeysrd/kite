@@ -141,6 +141,60 @@ func absDiffU8(a, b uint8) int {
 	return int(b - a)
 }
 
+func TestMetalRoundedScrollbarCorners(t *testing.T) {
+	driver, err := metal.NewDriver()
+	if errors.Is(err, metal.ErrNoMetalDevice) {
+		t.Skipf("GPU unavailable: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	surface, err := driver.NewOffscreenSurface(100, 100, 1)
+	if err != nil {
+		_ = driver.Close()
+		t.Fatal(err)
+	}
+	win := offscreen.New(offscreen.Config{
+		Width: 100, Height: 100, ScaleFactor: 1, Frames: gputest.NewFrames(driver, surface),
+	})
+	t.Cleanup(win.Close)
+	panel := style.S().Width(style.Px(100)).Height(style.Px(100)).Background(style.White).
+		Border(style.BorderRounded(1, style.White, 20)).
+		OverflowX(style.OverflowScroll).OverflowY(style.OverflowScroll).
+		Scrollbar(style.Scrollbar{
+			ThumbColor: style.Some(style.RGB(255, 0, 0)),
+			Radius:     style.Some(float32(0)),
+		})
+	canvas := style.S().Width(style.Px(400)).Height(style.Px(400)).Background(style.Black)
+	gfx.CreateRoot(win.Document().Body()).Render(gfx.View.Style(panel, gfx.View.Style(canvas)))
+	win.Flush()
+	if err := win.Err(); err != nil {
+		t.Fatal(err)
+	}
+	pixels := image.NewRGBA(image.Rect(0, 0, 100, 100))
+	if err := surface.ReadRGBA(pixels.Pix); err != nil {
+		t.Fatal(err)
+	}
+	for _, pt := range []image.Point{{X: 94, Y: 25}, {X: 25, Y: 94}} {
+		if c := pixels.RGBAAt(pt.X, pt.Y); c != (color.RGBA{R: 255, A: 255}) {
+			t.Errorf("thumb missing at %v: %v", pt, c)
+		}
+	}
+	for y := range 100 {
+		for x := range 100 {
+			c := pixels.RGBAAt(x, y)
+			if c.R <= c.G || c.R <= c.B {
+				continue
+			}
+			dx := max(0, math.Abs(float64(x)-49.5)-30)
+			dy := max(0, math.Abs(float64(y)-49.5)-30)
+			if dx*dx+dy*dy > 19*19 {
+				t.Fatalf("thumb pixel outside inner corner at (%d,%d): %v", x, y, c)
+			}
+		}
+	}
+}
+
 func TestMetalNestedRoundedClipsAreExact(t *testing.T) {
 	driver, err := metal.NewDriver()
 	if errors.Is(err, metal.ErrNoMetalDevice) {

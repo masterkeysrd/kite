@@ -925,6 +925,39 @@ func TestPainterSceneTransparencyIsARootLayer(t *testing.T) {
 	}
 }
 
+func TestPainterPaddingClip(t *testing.T) {
+	for _, tc := range []struct {
+		y    style.Overflow
+		want geom.Rect
+	}{
+		{style.OverflowVisible, rect(10, 0, 50, 100)},
+		{style.OverflowAuto, rect(10, 10, 50, 50)},
+	} {
+		box := filled("#ffffff", func(s *style.Style) {
+			*s = s.Padding(8).OverflowX(style.OverflowHidden).OverflowY(tc.y)
+		})
+		frame := paintTree(t, New(text.NewFontRegistry()), sized(100, 100), paintBox{
+			style: box, size: sized(50, 50), at: geom.Point{X: 10, Y: 10},
+			children: []paintBox{{style: filled("#ff0000"), size: sized(80, 80)}},
+		})
+		if len(frame.Commands) != 2 || frame.Commands[0].Clip != backend.NoClip {
+			t.Fatalf("unexpected parent or child draws: %+v", frame.Commands)
+		}
+		idx := frame.Commands[1].Clip
+		if _, ok := frame.Clips[idx]; !ok {
+			t.Fatalf("missing child clip %d", idx)
+		}
+		_, root := frame.Clips[backend.NoClip]
+		if !root || len(frame.Clips) != 2 || idx == backend.NoClip ||
+			len(frame.Clips[idx].Rounded) != 0 {
+			t.Errorf("square box should emit one square clip: %v", frame.Clips)
+		}
+		if got := frame.Clips[idx].Bounds; got != tc.want {
+			t.Errorf("overflow-y %v: clip %v, want %v", tc.y, got, tc.want)
+		}
+	}
+}
+
 func TestPainterNestedOverflowClips(t *testing.T) {
 	clipped := func(s *style.Style) {
 		*s = s.OverflowX(style.OverflowClip).OverflowY(style.OverflowClip)

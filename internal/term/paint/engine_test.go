@@ -376,8 +376,25 @@ func TestPaint_BorderIntegrity_OverflowHidden(t *testing.T) {
 	}
 }
 
-// TestPaint_PaddingContributesToClipRect verifies that padding is accounted for
-// in the content-box clip rect computation.
+func TestPaintPaddingClip(t *testing.T) {
+	for _, y := range []style.Overflow{style.OverflowVisible, style.OverflowAuto} {
+		s := style.S().Padding(1).OverflowX(style.OverflowHidden).OverflowY(y).
+			Apply(style.DefaultStyle())
+		text := makeTextFrag("abcdefgh", &style.Computed{Opacity: 1})
+		box := makeBoxFrag(layout.Sz(7, 4), &s, layout.FragmentLink{Fragment: text})
+		box.HasScrollbarY = true
+		box.Metrics = term.LayoutMetrics()
+		fb := NewFrameBuffer(0, 0, 10, 5)
+		NewPaintEngine().PaintFragment(nil, box, layout.Point{}, fb)
+		for x := range 8 {
+			got := fb.CellAt(x, 0).Content
+			if (got != "") != (x < 6) {
+				t.Errorf("overflow-y %v: cell %d = %q, want text only at 0..5", y, x, got)
+			}
+		}
+	}
+}
+
 func TestPaint_PaddingContributesToClipRect(t *testing.T) {
 	// Parent: 8 wide × 1 tall, padding-left = 2, overflow-x: hidden.
 	// Content box starts at x=2, width = 8-2 = 6.

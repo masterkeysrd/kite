@@ -543,8 +543,9 @@ func TestDecorationsOutsideDescendantClip(t *testing.T) {
 		}
 	}
 	run := frame.Commands[3]
-	if clip := frame.Clips[run.Clip].Bounds; clip.Size.Width != 160 || clip.Origin.Y != 5 {
-		t.Errorf("asymmetric content clip = %v", clip)
+	clip := frame.Clips[run.Clip].Bounds
+	if clip.Size.Width != 160 || clip.Origin.Y != 1 || clip.Size.Height != 24 {
+		t.Errorf("asymmetric padding clip = %v", clip)
 	}
 	if len(frame.Glyphs) == 0 {
 		t.Fatal("missing text run")

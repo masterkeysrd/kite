@@ -7,6 +7,10 @@ import (
 
 type CaretView interface {
 	dom.View
+
+	// GetScrolledAbsoluteBounds returns the scrolled border box and ancestor
+	// clip in logical units on the document loop, or false without layout.
+	GetScrolledAbsoluteBounds(dom.Node) (geom.Rect, geom.Rect, bool)
 	// GetCaretPosition returns the content-relative coordinates (relative to
 	// the content box origin) for the given rune offset in the node.
 	GetCaretPosition(n dom.Node, offset int) (geom.Point, bool)

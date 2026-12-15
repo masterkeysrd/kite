@@ -161,6 +161,42 @@ func BenchmarkResolveDecorations(b *testing.B) {
 	}
 }
 
+func TestChildViewportPadding(t *testing.T) {
+	parent := layout.Rect{Size: layout.Sz(40, 30)}
+	for _, tc := range []struct {
+		name string
+		y    layout.Overflow
+		want layout.Rect
+	}{
+		{"horizontal", layout.OverflowVisible, layout.Rect{
+			Origin: layout.Pt(1, 0), Size: layout.Sz(9, 30),
+		}},
+		{"both", layout.OverflowAuto, layout.Rect{
+			Origin: layout.Pt(1, 1), Size: layout.Sz(9, 5),
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &layout.Fragment{
+				Node: &mockNode{style: &layout.Style{
+					BorderWidth: uniformEdges(1), Padding: uniformEdges(2),
+					OverflowX: layout.OverflowAuto, OverflowY: tc.y,
+				}},
+				Size: layout.Sz(12, 8), Metrics: testCellMetrics(),
+				HasScrollbarX: true, HasScrollbarY: true,
+				Children: []layout.FragmentLink{{
+					Offset: layout.Pt(3, 3), Fragment: &layout.Fragment{Size: layout.Sz(10, 8)},
+				}},
+			}
+			if _, clip := f.ChildViewport(layout.Point{}, parent); clip != tc.want {
+				t.Errorf("clip = %v, want %v", clip, tc.want)
+			}
+			if x, y := layout.MaxScroll(f); x != 5 || y != 7 {
+				t.Errorf("maximum scroll = (%d,%d), want (5,7)", x, y)
+			}
+		})
+	}
+}
+
 func BenchmarkChildViewport(b *testing.B) {
 	frag := &layout.Fragment{
 		Node: &mockNode{style: &layout.Style{OverflowX: layout.OverflowClip}},

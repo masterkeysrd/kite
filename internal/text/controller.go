@@ -17,6 +17,7 @@ type Controller struct {
 	ContentElement dom.Element
 	buf            *Buffer
 	isMultiline    bool
+	preferLineEnd  bool
 	syncCallback   func()
 
 	// lastKnownCX/Y track the caret position in content-box coordinates at the
@@ -142,6 +143,23 @@ func (b *Controller) HandleDefaultAction(ev event.Event) {
 	}
 }
 
+// PrefersLineEnd reports whether the caret belongs to the preceding visual
+// row at a soft wrap. Explicit newlines always start a new row.
+func PrefersLineEnd(b *Controller, offset int) bool {
+	if !b.preferLineEnd || offset != b.selectionEnd || b.buf.gapStart == 0 {
+		return false
+	}
+	return b.buf.content[b.buf.gapStart-1] != '\n'
+}
+
+func (b *Controller) setLineAffinity(x float32) {
+	end := b.isMultiline && x > 0
+	if b.preferLineEnd != end {
+		b.preferLineEnd = end
+		b.InvalidateCaret()
+	}
+}
+
 // SetSelectionRange sets the selection to the given byte offsets.
 // It moves the cursor to end and triggers a sync.
 func (b *Controller) SetSelectionRange(start, end int) {
@@ -161,6 +179,7 @@ func (b *Controller) SetSelectionRange(start, end int) {
 
 	b.selectionStart = start
 	b.selectionEnd = end
+	b.setLineAffinity(0)
 	b.buf.SetOffset(end)
 	b.syncCallback()
 }
@@ -274,6 +293,7 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 		offset = maxLen
 	}
 
+	b.setLineAffinity(targetX)
 	b.buf.SetOffset(offset)
 	b.selectionStart = offset
 	b.selectionEnd = offset
@@ -320,6 +340,7 @@ func (b *Controller) handleMouseMove(ev event.Event) {
 		offset = maxLen
 	}
 
+	b.setLineAffinity(targetX)
 	b.selectionEnd = offset
 	b.buf.SetOffset(offset)
 	b.needsScrollIntoView = true
@@ -356,13 +377,7 @@ func (b *Controller) ScrollCursorIntoView() {
 	if view == nil {
 		return
 	}
-	var bounds, clip geom.Rect
-	var hasClip bool
-	if clipped, ok := view.(interface {
-		GetScrolledAbsoluteBounds(dom.Node) (geom.Rect, geom.Rect, bool)
-	}); ok {
-		bounds, clip, hasClip = clipped.GetScrolledAbsoluteBounds(b.host)
-	}
+	bounds, clip, hasClip := view.GetScrolledAbsoluteBounds(b.host)
 	previous := b.lastKnownBounds
 	if hasClip {
 		b.lastKnownBounds = bounds
@@ -381,7 +396,11 @@ func (b *Controller) ScrollCursorIntoView() {
 	if hasClip {
 		viewport := view.ViewportSize()
 		if viewport.Width > 0 && viewport.Height > 0 {
-			visible = content.Intersect(clip.Intersect(geom.Rect{Size: viewport}))
+			visible = content.Intersect(clip)
+			if _, childClip, found := view.GetScrolledAbsoluteBounds(b.ContentElement); found {
+				visible = bounds.Intersect(childClip)
+			}
+			visible = visible.Intersect(geom.Rect{Size: viewport})
 		}
 	}
 	x, y := b.host.Scroll()
@@ -394,8 +413,8 @@ func (b *Controller) ScrollCursorIntoView() {
 		}
 	}
 	maxX, maxY := view.GetMaxScroll(b.host)
-	nextX = max(0, min(nextX, maxX+content.Size.Width-visible.Size.Width))
-	nextY = max(0, min(nextY, maxY+content.Size.Height-visible.Size.Height))
+	nextX = max(0, min(nextX, maxX+max(0, content.Size.Width-visible.Size.Width)))
+	nextY = max(0, min(nextY, maxY+max(0, content.Size.Height-visible.Size.Height)))
 	if x != nextX || y != nextY {
 		b.host.ScrollTo(nextX, nextY)
 	}
@@ -426,10 +445,12 @@ func (b *Controller) handleKeyDown(ev event.Event) {
 		b.deleteText(ke, b.buf.DeleteNext)
 	case ke.Code == key.KeyLeft:
 		b.buf.MoveLeft()
+		b.preferLineEnd = b.isMultiline
 		b.syncCaretSelection(shift)
 		ke.PreventDefault()
 	case ke.Code == key.KeyRight:
 		b.buf.MoveRight()
+		b.preferLineEnd = b.isMultiline
 		b.syncCaretSelection(shift)
 		ke.PreventDefault()
 	case ke.Code == key.KeyUp:
@@ -480,6 +501,7 @@ func (b *Controller) handleKeyDown(ev event.Event) {
 		if ke.Text != "" && !ctrl && ke.Mod&key.ModAlt == 0 && ke.Mod&key.ModMeta == 0 {
 			b.deleteSelection()
 			b.buf.Insert(ke.Text)
+			b.preferLineEnd = b.isMultiline
 			b.selectionStart = b.buf.ByteOffset()
 			b.selectionEnd = b.buf.ByteOffset()
 			b.syncCallback()
@@ -732,6 +754,7 @@ func (b *Controller) moveVertically(delta int) {
 	b.CaretPosition()
 	pos := geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
 	offset := view.MoveCursorVertically(b.ContentElement, b.buf.ByteOffset(), delta, pos)
+	b.setLineAffinity(pos.X)
 	b.buf.SetOffset(offset)
 }
 

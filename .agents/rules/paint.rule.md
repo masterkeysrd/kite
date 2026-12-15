@@ -17,8 +17,11 @@ benchmark.
 - `paintFragment` paints a fragment's own background and border onto the **unclipped** parent
   surface; overflow never clips a node's own border-box.
 - After that, if `OverflowX` or `OverflowY` is non-`Visible`, call
-  `surface.Clip(contentBoxRect)` and recurse into children on the returned sub-surface. With
-  one axis `Visible`, the clip spans the full surface on that axis.
+  `surface.Clip(paddingBoxRect)` excluding reserved scrollbar gutters and recurse into
+  children on the returned sub-surface. The clip spans the full surface on a `Visible` axis.
+- GFX: rounded scroll containers clip both descendants and scrollbars at the inner border
+  curve. Only descendants receive the nested square gutter clip. Preserve both clips when
+  replaying deferred table borders.
 - Scroll offsets are clamped on read to the content extent; only scroll containers translate.
   Paint clears `DirtyScroll`.
 - Term: `PaintEngine.resolveBorders` runs exactly once, on the root `Surface`, after the whole

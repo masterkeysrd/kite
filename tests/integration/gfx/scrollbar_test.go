@@ -14,6 +14,45 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
+func TestScrolledPaddingHit(t *testing.T) {
+	for _, x := range []float32{2, 20} {
+		env := gfxtest.New(t, 100, 100)
+		child := element.View().Style(
+			style.S().Width(style.Px(60)).Height(style.Px(60)).Background(style.White),
+		)
+		box := element.View(child).Style(style.S().Width(style.Px(40)).Height(style.Px(40)).
+			Padding(5).OverflowX(style.OverflowAuto).OverflowY(style.OverflowAuto).
+			ScrollbarX(false).ScrollbarY(false))
+		env.Window.Body().AppendChild(box)
+		env.Flush()
+		view := box.OwnerDocument().DefaultView()
+		if mx, my := view.GetMaxScroll(box); mx != 30 || my != 30 {
+			t.Errorf("maximum scroll = (%g,%g), want (30,30)", mx, my)
+		}
+		clicked := false
+		child.OnClick(func(*event.MouseEvent) {
+			clicked = true
+		})
+		box.ScrollTo(5, 5)
+		env.Flush()
+		frame := env.LastScene()
+		if len(frame.Commands) == 0 {
+			t.Fatal("missing scrolled child")
+		}
+		last := frame.Commands[len(frame.Commands)-1]
+		clip := frame.Clips[last.Clip].Bounds
+		if clip.Origin.X != 0 || clip.Origin.Y != 0 ||
+			clip.Size.Width != 40 || clip.Size.Height != 40 {
+			t.Errorf("scrolled child clip = %v, want full padding box", clip)
+		}
+		env.Click(x, 2)
+		if !clicked {
+			t.Errorf("missed child in padding at (%g,2)", x)
+		}
+		env.Close()
+	}
+}
+
 func TestPointerInputFrameRequests(t *testing.T) {
 	env := gfxtest.New(t, 120, 120)
 	child := element.View().Style(style.S().Width(style.Px(100)).Height(style.Px(200)))
@@ -83,6 +122,84 @@ func TestPointerListenersAndPendingFrames(t *testing.T) {
 	move()
 	if !eng.StepFrame() || !raf || !macro {
 		t.Fatal("idle motion lost pending work")
+	}
+}
+
+func TestScrollbarRoundedClips(t *testing.T) {
+	for _, radius := range []float32{0, 14} {
+		env := gfxtest.New(t, 120, 120)
+		child := element.View().Style(style.S().Background(style.Black).
+			Width(style.Px(300)).Height(style.Px(300)))
+		box := element.View(child).Style(style.S().Width(style.Px(100)).Height(style.Px(100)).
+			Border(style.BorderRounded(2, style.White, radius)).
+			OverflowX(style.OverflowScroll).OverflowY(style.OverflowScroll))
+		env.Window.Body().AppendChild(box)
+		env.Flush()
+		list, ok := env.LastDisplayList()
+		if !ok || list.Len() < 6 {
+			t.Fatal("missing box, content or scrollbars")
+		}
+		outer := gfx.Rect{Origin: gfx.Point{X: 2, Y: 2}, Size: gfx.Size{Width: 96, Height: 96}}
+		inner := gfx.Rect{Origin: outer.Origin, Size: gfx.Size{Width: 86, Height: 86}}
+		var ids []backend.ClipID
+		for item := range list.Items() {
+			ids = append(ids, item.Clip())
+		}
+		ids = ids[len(ids)-6:]
+		if ids[0] != backend.NoClip || list.ClipBounds(ids[1]) != inner {
+			t.Errorf("decoration clip %d, content clip %v", ids[0], list.ClipBounds(ids[1]))
+		}
+		for i, id := range ids[1:] {
+			if radius == 0 {
+				if i > 0 && id != backend.NoClip {
+					t.Errorf("square scrollbar %d has extra clip %d", i, id)
+				}
+				for clip := range list.RoundedClips(id) {
+					t.Errorf("unexpected rounded clip %v", clip)
+				}
+				continue
+			}
+			if i > 0 && (list.ClipBounds(id) != outer || id != ids[2]) {
+				t.Errorf("scrollbar %d clip = %v, want shared %v", i, list.ClipBounds(id), outer)
+			}
+			count := 0
+			for clip := range list.RoundedClips(id) {
+				count++
+				if clip != backend.NewClip(outer, backend.UniformRadii(12)) {
+					t.Errorf("draw %d rounded at %v, want inner border %v", i, clip, outer)
+				}
+			}
+			if count != 1 {
+				t.Errorf("draw %d has %d rounded clips, want one", i, count)
+			}
+		}
+		env.Close()
+	}
+}
+
+func TestRoundedTrackHit(t *testing.T) {
+	for _, tc := range []struct {
+		x, y, scrollX, scrollY float32
+	}{
+		{95, 85, 0, 0},
+		{85, 95, 0, 0},
+		{95, 79, 0, 90},
+		{79, 95, 90, 0},
+	} {
+		env := gfxtest.New(t, 120, 120)
+		child := element.View().Style(style.S().Width(style.Px(300)).Height(style.Px(300)))
+		box := element.View(child).Style(style.S().Width(style.Px(100)).Height(style.Px(100)).
+			Border(style.BorderRounded(0, style.White, 20)).
+			OverflowX(style.OverflowScroll).OverflowY(style.OverflowScroll))
+		env.Window.Body().AppendChild(box)
+		env.Flush()
+		env.Click(tc.x, tc.y)
+		env.Flush()
+		if x, y := box.Scroll(); x != tc.scrollX || y != tc.scrollY {
+			t.Errorf("click (%g,%g): scroll (%g,%g), want (%g,%g)",
+				tc.x, tc.y, x, y, tc.scrollX, tc.scrollY)
+		}
+		env.Close()
 	}
 }
 
@@ -577,20 +694,20 @@ func TestUnifiedHitTest_TransformedAndClippedDOMTargets(t *testing.T) {
 		env.Window.Body().AppendChild(clipBox)
 		env.Flush()
 
-		// Child content is clipped to [10, 50) x [10, 50). Click in right padding at (55, 25) must miss btn.
-		eng.SendMouse(55, 25, event.ButtonLeft, false, false)
-		eng.SendMouse(55, 25, event.ButtonLeft, true, false)
-		env.Flush()
-		if clicks != 0 {
-			t.Fatalf("click inside clipped padding hit child (%d clicks), want 0", clicks)
-		}
-
-		// Click inside visible content at (25, 25) hits btn.
-		eng.SendMouse(25, 25, event.ButtonLeft, false, false)
-		eng.SendMouse(25, 25, event.ButtonLeft, true, false)
-		env.Flush()
-		if clicks != 1 {
-			t.Fatalf("visible click count = %d, want 1", clicks)
+		for _, tc := range []struct {
+			x    float32
+			want int
+		}{
+			{60, 0},
+			{55, 1},
+			{25, 2},
+		} {
+			eng.SendMouse(tc.x, 25, event.ButtonLeft, false, false)
+			eng.SendMouse(tc.x, 25, event.ButtonLeft, true, false)
+			env.Flush()
+			if clicks != tc.want {
+				t.Fatalf("after click at x=%g: count = %d, want %d", tc.x, clicks, tc.want)
+			}
 		}
 	})
 }

@@ -417,12 +417,11 @@ func snapRect(r geom.Rect, scale float32) geom.Rect {
 	return rect(left, top, right-left, bottom-top)
 }
 
-func insetRadii(radii backend.CornerRadii, e style.Edges) backend.CornerRadii {
-	return backend.CornerRadii{
-		TopLeft:     max(0, radii.TopLeft-max(e.Left, e.Top)),
-		TopRight:    max(0, radii.TopRight-max(e.Right, e.Top)),
-		BottomLeft:  max(0, radii.BottomLeft-max(e.Left, e.Bottom)),
-		BottomRight: max(0, radii.BottomRight-max(e.Right, e.Bottom)),
+func (p *Painter) clipDescendants(c *style.Computed, clip backend.Clip) {
+	clip.Bounds = snapRect(clip.Bounds, p.Scene.ScaleFactor())
+	p.surf = p.surf.Clip(clip.Bounds, clip.Radii)
+	if p.borderScope != 0 && c.Display != style.DisplayTableCell {
+		p.pushBorderScope(borderScope{clip: clip.Bounds, radii: clip.Radii})
 	}
 }
 
@@ -441,7 +440,7 @@ func innerBackground(q backend.Rect, c *style.Computed) backend.Rect {
 			max(0, q.Bounds.Size.Width-e.Left-e.Right),
 			max(0, q.Bounds.Size.Height-e.Top-e.Bottom),
 		),
-		CornerRadii: insetRadii(q.CornerRadii, e),
+		CornerRadii: port.InsetRadii(q.CornerRadii, e),
 		Background:  q.Background,
 	}
 }
@@ -736,6 +735,7 @@ type boxCleanup struct {
 	maxX     float32
 	maxY     float32
 	unclip   backend.Surface
+	barSurf  backend.Surface
 	layer    layerScope
 }
 
@@ -767,12 +767,12 @@ func (p *Painter) finishBox(b *boxCleanup) {
 	if b.hasCaret {
 		p.drawQuad(b.caret)
 	}
+	if (b.maxY > 0 && b.c.ScrollbarY) || (b.maxX > 0 && b.c.ScrollbarX) {
+		p.surf = b.barSurf
+		p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY)
+	}
 	if b.hasClip {
 		p.surf = b.unclip
-	}
-
-	if (b.maxY > 0 && b.c.ScrollbarY) || (b.maxX > 0 && b.c.ScrollbarX) {
-		p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY)
 	}
 	p.closeLayer(b.layer)
 }
@@ -979,7 +979,7 @@ func (p *Painter) box(
 				)
 				if activeClip.Overlaps(content) {
 					id, src := img.ImageSource()
-					borderInnerRadii := insetRadii(radii, b)
+					borderInnerRadii := port.InsetRadii(radii, b)
 					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
 				}
 			}
@@ -991,85 +991,49 @@ func (p *Painter) box(
 		return o, false, false
 	}
 
-	l, t, r, bt := b.Left+c.Padding.Left,
-		b.Top+c.Padding.Top,
-		b.Right+c.Padding.Right,
-		b.Bottom+c.Padding.Bottom
-	content := rect(
-		bounds.Origin.X+l,
-		bounds.Origin.Y+t,
-		max(0, bounds.Size.Width-l-r),
-		max(0, bounds.Size.Height-t-bt),
-	)
-	if f.HasScrollbarY || f.HasScrollbarX {
-		sbSize := f.ScrollbarSize()
-		if sbSize.Width > 0 {
-			content.Size.Width = max(0, content.Size.Width-port.UnitToPx(sbSize.Width))
-		}
-		if sbSize.Height > 0 {
-			content.Size.Height = max(0, content.Size.Height-port.UnitToPx(sbSize.Height))
-		}
-	}
-	clip := content
-	if c.OverflowX == style.OverflowVisible {
-		clip.Origin.X = 0
-		clip.Size.Width = p.Scene.Viewport().Width
-	}
-	if c.OverflowY == style.OverflowVisible {
-		clip.Origin.Y = 0
-		clip.Size.Height = p.Scene.Viewport().Height
-	}
+	content, clip, _ := port.ChildClipRect(f, c, bounds, p.Scene.Viewport())
+	unclip := p.surf
+	scrollX := c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll
+	scrollY := c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll
 	childVisible := activeClip.Intersect(clip)
-
-	if childVisible.Size.Width <= 0 || childVisible.Size.Height <= 0 {
-		ro.ClearDirty(render.DirtyScroll)
-		if activeClip.Overlaps(bounds) {
-			el, _ := ro.LogicalNode().(dom.Element)
-			if activeClip.Overlaps(content) {
-				if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
-					id, src := img.ImageSource()
-					borderInnerRadii := insetRadii(radii, b)
-					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
-				}
-			}
-			if (c.ScrollbarX && (c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll)) ||
-				(c.ScrollbarY && (c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll)) {
-				x, y, maxX, maxY := port.ResolveScrollOffset(ro, el, c)
-				if maxX > 0 || maxY > 0 {
-					p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY)
-				}
-			}
-		}
+	culled := childVisible.Size.Width <= 0 || childVisible.Size.Height <= 0
+	ro.ClearDirty(render.DirtyScroll)
+	if culled && !activeClip.Overlaps(bounds) {
 		p.closeLayer(layer)
 		return o, false, true
 	}
 
 	el, _ := ro.LogicalNode().(dom.Element)
+	var x, y, maxX, maxY float32
+	if _, isCaret := el.(dom.CaretOwner); scrollX || scrollY || isCaret {
+		x, y, maxX, maxY = port.ResolveScrollOffset(ro, el, c)
+	}
+	inner := port.InsetRadii(radii, b)
+	childClip := backend.Clip{Bounds: clip, Radii: inner}
+	if !inner.IsZero() && (maxX > 0 || maxY > 0) {
+		if showX, showY := port.ScrollbarAxesVisible(f, c, maxX, maxY); showX || showY {
+			p.clipDescendants(c, backend.Clip{Bounds: port.PaddingBox(bounds, b), Radii: inner})
+			childClip.Radii = backend.CornerRadii{}
+		}
+	}
 	if activeClip.Overlaps(content) {
 		if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
 			id, src := img.ImageSource()
-			borderInnerRadii := insetRadii(radii, b)
-			p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii)
+			p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), inner)
 		}
 	}
-
-	var x, y, maxX, maxY float32
-	if c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll ||
-		c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll {
-		x, y, maxX, maxY = port.ResolveScrollOffset(ro, el, c)
-	} else if _, isCaret := el.(dom.CaretOwner); isCaret {
-		x, y, maxX, maxY = port.ResolveScrollOffset(ro, el, c)
+	if culled {
+		if maxX > 0 || maxY > 0 {
+			p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY)
+		}
+		p.surf = unclip
+		p.closeLayer(layer)
+		return o, false, true
 	}
+
 	input, _ := el.(element.TextControl)
-	ro.ClearDirty(render.DirtyScroll)
-
-	inner := insetRadii(radii, style.EdgesTRBL(t, r, bt, l))
-	unclip := p.surf
-	clip = snapRect(clip, p.Scene.ScaleFactor())
-	p.surf = unclip.Clip(clip, inner)
-	if p.borderScope != 0 && c.Display != style.DisplayTableCell {
-		p.pushBorderScope(borderScope{clip: clip, radii: inner})
-	}
+	barSurf := p.surf
+	p.clipDescendants(c, childClip)
 	o.X -= x
 	o.Y -= y
 
@@ -1092,6 +1056,7 @@ func (p *Painter) box(
 		maxX:     maxX,
 		maxY:     maxY,
 		unclip:   unclip,
+		barSurf:  barSurf,
 		layer:    layer,
 	})
 	return o, true, false

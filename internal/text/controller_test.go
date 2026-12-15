@@ -59,7 +59,54 @@ func TestClipboardEventsUseTheLocalSelection(t *testing.T) {
 	}
 }
 
-type singleLineView struct{ CaretView }
+type singleLineView struct {
+	CaretView
+	padding float32
+}
+
+func (v singleLineView) ViewportSize() geom.Size {
+	return geom.Size{Width: 4 + v.padding, Height: 1}
+}
+
+func (v singleLineView) GetScrolledAbsoluteBounds(dom.Node) (geom.Rect, geom.Rect, bool) {
+	box := geom.Rect{Size: v.ViewportSize()}
+	return box, box, true
+}
+
+func TestCaretLineAffinity(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		end   bool
+	}{
+		{"ab", true},
+		{"界b", true},
+		{"a\nb", false},
+	} {
+		editor, host, _ := newTestEditor(tc.value)
+		editor.isMultiline = true
+		host.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyLeft}))
+		offset := len(tc.value) - 1
+		if PrefersLineEnd(editor, offset) != tc.end || PrefersLineEnd(editor, 0) {
+			t.Errorf("wrong affinity after moving left in %q", tc.value)
+		}
+		editor.SetSelectionRange(offset, offset)
+		if PrefersLineEnd(editor, offset) {
+			t.Errorf("explicit selection in %q should use next row", tc.value)
+		}
+	}
+}
+
+func TestCaretScrollIntoPadding(t *testing.T) {
+	for _, padding := range []float32{1, 2, 3} {
+		editor, host, doc := newTestEditor("abcdef")
+		doc.SetDefaultView(singleLineView{padding: padding})
+		editor.RequestCaretScroll()
+		editor.ScrollCursorIntoView()
+		if x, y := host.Scroll(); x != 3-padding || y != 0 {
+			t.Errorf("padding %g: scroll (%g,%g), want (%g,0)", padding, x, y, 3-padding)
+		}
+	}
+}
 
 func (singleLineView) GetContentRect(dom.Node) (geom.Rect, bool) {
 	return geom.Rect{Size: geom.Size{Width: 4, Height: 1}}, true

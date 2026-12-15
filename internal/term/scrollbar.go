@@ -55,15 +55,10 @@ func ChildClipRect(frag *layout.Fragment, origin geom.CellPoint, size geom.CellS
 	}
 
 	bw := ls.BorderWidth
-	pad := ls.Padding
-	insetLeft := int(bw.Left + pad.Left)
-	insetTop := int(bw.Top + pad.Top)
-	insetRight := int(bw.Right + pad.Right)
-	insetBottom := int(bw.Bottom + pad.Bottom)
-
 	scrollbars := frag.ScrollbarSize()
-	insetRight += int(scrollbars.Width)
-	insetBottom += int(scrollbars.Height)
+	insetLeft, insetTop := int(bw.Left), int(bw.Top)
+	insetRight := int(bw.Right + scrollbars.Width)
+	insetBottom := int(bw.Bottom + scrollbars.Height)
 
 	var clipRect geom.CellRect
 	if clipX {

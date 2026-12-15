@@ -3,6 +3,7 @@ package gfx
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -89,33 +90,44 @@ func ResolveScrollOffset(ro render.Object, el dom.Element, c *style.Computed) (s
 	return sx, sy, maxX, maxY
 }
 
+// PaddingBox returns the inner border edge before any scrollbar gutters.
+func PaddingBox(bounds geom.Rect, b style.Edges) geom.Rect {
+	bounds.Origin.X += b.Left
+	bounds.Origin.Y += b.Top
+	bounds.Size.Width = max(0, bounds.Size.Width-b.Left-b.Right)
+	bounds.Size.Height = max(0, bounds.Size.Height-b.Top-b.Bottom)
+	return bounds
+}
+
+// InsetRadii returns the radii at the inside of the given edges.
+func InsetRadii(radii backend.CornerRadii, e style.Edges) backend.CornerRadii {
+	return backend.CornerRadii{
+		TopLeft:     max(0, radii.TopLeft-max(e.Left, e.Top)),
+		TopRight:    max(0, radii.TopRight-max(e.Right, e.Top)),
+		BottomLeft:  max(0, radii.BottomLeft-max(e.Left, e.Bottom)),
+		BottomRight: max(0, radii.BottomRight-max(e.Right, e.Bottom)),
+	}
+}
+
 // ChildClipRect computes the element's content box (excluding border, padding,
 // and reserved scrollbar gutter) and, when either overflow axis is non-visible,
 // the child clipping rectangle spanning the full viewport on any visible axis.
-func ChildClipRect(f *layout.Fragment, c *style.Computed, bounds geom.Rect, viewport geom.Size) (content, clip geom.Rect, clips bool) {
-	b := c.Border.Widths
-	l, t, r, bt := b.Left+c.Padding.Left,
-		b.Top+c.Padding.Top,
-		b.Right+c.Padding.Right,
-		b.Bottom+c.Padding.Bottom
-	content = geom.Rect{
-		Origin: geom.Point{X: bounds.Origin.X + l, Y: bounds.Origin.Y + t},
-		Size: geom.Size{
-			Width:  max(0, bounds.Size.Width-l-r),
-			Height: max(0, bounds.Size.Height-t-bt),
-		},
-	}
-	sbSize := f.ScrollbarSize()
-	if sbSize.Width > 0 {
-		content.Size.Width = max(0, content.Size.Width-UnitToPx(sbSize.Width))
-	}
-	if sbSize.Height > 0 {
-		content.Size.Height = max(0, content.Size.Height-UnitToPx(sbSize.Height))
-	}
+func ChildClipRect(
+	f *layout.Fragment, c *style.Computed, bounds geom.Rect, viewport geom.Size,
+) (content, clip geom.Rect, clips bool) {
+	bars := f.ScrollbarSize()
+	clip = PaddingBox(bounds, c.Border.Widths)
+	clip.Size.Width = max(0, clip.Size.Width-UnitToPx(bars.Width))
+	clip.Size.Height = max(0, clip.Size.Height-UnitToPx(bars.Height))
+	pad := c.Padding
+	content = clip
+	content.Origin.X += pad.Left
+	content.Origin.Y += pad.Top
+	content.Size.Width = max(0, clip.Size.Width-pad.Left-pad.Right)
+	content.Size.Height = max(0, clip.Size.Height-pad.Top-pad.Bottom)
 	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
 		return content, geom.Rect{}, false
 	}
-	clip = content
 	if c.OverflowX == style.OverflowVisible {
 		clip.Origin.X = 0
 		clip.Size.Width = viewport.Width
@@ -147,10 +159,8 @@ func ScrollbarAxesVisible(f *layout.Fragment, c *style.Computed, maxX, maxY floa
 }
 
 // ComputeScrollbars calculates the shared track, lane, and thumb rectangles for
-// both painting and pointer hit-testing. Scrollbars sit flush inside the
-// container's border-box (inset only by Border.Widths, not by Padding) and span
-// the padding-box length minus the opposite scrollbar's lane width when both
-// axes are visible.
+// both painting and pointer hit-testing. Tracks start and end outside the
+// inner corner curves and reserve the opposite lane at the shared corner.
 func ComputeScrollbars(
 	f *layout.Fragment,
 	c *style.Computed,
@@ -162,17 +172,9 @@ func ComputeScrollbars(
 		return ScrollbarsGeometry{}
 	}
 
-	bw := c.Border.Widths
-	paddingBox := geom.Rect{
-		Origin: geom.Point{
-			X: bounds.Origin.X + bw.Left,
-			Y: bounds.Origin.Y + bw.Top,
-		},
-		Size: geom.Size{
-			Width:  max(0, bounds.Size.Width-bw.Left-bw.Right),
-			Height: max(0, bounds.Size.Height-bw.Top-bw.Bottom),
-		},
-	}
+	paddingBox := PaddingBox(bounds, c.Border.Widths)
+	inner := InsetRadii(backend.CornerRadii(c.Border.Radius), c.Border.Widths)
+	r := backend.NewClip(paddingBox, inner).Radii
 
 	var pageX, pageY float32
 	if f.Node != nil && f.Node.LayoutStyle() != nil {
@@ -183,64 +185,49 @@ func ComputeScrollbars(
 	}
 
 	sb := c.ScrollbarStyle()
-	laneWidth := sb.Width
-	if laneWidth <= 0 {
-		return ScrollbarsGeometry{}
-	}
+	paddingBox.Origin.X += r.BottomLeft
+	paddingBox.Size.Width -= r.BottomLeft
+	paddingBox.Origin.Y += r.TopRight
+	paddingBox.Size.Height -= r.TopRight
 
-	if visY {
-		opp := float32(0)
-		if visX {
-			opp = laneWidth
-		}
-		if paddingBox.Size.Height-opp <= 0 {
+	corner := max(sb.Width, r.BottomRight)
+	if visX && visY {
+		if paddingBox.Size.Height <= corner {
 			visY = false
-		}
-	}
-	if visX {
-		opp := float32(0)
-		if visY {
-			opp = laneWidth
-		}
-		if paddingBox.Size.Width-opp <= 0 {
+		} else if paddingBox.Size.Width <= corner {
 			visX = false
 		}
 	}
-
+	end := r.BottomRight
+	if visX && visY {
+		end = corner
+	}
 	var out ScrollbarsGeometry
 	if visY {
-		opp := float32(0)
-		if visX {
-			opp = laneWidth
-		}
-		if g, ok := computeScrollbarAxis(paddingBox, sb, scrollY, maxY, opp, pageY, true); ok {
-			out.HasY = true
-			out.Y = g
-		}
+		axis := scrollbarAxis{ScrollbarAxisY, scrollY, maxY, pageY}
+		out.Y, out.HasY = computeScrollbarAxis(paddingBox, sb, axis, end)
 	}
 	if visX {
-		opp := float32(0)
-		if out.HasY {
-			opp = laneWidth
-		}
-		if g, ok := computeScrollbarAxis(paddingBox, sb, scrollX, maxX, opp, pageX, false); ok {
-			out.HasX = true
-			out.X = g
-		}
+		axis := scrollbarAxis{ScrollbarAxisX, scrollX, maxX, pageX}
+		out.X, out.HasX = computeScrollbarAxis(paddingBox, sb, axis, end)
 	}
 	return out
 }
 
+type scrollbarAxis struct {
+	axis                ScrollbarAxis
+	scroll, limit, page float32
+}
+
 func computeScrollbarAxis(
-	paddingBox geom.Rect,
-	sb style.ScrollbarStyle,
-	scroll, maxScroll, oppThickness, pageSize float32,
-	vertical bool,
+	paddingBox geom.Rect, sb style.ScrollbarStyle, axis scrollbarAxis, end float32,
 ) (ScrollbarAxisGeometry, bool) {
+	vertical := axis.axis == ScrollbarAxisY
+	scroll, maxScroll, pageSize := axis.scroll, axis.limit, axis.page
 	laneWidth := sb.Width
-	length := paddingBox.Size.Width - oppThickness
+	length := paddingBox.Size.Width - end
 	if vertical {
-		length = paddingBox.Size.Height - oppThickness
+		length = paddingBox.Size.Height - end
 	}
 	if length <= 0 || laneWidth <= 0 {
 		return ScrollbarAxisGeometry{}, false
