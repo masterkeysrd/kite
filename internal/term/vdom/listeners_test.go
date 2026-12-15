@@ -12,7 +12,7 @@ import (
 
 func TestReconciler_ClearAllSubscriptionsRecursive(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := doc.Body()
 
 	innerRef := kitex.CreateRef[dom.Node]()
 	childRef := kitex.CreateRef[dom.Node]()

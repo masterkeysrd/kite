@@ -324,7 +324,7 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 
 func TestElementProps_NewEventListeners(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
 
 	var (
 		pastedText string
@@ -400,7 +400,7 @@ func TestTagStyle(t *testing.T) {
 				if tc.hasKids && len(tc.node.Children()) != 1 {
 					t.Fatalf("len(Children()) = %d, want 1", len(tc.node.Children()))
 				}
-				reals := term.Instantiate(tc.node, doc)
+				reals := mountedChildren(t, tc.node, doc)
 				if len(reals) != 1 {
 					t.Fatalf("len(Instantiate) = %d, want 1", len(reals))
 				}
@@ -433,7 +433,7 @@ func TestTagStyle(t *testing.T) {
 				if len(tc.node.Children()) != 0 {
 					t.Fatalf("len(Children()) = %d, want 0", len(tc.node.Children()))
 				}
-				reals := term.Instantiate(tc.node, doc)
+				reals := mountedChildren(t, tc.node, doc)
 				if len(reals) != 1 {
 					t.Fatalf("len(Instantiate) = %d, want 1", len(reals))
 				}

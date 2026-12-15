@@ -25,7 +25,10 @@ func BenchmarkComponentInstantiation(b *testing.B) {
 
 	for b.Loop() {
 		compNode := myButton.Props(MyButtonProps{Label: "click me"})
-		_ = kitex.Instantiate(host, compNode)
+		root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+		root.Render(compNode)
+		host.Flush()
+		root.Unmount()
 	}
 }
 
@@ -49,7 +52,10 @@ func BenchmarkComponentHooks(b *testing.B) {
 
 	for b.Loop() {
 		compNode := myCounter()
-		_ = kitex.Instantiate(host, compNode)
+		root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+		root.Render(compNode)
+		host.Flush()
+		root.Unmount()
 	}
 }
 
@@ -67,12 +73,15 @@ func BenchmarkComponentUpdate(b *testing.B) {
 
 	// Initial render
 	node1 := myCounter()
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	root.Render(node1)
+	host.Flush()
 
 	for b.Loop() {
 		node2 := myCounter()
-		kitex.Update(node2, realNode, node1)
-		node1 = node2
+		root.Render(node2)
+		host.Flush()
 	}
 }
 
@@ -98,7 +107,10 @@ func BenchmarkMemoizedUpdateChangedProps(b *testing.B) {
 	})
 
 	node1 := myComp.Props(RichProps{Label: "hello"})
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	root.Render(node1)
+	host.Flush()
 
 	for i := 0; b.Loop(); i++ {
 		// Alternate labels so props always differ, defeating the memo.
@@ -107,9 +119,8 @@ func BenchmarkMemoizedUpdateChangedProps(b *testing.B) {
 			label = "world"
 		}
 		node2 := myComp.Props(RichProps{Label: label})
-		kitex.Update(node2, realNode, node1)
-		kitex.ReleaseTree(node1)
-		node1 = node2
+		root.Render(node2)
+		host.Flush()
 	}
 }
 
@@ -336,9 +347,10 @@ func TestComponentNodeComplexityAfterInstantiate(t *testing.T) {
 	})
 
 	node := myComp()
-	_ = kitex.Instantiate(host, node)
-
-	comp := node.(*kitex.ComponentNode[struct{}])
+	comp := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer comp.Unmount()
+	comp.Render(node)
+	host.Flush()
 	if comp.ComplexityScore() != 7 {
 		t.Errorf("complexityScore = %d, want 7", comp.ComplexityScore())
 	}
@@ -357,9 +369,10 @@ func TestComponentNodeComplexityBelowThreshold(t *testing.T) {
 	})
 
 	node := myComp()
-	_ = kitex.Instantiate(host, node)
-
-	comp := node.(*kitex.ComponentNode[struct{}])
+	comp := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer comp.Unmount()
+	comp.Render(node)
+	host.Flush()
 	if comp.ComplexityScore() != 2 {
 		t.Errorf("complexityScore = %d, want 2", comp.ComplexityScore())
 	}
@@ -544,33 +557,38 @@ func TestMemoSkipsRenderOnEqualProps(t *testing.T) {
 
 	// Initial render (renderCount = 1)
 	node1 := myComp.Props(RichProps{Title: "hello"})
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	root.Render(node1)
+	host.Flush()
 	if renderCount != 1 {
 		t.Fatalf("expected renderCount=1 after Instantiate, got %d", renderCount)
 	}
 
-	comp1 := node1.(*kitex.ComponentNode[RichProps])
+	comp1 := root
 	if !comp1.MemoEnabled() {
 		t.Fatalf("shouldMemo should be true (score=%d)", comp1.ComplexityScore())
 	}
 
-	oldRendered := comp1.Rendered()
+	oldRendered := root.InspectOutput()
+	if oldRendered == nil {
+		t.Fatal("expected mounted component output")
+	}
 
 	// Update with identical props → memoization should kick in, no RenderFn call.
 	node2 := myComp.Props(RichProps{Title: "hello"})
-	kitex.Update(node2, realNode, node1)
+	renderAndFlush(root, host, node2)
 	if renderCount != 1 {
 		t.Errorf("expected renderCount=1 after memo hit, got %d (RenderFn was called unexpectedly)", renderCount)
 	}
 
-	comp2 := node2.(*kitex.ComponentNode[RichProps])
-	if comp2.Rendered() != oldRendered {
+	if root.InspectOutput() != oldRendered {
 		t.Errorf("memoized component should reuse the old rendered node")
 	}
 
 	// Update with changed props → RenderFn must be called.
 	node3 := myComp.Props(RichProps{Title: "world"})
-	kitex.Update(node3, realNode, node2)
+	renderAndFlush(root, host, node3)
 	if renderCount != 2 {
 		t.Errorf("expected renderCount=2 after prop change, got %d", renderCount)
 	}
@@ -589,15 +607,18 @@ func TestMemoDoesNotActivateForSmallTree(t *testing.T) {
 	})
 
 	node1 := myComp.Props(P{V: "a"})
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	root.Render(node1)
+	host.Flush()
 
-	comp := node1.(*kitex.ComponentNode[P])
+	comp := root
 	if comp.MemoEnabled() {
 		t.Fatalf("shouldMemo should be false for small trees (score=%d)", comp.ComplexityScore())
 	}
 
 	node2 := myComp.Props(P{V: "a"}) // identical props but small tree
-	kitex.Update(node2, realNode, node1)
+	renderAndFlush(root, host, node2)
 	if renderCount != 2 {
 		t.Errorf("small tree should always re-render, expected renderCount=2, got %d", renderCount)
 	}
@@ -622,18 +643,21 @@ func BenchmarkMemoizedUpdateIdenticalProps(b *testing.B) {
 	})
 
 	node1 := myComp.Props(RichProps{Label: "hello"})
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	root.Render(node1)
+	host.Flush()
 
 	// Confirm memoization is active.
-	comp := node1.(*kitex.ComponentNode[RichProps])
+	comp := root
 	if !comp.MemoEnabled() {
 		b.Fatalf("shouldMemo must be true for this benchmark (score=%d)", comp.ComplexityScore())
 	}
 
 	for b.Loop() {
 		node2 := myComp.Props(RichProps{Label: "hello"}) // identical props
-		kitex.Update(node2, realNode, node1)
-		node1 = node2
+		root.Render(node2)
+		host.Flush()
 	}
 }
 

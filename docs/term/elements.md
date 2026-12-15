@@ -6,6 +6,10 @@ platforms: [Terminal]
 
 Kite offers two authoring layers for the terminal port: **Reactive (Kitex)** uses `term.*` tags inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `term/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnKey(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a GFX app instead? See [GFX elements](../gfx/elements.md).
 
+For a Kitex subtree inside an imperative element, keep `root := term.CreateRootIn(container)`.
+Call `root.Render(node)` for the first render and subsequent updates. Call `root.Unmount()`
+before removing the container. A detached box in a fresh document renders synchronously.
+
 ## Build a form
 
 In reactive components, state drives `term.Input`, `term.Button`, and `term.Form` through props. In imperative trees, keep typed refs with `.Ref(&x)` and wire `.OnChange(...)` and `.OnEvent(...)` below the tree. Strings passed to imperative constructors become text nodes, and `element.Br()` inserts a hard line break (the constructor is `Br`, not `BR`).

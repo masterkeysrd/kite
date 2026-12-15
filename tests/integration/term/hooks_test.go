@@ -346,7 +346,7 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 func TestUseDocument_NilInitialRenderNested(t *testing.T) {
 
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := doc.Body()
 	defer func() {
 		term.Render(nil, container)
 

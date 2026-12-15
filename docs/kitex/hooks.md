@@ -7,6 +7,10 @@ description: Manage state, effects, context, and host services from a component.
 
 ## Rules of hooks
 
+Hook slots belong to a mounted component instance. Even when two slots receive the same
+node, their setters, context subscriptions and effect cleanups are independent. A setter
+from an unmounted instance cannot update a later mount.
+
 Call hooks at the top level of a component's render function, in the same order on every render, before any conditional return. Kitex identifies each hook by its **call position**, not its variable name:
 
 - Don't call hooks inside an `if`, loop, event handler, or effect callback — call the hook during render and use its returned getter or setter later.

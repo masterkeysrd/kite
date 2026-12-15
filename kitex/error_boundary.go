@@ -1,243 +1,117 @@
 package kitex
 
-import (
-	"runtime/debug"
-)
+import "runtime/debug"
 
 // ErrorBoundaryProps configures an ErrorBoundary.
 type ErrorBoundaryProps struct {
-	// Key identifies the boundary among its siblings during reconciliation.
+	// Key identifies the boundary among its siblings.
 	Key string
-	// Fallback renders replacement UI in the same slot when a descendant panics; call reset to remount fresh.
+	// Fallback renders replacement UI until reset.
 	Fallback func(err any, reset func()) Node
-	// OnError receives the recovered panic value and Go stack trace when a descendant fails.
+	// OnError receives a panic and its stack.
 	OnError func(err any, stack []byte)
-	// ResetKeys automatically resets a failed boundary whenever any entry changes (deep equality in order).
+	// ResetKeys trigger a retry on change.
 	ResetKeys []any
 }
 
-// ErrorBoundary catches render/reconciliation panics in its child subtree
-// and renders Fallback in place of the failed subtree.
+// ErrorBoundary renders a fallback when a descendant panics.
 func ErrorBoundary(props ErrorBoundaryProps, children ...Node) Node {
-	return &ErrorBoundaryNode{
-		fragmentNode: fragmentNode{children: children},
-		props:        props,
-		content:      children,
-	}
+	return &ErrorBoundaryNode{fragmentNode: fragmentNode{children: children}, props: props}
 }
 
-// ErrorBoundaryNode represents a keyed boundary without introducing a DOM element.
+// ErrorBoundaryNode describes a boundary without a host element.
 type ErrorBoundaryNode struct {
 	fragmentNode
-	props    ErrorBoundaryProps
-	content  []Node
-	failure  *boundaryFailure
-	contexts contextSnapshot
+	props ErrorBoundaryProps
 }
 
 var _ Node = (*ErrorBoundaryNode)(nil)
 var _ nodeInternal = (*ErrorBoundaryNode)(nil)
-var _ passthroughNode = (*ErrorBoundaryNode)(nil)
 
+// Key identifies the boundary among its siblings.
+func (b *ErrorBoundaryNode) Key() string { return b.props.Key }
+
+// Props returns the declared configuration.
+func (b *ErrorBoundaryNode) Props() any { return b.props }
+
+// TagName identifies a boundary.
+func (b *ErrorBoundaryNode) TagName() string        { return "#error-boundary" }
+func (b *ErrorBoundaryNode) sameType(old Node) bool { _, ok := old.(*ErrorBoundaryNode); return ok }
+
+type boundaryState struct {
+	mount    *instance
+	contexts contextSnapshot
+	failure  *boundaryFailure
+}
 type boundaryFailure struct {
-	value  any
-	owner  *ErrorBoundaryNode
-	parent hostParent
+	owner *boundaryState
+	root  *Root
+	value any
 }
 
-var _ dirtyWork = (*boundaryFailure)(nil)
-
-func (f *boundaryFailure) getRoot() *Root { return f.parent.root }
-
-func (f *boundaryFailure) reset() {
-	if f.parent.root == nil {
-		return
-	}
-	f.parent.root.enqueue(f)
-}
-
+func (f *boundaryFailure) getRoot() *Root { return f.root }
+func (f *boundaryFailure) reset()         { f.root.enqueue(f) }
 func (f *boundaryFailure) flush() {
 	b := f.owner
-	if b == nil || b.domParent.node == nil {
-		return
-	}
-	if b.domParent.closed() {
+	if b == nil || b.mount.host.closed() {
 		return
 	}
 	err, stack := catchRender(func() {
-		prev := captureContexts()
-		defer restoreContexts(prev)
+		defer restoreContexts(captureContexts())
 		restoreContexts(b.contexts)
-
-		b.retry(resolveDOMAnchor(b, b.domParent, b.refs))
-		updateAncestorRefs(b)
+		b.discard()
+		b.update(nil)
+		b.mount.refreshParents()
 	})
 	if err != nil {
-		handleDirtyPanic(b, err, stack)
+		handleDirtyPanic(b.mount, err, stack)
 	}
 }
-
-// Key identifies the boundary among siblings.
-func (b *ErrorBoundaryNode) Key() string { return b.props.Key }
-
-// Props returns the current boundary configuration.
-func (b *ErrorBoundaryNode) Props() any { return b.props }
-
-// TagName identifies this structural node to the reconciler.
-func (b *ErrorBoundaryNode) TagName() string { return "#error-boundary" }
-
-// Instantiate mounts the children or, on failure, the fallback.
-
-func (b *ErrorBoundaryNode) mountHost(parent hostParent) []HostNode {
-	b.domParent = parent
-	b.contexts = captureContexts()
-	b.children = b.content
-	err, stack := catchRender(func() { b.mount(parent) })
-	if err != nil {
-		b.fail(err, stack)
-		b.mount(parent)
+func (b *boundaryState) invalidate() {
+	if b.failure != nil {
+		b.failure.owner = nil
+		b.failure = nil
 	}
-	return b.refs
 }
-
-func (b *ErrorBoundaryNode) mount(parent hostParent) {
-	b.refs = nil
-	for _, n := range b.children {
-		if n != nil {
-			bindChild(n, b.domParent, b)
-			b.refs = append(b.refs, parent.mount(n)...)
+func (b *boundaryState) discard() {
+	b.invalidate()
+	for _, c := range b.mount.children {
+		if c != nil {
+			c.remove()
 		}
 	}
+	clear(b.mount.children)
+	b.mount.children = b.mount.children[:0]
 }
-
-// Update reconciles the active branch with a previous boundary.
-
-func (b *ErrorBoundaryNode) updateHost(els []HostNode, old Node) {
-	prev := old.(*ErrorBoundaryNode)
-	b.update(prev, findNextVDOMSiblingDOMNode(prev, prev.domParent))
-}
-
-func (b *ErrorBoundaryNode) update(old *ErrorBoundaryNode, anchor HostNode) {
-	b.contexts = captureContexts()
-	b.refs = old.refs
-	b.domParent = old.domParent
-	if len(b.refs) > 0 {
-		anchor = b.domParent.root.host.NextSiblingOf(b.refs[len(b.refs)-1])
-	}
-
-	b.failure = old.failure
+func (b *boundaryState) update(old Node) {
+	n := b.mount.node.(*ErrorBoundaryNode)
 	if b.failure != nil {
-		b.failure.owner = b
-		if !depsEqual(old.props.ResetKeys, b.props.ResetKeys) {
-			b.children = old.children
-			b.retry(anchor)
+		if depsEqual(old.(*ErrorBoundaryNode).props.ResetKeys, n.props.ResetKeys) {
+			b.fallback()
 			return
 		}
-		b.selectFallback()
-	} else {
-		b.children = b.content
+		b.discard()
 	}
-
-	update := func() {
-		for _, child := range b.children {
-			bindChild(child, b.domParent, b)
-		}
-		reconcileChildren(b.domParent, old, b, old.children, b.children, anchor)
-		b.refs = collectChildrenRealNodes(b.children)
-	}
-	if b.failure != nil {
-		update()
-		return
-	}
-	if err, stack := catchRender(update); err != nil {
-		old.discard()
+	err, stack := catchRender(func() { b.mount.reconcileChildren(n.children) })
+	if err != nil {
 		b.fail(err, stack)
-		b.insert(anchor)
 	}
 }
-
-func (b *ErrorBoundaryNode) discard() {
-	for _, n := range b.children {
-		discardBranch(n, b.domParent)
-	}
-	b.refs = nil
-}
-
-func discardBranch(n Node, parent hostParent) {
-	detachBranch(n, parent)
-	destroyNode(n)
-}
-
-func detachBranch(n Node, parent hostParent) {
-	if n == nil {
-		return
-	}
-	if ni, ok := n.(nodeInternal); ok {
-		for _, real := range ni.realNodes() {
-			if real == nil {
-				continue
-			}
-			if parent.contains(real) {
-				parent.remove(real)
-			}
-			parent.release(real)
-		}
-	}
-	for _, child := range n.Children() {
-		detachBranch(child, parent)
-	}
-}
-
-func (b *ErrorBoundaryNode) selectFallback() {
-	n := Empty()
-	if b.props.Fallback != nil {
-		n = b.props.Fallback(b.failure.value, b.failure.reset)
-	}
-	b.children = []Node{n}
-}
-
-func (b *ErrorBoundaryNode) fail(err any, stack []byte) {
+func (b *boundaryState) fail(err any, stack []byte) {
 	b.discard()
-	b.children = nil
-
-	f := &boundaryFailure{value: err, owner: b, parent: b.domParent}
-
-	b.failure = f
-
-	if b.props.OnError != nil {
-		b.props.OnError(err, stack)
+	b.failure = &boundaryFailure{owner: b, root: b.mount.host.root, value: err}
+	if report := b.mount.node.(*ErrorBoundaryNode).props.OnError; report != nil {
+		report(err, stack)
 	}
-	b.selectFallback()
+	b.fallback()
 }
-
-func (b *ErrorBoundaryNode) insert(anchor HostNode) {
-	b.mount(b.domParent)
-	for _, r := range b.refs {
-		safeInsertBefore(b.domParent, r, anchor)
+func (b *boundaryState) fallback() {
+	child := Empty()
+	if fallback := b.mount.node.(*ErrorBoundaryNode).props.Fallback; fallback != nil {
+		child = fallback(b.failure.value, b.failure.reset)
 	}
+	b.mount.reconcileChildren([]Node{child})
 }
-
-func (b *ErrorBoundaryNode) retry(anchor HostNode) {
-	b.failure.owner = nil
-	b.failure = nil
-	b.discard()
-
-	b.children = b.content
-	if err, stack := catchRender(func() { b.insert(anchor) }); err != nil {
-		b.fail(err, stack)
-		b.insert(anchor)
-	}
-}
-
-// Release invalidates outstanding retry callbacks.
-func (b *ErrorBoundaryNode) Release() {
-	if b.failure != nil && b.failure.owner == b {
-		b.failure.owner = nil
-	}
-	b.failure = nil
-	b.fragmentNode.Release()
-}
-
 func catchRender(fn func()) (err any, stack []byte) {
 	defer func() {
 		if err = recover(); err != nil {
@@ -247,23 +121,17 @@ func catchRender(fn func()) (err any, stack []byte) {
 	fn()
 	return
 }
-
-func handleDirtyPanic(node Node, err any, stack []byte) {
-	for p := getVDOMParent(node); p != nil; p = getVDOMParent(p) {
-		b, ok := p.(*ErrorBoundaryNode)
-		if !ok || b.failure != nil {
+func handleDirtyPanic(i *instance, err any, stack []byte) {
+	for p := i.parent; p != nil; p = p.parent {
+		b := p.boundary
+		if b == nil || b.failure != nil {
 			continue
 		}
-
 		err, stack = catchRender(func() {
-			prev := captureContexts()
-			defer restoreContexts(prev)
+			defer restoreContexts(captureContexts())
 			restoreContexts(b.contexts)
-
-			anchor := resolveDOMAnchor(b, b.domParent, b.refs)
 			b.fail(err, stack)
-			b.insert(anchor)
-			updateAncestorRefs(b)
+			p.refreshParents()
 		})
 		if err == nil {
 			return

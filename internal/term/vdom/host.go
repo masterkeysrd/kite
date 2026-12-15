@@ -13,15 +13,11 @@ import (
 func NewHost(container dom.Element) kitex.Host { return domHost{container: container} }
 
 type domHost struct {
-	container     dom.Element
-	standaloneDoc dom.Document
+	container dom.Element
 }
 
 func (h domHost) Document() dom.Document {
-	if h.container != nil {
-		return h.container.OwnerDocument()
-	}
-	return h.standaloneDoc
+	return h.container.OwnerDocument()
 }
 
 var _ kitex.Host = domHost{}
@@ -87,22 +83,6 @@ func (h domHost) PrepareRoot(onClose func()) {
 			term.OnClose(onClose)
 		}
 	}
-}
-
-func Instantiate(n kitex.Node, doc dom.Document) []dom.Node {
-	refs := kitex.Instantiate(domHost{standaloneDoc: doc}, n)
-	out := make([]dom.Node, len(refs))
-	for i, ref := range refs {
-		out[i] = ref.(dom.Node)
-	}
-	return out
-}
-func Update(n kitex.Node, els []dom.Node, old kitex.Node) {
-	refs := make([]kitex.HostNode, len(els))
-	for i, el := range els {
-		refs[i] = el
-	}
-	kitex.Update(n, refs, old)
 }
 
 func (domHost) PushFocusScope(node kitex.HostNode) func() {

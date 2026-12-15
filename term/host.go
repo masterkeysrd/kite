@@ -55,6 +55,4 @@ func Render(n kitex.Node, container dom.Element) {
 }
 func Unmount(container dom.Element) { Render(nil, container) }
 
-func Instantiate(n kitex.Node, doc dom.Document) []dom.Node { return vdom.Instantiate(n, doc) }
-func Update(n kitex.Node, els []dom.Node, old kitex.Node)   { vdom.Update(n, els, old) }
-func ClearAllSubscriptions(n dom.Node)                      { vdom.ClearAllSubscriptions(n) }
+func ClearAllSubscriptions(n dom.Node) { vdom.ClearAllSubscriptions(n) }

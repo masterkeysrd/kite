@@ -18,8 +18,8 @@ type Root struct {
 	effects, layoutEffects []*effectHookState
 
 	// Committed tree, protected by renderMutex.
-	tree     Node
-	firstRef [1]HostNode
+	tree     *instance
+	cleanups []func()
 
 	// flushMu is separate from renderMutex so callbacks on worker goroutines
 	// can queue dirty components while the current batch is rendering.

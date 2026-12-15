@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -362,23 +363,24 @@ func TestTrail_UseApp_Exit(t *testing.T) {
 func TestTrail_Spacer_And_Newline(t *testing.T) {
 	doc := dom.NewDocument()
 
-	// Newline default (1)
-	nl1 := trail.Newline()
-	nodes1 := term.Instantiate(nl1, doc)
+	container := element.NewBox(doc)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+	root.Render(trail.Newline())
+	nodes1 := slices.Collect(container.ChildNodes())
 	if len(nodes1) != 1 {
 		t.Fatalf("expected 1 DOM node for Newline(), got %d", len(nodes1))
 	}
 
 	// Newline with count (3)
-	nl3 := trail.Newline(3)
-	nodes3 := term.Instantiate(nl3, doc)
+	root.Render(trail.Newline(3))
+	nodes3 := slices.Collect(container.ChildNodes())
 	if len(nodes3) != 1 {
 		t.Fatalf("expected 1 DOM node for Newline(3), got %d", len(nodes3))
 	}
 
-	// Spacer
-	sp := trail.Spacer()
-	nodesSp := term.Instantiate(sp, doc)
+	root.Render(trail.Spacer())
+	nodesSp := slices.Collect(container.ChildNodes())
 	if len(nodesSp) != 1 {
 		t.Fatalf("expected 1 DOM node for Spacer(), got %d", len(nodesSp))
 	}
@@ -979,7 +981,11 @@ func TestTrail_Transform(t *testing.T) {
 	}, "first\nsecond")
 
 	doc := dom.NewDocument()
-	nodes := term.Instantiate(node, doc)
+	container := element.NewBox(doc)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+	root.Render(node)
+	nodes := slices.Collect(container.ChildNodes())
 	if len(nodes) != 1 {
 		t.Fatalf("expected 1 node, got %d", len(nodes))
 	}

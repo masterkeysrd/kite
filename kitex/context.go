@@ -10,7 +10,6 @@ type Context[T any] struct {
 	safelyComparable bool
 	defaultValue     T
 	stack            []*contextEntry[T]
-	pool             *sync.Pool
 }
 
 // contextEntry holds a provider's current value and its subscriber set.
@@ -59,6 +58,7 @@ func (c *Context[T]) captureStack() any {
 	if len(c.stack) == 0 {
 		return nil
 	}
+
 	s := make([]*contextEntry[T], len(c.stack))
 	copy(s, c.stack)
 	return s
@@ -72,6 +72,7 @@ func (c *Context[T]) restoreStack(val any) {
 		c.stack = nil
 		return
 	}
+
 	c.stack = val.([]*contextEntry[T])
 }
 
@@ -132,9 +133,6 @@ func CreateContext[T any](defaultValue T) *Context[T] {
 	ctx := &Context[T]{
 		safelyComparable: isSafelyComparable(reflect.TypeFor[T]()),
 		defaultValue:     defaultValue,
-		pool: &sync.Pool{
-			New: func() any { return &ProviderNode[T]{} },
-		},
 	}
 	contextsMu.Lock()
 	allContexts = append(allContexts, ctx)

@@ -557,14 +557,14 @@ func TestContextCycle(t *testing.T) {
 	}
 	ctx := kitex.CreateContext[any](nil)
 	old, updated := ctx.Provider(a), ctx.Provider(b)
-	old.InitInspectEntry()
-	updated.UpdateInspectEntry(old)
-	if updated.InspectEntryValue() != a {
+	entry := kitex.InspectEntry(old)
+	entry.Apply(old, updated)
+	if entry.Value() != a {
 		t.Fatal("equal cycles triggered update")
 	}
 	b.Items = []int{2}
-	updated.UpdateInspectEntry(old)
-	if updated.InspectEntryValue() != b {
+	entry.Apply(old, updated)
+	if entry.Value() != b {
 		t.Fatal("changed cyclic value lost")
 	}
 }
@@ -579,10 +579,10 @@ func BenchmarkContextProviderUpdate(b *testing.B) {
 func benchmarkContextUpdate[T any](b *testing.B, first, second T) {
 	ctx := kitex.CreateContext(first)
 	prev, next := ctx.Provider(first), ctx.Provider(second)
-	prev.InitInspectEntry()
+	entry := kitex.InspectEntry(prev)
 	b.ReportAllocs()
 	for b.Loop() {
-		next.UpdateInspectEntry(prev)
+		entry.Apply(prev, next)
 		prev, next = next, prev
 	}
 }

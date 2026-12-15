@@ -11,7 +11,7 @@ import (
 
 func TestForm_VDOM_Instantiation_AndUpdate(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
 
 	submitCount1 := 0
 	submitCount2 := 0

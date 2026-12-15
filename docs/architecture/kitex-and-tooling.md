@@ -17,20 +17,25 @@ Reconciliation hot paths avoid runtime reflection altogether. At component regis
 
 Stateful logic composes through hooks backed by an implicit render stack. `UseLayoutEffect`
 runs synchronously after reconciliation, before Sync. `UseEffect` schedules a separate task
-through `PostMacro`. Unmounting invokes `Destroy()`, runs cleanup callbacks, unsubscribes from
-context providers and recurses through child boundaries before removing DOM nodes. See
+through `PostMacro`. Roots own the mounted instance tree. Each instance retains its last
+applied descriptor. Unmounting detaches host output, invalidates component references and
+unsubscribes consumers. Effects and cleanups run outside the tree lock. See
 [Terminal hooks](../term/hooks.md) and [GFX hooks](../gfx/hooks.md).
 
 To keep large reactive trees responsive at 60 FPS without forcing manual memo wrappers everywhere, `kitex` applies automatic **JIT complexity memoization**: once a component subtree is complex enough to benefit, reconciliation skips re-rendering it when its comparable props are unchanged and it has no passed children. Context providers track subscribed consumers directly and bypass memoization whenever a provided value changes, ensuring updates still reach deep descendants.
 
 ## Lock-Safe Threading Model
 
-Because Go applications routinely drive UI updates from background goroutines — resolved `core/promise` callbacks, stream iterators, network workers, and timers — `MarkDirty` may be called from any goroutine at any time. `kitex` guards every piece of shared reconciler state with explicit synchronization boundaries rather than assuming main-thread callers:
+State setters can run on any goroutine, including promise callbacks and timers.
 
-- **Separated lock domains:** `renderMutex` serializes whole-tree operations (`Render` and dirty flushes), while each root's `flushMu` independently guards its dirty queue, scheduling flag, and flush depth. Keeping these two locks separate lets worker goroutines enqueue dirty work without blocking on an in-progress render.
-- **`ClearDirty` before `ReRender`:** A component's dirty flag is always cleared *before* executing `ReRender`. Clearing it afterward would erase any new dirty flag raised concurrently by a worker goroutine during the render pass, silently dropping that update.
-- **Clearing the flush guard inside `finishFlush`:** The root's in-progress flush guard is cleared *inside* the same `flushMu` critical section that proves the dirty queue is empty. Releasing the lock first would open a race window where a concurrent `MarkDirty` observes an active flush, skips scheduling a new wake-up, and leaves its update stranded.
-- **Per-component state guards:** Mutable fields reachable from asynchronous callbacks (`ComponentNode.dirty`, `hookState.value`, and `componentRef.node`) are individually synchronized so callbacks never race on unsynchronized locals shared across goroutines.
+- `renderMutex` serializes whole-tree work. Each root's `flushMu` guards its dirty queue,
+  scheduling flag and flush depth so workers can enqueue work during a render.
+- Each component atomically clears its dirty flag before rendering. Updates raised during
+  the render remain pending.
+- The root drops its flush guard under the same `flushMu` lock that establishes the queue
+  is empty. A concurrent update either joins the flush or schedules another one.
+- Hook values and component references have their own guards. Unmount disconnects the
+  reference before the structural instance can be reused.
 
 ## Port-Neutral Ecosystem Packages
 

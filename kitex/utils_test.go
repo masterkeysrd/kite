@@ -220,7 +220,7 @@ func TestFragment_Empty(t *testing.T) {
 }
 
 func TestMap_SpreadIntoBox(t *testing.T) {
-	host := new(kitextest.MemoryHost)
+	root := newTestRoot(t)
 
 	type Row struct {
 		Key  string
@@ -237,7 +237,8 @@ func TestMap_SpreadIntoBox(t *testing.T) {
 	}),
 	)
 
-	real := kitex.Instantiate(host, vdom)[0].(*kitextest.MemoryNode)
+	root.Render(vdom)
+	real := first(root.container)
 	count := len(real.Children)
 	if count != 3 {
 		t.Fatalf("expected 3 rendered children, got %d", count)
@@ -245,13 +246,14 @@ func TestMap_SpreadIntoBox(t *testing.T) {
 }
 
 func TestIf_SpreadIntoBox(t *testing.T) {
-	host := new(kitextest.MemoryHost)
+	root := newTestRoot(t)
 
 	render := func(show bool) *kitextest.MemoryNode {
 		vdom := testBox(kitex.Text("always"),
 			kitex.If(show, func() kitex.Node { return kitex.Text("conditional") }),
 		)
-		return kitex.Instantiate(host, vdom)[0].(*kitextest.MemoryNode)
+		root.Render(vdom)
+		return first(root.container)
 	}
 
 	// With show=true: 2 children

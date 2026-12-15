@@ -145,16 +145,6 @@ func Unmount(container dom.Element) {
 	Render(nil, container)
 }
 
-// Instantiate creates the DOM nodes for n in doc without attaching them to a container.
-func Instantiate(n kitex.Node, doc dom.Document) []dom.Node {
-	return vdom.Instantiate(n, doc)
-}
-
-// Update applies the changes from old to n to the DOM nodes representing old.
-func Update(n kitex.Node, els []dom.Node, old kitex.Node) {
-	vdom.Update(n, els, old)
-}
-
 // ClearAllSubscriptions removes event listeners installed by GFX props on n and its descendants.
 func ClearAllSubscriptions(n dom.Node) {
 	vdom.ClearAllSubscriptions(n)

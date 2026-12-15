@@ -100,7 +100,8 @@ It creates no native window. `gfx.CreateRoot(win.Body()).Render(node)` queues th
 render. `Open` starts the document loop, which commits the tree and runs layout effects
 before `load` and the first frame. For an imperative tree, use `win.Post` to call
 `win.Body().AppendChild(el)` on the document loop. `gfx.CreateRoot(container)` can also render into one element of that tree;
-the application unmounts that root before removing its container.
+the application unmounts that root before removing its container. Each window's root owns its
+mounted instances. Reusing one Kitex node across windows does not share hook state.
 
 `win.Open()` returns a promise without waiting. An open window returns success immediately.
 Invalid configuration, a stopped app or a destroyed window rejects immediately. Native

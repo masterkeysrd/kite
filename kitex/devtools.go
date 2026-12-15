@@ -62,10 +62,15 @@ func BuildDevToolsSnapshot(lookup func(HostNode) (string, any)) []*VDOMSnapshot 
 	return roots
 }
 
-func snapshotVDOMNode(node Node, lookup func(HostNode) (string, any), counter *int) *VDOMSnapshot {
-	if node == nil {
+func snapshotVDOMNode(
+	m *instance,
+	lookup func(HostNode) (string, any),
+	counter *int,
+) *VDOMSnapshot {
+	if m == nil || m.node == nil {
 		return nil
 	}
+	node := m.node
 
 	*counter++
 	snap := &VDOMSnapshot{
@@ -74,26 +79,20 @@ func snapshotVDOMNode(node Node, lookup func(HostNode) (string, any), counter *i
 		UniqueID: fmt.Sprintf("vdom-%d", *counter),
 	}
 
-	if ni, ok := node.(nodeInternal); ok {
-		if refs := ni.realNodes(); len(refs) > 0 {
-			n := refs[0]
-			if el, ok := n.(interface{ ID() string }); ok {
-				snap.DomID = el.ID()
-			}
-			if lookup != nil {
-				snap.DomUniqueID, snap.Rect = lookup(n)
-			}
+	if n := m.first(); n != nil {
+		if el, ok := n.(interface{ ID() string }); ok {
+			snap.DomID = el.ID()
+		}
+		if lookup != nil {
+			snap.DomUniqueID, snap.Rect = lookup(n)
 		}
 	}
 	snap.Props = cleanProps(node.Props())
+	snap.DeclFile, snap.DeclLine, snap.InstFile, snap.InstLine = SourceOf(node)
 
-	if st, ok := node.(sourceTracker); ok {
-		snap.DeclFile, snap.DeclLine, snap.InstFile, snap.InstLine = st.getSource()
-	}
-
-	if ci, ok := node.(componentNodeInspector); ok {
+	if ci := m.component; ci != nil {
 		snap.Kind = "component"
-		hooks := ci.getHooks()
+		hooks := ci.hooks
 		for idx, h := range hooks {
 			if hd, ok := h.(hookDescriptor); ok {
 				val := cleanProps(hd.hookValue())
@@ -127,26 +126,16 @@ func snapshotVDOMNode(node Node, lookup func(HostNode) (string, any), counter *i
 			}
 		}
 
-		rendered := ci.getRendered()
-		if rendered != nil {
-			childSnap := snapshotVDOMNode(rendered, lookup, counter)
-			if childSnap != nil {
-				snap.Children = append(snap.Children, childSnap)
-			}
-		}
+	} else if m.entry != nil {
+		snap.Kind = "provider"
+	} else if m.boundary != nil {
+		snap.Kind = "boundary"
 	} else {
-		if ni, ok := node.(nodeInternal); ok && ni.isProvider() {
-			snap.Kind = "provider"
-		} else if _, ok := node.(*ErrorBoundaryNode); ok {
-			snap.Kind = "boundary"
-		} else {
-			snap.Kind = "element"
-		}
-		for _, child := range node.Children() {
-			childSnap := snapshotVDOMNode(child, lookup, counter)
-			if childSnap != nil {
-				snap.Children = append(snap.Children, childSnap)
-			}
+		snap.Kind = "element"
+	}
+	for _, child := range m.children {
+		if s := snapshotVDOMNode(child, lookup, counter); s != nil {
+			snap.Children = append(snap.Children, s)
 		}
 	}
 

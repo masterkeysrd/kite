@@ -5,6 +5,19 @@ description: Define Kitex components, reconcile keyed children, and manage root 
 
 > The component model is the same on every port. Examples that need port elements show Terminal and GFX tabs; see [GFX elements](../gfx/elements.md) for the GFX tags.
 
+## Node reuse and identity
+
+A `kitex.Node` describes UI, not a mounted occurrence. Treat its props and children as
+read-only. `Children()` reports declared children, not a component's rendered output.
+The same node can appear twice, including in different roots. Each occurrence has its own
+host output, state, effects and subscriptions. An explicit ref still has only one `Current`
+slot; use distinct refs to retain both host elements.
+
+Within one parent, a key identifies a sibling across reordering. Unkeyed children match
+by position, including an aligned suffix when siblings are inserted before it.
+Changing type, key or parent mounts a new occurrence. Unmounting one root
+does not invalidate descriptors held by another.
+
 ## Declare a component, then create nodes
 
 `kitex.FC` defines a component. Its render function takes one props value and returns a `kitex.Node` describing the UI. Calling the resulting component creates a node; Kitex calls the render function when it needs the subtree. Declare the component once, usually in a package variable. Re-registering it inside another render repeats setup such as inspecting the props type for a key.
@@ -159,15 +172,15 @@ Wrap a subtree that should fail independently. Crash the preview below to see `O
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `Fallback` | `func(err any, reset func()) Node` | Renders replacement UI in the same slot when a descendant panics; call reset to remount fresh. |
-| `Key` | `string` | Identifies the boundary among its siblings during reconciliation. |
-| `ResetKeys` | `[]any` | Automatically resets a failed boundary whenever any entry changes (deep equality in order). |
+| `Fallback` | `func(err any, reset func()) Node` | Renders replacement UI until reset. |
+| `Key` | `string` | Identifies the boundary among its siblings. |
+| `ResetKeys` | `[]any` | Trigger a retry on change. |
 
 **Events**
 
 | Event | Type | Description |
 | --- | --- | --- |
-| `OnError` | `func(err any, stack []byte)` | Receives the recovered panic value and Go stack trace when a descendant fails. |
+| `OnError` | `func(err any, stack []byte)` | Receives a panic and its stack. |
 
 </details>
 <!-- genref:end -->

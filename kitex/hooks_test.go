@@ -121,7 +121,9 @@ func TestUseStatePersistence(t *testing.T) {
 
 	// 1. Initial instantiate
 	node := myComp()
-	realNodes := kitex.Instantiate(host, node)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node)
 
 	if renderCount != 1 {
 		t.Fatalf("expected renderCount to be 1, got %d", renderCount)
@@ -135,7 +137,7 @@ func TestUseStatePersistence(t *testing.T) {
 
 	// 2. Simulate update/re-render without state changes
 	node2 := myComp()
-	kitex.Update(node2, realNodes, node)
+	renderAndFlush(root, host, node2)
 
 	if renderCount != 2 {
 		t.Fatalf("expected renderCount to be 2, got %d", renderCount)
@@ -161,14 +163,13 @@ func TestUseStatePersistence(t *testing.T) {
 	if dirtyNode != node2 {
 		t.Errorf("expected dirtyNode callback to be triggered with component node")
 	}
-	compNode := node2.(*kitex.ComponentNode[struct{}])
-	if !compNode.IsDirty() {
+	if !root.InspectDirty() {
 		t.Errorf("expected component to be marked dirty")
 	}
 
 	// In a real reconciler, it would re-render. Let's simulate that re-render:
 	node3 := myComp()
-	kitex.Update(node3, realNodes, node2)
+	renderAndFlush(root, host, node3)
 
 	if renderCount != 3 {
 		t.Fatalf("expected renderCount to be 3, got %d", renderCount)
@@ -193,14 +194,16 @@ func TestUseStateMarkDirty(t *testing.T) {
 	})
 
 	node := myComp()
-	_ = kitex.Instantiate(host, node)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node)
 
-	compNode, ok := node.(*kitex.ComponentNode[struct{}])
+	_, ok := node.(*kitex.ComponentNode[struct{}])
 	if !ok {
 		t.Fatalf("expected *ComponentNode[struct{}], got %T", node)
 	}
 
-	if compNode.IsDirty() {
+	if root.InspectDirty() {
 		t.Errorf("expected component node to be clean initially")
 	}
 
@@ -208,7 +211,7 @@ func TestUseStateMarkDirty(t *testing.T) {
 	setState(1)
 
 	// Verify that the ComponentNode is now dirty
-	if !compNode.IsDirty() {
+	if !root.InspectDirty() {
 		t.Errorf("expected component node to be marked dirty after state update")
 	}
 }
@@ -238,7 +241,9 @@ func TestUseRef(t *testing.T) {
 
 	// 1. Initial instantiate
 	node1 := myComp()
-	realNodes := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 
 	if renderCount != 1 {
 		t.Fatalf("expected renderCount to be 1, got %d", renderCount)
@@ -262,8 +267,7 @@ func TestUseRef(t *testing.T) {
 
 	myRef.Current = 200
 
-	compNode := node1.(*kitex.ComponentNode[struct{}])
-	if compNode.IsDirty() {
+	if root.InspectDirty() {
 		t.Errorf("expected modifying ref value not to mark component dirty")
 	}
 	if dirtyCalled {
@@ -272,7 +276,7 @@ func TestUseRef(t *testing.T) {
 
 	// 3. Simulate update/re-render and verify persistence
 	node2 := myComp()
-	kitex.Update(node2, realNodes, node1)
+	renderAndFlush(root, host, node2)
 
 	if renderCount != 2 {
 		t.Fatalf("expected renderCount to be 2, got %d", renderCount)
@@ -317,7 +321,9 @@ func TestUseReducer_InitialState(t *testing.T) {
 	})
 
 	node := myComp()
-	_ = kitex.Instantiate(host, node)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node)
 
 	if getState() != 42 {
 		t.Errorf("expected initial state 42, got %d", getState())
@@ -346,13 +352,15 @@ func TestUseReducer_Dispatch(t *testing.T) {
 	})
 
 	node := myComp()
-	realNodes := kitex.Instantiate(host, node)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node)
 
 	dispatch("inc")
 
 	// Simulate re-render
 	node2 := myComp()
-	kitex.Update(node2, realNodes, node)
+	renderAndFlush(root, host, node2)
 
 	if getState() != 11 {
 		t.Errorf("expected state to be 11 after inc dispatch, got %d", getState())
@@ -381,7 +389,9 @@ func TestUseReducer_MultipleDispatches(t *testing.T) {
 	})
 
 	node := myComp()
-	realNodes := kitex.Instantiate(host, node)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node)
 
 	dispatch("inc")
 	dispatch("inc")
@@ -390,7 +400,7 @@ func TestUseReducer_MultipleDispatches(t *testing.T) {
 
 	// Simulate re-render
 	node2 := myComp()
-	kitex.Update(node2, realNodes, node)
+	renderAndFlush(root, host, node2)
 
 	if getState() != 12 {
 		t.Errorf("expected state to be 12 after multiple dispatches, got %d", getState())
@@ -409,7 +419,9 @@ func TestUseReducer_DispatchTriggersReRender(t *testing.T) {
 	})
 
 	node := myComp()
-	_ = kitex.Instantiate(host, node)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node)
 
 	var dirtyNode kitex.Node
 	oldDirty := kitex.OnComponentDirty
@@ -425,8 +437,7 @@ func TestUseReducer_DispatchTriggersReRender(t *testing.T) {
 	if dirtyNode != node {
 		t.Errorf("expected OnComponentDirty to be triggered with component node")
 	}
-	compNode := node.(*kitex.ComponentNode[struct{}])
-	if !compNode.IsDirty() {
+	if !root.InspectDirty() {
 		t.Errorf("expected component node to be marked dirty after dispatch")
 	}
 }
@@ -444,10 +455,12 @@ func TestUseReducer_StableGetterAcrossRenders(t *testing.T) {
 	})
 
 	node1 := myComp()
-	realNodes := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 
 	node2 := myComp()
-	kitex.Update(node2, realNodes, node1)
+	renderAndFlush(root, host, node2)
 
 	if len(getStates) != 2 {
 		t.Fatalf("expected 2 renders, got %d", len(getStates))
@@ -486,13 +499,15 @@ func TestUseCallback_ReturnsSameRef(t *testing.T) {
 		useSecond bool
 		x         int
 	}{useSecond: false, x: 1})
-	realNodes := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 
 	node2 := myComp.Props(struct {
 		useSecond bool
 		x         int
 	}{useSecond: true, x: 1})
-	kitex.Update(node2, realNodes, node1)
+	renderAndFlush(root, host, node2)
 
 	if len(callbacks) != 2 {
 		t.Fatalf("expected 2 renders, got %d", len(callbacks))
@@ -531,13 +546,15 @@ func TestUseCallback_UpdatesOnDepsChange(t *testing.T) {
 		useSecond bool
 		x         int
 	}{useSecond: false, x: 1})
-	realNodes := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 
 	node2 := myComp.Props(struct {
 		useSecond bool
 		x         int
 	}{useSecond: true, x: 2})
-	kitex.Update(node2, realNodes, node1)
+	renderAndFlush(root, host, node2)
 
 	if len(callbacks) != 2 {
 		t.Fatalf("expected 2 renders, got %d", len(callbacks))
@@ -570,10 +587,12 @@ func TestUseCallback_NoDeps_MemoizesAcrossLifetime(t *testing.T) {
 	})
 
 	node1 := myComp.Props(struct{ useSecond bool }{useSecond: false})
-	realNodes := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 
 	node2 := myComp.Props(struct{ useSecond bool }{useSecond: true})
-	kitex.Update(node2, realNodes, node1)
+	renderAndFlush(root, host, node2)
 
 	if len(callbacks) != 2 {
 		t.Fatalf("expected 2 renders, got %d", len(callbacks))
@@ -1879,7 +1898,9 @@ func TestUseMemoCallsFactoryOnFirstRender(t *testing.T) {
 	})
 
 	node := myComp()
-	_ = kitex.Instantiate(host, node)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node)
 
 	if callCount != 1 {
 		t.Errorf("expected factory to be called once on first render, got %d", callCount)
@@ -1906,14 +1927,16 @@ func TestUseMemoReturnsCachedValueWhenDepsUnchanged(t *testing.T) {
 
 	// Initial render: dep=5
 	node1 := myComp.Props(P{Dep: 5})
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 	if callCount != 1 || lastVal != 50 {
 		t.Fatalf("initial render: callCount=%d lastVal=%d, want 1 / 50", callCount, lastVal)
 	}
 
 	// Re-render with same dep → factory should NOT be called.
 	node2 := myComp.Props(P{Dep: 5})
-	kitex.Update(node2, realNode, node1)
+	renderAndFlush(root, host, node2)
 	if callCount != 1 {
 		t.Errorf("same deps: factory should not be called again, got callCount=%d", callCount)
 	}
@@ -1923,7 +1946,7 @@ func TestUseMemoReturnsCachedValueWhenDepsUnchanged(t *testing.T) {
 
 	// Re-render with changed dep → factory MUST be called.
 	node3 := myComp.Props(P{Dep: 7})
-	kitex.Update(node3, realNode, node2)
+	renderAndFlush(root, host, node3)
 	if callCount != 2 {
 		t.Errorf("changed deps: factory should be called, got callCount=%d", callCount)
 	}
@@ -1951,21 +1974,23 @@ func TestUseMemoMultipleDeps(t *testing.T) {
 	})
 
 	node1 := myComp.Props(P{A: 1, B: "x"})
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 	if callCount != 1 {
 		t.Fatalf("initial: callCount=%d, want 1", callCount)
 	}
 
 	// Same deps → no re-eval.
 	node2 := myComp.Props(P{A: 1, B: "x"})
-	kitex.Update(node2, realNode, node1)
+	renderAndFlush(root, host, node2)
 	if callCount != 1 {
 		t.Errorf("same deps: callCount=%d, want 1", callCount)
 	}
 
 	// Changing B only → re-eval.
 	node3 := myComp.Props(P{A: 1, B: "y"})
-	kitex.Update(node3, realNode, node2)
+	renderAndFlush(root, host, node3)
 	if callCount != 2 {
 		t.Errorf("changed B: callCount=%d, want 2", callCount)
 	}
@@ -1986,15 +2011,17 @@ func TestUseMemoEmptyDeps(t *testing.T) {
 	})
 
 	node1 := myComp()
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 	if callCount != 1 {
 		t.Fatalf("initial: callCount=%d, want 1", callCount)
 	}
 
 	node2 := myComp()
-	kitex.Update(node2, realNode, node1)
+	renderAndFlush(root, host, node2)
 	node3 := myComp()
-	kitex.Update(node3, realNode, node2)
+	renderAndFlush(root, host, node3)
 	if callCount != 1 {
 		t.Errorf("empty deps: factory should run only once, got callCount=%d", callCount)
 	}
@@ -2033,11 +2060,12 @@ func BenchmarkUseMemoHitRate(b *testing.B) {
 	})
 
 	node1 := myComp()
-	realNode := kitex.Instantiate(host, node1)
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	defer root.Unmount()
+	renderAndFlush(root, host, node1)
 
 	for b.Loop() {
 		node2 := myComp()
-		kitex.Update(node2, realNode, node1)
-		node1 = node2
+		renderAndFlush(root, host, node2)
 	}
 }

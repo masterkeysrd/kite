@@ -1,202 +1,71 @@
 package kitex
 
-import (
-	"reflect"
-	"sync"
-)
+import "reflect"
 
-// ProviderNode is a virtual/passthrough context provider node.
+// ProviderNode declares a context value for its children.
 type ProviderNode[T any] struct {
-	ctx        *Context[T]
-	value      T
-	children   []Node
-	entry      *contextEntry[T]
-	pool       *sync.Pool
-	refs       []HostNode
-	domParent  hostParent
-	vdomParent Node
+	ctx      *Context[T]
+	value    T
+	children []Node
 }
 
-func (p *ProviderNode[T]) setDOMParent(parent hostParent) {
-	p.domParent = parent
-}
-
-func (p *ProviderNode[T]) setVDOMParent(parent Node) {
-	p.vdomParent = parent
-}
-
-func (p *ProviderNode[T]) getVDOMParent() Node {
-	return p.vdomParent
-}
-
-// Ensure compile-time interface compliance.
 var _ Node = (*ProviderNode[int])(nil)
-var _ nodeInternal = (*ProviderNode[int])(nil)
-var _ providerInstance = (*ProviderNode[int])(nil)
-var _ passthroughNode = (*ProviderNode[int])(nil)
+var _ providerDescriptor = (*ProviderNode[int])(nil)
 
-// Provider constructs a ProviderNode for the given context and value.
+type providerDescriptor interface {
+	nodeInternal
+	enter(*instance, Node)
+	leave()
+}
+
+// Provider declares a scoped value for c.
 func (c *Context[T]) Provider(value T, children ...Node) *ProviderNode[T] {
-	p := c.pool.Get().(*ProviderNode[T])
-	p.ctx = c
-	p.value = value
-	p.children = children
-	p.entry = nil
-	p.pool = c.pool
-	p.refs = nil
-	p.domParent = hostParent{}
-	p.vdomParent = nil
-	return p
+	return &ProviderNode[T]{ctx: c, value: value, children: children}
 }
 
-// TagName returns a type-specific tag for the provider.
-func (p *ProviderNode[T]) TagName() string {
-	t := reflect.TypeFor[T]()
-	return "provider-" + t.String()
+// TagName identifies the provider value type.
+func (p *ProviderNode[T]) TagName() string { return "provider-" + reflect.TypeFor[T]().String() }
+
+// Props returns the declared value.
+func (p *ProviderNode[T]) Props() any { return p.value }
+
+// Children returns the declared subtree.
+func (p *ProviderNode[T]) Children() []Node { return p.children }
+
+// Key is empty for providers.
+func (p *ProviderNode[T]) Key() string            { return "" }
+func (p *ProviderNode[T]) isProvider() bool       { return true }
+func (p *ProviderNode[T]) containsProvider() bool { return true }
+func (p *ProviderNode[T]) complexity() int        { s, _, _ := buildElementInfo(p.children); return s }
+func (p *ProviderNode[T]) sameType(old Node) bool {
+	prev, ok := old.(*ProviderNode[T])
+	return ok && p.ctx == prev.ctx
 }
-
-// Props returns the provider's current value.
-func (p *ProviderNode[T]) Props() any {
-	return p.value
-}
-
-// Children returns the provider's virtual children.
-func (p *ProviderNode[T]) Children() []Node {
-	return p.children
-}
-
-// Key returns the provider's key (always empty).
-func (p *ProviderNode[T]) Key() string {
-	return ""
-}
-
-// realNodes returns the slice of DOM nodes representing the provider's children.
-func (p *ProviderNode[T]) realNodes() []HostNode {
-	return p.refs
-}
-
-func (p *ProviderNode[T]) setRefs(els []HostNode) {
-	p.refs = els
-}
-
-func (p *ProviderNode[T]) containsProvider() bool {
-	return true
-}
-
-func (p *ProviderNode[T]) isProvider() bool {
-	return true
-}
-
-func (p *ProviderNode[T]) hasDirectProvider() bool {
-	return false // A provider itself is not its own direct provider in this context
-}
-
-// complexity returns the pre-computed node-count of the subtree.
-func (p *ProviderNode[T]) complexity() int {
-	score := 1
-	for _, child := range p.children {
-		if child != nil {
-			if n, ok := child.(nodeInternal); ok {
-				score += n.complexity()
-			}
-		}
-	}
-	return score
-}
-
-// Release is a no-op as pooling is disabled.
-func (p *ProviderNode[T]) Release() {}
-
-// initEntry initializes the context entry for this provider.
-func (p *ProviderNode[T]) initEntry() {
-	if p.entry == nil {
-		p.entry = &contextEntry[T]{
-			value:       p.value,
-			subscribers: make(map[*componentRef]*contextSubscription[T]),
-		}
+func (p *ProviderNode[T]) newEntry() *contextEntry[T] {
+	return &contextEntry[T]{
+		value:       p.value,
+		subscribers: make(map[*componentRef]*contextSubscription[T]),
 	}
 }
-
-// pushEntry pushes the entry onto the context stack.
-func (p *ProviderNode[T]) pushEntry() {
-	p.initEntry()
-	p.ctx.push(p.entry)
-}
-
-// popEntry pops the entry from the context stack.
-func (p *ProviderNode[T]) popEntry() {
-	p.ctx.pop()
-}
-
-// updateFrom transfers context entry and notifies subscribers of value changes.
-func (p *ProviderNode[T]) updateFrom(old providerInstance) {
-	if oldProv, ok := old.(*ProviderNode[T]); ok {
-		p.entry = oldProv.entry
-		if !contextValuesEqual(oldProv.value, p.value, p.ctx.safelyComparable) {
-			p.entry.value = p.value
-			p.entry.notifySubscribers(p.value, p.ctx.safelyComparable)
-		}
+func (p *ProviderNode[T]) enter(i *instance, old Node) {
+	if old == nil {
+		i.entry = p.newEntry()
 	}
-}
-
-// notifySubscribers notifies all subscribed consumers when the context value changes.
-func (e *contextEntry[T]) notifySubscribers(newValue T, safelyComparable bool) {
-	for ref, sub := range e.subscribers {
-		if !contextValuesEqual(sub.lastValue, newValue, safelyComparable) {
-			ref.mu.Lock()
-			node := ref.node
-			ref.mu.Unlock()
-			if node != nil {
-				node.MarkDirty()
-			}
-		}
-	}
-}
-
-// Instantiate instantiates all children of the provider and returns them as a slice of DOM nodes.
-
-func (p *ProviderNode[T]) mountHost(parent hostParent) []HostNode {
-	p.domParent = parent
-	p.initEntry()
-	p.pushEntry()
-	defer p.popEntry()
-
-	var reals []HostNode
-	for _, child := range p.children {
-		if child != nil {
-			bindChild(child, p.domParent, p)
-			reals = append(reals, parent.mount(child)...)
-		}
-	}
-	p.refs = reals
-	return reals
-}
-
-// Update is called when updating a provider node.
-
-func (p *ProviderNode[T]) updateHost(els []HostNode, old Node) {
-	p.refs = els
-
-	var oldProv *ProviderNode[T]
+	e := i.entry.(*contextEntry[T])
 	if old != nil {
-		if op, ok := old.(*ProviderNode[T]); ok {
-			oldProv = op
-			p.domParent = oldProv.domParent
-			if p.vdomParent == nil {
-				p.vdomParent = oldProv.vdomParent
-			}
-			p.updateFrom(oldProv)
+		e.update(old.(*ProviderNode[T]), p)
+	}
+	p.ctx.push(e)
+}
+func (p *ProviderNode[T]) leave() { p.ctx.pop() }
+func (e *contextEntry[T]) update(old, p *ProviderNode[T]) {
+	if contextValuesEqual(old.value, p.value, p.ctx.safelyComparable) {
+		return
+	}
+	e.value = p.value
+	for ref, sub := range e.subscribers {
+		if !contextValuesEqual(sub.lastValue, p.value, p.ctx.safelyComparable) {
+			ref.notifyChange()
 		}
-	}
-
-	p.initEntry()
-	p.pushEntry()
-	defer p.popEntry()
-
-	for _, child := range p.children {
-		bindChild(child, p.domParent, p)
-	}
-	if len(p.children) == 1 && oldProv != nil && len(oldProv.children) == 1 {
-		p.children[0].(nodeInternal).updateHost(els, oldProv.children[0])
 	}
 }

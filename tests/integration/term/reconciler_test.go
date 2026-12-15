@@ -17,7 +17,7 @@ import (
 
 func TestReconciler_ComponentStyleUpdate(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
 
 	var setStyleFn func(style.Style)
 
@@ -47,7 +47,7 @@ func TestReconciler_ComponentStyleUpdate(t *testing.T) {
 
 func TestReconciler_ComponentEventListenerUpdate(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
 
 	var setValFn func(int)
 	var calledWithVal int
@@ -84,7 +84,7 @@ func TestReconciler_ComponentEventListenerUpdate(t *testing.T) {
 
 func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
 
 	var setValFn func(int)
 	var calledWithVal int
@@ -129,7 +129,7 @@ func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
 
 func TestReconciler_ComponentStaleClosureValue(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
 
 	var setValFn func(int)
 	var calledWithVal int
@@ -184,7 +184,8 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 	eng := term.New(b)
 	doc := eng.Document()
 
-	container := term.Instantiate(term.Div(term.BoxProps{ID: "test-container"}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
+	container.SetID("test-container")
 	doc.AppendChild(container)
 
 	cleanedUp := false
@@ -228,7 +229,7 @@ func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 	eng := term.New(b)
 	doc := eng.Document()
 
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
 	doc.AppendChild(container)
 
 	cleanedUp := false
@@ -253,7 +254,7 @@ func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 
 func TestUnmount_Helper(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
 
 	term.Render(term.Box(term.BoxProps{}, kitex.Text("content")), container)
 	if container.FirstChild() == nil {
@@ -268,7 +269,8 @@ func TestUnmount_Helper(t *testing.T) {
 
 func TestReconciler_CustomElementSetStyleAndSetHidden(t *testing.T) {
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{ID: "container"}), doc)[0].(dom.Element)
+	container := element.NewBox(doc)
+	container.SetID("container")
 	doc.AppendChild(container)
 	defer term.Unmount(container)
 

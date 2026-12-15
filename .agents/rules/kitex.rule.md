@@ -23,14 +23,22 @@ Background: `docs/architecture/kitex-and-tooling.md`.
   `refCarrier` replaces reflection-based ref setters.
 
 **Threading**
-- `MarkDirty` can come from any goroutine (promises, streams, timers). All global reconciler
+- Dirty notifications can come from any goroutine (promises, streams, timers). All shared
   state is mutex- or atomic-guarded.
 - `renderMutex` serializes whole-tree work. Each root's `flushMu` guards its dirty queue,
   scheduling flag and flush depth. Keep them separate so workers can queue while the main
   thread renders.
 - Clear the flush guard **inside** the critical section that proves the queue is empty
   (`finishFlush`); clearing after unlock drops concurrent updates.
-- `ClearDirty` runs **before** `ReRender`; clearing afterwards loses flags raised during render.
-- Per-component state reachable from callbacks (`ComponentNode.dirty`, `hookState.value`,
-  `componentRef.node`) is individually guarded. Don't cache it in unsynchronized locals shared
-  across goroutines.
+- Clear each component's atomic dirty flag **before** rendering it. Run effects and cleanups
+  outside `renderMutex`.
+- Guard `componentState.dirty`, `hookState.value` and `componentRef` fields individually.
+  Callbacks target stable, unpooled component state or boundary failures. Disconnect those
+  targets before pooling tree storage.
+
+**Descriptor review**
+- Check text, empty, element, fragment, component, provider and boundary descriptors for
+  declaration data only: type, key, props, declared children, static metadata and source.
+- Keep host references, parents, children of mounted occurrences, hooks, memo decisions,
+  context entries, subscriptions, active branches and failure ownership on instances only.
+- Never pool descriptors, use them as occurrence keys or mutate them during reconciliation.

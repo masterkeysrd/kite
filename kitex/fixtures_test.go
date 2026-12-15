@@ -48,6 +48,11 @@ func newTestRoot(t testing.TB) *testRoot {
 	return &testRoot{root, host, container}
 }
 
+func renderAndFlush(root *kitex.Root, host *kitextest.MemoryHost, n kitex.Node) {
+	root.Render(n)
+	host.Flush()
+}
+
 func first(n *kitextest.MemoryNode) *kitextest.MemoryNode {
 	if len(n.Children) > 0 {
 		return n.Children[0]

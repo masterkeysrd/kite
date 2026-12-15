@@ -36,7 +36,7 @@ func TestUseViewportSize(t *testing.T) {
 		setter.SetDefaultView(view)
 	}
 
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := doc.Body()
 
 	var size geom.Size
 	comp := kitex.FC("ViewportComp", func(_ kitex.NoProps) kitex.Node {
@@ -110,7 +110,7 @@ func TestUseTerminal(t *testing.T) {
 		t.Fatal("SetOnDocument did not store the terminal directly")
 	}
 
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := doc.Body()
 
 	var host term.Terminal
 	comp := kitex.FC("TerminalComp", func(_ kitex.NoProps) kitex.Node {
@@ -181,7 +181,7 @@ func TestUseTitleAndUseBell(t *testing.T) {
 	mockTerm := &mockTitleBellTerminal{scheduler: scheduler}
 	doc.SetHost(mockTerm)
 
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := doc.Body()
 
 	var ringBell func()
 	var ringBell2 func()
@@ -254,7 +254,7 @@ func TestUseTitleAndUseBell(t *testing.T) {
 func TestUseWindowFocus(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := doc.Body()
 
 	var isFocused bool
 	comp := kitex.FC("WindowFocusComp", func(_ kitex.NoProps) kitex.Node {
@@ -300,7 +300,7 @@ func TestUseProgramResume(t *testing.T) {
 	mockTerm := &mockTerminal{scheduler: scheduler}
 	doc.SetHost(mockTerm)
 
-	container := term.Instantiate(term.Div(term.BoxProps{}), doc)[0].(dom.Element)
+	container := doc.Body()
 	defer term.Render(nil, container)
 
 	var setResume1 func(*term.ProgramResume)

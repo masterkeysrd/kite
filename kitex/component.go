@@ -11,378 +11,79 @@ import (
 	kitelog "github.com/masterkeysrd/kite/core/log"
 )
 
-// --- Functional Components & Hooks --------------------------------------------
-
-// componentRef holds a stable pointer to the active ComponentNode.
-// This is used by hooks to always target the active component instance
-// without needing to re-allocate getters/setters on every render cycle.
 type componentRef struct {
-	mu   sync.Mutex
-	node componentInstance
+	mu         sync.Mutex
+	node       componentInstance
+	descriptor Node
+	host       HostNode
 }
 
 func (r *componentRef) notifyChange() {
 	r.mu.Lock()
-	active := r.node
-	if active != nil {
-		active.flagDirty()
+
+	c, n := r.node, r.descriptor
+	if c != nil {
+		c.dirty.Store(true)
 	}
 	r.mu.Unlock()
-	if active != nil && OnComponentDirty != nil {
-		OnComponentDirty(active)
-	}
-}
 
-type passthroughNode interface {
-	setDOMParent(hostParent)
-	setVDOMParent(Node)
-	getVDOMParent() Node
-}
-
-// componentInstance is the internal interface implemented by all ComponentNode instances
-// to manage hooks state and updates.
-type componentInstance interface {
-	Node
-	passthroughNode
-	getHookState(index int) (any, bool)
-	setHookState(index int, val any)
-	incrementHookIndex() int
-	MarkDirty()
-	flagDirty()
-	IsDirty() bool
-	ClearDirty()
-	getRef() *componentRef
-	getRoot() *Root
-	mountHost(hostParent) []HostNode
-	updateHost([]HostNode, Node)
-	realNodes() []HostNode
-	setRefs([]HostNode)
-	Rendered() Node
-	ReRender() Node
-	Destroy()
-	restoreContexts() func()
-	getDOMParent() hostParent
-	setDOMAnchor(HostNode)
-	getDOMAnchor() HostNode
-}
-
-// ComponentNode represents a declarative functional component in the VDOM tree.
-// It implements the Node interface.
-type ComponentNode[P any] struct {
-	Name              string
-	PropsVal          P
-	RenderFn          func(P) Node
-	RenderContainerFn func(P, ...Node) Node
-	PassedChildren    []Node
-
-	// Internal state
-	rendered         Node
-	refs             []HostNode
-	hooks            []any
-	hookIndex        int
-	isFirst          bool
-	dirty            atomic.Bool
-	owner            atomic.Pointer[Root]
-	componentRef     *componentRef
-	key              string
-	contextSnap      contextSnapshot
-	domParent        hostParent
-	domAnchor        HostNode
-	vdomParent       Node
-	safelyComparable bool
-
-	// Memoization: complexityScore holds the node count of the last rendered
-	// subtree. shouldMemo is true when complexityScore > memoComplexityThreshold,
-	// indicating that a props comparison is cheaper than a full re-render.
-	complexityScore int
-	shouldMemo      bool
-
-	declFile string
-	declLine int
-	instFile string
-	instLine int
-}
-
-func (c *ComponentNode[P]) setDOMParent(parent hostParent) {
-	c.domParent = parent
-}
-
-func (c *ComponentNode[P]) getDOMParent() hostParent {
-	return c.domParent
-}
-
-func (c *ComponentNode[P]) setDOMAnchor(anchor HostNode) {
-	c.domAnchor = anchor
-}
-
-func (c *ComponentNode[P]) getDOMAnchor() HostNode {
-	return c.domAnchor
-}
-
-func (c *ComponentNode[P]) setVDOMParent(parent Node) {
-	c.vdomParent = parent
-}
-
-func (c *ComponentNode[P]) getVDOMParent() Node {
-	return c.vdomParent
-}
-
-type componentNodeInspector interface {
-	getHooks() []any
-	getRendered() Node
-	getDecl() (string, int)
-	getInst() (string, int)
-}
-
-func (c *ComponentNode[P]) getHooks() []any        { return c.hooks }
-func (c *ComponentNode[P]) getRendered() Node      { return c.rendered }
-func (c *ComponentNode[P]) getDecl() (string, int) { return c.declFile, c.declLine }
-func (c *ComponentNode[P]) getInst() (string, int) { return c.instFile, c.instLine }
-
-func (c *ComponentNode[P]) getSource() (string, int, string, int) {
-	return c.declFile, c.declLine, c.instFile, c.instLine
-}
-
-func (c *ComponentNode[P]) setSource(declFile string, declLine int, instFile string, instLine int) {
-	c.declFile = declFile
-	c.declLine = declLine
-	c.instFile = instFile
-	c.instLine = instLine
-}
-
-var _ Node = (*ComponentNode[struct{}])(nil)
-
-func (c *ComponentNode[P]) TagName() string { return c.Name }
-func (c *ComponentNode[P]) Props() any      { return c.PropsVal }
-func (c *ComponentNode[P]) Key() string     { return c.key }
-func (c *ComponentNode[P]) containsProvider() bool {
-	if c.rendered != nil {
-		if ni, ok := c.rendered.(nodeInternal); ok {
-			return ni.containsProvider()
+	if c != nil {
+		if OnComponentDirty != nil {
+			OnComponentDirty(n)
 		}
+		c.owner.enqueue(c)
 	}
-	return false
-}
-func (c *ComponentNode[P]) isProvider() bool        { return false }
-func (c *ComponentNode[P]) hasDirectProvider() bool { return false }
-
-func (c *ComponentNode[P]) Children() []Node {
-	if c.rendered == nil {
-		return nil
-	}
-	return []Node{c.rendered}
 }
 
-func (c *ComponentNode[P]) invokeRender() Node {
-	if c.RenderContainerFn != nil {
-		return c.RenderContainerFn(c.PropsVal, c.PassedChildren...)
-	}
-	if c.RenderFn != nil {
-		return c.RenderFn(c.PropsVal)
-	}
-	return nil
+// OnComponentDirty observes the descriptor of an occurrence marked dirty.
+var OnComponentDirty func(Node)
+
+type componentInstance = *componentState
+type componentState struct {
+	owner           *Root
+	mount           *instance
+	ref             componentRef
+	hooks           []any
+	hookIndex       int
+	dirty           atomic.Bool
+	contexts        contextSnapshot
+	complexityScore int
 }
 
-func (c *ComponentNode[P]) propsEqual(oldProps, newProps P) bool {
-	if c.safelyComparable {
-		return any(oldProps) == any(newProps)
-	}
-	return deepEqualProps(oldProps, newProps, 3)
+func (c *componentState) getRoot() *Root {
+	return c.owner
 }
 
-func (c *ComponentNode[P]) mountHost(parent hostParent) []HostNode {
-	c.domParent = parent
-	c.owner.Store(parent.root)
-	cr := &componentRef{}
-	cr.node = c
-	c.componentRef = cr
-
-	c.contextSnap = captureContexts()
-
-	c.rendered = c.render(true)
-
-	// Compute the complexity of the rendered subtree and decide whether future
-	// updates should attempt memoization.
-	c.complexityScore = computeComplexity(c.rendered)
-	c.shouldMemo = c.complexityScore > memoComplexityThreshold
-
-	if c.rendered != nil {
-		bindChild(c.rendered, c.domParent, c)
-		c.refs = parent.mount(c.rendered)
-	}
-	return c.refs
+func (c *componentState) getRef() *componentRef {
+	return &c.ref
 }
 
-func (c *ComponentNode[P]) updateHost(els []HostNode, old Node) {
-	oldComp, ok := old.(*ComponentNode[P])
-	if !ok {
-		return
-	}
-	c.owner.Store(oldComp.getRoot())
-	// Transfer state
-	c.hooks = oldComp.hooks
-	c.isFirst = false
-	c.refs = oldComp.refs
-	c.complexityScore = oldComp.complexityScore
-	c.shouldMemo = oldComp.shouldMemo
-	c.componentRef = oldComp.componentRef
-	c.contextSnap = oldComp.contextSnap
-	c.domParent = oldComp.domParent
-	if c.vdomParent == nil {
-		c.vdomParent = oldComp.vdomParent
-	}
-	if c.componentRef == nil {
-		cr := &componentRef{}
-		cr.node = c
-		c.componentRef = cr
-		oldComp.componentRef = c.componentRef
-	} else {
-		c.componentRef.mu.Lock()
-		c.componentRef.node = c
-		c.componentRef.mu.Unlock()
-	}
-
-	// Automatic memoization: when the rendered subtree is large enough and the
-	// new props equal the old props, skip the render function entirely and reuse
-	// the previously rendered subtree. Never skip when passed children exist,
-	// because parent-supplied VDOM children must flow through RenderContainerFn
-	// so child updates reconcile properly.
-	if c.shouldMemo && !oldComp.IsDirty() &&
-		len(c.PassedChildren) == 0 && len(oldComp.PassedChildren) == 0 &&
-		c.propsEqual(oldComp.PropsVal, c.PropsVal) {
-		c.rendered = oldComp.rendered
-		bindChild(c.rendered, c.domParent, c)
-		return
-	}
-
-	c.rendered = c.render(false)
-	bindChild(c.rendered, c.domParent, c)
-
-	// Refresh the memoization score after re-rendering so it reflects the
-	// current subtree shape.
-	c.complexityScore = computeComplexity(c.rendered)
-	c.shouldMemo = c.complexityScore > memoComplexityThreshold
-}
-
-func (c *ComponentNode[P]) getHookState(index int) (any, bool) {
-	if index < len(c.hooks) {
-		return c.hooks[index], true
-	}
-	return nil, false
-}
-
-func (c *ComponentNode[P]) setHookState(index int, val any) {
-	if index >= len(c.hooks) {
-		newHooks := make([]any, index+1)
-		copy(newHooks, c.hooks)
-		c.hooks = newHooks
-	}
-	c.hooks[index] = val
-}
-
-func (c *ComponentNode[P]) incrementHookIndex() int {
+func (c *componentState) incrementHookIndex() int {
 	idx := c.hookIndex
 	c.hookIndex++
 	return idx
 }
 
-func (c *ComponentNode[P]) getRef() *componentRef {
-	return c.componentRef
-}
-
-func (c *ComponentNode[P]) realNodes() []HostNode {
-	return c.refs
-}
-
-func (c *ComponentNode[P]) setRefs(els []HostNode) {
-	c.refs = els
-}
-
-func (c *ComponentNode[P]) Rendered() Node {
-	return c.rendered
-}
-
-func (c *ComponentNode[P]) render(first bool) Node {
-	pushCurrentComponent(c)
-	defer popCurrentComponent()
-	c.isFirst = first
-	c.hookIndex = 0
-	defer func() {
-		c.isFirst = false
-		c.hookIndex = 0
-	}()
-
-	n := c.invokeRender()
-	checkKeylessList(c.Name, n, c.declFile, c.declLine)
-	return n
-}
-
-func (c *ComponentNode[P]) ReRender() Node {
-	c.rendered = c.render(false)
-	bindChild(c.rendered, c.domParent, c)
-	c.complexityScore = computeComplexity(c.rendered)
-	c.shouldMemo = c.complexityScore > memoComplexityThreshold
-	return c.rendered
-}
-
-// complexity for a ComponentNode exposes the pre-computed score of its last
-// rendered subtree so parent elements can accumulate it accurately.
-func (c *ComponentNode[P]) complexity() int {
-	return c.complexityScore
-}
-
-// IsDirty returns whether the component is dirty.
-func (c *ComponentNode[P]) IsDirty() bool {
-	return c.dirty.Load()
-}
-
-func (c *ComponentNode[P]) Release() {
-	c.rendered = nil
-	c.hooks = nil
-	c.refs = nil
-	c.ClearDirty()
-	c.componentRef = nil
-	c.contextSnap = contextSnapshot{}
-	c.vdomParent = nil
-}
-
-func (c *ComponentNode[P]) restoreContexts() func() {
-	if len(c.contextSnap.states) == 0 {
-		return noopCleanup
+func (c *componentState) getHookState(idx int) (any, bool) {
+	if idx >= len(c.hooks) {
+		return nil, false
 	}
-	prevSnap := captureContexts()
-	restoreContexts(c.contextSnap)
-	return func() {
-		restoreContexts(prevSnap)
+	return c.hooks[idx], true
+}
+
+func (c *componentState) setHookState(idx int, val any) {
+	for idx >= len(c.hooks) {
+		c.hooks = append(c.hooks, nil)
 	}
+	c.hooks[idx] = val
 }
 
-func noopCleanup() {}
+func (c *componentState) destroy() {
+	c.ref.mu.Lock()
+	c.ref.node, c.ref.descriptor, c.ref.host = nil, nil, nil
+	c.ref.mu.Unlock()
+	c.mount = nil
 
-// ClearDirty clears the dirty flag of the component.
-func (c *ComponentNode[P]) ClearDirty() {
-	c.dirty.Store(false)
-}
-
-// MarkDirty flags the component as dirty.
-//
-// The flag is atomic because async sources (promise callbacks, stream
-// iterators, timers) legitimately flag components from worker goroutines while
-// the reconciler reads and clears it on the main thread. Every call notifies the
-// reconciler: the flag alone does not prove the component is queued, since it
-// can be raised while the component is already mid-render and therefore already
-// removed from the dirty list.
-func (c *ComponentNode[P]) flagDirty() { c.dirty.Store(true) }
-
-func (c *ComponentNode[P]) MarkDirty() {
-	c.flagDirty()
-	if OnComponentDirty != nil {
-		OnComponentDirty(c)
-	}
-}
-
-// Destroy cleans up component state, runs effect cleanups, and recursively destroys rendered subtree.
-func (c *ComponentNode[P]) Destroy() {
 	for _, h := range c.hooks {
 		if eff, ok := h.(*effectHookState); ok {
 			eff.mu.Lock()
@@ -393,46 +94,131 @@ func (c *ComponentNode[P]) Destroy() {
 			eff.mu.Unlock()
 
 			if cleanup != nil {
-				cleanup()
+				c.owner.cleanups = append(c.owner.cleanups, cleanup)
 			}
 		}
-		if unsub, ok := h.(contextUnsubscriber); ok {
-			unsub.unsubscribe(c)
+
+		if sub, ok := h.(contextUnsubscriber); ok {
+			sub.unsubscribe(c)
 		}
+
 		if cleaner, ok := h.(hookCleaner); ok {
 			cleaner.cleanHook()
 		}
 	}
-	if c.componentRef != nil {
-		c.componentRef.mu.Lock()
-		c.componentRef.node = nil
-		c.componentRef.mu.Unlock()
-		c.componentRef = nil
-	}
-	if c.rendered != nil {
-		destroyNode(c.rendered)
-	}
+
+	c.hooks = nil
+	c.contexts = contextSnapshot{}
 }
 
-// destroyNode recursively walks the subtree and destroys any component instances.
-func destroyNode(n Node) {
-	if n == nil {
+type componentDefinition interface {
+	nodeInternal
+	invokeRender() Node
+	equalProps(Node) bool
+}
+
+// ComponentNode describes a function invocation, independent of any root.
+type ComponentNode[P any] struct {
+	source
+	Name             string
+	PropsVal         P
+	PassedChildren   []Node
+	render           func(P) Node
+	renderContainer  func(P, ...Node) Node
+	key              string
+	safelyComparable bool
+}
+
+var (
+	_ Node                = (*ComponentNode[NoProps])(nil)
+	_ componentDefinition = (*ComponentNode[NoProps])(nil)
+)
+
+// TagName returns the component name.
+func (c *ComponentNode[P]) TagName() string {
+	return c.Name
+}
+
+// Props returns the declared props.
+func (c *ComponentNode[P]) Props() any {
+	return c.PropsVal
+}
+
+// Key returns the declared key.
+func (c *ComponentNode[P]) Key() string {
+	return c.key
+}
+
+// Children returns the supplied children, not rendered output.
+func (c *ComponentNode[P]) Children() []Node {
+	return c.PassedChildren
+}
+
+func (c *ComponentNode[P]) containsProvider() bool {
+	return false
+}
+
+func (c *ComponentNode[P]) isProvider() bool {
+	return false
+}
+
+func (c *ComponentNode[P]) complexity() int {
+	return 0
+}
+
+func (c *ComponentNode[P]) sameType(n Node) bool {
+	old, ok := n.(*ComponentNode[P])
+	return ok && old.Name == c.Name && (old.render == nil) == (c.render == nil)
+}
+func (c *ComponentNode[P]) invokeRender() Node {
+	if c.renderContainer != nil {
+		return c.renderContainer(c.PropsVal, c.PassedChildren...)
+	}
+
+	if c.render != nil {
+		return c.render(c.PropsVal)
+	}
+
+	return nil
+}
+func (c *ComponentNode[P]) equalProps(n Node) bool {
+	old := n.(*ComponentNode[P])
+	if len(c.PassedChildren)+len(old.PassedChildren) > 0 {
+		return false
+	}
+
+	if c.safelyComparable {
+		return any(old.PropsVal) == any(c.PropsVal)
+	}
+
+	return deepEqualProps(old.PropsVal, c.PropsVal, 3)
+}
+func (c *componentState) render(n componentDefinition) Node {
+	pushCurrentComponent(c)
+	defer popCurrentComponent()
+
+	c.hookIndex = 0
+	child := n.invokeRender()
+	if EnableDevMode {
+		file, line, _, _ := SourceOf(n)
+		checkKeylessList(n.TagName(), child, file, line)
+	}
+	c.complexityScore = computeComplexity(child)
+	return child
+}
+func (c *componentState) update(n componentDefinition, old Node) {
+	c.ref.mu.Lock()
+	c.ref.descriptor = n
+	c.ref.mu.Unlock()
+
+	dirty := c.dirty.Swap(false)
+	if !dirty && old != nil && c.complexityScore > memoComplexityThreshold && n.equalProps(old) {
 		return
 	}
-	if comp, ok := n.(componentInstance); ok {
-		comp.Destroy()
-	} else {
-		for _, child := range n.Children() {
-			destroyNode(child)
-		}
-	}
-	n.Release()
+
+	child := c.render(n)
+	c.mount.reconcileChildren([]Node{child})
 }
-
-// OnComponentDirty is a package-level hook triggered when a component becomes dirty (e.g. state change).
-var OnComponentDirty func(node Node)
-
-// --- Execution Stack ----------------------------------------------------------
 
 var (
 	renderStackMutex sync.Mutex
@@ -442,100 +228,62 @@ var (
 func pushCurrentComponent(c any) {
 	renderStackMutex.Lock()
 	defer renderStackMutex.Unlock()
+
 	renderStack = append(renderStack, c)
 }
-
 func popCurrentComponent() {
 	renderStackMutex.Lock()
 	defer renderStackMutex.Unlock()
-	if len(renderStack) > 0 {
-		renderStack[len(renderStack)-1] = nil
-		renderStack = renderStack[:len(renderStack)-1]
+
+	if n := len(renderStack); n > 0 {
+		renderStack[n-1] = nil
+		renderStack = renderStack[:n-1]
 	}
 }
-
 func getCurrentComponent() any {
 	renderStackMutex.Lock()
 	defer renderStackMutex.Unlock()
+
 	if len(renderStack) == 0 {
 		return nil
 	}
+
 	return renderStack[len(renderStack)-1]
 }
-
-// --- FC & FCC wrappers ---------------------------------------------------------
 
 // NoProps is the empty props type for components that accept no properties.
 type NoProps = struct{}
 
-// Component is a leaf functional component that does not accept children.
-// Call comp() to render with zero-value P, or comp.Props(p) to pass explicit props.
+// Component is a functional component that does not accept children.
 type Component[P any] func() Node
 
-// Props instantiates the component VDOM node with explicit properties.
+// Props describes a component with explicit properties.
 func (c Component[P]) Props(props P) Node {
-	if c == nil {
-		return Empty()
-	}
-	regKey := *(*uintptr)(unsafe.Pointer(&c))
-	val, ok := componentRegistry.Load(regKey)
-	if !ok {
-		return Empty()
-	}
-	wp, ok := val.(weak.Pointer[componentDescriptor[P]])
-	if !ok {
-		return Empty()
-	}
-	desc := wp.Value()
+	key := *(*uintptr)(unsafe.Pointer(&c))
+	d := lookupComponent[P](key)
+
 	runtime.KeepAlive(c)
-	if desc == nil {
+	if d == nil {
 		return Empty()
 	}
 
-	var instFile string
-	var instLine int
-	if EnableDevMode {
-		if _, file, line, ok := runtime.Caller(1); ok {
-			instFile = file
-			instLine = line
-		}
-	}
-	return newComponentNode(desc, props, nil, instFile, instLine)
+	return d.node(props, nil)
 }
 
-// Container is a functional component that accepts variadic VDOM children.
-// Call comp(children...) to render with zero-value P, or comp.Props(p, children...) to pass explicit props.
+// Container is a functional component that accepts children.
 type Container[P any] func(children ...Node) Node
 
-// Props instantiates the container component VDOM node with explicit properties and children.
+// Props describes a container with explicit properties and children.
 func (c Container[P]) Props(props P, children ...Node) Node {
-	if c == nil {
-		return Empty()
-	}
-	regKey := *(*uintptr)(unsafe.Pointer(&c))
-	val, ok := componentRegistry.Load(regKey)
-	if !ok {
-		return Empty()
-	}
-	wp, ok := val.(weak.Pointer[componentDescriptor[P]])
-	if !ok {
-		return Empty()
-	}
-	desc := wp.Value()
+	key := *(*uintptr)(unsafe.Pointer(&c))
+	d := lookupComponent[P](key)
+
 	runtime.KeepAlive(c)
-	if desc == nil {
+	if d == nil {
 		return Empty()
 	}
 
-	var instFile string
-	var instLine int
-	if EnableDevMode {
-		if _, file, line, ok := runtime.Caller(1); ok {
-			instFile = file
-			instLine = line
-		}
-	}
-	return newComponentNode(desc, props, children, instFile, instLine)
+	return d.node(props, children)
 }
 
 type componentDescriptor[P any] struct {
@@ -557,23 +305,34 @@ type componentCleanupArg[P any] struct {
 	wp  weak.Pointer[componentDescriptor[P]]
 }
 
-func newComponentNode[P any](desc *componentDescriptor[P], props P, children []Node, instFile string, instLine int) *ComponentNode[P] {
+func lookupComponent[P any](key uintptr) *componentDescriptor[P] {
+	val, _ := componentRegistry.Load(key)
+	wp, _ := val.(weak.Pointer[componentDescriptor[P]])
+	return wp.Value()
+}
+
+func (d *componentDescriptor[P]) node(props P, children []Node) *ComponentNode[P] {
 	c := &ComponentNode[P]{
-		Name:              desc.name,
-		PropsVal:          props,
-		RenderFn:          desc.render,
-		RenderContainerFn: desc.renderContainer,
-		PassedChildren:    children,
-		isFirst:           true,
-		safelyComparable:  desc.safelyComparable,
-		declFile:          desc.declFile,
-		declLine:          desc.declLine,
-		instFile:          instFile,
-		instLine:          instLine,
+		Name:             d.name,
+		PropsVal:         props,
+		PassedChildren:   children,
+		render:           d.render,
+		renderContainer:  d.renderContainer,
+		safelyComparable: d.safelyComparable,
+		source: source{
+			declFile: d.declFile,
+			declLine: d.declLine,
+		},
 	}
-	if desc.keyFn != nil {
-		c.key = desc.keyFn(&c.PropsVal)
+
+	if EnableDevMode {
+		_, c.instFile, c.instLine, _ = runtime.Caller(2)
 	}
+
+	if d.keyFn != nil {
+		c.key = d.keyFn(&c.PropsVal)
+	}
+
 	return c
 }
 
@@ -583,15 +342,11 @@ var (
 )
 
 func isSafelyComparable(t reflect.Type) bool {
-	if t == nil {
+	if t == nil || !t.Comparable() ||
+		t.Implements(valueEqualerType) || t.Implements(equatablePropsType) {
 		return false
 	}
-	if t.Implements(valueEqualerType) || t.Implements(equatablePropsType) {
-		return false
-	}
-	if !t.Comparable() {
-		return false
-	}
+
 	switch t.Kind() {
 	case reflect.Interface:
 		return false
@@ -603,57 +358,35 @@ func isSafelyComparable(t reflect.Type) bool {
 				return false
 			}
 		}
-		return true
-	default:
-		return true
 	}
-}
 
-func resolveStringFieldOffset(t reflect.Type, index []int) (uintptr, bool) {
+	return true
+}
+func fieldOffset(t reflect.Type, index []int, kind reflect.Kind) (uintptr, bool) {
 	var offset uintptr
-	cur := t
-	for _, idx := range index {
-		if cur.Kind() != reflect.Struct {
+	for _, i := range index {
+		if t.Kind() != reflect.Struct {
 			return 0, false
 		}
-		f := cur.Field(idx)
+		f := t.Field(i)
 		offset += f.Offset
-		cur = f.Type
+		t = f.Type
 	}
-	if cur.Kind() != reflect.String {
-		return 0, false
-	}
-	return offset, true
-}
 
-func resolveStructFieldOffset(t reflect.Type, index []int) (uintptr, bool) {
-	var offset uintptr
-	cur := t
-	for _, idx := range index {
-		if cur.Kind() != reflect.Struct {
-			return 0, false
-		}
-		f := cur.Field(idx)
-		offset += f.Offset
-		cur = f.Type
-	}
-	if cur.Kind() != reflect.Struct {
-		return 0, false
-	}
-	return offset, true
+	return offset, t.Kind() == kind
 }
-
 func findKeyOffset(t reflect.Type) (uintptr, bool) {
-	if f, found := t.FieldByName("Key"); found {
-		if off, ok := resolveStringFieldOffset(t, f.Index); ok {
+	if f, ok := t.FieldByName("Key"); ok {
+		if off, ok := fieldOffset(t, f.Index, reflect.String); ok {
 			return off, true
 		}
 	}
-	if ep, found := t.FieldByName("ElementProps"); found && ep.Type.Kind() == reflect.Struct {
-		if epOff, ok := resolveStructFieldOffset(t, ep.Index); ok {
-			if k, foundKey := ep.Type.FieldByName("Key"); foundKey {
-				if kOff, ok := resolveStringFieldOffset(ep.Type, k.Index); ok {
-					return epOff + kOff, true
+
+	if ep, ok := t.FieldByName("ElementProps"); ok && ep.Type.Kind() == reflect.Struct {
+		if off, ok := fieldOffset(t, ep.Index, reflect.Struct); ok {
+			if k, ok := ep.Type.FieldByName("Key"); ok {
+				if key, ok := fieldOffset(ep.Type, k.Index, reflect.String); ok {
+					return off + key, true
 				}
 			}
 		}
@@ -663,145 +396,83 @@ func findKeyOffset(t reflect.Type) (uintptr, bool) {
 
 func buildKeyFn[P any]() func(*P) string {
 	t := reflect.TypeFor[P]()
-	isPtr := false
-	if t.Kind() == reflect.Pointer {
+	ptr := t.Kind() == reflect.Pointer
+	if ptr {
 		t = t.Elem()
-		isPtr = true
 	}
+
 	if t.Kind() != reflect.Struct {
 		return nil
 	}
+
 	offset, ok := findKeyOffset(t)
 	if !ok {
 		return nil
 	}
-	if isPtr {
-		return func(p *P) string {
-			if p == nil {
-				return ""
-			}
-			ptr := *(*unsafe.Pointer)(unsafe.Pointer(p))
-			if ptr == nil {
-				return ""
-			}
-			return *(*string)(unsafe.Add(ptr, offset))
-		}
-	}
+
 	return func(p *P) string {
 		if p == nil {
 			return ""
 		}
-		return *(*string)(unsafe.Add(unsafe.Pointer(p), offset))
+		base := unsafe.Pointer(p)
+		if ptr {
+			base = *(*unsafe.Pointer)(base)
+			if base == nil {
+				return ""
+			}
+		}
+		return *(*string)(unsafe.Add(base, offset))
 	}
+}
+
+func (d *componentDescriptor[P]) register(key uintptr) {
+	_, d.declFile, d.declLine, _ = runtime.Caller(2)
+	d.keyFn = buildKeyFn[P]()
+	d.safelyComparable = isSafelyComparable(reflect.TypeFor[P]())
+	d.registryKey = key
+
+	wp := weak.Make(d)
+	componentRegistry.Store(key, wp)
+
+	d.cleanup = runtime.AddCleanup(d, func(arg componentCleanupArg[P]) {
+		componentRegistry.CompareAndDelete(arg.key, arg.wp)
+	}, componentCleanupArg[P]{key: key, wp: wp})
 }
 
 // FC creates a leaf functional component that does not accept children.
-func FC[P any](name string, render func(props P) Node) Component[P] {
-	var declFile string
-	var declLine int
-	if _, file, line, ok := runtime.Caller(1); ok {
-		declFile = file
-		declLine = line
-	}
-
-	desc := &componentDescriptor[P]{
-		name:             name,
-		render:           render,
-		declFile:         declFile,
-		declLine:         declLine,
-		keyFn:            buildKeyFn[P](),
-		safelyComparable: isSafelyComparable(reflect.TypeFor[P]()),
-	}
-
-	fn := func() Node {
-		var instFile string
-		var instLine int
-		if EnableDevMode {
-			if _, file, line, ok := runtime.Caller(1); ok {
-				instFile = file
-				instLine = line
-			}
-		}
-		var zero P
-		return newComponentNode(desc, zero, nil, instFile, instLine)
-	}
-
-	regKey := *(*uintptr)(unsafe.Pointer(&fn))
-	desc.registryKey = regKey
-	wp := weak.Make(desc)
-	componentRegistry.Store(regKey, wp)
-	desc.cleanup = runtime.AddCleanup(desc, func(arg componentCleanupArg[P]) {
-		componentRegistry.CompareAndDelete(arg.key, arg.wp)
-	}, componentCleanupArg[P]{key: regKey, wp: wp})
-
+func FC[P any](name string, render func(P) Node) Component[P] {
+	d := &componentDescriptor[P]{name: name, render: render}
+	fn := func() Node { var zero P; return d.node(zero, nil) }
+	d.register(*(*uintptr)(unsafe.Pointer(&fn)))
 	return fn
 }
 
-// FCC creates a container functional component that receives children directly as a parameter (zero reflection).
-func FCC[P any](name string, render func(props P, children ...Node) Node) Container[P] {
-	var declFile string
-	var declLine int
-	if _, file, line, ok := runtime.Caller(1); ok {
-		declFile = file
-		declLine = line
-	}
-
-	desc := &componentDescriptor[P]{
-		name:             name,
-		renderContainer:  render,
-		declFile:         declFile,
-		declLine:         declLine,
-		keyFn:            buildKeyFn[P](),
-		safelyComparable: isSafelyComparable(reflect.TypeFor[P]()),
+// FCC creates a container functional component.
+func FCC[P any](name string, render func(P, ...Node) Node) Container[P] {
+	d := &componentDescriptor[P]{
+		name:            name,
+		renderContainer: render,
 	}
 
 	fn := func(children ...Node) Node {
-		var instFile string
-		var instLine int
-		if EnableDevMode {
-			if _, file, line, ok := runtime.Caller(1); ok {
-				instFile = file
-				instLine = line
-			}
-		}
 		var zero P
-		return newComponentNode(desc, zero, children, instFile, instLine)
+		return d.node(zero, children)
 	}
 
-	regKey := *(*uintptr)(unsafe.Pointer(&fn))
-	desc.registryKey = regKey
-	wp := weak.Make(desc)
-	componentRegistry.Store(regKey, wp)
-	desc.cleanup = runtime.AddCleanup(desc, func(arg componentCleanupArg[P]) {
-		componentRegistry.CompareAndDelete(arg.key, arg.wp)
-	}, componentCleanupArg[P]{key: regKey, wp: wp})
-
+	d.register(*(*uintptr)(unsafe.Pointer(&fn)))
 	return fn
 }
 
-func checkKeylessList(compName string, node Node, file string, line int) {
-	if !EnableDevMode || node == nil {
+func checkKeylessList(name string, node Node, file string, line int) {
+	if node == nil || node.TagName() != "#fragment" || len(node.Children()) < 2 {
 		return
 	}
-	if node.TagName() == "#fragment" {
-		children := node.Children()
-		if len(children) > 1 {
-			hasKeyless := false
-			for _, child := range children {
-				if child != nil && child.Key() == "" && child.TagName() != "#empty" && child.TagName() != "#text" {
-					hasKeyless = true
-					break
-				}
-			}
-			if hasKeyless {
-				kitelog.Warn("Component returned a fragment containing child nodes without explicit keys. Dynamic lists should have unique keys to prevent reconciliation and layout corruption.",
-					"component", compName,
-					"file", file,
-					"line", line,
-				)
-			}
+
+	for _, child := range node.Children() {
+		if child != nil && child.Key() == "" && child.TagName() != "#empty" && child.TagName() != "#text" {
+			kitelog.Warn("Component returned a fragment containing child nodes without explicit keys",
+				"component", name, "file", file, "line", line)
+			return
 		}
 	}
 }
-
-func (c *ComponentNode[P]) getRoot() *Root { return c.owner.Load() }

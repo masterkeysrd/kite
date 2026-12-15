@@ -1,13 +1,11 @@
 package kitex
 
-import (
-	"sync"
+import "github.com/masterkeysrd/kite/core/scheduler"
 
-	"github.com/masterkeysrd/kite/core/scheduler"
-)
-
+// HostNode is a host-owned reference.
 type HostNode = any
 
+// Host binds a root to a rendering port.
 type Host interface {
 	// Scheduler returns the root's loop scheduler to any goroutine, or nil for inline hosts.
 	Scheduler() scheduler.Scheduler
@@ -35,27 +33,19 @@ type hostParent struct {
 }
 
 func (p hostParent) contains(n HostNode) bool {
-	if n == nil || p.node == nil {
-		return false
-	}
-	return p.same(p.root.host.ParentOf(n), p.node)
+	return n != nil && p.node != nil && p.same(p.root.host.ParentOf(n), p.node)
 }
-
 func (p hostParent) same(a, b HostNode) bool {
 	if h, ok := p.root.host.(interface{ SameNode(HostNode, HostNode) bool }); ok {
 		return h.SameNode(a, b)
 	}
 	return a == b
 }
-
-func (p hostParent) remove(n HostNode) { p.root.host.RemoveChild(p.node, n) }
-
-func (p hostParent) mount(n Node) []HostNode { return n.(nodeInternal).mountHost(p) }
-
-func (p hostParent) release(n HostNode) {
-	if first := p.root.firstRef[0]; first != nil && p.same(first, n) {
-		p.root.firstRef[0] = nil
+func (p hostParent) remove(n HostNode) {
+	if !p.contains(n) {
+		return
 	}
+	p.root.host.RemoveChild(p.node, n)
 	if h, ok := p.root.host.(interface{ ReleaseNode(HostNode) }); ok {
 		h.ReleaseNode(n)
 	}
@@ -64,29 +54,32 @@ func (p hostParent) closed() bool {
 	h, ok := p.root.host.(interface{ IsClosed() bool })
 	return ok && h.IsClosed()
 }
-func Instantiate(host Host, n Node) []HostNode {
-	return hostParent{root: CreateRoot(host, nil)}.mount(n)
-}
-func Update(n Node, refs []HostNode, old Node) { n.(nodeInternal).updateHost(refs, old) }
-func NewHostElement[P any](tag string, instantiate func(Host) HostNode, update func(HostNode, *P, *P)) func(P, ...Node) Node {
-	return NewHostContainer(tag, func(h Host, _ *P) HostNode { return instantiate(h) }, update)
+
+// NewHostElement defines an element constructor with a props-independent factory.
+func NewHostElement[P any](
+	tag string,
+	create func(Host) HostNode,
+	update func(HostNode, *P, *P),
+) func(P, ...Node) Node {
+	return NewHostContainer(tag, func(h Host, _ *P) HostNode { return create(h) }, update)
 }
 
-func NewHostContainer[P any](tag string, instantiate func(Host, *P) HostNode, update func(HostNode, *P, *P)) func(P, ...Node) Node {
-	pool := &sync.Pool{New: func() any { return new(elementNode[P]) }}
+// NewHostContainer defines an element constructor. Props are read-only.
+func NewHostContainer[P any](
+	tag string,
+	create func(Host, *P) HostNode,
+	update func(HostNode, *P, *P),
+) func(P, ...Node) Node {
 	keyOf := buildKeyFn[P]()
 	return func(props P, children ...Node) Node {
-		var key string
+		n := &elementNode[P]{
+			tagName: tag, props: props, children: children,
+			createHost: create, applyHost: update,
+		}
 		if keyOf != nil {
-			key = keyOf(&props)
+			n.key = keyOf(&n.props)
 		}
-		score, provider, direct := buildElementInfo(children)
-		n := pool.Get().(*elementNode[P])
-		*n = elementNode[P]{pool: pool,
-			tagName: tag, props: props, key: key, children: children,
-			createHost: instantiate, applyHost: update,
-			score: score, hasProvider: provider, hasDirectP: direct,
-		}
+		n.score, n.hasProvider, _ = buildElementInfo(children)
 		return trackSource(n, 1)
 	}
 }

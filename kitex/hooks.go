@@ -151,10 +151,6 @@ func UseStateFunc[T any](init func() T) (func() T, StateSetter[T]) {
 
 func initHookState[T any](comp componentInstance, idx int, initial T) (func() T, StateSetter[T]) {
 	ref := comp.getRef()
-	if ref == nil {
-		panic("ComponentNode ref is not initialized. Ensure component is rendered via Instantiate/Update.")
-	}
-
 	hs := &hookState[T]{
 		value: initial,
 		ref:   ref,
@@ -589,18 +585,8 @@ func UseHostNode() func() HostNode {
 		}
 
 		ref.mu.Lock()
-		activeNode := ref.node
-		ref.mu.Unlock()
-
-		if activeNode == nil {
-			return nil
-		}
-
-		reals := activeNode.realNodes()
-		if len(reals) > 0 {
-			return reals[0]
-		}
-		return nil
+		defer ref.mu.Unlock()
+		return ref.host
 	}
 }
 

@@ -586,19 +586,14 @@ func (inst *Instance) insertAboveKitex(node kitex.Node, source string) {
 		doc := dom.NewDocument()
 		container := element.NewBox(doc)
 		wrapped := appContext.Provider(inst, node)
-		nodes := term.Instantiate(wrapped, doc)
-		for _, n := range nodes {
-			if n != nil {
-				container.AppendChild(n)
-			}
-		}
+		root := term.CreateRootIn(container)
+		defer root.Unmount()
+		root.Render(wrapped)
 		inst.insertAboveDOM(container, source)
 	}
 
-	if inst.running.Load() {
-		inst.eng.Post(func() {
-			renderNode()
-		})
+	if inst.running.Load() || kitex.UseHost() != nil {
+		inst.eng.Post(renderNode)
 		inst.eng.RequestFrame()
 	} else {
 		renderNode()
@@ -611,20 +606,15 @@ func (inst *Instance) insertAboveText(text, source string) {
 		doc := dom.NewDocument()
 		container := element.NewBox(doc)
 		wrapped := appContext.Provider(inst, node)
-		nodes := term.Instantiate(wrapped, doc)
-		for _, n := range nodes {
-			if n != nil {
-				container.AppendChild(n)
-			}
-		}
+		root := term.CreateRootIn(container)
+		defer root.Unmount()
+		root.Render(wrapped)
 		inst.eng.InsertAbove(container)
 		inst.emitScrollbackText(source, text)
 	}
 
-	if inst.running.Load() {
-		inst.eng.Post(func() {
-			renderNode()
-		})
+	if inst.running.Load() || kitex.UseHost() != nil {
+		inst.eng.Post(renderNode)
 		inst.eng.RequestFrame()
 	} else {
 		renderNode()
