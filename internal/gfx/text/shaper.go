@@ -57,6 +57,7 @@ type Shaper struct {
 	registry  *FontRegistry
 	hb        map[FontID]*shaping.HarfbuzzShaper
 	segmenter shaping.Segmenter
+	wrapper   shaping.LineWrapper
 	faceSizes map[FontID]float32
 	faces     map[FontID]*font.Face
 	faceIDs   map[*font.Face]FontID
@@ -288,7 +289,7 @@ func (s *Shaper) shapeText(key shapeKey, record *fontRecord, face *font.Face, si
 			n++
 		}
 		run.Clusters = append(run.Clusters, layout.ShapedCluster{
-			Bytes:      []byte(key.text[i : i+n]),
+			Bytes:      slices.Clip([]byte(key.text[i : i+n])),
 			BreakClass: layout.BreakMandatory,
 		})
 		i += n
@@ -371,6 +372,7 @@ func (s *Shaper) shapeParagraph(
 	advances := make([]layout.Unit, len(runes))
 	starts := make([]bool, len(runes))
 	starts[0] = true
+	clusterCount, glyphCount := 1, 0
 	s.fontmap = fallbackFontmap{
 		shaper:      s,
 		primary:     record,
@@ -387,12 +389,19 @@ func (s *Shaper) shapeParagraph(
 		out := hb.Shape(part)
 		applyFractionalSize(&out, key.size)
 		outputs = append(outputs, out)
+		glyphCount += len(out.Glyphs)
 		for _, g := range out.Glyphs {
 			index := g.TextIndex()
-			starts[index] = true
+			if !starts[index] {
+				starts[index] = true
+				clusterCount++
+			}
 			advances[index] += layout.Unit(g.Advance)
 		}
 	}
+	result.run.Clusters = slices.Grow(result.run.Clusters, clusterCount)
+	result.line.Glyphs = slices.Grow(result.line.Glyphs, glyphCount)
+	paragraph := []byte(text)
 	for i := 0; i < len(runes); {
 		end := i + 1
 		for end < len(runes) && !starts[end] {
@@ -409,14 +418,13 @@ func (s *Shaper) shapeParagraph(
 			class = layout.BreakSoft
 		}
 		result.run.Clusters = append(result.run.Clusters, layout.ShapedCluster{
-			Bytes:      []byte(text[offsets[i]:offsets[end]]),
+			Bytes:      paragraph[offsets[i]:offsets[end]:offsets[end]],
 			Advance:    advances[i],
 			BreakClass: class,
 		})
 		i = end
 	}
-	var wrapper shaping.LineWrapper
-	lines, _ := wrapper.WrapParagraphF(
+	lines, _ := s.wrapper.WrapParagraphF(
 		shaping.WrapConfig{
 			Direction:                     direction,
 			DisableTrailingWhitespaceTrim: true,

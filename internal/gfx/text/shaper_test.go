@@ -2,6 +2,10 @@ package text
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -85,6 +89,67 @@ func TestRegisteredMonospacePrecedesBuiltin(t *testing.T) {
 	}
 	if got := registry.resolve("monospace", style.FontWeightNormal, false).id; got != id {
 		t.Fatalf("regular selected font %d instead of registered font %d", got, id)
+	}
+}
+
+// TestShapingOwnership checks complete shapes across wrapper reuse and cache eviction.
+func TestShapingOwnership(t *testing.T) {
+	registry := NewFontRegistry()
+	fallback := makeMappedTTF(t, gobold.TTF, map[rune]uint16{'東': 36, '京': 37})
+	id, err := registry.RegisterFallbackTTF(fallback)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shaper := NewShaper(registry)
+	for _, tc := range []struct{ source, checksum string }{
+		{"office ffi", "3f75d9b9e1bc0437785726ca2c2d8c65315d8115985c079788f1ef1f361b1709"},
+		{"e\u0301a\u0323", "60c357fa032f3a4cbea116b4abd64e89bc3975ab9ea69e1d3099b8ea8d1da794"},
+		{"東京漢字", "8de52e974e522f22db514b48a00a2edd9dc191bcb7ff82f9074641b385bb79b0"},
+		{"👩‍💻🏳️‍🌈", "c24a169a6a0a5d48d06e060fcb3b2d3562092937cd38ff25b54166b1261ba3a4"},
+		{"אבג abc مرحبا", "61334c796fb203251f310d03e0f383073f6d08fbd5763c084524d28f41954914"},
+		{"A 東京 B", "44f63e987acbd4a5506cbeeb126891496e0f93f04a535631a065b725d9c3b0a3"},
+		{
+			"first\r\n東京\n\nאבג last",
+			"8f03e7c49d86e7aeac313f36fc52be22b6a4de33b6269121629e6dc06335a95b",
+		},
+		{"x\xffy", "1950d245de1eb8207a71f41fd49728614b01d60ee2a2353e23705b370dc594a4"},
+	} {
+		source := tc.source
+		t.Run(source, func(t *testing.T) {
+			digest := sha256.New()
+			encoder := json.NewEncoder(digest)
+			want := NewShaper(registry).shape(source, nil)
+			got := shaper.shape(source, nil)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("reused shaper differs from fresh shaper for %q", source)
+			}
+			for _, cluster := range got.run.Clusters {
+				if cap(cluster.Bytes) != len(cluster.Bytes) {
+					t.Errorf("uncapped cluster %q", cluster.Bytes)
+				}
+			}
+			hasFallback := slices.ContainsFunc(got.line.Glyphs, func(g PositionedGlyph) bool {
+				return g.FontID == id
+			})
+			if source == "A 東京 B" && !hasFallback {
+				t.Fatal("missing fallback glyphs")
+			}
+			for i := range len(shaper.keys) + 1 {
+				shaper.ShapeRun(strconv.Itoa(i)+" אבג 東京 "+source, nil)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatal("retained shape changed after reuse")
+			}
+			if err := encoder.Encode(got.run.Clusters); err != nil {
+				t.Fatal(err)
+			}
+			if err := encoder.Encode(got.line.Glyphs); err != nil {
+				t.Fatal(err)
+			}
+			if sum := fmt.Sprintf("%x", digest.Sum(nil)); sum != tc.checksum {
+				t.Errorf("clusters and glyphs: got %s, want %s", sum, tc.checksum)
+			}
+		})
 	}
 }
 
@@ -522,6 +587,21 @@ func BenchmarkRasterizeGlyph(b *testing.B) {
 		if _, ok := RasterizeGlyph(registry, id, uint16(glyph), 28, 14, 0.5); !ok {
 			b.Fatal("rasterization failed")
 		}
+	}
+}
+
+// BenchmarkUniqueShortShaping measures cache misses without string formatting.
+func BenchmarkUniqueShortShaping(b *testing.B) {
+	shaper := NewShaper(nil)
+	shaper.ShapeRun("Warm up", nil)
+	sources := make([]string, b.N)
+	for i := range sources {
+		sources[i] = "Updated Title #1 (run " + strconv.Itoa(i) + ")"
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for _, source := range sources {
+		shaper.ShapeRun(source, nil)
 	}
 }
 
