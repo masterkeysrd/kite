@@ -59,7 +59,7 @@ type Document struct {
 
 	focusHandle FocusHandle
 	host        any
-	defaultView dom.View
+	layout      dom.Layout
 
 	// ScrollSteps queues notifications for the document's next rendering update.
 	ScrollSteps ScrollSteps
@@ -385,13 +385,16 @@ func (d *Document) SetHost(host any) {
 	d.host = host
 }
 
-func (d *Document) DefaultView() dom.View {
+// Layout returns the engine's geometry queries on the document loop.
+func (d *Document) Layout() dom.Layout {
 	d.assertInTask()
-	return d.defaultView
+	return d.layout
 }
-func (d *Document) SetDefaultView(v dom.View) {
+
+// SetLayout installs the host's geometry provider during document setup.
+func (d *Document) SetLayout(layout dom.Layout) {
 	d.assertMutable()
-	d.defaultView = v
+	d.layout = layout
 }
 
 func (d *Document) CreateRange() dom.Range {
@@ -466,7 +469,7 @@ func (d *Document) handleMouseDown(ev event.Event) {
 		return
 	}
 
-	hitTest, ok := d.defaultView.(interface {
+	hitTest, ok := d.layout.(interface {
 		NodeAtPoint(x, y float32) (dom.Node, int)
 	})
 	if !ok {
@@ -513,7 +516,7 @@ func (d *Document) handleMouseMove(ev event.Event) {
 		return
 	}
 
-	hitTest, ok := d.defaultView.(interface {
+	hitTest, ok := d.layout.(interface {
 		NodeAtPoint(x, y float32) (dom.Node, int)
 	})
 	if !ok {

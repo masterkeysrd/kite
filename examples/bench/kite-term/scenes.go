@@ -170,11 +170,11 @@ func listScene(count int) *element.BoxElement {
 func scrollTick(list *element.BoxElement) func(time.Duration) {
 	var frame int
 	return func(time.Duration) {
-		view := list.OwnerDocument().DefaultView()
-		if view == nil {
+		layout := list.OwnerDocument().Layout()
+		if layout == nil {
 			return
 		}
-		_, end := view.GetMaxScroll(list)
+		_, end := layout.GetMaxScroll(list)
 		if end > 0 {
 			frame++
 			list.ScrollTo(0, float32(frame%(int(end)+1)))

@@ -11,7 +11,7 @@ import (
 )
 
 func (e *Terminal) hitTestScrollbar(x, y float32) (engine.ScrollbarHit, bool) {
-	return e.view.HitTestScrollbar(x, y)
+	return e.layout.HitTestScrollbar(x, y)
 }
 
 func (e *Terminal) termTransformOffset(ro render.Object, size geom.Size) geom.Point {

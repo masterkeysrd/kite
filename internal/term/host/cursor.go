@@ -108,7 +108,7 @@ func (e *Terminal) resolveCursor() cursorRecord {
 		return cursorRecord{}
 	}
 
-	bounds, clip, found := e.view.ScrolledBounds(box.LogicalNode())
+	bounds, clip, found := e.layout.ScrolledBounds(box.LogicalNode())
 	if !found {
 		return cursorRecord{}
 	}

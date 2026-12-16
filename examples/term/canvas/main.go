@@ -65,8 +65,8 @@ func App() dom.Element {
 
 	root.OnConnect(func() {
 		doc := root.OwnerDocument()
-		if view := doc.DefaultView(); view != nil {
-			draw(int(view.ViewportSize().Width))
+		if layout := doc.Layout(); layout != nil {
+			draw(int(layout.ViewportSize().Width))
 		}
 		resize = doc.AddEventListener(event.EventResize, func(e event.Event) {
 			if size, ok := e.(*event.ResizeEvent); ok {

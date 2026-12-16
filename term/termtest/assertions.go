@@ -98,12 +98,12 @@ func (a *ElementAssertion) ToHaveCursorAt(x, y float32, msgs ...any) *ElementAss
 	return a
 }
 
-func (a *ElementAssertion) view() dom.View {
+func (a *ElementAssertion) layout() dom.Layout {
 	a.t.Helper()
-	if a.node == nil || a.node.OwnerDocument() == nil || a.node.OwnerDocument().DefaultView() == nil {
-		a.t.Fatal("node has no document view")
+	if a.node == nil || a.node.OwnerDocument() == nil || a.node.OwnerDocument().Layout() == nil {
+		a.t.Fatal("node has no document layout")
 	}
-	return a.node.OwnerDocument().DefaultView()
+	return a.node.OwnerDocument().Layout()
 }
 
 // ToHaveFragmentHeight asserts that the node's render fragment has the
@@ -111,7 +111,7 @@ func (a *ElementAssertion) view() dom.View {
 // that elements respect their configured height and do not overflow.
 func (a *ElementAssertion) ToHaveFragmentHeight(expected int, msgs ...any) *ElementAssertion {
 	a.t.Helper()
-	size, ok := a.view().GetSize(a.node)
+	size, ok := a.layout().GetSize(a.node)
 	if !ok {
 		a.t.Fatalf("layout fragment is nil for node")
 	}
@@ -197,18 +197,18 @@ func (a *ElementAssertion) ToNotHaveFocus(env *Environment, msgs ...any) *Elemen
 // same ElementAssertion to allow chaining further table-related checks.
 func (a *ElementAssertion) ToHaveTableStructure(expected []string, msgs ...any) *ElementAssertion {
 	a.t.Helper()
-	view := a.view()
+	layout := a.layout()
 	type section struct {
 		display style.Display
 		y       float32
 	}
 	var sections []section
 	for child := range a.node.ChildNodes() {
-		bounds, ok := view.GetBoundingClientRect(child)
+		bounds, ok := layout.GetBoundingClientRect(child)
 		if !ok {
 			continue
 		}
-		if cs, ok := style.GetComputedStyle(view, child); ok {
+		if cs, ok := style.GetComputedStyle(layout, child); ok {
 			sections = append(sections, section{cs.Display, bounds.Origin.Y})
 		}
 	}
@@ -235,12 +235,12 @@ type ColumnAssertion struct {
 func (a *ElementAssertion) CellsInColumn(col int) *ColumnAssertion {
 	a.t.Helper()
 	var widths []int
-	view := a.view()
+	layout := a.layout()
 	for section := range a.node.ChildNodes() {
 		for row := range section.ChildNodes() {
 			index := 0
 			for cell := range row.ChildNodes() {
-				size, ok := view.GetSize(cell)
+				size, ok := layout.GetSize(cell)
 				if !ok {
 					continue
 				}

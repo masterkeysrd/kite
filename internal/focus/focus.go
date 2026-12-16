@@ -353,9 +353,10 @@ func (m *Manager) IsFocusable(el dom.Element, scope *dom.FocusScope) bool {
 		return false
 	}
 
-	// Before a view is attached, only logical focus state is available.
-	if m.doc != nil && m.doc.DefaultView() != nil {
-		if view, ok := m.doc.DefaultView().(interface{ IsRendered(dom.Node) bool }); ok && !view.IsRendered(el) {
+	// Without a layout provider, only logical focus state is available.
+	if m.doc != nil && m.doc.Layout() != nil {
+		layout, ok := m.doc.Layout().(interface{ IsRendered(dom.Node) bool })
+		if ok && !layout.IsRendered(el) {
 			return false
 		}
 	}

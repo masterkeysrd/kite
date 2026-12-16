@@ -205,7 +205,7 @@ func (c *ScrollbarController) HandleMouse(
 }
 
 // HandleMouseWithHit processes a mouse event using a precomputed scrollbar hit
-// from a unified DocumentView.HitTestPoint walk, avoiding a second tree walk.
+// from a unified DocumentLayout.HitTestPoint walk, avoiding a second tree walk.
 // When an active thumb drag is in progress on a Move event, HandleDragMove
 // should be checked beforehand (or pass rehit for mouse-up / track-click hover
 // refresh).

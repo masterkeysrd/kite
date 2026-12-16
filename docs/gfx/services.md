@@ -167,6 +167,8 @@ err = app.Run(ctx)
 - **`State() gfx.WindowState`** holds the actual values after fallbacks. **`Config() gfx.SurfaceConfig`** holds what the app asked for. Both are safe to call from any goroutine.
 - **`OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`** runs after every change with the new snapshot and a `Changed` bit mask (`ChangedTitle`, `ChangedSize`, `ChangedOpacity`, ...; test a flag with `c.Has(gfx.ChangedOpacity)`). The same change is dispatched on the window's document as `gfx.EventWindowStateChange` with a `*gfx.WindowStateEvent`.
 - **`gfx.ViewOf(n)`** returns the `gfx.View` that owns a node, like the browser's `document.defaultView`. Use it for code that runs in both windows and panels. Use **`gfx.WindowOf(n)`** for window-only features and **`gfx.PanelOf(n)`** for panel-only features.
+- **`doc.Layout()`** returns `dom.Layout` for geometry queries on the document loop.
+  Use `GetBoundingClientRect(n)` for the scrolled border box in logical pixels.
 
 ```go
 win := gfx.WindowOf(button)

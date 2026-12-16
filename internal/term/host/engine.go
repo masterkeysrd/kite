@@ -79,7 +79,7 @@ const (
 // operations; the worker pool runs concurrent goroutines for user-submitted
 // task only.
 type Terminal struct {
-	view       *engine.DocumentView[style.Style, style.Computed, *paint.Canvas]
+	layout     *engine.DocumentLayout[style.Style, style.Computed, *paint.Canvas]
 	document   dom.Document
 	renderView *render.RenderView
 
@@ -282,7 +282,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 	}
 	e.pipeline = engine.NewPipeline(e.document, e.renderView, e.focusManager, strategies)
 	e.pipeline.SetPaintWakeup(e.RequestFrame)
-	e.view = e.pipeline.DocumentView()
+	e.layout = e.pipeline.DocumentLayout()
 	if opts.Profiler {
 		e.StartProfiling()
 	}
@@ -318,7 +318,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 	doc.Dispatcher = e.dispatcher
 	doc.Callbacks = &e.loop
 	doc.ScrollSteps = &e.loop
-	doc.SetDefaultView(&domViewProxy{DocumentView: e.view, e: e})
+	doc.SetLayout(&domLayoutProxy{DocumentLayout: e.layout, e: e})
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
 	size := b.Size()
@@ -327,7 +327,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 	initial.Viewport = internalevent.RawResize{
 		Width: float32(size.Width), Height: float32(size.Height),
 	}
-	e.synthesizer = internalevent.NewSynthesizer(e.view, e, internalevent.SynthesizerOptions{
+	e.synthesizer = internalevent.NewSynthesizer(e.layout, e, internalevent.SynthesizerOptions{
 		ClickRadius: internalevent.CellTolerance,
 		Initial:     initial,
 	})
@@ -455,7 +455,9 @@ func (e *Terminal) NavigateFocus(dir dom.Direction) bool {
 	return res
 }
 
-func (e *Terminal) HitTest(x, y int) event.EventTarget { return e.view.HitTest(float32(x), float32(y)) }
+func (e *Terminal) HitTest(x, y int) event.EventTarget {
+	return e.layout.HitTest(float32(x), float32(y))
+}
 
 // Caps returns the terminal capability snapshot probed at startup.
 func (e *Terminal) Caps() backend.Caps { return e.caps }
@@ -1170,12 +1172,14 @@ func (e *Terminal) dispatchWheelEvent(ev *event.WheelEvent) {
 		e.dispatchPathBuf = nodeAncestorPathBuf(node, e.dispatchPathBuf)
 		e.scrollablesBuf = e.resolveScrollablesBuf(e.dispatchPathBuf, e.scrollablesBuf)
 		e.dispatcher.DispatchWheel(ev, e.dispatchPathBuf, e.scrollablesBuf)
-		e.scrollbars.RefreshHover(ev.Screen.X, ev.Screen.Y, e.view.HitTestScrollbar, e.RenderObject)
+		e.scrollbars.RefreshHover(
+			ev.Screen.X, ev.Screen.Y, e.layout.HitTestScrollbar, e.RenderObject,
+		)
 	}
 }
 
 func (e *Terminal) setLocalWheelCoords(ev *event.WheelEvent, target dom.Node) {
-	v := e.document.DefaultView()
+	v := e.document.Layout()
 	if v == nil {
 		return
 	}
@@ -1474,7 +1478,7 @@ func (e *Terminal) handleDefaultKeyAction(ev *event.KeyEvent) {
 }
 
 func (e *Terminal) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
-	v := e.document.DefaultView()
+	v := e.document.Layout()
 	if v == nil {
 		return
 	}

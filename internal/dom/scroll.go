@@ -16,8 +16,8 @@ func (s *defaultScroller) OnWheel(e *event.WheelEvent) {
 	var maxSX, maxSY float32
 	hasView := false
 	if doc := s.host.OwnerDocument(); doc != nil {
-		if view := doc.DefaultView(); view != nil {
-			maxSX, maxSY = view.GetMaxScroll(s.host)
+		if layout := doc.Layout(); layout != nil {
+			maxSX, maxSY = layout.GetMaxScroll(s.host)
 			hasView = true
 		}
 	}

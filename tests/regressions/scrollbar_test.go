@@ -35,7 +35,7 @@ func TestTermScrollbarRange(t *testing.T) {
 			box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
 			env.Mount(box)
 			env.Flush()
-			bars := box.OwnerDocument().DefaultView().ScrollbarSize(box)
+			bars := box.OwnerDocument().Layout().ScrollbarSize(box)
 			if bars.Width != tc.gutter || bars.Height != tc.gutter {
 				t.Errorf("gutter = %v, want %g on both axes", bars, tc.gutter)
 			}

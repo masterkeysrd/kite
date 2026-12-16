@@ -71,6 +71,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   Web reports browser fullscreen but answers false to all four commands.
 - Use `gfx.ViewOf` for code shared by windows and panels, `gfx.WindowOf` or `gfx.PanelOf`
   for role-specific features. Hooks wrap these lookups and `OnStateChange`.
+  `gfx.View` identifies the owner. Read geometry through `Document.Layout()`.
 - Setters return nothing and are safe from any goroutine. Native effects run on the main
   thread through the platform command queue; document changes go through `eng.PostMacro` on the
   host goroutine. The outcome shows in `State()` (actual) and `OnStateChange`; `Config()` holds

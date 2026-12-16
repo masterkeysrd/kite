@@ -116,8 +116,8 @@ func (o *testObject) Selection() dom.Selection                               { r
 func (o *testObject) CreateRange() dom.Range                                 { return nil }
 func (o *testObject) Host() any                                              { return nil }
 func (o *testObject) SetHost(any)                                            {}
-func (o *testObject) View() dom.View                                         { return nil }
-func (o *testObject) SetView(v dom.View)                                     {}
+func (o *testObject) Layout() dom.Layout                                     { return nil }
+func (o *testObject) SetLayout(v dom.Layout)                                 {}
 
 func (o *testObject) InsertBefore(n, ref dom.Node) dom.Node             { return nil }
 func (o *testObject) RemoveChild(n dom.Node) dom.Node                   { return nil }
@@ -298,15 +298,15 @@ func (d *testDocument) IsFocused(el dom.Element) bool {
 	return false
 }
 func (d *testDocument) Unwrap() dom.Node                     { return d.testObject }
-func (d *testDocument) DefaultView() dom.View                { return &testView{} }
+func (d *testDocument) Layout() dom.Layout                   { return &testLayout{} }
 func (d *testDocument) NavigateFocus(dir dom.Direction) bool { return false }
 func (d *testDocument) MoveCaret(dir dom.Direction) bool     { return false }
 
-type testView struct {
-	dom.View // stub
+type testLayout struct {
+	dom.Layout // stub
 }
 
-func (v *testView) IsRendered(n dom.Node) bool {
+func (v *testLayout) IsRendered(n dom.Node) bool {
 	curr := n
 	for {
 		if u := internaldom.Unwrap(curr); u != nil && u != curr {
@@ -321,7 +321,7 @@ func (v *testView) IsRendered(n dom.Node) bool {
 	return false
 }
 
-func (v *testView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+func (v *testLayout) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	return geom.Rect{}, false
 }
 

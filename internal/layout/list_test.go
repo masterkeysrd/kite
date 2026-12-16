@@ -132,12 +132,12 @@ func TestListLayout_OrdinalCalculation(t *testing.T) {
 	}
 }
 
-type mockListView struct {
-	dom.View
+type mockListLayout struct {
+	dom.Layout
 	styles []*layout.Style
 }
 
-func (v *mockListView) GetLayoutStyle(n dom.Node) *layout.Style {
+func (v *mockListLayout) GetLayoutStyle(n dom.Node) *layout.Style {
 	// Simple lookup based on child index in the <ul>
 	parent := n.Parent()
 	if parent == nil {
@@ -161,9 +161,9 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 	parent := doc.CreateElement("ul", nil)
 	doc.AppendChild(parent)
 
-	// Set a mock view so computeOrdinal can check styles.
-	view := &mockListView{}
-	doc.(*internaldom.Document).SetDefaultView(view)
+	// Set a mock layout so computeOrdinal can check styles.
+	queries := &mockListLayout{}
+	doc.(*internaldom.Document).SetLayout(queries)
 
 	createItem := func(isListItem bool) (dom.Node, layout.Node) {
 		el := doc.CreateElement("li", nil)
@@ -176,7 +176,7 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 			ListStyleType: layout.ListStyleDecimal,
 		}}
 		parent.AppendChild(el)
-		view.styles = append(view.styles, ro.LayoutStyle())
+		queries.styles = append(queries.styles, ro.LayoutStyle())
 		return el, ro
 	}
 

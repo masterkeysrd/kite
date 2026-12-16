@@ -59,16 +59,16 @@ func TestClipboardEventsUseTheLocalSelection(t *testing.T) {
 	}
 }
 
-type singleLineView struct {
-	CaretView
+type singleLineLayout struct {
+	CaretLayout
 	padding float32
 }
 
-func (v singleLineView) ViewportSize() geom.Size {
+func (v singleLineLayout) ViewportSize() geom.Size {
 	return geom.Size{Width: 4 + v.padding, Height: 1}
 }
 
-func (v singleLineView) GetScrolledAbsoluteBounds(dom.Node) (geom.Rect, geom.Rect, bool) {
+func (v singleLineLayout) GetScrolledAbsoluteBounds(dom.Node) (geom.Rect, geom.Rect, bool) {
 	box := geom.Rect{Size: v.ViewportSize()}
 	return box, box, true
 }
@@ -99,7 +99,7 @@ func TestCaretLineAffinity(t *testing.T) {
 func TestCaretScrollIntoPadding(t *testing.T) {
 	for _, padding := range []float32{1, 2, 3} {
 		editor, host, doc := newTestEditor("abcdef")
-		doc.SetDefaultView(singleLineView{padding: padding})
+		doc.SetLayout(singleLineLayout{padding: padding})
 		editor.RequestCaretScroll()
 		editor.ScrollCursorIntoView()
 		if x, y := host.Scroll(); x != 3-padding || y != 0 {
@@ -108,20 +108,20 @@ func TestCaretScrollIntoPadding(t *testing.T) {
 	}
 }
 
-func (singleLineView) GetContentRect(dom.Node) (geom.Rect, bool) {
+func (singleLineLayout) GetContentRect(dom.Node) (geom.Rect, bool) {
 	return geom.Rect{Size: geom.Size{Width: 4, Height: 1}}, true
 }
-func (v singleLineView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+func (v singleLineLayout) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	return v.GetContentRect(n)
 }
-func (singleLineView) GetCaretPosition(_ dom.Node, offset int) (geom.Point, bool) {
+func (singleLineLayout) GetCaretPosition(_ dom.Node, offset int) (geom.Point, bool) {
 	return geom.Point{X: float32(offset)}, true
 }
-func (singleLineView) GetMaxScroll(dom.Node) (float32, float32) { return 10, 0 }
+func (singleLineLayout) GetMaxScroll(dom.Node) (float32, float32) { return 10, 0 }
 
 func TestCaretScrollKeepsTheInsertionPointVisible(t *testing.T) {
 	editor, host, doc := newTestEditor("abcdef")
-	doc.SetDefaultView(singleLineView{})
+	doc.SetLayout(singleLineLayout{})
 	editor.RequestCaretScroll()
 	editor.ScrollCursorIntoView()
 	if x, y := host.Scroll(); x != 3 || y != 0 {

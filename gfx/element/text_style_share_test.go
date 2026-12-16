@@ -20,9 +20,9 @@ func TestTextNodeSharesParentComputedStyle(t *testing.T) {
 	env.Window.Body().AppendChild(view)
 	env.Flush()
 
-	provider, ok := view.OwnerDocument().DefaultView().(computedProvider)
+	provider, ok := view.OwnerDocument().Layout().(computedProvider)
 	if !ok {
-		t.Fatal("default view does not expose computed styles")
+		t.Fatal("document layout does not expose computed styles")
 	}
 	parent := provider.GetComputedStyle(view)
 	child := provider.GetComputedStyle(text)

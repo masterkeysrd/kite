@@ -114,12 +114,12 @@ func bestCandidate(m *focus.Manager, scope *dom.FocusScope, current dom.Element,
 		return nil
 	}
 
-	view := m.Document().DefaultView()
-	if view == nil {
+	layout := m.Document().Layout()
+	if layout == nil {
 		return nil
 	}
 
-	curBounds, ok := view.GetBoundingClientRect(current)
+	curBounds, ok := layout.GetBoundingClientRect(current)
 	if !ok {
 		return nil
 	}
@@ -141,7 +141,7 @@ func bestCandidate(m *focus.Manager, scope *dom.FocusScope, current dom.Element,
 			continue
 		}
 
-		nb, found := view.GetBoundingClientRect(el)
+		nb, found := layout.GetBoundingClientRect(el)
 		if !found {
 			continue
 		}
@@ -165,12 +165,12 @@ func rankedCandidates(m *focus.Manager, scope *dom.FocusScope, current dom.Eleme
 		return nil
 	}
 
-	view := m.Document().DefaultView()
-	if view == nil {
+	layout := m.Document().Layout()
+	if layout == nil {
 		return nil
 	}
 
-	curBounds, ok := view.GetBoundingClientRect(current)
+	curBounds, ok := layout.GetBoundingClientRect(current)
 	if !ok {
 		return nil
 	}
@@ -194,7 +194,7 @@ func rankedCandidates(m *focus.Manager, scope *dom.FocusScope, current dom.Eleme
 			continue
 		}
 
-		nb, found := view.GetBoundingClientRect(el)
+		nb, found := layout.GetBoundingClientRect(el)
 		if !found {
 			continue
 		}

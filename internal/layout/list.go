@@ -260,7 +260,7 @@ func (a *ListAlgorithm) computeOrdinal(node Node) int {
 	if doc == nil {
 		return 1
 	}
-	view, _ := doc.DefaultView().(interface{ GetLayoutStyle(dom.Node) *Style })
+	layout, _ := doc.Layout().(interface{ GetLayoutStyle(dom.Node) *Style })
 
 	curr := logical
 	for {
@@ -270,8 +270,8 @@ func (a *ListAlgorithm) computeOrdinal(node Node) int {
 		}
 		curr = prev
 
-		if view != nil {
-			cs := view.GetLayoutStyle(curr)
+		if layout != nil {
+			cs := layout.GetLayoutStyle(curr)
 			if cs != nil && cs.Display != DisplayListItem {
 				// Non-list-item sibling resets the count.
 				break

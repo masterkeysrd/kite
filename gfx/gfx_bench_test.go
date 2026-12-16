@@ -129,15 +129,15 @@ func BenchmarkEngine_TitleEditScaling(b *testing.B) {
 func TestDashboardVisibleRows(t *testing.T) {
 	eng, titles := mountDashboard(t, data.NewDashboard())
 	eng.Flush()
-	view := eng.Document().DefaultView()
-	content, ok := view.GetBoundingClientRect(titles[0].Parent().Parent().Parent())
+	layout := eng.Document().Layout()
+	content, ok := layout.GetBoundingClientRect(titles[0].Parent().Parent().Parent())
 	if !ok {
 		t.Fatal("content has no bounds")
 	}
 	viewport := gfx.Rect{Size: gfx.Size{Width: dashboardWidth, Height: dashboardHeight}}
 	clip := viewport.Intersect(content)
 	for i, title := range titles {
-		r, ok := view.GetBoundingClientRect(title.Parent().Parent())
+		r, ok := layout.GetBoundingClientRect(title.Parent().Parent())
 		if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 {
 			t.Fatalf("row %d has no area: %+v", i, r)
 		}

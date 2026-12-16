@@ -8,6 +8,6 @@
 // into a render tree, Style resolves computed styles, and Layout builds fragments.
 // Paint records the fragments into a port surface and Commit submits it. If the
 // target has no surface available, the frame stays pending for the next iteration.
-// The pipeline's DocumentView provides geometry, text positions and hit testing
+// The pipeline's DocumentLayout provides geometry, text positions and hit testing
 // against the document and its overlays, forcing layout when necessary.
 package engine

@@ -174,12 +174,12 @@ func mediaContext(n dom.Node) style.MediaContext {
 	if doc == nil {
 		return ctx
 	}
-	view := doc.DefaultView()
-	if view == nil {
+	layout := doc.Layout()
+	if layout == nil {
 		return ctx
 	}
-	ctx.Viewport = view.ViewportSize()
-	if provider, ok := view.(interface{ ColorScheme() style.ColorScheme }); ok {
+	ctx.Viewport = layout.ViewportSize()
+	if provider, ok := layout.(interface{ ColorScheme() style.ColorScheme }); ok {
 		ctx.ColorScheme = provider.ColorScheme()
 	}
 	return ctx

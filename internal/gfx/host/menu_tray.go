@@ -473,7 +473,7 @@ func MeasureContentHeight(e *Window, width float32) float32 {
 		SetAutoHeight(e, true)
 		defer SetAutoHeight(e, false)
 	}
-	e.view.EnsureFreshLayout()
+	e.layout.EnsureFreshLayout()
 	if internaldom.CheckPhases {
 		defer internaldom.EnterPhase(e.doc, internaldom.Layout)()
 	}
@@ -524,7 +524,7 @@ func MeasureContentSize(e *Window, maxWidth float32) geom.Size {
 	if e.IsClosed() {
 		return geom.Size{}
 	}
-	e.view.EnsureFreshLayout()
+	e.layout.EnsureFreshLayout()
 	if internaldom.CheckPhases {
 		defer internaldom.EnterPhase(e.doc, internaldom.Layout)()
 	}

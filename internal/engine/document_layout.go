@@ -14,15 +14,17 @@ import (
 	"github.com/masterkeysrd/kite/internal/text"
 )
 
-// LayoutView supplies text geometry and visibility for document input.
-type LayoutView interface {
-	text.CaretView
+// InputLayout supplies geometry for input on the document loop.
+type InputLayout interface {
+	text.CaretLayout
+	// IsRendered reports whether the node has a visible layout style.
 	IsRendered(dom.Node) bool
+	// NodeAtPoint returns the text position at logical coordinates, or nil and zero.
 	NodeAtPoint(x, y float32) (dom.Node, int)
 }
 
-var _ LayoutView = (*DocumentView[struct{}, struct{}, int])(nil)
-var _ dom.View = (*DocumentView[struct{}, struct{}, int])(nil)
+var _ InputLayout = (*DocumentLayout[struct{}, struct{}, int])(nil)
+var _ dom.Layout = (*DocumentLayout[struct{}, struct{}, int])(nil)
 
 // PointHit is the unified result of a single reverse-paint-order hit-test walk.
 type PointHit struct {
@@ -40,8 +42,9 @@ type ScrollbarQuery struct {
 	Point, Offset, Max geom.Point
 }
 
-// DocumentView projects pipeline layout into logical coordinates for DOM queries and input.
-type DocumentView[S any, C comparable, Surf comparable] struct {
+// DocumentLayout reads geometry from pipeline fragments for browser-style
+// layout queries and input. It converts layout quanta to logical port units.
+type DocumentLayout[S any, C comparable, Surf comparable] struct {
 	pipeline *Pipeline[S, C, Surf]
 
 	cachedHitValid  bool
@@ -51,51 +54,51 @@ type DocumentView[S any, C comparable, Surf comparable] struct {
 }
 
 // EnsureFreshLayout synchronizes pending geometry without painting.
-func (view *DocumentView[S, C, Surf]) EnsureFreshLayout() {
-	view.pipeline.EnsureFreshLayout()
+func (dl *DocumentLayout[S, C, Surf]) EnsureFreshLayout() {
+	dl.pipeline.EnsureFreshLayout()
 }
 
-func (view *DocumentView[S, C, Surf]) rootOffset() layout.Point {
-	if offset := view.pipeline.RootOffset; offset != nil {
+func (dl *DocumentLayout[S, C, Surf]) rootOffset() layout.Point {
+	if offset := dl.pipeline.RootOffset; offset != nil {
 		return offset()
 	}
 	return layout.Point{}
 }
 
 // GetBoundingClientRect returns the scrolled border box in logical units.
-func (view *DocumentView[S, C, Surf]) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
-	rect, ok := view.LayoutBounds(n)
-	return view.logicalRect(rect), ok
+func (dl *DocumentLayout[S, C, Surf]) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+	rect, ok := dl.LayoutBounds(n)
+	return dl.logicalRect(rect), ok
 }
 
 // LayoutBounds returns the scrolled border box in layout quanta.
-func (view *DocumentView[S, C, Surf]) LayoutBounds(n dom.Node) (layout.Rect, bool) {
-	rect, _, ok := view.ScrolledBounds(n)
+func (dl *DocumentLayout[S, C, Surf]) LayoutBounds(n dom.Node) (layout.Rect, bool) {
+	rect, _, ok := dl.ScrolledBounds(n)
 	return rect, ok
 }
 
 // GetLayoutStyle returns the mapped object's layout style, or nil.
-func (view *DocumentView[S, C, Surf]) GetLayoutStyle(n dom.Node) *layout.Style {
-	if ro := view.pipeline.RenderObject(n); ro != nil {
+func (dl *DocumentLayout[S, C, Surf]) GetLayoutStyle(n dom.Node) *layout.Style {
+	if ro := dl.pipeline.RenderObject(n); ro != nil {
 		return ro.LayoutStyle()
 	}
 	return nil
 }
 
 // GetSize returns the fragment size in logical units.
-func (view *DocumentView[S, C, Surf]) GetSize(n dom.Node) (geom.Size, bool) {
-	frag := view.GetFragment(n)
+func (dl *DocumentLayout[S, C, Surf]) GetSize(n dom.Node) (geom.Size, bool) {
+	frag := dl.GetFragment(n)
 	if frag == nil {
 		return geom.Size{}, false
 	}
 
-	return view.logicalSize(frag.Size), true
+	return dl.logicalSize(frag.Size), true
 }
 
 // GetFragment returns the current fragment, or nil for an unmapped node.
-func (view *DocumentView[S, C, Surf]) GetFragment(n dom.Node) *layout.Fragment {
-	view.EnsureFreshLayout()
-	ro := view.pipeline.RenderObject(n)
+func (dl *DocumentLayout[S, C, Surf]) GetFragment(n dom.Node) *layout.Fragment {
+	dl.EnsureFreshLayout()
+	ro := dl.pipeline.RenderObject(n)
 	if ro == nil {
 		return nil
 	}
@@ -103,43 +106,43 @@ func (view *DocumentView[S, C, Surf]) GetFragment(n dom.Node) *layout.Fragment {
 }
 
 // ScrollbarSize returns the logical space reserved for scrollbars.
-func (view *DocumentView[S, C, Surf]) ScrollbarSize(n dom.Node) geom.Size {
-	if frag := view.GetFragment(n); frag != nil {
-		return view.logicalSize(frag.ScrollbarSize())
+func (dl *DocumentLayout[S, C, Surf]) ScrollbarSize(n dom.Node) geom.Size {
+	if frag := dl.GetFragment(n); frag != nil {
+		return dl.logicalSize(frag.ScrollbarSize())
 	}
 	return geom.Size{}
 }
 
 // GetMaxScroll returns horizontal and vertical scroll limits in logical units.
-func (view *DocumentView[S, C, Surf]) GetMaxScroll(n dom.Node) (x, y float32) {
-	view.EnsureFreshLayout()
-	ro := view.pipeline.RenderObject(n)
+func (dl *DocumentLayout[S, C, Surf]) GetMaxScroll(n dom.Node) (x, y float32) {
+	dl.EnsureFreshLayout()
+	ro := dl.pipeline.RenderObject(n)
 	if ro == nil {
 		return 0, 0
 	}
 	sx, sy := ro.MaxScroll()
-	return view.logical(sx), view.logical(sy)
+	return dl.logical(sx), dl.logical(sy)
 }
 
 // GetCaretPosition maps an offset to content-relative logical coordinates.
-func (view *DocumentView[S, C, Surf]) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
-	frag := view.GetFragment(n)
+func (dl *DocumentLayout[S, C, Surf]) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
+	frag := dl.GetFragment(n)
 	if frag == nil {
 		return geom.Point{}, false
 	}
-	x, y, ok := view.pipeline.TextHitTester.PositionForOffset(frag, offset)
-	return geom.Point{X: view.logical(x), Y: view.logical(y)}, ok
+	x, y, ok := dl.pipeline.TextHitTester.PositionForOffset(frag, offset)
+	return geom.Point{X: dl.logical(x), Y: dl.logical(y)}, ok
 }
 
 // MoveCursorVertically retains the horizontal position on the destination line.
-func (view *DocumentView[S, C, Surf]) MoveCursorVertically(
+func (dl *DocumentLayout[S, C, Surf]) MoveCursorVertically(
 	n dom.Node, offset, delta int, pos geom.Point,
 ) int {
-	frag := view.GetFragment(n)
+	frag := dl.GetFragment(n)
 	if frag == nil {
 		return offset
 	}
-	y := view.unit(pos.Y)
+	y := dl.unit(pos.Y)
 	for i, line := range frag.Children {
 		if y < line.Offset.Y || y >= line.Offset.Y+line.Fragment.Size.Height {
 			continue
@@ -148,40 +151,40 @@ func (view *DocumentView[S, C, Surf]) MoveCursorVertically(
 		if next < 0 || next >= len(frag.Children) {
 			return offset
 		}
-		point := layout.Pt(view.unit(pos.X), frag.Children[next].Offset.Y)
-		return view.pipeline.TextHitTester.OffsetAtPoint(frag, point)
+		point := layout.Pt(dl.unit(pos.X), frag.Children[next].Offset.Y)
+		return dl.pipeline.TextHitTester.OffsetAtPoint(frag, point)
 	}
 	return offset
 }
 
 // ByteOffsetAtPoint maps content-relative logical coordinates to a byte offset.
-func (view *DocumentView[S, C, Surf]) ByteOffsetAtPoint(n dom.Node, x, y float32) int {
-	frag := view.GetFragment(n)
+func (dl *DocumentLayout[S, C, Surf]) ByteOffsetAtPoint(n dom.Node, x, y float32) int {
+	frag := dl.GetFragment(n)
 	if frag == nil {
 		return 0
 	}
-	return view.pipeline.TextHitTester.OffsetAtPoint(frag, layout.Pt(view.unit(x), view.unit(y)))
+	return dl.pipeline.TextHitTester.OffsetAtPoint(frag, layout.Pt(dl.unit(x), dl.unit(y)))
 }
 
 // NodeAtPoint returns the nearest text position as a node and rune offset.
-func (view *DocumentView[S, C, Surf]) NodeAtPoint(x, y float32) (dom.Node, int) {
-	view.EnsureFreshLayout()
+func (dl *DocumentLayout[S, C, Surf]) NodeAtPoint(x, y float32) (dom.Node, int) {
+	dl.EnsureFreshLayout()
 
 	// Check overlays first in reverse order (top-most overlay first)
-	point := layout.Pt(view.unit(x), view.unit(y))
-	overlays := view.pipeline.View.Overlays()
+	point := layout.Pt(dl.unit(x), dl.unit(y))
+	overlays := dl.pipeline.View.Overlays()
 	for _, overlay := range slices.Backward(overlays) {
 		offset := overlay.Offset()
 		frag := overlay.Fragment()
 		if frag != nil {
 			bounds := layout.Rect{Origin: offset, Size: frag.Size}
 			if bounds.Contains(point) {
-				node, runeOffset, ok := view.textPositionAtPoint(frag, offset, bounds, point)
+				node, runeOffset, ok := dl.textPositionAtPoint(frag, offset, bounds, point)
 				if ok {
 					return node, runeOffset
 				}
 				local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
-				byteOffset := view.pipeline.TextHitTester.OffsetAtPoint(frag, local)
+				byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(frag, local)
 				if ln := overlay.LogicalNode(); ln != nil {
 					return internaldom.FindNodeAtByteOffset(ln, byteOffset)
 				}
@@ -189,24 +192,24 @@ func (view *DocumentView[S, C, Surf]) NodeAtPoint(x, y float32) (dom.Node, int) 
 		}
 	}
 
-	root := view.pipeline.View.Fragment()
+	root := dl.pipeline.View.Fragment()
 	if root == nil {
 		return nil, 0
 	}
-	offset := view.rootOffset()
+	offset := dl.rootOffset()
 	clip := layout.InfiniteRect()
-	if vp := view.pipeline.View.ViewportSize(); vp.Width > 0 && vp.Height > 0 {
+	if vp := dl.pipeline.View.ViewportSize(); vp.Width > 0 && vp.Height > 0 {
 		clip = layout.Rect{
 			Origin: offset,
 			Size:   layout.Size{Width: layout.Unit(vp.Width), Height: layout.Unit(vp.Height)},
 		}
 	}
-	if node, runeOffset, ok := view.textPositionAtPoint(root, offset, clip, point); ok {
+	if node, runeOffset, ok := dl.textPositionAtPoint(root, offset, clip, point); ok {
 		return node, runeOffset
 	}
 	local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
-	byteOffset := view.pipeline.TextHitTester.OffsetAtPoint(root, local)
-	return internaldom.FindNodeAtByteOffset(view.pipeline.Document, byteOffset)
+	byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(root, local)
+	return internaldom.FindNodeAtByteOffset(dl.pipeline.Document, byteOffset)
 }
 
 type textPointHit struct {
@@ -218,7 +221,7 @@ type textPointHit struct {
 	found  bool
 }
 
-func (view *DocumentView[S, C, Surf]) textPositionAtPoint(
+func (dl *DocumentLayout[S, C, Surf]) textPositionAtPoint(
 	root *layout.Fragment,
 	origin layout.Point,
 	clip layout.Rect,
@@ -228,14 +231,14 @@ func (view *DocumentView[S, C, Surf]) textPositionAtPoint(
 		return nil, 0, false
 	}
 	best := textPointHit{point: point, dy: math.MaxInt64, dx: math.MaxInt64}
-	view.findNearestTextFragment(root, origin, clip, &best)
+	dl.findNearestTextFragment(root, origin, clip, &best)
 	if !best.found {
 		return nil, 0, false
 	}
 
 	startRunes, _ := countNodeRunesBefore(root, best.node, best.frag)
 	local := layout.Pt(point.X-best.origin.X, point.Y-best.origin.Y)
-	localBytes := view.pipeline.TextHitTester.OffsetAtPoint(best.frag, local)
+	localBytes := dl.pipeline.TextHitTester.OffsetAtPoint(best.frag, local)
 	localRunes := 0
 	seenBytes := 0
 	for _, c := range best.frag.Text {
@@ -252,7 +255,7 @@ func (view *DocumentView[S, C, Surf]) textPositionAtPoint(
 	return best.node, startRunes + localRunes, true
 }
 
-func (view *DocumentView[S, C, Surf]) findNearestTextFragment(
+func (dl *DocumentLayout[S, C, Surf]) findNearestTextFragment(
 	frag *layout.Fragment,
 	pos layout.Point,
 	activeClip layout.Rect,
@@ -294,7 +297,7 @@ func (view *DocumentView[S, C, Surf]) findNearestTextFragment(
 		}
 	}
 
-	childOrigin, newClip := frag.ChildViewportAtScale(pos, activeClip, view.pipeline.QuantumScale)
+	childOrigin, newClip := frag.ChildViewportAtScale(pos, activeClip, dl.pipeline.QuantumScale)
 	if newClip.Size.Width <= 0 || newClip.Size.Height <= 0 {
 		return
 	}
@@ -303,7 +306,7 @@ func (view *DocumentView[S, C, Surf]) findNearestTextFragment(
 			X: childOrigin.X + child.Offset.X,
 			Y: childOrigin.Y + child.Offset.Y,
 		}
-		view.findNearestTextFragment(child.Fragment, childPos, newClip, best)
+		dl.findNearestTextFragment(child.Fragment, childPos, newClip, best)
 	}
 }
 
@@ -333,17 +336,17 @@ func countNodeRunesBefore(
 }
 
 // GetScrolledAbsoluteBounds returns the border box and clip in logical units.
-func (view *DocumentView[S, C, Surf]) GetScrolledAbsoluteBounds(
+func (dl *DocumentLayout[S, C, Surf]) GetScrolledAbsoluteBounds(
 	n dom.Node,
 ) (geom.Rect, geom.Rect, bool) {
-	rect, clip, ok := view.ScrolledBounds(n)
-	return view.logicalRect(rect), view.logicalRect(clip), ok
+	rect, clip, ok := dl.ScrolledBounds(n)
+	return dl.logicalRect(rect), dl.logicalRect(clip), ok
 }
 
 // ScrolledBounds returns the border box and active clip in layout quanta.
-func (view *DocumentView[S, C, Surf]) ScrolledBounds(n dom.Node) (layout.Rect, layout.Rect, bool) {
-	view.EnsureFreshLayout()
-	ro := view.pipeline.RenderObject(n)
+func (dl *DocumentLayout[S, C, Surf]) ScrolledBounds(n dom.Node) (layout.Rect, layout.Rect, bool) {
+	dl.EnsureFreshLayout()
+	ro := dl.pipeline.RenderObject(n)
 	if ro == nil {
 		return layout.Rect{}, layout.Rect{}, false
 	}
@@ -354,9 +357,9 @@ func (view *DocumentView[S, C, Surf]) ScrolledBounds(n dom.Node) (layout.Rect, l
 		path = append(path, curr)
 	}
 
-	for _, overlay := range view.pipeline.View.Overlays() {
+	for _, overlay := range dl.pipeline.View.Overlays() {
 		if frag := overlay.Fragment(); frag != nil {
-			scale := view.pipeline.QuantumScale
+			scale := dl.pipeline.QuantumScale
 			rect, clip, found := layout.ScrolledBoundsAtScale(frag, ro, path, scale)
 			if found {
 				rect = rect.Translate(overlay.Offset())
@@ -366,13 +369,13 @@ func (view *DocumentView[S, C, Surf]) ScrolledBounds(n dom.Node) (layout.Rect, l
 		}
 	}
 
-	root := view.pipeline.View.Fragment()
+	root := dl.pipeline.View.Fragment()
 	if root == nil {
 		return layout.Rect{}, layout.Rect{}, false
 	}
-	rect, clip, found := layout.ScrolledBoundsAtScale(root, ro, path, view.pipeline.QuantumScale)
+	rect, clip, found := layout.ScrolledBoundsAtScale(root, ro, path, dl.pipeline.QuantumScale)
 	if found {
-		offset := view.rootOffset()
+		offset := dl.rootOffset()
 		rect = rect.Translate(offset)
 		clip = clip.Translate(offset)
 	}
@@ -380,47 +383,47 @@ func (view *DocumentView[S, C, Surf]) ScrolledBounds(n dom.Node) (layout.Rect, l
 }
 
 // ViewportSize returns the viewport dimensions in logical units.
-func (view *DocumentView[S, C, Surf]) ViewportSize() geom.Size {
-	size := view.pipeline.View.ViewportSize()
-	scale := view.pipeline.QuantumScale
+func (dl *DocumentLayout[S, C, Surf]) ViewportSize() geom.Size {
+	size := dl.pipeline.View.ViewportSize()
+	scale := dl.pipeline.QuantumScale
 	return geom.Size{Width: size.Width / scale, Height: size.Height / scale}
 }
 
 // LayoutVersion returns the pipeline's committed frame version.
-func (view *DocumentView[S, C, Surf]) LayoutVersion() uint64 {
-	return view.pipeline.LayoutVersion()
+func (dl *DocumentLayout[S, C, Surf]) LayoutVersion() uint64 {
+	return dl.pipeline.LayoutVersion()
 }
 
-func (view *DocumentView[S, C, Surf]) unit(value float32) layout.Unit {
-	return layout.Unit(value * view.pipeline.QuantumScale)
+func (dl *DocumentLayout[S, C, Surf]) unit(value float32) layout.Unit {
+	return layout.Unit(value * dl.pipeline.QuantumScale)
 }
-func (view *DocumentView[S, C, Surf]) logical(value layout.Unit) float32 {
-	return float32(value) / view.pipeline.QuantumScale
+func (dl *DocumentLayout[S, C, Surf]) logical(value layout.Unit) float32 {
+	return float32(value) / dl.pipeline.QuantumScale
 }
-func (view *DocumentView[S, C, Surf]) logicalSize(size layout.Size) geom.Size {
-	return geom.Size{Width: view.logical(size.Width), Height: view.logical(size.Height)}
+func (dl *DocumentLayout[S, C, Surf]) logicalSize(size layout.Size) geom.Size {
+	return geom.Size{Width: dl.logical(size.Width), Height: dl.logical(size.Height)}
 }
-func (view *DocumentView[S, C, Surf]) logicalRect(rect layout.Rect) geom.Rect {
+func (dl *DocumentLayout[S, C, Surf]) logicalRect(rect layout.Rect) geom.Rect {
 	return geom.Rect{
-		Origin: geom.Point{X: view.logical(rect.Origin.X), Y: view.logical(rect.Origin.Y)},
-		Size:   view.logicalSize(rect.Size),
+		Origin: geom.Point{X: dl.logical(rect.Origin.X), Y: dl.logical(rect.Origin.Y)},
+		Size:   dl.logicalSize(rect.Size),
 	}
 }
 
 // IsRendered reports whether the node has a visible layout style.
-func (view *DocumentView[S, C, Surf]) IsRendered(n dom.Node) bool {
-	view.EnsureFreshLayout()
-	ro := view.pipeline.RenderObject(n)
+func (dl *DocumentLayout[S, C, Surf]) IsRendered(n dom.Node) bool {
+	dl.EnsureFreshLayout()
+	ro := dl.pipeline.RenderObject(n)
 	return ro != nil && ro.LayoutStyle().Display != layout.DisplayNone
 }
 
 // GetContentRect excludes borders, padding, and reserved scrollbar space.
-func (view *DocumentView[S, C, Surf]) GetContentRect(n dom.Node) (geom.Rect, bool) {
-	rect, ok := view.LayoutBounds(n)
+func (dl *DocumentLayout[S, C, Surf]) GetContentRect(n dom.Node) (geom.Rect, bool) {
+	rect, ok := dl.LayoutBounds(n)
 	if !ok {
 		return geom.Rect{}, false
 	}
-	ro := view.pipeline.RenderObject(n)
+	ro := dl.pipeline.RenderObject(n)
 	style := ro.LayoutStyle()
 	border, padding := style.BorderWidth, style.Padding
 	var bars layout.Size
@@ -432,38 +435,38 @@ func (view *DocumentView[S, C, Surf]) GetContentRect(n dom.Node) (geom.Rect, boo
 	rect.Origin.Y += top
 	rect.Size.Width = max(0, rect.Size.Width-left-border.Right-padding.Right-bars.Width)
 	rect.Size.Height = max(0, rect.Size.Height-top-border.Bottom-padding.Bottom-bars.Height)
-	return view.logicalRect(rect), true
+	return dl.logicalRect(rect), true
 }
 
 // CacheHitTarget caches the DOM EventTarget resolved by a prior HitTestPoint
 // call so a subsequent HitTest(x, y) from the event synthesizer reuses it
 // without walking the fragment tree a second time.
-func (view *DocumentView[S, C, Surf]) CacheHitTarget(x, y float32, target event.EventTarget) {
-	view.cachedHitValid = true
-	view.cachedHitX = x
-	view.cachedHitY = y
-	view.cachedHitTarget = target
+func (dl *DocumentLayout[S, C, Surf]) CacheHitTarget(x, y float32, target event.EventTarget) {
+	dl.cachedHitValid = true
+	dl.cachedHitX = x
+	dl.cachedHitY = y
+	dl.cachedHitTarget = target
 }
 
 // ClearHitCache invalidates any cached hit target stored by CacheHitTarget.
-func (view *DocumentView[S, C, Surf]) ClearHitCache() {
-	view.cachedHitValid = false
-	view.cachedHitTarget = nil
+func (dl *DocumentLayout[S, C, Surf]) ClearHitCache() {
+	dl.cachedHitValid = false
+	dl.cachedHitTarget = nil
 }
 
 // HitTest walks the render tree at point (x, y) and returns the topmost
 // event target at that position. It tests overlays (topmost-first) before
 // falling through to the main tree. Returns nil when no target is hit.
-func (view *DocumentView[S, C, Surf]) HitTest(x, y float32) event.EventTarget {
-	if view.cachedHitValid && view.cachedHitX == x && view.cachedHitY == y {
-		return view.cachedHitTarget
+func (dl *DocumentLayout[S, C, Surf]) HitTest(x, y float32) event.EventTarget {
+	if dl.cachedHitValid && dl.cachedHitX == x && dl.cachedHitY == y {
+		return dl.cachedHitTarget
 	}
-	return view.HitTestPoint(x, y).Target
+	return dl.HitTestPoint(x, y).Target
 }
 
 // HitTestScrollbar resolves only the scrollbar portion of HitTestPoint at (x, y).
-func (view *DocumentView[S, C, Surf]) HitTestScrollbar(x, y float32) (ScrollbarHit, bool) {
-	hit := view.HitTestPoint(x, y)
+func (dl *DocumentLayout[S, C, Surf]) HitTestScrollbar(x, y float32) (ScrollbarHit, bool) {
+	hit := dl.HitTestPoint(x, y)
 	return hit.Scrollbar, hit.HasScrollbar
 }
 
@@ -479,9 +482,9 @@ type hitContext struct {
 // HitTestPoint performs a single reverse-paint-order walk over overlays and
 // the main fragment tree, returning both the topmost DOM EventTarget and any
 // visible scrollbar hit at (x, y) in logical viewport coordinates.
-func (view *DocumentView[S, C, Surf]) HitTestPoint(x, y float32) PointHit {
-	view.EnsureFreshLayout()
-	p := view.pipeline
+func (dl *DocumentLayout[S, C, Surf]) HitTestPoint(x, y float32) PointHit {
+	dl.EnsureFreshLayout()
+	p := dl.pipeline
 	scale := p.QuantumScale
 	dirty := p.View.HasDirty(paintFlags)
 	hctx := hitContext{
@@ -496,10 +499,10 @@ func (view *DocumentView[S, C, Surf]) HitTestPoint(x, y float32) PointHit {
 		hctx.canPrune = p.CanPruneSubtree
 	}
 
-	vpSize := view.pipeline.View.ViewportSize()
+	vpSize := dl.pipeline.View.ViewportSize()
 	vpW, vpH := layout.Unit(vpSize.Width), layout.Unit(vpSize.Height)
 	if vpW <= 0 || vpH <= 0 {
-		if root := view.pipeline.View.Fragment(); root != nil {
+		if root := dl.pipeline.View.Fragment(); root != nil {
 			vpW, vpH = root.Size.Width, root.Size.Height
 		}
 	}
@@ -519,21 +522,21 @@ func (view *DocumentView[S, C, Surf]) HitTestPoint(x, y float32) PointHit {
 	}
 
 	// Walk overlays from the end (topmost) to start.
-	overlays := view.pipeline.View.Overlays()
+	overlays := dl.pipeline.View.Overlays()
 	for _, ov := range slices.Backward(overlays) {
-		hit, covered := view.hitTestPointFragment(ov.Fragment(), ov.Offset(), activeClip, &hctx)
+		hit, covered := dl.hitTestPointFragment(ov.Fragment(), ov.Offset(), activeClip, &hctx)
 		if covered {
 			return hit
 		}
 	}
 
 	// Fall through to the main tree.
-	rootOff := view.rootOffset()
-	hit, _ := view.hitTestPointFragment(p.View.Fragment(), rootOff, activeClip, &hctx)
+	rootOff := dl.rootOffset()
+	hit, _ := dl.hitTestPointFragment(p.View.Fragment(), rootOff, activeClip, &hctx)
 	return hit
 }
 
-func (view *DocumentView[S, C, Surf]) hitTestPointFragment(
+func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 	frag *layout.Fragment,
 	origin layout.Point,
 	activeClip layout.Rect,
@@ -552,7 +555,7 @@ func (view *DocumentView[S, C, Surf]) hitTestPointFragment(
 			Width:  float32(frag.Size.Width) * hctx.invScale,
 			Height: float32(frag.Size.Height) * hctx.invScale,
 		}
-		if tr := view.pipeline.TransformOffset(ro, size); tr.X != 0 || tr.Y != 0 {
+		if tr := dl.pipeline.TransformOffset(ro, size); tr.X != 0 || tr.Y != 0 {
 			tx := layout.Unit(math.Round(float64(tr.X * hctx.scale)))
 			ty := layout.Unit(math.Round(float64(tr.Y * hctx.scale)))
 			origin.X += tx
@@ -600,7 +603,7 @@ func (view *DocumentView[S, C, Surf]) hitTestPointFragment(
 			el, _ = ro.LogicalNode().(dom.Element)
 		}
 		var sx, sy, maxX, maxY float32
-		port := &view.pipeline.Port
+		port := &dl.pipeline.Port
 		if port.ScrollOffset != nil {
 			sx, sy, maxX, maxY = port.ScrollOffset(ro, el, frag)
 		} else if el != nil && ls != nil &&
@@ -621,7 +624,7 @@ func (view *DocumentView[S, C, Surf]) hitTestPointFragment(
 			if activeClip.Overlaps(bounds) {
 				query := ScrollbarQuery{
 					Object: ro, Element: el, Fragment: frag,
-					Bounds: view.logicalRect(bounds), Clip: view.logicalRect(activeClip),
+					Bounds: dl.logicalRect(bounds), Clip: dl.logicalRect(activeClip),
 					Point: hctx.pt, Offset: geom.Point{X: sx, Y: sy},
 					Max: geom.Point{X: maxX, Y: maxY},
 				}
@@ -676,7 +679,7 @@ func (view *DocumentView[S, C, Surf]) hitTestPointFragment(
 					}
 				}
 			}
-			hit, covered := view.hitTestPointFragment(cf, layout.Pt(cx, cy), childClip, hctx)
+			hit, covered := dl.hitTestPointFragment(cf, layout.Pt(cx, cy), childClip, hctx)
 			if covered {
 				return hit, true
 			}

@@ -62,12 +62,12 @@ func TestElement_ScrollEvent(t *testing.T) {
 	}
 }
 
-type mockScrollClampingView struct {
-	mockView
+type mockScrollClampingLayout struct {
+	mockLayout
 	maxSX, maxSY float32
 }
 
-func (m *mockScrollClampingView) GetMaxScroll(n dom.Node) (x, y float32) {
+func (m *mockScrollClampingLayout) GetMaxScroll(n dom.Node) (x, y float32) {
 	return m.maxSX, m.maxSY
 }
 
@@ -75,15 +75,16 @@ func TestElement_ScrollClamping(t *testing.T) {
 	doc := NewDocument()
 	el := doc.CreateElement("div", nil)
 
-	// Set a mock view on the document with max scroll limits
-	view := &mockScrollClampingView{maxSX: 50, maxSY: 100}
-	doc.SetDefaultView(view)
+	// Set a mock layout on the document with max scroll limits
+	layout := &mockScrollClampingLayout{maxSX: 50, maxSY: 100}
+	doc.SetLayout(layout)
 
 	// Programmatic ScrollTo exceeding boundaries
 	el.ScrollTo(9999, 9999)
 	x, y := el.Scroll()
 	if x != 50 || y != 100 {
-		t.Errorf("ScrollTo(9999, 9999) did not clamp to view bounds: got (%v, %v), want (50, 100)", x, y)
+		t.Errorf("ScrollTo(9999, 9999) did not clamp to layout bounds: got (%v, %v), want (50, 100)",
+			x, y)
 	}
 
 	// Programmatic ScrollTo below zero

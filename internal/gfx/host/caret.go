@@ -109,7 +109,7 @@ func (e *Window) IMECaretRect() (geom.Rect, bool) {
 		return geom.Rect{}, false
 	}
 
-	bounds, ancestorClip, ok := e.view.GetScrolledAbsoluteBounds(input)
+	bounds, ancestorClip, ok := e.layout.GetScrolledAbsoluteBounds(input)
 	if !ok {
 		return geom.Rect{}, false
 	}
@@ -123,7 +123,7 @@ func (e *Window) IMECaretRect() (geom.Rect, bool) {
 		return geom.Rect{}, false
 	}
 
-	viewport := e.view.ViewportSize()
+	viewport := e.layout.ViewportSize()
 	content, clip, clips := port.ChildClipRect(f, c, bounds, viewport)
 	if !clips {
 		clip = geom.Rect{Size: viewport}

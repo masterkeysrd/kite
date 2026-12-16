@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/render"
 )
 
-func TestDocumentViewPipeline(t *testing.T) {
+func TestDocumentLayoutPipeline(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		surface int
@@ -21,9 +21,9 @@ func TestDocumentViewPipeline(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, root, _ := newBenchPipeline(1, 1)
-			v := p.DocumentView()
-			if v != p.DocumentView() || v.LayoutVersion() != 1 {
-				t.Fatal("expected one persistent view after initial commit")
+			v := p.DocumentLayout()
+			if v != p.DocumentLayout() || v.LayoutVersion() != 1 {
+				t.Fatal("expected one persistent layout provider after initial commit")
 			}
 			probe := &frameProbe{surface: tc.surface}
 			p.Target, p.Painter = probe, probe
@@ -69,7 +69,7 @@ func (g textGrid) OffsetAtPoint(_ *layout.Fragment, pt layout.Point) int {
 	return int(pt.Y/g.scale)*4 + int(pt.X/g.scale)
 }
 
-func TestDocumentViewText(t *testing.T) {
+func TestDocumentLayoutText(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		scale  layout.Unit
@@ -83,7 +83,7 @@ func TestDocumentViewText(t *testing.T) {
 			tree := render.NewRenderView()
 			s := tc.scale
 			tree.SetViewportSize(geom.Size{Width: float32(10 * s), Height: float32(8 * s)})
-			p := testViewPipeline(doc, tree)
+			p := testLayoutPipeline(doc, tree)
 			p.QuantumScale = float32(s)
 			p.TextHitTester = textGrid{s}
 			if tc.origin != (layout.Point{}) {
@@ -104,7 +104,7 @@ func TestDocumentViewText(t *testing.T) {
 			}
 			ro.SetCachedLayout(layout.ConstraintSpace{}, frag)
 			tree.SetCachedLayout(layout.ConstraintSpace{}, frag)
-			v := p.DocumentView()
+			v := p.DocumentLayout()
 			if got := v.ViewportSize(); got != (geom.Size{Width: 10, Height: 8}) {
 				t.Errorf("viewport = %v", got)
 			}
@@ -128,7 +128,7 @@ func TestDocumentViewText(t *testing.T) {
 	}
 }
 
-func TestDocumentViewScrollbar(t *testing.T) {
+func TestDocumentLayoutScrollbar(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		x    float32
@@ -141,7 +141,7 @@ func TestDocumentViewScrollbar(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := internaldom.NewDocument()
 			tree := render.NewRenderView()
-			p := testViewPipeline(doc, tree)
+			p := testLayoutPipeline(doc, tree)
 			n := doc.CreateElement("scroll", nil)
 			box := render.NewBox(n, n)
 			box.SetLayoutStyle(layout.Style{OverflowY: layout.OverflowScroll})
@@ -166,7 +166,7 @@ func TestDocumentViewScrollbar(t *testing.T) {
 				}
 				return ScrollbarHit{Element: n, Part: ScrollbarPartThumb}, q.Point.X == 9
 			}
-			v := p.DocumentView()
+			v := p.DocumentLayout()
 			if size, ok := v.GetSize(n); !ok || size != (geom.Size{Width: 10, Height: 8}) {
 				t.Errorf("size = %v, %v", size, ok)
 			}
@@ -181,7 +181,7 @@ func TestDocumentViewScrollbar(t *testing.T) {
 	}
 }
 
-func TestRenderViewLogicalGeometry(t *testing.T) {
+func TestDocumentLayoutLogicalGeometry(t *testing.T) {
 	for _, port := range []struct {
 		name  string
 		scale layout.Unit
@@ -194,7 +194,7 @@ func TestRenderViewLogicalGeometry(t *testing.T) {
 			const width, height = 12, 8
 			doc := internaldom.NewDocument()
 			tree := render.NewRenderView()
-			p := testViewPipeline(doc, tree)
+			p := testLayoutPipeline(doc, tree)
 			p.QuantumScale = float32(port.scale)
 			p.SetRenderObject(doc, nil)
 			addOverlay := func(name string) dom.Element {
@@ -221,32 +221,32 @@ func TestRenderViewLogicalGeometry(t *testing.T) {
 			addOverlay("back")
 			front := addOverlay("front")
 			clearFixtureLayout(tree)
-			view := p.DocumentView()
+			dl := p.DocumentLayout()
 			wantBorder := geom.Rect{
 				Origin: geom.Point{X: port.left}, Size: geom.Size{Width: width, Height: height},
 			}
-			if got, ok := view.GetBoundingClientRect(front); !ok || got != wantBorder {
+			if got, ok := dl.GetBoundingClientRect(front); !ok || got != wantBorder {
 				t.Errorf("border box = %v, %v; want %v", got, ok, wantBorder)
 			}
 			wantContent := geom.Rect{
 				Origin: geom.Point{X: port.left + 1, Y: 1},
 				Size:   geom.Size{Width: width - 3, Height: height - 3},
 			}
-			if got, ok := view.GetContentRect(front); !ok || got != wantContent {
+			if got, ok := dl.GetContentRect(front); !ok || got != wantContent {
 				t.Errorf("content box = %v, %v; want %v", got, ok, wantContent)
 			}
-			if got := view.HitTest(port.left, 0); got != front {
+			if got := dl.HitTest(port.left, 0); got != front {
 				t.Errorf("hit at left edge = %v; want front overlay", got)
 			}
-			if got := view.HitTest(port.left+width, 0); got != nil {
+			if got := dl.HitTest(port.left+width, 0); got != nil {
 				t.Errorf("hit at exclusive right edge = %v; want nil", got)
 			}
-			if !view.IsRendered(front) || view.IsRendered(doc) {
+			if !dl.IsRendered(front) || dl.IsRendered(doc) {
 				t.Error("only mapped, visible nodes should participate in rendering")
 			}
 			p.RenderObject(front).SetLayoutStyle(layout.Style{Display: layout.DisplayNone})
 			clearFixtureLayout(tree)
-			if view.IsRendered(front) {
+			if dl.IsRendered(front) {
 				t.Error("display:none participates in rendering")
 			}
 		})
@@ -259,7 +259,7 @@ func TestHitTest_OverlayBeforeDocument(t *testing.T) {
 	doc := internaldom.NewDocument()
 	child := doc.CreateElement("child", nil)
 	childBox := render.NewBox(child, child)
-	view := hitTestView([]layout.FragmentLink{{
+	dl := hitTestLayout([]layout.FragmentLink{{
 		Fragment: &layout.Fragment{Node: childBox, Size: layout.Size{Width: 20, Height: 10}},
 	}})
 
@@ -269,13 +269,13 @@ func TestHitTest_OverlayBeforeDocument(t *testing.T) {
 	overlayBox.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
 		Node: overlayBox, Size: layout.Size{Width: 10, Height: 10},
 	})
-	view.pipeline.View.SetOverlays([]render.Object{overlayBox})
-	clearFixtureLayout(view.pipeline.View)
+	dl.pipeline.View.SetOverlays([]render.Object{overlayBox})
+	clearFixtureLayout(dl.pipeline.View)
 
-	if got := view.HitTest(7, 7); got != overlay {
+	if got := dl.HitTest(7, 7); got != overlay {
 		t.Errorf("hit where overlay and document overlap = %v, want overlay", got)
 	}
-	if got := view.HitTest(2, 2); got != child {
+	if got := dl.HitTest(2, 2); got != child {
 		t.Errorf("hit outside overlay = %v, want document child", got)
 	}
 }
@@ -287,7 +287,7 @@ func TestHitTest_TopmostObject(t *testing.T) {
 	back := doc.CreateElement("back", nil)
 	front := doc.CreateElement("front", nil)
 	size := layout.Size{Width: 40, Height: 10}
-	view := hitTestView([]layout.FragmentLink{
+	dl := hitTestLayout([]layout.FragmentLink{
 		{Fragment: &layout.Fragment{Node: render.NewBox(back, back), Size: size}},
 		{
 			Offset:   layout.Pt(5, 0),
@@ -295,12 +295,12 @@ func TestHitTest_TopmostObject(t *testing.T) {
 		},
 	})
 
-	if got := view.HitTest(10, 5); got != front {
+	if got := dl.HitTest(10, 5); got != front {
 		t.Errorf("hit where siblings overlap = %v, want last sibling", got)
 	}
 }
 
-func testViewPipeline(doc dom.Document, tree *render.RenderView) *benchPipeline {
+func testLayoutPipeline(doc dom.Document, tree *render.RenderView) *benchPipeline {
 	p := NewPipeline(doc, tree, nil, Port[benchComputed, benchComputed, int]{})
 	internaldom.AsDirty(doc).ClearSyncFlags()
 	clearFixtureLayout(tree)
@@ -315,12 +315,14 @@ func clearFixtureLayout(tree *render.RenderView) {
 	}
 }
 
-func hitTestView(children []layout.FragmentLink) *DocumentView[benchComputed, benchComputed, int] {
+func hitTestLayout(
+	children []layout.FragmentLink,
+) *DocumentLayout[benchComputed, benchComputed, int] {
 	tree := render.NewRenderView()
 	tree.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
 		Size: layout.Size{Width: 80, Height: 24}, Children: children,
 	})
-	return testViewPipeline(internaldom.NewDocument(), tree).DocumentView()
+	return testLayoutPipeline(internaldom.NewDocument(), tree).DocumentLayout()
 }
 
 func BenchmarkHitTest_FullScreenTree(b *testing.B) {
@@ -343,20 +345,20 @@ func BenchmarkHitTest_FullScreenTree(b *testing.B) {
 		}
 	}
 	tree.SetCachedLayout(layout.ConstraintSpace{}, root)
-	view := testViewPipeline(doc, tree).DocumentView()
+	dl := testLayoutPipeline(doc, tree).DocumentLayout()
 	want := root.Children[0].Fragment.Node.(render.Object).EventTarget()
-	if got := view.HitTest(0, 0); got != want {
+	if got := dl.HitTest(0, 0); got != want {
 		b.Fatalf("hit at first cell = %v, want %v", got, want)
 	}
 
 	i := 0
 	for b.Loop() {
-		_ = view.HitTest(float32(i%cols), float32((i/cols)%rows))
+		_ = dl.HitTest(float32(i%cols), float32((i/cols)%rows))
 		i++
 	}
 }
 
-func TestRenderView_HitTargetCache(t *testing.T) {
+func TestDocumentLayout_HitTargetCache(t *testing.T) {
 	doc := internaldom.NewDocument()
 	a := doc.CreateElement("a", nil)
 	b := doc.CreateElement("b", nil)
@@ -364,23 +366,23 @@ func TestRenderView_HitTargetCache(t *testing.T) {
 	boxB := render.NewBox(b, b)
 
 	size := layout.Size{Width: 10, Height: 10}
-	view := hitTestView([]layout.FragmentLink{
+	dl := hitTestLayout([]layout.FragmentLink{
 		{Offset: layout.Pt(0, 0), Fragment: &layout.Fragment{Node: boxA, Size: size}},
 		{Offset: layout.Pt(10, 0), Fragment: &layout.Fragment{Node: boxB, Size: size}},
 	})
 
 	// Cache target b at (2, 2); matching HitTest(2, 2) must return cached target without walking.
-	view.CacheHitTarget(2, 2, b)
-	if got := view.HitTest(2, 2); got != b {
+	dl.CacheHitTarget(2, 2, b)
+	if got := dl.HitTest(2, 2); got != b {
 		t.Fatalf("cached HitTest(2,2) = %v, want %v", got, b)
 	}
 	// Different coordinate bypasses cache and resolves real target a.
-	if got := view.HitTest(3, 2); got != a {
+	if got := dl.HitTest(3, 2); got != a {
 		t.Fatalf("uncached HitTest(3,2) = %v, want %v", got, a)
 	}
 	// After ClearHitCache, (2, 2) resolves real target a.
-	view.ClearHitCache()
-	if got := view.HitTest(2, 2); got != a {
+	dl.ClearHitCache()
+	if got := dl.HitTest(2, 2); got != a {
 		t.Fatalf("cleared HitTest(2,2) = %v, want %v", got, a)
 	}
 }

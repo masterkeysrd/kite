@@ -22,6 +22,8 @@ Background: `docs/architecture/dom-style-events.md`, `docs/core/animation.md`. F
 load the `dom-operations` skill.
 
 **Document task scope**
+- `Document.Layout()` returns the host's `dom.Layout`, or nil without a provider. Only
+  hosts and test fixtures install it with `SetLayout` on the internal document.
 - Set `OwnerLoop` before publishing an engine document. `Document.Loop()` is safe from
   any goroutine, including while idle. `OwnerDocument()` still requires DOM access.
 - With `kitestrict`, DOM entry points call `assertInTask` against the loop's private

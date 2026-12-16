@@ -90,9 +90,9 @@ func mediaContext(n dom.Node, state InteractionState) style.MediaContext {
 	var ctx style.MediaContext
 	if n != nil {
 		if doc := n.OwnerDocument(); doc != nil {
-			if view := doc.DefaultView(); view != nil {
-				ctx.Viewport = view.ViewportSize()
-				if provider, ok := view.(interface{ ColorScheme() style.ColorScheme }); ok {
+			if layout := doc.Layout(); layout != nil {
+				ctx.Viewport = layout.ViewportSize()
+				if provider, ok := layout.(interface{ ColorScheme() style.ColorScheme }); ok {
 					ctx.ColorScheme = provider.ColorScheme()
 				}
 			}

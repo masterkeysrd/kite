@@ -69,8 +69,8 @@ func currentViewport(doc dom.Document) gfx.Size {
 	if doc == nil {
 		return gfx.Size{}
 	}
-	if view := doc.DefaultView(); view != nil {
-		return view.ViewportSize()
+	if layout := doc.Layout(); layout != nil {
+		return layout.ViewportSize()
 	}
 	return gfx.Size{}
 }
@@ -91,8 +91,8 @@ func UseViewport() gfx.Size {
 		}
 		sub := doc.AddEventListener(event.EventResize, func(ev event.Event) {
 			var next gfx.Size
-			if view := doc.DefaultView(); view != nil {
-				next = view.ViewportSize()
+			if layout := doc.Layout(); layout != nil {
+				next = layout.ViewportSize()
 			} else if resize, ok := ev.(*event.ResizeEvent); ok {
 				next = gfx.Size{Width: resize.Width, Height: resize.Height}
 			} else {

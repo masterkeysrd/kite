@@ -159,7 +159,7 @@ func (benchTextHitTester) OffsetAtPoint(frag *layout.Fragment, p layout.Point) i
 	return off
 }
 
-func BenchmarkRenderView_NodeAtPoint(b *testing.B) {
+func BenchmarkDocumentLayout_NodeAtPoint(b *testing.B) {
 	const lines = 40
 	const sample = "The quick brown fox jumps over the lazy dog"
 	doc := internaldom.NewDocument()
@@ -186,12 +186,12 @@ func BenchmarkRenderView_NodeAtPoint(b *testing.B) {
 		})
 	}
 	tree.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
-	p := testViewPipeline(doc, tree)
+	p := testLayoutPipeline(doc, tree)
 	p.TextHitTester = benchTextHitTester{}
-	view := p.DocumentView()
+	dl := p.DocumentLayout()
 	b.ReportAllocs()
 	for b.Loop() {
-		n, off := view.NodeAtPoint(20, 20)
+		n, off := dl.NodeAtPoint(20, 20)
 		if n == nil || off < 0 {
 			b.Fatal("expected hit")
 		}

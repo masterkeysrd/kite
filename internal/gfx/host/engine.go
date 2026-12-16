@@ -150,7 +150,7 @@ type Window struct {
 
 	// Document and rendering pipeline.
 	doc      *internaldom.Document
-	view     *view
+	layout   *domLayoutProxy
 	tree     *render.RenderView
 	pipeline *pipeline
 	loop     engine.Loop[backend.RawEvent]
@@ -258,16 +258,16 @@ func (r *fontFrameRunner) Render(t *trace.Tracer) error {
 	return r.pipeline.Render(t)
 }
 
-type view struct {
-	*engine.DocumentView[style.Style, style.Computed, backend.Surface]
+type domLayoutProxy struct {
+	*engine.DocumentLayout[style.Style, style.Computed, backend.Surface]
 	e *Window
 }
 
-func (v *view) ColorScheme() style.ColorScheme {
+func (v *domLayoutProxy) ColorScheme() style.ColorScheme {
 	return v.e.ColorScheme()
 }
 
-func (v *view) GetComputedStyle(n dom.Node) *style.Computed {
+func (v *domLayoutProxy) GetComputedStyle(n dom.Node) *style.Computed {
 	v.EnsureFreshLayout()
 	if ro := v.e.pipeline.RenderObject(n); ro != nil {
 		c, _ := ro.Computed().(*style.Computed)
@@ -277,9 +277,9 @@ func (v *view) GetComputedStyle(n dom.Node) *style.Computed {
 }
 
 var _ animation.FrameScheduler = (*Window)(nil)
-var _ engine.LayoutView = (*view)(nil)
+var _ engine.InputLayout = (*domLayoutProxy)(nil)
 var _ dom.Loop = (*Window)(nil)
-var _ dom.View = (*view)(nil)
+var _ dom.Layout = (*domLayoutProxy)(nil)
 var _ engine.Painter[backend.Surface] = frames{}
 var _ engine.Target[backend.Surface] = frames{}
 var _ port.InteractionState = (*Window)(nil)
@@ -395,8 +395,8 @@ func (e *Window) initPipeline() uint64 {
 		ScrollbarHitTest: scrollbarHitTest,
 	}
 	e.pipeline = engine.NewPipeline(e.doc, e.tree, e.focus, strategies)
-	e.view = &view{DocumentView: e.pipeline.DocumentView(), e: e}
-	e.doc.SetDefaultView(e.view)
+	e.layout = &domLayoutProxy{DocumentLayout: e.pipeline.DocumentLayout(), e: e}
+	e.doc.SetLayout(e.layout)
 	return version
 }
 
@@ -426,7 +426,7 @@ func (e *Window) initLoop(version uint64) {
 
 func (e *Window) initInput() {
 	opts := e.options
-	e.synth = input.NewSynthesizer(e.view, e, input.SynthesizerOptions{
+	e.synth = input.NewSynthesizer(e.layout, e, input.SynthesizerOptions{
 		ClickRadius: input.PixelTolerance,
 		Initial: input.DocumentFacts{
 			Shown: !opts.Hidden,
@@ -891,7 +891,7 @@ func (f frames) BeginFrame() backend.Surface {
 		if e.err != nil {
 			return nil
 		}
-		e.view.EnsureFreshLayout()
+		e.layout.EnsureFreshLayout()
 	}
 	return e.target.BeginFrame()
 }

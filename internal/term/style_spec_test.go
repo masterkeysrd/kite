@@ -95,19 +95,19 @@ func (n *fakeNode) IntrinsicStyle() style.Style { return n.intrinsicStyle }
 
 type fakeDocument struct {
 	dom.Document
-	view    dom.View
+	layout  dom.Layout
 	focused dom.Element
 }
 
-func (d *fakeDocument) DefaultView() dom.View     { return d.view }
+func (d *fakeDocument) Layout() dom.Layout        { return d.layout }
 func (d *fakeDocument) CurrentFocus() dom.Element { return d.focused }
 
-type fakeView struct {
-	dom.View
+type fakeLayout struct {
+	dom.Layout
 	size geom.Size
 }
 
-func (v *fakeView) ViewportSize() geom.Size { return v.size }
+func (v *fakeLayout) ViewportSize() geom.Size { return v.size }
 
 func TestResolver_DefaultsApplied(t *testing.T) {
 	r := styler.NewResolver(term.StyleSpec())
@@ -430,8 +430,8 @@ func TestStyle_ResolverScrollbarInheritance(t *testing.T) {
 func TestResolver_MediaQueries(t *testing.T) {
 	r := styler.NewResolver(term.StyleSpec())
 
-	view := &fakeView{size: geom.Size{Width: 40, Height: 20}}
-	doc := &fakeDocument{view: view}
+	layout := &fakeLayout{size: geom.Size{Width: 40, Height: 20}}
+	doc := &fakeDocument{layout: layout}
 
 	red := color.RGBA{R: 255, G: 0, B: 0, A: 255}
 	blue := color.RGBA{R: 0, G: 0, B: 255, A: 255}
@@ -454,7 +454,7 @@ func TestResolver_MediaQueries(t *testing.T) {
 	}
 
 	// Change viewport width to 100 (matches query)
-	view.size = geom.Size{Width: 100, Height: 20}
+	layout.size = geom.Size{Width: 100, Height: 20}
 	ro.MarkDirty(render.DirtyStyle)
 	r.Invalidate(node) // clear cache
 
@@ -467,8 +467,8 @@ func TestResolver_MediaQueries(t *testing.T) {
 
 func TestResolver_PseudoStates(t *testing.T) {
 	r := styler.NewResolver(term.StyleSpec())
-	view := &fakeView{size: geom.Size{Width: 80, Height: 24}}
-	doc := &fakeDocument{view: view}
+	layout := &fakeLayout{size: geom.Size{Width: 80, Height: 24}}
+	doc := &fakeDocument{layout: layout}
 
 	cBase := style.Hex("#111111")
 	cHover := style.Hex("#222222")
@@ -538,8 +538,8 @@ func TestResolver_PseudoStates(t *testing.T) {
 }
 
 func TestResolver_ExtendedPseudoStatesAndDefaultPseudo(t *testing.T) {
-	view := &fakeView{size: geom.Size{Width: 80, Height: 24}}
-	doc := &fakeDocument{view: view}
+	layout := &fakeLayout{size: geom.Size{Width: 80, Height: 24}}
+	doc := &fakeDocument{layout: layout}
 
 	cDefHover := style.Hex("#101010")
 	cFW := style.Hex("#202020")
@@ -831,7 +831,7 @@ func TestResolver_PseudoRuleMediaRules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := styler.NewResolver(term.StyleSpec())
-			doc := &fakeDocument{view: &fakeView{size: geom.Size{Width: tc.width, Height: 20}}}
+			doc := &fakeDocument{layout: &fakeLayout{size: geom.Size{Width: tc.width, Height: 20}}}
 			node := &fakeNode{
 				kind:     dom.KindElement,
 				doc:      doc,

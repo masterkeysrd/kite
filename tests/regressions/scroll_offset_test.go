@@ -23,8 +23,8 @@ func TestScrolledPaddingHit(t *testing.T) {
 	box := element.Box(child).Style(field)
 	env.Mount(box)
 	env.Flush()
-	view := env.Document().DefaultView()
-	if x, y := view.GetMaxScroll(box); x != 4 || y != 4 {
+	layout := env.Document().Layout()
+	if x, y := layout.GetMaxScroll(box); x != 4 || y != 4 {
 		t.Errorf("maximum scroll = (%g,%g), want (4,4)", x, y)
 	}
 	clicked := false

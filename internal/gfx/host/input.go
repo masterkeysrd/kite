@@ -46,7 +46,7 @@ func (e *Window) HoveredCursor() backend.Cursor {
 		return backend.CursorDefault
 	}
 	if e.hover != nil {
-		if c := e.view.GetComputedStyle(e.hover); c != nil {
+		if c := e.layout.GetComputedStyle(e.hover); c != nil {
 			return cursorOf(c.Cursor)
 		}
 	}
@@ -139,22 +139,27 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		} else if raw.Move {
 			e.blink.pressed.Store(false)
 		}
-		if consumed, needsFrame := e.scrollbars.HandleActiveDrag(raw, e.view.HitTestScrollbar, e.pipeline.RenderObject); consumed {
+		if consumed, needsFrame := e.scrollbars.HandleActiveDrag(
+			raw, e.layout.HitTestScrollbar, e.pipeline.RenderObject,
+		); consumed {
 			if needsFrame || e.pipeline.NeedsFrame() {
 				e.RequestFrame()
 			}
 			return
 		}
 		if raw.DeltaX == 0 && raw.DeltaY == 0 {
-			ptHit := e.view.HitTestPoint(raw.X, raw.Y)
-			if consumed, needsFrame := e.scrollbars.HandleMouseWithHit(raw, ptHit.Scrollbar, ptHit.HasScrollbar, e.view.HitTestScrollbar, e.pipeline.RenderObject); consumed {
+			ptHit := e.layout.HitTestPoint(raw.X, raw.Y)
+			if consumed, needsFrame := e.scrollbars.HandleMouseWithHit(
+				raw, ptHit.Scrollbar, ptHit.HasScrollbar,
+				e.layout.HitTestScrollbar, e.pipeline.RenderObject,
+			); consumed {
 				if needsFrame || e.pipeline.NeedsFrame() {
 					e.RequestFrame()
 				}
 				return
 			}
-			e.view.CacheHitTarget(raw.X, raw.Y, ptHit.Target)
-			defer e.view.ClearHitCache()
+			e.layout.CacheHitTarget(raw.X, raw.Y, ptHit.Target)
+			defer e.layout.ClearHitCache()
 		}
 	case *input.RawFocusIn, *input.RawFocusOut:
 		e.applyWindowFocus(raw)
@@ -202,7 +207,9 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		e.deliver(n, ev)
 		if _, isWheel := ev.(*event.WheelEvent); isWheel {
 			if m, ok := raw.(*input.RawMouse); ok {
-				e.scrollbars.RefreshHover(m.X, m.Y, e.view.HitTestScrollbar, e.pipeline.RenderObject)
+				e.scrollbars.RefreshHover(
+					m.X, m.Y, e.layout.HitTestScrollbar, e.pipeline.RenderObject,
+				)
 			}
 		}
 	}
@@ -223,7 +230,7 @@ func (e *Window) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 	if target == nil {
 		return
 	}
-	if bounds, found := e.view.GetBoundingClientRect(target); found {
+	if bounds, found := e.layout.GetBoundingClientRect(target); found {
 		ev.Local = geom.Point{
 			X: ev.Screen.X - bounds.Origin.X,
 			Y: ev.Screen.Y - bounds.Origin.Y,
@@ -311,12 +318,12 @@ func (e *Window) scroll(n dom.Node, w *event.WheelEvent) {
 			s.OnWheel(w)
 			return
 		}
-		c := e.view.GetComputedStyle(n)
+		c := e.layout.GetComputedStyle(n)
 		if c == nil {
 			continue
 		}
 		x, y := el.Scroll()
-		mx, my := e.view.GetMaxScroll(el)
+		mx, my := e.layout.GetMaxScroll(el)
 		nx, ny := x, y
 		if c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll {
 			nx = max(0, min(mx, x+w.DeltaX))

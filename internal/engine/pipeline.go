@@ -15,7 +15,7 @@ import (
 
 // Painter records a laid-out tree into a surface.
 type Painter[Surf any] interface {
-	Paint(view *render.RenderView, s Surf)
+	Paint(layout *render.RenderView, s Surf)
 }
 
 // Target lends a surface for one frame. A zero surface defers the frame.
@@ -51,7 +51,7 @@ type Pipeline[S any, C comparable, Surf comparable] struct {
 	View     *render.RenderView
 	Focus    *focus.Manager
 	Tracer   atomic.Pointer[trace.Tracer]
-	view     DocumentView[S, C, Surf]
+	layout   DocumentLayout[S, C, Surf]
 	version  uint64
 	active   bool
 	deferred bool
@@ -61,7 +61,7 @@ type Pipeline[S any, C comparable, Surf comparable] struct {
 
 var _ FrameRunner = (*Pipeline[struct{}, struct{}, any])(nil)
 
-// NewPipeline binds the document and its geometry view to the render tree.
+// NewPipeline binds the document and its layout queries to the render tree.
 func NewPipeline[S any, C comparable, Surf comparable](
 	doc dom.Document,
 	tree *render.RenderView,
@@ -72,15 +72,15 @@ func NewPipeline[S any, C comparable, Surf comparable](
 		port.QuantumScale = 1
 	}
 	p := &Pipeline[S, C, Surf]{Document: doc, View: tree, Focus: manager, Port: port}
-	p.view.pipeline = p
+	p.layout.pipeline = p
 	tree.SetLogicalNode(doc)
 	p.SetRenderObject(doc, tree)
 	return p
 }
 
-// DocumentView returns the document's persistent layout and hit-test view.
-func (p *Pipeline[S, C, Surf]) DocumentView() *DocumentView[S, C, Surf] {
-	return &p.view
+// DocumentLayout returns the persistent geometry and hit-test provider.
+func (p *Pipeline[S, C, Surf]) DocumentLayout() *DocumentLayout[S, C, Surf] {
+	return &p.layout
 }
 
 // LayoutVersion identifies the last committed frame.

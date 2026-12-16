@@ -285,12 +285,12 @@ func BenchmarkRange_String_UAContent(b *testing.B) {
 	}
 }
 
-type stubHitTestView struct {
-	coredom.View
+type stubHitTestLayout struct {
+	coredom.Layout
 	hit func(x, y float32) (coredom.Node, int)
 }
 
-func (v *stubHitTestView) NodeAtPoint(x, y float32) (coredom.Node, int) {
+func (v *stubHitTestLayout) NodeAtPoint(x, y float32) (coredom.Node, int) {
 	return v.hit(x, y)
 }
 
@@ -305,7 +305,7 @@ func TestSelectionDrag_ClampsStaleOffsetsAndDetachedAnchor(t *testing.T) {
 
 	var hitNode coredom.Node = txt
 	var hitOffset = 63
-	doc.defaultView = &stubHitTestView{
+	doc.layout = &stubHitTestLayout{
 		hit: func(x, y float32) (coredom.Node, int) {
 			return hitNode, hitOffset
 		},

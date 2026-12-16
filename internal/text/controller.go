@@ -214,13 +214,13 @@ func (b *Controller) SelectedText() string {
 
 // CaretPosition returns the unscrolled caret cell relative to the control's border box.
 func (b *Controller) CaretPosition() geom.Point {
-	view := b.caretView()
-	if view == nil {
+	layout := b.caretLayout()
+	if layout == nil {
 		return geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
 	}
-	border, ok := view.GetBoundingClientRect(b.host)
-	b.updateCaret(view, ok && border.Size != b.lastKnownBounds.Size)
-	content, hasContent := view.GetContentRect(b.host)
+	border, ok := layout.GetBoundingClientRect(b.host)
+	b.updateCaret(layout, ok && border.Size != b.lastKnownBounds.Size)
+	content, hasContent := layout.GetContentRect(b.host)
 	caret := geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
 	if ok && hasContent {
 		caret.X += content.Origin.X - border.Origin.X
@@ -229,20 +229,20 @@ func (b *Controller) CaretPosition() geom.Point {
 	return caret
 }
 
-func (b *Controller) caretView() CaretView {
+func (b *Controller) caretLayout() CaretLayout {
 	doc := b.host.OwnerDocument()
 	if doc == nil {
 		return nil
 	}
-	return CaretViewOf(doc.DefaultView())
+	return CaretLayoutOf(doc.Layout())
 }
 
-func (b *Controller) updateCaret(view CaretView, resized bool) {
+func (b *Controller) updateCaret(layout CaretLayout, resized bool) {
 	offset, version := b.buf.ByteOffset(), b.buf.Version()
 	if !resized && offset == b.lastSyncedOffset && version == b.lastRenderedVersion {
 		return
 	}
-	position, ok := view.GetCaretPosition(b.ContentElement, b.bufferToDisplayOffset(offset))
+	position, ok := layout.GetCaretPosition(b.ContentElement, b.bufferToDisplayOffset(offset))
 	if !ok {
 		return
 	}
@@ -271,7 +271,7 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 	// selection drag.
 	ev.StopPropagation()
 
-	v := b.caretView()
+	v := b.caretLayout()
 	if v == nil {
 		return
 	}
@@ -326,7 +326,7 @@ func (b *Controller) handleMouseMove(ev event.Event) {
 		return
 	}
 
-	v := b.caretView()
+	v := b.caretLayout()
 	if v == nil {
 		return
 	}
@@ -377,11 +377,11 @@ func (b *Controller) ProvidesCursor() bool {
 
 // ScrollCursorIntoView implements dom.CaretOwner.
 func (b *Controller) ScrollCursorIntoView() {
-	view := b.caretView()
-	if view == nil {
+	layout := b.caretLayout()
+	if layout == nil {
 		return
 	}
-	bounds, clip, hasClip := view.GetScrolledAbsoluteBounds(b.host)
+	bounds, clip, hasClip := layout.GetScrolledAbsoluteBounds(b.host)
 	previous := b.lastKnownBounds
 	if hasClip {
 		b.lastKnownBounds = bounds
@@ -391,17 +391,17 @@ func (b *Controller) ScrollCursorIntoView() {
 		return
 	}
 	b.needsScrollIntoView = false
-	content, ok := view.GetContentRect(b.host)
+	content, ok := layout.GetContentRect(b.host)
 	if !ok {
 		return
 	}
-	b.updateCaret(view, hasClip && bounds.Size != previous.Size)
+	b.updateCaret(layout, hasClip && bounds.Size != previous.Size)
 	visible := content
 	if hasClip {
-		viewport := view.ViewportSize()
+		viewport := layout.ViewportSize()
 		if viewport.Width > 0 && viewport.Height > 0 {
 			visible = content.Intersect(clip)
-			if _, childClip, found := view.GetScrolledAbsoluteBounds(b.ContentElement); found {
+			if _, childClip, found := layout.GetScrolledAbsoluteBounds(b.ContentElement); found {
 				visible = bounds.Intersect(childClip)
 			}
 			visible = visible.Intersect(geom.Rect{Size: viewport})
@@ -416,7 +416,7 @@ func (b *Controller) ScrollCursorIntoView() {
 			nextX = 0
 		}
 	}
-	maxX, maxY := view.GetMaxScroll(b.host)
+	maxX, maxY := layout.GetMaxScroll(b.host)
 	nextX = max(0, min(nextX, maxX+max(0, content.Size.Width-visible.Size.Width)))
 	nextY = max(0, min(nextY, maxY+max(0, content.Size.Height-visible.Size.Height)))
 	if x != nextX || y != nextY {
@@ -751,13 +751,13 @@ func (b *Controller) resolveOffset(targetByteOffset int) (dom.Node, int) {
 }
 
 func (b *Controller) moveVertically(delta int) {
-	view := b.caretView()
-	if view == nil {
+	layout := b.caretLayout()
+	if layout == nil {
 		return
 	}
 	b.CaretPosition()
 	pos := geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
-	offset := view.MoveCursorVertically(b.ContentElement, b.buf.ByteOffset(), delta, pos)
+	offset := layout.MoveCursorVertically(b.ContentElement, b.buf.ByteOffset(), delta, pos)
 	b.setLineAffinity(pos.X)
 	b.buf.SetOffset(offset)
 }

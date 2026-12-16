@@ -19,7 +19,7 @@ type StyledElement interface {
 }
 
 // ComputedFor returns the node's resolved GFX style. It looks first on the
-// render object, then in the owning document's default view. If neither
+// render object, then in the owning document's layout provider. If neither
 // provides a computed style, it returns the zero value and false.
 func ComputedFor(n dom.Node) (Computed, bool) {
 	if holder, ok := n.(interface{ RenderObject() render.Object }); ok {
@@ -30,11 +30,11 @@ func ComputedFor(n dom.Node) (Computed, bool) {
 		}
 	}
 	if n != nil && n.OwnerDocument() != nil {
-		view, ok := n.OwnerDocument().DefaultView().(interface {
+		layout, ok := n.OwnerDocument().Layout().(interface {
 			GetComputedStyle(dom.Node) *Computed
 		})
 		if ok {
-			if c := view.GetComputedStyle(n); c != nil {
+			if c := layout.GetComputedStyle(n); c != nil {
 				return *c, true
 			}
 		}

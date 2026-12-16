@@ -24,29 +24,34 @@ func TestSetIDConnectedWrapper(t *testing.T) {
 	}
 }
 
-type mockView struct {
+type mockLayout struct {
 	rects map[dom.Node]geom.Rect
 }
 
-func (m *mockView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+func (m *mockLayout) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	r, ok := m.rects[n]
 	return r, ok
 }
-func (m *mockView) IsRendered(n dom.Node) bool                     { _, ok := m.rects[n]; return ok }
-func (m *mockView) GetContentRect(n dom.Node) (geom.Rect, bool)    { return m.GetBoundingClientRect(n) }
-func (m *mockView) NodeAtPoint(x, y float32) (dom.Node, int)       { return nil, 0 }
-func (m *mockView) ByteOffsetAtPoint(n dom.Node, x, y float32) int { return 0 }
-func (m *mockView) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
+func (m *mockLayout) IsRendered(n dom.Node) bool {
+	_, ok := m.rects[n]
+	return ok
+}
+func (m *mockLayout) GetContentRect(n dom.Node) (geom.Rect, bool) {
+	return m.GetBoundingClientRect(n)
+}
+func (m *mockLayout) NodeAtPoint(x, y float32) (dom.Node, int)       { return nil, 0 }
+func (m *mockLayout) ByteOffsetAtPoint(n dom.Node, x, y float32) int { return 0 }
+func (m *mockLayout) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
 	return geom.Point{}, false
 }
-func (m *mockView) MoveCursorVertically(_ dom.Node, offset, _ int, _ geom.Point) int {
+func (m *mockLayout) MoveCursorVertically(_ dom.Node, offset, _ int, _ geom.Point) int {
 	return offset
 }
-func (m *mockView) ScrollbarSize(dom.Node) geom.Size       { return geom.Size{} }
-func (m *mockView) GetSize(n dom.Node) (geom.Size, bool)   { return geom.Size{}, false }
-func (m *mockView) GetMaxScroll(n dom.Node) (x, y float32) { return 0, 0 }
-func (m *mockView) ViewportSize() geom.Size                { return geom.Size{} }
-func (m *mockView) LayoutVersion() uint64                  { return 0 }
+func (m *mockLayout) ScrollbarSize(dom.Node) geom.Size       { return geom.Size{} }
+func (m *mockLayout) GetSize(n dom.Node) (geom.Size, bool)   { return geom.Size{}, false }
+func (m *mockLayout) GetMaxScroll(n dom.Node) (x, y float32) { return 0, 0 }
+func (m *mockLayout) ViewportSize() geom.Size                { return geom.Size{} }
+func (m *mockLayout) LayoutVersion() uint64                  { return 0 }
 
 func TestGetBoundingClientRect(t *testing.T) {
 	doc := NewDocument()
@@ -58,7 +63,7 @@ func TestGetBoundingClientRect(t *testing.T) {
 		Size:   geom.Size{Width: 10, Height: 5},
 	}
 
-	doc.SetDefaultView(&mockView{
+	doc.SetLayout(&mockLayout{
 		rects: map[dom.Node]geom.Rect{
 			div: expected,
 		},

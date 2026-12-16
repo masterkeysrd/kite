@@ -22,19 +22,19 @@ func TestUseKeyOutsideRender(t *testing.T) {
 	ui.UseKey("", nil)
 }
 
-type mockViewportView struct {
-	dom.View // stub
-	size     geom.Size
+type mockViewportLayout struct {
+	dom.Layout // stub
+	size       geom.Size
 }
 
-func (v *mockViewportView) ViewportSize() geom.Size { return v.size }
+func (v *mockViewportLayout) ViewportSize() geom.Size { return v.size }
 
 func TestUseViewportSize(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
-	view := &mockViewportView{size: geom.Size{Width: 80, Height: 24}}
-	if setter, ok := doc.(interface{ SetDefaultView(dom.View) }); ok {
-		setter.SetDefaultView(view)
+	layout := &mockViewportLayout{size: geom.Size{Width: 80, Height: 24}}
+	if setter, ok := doc.(interface{ SetLayout(dom.Layout) }); ok {
+		setter.SetLayout(layout)
 	}
 
 	container := doc.Body()
@@ -58,7 +58,7 @@ func TestUseViewportSize(t *testing.T) {
 	}
 
 	// 2. Change viewport size and dispatch EventResize
-	view.size = geom.Size{Width: 100, Height: 40}
+	layout.size = geom.Size{Width: 100, Height: 40}
 	doc.DispatchTo(event.NewResizeEvent(100, 40))
 	scheduler.Flush() // Run resize listener which calls setSize
 	scheduler.Flush() // Run re-render with the new size

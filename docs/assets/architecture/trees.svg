@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 444" width="900" height="444" role="img" aria-labelledby="trees-title trees-desc">
   <title id="trees-title">Separation Between Logical DOM, Render Tree, and Immutable Layout Fragments</title>
-  <desc id="trees-desc">Three decoupled trees in Kite: the logical DOM with closed UA shadow subtrees, the engine-mapped Render Tree with dirty flags and computed styles, and the immutable Fragment Tree read back through dom.View and focus spatial queries.</desc>
+  <desc id="trees-desc">Three decoupled trees in Kite: the logical DOM with closed UA shadow subtrees, the engine-mapped Render Tree with dirty flags and computed styles, and the immutable Fragment Tree read back through dom.Layout and focus spatial queries.</desc>
 
   <defs>
     <style>
@@ -150,10 +150,10 @@
     <text x="748" y="350" text-anchor="middle" class="sans footer">Unit-agnostic quanta (cells or px)</text>
   </g>
 
-  <!-- Bottom Read-Back Path (Fragment -> DOM via dom.View) -->
+  <!-- Bottom Read-Back Path (Fragment -> DOM via dom.Layout) -->
   <path d="M 748 364 L 748 398 Q 748 404 742 404 L 158 404 Q 152 404 152 398 L 152 370" fill="none" stroke="#818cf8" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#tree-arrow-indigo)"/>
 
   <rect x="206" y="384" width="488" height="40" rx="8" fill="#182235" stroke="#818cf8" stroke-opacity="0.55"/>
-  <text x="450" y="400" text-anchor="middle" class="sans node-title" fill="#a5b4fc">Decoupled Read-Back via dom.View Proxy &amp; focus.Manager</text>
+  <text x="450" y="400" text-anchor="middle" class="sans node-title" fill="#a5b4fc">Decoupled Read-Back via dom.Layout Proxy &amp; focus.Manager</text>
   <text x="450" y="415" text-anchor="middle" class="mono arrow-sub" fill="#cbd5e1">GetBoundingClientRect() · ComputedStyle() · Spatial Navigation</text>
 </svg>

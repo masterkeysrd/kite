@@ -25,8 +25,8 @@ func TestScrolledPaddingHit(t *testing.T) {
 			ScrollbarX(false).ScrollbarY(false))
 		env.Window.Body().AppendChild(box)
 		env.Flush()
-		view := box.OwnerDocument().DefaultView()
-		if mx, my := view.GetMaxScroll(box); mx != 30 || my != 30 {
+		layout := box.OwnerDocument().Layout()
+		if mx, my := layout.GetMaxScroll(box); mx != 30 || my != 30 {
 			t.Errorf("maximum scroll = (%g,%g), want (30,30)", mx, my)
 		}
 		clicked := false
@@ -151,7 +151,7 @@ func TestScrollbarRange(t *testing.T) {
 			box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
 			env.Window.Body().AppendChild(box)
 			env.Flush()
-			size := box.OwnerDocument().DefaultView().ScrollbarSize(box)
+			size := box.OwnerDocument().Layout().ScrollbarSize(box)
 			if size.Width != tc.gutter || size.Height != tc.gutter {
 				t.Errorf("gutter = %v, want %g on both axes", size, tc.gutter)
 			}
@@ -337,7 +337,7 @@ func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 		env.Flush()
 
 		// Child width in classic mode: 120 - border(4) - padding(24) - customWidth(14) = 78.
-		childRect, ok := env.Window.Document().DefaultView().GetBoundingClientRect(child)
+		childRect, ok := env.Window.Document().Layout().GetBoundingClientRect(child)
 		if !ok || childRect.Size.Width != 78 {
 			t.Fatalf("classic child width = %g (ok=%v), want 78", childRect.Size.Width, ok)
 		}
@@ -372,7 +372,7 @@ func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 		env.Flush()
 
 		// Overlay reserves NO gutter: child width = 120 - border(4) - padding(24) = 92.
-		childRect, ok := env.Window.Document().DefaultView().GetBoundingClientRect(child)
+		childRect, ok := env.Window.Document().Layout().GetBoundingClientRect(child)
 		if !ok || childRect.Size.Width != 92 {
 			t.Fatalf("overlay child width = %g (ok=%v), want 92", childRect.Size.Width, ok)
 		}
@@ -707,7 +707,7 @@ func TestScrollbarInheritanceAndModeSwitch(t *testing.T) {
 	env.Flush()
 
 	// Child inherits Width=12 and Mode=Classic, but NOT ScrollbarY=false.
-	contentRect, ok := env.Window.Document().DefaultView().GetBoundingClientRect(childContent)
+	contentRect, ok := env.Window.Document().Layout().GetBoundingClientRect(childContent)
 	if !ok || contentRect.Size.Width != 88 {
 		t.Fatalf("inherited classic width=12 content width = %g (ok=%v), want 88", contentRect.Size.Width, ok)
 	}
@@ -715,7 +715,7 @@ func TestScrollbarInheritanceAndModeSwitch(t *testing.T) {
 	// Switch parent to Overlay mode -> child inherits Overlay and frees the 12px gutter.
 	parent.SetStyle(parent.RawStyle().ScrollbarMode(style.ScrollbarOverlay))
 	env.Flush()
-	contentRect, ok = env.Window.Document().DefaultView().GetBoundingClientRect(childContent)
+	contentRect, ok = env.Window.Document().Layout().GetBoundingClientRect(childContent)
 	if !ok || contentRect.Size.Width != 100 {
 		t.Fatalf("inherited overlay content width = %g (ok=%v), want 100", contentRect.Size.Width, ok)
 	}

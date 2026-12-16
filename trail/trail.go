@@ -179,15 +179,15 @@ func (inst *Instance) updateMetrics(measureContainer bool) {
 	if doc == nil {
 		return
 	}
-	view := doc.DefaultView()
-	if view == nil {
+	layout := doc.Layout()
+	if layout == nil {
 		return
 	}
-	if vp := view.ViewportSize(); vp.Width > 0 {
+	if vp := layout.ViewportSize(); vp.Width > 0 {
 		inst.viewportWidth.Store(int64(vp.Width))
 	}
 	if measureContainer && inst.container != nil {
-		if rect, ok := view.GetBoundingClientRect(inst.container); ok {
+		if rect, ok := layout.GetBoundingClientRect(inst.container); ok {
 			inst.liveHeight.Store(int64(rect.Size.Height))
 		}
 	}

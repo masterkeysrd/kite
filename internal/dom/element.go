@@ -376,8 +376,8 @@ func (e *Element) scrollTo(x, y float32) {
 	}
 
 	if doc := e.OwnerDocument(); doc != nil {
-		if view := doc.DefaultView(); view != nil {
-			maxSX, maxSY := view.GetMaxScroll(e.self)
+		if layout := doc.Layout(); layout != nil {
+			maxSX, maxSY := layout.GetMaxScroll(e.self)
 			owner, hasCaret := e.outer.(dom.CaretOwner)
 			isCursorProvider := !e.inUASubtree && hasCaret && owner.ProvidesCursor()
 			if !isCursorProvider {
@@ -427,8 +427,8 @@ func (e *Element) ScrollBy(dx, dy float32) {
 func (e *Element) GetBoundingClientRect() (geom.Rect, bool) {
 	e.assertInTask()
 	if doc := e.OwnerDocument(); doc != nil {
-		if view := doc.DefaultView(); view != nil {
-			return view.GetBoundingClientRect(e.self)
+		if layout := doc.Layout(); layout != nil {
+			return layout.GetBoundingClientRect(e.self)
 		}
 	}
 	return geom.Rect{}, false

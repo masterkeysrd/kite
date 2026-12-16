@@ -116,7 +116,7 @@ Medians of three 100-flush runs on a 960×640 GFX viewport with a warm double-bu
 | `engine` / `BenchmarkPipelineRunFrame_Clean` | `19.32 ns/op` | `0 B/op` | `0 allocs/op` |
 | `engine` / `BenchmarkPipelineSync_DiffChild` | `11.69 µs/op` | `856 B/op` | `10 allocs/op` |
 | `engine` / `BenchmarkPipelineStyle_SingleDirtyNode` (200 nodes) | `466.8 ns/op` | `16 B/op` | `1 allocs/op` |
-| `engine` / `BenchmarkRenderView_NodeAtPoint` (40 lines) | `460.3 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkDocumentLayout_NodeAtPoint` (40 lines) | `460.3 ns/op` | `0 B/op` | `0 allocs/op` |
 | `engine` / `BenchmarkHitTest_FullScreenTree` (80×24) | `1,432 ns/op` | `0 B/op` | `0 allocs/op` |
 | `engine` / `BenchmarkScheduler_Microtasks` (16 tasks) | `136.1 ns/op` | `0 B/op` | `0 allocs/op` |
 

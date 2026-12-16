@@ -123,8 +123,8 @@ func TestInternHover(t *testing.T) {
 }
 
 func TestInternMedia(t *testing.T) {
-	view := &fakeView{size: geom.Size{Width: 40, Height: 20}}
-	doc := &fakeDocument{view: view}
+	layout := &fakeLayout{size: geom.Size{Width: 40, Height: 20}}
+	doc := &fakeDocument{layout: layout}
 	wide := style.S().Foreground(internRed).Media(style.Q().MinWidth(80), style.S().Foreground(internBlue))
 	p := newInternPair(
 		&fakeNode{kind: dom.KindElement, rawStyle: wide, doc: doc},
@@ -135,7 +135,7 @@ func TestInternMedia(t *testing.T) {
 		t.Fatal("narrow viewport: siblings must share one computed pointer")
 	}
 
-	view.size = geom.Size{Width: 100, Height: 20}
+	layout.size = geom.Size{Width: 100, Height: 20}
 	p.restyle(p.roA)
 
 	if got := computedOf(t, p.roA); got == shared || got.Foreground != internBlue {

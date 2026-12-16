@@ -29,9 +29,9 @@ type CaretController struct {
 
 // Move moves the caret inside the element in the given direction.
 // Returns (newOffset, boundaryReached).
-func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool) {
-	view := text.CaretViewOf(geometry)
-	if view == nil || c.Element == nil {
+func (c *CaretController) Move(dir dom.Direction, geometry dom.Layout) (int, bool) {
+	layout := text.CaretLayoutOf(geometry)
+	if layout == nil || c.Element == nil {
 		return c.Offset, false
 	}
 
@@ -42,11 +42,11 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool)
 		if c.Offset <= 0 {
 			return 0, true // Boundary reached: left edge
 		}
-		curPos, curOk := c.getParentRelativeCaretPosition(c.Offset, view)
+		curPos, curOk := c.getParentRelativeCaretPosition(c.Offset, layout)
 		c.Offset--
 		// Skip collapsed characters that share the same visual position
 		for c.Offset > 0 {
-			pos, ok := c.getParentRelativeCaretPosition(c.Offset, view)
+			pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout)
 			if ok && curOk && pos == curPos {
 				c.Offset--
 			} else {
@@ -54,7 +54,7 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool)
 			}
 		}
 		// Update virtual column tracking
-		if pos, ok := c.getParentRelativeCaretPosition(c.Offset, view); ok {
+		if pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout); ok {
 			c.lastKnownCX = pos.X
 			c.lastKnownCY = pos.Y
 		}
@@ -64,18 +64,18 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool)
 		if c.Offset >= textLen {
 			return textLen, true // Boundary reached: right edge
 		}
-		curPos, curOk := c.getParentRelativeCaretPosition(c.Offset, view)
+		curPos, curOk := c.getParentRelativeCaretPosition(c.Offset, layout)
 		c.Offset++
 		// Skip collapsed characters that share the same visual position
 		for c.Offset < textLen {
-			pos, ok := c.getParentRelativeCaretPosition(c.Offset, view)
+			pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout)
 			if ok && curOk && pos == curPos {
 				c.Offset++
 			} else {
 				break
 			}
 		}
-		if pos, ok := c.getParentRelativeCaretPosition(c.Offset, view); ok {
+		if pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout); ok {
 			c.lastKnownCX = pos.X
 			c.lastKnownCY = pos.Y
 		}
@@ -83,7 +83,7 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool)
 
 	case dom.DirectionUp:
 		pos := geom.Point{X: c.lastKnownCX, Y: c.lastKnownCY}
-		newOffset := view.MoveCursorVertically(c.Element, c.Offset, -1, pos)
+		newOffset := layout.MoveCursorVertically(c.Element, c.Offset, -1, pos)
 		if newOffset == c.Offset {
 			return c.Offset, true // Boundary reached: top edge of text
 		}
@@ -92,7 +92,7 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool)
 
 	case dom.DirectionDown:
 		pos := geom.Point{X: c.lastKnownCX, Y: c.lastKnownCY}
-		newOffset := view.MoveCursorVertically(c.Element, c.Offset, 1, pos)
+		newOffset := layout.MoveCursorVertically(c.Element, c.Offset, 1, pos)
 		if newOffset == c.Offset {
 			return c.Offset, true // Boundary reached: bottom edge of text
 		}
@@ -103,8 +103,11 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.View) (int, bool)
 	return c.Offset, false
 }
 
-// getParentRelativeCaretPosition retrieves the caret coordinates relative to the parent element's content-box.
-func (c *CaretController) getParentRelativeCaretPosition(offset int, view text.CaretView) (geom.Point, bool) {
+// getParentRelativeCaretPosition returns coordinates in the parent's content box.
+func (c *CaretController) getParentRelativeCaretPosition(
+	offset int,
+	layout text.CaretLayout,
+) (geom.Point, bool) {
 	if c == nil || c.Element == nil {
 		return geom.Point{}, false
 	}
@@ -115,7 +118,7 @@ func (c *CaretController) getParentRelativeCaretPosition(offset int, view text.C
 	}
 
 	// Check if we can reuse the cached coordinates for the current layout version
-	version := view.LayoutVersion()
+	version := layout.LayoutVersion()
 	if c.cachedVersion == version && c.cachedVersion > 0 {
 		if offset >= 0 && offset < len(c.cachedInfos) {
 			return c.cachedInfos[offset].pos, true
@@ -128,7 +131,7 @@ func (c *CaretController) getParentRelativeCaretPosition(offset int, view text.C
 
 	for i := 0; i <= textLen; i++ {
 		textNode, textOffset := internaldom.FindNodeAtByteOffset(c.Element, i)
-		pos, ok := view.GetCaretPosition(c.Element, i)
+		pos, ok := layout.GetCaretPosition(c.Element, i)
 		if ok {
 			infos[i] = cachedOffsetInfo{
 				pos:        pos,
@@ -181,8 +184,8 @@ func (b *elementBase[Self]) MoveCaret(dir dom.Direction) (boundaryReached bool) 
 	if !b.cursorNavigable || b.caret == nil {
 		return true // Default: boundary reached immediately (jump focus)
 	}
-	view := b.Element.OwnerDocument().DefaultView()
-	_, boundaryReached = b.caret.Move(dir, view)
+	layout := b.Element.OwnerDocument().Layout()
+	_, boundaryReached = b.caret.Move(dir, layout)
 	if !boundaryReached {
 		b.updateSelection()
 	}
@@ -210,13 +213,13 @@ func (b *elementBase[Self]) updateSelection() {
 	if doc == nil || b.caret == nil {
 		return
 	}
-	view := text.CaretViewOf(doc.DefaultView())
-	if view == nil {
+	layout := text.CaretLayoutOf(doc.Layout())
+	if layout == nil {
 		return
 	}
 
 	// Ensure cache is populated
-	if _, ok := b.caret.getParentRelativeCaretPosition(b.caret.Offset, view); !ok {
+	if _, ok := b.caret.getParentRelativeCaretPosition(b.caret.Offset, layout); !ok {
 		return
 	}
 

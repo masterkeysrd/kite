@@ -11,7 +11,10 @@ To keep author APIs ergonomic without coupling application state to layout geome
 
 The logical tree in `core/dom` holds `Document`, `Element`, and `TextNode` values,
 interactivity state, event listeners and selection ranges. It never imports style, layout or
-render packages. Elements delegate geometry queries to the engine's `dom.View`.
+render packages. `Document.Layout()` returns the engine's `dom.Layout`, or nil without
+an attached layout provider. Like browser layout queries, `GetBoundingClientRect` can
+refresh pending layout. Read geometry on the document loop. In GFX, `gfx.ViewOf(node)`
+returns the owning window or panel, not its geometry.
 `Document.Loop()` returns the owning `dom.Loop`, or nil for standalone documents. It and
 the loop's `Scheduler()` and `IsClosed()` methods are safe from any goroutine, including
 while the document is idle. Reading a node's `OwnerDocument()` requires DOM access.

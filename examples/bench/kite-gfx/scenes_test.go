@@ -97,7 +97,7 @@ func TestScrollScene(t *testing.T) {
 	if r := sceneRect(t, last); r.Size.Height != 48 || r.Origin.Y != float32((sceneRows-1)*48) {
 		t.Fatalf("last row: %+v", r)
 	}
-	_, end := list.OwnerDocument().DefaultView().GetMaxScroll(list)
+	_, end := list.OwnerDocument().Layout().GetMaxScroll(list)
 	if end != float32(sceneRows*48-700) {
 		t.Fatalf("maximum scroll = %v", end)
 	}

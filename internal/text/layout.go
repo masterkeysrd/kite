@@ -5,8 +5,9 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
-type CaretView interface {
-	dom.View
+// CaretLayout extends document geometry with text queries on the document loop.
+type CaretLayout interface {
+	dom.Layout
 
 	// GetScrolledAbsoluteBounds returns the scrolled border box and ancestor
 	// clip in logical units on the document loop, or false without layout.
@@ -26,7 +27,8 @@ type CaretView interface {
 	LayoutVersion() uint64
 }
 
-func CaretViewOf(view dom.View) CaretView {
-	caret, _ := view.(CaretView)
+// CaretLayoutOf returns the document's text queries, or nil if unavailable.
+func CaretLayoutOf(layout dom.Layout) CaretLayout {
+	caret, _ := layout.(CaretLayout)
 	return caret
 }

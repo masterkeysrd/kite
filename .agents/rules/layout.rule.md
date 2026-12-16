@@ -13,6 +13,10 @@ spec:
 Background: `docs/architecture/layout.md`. Also load the `layout-engine` skill. Every layout
 change needs a `testing.B` benchmark.
 
+**Geometry queries**
+- `engine.DocumentLayout` implements `dom.Layout`. It converts fragment geometry from
+  layout quanta to logical port units. Keep the render root separate from this provider.
+
 **Inline**
 - Inline formatting contexts use a flat list of `InlineItem`s, never a recursive tree walk
   during line breaking. Text is collapsed and shaped before layout.

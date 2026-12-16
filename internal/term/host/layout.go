@@ -8,12 +8,14 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
-type domViewProxy struct {
-	*engine.DocumentView[style.Style, style.Computed, *paint.Canvas]
+var _ dom.Layout = (*domLayoutProxy)(nil)
+
+type domLayoutProxy struct {
+	*engine.DocumentLayout[style.Style, style.Computed, *paint.Canvas]
 	e *Terminal
 }
 
-func (p *domViewProxy) GetComputedStyle(n dom.Node) *style.Computed {
+func (p *domLayoutProxy) GetComputedStyle(n dom.Node) *style.Computed {
 	p.e.EnsureFreshLayout()
 	ro := p.e.RenderObject(n)
 	if ro == nil {
@@ -22,4 +24,4 @@ func (p *domViewProxy) GetComputedStyle(n dom.Node) *style.Computed {
 	return term.ComputedStyle(ro)
 }
 
-func (p *domViewProxy) ColorScheme() style.ColorScheme { return p.e.ColorScheme() }
+func (p *domLayoutProxy) ColorScheme() style.ColorScheme { return p.e.ColorScheme() }

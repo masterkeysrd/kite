@@ -235,7 +235,7 @@ func (p *Pipeline[S, C, Surf]) createSubtree(n dom.Node) render.Object {
 	} else if cp := unwrapProvider(n); cp != nil {
 		ro = cp.CreateRenderObject()
 	} else if overlay, ok := n.(dom.AnchoredOverlay); ok {
-		ro = render.NewOverlay(overlay, p.view.LayoutBounds)
+		ro = render.NewOverlay(overlay, p.layout.LayoutBounds)
 	} else {
 		// Fallback for nodes that don't implement CustomObjectProvider.
 		ro = render.NewBox(n, n.EventTarget())

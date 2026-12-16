@@ -363,12 +363,15 @@ type Document interface {
 	Host() any
 	SetHost(any)
 
-	// DefaultView returns the geometry view for this document.
-	DefaultView() View
+	// Layout returns the engine's geometry queries on the document loop,
+	// or nil if no engine has supplied them.
+	Layout() Layout
 }
 
-// View provides read-only geometry and scroll measurements in logical port units.
-type View interface {
+// Layout reads geometry from the engine, like a browser's layout queries.
+// Call its methods on the document loop. Measurements use logical port units
+// (terminal cells or GFX pixels). Queries may refresh pending layout.
+type Layout interface {
 	// GetContentRect returns the scrolled content box, excluding reserved scrollbars.
 	GetContentRect(n Node) (geom.Rect, bool)
 
@@ -378,7 +381,7 @@ type View interface {
 	// GetSize returns the logical size of the node's layout fragment.
 	GetSize(n Node) (geom.Size, bool)
 
-	// ScrollbarSize returns the space reserved for scrollbars in logical port units (TUI cells or GUI pixels).
+	// ScrollbarSize returns the space reserved for scrollbars.
 	ScrollbarSize(n Node) geom.Size
 
 	// GetMaxScroll returns the maximum horizontal and vertical scroll offsets

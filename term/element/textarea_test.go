@@ -586,7 +586,7 @@ func TestTextArea_NoHorizontalScrollIfFits(t *testing.T) {
 	eng.Frame()
 
 	// Get computed max scroll.
-	v := doc.DefaultView()
+	v := doc.Layout()
 	maxSX, maxSY := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {
@@ -616,7 +616,7 @@ func TestTextArea_NoHorizontalScrollIfFits_WithVerticalScrollbar(t *testing.T) {
 	eng.Frame()
 
 	// Get computed max scroll.
-	v := doc.DefaultView()
+	v := doc.Layout()
 	maxSX, maxSY := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {
@@ -645,7 +645,7 @@ func TestTextArea_NoHorizontalScrollIfWrapped(t *testing.T) {
 	eng.Mount(txa)
 	eng.Frame()
 
-	v := doc.DefaultView()
+	v := doc.Layout()
 	maxSX, _ := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {

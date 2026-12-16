@@ -1746,12 +1746,12 @@ type StyledElement interface {
 
 // GetComputedStyle returns a copy of the node's resolved terminal style, like
 // the browser's getComputedStyle. It returns the zero value and false when
-// view doesn't resolve styles or n has no computed style yet.
+// layout doesn't resolve styles or n has no computed style yet.
 //
 // The engine shares one computed value between nodes that resolve to the same
 // style, so it hands out a copy: changing it never affects any node.
-func GetComputedStyle(view dom.View, n dom.Node) (Computed, bool) {
-	provider, ok := view.(interface{ GetComputedStyle(dom.Node) *Computed })
+func GetComputedStyle(layout dom.Layout, n dom.Node) (Computed, bool) {
+	provider, ok := layout.(interface{ GetComputedStyle(dom.Node) *Computed })
 	if !ok {
 		return Computed{}, false
 	}
