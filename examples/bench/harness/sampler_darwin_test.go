@@ -2,10 +2,6 @@ package main
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -32,21 +28,15 @@ func TestNativeProcessSampling(t *testing.T) {
 }
 
 func TestTimeoutReapsChild(t *testing.T) {
-	pidfile := filepath.Join(t.TempDir(), "pid")
-	t.Setenv("BENCH_PID_FILE", pidfile)
-	_, err := measure(t.Context(), child(t, "printf %s $$ > \"$BENCH_PID_FILE\"; exec sleep 10"), "startup", time.Second, 0, 200*time.Millisecond, nil)
+	bin := child(t, "exec sleep 10")
+	r, err := measure(t.Context(), bin, "startup", time.Second, 0, 200*time.Millisecond, nil)
 	if err == nil {
 		t.Fatal("expected timeout")
 	}
-	data, err := os.ReadFile(pidfile)
-	if err != nil {
-		t.Fatal(err)
+	if r.pid <= 0 || err.Error() != "timed out waiting for READY" {
+		t.Fatalf("expected child startup timeout, got pid=%d err=%v", r.pid, err)
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+	if err = syscall.Kill(r.pid, 0); !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("child not reaped: %v", err)
 	}
 }

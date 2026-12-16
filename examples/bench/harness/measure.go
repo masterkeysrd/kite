@@ -23,6 +23,7 @@ type sample struct {
 type sampler func(int) (sample, error)
 type metrics map[string]*float64
 type result struct {
+	pid     int
 	Metrics metrics       `json:"metrics"`
 	Window  []int64       `json:"window_unix_ns,omitempty"`
 	Elapsed time.Duration `json:"elapsed_ns,omitempty"`
@@ -218,6 +219,7 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 	if err != nil {
 		return r, err
 	}
+	r.pid = cmd.Process.Pid
 	if pty != nil {
 		pty.releaseSlave()
 		go io.Copy(output, pty.master)

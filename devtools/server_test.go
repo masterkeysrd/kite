@@ -918,6 +918,10 @@ func TestDevToolsServer_BroadcastKeepsNewestSnapshot(t *testing.T) {
 }
 
 func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
+	synctest.Test(t, testPseudoForcingTerm)
+}
+
+func testPseudoForcingTerm(t *testing.T) {
 	b := mock.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
@@ -937,8 +941,21 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 	srv := devtools.NewDevToolsServer(eng, insp)
 	mux := http.NewServeMux()
 	srv.SetupRoutes(mux)
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
+	post := func(body string) int {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/debug/pseudo", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		reply := httptest.NewRecorder()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			mux.ServeHTTP(reply, req)
+		}()
+		synctest.Wait()
+		eng.Frame()
+		<-done
+		return reply.Code
+	}
 
 	var findByID func(*inspector.NodeSnapshot, string) *inspector.NodeSnapshot
 	findByID = func(n *inspector.NodeSnapshot, id string) *inspector.NodeSnapshot {
@@ -967,52 +984,51 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 	baseBg := btnSnap.Computed["background"]
 
 	// Invalid / empty key returns 400.
-	for _, body := range []string{`{"key":"","state":"hover","enabled":true}`, `{"key":"missing","state":"hover","enabled":true}`} {
-		r, err := postOnLoop(eng, ts.URL+"/debug/pseudo", "application/json", strings.NewReader(body))
-		if err != nil {
-			t.Fatalf("POST /debug/pseudo: %v", err)
-		}
-		r.Body.Close()
-		if r.StatusCode != http.StatusBadRequest {
-			t.Fatalf("POST /debug/pseudo %s status = %d, want 400", body, r.StatusCode)
+	for _, body := range []string{
+		`{"key":"","state":"hover","enabled":true}`,
+		`{"key":"missing","state":"hover","enabled":true}`,
+	} {
+		if status := post(body); status != http.StatusBadRequest {
+			t.Fatalf("POST /debug/pseudo %s status = %d, want 400", body, status)
 		}
 	}
 
 	// Connect an SSE client so disconnect cleanup can be tested afterward.
-	ctx, cancel := context.WithCancel(context.Background())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
-	if err != nil {
-		t.Fatal(err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/stream", nil)
+	streamDone := make(chan struct{})
+	go func() {
+		defer close(streamDone)
+		mux.ServeHTTP(httptest.NewRecorder(), req)
+	}()
+	synctest.Wait()
+	if !srv.HasClients() {
+		t.Fatal("SSE client not registered")
 	}
-	streamResp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	deadline := time.Now().Add(time.Second)
-	for !srv.HasClients() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
+	eng.Frame()
 
 	postPseudo := func(state string, enabled bool) {
 		t.Helper()
-		payload, _ := json.Marshal(map[string]any{"key": btnSnap.Key, "state": state, "enabled": enabled})
-		r, err := postOnLoop(eng, ts.URL+"/debug/pseudo", "application/json",
-			strings.NewReader(string(payload)))
-		if err != nil {
-			t.Fatalf("POST /debug/pseudo (%s=%v): %v", state, enabled, err)
+		payload, _ := json.Marshal(map[string]any{
+			"key": btnSnap.Key, "state": state, "enabled": enabled,
+		})
+		if status := post(string(payload)); status != http.StatusOK {
+			t.Fatalf("POST /debug/pseudo (%s=%v) status = %d, want 200", state, enabled, status)
 		}
-		r.Body.Close()
-		if r.StatusCode != http.StatusOK {
-			t.Fatalf("POST /debug/pseudo (%s=%v) status = %d, want 200", state, enabled, r.StatusCode)
-		}
-		eng.Frame()
 	}
 
-	// Force hover, focus-visible, active, disabled in sequence and verify Computed, States, ForcedStates.
+	button := func() *inspector.NodeSnapshot {
+		t.Helper()
+		cur := findByID(insp.TakeSnapshot().DOM, "btn")
+		if cur == nil {
+			t.Fatal("missing #btn in snapshot")
+		}
+		return cur
+	}
 	for _, st := range []string{"hover", "focus-visible", "active", "disabled"} {
 		postPseudo(st, true)
-		cur := findByID(insp.TakeSnapshot().DOM, "btn")
+		cur := button()
 		if !slices.Contains(cur.States, st) || !slices.Contains(cur.ForcedStates, st) {
 			t.Fatalf("state %q missing from States=%v ForcedStates=%v", st, cur.States, cur.ForcedStates)
 		}
@@ -1020,7 +1036,7 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 			t.Fatalf("state %q did not update Computed background (still %q)", st, baseBg)
 		}
 		postPseudo(st, false)
-		cleared := findByID(insp.TakeSnapshot().DOM, "btn")
+		cleared := button()
 		if slices.Contains(cleared.ForcedStates, st) {
 			t.Fatalf("state %q remained in ForcedStates=%v after disable", st, cleared.ForcedStates)
 		}
@@ -1029,20 +1045,13 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 	// Force :hover and disconnect the last SSE client -> must clear automatically.
 	postPseudo("hover", true)
 	cancel()
-	streamResp.Body.Close()
-
-	deadline = time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		eng.Frame()
-		cur := findByID(insp.TakeSnapshot().DOM, "btn")
-		if len(cur.ForcedStates) == 0 && cur.Computed["background"] == baseBg {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	<-streamDone
+	eng.Frame()
+	cur := button()
+	if len(cur.ForcedStates) != 0 || cur.Computed["background"] != baseBg {
+		t.Fatalf("forced pseudo-states remained after disconnect: states=%v forced=%v bg=%q want=%q",
+			cur.States, cur.ForcedStates, cur.Computed["background"], baseBg)
 	}
-	cur := findByID(insp.TakeSnapshot().DOM, "btn")
-	t.Fatalf("forced pseudo-states remained after last SSE client disconnect: states=%v forced=%v bg=%q want=%q",
-		cur.States, cur.ForcedStates, cur.Computed["background"], baseBg)
 }
 
 type mouseModeBackend struct {
