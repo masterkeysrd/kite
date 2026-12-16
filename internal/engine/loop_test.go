@@ -155,6 +155,55 @@ func TestDocumentTaskScope(t *testing.T) {
 	})
 }
 
+func TestLoopWritableCallbacks(t *testing.T) {
+	for _, name := range []string{"event", "timer", "post", "microtask", "animation"} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				queue := &Scheduler{}
+				loop := &Loop[int]{
+					Inbox:     NewInbox(func(int) InputKey { return InputKey{} }),
+					Scheduler: queue, Runner: &delegatedPort{}, Clock: RealClock(),
+					Requested: func() bool { return false }, AfterFrame: func() {},
+				}
+				doc := internaldom.NewDocument()
+				doc.Callbacks = loop
+				body := doc.Body()
+				body.SetID("setup")
+				called := false
+				mutate := func() {
+					if doc.Body().ID() != "setup" {
+						t.Error("setup ID not preserved")
+					}
+					body.SetID(name)
+					called = doc.GetElementByID(name) == body
+				}
+				body.AddEventListener(event.EventClick, func(event.Event) { mutate() })
+				loop.Dispatch = func(int) {
+					ev := event.NewBaseEvent(event.EventClick, body, true)
+					event.NewDispatcher().Dispatch(ev, []event.EventTarget{body})
+				}
+				loop.taskScope.leave()
+				switch name {
+				case "event":
+					loop.Post(1)
+				case "timer":
+					queue.SetTimeout(mutate, 0)
+					synctest.Wait()
+				case "post":
+					loop.PostMacro(mutate)
+				case "microtask":
+					queue.QueueMicrotask(mutate)
+				case "animation":
+					loop.RequestAnimationFrame(func(time.Time) { mutate() })
+				}
+				if _, err := loop.turn(); err != nil || !called {
+					t.Errorf("mutation completed = %v, turn error = %v", called, err)
+				}
+			})
+		})
+	}
+}
+
 func TestLoopPostMacroBeforeRun(t *testing.T) {
 	for _, count := range []int{1, 1000} {
 		done := make(chan struct{})

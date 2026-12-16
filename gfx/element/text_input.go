@@ -190,6 +190,7 @@ func (el *TextInputElement) Name() string {
 
 // WithName sets the form control's name and returns the input.
 func (el *TextInputElement) WithName(v string) *TextInputElement {
+	el.assertMutable()
 	el.name = v
 	return el
 }
@@ -206,6 +207,7 @@ func (el *TextInputElement) IsDisabled() bool {
 
 // SetDisabled sets whether the input can receive focus and handle editing events.
 func (el *TextInputElement) SetDisabled(v bool) {
+	el.assertMutable()
 	el.disabled = v
 	internaldom.AsDirtyElement(el.Element).MarkStyleDirty()
 }
@@ -224,6 +226,7 @@ func (el *TextInputElement) OnChange(fn func(string)) *TextInputElement {
 
 // SetValue replaces the input's value, removing carriage returns and newlines.
 func (el *TextInputElement) SetValue(v string) *TextInputElement {
+	el.assertMutable()
 	el.editor.ResetBuffer(singleLine(v))
 	el.syncText()
 	return el
@@ -231,6 +234,7 @@ func (el *TextInputElement) SetValue(v string) *TextInputElement {
 
 // Password toggles display of one bullet per grapheme cluster without changing the value.
 func (el *TextInputElement) Password(v bool) *TextInputElement {
+	el.assertMutable()
 	el.password = v
 	el.syncText()
 	return el
@@ -238,6 +242,7 @@ func (el *TextInputElement) Password(v bool) *TextInputElement {
 
 // Placeholder sets the text displayed when the value is empty.
 func (el *TextInputElement) Placeholder(v string) *TextInputElement {
+	el.assertMutable()
 	el.placeholder = v
 	el.syncText()
 	return el

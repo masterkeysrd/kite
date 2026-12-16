@@ -103,7 +103,10 @@ func (l *LabelElement) For(id string) *LabelElement {
 }
 
 // SetFor sets the ID of the control this label captions.
-func (l *LabelElement) SetFor(id string) { l.forID = id }
+func (l *LabelElement) SetFor(id string) {
+	l.assertMutable()
+	l.forID = id
+}
 
 // ForID returns the explicit control ID, or "" when the label wraps its control.
 func (l *LabelElement) ForID() string { return l.forID }

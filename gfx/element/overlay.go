@@ -55,6 +55,7 @@ func (o *OverlayElement) syncConfig() {
 
 // SetConfig replaces all placement and stacking settings and returns the overlay.
 func (o *OverlayElement) SetConfig(config OverlayConfig) *OverlayElement {
+	o.assertMutable()
 	o.config = config
 	o.syncConfig()
 	return o
@@ -62,6 +63,7 @@ func (o *OverlayElement) SetConfig(config OverlayConfig) *OverlayElement {
 
 // WithAnchor sets the placement reference and returns the overlay.
 func (o *OverlayElement) WithAnchor(a dom.Element) *OverlayElement {
+	o.assertMutable()
 	o.config.Anchor = a
 	o.syncConfig()
 	return o
@@ -69,6 +71,7 @@ func (o *OverlayElement) WithAnchor(a dom.Element) *OverlayElement {
 
 // WithPlacement sets the preferred position relative to the anchor and returns the overlay.
 func (o *OverlayElement) WithPlacement(p geom.Placement) *OverlayElement {
+	o.assertMutable()
 	o.config.Placement = p
 	o.syncConfig()
 	return o
@@ -76,6 +79,7 @@ func (o *OverlayElement) WithPlacement(p geom.Placement) *OverlayElement {
 
 // WithFlip sets whether placement may flip to the opposite side and returns the overlay.
 func (o *OverlayElement) WithFlip(flip bool) *OverlayElement {
+	o.assertMutable()
 	o.config.Flip = flip
 	o.syncConfig()
 	return o
@@ -83,6 +87,7 @@ func (o *OverlayElement) WithFlip(flip bool) *OverlayElement {
 
 // WithZIndex sets the stacking order and returns the overlay.
 func (o *OverlayElement) WithZIndex(zIndex int) *OverlayElement {
+	o.assertMutable()
 	o.config.ZIndex = zIndex
 	o.syncConfig()
 	return o

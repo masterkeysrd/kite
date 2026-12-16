@@ -25,6 +25,9 @@ func (r *Range) EndContainer() dom.Node   { return r.endContainer }
 func (r *Range) EndOffset() int           { return r.endOffset }
 
 func (r *Range) SetStart(node dom.Node, offset int) {
+	if CheckPhases {
+		AssertMutable(r.doc)
+	}
 	r.validate(node, offset)
 	r.startContainer = node
 	r.startOffset = offset
@@ -38,6 +41,9 @@ func (r *Range) SetStart(node dom.Node, offset int) {
 }
 
 func (r *Range) SetEnd(node dom.Node, offset int) {
+	if CheckPhases {
+		AssertMutable(r.doc)
+	}
 	r.validate(node, offset)
 	r.endContainer = node
 	r.endOffset = offset
@@ -48,6 +54,9 @@ func (r *Range) SetEnd(node dom.Node, offset int) {
 }
 
 func (r *Range) Collapse(toStart bool) {
+	if CheckPhases {
+		AssertMutable(r.doc)
+	}
 	if toStart {
 		r.endContainer = r.startContainer
 		r.endOffset = r.startOffset
@@ -250,6 +259,9 @@ func (s *Selection) GetRangeAt(index int) dom.Range {
 }
 
 func (s *Selection) AddRange(r dom.Range) {
+	if CheckPhases {
+		AssertMutable(s.doc)
+	}
 	if r == nil {
 		return
 	}
@@ -260,6 +272,9 @@ func (s *Selection) AddRange(r dom.Range) {
 }
 
 func (s *Selection) RemoveAllRanges() {
+	if CheckPhases {
+		AssertMutable(s.doc)
+	}
 	if len(s.ranges) == 0 {
 		return
 	}

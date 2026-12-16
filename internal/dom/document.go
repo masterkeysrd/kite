@@ -33,7 +33,7 @@ type ScrollSteps interface {
 }
 
 type callbackScope interface {
-	// AssertInTask rejects calls from any goroutine during idle periods in debug builds.
+	// AssertInTask rejects calls from any goroutine during idle periods in kitestrict builds.
 	AssertInTask()
 	// InvokeListener runs a listener on the document loop and checkpoints its microtasks.
 	InvokeListener(event.Listener, event.Event)
@@ -49,6 +49,7 @@ func DispatcherFor(doc dom.Document) *event.Dispatcher {
 
 // Document is the concrete, exported implementation of Document.
 type Document struct {
+	lifecycle
 	BaseNode
 	body dom.Element
 	byID map[string]dom.Element
@@ -135,14 +136,14 @@ func NewDocumentWithBody(body dom.Element) *Document {
 // CreateElement returns a new, detached Element with the given tag name owned
 // by this document.
 func (d *Document) CreateElement(tag string, self dom.Node) dom.Element {
-	d.assertInTask()
+	d.assertMutable()
 	return newElement(tag, d, self)
 }
 
 // CreateTextNode returns a new, detached TextNode with the given data owned
 // by this document.
 func (d *Document) CreateTextNode(data string, self dom.Node) dom.TextNode {
-	d.assertInTask()
+	d.assertMutable()
 	return newTextNode(data, d, self)
 }
 
@@ -172,7 +173,7 @@ func SetBody(doc dom.Document, body dom.Element) {
 }
 
 func (d *Document) ShowOverlay(el dom.Element, zIndex int) {
-	d.assertInTask()
+	d.assertMutable()
 	// If el is already an overlay, update its zIndex.
 	for i, o := range d.overlays {
 		if o.el == el {
@@ -205,7 +206,7 @@ func (d *Document) ShowOverlay(el dom.Element, zIndex int) {
 }
 
 func (d *Document) HideOverlay(el dom.Element) {
-	d.assertInTask()
+	d.assertMutable()
 	for i, o := range d.overlays {
 		if o.el == el {
 			d.overlays = collections.DeleteAt(d.overlays, i)
@@ -264,7 +265,7 @@ func IsOverlay(el dom.Element) bool {
 }
 
 func (d *Document) Focus(el dom.Element) {
-	d.assertInTask()
+	d.assertMutable()
 	if d.focusHandle != nil {
 		d.focusHandle.Focus(el)
 	}
@@ -279,14 +280,14 @@ func (d *Document) IsFocused(el dom.Element) bool {
 }
 
 func (d *Document) PushScope(scope *dom.FocusScope) {
-	d.assertInTask()
+	d.assertMutable()
 	if d.focusHandle != nil {
 		d.focusHandle.PushScope(scope)
 	}
 }
 
 func (d *Document) PopScope() {
-	d.assertInTask()
+	d.assertMutable()
 	if d.focusHandle != nil {
 		d.focusHandle.PopScope()
 	}
@@ -314,7 +315,7 @@ func (d *Document) CurrentFocus() dom.Element {
 }
 
 func (d *Document) NextFocus() bool {
-	d.assertInTask()
+	d.assertMutable()
 	if d.focusHandle != nil {
 		return d.focusHandle.Next()
 	}
@@ -322,7 +323,7 @@ func (d *Document) NextFocus() bool {
 }
 
 func (d *Document) PreviousFocus() bool {
-	d.assertInTask()
+	d.assertMutable()
 	if d.focusHandle != nil {
 		return d.focusHandle.Previous()
 	}
@@ -330,7 +331,7 @@ func (d *Document) PreviousFocus() bool {
 }
 
 func (d *Document) NavigateFocus(dir dom.Direction) bool {
-	d.assertInTask()
+	d.assertMutable()
 	if d.focusHandle != nil {
 		return d.focusHandle.NavigateFocus(dir)
 	}
@@ -338,7 +339,7 @@ func (d *Document) NavigateFocus(dir dom.Direction) bool {
 }
 
 func (d *Document) MoveCaret(dir dom.Direction) bool {
-	d.assertInTask()
+	d.assertMutable()
 	if d.focusHandle != nil {
 		return d.focusHandle.MoveCaret(dir)
 	}
@@ -373,7 +374,7 @@ func (d *Document) Host() any {
 	return d.host
 }
 func (d *Document) SetHost(host any) {
-	d.assertInTask()
+	d.assertMutable()
 	d.host = host
 }
 
@@ -382,12 +383,12 @@ func (d *Document) DefaultView() dom.View {
 	return d.defaultView
 }
 func (d *Document) SetDefaultView(v dom.View) {
-	d.assertInTask()
+	d.assertMutable()
 	d.defaultView = v
 }
 
 func (d *Document) CreateRange() dom.Range {
-	d.assertInTask()
+	d.assertMutable()
 	return &Range{doc: d}
 }
 

@@ -4,9 +4,108 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/styler"
 	"github.com/masterkeysrd/kite/internal/trace"
 )
+
+type phaseProbe struct {
+	dom.Element
+	check func(string)
+}
+
+var _ dom.Wrapper = (*phaseProbe)(nil)
+var _ render.RenderObjectHook = (*phaseProbe)(nil)
+var _ layout.TextShaper = (*phaseProbe)(nil)
+var _ Painter[int] = (*phaseProbe)(nil)
+
+func (p *phaseProbe) Unwrap() dom.Node                    { return p.Element }
+func (p *phaseProbe) OnRenderObjectCreated(render.Object) { p.check("Sync") }
+func (p *phaseProbe) Paint(*render.RenderView, int)       { p.check("Paint") }
+
+func (p *phaseProbe) ShapeRun(text string, _ layout.Node) layout.ShapedRun {
+	p.check("Layout")
+	return layout.ShapedRun{
+		LineHeight: 1,
+		Clusters:   []layout.ShapedCluster{{Bytes: []byte(text), Advance: 1}},
+	}
+}
+
+func mutationPanic(fn func()) (value any) {
+	defer func() { value = recover() }()
+	fn()
+	return nil
+}
+
+func TestPipelinePhaseHooks(t *testing.T) {
+	if !checkTasks {
+		t.Skip("requires kitestrict")
+	}
+	for _, mode := range []string{"frame", "geometry"} {
+		t.Run(mode, func(t *testing.T) {
+			p, root, _ := newBenchPipeline(0, 0)
+			doc := p.Document.(*internaldom.Document)
+			doc.Callbacks = &Loop[int]{Scheduler: &Scheduler{}}
+			doc.SetDefaultView(p.DocumentView())
+			other := internaldom.NewDocument()
+			probe := &phaseProbe{}
+			probe.Element = doc.CreateElement("probe", probe)
+			text := doc.CreateTextNode("x", nil)
+			probe.AppendChild(text)
+			root.AppendChild(probe)
+			seen := make(map[string]bool)
+			probe.check = func(phase string) {
+				seen[phase] = true
+				other.Body().SetID(phase)
+				if doc.Body() == nil || probe.FirstChild() != text || text.Data() != "x" {
+					t.Errorf("%s: inconsistent DOM", phase)
+				}
+				for _, tc := range []struct {
+					name  string
+					write func()
+				}{
+					{"structure", func() { probe.RemoveChild(text) }},
+					{"attribute", func() { root.SetID("bad") }},
+					{"text", func() { text.SetData("bad") }},
+					{"focus", func() { doc.Focus(root) }},
+					{"scroll", func() { root.ScrollTo(0, 0) }},
+					{"overlay", func() { doc.ShowOverlay(root, 1) }},
+					{"selection", func() { doc.Selection().RemoveAllRanges() }},
+				} {
+					if got := mutationPanic(tc.write); got != "kite: DOM mutation during "+phase {
+						t.Errorf("%s/%s: unexpected panic value %v", phase, tc.name, got)
+					}
+				}
+			}
+			p.Context.Shaper, p.Painter = probe, probe
+			p.Resolver = styler.NewResolver(styler.Spec[benchComputed, benchComputed]{
+				Inherit: func(c *benchComputed) benchComputed { return *c },
+				ResolveNode: func(_ render.Object, _ dom.Node, c benchComputed) benchComputed {
+					probe.check("Style")
+					return c
+				},
+				ProjectLayout: func(*benchComputed) layout.Style {
+					return layout.Style{Display: layout.DisplayBlock}
+				},
+				AffectsLayout: func(_, _ *benchComputed) bool { return true },
+			})
+			if mode == "geometry" {
+				root.GetBoundingClientRect()
+			} else if err := p.Render(nil); err != nil {
+				t.Fatal(err)
+			}
+			for _, phase := range []string{"Sync", "Style", "Layout", "Paint"} {
+				if seen[phase] != (phase != "Paint" || mode == "frame") {
+					t.Errorf("%s hook called = %v", phase, seen[phase])
+				}
+			}
+			root.SetID("restored")
+		})
+	}
+}
 
 type frameProbe struct {
 	surface, paints, commits int

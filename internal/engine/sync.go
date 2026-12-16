@@ -312,6 +312,14 @@ func (p *Pipeline[S, C, Surf]) SetRenderObject(n dom.Node, ro render.Object) {
 	}
 }
 
+func (p *Pipeline[S, C, Surf]) syncDocument() {
+	if checkTasks {
+		defer internaldom.EnterPhase(p.Document, internaldom.Sync)()
+	}
+	p.syncRenderTree(p.Document, p.View)
+	p.syncOverlays(p.Document)
+}
+
 // EnsureFreshLayout updates geometry for a synchronous document query.
 func (p *Pipeline[S, C, Surf]) EnsureFreshLayout() {
 	if p.active {
@@ -330,8 +338,7 @@ func (p *Pipeline[S, C, Surf]) EnsureFreshLayout() {
 	p.active = true
 	defer func() { p.active = false }()
 	if needsSync {
-		p.syncRenderTree(p.Document, p.View)
-		p.syncOverlays(p.Document)
+		p.syncDocument()
 		_, needsStyle = p.pendingDOMWork()
 	}
 	if needsStyle || p.View.HasDirty(layoutFlags) {

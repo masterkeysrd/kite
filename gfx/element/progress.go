@@ -93,6 +93,7 @@ func (p *ProgressElement) Fraction() float32 {
 // SetValue sets the current value and returns the bar. It ends the
 // indeterminate state.
 func (p *ProgressElement) SetValue(v float32) *ProgressElement {
+	p.assertMutable()
 	p.value = v
 	p.indeterminate = false
 	p.sync()
@@ -102,6 +103,7 @@ func (p *ProgressElement) SetValue(v float32) *ProgressElement {
 // SetMax sets the value that counts as complete and returns the bar. Values
 // that are not positive mean 1.
 func (p *ProgressElement) SetMax(m float32) *ProgressElement {
+	p.assertMutable()
 	if m <= 0 {
 		m = 1
 	}
@@ -112,6 +114,7 @@ func (p *ProgressElement) SetMax(m float32) *ProgressElement {
 
 // SetIndeterminate switches between showing a value and animating, and returns the bar.
 func (p *ProgressElement) SetIndeterminate(v bool) *ProgressElement {
+	p.assertMutable()
 	p.indeterminate = v
 	p.sync()
 	return p
@@ -120,6 +123,7 @@ func (p *ProgressElement) SetIndeterminate(v bool) *ProgressElement {
 // FillStyle styles the filled part of the bar and returns the bar. Use it to
 // change the fill color or its corner radius.
 func (p *ProgressElement) FillStyle(s style.Style) *ProgressElement {
+	p.assertMutable()
 	p.fillStyle = s
 	p.sync()
 	return p

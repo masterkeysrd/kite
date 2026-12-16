@@ -22,11 +22,21 @@ Background: `docs/architecture/dom-style-events.md`, `docs/core/animation.md`. F
 load the `dom-operations` skill.
 
 **Document task scope**
-- With `kitedebug`, DOM entry points call `assertInTask` against the loop's private
+- With `kitestrict`, DOM entry points call `assertInTask` against the loop's private
   `taskScope`. Permit initial setup, loop turns and host lifecycle tasks only. Leave the
   document idle after the loop stops. Use `-race` for overlap, never goroutine IDs or stacks.
 - `Close` retains the GFX document without restoring setup access. `win.Post` and
   `win.Update` queue work for the next successful `Open`, before `load`.
+
+**Document phases (`kitestrict`)**
+- Idle rejects reads and writes while waiting, stopped or after cleanup. Setup before the
+  first opening and InTask allow both. Event handlers, timers, posts, microtasks, rAF,
+  Kitex commits, refs and layout effects run in task scope.
+- Sync, Style, Layout and Paint allow DOM reads only, including during forced geometry
+  updates. DOM mutations panic with the phase name. Restore the enclosing phase on exit.
+- Keep render associations and dirty flags internal to Sync, computed caches to Style,
+  fragments and scroll corrections to Layout, and surface recording and paint flags to
+  Paint. Dispatch focus changes outside projection. Keep release phase checks constant-false.
 
 **Sync phase (pre-layout)**
 - Every frame starts with an explicit Sync phase that projects the logical DOM into the render

@@ -57,8 +57,9 @@ The dashboard checks the loop while connected and shows `not responding` without
 the last snapshot. Other windows and the dashboard remain available. Keep extension
 callbacks short: they run on the inspected loop, not on an HTTP goroutine.
 
-With `-tags kitedebug`, direct DOM access is allowed during initial setup and document
-loop tasks. A closed GFX window keeps its document but is idle. Do not read it from an
+With `-tags kitestrict`, initial setup and `InTask` permit DOM reads and writes.
+`Sync`, `Style`, `Layout` and `Paint` permit reads only. `Idle` rejects both.
+A closed GFX window keeps its document but is idle. Do not read it from an
 inspector goroutine. `win.Post` and `win.Update` queue work for the next successful
 `Open`; expired inspection requests do not apply changes when the window reopens.
 

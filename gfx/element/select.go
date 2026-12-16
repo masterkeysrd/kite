@@ -48,6 +48,7 @@ func (o *OptionElement) Label() string { return o.label }
 
 // SetValue sets the value the option selects.
 func (o *OptionElement) SetValue(value string) {
+	o.assertMutable()
 	if o.value != value {
 		o.value = value
 		o.changed()
@@ -56,6 +57,7 @@ func (o *OptionElement) SetValue(value string) {
 
 // SetLabel sets the text shown for the option.
 func (o *OptionElement) SetLabel(label string) {
+	o.assertMutable()
 	if o.label != label {
 		o.label = label
 		o.changed()
@@ -67,6 +69,7 @@ func (o *OptionElement) IsDisabled() bool { return o.disabled }
 
 // SetDisabled sets whether the option can be chosen.
 func (o *OptionElement) SetDisabled(v bool) {
+	o.assertMutable()
 	if o.disabled != v {
 		o.disabled = v
 		o.changed()
@@ -286,6 +289,7 @@ func (s *SelectElement) Name() string { return s.name }
 
 // WithName sets the form control name and returns the select.
 func (s *SelectElement) WithName(name string) *SelectElement {
+	s.assertMutable()
 	s.name = name
 	return s
 }
@@ -293,6 +297,7 @@ func (s *SelectElement) WithName(name string) *SelectElement {
 // SetPlaceholder sets the text shown while no option is selected. An empty
 // string restores the default.
 func (s *SelectElement) SetPlaceholder(text string) *SelectElement {
+	s.assertMutable()
 	s.placeholder = text
 	s.syncLabel()
 	return s
@@ -302,6 +307,7 @@ func (s *SelectElement) SetPlaceholder(text string) *SelectElement {
 // change event but does not call the OnChange callback, which is reserved for
 // the user's choices.
 func (s *SelectElement) SetValue(value string) *SelectElement {
+	s.assertMutable()
 	if s.value == value {
 		return s
 	}
@@ -326,6 +332,7 @@ func (s *SelectElement) IsDisabled() bool { return s.disabled }
 
 // SetDisabled sets whether the select ignores input. Disabling closes the menu.
 func (s *SelectElement) SetDisabled(v bool) {
+	s.assertMutable()
 	if s.disabled == v {
 		return
 	}

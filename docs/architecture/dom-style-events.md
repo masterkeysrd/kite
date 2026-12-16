@@ -17,10 +17,19 @@ Compound and replaced controls — `<input>`, `<textarea>`, `<select>`, `<checkb
 
 ## Document task scope
 
-With `-tags kitedebug`, DOM entry points call `assertInTask` through the document's
-callback binding. The loop's private `taskScope` permits initial setup, loop turns and
-host lifecycle tasks. It rejects idle access, including after the loop stops. Use
-`-race` to detect overlapping access during a task. Release builds omit the check.
+With `-tags kitestrict`, the terminal and GFX loops enforce access per document:
+
+- **Idle**: reads and writes panic while the loop waits or is stopped, including after cleanup.
+- **Setup** before the first opening and **InTask**: reads and mutations are allowed.
+  Tasks include event handlers, timers, posts, microtasks, animation frame callbacks and
+  host lifecycle work. Kitex commits and synchronous layout effects run in task scope.
+- **Sync**, **Style**, **Layout** and **Paint**: hooks can read the DOM. Changing structure,
+  attributes, styles, text, selection, focus or scroll offsets panics with the phase name.
+  Geometry queries that force rendering use the same phases and restore the caller's scope.
+  Render objects, dirty flags, caches and layout-derived scroll corrections are engine state.
+
+The checks do not identify goroutines. Use `-race` to detect overlapping access during a
+turn. Release builds omit the checks.
 
 A GFX window retains its document across `Close` without returning to setup. `win.Post`
 and `win.Update` queue work while closed. The next successful `Open` drains those tasks

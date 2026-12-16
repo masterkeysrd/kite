@@ -45,8 +45,10 @@ not setup access. While closed, queue work with `win.Post` or `win.Update`. The 
 successful `Open` runs queued tasks in order before `load`. Start reopening before
 awaiting an update queued while closed.
 
-With `-tags kitedebug`, DOM access while the document loop is idle panics, including
-between openings. The check does not identify the caller. Use `-race` for concurrent
+With `-tags kitestrict`, DOM access while the document loop is idle panics, including
+between openings. Setup and `InTask` permit reads and mutations. `Sync`, `Style`,
+`Layout` and `Paint` permit reads only; mutation panics name the phase.
+The check does not identify the caller. Use `-race` for concurrent
 access during a task. Release builds omit the check.
 
 The OS pump runs no user callbacks. Each window has a document loop. The app loop runs

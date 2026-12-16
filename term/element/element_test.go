@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	tuicore "github.com/masterkeysrd/kite/internal/term"
 
@@ -20,6 +21,37 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestWidgetPhaseGuard(t *testing.T) {
+	if !internaldom.CheckPhases {
+		t.Skip("requires kitestrict")
+	}
+	doc := internaldom.NewDocument()
+	button := element.Button("save")
+	doc.Body().AppendChild(button)
+	for _, tc := range []struct {
+		name  string
+		write func()
+	}{
+		{"style", func() { button.SetStyle(style.S().Width(style.Cells(7))) }},
+		{"disabled", func() { button.SetDisabled(true) }},
+		{"hidden", func() { button.SetHidden(true) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer internaldom.EnterPhase(doc, internaldom.Style)()
+			defer func() {
+				if got := recover(); got != "kite: DOM mutation during Style" {
+					t.Errorf("panic = %v", got)
+				}
+				changed := !button.RawStyle().Equal(style.S())
+				if button.IsHidden() || button.IsDisabled() || changed {
+					t.Error("rejected write changed button state")
+				}
+			}()
+			tc.write()
+		})
+	}
+}
 
 func TestDeclarativeAPI(t *testing.T) {
 	// Test case 1: Box("Hello", Span("World"))

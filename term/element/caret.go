@@ -157,6 +157,7 @@ func (c *CaretController) getParentRelativeCaretPosition(offset int, view text.C
 
 // CursorNavigable enables character-level caret navigation and text selection on this element.
 func (b *elementBase[Self]) CursorNavigable(v bool) *Self {
+	b.assertMutable()
 	b.cursorNavigable = v
 	if v && b.caret == nil {
 		b.caret = &CaretController{Element: b.Element}
@@ -176,6 +177,7 @@ func (b *elementBase[Self]) SetCursorNavigable(v bool) {
 
 // MoveCaret satisfies the dom.SpatialCaret interface.
 func (b *elementBase[Self]) MoveCaret(dir dom.Direction) (boundaryReached bool) {
+	b.assertMutable()
 	if !b.cursorNavigable || b.caret == nil {
 		return true // Default: boundary reached immediately (jump focus)
 	}
@@ -189,6 +191,7 @@ func (b *elementBase[Self]) MoveCaret(dir dom.Direction) (boundaryReached bool) 
 
 // ResetCaret satisfies the dom.SpatialCaret interface.
 func (b *elementBase[Self]) ResetCaret(dir dom.Direction) {
+	b.assertMutable()
 	if !b.cursorNavigable || b.caret == nil {
 		return
 	}

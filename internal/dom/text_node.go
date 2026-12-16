@@ -41,7 +41,7 @@ func (t *TextNode) Data() string {
 
 // SetData replaces the text content and notifies the parent's render object.
 func (t *TextNode) SetData(data string) {
-	t.assertInTask()
+	t.assertMutable()
 	if t.data == data {
 		return
 	}

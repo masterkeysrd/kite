@@ -167,6 +167,7 @@ func (c *CheckboxElement) Name() string { return c.name }
 
 // WithName sets the form control name and returns the checkbox.
 func (c *CheckboxElement) WithName(name string) *CheckboxElement {
+	c.assertMutable()
 	c.name = name
 	return c
 }
@@ -174,6 +175,7 @@ func (c *CheckboxElement) WithName(name string) *CheckboxElement {
 // SetChecked sets the state from code. It dispatches a change event but does
 // not call the OnChange callback, which is reserved for user input.
 func (c *CheckboxElement) SetChecked(checked bool) *CheckboxElement {
+	c.assertMutable()
 	if c.checked == checked {
 		return c
 	}
@@ -215,6 +217,7 @@ func (c *CheckboxElement) IsDisabled() bool { return c.disabled }
 
 // SetDisabled sets whether the checkbox ignores input.
 func (c *CheckboxElement) SetDisabled(v bool) {
+	c.assertMutable()
 	if c.disabled == v {
 		return
 	}
@@ -265,6 +268,7 @@ func (g *RadioGroupElement) Name() string { return g.name }
 
 // WithName sets the group's form control name and returns the group.
 func (g *RadioGroupElement) WithName(name string) *RadioGroupElement {
+	g.assertMutable()
 	g.name = name
 	return g
 }
@@ -272,6 +276,7 @@ func (g *RadioGroupElement) WithName(name string) *RadioGroupElement {
 // SetValue selects the radio whose value is v. It dispatches a change event but
 // does not call the OnChange callback, which is reserved for user input.
 func (g *RadioGroupElement) SetValue(v string) *RadioGroupElement {
+	g.assertMutable()
 	if g.value == v {
 		return g
 	}
@@ -328,6 +333,7 @@ func (g *RadioGroupElement) IsDisabled() bool { return g.disabled }
 
 // SetDisabled sets whether the whole group ignores input.
 func (g *RadioGroupElement) SetDisabled(v bool) {
+	g.assertMutable()
 	if g.disabled == v {
 		return
 	}
@@ -486,6 +492,7 @@ func (r *RadioElement) Value() any { return r.value }
 
 // SetValue changes the value this radio selects and returns the radio.
 func (r *RadioElement) SetValue(v string) *RadioElement {
+	r.assertMutable()
 	r.value = v
 	r.updateVisual()
 	return r
@@ -496,6 +503,7 @@ func (r *RadioElement) Name() string { return r.name }
 
 // WithName sets the form control name and returns the radio.
 func (r *RadioElement) WithName(name string) *RadioElement {
+	r.assertMutable()
 	r.name = name
 	return r
 }
@@ -508,6 +516,7 @@ func (r *RadioElement) IsDisabled() bool { return r.disabled }
 
 // SetDisabled sets whether this radio ignores input.
 func (r *RadioElement) SetDisabled(v bool) {
+	r.assertMutable()
 	if r.disabled == v {
 		return
 	}

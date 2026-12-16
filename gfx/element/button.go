@@ -155,6 +155,7 @@ func (b *ButtonElement) SetData(data string) {
 
 // SetActive sets whether the button appears pressed, without dispatching a click.
 func (b *ButtonElement) SetActive(active bool) {
+	b.assertMutable()
 	if b.active == active {
 		return
 	}
@@ -174,6 +175,7 @@ func (b *ButtonElement) IsDisabled() bool {
 
 // SetDisabled sets whether the button can receive focus and handle activation input.
 func (b *ButtonElement) SetDisabled(v bool) {
+	b.assertMutable()
 	if b.disabled == v {
 		return
 	}

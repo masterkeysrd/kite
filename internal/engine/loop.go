@@ -262,6 +262,9 @@ func (l *Loop[R]) render(tracer *trace.Tracer) error {
 // Frame steps a manually driven host through its task budget and one rendering
 // opportunity. Each queued task has its own microtask checkpoint.
 func (l *Loop[R]) Frame(tracer *trace.Tracer) error {
+	if checkTasks && l.taskScope.enter() {
+		defer l.taskScope.leave()
+	}
 	var end func()
 	if tracer != nil {
 		defer tracer.BeginThread("Frame", 1)()

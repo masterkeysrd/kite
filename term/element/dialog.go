@@ -40,6 +40,7 @@ func Dialog(children ...any) *DialogElement {
 
 // ZIndex updates the dialog's overlay z-index.
 func (d *DialogElement) ZIndex(zIndex int) *DialogElement {
+	d.assertMutable()
 	d.zIndex = zIndex
 	if doc := d.OwnerDocument(); doc != nil && d.IsConnected() {
 		doc.ShowOverlay(d, zIndex)

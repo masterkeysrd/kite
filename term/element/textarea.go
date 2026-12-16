@@ -162,12 +162,14 @@ func (txa *TextAreaElement) Value() any {
 
 // WithName sets the form control name and returns the TextAreaElement.
 func (txa *TextAreaElement) WithName(name string) *TextAreaElement {
+	txa.assertMutable()
 	txa.name = name
 	return txa
 }
 
 // WithPlaceholder sets the placeholder text and returns the TextAreaElement.
 func (txa *TextAreaElement) WithPlaceholder(p string) *TextAreaElement {
+	txa.assertMutable()
 	txa.placeholder = p
 	txa.syncText()
 	return txa
@@ -175,6 +177,7 @@ func (txa *TextAreaElement) WithPlaceholder(p string) *TextAreaElement {
 
 // WithPlaceholderStyle sets the style for the placeholder and returns the TextAreaElement.
 func (txa *TextAreaElement) WithPlaceholderStyle(s style.Style) *TextAreaElement {
+	txa.assertMutable()
 	txa.placeholderStyle = style.S().Foreground(DefaultPlaceholderGray).Merge(s)
 	if txa.uaPlaceholder != nil {
 		txa.uaPlaceholder.Style(txa.placeholderStyle)
@@ -206,6 +209,7 @@ func (txa *TextAreaElement) OnChange(fn func(string)) *TextAreaElement {
 
 // SetValue replaces the buffer content.
 func (txa *TextAreaElement) SetValue(v string) *TextAreaElement {
+	txa.assertMutable()
 	txa.ResetBuffer(v)
 	txa.lastSyncedVersion = -1
 	txa.syncText()
@@ -226,6 +230,7 @@ func (txa *TextAreaElement) SyncBuffer() {
 
 func (txa *TextAreaElement) IsFocusable() bool { return true }
 func (txa *TextAreaElement) Focus() {
+	txa.assertMutable()
 	txa.RequestCaretScroll()
 	txa.Element.Focus()
 }
@@ -455,6 +460,7 @@ func (txa *TextAreaElement) OnWheel(e *event.WheelEvent) {
 
 func (txa *TextAreaElement) IsDisabled() bool { return txa.disabled }
 func (txa *TextAreaElement) SetDisabled(v bool) {
+	txa.assertMutable()
 	if txa.disabled == v {
 		return
 	}

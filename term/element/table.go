@@ -174,6 +174,7 @@ func TD(children ...any) *TableCellElement {
 
 // SetColSpan sets the number of columns the cell should span.
 func (td *TableCellElement) SetColSpan(span int) *TableCellElement {
+	td.assertMutable()
 	if span < 1 {
 		span = 1
 	}
@@ -191,6 +192,7 @@ func (td *TableCellElement) ColSpan() int {
 
 // SetRowSpan sets the number of rows the cell should span.
 func (td *TableCellElement) SetRowSpan(span int) *TableCellElement {
+	td.assertMutable()
 	if span < 1 {
 		span = 1
 	}

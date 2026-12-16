@@ -119,12 +119,14 @@ func (el *TextAreaElement) Name() string { return el.name }
 
 // WithName sets the form control name and returns the field.
 func (el *TextAreaElement) WithName(v string) *TextAreaElement {
+	el.assertMutable()
 	el.name = v
 	return el
 }
 
 // SetValue replaces the text and returns the field. Line endings become "\n".
 func (el *TextAreaElement) SetValue(v string) *TextAreaElement {
+	el.assertMutable()
 	el.editor.ResetBuffer(normalizeNewlines(v))
 	el.synced = -1
 	el.syncText()
@@ -133,6 +135,7 @@ func (el *TextAreaElement) SetValue(v string) *TextAreaElement {
 
 // Placeholder sets the hint shown while the field is empty and returns the field.
 func (el *TextAreaElement) Placeholder(v string) *TextAreaElement {
+	el.assertMutable()
 	el.placeholder = v
 	el.synced = -1
 	el.syncText()
@@ -162,6 +165,7 @@ func (el *TextAreaElement) IsDisabled() bool { return el.disabled }
 
 // SetDisabled sets whether the field can receive focus and handle editing events.
 func (el *TextAreaElement) SetDisabled(v bool) {
+	el.assertMutable()
 	el.disabled = v
 	markDirty(el.Element)
 }

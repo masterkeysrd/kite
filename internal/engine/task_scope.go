@@ -1,4 +1,4 @@
-//go:build !kitedebug
+//go:build !kitestrict
 
 package engine
 

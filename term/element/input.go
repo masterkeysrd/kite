@@ -192,12 +192,14 @@ func (inp *InputElement) Value() any {
 
 // WithName sets the form control name and returns the InputElement.
 func (inp *InputElement) WithName(name string) *InputElement {
+	inp.assertMutable()
 	inp.name = name
 	return inp
 }
 
 // WithPlaceholder sets the placeholder text and returns the InputElement.
 func (inp *InputElement) WithPlaceholder(p string) *InputElement {
+	inp.assertMutable()
 	inp.placeholder = p
 	inp.syncText()
 	return inp
@@ -205,6 +207,7 @@ func (inp *InputElement) WithPlaceholder(p string) *InputElement {
 
 // WithPlaceholderStyle sets the style for the placeholder and returns the InputElement.
 func (inp *InputElement) WithPlaceholderStyle(s style.Style) *InputElement {
+	inp.assertMutable()
 	inp.placeholderStyle = style.S().Foreground(DefaultPlaceholderGray).Merge(s)
 	if inp.uaPlaceholder != nil {
 		inp.uaPlaceholder.Style(inp.placeholderStyle)
@@ -215,6 +218,7 @@ func (inp *InputElement) WithPlaceholderStyle(s style.Style) *InputElement {
 // WithMask sets a custom mask rune used to obscure displayed input text and
 // returns the InputElement. Passing 0 clears the custom mask rune.
 func (inp *InputElement) WithMask(r rune) *InputElement {
+	inp.assertMutable()
 	if r < 0 || !utf8.ValidRune(r) {
 		r = 0
 	}
@@ -238,6 +242,7 @@ func (inp *InputElement) Mask() rune {
 // InputElement. When enabled without an explicit mask rune, DefaultPasswordMask
 // ('•') is used to obscure displayed text.
 func (inp *InputElement) WithPassword(enabled bool) *InputElement {
+	inp.assertMutable()
 	prev := inp.effectiveMask()
 	inp.password = enabled
 	if inp.effectiveMask() != prev {
@@ -277,6 +282,7 @@ func (inp *InputElement) OnChange(fn func(string)) *InputElement {
 // SetValue replaces the buffer content with v, repositioning the cursor to
 // the end of the new value.
 func (inp *InputElement) SetValue(v string) *InputElement {
+	inp.assertMutable()
 	inp.ResetBuffer(v)
 	inp.lastSyncedVersion = -1
 	inp.syncText()
@@ -303,6 +309,7 @@ func (inp *InputElement) IsFocusable() bool { return true }
 
 // Focus programmatically moves focus to the input element.
 func (inp *InputElement) Focus() {
+	inp.assertMutable()
 	inp.RequestCaretScroll()
 	inp.Element.Focus()
 }
@@ -370,6 +377,7 @@ func (inp *InputElement) OnWheel(e *event.WheelEvent) {}
 
 func (inp *InputElement) IsDisabled() bool { return inp.disabled }
 func (inp *InputElement) SetDisabled(v bool) {
+	inp.assertMutable()
 	if inp.disabled == v {
 		return
 	}

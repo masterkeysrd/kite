@@ -5,6 +5,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 type Host interface {
@@ -163,6 +164,9 @@ func (b *Controller) setLineAffinity(x float32) {
 // SetSelectionRange sets the selection to the given byte offsets.
 // It moves the cursor to end and triggers a sync.
 func (b *Controller) SetSelectionRange(start, end int) {
+	if internaldom.CheckPhases {
+		internaldom.AssertMutable(b.host)
+	}
 	maxLen := len(b.buf.Value())
 	if start < 0 {
 		start = 0
@@ -416,7 +420,7 @@ func (b *Controller) ScrollCursorIntoView() {
 	nextX = max(0, min(nextX, maxX+max(0, content.Size.Width-visible.Size.Width)))
 	nextY = max(0, min(nextY, maxY+max(0, content.Size.Height-visible.Size.Height)))
 	if x != nextX || y != nextY {
-		b.host.ScrollTo(nextX, nextY)
+		internaldom.ApplyLayoutScroll(b.host, nextX, nextY)
 	}
 }
 
@@ -777,6 +781,9 @@ func (b *Controller) InvalidateCaret() {
 }
 func (b *Controller) RequestCaretScroll() { b.needsScrollIntoView = true }
 func (b *Controller) ResetBuffer(value string) {
+	if internaldom.CheckPhases {
+		internaldom.AssertMutable(b.host)
+	}
 	b.buf = NewBuffer(value)
 	b.selectionStart = b.buf.ByteOffset()
 	b.selectionEnd = b.selectionStart

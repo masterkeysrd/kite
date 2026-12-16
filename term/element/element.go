@@ -98,6 +98,12 @@ type PendingListener struct {
 // Unwrap returns the underlying [dom.Node].
 func (b *elementBase[Self]) Unwrap() dom.Node { return b.Element }
 
+func (b *elementBase[Self]) assertMutable() {
+	if internaldom.CheckPhases {
+		internaldom.AssertMutable(b.Element)
+	}
+}
+
 // RawStyle returns the author-set style for this element.
 func (b *elementBase[Self]) RawStyle() style.Style { return b.rawStyle }
 
@@ -138,6 +144,7 @@ func (b *elementBase[Self]) IsHidden() bool { return b.hidden }
 // Calling Style twice discards the first call; style composition belongs at
 // the [style.Style] value level via Style.Merge.
 func (b *elementBase[Self]) Style(s style.Style) *Self {
+	b.assertMutable()
 	b.rawStyle = s
 	if d := internaldom.AsDirtyElement(b.Element); d != nil {
 		d.MarkStyleDirty()
@@ -170,6 +177,7 @@ func (b *elementBase[Self]) WithTabIndex(index int) *Self {
 
 // Hidden sets or clears the hidden state and returns *Self.
 func (b *elementBase[Self]) Hidden(v bool) *Self {
+	b.assertMutable()
 	b.hidden = v
 	if d := internaldom.AsDirtyElement(b.Element); d != nil {
 		d.MarkStyleDirty()
@@ -184,6 +192,7 @@ func (b *elementBase[Self]) SetHidden(v bool) {
 
 // ScrollbarX enables or disables the horizontal scrollbar and returns *Self.
 func (b *elementBase[Self]) ScrollbarX(v bool) *Self {
+	b.assertMutable()
 	b.rawStyle = b.rawStyle.ScrollbarX(v)
 	if d := internaldom.AsDirtyElement(b.Element); d != nil {
 		d.MarkStyleDirty()
@@ -193,6 +202,7 @@ func (b *elementBase[Self]) ScrollbarX(v bool) *Self {
 
 // ScrollbarY enables or disables the vertical scrollbar and returns *Self.
 func (b *elementBase[Self]) ScrollbarY(v bool) *Self {
+	b.assertMutable()
 	b.rawStyle = b.rawStyle.ScrollbarY(v)
 	if d := internaldom.AsDirtyElement(b.Element); d != nil {
 		d.MarkStyleDirty()
@@ -490,6 +500,7 @@ func (b *elementBase[Self]) AddChild(child dom.Node) *Self {
 // SetText replaces the element's children with a single text node containing text,
 // updating an existing sole text child in place when possible, and returns *Self.
 func (b *elementBase[Self]) SetText(text string) *Self {
+	b.assertMutable()
 	if first := b.FirstChild(); first != nil && first == b.LastChild() {
 		if tn, ok := first.(dom.TextNode); ok {
 			tn.SetData(text)

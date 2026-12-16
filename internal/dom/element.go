@@ -78,14 +78,14 @@ func (e *Element) Class() string {
 
 // SetClass sets the element's classification.
 func (e *Element) SetClass(class string) {
-	e.assertInTask()
+	e.assertMutable()
 	e.class = class
 }
 
 // SetID indexes connected public elements by their outer identity. Kitex
 // applies IDs after attachment, so lookup must agree with a DOM walk.
 func (e *Element) SetID(id string) {
-	e.assertInTask()
+	e.assertMutable()
 	if e.id == id {
 		return
 	}
@@ -126,7 +126,7 @@ func (e *Element) Attribute(name string) (string, bool) {
 }
 
 func (e *Element) SetAttribute(name, value string) {
-	e.assertInTask()
+	e.assertMutable()
 	switch name {
 	case "id":
 		e.SetID(value)
@@ -146,7 +146,7 @@ func (e *Element) SetAttribute(name, value string) {
 }
 
 func (e *Element) RemoveAttribute(name string) {
-	e.assertInTask()
+	e.assertMutable()
 	switch name {
 	case "id":
 		e.SetID("")
@@ -204,7 +204,7 @@ func (e *Element) EachAttribute(fn func(name, value string) bool) {
 
 // ReplaceWith replaces this element with the given nodes.
 func (e *Element) ReplaceWith(nodes ...dom.Node) dom.Element {
-	e.assertInTask()
+	e.assertMutable()
 	parent := e.parent
 	if parent == nil {
 		return e
@@ -270,7 +270,7 @@ func (e *Element) IsHovered() bool {
 }
 
 func (e *Element) SetHovered(v bool) {
-	e.assertInTask()
+	e.assertMutable()
 	if e.hovered == v {
 		return
 	}
@@ -286,7 +286,7 @@ func (e *Element) IsActive() bool {
 }
 
 func (e *Element) SetActive(v bool) {
-	e.assertInTask()
+	e.assertMutable()
 	if e.active == v {
 		return
 	}
@@ -299,7 +299,7 @@ func (e *Element) SetActive(v bool) {
 // AttachUARoot attaches root as the closed UA shadow subtree for this host.
 // See dom.Element.AttachUARoot for the full contract.
 func (e *Element) AttachUARoot(root dom.Node) {
-	e.assertInTask()
+	e.assertMutable()
 	if e.uaRoot != nil {
 		panic("dom: AttachUARoot called more than once on the same element")
 	}
@@ -328,7 +328,24 @@ func (e *Element) Scroll() (x, y float32) {
 }
 
 func (e *Element) ScrollTo(x, y float32) {
+	e.assertMutable()
+	e.scrollTo(x, y)
+}
+
+// ApplyLayoutScroll corrects offsets after reflow or caret movement without
+// calling an author override while the fragment tree is being updated.
+func ApplyLayoutScroll(el dom.Element, x, y float32) {
+	base := asBase(el)
+	if base == nil {
+		// Hosts embedding only dom.Element delegate identity to the raw node.
+		base = asBase(el.EventTarget().(dom.Node))
+	}
+	e := base.self.(*Element)
 	e.assertInTask()
+	e.scrollTo(x, y)
+}
+
+func (e *Element) scrollTo(x, y float32) {
 	if e.scroll == nil {
 		e.scroll = &ScrollState{}
 	}
@@ -377,7 +394,7 @@ func (e *Element) dispatchScroll(ev event.Event) {
 }
 
 func (e *Element) ScrollBy(dx, dy float32) {
-	e.assertInTask()
+	e.assertMutable()
 	x, y := e.Scroll()
 	e.ScrollTo(x+dx, y+dy)
 }
@@ -432,13 +449,13 @@ func (e *Element) TabIndex() int {
 }
 
 func (e *Element) SetTabIndex(index int) {
-	e.assertInTask()
+	e.assertMutable()
 	e.tabIndex = index
 	e.hasTabIndex = true
 }
 
 func (e *Element) Focus() {
-	e.assertInTask()
+	e.assertMutable()
 	if doc := e.ownerDocument; doc != nil {
 		if e.outer != nil {
 			if el, ok := e.outer.(dom.Element); ok {
@@ -451,7 +468,7 @@ func (e *Element) Focus() {
 }
 
 func (e *Element) Blur() {
-	e.assertInTask()
+	e.assertMutable()
 	if doc := e.ownerDocument; doc != nil {
 		target := dom.Element(e)
 		if e.outer != nil {

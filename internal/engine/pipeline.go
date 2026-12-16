@@ -104,6 +104,9 @@ func (p *Pipeline[S, C, Surf]) Render(t *trace.Tracer) error {
 
 // Paint acquires a surface and records the document and overlays into it.
 func (p *Pipeline[S, C, Surf]) Paint() {
+	if checkTasks {
+		defer internaldom.EnterPhase(p.Document, internaldom.Paint)()
+	}
 	s := p.Target.BeginFrame()
 	var zero Surf
 	p.deferred = s == zero
@@ -131,6 +134,20 @@ func (p *Pipeline[S, C, Surf]) Deferred() bool { return p.deferred }
 
 // Sync projects structural changes into the render tree and reconciles focus.
 func (p *Pipeline[S, C, Surf]) Sync() {
+	p.projectTree()
+
+	// Focus reconciliation dispatches author listeners. Run them in the
+	// surrounding task, after projection has stopped walking the tree.
+	if focused := p.Focus.Current(); focused != nil && !focused.IsConnected() {
+		p.Focus.Blur()
+	}
+	p.Focus.SetInitialFocus()
+}
+
+func (p *Pipeline[S, C, Surf]) projectTree() {
+	if checkTasks {
+		defer internaldom.EnterPhase(p.Document, internaldom.Sync)()
+	}
 	dn := internaldom.AsDirty(p.Document)
 	if dn.NeedsSync() || dn.ChildNeedsSync() {
 		p.syncRenderTree(p.Document, p.View)
@@ -146,13 +163,6 @@ func (p *Pipeline[S, C, Surf]) Sync() {
 	} else if hasOverlays(p.Document) {
 		p.syncDirtyOverlaysSlow(p.Document)
 	}
-
-	// Clean up disconnected focus target.
-	if focused := p.Focus.Current(); focused != nil && !focused.IsConnected() {
-		p.Focus.Blur()
-	}
-
-	p.Focus.SetInitialFocus()
 }
 
 func (p *Pipeline[S, C, Surf]) propagateStyleDirty(root render.Object) {
@@ -195,6 +205,9 @@ func (p *Pipeline[S, C, Surf]) propagateStyleDirty(root render.Object) {
 
 // Style resolves dirty styles for the document and overlays.
 func (p *Pipeline[S, C, Surf]) Style() {
+	if checkTasks {
+		defer internaldom.EnterPhase(p.Document, internaldom.Style)()
+	}
 	p.propagateStyleDirty(p.View)
 	for _, overlay := range p.View.Overlays() {
 		p.propagateStyleDirty(overlay)
@@ -222,6 +235,9 @@ func (p *Pipeline[S, C, Surf]) Style() {
 
 // Layout updates dirty fragments and reports whether layout ran.
 func (p *Pipeline[S, C, Surf]) Layout(tracer *trace.Tracer) bool {
+	if checkTasks {
+		defer internaldom.EnterPhase(p.Document, internaldom.Layout)()
+	}
 	root := p.View
 	overlays := root.Overlays()
 	layoutRan := root.HasDirty(render.DirtyLayout | render.ChildNeedsLayout)
@@ -275,7 +291,7 @@ func clampScrollOffsets(ro render.Object) {
 					clampedX := max(0, min(currX, float32(maxSX)))
 					clampedY := max(0, min(currY, float32(maxSY)))
 					if clampedX != currX || clampedY != currY {
-						el.ScrollTo(clampedX, clampedY)
+						internaldom.ApplyLayoutScroll(el, clampedX, clampedY)
 					}
 				}
 			}

@@ -35,7 +35,10 @@ func (l *LabelElement) For(id string) *LabelElement {
 }
 
 // SetFor updates the target control ID for explicit label association.
-func (l *LabelElement) SetFor(id string) { l.forID = id }
+func (l *LabelElement) SetFor(id string) {
+	l.assertMutable()
+	l.forID = id
+}
 
 // ForID returns the explicit target control ID, or "" for implicit association.
 func (l *LabelElement) ForID() string { return l.forID }

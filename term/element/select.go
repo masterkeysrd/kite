@@ -45,18 +45,21 @@ func Option(text, value string) *OptionElement {
 
 // SetText sets the display text of the option.
 func (o *OptionElement) SetText(text string) *OptionElement {
+	o.assertMutable()
 	o.text = text
 	return o
 }
 
 // SetValue sets the value of the option.
 func (o *OptionElement) SetValue(value string) *OptionElement {
+	o.assertMutable()
 	o.value = value
 	return o
 }
 
 func (o *OptionElement) IsDisabled() bool { return o.disabled }
 func (o *OptionElement) SetDisabled(v bool) {
+	o.assertMutable()
 	if o.disabled == v {
 		return
 	}
@@ -243,6 +246,7 @@ func (s *SelectElement) Value() any {
 
 // WithName sets the form control name and returns the SelectElement.
 func (s *SelectElement) WithName(name string) *SelectElement {
+	s.assertMutable()
 	s.name = name
 	return s
 }
@@ -254,6 +258,7 @@ func (s *SelectElement) Name() string {
 
 // SetValue updates the selected value and updates the trigger button text.
 func (s *SelectElement) SetValue(value string) *SelectElement {
+	s.assertMutable()
 	if s.value == value {
 		return s
 	}
@@ -265,6 +270,7 @@ func (s *SelectElement) SetValue(value string) *SelectElement {
 
 // SetOptions updates the list of options available in the dropdown.
 func (s *SelectElement) SetOptions(options []*OptionElement) *SelectElement {
+	s.assertMutable()
 	s.options = options
 	s.syncValue()
 	return s
@@ -517,6 +523,7 @@ func (s *SelectElement) SetData(data string) {
 
 func (s *SelectElement) IsDisabled() bool { return s.disabled }
 func (s *SelectElement) SetDisabled(v bool) {
+	s.assertMutable()
 	if s.disabled == v {
 		return
 	}

@@ -55,7 +55,7 @@ func (b *BaseNode) AddEventListener(
 	fn event.Listener,
 	opts ...event.Option,
 ) event.Subscription {
-	b.assertInTask()
+	b.assertMutable()
 	return b.Target.AddEventListener(typ, func(e event.Event) {
 		if d, ok := b.ownerDocument.(*Document); ok && d != nil && d.Callbacks != nil {
 			d.Callbacks.InvokeListener(fn, e)
@@ -236,12 +236,12 @@ func (b *BaseNode) ChildNodes() iter.Seq[dom.Node] {
 }
 
 func (b *BaseNode) AppendChild(child dom.Node) dom.Node {
-	b.assertInTask()
+	b.assertMutable()
 	return b.self.InsertBefore(child, nil)
 }
 
 func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
-	b.assertInTask()
+	b.assertMutable()
 	if b.kind == dom.KindText {
 		panic("dom: text node does not support children")
 	}
@@ -317,7 +317,7 @@ func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 }
 
 func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
-	b.assertInTask()
+	b.assertMutable()
 	if child.Parent() != b.self {
 		panic("dom: node to be removed is not a child of this node")
 	}
@@ -355,7 +355,7 @@ func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
 }
 
 func (b *BaseNode) ReplaceChild(newChild, oldChild dom.Node) dom.Node {
-	b.assertInTask()
+	b.assertMutable()
 	ref := oldChild.NextSibling()
 	b.RemoveChild(oldChild)
 	b.InsertBefore(newChild, ref)
@@ -404,6 +404,7 @@ func (b *BaseNode) notifyStructureChange() {
 }
 
 func (b *BaseNode) adopt(newDoc dom.Document) {
+	b.assertMutable()
 	if b.ownerDocument == newDoc {
 		return
 	}

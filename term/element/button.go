@@ -162,6 +162,7 @@ func (b *ButtonElement) SetData(data string) {
 
 // SetActive sets the button's active (pressed) state.
 func (b *ButtonElement) SetActive(active bool) {
+	b.assertMutable()
 	if b.active == active {
 		return
 	}
@@ -176,6 +177,7 @@ func (b *ButtonElement) SetActive(active bool) {
 
 func (b *ButtonElement) IsDisabled() bool { return b.disabled }
 func (b *ButtonElement) SetDisabled(v bool) {
+	b.assertMutable()
 	if b.disabled == v {
 		return
 	}

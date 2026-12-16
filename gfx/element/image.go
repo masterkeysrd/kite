@@ -38,6 +38,7 @@ func Image(img image.Image) *ImageElement {
 // SetImage assigns a new source ID and sets the default size from img's bounds.
 // A nil image clears the source and its default dimensions.
 func (el *ImageElement) SetImage(img image.Image) {
+	el.assertMutable()
 	el.id = nextImageID.Add(1)
 	el.source = img
 	el.defaultStyle = nil

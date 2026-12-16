@@ -50,6 +50,7 @@ func Dialog(children ...any) *DialogElement {
 
 // ZIndex sets the dialog's stacking order among overlays and returns the dialog.
 func (d *DialogElement) ZIndex(zIndex int) *DialogElement {
+	d.assertMutable()
 	d.zIndex = zIndex
 	if doc := d.OwnerDocument(); doc != nil && d.IsConnected() {
 		doc.ShowOverlay(d, zIndex)

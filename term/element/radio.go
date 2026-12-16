@@ -47,6 +47,7 @@ func (rg *RadioGroupElement) DefaultValue(value string) *RadioGroupElement {
 
 // SetValue updates the selected value and synchronizes all child radio buttons.
 func (rg *RadioGroupElement) SetValue(value string) *RadioGroupElement {
+	rg.assertMutable()
 	if rg.value == value {
 		return rg
 	}
@@ -112,6 +113,7 @@ func (rg *RadioGroupElement) AppendChild(child dom.Node) dom.Node {
 
 func (rg *RadioGroupElement) IsDisabled() bool { return rg.disabled }
 func (rg *RadioGroupElement) SetDisabled(v bool) {
+	rg.assertMutable()
 	if rg.disabled == v {
 		return
 	}
@@ -184,6 +186,7 @@ func (r *RadioElement) Value() any {
 
 // WithName sets the form control name and returns the RadioElement.
 func (r *RadioElement) WithName(name string) *RadioElement {
+	r.assertMutable()
 	r.name = name
 	return r
 }
@@ -195,6 +198,7 @@ func (r *RadioElement) Name() string {
 
 // SetValue updates the radio button's value.
 func (r *RadioElement) SetValue(value string) *RadioElement {
+	r.assertMutable()
 	r.value = value
 	r.updateVisual()
 	return r
@@ -202,6 +206,7 @@ func (r *RadioElement) SetValue(value string) *RadioElement {
 
 // SetGlyphs customizes the strings used for unchecked and checked states.
 func (r *RadioElement) SetGlyphs(unchecked, checked string) *RadioElement {
+	r.assertMutable()
 	r.uncheckedGlyph = unchecked
 	r.checkedGlyph = checked
 	r.updateVisual()
@@ -329,6 +334,7 @@ func (r *RadioElement) selectSelf() {
 
 func (r *RadioElement) IsDisabled() bool { return r.disabled }
 func (r *RadioElement) SetDisabled(v bool) {
+	r.assertMutable()
 	if r.disabled == v {
 		return
 	}

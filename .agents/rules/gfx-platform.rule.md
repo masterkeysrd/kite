@@ -139,7 +139,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   both a token and work; an idle host holds its token with refresh ticks paused.
 
 **Threads**
-- `kitedebug` rejects idle DOM access, including after `Close`. Only initial setup before
+- `kitestrict` rejects idle DOM access, including after `Close`. Only initial setup before
   the first `Open` permits direct access outside tasks. While closed, `Post` and `Update`
   queue work for the next successful `Open`, before `load`. Use `-race` for overlap;
   never inspect goroutine identity or call stacks.

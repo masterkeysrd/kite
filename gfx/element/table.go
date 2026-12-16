@@ -150,6 +150,7 @@ func TH(children ...any) *TableCellElement {
 
 // SetColSpan sets how many columns the cell covers. Values below 1 mean 1.
 func (c *TableCellElement) SetColSpan(span int) *TableCellElement {
+	c.assertMutable()
 	c.colSpan = max(1, span)
 	c.markChanged()
 	return c
@@ -160,6 +161,7 @@ func (c *TableCellElement) ColSpan() int { return c.colSpan }
 
 // SetRowSpan sets how many rows the cell covers. Values below 1 mean 1.
 func (c *TableCellElement) SetRowSpan(span int) *TableCellElement {
+	c.assertMutable()
 	c.rowSpan = max(1, span)
 	c.markChanged()
 	return c

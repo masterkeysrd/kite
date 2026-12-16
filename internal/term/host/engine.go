@@ -747,8 +747,14 @@ func (e *Terminal) InsertAbove(node dom.Node) {
 	if node == nil {
 		return
 	}
+	if internaldom.CheckPhases {
+		defer internaldom.EnterPhase(e.document, internaldom.Sync)()
+	}
 	ro := e.pipeline.CreateSubtree(node)
 	defer e.pipeline.ForgetSubtree(ro)
+	if internaldom.CheckPhases {
+		defer internaldom.EnterPhase(e.document, internaldom.Style)()
+	}
 	e.pipeline.Resolver.ResolveTree(ro, nil, false)
 
 	viewport := e.renderView.ViewportSize()
@@ -775,6 +781,9 @@ func (e *Terminal) InsertAbove(node dom.Node) {
 
 	layoutCtx := term.NewLayoutContext()
 	layoutCtx.Tracer = e.Tracer()
+	if internaldom.CheckPhases {
+		defer internaldom.EnterPhase(e.document, internaldom.Layout)()
+	}
 	frag := render.LayoutSubtree(layoutCtx, ro, space)
 
 	if frag != nil && frag.Size.Height > 0 && frag.Size.Width > 0 {
@@ -783,6 +792,9 @@ func (e *Terminal) InsertAbove(node dom.Node) {
 		canvas.Bind(buf)
 		canvas.SetColorScheme(e.colorScheme)
 		ctx := paint.Context{Tracer: e.Tracer()}
+		if internaldom.CheckPhases {
+			defer internaldom.EnterPhase(e.document, internaldom.Paint)()
+		}
 		e.paintEngine.PaintFragment(&ctx, frag, layout.Point{}, &canvas)
 		e.paintEngine.ResolveBorders(&ctx, &canvas)
 

@@ -65,6 +65,7 @@ func (c *CheckboxElement) Value() any {
 
 // WithName sets the form control name and returns the CheckboxElement.
 func (c *CheckboxElement) WithName(name string) *CheckboxElement {
+	c.assertMutable()
 	c.name = name
 	return c
 }
@@ -76,6 +77,7 @@ func (c *CheckboxElement) Name() string {
 
 // SetChecked sets the checked state and updates the UI.
 func (c *CheckboxElement) SetChecked(checked bool) *CheckboxElement {
+	c.assertMutable()
 	if c.checked == checked {
 		return c
 	}
@@ -87,6 +89,7 @@ func (c *CheckboxElement) SetChecked(checked bool) *CheckboxElement {
 
 // SetGlyphs customizes the strings used for unchecked and checked states.
 func (c *CheckboxElement) SetGlyphs(unchecked, checked string) *CheckboxElement {
+	c.assertMutable()
 	c.uncheckedGlyph = unchecked
 	c.checkedGlyph = checked
 	c.uaText.SetData(c.currentGlyph())
@@ -172,6 +175,7 @@ func (c *CheckboxElement) emitChange() {
 
 func (c *CheckboxElement) IsDisabled() bool { return c.disabled }
 func (c *CheckboxElement) SetDisabled(v bool) {
+	c.assertMutable()
 	if c.disabled == v {
 		return
 	}

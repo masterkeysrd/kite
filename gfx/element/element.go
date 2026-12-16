@@ -67,6 +67,12 @@ func (b *elementBase[Self]) Unwrap() dom.Node {
 	return b.Element
 }
 
+func (b *elementBase[Self]) assertMutable() {
+	if internaldom.CheckPhases {
+		internaldom.AssertMutable(b.Element)
+	}
+}
+
 // RawStyle returns the element's author style before the cascade is applied.
 func (b *elementBase[Self]) RawStyle() style.Style {
 	return b.rawStyle
@@ -103,6 +109,7 @@ func (b *elementBase[Self]) IsHidden() bool {
 
 // Style replaces the author style and returns the element.
 func (b *elementBase[Self]) Style(s style.Style) *Self {
+	b.assertMutable()
 	b.rawStyle = s
 	if d := internaldom.AsDirtyElement(b.Element); d != nil {
 		d.MarkStyleDirty()
@@ -135,6 +142,7 @@ func (b *elementBase[Self]) WithTabIndex(index int) *Self {
 
 // Hidden sets the hidden flag and returns the element.
 func (b *elementBase[Self]) Hidden(v bool) *Self {
+	b.assertMutable()
 	b.hidden = v
 	if d := internaldom.AsDirtyElement(b.Element); d != nil {
 		d.MarkStyleDirty()
@@ -387,6 +395,7 @@ func (b *elementBase[Self]) OnSelectionChange(fn func(*event.SelectionChangeEven
 // SetText replaces the element's children with a single text node containing text,
 // updating an existing sole text child in place when possible, and returns *Self.
 func (b *elementBase[Self]) SetText(text string) *Self {
+	b.assertMutable()
 	if first := b.FirstChild(); first != nil && first == b.LastChild() {
 		if tn, ok := first.(dom.TextNode); ok {
 			tn.SetData(text)

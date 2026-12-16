@@ -58,6 +58,7 @@ func (f *FormElement) Submit() { f.DispatchEvent(event.NewSubmitEvent(f.Values()
 // SetValues updates named descendant form controls from values.
 // Exact name matches take precedence, falling back to case-insensitive matches.
 func (f *FormElement) SetValues(values map[string]any) {
+	f.assertMutable()
 	walkControls(f, func(c dom.FormControl) {
 		name := c.Name()
 		if name == "" {
@@ -117,6 +118,7 @@ func (e *FormResetEvent) AfterReset(fn func()) { e.after = append(e.after, fn) }
 // Reset dispatches a cancelable EventReset and restores all descendant form
 // controls to their initial values unless a listener called PreventDefault.
 func (f *FormElement) Reset() {
+	f.assertMutable()
 	if f.resetting {
 		return
 	}
