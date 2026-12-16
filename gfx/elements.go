@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/vdom"
+	domhost "github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -123,7 +124,7 @@ func (p TableRowProps) withStyle(s style.Style) TableRowProps { p.Style = s; ret
 // root on its body until Destroy. Callers unmount roots on their own elements.
 // A nil container yields an inert root.
 func CreateRoot(container dom.Element) *kitex.Root {
-	root := kitex.CreateRoot(vdom.NewHost(container), container)
+	root := kitex.CreateRoot(domhost.NewHost(container, domhost.Config{}), container)
 	if container != nil {
 		doc := container.OwnerDocument()
 		if doc != nil && doc.Body() == container {
@@ -137,7 +138,7 @@ func CreateRoot(container dom.Element) *kitex.Root {
 
 // ClearAllSubscriptions removes event listeners installed by GFX props on n and its descendants.
 func ClearAllSubscriptions(n dom.Node) {
-	vdom.ClearAllSubscriptions(n)
+	domhost.ClearAllSubscriptions(n)
 }
 
 // StylableProps is satisfied by ElementProps and all GFX tag *Props structs.

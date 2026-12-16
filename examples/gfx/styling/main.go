@@ -832,7 +832,7 @@ var FrostedCard = kitex.FC("FrostedCard", func(kitex.NoProps) kitex.Node {
 				OnPress: openModal,
 			}),
 			Below: Note.Props(noteProps{},
-				kitex.Text("Traps keyboard focus via focus.Scope and blurs the underlying "+
+				kitex.Text("Traps keyboard focus via dom.FocusScope and blurs the underlying "+
 					"scene via BackdropBlur(8)."),
 			),
 		}),

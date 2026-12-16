@@ -22,6 +22,8 @@ Background: `docs/architecture/dom-style-events.md`, `docs/core/animation.md`. F
 load the `dom-operations` skill.
 
 **Document task scope**
+- Set `OwnerLoop` before publishing an engine document. `Document.Loop()` is safe from
+  any goroutine, including while idle. `OwnerDocument()` still requires DOM access.
 - With `kitestrict`, DOM entry points call `assertInTask` against the loop's private
   `taskScope`. Permit initial setup, loop turns and host lifecycle tasks only. Leave the
   document idle after the loop stops. Use `-race` for overlap, never goroutine IDs or stacks.
@@ -79,7 +81,8 @@ load the `dom-operations` skill.
   `GetBoundingClientRect`, flipping sides on overflow and using best fit when both overflow.
 - Overlays default to `Display: InlineBlock` so they shrink-wrap. Overlays without a custom
   positioner fall back to margin-based absolute positioning relative to the viewport.
-- `element.Dialog` is a full-screen modal that traps focus with `focus.Scope`.
+- `element.Dialog` traps focus with `dom.FocusScope`. Use public wrappers as scope roots
+  and autofocus targets; unwrapping can lose focusability and identity.
 
 **Animation**
 - `RequestAnimationFrame` callbacks are cancellable one-shots; the engine snapshots the queue

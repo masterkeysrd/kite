@@ -1,2 +1,2 @@
-// Package vdom adapts Kitex host operations to the GFX DOM.
+// Package vdom creates GFX elements and applies typed Kitex props.
 package vdom

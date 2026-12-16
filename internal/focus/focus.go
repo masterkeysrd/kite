@@ -6,9 +6,6 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
-// Scope is a type alias for dom.FocusScope to preserve backwards compatibility.
-type Scope = dom.FocusScope
-
 // Reason describes how focus was acquired on the current element. It is used
 // by painters to decide whether to draw a visible focus indicator (ring).
 type Reason uint8

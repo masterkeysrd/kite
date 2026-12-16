@@ -325,6 +325,8 @@ func (v *testView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	return geom.Rect{}, false
 }
 
+func (*testDocument) Loop() dom.Loop { return nil }
+
 var _ dom.Element = (*testObject)(nil)
 var _ dom.Document = (*testDocument)(nil)
 var _ render.Object = (*testRender)(nil)
@@ -558,7 +560,7 @@ func TestScope_PushCapturesPreviousFocus(t *testing.T) {
 	m, _ := makeManager(root)
 	m.SetFocus(a, focus.ReasonProgrammatic)
 
-	s := &focus.Scope{Root: modal}
+	s := &dom.FocusScope{Root: modal}
 	m.PushScope(s)
 
 	if s.PreviousFocus != a {
@@ -583,7 +585,7 @@ func TestScope_PopRestoresFocus_ReasonRestore(t *testing.T) {
 	m, _ := makeManager(root)
 	m.SetFocus(a, focus.ReasonProgrammatic)
 
-	s := &focus.Scope{Root: modal}
+	s := &dom.FocusScope{Root: modal}
 	m.PushScope(s)
 	m.SetFocus(modalBtn, focus.ReasonProgrammatic)
 
@@ -647,7 +649,7 @@ func TestFocusFilter_RespectsScopeBoundary(t *testing.T) {
 	m.SetFocus(outside, focus.ReasonProgrammatic)
 
 	// Push inner scope limited to modal subtree.
-	s := &focus.Scope{Root: modal}
+	s := &dom.FocusScope{Root: modal}
 	m.PushScope(s)
 
 	// Direct focus on outside should fail — it's not in the inner scope.
@@ -717,7 +719,7 @@ func TestScope_PrunesDisconnectedScopes(t *testing.T) {
 	m, _ := makeManager(root)
 	m.SetFocus(a, focus.ReasonProgrammatic)
 
-	s := &focus.Scope{Root: modal}
+	s := &dom.FocusScope{Root: modal}
 	m.PushScope(s)
 	m.SetFocus(modalBtn, focus.ReasonProgrammatic)
 
@@ -778,7 +780,7 @@ func BenchmarkScope_PushPop_Cost(b *testing.B) {
 	m.SetFocus(prev, focus.ReasonProgrammatic)
 
 	for b.Loop() {
-		s := &focus.Scope{Root: modal, Autofocus: inside}
+		s := &dom.FocusScope{Root: modal, Autofocus: inside}
 		m.PushScope(s)
 		m.PopScope()
 	}

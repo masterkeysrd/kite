@@ -1,7 +1,7 @@
 package vdom_test
 
 import (
-	"github.com/masterkeysrd/kite/internal/term/vdom"
+	"github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/term"
 	"testing"
 

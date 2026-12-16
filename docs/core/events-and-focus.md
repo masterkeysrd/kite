@@ -126,7 +126,7 @@ Controls can be focused or blurred programmatically (`el.Focus()`, `el.Blur()`),
 
 Arrow keys trigger spatial navigation (`doc.NavigateFocus(dir)` with `dom.DirectionUp`, `dom.DirectionDown`, `dom.DirectionLeft`, `dom.DirectionRight`) on both ports. In the terminal port, text controls implement `dom.SpatialCaret`, so `doc.MoveCaret(dir)` moves the caret inside the control first and only shifts focus spatially once the caret hits an edge.
 
-Use `dom.FocusScope` to trap focus within a modal or drawer subtree (`focus.Scope` is an internal alias, not an application import):
+Use `dom.FocusScope` to trap focus within a modal or drawer subtree:
 
 <kite-platforms>
 

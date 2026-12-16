@@ -199,6 +199,8 @@ type Options struct {
 	Inline bool
 }
 
+var _ dom.Loop = (*TerminalProxy)(nil)
+
 // New creates an Engine configured with the given backend and options.
 //
 // Call Engine.Run to start the event loop (blocking), or call Engine.Frame
@@ -227,10 +229,11 @@ func New(b backend.Backend, opts Options) *Terminal {
 		shutdownTimeout = 5 * time.Second
 	}
 
+	doc := internaldom.NewDocument()
 	e := &Terminal{
 		inline:          opts.Inline,
 		renderView:      render.NewRenderView(),
-		document:        dom.NewDocument(),
+		document:        doc,
 		paintEngine:     paint.NewPaintEngine(),
 		backend:         b,
 		clock:           clk,
@@ -309,13 +312,13 @@ func New(b backend.Backend, opts Options) *Terminal {
 		provider = &ClipboardProxy{e: e}
 	}
 
-	terminal.SetOnDocument(e.document, &TerminalProxy{e: e, clipboard: provider})
-	if d, ok := e.document.(*internaldom.Document); ok {
-		d.Dispatcher = e.dispatcher
-		d.Callbacks = &e.loop
-		d.ScrollSteps = &e.loop
-		d.SetDefaultView(&domViewProxy{DocumentView: e.view, e: e})
-	}
+	proxy := &TerminalProxy{e: e, clipboard: provider}
+	terminal.SetOnDocument(doc, proxy)
+	doc.OwnerLoop = proxy
+	doc.Dispatcher = e.dispatcher
+	doc.Callbacks = &e.loop
+	doc.ScrollSteps = &e.loop
+	doc.SetDefaultView(&domViewProxy{DocumentView: e.view, e: e})
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
 	size := b.Size()

@@ -33,6 +33,21 @@ application-owned elements. See [Root ownership](../kitex/components.md#root-own
 against late work and `NodeID` supplies inspection IDs. A host with no special resources can
 implement release as a no-op. Element descriptors supply typed factories and prop updates.
 
+## Kite DOM host
+
+`internal/vdom` implements `Host` for both ports. Each engine sets `Document.Loop()` before
+publishing its document. The loop supplies `Scheduler()` and `IsClosed()` on any goroutine,
+including during idle waits. Standalone documents have no loop and run scheduled work inline.
+
+Create roots during setup or on the document loop. The host caches the scheduler and loop
+for the container. Adoption replaces both together, so a setter can queue work without
+reading `OwnerDocument()` on another goroutine.
+
+The ports supply element factories and typed prop updates. GFX uses bare text nodes and the
+terminal supplies `*element.TextElement` wrappers. Both update text through `dom.TextNode`.
+Focus scopes keep the public wrapper as root and autofocus target. `SameNode` compares the
+underlying nodes. `ReleaseNode` cancels Kitex listeners on the node and its public descendants.
+
 ## Instances and matching
 
 ![Immutable nodes matched into a private instance tree that owns the host nodes](../assets/architecture/kitex-instances.svg)

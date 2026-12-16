@@ -1,2 +1,2 @@
-// Package vdom connects Kitex host operations to terminal DOM elements.
+// Package vdom creates terminal elements and applies typed Kitex props.
 package vdom

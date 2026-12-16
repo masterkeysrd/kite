@@ -3,6 +3,8 @@ package vdom
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/internal/equal"
+	"github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/term/element"
 )
 
@@ -131,7 +133,7 @@ func checkboxUpdate(el dom.Node, old, new *CheckboxProps) {
 	} else if old == nil {
 		cb.SetChecked(new.Checked)
 	}
-	if old == nil || !funcEquals(old.OnCheckedChange, new.OnCheckedChange) {
+	if old == nil || !equal.Func(old.OnCheckedChange, new.OnCheckedChange) {
 		cb.OnChange(new.OnCheckedChange)
 	}
 	if old == nil || (old.UncheckedGlyph != new.UncheckedGlyph || old.CheckedGlyph != new.CheckedGlyph) {
@@ -172,7 +174,7 @@ func radioGroupUpdate(el dom.Node, old, new *RadioGroupProps) {
 	} else if old == nil {
 		rg.DefaultValue(new.Value)
 	}
-	if old == nil || !funcEquals(old.OnValueChange, new.OnValueChange) {
+	if old == nil || !equal.Func(old.OnValueChange, new.OnValueChange) {
 		rg.OnChange(new.OnValueChange)
 	}
 }
@@ -232,7 +234,7 @@ var Select = newTag("select", func(doc dom.Document, props *SelectProps) dom.Nod
 	} else if old == nil {
 		s.DefaultValue(new.Value)
 	}
-	if old == nil || !funcEquals(old.OnValueChange, new.OnValueChange) {
+	if old == nil || !equal.Func(old.OnValueChange, new.OnValueChange) {
 		s.OnChange(new.OnValueChange)
 	}
 	// Synchronize options slice from DOM children list
@@ -289,7 +291,7 @@ var Input = newTag("input", func(doc dom.Document, props *InputProps) dom.Node {
 	newEp := new.elementProps()
 	updateElementBase(inp, &oldEp, &newEp)
 
-	if old == nil || !funcEquals(old.OnValueChange, new.OnValueChange) {
+	if old == nil || !equal.Func(old.OnValueChange, new.OnValueChange) {
 		inp.OnChange(new.OnValueChange)
 	}
 
@@ -333,7 +335,7 @@ var TextArea = newTag("textarea", func(doc dom.Document, props *TextAreaProps) d
 	newEp := new.elementProps()
 	updateElementBase(txa, &oldEp, &newEp)
 
-	if old == nil || !funcEquals(old.OnValueChange, new.OnValueChange) {
+	if old == nil || !equal.Func(old.OnValueChange, new.OnValueChange) {
 		txa.OnChange(new.OnValueChange)
 	}
 
@@ -484,16 +486,7 @@ var Dialog = newTag("dialog", func(doc dom.Document, props *DialogProps) dom.Nod
 
 // Form creates a VDOM representation of a FormElement.
 var Form = newTag("form", func(doc dom.Document, props *FormProps) dom.Node {
-	f := element.NewForm(doc)
-	if props.OnSubmit != nil {
-		sub := f.AddEventListener(event.EventSubmit, func(e event.Event) {
-			if se, ok := e.(*event.SubmitEvent); ok {
-				props.OnSubmit(se.FormData)
-			}
-		})
-		setSubscription(f, subKey{typ: event.EventSubmit}, sub)
-	}
-	return f
+	return element.NewForm(doc)
 }, func(el dom.Node, old, new *FormProps) {
 	f := el.(*element.FormElement)
 	var oldEp ElementProps
@@ -503,16 +496,11 @@ var Form = newTag("form", func(doc dom.Document, props *FormProps) dom.Node {
 	newEp := new.elementProps()
 	updateElementBase(f, &oldEp, &newEp)
 
-	if old == nil || !funcEquals(old.OnSubmit, new.OnSubmit) {
-		submitKey := subKey{typ: event.EventSubmit}
-		clearSubscription(f, submitKey)
-		if new.OnSubmit != nil {
-			sub := f.AddEventListener(event.EventSubmit, func(e event.Event) {
-				if se, ok := e.(*event.SubmitEvent); ok {
-					new.OnSubmit(se.FormData)
-				}
-			})
-			setSubscription(f, submitKey, sub)
+	if old == nil || !equal.Func(old.OnSubmit, new.OnSubmit) {
+		var handler func(*event.SubmitEvent)
+		if submit := new.OnSubmit; submit != nil {
+			handler = func(e *event.SubmitEvent) { submit(e.FormData) }
 		}
+		vdom.Listen(f, event.EventSubmit, vdom.Bubble, handler)
 	}
 })

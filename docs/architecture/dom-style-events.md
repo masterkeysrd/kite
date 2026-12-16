@@ -9,7 +9,12 @@ To keep author APIs ergonomic without coupling application state to layout geome
 
 ## Logical DOM, Identity, and UA Shadow Subtrees
 
-The logical tree in `core/dom` holds `Document`, `Element`, and `Text` nodes together with interactivity state (`Focusable`, `Disabled`), event listeners, and global `dom.Selection` ranges. It never imports style, layout, or render packages. Whenever author code needs physical metrics such as `GetBoundingClientRect()` or `ComputedStyle()`, elements delegate through an engine-injected `dom.View` proxy (ADR-029), while host capabilities like clipboard, scheduler, and color scheme are exposed via the document's port-agnostic host handle (`term.TerminalFrom(doc)` or `dom.HostAs[*gfx.Engine](doc)`).
+The logical tree in `core/dom` holds `Document`, `Element`, and `TextNode` values,
+interactivity state, event listeners and selection ranges. It never imports style, layout or
+render packages. Elements delegate geometry queries to the engine's `dom.View`.
+`Document.Loop()` returns the owning `dom.Loop`, or nil for standalone documents. It and
+the loop's `Scheduler()` and `IsClosed()` methods are safe from any goroutine, including
+while the document is idle. Reading a node's `OwnerDocument()` requires DOM access.
 
 Every `dom.Element` retains a stable `outer` back-pointer (ADR-0036). When a high-level widget wraps a lower-level element, adoption ensures `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost user-visible wrapper. That pointer is never reset to `nil` on detach, keeping element identity stable even after removal from the document.
 
@@ -51,7 +56,7 @@ On Terminal, `PaintEngine.resolveBorders` runs once on
 the root `Surface` after the entire tree paints, never on a clipped sub-surface. It joins
 compatible neighbors only if both border cells were painted under computed `BorderCollapse`.
 
-Out-of-flow popups, tooltips, and modals register with `Document.ShowOverlay` and `HideOverlay`, which maintain a list sorted by `zIndex` (ADR-008). Anchored overlays (`dom.AnchoredOverlay`) default to `Display: InlineBlock` so they shrink-wrap to content instead of triggering false horizontal overflows. At layout time, `OverlayAlgorithm` positions them relative to their anchor's `GetBoundingClientRect()`, flipping to the opposite side when they overflow the viewport and falling back to best-fit placement (the side with the most room) when both sides overflow. Modal dialogs pair this overlay layer with a `focus.Scope` so keyboard focus stays trapped inside the dialog until dismissed.
+Out-of-flow popups, tooltips, and modals register with `Document.ShowOverlay` and `HideOverlay`, which maintain a list sorted by `zIndex` (ADR-008). Anchored overlays (`dom.AnchoredOverlay`) default to `Display: InlineBlock` so they shrink-wrap to content instead of triggering false horizontal overflows. At layout time, `OverlayAlgorithm` positions them relative to their anchor's `GetBoundingClientRect()`, flipping to the opposite side when they overflow the viewport and falling back to best-fit placement (the side with the most room) when both sides overflow. Modal dialogs pair this overlay layer with a `dom.FocusScope` so keyboard focus stays trapped inside the dialog until dismissed.
 
 ## The Detached Render Tree
 

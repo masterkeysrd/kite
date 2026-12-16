@@ -3,33 +3,21 @@ package kitex
 import (
 	"reflect"
 	"unsafe"
+
+	"github.com/masterkeysrd/kite/internal/equal"
 )
 
-var (
-	valueEqualerType   = reflect.TypeFor[valueEqualer]()
-	equatablePropsType = reflect.TypeFor[EquatableProps]()
-)
+var equatablePropsType = reflect.TypeFor[EquatableProps]()
+
+// customEqualTypes are the interfaces through which props define their own
+// equality, so == must not decide for them.
+var customEqualTypes = []reflect.Type{
+	reflect.TypeFor[valueEqualer](),
+	equatablePropsType,
+}
 
 func isSafelyComparable(t reflect.Type) bool {
-	if t == nil || !t.Comparable() ||
-		t.Implements(valueEqualerType) || t.Implements(equatablePropsType) {
-		return false
-	}
-
-	switch t.Kind() {
-	case reflect.Interface:
-		return false
-	case reflect.Array:
-		return isSafelyComparable(t.Elem())
-	case reflect.Struct:
-		for i := range t.NumField() { //nolint:modernize // t.Fields allocates per call.
-			if !isSafelyComparable(t.Field(i).Type) {
-				return false
-			}
-		}
-	}
-
-	return true
+	return equal.Comparable(t, customEqualTypes)
 }
 
 func fieldOffset(t reflect.Type, index []int, kind reflect.Kind) (uintptr, bool) {

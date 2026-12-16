@@ -371,6 +371,8 @@ func (v *testView) IsRendered(n dom.Node) bool {
 	return false
 }
 
+func (*testDocument) Loop() dom.Loop { return nil }
+
 var _ dom.Element = (*spatialObj)(nil)
 var _ dom.Document = (*testDocument)(nil)
 var _ render.Object = (*spatialRender)(nil)
@@ -546,7 +548,7 @@ func TestNavigate_RespectsActiveScope(t *testing.T) {
 
 	m := makeManager(root)
 	// Push a scope rooted at modal so only modal subtree is considered.
-	m.PushScope(&focus.Scope{Root: modal})
+	m.PushScope(&dom.FocusScope{Root: modal})
 	m.SetFocus(cur, focus.ReasonProgrammatic)
 
 	if !spatial.Navigate(m, spatial.DirectionUp) {

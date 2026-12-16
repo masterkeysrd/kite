@@ -278,6 +278,7 @@ func (v *view) GetComputedStyle(n dom.Node) *style.Computed {
 
 var _ animation.FrameScheduler = (*Window)(nil)
 var _ engine.LayoutView = (*view)(nil)
+var _ dom.Loop = (*Window)(nil)
 var _ dom.View = (*view)(nil)
 var _ engine.Painter[backend.Surface] = frames{}
 var _ engine.Target[backend.Surface] = frames{}
@@ -356,6 +357,7 @@ func (e *Window) initDocument() {
 	e.clock = clk
 	e.sched = engine.NewScheduler(2, clk, 0, e.RequestFrame)
 	e.dispatch = event.NewDispatcher()
+	e.doc.OwnerLoop = e
 	e.doc.Callbacks = &e.loop
 	e.doc.Dispatcher = e.dispatch
 	e.doc.ScrollSteps = &e.loop

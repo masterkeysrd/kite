@@ -65,6 +65,9 @@ type Document struct {
 	ScrollSteps ScrollSteps
 	// Callbacks invokes listeners in the owning document's callback scope.
 	Callbacks callbackScope
+	// OwnerLoop is fixed before publication. Cross-window setters need the
+	// queue even when this document is idle and DOM reads are forbidden.
+	OwnerLoop dom.Loop
 	// Dispatcher routes events along paths in this document.
 	Dispatcher *event.Dispatcher
 
@@ -369,6 +372,10 @@ func (d *Document) clipboard() (context.Context, clipboard.Clipboard) {
 	}
 	return ctx, nil
 }
+
+// Loop returns the immutable scheduling link without entering DOM task scope.
+func (d *Document) Loop() dom.Loop { return d.OwnerLoop }
+
 func (d *Document) Host() any {
 	d.assertInTask()
 	return d.host

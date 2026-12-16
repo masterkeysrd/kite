@@ -2,7 +2,7 @@ package term
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/internal/term/vdom"
+	"github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -47,7 +47,19 @@ func CreateRoot(eng *Engine, opts ...RootOption) *kitex.Root {
 // CreateRootIn wraps an existing container without mounting or detaching it.
 // The caller owns its lifetime. A nil container yields an inert root.
 func CreateRootIn(container dom.Element) *kitex.Root {
-	return kitex.CreateRoot(vdom.NewHost(container), container)
+	cfg := vdom.Config{Text: textFactory{}}
+	return kitex.CreateRoot(vdom.NewHost(container, cfg), container)
 }
 
+// textFactory preserves the concrete node exposed to terminal DOM traversals.
+type textFactory struct{}
+
+var _ vdom.TextFactory = textFactory{}
+
+// NewText creates a terminal text wrapper on the document loop.
+func (textFactory) NewText(doc dom.Document, data string) dom.TextNode {
+	return element.NewText(doc, data)
+}
+
+// ClearAllSubscriptions releases Kitex listeners on n and its descendants.
 func ClearAllSubscriptions(n dom.Node) { vdom.ClearAllSubscriptions(n) }

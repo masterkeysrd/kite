@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/masterkeysrd/kite/internal/equal"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -113,33 +114,12 @@ func identity[T any](v T) T {
 }
 
 func makeDefaultEqual[U any]() func(a, b U) bool {
-	if isSafelyComparable(reflect.TypeFor[U]()) {
+	if equal.Comparable(reflect.TypeFor[U](), nil) {
 		return func(a, b U) bool {
 			return any(a) == any(b)
 		}
 	}
 	return func(a, b U) bool {
 		return reflect.DeepEqual(a, b)
-	}
-}
-
-func isSafelyComparable(t reflect.Type) bool {
-	if t == nil || !t.Comparable() {
-		return false
-	}
-	switch t.Kind() {
-	case reflect.Interface:
-		return false
-	case reflect.Array:
-		return isSafelyComparable(t.Elem())
-	case reflect.Struct:
-		for field := range t.Fields() {
-			if !isSafelyComparable(field.Type) {
-				return false
-			}
-		}
-		return true
-	default:
-		return true
 	}
 }

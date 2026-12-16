@@ -18,6 +18,7 @@ type Element struct {
 	attributes map[string]string // Lazily allocated
 	uaRoot     dom.Node          // closed UA shadow subtree root; nil by default (ADR-009)
 	scroll     *ScrollState
+	loopCache  LoopCache
 
 	dirtyStyle bool
 	hovered    bool
@@ -25,6 +26,30 @@ type Element struct {
 
 	tabIndex    int
 	hasTabIndex bool
+}
+
+// LoopCache tracks a container's queue independently of DOM reads.
+type LoopCache interface {
+	dom.Loop
+	// SetLoop publishes the new owner during setup or adoption on the DOM loop.
+	SetLoop(dom.Loop)
+}
+
+// TrackLoop installs a cache during setup or on the document loop. Roots on
+// the same container share the cache so adoption updates every reader.
+func TrackLoop(container dom.Element, cache LoopCache) dom.Loop {
+	doc := container.OwnerDocument()
+	el, _ := AsDirtyElement(container).(*Element)
+	if el != nil && el.loopCache != nil {
+		return el.loopCache
+	}
+	if doc != nil {
+		cache.SetLoop(doc.Loop())
+	}
+	if el != nil {
+		el.loopCache = cache
+	}
+	return cache
 }
 
 type ScrollState struct {

@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/collections"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -413,7 +412,10 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 		autofocus = content.FirstChild()
 	}
 
-	doc.PushScope(&focus.Scope{Root: s.overlay, Autofocus: autofocus.(dom.Element)})
+	doc.PushScope(&dom.FocusScope{
+		Root:      s.overlay,
+		Autofocus: autofocus.(dom.Element),
+	})
 
 	// Handle initial navigation if opened via arrow keys
 	if trigger != nil {

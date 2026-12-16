@@ -8,6 +8,7 @@ spec:
   triggers:
     globs:
       - "kitex/**"
+      - "internal/vdom/**"
       - "internal/term/vdom/**"
       - "internal/gfx/vdom/**"
     useWhen: Changing the reconciler, hooks, component constructors or VDOM adapters
@@ -32,6 +33,8 @@ Background: `docs/architecture/kitex-reconciler.md`.
   `refCarrier` replaces reflection-based ref setters.
 
 **Threading**
+- Both ports use `internal/vdom`. Bind a host during setup or on the document loop.
+  `Schedule` uses the cached queue, never a DOM read. Adoption refreshes the cache.
 - Dirty notifications can come from any goroutine (promises, streams, timers). All shared
   state is mutex- or atomic-guarded.
 - `renderMutex` serializes whole-tree work. Each root's `flushMu` guards its dirty queue,

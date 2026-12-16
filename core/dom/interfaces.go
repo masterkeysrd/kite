@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
 // Kind identifies the type of a Node. It is used by Node.Kind() to allow callers to determine
@@ -281,9 +282,21 @@ type Focusable interface {
 	Blur()
 }
 
+// Loop exposes document scheduling independently of DOM task scope.
+type Loop interface {
+	// Scheduler returns the document queue to callers on any goroutine.
+	Scheduler() scheduler.Scheduler
+	// IsClosed reports from any goroutine whether the loop rejects work.
+	IsClosed() bool
+}
+
 // Document is the root of a DOM tree and the factory for all new nodes.
 type Document interface {
 	Node
+
+	// Loop returns the owning loop from any goroutine, including while idle.
+	// Standalone and orphan documents return nil.
+	Loop() Loop
 
 	// CreateElement returns a new Element with the given tag name, owned by
 	// this document. If self is nil, the element's identity is itself;
