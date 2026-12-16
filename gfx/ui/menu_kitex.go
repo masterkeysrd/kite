@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	windowhost "github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -56,16 +55,19 @@ func (v *adapterBox) OnConnected() {}
 // OnDisconnected runs before IsConnected changes. Defer the check until the
 // move finishes and the enclosing commit releases the reconciler lock.
 func (v *adapterBox) OnDisconnected() {
-	if win, ok := dom.HostAs[*windowhost.Window](v.OwnerDocument()); ok {
-		win.PostMacro(func() {
-			if !v.IsConnected() {
-				v.root.Unmount()
-			}
-		})
-		return
+	if loop := v.OwnerDocument().Loop(); loop != nil {
+		if loop.IsClosed() {
+			return
+		}
+		if queue := loop.Scheduler(); queue != nil {
+			queue.QueueMacrotask(func() {
+				if !v.IsConnected() {
+					v.root.Unmount()
+				}
+			})
+			return
+		}
 	}
-
-	// Standalone documents have no host queue.
 	v.root.Unmount()
 }
 

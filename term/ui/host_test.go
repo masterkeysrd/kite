@@ -5,12 +5,105 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/scheduler"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
 )
+
+type fakeLoop struct {
+	hooks []func()
+}
+
+var _ dom.Loop = (*fakeLoop)(nil)
+
+func (*fakeLoop) Scheduler() scheduler.Scheduler { return nil }
+func (l *fakeLoop) IsClosed() bool               { return l.hooks == nil }
+
+func (l *fakeLoop) OnStop(fn func()) {
+	if l.IsClosed() {
+		fn()
+		return
+	}
+	l.hooks = append(l.hooks, fn)
+}
+
+func (l *fakeLoop) stop() {
+	hooks := l.hooks
+	l.hooks = nil
+	for _, fn := range hooks {
+		fn()
+	}
+}
+
+func TestRootDocumentLoop(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want int
+	}{
+		{"body", 1},
+		{"pane", 0},
+		{"standalone", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			loop := &fakeLoop{hooks: []func(){}}
+			doc := internaldom.NewDocument()
+			if tc.name != "standalone" {
+				doc.OwnerLoop = loop
+			}
+			container := doc.Body()
+			if tc.name == "pane" {
+				container = doc.CreateElement("pane", nil)
+				doc.Body().AppendChild(container)
+			}
+			cleanups := 0
+			content := kitex.FC("Content", func(kitex.NoProps) kitex.Node {
+				kitex.UseLayoutEffectCleanup(func() func() {
+					return func() { cleanups++ }
+				})
+				return kitex.Text("mounted")
+			})
+			root := ui.CreateRoot(container)
+			defer root.Unmount()
+			root.Render(content())
+			if container.FirstChild() == nil || cleanups != 0 {
+				t.Fatal("expected mounted content before stop")
+			}
+			loop.stop()
+			if cleanups != tc.want {
+				t.Errorf("cleanups = %d, want %d", cleanups, tc.want)
+			}
+			if container.HasChildNodes() != (tc.want == 0) {
+				t.Errorf("unexpected content after stop: %q", container.TextContent())
+			}
+		})
+	}
+}
+
+func TestTerminalOnStop(t *testing.T) {
+	for _, when := range []string{"during shutdown", "after shutdown"} {
+		t.Run(when, func(t *testing.T) {
+			eng := termtest.New(t, 40, 10).Engine
+			loop := eng.Document().Loop()
+			calls := 0
+			register := func() { loop.OnStop(func() { calls++ }) }
+			if when == "during shutdown" {
+				loop.OnStop(register)
+			}
+			eng.Stop()
+			if when == "after shutdown" {
+				register()
+			}
+			if calls != 1 {
+				t.Errorf("callbacks before return = %d, want 1", calls)
+			}
+		})
+	}
+}
 
 func TestDefaultBodyFillsViewport(t *testing.T) {
 	env := termtest.New(t, 80, 24)

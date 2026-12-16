@@ -16,8 +16,10 @@ an attached layout provider. Like browser layout queries, `GetBoundingClientRect
 refresh pending layout. Read geometry on the document loop. In GFX, `gfx.ViewOf(node)`
 returns the owning window or panel, not its geometry.
 `Document.Loop()` returns the owning `dom.Loop`, or nil for standalone documents. It and
-the loop's `Scheduler()` and `IsClosed()` methods are safe from any goroutine, including
-while the document is idle. Reading a node's `OwnerDocument()` requires DOM access.
+the loop's `Scheduler()`, `IsClosed()` and `OnStop(fn)` methods are safe from any goroutine,
+including while the document is idle. Reading a node's `OwnerDocument()` requires DOM access.
+At permanent shutdown the loop goroutine runs stop callbacks in task scope. After shutdown,
+`OnStop` calls `fn` immediately on the caller's goroutine without granting DOM access.
 
 Every `dom.Element` retains a stable `outer` back-pointer (ADR-0036). When a high-level widget wraps a lower-level element, adoption ensures `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost user-visible wrapper. That pointer is never reset to `nil` on detach, keeping element identity stable even after removal from the document.
 

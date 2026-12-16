@@ -237,7 +237,8 @@ func run(ctx context.Context, b backend.Backend) error {
 
 - `ui.CreateRoot(container)` renders into the element without replacing it. A nil container
   yields an inert root. The terminal engine unmounts its body root on stop. A GFX window
-  unmounts its body root on destruction.
+  unmounts its body root on destruction. Without a document loop, call `root.Unmount()`
+  yourself even for a body root.
 - For an application-owned pane, keep the root returned by `ui.CreateRoot(container)`
   and unmount it when the pane closes. Custom hosts use `kitex.CreateRoot(host, container)`.
 - `root.Render(next)` schedules the latest node on the host loop. Passing `nil` clears the

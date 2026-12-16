@@ -163,7 +163,7 @@ type Terminal struct {
 	repaintAfterExec      atomic.Bool
 	terminalGate          sync.Mutex
 	backendLifecycleMu    sync.Mutex
-	closeOnce             sync.Once // protects Stop
+	state                 terminalState
 	closeCh               chan struct{}
 	inline                bool
 	hasProgramResume      atomic.Bool
@@ -582,22 +582,28 @@ func (e *Terminal) OnFrameRendered(fn func()) {
 	e.onFrameRenderedHooks = append(e.onFrameRenderedHooks, fn)
 }
 
-// OnStop registers a hook to be called when the engine stops. If the engine
-// is already stopped, fn is invoked immediately.
+type terminalState uint8
+
+const (
+	terminalSetup terminalState = iota
+	terminalRunning
+	terminalStopped
+)
+
+// OnStop registers cleanup from any goroutine. The loop runs hooks in task
+// scope so they can mutate the DOM. After shutdown the caller runs fn inline.
 func (e *Terminal) OnStop(fn func()) {
 	if fn == nil {
 		return
 	}
 	e.stopHooksMu.Lock()
-	select {
-	case <-e.closeCh:
+	if e.state == terminalStopped {
 		e.stopHooksMu.Unlock()
 		fn()
 		return
-	default:
-		e.onStopHooks = append(e.onStopHooks, fn)
-		e.stopHooksMu.Unlock()
 	}
+	e.onStopHooks = append(e.onStopHooks, fn)
+	e.stopHooksMu.Unlock()
 }
 
 // RequestFrameAt schedules a frame wake-up at time t. If t is before
@@ -937,7 +943,7 @@ func (e *Terminal) Dump(path string) error {
 	return enc.Encode(data)
 }
 
-// Done returns a channel that is closed when the engine stops.
+// Done closes when shutdown is requested. Run returns after cleanup.
 func (e *Terminal) Done() <-chan struct{} {
 	return e.closeCh
 }
@@ -948,32 +954,49 @@ func (e *Terminal) HasPendingTasks() bool {
 	return e.scheduler.HasPendingTasks()
 }
 
-// Stop shuts down the scheduler and restores the backend. Repeated calls are safe.
+// Stop requests shutdown from any goroutine. While Run owns the document,
+// it performs teardown before returning. Otherwise Stop tears down inline.
 func (e *Terminal) Stop() {
-	e.closeOnce.Do(func() {
-		defer func() {
-			e.backendLifecycleMu.Lock()
-			defer e.backendLifecycleMu.Unlock()
-
-			if e.caps.ProgramResume && e.hasProgramResume.Swap(false) && !e.preserveProgramResume.Load() {
-				e.backend.SetProgramResume(nil)
-			}
-			e.backend.Restore()
-		}()
-
-		e.stopHooksMu.Lock()
-		hooks := e.onStopHooks
-		e.onStopHooks = nil
+	e.stopHooksMu.Lock()
+	select {
+	case <-e.closeCh:
 		e.stopHooksMu.Unlock()
+		return
+	default:
+		close(e.closeCh)
+	}
+	if e.state == terminalRunning {
+		e.stopHooksMu.Unlock()
+		return
+	}
+	e.shutdownLocked()
+}
 
+// shutdownLocked releases stopHooksMu before calling user code. Publishing
+// closure with the snapshot prevents a racing registration from being lost.
+func (e *Terminal) shutdownLocked() {
+	e.state = terminalStopped
+	hooks := e.onStopHooks
+	e.onStopHooks = nil
+	e.stopHooksMu.Unlock()
+
+	defer func() {
+		e.backendLifecycleMu.Lock()
+		defer e.backendLifecycleMu.Unlock()
+
+		if e.caps.ProgramResume && e.hasProgramResume.Swap(false) && !e.preserveProgramResume.Load() {
+			e.backend.SetProgramResume(nil)
+		}
+		e.backend.Restore()
+	}()
+
+	e.loop.RunLifecycle(func() {
 		for _, fn := range hooks {
 			fn()
 		}
-		close(e.closeCh)
-		e.loop.ClearRAF()
-
-		e.scheduler.Stop(e.shutdownTimeout)
 	})
+	e.loop.ClearRAF()
+	e.scheduler.Stop(e.shutdownTimeout)
 }
 
 func (e *Terminal) startBackend() (bool, error) {
@@ -990,6 +1013,12 @@ func (e *Terminal) startBackend() (bool, error) {
 		return false, err
 	}
 
+	e.stopHooksMu.Lock()
+	defer e.stopHooksMu.Unlock()
+	if e.state != terminalSetup {
+		return false, nil
+	}
+	e.state = terminalRunning
 	return true, nil
 }
 
@@ -1002,10 +1031,17 @@ func (e *Terminal) Run(ctx context.Context) error {
 		return err
 	}
 
-	// Stop hooks such as a Kitex root's Unmount change the DOM. Once the loop
-	// has returned it is idle, so they run as a lifecycle task on this
-	// goroutine, like GFX window teardown.
-	defer e.loop.RunLifecycle(e.Stop)
+	// Only Run can safely unmount the DOM once it owns the loop. A worker
+	// calling Stop signals this goroutine instead of running hooks itself.
+	defer func() {
+		e.stopHooksMu.Lock()
+		select {
+		case <-e.closeCh:
+		default:
+			close(e.closeCh)
+		}
+		e.shutdownLocked()
+	}()
 
 	defer e.frames.release()
 	e.loop.Input = e.backend.Events()

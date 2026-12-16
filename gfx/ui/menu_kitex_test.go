@@ -22,6 +22,40 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 )
 
+type testMenuFace struct{ ui.DefaultKitexMenuRenderer }
+
+var _ ui.KitexMenuRenderer = &testMenuFace{}
+
+func (testMenuFace) Face(chrome.MenuFaceProps) kitex.Node { return kitex.Text("menu") }
+
+func TestMenuRootDisconnect(t *testing.T) {
+	for _, action := range []string{"move", "remove"} {
+		t.Run(action, func(t *testing.T) {
+			env := gfxtest.New(t, 100, 80)
+			body := env.Window.Body()
+			doc := body.OwnerDocument()
+			props := chrome.MenuFaceProps{Env: chrome.MenuEnv{Document: doc}}
+			face := ui.KitexMenu(&testMenuFace{}).CreateFace(props)
+			body.AppendChild(face)
+			env.Flush()
+			if face.FirstChild() == nil {
+				t.Fatal("menu did not mount")
+			}
+			host := doc.Host()
+			doc.SetHost(nil)
+			body.RemoveChild(face)
+			if action == "move" {
+				body.AppendChild(face)
+			}
+			doc.SetHost(host)
+			env.Flush()
+			if face.HasChildNodes() != (action == "move") {
+				t.Errorf("unexpected menu content after %s: %q", action, face.TextContent())
+			}
+		})
+	}
+}
+
 func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
 	env := gfxtest.New(t, 500, 400)
 	env.Render(ui.Box(ui.BoxProps{ID: "root", Style: style.S().Width(style.Px(500)).Height(style.Px(400))}))

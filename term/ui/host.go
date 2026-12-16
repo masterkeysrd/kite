@@ -2,7 +2,6 @@ package ui
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
@@ -10,19 +9,10 @@ import (
 
 // CreateRoot renders into container without replacing it. The engine owns a
 // root on its body until Stop. Callers unmount roots on their own elements.
-// A nil container yields an inert root.
+// Without a document loop, callers also unmount body roots. A nil container
+// yields an inert root.
 func CreateRoot(container dom.Element) *kitex.Root {
-	cfg := vdom.Config{Text: textFactory{}}
-	root := kitex.CreateRoot(vdom.NewHost(container, cfg), container)
-	if container != nil {
-		doc := container.OwnerDocument()
-		if doc != nil && doc.Body() == container {
-			if proxy, ok := dom.HostAs[*host.TerminalProxy](doc); ok {
-				proxy.OnStop(root.Unmount)
-			}
-		}
-	}
-	return root
+	return vdom.CreateRoot(container, vdom.Config{Text: textFactory{}})
 }
 
 // textFactory preserves the concrete node exposed to terminal DOM traversals.

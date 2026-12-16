@@ -16,6 +16,27 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 )
 
+func TestWindowOnStop(t *testing.T) {
+	for _, when := range []string{"during shutdown", "after shutdown"} {
+		t.Run(when, func(t *testing.T) {
+			eng := host.New(host.Options{Dormant: true})
+			loop := eng.Document().Loop()
+			calls := 0
+			register := func() { loop.OnStop(func() { calls++ }) }
+			if when == "during shutdown" {
+				loop.OnStop(register)
+			}
+			eng.Close()
+			if when == "after shutdown" {
+				register()
+			}
+			if calls != 1 {
+				t.Errorf("callbacks before return = %d, want 1", calls)
+			}
+		})
+	}
+}
+
 func TestCreateRootSetup(t *testing.T) {
 	for _, name := range []string{"visible", "hidden"} {
 		t.Run(name, func(t *testing.T) {

@@ -38,6 +38,22 @@ type domHost struct {
 
 var _ kitex.Host = (*domHost)(nil)
 
+// CreateRoot binds a root during setup or on the document loop. Only a
+// body with an owning loop has automatic teardown; callers unmount other roots.
+func CreateRoot(container dom.Element, cfg Config) *kitex.Root {
+	root := kitex.CreateRoot(NewHost(container, cfg), container)
+	if container == nil {
+		return root
+	}
+	doc := container.OwnerDocument()
+	if doc != nil && doc.Body() == container {
+		if loop := doc.Loop(); loop != nil {
+			loop.OnStop(root.Unmount)
+		}
+	}
+	return root
+}
+
 // NewHost binds a container during setup or on its document loop.
 func NewHost(container dom.Element, cfg Config) *domHost {
 	h := &domHost{container: container, text: cfg.Text}
@@ -84,6 +100,13 @@ func (r *loopRef) Scheduler() scheduler.Scheduler {
 func (r *loopRef) IsClosed() bool {
 	s := r.current.Load()
 	return s != nil && s.owner.IsClosed()
+}
+
+// OnStop binds cleanup to the owner at registration, not a later adopter.
+func (r *loopRef) OnStop(fn func()) {
+	if s := r.current.Load(); s != nil {
+		s.owner.OnStop(fn)
+	}
 }
 
 // Document returns the current owner to element factories on the document loop.

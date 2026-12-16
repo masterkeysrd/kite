@@ -662,10 +662,20 @@ func (e *Window) OnClose(fn func()) {
 	e.OnStop(fn)
 }
 
+// OnStop accepts registrations from any goroutine. Shutdown runs hooks on
+// the document loop in task scope for DOM cleanup. Late hooks run inline.
 func (e *Window) OnStop(fn func()) {
+	if fn == nil {
+		return
+	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
+	if e.IsClosed() {
+		e.mu.Unlock()
+		fn()
+		return
+	}
 	e.stop = append(e.stop, fn)
+	e.mu.Unlock()
 }
 
 // Close stops the engine. While [Window.Run] is active it only asks Run to

@@ -18,6 +18,7 @@ type switchableLoop struct {
 	idle   atomic.Bool
 	closed atomic.Bool
 	queue  kitextest.Scheduler
+	hooks  []func()
 }
 
 var _ dom.Loop = (*switchableLoop)(nil)
@@ -31,6 +32,14 @@ func (l *switchableLoop) AssertInTask() {
 func (*switchableLoop) InvokeListener(fn event.Listener, e event.Event) { fn(e) }
 func (l *switchableLoop) Scheduler() scheduler.Scheduler                { return &l.queue }
 func (l *switchableLoop) IsClosed() bool                                { return l.closed.Load() }
+
+func (l *switchableLoop) OnStop(fn func()) {
+	if l.IsClosed() {
+		fn()
+		return
+	}
+	l.hooks = append(l.hooks, fn)
+}
 
 func TestHostScheduleWithoutDOMAccess(t *testing.T) {
 	for _, tt := range []struct {

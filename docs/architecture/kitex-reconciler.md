@@ -24,8 +24,11 @@ both mount and updates. `Render(nil)` clears the output; `Unmount()` closes the 
 without removing its container. DevTools enumerates mounted roots for inspection, not for mounting.
 
 In `term/ui` and `gfx/ui`, `ui.CreateRoot(el)` renders into an existing element.
-The terminal engine unmounts its body root on stop and a GFX window unmounts its body root
-on destruction. Callers unmount roots on application-owned elements.
+For a document body, `internal/vdom` registers `root.Unmount` with `doc.Loop().OnStop`.
+The callback runs in task scope on the document loop so cleanup can remove nodes and
+release subscriptions. Terminal `Stop` and GFX `Destroy` end the loop; closing a GFX
+window retains the root for reopening. Without a loop there is no registration. Callers
+unmount those roots and roots on application-owned elements.
 See [Root ownership](../kitex/components.md#root-ownership).
 
 `Host` declares scheduling, node creation, traversal, placement, text updates and removal.

@@ -24,7 +24,8 @@ type TerminalProxy struct {
 var _ terminal.Terminal = (*TerminalProxy)(nil)
 var _ animation.FrameScheduler = (*TerminalProxy)(nil)
 
-// OnStop registers a cleanup with the engine that owns the document.
+// OnStop registers cleanup from any goroutine. The terminal loop runs it in
+// task scope for DOM access, or the caller runs it inline after shutdown.
 func (tp *TerminalProxy) OnStop(fn func()) { tp.e.OnStop(fn) }
 
 // ErrExecUnsupported is returned by ExecProcess when the active backend does
