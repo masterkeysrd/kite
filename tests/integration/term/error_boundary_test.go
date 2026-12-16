@@ -16,7 +16,7 @@ func TestErrorBoundary_ResetInDOMOnlyTree(t *testing.T) {
 	container := element.NewBox(doc)
 	doc.AppendChild(container)
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	shouldPanic := true
@@ -58,7 +58,7 @@ func TestErrorBoundary_SkipsResetOnClosedTerminal(t *testing.T) {
 	container := element.NewBox(eng.Document())
 	eng.Document().AppendChild(container)
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	shouldPanic := true

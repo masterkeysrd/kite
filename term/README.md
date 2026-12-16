@@ -9,7 +9,7 @@ Input events travel through the DOM in capture, target and bubble phases. Each f
 | Package | What lives there |
 | --- | --- |
 | `term` | The engine (`term.New`) and terminal services such as the cursor and clipboard. |
-| [`term/ui`](ui/) | Kitex tags, typed props, hooks, `CreateRoot` and `CreateRootIn`. |
+| [`term/ui`](ui/) | Kitex tags, typed props, hooks and `CreateRoot`. |
 | [`term/element`](element/) | Imperative widgets built on `core/dom`: `Box`, `Input`, `Table` and the rest. |
 | [`term/style`](style/) | The sparse `Style` value, colors, cell units and media queries. |
 | [`term/backend`](backend/) | The backend interface, with [`uv`](backend/uv/) for real terminals and SSH sessions, [`wasm`](backend/wasm/) for a browser canvas, and `mock` for tests. |
@@ -27,13 +27,16 @@ func run(ctx context.Context, node kitex.Node) error {
 	}
 
 	app := term.New(b, term.WithMouseMode(term.MouseModeTrack))
-	ui.CreateRoot(app).Render(node)
+	ui.CreateRoot(app.Document().Body()).Render(node)
 
 	return app.Run(ctx)
 }
 ```
 
-`ui.CreateRootIn` manages an existing element instead of the whole document. `term.TerminalFrom(doc)` returns the host services of a document, such as `Clipboard()`.
+The body fills the viewport by default. The engine unmounts its body root on stop.
+For a styled pane, call `ui.CreateRoot(pane)` and unmount the root before removing the pane.
+`Engine.Mount` replaces the body with an imperative tree and resets the focus scope.
+`term.TerminalFrom(doc)` returns the host services of a document, such as `Clipboard()`.
 
 ## Examples
 

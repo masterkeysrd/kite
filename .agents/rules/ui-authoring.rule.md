@@ -59,5 +59,5 @@ data helpers last.
   (the website demo generator requires it).
 
 **Mixing:** one style per component. Kitex touches host elements only via `UseRef` + `Ref` in
-`UseLayoutEffect`. Imperative trees host Kitex via `ui.CreateRootIn(el)` in `term/ui`
-or `ui.CreateRoot(el)` in `gfx/ui`.
+`UseLayoutEffect`. Imperative trees host Kitex via `ui.CreateRoot(el)` in both ports.
+Unmount roots on app-owned elements. The engine or window unmounts its body root.

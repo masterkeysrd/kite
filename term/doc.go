@@ -23,5 +23,8 @@
 // to navigate the document. New constructs the engine; TerminalFrom retrieves its host services.
 // The termtest package runs it without a physical TTY.
 //
-// For Kitex roots, tags and terminal hooks, use [github.com/masterkeysrd/kite/term/ui].
+// The default body fills the viewport. Mount replaces it with an imperative
+// tree and resets the focus scope. For Kitex, use ui.CreateRoot(app.Document().Body())
+// from [github.com/masterkeysrd/kite/term/ui]. The engine unmounts its body
+// root on stop. Applications unmount roots on their own elements.
 package term

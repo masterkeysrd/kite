@@ -2720,8 +2720,7 @@ func main() {
 	eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 
 	kx.EnableDevMode = true
-	root := ui.CreateRoot(eng)
-	defer root.Unmount()
+	root := ui.CreateRoot(eng.Document().Body())
 	root.Render(AppWithBar())
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "ctrl+c")

@@ -588,7 +588,7 @@ func (inst *Instance) insertAboveKitex(node kitex.Node, source string) {
 		doc := dom.NewDocument()
 		container := element.NewBox(doc)
 		wrapped := appContext.Provider(inst, node)
-		root := ui.CreateRootIn(container)
+		root := ui.CreateRoot(container)
 		defer root.Unmount()
 		root.Render(wrapped)
 		inst.insertAboveDOM(container, source)
@@ -608,7 +608,7 @@ func (inst *Instance) insertAboveText(text, source string) {
 		doc := dom.NewDocument()
 		container := element.NewBox(doc)
 		wrapped := appContext.Provider(inst, node)
-		root := ui.CreateRootIn(container)
+		root := ui.CreateRoot(container)
 		defer root.Unmount()
 		root.Render(wrapped)
 		inst.eng.InsertAbove(container)
@@ -650,12 +650,14 @@ func newInstance(eng *term.Engine, container dom.Element) *Instance {
 	inst := &Instance{
 		eng:       eng,
 		container: container,
-		root:      ui.CreateRootIn(container),
+		root:      ui.CreateRoot(container),
 		doneCh:    make(chan struct{}),
 	}
 
 	inst.updateMetrics(false)
-	eng.OnStop(inst.root.Unmount)
+	if container != eng.Document().Body() {
+		eng.OnStop(inst.root.Unmount)
+	}
 
 	exitDrainFrames := 0
 	eng.OnFrameRendered(func() {
@@ -700,9 +702,9 @@ func New(app kitex.Node, opts ...Option) (*Instance, error) {
 	engOpts.Inline = true
 
 	eng := term.New(b, term.WithOptions(engOpts))
-	container := element.NewBox(eng.Document())
+	// The live frame tracks its content height rather than the viewport height.
+	container := element.Box()
 	eng.Mount(container)
-
 	inst := newInstance(eng, container)
 	inst.interceptLog = cfg.interceptLog
 	inst.root.Render(inst.Root(app))

@@ -478,7 +478,7 @@ func main() {
 	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := ui.CreateRoot(eng)
+	root := ui.CreateRoot(eng.Document().Body())
 	root.Render(App())
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)

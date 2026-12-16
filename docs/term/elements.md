@@ -6,7 +6,11 @@ platforms: [Terminal]
 
 Kite offers two authoring layers for the terminal port: **Reactive (Kitex)** uses tags from `term/ui` inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `term/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnKey(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a GFX app instead? See [GFX elements](../gfx/elements.md).
 
-For a Kitex subtree inside an imperative element, keep `root := ui.CreateRootIn(container)`.
+The terminal body fills the viewport by default. Use `ui.CreateRoot(eng.Document().Body())`
+for a root the engine unmounts on stop. `Engine.Mount` replaces the body with an imperative
+tree and resets the focus scope. To keep the body, append children to it instead.
+
+For a Kitex subtree inside an imperative element, keep `root := ui.CreateRoot(container)`.
 Call `root.Render(node)` for the first render and subsequent updates. Call `root.Unmount()`
 before removing the container. A detached box in a fresh document renders synchronously.
 

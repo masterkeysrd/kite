@@ -20,7 +20,7 @@ func mountErrorBoundaryDemo(t *testing.T) (*termtest.Environment, demo.Spec) {
 	}
 
 	env := termtest.New(t, spec.Cols, spec.Rows)
-	root := ui.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Document().Body())
 	root.Render(spec.Node())
 	env.Flush()
 	return env, spec

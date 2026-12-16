@@ -50,7 +50,7 @@ func main() {
     }
 
     app := term.New(b)
-    root := ui.CreateRoot(app)
+    root := ui.CreateRoot(app.Document().Body())
     root.Render(counter())
 
     ctx, cancel := demoutil.ExitContext(context.Background(), app, "q", "ctrl+c")

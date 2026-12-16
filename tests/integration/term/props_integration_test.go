@@ -334,7 +334,7 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 		focusOut   int
 	)
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(ui.Box(ui.BoxProps{

@@ -7,8 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term/element"
-	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/ui"
 )
 
@@ -67,11 +65,8 @@ func Render(tb testing.TB, root kitex.Node, opts ...RenderOption) *Harness {
 	}
 
 	env := New(tb, cfg.width, cfg.height, cfg.envOpts...)
-	container := element.NewBox(env.Document())
-	container.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
-	env.Mount(container)
-
-	mounted := ui.CreateRootIn(container)
+	container := env.Document().Body()
+	mounted := ui.CreateRoot(container)
 	if tb != nil {
 		tb.Cleanup(mounted.Unmount)
 	}

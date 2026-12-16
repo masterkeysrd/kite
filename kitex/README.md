@@ -31,7 +31,12 @@ var Counter = kitex.FC("Counter", func(p CounterProps) kitex.Node {
 
 ## Roots and custom hosts
 
-With `term/ui`, `ui.CreateRoot(eng)` mounts a tree until engine stop and `ui.CreateRootIn(el)` embeds one in an existing element. With `gfx/ui`, `ui.CreateRoot(win.Body())` mounts until window destruction. Call `Unmount` for roots on application-owned elements. For a non-DOM tree, use `kitex.CreateRoot(host, container)` with `kitex.NewHostElement`, and test it with `kitextest.Render`.
+Both ports use `ui.CreateRoot(container)` to render into an existing element.
+With `term/ui`, `ui.CreateRoot(eng.Document().Body())` mounts until engine stop.
+With `gfx/ui`, `ui.CreateRoot(win.Body())` mounts until window destruction.
+Call `Unmount` for roots on application-owned elements. For a non-DOM tree, use
+`kitex.CreateRoot(host, container)` with `kitex.NewHostElement`, and test it with
+`kitextest.Render`.
 
 ## Examples
 

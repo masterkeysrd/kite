@@ -24,7 +24,7 @@ func TestForm_VDOM_Instantiation_AndUpdate(t *testing.T) {
 	}
 
 	formNode1 := ui.Form(props1)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(formNode1)

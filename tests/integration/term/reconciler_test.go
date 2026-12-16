@@ -28,7 +28,7 @@ func TestReconciler_ComponentStyleUpdate(t *testing.T) {
 		return ui.Span(ui.SpanProps{ID: "target", Style: getStyle()})
 	})
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(StyleComp())
@@ -66,7 +66,7 @@ func TestReconciler_ComponentEventListenerUpdate(t *testing.T) {
 		})
 	})
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(ClickComp())
@@ -114,7 +114,7 @@ func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
 		)
 	})
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(ClickComp())
@@ -155,7 +155,7 @@ func TestReconciler_ComponentStaleClosureValue(t *testing.T) {
 		})
 	})
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(ClickComp())
@@ -211,7 +211,7 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 		return ui.Box(ui.BoxProps{}, kitex.Text("running"))
 	})
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	eng.OnStop(root.Unmount)
 	root.Render(comp())
 	eng.Frame()
@@ -258,7 +258,7 @@ func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 		return ui.Box(ui.BoxProps{}, kitex.Text("async"))
 	})
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	eng.OnStop(root.Unmount)
 	root.Render(comp())
 	eng.Frame()
@@ -275,7 +275,7 @@ func TestUnmount_Helper(t *testing.T) {
 	doc := dom.NewDocument()
 	container := element.NewBox(doc)
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 	root.Render(ui.Box(ui.BoxProps{}, kitex.Text("content")))
 	if container.FirstChild() == nil {
@@ -293,7 +293,7 @@ func TestReconciler_CustomElementSetStyleAndSetHidden(t *testing.T) {
 	container := element.NewBox(doc)
 	container.SetID("container")
 	doc.AppendChild(container)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(ui.Box(ui.BoxProps{

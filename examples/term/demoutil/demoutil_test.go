@@ -21,7 +21,11 @@ func TestExitContext(t *testing.T) {
 		name          string
 		keys          []string
 		ignored, exit string
-	}{{"default", nil, "q", "<Ctrl+c>"}, {"clipboard", []string{"q"}, "<Ctrl+c>", "q"}, {"multiple", []string{"q", "escape"}, "a", "<Esc>"}} {
+	}{
+		{"default", nil, "q", "<Ctrl+c>"},
+		{"clipboard", []string{"q"}, "<Ctrl+c>", "q"},
+		{"multiple", []string{"q", "escape"}, "a", "<Esc>"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := termtest.New(t, 60, 3)
 			defer env.Close()
@@ -58,7 +62,7 @@ func TestExitBars(t *testing.T) {
 				if vdom {
 					root := element.Box()
 					env.Mount(root)
-					mounted := ui.CreateRootIn(root)
+					mounted := ui.CreateRoot(root)
 					defer mounted.Unmount()
 					mounted.Render(KitexExitBar(tc.hints...))
 				} else {
@@ -80,7 +84,8 @@ func TestSetupLogging(t *testing.T) {
 		defer SetupLogging()()
 		slog.Info("example message")
 	}()
-	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), "example message") || kitelog.Logger().Handler() != slog.DiscardHandler {
+	if data, err := os.ReadFile(path); err != nil ||
+		!strings.Contains(string(data), "example message") || kitelog.Logger().Handler() != slog.DiscardHandler {
 		t.Fatal("unexpected log output or cleanup", string(data), err)
 	}
 }
@@ -94,7 +99,8 @@ func TestWithExitBars(t *testing.T) {
 		env.Flush()
 
 		got := env.DumpText()
-		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") || !strings.Contains(got, "[F12] devtools") || !strings.Contains(got, "[Ctrl+D] x-ray") {
+		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") ||
+			!strings.Contains(got, "[F12] devtools") || !strings.Contains(got, "[Ctrl+D] x-ray") {
 			t.Fatalf("unexpected render: %q", got)
 		}
 	})
@@ -105,7 +111,7 @@ func TestWithExitBars(t *testing.T) {
 
 		root := element.Box()
 		env.Mount(root)
-		mounted := ui.CreateRootIn(root)
+		mounted := ui.CreateRoot(root)
 		defer mounted.Unmount()
 
 		mounted.Render(KitexWithExitBar(
@@ -113,7 +119,8 @@ func TestWithExitBars(t *testing.T) {
 		env.Flush()
 
 		got := env.DumpText()
-		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") || !strings.Contains(got, "[F12] devtools") || !strings.Contains(got, "[Ctrl+D] x-ray") {
+		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") ||
+			!strings.Contains(got, "[F12] devtools") || !strings.Contains(got, "[Ctrl+D] x-ray") {
 			t.Fatalf("unexpected render: %q", got)
 		}
 	})
@@ -134,7 +141,8 @@ func TestWithExitBars(t *testing.T) {
 		if len(lines) < 4 || !strings.Contains(lines[3], "[q] quit") {
 			t.Fatalf("expected exit bar on bottom row, got lines=%q", lines)
 		}
-		if ro := env.RenderObject(shell.FirstChild()); ro == nil || ro.Fragment() == nil || ro.Fragment().Size.Height != 3 {
+		if ro := env.RenderObject(shell.FirstChild()); ro == nil ||
+			ro.Fragment() == nil || ro.Fragment().Size.Height != 3 {
 			t.Fatalf("expected content wrapper height 3, got %v", ro.Fragment())
 		}
 	})

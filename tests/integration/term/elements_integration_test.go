@@ -29,7 +29,7 @@ func mountElement(t *testing.T, n kitex.Node, doc dom.Document) dom.Node {
 }
 func mountRoot(t *testing.T, n kitex.Node, doc dom.Document) (dom.Node, *kitex.Root) {
 	container := doc.CreateElement("box", nil)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	t.Cleanup(root.Unmount)
 	root.Render(n)
 	return container.FirstChild(), root
@@ -37,7 +37,7 @@ func mountRoot(t *testing.T, n kitex.Node, doc dom.Document) (dom.Node, *kitex.R
 
 func mountedChildren(t *testing.T, n kitex.Node, doc dom.Document) []dom.Node {
 	container := doc.CreateElement("box", nil)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	t.Cleanup(root.Unmount)
 	root.Render(n)
 	return slices.Collect(container.ChildNodes())
@@ -365,7 +365,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			ui.Option(ui.OptionProps{Text: "User", Value: "user"}),
 		)
 
-		mounted := ui.CreateRootIn(container)
+		mounted := ui.CreateRoot(container)
 		defer mounted.Unmount()
 		mounted.Render(selNode)
 
@@ -585,7 +585,7 @@ func TestElementRefWiring(t *testing.T) {
 	container := element.NewBox(doc)
 	reconcileRef := kitex.CreateRef[dom.Element]()
 
-	mounted := ui.CreateRootIn(container)
+	mounted := ui.CreateRoot(container)
 	defer mounted.Unmount()
 	mounted.Render(ui.Box(ui.BoxProps{
 		Ref: reconcileRef,
@@ -640,7 +640,7 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 
 	container := doc.CreateElement("container", nil)
 	doc.AppendChild(container)
-	mounted := ui.CreateRootIn(container)
+	mounted := ui.CreateRoot(container)
 	defer mounted.Unmount()
 	mounted.Render(App())
 
@@ -930,7 +930,7 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 1. Mount with Password: true
-	mounted := ui.CreateRootIn(container)
+	mounted := ui.CreateRoot(container)
 	defer mounted.Unmount()
 	mounted.Render(ui.Input(ui.InputProps{
 		ID:       "pwd",

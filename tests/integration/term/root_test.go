@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
@@ -17,7 +18,7 @@ func TestCreateRootLifecycle(t *testing.T) {
 	b := mock.New(80, 24)
 	app := term.New(b)
 	env := termtest.New(t, 80, 24, termtest.WithEngine(app), termtest.WithBackend(b))
-	root := ui.CreateRoot(app)
+	root := ui.CreateRoot(app.Document().Body())
 
 	initial := kitex.FC("Initial", func(_ kitex.NoProps) kitex.Node {
 		return kitex.Text("initial tree")
@@ -71,7 +72,10 @@ func TestCreateRootLifecycle(t *testing.T) {
 func TestCreateRootContainerStyle(t *testing.T) {
 	env := termtest.New(t, 80, 24)
 	s := style.S().Width(style.Cells(32)).Height(style.Cells(6))
-	root := ui.CreateRoot(env.Engine, ui.WithContainerStyle(s))
+	container := element.Box().Style(s)
+	env.Document().Body().AppendChild(container)
+	root := ui.CreateRoot(container)
+	defer root.Unmount()
 	env.Flush()
 
 	rect, ok := root.Container().(dom.Element).GetBoundingClientRect()

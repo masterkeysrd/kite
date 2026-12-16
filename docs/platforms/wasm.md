@@ -47,7 +47,7 @@ func main() {
 }
 ```
 
-`WithSize` sets the cell grid; `WithFont`, `WithLineHeight`, and `WithPadding` control its presentation. The canvas renderer batches contiguous dirty background and text runs per row to minimize WASM↔JS calls, and reads `window.matchMedia("(prefers-color-scheme: dark)")` to drive `style.Q().Dark()` / `style.Q().Light()` media queries. To mount Kitex instead of retained elements, use `ui.CreateRoot(app).Render(view)` before `Run`.
+`WithSize` sets the cell grid; `WithFont`, `WithLineHeight`, and `WithPadding` control its presentation. The canvas renderer batches contiguous dirty background and text runs per row to minimize WASM↔JS calls, and reads `window.matchMedia("(prefers-color-scheme: dark)")` to drive `style.Q().Dark()` / `style.Q().Light()` media queries. To mount Kitex instead of retained elements, use `ui.CreateRoot(app.Document().Body()).Render(view)` before `Run`.
 
 ## Build and load the matching runtime
 

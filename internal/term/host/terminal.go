@@ -24,6 +24,9 @@ type TerminalProxy struct {
 var _ terminal.Terminal = (*TerminalProxy)(nil)
 var _ animation.FrameScheduler = (*TerminalProxy)(nil)
 
+// OnStop registers a cleanup with the engine that owns the document.
+func (tp *TerminalProxy) OnStop(fn func()) { tp.e.OnStop(fn) }
+
 // ErrExecUnsupported is returned by ExecProcess when the active backend does
 // not implement backend.Suspender.
 var ErrExecUnsupported = errors.New("terminal backend does not support process suspension")

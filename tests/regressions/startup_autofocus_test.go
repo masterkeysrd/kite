@@ -1,3 +1,4 @@
+// Regression tests for focus — covers startup and stack navigation.
 package regressions
 
 import (
@@ -160,7 +161,7 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 		},
 	})
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(app)

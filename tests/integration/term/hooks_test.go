@@ -22,7 +22,7 @@ func TestUseKeyLifecycle(t *testing.T) {
 
 	doc := dom.NewDocument()
 	container := doc.CreateElement("container", nil)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	type props struct {
@@ -75,7 +75,7 @@ func TestUseKeyFocusedInput(t *testing.T) {
 		ui.UseKey("ctrl+s", func() { save++ })
 		return ui.Input(ui.InputProps{ID: "editor"})
 	})
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	root.Render(app())
 	defer root.Unmount()
 
@@ -114,7 +114,7 @@ func TestUseFocus(t *testing.T) {
 	})
 
 	container := doc.CreateElement("container", nil)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(FocusApp())
@@ -186,7 +186,7 @@ func TestUseKeyboard(t *testing.T) {
 	// TestUseKeyboard_HandlerCalled
 	// We need to simulate the macro/micro loop to flush the UseEffect
 	container := doc.CreateElement("container", nil)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(KeyboardApp())
@@ -226,7 +226,7 @@ func TestUseColorScheme(t *testing.T) {
 		seen = append(seen, ui.UseColorScheme())
 		return nil
 	})
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -251,7 +251,7 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 	env := termtest.New(t, 80, 24)
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	var (
@@ -309,7 +309,7 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 	env := termtest.New(t, 80, 24)
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	var (
@@ -363,7 +363,7 @@ func TestUseDocument_NilInitialRenderNested(t *testing.T) {
 
 	doc := dom.NewDocument()
 	container := doc.Body()
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	ctx := kitex.CreateContext("default")

@@ -13,10 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
-	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/ui"
-
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 func Root(s *stage.Stage) kitex.Node { return renderUI(s) }
@@ -31,17 +28,8 @@ func Run(s *stage.Stage) {
 
 	eng := term.New(b)
 
-	// Create root container element
-	root := element.NewBox(eng.Document())
-	root.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
-	eng.Mount(root)
-
 	kitex.EnableDevMode = true
-
-	// Mount VDOM into host container
-	mounted := ui.CreateRootIn(root)
-	eng.OnStop(mounted.Unmount)
-	mounted.Render(Root(s))
+	ui.CreateRoot(eng.Document().Body()).Render(Root(s))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -21,7 +21,7 @@ func ExampleButton_component() {
 
 	env := termtest.New(nil, 8, 3)
 	defer env.Close()
-	root := ui.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Document().Body())
 	root.Render(switcher())
 	env.Flush()
 
@@ -39,7 +39,7 @@ func ExampleBox_container() {
 
 	env := termtest.New(nil, 20, 3)
 	defer env.Close()
-	root := ui.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Document().Body())
 	root.Render(panel(kitex.Text("Release notes")))
 	env.Flush()
 
@@ -61,7 +61,7 @@ func ExampleButton_state() {
 
 	env := termtest.New(nil, 12, 3)
 	defer env.Close()
-	root := ui.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Document().Body())
 	root.Render(counter())
 	env.Flush()
 	fmt.Print(env.DumpText())

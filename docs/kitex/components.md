@@ -210,7 +210,7 @@ func run(ctx context.Context) error {
 	}
 
 	eng := term.New(b)
-	root := ui.CreateRoot(eng)
+	root := ui.CreateRoot(eng.Document().Body())
 	root.Render(CardDemo())
 
 	return eng.Run(ctx)
@@ -235,9 +235,10 @@ func run(ctx context.Context, b backend.Backend) error {
 
 </kite-platforms>
 
-- `ui.CreateRoot(eng)` mounts a full-viewport container and cleans up on engine stop.
-  `ui.CreateRoot(w.Body())` uses the window body and cleans up on window destruction.
-- For an existing pane, keep `ui.CreateRootIn(container)` or `ui.CreateRoot(container)`
+- `ui.CreateRoot(container)` renders into the element without replacing it. A nil container
+  yields an inert root. The terminal engine unmounts its body root on stop. A GFX window
+  unmounts its body root on destruction.
+- For an application-owned pane, keep the root returned by `ui.CreateRoot(container)`
   and unmount it when the pane closes. Custom hosts use `kitex.CreateRoot(host, container)`.
 - `root.Render(next)` schedules the latest node on the host loop. Passing `nil` clears the
   rendered tree while keeping the root reusable.

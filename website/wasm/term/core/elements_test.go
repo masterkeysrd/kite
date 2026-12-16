@@ -105,7 +105,7 @@ func mountVariant(t *testing.T, spec demo.Spec, reactive func() kitex.Node, impe
 	t.Helper()
 	env := termtest.New(t, spec.Cols, spec.Rows)
 	if reactive != nil {
-		root := ui.CreateRoot(env.Engine)
+		root := ui.CreateRoot(env.Document().Body())
 		root.Render(reactive())
 	} else {
 		env.Mount(imperative())

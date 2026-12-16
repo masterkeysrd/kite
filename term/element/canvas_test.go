@@ -236,7 +236,7 @@ func TestCanvasClippingAndBorders(t *testing.T) {
 func TestCanvasKitex(t *testing.T) {
 	env := termtest.New(t, 10, 3)
 	defer env.Close()
-	root := ui.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Document().Body())
 	defer root.Unmount()
 	chart := kitex.FC("Chart", func(kitex.NoProps) kitex.Node {
 		ref := kitex.UseRef[*el.CanvasElement](nil)

@@ -1,3 +1,4 @@
+// Regression tests for cursor placement — covers clicks in fields and overlays.
 package regressions
 
 import (
@@ -18,7 +19,7 @@ func TestInput_ClickToSetCursor(t *testing.T) {
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "hello world")
-	eng.Document().AppendChild(inp)
+	eng.Document().Body().AppendChild(inp)
 
 	// Layout and Paint
 	eng.Frame()
@@ -54,7 +55,7 @@ func TestTextArea_ClickToSetCursor(t *testing.T) {
 	defer eng.Stop()
 
 	txa := element.NewTextArea(eng.Document(), "line1\nline2")
-	eng.Document().AppendChild(txa)
+	eng.Document().Body().AppendChild(txa)
 
 	// Layout and Paint
 	eng.Frame()
@@ -100,7 +101,7 @@ func TestOverlay_ClickToSetCursor(t *testing.T) {
 	bgInp.Style(style.S().
 		Width(style.Cells(20)).
 		Height(style.Cells(1)))
-	eng.Document().AppendChild(bgInp)
+	eng.Document().Body().AppendChild(bgInp)
 
 	// 2. Create an overlay input and wrap it in Overlay
 	overlayInp := element.NewInput(eng.Document(), "overlay text")
@@ -112,7 +113,7 @@ func TestOverlay_ClickToSetCursor(t *testing.T) {
 		WithPlacement(geom.PlacementBottom).
 		WithZIndex(100)
 
-	eng.Document().AppendChild(overlay)
+	eng.Document().Body().AppendChild(overlay)
 
 	// Layout and Paint
 	eng.Frame()

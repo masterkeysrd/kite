@@ -283,7 +283,7 @@ func TestEngine_EventCoalescing_MouseMove(t *testing.T) {
 	div.AddEventListener(event.EventMouseMove, func(ev event.Event) {
 		count++
 	})
-	e.Document().AppendChild(div)
+	e.Document().Body().AppendChild(div)
 
 	// We need to trigger layout so hit testing works.
 	e.Frame()
@@ -318,7 +318,7 @@ func TestEngine_EventCoalescing_WheelEvents(t *testing.T) {
 		lastDeltaY = int(we.DeltaY)
 		count++
 	})
-	e.Document().AppendChild(div)
+	e.Document().Body().AppendChild(div)
 
 	// Layout.
 	e.Frame()

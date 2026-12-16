@@ -21,7 +21,7 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	e1 := term.New(b1, term.WithOptions(term.Options{NumWorkers: 2}))
 	c1 := element.NewBox(e1.Document())
 	e1.Mount(c1)
-	mountedc1 := ui.CreateRootIn(c1)
+	mountedc1 := ui.CreateRoot(c1)
 	defer mountedc1.Unmount()
 	mountedc1.Render(probe(&first))
 	e1.Frame()
@@ -35,7 +35,7 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	defer e2.Stop()
 	c2 := element.NewBox(e2.Document())
 	e2.Mount(c2)
-	mountedc2 := ui.CreateRootIn(c2)
+	mountedc2 := ui.CreateRoot(c2)
 	defer mountedc2.Unmount()
 	mountedc2.Render(probe(&second))
 	e2.Frame()
@@ -74,20 +74,20 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	}
 }
 
-func TestCreateRootIn_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
+func TestCreateRoot_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
 
 	b := mock.New(80, 24)
 	e := term.New(b, term.WithOptions(term.Options{NumWorkers: 2}))
 	host := element.Box()
 	e.Mount(element.Box(host))
 
-	root := ui.CreateRootIn(host)
+	root := ui.CreateRoot(host)
 	var embedded scheduler.Scheduler
 	root.Render(probe(&embedded))
 	e.Frame()
 
 	if embedded != e.Scheduler() {
-		t.Fatal("expected CreateRootIn.Render to bind internalScheduler to engine scheduler")
+		t.Fatal("expected CreateRoot.Render to bind internalScheduler to engine scheduler")
 	}
 
 	// Unmount while the engine is still running, then stop the engine later.

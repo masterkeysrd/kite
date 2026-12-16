@@ -227,8 +227,7 @@ func main() {
 	}
 
 	kx.EnableDevMode = true
-	root := ui.CreateRoot(eng)
-	defer root.Unmount()
+	root := ui.CreateRoot(eng.Document().Body())
 	root.Render(demoutil.KitexWithExitBar(observe.Provider(track, App()),
 		demoutil.H("Ctrl+Shift+C", "pick"),
 		demoutil.H("q / Ctrl+C", "quit"),

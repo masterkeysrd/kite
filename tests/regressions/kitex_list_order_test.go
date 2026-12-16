@@ -1,3 +1,4 @@
+// Regression tests for Kitex lists — covers reversal and insertion order.
 package regressions
 
 import (
@@ -69,7 +70,7 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(App())
@@ -151,7 +152,7 @@ func TestKitexInsertAtStartWithReverse(t *testing.T) {
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(App())

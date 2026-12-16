@@ -34,6 +34,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/term/terminal"
 	"github.com/masterkeysrd/kite/internal/trace"
 	"github.com/masterkeysrd/kite/term/backend"
+	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -229,7 +230,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		shutdownTimeout = 5 * time.Second
 	}
 
-	doc := internaldom.NewDocument()
+	doc := internaldom.NewDocumentWithBody(element.NewBody())
 	e := &Terminal{
 		inline:          opts.Inline,
 		renderView:      render.NewRenderView(),
@@ -372,15 +373,10 @@ func (e *Terminal) AddEventListener(target any, typ event.EventType, fn event.Li
 	return et.AddEventListener(typ, fn, opts...)
 }
 
-// Mount appends root as the body of the document.
+// Mount replaces the document body with an imperative tree and resets the
+// focus scope. Appending to the existing body does neither.
 func (e *Terminal) Mount(root dom.Element) {
 	internaldom.SetBody(e.document, root)
-
-	// Auto-focus the first focusable element in the new tree, if any, so the
-	// user can start interacting with the UI right away. This mirrors browser behaviour:
-	// when a new page loads, the first tab stop is focused so the user can start typing or
-	// tabbing immediately without needing to click first. If no candidate exists, focus
-	// remains nil.
 	e.focusManager.ResetScope()
 }
 

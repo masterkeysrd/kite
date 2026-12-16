@@ -139,7 +139,7 @@ func TestStageApp_LayoutWidth(t *testing.T) {
 	root.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	eng.Mount(root)
 
-	mounted := ui.CreateRootIn(root)
+	mounted := ui.CreateRoot(root)
 	mounted.Render(renderUI(stg))
 	defer mounted.Unmount()
 	eng.Frame()
@@ -200,7 +200,7 @@ func TestStageApp_NestedSections(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	mounted := ui.CreateRootIn(container)
+	mounted := ui.CreateRoot(container)
 	mounted.Render(renderUI(stg))
 	defer mounted.Unmount()
 
@@ -350,7 +350,7 @@ func TestStageApp_ReflectionAndRegistry(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	mounted := ui.CreateRootIn(container)
+	mounted := ui.CreateRoot(container)
 	mounted.Render(renderUI(stg))
 	defer mounted.Unmount()
 

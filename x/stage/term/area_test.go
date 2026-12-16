@@ -167,7 +167,7 @@ func TestStageApp_ReconcilesKnobs(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	mounted := ui.CreateRootIn(container)
+	mounted := ui.CreateRoot(container)
 	mounted.Render(renderUI(stg))
 	defer mounted.Unmount()
 

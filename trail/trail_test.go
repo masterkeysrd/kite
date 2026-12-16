@@ -364,7 +364,7 @@ func TestTrail_Spacer_And_Newline(t *testing.T) {
 	doc := dom.NewDocument()
 
 	container := element.NewBox(doc)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 	root.Render(trail.Newline())
 	nodes1 := slices.Collect(container.ChildNodes())
@@ -982,7 +982,7 @@ func TestTrail_Transform(t *testing.T) {
 
 	doc := dom.NewDocument()
 	container := element.NewBox(doc)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 	root.Render(node)
 	nodes := slices.Collect(container.ChildNodes())

@@ -1,3 +1,4 @@
+// Regression tests for selection — covers terminal highlights and hit testing.
 package regressions
 
 import (
@@ -32,7 +33,7 @@ func TestTextSelectionPaint(t *testing.T) {
 	div.AppendChild(t1)
 	div.AppendChild(t2)
 	div.AppendChild(t3)
-	doc.AppendChild(div)
+	doc.Body().AppendChild(div)
 
 	// 2. Set selection on the middle text node.
 	sel := doc.Selection()
@@ -65,7 +66,7 @@ func TestTextSelectionCustomColors(t *testing.T) {
 
 	t1 := element.Text("Selected")
 	div.AppendChild(t1)
-	doc.AppendChild(div)
+	doc.Body().AppendChild(div)
 
 	sel := doc.Selection()
 	rng := doc.CreateRange()
@@ -93,7 +94,7 @@ func TestPartialTextSelectionPaint(t *testing.T) {
 
 	doc := env.Document()
 	t1 := element.Text("0123456789")
-	doc.AppendChild(t1)
+	doc.Body().AppendChild(t1)
 
 	// Select "234" (indices 2, 3, 4)
 	sel := doc.Selection()
@@ -127,7 +128,7 @@ func TestMultilineTextSelectionPaint(t *testing.T) {
 	box := element.Box(
 		element.Text("Line One. Line Two."),
 	).Style(style.S().Width(style.Cells(10)))
-	doc.AppendChild(box)
+	doc.Body().AppendChild(box)
 
 	// "Line One. " is 10 chars, should be first line.
 	// "Line Two." is 9 chars, should be second line.
@@ -167,7 +168,7 @@ func TestListItemTextSelectionPaint(t *testing.T) {
 	li := element.LI(
 		element.Text("Item One"),
 	)
-	doc.AppendChild(element.UL(li))
+	doc.Body().AppendChild(element.UL(li))
 
 	// Marker "• " is at X=2, 3. Text "Item One" starts at 4,0
 	// Select "tem" (indices 1, 2, 3 of "Item One") -> X=5, 6, 7
@@ -214,7 +215,7 @@ func TestListItemClickSelection(t *testing.T) {
 	li := element.LI(
 		element.Text("Item One"),
 	)
-	doc.AppendChild(element.UL(li))
+	doc.Body().AppendChild(element.UL(li))
 
 	env.Flush()
 
@@ -244,8 +245,8 @@ func TestListSelectInto(t *testing.T) {
 	doc := env.Document()
 	t1 := element.Text("Before")
 	li := element.LI(element.Text("Inside"))
-	doc.AppendChild(t1)
-	doc.AppendChild(element.UL(li))
+	doc.Body().AppendChild(t1)
+	doc.Body().AppendChild(element.UL(li))
 
 	env.Flush()
 
@@ -273,7 +274,7 @@ func TestListItemOmitAdornments(t *testing.T) {
 	doc := env.Document()
 	li1 := element.LI(element.Text("Item One"))
 	li2 := element.LI(element.Text("Item Two"))
-	doc.AppendChild(element.UL(li1, li2))
+	doc.Body().AppendChild(element.UL(li1, li2))
 
 	env.Flush()
 
@@ -303,7 +304,7 @@ func TestSelectLastCharOfLine(t *testing.T) {
 	doc := env.Document()
 	// Use a block container to satisfy findBlockAncestor
 	box := element.Box(element.Text("ABCDE"))
-	doc.AppendChild(box)
+	doc.Body().AppendChild(box)
 
 	env.Flush()
 
@@ -327,7 +328,7 @@ func TestSelectLastCharOfWrappedLine(t *testing.T) {
 	doc := env.Document()
 	// Force wrap after 3 cells
 	box := element.Box(element.Text("ABCDE")).Style(style.S().Width(style.Cells(3)).OverflowWrap(style.OverflowWrapBreakWord))
-	doc.AppendChild(box)
+	doc.Body().AppendChild(box)
 
 	env.Flush()
 
@@ -356,7 +357,7 @@ func TestListItemDragDownSelection(t *testing.T) {
 	doc := env.Document()
 	li1 := element.LI(element.Text("Item One"))
 	li2 := element.LI(element.Text("Item Two"))
-	doc.AppendChild(element.UL(li1, li2))
+	doc.Body().AppendChild(element.UL(li1, li2))
 
 	env.Flush()
 
@@ -386,7 +387,7 @@ func TestListItemReverseSelection(t *testing.T) {
 
 	doc := env.Document()
 	li := element.LI(element.Text("Reverse"))
-	doc.AppendChild(element.UL(li))
+	doc.Body().AppendChild(element.UL(li))
 
 	env.Flush()
 
@@ -414,7 +415,7 @@ func TestSelectionOverPaddingArea(t *testing.T) {
 		element.Box("Header"),
 		element.Box("Target Text"),
 	).Style(style.S().Padding(2, 2))
-	doc.AppendChild(outer)
+	doc.Body().AppendChild(outer)
 
 	env.Flush()
 
@@ -467,7 +468,7 @@ func TestOverlaySelectionPaint(t *testing.T) {
 		Width(style.Cells(20)).
 		Height(style.Cells(1)).
 		Background(color.RGBA{R: 0, G: 0, B: 0, A: 255}))
-	doc.AppendChild(bgBox)
+	doc.Body().AppendChild(bgBox)
 
 	// 2. Overlay containing text node wrapped in a Box
 	textNode := element.Text("overlay text")
@@ -478,7 +479,7 @@ func TestOverlaySelectionPaint(t *testing.T) {
 	overlay := element.Overlay(bgBox, overlayBox).
 		WithPlacement(geom.PlacementBottom).
 		WithZIndex(100)
-	doc.AppendChild(overlay)
+	doc.Body().AppendChild(overlay)
 
 	env.Flush()
 

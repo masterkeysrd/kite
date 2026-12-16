@@ -2,7 +2,17 @@ package element
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/term/style"
 )
+
+var bodyStyle = style.S().Width(style.Pct(100)).Height(style.Pct(100))
+
+// NewBody creates a detached terminal body with overridable viewport dimensions.
+func NewBody() *BoxElement {
+	b := &BoxElement{}
+	b.initBase(orphanDocument.CreateElement("body", b), b, &bodyStyle)
+	return b
+}
 
 // BoxElement represents a generic container element (like a HTML <div>).
 type BoxElement struct {

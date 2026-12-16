@@ -2,54 +2,27 @@ package ui
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
-type rootConfig struct {
-	containerStyle style.Style
-}
-
-// RootOption configures the container mounted by CreateRoot.
-type RootOption func(*rootConfig)
-
-// WithContainerStyle replaces the container's default full-viewport style.
-func WithContainerStyle(s style.Style) RootOption {
-	return func(cfg *rootConfig) {
-		cfg.containerStyle = s
-	}
-}
-
-// CreateRoot mounts a full-viewport container and unmounts its tree when eng stops.
-func CreateRoot(eng *term.Engine, opts ...RootOption) *kitex.Root {
-	if eng == nil {
-		panic("ui.CreateRoot: nil engine")
-	}
-
-	cfg := rootConfig{containerStyle: style.S().Width(style.Pct(100)).Height(style.Pct(100))}
-	for _, opt := range opts {
-		if opt != nil {
-			opt(&cfg)
+// CreateRoot renders into container without replacing it. The engine owns a
+// root on its body until Stop. Callers unmount roots on their own elements.
+// A nil container yields an inert root.
+func CreateRoot(container dom.Element) *kitex.Root {
+	cfg := vdom.Config{Text: textFactory{}}
+	root := kitex.CreateRoot(vdom.NewHost(container, cfg), container)
+	if container != nil {
+		doc := container.OwnerDocument()
+		if doc != nil && doc.Body() == container {
+			if proxy, ok := dom.HostAs[*host.TerminalProxy](doc); ok {
+				proxy.OnStop(root.Unmount)
+			}
 		}
 	}
-
-	container := element.Box().Style(cfg.containerStyle)
-	eng.Mount(container)
-
-	root := CreateRootIn(container)
-	eng.OnStop(root.Unmount)
-
 	return root
-}
-
-// CreateRootIn wraps an existing container without mounting or detaching it.
-// The caller owns its lifetime. A nil container yields an inert root.
-func CreateRootIn(container dom.Element) *kitex.Root {
-	cfg := vdom.Config{Text: textFactory{}}
-	return kitex.CreateRoot(vdom.NewHost(container, cfg), container)
 }
 
 // textFactory preserves the concrete node exposed to terminal DOM traversals.

@@ -89,7 +89,7 @@ func TestKitexMovedSegmentRootTypeChangeDoesNotResurrectDOM(t *testing.T) {
 
 	container := element.Box()
 	env.Mount(container)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(StatusBar())

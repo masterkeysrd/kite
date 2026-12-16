@@ -262,7 +262,7 @@ func main() {
 		log.Fatal(err)
 	}
 	app := term.New(b)
-	ui.CreateRoot(app).Render(Counter())
+	ui.CreateRoot(app.Document().Body()).Render(Counter())
 	if err := app.Run(context.Background()); err != nil && !errors.Is(err, context.Canceled) {
 		log.Print(err)
 	}

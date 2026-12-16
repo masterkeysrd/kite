@@ -24,7 +24,7 @@ func TestReconciler_ClearAllSubscriptionsRecursive(t *testing.T) {
 		),
 	)
 
-	mounted := ui.CreateRootIn(container)
+	mounted := ui.CreateRoot(container)
 	defer mounted.Unmount()
 	mounted.Render(root)
 

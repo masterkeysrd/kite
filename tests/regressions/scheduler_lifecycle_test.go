@@ -108,7 +108,7 @@ func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *te
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(App())

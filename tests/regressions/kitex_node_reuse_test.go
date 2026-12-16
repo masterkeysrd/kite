@@ -23,7 +23,7 @@ func TestKitexNodeReuseTerm(t *testing.T) {
 			defer env.Close()
 			container := element.Box()
 			env.Mount(container)
-			root := ui.CreateRootIn(container)
+			root := ui.CreateRoot(container)
 			root.Render(ui.Box(ui.BoxProps{}, tc.node, tc.node))
 			env.Flush()
 			termtest.Expect(t, container).ToHaveTextContent("xx")

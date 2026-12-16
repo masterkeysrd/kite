@@ -46,7 +46,7 @@ func TestUseViewportSize(t *testing.T) {
 	})
 
 	// 1. Initial render
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -123,7 +123,7 @@ func TestUseTerminal(t *testing.T) {
 		return ui.Box(ui.BoxProps{})
 	})
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -210,7 +210,7 @@ func TestUseTitleAndUseBell(t *testing.T) {
 	})
 
 	// 1. Initial render
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -273,7 +273,7 @@ func TestUseWindowFocus(t *testing.T) {
 	})
 
 	// 1. Initial render
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -314,7 +314,7 @@ func TestUseProgramResume(t *testing.T) {
 	doc.SetHost(mockTerm)
 
 	container := doc.Body()
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	var setResume1 func(*term.ProgramResume)

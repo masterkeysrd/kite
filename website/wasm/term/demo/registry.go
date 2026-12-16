@@ -106,5 +106,5 @@ func Mount(spec Spec, eng *term.Engine) {
 		eng.Mount(spec.Element())
 		return
 	}
-	ui.CreateRoot(eng).Render(spec.Node())
+	ui.CreateRoot(eng.Document().Body()).Render(spec.Node())
 }

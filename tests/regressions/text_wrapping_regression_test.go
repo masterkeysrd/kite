@@ -1,3 +1,4 @@
+// Regression tests for text wrapping — covers scrollable flex containers.
 package regressions
 
 import (
@@ -61,9 +62,9 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 	})
 
 	container := e.Document().CreateElement("div", nil)
-	e.Document().AppendChild(container)
+	e.Document().Body().AppendChild(container)
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
 	root.Render(App())

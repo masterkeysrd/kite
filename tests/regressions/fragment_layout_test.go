@@ -1,3 +1,4 @@
+// Regression tests for fragment layout — covers sibling offsets after resizing.
 package regressions
 
 import (
@@ -46,9 +47,9 @@ func TestFragmentLayout_OverflowAuto(t *testing.T) {
 	})
 
 	container := e.Document().CreateElement("div", nil)
-	e.Document().AppendChild(container)
+	e.Document().Body().AppendChild(container)
 
-	root := ui.CreateRootIn(container)
+	root := ui.CreateRoot(container)
 	defer root.Unmount()
 	root.Render(App())
 	e.RenderFrame()

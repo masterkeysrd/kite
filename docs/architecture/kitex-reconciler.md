@@ -23,10 +23,10 @@ Keep the handle returned by `kitex.CreateRoot(host, container)`. Call `root.Rend
 both mount and updates. `Render(nil)` clears the output; `Unmount()` closes the root permanently
 without removing its container. DevTools enumerates mounted roots for inspection, not for mounting.
 
-In `term/ui`, `ui.CreateRoot(eng)` owns a full-viewport container and `ui.CreateRootIn(el)`
-renders into an existing element. In `gfx/ui`, `ui.CreateRoot(el)` takes an existing element. The terminal engine cleans up its viewport
-root on stop and a GFX window cleans up its body root on destruction. Callers unmount roots on
-application-owned elements. See [Root ownership](../kitex/components.md#root-ownership).
+In `term/ui` and `gfx/ui`, `ui.CreateRoot(el)` renders into an existing element.
+The terminal engine unmounts its body root on stop and a GFX window unmounts its body root
+on destruction. Callers unmount roots on application-owned elements.
+See [Root ownership](../kitex/components.md#root-ownership).
 
 `Host` declares scheduling, node creation, traversal, placement, text updates and removal.
 `SameNode` compares identities, `ReleaseNode` releases a detached subtree, `IsClosed` guards
