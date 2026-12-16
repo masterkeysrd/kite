@@ -9,6 +9,14 @@ type HostNode = any
 type Host interface {
 	// Scheduler returns the root's loop scheduler to any goroutine, or nil for inline hosts.
 	Scheduler() scheduler.Scheduler
+	// SameNode compares host identities, including nil, on the host loop.
+	SameNode(a, b HostNode) bool
+	// ReleaseNode releases a detached subtree on the host loop.
+	ReleaseNode(node HostNode)
+	// IsClosed reports on the host loop whether rendering must stop.
+	IsClosed() bool
+	// NodeID returns the public ID or an empty string on the inspection thread.
+	NodeID(node HostNode) string
 	// NewText creates a text node on the host loop.
 	NewText(string) HostNode
 	// SetText replaces a text node's contents on the host loop.
@@ -35,25 +43,20 @@ type hostParent struct {
 func (p hostParent) contains(n HostNode) bool {
 	return n != nil && p.node != nil && p.same(p.root.host.ParentOf(n), p.node)
 }
+
 func (p hostParent) same(a, b HostNode) bool {
-	if h, ok := p.root.host.(interface{ SameNode(HostNode, HostNode) bool }); ok {
-		return h.SameNode(a, b)
-	}
-	return a == b
+	return p.root.host.SameNode(a, b)
 }
+
 func (p hostParent) remove(n HostNode) {
 	if !p.contains(n) {
 		return
 	}
 	p.root.host.RemoveChild(p.node, n)
-	if h, ok := p.root.host.(interface{ ReleaseNode(HostNode) }); ok {
-		h.ReleaseNode(n)
-	}
+	p.root.host.ReleaseNode(n)
 }
-func (p hostParent) closed() bool {
-	h, ok := p.root.host.(interface{ IsClosed() bool })
-	return ok && h.IsClosed()
-}
+
+func (p hostParent) closed() bool { return p.root.host.IsClosed() }
 
 // NewHostElement defines an element constructor with a props-independent factory.
 func NewHostElement[P any](

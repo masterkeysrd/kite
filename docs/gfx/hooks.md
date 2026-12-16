@@ -6,6 +6,11 @@ platforms: [GFX]
 
 The `gfx` package exposes GFX-specific hooks for Kitex components covering viewport size, color scheme, document access, window/panel visibility, menu bars, and bound system trays. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
 
+Effect setups run children before parents, in sibling order. Removed components clean up
+synchronously, parent first, before any setup. Layout updates run all cleanups and then all
+setups in the commit task. Passive updates run all cleanups and then setups in one macrotask;
+the root drains pending passive work before another render.
+
 ## Window and app actions
 
 `gfx.UseWindow()` returns `WindowControls` for the component's window, or nil in a panel.

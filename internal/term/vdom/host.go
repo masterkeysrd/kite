@@ -10,7 +10,9 @@ import (
 	"github.com/masterkeysrd/kite/term/element"
 )
 
-func NewHost(container dom.Element) kitex.Host { return domHost{container: container} }
+func NewHost(container dom.Element) kitex.Host {
+	return domHost{container: container}
+}
 
 type domHost struct {
 	container dom.Element
@@ -22,18 +24,26 @@ func (h domHost) Document() dom.Document {
 
 var _ kitex.Host = domHost{}
 
-func (domHost) AppendChild(p, n kitex.HostNode) { p.(dom.Node).AppendChild(n.(dom.Node)) }
+func (domHost) AppendChild(p, n kitex.HostNode) {
+	p.(dom.Node).AppendChild(n.(dom.Node))
+}
 
 func (domHost) InsertBefore(p, n, before kitex.HostNode) {
 	anchor, _ := before.(dom.Node)
 	p.(dom.Node).InsertBefore(n.(dom.Node), anchor)
 }
 
-func (domHost) RemoveChild(p, n kitex.HostNode) { p.(dom.Node).RemoveChild(n.(dom.Node)) }
+func (domHost) RemoveChild(p, n kitex.HostNode) {
+	p.(dom.Node).RemoveChild(n.(dom.Node))
+}
 
-func (domHost) ParentOf(n kitex.HostNode) kitex.HostNode { return n.(dom.Node).Parent() }
+func (domHost) ParentOf(n kitex.HostNode) kitex.HostNode {
+	return n.(dom.Node).Parent()
+}
 
-func (domHost) NextSiblingOf(n kitex.HostNode) kitex.HostNode { return n.(dom.Node).NextSibling() }
+func (domHost) NextSiblingOf(n kitex.HostNode) kitex.HostNode {
+	return n.(dom.Node).NextSibling()
+}
 
 func (h domHost) Scheduler() scheduler.Scheduler {
 	if host := terminal.FromDocument(h.Document()); host != nil {
@@ -70,19 +80,29 @@ func (domHost) SameNode(a, b kitex.HostNode) bool {
 	y, _ := b.(dom.Node)
 	return unwrapNode(x) == unwrapNode(y)
 }
-func (domHost) ReleaseNode(n kitex.HostNode)      { ClearAllSubscriptions(n.(dom.Node)) }
-func (h domHost) NewText(s string) kitex.HostNode { return element.NewText(h.Document(), s) }
+
+// ReleaseNode drops subscriptions owned by a detached subtree.
+func (domHost) ReleaseNode(n kitex.HostNode) {
+	ClearAllSubscriptions(n.(dom.Node))
+}
+
+// NewText creates a detached text node for this document.
+func (h domHost) NewText(s string) kitex.HostNode {
+	return element.NewText(h.Document(), s)
+}
+
+// IsClosed reports whether the terminal rejects further work.
 func (h domHost) IsClosed() bool {
 	term := terminal.FromDocument(h.Document())
 	return term != nil && term.IsClosed()
 }
-func (h domHost) PrepareRoot(onClose func()) {
-	if term := terminal.FromDocument(h.Document()); term != nil {
 
-		if onClose != nil {
-			term.OnClose(onClose)
-		}
+// NodeID returns the public element ID, or an empty string for text.
+func (domHost) NodeID(n kitex.HostNode) string {
+	if el, ok := n.(dom.Element); ok {
+		return el.ID()
 	}
+	return ""
 }
 
 func (domHost) PushFocusScope(node kitex.HostNode) func() {
@@ -115,4 +135,6 @@ func (domHost) PushFocusScope(node kitex.HostNode) func() {
 	}
 }
 
-func (domHost) SetText(n kitex.HostNode, s string) { n.(*element.TextElement).SetData(s) }
+func (domHost) SetText(n kitex.HostNode, s string) {
+	n.(*element.TextElement).SetData(s)
+}

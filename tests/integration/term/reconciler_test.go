@@ -27,7 +27,10 @@ func TestReconciler_ComponentStyleUpdate(t *testing.T) {
 		return term.Span(term.SpanProps{ID: "target", Style: getStyle()})
 	})
 
-	term.Render(StyleComp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(StyleComp())
 
 	spanReal := container.FirstChild().(element.Element)
 	if spanReal.ID() != "target" {
@@ -62,7 +65,10 @@ func TestReconciler_ComponentEventListenerUpdate(t *testing.T) {
 		})
 	})
 
-	term.Render(ClickComp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(ClickComp())
 
 	btnReal := container.FirstChild().(*element.ButtonElement)
 
@@ -107,7 +113,10 @@ func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
 		)
 	})
 
-	term.Render(ClickComp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(ClickComp())
 
 	btnReal := container.FirstChild().(*element.ButtonElement)
 
@@ -145,7 +154,10 @@ func TestReconciler_ComponentStaleClosureValue(t *testing.T) {
 		})
 	})
 
-	term.Render(ClickComp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(ClickComp())
 
 	btnReal := container.FirstChild().(*element.ButtonElement)
 
@@ -198,15 +210,18 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 		return term.Box(term.BoxProps{}, kitex.Text("running"))
 	})
 
-	term.Render(comp(), container)
+	root := term.CreateRootIn(container)
+	eng.OnStop(root.Unmount)
+	root.Render(comp())
+	eng.Frame()
 
 	if container.FirstChild() == nil {
 		t.Fatal("expected component to be mounted")
 	}
 
-	// Verify it is registered in activeRoots
+	// Verify it is registered in the DevTools snapshot
 	if !hasComponent("LifecycleComp") {
-		t.Fatal("expected container to be in activeRoots")
+		t.Fatal("expected container to be in the DevTools snapshot")
 	}
 
 	// Stop engine -> must trigger auto-unmount of Kitex tree
@@ -216,7 +231,7 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 		t.Errorf("expected effect cleanup to run on engine stop")
 	}
 	if hasComponent("LifecycleComp") {
-		t.Errorf("expected container to be removed from activeRoots on engine stop")
+		t.Errorf("expected container to be removed from the DevTools snapshot on engine stop")
 	}
 	if container.FirstChild() != nil {
 		t.Errorf("expected DOM nodes to be unmounted from container on engine stop")
@@ -242,7 +257,10 @@ func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 		return term.Box(term.BoxProps{}, kitex.Text("async"))
 	})
 
-	term.Render(comp(), container)
+	root := term.CreateRootIn(container)
+	eng.OnStop(root.Unmount)
+	root.Render(comp())
+	eng.Frame()
 	eng.Frame() // Flushes macrotasks, running effect setup
 
 	eng.Stop()
@@ -256,12 +274,14 @@ func TestUnmount_Helper(t *testing.T) {
 	doc := dom.NewDocument()
 	container := element.NewBox(doc)
 
-	term.Render(term.Box(term.BoxProps{}, kitex.Text("content")), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+	root.Render(term.Box(term.BoxProps{}, kitex.Text("content")))
 	if container.FirstChild() == nil {
 		t.Fatal("expected mounted child")
 	}
 
-	term.Unmount(container)
+	root.Unmount()
 	if container.FirstChild() != nil {
 		t.Errorf("expected container to be empty after Unmount")
 	}
@@ -272,24 +292,25 @@ func TestReconciler_CustomElementSetStyleAndSetHidden(t *testing.T) {
 	container := element.NewBox(doc)
 	container.SetID("container")
 	doc.AppendChild(container)
-	defer term.Unmount(container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
 
-	term.Render(term.Box(term.BoxProps{
+	root.Render(term.Box(term.BoxProps{
 		ID:     "b",
 		Style:  style.S().Padding(2),
 		Hidden: true,
-	}), container)
+	}))
 
 	el := doc.GetElementByID("b").(element.Element)
 	if !el.IsHidden() || el.RawStyle().PaddingOpt().Value() != style.Edges(2) {
 		t.Fatalf("unexpected initial style/hidden: hidden=%v padding=%v", el.IsHidden(), el.RawStyle().PaddingOpt())
 	}
 
-	term.Render(term.Box(term.BoxProps{
+	root.Render(term.Box(term.BoxProps{
 		ID:     "b",
 		Style:  style.S().Padding(4),
 		Hidden: false,
-	}), container)
+	}))
 
 	if el.IsHidden() || el.RawStyle().PaddingOpt().Value() != style.Edges(4) {
 		t.Fatalf("unexpected updated style/hidden: hidden=%v padding=%v", el.IsHidden(), el.RawStyle().PaddingOpt())

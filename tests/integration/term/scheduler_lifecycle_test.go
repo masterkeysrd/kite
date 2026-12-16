@@ -20,7 +20,9 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	e1 := term.New(b1, term.WithOptions(term.Options{NumWorkers: 2}))
 	c1 := element.NewBox(e1.Document())
 	e1.Mount(c1)
-	term.Render(probe(&first), c1)
+	mountedc1 := term.CreateRootIn(c1)
+	defer mountedc1.Unmount()
+	mountedc1.Render(probe(&first))
 	e1.Frame()
 
 	if first != e1.Scheduler() {
@@ -32,7 +34,9 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	defer e2.Stop()
 	c2 := element.NewBox(e2.Document())
 	e2.Mount(c2)
-	term.Render(probe(&second), c2)
+	mountedc2 := term.CreateRootIn(c2)
+	defer mountedc2.Unmount()
+	mountedc2.Render(probe(&second))
 	e2.Frame()
 
 	if second != e2.Scheduler() || second.IsStopped() {
@@ -40,7 +44,7 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	}
 
 	// Unmounting and stopping e1 must not overwrite or clear e2's scheduler.
-	term.Unmount(c1)
+	mountedc1.Unmount()
 	if second != e2.Scheduler() || second.IsStopped() {
 		t.Fatal("Unmount(c1) clobbered e2's internalScheduler")
 	}

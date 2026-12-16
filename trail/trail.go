@@ -87,6 +87,7 @@ type scrollbackSub struct {
 type Instance struct {
 	eng          *term.Engine
 	container    dom.Element
+	root         *kitex.Root
 	doneCh       chan struct{}
 	runOnce      sync.Once
 	runErr       error
@@ -519,12 +520,12 @@ func (inst *Instance) Rerender(app kitex.Node) {
 	wrapped := appContext.Provider(inst, app)
 	if inst.running.Load() {
 		inst.eng.Post(func() {
-			term.Render(wrapped, inst.container)
+			inst.root.Render(wrapped)
 			inst.eng.RequestFrame()
 		})
 		inst.eng.RequestFrame()
 	} else {
-		term.Render(wrapped, inst.container)
+		inst.root.Render(wrapped)
 		inst.eng.RequestFrame()
 	}
 }
@@ -544,12 +545,12 @@ func (inst *Instance) Clear() {
 func (inst *Instance) Unmount() {
 	if inst.running.Load() {
 		inst.eng.Post(func() {
-			term.Render(nil, inst.container)
+			inst.root.Unmount()
 			inst.Exit(nil)
 		})
 		inst.eng.RequestFrame()
 	} else {
-		term.Render(nil, inst.container)
+		inst.root.Unmount()
 		inst.Exit(nil)
 	}
 }
@@ -648,14 +649,12 @@ func newInstance(eng *term.Engine, container dom.Element) *Instance {
 	inst := &Instance{
 		eng:       eng,
 		container: container,
+		root:      term.CreateRootIn(container),
 		doneCh:    make(chan struct{}),
 	}
 
 	inst.updateMetrics(false)
-
-	eng.OnStop(func() {
-		term.Render(nil, inst.container)
-	})
+	eng.OnStop(inst.root.Unmount)
 
 	exitDrainFrames := 0
 	eng.OnFrameRendered(func() {
@@ -705,7 +704,12 @@ func New(app kitex.Node, opts ...Option) (*Instance, error) {
 
 	inst := newInstance(eng, container)
 	inst.interceptLog = cfg.interceptLog
-	term.Render(inst.Root(app), container)
+	inst.root.Render(inst.Root(app))
+
+	// Drain the scheduled mount so Static reaches scrollback before New
+	// returns. Keep the first live frame pending for the engine loop.
+	inst.Frame()
+	eng.RequestFrame()
 
 	if cfg.ctrlCExit {
 		eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {

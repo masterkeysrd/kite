@@ -60,7 +60,7 @@ func TestControlledValidationModes(t *testing.T) {
 				})
 				return kitex.Empty()
 			})
-			h := kitextest.RenderWithHost(t, component())
+			h := kitextest.Render(t, component())
 			if err := api.SetField("name", ""); err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +139,7 @@ func TestControlledAsyncSubmission(t *testing.T) {
 		api = form.Use(form.Options[profile]{})
 		return kitex.Empty()
 	})
-	h := kitextest.RenderWithHost(t, c())
+	h := kitextest.Render(t, c())
 	value := profile{Name: "Ada", Age: 30}
 	api.SetValue(value)
 	started := make(chan profile, 1)

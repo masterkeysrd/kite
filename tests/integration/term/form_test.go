@@ -24,7 +24,10 @@ func TestForm_VDOM_Instantiation_AndUpdate(t *testing.T) {
 	}
 
 	formNode1 := term.Form(props1)
-	term.Render(formNode1, container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(formNode1)
 
 	realForm := container.FirstChild().(*element.FormElement)
 
@@ -47,7 +50,7 @@ func TestForm_VDOM_Instantiation_AndUpdate(t *testing.T) {
 	}
 
 	formNode2 := term.Form(props2)
-	term.Render(formNode2, container)
+	root.Render(formNode2)
 
 	if realForm.ID() != "form-vdom-test-updated" {
 		t.Errorf("expected form ID to be 'form-vdom-test-updated', got %q", realForm.ID())

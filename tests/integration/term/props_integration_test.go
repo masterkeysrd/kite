@@ -334,13 +334,16 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 		focusOut   int
 	)
 
-	term.Render(term.Box(term.BoxProps{
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(term.Box(term.BoxProps{
 		OnPaste:    func(e *event.ClipboardEvent) { pastedText = e.Text() },
 		OnCopy:     func(e *event.ClipboardEvent) { copiedText = e.Text() },
 		OnCut:      func(e *event.ClipboardEvent) { cutText = e.Text() },
 		OnFocusIn:  func(e *event.FocusEvent) { focusIn++ },
 		OnFocusOut: func(e *event.FocusEvent) { focusOut++ },
-	}), container)
+	}))
 
 	box := container.FirstChild().(element.Element)
 
@@ -367,7 +370,7 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 	}
 
 	// Clearing listeners unsubscribes cleanly.
-	term.Render(term.Box(term.BoxProps{}), container)
+	root.Render(term.Box(term.BoxProps{}))
 	box.DispatchToTarget(event.NewFocusEvent(event.EventFocusIn, nil))
 	if focusIn != 1 {
 		t.Errorf("expected OnFocusIn to be unsubscribed after clearing, got %d", focusIn)

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420" width="900" height="420" role="img" aria-labelledby="kxp-title kxp-desc">
+  <title id="kxp-title">Kitex Reconciler Phases</title>
+  <desc id="kxp-desc">A flush runs four phases: schedule under flushMu from any goroutine, render and commit under renderMutex on the host loop, and effects outside every lock. Updates during render or effects queue another pass. A render panic never reaches the host: a boundary swaps in its fallback, otherwise the panic is re-raised.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 15px; font-weight: 700; fill: #f1f5f9; }
+      .subtitle { font-size: 11px; font-weight: 500; fill: #94a3b8; }
+      .card-title { font-size: 13px; font-weight: 700; }
+      .card-pkg { font-size: 10.5px; font-weight: 500; fill: #94a3b8; }
+      .band { font-size: 10.5px; font-weight: 700; }
+      .body { font-size: 10.5px; font-weight: 400; fill: #cbd5e1; }
+      .note { font-size: 10.5px; font-weight: 500; fill: #94a3b8; }
+      .panic { font-size: 11.5px; font-weight: 700; fill: #f87171; }
+    </style>
+    <marker id="kxp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="kxp-arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="899" height="419" rx="14" fill="#0b1120" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="sans title">Reconciler Phases</text>
+  <text x="872" y="38" text-anchor="end" class="sans subtitle">One flush on the host loop; host changes happen only in commit</text>
+
+  <!-- Lock bands -->
+  <rect x="28" y="56" width="196" height="24" rx="6" fill="#fbbf24" fill-opacity="0.12" stroke="#fbbf24" stroke-opacity="0.5"/>
+  <text x="126" y="72" text-anchor="middle" class="mono band" fill="#fbbf24">flushMu · any goroutine</text>
+  <rect x="244" y="56" width="412" height="24" rx="6" fill="#818cf8" fill-opacity="0.12" stroke="#818cf8" stroke-opacity="0.5"/>
+  <text x="450" y="72" text-anchor="middle" class="mono band" fill="#818cf8">renderMutex · host loop</text>
+  <rect x="676" y="56" width="196" height="24" rx="6" fill="#34d399" fill-opacity="0.12" stroke="#34d399" stroke-opacity="0.5"/>
+  <text x="774" y="72" text-anchor="middle" class="mono band" fill="#34d399">no lock · user code</text>
+
+  <!-- CARD 1: Schedule -->
+  <g>
+    <rect x="28" y="92" width="196" height="204" rx="10" fill="#111a2e" stroke="#fbbf24" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="28" y="92" width="196" height="38" rx="10" fill="#182235"/>
+    <rect x="28" y="116" width="196" height="14" fill="#182235"/>
+    <line x1="28" y1="130" x2="224" y2="130" stroke="#334866" stroke-width="1"/>
+    <text x="42" y="116" class="sans card-title" fill="#fbbf24">1. Schedule</text>
+    <text x="210" y="116" text-anchor="end" class="mono card-pkg">work.go</text>
+    <text x="42" y="154" class="sans body">• Render(node), setters and</text>
+    <text x="42" y="170" class="sans body">  context changes enqueue work</text>
+    <text x="42" y="190" class="sans body">• one Host.Schedule per flush</text>
+    <text x="42" y="210" class="sans body">• up to 10 passes, then yield</text>
+    <text x="42" y="230" class="sans body">• guard cleared under the lock</text>
+    <text x="42" y="246" class="sans body">  that proves the queue empty</text>
+  </g>
+
+  <line x1="226" y1="194" x2="241" y2="194" stroke="#38bdf8" stroke-width="1.4" marker-end="url(#kxp-arrow)"/>
+
+  <!-- CARD 2: Render -->
+  <g>
+    <rect x="244" y="92" width="196" height="204" rx="10" fill="#111a2e" stroke="#818cf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="244" y="92" width="196" height="38" rx="10" fill="#182235"/>
+    <rect x="244" y="116" width="196" height="14" fill="#182235"/>
+    <line x1="244" y1="130" x2="440" y2="130" stroke="#334866" stroke-width="1"/>
+    <text x="258" y="116" class="sans card-title" fill="#818cf8">2. Render</text>
+    <text x="426" y="116" text-anchor="end" class="mono card-pkg">reconcile.go</text>
+    <text x="258" y="154" class="sans body">• drain pending passive effects</text>
+    <text x="258" y="174" class="sans body">• clear dirty, call component</text>
+    <text x="258" y="194" class="sans body">• run hooks, match children</text>
+    <text x="258" y="214" class="sans body">• create detached host nodes</text>
+    <text x="258" y="234" class="sans body">• set flags, stage deletions</text>
+    <text x="258" y="262" class="sans note" fill="#f87171">never touches attached nodes</text>
+  </g>
+
+  <line x1="442" y1="194" x2="457" y2="194" stroke="#38bdf8" stroke-width="1.4" marker-end="url(#kxp-arrow)"/>
+
+  <!-- CARD 3: Commit -->
+  <g>
+    <rect x="460" y="92" width="196" height="204" rx="10" fill="#111a2e" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="460" y="92" width="196" height="38" rx="10" fill="#182235"/>
+    <rect x="460" y="116" width="196" height="14" fill="#182235"/>
+    <line x1="460" y1="130" x2="656" y2="130" stroke="#334866" stroke-width="1"/>
+    <text x="474" y="116" class="sans card-title" fill="#38bdf8">3. Commit</text>
+    <text x="642" y="116" text-anchor="end" class="mono card-pkg">commit.go</text>
+    <text x="474" y="154" class="sans body">1 remove deleted output</text>
+    <text x="474" y="174" class="sans body">2 place and move nodes</text>
+    <text x="474" y="194" class="sans body">3 apply props and text</text>
+    <text x="474" y="214" class="sans body">4 clear and set host refs</text>
+    <text x="474" y="234" class="sans body">5 refresh component refs</text>
+    <text x="474" y="262" class="sans note">then release renderMutex</text>
+  </g>
+
+  <line x1="658" y1="194" x2="673" y2="194" stroke="#38bdf8" stroke-width="1.4" marker-end="url(#kxp-arrow)"/>
+
+  <!-- CARD 4: Effects -->
+  <g>
+    <rect x="676" y="92" width="196" height="204" rx="10" fill="#111a2e" stroke="#34d399" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="676" y="92" width="196" height="38" rx="10" fill="#182235"/>
+    <rect x="676" y="116" width="196" height="14" fill="#182235"/>
+    <line x1="676" y1="130" x2="872" y2="130" stroke="#334866" stroke-width="1"/>
+    <text x="690" y="116" class="sans card-title" fill="#34d399">4. Effects</text>
+    <text x="858" y="116" text-anchor="end" class="mono card-pkg">commit.go</text>
+    <text x="690" y="154" class="sans body">• removed: all cleanups now,</text>
+    <text x="690" y="170" class="sans body">  parent before child</text>
+    <text x="690" y="190" class="sans body">• layout: cleanups, then setups</text>
+    <text x="690" y="210" class="sans body">• passive (one macrotask):</text>
+    <text x="690" y="226" class="sans body">  cleanups, then setups</text>
+    <text x="690" y="262" class="sans note">setups: children first</text>
+  </g>
+
+  <!-- Loop back -->
+  <path d="M 774 296 L 774 316 L 126 316 L 126 300" fill="none" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#kxp-arrow-slate)"/>
+  <text x="450" y="332" text-anchor="middle" class="sans note">a state change during render or effects queues another pass</text>
+
+  <!-- Panic strip -->
+  <rect x="28" y="346" width="844" height="56" rx="10" fill="#1f1115" stroke="#f87171" stroke-opacity="0.5"/>
+  <text x="44" y="379" class="sans panic">Render panic</text>
+  <text x="150" y="369" class="sans body">Inside a boundary: the failed subtree's work is dropped; commit removes its old output and places the fallback.</text>
+  <text x="150" y="387" class="sans body">No boundary: host output stays as it was, the tree is discarded, the panic reaches the caller, the next Render remounts.</text>
+</svg>

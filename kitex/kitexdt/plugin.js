@@ -597,7 +597,7 @@ function Details(ctx) {
               ancestors.length === 0 && node.instFile
                 ? div(
                     { class: 'rdt-rendered-by-row' },
-                    span({ class: 'rdt-runtime-tag' }, 'kitex.Render'),
+                    span({ class: 'rdt-runtime-tag' }, 'Root.Render'),
                     span(
                       { class: 'rdt-rendered-by-loc', title: node.instFile },
                       `${getFileBasename(node.instFile)}:${node.instLine}`,

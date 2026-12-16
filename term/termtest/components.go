@@ -22,6 +22,7 @@ const (
 type Harness struct {
 	Env       *Environment
 	Container dom.Element
+	root      *kitex.Root
 	tb        testing.TB
 }
 
@@ -70,17 +71,16 @@ func Render(tb testing.TB, root kitex.Node, opts ...RenderOption) *Harness {
 	container.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	env.Mount(container)
 
+	mounted := term.CreateRootIn(container)
 	if tb != nil {
-		tb.Cleanup(func() {
-			term.Unmount(container)
-		})
+		tb.Cleanup(mounted.Unmount)
 	}
-
-	term.Render(root, container)
+	mounted.Render(root)
 	env.Flush()
 
 	return &Harness{
 		Env:       env,
+		root:      mounted,
 		Container: container,
 		tb:        tb,
 	}
@@ -88,13 +88,13 @@ func Render(tb testing.TB, root kitex.Node, opts ...RenderOption) *Harness {
 
 // Rerender reconciles a new root VDOM node into the harness container and flushes.
 func (h *Harness) Rerender(root kitex.Node) {
-	term.Render(root, h.Container)
+	h.root.Render(root)
 	h.Env.Flush()
 }
 
 // Unmount unmounts the kitex tree from the harness container and flushes.
 func (h *Harness) Unmount() {
-	term.Unmount(h.Container)
+	h.root.Unmount()
 	h.Env.Flush()
 }
 

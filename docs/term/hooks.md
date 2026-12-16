@@ -8,6 +8,11 @@ platforms: [Terminal]
 
 The `term` package provides 13 Terminal-specific hooks for keyboard shortcuts, focus and environment state, terminal host protocols, and live DOM/host resolvers. Every `term.Use*` hook follows the same [rules of hooks](../kitex/hooks.md#rules-of-hooks): call them unconditionally at the top level of a component's render function.
 
+Effect setups run children before parents, in sibling order. Removed components clean up
+synchronously, parent first, before any setup. Layout updates run all cleanups and then all
+setups in the commit task. Passive updates run all cleanups and then setups in one macrotask;
+the root drains pending passive work before another render.
+
 ## Keyboard shortcuts (`UseKey`, `UseKeyboard`)
 
 <kite-example name="doc-kitex-usekey" title="Editor shortcuts" hint="Type q in the input, press Ctrl+S to save, then focus Save and press q."></kite-example>

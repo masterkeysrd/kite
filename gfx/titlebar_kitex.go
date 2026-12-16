@@ -35,12 +35,12 @@ var _ chrome.TitleBarRenderer = (*kitexTitleBarAdapter)(nil)
 func (a *kitexTitleBarAdapter) CreateTitleBar(p chrome.TitleBarFaceProps) dom.Element {
 	host := adapterHost(p.Env.Document)
 	host.SetStyle(style.S().Display(style.DisplayFlex).Width(style.Pct(100)))
-	Render(a.r.TitleBar(p), host)
+	host.root.Render(a.r.TitleBar(p))
 	return host
 }
 
 func (a *kitexTitleBarAdapter) UpdateTitleBar(el dom.Element, p chrome.TitleBarFaceProps) {
-	Render(a.r.TitleBar(p), el)
+	el.(*adapterView).root.Render(a.r.TitleBar(p))
 }
 
 // TitleBarCtl is the Kitex handle for marking the regions of a titlebar, the
@@ -202,23 +202,23 @@ var _ chrome.WindowControlsRenderer = (*kitexControlsAdapter)(nil)
 func (a *kitexControlsAdapter) CreateControls(p chrome.WindowControlsProps) dom.Element {
 	host := adapterHost(p.Env.Document)
 	host.SetStyle(style.S().Display(style.DisplayFlex).Flex(0, 0, style.Auto))
-	Render(a.r.Controls(p), host)
+	host.root.Render(a.r.Controls(p))
 	return host
 }
 
 func (a *kitexControlsAdapter) UpdateControls(el dom.Element, p chrome.WindowControlsProps) {
-	Render(a.r.Controls(p), el)
+	el.(*adapterView).root.Render(a.r.Controls(p))
 }
 
 func (a *kitexControlsAdapter) CreateControl(p chrome.WindowControlProps) dom.Element {
 	host := adapterHost(p.Env.Document)
 	host.SetStyle(style.S().Display(style.DisplayFlex).Flex(0, 0, style.Auto))
-	Render(a.r.Control(p), host)
+	host.root.Render(a.r.Control(p))
 	return host
 }
 
 func (a *kitexControlsAdapter) UpdateControl(el dom.Element, p chrome.WindowControlProps) {
-	Render(a.r.Control(p), el)
+	el.(*adapterView).root.Render(a.r.Control(p))
 }
 
 type controlsItemsProps struct {
@@ -340,17 +340,17 @@ type TitleBarProps struct {
 // hosts of its Kitex slots.
 type titleBarMount struct {
 	bar                       *chrome.TitleBar
-	leading, center, trailing *element.ViewElement
+	leading, center, trailing *adapterView
 }
 
 func (m *titleBarMount) slot(
-	host **element.ViewElement,
+	host **adapterView,
 	doc dom.Document,
 	n kitex.Node,
 ) dom.Element {
 	if n == nil {
 		if *host != nil {
-			Render(nil, *host)
+			(*host).root.Unmount()
 			*host = nil
 		}
 		return nil
@@ -358,7 +358,7 @@ func (m *titleBarMount) slot(
 	if *host == nil {
 		*host = adapterHost(doc)
 	}
-	Render(n, *host)
+	(*host).root.Render(n)
 	return *host
 }
 

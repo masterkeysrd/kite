@@ -25,6 +25,7 @@ type StateSetter[T any] func(T)
 var setterRegistry sync.Map
 
 type hookCleaner interface {
+	// cleanHook releases registrations on the host loop before pooling.
 	cleanHook()
 }
 
@@ -102,6 +103,7 @@ func (h *hookState[T]) cleanHook() {
 }
 
 type hookValuer interface {
+	// getValue reads the hook under the inspection lock.
 	getValue() any
 }
 
@@ -110,18 +112,18 @@ func (h *hookState[T]) getValue() any {
 }
 
 func (h *hookState[T]) hookKind() string { return "State" }
-func (h *hookState[T]) hookValue() any   { return h.load() }
+
+func (h *hookState[T]) hookValue() any { return h.load() }
 
 // UseState initializes a state variable on first render, persists it across render cycles,
 // and returns a getter and a [StateSetter]. Calling set(val) replaces the state, while
 // set.Update(fn) performs an atomic read-modify-write under the hook's mutex.
 // If called outside of a component render cycle, it panics.
 func UseState[T any](initial T) (func() T, StateSetter[T]) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseState must be called inside a functional component render phase")
 	}
-	comp := compVal.(componentInstance)
 	idx := comp.incrementHookIndex()
 
 	stateVal, exists := comp.getHookState(idx)
@@ -132,15 +134,15 @@ func UseState[T any](initial T) (func() T, StateSetter[T]) {
 	return initHookState(comp, idx, initial)
 }
 
+// UseStateFunc initializes state lazily once per mounted occurrence.
 func UseStateFunc[T any](init func() T) (func() T, StateSetter[T]) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseStateFunc must be called inside a functional component render phase")
 	}
 	if init == nil {
 		panic("UseStateFunc requires a non-nil initializer")
 	}
-	comp := compVal.(componentInstance)
 	idx := comp.incrementHookIndex()
 	if stateVal, exists := comp.getHookState(idx); exists {
 		hs := stateVal.(*hookState[T])
@@ -149,7 +151,7 @@ func UseStateFunc[T any](init func() T) (func() T, StateSetter[T]) {
 	return initHookState(comp, idx, init())
 }
 
-func initHookState[T any](comp componentInstance, idx int, initial T) (func() T, StateSetter[T]) {
+func initHookState[T any](comp *componentState, idx int, initial T) (func() T, StateSetter[T]) {
 	ref := comp.getRef()
 	hs := &hookState[T]{
 		value: initial,
@@ -190,13 +192,18 @@ func initHookState[T any](comp componentInstance, idx int, initial T) (func() T,
 
 // RefSetter receives a mounted host node.
 type RefSetter interface {
+	// SetHostRef receives the committed host node on the host loop.
 	SetHostRef(HostNode)
 }
 
 type hostRefSetter interface {
 	RefSetter
+	// clearHostRef clears a matching target on the host loop during commit.
 	clearHostRef(HostNode)
 }
+
+var _ RefSetter = (*RefObject[any])(nil)
+var _ hostRefSetter = (*RefObject[any])(nil)
 
 // RefObject holds a mutable Current value. Detaching a host ref resets Current
 // to its zero value only if it still points to the detached node.
@@ -209,7 +216,8 @@ func (r *RefObject[T]) getValue() any {
 }
 
 func (r *RefObject[T]) hookKind() string { return "Ref" }
-func (r *RefObject[T]) hookValue() any   { return r.Current }
+
+func (r *RefObject[T]) hookValue() any { return r.Current }
 
 // SetHostRef stores a compatible host node or resets Current for nil.
 func (r *RefObject[T]) SetHostRef(node HostNode) {
@@ -242,11 +250,10 @@ func CreateRef[T any]() Ref[T] {
 // When a host unmounts or replaces its ref, Current resets to the zero value
 // unless it has already been assigned elsewhere.
 func UseRef[T any](initial T) Ref[T] {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseRef must be called inside a functional component render phase")
 	}
-	comp := compVal.(componentInstance)
 	idx := comp.incrementHookIndex()
 
 	stateVal, exists := comp.getHookState(idx)
@@ -297,11 +304,10 @@ func (m *memoHookState[T]) hookValue() any {
 //
 //	expensive := kitex.UseMemo(func() []Row { return buildRows(data) }, data)
 func UseMemo[T any](factory func() T, deps ...any) T {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseMemo must be called inside a functional component render phase")
 	}
-	comp := compVal.(componentInstance)
 	idx := comp.incrementHookIndex()
 
 	stateVal, exists := comp.getHookState(idx)
@@ -539,28 +545,24 @@ func (e *effectHookState) hookValue() any {
 	return e.deps
 }
 
+// UseHostResolver returns a live host lookup that yields nil after unmount.
 func UseHostResolver() func() Host {
-	comp := getCurrentComponent().(componentInstance)
-	ref := comp.getRef()
+	ref := currentComponent.getRef()
 	return func() Host {
-		current := comp
-		if ref != nil {
-			ref.mu.Lock()
-			current = ref.node
-			ref.mu.Unlock()
+		ref.mu.Lock()
+		defer ref.mu.Unlock()
+
+		if ref.node == nil {
+			return nil
 		}
-		if current != nil {
-			if r := current.getRoot(); r != nil {
-				return r.host
-			}
-		}
-		return nil
+		return ref.node.owner.host
 	}
 }
 
+// UseHost returns the rendering component's host, or nil outside render.
 func UseHost() Host {
-	comp, ok := getCurrentComponent().(componentInstance)
-	if !ok {
+	comp := currentComponent
+	if comp == nil {
 		return nil
 	}
 	if r := comp.getRoot(); r != nil {
@@ -569,98 +571,89 @@ func UseHost() Host {
 	return nil
 }
 
-// UseHostNode returns a function that retrieves the underlying DOM node associated with the current component.
+// UseHostNode returns a live lookup of the component's first host node.
 func UseHostNode() func() HostNode {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseHostNode must be called inside a functional component render phase")
 	}
-	comp := compVal.(componentInstance)
 
 	ref := comp.getRef()
 
 	return func() HostNode {
-		if ref == nil {
-			return nil
-		}
-
 		ref.mu.Lock()
 		defer ref.mu.Unlock()
 		return ref.host
 	}
 }
 
-func runEffectHook(comp componentInstance, isLayout bool, alwaysRun bool, simpleFn func(), cleanupFn func() func(), deps []any) {
-	idx := comp.incrementHookIndex()
+type effectSpec struct {
+	layout, every bool
+	simple        func()
+	setup         func() func()
+	deps          []any
+}
 
-	stateVal, exists := comp.getHookState(idx)
+func runEffectHook(comp *componentState, spec effectSpec) {
+	idx := comp.incrementHookIndex()
+	value, exists := comp.getHookState(idx)
 	if !exists {
-		hs := &effectHookState{
-			deps:      deps,
-			alwaysRun: alwaysRun,
+		comp.setHookState(idx, &effectHookState{
+			deps:      spec.deps,
+			alwaysRun: spec.every,
 			pending:   true,
-			isLayout:  isLayout,
-			simpleFn:  simpleFn,
-			cleanupFn: cleanupFn,
-		}
-		comp.setHookState(idx, hs)
-		comp.getRoot().queueEffect(hs, isLayout)
+			isLayout:  spec.layout,
+			simpleFn:  spec.simple,
+			cleanupFn: spec.setup,
+		})
 		return
 	}
-
-	hs := stateVal.(*effectHookState)
-
+	hs := value.(*effectHookState)
 	hs.mu.Lock()
-	changed := hs.alwaysRun || alwaysRun || !depsEqual(hs.deps, deps)
-	hs.simpleFn = simpleFn
-	hs.cleanupFn = cleanupFn
-	if changed {
-		hs.deps = deps
+	defer hs.mu.Unlock()
+	if hs.alwaysRun || spec.every || !depsEqual(hs.deps, spec.deps) {
+		hs.deps = spec.deps
 		hs.pending = true
 	}
-	hs.mu.Unlock()
-
-	if changed {
-		comp.getRoot().queueEffect(hs, isLayout)
-	}
+	hs.simpleFn, hs.cleanupFn = spec.simple, spec.setup
 }
 
 // UseEffect schedules a post-commit side effect. When called with no deps,
 // it runs once on mount.
 func UseEffect(effect func(), deps ...any) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseEffect must be called inside a functional component render phase")
 	}
-	runEffectHook(compVal.(componentInstance), false, false, effect, nil, deps)
+	runEffectHook(comp, effectSpec{simple: effect, deps: deps})
 }
 
 // UseEffectCleanup schedules a post-commit side effect with a cleanup function.
 // When called with no deps, it runs once on mount and cleans up on unmount.
 func UseEffectCleanup(effect func() func(), deps ...any) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseEffectCleanup must be called inside a functional component render phase")
 	}
-	runEffectHook(compVal.(componentInstance), false, false, nil, effect, deps)
+	runEffectHook(comp, effectSpec{setup: effect, deps: deps})
 }
 
 // UseEffectEveryRender schedules a post-commit side effect to run after every render.
 func UseEffectEveryRender(effect func()) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseEffectEveryRender must be called inside a functional component render phase")
 	}
-	runEffectHook(compVal.(componentInstance), false, true, effect, nil, nil)
+	runEffectHook(comp, effectSpec{every: true, simple: effect})
 }
 
-// UseEffectEveryRenderCleanup schedules a post-commit side effect with cleanup to run after every render.
+// UseEffectEveryRenderCleanup schedules passive work with cleanup on every commit.
 func UseEffectEveryRenderCleanup(effect func() func()) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseEffectEveryRenderCleanup must be called inside a functional component render phase")
 	}
-	runEffectHook(compVal.(componentInstance), false, true, nil, effect, nil)
+	runEffectHook(comp, effectSpec{every: true, setup: effect})
 }
 
 // UseAsyncEffect starts a worker after commit. Dependency changes, unmount
@@ -717,130 +710,39 @@ func UseAsync(fn func(context.Context)) func() {
 // UseLayoutEffect schedules a layout side effect that runs synchronously after reconciliation.
 // When called with no deps, it runs once on mount.
 func UseLayoutEffect(effect func(), deps ...any) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseLayoutEffect must be called inside a functional component render phase")
 	}
-	runEffectHook(compVal.(componentInstance), true, false, effect, nil, deps)
+	runEffectHook(comp, effectSpec{layout: true, simple: effect, deps: deps})
 }
 
 // UseLayoutEffectCleanup schedules a layout side effect with a cleanup function.
 // When called with no deps, it runs once on mount and cleans up on unmount.
 func UseLayoutEffectCleanup(effect func() func(), deps ...any) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseLayoutEffectCleanup must be called inside a functional component render phase")
 	}
-	runEffectHook(compVal.(componentInstance), true, false, nil, effect, deps)
+	runEffectHook(comp, effectSpec{layout: true, setup: effect, deps: deps})
 }
 
-// UseLayoutEffectEveryRender schedules a layout side effect to run synchronously after every render.
+// UseLayoutEffectEveryRender runs synchronously after every committed render.
 func UseLayoutEffectEveryRender(effect func()) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
+	comp := currentComponent
+	if comp == nil {
 		panic("UseLayoutEffectEveryRender must be called inside a functional component render phase")
 	}
-	runEffectHook(compVal.(componentInstance), true, true, effect, nil, nil)
+	runEffectHook(comp, effectSpec{layout: true, every: true, simple: effect})
 }
 
-// UseLayoutEffectEveryRenderCleanup schedules a layout side effect with cleanup to run synchronously after every render.
+// UseLayoutEffectEveryRenderCleanup runs layout work with cleanup on every commit.
 func UseLayoutEffectEveryRenderCleanup(effect func() func()) {
-	compVal := getCurrentComponent()
-	if compVal == nil {
-		panic("UseLayoutEffectEveryRenderCleanup must be called inside a functional component render phase")
+	comp := currentComponent
+	if comp == nil {
+		panic("UseLayoutEffectEveryRenderCleanup requires a component render")
 	}
-	runEffectHook(compVal.(componentInstance), true, true, nil, effect, nil)
-}
-
-func runEffectState(state *effectHookState) {
-	state.mu.Lock()
-	if !state.pending || state.destroyed {
-		state.mu.Unlock()
-		return
-	}
-
-	prevCleanup := state.cleanup
-	state.cleanup = nil
-	simpleFn := state.simpleFn
-	cleanupFn := state.cleanupFn
-	state.pending = false
-	state.mu.Unlock()
-
-	if prevCleanup != nil {
-		prevCleanup()
-	}
-
-	if simpleFn != nil {
-		simpleFn()
-		return
-	}
-
-	if cleanupFn == nil {
-		return
-	}
-
-	newCleanup := cleanupFn()
-	if newCleanup == nil {
-		return
-	}
-
-	state.mu.Lock()
-	if state.destroyed {
-		state.mu.Unlock()
-		newCleanup()
-		return
-	}
-	state.cleanup = newCleanup
-	state.mu.Unlock()
-}
-
-func (r *Root) queueEffect(e *effectHookState, layout bool) {
-	r.effectsMu.Lock()
-	defer r.effectsMu.Unlock()
-
-	if layout {
-		r.layoutEffects = append(r.layoutEffects, e)
-	} else {
-		r.effects = append(r.effects, e)
-	}
-}
-
-func (r *Root) afterCommit() {
-	r.effectsMu.Lock()
-	queue := r.layoutEffects
-	r.layoutEffects = nil
-	r.effectsMu.Unlock()
-
-	for _, e := range queue {
-		runEffectState(e)
-	}
-
-	r.effectsMu.Lock()
-	schedule := len(r.effects) > 0 && !r.effectsScheduled
-	if schedule {
-		r.effectsScheduled = true
-	}
-	r.effectsMu.Unlock()
-
-	if schedule {
-		if loop := r.host.Scheduler(); loop != nil {
-			loop.QueueMacrotask(r.flushEffects)
-		} else {
-			r.host.Schedule(r.flushEffects)
-		}
-	}
-}
-
-func (r *Root) flushEffects() {
-	r.effectsMu.Lock()
-	queue := r.effects
-	r.effects = nil
-	r.effectsScheduled = false
-	r.effectsMu.Unlock()
-
-	for _, e := range queue {
-		runEffectState(e)
-	}
+	runEffectHook(comp, effectSpec{layout: true, every: true, setup: effect})
 }
 
 // UseTimeout schedules a callback to run after the specified delay.

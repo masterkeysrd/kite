@@ -333,7 +333,7 @@ Pick one approach per component. They meet at two well-defined points:
   text. Use `kitex.UseRef` with the element's `Ref` prop, and read the ref in `UseLayoutEffect`,
   never while rendering.
 - **An imperative tree hosting Kitex.** Mount a root on one of its elements with
-  `gfx.CreateRootIn(el)` (or `term.CreateRootIn(el)`) instead of calling components directly.
+  `gfx.CreateRoot(el)` or `term.CreateRootIn(el)`. Retain the root for updates and unmount.
 
 ## Line length
 

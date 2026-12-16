@@ -135,16 +135,6 @@ func CreateRoot(container dom.Element) *kitex.Root {
 	return root
 }
 
-// Render reconciles n with the Kitex tree in container.
-func Render(n kitex.Node, container dom.Element) {
-	kitex.RenderWithHost(n, vdom.NewHost(container), container)
-}
-
-// Unmount removes the rendered Kitex tree without removing container itself.
-func Unmount(container dom.Element) {
-	Render(nil, container)
-}
-
 // ClearAllSubscriptions removes event listeners installed by GFX props on n and its descendants.
 func ClearAllSubscriptions(n dom.Node) {
 	vdom.ClearAllSubscriptions(n)

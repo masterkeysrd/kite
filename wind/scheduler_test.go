@@ -54,7 +54,7 @@ func TestSchedulerStopDrainsStreamBeforeUnmount(t *testing.T) {
 
 	client := scheduledClient(scheduler)
 	defer client.Close()
-	root := kitex.CreateHostRoot(host, new(kitextest.MemoryNode))
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
 	defer root.Unmount()
 
 	resolveQuery := func(context.Context, string) (string, error) {

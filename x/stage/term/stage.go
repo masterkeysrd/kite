@@ -38,7 +38,9 @@ func Run(s *stage.Stage) {
 	kitex.EnableDevMode = true
 
 	// Mount VDOM into host container
-	term.Render(Root(s), root)
+	mounted := term.CreateRootIn(root)
+	eng.OnStop(mounted.Unmount)
+	mounted.Render(Root(s))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

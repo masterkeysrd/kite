@@ -69,7 +69,10 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	term.Render(App(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(App())
 	env.Flush()
 
 	// Initial check
@@ -148,7 +151,10 @@ func TestKitexInsertAtStartWithReverse(t *testing.T) {
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	term.Render(App(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(App())
 	env.Flush()
 
 	// Action via button click

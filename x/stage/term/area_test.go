@@ -167,8 +167,9 @@ func TestStageApp_ReconcilesKnobs(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	term.Render(renderUI(stg), container)
-	defer term.Render(nil, container)
+	mounted := term.CreateRootIn(container)
+	mounted.Render(renderUI(stg))
+	defer mounted.Unmount()
 
 	// Helper to find the input element in the tree
 	var findInput func(dom.Node) *element.InputElement

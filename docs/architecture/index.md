@@ -162,4 +162,6 @@ Each major stage of the pipeline is covered in its own deep dive:
 
 - **[DOM, Style & Events](./dom-style-events.md)** — Three-tree separation, closed UA shadow subtrees, scroll and overlay semantics, the four-layer style cascade, event propagation, and focus navigation.
 - **[Layout Engine (LayoutNG)](./layout.md)** — `ConstraintSpace` propagation, port-defined quanta, immutable fragments, and all six formatting contexts including Terminal border collapse.
-- **[Reactive Layer & Tooling](./kitex-and-tooling.md)** — `kitex` reflection-free reconciliation, lock-safe threading, port-neutral ecosystem packages, DevTools, and headless test harnesses.
+- **[Kitex Reconciler](./kitex-reconciler.md)** — Instances, scheduling, commit and effects.
+- **[Reactive Layer & Tooling](./kitex-and-tooling.md)** — Components, ecosystem packages,
+  DevTools and headless test harnesses.

@@ -50,9 +50,4 @@ func CreateRootIn(container dom.Element) *kitex.Root {
 	return kitex.CreateRoot(vdom.NewHost(container), container)
 }
 
-func Render(n kitex.Node, container dom.Element) {
-	kitex.RenderWithHost(n, vdom.NewHost(container), container)
-}
-func Unmount(container dom.Element) { Render(nil, container) }
-
 func ClearAllSubscriptions(n dom.Node) { vdom.ClearAllSubscriptions(n) }

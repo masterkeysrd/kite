@@ -1,5 +1,19 @@
 package kitex
 
+// InspectFuncName exposes function names as displayed by DevTools.
+var InspectFuncName = extractFuncName
+
+// InspectFuncNameFromFull extracts the display name from a runtime symbol.
+var InspectFuncNameFromFull = extractFuncNameFromFull
+
+// QueuePendingEffect queues one passive setup for the flush benchmark.
+func (r *Root) QueuePendingEffect() {
+	r.queueEffect(&effectHookState{pending: true, simpleFn: func() {}})
+}
+
+// FlushEffects drains the benchmark's queued passive effects.
+func (r *Root) FlushEffects() { r.flushEffects() }
+
 var InspectDeepEqual = deepEqualProps
 var InspectDepsEqual = depsEqual
 var InspectContextEqual = contextValuesEqual[any]
@@ -24,7 +38,7 @@ func (r *Root) InspectOutput() Node {
 }
 func InspectSourceOf(n Node) (string, int, string, int) { return n.(sourceTracker).getSource() }
 func InspectHookReader() func(int) (any, bool) {
-	return getCurrentComponent().(componentInstance).getHookState
+	return currentComponent.getHookState
 }
 func InspectEntry[T any](n *ProviderNode[T]) *contextEntry[T] { return n.newEntry() }
 func (e *contextEntry[T]) Apply(old, next *ProviderNode[T])   { e.update(old, next) }

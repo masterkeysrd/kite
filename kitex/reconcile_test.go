@@ -1,19 +1,134 @@
 package kitex_test
 
 import (
-	"bytes"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
+
+type testProps struct{ Key, ID string }
+
+func testElement(tag string) func(testProps, ...kitex.Node) kitex.Node {
+	return kitex.NewHostElement(tag,
+		func(kitex.Host) kitex.HostNode { return &kitextest.MemoryNode{Tag: tag} },
+		func(n kitex.HostNode, _, p *testProps) { n.(*kitextest.MemoryNode).NodeID = p.ID },
+	)
+}
+
+var boxWith = testElement("box")
+var testSpan = testElement("span")
+
+type recordingHost struct {
+	kitextest.MemoryHost
+	ops []string
+}
+
+var _ kitex.Host = (*recordingHost)(nil)
+
+func (h *recordingHost) AppendChild(p, n kitex.HostNode) {
+	h.ops = append(h.ops, "append")
+	h.MemoryHost.AppendChild(p, n)
+}
+
+func (h *recordingHost) InsertBefore(p, n, before kitex.HostNode) {
+	h.ops = append(h.ops, "insert")
+	h.MemoryHost.InsertBefore(p, n, before)
+}
+
+func (h *recordingHost) RemoveChild(p, n kitex.HostNode) {
+	h.ops = append(h.ops, "remove")
+	h.MemoryHost.RemoveChild(p, n)
+}
+
+func (h *recordingHost) SetText(n kitex.HostNode, text string) {
+	h.ops = append(h.ops, "text:"+text)
+	h.MemoryHost.SetText(n, text)
+}
+
+func (h *recordingHost) treeBuilder(t *testing.T, mode string) func(string) kitex.Node {
+	box := kitex.NewHostElement("record",
+		func(kitex.Host) kitex.HostNode { return new(kitextest.MemoryNode) },
+		func(_ kitex.HostNode, _, p *testProps) { h.ops = append(h.ops, "props:"+p.ID) },
+	)
+	last := kitex.FC("Last", func(value string) kitex.Node {
+		if len(h.ops) != 0 {
+			t.Errorf("host changed before render finished: %v", h.ops)
+		}
+		if value == "new" && mode != "success" {
+			panic("failed")
+		}
+		return nil
+	})
+
+	return func(value string) kitex.Node {
+		n := box(testProps{ID: value},
+			kitex.Text(value),
+			box(testProps{Key: value}),
+			last.Props(value),
+		)
+		if mode != "boundary" {
+			return n
+		}
+		return kitex.ErrorBoundary(kitex.ErrorBoundaryProps{
+			Fallback: func(_ any, _ func()) kitex.Node {
+				if len(h.ops) != 0 {
+					t.Errorf("failed subtree mutated host: %v", h.ops)
+				}
+				return kitex.Text("fallback")
+			},
+		}, n)
+	}
+}
+
+func TestRenderMutationIsolation(t *testing.T) {
+	for _, mode := range []string{"success", "boundary", "uncaught"} {
+		t.Run(mode, func(t *testing.T) {
+			h := new(recordingHost)
+			container := new(kitextest.MemoryNode)
+			root := kitex.CreateRoot(h, container)
+			defer root.Unmount()
+
+			tree := h.treeBuilder(t, mode)
+			root.Render(tree("old"))
+			h.Flush()
+			old := container.First()
+			h.ops = nil
+			root.Render(tree("new"))
+			var caught any
+			func() {
+				defer func() { caught = recover() }()
+				h.Flush()
+			}()
+			if mode == "uncaught" {
+				if caught != "failed" || len(h.ops) != 0 || container.First() != old ||
+					container.Text() != "old" {
+					t.Errorf("panic=%v host=%q ops=%v", caught, container.Text(), h.ops)
+				}
+				h.ops = nil
+				root.Render(tree("retry"))
+				h.Flush()
+				if container.First() == old || container.Text() != "retry" {
+					t.Errorf("not a clean remount: %q", container.Text())
+				}
+				return
+			}
+			want := "new"
+			if mode == "boundary" {
+				want = "fallback"
+				if !slices.Equal(h.ops, []string{"remove", "append"}) {
+					t.Errorf("unexpected fallback commit: %v", h.ops)
+				}
+			}
+			if caught != nil || container.Text() != want {
+				t.Errorf("panic=%v output=%q want %q", caught, container.Text(), want)
+			}
+		})
+	}
+}
 
 func TestReconcilerMountAndUnmount(t *testing.T) {
 	root := newTestRoot(t)
@@ -24,28 +139,28 @@ func TestReconcilerMountAndUnmount(t *testing.T) {
 	)
 	root.Render(rootVNode)
 
-	if first(root.container) == nil {
+	if root.container.First() == nil {
 		t.Fatalf("expected container to have a child after mount")
 	}
 
-	appReal := first(root.container)
+	appReal := root.container.First()
 	if appReal.NodeID != "app" {
 		t.Errorf("expected mounted element ID to be 'app', got %s", appReal.NodeID)
 	}
-	if first(appReal) == nil {
+	if appReal.First() == nil {
 		t.Fatalf("expected child1 to be mounted")
 	}
-	child1Real := first(appReal)
+	child1Real := appReal.First()
 	if child1Real.NodeID != "child1" {
 		t.Errorf("expected child1 ID to be 'child1', got %s", child1Real.NodeID)
 	}
-	if first(child1Real).Value != "Hello" {
-		t.Errorf("expected text content 'Hello', got %s", first(child1Real).Value)
+	if child1Real.First().Value != "Hello" {
+		t.Errorf("expected text content 'Hello', got %s", child1Real.First().Value)
 	}
 
 	// 2. Unmount (Render nil)
 	root.Render(nil)
-	if first(root.container) != nil {
+	if root.container.First() != nil {
 		t.Errorf("expected container to be empty after unmount")
 	}
 }
@@ -55,50 +170,19 @@ func TestReconcilerTagMismatchReplacement(t *testing.T) {
 
 	// Mount a Box
 	root.Render(boxWith(testProps{ID: "node1"}))
-	node1 := first(root.container)
+	node1 := root.container.First()
 	if node1.Tag != "box" {
 		t.Errorf("expected box, got %s", node1.Tag)
 	}
 
 	// Reconcile into a Span
 	root.Render(testSpan(testProps{ID: "node2"}))
-	node2 := first(root.container)
+	node2 := root.container.First()
 	if node2.Tag != "span" {
 		t.Errorf("expected span, got %s", node2.Tag)
 	}
 	if node2.NodeID != "node2" {
 		t.Errorf("expected replaced node ID to be 'node2'")
-	}
-}
-
-func TestReconcilerStateUpdateDirtyReRender(t *testing.T) {
-	root := newTestRoot(t)
-
-	var setCounter func(int)
-
-	CounterComponent := kitex.FC("CounterComponent", func(props kitex.NoProps) kitex.Node {
-		getVal, setVal := kitex.UseState(0)
-		setCounter = setVal
-		return testSpan(testProps{ID: "count-span"},
-			kitex.Text(fmt.Sprintf("Count: %d", getVal())),
-		)
-	})
-
-	// Initial render
-	root.Render(CounterComponent())
-
-	spanReal := first(root.container)
-	if first(spanReal).Value != "Count: 0" {
-		t.Errorf("expected 'Count: 0', got %s", first(spanReal).Value)
-	}
-
-	// Trigger state update
-	setCounter(5)
-
-	// Since state update is reactive (it schedules reconciliation in OnComponentDirty),
-	// it should have updated the DOM automatically!
-	if first(spanReal).Value != "Count: 5" {
-		t.Errorf("expected reactive update to 'Count: 5', got %s", first(spanReal).Value)
 	}
 }
 
@@ -127,7 +211,7 @@ func TestKeyedReorderingPreservesHostNodes(t *testing.T) {
 				root.Render(testBox(children...))
 			}
 			render("abc")
-			parent := first(root.container)
+			parent := root.container.First()
 			if parent == nil || len(parent.Children) != 3 {
 				t.Fatal("initial list must contain three children")
 			}
@@ -159,7 +243,7 @@ func TestReconcilerInsertionsAndDeletions(t *testing.T) {
 		testSpan(testProps{Key: "B", ID: "id-b"}, kitex.Text("B")),
 	))
 
-	appReal := first(root.container)
+	appReal := root.container.First()
 
 	// Render: A, C, B (Insertion in middle)
 	root.Render(testBox(testSpan(testProps{Key: "A", ID: "id-a"}, kitex.Text("A")),
@@ -221,7 +305,7 @@ func TestReconcilerStateUpdateListReverse(t *testing.T) {
 
 	root.Render(AppComp())
 
-	appReal := first(root.container)
+	appReal := root.container.First()
 	before := slices.Clone(appReal.Children)
 	realA, realB, realC := before[0], before[1], before[2]
 
@@ -276,8 +360,8 @@ func TestReconcilerConditionalNilChildren(t *testing.T) {
 	// 1. Initial Render (conditional is true)
 	root.Render(Comp())
 
-	parent := first(root.container)
-	if first(parent) == nil {
+	parent := root.container.First()
+	if parent.First() == nil {
 		t.Fatalf("expected parent to have children")
 	}
 
@@ -466,38 +550,9 @@ func TestFragmentComponentReconciliation(t *testing.T) {
 
 	// 3. Unmount
 	root.Render(nil)
-	if first(root.container) != nil {
-		t.Errorf("expected container to be empty after unmount, but has child %v", first(root.container))
+	if root.container.First() != nil {
+		t.Errorf("expected container to be empty after unmount, but has child %v", root.container.First())
 	}
-}
-
-func TestReconciler_UnmountAlreadyDetachedNode(t *testing.T) {
-	root := newTestRoot(t)
-
-	// Mount a Box with two children
-	root.Render(boxWith(testProps{ID: "app"},
-		testSpan(testProps{ID: "child1"}, kitex.Text("Hello")),
-		testSpan(testProps{ID: "child2"}, kitex.Text("World")),
-	))
-
-	appReal := first(root.container)
-	child1Real := first(appReal)
-
-	// Manually remove child1 from appReal outside of kitex (direct DOM manipulation)
-	root.host.RemoveChild(appReal, child1Real)
-
-	// Now render with child1 removed in VDOM
-	// This will trigger unmounting of child1 in reconciler. Since child1 is already detached,
-	// it should NOT panic.
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("reconciler panicked when unmounting already detached node: %v", r)
-		}
-	}()
-
-	root.Render(boxWith(testProps{ID: "app"},
-		testSpan(testProps{ID: "child2"}, kitex.Text("World")),
-	))
 }
 
 func TestReconciler_ComponentNilRenderUnmount(t *testing.T) {
@@ -536,15 +591,15 @@ func TestReconciler_ComponentNilRenderUnmount(t *testing.T) {
 	// 1. Initial Render
 	root.Render(ParentComp())
 
-	appReal := first(root.container)
-	if first(appReal) == nil {
+	appReal := root.container.First()
+	if appReal.First() == nil {
 		t.Fatalf("expected child to be mounted initially")
 	}
 
 	// 2. Make InnerComp render nil
 	setRenderNil(true)
 
-	if first(appReal) != nil {
+	if appReal.First() != nil {
 		t.Fatalf("expected child to be unmounted when InnerComp renders nil")
 	}
 
@@ -552,7 +607,7 @@ func TestReconciler_ComponentNilRenderUnmount(t *testing.T) {
 	setShowParentComp(false)
 
 	// Verify that the tree updated
-	boxReal := first(root.container)
+	boxReal := root.container.First()
 	if boxReal.NodeID != "empty-box" {
 		t.Fatalf("expected empty-box, got %s", boxReal.NodeID)
 	}
@@ -570,330 +625,20 @@ func TestReconciler_ComponentNilRenderUnmount(t *testing.T) {
 	triggerStateUpdate()
 }
 
-func TestReconciler_Case2InsertBeforeRefOutdated(t *testing.T) {
-	root := newTestRoot(t)
-
-	var setCondition func(bool)
-
-	// Inner Component that returns either a Span or a Box based on a condition
-	DynamicComp := kitex.FC("DynamicComp", func(props kitex.NoProps) kitex.Node {
-		cond, setCond := kitex.UseState(true)
-		setCondition = setCond
-		if cond() {
-			return testSpan(testProps{ID: "child-span"})
-		}
-		return boxWith(testProps{ID: "child-box"})
-	})
-
-	// Initial render:
-	// A list: [DynamicComp]
-	// DynamicComp renders to a Span.
-	root.Render(boxWith(testProps{ID: "parent"}, DynamicComp()))
-
-	parentReal := first(root.container)
-	if first(parentReal) == nil || first(parentReal).Tag != "span" {
-		t.Fatalf("expected span child initially")
-	}
-
-	// Update render:
-	// A list: [Span(ID: "new-span"), DynamicComp]
-	// In the same pass, setCondition is false, so DynamicComp renders to a Box.
-	// Since DynamicComp is at the end of both old and new lists, Case 2 matches:
-	// oldEndNode (DynamicComp) == newEndNode (DynamicComp).
-	// During Case 2's reconcile:
-	// DynamicComp updates from rendering Span to Box. The Span is replaced with a Box (Case 3 inside the nested reconcile).
-	// Thus, the old real node (the Span) is unmounted and removed.
-	// The new real node is a Box.
-	// Then, Case 2 finishes, and we have the remaining new child (new-span) to insert.
-	// The reconciler inserts it before the first real node of DynamicComp.
-	// If insertBeforeRef was not updated, it would try to insert before the old detached Span, causing a panic.
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("reconciler panicked during insertion before updated end node: %v", r)
-		}
-	}()
-
-	// We trigger both: set condition to false AND prepend a new span.
-	setCondition(false)
-	root.Render(boxWith(testProps{ID: "parent"},
-		testSpan(testProps{ID: "new-span"}),
-		DynamicComp(),
-	))
-
-	// Verify the final DOM structure
-	var childIDs []string
-	for _, child := range parentReal.Children {
-		childIDs = append(childIDs, child.NodeID)
-	}
-	expectedIDs := []string{"new-span", "child-box"}
-	if !reflect.DeepEqual(childIDs, expectedIDs) {
-		t.Errorf("expected child IDs %v, got %v", expectedIDs, childIDs)
-	}
-}
-
-func TestReconciler_Case4InsertBeforeRefFallback(t *testing.T) {
-	root := newTestRoot(t)
-
-	EmptyComp := kitex.FC("EmptyComp", func(props kitex.NoProps) kitex.Node {
-		return nil
-	})
-
-	// Initial render: [EmptyComp, EndNode, FixedEnd]
-	root.Render(boxWith(testProps{ID: "parent"},
-		EmptyComp(),
-		testSpan(testProps{ID: "end"}),
-		testSpan(testProps{ID: "fixed-end"}),
-	))
-
-	parentReal := first(root.container)
-	var initialIDs []string
-	for _, child := range parentReal.Children {
-		initialIDs = append(initialIDs, child.NodeID)
-	}
-	expectedInit := []string{"end", "fixed-end"}
-	if !reflect.DeepEqual(initialIDs, expectedInit) {
-		t.Fatalf("expected initial IDs %v, got %v", expectedInit, initialIDs)
-	}
-
-	// Reconcile to: [EndNode, NewNode, FixedEnd]
-	// This triggers Case 2 for FixedEnd (updating insertBeforeRef to FixedEnd).
-	// Then Case 4 for EndNode (oldEndNode == newStartNode).
-	// EndNode is moved before EmptyComp (which has no real DOM nodes).
-	// It must fall back to insertBeforeRef (FixedEnd).
-	// If it doesn't, EndNode is inserted at the end (after FixedEnd).
-	root.Render(boxWith(testProps{ID: "parent"},
-		testSpan(testProps{ID: "end"}),
-		testSpan(testProps{ID: "new-node"}),
-		testSpan(testProps{ID: "fixed-end"}),
-	))
-
-	var finalIDs []string
-	for _, child := range parentReal.Children {
-		finalIDs = append(finalIDs, child.NodeID)
-	}
-	expectedFinal := []string{"end", "new-node", "fixed-end"}
-	if !reflect.DeepEqual(finalIDs, expectedFinal) {
-		t.Errorf("expected final IDs %v, got %v", expectedFinal, finalIDs)
-	}
-}
-
-func TestReconciler_Case5InsertBeforeRefFallback(t *testing.T) {
-	root := newTestRoot(t)
-
-	EmptyComp := kitex.FC("EmptyComp", func(props kitex.NoProps) kitex.Node {
-		return nil
-	})
-
-	// Initial render: [EmptyComp, MatchedNode, FixedEnd]
-	root.Render(boxWith(testProps{ID: "parent"},
-		EmptyComp(),
-		testSpan(testProps{ID: "matched", Key: "m"}),
-		testSpan(testProps{ID: "fixed-end"}),
-	))
-
-	parentReal := first(root.container)
-	var initialIDs []string
-	for _, child := range parentReal.Children {
-		initialIDs = append(initialIDs, child.NodeID)
-	}
-	t.Logf("Initial DOM IDs: %v", initialIDs)
-
-	// Reconcile to: [MatchedNode, NewNode, FixedEnd]
-	root.Render(boxWith(testProps{ID: "parent"},
-		testSpan(testProps{ID: "matched", Key: "m"}),
-		testSpan(testProps{ID: "new-node"}),
-		testSpan(testProps{ID: "fixed-end"}),
-	))
-
-	var finalIDs []string
-	for _, child := range parentReal.Children {
-		finalIDs = append(finalIDs, child.NodeID)
-	}
-	t.Logf("Final DOM IDs: %v", finalIDs)
-
-	expectedFinal := []string{"matched", "new-node", "fixed-end"}
-	if !reflect.DeepEqual(finalIDs, expectedFinal) {
-		t.Errorf("expected final IDs %v, got %v", expectedFinal, finalIDs)
-	}
-}
-
 func TestReconcilerTagMismatchOrder(t *testing.T) {
 	root := newTestRoot(t)
 
 	// Frame 1: Box
 	root.Render(boxWith(testProps{ID: "target-box"}))
 	parentReal := root.container
-	if first(parentReal) == nil || first(parentReal).Tag != "box" {
+	if parentReal.First() == nil || parentReal.First().Tag != "box" {
 		t.Fatalf("expected box child initially")
 	}
 
 	// Frame 2: Span (tag mismatch). Replaces Box in place.
 	root.Render(testSpan(testProps{ID: "target-span"}))
-	if first(parentReal) == nil || first(parentReal).Tag != "span" {
+	if parentReal.First() == nil || parentReal.First().Tag != "span" {
 		t.Fatalf("expected span child after tag mismatch replacement")
-	}
-}
-
-func TestReconcilerKeylessWarnings(t *testing.T) {
-	kitex.EnableDevMode = true
-	defer func() { kitex.EnableDevMode = false }()
-
-	var buf bytes.Buffer
-	handler := slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})
-	logger := slog.New(handler)
-
-	oldLogger := log.Logger()
-	log.SetLogger(logger)
-	defer log.SetLogger(oldLogger)
-
-	root := newTestRoot(t)
-
-	// Test 1: Fragment returned by component with keyless child elements
-	KeylessComp := kitex.FC("KeylessComp", func(props kitex.NoProps) kitex.Node {
-		return kitex.Fragment(
-			testSpan(testProps{ID: "child1"}),
-			testSpan(testProps{ID: "child2"}),
-		)
-	})
-
-	root.Render(KeylessComp())
-	if !strings.Contains(buf.String(), "Component returned a fragment containing child nodes without explicit keys") {
-		t.Errorf("expected warning for keyless fragment siblings, got log: %s", buf.String())
-	}
-	buf.Reset()
-
-	// Test 2: Tag mismatch replacement on keyless root nodes
-	root.Render(testSpan(testProps{ID: "keyless-span"}))
-	buf.Reset()
-	root.Render(boxWith(testProps{ID: "keyless-box"}))
-	if !strings.Contains(buf.String(), "Keyless type mismatch replacement detected") {
-		t.Errorf("expected warning for keyless type mismatch replacement, got log: %s", buf.String())
-	}
-	buf.Reset()
-
-	// Test 3: Keyless node shifting in dynamic list reconciliation
-	// We set up a list where keyless nodes shift.
-	// Frame 1: [Span1, Box1, Span2]
-	root.Render(boxWith(testProps{ID: "list-parent"},
-		testSpan(testProps{ID: "s1"}),
-		boxWith(testProps{ID: "b1"}),
-		testSpan(testProps{ID: "s2"}),
-	))
-	buf.Reset()
-
-	// Frame 2: [Box2, Span1, Box1, Box3] - this forces Box1 to shift
-	root.Render(boxWith(testProps{ID: "list-parent"},
-		boxWith(testProps{ID: "b2"}),
-		testSpan(testProps{ID: "s1"}),
-		boxWith(testProps{ID: "b1"}),
-		boxWith(testProps{ID: "b3"}),
-	))
-
-	if !strings.Contains(buf.String(), "Keyless node shifting detected") {
-		t.Errorf("expected warning for keyless node shifting, got log: %s", buf.String())
-	}
-}
-
-func TestReconcilerDirtyBufferSharing(t *testing.T) {
-	root := newTestRoot(t)
-
-	var runCountA int
-	var runCountB int
-	var runCountC int
-	var runCountD int
-	var runCountE int
-
-	var setA func(int)
-	var setB func(int)
-	var setC func(int)
-	var setD func(int)
-	var setE func(int)
-
-	CompE := kitex.FC("CompE", func(props kitex.NoProps) kitex.Node {
-		state, set := kitex.UseState(0)
-		setE = set
-		runCountE++
-		return testSpan(testProps{ID: fmt.Sprintf("e-%d", state())})
-	})
-
-	CompD := kitex.FC("CompD", func(props kitex.NoProps) kitex.Node {
-		state, set := kitex.UseState(0)
-		setD = set
-		runCountD++
-		return testSpan(testProps{ID: fmt.Sprintf("d-%d", state())})
-	})
-
-	CompC := kitex.FC("CompC", func(props kitex.NoProps) kitex.Node {
-		state, set := kitex.UseState(0)
-		setC = set
-		runCountC++
-		return testSpan(testProps{ID: fmt.Sprintf("c-%d", state())})
-	})
-
-	CompB := kitex.FC("CompB", func(props kitex.NoProps) kitex.Node {
-		state, set := kitex.UseState(0)
-		setB = set
-		runCountB++
-		if state() > 0 {
-			// Trigger two state updates to overwrite index 1 (CompA)
-			setC(1)
-			setE(1)
-		}
-		return testSpan(testProps{ID: fmt.Sprintf("b-%d", state())})
-	})
-
-	CompA := kitex.FC("CompA", func(props kitex.NoProps) kitex.Node {
-		state, set := kitex.UseState(0)
-		setA = set
-		runCountA++
-		return testSpan(testProps{ID: fmt.Sprintf("a-%d", state())})
-	})
-
-	// Root triggers queueing
-	var setTrigger func(bool)
-
-	Root := kitex.FC("Root", func(props kitex.NoProps) kitex.Node {
-		state, set := kitex.UseState(false)
-		setTrigger = set
-		kitex.UseLayoutEffect(func() {
-			if state() {
-				// Queue B, A, D
-				setB(1)
-				setA(1)
-				setD(1)
-			}
-		}, state())
-		return testBox(CompB(),
-			CompA(),
-			CompD(),
-			CompC(),
-			CompE(),
-		)
-	})
-
-	root.Render(Root())
-
-	// Reset counters
-	runCountA = 0
-	runCountB = 0
-	runCountC = 0
-	runCountD = 0
-	runCountE = 0
-
-	// Trigger layout effect to queue B, A, D
-	setTrigger(true)
-
-	// Kick off the dirty loop
-	setB(2)
-
-	if runCountA == 0 {
-		t.Errorf("CompA was skipped during dirty component processing (likely due to dirty queue buffer sharing corruption)!")
-	}
-	if runCountB == 0 {
-		t.Errorf("CompB was not processed!")
-	}
-	if runCountD == 0 {
-		t.Errorf("CompD was not processed!")
 	}
 }
 
@@ -906,7 +651,7 @@ func TestReconcilerConditionalEndItem(t *testing.T) {
 	))
 
 	// Verify initial state
-	realParent := first(root.container)
+	realParent := root.container.First()
 	var ids []string
 	for _, child := range realParent.Children {
 		ids = append(ids, child.NodeID)
@@ -942,7 +687,7 @@ func TestReconcilerFragmentConditionalEndItem(t *testing.T) {
 		kitex.If(false, func() kitex.Node { return testSpan(testProps{ID: "span-cond"}) }),
 	))
 
-	realParent := first(root.container)
+	realParent := root.container.First()
 	var ids []string
 	for _, child := range realParent.Children {
 		ids = append(ids, child.NodeID)
@@ -975,17 +720,17 @@ func TestReconcilerKeyMismatchReplacement(t *testing.T) {
 	// Frame 1: Box with Key "A"
 	root.Render(boxWith(testProps{Key: "A", ID: "box-a"}))
 	parentReal := root.container
-	if first(parentReal) == nil || first(parentReal).NodeID != "box-a" {
+	if parentReal.First() == nil || parentReal.First().NodeID != "box-a" {
 		t.Fatalf("expected box-a initially")
 	}
-	oldReal := first(parentReal)
+	oldReal := parentReal.First()
 
 	// Frame 2: Box with Key "B" (key mismatch). Replaces Box A in place.
 	root.Render(boxWith(testProps{Key: "B", ID: "box-b"}))
-	if first(parentReal) == nil || first(parentReal).NodeID != "box-b" {
+	if parentReal.First() == nil || parentReal.First().NodeID != "box-b" {
 		t.Fatalf("expected box-b after key mismatch replacement")
 	}
-	newReal := first(parentReal)
+	newReal := parentReal.First()
 	if oldReal == newReal {
 		t.Fatalf("expected DOM element to be destroyed and replaced, but it was patched in place")
 	}
@@ -1026,17 +771,17 @@ func TestReconcilerStaleParentRefsPropagation(t *testing.T) {
 
 	// 1. Initial Render: renders App -> Parent -> Child -> Box(Key "A", ID "child-a")
 	root.Render(App())
-	if first(root.container) == nil || first(root.container).NodeID != "child-a" {
-		t.Fatalf("expected child-a initially, got %v", first(root.container))
+	if root.container.First() == nil || root.container.First().NodeID != "child-a" {
+		t.Fatalf("expected child-a initially, got %v", root.container.First())
 	}
-	oldReal := first(root.container)
+	oldReal := root.container.First()
 
 	// 2. Trigger Child state change: swaps key from "A" to "B"
 	setStep(2)
-	if first(root.container) == nil || first(root.container).NodeID != "child-b" {
-		t.Fatalf("expected child-b after update, got %v", first(root.container))
+	if root.container.First() == nil || root.container.First().NodeID != "child-b" {
+		t.Fatalf("expected child-b after update, got %v", root.container.First())
 	}
-	newReal := first(root.container)
+	newReal := root.container.First()
 	if oldReal == newReal {
 		t.Fatalf("expected child DOM node to be replaced")
 	}
@@ -1044,247 +789,12 @@ func TestReconcilerStaleParentRefsPropagation(t *testing.T) {
 	// 3. Trigger App state change: transitions from "parent" to "other-screen"
 	setScreen("other")
 	// Verify that the container has transitioned and the child-b DOM element is removed
-	if first(root.container) == nil || first(root.container).NodeID != "other-screen" {
-		t.Fatalf("expected other-screen after route transition, got %v", first(root.container))
+	if root.container.First() == nil || root.container.First().NodeID != "other-screen" {
+		t.Fatalf("expected other-screen after route transition, got %v", root.container.First())
 	}
 	// Verify child-b was removed (no sibling left)
 	if len(root.container.Children) > 1 {
 		t.Fatalf("zombie element left in DOM after transition: %v", root.container.Children[1])
-	}
-}
-
-func collectChildText(parent *kitextest.MemoryNode) string {
-	var sb strings.Builder
-	for _, child := range parent.Children {
-		sb.WriteString(nodeText(child))
-	}
-	return sb.String()
-}
-
-func TestLateChildInsideFragmentKeepsItsPosition(t *testing.T) {
-	root := newTestRoot(t)
-
-	var set func(bool)
-	late := kitex.FC("Late", func(_ kitex.NoProps) kitex.Node {
-		on, setOn := kitex.UseState(false)
-		set = setOn
-		if !on() {
-			return nil
-		}
-		return kitex.Text("LATE")
-	})
-
-	root.Render(testBox(kitex.Text("FIRST"),
-		kitex.Fragment(
-			kitex.Fragment(
-				late(),
-			),
-		),
-		kitex.Text("LAST"),
-	))
-
-	parentEl := first(root.container)
-	if got := collectChildText(parentEl); got != "FIRSTLAST" {
-		t.Fatalf("initial render: want %q, got %q", "FIRSTLAST", got)
-	}
-
-	set(true)
-
-	if got := collectChildText(parentEl); got != "FIRSTLATELAST" {
-		t.Fatalf("after late state update inside nested Fragment: want %q, got %q", "FIRSTLATELAST", got)
-	}
-}
-
-func TestLateChildBetweenEmptySiblingComponentsKeepsItsPosition(t *testing.T) {
-	root := newTestRoot(t)
-
-	emptyBefore := kitex.FC("EmptyBefore", func(_ kitex.NoProps) kitex.Node {
-		return nil
-	})
-	emptyAfter := kitex.FC("EmptyAfter", func(_ kitex.NoProps) kitex.Node {
-		return nil
-	})
-
-	var set1, set2 func(bool)
-	late1 := kitex.FC("Late1", func(_ kitex.NoProps) kitex.Node {
-		on, setOn := kitex.UseState(false)
-		set1 = setOn
-		if !on() {
-			return nil
-		}
-		return kitex.Text("LATE1")
-	})
-	late2 := kitex.FC("Late2", func(_ kitex.NoProps) kitex.Node {
-		on, setOn := kitex.UseState(false)
-		set2 = setOn
-		if !on() {
-			return nil
-		}
-		return kitex.Text("LATE2")
-	})
-
-	root.Render(testBox(kitex.Text("FIRST"),
-		emptyBefore(),
-		late1(),
-		emptyAfter(),
-		late2(),
-		emptyAfter(),
-		kitex.Text("LAST"),
-	))
-
-	parentEl := first(root.container)
-	if got := collectChildText(parentEl); got != "FIRSTLAST" {
-		t.Fatalf("initial render: want %q, got %q", "FIRSTLAST", got)
-	}
-
-	// Activate late2 first, then late1, verifying late1 anchors before late2 (not after it).
-	set2(true)
-	if got := collectChildText(parentEl); got != "FIRSTLATE2LAST" {
-		t.Fatalf("after late2 activates: want %q, got %q", "FIRSTLATE2LAST", got)
-	}
-
-	set1(true)
-	if got := collectChildText(parentEl); got != "FIRSTLATE1LATE2LAST" {
-		t.Fatalf("after late1 activates before late2: want %q, got %q", "FIRSTLATE1LATE2LAST", got)
-	}
-}
-
-func TestLateChildInsideProviderAndWrapperUnmountsCleanly(t *testing.T) {
-	root := newTestRoot(t)
-
-	ctx := kitex.CreateContext("P:")
-	var setLate func(bool)
-	late := kitex.FC("Late", func(_ kitex.NoProps) kitex.Node {
-		on, setOn := kitex.UseState(false)
-		setLate = setOn
-		prefix := kitex.UseContext(ctx)
-		if !on() {
-			return nil
-		}
-		return kitex.Text(prefix + "LATE")
-	})
-
-	wrapper := kitex.FC("Wrapper", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Fragment(late())
-	})
-
-	var setShowWrapper func(bool)
-	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		show, setShow := kitex.UseState(true)
-		setShowWrapper = setShow
-		if !show() {
-			return testBox(kitex.Text("FIRST"), kitex.Text("LAST"))
-		}
-		return testBox(kitex.Text("FIRST"),
-			ctx.Provider("CTX:", wrapper()),
-			kitex.Text("LAST"),
-		)
-	})
-
-	root.Render(app())
-	parentEl := first(root.container)
-	if got := collectChildText(parentEl); got != "FIRSTLAST" {
-		t.Fatalf("initial render: want %q, got %q", "FIRSTLAST", got)
-	}
-
-	setLate(true)
-	if got := collectChildText(parentEl); got != "FIRSTCTX:LATELAST" {
-		t.Fatalf("after late activates: want %q, got %q", "FIRSTCTX:LATELAST", got)
-	}
-
-	// Unmounting the wrapper/provider after late mounted on its own must remove late's DOM node.
-	setShowWrapper(false)
-	if got := collectChildText(parentEl); got != "FIRSTLAST" {
-		t.Fatalf("after unmounting wrapper: want %q, got %q", "FIRSTLAST", got)
-	}
-}
-
-// A component flagged dirty while it is being rendered must still be re-rendered.
-//
-// This reproduces the interleaving a worker goroutine produces: a state change
-// starts a flush, the flush swaps the component out of the dirty queue and
-// renders it, and a second state change lands while that render is running. The
-// dirty flag used to be cleared after ReRender, which erased the second flag;
-// the re-queued component was then skipped as clean and the update was dropped
-// silently.
-
-func TestDirtyDuringRenderIsNotLost(t *testing.T) {
-	root := newTestRoot(t)
-
-	renderCount := 0
-	var setVal func(int)
-
-	comp := kitex.FC("FlagDuringRender", func(_ kitex.NoProps) kitex.Node {
-		val, setter := kitex.UseState(0)
-		setVal = setter
-		renderCount++
-
-		// Re-flag exactly once, from inside a flush-driven render.
-		if val() == 1 {
-			setter(7)
-		}
-
-		return testBox(kitex.Text(strconv.Itoa(val())))
-	})
-
-	root.Render(comp())
-	if renderCount != 1 {
-		t.Fatalf("expected 1 render on mount, got %d", renderCount)
-	}
-
-	// External state change drives the flush during which the component
-	// re-flags itself.
-	setVal(1)
-
-	if renderCount < 3 {
-		t.Fatalf("expected the flag raised during the flush render to trigger another pass, got %d render(s)", renderCount)
-	}
-
-	box := first(root.container)
-	if got := collectChildText(box); got != "7" {
-		t.Errorf("expected the value flagged during render to reach the DOM, got %q", got)
-	}
-}
-
-func TestLateChildKeepsItsPosition(t *testing.T) {
-	root := newTestRoot(t)
-
-	var set func(bool)
-	late := kitex.FC("Late", func(_ kitex.NoProps) kitex.Node {
-		on, setOn := kitex.UseState(false)
-		set = setOn
-		if !on() {
-			return nil
-		}
-		return kitex.Text("LATE")
-	})
-
-	root.Render(testBox(
-		kitex.Text("FIRST"),
-		late(),
-		kitex.Text("LAST"),
-	))
-
-	parentEl := first(root.container)
-	if got := nodeText(parentEl); got != "FIRSTLAST" {
-		t.Fatalf("initial render: want %q, got %q", "FIRSTLAST", got)
-	}
-
-	set(true)
-
-	if got := nodeText(parentEl); got != "FIRSTLATELAST" {
-		t.Fatalf("after late state update: want %q, got %q", "FIRSTLATELAST", got)
-	}
-
-	// Toggle off and back on via its own state to ensure position is retained across cycles.
-	set(false)
-	if got := nodeText(parentEl); got != "FIRSTLAST" {
-		t.Fatalf("after hiding late child: want %q, got %q", "FIRSTLAST", got)
-	}
-
-	set(true)
-	if got := nodeText(parentEl); got != "FIRSTLATELAST" {
-		t.Fatalf("after re-showing late child: want %q, got %q", "FIRSTLATELAST", got)
 	}
 }
 
@@ -1486,8 +996,8 @@ func TestReconciler_MovedComponentRootTypeChange(t *testing.T) {
 				}
 
 				root.Render(wrap(tc.before))
-				rowEl := first(root.container)
-				oldBox := findNode(root.container, "mode-box")
+				rowEl := root.container.First()
+				oldBox := root.container.Find("mode-box")
 				if oldBox == nil {
 					t.Fatalf("expected mode-box to be mounted in initial state")
 				}
@@ -1501,7 +1011,7 @@ func TestReconciler_MovedComponentRootTypeChange(t *testing.T) {
 				if oldBox.Parent != nil {
 					t.Errorf("expected replaced mode-box DOM node to remain detached, got parent=%v", oldBox.Parent)
 				}
-				if findNode(root.container, "mode-box") != nil {
+				if root.container.Find("mode-box") != nil {
 					t.Errorf("expected mode-box ID to be unregistered from document")
 				}
 			})
@@ -1516,7 +1026,7 @@ func collectElementSummary(parent *kitextest.MemoryNode) []string {
 		if tag == "" {
 			tag = "#text"
 		}
-		out = append(out, tag+":"+c.ID()+":"+nodeText(c))
+		out = append(out, tag+":"+c.ID()+":"+c.Text())
 	}
 	return out
 }

@@ -86,7 +86,9 @@ func TestKitexIfElseFnSameIDKeepsNewElement_Term(t *testing.T) {
 
 	container := element.Box()
 	env.Mount(container)
-	term.Render(App(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+	root.Render(App())
 	env.Flush()
 
 	setFirst(false)

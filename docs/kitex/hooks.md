@@ -234,6 +234,13 @@ Use `UseCallback` when passing a handler to a memoized child or context consumer
 
 ## Effects and async work
 
+Setups run in tree order among siblings, children before parents. When a component is
+removed, its layout and passive cleanups run synchronously, parent before child, before any
+setup. For updates, all layout cleanups precede all layout setups in the commit task. One
+macrotask runs the updated passive cleanups, then all passive setups. The root drains pending
+passive work before another render, even when a layout effect schedules it. See the
+[reconciler phases](../architecture/kitex-reconciler.md#phases).
+
 `kitex.UseAsync(fn)` returns a `func()` handler. Each invocation runs `fn` on its own
 goroutine. The handler can await a promise while the loop
 continues processing input and frames. Unmount cancels its context and disables the handler.

@@ -58,7 +58,9 @@ func TestExitBars(t *testing.T) {
 				if vdom {
 					root := element.Box()
 					env.Mount(root)
-					term.Render(KitexExitBar(tc.hints...), root)
+					mounted := term.CreateRootIn(root)
+					defer mounted.Unmount()
+					mounted.Render(KitexExitBar(tc.hints...))
 				} else {
 					env.Mount(ExitBar(tc.hints...))
 				}
@@ -103,7 +105,11 @@ func TestWithExitBars(t *testing.T) {
 
 		root := element.Box()
 		env.Mount(root)
-		term.Render(KitexWithExitBar(term.Box(term.BoxProps{}, kitex.Text("hello")), H("q", "quit")), root)
+		mounted := term.CreateRootIn(root)
+		defer mounted.Unmount()
+
+		mounted.Render(KitexWithExitBar(
+			term.Box(term.BoxProps{}, kitex.Text("hello")), H("q", "quit")))
 		env.Flush()
 
 		got := env.DumpText()

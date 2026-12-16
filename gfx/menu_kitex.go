@@ -46,30 +46,58 @@ type kitexMenuAdapter struct {
 
 var _ chrome.MenuRenderer = (*kitexMenuAdapter)(nil)
 
-func adapterHost(doc dom.Document) *element.ViewElement {
-	host := element.NewView(doc)
+type adapterView struct {
+	*element.ViewElement
+	root *kitex.Root
+}
+
+var _ dom.Element = (*adapterView)(nil)
+var _ dom.Lifecycle = (*adapterView)(nil)
+
+// OnConnected preserves the existing root across moves.
+func (v *adapterView) OnConnected() {}
+
+// OnDisconnected runs before IsConnected changes. Defer the check until the
+// move finishes and the enclosing commit releases the reconciler lock.
+func (v *adapterView) OnDisconnected() {
+	if win, ok := dom.HostAs[*windowhost.Window](v.OwnerDocument()); ok {
+		win.PostMacro(func() {
+			if !v.IsConnected() {
+				v.root.Unmount()
+			}
+		})
+		return
+	}
+
+	// Standalone documents have no host queue.
+	v.root.Unmount()
+}
+
+func adapterHost(doc dom.Document) *adapterView {
+	host := &adapterView{ViewElement: element.NewView(doc)}
+	host.root = CreateRoot(host)
 	host.SetStyle(style.S().Display(style.DisplayBlock))
 	return host
 }
 
 func (a *kitexMenuAdapter) CreateFace(p chrome.MenuFaceProps) dom.Element {
 	host := adapterHost(p.Env.Document)
-	Render(a.r.Face(p), host)
+	host.root.Render(a.r.Face(p))
 	return host
 }
 
 func (a *kitexMenuAdapter) UpdateFace(el dom.Element, p chrome.MenuFaceProps) {
-	Render(a.r.Face(p), el)
+	el.(*adapterView).root.Render(a.r.Face(p))
 }
 
 func (a *kitexMenuAdapter) CreateItem(p chrome.MenuItemProps) dom.Element {
 	host := adapterHost(p.Env.Document)
-	Render(a.r.Item(p), host)
+	host.root.Render(a.r.Item(p))
 	return host
 }
 
 func (a *kitexMenuAdapter) UpdateItem(el dom.Element, p chrome.MenuItemProps) {
-	Render(a.r.Item(p), el)
+	el.(*adapterView).root.Render(a.r.Item(p))
 }
 
 // DefaultKitexMenuRenderer is Kite's built-in menu look as a
@@ -530,23 +558,23 @@ var _ chrome.MenuBarRenderer = (*kitexMenuBarAdapter)(nil)
 
 func (a *kitexMenuBarAdapter) CreateBar(p chrome.MenuBarProps) dom.Element {
 	host := adapterHost(p.Env.Document)
-	Render(a.r.Bar(p), host)
+	host.root.Render(a.r.Bar(p))
 	return host
 }
 
 func (a *kitexMenuBarAdapter) UpdateBar(el dom.Element, p chrome.MenuBarProps) {
-	Render(a.r.Bar(p), el)
+	el.(*adapterView).root.Render(a.r.Bar(p))
 }
 
 func (a *kitexMenuBarAdapter) CreateBarItem(p chrome.MenuBarItemProps) dom.Element {
 	host := adapterHost(p.Env.Document)
 	host.SetStyle(style.S().Display(style.DisplayFlex).Flex(0, 0, style.Auto))
-	Render(a.r.BarItem(p), host)
+	host.root.Render(a.r.BarItem(p))
 	return host
 }
 
 func (a *kitexMenuBarAdapter) UpdateBarItem(el dom.Element, p chrome.MenuBarItemProps) {
-	Render(a.r.BarItem(p), el)
+	el.(*adapterView).root.Render(a.r.BarItem(p))
 }
 
 // DefaultKitexMenuBarRenderer is Kite's built-in menu bar look as a
@@ -659,12 +687,12 @@ var _ chrome.MenuButtonRenderer = (*kitexMenuButtonAdapter)(nil)
 func (a *kitexMenuButtonAdapter) CreateButton(p chrome.MenuButtonProps) dom.Element {
 	host := adapterHost(p.Env.Document)
 	host.SetStyle(style.S().Display(style.DisplayFlex).Flex(0, 0, style.Auto))
-	Render(a.r.Button(p), host)
+	host.root.Render(a.r.Button(p))
 	return host
 }
 
 func (a *kitexMenuButtonAdapter) UpdateButton(el dom.Element, p chrome.MenuButtonProps) {
-	Render(a.r.Button(p), el)
+	el.(*adapterView).root.Render(a.r.Button(p))
 }
 
 // DefaultKitexMenuButtonRenderer is Kite's built-in menu button look as a

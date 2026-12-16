@@ -12,65 +12,35 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
-type TestProps struct {
-	Label string
+func testBox(children ...kitex.Node) kitex.Node { return boxWith(testProps{}, children...) }
+
+type testRoot struct {
+	*kitex.Root
+	host      *kitextest.ImmediateHost
+	container *kitextest.MemoryNode
 }
 
-type TestChildrenProps struct {
-	Title string
+func newTestRoot(t testing.TB) *testRoot {
+	t.Helper()
+	host := new(kitextest.ImmediateHost)
+	container := new(kitextest.MemoryNode)
+	root := kitex.CreateRoot(host, container)
+	t.Cleanup(root.Unmount)
+	return &testRoot{root, host, container}
 }
 
-func TestFCAndFCCConstruction(t *testing.T) {
-	// Test FC
-	myComp := kitex.FC("myComponent", func(props TestProps) kitex.Node {
-		return boxWith(testProps{
-			ID: props.Label,
-		})
-	})
+func renderAndFlush(root *kitex.Root, host *kitextest.MemoryHost, n kitex.Node) {
+	root.Render(n)
+	host.Flush()
+}
 
-	node := myComp.Props(TestProps{Label: "hello"})
-	compNode, ok := node.(*kitex.ComponentNode[TestProps])
-	if !ok {
-		t.Fatalf("expected *ComponentNode[TestProps], got %T", node)
-	}
-
-	if compNode.TagName() != "myComponent" {
-		t.Errorf("expected tag name myComponent, got %s", compNode.TagName())
-	}
-	if compNode.PropsVal.Label != "hello" {
-		t.Errorf("expected Label hello, got %s", compNode.PropsVal.Label)
-	}
-
-	// Test FCC
-	myCompWithChildren := kitex.FCC("myChildrenComponent", func(props TestChildrenProps, children ...kitex.Node) kitex.Node {
-		return boxWith(testProps{
-			ID: props.Title,
-		}, children...)
-	})
-
-	child1 := kitex.Text("child1")
-	child2 := kitex.Text("child2")
-	nodeWithChildren := myCompWithChildren.Props(TestChildrenProps{Title: "layout"}, child1, child2)
-
-	compNodeWithChildren, ok := nodeWithChildren.(*kitex.ComponentNode[TestChildrenProps])
-	if !ok {
-		t.Fatalf("expected *ComponentNode[TestChildrenProps], got %T", nodeWithChildren)
-	}
-
-	if compNodeWithChildren.PropsVal.Title != "layout" {
-		t.Errorf("expected Title layout, got %s", compNodeWithChildren.PropsVal.Title)
-	}
-	children := compNodeWithChildren.PassedChildren
-	if len(children) != 2 {
-		t.Errorf("expected 2 passed children, got %d", len(children))
-	}
-	if children[0] != child1 || children[1] != child2 {
-		t.Errorf("passed children do not match original children")
-	}
+func sameFunction[F ~func(T), T any](a, b F) bool {
+	return *(*unsafe.Pointer)(unsafe.Pointer(&a)) == *(*unsafe.Pointer)(unsafe.Pointer(&b))
 }
 
 func TestUseStateFunc(t *testing.T) {
@@ -605,34 +575,6 @@ func TestUseCallback_NoDeps_MemoizesAcrossLifetime(t *testing.T) {
 	}
 }
 
-// BenchmarkContextFlatReconcile measures the reconciliation cost of 100 elements
-// wrapped inside a Context.Provider (requiring reconciler-level flattening and context push/pop).
-func BenchmarkContextFlatReconcile(b *testing.B) {
-	kitex.EnableDevMode = false
-	root := newTestRoot(b)
-
-	ctx := kitex.CreateContext("value")
-
-	listA := make([]kitex.Node, 100)
-	for i := range 100 {
-		listA[i] = testSpan(testProps{ID: fmt.Sprintf("id-%d", i)}, kitex.Text(fmt.Sprintf("Item %d", i)))
-	}
-	rootA := testBox(ctx.Provider("value", listA...))
-
-	listB := make([]kitex.Node, 100)
-	for i := range 100 {
-		idx := 99 - i
-		listB[i] = testSpan(testProps{ID: fmt.Sprintf("id-%d", idx)}, kitex.Text(fmt.Sprintf("Item %d-updated", idx)))
-	}
-	rootB := testBox(ctx.Provider("value", listB...))
-
-	b.ResetTimer()
-	for b.Loop() {
-		root.Render(rootA)
-		root.Render(rootB)
-	}
-}
-
 func TestUseAsyncUnmount(t *testing.T) {
 	synctest.Test(t, exerciseAsyncUnmount)
 }
@@ -677,7 +619,7 @@ func exerciseAsyncUnmount(t *testing.T) {
 func TestUseEffect_RunsAfterFlush(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	effectCalled := false
 	comp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {
@@ -703,7 +645,7 @@ func TestUseEffect_RunsAfterFlush(t *testing.T) {
 func TestUseEffectEveryRender_RunsEveryRender(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	var setTrigger func(int)
 	runCount := 0
@@ -738,7 +680,7 @@ func TestUseEffectEveryRender_RunsEveryRender(t *testing.T) {
 func TestUseEffectEveryRenderCleanup_RunsAndCleansEveryRender(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	var setTrigger func(int)
 	var events []string
@@ -770,7 +712,7 @@ func TestUseEffectEveryRenderCleanup_RunsAndCleansEveryRender(t *testing.T) {
 func TestUseEffect_NoDeps_RunsOnce(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	var setTrigger func(int)
 	runCount := 0
@@ -799,7 +741,7 @@ func TestUseEffect_NoDeps_RunsOnce(t *testing.T) {
 func TestUseEffect_DepsChanged_Reruns(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	var setVal func(int)
 	runCount := 0
@@ -834,7 +776,7 @@ func TestUseEffect_DepsChanged_Reruns(t *testing.T) {
 func TestUseEffectCleanup_CleansUpBeforeRerun(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	var setVal func(int)
 	var order []string
@@ -866,7 +808,7 @@ func TestUseEffectCleanup_CleansUpBeforeRerun(t *testing.T) {
 func TestUseEffectCleanup_CleansUpOnUnmount(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	cleanupCalled := false
 	comp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {
@@ -975,134 +917,10 @@ func TestUseLayoutEffect_CanTriggerReRender(t *testing.T) {
 	}
 }
 
-func TestUseLayoutEffect_ReentrancyCap(t *testing.T) {
-	root := newTestRoot(t)
-
-	renderCount := 0
-	comp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {
-		renderCount++
-		_, setVal := kitex.UseState(0)
-
-		kitex.UseLayoutEffectEveryRender(func() {
-			setVal(renderCount) // Infinite loop trigger
-		})
-
-		return testBox()
-	})
-
-	root.Render(comp())
-	// Unmount to clear global activeRoots state and prevent dirty-component
-	// pollution from leaking into subsequent benchmarks.
-
-	// Initial render + 10 re-renders = 11 total renders (cap at 10 iterations)
-	if renderCount != 11 {
-		t.Errorf("expected renderCount to be capped at 11, got %d", renderCount)
-	}
-}
-
-func TestDestroy_RunsAllCleanups(t *testing.T) {
-	root := newTestRoot(t)
-	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
-
-	cleanup1Called := false
-	cleanup2Called := false
-
-	comp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {
-		kitex.UseEffectCleanup(func() func() {
-			return func() { cleanup1Called = true }
-		})
-
-		kitex.UseLayoutEffectCleanup(func() func() {
-			return func() { cleanup2Called = true }
-		})
-
-		return testBox()
-	})
-
-	root.Render(comp())
-	scheduler.Flush()
-
-	root.Render(nil) // Destroy/unmount
-
-	if !cleanup1Called {
-		t.Error("expected UseEffectCleanup cleanup to run")
-	}
-	if !cleanup2Called {
-		t.Error("expected UseLayoutEffectCleanup cleanup to run")
-	}
-}
-
-func TestDestroy_RecursiveChildren(t *testing.T) {
-	root := newTestRoot(t)
-	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
-
-	childCleanupCalled := false
-	childComp := kitex.FC("ChildComp", func(_ kitex.NoProps) kitex.Node {
-		kitex.UseEffectCleanup(func() func() {
-			return func() { childCleanupCalled = true }
-		})
-		return testBox()
-	})
-
-	parentComp := kitex.FC("ParentComp", func(_ kitex.NoProps) kitex.Node {
-		return testBox(childComp())
-	})
-
-	root.Render(parentComp())
-	scheduler.Flush()
-
-	root.Render(nil) // Destroy/unmount
-
-	if !childCleanupCalled {
-		t.Error("expected nested child component cleanup to run on unmount")
-	}
-}
-
-func TestFlushBeforeRender_Guarantee(t *testing.T) {
-	root := newTestRoot(t)
-	root.host.loop = new(kitextest.Scheduler)
-
-	var setTrigger func(int)
-	effectRan := false
-	renderedVal := -1
-
-	comp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {
-		val, set := kitex.UseState(0)
-		setTrigger = set
-
-		kitex.UseEffect(func() {
-			effectRan = true
-		})
-
-		renderedVal = val()
-		if val() > 0 {
-			if !effectRan {
-				t.Error("expected effect from mount to run before the second render")
-			}
-		}
-
-		return testBox()
-	})
-
-	root.Render(comp())
-	// Do NOT call scheduler.Flush().
-	// Trigger state update
-	setTrigger(1)
-
-	if renderedVal != 1 {
-		t.Errorf("expected to have rendered val 1, got %d", renderedVal)
-	}
-	if !effectRan {
-		t.Error("expected effect to have run")
-	}
-}
-
 func BenchmarkUseEffect(b *testing.B) {
 	root := newTestRoot(b)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	comp := kitex.FC("BenchComp", func(_ kitex.NoProps) kitex.Node {
 		// Queue up 100 effects
@@ -1115,34 +933,6 @@ func BenchmarkUseEffect(b *testing.B) {
 	for b.Loop() {
 		root.Render(comp())
 		scheduler.Flush()
-	}
-}
-
-func BenchmarkDestroy(b *testing.B) {
-	host := new(kitextest.MemoryHost)
-	scheduler := host
-
-	var buildTree func(depth int) kitex.Node
-	buildTree = func(depth int) kitex.Node {
-		if depth <= 0 {
-			return testBox()
-		}
-		c := kitex.FC("Child", func(_ kitex.NoProps) kitex.Node {
-			kitex.UseEffectCleanup(func() func() {
-				return func() {}
-			})
-			return testBox(buildTree(depth - 1))
-		})
-		return c()
-	}
-
-	for b.Loop() {
-		root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
-		root.Render(buildTree(5))
-		host.Flush()
-		scheduler.Flush()
-		root.Render(nil) // Destroy
-		host.Flush()
 	}
 }
 
@@ -1203,7 +993,7 @@ func TestUseState_UnmountedComponentNoop(t *testing.T) {
 func TestUseTimeout(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	var called atomic.Bool
 	TimeoutApp := kitex.FC("TimeoutApp", func(_ kitex.NoProps) kitex.Node {
@@ -1257,7 +1047,7 @@ func TestUseTimeout(t *testing.T) {
 func TestUseInterval(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	var ticks atomic.Int32
 	IntervalApp := kitex.FC("IntervalApp", func(_ kitex.NoProps) kitex.Node {
@@ -1342,7 +1132,7 @@ func TestUseIntervalPausesAndCallsTheLatestHandler(t *testing.T) {
 func runIntervalSteps(t *testing.T, steps []intervalStep) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 	counts := map[string]*atomic.Int32{"a": new(atomic.Int32), "b": new(atomic.Int32)}
 	app := kitex.FC("IntervalApp", func(p intervalProps) kitex.Node {
 		kitex.UseInterval(func() {
@@ -1368,7 +1158,7 @@ func runIntervalSteps(t *testing.T, steps []intervalStep) {
 func TestUseAsyncEffect(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	type runRecord struct {
 		dep       int
@@ -1479,7 +1269,7 @@ func TestUseAsyncEffect(t *testing.T) {
 func TestUseAsyncEffect_NilEffect(t *testing.T) {
 	root := newTestRoot(t)
 	scheduler := new(kitextest.Scheduler)
-	root.host.loop = scheduler
+	root.host.Loop = scheduler
 
 	comp := kitex.FC("NilAsyncComp", func(_ kitex.NoProps) kitex.Node {
 		kitex.UseAsyncEffect(nil)
@@ -2067,5 +1857,99 @@ func BenchmarkUseMemoHitRate(b *testing.B) {
 	for b.Loop() {
 		node2 := myComp()
 		renderAndFlush(root, host, node2)
+	}
+}
+
+type lifecycleScheduler struct {
+	kitextest.Scheduler
+	ctx  context.Context
+	work sync.WaitGroup
+}
+
+func (s *lifecycleScheduler) Spawn(task func(context.Context)) bool {
+	s.work.Go(func() { task(s.ctx) })
+	return true
+}
+
+var _ scheduler.Scheduler = (*lifecycleScheduler)(nil)
+
+type scheduledHost struct {
+	kitextest.MemoryHost
+	scheduler scheduler.Scheduler
+}
+
+var _ kitex.Host = (*scheduledHost)(nil)
+
+func (h *scheduledHost) Scheduler() scheduler.Scheduler { return h.scheduler }
+
+func TestUseAsyncEffect_SchedulerStopCancelsAndDrains(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	scheduler := &lifecycleScheduler{ctx: ctx}
+	host := &scheduledHost{scheduler: scheduler}
+	root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+	t.Cleanup(root.Unmount)
+	defer cancel()
+	started := make(chan struct{})
+	cancelled := make(chan struct{})
+	var exited atomic.Bool
+
+	comp := kitex.FC("AsyncStopComp", func(_ kitex.NoProps) kitex.Node {
+		kitex.UseAsyncEffect(func(ctx context.Context) {
+			close(started)
+			<-ctx.Done()
+
+			exited.Store(true)
+			close(cancelled)
+		})
+		return testBox()
+	})
+
+	root.Render(comp())
+	host.Flush()
+	scheduler.Flush()
+
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("expected UseAsyncEffect to start via scheduler.Spawn")
+	}
+
+	cancel()
+	scheduler.work.Wait()
+
+	select {
+	case <-cancelled:
+	default:
+		t.Fatal("expected scheduler shutdown to cancel UseAsyncEffect context and drain before returning")
+	}
+	if !exited.Load() {
+		t.Fatal("expected UseAsyncEffect goroutine to finish before scheduler shutdown returned")
+	}
+}
+
+// BenchmarkComponentHooks measures the performance of rendering a component that uses UseState hooks.
+func BenchmarkComponentHooks(b *testing.B) {
+	host := new(kitextest.MemoryHost)
+
+	myCounter := kitex.FC("Counter", func(props kitex.NoProps) kitex.Node {
+		getVal1, setVal1 := kitex.UseState(0)
+		getVal2, setVal2 := kitex.UseState("hello")
+
+		if getVal1() == 0 {
+			setVal1(1)
+		}
+		if getVal2() == "hello" {
+			setVal2("world")
+		}
+
+		return testBox()
+	})
+
+	for b.Loop() {
+		compNode := myCounter()
+		root := kitex.CreateRoot(host, new(kitextest.MemoryNode))
+		root.Render(compNode)
+		host.Flush()
+		root.Unmount()
 	}
 }

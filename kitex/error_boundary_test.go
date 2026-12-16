@@ -327,3 +327,36 @@ func TestErrorBoundary_PropagatesPanicWithoutBoundary(t *testing.T) {
 	h.Root.Render(crashing())
 	h.Flush()
 }
+
+func expectText(t *testing.T, h *kitextest.HostHarness, want string) {
+	t.Helper()
+	h.Flush()
+	if got := h.Container.Text(); got != want {
+		t.Errorf("text = %q, want %q", got, want)
+	}
+}
+
+func TestHostBoundaryRetry(t *testing.T) {
+	broken := true
+	var retry func()
+	child := kitex.FC("Child", func(kitex.NoProps) kitex.Node {
+		if broken {
+			panic("offline")
+		}
+		return label(labelProps{Value: "ready"})
+	})
+	boundary := kitex.ErrorBoundary(kitex.ErrorBoundaryProps{Fallback: func(err any, reset func()) kitex.Node {
+		retry = reset
+		return label(labelProps{Value: err.(string)})
+	}}, child())
+	h := kitextest.Render(t, boundary)
+	if got := h.Container.Children[0].Value; got != "offline" {
+		t.Fatalf("fallback = %q", got)
+	}
+	broken = false
+	retry()
+	h.Flush()
+	if got := h.Container.Children[0].Value; got != "ready" {
+		t.Fatalf("retry = %q", got)
+	}
+}

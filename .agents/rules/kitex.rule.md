@@ -12,7 +12,16 @@ spec:
       - "internal/gfx/vdom/**"
     useWhen: Changing the reconciler, hooks, component constructors or VDOM adapters
 ---
-Background: `docs/architecture/kitex-and-tooling.md`.
+Background: `docs/architecture/kitex-reconciler.md`.
+
+**Phases**
+- Retain one `CreateRoot` handle per mounted tree. Declare every host operation on `Host`.
+- Render under `renderMutex`. Scope `currentComponent` (`*componentState`) to one invocation.
+  Read context from provider ancestors. Create detached nodes only; stage flags and deletions.
+- Commit under the same lock: delete, place, update props/text, set refs, refresh component refs.
+- Outside the lock, clean removed instances parent first, then run layout cleanups and setups.
+  Batch passive update cleanups and setups in a macrotask; drain before another render.
+  Setups are child first, in sibling order.
 
 **Component model**
 - Only two constructors: `FC[P]` → `Component[P]` and `FCC[P]` → `Container[P]`
@@ -26,14 +35,14 @@ Background: `docs/architecture/kitex-and-tooling.md`.
 - Dirty notifications can come from any goroutine (promises, streams, timers). All shared
   state is mutex- or atomic-guarded.
 - `renderMutex` serializes whole-tree work. Each root's `flushMu` guards its dirty queue,
-  scheduling flag and flush depth. Keep them separate so workers can queue while the main
+  scheduling flag and flush guard. Keep them separate so workers can queue while the main
   thread renders.
 - Clear the flush guard **inside** the critical section that proves the queue is empty
   (`finishFlush`); clearing after unlock drops concurrent updates.
 - Clear each component's atomic dirty flag **before** rendering it. Run effects and cleanups
   outside `renderMutex`.
 - Guard `componentState.dirty`, `hookState.value` and `componentRef` fields individually.
-  Callbacks target stable, unpooled component state or boundary failures. Disconnect those
+  Callbacks target stable, unpooled `componentRef` values or boundary failures. Disconnect those
   targets before pooling tree storage.
 
 **Descriptor review**

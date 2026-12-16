@@ -24,11 +24,15 @@ import (
 )
 
 func mountElement(t *testing.T, n kitex.Node, doc dom.Document) dom.Node {
+	node, _ := mountRoot(t, n, doc)
+	return node
+}
+func mountRoot(t *testing.T, n kitex.Node, doc dom.Document) (dom.Node, *kitex.Root) {
 	container := doc.CreateElement("box", nil)
 	root := term.CreateRootIn(container)
 	t.Cleanup(root.Unmount)
 	root.Render(n)
-	return container.FirstChild()
+	return container.FirstChild(), root
 }
 
 func mountedChildren(t *testing.T, n kitex.Node, doc dom.Document) []dom.Node {
@@ -99,7 +103,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Active:   true,
 		}
 		btnNode := term.Button(btnProps)
-		realNode := mountElement(t, btnNode, doc)
+		realNode, realNodeRoot := mountRoot(t, btnNode, doc)
 
 		btnEl, ok := realNode.(*element.ButtonElement)
 		if !ok {
@@ -128,7 +132,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Active:   false,
 		}
 		newBtnNode := term.Button(newBtnProps)
-		term.Render(newBtnNode, realNode.Parent().(dom.Element))
+		realNodeRoot.Render(newBtnNode)
 
 		if btnEl.ID() != "btn2" {
 			t.Errorf("expected updated ID btn2, got %s", btnEl.ID())
@@ -152,7 +156,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			CheckedGlyph:   "[on]",
 		}
 		cbNode := term.Checkbox(cbProps)
-		realNode := mountElement(t, cbNode, doc)
+		realNode, realNodeRoot := mountRoot(t, cbNode, doc)
 
 		cbEl, ok := realNode.(*element.CheckboxElement)
 		if !ok {
@@ -171,7 +175,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			CheckedGlyph:   "[on]",
 		}
 		newCbNode := term.Checkbox(newCbProps)
-		term.Render(newCbNode, realNode.Parent().(dom.Element))
+		realNodeRoot.Render(newCbNode)
 
 		if !cbEl.Checked() {
 			t.Errorf("expected checkbox to be checked after update")
@@ -185,7 +189,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Style: style.S().ListStyleType(style.ListStyleSquare),
 		}
 		ulNode := term.UL(ulProps, term.LI(term.LIProps{}, kitex.Text("one")))
-		realNode := mountElement(t, ulNode, doc)
+		realNode, realNodeRoot := mountRoot(t, ulNode, doc)
 
 		ulEl, ok := realNode.(*element.UnorderedListElement)
 		if !ok {
@@ -208,7 +212,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Style: style.S().ListStyleType(style.ListStyleCircle),
 		}
 		newULNode := term.UL(newULProps, term.LI(term.LIProps{}, kitex.Text("one")))
-		term.Render(newULNode, realNode.Parent().(dom.Element))
+		realNodeRoot.Render(newULNode)
 
 		if ulEl.ID() != "list2" {
 			t.Errorf("expected updated ID list2, got %s", ulEl.ID())
@@ -227,7 +231,8 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "initial input",
 		}
 		inpNode := term.Input(inpProps)
-		realInp := mountElement(t, inpNode, doc).(*element.InputElement)
+		realInpHost, realInpRoot := mountRoot(t, inpNode, doc)
+		realInp := realInpHost.(*element.InputElement)
 
 		if realInp.Value() != "initial input" {
 			t.Errorf("expected value 'initial input', got %s", realInp.Value())
@@ -238,7 +243,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "updated input",
 		}
 		newInpNode := term.Input(newInpProps)
-		term.Render(newInpNode, realInp.Parent().(dom.Element))
+		realInpRoot.Render(newInpNode)
 
 		if realInp.Value() != "updated input" {
 			t.Errorf("expected updated value 'updated input', got %s", realInp.Value())
@@ -250,7 +255,8 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "initial text",
 		}
 		txaNode := term.TextArea(txaProps)
-		realTxa := mountElement(t, txaNode, doc).(*element.TextAreaElement)
+		realTxaHost, realTxaRoot := mountRoot(t, txaNode, doc)
+		realTxa := realTxaHost.(*element.TextAreaElement)
 
 		if realTxa.Value() != "initial text" {
 			t.Errorf("expected value 'initial text', got %s", realTxa.Value())
@@ -261,7 +267,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "updated text",
 		}
 		newTxaNode := term.TextArea(newTxaProps)
-		term.Render(newTxaNode, realTxa.Parent().(dom.Element))
+		realTxaRoot.Render(newTxaNode)
 
 		if realTxa.Value() != "updated text" {
 			t.Errorf("expected updated value 'updated text', got %s", realTxa.Value())
@@ -274,7 +280,8 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val1",
 		}
 		rNode := term.Radio(rProps)
-		realRadio := mountElement(t, rNode, doc).(*element.RadioElement)
+		realRadioHost, realRadioRoot := mountRoot(t, rNode, doc)
+		realRadio := realRadioHost.(*element.RadioElement)
 
 		if realRadio.Value() != "val1" {
 			t.Errorf("expected value val1, got %s", realRadio.Value())
@@ -286,7 +293,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val2",
 		}
 		newRNode := term.Radio(newRProps)
-		term.Render(newRNode, realRadio.Parent().(dom.Element))
+		realRadioRoot.Render(newRNode)
 
 		if realRadio.Value() != "val2" {
 			t.Errorf("expected updated value val2, got %s", realRadio.Value())
@@ -300,7 +307,8 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val1",
 		}
 		optNode := term.Option(optProps)
-		realOpt := mountElement(t, optNode, doc).(*element.OptionElement)
+		realOptHost, realOptRoot := mountRoot(t, optNode, doc)
+		realOpt := realOptHost.(*element.OptionElement)
 
 		// Reflection updates text/value
 		newOptProps := term.OptionProps{
@@ -309,7 +317,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val1_new",
 		}
 		newOptNode := term.Option(newOptProps)
-		term.Render(newOptNode, realOpt.Parent().(dom.Element))
+		realOptRoot.Render(newOptNode)
 
 		// Check unexported fields using reflection in test
 		optVal := reflect.ValueOf(realOpt).Elem()
@@ -326,7 +334,8 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val1",
 		}
 		selNode := term.Select(selProps)
-		realSel := mountElement(t, selNode, doc).(*element.SelectElement)
+		realSelHost, realSelRoot := mountRoot(t, selNode, doc)
+		realSel := realSelHost.(*element.SelectElement)
 
 		if realSel.Value() != "val1" {
 			t.Errorf("expected select value val1, got %s", realSel.Value())
@@ -338,7 +347,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val2",
 		}
 		newSelNode := term.Select(newSelProps)
-		term.Render(newSelNode, realSel.Parent().(dom.Element))
+		realSelRoot.Render(newSelNode)
 
 		if realSel.Value() != "val2" {
 			t.Errorf("expected updated select value val2, got %s", realSel.Value())
@@ -356,7 +365,9 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			term.Option(term.OptionProps{Text: "User", Value: "user"}),
 		)
 
-		term.Render(selNode, container)
+		mounted := term.CreateRootIn(container)
+		defer mounted.Unmount()
+		mounted.Render(selNode)
 
 		realSel := container.FirstChild().(*element.SelectElement)
 
@@ -376,7 +387,8 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			RowSpan: 3,
 		}
 		tdNode := term.TD(tdProps)
-		realTd := mountElement(t, tdNode, doc).(*element.TableCellElement)
+		realTdHost, realTdRoot := mountRoot(t, tdNode, doc)
+		realTd := realTdHost.(*element.TableCellElement)
 
 		if realTd.ColSpan() != 2 {
 			t.Errorf("expected colSpan 2, got %d", realTd.ColSpan())
@@ -391,7 +403,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			RowSpan: 1,
 		}
 		newTdNode := term.TD(newTdProps)
-		term.Render(newTdNode, realTd.Parent().(dom.Element))
+		realTdRoot.Render(newTdNode)
 
 		if realTd.ColSpan() != 1 {
 			t.Errorf("expected updated colSpan 1, got %d", realTd.ColSpan())
@@ -409,7 +421,8 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Flip:      true,
 		}
 		overlayNode := term.Overlay(overlayProps, nil)
-		realOverlay := mountElement(t, overlayNode, doc).(*element.OverlayElement)
+		realOverlayHost, realOverlayRoot := mountRoot(t, overlayNode, doc)
+		realOverlay := realOverlayHost.(*element.OverlayElement)
 
 		if realOverlay.Placement() != geom.PlacementTop {
 			t.Errorf("expected overlay placement top")
@@ -422,7 +435,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Flip:      false,
 		}
 		newOverlayNode := term.Overlay(newOverlayProps, nil)
-		term.Render(newOverlayNode, realOverlay.Parent().(dom.Element))
+		realOverlayRoot.Render(newOverlayNode)
 
 		if realOverlay.Placement() != geom.PlacementBottom {
 			t.Errorf("expected updated overlay placement bottom")
@@ -434,14 +447,15 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			ZIndex: 50,
 		}
 		dialogNode := term.Dialog(dialogProps, nil)
-		realDialog := mountElement(t, dialogNode, doc).(*element.DialogElement)
+		realDialogHost, realDialogRoot := mountRoot(t, dialogNode, doc)
+		realDialog := realDialogHost.(*element.DialogElement)
 
 		newDialogProps := term.DialogProps{
 			ID:     "dial1",
 			ZIndex: 100,
 		}
 		newDialogNode := term.Dialog(newDialogProps, nil)
-		term.Render(newDialogNode, realDialog.Parent().(dom.Element))
+		realDialogRoot.Render(newDialogNode)
 
 		dialVal := reflect.ValueOf(realDialog).Elem()
 		if dialVal.FieldByName("zIndex").Int() != 100 {
@@ -460,7 +474,8 @@ func TestEventListenersUpdate(t *testing.T) {
 	btnNode1 := term.Button(term.ButtonProps{
 		OnClick: fn1,
 	})
-	realBtn := mountElement(t, btnNode1, doc).(*element.ButtonElement)
+	realBtnHost, realBtnRoot := mountRoot(t, btnNode1, doc)
+	realBtn := realBtnHost.(*element.ButtonElement)
 
 	// Trigger click on realBtn
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -472,7 +487,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	btnNode2 := term.Button(term.ButtonProps{
 		OnClick: fn2,
 	})
-	term.Render(btnNode2, realBtn.Parent().(dom.Element))
+	realBtnRoot.Render(btnNode2)
 
 	// Trigger click on realBtn again
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -487,7 +502,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	btnNode3 := term.Button(term.ButtonProps{
 		OnClick: nil,
 	})
-	term.Render(btnNode3, realBtn.Parent().(dom.Element))
+	realBtnRoot.Render(btnNode3)
 
 	// Trigger click on realBtn again
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -512,7 +527,8 @@ func TestEventListenersClosureUpdate(t *testing.T) {
 	}
 
 	btnNode1 := makeBtn(10)
-	realBtn := mountElement(t, btnNode1, doc).(*element.ButtonElement)
+	realBtnHost, realBtnRoot := mountRoot(t, btnNode1, doc)
+	realBtn := realBtnHost.(*element.ButtonElement)
 
 	// Trigger click on realBtn
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -522,7 +538,7 @@ func TestEventListenersClosureUpdate(t *testing.T) {
 
 	// Update to a new button rendering with a new closure capturing 20
 	btnNode2 := makeBtn(20)
-	term.Render(btnNode2, realBtn.Parent().(dom.Element))
+	realBtnRoot.Render(btnNode2)
 
 	// Trigger click on realBtn again
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -569,10 +585,12 @@ func TestElementRefWiring(t *testing.T) {
 	container := element.NewBox(doc)
 	reconcileRef := kitex.CreateRef[dom.Element]()
 
-	term.Render(term.Box(term.BoxProps{
+	mounted := term.CreateRootIn(container)
+	defer mounted.Unmount()
+	mounted.Render(term.Box(term.BoxProps{
 		Ref: reconcileRef,
 		ID:  "reconciled-box",
-	}), container)
+	}))
 
 	if reconcileRef.Current == nil {
 		t.Fatalf("expected reconcileRef.Current to be populated after Render")
@@ -622,7 +640,9 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 
 	container := doc.CreateElement("container", nil)
 	doc.AppendChild(container)
-	term.Render(App(), container)
+	mounted := term.CreateRootIn(container)
+	defer mounted.Unmount()
+	mounted.Render(App())
 
 	realInp := container.FirstChild().(*element.InputElement)
 
@@ -634,7 +654,7 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 
 	// Change state value to empty (clear programmatically) and re-render
 	state.value = ""
-	term.Render(App(), container)
+	mounted.Render(App())
 
 	// Verify it remains focused
 	if fm.Current() != realInp {
@@ -652,7 +672,7 @@ func TestVDOMAttributes(t *testing.T) {
 			"name": "submit-btn",
 		},
 	})
-	realNode := mountElement(t, boxNode, doc)
+	realNode, realNodeRoot := mountRoot(t, boxNode, doc)
 	if realNode == nil {
 		t.Fatal("expected real DOM node")
 	}
@@ -678,7 +698,7 @@ func TestVDOMAttributes(t *testing.T) {
 			"value": "go",
 		},
 	})
-	term.Render(newBoxNode, realNode.Parent().(dom.Element))
+	realNodeRoot.Render(newBoxNode)
 
 	// 'type' should be updated to 'submit'
 	val, ok = el.Attribute("type")
@@ -707,7 +727,8 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 		Value: "hello",
 	}
 	inpNode := term.Input(inpProps)
-	realInp := mountElement(t, inpNode, doc).(*element.InputElement)
+	realInpHost, realInpRoot := mountRoot(t, inpNode, doc)
+	realInp := realInpHost.(*element.InputElement)
 
 	// Set selection/cursor position in the middle
 	realInp.SetSelectionRange(2, 2)
@@ -722,7 +743,7 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 		Value: "hello",
 	}
 	newInpNode := term.Input(newInpProps)
-	term.Render(newInpNode, realInp.Parent().(dom.Element))
+	realInpRoot.Render(newInpNode)
 
 	// Cursor position should be preserved (not reset to 5)
 	start, end = realInp.SelectionRange()
@@ -736,7 +757,8 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 		Value: "hello",
 	}
 	txaNode := term.TextArea(txaProps)
-	realTxa := mountElement(t, txaNode, doc).(*element.TextAreaElement)
+	realTxaHost, realTxaRoot := mountRoot(t, txaNode, doc)
+	realTxa := realTxaHost.(*element.TextAreaElement)
 
 	// Set selection/cursor position in the middle
 	realTxa.SetSelectionRange(2, 2)
@@ -751,7 +773,7 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 		Value: "hello",
 	}
 	newTxaNode := term.TextArea(newTxaProps)
-	term.Render(newTxaNode, realTxa.Parent().(dom.Element))
+	realTxaRoot.Render(newTxaNode)
 
 	// Cursor position should be preserved (not reset to 5)
 	start, end = realTxa.SelectionRange()
@@ -800,7 +822,8 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 			OnClick: func(e *event.MouseEvent) { clicks++ },
 			OnPress: func() { presses++ },
 		})
-		btn := mountElement(t, btnNode, doc).(*element.ButtonElement)
+		btnHost, btnRoot := mountRoot(t, btnNode, doc)
+		btn := btnHost.(*element.ButtonElement)
 		btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
 		btn.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter}))
 		if clicks != 2 || presses != 2 {
@@ -812,7 +835,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 			OnClick: nil,
 			OnPress: btnNode.Props().(term.ButtonProps).OnPress,
 		})
-		term.Render(btnNode2, btn.Parent().(dom.Element))
+		btnRoot.Render(btnNode2)
 		btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
 		if clicks != 2 || presses != 3 {
 			t.Fatalf("expected clicks=2 presses=3 after removing OnClick, got clicks=%d presses=%d", clicks, presses)
@@ -907,12 +930,14 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 1. Mount with Password: true
-	term.Render(term.Input(term.InputProps{
+	mounted := term.CreateRootIn(container)
+	defer mounted.Unmount()
+	mounted.Render(term.Input(term.InputProps{
 		ID:       "pwd",
 		Name:     "password",
 		Value:    "secret",
 		Password: true,
-	}), container)
+	}))
 
 	realInp := container.FirstChild().(*element.InputElement)
 	if !realInp.Password() {
@@ -929,13 +954,13 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 2. Update to custom Mask: '*' while keeping Password: true
-	term.Render(term.Input(term.InputProps{
+	mounted.Render(term.Input(term.InputProps{
 		ID:       "pwd",
 		Name:     "password",
 		Value:    "secret",
 		Password: true,
 		Mask:     '*',
-	}), container)
+	}))
 
 	if realInp.Mask() != '*' {
 		t.Errorf("expected Mask() == '*', got %q", realInp.Mask())
@@ -945,13 +970,13 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 3. Clear custom Mask back to 0 while keeping Password: true -> reverts to '•'
-	term.Render(term.Input(term.InputProps{
+	mounted.Render(term.Input(term.InputProps{
 		ID:       "pwd",
 		Name:     "password",
 		Value:    "secret",
 		Password: true,
 		Mask:     0,
-	}), container)
+	}))
 
 	if realInp.Mask() != element.DefaultPasswordMask {
 		t.Errorf("expected Mask() == %q, got %q", element.DefaultPasswordMask, realInp.Mask())
@@ -961,12 +986,12 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 4. Toggle Password off -> unmasked
-	term.Render(term.Input(term.InputProps{
+	mounted.Render(term.Input(term.InputProps{
 		ID:       "pwd",
 		Name:     "password",
 		Value:    "secret",
 		Password: false,
-	}), container)
+	}))
 
 	if realInp.Password() || realInp.Mask() != 0 {
 		t.Errorf("expected unmasked state, got Password=%v Mask=%q", realInp.Password(), realInp.Mask())

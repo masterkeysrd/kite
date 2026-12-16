@@ -14,7 +14,9 @@ func TestErrorBoundary_ResetInDOMOnlyTree(t *testing.T) {
 	doc := dom.NewDocument()
 	container := element.NewBox(doc)
 	doc.AppendChild(container)
-	defer term.Unmount(container)
+
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
 
 	shouldPanic := true
 	var resetFn func()
@@ -36,7 +38,7 @@ func TestErrorBoundary_ResetInDOMOnlyTree(t *testing.T) {
 		child(),
 	)
 
-	term.Render(tree, container)
+	root.Render(tree)
 	if got := container.TextContent(); got != "fallback" {
 		t.Fatalf("initial text = %q, want %q", got, "fallback")
 	}

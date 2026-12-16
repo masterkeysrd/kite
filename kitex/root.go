@@ -8,9 +8,8 @@ import (
 // Root manages a Kitex tree in a single DOM container. It must not be copied.
 type Root struct {
 	// Host binding and lifetime.
-	host              Host
-	container         HostNode
-	closeWithTerminal bool
+	host      Host
+	container HostNode
 
 	// Effects queued by commits on the host loop.
 	effectsMu              sync.Mutex
@@ -18,20 +17,23 @@ type Root struct {
 	effects, layoutEffects []*effectHookState
 
 	// Committed tree, protected by renderMutex.
-	tree     *instance
-	cleanups []func()
+	tree        *instance
+	retired     *instance
+	retiredRefs *instance
+	stale       *staleOutput
+	cleanups    []func()
 
-	// flushMu is separate from renderMutex so callbacks on worker goroutines
-	// can queue dirty components while the current batch is rendering.
-	flushMu       sync.Mutex
-	flushTask     func()
-	flushingDepth int
-	scheduled     bool
-	pending       bool
-	next          Node
-	dirty         []dirtyWork
-	buffer        []dirtyWork
-	unmounted     atomic.Bool
+	// flushMu protects the pending request, dirty queue and scheduling flags.
+	// The active flush owns follow-up passes, so a second flush cannot nest.
+	flushMu   sync.Mutex
+	flushTask func()
+	flushing  bool
+	scheduled bool
+	pending   bool
+	unmounted atomic.Bool
+	next      Node
+	dirty     []dirtyWork
+	buffer    []dirtyWork
 }
 
 // Render schedules reconciliation from any goroutine. The host builds the tree
@@ -71,12 +73,11 @@ func (r *Root) Container() HostNode {
 	return r.container
 }
 
-func CreateHostRoot(host Host, container HostNode) *Root {
+// CreateRoot binds an independent tree to container without mounting any nodes.
+func CreateRoot(host Host, container HostNode) *Root {
 	r := &Root{host: host, container: container}
 	if container != nil {
 		r.flushTask = r.flush
 	}
 	return r
 }
-
-func CreateRoot(host Host, container HostNode) *Root { return CreateHostRoot(host, container) }

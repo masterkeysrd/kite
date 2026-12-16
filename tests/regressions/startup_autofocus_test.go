@@ -160,7 +160,10 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 		},
 	})
 
-	term.Render(app, container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(app)
 	env.Flush()
 
 	// Initial screen should render and focus btn1

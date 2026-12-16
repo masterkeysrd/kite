@@ -49,7 +49,10 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 	container := e.Document().CreateElement("div", nil)
 	e.Document().AppendChild(container)
 
-	term.Render(App(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(App())
 	e.RenderFrame()
 
 	ro4 := e.RenderObject(child4Ref.Current)

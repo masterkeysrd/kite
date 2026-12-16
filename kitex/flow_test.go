@@ -198,27 +198,6 @@ func TestIfElseFn_LazyEvaluation(t *testing.T) {
 	})
 }
 
-func TestFragment_Basic(t *testing.T) {
-	nodes := kitex.Fragment(kitex.Text("a"), kitex.Text("b"), kitex.Text("c")).Children()
-	if len(nodes) != 3 {
-		t.Fatalf("expected 3 nodes, got %d", len(nodes))
-	}
-}
-
-func TestFragment_FiltersNil(t *testing.T) {
-	nodes := kitex.Fragment(kitex.Text("a"), nil, kitex.Text("b")).Children()
-	if len(nodes) != 3 {
-		t.Fatalf("expected 3 nodes, got %d", len(nodes))
-	}
-}
-
-func TestFragment_Empty(t *testing.T) {
-	nodes := kitex.Fragment().Children()
-	if len(nodes) != 0 {
-		t.Fatalf("expected empty fragment, got %d", len(nodes))
-	}
-}
-
 func TestMap_SpreadIntoBox(t *testing.T) {
 	root := newTestRoot(t)
 
@@ -238,7 +217,7 @@ func TestMap_SpreadIntoBox(t *testing.T) {
 	)
 
 	root.Render(vdom)
-	real := first(root.container)
+	real := root.container.First()
 	count := len(real.Children)
 	if count != 3 {
 		t.Fatalf("expected 3 rendered children, got %d", count)
@@ -253,7 +232,7 @@ func TestIf_SpreadIntoBox(t *testing.T) {
 			kitex.If(show, func() kitex.Node { return kitex.Text("conditional") }),
 		)
 		root.Render(vdom)
-		return first(root.container)
+		return root.container.First()
 	}
 
 	// With show=true: 2 children

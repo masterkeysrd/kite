@@ -138,8 +138,9 @@ func TestStageApp_LayoutWidth(t *testing.T) {
 	root.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	eng.Mount(root)
 
-	term.Render(renderUI(stg), root)
-	defer term.Render(nil, root)
+	mounted := term.CreateRootIn(root)
+	mounted.Render(renderUI(stg))
+	defer mounted.Unmount()
 	eng.Frame()
 
 	var findInputROs func(ro render.Object) []render.Object
@@ -198,8 +199,9 @@ func TestStageApp_NestedSections(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	term.Render(renderUI(stg), container)
-	defer term.Render(nil, container)
+	mounted := term.CreateRootIn(container)
+	mounted.Render(renderUI(stg))
+	defer mounted.Unmount()
 
 	// Helper to find all text elements
 	var textContents []string
@@ -347,8 +349,9 @@ func TestStageApp_ReflectionAndRegistry(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	term.Render(renderUI(stg), container)
-	defer term.Render(nil, container)
+	mounted := term.CreateRootIn(container)
+	mounted.Render(renderUI(stg))
+	defer mounted.Unmount()
 
 	// Helper to find a text node with specific content
 	var findText func(dom.Node, string) dom.Node

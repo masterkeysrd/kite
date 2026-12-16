@@ -92,21 +92,19 @@ func (h domHost) IsClosed() bool {
 	return host != nil && host.IsClosed()
 }
 
-func (h domHost) PrepareRoot(onClose func()) {
-	host := hostFor(h.Document())
-	if host == nil {
-		return
+// NodeID returns the public element ID, or an empty string for text.
+func (domHost) NodeID(n kitex.HostNode) string {
+	if el, ok := n.(dom.Element); ok {
+		return el.ID()
 	}
-
-	if onClose != nil {
-		host.OnClose(onClose)
-	}
+	return ""
 }
 
 type runtimeHost interface {
+	// Scheduler returns the window queue to callers on any goroutine.
 	Scheduler() scheduler.Scheduler
+	// IsClosed reports on the host loop whether the window rejects work.
 	IsClosed() bool
-	OnClose(func())
 }
 
 func hostFor(d dom.Document) runtimeHost {

@@ -123,7 +123,7 @@ func TestFocusScopeIsolation(t *testing.T) {
 	container := new(kitextest.MemoryNode)
 	host := &focusHost{focused: outer, scope: container}
 	host.AppendChild(container, outer)
-	root := kitex.CreateHostRoot(host, container)
+	root := kitex.CreateRoot(host, container)
 	defer root.Unmount()
 	root.Render(Stack(StackProps{
 		InitialRoute: "home",

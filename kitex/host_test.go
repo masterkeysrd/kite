@@ -2,8 +2,6 @@ package kitex_test
 
 import (
 	"slices"
-	"strconv"
-	"sync"
 	"testing"
 
 	"github.com/masterkeysrd/kite/kitex"
@@ -49,7 +47,7 @@ func TestHostRefLifecycle(t *testing.T) {
 					return nil
 				}
 			})
-			h := kitextest.RenderWithHost(t, app.Props(0))
+			h := kitextest.Render(t, app.Props(0))
 			first := ref.Current
 			if first == nil {
 				t.Fatal("missing mounted ref")
@@ -97,7 +95,7 @@ func TestHostComponentLifecycle(t *testing.T) {
 		}
 		return kitex.Fragment(first, second)
 	})
-	h := kitextest.RenderWithHost(t, label(labelProps{}, theme.Provider("blue", list())))
+	h := kitextest.Render(t, label(labelProps{}, theme.Provider("blue", list())))
 	parent := h.Container.Children[0]
 	first, second := parent.Children[0], parent.Children[1]
 	if first.Value != "blue" {
@@ -117,116 +115,10 @@ func TestHostComponentLifecycle(t *testing.T) {
 	}
 }
 
-func TestHostBoundaryRetry(t *testing.T) {
-	broken := true
-	var retry func()
-	child := kitex.FC("Child", func(kitex.NoProps) kitex.Node {
-		if broken {
-			panic("offline")
-		}
-		return label(labelProps{Value: "ready"})
-	})
-	boundary := kitex.ErrorBoundary(kitex.ErrorBoundaryProps{Fallback: func(err any, reset func()) kitex.Node {
-		retry = reset
-		return label(labelProps{Value: err.(string)})
-	}}, child())
-	h := kitextest.RenderWithHost(t, boundary)
-	if got := h.Container.Children[0].Value; got != "offline" {
-		t.Fatalf("fallback = %q", got)
-	}
-	broken = false
-	retry()
-	h.Flush()
-	if got := h.Container.Children[0].Value; got != "ready" {
-		t.Fatalf("retry = %q", got)
-	}
-}
-
-func TestHostWindowsHaveIndependentDirtyQueues(t *testing.T) {
-	newWindow := func() (*kitextest.HostHarness, kitex.StateSetter[int]) {
-		var increment kitex.StateSetter[int]
-		counter := kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
-			value, set := kitex.UseState(0)
-			increment = set
-			return label(labelProps{Value: strconv.Itoa(value())})
-		})
-		h := kitextest.RenderWithHost(t, counter())
-		return h, increment
-	}
-	left, setLeft := newWindow()
-	right, setRight := newWindow()
-	var workers sync.WaitGroup
-	for range 50 {
-		workers.Go(func() { setLeft.Update(func(n int) int { return n + 1 }) })
-		workers.Go(func() { setRight.Update(func(n int) int { return n + 2 }) })
-	}
-	workers.Wait()
-	left.Flush()
-	if got := left.Container.Children[0].Value; got != "50" {
-		t.Fatalf("left window = %s, want 50", got)
-	}
-	if got := right.Container.Children[0].Value; got != "0" {
-		t.Fatalf("flushing left also updated right: %s", got)
-	}
-	right.Flush()
-	if got := right.Container.Children[0].Value; got != "100" {
-		t.Fatalf("right window = %s, want 100", got)
-	}
-}
-
-func TestHostUpdatesDuringRender(t *testing.T) {
-	entered, resume := make(chan struct{}), make(chan struct{})
-	var leftSetter, rightSetter kitex.StateSetter[int]
-
-	leftApp := kitex.FC("Left", func(kitex.NoProps) kitex.Node {
-		get, set := kitex.UseState(0)
-		leftSetter = set
-		value := get()
-		if value == 1 {
-			close(entered)
-			<-resume
-		}
-		return label(labelProps{Value: strconv.Itoa(value)})
-	})
-	rightApp := kitex.FC("Right", func(kitex.NoProps) kitex.Node {
-		get, set := kitex.UseState(0)
-		rightSetter = set
-		return label(labelProps{Value: strconv.Itoa(get())})
-	})
-
-	left := kitextest.RenderWithHost(t, leftApp())
-	right := kitextest.RenderWithHost(t, rightApp())
-	setLeft, setRight := leftSetter, rightSetter
-	setLeft(1)
-	done := make(chan struct{})
-	go func() {
-		left.Flush()
-		close(done)
-	}()
-
-	<-entered
-	setLeft(2)
-	setRight(3)
-	close(resume)
-	<-done
-
-	if got := left.Container.Children[0].Value; got != "2" {
-		t.Fatalf("lost mid-render update: left = %s", got)
-	}
-	if got := right.Container.Children[0].Value; got != "0" {
-		t.Fatalf("left flush consumed right update: right = %s", got)
-	}
-
-	right.Flush()
-	if got := right.Container.Children[0].Value; got != "3" {
-		t.Fatalf("right update was stranded: right = %s", got)
-	}
-}
-
 func BenchmarkHostKeyedMove(b *testing.B) {
 	a := labelProps{Key: "a"}
 	z := labelProps{Key: "z"}
-	h := kitextest.RenderWithHost(b, kitex.Fragment(label(a), label(z)))
+	h := kitextest.Render(b, kitex.Fragment(label(a), label(z)))
 	b.ReportAllocs()
 	for b.Loop() {
 		a, z = z, a
@@ -246,4 +138,33 @@ func TestHostTextUpdatesInPlace(t *testing.T) {
 	if len(h.Container.Children) != 1 || h.Container.Children[0] != text || text.Value != "second" {
 		t.Errorf("text was replaced or not updated: %+v", h.Container.Children)
 	}
+}
+
+func TestReconciler_UnmountAlreadyDetachedNode(t *testing.T) {
+	root := newTestRoot(t)
+
+	// Mount a Box with two children
+	root.Render(boxWith(testProps{ID: "app"},
+		testSpan(testProps{ID: "child1"}, kitex.Text("Hello")),
+		testSpan(testProps{ID: "child2"}, kitex.Text("World")),
+	))
+
+	appReal := root.container.First()
+	child1Real := appReal.First()
+
+	// Manually remove child1 from appReal outside of kitex (direct DOM manipulation)
+	root.host.RemoveChild(appReal, child1Real)
+
+	// Now render with child1 removed in VDOM
+	// This will trigger unmounting of child1 in reconciler. Since child1 is already detached,
+	// it should NOT panic.
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("reconciler panicked when unmounting already detached node: %v", r)
+		}
+	}()
+
+	root.Render(boxWith(testProps{ID: "app"},
+		testSpan(testProps{ID: "child2"}, kitex.Text("World")),
+	))
 }

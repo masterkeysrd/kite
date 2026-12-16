@@ -165,7 +165,9 @@ func (f *reuseFixture) snapshot(t *testing.T, step string) (string, map[*reuseNo
 	var walk func(*reuseNode) string
 	walk = func(n *reuseNode) string {
 		var b strings.Builder
-		b.WriteString(n.NodeID + n.Value + "[")
+		b.WriteString(n.NodeID)
+		b.WriteString(n.Value)
+		b.WriteString("[")
 		for _, c := range n.Children {
 			if c == nil || seen[c] || c.Parent != n || !f.created[c] {
 				t.Errorf("%s: invalid or duplicate child of %q", step, n.NodeID)
@@ -401,4 +403,57 @@ func TestNodeReuse(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestFragment_Basic(t *testing.T) {
+	nodes := kitex.Fragment(kitex.Text("a"), kitex.Text("b"), kitex.Text("c")).Children()
+	if len(nodes) != 3 {
+		t.Fatalf("expected 3 nodes, got %d", len(nodes))
+	}
+}
+
+func TestFragment_FiltersNil(t *testing.T) {
+	nodes := kitex.Fragment(kitex.Text("a"), nil, kitex.Text("b")).Children()
+	if len(nodes) != 3 {
+		t.Fatalf("expected 3 nodes, got %d", len(nodes))
+	}
+}
+
+func TestFragment_Empty(t *testing.T) {
+	nodes := kitex.Fragment().Children()
+	if len(nodes) != 0 {
+		t.Fatalf("expected empty fragment, got %d", len(nodes))
+	}
+}
+
+func TestTextf(t *testing.T) {
+	kitex.EnableDevMode = true
+	defer func() { kitex.EnableDevMode = false }()
+
+	n := kitex.Textf("count=%d name=%s", 42, "kite")
+	if n.Props() != "count=42 name=kite" {
+		t.Fatalf("Textf Props() = %q, want %q", n.Props(), "count=42 name=kite")
+	}
+	{
+		st := n
+		declFile, declLine, _, _ := kitex.InspectSourceOf(st)
+		if declFile == "" || declLine == 0 {
+			t.Errorf("expected Textf DevMode source tracking to populate declFile/declLine")
+		}
+	}
+}
+
+func TestTextNodeFactory(t *testing.T) {
+	// Test Text node factory
+	textNode := kitex.Text("hello")
+	if textNode.TagName() != "#text" {
+		t.Errorf("expected tag name #text, got %s", textNode.TagName())
+	}
+	if textNode.Props().(string) != "hello" {
+		t.Errorf("expected content hello, got %v", textNode.Props())
+	}
+	if len(textNode.Children()) != 0 {
+		t.Errorf("expected 0 children for text node, got %d", len(textNode.Children()))
+	}
+
 }

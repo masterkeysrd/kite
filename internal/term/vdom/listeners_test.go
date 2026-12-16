@@ -23,7 +23,9 @@ func TestReconciler_ClearAllSubscriptionsRecursive(t *testing.T) {
 		),
 	)
 
-	term.Render(root, container)
+	mounted := term.CreateRootIn(container)
+	defer mounted.Unmount()
+	mounted.Render(root)
 
 	innerBoxReal := innerRef.Current
 	childSpanReal := childRef.Current
@@ -40,7 +42,7 @@ func TestReconciler_ClearAllSubscriptionsRecursive(t *testing.T) {
 	}
 
 	// Now unmount the root
-	term.Render(nil, container)
+	mounted.Unmount()
 
 	if vdom.HasSubscriptions(innerBoxReal) {
 		t.Error("expected inner box subscriptions to be cleaned up after unmount")

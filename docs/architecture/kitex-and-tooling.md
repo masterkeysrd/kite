@@ -5,37 +5,16 @@ description: Kitex component reconciliation, lock-safe threading, port-neutral e
 
 Above the imperative DOM and engine pipeline sits `kitex` — Kite's strongly typed, port-neutral reactive layer — along with focused ecosystem packages, a live DevTools inspector, a zero-overhead profiler, and headless test harnesses.
 
-## Kitex Component Model and Reflection-Free Hot Paths
+## Kitex components
 
-`kitex` provides a React-inspired Virtual DOM that compiles cleanly to any rendering port (ADR-024; see [Components](../kitex/components.md) and [Hooks](../kitex/hooks.md)). Port packages export typed VDOM tags (`term.Box`, `gfx.View`, and so on) paired with a thin host adapter (`internal/term/vdom`, `internal/gfx/vdom`) that turns minimal VDOM diffs into imperative `core/dom` mutations.
+Use `FC` for a leaf and `FCC` for a component that accepts children. Registration computes
+key offsets and comparability. A sufficiently complex component can skip rendering when its
+props match, it has no passed children and it is clean. See [Components](../kitex/components.md)
+and [Hooks](../kitex/hooks.md) for the public API.
 
-Functional components use exactly two generic constructors: `kitex.FC[P]` returns a `Component[P]` for leaf components, and `kitex.FCC[P]` returns a `Container[P]` for components that accept children (using `kitex.NoProps = struct{}` when a component takes no props). Callers invoke `comp()` or `cont(children...)` for zero-value props and `comp.Props(p)` or `cont.Props(p, children...)` when supplying explicit props.
-
-Reconciliation hot paths avoid runtime reflection altogether. At component registration time, `kitex` precomputes a byte-offset `keyFn` for extracting keyed props and a `isSafelyComparable` check (`any(old) == any(new)`) for fast prop equality. Container children arrive directly via `PassedChildren` without reflective struct injection (and bypass memoization whenever non-empty), while a typed `refCarrier` handles element and component refs without reflective setters.
-
-## Hooks and JIT Complexity Memoization
-
-Stateful logic composes through hooks backed by an implicit render stack. `UseLayoutEffect`
-runs synchronously after reconciliation, before Sync. `UseEffect` schedules a separate task
-through `PostMacro`. Roots own the mounted instance tree. Each instance retains its last
-applied descriptor. Unmounting detaches host output, invalidates component references and
-unsubscribes consumers. Effects and cleanups run outside the tree lock. See
-[Terminal hooks](../term/hooks.md) and [GFX hooks](../gfx/hooks.md).
-
-To keep large reactive trees responsive at 60 FPS without forcing manual memo wrappers everywhere, `kitex` applies automatic **JIT complexity memoization**: once a component subtree is complex enough to benefit, reconciliation skips re-rendering it when its comparable props are unchanged and it has no passed children. Context providers track subscribed consumers directly and bypass memoization whenever a provided value changes, ensuring updates still reach deep descendants.
-
-## Lock-Safe Threading Model
-
-State setters can run on any goroutine, including promise callbacks and timers.
-
-- `renderMutex` serializes whole-tree work. Each root's `flushMu` guards its dirty queue,
-  scheduling flag and flush depth so workers can enqueue work during a render.
-- Each component atomically clears its dirty flag before rendering. Updates raised during
-  the render remain pending.
-- The root drops its flush guard under the same `flushMu` lock that establishes the queue
-  is empty. A concurrent update either joins the flush or schedules another one.
-- Hook values and component references have their own guards. Unmount disconnects the
-  reference before the structural instance can be reused.
+The [Kitex reconciler](./kitex-reconciler.md) owns instance matching, host commit, context
+resolution and effect ordering. The terminal and GFX adapters translate host operations
+into logical DOM changes.
 
 ## Port-Neutral Ecosystem Packages
 

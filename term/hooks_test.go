@@ -45,7 +45,10 @@ func TestUseViewportSize(t *testing.T) {
 	})
 
 	// 1. Initial render
-	term.Render(comp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(comp())
 	scheduler.Flush() // Run UseEffect which calls setSize
 	scheduler.Flush() // Run re-render with the new size
 
@@ -64,7 +67,7 @@ func TestUseViewportSize(t *testing.T) {
 	}
 
 	// 3. Unmount component
-	term.Render(nil, container)
+	root.Unmount()
 	scheduler.Flush()
 }
 
@@ -119,7 +122,10 @@ func TestUseTerminal(t *testing.T) {
 		return term.Box(term.BoxProps{})
 	})
 
-	term.Render(comp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(comp())
 	scheduler.Flush()
 
 	if host == nil {
@@ -132,7 +138,7 @@ func TestUseTerminal(t *testing.T) {
 	}
 
 	// Unmount
-	term.Render(nil, container)
+	root.Unmount()
 	scheduler.Flush()
 }
 
@@ -203,7 +209,10 @@ func TestUseTitleAndUseBell(t *testing.T) {
 	})
 
 	// 1. Initial render
-	term.Render(comp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(comp())
 	scheduler.Flush() // runs UseEffect which sets the initial title
 
 	if mockTerm.title != "Initial Title" {
@@ -247,7 +256,7 @@ func TestUseTitleAndUseBell(t *testing.T) {
 	}
 
 	// Unmount
-	term.Render(nil, container)
+	root.Unmount()
 	scheduler.Flush()
 }
 
@@ -263,7 +272,10 @@ func TestUseWindowFocus(t *testing.T) {
 	})
 
 	// 1. Initial render
-	term.Render(comp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(comp())
 	scheduler.Flush()
 
 	// Initially, it should be true
@@ -290,7 +302,7 @@ func TestUseWindowFocus(t *testing.T) {
 	}
 
 	// Unmount
-	term.Render(nil, container)
+	root.Unmount()
 	scheduler.Flush()
 }
 
@@ -301,7 +313,8 @@ func TestUseProgramResume(t *testing.T) {
 	doc.SetHost(mockTerm)
 
 	container := doc.Body()
-	defer term.Render(nil, container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
 
 	var setResume1 func(*term.ProgramResume)
 	var setResume2 func(*term.ProgramResume)
@@ -312,7 +325,7 @@ func TestUseProgramResume(t *testing.T) {
 		return term.Box(term.BoxProps{})
 	})
 
-	term.Render(comp(), container)
+	root.Render(comp())
 	scheduler.Flush()
 
 	if reflect.ValueOf(setResume1).Pointer() != reflect.ValueOf(setResume2).Pointer() {

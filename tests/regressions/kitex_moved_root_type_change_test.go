@@ -89,7 +89,10 @@ func TestKitexMovedSegmentRootTypeChangeDoesNotResurrectDOM(t *testing.T) {
 
 	container := element.Box()
 	env.Mount(container)
-	term.Render(StatusBar(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(StatusBar())
 	env.Flush()
 
 	// Hide HintSegment -> shifts keyless siblings and flips ModeSegment & UsageSegment from Box to Span.

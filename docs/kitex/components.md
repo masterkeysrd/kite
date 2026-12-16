@@ -189,6 +189,9 @@ Wrap a subtree that should fail independently. Crash the preview below to see `O
 - **Fallback panics bubble up:** A panic inside `Fallback` propagates to the next enclosing boundary rather than re-entering the same one.
 - **Render-only scope:** Boundaries catch panics during mounting, reconciliation, and state-driven re-renders—not in event handlers, layout or post-commit effects, or async goroutines. Because Go evaluates arguments before calling `ErrorBoundary`, keep fallible logic inside the child's render function rather than in prop expressions.
 
+- **Uncaught render panic:** The host keeps its previous output. The panic reaches the caller
+  of the scheduled work, the root discards its instances, and the next render mounts afresh.
+
 ## Root ownership
 
 To start the `CardDemo` component above, create an engine for your port, mount a root on it, and pass a context whose cancellation ends the event loop:
@@ -220,15 +223,21 @@ func run(ctx context.Context, b backend.Backend) error {
 	if err != nil {
 		return err
 	}
-	w := app.AddWindow(gfx.WindowConfig{Title: "Tasks"})
-	gfx.CreateRoot(w.Engine()).Render(CardDemo())
+	w := app.CreateWindow(gfx.WindowConfig{Title: "Tasks"})
+	root := gfx.CreateRoot(w.Body())
+	root.Render(CardDemo())
+	w.Open()
 	return app.Run(ctx)
 }
 ```
 
 </kite-platforms>
 
-- **`CreateRoot(eng)`:** Mounts a full-viewport container (`root.Container()` returns the underlying `dom.Element`) and registers automatic cleanup when the engine stops.
-- **`root.Render(next)`:** Reconciles the tree with the next root node. Passing `nil` clears the rendered tree while keeping the root reusable.
-- **`root.Unmount()`:** Synchronously cleans up the tree and permanently closes the root without detaching its container; later renders and extra unmounts are no-ops.
-- **`CreateRootIn(container)` / `Render` + `Unmount`:** For a pane inside an existing UI, `term.CreateRootIn(container)` (or `gfx.CreateRootIn`) wraps an existing `dom.Element` without mounting it or registering engine-stop cleanup—unmount it when the pane closes. If you manage lifetime by container instead of root handle, call the port package's low-level `Render(node, container)` and `Unmount(container)` pair directly.
+- `term.CreateRoot(eng)` mounts a full-viewport container and cleans up on engine stop.
+  `gfx.CreateRoot(w.Body())` uses the window body and cleans up on window destruction.
+- For an existing pane, keep `term.CreateRootIn(container)` or `gfx.CreateRoot(container)`
+  and unmount it when the pane closes. Custom hosts use `kitex.CreateRoot(host, container)`.
+- `root.Render(next)` schedules the latest node on the host loop. Passing `nil` clears the
+  rendered tree while keeping the root reusable.
+- `root.Unmount()` synchronously cleans up and permanently closes the root without detaching
+  its container. Later renders and extra unmounts are no-ops.

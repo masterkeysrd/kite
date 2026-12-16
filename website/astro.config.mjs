@@ -172,6 +172,7 @@ export default defineConfig({
           ['Overview & Pipeline', ''],
           ['DOM, Style & Events', 'dom-style-events'],
           ['Layout Engine (LayoutNG)', 'layout'],
+          ['Kitex Reconciler', 'kitex-reconciler'],
           ['Reactive Layer & Tooling', 'kitex-and-tooling'],
         ]),
       ],

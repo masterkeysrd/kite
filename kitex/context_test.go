@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
 type contextData struct {
@@ -420,7 +421,7 @@ func TestProvider_DifferentContextTypes(t *testing.T) {
 	}
 }
 
-// BenchmarkContextRead measures the cost of UseContext lookup on subsequent renders (the O(1) path).
+// BenchmarkContextRead measures repeated reads from an ancestor provider.
 func BenchmarkContextRead(b *testing.B) {
 	kitex.EnableDevMode = false
 	root := newTestRoot(b)
@@ -594,3 +595,71 @@ type benchmarkContextData struct {
 }
 
 func benchmarkConstant() int { return 1 }
+
+// BenchmarkContextFlatReconcile measures 100 siblings under a single provider.
+func BenchmarkContextFlatReconcile(b *testing.B) {
+	kitex.EnableDevMode = false
+	root := newTestRoot(b)
+
+	ctx := kitex.CreateContext("value")
+
+	listA := make([]kitex.Node, 100)
+	for i := range 100 {
+		listA[i] = testSpan(testProps{ID: fmt.Sprintf("id-%d", i)}, kitex.Text(fmt.Sprintf("Item %d", i)))
+	}
+	rootA := testBox(ctx.Provider("value", listA...))
+
+	listB := make([]kitex.Node, 100)
+	for i := range 100 {
+		idx := 99 - i
+		listB[i] = testSpan(testProps{ID: fmt.Sprintf("id-%d", idx)}, kitex.Text(fmt.Sprintf("Item %d-updated", idx)))
+	}
+	rootB := testBox(ctx.Provider("value", listB...))
+
+	b.ResetTimer()
+	for b.Loop() {
+		root.Render(rootA)
+		root.Render(rootB)
+	}
+}
+
+func TestContextAfterKeyedMove(t *testing.T) {
+	ctx := kitex.CreateContext("outside")
+	other := kitex.CreateContext("default")
+	fallback := kitex.CreateContext("fallback")
+	var change kitex.StateSetter[int]
+	reader := kitex.FC("Reader", func(testProps) kitex.Node {
+		state, set := kitex.UseState(0)
+		change = set
+		selected := ctx
+		switch state() {
+		case 1:
+			selected = other
+		case 2:
+			selected = fallback
+		}
+		return kitex.Text(kitex.UseContext(selected))
+	}).Props(testProps{Key: "reader"})
+	tree := func(side string) kitex.Node {
+		slot := func(name string) kitex.Node {
+			return ctx.Provider(name, testBox(kitex.If(side == name, func() kitex.Node {
+				return reader
+			})))
+		}
+		return ctx.Provider("outer", testBox(slot("left"), slot("right")))
+	}
+	h := kitextest.Render(t, tree("left"))
+	expectText(t, h, "left")
+	h.Root.Render(tree("right"))
+	expectText(t, h, "right")
+	for _, tc := range []struct {
+		state int
+		want  string
+	}{{1, "default"}, {2, "fallback"}, {3, "right"}} {
+		if change == nil {
+			t.Fatal("reader not mounted")
+		}
+		change(tc.state)
+		expectText(t, h, tc.want)
+	}
+}

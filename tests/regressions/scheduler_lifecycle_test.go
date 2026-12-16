@@ -107,7 +107,10 @@ func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *te
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	term.Render(App(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(App())
 	env.Flush()
 
 	// Trigger state update that mounts Child in Macrotask 1, which queues

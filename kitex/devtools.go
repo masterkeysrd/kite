@@ -9,17 +9,22 @@ import (
 )
 
 type hookDescriptor interface {
+	// hookKind identifies the hook under the inspection lock.
 	hookKind() string
+	// hookValue reads the current value under the inspection lock.
 	hookValue() any
 }
 
 type namedHookDescriptor interface {
+	// hookName supplies a label under the inspection lock.
 	hookName() string
 }
 
 func (c *contextHookState[T]) hookKind() string { return "Context" }
-func (c *contextHookState[T]) hookValue() any   { return c.lastValue }
 
+func (c *contextHookState[T]) hookValue() any { return c.lastValue }
+
+// HookSnapshot describes a single hook slot for DevTools.
 type HookSnapshot struct {
 	Kind  string `json:"kind"`
 	Name  string `json:"name,omitempty"`
@@ -27,6 +32,7 @@ type HookSnapshot struct {
 	Value any    `json:"value"`
 }
 
+// VDOMSnapshot describes one mounted occurrence and its children.
 type VDOMSnapshot struct {
 	Kind        string          `json:"kind,omitempty"`
 	Name        string          `json:"name"`
@@ -45,18 +51,21 @@ type VDOMSnapshot struct {
 	Children    []*VDOMSnapshot `json:"children,omitempty"`
 }
 
+// inspectedRoots enumerates committed trees under renderMutex. Containers
+// never identify roots, and mounting does not consult the inspector.
+var inspectedRoots = make(map[*Root]struct{})
+
+// BuildDevToolsSnapshot reads mounted trees under the render lock.
 func BuildDevToolsSnapshot(lookup func(HostNode) (string, any)) []*VDOMSnapshot {
 	renderMutex.Lock()
 	defer renderMutex.Unlock()
 
 	var roots []*VDOMSnapshot
 	counter := 0
-	for _, root := range activeRoots {
-		if root != nil {
-			snap := snapshotVDOMNode(root.tree, lookup, &counter)
-			if snap != nil {
-				roots = append(roots, snap)
-			}
+	for root := range inspectedRoots {
+		snap := snapshotVDOMNode(root.tree, lookup, &counter)
+		if snap != nil {
+			roots = append(roots, snap)
 		}
 	}
 	return roots
@@ -80,9 +89,7 @@ func snapshotVDOMNode(
 	}
 
 	if n := m.first(); n != nil {
-		if el, ok := n.(interface{ ID() string }); ok {
-			snap.DomID = el.ID()
-		}
+		snap.DomID = m.host.root.host.NodeID(n)
 		if lookup != nil {
 			snap.DomUniqueID, snap.Rect = lookup(n)
 		}

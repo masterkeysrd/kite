@@ -22,6 +22,9 @@ func TestUseKeyLifecycle(t *testing.T) {
 
 	doc := dom.NewDocument()
 	container := doc.CreateElement("container", nil)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
 	type props struct {
 		Combo    string
 		Version  int
@@ -44,15 +47,15 @@ func TestUseKeyLifecycle(t *testing.T) {
 		doc.DispatchToTarget(ke)
 	}
 	for _, p := range []props{{"q", 1, false}, {"q", 2, false}, {"x", 2, false}, {"x", 2, true}, {"", 2, false}} {
-		term.Render(app.Props(p), container)
+		root.Render(app.Props(p))
 
 		press('q', true)
 		press('q', false)
 		press('x', false)
 	}
-	term.Render(app.Props(props{"q", 3, false}), container)
+	root.Render(app.Props(props{"q", 3, false}))
 
-	term.Render(nil, container)
+	root.Unmount()
 
 	press('q', false)
 	if !reflect.DeepEqual(hits, []int{1, 2, 2}) {
@@ -72,8 +75,10 @@ func TestUseKeyFocusedInput(t *testing.T) {
 		term.UseKey("ctrl+s", func() { save++ })
 		return term.Input(term.InputProps{ID: "editor"})
 	})
-	term.Render(app(), container)
-	defer term.Render(nil, container)
+	root := term.CreateRootIn(container)
+	root.Render(app())
+	defer root.Unmount()
+
 	env.Flush()
 	env.Click(0, 0)
 	env.Flush()
@@ -109,9 +114,11 @@ func TestUseFocus(t *testing.T) {
 	})
 
 	container := doc.CreateElement("container", nil)
-	term.Render(FocusApp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
 
-	term.Render(FocusApp(), container)
+	root.Render(FocusApp())
+	root.Render(FocusApp())
 
 	// TestUseFocus_InitiallyFalse
 	if state.isFocused != false {
@@ -126,7 +133,7 @@ func TestUseFocus(t *testing.T) {
 
 	// Since we are mocking render loop, the state update schedules a re-render.
 	// We need to re-render to see the new state.
-	term.Render(FocusApp(), container)
+	root.Render(FocusApp())
 
 	if state.isFocused != true {
 		t.Errorf("Expected isFocused to be true after focus event")
@@ -136,7 +143,7 @@ func TestUseFocus(t *testing.T) {
 	blurEv := event.NewFocusEvent(event.EventBlur, nil)
 	boxEl.DispatchToTarget(blurEv)
 
-	term.Render(FocusApp(), container)
+	root.Render(FocusApp())
 
 	if state.isFocused != false {
 		t.Errorf("Expected isFocused to be false after blur event")
@@ -155,7 +162,7 @@ func TestUseFocus(t *testing.T) {
 			t.Errorf("UseFocus panicked on nil ref: %v", r)
 		}
 	}()
-	term.Render(NilRefApp(), container)
+	root.Render(NilRefApp())
 }
 
 func TestUseKeyboard(t *testing.T) {
@@ -179,7 +186,10 @@ func TestUseKeyboard(t *testing.T) {
 	// TestUseKeyboard_HandlerCalled
 	// We need to simulate the macro/micro loop to flush the UseEffect
 	container := doc.CreateElement("container", nil)
-	term.Render(KeyboardApp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(KeyboardApp())
 
 	// Dispatch key press to document
 	keyEv := event.NewKeyEvent(event.EventKeyDown, key.Key{Text: "A", Code: 'A'})
@@ -191,7 +201,7 @@ func TestUseKeyboard(t *testing.T) {
 
 	// TestUseKeyboard_Cleanup
 	// Unmount the component to trigger cleanup
-	term.Render(nil, container)
+	root.Unmount()
 
 	// Dispatch another key press
 	keyEv2 := event.NewKeyEvent(event.EventKeyDown, key.Key{Text: "B", Code: 'B'})
@@ -216,7 +226,10 @@ func TestUseColorScheme(t *testing.T) {
 		seen = append(seen, term.UseColorScheme())
 		return nil
 	})
-	term.Render(comp(), container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
+
+	root.Render(comp())
 	env.Flush()
 	env.SetColorScheme(style.ColorSchemeLight)
 	env.Flush()
@@ -224,7 +237,7 @@ func TestUseColorScheme(t *testing.T) {
 		t.Fatalf("rendered schemes: %v", seen)
 	}
 
-	term.Render(nil, container)
+	root.Unmount()
 	env.Flush()
 	env.SetColorScheme(style.ColorSchemeDark)
 	env.Flush()
@@ -238,7 +251,8 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 	env := termtest.New(t, 80, 24)
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	defer term.Render(nil, container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
 
 	var (
 		size     geom.Size
@@ -258,7 +272,8 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 	})
 
 	// 1. Initial mount returns nil: UseViewportSize must still resolve 80x24 immediately.
-	term.Render(comp(), container)
+	root.Render(comp())
+	env.Frame()
 	if size.Width != 80 || size.Height != 24 {
 		t.Fatalf("expected initial viewport size 80x24 while returning nil, got %vx%v", size.Width, size.Height)
 	}
@@ -294,7 +309,8 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 	env := termtest.New(t, 80, 24)
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	defer term.Render(nil, container)
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
 
 	var (
 		focused  bool
@@ -312,7 +328,7 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 	})
 
 	// 1. Initial mount returns nil.
-	term.Render(comp(), container)
+	root.Render(comp())
 	env.Flush()
 
 	if !focused {
@@ -347,10 +363,8 @@ func TestUseDocument_NilInitialRenderNested(t *testing.T) {
 
 	doc := dom.NewDocument()
 	container := doc.Body()
-	defer func() {
-		term.Render(nil, container)
-
-	}()
+	root := term.CreateRootIn(container)
+	defer root.Unmount()
 
 	ctx := kitex.CreateContext("default")
 	var gotDoc dom.Document
@@ -365,7 +379,7 @@ func TestUseDocument_NilInitialRenderNested(t *testing.T) {
 		return ctx.Provider("val", kitex.Fragment(child()))
 	})
 
-	term.Render(parent(), container)
+	root.Render(parent())
 
 	if gotDoc != doc {
 		t.Fatalf("expected UseDocument to resolve %v while returning nil inside Provider/Fragment, got %v", doc, gotDoc)

@@ -31,7 +31,7 @@ var Counter = kitex.FC("Counter", func(p CounterProps) kitex.Node {
 
 ## Roots and custom hosts
 
-`term.CreateRoot` and `gfx.CreateRoot` mount a component tree and unmount it when the engine stops; `CreateRootIn(container)` embeds one in an existing DOM layout. For a non-DOM tree, use `kitex.CreateHostRoot(host, container)` with `kitex.NewHostElement`, and test it with `kitextest.RenderWithHost`.
+`term.CreateRoot` and `gfx.CreateRoot` mount a component tree and unmount it when the engine stops; `CreateRootIn(container)` embeds one in an existing DOM layout. For a non-DOM tree, use `kitex.CreateRoot(host, container)` with `kitex.NewHostElement`, and test it with `kitextest.Render`.
 
 ## Examples
 
@@ -48,5 +48,5 @@ Run any of these with `go run ./examples/<port>/<name>`.
 - [Components and rendering](../docs/kitex/components.md) and [hooks](../docs/kitex/hooks.md)
 - Port hooks: [Terminal](../docs/term/hooks.md) · [GFX](../docs/gfx/hooks.md)
 - [Writing Kite code](../docs/getting-started/code-style.md): style, structure and behavior conventions
-- [DevTools](../docs/tooling/devtools.md) and [Kitex architecture](../docs/architecture/kitex-and-tooling.md)
+- [DevTools](../docs/tooling/devtools.md), [Kitex architecture](../docs/architecture/kitex-and-tooling.md) and [the reconciler](../docs/architecture/kitex-reconciler.md)
 - [Testing](../docs/term/testing.md) with `kitex/kitextest`
