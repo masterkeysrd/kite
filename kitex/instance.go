@@ -26,6 +26,7 @@ const (
 	refChange
 	visited
 	removed
+	childPlacement
 )
 
 // instance is one mounted occurrence. A descriptor may appear in many slots;

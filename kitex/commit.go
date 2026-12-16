@@ -20,18 +20,23 @@ func (r *Root) clearTree() {
 	r.commit()
 }
 
-// commitList links visited instances in post-order without a per-pass allocation.
-// This gives effect setups child-first order while preserving sibling order.
+// Each pass uses next only until the next pass needs it. This keeps the
+// lists sparse without allocating separate links for overlapping work.
 type commitList struct {
 	first, last *instance
-	flags       effectFlags
+}
+
+func (list *commitList) add(i *instance) {
+	if list.last == nil {
+		list.first = i
+	} else {
+		list.last.next = i
+	}
+	list.last = i
 }
 
 // collect finishes deletions before any placement can consult a stale anchor.
 func (list *commitList) collect(i *instance) {
-	if i == nil || i.flags == 0 {
-		return
-	}
 	if i.flags&deletion != 0 {
 		for _, child := range i.deletions {
 			child.remove()
@@ -39,16 +44,16 @@ func (list *commitList) collect(i *instance) {
 		clear(i.deletions)
 		i.deletions = i.deletions[:0]
 	}
-	for _, child := range i.children {
-		list.collect(child)
+	if i.flags&childPlacement != 0 {
+		for _, child := range i.children {
+			if child != nil && child.flags&(placement|childPlacement) != 0 {
+				list.collect(child)
+			}
+		}
 	}
-	if list.last == nil {
-		list.first = i
-	} else {
-		list.last.next = i
+	if i.flags&placement != 0 {
+		list.add(i)
 	}
-	list.last = i
-	list.flags |= i.flags
 }
 
 // commit removes obsolete output before choosing anchors. Props see the final
@@ -61,20 +66,23 @@ func (r *Root) commit() {
 		return
 	}
 
-	var list commitList
-	list.collect(r.tree)
-	if list.flags&placement != 0 || r.tree.committed == nil {
-		list.place(r)
-	}
-	if list.flags&update != 0 {
-		list.updateHosts(r.host)
+	if r.tree.flags&(placement|childPlacement) != 0 || r.tree.committed == nil {
+		var moves commitList
+		moves.collect(r.tree)
+		moves.place(r)
 	}
 
+	var refs, components commitList
+	r.tree.updateHosts(r.host, &refs, &components)
 	r.clearRefs()
-	if list.flags&refChange != 0 {
-		list.attachRefs()
+	for i := refs.first; i != nil; i = i.unlink() {
+		i.attachRef()
+		i.publish()
 	}
-	list.publish()
+	for i := components.first; i != nil; i = i.unlink() {
+		i.refresh()
+		i.publish()
+	}
 }
 
 func (r *Root) removePreviousOutput() {
@@ -91,11 +99,14 @@ func (r *Root) removePreviousOutput() {
 	}
 }
 
+func (i *instance) unlink() *instance {
+	next := i.next
+	i.next = nil
+	return next
+}
+
 func (list *commitList) place(r *Root) {
-	for i := list.first; i != nil; i = i.next {
-		if i.flags&placement == 0 {
-			continue
-		}
+	for i := list.first; i != nil; i = i.unlink() {
 		// A moving parent places transparent descendants as one branch.
 		if i.ref == nil && i.parent != nil && i.parent.flags&placement != 0 {
 			continue
@@ -110,40 +121,36 @@ func (list *commitList) place(r *Root) {
 	}
 }
 
-func (list *commitList) updateHosts(host Host) {
-	for i := list.first; i != nil; i = i.next {
-		if i.flags&update == 0 {
-			continue
-		}
+// Placement is complete, so only ref changes still need the old descriptor.
+// Defer those and component refreshes in post-order: effects must see all
+// host refs installed and run child-first in sibling order.
+func (i *instance) updateHosts(host Host, refs, components *commitList) {
+	if i == nil || i.flags == 0 {
+		return
+	}
+	for _, child := range i.children {
+		child.updateHosts(host, refs, components)
+	}
+	if i.flags&update != 0 {
 		if i.kind == textKind {
 			host.SetText(i.ref, i.node.(*textNode).content)
 		} else {
 			i.node.(hostElement).apply(i.ref, i.committed)
 		}
 	}
-}
-
-func (list *commitList) attachRefs() {
-	for i := list.first; i != nil; i = i.next {
-		if i.flags&refChange != 0 {
-			i.attachRef()
-		}
+	switch {
+	case i.flags&refChange != 0:
+		refs.add(i)
+	case i.component != nil:
+		components.add(i)
+	default:
+		i.publish()
 	}
 }
 
-// publish refreshes component outputs after all element refs are installed.
-func (list *commitList) publish() {
-	for i := list.first; i != nil; {
-		if i.component != nil {
-			i.refresh()
-		}
-		i.committed = i.node
-		i.flags = 0
-
-		next := i.next
-		i.next = nil
-		i = next
-	}
+func (i *instance) publish() {
+	i.committed = i.node
+	i.flags = 0
 }
 
 func (i *instance) attachRef() {

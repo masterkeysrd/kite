@@ -80,8 +80,9 @@ searching up to the host parent. An occurrence cannot remove a node moved to ano
    record flags and stage deletions on parents. No host attachment, movement, removal, prop
    application or `SetText` occurs in this phase.
 3. **Commit.** Still under `renderMutex`, detach deleted output, dispose instances and queue
-   cleanups. Place and move nodes, apply props and text, clear and set host refs, then refresh
-   component host refs. Publish committed descriptors and release the lock.
+   cleanups. Follow placement flags to place and move nodes. Apply props and text in post-order,
+   then clear and set host refs before refreshing component host refs. Each instance publishes
+   its descriptor after its last commit operation, before the tree lock is released.
 4. **Effects.** Outside `renderMutex`, run removed instances' layout and passive cleanups
    synchronously, parent before child, before any setup. Run all updated layout cleanups and
    then layout setups in the same task. One macrotask runs updated passive cleanups followed

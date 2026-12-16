@@ -24,7 +24,17 @@ func (r *Root) reconcileTree(next Node) {
 func (i *instance) drop(child *instance) {
 	child.flags |= removed
 	i.deletions = append(i.deletions, child)
-	i.flags |= deletion | placement
+	i.flags |= deletion
+	i.markPlacement()
+}
+
+// Deletions also need placement. Mark only the path to structural changes
+// so a reordered parent need not scan all its descendants for more moves.
+func (i *instance) markPlacement() {
+	i.flags |= placement
+	for p := i.parent; p != nil && p.flags&childPlacement == 0; p = p.parent {
+		p.flags |= childPlacement
+	}
 }
 
 // markPath makes a direct dirty render reachable by commit. An earlier update
@@ -41,6 +51,12 @@ func (i *instance) markPath() bool {
 
 // matches checks identity within a candidate slot, not descriptor equality.
 func (i *instance) matches(n Node) bool {
+	// Text has neither keys nor subtypes, so its concrete type settles both checks.
+	if i.kind == textKind && i.node != nil {
+		if _, ok := n.(*textNode); ok {
+			return true
+		}
+	}
 	if n == nil || i.node == nil || n.Key() != i.node.Key() {
 		return false
 	}
@@ -128,7 +144,7 @@ func (i *instance) reconcileChildren(nodes []Node) {
 	}
 	if changed {
 		i.matchChildren(nodes, p)
-		i.flags |= placement
+		i.markPlacement()
 	}
 	for k, child := range i.children {
 		if child != nil {
