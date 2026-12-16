@@ -42,7 +42,7 @@ func marks(env *gfxtest.Environment) int {
 func TestSpanFlowsInline(t *testing.T) {
 	height := func(children ...any) float32 {
 		env := gfxtest.New(t, 300, 200)
-		box := element.View(children...)
+		box := element.Box(children...)
 		env.Window.Body().AppendChild(box)
 		env.Flush()
 		return rectOf(t, box).Size.Height
@@ -59,7 +59,7 @@ func TestSpanFlowsInline(t *testing.T) {
 func TestBrEndsTheLine(t *testing.T) {
 	height := func(children ...any) float32 {
 		env := gfxtest.New(t, 300, 200)
-		box := element.View(children...)
+		box := element.Box(children...)
 		env.Window.Body().AppendChild(box)
 		env.Flush()
 		return rectOf(t, box).Size.Height
@@ -176,7 +176,7 @@ func TestCheckboxTogglesByClickAndSpace(t *testing.T) {
 	env := gfxtest.New(t, 200, 100)
 	var changes []bool
 	box := element.Checkbox(false).OnChange(func(v bool) { changes = append(changes, v) })
-	env.Window.Body().AppendChild(element.View(box))
+	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
 	if marks(env) != 0 {
 		t.Fatal("an unchecked box must not draw its mark")
@@ -205,7 +205,7 @@ func TestCheckboxProgrammaticChangeDoesNotCallOnChange(t *testing.T) {
 	calls, events := 0, 0
 	box := element.Checkbox(false).OnChange(func(bool) { calls++ })
 	box.OnEvent(event.EventChange, func(event.Event) { events++ })
-	env.Window.Body().AppendChild(element.View(box))
+	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
 	box.SetChecked(true)
 	box.SetChecked(true)
@@ -217,7 +217,7 @@ func TestCheckboxProgrammaticChangeDoesNotCallOnChange(t *testing.T) {
 func TestDisabledCheckboxIgnoresInput(t *testing.T) {
 	env := gfxtest.New(t, 200, 100)
 	box := element.Checkbox(false).Disabled(true)
-	env.Window.Body().AppendChild(element.View(box))
+	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
 	clickEl(t, env, box)
 	env.Play(" ")
@@ -243,9 +243,9 @@ func TestLabelActivatesItsControl(t *testing.T) {
 	off := element.Checkbox(false).WithID("off").Disabled(true)
 	offLabel := element.Label("Off").For("off").Style(block)
 
-	env.Window.Body().AppendChild(element.View(
-		element.View(byID, forLabel), element.View(wrapper),
-		element.View(fieldLabel, field), element.View(off, offLabel),
+	env.Window.Body().AppendChild(element.Box(
+		element.Box(byID, forLabel), element.Box(wrapper),
+		element.Box(fieldLabel, field), element.Box(off, offLabel),
 	))
 	env.Flush()
 
@@ -280,7 +280,7 @@ func TestRadioGroupSelectsOneAndNavigatesWithArrows(t *testing.T) {
 	env := gfxtest.New(t, 300, 200)
 	a, b, c := element.Radio("a"), element.Radio("b"), element.Radio("c")
 	var picked []string
-	group := element.RadioGroup(element.View(a, b, c)).OnChange(func(v string) { picked = append(picked, v) })
+	group := element.RadioGroup(element.Box(a, b, c)).OnChange(func(v string) { picked = append(picked, v) })
 	env.Window.Body().AppendChild(group)
 	env.Flush()
 	if group.Value() != "" || a.Checked() || marks(env) != 0 {

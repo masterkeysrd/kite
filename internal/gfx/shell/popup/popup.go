@@ -440,7 +440,7 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 // visible. It runs on the popup's loop.
 func (l *popupLevel) mount(face dom.Element, scale float32) popupGeometry {
 	eng := l.eng
-	wrap := element.NewView(eng.Document())
+	wrap := element.NewBox(eng.Document())
 	background := popupRootBackground(l)
 	wrap.SetStyle(popupWrapStyle(l.shadow, background))
 	wrap.AppendChild(face)

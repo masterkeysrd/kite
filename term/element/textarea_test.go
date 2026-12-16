@@ -18,6 +18,7 @@ import (
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestTextAreaWrapCaret(t *testing.T) {
@@ -137,7 +138,7 @@ func TestTextAreaWrapAffinity(t *testing.T) {
 
 func TestTextAreaControlledSameValue(t *testing.T) {
 	for _, span := range [][2]int{{2, 2}, {1, 3}} {
-		h := termtest.Render(t, term.TextArea(term.TextAreaProps{ID: "area", Value: "abc"}))
+		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{ID: "area", Value: "abc"}))
 		area, ok := h.GetNodeByID("area").(*element.TextAreaElement)
 		if !ok {
 			t.Fatal("missing textarea")
@@ -146,7 +147,7 @@ func TestTextAreaControlledSameValue(t *testing.T) {
 		area.SetSelectionRange(span[0], span[1])
 		buf := area.Buffer()
 		version, offset := buf.Version(), buf.ByteOffset()
-		h.Rerender(term.TextArea(term.TextAreaProps{ID: "area", Value: "abcd"}))
+		h.Rerender(ui.TextArea(ui.TextAreaProps{ID: "area", Value: "abcd"}))
 		start, end := area.SelectionRange()
 		if area.Buffer() != buf || buf.Version() != version || buf.ByteOffset() != offset ||
 			[2]int{start, end} != span {

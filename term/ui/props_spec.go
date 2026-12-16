@@ -1,6 +1,6 @@
 //go:build ignore
 
-package term
+package ui
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"

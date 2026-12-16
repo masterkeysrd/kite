@@ -81,16 +81,16 @@ func mountDashboardWithDriver(
 	full := style.Pct(100)
 	border := style.Border{Widths: style.EdgesXY(cellWidth, cellHeight), Color: style.RGB(200, 200, 200)}
 	framed := style.S().Padding(0, cellWidth).Border(border)
-	header := element.View(d.Header).Style(style.S().Width(full).Height(style.Px(3 * cellHeight)).
+	header := element.Box(d.Header).Style(style.S().Width(full).Height(style.Px(3 * cellHeight)).
 		Background(style.RGB(20, 20, 20)).Border(border))
-	sidebar := element.View().Style(style.S().Width(style.Px(25 * cellWidth)).Height(full).
+	sidebar := element.Box().Style(style.S().Width(style.Px(25 * cellWidth)).Height(full).
 		Background(style.RGB(30, 30, 30)))
 	for _, label := range d.Sidebar {
-		sidebar.AddChild(element.View(label).Style(framed))
+		sidebar.AddChild(element.Box(label).Style(framed))
 	}
 
 	columns := style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)
-	content := element.View().Style(columns.Height(full).
+	content := element.Box().Style(columns.Height(full).
 		Flex(1, 1, style.Px(0)).
 		OverflowX(style.OverflowAuto).OverflowY(style.OverflowAuto))
 	rowStyle := framed.Display(style.DisplayFlex).FlexDirection(style.FlexRow)
@@ -99,16 +99,16 @@ func mountDashboardWithDriver(
 	titles := make([]dom.TextNode, len(d.Rows))
 	for i, row := range d.Rows {
 		titles[i] = element.NewTextNode(eng.Document(), row.Title)
-		content.AddChild(element.View(
-			element.View(titles[i]).Style(titleStyle),
-			element.View(row.Badge).Style(badgeStyle),
+		content.AddChild(element.Box(
+			element.Box(titles[i]).Style(titleStyle),
+			element.Box(row.Badge).Style(badgeStyle),
 		).Style(rowStyle))
 	}
 
-	main := element.View(sidebar, content).Style(style.S().Width(full).Height(full).
+	main := element.Box(sidebar, content).Style(style.S().Width(full).Height(full).
 		Display(style.DisplayFlex).FlexDirection(style.FlexRow))
 	rootStyle := columns.Width(full).Height(full).LineHeight(cellHeight)
-	eng.Body().AppendChild(element.View(header, main).Style(rootStyle))
+	eng.Body().AppendChild(element.Box(header, main).Style(rootStyle))
 	return eng, titles
 }
 

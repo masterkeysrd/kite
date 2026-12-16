@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -19,9 +20,9 @@ type WindowCardProps struct {
 
 // ThemeBackdropCard picks the native backdrop behind the main window.
 var ThemeBackdropCard = kitex.FC("ThemeBackdropCard", func(p WindowCardProps) kitex.Node {
-	th := gfx.UseTheme()
-	backdrop := gfx.UseWindowState(selectBackdrop)
-	getDoc := gfx.UseDocument()
+	th := ui.UseTheme()
+	backdrop := ui.UseWindowState(selectBackdrop)
+	getDoc := ui.UseDocument()
 
 	setBackdrop := func(b gfx.Backdrop) {
 		if p.Actions.SetMainBackdrop != nil {
@@ -60,9 +61,9 @@ var ThemeBackdropCard = kitex.FC("ThemeBackdropCard", func(p WindowCardProps) ki
 
 // TransparencyCard sets the window opacity and the page background opacity.
 var TransparencyCard = kitex.FC("TransparencyCard", func(p WindowCardProps) kitex.Node {
-	winOpacity := gfx.UseWindowState(selectOpacity)
+	winOpacity := ui.UseWindowState(selectOpacity)
 	bg := kitex.UseContext(bgOpacityCtx)
-	getDoc := gfx.UseDocument()
+	getDoc := ui.UseDocument()
 
 	setOpacity := func(v float32) {
 		if p.Actions.SetMainOpacity != nil {
@@ -105,8 +106,8 @@ var TransparencyCard = kitex.FC("TransparencyCard", func(p WindowCardProps) kite
 
 // WindowFrameCard sizes, places and floats the main window.
 var WindowFrameCard = kitex.FC("WindowFrameCard", func(p WindowCardProps) kitex.Node {
-	st := gfx.UseWindowState(selectWindowState)
-	getDoc := gfx.UseDocument()
+	st := ui.UseWindowState(selectWindowState)
+	getDoc := ui.UseDocument()
 
 	setSize := func(size gfx.Size) {
 		if win := gfx.WindowOf(getDoc()); win != nil {
@@ -194,8 +195,8 @@ func onOffChoices(name string) []choice[bool] {
 
 // TitleBarCard switches the title bar mode and opens the sample window.
 var TitleBarCard = kitex.FC("TitleBarCard", func(p WindowCardProps) kitex.Node {
-	winState := gfx.UseWindowState(selectWindowState)
-	getDoc := gfx.UseDocument()
+	winState := ui.UseWindowState(selectWindowState)
+	getDoc := ui.UseDocument()
 
 	setCustom := func(custom bool) {
 		area := gfx.TitleBarAreaNative
@@ -321,21 +322,21 @@ var GlassDialog = kitex.FC("GlassDialog", func(p GlassDialogProps) kitex.Node {
 		card = card.BackdropFilter(style.BackdropBlur(p.Blur * 1.25).Saturate(1.35))
 	}
 
-	return gfx.Dialog(gfx.DialogProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:              "css-glass-dialog",
 		AccessibleLabel: "CSS BackdropFilter glass overlay",
 		Style:           scrim,
 		OnCancel:        p.OnClose,
 	},
-		gfx.View.Style(card,
-			gfx.View.Style(cardTitle,
+		ui.Box.Style(card,
+			ui.Box.Style(cardTitle,
 				kitex.Text("Layered glass preview"),
 			),
 			Note.Props(NoteProps{
 				Text: "The OS backdrop blurs the desktop behind the window; the CSS " +
 					"BackdropFilter blurs Kite's own cards behind this modal.",
 			}),
-			gfx.View.Style(s.Actions,
+			ui.Box.Style(s.Actions,
 				Action.Props(ActionProps{
 					ID:      "btn-close-css-glass",
 					Label:   "Close overlay",
@@ -373,15 +374,15 @@ var SampleWindowView = kitex.FC("SampleWindowView", func(p SampleWindowProps) ki
 	snap := useCapabilitiesStore(p.Store)
 
 	// The sample window mirrors the main window's registered AppMenu.
-	gfx.UseAppMenu(buildMainMenuBar(p.Store, snap, p.Actions))
+	ui.UseAppMenu(buildMainMenuBar(p.Store, snap, p.Actions))
 
 	return bgOpacityCtx.Provider(snap.BgOpacity,
-		gfx.View(gfx.ViewProps{ID: "custom-titlebar-page", Style: pageStyleFor(snap.BgOpacity)},
-			gfx.TitleBar.Props(gfx.TitleBarProps{
+		ui.Box(ui.BoxProps{ID: "custom-titlebar-page", Style: pageStyleFor(snap.BgOpacity)},
+			ui.TitleBar.Props(ui.TitleBarProps{
 				Title:   "Kite Custom Titlebar",
-				Leading: gfx.AppMenu.Props(gfx.AppMenuProps{Form: chrome.ButtonForm{}}),
+				Leading: ui.AppMenu.Props(ui.AppMenuProps{Form: chrome.ButtonForm{}}),
 			}),
-			gfx.View.Style(s.Body,
+			ui.Box.Style(s.Body,
 				SampleWindowCard.Props(SampleWindowCardProps{Store: p.Store}),
 			),
 		),
@@ -395,8 +396,8 @@ type SampleWindowCardProps struct {
 
 // SampleWindowCard shows the live window-control state and a backdrop toggle.
 var SampleWindowCard = kitex.FC("SampleWindowCard", func(p SampleWindowCardProps) kitex.Node {
-	winState := gfx.UseWindowState(selectWindowState)
-	getDoc := gfx.UseDocument()
+	winState := ui.UseWindowState(selectWindowState)
+	getDoc := ui.UseDocument()
 
 	setBackdrop := func(b gfx.Backdrop) {
 		if win := gfx.WindowOf(getDoc()); win != nil {

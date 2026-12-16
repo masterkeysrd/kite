@@ -17,7 +17,7 @@ func progress(completed []string, current string) kitex.Node {
         return kitex.Textf("Done: %s", name)
     })
 
-    return term.Box(term.BoxProps{},
+    return ui.Box(ui.BoxProps{},
         history,
         kitex.Textf("Working on %s…", current),
     )

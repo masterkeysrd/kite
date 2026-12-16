@@ -21,6 +21,7 @@ import (
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	el "github.com/masterkeysrd/kite/term/element"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // App is the portable Kitex root component for the unified Kitex showcase.
@@ -138,31 +139,31 @@ var ListMapTab = kx.FC("ListMapTab", func(kx.NoProps) kx.Node {
 		})
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-list", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-list", Style: s.Panel},
 		demoutil.SectionCard(
 			"kitex-list-card",
 			"Kitex VDOM Reconciler Dashboard",
 			"kitex.Map · UseState",
-			term.Box.Style(s.Hint,
+			ui.Box.Style(s.Hint,
 				kx.Text("Add, reverse, shuffle, or increment keyed items without "+
 					"losing per-row state."),
 			),
-			term.Box.Style(s.Toolbar,
-				term.Button(term.ButtonProps{
+			ui.Box.Style(s.Toolbar,
+				ui.Button(ui.ButtonProps{
 					ID:      "list-add-btn",
 					OnPress: addItem,
 					Style:   s.Add,
 				},
 					kx.Text(" Add Item "),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "list-reverse-btn",
 					OnPress: reverseItems,
 					Style:   s.Btn,
 				},
 					kx.Text(" Reverse List "),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "list-shuffle-btn",
 					OnPress: shuffleItems,
 					Style:   s.Btn,
@@ -170,7 +171,7 @@ var ListMapTab = kx.FC("ListMapTab", func(kx.NoProps) kx.Node {
 					kx.Text(" Shuffle List "),
 				),
 			),
-			term.Box.Style(s.List,
+			ui.Box.Style(s.List,
 				kx.Map(getItems(), func(item itemData, _ int) kx.Node {
 					return ListItem.Props(ListItemProps{
 						Key: item.Key,
@@ -225,18 +226,18 @@ var ListItem = kx.FC("ListItem", func(p ListItemProps) kx.Node {
 		})
 	}
 
-	return term.Box.Style(s.Row,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Row,
+		ui.Span.Style(s.Label,
 			kx.Textf("Item %s (Clicks: %d)", p.ID, getClicks()),
 		),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "list-inc-" + p.Key,
 			OnPress: increment,
 			Style:   s.Inc,
 		},
 			kx.Text(" +1 "),
 		),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "list-del-" + p.Key,
 			OnPress: p.OnDelete,
 			Style:   s.Del,
@@ -272,10 +273,10 @@ var hooksTabStyle = HooksTabStyle{
 var HooksTab = kx.FC("HooksTab", func(kx.NoProps) kx.Node {
 	s := hooksTabStyle
 	buttonRef := kx.UseRef[dom.Element](nil)
-	isFocused := term.UseFocus(buttonRef)
+	isFocused := ui.UseFocus(buttonRef)
 	getLastKey, setLastKey := kx.UseState("None")
 
-	term.UseKeyboard(func(e event.KeyEvent) {
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		if e.Text != "" {
 			setLastKey(e.Text)
 		} else {
@@ -288,20 +289,20 @@ var HooksTab = kx.FC("HooksTab", func(kx.NoProps) kx.Node {
 		buttonStyle = s.BtnFocused
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-hooks", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-hooks", Style: s.Panel},
 		demoutil.SectionCard(
 			"kitex-hooks-card",
 			"Kitex Convenience Hooks Demo",
 			"UseRef · UseFocus · UseKeyboard",
-			term.Box.Style(s.Hint,
+			ui.Box.Style(s.Hint,
 				kx.Text("Press any key to update Last key · [Tab] moves focus onto "+
 					"the button below."),
 			),
-			term.Box.Style(s.Stage,
-				term.Box(term.BoxProps{ID: "hooks-last-key", Style: s.LastKey},
+			ui.Box.Style(s.Stage,
+				ui.Box(ui.BoxProps{ID: "hooks-last-key", Style: s.LastKey},
 					kx.Textf("Last key: %s", getLastKey()),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:    "hooks-focus-btn",
 					Ref:   buttonRef,
 					Style: buttonStyle,
@@ -347,20 +348,20 @@ var ContextTab = kx.FC("ContextTab", func(kx.NoProps) kx.Node {
 		setInnerTheme(nextTheme(innerTheme()))
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-context", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-context", Style: s.Panel},
 		demoutil.SectionCard(
 			"kitex-context-card",
 			"Kitex Context System Demo",
 			"CreateContext · UseContext",
-			term.Box.Style(s.Toolbar,
-				term.Button(term.ButtonProps{
+			ui.Box.Style(s.Toolbar,
+				ui.Button(ui.ButtonProps{
 					ID:      "ctx-toggle-outer",
 					OnPress: toggleOuter,
 					Style:   s.BtnPrimary,
 				},
 					kx.Text("Toggle Outer Theme"),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "ctx-toggle-inner",
 					OnPress: toggleInner,
 					Style:   s.Btn,
@@ -370,11 +371,11 @@ var ContextTab = kx.FC("ContextTab", func(kx.NoProps) kx.Node {
 			),
 			DefaultThemeConsumer(),
 			themeContext.Provider(outerTheme(),
-				term.Box.Style(s.Provider,
+				ui.Box.Style(s.Provider,
 					kx.Textf("Outer Provider (Providing: %s)", outerTheme()),
 					ThemeConsumer(),
 					themeContext.Provider(innerTheme(),
-						term.Box.Style(s.Provider,
+						ui.Box.Style(s.Provider,
 							kx.Textf("Nested Inner Provider (Providing: %s)", innerTheme()),
 							ThemeConsumer(),
 						),
@@ -389,7 +390,7 @@ var ContextTab = kx.FC("ContextTab", func(kx.NoProps) kx.Node {
 var ThemeConsumer = kx.FC("ThemeConsumer", func(kx.NoProps) kx.Node {
 	theme := kx.UseContext(themeContext)
 
-	return term.Box.Style(themeBoxStyle(theme),
+	return ui.Box.Style(themeBoxStyle(theme),
 		kx.Textf("Consumer (Current Theme: %s)", theme),
 	)
 })
@@ -398,7 +399,7 @@ var ThemeConsumer = kx.FC("ThemeConsumer", func(kx.NoProps) kx.Node {
 var DefaultThemeConsumer = kx.FC("DefaultThemeConsumer", func(kx.NoProps) kx.Node {
 	theme := kx.UseContext(themeContext)
 
-	return term.Box.Style(themeBoxStyle(theme).Border(st.DoubleBorder()),
+	return ui.Box.Style(themeBoxStyle(theme).Border(st.DoubleBorder()),
 		kx.Textf("Default Consumer - Outside Provider (Theme: %s)", theme),
 	)
 })
@@ -416,7 +417,7 @@ var refsTabStyle = RefsTabStyle{
 var RefsTab = kx.FC("RefsTab", func(kx.NoProps) kx.Node {
 	s := refsTabStyle
 
-	return term.Box(term.BoxProps{ID: "tab-panel-refs", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-refs", Style: s.Panel},
 		MutableRefCard(),
 		FocusRefCard(),
 	)
@@ -455,25 +456,25 @@ var MutableRefCard = kx.FC("MutableRefCard", func(kx.NoProps) kx.Node {
 		"kitex-refs-state",
 		"Kitex Ref & Hook Demonstration",
 		"UseRef (Mutable)",
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("UseRef stores mutable values without re-rendering until "+
 				"state forces a commit."),
 		),
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Ref Clicks (won't update UI directly): %d", clicksRef.Current),
 		),
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Total Renders (force-render to update UI): %d", getRenderCount()),
 		),
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "refs-inc-btn",
 				OnPress: incrementClicks,
 				Style:   s.BtnPrimary,
 			},
 				kx.Text(" Increment Ref Clicks "),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "refs-render-btn",
 				OnPress: forceRender,
 				Style:   s.BtnActive,
@@ -518,17 +519,17 @@ var FocusRefCard = kx.FC("FocusRefCard", func(kx.NoProps) kx.Node {
 		"kitex-refs-dom",
 		"DOM Element Ref Wiring & Programmatic Focus",
 		"Ref · doc.Focus",
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("Focus the input field programmatically using its Ref pointer:"),
 		),
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			ID:    "refs-input",
 			Ref:   inputRef,
 			Value: "Focus me programmatically!",
 			Style: s.Input,
 		}),
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "refs-focus-btn",
 				OnPress: focusInput,
 				Style:   s.Btn,
@@ -577,19 +578,19 @@ var EffectsTab = kx.FC("EffectsTab", func(kx.NoProps) kx.Node {
 		setShowSub(!getShowSub())
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-effects", Style: s.Panel},
-		term.Box.Style(s.Title,
+	return ui.Box(ui.BoxProps{ID: "tab-panel-effects", Style: s.Panel},
+		ui.Box.Style(s.Title,
 			kx.Text("Kitex Effect Hooks & Lifecycle Demo"),
 		),
-		term.Box.Style(s.Toolbar,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Toolbar,
+			ui.Button(ui.ButtonProps{
 				ID:      "effects-broadcast-btn",
 				OnPress: broadcast,
 				Style:   s.BtnPrimary,
 			},
 				kx.Text(" Broadcast Phrase "),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "effects-toggle-sub-btn",
 				OnPress: toggleSub,
 				Style:   s.Btn,
@@ -665,11 +666,11 @@ var TimerComponent = kx.FC("TimerComponent", func(kx.NoProps) kx.Node {
 		"kitex-effects-timer",
 		"1. UseEffect Timer Demonstration",
 		"Ticker Cleanup",
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Elapsed Time: %d seconds (%s)", getSeconds(), statusText),
 		),
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "effects-timer-btn",
 				OnPress: toggle,
 				Style:   btnStyle,
@@ -699,10 +700,10 @@ var SubscriptionComponent = kx.FC("SubscriptionComponent", func(kx.NoProps) kx.N
 		"kitex-effects-sub",
 		"2. UseEffect Subscription Demonstration",
 		"Pub/Sub Cleanup",
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Last Broadcast: %s", getMessage()),
 		),
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Total Messages Received: %d", getMsgCount()),
 		),
 	)
@@ -753,13 +754,13 @@ var ReducerTab = kx.FC("ReducerTab", func(kx.NoProps) kx.Node {
 		dispatch(formAction{Type: "RESET"})
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-reducer", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-reducer", Style: s.Panel},
 		demoutil.SectionCard(
 			"kitex-reducer-card",
 			"Kitex VDOM UseReducer Form Demo",
 			"UseReducer",
 			FormField.Props(FormFieldProps{Label: "Name: "},
-				term.Input(term.InputProps{
+				ui.Input(ui.InputProps{
 					ID:            "reducer-name",
 					Value:         state.Name,
 					OnValueChange: setName,
@@ -767,7 +768,7 @@ var ReducerTab = kx.FC("ReducerTab", func(kx.NoProps) kx.Node {
 				}),
 			),
 			FormField.Props(FormFieldProps{Label: "Email: "},
-				term.Input(term.InputProps{
+				ui.Input(ui.InputProps{
 					ID:            "reducer-email",
 					Value:         state.Email,
 					OnValueChange: setEmail,
@@ -777,15 +778,15 @@ var ReducerTab = kx.FC("ReducerTab", func(kx.NoProps) kx.Node {
 			FormField.Props(FormFieldProps{Label: "Role: "},
 				RolePicker.Props(RolePickerProps{Role: state.Role, OnPick: setRole}),
 			),
-			term.Box.Style(s.Row,
-				term.Button(term.ButtonProps{
+			ui.Box.Style(s.Row,
+				ui.Button(ui.ButtonProps{
 					ID:      "reducer-submit",
 					OnPress: submit,
 					Style:   s.Submit,
 				},
 					kx.Text(" SUBMIT "),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "reducer-reset",
 					OnPress: reset,
 					Style:   s.Reset,
@@ -824,8 +825,8 @@ type FormFieldProps struct {
 var FormField = kx.FCC("FormField", func(p FormFieldProps, children ...kx.Node) kx.Node {
 	s := formFieldStyle
 
-	return term.Box.Style(s.Row,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Row,
+		ui.Span.Style(s.Label,
 			kx.Text(p.Label),
 		),
 		kx.Fragment(children...),
@@ -855,14 +856,14 @@ type RolePickerProps struct {
 var RolePicker = kx.FC("RolePicker", func(p RolePickerProps) kx.Node {
 	s := rolePickerStyle
 
-	return term.Box.Style(s.Row,
+	return ui.Box.Style(s.Row,
 		kx.Map(roles, func(role string, _ int) kx.Node {
 			style := s.Btn
 			if p.Role == role {
 				style = s.Active
 			}
 
-			return term.Button(term.ButtonProps{
+			return ui.Button(ui.ButtonProps{
 				Key:   role,
 				ID:    "reducer-role-" + role,
 				Style: style,
@@ -898,21 +899,21 @@ type FormPreviewProps struct {
 var FormPreview = kx.FC("FormPreview", func(p FormPreviewProps) kx.Node {
 	s := formPreviewStyle
 
-	return term.Box.Style(s.Stage,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Stage,
+		ui.Span.Style(s.Label,
 			kx.Text("State Live Preview:"),
 		),
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Name:  %s", p.State.Name),
 		),
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Email: %s", p.State.Email),
 		),
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Role:  %s", p.State.Role),
 		),
 		kx.If(p.State.Submitted, func() kx.Node {
-			return term.Box.Style(s.Done,
+			return ui.Box.Style(s.Done,
 				kx.Text("Form Submitted Successfully!"),
 			)
 		}),
@@ -1096,7 +1097,7 @@ func main() {
 	eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(AppWithBar())
 

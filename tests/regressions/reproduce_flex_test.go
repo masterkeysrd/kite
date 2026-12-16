@@ -5,9 +5,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestFragmentLayout_NegativeShrink(t *testing.T) {
@@ -21,7 +21,7 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 		child4Ref = kitex.UseRef[dom.Element](nil)
 		child5Ref = kitex.UseRef[dom.Element](nil)
 
-		return term.Box(term.BoxProps{
+		return ui.Box(ui.BoxProps{
 			Style: style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
@@ -31,15 +31,15 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 				Height(style.Cells(59)).
 				Gap(1),
 		},
-			term.Box(term.BoxProps{Style: style.S().Height(style.Cells(5)).Width(style.Cells(100))}),
-			term.Box(term.BoxProps{Style: style.S().Height(style.Cells(68)).Width(style.Cells(100))}),
-			term.Box(term.BoxProps{Style: style.S().Height(style.Cells(20)).Width(style.Cells(100))}),
-			term.Box(term.BoxProps{Style: style.S().Height(style.Cells(3)).Width(style.Cells(100))}),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{Style: style.S().Height(style.Cells(5)).Width(style.Cells(100))}),
+			ui.Box(ui.BoxProps{Style: style.S().Height(style.Cells(68)).Width(style.Cells(100))}),
+			ui.Box(ui.BoxProps{Style: style.S().Height(style.Cells(20)).Width(style.Cells(100))}),
+			ui.Box(ui.BoxProps{Style: style.S().Height(style.Cells(3)).Width(style.Cells(100))}),
+			ui.Box(ui.BoxProps{
 				Ref:   child4Ref,
 				Style: style.S().Width(style.Cells(100)), // height is auto (0)
 			}),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				Ref:   child5Ref,
 				Style: style.S().Height(style.Cells(4)).Width(style.Cells(100)),
 			}),
@@ -49,7 +49,7 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 	container := e.Document().CreateElement("div", nil)
 	e.Document().AppendChild(container)
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(App())

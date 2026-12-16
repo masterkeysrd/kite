@@ -1,18 +1,18 @@
-package term_test
+package ui_test
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func ExampleButton_component() {
 	switcher := kitex.FC("Sound", func(kitex.NoProps) kitex.Node {
 		label, setLabel := kitex.UseState("Mute")
-		return term.Button(term.ButtonProps{
+		return ui.Button(ui.ButtonProps{
 			OnPress: func() {
 				setLabel("Muted")
 			},
@@ -21,7 +21,7 @@ func ExampleButton_component() {
 
 	env := termtest.New(nil, 8, 3)
 	defer env.Close()
-	root := term.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Engine)
 	root.Render(switcher())
 	env.Flush()
 
@@ -34,12 +34,12 @@ func ExampleButton_component() {
 
 func ExampleBox_container() {
 	panel := kitex.FCC("Panel", func(_ kitex.NoProps, children ...kitex.Node) kitex.Node {
-		return term.Box(term.BoxProps{}, children...)
+		return ui.Box(ui.BoxProps{}, children...)
 	})
 
 	env := termtest.New(nil, 20, 3)
 	defer env.Close()
-	root := term.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Engine)
 	root.Render(panel(kitex.Text("Release notes")))
 	env.Flush()
 
@@ -50,7 +50,7 @@ func ExampleBox_container() {
 func ExampleButton_state() {
 	counter := kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 		count, setCount := kitex.UseState(0)
-		return term.Button(term.ButtonProps{
+		return ui.Button(ui.ButtonProps{
 			OnPress: func() {
 				setCount.Update(func(previous int) int {
 					return previous + 1
@@ -61,7 +61,7 @@ func ExampleButton_state() {
 
 	env := termtest.New(nil, 12, 3)
 	defer env.Close()
-	root := term.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Engine)
 	root.Render(counter())
 	env.Flush()
 	fmt.Print(env.DumpText())

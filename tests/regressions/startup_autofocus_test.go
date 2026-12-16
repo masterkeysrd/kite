@@ -9,9 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/flight"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // TestRegression_StartupAutofocus verifies that the first focusable element
@@ -108,7 +108,7 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 
 	View1 := kitex.FC("View1", func(_ kitex.NoProps) kitex.Node {
 		nav = flight.UseNavigation()
-		term.UseKeyboard(func(e event.KeyEvent) {
+		ui.UseKeyboard(func(e event.KeyEvent) {
 			t.Logf("View1 received key: %s (code: %d)", e.Text, e.Code)
 			if e.MatchString("enter") {
 				t.Log("View1 enter matched, pushing Route2")
@@ -116,8 +116,8 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 			}
 		}, nav)
 
-		return term.Box(term.BoxProps{},
-			term.Button(term.ButtonProps{
+		return ui.Box(ui.BoxProps{},
+			ui.Button(ui.ButtonProps{
 				ID: "btn1",
 				OnClick: func(e *event.MouseEvent) {
 					nav.Push(Route2{})
@@ -128,7 +128,7 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 
 	View2 := kitex.FC("View2", func(_ kitex.NoProps) kitex.Node {
 		nav = flight.UseNavigation()
-		term.UseKeyboard(func(e event.KeyEvent) {
+		ui.UseKeyboard(func(e event.KeyEvent) {
 			t.Logf("View2 received key: %s (code: %d)", e.Text, e.Code)
 			if e.MatchString("esc") || e.MatchString("escape") {
 				t.Log("View2 esc matched, popping")
@@ -136,8 +136,8 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 			}
 		}, nav)
 
-		return term.Box(term.BoxProps{},
-			term.Button(term.ButtonProps{
+		return ui.Box(ui.BoxProps{},
+			ui.Button(ui.ButtonProps{
 				ID: "btn2",
 				OnClick: func(e *event.MouseEvent) {
 					nav.Pop()
@@ -155,12 +155,12 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 			case Route2:
 				return View2()
 			default:
-				return term.Box(term.BoxProps{})
+				return ui.Box(ui.BoxProps{})
 			}
 		},
 	})
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(app)

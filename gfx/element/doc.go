@@ -16,7 +16,7 @@
 //		}
 //		win := app.CreateWindow(gfx.WindowConfig{})
 //		win.Post(func() {
-//			win.Body().AppendChild(element.View(field, reset))
+//			win.Body().AppendChild(element.Box(field, reset))
 //		})
 //
 //		app.OnStart(func(ctx context.Context) error {
@@ -27,7 +27,7 @@
 //		return app.Run(ctx)
 //	}
 //
-// Constructors such as [View] and [Button] accept widgets and plain strings
-// as children; strings become text nodes. Use [NewView], [NewButton], and the
+// Constructors such as [Box] and [Button] accept widgets and plain strings
+// as children; strings become text nodes. Use [NewBox], [NewButton], and the
 // other New constructors when creating widgets in a specific document.
 package element

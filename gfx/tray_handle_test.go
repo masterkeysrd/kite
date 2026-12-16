@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -34,10 +35,7 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 
 	eng := testHost(panel)
 	pApp.hostOn(eng)
-	root := gfx.CreateRoot(eng.Document().Body())
-	root.Render(gfx.View(gfx.ViewProps{
-		Style: style.S().Height(style.Px(140)),
-	}))
+	panel.Body().AppendChild(element.Box(style.S().Height(style.Px(140))))
 
 	done := make(chan error, 1)
 	go func() { done <- app.Run(t.Context()) }()

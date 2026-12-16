@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 type counterProps struct {
@@ -20,20 +20,20 @@ type counterProps struct {
 var Counter = kitex.FC("Counter", func(props counterProps) kitex.Node {
 	count, setCount := kitex.UseState(props.Initial)
 
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
 	},
-		term.Span(term.SpanProps{ID: "count-text"}, kitex.Textf("Count: %d", count())),
-		term.Box(term.BoxProps{
+		ui.Span(ui.SpanProps{ID: "count-text"}, kitex.Textf("Count: %d", count())),
+		ui.Box(ui.BoxProps{
 			Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow),
 		},
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID: "inc-btn",
 				OnPress: func() {
 					setCount.Update(func(c int) int { return c + 1 })
 				},
 			}, kitex.Text("Increment")),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID: "reset-btn",
 				OnPress: func() {
 					setCount(0)
@@ -46,16 +46,16 @@ var Counter = kitex.FC("Counter", func(props counterProps) kitex.Node {
 var InputApp = kitex.FC("InputApp", func(_ kitex.NoProps) kitex.Node {
 	name, setName := kitex.UseState("")
 
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
 	},
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			ID:            "name-input",
 			Value:         name(),
 			OnValueChange: setName,
 			Style:         style.S().Width(style.Cells(20)),
 		}),
-		term.Span(term.SpanProps{ID: "greeting"}, kitex.Textf("Hello, %s", name())),
+		ui.Span(ui.SpanProps{ID: "greeting"}, kitex.Textf("Hello, %s", name())),
 	)
 })
 
@@ -70,13 +70,13 @@ var AsyncLoader = kitex.FC("AsyncLoader", func(_ kitex.NoProps) kitex.Node {
 	})
 
 	if !loaded() {
-		return term.Span(term.SpanProps{ID: "status"}, kitex.Text("Loading..."))
+		return ui.Span(ui.SpanProps{ID: "status"}, kitex.Text("Loading..."))
 	}
-	return term.Span(term.SpanProps{ID: "status"}, kitex.Text("Loaded!"))
+	return ui.Span(ui.SpanProps{ID: "status"}, kitex.Text("Loaded!"))
 })
 
 var Greeter = kitex.FC("Greeter", func(props struct{ Name string }) kitex.Node {
-	return term.Span(term.SpanProps{ID: "greeter"}, kitex.Textf("Welcome, %s", props.Name))
+	return ui.Span(ui.SpanProps{ID: "greeter"}, kitex.Textf("Welcome, %s", props.Name))
 })
 
 func TestHarness_InteractiveCounter(t *testing.T) {
@@ -146,10 +146,10 @@ func TestHarness_FindByTextAsync(t *testing.T) {
 
 func TestHarness_NestedFlexRowPaintAfterTextUpdateAndResize(t *testing.T) {
 	header := func(title string) kitex.Node {
-		return term.Box(term.BoxProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)},
-			term.Box(term.BoxProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).JustifyContent(style.JustifyBetween)},
-				term.Span(term.SpanProps{}, kitex.Text(title)),
-				term.Span(term.SpanProps{}, kitex.Text("[OK]")),
+		return ui.Box(ui.BoxProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)},
+			ui.Box(ui.BoxProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).JustifyContent(style.JustifyBetween)},
+				ui.Span(ui.SpanProps{}, kitex.Text(title)),
+				ui.Span(ui.SpanProps{}, kitex.Text("[OK]")),
 			),
 		)
 	}
@@ -165,11 +165,11 @@ func TestHarness_NestedFlexRowPaintAfterTextUpdateAndResize(t *testing.T) {
 }
 
 func TestHarness_SizeResizeAndQueries(t *testing.T) {
-	h := termtest.Render(t, term.Box(term.BoxProps{
+	h := termtest.Render(t, ui.Box(ui.BoxProps{
 		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
 	},
-		term.Span(term.SpanProps{ID: "first"}, kitex.Text("Item A")),
-		term.Span(term.SpanProps{ID: "second"}, kitex.Text("Item B")),
+		ui.Span(ui.SpanProps{ID: "first"}, kitex.Text("Item A")),
+		ui.Span(ui.SpanProps{ID: "second"}, kitex.Text("Item B")),
 	), termtest.WithSize(40, 10))
 
 	if got := len(h.ExpectScreen().Lines()); got != 10 {
@@ -204,13 +204,13 @@ func TestHarness_PasswordInputAndFormSubmit(t *testing.T) {
 		pass, setPass := kitex.UseState("")
 		show, setShow := kitex.UseState(false)
 
-		return term.Form(term.FormProps{
+		return ui.Form(ui.FormProps{
 			ID: "login-form",
 			OnSubmit: func(data map[string]any) {
 				submitted = data
 			},
 		},
-			term.Input(term.InputProps{
+			ui.Input(ui.InputProps{
 				ID:            "pass-input",
 				Name:          "password",
 				Value:         pass(),
@@ -219,7 +219,7 @@ func TestHarness_PasswordInputAndFormSubmit(t *testing.T) {
 				OnValueChange: setPass,
 				Style:         style.S().Width(style.Cells(20)),
 			}),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:   "toggle-btn",
 				Type: "button",
 				OnPress: func() {

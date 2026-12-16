@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 )
 
 func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
@@ -155,7 +156,7 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 		Frames:      recorder,
 	})
 	defer engine.Close()
-	gfx.CreateRoot(engine.Document().Body()).Render(App())
+	ui.CreateRoot(engine.Document().Body()).Render(App())
 	engine.Flush()
 	if err := engine.Err(); err != nil {
 		t.Fatal(err)

@@ -112,7 +112,7 @@ type SelectElement struct {
 	disabled    bool
 	onChange    func(string)
 
-	label     *ViewElement
+	label     *BoxElement
 	labelNode dom.TextNode
 
 	overlay  *OverlayElement
@@ -160,11 +160,11 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	s := &SelectElement{}
 	s.initBase(doc.CreateElement("select", s), s, new(selectStyle()))
 
-	s.label = newUAView(doc, "ua-select-label", style.S().
+	s.label = newUABox(doc, "ua-select-label", style.S().
 		Flex(1))
 	s.labelNode = NewTextNode(doc, "")
 	s.label.AppendChild(s.labelNode)
-	chevron := newUAView(doc, "ua-select-chevron", uaPlaceholderStyle.
+	chevron := newUABox(doc, "ua-select-chevron", uaPlaceholderStyle.
 		FontSize(10).
 		MarginLeft(8))
 	chevron.AppendChild(NewTextNode(doc, "▼"))
@@ -428,7 +428,7 @@ func (s *SelectElement) open() {
 	if rect, ok := s.GetBoundingClientRect(); ok {
 		width = rect.Size.Width
 	}
-	menu := newUAView(doc, "ua-select-menu", menuStyle(width))
+	menu := newUABox(doc, "ua-select-menu", menuStyle(width))
 	menu.SetRole("listbox")
 
 	s.items = make([]*ButtonElement, len(options))

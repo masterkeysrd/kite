@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -24,10 +25,10 @@ func TestReconciler_ComponentStyleUpdate(t *testing.T) {
 	StyleComp := kitex.FC("StyleComp", func(props kitex.NoProps) kitex.Node {
 		getStyle, setStyle := kitex.UseState(style.S())
 		setStyleFn = setStyle
-		return term.Span(term.SpanProps{ID: "target", Style: getStyle()})
+		return ui.Span(ui.SpanProps{ID: "target", Style: getStyle()})
 	})
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(StyleComp())
@@ -58,14 +59,14 @@ func TestReconciler_ComponentEventListenerUpdate(t *testing.T) {
 	ClickComp := kitex.FC("ClickComp", func(props kitex.NoProps) kitex.Node {
 		getVal, setVal := kitex.UseState(10)
 		setValFn = setVal
-		return term.Button(term.ButtonProps{
+		return ui.Button(ui.ButtonProps{
 			OnClick: func(e *event.MouseEvent) {
 				calledWithVal = getVal()
 			},
 		})
 	})
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(ClickComp())
@@ -96,7 +97,7 @@ func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
 	var calledWithVal int
 
 	InnerComp := kitex.FC("InnerComp", func(props struct{ OnClick func(*event.MouseEvent) }) kitex.Node {
-		return term.Button(term.ButtonProps{
+		return ui.Button(ui.ButtonProps{
 			OnClick: props.OnClick,
 		})
 	})
@@ -113,7 +114,7 @@ func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
 		)
 	})
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(ClickComp())
@@ -147,14 +148,14 @@ func TestReconciler_ComponentStaleClosureValue(t *testing.T) {
 		getVal, setVal := kitex.UseState(10)
 		setValFn = setVal
 		val := getVal() // calls getter during render
-		return term.Button(term.ButtonProps{
+		return ui.Button(ui.ButtonProps{
 			OnClick: func(e *event.MouseEvent) {
 				calledWithVal = val // captures the value, not the getter!
 			},
 		})
 	})
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(ClickComp())
@@ -175,7 +176,7 @@ func TestReconciler_ComponentStaleClosureValue(t *testing.T) {
 		t.Errorf("expected calledWithVal to be updated to 20, got %d (closure was not updated)", calledWithVal)
 	}
 
-	term.ClearAllSubscriptions(btnReal)
+	ui.ClearAllSubscriptions(btnReal)
 }
 
 func matchingComponents(name string) []*kitex.VDOMSnapshot {
@@ -207,10 +208,10 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 				cleanedUp = true
 			}
 		})
-		return term.Box(term.BoxProps{}, kitex.Text("running"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("running"))
 	})
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	eng.OnStop(root.Unmount)
 	root.Render(comp())
 	eng.Frame()
@@ -254,10 +255,10 @@ func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 				cleanedUp = true
 			}
 		})
-		return term.Box(term.BoxProps{}, kitex.Text("async"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("async"))
 	})
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	eng.OnStop(root.Unmount)
 	root.Render(comp())
 	eng.Frame()
@@ -274,9 +275,9 @@ func TestUnmount_Helper(t *testing.T) {
 	doc := dom.NewDocument()
 	container := element.NewBox(doc)
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
-	root.Render(term.Box(term.BoxProps{}, kitex.Text("content")))
+	root.Render(ui.Box(ui.BoxProps{}, kitex.Text("content")))
 	if container.FirstChild() == nil {
 		t.Fatal("expected mounted child")
 	}
@@ -292,10 +293,10 @@ func TestReconciler_CustomElementSetStyleAndSetHidden(t *testing.T) {
 	container := element.NewBox(doc)
 	container.SetID("container")
 	doc.AppendChild(container)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
-	root.Render(term.Box(term.BoxProps{
+	root.Render(ui.Box(ui.BoxProps{
 		ID:     "b",
 		Style:  style.S().Padding(2),
 		Hidden: true,
@@ -306,7 +307,7 @@ func TestReconciler_CustomElementSetStyleAndSetHidden(t *testing.T) {
 		t.Fatalf("unexpected initial style/hidden: hidden=%v padding=%v", el.IsHidden(), el.RawStyle().PaddingOpt())
 	}
 
-	root.Render(term.Box(term.BoxProps{
+	root.Render(ui.Box(ui.BoxProps{
 		ID:     "b",
 		Style:  style.S().Padding(4),
 		Hidden: false,

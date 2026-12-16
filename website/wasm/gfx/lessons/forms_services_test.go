@@ -41,13 +41,13 @@ func TestGfxGuideServiceTable(t *testing.T) {
 
 	ids := [...]string{"gateway", "worker", "cache"}
 	initial := [...]string{"12 ms", "88 ms", "4 ms"}
-	var rows [len(ids)]*element.ViewElement
+	var rows [len(ids)]*element.BoxElement
 	var latencies [len(ids)]dom.Element
 	var textNodes [len(ids)]dom.Node
 	for i, id := range ids {
 		row := formsServicesVisible(t, env, "service-row-"+id)
 		var ok bool
-		rows[i], ok = row.(*element.ViewElement)
+		rows[i], ok = row.(*element.BoxElement)
 		if !ok {
 			t.Fatalf("%s row has type %T, want a GFX view", id, row)
 		}

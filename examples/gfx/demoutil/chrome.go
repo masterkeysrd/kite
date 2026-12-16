@@ -1,8 +1,8 @@
 package demoutil
 
 import (
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -75,7 +75,7 @@ var Showcase = kitex.FCC("Showcase", func(p ShowcaseProps, body ...kitex.Node) k
 			Media(DarkQuery, style.S().Background(style.Transparent).Color(DarkInk))
 	}
 
-	return gfx.View.Style(page,
+	return ui.Box.Style(page,
 		Sidebar.Props(SidebarProps{
 			Brand:       p.Brand,
 			Eyebrow:     p.Eyebrow,
@@ -86,13 +86,13 @@ var Showcase = kitex.FCC("Showcase", func(p ShowcaseProps, body ...kitex.Node) k
 			ActiveID:    p.ActiveID,
 			OnSelect:    p.OnSelect,
 		}),
-		gfx.View.Style(s.MainPane,
+		ui.Box.Style(s.MainPane,
 			TopBar.Props(TopBarProps{
 				Title:   p.Title,
 				Summary: p.Summary,
 				Extra:   p.HeaderExtra,
 			}),
-			gfx.View.Style(s.Body,
+			ui.Box.Style(s.Body,
 				kitex.Fragment(body...),
 			),
 		),
@@ -191,14 +191,14 @@ var Sidebar = kitex.FC("Sidebar", func(p SidebarProps) kitex.Node {
 		eyebrow = "KITE  /  GFX"
 	}
 
-	return gfx.View.Style(sidebar,
-		gfx.View.Style(s.Eyebrow,
+	return ui.Box.Style(sidebar,
+		ui.Box.Style(s.Eyebrow,
 			kitex.Text(eyebrow),
 		),
-		gfx.View.Style(s.Brand,
+		ui.Box.Style(s.Brand,
 			kitex.Text(p.Brand),
 		),
-		gfx.View.Style(s.NavList,
+		ui.Box.Style(s.NavList,
 			kitex.Map(p.Items, func(item NavItem, _ int) kitex.Node {
 				return NavButton.Props(NavButtonProps{
 					Key:      item.ID,
@@ -209,7 +209,7 @@ var Sidebar = kitex.FC("Sidebar", func(p SidebarProps) kitex.Node {
 			}),
 		),
 		kitex.If(p.Hint != "", func() kitex.Node {
-			return gfx.View.Style(s.Hint,
+			return ui.Box.Style(s.Hint,
 				kitex.Text(p.Hint),
 			)
 		}),
@@ -283,7 +283,7 @@ var NavButton = kitex.FC("NavButton", func(p NavButtonProps) kitex.Node {
 		}
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:      "nav-" + p.Item.ID,
 		Style:   look,
 		OnPress: choose,
@@ -320,13 +320,13 @@ type TopBarProps struct {
 var TopBar = kitex.FC("TopBar", func(p TopBarProps) kitex.Node {
 	s := topBarStyle
 
-	return gfx.View.Style(s.Bar,
-		gfx.View(gfx.ViewProps{},
-			gfx.View(gfx.ViewProps{ID: "section-title", Style: s.Heading},
+	return ui.Box.Style(s.Bar,
+		ui.Box(ui.BoxProps{},
+			ui.Box(ui.BoxProps{ID: "section-title", Style: s.Heading},
 				kitex.Text(p.Title),
 			),
 			kitex.If(p.Summary != "", func() kitex.Node {
-				return gfx.View.Style(s.Subtitle,
+				return ui.Box.Style(s.Subtitle,
 					kitex.Text(p.Summary),
 				)
 			}),
@@ -352,18 +352,18 @@ var SectionCard = kitex.FCC("SectionCard", func(
 	p SectionCardProps,
 	body ...kitex.Node,
 ) kitex.Node {
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: CardStyle.Merge(p.Style)},
-		gfx.View.Style(CardHeaderStyle,
-			gfx.View.Style(CardTitleStyle,
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: CardStyle.Merge(p.Style)},
+		ui.Box.Style(CardHeaderStyle,
+			ui.Box.Style(CardTitleStyle,
 				kitex.Text(p.Title),
 			),
 			kitex.If(p.Tag != "", func() kitex.Node {
-				return gfx.View.Style(TagStyle,
+				return ui.Box.Style(TagStyle,
 					kitex.Text(p.Tag),
 				)
 			}),
 			kitex.If(p.Note != "", func() kitex.Node {
-				return gfx.View.Style(CardNoteStyle,
+				return ui.Box.Style(CardNoteStyle,
 					kitex.Text(p.Note),
 				)
 			}),
@@ -389,7 +389,7 @@ var Chip = kitex.FC("Chip", func(p ChipProps) kitex.Node {
 		s = ChipActiveStyle
 	}
 
-	return gfx.Button(gfx.ButtonProps{ID: p.ID, Style: s, OnPress: p.OnPress},
+	return ui.Button(ui.ButtonProps{ID: p.ID, Style: s, OnPress: p.OnPress},
 		kitex.Text(p.Label),
 	)
 })

@@ -23,7 +23,7 @@ var _ MenuRenderer = (*DefaultMenuRenderer)(nil)
 
 // CreateFace builds a level: a column holding one row per item.
 func (*DefaultMenuRenderer) CreateFace(p MenuFaceProps) dom.Element {
-	face := element.NewView(p.Env.Document)
+	face := element.NewBox(p.Env.Document)
 	face.SetRole("menu")
 	face.SetID(defaultFaceID(p.Level))
 	face.SetStyle(defaultFaceStyle(p))
@@ -37,7 +37,7 @@ func (*DefaultMenuRenderer) CreateFace(p MenuFaceProps) dom.Element {
 
 // UpdateFace restyles a level built by [DefaultMenuRenderer.CreateFace].
 func (*DefaultMenuRenderer) UpdateFace(el dom.Element, p MenuFaceProps) {
-	if face, ok := el.(*element.ViewElement); ok {
+	if face, ok := el.(*element.BoxElement); ok {
 		face.SetStyle(defaultFaceStyle(p))
 	}
 }

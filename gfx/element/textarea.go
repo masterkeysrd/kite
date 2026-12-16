@@ -21,7 +21,7 @@ type TextAreaElement struct {
 	elementBase[TextAreaElement]
 	inputEditing
 	editor      text.Controller
-	content     *ViewElement
+	content     *BoxElement
 	placeholder string
 	name        string
 	disabled    bool
@@ -90,7 +90,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 		new(textAreaStyles.base.Focus(&focus)), &textAreaStyles.intrinsic,
 	)
 	el.SetTabIndex(0)
-	el.content = newUAView(doc, "ua-textarea-div", textAreaStyles.content)
+	el.content = newUABox(doc, "ua-textarea-div", textAreaStyles.content)
 	root := doc.CreateElement("ua-textarea-root", nil)
 	root.AppendChild(el.content)
 	el.AttachUARoot(root)

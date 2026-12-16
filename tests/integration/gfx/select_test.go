@@ -7,10 +7,10 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -28,7 +28,7 @@ func fruitSelect() (*element.SelectElement, *[]string) {
 func mountSelect(t *testing.T, sel *element.SelectElement) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, 400, 400)
-	env.Window.Body().AppendChild(element.View(sel).Style(style.S().Padding(20)))
+	env.Window.Body().AppendChild(element.Box(sel).Style(style.S().Padding(20)))
 	env.Flush()
 	return env
 }
@@ -248,7 +248,7 @@ func TestSelectRingIsKeyboardOnly(t *testing.T) {
 
 func TestSelectIsRemovedCleanlyWhileOpen(t *testing.T) {
 	sel, _ := fruitSelect()
-	host := element.View(sel)
+	host := element.Box(sel)
 	env := gfxtest.New(t, 400, 400)
 	env.Window.Body().AppendChild(host)
 	env.Flush()
@@ -266,13 +266,13 @@ func TestDeclarativeSelectIsControlled(t *testing.T) {
 	app := kitex.FC("app", func(kitex.NoProps) kitex.Node {
 		get, set := kitex.UseState(value)
 		render = func() { set("fig") }
-		return gfx.Select(gfx.SelectProps{
+		return ui.Select(ui.SelectProps{
 			ID: "pick", Value: get(), Placeholder: "Pick a fruit",
 			OnChange: func(v string) { value = v; set(v) },
 		},
-			gfx.SelectOption(gfx.SelectOptionProps{Value: "apple", Label: "Apple"}),
-			gfx.SelectOption(gfx.SelectOptionProps{Value: "pear", Label: "Pear"}),
-			gfx.SelectOption(gfx.SelectOptionProps{Value: "fig", Label: "Fig"}),
+			ui.SelectOption(ui.SelectOptionProps{Value: "apple", Label: "Apple"}),
+			ui.SelectOption(ui.SelectOptionProps{Value: "pear", Label: "Pear"}),
+			ui.SelectOption(ui.SelectOptionProps{Value: "fig", Label: "Fig"}),
 		)
 	})
 	env := gfxtest.New(t, 400, 300)

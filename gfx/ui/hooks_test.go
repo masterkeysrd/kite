@@ -1,4 +1,4 @@
-package gfx_test
+package ui_test
 
 import (
 	"context"
@@ -8,12 +8,14 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -23,7 +25,7 @@ func TestUseColorSchemeFollowsTheHost(t *testing.T) {
 	renders := 0
 	Probe := kitex.FC("SchemeProbe", func(kitex.NoProps) kitex.Node {
 		renders++
-		return gfx.View(gfx.ViewProps{ID: "scheme"}, kitex.Text(gfx.UseColorScheme().String()))
+		return ui.Box(ui.BoxProps{ID: "scheme"}, kitex.Text(ui.UseColorScheme().String()))
 	})
 	env.Render(Probe())
 	gfxtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("dark")
@@ -40,9 +42,9 @@ func TestUseDocumentResolvesAfterMount(t *testing.T) {
 	env := gfxtest.New(t, 200, 100)
 	var resolved bool
 	Probe := kitex.FC("DocProbe", func(kitex.NoProps) kitex.Node {
-		doc := gfx.UseDocument()
+		doc := ui.UseDocument()
 		kitex.UseEffect(func() { resolved = doc() != nil })
-		return gfx.View(gfx.ViewProps{})
+		return ui.Box(ui.BoxProps{})
 	})
 	env.Render(Probe())
 	if !resolved {
@@ -57,11 +59,11 @@ func TestUseViewportAndWindowStateSize(t *testing.T) {
 
 	Probe := kitex.FC("ViewportProbe", func(kitex.NoProps) kitex.Node {
 		renders++
-		gotViewport = gfx.UseViewport()
-		gotWindow = gfx.UseWindowState(func(s gfx.WindowState) gfx.Size {
+		gotViewport = ui.UseViewport()
+		gotWindow = ui.UseWindowState(func(s gfx.WindowState) gfx.Size {
 			return s.Size
 		})
-		return gfx.View(gfx.ViewProps{ID: "vp"},
+		return ui.Box(ui.BoxProps{ID: "vp"},
 			kitex.Text(fmt.Sprintf("%.0fx%.0f", gotViewport.Width, gotViewport.Height)),
 		)
 	})
@@ -126,10 +128,10 @@ func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
 	itemStyle := style.S().Width(style.Px(120)).Height(style.Px(40))
 
 	App := kitex.FC("ResponsiveApp", func(kitex.NoProps) kitex.Node {
-		return gfx.View(gfx.ViewProps{ID: "shell", Style: responsiveBox},
-			gfx.View(gfx.ViewProps{ID: "side", Style: sidebarStyle}),
-			gfx.View(gfx.ViewProps{ID: "a", Style: itemStyle}),
-			gfx.View(gfx.ViewProps{ID: "b", Style: itemStyle}),
+		return ui.Box(ui.BoxProps{ID: "shell", Style: responsiveBox},
+			ui.Box(ui.BoxProps{ID: "side", Style: sidebarStyle}),
+			ui.Box(ui.BoxProps{ID: "a", Style: itemStyle}),
+			ui.Box(ui.BoxProps{ID: "b", Style: itemStyle}),
 		)
 	})
 
@@ -193,13 +195,13 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 	var seenThemes []gfx.Theme
 	var seenBackdrops []bool
 	Probe := kitex.FC("ThemeProbe", func(kitex.NoProps) kitex.Node {
-		th := gfx.UseTheme()
-		bg := gfx.UseWindowState(func(s gfx.WindowState) bool {
+		th := ui.UseTheme()
+		bg := ui.UseWindowState(func(s gfx.WindowState) bool {
 			return s.Backdrop != gfx.BackdropOpaque
 		})
 		seenThemes = append(seenThemes, th)
 		seenBackdrops = append(seenBackdrops, bg)
-		return gfx.View(gfx.ViewProps{ID: "probe"},
+		return ui.Box(ui.BoxProps{ID: "probe"},
 			kitex.Textf("scheme=%s sys=%s pref=%s rm=%v hc=%v bd=%v",
 				th.Scheme, th.SystemScheme, th.Preference, th.ReducedMotion, th.HighContrast, bg),
 		)
@@ -224,7 +226,7 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 	gfxtest.Expect(t, env.GetNodeByID("probe")).ToHaveTextContent("scheme=light sys=light pref=light rm=false hc=true bd=false")
 
 	// Unmount and confirm listeners were cleaned up.
-	env.Render(gfx.View(gfx.ViewProps{ID: "empty"}))
+	env.Render(ui.Box(ui.BoxProps{ID: "empty"}))
 	beforeThemes := len(seenThemes)
 	beforeBackdrops := len(seenBackdrops)
 	env.SetColorSchemePreference(gfx.PreferenceDark)
@@ -248,10 +250,10 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 		Media(style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().Background(style.Transparent))
 
 	Probe := kitex.FC("BackdropProbe", func(kitex.NoProps) kitex.Node {
-		b := gfx.UseWindowState(func(s gfx.WindowState) gfx.Backdrop {
+		b := ui.UseWindowState(func(s gfx.WindowState) gfx.Backdrop {
 			return s.Backdrop
 		})
-		return gfx.View(gfx.ViewProps{ID: "pane", Style: paneStyle},
+		return ui.Box(ui.BoxProps{ID: "pane", Style: paneStyle},
 			kitex.Text(b.String()),
 		)
 	})
@@ -317,8 +319,8 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 
 	Probe := func(dst *gfx.Clipboard) kitex.Node {
 		C := kitex.FC("ClipboardProbe", func(kitex.NoProps) kitex.Node {
-			*dst = gfx.UseClipboard()
-			return gfx.View(gfx.ViewProps{ID: "clip-probe"})
+			*dst = ui.UseClipboard()
+			return ui.Box(ui.BoxProps{ID: "clip-probe"})
 		})
 		return C()
 	}
@@ -340,14 +342,14 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 func TestUseWindowStateVisible(t *testing.T) {
 	env := gfxtest.NewTrayPanel(t, 240, 120)
 	Probe := kitex.FC("VisibleProbe", func(kitex.NoProps) kitex.Node {
-		vis := gfx.UseWindowState(func(s gfx.WindowState) bool {
+		vis := ui.UseWindowState(func(s gfx.WindowState) bool {
 			return s.Visible
 		})
 		txt := "hidden"
 		if vis {
 			txt = "visible"
 		}
-		return gfx.View(gfx.ViewProps{ID: "vis-state"}, kitex.Text(txt))
+		return ui.Box(ui.BoxProps{ID: "vis-state"}, kitex.Text(txt))
 	})
 	env.Render(Probe())
 	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
@@ -365,10 +367,10 @@ func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
 	var setLabel func(string)
 
 	MenuOwner := kitex.FC("MenuOwner", func(p struct{ Label string }) kitex.Node {
-		gfx.UseAppMenu(menu.New(
+		ui.UseAppMenu(menu.New(
 			menu.Submenu("App", menu.Item{ID: "act", Label: p.Label}),
 		))
-		return gfx.View(gfx.ViewProps{ID: "owner"})
+		return ui.Box(ui.BoxProps{ID: "owner"})
 	})
 	App := kitex.FC("App", func(kitex.NoProps) kitex.Node {
 		show, ss := kitex.UseState(true)
@@ -376,7 +378,7 @@ func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
 		setShowMenu = ss
 		setLabel = sl
 		if !show() {
-			return gfx.View(gfx.ViewProps{ID: "empty"})
+			return ui.Box(ui.BoxProps{ID: "empty"})
 		}
 		return MenuOwner.Props(struct{ Label string }{Label: lbl()})
 	})
@@ -404,16 +406,16 @@ func TestUseTrayHooksAndNilSafety(t *testing.T) {
 	envNil := gfxtest.New(t, 200, 100, gfxtest.WithTray(nil))
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	TrayConsumer := kitex.FC("TrayConsumer", func(p struct{ Title string }) kitex.Node {
-		tr := gfx.UseTray()
-		gfx.UseTrayIcon(tray.Icon{Image: img, Template: true})
-		gfx.UseTrayTitle(p.Title)
-		gfx.UseTrayTooltip("Tip: " + p.Title)
-		gfx.UseTrayMenu(menu.New(menu.Item{ID: "q", Label: "Quit"}))
+		tr := ui.UseTray()
+		ui.UseTrayIcon(tray.Icon{Image: img, Template: true})
+		ui.UseTrayTitle(p.Title)
+		ui.UseTrayTooltip("Tip: " + p.Title)
+		ui.UseTrayMenu(menu.New(menu.Item{ID: "q", Label: "Quit"}))
 		label := "none"
 		if tr != nil {
 			label = "bound"
 		}
-		return gfx.View(gfx.ViewProps{ID: "tray-status"}, kitex.Text(label))
+		return ui.Box(ui.BoxProps{ID: "tray-status"}, kitex.Text(label))
 	})
 
 	envNil.Render(TrayConsumer.Props(struct{ Title string }{Title: "0"}))
@@ -455,7 +457,8 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	env := gfxtest.New(t, 300, 200, gfxtest.WithTray(ct))
 
 	var barRebuildCount atomic.Int32
-	host.ConfigureMenuHost(testHost(env.Window), func(h *host.MenuHost) {
+	eng, _ := dom.HostAs[*host.Window](env.Window.Body().OwnerDocument())
+	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
 		h.OnAppMenu = func(m menu.Menu) {
 			if !m.IsEmpty() {
 				barRebuildCount.Add(1)
@@ -478,7 +481,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 		curTick := tick()
 		curChecked := checked()
 
-		gfx.UseAppMenu(menu.New(
+		ui.UseAppMenu(menu.New(
 			menu.Submenu("File",
 				menu.Item{
 					ID:      "act",
@@ -488,7 +491,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 				},
 			),
 		))
-		gfx.UseTrayMenu(menu.New(
+		ui.UseTrayMenu(menu.New(
 			menu.Item{
 				ID:      "tact",
 				Label:   "Tray Run",
@@ -496,7 +499,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 				OnClick: func() { lastTrayTick = curTick },
 			},
 		))
-		return gfx.View(gfx.ViewProps{ID: "tick"})
+		return ui.Box(ui.BoxProps{ID: "tick"})
 	})
 
 	env.Render(App())
@@ -534,13 +537,13 @@ func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
 
 	View := kitex.FC("AppMenuHostedConsumer", func(kitex.NoProps) kitex.Node {
 		label := "in-window"
-		hosted := gfx.UseWindowState(func(s gfx.WindowState) bool {
+		hosted := ui.UseWindowState(func(s gfx.WindowState) bool {
 			return s.AppMenu == gfx.PresentNative
 		})
 		if hosted {
 			label = "os-hosted"
 		}
-		return gfx.View(gfx.ViewProps{ID: "appmenu-host-state"}, kitex.Text(label))
+		return ui.Box(ui.BoxProps{ID: "appmenu-host-state"}, kitex.Text(label))
 	})
 
 	env.Render(View())

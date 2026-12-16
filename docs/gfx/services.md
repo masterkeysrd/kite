@@ -52,8 +52,8 @@ The check does not identify the caller. Use `-race` for concurrent
 access during a task. Release builds omit the check.
 
 The OS pump runs no user callbacks. Each window has a document loop. The app loop runs
-tray actions, quit voting, bound actions and shutdown. `gfx.UseWindow()` controls
-the component's window. `gfx.UseApp()` and `win.App()` provide a window-bound bridge:
+tray actions, quit voting, bound actions and shutdown. `ui.UseWindow()` controls
+the component's window. `ui.UseApp()` and `win.App()` provide a window-bound bridge:
 `Invoke(fn)` runs an app action and returns its result to the window; `Post(fn)` sends work
 without a result. `app.Bind(settings.Open)` produces an action shareable by many windows:
 
@@ -98,10 +98,10 @@ _, err := bridge.Invoke(open).Await(ctx)
 ## Open a window
 
 `app.CreateWindow(cfg)` returns a closed `*gfx.WindowHandle` with a document and body.
-It creates no native window. `gfx.CreateRoot(win.Body()).Render(node)` queues the initial
+It creates no native window. `ui.CreateRoot(win.Body()).Render(node)` queues the initial
 render. `Open` starts the document loop, which commits the tree and runs layout effects
 before `load` and the first frame. For an imperative tree, use `win.Post` to call
-`win.Body().AppendChild(el)` on the document loop. `gfx.CreateRoot(container)` can also render into one element of that tree;
+`win.Body().AppendChild(el)` on the document loop. `ui.CreateRoot(container)` can also render into one element of that tree;
 the application unmounts that root before removing its container. Each window's root owns its
 mounted instances. Reusing one Kitex node across windows does not share hook state.
 
@@ -149,7 +149,7 @@ win := app.CreateWindow(gfx.WindowConfig{
 	MinWidth:  480,
 	MinHeight: 320,
 })
-gfx.CreateRoot(win.Body()).Render(App())
+ui.CreateRoot(win.Body()).Render(App())
 
 app.OnStart(func(ctx context.Context) error {
     _, err := win.Open().Await(ctx)
@@ -166,7 +166,7 @@ err = app.Run(ctx)
 - **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBar`, `SetAppMenuPresentation`, `SetContextMenuPresentation`, `Show`, `Hide`, `Maximize`, `ToggleMaximize`, `Minimize`, `Restore`, `SetSize`, `SetMinSize`, `SetMaxSize`, `SetResizable`, `SetPosition`, `Center`, `SetAlwaysOnTop`, `SetFullscreen`, `Focus`, `RequestAttention`) return nothing. They may be called from any goroutine. Native effects run on the main thread, which owns the OS windows; what they change in the document runs on the window's host goroutine, where the document lives. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
 - **`State() gfx.WindowState`** holds the actual values after fallbacks. **`Config() gfx.SurfaceConfig`** holds what the app asked for. Both are safe to call from any goroutine.
 - **`OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`** runs after every change with the new snapshot and a `Changed` bit mask (`ChangedTitle`, `ChangedSize`, `ChangedOpacity`, ...; test a flag with `c.Has(gfx.ChangedOpacity)`). The same change is dispatched on the window's document as `gfx.EventWindowStateChange` with a `*gfx.WindowStateEvent`.
-- **`gfx.WindowOf(n)`** and **`gfx.PanelOf(n)`** return the handle of the window or panel whose document contains a node, so imperative widgets never need the engine.
+- **`gfx.ViewOf(n)`** returns the `gfx.View` that owns a node, like the browser's `document.defaultView`. Use it for code that runs in both windows and panels. Use **`gfx.WindowOf(n)`** for window-only features and **`gfx.PanelOf(n)`** for panel-only features.
 
 ```go
 win := gfx.WindowOf(button)
@@ -198,7 +198,7 @@ Closing dispatches `close`, stops the loop and releases the native window. `Open
 its document and configuration. `Destroy` skips the vote, closes an open window and
 unmounts the body root. Afterwards `Body` returns nil and `Open` returns `gfx.ErrDestroyed`.
 
-In Kitex components, `gfx.UseWindow()` returns the same handle and `gfx.UseWindowState(sel)` re-renders only when the selected part of `State()` changes. Both are thin wrappers: `gfx.WindowOf(document)` plus `OnStateChange`.
+In Kitex components, `ui.UseWindow()` returns the same handle and `ui.UseWindowState(sel)` re-renders only when the selected part of `State()` changes. Both are thin wrappers: `gfx.WindowOf(document)` plus `OnStateChange`.
 
 ## Where a GFX app runs
 
@@ -312,7 +312,7 @@ func main() {
 	}
 
 	win := app.CreateWindow(gfx.WindowConfig{})
-	gfx.CreateRoot(win.Body()).Render(App())
+	ui.CreateRoot(win.Body()).Render(App())
 
 	app.OnStart(func(ctx context.Context) error {
         _, err := win.Open().Await(ctx)
@@ -335,7 +335,7 @@ For explicit copy and paste buttons, pass the handler context to the provider. A
 clipboard routes each result to the loop carried by that invocation's context.
 
 ```go
-board := gfx.UseClipboard()
+board := ui.UseClipboard()
 
 copyText := kitex.UseAsync(func(ctx context.Context) {
 	if _, err := board.WriteText(ctx, draft()).Await(ctx); err != nil {
@@ -362,7 +362,7 @@ Besides `ReadText` and `WriteText`, `ListFormats(ctx)`, `Read(ctx, mime)`, and
 Each has a `Context` variant (`open.URLContext`, and so on) that stops if the context is cancelled. Errors are `open.ErrInvalidTarget` for a malformed URL, an empty path, or an unsupported scheme, and `open.ErrUnsupported` where the host can't do it. In a browser build only `open.URL` works; `Path` and `Reveal` return `ErrUnsupported`. Paths that don't exist return the file system error.
 
 ```go
-gfx.Button(gfx.ButtonProps{
+ui.Button(ui.ButtonProps{
 	OnPress: func() {
 		if err := open.URL("https://masterkeysrd.github.io/kite/"); err != nil {
 			setStatus(err.Error())
@@ -384,13 +384,13 @@ Validate user-provided input before calling these functions, and don't pass untr
 
 `WindowState.TitleBar` holds the resolved area and controls. The OS draws the controls of a native area, so `Controls` only matters for `Overlay` and `None`. Panels and popups stay frameless through an internal path; they have no `TitleBar` field. `WindowHandle.SetTitleBar` changes the config live, except that an open window cannot gain or lose its OS frame (switching to or from `None` is ignored with a warning).
 
-Mount the `gfx.TitleBar` slot (or imperatively `chrome.NewTitleBar`) at the top of the window. It renders nothing while the area is native, so apps can always mount it, and a `gfx.AppMenu` placed in one of its slots becomes a hamburger button that opens the window's application menu.
+Mount the `ui.TitleBar` slot (or imperatively `chrome.NewTitleBar`) at the top of the window. It renders nothing while the area is native, so apps can always mount it, and a `ui.AppMenu` placed in one of its slots becomes a hamburger button that opens the window's application menu.
 
 ```go
-gfx.TitleBar.Props(gfx.TitleBarProps{
+ui.TitleBar.Props(ui.TitleBarProps{
 	Title:    "My app",
-	Leading:  gfx.AppMenu.Props(gfx.AppMenuProps{}),
-	Trailing: gfx.Button(gfx.ButtonProps{OnPress: share}, kitex.Text("Share")),
+	Leading:  ui.AppMenu.Props(ui.AppMenuProps{}),
+	Trailing: ui.Button(ui.ButtonProps{OnPress: share}, kitex.Text("Share")),
 })
 ```
 
@@ -409,7 +409,7 @@ The bar owns the behaviour, so renderers only draw:
 - A window with `TitleBarAreaNone` resizes from its edges and corners.
 - Controls Kite draws are bound to the window actions and published to the backend as hit-test regions (`CapHitTestRegions`). On Windows 11 the maximize control reports `HTMAXBUTTON`, so hovering it shows the Snap Layouts flyout.
 
-Two renderer interfaces are kept apart. `chrome.TitleBarRenderer` draws the bar frame and leaves room for the controls; `chrome.WindowControlsRenderer` draws the controls and is only called when `Controls` resolves to managed. Always embed the defaults (`chrome.DefaultTitleBarRenderer`, `chrome.DefaultWindowControlsRenderer`; Kitex twins `gfx.DefaultKitexTitleBarRenderer`, `gfx.DefaultKitexWindowControlsRenderer`): the default group builds its controls through the controller, so overriding only `CreateControl` restyles every control.
+Two renderer interfaces are kept apart. `chrome.TitleBarRenderer` draws the bar frame and leaves room for the controls; `chrome.WindowControlsRenderer` draws the controls and is only called when `Controls` resolves to managed. Always embed the defaults (`chrome.DefaultTitleBarRenderer`, `chrome.DefaultWindowControlsRenderer`; Kitex twins `ui.DefaultKitexTitleBarRenderer`, `ui.DefaultKitexWindowControlsRenderer`): the default group builds its controls through the controller, so overriding only `CreateControl` restyles every control.
 
 ```go
 type BrandControls struct{ chrome.DefaultWindowControlsRenderer }
@@ -424,16 +424,16 @@ chrome.NewTitleBar(win, chrome.TitleBarOptions{Controls: &BrandControls{}})
 ```
 
 ```go
-type BrandControls struct{ gfx.DefaultKitexWindowControlsRenderer }
+type BrandControls struct{ ui.DefaultKitexWindowControlsRenderer }
 
 func (*BrandControls) Control(p chrome.WindowControlProps) kitex.Node {
-	return gfx.View(gfx.ViewProps{Style: brandControlStyle(p.Kind, p.Hovered)})
+	return ui.Box(ui.BoxProps{Style: brandControlStyle(p.Kind, p.Hovered)})
 }
 
-gfx.TitleBar.Props(gfx.TitleBarProps{Controls: gfx.KitexWindowControls(&BrandControls{})})
+ui.TitleBar.Props(ui.TitleBarProps{Controls: ui.KitexWindowControls(&BrandControls{})})
 ```
 
-A renderer that builds its own regions marks them with `p.Regions` (`MarkDrag`, `MarkNoDrag`, `BindControl(el, kind)`); in Kitex, `gfx.NewTitleBarCtl(p)` returns the `DragRegionProps()`, `NoDragProps()` and `ControlProps(kind)` props for a `View`. `ControlsVisibility: ControlsHidden` hides the controls Kite draws. Low-level actions are handle methods: `WindowHandle.StartDrag`, `StartResize(edge)`, `ShowWindowMenu(x, y)`, `RequestClose` and the shared `Minimize`, `Maximize`, `ToggleMaximize` and `Restore`, plus `Close`; The titlebar buttons use the same handle methods, so on a backend without window management they record a warning and leave the window unchanged, and the close button follows `CloseAction` and `OnCloseRequested`, as does `Close`. In Kitex, reach the actions through `gfx.UseWindow()`, and read the layout hints (`Display`, `ControlsSide`, `SafeInset`, `TitleBar`) with `gfx.UseWindowState`.
+A renderer that builds its own regions marks them with `p.Regions` (`MarkDrag`, `MarkNoDrag`, `BindControl(el, kind)`); in Kitex, `ui.NewTitleBarCtl(p)` returns the `DragRegionProps()`, `NoDragProps()` and `ControlProps(kind)` props for a `Box`. `ControlsVisibility: ControlsHidden` hides the controls Kite draws. Low-level actions are handle methods: `WindowHandle.StartDrag`, `StartResize(edge)`, `ShowWindowMenu(x, y)`, `RequestClose` and the shared `Minimize`, `Maximize`, `ToggleMaximize` and `Restore`, plus `Close`; The titlebar buttons use the same handle methods, so on a backend without window management they record a warning and leave the window unchanged, and the close button follows `CloseAction` and `OnCloseRequested`, as does `Close`. In Kitex, reach the actions through `ui.UseWindow()`, and read the layout hints (`Display`, `ControlsSide`, `SafeInset`, `TitleBar`) with `ui.UseWindowState`.
 
 ## Window background
 
@@ -447,9 +447,9 @@ Only `Backdrop` makes a window see-through.
 
 ## Transparency & opacity
 
-`BackdropTransparent` gives a per-pixel transparent window without a material, which pairs with a root `View` `Background(RGBA)` for Ghostty/Alacritty-style adjustable background opacity. Whole-window opacity is live state, set with `SetOpacity(float32)` on `WindowHandle` and `PanelHandle` and read back from `State().Opacity`; the OS applies it natively where supported (macOS `NSWindow.setAlphaValue:`, Windows `WS_EX_LAYERED`, X11 `_NET_WM_WINDOW_OPACITY`, browser `canvas.style.opacity`) and the engine otherwise fades the rendered scene client-side. Select `s.Opacity` with `gfx.UseWindowState` to re-render on changes.
+`BackdropTransparent` gives a per-pixel transparent window without a material, which pairs with a root `Box` `Background(RGBA)` for Ghostty/Alacritty-style adjustable background opacity. Whole-window opacity is live state, set with `SetOpacity(float32)` on `WindowHandle` and `PanelHandle` and read back from `State().Opacity`; the OS applies it natively where supported (macOS `NSWindow.setAlphaValue:`, Windows `WS_EX_LAYERED`, X11 `_NET_WM_WINDOW_OPACITY`, browser `canvas.style.opacity`) and the engine otherwise fades the rendered scene client-side. Select `s.Opacity` with `ui.UseWindowState` to re-render on changes.
 
-The OS reduce-transparency accessibility signal is exposed as `Theme.ReducedTransparency` (via `gfx.UseTheme()`), and `style.Q().ReducedTransparency()` matches it declaratively inside `Style.Media(...)` so translucent surfaces can swap for solid ones. The optional `MacOS`, `Windows`, and `Linux` fields of `WindowConfig` and `PanelConfig` expose typed, zero-value-safe per-OS overrides (backdrop materials, corner style, display backend, and Wayland decoration tier) as plain Go structs with no build tags. Run `go run ./examples/gfx/capabilities` (Appearance tab, plus the `-custom-titlebar` and `-transparent` flags) for a live showcase.
+The OS reduce-transparency accessibility signal is exposed as `Theme.ReducedTransparency` (via `ui.UseTheme()`), and `style.Q().ReducedTransparency()` matches it declaratively inside `Style.Media(...)` so translucent surfaces can swap for solid ones. The optional `MacOS`, `Windows`, and `Linux` fields of `WindowConfig` and `PanelConfig` expose typed, zero-value-safe per-OS overrides (backdrop materials, corner style, display backend, and Wayland decoration tier) as plain Go structs with no build tags. Run `go run ./examples/gfx/capabilities` (Appearance tab, plus the `-custom-titlebar` and `-transparent` flags) for a live showcase.
 
 ## Menus, system tray, and multi-window apps
 

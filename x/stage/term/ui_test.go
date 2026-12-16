@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -138,7 +139,7 @@ func TestStageApp_LayoutWidth(t *testing.T) {
 	root.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	eng.Mount(root)
 
-	mounted := term.CreateRootIn(root)
+	mounted := ui.CreateRootIn(root)
 	mounted.Render(renderUI(stg))
 	defer mounted.Unmount()
 	eng.Frame()
@@ -199,7 +200,7 @@ func TestStageApp_NestedSections(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	mounted := term.CreateRootIn(container)
+	mounted := ui.CreateRootIn(container)
 	mounted.Render(renderUI(stg))
 	defer mounted.Unmount()
 
@@ -349,7 +350,7 @@ func TestStageApp_ReflectionAndRegistry(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	mounted := term.CreateRootIn(container)
+	mounted := ui.CreateRootIn(container)
 	mounted.Render(renderUI(stg))
 	defer mounted.Unmount()
 

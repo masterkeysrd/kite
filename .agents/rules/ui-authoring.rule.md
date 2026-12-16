@@ -38,11 +38,11 @@ data helpers last.
 - State is immutable: clone, change, set.
 - Handlers (named or inline) never go on one line: the body gets its own lines, with a blank line
   between handlers. No `x := func() { call() }` columns, no `func() { a; b }`.
-- The props literal opens on the constructor line (`gfx.View(gfx.ViewProps{...},`). If it's too
+- The props literal opens on the constructor line (`ui.Box(ui.BoxProps{...},`). If it's too
   long, break inside the braces one field per line; never put props on their own line. Children
   always go on their own lines below, even a single `kitex.Text`.
-- When the only prop is the style, use the tag shortcut `gfx.View.Style(s.Card, ...)` /
-  `term.Box.Style(...)`, never `gfx.View(gfx.ViewProps{Style: s.Card}, ...)`.
+- When the only prop is the style, use the tag shortcut `ui.Box.Style(s.Card, ...)` in both
+  ports, never `ui.Box(ui.BoxProps{Style: s.Card}, ...)`.
 - No logic in props: props reference values and named handlers. The only inline funcs in a tree
   are `kitex.Map` / `kitex.If` render closures.
 - Small components: split when the `return` exceeds a screen, the style struct mixes unrelated
@@ -59,4 +59,5 @@ data helpers last.
   (the website demo generator requires it).
 
 **Mixing:** one style per component. Kitex touches host elements only via `UseRef` + `Ref` in
-`UseLayoutEffect`. Imperative trees host Kitex via `CreateRootIn(el)`.
+`UseLayoutEffect`. Imperative trees host Kitex via `ui.CreateRootIn(el)` in `term/ui`
+or `ui.CreateRoot(el)` in `gfx/ui`.

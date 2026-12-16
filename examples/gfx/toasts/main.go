@@ -9,9 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -35,7 +35,7 @@ var notificationsStyle = NotificationsStyle{
 var App = kitex.FC("NotificationsApp", func(kitex.NoProps) kitex.Node {
 	s := notificationsStyle
 	current, dispatch := kitex.UseReducer(reduce, state{})
-	marker := kitex.UseRef[*element.ViewElement](nil)
+	marker := kitex.UseRef[*element.BoxElement](nil)
 
 	toasts := current().Toasts
 
@@ -51,10 +51,10 @@ var App = kitex.FC("NotificationsApp", func(kitex.NoProps) kitex.Node {
 		dispatch(action{Clear: true})
 	}
 
-	return gfx.View.Style(s.Page,
-		gfx.View.Style(s.Card,
+	return ui.Box.Style(s.Page,
+		ui.Box.Style(s.Card,
 			Header.Props(HeaderProps{Marker: marker}),
-			gfx.View(gfx.ViewProps{ID: "count", Style: s.Hint},
+			ui.Box(ui.BoxProps{ID: "count", Style: s.Hint},
 				kitex.Textf(
 					"%d on screen. Each one closes itself after %s.",
 					len(toasts), toastLifetime,
@@ -87,23 +87,23 @@ var headerStyle = HeaderStyle{
 
 // HeaderProps configures a Header.
 type HeaderProps struct {
-	Marker kitex.Ref[*element.ViewElement]
+	Marker kitex.Ref[*element.BoxElement]
 }
 
 // Header shows the title and the marker the toasts are anchored to.
 var Header = kitex.FC("Header", func(p HeaderProps) kitex.Node {
 	s := headerStyle
 
-	return gfx.View.Style(s.Header,
-		gfx.View(gfx.ViewProps{},
-			gfx.View.Style(s.Eyebrow,
+	return ui.Box.Style(s.Header,
+		ui.Box(ui.BoxProps{},
+			ui.Box.Style(s.Eyebrow,
 				kitex.Text("INBOX   /   ALERTS"),
 			),
-			gfx.View.Style(s.Title,
+			ui.Box.Style(s.Title,
 				kitex.Text("Notifications"),
 			),
 		),
-		gfx.View(gfx.ViewProps{ID: "toast-anchor", Ref: p.Marker, Style: s.Marker}),
+		ui.Box(ui.BoxProps{ID: "toast-anchor", Ref: p.Marker, Style: s.Marker}),
 	)
 })
 
@@ -149,29 +149,29 @@ var Actions = kitex.FC("Actions", func(p ActionsProps) kitex.Node {
 		p.OnNotify("error", "Upload failed", "The connection was reset. Try again.")
 	}
 
-	return gfx.View.Style(s.Actions,
-		gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(s.Actions,
+		ui.Button(ui.ButtonProps{
 			ID:      "notify-success",
 			Style:   s.Action,
 			OnPress: notifySuccess,
 		},
 			kitex.Text("Save changes"),
 		),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "notify-warning",
 			Style:   s.Action,
 			OnPress: notifyWarning,
 		},
 			kitex.Text("Low storage"),
 		),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "notify-error",
 			Style:   s.Action,
 			OnPress: notifyError,
 		},
 			kitex.Text("Fail an upload"),
 		),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "clear",
 			Style:   s.Quiet,
 			OnPress: p.OnClear,
@@ -196,7 +196,7 @@ var toastHostStyle = ToastHostStyle{
 
 // ToastHostProps configures a ToastHost.
 type ToastHostProps struct {
-	Anchor    *element.ViewElement
+	Anchor    *element.BoxElement
 	Toasts    []toast
 	OnDismiss func(id int)
 }
@@ -206,7 +206,7 @@ var ToastHost = kitex.FC("ToastHost", func(p ToastHostProps) kitex.Node {
 	s := toastHostStyle
 
 	return kitex.If(len(p.Toasts) > 0 && p.Anchor != nil, func() kitex.Node {
-		return gfx.Overlay(gfx.OverlayProps{
+		return ui.Overlay(ui.OverlayProps{
 			ID:   "toasts",
 			Role: "region",
 			Config: element.OverlayConfig{
@@ -215,7 +215,7 @@ var ToastHost = kitex.FC("ToastHost", func(p ToastHostProps) kitex.Node {
 				ZIndex:    100,
 			},
 		},
-			gfx.View.Style(s.Stack,
+			ui.Box.Style(s.Stack,
 				kitex.Map(p.Toasts, func(t toast, _ int) kitex.Node {
 					return Toast.Props(ToastProps{Toast: t, OnDismiss: p.OnDismiss})
 				}),
@@ -278,7 +278,7 @@ type ToastProps struct {
 // Toast is a notification card that fades in and dismisses itself.
 var Toast = kitex.FC("Toast", func(p ToastProps) kitex.Node {
 	s := toastStyle
-	root := kitex.UseRef[*element.ViewElement](nil)
+	root := kitex.UseRef[*element.BoxElement](nil)
 	id := p.Toast.ID
 
 	kitex.UseLayoutEffect(func() {
@@ -304,22 +304,22 @@ var Toast = kitex.FC("Toast", func(p ToastProps) kitex.Node {
 		p.OnDismiss(id)
 	}
 
-	return gfx.View(gfx.ViewProps{
+	return ui.Box(ui.BoxProps{
 		ID:    fmt.Sprintf("toast-%d", id),
 		Role:  "status",
 		Ref:   root,
 		Style: s.Toast,
 	},
-		gfx.View.Style(accent),
-		gfx.View.Style(s.Body,
-			gfx.View.Style(s.Title,
+		ui.Box.Style(accent),
+		ui.Box.Style(s.Body,
+			ui.Box.Style(s.Title,
 				kitex.Text(p.Toast.Title),
 			),
-			gfx.View.Style(s.Message,
+			ui.Box.Style(s.Message,
 				kitex.Text(p.Toast.Message),
 			),
 		),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:              fmt.Sprintf("toast-%d-close", id),
 			AccessibleLabel: "Dismiss notification",
 			Style:           s.Close,

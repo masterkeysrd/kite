@@ -8,10 +8,10 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	el "github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 var canvasModes = []struct {
@@ -236,7 +236,7 @@ func TestCanvasClippingAndBorders(t *testing.T) {
 func TestCanvasKitex(t *testing.T) {
 	env := termtest.New(t, 10, 3)
 	defer env.Close()
-	root := term.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Engine)
 	defer root.Unmount()
 	chart := kitex.FC("Chart", func(kitex.NoProps) kitex.Node {
 		ref := kitex.UseRef[*el.CanvasElement](nil)
@@ -245,7 +245,7 @@ func TestCanvasKitex(t *testing.T) {
 				c.Context().Text(0, 0, "ref")
 			}
 		})
-		return term.Canvas(term.CanvasProps{Width: 3, Height: 1, Ref: ref})
+		return ui.Canvas(ui.CanvasProps{Width: 3, Height: 1, Ref: ref})
 	})
 	root.Render(chart())
 	env.Flush()

@@ -11,10 +11,10 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
@@ -64,22 +64,22 @@ func TestMetalGfxCard(t *testing.T) {
 			Width(style.Px(80)).
 			Background(fill).
 			Color(style.RGB(255, 255, 255))
-		return gfx.View(gfx.ViewProps{Style: card},
-			gfx.Button(gfx.ButtonProps{
+		return ui.Box(ui.BoxProps{Style: card},
+			ui.Button(ui.ButtonProps{
 				ID:    "button",
 				Style: button,
 				OnPress: func() {
 					setPressed(true)
 				},
 			}, kitex.Text("Press")),
-			gfx.TextInput(gfx.TextInputProps{
+			ui.TextInput(ui.TextInputProps{
 				Value: "Hello Metal",
 				Style: style.S().Width(style.Px(110)),
 			}),
-			gfx.Image(gfx.ImageProps{Source: badge}),
+			ui.Image(ui.ImageProps{Source: badge}),
 		)
 	})
-	gfx.CreateRoot(win.Document().Body()).Render(app())
+	ui.CreateRoot(win.Document().Body()).Render(app())
 	readFrame := func() *image.RGBA {
 		t.Helper()
 		win.Flush()
@@ -166,7 +166,7 @@ func TestMetalRoundedScrollbarCorners(t *testing.T) {
 			Radius:     style.Some(float32(0)),
 		})
 	canvas := style.S().Width(style.Px(400)).Height(style.Px(400)).Background(style.Black)
-	gfx.CreateRoot(win.Document().Body()).Render(gfx.View.Style(panel, gfx.View.Style(canvas)))
+	ui.CreateRoot(win.Document().Body()).Render(ui.Box.Style(panel, ui.Box.Style(canvas)))
 	win.Flush()
 	if err := win.Err(); err != nil {
 		t.Fatal(err)
@@ -280,7 +280,7 @@ func TestMetalGfxBackdropAndBlend(t *testing.T) {
 	bf := style.BackdropInvert(1).Brightness(0.8)
 
 	app := kitex.FC("BackdropAndBlend", func(kitex.NoProps) kitex.Node {
-		return gfx.View(gfx.ViewProps{
+		return ui.Box(ui.BoxProps{
 			Style: style.S().
 				Width(style.Px(240)).
 				Height(style.Px(120)).
@@ -290,13 +290,13 @@ func TestMetalGfxBackdropAndBlend(t *testing.T) {
 				Padding(20).
 				Background(style.RGBA(bg.R, bg.G, bg.B, bg.A)),
 		},
-			gfx.View(gfx.ViewProps{
+			ui.Box(ui.BoxProps{
 				Style: style.S().
 					Width(style.Px(80)).
 					Height(style.Px(80)).
 					BackdropFilter(bf),
 			}),
-			gfx.View(gfx.ViewProps{
+			ui.Box(ui.BoxProps{
 				Style: style.S().
 					Width(style.Px(80)).
 					Height(style.Px(80)).
@@ -306,7 +306,7 @@ func TestMetalGfxBackdropAndBlend(t *testing.T) {
 		)
 	})
 
-	gfx.CreateRoot(win.Document().Body()).Render(app())
+	ui.CreateRoot(win.Document().Body()).Render(app())
 	win.Flush()
 	if err := win.Err(); err != nil {
 		t.Fatal(err)

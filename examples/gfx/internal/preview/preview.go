@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -73,7 +74,7 @@ func runWindow(cfg gfx.WindowConfig, component kitex.Node) error {
 	if addr, ok := installDevTools(w); ok {
 		rootNode = wrapWithRibbon(component, addr)
 	}
-	gfx.CreateRoot(w.Body()).Render(rootNode)
+	ui.CreateRoot(w.Body()).Render(rootNode)
 
 	return app.Run(ctx)
 }
@@ -121,7 +122,7 @@ func render(name string, width, height float32, component kitex.Node, path strin
 		Frames:      recorder,
 	})
 	defer engine.Close()
-	gfx.CreateRoot(engine.Document().Body()).Render(component)
+	ui.CreateRoot(engine.Document().Body()).Render(component)
 	engine.Flush()
 	if err := engine.Err(); err != nil {
 		return err

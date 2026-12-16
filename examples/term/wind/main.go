@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/wind"
 	"github.com/masterkeysrd/kite/wind/winddt"
 )
@@ -49,7 +50,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		Subtitle: "Cached queries, background refetches, and cache-invalidating mutations",
 		Badge:    "KITE / WIND",
 	},
-		term.Box.Style(s.Panel,
+		ui.Box.Style(s.Panel,
 			wind.Provider(wind.ProviderProps{Client: client},
 				PodStatusView(),
 			),
@@ -124,23 +125,23 @@ var PodStatusView = kx.FC("PodStatusView", func(_ kx.NoProps) kx.Node {
 	return demoutil.SectionCard("wind-pod-card",
 		fmt.Sprintf("PodKey{Namespace: %q, ID: %q}", key.Namespace, key.ID),
 		"wind.Use · UseMutation",
-		term.Box.Style(s.Status,
+		ui.Box.Style(s.Status,
 			kx.Text("Current Status: "),
-			term.Span.Style(st.S().Foreground(textColor).Bold(true),
+			ui.Span.Style(st.S().Foreground(textColor).Bold(true),
 				kx.Text(statusText),
 			),
-			term.Span.Style(s.Background,
+			ui.Span.Style(s.Background,
 				kx.Text(bgStateText),
 			),
 		),
-		term.Box.Style(s.Actions,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Actions,
+			ui.Button(ui.ButtonProps{
 				Style:   s.Restart,
 				OnPress: restart,
 			},
 				kx.Textf(" %s ", mutationText),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style: s.Refetch,
 				OnPress: func() {
 					query.Refetch()
@@ -201,7 +202,7 @@ func main() {
 	}
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(observe.Provider(track, App()),
 		demoutil.H("Tab", "focus"),

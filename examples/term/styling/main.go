@@ -19,6 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // App is the portable Kitex root component for the terminal styling & layers showcase.
@@ -82,7 +83,7 @@ var OpacityTab = kx.FC("OpacityTab", func(kx.NoProps) kx.Node {
 		setAlpha(max(0, min(255, alpha()+delta)))
 	}
 
-	term.UseKeyboard(func(e event.KeyEvent) {
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		switch {
 		case e.MatchString("o"):
 			setBackdropOpen(!backdropOpen())
@@ -106,7 +107,7 @@ var OpacityTab = kx.FC("OpacityTab", func(kx.NoProps) kx.Node {
 		setBackdropOpen(false)
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-opacity", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-opacity", Style: s.Panel},
 		demoutil.SectionCard(
 			"styling-opacity-card",
 			"RGBA Color Blending & Scrim Tints",
@@ -123,7 +124,7 @@ var OpacityTab = kx.FC("OpacityTab", func(kx.NoProps) kx.Node {
 				OnTint:         setTint,
 				OnToggleDialog: toggleBackdrop,
 			}),
-			term.Box(term.BoxProps{ID: "opacity-bands-stage", Style: s.Stage},
+			ui.Box(ui.BoxProps{ID: "opacity-bands-stage", Style: s.Stage},
 				kx.Map(colorBands, func(band colorBandSpec, _ int) kx.Node {
 					return OpacityBand.Props(OpacityBandProps{
 						Band:    band,
@@ -168,7 +169,7 @@ var SubtreeOpacityCard = kx.FC("SubtreeOpacityCard", func(p SubtreeOpacityCardPr
 		"styling-colors-card",
 		"Subtree Opacity & Hover Alpha Blends",
 		"Opacity(v) · RGBA Hover",
-		term.Box.Style(s.Row,
+		ui.Box.Style(s.Row,
 			kx.Map(opacitySteps(p.Opacity), func(step opacityStepSpec, _ int) kx.Node {
 				return OpacityStep.Props(OpacityStepProps{
 					Key:     step.ID,
@@ -179,7 +180,7 @@ var SubtreeOpacityCard = kx.FC("SubtreeOpacityCard", func(p SubtreeOpacityCardPr
 				})
 			}),
 		),
-		term.Box.Style(s.Row,
+		ui.Box.Style(s.Row,
 			kx.Map(hoverSwatches, func(sw hoverSwatchSpec, _ int) kx.Node {
 				return HoverSwatch.Props(HoverSwatchProps{
 					Key:   sw.Label,
@@ -224,15 +225,15 @@ var AlphaToolbar = kx.FC("AlphaToolbar", func(p AlphaToolbarProps) kx.Node {
 		p.OnShift(25)
 	}
 
-	return term.Box.Style(s.Bar,
-		term.Button(term.ButtonProps{
+	return ui.Box.Style(s.Bar,
+		ui.Button(ui.ButtonProps{
 			ID:      "opacity-minus",
 			Style:   s.Btn,
 			OnPress: decrease,
 		},
 			kx.Text("- Alpha"),
 		),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "opacity-plus",
 			Style:   s.Btn,
 			OnPress: increase,
@@ -250,7 +251,7 @@ var AlphaToolbar = kx.FC("AlphaToolbar", func(p AlphaToolbarProps) kx.Node {
 				},
 			})
 		}),
-		term.Span(term.SpanProps{ID: "opacity-readout", Style: s.Readout},
+		ui.Span(ui.SpanProps{ID: "opacity-readout", Style: s.Readout},
 			kx.Textf("Alpha: %d/255 · Opacity: %.2f", p.Alpha, p.Opacity),
 		),
 	)
@@ -279,8 +280,8 @@ type TintToolbarProps struct {
 var TintToolbar = kx.FC("TintToolbar", func(p TintToolbarProps) kx.Node {
 	s := tintToolbarStyle
 
-	return term.Box.Style(s.Bar,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Bar,
+		ui.Span.Style(s.Label,
 			kx.Text("Tint:"),
 		),
 		kx.Map(tints, func(t tintSpec, _ int) kx.Node {
@@ -337,13 +338,13 @@ var OpacityBand = kx.FC("OpacityBand", func(p OpacityBandProps) kx.Node {
 		Fg:    p.Band.fg,
 		Style: s.Band,
 	},
-		term.Box.Style(s.Cell.Background(scrim).Foreground(p.Scrim.Fg).Bold(true),
+		ui.Box.Style(s.Cell.Background(scrim).Foreground(p.Scrim.Fg).Bold(true),
 			kx.Textf("Bg RGBA(%d)", p.Alpha),
 		),
-		term.Box.Style(s.Cell.Foreground(scrim).Bold(true),
+		ui.Box.Style(s.Cell.Foreground(scrim).Bold(true),
 			kx.Textf("Fg RGBA(%d)", p.Alpha),
 		),
-		term.Box.Style(s.Cell.Merge(s.Fade).Opacity(p.Opacity),
+		ui.Box.Style(s.Cell.Merge(s.Fade).Opacity(p.Opacity),
 			kx.Textf("Opacity(%.2f)", p.Opacity),
 		),
 	)
@@ -386,11 +387,11 @@ type OpacityStepProps struct {
 var OpacityStep = kx.FC("OpacityStep", func(p OpacityStepProps) kx.Node {
 	s := opacityStepStyle
 
-	return term.Box(term.BoxProps{ID: p.ID, Style: s.Box.Opacity(p.Opacity)},
-		term.Span.Style(s.Title,
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: s.Box.Opacity(p.Opacity)},
+		ui.Span.Style(s.Title,
 			kx.Text(p.Title),
 		),
-		term.Span.Style(s.Badge,
+		ui.Span.Style(s.Badge,
 			kx.Text(p.Badge),
 		),
 	)
@@ -428,8 +429,8 @@ type HoverSwatchProps struct {
 var HoverSwatch = kx.FC("HoverSwatch", func(p HoverSwatchProps) kx.Node {
 	s := hoverSwatchStyle
 
-	return term.Box.Style(s.Box.Background(p.Bg),
-		term.Button.Style(s.Btn,
+	return ui.Box.Style(s.Box.Background(p.Bg),
+		ui.Button.Style(s.Btn,
 			kx.Text(p.Label),
 		),
 	)
@@ -481,38 +482,38 @@ var OpacityBackdrop = kx.FC("OpacityBackdrop", func(p OpacityBackdropProps) kx.N
 		p.OnShift(25)
 	}
 
-	return term.Dialog(term.DialogProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:     "opacity-backdrop-dialog",
 		Style:  st.S().Background(p.Scrim.Color(p.Alpha)),
 		ZIndex: 120,
 	},
-		term.Box.Style(s.Card,
-			term.Box.Style(s.Title,
+		ui.Box.Style(s.Card,
+			ui.Box.Style(s.Title,
 				kx.Text("Translucent Backdrop Overlay"),
 			),
-			term.Box.Style(s.Info,
+			ui.Box.Style(s.Info,
 				kx.Textf("Backdrop: RGBA(%d, %d, %d, %d)",
 					p.Scrim.R, p.Scrim.G, p.Scrim.B, p.Alpha),
 			),
-			term.Box.Style(s.Note,
+			ui.Box.Style(s.Note,
 				kx.Text("Blends bands, borders, and text underneath."),
 			),
-			term.Box.Style(s.Actions,
-				term.Button(term.ButtonProps{
+			ui.Box.Style(s.Actions,
+				ui.Button(ui.ButtonProps{
 					ID:      "opacity-backdrop-minus",
 					Style:   s.Btn,
 					OnPress: decrease,
 				},
 					kx.Text("- Alpha"),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "opacity-backdrop-plus",
 					Style:   s.Btn,
 					OnPress: increase,
 				},
 					kx.Text("+ Alpha"),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "opacity-backdrop-close",
 					Style:   s.Primary,
 					OnPress: p.OnClose,
@@ -573,7 +574,7 @@ var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
 		}
 	})
 
-	term.UseKeyboard(func(e event.KeyEvent) {
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		switch {
 		case e.MatchString("o"):
 			setCenteredOpen(!centeredOpen())
@@ -623,16 +624,16 @@ var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
 		setAnchoredOpen(!anchoredOpen())
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-overlays", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-overlays", Style: s.Panel},
 		demoutil.SectionCard(
 			"styling-overlays-card",
 			"Top-Layer Dialog & Anchored Overlays",
-			"term.Dialog · term.Overlay",
-			term.Box(term.BoxProps{ID: "overlay-status", Style: s.Status},
+			"ui.Dialog · ui.Overlay",
+			ui.Box(ui.BoxProps{ID: "overlay-status", Style: s.Status},
 				kx.Textf("Anchor: %s | Placement: %s | Flip: %v",
 					anchorMode, placementLabel(placement()), flip()),
 			),
-			term.Box.Style(s.Hint,
+			ui.Box.Style(s.Hint,
 				kx.Text("Keys: [o] dialog · [t/b/l/r] placement · "+
 					"[e] edge anchor (tests Flip on Right) · [f] flip · [a] anchored"),
 			),
@@ -648,8 +649,8 @@ var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
 				OnToggleFlip:     toggleFlip,
 				OnToggleAnchored: toggleAnchored,
 			}),
-			term.Box.Style(stageStyle,
-				term.Box(term.BoxProps{ID: "overlay-anchor", Ref: anchorRef, Style: s.Anchor},
+			ui.Box.Style(stageStyle,
+				ui.Box(ui.BoxProps{ID: "overlay-anchor", Ref: anchorRef, Style: s.Anchor},
 					kx.Text("ANCHOR"),
 				),
 			),
@@ -694,7 +695,7 @@ var overlayToolbarStyle = OverlayToolbarStyle{
 var OverlayToolbar = kx.FC("OverlayToolbar", func(p OverlayToolbarProps) kx.Node {
 	s := overlayToolbarStyle
 
-	return term.Box.Style(s.Bar,
+	return ui.Box.Style(s.Bar,
 		Chip.Props(ChipProps{
 			ID:      "overlay-centered-btn",
 			Label:   "Centered Dialog",
@@ -771,24 +772,24 @@ type CenteredDialogProps struct {
 var CenteredDialog = kx.FC("CenteredDialog", func(p CenteredDialogProps) kx.Node {
 	s := centeredDialogStyle
 
-	return term.Dialog(term.DialogProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:     "overlay-centered-dialog",
 		Style:  s.Backdrop,
 		ZIndex: 120,
 	},
-		term.Box.Style(s.Card,
-			term.Box.Style(s.Title,
+		ui.Box.Style(s.Card,
+			ui.Box.Style(s.Title,
 				kx.Text("I am a Top-Layer Dialog!"),
 			),
-			term.Span.Style(st.S(),
+			ui.Span.Style(st.S(),
 				kx.Text("Rendered in the top layer with a translucent RGBA "+
 					"backdrop and focus trap."),
 			),
-			term.Box.Style(s.Actions,
-				term.Span.Style(s.Key,
+			ui.Box.Style(s.Actions,
+				ui.Span.Style(s.Key,
 					kx.Text("[o] close"),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "overlay-dialog-close",
 					Style:   s.Close,
 					OnPress: p.OnClose,
@@ -826,18 +827,18 @@ type AnchoredOverlayProps struct {
 var AnchoredOverlay = kx.FC("AnchoredOverlay", func(p AnchoredOverlayProps) kx.Node {
 	s := anchoredOverlayStyle
 
-	return term.Overlay(term.OverlayProps{
+	return ui.Overlay(ui.OverlayProps{
 		ID:        "overlay-anchored",
 		Anchor:    p.Anchor,
 		Placement: p.Placement,
 		Flip:      p.Flip,
 		ZIndex:    100,
 	},
-		term.Box.Style(s.Box,
-			term.Box.Style(s.Title,
+		ui.Box.Style(s.Box,
+			ui.Box.Style(s.Title,
 				kx.Text("I am an Overlay"),
 			),
-			term.Box(term.BoxProps{},
+			ui.Box(ui.BoxProps{},
 				kx.Text("Smart flip on edge!"),
 			),
 		),
@@ -857,7 +858,7 @@ var bordersScrollTabStyle = BordersScrollTabStyle{
 var BordersScrollTab = kx.FC("BordersScrollTab", func(kx.NoProps) kx.Node {
 	s := bordersScrollTabStyle
 
-	return term.Box(term.BoxProps{ID: "tab-panel-borders", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-borders", Style: s.Panel},
 		BorderStylesCard(),
 		ScrollbarCard(),
 	)
@@ -892,7 +893,7 @@ var BorderStylesCard = kx.FC("BorderStylesCard", func(kx.NoProps) kx.Node {
 		"styling-borders-card",
 		"Border Styles, Custom Glyphs & Precedence",
 		"BorderStyle · BorderCollapse",
-		term.Box.Style(s.Row,
+		ui.Box.Style(s.Row,
 			kx.Map(borderSamples, func(b borderSample, _ int) kx.Node {
 				return BorderSample.Props(BorderSampleProps{
 					Key:   b.ID,
@@ -902,7 +903,7 @@ var BorderStylesCard = kx.FC("BorderStylesCard", func(kx.NoProps) kx.Node {
 				})
 			}),
 		),
-		term.Box.Style(s.Toolbar,
+		ui.Box.Style(s.Toolbar,
 			Chip.Props(ChipProps{
 				ID:      "border-collapse-toggle",
 				Label:   "BorderCollapse",
@@ -953,23 +954,23 @@ var JunctionTable = kx.FC("JunctionTable", func(p JunctionTableProps) kx.Node {
 		winnerCell = s.Winner
 	}
 
-	return term.Table(term.TableProps{
+	return ui.Table(ui.TableProps{
 		ID:    "borders-junction-table",
 		Style: s.Table.BorderCollapse(collapseMode),
 	},
-		term.TR(term.TRProps{},
-			term.TD.Style(winnerCell,
+		ui.TR(ui.TRProps{},
+			ui.TD.Style(winnerCell,
 				kx.Text("Top-Left (Double)"),
 			),
-			term.TD.Style(s.Cell,
+			ui.TD.Style(s.Cell,
 				kx.Text("Top-Right Cell"),
 			),
 		),
-		term.TR(term.TRProps{},
-			term.TD.Style(s.Cell,
+		ui.TR(ui.TRProps{},
+			ui.TD.Style(s.Cell,
 				kx.Text("Bottom-Left Cell"),
 			),
-			term.TD.Style(s.Cell,
+			ui.TD.Style(s.Cell,
 				kx.Text("Bottom-Right Cell"),
 			),
 		),
@@ -1002,7 +1003,7 @@ type BorderSampleProps struct {
 var BorderSample = kx.FC("BorderSample", func(p BorderSampleProps) kx.Node {
 	s := borderSampleStyle
 
-	return term.Box(term.BoxProps{ID: p.ID, Style: s.Box.Merge(p.Style)},
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: s.Box.Merge(p.Style)},
 		kx.Text(p.Label),
 	)
 })
@@ -1093,7 +1094,7 @@ var ScrollbarCard = kx.FC("ScrollbarCard", func(kx.NoProps) kx.Node {
 			OnUp:    scrollUp,
 			OnTop:   scrollTop,
 		}),
-		term.Box(term.BoxProps{
+		ui.Box(ui.BoxProps{
 			ID:       "scroll-viewport",
 			Ref:      scrollRef,
 			Style:    viewport,
@@ -1102,7 +1103,7 @@ var ScrollbarCard = kx.FC("ScrollbarCard", func(kx.NoProps) kx.Node {
 			kx.Map(indexes(14), func(i int, _ int) kx.Node {
 				n := i + 1
 
-				return term.Box(term.BoxProps{
+				return ui.Box(ui.BoxProps{
 					Key:   fmt.Sprintf("scroll-row-%d", n),
 					Style: s.Row.When(n%2 == 0, s.AltRow),
 				},
@@ -1143,7 +1144,7 @@ type ScrollToolbarProps struct {
 var ScrollToolbar = kx.FC("ScrollToolbar", func(p ScrollToolbarProps) kx.Node {
 	s := scrollToolbarStyle
 
-	return term.Box.Style(s.Bar,
+	return ui.Box.Style(s.Bar,
 		kx.Map(scrollThemes, func(t scrollThemeSpec, _ int) kx.Node {
 			return Chip.Props(ChipProps{
 				Key:    t.ID,
@@ -1155,28 +1156,28 @@ var ScrollToolbar = kx.FC("ScrollToolbar", func(p ScrollToolbarProps) kx.Node {
 				},
 			})
 		}),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "scroll-down-btn",
 			Style:   s.Primary,
 			OnPress: p.OnDown,
 		},
 			kx.Text("Scroll Down"),
 		),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "scroll-up-btn",
 			Style:   s.Btn,
 			OnPress: p.OnUp,
 		},
 			kx.Text("Scroll Up"),
 		),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "scroll-top-btn",
 			Style:   s.Btn,
 			OnPress: p.OnTop,
 		},
 			kx.Text("Top"),
 		),
-		term.Span(term.SpanProps{ID: "scroll-readout", Style: s.Readout},
+		ui.Span(ui.SpanProps{ID: "scroll-readout", Style: s.Readout},
 			kx.Textf("ScrollY: %d", p.ScrollY),
 		),
 	)
@@ -1200,7 +1201,7 @@ var PseudoStatesTab = kx.FC("PseudoStatesTab", func(kx.NoProps) kx.Node {
 		setPresses(presses() + 1)
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-pseudo", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-pseudo", Style: s.Panel},
 		PseudoInteractiveCard.Props(PseudoInteractiveCardProps{
 			Presses: presses(),
 			OnPress: press,
@@ -1265,26 +1266,26 @@ var PseudoInteractiveCard = kx.FC("PseudoInteractiveCard", func(
 		"styling-pseudo-interactive",
 		":hover, :focus, :focus-visible & :active",
 		"PseudoState · Pseudo()",
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("Left uses :focus + :hover|:focus compound rule; "+
 				"right uses :focus-visible (Tab vs click)."),
 		),
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "pseudo-action-btn",
 				Style:   s.Interactive,
 				OnPress: p.OnPress,
 			},
 				kx.Text("Hover / Focus / Press Me"),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "pseudo-focus-visible-btn",
 				Style:   s.FocusVisible,
 				OnPress: p.OnPress,
 			},
 				kx.Text(":focus-visible Only (Tab)"),
 			),
-			term.Span(term.SpanProps{ID: "pseudo-press-count", Style: s.Count},
+			ui.Span(ui.SpanProps{ID: "pseudo-press-count", Style: s.Count},
 				kx.Textf("Presses: %d", p.Presses),
 			),
 		),
@@ -1325,27 +1326,27 @@ var FocusWithinCard = kx.FC("FocusWithinCard", func(kx.NoProps) kx.Node {
 		setWithinText("")
 	}
 
-	return term.Box(term.BoxProps{ID: "styling-pseudo-within", Style: s.Card},
-		term.Box.Style(s.Head,
-			term.Span.Style(s.Title,
+	return ui.Box(ui.BoxProps{ID: "styling-pseudo-within", Style: s.Card},
+		ui.Box.Style(s.Head,
+			ui.Span.Style(s.Title,
 				kx.Text(":focus-within Container"),
 			),
-			term.Span.Style(s.Tag,
+			ui.Span.Style(s.Tag,
 				kx.Text("FocusWithin"),
 			),
 		),
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("Focus the input or button below to highlight this entire card border."),
 		),
-		term.Box.Style(s.Row,
-			term.Input(term.InputProps{
+		ui.Box.Style(s.Row,
+			ui.Input(ui.InputProps{
 				ID:            "pseudo-within-input",
 				Value:         withinText(),
 				Placeholder:   "Focus here to trigger :focus-within",
 				Style:         s.Input,
 				OnValueChange: setWithinText,
 			}),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "pseudo-within-btn",
 				Style:   s.Btn,
 				OnPress: clearText,
@@ -1415,8 +1416,8 @@ var PseudoControlsCard = kx.FC("PseudoControlsCard", func(p PseudoControlsCardPr
 		"styling-pseudo-controls",
 		":disabled & :checked",
 		"Disabled · Checked",
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:       "pseudo-disabled-target",
 				Disabled: targetDisabled(),
 				Style:    s.Target,
@@ -1424,7 +1425,7 @@ var PseudoControlsCard = kx.FC("PseudoControlsCard", func(p PseudoControlsCardPr
 			},
 				kx.Text(targetLabel),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "pseudo-toggle-disabled",
 				Style:   s.Btn,
 				OnPress: toggleDisabled,
@@ -1432,14 +1433,14 @@ var PseudoControlsCard = kx.FC("PseudoControlsCard", func(p PseudoControlsCardPr
 				kx.Text("Toggle Disabled"),
 			),
 		),
-		term.Box.Style(s.Row,
-			term.Checkbox(term.CheckboxProps{
+		ui.Box.Style(s.Row,
+			ui.Checkbox(ui.CheckboxProps{
 				ID:              "pseudo-checkbox",
 				Checked:         checked(),
 				Style:           s.Checkbox,
 				OnCheckedChange: setChecked,
 			}),
-			term.Label(term.LabelProps{
+			ui.Label(ui.LabelProps{
 				For:   "pseudo-checkbox",
 				Style: s.Label.When(checked(), s.LabelChecked),
 			},
@@ -1462,7 +1463,7 @@ var themesCascadeTabStyle = ThemesCascadeTabStyle{
 var ThemesCascadeTab = kx.FC("ThemesCascadeTab", func(_ kx.NoProps) kx.Node {
 	s := themesCascadeTabStyle
 
-	return term.Box(term.BoxProps{ID: "tab-panel-themes", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-themes", Style: s.Panel},
 		ThemeContextCard(),
 		ColorSchemeCard(),
 		CascadeCard(),
@@ -1487,7 +1488,7 @@ var ThemeContextCard = kx.FC("ThemeContextCard", func(_ kx.NoProps) kx.Node {
 		"styling-theme-ctx",
 		"Theme Context Provider",
 		"kitex.CreateContext",
-		term.Box.Style(s.Bar,
+		ui.Box.Style(s.Bar,
 			kx.Map(themeChoices, func(c themeChoice, _ int) kx.Node {
 				return Chip.Props(ChipProps{
 					Key:    c.ID,
@@ -1525,24 +1526,24 @@ var ThemedPreviewCard = kx.FC("ThemedPreviewCard", func(_ kx.NoProps) kx.Node {
 		setPings(pings() + 1)
 	}
 
-	return term.Box(term.BoxProps{ID: "theme-preview-card", Style: theme.Card},
-		term.Box.Style(s.Row,
-			term.Span(term.SpanProps{ID: "theme-active-badge", Style: theme.Badge},
+	return ui.Box(ui.BoxProps{ID: "theme-preview-card", Style: theme.Card},
+		ui.Box.Style(s.Row,
+			ui.Span(ui.SpanProps{ID: "theme-active-badge", Style: theme.Badge},
 				kx.Textf("Theme: %s", theme.Name),
 			),
-			term.Span.Style(s.Text,
+			ui.Span.Style(s.Text,
 				kx.Text("Descendants read styles via kitex.UseContext without prop drilling."),
 			),
 		),
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "theme-ping-btn",
 				Style:   theme.Button,
 				OnPress: ping,
 			},
 				kx.Text("Themed Action"),
 			),
-			term.Span.Style(s.Text,
+			ui.Span.Style(s.Text,
 				kx.Textf("Pings: %d", pings()),
 			),
 		),
@@ -1577,8 +1578,8 @@ var colorSchemeCardStyle = ColorSchemeCardStyle{
 // ColorSchemeCard simulates the host color scheme to trigger media rules.
 var ColorSchemeCard = kx.FC("ColorSchemeCard", func(_ kx.NoProps) kx.Node {
 	s := colorSchemeCardStyle
-	scheme := term.UseColorScheme()
-	getDoc := term.UseDocument()
+	scheme := ui.UseColorScheme()
+	getDoc := ui.UseDocument()
 
 	simulateDark := func() {
 		setHostColorScheme(getDoc(), st.ColorSchemeDark)
@@ -1592,7 +1593,7 @@ var ColorSchemeCard = kx.FC("ColorSchemeCard", func(_ kx.NoProps) kx.Node {
 		"styling-color-scheme",
 		"Host ColorScheme Media Rules",
 		"MediaQuery.ColorScheme",
-		term.Box.Style(s.Bar,
+		ui.Box.Style(s.Bar,
 			Chip.Props(ChipProps{
 				ID:      "scheme-dark",
 				Label:   "Simulate Dark",
@@ -1605,11 +1606,11 @@ var ColorSchemeCard = kx.FC("ColorSchemeCard", func(_ kx.NoProps) kx.Node {
 				Active:  scheme == st.ColorSchemeLight,
 				OnPress: simulateLight,
 			}),
-			term.Span(term.SpanProps{ID: "scheme-readout", Style: s.Readout},
+			ui.Span(ui.SpanProps{ID: "scheme-readout", Style: s.Readout},
 				kx.Textf("Host Scheme: %s", colorSchemeLabel(scheme)),
 			),
 		),
-		term.Box(term.BoxProps{ID: "scheme-preview-box", Style: s.Preview},
+		ui.Box(ui.BoxProps{ID: "scheme-preview-box", Style: s.Preview},
 			kx.Textf("Media(ColorScheme) adaptive panel — active scheme: %s",
 				colorSchemeLabel(scheme)),
 		),
@@ -1665,28 +1666,28 @@ var CascadeCard = kx.FC("CascadeCard", func(_ kx.NoProps) kx.Node {
 		"styling-cascade-card",
 		"Cascade, Inheritance & Conditional Merge",
 		"Inherit · When · Optional",
-		term.Box.Style(s.Row,
+		ui.Box.Style(s.Row,
 			Chip.Props(ChipProps{
 				ID:      "cascade-alert-toggle",
 				Label:   "Alert Mode (.When)",
 				Active:  alertMode(),
 				OnPress: toggleAlert,
 			}),
-			term.Span(term.SpanProps{
+			ui.Span(ui.SpanProps{
 				ID:    "cascade-status-badge",
 				Style: s.Badge.When(alertMode(), s.BadgeAlert),
 			},
 				kx.Text(badgeLabel),
 			),
 		),
-		term.Box.Style(s.Parent,
-			term.Span.Style(s.Plain,
+		ui.Box.Style(s.Parent,
+			ui.Span.Style(s.Plain,
 				kx.Text("Parent sets Cyan + Bold + Italic -> "),
 			),
-			term.Span.Style(s.Override,
+			ui.Span.Style(s.Override,
 				kx.Text("Child overrides Mint (inherits Bold+Italic) -> "),
 			),
-			term.Span.Style(s.Reset,
+			ui.Span.Style(s.Reset,
 				kx.Text("Child resets Bold(false)+Italic(false)"),
 			),
 		),
@@ -1712,7 +1713,7 @@ var FiltersBlendTab = kx.FC("FiltersBlendTab", func(_ kx.NoProps) kx.Node {
 	filterIdx, setFilterIdx := kx.UseState(2)
 	backdropOpen, setBackdropOpen := kx.UseState(false)
 
-	term.UseKeyboard(func(e event.KeyEvent) {
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		switch {
 		case e.MatchString("f"):
 			setBackdropOpen(!backdropOpen())
@@ -1742,7 +1743,7 @@ var FiltersBlendTab = kx.FC("FiltersBlendTab", func(_ kx.NoProps) kx.Node {
 		setBackdropOpen(false)
 	}
 
-	return term.Box.Style(s.Panel,
+	return ui.Box.Style(s.Panel,
 		BackdropFilterCard.Props(BackdropFilterCardProps{
 			Active:         filterIdx(),
 			BackdropOpen:   backdropOpen(),
@@ -1808,7 +1809,7 @@ var BackdropFilterCard = kx.FC("BackdropFilterCard", func(p BackdropFilterCardPr
 		"styling-backdrop-filter-card",
 		"Cell-Level BackdropFilter (7 Color-Space Ops)",
 		active.label,
-		term.Box.Style(s.Buttons,
+		ui.Box.Style(s.Buttons,
 			kx.Map(termFilterPresets, func(f termFilterPreset, i int) kx.Node {
 				return Chip.Props(ChipProps{
 					Key:    f.id,
@@ -1827,7 +1828,7 @@ var BackdropFilterCard = kx.FC("BackdropFilterCard", func(p BackdropFilterCardPr
 				OnPress: p.OnToggleDialog,
 			}),
 		),
-		term.Box.Style(s.Bands,
+		ui.Box.Style(s.Bands,
 			kx.Map(colorBands, func(band colorBandSpec, _ int) kx.Node {
 				return Band.Props(BandProps{
 					Key:   band.id,
@@ -1835,7 +1836,7 @@ var BackdropFilterCard = kx.FC("BackdropFilterCard", func(p BackdropFilterCardPr
 					Bg:    band.bg,
 					Fg:    band.fg,
 				},
-					term.Box(term.BoxProps{ID: "bf-preview-" + band.id, Style: preview},
+					ui.Box(ui.BoxProps{ID: "bf-preview-" + band.id, Style: preview},
 						kx.Textf("Backdrop: %s", active.label),
 					),
 				)
@@ -1886,7 +1887,7 @@ var BlendModeCard = kx.FC("BlendModeCard", func(_ kx.NoProps) kx.Node {
 		"styling-blend-mode-card",
 		"CSS MixBlendMode (12 Separable Modes)",
 		active.mode.String(),
-		term.Box.Style(s.Buttons,
+		ui.Box.Style(s.Buttons,
 			kx.Map(termBlendPresets, func(b termBlendPreset, i int) kx.Node {
 				return Chip.Props(ChipProps{
 					Key:    b.id,
@@ -1899,7 +1900,7 @@ var BlendModeCard = kx.FC("BlendModeCard", func(_ kx.NoProps) kx.Node {
 				})
 			}),
 		),
-		term.Box.Style(s.Bands,
+		ui.Box.Style(s.Bands,
 			kx.Map(colorBands, func(band colorBandSpec, _ int) kx.Node {
 				return Band.Props(BandProps{
 					Key:   band.id,
@@ -1907,10 +1908,10 @@ var BlendModeCard = kx.FC("BlendModeCard", func(_ kx.NoProps) kx.Node {
 					Bg:    band.bg,
 					Fg:    band.fg,
 				},
-					term.Box.Style(s.Cyan.MixBlendMode(active.mode),
+					ui.Box.Style(s.Cyan.MixBlendMode(active.mode),
 						kx.Textf("Cyan (%s)", active.mode.String()),
 					),
-					term.Box.Style(s.Rose.MixBlendMode(active.mode),
+					ui.Box.Style(s.Rose.MixBlendMode(active.mode),
 						kx.Textf("Rose (%s)", active.mode.String()),
 					),
 				)
@@ -1964,37 +1965,37 @@ var FilterDialog = kx.FC("FilterDialog", func(p FilterDialogProps) kx.Node {
 		backdrop = backdrop.BackdropFilter(p.Preset.filter)
 	}
 
-	return term.Dialog(term.DialogProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:     "bf-backdrop-dialog",
 		Style:  backdrop,
 		ZIndex: 120,
 	},
-		term.Box.Style(s.Card,
-			term.Box.Style(s.Title,
+		ui.Box.Style(s.Card,
+			ui.Box.Style(s.Title,
 				kx.Text("Filtered Backdrop Overlay"),
 			),
-			term.Box.Style(s.Info,
+			ui.Box.Style(s.Info,
 				kx.Textf("Active Filter: %s (%s)", p.Preset.label, p.Preset.filter.String()),
 			),
-			term.Box.Style(s.Note,
+			ui.Box.Style(s.Note,
 				kx.Text("Transforms underlying bands, borders, and glyphs live."),
 			),
-			term.Box.Style(s.Actions,
-				term.Button(term.ButtonProps{
+			ui.Box.Style(s.Actions,
+				ui.Button(ui.ButtonProps{
 					ID:      "bf-backdrop-prev",
 					Style:   s.Btn,
 					OnPress: p.OnPrev,
 				},
 					kx.Text("Prev Filter"),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "bf-backdrop-next",
 					Style:   s.Btn,
 					OnPress: p.OnNext,
 				},
 					kx.Text("Next Filter"),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "bf-backdrop-close",
 					Style:   s.Primary,
 					OnPress: p.OnClose,
@@ -2019,7 +2020,7 @@ var motionTabStyle = MotionTabStyle{
 var MotionTab = kx.FC("MotionTab", func(kx.NoProps) kx.Node {
 	s := motionTabStyle
 
-	return term.Box(term.BoxProps{ID: "tab-panel-motion", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-motion", Style: s.Panel},
 		TransformCard(),
 		AnimationCard(),
 	)
@@ -2076,7 +2077,7 @@ var TransformCard = kx.FC("TransformCard", func(kx.NoProps) kx.Node {
 		"styling-motion-transform-card",
 		"Paint-Only Transform (Zero Layout Shift & Border Isolation)",
 		active.transform.String(),
-		term.Box.Style(s.Bar,
+		ui.Box.Style(s.Bar,
 			kx.Map(transformPresets, func(t transformPreset, i int) kx.Node {
 				return Chip.Props(ChipProps{
 					Key:    t.id,
@@ -2089,22 +2090,22 @@ var TransformCard = kx.FC("TransformCard", func(kx.NoProps) kx.Node {
 				})
 			}),
 		),
-		term.Box.Style(s.Stage,
-			term.Box(term.BoxProps{ID: "motion-anchor-box", Style: s.Sibling},
+		ui.Box.Style(s.Stage,
+			ui.Box(ui.BoxProps{ID: "motion-anchor-box", Style: s.Sibling},
 				kx.Text("Static Sibling"),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "motion-target-btn",
 				Style:   s.Target.Transform(active.transform),
 				OnPress: hit,
 			},
 				kx.Textf("Hit Me (%d)", hits()),
 			),
-			term.Box(term.BoxProps{ID: "motion-trailing-box", Style: s.Sibling},
+			ui.Box(ui.BoxProps{ID: "motion-trailing-box", Style: s.Sibling},
 				kx.Text("Unshifted Right"),
 			),
 		),
-		term.Box.Style(s.Note,
+		ui.Box.Style(s.Note,
 			kx.Textf("Transform: %s · Hits: %d (click at translated bounds; "+
 				"borders stay isolated)", active.transform.String(), hits()),
 		),
@@ -2163,7 +2164,7 @@ var AnimationCard = kx.FC("AnimationCard", func(kx.NoProps) kx.Node {
 		"styling-motion-anim-card",
 		"Declarative Visibility-Gated style.Animation",
 		fmt.Sprintf("%s · %s", animMode(), stateLabel),
-		term.Box.Style(s.Bar,
+		ui.Box.Style(s.Bar,
 			kx.Map(animModes, func(m animModeSpec, _ int) kx.Node {
 				return Chip.Props(ChipProps{
 					Key:    m.ID,
@@ -2175,7 +2176,7 @@ var AnimationCard = kx.FC("AnimationCard", func(kx.NoProps) kx.Node {
 					},
 				})
 			}),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "motion-anim-toggle",
 				Style:   s.Toggle,
 				OnPress: toggle,
@@ -2183,12 +2184,12 @@ var AnimationCard = kx.FC("AnimationCard", func(kx.NoProps) kx.Node {
 				kx.Text(stateLabel),
 			),
 		),
-		term.Box(term.BoxProps{ID: "motion-anim-track", Style: s.Track},
-			term.Box(term.BoxProps{ID: "motion-anim-bar", Style: bar},
+		ui.Box(ui.BoxProps{ID: "motion-anim-track", Style: s.Track},
+			ui.Box(ui.BoxProps{ID: "motion-anim-bar", Style: bar},
 				kx.Text("Animated Bar"),
 			),
 		),
-		term.Box.Style(s.Note,
+		ui.Box.Style(s.Note,
 			kx.Text("Offscreen or hidden elements skip animation frames "+
 				"automatically (zero idle CPU)."),
 		),
@@ -2224,7 +2225,7 @@ var Chip = kx.FC("Chip", func(p ChipProps) kx.Node {
 		style = s.Active
 	}
 
-	return term.Button(term.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Key:     p.ID,
 		ID:      p.ID,
 		Style:   style,
@@ -2265,11 +2266,11 @@ type BandProps struct {
 var Band = kx.FCC("Band", func(p BandProps, children ...kx.Node) kx.Node {
 	s := bandStyle
 
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		ID:    p.ID,
 		Style: s.Row.Background(p.Bg).Foreground(p.Fg).Merge(p.Style),
 	},
-		term.Span.Style(s.Label,
+		ui.Span.Style(s.Label,
 			kx.Text(p.Label),
 		),
 		kx.Fragment(children...),
@@ -2719,7 +2720,7 @@ func main() {
 	eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(AppWithBar())
 

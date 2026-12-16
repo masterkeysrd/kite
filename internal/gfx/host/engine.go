@@ -329,7 +329,7 @@ func (opts Options) initialTheme() theme.Theme {
 }
 
 func newDocumentWindow(opts Options, initialTheme theme.Theme) *Window {
-	body := &documentBody{ViewElement: element.View()}
+	body := &documentBody{BoxElement: element.Box()}
 	body.Element = body.OwnerDocument().CreateElement("body", body)
 	e := &Window{
 		doc:            internaldom.NewDocumentWithBody(body),
@@ -446,7 +446,7 @@ func (e *Window) initInput() {
 }
 
 type documentBody struct {
-	*element.ViewElement
+	*element.BoxElement
 	window *Window
 }
 

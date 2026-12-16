@@ -5,12 +5,12 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
+	termui "github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestDocumentIDIndex_ImperativeReplaceKeepsNewElement(t *testing.T) {
@@ -72,13 +72,13 @@ func TestKitexIfElseFnSameIDKeepsNewElement_Term(t *testing.T) {
 	App := kitex.FC("App", func(kitex.NoProps) kitex.Node {
 		first, set := kitex.UseState(true)
 		setFirst = set
-		return term.Box(term.BoxProps{},
+		return termui.Box(termui.BoxProps{},
 			kitex.IfElseFn(first(),
 				func() kitex.Node {
-					return term.Box(term.BoxProps{ID: "stage"}, kitex.Text("one"))
+					return termui.Box(termui.BoxProps{ID: "stage"}, kitex.Text("one"))
 				},
 				func() kitex.Node {
-					return term.Span(term.SpanProps{ID: "stage"}, kitex.Text("two"))
+					return termui.Span(termui.SpanProps{ID: "stage"}, kitex.Text("two"))
 				},
 			),
 		)
@@ -86,7 +86,7 @@ func TestKitexIfElseFnSameIDKeepsNewElement_Term(t *testing.T) {
 
 	container := element.Box()
 	env.Mount(container)
-	root := term.CreateRootIn(container)
+	root := termui.CreateRootIn(container)
 	defer root.Unmount()
 	root.Render(App())
 	env.Flush()
@@ -114,13 +114,13 @@ func TestKitexIfElseFnSameIDKeepsNewElement_GFX(t *testing.T) {
 	App := kitex.FC("App", func(kitex.NoProps) kitex.Node {
 		first, set := kitex.UseState(true)
 		setFirst = set
-		return gfx.View(gfx.ViewProps{},
+		return ui.Box(ui.BoxProps{},
 			kitex.IfElseFn(first(),
 				func() kitex.Node {
-					return gfx.View(gfx.ViewProps{ID: "stage"}, kitex.Text("one"))
+					return ui.Box(ui.BoxProps{ID: "stage"}, kitex.Text("one"))
 				},
 				func() kitex.Node {
-					return gfx.Text(gfx.TextProps{ID: "stage"}, kitex.Text("two"))
+					return ui.Text(ui.TextProps{ID: "stage"}, kitex.Text("two"))
 				},
 			),
 		)

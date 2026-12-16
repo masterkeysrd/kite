@@ -34,10 +34,10 @@ type portCatalog struct {
 
 var portCatalogs = map[string]portCatalog{
 	"term": {
-		reactivePkg:   "term",
+		reactivePkg:   "term/ui",
 		imperativePkg: "term/element",
 		rows: []elementRowSpec{
-			{reactive: []string{"Box"}, aliases: []string{"Div"}, imperative: []string{"Box"}},
+			{reactive: []string{"Box"}, imperative: []string{"Box"}},
 			{reactive: []string{"Canvas"}, imperative: []string{"Canvas"}},
 			{reactive: []string{"Span"}, imperative: []string{"Span"}},
 			{
@@ -69,10 +69,10 @@ var portCatalogs = map[string]portCatalog{
 		},
 	},
 	"gfx": {
-		reactivePkg:   "gfx",
+		reactivePkg:   "gfx/ui",
 		imperativePkg: "gfx/element",
 		rows: []elementRowSpec{
-			{reactive: []string{"View"}, aliases: []string{"Div"}, imperative: []string{"View"}},
+			{reactive: []string{"Box"}, imperative: []string{"Box"}},
 			{reactive: []string{"Text"}, imperative: []string{"Text"}},
 			{reactive: []string{"Span"}, imperative: []string{"Span"}},
 			{reactive: []string{"Br"}, imperative: []string{"Br"}},
@@ -200,7 +200,7 @@ func formatImperativeCell(row elementRowSpec) string {
 }
 
 // discoverPortTags finds all exported tag constructors and direct aliases to them
-// in a port's root package (e.g. var Button = newContainerTag... / registerContainer... / var Div = View).
+// in a port's ui package (e.g. var Button = newContainerTag... / registerContainer...).
 func discoverPortTags(pkg *PackageInfo) map[string]bool {
 	tags := make(map[string]bool)
 	for name, v := range pkg.Vars {
@@ -208,7 +208,7 @@ func discoverPortTags(pkg *PackageInfo) map[string]bool {
 			tags[name] = true
 		}
 	}
-	// Include direct aliases pointing to a discovered tag (e.g. var Div = View, var Textarea = TextArea).
+	// Include direct aliases pointing to a discovered tag (e.g. var Textarea = TextArea).
 	for {
 		added := false
 		for name, v := range pkg.Vars {

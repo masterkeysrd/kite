@@ -1,9 +1,10 @@
-package term
+package ui
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/internal/term/vdom"
+	domhost "github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -169,16 +170,21 @@ type adapter[P, V any] interface {
 
 func newContainerTag[P StylableProps[P], V any, A adapter[P, V]](tag vdom.Tag[V]) ContainerTag[P] {
 	return kitex.NewHostContainer(tag.Name, func(h kitex.Host, p *P) kitex.HostNode {
-		return tag.Create(h.(interface{ Document() dom.Document }).Document(), A(p).fields())
-	}, func(n kitex.HostNode, old, next *P) { tag.Apply(n.(dom.Node), A(old).fields(), A(next).fields()) })
+		return tag.Create(domhost.DocumentOf(h), A(p).fields())
+	}, func(n kitex.HostNode, old, next *P) {
+		tag.Apply(n.(dom.Node), A(old).fields(), A(next).fields())
+	})
 }
+
 func newLeafTag[P StylableProps[P], V any, A adapter[P, V]](tag vdom.Tag[V]) LeafTag[P] {
 	factory := newContainerTag[P, V, A](tag)
 	return func(props P) kitex.Node { return kitex.TrackHostSource(factory(props)) }
 }
 
+// Textarea is another spelling of [TextArea].
 var Textarea = TextArea
 
+// TextareaProps configures [Textarea].
 type TextareaProps = TextAreaProps
 
 func (p *CanvasProps) fields() *vdom.CanvasProps         { return (*vdom.CanvasProps)(p) }

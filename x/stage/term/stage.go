@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -38,7 +39,7 @@ func Run(s *stage.Stage) {
 	kitex.EnableDevMode = true
 
 	// Mount VDOM into host container
-	mounted := term.CreateRootIn(root)
+	mounted := ui.CreateRootIn(root)
 	eng.OnStop(mounted.Unmount)
 	mounted.Render(Root(s))
 

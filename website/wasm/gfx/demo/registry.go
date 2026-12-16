@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -103,6 +104,6 @@ func Mount(spec Spec, win gfx.Window) {
 		return
 	}
 
-	root := gfx.CreateRoot(win.Body())
+	root := ui.CreateRoot(win.Body())
 	root.Render(spec.Node())
 }

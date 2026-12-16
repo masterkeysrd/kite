@@ -26,13 +26,13 @@ func TestFlushOutlineReachesUnderTheBoxEdgeOnly(t *testing.T) {
 		{"with a gap", 1, 2, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			box := element.View().Style(style.S().
+			box := element.Box().Style(style.S().
 				Width(style.Px(100)).Height(style.Px(40)).
 				Margin(20).
 				Border(style.BorderRounded(1, style.Hex("#000000"), 8)).
 				Outline(style.Outline{Width: 2, Offset: tc.offset, Color: style.Hex("#ff0000")}))
 			env := gfxtest.New(t, 200, 120)
-			env.Window.Body().AppendChild(element.View(box))
+			env.Window.Body().AppendChild(element.Box(box))
 			env.Flush()
 
 			boxRect := rectOf(t, box)

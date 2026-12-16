@@ -358,14 +358,14 @@ func TestMeasureContentHeight(t *testing.T) {
 	}
 
 	doc := eng.Document()
-	root := element.NewView(doc)
+	root := element.NewBox(doc)
 	root.SetStyle(style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Padding(10))
-	child1 := element.NewView(doc)
+	child1 := element.NewBox(doc)
 	child1.SetStyle(style.S().Height(style.Px(40)))
-	child2 := element.NewView(doc)
+	child2 := element.NewBox(doc)
 	child2.SetStyle(style.S().Height(style.Px(60)))
 	root.AppendChild(child1)
 	root.AppendChild(child2)
@@ -390,16 +390,16 @@ func TestMeasureContentSize(t *testing.T) {
 
 	doc := eng.Document()
 	// Mimics CreateRoot's Width(100%) wrapper around a MinWidth(220) FlexColumn menu.
-	wrapper := element.NewView(doc)
+	wrapper := element.NewBox(doc)
 	wrapper.SetStyle(style.S().Width(style.Pct(100)))
 
-	panel := element.NewView(doc)
+	panel := element.NewBox(doc)
 	panel.SetStyle(style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		MinWidth(style.Px(220)).
 		Padding(4))
-	row := element.NewView(doc)
+	row := element.NewBox(doc)
 	row.SetStyle(style.S().Width(style.Pct(100)).Height(style.Px(30)))
 	panel.AppendChild(row)
 	wrapper.AppendChild(panel)

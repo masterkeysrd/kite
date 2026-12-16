@@ -113,7 +113,7 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 	releaseCell := gfxel.TD("Release").SetRowSpan(2).Style(cellStyle)
 	buildCell := gfxel.TD("Build").Style(cellStyle)
 
-	root := gfxel.View(
+	root := gfxel.Box(
 		gfxel.Table(
 			gfxel.TBody(
 				gfxel.TR(

@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
@@ -20,7 +21,7 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	e1 := term.New(b1, term.WithOptions(term.Options{NumWorkers: 2}))
 	c1 := element.NewBox(e1.Document())
 	e1.Mount(c1)
-	mountedc1 := term.CreateRootIn(c1)
+	mountedc1 := ui.CreateRootIn(c1)
 	defer mountedc1.Unmount()
 	mountedc1.Render(probe(&first))
 	e1.Frame()
@@ -34,7 +35,7 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	defer e2.Stop()
 	c2 := element.NewBox(e2.Document())
 	e2.Mount(c2)
-	mountedc2 := term.CreateRootIn(c2)
+	mountedc2 := ui.CreateRootIn(c2)
 	defer mountedc2.Unmount()
 	mountedc2.Render(probe(&second))
 	e2.Frame()
@@ -80,7 +81,7 @@ func TestCreateRootIn_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
 	host := element.Box()
 	e.Mount(element.Box(host))
 
-	root := term.CreateRootIn(host)
+	root := ui.CreateRootIn(host)
 	var embedded scheduler.Scheduler
 	root.Render(probe(&embedded))
 	e.Frame()

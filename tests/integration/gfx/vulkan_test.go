@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 	"github.com/masterkeysrd/kite/kitex"
@@ -57,22 +57,22 @@ func TestVulkanGfxCard(t *testing.T) {
 			Width(style.Px(80)).
 			Background(fill).
 			Color(style.RGB(255, 255, 255))
-		return gfx.View(gfx.ViewProps{Style: card},
-			gfx.Button(gfx.ButtonProps{
+		return ui.Box(ui.BoxProps{Style: card},
+			ui.Button(ui.ButtonProps{
 				ID:    "button",
 				Style: button,
 				OnPress: func() {
 					setPressed(true)
 				},
 			}, kitex.Text("Press")),
-			gfx.TextInput(gfx.TextInputProps{
+			ui.TextInput(ui.TextInputProps{
 				Value: "Hello Vulkan",
 				Style: style.S().Width(style.Px(110)),
 			}),
-			gfx.Image(gfx.ImageProps{Source: badge}),
+			ui.Image(ui.ImageProps{Source: badge}),
 		)
 	})
-	gfx.CreateRoot(eng.Document().Body()).Render(app())
+	ui.CreateRoot(eng.Document().Body()).Render(app())
 	readFrame := func() *image.RGBA {
 		t.Helper()
 		eng.Flush()

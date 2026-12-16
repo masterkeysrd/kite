@@ -21,6 +21,14 @@ type Config struct {
 	Text TextFactory
 }
 
+// DocumentOf resolves a Kite document on its loop, or nil for other hosts.
+func DocumentOf(h kitex.Host) dom.Document {
+	if host, ok := h.(*domHost); ok && host.container != nil {
+		return host.Document()
+	}
+	return nil
+}
+
 // domHost binds the reconciler to a single container across adoption.
 type domHost struct {
 	container dom.Element

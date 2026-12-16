@@ -3,8 +3,8 @@
 // with the renderer interfaces that let an app give that UI its own look.
 //
 // The package is imperative. It builds and updates DOM elements and never
-// imports Kitex; the Kitex wrappers live in package gfx and only call what
-// is available here. Content widgets (buttons, inputs, views) stay in
+// imports Kitex; the Kitex wrappers live in gfx/ui and only call what
+// is available here. Content widgets (buttons, inputs, boxes) stay in
 // package element. Chrome updates run on the owning window's document loop.
 //
 // # Presentation and renderers

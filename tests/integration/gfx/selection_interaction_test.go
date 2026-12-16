@@ -40,7 +40,7 @@ func drag(env *gfxtest.Environment, x, y, x2, y2 float32) {
 
 func TestGfxDragSelection(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
-	env.Window.Body().AppendChild(element.View(element.Text("Hello World")))
+	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
 
 	drag(env, 5, 5, 40, 5)
@@ -59,7 +59,7 @@ func TestGfxDragSelection(t *testing.T) {
 
 func TestGfxDragSelectionReverse(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
-	env.Window.Body().AppendChild(element.View(element.Text("Hello World")))
+	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
 
 	drag(env, 40, 5, 5, 5)
@@ -75,7 +75,7 @@ func TestGfxDragSelectionReverse(t *testing.T) {
 
 func TestGfxClickClearsSelection(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
-	env.Window.Body().AppendChild(element.View(element.Text("Hello World")))
+	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
 
 	drag(env, 5, 5, 40, 5)
@@ -91,7 +91,7 @@ func TestGfxClickClearsSelection(t *testing.T) {
 func TestGfxInputCaretAtClick(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
 	field := element.TextInput("blue sky")
-	env.Window.Body().AppendChild(element.View(field))
+	env.Window.Body().AppendChild(element.Box(field))
 	env.Flush()
 
 	env.Click(30, 10)
@@ -103,7 +103,7 @@ func TestGfxInputCaretAtClick(t *testing.T) {
 func TestGfxInputDragSelection(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
 	field := element.TextInput("blue sky")
-	env.Window.Body().AppendChild(element.View(field))
+	env.Window.Body().AppendChild(element.Box(field))
 	env.Flush()
 
 	drag(env, 8, 10, 24, 10)
@@ -124,7 +124,7 @@ func TestGfxInputCopyDragSelection(t *testing.T) {
 	clip := new(textClipboard)
 	env := gfxtest.New(t, 400, 120, gfxtest.WithClipboard(clip))
 	field := element.TextInput("blue sky")
-	env.Window.Body().AppendChild(element.View(field))
+	env.Window.Body().AppendChild(element.Box(field))
 	env.Flush()
 
 	drag(env, 8, 10, 24, 10)
@@ -136,12 +136,12 @@ func TestGfxInputCopyDragSelection(t *testing.T) {
 
 func TestGfxScrolledSelectionFollowsScroll(t *testing.T) {
 	env := gfxtest.New(t, 200, 100)
-	list := element.View(
-		element.View(element.Text("first line")),
-		element.View(element.Text("second line")),
-		element.View(element.Text("third line")),
-		element.View(element.Text("fourth line")),
-		element.View(element.Text("fifth line")),
+	list := element.Box(
+		element.Box(element.Text("first line")),
+		element.Box(element.Text("second line")),
+		element.Box(element.Text("third line")),
+		element.Box(element.Text("fourth line")),
+		element.Box(element.Text("fifth line")),
 	).Style(style.S().Height(style.Px(60)).OverflowY(style.OverflowScroll))
 	env.Window.Body().AppendChild(list)
 	env.Flush()
@@ -169,9 +169,9 @@ func TestGfxScrolledSelectionFollowsScroll(t *testing.T) {
 
 func TestGfxSelectionRuleColors(t *testing.T) {
 	env := gfxtest.New(t, 400, 120)
-	inner := element.View(element.Text("Hello World"))
+	inner := element.Box(element.Text("Hello World"))
 	selRule := style.S().Background(style.RGB(12, 34, 56))
-	root := element.View(inner).Style(
+	root := element.Box(inner).Style(
 		style.S().Selection(&selRule),
 	)
 	env.Window.Body().AppendChild(root)

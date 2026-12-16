@@ -49,7 +49,7 @@ type TitleBar struct {
 	win  Window
 	opts TitleBarOptions
 
-	host     *element.ViewElement
+	host     *element.BoxElement
 	face     dom.Element
 	controls dom.Element
 	ctl      *controlsCtl
@@ -70,7 +70,7 @@ type TitleBar struct {
 func NewTitleBar(win Window, opts TitleBarOptions) *TitleBar {
 	t := &TitleBar{win: win, opts: opts}
 	t.regions = newRegions(t)
-	t.host = element.NewView(win.Document())
+	t.host = element.NewBox(win.Document())
 	t.host.SetClass(TitleBarClass)
 	t.host.SetStyle(style.S().
 		Display(style.DisplayFlex).

@@ -7,9 +7,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	kx "github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	el "github.com/masterkeysrd/kite/term/element"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // Unified Kite terminal showcase color palette.
@@ -245,29 +245,29 @@ func Showcase(props ShowcaseProps, body ...kx.Node) kx.Node {
 		}
 	}
 
-	return term.Box(term.BoxProps{ID: prefix + "-shell", Style: ShellStyle},
-		term.Box(term.BoxProps{ID: prefix + "-header", Style: HeaderStyle},
-			term.Box.Style(HeaderTopStyle,
-				term.Box.Style(ColumnStyle.Flex(1),
-					term.Span.Style(TitleStyle,
+	return ui.Box(ui.BoxProps{ID: prefix + "-shell", Style: ShellStyle},
+		ui.Box(ui.BoxProps{ID: prefix + "-header", Style: HeaderStyle},
+			ui.Box.Style(HeaderTopStyle,
+				ui.Box.Style(ColumnStyle.Flex(1),
+					ui.Span.Style(TitleStyle,
 						kx.Text(props.Title),
 					),
 					kx.If(props.Subtitle != "", func() kx.Node {
-						return term.Span.Style(SubtitleStyle,
+						return ui.Span.Style(SubtitleStyle,
 							kx.Text(props.Subtitle),
 						)
 					}),
 				),
 				kx.If(props.Badge != "", func() kx.Node {
-					return term.Span.Style(BadgeStyle,
+					return ui.Span.Style(BadgeStyle,
 						kx.Text(props.Badge),
 					)
 				}),
 			),
 			kx.If(len(props.Tabs) > 0, func() kx.Node {
-				return term.Box(term.BoxProps{ID: prefix + "-tabs", Style: TabBarStyle},
+				return ui.Box(ui.BoxProps{ID: prefix + "-tabs", Style: TabBarStyle},
 					kx.Map(props.Tabs, func(t TabSpec, i int) kx.Node {
-						return term.Button(term.ButtonProps{
+						return ui.Button(ui.ButtonProps{
 							Key:   t.ID,
 							ID:    "tab-" + t.ID,
 							Style: tabStyle(i == props.ActiveTab),
@@ -281,7 +281,7 @@ func Showcase(props ShowcaseProps, body ...kx.Node) kx.Node {
 				)
 			}),
 		),
-		term.Box(term.BoxProps{ID: prefix + "-body", Style: bodyStyle},
+		ui.Box(ui.BoxProps{ID: prefix + "-body", Style: bodyStyle},
 			kx.Fragment(body...),
 		),
 	)
@@ -289,13 +289,13 @@ func Showcase(props ShowcaseProps, body ...kx.Node) kx.Node {
 
 // SectionCard wraps a titled showcase section in the shared rounded card.
 func SectionCard(id, title, tag string, body ...kx.Node) kx.Node {
-	return term.Box(term.BoxProps{ID: id, Style: CardStyle},
-		term.Box.Style(CardHeadStyle,
-			term.Span.Style(CardTitleStyle,
+	return ui.Box(ui.BoxProps{ID: id, Style: CardStyle},
+		ui.Box.Style(CardHeadStyle,
+			ui.Span.Style(CardTitleStyle,
 				kx.Text(title),
 			),
 			kx.If(tag != "", func() kx.Node {
-				return term.Span.Style(CardTagStyle,
+				return ui.Span.Style(CardTagStyle,
 					kx.Text(tag),
 				)
 			}),
@@ -307,8 +307,8 @@ func SectionCard(id, title, tag string, body ...kx.Node) kx.Node {
 // UseTabKeys binds number keys 1..count to setActive, ignoring events while an
 // input or textarea holds focus or when DefaultPrevented is set.
 func UseTabKeys(count int, setActive func(int)) {
-	getDoc := term.UseDocument()
-	term.UseKeyboard(func(e event.KeyEvent) {
+	getDoc := ui.UseDocument()
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		if e.DefaultPrevented() || setActive == nil {
 			return
 		}

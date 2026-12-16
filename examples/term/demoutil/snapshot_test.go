@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestSnapshotWritesStandaloneSVG(t *testing.T) {
-	app := term.Box.Style(exitBarStyle.Key, kitex.Text("hello"))
+	app := ui.Box.Style(exitBarStyle.Key, kitex.Text("hello"))
 	path := filepath.Join(t.TempDir(), "frame.svg")
 
 	if err := Snapshot(path, app, 20, 3); err != nil {
@@ -31,7 +31,7 @@ func TestSnapshotWritesStandaloneSVG(t *testing.T) {
 
 func TestSnapshotReportsWriteError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "frame.svg")
-	if err := Snapshot(path, term.Box(term.BoxProps{}), 10, 2); err == nil {
+	if err := Snapshot(path, ui.Box(ui.BoxProps{}), 10, 2); err == nil {
 		t.Error("Snapshot into a missing directory did not fail")
 	}
 }

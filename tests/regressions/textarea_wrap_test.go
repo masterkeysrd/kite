@@ -6,10 +6,10 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestTextAreaControlledWrap(t *testing.T) {
@@ -36,7 +36,7 @@ func TestTextAreaControlledWrap(t *testing.T) {
 				onSelection := func(e *event.SelectionChangeEvent) {
 					selectRange([2]int{e.Start, e.End})
 				}
-				area := term.TextArea(term.TextAreaProps{
+				area := ui.TextArea(ui.TextAreaProps{
 					ID:                "editor",
 					Style:             field,
 					Value:             value,
@@ -46,8 +46,8 @@ func TestTextAreaControlledWrap(t *testing.T) {
 				if tc.inset == 0 {
 					return area
 				}
-				return term.Box.Style(row,
-					term.Box.Style(prompt, kitex.Text(">")),
+				return ui.Box.Style(row,
+					ui.Box.Style(prompt, kitex.Text(">")),
 					area,
 				)
 			})

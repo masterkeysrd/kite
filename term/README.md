@@ -8,7 +8,8 @@ Input events travel through the DOM in capture, target and bubble phases. Each f
 
 | Package | What lives there |
 | --- | --- |
-| `term` | The engine (`term.New`), Kitex tags such as `Box` and `Button`, hooks, `CreateRoot`, and host services such as the cursor, clipboard and `ExecProcess`. |
+| `term` | The engine (`term.New`) and terminal services such as the cursor and clipboard. |
+| [`term/ui`](ui/) | Kitex tags, typed props, hooks, `CreateRoot` and `CreateRootIn`. |
 | [`term/element`](element/) | Imperative widgets built on `core/dom`: `Box`, `Input`, `Table` and the rest. |
 | [`term/style`](style/) | The sparse `Style` value, colors, cell units and media queries. |
 | [`term/backend`](backend/) | The backend interface, with [`uv`](backend/uv/) for real terminals and SSH sessions, [`wasm`](backend/wasm/) for a browser canvas, and `mock` for tests. |
@@ -16,23 +17,23 @@ Input events travel through the DOM in capture, target and bubble phases. Each f
 
 ## Running an app
 
-Mount a Kitex component with `term.CreateRoot`, or a plain element tree with `Engine.Mount`:
+Mount a Kitex component with `ui.CreateRoot`, or a plain element tree with `Engine.Mount`:
 
 ```go
-func run(ctx context.Context, ui kitex.Node) error {
+func run(ctx context.Context, node kitex.Node) error {
 	b, err := uv.New()
 	if err != nil {
 		return err
 	}
 
 	app := term.New(b, term.WithMouseMode(term.MouseModeTrack))
-	term.CreateRoot(app).Render(ui)
+	ui.CreateRoot(app).Render(node)
 
 	return app.Run(ctx)
 }
 ```
 
-`CreateRootIn` manages an existing element instead of the whole document. `term.TerminalFrom(doc)` returns the host services of a document, such as `Clipboard()`.
+`ui.CreateRootIn` manages an existing element instead of the whole document. `term.TerminalFrom(doc)` returns the host services of a document, such as `Clipboard()`.
 
 ## Examples
 

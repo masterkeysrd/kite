@@ -1,4 +1,4 @@
-package term_test
+package ui_test
 
 import (
 	"reflect"
@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestUseKeyOutsideRender(t *testing.T) {
@@ -18,7 +19,7 @@ func TestUseKeyOutsideRender(t *testing.T) {
 			t.Errorf("unexpected panic: %v", got)
 		}
 	}()
-	term.UseKey("", nil)
+	ui.UseKey("", nil)
 }
 
 type mockViewportView struct {
@@ -40,12 +41,12 @@ func TestUseViewportSize(t *testing.T) {
 
 	var size geom.Size
 	comp := kitex.FC("ViewportComp", func(_ kitex.NoProps) kitex.Node {
-		size = term.UseViewportSize()
-		return term.Box(term.BoxProps{})
+		size = ui.UseViewportSize()
+		return ui.Box(ui.BoxProps{})
 	})
 
 	// 1. Initial render
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -117,12 +118,12 @@ func TestUseTerminal(t *testing.T) {
 
 	var host term.Terminal
 	comp := kitex.FC("TerminalComp", func(_ kitex.NoProps) kitex.Node {
-		getTerm := term.UseTerminal()
+		getTerm := ui.UseTerminal()
 		host = getTerm()
-		return term.Box(term.BoxProps{})
+		return ui.Box(ui.BoxProps{})
 	})
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -196,20 +197,20 @@ func TestUseTitleAndUseBell(t *testing.T) {
 	var setProgress2 func(term.ProgressBarState, int)
 
 	comp := kitex.FC("TitleBellComp", func(_ kitex.NoProps) kitex.Node {
-		_, setTitleSetter := term.UseTitle("Initial Title")
+		_, setTitleSetter := ui.UseTitle("Initial Title")
 		setTitle = setTitleSetter
 
-		ringBell = term.UseBell()
-		ringBell2 = term.UseBell()
+		ringBell = ui.UseBell()
+		ringBell2 = ui.UseBell()
 
-		setProgress = term.UseProgressBar()
-		setProgress2 = term.UseProgressBar()
+		setProgress = ui.UseProgressBar()
+		setProgress2 = ui.UseProgressBar()
 
-		return term.Box(term.BoxProps{})
+		return ui.Box(ui.BoxProps{})
 	})
 
 	// 1. Initial render
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -267,12 +268,12 @@ func TestUseWindowFocus(t *testing.T) {
 
 	var isFocused bool
 	comp := kitex.FC("WindowFocusComp", func(_ kitex.NoProps) kitex.Node {
-		isFocused = term.UseWindowFocus()
-		return term.Box(term.BoxProps{})
+		isFocused = ui.UseWindowFocus()
+		return ui.Box(ui.BoxProps{})
 	})
 
 	// 1. Initial render
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -313,16 +314,16 @@ func TestUseProgramResume(t *testing.T) {
 	doc.SetHost(mockTerm)
 
 	container := doc.Body()
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	var setResume1 func(*term.ProgramResume)
 	var setResume2 func(*term.ProgramResume)
 
 	comp := kitex.FC("ResumeComp", func(_ kitex.NoProps) kitex.Node {
-		setResume1 = term.UseProgramResume()
-		setResume2 = term.UseProgramResume()
-		return term.Box(term.BoxProps{})
+		setResume1 = ui.UseProgramResume()
+		setResume2 = ui.UseProgramResume()
+		return ui.Box(ui.BoxProps{})
 	})
 
 	root.Render(comp())

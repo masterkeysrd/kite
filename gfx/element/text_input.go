@@ -27,7 +27,7 @@ type TextInputElement struct {
 	elementBase[TextInputElement]
 	inputEditing
 	editor             text.Controller
-	content            *ViewElement
+	content            *BoxElement
 	valueNode          dom.TextNode
 	name, placeholder  string
 	password, disabled bool
@@ -93,7 +93,7 @@ func NewTextInput(doc dom.Document, initialValue string) *TextInputElement {
 	defaults := textInputStyles.base.Focus(&focus)
 	el.initBase(doc.CreateElement("text-input", el), el, new(defaults), &textInputStyles.intrinsic)
 	el.SetTabIndex(0)
-	content := &ViewElement{}
+	content := &BoxElement{}
 	el.content = content
 	content.initBase(doc.CreateElement("ua-input-div", content), content, &textInputStyles.content)
 	el.valueNode = NewTextNode(doc, initialValue)

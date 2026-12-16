@@ -7,11 +7,11 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
@@ -19,14 +19,14 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 		var order []string
 		submitted := false
 
-		h := termtest.Render(t, term.Box(term.BoxProps{
+		h := termtest.Render(t, ui.Box(ui.BoxProps{
 			OnKeyDown: func(ev *event.KeyEvent) {
 				order = append(order, "parent-bubble")
 				if ev.Code == key.KeyEnter && ev.DefaultPrevented() {
 					submitted = true
 				}
 			},
-		}, term.TextArea(term.TextAreaProps{
+		}, ui.TextArea(ui.TextAreaProps{
 			ID:    "composer",
 			Value: "hello",
 			OnKeyDownCapture: func(ev *event.KeyEvent) {
@@ -63,7 +63,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 	t.Run("StopPropagation suppresses TextArea default and bubble listeners", func(t *testing.T) {
 		bubbleCalled := false
 
-		h := termtest.Render(t, term.TextArea(term.TextAreaProps{
+		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
 			ID:    "composer",
 			Value: "hello",
 			OnKeyDownCapture: func(ev *event.KeyEvent) {
@@ -93,7 +93,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 		var captured string
 		var order []string
 
-		h := termtest.Render(t, term.TextArea(term.TextAreaProps{
+		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
 			ID:    "txa",
 			Value: "prefix:",
 			OnPasteCapture: func(ev *event.ClipboardEvent) {
@@ -124,7 +124,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 	t.Run("Input OnPasteCapture PreventDefault blocks text insertion", func(t *testing.T) {
 		var captured string
 
-		h := termtest.Render(t, term.Input(term.InputProps{
+		h := termtest.Render(t, ui.Input(ui.InputProps{
 			ID:    "inp",
 			Value: "init",
 			OnPasteCapture: func(ev *event.ClipboardEvent) {
@@ -148,7 +148,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 	t.Run("TextArea OnPasteCapture without PreventDefault allows insertion", func(t *testing.T) {
 		var seen bool
 
-		h := termtest.Render(t, term.TextArea(term.TextAreaProps{
+		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
 			ID:    "txa",
 			Value: "",
 			OnPasteCapture: func(ev *event.ClipboardEvent) {
@@ -188,7 +188,7 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 		log = append(log, "bubble-1")
 	}
 
-	h := termtest.Render(t, term.TextArea(term.TextAreaProps{
+	h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
 		ID:               "txa",
 		Value:            "a",
 		OnKeyDownCapture: capture1,
@@ -203,7 +203,7 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 
 	// 2. Updating OnKeyDownCapture replaces capture-1 with capture-2 while keeping bubble-1.
 	log = nil
-	h.Rerender(term.TextArea(term.TextAreaProps{
+	h.Rerender(ui.TextArea(ui.TextAreaProps{
 		ID:               "txa",
 		Value:            "a",
 		OnKeyDownCapture: capture2,
@@ -217,7 +217,7 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 	// 3. Clearing OnKeyDownCapture (nil) detaches capture without removing bubble-1,
 	// and TextArea now inserts newline on Enter.
 	log = nil
-	h.Rerender(term.TextArea(term.TextAreaProps{
+	h.Rerender(ui.TextArea(ui.TextAreaProps{
 		ID:        "txa",
 		Value:     "a",
 		OnKeyDown: bubble1,
@@ -233,7 +233,7 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 
 	// 4. Clearing OnKeyDown (nil) detaches bubble-1 as well.
 	log = nil
-	h.Rerender(term.TextArea(term.TextAreaProps{
+	h.Rerender(ui.TextArea(ui.TextAreaProps{
 		ID:    "txa",
 		Value: "a\n",
 	}))
@@ -250,7 +250,7 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 			ranges = append(ranges, [2]int{ev.Start, ev.End})
 		}
 
-		h := termtest.Render(t, term.TextArea(term.TextAreaProps{
+		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
 			ID:                "txa",
 			Value:             "hi",
 			OnSelectionChange: onSel,
@@ -261,7 +261,7 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 		}
 
 		// Re-render with identical props should not spuriously emit.
-		h.Rerender(term.TextArea(term.TextAreaProps{
+		h.Rerender(ui.TextArea(ui.TextAreaProps{
 			ID:                "txa",
 			Value:             "hi",
 			OnSelectionChange: onSel,
@@ -295,7 +295,7 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 	t.Run("Input OnSelectionChange", func(t *testing.T) {
 		var ranges [][2]int
 
-		h := termtest.Render(t, term.Input(term.InputProps{
+		h := termtest.Render(t, ui.Input(ui.InputProps{
 			ID:    "inp",
 			Value: "",
 			OnSelectionChange: func(ev *event.SelectionChangeEvent) {
@@ -334,10 +334,10 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 		focusOut   int
 	)
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
-	root.Render(term.Box(term.BoxProps{
+	root.Render(ui.Box(ui.BoxProps{
 		OnPaste:    func(e *event.ClipboardEvent) { pastedText = e.Text() },
 		OnCopy:     func(e *event.ClipboardEvent) { copiedText = e.Text() },
 		OnCut:      func(e *event.ClipboardEvent) { cutText = e.Text() },
@@ -370,7 +370,7 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 	}
 
 	// Clearing listeners unsubscribes cleanly.
-	root.Render(term.Box(term.BoxProps{}))
+	root.Render(ui.Box(ui.BoxProps{}))
 	box.DispatchToTarget(event.NewFocusEvent(event.EventFocusIn, nil))
 	if focusIn != 1 {
 		t.Errorf("expected OnFocusIn to be unsubscribed after clearing, got %d", focusIn)
@@ -388,11 +388,11 @@ func TestTagStyle(t *testing.T) {
 			tagName string
 			hasKids bool
 		}{
-			{"Box.Style", term.Box.Style(s, kitex.Text("hello")), "box", true},
-			{"Span.Style", term.Span.Style(s, kitex.Text("world")), "span", true},
-			{"Button.Style", term.Button.Style(s, kitex.Text("ok")), "button", true},
-			{"TD.Style", term.TD.Style(s, kitex.Text("cell")), "td", true},
-			{"Form.Style", term.Form.Style(s, kitex.Text("field")), "form", true},
+			{"Box.Style", ui.Box.Style(s, kitex.Text("hello")), "box", true},
+			{"Span.Style", ui.Span.Style(s, kitex.Text("world")), "span", true},
+			{"Button.Style", ui.Button.Style(s, kitex.Text("ok")), "button", true},
+			{"TD.Style", ui.TD.Style(s, kitex.Text("cell")), "td", true},
+			{"Form.Style", ui.Form.Style(s, kitex.Text("field")), "form", true},
 		}
 
 		for _, tc := range cases {
@@ -424,8 +424,8 @@ func TestTagStyle(t *testing.T) {
 			node    kitex.Node
 			tagName string
 		}{
-			{"Input.Style", term.Input.Style(s), "input"},
-			{"Br.Style", term.Br.Style(s), "br"},
+			{"Input.Style", ui.Input.Style(s), "input"},
+			{"Br.Style", ui.Br.Style(s), "br"},
 		}
 
 		for _, tc := range cases {

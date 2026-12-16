@@ -7,9 +7,9 @@ import (
 	"image"
 	"testing"
 
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/kitex"
@@ -45,17 +45,17 @@ func TestMetalFlushOutlineHasNoSeamAtRoundedCorners(t *testing.T) {
 	teal := style.RGB(17, 111, 115)
 	const radius = 8
 	app := kitex.FC("OutlineCard", func(kitex.NoProps) kitex.Node {
-		return gfx.View(gfx.ViewProps{Style: style.S().
+		return ui.Box(ui.BoxProps{Style: style.S().
 			Width(style.Pct(100)).Height(style.Pct(100)).
 			Padding(10).Background(style.White)},
-			gfx.View(gfx.ViewProps{ID: "box", Style: style.S().
+			ui.Box(ui.BoxProps{ID: "box", Style: style.S().
 				Width(style.Px(60)).Height(style.Px(40)).
 				Background(style.White).
 				Border(style.BorderRounded(1, teal, radius)).
 				Outline(style.Outline{Width: 1, Color: teal})}),
 		)
 	})
-	gfx.CreateRoot(eng.Document().Body()).Render(app())
+	ui.CreateRoot(eng.Document().Body()).Render(app())
 	eng.Flush()
 	if err := eng.Err(); err != nil {
 		t.Fatal(err)

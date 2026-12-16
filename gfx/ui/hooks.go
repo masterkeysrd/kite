@@ -1,4 +1,4 @@
-package gfx
+package ui
 
 import (
 	"context"
@@ -11,8 +11,9 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	domhost "github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -22,25 +23,18 @@ import (
 func UseDocument() func() dom.Document {
 	get := kitex.UseHostResolver()
 	return func() dom.Document {
-		if h, ok := get().(interface{ Document() dom.Document }); ok {
-			return h.Document()
-		}
-		return nil
+		return domhost.DocumentOf(get())
 	}
 }
 
-type schemeHost interface {
-	ColorScheme() event.ColorScheme
-}
-
-func currentScheme(doc dom.Document) ColorScheme {
+func currentScheme(doc dom.Document) gfx.ColorScheme {
 	if doc == nil {
-		return ColorSchemeUnknown
+		return gfx.ColorSchemeUnknown
 	}
-	if h, ok := dom.HostAs[schemeHost](doc); ok {
+	if h := gfx.ViewOf(doc); h != nil {
 		return h.ColorScheme()
 	}
-	return ColorSchemeUnknown
+	return gfx.ColorSchemeUnknown
 }
 
 // UseColorScheme returns the host's effective color scheme and re-renders the
@@ -50,7 +44,7 @@ func currentScheme(doc dom.Document) ColorScheme {
 // When only styling changes between schemes, prefer declarative
 // [style.Style.Media] rules with [style.Q]().Dark() / Light() so elements
 // adapt without re-rendering components.
-func UseColorScheme() ColorScheme {
+func UseColorScheme() gfx.ColorScheme {
 	getDoc := UseDocument()
 	scheme, setScheme := kitex.UseState(currentScheme(getDoc()))
 	kitex.UseEffectCleanup(func() func() {
@@ -71,14 +65,14 @@ func UseColorScheme() ColorScheme {
 	return scheme()
 }
 
-func currentViewport(doc dom.Document) Size {
+func currentViewport(doc dom.Document) gfx.Size {
 	if doc == nil {
-		return Size{}
+		return gfx.Size{}
 	}
 	if view := doc.DefaultView(); view != nil {
 		return view.ViewportSize()
 	}
-	return Size{}
+	return gfx.Size{}
 }
 
 // UseViewport returns the current viewport dimensions in logical pixels and
@@ -87,7 +81,7 @@ func currentViewport(doc dom.Document) Size {
 // When only styling changes across breakpoints, prefer declarative
 // [style.Style.Media] rules so layout and paint adapt without re-rendering
 // components.
-func UseViewport() Size {
+func UseViewport() gfx.Size {
 	getDoc := UseDocument()
 	size, setSize := kitex.UseState(currentViewport(getDoc()))
 	kitex.UseEffectCleanup(func() func() {
@@ -96,11 +90,11 @@ func UseViewport() Size {
 			return nil
 		}
 		sub := doc.AddEventListener(event.EventResize, func(ev event.Event) {
-			var next Size
+			var next gfx.Size
 			if view := doc.DefaultView(); view != nil {
 				next = view.ViewportSize()
 			} else if resize, ok := ev.(*event.ResizeEvent); ok {
-				next = Size{Width: resize.Width, Height: resize.Height}
+				next = gfx.Size{Width: resize.Width, Height: resize.Height}
 			} else {
 				return
 			}
@@ -116,24 +110,20 @@ func UseViewport() Size {
 	return size()
 }
 
-type themeStateHost interface {
-	Theme() theme.Theme
-}
-
-func currentTheme(doc dom.Document) Theme {
+func currentTheme(doc dom.Document) gfx.Theme {
 	if doc == nil {
-		return Theme{}
+		return gfx.Theme{}
 	}
-	if h, ok := dom.HostAs[themeStateHost](doc); ok {
+	if h := gfx.ViewOf(doc); h != nil {
 		return h.Theme()
 	}
-	return Theme{SystemScheme: currentScheme(doc)}.Normalized()
+	return gfx.Theme{SystemScheme: currentScheme(doc)}.Normalized()
 }
 
 // UseTheme returns the host's current resolved [Theme] (system scheme, app
 // preference, effective scheme, OS accent color, reduced-motion, and
 // high-contrast flags) and re-renders whenever any theme property changes.
-func UseTheme() Theme {
+func UseTheme() gfx.Theme {
 	getDoc := UseDocument()
 	cur, setCur := kitex.UseState(currentTheme(getDoc()))
 	kitex.UseEffectCleanup(func() func() {
@@ -154,15 +144,11 @@ func UseTheme() Theme {
 	return cur()
 }
 
-type clipboardHost interface {
-	Clipboard() Clipboard
-}
-
-func currentClipboard(doc dom.Document) Clipboard {
+func currentClipboard(doc dom.Document) gfx.Clipboard {
 	if doc == nil {
 		return nil
 	}
-	if h, ok := dom.HostAs[clipboardHost](doc); ok {
+	if h := gfx.ViewOf(doc); h != nil {
 		return h.Clipboard()
 	}
 	return nil
@@ -170,7 +156,7 @@ func currentClipboard(doc dom.Document) Clipboard {
 
 // UseClipboard returns the [Clipboard] provider installed on the host engine,
 // or nil when none is configured.
-func UseClipboard() Clipboard {
+func UseClipboard() gfx.Clipboard {
 	getDoc := UseDocument()
 	cur, setCur := kitex.UseState(currentClipboard(getDoc()))
 	kitex.UseEffectCleanup(func() func() {
@@ -183,17 +169,13 @@ func UseClipboard() Clipboard {
 	return cur()
 }
 
-type traitsHost interface {
-	Traits() backend.Traits
-}
-
 func currentTraits(doc dom.Document) backend.Traits {
 	if doc != nil {
-		if h, ok := dom.HostAs[traitsHost](doc); ok {
+		if h := gfx.ViewOf(doc); h != nil {
 			return h.Traits()
 		}
 	}
-	return defaultTraits()
+	return backend.Traits{ShortcutOS: "unknown"}
 }
 
 // UseTraits returns the host engine's [backend.Traits] conventions (shortcut
@@ -204,11 +186,11 @@ func UseTraits() backend.Traits {
 }
 
 // UseApp binds app actions to the current document's loop.
-func UseApp() AppBridge {
-	if s := surfaceOf(UseDocument()()); s != nil {
-		return s.bridge()
+func UseApp() gfx.AppBridge {
+	if s := gfx.ViewOf(UseDocument()()); s != nil {
+		return s.App()
 	}
-	return AppBridge{}
+	return gfx.AppBridge{}
 }
 
 // WindowControls operates on the component's own window.
@@ -218,7 +200,7 @@ type WindowControls interface {
 	// SetTitle requests a new title.
 	SetTitle(string)
 	// SetTitleBar updates the title bar configuration.
-	SetTitleBar(TitleBarConfig)
+	SetTitleBar(gfx.TitleBarConfig)
 	// RequestClose starts a cancellable close request.
 	RequestClose()
 	// Focus requests keyboard focus.
@@ -226,54 +208,54 @@ type WindowControls interface {
 	// Focused reports the last known focus state.
 	Focused() bool
 	// State returns the latest cached window state.
-	State() WindowState
+	State() gfx.WindowState
 	// StartDrag begins moving the window.
 	StartDrag()
 	// StartResize begins resizing from an edge.
-	StartResize(ResizeEdge)
+	StartResize(gfx.ResizeEdge)
 	// ToggleMaximize switches between normal and maximized states.
 	ToggleMaximize()
 	// ShowWindowMenu requests the system menu at the given point.
 	ShowWindowMenu(x, y float32)
 }
 
-var _ WindowControls = (*WindowHandle)(nil)
+var _ WindowControls = (*gfx.WindowHandle)(nil)
 
 // UseWindow returns local controls or nil outside a window.
 func UseWindow() WindowControls {
-	if w := WindowOf(UseDocument()()); w != nil {
+	if w := gfx.WindowOf(UseDocument()()); w != nil {
 		return w
 	}
 	return nil
 }
 
 // UsePanel returns the handle of the panel the component is rendered into, or
-// nil when it is rendered inside a window. It is [PanelOf] applied to the
+// nil when it is rendered inside a window. It is [gfx.PanelOf] applied to the
 // component's document.
-func UsePanel() *PanelHandle {
-	return PanelOf(UseDocument()())
+func UsePanel() *gfx.PanelHandle {
+	return gfx.PanelOf(UseDocument()())
 }
 
-// UseWindowState returns what sel selects from the [WindowState] of the
+// UseWindowState returns what sel selects from the [gfx.WindowState] of the
 // window or panel the component is rendered into, and re-renders the
 // component only when that value changes. The selected type must be
 // comparable, for example:
 //
-//	maximized := gfx.UseWindowState(func(s gfx.WindowState) bool {
+//	maximized := ui.UseWindowState(func(s gfx.WindowState) bool {
 //		return s.Display == gfx.DisplayStateMaximized
 //	})
 //
-// It is [WindowHandle.State] plus [WindowHandle.OnStateChange] behind a
+// It uses [gfx.View.State] and [gfx.View.OnStateChange] behind a
 // selector. Outside a window or panel it selects from the zero state.
-func UseWindowState[T comparable](sel func(WindowState) T) T {
+func UseWindowState[T comparable](sel func(gfx.WindowState) T) T {
 	getDoc := UseDocument()
 	cur, setCur := kitex.UseState(selectState(getDoc(), sel))
 	kitex.UseEffectCleanup(func() func() {
-		s := surfaceOf(getDoc())
+		s := gfx.ViewOf(getDoc())
 		if s == nil {
 			return nil
 		}
-		cancel := s.OnStateChange(func(next WindowState, _ Changed) {
+		cancel := s.OnStateChange(func(next gfx.WindowState, _ gfx.Changed) {
 			if v := sel(next); v != cur() {
 				setCur(v)
 			}
@@ -286,11 +268,11 @@ func UseWindowState[T comparable](sel func(WindowState) T) T {
 	return cur()
 }
 
-func selectState[T comparable](doc dom.Document, sel func(WindowState) T) T {
-	if s := surfaceOf(doc); s != nil {
+func selectState[T comparable](doc dom.Document, sel func(gfx.WindowState) T) T {
+	if s := gfx.ViewOf(doc); s != nil {
 		return sel(s.State())
 	}
-	return sel(WindowState{})
+	return sel(gfx.WindowState{})
 }
 
 type menuHookState struct {
@@ -372,19 +354,11 @@ func equalMenuCallbacksPresence(a, b menu.Menu) bool {
 	return true
 }
 
-type appMenuHost interface {
-	SetAppMenu(menu.Menu)
-}
-
-type trayHost interface {
-	Tray() tray.Tray
-}
-
 func resolveTray(doc dom.Document) tray.Tray {
 	if doc == nil {
 		return nil
 	}
-	if h, ok := dom.HostAs[trayHost](doc); ok {
+	if h := gfx.ViewOf(doc); h != nil {
 		return h.Tray()
 	}
 	return nil
@@ -402,13 +376,15 @@ func UseAppMenu(m menu.Menu) {
 		if doc == nil {
 			return
 		}
-		h, ok := dom.HostAs[appMenuHost](doc)
-		if !ok {
+		h := gfx.ViewOf(doc)
+		if h == nil {
 			return
 		}
 		st := stateRef.Current
 		st.updateCallbacks(snapshot)
-		if !st.bound || st.lastHost != any(h) || !st.lastMenu.EqualStructure(snapshot) || !equalMenuCallbacksPresence(st.lastMenu, snapshot) {
+		if !st.bound || st.lastHost != any(h) ||
+			!st.lastMenu.EqualStructure(snapshot) ||
+			!equalMenuCallbacksPresence(st.lastMenu, snapshot) {
 			st.bound = true
 			st.lastHost = any(h)
 			st.lastMenu = snapshot
@@ -420,8 +396,8 @@ func UseAppMenu(m menu.Menu) {
 		if doc == nil {
 			return nil
 		}
-		h, ok := dom.HostAs[appMenuHost](doc)
-		if !ok {
+		h := gfx.ViewOf(doc)
+		if h == nil {
 			return nil
 		}
 		st := stateRef.Current
@@ -445,7 +421,7 @@ func UseTray() tray.Tray {
 		if doc == nil {
 			return nil
 		}
-		sub := doc.AddEventListener(host.EventTrayChange, func(event.Event) {
+		sub := doc.AddEventListener(gfx.EventTrayChange, func(event.Event) {
 			setBound(resolveTray(doc))
 		})
 		if cur := resolveTray(doc); cur != bound() {
@@ -506,7 +482,9 @@ func UseTrayMenu(m menu.Menu) {
 			return
 		}
 		st.updateCallbacks(snapshot)
-		if !st.bound || st.lastHost != any(tr) || !st.lastMenu.EqualStructure(snapshot) || !equalMenuCallbacksPresence(st.lastMenu, snapshot) {
+		if !st.bound || st.lastHost != any(tr) ||
+			!st.lastMenu.EqualStructure(snapshot) ||
+			!equalMenuCallbacksPresence(st.lastMenu, snapshot) {
 			st.bound = true
 			st.lastHost = any(tr)
 			st.lastMenu = snapshot

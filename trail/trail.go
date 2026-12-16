@@ -18,6 +18,7 @@ import (
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 type options struct {
@@ -587,7 +588,7 @@ func (inst *Instance) insertAboveKitex(node kitex.Node, source string) {
 		doc := dom.NewDocument()
 		container := element.NewBox(doc)
 		wrapped := appContext.Provider(inst, node)
-		root := term.CreateRootIn(container)
+		root := ui.CreateRootIn(container)
 		defer root.Unmount()
 		root.Render(wrapped)
 		inst.insertAboveDOM(container, source)
@@ -602,12 +603,12 @@ func (inst *Instance) insertAboveKitex(node kitex.Node, source string) {
 }
 
 func (inst *Instance) insertAboveText(text, source string) {
-	node := term.Box(term.BoxProps{}, kitex.Text(text))
+	node := ui.Box(ui.BoxProps{}, kitex.Text(text))
 	renderNode := func() {
 		doc := dom.NewDocument()
 		container := element.NewBox(doc)
 		wrapped := appContext.Provider(inst, node)
-		root := term.CreateRootIn(container)
+		root := ui.CreateRootIn(container)
 		defer root.Unmount()
 		root.Render(wrapped)
 		inst.eng.InsertAbove(container)
@@ -649,7 +650,7 @@ func newInstance(eng *term.Engine, container dom.Element) *Instance {
 	inst := &Instance{
 		eng:       eng,
 		container: container,
-		root:      term.CreateRootIn(container),
+		root:      ui.CreateRootIn(container),
 		doneCh:    make(chan struct{}),
 	}
 

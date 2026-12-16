@@ -1,9 +1,10 @@
-package term
+package ui
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -23,9 +24,9 @@ func WithContainerStyle(s style.Style) RootOption {
 }
 
 // CreateRoot mounts a full-viewport container and unmounts its tree when eng stops.
-func CreateRoot(eng *Engine, opts ...RootOption) *kitex.Root {
+func CreateRoot(eng *term.Engine, opts ...RootOption) *kitex.Root {
 	if eng == nil {
-		panic("term.CreateRoot: nil engine")
+		panic("ui.CreateRoot: nil engine")
 	}
 
 	cfg := rootConfig{containerStyle: style.S().Width(style.Pct(100)).Height(style.Pct(100))}

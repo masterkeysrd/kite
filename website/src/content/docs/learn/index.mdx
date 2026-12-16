@@ -75,7 +75,7 @@ var StarButton = kitex.FC("StarButton", func(_ kitex.NoProps) kitex.Node {
 		btnStyle = starredButtonStyle
 	}
 
-	return term.Button(term.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Style:   btnStyle,
 		OnPress: func() { setStarred(!starred()) },
 	}, kitex.Textf("★ %d", count))
@@ -99,7 +99,7 @@ var StarButton = kitex.FC("StarButton", func(props packageCardStarProps) kitex.N
 		buttonStyle = packageCardStarredButton
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:              props.ID,
 		AccessibleLabel: label,
 		Style:           buttonStyle,
@@ -159,7 +159,7 @@ Use standard Go `if` statements for conditional rendering and `kitex.Map` (with 
 
 ```go
 rows := kitex.Map(tasks, func(item Task) kitex.Node {
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		Key:   item.ID,
 		Style: rowStyle,
 	}, kitex.Text(item.Title))
@@ -170,7 +170,7 @@ rows := kitex.Map(tasks, func(item Task) kitex.Node {
 
 ```go
 rows := kitex.Map(tasks, func(item Task) kitex.Node {
-	return gfx.View(gfx.ViewProps{
+	return ui.Box(ui.BoxProps{
 		Key:   item.ID,
 		Style: rowStyle,
 	}, kitex.Text(item.Title))

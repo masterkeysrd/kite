@@ -12,7 +12,7 @@ import (
 var iconFiles embed.FS
 
 // Icons are decoded once so their pointer identity is stable across renders;
-// declarative hooks like gfx.UseTrayIcon only push OS updates on a real change.
+// declarative hooks like ui.UseTrayIcon only push OS updates on a real change.
 var (
 	trayIcons = map[trayBadgeState]tray.Icon{
 		badgeIdle:   {Image: loadIcon("tray-idle"), Template: true},

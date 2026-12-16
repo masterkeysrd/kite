@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/masterkeysrd/kite/core/tray"
-	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -21,8 +21,8 @@ type OverviewProps struct {
 // Overview is the "All" tab: one compact card per capability that links to
 // the tab with its full controls.
 var Overview = kitex.FC("Overview", func(p OverviewProps) kitex.Node {
-	backdrop := gfx.UseWindowState(selectBackdrop)
-	winOpacity := gfx.UseWindowState(selectOpacity)
+	backdrop := ui.UseWindowState(selectBackdrop)
+	winOpacity := ui.UseWindowState(selectOpacity)
 
 	titleBar := "native"
 	if p.Snap.CustomTitleBar {

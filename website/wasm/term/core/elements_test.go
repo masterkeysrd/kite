@@ -7,8 +7,8 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/core"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
@@ -105,7 +105,7 @@ func mountVariant(t *testing.T, spec demo.Spec, reactive func() kitex.Node, impe
 	t.Helper()
 	env := termtest.New(t, spec.Cols, spec.Rows)
 	if reactive != nil {
-		root := term.CreateRoot(env.Engine)
+		root := ui.CreateRoot(env.Engine)
 		root.Render(reactive())
 	} else {
 		env.Mount(imperative())

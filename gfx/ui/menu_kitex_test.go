@@ -1,17 +1,13 @@
-package gfx_test
+package ui_test
 
 import (
-	"context"
 	"fmt"
 	"image"
 	"runtime"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -22,13 +18,13 @@ import (
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
 func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
 	env := gfxtest.New(t, 500, 400)
-	env.Render(gfx.View(gfx.ViewProps{ID: "root", Style: style.S().Width(style.Px(500)).Height(style.Px(400))}))
+	env.Render(ui.Box(ui.BoxProps{ID: "root", Style: style.S().Width(style.Px(500)).Height(style.Px(400))}))
 
 	var copyHits, disabledHits, subHits int
 	ic := image.NewRGBA(image.Rect(0, 0, 12, 12))
@@ -146,9 +142,9 @@ func TestDeclarativeMenuBarComponent(t *testing.T) {
 	)
 
 	App := kitex.FC("MenuBarApp", func(kitex.NoProps) kitex.Node {
-		return gfx.View(
-			gfx.ViewProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
-			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "main-bar", Menu: m}),
+		return ui.Box(
+			ui.BoxProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
+			ui.MenuBar.Props(ui.MenuBarProps{ID: "main-bar", Menu: m}),
 		)
 	})
 	env.Render(App())
@@ -203,9 +199,9 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 	)
 
 	App := kitex.FC("MenuBarSubApp", func(kitex.NoProps) kitex.Node {
-		return gfx.View(
-			gfx.ViewProps{Style: style.S().Width(style.Px(500)).Height(style.Px(360))},
-			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "main-bar", Menu: m}),
+		return ui.Box(
+			ui.BoxProps{Style: style.S().Width(style.Px(500)).Height(style.Px(360))},
+			ui.MenuBar.Props(ui.MenuBarProps{ID: "main-bar", Menu: m}),
 		)
 	})
 	env.Render(App())
@@ -292,212 +288,6 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 	}
 }
 
-func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
-	pApp := newMockPlatformApp()
-	pApp.hasAppMenuHost = true
-	app := newMockApp(t, gfx.AppConfig{}, pApp)
-
-	initialMenu := menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"}))
-	win := app.TestWindow(gfx.WindowConfig{
-		Title:       "CustomContextMenus",
-		Width:       500,
-		Height:      360,
-		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
-		AppMenu:     initialMenu,
-	})
-
-	pApp.hostOn(testHost(win))
-
-	done := make(chan error, 1)
-	go func() {
-		done <- app.Run(context.Background())
-	}()
-
-	waitUntil(t, func() bool {
-		pApp.mu.Lock()
-		defer pApp.mu.Unlock()
-		return len(pApp.windows) == 1
-	}, "custom-context-menu window to open")
-
-	pApp.mu.Lock()
-	mw := pApp.windows[0]
-	mw.mu.Lock()
-	mw.nativeCtxMenu = true
-	openedWithAppMenu := mw.opts.AppMenu != nil
-	mw.mu.Unlock()
-	pApp.mu.Unlock()
-
-	// A managed context menu must NEVER suppress AppMenu hosting or WindowOptions.AppMenu.
-	if !openedWithAppMenu {
-		t.Fatal("expected a managed context menu to still pass WindowOptions.AppMenu to native window")
-	}
-	inspect := func(check func(*host.Window) bool) bool {
-		answer := make(chan bool, 1)
-		win.Post(func() { answer <- check(testHost(win)) })
-		return <-answer
-	}
-	if win.State().AppMenu != gfx.PresentNative || !inspect(host.AppMenuHosted) {
-		t.Fatal("expected the app menu to stay OS-hosted under a managed context menu")
-	}
-
-	// Updating AppMenu still pushes to the native AppMenuTarget even under a managed context menu.
-	pApp.post(func() {
-		win.SetAppMenu(menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"})))
-	})
-	waitUntil(t, func() bool {
-		mw.mu.Lock()
-		defer mw.mu.Unlock()
-		_, ok := mw.appMenu.FindByID("copy")
-		return ok
-	}, "native AppMenuTarget updated under a managed context menu")
-	if !inspect(func(e *host.Window) bool {
-		_, ok := e.AppMenu().FindByID("copy")
-		return ok
-	}) {
-		t.Fatal("expected engine AppMenu to retain items")
-	}
-
-	// Context menu must bypass native ContextMenuTarget and open Kite's overlay instead.
-	var clicked atomic.Int32
-	ctxMenu := menu.New(menu.Item{ID: "act", Label: "Custom Action", OnClick: func() { clicked.Add(1) }})
-	pApp.post(func() {
-		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
-	})
-	waitUntil(t, func() bool {
-		return inspect(func(e *host.Window) bool {
-			_, _, open := host.ContextMenu(e)
-			return open
-		})
-	}, "Kite overlay context menu to open")
-
-	if got := mw.ctxMenuCalls.Load(); got != 0 {
-		t.Fatalf("native ContextMenuTarget calls = %d, want 0 under a managed context menu", got)
-	}
-	triggered := make(chan bool, 1)
-	pApp.post(func() {
-		triggered <- testHost(win).TriggerMenu("act")
-	})
-	if !<-triggered {
-		t.Fatal("expected TriggerMenu(act) to succeed on overlay context menu")
-	}
-	waitUntil(t, func() bool { return clicked.Load() == 1 }, "overlay context menu callback")
-
-	// Switching live to PresentNative restores native ContextMenuTarget without clearing
-	// AppMenu. Native rather than Auto: Auto follows the host OS's Traits, and only
-	// macOS prefers native context menus, so Auto stays Managed on Linux and Windows.
-	pApp.post(func() {
-		win.SetContextMenuPresentation(gfx.PresentNative)
-	})
-	waitUntil(t, func() bool {
-		return win.Config().ContextMenu.Presentation == gfx.PresentNative
-	}, "context menu presentation updated to Native")
-	flushMacros(t, win)
-
-	pApp.post(func() {
-		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
-	})
-	waitUntil(t, func() bool { return mw.ctxMenuCalls.Load() == 1 }, "native ContextMenuTarget invoked after switch")
-	mw.mu.Lock()
-	_, appMenuStillPopulated := mw.appMenu.FindByID("copy")
-	mw.mu.Unlock()
-	if !appMenuStillPopulated || win.State().AppMenu != gfx.PresentNative {
-		t.Fatal("expected AppMenu hosting to remain intact after SetContextMenuPresentation")
-	}
-
-	// Switching live back to PresentManaged still keeps AppMenu hosted while bypassing native ContextMenuTarget.
-	pApp.post(func() {
-		win.SetContextMenuPresentation(gfx.PresentManaged)
-	})
-	waitUntil(t, func() bool {
-		return win.Config().ContextMenu.Presentation == gfx.PresentManaged
-	}, "context menu presentation updated back to Managed")
-	flushMacros(t, win)
-	pApp.post(func() {
-		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
-	})
-	waitUntil(t, func() bool {
-		return inspect(func(e *host.Window) bool {
-			_, _, open := host.ContextMenu(e)
-			return open
-		})
-	}, "overlay context menu reopened after switching back to Custom")
-	if got := mw.ctxMenuCalls.Load(); got != 1 {
-		t.Fatalf("native ContextMenuTarget calls = %d, want 1 after switching back to Custom", got)
-	}
-	if win.State().AppMenu != gfx.PresentNative {
-		t.Fatal("expected the app menu to stay OS-hosted after switching back to PresentManaged")
-	}
-
-	app.Quit()
-	if err := <-done; err != nil {
-		t.Fatalf("app.Run error: %v", err)
-	}
-}
-
-func TestInWindowMenuBarDropdownsWorkUnderPresentAuto(t *testing.T) {
-	baseApp := newMockPlatformApp()
-	pApp := &mockScreenCoordsApp{
-		mockPlatformApp: baseApp,
-		origin:          geom.Point{X: 100, Y: 80},
-	}
-	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.TestWindow(gfx.WindowConfig{
-		Title:       "Main",
-		Width:       400,
-		Height:      300,
-		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentAuto},
-	})
-
-	baseApp.hostOn(testHost(win))
-
-	done := make(chan error, 1)
-	go func() {
-		done <- app.Run(context.Background())
-	}()
-	<-baseApp.ready
-
-	barMenu := menu.New(
-		menu.Item{ID: "file", Label: "File", Submenu: menu.New(menu.Item{ID: "mb-new", Label: "New"})},
-	)
-	var mounted atomic.Bool
-	pApp.post(func() {
-		gfx.CreateRoot(win.Body()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{
-			ID:   "auto-bar",
-			Menu: barMenu,
-		}))
-		testHost(win).Flush()
-		mounted.Store(testHost(win).Document().GetElementByID("kite-menubar-item-file") != nil)
-	})
-	waitUntil(t, mounted.Load, "MenuBar mounted")
-
-	pApp.post(func() {
-		fileBtn := testHost(win).Document().GetElementByID("kite-menubar-item-file")
-		r, ok := fileBtn.GetBoundingClientRect()
-		if !ok {
-			return
-		}
-		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		testHost(win).SendMouse(cx, cy, event.ButtonLeft, false, false)
-	})
-	waitUntil(t, func() bool {
-		baseApp.mu.Lock()
-		defer baseApp.mu.Unlock()
-		return len(baseApp.windows) == 2 && baseApp.windows[1].Visible()
-	}, "in-window MenuBar floating dropdown to open under PresentAuto")
-
-	baseApp.mu.Lock()
-	popupWin := baseApp.windows[1]
-	baseApp.mu.Unlock()
-	if popupWin.opts.Backdrop != gfx.BackdropPanel {
-		t.Fatalf("floating MenuBar dropdown backdrop = %v, want BackdropPanel", popupWin.opts.Backdrop)
-	}
-
-	app.Quit()
-	if err := <-done; err != nil {
-		t.Fatalf("app.Run error: %v", err)
-	}
-}
-
 func barMenu() menu.Menu {
 	return menu.New(
 		menu.Item{
@@ -519,9 +309,9 @@ func newBarEnv(t *testing.T, altKeys bool) *gfxtest.Environment {
 			c.Traits = backend.Traits{ShortcutOS: "linux", MenuBarAltKeys: altKeys}
 		}),
 	)
-	env.Render(gfx.View(gfx.ViewProps{},
-		gfx.Button(gfx.ButtonProps{ID: "prev"}, kitex.Text("prev")),
-		gfx.AppMenu.Props(gfx.AppMenuProps{}),
+	env.Render(ui.Box(ui.BoxProps{},
+		ui.Button(ui.ButtonProps{ID: "prev"}, kitex.Text("prev")),
+		ui.AppMenu.Props(ui.AppMenuProps{}),
 	))
 	env.GetNodeByID("prev").Focus()
 	env.Flush()
@@ -556,14 +346,14 @@ func clickID(t *testing.T, env *gfxtest.Environment, id string) {
 func TestAutoFormPicksBarAtTopLevelAndButtonInTitleBar(t *testing.T) {
 	env := gfxtest.New(t, 500, 300, gfxtest.WithAppMenu(barMenu()))
 	env.SetAppMenuHosted(false)
-	env.Render(gfx.AppMenu.Props(gfx.AppMenuProps{}))
+	env.Render(ui.AppMenu.Props(ui.AppMenuProps{}))
 	if env.GetNodeByID("kite-menubar") == nil || env.GetNodeByID("kite-menubutton") != nil {
 		t.Fatal("expected a bar and no button at the top level")
 	}
 
 	env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
-	env.Render(gfx.TitleBar.Props(gfx.TitleBarProps{
-		Leading: gfx.AppMenu.Props(gfx.AppMenuProps{}),
+	env.Render(ui.TitleBar.Props(ui.TitleBarProps{
+		Leading: ui.AppMenu.Props(ui.AppMenuProps{}),
 	}))
 	if env.GetNodeByID("kite-menubutton") == nil || env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected a button and no bar inside a titlebar")
@@ -573,7 +363,7 @@ func TestAutoFormPicksBarAtTopLevelAndButtonInTitleBar(t *testing.T) {
 func TestExplicitFormsIgnoreTitleBar(t *testing.T) {
 	env := gfxtest.New(t, 500, 300, gfxtest.WithAppMenu(barMenu()))
 	env.SetAppMenuHosted(false)
-	env.Render(gfx.AppMenu.Props(gfx.AppMenuProps{Form: chrome.ButtonForm{Label: "Menu"}}))
+	env.Render(ui.AppMenu.Props(ui.AppMenuProps{Form: chrome.ButtonForm{Label: "Menu"}}))
 	if env.GetNodeByID("kite-menubutton") == nil {
 		t.Fatal("expected ButtonForm to render a button at the top level")
 	}
@@ -582,7 +372,7 @@ func TestExplicitFormsIgnoreTitleBar(t *testing.T) {
 func TestAppMenuSlotRendersNothingWhenNative(t *testing.T) {
 	env := gfxtest.New(t, 500, 300, gfxtest.WithAppMenu(barMenu()))
 	env.SetAppMenuHosted(true)
-	env.Render(gfx.AppMenu.Props(gfx.AppMenuProps{}))
+	env.Render(ui.AppMenu.Props(ui.AppMenuProps{}))
 	if env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected no bar while the OS shows the menu")
 	}
@@ -669,7 +459,7 @@ func TestMenuBarAndButtonClickAgainToClose(t *testing.T) {
 	}
 
 	fileMenu := barMenu().Items[0].Submenu
-	env.Render(gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "btn", Menu: fileMenu}))
+	env.Render(ui.MenuButton.Props(ui.MenuButtonProps{ID: "btn", Menu: fileMenu}))
 	clickID(t, env, "btn")
 	if !menuOpen(env) {
 		t.Fatal("click did not open the button menu")
@@ -683,7 +473,7 @@ func TestMenuBarAndButtonClickAgainToClose(t *testing.T) {
 func TestMenuTriggerIsOpenForOverlays(t *testing.T) {
 	env := gfxtest.New(t, 300, 200)
 	size := style.S().Width(style.Px(80)).Height(style.Px(30))
-	el := element.NewView(env.Window.Document()).Style(size)
+	el := element.NewBox(env.Window.Document()).Style(size)
 	env.Window.Body().AppendChild(el)
 	env.Flush()
 	items := menu.New(menu.Item{ID: "x", Label: "X"})
@@ -713,11 +503,11 @@ func (*brandBar) CreateBarItem(p chrome.MenuBarItemProps) dom.Element {
 }
 
 type brandKitexBar struct {
-	gfx.DefaultKitexMenuBarRenderer
+	ui.DefaultKitexMenuBarRenderer
 }
 
 func (*brandKitexBar) BarItem(p chrome.MenuBarItemProps) kitex.Node {
-	return gfx.View(gfx.ViewProps{ID: "kbrand-item-" + p.Item.ID}, kitex.Text(p.Label))
+	return ui.Box(ui.BoxProps{ID: "kbrand-item-" + p.Item.ID}, kitex.Text(p.Label))
 }
 
 type brandButton struct {
@@ -731,11 +521,11 @@ func (*brandButton) CreateButton(p chrome.MenuButtonProps) dom.Element {
 }
 
 type brandKitexButton struct {
-	gfx.DefaultKitexMenuButtonRenderer
+	ui.DefaultKitexMenuButtonRenderer
 }
 
 func (*brandKitexButton) Button(chrome.MenuButtonProps) kitex.Node {
-	return gfx.Button(gfx.ButtonProps{ID: "kbrand-button"}, kitex.Text("menu"))
+	return ui.Button(ui.ButtonProps{ID: "kbrand-button"}, kitex.Text("menu"))
 }
 
 func TestOverridingOnlyTheBarItemRestylesTheDefaultBar(t *testing.T) {
@@ -745,11 +535,11 @@ func TestOverridingOnlyTheBarItemRestylesTheDefaultBar(t *testing.T) {
 		id   string
 	}{
 		{"imperative", &brandBar{}, "brand-item-file"},
-		{"kitex", gfx.KitexMenuBar(&brandKitexBar{}), "kbrand-item-file"},
+		{"kitex", ui.KitexMenuBar(&brandKitexBar{}), "kbrand-item-file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, 500, 300)
-			env.Render(gfx.MenuBar.Props(gfx.MenuBarProps{Menu: barMenu(), Renderer: tc.r}))
+			env.Render(ui.MenuBar.Props(ui.MenuBarProps{Menu: barMenu(), Renderer: tc.r}))
 			if env.GetNodeByID("kite-menubar") == nil {
 				t.Fatal("the default bar was not used")
 			}
@@ -770,12 +560,12 @@ func TestOverridingOnlyTheButtonRestylesTheDefaultAppMenuButton(t *testing.T) {
 		id   string
 	}{
 		{"imperative", &brandButton{}, "brand-button"},
-		{"kitex", gfx.KitexMenuButton(&brandKitexButton{}), "kbrand-button"},
+		{"kitex", ui.KitexMenuButton(&brandKitexButton{}), "kbrand-button"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, 500, 300, gfxtest.WithAppMenu(barMenu()))
 			env.SetAppMenuHosted(false)
-			env.Render(gfx.AppMenu.Props(gfx.AppMenuProps{
+			env.Render(ui.AppMenu.Props(ui.AppMenuProps{
 				Form: chrome.ButtonForm{Renderer: tc.r},
 			}))
 			if env.GetNodeByID(tc.id) == nil {
@@ -785,67 +575,6 @@ func TestOverridingOnlyTheButtonRestylesTheDefaultAppMenuButton(t *testing.T) {
 				t.Fatal("the default button was drawn instead of the override")
 			}
 		})
-	}
-}
-
-func appMenuWarnings(app *gfx.App) int {
-	n := 0
-	for _, w := range app.ResolvedConfig().Warnings {
-		if w.Field == "AppMenu" {
-			n++
-		}
-	}
-	return n
-}
-
-func runManagedAppMenuWindow(t *testing.T) (*mockPlatformApp, *gfx.App, *gfx.WindowHandle) {
-	t.Helper()
-	pApp := newMockPlatformApp()
-	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.TestWindow(gfx.WindowConfig{
-		Title:   "Managed",
-		Width:   400,
-		Height:  300,
-		AppMenu: barMenu(),
-	})
-
-	pApp.hostOn(testHost(win))
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- app.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			t.Error("app did not stop")
-		}
-	})
-	waitWindow(win)
-	return pApp, app, win
-}
-
-func TestManagedAppMenuWithoutSlotWarnsOnce(t *testing.T) {
-	_, app, win := runManagedAppMenuWindow(t)
-	waitUntil(t, func() bool { return appMenuWarnings(app) == 1 }, "the missing slot warning")
-	time.Sleep(400 * time.Millisecond)
-	if n := appMenuWarnings(app); n != 1 {
-		t.Fatalf("recorded %d AppMenu warnings, want exactly 1", n)
-	}
-	if win.State().AppMenu != gfx.PresentManaged {
-		t.Fatalf("State().AppMenu = %v, want Managed", win.State().AppMenu)
-	}
-}
-
-func TestManagedAppMenuWithSlotDoesNotWarn(t *testing.T) {
-	pApp, app, win := runManagedAppMenuWindow(t)
-	pApp.post(func() {
-		gfx.CreateRoot(win.Body()).Render(gfx.AppMenu.Props(gfx.AppMenuProps{}))
-		testHost(win).Flush()
-	})
-	time.Sleep(600 * time.Millisecond)
-	if n := appMenuWarnings(app); n != 0 {
-		t.Fatalf("recorded %d AppMenu warnings with a slot mounted, want 0", n)
 	}
 }
 
@@ -879,7 +608,7 @@ func TestContextMenuKeyboardOpenNavigateAndDismiss(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, 500, 400)
 			var subHits int
-			env.Render(gfx.ContextMenu.Props(gfx.ContextMenuProps{
+			env.Render(ui.ContextMenu.Props(ui.ContextMenuProps{
 				ID:    "zone",
 				Menu:  contextTestMenu(&subHits),
 				Style: zoneStyle,
@@ -937,7 +666,7 @@ func TestContextMenuTypeAheadHighlightsMatchingRow(t *testing.T) {
 		menu.Item{ID: "alpha", Label: "Alpha"},
 		menu.Item{ID: "beta", Label: "Beta", OnClick: func() { hits++ }},
 	)
-	env.Render(gfx.ContextMenu.Props(gfx.ContextMenuProps{
+	env.Render(ui.ContextMenu.Props(ui.ContextMenuProps{
 		ID: "zone", Menu: m, Style: zoneStyle,
 	}))
 	env.GetNodeByID("zone").Focus()
@@ -953,7 +682,7 @@ func TestContextMenuTypeAheadHighlightsMatchingRow(t *testing.T) {
 type brandMenu struct{ chrome.DefaultMenuRenderer }
 
 func (*brandMenu) CreateItem(p chrome.MenuItemProps) dom.Element {
-	row := element.NewView(p.Env.Document)
+	row := element.NewBox(p.Env.Document)
 	row.SetID("brand-" + p.Item.ID)
 	row.AppendChild(element.NewText(p.Env.Document, p.Item.Label))
 	return row
@@ -963,7 +692,7 @@ func TestOverridingOnlyCreateItemChangesRowsOfDefaultFace(t *testing.T) {
 	env := gfxtest.New(t, 500, 400)
 	var subHits int
 	m := contextTestMenu(&subHits)
-	zone := element.NewView(env.Window.Document())
+	zone := element.NewBox(env.Window.Document())
 	zone.SetID("zone")
 	zone.SetStyle(zoneStyle)
 	env.Window.Body().AppendChild(zone)
@@ -1012,14 +741,14 @@ type hookRowProps struct {
 
 var hookRow = kitex.FC("HookRow", func(p hookRowProps) kitex.Node {
 	n, _ := kitex.UseState(7)
-	return gfx.View(gfx.ViewProps{ID: "hook-" + p.ID},
-		gfx.Text(gfx.TextProps{},
+	return ui.Box(ui.BoxProps{ID: "hook-" + p.ID},
+		ui.Text(ui.TextProps{},
 			kitex.Text(fmt.Sprintf("%s:%d:%t", p.Label, n(), p.Hot)),
 		),
 	)
 })
 
-type kitexBrand struct{ gfx.DefaultKitexMenuRenderer }
+type kitexBrand struct{ ui.DefaultKitexMenuRenderer }
 
 func (*kitexBrand) Item(p chrome.MenuItemProps) kitex.Node {
 	return hookRow.Props(hookRowProps{
@@ -1032,10 +761,10 @@ func (*kitexBrand) Item(p chrome.MenuItemProps) kitex.Node {
 func TestKitexRendererOverridingItemUsesHooksAndUpdates(t *testing.T) {
 	env := gfxtest.New(t, 500, 400)
 	var subHits int
-	env.Render(gfx.ContextMenu.Props(gfx.ContextMenuProps{
+	env.Render(ui.ContextMenu.Props(ui.ContextMenuProps{
 		ID:       "zone",
 		Menu:     contextTestMenu(&subHits),
-		Renderer: gfx.KitexMenu(&kitexBrand{}),
+		Renderer: ui.KitexMenu(&kitexBrand{}),
 		Style:    zoneStyle,
 	}))
 	env.GetNodeByID("zone").Focus()
@@ -1067,64 +796,17 @@ func TestKitexRendererOverridingItemUsesHooksAndUpdates(t *testing.T) {
 	}
 }
 
-func TestNativeContextMenuFallsBackToManagedWithWarning(t *testing.T) {
-	baseApp := newMockPlatformApp()
-	pApp := &mockWaylandApp{mockPlatformApp: baseApp}
-	app := newMockApp(t, gfx.AppConfig{}, pApp)
-	win := app.TestWindow(gfx.WindowConfig{
-		Title:       "Fallback",
-		Width:       400,
-		Height:      300,
-		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentNative},
-	})
-
-	baseApp.hostOn(testHost(win))
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- app.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			t.Error("app did not stop")
-		}
-	})
-	<-baseApp.ready
-
-	warned := func() int {
-		n := 0
-		for _, w := range app.ResolvedConfig().Warnings {
-			if w.Field == "ContextMenu" {
-				n++
-			}
-		}
-		return n
+func hasElementTag(root dom.Node, tag string) bool {
+	if root == nil {
+		return false
 	}
-	waitUntil(t, func() bool { return warned() == 1 }, "ContextMenu fallback warning")
-	if got := win.State().ContextMenu; got != gfx.PresentManaged {
-		t.Fatalf("State().ContextMenu = %v, want Managed on a backend without native menus", got)
+	if root.Kind() == dom.KindElement && root.NodeName() == tag {
+		return true
 	}
-
-	m := menu.New(menu.Item{ID: "one", Label: "One"})
-	pApp.post(func() {
-		win.ShowContextMenu(m, geom.Point{X: 20, Y: 20}, gfx.ContextMenuOptions{
-			Renderer: &chrome.DefaultMenuRenderer{},
-		})
-	})
-	waitUntil(t, func() bool {
-		pApp.mu.Lock()
-		mw := pApp.mainWin
-		pApp.mu.Unlock()
-		if mw == nil {
-			return false
+	for c := root.FirstChild(); c != nil; c = c.NextSibling() {
+		if hasElementTag(c, tag) {
+			return true
 		}
-		mw.popupMu.Lock()
-		defer mw.popupMu.Unlock()
-		return len(mw.popups) == 1 && mw.popups[0].Visible()
-	}, "managed popup with a renderer")
-	if n := warned(); n != 1 {
-		t.Fatalf("opening with a renderer recorded %d ContextMenu warnings, want still 1", n)
 	}
+	return false
 }

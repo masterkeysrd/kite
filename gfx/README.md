@@ -8,19 +8,20 @@ It runs on macOS (Metal, or Vulkan with `skyglow.Config.Driver` or `KITE_GFX_DRI
 
 | Package | What lives there |
 | --- | --- |
-| `gfx` | The public API: `NewApp`, the config structs, window and panel handles, Kitex tags such as `View` and `Button`, hooks, and the Kitex wrappers `ContextMenu`, `AppMenu` and `TitleBar`. |
-| [`gfx/element`](element/) | Imperative widgets built on `core/dom`: `View`, `Text`, `Button`, `TextInput` and the rest. |
+| `gfx` | The runtime: `New`, configuration, windows, panels and trays. |
+| [`gfx/ui`](ui/) | Kitex tags, props, hooks, `CreateRoot`, menu and titlebar adapters. |
+| [`gfx/element`](element/) | Imperative widgets built on `core/dom`: `Box`, `Text`, `Button`, `TextInput` and the rest. |
 | [`gfx/style`](style/) | The sparse `Style` value, colors, units and media queries. |
 | [`gfx/chrome`](chrome/) | Window chrome: menu bar, context menu and titlebar widgets, plus the renderer interfaces that decide how Kite-drawn chrome looks. |
 | [`gfx/backend`](backend/) | The backend contract, with [`skyglow`](backend/skyglow/) (native windows on macOS, Windows and Linux) and [`web`](backend/web/) (browser canvases). |
 | [`gfx/offscreen`](offscreen/) | Engines that draw into nothing or into your own driver, for snapshots and tests. |
 | [`gfx/gfxtest`](gfxtest/) | A headless test harness with a recording driver and a fake platform. |
 
-Behaviour such as popups, menus and window state lives in `internal/gfx/shell`; the OS windowing code lives under `internal/gfx/platform` and sits behind the `gfx/backend` contract. Application code imports only a backend package.
+Behaviour such as popups, menus and window state lives in `internal/gfx/shell`; the OS windowing code lives under `internal/gfx/platform` and sits behind the `gfx/backend` contract. Use `gfx.ViewOf(node)` on the document loop for services shared by windows and panels.
 
 ## Opening windows
 
-Settings are plain structs whose zero value is the default: `AppConfig`, `WindowConfig`, `PanelConfig` and `TrayConfig`. The program builds a backend and passes it to `NewApp`, which coordinates any mix of windows, panels and trays on one event loop with `AddWindow`, `AddPanel` and `AddTray`. Nothing opens until `App.Run`, which starts the backend, owns the event loop and closes the backend when it returns. On macOS, call it on the main OS thread.
+Settings are plain structs whose zero value is the default: `AppConfig`, `WindowConfig`, `PanelConfig` and `TrayConfig`. The program builds a backend and passes it to `New`, which coordinates any mix of windows, panels and trays on one event loop with `CreateWindow`, `AddPanel` and `AddTray`. Nothing opens until `App.Run`, which starts the backend, owns the event loop and closes the backend when it returns. On macOS, call it on the main OS thread.
 
 ```go
 func main() {
@@ -39,7 +40,7 @@ func main() {
         Height: 480,
     })
 
-	gfx.CreateRoot(win.Body()).Render(Notes())
+	ui.CreateRoot(win.Body()).Render(Notes())
 
 	app.OnStart(func(ctx context.Context) error {
         _, err := win.Open().Await(ctx)
@@ -56,11 +57,11 @@ The same code runs in a browser when built with `GOOS=js GOARCH=wasm` and given 
 
 ## Window handles and state
 
-`WindowHandle` and `PanelHandle` share one set of methods. `State` returns the `WindowState` in effect after capability fallbacks, and `Config` returns the values you requested. Setters such as `SetTitle`, `Maximize` and `StartDrag` return nothing, may be called from any goroutine and apply on the platform thread. `OnStateChange` reports every change, and `OnCloseRequested` can keep a window open or hide it instead. Inside components, `gfx.WindowOf` finds the handle from any node, and `gfx.UseWindow` and `gfx.UseWindowState` read it from a component.
+`WindowHandle` and `PanelHandle` share one set of methods. `State` returns the `WindowState` in effect after capability fallbacks, and `Config` returns the values you requested. Setters such as `SetTitle`, `Maximize` and `StartDrag` return nothing, may be called from any goroutine and apply on the platform thread. `OnStateChange` reports every change, and `OnCloseRequested` can keep a window open or hide it instead. Inside components, `gfx.WindowOf` finds the handle from any node, and `ui.UseWindow` and `ui.UseWindowState` read it from a component.
 
 ## Window chrome
 
-Menus and titlebars belong to the window rather than to its content. `WindowConfig` says who handles each slot (the OS or Kite), and a renderer from [`gfx/chrome`](chrome/) says what a Kite-handled slot looks like. The Kitex wrappers `gfx.ContextMenu`, `gfx.AppMenu` and `gfx.TitleBar` mount those slots in a component tree.
+Menus and titlebars belong to the window rather than to its content. `WindowConfig` says who handles each slot (the OS or Kite), and a renderer from [`gfx/chrome`](chrome/) says what a Kite-handled slot looks like. The Kitex wrappers `ui.ContextMenu`, `ui.AppMenu` and `ui.TitleBar` mount those slots in a component tree.
 
 ## Examples
 

@@ -31,21 +31,6 @@ func newMockApp(t testing.TB, cfg gfx.AppConfig, p backend.Backend) *gfx.App {
 	return app
 }
 
-func hasElementTag(root dom.Node, tag string) bool {
-	if root == nil {
-		return false
-	}
-	if root.Kind() == dom.KindElement && root.NodeName() == tag {
-		return true
-	}
-	for c := root.FirstChild(); c != nil; c = c.NextSibling() {
-		if hasElementTag(c, tag) {
-			return true
-		}
-	}
-	return false
-}
-
 type mockPlatformWindow struct {
 	calls          *testutil.FIFO
 	mu             sync.Mutex

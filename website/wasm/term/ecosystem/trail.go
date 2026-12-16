@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
 
@@ -16,7 +16,7 @@ func init() {
 		Cols: 48,
 		Rows: 13,
 		Node: func() kitex.Node {
-			return term.Box.Style(demo.Default.Container, TrailProgress())
+			return ui.Box.Style(demo.Default.Container, TrailProgress())
 		},
 	})
 }
@@ -214,25 +214,25 @@ func renderEntry(e scrollEntry, _ int) kitex.Node {
 	key := fmt.Sprintf("entry-%d", e.id)
 	return kitex.IfElseFn(e.isLog,
 		func() kitex.Node {
-			return term.Box(
-				term.BoxProps{Key: key, Style: trailStyles.line},
-				term.Span.Style(trailStyles.logTag, kitex.Text("[log] ")),
-				term.Span.Style(trailStyles.detail, kitex.Text(e.detail)),
+			return ui.Box(
+				ui.BoxProps{Key: key, Style: trailStyles.line},
+				ui.Span.Style(trailStyles.logTag, kitex.Text("[log] ")),
+				ui.Span.Style(trailStyles.detail, kitex.Text(e.detail)),
 			)
 		},
 		func() kitex.Node {
-			return term.Box(
-				term.BoxProps{Key: key, Style: trailStyles.line},
-				term.Span.Style(trailStyles.check, kitex.Text("✓ ")),
-				term.Span.Style(
+			return ui.Box(
+				ui.BoxProps{Key: key, Style: trailStyles.line},
+				ui.Span.Style(trailStyles.check, kitex.Text("✓ ")),
+				ui.Span.Style(
 					trailStyles.stepName,
 					kitex.Textf("%-5s", e.name),
 				),
-				term.Span.Style(
+				ui.Span.Style(
 					trailStyles.muted,
 					kitex.Textf("  %s  ", e.elapsed),
 				),
-				term.Span.Style(trailStyles.detail, kitex.Text(e.detail)),
+				ui.Span.Style(trailStyles.detail, kitex.Text(e.detail)),
 			)
 		},
 	)
@@ -291,71 +291,71 @@ var TrailProgress = kitex.FC("TrailProgress", func(kitex.NoProps) kitex.Node {
 		visible = visible[len(visible)-5:]
 	}
 
-	return term.Box.Style(trailStyles.root,
-		term.Box.Style(trailStyles.line,
-			term.Span.Style(trailStyles.prompt, kitex.Text("$ ")),
-			term.Span.Style(
+	return ui.Box.Style(trailStyles.root,
+		ui.Box.Style(trailStyles.line,
+			ui.Span.Style(trailStyles.prompt, kitex.Text("$ ")),
+			ui.Span.Style(
 				trailStyles.command,
 				kitex.Text("kite release v2.4.0"),
 			),
 		),
-		term.Box.Style(trailStyles.history,
+		ui.Box.Style(trailStyles.history,
 			kitex.If(len(visible) == 0, func() kitex.Node {
-				return term.Box.Style(
+				return ui.Box.Style(
 					trailStyles.muted,
 					kitex.Text("Waiting for finished steps or logs…"),
 				)
 			}),
 			kitex.Map(visible, renderEntry),
 		),
-		term.Box.Style(trailStyles.live,
-			term.Box.Style(trailStyles.statusRow,
+		ui.Box.Style(trailStyles.live,
+			ui.Box.Style(trailStyles.statusRow,
 				kitex.IfElse(done,
-					term.Span.Style(trailStyles.doneBadge, kitex.Text("DONE")),
-					term.Span.Style(trailStyles.liveBadge, kitex.Text("LIVE")),
+					ui.Span.Style(trailStyles.doneBadge, kitex.Text("DONE")),
+					ui.Span.Style(trailStyles.liveBadge, kitex.Text("LIVE")),
 				),
-				term.Span.Style(
+				ui.Span.Style(
 					trailStyles.bar.When(done, trailStyles.barDone),
 					kitex.Text(bar),
 				),
-				term.Span.Style(
+				ui.Span.Style(
 					trailStyles.muted,
 					kitex.Textf("%d/%d", n, total),
 				),
 			),
 			kitex.IfElseFn(done,
 				func() kitex.Node {
-					return term.Box.Style(
+					return ui.Box.Style(
 						trailStyles.complete,
 						kitex.Textf("✓ Release complete (%d/%d)", n, total),
 					)
 				},
 				func() kitex.Node {
 					cur := pipelineSteps[n]
-					return term.Box.Style(trailStyles.line,
-						term.Span.Style(trailStyles.pointer, kitex.Text("▸ ")),
-						term.Span.Style(
+					return ui.Box.Style(trailStyles.line,
+						ui.Span.Style(trailStyles.pointer, kitex.Text("▸ ")),
+						ui.Span.Style(
 							trailStyles.stepName,
 							kitex.Textf("%-5s", cur.name),
 						),
-						term.Span.Style(
+						ui.Span.Style(
 							trailStyles.detail,
 							kitex.Text("  "+cur.task),
 						),
 					)
 				},
 			),
-			term.Box.Style(trailStyles.actions,
-				term.Button(term.ButtonProps{
+			ui.Box.Style(trailStyles.actions,
+				ui.Button(ui.ButtonProps{
 					Style:    trailStyles.primary,
 					Disabled: done,
 					OnPress:  handleNext,
 				}, kitex.Text("Next step")),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					Style:   trailStyles.button,
 					OnPress: handleLog,
 				}, kitex.Text("Log note")),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					Style:   trailStyles.button,
 					OnPress: handleReset,
 				}, kitex.Text("Reset")),

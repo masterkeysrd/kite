@@ -46,13 +46,13 @@ func TestParseStartDirective(t *testing.T) {
 		},
 		{
 			name:     "quoted attribute with spaces",
-			line:     `<!-- genref:start props pkg=gfx type=TextInputProps omit=ElementProps details="Props (gfx.TextInputProps)" -->`,
+			line:     `<!-- genref:start props pkg=gfx/ui type=TextInputProps omit=ElementProps details="Props (ui.TextInputProps)" -->`,
 			wantKind: "props",
 			wantArgs: map[string]string{
-				"pkg":     "gfx",
+				"pkg":     "gfx/ui",
 				"type":    "TextInputProps",
 				"omit":    "ElementProps",
-				"details": "Props (gfx.TextInputProps)",
+				"details": "Props (ui.TextInputProps)",
 			},
 		},
 		{
@@ -194,25 +194,25 @@ func TestElementsGeneratorAgainstRealRepo(t *testing.T) {
 		{
 			port: "term",
 			wantEntries: []string{
-				"`term.Box` (`term.Div`)",
+				"`ui.Box` | `element.Box`",
 				"`element.Box`",
-				"`term.TextArea` (`term.Textarea`)",
-				"`term.Form`",
-				"`term.Overlay`",
-				"`term.Dialog`",
+				"`ui.TextArea` (`ui.Textarea`)",
+				"`ui.Form`",
+				"`ui.Overlay`",
+				"`ui.Dialog`",
 			},
 		},
 		{
 			port: "gfx",
 			wantEntries: []string{
-				"`gfx.View` (`gfx.Div`)",
-				"`element.View`",
-				"`gfx.TextInput`",
-				"`gfx.Select`, `gfx.SelectOption`",
+				"`ui.Box` | `element.Box`",
+				"`element.Box`",
+				"`ui.TextInput`",
+				"`ui.Select`, `ui.SelectOption`",
 				"`element.Select`, `element.Option`",
-				"`gfx.Progress`",
-				"`gfx.Image`",
-				"`gfx.Dialog`",
+				"`ui.Progress`",
+				"`ui.Image`",
+				"`ui.Dialog`",
 			},
 		},
 	} {
@@ -245,10 +245,10 @@ func TestPropsGeneratorAgainstRealRepo(t *testing.T) {
 			RepoRoot: root,
 			Kind:     "props",
 			Args: map[string]string{
-				"pkg":     "gfx",
+				"pkg":     "gfx/ui",
 				"type":    "TextInputProps",
 				"omit":    "ElementProps",
-				"details": "Props (`gfx.TextInputProps`)",
+				"details": "Props (`ui.TextInputProps`)",
 			},
 			Packages: loader,
 		})
@@ -257,7 +257,7 @@ func TestPropsGeneratorAgainstRealRepo(t *testing.T) {
 		}
 		for _, want := range []string{
 			"<details>",
-			"<summary>Props (<code>gfx.TextInputProps</code>)</summary>",
+			"<summary>Props (<code>ui.TextInputProps</code>)</summary>",
 			"**Properties**",
 			"| Property | Type | Description |",
 			"| `Value` | `string` |",
@@ -282,7 +282,7 @@ func TestPropsGeneratorAgainstRealRepo(t *testing.T) {
 			RepoRoot: root,
 			Kind:     "props",
 			Args: map[string]string{
-				"pkg":         "term",
+				"pkg":         "term/ui",
 				"type":        "ElementProps",
 				"omit_suffix": "Capture",
 			},

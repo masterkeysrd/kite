@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -362,12 +363,12 @@ var ContextMenuCard = kitex.FC("ContextMenuCard", func(p ContextMenuCardProps) k
 			Label: "Mode:",
 			Chips: chipsOf(contextMenuChoices, p.Snap.ContextMenuPref, setContextMenu),
 		}),
-		gfx.ContextMenu.Props(gfx.ContextMenuProps{
+		ui.ContextMenu.Props(ui.ContextMenuProps{
 			ID:    "context-zone",
 			Style: s.Zone,
 			Menu:  ctxMenu,
 		},
-			gfx.Text.Style(cardStyle.Title,
+			ui.Text.Style(cardStyle.Title,
 				kitex.Text("Right-click here"),
 			),
 			Note.Props(NoteProps{Text: "or use the button below"}),
@@ -422,7 +423,7 @@ var ContextMenuButton = kitex.FC("ContextMenuButton", func(p ContextMenuButtonPr
 		look = buttonStyle.Primary
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:      p.ID,
 		Style:   look,
 		Ref:     trackButton,

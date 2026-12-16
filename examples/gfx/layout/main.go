@@ -5,8 +5,8 @@ import (
 
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -39,7 +39,7 @@ var flexTabStyle = FlexTabStyle{Panel: panelStyle}
 var FlexTab = kitex.FC("FlexTab", func(kitex.NoProps) kitex.Node {
 	s := flexTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-flex", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-flex", Style: s.Panel},
 		JustifyCard(),
 		WrapCard(),
 	)
@@ -76,7 +76,7 @@ var JustifyCard = kitex.FC("JustifyCard", func(kitex.NoProps) kitex.Node {
 			}),
 		),
 	},
-		gfx.View(gfx.ViewProps{
+		ui.Box(ui.BoxProps{
 			ID:    "flex-justify-stage",
 			Style: s.JustifyStage.JustifyContent(justify()),
 		},
@@ -84,7 +84,7 @@ var JustifyCard = kitex.FC("JustifyCard", func(kitex.NoProps) kitex.Node {
 				return Tile.Props(t)
 			}),
 		),
-		gfx.View(gfx.ViewProps{ID: "flex-grow-stage", Style: s.GrowStage},
+		ui.Box(ui.BoxProps{ID: "flex-grow-stage", Style: s.GrowStage},
 			kitex.Map(growTiles, func(t tileProps, _ int) kitex.Node {
 				return Tile.Props(t)
 			}),
@@ -133,12 +133,12 @@ var WrapCard = kitex.FC("WrapCard", func(kitex.NoProps) kitex.Node {
 			Chips: chipsFor(wrapOptions, wrapOn(), setWrapOn),
 		}),
 	},
-		gfx.View(gfx.ViewProps{
+		ui.Box(ui.BoxProps{
 			ID:    "flex-wrap-stage",
 			Style: s.WrapStage.FlexWrap(wrapMode),
 		},
 			kitex.Map(flexItems, func(_ struct{}, i int) kitex.Node {
-				return gfx.View(gfx.ViewProps{
+				return ui.Box(ui.BoxProps{
 					Key:   fmt.Sprintf("tag-%d", i),
 					Style: s.Tag,
 				},
@@ -146,7 +146,7 @@ var WrapCard = kitex.FC("WrapCard", func(kitex.NoProps) kitex.Node {
 				)
 			}),
 		),
-		gfx.View.Style(s.OrderStage,
+		ui.Box.Style(s.OrderStage,
 			kitex.Map(orderTiles, func(t tileProps, _ int) kitex.Node {
 				return Tile.Props(t)
 			}),
@@ -174,7 +174,7 @@ var GridTab = kitex.FC("GridTab", func(kitex.NoProps) kitex.Node {
 
 	tracks := style.Repeat(cols(), style.Fr(1))
 
-	return gfx.View(gfx.ViewProps{ID: "panel-grid", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-grid", Style: s.Panel},
 		LabCard.Props(labCardProps{
 			Title: "2D tracks & spanning cells",
 			Controls: kitex.Fragment(
@@ -188,7 +188,7 @@ var GridTab = kitex.FC("GridTab", func(kitex.NoProps) kitex.Node {
 				}),
 			),
 		},
-			gfx.View(gfx.ViewProps{
+			ui.Box(ui.BoxProps{
 				ID:    "grid-stage",
 				Style: s.Stage.GridTemplateColumns(tracks...).GridGap(gapPx()),
 			},
@@ -231,15 +231,15 @@ type gridCardProps struct {
 var GridCard = kitex.FC("GridCard", func(p gridCardProps) kitex.Node {
 	s := gridCardStyle
 
-	return gfx.View(gfx.ViewProps{
+	return ui.Box(ui.BoxProps{
 		Key:   p.ID,
 		ID:    p.ID,
 		Style: s.Card.Background(p.Color).Merge(p.Style),
 	},
-		gfx.View.Style(s.Title,
+		ui.Box.Style(s.Title,
 			kitex.Text(p.Title),
 		),
-		gfx.View.Style(s.Body,
+		ui.Box.Style(s.Body,
 			kitex.Text(p.Body),
 		),
 	)
@@ -264,7 +264,7 @@ var TableTab = kitex.FC("TableTab", func(kitex.NoProps) kitex.Node {
 	theme, setTheme := kitex.UseState("solid")
 	clip, setClip := kitex.UseState(style.BackgroundClipBorderBox)
 
-	return gfx.View(gfx.ViewProps{ID: "panel-table", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-table", Style: s.Panel},
 		LabCard.Props(labCardProps{
 			Title: "BorderCollapse & spanning cells",
 			Note: "Notice how Collapse merges adjacent borders into a single seam " +
@@ -285,7 +285,7 @@ var TableTab = kitex.FC("TableTab", func(kitex.NoProps) kitex.Node {
 				}),
 			),
 		},
-			gfx.View.Style(s.Stage,
+			ui.Box.Style(s.Stage,
 				BorderTable.Props(borderTableProps{Mode: mode(), Theme: theme(), Clip: clip()}),
 			),
 		),
@@ -361,11 +361,11 @@ var BorderTable = kitex.FC("BorderTable", func(p borderTableProps) kitex.Node {
 	span := s.Span.Merge(cellBorder)
 	foot := s.Foot.Merge(cellBorder)
 
-	return gfx.Table(gfx.TableProps{ID: "layout-table", Style: table},
-		gfx.THead(gfx.TableGroupProps{},
-			gfx.TR(gfx.TableRowProps{},
+	return ui.Table(ui.TableProps{ID: "layout-table", Style: table},
+		ui.THead(ui.TableGroupProps{},
+			ui.TR(ui.TableRowProps{},
 				kitex.Map(tableHeaders, func(h string, _ int) kitex.Node {
-					return gfx.TH(gfx.TableCellProps{
+					return ui.TH(ui.TableCellProps{
 						Key:   h,
 						ID:    "table-head-" + h,
 						Style: head,
@@ -375,11 +375,11 @@ var BorderTable = kitex.FC("BorderTable", func(p borderTableProps) kitex.Node {
 				}),
 			),
 		),
-		gfx.TBody(gfx.TableGroupProps{},
+		ui.TBody(ui.TableGroupProps{},
 			kitex.Map(tableRows, func(r tableRow, _ int) kitex.Node {
-				return gfx.TR(gfx.TableRowProps{Key: r.Key},
+				return ui.TR(ui.TableRowProps{Key: r.Key},
 					kitex.If(r.Group != "", func() kitex.Node {
-						return gfx.TD(gfx.TableCellProps{
+						return ui.TD(ui.TableCellProps{
 							ID:      r.GroupID,
 							RowSpan: r.GroupSpan,
 							Style:   span,
@@ -388,7 +388,7 @@ var BorderTable = kitex.FC("BorderTable", func(p borderTableProps) kitex.Node {
 						)
 					}),
 					kitex.Map(r.Cells, func(c tableCell, _ int) kitex.Node {
-						return gfx.TD(gfx.TableCellProps{
+						return ui.TD(ui.TableCellProps{
 							Key:   c.Text,
 							ID:    c.ID,
 							Style: cell,
@@ -399,9 +399,9 @@ var BorderTable = kitex.FC("BorderTable", func(p borderTableProps) kitex.Node {
 				)
 			}),
 		),
-		gfx.TFoot(gfx.TableGroupProps{},
-			gfx.TR(gfx.TableRowProps{},
-				gfx.TD(gfx.TableCellProps{ColSpan: 4, Style: foot},
+		ui.TFoot(ui.TableGroupProps{},
+			ui.TR(ui.TableRowProps{},
+				ui.TD(ui.TableCellProps{ColSpan: 4, Style: foot},
 					kitex.Text("Border collapse is inherited and resolved "+
 						"per edge in internal/layout."),
 				),
@@ -450,7 +450,7 @@ var ScrollTab = kitex.FC("ScrollTab", func(kitex.NoProps) kitex.Node {
 
 	sbStyle := scrollbarFor(palette(), sbMode())
 
-	return gfx.View(gfx.ViewProps{ID: "panel-scroll", Style: s.Panel.Scrollbar(sbStyle)},
+	return ui.Box(ui.BoxProps{ID: "panel-scroll", Style: s.Panel.Scrollbar(sbStyle)},
 		LabCard.Props(labCardProps{
 			Title: "Classic vs Overlay scrollbars (inherited)",
 			Note: "Scrollbars sit flush inside the container border-box (even with " +
@@ -466,17 +466,17 @@ var ScrollTab = kitex.FC("ScrollTab", func(kitex.NoProps) kitex.Node {
 				}),
 			),
 		},
-			gfx.View(gfx.ViewProps{ID: "scroll-vertical", Style: s.Viewport},
-				gfx.View(gfx.ViewProps{ID: "scroll-vertical-inner"},
+			ui.Box(ui.BoxProps{ID: "scroll-vertical", Style: s.Viewport},
+				ui.Box(ui.BoxProps{ID: "scroll-vertical-inner"},
 					kitex.Map(scrollRows, func(_ struct{}, i int) kitex.Node {
-						return gfx.View(gfx.ViewProps{
+						return ui.Box(ui.BoxProps{
 							Key:   fmt.Sprintf("row-%d", i),
 							Style: s.Row,
 						},
-							gfx.View(gfx.ViewProps{},
+							ui.Box(ui.BoxProps{},
 								kitex.Textf("Scrollable entry #%02d", i+1),
 							),
-							gfx.View.Style(s.RowHint,
+							ui.Box.Style(s.RowHint,
 								kitex.Text("Drag thumb or click track"),
 							),
 						)
@@ -524,12 +524,12 @@ var TwoAxisCard = kitex.FC("TwoAxisCard", func(kitex.NoProps) kitex.Node {
 	s := twoAxisCardStyle
 
 	return LabCard.Props(labCardProps{Title: "Two-axis scrolling with corner clearance"},
-		gfx.View(gfx.ViewProps{ID: "scroll-both", Style: s.Both},
-			gfx.View.Style(s.Canvas,
-				gfx.View.Style(s.CanvasHead,
+		ui.Box(ui.BoxProps{ID: "scroll-both", Style: s.Both},
+			ui.Box.Style(s.Canvas,
+				ui.Box.Style(s.CanvasHead,
 					kitex.Text("1100 x 360 wide canvas"),
 				),
-				gfx.View.Style(s.CanvasNote,
+				ui.Box.Style(s.CanvasNote,
 					kitex.Text("Drag either the horizontal or vertical thumb, "+
 						"or click anywhere on the tracks to page."),
 				),
@@ -549,7 +549,7 @@ var listTabStyle = ListTabStyle{Panel: wideColumnStyle}
 var ListTab = kitex.FC("ListTab", func(kitex.NoProps) kitex.Node {
 	s := listTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-list", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-list", Style: s.Panel},
 		MarkerCard(),
 		NestedListsCard(),
 	)
@@ -585,20 +585,20 @@ var MarkerCard = kitex.FC("MarkerCard", func(kitex.NoProps) kitex.Node {
 			}),
 		),
 	},
-		gfx.View.Style(s.Stage,
-			gfx.UL(gfx.ULProps{
+		ui.Box.Style(s.Stage,
+			ui.UL(ui.ULProps{
 				ID:    "list-interactive",
 				Style: s.List.ListStyleType(marker()),
 			},
-				gfx.LI(gfx.LIProps{ID: "list-item-1", Style: s.Item},
+				ui.LI(ui.LIProps{ID: "list-item-1", Style: s.Item},
 					kitex.Text("Synchronize logical DOM nodes into the render tree"),
 				),
-				gfx.LI(gfx.LIProps{ID: "list-item-2", Style: s.Item},
+				ui.LI(ui.LIProps{ID: "list-item-2", Style: s.Item},
 					kitex.Text("Longer list items wrap naturally inside their "+
 						"content column without sliding underneath the bullet or "+
 						"ordinal marker on subsequent lines."),
 				),
-				gfx.LI(gfx.LIProps{ID: "list-item-3", Style: s.Item},
+				ui.LI(ui.LIProps{ID: "list-item-3", Style: s.Item},
 					kitex.Text("Paint immutable fragments to the active GPU scene"),
 				),
 			),
@@ -646,48 +646,48 @@ var NestedListsCard = kitex.FC("NestedListsCard", func(kitex.NoProps) kitex.Node
 	s := nestedListsCardStyle
 
 	return LabCard.Props(labCardProps{Title: "Nested unordered & ordered lists"},
-		gfx.View.Style(s.Stage,
-			gfx.View.Style(s.Column,
-				gfx.View.Style(s.SubHeading,
+		ui.Box.Style(s.Stage,
+			ui.Box.Style(s.Column,
+				ui.Box.Style(s.SubHeading,
 					kitex.Text("Unordered (UL)"),
 				),
-				gfx.UL(gfx.ULProps{ID: "list-nested-ul", Style: s.List},
-					gfx.LI.Style(s.Item,
+				ui.UL(ui.ULProps{ID: "list-nested-ul", Style: s.List},
+					ui.LI.Style(s.Item,
 						kitex.Text("Layout algorithms"),
-						gfx.UL.Style(s.CircleList,
-							gfx.LI.Style(s.Item,
+						ui.UL.Style(s.CircleList,
+							ui.LI.Style(s.Item,
 								kitex.Text("Flexbox & CSS Grid"),
 							),
-							gfx.LI.Style(s.Item,
+							ui.LI.Style(s.Item,
 								kitex.Text("Tables & Virtual Lists"),
 							),
 						),
 					),
-					gfx.LI.Style(s.Item,
+					ui.LI.Style(s.Item,
 						kitex.Text("Overflow clipping & scrollbars"),
 					),
 				),
 			),
-			gfx.View.Style(s.Column,
-				gfx.View.Style(s.SubHeading,
+			ui.Box.Style(s.Column,
+				ui.Box.Style(s.SubHeading,
 					kitex.Text("Ordered (OL)"),
 				),
-				gfx.OL(gfx.OLProps{ID: "list-nested-ol", Style: s.List},
-					gfx.LI.Style(s.Item,
+				ui.OL(ui.OLProps{ID: "list-nested-ol", Style: s.List},
+					ui.LI.Style(s.Item,
 						kitex.Text("Resolve sparse styles"),
 					),
-					gfx.LI.Style(s.Item,
+					ui.LI.Style(s.Item,
 						kitex.Text("Compute fragment tree"),
-						gfx.UL.Style(s.SquareList,
-							gfx.LI.Style(s.Item,
+						ui.UL.Style(s.SquareList,
+							ui.LI.Style(s.Item,
 								kitex.Text("Measure intrinsic widths"),
 							),
-							gfx.LI.Style(s.Item,
+							ui.LI.Style(s.Item,
 								kitex.Text("Place positioned children"),
 							),
 						),
 					),
-					gfx.LI.Style(s.Item,
+					ui.LI.Style(s.Item,
 						kitex.Text("Submit GPU batches"),
 					),
 				),
@@ -707,7 +707,7 @@ var responsiveTabStyle = ResponsiveTabStyle{Panel: wideColumnStyle}
 var ResponsiveTab = kitex.FC("ResponsiveTab", func(kitex.NoProps) kitex.Node {
 	s := responsiveTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-responsive", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-responsive", Style: s.Panel},
 		ViewportCard(),
 		WorkspaceCard(),
 	)
@@ -736,24 +736,24 @@ var viewportCardStyle = ViewportCardStyle{
 var ViewportCard = kitex.FC("ViewportCard", func(kitex.NoProps) kitex.Node {
 	s := viewportCardStyle
 
-	vp := gfx.UseViewport()
-	scheme := gfx.UseColorScheme()
+	vp := ui.UseViewport()
+	scheme := ui.UseColorScheme()
 
 	bp := breakpointFor(vp.Width)
 
 	return LabCard.Props(labCardProps{
-		Title: "Live viewport hook (gfx.UseViewport)",
-		Note: "Resize the window to see gfx.UseViewport() update live while the " +
+		Title: "Live viewport hook (ui.UseViewport)",
+		Note: "Resize the window to see ui.UseViewport() update live while the " +
 			"workspace below adapts purely through declarative " +
 			"style.Media(...) rules.",
 		Controls: kitex.Fragment(
-			gfx.View(gfx.ViewProps{ID: "responsive-viewport", Style: s.Badge},
+			ui.Box(ui.BoxProps{ID: "responsive-viewport", Style: s.Badge},
 				kitex.Textf("%.0f x %.0f px", vp.Width, vp.Height),
 			),
-			gfx.View(gfx.ViewProps{ID: "responsive-breakpoint", Style: s.Badge},
+			ui.Box(ui.BoxProps{ID: "responsive-breakpoint", Style: s.Badge},
 				kitex.Text(bp),
 			),
-			gfx.View(gfx.ViewProps{ID: "responsive-scheme", Style: s.Badge},
+			ui.Box(ui.BoxProps{ID: "responsive-scheme", Style: s.Badge},
 				kitex.Textf("Scheme: %s", scheme),
 			),
 		),
@@ -832,19 +832,19 @@ var WorkspaceCard = kitex.FC("WorkspaceCard", func(kitex.NoProps) kitex.Node {
 			"760–1039px: row layout, sidebar shown, 2-column grid. " +
 			"1040px+: 3-column grid.",
 	},
-		gfx.View(gfx.ViewProps{ID: "responsive-workspace", Style: s.Workspace},
-			gfx.View(gfx.ViewProps{ID: "responsive-sidebar", Style: s.Sidebar},
-				gfx.View.Style(s.Eyebrow,
+		ui.Box(ui.BoxProps{ID: "responsive-workspace", Style: s.Workspace},
+			ui.Box(ui.BoxProps{ID: "responsive-sidebar", Style: s.Sidebar},
+				ui.Box.Style(s.Eyebrow,
 					kitex.Text("SIDEBAR"),
 				),
-				gfx.View.Style(s.Line,
+				ui.Box.Style(s.Line,
 					kitex.Text("Visible at >= 760px"),
 				),
-				gfx.View.Style(s.Small,
+				ui.Box.Style(s.Small,
 					kitex.Text("Hidden on narrow viewports via style.Media."),
 				),
 			),
-			gfx.View(gfx.ViewProps{ID: "responsive-cards", Style: s.Grid},
+			ui.Box(ui.BoxProps{ID: "responsive-cards", Style: s.Grid},
 				kitex.Map(responsiveCards, func(c responsiveCardProps, _ int) kitex.Node {
 					return ResponsiveCard.Props(c)
 				}),
@@ -897,12 +897,12 @@ type responsiveCardProps struct {
 var ResponsiveCard = kitex.FC("ResponsiveCard", func(p responsiveCardProps) kitex.Node {
 	s := responsiveCardStyle
 
-	return gfx.View(gfx.ViewProps{Key: p.ID, ID: p.ID, Style: s.Card},
-		gfx.View.Style(s.Accent.Background(p.Accent)),
-		gfx.View.Style(s.Title,
+	return ui.Box(ui.BoxProps{Key: p.ID, ID: p.ID, Style: s.Card},
+		ui.Box.Style(s.Accent.Background(p.Accent)),
+		ui.Box.Style(s.Title,
 			kitex.Text(p.Title),
 		),
-		gfx.View.Style(s.Detail,
+		ui.Box.Style(s.Detail,
 			kitex.Text(p.Detail),
 		),
 	)
@@ -935,26 +935,26 @@ type labCardProps struct {
 var LabCard = kitex.FCC("LabCard", func(p labCardProps, body ...kitex.Node) kitex.Node {
 	s := labCardStyle
 
-	return gfx.View.Style(s.Card,
+	return ui.Box.Style(s.Card,
 		kitex.IfElseFn(p.Controls != nil,
 			func() kitex.Node {
-				return gfx.View.Style(s.Header,
-					gfx.View.Style(s.Title,
+				return ui.Box.Style(s.Header,
+					ui.Box.Style(s.Title,
 						kitex.Text(p.Title),
 					),
-					gfx.View.Style(s.Controls,
+					ui.Box.Style(s.Controls,
 						p.Controls,
 					),
 				)
 			},
 			func() kitex.Node {
-				return gfx.View.Style(s.Title,
+				return ui.Box.Style(s.Title,
 					kitex.Text(p.Title),
 				)
 			},
 		),
 		kitex.If(p.Note != "", func() kitex.Node {
-			return gfx.View.Style(s.Note,
+			return ui.Box.Style(s.Note,
 				kitex.Text(p.Note),
 			)
 		}),
@@ -987,7 +987,7 @@ type tileProps struct {
 var Tile = kitex.FC("Tile", func(p tileProps) kitex.Node {
 	s := tileStyle
 
-	return gfx.View.Style(s.Box.Background(p.Color).Merge(p.Style),
+	return ui.Box.Style(s.Box.Background(p.Color).Merge(p.Style),
 		kitex.Text(p.Text),
 	)
 })
@@ -1007,7 +1007,7 @@ type controlLabelProps struct {
 var ControlLabel = kitex.FC("ControlLabel", func(p controlLabelProps) kitex.Node {
 	s := controlLabelStyle
 
-	return gfx.View.Style(s.Label,
+	return ui.Box.Style(s.Label,
 		kitex.Text(p.Text),
 	)
 })
@@ -1072,7 +1072,7 @@ var sections = []demoutil.NavItem{
 		Label: "Responsive",
 		Title: "Responsive @media & viewport",
 		Summary: "Declarative style.Media(...) breakpoints, color-scheme adaptation, " +
-			"and live gfx.UseViewport() readout.",
+			"and live ui.UseViewport() readout.",
 	},
 }
 

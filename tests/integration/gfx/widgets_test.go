@@ -258,10 +258,10 @@ func TestFocusDoesNotShiftLayout(t *testing.T) {
 		FocusVisible(&ring))
 	neighbor := element.Button("Next")
 	input := element.TextInput("Hello")
-	below := element.View("below")
+	below := element.Box("below")
 
 	env := gfxtest.New(t, 400, 200)
-	env.Window.Body().AppendChild(element.View(element.View(button, neighbor), input, below))
+	env.Window.Body().AppendChild(element.Box(element.Box(button, neighbor), input, below))
 	env.Flush()
 
 	type layout struct {
@@ -299,18 +299,18 @@ func TestFocusDoesNotShiftLayout(t *testing.T) {
 
 func TestOutlineIsPaintedOutsideTheBoxAndAboveNeighbors(t *testing.T) {
 	red := style.Hex("#ff0000")
-	outlined := element.View().Style(style.S().
+	outlined := element.Box().Style(style.S().
 		Width(style.Px(100)).Height(style.Px(40)).
 		Margin(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, style.Hex("#000000"), 8)).
 		Outline(style.Outline{Width: 2, Offset: 1, Color: red}))
-	overlapping := element.View().Style(style.S().
+	overlapping := element.Box().Style(style.S().
 		Width(style.Px(100)).Height(style.Px(40)).
 		Margin(-22, 20, 0, 20).
 		Background(style.Hex("#00ff00")))
 	env := gfxtest.New(t, 300, 200)
-	env.Window.Body().AppendChild(element.View(outlined, overlapping))
+	env.Window.Body().AppendChild(element.Box(outlined, overlapping))
 	env.Flush()
 
 	scene := env.LastScene()
@@ -346,16 +346,16 @@ func TestOutlineIsPaintedOutsideTheBoxAndAboveNeighbors(t *testing.T) {
 }
 
 func TestOutlineIsClippedByScrollContainers(t *testing.T) {
-	inner := element.View().Style(style.S().
+	inner := element.Box().Style(style.S().
 		Width(style.Px(60)).Height(style.Px(30)).
 		Outline(style.Outline{Width: 3, Color: style.Hex("#ff0000")}))
-	frame := element.View(inner).Style(style.S().
+	frame := element.Box(inner).Style(style.S().
 		Width(style.Px(60)).Height(style.Px(30)).
 		Margin(20).
 		OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden).
 		Outline(style.Outline{Width: 3, Color: style.Hex("#0000ff")}))
 	env := gfxtest.New(t, 200, 120)
-	env.Window.Body().AppendChild(element.View(frame))
+	env.Window.Body().AppendChild(element.Box(frame))
 	env.Flush()
 
 	scene := env.LastScene()

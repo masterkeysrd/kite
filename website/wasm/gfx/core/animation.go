@@ -76,12 +76,12 @@ var animStyles = struct {
 func WidthTween() dom.Element {
 	//snippet:start doc-animation
 	var (
-		panel     *element.ViewElement
+		panel     *element.BoxElement
 		replayBtn *element.ButtonElement
 	)
 
-	root := element.View(animStyles.Column,
-		element.View(animStyles.Panel, "Loading").
+	root := element.Box(animStyles.Column,
+		element.Box(animStyles.Panel, "Loading").
 			Ref(&panel),
 		element.Button(animStyles.Primary, "Replay").
 			Ref(&replayBtn),
@@ -105,12 +105,12 @@ func WidthTween() dom.Element {
 func ColorTween() dom.Element {
 	//snippet:start doc-animation-color
 	var (
-		badge     *element.ViewElement
+		badge     *element.BoxElement
 		replayBtn *element.ButtonElement
 	)
 
-	root := element.View(animStyles.Column,
-		element.View(animStyles.Badge, "Ready").
+	root := element.Box(animStyles.Column,
+		element.Box(animStyles.Badge, "Ready").
 			Ref(&badge),
 		element.Button(animStyles.Button, "Replay").
 			Ref(&replayBtn),
@@ -145,14 +145,14 @@ func ColorTween() dom.Element {
 func GridTrackTween() dom.Element {
 	//snippet:start doc-animation-grid
 	var (
-		grid      *element.ViewElement
+		grid      *element.BoxElement
 		toggleBtn *element.ButtonElement
 	)
 
-	root := element.View(animStyles.Column,
-		element.View(animStyles.Grid,
-			element.View(animStyles.Sidebar, "Sidebar"),
-			element.View(animStyles.Content, "Content"),
+	root := element.Box(animStyles.Column,
+		element.Box(animStyles.Grid,
+			element.Box(animStyles.Sidebar, "Sidebar"),
+			element.Box(animStyles.Content, "Content"),
 		).Ref(&grid),
 		element.Button(animStyles.Button, "Toggle").
 			Ref(&toggleBtn),

@@ -7,9 +7,9 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 const (
@@ -71,7 +71,7 @@ func Render(tb testing.TB, root kitex.Node, opts ...RenderOption) *Harness {
 	container.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	env.Mount(container)
 
-	mounted := term.CreateRootIn(container)
+	mounted := ui.CreateRootIn(container)
 	if tb != nil {
 		tb.Cleanup(mounted.Unmount)
 	}

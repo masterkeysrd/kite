@@ -246,10 +246,8 @@ func (b AppBridge) Post(fn func()) {
 	}
 }
 
-// App returns the bridge for imperative callbacks on this window's loop.
-func (w *WindowHandle) App() AppBridge { return w.bridge() }
-
-func (s *surface) bridge() AppBridge {
+// App returns the bridge for callbacks on this window or panel's loop.
+func (s *surface) App() AppBridge {
 	ctx := scheduler.WithTask(context.Background(), s.eng.Scheduler())
 	return AppBridge{app: s.app, ctx: ctx}
 }

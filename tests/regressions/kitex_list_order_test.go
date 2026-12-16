@@ -7,10 +7,10 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 type ItemData struct {
@@ -24,7 +24,7 @@ type ItemProps struct {
 }
 
 var ListItem = kitex.FC("ListItem", func(props ItemProps) kitex.Node {
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		ID:    "item-" + props.ID,
 		Style: style.S().Height(style.Cells(1)),
 	}, kitex.Text(fmt.Sprintf("Item %s", props.ID)))
@@ -54,14 +54,14 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 			return ListItem.Props(ItemProps(item))
 		}
 
-		return term.Box(term.BoxProps{
+		return ui.Box(ui.BoxProps{
 			ID: "root",
 		},
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "reverse-btn",
 				OnClick: handleReverse,
 			}, kitex.Text("Reverse")),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				ID: "list-container",
 			}, kitex.Map(items(), renderItem)),
 		)
@@ -69,7 +69,7 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(App())
@@ -136,14 +136,14 @@ func TestKitexInsertAtStartWithReverse(t *testing.T) {
 			return ListItem.Props(ItemProps(item))
 		}
 
-		return term.Box(term.BoxProps{
+		return ui.Box(ui.BoxProps{
 			ID: "root",
 		},
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "action-btn",
 				OnClick: handleAction,
 			}, kitex.Text("Action")),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				ID: "list-container",
 			}, kitex.Map(items(), renderItem)),
 		)
@@ -151,7 +151,7 @@ func TestKitexInsertAtStartWithReverse(t *testing.T) {
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(App())

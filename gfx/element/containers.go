@@ -4,23 +4,23 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 )
 
-// ViewElement is a general-purpose container for child nodes.
-type ViewElement struct {
-	elementBase[ViewElement]
+// BoxElement is a general-purpose container for child nodes.
+type BoxElement struct {
+	elementBase[BoxElement]
 }
 
-var _ Element = (*ViewElement)(nil)
+var _ Element = (*BoxElement)(nil)
 
-// NewView creates a detached view in doc with the given children.
-func NewView(doc dom.Document, children ...any) *ViewElement {
-	el := &ViewElement{}
-	el.initBase(doc.CreateElement("view", el), el, nil)
+// NewBox creates a detached box in doc with the given children.
+func NewBox(doc dom.Document, children ...any) *BoxElement {
+	el := &BoxElement{}
+	el.initBase(doc.CreateElement("box", el), el, nil)
 	return el.AddChild(children...)
 }
 
-// View creates a detached view with the given children.
-func View(children ...any) *ViewElement {
-	return NewView(orphanDocument, children...)
+// Box creates a detached box with the given children.
+func Box(children ...any) *BoxElement {
+	return NewBox(orphanDocument, children...)
 }
 
 // TextElement is a container with inline display by default.

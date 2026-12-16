@@ -12,9 +12,9 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/x/stage"
 )
 
@@ -127,11 +127,11 @@ var PlayableArea = kitex.FC("PlayableArea", func(p PlayableAreaProps) kitex.Node
 		ctx.ClearLogs()
 	}
 
-	return term.Box.Style(s.Root.Background(c.panel),
-		term.Box.Style(toolbar,
-			term.Box.Style(s.Breadcrumb.Foreground(c.muted),
+	return ui.Box.Style(s.Root.Background(c.panel),
+		ui.Box.Style(toolbar,
+			ui.Box.Style(s.Breadcrumb.Foreground(c.muted),
 				kitex.Text(prefix),
-				term.Span.Style(style.S().Foreground(c.soft),
+				ui.Span.Style(style.S().Foreground(c.soft),
 					kitex.Text(p.Scene.Name),
 				),
 			),
@@ -141,15 +141,15 @@ var PlayableArea = kitex.FC("PlayableArea", func(p PlayableAreaProps) kitex.Node
 				})
 			}),
 		),
-		term.Box.Style(s.Canvas.Background(c.canvas),
+		ui.Box.Style(s.Canvas.Background(c.canvas),
 			kitex.IfElse(scene != nil, scene, kitex.Text("Select a scene to start")),
 		),
-		term.Box.Style(details,
-			term.Box.Style(panel,
-				term.Box.Style(s.Header.Foreground(c.muted),
+		ui.Box.Style(details,
+			ui.Box.Style(panel,
+				ui.Box.Style(s.Header.Foreground(c.muted),
 					kitex.Text("CONTROLS"),
 				),
-				term.Box(term.BoxProps{
+				ui.Box(ui.BoxProps{
 					Style:     s.List.ScrollbarColor(c.muted, c.line),
 					OnFocusIn: revealControl,
 				},
@@ -259,25 +259,25 @@ var actionLog = kitex.FC("ActionLog", func(p logProps) kitex.Node {
 		p.OnClear(e)
 	}
 
-	return term.Box.Style(s.Root.Background(c.panel),
-		term.Box.Style(header,
+	return ui.Box.Style(s.Root.Background(c.panel),
+		ui.Box.Style(header,
 			kitex.Text("ACTION LOG"),
-			term.Button(term.ButtonProps{Style: clearStyle, OnClick: clearLog},
+			ui.Button(ui.ButtonProps{Style: clearStyle, OnClick: clearLog},
 				kitex.Text("Clear"),
 			),
 		),
-		term.Box(term.BoxProps{
+		ui.Box(ui.BoxProps{
 			Ref:   history,
 			Style: s.List.ScrollbarColor(c.muted, c.line),
 		},
 			kitex.If(len(p.Entries) == 0, func() kitex.Node {
-				return term.Box.Style(s.Empty.Foreground(c.muted),
+				return ui.Box.Style(s.Empty.Foreground(c.muted),
 					kitex.Text("Actions from the scene appear here."),
 				)
 			}),
 			kitex.Map(p.Entries, func(entry stage.ActionLog, _ int) kitex.Node {
-				return term.Box.Style(s.Entry,
-					term.Box.Style(s.Timestamp.Foreground(c.muted),
+				return ui.Box.Style(s.Entry,
+					ui.Box.Style(s.Timestamp.Foreground(c.muted),
 						kitex.Text(entry.Timestamp),
 					),
 					logMessage.Props(logMessageProps{Text: entry.Message}),
@@ -351,19 +351,19 @@ var controlRow = kitex.FC("ControlRow", func(p controlProps) kitex.Node {
 		}
 	}
 
-	return term.Box.Style(s.Root,
-		term.Box.Style(labelStyle.Foreground(c.muted),
+	return ui.Box.Style(s.Root,
+		ui.Box.Style(labelStyle.Foreground(c.muted),
 			kitex.Text(label),
 		),
 		kitex.If(ctrl.Type == stage.ControlTypeText, func() kitex.Node {
-			return term.Input(term.InputProps{Style: input, Value: text, OnInput: edit})
+			return ui.Input(ui.InputProps{Style: input, Value: text, OnInput: edit})
 		}),
 		kitex.If(ctrl.Type == stage.ControlTypeInt, func() kitex.Node {
 			return stepper.Props(stepperProps{Name: ctrl.Name, Value: number, OnChange: p.OnChange})
 		}),
 		kitex.If(ctrl.Type == stage.ControlTypeBool || ctrl.Type == stage.ControlTypeSelect,
 			func() kitex.Node {
-				return term.Button(term.ButtonProps{Style: button, OnClick: cycle},
+				return ui.Button(ui.ButtonProps{Style: button, OnClick: cycle},
 					kitex.Text(caption),
 				)
 			}),
@@ -399,14 +399,14 @@ var stepper = kitex.FC("Stepper", func(p stepperProps) kitex.Node {
 		p.OnChange(p.Name, p.Value+1)
 	}
 
-	return term.Box.Style(s.Root,
-		term.Button(term.ButtonProps{Style: button, OnClick: decrement},
+	return ui.Box.Style(s.Root,
+		ui.Button(ui.ButtonProps{Style: button, OnClick: decrement},
 			kitex.Text("[−]"),
 		),
-		term.Box.Style(s.Value.Foreground(c.amber),
+		ui.Box.Style(s.Value.Foreground(c.amber),
 			kitex.Text(strconv.Itoa(p.Value)),
 		),
-		term.Button(term.ButtonProps{Style: button, OnClick: increment},
+		ui.Button(ui.ButtonProps{Style: button, OnClick: increment},
 			kitex.Text("[+]"),
 		),
 	)

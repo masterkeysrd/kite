@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
@@ -136,7 +137,7 @@ type simulatedWindowControls struct {
 
 // syncState mirrors the simulated state into the engine's cached
 // WindowControlsHost snapshot and reports a window state change so
-// [gfx.UseWindowState] consumers re-render.
+// [ui.UseWindowState] consumers re-render.
 func (s *simulatedWindowControls) syncState(eng *host.Window) {
 	s.mu.Lock()
 	state := host.WindowControlsState{
@@ -316,7 +317,7 @@ func (e *Environment) Flush() {
 // Render reconciles n into the environment's component root and flushes the engine.
 func (e *Environment) Render(n kitex.Node) {
 	if e.root == nil {
-		e.root = gfx.CreateRoot(e.eng.Document().Body())
+		e.root = ui.CreateRoot(e.eng.Document().Body())
 	}
 	e.root.Render(n)
 	e.Flush()
@@ -436,7 +437,7 @@ func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
 
 // SetAppMenuHosted simulates the resolved application menu presentation of
 // the headless test engine: true means an OS menu bar shows the menu
-// ([gfx.PresentNative]), false means Kite's [gfx.AppMenu] slot does
+// ([gfx.PresentNative]), false means Kite's [ui.AppMenu] slot does
 // ([gfx.PresentManaged]). It flushes so mounted slots re-render.
 func (e *Environment) SetAppMenuHosted(hosted bool) {
 	e.t.Helper()
@@ -455,7 +456,7 @@ func (e *Environment) AppMenuHosted() bool {
 }
 
 // SetAutoHeight marks whether the headless test engine behaves like an
-// auto-height panel during layout and [gfx.CreateRoot].
+// auto-height panel during layout and [ui.CreateRoot].
 func (e *Environment) SetAutoHeight(v bool) {
 	host.SetAutoHeight(e.eng, v)
 }
@@ -509,7 +510,7 @@ func (e *Environment) Theme() gfx.Theme {
 }
 
 // SetTheme replaces the simulated OS/app theme snapshot on the headless test
-// engine and flushes so components using [gfx.UseTheme], [gfx.UseColorScheme],
+// engine and flushes so components using [ui.UseTheme], [ui.UseColorScheme],
 // or `@media` color-scheme rules update immediately.
 func (e *Environment) SetTheme(t gfx.Theme) {
 	e.t.Helper()
@@ -537,7 +538,7 @@ func (e *Environment) EffectiveBackdrop() gfx.Backdrop {
 }
 
 // SetBackdrop updates the simulated backdrop material on the headless test
-// engine and flushes so components using [gfx.UseWindowState] or
+// engine and flushes so components using [ui.UseWindowState] or
 // style.Q().Backdrop() re-render. It reports whether the simulated native
 // backdrop is active afterwards.
 func (e *Environment) SetBackdrop(b gfx.Backdrop) bool {
@@ -558,7 +559,7 @@ func (e *Environment) Opacity() float32 {
 }
 
 // SetOpacity updates the headless engine's whole-window opacity (clamped to
-// [0, 1]) and flushes so components using [gfx.UseWindowState] re-render.
+// [0, 1]) and flushes so components using [ui.UseWindowState] re-render.
 // When [SetNativeOpacitySupported] enabled native opacity simulation, the OS
 // applies it natively; otherwise the engine falls back to fading the content
 // through a root layer.
@@ -599,7 +600,7 @@ func (e *Environment) ReducedTransparency() bool {
 
 // SetReducedTransparency updates the simulated OS reduce-transparency
 // accessibility flag on the headless engine and flushes so components using
-// [gfx.UseTheme] or style.Q().ReducedTransparency() re-render.
+// [ui.UseTheme] or style.Q().ReducedTransparency() re-render.
 func (e *Environment) SetReducedTransparency(v bool) {
 	e.t.Helper()
 	t := e.eng.Theme()
@@ -609,7 +610,7 @@ func (e *Environment) SetReducedTransparency(v bool) {
 }
 
 // SetBackdropActive updates the simulated native backdrop activation state and
-// flushes so components using [gfx.UseWindowState] re-render.
+// flushes so components using [ui.UseWindowState] re-render.
 func (e *Environment) SetBackdropActive(active bool) {
 	e.t.Helper()
 	e.eng.SetBackdropActive(active)
@@ -624,7 +625,7 @@ func (e *Environment) Maximized() bool {
 }
 
 // SetMaximized updates the simulated window's maximize state, notifying
-// [gfx.UseWindowState] consumers, and flushes.
+// [ui.UseWindowState] consumers, and flushes.
 func (e *Environment) SetMaximized(v bool) {
 	e.t.Helper()
 	e.winCtrl.mu.Lock()
@@ -659,7 +660,7 @@ func (e *Environment) ControlsOnLeft() bool {
 }
 
 // SetControlsOnLeft updates the simulated caption-button placement, notifying
-// [gfx.UseWindowState] consumers, and flushes.
+// [ui.UseWindowState] consumers, and flushes.
 func (e *Environment) SetControlsOnLeft(v bool) {
 	e.t.Helper()
 	e.winCtrl.mu.Lock()
@@ -678,7 +679,7 @@ func (e *Environment) SafeInset() geom.Edges {
 }
 
 // SetSafeInset updates the simulated titlebar safe insets, notifying
-// [gfx.UseWindowState] consumers, and flushes.
+// [ui.UseWindowState] consumers, and flushes.
 func (e *Environment) SetSafeInset(insets geom.Edges) {
 	e.t.Helper()
 	e.winCtrl.mu.Lock()
@@ -696,7 +697,7 @@ func (e *Environment) TitleBar() gfx.TitleBarConfig {
 }
 
 // SetTitleBar sets the simulated window's resolved titlebar, as a backend
-// would report it after resolution, notifying [gfx.UseWindowState] consumers
+// would report it after resolution, notifying [ui.UseWindowState] consumers
 // and mounted titlebar slots, and flushes. Controls left at [gfx.PresentAuto]
 // stand for the controls Kite draws.
 func (e *Environment) SetTitleBar(cfg gfx.TitleBarConfig) {

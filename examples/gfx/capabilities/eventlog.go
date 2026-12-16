@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -66,7 +66,7 @@ var EventLog = kitex.FC("EventLog", func(p EventLogProps) kitex.Node {
 		p.Store.clearLog()
 	}
 
-	return gfx.View.Style(s.Rail,
+	return ui.Box.Style(s.Rail,
 		Card.Props(CardProps{
 			ID:    "card-log",
 			Title: "Event log",
@@ -78,7 +78,7 @@ var EventLog = kitex.FC("EventLog", func(p EventLogProps) kitex.Node {
 				OnPress: clearLog,
 			}),
 		},
-			gfx.View(gfx.ViewProps{ID: "event-log", Style: s.List},
+			ui.Box(ui.BoxProps{ID: "event-log", Style: s.List},
 				kitex.IfElseFn(len(events) == 0,
 					func() kitex.Node {
 						return Note.Props(NoteProps{Text: "No events recorded."})
@@ -107,11 +107,11 @@ type EventEntryProps struct {
 var EventEntry = kitex.FC("EventEntry", func(p EventEntryProps) kitex.Node {
 	s := eventLogStyle
 
-	return gfx.View.Style(s.Entry,
-		gfx.View.Style(s.Tag,
+	return ui.Box.Style(s.Entry,
+		ui.Box.Style(s.Tag,
 			kitex.Text(sourceOf(p.Text)),
 		),
-		gfx.View.Style(s.Text,
+		ui.Box.Style(s.Text,
 			kitex.Text(p.Text),
 		),
 	)

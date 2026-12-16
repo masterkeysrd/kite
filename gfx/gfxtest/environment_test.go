@@ -8,8 +8,8 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -78,7 +78,7 @@ func TestNewTrayPanelHarness(t *testing.T) {
 		t.Fatal("expected NewTrayPanel to start hidden")
 	}
 
-	env.Render(gfx.View(gfx.ViewProps{ID: "panel-root"}, kitex.Text("Hello")))
+	env.Render(ui.Box(ui.BoxProps{ID: "panel-root"}, kitex.Text("Hello")))
 	if env.FrameCount() != 0 {
 		t.Fatalf("expected 0 rendered frames while hidden, got %d", env.FrameCount())
 	}
@@ -114,7 +114,7 @@ func TestEnvironmentAppMenuPresentationHelpers(t *testing.T) {
 
 	env.SetAppMenuHosted(true)
 
-	env.Render(gfx.AppMenu.Props(gfx.AppMenuProps{}))
+	env.Render(ui.AppMenu.Props(ui.AppMenuProps{}))
 	if env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected the AppMenu slot to render nothing while the OS hosts the menu")
 	}

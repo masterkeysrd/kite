@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestRegistryRegisterLookupList(t *testing.T) {
@@ -136,7 +137,7 @@ func TestMountDispatch(t *testing.T) {
 			Name: "decl",
 			Node: func() kitex.Node {
 				called = true
-				return term.Box.Style(Default.Container, kitex.Text("ok"))
+				return ui.Box.Style(Default.Container, kitex.Text("ok"))
 			},
 		}, eng)
 		if !called {

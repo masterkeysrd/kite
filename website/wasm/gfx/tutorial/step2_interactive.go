@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -20,7 +20,7 @@ type TaskRowProps struct {
 
 // TaskRow renders a focusable, clickable task item row.
 var TaskRow = kitex.FC("TaskRow", func(p TaskRowProps) kitex.Node {
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Key:             p.Key,
 		ID:              fmt.Sprintf("task-row-%d", p.Task.ID),
 		AccessibleLabel: taskRowAccessibleLabel(p.Task),
@@ -37,13 +37,13 @@ type FilterBarProps struct {
 
 // FilterBar renders the filter pill buttons.
 var FilterBar = kitex.FC("FilterBar", func(p FilterBarProps) kitex.Node {
-	return gfx.View.Style(learnStyles.filterRow,
+	return ui.Box.Style(learnStyles.filterRow,
 		kitex.Map([]string{"All", "Open", "Done"}, func(name string, _ int) kitex.Node {
 			btnStyle := learnStyles.filterBtn
 			if p.Active == name {
 				btnStyle = learnStyles.filterBtnActive
 			}
-			return gfx.Button(gfx.ButtonProps{
+			return ui.Button(ui.ButtonProps{
 				Key:     name,
 				ID:      "filter-" + strings.ToLower(name),
 				Style:   btnStyle,
@@ -78,11 +78,11 @@ var LearnInteractiveDemo = kitex.FC("LearnInteractiveDemo", func(_ kitex.NoProps
 
 func taskListView(tasks []Task, onToggle func(int)) kitex.Node {
 	if len(tasks) == 0 {
-		return gfx.View(gfx.ViewProps{ID: "task-empty", Style: learnStyles.emptyText},
+		return ui.Box(ui.BoxProps{ID: "task-empty", Style: learnStyles.emptyText},
 			kitex.Text("No matching tasks."),
 		)
 	}
-	return gfx.View.Style(learnStyles.list,
+	return ui.Box.Style(learnStyles.list,
 		kitex.Map(tasks, func(item Task, _ int) kitex.Node {
 			return TaskRow.Props(TaskRowProps{
 				Key:     strconv.Itoa(item.ID),

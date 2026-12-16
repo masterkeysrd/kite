@@ -12,6 +12,7 @@ import (
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
 	el "github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 
 	st "github.com/masterkeysrd/kite/term/style"
 )
@@ -86,10 +87,10 @@ func WithExitBar(app dom.Element, hints ...Hint) *el.BoxElement {
 // KitexExitBar builds the Kitex key-hint bar.
 func KitexExitBar(hints ...Hint) kx.Node {
 	s := exitBarStyle
-	return term.Box.Style(s.Bar,
+	return ui.Box.Style(s.Bar,
 		kx.Map(barHints(hints), func(h Hint, _ int) kx.Node {
-			return term.Box(term.BoxProps{},
-				term.Span.Style(s.Key,
+			return ui.Box(ui.BoxProps{},
+				ui.Span.Style(s.Key,
 					kx.Text("["+h.Key+"]"),
 				),
 				kx.Text(" "+h.Label),
@@ -101,9 +102,9 @@ func KitexExitBar(hints ...Hint) kx.Node {
 // KitexWithExitBar wraps a Kitex app with the exit bar.
 func KitexWithExitBar(app kx.Node, hints ...Hint) kx.Node {
 	s := exitBarStyle
-	return term.Box.Style(s.Shell,
-		term.Box.Style(s.Content, app),
-		term.Box.Style(s.Wrap,
+	return ui.Box.Style(s.Shell,
+		ui.Box.Style(s.Content, app),
+		ui.Box.Style(s.Wrap,
 			KitexExitBar(hints...),
 		),
 	)

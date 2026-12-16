@@ -9,9 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -74,8 +74,8 @@ var App = kitex.FC("TodoApp", func(kitex.NoProps) kitex.Node {
 		dispatch(action{Kind: "filter", Text: id})
 	}
 
-	return gfx.View.Style(s.Page,
-		gfx.View.Style(s.Card,
+	return ui.Box.Style(s.Page,
+		ui.Box.Style(s.Card,
 			Header.Props(HeaderProps{Eyebrow: "TASKS   /   TODAY", Title: "Todo list"}),
 			NewTask.Props(NewTaskProps{OnAdd: add}),
 			FilterBar.Props(FilterBarProps{
@@ -118,10 +118,10 @@ var Header = kitex.FC("Header", func(p HeaderProps) kitex.Node {
 	s := headerStyle
 
 	return kitex.Fragment(
-		gfx.View.Style(s.Eyebrow,
+		ui.Box.Style(s.Eyebrow,
 			kitex.Text(p.Eyebrow),
 		),
-		gfx.View.Style(s.Title,
+		ui.Box.Style(s.Title,
 			kitex.Text(p.Title),
 		),
 	)
@@ -164,8 +164,8 @@ var NewTask = kitex.FC("NewTask", func(p NewTaskProps) kitex.Node {
 		}
 	}
 
-	return gfx.View.Style(s.Row,
-		gfx.TextInput(gfx.TextInputProps{
+	return ui.Box.Style(s.Row,
+		ui.TextInput(ui.TextInputProps{
 			ID:              "new-task",
 			AccessibleLabel: "New task",
 			Placeholder:     "What needs doing?",
@@ -174,7 +174,7 @@ var NewTask = kitex.FC("NewTask", func(p NewTaskProps) kitex.Node {
 			OnChange:        setDraft,
 			OnKeyDown:       submitOnEnter,
 		}),
-		gfx.Button(gfx.ButtonProps{ID: "add", Style: s.Add, OnPress: add},
+		ui.Button(ui.ButtonProps{ID: "add", Style: s.Add, OnPress: add},
 			kitex.Text("Add"),
 		),
 	)
@@ -211,7 +211,7 @@ var FilterBar = kitex.FC("FilterBar", func(p FilterBarProps) kitex.Node {
 		noun = "item"
 	}
 
-	return gfx.View.Style(s.Bar,
+	return ui.Box.Style(s.Bar,
 		kitex.Map(filters, func(f filter, _ int) kitex.Node {
 			return FilterButton.Props(FilterButtonProps{
 				Key:      f.ID,
@@ -220,8 +220,8 @@ var FilterBar = kitex.FC("FilterBar", func(p FilterBarProps) kitex.Node {
 				OnSelect: p.OnSelect,
 			})
 		}),
-		gfx.View.Style(s.Spacer),
-		gfx.View(gfx.ViewProps{ID: "left", Style: s.Left},
+		ui.Box.Style(s.Spacer),
+		ui.Box(ui.BoxProps{ID: "left", Style: s.Left},
 			kitex.Textf("%d %s left", p.Remaining, noun),
 		),
 	)
@@ -273,7 +273,7 @@ var FilterButton = kitex.FC("FilterButton", func(p FilterButtonProps) kitex.Node
 		p.OnSelect(p.Filter.ID)
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:      "filter-" + p.Filter.ID,
 		Style:   look,
 		OnPress: selectFilter,
@@ -311,9 +311,9 @@ type TaskListProps struct {
 var TaskList = kitex.FC("TaskList", func(p TaskListProps) kitex.Node {
 	s := taskListStyle
 
-	return gfx.View(gfx.ViewProps{ID: "tasks", Style: s.List},
+	return ui.Box(ui.BoxProps{ID: "tasks", Style: s.List},
 		kitex.If(len(p.Tasks) == 0, func() kitex.Node {
-			return gfx.View(gfx.ViewProps{ID: "empty", Style: s.Empty},
+			return ui.Box(ui.BoxProps{ID: "empty", Style: s.Empty},
 				kitex.Text("Nothing here."),
 			)
 		}),
@@ -445,8 +445,8 @@ var TaskItem = kitex.FC("TaskItem", func(p TaskItemProps) kitex.Node {
 		p.OnRemove(t.ID)
 	}
 
-	return gfx.View(gfx.ViewProps{ID: taskID(t.ID, "row"), Style: s.Row},
-		gfx.Button(gfx.ButtonProps{
+	return ui.Box(ui.BoxProps{ID: taskID(t.ID, "row"), Style: s.Row},
+		ui.Button(ui.ButtonProps{
 			ID:              taskID(t.ID, "toggle"),
 			Role:            "checkbox",
 			AccessibleLabel: "Mark " + t.Text + " done",
@@ -454,13 +454,13 @@ var TaskItem = kitex.FC("TaskItem", func(p TaskItemProps) kitex.Node {
 			OnPress:         toggle,
 		},
 			kitex.If(t.Done, func() kitex.Node {
-				return gfx.View.Style(s.CheckMark)
+				return ui.Box.Style(s.CheckMark)
 			}),
 		),
-		gfx.View(gfx.ViewProps{ID: taskID(t.ID, "label"), Style: label},
+		ui.Box(ui.BoxProps{ID: taskID(t.ID, "label"), Style: label},
 			kitex.Text(t.Text),
 		),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:              taskID(t.ID, "edit"),
 			AccessibleLabel: "Edit " + t.Text,
 			Style:           s.Action,
@@ -468,7 +468,7 @@ var TaskItem = kitex.FC("TaskItem", func(p TaskItemProps) kitex.Node {
 		},
 			kitex.Text("Edit"),
 		),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:              taskID(t.ID, "delete"),
 			AccessibleLabel: "Delete " + t.Text,
 			Style:           s.Action,
@@ -542,8 +542,8 @@ var TaskEditor = kitex.FC("TaskEditor", func(p TaskEditorProps) kitex.Node {
 		}
 	}
 
-	return gfx.View(gfx.ViewProps{ID: taskID(t.ID, "row"), Style: s.Row},
-		gfx.TextInput(gfx.TextInputProps{
+	return ui.Box(ui.BoxProps{ID: taskID(t.ID, "row"), Style: s.Row},
+		ui.TextInput(ui.TextInputProps{
 			ID:              taskID(t.ID, "input"),
 			Ref:             input,
 			AccessibleLabel: "Edit task",
@@ -580,9 +580,9 @@ type FooterProps struct {
 var Footer = kitex.FC("Footer", func(p FooterProps) kitex.Node {
 	s := footerStyle
 
-	return gfx.View.Style(s.Footer,
+	return ui.Box.Style(s.Footer,
 		kitex.If(p.AnyDone, func() kitex.Node {
-			return gfx.Button(gfx.ButtonProps{
+			return ui.Button(ui.ButtonProps{
 				ID:      "clear-done",
 				Style:   s.ClearAll,
 				OnPress: p.OnClear,

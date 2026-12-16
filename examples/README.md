@@ -29,7 +29,7 @@ Run any of them with `go run ./examples/term/<name>`.
 | [navigation](term/navigation/) | `go run ./examples/term/navigation` | Directional arrow-key spatial focus navigation with a virtual arrow pad |
 | [animation](term/animation/) | `go run ./examples/term/animation` | Property interpolation, easing curves, and animated Grid track interpolation |
 | [kitex](term/kitex/) | `go run ./examples/term/kitex` | `kitex.Map` keyed lists, `UseFocus`/`UseKeyboard`, nested `CreateContext` providers, refs, `UseEffectCleanup`, and `UseReducer` |
-| [autocomplete](term/autocomplete/) | `go run ./examples/term/autocomplete` | Command-palette autocomplete menu anchored with `term.Overlay` and toggled with `Ctrl+Space` |
+| [autocomplete](term/autocomplete/) | `go run ./examples/term/autocomplete` | Command-palette autocomplete menu anchored with `ui.Overlay` and toggled with `Ctrl+Space` |
 | [form](term/form/) | `go run ./examples/term/form` | Declarative validation, selects, radios, checkboxes, and submission payloads via `form` |
 | [kites](term/kites/) | `go run ./examples/term/kites` | Selector-sliced global state store via `kites` |
 | [wind](term/wind/) | `go run ./examples/term/wind` | Async queries, background refetches, and cache-invalidating mutations via `wind` |
@@ -52,8 +52,8 @@ Run any of them with `go run ./examples/gfx/<name>`. Start with `App` in each de
 | [Gallery](gfx/gallery/) | `go run ./examples/gfx/gallery` | Generated images, wrapped thumbnail grid, filter, full-window viewer overlay, zoom and panning |
 | [Component gallery](gfx/widgets/) | `go run ./examples/gfx/widgets` | A card for every GFX element: sidebar categories, search, wrapped scrolling grid, forms, lists, table, progress, image, overlay and dialog |
 | [Typography](gfx/text/) | `go run ./examples/gfx/text` | Per-rune multi-script and BiDi fallback, color emoji across sizes, font weights and styles, and an IME and editing sandbox |
-| [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, `Classic`/`Overlay` scrollbars, and responsive `@media` with `gfx.UseViewport` |
-| [Styling & compositing](gfx/styling/) | `go run ./examples/gfx/styling` | `BackdropFilter` (Gaussian blur and color-matrix ops), all 12 `MixBlendMode` values, `Opacity`, shadows and outlines, frosted modal dialog, `gfx.UseTheme()`, transforms, and animations |
+| [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, `Classic`/`Overlay` scrollbars, and responsive `@media` with `ui.UseViewport` |
+| [Styling & compositing](gfx/styling/) | `go run ./examples/gfx/styling` | `BackdropFilter` (Gaussian blur and color-matrix ops), all 12 `MixBlendMode` values, `Opacity`, shadows and outlines, frosted modal dialog, `ui.UseTheme()`, transforms, and animations |
 | [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar and shortcuts, context menus, system tray icon and auto-height tray panel, native window/panel backdrops, custom titlebars, window opacity, `--tray-only` accessory mode, plus **Clipboard** and **Launcher** tabs |
 
 The **Clipboard** workbench and **Resource launcher** live inside [Desktop capabilities](gfx/capabilities/):

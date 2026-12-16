@@ -12,7 +12,7 @@ import (
 )
 
 // TestHotStructSizeBudgets guards per-node memory: default and intrinsic
-// styles are shared pointers, so a ViewElement must not grow back to hold
+// styles are shared pointers, so a BoxElement must not grow back to hold
 // inline styles.
 func TestHotStructSizeBudgets(t *testing.T) {
 	tests := []struct {
@@ -20,7 +20,7 @@ func TestHotStructSizeBudgets(t *testing.T) {
 		got  uintptr
 		max  uintptr
 	}{
-		{"ViewElement", unsafe.Sizeof(element.ViewElement{}), 352},
+		{"BoxElement", unsafe.Sizeof(element.BoxElement{}), 352},
 	}
 	for _, tc := range tests {
 		t.Logf("sizeof(%s) = %d bytes", tc.name, tc.got)
@@ -58,20 +58,20 @@ func TestListRowHeapBudget(t *testing.T) {
 		Color(style.Hex("#6ce5b8"))
 
 	env := gfxtest.New(t, 800, 700)
-	env.Window.Body().AppendChild(element.View())
+	env.Window.Body().AppendChild(element.Box())
 	env.Flush()
 	before := retainedHeap()
 
 	entries := make([]any, rows)
 	for i := range entries {
-		entries[i] = element.View(
+		entries[i] = element.Box(
 			element.Text("Sensor "+string(rune('A'+i%26))).Style(label),
 			element.Text(strconv.Itoa(1200+i%800)+" mV  /  NOMINAL").Style(reading),
 		).Style(rowStyle)
 	}
 	body := env.Window.Body()
 	body.RemoveChild(body.FirstChild())
-	body.AppendChild(element.View(entries...).Style(style.S().OverflowY(style.OverflowAuto)))
+	body.AppendChild(element.Box(entries...).Style(style.S().OverflowY(style.OverflowAuto)))
 	env.Flush()
 	perRow := (int64(retainedHeap()) - int64(before)) / rows
 	runtime.KeepAlive(env)

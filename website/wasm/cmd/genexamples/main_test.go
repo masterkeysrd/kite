@@ -320,12 +320,14 @@ const gfxProgram = `package main
 
 import (
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
 var App = kitex.FC("Card", func(kitex.NoProps) kitex.Node {
-	return gfx.Text(gfx.TextProps{}, kitex.Text("hi"))
+	return ui.Box(ui.BoxProps{ID: "card"},
+		ui.Text(ui.TextProps{}, kitex.Text("hi")),
+	)
 })
 
 func main() {
@@ -343,6 +345,8 @@ func TestGenerateExample_GFX(t *testing.T) {
 	got := string(out)
 	for _, want := range []string{
 		`"github.com/masterkeysrd/kite/website/wasm/gfx/demo"`,
+		`"github.com/masterkeysrd/kite/gfx/ui"`,
+		`ui.Box(ui.BoxProps{ID: "card"},`,
 		"Width:  300",
 		"Height: 200",
 		"Node:   App,",

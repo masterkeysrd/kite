@@ -27,7 +27,7 @@ var _ TitleBarRenderer = (*DefaultTitleBarRenderer)(nil)
 
 // CreateTitleBar builds the bar.
 func (r *DefaultTitleBarRenderer) CreateTitleBar(p TitleBarFaceProps) dom.Element {
-	bar := element.NewView(p.Env.Document)
+	bar := element.NewBox(p.Env.Document)
 	bar.SetID("kite-titlebar")
 	bar.SetStyle(DefaultTitleBarStyle(p))
 	bar.AppendChild(group(p, groupStyle(titleBarGap, style.JustifyStart).Flex(1, 1, style.Px(0))))
@@ -40,7 +40,7 @@ func (r *DefaultTitleBarRenderer) CreateTitleBar(p TitleBarFaceProps) dom.Elemen
 // UpdateTitleBar refreshes the bar after its props changed. It only rebuilds
 // the part of the bar whose contents changed, so slot elements stay mounted.
 func (*DefaultTitleBarRenderer) UpdateTitleBar(el dom.Element, p TitleBarFaceProps) {
-	bar, ok := el.(*element.ViewElement)
+	bar, ok := el.(*element.BoxElement)
 	if !ok {
 		return
 	}
@@ -101,7 +101,7 @@ func groupStyle(gap float32, justify style.Justify) style.Style {
 }
 
 func group(p TitleBarFaceProps, s style.Style) dom.Element {
-	g := element.NewView(p.Env.Document)
+	g := element.NewBox(p.Env.Document)
 	g.SetStyle(s)
 	return g
 }
@@ -142,7 +142,7 @@ func startKey(p TitleBarFaceProps) string {
 
 func fillStart(g dom.Element, p TitleBarFaceProps) {
 	if w := spacer(p); w > 0 {
-		sp := element.NewView(p.Env.Document)
+		sp := element.NewBox(p.Env.Document)
 		sp.SetStyle(style.S().Width(style.Px(w)).Height(style.Px(1)).Flex(0, 0, style.Auto))
 		g.AppendChild(sp)
 	}

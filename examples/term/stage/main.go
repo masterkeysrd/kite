@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/x/stage"
 )
 
@@ -175,7 +176,7 @@ func NewStage() *stage.Stage {
 	stg.GlobalBool("Show Border", true)
 
 	stg.WithContextDecorator(func(c *stage.Context, node kx.Node) kx.Node {
-		return term.Box.Style(wrapperStyle(c),
+		return ui.Box.Style(wrapperStyle(c),
 			node,
 		)
 	})
@@ -193,7 +194,7 @@ func NewStage() *stage.Stage {
 					btn = s.Disabled
 				}
 
-				return term.Button(term.ButtonProps{
+				return ui.Button(ui.ButtonProps{
 					Disabled: disabled,
 					Style:    btn,
 					OnClick: func(e *event.MouseEvent) {
@@ -210,7 +211,7 @@ func NewStage() *stage.Stage {
 				s := buttonSceneStyle
 				label := c.Text("Danger Label", "Delete Account")
 
-				return term.Button(term.ButtonProps{
+				return ui.Button(ui.ButtonProps{
 					Style: s.Danger,
 					OnClick: func(e *event.MouseEvent) {
 						c.Log("Danger Button clicked!")
@@ -231,8 +232,8 @@ func NewStage() *stage.Stage {
 				placeholder := c.Text("Placeholder Text", "Enter username...")
 				val := c.Text("Value String", "")
 
-				return term.Box.Style(s.Column,
-					term.Input(term.InputProps{
+				return ui.Box.Style(s.Column,
+					ui.Input(ui.InputProps{
 						Value:       val,
 						Placeholder: placeholder,
 						Style:       s.Input,
@@ -263,7 +264,7 @@ func NewStage() *stage.Stage {
 					badge = s.Error
 				}
 
-				return term.Box.Style(badge,
+				return ui.Box.Style(badge,
 					kx.Text(selectedStatus),
 				)
 			},
@@ -278,15 +279,15 @@ func NewStage() *stage.Stage {
 				s.CounterLabel = s.CounterLabel.Foreground(sceneColors(c).muted)
 				count := c.Int("Count", 0)
 
-				return term.Box.Style(s.Counter,
-					term.Box.Style(s.CounterLabel,
+				return ui.Box.Style(s.Counter,
+					ui.Box.Style(s.CounterLabel,
 						kx.Text("Current Count"),
 					),
-					term.Box.Style(s.Count,
+					ui.Box.Style(s.Count,
 						kx.Textf("%d", count),
 					),
-					term.Box.Style(s.CounterActions,
-						term.Button(term.ButtonProps{
+					ui.Box.Style(s.CounterActions,
+						ui.Button(ui.ButtonProps{
 							Style: s.LogButton,
 							OnClick: func(e *event.MouseEvent) {
 								c.Log(fmt.Sprintf("Count is %d", count))
@@ -313,14 +314,14 @@ func NewStage() *stage.Stage {
 					bar = s.BarMid
 				}
 
-				return term.Box.Style(s.Column,
-					term.Box.Style(s.ProgressHeader,
+				return ui.Box.Style(s.Column,
+					ui.Box.Style(s.ProgressHeader,
 						kx.Text("Progress"),
 						kx.Textf("%d%%", progress),
 					),
 
-					term.Box.Style(s.ProgressTrack,
-						term.Box.Style(bar.Width(st.Pct(float32(progress))),
+					ui.Box.Style(s.ProgressTrack,
+						ui.Box.Style(bar.Width(st.Pct(float32(progress))),
 							kx.Text(" "),
 						),
 					),
@@ -392,15 +393,15 @@ var cardViewStyle = CardViewStyle{
 var Card = kx.FC("Card", func(p CardViewProps) kx.Node {
 	s := cardViewStyle
 
-	return term.Box.Style(cardStyle(p.Color),
-		term.Box.Style(cardTitleStyle(p.Color),
+	return ui.Box.Style(cardStyle(p.Color),
+		ui.Box.Style(cardTitleStyle(p.Color),
 			kx.Text(p.Title),
 		),
 		kx.Text(p.Subtitle),
 		kx.If(p.ShowAction, func() kx.Node {
 			return kx.Fragment(
-				term.Box.Style(s.Spacer),
-				term.Button(term.ButtonProps{
+				ui.Box.Style(s.Spacer),
+				ui.Button(ui.ButtonProps{
 					Style: cardActionStyle(p.Color, p.onCard),
 					OnClick: func(e *event.MouseEvent) {
 						p.OnAction()
@@ -477,7 +478,7 @@ func main() {
 	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	root.Render(App())
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)

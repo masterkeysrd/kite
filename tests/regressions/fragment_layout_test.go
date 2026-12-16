@@ -5,9 +5,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestFragmentLayout_OverflowAuto(t *testing.T) {
@@ -24,12 +24,12 @@ func TestFragmentLayout_OverflowAuto(t *testing.T) {
 
 		var children []kitex.Node
 		for range items() {
-			children = append(children, term.Box(term.BoxProps{
+			children = append(children, ui.Box(ui.BoxProps{
 				Style: style.S().Height(style.Cells(2)).Width(style.Cells(10)),
 			}))
 		}
 
-		return term.Box(term.BoxProps{
+		return ui.Box(ui.BoxProps{
 			Style: style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
@@ -38,7 +38,7 @@ func TestFragmentLayout_OverflowAuto(t *testing.T) {
 				Height(style.Cells(10)),
 		},
 			kitex.Fragment(children...),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				Ref:   staticRef,
 				Style: style.S().Height(style.Cells(1)).Width(style.Cells(10)),
 			}),
@@ -48,7 +48,7 @@ func TestFragmentLayout_OverflowAuto(t *testing.T) {
 	container := e.Document().CreateElement("div", nil)
 	e.Document().AppendChild(container)
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 	root.Render(App())
 	e.RenderFrame()

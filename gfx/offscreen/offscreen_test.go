@@ -100,7 +100,7 @@ func TestOffscreenCustomRunPresentsFrames(t *testing.T) {
 		ScaleFactor: 2,
 		Frames:      frames,
 	})
-	app.Body().AppendChild(element.View("hello").Style(style.S().Width(style.Px(50))))
+	app.Body().AppendChild(element.Box("hello").Style(style.S().Width(style.Px(50))))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := runAsync(app, ctx)
@@ -122,7 +122,7 @@ func TestOffscreenFramesReceiveUploadsAndLists(t *testing.T) {
 		ScaleFactor: 2,
 		Frames:      frames,
 	})
-	eng.Body().AppendChild(element.View("hello").Style(style.S().Width(style.Px(80))))
+	eng.Body().AppendChild(element.Box("hello").Style(style.S().Width(style.Px(80))))
 	eng.Flush()
 	if err := eng.Err(); err != nil {
 		t.Fatalf("Flush() err = %v", err)

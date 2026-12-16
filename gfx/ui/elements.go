@@ -1,6 +1,7 @@
-package gfx
+package ui
 
-//go:generate go run ../internal/tools/genprops -base elements.go -vdom ../internal/gfx/vdom
+//go:generate -command props go run ../../internal/tools/genprops -hint "go generate ./gfx/ui"
+//go:generate props -base elements.go -vdom ../../internal/gfx/vdom
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
@@ -54,12 +55,12 @@ type ElementProps struct {
 
 func (p ElementProps) withStyle(s style.Style) ElementProps { p.Style = s; return p }
 
-// ViewProps configures a [View] element.
-type ViewProps ElementProps
+// BoxProps configures a [Box] element.
+type BoxProps ElementProps
 
-// HostRef returns the ref setter for the [View] host element.
-func (p ViewProps) HostRef() kitex.RefSetter          { return p.Ref }
-func (p ViewProps) withStyle(s style.Style) ViewProps { p.Style = s; return p }
+// HostRef returns the ref setter for the [Box] host element.
+func (p BoxProps) HostRef() kitex.RefSetter         { return p.Ref }
+func (p BoxProps) withStyle(s style.Style) BoxProps { p.Style = s; return p }
 
 // TextProps configures a [Text] element.
 type TextProps ElementProps
@@ -159,10 +160,6 @@ func (t ContainerTag[P]) Style(s style.Style, children ...kitex.Node) kitex.Node
 	return kitex.TrackHostSource(t(zero.withStyle(s), children...))
 }
 
-type documentHost interface {
-	Document() dom.Document
-}
-
 func registerContainer[P StylableProps[P], V any](
 	tag string,
 	create func(dom.Document, *V) dom.Node,
@@ -172,7 +169,7 @@ func registerContainer[P StylableProps[P], V any](
 	return kitex.NewHostContainer(
 		tag,
 		func(host kitex.Host, p *P) kitex.HostNode {
-			return create(host.(documentHost).Document(), props(p))
+			return create(domhost.DocumentOf(host), props(p))
 		},
 		func(node kitex.HostNode, old, next *P) {
 			apply(node.(dom.Node), props(old), props(next))
@@ -180,10 +177,10 @@ func registerContainer[P StylableProps[P], V any](
 	)
 }
 
-// View creates a general-purpose container for child nodes.
-var View = registerContainer("view", vdom.NewView, vdom.ApplyView,
-	func(p *ViewProps) *vdom.ViewProps {
-		return (*vdom.ViewProps)(p)
+// Box creates a general-purpose container for child nodes.
+var Box = registerContainer("box", vdom.NewBox, vdom.ApplyBox,
+	func(p *BoxProps) *vdom.BoxProps {
+		return (*vdom.BoxProps)(p)
 	},
 )
 
@@ -221,9 +218,6 @@ var Image = registerContainer("image", vdom.NewImage, vdom.ApplyImage,
 		return (*vdom.ImageProps)(p)
 	},
 )
-
-// Div is an alternative name for [View].
-var Div = View
 
 // Span creates an inline container, like an HTML span.
 var Span = registerContainer("span", vdom.NewSpan, vdom.ApplySpan,

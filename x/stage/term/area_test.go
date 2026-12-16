@@ -12,9 +12,9 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/x/stage"
 )
 
@@ -31,7 +31,7 @@ func colorWorkbench(t *testing.T, theme string) *termtest.Harness {
 			c.Log(fmt.Sprintf(`save("a b", -2.5, true, null, %d)`, count))
 		}
 
-		return term.Button(term.ButtonProps{OnClick: emit},
+		return ui.Button(ui.ButtonProps{OnClick: emit},
 			kitex.Text("Emit"),
 		)
 	}
@@ -167,7 +167,7 @@ func TestStageApp_ReconcilesKnobs(t *testing.T) {
 	container := element.NewBox(doc)
 
 	// Render the stage UI
-	mounted := term.CreateRootIn(container)
+	mounted := ui.CreateRootIn(container)
 	mounted.Render(renderUI(stg))
 	defer mounted.Unmount()
 
@@ -271,7 +271,7 @@ func scrollWorkbench(t *testing.T, height int) *termtest.Harness {
 				c.Log(fmt.Sprintf("event %02d", sequence))
 			}
 
-			return term.Button(term.ButtonProps{OnClick: emit},
+			return ui.Button(ui.ButtonProps{OnClick: emit},
 				kitex.Text("Emit"),
 			)
 		}

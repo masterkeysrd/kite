@@ -88,7 +88,7 @@ type AppMenu struct {
 	win  Window
 	opts AppMenuOptions
 
-	host     *element.ViewElement
+	host     *element.BoxElement
 	kind     appMenuKind
 	bar      *MenuBar
 	button   *MenuButton
@@ -103,7 +103,7 @@ type AppMenu struct {
 // [AppMenu.Attach] to do it at a known moment.
 func NewAppMenu(win Window, opts AppMenuOptions) *AppMenu {
 	a := &AppMenu{win: win, opts: opts}
-	a.host = element.NewView(win.Document())
+	a.host = element.NewBox(win.Document())
 	a.host.SetHidden(true)
 	if eng := engineOfDoc(win.Document()); eng != nil {
 		eng.PostMacro(a.Attach)

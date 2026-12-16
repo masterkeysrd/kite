@@ -29,14 +29,14 @@ func apply(el element.Element, p ElementProps) {
 	listen(el, event.EventScroll, p.OnScroll)
 }
 
-type ViewProps ElementProps
+type BoxProps ElementProps
 
-func NewView(doc dom.Document, p *ViewProps) dom.Node {
-	return element.NewView(doc)
+func NewBox(doc dom.Document, p *BoxProps) dom.Node {
+	return element.NewBox(doc)
 }
 
-func ApplyView(n dom.Node, old, p *ViewProps) {
-	el := n.(*element.ViewElement)
+func ApplyBox(n dom.Node, old, p *BoxProps) {
+	el := n.(*element.BoxElement)
 	apply(el, ElementProps(*p))
 }
 

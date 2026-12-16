@@ -44,18 +44,22 @@ func TestWidgetPhaseGuard(t *testing.T) {
 
 func TestElementRefSetTextAndHandlers(t *testing.T) {
 	var (
-		status *element.ViewElement
+		status *element.BoxElement
 		btn    *element.ButtonElement
 		input  *element.TextInputElement
 	)
 
-	root := element.View(
-		element.View("Initial").Ref(&status),
+	root := element.Box(
+		element.Box("Initial").Ref(&status),
 		element.Button("Save").Ref(&btn),
 		element.TextInput("").Ref(&input),
 	)
 	if root == nil || status == nil || btn == nil || input == nil {
 		t.Fatal("expected Ref to capture concrete element pointers")
+	}
+
+	if got := root.TagName(); got != "box" {
+		t.Errorf("Box tag = %q, want box", got)
 	}
 
 	// Nil dst must not panic.

@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -85,10 +86,10 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	}
 	snap := useCapabilitiesStore(store)
 
-	tr := gfx.UseTray()
-	getDoc := gfx.UseDocument()
-	appMenuHosted := gfx.UseWindowState(selectAppMenuHosted)
-	th := gfx.UseTheme()
+	tr := ui.UseTray()
+	getDoc := ui.UseDocument()
+	appMenuHosted := ui.UseWindowState(selectAppMenuHosted)
+	th := ui.UseTheme()
 
 	kitex.UseEffect(func() {
 		store.update(func(st *capabilitiesSnapshot) {
@@ -102,7 +103,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		store.document = getDoc
 	})
 
-	gfx.UseAppMenu(buildMainMenuBar(store, snap, p.Actions))
+	ui.UseAppMenu(buildMainMenuBar(store, snap, p.Actions))
 
 	// Push tray metadata when mounted directly on a single engine (gfxtest).
 	kitex.UseEffect(func() {
@@ -141,11 +142,11 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	cur := currentSection(snap.ActiveTab)
 
 	return bgOpacityCtx.Provider(snap.BgOpacity,
-		gfx.View(gfx.ViewProps{ID: "page", Style: pageStyleFor(snap.BgOpacity)},
+		ui.Box(ui.BoxProps{ID: "page", Style: pageStyleFor(snap.BgOpacity)},
 			WindowChrome.Props(WindowChromeProps{
 				Custom: snap.CustomTitleBar,
 			}),
-			gfx.View.Style(s.Shell,
+			ui.Box.Style(s.Shell,
 				demoutil.Sidebar.Props(demoutil.SidebarProps{
 					Brand:       "Capabilities",
 					Width:       168,
@@ -154,7 +155,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 					ActiveID:    cur.ID,
 					OnSelect:    selectSection,
 				}),
-				gfx.View.Style(s.Main,
+				ui.Box.Style(s.Main,
 					demoutil.TopBar.Props(demoutil.TopBarProps{
 						Title: cur.Title,
 						Extra: ThemeSwitch.Props(ThemeSwitchProps{
@@ -162,8 +163,8 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 							OnPref:     setThemePref,
 						}),
 					}),
-					gfx.View.Style(s.Split,
-						gfx.View.Style(s.Content,
+					ui.Box.Style(s.Split,
+						ui.Box.Style(s.Content,
 							TabContent.Props(TabContentProps{
 								Store:           store,
 								Snap:            snap,
@@ -195,13 +196,13 @@ type WindowChromeProps struct {
 var WindowChrome = kitex.FC("WindowChrome", func(p WindowChromeProps) kitex.Node {
 	return kitex.IfElseFn(p.Custom,
 		func() kitex.Node {
-			return gfx.TitleBar.Props(gfx.TitleBarProps{
+			return ui.TitleBar.Props(ui.TitleBarProps{
 				Title:   "Kite Capabilities",
-				Leading: gfx.AppMenu.Props(gfx.AppMenuProps{}),
+				Leading: ui.AppMenu.Props(ui.AppMenuProps{}),
 			})
 		},
 		func() kitex.Node {
-			return gfx.AppMenu.Props(gfx.AppMenuProps{})
+			return ui.AppMenu.Props(ui.AppMenuProps{})
 		},
 	)
 })
@@ -218,7 +219,7 @@ var ThemeSwitch = kitex.FC("ThemeSwitch", func(p ThemeSwitchProps) kitex.Node {
 
 	chips := chipsOf(prefChoices, p.Preference, p.OnPref)
 
-	return gfx.View.Style(s.Wrap,
+	return ui.Box.Style(s.Wrap,
 		kitex.Map(chips, func(c chipSpec, _ int) kitex.Node {
 			return ChipButton.Props(ChipButtonProps{Key: c.ID, Spec: c})
 		}),
@@ -244,7 +245,7 @@ var TabContent = kitex.FC("TabContent", func(p TabContentProps) kitex.Node {
 
 	window := WindowCardProps{Store: p.Store, Actions: p.Actions, Custom: p.Custom}
 
-	return gfx.View(gfx.ViewProps{ID: "sections-grid", Style: s.Grid},
+	return ui.Box(ui.BoxProps{ID: "sections-grid", Style: s.Grid},
 		kitex.If(tab == tabAll, func() kitex.Node {
 			return Overview.Props(OverviewProps{
 				Store:           p.Store,
@@ -370,7 +371,7 @@ func runTrayOnly(store *capabilitiesStore) error {
 		store.log("DevTools: F12 / Alt+P Pick • http://" + addr)
 	}
 	app.AddTray(trayCfg).BindPanel(panel)
-	gfx.CreateRoot(panel.Body()).Render(TrayPanelView.Props(TrayPanelProps{
+	ui.CreateRoot(panel.Body()).Render(TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
 		Actions:  actions,
 		TrayOnly: true,
@@ -543,19 +544,19 @@ func runMultiSurface(
 	trayHandle = app.AddTray(trayCfg)
 	trayHandle.BindPanel(panel)
 
-	gfx.CreateRoot(mainWin.Body()).
+	ui.CreateRoot(mainWin.Body()).
 		Render(App.Props(AppProps{
 			Store:   store,
 			Actions: actions,
 		}))
 
-	gfx.CreateRoot(customWin.Body()).
+	ui.CreateRoot(customWin.Body()).
 		Render(SampleWindowView.Props(SampleWindowProps{
 			Store:   store,
 			Actions: actions,
 		}))
 
-	gfx.CreateRoot(panel.Body()).
+	ui.CreateRoot(panel.Body()).
 		Render(TrayPanelView.Props(TrayPanelProps{
 			Store:    store,
 			Actions:  actions,

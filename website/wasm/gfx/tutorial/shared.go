@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -431,26 +431,26 @@ var learnStyles = struct {
 }
 
 func learnShell(badgeID, rightBadge string, badgeStyle style.Style, children ...kitex.Node) kitex.Node {
-	header := gfx.View.Style(learnStyles.header,
-		gfx.View.Style(learnStyles.brand,
-			gfx.View.Style(learnStyles.brandDot),
-			gfx.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
+	header := ui.Box.Style(learnStyles.header,
+		ui.Box.Style(learnStyles.brand,
+			ui.Box.Style(learnStyles.brandDot),
+			ui.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
 		),
-		gfx.Text(gfx.TextProps{ID: badgeID, Style: badgeStyle}, kitex.Text(rightBadge)),
+		ui.Text(ui.TextProps{ID: badgeID, Style: badgeStyle}, kitex.Text(rightBadge)),
 	)
 	content := append([]kitex.Node{header}, children...)
-	return gfx.View.Style(learnStyles.page,
-		gfx.View(gfx.ViewProps{ID: "task-card", Style: learnStyles.card}, content...),
+	return ui.Box.Style(learnStyles.page,
+		ui.Box(ui.BoxProps{ID: "task-card", Style: learnStyles.card}, content...),
 	)
 }
 
 func taskCheckIndicator(item Task) kitex.Node {
 	if item.Done {
-		return gfx.View.Style(learnStyles.checkDone,
-			gfx.View.Style(learnStyles.checkMark),
+		return ui.Box.Style(learnStyles.checkDone,
+			ui.Box.Style(learnStyles.checkMark),
 		)
 	}
-	return gfx.View.Style(learnStyles.check)
+	return ui.Box.Style(learnStyles.check)
 }
 
 func taskRowContent(item Task) []kitex.Node {
@@ -460,22 +460,22 @@ func taskRowContent(item Task) []kitex.Node {
 	}
 
 	return []kitex.Node{
-		gfx.View.Style(learnStyles.rowLeft,
+		ui.Box.Style(learnStyles.rowLeft,
 			taskCheckIndicator(item),
-			gfx.Text(gfx.TextProps{
+			ui.Text(ui.TextProps{
 				ID:    fmt.Sprintf("task-title-%d", item.ID),
 				Style: titleStyle,
 			}, kitex.Text(item.Title)),
 		),
-		gfx.View.Style(learnStyles.rowBadges,
+		ui.Box.Style(learnStyles.rowBadges,
 			kitex.If(item.Urgent, func() kitex.Node {
-				return gfx.View(gfx.ViewProps{
+				return ui.Box(ui.BoxProps{
 					ID:    fmt.Sprintf("task-urgent-%d", item.ID),
 					Style: learnStyles.urgentTag,
 				}, kitex.Text("Urgent"))
 			}),
 			kitex.If(item.Done, func() kitex.Node {
-				return gfx.View(gfx.ViewProps{
+				return ui.Box(ui.BoxProps{
 					ID:    fmt.Sprintf("task-done-%d", item.ID),
 					Style: learnStyles.doneTag,
 				}, kitex.Text("Done"))

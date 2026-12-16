@@ -70,6 +70,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -81,7 +82,7 @@ var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 		setCount(count() + 1)
 	}
 
-	return gfx.Button(gfx.ButtonProps{OnPress: increment},
+	return ui.Button(ui.ButtonProps{OnPress: increment},
 		kitex.Textf("Count: %d", count()),
 	)
 })
@@ -106,7 +107,7 @@ func main() {
 		Height: 160,
 	})
 
-	gfx.CreateRoot(w.Body()).Render(Counter())
+	ui.CreateRoot(w.Body()).Render(Counter())
 
 	app.OnStart(func(ctx context.Context) error {
 		_, err := w.Open().Await(ctx)
@@ -119,7 +120,7 @@ func main() {
 }
 ```
 
-Run it with `go run .`. The terminal version uses `term.Button` and a terminal host; follow the [terminal quickstart](docs/getting-started/quickstart.md) or the [GFX quickstart](docs/getting-started/gfx.md), then read [Writing Kite code](docs/getting-started/code-style.md).
+Run it with `go run .`. The terminal version uses `ui.Button` from `term/ui` and a terminal host; follow the [terminal quickstart](docs/getting-started/quickstart.md) or the [GFX quickstart](docs/getting-started/gfx.md), then read [Writing Kite code](docs/getting-started/code-style.md).
 
 ## Examples
 
@@ -146,8 +147,8 @@ See [`examples/`](examples/) for the full list and the [docs site](https://maste
 | Area | Packages |
 | --- | --- |
 | Components | [`kitex`](kitex/) (reactive components and hooks), [`kitex/kitextest`](kitex/kitextest/) |
-| Terminal port | [`term`](term/), [`term/element`](term/element/), [`term/style`](term/style/), [`term/termtest`](term/termtest/), [`trail`](trail/) (inline CLIs) |
-| GFX port | [`gfx`](gfx/), [`gfx/element`](gfx/element/), [`gfx/style`](gfx/style/), [`gfx/chrome`](gfx/chrome/) (menus, titlebar), [`gfx/offscreen`](gfx/offscreen/), [`gfx/gfxtest`](gfx/gfxtest/) |
+| Terminal port | [`term`](term/) (engine), [`term/ui`](term/ui/) (Kitex tags and hooks), [`term/element`](term/element/), [`term/style`](term/style/), [`term/termtest`](term/termtest/), [`trail`](trail/) (inline CLIs) |
+| GFX port | [`gfx`](gfx/) (app and windows), [`gfx/ui`](gfx/ui/) (Kitex tags and hooks), [`gfx/element`](gfx/element/), [`gfx/style`](gfx/style/), [`gfx/chrome`](gfx/chrome/) (menus, titlebar), [`gfx/offscreen`](gfx/offscreen/), [`gfx/gfxtest`](gfx/gfxtest/) |
 | Shared contracts | [`core/dom`](core/dom/), [`core/event`](core/event/), [`core/animation`](core/animation/), [`core/promise`](core/promise/), and the rest of [`core/`](core/) |
 | Ecosystem | [`kites`](kites/) (state), [`wind`](wind/) (async data), [`flight`](flight/) (navigation), [`form`](form/) (forms) |
 | Tools | [`devtools`](devtools/) (inspector, X-Ray, profiler), [`x/stage`](x/stage/) (component playground) |

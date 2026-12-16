@@ -11,9 +11,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -74,10 +74,10 @@ var App = kitex.FC("GalleryApp", func(kitex.NoProps) kitex.Node {
 		open(visible[i].Name)
 	}
 
-	return gfx.View.Style(s.Page,
-		gfx.View.Style(s.Card,
+	return ui.Box.Style(s.Page,
+		ui.Box.Style(s.Card,
 			GalleryHeader.Props(GalleryHeaderProps{Shown: len(visible), Total: len(photos)}),
-			gfx.TextInput(gfx.TextInputProps{
+			ui.TextInput(ui.TextInputProps{
 				ID:              "filter",
 				AccessibleLabel: "Filter photos",
 				Placeholder:     "Filter by name",
@@ -131,16 +131,16 @@ type GalleryHeaderProps struct {
 var GalleryHeader = kitex.FC("GalleryHeader", func(p GalleryHeaderProps) kitex.Node {
 	s := galleryHeaderStyle
 
-	return gfx.View.Style(s.Header,
-		gfx.View(gfx.ViewProps{},
-			gfx.View.Style(s.Eyebrow,
+	return ui.Box.Style(s.Header,
+		ui.Box(ui.BoxProps{},
+			ui.Box.Style(s.Eyebrow,
 				kitex.Text("LIBRARY   /   PHOTOS"),
 			),
-			gfx.View.Style(s.Title,
+			ui.Box.Style(s.Title,
 				kitex.Text("Gallery"),
 			),
 		),
-		gfx.View(gfx.ViewProps{ID: "count", Style: s.Count},
+		ui.Box(ui.BoxProps{ID: "count", Style: s.Count},
 			kitex.Textf("%d of %d photos", p.Shown, p.Total),
 		),
 	)
@@ -175,9 +175,9 @@ type PhotoGridProps struct {
 var PhotoGrid = kitex.FC("PhotoGrid", func(p PhotoGridProps) kitex.Node {
 	s := photoGridStyle
 
-	return gfx.View(gfx.ViewProps{ID: "grid", Style: s.Grid},
+	return ui.Box(ui.BoxProps{ID: "grid", Style: s.Grid},
 		kitex.If(len(p.Photos) == 0, func() kitex.Node {
-			return gfx.View(gfx.ViewProps{ID: "empty", Style: s.Empty},
+			return ui.Box(ui.BoxProps{ID: "empty", Style: s.Empty},
 				kitex.Textf("No photos match “%s”.", strings.TrimSpace(p.Filter)),
 			)
 		}),
@@ -239,15 +239,15 @@ var Thumb = kitex.FC("Thumb", func(p ThumbProps) kitex.Node {
 		p.OnOpen(p.Photo.Name)
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:              "thumb-" + strings.ToLower(p.Photo.Name),
 		AccessibleLabel: "Open " + p.Photo.Name,
 		Style:           s.Thumb,
 		Ref:             track,
 		OnPress:         open,
 	},
-		gfx.Image(gfx.ImageProps{Source: p.Photo.Image, Style: s.Image}),
-		gfx.View.Style(s.Caption,
+		ui.Image(ui.ImageProps{Source: p.Photo.Image, Style: s.Image}),
+		ui.Box.Style(s.Caption,
 			kitex.Text(p.Photo.Name),
 		),
 	)
@@ -291,10 +291,10 @@ type ViewerProps struct {
 var Viewer = kitex.FC("Viewer", func(p ViewerProps) kitex.Node {
 	s := viewerStyle
 	closeButton := kitex.UseRef[*element.ButtonElement](nil)
-	backdrop := kitex.UseRef[*element.ViewElement](nil)
+	backdrop := kitex.UseRef[*element.BoxElement](nil)
 	zoomIn := kitex.UseRef[*element.ButtonElement](nil)
 	zoomOut := kitex.UseRef[*element.ButtonElement](nil)
-	getDoc := gfx.UseDocument()
+	getDoc := ui.UseDocument()
 	kitex.UseLayoutEffect(func() {
 		if el := closeButton.Current; el != nil {
 			el.Focus()
@@ -366,7 +366,7 @@ var Viewer = kitex.FC("Viewer", func(p ViewerProps) kitex.Node {
 		}
 	}
 
-	return gfx.Overlay(gfx.OverlayProps{
+	return ui.Overlay(ui.OverlayProps{
 		ID:              "viewer",
 		Role:            "dialog",
 		Style:           s.Backdrop,
@@ -374,13 +374,13 @@ var Viewer = kitex.FC("Viewer", func(p ViewerProps) kitex.Node {
 		Config:          element.OverlayConfig{ZIndex: 50},
 		OnKeyDown:       onKeyDown,
 	},
-		gfx.View(gfx.ViewProps{
+		ui.Box(ui.BoxProps{
 			ID:      "viewer-stage",
 			Ref:     backdrop,
 			Style:   s.Stage,
 			OnClick: onStageClick,
 		},
-			gfx.View(gfx.ViewProps{ID: "viewer-caption", Style: s.Heading},
+			ui.Box(ui.BoxProps{ID: "viewer-caption", Style: s.Heading},
 				kitex.Textf(
 					"%s  ·  %d of %d  ·  %d%%",
 					current.Name, p.Index+1, n, int(scale*100),
@@ -432,8 +432,8 @@ var ViewerFrame = kitex.FC("ViewerFrame", func(p ViewerFrameProps) kitex.Node {
 		Width(style.Px(fitWidth * p.Scale)).
 		Height(style.Px(fitHeight * p.Scale))
 
-	return gfx.View(gfx.ViewProps{ID: "viewer-frame", Key: p.Photo.Name, Style: s.Frame},
-		gfx.Image(gfx.ImageProps{
+	return ui.Box(ui.BoxProps{ID: "viewer-frame", Key: p.Photo.Name, Style: s.Frame},
+		ui.Image(ui.ImageProps{
 			ID:              "viewer-image",
 			Source:          p.Photo.Image,
 			AccessibleLabel: p.Photo.Name,
@@ -472,7 +472,7 @@ type ViewerControlsProps struct {
 var ViewerControls = kitex.FC("ViewerControls", func(p ViewerControlsProps) kitex.Node {
 	s := viewerControlsStyle
 
-	return gfx.View.Style(s.Controls,
+	return ui.Box.Style(s.Controls,
 		ViewerControl.Props(ViewerControlProps{
 			ID:         "viewer-prev",
 			Label:      "Previous",
@@ -546,7 +546,7 @@ type ViewerControlProps struct {
 var ViewerControl = kitex.FC("ViewerControl", func(p ViewerControlProps) kitex.Node {
 	s := viewerControlStyle
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:              p.ID,
 		AccessibleLabel: p.Accessible,
 		Style:           s.Button,

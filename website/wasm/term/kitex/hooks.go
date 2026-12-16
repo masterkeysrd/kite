@@ -2,9 +2,9 @@ package kitex
 
 import (
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
 
@@ -63,17 +63,17 @@ var Editor = kitex.FC("Editor", func(p EditorProps) kitex.Node {
 
 	handleSave := func() { p.Save(draft()) }
 
-	term.UseKey("ctrl+s", handleSave, p.Save)
-	term.UseKey("q", p.Quit, p.Quit)
+	ui.UseKey("ctrl+s", handleSave, p.Save)
+	ui.UseKey("q", p.Quit, p.Quit)
 
-	return term.Box.Style(hookStyles.Row,
-		term.Input(term.InputProps{
+	return ui.Box.Style(hookStyles.Row,
+		ui.Input(ui.InputProps{
 			Value:         draft(),
 			Placeholder:   "Type here...",
 			OnValueChange: setDraft,
 			Style:         hookStyles.EditorInput,
 		}),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			Style:   hookStyles.Primary,
 			OnPress: handleSave,
 		}, kitex.Text("Save")),
@@ -86,12 +86,12 @@ var UseKeyDemo = kitex.FC("UseKeyDemo", func(kitex.NoProps) kitex.Node {
 	handleSave := func(text string) { setStatus("Saved: " + text) }
 	handleQuit := func() { setStatus("Quit") }
 
-	return term.Box.Style(hookStyles.Column,
+	return ui.Box.Style(hookStyles.Column,
 		Editor.Props(EditorProps{
 			Save: handleSave,
 			Quit: handleQuit,
 		}),
-		term.Box.Style(hookStyles.Muted, kitex.Text(status())),
+		ui.Box.Style(hookStyles.Muted, kitex.Text(status())),
 	)
 })
 
@@ -107,8 +107,8 @@ var RefFocusDemo = kitex.FC("RefFocusDemo", func(kitex.NoProps) kitex.Node {
 		}
 	}
 
-	return term.Box.Style(hookStyles.Column,
-		term.Input(term.InputProps{
+	return ui.Box.Style(hookStyles.Column,
+		ui.Input(ui.InputProps{
 			Ref:         inputRef,
 			Placeholder: "Search tasks",
 			Style:       hookStyles.Input,
@@ -128,9 +128,9 @@ var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	}
 	handleReset := func() { setCount(0) }
 
-	return term.Box.Style(hookStyles.Column,
+	return ui.Box.Style(hookStyles.Column,
 		kitex.Textf("Count: %d", count()),
-		term.Box.Style(hookStyles.Row,
+		ui.Box.Style(hookStyles.Row,
 			ActionButton("Increment", handleIncrement),
 			ActionButton("Reset", handleReset),
 		),
@@ -154,7 +154,7 @@ var ThemeChoice = kitex.FC("ThemeChoice", func(kitex.NoProps) kitex.Node {
 		name = "Dark"
 	}
 
-	return term.Box.Style(hookStyles.Column,
+	return ui.Box.Style(hookStyles.Column,
 		kitex.Text("Theme: "+name),
 		ActionButton("Change theme", t.Toggle),
 	)

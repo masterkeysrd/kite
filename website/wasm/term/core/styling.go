@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
 
@@ -79,8 +80,8 @@ var SaveButton = kitex.FC("SaveButton", func(_ kitex.NoProps) kitex.Node {
 		Active(active).
 		Disabled(style.S().Foreground(style.Hex("#8ca0ba")))
 
-	return term.Box.Style(stylingStyles.Column,
-		term.Button(term.ButtonProps{
+	return ui.Box.Style(stylingStyles.Column,
+		ui.Button(ui.ButtonProps{
 			Style: saveStyle,
 		}, kitex.Text("Save")),
 	)
@@ -147,9 +148,9 @@ var ConditionalStyles = kitex.FC("ConditionalStyles", func(_ kitex.NoProps) kite
 		setFailed.Update(func(v bool) bool { return !v })
 	}
 
-	return term.Box.Style(stylingStyles.Column,
-		term.Box.Style(base.When(failed(), warning), kitex.Text(label)),
-		term.Button(term.ButtonProps{
+	return ui.Box.Style(stylingStyles.Column,
+		ui.Box.Style(base.When(failed(), warning), kitex.Text(label)),
+		ui.Button(ui.ButtonProps{
 			Style:   stylingStyles.Button,
 			OnPress: handleToggle,
 		}, kitex.Text("Toggle failure")),
@@ -202,11 +203,11 @@ var BorderPresets = kitex.FC("BorderPresets", func(_ kitex.NoProps) kitex.Node {
 			Border(border).
 			Background(style.Hex("#111a2e")).
 			Padding(0, 1)
-		return term.Box.Style(s, kitex.Text(name))
+		return ui.Box.Style(s, kitex.Text(name))
 	}
 
-	return term.Box.Style(stylingStyles.Container,
-		term.Box.Style(stylingStyles.Row,
+	return ui.Box.Style(stylingStyles.Container,
+		ui.Box.Style(stylingStyles.Row,
 			card("Single", style.SingleBorder().Color(style.Hex("#38bdf8"))),
 			card("Rounded", style.RoundedBorder().Color(style.Hex("#34d399"))),
 			card("Double", style.DoubleBorder().Color(style.Hex("#fbbf24"))),
@@ -258,7 +259,7 @@ func simulateColorScheme(doc dom.Document, scheme style.ColorScheme) {
 //snippet:start doc-styling-scheme-reactive
 var ColorSchemePanel = kitex.FC("ColorSchemePanel", func(_ kitex.NoProps) kitex.Node {
 	label, setLabel := kitex.UseState("Panel")
-	getDoc := term.UseDocument()
+	getDoc := ui.UseDocument()
 
 	dark := style.S().
 		Background(style.Hex("#111a2e")).
@@ -279,14 +280,14 @@ var ColorSchemePanel = kitex.FC("ColorSchemePanel", func(_ kitex.NoProps) kitex.
 		setLabel("Light panel")
 	}
 
-	return term.Box.Style(stylingStyles.Column,
-		term.Box.Style(panelStyle, kitex.Text(label())),
-		term.Box.Style(stylingStyles.Row,
-			term.Button(term.ButtonProps{
+	return ui.Box.Style(stylingStyles.Column,
+		ui.Box.Style(panelStyle, kitex.Text(label())),
+		ui.Box.Style(stylingStyles.Row,
+			ui.Button(ui.ButtonProps{
 				Style:   stylingStyles.Button,
 				OnPress: handleDark,
 			}, kitex.Text("Dark")),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   stylingStyles.Button,
 				OnPress: handleLight,
 			}, kitex.Text("Light")),

@@ -20,7 +20,7 @@ var _ MenuBarRenderer = (*DefaultMenuBarRenderer)(nil)
 
 // CreateBar builds the strip: a row holding one entry per item.
 func (*DefaultMenuBarRenderer) CreateBar(p MenuBarProps) dom.Element {
-	bar := element.NewView(p.Env.Document)
+	bar := element.NewBox(p.Env.Document)
 	bar.SetRole("menubar")
 	bar.SetID("kite-menubar")
 	bar.SetStyle(DefaultMenuBarStyle(p))
@@ -31,7 +31,7 @@ func (*DefaultMenuBarRenderer) CreateBar(p MenuBarProps) dom.Element {
 // UpdateBar rebuilds the entries of a strip built by
 // [DefaultMenuBarRenderer.CreateBar].
 func (*DefaultMenuBarRenderer) UpdateBar(el dom.Element, p MenuBarProps) {
-	bar, ok := el.(*element.ViewElement)
+	bar, ok := el.(*element.BoxElement)
 	if !ok {
 		return
 	}
@@ -42,7 +42,7 @@ func (*DefaultMenuBarRenderer) UpdateBar(el dom.Element, p MenuBarProps) {
 	fillBar(bar, p)
 }
 
-func fillBar(bar *element.ViewElement, p MenuBarProps) {
+func fillBar(bar *element.BoxElement, p MenuBarProps) {
 	for i := range p.Items {
 		if entry := p.Controller.CreateBarItem(i); entry != nil {
 			bar.AppendChild(entry)
@@ -55,7 +55,7 @@ func (*DefaultMenuBarRenderer) CreateBarItem(p MenuBarItemProps) dom.Element {
 	doc := p.Env.Document
 	if p.Item.Kind == menu.KindSeparator {
 		pal := paletteOf(p.Env)
-		sep := element.NewView(doc)
+		sep := element.NewBox(doc)
 		sep.SetStyle(style.S().
 			Width(style.Px(1)).
 			Height(style.Px(pal.FontSize)).

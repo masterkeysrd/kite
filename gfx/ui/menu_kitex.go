@@ -1,23 +1,19 @@
-package gfx
+package ui
 
 import (
 	"image"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	windowhost "github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
-	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 	"github.com/masterkeysrd/kite/kitex"
 )
-
-// ContextMenuOptions configure how a context menu opens and looks. It is
-// [chrome.ContextMenuOptions].
-type ContextMenuOptions = chrome.ContextMenuOptions
 
 // KitexMenuRenderer is the Kitex twin of [chrome.MenuRenderer]: Face draws one
 // menu level and Item draws one row. Embed [DefaultKitexMenuRenderer] and
@@ -46,20 +42,20 @@ type kitexMenuAdapter struct {
 
 var _ chrome.MenuRenderer = (*kitexMenuAdapter)(nil)
 
-type adapterView struct {
-	*element.ViewElement
+type adapterBox struct {
+	*element.BoxElement
 	root *kitex.Root
 }
 
-var _ dom.Element = (*adapterView)(nil)
-var _ dom.Lifecycle = (*adapterView)(nil)
+var _ dom.Element = (*adapterBox)(nil)
+var _ dom.Lifecycle = (*adapterBox)(nil)
 
 // OnConnected preserves the existing root across moves.
-func (v *adapterView) OnConnected() {}
+func (v *adapterBox) OnConnected() {}
 
 // OnDisconnected runs before IsConnected changes. Defer the check until the
 // move finishes and the enclosing commit releases the reconciler lock.
-func (v *adapterView) OnDisconnected() {
+func (v *adapterBox) OnDisconnected() {
 	if win, ok := dom.HostAs[*windowhost.Window](v.OwnerDocument()); ok {
 		win.PostMacro(func() {
 			if !v.IsConnected() {
@@ -73,8 +69,8 @@ func (v *adapterView) OnDisconnected() {
 	v.root.Unmount()
 }
 
-func adapterHost(doc dom.Document) *adapterView {
-	host := &adapterView{ViewElement: element.NewView(doc)}
+func adapterHost(doc dom.Document) *adapterBox {
+	host := &adapterBox{BoxElement: element.NewBox(doc)}
 	host.root = CreateRoot(host)
 	host.SetStyle(style.S().Display(style.DisplayBlock))
 	return host
@@ -87,7 +83,7 @@ func (a *kitexMenuAdapter) CreateFace(p chrome.MenuFaceProps) dom.Element {
 }
 
 func (a *kitexMenuAdapter) UpdateFace(el dom.Element, p chrome.MenuFaceProps) {
-	el.(*adapterView).root.Render(a.r.Face(p))
+	el.(*adapterBox).root.Render(a.r.Face(p))
 }
 
 func (a *kitexMenuAdapter) CreateItem(p chrome.MenuItemProps) dom.Element {
@@ -97,7 +93,7 @@ func (a *kitexMenuAdapter) CreateItem(p chrome.MenuItemProps) dom.Element {
 }
 
 func (a *kitexMenuAdapter) UpdateItem(el dom.Element, p chrome.MenuItemProps) {
-	el.(*adapterView).root.Render(a.r.Item(p))
+	el.(*adapterBox).root.Render(a.r.Item(p))
 }
 
 // DefaultKitexMenuRenderer is Kite's built-in menu look as a
@@ -110,7 +106,7 @@ var _ KitexMenuRenderer = (*DefaultKitexMenuRenderer)(nil)
 
 // Face draws a level: a column holding one row per item.
 func (*DefaultKitexMenuRenderer) Face(p chrome.MenuFaceProps) kitex.Node {
-	return View(ViewProps{Role: "menu", Style: chrome.DefaultMenuFaceStyle(p)},
+	return Box(BoxProps{Role: "menu", Style: chrome.DefaultMenuFaceStyle(p)},
 		MenuRows(p),
 	)
 }
@@ -118,10 +114,10 @@ func (*DefaultKitexMenuRenderer) Face(p chrome.MenuFaceProps) kitex.Node {
 // Item draws a row, or a separator for separator items.
 func (*DefaultKitexMenuRenderer) Item(p chrome.MenuItemProps) kitex.Node {
 	if p.Item.Kind == menu.KindSeparator {
-		return View(ViewProps{Role: "separator", Style: chrome.DefaultMenuSeparatorStyle(p)})
+		return Box(BoxProps{Role: "separator", Style: chrome.DefaultMenuSeparatorStyle(p)})
 	}
 	pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.MaterialActive)
-	return View(ViewProps{Style: chrome.DefaultMenuItemStyle(p)},
+	return Box(BoxProps{Style: chrome.DefaultMenuItemStyle(p)},
 		defaultKitexRowLeft(p, pal),
 		menuRowRight.Props(menuRowRightProps{
 			Item:     p.Item,
@@ -161,9 +157,9 @@ var menuRowRight = kitex.FC("MenuRowRight", func(p menuRowRightProps) kitex.Node
 		AlignItems(style.AlignCenter)
 	return kitex.IfElse(
 		split,
-		View(ViewProps{Style: slot.Gap(10)},
+		Box(BoxProps{Style: slot.Gap(10)},
 			kitex.If(p.Columns.ShortcutWidth > 0, func() kitex.Node {
-				return View(ViewProps{
+				return Box(BoxProps{
 					Style: slot.
 						JustifyContent(style.JustifyEnd).
 						MinWidth(style.Px(p.Columns.ShortcutWidth)).
@@ -173,7 +169,7 @@ var menuRowRight = kitex.FC("MenuRowRight", func(p menuRowRightProps) kitex.Node
 				)
 			}),
 			kitex.If(p.Columns.Submenus, func() kitex.Node {
-				return View(ViewProps{
+				return Box(BoxProps{
 					Style: slot.JustifyContent(style.JustifyEnd).Width(style.Px(14)),
 				},
 					kitex.If(isSubmenu, func() kitex.Node { return chevron }),
@@ -185,7 +181,7 @@ var menuRowRight = kitex.FC("MenuRowRight", func(p menuRowRightProps) kitex.Node
 			if isSubmenu {
 				align = style.JustifyEnd
 			}
-			return View(ViewProps{
+			return Box(BoxProps{
 				Style: slot.
 					JustifyContent(align).
 					MinWidth(style.Px(p.Columns.RightWidth)).
@@ -201,7 +197,7 @@ var menuRowRight = kitex.FC("MenuRowRight", func(p menuRowRightProps) kitex.Node
 func defaultKitexRowLeft(p chrome.MenuItemProps, pal menuOverlayPalette) kitex.Node {
 	it := p.Item
 	iconSize := style.S().Width(style.Px(pal.IconSize)).Height(style.Px(pal.IconSize))
-	return View(ViewProps{
+	return Box(BoxProps{
 		Style: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
@@ -210,7 +206,7 @@ func defaultKitexRowLeft(p chrome.MenuItemProps, pal menuOverlayPalette) kitex.N
 			Gap(pal.LeftGap),
 	},
 		kitex.If(p.Columns.Checks, func() kitex.Node {
-			return View(ViewProps{
+			return Box(BoxProps{
 				Style: menuCheckSlotStyle(it.IsCheckable(), it.Checked, it.Disabled, pal),
 			},
 				kitex.If(it.Checked, func() kitex.Node {
@@ -226,7 +222,7 @@ func defaultKitexRowLeft(p chrome.MenuItemProps, pal menuOverlayPalette) kitex.N
 			return kitex.IfElse(
 				icon != nil,
 				Image(ImageProps{Source: icon, Style: iconSize}),
-				View(ViewProps{Style: iconSize}),
+				Box(BoxProps{Style: iconSize}),
 			)
 		}),
 		Text(TextProps{Style: style.S().WhiteSpace(style.WhiteSpaceNoWrap)},
@@ -259,7 +255,7 @@ type menuRowProps struct {
 }
 
 var menuRow = kitex.FC("MenuRow", func(p menuRowProps) kitex.Node {
-	host := kitex.UseRef[*element.ViewElement](nil)
+	host := kitex.UseRef[*element.BoxElement](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {
 		parent := host.Current
 		if parent == nil {
@@ -272,9 +268,9 @@ var menuRow = kitex.FC("MenuRow", func(p menuRowProps) kitex.Node {
 		parent.AppendChild(row)
 		return func() { parent.RemoveChild(row) }
 	}, p.Controller, p.Index)
-	return View(ViewProps{
+	return Box(BoxProps{
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				host.Current = v
 			}
 		}),
@@ -300,7 +296,7 @@ type ContextMenuProps struct {
 var ContextMenu = kitex.FCC("ContextMenu", renderContextMenu)
 
 func renderContextMenu(p ContextMenuProps, children ...kitex.Node) kitex.Node {
-	wrapper := kitex.UseRef[*element.ViewElement](nil)
+	wrapper := kitex.UseRef[*element.BoxElement](nil)
 	kitex.UseLayoutEffectEveryRenderCleanup(func() func() {
 		el := wrapper.Current
 		if el == nil {
@@ -309,11 +305,11 @@ func renderContextMenu(p ContextMenuProps, children ...kitex.Node) kitex.Node {
 		opts := chrome.ContextMenuOptions{Renderer: p.Renderer}
 		return chrome.AttachContextMenu(el, p.Menu, opts)
 	})
-	return View(ViewProps{
+	return Box(BoxProps{
 		ID:    p.ID,
 		Style: p.Style,
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				wrapper.Current = v
 			}
 		}),
@@ -324,15 +320,12 @@ func renderContextMenu(p ContextMenuProps, children ...kitex.Node) kitex.Node {
 // window or panel the component is rendered into, at the given position in
 // window coordinates. Use it for custom triggers; [ContextMenu] covers the
 // usual ones. It is [chrome.ContextMenuOptions] applied by
-// [WindowHandle.ShowContextMenu].
-func UseContextMenu(m menu.Menu, opts ContextMenuOptions) func(at Point) {
+// [gfx.View.ShowContextMenu].
+func UseContextMenu(m menu.Menu, opts gfx.ContextMenuOptions) func(at gfx.Point) {
 	getDoc := UseDocument()
-	return func(at Point) {
-		if eng, ok := dom.HostAs[*windowhost.Window](getDoc()); ok && eng != nil {
-			eng.ShowContextMenuWith(m, at.X, at.Y, shell.Options{
-				Renderer:  opts.Renderer,
-				Placement: opts.Placement,
-			})
+	return func(at gfx.Point) {
+		if view := gfx.ViewOf(getDoc()); view != nil {
+			view.ShowContextMenu(m, at, opts)
 		}
 	}
 }
@@ -377,7 +370,7 @@ type MenuBarProps struct {
 // menu.
 var MenuBar = kitex.FC("MenuBar", func(p MenuBarProps) kitex.Node {
 	getDoc := UseDocument()
-	wrapper := kitex.UseRef[*element.ViewElement](nil)
+	wrapper := kitex.UseRef[*element.BoxElement](nil)
 	bar := kitex.UseRef[*chrome.MenuBar](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {
 		host := wrapper.Current
@@ -407,10 +400,10 @@ var MenuBar = kitex.FC("MenuBar", func(p MenuBarProps) kitex.Node {
 			bar.Current.SetMenu(p.Menu)
 		}
 	})
-	return View(ViewProps{
+	return Box(BoxProps{
 		Style: style.S().Display(style.DisplayFlex).Width(style.Pct(100)).Merge(p.Style),
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				wrapper.Current = v
 			}
 		}),
@@ -444,7 +437,7 @@ type MenuButtonProps struct {
 // never starts a window drag.
 var MenuButton = kitex.FC("MenuButton", func(p MenuButtonProps) kitex.Node {
 	getDoc := UseDocument()
-	wrapper := kitex.UseRef[*element.ViewElement](nil)
+	wrapper := kitex.UseRef[*element.BoxElement](nil)
 	btn := kitex.UseRef[*chrome.MenuButton](nil)
 	opts := chrome.MenuButtonOptions{
 		Icon:      p.Icon,
@@ -476,13 +469,13 @@ var MenuButton = kitex.FC("MenuButton", func(p MenuButtonProps) kitex.Node {
 			btn.Current.SetOptions(opts)
 		}
 	})
-	return View(ViewProps{
+	return Box(BoxProps{
 		Style: style.S().
 			Display(style.DisplayFlex).
 			Flex(0, 0, style.Auto).
 			Merge(p.Style),
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				wrapper.Current = v
 			}
 		}),
@@ -503,7 +496,7 @@ type AppMenuProps struct {
 // should go: at the top of the window, or in a titlebar slot.
 var AppMenu = kitex.FC("AppMenu", func(p AppMenuProps) kitex.Node {
 	getDoc := UseDocument()
-	wrapper := kitex.UseRef[*element.ViewElement](nil)
+	wrapper := kitex.UseRef[*element.BoxElement](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {
 		host := wrapper.Current
 		if host == nil {
@@ -520,10 +513,10 @@ var AppMenu = kitex.FC("AppMenu", func(p AppMenuProps) kitex.Node {
 			host.RemoveChild(slot.Element())
 		}
 	}, p.Form, p.Menu)
-	return View(ViewProps{
+	return Box(BoxProps{
 		Style: style.S().Display(style.DisplayFlex),
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				wrapper.Current = v
 			}
 		}),
@@ -563,7 +556,7 @@ func (a *kitexMenuBarAdapter) CreateBar(p chrome.MenuBarProps) dom.Element {
 }
 
 func (a *kitexMenuBarAdapter) UpdateBar(el dom.Element, p chrome.MenuBarProps) {
-	el.(*adapterView).root.Render(a.r.Bar(p))
+	el.(*adapterBox).root.Render(a.r.Bar(p))
 }
 
 func (a *kitexMenuBarAdapter) CreateBarItem(p chrome.MenuBarItemProps) dom.Element {
@@ -574,7 +567,7 @@ func (a *kitexMenuBarAdapter) CreateBarItem(p chrome.MenuBarItemProps) dom.Eleme
 }
 
 func (a *kitexMenuBarAdapter) UpdateBarItem(el dom.Element, p chrome.MenuBarItemProps) {
-	el.(*adapterView).root.Render(a.r.BarItem(p))
+	el.(*adapterBox).root.Render(a.r.BarItem(p))
 }
 
 // DefaultKitexMenuBarRenderer is Kite's built-in menu bar look as a
@@ -586,7 +579,7 @@ var _ KitexMenuBarRenderer = (*DefaultKitexMenuBarRenderer)(nil)
 
 // Bar draws the strip: a row holding one entry per item.
 func (*DefaultKitexMenuBarRenderer) Bar(p chrome.MenuBarProps) kitex.Node {
-	return View(ViewProps{
+	return Box(BoxProps{
 		ID:    "kite-menubar",
 		Role:  "menubar",
 		Style: chrome.DefaultMenuBarStyle(p),
@@ -599,7 +592,7 @@ func (*DefaultKitexMenuBarRenderer) Bar(p chrome.MenuBarProps) kitex.Node {
 func (*DefaultKitexMenuBarRenderer) BarItem(p chrome.MenuBarItemProps) kitex.Node {
 	if p.Item.Kind == menu.KindSeparator {
 		pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.MaterialActive)
-		return View(ViewProps{
+		return Box(BoxProps{
 			Role: "separator",
 			Style: style.S().
 				Width(style.Px(1)).
@@ -608,7 +601,7 @@ func (*DefaultKitexMenuBarRenderer) BarItem(p chrome.MenuBarItemProps) kitex.Nod
 				Background(pal.DividerBg),
 		})
 	}
-	return View(ViewProps{Style: chrome.DefaultMenuBarItemStyle(p)},
+	return Box(BoxProps{Style: chrome.DefaultMenuBarItemStyle(p)},
 		Text(TextProps{Style: style.S().WhiteSpace(style.WhiteSpaceNoWrap)},
 			kitex.Text(p.Label),
 		),
@@ -639,7 +632,7 @@ type menuBarEntryProps struct {
 }
 
 var menuBarEntry = kitex.FC("MenuBarEntry", func(p menuBarEntryProps) kitex.Node {
-	host := kitex.UseRef[*element.ViewElement](nil)
+	host := kitex.UseRef[*element.BoxElement](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {
 		parent := host.Current
 		if parent == nil {
@@ -652,10 +645,10 @@ var menuBarEntry = kitex.FC("MenuBarEntry", func(p menuBarEntryProps) kitex.Node
 		parent.AppendChild(entry)
 		return func() { parent.RemoveChild(entry) }
 	}, p.Controller, p.Index)
-	return View(ViewProps{
+	return Box(BoxProps{
 		Style: style.S().Display(style.DisplayFlex).Flex(0, 0, style.Auto),
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				host.Current = v
 			}
 		}),
@@ -692,7 +685,7 @@ func (a *kitexMenuButtonAdapter) CreateButton(p chrome.MenuButtonProps) dom.Elem
 }
 
 func (a *kitexMenuButtonAdapter) UpdateButton(el dom.Element, p chrome.MenuButtonProps) {
-	el.(*adapterView).root.Render(a.r.Button(p))
+	el.(*adapterBox).root.Render(a.r.Button(p))
 }
 
 // DefaultKitexMenuButtonRenderer is Kite's built-in menu button look as a
@@ -725,24 +718,9 @@ func (*DefaultKitexMenuButtonRenderer) Button(p chrome.MenuButtonProps) kitex.No
 	)
 }
 
-// AttachContextMenuFallback installs the built-in overlay menu on a headless
-// window. App windows and panels already have this fallback.
-func AttachContextMenuFallback(w Window) {
-	if w == nil || w.Body() == nil {
-		return
-	}
-	if eng, ok := dom.HostAs[*windowhost.Window](w.Body().OwnerDocument()); ok {
-		attachMenuFallback(eng)
-	}
-}
-
-func attachMenuFallback(eng *windowhost.Window) {
-	popupmenu.AttachContextMenuFallback(eng)
-}
-
 type menuOverlayPalette = shell.Palette
 
-func menuOverlayThemeFor(tr backend.Traits, th Theme, materialActive bool) menuOverlayPalette {
+func menuOverlayThemeFor(tr backend.Traits, th gfx.Theme, materialActive bool) menuOverlayPalette {
 	return shell.PaletteFor(tr, th, materialActive)
 }
 

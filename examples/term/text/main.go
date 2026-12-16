@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/rivo/uniseg"
 )
 
@@ -45,7 +46,7 @@ var App = kx.FC("TextShowcase", func(kx.NoProps) kx.Node {
 		Badge:    "KITE / TERM",
 		NoScroll: true,
 	},
-		term.Box(term.BoxProps{
+		ui.Box(ui.BoxProps{
 			ID:    "main-scroll",
 			Style: demoutil.ScrollBodyStyle.Gap(1, 0).Padding(1, 2),
 		},
@@ -74,7 +75,7 @@ var AttributesSection = kx.FC("AttributesSection", func(kx.NoProps) kx.Node {
 		"section-attributes",
 		"1. Text Attributes, Inline Spans & ::selection",
 		"style · Span",
-		term.Box.Style(s.Stage,
+		ui.Box.Style(s.Stage,
 			AttributeSpans(),
 			SelectionDemo(),
 		),
@@ -106,23 +107,23 @@ var attributeSpansStyle = AttributeSpansStyle{
 var AttributeSpans = kx.FC("AttributeSpans", func(kx.NoProps) kx.Node {
 	s := attributeSpansStyle
 
-	return term.Box.Style(s.Row,
-		term.Span(term.SpanProps{ID: "attr-bold", Style: s.Bold},
+	return ui.Box.Style(s.Row,
+		ui.Span(ui.SpanProps{ID: "attr-bold", Style: s.Bold},
 			kx.Text("Bold"),
 		),
-		term.Span(term.SpanProps{ID: "attr-italic", Style: s.Italic},
+		ui.Span(ui.SpanProps{ID: "attr-italic", Style: s.Italic},
 			kx.Text("Italic"),
 		),
-		term.Span(term.SpanProps{ID: "attr-underline", Style: s.Underline},
+		ui.Span(ui.SpanProps{ID: "attr-underline", Style: s.Underline},
 			kx.Text("Underline"),
 		),
-		term.Span(term.SpanProps{ID: "attr-strike", Style: s.Strike},
+		ui.Span(ui.SpanProps{ID: "attr-strike", Style: s.Strike},
 			kx.Text("Strikethrough"),
 		),
-		term.Span(term.SpanProps{ID: "attr-reverse", Style: s.Reverse},
+		ui.Span(ui.SpanProps{ID: "attr-reverse", Style: s.Reverse},
 			kx.Text("Reverse"),
 		),
-		term.Span(term.SpanProps{ID: "attr-pill", Style: s.Pill},
+		ui.Span(ui.SpanProps{ID: "attr-pill", Style: s.Pill},
 			kx.Text(" FG+BG Pill "),
 		),
 	)
@@ -151,17 +152,17 @@ var selectionDemoStyle = SelectionDemoStyle{
 var SelectionDemo = kx.FC("SelectionDemo", func(kx.NoProps) kx.Node {
 	s := selectionDemoStyle
 
-	return term.Box(term.BoxProps{ID: "selection-demo", Style: s.Box},
+	return ui.Box(ui.BoxProps{ID: "selection-demo", Style: s.Box},
 		kx.Text("Drag-select across "),
-		term.Span.Style(s.Bold,
+		ui.Span.Style(s.Bold,
 			kx.Text("inline spans"),
 		),
 		kx.Text(", "),
-		term.Span.Style(s.Styled,
+		ui.Span.Style(s.Styled,
 			kx.Text("styled runs"),
 		),
 		kx.Text(", and "),
-		term.Span.Style(s.Pill,
+		ui.Span.Style(s.Pill,
 			kx.Text(" highlighted tokens "),
 		),
 		kx.Text(" to preview custom ::selection colors."),
@@ -206,28 +207,28 @@ var UnicodeSection = kx.FC("UnicodeSection", func(kx.NoProps) kx.Node {
 		"section-unicode",
 		"2. Unicode, Wide CJK & Grapheme Clusters",
 		"uniseg · EastAsianWidth",
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("Combining marks, double-width CJK, emoji, and ZWJ clusters "+
 				"keep cell borders aligned with zero drift."),
 		),
-		term.Table(term.TableProps{ID: "unicode-table", Style: s.Table},
-			term.THead(term.THeadProps{},
-				term.TR(term.TRProps{},
-					term.TH.Style(s.Head,
+		ui.Table(ui.TableProps{ID: "unicode-table", Style: s.Table},
+			ui.THead(ui.THeadProps{},
+				ui.TR(ui.TRProps{},
+					ui.TH.Style(s.Head,
 						kx.Text("Script"),
 					),
-					term.TH.Style(s.Head,
+					ui.TH.Style(s.Head,
 						kx.Text("Clusters (Aligned Borders)"),
 					),
 				),
 			),
-			term.TBody(term.TBodyProps{},
+			ui.TBody(ui.TBodyProps{},
 				kx.Map(unicodeRows, func(r unicodeRow, _ int) kx.Node {
-					return term.TR(term.TRProps{Key: r.Key, ID: "unicode-row-" + r.Key},
-						term.TD.Style(s.Key,
+					return ui.TR(ui.TRProps{Key: r.Key, ID: "unicode-row-" + r.Key},
+						ui.TD.Style(s.Key,
 							kx.Text(r.Label),
 						),
-						term.TD.Style(s.Val,
+						ui.TD.Style(s.Val,
 							kx.Text(r.Sample),
 						),
 					)
@@ -259,32 +260,32 @@ var LayoutSection = kx.FC("LayoutSection", func(kx.NoProps) kx.Node {
 		"section-layout",
 		"3. Alignment, Wrapping, WhiteSpace & Overflow",
 		"TextAlign · TextOverflow · WhiteSpace · OverflowWrap",
-		term.Box.Style(s.Row,
-			term.Span(term.SpanProps{ID: "width-label", Style: s.Label},
+		ui.Box.Style(s.Row,
+			ui.Span(ui.SpanProps{ID: "width-label", Style: s.Label},
 				kx.Textf("Demo width: %d cells", width()),
 			),
 			WidthButtons.Props(WidthButtonsProps{Width: width(), OnWidth: setWidth}),
 		),
-		term.Box.Style(s.Stage,
-			term.Span.Style(s.Label,
+		ui.Box.Style(s.Stage,
+			ui.Span.Style(s.Label,
 				kx.Text("TextAlign (Left / Center / Right)"),
 			),
 			AlignBoxes.Props(BoxGroupProps{Width: width()}),
 		),
-		term.Box.Style(s.Stage,
-			term.Span.Style(s.Label,
+		ui.Box.Style(s.Stage,
+			ui.Span.Style(s.Label,
 				kx.Text("TextOverflow (Ellipsis vs Clip)"),
 			),
 			OverflowBoxes.Props(BoxGroupProps{Width: width()}),
 		),
-		term.Box.Style(s.Stage,
-			term.Span.Style(s.Label,
+		ui.Box.Style(s.Stage,
+			ui.Span.Style(s.Label,
 				kx.Text("WhiteSpace (Normal / NoWrap / Pre / PreWrap)"),
 			),
 			WhiteSpaceBoxes.Props(BoxGroupProps{Width: width()}),
 		),
-		term.Box.Style(s.Stage,
-			term.Span.Style(s.Label,
+		ui.Box.Style(s.Stage,
+			ui.Span.Style(s.Label,
 				kx.Text("WordBreak & OverflowWrap (Long Tokens / CJK)"),
 			),
 			WrapBoxes.Props(BoxGroupProps{Width: width()}),
@@ -315,14 +316,14 @@ type WidthButtonsProps struct {
 var WidthButtons = kx.FC("WidthButtons", func(p WidthButtonsProps) kx.Node {
 	s := widthButtonsStyle
 
-	return term.Box.Style(s.Row,
+	return ui.Box.Style(s.Row,
 		kx.Map(demoWidths, func(w int, _ int) kx.Node {
 			style := s.Btn
 			if w == p.Width {
 				style = s.Active
 			}
 
-			return term.Button(term.ButtonProps{
+			return ui.Button(ui.ButtonProps{
 				Key:   fmt.Sprintf("w-%d", w),
 				ID:    fmt.Sprintf("width-%d", w),
 				Style: style,
@@ -545,8 +546,8 @@ type LabeledBoxProps struct {
 var LabeledBox = kx.FC("LabeledBox", func(p LabeledBoxProps) kx.Node {
 	s := labeledBoxStyle
 
-	return term.Box.Style(s.Column,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Column,
+		ui.Span.Style(s.Label,
 			kx.Text(p.Label),
 		),
 		DemoBox.Props(DemoBoxProps{
@@ -583,7 +584,7 @@ type DemoBoxProps struct {
 var DemoBox = kx.FC("DemoBox", func(p DemoBoxProps) kx.Node {
 	s := demoBoxStyle
 
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		ID:    p.ID,
 		Style: s.Box.Width(st.Cells(p.Width)).Merge(p.Style),
 	},
@@ -619,12 +620,12 @@ var SandboxSection = kx.FC("SandboxSection", func(kx.NoProps) kx.Node {
 		"section-sandbox",
 		"4. Interactive Text Sandbox",
 		"Input · TextArea",
-		term.Box.Style(s.Row,
-			term.Span.Style(s.Hint,
+		ui.Box.Style(s.Row,
+			ui.Span.Style(s.Hint,
 				kx.Text("Test caret stepping, selection, and editing "+
 					"across ASCII, CJK, combining marks, and emoji."),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "sandbox-reset",
 				Style:   s.Btn,
 				OnPress: reset,
@@ -676,38 +677,38 @@ var SandboxFields = kx.FC("SandboxFields", func(p SandboxFieldsProps) kx.Node {
 	arRunes, arBytes, arGraphemes, _ := textStats(p.Area)
 	arLines := strings.Count(p.Area, "\n") + 1
 
-	return term.Box.Style(s.Stage,
-		term.Label(term.LabelProps{
+	return ui.Box.Style(s.Stage,
+		ui.Label(ui.LabelProps{
 			For:   "sandbox-input",
 			Style: s.Label,
 		},
 			kx.Text("Single-line Input"),
 		),
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			ID:            "sandbox-input",
 			Value:         p.Input,
 			Placeholder:   "Type mixed ASCII, CJK, or emoji...",
 			Style:         s.Input,
 			OnValueChange: p.OnInputChange,
 		}),
-		term.Box(term.BoxProps{ID: "sandbox-input-stats", Style: s.Stats},
+		ui.Box(ui.BoxProps{ID: "sandbox-input-stats", Style: s.Stats},
 			kx.Textf("Input: %d runes · %d bytes · %d graphemes · %d cells",
 				inRunes, inBytes, inGraphemes, inWidth),
 		),
-		term.Label(term.LabelProps{
+		ui.Label(ui.LabelProps{
 			For:   "sandbox-textarea",
 			Style: s.AreaLabel,
 		},
 			kx.Text("Multi-line TextArea"),
 		),
-		term.TextArea(term.TextAreaProps{
+		ui.TextArea(ui.TextAreaProps{
 			ID:            "sandbox-textarea",
 			Value:         p.Area,
 			Placeholder:   "Type multiple lines...",
 			Style:         s.Area,
 			OnValueChange: p.OnAreaChange,
 		}),
-		term.Box(term.BoxProps{ID: "sandbox-textarea-stats", Style: s.Stats},
+		ui.Box(ui.BoxProps{ID: "sandbox-textarea-stats", Style: s.Stats},
 			kx.Textf("TextArea: %d runes · %d bytes · %d graphemes · %d lines",
 				arRunes, arBytes, arGraphemes, arLines),
 		),
@@ -757,7 +758,7 @@ func main() {
 	eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(AppWithBar())
 

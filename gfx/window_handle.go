@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync/atomic"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -13,9 +14,11 @@ import (
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
+	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
 
 // WindowHandle controls a window registered with [App.CreateWindow]. Its state,
@@ -472,15 +475,30 @@ func (w *WindowHandle) rewireContextMenus() {
 	w.app.wireSurfaceMenuTargets(w.surface, win, w.eng)
 }
 
-// ShowContextMenu displays a context menu at the logical window coordinates
-// at. It is the low-level form of [chrome.AttachContextMenu] and takes the same
-// options. It runs immediately, so call it from the platform thread, for
-// example from an event handler.
-func (w *WindowHandle) ShowContextMenu(m menu.Menu, at Point, opts ContextMenuOptions) {
-	if w.destroyed.Load() {
+// ContextMenuOptions configure how a context menu opens and looks. It is
+// [chrome.ContextMenuOptions].
+type ContextMenuOptions = chrome.ContextMenuOptions
+
+// AttachContextMenuFallback installs the built-in overlay menu on a headless
+// window. App windows and panels already have this fallback.
+func AttachContextMenuFallback(w Window) {
+	if w == nil || w.Body() == nil {
 		return
 	}
-	w.eng.ShowContextMenuWith(m, at.X, at.Y, shell.Options{
+	if eng, ok := dom.HostAs[*host.Window](w.Body().OwnerDocument()); ok {
+		popupmenu.AttachContextMenuFallback(eng)
+	}
+}
+
+// ShowContextMenu displays a context menu at the logical window coordinates
+// at. It is the low-level form of [chrome.AttachContextMenu] and takes the same
+// options. It runs immediately, so call it from the document loop, for
+// example from an event handler.
+func (s *surface) ShowContextMenu(m menu.Menu, at Point, opts ContextMenuOptions) {
+	if s.destroyed.Load() {
+		return
+	}
+	s.eng.ShowContextMenuWith(m, at.X, at.Y, shell.Options{
 		Renderer:  opts.Renderer,
 		Placement: opts.Placement,
 	})
@@ -617,7 +635,7 @@ func wireWindowMenuTargets(
 		caps &^= backend.CapAppMenu
 	}
 	eng.SetCaps(caps)
-	attachMenuFallback(eng)
+	popupmenu.AttachContextMenuFallback(eng)
 
 	bindings := nativeMenus{win: win, eng: eng, main: main, target: appMenuTarget}
 	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {

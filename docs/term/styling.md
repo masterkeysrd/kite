@@ -160,7 +160,7 @@ func accentStyle(hex string) (style.Style, error) {
 
 The terminal backend reads `COLORFGBG` as an initial hint (`15;0` means dark; `0;15` means light). On interactive terminals it also queries the background with OSC 11 at startup and on resume; a reply can update the hint. In a browser, Kite uses `matchMedia("(prefers-color-scheme: dark)")` and listens for changes. If detection is unavailable, the scheme stays `style.ColorSchemeUnknown`; Kite does not guess a theme. `NO_COLOR` affects terminal color output independently of this preference.
 
-Media styles update automatically. For component logic, `term.UseColorScheme()` returns the current scheme and re-renders on changes. Imperative code can read `term.TerminalFrom(doc).Window().ColorScheme()` and listen for `event.EventColorSchemeChange` on the document. In headless tests, use `env.SetColorScheme(...)` followed by `env.Flush()`.
+Media styles update automatically. For component logic, `ui.UseColorScheme()` returns the current scheme and re-renders on changes. Imperative code can read `term.TerminalFrom(doc).Window().ColorScheme()` and listen for `event.EventColorSchemeChange` on the document. In headless tests, use `env.SetColorScheme(...)` followed by `env.Flush()`.
 
 ## Respond to viewport size
 
@@ -234,8 +234,8 @@ var themeCtx = kitex.CreateContext(newTheme(Palette{
 var statusCard = kitex.FC("StatusCard", func(kitex.NoProps) kitex.Node {
 	theme := kitex.UseContext(themeCtx)
 
-	return term.Box.Style(theme.Card,
-		term.Button.Style(theme.Button,
+	return ui.Box.Style(theme.Card,
+		ui.Button.Style(theme.Button,
 			kitex.Text("Refresh"),
 		),
 	)

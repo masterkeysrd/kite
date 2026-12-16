@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -44,7 +45,7 @@ var opacityTabStyle = OpacityTabStyle{Panel: panelStyle}
 var OpacityTab = kitex.FC("OpacityTab", func(kitex.NoProps) kitex.Node {
 	s := opacityTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-opacity", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-opacity", Style: s.Panel},
 		AlphaCard(),
 		LadderCard(),
 	)
@@ -106,7 +107,7 @@ var AlphaCard = kitex.FC("AlphaCard", func(kitex.NoProps) kitex.Node {
 				}),
 			),
 		},
-			gfx.View.Style(s.BandStage,
+			ui.Box.Style(s.BandStage,
 				kitex.Map(colorBands, func(band colorBand, _ int) kitex.Node {
 					return ColorBandRow.Props(colorBandRowProps{
 						Key:     band.id,
@@ -152,20 +153,20 @@ type scrimDialogProps struct {
 var ScrimDialog = kitex.FC("ScrimDialog", func(p scrimDialogProps) kitex.Node {
 	s := scrimDialogStyle
 
-	return gfx.Dialog(gfx.DialogProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:              "opacity-scrim-dialog",
 		AccessibleLabel: "Translucent backdrop preview",
 		Style:           style.S().Background(p.Color),
 		OnCancel:        p.OnClose,
 	},
-		gfx.View.Style(s.Panel,
-			gfx.View.Style(s.Title,
+		ui.Box.Style(s.Panel,
+			ui.Box.Style(s.Title,
 				kitex.Text("Translucent Scrim Overlay"),
 			),
-			gfx.View.Style(s.Body,
+			ui.Box.Style(s.Body,
 				kitex.Text(p.Label),
 			),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "op-scrim-close",
 				Style:   demoutil.ChipActiveStyle,
 				OnPress: p.OnClose,
@@ -226,21 +227,21 @@ type colorBandRowProps struct {
 var ColorBandRow = kitex.FC("ColorBandRow", func(p colorBandRowProps) kitex.Node {
 	s := colorBandRowStyle
 
-	return gfx.View(gfx.ViewProps{
+	return ui.Box(ui.BoxProps{
 		Key:   p.Band.id,
 		ID:    p.Band.id,
 		Style: s.Row.Background(p.Band.bg).Color(p.Band.fg),
 	},
-		gfx.View.Style(s.Label,
+		ui.Box.Style(s.Label,
 			kitex.Text(p.Band.label),
 		),
-		gfx.View.Style(s.Boxed.Background(p.Scrim).Color(p.ScrimFg),
+		ui.Box.Style(s.Boxed.Background(p.Scrim).Color(p.ScrimFg),
 			kitex.Textf("Bg RGBA(%d)", p.Alpha),
 		),
-		gfx.View.Style(s.Plain.Color(p.Scrim),
+		ui.Box.Style(s.Plain.Color(p.Scrim),
 			kitex.Textf("Fg RGBA(%d)", p.Alpha),
 		),
-		gfx.View.Style(s.Sample.Opacity(p.Opacity),
+		ui.Box.Style(s.Sample.Opacity(p.Opacity),
 			kitex.Textf("Opacity(%.2f)", p.Opacity),
 		),
 	)
@@ -264,12 +265,12 @@ var LadderCard = kitex.FC("LadderCard", func(kitex.NoProps) kitex.Node {
 	s := ladderCardStyle
 
 	return StudioCard.Props(studioCardProps{Title: "Subtree Opacity Ladder & Hover Alpha"},
-		gfx.View.Style(s.StepStage,
+		ui.Box.Style(s.StepStage,
 			kitex.Map(opacitySteps, func(step opacityStepProps, _ int) kitex.Node {
 				return OpacityStep.Props(step)
 			}),
 		),
-		gfx.View.Style(s.SwatchRow,
+		ui.Box.Style(s.SwatchRow,
 			kitex.Map(hoverSwatches, func(sw hoverSwatchProps, _ int) kitex.Node {
 				return HoverSwatch.Props(sw)
 			}),
@@ -311,11 +312,11 @@ type opacityStepProps struct {
 var OpacityStep = kitex.FC("OpacityStep", func(p opacityStepProps) kitex.Node {
 	s := opacityStepStyle
 
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: s.Card.Opacity(p.Opacity)},
-		gfx.View.Style(s.Title,
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: s.Card.Opacity(p.Opacity)},
+		ui.Box.Style(s.Title,
 			kitex.Text(p.Title),
 		),
-		gfx.View.Style(s.Badge,
+		ui.Box.Style(s.Badge,
 			kitex.Text(p.Badge),
 		),
 	)
@@ -352,7 +353,7 @@ type hoverSwatchProps struct {
 var HoverSwatch = kitex.FC("HoverSwatch", func(p hoverSwatchProps) kitex.Node {
 	s := hoverSwatchStyle
 
-	return gfx.Button.Style(s.Button.Background(p.Color),
+	return ui.Button.Style(s.Button.Background(p.Color),
 		kitex.Text(p.Label),
 	)
 })
@@ -368,7 +369,7 @@ var filtersBlendTabStyle = FiltersBlendTabStyle{Panel: panelStyle}
 var FiltersBlendTab = kitex.FC("FiltersBlendTab", func(kitex.NoProps) kitex.Node {
 	s := filtersBlendTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-filters", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-filters", Style: s.Panel},
 		FilterCard(),
 		BlendCard(),
 	)
@@ -454,17 +455,17 @@ var FilterCard = kitex.FC("FilterCard", func(kitex.NoProps) kitex.Node {
 				}),
 			),
 		},
-			gfx.View.Style(s.Stage,
-				gfx.View.Style(s.Stripes,
+			ui.Box.Style(s.Stage,
+				ui.Box.Style(s.Stripes,
 					kitex.Map(colorBands, func(band colorBand, _ int) kitex.Node {
 						return FilterStripe.Props(filterStripeProps{Key: band.id, Band: band})
 					}),
 				),
-				gfx.View(gfx.ViewProps{ID: "gfx-bf-card", Style: glass},
-					gfx.View(gfx.ViewProps{ID: "gfx-bf-label", Style: s.GlassTitle},
+				ui.Box(ui.BoxProps{ID: "gfx-bf-card", Style: glass},
+					ui.Box(ui.BoxProps{ID: "gfx-bf-label", Style: s.GlassTitle},
 						kitex.Textf("Backdrop: %s", active.label),
 					),
-					gfx.View.Style(s.GlassNote,
+					ui.Box.Style(s.GlassNote,
 						kitex.Text("Separable Gaussian blur + 4x5 color matrix on GPU."),
 					),
 				),
@@ -505,7 +506,7 @@ type filterStripeProps struct {
 var FilterStripe = kitex.FC("FilterStripe", func(p filterStripeProps) kitex.Node {
 	s := filterStripeStyle
 
-	return gfx.View(gfx.ViewProps{
+	return ui.Box(ui.BoxProps{
 		Key:   p.Key,
 		Style: s.Stripe.Background(p.Band.bg).Color(p.Band.fg),
 	},
@@ -542,17 +543,17 @@ type filterModalProps struct {
 var FilterModal = kitex.FC("FilterModal", func(p filterModalProps) kitex.Node {
 	s := filterModalStyle
 
-	return gfx.Dialog(gfx.DialogProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:              "gfx-bf-modal",
 		AccessibleLabel: "Filtered backdrop preview",
 		Style:           withBackdrop(style.S().Background(p.Preset.scrim), p.Preset.filter),
 		OnCancel:        p.OnClose,
 	},
-		gfx.View.Style(s.Panel,
-			gfx.View.Style(s.Title,
+		ui.Box.Style(s.Panel,
+			ui.Box.Style(s.Title,
 				kitex.Text("Filtered Backdrop Modal"),
 			),
-			gfx.View(gfx.ViewProps{ID: "gfx-bf-modal-label", Style: s.Label},
+			ui.Box(ui.BoxProps{ID: "gfx-bf-modal-label", Style: s.Label},
 				kitex.Textf("Active filter: %s", p.Preset.label),
 			),
 			Controls(
@@ -610,7 +611,7 @@ var BlendCard = kitex.FC("BlendCard", func(kitex.NoProps) kitex.Node {
 			}),
 		),
 	},
-		gfx.View.Style(s.Stage,
+		ui.Box.Style(s.Stage,
 			kitex.Map(colorBands, func(band colorBand, _ int) kitex.Node {
 				return BlendStripe.Props(blendStripeProps{
 					Key:  "bm-" + band.id,
@@ -666,14 +667,14 @@ type blendStripeProps struct {
 var BlendStripe = kitex.FC("BlendStripe", func(p blendStripeProps) kitex.Node {
 	s := blendStripeStyle
 
-	return gfx.View(gfx.ViewProps{Key: p.Key, Style: s.Stripe.Background(p.Band.bg)},
-		gfx.View.Style(s.Label,
+	return ui.Box(ui.BoxProps{Key: p.Key, Style: s.Stripe.Background(p.Band.bg)},
+		ui.Box.Style(s.Label,
 			kitex.Text(p.Band.label),
 		),
-		gfx.View.Style(s.Cyan.MixBlendMode(p.Mode),
+		ui.Box.Style(s.Cyan.MixBlendMode(p.Mode),
 			kitex.Text("Cyan · "+p.Mode.String()),
 		),
-		gfx.View.Style(s.Rose.MixBlendMode(p.Mode),
+		ui.Box.Style(s.Rose.MixBlendMode(p.Mode),
 			kitex.Text("Rose · "+p.Mode.String()),
 		),
 	)
@@ -690,7 +691,7 @@ var overlaysTabStyle = OverlaysTabStyle{Panel: panelStyle}
 var OverlaysTab = kitex.FC("OverlaysTab", func(kitex.NoProps) kitex.Node {
 	s := overlaysTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-overlays", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-overlays", Style: s.Panel},
 		PopoverCard(),
 		FrostedCard(),
 	)
@@ -753,8 +754,8 @@ var PopoverCard = kitex.FC("PopoverCard", func(kitex.NoProps) kitex.Node {
 				}),
 			),
 		},
-			gfx.View.Style(s.Stage,
-				gfx.Button(gfx.ButtonProps{
+			ui.Box.Style(s.Stage,
+				ui.Button(ui.ButtonProps{
 					ID:      "ov-anchor",
 					Ref:     anchorRef,
 					Style:   s.Anchor,
@@ -765,7 +766,7 @@ var PopoverCard = kitex.FC("PopoverCard", func(kitex.NoProps) kitex.Node {
 			),
 		),
 		kitex.If(popoverOpen() && anchorRef.Current != nil, func() kitex.Node {
-			return gfx.Overlay(gfx.OverlayProps{
+			return ui.Overlay(ui.OverlayProps{
 				ID:   "anchored-popover",
 				Role: "tooltip",
 				Config: element.OverlayConfig{
@@ -775,7 +776,7 @@ var PopoverCard = kitex.FC("PopoverCard", func(kitex.NoProps) kitex.Node {
 					ZIndex:    60,
 				},
 			},
-				gfx.View.Style(s.Popover,
+				ui.Box.Style(s.Popover,
 					kitex.Textf("Anchored popover (%s)", placementName(placement())),
 				),
 			)
@@ -837,20 +838,20 @@ var FrostedCard = kitex.FC("FrostedCard", func(kitex.NoProps) kitex.Node {
 			),
 		}),
 		kitex.If(modalOpen(), func() kitex.Node {
-			return gfx.Dialog(gfx.DialogProps{
+			return ui.Dialog(ui.DialogProps{
 				ID:              "frosted-dialog",
 				AccessibleLabel: "Frosted dialog",
 				Style:           s.Scrim,
 				OnCancel:        closeModal,
 			},
-				gfx.View.Style(s.DialogPanel,
-					gfx.View.Style(s.DialogTitle,
+				ui.Box.Style(s.DialogPanel,
+					ui.Box.Style(s.DialogTitle,
 						kitex.Text("Frosted Glass Modal"),
 					),
-					gfx.View.Style(s.DialogBody,
+					ui.Box.Style(s.DialogBody,
 						kitex.Text("Both the scrim and panel use GPU BackdropFilter."),
 					),
-					gfx.Button(gfx.ButtonProps{
+					ui.Button(ui.ButtonProps{
 						ID:      "close-frosted-modal",
 						Style:   demoutil.ChipActiveStyle,
 						OnPress: closeModal,
@@ -874,7 +875,7 @@ var surfacesTabStyle = SurfacesTabStyle{Panel: panelStyle}
 var SurfacesTab = kitex.FC("SurfacesTab", func(kitex.NoProps) kitex.Node {
 	s := surfacesTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-surfaces", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-surfaces", Style: s.Panel},
 		ShadowsCard(),
 		OutlineCard(),
 		ScrollbarCard(),
@@ -937,14 +938,14 @@ var ShadowsCard = kitex.FC("ShadowsCard", func(kitex.NoProps) kitex.Node {
 	s := shadowsCardStyle
 
 	return StudioCard.Props(studioCardProps{Title: "Elevation Shadows & Corner Radii"},
-		gfx.View.Style(s.Stage,
-			gfx.View(gfx.ViewProps{ID: "shadow-low", Style: s.Low},
+		ui.Box.Style(s.Stage,
+			ui.Box(ui.BoxProps{ID: "shadow-low", Style: s.Low},
 				kitex.Text("Low · r=6"),
 			),
-			gfx.View(gfx.ViewProps{ID: "shadow-medium", Style: s.Medium},
+			ui.Box(ui.BoxProps{ID: "shadow-medium", Style: s.Medium},
 				kitex.Text("Medium · r=14"),
 			),
-			gfx.View(gfx.ViewProps{ID: "shadow-high", Style: s.High},
+			ui.Box(ui.BoxProps{ID: "shadow-high", Style: s.High},
 				kitex.Text("High · r=22"),
 			),
 		),
@@ -1006,11 +1007,11 @@ var OutlineCard = kitex.FC("OutlineCard", func(kitex.NoProps) kitex.Node {
 			OnPress: toggleOutline,
 		}),
 	},
-		gfx.View.Style(s.Stage,
-			gfx.View(gfx.ViewProps{ID: "outline-card", Style: ring},
+		ui.Box.Style(s.Stage,
+			ui.Box(ui.BoxProps{ID: "outline-card", Style: ring},
 				kitex.Text("Toggling this 3px ring never shifts neighbors."),
 			),
-			gfx.View(gfx.ViewProps{ID: "outline-neighbor", Style: s.Ring},
+			ui.Box(ui.BoxProps{ID: "outline-neighbor", Style: s.Ring},
 				kitex.Text("Neighbor stays locked in place."),
 			),
 		),
@@ -1060,9 +1061,9 @@ var ScrollbarCard = kitex.FC("ScrollbarCard", func(kitex.NoProps) kitex.Node {
 			}),
 		),
 	},
-		gfx.View.Style(viewport,
+		ui.Box.Style(viewport,
 			kitex.Map(surfaceRows, func(_ struct{}, i int) kitex.Node {
-				return gfx.View(gfx.ViewProps{
+				return ui.Box(ui.BoxProps{
 					Key:   fmt.Sprintf("sb-row-%d", i),
 					Style: s.Row,
 				},
@@ -1084,7 +1085,7 @@ var pseudoThemesTabStyle = PseudoThemesTabStyle{Panel: panelStyle}
 var PseudoThemesTab = kitex.FC("PseudoThemesTab", func(kitex.NoProps) kitex.Node {
 	s := pseudoThemesTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-pseudo", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-pseudo", Style: s.Panel},
 		OSThemeCard(),
 		PseudoStateCard(),
 		ThemeContextCard(),
@@ -1133,8 +1134,8 @@ type themePrefHost interface {
 var OSThemeCard = kitex.FC("OSThemeCard", func(kitex.NoProps) kitex.Node {
 	s := osThemeCardStyle
 
-	getDoc := gfx.UseDocument()
-	osTheme := gfx.UseTheme()
+	getDoc := ui.UseDocument()
+	osTheme := ui.UseTheme()
 
 	accentColor := demoutil.Accent
 	accentLabel := "default"
@@ -1157,17 +1158,17 @@ var OSThemeCard = kitex.FC("OSThemeCard", func(kitex.NoProps) kitex.Node {
 			}),
 		),
 	},
-		gfx.View(gfx.ViewProps{ID: "os-theme-adaptive", Style: s.Adaptive},
-			gfx.View(gfx.ViewProps{
+		ui.Box(ui.BoxProps{ID: "os-theme-adaptive", Style: s.Adaptive},
+			ui.Box(ui.BoxProps{
 				ID:    "os-accent-swatch",
 				Style: s.Swatch.Background(accentColor),
 			}),
-			gfx.View.Style(s.InfoColumn,
-				gfx.View(gfx.ViewProps{ID: "os-theme-summary", Style: s.Summary},
+			ui.Box.Style(s.InfoColumn,
+				ui.Box(ui.BoxProps{ID: "os-theme-summary", Style: s.Summary},
 					kitex.Textf("Effective: %s · Preference: %s · OS: %s",
 						osTheme.Scheme, osTheme.Preference, osTheme.SystemScheme),
 				),
-				gfx.View(gfx.ViewProps{ID: "os-theme-a11y", Style: s.Accessible},
+				ui.Box(ui.BoxProps{ID: "os-theme-a11y", Style: s.Accessible},
 					kitex.Textf("Accent: %s · Reduced motion: %v · High contrast: %v",
 						accentLabel, osTheme.ReducedMotion, osTheme.HighContrast),
 				),
@@ -1238,8 +1239,8 @@ var PseudoStateCard = kitex.FC("PseudoStateCard", func(kitex.NoProps) kitex.Node
 			OnPress: toggleDisabled,
 		}),
 	},
-		gfx.View.Style(s.Stage,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(s.Stage,
+			ui.Button(ui.ButtonProps{
 				ID:       "pseudo-action",
 				Disabled: disabled(),
 				Style:    s.Action,
@@ -1247,8 +1248,8 @@ var PseudoStateCard = kitex.FC("PseudoStateCard", func(kitex.NoProps) kitex.Node
 			},
 				kitex.Textf("Presses: %d", presses()),
 			),
-			gfx.Label.Style(s.CheckLabel,
-				gfx.Checkbox(gfx.CheckboxProps{
+			ui.Label.Style(s.CheckLabel,
+				ui.Checkbox(ui.CheckboxProps{
 					ID:       "pseudo-check",
 					Checked:  checked(),
 					OnChange: setChecked,
@@ -1288,7 +1289,7 @@ var ThemeContextCard = kitex.FC("ThemeContextCard", func(kitex.NoProps) kitex.No
 			}),
 		),
 	},
-		gfx.View.Style(stage,
+		ui.Box.Style(stage,
 			themeCtx.Provider(active, ThemedCard()),
 		),
 	)
@@ -1328,22 +1329,22 @@ var ThemedCard = kitex.FC("ThemedCard", func(kitex.NoProps) kitex.Node {
 		setPings(pings() + 1)
 	}
 
-	return gfx.View(gfx.ViewProps{
+	return ui.Box(ui.BoxProps{
 		ID: "themed-surface",
 		Style: s.Surface.
 			Background(th.panel).
 			Color(th.fg).
 			Border(style.BorderRounded(1, th.border, 10)),
 	},
-		gfx.View(gfx.ViewProps{},
-			gfx.View(gfx.ViewProps{ID: "theme-name", Style: s.Name},
+		ui.Box(ui.BoxProps{},
+			ui.Box(ui.BoxProps{ID: "theme-name", Style: s.Name},
 				kitex.Textf("Theme: %s", th.name),
 			),
-			gfx.View.Style(s.Detail,
+			ui.Box.Style(s.Detail,
 				kitex.Text("Provided via kitex.CreateContext + kitex.UseContext."),
 			),
 		),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "theme-ping-btn",
 			Style:   s.Ping.Background(th.accent),
 			OnPress: ping,
@@ -1374,14 +1375,14 @@ var CascadeCard = kitex.FC("CascadeCard", func(kitex.NoProps) kitex.Node {
 	s := cascadeCardStyle
 
 	return StudioCard.Props(studioCardProps{Title: "Cascade & Text Inheritance"},
-		gfx.View.Style(s.Cascade,
-			gfx.Span(gfx.SpanProps{},
+		ui.Box.Style(s.Cascade,
+			ui.Span(ui.SpanProps{},
 				kitex.Text("Parent sets Teal + Bold -> "),
 			),
-			gfx.Span.Style(s.Coral,
+			ui.Span.Style(s.Coral,
 				kitex.Text("Child overrides Coral (inherits Bold) -> "),
 			),
-			gfx.Span.Style(s.Forest,
+			ui.Span.Style(s.Forest,
 				kitex.Text("Child resets Normal weight"),
 			),
 		),
@@ -1399,7 +1400,7 @@ var motionTabStyle = MotionTabStyle{Panel: panelStyle}
 var MotionTab = kitex.FC("MotionTab", func(kitex.NoProps) kitex.Node {
 	s := motionTabStyle
 
-	return gfx.View(gfx.ViewProps{ID: "panel-motion", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "panel-motion", Style: s.Panel},
 		TransformCard(),
 		AnimationCard(),
 	)
@@ -1443,8 +1444,8 @@ var TransformCard = kitex.FC("TransformCard", func(kitex.NoProps) kitex.Node {
 			}),
 		),
 	},
-		gfx.View.Style(s.Stage,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(s.Stage,
+			ui.Button(ui.ButtonProps{
 				ID:      "transformed-btn",
 				Style:   button,
 				OnPress: hit,
@@ -1478,8 +1479,8 @@ var AnimationCard = kitex.FC("AnimationCard", func(kitex.NoProps) kitex.Node {
 	s := animationCardStyle
 
 	return StudioCard.Props(studioCardProps{Title: "Declarative Visibility-Gated Animation"},
-		gfx.View.Style(s.Stage,
-			gfx.View(gfx.ViewProps{ID: "animated-pill", Style: s.Pill},
+		ui.Box.Style(s.Stage,
+			ui.Box(ui.BoxProps{ID: "animated-pill", Style: s.Pill},
 				kitex.Text("Paint-only glide"),
 			),
 		),
@@ -1513,18 +1514,18 @@ var StudioCard = kitex.FCC("StudioCard", func(
 ) kitex.Node {
 	s := studioCardStyle
 
-	return gfx.View.Style(s.Card,
+	return ui.Box.Style(s.Card,
 		kitex.IfElseFn(p.Aside != nil,
 			func() kitex.Node {
-				return gfx.View.Style(s.Header,
-					gfx.View.Style(s.Title,
+				return ui.Box.Style(s.Header,
+					ui.Box.Style(s.Title,
 						kitex.Text(p.Title),
 					),
 					p.Aside,
 				)
 			},
 			func() kitex.Node {
-				return gfx.View.Style(s.Title,
+				return ui.Box.Style(s.Title,
 					kitex.Text(p.Title),
 				)
 			},
@@ -1548,7 +1549,7 @@ var Controls = kitex.FCC("Controls", func(
 ) kitex.Node {
 	s := controlsStyle
 
-	return gfx.View.Style(s.Row,
+	return ui.Box.Style(s.Row,
 		kitex.Fragment(children...),
 	)
 })
@@ -1568,7 +1569,7 @@ type noteProps struct {
 var Note = kitex.FCC("Note", func(p noteProps, children ...kitex.Node) kitex.Node {
 	s := noteStyle
 
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: s.Text},
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: s.Text},
 		kitex.Fragment(children...),
 	)
 })
@@ -1588,7 +1589,7 @@ type controlLabelProps struct {
 var ControlLabel = kitex.FC("ControlLabel", func(p controlLabelProps) kitex.Node {
 	s := controlLabelStyle
 
-	return gfx.View.Style(s.Label,
+	return ui.Box.Style(s.Label,
 		kitex.Text(p.Text),
 	)
 })

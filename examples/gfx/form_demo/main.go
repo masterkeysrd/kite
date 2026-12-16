@@ -7,9 +7,9 @@ import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/form"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -56,12 +56,12 @@ var App = kitex.FC("ProfileEditor", func(kitex.NoProps) kitex.Node {
 		api.SetValue(p)
 	}
 
-	return gfx.View.Style(s.Page,
-		gfx.View.Style(s.Card,
-			gfx.View.Style(s.Eyebrow,
+	return ui.Box.Style(s.Page,
+		ui.Box.Style(s.Card,
+			ui.Box.Style(s.Eyebrow,
 				kitex.Text("WORKSPACE   /   ACCESS"),
 			),
-			gfx.View.Style(s.Title,
+			ui.Box.Style(s.Title,
 				kitex.Text("Your profile"),
 			),
 			ProfileField.Props(ProfileFieldProps{
@@ -120,10 +120,10 @@ var ProfileField = kitex.FC("ProfileField", func(p ProfileFieldProps) kitex.Node
 	s := profileFieldStyle
 
 	return kitex.Fragment(
-		gfx.View.Style(s.Label,
+		ui.Box.Style(s.Label,
 			kitex.Text(p.Label),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              p.ID,
 			Ref:             p.Ref,
 			Value:           p.Value,
@@ -157,10 +157,10 @@ var ProfileActions = kitex.FC("ProfileActions", func(p ProfileActionsProps) kite
 	s := profileActionsStyle
 
 	return kitex.Fragment(
-		gfx.View(gfx.ViewProps{ID: "feedback", Style: s.Feedback},
+		ui.Box(ui.BoxProps{ID: "feedback", Style: s.Feedback},
 			kitex.Text(p.Feedback),
 		),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			ID:      "save",
 			Style:   s.Submit,
 			OnPress: p.OnSubmit,

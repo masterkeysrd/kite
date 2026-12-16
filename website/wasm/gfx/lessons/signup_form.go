@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -56,14 +56,14 @@ var signupLesson = kitex.FC("GfxSignupForm", func(kitex.NoProps) kitex.Node {
 		notesStyle = signupButton.Background(style.Hex("#373156"))
 	}
 
-	return gfx.View.Style(signupPage,
-		gfx.View.Style(style.S().Color(signupAccent).FontSize(12).FontWeight(style.FontWeightBold),
+	return ui.Box.Style(signupPage,
+		ui.Box.Style(style.S().Color(signupAccent).FontSize(12).FontWeight(style.FontWeightBold),
 			kitex.Text("FLIGHT SCHOOL  /  ENROLL")),
-		gfx.View.Style(style.S().FontSize(25).FontWeight(style.FontWeightBold),
+		ui.Box.Style(style.S().FontSize(25).FontWeight(style.FontWeightBold),
 			kitex.Text("Join flight school")),
-		gfx.View(gfx.ViewProps{}, kitex.Text("Display name")),
+		ui.Box(ui.BoxProps{}, kitex.Text("Display name")),
 		//snippet:start gfx-forms
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID: "signup-name", AccessibleLabel: "Display name", Placeholder: "Your name",
 			Style: signupInput, Value: name(), OnChange: setName,
 			OnKeyDown: func(e *event.KeyEvent) {
@@ -73,17 +73,17 @@ var signupLesson = kitex.FC("GfxSignupForm", func(kitex.NoProps) kitex.Node {
 				}
 			},
 		}),
-		gfx.View.Style(signupActions,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(signupActions,
+			ui.Button(ui.ButtonProps{
 				ID: "signup-notes", Style: notesStyle, OnPress: func() { setNotes(!notes()) },
 			}, kitex.Text(notesLabel)),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID: "signup-submit", Style: signupButton.Background(signupAccent).Color(style.Hex("#201936")),
 				OnPress: submit,
 			}, kitex.Text("Join")),
 		),
 		//snippet:end
-		gfx.View(gfx.ViewProps{ID: "signup-feedback", Role: "status", Style: style.S().Color(feedbackColor())},
+		ui.Box(ui.BoxProps{ID: "signup-feedback", Role: "status", Style: style.S().Color(feedbackColor())},
 			kitex.Text(feedback())),
 	)
 })

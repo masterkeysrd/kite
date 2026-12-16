@@ -2,7 +2,7 @@
 title: "Form: validate named controls as a Go struct"
 ---
 
-Use `form` when your application should receive a validated, typed Go struct from form controls. On the terminal port, `term.Form` collects named controls and passes a `map[string]any` to `OnSubmit`; on GFX, controls update `form.Use` via `SetValue` or `SetField` and submit with `f.Submit()` or `f.HandleSubmit`. You don't need a state setter for each keystroke.
+Use `form` when your application should receive a validated, typed Go struct from form controls. On the terminal port, `ui.Form` collects named controls and passes a `map[string]any` to `OnSubmit`; on GFX, controls update `form.Use` via `SetValue` or `SetField` and submit with `f.Submit()` or `f.HandleSubmit`. You don't need a state setter for each keystroke.
 
 ## Match controls to fields
 
@@ -31,7 +31,7 @@ func check(d Draft) map[string]string {
 
 ## Wire decoding and submission
 
-Call `form.Use` during render. On Terminal, attach its ref to `term.Form` (not an input) and pass the handler returned by `HandleSubmit` to `OnSubmit`; on GFX, wire control `OnChange` handlers to `SetValue` and trigger `f.Submit()` or `HandleSubmit`:
+Call `form.Use` during render. On Terminal, attach its ref to `ui.Form` (not an input) and pass the handler returned by `HandleSubmit` to `OnSubmit`; on GFX, wire control `OnChange` handlers to `SetValue` and trigger `f.Submit()` or `HandleSubmit`:
 
 <kite-platforms>
 

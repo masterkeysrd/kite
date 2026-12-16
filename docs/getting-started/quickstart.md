@@ -26,6 +26,7 @@ import (
     "log"
 
     "github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/ui"
     "github.com/masterkeysrd/kite/term/backend/uv"
     "github.com/masterkeysrd/kite/examples/term/demoutil"
     "github.com/masterkeysrd/kite/kitex"
@@ -37,7 +38,7 @@ var counter = kitex.FC("Counter", func(_ kitex.NoProps) kitex.Node {
         setCount.Update(func(n int) int { return n + 1 })
     }
 
-    return term.Button(term.ButtonProps{OnPress: increment},
+    return ui.Button(ui.ButtonProps{OnPress: increment},
         kitex.Textf("Count: %d", count()),
     )
 })
@@ -49,7 +50,7 @@ func main() {
     }
 
     app := term.New(b)
-    root := term.CreateRoot(app)
+    root := ui.CreateRoot(app)
     root.Render(counter())
 
     ctx, cancel := demoutil.ExitContext(context.Background(), app, "q", "ctrl+c")

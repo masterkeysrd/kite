@@ -74,7 +74,7 @@ func ClickPropagation() dom.Element {
 		mu.Unlock()
 	}
 
-	var root *element.ViewElement
+	var root *element.BoxElement
 	after := func(d time.Duration, fn func()) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -101,17 +101,17 @@ func ClickPropagation() dom.Element {
 
 	//snippet:start doc-events
 	var (
-		panel *element.ViewElement
+		panel *element.BoxElement
 		btn   *element.ButtonElement
-		trace *element.ViewElement
+		trace *element.BoxElement
 	)
 
-	root = element.View(eventStyles.Column,
-		element.View(eventStyles.Panel,
+	root = element.Box(eventStyles.Column,
+		element.Box(eventStyles.Panel,
 			element.Button(eventStyles.Primary, "Trace click").
 				Ref(&btn),
 		).Ref(&panel),
-		element.View(
+		element.Box(
 			eventStyles.Trace,
 			"Click Trace click to watch each phase.",
 		).Ref(&trace),
@@ -150,17 +150,17 @@ func KeyMatchInput() dom.Element {
 	var (
 		search   *element.TextInputElement
 		clearBtn *element.ButtonElement
-		status   *element.ViewElement
+		status   *element.BoxElement
 	)
 
-	root := element.View(eventStyles.Column,
+	root := element.Box(eventStyles.Column,
 		element.TextInput("").
 			Placeholder("Search").
 			Style(eventStyles.Input).
 			Ref(&search),
 		element.Button(eventStyles.Button, "Clear").
 			Ref(&clearBtn),
-		element.View("Press Enter or Esc").
+		element.Box("Press Enter or Esc").
 			Ref(&status),
 	)
 
@@ -187,19 +187,19 @@ func FocusScopeDrawer() dom.Element {
 	//snippet:start doc-events-focus
 	var (
 		openBtn    *element.ButtonElement
-		status     *element.ViewElement
+		status     *element.BoxElement
 		confirmBtn *element.ButtonElement
 		cancelBtn  *element.ButtonElement
 	)
 
-	root := element.View(eventStyles.Column,
+	root := element.Box(eventStyles.Column,
 		element.Button(eventStyles.Primary, "Open drawer").
 			Ref(&openBtn),
-		element.View("Drawer closed").
+		element.Box("Drawer closed").
 			Ref(&status),
 	)
 
-	drawer := element.View(eventStyles.Row,
+	drawer := element.Box(eventStyles.Row,
 		element.Button(eventStyles.Button, "Confirm").
 			Ref(&confirmBtn),
 		element.Button(eventStyles.Button, "Cancel").

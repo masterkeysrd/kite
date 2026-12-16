@@ -2,7 +2,7 @@
 
 Package `chrome` is the window-chrome layer of the GFX port: the UI around a window's content, such as menus, titlebars and window controls, together with the renderer interfaces that let an app give that UI its own look. Content widgets such as buttons and inputs stay in [`gfx/element`](../element/).
 
-The package is imperative. It builds and updates DOM elements and never imports Kitex; the Kitex wrappers `gfx.ContextMenu`, `gfx.AppMenu` and `gfx.TitleBar` live in [`gfx`](../) and only call what is available here.
+The package is imperative. It builds and updates DOM elements and never imports Kitex; the Kitex wrappers `ui.ContextMenu`, `ui.AppMenu` and `ui.TitleBar` live in [`gfx`](../) and only call what is available here.
 
 ## Presentation and renderers
 

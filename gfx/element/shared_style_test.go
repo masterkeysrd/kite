@@ -21,7 +21,7 @@ func TestSharedDefaultAndIntrinsicStylesAreIndependent(t *testing.T) {
 		name string
 		make func() styled
 	}{
-		{"view", func() styled { return element.View() }},
+		{"box", func() styled { return element.Box() }},
 		{"text", func() styled { return element.Text() }},
 		{"span", func() styled { return element.Span() }},
 		{"button", func() styled { return element.Button() }},

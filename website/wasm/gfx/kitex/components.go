@@ -1,8 +1,8 @@
 package kitex
 
 import (
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 )
@@ -19,13 +19,13 @@ func init() {
 		Width:  320,
 		Height: 168,
 		Node: func() kitex.Node {
-			return gfx.View.Style(demo.Default.Container, ErrorBoundaryDemo())
+			return ui.Box.Style(demo.Default.Container, ErrorBoundaryDemo())
 		},
 	})
 }
 
 func ActionButton(label string, press func()) kitex.Node {
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Style:   demo.Default.Button,
 		OnPress: press,
 	}, kitex.Text(label))
@@ -45,8 +45,8 @@ type CardProps struct {
 }
 
 var Card = kitex.FCC("Card", func(p CardProps, children ...kitex.Node) kitex.Node {
-	return gfx.View.Style(cardStyles.Column,
-		gfx.View.Style(cardStyles.Heading, kitex.Text(p.Title)),
+	return ui.Box.Style(cardStyles.Column,
+		ui.Box.Style(cardStyles.Heading, kitex.Text(p.Title)),
 		kitex.Fragment(children...),
 	)
 })
@@ -62,7 +62,7 @@ var CardDemo = kitex.FC("CardDemo", func(kitex.NoProps) kitex.Node {
 
 	return Card.Props(CardProps{Title: "Tasks"},
 		kitex.Map(items(), func(item string, _ int) kitex.Node {
-			return gfx.View(gfx.ViewProps{Key: item}, kitex.Text(item))
+			return ui.Box(ui.BoxProps{Key: item}, kitex.Text(item))
 		}),
 		ActionButton("Reorder", handleReorder),
 	)
@@ -218,10 +218,10 @@ var Preview = kitex.FC("Preview", func(p PreviewProps) kitex.Node {
 
 	handleCrash := func() { setFailed(true) }
 
-	return gfx.View.Style(
+	return ui.Box.Style(
 		boundaryStyles.Card,
-		gfx.Text.Style(boundaryStyles.Title, kitex.Textf("Preview: %s", p.DocID)),
-		gfx.Button(gfx.ButtonProps{
+		ui.Text.Style(boundaryStyles.Title, kitex.Textf("Preview: %s", p.DocID)),
+		ui.Button(ui.ButtonProps{
 			Style:   boundaryStyles.CrashButton,
 			OnPress: handleCrash,
 		}, kitex.Text("Crash preview")),
@@ -238,10 +238,10 @@ var ErrorBoundaryDemo = kitex.FC("ErrorBoundaryDemo", func(kitex.NoProps) kitex.
 		setErrors.Update(func(n int) int { return n + 1 })
 	}
 	renderFallback := func(err any, reset func()) kitex.Node {
-		return gfx.View.Style(
+		return ui.Box.Style(
 			boundaryStyles.ErrorCard,
-			gfx.Text.Style(boundaryStyles.ErrorText, kitex.Textf("Crashed: %v", err)),
-			gfx.Button(gfx.ButtonProps{
+			ui.Text.Style(boundaryStyles.ErrorText, kitex.Textf("Crashed: %v", err)),
+			ui.Button(ui.ButtonProps{
 				Style:   boundaryStyles.RetryButton,
 				OnPress: reset,
 			}, kitex.Text("Retry preview")),
@@ -256,15 +256,15 @@ var ErrorBoundaryDemo = kitex.FC("ErrorBoundaryDemo", func(kitex.NoProps) kitex.
 		docBStyle = boundaryStyles.TabActive
 	}
 
-	return gfx.View.Style(
+	return ui.Box.Style(
 		boundaryStyles.Root,
-		gfx.View.Style(
+		ui.Box.Style(
 			boundaryStyles.Toolbar,
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   docAStyle,
 				OnPress: handleDocA,
 			}, kitex.Text("Doc A")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   docBStyle,
 				OnPress: handleDocB,
 			}, kitex.Text("Doc B")),
@@ -275,7 +275,7 @@ var ErrorBoundaryDemo = kitex.FC("ErrorBoundaryDemo", func(kitex.NoProps) kitex.
 			OnError:   handleError,
 			Fallback:  renderFallback,
 		}, Preview.Props(PreviewProps{DocID: docID()})),
-		gfx.Text.Style(
+		ui.Text.Style(
 			boundaryStyles.Muted,
 			kitex.Textf("Errors caught: %d", errors()),
 		),

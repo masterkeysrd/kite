@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -24,7 +25,7 @@ func runSmoke(ctx context.Context, cfg gfx.WindowConfig, text kitex.Node) error 
 		return err
 	}
 	w := testWindow(app, cfg)
-	gfx.CreateRoot(w.Body()).Render(gfx.View(gfx.ViewProps{
+	ui.CreateRoot(w.Body()).Render(ui.Box(ui.BoxProps{
 		Style: smokeStyle(),
 	}, text))
 	return app.Run(ctx)

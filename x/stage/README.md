@@ -34,7 +34,7 @@ func buttonScene(c *stage.Context) kitex.Node {
 	text := c.Text("Label", "Click Me")
 	disabled := c.Bool("Disabled", false)
 
-	return term.Button(term.ButtonProps{Disabled: disabled},
+	return ui.Button(ui.ButtonProps{Disabled: disabled},
 		kitex.Text(text),
 	)
 }

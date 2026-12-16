@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/core"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
@@ -147,15 +147,15 @@ func TestElementDemosMountAndRenderBothVariants(t *testing.T) {
 
 		t.Run(pair.name+"/reactive", func(t *testing.T) {
 			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
-				gfx.CreateRoot(eng.Document().Body()).Render(
-					gfx.View.Style(demo.Default.Container, pair.reactive()),
+				ui.CreateRoot(eng.Document().Body()).Render(
+					ui.Box.Style(demo.Default.Container, pair.reactive()),
 				)
 			})
 		})
 
 		t.Run(pair.name+"/imperative", func(t *testing.T) {
 			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
-				eng.Body().AppendChild(element.View(demo.Default.Container, pair.imperative()))
+				eng.Body().AppendChild(element.Box(demo.Default.Container, pair.imperative()))
 			})
 		})
 	}
@@ -172,8 +172,8 @@ func mountBoth(
 
 	t.Run(name+"/reactive", func(t *testing.T) {
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		gfx.CreateRoot(env.Window.Document().Body()).Render(
-			gfx.View.Style(demo.Default.Container, pair.reactive()),
+		ui.CreateRoot(env.Window.Document().Body()).Render(
+			ui.Box.Style(demo.Default.Container, pair.reactive()),
 		)
 		env.Flush()
 		check(t, env)
@@ -181,7 +181,7 @@ func mountBoth(
 
 	t.Run(name+"/imperative", func(t *testing.T) {
 		env := gfxtest.New(t, spec.Width, spec.Height)
-		env.Window.Body().AppendChild(element.View(demo.Default.Container, pair.imperative()))
+		env.Window.Body().AppendChild(element.Box(demo.Default.Container, pair.imperative()))
 		env.Flush()
 		check(t, env)
 	})

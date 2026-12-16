@@ -1,36 +1,38 @@
-package term
+package ui
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	domhost "github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
+// UseDocument resolves the component's document after mounting.
 func UseDocument() func() dom.Document {
 	get := kitex.UseHostResolver()
 	return func() dom.Document {
-		if h, ok := get().(interface{ Document() dom.Document }); ok {
-			return h.Document()
-		}
-		return nil
+		return domhost.DocumentOf(get())
 	}
 }
+
+// UseElement resolves the component's host node after mounting.
 func UseElement() func() dom.Node {
 	get := kitex.UseHostNode()
 	return func() dom.Node { n, _ := get().(dom.Node); return n }
 }
 
-// UseTerminal returns a function that retrieves the terminal object associated with the current component.
-func UseTerminal() func() Terminal {
+// UseTerminal resolves the terminal associated with the component.
+func UseTerminal() func() term.Terminal {
 	getDoc := UseDocument()
-	return func() Terminal {
+	return func() term.Terminal {
 		doc := getDoc()
 		if doc == nil {
 			return nil
 		}
-		return TerminalFrom(doc)
+		return term.TerminalFrom(doc)
 	}
 }
 
@@ -88,6 +90,7 @@ func UseKeyboard(handler func(event.KeyEvent), deps ...any) {
 	}, deps...)
 }
 
+// UseKey listens for an unhandled key combination on the document.
 func UseKey(combo string, handler func(), deps ...any) {
 	if kitex.UseHost() == nil {
 		panic("UseKey must be called inside a functional component render phase")
@@ -113,8 +116,8 @@ func UseColorScheme() style.ColorScheme {
 	getDoc := UseDocument()
 	doc := getDoc()
 	current := func(d dom.Document) style.ColorScheme {
-		if d != nil && TerminalFrom(d) != nil {
-			if w := TerminalFrom(d).Window(); w != nil {
+		if d != nil && term.TerminalFrom(d) != nil {
+			if w := term.TerminalFrom(d).Window(); w != nil {
 				return w.ColorScheme()
 			}
 		}
@@ -247,9 +250,9 @@ func UseWindowFocus() bool {
 }
 
 // UseProgressBar returns a memoized callback function to update the terminal window's native progress bar.
-func UseProgressBar() func(state ProgressBarState, percentage int) {
+func UseProgressBar() func(state term.ProgressBarState, percentage int) {
 	getTerm := UseTerminal()
-	return kitex.UseCallback(func(state ProgressBarState, percentage int) {
+	return kitex.UseCallback(func(state term.ProgressBarState, percentage int) {
 		if term := getTerm(); term != nil {
 			term.SetProgressBar(state, percentage)
 		}
@@ -258,9 +261,9 @@ func UseProgressBar() func(state ProgressBarState, percentage int) {
 
 // UseProgramResume returns a memoized callback function to register or clear
 // the command used by a supporting terminal to resume the process (OSC 7577).
-func UseProgramResume() func(resume *ProgramResume) {
+func UseProgramResume() func(resume *term.ProgramResume) {
 	getTerm := UseTerminal()
-	return kitex.UseCallback(func(resume *ProgramResume) {
+	return kitex.UseCallback(func(resume *term.ProgramResume) {
 		if term := getTerm(); term != nil {
 			term.SetProgramResume(resume)
 		}

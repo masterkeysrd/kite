@@ -7,8 +7,8 @@ import (
 
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -25,7 +25,7 @@ var dashboardStyle = DashboardStyle{
 var App = kitex.FC("Observatory", func(kitex.NoProps) kitex.Node {
 	s := dashboardStyle
 
-	return gfx.View.Style(s.Page,
+	return ui.Box.Style(s.Page,
 		DashboardHeader(),
 		MetricsGrid(),
 		StationList(),
@@ -61,17 +61,17 @@ var dashboardHeaderStyle = DashboardHeaderStyle{
 var DashboardHeader = kitex.FC("DashboardHeader", func(kitex.NoProps) kitex.Node {
 	s := dashboardHeaderStyle
 
-	return gfx.View.Style(s.Header,
-		gfx.Image(gfx.ImageProps{
+	return ui.Box.Style(s.Header,
+		ui.Image(ui.ImageProps{
 			Source:          badge,
 			AccessibleLabel: "Station badge",
 			Style:           s.Badge,
 		}),
-		gfx.View(gfx.ViewProps{},
-			gfx.View.Style(s.Eyebrow,
+		ui.Box(ui.BoxProps{},
+			ui.Box.Style(s.Eyebrow,
 				kitex.Text("TELEMETRY   /   LIVE NETWORK"),
 			),
-			gfx.View.Style(s.Title,
+			ui.Box.Style(s.Title,
 				kitex.Text("Station overview"),
 			),
 		),
@@ -95,7 +95,7 @@ var metricsGridStyle = MetricsGridStyle{
 var MetricsGrid = kitex.FC("MetricsGrid", func(kitex.NoProps) kitex.Node {
 	s := metricsGridStyle
 
-	return gfx.View.Style(s.Grid,
+	return ui.Box.Style(s.Grid,
 		MetricCard.Props(MetricCardProps{
 			Label: "Stations online", Value: "08 / 08",
 		}),
@@ -134,10 +134,10 @@ var MetricCard = kitex.FC("MetricCard", func(p MetricCardProps) kitex.Node {
 	s := metricCardStyle
 
 	return Card(
-		gfx.View.Style(s.Label,
+		ui.Box.Style(s.Label,
 			kitex.Text(p.Label),
 		),
-		gfx.Text.Style(s.Value,
+		ui.Text.Style(s.Value,
 			kitex.Text(p.Value),
 		),
 	)
@@ -167,12 +167,12 @@ var StationList = kitex.FC("StationList", func(kitex.NoProps) kitex.Node {
 	s := stationListStyle
 
 	return Card(
-		gfx.View.Style(s.Title,
+		ui.Box.Style(s.Title,
 			kitex.Text("Reporting stations"),
 		),
-		gfx.View(gfx.ViewProps{ID: "stations", Style: s.List},
+		ui.Box(ui.BoxProps{ID: "stations", Style: s.List},
 			kitex.Map(stationNames, func(name string, i int) kitex.Node {
-				return gfx.View(gfx.ViewProps{Key: name, Style: s.Row},
+				return ui.Box(ui.BoxProps{Key: name, Style: s.Row},
 					kitex.Text(fmt.Sprintf("%02d   /   %s", i+1, name)),
 				)
 			}),
@@ -193,7 +193,7 @@ var cardStyle = CardStyle{
 var Card = kitex.FCC("Card", func(_ kitex.NoProps, children ...kitex.Node) kitex.Node {
 	s := cardStyle
 
-	return gfx.View.Style(s.Card,
+	return ui.Box.Style(s.Card,
 		children...,
 	)
 })

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/wind"
 )
@@ -44,15 +44,15 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 	var body kitex.Node
 	switch {
 	case query.IsLoading:
-		body = gfx.View(gfx.ViewProps{ID: "async-loading", Style: learnStyles.emptyText},
+		body = ui.Box(ui.BoxProps{ID: "async-loading", Style: learnStyles.emptyText},
 			kitex.Text("Loading tasks..."),
 		)
 	case query.IsError:
-		body = gfx.View(gfx.ViewProps{ID: "async-error", Style: learnStyles.errorText},
+		body = ui.Box(ui.BoxProps{ID: "async-error", Style: learnStyles.errorText},
 			kitex.Text(query.Error.Error()),
 		)
 	default:
-		body = gfx.View.Style(learnStyles.list,
+		body = ui.Box.Style(learnStyles.list,
 			kitex.Map([]Task(query.Data), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:  strconv.Itoa(item.ID),
@@ -66,8 +66,8 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 		"async-status",
 		badge,
 		badgeStyle,
-		gfx.View.Style(learnStyles.filterRow,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(learnStyles.filterRow,
+			ui.Button(ui.ButtonProps{
 				ID:      "async-refresh-btn",
 				Style:   learnStyles.primaryBtn,
 				OnPress: query.Refetch,

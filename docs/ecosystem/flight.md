@@ -29,7 +29,7 @@ Inside a screen component call `nav := flight.UseNavigation()`. Call its methods
 <kite-platform label="Terminal"></kite-platform>
 
 ```go
-return term.Button(term.ButtonProps{
+return ui.Button(ui.ButtonProps{
     OnPress: func() { nav.Push(MessageRoute{ID: id}) },
 }, kitex.Text("Read message"))
 ```
@@ -37,7 +37,7 @@ return term.Button(term.ButtonProps{
 <kite-platform label="GFX"></kite-platform>
 
 ```go
-return gfx.Button(gfx.ButtonProps{
+return ui.Button(ui.ButtonProps{
     OnPress: func() { nav.Push(MessageRoute{ID: id}) },
 }, kitex.Text("Read message"))
 ```

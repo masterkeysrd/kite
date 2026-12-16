@@ -187,7 +187,7 @@ func TestTable_BorderCollapse_Inheritance(t *testing.T) {
 		c1 := gfxel.TD(cs, "B")
 		tbl := gfxel.Table(gfxel.TR(c0, c1))
 		// Set BorderCollapse on ancestor container, not on Table directly.
-		container := gfxel.View(gfxstyle.S().BorderCollapse(gfxstyle.BorderCollapse), tbl)
+		container := gfxel.Box(gfxstyle.S().BorderCollapse(gfxstyle.BorderCollapse), tbl)
 		env.Window.Body().AppendChild(container)
 		env.Flush()
 

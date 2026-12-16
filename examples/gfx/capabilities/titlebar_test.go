@@ -10,8 +10,8 @@ import (
 )
 
 // TestCustomTitleBarToggleRendersTitleBarAndMenuButton verifies the Appearance
-// "TitleBar: Native | Custom (≡)" toggle mounts the Kite-drawn gfx.TitleBar
-// with a hamburger gfx.MenuButton, and that activating an action through the
+// "TitleBar: Native | Custom (≡)" toggle mounts the Kite-drawn ui.TitleBar
+// with a hamburger ui.MenuButton, and that activating an action through the
 // hamburger menu works end to end.
 func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 	store := newCapabilitiesStore()

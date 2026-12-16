@@ -44,7 +44,7 @@ modal := element.Box().OnKey("esc", func(ke *event.KeyEvent) {
 <kite-platform label="GFX"></kite-platform>
 
 ```go
-modal := element.View().OnKey("esc", func(ke *event.KeyEvent) {
+modal := element.Box().OnKey("esc", func(ke *event.KeyEvent) {
 	closeModal()
 	ke.StopPropagation()
 })

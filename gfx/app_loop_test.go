@@ -14,8 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/kitex/kitextest"
+	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
 type failingOpenBackend struct {
@@ -98,12 +97,22 @@ func TestWindowAppBridge(t *testing.T) {
 	}
 }
 
+type callerLoop struct{ tasks testutil.FIFO }
+
+var _ scheduler.Scheduler = (*callerLoop)(nil)
+
+func (*callerLoop) RunBackground(func(context.Context)) bool { return false }
+func (*callerLoop) Spawn(func(context.Context)) bool         { return false }
+func (*callerLoop) IsStopped() bool                          { return false }
+func (l *callerLoop) QueueMicrotask(fn func())               { l.tasks.Push(fn, func() {}) }
+func (l *callerLoop) QueueMacrotask(fn func())               { l.tasks.Push(fn, func() {}) }
+
 func TestBindCallerLoops(t *testing.T) {
 	app, err := New(newRunFakeApp(), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var windows [2]kitextest.MemoryHost
+	var windows [2]callerLoop
 	var calls [2]int
 	actions := 0
 	bound := app.Bind(func() *promise.Promise[promise.None] {
@@ -111,13 +120,13 @@ func TestBindCallerLoops(t *testing.T) {
 		return promise.Resolved(promise.None{})
 	})
 	invoke := func(i int) {
-		ctx := scheduler.WithScheduler(t.Context(), windows[i].Scheduler())
+		ctx := scheduler.WithScheduler(t.Context(), &windows[i])
 		bound(ctx).Finally(func() { calls[i]++ })
 	}
 	app.OnStart(func(ctx context.Context) error {
 		for i := range windows {
-			windows[i].Schedule(func() { invoke(i) })
-			windows[i].Flush()
+			windows[i].QueueMacrotask(func() { invoke(i) })
+			windows[i].tasks.Drain()
 		}
 		_, err := bound(ctx).Await(ctx)
 		app.Quit()
@@ -127,7 +136,7 @@ func TestBindCallerLoops(t *testing.T) {
 		t.Fatalf("Run = %v, actions = %d, callbacks = %v", err, actions, calls)
 	}
 	for i := range windows {
-		windows[i].Flush()
+		windows[i].tasks.Drain()
 		if calls[i] != 1 || calls[1] != i {
 			t.Errorf("after window %d: callbacks = %v", i, calls)
 		}
@@ -237,20 +246,15 @@ func exerciseShutdown(t *testing.T) {
 	started := make(chan struct{}, 2)
 	var stopped atomic.Int32
 	pending, _ := promise.Deferred[int](t.Context())
-	wait := func(ctx context.Context) {
+	job := func(ctx context.Context) error {
 		started <- struct{}{}
 		if _, err := pending.Await(ctx); !errors.Is(err, context.Canceled) {
 			t.Errorf("worker: %v", err)
 		}
 		stopped.Add(1)
+		return nil
 	}
-	component := kitex.FC("Waiting", func(kitex.NoProps) kitex.Node {
-		trigger := kitex.UseAsync(wait)
-		kitex.UseLayoutEffect(trigger)
-		return View(ViewProps{})
-	})
-	CreateRoot(w.Body()).Render(component())
-	job := func(ctx context.Context) error { wait(ctx); return nil }
+	w.Post(func() { promise.Go(w.App().ctx, job) })
 	frame := func(time.Time) { app.Quit() }
 	request := func() { w.RequestAnimationFrame(frame) }
 	app.OnStart(func(ctx context.Context) error {

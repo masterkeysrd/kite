@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
 
@@ -81,31 +81,31 @@ var SignupForm = kitex.FC("SignupForm", func(_ kitex.NoProps) kitex.Node {
 		setMessage("✓ Welcome, " + name + "!")
 	}
 
-	return term.Form(
-		term.FormProps{
+	return ui.Form(
+		ui.FormProps{
 			OnSubmit: handleSubmit,
 			Style:    demo.Default.Container,
 		},
-		term.Box.Style(
+		ui.Box.Style(
 			formStyles.section,
 			kitex.Text("FLIGHT SCHOOL  ·  ENROLL"),
 		),
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			Name:        "name",
 			Placeholder: "Your name",
 			Style:       formStyles.input,
 		}),
-		term.Label(
-			term.LabelProps{Style: formStyles.checkboxRow},
-			term.Checkbox(term.CheckboxProps{Name: "updates"}),
+		ui.Label(
+			ui.LabelProps{Style: formStyles.checkboxRow},
+			ui.Checkbox(ui.CheckboxProps{Name: "updates"}),
 			kitex.Text("Send release notes"),
 		),
-		term.Box.Style(
+		ui.Box.Style(
 			formStyles.actionsRow,
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style: demo.Default.PrimaryButton,
 			}, kitex.Text("Join")),
-			term.Span.Style(
+			ui.Span.Style(
 				formStatusStyle(tone()),
 				kitex.Text(message()),
 			),

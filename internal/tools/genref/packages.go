@@ -209,7 +209,7 @@ func extractStruct(fset *token.FileSet, name, doc string, st *ast.StructType) *S
 }
 
 // ResolveStruct resolves typeName in pkg, following local type aliases and named
-// definitions backed by another struct in the same package (e.g. type ViewProps ElementProps).
+// definitions backed by another struct in the same package (e.g. type BoxProps ElementProps).
 func (p *PackageInfo) ResolveStruct(typeName string) (*StructInfo, error) {
 	seen := make(map[string]bool)
 	cur := typeName

@@ -49,14 +49,14 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 	tasks := defaultTasks()
 	open, done := tasks.Counts()
 
-	return term.Box.Style(cardStyle,
-		term.Box.Style(headerStyle,
-			term.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			term.Span.Style(mutedStyle, kitex.Textf("%d open · %d done", open, done)),
+	return ui.Box.Style(cardStyle,
+		ui.Box.Style(headerStyle,
+			ui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			ui.Span.Style(mutedStyle, kitex.Textf("%d open · %d done", open, done)),
 		),
-		term.Box.Style(listStyle,
+		ui.Box.Style(listStyle,
 			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
-				return term.Box(term.BoxProps{
+				return ui.Box(ui.BoxProps{
 					Key:   strconv.Itoa(item.ID),
 					Style: rowStyle(item),
 				}, kitex.Text(taskLabel(item)))
@@ -81,9 +81,9 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 		"ui-summary",
 		fmt.Sprintf("%d open · %d done", open, done),
 		learnStyles.badgeMuted,
-		gfx.View.Style(learnStyles.list,
+		ui.Box.Style(learnStyles.list,
 			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
-				return gfx.View(gfx.ViewProps{
+				return ui.Box(ui.BoxProps{
 					Key:   strconv.Itoa(item.ID),
 					Style: learnStyles.rowStatic,
 				}, taskRowContent(item)...)
@@ -200,16 +200,16 @@ var (
 )
 
 func learnShell(badgeID, rightBadge string, badgeStyle style.Style, children ...kitex.Node) kitex.Node {
-	header := gfx.View.Style(learnStyles.header,
-		gfx.View.Style(learnStyles.brand,
-			gfx.View.Style(learnStyles.brandDot),
-			gfx.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
+	header := ui.Box.Style(learnStyles.header,
+		ui.Box.Style(learnStyles.brand,
+			ui.Box.Style(learnStyles.brandDot),
+			ui.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
 		),
-		gfx.Text(gfx.TextProps{ID: badgeID, Style: badgeStyle}, kitex.Text(rightBadge)),
+		ui.Text(ui.TextProps{ID: badgeID, Style: badgeStyle}, kitex.Text(rightBadge)),
 	)
 	content := append([]kitex.Node{header}, children...)
-	return gfx.View.Style(learnStyles.page,
-		gfx.View(gfx.ViewProps{ID: "task-card", Style: learnStyles.card}, content...),
+	return ui.Box.Style(learnStyles.page,
+		ui.Box(ui.BoxProps{ID: "task-card", Style: learnStyles.card}, content...),
 	)
 }
 
@@ -220,16 +220,16 @@ func taskRowContent(item Task) []kitex.Node {
 	}
 
 	return []kitex.Node{
-		gfx.View.Style(learnStyles.rowLeft,
+		ui.Box.Style(learnStyles.rowLeft,
 			taskCheckIndicator(item),
-			gfx.Text.Style(titleStyle, kitex.Text(item.Title)),
+			ui.Text.Style(titleStyle, kitex.Text(item.Title)),
 		),
-		gfx.View.Style(learnStyles.rowBadges,
+		ui.Box.Style(learnStyles.rowBadges,
 			kitex.If(item.Urgent, func() kitex.Node {
-				return gfx.View.Style(learnStyles.urgentTag, kitex.Text("Urgent"))
+				return ui.Box.Style(learnStyles.urgentTag, kitex.Text("Urgent"))
 			}),
 			kitex.If(item.Done, func() kitex.Node {
-				return gfx.View.Style(learnStyles.doneTag, kitex.Text("Done"))
+				return ui.Box.Style(learnStyles.doneTag, kitex.Text("Done"))
 			}),
 		),
 	}
@@ -256,7 +256,7 @@ type TaskRowProps struct {
 }
 
 var TaskRow = kitex.FC("TaskRow", func(p TaskRowProps) kitex.Node {
-	return term.Button(term.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Key:     p.Key,
 		Style:   rowBtnStyle(p.Task),
 		OnPress: p.OnPress,
@@ -271,13 +271,13 @@ type FilterBarProps struct {
 }
 
 var FilterBar = kitex.FC("FilterBar", func(p FilterBarProps) kitex.Node {
-	return term.Box.Style(rowGapStyle,
+	return ui.Box.Style(rowGapStyle,
 		kitex.Map([]string{"All", "Open", "Done"}, func(name string, _ int) kitex.Node {
 			s := btnStyle
 			if p.Active == name {
 				s = activeBtnStyle
 			}
-			return term.Button(term.ButtonProps{
+			return ui.Button(ui.ButtonProps{
 				Key:     name,
 				Style:   s,
 				OnPress: func() { p.OnSelect(name) },
@@ -297,7 +297,7 @@ type TaskRowProps struct {
 }
 
 var TaskRow = kitex.FC("TaskRow", func(p TaskRowProps) kitex.Node {
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Key:     p.Key,
 		Style:   learnStyles.rowButton,
 		OnPress: p.OnPress,
@@ -312,13 +312,13 @@ type FilterBarProps struct {
 }
 
 var FilterBar = kitex.FC("FilterBar", func(p FilterBarProps) kitex.Node {
-	return gfx.View.Style(learnStyles.filterRow,
+	return ui.Box.Style(learnStyles.filterRow,
 		kitex.Map([]string{"All", "Open", "Done"}, func(name string, _ int) kitex.Node {
 			s := learnStyles.filterBtn
 			if p.Active == name {
 				s = learnStyles.filterBtnActive
 			}
-			return gfx.Button(gfx.ButtonProps{
+			return ui.Button(ui.ButtonProps{
 				Key:     name,
 				Style:   s,
 				OnPress: func() { p.OnSelect(name) },
@@ -346,13 +346,13 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 	open, done := tasks().Counts()
 	visible := filterTasks(tasks(), filter())
 
-	return term.Box.Style(cardStyle,
-		term.Box.Style(headerStyle,
-			term.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			term.Span.Style(mutedStyle, kitex.Textf("%d open · %d done", open, done)),
+	return ui.Box.Style(cardStyle,
+		ui.Box.Style(headerStyle,
+			ui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			ui.Span.Style(mutedStyle, kitex.Textf("%d open · %d done", open, done)),
 		),
 		FilterBar.Props(FilterBarProps{Active: filter(), OnSelect: setFilter}),
-		term.Box.Style(listStyle,
+		ui.Box.Style(listStyle,
 			kitex.Map(visible, func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:  strconv.Itoa(item.ID),
@@ -388,7 +388,7 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 		fmt.Sprintf("%d open · %d done", open, done),
 		learnStyles.badgeMuted,
 		FilterBar.Props(FilterBarProps{Active: filter(), OnSelect: setFilter}),
-		gfx.View.Style(learnStyles.list,
+		ui.Box.Style(learnStyles.list,
 			kitex.Map(visible, func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:  strconv.Itoa(item.ID),
@@ -466,7 +466,7 @@ Now create `AddTaskForm` with `form.Use`, `f.HandleSubmit(saveTask)`, and `f.Res
 
 <kite-platform label="Terminal"></kite-platform>
 
-Wrap the `Checkbox` in `term.Label` so clicking `"Urgent"` toggles it, and attach `f.Ref` and `f.HandleSubmit(saveTask)` to `term.Form`:
+Wrap the `Checkbox` in `ui.Label` so clicking `"Urgent"` toggles it, and attach `f.Ref` and `f.HandleSubmit(saveTask)` to `ui.Form`:
 
 <DemoSplit name="learn-form" title="Step 3 · Form" hint="Click Add empty to see validation, then type a task title.">
 
@@ -486,25 +486,25 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 		return nil
 	}
 
-	return term.Box.Style(listStyle,
-		term.Form(term.FormProps{
+	return ui.Box.Style(listStyle,
+		ui.Form(ui.FormProps{
 			Ref:      f.Ref,
 			OnSubmit: f.HandleSubmit(saveTask),
 			Style:    formRowStyle,
 		},
-			term.Input(term.InputProps{
+			ui.Input(ui.InputProps{
 				Name:        "title",
 				Placeholder: "New task title",
 				Style:       inputStyle,
 			}),
-			term.Label(term.LabelProps{Style: checkboxRowStyle},
-				term.Checkbox(term.CheckboxProps{Name: "urgent"}),
+			ui.Label(ui.LabelProps{Style: checkboxRowStyle},
+				ui.Checkbox(ui.CheckboxProps{Name: "urgent"}),
 				kitex.Text("Urgent"),
 			),
-			term.Button(term.ButtonProps{Style: primaryBtnStyle}, kitex.Text("Add")),
+			ui.Button(ui.ButtonProps{Style: primaryBtnStyle}, kitex.Text("Add")),
 		),
 		kitex.If(s.Errors["title"] != "", func() kitex.Node {
-			return term.Box.Style(warnStyle.Margin(0, 0, 1, 0), kitex.Text(s.Errors["title"]))
+			return ui.Box.Style(warnStyle.Margin(0, 0, 1, 0), kitex.Text(s.Errors["title"]))
 		}),
 	)
 })
@@ -514,7 +514,7 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 
 <kite-platform label="GFX"></kite-platform>
 
-Wire `gfx.TextInput` and `gfx.Checkbox` to `f.SetField`, wrap the checkbox in `gfx.Label`, and trigger `f.HandleSubmit(saveTask)` on `Enter` or the `Add` button:
+Wire `ui.TextInput` and `ui.Checkbox` to `f.SetField`, wrap the checkbox in `ui.Label`, and trigger `f.HandleSubmit(saveTask)` on `Enter` or the `Add` button:
 
 <GfxSplit demo={{ id: 'learn-form', title: 'Step 3 · Form' }} file="step3_form.go" hint="Click Add empty to see validation, then type a task title.">
 
@@ -539,9 +539,9 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 		f.HandleSubmit(saveTask)(map[string]any{"title": v.Title, "urgent": v.Urgent})
 	}
 
-	return gfx.View(gfx.ViewProps{},
-		gfx.View.Style(learnStyles.formRow,
-			gfx.TextInput(gfx.TextInputProps{
+	return ui.Box(ui.BoxProps{},
+		ui.Box.Style(learnStyles.formRow,
+			ui.TextInput(ui.TextInputProps{
 				Name:        "title",
 				Placeholder: "New task title",
 				Style:       learnStyles.input,
@@ -554,18 +554,18 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 					}
 				},
 			}),
-			gfx.Label.Style(learnStyles.checkboxLabel,
-				gfx.Checkbox(gfx.CheckboxProps{
+			ui.Label.Style(learnStyles.checkboxLabel,
+				ui.Checkbox(ui.CheckboxProps{
 					Name:     "urgent",
 					Checked:  s.Values.Urgent,
 					OnChange: func(checked bool) { _ = f.SetField("urgent", checked) },
 				}),
 				kitex.Text("Urgent"),
 			),
-			gfx.Button(gfx.ButtonProps{Style: learnStyles.primaryBtn, OnPress: submit}, kitex.Text("Add")),
+			ui.Button(ui.ButtonProps{Style: learnStyles.primaryBtn, OnPress: submit}, kitex.Text("Add")),
 		),
 		kitex.If(s.Errors["title"] != "", func() kitex.Node {
-			return gfx.View(gfx.ViewProps{Role: "alert", Style: learnStyles.errorText}, kitex.Text(s.Errors["title"]))
+			return ui.Box(ui.BoxProps{Role: "alert", Style: learnStyles.errorText}, kitex.Text(s.Errors["title"]))
 		}),
 	)
 })
@@ -600,9 +600,9 @@ var Header = kitex.FC("Header", func(_ kitex.NoProps) kitex.Node {
 		return fmt.Sprintf("%d open · %d done", open, done)
 	})
 
-	return term.Box.Style(headerStyle,
-		term.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-		term.Span.Style(successStyle, kitex.Text(summary)),
+	return ui.Box.Style(headerStyle,
+		ui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+		ui.Span.Style(successStyle, kitex.Text(summary)),
 	)
 })
 ```
@@ -612,7 +612,7 @@ var TaskList = kitex.FC("TaskList", func(_ kitex.NoProps) kitex.Node {
 	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
 	toggle := kites.Action(boardCtx.Store(), (*TaskBoard).Toggle)
 
-	return term.Box.Style(listStyle,
+	return ui.Box.Style(listStyle,
 		kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
 			return TaskRow.Props(TaskRowProps{
 				Key:     strconv.Itoa(item.ID),
@@ -633,12 +633,12 @@ var Header = kitex.FC("Header", func(_ kitex.NoProps) kitex.Node {
 		return fmt.Sprintf("%d open · %d done", open, done)
 	})
 
-	return gfx.View.Style(learnStyles.header,
-		gfx.View.Style(learnStyles.brand,
-			gfx.View.Style(learnStyles.brandDot),
-			gfx.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
+	return ui.Box.Style(learnStyles.header,
+		ui.Box.Style(learnStyles.brand,
+			ui.Box.Style(learnStyles.brandDot),
+			ui.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
 		),
-		gfx.Text.Style(learnStyles.badgeSuccess, kitex.Text(summary)),
+		ui.Text.Style(learnStyles.badgeSuccess, kitex.Text(summary)),
 	)
 })
 ```
@@ -648,7 +648,7 @@ var TaskList = kitex.FC("TaskList", func(_ kitex.NoProps) kitex.Node {
 	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
 	toggle := kites.Action(boardCtx.Store(), (*TaskBoard).Toggle)
 
-	return gfx.View.Style(learnStyles.list,
+	return ui.Box.Style(learnStyles.list,
 		kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
 			return TaskRow.Props(TaskRowProps{
 				Key:     strconv.Itoa(item.ID),
@@ -677,7 +677,7 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 	})
 
 	return boardCtx.Provider(store,
-		term.Box.Style(cardStyle, Header(), TaskList()),
+		ui.Box.Style(cardStyle, Header(), TaskList()),
 	)
 })
 ```
@@ -695,8 +695,8 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 	})
 
 	return boardCtx.Provider(store,
-		gfx.View.Style(learnStyles.page,
-			gfx.View.Style(learnStyles.card, Header(), TaskList()),
+		ui.Box.Style(learnStyles.page,
+			ui.Box.Style(learnStyles.card, Header(), TaskList()),
 		),
 	)
 })
@@ -746,11 +746,11 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 	var body kitex.Node
 	switch {
 	case query.IsLoading:
-		body = term.Box.Style(mutedStyle, kitex.Text("Loading tasks..."))
+		body = ui.Box.Style(mutedStyle, kitex.Text("Loading tasks..."))
 	case query.IsError:
-		body = term.Box.Style(warnStyle, kitex.Text(query.Error.Error()))
+		body = ui.Box.Style(warnStyle, kitex.Text(query.Error.Error()))
 	default:
-		body = term.Box.Style(listStyle,
+		body = ui.Box.Style(listStyle,
 			kitex.Map([]Task(query.Data), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:  strconv.Itoa(item.ID),
@@ -760,13 +760,13 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 		)
 	}
 
-	return term.Box.Style(cardStyle,
-		term.Box.Style(headerStyle,
-			term.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			term.Span.Style(badgeStyle, kitex.Text(badge)),
+	return ui.Box.Style(cardStyle,
+		ui.Box.Style(headerStyle,
+			ui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			ui.Span.Style(badgeStyle, kitex.Text(badge)),
 		),
-		term.Box.Style(rowGapStyle,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(rowGapStyle,
+			ui.Button(ui.ButtonProps{
 				Style:   primaryBtnStyle,
 				OnPress: query.Refetch,
 			}, kitex.Text("Refresh")),
@@ -796,11 +796,11 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 	var body kitex.Node
 	switch {
 	case query.IsLoading:
-		body = gfx.View.Style(learnStyles.emptyText, kitex.Text("Loading tasks..."))
+		body = ui.Box.Style(learnStyles.emptyText, kitex.Text("Loading tasks..."))
 	case query.IsError:
-		body = gfx.View.Style(learnStyles.errorText, kitex.Text(query.Error.Error()))
+		body = ui.Box.Style(learnStyles.errorText, kitex.Text(query.Error.Error()))
 	default:
-		body = gfx.View.Style(learnStyles.list,
+		body = ui.Box.Style(learnStyles.list,
 			kitex.Map([]Task(query.Data), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:  strconv.Itoa(item.ID),
@@ -814,8 +814,8 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 		"async-status",
 		badge,
 		badgeStyle,
-		gfx.View.Style(learnStyles.filterRow,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(learnStyles.filterRow,
+			ui.Button(ui.ButtonProps{
 				Style:   learnStyles.primaryBtn,
 				OnPress: query.Refetch,
 			}, kitex.Text("Refresh")),
@@ -874,13 +874,13 @@ var ListScreen = kitex.FC("ListScreen", func(_ kitex.NoProps) kitex.Node {
 	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
 	open, done := tasks.Counts()
 
-	return term.Box.Style(cardStyle,
-		term.Box.Style(headerStyle,
-			term.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			term.Span.Style(mutedStyle, kitex.Textf("List · %d open", open)),
+	return ui.Box.Style(cardStyle,
+		ui.Box.Style(headerStyle,
+			ui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			ui.Span.Style(mutedStyle, kitex.Textf("List · %d open", open)),
 		),
-		term.Box.Style(mutedStyle.Margin(0, 0, 1, 0), kitex.Textf("Select a task to inspect (%d done):", done)),
-		term.Box.Style(listStyle,
+		ui.Box.Style(mutedStyle.Margin(0, 0, 1, 0), kitex.Textf("Select a task to inspect (%d done):", done)),
+		ui.Box.Style(listStyle,
 			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:     strconv.Itoa(item.ID),
@@ -901,7 +901,7 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 
 	item, ok := tasks.ByID(route.ID)
 	if !ok {
-		return term.Button(term.ButtonProps{
+		return ui.Button(ui.ButtonProps{
 			Style:   btnStyle,
 			OnPress: nav.Pop,
 		}, kitex.Text("← Back"))
@@ -916,19 +916,19 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 		priority = "Urgent"
 	}
 
-	return term.Box.Style(cardStyle,
-		term.Box.Style(headerStyle,
-			term.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			term.Span.Style(accentStyle, kitex.Text("Detail Screen")),
+	return ui.Box.Style(cardStyle,
+		ui.Box.Style(headerStyle,
+			ui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			ui.Span.Style(accentStyle, kitex.Text("Detail Screen")),
 		),
-		term.Box.Style(titleStyle, kitex.Text(item.Title)),
-		term.Box.Style(statusStyle.Margin(0, 0, 1, 0), kitex.Text(priority+" · "+status)),
-		term.Box.Style(rowGapStyle.Margin(0),
-			term.Button(term.ButtonProps{
+		ui.Box.Style(titleStyle, kitex.Text(item.Title)),
+		ui.Box.Style(statusStyle.Margin(0, 0, 1, 0), kitex.Text(priority+" · "+status)),
+		ui.Box.Style(rowGapStyle.Margin(0),
+			ui.Button(ui.ButtonProps{
 				Style:   primaryBtnStyle,
 				OnPress: func() { toggle(route.ID) },
 			}, kitex.Text("Toggle status")),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   btnStyle,
 				OnPress: nav.Pop,
 			}, kitex.Text("← Back")),
@@ -949,10 +949,10 @@ var ListScreen = kitex.FC("ListScreen", func(_ kitex.NoProps) kitex.Node {
 		"nav-list-summary",
 		fmt.Sprintf("List · %d open", open),
 		learnStyles.badgeMuted,
-		gfx.View.Style(learnStyles.subtitle,
+		ui.Box.Style(learnStyles.subtitle,
 			kitex.Textf("Select a task to inspect (%d done):", done),
 		),
-		gfx.View.Style(learnStyles.list,
+		ui.Box.Style(learnStyles.list,
 			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:     strconv.Itoa(item.ID),
@@ -974,7 +974,7 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 	item, ok := tasks.ByID(route.ID)
 	if !ok {
 		return learnShell("nav-detail-badge", "Detail Screen", learnStyles.badgeAccent,
-			gfx.Button(gfx.ButtonProps{Style: learnStyles.secondaryBtn, OnPress: nav.Pop}, kitex.Text("← Back")),
+			ui.Button(ui.ButtonProps{Style: learnStyles.secondaryBtn, OnPress: nav.Pop}, kitex.Text("← Back")),
 		)
 	}
 
@@ -991,16 +991,16 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 		"nav-detail-badge",
 		"Detail Screen",
 		learnStyles.badgeAccent,
-		gfx.View.Style(learnStyles.detailTitle, kitex.Text(item.Title)),
-		gfx.View(gfx.ViewProps{ID: "detail-meta", Style: learnStyles.detailMeta.Color(statusColor)},
+		ui.Box.Style(learnStyles.detailTitle, kitex.Text(item.Title)),
+		ui.Box(ui.BoxProps{ID: "detail-meta", Style: learnStyles.detailMeta.Color(statusColor)},
 			kitex.Text(priority+" · "+status),
 		),
-		gfx.View.Style(learnStyles.actionRow,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(learnStyles.actionRow,
+			ui.Button(ui.ButtonProps{
 				Style:   learnStyles.primaryBtn,
 				OnPress: func() { toggle(route.ID) },
 			}, kitex.Text("Toggle status")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   learnStyles.secondaryBtn,
 				OnPress: nav.Pop,
 			}, kitex.Text("← Back")),

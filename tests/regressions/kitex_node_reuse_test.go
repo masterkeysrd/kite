@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestKitexNodeReuseTerm(t *testing.T) {
@@ -16,18 +16,18 @@ func TestKitexNodeReuseTerm(t *testing.T) {
 		node kitex.Node
 	}{
 		{"text", kitex.Text("x")},
-		{"element", term.Span(term.SpanProps{}, kitex.Text("x"))},
+		{"element", ui.Span(ui.SpanProps{}, kitex.Text("x"))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := termtest.New(t, 20, 4)
 			defer env.Close()
 			container := element.Box()
 			env.Mount(container)
-			root := term.CreateRootIn(container)
-			root.Render(term.Box(term.BoxProps{}, tc.node, tc.node))
+			root := ui.CreateRootIn(container)
+			root.Render(ui.Box(ui.BoxProps{}, tc.node, tc.node))
 			env.Flush()
 			termtest.Expect(t, container).ToHaveTextContent("xx")
-			root.Render(term.Box(term.BoxProps{}))
+			root.Render(ui.Box(ui.BoxProps{}))
 			env.Flush()
 			termtest.Expect(t, container).ToHaveTextContent("")
 			root.Unmount()

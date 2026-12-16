@@ -17,8 +17,8 @@ The idea is simple. Every component answers three questions, in this order:
 Anything else, such as data helpers, goes below the component. That way you can read a file from
 top to bottom without jumping around.
 
-The examples use GFX. Terminal code has the same shape with `term`, `term/element` and
-`term/style`.
+The examples import `gfx/ui` as `ui` for Kitex and `gfx` for the runtime. Terminal code uses
+`term/ui` and `term` respectively. Each port has its own `element` and `style` packages.
 
 ## Organizing a file
 
@@ -91,7 +91,7 @@ type TaskRowProps struct {
 }
 
 // in TaskRow:
-return gfx.View(gfx.ViewProps{Style: s.Row.Merge(p.Style)}, ...)
+return ui.Box.Style(s.Row.Merge(p.Style), ...)
 ```
 
 That is all a caller needs. The style struct stays an internal detail of the component, so you
@@ -121,9 +121,9 @@ var TaskList = kitex.FC("TaskList", func(p TaskListProps) kitex.Node {
 		setTasks(without(tasks(), id))
 	}
 
-	return gfx.View.Style(s.List,
+	return ui.Box.Style(s.List,
 		kitex.If(len(tasks()) == 0, func() kitex.Node {
-			return gfx.View.Style(s.Empty,
+			return ui.Box.Style(s.Empty,
 				kitex.Text("Nothing to do."),
 			)
 		}),
@@ -170,7 +170,7 @@ than one statement, give it a name above the `return`:
 
 ```go
 // Instead of
-gfx.TextInput(gfx.TextInputProps{
+ui.TextInput(ui.TextInputProps{
 	OnKeyDown: func(e *event.KeyEvent) {
 		if e.MatchString("enter") {
 			e.PreventDefault()
@@ -188,7 +188,7 @@ submitOnEnter := func(e *event.KeyEvent) {
 }
 
 // and in the tree
-gfx.TextInput(gfx.TextInputProps{OnKeyDown: submitOnEnter})
+ui.TextInput(ui.TextInputProps{OnKeyDown: submitOnEnter})
 ```
 
 The only inline functions in a tree are the render closures you pass to `kitex.Map` and
@@ -203,7 +203,7 @@ A parent should read like an outline of its children. Split a component when:
 - part of the tree has state or handlers that nothing else uses.
 
 ```go
-return gfx.View.Style(s.Page,
+return ui.Box.Style(s.Page,
 	Header.Props(HeaderProps{Title: "Todo list"}),
 	NewTask.Props(NewTaskProps{OnAdd: add}),
 	FilterBar.Props(FilterBarProps{Active: m.Filter, OnSelect: setFilter}),
@@ -278,16 +278,16 @@ care about, then a script that wires them up.
 
 ```go
 // Counter builds a counter with increment and reset buttons.
-func Counter() *element.ViewElement {
+func Counter() *element.BoxElement {
 	s := counterStyle
 	var (
 		value      *element.TextElement
 		inc, reset *element.ButtonElement
 	)
 
-	root := element.View(s.Card,
+	root := element.Box(s.Card,
 		element.Text(s.Value, "0").Ref(&value),
-		element.View(s.Actions,
+		element.Box(s.Actions,
 			element.Button(s.Button, "+1").Ref(&inc),
 			element.Button(s.Button, "Reset").Ref(&reset),
 		),
@@ -321,7 +321,7 @@ Some habits that keep imperative code tidy:
 - **Update through refs** (`SetText`, `SetStyle`) instead of rebuilding parts of the tree.
 - **Clean up after yourself.** Register document-level listeners in `OnConnect` and remove them in
   `OnDisconnect`.
-- **Return the concrete type** (`*element.ViewElement`) rather than `dom.Element`, so callers keep
+- **Return the concrete type** (`*element.BoxElement`) rather than `dom.Element`, so callers keep
   the chainable methods. The exception is an app's entry point (`App`), which returns
   `dom.Element` or `kitex.Node`.
 
@@ -333,7 +333,7 @@ Pick one approach per component. They meet at two well-defined points:
   text. Use `kitex.UseRef` with the element's `Ref` prop, and read the ref in `UseLayoutEffect`,
   never while rendering.
 - **An imperative tree hosting Kitex.** Mount a root on one of its elements with
-  `gfx.CreateRoot(el)` or `term.CreateRootIn(el)`. Retain the root for updates and unmount.
+  `ui.CreateRoot(el)` or `ui.CreateRootIn(el)`. Retain the root for updates and unmount.
 
 ## Line length
 
@@ -350,22 +350,22 @@ reads like a styled tag and keeps the line short:
 
 ```go
 // Only a style: use .Style.
-return gfx.View.Style(s.Empty,
+return ui.Box.Style(s.Empty,
 	kitex.Text("Nothing here."),
 )
 
 // Not this: a props literal that only sets Style.
-return gfx.View(gfx.ViewProps{Style: s.Empty},
+return ui.Box(ui.BoxProps{Style: s.Empty},
 	kitex.Text("Nothing here."),
 )
 
 // Short props: everything on the opening line.
-return gfx.Button(gfx.ButtonProps{ID: "add", OnPress: add},
+return ui.Button(ui.ButtonProps{ID: "add", OnPress: add},
 	kitex.Text("Add"),
 )
 
 // Long props: break inside the literal.
-return gfx.View(gfx.ViewProps{
+return ui.Box(ui.BoxProps{
 	ID:    "empty",
 	Style: s.Empty,
 },
@@ -373,8 +373,8 @@ return gfx.View(gfx.ViewProps{
 )
 
 // Not this: the props on a line of their own.
-return gfx.View(
-	gfx.ViewProps{ID: "empty", Style: s.Empty},
+return ui.Box(
+	ui.BoxProps{ID: "empty", Style: s.Empty},
 	kitex.Text("Nothing here."),
 )
 ```

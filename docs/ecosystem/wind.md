@@ -86,7 +86,7 @@ Then render a button that starts it:
 <kite-platform label="Terminal"></kite-platform>
 
 ```go
-return term.Button(term.ButtonProps{
+return ui.Button(ui.ButtonProps{
     Disabled: m.IsPending,
     OnPress:  func() { m.Mutate("Review notes") },
 }, kitex.Text("Save"))
@@ -95,7 +95,7 @@ return term.Button(term.ButtonProps{
 <kite-platform label="GFX"></kite-platform>
 
 ```go
-return gfx.Button(gfx.ButtonProps{
+return ui.Button(ui.ButtonProps{
     Disabled: m.IsPending,
     OnPress:  func() { m.Mutate("Review notes") },
 }, kitex.Text("Save"))

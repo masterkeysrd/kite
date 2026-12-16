@@ -59,8 +59,8 @@ Each port has its own elements and style package, because a terminal cell and a 
 
 | | Terminal | GFX |
 | --- | --- | --- |
-| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | a backend (`skyglow.New`, `web.New`) passed to `gfx.New` |
-| Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../term/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Elements](../gfx/elements.md)) |
+| Entry point | `term.New` + `ui.CreateRoot` + `app.Run` | a backend (`skyglow.New`, `web.New`) passed to `gfx.New` |
+| Elements and tags | `term/element`, `term/ui` (`ui.Box`), `ui.Button`, … ([Elements](../term/elements.md)) | `gfx/element`, `gfx/ui` (`ui.Box`), `ui.Button`, … ([Elements](../gfx/elements.md)) |
 | Style package | `term/style` ([Styling](../term/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
 | `BackgroundClip` | Whole cells | Pixel bounds with inner corner radii |
 | Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Pct`, `style.Fr` |
@@ -70,8 +70,8 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `AppConfig.Clipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
 | Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating tray panels via `gfx.App` |
 | OS theme & native backdrops | `core/theme` contract | Live OS theme/accent/accessibility (`UseTheme`), app-level Light/Dark overrides, `style.Q().Backdrop(...)`, and native backdrops (macOS vibrancy / Liquid Glass, Windows 11 Mica & Acrylic, Wayland `ext-background-effect-v1` / KDE blur) |
-| In-window application menu | — | `gfx.AppMenu` slot (bar, or button inside a `gfx.TitleBar`) shown where Kite handles the menu; Alt / F10 focus and `&` access keys on Windows and Linux (`Traits.MenuBarAltKeys`), none on macOS ([Menus & tray](../gfx/menus-and-tray.md#the-app-menu-slot)) |
-| Custom titlebars & window controls | — | `WindowConfig.TitleBar` (`Area` Native / Overlay / None, `Controls` Auto / Native / Managed): macOS full-size content view with native traffic lights, Win32 `WM_NCCALCSIZE`, frameless Wayland/X11; the `gfx.TitleBar` slot with `TitleBarRenderer` / `WindowControlsRenderer`, drag, double-click and right-click conventions from `Traits`, edge resizing for `None`; `WindowHandle.StartDrag` / `StartResize` / `RequestClose` / `ShowWindowMenu`, and the shared `Maximize` / `ToggleMaximize` / `Minimize` / `Restore` ([Services](../gfx/services.md#custom-titlebars-and-window-controls)) |
+| In-window application menu | — | `ui.AppMenu` slot (bar, or button inside a `ui.TitleBar`) shown where Kite handles the menu; Alt / F10 focus and `&` access keys on Windows and Linux (`Traits.MenuBarAltKeys`), none on macOS ([Menus & tray](../gfx/menus-and-tray.md#the-app-menu-slot)) |
+| Custom titlebars & window controls | — | `WindowConfig.TitleBar` (`Area` Native / Overlay / None, `Controls` Auto / Native / Managed): macOS full-size content view with native traffic lights, Win32 `WM_NCCALCSIZE`, frameless Wayland/X11; the `ui.TitleBar` slot with `TitleBarRenderer` / `WindowControlsRenderer`, drag, double-click and right-click conventions from `Traits`, edge resizing for `None`; `WindowHandle.StartDrag` / `StartResize` / `RequestClose` / `ShowWindowMenu`, and the shared `Maximize` / `ToggleMaximize` / `Minimize` / `Restore` ([Services](../gfx/services.md#custom-titlebars-and-window-controls)) |
 | Windows Snap Layouts on drawn controls | — | `CapHitTestRegions`: a bound maximize control reports `HTMAXBUTTON` from Win32 `WM_NCHITTEST` (minimize `HTMINBUTTON`, close `HTCLOSE`), so hovering it shows the Snap flyout. Other backends ignore the published regions |
 | Native controls under an overlaid titlebar | — | `CapOverlayControls`: macOS keeps the traffic lights; elsewhere `Controls` resolves to Managed |
 | Window state | — | [Window handles and state](../gfx/services.md#window-handles-and-state) |
@@ -251,7 +251,7 @@ Your choice of port is remembered across the docs.
 ```go
 var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	count, increment := counter.UseCounter()
-	return term.Button(term.ButtonProps{OnPress: increment},
+	return ui.Button(ui.ButtonProps{OnPress: increment},
 		kitex.Textf("Count: %d", count()),
 	)
 })
@@ -262,7 +262,7 @@ func main() {
 		log.Fatal(err)
 	}
 	app := term.New(b)
-	term.CreateRoot(app).Render(Counter())
+	ui.CreateRoot(app).Render(Counter())
 	if err := app.Run(context.Background()); err != nil && !errors.Is(err, context.Canceled) {
 		log.Print(err)
 	}
@@ -275,7 +275,7 @@ func main() {
 var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	count, increment := counter.UseCounter()
 
-	return gfx.Button(gfx.ButtonProps{OnPress: increment},
+	return ui.Button(ui.ButtonProps{OnPress: increment},
 		kitex.Textf("Count: %d", count()),
 	)
 })
@@ -298,7 +298,7 @@ func main() {
         Title: "Counter",
     })
 
-    gfx.CreateRoot(w.Body()).Render(Counter())
+    ui.CreateRoot(w.Body()).Render(Counter())
     app.OnStart(func(ctx context.Context) error {
         _, err := w.Open().Await(ctx)
         return err

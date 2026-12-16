@@ -19,11 +19,11 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/trail"
 )
 
@@ -37,11 +37,11 @@ func TestTrail_New_DynamicFrames(t *testing.T) {
 		c := count()
 		boxes := make([]kitex.Node, c)
 		for i := range c {
-			boxes[i] = term.Box(term.BoxProps{
+			boxes[i] = ui.Box(ui.BoxProps{
 				Style: style.S().Height(style.Cells(1)),
 			}, kitex.Text("Line"))
 		}
-		return term.Box(term.BoxProps{}, boxes...)
+		return ui.Box(ui.BoxProps{}, boxes...)
 	})
 
 	b := mock.New(80, 24)
@@ -94,7 +94,7 @@ func TestTrailStaticReleasesBox(t *testing.T) {
 						box = weak.Make(outer)
 					}
 				})
-				return term.Box(term.BoxProps{Ref: ref}, kitex.Text(value))
+				return ui.Box(ui.BoxProps{Ref: ref}, kitex.Text(value))
 			})
 			app := trail.Static(items, func(value string, _ int) kitex.Node {
 				return probe.Props(value)
@@ -128,23 +128,23 @@ func TestStaticFlushHeapIsBounded(t *testing.T) {
 	label := style.S().Bold(true)
 	message := style.S().Italic(true)
 	plain := kitex.FC("PlainRow", func(text string) kitex.Node {
-		return term.Box(term.BoxProps{},
-			term.Box(term.BoxProps{},
-				term.Span.Style(label,
+		return ui.Box(ui.BoxProps{},
+			ui.Box(ui.BoxProps{},
+				ui.Span.Style(label,
 					kitex.Text("worker: "),
 				),
-				term.Span.Style(message,
+				ui.Span.Style(message,
 					kitex.Text(text),
 				),
 			),
 		)
 	})
 	nested := kitex.FC("NestedRow", func(text string) kitex.Node {
-		return term.Box(term.BoxProps{},
-			term.Box(term.BoxProps{},
-				term.Span.Style(label,
+		return ui.Box(ui.BoxProps{},
+			ui.Box(ui.BoxProps{},
+				ui.Span.Style(label,
 					kitex.Text("worker: "),
-					term.Span.Style(message,
+					ui.Span.Style(message,
 						kitex.Text(text),
 					),
 				),
@@ -247,11 +247,11 @@ func TestTrail_Static(t *testing.T) {
 
 		return kitex.Fragment(
 			trail.Static(items(), func(item string, index int) kitex.Node {
-				return term.Box(term.BoxProps{
+				return ui.Box(ui.BoxProps{
 					Style: style.S().Height(style.Cells(1)),
 				}, kitex.Text(item))
 			}),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				Style: style.S().Height(style.Cells(1)),
 			}, kitex.Text(progress())),
 		)
@@ -328,7 +328,7 @@ func TestTrail_UseApp_Exit(t *testing.T) {
 				app.Exit(expectedErr)
 			}
 		})
-		return term.Box(term.BoxProps{}, kitex.Text("running"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("running"))
 	})
 
 	b := mock.New(80, 24)
@@ -364,7 +364,7 @@ func TestTrail_Spacer_And_Newline(t *testing.T) {
 	doc := dom.NewDocument()
 
 	container := element.NewBox(doc)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 	root.Render(trail.Newline())
 	nodes1 := slices.Collect(container.ChildNodes())
@@ -388,7 +388,7 @@ func TestTrail_Spacer_And_Newline(t *testing.T) {
 
 func TestTrail_WithCtrlCExit(t *testing.T) {
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		return term.Box(term.BoxProps{}, kitex.Text("app"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("app"))
 	})
 
 	b := mock.New(80, 24)
@@ -434,7 +434,7 @@ func TestTrail_UseInput_And_Println(t *testing.T) {
 				app.Println("printed log line")
 			}
 		})
-		return term.Box(term.BoxProps{}, kitex.Text("interactive"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("interactive"))
 	})
 
 	b := mock.New(80, 24)
@@ -482,11 +482,11 @@ func TestTrail_Exit_FlushesFinalStateAndStatic(t *testing.T) {
 
 		return kitex.Fragment(
 			trail.Static(items(), func(item string, index int) kitex.Node {
-				return term.Box(term.BoxProps{
+				return ui.Box(ui.BoxProps{
 					Style: style.S().Height(style.Cells(1)),
 				}, kitex.Text(item))
 			}),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				Style: style.S().Height(style.Cells(1)),
 			}, kitex.Text(status())),
 		)
@@ -562,7 +562,7 @@ func TestTrail_Render_WaitUntilExit(t *testing.T) {
 				app.Exit(nil)
 			}
 		})
-		return term.Box(term.BoxProps{}, kitex.Text("Running..."))
+		return ui.Box(ui.BoxProps{}, kitex.Text("Running..."))
 	})
 
 	inst, err := trail.Render(context.Background(), App(), trail.WithBackend(b))
@@ -593,7 +593,7 @@ func TestTrail_Render_WaitUntilExit(t *testing.T) {
 
 func TestTrail_Rerender(t *testing.T) {
 	b := mock.New(80, 24)
-	App1 := term.Box(term.BoxProps{Style: style.S().Height(style.Cells(1))}, kitex.Text("Hello"))
+	App1 := ui.Box(ui.BoxProps{Style: style.S().Height(style.Cells(1))}, kitex.Text("Hello"))
 	inst, err := trail.New(App1, trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -605,7 +605,7 @@ func TestTrail_Rerender(t *testing.T) {
 		t.Errorf("expected 'H', got %q", frame1.CellAt(0, 0).Content)
 	}
 
-	App2 := term.Box(term.BoxProps{Style: style.S().Height(style.Cells(1))}, kitex.Text("World"))
+	App2 := ui.Box(ui.BoxProps{Style: style.S().Height(style.Cells(1))}, kitex.Text("World"))
 	inst.Rerender(App2)
 	inst.Frame()
 
@@ -639,9 +639,9 @@ func TestTrail_Clear(t *testing.T) {
 				return kitex.Text(item)
 			})
 		}
-		return term.Box(term.BoxProps{}, static,
-			term.Box(term.BoxProps{}, kitex.Text(fmt.Sprintf("Composer %d", count()))),
-			term.Box(term.BoxProps{}, kitex.Text("StatusBar")),
+		return ui.Box(ui.BoxProps{}, static,
+			ui.Box(ui.BoxProps{}, kitex.Text(fmt.Sprintf("Composer %d", count()))),
+			ui.Box(ui.BoxProps{}, kitex.Text("StatusBar")),
 		)
 	})
 	inst, err := trail.New(App(), trail.WithBackend(b))
@@ -695,7 +695,7 @@ func TestTrail_Clear_Running(t *testing.T) {
 				app.Clear()
 			}
 		})
-		return term.Box(term.BoxProps{}, kitex.Text("Composer"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("Composer"))
 	})
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
@@ -736,7 +736,7 @@ func TestTrail_Unmount(t *testing.T) {
 				cleanupRan.Store(true)
 			}
 		})
-		return term.Box(term.BoxProps{}, kitex.Text("Active"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("Active"))
 	})
 
 	inst, err := trail.Render(context.Background(), App(), trail.WithBackend(b))
@@ -779,7 +779,7 @@ func TestTrail_UseInput_IsActive(t *testing.T) {
 		trail.UseInput(func(input string, k event.KeyEvent) {
 			receivedInput = input
 		}, trail.InputOptions{IsActive: props.Active})
-		return term.Box(term.BoxProps{}, kitex.Text("InputComp"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("InputComp"))
 	})
 
 	inst, err := trail.New(Comp.Props(AppProps{Active: false}), trail.WithBackend(b))
@@ -823,9 +823,9 @@ func TestTrail_UseFocus_And_FocusManager(t *testing.T) {
 		trail.UseFocus(btnRef, trail.FocusOptions{AutoFocus: true})
 		trail.UseFocus(inpRef)
 
-		return term.Box(term.BoxProps{},
-			term.Button(term.ButtonProps{ID: "btn-1", Ref: btnRef}, kitex.Text("Button 1")),
-			term.Input(term.InputProps{ID: "inp-1", Ref: inpRef}),
+		return ui.Box(ui.BoxProps{},
+			ui.Button(ui.ButtonProps{ID: "btn-1", Ref: btnRef}, kitex.Text("Button 1")),
+			ui.Input(ui.InputProps{ID: "inp-1", Ref: inpRef}),
 		)
 	})
 
@@ -871,7 +871,7 @@ func TestTrail_MeasureElement(t *testing.T) {
 	boxRef := kitex.CreateRef[dom.Element]()
 
 	App := kitex.FC("MeasureApp", func(_ kitex.NoProps) kitex.Node {
-		return term.Box(term.BoxProps{
+		return ui.Box(ui.BoxProps{
 			Ref:   boxRef,
 			Style: style.S().Width(style.Cells(40)).Height(style.Cells(5)),
 		}, kitex.Text("Measuring box"))
@@ -899,7 +899,7 @@ func TestTrail_WithInterceptLog_And_LogWriter(t *testing.T) {
 	b := mock.New(80, 24)
 
 	// Test LogWriter directly
-	inst, err := trail.New(term.Box(term.BoxProps{}), trail.WithBackend(b))
+	inst, err := trail.New(ui.Box(ui.BoxProps{}), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
 	}
@@ -920,7 +920,7 @@ func TestTrail_WithInterceptLog_And_LogWriter(t *testing.T) {
 				app.Exit(nil)
 			}
 		})
-		return term.Box(term.BoxProps{}, kitex.Text("LoggingApp"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("LoggingApp"))
 	})
 
 	inst2, err := trail.Render(context.Background(), App2(), trail.WithBackend(b2), trail.WithInterceptLog(true))
@@ -957,7 +957,7 @@ func TestTrail_UseStdout_And_UseStderr(t *testing.T) {
 		stderr.Write("stderr message line\n")
 		viewportSz = stdout.Size()
 
-		return term.Box(term.BoxProps{}, kitex.Text("Streams"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("Streams"))
 	})
 
 	inst, err := trail.New(App(), trail.WithBackend(b))
@@ -982,7 +982,7 @@ func TestTrail_Transform(t *testing.T) {
 
 	doc := dom.NewDocument()
 	container := element.NewBox(doc)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 	root.Render(node)
 	nodes := slices.Collect(container.ChildNodes())
@@ -1012,17 +1012,17 @@ func TestTrail_ResumeSession_ManyStaticItemsWithActiveBottomUI(t *testing.T) {
 
 		return kitex.Fragment(
 			trail.Static(items(), func(item string, index int) kitex.Node {
-				return term.Box(term.BoxProps{
+				return ui.Box(ui.BoxProps{
 					Style: style.S().Height(style.Cells(1)),
 				}, kitex.Text(item))
 			}),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				Style: style.S().Height(style.Cells(2)),
 			},
-				term.Box(term.BoxProps{
+				ui.Box(ui.BoxProps{
 					Style: style.S().Height(style.Cells(1)),
 				}, kitex.Text("Composer: input message")),
-				term.Box(term.BoxProps{
+				ui.Box(ui.BoxProps{
 					Style: style.S().Height(style.Cells(1)),
 				}, kitex.Text("Status: Online")),
 			),
@@ -1087,24 +1087,24 @@ func TestTrail_StreamingText_BottomUIStaysVisibleThroughoutAndAfterStatic(t *tes
 		currentStream := streamLines()
 		var streamBoxes []kitex.Node
 		for _, l := range currentStream {
-			streamBoxes = append(streamBoxes, term.Box(term.BoxProps{
+			streamBoxes = append(streamBoxes, ui.Box(ui.BoxProps{
 				Style: style.S().Height(style.Cells(1)),
 			}, kitex.Text(l)))
 		}
 
 		return kitex.Fragment(
 			trail.Static(finishedStatic(), func(item string, index int) kitex.Node {
-				return term.Box(term.BoxProps{
+				return ui.Box(ui.BoxProps{
 					Style: style.S().Height(style.Cells(1)),
 				}, kitex.Text(item))
 			}),
-			term.Box(term.BoxProps{},
+			ui.Box(ui.BoxProps{},
 				streamBoxes...,
 			),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				Style: style.S().Height(style.Cells(1)),
 			}, kitex.Text("Composer: active prompt")),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				Style: style.S().Height(style.Cells(1)),
 			}, kitex.Text("StatusBar: streaming...")),
 		)
@@ -1202,7 +1202,7 @@ func TestTrail_Static_InheritsParentContext(t *testing.T) {
 
 	StaticChild := kitex.FC("StaticChild", func(props staticItem) kitex.Node {
 		theme := kitex.UseContext(themeCtx)
-		return term.Box(term.BoxProps{
+		return ui.Box(ui.BoxProps{
 			Style: style.S().Height(style.Cells(1)),
 		}, kitex.Text(fmt.Sprintf("%s: %s", props.id, theme)))
 	})
@@ -1222,7 +1222,7 @@ func TestTrail_Static_InheritsParentContext(t *testing.T) {
 				trail.Static(items(), func(item staticItem, index int) kitex.Node {
 					return StaticChild.Props(item)
 				}),
-				term.Box(term.BoxProps{
+				ui.Box(ui.BoxProps{
 					Style: style.S().Height(style.Cells(1)),
 				}, kitex.Text("Live active bar")),
 			),
@@ -1282,7 +1282,7 @@ func TestTrail_LateChildKeepsItsPosition(t *testing.T) {
 	})
 
 	b := mock.New(40, 10)
-	inst, err := trail.New(term.Box(term.BoxProps{
+	inst, err := trail.New(ui.Box(ui.BoxProps{
 		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
 	},
 		kitex.Text("FIRST"),
@@ -1394,17 +1394,17 @@ func TestTrail_OnScrollback_And_InspectState(t *testing.T) {
 		setRows = updateRows
 
 		staticNode := trail.Static(items(), func(item string, _ int) kitex.Node {
-			return term.Box.Style(style.S().FlexDirection(style.FlexRow),
-				term.Span(term.SpanProps{}, kitex.Text("✔ ")),
-				term.Span(term.SpanProps{}, kitex.Text(item)),
+			return ui.Box.Style(style.S().FlexDirection(style.FlexRow),
+				ui.Span(ui.SpanProps{}, kitex.Text("✔ ")),
+				ui.Span(ui.SpanProps{}, kitex.Text(item)),
 			)
 		})
 
 		liveRows := make([]kitex.Node, rows())
 		for i := range liveRows {
-			liveRows[i] = term.Box.Style(style.S().Height(style.Cells(1)), kitex.Textf("row %d", i))
+			liveRows[i] = ui.Box.Style(style.S().Height(style.Cells(1)), kitex.Textf("row %d", i))
 		}
-		return kitex.Fragment(staticNode, term.Box(term.BoxProps{}, liveRows...))
+		return kitex.Fragment(staticNode, ui.Box(ui.BoxProps{}, liveRows...))
 	})
 
 	b := mock.New(72, 20)
@@ -1449,9 +1449,9 @@ func TestTrail_OnScrollback_And_InspectState(t *testing.T) {
 
 	inst.Println("hello\nworld")
 	_, _ = inst.LogWriter().Write([]byte("from log writer\n"))
-	inst.InsertAbove(term.Box(term.BoxProps{},
-		term.Box(term.BoxProps{}, kitex.Text("inserted row 1")),
-		term.Box(term.BoxProps{}, kitex.Text("inserted row 2")),
+	inst.InsertAbove(ui.Box(ui.BoxProps{},
+		ui.Box(ui.BoxProps{}, kitex.Text("inserted row 1")),
+		ui.Box(ui.BoxProps{}, kitex.Text("inserted row 2")),
 	))
 
 	setRows(4)

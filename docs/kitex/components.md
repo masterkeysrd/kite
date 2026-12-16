@@ -3,6 +3,8 @@ title: Components
 description: Define Kitex components, reconcile keyed children, and manage root lifetime.
 ---
 
+> Import `term/ui` for Terminal examples and `gfx/ui` for GFX examples. Both use `ui`.
+>
 > The component model is the same on every port. Examples that need port elements show Terminal and GFX tabs; see [GFX elements](../gfx/elements.md) for the GFX tags.
 
 ## Node reuse and identity
@@ -33,7 +35,7 @@ type RowProps struct {
 }
 
 var row = kitex.FC("TaskRow", func(p RowProps) kitex.Node {
-	return term.Box(term.BoxProps{}, kitex.Text(p.Title))
+	return ui.Box(ui.BoxProps{}, kitex.Text(p.Title))
 })
 
 var heading = kitex.FC("Heading", func(kitex.NoProps) kitex.Node {
@@ -50,7 +52,7 @@ type RowProps struct {
 }
 
 var row = kitex.FC("TaskRow", func(p RowProps) kitex.Node {
-	return gfx.View(gfx.ViewProps{}, kitex.Text(p.Title))
+	return ui.Box(ui.BoxProps{}, kitex.Text(p.Title))
 })
 
 var heading = kitex.FC("Heading", func(kitex.NoProps) kitex.Node {
@@ -78,7 +80,7 @@ Use `kitex.FCC` when the caller supplies part of the UI. Children are variadic n
 
 </kite-platforms>
 
-`card(child1, child2)` uses zero-value card props; `card.Props(p, child1, child2)` supplies a title. `Fragment` groups siblings without inserting a DOM element. Use a `Box` (`View` in GFX) instead when the group needs its own layout or event listeners.
+`card(child1, child2)` uses zero-value card props; `card.Props(p, child1, child2)` supplies a title. `Fragment` groups siblings without inserting a DOM element. Use a `Box` instead when the group needs its own layout or event listeners.
 
 ## Render conditionals and keyed lists
 
@@ -208,7 +210,7 @@ func run(ctx context.Context) error {
 	}
 
 	eng := term.New(b)
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	root.Render(CardDemo())
 
 	return eng.Run(ctx)
@@ -224,7 +226,7 @@ func run(ctx context.Context, b backend.Backend) error {
 		return err
 	}
 	w := app.CreateWindow(gfx.WindowConfig{Title: "Tasks"})
-	root := gfx.CreateRoot(w.Body())
+	root := ui.CreateRoot(w.Body())
 	root.Render(CardDemo())
 	w.Open()
 	return app.Run(ctx)
@@ -233,9 +235,9 @@ func run(ctx context.Context, b backend.Backend) error {
 
 </kite-platforms>
 
-- `term.CreateRoot(eng)` mounts a full-viewport container and cleans up on engine stop.
-  `gfx.CreateRoot(w.Body())` uses the window body and cleans up on window destruction.
-- For an existing pane, keep `term.CreateRootIn(container)` or `gfx.CreateRoot(container)`
+- `ui.CreateRoot(eng)` mounts a full-viewport container and cleans up on engine stop.
+  `ui.CreateRoot(w.Body())` uses the window body and cleans up on window destruction.
+- For an existing pane, keep `ui.CreateRootIn(container)` or `ui.CreateRoot(container)`
   and unmount it when the pane closes. Custom hosts use `kitex.CreateRoot(host, container)`.
 - `root.Render(next)` schedules the latest node on the host loop. Passing `nil` clears the
   rendered tree while keeping the root reusable.

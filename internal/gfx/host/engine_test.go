@@ -34,7 +34,7 @@ func TestDocumentBodyGeometry(t *testing.T) {
 				t.Fatal("body is not a GFX element")
 			}
 			body.SetStyle(style.S().Background(style.RGB(20, 60, 80)))
-			e.Mount(element.View().Style(style.S().Height(style.Px(20))))
+			e.Mount(element.Box().Style(style.S().Height(style.Px(20))))
 			e.Flush()
 			box, ok := body.GetBoundingClientRect()
 			if !ok || box.Size.Width != 100 || box.Size.Height != tc.want {
@@ -100,7 +100,7 @@ func TestReadyAfterRevocation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := host.New(host.Options{Width: 20, Height: 20})
 			defer e.Close()
-			e.Mount(element.View())
+			e.Mount(element.Box())
 			w := new(outcomeWindow)
 			ready, shown := 0, 0
 			e.Document().AddEventListener(event.EventReadyToShow, func(ev event.Event) {
@@ -237,7 +237,7 @@ func TestEngineBindPresentsAndUploads(t *testing.T) {
 	win := &spyWindow{}
 
 	eng := host.New(host.Options{Width: 240, Height: 120, ScaleFactor: 2})
-	eng.Mount(element.View("Bound text"))
+	eng.Mount(element.Box("Bound text"))
 	eng.Flush()
 	if win.renders != 0 || win.definitions != 0 {
 		t.Fatalf("before Bind: renders=%d definitions=%d", win.renders, win.definitions)
@@ -264,7 +264,7 @@ func TestEngineRepaintPresentsAFullFrameWithoutChanges(t *testing.T) {
 			win := &spyWindow{}
 			eng := host.New(host.Options{Width: 240, Height: 120, ScaleFactor: 1})
 			defer eng.Close()
-			eng.Mount(element.View("Content"))
+			eng.Mount(element.Box("Content"))
 			eng.Bind(win)
 			eng.Flush()
 			if win.renders != 1 {
@@ -291,7 +291,7 @@ func TestEngineSharedAtlasAcrossSurfaces(t *testing.T) {
 
 	eng1 := host.New(opts)
 	eng1.Bind(win1)
-	eng1.Mount(element.View("Shared Atlas Text"))
+	eng1.Mount(element.Box("Shared Atlas Text"))
 	eng1.Flush()
 	defer eng1.Close()
 
@@ -301,7 +301,7 @@ func TestEngineSharedAtlasAcrossSurfaces(t *testing.T) {
 
 	eng2 := host.New(opts)
 	eng2.Bind(win2)
-	eng2.Mount(element.View("Shared Atlas Text"))
+	eng2.Mount(element.Box("Shared Atlas Text"))
 	eng2.Flush()
 	defer eng2.Close()
 
@@ -316,7 +316,7 @@ func TestEngineSharedAtlasAcrossSurfaces(t *testing.T) {
 	opts.Width, opts.Height = 200, 100
 	eng3 := host.New(opts)
 	eng3.Bind(rec)
-	eng3.Mount(element.View("Shared Atlas Text"))
+	eng3.Mount(element.Box("Shared Atlas Text"))
 	eng3.Flush()
 	eng3.Close()
 	if len(rec.Definitions()) != win1.definitions || len(gputest.DeviceWrites(rec)) != 0 {

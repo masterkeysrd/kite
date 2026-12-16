@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // AppStyle holds the styles of App.
@@ -76,10 +77,10 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		Subtitle: "Typed validation, selects, radios, checkboxes, and submission payloads",
 		Badge:    "KITE / FORM",
 	},
-		term.Box.Style(s.Page,
-			term.Box.Style(s.Card,
+		ui.Box.Style(s.Page,
+			ui.Box.Style(s.Card,
 				kx.If(notification() != "", func() kx.Node {
-					return term.Box.Style(s.Notification,
+					return ui.Box.Style(s.Notification,
 						kx.Text(notification()),
 					)
 				}),
@@ -87,7 +88,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 					State:    fs,
 					OnSubmit: f.HandleSubmit(onSubmit),
 				}),
-				term.Box.Style(s.Divider),
+				ui.Box.Style(s.Divider),
 				PayloadView.Props(PayloadViewProps{
 					State:     fs,
 					Submitted: hasSubmitted(),
@@ -130,7 +131,7 @@ var ProfileForm = kx.FC("ProfileForm", func(p ProfileFormProps) kx.Node {
 		submitLabel = "Processing..."
 	}
 
-	return term.Form(term.FormProps{
+	return ui.Form(ui.FormProps{
 		Style:    s.Form,
 		OnSubmit: p.OnSubmit,
 	},
@@ -151,7 +152,7 @@ var ProfileForm = kx.FC("ProfileForm", func(p ProfileFormProps) kx.Node {
 			Checked:  fs.Values.Newsletter,
 			Disabled: fs.IsSubmitting,
 		}),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			Type:     "submit",
 			Disabled: fs.IsSubmitting,
 			Style:    s.Submit,
@@ -187,18 +188,18 @@ type UsernameFieldProps struct {
 var UsernameField = kx.FC("UsernameField", func(p UsernameFieldProps) kx.Node {
 	s := usernameFieldStyle
 
-	return term.Box.Style(s.Field,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Field,
+		ui.Span.Style(s.Label,
 			kx.Text("Username"),
 		),
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			Style:    s.Input,
 			Name:     "username",
 			Value:    p.Value,
 			Disabled: p.Disabled,
 		}),
 		kx.If(p.Error != "", func() kx.Node {
-			return term.Span.Style(s.Error,
+			return ui.Span.Style(s.Error,
 				kx.Text(p.Error),
 			)
 		}),
@@ -228,18 +229,18 @@ type AccessClassFieldProps struct {
 var AccessClassField = kx.FC("AccessClassField", func(p AccessClassFieldProps) kx.Node {
 	s := accessClassFieldStyle
 
-	return term.Box.Style(s.Field,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Field,
+		ui.Span.Style(s.Label,
 			kx.Text("Access Class"),
 		),
-		term.Select(term.SelectProps{
+		ui.Select(ui.SelectProps{
 			Name:     "access_class",
 			Value:    p.Value,
 			Disabled: p.Disabled,
 			Style:    s.Select,
 		},
 			kx.Map(accessClasses, func(o accessClass, _ int) kx.Node {
-				return term.Option(term.OptionProps{
+				return ui.Option(ui.OptionProps{
 					Key:   o.Value,
 					Text:  o.Text,
 					Value: o.Value,
@@ -285,24 +286,24 @@ type ThemeFieldProps struct {
 var ThemeField = kx.FC("ThemeField", func(p ThemeFieldProps) kx.Node {
 	s := themeFieldStyle
 
-	return term.Box.Style(s.Field,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Field,
+		ui.Span.Style(s.Label,
 			kx.Text("Visual Spectrum"),
 		),
-		term.RadioGroup(term.RadioGroupProps{
+		ui.RadioGroup(ui.RadioGroupProps{
 			Value:    p.Value,
 			Disabled: p.Disabled,
 			Style:    s.Radios,
 		},
-			term.Box.Style(s.Option,
-				term.Radio(term.RadioProps{Name: "theme", Value: "emerald"}),
-				term.Span.Style(s.Text,
+			ui.Box.Style(s.Option,
+				ui.Radio(ui.RadioProps{Name: "theme", Value: "emerald"}),
+				ui.Span.Style(s.Text,
 					kx.Text("Emerald"),
 				),
 			),
-			term.Box.Style(s.Last,
-				term.Radio(term.RadioProps{Name: "theme", Value: "amber"}),
-				term.Span.Style(s.Text,
+			ui.Box.Style(s.Last,
+				ui.Radio(ui.RadioProps{Name: "theme", Value: "amber"}),
+				ui.Span.Style(s.Text,
 					kx.Text("Amber"),
 				),
 			),
@@ -335,13 +336,13 @@ type NewsletterFieldProps struct {
 var NewsletterField = kx.FC("NewsletterField", func(p NewsletterFieldProps) kx.Node {
 	s := newsletterFieldStyle
 
-	return term.Box.Style(s.Box,
-		term.Checkbox(term.CheckboxProps{
+	return ui.Box.Style(s.Box,
+		ui.Checkbox(ui.CheckboxProps{
 			Name:     "newsletter",
 			Checked:  p.Checked,
 			Disabled: p.Disabled,
 		}),
-		term.Span.Style(s.Text,
+		ui.Span.Style(s.Text,
 			kx.Text("Subscribe to intel feed"),
 		),
 	)
@@ -372,18 +373,18 @@ type PayloadViewProps struct {
 var PayloadView = kx.FC("PayloadView", func(p PayloadViewProps) kx.Node {
 	s := payloadViewStyle
 
-	return term.Box.Style(s.Box,
-		term.Span.Style(s.Title,
+	return ui.Box.Style(s.Box,
+		ui.Span.Style(s.Title,
 			kx.Text("Decrypted Transmission Payload:"),
 		),
 		kx.IfElseFn(p.Submitted || p.State.IsSubmitting,
 			func() kx.Node {
-				return term.Span.Style(s.Value,
+				return ui.Span.Style(s.Value,
 					kx.Text(payloadText(p.State)),
 				)
 			},
 			func() kx.Node {
-				return term.Span.Style(s.Placeholder,
+				return ui.Span.Style(s.Placeholder,
 					kx.Text("Awaiting submission..."),
 				)
 			},
@@ -450,7 +451,7 @@ func main() {
 	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Tab", "focus"),

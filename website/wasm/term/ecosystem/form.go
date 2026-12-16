@@ -5,8 +5,8 @@ import (
 
 	"github.com/masterkeysrd/kite/form"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
 
@@ -58,22 +58,22 @@ var DraftEditor = kitex.FC("DraftEditor", func(p DraftEditorProps) kitex.Node {
 	labelStyle := demo.Default.ButtonRow.
 		Foreground(demo.Default.Colors.Text)
 
-	return term.Form(
-		term.FormProps{
+	return ui.Form(
+		ui.FormProps{
 			Ref:      f.Ref,
 			OnSubmit: f.HandleSubmit(p.Save),
 			Style:    formStyle,
 		},
-		term.Box.Style(
+		ui.Box.Style(
 			demo.Default.ButtonRow,
-			term.Input(term.InputProps{
+			ui.Input(ui.InputProps{
 				Name:  "title",
 				Value: initial.Title,
 				Style: demo.Default.Input.Width(style.Cells(22)),
 			}),
-			term.Label(
-				term.LabelProps{Style: labelStyle},
-				term.Checkbox(term.CheckboxProps{
+			ui.Label(
+				ui.LabelProps{Style: labelStyle},
+				ui.Checkbox(ui.CheckboxProps{
 					Name:    "pinned",
 					Checked: initial.Pinned,
 				}),
@@ -81,25 +81,25 @@ var DraftEditor = kitex.FC("DraftEditor", func(p DraftEditorProps) kitex.Node {
 			),
 		),
 		kitex.If(s.Errors["title"] != "", func() kitex.Node {
-			return term.Box.Style(
+			return ui.Box.Style(
 				demo.Default.StatusWarn,
 				kitex.Text(s.Errors["title"]),
 			)
 		}),
-		term.Box.Style(
+		ui.Box.Style(
 			demo.Default.ButtonRow,
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:    demo.Default.PrimaryButton,
 				Type:     "submit",
 				Disabled: s.IsSubmitting,
 			}, kitex.Text("Save")),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style: demo.Default.Button,
 				Type:  "reset",
 			}, kitex.Text("Discard edits")),
 		),
 		kitex.If(s.Errors["root"] != "", func() kitex.Node {
-			return term.Box.Style(
+			return ui.Box.Style(
 				style.S().Foreground(demo.Default.Colors.Warn),
 				kitex.Text(s.Errors["root"]),
 			)

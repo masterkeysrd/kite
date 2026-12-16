@@ -1,7 +1,8 @@
-package gfx
+package ui
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -40,12 +41,12 @@ func (a *kitexTitleBarAdapter) CreateTitleBar(p chrome.TitleBarFaceProps) dom.El
 }
 
 func (a *kitexTitleBarAdapter) UpdateTitleBar(el dom.Element, p chrome.TitleBarFaceProps) {
-	el.(*adapterView).root.Render(a.r.TitleBar(p))
+	el.(*adapterBox).root.Render(a.r.TitleBar(p))
 }
 
 // TitleBarCtl is the Kitex handle for marking the regions of a titlebar, the
 // twin of [chrome.TitleBarRegions] and [chrome.ControlsController]. Each
-// method returns the props of a View, so a renderer sets the rest of the
+// method returns the props of a Box, so a renderer sets the rest of the
 // props on the result.
 type TitleBarCtl struct {
 	regions  *chrome.TitleBarRegions
@@ -62,29 +63,29 @@ func NewControlsCtl(c chrome.ControlsController) TitleBarCtl {
 	return TitleBarCtl{controls: c}
 }
 
-// DragRegionProps marks the View as a drag region: pressing it moves the
+// DragRegionProps marks the Box as a drag region: pressing it moves the
 // window.
-func (c TitleBarCtl) DragRegionProps() ViewProps {
-	return ViewProps{Ref: refCallback(func(n kitex.HostNode) {
+func (c TitleBarCtl) DragRegionProps() BoxProps {
+	return BoxProps{Ref: refCallback(func(n kitex.HostNode) {
 		if el, ok := n.(dom.Element); ok && c.regions != nil {
 			c.regions.MarkDrag(el)
 		}
 	})}
 }
 
-// NoDragProps marks the View as never starting a window drag.
-func (c TitleBarCtl) NoDragProps() ViewProps {
-	return ViewProps{Ref: refCallback(func(n kitex.HostNode) {
+// NoDragProps marks the Box as never starting a window drag.
+func (c TitleBarCtl) NoDragProps() BoxProps {
+	return BoxProps{Ref: refCallback(func(n kitex.HostNode) {
 		if el, ok := n.(dom.Element); ok && c.regions != nil {
 			c.regions.MarkNoDrag(el)
 		}
 	})}
 }
 
-// ControlProps binds the View as the window control of kind: it acts on the
+// ControlProps binds the Box as the window control of kind: it acts on the
 // window when clicked, never starts a drag, and takes part in OS hit testing.
-func (c TitleBarCtl) ControlProps(kind chrome.ControlKind) ViewProps {
-	return ViewProps{Ref: refCallback(func(n kitex.HostNode) {
+func (c TitleBarCtl) ControlProps(kind chrome.ControlKind) BoxProps {
+	return BoxProps{Ref: refCallback(func(n kitex.HostNode) {
 		el, ok := n.(dom.Element)
 		if !ok {
 			return
@@ -113,7 +114,7 @@ func TitleBarSlot(el dom.Element) kitex.Node {
 }
 
 var titleBarSlot = kitex.FC("TitleBarSlot", func(p titleBarSlotProps) kitex.Node {
-	host := kitex.UseRef[*element.ViewElement](nil)
+	host := kitex.UseRef[*element.BoxElement](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {
 		parent := host.Current
 		if parent == nil {
@@ -122,10 +123,10 @@ var titleBarSlot = kitex.FC("TitleBarSlot", func(p titleBarSlotProps) kitex.Node
 		parent.AppendChild(p.Element)
 		return func() { parent.RemoveChild(p.Element) }
 	}, p.Element)
-	return View(ViewProps{
+	return Box(BoxProps{
 		Style: style.S().Display(style.DisplayFlex).Flex(0, 0, style.Auto),
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				host.Current = v
 			}
 		}),
@@ -145,14 +146,14 @@ func (*DefaultKitexTitleBarRenderer) TitleBar(p chrome.TitleBarFaceProps) kitex.
 	middle := titleBarGroup(style.JustifyCenter, 0, 0)
 	end := titleBarGroup(style.JustifyEnd, 6, 1)
 	leading := p.ControlsSide == chrome.SideLeading
-	return View(ViewProps{ID: "kite-titlebar", Style: chrome.DefaultTitleBarStyle(p)},
-		View(start,
+	return Box(BoxProps{ID: "kite-titlebar", Style: chrome.DefaultTitleBarStyle(p)},
+		Box(start,
 			kitex.If(leading && p.Controls != nil, func() kitex.Node {
 				return TitleBarSlot(p.Controls)
 			}),
 			kitex.If(p.Leading != nil, func() kitex.Node { return TitleBarSlot(p.Leading) }),
 		),
-		View(middle,
+		Box(middle,
 			kitex.If(p.Center != nil, func() kitex.Node { return TitleBarSlot(p.Center) }),
 			kitex.If(p.Center == nil && p.Title != "", func() kitex.Node {
 				return Text(TextProps{
@@ -164,7 +165,7 @@ func (*DefaultKitexTitleBarRenderer) TitleBar(p chrome.TitleBarFaceProps) kitex.
 				}, kitex.Text(p.Title))
 			}),
 		),
-		View(end,
+		Box(end,
 			kitex.If(p.Trailing != nil, func() kitex.Node { return TitleBarSlot(p.Trailing) }),
 			kitex.If(!leading && p.Controls != nil, func() kitex.Node {
 				return TitleBarSlot(p.Controls)
@@ -181,7 +182,7 @@ func (*DefaultKitexTitleBarRenderer) TitleBar(p chrome.TitleBarFaceProps) kitex.
 type KitexWindowControlsRenderer interface {
 	// Controls draws the group. Build the controls with [WindowControlsItems].
 	Controls(p chrome.WindowControlsProps) kitex.Node
-	// Control draws one control. The controller binds the View it renders, so
+	// Control draws one control. The controller binds the Box it renders, so
 	// clicks, hit testing and the drag opt-out work without more props.
 	Control(p chrome.WindowControlProps) kitex.Node
 }
@@ -207,7 +208,7 @@ func (a *kitexControlsAdapter) CreateControls(p chrome.WindowControlsProps) dom.
 }
 
 func (a *kitexControlsAdapter) UpdateControls(el dom.Element, p chrome.WindowControlsProps) {
-	el.(*adapterView).root.Render(a.r.Controls(p))
+	el.(*adapterBox).root.Render(a.r.Controls(p))
 }
 
 func (a *kitexControlsAdapter) CreateControl(p chrome.WindowControlProps) dom.Element {
@@ -218,7 +219,7 @@ func (a *kitexControlsAdapter) CreateControl(p chrome.WindowControlProps) dom.El
 }
 
 func (a *kitexControlsAdapter) UpdateControl(el dom.Element, p chrome.WindowControlProps) {
-	el.(*adapterView).root.Render(a.r.Control(p))
+	el.(*adapterBox).root.Render(a.r.Control(p))
 }
 
 type controlsItemsProps struct {
@@ -248,7 +249,7 @@ type controlsEntryProps struct {
 }
 
 var controlsEntry = kitex.FC("WindowControlsEntry", func(p controlsEntryProps) kitex.Node {
-	host := kitex.UseRef[*element.ViewElement](nil)
+	host := kitex.UseRef[*element.BoxElement](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {
 		parent := host.Current
 		if parent == nil {
@@ -261,10 +262,10 @@ var controlsEntry = kitex.FC("WindowControlsEntry", func(p controlsEntryProps) k
 		parent.AppendChild(control)
 		return func() { parent.RemoveChild(control) }
 	}, p.Controller, p.Kind)
-	return View(ViewProps{
+	return Box(BoxProps{
 		Style: style.S().Display(style.DisplayFlex).Flex(0, 0, style.Auto),
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				host.Current = v
 			}
 		}),
@@ -279,7 +280,7 @@ var _ KitexWindowControlsRenderer = (*DefaultKitexWindowControlsRenderer)(nil)
 
 // Controls draws the group: a row holding one control per kind.
 func (*DefaultKitexWindowControlsRenderer) Controls(p chrome.WindowControlsProps) kitex.Node {
-	return View(ViewProps{
+	return Box(BoxProps{
 		ID:    "kite-titlebar-controls",
 		Role:  "group",
 		Style: chrome.DefaultWindowControlsStyle(p),
@@ -340,11 +341,11 @@ type TitleBarProps struct {
 // hosts of its Kitex slots.
 type titleBarMount struct {
 	bar                       *chrome.TitleBar
-	leading, center, trailing *adapterView
+	leading, center, trailing *adapterBox
 }
 
 func (m *titleBarMount) slot(
-	host **adapterView,
+	host **adapterBox,
 	doc dom.Document,
 	n kitex.Node,
 ) dom.Element {
@@ -381,8 +382,8 @@ func (m *titleBarMount) options(doc dom.Document, p TitleBarProps) chrome.TitleB
 // right presses, the window controls and, for [TitleBarAreaNone], edge
 // resizing.
 var TitleBar = kitex.FC("TitleBar", func(p TitleBarProps) kitex.Node {
-	win := WindowOf(UseDocument()())
-	root := kitex.UseRef[*element.ViewElement](nil)
+	win := gfx.WindowOf(UseDocument()())
+	root := kitex.UseRef[*element.BoxElement](nil)
 	mount := kitex.UseRef[*titleBarMount](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {
 		parent := root.Current
@@ -405,18 +406,18 @@ var TitleBar = kitex.FC("TitleBar", func(p TitleBarProps) kitex.Node {
 			m.bar.SetOptions(m.options(win.Document(), p))
 		}
 	})
-	return View(ViewProps{
+	return Box(BoxProps{
 		Style: style.S().Display(style.DisplayFlex).Width(style.Pct(100)).Flex(0, 0, style.Auto),
 		Ref: refCallback(func(n kitex.HostNode) {
-			if v, ok := n.(*element.ViewElement); ok {
+			if v, ok := n.(*element.BoxElement); ok {
 				root.Current = v
 			}
 		}),
 	})
 })
 
-func titleBarGroup(justify style.Justify, gap float32, grow float32) ViewProps {
-	return ViewProps{Style: style.S().
+func titleBarGroup(justify style.Justify, gap float32, grow float32) BoxProps {
+	return BoxProps{Style: style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
 		AlignItems(style.AlignCenter).

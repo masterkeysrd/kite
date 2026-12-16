@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -203,10 +204,10 @@ func TestWindowOfFindsTheHandle(t *testing.T) {
 	checks.Wait()
 }
 
-// useOpacityFromPublicAPI is gfx.UseWindowState rebuilt from WindowOf and
+// useOpacityFromPublicAPI is ui.UseWindowState rebuilt from WindowOf and
 // OnStateChange only, to show the hook adds nothing the imperative API lacks.
 func useOpacityFromPublicAPI() float32 {
-	getDoc := gfx.UseDocument()
+	getDoc := ui.UseDocument()
 	opacity, setOpacity := kitex.UseState(gfx.WindowOf(getDoc()).State().Opacity)
 	kitex.UseEffectCleanup(func() func() {
 		return gfx.WindowOf(getDoc()).OnStateChange(func(s gfx.WindowState, _ gfx.Changed) {
@@ -251,14 +252,14 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 
 func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
 	env := gfxtest.New(t, 300, 200)
-	var hookHandle gfx.WindowControls
+	var hookHandle ui.WindowControls
 	Probe := kitex.FC("WrapperProbe", func(kitex.NoProps) kitex.Node {
-		hookHandle = gfx.UseWindow()
-		viaHook := gfx.UseWindowState(func(s gfx.WindowState) float32 {
+		hookHandle = ui.UseWindow()
+		viaHook := ui.UseWindowState(func(s gfx.WindowState) float32 {
 			return s.Opacity
 		})
 		viaAPI := useOpacityFromPublicAPI()
-		return gfx.View(gfx.ViewProps{ID: "wrap"},
+		return ui.Box(ui.BoxProps{ID: "wrap"},
 			kitex.Text(fmt.Sprintf("hook=%v api=%v", viaHook, viaAPI)),
 		)
 	})
@@ -288,8 +289,8 @@ func TestWindowHandleStateAndActions(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 
 	App := kitex.FC("WinCtrlApp", func(kitex.NoProps) kitex.Node {
-		ctrl := gfx.UseWindow()
-		ws := gfx.UseWindowState(func(s gfx.WindowState) gfx.WindowState {
+		ctrl := ui.UseWindow()
+		ws := ui.UseWindowState(func(s gfx.WindowState) gfx.WindowState {
 			return s
 		})
 		left := ws.ControlsSide == gfx.ControlsLeft
@@ -297,28 +298,28 @@ func TestWindowHandleStateAndActions(t *testing.T) {
 		maxLabel := boolLabel("Maximized", ws.Display == gfx.DisplayStateMaximized)
 		leftLabel := boolLabel("ControlsOnLeft", left)
 		customLabel := boolLabel("CustomTitleBar", custom)
-		return gfx.View(gfx.ViewProps{ID: "wc-root", Style: style.S().Padding(10)},
-			gfx.View(gfx.ViewProps{ID: "wc-max-label", Style: style.S()}, kitex.Text(maxLabel)),
-			gfx.View(gfx.ViewProps{ID: "wc-left-label", Style: style.S()}, kitex.Text(leftLabel)),
-			gfx.View(gfx.ViewProps{ID: "wc-inset-label", Style: style.S()},
+		return ui.Box(ui.BoxProps{ID: "wc-root", Style: style.S().Padding(10)},
+			ui.Box(ui.BoxProps{ID: "wc-max-label", Style: style.S()}, kitex.Text(maxLabel)),
+			ui.Box(ui.BoxProps{ID: "wc-left-label", Style: style.S()}, kitex.Text(leftLabel)),
+			ui.Box(ui.BoxProps{ID: "wc-inset-label", Style: style.S()},
 				kitex.Text(insetLabel(ws.SafeInset))),
-			gfx.View(gfx.ViewProps{ID: "wc-custom-label", Style: style.S()},
+			ui.Box(ui.BoxProps{ID: "wc-custom-label", Style: style.S()},
 				kitex.Text(customLabel)),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "wc-drag",
 				OnPress: ctrl.StartDrag,
 			}, kitex.Text("drag")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "wc-resize",
 				OnPress: func() { ctrl.StartResize(gfx.ResizeEdgeBottomRight) },
 			}, kitex.Text("resize")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID: "wc-max",
 				OnPress: func() {
 					ctrl.ToggleMaximize()
 				},
 			}, kitex.Text("max")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID: "wc-menu",
 				OnPress: func() {
 					ctrl.ShowWindowMenu(11, 22)
@@ -407,10 +408,10 @@ func TestTitleBarCenterIsHorizontallyCentered(t *testing.T) {
 	// still sit at the titlebar's horizontal midpoint.
 	Env1 := macosEnv()
 	App1 := kitex.FC("TitleBarCenterApp", func(kitex.NoProps) kitex.Node {
-		return gfx.View(gfx.ViewProps{Style: style.S().Width(style.Px(480)).Height(style.Px(320))},
-			gfx.TitleBar.Props(gfx.TitleBarProps{
+		return ui.Box(ui.BoxProps{Style: style.S().Width(style.Px(480)).Height(style.Px(320))},
+			ui.TitleBar.Props(ui.TitleBarProps{
 				Title:   "Centered Title",
-				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "tbc1-menu"}),
+				Leading: ui.MenuButton.Props(ui.MenuButtonProps{ID: "tbc1-menu"}),
 			}),
 		)
 	})
@@ -428,11 +429,11 @@ func TestTitleBarCenterIsHorizontallyCentered(t *testing.T) {
 	// A wide Trailing pill must not drag the centered title off-axis.
 	Env2 := macosEnv()
 	App2 := kitex.FC("TitleBarCenterTrailingApp", func(kitex.NoProps) kitex.Node {
-		return gfx.View(gfx.ViewProps{Style: style.S().Width(style.Px(480)).Height(style.Px(320))},
-			gfx.TitleBar.Props(gfx.TitleBarProps{
+		return ui.Box(ui.BoxProps{Style: style.S().Width(style.Px(480)).Height(style.Px(320))},
+			ui.TitleBar.Props(ui.TitleBarProps{
 				Title:   "Centered Title",
-				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "tbc2-menu"}),
-				Trailing: gfx.View(gfx.ViewProps{
+				Leading: ui.MenuButton.Props(ui.MenuButtonProps{ID: "tbc2-menu"}),
+				Trailing: ui.Box(ui.BoxProps{
 					Style: style.S().
 						Width(style.Px(180)).
 						Height(style.Px(22)).
@@ -484,8 +485,8 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	)
 
 	App := kitex.FC("MenuButtonApp", func(kitex.NoProps) kitex.Node {
-		return gfx.View(gfx.ViewProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
-			gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "mb", Menu: m}),
+		return ui.Box(ui.BoxProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
+			ui.MenuButton.Props(ui.MenuButtonProps{ID: "mb", Menu: m}),
 		)
 	})
 	env.Render(App())
@@ -573,8 +574,8 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 
 	App := kitex.FC("EscapeProbeApp", func(kitex.NoProps) kitex.Node {
 		m := menu.New(menu.Item{ID: "esc-item", Label: "Item"})
-		return gfx.View(gfx.ViewProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
-			gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "esc-btn", Menu: m}),
+		return ui.Box(ui.BoxProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
+			ui.MenuButton.Props(ui.MenuButtonProps{ID: "esc-btn", Menu: m}),
 		)
 	})
 	env.Render(App())
@@ -620,20 +621,20 @@ func TestWindowHandleRuntimeSetTitleBar(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 
 	App := kitex.FC("TitleBarStyleApp", func(kitex.NoProps) kitex.Node {
-		win := gfx.UseWindow()
-		custom := gfx.UseWindowState(func(s gfx.WindowState) bool {
+		win := ui.UseWindow()
+		custom := ui.UseWindowState(func(s gfx.WindowState) bool {
 			return s.TitleBar.Area == gfx.TitleBarAreaOverlay
 		})
 		label := boolLabel("CustomTitleBar", custom)
-		return gfx.View(gfx.ViewProps{ID: "tb-root", Style: style.S().Padding(10)},
-			gfx.View(gfx.ViewProps{ID: "tb-custom-label", Style: style.S()}, kitex.Text(label)),
-			gfx.Button(gfx.ButtonProps{
+		return ui.Box(ui.BoxProps{ID: "tb-root", Style: style.S().Padding(10)},
+			ui.Box(ui.BoxProps{ID: "tb-custom-label", Style: style.S()}, kitex.Text(label)),
+			ui.Button(ui.ButtonProps{
 				ID: "tb-to-custom",
 				OnPress: func() {
 					win.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
 				},
 			}, kitex.Text("custom")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID: "tb-to-native",
 				OnPress: func() {
 					win.SetTitleBar(gfx.TitleBarConfig{})

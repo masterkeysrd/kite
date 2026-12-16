@@ -5,8 +5,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestForm_VDOM_Instantiation_AndUpdate(t *testing.T) {
@@ -16,15 +16,15 @@ func TestForm_VDOM_Instantiation_AndUpdate(t *testing.T) {
 	submitCount1 := 0
 	submitCount2 := 0
 
-	props1 := term.FormProps{
+	props1 := ui.FormProps{
 		ID: "form-vdom-test",
 		OnSubmit: func(data map[string]any) {
 			submitCount1++
 		},
 	}
 
-	formNode1 := term.Form(props1)
-	root := term.CreateRootIn(container)
+	formNode1 := ui.Form(props1)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(formNode1)
@@ -42,14 +42,14 @@ func TestForm_VDOM_Instantiation_AndUpdate(t *testing.T) {
 	}
 
 	// Update props with new OnSubmit handler and ID.
-	props2 := term.FormProps{
+	props2 := ui.FormProps{
 		ID: "form-vdom-test-updated",
 		OnSubmit: func(data map[string]any) {
 			submitCount2++
 		},
 	}
 
-	formNode2 := term.Form(props2)
+	formNode2 := ui.Form(props2)
 	root.Render(formNode2)
 
 	if realForm.ID() != "form-vdom-test-updated" {

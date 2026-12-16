@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // App is the portable Kitex root component for the unified layout showcase.
@@ -65,7 +66,7 @@ var flexTabStyle = FlexTabStyle{
 var FlexTab = kx.FC("FlexTab", func(kx.NoProps) kx.Node {
 	s := flexTabStyle
 
-	return term.Box(term.BoxProps{ID: "tab-panel-flex", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-flex", Style: s.Panel},
 		DistributionCard(),
 		WrapOrderCard(),
 	)
@@ -112,8 +113,8 @@ var DistributionCard = kx.FC("DistributionCard", func(kx.NoProps) kx.Node {
 		"flex-card-dist",
 		"Distribution, Direction & Grow",
 		"FLEXBOX",
-		term.Box.Style(s.Toolbar,
-			term.Span.Style(s.Label,
+		ui.Box.Style(s.Toolbar,
+			ui.Span.Style(s.Label,
 				kx.Text("Justify:"),
 			),
 			kx.Map(justifyChoices, func(c choice[st.Justify], _ int) kx.Node {
@@ -127,7 +128,7 @@ var DistributionCard = kx.FC("DistributionCard", func(kx.NoProps) kx.Node {
 					},
 				})
 			}),
-			term.Span.Style(s.Label,
+			ui.Span.Style(s.Label,
 				kx.Text("Dir:"),
 			),
 			kx.Map(directionChoices, func(c choice[st.FlexDirection], _ int) kx.Node {
@@ -142,12 +143,12 @@ var DistributionCard = kx.FC("DistributionCard", func(kx.NoProps) kx.Node {
 				})
 			}),
 		),
-		term.Box(term.BoxProps{ID: "flex-dist-stage", Style: distStyle},
+		ui.Box(ui.BoxProps{ID: "flex-dist-stage", Style: distStyle},
 			Tile.Props(TileProps{Label: "Alpha", Bg: tileTeal, Fg: demoutil.White}),
 			Tile.Props(TileProps{Label: "Beta", Bg: tileOcean, Fg: demoutil.White}),
 			Tile.Props(TileProps{Label: "Gamma", Bg: tileAmber, Fg: demoutil.White}),
 		),
-		term.Box(term.BoxProps{ID: "flex-grow-stage", Style: s.Row},
+		ui.Box(ui.BoxProps{ID: "flex-grow-stage", Style: s.Row},
 			kx.Map(growTiles, func(g growTile, _ int) kx.Node {
 				return Tile.Props(TileProps{
 					Label: g.Label,
@@ -228,7 +229,7 @@ var WrapOrderCard = kx.FC("WrapOrderCard", func(kx.NoProps) kx.Node {
 		"flex-card-wrap",
 		"Wrapping & Explicit Order",
 		"WRAP · ORDER",
-		term.Box.Style(s.Toolbar,
+		ui.Box.Style(s.Toolbar,
 			Chip.Props(ChipProps{
 				ID:      "flex-wrap-on",
 				Label:   "Wrap",
@@ -248,9 +249,9 @@ var WrapOrderCard = kx.FC("WrapOrderCard", func(kx.NoProps) kx.Node {
 				OnPress: flip,
 			}),
 		),
-		term.Box(term.BoxProps{ID: "flex-wrap-stage", Style: wrapStyle},
+		ui.Box(ui.BoxProps{ID: "flex-wrap-stage", Style: wrapStyle},
 			kx.Map(indexes(8), func(i int, _ int) kx.Node {
-				return term.Box(term.BoxProps{
+				return ui.Box(ui.BoxProps{
 					Key:   fmt.Sprintf("wrap-item-%d", i),
 					Style: s.WrapItem,
 				},
@@ -258,7 +259,7 @@ var WrapOrderCard = kx.FC("WrapOrderCard", func(kx.NoProps) kx.Node {
 				)
 			}),
 		),
-		term.Box(term.BoxProps{ID: "flex-order-stage", Style: s.Row},
+		ui.Box(ui.BoxProps{ID: "flex-order-stage", Style: s.Row},
 			kx.Map(orderTiles, func(t orderTile, i int) kx.Node {
 				return Tile.Props(TileProps{
 					Label: fmt.Sprintf("DOM #%d (order %d)", i+1, orders[i]),
@@ -294,7 +295,7 @@ var GridTab = kx.FC("GridTab", func(kx.NoProps) kx.Node {
 		setPreset(((preset()+delta)%count + count) % count)
 	}
 
-	term.UseKeyboard(func(e event.KeyEvent) {
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		if e.DefaultPrevented() {
 			return
 		}
@@ -307,12 +308,12 @@ var GridTab = kx.FC("GridTab", func(kx.NoProps) kx.Node {
 		}
 	}, preset())
 
-	return term.Box(term.BoxProps{ID: "tab-panel-grid", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-grid", Style: s.Panel},
 		demoutil.SectionCard(
 			"grid-card",
 			"2D Tracks, Spans & Explicit Coordinates",
 			fmt.Sprintf("PRESET %d/3", preset()+1),
-			term.Box.Style(s.Hint,
+			ui.Box.Style(s.Hint,
 				kx.Text("Click chips or press [n] next / [p] prev preset."),
 			),
 			GridToolbar.Props(GridToolbarProps{
@@ -353,8 +354,8 @@ type GridToolbarProps struct {
 var GridToolbar = kx.FC("GridToolbar", func(p GridToolbarProps) kx.Node {
 	s := gridToolbarStyle
 
-	return term.Box.Style(s.Bar,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Bar,
+		ui.Span.Style(s.Label,
 			kx.Text("Preset:"),
 		),
 		kx.Map(gridPresets, func(c choice[int], _ int) kx.Node {
@@ -370,7 +371,7 @@ var GridToolbar = kx.FC("GridToolbar", func(p GridToolbarProps) kx.Node {
 		}),
 		kx.If(p.Preset == 0, func() kx.Node {
 			return kx.Fragment(
-				term.Span.Style(s.Label,
+				ui.Span.Style(s.Label,
 					kx.Text("Cols:"),
 				),
 				kx.Map(gridColumnChoices, func(c choice[int], _ int) kx.Node {
@@ -384,7 +385,7 @@ var GridToolbar = kx.FC("GridToolbar", func(p GridToolbarProps) kx.Node {
 						},
 					})
 				}),
-				term.Span.Style(s.Label,
+				ui.Span.Style(s.Label,
 					kx.Text("Gap:"),
 				),
 				kx.Map(gridGapChoices, func(c choice[int], _ int) kx.Node {
@@ -448,7 +449,7 @@ var GridStage = kx.FC("GridStage", func(p GridStageProps) kx.Node {
 		stage = s.Grail
 	}
 
-	return term.Box(term.BoxProps{ID: "grid-stage", Style: stage},
+	return ui.Box(ui.BoxProps{ID: "grid-stage", Style: stage},
 		kx.If(p.Preset == 0, func() kx.Node {
 			return SpanningCards.Props(SpanningCardsProps{Cols: p.Cols})
 		}),
@@ -621,14 +622,14 @@ type GridCardProps struct {
 var GridCard = kx.FC("GridCard", func(p GridCardProps) kx.Node {
 	s := gridCardStyle
 
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		ID:    p.ID,
 		Style: s.Box.Background(p.Bg).Merge(p.Style),
 	},
-		term.Span.Style(s.Title,
+		ui.Span.Style(s.Title,
 			kx.Text(p.Title),
 		),
-		term.Span.Style(s.Body,
+		ui.Span.Style(s.Body,
 			kx.Text(p.Body),
 		),
 	)
@@ -658,13 +659,13 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 	borderKind, setBorderKind := kx.UseState("single")
 	clip, setClip := kx.UseState(st.BackgroundClipBorderBox)
 
-	return term.Box(term.BoxProps{ID: "tab-panel-table", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-table", Style: s.Panel},
 		demoutil.SectionCard(
 			"table-card",
 			"Table Border Collapse & Cell Spanning",
 			"THEAD · TBODY · TFOOT",
-			term.Box.Style(s.Toolbar,
-				term.Span.Style(s.Label,
+			ui.Box.Style(s.Toolbar,
+				ui.Span.Style(s.Label,
 					kx.Text("Mode:"),
 				),
 				kx.Map(collapseChoices, func(c choice[st.BorderCollapseMode], _ int) kx.Node {
@@ -678,7 +679,7 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 						},
 					})
 				}),
-				term.Span.Style(s.Label,
+				ui.Span.Style(s.Label,
 					kx.Text("Border:"),
 				),
 				kx.Map(borderChoices, func(c choice[string], _ int) kx.Node {
@@ -692,7 +693,7 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 						},
 					})
 				}),
-				term.Span.Style(s.Label,
+				ui.Span.Style(s.Label,
 					kx.Text("Clip:"),
 				),
 				kx.Map(clipChoices, func(c choice[st.BackgroundClip], _ int) kx.Node {
@@ -707,11 +708,11 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 					})
 				}),
 			),
-			term.Box.Style(s.Hint,
+			ui.Box.Style(s.Hint,
 				kx.Text("BorderCollapse merges touching row and cell borders into "+
 					"shared Unicode junctions."),
 			),
-			term.Box.Style(s.Stage,
+			ui.Box.Style(s.Stage,
 				GroupedTable.Props(GroupedTableProps{
 					BorderKind: borderKind(),
 					Collapse:   collapse(),
@@ -774,21 +775,21 @@ var GroupedTable = kx.FC("GroupedTable", func(p GroupedTableProps) kx.Node {
 	s := newGroupedTableStyle(borderFor(p.BorderKind), p.Collapse)
 	head := s.Head.BackgroundClip(p.Clip)
 
-	return term.Table(term.TableProps{ID: "layout-table", Style: s.Table},
-		term.THead(term.THeadProps{},
-			term.TR(term.TRProps{},
+	return ui.Table(ui.TableProps{ID: "layout-table", Style: s.Table},
+		ui.THead(ui.THeadProps{},
+			ui.TR(ui.TRProps{},
 				kx.Map(tableHeads, func(label string, _ int) kx.Node {
-					return term.TH(term.THProps{Key: label, Style: head},
+					return ui.TH(ui.THProps{Key: label, Style: head},
 						kx.Text(label),
 					)
 				}),
 			),
 		),
-		term.TBody(term.TBodyProps{},
+		ui.TBody(ui.TBodyProps{},
 			kx.Map(tableRows, func(r tableRowSpec, _ int) kx.Node {
-				return term.TR(term.TRProps{Key: r.ID},
+				return ui.TR(ui.TRProps{Key: r.ID},
 					kx.If(r.Group.Text != "", func() kx.Node {
-						return term.TD(term.TDProps{
+						return ui.TD(ui.TDProps{
 							ID:      r.Group.ID,
 							RowSpan: r.GroupRows,
 							Style:   s.Group,
@@ -797,16 +798,16 @@ var GroupedTable = kx.FC("GroupedTable", func(p GroupedTableProps) kx.Node {
 						)
 					}),
 					kx.Map(r.Cells, func(c tableCell, _ int) kx.Node {
-						return term.TD(term.TDProps{Key: c.ID, ID: c.ID, Style: s.Cell},
+						return ui.TD(ui.TDProps{Key: c.ID, ID: c.ID, Style: s.Cell},
 							kx.Text(c.Text),
 						)
 					}),
 				)
 			}),
 		),
-		term.TFoot(term.TFootProps{},
-			term.TR(term.TRProps{},
-				term.TD(term.TDProps{ColSpan: 4, Style: s.Foot},
+		ui.TFoot(ui.TFootProps{},
+			ui.TR(ui.TRProps{},
+				ui.TD(ui.TDProps{ColSpan: 4, Style: s.Foot},
 					kx.Text("Grouped table with RowSpan=2 and ColSpan=4 footer."),
 				),
 			),
@@ -843,7 +844,7 @@ var ListTab = kx.FC("ListTab", func(kx.NoProps) kx.Node {
 		}
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-list", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-list", Style: s.Panel},
 		demoutil.SectionCard(
 			"layout-list-card",
 			"Virtual List Markers & Nested Lists",
@@ -854,7 +855,7 @@ var ListTab = kx.FC("ListTab", func(kx.NoProps) kx.Node {
 				OnAdd:    addItem,
 				OnRemove: removeItem,
 			}),
-			term.Box(term.BoxProps{ID: "list-stage", Style: s.Stage},
+			ui.Box(ui.BoxProps{ID: "list-stage", Style: s.Stage},
 				DynamicList.Props(DynamicListProps{Marker: marker(), Count: count()}),
 				NestedLists(),
 			),
@@ -885,8 +886,8 @@ type ListToolbarProps struct {
 var ListToolbar = kx.FC("ListToolbar", func(p ListToolbarProps) kx.Node {
 	s := listToolbarStyle
 
-	return term.Box.Style(s.Bar,
-		term.Span.Style(s.Label,
+	return ui.Box.Style(s.Bar,
+		ui.Span.Style(s.Label,
 			kx.Text("Marker:"),
 		),
 		kx.Map(markerChoices, func(c choice[st.ListStyleType], _ int) kx.Node {
@@ -900,7 +901,7 @@ var ListToolbar = kx.FC("ListToolbar", func(p ListToolbarProps) kx.Node {
 				},
 			})
 		}),
-		term.Span.Style(s.Label,
+		ui.Span.Style(s.Label,
 			kx.Text("Items:"),
 		),
 		Chip.Props(ChipProps{
@@ -936,15 +937,15 @@ var DynamicList = kx.FC("DynamicList", func(p DynamicListProps) kx.Node {
 	s := dynamicListStyle
 
 	return kx.Fragment(
-		term.Span.Style(s.Heading,
+		ui.Span.Style(s.Heading,
 			kx.Textf("Dynamic List (%d items)", p.Count),
 		),
-		term.UL(term.ULProps{
+		ui.UL(ui.ULProps{
 			ID:    "list-primary",
 			Style: st.S().ListStyleType(p.Marker),
 		},
 			kx.Map(listEntries[:p.Count], func(entry string, i int) kx.Node {
-				return term.LI(term.LIProps{Key: fmt.Sprintf("li-%d", i)},
+				return ui.LI(ui.LIProps{Key: fmt.Sprintf("li-%d", i)},
 					kx.Text(entry),
 				)
 			}),
@@ -966,22 +967,22 @@ var NestedLists = kx.FC("NestedLists", func(kx.NoProps) kx.Node {
 	s := nestedListsStyle
 
 	return kx.Fragment(
-		term.Span.Style(s.Heading,
+		ui.Span.Style(s.Heading,
 			kx.Text("Nested Lists (OL inside UL)"),
 		),
-		term.UL(term.ULProps{},
-			term.LI(term.LIProps{},
+		ui.UL(ui.ULProps{},
+			ui.LI(ui.LIProps{},
 				kx.Text("Parent item with nested ordered steps:"),
-				term.OL(term.OLProps{},
-					term.LI(term.LIProps{},
+				ui.OL(ui.OLProps{},
+					ui.LI(ui.LIProps{},
 						kx.Text("Nested Step A"),
 					),
-					term.LI(term.LIProps{},
+					ui.LI(ui.LIProps{},
 						kx.Text("Nested Step B"),
 					),
 				),
 			),
-			term.LI(term.LIProps{},
+			ui.LI(ui.LIProps{},
 				kx.Text("Trailing sibling item"),
 			),
 		),
@@ -1019,13 +1020,13 @@ var ScrollbarsTab = kx.FC("ScrollbarsTab", func(kx.NoProps) kx.Node {
 		ScrollbarThumbHover(theme.Hover).
 		ScrollbarThumbActive(theme.Active)
 
-	return term.Box(term.BoxProps{ID: "tab-panel-scrollbars", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-scrollbars", Style: s.Panel},
 		demoutil.SectionCard(
 			"scroll-card",
 			"Overflow & Interactive Scrollbars",
 			"OVERFLOWAUTO",
-			term.Box.Style(s.Toolbar,
-				term.Span.Style(s.Label,
+			ui.Box.Style(s.Toolbar,
+				ui.Span.Style(s.Label,
 					kx.Text("Palette:"),
 				),
 				kx.Map(scrollbarThemes, func(t scrollbarTheme, _ int) kx.Node {
@@ -1040,7 +1041,7 @@ var ScrollbarsTab = kx.FC("ScrollbarsTab", func(kx.NoProps) kx.Node {
 					})
 				}),
 			),
-			term.Box.Style(s.Hint,
+			ui.Box.Style(s.Hint,
 				kx.Text("Scrollbars reserve a 1-cell gutter flush inside the border-box "+
 					"and support thumb drag + track paging."),
 			),
@@ -1088,17 +1089,17 @@ var verticalScrollStyle = VerticalScrollStyle{
 var VerticalScroll = kx.FC("VerticalScroll", func(p ScrollBoxProps) kx.Node {
 	s := verticalScrollStyle
 
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		ID:    "scroll-box",
 		Style: p.Box.Merge(s.Viewport),
 	},
 		kx.Map(indexes(16), func(i int, _ int) kx.Node {
-			return term.Box(term.BoxProps{
+			return ui.Box(ui.BoxProps{
 				Key:   fmt.Sprintf("sb-row-%d", i),
 				Style: s.Row,
 			},
 				kx.Textf("Scrollable entry #%02d", i+1),
-				term.Span.Style(s.Note,
+				ui.Span.Style(s.Note,
 					kx.Text("drag thumb or click track"),
 				),
 			)
@@ -1131,12 +1132,12 @@ var twoAxisScrollStyle = TwoAxisScrollStyle{
 var TwoAxisScroll = kx.FC("TwoAxisScroll", func(p ScrollBoxProps) kx.Node {
 	s := twoAxisScrollStyle
 
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		ID:    "scroll-both",
 		Style: p.Box.Merge(s.Viewport),
 	},
 		kx.Map(indexes(14), func(i int, _ int) kx.Node {
-			return term.Box(term.BoxProps{
+			return ui.Box(ui.BoxProps{
 				Key:   fmt.Sprintf("wide-row-%d", i),
 				ID:    fmt.Sprintf("wide-row-%d", i),
 				Style: s.Row,
@@ -1175,9 +1176,9 @@ var responsiveTabStyle = ResponsiveTabStyle{
 // ResponsiveTab demonstrates @media breakpoints and viewport hooks.
 var ResponsiveTab = kx.FC("ResponsiveTab", func(kx.NoProps) kx.Node {
 	s := responsiveTabStyle
-	viewport := term.UseViewportSize()
-	_, setTitle := term.UseTitle("Kite Layout Showcase")
-	windowFocused := term.UseWindowFocus()
+	viewport := ui.UseViewportSize()
+	_, setTitle := ui.UseTitle("Kite Layout Showcase")
+	windowFocused := ui.UseWindowFocus()
 
 	kx.UseEffect(func() {
 		setTitle(fmt.Sprintf("Kite Layout: %dx%d",
@@ -1196,16 +1197,16 @@ var ResponsiveTab = kx.FC("ResponsiveTab", func(kx.NoProps) kx.Node {
 		focusText = "Focused"
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-responsive", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-responsive", Style: s.Panel},
 		demoutil.SectionCard(
 			"resp-card",
 			"Responsive @media Breakpoints & Viewport Hooks",
 			"@MEDIA >= 80",
-			term.Box.Style(s.Hint,
+			ui.Box.Style(s.Hint,
 				kx.Text("Resize the terminal across 80 columns to switch layout "+
 					"direction and border accent."),
 			),
-			term.Box(term.BoxProps{ID: "resp-media-stage", Style: s.Stage},
+			ui.Box(ui.BoxProps{ID: "resp-media-stage", Style: s.Stage},
 				Tile.Props(TileProps{
 					Label: fmt.Sprintf("Breakpoint: %s", modeLabel),
 					Bg:    tileSlate,
@@ -1259,7 +1260,7 @@ var Chip = kx.FC("Chip", func(p ChipProps) kx.Node {
 		style = s.Active
 	}
 
-	return term.Button(term.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Key:     p.ID,
 		ID:      p.ID,
 		Style:   style,
@@ -1290,7 +1291,7 @@ type TileProps struct {
 var Tile = kx.FC("Tile", func(p TileProps) kx.Node {
 	s := tileStyle
 
-	return term.Box.Style(
+	return ui.Box.Style(
 		s.Box.Background(p.Bg).Foreground(p.Fg).Merge(p.Style),
 		kx.Text(p.Label),
 	)
@@ -1561,7 +1562,7 @@ func main() {
 	eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(AppWithBar())
 

@@ -59,7 +59,7 @@ func run(args []string) error {
 	})
 
 	eng.Post(func() {
-		eng.Body().AppendChild(element.View("Hello, Kite!"))
+		eng.Body().AppendChild(element.Box("Hello, Kite!"))
 	})
 	eng.OnFrameRendered(func() {
 		if err := rec.Record(time.Now()); err != nil || f.Scenario == "startup" {

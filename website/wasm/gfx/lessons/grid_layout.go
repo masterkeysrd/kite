@@ -25,7 +25,7 @@ func gridLayout() dom.Element {
 	}
 	active := 1
 	cpuShare := presets[active].cpuShare
-	grid := element.View(
+	grid := element.Box(
 		gridLayoutTile("grid-cpu", "CPU LOAD", "24%", 24, style.Hex("#71d5fd")),
 		gridLayoutTile("grid-memory", "MEMORY", "1.4 GB", 58, style.Hex("#91e8ce")),
 	).WithID("metrics-grid")
@@ -85,21 +85,21 @@ func gridLayout() dom.Element {
 	}
 	refreshButtons()
 
-	return element.View(
-		element.View("CLUSTER MONITOR / GRID").Style(gridLayoutHeading),
+	return element.Box(
+		element.Box("CLUSTER MONITOR / GRID").Style(gridLayoutHeading),
 		grid,
-		element.View(items...).Style(gridLayoutToolbar),
+		element.Box(items...).Style(gridLayoutToolbar),
 	).Style(gridLayoutPage)
 }
 
-func gridLayoutTile(id, label, value string, fill float32, accent style.Color) *element.ViewElement {
-	meter := element.View(
-		element.View().Style(gridLayoutMeter.Width(style.Pct(fill)).Background(accent)),
+func gridLayoutTile(id, label, value string, fill float32, accent style.Color) *element.BoxElement {
+	meter := element.Box(
+		element.Box().Style(gridLayoutMeter.Width(style.Pct(fill)).Background(accent)),
 	).Style(gridLayoutMeter.Background(style.Hex("#304653")))
 
-	return element.View(
-		element.View(label).Style(gridLayoutHeading),
-		element.View(value).Style(gridLayoutValue.Color(accent)),
+	return element.Box(
+		element.Box(label).Style(gridLayoutHeading),
+		element.Box(value).Style(gridLayoutValue.Color(accent)),
 		meter,
 	).WithID(id).Style(gridLayoutTileStyle)
 }

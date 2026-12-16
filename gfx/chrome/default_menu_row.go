@@ -24,7 +24,7 @@ func defaultRow(p MenuItemProps) dom.Element {
 	pal := paletteOf(p.Env)
 	it := p.Item
 	if it.Kind == menu.KindSeparator {
-		sep := element.NewView(doc)
+		sep := element.NewBox(doc)
 		sep.SetRole("separator")
 		sep.SetStyle(style.S().
 			Height(style.Px(1)).
@@ -76,7 +76,7 @@ func defaultRowStyle(p MenuItemProps, pal shell.Palette) style.Style {
 
 func rowLeft(doc dom.Document, p MenuItemProps, pal shell.Palette) dom.Element {
 	it := p.Item
-	left := element.NewView(doc)
+	left := element.NewBox(doc)
 	left.SetStyle(style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
@@ -97,7 +97,7 @@ func rowLeft(doc dom.Document, p MenuItemProps, pal shell.Palette) dom.Element {
 
 func checkSlot(doc dom.Document, p MenuItemProps, pal shell.Palette) dom.Element {
 	it := p.Item
-	slot := element.NewView(doc)
+	slot := element.NewBox(doc)
 	slot.SetStyle(shell.CheckSlotStyle(it.IsCheckable(), it.Checked, it.Disabled, pal))
 	if it.Checked {
 		img := element.NewImage(doc, shell.CheckIcon(it.Disabled, pal))
@@ -114,7 +114,7 @@ func iconSlot(doc dom.Document, p MenuItemProps, pal shell.Palette) dom.Element 
 		icon.SetStyle(size)
 		return icon
 	}
-	spacer := element.NewView(doc)
+	spacer := element.NewBox(doc)
 	spacer.SetStyle(size)
 	return spacer
 }
@@ -148,7 +148,7 @@ func appendRowRight(
 	if cols.RightWidth <= 0 {
 		return
 	}
-	right := element.NewView(doc)
+	right := element.NewBox(doc)
 	rs := style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
@@ -171,14 +171,14 @@ func appendRowRight(
 
 func rowRightSplit(doc dom.Document, p MenuItemProps, pal shell.Palette) dom.Element {
 	cols := p.Columns
-	right := element.NewView(doc)
+	right := element.NewBox(doc)
 	right.SetStyle(style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
 		AlignItems(style.AlignCenter).
 		Gap(rightSlotGap))
 	if cols.ShortcutWidth > 0 {
-		slot := element.NewView(doc)
+		slot := element.NewBox(doc)
 		slot.SetStyle(style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
@@ -192,7 +192,7 @@ func rowRightSplit(doc dom.Document, p MenuItemProps, pal shell.Palette) dom.Ele
 		right.AppendChild(slot)
 	}
 	if cols.Submenus {
-		slot := element.NewView(doc)
+		slot := element.NewBox(doc)
 		slot.SetStyle(style.S().
 			Display(style.DisplayFlex).
 			AlignItems(style.AlignCenter).

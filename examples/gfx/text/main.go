@@ -6,9 +6,9 @@ import (
 
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -77,9 +77,9 @@ var typographyStyle = TypographyStyle{
 var App = kitex.FC("TypographyShowcase", func(kitex.NoProps) kitex.Node {
 	s := typographyStyle
 
-	return gfx.View(gfx.ViewProps{ID: "typography-page", Style: s.Page},
+	return ui.Box(ui.BoxProps{ID: "typography-page", Style: s.Page},
 		Banner(),
-		gfx.View(gfx.ViewProps{ID: "content-scroll", Style: s.Scroll},
+		ui.Box(ui.BoxProps{ID: "content-scroll", Style: s.Scroll},
 			SandboxSection(),
 			ScriptsSection(),
 			EmojiSection(),
@@ -131,17 +131,17 @@ var bannerStyle = BannerStyle{
 var Banner = kitex.FC("Banner", func(kitex.NoProps) kitex.Node {
 	s := bannerStyle
 
-	return gfx.View.Style(s.Header,
-		gfx.View.Style(s.Heading,
-			gfx.Text.Style(s.Title,
+	return ui.Box.Style(s.Header,
+		ui.Box.Style(s.Heading,
+			ui.Text.Style(s.Title,
 				kitex.Text("Typography & i18n Showcase"),
 			),
-			gfx.Text.Style(s.Sub,
+			ui.Text.Style(s.Sub,
 				kitex.Text("Per-rune font fallback · BiDi shaping · RGBA8 color emoji · "+
 					"Variable weights · IME sandbox"),
 			),
 		),
-		gfx.Text.Style(s.Badge,
+		ui.Text.Style(s.Badge,
 			kitex.Text("KITE GFX"),
 		),
 	)
@@ -166,8 +166,8 @@ var ScriptsSection = kitex.FC("ScriptsSection", func(kitex.NoProps) kitex.Node {
 		Title: "Multi-Script & BiDi Fallback",
 		Tag:   "Lazy OS Fallback Chain",
 	},
-		gfx.View.Style(s.Stage,
-			gfx.Text(gfx.TextProps{ID: "mixed-paragraph", Style: s.Paragraph},
+		ui.Box.Style(s.Stage,
+			ui.Text(ui.TextProps{ID: "mixed-paragraph", Style: s.Paragraph},
 				kitex.Text(mixedParagraph),
 			),
 			kitex.Map(scriptSamples, func(sample scriptSample, _ int) kitex.Node {
@@ -193,7 +193,7 @@ var EmojiSection = kitex.FC("EmojiSection", func(kitex.NoProps) kitex.Node {
 		Title: "Color Emoji & Inline Mixing",
 		Tag:   "FormatRGBA8 Atlas",
 	},
-		gfx.View.Style(s.Stage,
+		ui.Box.Style(s.Stage,
 			kitex.Map(emojiSizes, func(size float32, _ int) kitex.Node {
 				return EmojiRow.Props(EmojiRowProps{
 					Key:  fmt.Sprintf("emoji-%g", size),
@@ -251,26 +251,26 @@ var WeightsSection = kitex.FC("WeightsSection", func(kitex.NoProps) kitex.Node {
 		Title: "Weight, Style & Monospace Ramp",
 		Tag:   "300..900 · Italic · Code",
 	},
-		gfx.View.Style(s.Stage,
+		ui.Box.Style(s.Stage,
 			kitex.Map(weightSamples, func(sample weightSample, _ int) kitex.Node {
 				return WeightRow.Props(WeightRowProps{Key: sample.Label, Sample: sample})
 			}),
 		),
-		gfx.View.Style(s.Stage,
-			gfx.View.Style(s.WrapRow,
-				gfx.Text.Style(s.Italic,
+		ui.Box.Style(s.Stage,
+			ui.Box.Style(s.WrapRow,
+				ui.Text.Style(s.Italic,
 					kitex.Text("Italic typography — graceful slant across runs."),
 				),
-				gfx.Text.Style(s.BoldItalic,
+				ui.Text.Style(s.BoldItalic,
 					kitex.Text("Bold Italic emphasis."),
 				),
 			),
-			gfx.View.Style(s.WrapRow,
-				gfx.Text.Style(s.InlineLabel,
+			ui.Box.Style(s.WrapRow,
+				ui.Text.Style(s.InlineLabel,
 					kitex.Text("Inline code:"),
 				),
 				kitex.Map(codeSnippets, func(code string, _ int) kitex.Node {
-					return gfx.Text(gfx.TextProps{Key: code, Style: s.CodePill},
+					return ui.Text(ui.TextProps{Key: code, Style: s.CodePill},
 						kitex.Text(code),
 					)
 				}),
@@ -316,12 +316,12 @@ var SandboxSection = kitex.FC("SandboxSection", func(kitex.NoProps) kitex.Node {
 		Title: "Interactive IME & BiDi Sandbox",
 		Tag:   "TextInput · TextArea",
 	},
-		gfx.Text.Style(s.Hint,
+		ui.Text.Style(s.Hint,
 			kitex.Text("Focused on launch — type CJK, accented characters, RTL scripts, "+
 				"or color emoji to test IME candidates, caret movement, selection, "+
 				"and wrapping."),
 		),
-		gfx.View.Style(s.Stage,
+		ui.Box.Style(s.Stage,
 			InputEditor.Props(InputEditorProps{
 				Value:    inputVal(),
 				Ref:      inputRef,
@@ -372,11 +372,11 @@ var InputEditor = kitex.FC("InputEditor", func(p InputEditorProps) kitex.Node {
 	s := inputEditorStyle
 
 	return kitex.Fragment(
-		gfx.View.Style(s.Header,
-			gfx.Label(gfx.LabelProps{For: "ime-input", Style: s.Label},
+		ui.Box.Style(s.Header,
+			ui.Label(ui.LabelProps{For: "ime-input", Style: s.Label},
 				kitex.Text("Single-line IME input"),
 			),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "sandbox-reset",
 				Style:   s.Reset,
 				OnPress: p.OnReset,
@@ -384,7 +384,7 @@ var InputEditor = kitex.FC("InputEditor", func(p InputEditorProps) kitex.Node {
 				kitex.Text("Reset sample"),
 			),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "ime-input",
 			Ref:             p.Ref,
 			Value:           p.Value,
@@ -393,7 +393,7 @@ var InputEditor = kitex.FC("InputEditor", func(p InputEditorProps) kitex.Node {
 			Style:           s.Input,
 			OnChange:        p.OnChange,
 		}),
-		gfx.Text(gfx.TextProps{ID: "ime-input-stats", Style: s.Stats},
+		ui.Text(ui.TextProps{ID: "ime-input-stats", Style: s.Stats},
 			kitex.Textf(
 				"Input: %d runes · %d UTF-8 bytes",
 				utf8.RuneCountInString(p.Value), len(p.Value),
@@ -429,10 +429,10 @@ var AreaEditor = kitex.FC("AreaEditor", func(p AreaEditorProps) kitex.Node {
 	s := areaEditorStyle
 
 	return kitex.Fragment(
-		gfx.Label(gfx.LabelProps{For: "ime-textarea", Style: s.Label},
+		ui.Label(ui.LabelProps{For: "ime-textarea", Style: s.Label},
 			kitex.Text("Multi-line wrapping & BiDi editor"),
 		),
-		gfx.TextArea(gfx.TextAreaProps{
+		ui.TextArea(ui.TextAreaProps{
 			ID:              "ime-textarea",
 			Value:           p.Value,
 			Placeholder:     "Multi-line mixed script text...",
@@ -440,7 +440,7 @@ var AreaEditor = kitex.FC("AreaEditor", func(p AreaEditorProps) kitex.Node {
 			Style:           s.Area,
 			OnChange:        p.OnChange,
 		}),
-		gfx.Text(gfx.TextProps{ID: "ime-area-stats", Style: s.Stats},
+		ui.Text(ui.TextProps{ID: "ime-area-stats", Style: s.Stats},
 			kitex.Textf(
 				"Editor: %d runes · %d UTF-8 bytes",
 				utf8.RuneCountInString(p.Value), len(p.Value),
@@ -473,12 +473,12 @@ var SectionCard = kitex.FCC("SectionCard",
 	func(p SectionCardProps, body ...kitex.Node) kitex.Node {
 		s := sectionCardStyle
 
-		return gfx.View(gfx.ViewProps{ID: p.ID, Style: s.Card},
-			gfx.View.Style(s.Header,
-				gfx.Text.Style(s.Title,
+		return ui.Box(ui.BoxProps{ID: p.ID, Style: s.Card},
+			ui.Box.Style(s.Header,
+				ui.Text.Style(s.Title,
 					kitex.Text(p.Title),
 				),
-				gfx.Text.Style(s.Tag,
+				ui.Text.Style(s.Tag,
 					kitex.Text(p.Tag),
 				),
 			),
@@ -507,11 +507,11 @@ type ScriptRowProps struct {
 var ScriptRow = kitex.FC("ScriptRow", func(p ScriptRowProps) kitex.Node {
 	s := scriptRowStyle
 
-	return gfx.View.Style(s.Row,
-		gfx.Text.Style(s.Tag,
+	return ui.Box.Style(s.Row,
+		ui.Text.Style(s.Tag,
 			kitex.Text(p.Sample.Code),
 		),
-		gfx.Text.Style(s.Text,
+		ui.Text.Style(s.Text,
 			kitex.Text(p.Sample.Text),
 		),
 	)
@@ -538,11 +538,11 @@ var EmojiRow = kitex.FC("EmojiRow", func(p EmojiRowProps) kitex.Node {
 	s := emojiRowStyle
 	sample := inkText.FontSize(p.Size).LineHeight(p.Size * 1.45)
 
-	return gfx.View.Style(s.Row,
-		gfx.Text.Style(s.Tag,
+	return ui.Box.Style(s.Row,
+		ui.Text.Style(s.Tag,
 			kitex.Textf("%.0fpx", p.Size),
 		),
-		gfx.Text.Style(sample,
+		ui.Text.Style(sample,
 			kitex.Text("Launch 🚀 🎨 ✨ 🔥 ✅ 🌍 🎉 🧭 inline!"),
 		),
 	)
@@ -575,11 +575,11 @@ var WeightRow = kitex.FC("WeightRow", func(p WeightRowProps) kitex.Node {
 	s := weightRowStyle
 	sample := s.Text.FontWeight(p.Sample.Weight)
 
-	return gfx.View.Style(s.Row,
-		gfx.Text.Style(s.Label,
+	return ui.Box.Style(s.Row,
+		ui.Text.Style(s.Label,
 			kitex.Text(p.Sample.Label),
 		),
-		gfx.Text.Style(sample,
+		ui.Text.Style(sample,
 			kitex.Text("Sphinx of black quartz, judge my vow — 0123456789"),
 		),
 	)

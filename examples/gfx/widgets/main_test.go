@@ -109,7 +109,7 @@ func TestGalleryShowsEveryGFXTag(t *testing.T) {
 
 	seen := tags(env)
 	for _, tag := range []string{
-		"view", "text", "span", "br", "label", "button", "text-input", "textarea",
+		"box", "text", "span", "br", "label", "button", "text-input", "textarea",
 		"checkbox", "radiogroup", "radio", "select", "option", "progress", "ul", "ol", "li",
 		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "image", "overlay", "dialog",
 	} {
@@ -121,7 +121,7 @@ func TestGalleryShowsEveryGFXTag(t *testing.T) {
 
 func TestCardsFillTwoColumns(t *testing.T) {
 	env := mount(t)
-	first, second := bounds(t, env, "card-view"), bounds(t, env, "card-text")
+	first, second := bounds(t, env, "card-box"), bounds(t, env, "card-text")
 	if first.Origin.Y != second.Origin.Y || second.Origin.X <= first.Origin.X+first.Size.Width-1 {
 		t.Errorf("the first two cards should sit side by side: %+v %+v", first, second)
 	}
@@ -182,7 +182,7 @@ func TestCategoriesAndSearchFilterTheCards(t *testing.T) {
 
 	click(t, env, "nav-forms")
 	text(t, env, "count", "6 of 16 components")
-	if env.GetNodeByID("card-button") == nil || env.GetNodeByID("card-view") != nil {
+	if env.GetNodeByID("card-button") == nil || env.GetNodeByID("card-box") != nil {
 		t.Fatal("the Forms category should keep only form cards")
 	}
 

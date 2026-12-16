@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // HomeRoute is the landing route.
@@ -44,7 +45,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		Subtitle: "Push and pop routes on a flight navigation stack",
 		Badge:    "KITE / FLIGHT",
 	},
-		term.Box.Style(s.Panel,
+		ui.Box.Style(s.Panel,
 			flight.Stack(flight.StackProps{
 				InitialRoute: HomeRoute{},
 				RenderRoute: func(r flight.Route) kx.Node {
@@ -90,18 +91,18 @@ var HomeView = kx.FC("HomeView", func(_ kx.NoProps) kx.Node {
 	s := homeViewStyle
 	nav := flight.UseNavigation()
 
-	term.UseKeyboard(func(e event.KeyEvent) {
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		if e.MatchString("enter") {
 			nav.Push(DetailsRoute{ID: "42"})
 		}
 	}, nav)
 
 	return demoutil.SectionCard("flight-home", "Home Screen", "Route: /home",
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("Press 'Enter' or click below to push Details for Item #42."),
 		),
-		term.Box.Style(s.Actions,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Actions,
+			ui.Button(ui.ButtonProps{
 				OnPress: func() {
 					nav.Push(DetailsRoute{ID: "42"})
 				},
@@ -136,7 +137,7 @@ var DetailsView = kx.FC("DetailsView", func(p DetailsViewProps) kx.Node {
 	s := detailsViewStyle
 	nav := flight.UseNavigation()
 
-	term.UseKeyboard(func(e event.KeyEvent) {
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		if (e.MatchString("escape") || e.MatchString("esc")) && nav.CanPop() {
 			nav.Pop()
 		}
@@ -146,12 +147,12 @@ var DetailsView = kx.FC("DetailsView", func(p DetailsViewProps) kx.Node {
 		"flight-details",
 		fmt.Sprintf("Details Screen (Item ID: %s)", p.ID),
 		"Route: /details/:id",
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("You are viewing details of item #42. Press 'Esc' or click below to go back."),
 		),
 		kx.If(nav.CanPop(), func() kx.Node {
-			return term.Box.Style(s.Actions,
-				term.Button(term.ButtonProps{
+			return ui.Box.Style(s.Actions,
+				ui.Button(ui.ButtonProps{
 					OnPress: func() {
 						nav.Pop()
 					},
@@ -177,7 +178,7 @@ func main() {
 
 	kx.EnableDevMode = true
 
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Tab", "focus"),

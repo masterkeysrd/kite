@@ -10,9 +10,9 @@
 // value, and the accessible label names the field even after the user types.
 //
 //	func run(ctx context.Context) error {
-//		form := gfx.View(gfx.ViewProps{},
-//			gfx.Text(gfx.TextProps{}, kitex.Text("Notebook title")),
-//			gfx.TextInput(gfx.TextInputProps{
+//		form := ui.Box(ui.BoxProps{},
+//			ui.Text(ui.TextProps{}, kitex.Text("Notebook title")),
+//			ui.TextInput(ui.TextInputProps{
 //				AccessibleLabel: "Notebook title",
 //				Placeholder:     "Field notes",
 //			}),
@@ -27,7 +27,7 @@
 //		}
 //		cfg := gfx.WindowConfig{Title: "New notebook", Width: 400, Height: 160}
 //		w := app.CreateWindow(cfg)
-//		gfx.CreateRoot(w.Body()).Render(form)
+//		ui.CreateRoot(w.Body()).Render(form)
 //		app.OnStart(func(ctx context.Context) error {
 //			_, err := w.Open().Await(ctx)
 //			return err
@@ -58,15 +58,14 @@
 // values that were requested. Setters return nothing, may be called from any
 // goroutine and are applied on the platform thread; [WindowHandle.OnStateChange]
 // reports every change, also as [EventWindowStateChange] on the document.
-// [WindowOf] finds the handle from any node, and [UseWindowState] reads the
-// state from a component.
+// [ViewOf] finds the window or panel that owns a node, like the browser's
+// document.defaultView. Use [WindowOf] or [PanelOf] for role-specific features.
 //
 // # Window chrome
 //
-// Menus and, later, titlebars belong to the window rather than to its
-// content. Their imperative widgets and renderer interfaces live in
-// [github.com/masterkeysrd/kite/gfx/chrome]; this package adds the Kitex
-// wrappers, such as [ContextMenu], [UseContextMenu] and [KitexMenu]. Config
+// Menu and titlebar widgets and renderer interfaces live in
+// [github.com/masterkeysrd/kite/gfx/chrome]. Kitex roots, tags, hooks and
+// chrome adapters live in [github.com/masterkeysrd/kite/gfx/ui]. Config
 // says who handles a slot ([Presentation]: the OS or Kite) and a renderer
 // says what a Kite-handled slot looks like.
 //

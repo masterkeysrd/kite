@@ -56,9 +56,6 @@ func boxUpdate(el dom.Node, old, new *BoxProps) {
 // Box creates a VDOM representation of a BoxElement container.
 var Box = newTag("box", func(doc dom.Document, _ *BoxProps) dom.Node { return boxInstantiate(doc) }, boxUpdate)
 
-// Div creates a VDOM representation of a BoxElement container (web div alias).
-var Div = newTag("div", func(doc dom.Document, _ *BoxProps) dom.Node { return boxInstantiate(doc) }, boxUpdate)
-
 func spanInstantiate(doc dom.Document) dom.Node {
 	return element.NewSpan(doc)
 }

@@ -68,7 +68,7 @@ func TestBenchmarkSceneFrames(t *testing.T) {
 			checkQuiescent(1)
 			if tc.opts.Scenario == "scroll" {
 				scene := env.Window.Document().Body().FirstChild()
-				list, ok := scene.(*element.ViewElement)
+				list, ok := scene.(*element.BoxElement)
 				if !ok {
 					t.Fatalf("benchmark scroll view is %T", scene)
 				}

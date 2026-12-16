@@ -10,9 +10,9 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/x/stage"
 )
 
@@ -176,7 +176,7 @@ var StageApp = kitex.FC("StageApp", func(p StageAppProps) kitex.Node {
 	})
 
 	return workbench.Provider(view,
-		term.Box(term.BoxProps{Ref: root, Style: s.Root.Foreground(view.colors.text)},
+		ui.Box(ui.BoxProps{Ref: root, Style: s.Root.Foreground(view.colors.text)},
 			sidebar.Props(sidebarProps{
 				Input: input, Query: filter(), OnFilter: setFilter,
 				Items: tree.items, Active: current, OnChoose: choose,
@@ -184,7 +184,7 @@ var StageApp = kitex.FC("StageApp", func(p StageAppProps) kitex.Node {
 			kitex.IfElseFn(area.Scene != nil, func() kitex.Node {
 				return PlayableArea.Props(area)
 			}, func() kitex.Node {
-				return term.Box.Style(defaultPlayableAreaStyle.Root.Background(view.colors.canvas),
+				return ui.Box.Style(defaultPlayableAreaStyle.Root.Background(view.colors.canvas),
 					kitex.Text("Select a scene to start"),
 				)
 			}),
@@ -227,18 +227,18 @@ var sidebar = kitex.FC("Sidebar", func(p sidebarProps) kitex.Node {
 	filter := s.Filter.Background(c.field).Foreground(c.text)
 
 	return kitex.Fragment(
-		term.Box.Style(s.Root.Background(c.sidebar),
-			term.Box.Style(s.Heading.Foreground(c.muted),
+		ui.Box.Style(s.Root.Background(c.sidebar),
+			ui.Box.Style(s.Heading.Foreground(c.muted),
 				kitex.Text("SCENES"),
 			),
-			term.Input(term.InputProps{
+			ui.Input(ui.InputProps{
 				Ref:           p.Input,
 				Value:         p.Query,
 				Placeholder:   "Filter (press /)...",
 				Style:         filter,
 				OnValueChange: p.OnFilter,
 			}),
-			term.Box.Style(s.List,
+			ui.Box.Style(s.List,
 				kitex.Map(p.Items, func(item treeItem, _ int) kitex.Node {
 					return treeRow.Props(treeRowProps{
 						Item:     item,
@@ -248,7 +248,7 @@ var sidebar = kitex.FC("Sidebar", func(p sidebarProps) kitex.Node {
 				}),
 			),
 		),
-		term.Box.Style(divider),
+		ui.Box.Style(divider),
 	)
 })
 
@@ -289,10 +289,10 @@ var treeRow = kitex.FC("TreeRow", func(p treeRowProps) kitex.Node {
 		p.OnChoose(item)
 	}
 
-	return term.Box(term.BoxProps{Style: box, OnClick: choose},
+	return ui.Box(ui.BoxProps{Style: box, OnClick: choose},
 		kitex.IfElseFn(item.path != "", func() kitex.Node {
 			return kitex.Fragment(
-				term.Span.Style(style.S().Foreground(c.soft),
+				ui.Span.Style(style.S().Foreground(c.soft),
 					kitex.Text(marker),
 				),
 				kitex.Text(item.label),

@@ -1,25 +1,46 @@
-package term
+package ui
 
-//go:generate go run ../internal/tools/genprops -vdom ../internal/term/vdom
+//go:generate -command props go run ../../internal/tools/genprops -hint "go generate ./term/ui"
+//go:generate props -vdom ../../internal/term/vdom
 
 import (
 	"github.com/masterkeysrd/kite/internal/term/vdom"
 )
 
-// --- VDOM Factories -----------------------------------------------------------
-
+// BoxProps configures [Box].
 type BoxProps = ElementProps
+
+// SpanProps configures [Span].
 type SpanProps = ElementProps
+
+// BrProps configures [Br].
 type BrProps = ElementProps
+
+// ULProps configures [UL].
 type ULProps = ElementProps
+
+// OLProps configures [OL].
 type OLProps = ElementProps
+
+// LIProps configures [LI].
 type LIProps = ElementProps
+
+// TableProps configures [Table].
 type TableProps = ElementProps
+
+// THeadProps configures [THead].
 type THeadProps = ElementProps
+
+// TBodyProps configures [TBody].
 type TBodyProps = ElementProps
+
+// TFootProps configures [TFoot].
 type TFootProps = ElementProps
+
+// TRProps configures [TR].
 type TRProps = ElementProps
 
+// THProps configures [TH].
 type THProps = TDProps
 
 // Box creates a generic container for block, flex, or grid layout.
@@ -27,9 +48,6 @@ var Box = newContainerTag[BoxProps](vdom.Box)
 
 // Canvas displays a retained bitmap.
 var Canvas = newLeafTag[CanvasProps](vdom.Canvas)
-
-// Div is an HTML-style alias for [Box].
-var Div = newContainerTag[BoxProps](vdom.Div)
 
 // Span creates an inline container for styled text runs.
 var Span = newContainerTag[SpanProps](vdom.Span)

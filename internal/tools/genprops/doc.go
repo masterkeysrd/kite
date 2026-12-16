@@ -9,9 +9,9 @@
 // An optional comment directive above a spec struct renames the matching internal
 // vdom struct when the two packages differ (e.g. `//genprops:vdom OptionProps`).
 //
-// Usage (via go:generate inside a port package):
+// Each port runs the generator from its ui package:
 //
-//	//go:generate go run ../internal/tools/genprops -vdom ../internal/gfx/vdom
+//	go generate ./term/ui ./gfx/ui
 //
 // Use -check in CI to verify generated files are up to date without writing.
 package main

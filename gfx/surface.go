@@ -617,6 +617,63 @@ func (s *surface) resolveLive(field string, spec resolve.SurfaceSpec) (resolve.S
 	return s.app.res.ResolveLive(field, spec, s.eng.Caps())
 }
 
+// View is the window or panel that owns a node, like the browser's
+// document.defaultView. Use [ViewOf] for code that runs in both windows and
+// panels, [WindowOf] for window-only features and [PanelOf] for panel-only
+// features. Use the view during setup or on the owning document loop.
+type View interface {
+	// App binds app actions to this document loop.
+	App() AppBridge
+	// State returns the latest snapshot from any goroutine.
+	State() WindowState
+	// OnStateChange subscribes on the document loop and returns a cancellation.
+	OnStateChange(func(WindowState, Changed)) func()
+	// Theme returns the resolved theme on the document loop.
+	Theme() Theme
+	// ColorScheme returns the effective scheme on the document loop.
+	ColorScheme() ColorScheme
+	// Clipboard returns the document's clipboard or nil on the document loop.
+	Clipboard() Clipboard
+	// Traits returns the backend conventions on the document loop.
+	Traits() backend.Traits
+	// Tray returns the bound tray or nil on the document loop.
+	Tray() Tray
+	// SetAppMenu replaces the menu synchronously on the document loop.
+	SetAppMenu(Menu)
+	// ShowContextMenu opens a menu at logical coordinates on the document loop.
+	ShowContextMenu(Menu, Point, ContextMenuOptions)
+}
+
+var _ View = (*surface)(nil)
+
+// ViewOf returns the window or panel that owns n, or nil outside GFX.
+// Call during setup or on the document loop. Use [WindowOf] or [PanelOf]
+// when the feature requires a specific kind of handle.
+func ViewOf(n dom.Node) View {
+	if s := surfaceOf(n); s != nil {
+		return s
+	}
+	return nil
+}
+
+// ColorScheme returns the surface's effective color scheme.
+func (s *surface) ColorScheme() ColorScheme { return s.eng.ColorScheme() }
+
+// Clipboard returns the configured clipboard or nil.
+func (s *surface) Clipboard() Clipboard { return s.eng.Clipboard() }
+
+// Traits returns the backend's conventions.
+func (s *surface) Traits() backend.Traits { return s.eng.Traits() }
+
+// Tray returns the tray attached to the surface or nil.
+func (s *surface) Tray() Tray { return s.eng.Tray() }
+
+// SetAppMenu replaces the menu on the document loop.
+func (s *surface) SetAppMenu(m Menu) { s.eng.SetAppMenu(m) }
+
+// EventTrayChange signals a change to the document's tray binding.
+const EventTrayChange = host.EventTrayChange
+
 func surfaceOf(n dom.Node) *surface {
 	if n == nil {
 		return nil

@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 type AppState struct {
@@ -96,36 +97,36 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		Subtitle: "Selector-sliced store updates re-render only subscribed components",
 		Badge:    "KITE / KITES",
 	},
-		term.Box.Style(s.Panel,
-			term.Box.Style(s.Hint,
+		ui.Box.Style(s.Panel,
+			ui.Box.Style(s.Hint,
 				kx.Text("Incrementing A does not re-render B, and vice versa. "+
 					"CountA auto-increments every 2s.")),
 			storeContext.Provider(store,
-				term.Box.Style(s.Cards,
+				ui.Box.Style(s.Cards,
 					CompA(),
 					CompB(),
 				),
 			),
-			term.Box.Style(s.Toolbar,
-				term.Button(term.ButtonProps{
+			ui.Box.Style(s.Toolbar,
+				ui.Button(ui.ButtonProps{
 					OnPress: store.Action((*AppState).IncrementA),
 					Style:   demoutil.BtnPrimaryStyle,
 				},
 					kx.Text(" Increment A "),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					OnPress: store.Action((*AppState).IncrementB),
 					Style:   demoutil.BtnActiveStyle,
 				},
 					kx.Text(" Increment B "),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					OnPress: store.Action(kites.Bind((*AppState).AddB, 10)),
 					Style:   demoutil.BtnStyle,
 				},
 					kx.Text(" +10 B "),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					OnPress: addBLater,
 					Style:   demoutil.BtnStyle,
 				},
@@ -157,14 +158,14 @@ var CompA = kx.FC("CompA", func(_ kx.NoProps) kx.Node {
 
 	countA := kites.Use(kx.UseContext(storeContext), AppState.SelectCountA)
 
-	return term.Box.Style(s.Card,
-		term.Span.Style(s.Title,
+	return ui.Box.Style(s.Card,
+		ui.Span.Style(s.Title,
 			kx.Text("Component A (Slices CountA)"),
 		),
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Count A: %d", countA),
 		),
-		term.Span.Style(s.Renders,
+		ui.Span.Style(s.Renders,
 			kx.Textf("Renders: %d", renders.Current),
 		),
 	)
@@ -191,14 +192,14 @@ var CompB = kx.FC("CompB", func(_ kx.NoProps) kx.Node {
 
 	countB := kites.Use(kx.UseContext(storeContext), AppState.SelectCountB)
 
-	return term.Box.Style(s.Card,
-		term.Span.Style(s.Title,
+	return ui.Box.Style(s.Card,
+		ui.Span.Style(s.Title,
 			kx.Text("Component B (Slices CountB)"),
 		),
-		term.Box(term.BoxProps{},
+		ui.Box(ui.BoxProps{},
 			kx.Textf("Count B: %d", countB),
 		),
-		term.Span.Style(s.Renders,
+		ui.Span.Style(s.Renders,
 			kx.Textf("Renders: %d", renders.Current),
 		),
 	)
@@ -226,7 +227,7 @@ func main() {
 	}
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(observe.Provider(track, App()),
 		demoutil.H("Ctrl+Shift+C", "pick"),

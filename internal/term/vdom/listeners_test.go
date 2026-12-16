@@ -1,9 +1,10 @@
 package vdom_test
 
 import (
-	"github.com/masterkeysrd/kite/internal/vdom"
-	"github.com/masterkeysrd/kite/term"
 	"testing"
+
+	"github.com/masterkeysrd/kite/internal/vdom"
+	"github.com/masterkeysrd/kite/term/ui"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -17,13 +18,13 @@ func TestReconciler_ClearAllSubscriptionsRecursive(t *testing.T) {
 	innerRef := kitex.CreateRef[dom.Node]()
 	childRef := kitex.CreateRef[dom.Node]()
 
-	root := term.Box(term.BoxProps{},
-		term.Box(term.BoxProps{ID: "inner-box", OnClick: func(e *event.MouseEvent) {}, Ref: innerRef},
-			term.Span(term.SpanProps{ID: "child-span", OnClick: func(e *event.MouseEvent) {}, Ref: childRef}),
+	root := ui.Box(ui.BoxProps{},
+		ui.Box(ui.BoxProps{ID: "inner-box", OnClick: func(e *event.MouseEvent) {}, Ref: innerRef},
+			ui.Span(ui.SpanProps{ID: "child-span", OnClick: func(e *event.MouseEvent) {}, Ref: childRef}),
 		),
 	)
 
-	mounted := term.CreateRootIn(container)
+	mounted := ui.CreateRootIn(container)
 	defer mounted.Unmount()
 	mounted.Render(root)
 

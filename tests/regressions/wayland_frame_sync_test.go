@@ -44,7 +44,7 @@ func TestGFXEnginePresentCountDistinguishesNonPresentingFrames(t *testing.T) {
 	eng.Bind(drv)
 	defer eng.Close()
 
-	box := element.View("idle").Style(style.S().Width(style.Px(100)).Height(style.Px(40)))
+	box := element.Box("idle").Style(style.S().Width(style.Px(100)).Height(style.Px(40)))
 	eng.Mount(box)
 
 	var sync recordingFrameSync

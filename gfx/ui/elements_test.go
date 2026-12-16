@@ -1,4 +1,4 @@
-package gfx
+package ui_test
 
 import (
 	"context"
@@ -7,8 +7,11 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -16,13 +19,10 @@ import (
 func TestCreateRootSetup(t *testing.T) {
 	for _, name := range []string{"visible", "hidden"} {
 		t.Run(name, func(t *testing.T) {
-			app, err := New(newRunFakeApp(), AppConfig{})
-			if err != nil {
-				t.Fatal(err)
-			}
+			app := gfxtest.NewApp(t, gfx.AppConfig{}, gfxtest.NewFakePlatform())
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			win := app.CreateWindow(WindowConfig{Hidden: name == "hidden"})
+			win := app.CreateWindow(gfx.WindowConfig{Hidden: name == "hidden"})
 			defer win.Destroy()
 			var order []string
 			content := kitex.FC("Content", func(kitex.NoProps) kitex.Node {
@@ -33,7 +33,7 @@ func TestCreateRootSetup(t *testing.T) {
 					}
 					order = append(order, "layout")
 				})
-				return View(ViewProps{})
+				return ui.Box(ui.BoxProps{})
 			})
 			win.Document().AddEventListener(event.EventLoad, func(event.Event) {
 				order = append(order, "load")
@@ -42,7 +42,7 @@ func TestCreateRootSetup(t *testing.T) {
 				order = append(order, "readytoshow")
 				cancel()
 			})
-			CreateRoot(win.Body()).Render(content())
+			ui.CreateRoot(win.Body()).Render(content())
 			if len(order) != 0 || win.Body().FirstChild() != nil {
 				t.Fatal("work ran during setup")
 			}
@@ -80,15 +80,15 @@ func TestCreateRootLifetime(t *testing.T) {
 					mounted++
 					return func() { cleaned++ }
 				})
-				return View(ViewProps{})
+				return ui.Box(ui.BoxProps{})
 			})
-			root := CreateRoot(body)
+			root := ui.CreateRoot(body)
 			root.Render(Content())
 			if body.FirstChild() != nil || mounted != 0 {
 				t.Fatal("render or layout effect ran before Open")
 			}
 			var child = body.FirstChild()
-			fonts := NewFontRegistry()
+			fonts := gfx.NewFontRegistry()
 			for range tc.opens {
 				done := make(chan struct{})
 				host.Loop(eng).RunLifecycle(func() { host.Activate(eng, fonts) })
@@ -123,13 +123,13 @@ func TestCreateRootContainer(t *testing.T) {
 			doc := eng.Document()
 			body := doc.Body()
 			container := body
-			sibling := element.View().WithID("imperative")
+			sibling := element.Box().WithID("imperative")
 			if name == "imperative subtree" {
-				container = element.View()
-				body.AppendChild(element.View(sibling, container))
+				container = element.Box()
+				body.AppendChild(element.Box(sibling, container))
 			}
-			root := CreateRoot(container)
-			root.Render(View(ViewProps{ID: "managed"}))
+			root := ui.CreateRoot(container)
+			root.Render(ui.Box(ui.BoxProps{ID: "managed"}))
 			eng.Flush()
 			child := doc.GetElementByID("managed")
 			if child == nil || child != container.FirstChild() || root.Container() != container {
@@ -149,20 +149,20 @@ func TestCreateRootContainer(t *testing.T) {
 func TestContainerTagStyle_NilGuardAndProps(t *testing.T) {
 	s := style.S().Padding(8, 12).Color(style.White)
 
-	var nilContainer ContainerTag[ViewProps]
+	var nilContainer ui.ContainerTag[ui.BoxProps]
 	if n := nilContainer.Style(s, kitex.Text("x")); n == nil || n.TagName() != "#empty" {
-		t.Fatalf("nil ContainerTag.Style() = %v, want Empty()", n)
+		t.Fatalf("nil ui.ContainerTag.Style() = %v, want Empty()", n)
 	}
 
-	node := View.Style(s, Text.Style(s, kitex.Text("hello")))
-	if node == nil || node.TagName() != "view" {
-		t.Fatalf("View.Style() tag = %v, want view", node)
+	node := ui.Box.Style(s, ui.Text.Style(s, kitex.Text("hello")))
+	if node == nil || node.TagName() != "box" {
+		t.Fatalf("ui.Box.Style() tag = %v, want box", node)
 	}
-	props, ok := node.Props().(ViewProps)
+	props, ok := node.Props().(ui.BoxProps)
 	if !ok {
-		t.Fatalf("View.Style() props type = %T, want ViewProps", node.Props())
+		t.Fatalf("ui.Box.Style() props type = %T, want ui.BoxProps", node.Props())
 	}
 	if !reflect.DeepEqual(props.Style, s) {
-		t.Fatalf("View.Style() did not attach Style")
+		t.Fatalf("ui.Box.Style() did not attach Style")
 	}
 }

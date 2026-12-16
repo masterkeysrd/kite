@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/examples/bench/frames"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -85,7 +86,7 @@ func run(args []string) error {
 		return errors.Join(err, rec.Close())
 	}
 	win := app.CreateWindow(cfg)
-	gfx.CreateRoot(win.Body()).Render(root)
+	ui.CreateRoot(win.Body()).Render(root)
 
 	app.OnStart(func(ctx context.Context) error {
 		_, err := win.Open().Await(ctx)

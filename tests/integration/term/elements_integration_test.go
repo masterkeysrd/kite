@@ -17,10 +17,10 @@ import (
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/kitex"
 
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func mountElement(t *testing.T, n kitex.Node, doc dom.Document) dom.Node {
@@ -29,7 +29,7 @@ func mountElement(t *testing.T, n kitex.Node, doc dom.Document) dom.Node {
 }
 func mountRoot(t *testing.T, n kitex.Node, doc dom.Document) (dom.Node, *kitex.Root) {
 	container := doc.CreateElement("box", nil)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	t.Cleanup(root.Unmount)
 	root.Render(n)
 	return container.FirstChild(), root
@@ -37,7 +37,7 @@ func mountRoot(t *testing.T, n kitex.Node, doc dom.Document) (dom.Node, *kitex.R
 
 func mountedChildren(t *testing.T, n kitex.Node, doc dom.Document) []dom.Node {
 	container := doc.CreateElement("box", nil)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	t.Cleanup(root.Unmount)
 	root.Render(n)
 	return slices.Collect(container.ChildNodes())
@@ -45,19 +45,19 @@ func mountedChildren(t *testing.T, n kitex.Node, doc dom.Document) []dom.Node {
 
 func TestElementFactories(t *testing.T) {
 	// Test Element node factory (Button)
-	btnProps := term.ButtonProps{
+	btnProps := ui.ButtonProps{
 		ID:       "btn1",
 		Class:    "primary",
 		Disabled: true,
 	}
 	childText := kitex.Text("click me")
-	btnNode := term.Button(btnProps, childText)
+	btnNode := ui.Button(btnProps, childText)
 
 	if btnNode.TagName() != "button" {
 		t.Errorf("expected tag name button, got %s", btnNode.TagName())
 	}
-	if btnNode.Props().(term.ButtonProps).ID != "btn1" {
-		t.Errorf("expected ID btn1, got %s", btnNode.Props().(term.ButtonProps).ID)
+	if btnNode.Props().(ui.ButtonProps).ID != "btn1" {
+		t.Errorf("expected ID btn1, got %s", btnNode.Props().(ui.ButtonProps).ID)
 	}
 	if len(btnNode.Children()) != 1 {
 		t.Errorf("expected 1 child for button, got %d", len(btnNode.Children()))
@@ -67,21 +67,21 @@ func TestElementFactories(t *testing.T) {
 	}
 
 	// Test Box node factory
-	boxProps := term.BoxProps{
+	boxProps := ui.BoxProps{
 		ID: "box1",
 	}
-	boxNode := term.Box(boxProps)
+	boxNode := ui.Box(boxProps)
 	if boxNode.TagName() != "box" {
 		t.Errorf("expected tag name box, got %s", boxNode.TagName())
 	}
 
 	// Test list node factories
-	ulNode := term.UL(term.ULProps{ID: "list1"}, term.LI(term.LIProps{}, kitex.Text("item")))
+	ulNode := ui.UL(ui.ULProps{ID: "list1"}, ui.LI(ui.LIProps{}, kitex.Text("item")))
 	if ulNode.TagName() != "ul" {
 		t.Errorf("expected tag name ul, got %s", ulNode.TagName())
 	}
-	if ulNode.Props().(term.ULProps).ID != "list1" {
-		t.Errorf("expected ID list1, got %s", ulNode.Props().(term.ULProps).ID)
+	if ulNode.Props().(ui.ULProps).ID != "list1" {
+		t.Errorf("expected ID list1, got %s", ulNode.Props().(ui.ULProps).ID)
 	}
 	if len(ulNode.Children()) != 1 {
 		t.Errorf("expected 1 child for ul, got %d", len(ulNode.Children()))
@@ -95,14 +95,14 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	doc := dom.NewDocument()
 
 	t.Run("Button instantiation and update", func(t *testing.T) {
-		btnProps := term.ButtonProps{
+		btnProps := ui.ButtonProps{
 			ID:       "btn1",
 			Class:    "btn-class",
 			Style:    style.S().Bold(true),
 			Disabled: true,
 			Active:   true,
 		}
-		btnNode := term.Button(btnProps)
+		btnNode := ui.Button(btnProps)
 		realNode, realNodeRoot := mountRoot(t, btnNode, doc)
 
 		btnEl, ok := realNode.(*element.ButtonElement)
@@ -124,14 +124,14 @@ func TestInstantiateAndUpdate(t *testing.T) {
 		}
 
 		// Perform update
-		newBtnProps := term.ButtonProps{
+		newBtnProps := ui.ButtonProps{
 			ID:       "btn2",
 			Class:    "btn-class-new",
 			Style:    style.S().Bold(false),
 			Disabled: false,
 			Active:   false,
 		}
-		newBtnNode := term.Button(newBtnProps)
+		newBtnNode := ui.Button(newBtnProps)
 		realNodeRoot.Render(newBtnNode)
 
 		if btnEl.ID() != "btn2" {
@@ -149,13 +149,13 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	})
 
 	t.Run("Checkbox instantiation and update", func(t *testing.T) {
-		cbProps := term.CheckboxProps{
+		cbProps := ui.CheckboxProps{
 			ID:             "cb1",
 			Checked:        false,
 			UncheckedGlyph: "[off]",
 			CheckedGlyph:   "[on]",
 		}
-		cbNode := term.Checkbox(cbProps)
+		cbNode := ui.Checkbox(cbProps)
 		realNode, realNodeRoot := mountRoot(t, cbNode, doc)
 
 		cbEl, ok := realNode.(*element.CheckboxElement)
@@ -168,13 +168,13 @@ func TestInstantiateAndUpdate(t *testing.T) {
 		}
 
 		// Update checked state and glyphs
-		newCbProps := term.CheckboxProps{
+		newCbProps := ui.CheckboxProps{
 			ID:             "cb1",
 			Checked:        true,
 			UncheckedGlyph: "[off]",
 			CheckedGlyph:   "[on]",
 		}
-		newCbNode := term.Checkbox(newCbProps)
+		newCbNode := ui.Checkbox(newCbProps)
 		realNodeRoot.Render(newCbNode)
 
 		if !cbEl.Checked() {
@@ -183,12 +183,12 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	})
 
 	t.Run("List instantiation and update", func(t *testing.T) {
-		ulProps := term.ULProps{
+		ulProps := ui.ULProps{
 			ID:    "list1",
 			Class: "items",
 			Style: style.S().ListStyleType(style.ListStyleSquare),
 		}
-		ulNode := term.UL(ulProps, term.LI(term.LIProps{}, kitex.Text("one")))
+		ulNode := ui.UL(ulProps, ui.LI(ui.LIProps{}, kitex.Text("one")))
 		realNode, realNodeRoot := mountRoot(t, ulNode, doc)
 
 		ulEl, ok := realNode.(*element.UnorderedListElement)
@@ -206,12 +206,12 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			t.Errorf("expected list style square, got %v", ulEl.RawStyle().ListStyleTypeOpt().Value())
 		}
 
-		newULProps := term.ULProps{
+		newULProps := ui.ULProps{
 			ID:    "list2",
 			Class: "items-updated",
 			Style: style.S().ListStyleType(style.ListStyleCircle),
 		}
-		newULNode := term.UL(newULProps, term.LI(term.LIProps{}, kitex.Text("one")))
+		newULNode := ui.UL(newULProps, ui.LI(ui.LIProps{}, kitex.Text("one")))
 		realNodeRoot.Render(newULNode)
 
 		if ulEl.ID() != "list2" {
@@ -226,11 +226,11 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	})
 
 	t.Run("Input and TextArea instantiation and update", func(t *testing.T) {
-		inpProps := term.InputProps{
+		inpProps := ui.InputProps{
 			ID:    "inp1",
 			Value: "initial input",
 		}
-		inpNode := term.Input(inpProps)
+		inpNode := ui.Input(inpProps)
 		realInpHost, realInpRoot := mountRoot(t, inpNode, doc)
 		realInp := realInpHost.(*element.InputElement)
 
@@ -238,11 +238,11 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			t.Errorf("expected value 'initial input', got %s", realInp.Value())
 		}
 
-		newInpProps := term.InputProps{
+		newInpProps := ui.InputProps{
 			ID:    "inp1",
 			Value: "updated input",
 		}
-		newInpNode := term.Input(newInpProps)
+		newInpNode := ui.Input(newInpProps)
 		realInpRoot.Render(newInpNode)
 
 		if realInp.Value() != "updated input" {
@@ -250,11 +250,11 @@ func TestInstantiateAndUpdate(t *testing.T) {
 		}
 
 		// TextArea
-		txaProps := term.TextAreaProps{
+		txaProps := ui.TextAreaProps{
 			ID:    "txa1",
 			Value: "initial text",
 		}
-		txaNode := term.TextArea(txaProps)
+		txaNode := ui.TextArea(txaProps)
 		realTxaHost, realTxaRoot := mountRoot(t, txaNode, doc)
 		realTxa := realTxaHost.(*element.TextAreaElement)
 
@@ -262,11 +262,11 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			t.Errorf("expected value 'initial text', got %s", realTxa.Value())
 		}
 
-		newTxaProps := term.TextAreaProps{
+		newTxaProps := ui.TextAreaProps{
 			ID:    "txa1",
 			Value: "updated text",
 		}
-		newTxaNode := term.TextArea(newTxaProps)
+		newTxaNode := ui.TextArea(newTxaProps)
 		realTxaRoot.Render(newTxaNode)
 
 		if realTxa.Value() != "updated text" {
@@ -275,11 +275,11 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	})
 
 	t.Run("Radio and RadioGroup instantiation and update", func(t *testing.T) {
-		rProps := term.RadioProps{
+		rProps := ui.RadioProps{
 			ID:    "r1",
 			Value: "val1",
 		}
-		rNode := term.Radio(rProps)
+		rNode := ui.Radio(rProps)
 		realRadioHost, realRadioRoot := mountRoot(t, rNode, doc)
 		realRadio := realRadioHost.(*element.RadioElement)
 
@@ -288,11 +288,11 @@ func TestInstantiateAndUpdate(t *testing.T) {
 		}
 
 		// Update value via reflection
-		newRProps := term.RadioProps{
+		newRProps := ui.RadioProps{
 			ID:    "r1",
 			Value: "val2",
 		}
-		newRNode := term.Radio(newRProps)
+		newRNode := ui.Radio(newRProps)
 		realRadioRoot.Render(newRNode)
 
 		if realRadio.Value() != "val2" {
@@ -301,22 +301,22 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	})
 
 	t.Run("Select and Option instantiation and update", func(t *testing.T) {
-		optProps := term.OptionProps{
+		optProps := ui.OptionProps{
 			ID:    "opt1",
 			Text:  "Option 1",
 			Value: "val1",
 		}
-		optNode := term.Option(optProps)
+		optNode := ui.Option(optProps)
 		realOptHost, realOptRoot := mountRoot(t, optNode, doc)
 		realOpt := realOptHost.(*element.OptionElement)
 
 		// Reflection updates text/value
-		newOptProps := term.OptionProps{
+		newOptProps := ui.OptionProps{
 			ID:    "opt1",
 			Text:  "Option 1 New",
 			Value: "val1_new",
 		}
-		newOptNode := term.Option(newOptProps)
+		newOptNode := ui.Option(newOptProps)
 		realOptRoot.Render(newOptNode)
 
 		// Check unexported fields using reflection in test
@@ -329,11 +329,11 @@ func TestInstantiateAndUpdate(t *testing.T) {
 		}
 
 		// SelectElement
-		selProps := term.SelectProps{
+		selProps := ui.SelectProps{
 			ID:    "sel1",
 			Value: "val1",
 		}
-		selNode := term.Select(selProps)
+		selNode := ui.Select(selProps)
 		realSelHost, realSelRoot := mountRoot(t, selNode, doc)
 		realSel := realSelHost.(*element.SelectElement)
 
@@ -342,11 +342,11 @@ func TestInstantiateAndUpdate(t *testing.T) {
 		}
 
 		// Update select value
-		newSelProps := term.SelectProps{
+		newSelProps := ui.SelectProps{
 			ID:    "sel1",
 			Value: "val2",
 		}
-		newSelNode := term.Select(newSelProps)
+		newSelNode := ui.Select(newSelProps)
 		realSelRoot.Render(newSelNode)
 
 		if realSel.Value() != "val2" {
@@ -357,15 +357,15 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	t.Run("Select VDOM children option synchronization", func(t *testing.T) {
 		container := element.NewBox(doc)
 
-		selNode := term.Select(term.SelectProps{
+		selNode := ui.Select(ui.SelectProps{
 			Name:  "role",
 			Value: "admin",
 		},
-			term.Option(term.OptionProps{Text: "Administrator", Value: "admin"}),
-			term.Option(term.OptionProps{Text: "User", Value: "user"}),
+			ui.Option(ui.OptionProps{Text: "Administrator", Value: "admin"}),
+			ui.Option(ui.OptionProps{Text: "User", Value: "user"}),
 		)
 
-		mounted := term.CreateRootIn(container)
+		mounted := ui.CreateRootIn(container)
 		defer mounted.Unmount()
 		mounted.Render(selNode)
 
@@ -381,12 +381,12 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	})
 
 	t.Run("Table, TD, TR, THead, TBody, TFoot instantiation and update", func(t *testing.T) {
-		tdProps := term.TDProps{
+		tdProps := ui.TDProps{
 			ID:      "td1",
 			ColSpan: 2,
 			RowSpan: 3,
 		}
-		tdNode := term.TD(tdProps)
+		tdNode := ui.TD(tdProps)
 		realTdHost, realTdRoot := mountRoot(t, tdNode, doc)
 		realTd := realTdHost.(*element.TableCellElement)
 
@@ -397,12 +397,12 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			t.Errorf("expected rowSpan 3, got %d", realTd.RowSpan())
 		}
 
-		newTdProps := term.TDProps{
+		newTdProps := ui.TDProps{
 			ID:      "td1",
 			ColSpan: 1,
 			RowSpan: 1,
 		}
-		newTdNode := term.TD(newTdProps)
+		newTdNode := ui.TD(newTdProps)
 		realTdRoot.Render(newTdNode)
 
 		if realTd.ColSpan() != 1 {
@@ -414,13 +414,13 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	})
 
 	t.Run("Overlay and Dialog instantiation and update", func(t *testing.T) {
-		overlayProps := term.OverlayProps{
+		overlayProps := ui.OverlayProps{
 			ID:        "over1",
 			ZIndex:    10,
 			Placement: geom.PlacementTop,
 			Flip:      true,
 		}
-		overlayNode := term.Overlay(overlayProps, nil)
+		overlayNode := ui.Overlay(overlayProps, nil)
 		realOverlayHost, realOverlayRoot := mountRoot(t, overlayNode, doc)
 		realOverlay := realOverlayHost.(*element.OverlayElement)
 
@@ -428,13 +428,13 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			t.Errorf("expected overlay placement top")
 		}
 
-		newOverlayProps := term.OverlayProps{
+		newOverlayProps := ui.OverlayProps{
 			ID:        "over1",
 			ZIndex:    20,
 			Placement: geom.PlacementBottom,
 			Flip:      false,
 		}
-		newOverlayNode := term.Overlay(newOverlayProps, nil)
+		newOverlayNode := ui.Overlay(newOverlayProps, nil)
 		realOverlayRoot.Render(newOverlayNode)
 
 		if realOverlay.Placement() != geom.PlacementBottom {
@@ -442,19 +442,19 @@ func TestInstantiateAndUpdate(t *testing.T) {
 		}
 
 		// Dialog
-		dialogProps := term.DialogProps{
+		dialogProps := ui.DialogProps{
 			ID:     "dial1",
 			ZIndex: 50,
 		}
-		dialogNode := term.Dialog(dialogProps, nil)
+		dialogNode := ui.Dialog(dialogProps, nil)
 		realDialogHost, realDialogRoot := mountRoot(t, dialogNode, doc)
 		realDialog := realDialogHost.(*element.DialogElement)
 
-		newDialogProps := term.DialogProps{
+		newDialogProps := ui.DialogProps{
 			ID:     "dial1",
 			ZIndex: 100,
 		}
-		newDialogNode := term.Dialog(newDialogProps, nil)
+		newDialogNode := ui.Dialog(newDialogProps, nil)
 		realDialogRoot.Render(newDialogNode)
 
 		dialVal := reflect.ValueOf(realDialog).Elem()
@@ -471,7 +471,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	fn1 := func(e *event.MouseEvent) { clickCount1++ }
 	fn2 := func(e *event.MouseEvent) { clickCount2++ }
 
-	btnNode1 := term.Button(term.ButtonProps{
+	btnNode1 := ui.Button(ui.ButtonProps{
 		OnClick: fn1,
 	})
 	realBtnHost, realBtnRoot := mountRoot(t, btnNode1, doc)
@@ -484,7 +484,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	}
 
 	// Update to fn2
-	btnNode2 := term.Button(term.ButtonProps{
+	btnNode2 := ui.Button(ui.ButtonProps{
 		OnClick: fn2,
 	})
 	realBtnRoot.Render(btnNode2)
@@ -499,7 +499,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	}
 
 	// Update to nil (remove listener)
-	btnNode3 := term.Button(term.ButtonProps{
+	btnNode3 := ui.Button(ui.ButtonProps{
 		OnClick: nil,
 	})
 	realBtnRoot.Render(btnNode3)
@@ -511,7 +511,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	}
 
 	// Clear all subscriptions
-	term.ClearAllSubscriptions(realBtn)
+	ui.ClearAllSubscriptions(realBtn)
 }
 
 func TestEventListenersClosureUpdate(t *testing.T) {
@@ -519,7 +519,7 @@ func TestEventListenersClosureUpdate(t *testing.T) {
 
 	var calledWithVal int
 	makeBtn := func(val int) kitex.Node {
-		return term.Button(term.ButtonProps{
+		return ui.Button(ui.ButtonProps{
 			OnClick: func(e *event.MouseEvent) {
 				calledWithVal = val
 			},
@@ -547,7 +547,7 @@ func TestEventListenersClosureUpdate(t *testing.T) {
 	}
 
 	// Clear all subscriptions
-	term.ClearAllSubscriptions(realBtn)
+	ui.ClearAllSubscriptions(realBtn)
 }
 
 func TestElementRefWiring(t *testing.T) {
@@ -555,7 +555,7 @@ func TestElementRefWiring(t *testing.T) {
 
 	// 1. Test Ref with Box (uses BoxProps = ElementProps)
 	boxRef := kitex.CreateRef[dom.Element]()
-	boxNode := term.Box(term.BoxProps{
+	boxNode := ui.Box(ui.BoxProps{
 		Ref: boxRef,
 		ID:  "my-box",
 	})
@@ -569,7 +569,7 @@ func TestElementRefWiring(t *testing.T) {
 
 	// 2. Test Ref with Button (uses custom ButtonProps struct)
 	btnRef := kitex.CreateRef[*element.ButtonElement]()
-	btnNode := term.Button(term.ButtonProps{
+	btnNode := ui.Button(ui.ButtonProps{
 		Ref: btnRef,
 		ID:  "my-btn",
 	})
@@ -585,9 +585,9 @@ func TestElementRefWiring(t *testing.T) {
 	container := element.NewBox(doc)
 	reconcileRef := kitex.CreateRef[dom.Element]()
 
-	mounted := term.CreateRootIn(container)
+	mounted := ui.CreateRootIn(container)
 	defer mounted.Unmount()
-	mounted.Render(term.Box(term.BoxProps{
+	mounted.Render(ui.Box(ui.BoxProps{
 		Ref: reconcileRef,
 		ID:  "reconciled-box",
 	}))
@@ -605,15 +605,15 @@ func BenchmarkVDOMConstruction(b *testing.B) {
 	kitex.EnableDevMode = false
 
 	for b.Loop() {
-		_ = term.Box(term.BoxProps{
+		_ = ui.Box(ui.BoxProps{
 			ID:    "container",
 			Class: "wrapper",
 		},
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:       "btn-ok",
 				Disabled: true,
 			}, kitex.Text("OK")),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID: "btn-cancel",
 			}, kitex.Text("Cancel")),
 		)
@@ -632,7 +632,7 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	state := &State{value: "hello"}
 
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		return term.Input(term.InputProps{
+		return ui.Input(ui.InputProps{
 			ID:    "inp1",
 			Value: state.value,
 		})
@@ -640,7 +640,7 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 
 	container := doc.CreateElement("container", nil)
 	doc.AppendChild(container)
-	mounted := term.CreateRootIn(container)
+	mounted := ui.CreateRootIn(container)
 	defer mounted.Unmount()
 	mounted.Render(App())
 
@@ -666,7 +666,7 @@ func TestVDOMAttributes(t *testing.T) {
 	doc := dom.NewDocument()
 
 	// Initial render with attributes
-	boxNode := term.Box(term.BoxProps{
+	boxNode := ui.Box(ui.BoxProps{
 		Attributes: map[string]string{
 			"type": "button",
 			"name": "submit-btn",
@@ -692,7 +692,7 @@ func TestVDOMAttributes(t *testing.T) {
 	}
 
 	// Update attributes (modify one, delete one, add one)
-	newBoxNode := term.Box(term.BoxProps{
+	newBoxNode := ui.Box(ui.BoxProps{
 		Attributes: map[string]string{
 			"type":  "submit",
 			"value": "go",
@@ -722,11 +722,11 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 	doc := dom.NewDocument()
 
 	// 1. Input Cursor Preservation Test
-	inpProps := term.InputProps{
+	inpProps := ui.InputProps{
 		ID:    "inp1",
 		Value: "hello",
 	}
-	inpNode := term.Input(inpProps)
+	inpNode := ui.Input(inpProps)
 	realInpHost, realInpRoot := mountRoot(t, inpNode, doc)
 	realInp := realInpHost.(*element.InputElement)
 
@@ -738,11 +738,11 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 	}
 
 	// Update with the same value
-	newInpProps := term.InputProps{
+	newInpProps := ui.InputProps{
 		ID:    "inp1",
 		Value: "hello",
 	}
-	newInpNode := term.Input(newInpProps)
+	newInpNode := ui.Input(newInpProps)
 	realInpRoot.Render(newInpNode)
 
 	// Cursor position should be preserved (not reset to 5)
@@ -752,11 +752,11 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 	}
 
 	// 2. TextArea Cursor Preservation Test
-	txaProps := term.TextAreaProps{
+	txaProps := ui.TextAreaProps{
 		ID:    "txa1",
 		Value: "hello",
 	}
-	txaNode := term.TextArea(txaProps)
+	txaNode := ui.TextArea(txaProps)
 	realTxaHost, realTxaRoot := mountRoot(t, txaNode, doc)
 	realTxa := realTxaHost.(*element.TextAreaElement)
 
@@ -768,11 +768,11 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 	}
 
 	// Update with the same value
-	newTxaProps := term.TextAreaProps{
+	newTxaProps := ui.TextAreaProps{
 		ID:    "txa1",
 		Value: "hello",
 	}
-	newTxaNode := term.TextArea(newTxaProps)
+	newTxaNode := ui.TextArea(newTxaProps)
 	realTxaRoot.Render(newTxaNode)
 
 	// Cursor position should be preserved (not reset to 5)
@@ -787,18 +787,18 @@ func TestAttributesForwardingOnAllProps(t *testing.T) {
 	attrs := map[string]string{"data-test": "ok", "aria-label": "lbl"}
 
 	nodes := []kitex.Node{
-		term.Button(term.ButtonProps{Attributes: attrs}),
-		term.Checkbox(term.CheckboxProps{Attributes: attrs}),
-		term.RadioGroup(term.RadioGroupProps{Attributes: attrs}),
-		term.Radio(term.RadioProps{Attributes: attrs}),
-		term.Select(term.SelectProps{Attributes: attrs}),
-		term.Option(term.OptionProps{Attributes: attrs}),
-		term.Input(term.InputProps{Attributes: attrs}),
-		term.TextArea(term.TextAreaProps{Attributes: attrs}),
-		term.TD(term.TDProps{Attributes: attrs}),
-		term.Overlay(term.OverlayProps{Attributes: attrs}, nil),
-		term.Dialog(term.DialogProps{Attributes: attrs}, nil),
-		term.Form(term.FormProps{Attributes: attrs}),
+		ui.Button(ui.ButtonProps{Attributes: attrs}),
+		ui.Checkbox(ui.CheckboxProps{Attributes: attrs}),
+		ui.RadioGroup(ui.RadioGroupProps{Attributes: attrs}),
+		ui.Radio(ui.RadioProps{Attributes: attrs}),
+		ui.Select(ui.SelectProps{Attributes: attrs}),
+		ui.Option(ui.OptionProps{Attributes: attrs}),
+		ui.Input(ui.InputProps{Attributes: attrs}),
+		ui.TextArea(ui.TextAreaProps{Attributes: attrs}),
+		ui.TD(ui.TDProps{Attributes: attrs}),
+		ui.Overlay(ui.OverlayProps{Attributes: attrs}, nil),
+		ui.Dialog(ui.DialogProps{Attributes: attrs}, nil),
+		ui.Form(ui.FormProps{Attributes: attrs}),
 	}
 
 	for _, n := range nodes {
@@ -818,7 +818,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 	t.Run("Button OnPress and OnClick coexist", func(t *testing.T) {
 		clicks := 0
 		presses := 0
-		btnNode := term.Button(term.ButtonProps{
+		btnNode := ui.Button(ui.ButtonProps{
 			OnClick: func(e *event.MouseEvent) { clicks++ },
 			OnPress: func() { presses++ },
 		})
@@ -831,9 +831,9 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 		}
 
 		// Updating OnClick must not drop OnPress.
-		btnNode2 := term.Button(term.ButtonProps{
+		btnNode2 := ui.Button(ui.ButtonProps{
 			OnClick: nil,
-			OnPress: btnNode.Props().(term.ButtonProps).OnPress,
+			OnPress: btnNode.Props().(ui.ButtonProps).OnPress,
 		})
 		btnRoot.Render(btnNode2)
 		btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -845,7 +845,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 	t.Run("Input OnValueChange and OnInput", func(t *testing.T) {
 		var vals []string
 		var inputs []string
-		inpNode := term.Input(term.InputProps{
+		inpNode := ui.Input(ui.InputProps{
 			Value:         "a",
 			OnValueChange: func(v string) { vals = append(vals, v) },
 			OnInput:       func(e *event.InputEvent) { inputs = append(inputs, e.Value) },
@@ -863,7 +863,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 	t.Run("TextArea OnValueChange and OnInput", func(t *testing.T) {
 		var vals []string
 		var inputs []string
-		txaNode := term.TextArea(term.TextAreaProps{
+		txaNode := ui.TextArea(ui.TextAreaProps{
 			Value:         "x",
 			OnValueChange: func(v string) { vals = append(vals, v) },
 			OnInput:       func(e *event.InputEvent) { inputs = append(inputs, e.Value) },
@@ -880,7 +880,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 
 	t.Run("Checkbox OnCheckedChange", func(t *testing.T) {
 		var states []bool
-		cbNode := term.Checkbox(term.CheckboxProps{
+		cbNode := ui.Checkbox(ui.CheckboxProps{
 			Checked:         false,
 			OnCheckedChange: func(checked bool) { states = append(states, checked) },
 		})
@@ -899,7 +899,7 @@ func BenchmarkBox_Props(b *testing.B) {
 	c2 := kitex.Text("two")
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = term.Box(term.BoxProps{Style: s}, c1, c2)
+		_ = ui.Box(ui.BoxProps{Style: s}, c1, c2)
 	}
 }
 
@@ -910,7 +910,7 @@ func BenchmarkBox_Style(b *testing.B) {
 	c2 := kitex.Text("two")
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = term.Box.Style(s, c1, c2)
+		_ = ui.Box.Style(s, c1, c2)
 	}
 }
 
@@ -930,9 +930,9 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 1. Mount with Password: true
-	mounted := term.CreateRootIn(container)
+	mounted := ui.CreateRootIn(container)
 	defer mounted.Unmount()
-	mounted.Render(term.Input(term.InputProps{
+	mounted.Render(ui.Input(ui.InputProps{
 		ID:       "pwd",
 		Name:     "password",
 		Value:    "secret",
@@ -954,7 +954,7 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 2. Update to custom Mask: '*' while keeping Password: true
-	mounted.Render(term.Input(term.InputProps{
+	mounted.Render(ui.Input(ui.InputProps{
 		ID:       "pwd",
 		Name:     "password",
 		Value:    "secret",
@@ -970,7 +970,7 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 3. Clear custom Mask back to 0 while keeping Password: true -> reverts to '•'
-	mounted.Render(term.Input(term.InputProps{
+	mounted.Render(ui.Input(ui.InputProps{
 		ID:       "pwd",
 		Name:     "password",
 		Value:    "secret",
@@ -986,7 +986,7 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 
 	// 4. Toggle Password off -> unmasked
-	mounted.Render(term.Input(term.InputProps{
+	mounted.Render(ui.Input(ui.InputProps{
 		ID:       "pwd",
 		Name:     "password",
 		Value:    "secret",
@@ -1005,9 +1005,9 @@ func TestStyleSourceLines(t *testing.T) {
 	kitex.EnableDevMode = true
 	defer func() { kitex.EnableDevMode = false }()
 	_, _, expectedBoxStyleLine, _ := runtime.Caller(0)
-	n5 := term.Box.Style(style.S().Bold(true), kitex.Text("styled"))
+	n5 := ui.Box.Style(style.S().Bold(true), kitex.Text("styled"))
 	_, _, expectedInputStyleLine, _ := runtime.Caller(0)
-	n6 := term.Input.Style(style.S().Padding(0, 1))
+	n6 := ui.Input.Style(style.S().Padding(0, 1))
 
 	cases := []struct {
 		name          string
@@ -1060,9 +1060,9 @@ func TestFormModesAndReset(t *testing.T) {
 					return map[string]string{"name": "invalid"}
 				},
 			})
-			return term.Form(
-				term.FormProps{Ref: api.Ref},
-				term.Input(term.InputProps{Name: "name", Value: "initial"}),
+			return ui.Form(
+				ui.FormProps{Ref: api.Ref},
+				ui.Input(ui.InputProps{Name: "name", Value: "initial"}),
 			)
 		})
 		h := termtest.Render(t, comp())
@@ -1117,8 +1117,8 @@ func TestAsyncSubmitReset_MainThreadSafe(t *testing.T) {
 	comp := kitex.FC("asyncReset", func(kitex.NoProps) kitex.Node {
 		f := form.Use(form.Options[TestData]{InitialValues: TestData{Name: ""}})
 		api = f
-		return term.Form(
-			term.FormProps{
+		return ui.Form(
+			ui.FormProps{
 				Ref: f.Ref,
 				OnSubmit: f.HandleSubmitAsync(func(_ context.Context, _ TestData) error {
 					f.Reset()
@@ -1126,7 +1126,7 @@ func TestAsyncSubmitReset_MainThreadSafe(t *testing.T) {
 					return nil
 				}),
 			},
-			term.Input(term.InputProps{Name: "name"}),
+			ui.Input(ui.InputProps{Name: "name"}),
 		)
 	})
 
@@ -1162,14 +1162,14 @@ func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
 	var api form.API[Prefs]
 	comp := kitex.FC("prefs", func(kitex.NoProps) kitex.Node {
 		api = form.Use(form.Options[Prefs]{})
-		return term.Form(
-			term.FormProps{Ref: api.Ref},
-			term.RadioGroup(
-				term.RadioGroupProps{},
-				term.Radio(term.RadioProps{Name: "plan", Value: "free"}),
-				term.Radio(term.RadioProps{Name: "plan", Value: "pro"}),
+		return ui.Form(
+			ui.FormProps{Ref: api.Ref},
+			ui.RadioGroup(
+				ui.RadioGroupProps{},
+				ui.Radio(ui.RadioProps{Name: "plan", Value: "free"}),
+				ui.Radio(ui.RadioProps{Name: "plan", Value: "pro"}),
 			),
-			term.Checkbox(term.CheckboxProps{Name: "notify", Checked: true}),
+			ui.Checkbox(ui.CheckboxProps{Name: "notify", Checked: true}),
 		)
 	})
 
@@ -1196,7 +1196,7 @@ func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
 
 func TestHeaderCellUsesTableCellLayout(t *testing.T) {
 	doc := dom.NewDocument()
-	nodes := mountedChildren(t, term.TH(term.THProps{ColSpan: 2}, kitex.Text("Heading")), doc)
+	nodes := mountedChildren(t, ui.TH(ui.THProps{ColSpan: 2}, kitex.Text("Heading")), doc)
 	if len(nodes) != 1 {
 		t.Fatalf("header produced %d nodes", len(nodes))
 	}

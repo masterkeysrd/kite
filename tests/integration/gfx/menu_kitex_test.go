@@ -4,13 +4,13 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/menu"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
 // TestPlainMenuWidgetsLeaveOSMenuAlone verifies that mounting a general
-// [gfx.MenuBar] or [gfx.MenuButton] changes no OS menu state: only resolution
+// [ui.MenuBar] or [ui.MenuButton] changes no OS menu state: only resolution
 // decides who shows the application menu.
 func TestPlainMenuWidgetsLeaveOSMenuAlone(t *testing.T) {
 	appMenu := menu.New(
@@ -24,12 +24,12 @@ func TestPlainMenuWidgetsLeaveOSMenuAlone(t *testing.T) {
 	Root := kitex.FC("PlainRoot", func(kitex.NoProps) kitex.Node {
 		var widgets kitex.Node
 		if show {
-			widgets = gfx.View(gfx.ViewProps{ID: "plain-widgets"},
-				gfx.MenuBar.Props(gfx.MenuBarProps{ID: "plain-bar", Menu: other}),
-				gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "plain-btn", Menu: other}),
+			widgets = ui.Box(ui.BoxProps{ID: "plain-widgets"},
+				ui.MenuBar.Props(ui.MenuBarProps{ID: "plain-bar", Menu: other}),
+				ui.MenuButton.Props(ui.MenuButtonProps{ID: "plain-btn", Menu: other}),
 			)
 		}
-		return gfx.View(gfx.ViewProps{ID: "plain-root"}, widgets)
+		return ui.Box(ui.BoxProps{ID: "plain-root"}, widgets)
 	})
 	env.Render(Root())
 	show = true
@@ -59,7 +59,7 @@ func TestMenuBarHoverNoLayoutShift(t *testing.T) {
 		menu.Item{ID: "file", Label: "File"},
 	)
 	env := gfxtest.New(t, 320, 240)
-	env.Render(gfx.MenuBar.Props(gfx.MenuBarProps{Menu: m, ID: "hover-menubar"}))
+	env.Render(ui.MenuBar.Props(ui.MenuBarProps{Menu: m, ID: "hover-menubar"}))
 	env.Flush()
 
 	item := env.GetNodeByID("kite-menubar-item-file")

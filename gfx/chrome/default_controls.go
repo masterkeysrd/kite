@@ -131,7 +131,7 @@ var _ WindowControlsRenderer = (*DefaultWindowControlsRenderer)(nil)
 
 // CreateControls builds the group: a row holding one control per kind.
 func (*DefaultWindowControlsRenderer) CreateControls(p WindowControlsProps) dom.Element {
-	group := element.NewView(p.Env.Document)
+	group := element.NewBox(p.Env.Document)
 	group.SetID("kite-titlebar-controls")
 	group.SetAttribute("role", "group")
 	group.SetStyle(DefaultWindowControlsStyle(p))
@@ -150,7 +150,7 @@ func (*DefaultWindowControlsRenderer) CreateControls(p WindowControlsProps) dom.
 // UpdateControls refreshes the group. The controls restyle through
 // UpdateControl, which the controller calls for each of them.
 func (*DefaultWindowControlsRenderer) UpdateControls(el dom.Element, p WindowControlsProps) {
-	if group, ok := el.(*element.ViewElement); ok {
+	if group, ok := el.(*element.BoxElement); ok {
 		group.SetStyle(DefaultWindowControlsStyle(p))
 	}
 }

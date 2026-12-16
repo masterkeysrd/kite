@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestErrorBoundary_ResetInDOMOnlyTree(t *testing.T) {
@@ -15,7 +16,7 @@ func TestErrorBoundary_ResetInDOMOnlyTree(t *testing.T) {
 	container := element.NewBox(doc)
 	doc.AppendChild(container)
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	shouldPanic := true
@@ -57,7 +58,7 @@ func TestErrorBoundary_SkipsResetOnClosedTerminal(t *testing.T) {
 	container := element.NewBox(eng.Document())
 	eng.Document().AppendChild(container)
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	shouldPanic := true

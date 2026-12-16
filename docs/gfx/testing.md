@@ -13,13 +13,13 @@ Given a component with a name field and a greeting:
 ```go
 var Greeter = kitex.FC("Greeter", func(kitex.NoProps) kitex.Node {
 	name, setName := kitex.UseState("")
-	return gfx.View(gfx.ViewProps{},
-		gfx.TextInput(gfx.TextInputProps{
+	return ui.Box(ui.BoxProps{},
+		ui.TextInput(ui.TextInputProps{
 			ID:              "name",
 			AccessibleLabel: "Name",
 			OnChange:        func(v string) { setName(v) },
 		}),
-		gfx.Text(gfx.TextProps{ID: "greeting"},
+		ui.Text(ui.TextProps{ID: "greeting"},
 			kitex.Textf("Hello, %s", name()),
 		),
 	)
@@ -132,7 +132,7 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 | `env.ContextMenu()` | Inspect the active fallback context menu, origin, and open flag |
 | `env.TriggerMenu(id)` | Trigger an enabled item by ID (context menu first, then application menu) and flush |
 | `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `WindowState.Visible`) |
-| `env.SetAppMenuHosted(hosted)` | Simulate the resolved application menu presentation: `true` is `PresentNative` (the OS bar shows it, `gfx.AppMenu` renders nothing), `false` is `PresentManaged` |
+| `env.SetAppMenuHosted(hosted)` | Simulate the resolved application menu presentation: `true` is `PresentNative` (the OS bar shows it, `ui.AppMenu` renders nothing), `false` is `PresentManaged` |
 | `env.AppMenuHosted()` | Report whether the simulated OS bar shows the application menu |
 | `gfxtest.WithConfig(func(c *offscreen.Config) { c.Traits = ... })` | Run with explicit platform Traits, for example `MenuBarAltKeys` to test Alt / F10 menu bar keys |
 | `env.SetAutoHeight(v)` | Enable auto-height root layout behavior for panel tests |
@@ -142,14 +142,14 @@ If you build a standalone engine with `offscreen.New` outside `gfxtest` and want
 
 ## Test window controls, opacity, and accessibility
 
-The headless environment simulates the host-side window state that custom titlebars, whole-window opacity, and OS accessibility signals depend on, so `gfx.TitleBar`, `gfx.UseWindowState`, and `style.Q().ReducedTransparency()` rules can be exercised without a physical window:
+The headless environment simulates the host-side window state that custom titlebars, whole-window opacity, and OS accessibility signals depend on, so `ui.TitleBar`, `ui.UseWindowState`, and `style.Q().ReducedTransparency()` rules can be exercised without a physical window:
 
 | Method | Use it to |
 | --- | --- |
 | `env.Maximized()` / `env.SetMaximized(v)` | Inspect or flip the simulated maximize state (driving `WindowState.Display`) |
 | `env.Minimized()` | Check whether a caption button or control requested minimize |
 | `env.ControlsOnLeft()` / `env.SafeInset()` | Inspect the simulated caption-button placement and content-area insets |
-| `env.TitleBar()` / `env.SetTitleBar(cfg)` | Inspect or set the resolved titlebar (area and controls presentation) a backend would report; mounted `gfx.TitleBar` slots follow it |
+| `env.TitleBar()` / `env.SetTitleBar(cfg)` | Inspect or set the resolved titlebar (area and controls presentation) a backend would report; mounted `ui.TitleBar` slots follow it |
 | `env.SetActive(v)` | Simulate the window gaining or losing focus (titlebars dim while inactive) |
 | `env.ControlRegions()` | Read the window control rectangles the titlebar published for OS hit testing |
 | `env.DragCount()` / `env.LastResizeEdge()` | Assert drag-to-move and edge-resize interactions from a titlebar |

@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/masterkeysrd/kite/flight"
-	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -50,10 +50,10 @@ var ListScreen = kitex.FC("ListScreen", func(_ kitex.NoProps) kitex.Node {
 		"nav-list-summary",
 		fmt.Sprintf("List · %d open", openCount),
 		learnStyles.badgeMuted,
-		gfx.View(gfx.ViewProps{ID: "nav-list-subtitle", Style: learnStyles.subtitle},
+		ui.Box(ui.BoxProps{ID: "nav-list-subtitle", Style: learnStyles.subtitle},
 			kitex.Textf("Select a task to inspect (%d done):", doneCount),
 		),
-		gfx.View.Style(learnStyles.list,
+		ui.Box.Style(learnStyles.list,
 			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:     strconv.Itoa(item.ID),
@@ -77,7 +77,7 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 			"nav-detail-badge",
 			"Detail Screen",
 			learnStyles.badgeAccent,
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "detail-back-btn",
 				Style:   learnStyles.secondaryBtn,
 				OnPress: nav.Pop,
@@ -98,20 +98,20 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 		"nav-detail-badge",
 		"Detail Screen",
 		learnStyles.badgeAccent,
-		gfx.View(gfx.ViewProps{ID: "detail-title", Style: learnStyles.detailTitle},
+		ui.Box(ui.BoxProps{ID: "detail-title", Style: learnStyles.detailTitle},
 			kitex.Text(item.Title),
 		),
-		gfx.View(gfx.ViewProps{
+		ui.Box(ui.BoxProps{
 			ID:    "detail-meta",
 			Style: learnStyles.detailMeta.Color(statusColor),
 		}, kitex.Text(priority+" · "+status)),
-		gfx.View.Style(learnStyles.actionRow,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(learnStyles.actionRow,
+			ui.Button(ui.ButtonProps{
 				ID:      "detail-toggle-btn",
 				Style:   learnStyles.primaryBtn,
 				OnPress: func() { toggle(route.ID) },
 			}, kitex.Text("Toggle status")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "detail-back-btn",
 				Style:   learnStyles.secondaryBtn,
 				OnPress: nav.Pop,

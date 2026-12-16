@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/form"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 )
@@ -59,9 +59,9 @@ var DraftEditor = kitex.FC("DraftEditor", func(p DraftEditorProps) kitex.Node {
 		}
 	}
 
-	return gfx.View.Style(demo.Default.Column(),
-		gfx.View.Style(demo.Default.ButtonRow,
-			gfx.TextInput(gfx.TextInputProps{
+	return ui.Box.Style(demo.Default.Column(),
+		ui.Box.Style(demo.Default.ButtonRow,
+			ui.TextInput(ui.TextInputProps{
 				Name:  "title",
 				Value: s.Values.Title,
 				Style: demo.Default.Input.Width(style.Px(200)),
@@ -69,8 +69,8 @@ var DraftEditor = kitex.FC("DraftEditor", func(p DraftEditorProps) kitex.Node {
 					_ = f.SetField("title", v)
 				},
 			}),
-			gfx.Label.Style(demo.Default.ButtonRow,
-				gfx.Checkbox(gfx.CheckboxProps{
+			ui.Label.Style(demo.Default.ButtonRow,
+				ui.Checkbox(ui.CheckboxProps{
 					Name:    "pinned",
 					Checked: s.Values.Pinned,
 					OnChange: func(checked bool) {
@@ -81,23 +81,23 @@ var DraftEditor = kitex.FC("DraftEditor", func(p DraftEditorProps) kitex.Node {
 			),
 		),
 		kitex.If(s.Errors["title"] != "", func() kitex.Node {
-			return gfx.View.Style(demo.Default.StatusWarn,
+			return ui.Box.Style(demo.Default.StatusWarn,
 				kitex.Text(s.Errors["title"]),
 			)
 		}),
-		gfx.View.Style(demo.Default.ButtonRow,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(demo.Default.ButtonRow,
+			ui.Button(ui.ButtonProps{
 				Style:    demo.Default.PrimaryButton,
 				Disabled: s.IsSubmitting,
 				OnPress:  submit,
 			}, kitex.Text("Save")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   demo.Default.Button,
 				OnPress: func() { f.Reset() },
 			}, kitex.Text("Discard edits")),
 		),
 		kitex.If(s.Errors["root"] != "", func() kitex.Node {
-			return gfx.View.Style(demo.Default.StatusWarn,
+			return ui.Box.Style(demo.Default.StatusWarn,
 				kitex.Text(s.Errors["root"]),
 			)
 		}),

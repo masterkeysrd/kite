@@ -4,16 +4,16 @@ Package `element` builds GFX widget trees from DOM elements. Each constructor wr
 
 ## Declarative API
 
-Constructors such as `View` and `Button` take `...any` children. Strings become text nodes, slices are flattened, and a `style.Style` argument is merged into the element's style, so a tree reads like markup with its CSS next to it.
+Constructors such as `Box` and `Button` take `...any` children. Strings become text nodes, slices are flattened, and a `style.Style` argument is merged into the element's style, so a tree reads like markup with its CSS next to it.
 
 ```go
-func Notebook() *element.ViewElement {
+func Notebook() *element.BoxElement {
 	var (
 		field *element.TextInputElement
 		reset *element.ButtonElement
 	)
 
-	root := element.View(style.S().Padding(16),
+	root := element.Box(style.S().Padding(16),
 		element.TextInput("Field notes").Ref(&field),
 		element.Button("Reset").Ref(&reset),
 	)
@@ -26,13 +26,13 @@ func Notebook() *element.ViewElement {
 }
 ```
 
-Declare the refs you need in one `var` block, build the whole tree in one expression with `.Ref(&x)`, then attach handlers to the refs. Use the `New` constructors, such as `NewView` and `NewButton`, when creating widgets in a specific document.
+Declare the refs you need in one `var` block, build the whole tree in one expression with `.Ref(&x)`, then attach handlers to the refs. Use the `New` constructors, such as `NewBox` and `NewButton`, when creating widgets in a specific document.
 
 ## Available elements
 
 | Constructors | Description |
 | --- | --- |
-| `View`, `Span`, `Text`, `Br`, `Label` | Containers, inline text and form labels. |
+| `Box`, `Span`, `Text`, `Br`, `Label` | Containers, inline text and form labels. |
 | `Button`, `TextInput`, `TextArea`, `Checkbox`, `Radio`, `RadioGroup`, `Select`, `Option` | Interactive controls with focus, keyboard and accessibility support. |
 | `UL`, `OL`, `LI` | Lists with markers. |
 | `Table`, `THead`, `TBody`, `TFoot`, `TR`, `TH`, `TD` | Tables. |

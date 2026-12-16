@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -20,12 +20,12 @@ var StateHeader = kitex.FC("StateHeader", func(_ kitex.NoProps) kitex.Node {
 		return fmt.Sprintf("%d open · %d done", open, done)
 	})
 
-	return gfx.View.Style(learnStyles.header,
-		gfx.View.Style(learnStyles.brand,
-			gfx.View.Style(learnStyles.brandDot),
-			gfx.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
+	return ui.Box.Style(learnStyles.header,
+		ui.Box.Style(learnStyles.brand,
+			ui.Box.Style(learnStyles.brandDot),
+			ui.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
 		),
-		gfx.Text(gfx.TextProps{ID: "state-summary", Style: learnStyles.badgeSuccess}, kitex.Text(summary)),
+		ui.Text(ui.TextProps{ID: "state-summary", Style: learnStyles.badgeSuccess}, kitex.Text(summary)),
 	)
 })
 
@@ -34,7 +34,7 @@ var StateTaskList = kitex.FC("StateTaskList", func(_ kitex.NoProps) kitex.Node {
 	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
 	toggle := kites.Action(boardCtx.Store(), (*TaskBoard).Toggle)
 
-	return gfx.View.Style(learnStyles.list,
+	return ui.Box.Style(learnStyles.list,
 		kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
 			return TaskRow.Props(TaskRowProps{
 				Key:     strconv.Itoa(item.ID),
@@ -52,8 +52,8 @@ var LearnStateDemo = kitex.FC("LearnStateDemo", func(_ kitex.NoProps) kitex.Node
 	})
 
 	return boardCtx.Provider(store,
-		gfx.View.Style(learnStyles.page,
-			gfx.View(gfx.ViewProps{ID: "task-card", Style: learnStyles.card},
+		ui.Box.Style(learnStyles.page,
+			ui.Box(ui.BoxProps{ID: "task-card", Style: learnStyles.card},
 				StateHeader(),
 				StateTaskList(),
 			),

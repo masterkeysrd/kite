@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // AppStyle holds the styles of App.
@@ -160,16 +161,16 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 	return demoutil.Showcase(demoutil.ShowcaseProps{
 		IDPrefix: "autocomplete",
 		Title:    "Kitex Autocomplete Demo",
-		Subtitle: "Anchored term.Overlay palette with live command filtering",
+		Subtitle: "Anchored ui.Overlay palette with live command filtering",
 		Badge:    "KITE / AUTOCOMPLETE",
 	},
-		term.Box.Style(s.Stage,
-			term.Box.Style(s.Card,
-				term.Box.Style(s.Hint,
+		ui.Box.Style(s.Stage,
+			ui.Box.Style(s.Card,
+				ui.Box.Style(s.Hint,
 					kx.Text("Type to filter shell commands. "+
 						"Press Ctrl+Space while focused to open the menu."),
 				),
-				term.Input(term.InputProps{
+				ui.Input(ui.InputProps{
 					Ref:           inputRef,
 					Value:         getQuery(),
 					Placeholder:   "Try: git, go, docker, kubectl...",
@@ -178,7 +179,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 					OnKeyDown:     onKeyDown,
 				}),
 				kx.If(showMenu, func() kx.Node {
-					return term.Overlay(term.OverlayProps{
+					return ui.Overlay(ui.OverlayProps{
 						Anchor:    inputRef.Current,
 						Placement: geom.PlacementBottom,
 						Flip:      true,
@@ -189,7 +190,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 						OnPick:   applySuggestion,
 					}))
 				}),
-				term.Box.Style(s.Status,
+				ui.Box.Style(s.Status,
 					kx.Text(statusText),
 				),
 			),
@@ -261,18 +262,18 @@ type AutocompleteMenuProps struct {
 var AutocompleteMenu = kx.FC("AutocompleteMenu", func(p AutocompleteMenuProps) kx.Node {
 	s := autocompleteMenuStyle
 
-	return term.Box.Style(s.Card,
-		term.Box.Style(s.Title,
+	return ui.Box.Style(s.Card,
+		ui.Box.Style(s.Title,
 			kx.Text("Autocomplete"),
 		),
 		kx.IfElse(len(p.Items) == 0,
-			term.Box.Style(s.NoMatch,
+			ui.Box.Style(s.NoMatch,
 				kx.Text("No matches for the current query."),
 			),
-			term.UL.Style(s.List,
+			ui.UL.Style(s.List,
 				kx.Map(p.Items, func(item suggestion, idx int) kx.Node {
 					active := idx == p.Selected
-					return term.LI(term.LIProps{
+					return ui.LI(ui.LIProps{
 						Key:   fmt.Sprintf("%s-%d", item.Label, idx),
 						Style: s.Row.Merge(s.RowIdle).When(active, s.RowActive),
 						OnClick: func(*event.MouseEvent) {
@@ -280,7 +281,7 @@ var AutocompleteMenu = kx.FC("AutocompleteMenu", func(p AutocompleteMenuProps) k
 						},
 					},
 						kx.Text(item.Label),
-						term.Box.Style(s.Detail.When(active, s.DetailActive),
+						ui.Box.Style(s.Detail.When(active, s.DetailActive),
 							kx.Text(item.Detail),
 						),
 					)
@@ -331,7 +332,7 @@ func main() {
 	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Ctrl+Space", "open menu"),

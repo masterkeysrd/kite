@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/term/kitex"
 )
@@ -20,7 +20,7 @@ func mountErrorBoundaryDemo(t *testing.T) (*termtest.Environment, demo.Spec) {
 	}
 
 	env := termtest.New(t, spec.Cols, spec.Rows)
-	root := term.CreateRoot(env.Engine)
+	root := ui.CreateRoot(env.Engine)
 	root.Render(spec.Node())
 	env.Flush()
 	return env, spec

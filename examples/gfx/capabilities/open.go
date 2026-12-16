@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/masterkeysrd/kite/core/promise"
-	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/platform/open"
 )
@@ -57,7 +57,7 @@ var OpenCard = kitex.FC("OpenCard", func(p OpenCardProps) kitex.Node {
 		status: "Choose a resource to send a request to your desktop.",
 	})
 
-	win := gfx.UseWindow()
+	win := ui.UseWindow()
 	current := state()
 	pending := current.pending
 	launch := kitex.UseAsync(func(ctx context.Context) {
@@ -147,10 +147,10 @@ var URLLauncher = kitex.FC("URLLauncher", func(p URLLauncherProps) kitex.Node {
 	presets := disabledWhen(chipsOf(urlPresetChoices, "", setTargetURL), p.Busy)
 
 	return kitex.Fragment(
-		gfx.View.Style(s.Label,
+		ui.Box.Style(s.Label,
 			kitex.Text("URL (http, https, or mailto)"),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "open-url-input",
 			Value:           targetURL(),
 			AccessibleLabel: "Target URL",
@@ -207,10 +207,10 @@ var PathLauncher = kitex.FC("PathLauncher", func(p PathLauncherProps) kitex.Node
 	presets := disabledWhen(chipsOf(pathPresetChoices, localPath(), setLocalPath), p.Busy)
 
 	return kitex.Fragment(
-		gfx.View.Style(s.Label,
+		ui.Box.Style(s.Label,
 			kitex.Text("Local path (absolute or relative)"),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "open-local-path",
 			Value:           localPath(),
 			AccessibleLabel: "Local path",

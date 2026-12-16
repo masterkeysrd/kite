@@ -4,17 +4,17 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestLabelReconcilesAssociation(t *testing.T) {
 	tree := func(id string) kitex.Node {
-		return term.Box(term.BoxProps{},
-			term.Label(term.LabelProps{ID: "label", For: id}, kitex.Text("Toggle")),
-			term.Checkbox(term.CheckboxProps{ID: "a"}),
-			term.Checkbox(term.CheckboxProps{ID: "b"}),
+		return ui.Box(ui.BoxProps{},
+			ui.Label(ui.LabelProps{ID: "label", For: id}, kitex.Text("Toggle")),
+			ui.Checkbox(ui.CheckboxProps{ID: "a"}),
+			ui.Checkbox(ui.CheckboxProps{ID: "b"}),
 		)
 	}
 	h := termtest.Render(t, tree("a"))

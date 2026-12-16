@@ -3,7 +3,7 @@ package ecosystem
 import (
 	"github.com/masterkeysrd/kite/flight"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
 
@@ -28,28 +28,28 @@ var Inbox = kitex.FC("Inbox", func(kitex.NoProps) kitex.Node {
 	messages := []string{"Build passed", "Review requested"}
 
 	rows := kitex.Map(messages, func(id string, _ int) kitex.Node {
-		read := term.Button(term.ButtonProps{
+		read := ui.Button(ui.ButtonProps{
 			Style:   demo.Default.Button,
 			OnPress: func() { nav.Push(MessageRoute{ID: id}) },
 		}, kitex.Text("Read message"))
 
-		return term.Box(
-			term.BoxProps{Key: id, Style: demo.Default.ButtonRow},
+		return ui.Box(
+			ui.BoxProps{Key: id, Style: demo.Default.ButtonRow},
 			kitex.Text(id),
 			read,
 		)
 	})
 
-	return term.Box.Style(demo.Default.Column(), kitex.Text("Inbox"), rows)
+	return ui.Box.Style(demo.Default.Column(), kitex.Text("Inbox"), rows)
 })
 
 var Message = kitex.FC("Message", func(p MessageRoute) kitex.Node {
 	nav := flight.UseNavigation()
 
-	return term.Box.Style(
+	return ui.Box.Style(
 		demo.Default.Column(),
 		kitex.Text("Message: "+p.ID),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			Style:   demo.Default.Button,
 			OnPress: func() { nav.Pop() },
 		}, kitex.Text("← Back")),

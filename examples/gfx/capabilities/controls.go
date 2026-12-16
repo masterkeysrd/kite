@@ -2,8 +2,8 @@ package main
 
 import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -200,7 +200,7 @@ var Action = kitex.FC("Action", func(p ActionProps) kitex.Node {
 		look = s.Chip
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:       p.ID,
 		Style:    look,
 		Disabled: p.Disabled,
@@ -225,7 +225,7 @@ var ChipButton = kitex.FC("ChipButton", func(p ChipButtonProps) kitex.Node {
 		look = s.ChipActive
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:       p.Spec.ID,
 		Style:    look,
 		Disabled: p.Spec.Disabled,
@@ -254,7 +254,7 @@ var controlStyle = ControlStyle{
 var ButtonRow = kitex.FCC("ButtonRow", func(_ kitex.NoProps, body ...kitex.Node) kitex.Node {
 	s := controlStyle
 
-	return gfx.View.Style(s.Wrap,
+	return ui.Box.Style(s.Wrap,
 		kitex.Fragment(body...),
 	)
 })
@@ -268,8 +268,8 @@ type ControlRowProps struct {
 var ControlRow = kitex.FCC("ControlRow", func(p ControlRowProps, body ...kitex.Node) kitex.Node {
 	s := controlStyle
 
-	return gfx.View.Style(s.Wrap,
-		gfx.View.Style(s.Label,
+	return ui.Box.Style(s.Wrap,
+		ui.Box.Style(s.Label,
 			kitex.Text(p.Label),
 		),
 		kitex.Fragment(body...),
@@ -287,7 +287,7 @@ var ChipRow = kitex.FCC("ChipRow", func(p ChipRowProps, extra ...kitex.Node) kit
 	s := controlStyle
 
 	return ControlRow.Props(ControlRowProps{Label: p.Label},
-		gfx.View.Style(s.Wrap,
+		ui.Box.Style(s.Wrap,
 			kitex.Map(p.Chips, func(c chipSpec, _ int) kitex.Node {
 				return ChipButton.Props(ChipButtonProps{Key: c.ID, Spec: c})
 			}),
@@ -339,9 +339,9 @@ var Card = kitex.FCC("Card", func(p CardProps, body ...kitex.Node) kitex.Node {
 	s := cardStyle
 	op := kitex.UseContext(bgOpacityCtx)
 
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: cardSurfaceFor(op).Merge(p.Style)},
-		gfx.View.Style(s.Header,
-			gfx.View.Style(s.Title,
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: cardSurfaceFor(op).Merge(p.Style)},
+		ui.Box.Style(s.Header,
+			ui.Box.Style(s.Title,
 				kitex.Text(p.Title),
 			),
 			p.Tag,
@@ -408,7 +408,7 @@ var Pill = kitex.FC("Pill", func(p PillProps) kitex.Node {
 		look = s.Muted
 	}
 
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: look},
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: look},
 		kitex.Text(p.Text),
 	)
 })
@@ -421,7 +421,7 @@ type NoteProps struct {
 
 // Note is a line of secondary text.
 var Note = kitex.FC("Note", func(p NoteProps) kitex.Node {
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: mutedText},
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: mutedText},
 		kitex.Text(p.Text),
 	)
 })
@@ -447,7 +447,7 @@ type ReadoutProps struct {
 var Readout = kitex.FC("Readout", func(p ReadoutProps) kitex.Node {
 	s := readoutStyle
 
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: s.Mono},
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: s.Mono},
 		kitex.Text(p.Text),
 	)
 })
@@ -500,7 +500,7 @@ var Banner = kitex.FC("Banner", func(p BannerProps) kitex.Node {
 		look = s.Error
 	}
 
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: look},
+	return ui.Box(ui.BoxProps{ID: p.ID, Style: look},
 		kitex.Text(p.Text),
 	)
 })

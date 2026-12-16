@@ -8,7 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/form"
-	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -39,9 +39,9 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 		})
 	}
 
-	return gfx.View(gfx.ViewProps{},
-		gfx.View.Style(learnStyles.formRow,
-			gfx.TextInput(gfx.TextInputProps{
+	return ui.Box(ui.BoxProps{},
+		ui.Box.Style(learnStyles.formRow,
+			ui.TextInput(ui.TextInputProps{
 				ID:              "task-title-input",
 				Name:            "title",
 				AccessibleLabel: "New task title",
@@ -58,8 +58,8 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 					}
 				},
 			}),
-			gfx.Label.Style(learnStyles.checkboxLabel,
-				gfx.Checkbox(gfx.CheckboxProps{
+			ui.Label.Style(learnStyles.checkboxLabel,
+				ui.Checkbox(ui.CheckboxProps{
 					ID:      "task-urgent-checkbox",
 					Name:    "urgent",
 					Checked: s.Values.Urgent,
@@ -69,14 +69,14 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 				}),
 				kitex.Text("Urgent"),
 			),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "task-add-btn",
 				Style:   learnStyles.primaryBtn,
 				OnPress: submit,
 			}, kitex.Text("Add")),
 		),
 		kitex.If(s.Errors["title"] != "", func() kitex.Node {
-			return gfx.View(gfx.ViewProps{
+			return ui.Box(ui.BoxProps{
 				ID:    "task-form-error",
 				Role:  "alert",
 				Style: learnStyles.errorText,
@@ -108,7 +108,7 @@ var LearnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 				})
 			},
 		}),
-		gfx.View(gfx.ViewProps{ID: "form-task-list", Style: learnStyles.scrollList},
+		ui.Box(ui.BoxProps{ID: "form-task-list", Style: learnStyles.scrollList},
 			kitex.Map([]Task(tasks()), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:  strconv.Itoa(item.ID),

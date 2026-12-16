@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -33,7 +34,7 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 			demoutil.SectionCard.Props(demoutil.SectionCardProps{
 				ID:    "card-1",
 				Title: "Controls",
-				Controls: gfx.View(gfx.ViewProps{Style: demoutil.ControlsStyle},
+				Controls: ui.Box.Style(demoutil.ControlsStyle,
 					demoutil.Chip.Props(demoutil.ChipProps{
 						ID:     "chip-a",
 						Label:  "Alpha",
@@ -41,7 +42,9 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 					}),
 				),
 			},
-				gfx.View(gfx.ViewProps{Style: demoutil.StageStyle}, kitex.Text("Stage body")),
+				ui.Box.Style(demoutil.StageStyle,
+					kitex.Text("Stage body"),
+				),
 			),
 		)
 	})

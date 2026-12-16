@@ -12,9 +12,9 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/internal/inspectortest"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/trail"
 	"github.com/masterkeysrd/kite/trail/traildt"
 )
@@ -66,16 +66,16 @@ func TestTrailDT_CapturePayloadActionsAndScript(t *testing.T) {
 		}
 
 		staticLogs := trail.Static(items(), func(item string, _ int) kitex.Node {
-			return term.Box.Style(style.S().FlexDirection(style.FlexRow),
-				term.Span(term.SpanProps{}, kitex.Text("✔ ")),
-				term.Span(term.SpanProps{}, kitex.Text(item)),
+			return ui.Box.Style(style.S().FlexDirection(style.FlexRow),
+				ui.Span(ui.SpanProps{}, kitex.Text("✔ ")),
+				ui.Span(ui.SpanProps{}, kitex.Text(item)),
 			)
 		})
 
-		live := term.Box(term.BoxProps{ID: "live-root"},
-			term.Box.Style(style.S().Height(style.Cells(1)), kitex.Text("Row 1")),
-			term.Box.Style(style.S().Height(style.Cells(1)), kitex.Text("Row 2")),
-			term.Box.Style(style.S().Height(style.Cells(1)), kitex.Text("Row 3")),
+		live := ui.Box(ui.BoxProps{ID: "live-root"},
+			ui.Box.Style(style.S().Height(style.Cells(1)), kitex.Text("Row 1")),
+			ui.Box.Style(style.S().Height(style.Cells(1)), kitex.Text("Row 2")),
+			ui.Box.Style(style.S().Height(style.Cells(1)), kitex.Text("Row 3")),
 		)
 		return kitex.Fragment(staticLogs, live)
 	})
@@ -212,7 +212,7 @@ func TestTrailDT_CapturePayloadActionsAndScript(t *testing.T) {
 
 func TestTrailDT_RingBufferBoundedAndUnsubscribesOnStop(t *testing.T) {
 	App := kitex.FC("RingApp", func(_ kitex.NoProps) kitex.Node {
-		return term.Box(term.BoxProps{}, kitex.Text("live"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("live"))
 	})
 
 	b := mock.New(80, 24)

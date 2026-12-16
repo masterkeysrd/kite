@@ -7,9 +7,9 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestTextWrappingInFlexScrollContainer(t *testing.T) {
@@ -27,7 +27,7 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 		//   -> Message Row (Flex row, width: 100%)
 		//        -> Message Bubble (Flex column/block, flex-grow: 1, OverflowWrapBreakWord)
 		//             -> Text Element (long string)
-		return term.Box(term.BoxProps{
+		return ui.Box(ui.BoxProps{
 			Style: style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
@@ -35,20 +35,20 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 				Width(style.Cells(40)).
 				Height(style.Cells(20)),
 		},
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				Style: style.S().
 					Display(style.DisplayFlex).
 					FlexDirection(style.FlexRow).
 					Width(style.Pct(100)),
 			},
-				term.Box(term.BoxProps{
+				ui.Box(ui.BoxProps{
 					Style: style.S().
 						Display(style.DisplayFlex).
 						FlexDirection(style.FlexColumn).
 						Flex(1).
 						OverflowWrap(style.OverflowWrapAnywhere),
 				},
-					term.Box(term.BoxProps{
+					ui.Box(ui.BoxProps{
 						Ref: textRef,
 						Style: style.S().
 							OverflowWrap(style.OverflowWrapAnywhere),
@@ -63,7 +63,7 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 	container := e.Document().CreateElement("div", nil)
 	e.Document().AppendChild(container)
 
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(App())

@@ -38,7 +38,7 @@ A button that shows the docs count doesn't need to render again when only the to
 var docsButton = kitex.FC("DocsCount", func(kitex.NoProps) kitex.Node {
     count := kites.Use(store, kites.Select(Counters.Count, "docs"))
     press := store.Action(kites.Bind((*Counters).Increment, "docs"))
-    return term.Button(term.ButtonProps{OnPress: press}, kitex.Textf("Docs: %d", count))
+    return ui.Button(ui.ButtonProps{OnPress: press}, kitex.Textf("Docs: %d", count))
 })
 ```
 
@@ -48,7 +48,7 @@ var docsButton = kitex.FC("DocsCount", func(kitex.NoProps) kitex.Node {
 var docsButton = kitex.FC("DocsCount", func(kitex.NoProps) kitex.Node {
     count := kites.Use(store, kites.Select(Counters.Count, "docs"))
     press := store.Action(kites.Bind((*Counters).Increment, "docs"))
-    return gfx.Button(gfx.ButtonProps{OnPress: press}, kitex.Textf("Docs: %d", count))
+    return ui.Button(ui.ButtonProps{OnPress: press}, kitex.Textf("Docs: %d", count))
 })
 ```
 
@@ -99,7 +99,7 @@ The reset button reads the store from the context without subscribing to it:
 
 ```go
 var clearButton = kitex.FC("ClearCounts", func(kitex.NoProps) kitex.Node {
-    return term.Button(term.ButtonProps{OnPress: ctx.Store().Reset}, kitex.Text("Reset counts"))
+    return ui.Button(ui.ButtonProps{OnPress: ctx.Store().Reset}, kitex.Text("Reset counts"))
 })
 ```
 
@@ -107,7 +107,7 @@ var clearButton = kitex.FC("ClearCounts", func(kitex.NoProps) kitex.Node {
 
 ```go
 var clearButton = kitex.FC("ClearCounts", func(kitex.NoProps) kitex.Node {
-    return gfx.Button(gfx.ButtonProps{OnPress: ctx.Store().Reset}, kitex.Text("Reset counts"))
+    return ui.Button(ui.ButtonProps{OnPress: ctx.Store().Reset}, kitex.Text("Reset counts"))
 })
 ```
 

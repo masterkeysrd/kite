@@ -51,7 +51,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 
 **Handles and state**
 - `CreateWindow` builds a closed document without native resources, tasks or effects.
-  Use `gfx.CreateRoot(win.Body())` or an app-owned element, not an engine accessor.
+  Use `ui.CreateRoot(win.Body())` from `gfx/ui` or an app-owned element, not an engine accessor.
   `Root.Render` queues work through `Host.Schedule`. Drain setup tasks, including the
   initial commit and its synchronous layout effects, before `load` and the first frame.
   The body fills the viewport except for auto-height panels, and paints the canvas.
@@ -69,9 +69,8 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   `ChangedDisplay` reflect `RawWindowStateEvent`. `Maximize`, `Minimize`, `Restore` and
   `SetFullscreen` are mandatory async commands gated by `CapWindowState` and `CapFullscreen`.
   Web reports browser fullscreen but answers false to all four commands.
-- `WindowHandle` and `PanelHandle` share methods through the embedded `surface`; panel-only
-  behaviour stays on `PanelHandle`. Imperative first: hooks (`UseWindow`, `UseWindowState`) are
-  thin wrappers over `WindowOf` + `OnStateChange`.
+- Use `gfx.ViewOf` for code shared by windows and panels, `gfx.WindowOf` or `gfx.PanelOf`
+  for role-specific features. Hooks wrap these lookups and `OnStateChange`.
 - Setters return nothing and are safe from any goroutine. Native effects run on the main
   thread through the platform command queue; document changes go through `eng.PostMacro` on the
   host goroutine. The outcome shows in `State()` (actual) and `OnStateChange`; `Config()` holds
@@ -85,7 +84,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   renderer turns Auto into Managed. Config holds data only (`ContextMenuConfig`,
   `AppMenuConfig`, `TitleBarConfig`), never renderers.
 - Behaviour lives in `internal/gfx/shell`; public widgets and renderer interfaces in
-  `gfx/chrome` (no Kitex import); only Kitex wrappers and adapters in `gfx`.
+  `gfx/chrome` (no Kitex import); Kitex wrappers and adapters in `gfx/ui` only.
 - Renderers: always embed the default; defaults dispatch through the controller, never call
   each other; every imperative renderer has a Kitex twin and adapter; props stay comparable.
 - Titlebar drag and control areas are explicit regions (`TitleBarRegions`), never tag guesses.

@@ -2,8 +2,8 @@ package showcase
 
 import (
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
 
@@ -63,7 +63,7 @@ var StarButton = kitex.FC("StarButton", func(_ kitex.NoProps) kitex.Node {
 		btnStyle = cardStyles.starredButton
 	}
 
-	return term.Button(term.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Style: btnStyle,
 		OnPress: func() {
 			setStarred(!starred())
@@ -81,33 +81,33 @@ var PackageCard = kitex.FC("PackageCard", func(_ kitex.NoProps) kitex.Node {
 		installStyle = cardStyles.installedButton
 	}
 
-	return term.Box.Style(
+	return ui.Box.Style(
 		cardStyles.container,
-		term.Box.Style(
+		ui.Box.Style(
 			cardStyles.card,
-			term.Box.Style(
+			ui.Box.Style(
 				cardStyles.headerRow,
-				term.Span.Style(
+				ui.Span.Style(
 					demo.Default.SectionLabel.Margin(0),
 					kitex.Text("● REGISTRY / PACKAGE"),
 				),
-				term.Span.Style(
+				ui.Span.Style(
 					cardStyles.versionBadge,
 					kitex.Text("v0.0.6"),
 				),
 			),
-			term.Box.Style(
+			ui.Box.Style(
 				cardStyles.title,
 				kitex.Text("masterkeysrd / kite"),
 			),
-			term.Box.Style(
+			ui.Box.Style(
 				cardStyles.desc,
 				kitex.Text("DOM, Flexbox & Grid toolkit for Go TUIs."),
 			),
-			term.Box.Style(
+			ui.Box.Style(
 				demo.Default.ButtonRow,
 				StarButton(),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					Style: installStyle,
 					OnPress: func() {
 						setInstalled(!installed())

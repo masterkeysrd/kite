@@ -119,7 +119,7 @@ func TestToastDismissesItself(t *testing.T) {
 func TestToastFadesIn(t *testing.T) {
 	env := mount(t)
 	click(t, env, "notify-success")
-	view, ok := env.GetNodeByID("toast-0").(*element.ViewElement)
+	view, ok := env.GetNodeByID("toast-0").(*element.BoxElement)
 	if !ok {
 		t.Fatal("missing toast")
 	}

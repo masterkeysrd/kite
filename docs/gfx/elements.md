@@ -1,10 +1,10 @@
 ---
 title: Elements
-description: Compose GFX windows with reactive gfx.* tags or retained gfx/element trees from View, Text, Button, TextInput, TextArea, Checkbox, Radio, Select, Progress, Dialog, lists, tables, Image, and Overlay.
+description: Compose GFX windows with reactive gfx/ui tags or retained gfx/element trees from Box, Text, Button, TextInput, TextArea, Checkbox, Radio, Select, Progress, Dialog, lists, tables, Image, and Overlay.
 platforms: [GFX]
 ---
 
-Kite offers two authoring layers for the GFX port: **Reactive (Kitex)** uses `gfx.*` tags inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `gfx/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnChange(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a terminal app instead? See [Terminal elements](../term/elements.md).
+Kite offers two authoring layers for the GFX port: **Reactive (Kitex)** uses tags from `gfx/ui` inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `gfx/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnChange(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a terminal app instead? See [Terminal elements](../term/elements.md).
 
 ## Build a form
 
@@ -20,9 +20,9 @@ A `Button` activates on click, or on Space or Enter while focused; `OnPress` fir
 
 <kite-example port="gfx" name="doc-elements-button" reactive="doc-elements-button-reactive" imperative="doc-elements-button-imperative" title="Button" hint="Click Press me or press Space / Enter; toggle Disable to lock it."></kite-example>
 
-<!-- genref:start props pkg=gfx type=ButtonProps omit=ElementProps details="Props (`gfx.ButtonProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=ButtonProps omit=ElementProps details="Props (`ui.ButtonProps`)" -->
 <details>
-<summary>Props (<code>gfx.ButtonProps</code>)</summary>
+<summary>Props (<code>ui.ButtonProps</code>)</summary>
 
 | Event | Type | Description |
 | --- | --- | --- |
@@ -39,9 +39,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example port="gfx" name="doc-elements-input" reactive="doc-elements-input-reactive" imperative="doc-elements-input-imperative" title="TextInput" hint="Type a display name and toggle Mask to test password mode."></kite-example>
 
-<!-- genref:start props pkg=gfx type=TextInputProps omit=ElementProps details="Props (`gfx.TextInputProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=TextInputProps omit=ElementProps details="Props (`ui.TextInputProps`)" -->
 <details>
-<summary>Props (<code>gfx.TextInputProps</code>)</summary>
+<summary>Props (<code>ui.TextInputProps</code>)</summary>
 
 **Properties**
 
@@ -74,7 +74,7 @@ kitex.UseLayoutEffect(func() {
 	}
 })
 
-return gfx.TextInput(gfx.TextInputProps{Ref: name, AccessibleLabel: "Name"})
+return ui.TextInput(ui.TextInputProps{Ref: name, AccessibleLabel: "Name"})
 ```
 
 ## TextArea
@@ -83,9 +83,9 @@ return gfx.TextInput(gfx.TextInputProps{Ref: name, AccessibleLabel: "Name"})
 
 <kite-example port="gfx" name="doc-elements-textarea" reactive="doc-elements-textarea-reactive" imperative="doc-elements-textarea-imperative" title="TextArea" hint="Edit or press Enter to add lines and watch the line count update."></kite-example>
 
-<!-- genref:start props pkg=gfx type=TextAreaProps omit=ElementProps details="Props (`gfx.TextAreaProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=TextAreaProps omit=ElementProps details="Props (`ui.TextAreaProps`)" -->
 <details>
-<summary>Props (<code>gfx.TextAreaProps</code>)</summary>
+<summary>Props (<code>ui.TextAreaProps</code>)</summary>
 
 **Properties**
 
@@ -112,9 +112,9 @@ A `Checkbox` toggles on click or Space and renders its own indicator box for con
 
 <kite-example port="gfx" name="doc-elements-checkbox" reactive="doc-elements-checkbox-reactive" imperative="doc-elements-checkbox-imperative" title="Checkbox" hint="Click the box or label, or focus it and press Space."></kite-example>
 
-<!-- genref:start props pkg=gfx type=CheckboxProps omit=ElementProps details="Props (`gfx.CheckboxProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=CheckboxProps omit=ElementProps details="Props (`ui.CheckboxProps`)" -->
 <details>
-<summary>Props (<code>gfx.CheckboxProps</code>)</summary>
+<summary>Props (<code>ui.CheckboxProps</code>)</summary>
 
 **Properties**
 
@@ -140,9 +140,9 @@ A `RadioGroup` coordinates its descendant `Radio` controls so only one stays sel
 
 <kite-example port="gfx" name="doc-elements-radio" reactive="doc-elements-radio-reactive" imperative="doc-elements-radio-imperative" title="RadioGroup and Radio" hint="Click a plan or use arrow keys to move the selection."></kite-example>
 
-<!-- genref:start props pkg=gfx type=RadioGroupProps omit=ElementProps details="Props (`gfx.RadioGroupProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=RadioGroupProps omit=ElementProps details="Props (`ui.RadioGroupProps`)" -->
 <details>
-<summary>Props (<code>gfx.RadioGroupProps</code>)</summary>
+<summary>Props (<code>ui.RadioGroupProps</code>)</summary>
 
 **Properties**
 
@@ -162,9 +162,9 @@ Also accepts all shared `ElementProps` fields.
 </details>
 <!-- genref:end -->
 
-<!-- genref:start props pkg=gfx type=RadioProps omit=ElementProps details="Props (`gfx.RadioProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=RadioProps omit=ElementProps details="Props (`ui.RadioProps`)" -->
 <details>
-<summary>Props (<code>gfx.RadioProps</code>)</summary>
+<summary>Props (<code>ui.RadioProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -182,9 +182,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example port="gfx" name="doc-elements-select" reactive="doc-elements-select-reactive" imperative="doc-elements-select-imperative" title="Select" hint="Open the menu and pick a fruit; Durian is disabled."></kite-example>
 
-<!-- genref:start props pkg=gfx type=SelectProps omit=ElementProps details="Props (`gfx.SelectProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=SelectProps omit=ElementProps details="Props (`ui.SelectProps`)" -->
 <details>
-<summary>Props (<code>gfx.SelectProps</code>)</summary>
+<summary>Props (<code>ui.SelectProps</code>)</summary>
 
 **Properties**
 
@@ -205,9 +205,9 @@ Also accepts all shared `ElementProps` fields.
 </details>
 <!-- genref:end -->
 
-<!-- genref:start props pkg=gfx type=SelectOptionProps omit=ElementProps details="Props (`gfx.SelectOptionProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=SelectOptionProps omit=ElementProps details="Props (`ui.SelectOptionProps`)" -->
 <details>
-<summary>Props (<code>gfx.SelectOptionProps</code>)</summary>
+<summary>Props (<code>ui.SelectOptionProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -225,9 +225,9 @@ A `Label` associates with either a wrapped control or a matching `ID` via `For`,
 
 <kite-example port="gfx" name="doc-elements-label" reactive="doc-elements-label-reactive" imperative="doc-elements-label-imperative" title="Label" hint="Click Email to focus the input via For/ID, or click Subscribe to toggle."></kite-example>
 
-<!-- genref:start props pkg=gfx type=LabelProps omit=ElementProps details="Props (`gfx.LabelProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=LabelProps omit=ElementProps details="Props (`ui.LabelProps`)" -->
 <details>
-<summary>Props (<code>gfx.LabelProps</code>)</summary>
+<summary>Props (<code>ui.LabelProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -244,9 +244,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example port="gfx" name="doc-elements-progress" reactive="doc-elements-progress-reactive" imperative="doc-elements-progress-imperative" title="Progress" hint="Press +20% to advance or Indeterminate to toggle the sweeping animation."></kite-example>
 
-<!-- genref:start props pkg=gfx type=ProgressProps omit=ElementProps details="Props (`gfx.ProgressProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=ProgressProps omit=ElementProps details="Props (`ui.ProgressProps`)" -->
 <details>
-<summary>Props (<code>gfx.ProgressProps</code>)</summary>
+<summary>Props (<code>ui.ProgressProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -266,9 +266,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example port="gfx" name="doc-elements-image" reactive="doc-elements-image-reactive" imperative="doc-elements-image-imperative" title="Image" hint="Press Swap palette to replace the programmatic RGBA bitmap."></kite-example>
 
-<!-- genref:start props pkg=gfx type=ImageProps omit=ElementProps details="Props (`gfx.ImageProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=ImageProps omit=ElementProps details="Props (`ui.ImageProps`)" -->
 <details>
-<summary>Props (<code>gfx.ImageProps</code>)</summary>
+<summary>Props (<code>ui.ImageProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -291,9 +291,9 @@ Structure tables with `THead`, `TBody`, and `TFoot` sections holding `TR` rows o
 
 <kite-example port="gfx" name="doc-elements-table" reactive="doc-elements-table-reactive" imperative="doc-elements-table-imperative" title="Table" hint="Header cells center automatically and the footer row spans two columns."></kite-example>
 
-<!-- genref:start props pkg=gfx type=TableCellProps omit=ElementProps details="Props (`gfx.TableCellProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=TableCellProps omit=ElementProps details="Props (`ui.TableCellProps`)" -->
 <details>
-<summary>Props (<code>gfx.TableCellProps</code>)</summary>
+<summary>Props (<code>ui.TableCellProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -328,9 +328,9 @@ In Kitex, read the anchor element from a `Ref` after the first render.
 
 <kite-example port="gfx" name="doc-elements-dialog" reactive="doc-elements-dialog-reactive" imperative="doc-elements-dialog-imperative" title="Dialog" hint="Click Discard… to open the modal, then press Escape, Keep, or Discard."></kite-example>
 
-<!-- genref:start props pkg=gfx type=DialogProps omit=ElementProps details="Props (`gfx.DialogProps`)" -->
+<!-- genref:start props pkg=gfx/ui type=DialogProps omit=ElementProps details="Props (`ui.DialogProps`)" -->
 <details>
-<summary>Props (<code>gfx.DialogProps</code>)</summary>
+<summary>Props (<code>ui.DialogProps</code>)</summary>
 
 **Properties**
 
@@ -383,32 +383,32 @@ err = app.Run(ctx)
 <!-- genref:start elements port=gfx -->
 | Reactive tag (Kitex) | Imperative (`element`) | Use it for |
 | --- | --- | --- |
-| `gfx.View` (`gfx.Div`) | `element.View` | Creates a general-purpose container for child nodes. |
-| `gfx.Text` | `element.Text` | Creates an inline container for styled text. |
-| `gfx.Span` | `element.Span` | Creates an inline container, like an HTML span. |
-| `gfx.Br` | `element.Br` | Forces a line break inside inline content. |
-| `gfx.Label` | `element.Label` | Captions a control, and activates it when clicked. |
-| `gfx.Button` | `element.Button` | Creates a control that can be activated by mouse or keyboard. |
-| `gfx.TextInput` | `element.TextInput` | Creates an editable text field configured by `TextInputProps`. |
-| `gfx.TextArea` | `element.TextArea` | Creates an editable multi-line text field configured by `TextAreaProps`. |
-| `gfx.Checkbox` | `element.Checkbox` | Creates a control with an on and an off state. |
-| `gfx.RadioGroup`, `gfx.Radio` | `element.RadioGroup`, `element.Radio` | Owns a set of `Radio` elements and keeps one of them selected. |
-| `gfx.Select`, `gfx.SelectOption` | `element.Select`, `element.Option` | Lets the user pick one `Option` from a menu. |
-| `gfx.Progress` | `element.Progress` | Shows how far a task has come. |
-| `gfx.Image` | `element.Image` | Displays the source supplied in `ImageProps`. |
-| `gfx.UL`, `gfx.OL`, `gfx.LI` | `element.UL`, `element.OL`, `element.LI` | Bulleted (`UL`) and numbered (`OL`) lists of `LI` items. |
-| `gfx.Table`, `gfx.THead`, `gfx.TBody`, `gfx.TFoot`, `gfx.TR`, `gfx.TH`, `gfx.TD` | `element.Table`, `element.THead`, `element.TBody`, `element.TFoot`, `element.TR`, `element.TH`, `element.TD` | Lays its rows and cells out as a grid. |
-| `gfx.Overlay` | `element.Overlay` | Creates a container that can be positioned relative to an anchor element. |
-| `gfx.Dialog` | `element.Dialog` | A modal layer that centers its child and traps focus. |
+| `ui.Box` | `element.Box` | Creates a general-purpose container for child nodes. |
+| `ui.Text` | `element.Text` | Creates an inline container for styled text. |
+| `ui.Span` | `element.Span` | Creates an inline container, like an HTML span. |
+| `ui.Br` | `element.Br` | Forces a line break inside inline content. |
+| `ui.Label` | `element.Label` | Captions a control, and activates it when clicked. |
+| `ui.Button` | `element.Button` | Creates a control that can be activated by mouse or keyboard. |
+| `ui.TextInput` | `element.TextInput` | Creates an editable text field configured by `TextInputProps`. |
+| `ui.TextArea` | `element.TextArea` | Creates an editable multi-line text field configured by `TextAreaProps`. |
+| `ui.Checkbox` | `element.Checkbox` | Creates a control with an on and an off state. |
+| `ui.RadioGroup`, `ui.Radio` | `element.RadioGroup`, `element.Radio` | Owns a set of `Radio` elements and keeps one of them selected. |
+| `ui.Select`, `ui.SelectOption` | `element.Select`, `element.Option` | Lets the user pick one `Option` from a menu. |
+| `ui.Progress` | `element.Progress` | Shows how far a task has come. |
+| `ui.Image` | `element.Image` | Displays the source supplied in `ImageProps`. |
+| `ui.UL`, `ui.OL`, `ui.LI` | `element.UL`, `element.OL`, `element.LI` | Bulleted (`UL`) and numbered (`OL`) lists of `LI` items. |
+| `ui.Table`, `ui.THead`, `ui.TBody`, `ui.TFoot`, `ui.TR`, `ui.TH`, `ui.TD` | `element.Table`, `element.THead`, `element.TBody`, `element.TFoot`, `element.TR`, `element.TH`, `element.TD` | Lays its rows and cells out as a grid. |
+| `ui.Overlay` | `element.Overlay` | Creates a container that can be positioned relative to an anchor element. |
+| `ui.Dialog` | `element.Dialog` | A modal layer that centers its child and traps focus. |
 <!-- genref:end -->
 
-There is no separate scroll element: any `View` scrolls when it has a constrained height and `OverflowY(style.OverflowAuto)`. For menus other than a select, build them from `Button` and `Overlay`.
+There is no separate scroll element: any `Box` scrolls when it has a constrained height and `OverflowY(style.OverflowAuto)`. For menus other than a select, build them from `Button` and `Overlay`.
 
 ## Props shared by every element
 
 `ElementProps` (and the structs derived from it) carries these fields:
 
-<!-- genref:start props pkg=gfx type=ElementProps -->
+<!-- genref:start props pkg=gfx/ui type=ElementProps -->
 **Properties**
 
 | Property | Type | Description |

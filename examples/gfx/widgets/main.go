@@ -11,9 +11,9 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -43,9 +43,9 @@ var App = kitex.FC("ComponentGallery", func(kitex.NoProps) kitex.Node {
 
 	visible := filterEntries(selected(), query())
 
-	return gfx.View.Style(s.Page,
+	return ui.Box.Style(s.Page,
 		Sidebar.Props(SidebarProps{Selected: selected(), OnSelect: setSelected}),
-		gfx.View.Style(s.Content,
+		ui.Box.Style(s.Content,
 			Header.Props(HeaderProps{
 				Shown:   len(visible),
 				Total:   len(entries),
@@ -108,14 +108,14 @@ type SidebarProps struct {
 var Sidebar = kitex.FC("Sidebar", func(p SidebarProps) kitex.Node {
 	s := sidebarStyle
 
-	return gfx.View.Style(s.Sidebar,
-		gfx.View.Style(s.Eyebrow,
+	return ui.Box.Style(s.Sidebar,
+		ui.Box.Style(s.Eyebrow,
 			kitex.Text("KITE   /   GFX"),
 		),
-		gfx.View.Style(s.Brand,
+		ui.Box.Style(s.Brand,
 			kitex.Text("Components"),
 		),
-		gfx.View.Style(s.NavGroup,
+		ui.Box.Style(s.NavGroup,
 			kitex.Map(categories, func(c category, _ int) kitex.Node {
 				return CategoryButton.Props(CategoryButtonProps{
 					Key:      c.ID,
@@ -125,7 +125,7 @@ var Sidebar = kitex.FC("Sidebar", func(p SidebarProps) kitex.Node {
 				})
 			}),
 		),
-		gfx.View.Style(s.SideNote,
+		ui.Box.Style(s.SideNote,
 			kitex.Text("Every element in the GFX port, running live."),
 		),
 	)
@@ -179,7 +179,7 @@ var CategoryButton = kitex.FC("CategoryButton", func(p CategoryButtonProps) kite
 		p.OnSelect(p.Category.ID)
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:      "nav-" + p.Category.ID,
 		Style:   look,
 		OnPress: choose,
@@ -238,16 +238,16 @@ type HeaderProps struct {
 var Header = kitex.FC("Header", func(p HeaderProps) kitex.Node {
 	s := headerStyle
 
-	return gfx.View.Style(s.Header,
-		gfx.View(gfx.ViewProps{},
-			gfx.View.Style(s.Title,
+	return ui.Box.Style(s.Header,
+		ui.Box(ui.BoxProps{},
+			ui.Box.Style(s.Title,
 				kitex.Text("Component gallery"),
 			),
-			gfx.View(gfx.ViewProps{ID: "count", Style: s.Subtitle},
+			ui.Box(ui.BoxProps{ID: "count", Style: s.Subtitle},
 				kitex.Textf("%d of %d components", p.Shown, p.Total),
 			),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "search",
 			Placeholder:     "Search components",
 			AccessibleLabel: "Search components",
@@ -285,12 +285,12 @@ type EntryGridProps struct {
 var EntryGrid = kitex.FC("EntryGrid", func(p EntryGridProps) kitex.Node {
 	s := entryGridStyle
 
-	return gfx.View(gfx.ViewProps{ID: "grid", Style: s.Grid},
+	return ui.Box(ui.BoxProps{ID: "grid", Style: s.Grid},
 		kitex.Map(p.Entries, func(e entry, _ int) kitex.Node {
 			return GalleryCard.Props(galleryCardProps{Key: e.ID, Entry: e})
 		}),
 		kitex.If(len(p.Entries) == 0, func() kitex.Node {
-			return gfx.View(gfx.ViewProps{ID: "empty", Style: s.Empty},
+			return ui.Box(ui.BoxProps{ID: "empty", Style: s.Empty},
 				kitex.Textf("No components match “%s”.", p.Query),
 			)
 		}),
@@ -337,10 +337,10 @@ var GalleryCard = kitex.FC("GalleryCard", func(p galleryCardProps) kitex.Node {
 		Tag:   e.Tag,
 		Style: s.Card,
 	},
-		gfx.View.Style(s.Summary,
+		ui.Box.Style(s.Summary,
 			kitex.Text(e.Summary),
 		),
-		gfx.View.Style(s.Stage,
+		ui.Box.Style(s.Stage,
 			e.Demo(),
 		),
 	)
@@ -384,23 +384,23 @@ var Swatch = kitex.FC("Swatch", func(p swatchProps) kitex.Node {
 		Flex(float32(p.Weight), 1, style.Px(0)).
 		Background(style.Hex(p.Color))
 
-	return gfx.View.Style(box,
+	return ui.Box.Style(box,
 		kitex.Text(p.Text),
 	)
 })
 
-// ViewDemoStyle holds the styles for ViewDemo.
-type ViewDemoStyle struct {
+// BoxDemoStyle holds the styles for BoxDemo.
+type BoxDemoStyle struct {
 	Row style.Style
 }
 
-var viewDemoStyle = ViewDemoStyle{Row: rowStyle}
+var boxDemoStyle = BoxDemoStyle{Row: rowStyle}
 
-// ViewDemo shows flex items sharing a row.
-var ViewDemo = kitex.FC("ViewDemo", func(kitex.NoProps) kitex.Node {
-	s := viewDemoStyle
+// BoxDemo shows flex items sharing a row.
+var BoxDemo = kitex.FC("BoxDemo", func(kitex.NoProps) kitex.Node {
+	s := boxDemoStyle
 
-	return gfx.View(gfx.ViewProps{ID: "demo-view", Style: s.Row},
+	return ui.Box(ui.BoxProps{ID: "demo-box", Style: s.Row},
 		Swatch.Props(swatchProps{Key: "a", Weight: 1, Color: "#116f73", Text: "grow 1"}),
 		Swatch.Props(swatchProps{Key: "b", Weight: 2, Color: "#2f7f9c", Text: "grow 2"}),
 		Swatch.Props(swatchProps{Key: "c", Weight: 1, Color: "#c77d0a", Text: "grow 1"}),
@@ -412,10 +412,10 @@ type blockProps struct {
 	Text  string
 }
 
-// Block is a View wrapping one styled Text.
+// Block is a Box wrapping one styled Text.
 var Block = kitex.FC("Block", func(p blockProps) kitex.Node {
-	return gfx.View(gfx.ViewProps{},
-		gfx.Text.Style(p.Style,
+	return ui.Box(ui.BoxProps{},
+		ui.Text.Style(p.Style,
 			kitex.Text(p.Text),
 		),
 	)
@@ -440,7 +440,7 @@ var textDemoStyle = TextDemoStyle{
 var TextDemo = kitex.FC("TextDemo", func(kitex.NoProps) kitex.Node {
 	s := textDemoStyle
 
-	return gfx.View(gfx.ViewProps{ID: "demo-text", Style: s.Column},
+	return ui.Box(ui.BoxProps{ID: "demo-text", Style: s.Column},
 		Block.Props(blockProps{Style: s.Heading, Text: "Heading"}),
 		Block.Props(blockProps{
 			Style: s.Body,
@@ -466,12 +466,12 @@ var spanDemoStyle = SpanDemoStyle{
 var SpanDemo = kitex.FC("SpanDemo", func(kitex.NoProps) kitex.Node {
 	s := spanDemoStyle
 
-	return gfx.View(gfx.ViewProps{ID: "demo-span"},
-		gfx.Span.Style(s.Strong,
+	return ui.Box(ui.BoxProps{ID: "demo-span"},
+		ui.Span.Style(s.Strong,
 			kitex.Text("Kite"),
 		),
 		kitex.Text(" draws every widget"),
-		gfx.Br(gfx.BrProps{}),
+		ui.Br(ui.BrProps{}),
 		kitex.Text("on its own line."),
 	)
 })
@@ -494,7 +494,7 @@ type fieldLabelProps struct {
 var FieldLabel = kitex.FC("FieldLabel", func(p fieldLabelProps) kitex.Node {
 	s := fieldLabelStyle
 
-	return gfx.Label(gfx.LabelProps{ID: p.ID + "-label", For: p.ID, Style: s.Label},
+	return ui.Label(ui.LabelProps{ID: p.ID + "-label", For: p.ID, Style: s.Label},
 		kitex.Text(p.Text),
 	)
 })
@@ -516,15 +516,15 @@ var labelDemoStyle = LabelDemoStyle{
 var LabelDemo = kitex.FC("LabelDemo", func(kitex.NoProps) kitex.Node {
 	s := labelDemoStyle
 
-	return gfx.View.Style(s.Column,
+	return ui.Box.Style(s.Column,
 		FieldLabel.Props(fieldLabelProps{ID: "demo-label-input", Text: "Email address"}),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "demo-label-input",
 			Placeholder:     "you@example.com",
 			Style:           s.Input,
 			AccessibleLabel: "Email address",
 		}),
-		gfx.View.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kitex.Text("Click the label to focus the field."),
 		),
 	)
@@ -545,20 +545,20 @@ var listDemoStyle = ListDemoStyle{
 var ListDemo = kitex.FC("ListDemo", func(kitex.NoProps) kitex.Node {
 	s := listDemoStyle
 
-	return gfx.View(gfx.ViewProps{ID: "demo-lists", Style: s.Row},
-		gfx.View.Style(s.Grow,
-			gfx.UL(gfx.ULProps{ID: "demo-ul"},
+	return ui.Box(ui.BoxProps{ID: "demo-lists", Style: s.Row},
+		ui.Box.Style(s.Grow,
+			ui.UL(ui.ULProps{ID: "demo-ul"},
 				kitex.Map(bulletItems, func(text string, _ int) kitex.Node {
-					return gfx.LI(gfx.LIProps{Key: text},
+					return ui.LI(ui.LIProps{Key: text},
 						kitex.Text(text),
 					)
 				}),
 			),
 		),
-		gfx.View.Style(s.Grow,
-			gfx.OL(gfx.OLProps{ID: "demo-ol"},
+		ui.Box.Style(s.Grow,
+			ui.OL(ui.OLProps{ID: "demo-ol"},
 				kitex.Map(numberedItems, func(text string, _ int) kitex.Node {
-					return gfx.LI(gfx.LIProps{Key: text},
+					return ui.LI(ui.LIProps{Key: text},
 						kitex.Text(text),
 					)
 				}),
@@ -598,23 +598,23 @@ var ButtonDemo = kitex.FC("ButtonDemo", func(kitex.NoProps) kitex.Node {
 		setClicks(0)
 	}
 
-	return gfx.View.Style(s.Column,
-		gfx.View.Style(s.Row,
-			gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(s.Column,
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "demo-button",
 				Style:   s.Primary,
 				OnPress: increment,
 			},
 				kitex.Textf("Clicks: %d", clicks()),
 			),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "demo-button-reset",
 				Style:   s.Quiet,
 				OnPress: reset,
 			},
 				kitex.Text("Reset"),
 			),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:       "demo-button-disabled",
 				Style:    s.Quiet,
 				Disabled: true,
@@ -622,7 +622,7 @@ var ButtonDemo = kitex.FC("ButtonDemo", func(kitex.NoProps) kitex.Node {
 				kitex.Text("Disabled"),
 			),
 		),
-		gfx.View.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kitex.Text("Tab to a button to see its focus ring."),
 		),
 	)
@@ -653,15 +653,15 @@ var TextInputDemo = kitex.FC("TextInputDemo", func(kitex.NoProps) kitex.Node {
 		greeting = "Hello, " + name() + "!"
 	}
 
-	return gfx.View.Style(s.Column,
-		gfx.TextInput(gfx.TextInputProps{
+	return ui.Box.Style(s.Column,
+		ui.TextInput(ui.TextInputProps{
 			ID:              "demo-name",
 			Placeholder:     "Your name",
 			Style:           s.Input,
 			AccessibleLabel: "Your name",
 			OnChange:        setName,
 		}),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "demo-secret",
 			Placeholder:     "Passphrase",
 			Password:        true,
@@ -669,10 +669,10 @@ var TextInputDemo = kitex.FC("TextInputDemo", func(kitex.NoProps) kitex.Node {
 			AccessibleLabel: "Passphrase",
 			OnChange:        setSecret,
 		}),
-		gfx.View(gfx.ViewProps{ID: "demo-greeting", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-greeting", Style: s.Hint},
 			kitex.Text(greeting),
 		),
-		gfx.View(gfx.ViewProps{ID: "demo-secret-count", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-secret-count", Style: s.Hint},
 			kitex.Textf("%d characters in the passphrase.", utf8.RuneCountInString(secret())),
 		),
 	)
@@ -699,15 +699,15 @@ var TextAreaDemo = kitex.FC("TextAreaDemo", func(kitex.NoProps) kitex.Node {
 
 	bio, setBio := kitex.UseState("")
 
-	return gfx.View.Style(s.Column,
-		gfx.TextArea(gfx.TextAreaProps{
+	return ui.Box.Style(s.Column,
+		ui.TextArea(ui.TextAreaProps{
 			ID:              "demo-bio",
 			Placeholder:     "Tell us about yourself",
 			AccessibleLabel: "Bio",
 			Style:           s.Area,
 			OnChange:        setBio,
 		}),
-		gfx.View(gfx.ViewProps{ID: "demo-bio-count", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-bio-count", Style: s.Hint},
 			kitex.Textf("%d / %d characters", utf8.RuneCountInString(bio()), bioLimit),
 		),
 	)
@@ -733,9 +733,9 @@ var CheckboxDemo = kitex.FC("CheckboxDemo", func(kitex.NoProps) kitex.Node {
 	news, setNews := kitex.UseState(true)
 	terms, setTerms := kitex.UseState(false)
 
-	return gfx.View.Style(s.Column,
-		gfx.View.Style(s.Row,
-			gfx.Checkbox(gfx.CheckboxProps{
+	return ui.Box.Style(s.Column,
+		ui.Box.Style(s.Row,
+			ui.Checkbox(ui.CheckboxProps{
 				ID:              "demo-news",
 				Checked:         news(),
 				OnChange:        setNews,
@@ -743,8 +743,8 @@ var CheckboxDemo = kitex.FC("CheckboxDemo", func(kitex.NoProps) kitex.Node {
 			}),
 			FieldLabel.Props(fieldLabelProps{ID: "demo-news", Text: "Product news"}),
 		),
-		gfx.View.Style(s.Row,
-			gfx.Checkbox(gfx.CheckboxProps{
+		ui.Box.Style(s.Row,
+			ui.Checkbox(ui.CheckboxProps{
 				ID:              "demo-terms",
 				Checked:         terms(),
 				OnChange:        setTerms,
@@ -752,18 +752,18 @@ var CheckboxDemo = kitex.FC("CheckboxDemo", func(kitex.NoProps) kitex.Node {
 			}),
 			FieldLabel.Props(fieldLabelProps{ID: "demo-terms", Text: "Accept the terms"}),
 		),
-		gfx.View.Style(s.Row,
-			gfx.Checkbox(gfx.CheckboxProps{
+		ui.Box.Style(s.Row,
+			ui.Checkbox(ui.CheckboxProps{
 				ID:              "demo-locked",
 				Checked:         true,
 				Disabled:        true,
 				AccessibleLabel: "Locked option",
 			}),
-			gfx.Text.Style(s.Hint,
+			ui.Text.Style(s.Hint,
 				kitex.Text("Locked option"),
 			),
 		),
-		gfx.View(gfx.ViewProps{ID: "demo-checks", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-checks", Style: s.Hint},
 			kitex.Textf("News is %s. Terms are %s.", onOff(news()), onOff(terms())),
 		),
 	)
@@ -790,8 +790,8 @@ var SelectDemo = kitex.FC("SelectDemo", func(kitex.NoProps) kitex.Node {
 
 	summary := fruitSummary(fruit())
 
-	return gfx.View.Style(s.Column,
-		gfx.Select(gfx.SelectProps{
+	return ui.Box.Style(s.Column,
+		ui.Select(ui.SelectProps{
 			ID:              "demo-fruit",
 			Value:           fruit(),
 			Placeholder:     "Pick a fruit",
@@ -800,7 +800,7 @@ var SelectDemo = kitex.FC("SelectDemo", func(kitex.NoProps) kitex.Node {
 			OnChange:        setFruit,
 		},
 			kitex.Map(fruits, func(f fruitOption, _ int) kitex.Node {
-				return gfx.SelectOption(gfx.SelectOptionProps{
+				return ui.SelectOption(ui.SelectOptionProps{
 					Key:      f.Value,
 					Value:    f.Value,
 					Label:    f.Name,
@@ -808,7 +808,7 @@ var SelectDemo = kitex.FC("SelectDemo", func(kitex.NoProps) kitex.Node {
 				})
 			}),
 		),
-		gfx.View(gfx.ViewProps{ID: "demo-fruit-value", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-fruit-value", Style: s.Hint},
 			kitex.Text(summary),
 		),
 	)
@@ -833,8 +833,8 @@ var RadioDemo = kitex.FC("RadioDemo", func(kitex.NoProps) kitex.Node {
 
 	plan, setPlan := kitex.UseState("pro")
 
-	return gfx.View.Style(s.Column,
-		gfx.RadioGroup(gfx.RadioGroupProps{
+	return ui.Box.Style(s.Column,
+		ui.RadioGroup(ui.RadioGroupProps{
 			ID:              "demo-plan",
 			Value:           plan(),
 			OnChange:        setPlan,
@@ -844,13 +844,13 @@ var RadioDemo = kitex.FC("RadioDemo", func(kitex.NoProps) kitex.Node {
 			kitex.Map(plans, func(p planOption, _ int) kitex.Node {
 				id := "demo-plan-" + p.Value
 
-				return gfx.View(gfx.ViewProps{Key: p.Value, Style: s.Row},
-					gfx.Radio(gfx.RadioProps{ID: id, Value: p.Value, AccessibleLabel: p.Name}),
+				return ui.Box(ui.BoxProps{Key: p.Value, Style: s.Row},
+					ui.Radio(ui.RadioProps{ID: id, Value: p.Value, AccessibleLabel: p.Name}),
 					FieldLabel.Props(fieldLabelProps{ID: id, Text: p.Name}),
 				)
 			}),
 		),
-		gfx.View(gfx.ViewProps{ID: "demo-plan-value", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-plan-value", Style: s.Hint},
 			kitex.Textf("Selected plan: %s.", plan()),
 		),
 	)
@@ -889,34 +889,34 @@ var ProgressDemo = kitex.FC("ProgressDemo", func(kitex.NoProps) kitex.Node {
 		setDone(min(100, max(0, done()+10)))
 	}
 
-	return gfx.View.Style(s.Column,
-		gfx.Progress(gfx.ProgressProps{
+	return ui.Box.Style(s.Column,
+		ui.Progress(ui.ProgressProps{
 			ID:              "demo-progress",
 			Value:           float32(done()),
 			Max:             100,
 			AccessibleLabel: "Upload",
 			Style:           s.Bar,
 		}),
-		gfx.View.Style(s.Row,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "demo-progress-less",
 				Style:   s.Quiet,
 				OnPress: less,
 			},
 				kitex.Text("−10"),
 			),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "demo-progress-more",
 				Style:   s.Quiet,
 				OnPress: more,
 			},
 				kitex.Text("+10"),
 			),
-			gfx.View(gfx.ViewProps{ID: "demo-progress-value", Style: s.Hint},
+			ui.Box(ui.BoxProps{ID: "demo-progress-value", Style: s.Hint},
 				kitex.Textf("%d%%", done()),
 			),
 		),
-		gfx.Progress(gfx.ProgressProps{
+		ui.Progress(ui.ProgressProps{
 			ID:              "demo-waiting",
 			Indeterminate:   true,
 			AccessibleLabel: "Waiting",
@@ -945,34 +945,34 @@ var tableDemoStyle = TableDemoStyle{
 var TableDemo = kitex.FC("TableDemo", func(kitex.NoProps) kitex.Node {
 	s := tableDemoStyle
 
-	return gfx.Table(gfx.TableProps{ID: "demo-table", Style: s.Table},
-		gfx.THead(gfx.TableGroupProps{},
-			gfx.TR(gfx.TableRowProps{},
+	return ui.Table(ui.TableProps{ID: "demo-table", Style: s.Table},
+		ui.THead(ui.TableGroupProps{},
+			ui.TR(ui.TableRowProps{},
 				kitex.Map(tableHeaders, func(h string, _ int) kitex.Node {
-					return gfx.TH(gfx.TableCellProps{Key: h, Style: s.Head},
+					return ui.TH(ui.TableCellProps{Key: h, Style: s.Head},
 						kitex.Text(h),
 					)
 				}),
 			),
 		),
-		gfx.TBody(gfx.TableGroupProps{},
+		ui.TBody(ui.TableGroupProps{},
 			kitex.Map(packages, func(pkg packageRow, _ int) kitex.Node {
-				return gfx.TR(gfx.TableRowProps{Key: pkg.Name},
-					gfx.TD.Style(s.Cell,
+				return ui.TR(ui.TableRowProps{Key: pkg.Name},
+					ui.TD.Style(s.Cell,
 						kitex.Text(pkg.Name),
 					),
-					gfx.TD.Style(s.Cell,
+					ui.TD.Style(s.Cell,
 						kitex.Text(pkg.Role),
 					),
-					gfx.TD.Style(s.Cell,
+					ui.TD.Style(s.Cell,
 						kitex.Text(pkg.Port),
 					),
 				)
 			}),
 		),
-		gfx.TFoot(gfx.TableGroupProps{},
-			gfx.TR(gfx.TableRowProps{},
-				gfx.TD(gfx.TableCellProps{Style: s.Foot, ColSpan: 3},
+		ui.TFoot(ui.TableGroupProps{},
+			ui.TR(ui.TableRowProps{},
+				ui.TD(ui.TableCellProps{Style: s.Foot, ColSpan: 3},
 					kitex.Text("3 packages"),
 				),
 			),
@@ -995,7 +995,7 @@ var imageDemoStyle = ImageDemoStyle{
 var ImageDemo = kitex.FC("ImageDemo", func(kitex.NoProps) kitex.Node {
 	s := imageDemoStyle
 
-	return gfx.Image(gfx.ImageProps{
+	return ui.Image(ui.ImageProps{
 		ID:              "demo-image",
 		Source:          banner,
 		AccessibleLabel: "Teal to amber stripes",
@@ -1033,8 +1033,8 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(kitex.NoProps) kitex.Node {
 		setOpen(!open())
 	}
 
-	return gfx.View.Style(s.Row,
-		gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(s.Row,
+		ui.Button(ui.ButtonProps{
 			ID:      "demo-tip-button",
 			Ref:     anchor,
 			Style:   s.Button,
@@ -1043,7 +1043,7 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(kitex.NoProps) kitex.Node {
 			kitex.Text("Toggle tip"),
 		),
 		kitex.If(open() && anchor.Current != nil, func() kitex.Node {
-			return gfx.Overlay(gfx.OverlayProps{
+			return ui.Overlay(ui.OverlayProps{
 				ID:   "demo-tip",
 				Role: "tooltip",
 				Config: element.OverlayConfig{
@@ -1053,7 +1053,7 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(kitex.NoProps) kitex.Node {
 					ZIndex:    50,
 				},
 			},
-				gfx.View.Style(s.Tip,
+				ui.Box.Style(s.Tip,
 					kitex.Text("Overlays sit next to their anchor and flip when space runs out."),
 				),
 			)
@@ -1100,9 +1100,9 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 		setOpen(false)
 	}
 
-	return gfx.View(gfx.ViewProps{},
-		gfx.View.Style(s.Row,
-			gfx.Button(gfx.ButtonProps{
+	return ui.Box(ui.BoxProps{},
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "demo-dialog-open",
 				Style:   s.Primary,
 				OnPress: show,
@@ -1110,7 +1110,7 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 				kitex.Text("Reset settings…"),
 			),
 		),
-		gfx.View(gfx.ViewProps{ID: "demo-dialog-result", Style: s.Result},
+		ui.Box(ui.BoxProps{ID: "demo-dialog-result", Style: s.Result},
 			kitex.Text(result()),
 		),
 		kitex.If(open(), func() kitex.Node {
@@ -1162,26 +1162,26 @@ type ResetDialogProps struct {
 var ResetDialog = kitex.FC("ResetDialog", func(p ResetDialogProps) kitex.Node {
 	s := resetDialogStyle
 
-	return gfx.Dialog(gfx.DialogProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:              "demo-dialog",
 		AccessibleLabel: "Reset settings",
 		OnCancel:        p.OnDismiss,
 	},
-		gfx.View.Style(s.Panel,
+		ui.Box.Style(s.Panel,
 			Block.Props(blockProps{Style: s.Title, Text: "Reset settings?"}),
-			gfx.View.Style(s.Body,
+			ui.Box.Style(s.Body,
 				kitex.Text("Every option returns to its default. "+
 					"Press Escape to keep your settings."),
 			),
-			gfx.View.Style(s.Actions,
-				gfx.Button(gfx.ButtonProps{
+			ui.Box.Style(s.Actions,
+				ui.Button(ui.ButtonProps{
 					ID:      "demo-dialog-cancel",
 					Style:   s.Quiet,
 					OnPress: p.OnKeep,
 				},
 					kitex.Text("Cancel"),
 				),
-				gfx.Button(gfx.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "demo-dialog-confirm",
 					Style:   s.Primary,
 					OnPress: p.OnConfirm,
@@ -1263,93 +1263,93 @@ type entry struct {
 
 var entries = []entry{
 	{
-		ID: "view", Category: "layout", Name: "View", Tag: "gfx.View",
+		ID: "box", Category: "layout", Name: "Box", Tag: "ui.Box",
 		Summary: "The basic container. Lay children out with flexbox or grid, " +
 			"add padding, borders and shadows, and scroll with overflow.",
-		Demo: ViewDemo,
+		Demo: BoxDemo,
 	},
 	{
-		ID: "text", Category: "text", Name: "Text", Tag: "gfx.Text",
+		ID: "text", Category: "text", Name: "Text", Tag: "ui.Text",
 		Summary: "Inline text that wraps inside its container. " +
 			"Style size, weight, color and line height.",
 		Demo: TextDemo,
 	},
 	{
-		ID: "span", Category: "text", Name: "Span and Br", Tag: "gfx.Span",
+		ID: "span", Category: "text", Name: "Span and Br", Tag: "ui.Span",
 		Summary: "Span styles part of a line. Br breaks the line where you want it.",
 		Demo:    SpanDemo,
 	},
 	{
-		ID: "label", Category: "text", Name: "Label", Tag: "gfx.Label",
+		ID: "label", Category: "text", Name: "Label", Tag: "ui.Label",
 		Summary: "Captions a control. Clicking the label focuses or toggles " +
 			"the control it names.",
 		Demo: LabelDemo,
 	},
 	{
-		ID: "lists", Category: "text", Name: "Lists", Tag: "gfx.UL",
+		ID: "lists", Category: "text", Name: "Lists", Tag: "ui.UL",
 		Summary: "UL draws bullets, OL numbers its items, and LI is one entry.",
 		Demo:    ListDemo,
 	},
 	{
-		ID: "button", Category: "forms", Name: "Button", Tag: "gfx.Button",
+		ID: "button", Category: "forms", Name: "Button", Tag: "ui.Button",
 		Summary: "Runs an action on click, Enter or Space. " +
 			"Style hover, focus-visible and disabled states.",
 		Demo: ButtonDemo,
 	},
 	{
-		ID: "textinput", Category: "forms", Name: "TextInput", Tag: "gfx.TextInput",
+		ID: "textinput", Category: "forms", Name: "TextInput", Tag: "ui.TextInput",
 		Summary: "A single-line field with a placeholder, selection, clipboard " +
 			"support and an optional password mask.",
 		Demo: TextInputDemo,
 	},
 	{
-		ID: "textarea", Category: "forms", Name: "TextArea", Tag: "gfx.TextArea",
+		ID: "textarea", Category: "forms", Name: "TextArea", Tag: "ui.TextArea",
 		Summary: "A multi-line field that wraps long lines and scrolls to the caret.",
 		Demo:    TextAreaDemo,
 	},
 	{
-		ID: "checkbox", Category: "forms", Name: "Checkbox", Tag: "gfx.Checkbox",
+		ID: "checkbox", Category: "forms", Name: "Checkbox", Tag: "ui.Checkbox",
 		Summary: "A box that toggles on and off. It reports a change only when " +
 			"the user toggles it.",
 		Demo: CheckboxDemo,
 	},
 	{
-		ID: "radio", Category: "forms", Name: "RadioGroup", Tag: "gfx.RadioGroup",
+		ID: "radio", Category: "forms", Name: "RadioGroup", Tag: "ui.RadioGroup",
 		Summary: "Radios share one selection. Arrow keys move between them, " +
 			"wrapping at the ends.",
 		Demo: RadioDemo,
 	},
 	{
-		ID: "select", Category: "forms", Name: "Select", Tag: "gfx.Select",
+		ID: "select", Category: "forms", Name: "Select", Tag: "ui.Select",
 		Summary: "Pick one option from a menu that opens below the control, or " +
 			"above it when there is no room. SelectOption lists the choices.",
 		Demo: SelectDemo,
 	},
 	{
-		ID: "progress", Category: "display", Name: "Progress", Tag: "gfx.Progress",
+		ID: "progress", Category: "display", Name: "Progress", Tag: "ui.Progress",
 		Summary: "Shows how far a task has come, or an endless sweep when the " +
 			"length is unknown.",
 		Demo: ProgressDemo,
 	},
 	{
-		ID: "table", Category: "display", Name: "Table", Tag: "gfx.Table",
+		ID: "table", Category: "display", Name: "Table", Tag: "ui.Table",
 		Summary: "Rows and columns that share widths. Cells can span columns and " +
 			"rows. Built from THead, TBody, TFoot, TR, TH and TD.",
 		Demo: TableDemo,
 	},
 	{
-		ID: "image", Category: "display", Name: "Image", Tag: "gfx.Image",
+		ID: "image", Category: "display", Name: "Image", Tag: "ui.Image",
 		Summary: "Draws a Go image, scaled to the size you give it.",
 		Demo:    ImageDemo,
 	},
 	{
-		ID: "overlay", Category: "overlays", Name: "Overlay", Tag: "gfx.Overlay",
+		ID: "overlay", Category: "overlays", Name: "Overlay", Tag: "ui.Overlay",
 		Summary: "A layer anchored to another element. It flips to the other side " +
 			"when space runs out.",
 		Demo: OverlayDemo,
 	},
 	{
-		ID: "dialog", Category: "overlays", Name: "Dialog", Tag: "gfx.Dialog",
+		ID: "dialog", Category: "overlays", Name: "Dialog", Tag: "ui.Dialog",
 		Summary: "A modal layer that dims the window, traps focus, and closes on " +
 			"Escape or a click outside.",
 		Demo: DialogDemo,

@@ -3,6 +3,8 @@ title: Hooks
 description: Manage state, effects, context, and host services from a component.
 ---
 
+> Import `term/ui` for Terminal examples and `gfx/ui` for GFX examples. Both use `ui`.
+>
 > `kitex.Use*` hooks work on every port. Examples that need port elements show Terminal and GFX tabs. Looking for port-specific hooks? See [Terminal hooks](../term/hooks.md) or [GFX hooks](../gfx/hooks.md).
 
 ## Rules of hooks
@@ -31,11 +33,11 @@ var filter = kitex.FC("Filter", func(kitex.NoProps) kitex.Node {
 	handleClear := func() { setQuery("") }
 
 	return kitex.Fragment(
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			Value:         query(),
 			OnValueChange: setQuery,
 		}),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			OnPress: handleClear,
 		}, kitex.Text("Clear")),
 	)
@@ -51,11 +53,11 @@ var filter = kitex.FC("Filter", func(kitex.NoProps) kitex.Node {
 	handleClear := func() { setQuery("") }
 
 	return kitex.Fragment(
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			Value:    query(),
 			OnChange: setQuery,
 		}),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			OnPress: handleClear,
 		}, kitex.Text("Clear")),
 	)
@@ -110,7 +112,7 @@ var queue = kitex.FC("Queue", func(kitex.NoProps) kitex.Node {
 
 	handleClear := func() { setItems(nil) }
 
-	return term.Button(term.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		OnPress: handleClear,
 	}, kitex.Textf("Clear queue (%d)", len(items())))
 })
@@ -128,7 +130,7 @@ var queue = kitex.FC("Queue", func(kitex.NoProps) kitex.Node {
 
 	handleClear := func() { setItems(nil) }
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		OnPress: handleClear,
 	}, kitex.Textf("Clear queue (%d)", len(items())))
 })
@@ -162,11 +164,11 @@ var pager = kitex.FC("Pager", func(kitex.NoProps) kitex.Node {
 	handleNext := func() { dispatch(1) }
 
 	return kitex.Fragment(
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			OnPress: handlePrev,
 		}, kitex.Text("Previous")),
 		kitex.Textf("Page %d", page().Number),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			OnPress: handleNext,
 		}, kitex.Text("Next")),
 	)
@@ -193,11 +195,11 @@ var pager = kitex.FC("Pager", func(kitex.NoProps) kitex.Node {
 	handleNext := func() { dispatch(1) }
 
 	return kitex.Fragment(
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			OnPress: handlePrev,
 		}, kitex.Text("Previous")),
 		kitex.Textf("Page %d", page().Number),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			OnPress: handleNext,
 		}, kitex.Text("Next")),
 	)
@@ -403,7 +405,7 @@ var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
 	}, 200*time.Millisecond, text)
 
 	return kitex.Fragment(
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			Value:         text,
 			OnValueChange: setDraft,
 		}),
@@ -425,7 +427,7 @@ var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
 	}, 200*time.Millisecond, text)
 
 	return kitex.Fragment(
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			Value:    text,
 			OnChange: setDraft,
 		}),
@@ -440,5 +442,5 @@ var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
 
 Host integrations such as keyboard shortcuts, viewport dimensions, window titles, and color scheme live in each port's package:
 
-- **[Terminal hooks](../term/hooks.md)** — `term.UseKey`, `term.UseKeyboard`, `term.UseFocus`, `term.UseWindowFocus`, `term.UseViewportSize`, `term.UseColorScheme`, `term.UseTitle`, `term.UseBell`, `term.UseProgressBar`, `term.UseProgramResume`, `term.UseElement`, `term.UseDocument`, and `term.UseTerminal`.
-- **[GFX hooks](../gfx/hooks.md)** — `gfx.UseColorScheme` and `gfx.UseDocument`.
+- **[Terminal hooks](../term/hooks.md)** — `ui.UseKey`, `ui.UseKeyboard`, `ui.UseFocus`, `ui.UseWindowFocus`, `ui.UseViewportSize`, `ui.UseColorScheme`, `ui.UseTitle`, `ui.UseBell`, `ui.UseProgressBar`, `ui.UseProgramResume`, `ui.UseElement`, `ui.UseDocument`, and `ui.UseTerminal`.
+- **[GFX hooks](../gfx/hooks.md)** — `ui.UseColorScheme` and `ui.UseDocument`.

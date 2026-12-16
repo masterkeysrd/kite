@@ -20,7 +20,7 @@ type ProgressElement struct {
 	value         float32
 	max           float32
 	indeterminate bool
-	fill          *ViewElement
+	fill          *BoxElement
 	fillStyle     style.Style
 }
 
@@ -58,7 +58,7 @@ var (
 func NewProgress(doc dom.Document, value float32) *ProgressElement {
 	p := &ProgressElement{value: value, max: 1}
 	p.initBase(doc.CreateElement("progress", p), p, &progressTrack)
-	p.fill = newUAView(doc, "ua-progress-fill", progressFill)
+	p.fill = newUABox(doc, "ua-progress-fill", progressFill)
 	root := doc.CreateElement("ua-progress-root", nil)
 	root.AppendChild(p.fill)
 	p.AttachUARoot(root)

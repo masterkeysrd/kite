@@ -7,9 +7,9 @@ import (
 	"weak"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/trail"
 )
 
@@ -22,13 +22,13 @@ func TestStaticReleasesScrollback(t *testing.T) {
 				kitex.UseLayoutEffect(func() {
 					item = weak.Make(ref.Current)
 				})
-				return term.Box(term.BoxProps{Ref: ref}, kitex.Text(value))
+				return ui.Box(ui.BoxProps{Ref: ref}, kitex.Text(value))
 			})
 			app := kitex.Fragment(
 				trail.Static([]string{text}, func(value string, _ int) kitex.Node {
 					return row.Props(value)
 				}),
-				term.Box(term.BoxProps{}, kitex.Text("live")),
+				ui.Box(ui.BoxProps{}, kitex.Text("live")),
 			)
 			b := mock.New(80, 24)
 			inst, err := trail.New(app, trail.WithBackend(b))

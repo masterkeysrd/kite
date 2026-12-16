@@ -26,6 +26,7 @@ import (
 	"syscall"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -33,7 +34,7 @@ import (
 var counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	count, setCount := kitex.UseState(0)
 	
-    return gfx.Button(gfx.ButtonProps{
+    return ui.Button(ui.ButtonProps{
 		OnPress: func() {
 			setCount.Update(func(n int) int { return n + 1 })
 		},
@@ -60,7 +61,7 @@ func main() {
         Height: 160,
     })
 
-    gfx.CreateRoot(w.Body()).Render(counter())
+    ui.CreateRoot(w.Body()).Render(counter())
     app.OnStart(func(ctx context.Context) error {
         _, err := w.Open().Await(ctx)
         return err

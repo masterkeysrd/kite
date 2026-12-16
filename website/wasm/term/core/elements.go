@@ -9,9 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 )
 
@@ -266,15 +266,15 @@ var LoginForm = kitex.FC("LoginForm", func(_ kitex.NoProps) kitex.Node {
 		}
 	}
 
-	return term.Form(term.FormProps{
+	return ui.Form(ui.FormProps{
 		ID:       "login",
 		Style:    elemStyles.Column,
 		OnSubmit: handleSubmit,
 	},
-		term.Box(term.BoxProps{},
-			term.Span(term.SpanProps{}, kitex.Text("Password")),
-			term.Br(term.BrProps{}),
-			term.Input(term.InputProps{
+		ui.Box(ui.BoxProps{},
+			ui.Span(ui.SpanProps{}, kitex.Text("Password")),
+			ui.Br(ui.BrProps{}),
+			ui.Input(ui.InputProps{
 				Name:          "password",
 				Password:      true,
 				Placeholder:   "Enter password",
@@ -282,11 +282,11 @@ var LoginForm = kitex.FC("LoginForm", func(_ kitex.NoProps) kitex.Node {
 				OnValueChange: handleEdit,
 			}),
 		),
-		term.Button(term.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			Disabled: pw() == "",
 			Style:    elemStyles.Primary,
 		}, kitex.Text("Sign in")),
-		term.Box.Style(elemStyles.Muted, kitex.Text(status())),
+		ui.Box.Style(elemStyles.Muted, kitex.Text(status())),
 	)
 })
 
@@ -355,19 +355,19 @@ var ButtonDemo = kitex.FC("ButtonDemo", func(_ kitex.NoProps) kitex.Node {
 		setLocked.Update(func(v bool) bool { return !v })
 	}
 
-	return term.Box.Style(elemStyles.Column,
-		term.Box.Style(elemStyles.Row,
-			term.Button(term.ButtonProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Box.Style(elemStyles.Row,
+			ui.Button(ui.ButtonProps{
 				Disabled: locked(),
 				Style:    elemStyles.Primary,
 				OnPress:  handleDeploy,
 			}, kitex.Text("Deploy")),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   elemStyles.Button,
 				OnPress: handleToggle,
 			}, kitex.Text(label)),
 		),
-		term.Box.Style(elemStyles.Muted,
+		ui.Box.Style(elemStyles.Muted,
 			kitex.Textf("Pressed %d times", count()),
 		),
 	)
@@ -424,13 +424,13 @@ var InputDemo = kitex.FC("InputDemo", func(_ kitex.NoProps) kitex.Node {
 		status = fmt.Sprintf("%s (%d chars)", name(), n)
 	}
 
-	return term.Box.Style(elemStyles.Column,
-		term.Input(term.InputProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Input(ui.InputProps{
 			Placeholder:   "Branch name",
 			Style:         elemStyles.Input,
 			OnValueChange: setName,
 		}),
-		term.Box.Style(elemStyles.Muted, kitex.Text(status)),
+		ui.Box.Style(elemStyles.Muted, kitex.Text(status)),
 	)
 })
 
@@ -475,14 +475,14 @@ var TextAreaDemo = kitex.FC("TextAreaDemo", func(_ kitex.NoProps) kitex.Node {
 		lines = strings.Count(notes(), "\n") + 1
 	}
 
-	return term.Box.Style(elemStyles.Column,
-		term.TextArea(term.TextAreaProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.TextArea(ui.TextAreaProps{
 			Value:         notes(),
 			Placeholder:   "Release notes",
 			Style:         elemStyles.TextArea,
 			OnValueChange: setNotes,
 		}),
-		term.Box.Style(elemStyles.Muted,
+		ui.Box.Style(elemStyles.Muted,
 			kitex.Textf("Lines: %d", lines),
 		),
 	)
@@ -528,15 +528,15 @@ var CheckboxDemo = kitex.FC("CheckboxDemo", func(_ kitex.NoProps) kitex.Node {
 		state = "On"
 	}
 
-	return term.Box.Style(elemStyles.Column,
-		term.Label(term.LabelProps{},
-			term.Checkbox(term.CheckboxProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Label(ui.LabelProps{},
+			ui.Checkbox(ui.CheckboxProps{
 				Checked:         enabled(),
 				OnCheckedChange: setEnabled,
 			}),
 			kitex.Text(" Email alerts"),
 		),
-		term.Box.Style(elemStyles.Muted,
+		ui.Box.Style(elemStyles.Muted,
 			kitex.Textf("Notifications: %s", state),
 		),
 	)
@@ -578,26 +578,26 @@ func CheckboxDemoElement() dom.Element {
 var RadioDemo = kitex.FC("RadioDemo", func(_ kitex.NoProps) kitex.Node {
 	freq, setFreq := kitex.UseState("daily")
 
-	return term.Box.Style(elemStyles.Column,
-		term.RadioGroup(term.RadioGroupProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.RadioGroup(ui.RadioGroupProps{
 			Value:         freq(),
 			Style:         elemStyles.Group,
 			OnValueChange: setFreq,
 		},
-			term.Label(term.LabelProps{},
-				term.Radio(term.RadioProps{Value: "daily"}),
+			ui.Label(ui.LabelProps{},
+				ui.Radio(ui.RadioProps{Value: "daily"}),
 				kitex.Text(" Daily"),
 			),
-			term.Label(term.LabelProps{},
-				term.Radio(term.RadioProps{Value: "weekly"}),
+			ui.Label(ui.LabelProps{},
+				ui.Radio(ui.RadioProps{Value: "weekly"}),
 				kitex.Text(" Weekly"),
 			),
-			term.Label(term.LabelProps{},
-				term.Radio(term.RadioProps{Value: "never"}),
+			ui.Label(ui.LabelProps{},
+				ui.Radio(ui.RadioProps{Value: "never"}),
 				kitex.Text(" Never"),
 			),
 		),
-		term.Box.Style(elemStyles.Muted,
+		ui.Box.Style(elemStyles.Muted,
 			kitex.Textf("Digest: %s", freq()),
 		),
 	)
@@ -636,26 +636,26 @@ func RadioDemoElement() dom.Element {
 var SelectDemo = kitex.FC("SelectDemo", func(_ kitex.NoProps) kitex.Node {
 	region, setRegion := kitex.UseState("eu")
 
-	return term.Box.Style(elemStyles.Column,
-		term.Select(term.SelectProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Select(ui.SelectProps{
 			Value:         region(),
 			Style:         elemStyles.Select,
 			OnValueChange: setRegion,
 		},
-			term.Option(term.OptionProps{
+			ui.Option(ui.OptionProps{
 				Text:  "Europe",
 				Value: "eu",
 			}),
-			term.Option(term.OptionProps{
+			ui.Option(ui.OptionProps{
 				Text:  "North America",
 				Value: "na",
 			}),
-			term.Option(term.OptionProps{
+			ui.Option(ui.OptionProps{
 				Text:  "Asia Pacific",
 				Value: "ap",
 			}),
 		),
-		term.Box.Style(elemStyles.Muted,
+		ui.Box.Style(elemStyles.Muted,
 			kitex.Textf("Selected value: %s", region()),
 		),
 	)
@@ -694,18 +694,18 @@ func SelectDemoElement() dom.Element {
 var LabelDemo = kitex.FC("LabelDemo", func(_ kitex.NoProps) kitex.Node {
 	notes, setNotes := kitex.UseState(false)
 
-	return term.Box.Style(elemStyles.Column,
-		term.Label(term.LabelProps{},
-			term.Checkbox(term.CheckboxProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Label(ui.LabelProps{},
+			ui.Checkbox(ui.CheckboxProps{
 				Checked:         notes(),
 				OnCheckedChange: setNotes,
 			}),
 			kitex.Text(" Send release notes"),
 		),
-		term.Label(term.LabelProps{For: "name"},
+		ui.Label(ui.LabelProps{For: "name"},
 			kitex.Text("Your name"),
 		),
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			ID:          "name",
 			Placeholder: "Type here",
 			Style:       elemStyles.Input,
@@ -760,37 +760,37 @@ var FormDemo = kitex.FC("FormDemo", func(_ kitex.NoProps) kitex.Node {
 		}
 	}
 
-	return term.Form(term.FormProps{
+	return ui.Form(ui.FormProps{
 		Ref:      formRef,
 		Style:    elemStyles.Column,
 		OnSubmit: handleSubmit,
 	},
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			Name:        "user",
 			Placeholder: "Username",
 			Style:       elemStyles.Input,
 		}),
-		term.Label(term.LabelProps{},
-			term.Checkbox(term.CheckboxProps{Name: "admin"}),
+		ui.Label(ui.LabelProps{},
+			ui.Checkbox(ui.CheckboxProps{Name: "admin"}),
 			kitex.Text(" Admin"),
 		),
-		term.Box.Style(elemStyles.Row,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(elemStyles.Row,
+			ui.Button(ui.ButtonProps{
 				Type:  "submit",
 				Style: elemStyles.Primary,
 			}, kitex.Text("Submit")),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Type:    "button",
 				Style:   elemStyles.Button,
 				OnPress: handleFill,
 			}, kitex.Text("Fill")),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Type:    "button",
 				Style:   elemStyles.Button,
 				OnPress: handleReset,
 			}, kitex.Text("Reset")),
 		),
-		term.Box.Style(elemStyles.Muted, kitex.Text(status())),
+		ui.Box.Style(elemStyles.Muted, kitex.Text(status())),
 	)
 })
 
@@ -855,23 +855,23 @@ func FormDemoElement() dom.Element {
 
 //snippet:start doc-elements-lists-reactive
 var ListsDemo = kitex.FC("ListsDemo", func(_ kitex.NoProps) kitex.Node {
-	return term.Box.Style(elemStyles.Stack,
-		term.Box(term.BoxProps{},
-			term.Box.Style(elemStyles.Accent,
+	return ui.Box.Style(elemStyles.Stack,
+		ui.Box(ui.BoxProps{},
+			ui.Box.Style(elemStyles.Accent,
 				kitex.Text("Requirements"),
 			),
-			term.UL(term.ULProps{},
-				term.LI(term.LIProps{}, kitex.Text("Go toolchain")),
-				term.LI(term.LIProps{}, kitex.Text("Git")),
+			ui.UL(ui.ULProps{},
+				ui.LI(ui.LIProps{}, kitex.Text("Go toolchain")),
+				ui.LI(ui.LIProps{}, kitex.Text("Git")),
 			),
 		),
-		term.Box(term.BoxProps{},
-			term.Box.Style(elemStyles.Accent,
+		ui.Box(ui.BoxProps{},
+			ui.Box.Style(elemStyles.Accent,
 				kitex.Text("Release steps"),
 			),
-			term.OL(term.OLProps{},
-				term.LI(term.LIProps{}, kitex.Text("Build the binary")),
-				term.LI(term.LIProps{}, kitex.Text("Run the tests")),
+			ui.OL(ui.OLProps{},
+				ui.LI(ui.LIProps{}, kitex.Text("Build the binary")),
+				ui.LI(ui.LIProps{}, kitex.Text("Run the tests")),
 			),
 		),
 	)
@@ -903,37 +903,37 @@ func ListsDemoElement() dom.Element {
 
 //snippet:start doc-elements-table-reactive
 var TableDemo = kitex.FC("TableDemo", func(_ kitex.NoProps) kitex.Node {
-	return term.Box.Style(elemStyles.Container,
-		term.Table(term.TableProps{Style: style.S().BorderCollapse(style.BorderCollapse)},
-			term.THead(term.THeadProps{},
-				term.TR(term.TRProps{},
-					term.TH(term.THProps{Style: elemStyles.HeaderCell},
+	return ui.Box.Style(elemStyles.Container,
+		ui.Table(ui.TableProps{Style: style.S().BorderCollapse(style.BorderCollapse)},
+			ui.THead(ui.THeadProps{},
+				ui.TR(ui.TRProps{},
+					ui.TH(ui.THProps{Style: elemStyles.HeaderCell},
 						kitex.Text("Platform"),
 					),
-					term.TH(term.THProps{Style: elemStyles.HeaderCell},
+					ui.TH(ui.THProps{Style: elemStyles.HeaderCell},
 						kitex.Text("Job"),
 					),
 				),
 			),
-			term.TBody(term.TBodyProps{},
-				term.TR(term.TRProps{},
-					term.TD(term.TDProps{
+			ui.TBody(ui.TBodyProps{},
+				ui.TR(ui.TRProps{},
+					ui.TD(ui.TDProps{
 						RowSpan: 2,
 						Style:   elemStyles.Cell,
 					}, kitex.Text("Linux")),
-					term.TD(term.TDProps{Style: elemStyles.Cell},
+					ui.TD(ui.TDProps{Style: elemStyles.Cell},
 						kitex.Text("Build"),
 					),
 				),
-				term.TR(term.TRProps{},
-					term.TD(term.TDProps{Style: elemStyles.Cell},
+				ui.TR(ui.TRProps{},
+					ui.TD(ui.TDProps{Style: elemStyles.Cell},
 						kitex.Text("Test"),
 					),
 				),
 			),
-			term.TFoot(term.TFootProps{},
-				term.TR(term.TRProps{},
-					term.TD(term.TDProps{
+			ui.TFoot(ui.TFootProps{},
+				ui.TR(ui.TRProps{},
+					ui.TD(ui.TDProps{
 						ColSpan: 2,
 						Style:   elemStyles.Cell,
 					}, kitex.Text("2 jobs")),
@@ -984,14 +984,14 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(_ kitex.NoProps) kitex.Node {
 		setOpen.Update(func(v bool) bool { return !v })
 	}
 
-	return term.Box.Style(elemStyles.Column,
-		term.Button(term.ButtonProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Button(ui.ButtonProps{
 			Ref:     btnRef,
 			Style:   elemStyles.Button,
 			OnPress: handleToggle,
 		}, kitex.Text("Help")),
 		kitex.If(open(), func() kitex.Node {
-			return term.Overlay(term.OverlayProps{
+			return ui.Overlay(ui.OverlayProps{
 				Anchor:    btnRef.Current,
 				Placement: geom.PlacementBottom,
 				Flip:      true,
@@ -1039,20 +1039,20 @@ var DialogDemo = kitex.FC("DialogDemo", func(_ kitex.NoProps) kitex.Node {
 	handleOpen := func() { setOpen(true) }
 	handleClose := func() { setOpen(false) }
 
-	return term.Box.Style(elemStyles.Column,
-		term.Button(term.ButtonProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Button(ui.ButtonProps{
 			Style:   elemStyles.Button,
 			OnPress: handleOpen,
 		}, kitex.Text("About")),
 		kitex.If(open(), func() kitex.Node {
-			return term.Dialog(term.DialogProps{
+			return ui.Dialog(ui.DialogProps{
 				Style: elemStyles.Backdrop,
 			},
-				term.Box.Style(elemStyles.Panel,
-					term.Box(term.BoxProps{},
+				ui.Box.Style(elemStyles.Panel,
+					ui.Box(ui.BoxProps{},
 						kitex.Text("Release monitor"),
 					),
-					term.Button(term.ButtonProps{
+					ui.Button(ui.ButtonProps{
 						Style:   elemStyles.Primary,
 						OnPress: handleClose,
 					}, kitex.Text("Close")),

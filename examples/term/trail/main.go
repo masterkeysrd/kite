@@ -13,8 +13,8 @@ import (
 	"github.com/masterkeysrd/kite/examples/term/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/term"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/trail"
 	"github.com/masterkeysrd/kite/trail/traildt"
 )
@@ -143,17 +143,17 @@ type CompletedLineProps struct {
 var CompletedLine = kx.FC("CompletedLine", func(p CompletedLineProps) kx.Node {
 	s := completedLineStyle
 
-	return term.Box.Style(s.Row,
-		term.Span.Style(s.Success,
+	return ui.Box.Style(s.Row,
+		ui.Span.Style(s.Success,
 			kx.Text("✔ "),
 		),
-		term.Span.Style(s.Muted,
+		ui.Span.Style(s.Muted,
 			kx.Textf("[%s #%02d] ", p.Item.Release, p.Item.Seq),
 		),
-		term.Span.Style(s.Name,
+		ui.Span.Style(s.Name,
 			kx.Text(p.Item.Step.Name),
 		),
-		term.Span.Style(s.Detail,
+		ui.Span.Style(s.Detail,
 			kx.Textf(" (%s)", p.Item.Step.Duration),
 		),
 	)
@@ -186,7 +186,7 @@ type LivePanelProps struct {
 var LivePanel = kx.FC("LivePanel", func(p LivePanelProps) kx.Node {
 	s := livePanelStyle
 
-	return term.Box(term.BoxProps{ID: "trail-live", Style: s.Box},
+	return ui.Box(ui.BoxProps{ID: "trail-live", Style: s.Box},
 		LiveHeader.Props(LiveHeaderProps{
 			Release: p.Release,
 			Paused:  p.Paused,
@@ -201,7 +201,7 @@ var LivePanel = kx.FC("LivePanel", func(p LivePanelProps) kx.Node {
 			Expanded: p.Expanded,
 		}),
 		trail.Newline(1),
-		term.Box(term.BoxProps{ID: "trail-controls"},
+		ui.Box(ui.BoxProps{ID: "trail-controls"},
 			demoutil.KitexExitBar(
 				demoutil.H("Space", "pause"),
 				demoutil.H("n", "static log"),
@@ -243,24 +243,24 @@ type LiveHeaderProps struct {
 var LiveHeader = kx.FC("LiveHeader", func(p LiveHeaderProps) kx.Node {
 	s := liveHeaderStyle
 
-	return term.Box(term.BoxProps{ID: "trail-header", Style: s.Row},
-		term.Span.Style(s.Highlight,
+	return ui.Box(ui.BoxProps{ID: "trail-header", Style: s.Row},
+		ui.Span.Style(s.Highlight,
 			kx.Textf("⚡ Kite Deploy %s", p.Release),
 		),
 		kx.IfElseFn(p.Paused,
 			func() kx.Node {
-				return term.Span.Style(s.Paused,
+				return ui.Span.Style(s.Paused,
 					kx.Text("[PAUSED]"),
 				)
 			},
 			func() kx.Node {
-				return term.Span.Style(s.Live,
+				return ui.Span.Style(s.Live,
 					kx.Text("[LIVE]"),
 				)
 			},
 		),
 		trail.Spacer(),
-		term.Span.Style(s.Muted,
+		ui.Span.Style(s.Muted,
 			kx.Textf("step %d/%d  •  %d flushed",
 				p.Step+1, len(deploymentSteps), p.Emitted),
 		),
@@ -306,29 +306,29 @@ var LiveTasks = kx.FC("LiveTasks", func(p LiveTasksProps) kx.Node {
 	bar := renderProgressBar(p.Step, total, 22)
 	pct := (p.Step * 100) / total
 
-	return term.Box(term.BoxProps{ID: "trail-tasks"},
-		term.Box.Style(s.Row,
-			term.Span.Style(s.Highlight,
+	return ui.Box(ui.BoxProps{ID: "trail-tasks"},
+		ui.Box.Style(s.Row,
+			ui.Span.Style(s.Highlight,
 				kx.Text(p.Spinner+" "),
 			),
-			term.Span.Style(s.StepName,
+			ui.Span.Style(s.StepName,
 				kx.Textf("Step %d/%d: %s...", p.Step+1, total, current.Name),
 			),
 		),
-		term.Box.Style(s.DetailIndent,
-			term.Span.Style(s.Detail,
+		ui.Box.Style(s.DetailIndent,
+			ui.Span.Style(s.Detail,
 				kx.Text("└─ "+current.Details),
 			),
 		),
 		trail.Newline(1),
-		term.Box.Style(s.Row,
-			term.Span.Style(s.Summary,
+		ui.Box.Style(s.Row,
+			ui.Span.Style(s.Summary,
 				kx.Text("Progress: "),
 			),
-			term.Span.Style(s.ProgressBar,
+			ui.Span.Style(s.ProgressBar,
 				kx.Text("["+bar+"]"),
 			),
-			term.Span.Style(s.Percentage,
+			ui.Span.Style(s.Percentage,
 				kx.Textf("%3d%%", pct),
 			),
 		),
@@ -371,28 +371,28 @@ type DeployDetailsProps struct {
 var DeployDetails = kx.FC("DeployDetails", func(p DeployDetailsProps) kx.Node {
 	s := deployDetailsStyle
 
-	return term.Box(term.BoxProps{ID: "trail-details", Style: s.Box},
-		term.Box.Style(s.Row,
-			term.Span.Style(s.Highlight,
+	return ui.Box(ui.BoxProps{ID: "trail-details", Style: s.Box},
+		ui.Box.Style(s.Row,
+			ui.Span.Style(s.Highlight,
 				kx.Text("Cluster:  "),
 			),
-			term.Span.Style(s.Summary,
+			ui.Span.Style(s.Summary,
 				kx.Text("production-cluster (us-east-1)  •  Envoy mesh"),
 			),
 		),
-		term.Box.Style(s.Row,
-			term.Span.Style(s.Highlight,
+		ui.Box.Style(s.Row,
+			ui.Span.Style(s.Highlight,
 				kx.Text("Next up:  "),
 			),
-			term.Span.Style(s.Summary,
+			ui.Span.Style(s.Summary,
 				kx.Text(p.Next.Name),
 			),
 		),
-		term.Box.Style(s.Row,
-			term.Span.Style(s.Highlight,
+		ui.Box.Style(s.Row,
+			ui.Span.Style(s.Highlight,
 				kx.Text("Scrollback: "),
 			),
-			term.Span.Style(s.Detail,
+			ui.Span.Style(s.Detail,
 				kx.Textf("%d permanent <Static> item(s) flushed above", p.Emitted),
 			),
 		),

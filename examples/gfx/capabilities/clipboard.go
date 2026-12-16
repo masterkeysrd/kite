@@ -10,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -51,7 +52,7 @@ var ClipboardTab = kitex.FC("ClipboardTab", func(p ClipboardTabProps) kitex.Node
 	pasteInfo, setPasteInfo := kitex.UseState(clipboardNoPasteEvent)
 	ops := useClipboardOps(p)
 
-	getDoc := gfx.UseDocument()
+	getDoc := ui.UseDocument()
 	kitex.UseEffectCleanup(func() func() {
 		doc := getDoc()
 		if doc == nil {
@@ -80,7 +81,7 @@ var ClipboardTab = kitex.FC("ClipboardTab", func(p ClipboardTabProps) kitex.Node
 
 // useClipboardOps is the hook that tracks the status of clipboard calls.
 func useClipboardOps(p ClipboardTabProps) clipboardOps {
-	hostClipboard := gfx.UseClipboard()
+	hostClipboard := ui.UseClipboard()
 	service := p.Clipboard
 	if service == nil {
 		service = hostClipboard
@@ -225,10 +226,10 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 	}
 
 	return Card.Props(CardProps{ID: "card-clipboard", Title: "Text", Tag: provider},
-		gfx.View.Style(s.Label,
+		ui.Box.Style(s.Label,
 			kitex.Text("Text to copy"),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "clip-draft",
 			Value:           draft(),
 			AccessibleLabel: "Text to copy",
@@ -285,12 +286,12 @@ type OutputWellProps struct {
 var OutputWell = kitex.FC("OutputWell", func(p OutputWellProps) kitex.Node {
 	s := formStyle
 
-	return gfx.View.Style(s.Column,
-		gfx.View.Style(s.Label,
+	return ui.Box.Style(s.Column,
+		ui.Box.Style(s.Label,
 			kitex.Text(p.Label),
 		),
-		gfx.View(gfx.ViewProps{ID: p.ID, Style: s.Well},
-			gfx.View.Style(s.Output,
+		ui.Box(ui.BoxProps{ID: p.ID, Style: s.Well},
+			ui.Box.Style(s.Output,
 				kitex.Text(p.Text),
 			),
 		),
@@ -371,13 +372,13 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 
 	return Card.Props(CardProps{ID: "card-clipboard-mime", Title: "MIME & paste"},
 		ControlRow.Props(ControlRowProps{Label: "Preset:"},
-			gfx.View.Style(controlStyle.Wrap,
+			ui.Box.Style(controlStyle.Wrap,
 				kitex.Map(presets, func(c chipSpec, _ int) kitex.Node {
 					return ChipButton.Props(ChipButtonProps{Key: c.ID, Spec: c})
 				}),
 			),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "clip-mime",
 			Value:           mimeType(),
 			Placeholder:     "text/html",
@@ -385,7 +386,7 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 			Style:           s.Field,
 			OnChange:        setMIMEType,
 		}),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "clip-mime-data",
 			Value:           mimeData(),
 			Placeholder:     "MIME payload",
@@ -407,12 +408,12 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 				OnPress:  readMIME,
 			}),
 		),
-		gfx.View(gfx.ViewProps{ID: "clip-mime-output", Style: s.Well},
-			gfx.View.Style(s.Output,
+		ui.Box(ui.BoxProps{ID: "clip-mime-output", Style: s.Well},
+			ui.Box.Style(s.Output,
 				kitex.Text(mimeOutput()),
 			),
 		),
-		gfx.View.Style(s.Divider),
+		ui.Box.Style(s.Divider),
 		PasteInspector.Props(PasteInspectorProps{Info: p.PasteInfo}),
 	)
 })
@@ -429,10 +430,10 @@ var PasteInspector = kitex.FC("PasteInspector", func(p PasteInspectorProps) kite
 	target, setTarget := kitex.UseState("")
 
 	return kitex.Fragment(
-		gfx.View.Style(s.Label,
+		ui.Box.Style(s.Label,
 			kitex.Text("Paste event inspector"),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "clip-paste-target",
 			Value:           target(),
 			Placeholder:     "Paste here (Ctrl+V / Cmd+V)",
@@ -440,8 +441,8 @@ var PasteInspector = kitex.FC("PasteInspector", func(p PasteInspectorProps) kite
 			Style:           s.Field,
 			OnChange:        setTarget,
 		}),
-		gfx.View(gfx.ViewProps{ID: "clip-paste-event", Style: s.Well},
-			gfx.View.Style(s.Output,
+		ui.Box(ui.BoxProps{ID: "clip-paste-event", Style: s.Well},
+			ui.Box.Style(s.Output,
 				kitex.Text(p.Info),
 			),
 		),

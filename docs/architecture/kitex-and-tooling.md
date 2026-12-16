@@ -13,8 +13,9 @@ props match, it has no passed children and it is clean. See [Components](../kite
 and [Hooks](../kitex/hooks.md) for the public API.
 
 The [Kitex reconciler](./kitex-reconciler.md) owns instance matching, host commit, context
-resolution and effect ordering. The terminal and GFX adapters translate host operations
-into logical DOM changes.
+resolution and effect ordering. `term/ui` and `gfx/ui` supply typed tags, props, hooks and roots.
+They use `internal/vdom` to translate host operations into logical DOM changes. The `term`
+and `gfx` runtimes do not depend on Kitex.
 
 ## Port-Neutral Ecosystem Packages
 

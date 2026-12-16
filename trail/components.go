@@ -8,8 +8,8 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // Newline renders n (default 1) line breaks as a box of height n.
@@ -21,12 +21,12 @@ func Newline(count ...int) kitex.Node {
 	if n < 0 {
 		n = 0
 	}
-	return term.Box.Style(style.S().Height(style.Cells(n)))
+	return ui.Box.Style(style.S().Height(style.Cells(n)))
 }
 
 // Spacer creates a flexible space component that expands to fill available flex space.
 func Spacer() kitex.Node {
-	return term.Box.Style(style.S().Flex(1))
+	return ui.Box.Style(style.S().Flex(1))
 }
 
 type staticProps[T any] struct {
@@ -67,14 +67,14 @@ func renderStatic[T any](props staticProps[T]) kitex.Node {
 	children := make([]kitex.Node, 0, total-start)
 	for i := start; i < total; i++ {
 		if n := props.renderItem(props.items[i], i); n != nil {
-			children = append(children, term.Box(term.BoxProps{}, n))
+			children = append(children, ui.Box(ui.BoxProps{}, n))
 		}
 	}
 	if len(children) == 0 {
 		return nil
 	}
 
-	return term.Box(term.BoxProps{
+	return ui.Box(ui.BoxProps{
 		Ref: boxRef,
 	}, children...)
 }

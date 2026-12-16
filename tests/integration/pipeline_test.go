@@ -70,7 +70,7 @@ func recordGFXFrame(t *testing.T) *trace.Tracer {
 	e := gfx.New(gfx.Options{Width: 300, Height: 150, ScaleFactor: 1})
 	t.Cleanup(e.Close)
 	e.Bind(b)
-	e.Mount(gfxelement.View())
+	e.Mount(gfxelement.Box())
 	e.StartProfiling()
 	e.Flush()
 	if got := gfx.PresentCount(e); got != 1 {

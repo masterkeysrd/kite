@@ -22,7 +22,7 @@ var Counter = kitex.FC("Counter", func(p CounterProps) kitex.Node {
 ## ✨ Features
 
 - 🧩 **Functional components**: `kitex.FC` for leaf components and `kitex.FCC` for containers that accept children. `kitex.NoProps` marks components without props; call `Comp()` or `Comp.Props(p)`.
-- 🧱 **Typed element wrappers**: each port exposes typed tags such as `term.Box` and `gfx.View`, with `Tag.Style(s, children...)` as a shortcut.
+- 🧱 **Typed element wrappers**: each port exposes typed tags such as `ui.Box` and `ui.Button`, with `Tag.Style(s, children...)` as a shortcut.
 - 🪝 **Hooks**: state, refs, memoization, reducers, effects, layout effects, timers and context. See the [hooks guide](../docs/kitex/hooks.md).
 - 🔄 **Efficient reconciliation** with keyed lists, so only what changed reaches the real DOM.
 - 🌐 **Context** (`CreateContext`, `Provider`, `UseContext`) shares values down the tree without prop drilling.
@@ -31,7 +31,7 @@ var Counter = kitex.FC("Counter", func(p CounterProps) kitex.Node {
 
 ## Roots and custom hosts
 
-`term.CreateRoot` and `gfx.CreateRoot` mount a component tree and unmount it when the engine stops; `CreateRootIn(container)` embeds one in an existing DOM layout. For a non-DOM tree, use `kitex.CreateRoot(host, container)` with `kitex.NewHostElement`, and test it with `kitextest.Render`.
+With `term/ui`, `ui.CreateRoot(eng)` mounts a tree until engine stop and `ui.CreateRootIn(el)` embeds one in an existing element. With `gfx/ui`, `ui.CreateRoot(win.Body())` mounts until window destruction. Call `Unmount` for roots on application-owned elements. For a non-DOM tree, use `kitex.CreateRoot(host, container)` with `kitex.NewHostElement`, and test it with `kitextest.Render`.
 
 ## Examples
 

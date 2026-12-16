@@ -16,6 +16,8 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/chrome"
+	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
@@ -23,7 +25,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
-	"github.com/masterkeysrd/kite/kitex"
 )
 
 func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
@@ -49,22 +50,17 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		Height:     200,
 		AutoHeight: gfx.HeightRange{Min: 100, Max: 250},
 	})
-	var setItems func(int)
-	PanelContent := kitex.FC("PanelContent", func(kitex.NoProps) kitex.Node {
-		count, sc := kitex.UseState(1)
-		setItems = sc
-		var children []kitex.Node
-		for range count() {
-			children = append(children, gfx.View(gfx.ViewProps{
-				Style: style.S().Height(style.Px(60)),
-			}))
+	content := element.Box(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn))
+	panel.Body().AppendChild(content)
+	setItems := func(count int) {
+		for child := content.FirstChild(); child != nil; child = content.FirstChild() {
+			content.RemoveChild(child)
 		}
-		return gfx.View(gfx.ViewProps{
-			Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
-		}, children...)
-	})
-	panelRoot := gfx.CreateRoot(panel.Body())
-	panelRoot.Render(PanelContent())
+		for range count {
+			content.AppendChild(element.Box(style.S().Height(style.Px(60))))
+		}
+	}
+	setItems(1)
 
 	rightDelivered := make(chan struct{})
 	var rightHits atomic.Int32
@@ -992,10 +988,8 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	)
 	var barMounted atomic.Bool
 	pApp.post(func() {
-		gfx.CreateRoot(win.Body()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{
-			ID:   "wl-bar",
-			Menu: barMenu,
-		}))
+		bar := chrome.NewMenuBar(win, barMenu, chrome.MenuBarOptions{})
+		win.Body().AppendChild(element.Box(bar.Element()).WithID("wl-bar"))
 		testHost(win).Flush()
 		barMounted.Store(
 			testHost(win).Document().GetElementByID("kite-menubar-item-file") != nil &&
@@ -1543,14 +1537,14 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
 	})
 
-	gfx.CreateRoot(mainWin.Body()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
+	mainWin.Body().AppendChild(element.Box("SharedGlyphText"))
 
 	panel := app.AddPanel(gfx.PanelConfig{
 		Width:        240,
 		Height:       160,
 		StartVisible: true,
 	})
-	gfx.CreateRoot(panel.Body()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
+	panel.Body().AppendChild(element.Box("SharedGlyphText"))
 	baseApp.hostOn(testHost(mainWin))
 
 	done := make(chan error, 1)
@@ -1986,14 +1980,10 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 			base := newMockPlatformApp()
 			app := newMockApp(t, gfx.AppConfig{}, base)
 			win := app.TestWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
-			gfx.CreateRoot(win.Body()).Render(gfx.View(gfx.ViewProps{
-				Style: style.S().Width(style.Pct(100)).Height(style.Pct(100)),
-			}, gfx.View(gfx.ViewProps{
-				Style: style.S().Height(style.Pct(50)),
-			}), gfx.View(gfx.ViewProps{
-				ID:    "target",
-				Style: style.S().Height(style.Pct(50)),
-			})))
+			half := style.S().Height(style.Pct(50))
+			win.Body().AppendChild(element.Box(style.S().Width(style.Pct(100)).Height(style.Pct(100)),
+				element.Box(half), element.Box(half).WithID("target"),
+			))
 			windowHost := testHost(win)
 			base.hostOn(windowHost)
 			done := make(chan error, 1)

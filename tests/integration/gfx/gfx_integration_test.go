@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -182,9 +183,9 @@ func TestTextLeafClipKeepsPartialInk(t *testing.T) {
 
 func TestTextLeafClipFollowsScroll(t *testing.T) {
 	env := gfxtest.New(t, 120, 100)
-	first := element.View("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(255, 0, 0)))
-	last := element.View("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(0, 0, 255)))
-	scroll := element.View(first, last).Style(style.S().Height(style.Px(40)).OverflowY(style.OverflowScroll))
+	first := element.Box("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(255, 0, 0)))
+	last := element.Box("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(0, 0, 255)))
+	scroll := element.Box(first, last).Style(style.S().Height(style.Px(40)).OverflowY(style.OverflowScroll))
 	env.Window.Body().AppendChild(scroll)
 	env.Flush()
 	for _, scale := range []float32{1, 1.5, 2} {
@@ -206,7 +207,7 @@ func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
 	env := gfxtest.New(t, 160, 100)
 	label := func(value string, size float32, ink style.Color) kitex.Node {
 		s := style.S().WhiteSpace(style.WhiteSpacePre).FontSize(size).Color(ink)
-		return gfx.View(gfx.ViewProps{Style: s}, kitex.Text(value))
+		return ui.Box(ui.BoxProps{Style: s}, kitex.Text(value))
 	}
 	env.Render(label("W", 12, style.RGB(0, 0, 0)))
 	first := env.LastScene().Glyphs
@@ -229,12 +230,12 @@ func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
 func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
 	env := gfxtest.New(t, 160, 240)
 	title := element.NewTextNode(env.Window.Document(), "short")
-	first := element.View(title)
-	next := element.View("next")
+	first := element.Box(title)
+	next := element.Box("next")
 	column := style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)
-	env.Window.Body().AppendChild(element.View(element.View(first, next).Style(column.Width(style.Px(80)))).Style(column))
+	env.Window.Body().AppendChild(element.Box(element.Box(first, next).Style(column.Width(style.Px(80)))).Style(column))
 	env.Flush()
-	bounds := func(row *element.ViewElement) gfx.Rect {
+	bounds := func(row *element.BoxElement) gfx.Rect {
 		t.Helper()
 		r, ok := row.GetBoundingClientRect()
 		if !ok || r.Size.Height <= 0 {
@@ -281,10 +282,10 @@ func TestTextInputPlaceholderInk(t *testing.T) {
 func TestLiveFontRegistration(t *testing.T) {
 	fonts := gfx.NewFontRegistry()
 	env := gfxtest.New(t, 240, 150, gfxtest.WithFonts(fonts))
-	label := func() *element.ViewElement {
-		return element.View(element.Text("ii").Style(style.S().FontFamily("live")))
+	label := func() *element.BoxElement {
+		return element.Box(element.Text("ii").Style(style.S().FontFamily("live")))
 	}
-	env.Window.Body().AppendChild(element.View(label(), element.Overlay(label())))
+	env.Window.Body().AppendChild(element.Box(label(), element.Overlay(label())))
 	env.Flush()
 	before := env.LastScene().Glyphs
 	if len(before) != 4 {
@@ -352,24 +353,24 @@ func TestGfxReactiveApp(t *testing.T) {
 				return n + 1
 			})
 		}
-		return gfx.View(gfx.ViewProps{},
-			gfx.Text(gfx.TextProps{ID: "count"},
+		return ui.Box(ui.BoxProps{},
+			ui.Text(ui.TextProps{ID: "count"},
 				kitex.Textf("Count: %d", counter.Use()),
 			),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "increment",
 				OnPress: increment,
 			}, kitex.Text("Increment")),
-			gfx.TextInput(gfx.TextInputProps{
+			ui.TextInput(ui.TextInputProps{
 				ID:       "field",
 				Value:    field.State().Values,
 				OnChange: field.SetValue,
 			}),
-			gfx.View(gfx.ViewProps{
+			ui.Box(ui.BoxProps{
 				ID:    "scroll",
 				Style: style.S().Height(style.Px(30)).OverflowY(style.OverflowAuto).OverflowX(style.OverflowHidden),
-			}, gfx.View(gfx.ViewProps{Style: style.S().Height(style.Px(100))})),
-			gfx.Image(gfx.ImageProps{Source: icon}),
+			}, ui.Box(ui.BoxProps{Style: style.S().Height(style.Px(100))})),
+			ui.Image(ui.ImageProps{Source: icon}),
 		)
 	})
 	env.Render(app())
@@ -436,7 +437,7 @@ func TestGfxScaleAndInteraction(t *testing.T) {
 	focusStyle := style.S().Color(style.RGB(10, 20, 30))
 	btn := element.Button("Scale").Style(style.S().Hover(&hoverStyle).Focus(&focusStyle))
 	container := style.S().Display(style.DisplayFlex).Padding(0, 7.5)
-	env.Window.Body().AppendChild(element.View(btn).Style(container))
+	env.Window.Body().AppendChild(element.Box(btn).Style(container))
 	env.Flush()
 	r, _ := btn.GetBoundingClientRect()
 	if r.Origin.X != 7.5 {
@@ -519,7 +520,7 @@ func TestDecorationsOutsideDescendantClip(t *testing.T) {
 		BoxShadow(style.BoxShadow{Color: ink, Blur: 6}).
 		OverflowY(style.OverflowClip)
 	text := element.Text("Ink").Style(style.S().Opacity(0.5))
-	env.Window.Body().AppendChild(element.View(text).Style(box))
+	env.Window.Body().AppendChild(element.Box(text).Style(box))
 	env.Flush()
 
 	frame := env.LastScene()

@@ -2,7 +2,7 @@ package ecosystem
 
 import (
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 	"github.com/masterkeysrd/kite/x/stage"
 	termstage "github.com/masterkeysrd/kite/x/stage/term"
@@ -28,7 +28,7 @@ func TaskStage() kitex.Node {
 			disabled := c.Bool("Disabled", false)
 			priority := c.Select("Priority", []string{"Normal", "High"}, "Normal")
 
-			return term.Button(term.ButtonProps{
+			return ui.Button(ui.ButtonProps{
 				Style:    demo.Default.PrimaryButton,
 				Disabled: disabled,
 				OnPress:  func() { c.Log("Submitted: " + priority) },

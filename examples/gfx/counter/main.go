@@ -3,8 +3,8 @@ package main
 import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -46,7 +46,7 @@ var SessionCounter = kitex.FC("SessionCounter", func(store *kites.Store[session]
 		})
 	}
 
-	return gfx.View.Style(s.Page,
+	return ui.Box.Style(s.Page,
 		SessionCard.Props(state,
 			ActionButton.Props(ActionButtonProps{
 				ID:      "increment",
@@ -96,17 +96,17 @@ var SessionCard = kitex.FCC("SessionCard", func(p session, actions ...kitex.Node
 		card = s.Dark
 	}
 
-	return gfx.View.Style(card,
-		gfx.View.Style(s.Eyebrow,
+	return ui.Box.Style(card,
+		ui.Box.Style(s.Eyebrow,
 			kitex.Text("FIELD NOTES   /   STUDIO 01"),
 		),
-		gfx.View.Style(s.Title,
+		ui.Box.Style(s.Title,
 			kitex.Text("Focus sessions"),
 		),
-		gfx.View(gfx.ViewProps{ID: "count", Style: s.Count},
+		ui.Box(ui.BoxProps{ID: "count", Style: s.Count},
 			kitex.Textf("%02d", p.Count),
 		),
-		gfx.View.Style(s.Actions,
+		ui.Box.Style(s.Actions,
 			kitex.Fragment(actions...),
 		),
 	)
@@ -132,7 +132,7 @@ type ActionButtonProps struct {
 var ActionButton = kitex.FC("ActionButton", func(p ActionButtonProps) kitex.Node {
 	s := actionButtonStyle
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:      p.ID,
 		Style:   s.Button,
 		OnPress: p.OnPress,

@@ -24,15 +24,15 @@ var (
 				Padding(5, 10).Background(style.Hex("#20363f"))
 )
 
-func serviceTableRow(name, health, latency any, ink style.Style, header bool) *element.ViewElement {
+func serviceTableRow(name, health, latency any, ink style.Style, header bool) *element.BoxElement {
 	role := "cell"
 	if header {
 		role = "columnheader"
 	}
-	return element.View(
-		element.View(name).WithRole(role).Style(style.S().Width(style.Pct(42))),
-		element.View(health).WithRole(role).Style(ink.Width(style.Pct(32))),
-		element.View(latency).WithRole(role).Style(style.S().Width(style.Pct(26)).TextAlign(style.TextAlignRight)),
+	return element.Box(
+		element.Box(name).WithRole(role).Style(style.S().Width(style.Pct(42))),
+		element.Box(health).WithRole(role).Style(ink.Width(style.Pct(32))),
+		element.Box(latency).WithRole(role).Style(style.S().Width(style.Pct(26)).TextAlign(style.TextAlignRight)),
 	).WithRole("row").Style(serviceTableStripe)
 }
 
@@ -48,22 +48,22 @@ func serviceTable() dom.Element {
 
 	header := serviceTableRow("Service", "Status", "Latency", style.S(), true)
 	header.SetStyle(serviceTableStripe.Background(style.Hex("#294650")).FontWeight(style.FontWeightBold))
-	body := element.View().WithRole("rowgroup")
-	rows := make([]*element.ViewElement, len(services))
+	body := element.Box().WithRole("rowgroup")
+	rows := make([]*element.BoxElement, len(services))
 	latencies := make([]dom.TextNode, len(services))
 	for i, svc := range services {
 		color := serviceTableAccent
 		if svc.health == "Degraded" {
 			color = style.Hex("#ffca8c")
 		}
-		latency := element.View(fmt.Sprintf("%d ms", samples[0][i])).WithID("service-latency-" + svc.id)
+		latency := element.Box(fmt.Sprintf("%d ms", samples[0][i])).WithID("service-latency-" + svc.id)
 		latencies[i] = latency.FirstChild().(dom.TextNode)
 		rows[i] = serviceTableRow(svc.name, svc.health, latency, style.S().Color(color), false).
 			WithID("service-row-" + svc.id)
 		body.AddChild(rows[i])
 	}
 
-	summary := element.View("").WithID("service-summary").WithRole("status").Style(style.S().Color(serviceTableMuted))
+	summary := element.Box("").WithID("service-summary").WithRole("status").Style(style.S().Color(serviceTableMuted))
 	summaryText := summary.FirstChild().(dom.TextNode)
 
 	//snippet:start gfx-rendering
@@ -94,7 +94,7 @@ func serviceTable() dom.Element {
 		Display(style.DisplayFlex).
 		FlexWrap(style.FlexWrapOn).
 		Gap(6, 7)
-	toolbar := element.View().Style(toolbarStyle)
+	toolbar := element.Box().Style(toolbarStyle)
 	filters := []struct{ id, label string }{{"all", "All"}, {"healthy", "Healthy"}, {"degraded", "Degraded"}}
 	buttons := make([]*element.ButtonElement, len(filters))
 	applyFilter := func(label string) {
@@ -121,11 +121,11 @@ func serviceTable() dom.Element {
 	toolbar.AddChild(refresh)
 	applyFilter("All")
 
-	return element.View(
-		element.View("OPS DESK  /  LOCAL SAMPLES").Style(style.S().Color(serviceTableAccent).FontSize(12).FontWeight(style.FontWeightBold)),
-		element.View("Service health").Style(style.S().FontSize(25).FontWeight(style.FontWeightBold)),
+	return element.Box(
+		element.Box("OPS DESK  /  LOCAL SAMPLES").Style(style.S().Color(serviceTableAccent).FontSize(12).FontWeight(style.FontWeightBold)),
+		element.Box("Service health").Style(style.S().FontSize(25).FontWeight(style.FontWeightBold)),
 		toolbar,
-		element.View(element.View(header).WithRole("rowgroup"), body).WithRole("table").WithAccessibleLabel("Service health"),
+		element.Box(element.Box(header).WithRole("rowgroup"), body).WithRole("table").WithAccessibleLabel("Service health"),
 		summary,
 	).Style(serviceTablePage)
 }

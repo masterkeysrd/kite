@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // App is the portable Kitex root component for the terminal capabilities showcase.
@@ -59,7 +60,7 @@ var bellProgressTabStyle = BellProgressTabStyle{
 var BellProgressTab = kx.FC("BellProgressTab", func(kx.NoProps) kx.Node {
 	s := bellProgressTabStyle
 
-	return term.Box(term.BoxProps{ID: "tab-panel-bell-progress", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-bell-progress", Style: s.Panel},
 		BellCard(),
 		ProgressCard(),
 	)
@@ -83,7 +84,7 @@ var bellCardStyle = BellCardStyle{
 // BellCard rings the host terminal bell and counts the rings.
 var BellCard = kx.FC("BellCard", func(kx.NoProps) kx.Node {
 	s := bellCardStyle
-	ringBell := term.UseBell()
+	ringBell := ui.UseBell()
 	bellCount, setBellCount := kx.UseState(0)
 
 	ring := func() {
@@ -95,19 +96,19 @@ var BellCard = kx.FC("BellCard", func(kx.NoProps) kx.Node {
 		"cap-bell-card",
 		"Terminal Bell (BEL)",
 		"BEL · \\x07",
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("Triggers the terminal host bell (audio beep or visual "+
 				"flash depending on terminal settings)."),
 		),
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "cap-bell-btn",
 				Style:   s.Ring,
 				OnPress: ring,
 			},
 				kx.Text("Ring Terminal Bell"),
 			),
-			term.Span(term.SpanProps{ID: "cap-bell-count", Style: s.Count},
+			ui.Span(ui.SpanProps{ID: "cap-bell-count", Style: s.Count},
 				kx.Textf("Rings: %d", bellCount()),
 			),
 		),
@@ -136,7 +137,7 @@ var progressCardStyle = ProgressCardStyle{
 // ProgressCard drives the host terminal's native progress indicator.
 var ProgressCard = kx.FC("ProgressCard", func(kx.NoProps) kx.Node {
 	s := progressCardStyle
-	setProgressBar := term.UseProgressBar()
+	setProgressBar := ui.UseProgressBar()
 	progState, setProgState := kx.UseState(term.ProgressBarHide)
 	progPct, setProgPct := kx.UseState(40)
 
@@ -159,22 +160,22 @@ var ProgressCard = kx.FC("ProgressCard", func(kx.NoProps) kx.Node {
 		"cap-progress-card",
 		"Native Progress Bar (OSC 9;4)",
 		"UseProgressBar",
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("Controls the host terminal tab/taskbar progress indicator "+
 				"across all five OSC 9;4 states."),
 		),
-		term.Box(term.BoxProps{ID: "cap-prog-readout", Style: s.Readout},
+		ui.Box(ui.BoxProps{ID: "cap-prog-readout", Style: s.Readout},
 			kx.Textf("State: %s | Progress: %d%%",
 				progressStateLabel(progState()), progPct()),
 		),
-		term.Box.Style(s.Row,
+		ui.Box.Style(s.Row,
 			kx.Map(progressStates, func(p progressStateSpec, _ int) kx.Node {
 				style := s.Btn
 				if progState() == p.State {
 					style = s.BtnActive
 				}
 
-				return term.Button(term.ButtonProps{
+				return ui.Button(ui.ButtonProps{
 					Key:   p.ID,
 					ID:    p.ID,
 					Style: style,
@@ -186,9 +187,9 @@ var ProgressCard = kx.FC("ProgressCard", func(kx.NoProps) kx.Node {
 				)
 			}),
 		),
-		term.Box.Style(s.Row,
+		ui.Box.Style(s.Row,
 			kx.Map(progressActions, func(a progressAction, _ int) kx.Node {
-				return term.Button(term.ButtonProps{
+				return ui.Button(ui.ButtonProps{
 					Key:   a.ID,
 					ID:    a.ID,
 					Style: s.Btn,
@@ -200,8 +201,8 @@ var ProgressCard = kx.FC("ProgressCard", func(kx.NoProps) kx.Node {
 				)
 			}),
 		),
-		term.Box(term.BoxProps{ID: "cap-prog-preview", Style: s.Stage},
-			term.Span.Style(previewStyle,
+		ui.Box(ui.BoxProps{ID: "cap-prog-preview", Style: s.Stage},
+			ui.Span.Style(previewStyle,
 				kx.Text(previewText),
 			),
 		),
@@ -221,7 +222,7 @@ var titleViewportTabStyle = TitleViewportTabStyle{
 var TitleViewportTab = kx.FC("TitleViewportTab", func(kx.NoProps) kx.Node {
 	s := titleViewportTabStyle
 
-	return term.Box(term.BoxProps{ID: "tab-panel-title-viewport", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-title-viewport", Style: s.Panel},
 		TitleCard(),
 		BackendCapsCard(),
 	)
@@ -251,10 +252,10 @@ var titleCardStyle = TitleCardStyle{
 // TitleCard edits the window title and reads viewport, focus and color scheme.
 var TitleCard = kx.FC("TitleCard", func(kx.NoProps) kx.Node {
 	s := titleCardStyle
-	title, setTitle := term.UseTitle("Kite Capabilities")
-	viewport := term.UseViewportSize()
-	windowFocused := term.UseWindowFocus()
-	scheme := term.UseColorScheme()
+	title, setTitle := ui.UseTitle("Kite Capabilities")
+	viewport := ui.UseViewportSize()
+	windowFocused := ui.UseWindowFocus()
+	scheme := ui.UseColorScheme()
 
 	focusLabel := "Focused"
 	if !windowFocused {
@@ -273,17 +274,17 @@ var TitleCard = kx.FC("TitleCard", func(kx.NoProps) kx.Node {
 		"cap-title-card",
 		"Window Title (OSC 2) & Viewport",
 		"UseTitle · UseViewportSize",
-		term.Box(term.BoxProps{ID: "cap-title-readout", Style: s.Title},
+		ui.Box(ui.BoxProps{ID: "cap-title-readout", Style: s.Title},
 			kx.Textf("Active Title: %s", title()),
 		),
-		term.Box.Style(s.Row,
+		ui.Box.Style(s.Row,
 			kx.Map(titlePresets, func(p titlePreset, _ int) kx.Node {
 				style := s.Btn
 				if title() == p.Value {
 					style = s.BtnActive
 				}
 
-				return term.Button(term.ButtonProps{
+				return ui.Button(ui.ButtonProps{
 					Key:   p.ID,
 					ID:    p.ID,
 					Style: style,
@@ -295,19 +296,19 @@ var TitleCard = kx.FC("TitleCard", func(kx.NoProps) kx.Node {
 				)
 			}),
 		),
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			ID:            "cap-title-input",
 			Value:         title(),
 			Placeholder:   "Type a custom terminal window title...",
 			Style:         s.Input,
 			OnValueChange: setTitle,
 		}),
-		term.Box.Style(s.Row,
-			term.Span(term.SpanProps{ID: "cap-viewport-readout", Style: s.Viewport},
+		ui.Box.Style(s.Row,
+			ui.Span(ui.SpanProps{ID: "cap-viewport-readout", Style: s.Viewport},
 				kx.Textf("Viewport: %d x %d cells",
 					int(viewport.Width), int(viewport.Height)),
 			),
-			term.Span(term.SpanProps{ID: "cap-focus-readout", Style: s.Focus},
+			ui.Span(ui.SpanProps{ID: "cap-focus-readout", Style: s.Focus},
 				kx.Textf("· Window: %s · ColorScheme: %s", focusLabel, schemeLabel),
 			),
 		),
@@ -341,18 +342,18 @@ var BackendCapsCard = kx.FC("BackendCapsCard", func(kx.NoProps) kx.Node {
 		"cap-summary-card",
 		"Kite Terminal Backend Capabilities",
 		"backend.Caps",
-		term.Box.Style(s.List,
+		ui.Box.Style(s.List,
 			kx.Map(backendCapRows, func(row capSummaryRow, _ int) kx.Node {
-				return term.Box(term.BoxProps{Key: row.Name, Style: s.Row},
-					term.Box.Style(s.Head,
-						term.Span.Style(s.Name,
+				return ui.Box(ui.BoxProps{Key: row.Name, Style: s.Row},
+					ui.Box.Style(s.Head,
+						ui.Span.Style(s.Name,
 							kx.Text("● "+row.Name),
 						),
-						term.Span.Style(s.Seq,
+						ui.Span.Style(s.Seq,
 							kx.Text("["+row.Seq+"]"),
 						),
 					),
-					term.Span.Style(s.Info,
+					ui.Span.Style(s.Info,
 						kx.Text(row.Details),
 					),
 				)
@@ -400,7 +401,7 @@ var InputMouseTab = kx.FC("InputMouseTab", func(kx.NoProps) kx.Node {
 	lastMouse, setLastMouse := kx.UseState("None")
 	targetClicks, setTargetClicks := kx.UseState(0)
 
-	term.UseKeyboard(func(e event.KeyEvent) {
+	ui.UseKeyboard(func(e event.KeyEvent) {
 		runes := e.Text
 		if runes == "" {
 			runes = "-"
@@ -449,22 +450,22 @@ var InputMouseTab = kx.FC("InputMouseTab", func(kx.NoProps) kx.Node {
 			e.Screen.X, e.Screen.Y, e.DeltaX, e.DeltaY, formatMods(e.Mods)))
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-input-mouse", Style: s.Panel},
+	return ui.Box(ui.BoxProps{ID: "tab-panel-input-mouse", Style: s.Panel},
 		demoutil.SectionCard(
 			"cap-input-card",
 			"Keyboard & Mouse Event Monitor",
 			"UseKeyboard · MouseEvent · WheelEvent",
-			term.Box.Style(s.Hint,
+			ui.Box.Style(s.Hint,
 				kx.Text("Press any key (with Ctrl/Alt/Shift) or click, move, and "+
 					"scroll inside the target box below."),
 			),
-			term.Box(term.BoxProps{ID: "cap-last-key", Style: s.LastKey},
+			ui.Box(ui.BoxProps{ID: "cap-last-key", Style: s.LastKey},
 				kx.Textf("Last Keyboard -> %s", lastKey()),
 			),
-			term.Box(term.BoxProps{ID: "cap-last-mouse", Style: s.LastMouse},
+			ui.Box(ui.BoxProps{ID: "cap-last-mouse", Style: s.LastMouse},
 				kx.Textf("Last Mouse    -> %s", lastMouse()),
 			),
-			term.Box(term.BoxProps{
+			ui.Box(ui.BoxProps{
 				ID:          "cap-mouse-target",
 				Style:       s.Target,
 				OnClick:     click,
@@ -473,10 +474,10 @@ var InputMouseTab = kx.FC("InputMouseTab", func(kx.NoProps) kx.Node {
 				OnMouseMove: mouseMove,
 				OnWheel:     wheel,
 			},
-				term.Span.Style(s.TargetTitle,
+				ui.Span.Style(s.TargetTitle,
 					kx.Text("Interactive Mouse Target — Click, Move, or Scroll Here"),
 				),
-				term.Span(term.SpanProps{ID: "cap-mouse-clicks", Style: s.Clicks},
+				ui.Span(ui.SpanProps{ID: "cap-mouse-clicks", Style: s.Clicks},
 					kx.Textf("Target Clicks: %d", targetClicks()),
 				),
 			),
@@ -547,7 +548,7 @@ var backendCapRows = []capSummaryRow{
 	{
 		Name:    "BEL Audio/Visual Bell",
 		Seq:     "BEL (0x07)",
-		Details: "term.UseBell() triggers host alert",
+		Details: "ui.UseBell() triggers host alert",
 	},
 	{
 		Name:    "Native Progress Bar",
@@ -557,7 +558,7 @@ var backendCapRows = []capSummaryRow{
 	{
 		Name:    "Window Title",
 		Seq:     "OSC 2",
-		Details: "term.UseTitle() updates terminal/tab title",
+		Details: "ui.UseTitle() updates terminal/tab title",
 	},
 	{
 		Name:    "System Clipboard",
@@ -736,7 +737,7 @@ func main() {
 	eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(AppWithBar())
 

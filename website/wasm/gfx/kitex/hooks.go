@@ -1,9 +1,9 @@
 package kitex
 
 import (
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 )
@@ -49,8 +49,8 @@ var RefFocusDemo = kitex.FC("RefFocusDemo", func(kitex.NoProps) kitex.Node {
 		}
 	}
 
-	return gfx.View.Style(hookStyles.Column,
-		gfx.TextInput(gfx.TextInputProps{
+	return ui.Box.Style(hookStyles.Column,
+		ui.TextInput(ui.TextInputProps{
 			Ref:         inputRef,
 			Placeholder: "Search tasks",
 			Style:       hookStyles.Input,
@@ -70,9 +70,9 @@ var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	}
 	handleReset := func() { setCount(0) }
 
-	return gfx.View.Style(hookStyles.Column,
+	return ui.Box.Style(hookStyles.Column,
 		kitex.Textf("Count: %d", count()),
-		gfx.View.Style(hookStyles.Row,
+		ui.Box.Style(hookStyles.Row,
 			ActionButton("Increment", handleIncrement),
 			ActionButton("Reset", handleReset),
 		),
@@ -96,7 +96,7 @@ var ThemeChoice = kitex.FC("ThemeChoice", func(kitex.NoProps) kitex.Node {
 		name = "Dark"
 	}
 
-	return gfx.View.Style(hookStyles.Column,
+	return ui.Box.Style(hookStyles.Column,
 		kitex.Text("Theme: "+name),
 		ActionButton("Change theme", t.Toggle),
 	)

@@ -21,6 +21,7 @@ import (
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	"github.com/masterkeysrd/kite/term/element"
 	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // AppStyle holds the styles of App.
@@ -52,9 +53,9 @@ var App = kx.FC("ComponentGallery", func(kx.NoProps) kx.Node {
 	query, setQuery := kx.UseState("")
 	visible := filterEntries(selected(), query())
 
-	return term.Box.Style(s.Page,
+	return ui.Box.Style(s.Page,
 		Sidebar.Props(SidebarProps{Selected: selected(), OnSelect: setSelected}),
-		term.Box.Style(s.Content,
+		ui.Box.Style(s.Content,
 			GalleryHeader.Props(GalleryHeaderProps{
 				Shown:    len(visible),
 				Query:    query(),
@@ -104,14 +105,14 @@ type SidebarProps struct {
 var Sidebar = kx.FC("Sidebar", func(p SidebarProps) kx.Node {
 	s := sidebarStyle
 
-	return term.Box.Style(s.Box,
-		term.Box.Style(s.Eyebrow,
+	return ui.Box.Style(s.Box,
+		ui.Box.Style(s.Eyebrow,
 			kx.Text("KITE / TERM"),
 		),
-		term.Box.Style(s.Brand,
+		ui.Box.Style(s.Brand,
 			kx.Text("Components"),
 		),
-		term.Box.Style(s.NavGroup,
+		ui.Box.Style(s.NavGroup,
 			kx.Map(categories, func(c category, _ int) kx.Node {
 				return NavButton.Props(NavButtonProps{
 					Key:    c.ID,
@@ -125,8 +126,8 @@ var Sidebar = kx.FC("Sidebar", func(p SidebarProps) kx.Node {
 				})
 			}),
 		),
-		term.Box.Style(s.Spacer),
-		term.Box.Style(s.Note,
+		ui.Box.Style(s.Spacer),
+		ui.Box.Style(s.Note,
 			kx.Text("Every element in the terminal port, running live."),
 		),
 	)
@@ -172,16 +173,16 @@ type GalleryHeaderProps struct {
 var GalleryHeader = kx.FC("GalleryHeader", func(p GalleryHeaderProps) kx.Node {
 	s := galleryHeaderStyle
 
-	return term.Box.Style(s.Box,
-		term.Box.Style(s.Text,
-			term.Box.Style(s.Title,
+	return ui.Box.Style(s.Box,
+		ui.Box.Style(s.Text,
+			ui.Box.Style(s.Title,
 				kx.Text("Component gallery"),
 			),
-			term.Box(term.BoxProps{ID: "count", Style: s.Subtitle},
+			ui.Box(ui.BoxProps{ID: "count", Style: s.Subtitle},
 				kx.Textf("%d of %d components", p.Shown, len(entries)),
 			),
 		),
-		term.Input(term.InputProps{
+		ui.Input(ui.InputProps{
 			ID:            "search",
 			Placeholder:   "Search components",
 			Value:         p.Query,
@@ -220,12 +221,12 @@ type CardGridProps struct {
 var CardGrid = kx.FC("CardGrid", func(p CardGridProps) kx.Node {
 	s := cardGridStyle
 
-	return term.Box(term.BoxProps{ID: "grid", Style: s.Grid},
+	return ui.Box(ui.BoxProps{ID: "grid", Style: s.Grid},
 		kx.Map(p.Entries, func(e entry, _ int) kx.Node {
 			return Card.Props(CardProps{Key: e.ID, Entry: e})
 		}),
 		kx.If(len(p.Entries) == 0, func() kx.Node {
-			return term.Box(term.BoxProps{ID: "empty", Style: s.Empty},
+			return ui.Box(ui.BoxProps{ID: "empty", Style: s.Empty},
 				kx.Textf("No components match “%s”.", p.Query),
 			)
 		}),
@@ -289,17 +290,17 @@ var NavButton = kx.FC("NavButton", func(p NavButtonProps) kx.Node {
 		style = s.Active
 	}
 
-	return term.Button(term.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		Key:     p.Key,
 		ID:      p.ID,
 		Style:   style,
 		OnPress: p.OnPress,
 	},
-		term.Box.Style(s.Row,
-			term.Span.Style(s.Label,
+		ui.Box.Style(s.Row,
+			ui.Span.Style(s.Label,
 				kx.Text(p.Name),
 			),
-			term.Span(term.SpanProps{ID: p.ID + "-count", Style: s.Count},
+			ui.Span(ui.SpanProps{ID: p.ID + "-count", Style: s.Count},
 				kx.Textf("%d", p.Count),
 			),
 		))
@@ -346,19 +347,19 @@ type CardProps struct {
 var Card = kx.FC("Card", func(p CardProps) kx.Node {
 	s := cardStyle
 
-	return term.Box(term.BoxProps{ID: "card-" + p.Entry.ID, Style: s.Box},
-		term.Box.Style(s.Head,
-			term.Span.Style(s.Title,
+	return ui.Box(ui.BoxProps{ID: "card-" + p.Entry.ID, Style: s.Box},
+		ui.Box.Style(s.Head,
+			ui.Span.Style(s.Title,
 				kx.Text(p.Entry.Name),
 			),
-			term.Span.Style(s.Tag,
+			ui.Span.Style(s.Tag,
 				kx.Text(p.Entry.Tag),
 			),
 		),
-		term.Box.Style(s.Summary,
+		ui.Box.Style(s.Summary,
 			kx.Text(p.Entry.Summary),
 		),
-		term.Box.Style(s.Stage, p.Entry.Demo()),
+		ui.Box.Style(s.Stage, p.Entry.Demo()),
 	)
 })
 
@@ -373,7 +374,7 @@ var boxDemoStyle = BoxDemoStyle{Row: rowStyle}
 var BoxDemo = kx.FC("BoxDemo", func(kx.NoProps) kx.Node {
 	s := boxDemoStyle
 
-	return term.Box(term.BoxProps{ID: "demo-box", Style: s.Row},
+	return ui.Box(ui.BoxProps{ID: "demo-box", Style: s.Row},
 		Swatch.Props(SwatchProps{Grow: 1, Bg: st.RGB(40, 110, 120), Text: "grow 1"}),
 		Swatch.Props(SwatchProps{Grow: 2, Bg: st.RGB(50, 90, 150), Text: "grow 2"}),
 		Swatch.Props(SwatchProps{Grow: 1, Bg: st.RGB(150, 100, 30), Text: "grow 1"}),
@@ -403,7 +404,7 @@ type SwatchProps struct {
 var Swatch = kx.FC("Swatch", func(p SwatchProps) kx.Node {
 	s := swatchStyle
 
-	return term.Box.Style(
+	return ui.Box.Style(
 		s.Box.Flex(p.Grow, 1, st.Cells(0)).Background(p.Bg),
 		kx.Text(p.Text),
 	)
@@ -422,12 +423,12 @@ var spanDemoStyle = SpanDemoStyle{
 var SpanDemo = kx.FC("SpanDemo", func(kx.NoProps) kx.Node {
 	s := spanDemoStyle
 
-	return term.Box(term.BoxProps{ID: "demo-span"},
-		term.Span.Style(s.Strong,
+	return ui.Box(ui.BoxProps{ID: "demo-span"},
+		ui.Span.Style(s.Strong,
 			kx.Text("Kite"),
 		),
 		kx.Text(" draws every widget"),
-		term.Br(term.BrProps{}),
+		ui.Br(ui.BrProps{}),
 		kx.Text("on its own line."),
 	)
 })
@@ -449,15 +450,15 @@ var labelDemoStyle = LabelDemoStyle{
 var LabelDemo = kx.FC("LabelDemo", func(kx.NoProps) kx.Node {
 	s := labelDemoStyle
 
-	return term.Box.Style(s.Stack,
+	return ui.Box.Style(s.Stack,
 		Labeled.Props(LabeledProps{ID: "demo-label-input", Text: "Email address"},
-			term.Input(term.InputProps{
+			ui.Input(ui.InputProps{
 				ID:          "demo-label-input",
 				Placeholder: "you@example.com",
 				Style:       s.Field,
 			}),
 		),
-		term.Span.Style(s.Hint,
+		ui.Span.Style(s.Hint,
 			kx.Text("Click the label to focus the field."),
 		),
 	)
@@ -485,8 +486,8 @@ type LabeledProps struct {
 var Labeled = kx.FCC("Labeled", func(p LabeledProps, children ...kx.Node) kx.Node {
 	s := labeledStyle
 
-	return term.Box.Style(s.Column,
-		term.Label(term.LabelProps{
+	return ui.Box.Style(s.Column,
+		ui.Label(ui.LabelProps{
 			ID:    p.ID + "-label",
 			For:   p.ID,
 			Style: s.Label,
@@ -512,20 +513,20 @@ var listDemoStyle = ListDemoStyle{
 var ListDemo = kx.FC("ListDemo", func(kx.NoProps) kx.Node {
 	s := listDemoStyle
 
-	return term.Box(term.BoxProps{ID: "demo-lists", Style: s.Row},
-		term.Box.Style(s.Half,
-			term.UL(term.ULProps{ID: "demo-ul"},
+	return ui.Box(ui.BoxProps{ID: "demo-lists", Style: s.Row},
+		ui.Box.Style(s.Half,
+			ui.UL(ui.ULProps{ID: "demo-ul"},
 				kx.Map(bullets, func(text string, _ int) kx.Node {
-					return term.LI(term.LIProps{Key: text},
+					return ui.LI(ui.LIProps{Key: text},
 						kx.Text(text),
 					)
 				}),
 			),
 		),
-		term.Box.Style(s.Half,
-			term.OL(term.OLProps{ID: "demo-ol"},
+		ui.Box.Style(s.Half,
+			ui.OL(ui.OLProps{ID: "demo-ol"},
 				kx.Map(steps, func(text string, _ int) kx.Node {
-					return term.LI(term.LIProps{Key: text},
+					return ui.LI(ui.LIProps{Key: text},
 						kx.Text(text),
 					)
 				}),
@@ -564,23 +565,23 @@ var ButtonDemo = kx.FC("ButtonDemo", func(kx.NoProps) kx.Node {
 		setClicks(0)
 	}
 
-	return term.Box.Style(s.Stack,
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+	return ui.Box.Style(s.Stack,
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "demo-button",
 				Style:   s.Primary,
 				OnPress: increment,
 			},
 				kx.Textf("Clicks: %d", clicks()),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:      "demo-button-reset",
 				Style:   s.Quiet,
 				OnPress: reset,
 			},
 				kx.Text("Reset"),
 			),
-			term.Button(term.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:       "demo-button-disabled",
 				Style:    s.Quiet,
 				Disabled: true,
@@ -588,7 +589,7 @@ var ButtonDemo = kx.FC("ButtonDemo", func(kx.NoProps) kx.Node {
 				kx.Text("Disabled"),
 			),
 		),
-		term.Span.Style(s.Hint,
+		ui.Span.Style(s.Hint,
 			kx.Text("Tab moves between buttons; Enter presses."),
 		),
 	)
@@ -620,9 +621,9 @@ var InputDemo = kx.FC("InputDemo", func(kx.NoProps) kx.Node {
 		greeting = "Hello, " + name() + "!"
 	}
 
-	return term.Box.Style(s.Stack,
+	return ui.Box.Style(s.Stack,
 		Labeled.Props(LabeledProps{ID: "demo-name", Text: "Name"},
-			term.Input(term.InputProps{
+			ui.Input(ui.InputProps{
 				ID:            "demo-name",
 				Placeholder:   "Ada Lovelace",
 				Style:         s.Field,
@@ -630,7 +631,7 @@ var InputDemo = kx.FC("InputDemo", func(kx.NoProps) kx.Node {
 			}),
 		),
 		Labeled.Props(LabeledProps{ID: "demo-secret", Text: "Passphrase"},
-			term.Input(term.InputProps{
+			ui.Input(ui.InputProps{
 				ID:            "demo-secret",
 				Placeholder:   "At least 8 characters",
 				Password:      true,
@@ -638,11 +639,11 @@ var InputDemo = kx.FC("InputDemo", func(kx.NoProps) kx.Node {
 				OnValueChange: setSecret,
 			}),
 		),
-		term.Box.Style(s.Column,
-			term.Box(term.BoxProps{ID: "demo-greeting", Style: s.Hint},
+		ui.Box.Style(s.Column,
+			ui.Box(ui.BoxProps{ID: "demo-greeting", Style: s.Hint},
 				kx.Text(greeting),
 			),
-			term.Box(term.BoxProps{ID: "demo-secret-count", Style: s.Hint},
+			ui.Box(ui.BoxProps{ID: "demo-secret-count", Style: s.Hint},
 				kx.Textf("%d characters in the passphrase.",
 					utf8.RuneCountInString(secret())),
 			),
@@ -668,16 +669,16 @@ var TextAreaDemo = kx.FC("TextAreaDemo", func(kx.NoProps) kx.Node {
 	s := textAreaDemoStyle
 	bio, setBio := kx.UseState("")
 
-	return term.Box.Style(s.Stack,
+	return ui.Box.Style(s.Stack,
 		Labeled.Props(LabeledProps{ID: "demo-bio", Text: "Bio"},
-			term.TextArea(term.TextAreaProps{
+			ui.TextArea(ui.TextAreaProps{
 				ID:            "demo-bio",
 				Placeholder:   "Tell us about yourself",
 				Style:         s.Area,
 				OnValueChange: setBio,
 			}),
 		),
-		term.Box(term.BoxProps{ID: "demo-bio-count", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-bio-count", Style: s.Hint},
 			kx.Textf("%d / %d characters", utf8.RuneCountInString(bio()), bioLimit),
 		),
 	)
@@ -706,8 +707,8 @@ var CheckboxDemo = kx.FC("CheckboxDemo", func(kx.NoProps) kx.Node {
 	news, setNews := kx.UseState(true)
 	terms, setTerms := kx.UseState(false)
 
-	return term.Box.Style(s.Stack,
-		term.Box.Style(s.Column,
+	return ui.Box.Style(s.Stack,
+		ui.Box.Style(s.Column,
 			CheckRow.Props(CheckRowProps{
 				ID:       "demo-news",
 				Label:    "Product news",
@@ -720,19 +721,19 @@ var CheckboxDemo = kx.FC("CheckboxDemo", func(kx.NoProps) kx.Node {
 				Checked:  terms(),
 				OnChange: setTerms,
 			}),
-			term.Box.Style(s.Row,
-				term.Checkbox(term.CheckboxProps{
+			ui.Box.Style(s.Row,
+				ui.Checkbox(ui.CheckboxProps{
 					ID:       "demo-locked",
 					Checked:  true,
 					Disabled: true,
 					Style:    s.Gap,
 				}),
-				term.Span.Style(s.Hint,
+				ui.Span.Style(s.Hint,
 					kx.Text("Locked option"),
 				),
 			),
 		),
-		term.Box(term.BoxProps{ID: "demo-checks", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-checks", Style: s.Hint},
 			kx.Textf("News is %s. Terms are %s.", onOff(news()), onOff(terms())),
 		),
 	)
@@ -761,14 +762,14 @@ type CheckRowProps struct {
 var CheckRow = kx.FC("CheckRow", func(p CheckRowProps) kx.Node {
 	s := checkRowStyle
 
-	return term.Box.Style(s.Row,
-		term.Checkbox(term.CheckboxProps{
+	return ui.Box.Style(s.Row,
+		ui.Checkbox(ui.CheckboxProps{
 			ID:              p.ID,
 			Checked:         p.Checked,
 			OnCheckedChange: p.OnChange,
 			Style:           s.Gap,
 		}),
-		term.Label(term.LabelProps{
+		ui.Label(ui.LabelProps{
 			ID:  p.ID + "-label",
 			For: p.ID,
 		},
@@ -799,8 +800,8 @@ var RadioDemo = kx.FC("RadioDemo", func(kx.NoProps) kx.Node {
 	s := radioDemoStyle
 	plan, setPlan := kx.UseState("pro")
 
-	return term.Box.Style(s.Stack,
-		term.RadioGroup(term.RadioGroupProps{
+	return ui.Box.Style(s.Stack,
+		ui.RadioGroup(ui.RadioGroupProps{
 			ID:            "demo-plan",
 			Value:         plan(),
 			OnValueChange: setPlan,
@@ -809,14 +810,14 @@ var RadioDemo = kx.FC("RadioDemo", func(kx.NoProps) kx.Node {
 			kx.Map(plans, func(p option, _ int) kx.Node {
 				id := "demo-plan-" + p.Value
 
-				return term.Box(term.BoxProps{Key: p.Value, Style: s.Choice},
-					term.Radio(term.RadioProps{
+				return ui.Box(ui.BoxProps{Key: p.Value, Style: s.Choice},
+					ui.Radio(ui.RadioProps{
 						ID:    id,
 						Name:  "plan",
 						Value: p.Value,
 						Style: s.Gap,
 					}),
-					term.Label(term.LabelProps{
+					ui.Label(ui.LabelProps{
 						ID:  id + "-label",
 						For: id,
 					},
@@ -825,7 +826,7 @@ var RadioDemo = kx.FC("RadioDemo", func(kx.NoProps) kx.Node {
 				)
 			}),
 		),
-		term.Box(term.BoxProps{ID: "demo-plan-value", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-plan-value", Style: s.Hint},
 			kx.Textf("Selected plan: %s.", plan()),
 		),
 	)
@@ -851,16 +852,16 @@ var SelectDemo = kx.FC("SelectDemo", func(kx.NoProps) kx.Node {
 	s := selectDemoStyle
 	fruit, setFruit := kx.UseState("")
 
-	return term.Box.Style(s.Stack,
+	return ui.Box.Style(s.Stack,
 		Labeled.Props(LabeledProps{ID: "demo-fruit", Text: "Favorite fruit"},
-			term.Select(term.SelectProps{
+			ui.Select(ui.SelectProps{
 				ID:            "demo-fruit",
 				Value:         fruit(),
 				OnValueChange: setFruit,
 				Style:         s.Select,
 			},
 				kx.Map(fruits, func(f option, _ int) kx.Node {
-					return term.Option(term.OptionProps{
+					return ui.Option(ui.OptionProps{
 						Key:   f.Value,
 						Value: f.Value,
 						Text:  f.Name,
@@ -868,7 +869,7 @@ var SelectDemo = kx.FC("SelectDemo", func(kx.NoProps) kx.Node {
 				}),
 			),
 		),
-		term.Box(term.BoxProps{ID: "demo-fruit-value", Style: s.Hint},
+		ui.Box(ui.BoxProps{ID: "demo-fruit-value", Style: s.Hint},
 			kx.Text(fruitSummary(fruit())),
 		),
 	)
@@ -900,34 +901,34 @@ var tableDemoStyle = func() TableDemoStyle {
 var TableDemo = kx.FC("TableDemo", func(kx.NoProps) kx.Node {
 	s := tableDemoStyle
 
-	return term.Table(term.TableProps{ID: "demo-table", Style: s.Table},
-		term.THead(term.THeadProps{},
-			term.TR(term.TRProps{},
+	return ui.Table(ui.TableProps{ID: "demo-table", Style: s.Table},
+		ui.THead(ui.THeadProps{},
+			ui.TR(ui.TRProps{},
 				kx.Map(tableHeads, func(text string, _ int) kx.Node {
-					return term.TH(term.THProps{Key: text, Style: s.Head},
+					return ui.TH(ui.THProps{Key: text, Style: s.Head},
 						kx.Text(text),
 					)
 				}),
 			),
 		),
-		term.TBody(term.TBodyProps{},
+		ui.TBody(ui.TBodyProps{},
 			kx.Map(tableRows, func(r tableRow, _ int) kx.Node {
-				return term.TR(term.TRProps{Key: r.Name},
-					term.TD.Style(s.Cell,
+				return ui.TR(ui.TRProps{Key: r.Name},
+					ui.TD.Style(s.Cell,
 						kx.Text(r.Name),
 					),
-					term.TD.Style(s.Cell,
+					ui.TD.Style(s.Cell,
 						kx.Text(r.Role),
 					),
-					term.TD.Style(s.Cell,
+					ui.TD.Style(s.Cell,
 						kx.Text(r.Port),
 					),
 				)
 			}),
 		),
-		term.TFoot(term.TFootProps{},
-			term.TR(term.TRProps{},
-				term.TD(term.TDProps{Style: s.Foot, ColSpan: 3},
+		ui.TFoot(ui.TFootProps{},
+			ui.TR(ui.TRProps{},
+				ui.TD(ui.TDProps{Style: s.Foot, ColSpan: 3},
 					kx.Text("3 packages"),
 				),
 			),
@@ -963,8 +964,8 @@ var OverlayDemo = kx.FC("OverlayDemo", func(kx.NoProps) kx.Node {
 		setOpen(!open())
 	}
 
-	return term.Box.Style(s.Row,
-		term.Button(term.ButtonProps{
+	return ui.Box.Style(s.Row,
+		ui.Button(ui.ButtonProps{
 			ID:      "demo-tip-button",
 			Ref:     anchor,
 			Style:   s.Btn,
@@ -973,14 +974,14 @@ var OverlayDemo = kx.FC("OverlayDemo", func(kx.NoProps) kx.Node {
 			kx.Text("Toggle tip"),
 		),
 		kx.If(open() && anchor.Current != nil, func() kx.Node {
-			return term.Overlay(term.OverlayProps{
+			return ui.Overlay(ui.OverlayProps{
 				ID:        "demo-tip",
 				Anchor:    anchor.Current,
 				Placement: geom.PlacementBottom,
 				Flip:      true,
 				ZIndex:    50,
 			},
-				term.Box.Style(s.Tip,
+				ui.Box.Style(s.Tip,
 					kx.Text("Overlays sit next to their anchor and flip when space runs out."),
 				))
 		}),
@@ -1017,9 +1018,9 @@ var DialogDemo = kx.FC("DialogDemo", func(kx.NoProps) kx.Node {
 		setOpen(true)
 	}
 
-	return term.Box(term.BoxProps{},
-		term.Box.Style(s.Row,
-			term.Button(term.ButtonProps{
+	return ui.Box(ui.BoxProps{},
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
 				ID:      "demo-dialog-open",
 				Style:   s.Primary,
 				OnPress: show,
@@ -1027,7 +1028,7 @@ var DialogDemo = kx.FC("DialogDemo", func(kx.NoProps) kx.Node {
 				kx.Text("Reset settings…"),
 			),
 		),
-		term.Box(term.BoxProps{ID: "demo-dialog-result", Style: s.Result},
+		ui.Box(ui.BoxProps{ID: "demo-dialog-result", Style: s.Result},
 			kx.Text(result()),
 		),
 		kx.If(open(), func() kx.Node {
@@ -1085,32 +1086,32 @@ var ResetDialog = kx.FC("ResetDialog", func(p ResetDialogProps) kx.Node {
 		}
 	}
 
-	return term.Dialog(term.DialogProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:        "demo-dialog",
 		ZIndex:    100,
 		OnKeyDown: onKeyDown,
 	},
-		term.Box.Style(s.Panel,
-			term.Box.Style(s.Column,
-				term.Span.Style(s.Heading,
+		ui.Box.Style(s.Panel,
+			ui.Box.Style(s.Column,
+				ui.Span.Style(s.Heading,
 					kx.Text("Reset settings?"),
 				),
 			),
-			term.Box.Style(s.Column,
-				term.Span.Style(s.Body,
+			ui.Box.Style(s.Column,
+				ui.Span.Style(s.Body,
 					kx.Text("Every option returns to its default. "+
 						"Press Escape to keep your settings."),
 				),
 			),
-			term.Box.Style(s.Actions,
-				term.Button(term.ButtonProps{
+			ui.Box.Style(s.Actions,
+				ui.Button(ui.ButtonProps{
 					ID:      "demo-dialog-cancel",
 					Style:   s.Quiet,
 					OnPress: p.OnCancel,
 				},
 					kx.Text("Cancel"),
 				),
-				term.Button(term.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "demo-dialog-confirm",
 					Style:   s.Primary,
 					OnPress: p.OnConfirm,
@@ -1163,15 +1164,15 @@ var CanvasDemo = kx.FC("CanvasDemo", func(kx.NoProps) kx.Node {
 		}
 	})
 
-	return term.Box.Style(s.Column,
-		term.Canvas(term.CanvasProps{
+	return ui.Box.Style(s.Column,
+		ui.Canvas(ui.CanvasProps{
 			ID:     "demo-canvas",
 			Ref:    ref,
 			Width:  76,
 			Height: 8,
 			Mode:   element.CanvasBraille,
 		}),
-		term.Box.Style(s.Hint,
+		ui.Box.Style(s.Hint,
 			kx.Text("Full charts: examples/term/canvas"),
 		),
 	)
@@ -1207,80 +1208,80 @@ type entry struct {
 
 var entries = []entry{
 	{
-		"box", "layout", "Box", "term.Box",
+		"box", "layout", "Box", "ui.Box",
 		"The basic container. Lay children out with flexbox, grid or blocks, " +
 			"and add padding, borders and scrolling.",
 		BoxDemo,
 	},
 	{
-		"span", "text", "Span and Br", "term.Span",
+		"span", "text", "Span and Br", "ui.Span",
 		"Span styles part of a line. Br breaks the line where you want it.",
 		SpanDemo,
 	},
 	{
-		"label", "text", "Label", "term.Label",
+		"label", "text", "Label", "ui.Label",
 		"Captions a control. Clicking the label focuses or toggles the control " +
 			"it names.",
 		LabelDemo,
 	},
 	{
-		"lists", "text", "Lists", "term.UL",
+		"lists", "text", "Lists", "ui.UL",
 		"UL draws bullets, OL numbers its items, and LI is one entry.",
 		ListDemo,
 	},
 	{
-		"button", "forms", "Button", "term.Button",
+		"button", "forms", "Button", "ui.Button",
 		"Runs an action on click, Enter or Space. Style hover, focus, active " +
 			"and disabled states.",
 		ButtonDemo,
 	},
 	{
-		"input", "forms", "Input", "term.Input",
+		"input", "forms", "Input", "ui.Input",
 		"A single-line field with a placeholder, selection, clipboard support " +
 			"and an optional password mask.",
 		InputDemo,
 	},
 	{
-		"textarea", "forms", "TextArea", "term.TextArea",
+		"textarea", "forms", "TextArea", "ui.TextArea",
 		"A multi-line field that wraps long lines and follows the caret.",
 		TextAreaDemo,
 	},
 	{
-		"checkbox", "forms", "Checkbox", "term.Checkbox",
+		"checkbox", "forms", "Checkbox", "ui.Checkbox",
 		"A box that toggles on and off with a click or Space.",
 		CheckboxDemo,
 	},
 	{
-		"radio", "forms", "RadioGroup", "term.RadioGroup",
+		"radio", "forms", "RadioGroup", "ui.RadioGroup",
 		"Radios share one selection. Arrow keys move between them.",
 		RadioDemo,
 	},
 	{
-		"select", "forms", "Select", "term.Select",
+		"select", "forms", "Select", "ui.Select",
 		"Pick one option from a menu that opens below the control, or above it " +
 			"when there is no room.",
 		SelectDemo,
 	},
 	{
-		"table", "display", "Table", "term.Table",
+		"table", "display", "Table", "ui.Table",
 		"Rows and columns that share widths. Cells can span columns and rows. " +
 			"Built from THead, TBody, TFoot, TR, TH and TD.",
 		TableDemo,
 	},
 	{
-		"overlay", "overlays", "Overlay", "term.Overlay",
+		"overlay", "overlays", "Overlay", "ui.Overlay",
 		"A layer anchored to another element. It flips to the other side when " +
 			"space runs out.",
 		OverlayDemo,
 	},
 	{
-		"dialog", "overlays", "Dialog", "term.Dialog",
+		"dialog", "overlays", "Dialog", "ui.Dialog",
 		"A modal layer that traps focus. Close it from your own handler, for " +
 			"example on Escape.",
 		DialogDemo,
 	},
 	{
-		"canvas", "display", "Canvas · Sparkline", "term.Canvas",
+		"canvas", "display", "Canvas · Sparkline", "ui.Canvas",
 		"Plot a series with eight Braille dots per terminal cell.",
 		CanvasDemo,
 	},
@@ -1443,7 +1444,7 @@ func main() {
 	eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 
 	kx.EnableDevMode = true
-	root := term.CreateRoot(eng)
+	root := ui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Tab", "focus"),

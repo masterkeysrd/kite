@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 )
@@ -107,19 +108,19 @@ var SaveButtonDemo = kitex.FC("SaveButtonDemo", func(kitex.NoProps) kitex.Node {
 		setLocked.Update(func(v bool) bool { return !v })
 	}
 
-	return gfx.View.Style(stylingStyles.Column,
-		gfx.View.Style(stylingStyles.Row,
-			gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(stylingStyles.Column,
+		ui.Box.Style(stylingStyles.Row,
+			ui.Button(ui.ButtonProps{
 				Style:    saveButtonStyle,
 				Disabled: locked(),
 				OnPress:  handleSave,
 			}, kitex.Text("Save")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   stylingStyles.Button,
 				OnPress: handleToggle,
 			}, kitex.Text(toggleLabel)),
 		),
-		gfx.Text.Style(stylingStyles.Muted,
+		ui.Text.Style(stylingStyles.Muted,
 			kitex.Textf("Saved %d times", saves()),
 		),
 	)
@@ -128,7 +129,7 @@ var SaveButtonDemo = kitex.FC("SaveButtonDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-styling-imperative
-func NewSaveButtonDemo() *element.ViewElement {
+func NewSaveButtonDemo() *element.BoxElement {
 	var (
 		save   *element.ButtonElement
 		toggle *element.ButtonElement
@@ -152,8 +153,8 @@ func NewSaveButtonDemo() *element.ViewElement {
 		Active(&active).
 		Disabled(&disabled)
 
-	root := element.View(stylingStyles.Column,
-		element.View(stylingStyles.Row,
+	root := element.Box(stylingStyles.Column,
+		element.Box(stylingStyles.Row,
 			element.Button(saveStyle, "Save").
 				Ref(&save),
 			element.Button(stylingStyles.Button, "Disable").
@@ -216,9 +217,9 @@ var ConditionalStyleDemo = kitex.FC("ConditionalStyleDemo", func(kitex.NoProps) 
 		setFailed.Update(func(v bool) bool { return !v })
 	}
 
-	return gfx.View.Style(stylingStyles.Column,
-		gfx.View.Style(badgeStyle, kitex.Text(label)),
-		gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(stylingStyles.Column,
+		ui.Box.Style(badgeStyle, kitex.Text(label)),
+		ui.Button(ui.ButtonProps{
 			Style:   stylingStyles.Button,
 			OnPress: handleToggle,
 		}, kitex.Text("Toggle failure")),
@@ -228,9 +229,9 @@ var ConditionalStyleDemo = kitex.FC("ConditionalStyleDemo", func(kitex.NoProps) 
 //snippet:end
 
 //snippet:start doc-styling-when-imperative
-func NewConditionalStyleDemo() *element.ViewElement {
+func NewConditionalStyleDemo() *element.BoxElement {
 	var (
-		badge  *element.ViewElement
+		badge  *element.BoxElement
 		toggle *element.ButtonElement
 	)
 
@@ -247,8 +248,8 @@ func NewConditionalStyleDemo() *element.ViewElement {
 		Color(style.Hex("#b45309")).
 		Border(style.BorderRounded(1, style.Hex("#d97706"), 999))
 
-	root := element.View(stylingStyles.Column,
-		element.View(base, "Build passing").
+	root := element.Box(stylingStyles.Column,
+		element.Box(base, "Build passing").
 			Ref(&badge),
 		element.Button(stylingStyles.Button, "Toggle failure").
 			Ref(&toggle),
@@ -304,18 +305,18 @@ var (
 )
 
 var DecorationCardsDemo = kitex.FC("DecorationCardsDemo", func(kitex.NoProps) kitex.Node {
-	return gfx.View.Style(stylingStyles.CardsRow,
-		gfx.View.Style(shadowCard, kitex.Text("Shadow")),
-		gfx.View.Style(outlineCard, kitex.Text("Outline")),
-		gfx.View.Style(fadedCard, kitex.Text("Opacity")),
-		gfx.View.Style(liftedCard, kitex.Text("Lifted")),
+	return ui.Box.Style(stylingStyles.CardsRow,
+		ui.Box.Style(shadowCard, kitex.Text("Shadow")),
+		ui.Box.Style(outlineCard, kitex.Text("Outline")),
+		ui.Box.Style(fadedCard, kitex.Text("Opacity")),
+		ui.Box.Style(liftedCard, kitex.Text("Lifted")),
 	)
 })
 
 //snippet:end
 
 //snippet:start doc-styling-decoration-imperative
-func NewDecorationCardsDemo() *element.ViewElement {
+func NewDecorationCardsDemo() *element.BoxElement {
 	card := style.S().
 		Padding(12, 14).
 		Background(style.White).
@@ -342,11 +343,11 @@ func NewDecorationCardsDemo() *element.ViewElement {
 			Color:   style.RGBA(17, 111, 115, 60),
 		})
 
-	return element.View(stylingStyles.CardsRow,
-		element.View(shadow, "Shadow"),
-		element.View(ring, "Outline"),
-		element.View(faded, "Opacity"),
-		element.View(lifted, "Lifted"),
+	return element.Box(stylingStyles.CardsRow,
+		element.Box(shadow, "Shadow"),
+		element.Box(ring, "Outline"),
+		element.Box(faded, "Opacity"),
+		element.Box(lifted, "Lifted"),
 	)
 }
 
@@ -396,16 +397,16 @@ var DeclarativeAnimationDemo = kitex.FC("DeclarativeAnimationDemo", func(kitex.N
 		setRunning.Update(func(v bool) bool { return !v })
 	}
 
-	return gfx.View.Style(stylingStyles.Column,
-		gfx.View.Style(sweepTrackStyle,
-			gfx.View(gfx.ViewProps{ID: "sweep-bar", Style: barStyle}),
+	return ui.Box.Style(stylingStyles.Column,
+		ui.Box.Style(sweepTrackStyle,
+			ui.Box(ui.BoxProps{ID: "sweep-bar", Style: barStyle}),
 		),
-		gfx.View.Style(stylingStyles.Row,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(stylingStyles.Row,
+			ui.Button(ui.ButtonProps{
 				Style:   stylingStyles.Button,
 				OnPress: handleToggle,
 			}, kitex.Text(toggleLabel)),
-			gfx.Text.Style(stylingStyles.Muted, kitex.Text(statusLabel)),
+			ui.Text.Style(stylingStyles.Muted, kitex.Text(statusLabel)),
 		),
 	)
 })
@@ -413,9 +414,9 @@ var DeclarativeAnimationDemo = kitex.FC("DeclarativeAnimationDemo", func(kitex.N
 //snippet:end
 
 //snippet:start doc-styling-animation-imperative
-func NewDeclarativeAnimationDemo() *element.ViewElement {
+func NewDeclarativeAnimationDemo() *element.BoxElement {
 	var (
-		bar    *element.ViewElement
+		bar    *element.BoxElement
 		toggle *element.ButtonElement
 		status *element.TextElement
 	)
@@ -445,13 +446,13 @@ func NewDeclarativeAnimationDemo() *element.ViewElement {
 
 	barActive := barIdle.Animation(sweep)
 
-	root := element.View(stylingStyles.Column,
-		element.View(track,
-			element.View(barActive).
+	root := element.Box(stylingStyles.Column,
+		element.Box(track,
+			element.Box(barActive).
 				WithID("sweep-bar").
 				Ref(&bar),
 		),
-		element.View(stylingStyles.Row,
+		element.Box(stylingStyles.Row,
 			element.Button(stylingStyles.Button, "Pause").
 				Ref(&toggle),
 			element.Text(stylingStyles.Muted, "Running (paint-only)").
@@ -532,20 +533,20 @@ var ColorSchemePanelDemo = kitex.FC("ColorSchemePanelDemo", func(kitex.NoProps) 
 	handleDark := func() { setScheme(gfx.ColorSchemeDark) }
 	handleLight := func() { setScheme(gfx.ColorSchemeLight) }
 
-	return gfx.View.Style(stylingStyles.Column,
-		gfx.View.Style(stylingStyles.Row,
-			gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(stylingStyles.Column,
+		ui.Box.Style(stylingStyles.Row,
+			ui.Button(ui.ButtonProps{
 				Style:   darkBtnStyle,
 				OnPress: handleDark,
 			}, kitex.Text("Dark")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   lightBtnStyle,
 				OnPress: handleLight,
 			}, kitex.Text("Light")),
 		),
-		gfx.View(gfx.ViewProps{ID: "scheme-card", Style: preset.Card},
-			gfx.Text.Style(preset.Title, kitex.Text(heading)),
-			gfx.Text.Style(preset.Body, kitex.Text("Selected from a style preset.")),
+		ui.Box(ui.BoxProps{ID: "scheme-card", Style: preset.Card},
+			ui.Text.Style(preset.Title, kitex.Text(heading)),
+			ui.Text.Style(preset.Body, kitex.Text("Selected from a style preset.")),
 		),
 	)
 })
@@ -553,23 +554,23 @@ var ColorSchemePanelDemo = kitex.FC("ColorSchemePanelDemo", func(kitex.NoProps) 
 //snippet:end
 
 //snippet:start doc-styling-scheme-imperative
-func NewColorSchemePanelDemo() *element.ViewElement {
+func NewColorSchemePanelDemo() *element.BoxElement {
 	var (
 		darkBtn  *element.ButtonElement
 		lightBtn *element.ButtonElement
-		card     *element.ViewElement
+		card     *element.BoxElement
 		title    *element.TextElement
 		body     *element.TextElement
 	)
 
-	root := element.View(stylingStyles.Column,
-		element.View(stylingStyles.Row,
+	root := element.Box(stylingStyles.Column,
+		element.Box(stylingStyles.Row,
 			element.Button(stylingStyles.Button, "Dark").
 				Ref(&darkBtn),
 			element.Button(stylingStyles.ActiveButton, "Light").
 				Ref(&lightBtn),
 		),
-		element.View(lightPreset.Card,
+		element.Box(lightPreset.Card,
 			element.Text(lightPreset.Title, "Light surface").
 				Ref(&title),
 			element.Text(lightPreset.Body, "Selected from a style preset.").

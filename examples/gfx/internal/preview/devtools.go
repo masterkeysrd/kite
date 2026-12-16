@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 )
@@ -59,8 +60,8 @@ var ribbonShell = kitex.FCC(
 	func(p ribbonShellProps, children ...kitex.Node) kitex.Node {
 		s := ribbonShellStyle
 
-		return gfx.View.Style(s.Root,
-			gfx.View.Style(s.Content,
+		return ui.Box.Style(s.Root,
+			ui.Box.Style(s.Content,
 				kitex.Fragment(children...),
 			),
 			ribbonBar.Props(ribbonBarProps(p)),
@@ -139,17 +140,17 @@ type ribbonBarProps struct {
 
 // ribbonBar lists the DevTools shortcuts and the inspector address.
 var ribbonBar = kitex.FC("DevToolsRibbonBar", func(p ribbonBarProps) kitex.Node {
-	dark := gfx.UseColorScheme() == gfx.ColorSchemeDark
+	dark := ui.UseColorScheme() == gfx.ColorSchemeDark
 	s := newRibbonBarStyle(dark)
 
-	return gfx.View(gfx.ViewProps{ID: "kite-devtools-ribbon", Style: s.Bar},
-		gfx.View.Style(s.Group,
+	return ui.Box(ui.BoxProps{ID: "kite-devtools-ribbon", Style: s.Bar},
+		ui.Box.Style(s.Group,
 			kitex.Map(ribbonHints, func(h ribbonHint, _ int) kitex.Node {
 				return keyHint.Props(keyHintProps{Key: h.Keys, Hint: h, Style: s})
 			}),
 		),
 		kitex.If(p.ServerAddr != "", func() kitex.Node {
-			return gfx.Text.Style(s.Server,
+			return ui.Text.Style(s.Server,
 				kitex.Text("http://"+p.ServerAddr),
 			)
 		}),
@@ -166,11 +167,11 @@ type keyHintProps struct {
 var keyHint = kitex.FC("DevToolsKeyHint", func(p keyHintProps) kitex.Node {
 	s := p.Style
 
-	return gfx.View.Style(s.Item,
-		gfx.View.Style(s.Kbd,
+	return ui.Box.Style(s.Item,
+		ui.Box.Style(s.Kbd,
 			kitex.Text(p.Hint.Keys),
 		),
-		gfx.Text(gfx.TextProps{},
+		ui.Text(ui.TextProps{},
 			kitex.Text(p.Hint.Label),
 		),
 	)

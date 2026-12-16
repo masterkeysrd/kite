@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 type logMessageStyle struct {
@@ -31,7 +31,7 @@ var logMessage = kitex.FC("LogMessage", func(p logMessageProps) kitex.Node {
 	c := kitex.UseContext(workbench).colors
 	parts := logParts(p.Text)
 
-	return term.Box.Style(s.Message.Foreground(c.text),
+	return ui.Box.Style(s.Message.Foreground(c.text),
 		kitex.Map(parts, func(part logPart, _ int) kitex.Node {
 			ink := c.text
 			switch part.kind {
@@ -48,7 +48,7 @@ var logMessage = kitex.FC("LogMessage", func(p logMessageProps) kitex.Node {
 					Display(style.DisplayInlineBlock).
 					WhiteSpace(style.WhiteSpaceNoWrap)
 			}
-			return term.Span.Style(argument,
+			return ui.Span.Style(argument,
 				kitex.Text(part.text),
 			)
 		}),

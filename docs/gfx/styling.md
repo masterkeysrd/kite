@@ -108,26 +108,26 @@ card = card.Media(style.Q().ReducedTransparency(), style.S().
 		Background(style.Hex("#ffffff")))
 ```
 
-Read the live values from component code with `gfx.UseWindowState` (selecting `s.Backdrop` or `s.Opacity`) and `gfx.UseTheme()` (whose snapshot includes `ReducedTransparency`).
+Read the live values from component code with `ui.UseWindowState` (selecting `s.Backdrop` or `s.Opacity`) and `ui.UseTheme()` (whose snapshot includes `ReducedTransparency`).
 
-When component logic or rendered text depends on the viewport dimensions, call `gfx.UseViewport()`, which returns the current logical viewport `gfx.Size` (`Width`, `Height` in logical pixels) and re-renders on resize:
+When component logic or rendered text depends on the viewport dimensions, call `ui.UseViewport()`, which returns the current logical viewport `gfx.Size` (`Width`, `Height` in logical pixels) and re-renders on resize:
 
 ```go
 var viewportBadge = kitex.FC("ViewportBadge", func(kitex.NoProps) kitex.Node {
-	vp := gfx.UseViewport()
-	return gfx.View(gfx.ViewProps{}, kitex.Textf("%.0f x %.0f px", vp.Width, vp.Height))
+	vp := ui.UseViewport()
+	return ui.Box(ui.BoxProps{}, kitex.Textf("%.0f x %.0f px", vp.Width, vp.Height))
 })
 ```
 
-See the **Responsive** tab in `examples/gfx/layout` for a live playground combining `style.Media(...)` breakpoints, color-scheme rules, and `gfx.UseViewport()`.
+See the **Responsive** tab in `examples/gfx/layout` for a live playground combining `style.Media(...)` breakpoints, color-scheme rules, and `ui.UseViewport()`.
 
 ## Color scheme
 
-Use `style.Q().Dark()` / `style.Q().Light()` inside `Style.Media(...)` or `Style.MediaFunc(...)` for declarative dark/light styling that updates without re-rendering. When component logic or a shared `Theme` context needs the active preference, read it with `gfx.UseColorScheme()` (which returns `gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` and re-renders on OS theme changes):
+Use `style.Q().Dark()` / `style.Q().Light()` inside `Style.Media(...)` or `Style.MediaFunc(...)` for declarative dark/light styling that updates without re-rendering. When component logic or a shared `Theme` context needs the active preference, read it with `ui.UseColorScheme()` (which returns `gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` and re-renders on OS theme changes):
 
 <kite-example port="gfx" name="doc-styling-scheme" reactive="doc-styling-scheme-reactive" imperative="doc-styling-scheme-imperative" title="Color scheme presets" hint="Switch between Dark and Light to swap card style presets."></kite-example>
 
-See the **5. Pseudo & Themes** tab in `examples/gfx/styling` for a live app using `gfx.UseTheme()`, OS accent/accessibility flags, `SetColorSchemePreference`, and declarative `@media` dark/light rules, and the **4. Appearance** tab in `examples/gfx/capabilities` for live per-surface native backdrops (`SetBackdrop` on window & tray panel) and `style.Q().Backdrop(kinds...)`.
+See the **5. Pseudo & Themes** tab in `examples/gfx/styling` for a live app using `ui.UseTheme()`, OS accent/accessibility flags, `SetColorSchemePreference`, and declarative `@media` dark/light rules, and the **4. Appearance** tab in `examples/gfx/capabilities` for live per-surface native backdrops (`SetBackdrop` on window & tray panel) and `style.Q().Backdrop(kinds...)`.
 
 ## Organizing styles with a `Theme` struct
 
@@ -230,7 +230,7 @@ dashboard := style.S().
 
 Scrollbar lanes sit inside the border, outside the padding. Tracks avoid rounded corners.
 When content overflows, scrollbars support thumb dragging, track click-to-page, and
-hover/active feedback. Any `View` with a constrained height and `OverflowY(style.OverflowAuto)`
+hover/active feedback. Any `Box` with a constrained height and `OverflowY(style.OverflowAuto)`
 scrolls when needed; there is no separate scroll element.
 
 On an enabled axis where the content fits, `OverflowAuto` draws no bar and reserves no gutter.

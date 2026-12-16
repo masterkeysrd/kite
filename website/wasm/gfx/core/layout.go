@@ -122,21 +122,21 @@ func GridLayout() dom.Element {
 	details := style.S().GridColumn(style.GridLine(2))
 	waiting := style.S().GridColumn(style.Span(2))
 
-	jobs := element.View(columns,
-		element.View("Job"),
-		element.View(details, "Details"),
-		element.View("Status"),
-		element.View("Build"),
-		element.View(waiting, "Waiting for a runner"),
+	jobs := element.Box(columns,
+		element.Box("Job"),
+		element.Box(details, "Details"),
+		element.Box("Status"),
+		element.Box("Build"),
+		element.Box(waiting, "Waiting for a runner"),
 	)
 	//snippet:end
 
-	return element.View(gridStyles.Container, jobs)
+	return element.Box(gridStyles.Container, jobs)
 }
 
 func SpanningTable() dom.Element {
 	//snippet:start doc-layout-table
-	root := element.View(tableStyles.Container,
+	root := element.Box(tableStyles.Container,
 		element.Table(
 			element.TBody(
 				element.TR(
@@ -165,19 +165,19 @@ func ScrollPane() dom.Element {
 		ScrollbarY(true)
 
 	var (
-		logPane *element.ViewElement
+		logPane *element.BoxElement
 		nextBtn *element.ButtonElement
 		topBtn  *element.ButtonElement
 	)
 
-	root := element.View(scrollStyles.Column,
-		element.View(pane,
-			element.View("Queued"),
-			element.View("Building"),
-			element.View("Testing"),
-			element.View("Done"),
+	root := element.Box(scrollStyles.Column,
+		element.Box(pane,
+			element.Box("Queued"),
+			element.Box("Building"),
+			element.Box("Testing"),
+			element.Box("Done"),
 		).Ref(&logPane),
-		element.View(scrollStyles.Row,
+		element.Box(scrollStyles.Row,
 			element.Button(scrollStyles.Primary, "Next line").
 				Ref(&nextBtn),
 			element.Button(scrollStyles.Button, "Back to top").
@@ -208,15 +208,15 @@ func FlexLayout() dom.Element {
 	publish := flexStyles.Primary.Flex(1)
 
 	var (
-		status     *element.ViewElement
-		toolbar    *element.ViewElement
+		status     *element.BoxElement
+		toolbar    *element.BoxElement
 		publishBtn *element.ButtonElement
 		toggleBtn  *element.ButtonElement
 	)
 
-	root := element.View(flexStyles.Column,
-		element.View(track,
-			element.View(summary, "All changes saved").
+	root := element.Box(flexStyles.Column,
+		element.Box(track,
+			element.Box(summary, "All changes saved").
 				Ref(&status),
 			element.Button(publish, "Publish").
 				Ref(&publishBtn),
@@ -247,13 +247,13 @@ func FlexLayout() dom.Element {
 func VirtualList() dom.Element {
 	//snippet:start doc-layout-list
 	var (
-		list      *element.ViewElement
+		list      *element.BoxElement
 		toggleBtn *element.ButtonElement
 	)
 
-	root := element.View(listStyles.Column,
-		element.View(listStyles.Title, "Continuous integration checks"),
-		element.View(
+	root := element.Box(listStyles.Column,
+		element.Box(listStyles.Title, "Continuous integration checks"),
+		element.Box(
 			element.UL(
 				element.LI("Lint"),
 				element.LI("Test"),

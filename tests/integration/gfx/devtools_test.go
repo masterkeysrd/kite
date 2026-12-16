@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 )
@@ -68,7 +69,7 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 
 	app := kitex.FC("DevToolsApp", func(kitex.NoProps) kitex.Node {
 		count, _ := kitex.UseState(3)
-		return gfx.View(gfx.ViewProps{
+		return ui.Box(ui.BoxProps{
 			ID: "card",
 			Style: style.S().
 				Width(style.Px(220)).
@@ -76,8 +77,8 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 				Padding(12).
 				Background(style.Hex("#ffffff")),
 		},
-			gfx.Text(gfx.TextProps{ID: "label"}, kitex.Textf("Count: %d", count())),
-			gfx.Progress(gfx.ProgressProps{ID: "loader", Indeterminate: true}),
+			ui.Text(ui.TextProps{ID: "label"}, kitex.Textf("Count: %d", count())),
+			ui.Progress(ui.ProgressProps{ID: "loader", Indeterminate: true}),
 		)
 	})
 	env.Render(app())
@@ -170,11 +171,11 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 
 	pressed := 0
 	app := kitex.FC("PickerApp", func(kitex.NoProps) kitex.Node {
-		return gfx.View(gfx.ViewProps{
+		return ui.Box(ui.BoxProps{
 			ID:    "root-view",
 			Style: style.S().Padding(16),
 		},
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				ID:    "pick-target",
 				Style: style.S().Width(style.Px(120)).Height(style.Px(32)).Background(style.Hex("#116f73")),
 				OnPress: func() {
@@ -310,8 +311,8 @@ func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 	disabled := style.S().Background(style.Hex("#555555"))
 
 	app := kitex.FC("PseudoApp", func(kitex.NoProps) kitex.Node {
-		return gfx.View(gfx.ViewProps{ID: "wrap"},
-			gfx.Button(gfx.ButtonProps{
+		return ui.Box(ui.BoxProps{ID: "wrap"},
+			ui.Button(ui.ButtonProps{
 				ID: "target-btn",
 				Style: style.S().
 					Width(style.Px(120)).

@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 )
@@ -102,7 +102,7 @@ func init() {
 }
 
 func frameNode(child kitex.Node) kitex.Node {
-	return gfx.View.Style(demo.Default.Container, child)
+	return ui.Box.Style(demo.Default.Container, child)
 }
 
 type elementStyles struct {
@@ -225,20 +225,20 @@ var NotebookForm = kitex.FC("NotebookForm", func(kitex.NoProps) kitex.Node {
 
 	handleSave := func() { setSaved(title()) }
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.Text(gfx.TextProps{}, kitex.Text("Notebook title")),
-		gfx.TextInput(gfx.TextInputProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Text(ui.TextProps{}, kitex.Text("Notebook title")),
+		ui.TextInput(ui.TextInputProps{
 			Style:           elemStyles.Input,
 			AccessibleLabel: "Notebook title",
 			Placeholder:     "Field notes",
 			OnChange:        setTitle,
 		}),
-		gfx.Button(gfx.ButtonProps{
+		ui.Button(ui.ButtonProps{
 			Style:    elemStyles.Primary,
 			Disabled: title() == "",
 			OnPress:  handleSave,
 		}, kitex.Text("Save")),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Textf("Saved: %s", saved()),
 		),
 	)
@@ -247,14 +247,14 @@ var NotebookForm = kitex.FC("NotebookForm", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-form-imperative
-func NewNotebookForm() *element.ViewElement {
+func NewNotebookForm() *element.BoxElement {
 	var (
 		input *element.TextInputElement
 		save  *element.ButtonElement
 		out   *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.Text("Notebook title"),
 		element.TextInput("").
 			Style(elemStyles.Input).
@@ -298,19 +298,19 @@ var ButtonDemo = kitex.FC("ButtonDemo", func(kitex.NoProps) kitex.Node {
 		setLocked.Update(func(v bool) bool { return !v })
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.View.Style(elemStyles.Row,
-			gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Box.Style(elemStyles.Row,
+			ui.Button(ui.ButtonProps{
 				Style:    elemStyles.Primary,
 				Disabled: locked(),
 				OnPress:  handlePress,
 			}, kitex.Text("Press me")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   elemStyles.Button,
 				OnPress: handleToggle,
 			}, kitex.Text(toggleText)),
 		),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Textf("Pressed %d times", count()),
 		),
 	)
@@ -319,15 +319,15 @@ var ButtonDemo = kitex.FC("ButtonDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-button-imperative
-func NewButtonDemo() *element.ViewElement {
+func NewButtonDemo() *element.BoxElement {
 	var (
 		press  *element.ButtonElement
 		toggle *element.ButtonElement
 		status *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
-		element.View(elemStyles.Row,
+	root := element.Box(elemStyles.Column,
+		element.Box(elemStyles.Row,
 			element.Button(elemStyles.Primary, "Press me").
 				Ref(&press),
 			element.Button(elemStyles.Button, "Disable").
@@ -377,21 +377,21 @@ var TextInputDemo = kitex.FC("TextInputDemo", func(kitex.NoProps) kitex.Node {
 		setMasked.Update(func(v bool) bool { return !v })
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.View.Style(elemStyles.Row,
-			gfx.TextInput(gfx.TextInputProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Box.Style(elemStyles.Row,
+			ui.TextInput(ui.TextInputProps{
 				Style:           elemStyles.CompactInput,
 				Placeholder:     "Display name",
 				AccessibleLabel: "Display name",
 				Password:        masked(),
 				OnChange:        setText,
 			}),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   elemStyles.Button,
 				OnPress: handleToggleMask,
 			}, kitex.Text(mode)),
 		),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Textf("Value: %s", summary),
 		),
 	)
@@ -400,15 +400,15 @@ var TextInputDemo = kitex.FC("TextInputDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-input-imperative
-func NewTextInputDemo() *element.ViewElement {
+func NewTextInputDemo() *element.BoxElement {
 	var (
 		input  *element.TextInputElement
 		toggle *element.ButtonElement
 		status *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
-		element.View(elemStyles.Row,
+	root := element.Box(elemStyles.Column,
+		element.Box(elemStyles.Row,
 			element.TextInput("").
 				Style(elemStyles.CompactInput).
 				Placeholder("Display name").
@@ -454,15 +454,15 @@ var TextAreaDemo = kitex.FC("TextAreaDemo", func(kitex.NoProps) kitex.Node {
 		lines = strings.Count(notes(), "\n") + 1
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.TextArea(gfx.TextAreaProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.TextArea(ui.TextAreaProps{
 			Style:           elemStyles.TextArea,
 			Value:           notes(),
 			Placeholder:     "Write release notes…",
 			AccessibleLabel: "Release notes",
 			OnChange:        setNotes,
 		}),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Textf("Lines: %d", lines),
 		),
 	)
@@ -471,13 +471,13 @@ var TextAreaDemo = kitex.FC("TextAreaDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-textarea-imperative
-func NewTextAreaDemo() *element.ViewElement {
+func NewTextAreaDemo() *element.BoxElement {
 	var (
 		area   *element.TextAreaElement
 		status *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.TextArea("First line\nSecond line").
 			Style(elemStyles.TextArea).
 			Placeholder("Write release notes…").
@@ -508,16 +508,16 @@ var CheckboxDemo = kitex.FC("CheckboxDemo", func(kitex.NoProps) kitex.Node {
 		state = "on"
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.Label.Style(elemStyles.InlineLabel,
-			gfx.Checkbox(gfx.CheckboxProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Label.Style(elemStyles.InlineLabel,
+			ui.Checkbox(ui.CheckboxProps{
 				AccessibleLabel: "Send release notes",
 				Checked:         subscribed(),
 				OnChange:        setSubscribed,
 			}),
 			kitex.Text("Send release notes"),
 		),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Textf("Release notes: %s", state),
 		),
 	)
@@ -526,13 +526,13 @@ var CheckboxDemo = kitex.FC("CheckboxDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-checkbox-imperative
-func NewCheckboxDemo() *element.ViewElement {
+func NewCheckboxDemo() *element.BoxElement {
 	var (
 		box    *element.CheckboxElement
 		status *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.Label(elemStyles.InlineLabel,
 			element.Checkbox(false).
 				WithAccessibleLabel("Send release notes").
@@ -560,35 +560,35 @@ func NewCheckboxDemo() *element.ViewElement {
 var RadioDemo = kitex.FC("RadioDemo", func(kitex.NoProps) kitex.Node {
 	plan, setPlan := kitex.UseState("free")
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.RadioGroup(gfx.RadioGroupProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.RadioGroup(ui.RadioGroupProps{
 			Style:    elemStyles.RadioGroup,
 			Value:    plan(),
 			OnChange: setPlan,
 		},
-			gfx.Label.Style(elemStyles.InlineLabel,
-				gfx.Radio(gfx.RadioProps{
+			ui.Label.Style(elemStyles.InlineLabel,
+				ui.Radio(ui.RadioProps{
 					Value:           "free",
 					AccessibleLabel: "Free",
 				}),
 				kitex.Text("Free"),
 			),
-			gfx.Label.Style(elemStyles.InlineLabel,
-				gfx.Radio(gfx.RadioProps{
+			ui.Label.Style(elemStyles.InlineLabel,
+				ui.Radio(ui.RadioProps{
 					Value:           "pro",
 					AccessibleLabel: "Pro",
 				}),
 				kitex.Text("Pro"),
 			),
-			gfx.Label.Style(elemStyles.InlineLabel,
-				gfx.Radio(gfx.RadioProps{
+			ui.Label.Style(elemStyles.InlineLabel,
+				ui.Radio(ui.RadioProps{
 					Value:           "team",
 					AccessibleLabel: "Team",
 				}),
 				kitex.Text("Team"),
 			),
 		),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Textf("Selected plan: %s", plan()),
 		),
 	)
@@ -597,13 +597,13 @@ var RadioDemo = kitex.FC("RadioDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-radio-imperative
-func NewRadioDemo() *element.ViewElement {
+func NewRadioDemo() *element.BoxElement {
 	var (
 		group  *element.RadioGroupElement
 		status *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.RadioGroup(elemStyles.RadioGroup,
 			element.Label(elemStyles.InlineLabel,
 				element.Radio("free").
@@ -643,33 +643,33 @@ var SelectDemo = kitex.FC("SelectDemo", func(kitex.NoProps) kitex.Node {
 		choice = fruit()
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.Select(gfx.SelectProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Select(ui.SelectProps{
 			ID:              "fruit",
 			Value:           fruit(),
 			Placeholder:     "Pick a fruit",
 			AccessibleLabel: "Fruit",
 			OnChange:        setFruit,
 		},
-			gfx.SelectOption(gfx.SelectOptionProps{
+			ui.SelectOption(ui.SelectOptionProps{
 				Value: "apple",
 				Label: "Apple",
 			}),
-			gfx.SelectOption(gfx.SelectOptionProps{
+			ui.SelectOption(ui.SelectOptionProps{
 				Value: "pear",
 				Label: "Pear",
 			}),
-			gfx.SelectOption(gfx.SelectOptionProps{
+			ui.SelectOption(ui.SelectOptionProps{
 				Value: "fig",
 				Label: "Fig",
 			}),
-			gfx.SelectOption(gfx.SelectOptionProps{
+			ui.SelectOption(ui.SelectOptionProps{
 				Value:    "durian",
 				Label:    "Durian",
 				Disabled: true,
 			}),
 		),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Textf("Value: %s", choice),
 		),
 	)
@@ -678,13 +678,13 @@ var SelectDemo = kitex.FC("SelectDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-select-imperative
-func NewSelectDemo() *element.ViewElement {
+func NewSelectDemo() *element.BoxElement {
 	var (
 		picker *element.SelectElement
 		status *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.Select(
 			element.Option("apple", "Apple"),
 			element.Option("pear", "Pear"),
@@ -715,25 +715,25 @@ var LabelDemo = kitex.FC("LabelDemo", func(kitex.NoProps) kitex.Node {
 		state = "yes"
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.Label(gfx.LabelProps{For: "email-field", Style: elemStyles.Label},
+	return ui.Box.Style(elemStyles.Column,
+		ui.Label(ui.LabelProps{For: "email-field", Style: elemStyles.Label},
 			kitex.Text("Email (click to focus)"),
 		),
-		gfx.TextInput(gfx.TextInputProps{
+		ui.TextInput(ui.TextInputProps{
 			ID:              "email-field",
 			Style:           elemStyles.Input,
 			Placeholder:     "you@example.com",
 			AccessibleLabel: "Email",
 		}),
-		gfx.Label.Style(elemStyles.InlineLabel,
-			gfx.Checkbox(gfx.CheckboxProps{
+		ui.Label.Style(elemStyles.InlineLabel,
+			ui.Checkbox(ui.CheckboxProps{
 				AccessibleLabel: "Subscribe",
 				Checked:         subscribed(),
 				OnChange:        setSubscribed,
 			}),
 			kitex.Text("Subscribe"),
 		),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Textf("Subscribed: %s", state),
 		),
 	)
@@ -742,13 +742,13 @@ var LabelDemo = kitex.FC("LabelDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-label-imperative
-func NewLabelDemo() *element.ViewElement {
+func NewLabelDemo() *element.BoxElement {
 	var (
 		sub    *element.CheckboxElement
 		status *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.Label(elemStyles.Label, "Email (click to focus)").
 			For("email-field"),
 		element.TextInput("").
@@ -804,32 +804,32 @@ var ProgressDemo = kitex.FC("ProgressDemo", func(kitex.NoProps) kitex.Node {
 		setBusy.Update(func(v bool) bool { return !v })
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.Progress(gfx.ProgressProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Progress(ui.ProgressProps{
 			Style:           elemStyles.Progress,
 			Value:           val(),
 			Max:             100,
 			Indeterminate:   busy(),
 			AccessibleLabel: "Upload progress",
 		}),
-		gfx.View.Style(elemStyles.Row,
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(elemStyles.Row,
+			ui.Button(ui.ButtonProps{
 				Style:   elemStyles.Primary,
 				OnPress: handleStep,
 			}, kitex.Text("+20%")),
-			gfx.Button(gfx.ButtonProps{
+			ui.Button(ui.ButtonProps{
 				Style:   elemStyles.Button,
 				OnPress: handleToggleMode,
 			}, kitex.Text(modeBtn)),
 		),
-		gfx.Text.Style(elemStyles.Muted, kitex.Text(status)),
+		ui.Text.Style(elemStyles.Muted, kitex.Text(status)),
 	)
 })
 
 //snippet:end
 
 //snippet:start doc-elements-progress-imperative
-func NewProgressDemo() *element.ViewElement {
+func NewProgressDemo() *element.BoxElement {
 	var (
 		bar    *element.ProgressElement
 		step   *element.ButtonElement
@@ -837,13 +837,13 @@ func NewProgressDemo() *element.ViewElement {
 		status *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.Progress(40).
 			SetMax(100).
 			Style(elemStyles.Progress).
 			WithAccessibleLabel("Upload progress").
 			Ref(&bar),
-		element.View(elemStyles.Row,
+		element.Box(elemStyles.Row,
 			element.Button(elemStyles.Primary, "+20%").
 				Ref(&step),
 			element.Button(elemStyles.Button, "Indeterminate").
@@ -916,15 +916,15 @@ var ImageDemo = kitex.FC("ImageDemo", func(kitex.NoProps) kitex.Node {
 		setWarm.Update(func(v bool) bool { return !v })
 	}
 
-	return gfx.View.Style(elemStyles.MediaRow,
-		gfx.Image(gfx.ImageProps{
+	return ui.Box.Style(elemStyles.MediaRow,
+		ui.Image(ui.ImageProps{
 			Source:          src,
 			Style:           elemStyles.ImageFrame,
 			AccessibleLabel: tone,
 		}),
-		gfx.View.Style(elemStyles.Column,
-			gfx.Text.Style(elemStyles.Muted, kitex.Text(tone)),
-			gfx.Button(gfx.ButtonProps{
+		ui.Box.Style(elemStyles.Column,
+			ui.Text.Style(elemStyles.Muted, kitex.Text(tone)),
+			ui.Button(ui.ButtonProps{
 				Style:   elemStyles.Button,
 				OnPress: handleSwap,
 			}, kitex.Text("Swap palette")),
@@ -935,7 +935,7 @@ var ImageDemo = kitex.FC("ImageDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-image-imperative
-func NewImageDemo() *element.ViewElement {
+func NewImageDemo() *element.BoxElement {
 	makeSwatch := func(warm bool) *image.RGBA {
 		img := image.NewRGBA(image.Rect(0, 0, 72, 72))
 		for y := range 72 {
@@ -969,12 +969,12 @@ func NewImageDemo() *element.ViewElement {
 		toggle *element.ButtonElement
 	)
 
-	root := element.View(elemStyles.MediaRow,
+	root := element.Box(elemStyles.MediaRow,
 		element.Image(teal).
 			Style(elemStyles.ImageFrame).
 			WithAccessibleLabel("Teal 72×72 RGBA").
 			Ref(&pic),
-		element.View(elemStyles.Column,
+		element.Box(elemStyles.Column,
 			element.Text(elemStyles.Muted, "Teal 72×72 RGBA").
 				Ref(&label),
 			element.Button(elemStyles.Button, "Swap palette").
@@ -1002,34 +1002,34 @@ func NewImageDemo() *element.ViewElement {
 
 //snippet:start doc-elements-lists-reactive
 var ListsDemo = kitex.FC("ListsDemo", func(kitex.NoProps) kitex.Node {
-	return gfx.View.Style(elemStyles.Column,
-		gfx.View.Style(elemStyles.Columns,
-			gfx.View(gfx.ViewProps{},
-				gfx.View.Style(elemStyles.Heading,
+	return ui.Box.Style(elemStyles.Column,
+		ui.Box.Style(elemStyles.Columns,
+			ui.Box(ui.BoxProps{},
+				ui.Box.Style(elemStyles.Heading,
 					kitex.Text("Tasks"),
 				),
-				gfx.UL(gfx.ULProps{},
-					gfx.LI(gfx.LIProps{}, kitex.Text("Draft outline")),
-					gfx.LI(gfx.LIProps{}, kitex.Text("Add demos")),
+				ui.UL(ui.ULProps{},
+					ui.LI(ui.LIProps{}, kitex.Text("Draft outline")),
+					ui.LI(ui.LIProps{}, kitex.Text("Add demos")),
 				),
 			),
-			gfx.View(gfx.ViewProps{},
-				gfx.View.Style(elemStyles.Heading,
+			ui.Box(ui.BoxProps{},
+				ui.Box.Style(elemStyles.Heading,
 					kitex.Text("Steps"),
 				),
-				gfx.OL(gfx.OLProps{},
-					gfx.LI(gfx.LIProps{}, kitex.Text("Build")),
-					gfx.LI(gfx.LIProps{}, kitex.Text("Verify")),
+				ui.OL(ui.OLProps{},
+					ui.LI(ui.LIProps{}, kitex.Text("Build")),
+					ui.LI(ui.LIProps{}, kitex.Text("Verify")),
 				),
 			),
 		),
-		gfx.Text(gfx.TextProps{},
+		ui.Text(ui.TextProps{},
 			kitex.Text("Use "),
-			gfx.Span.Style(elemStyles.Accent, kitex.Text("UL")),
+			ui.Span.Style(elemStyles.Accent, kitex.Text("UL")),
 			kitex.Text(" for bullets,"),
-			gfx.Br(gfx.BrProps{}),
+			ui.Br(ui.BrProps{}),
 			kitex.Text("and "),
-			gfx.Span.Style(elemStyles.Accent, kitex.Text("OL")),
+			ui.Span.Style(elemStyles.Accent, kitex.Text("OL")),
 			kitex.Text(" for ordered steps."),
 		),
 	)
@@ -1038,18 +1038,18 @@ var ListsDemo = kitex.FC("ListsDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-lists-imperative
-func NewListsDemo() *element.ViewElement {
-	return element.View(elemStyles.Column,
-		element.View(elemStyles.Columns,
-			element.View(
-				element.View(elemStyles.Heading, "Tasks"),
+func NewListsDemo() *element.BoxElement {
+	return element.Box(elemStyles.Column,
+		element.Box(elemStyles.Columns,
+			element.Box(
+				element.Box(elemStyles.Heading, "Tasks"),
 				element.UL(
 					element.LI("Draft outline"),
 					element.LI("Add demos"),
 				),
 			),
-			element.View(
-				element.View(elemStyles.Heading, "Steps"),
+			element.Box(
+				element.Box(elemStyles.Heading, "Steps"),
 				element.OL(
 					element.LI("Build"),
 					element.LI("Verify"),
@@ -1072,36 +1072,36 @@ func NewListsDemo() *element.ViewElement {
 
 //snippet:start doc-elements-table-reactive
 var TableDemo = kitex.FC("TableDemo", func(kitex.NoProps) kitex.Node {
-	return gfx.Table(gfx.TableProps{Style: style.S().BorderCollapse(style.BorderCollapse)},
-		gfx.THead(gfx.TableGroupProps{},
-			gfx.TR(gfx.TableRowProps{},
-				gfx.TH.Style(elemStyles.TH,
+	return ui.Table(ui.TableProps{Style: style.S().BorderCollapse(style.BorderCollapse)},
+		ui.THead(ui.TableGroupProps{},
+			ui.TR(ui.TableRowProps{},
+				ui.TH.Style(elemStyles.TH,
 					kitex.Text("Item"),
 				),
-				gfx.TH.Style(elemStyles.TH,
+				ui.TH.Style(elemStyles.TH,
 					kitex.Text("Qty"),
 				),
 			),
 		),
-		gfx.TBody(gfx.TableGroupProps{},
-			gfx.TR(gfx.TableRowProps{},
-				gfx.TD.Style(elemStyles.TD,
+		ui.TBody(ui.TableGroupProps{},
+			ui.TR(ui.TableRowProps{},
+				ui.TD.Style(elemStyles.TD,
 					kitex.Text("Pears"),
 				),
-				gfx.TD.Style(elemStyles.TD,
+				ui.TD.Style(elemStyles.TD,
 					kitex.Text("3"),
 				),
 			),
-			gfx.TR(gfx.TableRowProps{},
-				gfx.TD.Style(elemStyles.TD,
+			ui.TR(ui.TableRowProps{},
+				ui.TD.Style(elemStyles.TD,
 					kitex.Text("Apples"),
 				),
-				gfx.TD.Style(elemStyles.TD,
+				ui.TD.Style(elemStyles.TD,
 					kitex.Text("5"),
 				),
 			),
-			gfx.TR(gfx.TableRowProps{},
-				gfx.TD(gfx.TableCellProps{Style: elemStyles.TD, ColSpan: 2},
+			ui.TR(ui.TableRowProps{},
+				ui.TD(ui.TableCellProps{Style: elemStyles.TD, ColSpan: 2},
 					kitex.Text("Fresh today"),
 				),
 			),
@@ -1147,24 +1147,24 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(kitex.NoProps) kitex.Node {
 		setOpen.Update(func(v bool) bool { return !v })
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Button(ui.ButtonProps{
 			Ref:     btnRef,
 			Style:   elemStyles.Primary,
 			OnPress: handleToggle,
 		}, kitex.Text("Info")),
-		gfx.Text.Style(elemStyles.Muted,
+		ui.Text.Style(elemStyles.Muted,
 			kitex.Text("Click Info to toggle the overlay."),
 		),
 		kitex.If(open(), func() kitex.Node {
-			return gfx.Overlay(gfx.OverlayProps{
+			return ui.Overlay(ui.OverlayProps{
 				Style: elemStyles.Popover,
 				Config: element.OverlayConfig{
 					Anchor:    btnRef.Current,
 					Placement: geom.PlacementBottom,
 					Flip:      true,
 				},
-			}, gfx.Text(gfx.TextProps{},
+			}, ui.Text(ui.TextProps{},
 				kitex.Text("Anchored below the button."),
 			))
 		}),
@@ -1174,10 +1174,10 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-overlay-imperative
-func NewOverlayDemo() *element.ViewElement {
+func NewOverlayDemo() *element.BoxElement {
 	var btn *element.ButtonElement
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.Button(elemStyles.Primary, "Info").
 			Ref(&btn),
 		element.Text(elemStyles.Muted, "Click Info to toggle the overlay."),
@@ -1219,24 +1219,24 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 		setStatus("Changes discarded")
 	}
 
-	return gfx.View.Style(elemStyles.Column,
-		gfx.Button(gfx.ButtonProps{
+	return ui.Box.Style(elemStyles.Column,
+		ui.Button(ui.ButtonProps{
 			Style:   elemStyles.Primary,
 			OnPress: handleOpen,
 		}, kitex.Text("Discard…")),
-		gfx.Text.Style(elemStyles.Muted, kitex.Text(status())),
+		ui.Text.Style(elemStyles.Muted, kitex.Text(status())),
 		kitex.If(open(), func() kitex.Node {
-			return gfx.Dialog(gfx.DialogProps{OnCancel: handleKeep},
-				gfx.View.Style(elemStyles.DialogCard,
-					gfx.Text(gfx.TextProps{},
+			return ui.Dialog(ui.DialogProps{OnCancel: handleKeep},
+				ui.Box.Style(elemStyles.DialogCard,
+					ui.Text(ui.TextProps{},
 						kitex.Text("Discard changes?"),
 					),
-					gfx.View.Style(elemStyles.Row,
-						gfx.Button(gfx.ButtonProps{
+					ui.Box.Style(elemStyles.Row,
+						ui.Button(ui.ButtonProps{
 							Style:   elemStyles.Primary,
 							OnPress: handleDiscard,
 						}, kitex.Text("Discard")),
-						gfx.Button(gfx.ButtonProps{
+						ui.Button(ui.ButtonProps{
 							Style:   elemStyles.Button,
 							OnPress: handleKeep,
 						}, kitex.Text("Keep")),
@@ -1250,7 +1250,7 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 //snippet:end
 
 //snippet:start doc-elements-dialog-imperative
-func NewDialogDemo() *element.ViewElement {
+func NewDialogDemo() *element.BoxElement {
 	var (
 		open    *element.ButtonElement
 		discard *element.ButtonElement
@@ -1258,7 +1258,7 @@ func NewDialogDemo() *element.ViewElement {
 		status  *element.TextElement
 	)
 
-	root := element.View(elemStyles.Column,
+	root := element.Box(elemStyles.Column,
 		element.Button(elemStyles.Primary, "Discard…").
 			Ref(&open),
 		element.Text(elemStyles.Muted, "Draft active").
@@ -1266,9 +1266,9 @@ func NewDialogDemo() *element.ViewElement {
 	)
 
 	dialog := element.Dialog(
-		element.View(elemStyles.DialogCard,
+		element.Box(elemStyles.DialogCard,
 			element.Text("Discard changes?"),
-			element.View(elemStyles.Row,
+			element.Box(elemStyles.Row,
 				element.Button(elemStyles.Primary, "Discard").
 					Ref(&discard),
 				element.Button(elemStyles.Button, "Keep").

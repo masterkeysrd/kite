@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/trail"
 )
 
@@ -88,7 +89,7 @@ func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *te
 	var openChild func(bool)
 
 	Child := kitex.FC("KeyChild", func(_ kitex.NoProps) kitex.Node {
-		term.UseKeyboard(func(ke event.KeyEvent) {
+		ui.UseKeyboard(func(ke event.KeyEvent) {
 			if ke.Text == "x" {
 				keyCount.Add(1)
 			}
@@ -107,7 +108,7 @@ func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *te
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(App())

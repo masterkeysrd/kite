@@ -11,9 +11,9 @@ import (
 
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestExitContext(t *testing.T) {
@@ -58,7 +58,7 @@ func TestExitBars(t *testing.T) {
 				if vdom {
 					root := element.Box()
 					env.Mount(root)
-					mounted := term.CreateRootIn(root)
+					mounted := ui.CreateRootIn(root)
 					defer mounted.Unmount()
 					mounted.Render(KitexExitBar(tc.hints...))
 				} else {
@@ -105,11 +105,11 @@ func TestWithExitBars(t *testing.T) {
 
 		root := element.Box()
 		env.Mount(root)
-		mounted := term.CreateRootIn(root)
+		mounted := ui.CreateRootIn(root)
 		defer mounted.Unmount()
 
 		mounted.Render(KitexWithExitBar(
-			term.Box(term.BoxProps{}, kitex.Text("hello")), H("q", "quit")))
+			ui.Box(ui.BoxProps{}, kitex.Text("hello")), H("q", "quit")))
 		env.Flush()
 
 		got := env.DumpText()

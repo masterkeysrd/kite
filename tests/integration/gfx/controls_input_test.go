@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -47,7 +48,7 @@ func TestProgressFillTracksTheValue(t *testing.T) {
 			if tc.max > 0 {
 				bar.SetMax(tc.max)
 			}
-			env.Window.Body().AppendChild(element.View(bar))
+			env.Window.Body().AppendChild(element.Box(bar))
 			env.Flush()
 			track := rectOf(t, bar)
 			if track.Size.Width != 160 || track.Size.Height != 8 {
@@ -70,7 +71,7 @@ func TestProgressFillTracksTheValue(t *testing.T) {
 func TestProgressExposesItsValue(t *testing.T) {
 	env := gfxtest.New(t, 300, 100)
 	bar := element.Progress(0.5)
-	env.Window.Body().AppendChild(element.View(bar))
+	env.Window.Body().AppendChild(element.Box(bar))
 	env.Flush()
 	attr := func(name string) string { v, _ := bar.Attribute(name); return v }
 	if bar.Role() != "progressbar" || attr("aria-valuenow") != "0.5" || attr("aria-valuemax") != "1" || attr("aria-valuemin") != "0" {
@@ -92,7 +93,7 @@ func TestIndeterminateProgressSlidesAndStops(t *testing.T) {
 	env := gfxtest.New(t, 300, 100)
 	bar := element.Progress(0)
 	bar.SetIndeterminate(true)
-	env.Window.Body().AppendChild(element.View(bar))
+	env.Window.Body().AppendChild(element.Box(bar))
 	env.Flush()
 	track := rectOf(t, bar)
 	start, ok := fillRect(env)
@@ -128,7 +129,7 @@ func TestProgressDoesNotRestartWhenReRendered(t *testing.T) {
 	env := gfxtest.New(t, 300, 100)
 	bar := element.Progress(0)
 	bar.SetIndeterminate(true)
-	env.Window.Body().AppendChild(element.View(bar))
+	env.Window.Body().AppendChild(element.Box(bar))
 	env.Flush()
 	var advanced geom.Rect
 	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
@@ -153,10 +154,10 @@ func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
 	bar := element.Progress(0)
 	bar.SetIndeterminate(true)
 
-	spacer := element.View().Style(style.S().
+	spacer := element.Box().Style(style.S().
 		Display(style.DisplayBlock).
 		Height(style.Px(400)))
-	scroller := element.View(spacer, bar).Style(style.S().
+	scroller := element.Box(spacer, bar).Style(style.S().
 		Display(style.DisplayBlock).
 		Width(style.Px(300)).
 		Height(style.Px(120)).
@@ -210,12 +211,12 @@ func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
 
 func TestStyleTransformMovesPaintedBoxWithoutAffectingLayout(t *testing.T) {
 	env := gfxtest.New(t, 200, 100)
-	box := element.View().Style(style.S().
+	box := element.Box().Style(style.S().
 		Width(style.Px(40)).
 		Height(style.Px(20)).
 		Background(style.Hex("#0066cc")).
 		Transform(style.Translate(style.Px(10), style.Pct(50))))
-	env.Window.Body().AppendChild(element.View(box))
+	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
 
 	// Layout bounds stay at (0, 0) while the painted quad shifts by (+10, +10).
@@ -251,7 +252,7 @@ var dialogDemo = kitex.FC("DialogDemo", func(p dialogProps) kitex.Node {
 	card := style.S().Width(style.Px(200)).Height(style.Px(100)).Background(style.White)
 	var dialog kitex.Node
 	if open() {
-		dialog = gfx.Dialog(gfx.DialogProps{
+		dialog = ui.Dialog(ui.DialogProps{
 			ID: "dialog",
 			OnCancel: func() {
 				*p.cancels++
@@ -260,15 +261,15 @@ var dialogDemo = kitex.FC("DialogDemo", func(p dialogProps) kitex.Node {
 				}
 			},
 		},
-			gfx.View(gfx.ViewProps{ID: "card", Style: card},
-				gfx.Button(gfx.ButtonProps{ID: "yes"}, kitex.Text("Yes")),
-				gfx.Button(gfx.ButtonProps{ID: "no", OnPress: func() { setOpen(false) }}, kitex.Text("No")),
+			ui.Box(ui.BoxProps{ID: "card", Style: card},
+				ui.Button(ui.ButtonProps{ID: "yes"}, kitex.Text("Yes")),
+				ui.Button(ui.ButtonProps{ID: "no", OnPress: func() { setOpen(false) }}, kitex.Text("No")),
 			),
 		)
 	}
-	return gfx.View(gfx.ViewProps{},
-		gfx.Button(gfx.ButtonProps{ID: "open", OnPress: func() { setOpen(true) }}, kitex.Text("Open")),
-		gfx.Button(gfx.ButtonProps{ID: "other"}, kitex.Text("Other")),
+	return ui.Box(ui.BoxProps{},
+		ui.Button(ui.ButtonProps{ID: "open", OnPress: func() { setOpen(true) }}, kitex.Text("Open")),
+		ui.Button(ui.ButtonProps{ID: "other"}, kitex.Text("Other")),
 		dialog,
 	)
 })
@@ -361,7 +362,7 @@ func TestDialogCancelAndFocusRestore(t *testing.T) {
 
 func TestDialogKeepsWheelInput(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
-	page := element.View(element.View().Style(style.S().Height(style.Px(900)))).Style(style.S().
+	page := element.Box(element.Box().Style(style.S().Height(style.Px(900)))).Style(style.S().
 		Width(style.Pct(100)).Height(style.Pct(100)).
 		OverflowY(style.OverflowAuto).OverflowX(style.OverflowHidden))
 	env.Window.Body().AppendChild(page)
@@ -371,7 +372,7 @@ func TestDialogKeepsWheelInput(t *testing.T) {
 		t.Fatalf("without a dialog the wheel scrolls the page, offset=%g", y)
 	}
 
-	dialog := element.Dialog(element.View().Style(style.S().Width(style.Px(100)).Height(style.Px(60))))
+	dialog := element.Dialog(element.Box().Style(style.S().Width(style.Px(100)).Height(style.Px(60))))
 	page.AppendChild(dialog)
 	env.Flush()
 	env.Wheel(200, 150, 0, 40)
@@ -394,7 +395,7 @@ func TestTextAreaEditsAcrossLines(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	var changes []string
 	area := element.TextArea("").OnChange(func(v string) { changes = append(changes, v) })
-	env.Window.Body().AppendChild(element.View(area))
+	env.Window.Body().AppendChild(element.Box(area))
 	env.Flush()
 	area.Focus()
 	env.Flush()
@@ -423,7 +424,7 @@ func TestTextAreaEditsAcrossLines(t *testing.T) {
 func TestTextAreaCaretMovesBetweenLines(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	area := element.TextArea("one\ntwo\nthree")
-	env.Window.Body().AppendChild(element.View(area))
+	env.Window.Body().AppendChild(element.Box(area))
 	env.Flush()
 	area.Focus()
 	env.Flush()
@@ -456,7 +457,7 @@ func TestTextAreaCaretMovesBetweenLines(t *testing.T) {
 func TestTextAreaTrailingNewlineKeepsAnEmptyLine(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	area := element.TextArea("abc\n")
-	env.Window.Body().AppendChild(element.View(area))
+	env.Window.Body().AppendChild(element.Box(area))
 	env.Flush()
 	area.Focus()
 	env.Flush()
@@ -470,7 +471,7 @@ func TestTextAreaTrailingNewlineKeepsAnEmptyLine(t *testing.T) {
 func TestTextAreaPlaceholderAndNewlineNormalizing(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	area := element.TextArea("").Placeholder("Write something")
-	env.Window.Body().AppendChild(element.View(area))
+	env.Window.Body().AppendChild(element.Box(area))
 	env.Flush()
 	if got := len(env.LastScene().Glyphs); got != len("Write something")-1 {
 		t.Errorf("placeholder drew %d glyphs, want one per non-space letter (%d)", got, len("Write something")-1)
@@ -501,7 +502,7 @@ func TestTextAreaPlaceholderAndNewlineNormalizing(t *testing.T) {
 func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	long := element.TextArea("")
-	env.Window.Body().AppendChild(element.View(long))
+	env.Window.Body().AppendChild(element.Box(long))
 	env.Flush()
 	long.Focus()
 	env.Flush()
@@ -517,7 +518,7 @@ func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 
 	tall := element.TextArea("")
 	env2 := gfxtest.New(t, 400, 300)
-	env2.Window.Body().AppendChild(element.View(tall))
+	env2.Window.Body().AppendChild(element.Box(tall))
 	env2.Flush()
 	tall.Focus()
 	env2.Flush()
@@ -536,7 +537,7 @@ func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 func TestTextAreaSelectionAndDisabled(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	area := element.TextArea("first\nsecond")
-	env.Window.Body().AppendChild(element.View(area))
+	env.Window.Body().AppendChild(element.Box(area))
 	env.Flush()
 	area.Focus()
 	env.Flush()
@@ -570,15 +571,15 @@ func TestDeclarativeControlsFollowTheirProps(t *testing.T) {
 	App := kitex.FC("Controls", func(kitex.NoProps) kitex.Node {
 		tick, setTick := kitex.UseState(0)
 		rerender = func() { setTick(tick() + 1) }
-		return gfx.View(gfx.ViewProps{},
-			gfx.Checkbox(gfx.CheckboxProps{ID: "box", Checked: checked, OnChange: func(v bool) { checked = v }}),
-			gfx.RadioGroup(gfx.RadioGroupProps{ID: "group", Value: radio, OnChange: func(v string) { radio = v }},
-				gfx.Radio(gfx.RadioProps{ID: "ra", Value: "a"}),
-				gfx.Radio(gfx.RadioProps{ID: "rb", Value: "b"}),
+		return ui.Box(ui.BoxProps{},
+			ui.Checkbox(ui.CheckboxProps{ID: "box", Checked: checked, OnChange: func(v bool) { checked = v }}),
+			ui.RadioGroup(ui.RadioGroupProps{ID: "group", Value: radio, OnChange: func(v string) { radio = v }},
+				ui.Radio(ui.RadioProps{ID: "ra", Value: "a"}),
+				ui.Radio(ui.RadioProps{ID: "rb", Value: "b"}),
 			),
-			gfx.TextArea(gfx.TextAreaProps{ID: "area", Value: text, OnChange: func(v string) { text = v }}),
-			gfx.Progress(gfx.ProgressProps{ID: "bar", Value: progress}),
-			gfx.Label(gfx.LabelProps{ID: "label", For: "box", Style: style.S().Display(style.DisplayInlineBlock)}, kitex.Text("Agree")),
+			ui.TextArea(ui.TextAreaProps{ID: "area", Value: text, OnChange: func(v string) { text = v }}),
+			ui.Progress(ui.ProgressProps{ID: "bar", Value: progress}),
+			ui.Label(ui.LabelProps{ID: "label", For: "box", Style: style.S().Display(style.DisplayInlineBlock)}, kitex.Text("Agree")),
 		)
 	})
 	env.Render(App())
@@ -636,7 +637,7 @@ func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 	sel.SetValue("a")
 
 	// Mount inside a container with light inherited ink (like a dark card).
-	root := element.View(input, area, sel).Style(style.S().
+	root := element.Box(input, area, sel).Style(style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		RowGap(8).

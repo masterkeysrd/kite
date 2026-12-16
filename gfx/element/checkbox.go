@@ -8,10 +8,10 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
-// newUAView creates a view for a control's UA subtree. UA nodes are never
+// newUABox creates a box for a control's UA subtree. UA nodes are never
 // exposed through the public traversal APIs.
-func newUAView(doc dom.Document, tag string, s style.Style) *ViewElement {
-	v := &ViewElement{}
+func newUABox(doc dom.Document, tag string, s style.Style) *BoxElement {
+	v := &BoxElement{}
 	v.initBase(doc.CreateElement(tag, v), v, new(s))
 	return v
 }
@@ -55,8 +55,8 @@ func choiceStyle(checked bool, radius float32) style.Style {
 			FocusVisible(&darkRing))
 }
 
-func choiceMark(doc dom.Document, tag string, radius float32) *ViewElement {
-	return newUAView(doc, tag, style.S().
+func choiceMark(doc dom.Document, tag string, radius float32) *BoxElement {
+	return newUABox(doc, tag, style.S().
 		Width(style.Px(8)).
 		Height(style.Px(8)).
 		Background(style.White).
@@ -98,7 +98,7 @@ func focusOnMouseDown(el Element, e event.Event) {
 type CheckboxElement struct {
 	elementBase[CheckboxElement]
 	checked  bool
-	mark     *ViewElement
+	mark     *BoxElement
 	name     string
 	disabled bool
 	onChange func(bool)
@@ -352,7 +352,7 @@ type RadioElement struct {
 	elementBase[RadioElement]
 	value    string
 	name     string
-	mark     *ViewElement
+	mark     *BoxElement
 	disabled bool
 	checked  bool
 }

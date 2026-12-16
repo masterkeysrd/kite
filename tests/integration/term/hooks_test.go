@@ -11,9 +11,9 @@ import (
 
 	"github.com/masterkeysrd/kite/kitex"
 
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/ui"
 
 	"github.com/masterkeysrd/kite/term/termtest"
 )
@@ -22,7 +22,7 @@ func TestUseKeyLifecycle(t *testing.T) {
 
 	doc := dom.NewDocument()
 	container := doc.CreateElement("container", nil)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	type props struct {
@@ -36,7 +36,7 @@ func TestUseKeyLifecycle(t *testing.T) {
 		if p.Disabled {
 			handler = nil
 		}
-		term.UseKey(p.Combo, handler, p.Version)
+		ui.UseKey(p.Combo, handler, p.Version)
 		return kitex.Text("shortcut")
 	})
 	press := func(code rune, prevented bool) {
@@ -71,11 +71,11 @@ func TestUseKeyFocusedInput(t *testing.T) {
 	env.Mount(container)
 	var quit, save int
 	app := kitex.FC("Editor", func(kitex.NoProps) kitex.Node {
-		term.UseKey("q", func() { quit++ })
-		term.UseKey("ctrl+s", func() { save++ })
-		return term.Input(term.InputProps{ID: "editor"})
+		ui.UseKey("q", func() { quit++ })
+		ui.UseKey("ctrl+s", func() { save++ })
+		return ui.Input(ui.InputProps{ID: "editor"})
 	})
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	root.Render(app())
 	defer root.Unmount()
 
@@ -105,16 +105,16 @@ func TestUseFocus(t *testing.T) {
 	FocusApp := kitex.FC("FocusApp", func(_ kitex.NoProps) kitex.Node {
 		ref := kitex.UseRef[dom.Element](nil)
 
-		isFocused := term.UseFocus(ref)
+		isFocused := ui.UseFocus(ref)
 		state.isFocused = isFocused
 
-		return term.Box(term.BoxProps{
+		return ui.Box(ui.BoxProps{
 			Ref: ref,
 		}, kitex.Text("Focus me!"))
 	})
 
 	container := doc.CreateElement("container", nil)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(FocusApp())
@@ -153,8 +153,8 @@ func TestUseFocus(t *testing.T) {
 	// Let's create another component with a nil ref
 	NilRefApp := kitex.FC("NilRefApp", func(_ kitex.NoProps) kitex.Node {
 		ref := kitex.CreateRef[dom.Element]() // Empty ref
-		term.UseFocus(ref)                    // Should not panic
-		return term.Box(term.BoxProps{}, kitex.Text("Nil ref"))
+		ui.UseFocus(ref)                      // Should not panic
+		return ui.Box(ui.BoxProps{}, kitex.Text("Nil ref"))
 	})
 
 	defer func() {
@@ -176,17 +176,17 @@ func TestUseKeyboard(t *testing.T) {
 	state := &State{}
 
 	KeyboardApp := kitex.FC("KeyboardApp", func(_ kitex.NoProps) kitex.Node {
-		term.UseKeyboard(func(e event.KeyEvent) {
+		ui.UseKeyboard(func(e event.KeyEvent) {
 			state.lastPressed = e.Text
 		})
 
-		return term.Box(term.BoxProps{}, kitex.Text("Keyboard hook app"))
+		return ui.Box(ui.BoxProps{}, kitex.Text("Keyboard hook app"))
 	})
 
 	// TestUseKeyboard_HandlerCalled
 	// We need to simulate the macro/micro loop to flush the UseEffect
 	container := doc.CreateElement("container", nil)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(KeyboardApp())
@@ -223,10 +223,10 @@ func TestUseColorScheme(t *testing.T) {
 
 	var seen []style.ColorScheme
 	comp := kitex.FC("scheme", func(kitex.NoProps) kitex.Node {
-		seen = append(seen, term.UseColorScheme())
+		seen = append(seen, ui.UseColorScheme())
 		return nil
 	})
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	root.Render(comp())
@@ -251,7 +251,7 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 	env := termtest.New(t, 80, 24)
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	var (
@@ -262,13 +262,13 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 
 	comp := kitex.FC("NilMountViewportComp", func(_ kitex.NoProps) kitex.Node {
 		renders++
-		size = term.UseViewportSize()
+		size = ui.UseViewportSize()
 		ready, sr := kitex.UseState(false)
 		setReady = sr
 		if !ready() {
 			return nil
 		}
-		return term.Box(term.BoxProps{ID: "viewport-ready"}, kitex.Textf("%vx%v", size.Width, size.Height))
+		return ui.Box(ui.BoxProps{ID: "viewport-ready"}, kitex.Textf("%vx%v", size.Width, size.Height))
 	})
 
 	// 1. Initial mount returns nil: UseViewportSize must still resolve 80x24 immediately.
@@ -309,7 +309,7 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 	env := termtest.New(t, 80, 24)
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	var (
@@ -318,13 +318,13 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 	)
 
 	comp := kitex.FC("NilMountWindowFocusComp", func(_ kitex.NoProps) kitex.Node {
-		focused = term.UseWindowFocus()
+		focused = ui.UseWindowFocus()
 		ready, sr := kitex.UseState(false)
 		setReady = sr
 		if !ready() {
 			return nil
 		}
-		return term.Box(term.BoxProps{ID: "focus-ready"}, kitex.Textf("focused=%v", focused))
+		return ui.Box(ui.BoxProps{ID: "focus-ready"}, kitex.Textf("focused=%v", focused))
 	})
 
 	// 1. Initial mount returns nil.
@@ -363,14 +363,14 @@ func TestUseDocument_NilInitialRenderNested(t *testing.T) {
 
 	doc := dom.NewDocument()
 	container := doc.Body()
-	root := term.CreateRootIn(container)
+	root := ui.CreateRootIn(container)
 	defer root.Unmount()
 
 	ctx := kitex.CreateContext("default")
 	var gotDoc dom.Document
 
 	child := kitex.FC("NilChildComp", func(_ kitex.NoProps) kitex.Node {
-		getDoc := term.UseDocument()
+		getDoc := ui.UseDocument()
 		gotDoc = getDoc()
 		return nil
 	})

@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -19,7 +20,7 @@ func registerPackageSymbols(registry *gfx.FontRegistry) error {
 }
 
 func packageSymbol(symbol string) kitex.Node {
-	return gfx.Text.Style(
+	return ui.Text.Style(
 		style.S().FontFamily(packageSymbolFamily).FontWeight(style.FontWeightNormal),
 		kitex.Text(symbol),
 	)
@@ -40,7 +41,7 @@ var StarButton = kitex.FC("StarButton", func(props packageCardStarProps) kitex.N
 		buttonStyle = packageCardStarredButton
 	}
 
-	return gfx.Button(gfx.ButtonProps{
+	return ui.Button(ui.ButtonProps{
 		ID:              props.ID,
 		AccessibleLabel: label,
 		Style:           buttonStyle,
@@ -60,19 +61,19 @@ var PackageCard = kitex.FC("PackageCard", func(_ kitex.NoProps) kitex.Node {
 		installStyle = packageCardInstalledButton
 	}
 
-	return gfx.View.Style(packageCardPage,
-		gfx.View(gfx.ViewProps{ID: "package-card", Style: packageCardSurface},
-			gfx.View.Style(packageCardHeader,
-				gfx.Text.Style(packageCardEyebrow, kitex.Text("REGISTRY / PACKAGE")),
-				gfx.Text.Style(packageCardBadge, kitex.Text("Go module")),
+	return ui.Box.Style(packageCardPage,
+		ui.Box(ui.BoxProps{ID: "package-card", Style: packageCardSurface},
+			ui.Box.Style(packageCardHeader,
+				ui.Text.Style(packageCardEyebrow, kitex.Text("REGISTRY / PACKAGE")),
+				ui.Text.Style(packageCardBadge, kitex.Text("Go module")),
 			),
-			gfx.View.Style(packageCardTitle, kitex.Text("masterkeysrd / kite")),
-			gfx.View.Style(packageCardDescription,
+			ui.Box.Style(packageCardTitle, kitex.Text("masterkeysrd / kite")),
+			ui.Box.Style(packageCardDescription,
 				kitex.Text("Build GFX and terminal interfaces in Go."),
 			),
-			gfx.View.Style(packageCardActions,
+			ui.Box.Style(packageCardActions,
 				StarButton.Props(packageCardStarProps{ID: "package-star"}),
-				gfx.Button(gfx.ButtonProps{
+				ui.Button(ui.ButtonProps{
 					ID:      "package-install",
 					Style:   installStyle,
 					OnPress: func() { setInstalled(!installed()) },

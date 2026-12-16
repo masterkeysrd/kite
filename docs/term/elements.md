@@ -1,18 +1,18 @@
 ---
 title: Elements
-description: Compose terminal interfaces with reactive term.* tags or retained term/element trees, from text and form controls to lists, tables, and overlays.
+description: Compose terminal interfaces with reactive term/ui tags or retained term/element trees, from text and form controls to lists, tables, and overlays.
 platforms: [Terminal]
 ---
 
-Kite offers two authoring layers for the terminal port: **Reactive (Kitex)** uses `term.*` tags inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `term/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnKey(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a GFX app instead? See [GFX elements](../gfx/elements.md).
+Kite offers two authoring layers for the terminal port: **Reactive (Kitex)** uses tags from `term/ui` inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `term/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnKey(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a GFX app instead? See [GFX elements](../gfx/elements.md).
 
-For a Kitex subtree inside an imperative element, keep `root := term.CreateRootIn(container)`.
+For a Kitex subtree inside an imperative element, keep `root := ui.CreateRootIn(container)`.
 Call `root.Render(node)` for the first render and subsequent updates. Call `root.Unmount()`
 before removing the container. A detached box in a fresh document renders synchronously.
 
 ## Build a form
 
-In reactive components, state drives `term.Input`, `term.Button`, and `term.Form` through props. In imperative trees, keep typed refs with `.Ref(&x)` and wire `.OnChange(...)` and `.OnEvent(...)` below the tree. Strings passed to imperative constructors become text nodes, and `element.Br()` inserts a hard line break (the constructor is `Br`, not `BR`).
+In reactive components, state drives `ui.Input`, `ui.Button`, and `ui.Form` through props. In imperative trees, keep typed refs with `.Ref(&x)` and wire `.OnChange(...)` and `.OnEvent(...)` below the tree. Strings passed to imperative constructors become text nodes, and `element.Br()` inserts a hard line break (the constructor is `Br`, not `BR`).
 
 <kite-example name="doc-elements-login" reactive="doc-elements-login-reactive" imperative="doc-elements-login-imperative" title="Sign in" hint="Enter a password to enable Sign in."></kite-example>
 
@@ -54,7 +54,7 @@ var Spark = kitex.FC("Spark", func(kitex.NoProps) kitex.Node {
             canvas.Context().Line(geom.CellPoint{Y: 7}, geom.CellPoint{X: 31})
         }
     })
-    return term.Canvas(term.CanvasProps{
+    return ui.Canvas(ui.CanvasProps{
         Ref: ref, Width: 32, Height: 8, Mode: element.CanvasBraille,
     })
 })
@@ -66,9 +66,9 @@ A `Button` activates on click, or on Space or Enter while focused; disabling it 
 
 <kite-example name="doc-elements-button" reactive="doc-elements-button-reactive" imperative="doc-elements-button-imperative" title="Button" hint="Press Deploy, then toggle Disable / Enable."></kite-example>
 
-<!-- genref:start props pkg=term type=ButtonProps omit=ElementProps details="Props (`term.ButtonProps`)" -->
+<!-- genref:start props pkg=term/ui type=ButtonProps omit=ElementProps details="Props (`ui.ButtonProps`)" -->
 <details>
-<summary>Props (<code>term.ButtonProps</code>)</summary>
+<summary>Props (<code>ui.ButtonProps</code>)</summary>
 
 **Properties**
 
@@ -94,9 +94,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example name="doc-elements-input" reactive="doc-elements-input-reactive" imperative="doc-elements-input-imperative" title="Input" hint="Click the field and type to see the live character count."></kite-example>
 
-<!-- genref:start props pkg=term type=InputProps omit=ElementProps details="Props (`term.InputProps`)" -->
+<!-- genref:start props pkg=term/ui type=InputProps omit=ElementProps details="Props (`ui.InputProps`)" -->
 <details>
-<summary>Props (<code>term.InputProps</code>)</summary>
+<summary>Props (<code>ui.InputProps</code>)</summary>
 
 **Properties**
 
@@ -135,9 +135,9 @@ uses the following row. With `Padding(0)`, a caret just outside a full row is cl
 
 <kite-example name="doc-elements-textarea" reactive="doc-elements-textarea-reactive" imperative="doc-elements-textarea-imperative" title="TextArea" hint="Edit lines or press Enter to add a new line."></kite-example>
 
-<!-- genref:start props pkg=term type=TextAreaProps omit=ElementProps details="Props (`term.TextAreaProps`)" -->
+<!-- genref:start props pkg=term/ui type=TextAreaProps omit=ElementProps details="Props (`ui.TextAreaProps`)" -->
 <details>
-<summary>Props (<code>term.TextAreaProps</code>)</summary>
+<summary>Props (<code>ui.TextAreaProps</code>)</summary>
 
 **Properties**
 
@@ -165,9 +165,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example name="doc-elements-checkbox" reactive="doc-elements-checkbox-reactive" imperative="doc-elements-checkbox-imperative" title="Checkbox" hint="Click the checkbox or label, or focus and press Space."></kite-example>
 
-<!-- genref:start props pkg=term type=CheckboxProps omit=ElementProps details="Props (`term.CheckboxProps`)" -->
+<!-- genref:start props pkg=term/ui type=CheckboxProps omit=ElementProps details="Props (`ui.CheckboxProps`)" -->
 <details>
-<summary>Props (<code>term.CheckboxProps</code>)</summary>
+<summary>Props (<code>ui.CheckboxProps</code>)</summary>
 
 **Properties**
 
@@ -195,9 +195,9 @@ A `RadioGroup` coordinates its descendant `Radio` controls so only one remains s
 
 <kite-example name="doc-elements-radio" reactive="doc-elements-radio-reactive" imperative="doc-elements-radio-imperative" title="RadioGroup and Radio" hint="Select a digest frequency."></kite-example>
 
-<!-- genref:start props pkg=term type=RadioGroupProps omit=ElementProps details="Props (`term.RadioGroupProps`)" -->
+<!-- genref:start props pkg=term/ui type=RadioGroupProps omit=ElementProps details="Props (`ui.RadioGroupProps`)" -->
 <details>
-<summary>Props (<code>term.RadioGroupProps</code>)</summary>
+<summary>Props (<code>ui.RadioGroupProps</code>)</summary>
 
 **Properties**
 
@@ -216,9 +216,9 @@ Also accepts all shared `ElementProps` fields.
 </details>
 <!-- genref:end -->
 
-<!-- genref:start props pkg=term type=RadioProps omit=ElementProps details="Props (`term.RadioProps`)" -->
+<!-- genref:start props pkg=term/ui type=RadioProps omit=ElementProps details="Props (`ui.RadioProps`)" -->
 <details>
-<summary>Props (<code>term.RadioProps</code>)</summary>
+<summary>Props (<code>ui.RadioProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -238,9 +238,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example name="doc-elements-select" reactive="doc-elements-select-reactive" imperative="doc-elements-select-imperative" title="Select" hint="Open the dropdown and pick a region to compare label vs value."></kite-example>
 
-<!-- genref:start props pkg=term type=SelectProps omit=ElementProps details="Props (`term.SelectProps`)" -->
+<!-- genref:start props pkg=term/ui type=SelectProps omit=ElementProps details="Props (`ui.SelectProps`)" -->
 <details>
-<summary>Props (<code>term.SelectProps</code>)</summary>
+<summary>Props (<code>ui.SelectProps</code>)</summary>
 
 **Properties**
 
@@ -260,9 +260,9 @@ Also accepts all shared `ElementProps` fields.
 </details>
 <!-- genref:end -->
 
-<!-- genref:start props pkg=term type=OptionProps omit=ElementProps details="Props (`term.OptionProps`)" -->
+<!-- genref:start props pkg=term/ui type=OptionProps omit=ElementProps details="Props (`ui.OptionProps`)" -->
 <details>
-<summary>Props (<code>term.OptionProps</code>)</summary>
+<summary>Props (<code>ui.OptionProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -280,9 +280,9 @@ A `Label` associates with its first wrapped control or a matching `ID` elsewhere
 
 <kite-example name="doc-elements-label" reactive="doc-elements-label-reactive" imperative="doc-elements-label-imperative" title="Label" hint="Click Send release notes to toggle, or click Your name to focus the input."></kite-example>
 
-<!-- genref:start props pkg=term type=LabelProps omit=ElementProps details="Props (`term.LabelProps`)" -->
+<!-- genref:start props pkg=term/ui type=LabelProps omit=ElementProps details="Props (`ui.LabelProps`)" -->
 <details>
-<summary>Props (<code>term.LabelProps</code>)</summary>
+<summary>Props (<code>ui.LabelProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -304,9 +304,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example name="doc-elements-form" reactive="doc-elements-form-reactive" imperative="doc-elements-form-imperative" title="Form" hint="Click Fill, edit fields, Submit, or Reset."></kite-example>
 
-<!-- genref:start props pkg=term type=FormProps omit=ElementProps details="Props (`term.FormProps`)" -->
+<!-- genref:start props pkg=term/ui type=FormProps omit=ElementProps details="Props (`ui.FormProps`)" -->
 <details>
-<summary>Props (<code>term.FormProps</code>)</summary>
+<summary>Props (<code>ui.FormProps</code>)</summary>
 
 | Event | Type | Description |
 | --- | --- | --- |
@@ -332,9 +332,9 @@ box-drawing junctions.
 
 <kite-example name="doc-elements-table" reactive="doc-elements-table-reactive" imperative="doc-elements-table-imperative" title="Table" hint="Linux spans two body rows; the footer spans both columns."></kite-example>
 
-<!-- genref:start props pkg=term type=TDProps omit=ElementProps details="Props (`term.TDProps` / `term.THProps`)" -->
+<!-- genref:start props pkg=term/ui type=TDProps omit=ElementProps details="Props (`ui.TDProps` / `ui.THProps`)" -->
 <details>
-<summary>Props (<code>term.TDProps</code> / <code>term.THProps</code>)</summary>
+<summary>Props (<code>ui.TDProps</code> / <code>ui.THProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -352,9 +352,9 @@ Attach an `Overlay` to show floating content and detach it to hide it; it shrink
 
 <kite-example name="doc-elements-overlay" reactive="doc-elements-overlay-reactive" imperative="doc-elements-overlay-imperative" title="Overlay" hint="Press Help to toggle the anchored hint."></kite-example>
 
-<!-- genref:start props pkg=term type=OverlayProps omit=ElementProps details="Props (`term.OverlayProps`)" -->
+<!-- genref:start props pkg=term/ui type=OverlayProps omit=ElementProps details="Props (`ui.OverlayProps`)" -->
 <details>
-<summary>Props (<code>term.OverlayProps</code>)</summary>
+<summary>Props (<code>ui.OverlayProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -374,9 +374,9 @@ Also accepts all shared `ElementProps` fields.
 
 <kite-example name="doc-elements-dialog" reactive="doc-elements-dialog-reactive" imperative="doc-elements-dialog-imperative" title="Dialog" hint="Open About and dismiss it with Close."></kite-example>
 
-<!-- genref:start props pkg=term type=DialogProps omit=ElementProps details="Props (`term.DialogProps`)" -->
+<!-- genref:start props pkg=term/ui type=DialogProps omit=ElementProps details="Props (`ui.DialogProps`)" -->
 <details>
-<summary>Props (<code>term.DialogProps</code>)</summary>
+<summary>Props (<code>ui.DialogProps</code>)</summary>
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -405,32 +405,32 @@ func pinNotice(doc dom.Document, notice dom.Element) func() {
 <!-- genref:start elements port=term -->
 | Reactive tag (Kitex) | Imperative (`element`) | Use it for |
 | --- | --- | --- |
-| `term.Box` (`term.Div`) | `element.Box` | Creates a generic container for block, flex, or grid layout. |
-| `term.Canvas` | `element.Canvas` | Displays a retained bitmap. |
-| `term.Span` | `element.Span` | Creates an inline container for styled text runs. |
+| `ui.Box` | `element.Box` | Creates a generic container for block, flex, or grid layout. |
+| `ui.Canvas` | `element.Canvas` | Displays a retained bitmap. |
+| `ui.Span` | `element.Span` | Creates an inline container for styled text runs. |
 | `kitex.Text`, `kitex.Textf` | `element.Text` (or `string`) | Text leaf node; update containers in place with `.SetText(...)`. |
-| `term.Br` | `element.Br` | Forces a line break inside inline content. |
-| `term.Label` | `element.Label` | Captions a control and focuses or activates it when clicked. |
-| `term.Button` | `element.Button` | Creates a focusable control activated by click, Space, or Enter. |
-| `term.Input` | `element.Input` | Creates a single-line editable text field. |
-| `term.TextArea` (`term.Textarea`) | `element.TextArea` | Creates a multi-line editable text field. |
-| `term.Checkbox` | `element.Checkbox` | Creates a toggle control with checked and unchecked states. |
-| `term.RadioGroup`, `term.Radio` | `element.RadioGroup`, `element.Radio` | Owns a set of `Radio` options and keeps one selected. |
-| `term.Select`, `term.Option` | `element.Select`, `element.Option` | Lets the user choose one `Option` from a dropdown overlay. |
-| `term.Form` | `element.Form` | Groups named controls to collect values, submit, and reset. |
-| `term.UL`, `term.OL`, `term.LI` | `element.UL`, `element.OL`, `element.LI` | Bulleted (`UL`) and numbered (`OL`) lists of `LI` items. |
-| `term.Table`, `term.THead`, `term.TBody`, `term.TFoot`, `term.TR`, `term.TH`, `term.TD` | `element.Table`, `element.THead`, `element.TBody`, `element.TFoot`, `element.TR`, `element.TH`, `element.TD` | Lays out rows, columns, and spanned cells. |
-| `term.Overlay` | `element.Overlay` | Renders a floating layer positioned against an anchor element. |
-| `term.Dialog` | `element.Dialog` | Renders a full-viewport modal layer that traps keyboard focus. |
+| `ui.Br` | `element.Br` | Forces a line break inside inline content. |
+| `ui.Label` | `element.Label` | Captions a control and focuses or activates it when clicked. |
+| `ui.Button` | `element.Button` | Creates a focusable control activated by click, Space, or Enter. |
+| `ui.Input` | `element.Input` | Creates a single-line editable text field. |
+| `ui.TextArea` (`ui.Textarea`) | `element.TextArea` | Creates a multi-line editable text field. |
+| `ui.Checkbox` | `element.Checkbox` | Creates a toggle control with checked and unchecked states. |
+| `ui.RadioGroup`, `ui.Radio` | `element.RadioGroup`, `element.Radio` | Owns a set of `Radio` options and keeps one selected. |
+| `ui.Select`, `ui.Option` | `element.Select`, `element.Option` | Lets the user choose one `Option` from a dropdown overlay. |
+| `ui.Form` | `element.Form` | Groups named controls to collect values, submit, and reset. |
+| `ui.UL`, `ui.OL`, `ui.LI` | `element.UL`, `element.OL`, `element.LI` | Bulleted (`UL`) and numbered (`OL`) lists of `LI` items. |
+| `ui.Table`, `ui.THead`, `ui.TBody`, `ui.TFoot`, `ui.TR`, `ui.TH`, `ui.TD` | `element.Table`, `element.THead`, `element.TBody`, `element.TFoot`, `element.TR`, `element.TH`, `element.TD` | Lays out rows, columns, and spanned cells. |
+| `ui.Overlay` | `element.Overlay` | Renders a floating layer positioned against an anchor element. |
+| `ui.Dialog` | `element.Dialog` | Renders a full-viewport modal layer that traps keyboard focus. |
 <!-- genref:end -->
 
 ## Props shared by every element
 
 `ElementProps` holds the common attributes and typed event listeners accepted by every `term.*` tag:
 
-<!-- genref:start props pkg=term type=ElementProps omit_suffix=Capture details="Shared props (`term.ElementProps`)" -->
+<!-- genref:start props pkg=term/ui type=ElementProps omit_suffix=Capture details="Shared props (`ui.ElementProps`)" -->
 <details>
-<summary>Shared props (<code>term.ElementProps</code>)</summary>
+<summary>Shared props (<code>ui.ElementProps</code>)</summary>
 
 **Properties**
 

@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui"
 )
 
 // TestBackdropQueryMatchesMaterialsOnly checks that Q().Backdrop() with no
@@ -44,7 +45,7 @@ func TestBackdropQueryMatchesMaterialsOnly(t *testing.T) {
 			env.SetBackdrop(tc.backdrop)
 			env.SetBackdropActive(tc.backdrop != gfx.BackdropOpaque)
 			clear := box.Media(tc.query, style.S().Background(style.Transparent))
-			env.Window.Body().AppendChild(element.View(element.View().Style(clear)))
+			env.Window.Body().AppendChild(element.Box(element.Box().Style(clear)))
 			env.Flush()
 
 			painted := false
@@ -78,8 +79,8 @@ func TestTitleBarKeepsItsBackgroundWithoutMaterial(t *testing.T) {
 			env.SetBackdrop(tc.backdrop)
 			env.SetBackdropActive(tc.backdrop != gfx.BackdropOpaque)
 			env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
-			env.Render(gfx.View(gfx.ViewProps{},
-				gfx.TitleBar.Props(gfx.TitleBarProps{Title: "Sample"}),
+			env.Render(ui.Box(ui.BoxProps{},
+				ui.TitleBar.Props(ui.TitleBarProps{Title: "Sample"}),
 			))
 
 			bar := env.GetNodeByID("kite-titlebar")

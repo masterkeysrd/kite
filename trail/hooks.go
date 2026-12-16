@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/ui"
 )
 
 // AppHandle provides controls to interact with the running trail instance.
@@ -55,7 +56,7 @@ func UseInput(handler func(input string, k event.KeyEvent), opts ...InputOptions
 	handlerRef := kitex.UseRef(handler)
 	handlerRef.Current = handler
 
-	term.UseKeyboard(func(ke event.KeyEvent) {
+	ui.UseKeyboard(func(ke event.KeyEvent) {
 		if !isActive || handlerRef.Current == nil {
 			return
 		}
@@ -76,7 +77,7 @@ type FocusOptions struct {
 // UseFocus binds a focus listener to a DOM element ref and reports whether it is focused.
 // If AutoFocus is enabled (and active), it automatically focuses the element on mount.
 func UseFocus(ref kitex.Ref[dom.Element], opts ...FocusOptions) bool {
-	focused := term.UseFocus(ref)
+	focused := ui.UseFocus(ref)
 
 	if len(opts) > 0 && opts[0].AutoFocus {
 		kitex.UseEffect(func() {
@@ -138,7 +139,7 @@ func (fm FocusManager) Blur() {
 
 // UseFocusManager returns a FocusManager to control document focus programmatically.
 func UseFocusManager() FocusManager {
-	getDoc := term.UseDocument()
+	getDoc := ui.UseDocument()
 	return FocusManager{getDoc: getDoc}
 }
 
@@ -168,7 +169,7 @@ func (h StdoutHandle) Size() geom.Size {
 // UseStdout returns a StdoutHandle providing ink-compatible stdout write and sizing controls.
 func UseStdout() StdoutHandle {
 	app := UseApp()
-	getDoc := term.UseDocument()
+	getDoc := ui.UseDocument()
 	return StdoutHandle{
 		app:    app,
 		getDoc: getDoc,
