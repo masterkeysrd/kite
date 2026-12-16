@@ -48,7 +48,7 @@ func (c *SystemClipboard) ReadText(ctx context.Context) *promise.Promise[string]
 }
 
 // WriteText stores plain text into the OS clipboard.
-func (c *SystemClipboard) WriteText(ctx context.Context, text string) *promise.Promise[promise.None] {
+func (c *SystemClipboard) WriteText(ctx context.Context, text string) *promise.Void {
 	return c.Write(ctx, "text/plain", []byte(text))
 }
 
@@ -72,7 +72,7 @@ func (c *SystemClipboard) Read(ctx context.Context, mime string) *promise.Promis
 }
 
 // Write stores data for the given MIME type into the OS clipboard.
-func (c *SystemClipboard) Write(ctx context.Context, mime string, data []byte) *promise.Promise[promise.None] {
+func (c *SystemClipboard) Write(ctx context.Context, mime string, data []byte) *promise.Void {
 	return promise.New(ctx, func(ctx context.Context) (promise.None, error) {
 		return promise.None{}, c.backend.write(ctx, mime, data)
 	})

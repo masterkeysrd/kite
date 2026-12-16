@@ -96,7 +96,7 @@ func TestWindowLifecycle(t *testing.T) {
 				_, err := w.Open().Await(ctx)
 				return err
 			})
-			var update *promise.Promise[promise.None]
+			var update *promise.Void
 			b.beforePoll = func() {
 				if len(b.ids) == 0 || w.isOpen() {
 					return

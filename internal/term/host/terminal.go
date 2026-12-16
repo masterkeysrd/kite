@@ -238,7 +238,7 @@ func (c *ClipboardProxy) ReadText(ctx context.Context) *promise.Promise[string] 
 func (c *ClipboardProxy) WriteText(
 	ctx context.Context,
 	text string,
-) *promise.Promise[promise.None] {
+) *promise.Void {
 	return c.Write(ctx, "text/plain", []byte(text))
 }
 
@@ -296,7 +296,7 @@ func (c *ClipboardProxy) Write(
 	ctx context.Context,
 	mime string,
 	data []byte,
-) *promise.Promise[promise.None] {
+) *promise.Void {
 	p, done := promise.Deferred[promise.None](ctx)
 	c.e.backend.Clipboard().Set(mime, data)
 	done(promise.None{}, nil)

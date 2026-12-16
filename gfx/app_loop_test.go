@@ -67,7 +67,7 @@ func TestWindowAppBridge(t *testing.T) {
 	settings := app.CreateWindow(WindowConfig{})
 	open := app.Bind(settings.Open)
 	posted := false
-	invoke := func(ctx context.Context) *promise.Promise[promise.None] {
+	invoke := func(ctx context.Context) *promise.Void {
 		if !posted || !settings.isOpen() {
 			t.Error("invoke ran before post or bound open")
 		}
@@ -115,7 +115,7 @@ func TestBindCallerLoops(t *testing.T) {
 	var windows [2]callerLoop
 	var calls [2]int
 	actions := 0
-	bound := app.Bind(func() *promise.Promise[promise.None] {
+	bound := app.Bind(func() *promise.Void {
 		actions++
 		return promise.Resolved(promise.None{})
 	})
@@ -150,7 +150,7 @@ func TestBindTwoWindows(t *testing.T) {
 	}
 	calls := 0
 	failure := errors.New("action rejected")
-	bound := app.Bind(func() *promise.Promise[promise.None] {
+	bound := app.Bind(func() *promise.Void {
 		calls++
 		return promise.RejectedPromise[promise.None](failure)
 	})
@@ -193,7 +193,7 @@ func exerciseUpdates(t *testing.T, target string) {
 	var count int
 	const copies = 128
 	increment := func() { count++ }
-	stress := func(task context.Context) *promise.Promise[promise.None] {
+	stress := func(task context.Context) *promise.Void {
 		copied := func() {
 			p := update(task, increment)
 			if _, err := p.Await(task); !errors.Is(err, promise.ErrAwaitOnLoop) {

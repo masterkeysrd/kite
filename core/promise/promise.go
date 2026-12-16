@@ -14,6 +14,10 @@ var ErrAwaitOnLoop = errors.New("promise: cannot await on a loop task")
 // None represents successful completion without a value.
 type None struct{}
 
+// Void is a promise that settles with success or an error and no value, like
+// Promise<void> in JavaScript. It is the same type as Promise[None].
+type Void = Promise[None]
+
 // State identifies a promise's settlement state.
 type State int
 
@@ -39,7 +43,7 @@ type Promise[T any] struct {
 // Go runs fn in its own goroutine until it finishes or observes cancellation.
 // Its context follows both ctx and the creator loop's lifetime. A stopped loop
 // rejects the promise with context.Canceled without starting fn.
-func Go(ctx context.Context, fn func(context.Context) error) *Promise[None] {
+func Go(ctx context.Context, fn func(context.Context) error) *Void {
 	p := pending[None](ctx)
 	if fn == nil || ctx.Err() != nil {
 		p.complete(None{}, context.Canceled)

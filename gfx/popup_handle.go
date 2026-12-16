@@ -235,7 +235,7 @@ func (p *PopupHandle) prepare(opts *backend.WindowOptions) error {
 
 // Open starts a hidden popup session from any goroutine. Its result settles
 // on the app loop. The parent must already be open.
-func (p *PopupHandle) Open() *promise.Promise[promise.None] { return p.open() }
+func (p *PopupHandle) Open() *promise.Void { return p.open() }
 
 // ShowAt opens if needed and shows after the first retained frame. Call from
 // any goroutine with a rectangle in the parent's logical client coordinates.

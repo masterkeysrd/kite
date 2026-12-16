@@ -142,7 +142,7 @@ func (m *mockClipboard) ReadText(_ context.Context) *promise.Promise[string] {
 	return promise.Resolved(m.data)
 }
 
-func (m *mockClipboard) WriteText(_ context.Context, text string) *promise.Promise[promise.None] {
+func (m *mockClipboard) WriteText(_ context.Context, text string) *promise.Void {
 	m.data = text
 	return promise.Resolved(promise.None{})
 }
@@ -161,7 +161,7 @@ func (m *mockClipboard) Read(_ context.Context, mime string) *promise.Promise[[]
 	return promise.Resolved([]byte(nil))
 }
 
-func (m *mockClipboard) Write(_ context.Context, mime string, data []byte) *promise.Promise[promise.None] {
+func (m *mockClipboard) Write(_ context.Context, mime string, data []byte) *promise.Void {
 	if mime == event.MimeTextPlain {
 		m.data = string(data)
 	}

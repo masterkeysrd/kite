@@ -26,7 +26,7 @@ type fakeClipboard struct {
 
 var _ gfx.Clipboard = (*fakeClipboard)(nil)
 
-func (f *fakeClipboard) WriteText(_ context.Context, text string) *promise.Promise[promise.None] {
+func (f *fakeClipboard) WriteText(_ context.Context, text string) *promise.Void {
 	f.calls = append(f.calls, "copy")
 	f.written = text
 	return clipboardResult(promise.None{}, f.err)
@@ -46,7 +46,7 @@ func (f *fakeClipboard) Write(
 	_ context.Context,
 	mime string,
 	data []byte,
-) *promise.Promise[promise.None] {
+) *promise.Void {
 	f.calls = append(f.calls, "write:"+mime)
 	if f.err == nil {
 		if f.mimes == nil {

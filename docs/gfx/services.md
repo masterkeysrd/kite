@@ -87,7 +87,7 @@ the caller's promise follows it. `Await` with a loop task context immediately re
 `promise.ErrAwaitOnLoop`. Inside a `UseAsync` handler, use the window bridge like this:
 
 ```go
-open := func(context.Context) *promise.Promise[promise.None] {
+open := func(context.Context) *promise.Void {
     return settings.Open()
 }
 _, err := bridge.Invoke(open).Await(ctx)

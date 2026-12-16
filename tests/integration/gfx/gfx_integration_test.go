@@ -38,7 +38,7 @@ func (c *textClipboard) ReadText(ctx context.Context) *promise.Promise[string] {
 	return promise.Resolved(c.text)
 }
 
-func (c *textClipboard) WriteText(ctx context.Context, s string) *promise.Promise[promise.None] {
+func (c *textClipboard) WriteText(ctx context.Context, s string) *promise.Void {
 	c.text = s
 	return promise.Resolved(promise.None{})
 }
@@ -51,7 +51,7 @@ func (c *textClipboard) Read(context.Context, string) *promise.Promise[[]byte] {
 	return promise.Resolved([]byte(c.text))
 }
 
-func (c *textClipboard) Write(ctx context.Context, _ string, data []byte) *promise.Promise[promise.None] {
+func (c *textClipboard) Write(ctx context.Context, _ string, data []byte) *promise.Void {
 	return c.WriteText(ctx, string(data))
 }
 

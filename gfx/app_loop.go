@@ -180,14 +180,14 @@ func (a *App) startPanels() {
 
 // Bind returns an app action shared by callers on different loops. Each
 // result belongs to the loop carried by that invocation's context.
-func (a *App) Bind(fn func() *promise.Promise[promise.None]) func(context.Context) *promise.Promise[promise.None] {
-	invoke := func(context.Context) *promise.Promise[promise.None] { return fn() }
-	return func(ctx context.Context) *promise.Promise[promise.None] {
+func (a *App) Bind(fn func() *promise.Void) func(context.Context) *promise.Void {
+	invoke := func(context.Context) *promise.Void { return fn() }
+	return func(ctx context.Context) *promise.Void {
 		return a.invoke(ctx, invoke)
 	}
 }
 
-func (a *App) invoke(ctx context.Context, fn func(context.Context) *promise.Promise[promise.None]) *promise.Promise[promise.None] {
+func (a *App) invoke(ctx context.Context, fn func(context.Context) *promise.Void) *promise.Void {
 	p, done := promise.Deferred[promise.None](ctx)
 	success := func(value promise.None) { done(value, nil) }
 	failure := func(err error) { done(promise.None{}, err) }
@@ -205,7 +205,7 @@ func (a *App) invoke(ctx context.Context, fn func(context.Context) *promise.Prom
 }
 
 // Update queues fn on the app loop. The result belongs to the caller's loop.
-func (a *App) Update(ctx context.Context, fn func()) *promise.Promise[promise.None] {
+func (a *App) Update(ctx context.Context, fn func()) *promise.Void {
 	p, done := promise.Deferred[promise.None](ctx)
 	if a == nil || !a.accepting.Load() || !a.callbacks.enqueue(updateTask(ctx, fn, done)) {
 		done(promise.None{}, errNotRunning)
@@ -232,8 +232,8 @@ type AppBridge struct {
 // Invoke runs fn as an app task. Its window-owned result follows the promise
 // returned by fn. The task must not await.
 func (b AppBridge) Invoke(
-	fn func(context.Context) *promise.Promise[promise.None],
-) *promise.Promise[promise.None] {
+	fn func(context.Context) *promise.Void,
+) *promise.Void {
 	ctx := b.ctx
 	if ctx == nil {
 		ctx = context.Background()

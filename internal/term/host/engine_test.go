@@ -113,7 +113,7 @@ func (f *fakeMultiMIMEClipboard) ReadText(_ context.Context) *promise.Promise[st
 	return promise.Resolved(string(f.items["text/plain"]))
 }
 
-func (f *fakeMultiMIMEClipboard) WriteText(_ context.Context, text string) *promise.Promise[promise.None] {
+func (f *fakeMultiMIMEClipboard) WriteText(_ context.Context, text string) *promise.Void {
 	f.items["text/plain"] = []byte(text)
 	return promise.Resolved(promise.None{})
 }
@@ -130,7 +130,7 @@ func (f *fakeMultiMIMEClipboard) Read(_ context.Context, mime string) *promise.P
 	return promise.Resolved(f.items[mime])
 }
 
-func (f *fakeMultiMIMEClipboard) Write(_ context.Context, mime string, data []byte) *promise.Promise[promise.None] {
+func (f *fakeMultiMIMEClipboard) Write(_ context.Context, mime string, data []byte) *promise.Void {
 	f.items[mime] = append([]byte(nil), data...)
 	return promise.Resolved(promise.None{})
 }

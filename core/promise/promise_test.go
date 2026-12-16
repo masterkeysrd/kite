@@ -347,7 +347,7 @@ func exerciseTaskContext(t *testing.T) {
 	go loop.spawnedTasks[0](t.Context())
 	go loop.flushBackground()
 	synctest.Wait()
-	for _, p := range []*Promise[None]{a, b} {
+	for _, p := range []*Void{a, b} {
 		select {
 		case <-p.done:
 			t.Fatal("worker did not block")
@@ -356,7 +356,7 @@ func exerciseTaskContext(t *testing.T) {
 	}
 	cancel()
 	synctest.Wait()
-	for _, p := range []*Promise[None]{a, b} {
+	for _, p := range []*Void{a, b} {
 		if _, err := p.Await(t.Context()); !errors.Is(err, context.Canceled) {
 			t.Errorf("worker: %v", err)
 		}

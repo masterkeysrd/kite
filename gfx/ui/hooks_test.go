@@ -333,7 +333,7 @@ type hookFakeClipboard struct{}
 func (hookFakeClipboard) ReadText(_ context.Context) *promise.Promise[string] {
 	return promise.Resolved("ok")
 }
-func (hookFakeClipboard) WriteText(context.Context, string) *promise.Promise[promise.None] {
+func (hookFakeClipboard) WriteText(context.Context, string) *promise.Void {
 	return promise.Resolved(promise.None{})
 }
 func (hookFakeClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
@@ -342,7 +342,7 @@ func (hookFakeClipboard) ListFormats(_ context.Context) *promise.Promise[[]strin
 func (hookFakeClipboard) Read(context.Context, string) *promise.Promise[[]byte] {
 	return promise.Resolved([]byte("ok"))
 }
-func (hookFakeClipboard) Write(context.Context, string, []byte) *promise.Promise[promise.None] {
+func (hookFakeClipboard) Write(context.Context, string, []byte) *promise.Void {
 	return promise.Resolved(promise.None{})
 }
 

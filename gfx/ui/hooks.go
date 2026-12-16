@@ -196,7 +196,7 @@ func UseApp() gfx.AppBridge {
 // WindowControls operates on the component's own window.
 type WindowControls interface {
 	// Update queues work on the component's window loop.
-	Update(context.Context, func()) *promise.Promise[promise.None]
+	Update(context.Context, func()) *promise.Void
 	// SetTitle requests a new title.
 	SetTitle(string)
 	// SetTitleBar updates the title bar configuration.

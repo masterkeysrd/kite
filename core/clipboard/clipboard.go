@@ -11,11 +11,11 @@ type Clipboard interface {
 	// ReadText requests plain text without blocking the caller.
 	ReadText(ctx context.Context) *promise.Promise[string]
 	// WriteText requests replacement of the clipboard with plain text.
-	WriteText(ctx context.Context, text string) *promise.Promise[promise.None]
+	WriteText(ctx context.Context, text string) *promise.Void
 	// ListFormats requests the available MIME types.
 	ListFormats(ctx context.Context) *promise.Promise[[]string]
 	// Read requests the payload of one MIME type.
 	Read(ctx context.Context, mime string) *promise.Promise[[]byte]
 	// Write requests replacement with the supplied MIME payload.
-	Write(ctx context.Context, mime string, data []byte) *promise.Promise[promise.None]
+	Write(ctx context.Context, mime string, data []byte) *promise.Void
 }

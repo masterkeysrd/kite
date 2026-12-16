@@ -42,7 +42,7 @@ var ErrDestroyed = errors.New("gfx: window destroyed")
 
 var errNotRunning = errors.New("gfx: app not running")
 
-type pendingOpen = atomic.Pointer[promise.Promise[promise.None]]
+type pendingOpen = atomic.Pointer[promise.Void]
 
 type openRequest struct {
 	window   *surface
@@ -50,9 +50,9 @@ type openRequest struct {
 }
 
 // Open starts native creation without waiting. The result belongs to the app loop.
-func (w *WindowHandle) Open() *promise.Promise[promise.None] { return w.open() }
+func (w *WindowHandle) Open() *promise.Void { return w.open() }
 
-func (s *surface) open() *promise.Promise[promise.None] {
+func (s *surface) open() *promise.Void {
 	ctx := context.Background()
 	if s.app != nil {
 		ctx = scheduler.WithScheduler(ctx, &s.app.callbacks)
@@ -251,7 +251,7 @@ func (w *WindowHandle) Destroy() {
 }
 
 // Update queues fn in order with Post and returns a caller-owned result.
-func (s *surface) Update(ctx context.Context, fn func()) *promise.Promise[promise.None] {
+func (s *surface) Update(ctx context.Context, fn func()) *promise.Void {
 	p, done := promise.Deferred[promise.None](ctx)
 	if s.destroyed.Load() {
 		done(promise.None{}, ErrDestroyed)
