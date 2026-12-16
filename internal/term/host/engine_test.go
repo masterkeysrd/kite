@@ -670,6 +670,57 @@ func TestEngine_Run_RestoresAfterPanic(t *testing.T) {
 	_ = eng.Run(ctx)
 }
 
+// TestEngine_Run_StopHooksMayTouchTheDOM verifies that stop hooks, such as a
+// Kitex root unmounting its tree, run in the loop's task scope however Run
+// ends, so strict builds accept their DOM access.
+func TestEngine_Run_StopHooksMayTouchTheDOM(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(e *host.Terminal, cancel context.CancelFunc)
+	}{
+		{
+			name: "context canceled",
+			end: func(_ *host.Terminal, cancel context.CancelFunc) {
+				cancel()
+			},
+		},
+		{
+			name: "Stop from a task",
+			end: func(e *host.Terminal, _ context.CancelFunc) {
+				e.Post(e.Stop)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := newTestEngine(t)
+			box := element.NewBox(e.Document())
+			e.Mount(box)
+			touched := false
+			e.OnStop(func() {
+				box.AppendChild(element.NewBox(e.Document()))
+				touched = box.FirstChild() != nil
+			})
+
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			tt.end(e, cancel)
+
+			var err any
+			func() {
+				defer func() { err = recover() }()
+				_ = e.Run(ctx)
+			}()
+			if err != nil {
+				t.Fatalf("Run panicked: %v", err)
+			}
+			if !touched {
+				t.Error("the stop hook did not run")
+			}
+		})
+	}
+}
+
 // TestEngine_Run_BlocksUntilStop verifies that Run blocks until Stop is called.
 func TestEngine_Run_BlocksUntilStop(t *testing.T) {
 	t.Parallel()

@@ -1006,7 +1006,10 @@ func (e *Terminal) Run(ctx context.Context) error {
 		return err
 	}
 
-	defer e.Stop()
+	// Stop hooks such as a Kitex root's Unmount change the DOM. Once the loop
+	// has returned it is idle, so they run as a lifecycle task on this
+	// goroutine, like GFX window teardown.
+	defer e.loop.RunLifecycle(e.Stop)
 
 	defer e.frames.release()
 	e.loop.Input = e.backend.Events()
