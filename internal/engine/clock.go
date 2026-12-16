@@ -62,12 +62,20 @@ func (s *Scheduler) SetInterval(fn func(), interval time.Duration) *Timer {
 	var stopOnce sync.Once
 	ticker := time.NewTicker(interval)
 	done := make(chan struct{})
+	tick := func() {
+		select {
+		case <-done:
+			return
+		default:
+			fn()
+		}
+	}
 
 	go func() {
 		for {
 			select {
 			case <-ticker.C:
-				s.QueueMacrotask(fn)
+				s.QueueMacrotask(tick)
 			case <-done:
 				return
 			}

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 	"weak"
 
@@ -1099,32 +1100,35 @@ func TestEngine_SetTimeout_Cancel(t *testing.T) {
 }
 
 func TestEngine_SetInterval(t *testing.T) {
-	e, _ := newTestEngine(t)
-	defer e.Stop()
+	synctest.Test(t, func(t *testing.T) {
+		e, _ := newTestEngine(t)
+		defer e.Stop()
 
-	var count atomic.Int32
-	timer := e.SetInterval(func() {
-		count.Add(1)
-	}, 10*time.Millisecond)
+		const interval = 10 * time.Millisecond
+		var count atomic.Int32
+		timer := e.SetInterval(func() {
+			count.Add(1)
+		}, interval)
 
-	// Wait for a few intervals
-	time.Sleep(35 * time.Millisecond)
+		<-time.After(2 * interval)
+		synctest.Wait()
+		e.Frame()
+		c := count.Load()
+		if c < 2 {
+			t.Errorf("expected at least 2 ticks, got %d", c)
+		}
 
-	e.Frame()
-	c := count.Load()
-	if c < 2 {
-		t.Errorf("expected at least 2 ticks, got %d", c)
-	}
-
-	// Stop the interval
-	timer.Stop()
-	time.Sleep(20 * time.Millisecond)
-
-	e.Frame()
-	c2 := count.Load()
-	if c2 != c {
-		t.Errorf("count changed after Stop: was %d, now %d", c, c2)
-	}
+		<-time.After(interval)
+		synctest.Wait()
+		timer.Stop()
+		<-time.After(2 * interval)
+		synctest.Wait()
+		e.Frame()
+		c2 := count.Load()
+		if c2 != c {
+			t.Errorf("count changed after Stop: was %d, now %d", c, c2)
+		}
+	})
 }
 
 func TestEngine_DynamicStyleChange(t *testing.T) {
