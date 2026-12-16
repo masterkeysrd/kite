@@ -1,6 +1,8 @@
 package vdom
 
 import (
+	"sync/atomic"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -10,19 +12,34 @@ import (
 	"github.com/masterkeysrd/kite/term/element"
 )
 
+// NewHost binds a Kitex root to container. Call it where the container's
+// document may be read: during setup or in one of its loop tasks.
 func NewHost(container dom.Element) kitex.Host {
-	return domHost{container: container}
+	h := domHost{container: container, loop: new(loopRef)}
+	if container != nil {
+		h.Scheduler()
+	}
+	return h
 }
 
 type domHost struct {
 	container dom.Element
+	loop      *loopRef
+}
+
+// loopRef remembers the terminal's scheduler. Setters call Schedule from any
+// goroutine, often another engine's loop, where reading this terminal's DOM
+// is a data race and panics under kitestrict. A document keeps one scheduler
+// for its whole life, so once found it never needs another DOM read.
+type loopRef struct {
+	scheduler atomic.Pointer[scheduler.Scheduler]
 }
 
 func (h domHost) Document() dom.Document {
 	return h.container.OwnerDocument()
 }
 
-var _ kitex.Host = domHost{}
+var _ kitex.Host = (*domHost)(nil)
 
 func (domHost) AppendChild(p, n kitex.HostNode) {
 	p.(dom.Node).AppendChild(n.(dom.Node))
@@ -45,11 +62,22 @@ func (domHost) NextSiblingOf(n kitex.HostNode) kitex.HostNode {
 	return n.(dom.Node).NextSibling()
 }
 
+// Scheduler returns the terminal's queue. Until one is known, the container
+// belongs to a document without a loop (it has not been mounted yet), so
+// reading the DOM is still safe; the first scheduler found is kept.
 func (h domHost) Scheduler() scheduler.Scheduler {
-	if host := terminal.FromDocument(h.Document()); host != nil {
-		return host.Scheduler()
+	if s := h.loop.scheduler.Load(); s != nil {
+		return *s
 	}
-	return nil
+	host := terminal.FromDocument(h.Document())
+	if host == nil {
+		return nil
+	}
+	s := host.Scheduler()
+	if s != nil {
+		h.loop.scheduler.Store(&s)
+	}
+	return s
 }
 
 func (h domHost) Schedule(fn func()) {
