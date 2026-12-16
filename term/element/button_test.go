@@ -134,7 +134,7 @@ func TestButton_Disabled_Click(t *testing.T) {
 }
 
 func TestButton_Disabled_Click_TestEnv(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	clicked := false
 	btn := element.Button("Click Me").Disabled(true).OnEvent(event.EventClick, func(e event.Event) {
@@ -154,7 +154,7 @@ func TestButton_Disabled_Click_TestEnv(t *testing.T) {
 }
 
 func TestButton_ClickDoesNotSelectText(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	btn := element.Button("Join Now")
@@ -174,7 +174,7 @@ func TestButton_ClickDoesNotSelectText(t *testing.T) {
 }
 
 func TestButton_DisabledClickDoesNotSelectText(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	btn := element.Button("Disabled").Disabled(true)
@@ -190,7 +190,7 @@ func TestButton_DisabledClickDoesNotSelectText(t *testing.T) {
 }
 
 func TestButton_OffscreenMouseUpClearsActive(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	btn := element.Button("Press")

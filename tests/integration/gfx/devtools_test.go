@@ -15,8 +15,10 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 )
@@ -58,7 +60,9 @@ func TestInstallWindow(t *testing.T) {
 }
 
 func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
-	env := gfxtest.New(t, 400, 240)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 240},
+	})
 	insp, err := devtools.InstallWindow(env.Window, devtools.Options{
 		DisableServer: true,
 	})
@@ -81,7 +85,7 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 			ui.Progress(ui.ProgressProps{ID: "loader", Indeterminate: true}),
 		)
 	})
-	env.Render(app())
+	uitest.Mount(t, env, app())
 	env.Flush()
 
 	// 1. Snapshot includes DOM, fragments, readable Computed/Raw/Default cascade,
@@ -161,7 +165,9 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 }
 
 func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
-	env := gfxtest.New(t, 400, 240)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 240},
+	})
 	insp, err := devtools.InstallWindow(env.Window, devtools.Options{
 		DisableServer: true,
 	})
@@ -184,7 +190,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 			}, kitex.Text("Inspect me")),
 		)
 	})
-	env.Render(app())
+	uitest.Mount(t, env, app())
 	env.Flush()
 
 	baseQuads := len(env.LastScene().Rects)
@@ -297,7 +303,9 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 }
 
 func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
-	env := gfxtest.New(t, 400, 240)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 240},
+	})
 	insp := inspector.New(env.Window)
 	srv := devtools.NewDevToolsServer(env.Window, insp)
 	mux := http.NewServeMux()
@@ -325,7 +333,7 @@ func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 			}, kitex.Text("Press")),
 		)
 	})
-	env.Render(app())
+	uitest.Mount(t, env, app())
 	env.Flush()
 
 	snap := insp.TakeSnapshot()

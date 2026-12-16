@@ -12,7 +12,7 @@ import (
 )
 
 func TestTable_HealthyFilterKeepsSectionBordersAligned(t *testing.T) {
-	env := termtest.New(t, 42, 12)
+	env := termtest.New(t, termtest.Config{Width: 42, Height: 12})
 	defer env.Close()
 
 	cellStyle := style.S().
@@ -73,7 +73,7 @@ func TestTable_HealthyFilterKeepsSectionBordersAligned(t *testing.T) {
 
 func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	t.Run("QueueReleaseBuildPublish", func(t *testing.T) {
-		env := termtest.New(t, 30, 10)
+		env := termtest.New(t, termtest.Config{Width: 30, Height: 10})
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -126,7 +126,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("TallRowSpanCellNoOverflow", func(t *testing.T) {
-		env := termtest.New(t, 30, 10)
+		env := termtest.New(t, termtest.Config{Width: 30, Height: 10})
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -167,7 +167,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("OuterTableBorderWithRowSpanAndColSpan", func(t *testing.T) {
-		env := termtest.New(t, 30, 10)
+		env := termtest.New(t, termtest.Config{Width: 30, Height: 10})
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -210,7 +210,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("ThreeColMiddleRowSpan", func(t *testing.T) {
-		env := termtest.New(t, 30, 10)
+		env := termtest.New(t, termtest.Config{Width: 30, Height: 10})
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -244,7 +244,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("RowSpanExceedsRemainingRowsClampsCleanly", func(t *testing.T) {
-		env := termtest.New(t, 30, 10)
+		env := termtest.New(t, termtest.Config{Width: 30, Height: 10})
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -283,7 +283,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("MultiSectionIsolation_CachedTHeadWithDirtyTBody", func(t *testing.T) {
-		env := termtest.New(t, 30, 10)
+		env := termtest.New(t, termtest.Config{Width: 30, Height: 10})
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -343,7 +343,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 
 	t.Run("SpanOnlyRowVisibleAndNotCulled", func(t *testing.T) {
 		t.Run("FollowedByEmptyRow", func(t *testing.T) {
-			env := termtest.New(t, 20, 8)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 8})
 			defer env.Close()
 
 			cell := func(label string) *element.TableCellElement {
@@ -374,7 +374,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		})
 
 		t.Run("FollowedByRowWithCellC", func(t *testing.T) {
-			env := termtest.New(t, 20, 8)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 8})
 			defer env.Close()
 
 			cell := func(label string) *element.TableCellElement {
@@ -405,7 +405,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		})
 
 		t.Run("ScrolledAndHitTestedLowerSpannedRow", func(t *testing.T) {
-			env := termtest.New(t, 20, 8)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 8})
 			defer env.Close()
 
 			cell := func(label string) *element.TableCellElement {
@@ -460,7 +460,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 
 	t.Run("MixedBorderRows", func(t *testing.T) {
 		t.Run("BorderlessTHeadAboveBorderedTBody", func(t *testing.T) {
-			env := termtest.New(t, 30, 8)
+			env := termtest.New(t, termtest.Config{Width: 30, Height: 8})
 			defer env.Close()
 
 			bordered := func(label string) *element.TableCellElement {
@@ -501,7 +501,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		})
 
 		t.Run("BorderedRowSpanNextToBorderlessCell", func(t *testing.T) {
-			env := termtest.New(t, 20, 8)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 8})
 			defer env.Close()
 
 			bordered := func(label string) *element.TableCellElement {
@@ -533,7 +533,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		})
 
 		t.Run("BorderlessRowSpanPreservesNextRowLeftBorder", func(t *testing.T) {
-			env := termtest.New(t, 20, 10)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 			defer env.Close()
 
 			bordered := func(label string) *element.TableCellElement {
@@ -569,7 +569,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("StaggeredRowSpanZeroHeightSpanOnlyRow", func(t *testing.T) {
-		env := termtest.New(t, 20, 10)
+		env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -610,7 +610,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 
 	t.Run("EmptyBorderedTRs", func(t *testing.T) {
 		t.Run("TrailingEmptyBorderedTR", func(t *testing.T) {
-			env := termtest.New(t, 20, 8)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 8})
 			defer env.Close()
 
 			cell := func(label string) *element.TableCellElement {
@@ -647,7 +647,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 
 		t.Run("LeadingEmptyBorderedTRInsideBorderedTable", func(t *testing.T) {
 			t.Run("BorderlessRowBelow", func(t *testing.T) {
-				env := termtest.New(t, 20, 8)
+				env := termtest.New(t, termtest.Config{Width: 20, Height: 8})
 				defer env.Close()
 
 				tbl := element.Table(
@@ -679,7 +679,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			})
 
 			t.Run("BorderedRowBelow", func(t *testing.T) {
-				env := termtest.New(t, 20, 8)
+				env := termtest.New(t, termtest.Config{Width: 20, Height: 8})
 				defer env.Close()
 
 				tbl := element.Table(

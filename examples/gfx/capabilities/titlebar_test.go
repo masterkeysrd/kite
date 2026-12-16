@@ -7,6 +7,8 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 // TestCustomTitleBarToggleRendersTitleBarAndMenuButton verifies the Appearance
@@ -15,8 +17,10 @@ import (
 // hamburger menu works end to end.
 func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	if env.GetNodeByID("kite-titlebar") != nil {
 		t.Fatal("expected no TitleBar before toggling Custom (≡)")
@@ -65,8 +69,10 @@ func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 // are never stacked.
 func TestAppMenuSlotFollowsTitleBar(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	if env.GetNodeByID("kite-menubar") == nil {
 		t.Fatal("expected the in-window bar before toggling Custom (≡)")
 	}
@@ -91,8 +97,10 @@ func TestAppMenuSlotFollowsTitleBar(t *testing.T) {
 // exactly one app menu stays active.
 func TestManagedAppMenuKeepsButtonInTitleBar(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
@@ -163,8 +171,10 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newCapabilitiesStore()
-			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-			env.Render(App.Props(AppProps{Store: store}))
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+			})
+			uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 			env.Window.SetCaps(backend.CapAppMenu)
 
 			click(t, env, "nav-window")
@@ -214,8 +224,10 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 func TestCustomTitleBarCompanionWindow(t *testing.T) {
 	store := newCapabilitiesStore()
 	store.update(func(st *capabilitiesSnapshot) { st.CustomTitleBar = true })
-	env := gfxtest.New(t, 760, 480)
-	env.Render(SampleWindowView.Props(SampleWindowProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 760, Height: 480},
+	})
+	uitest.Mount(t, env, SampleWindowView.Props(SampleWindowProps{Store: store}))
 
 	expectContains(t, env, "custom-titlebar-status", "Maximized: false")
 	expectContains(t, env, "custom-titlebar-status", "CustomTitleBar: false")
@@ -247,8 +259,10 @@ func TestCustomTitleBarCompanionWindow(t *testing.T) {
 func TestCustomTitleBarWindowActionIsWired(t *testing.T) {
 	store := newCapabilitiesStore()
 	shown := false
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
 		Actions: hostActions{
 			ShowCustomTitleBarWindow: func() { shown = true },
@@ -272,8 +286,10 @@ func TestCustomTitleBarWindowActionIsWired(t *testing.T) {
 // stacking a Kite headerbar under a visible native titlebar.
 func TestTitleBarToggleSwitchesNativeChromeLive(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	if env.TitleBar().Area != gfx.TitleBarAreaNative {
 		t.Fatal("expected simulated window to start with native chrome")
@@ -297,8 +313,10 @@ func TestTitleBarToggleSwitchesNativeChromeLive(t *testing.T) {
 func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 	store := newCapabilitiesStore()
 	store.update(func(st *capabilitiesSnapshot) { st.CustomTitleBar = true })
-	env := gfxtest.New(t, 760, 480)
-	env.Render(SampleWindowView.Props(SampleWindowProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 760, Height: 480},
+	})
+	uitest.Mount(t, env, SampleWindowView.Props(SampleWindowProps{Store: store}))
 
 	if env.GetNodeByID("custom-btn-backdrop-none") == nil ||
 		env.GetNodeByID("custom-btn-backdrop-window") == nil {
@@ -321,8 +339,10 @@ func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 // the titlebar by itself, so a Managed choice survives the toggle.
 func TestTitleBarCustomKeepsAppMenuPresentation(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	click(t, env, "nav-menus")
 	click(t, env, "btn-appmenu-managed")

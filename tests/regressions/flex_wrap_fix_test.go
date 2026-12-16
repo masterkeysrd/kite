@@ -10,7 +10,7 @@ import (
 )
 
 func TestFlexWrapItemsVisible(t *testing.T) {
-	ev := termtest.New(t, 80, 24)
+	ev := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer ev.Close()
 
 	// 80 wide. items are 17 wide.
@@ -53,7 +53,7 @@ func TestFlexWrapItemsVisible(t *testing.T) {
 }
 
 func TestFlexWrapStretchToLineHeight(t *testing.T) {
-	ev := termtest.New(t, 80, 24)
+	ev := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer ev.Close()
 
 	containerStyle := style.S().

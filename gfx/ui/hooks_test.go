@@ -9,51 +9,64 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
 func TestUseColorSchemeFollowsTheHost(t *testing.T) {
-	env := gfxtest.New(t, 200, 100, gfxtest.WithColorScheme(gfx.ColorSchemeDark))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:       200,
+			Height:      100,
+			ColorScheme: gfx.ColorSchemeDark,
+		},
+	})
 	renders := 0
 	Probe := kitex.FC("SchemeProbe", func(kitex.NoProps) kitex.Node {
 		renders++
 		return ui.Box(ui.BoxProps{ID: "scheme"}, kitex.Text(ui.UseColorScheme().String()))
 	})
-	env.Render(Probe())
-	gfxtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("dark")
+	uitest.Mount(t, env, Probe())
+	domtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("dark")
 
 	env.Window.SetColorScheme(gfx.ColorSchemeLight)
 	env.Flush()
-	gfxtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("light")
+	domtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("light")
 	if renders < 2 {
 		t.Fatalf("component rendered %d times, want a re-render on the scheme change", renders)
 	}
 }
 
 func TestUseDocumentResolvesAfterMount(t *testing.T) {
-	env := gfxtest.New(t, 200, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
 	var resolved bool
 	Probe := kitex.FC("DocProbe", func(kitex.NoProps) kitex.Node {
 		doc := ui.UseDocument()
 		kitex.UseEffect(func() { resolved = doc() != nil })
 		return ui.Box(ui.BoxProps{})
 	})
-	env.Render(Probe())
+	uitest.Mount(t, env, Probe())
 	if !resolved {
 		t.Fatal("UseDocument returned nil inside an effect")
 	}
 }
 
 func TestUseViewportAndWindowStateSize(t *testing.T) {
-	env := gfxtest.New(t, 640, 480)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 640, Height: 480},
+	})
 	renders := 0
 	var gotViewport, gotWindow gfx.Size
 
@@ -68,14 +81,14 @@ func TestUseViewportAndWindowStateSize(t *testing.T) {
 		)
 	})
 
-	env.Render(Probe())
+	mounted := uitest.Mount(t, env, Probe())
 	if gotViewport != (gfx.Size{Width: 640, Height: 480}) {
 		t.Fatalf("initial UseViewport() = %+v, want 640x480", gotViewport)
 	}
 	if gotWindow != gotViewport {
 		t.Fatalf("window state Size = %+v, want %+v", gotWindow, gotViewport)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("vp")).ToHaveTextContent("640x480")
+	domtest.Expect(t, env.GetNodeByID("vp")).ToHaveTextContent("640x480")
 
 	rendersBefore := renders
 	env.Resize(1024, 768, 2)
@@ -85,7 +98,7 @@ func TestUseViewportAndWindowStateSize(t *testing.T) {
 	if gotWindow != gotViewport {
 		t.Fatalf("resized window state Size = %+v, want %+v", gotWindow, gotViewport)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("vp")).ToHaveTextContent("1024x768")
+	domtest.Expect(t, env.GetNodeByID("vp")).ToHaveTextContent("1024x768")
 	if renders <= rendersBefore {
 		t.Fatalf("expected re-render on resize, renders stayed %d", renders)
 	}
@@ -99,7 +112,7 @@ func TestUseViewportAndWindowStateSize(t *testing.T) {
 
 	// Unmount and verify resize listener is cleaned up.
 	rendersAtUnmount := renders
-	env.Render(nil)
+	mounted.Rerender(nil)
 	env.Resize(320, 240, 1)
 	if renders != rendersAtUnmount {
 		t.Fatalf("resize after unmount triggered re-render: renders=%d, want %d", renders, rendersAtUnmount)
@@ -107,7 +120,13 @@ func TestUseViewportAndWindowStateSize(t *testing.T) {
 }
 
 func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
-	env := gfxtest.New(t, 480, 400, gfxtest.WithColorScheme(gfx.ColorSchemeLight))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:       480,
+			Height:      400,
+			ColorScheme: gfx.ColorSchemeLight,
+		},
+	})
 
 	responsiveBox := style.S().
 		Display(style.DisplayFlex).
@@ -135,7 +154,7 @@ func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
 		)
 	})
 
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
 	// Narrow light: column layout, sidebar hidden, white background.
 	shell := env.GetNodeByID("shell")
@@ -187,10 +206,15 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 		Accent:        color.RGBA{R: 10, G: 132, B: 255, A: 255},
 		ReducedMotion: true,
 	}
-	env := gfxtest.New(t, 480, 320,
-		gfxtest.WithTheme(initial),
-		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
-	)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:          480,
+			Height:         320,
+			Theme:          initial,
+			Backdrop:       gfx.BackdropWindow,
+			BackdropActive: true,
+		},
+	})
 
 	var seenThemes []gfx.Theme
 	var seenBackdrops []bool
@@ -207,12 +231,14 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 		)
 	})
 
-	env.Render(Probe())
-	gfxtest.Expect(t, env.GetNodeByID("probe")).ToHaveTextContent("scheme=dark sys=dark pref=system rm=true hc=false bd=true")
+	mounted := uitest.Mount(t, env, Probe())
+	domtest.Expect(t, env.GetNodeByID("probe")).
+		ToHaveTextContent("scheme=dark sys=dark pref=system rm=true hc=false bd=true")
 
 	// App overrides preference to light while OS stays dark.
 	env.SetColorSchemePreference(gfx.PreferenceLight)
-	gfxtest.Expect(t, env.GetNodeByID("probe")).ToHaveTextContent("scheme=light sys=dark pref=light rm=true hc=false bd=true")
+	domtest.Expect(t, env.GetNodeByID("probe")).
+		ToHaveTextContent("scheme=light sys=dark pref=light rm=true hc=false bd=true")
 
 	// OS updates accessibility and switches backdrop off.
 	env.SetTheme(gfx.Theme{
@@ -223,10 +249,11 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 		HighContrast:  true,
 	})
 	env.SetBackdropActive(false)
-	gfxtest.Expect(t, env.GetNodeByID("probe")).ToHaveTextContent("scheme=light sys=light pref=light rm=false hc=true bd=false")
+	domtest.Expect(t, env.GetNodeByID("probe")).
+		ToHaveTextContent("scheme=light sys=light pref=light rm=false hc=true bd=false")
 
 	// Unmount and confirm listeners were cleaned up.
-	env.Render(ui.Box(ui.BoxProps{ID: "empty"}))
+	mounted.Rerender(ui.Box(ui.BoxProps{ID: "empty"}))
 	beforeThemes := len(seenThemes)
 	beforeBackdrops := len(seenBackdrops)
 	env.SetColorSchemePreference(gfx.PreferenceDark)
@@ -238,10 +265,15 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 }
 
 func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
-	env := gfxtest.New(t, 400, 300,
-		gfxtest.WithColorScheme(gfx.ColorSchemeDark),
-		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
-	)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:          400,
+			Height:         300,
+			ColorScheme:    gfx.ColorSchemeDark,
+			Backdrop:       gfx.BackdropWindow,
+			BackdropActive: true,
+		},
+	})
 
 	paneStyle := style.S().
 		Width(style.Px(200)).
@@ -258,8 +290,8 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 		)
 	})
 
-	env.Render(Probe())
-	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("window")
+	uitest.Mount(t, env, Probe())
+	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("window")
 	if got := env.LastScene().CanvasColor(); got.A != 0 {
 		t.Fatalf("canvas alpha under BackdropWindow = %v, want 0", got.A)
 	}
@@ -271,7 +303,7 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	if !env.SetBackdrop(gfx.BackdropSidebar) {
 		t.Fatal("SetBackdrop(BackdropSidebar) returned false")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("sidebar")
+	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("sidebar")
 	if len(env.LastScene().Rects) == 0 || env.LastScene().Rects[0].Background.A != 1 {
 		t.Fatalf("expected opaque pane under BackdropSidebar, got quads=%+v", env.LastScene().Rects)
 	}
@@ -280,7 +312,7 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	if env.SetBackdrop(gfx.BackdropOpaque) {
 		t.Fatal("SetBackdrop(BackdropOpaque) returned true")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("opaque")
+	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("opaque")
 	if got := env.LastScene().CanvasColor(); got.A != 1 {
 		t.Fatalf("canvas alpha under BackdropOpaque = %v, want 1", got.A)
 	}
@@ -290,7 +322,7 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	if !env.SetBackdrop(gfx.BackdropTransparent) {
 		t.Fatal("SetBackdrop(BackdropTransparent) returned false")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("transparent")
+	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("transparent")
 	if got := env.LastScene().CanvasColor(); got.A != 0 {
 		t.Fatalf("canvas alpha under BackdropTransparent = %v, want 0", got.A)
 	}
@@ -325,22 +357,32 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 		return C()
 	}
 
-	envNil := gfxtest.New(t, 200, 100)
-	envNil.Render(Probe(&gotNil))
+	envNil := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
+	uitest.Mount(t, envNil, Probe(&gotNil))
 	if gotNil != nil {
 		t.Fatalf("expected nil clipboard without WithClipboard, got %v", gotNil)
 	}
 
 	fake := hookFakeClipboard{}
-	envBound := gfxtest.New(t, 200, 100, gfxtest.WithClipboard(fake))
-	envBound.Render(Probe(&gotBound))
+	envBound := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:     200,
+			Height:    100,
+			Clipboard: fake,
+		},
+	})
+	uitest.Mount(t, envBound, Probe(&gotBound))
 	if gotBound != gfx.Clipboard(fake) {
 		t.Fatalf("UseClipboard() = %v, want %v", gotBound, fake)
 	}
 }
 
 func TestUseWindowStateVisible(t *testing.T) {
-	env := gfxtest.NewTrayPanel(t, 240, 120)
+	env := gfxtest.NewTrayPanel(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 240, Height: 120},
+	})
 	Probe := kitex.FC("VisibleProbe", func(kitex.NoProps) kitex.Node {
 		vis := ui.UseWindowState(func(s gfx.WindowState) bool {
 			return s.Visible
@@ -351,18 +393,20 @@ func TestUseWindowStateVisible(t *testing.T) {
 		}
 		return ui.Box(ui.BoxProps{ID: "vis-state"}, kitex.Text(txt))
 	})
-	env.Render(Probe())
-	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
+	uitest.Mount(t, env, Probe())
+	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
 
 	env.SetVisible(true)
-	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("visible")
+	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("visible")
 
 	env.SetVisible(false)
-	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
+	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
 }
 
 func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
-	env := gfxtest.New(t, 300, 200)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 200},
+	})
 	var setShowMenu func(bool)
 	var setLabel func(string)
 
@@ -383,7 +427,7 @@ func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
 		return MenuOwner.Props(struct{ Label string }{Label: lbl()})
 	})
 
-	env.Render(App())
+	uitest.Mount(t, env, App())
 	if it, ok := env.AppMenu().FindByID("act"); !ok || it.Label != "First" {
 		t.Fatalf("expected initial menu item First, got %+v (ok=%v)", it, ok)
 	}
@@ -403,7 +447,9 @@ func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
 
 func TestUseTrayHooksAndNilSafety(t *testing.T) {
 	// With nil tray: all hooks must safely no-op.
-	envNil := gfxtest.New(t, 200, 100, gfxtest.WithTray(nil))
+	envNil := gfxtest.New(t, gfxtest.Config{
+		NoTray: true, Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	TrayConsumer := kitex.FC("TrayConsumer", func(p struct{ Title string }) kitex.Node {
 		tr := ui.UseTray()
@@ -418,14 +464,14 @@ func TestUseTrayHooksAndNilSafety(t *testing.T) {
 		return ui.Box(ui.BoxProps{ID: "tray-status"}, kitex.Text(label))
 	})
 
-	envNil.Render(TrayConsumer.Props(struct{ Title string }{Title: "0"}))
-	gfxtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("none")
+	uitest.Mount(t, envNil, TrayConsumer.Props(struct{ Title string }{Title: "0"}))
+	domtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("none")
 
 	// Attaching a tray after mount notifies UseTray* hooks.
 	lateTray := tray.NewMemoryTray()
 	envNil.Window.SetTray(lateTray)
 	envNil.Flush()
-	gfxtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("bound")
+	domtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("bound")
 	if lateTray.Title() != "0" || lateTray.Tooltip() != "Tip: 0" || lateTray.Icon().Image != img {
 		t.Fatalf("late-bound tray mismatch: title=%q tooltip=%q icon=%v", lateTray.Title(), lateTray.Tooltip(), lateTray.Icon())
 	}
@@ -434,8 +480,10 @@ func TestUseTrayHooksAndNilSafety(t *testing.T) {
 	}
 
 	// Normal MemoryTray auto-wired by gfxtest.New.
-	env := gfxtest.New(t, 200, 100)
-	env.Render(TrayConsumer.Props(struct{ Title string }{Title: "42"}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
+	uitest.Mount(t, env, TrayConsumer.Props(struct{ Title string }{Title: "42"}))
 	mt := env.Tray()
 	if mt.Title() != "42" || mt.Tooltip() != "Tip: 42" {
 		t.Fatalf("tray mismatch: title=%q tooltip=%q", mt.Title(), mt.Tooltip())
@@ -454,7 +502,13 @@ func (c *countingTray) SetMenu(m menu.Menu) {
 
 func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	ct := &countingTray{MemoryTray: tray.NewMemoryTray()}
-	env := gfxtest.New(t, 300, 200, gfxtest.WithTray(ct))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:  300,
+			Height: 200,
+			Tray:   ct,
+		},
+	})
 
 	var barRebuildCount atomic.Int32
 	eng, _ := dom.HostAs[*host.Window](env.Window.Body().OwnerDocument())
@@ -502,7 +556,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 		return ui.Box(ui.BoxProps{ID: "tick"})
 	})
 
-	env.Render(App())
+	uitest.Mount(t, env, App())
 	if barRebuildCount.Load() != 1 || ct.setMenuCalls.Load() != 1 {
 		t.Fatalf("initial rebuilds = bar:%d tray:%d, want 1/1", barRebuildCount.Load(), ct.setMenuCalls.Load())
 	}
@@ -533,7 +587,9 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 }
 
 func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
-	env := gfxtest.New(t, 300, 200)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 200},
+	})
 
 	View := kitex.FC("AppMenuHostedConsumer", func(kitex.NoProps) kitex.Node {
 		label := "in-window"
@@ -546,12 +602,12 @@ func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
 		return ui.Box(ui.BoxProps{ID: "appmenu-host-state"}, kitex.Text(label))
 	})
 
-	env.Render(View())
-	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
+	uitest.Mount(t, env, View())
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
 
 	env.SetAppMenuHosted(true)
-	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("os-hosted")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("os-hosted")
 
 	env.SetAppMenuHosted(false)
-	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
 }

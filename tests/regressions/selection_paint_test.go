@@ -18,7 +18,7 @@ import (
 )
 
 func TestTextSelectionPaint(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	// 1. Build a document with some text.
@@ -54,7 +54,7 @@ func TestTextSelectionPaint(t *testing.T) {
 }
 
 func TestTextSelectionCustomColors(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	selFG := color.RGBA{R: 255, G: 0, B: 0, A: 255}
@@ -89,7 +89,7 @@ func TestTextSelectionCustomColors(t *testing.T) {
 }
 
 func TestPartialTextSelectionPaint(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -120,7 +120,7 @@ func TestPartialTextSelectionPaint(t *testing.T) {
 }
 
 func TestMultilineTextSelectionPaint(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -161,7 +161,7 @@ func TestMultilineTextSelectionPaint(t *testing.T) {
 }
 
 func TestListItemTextSelectionPaint(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -208,7 +208,7 @@ func TestListItemTextSelectionPaint(t *testing.T) {
 }
 
 func TestListItemClickSelection(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -239,7 +239,7 @@ func TestListItemClickSelection(t *testing.T) {
 }
 
 func TestListSelectInto(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -268,7 +268,7 @@ func TestListSelectInto(t *testing.T) {
 }
 
 func TestListItemOmitAdornments(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -298,7 +298,7 @@ func TestListItemOmitAdornments(t *testing.T) {
 }
 
 func TestSelectLastCharOfLine(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -322,7 +322,7 @@ func TestSelectLastCharOfLine(t *testing.T) {
 }
 
 func TestSelectLastCharOfWrappedLine(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -351,7 +351,7 @@ func TestSelectLastCharOfWrappedLine(t *testing.T) {
 }
 
 func TestListItemDragDownSelection(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -382,7 +382,7 @@ func TestListItemDragDownSelection(t *testing.T) {
 }
 
 func TestListItemReverseSelection(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -406,7 +406,7 @@ func TestListItemReverseSelection(t *testing.T) {
 }
 
 func TestSelectionOverPaddingArea(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -457,7 +457,7 @@ func TestSelectionOverPaddingArea(t *testing.T) {
 }
 
 func TestOverlaySelectionPaint(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	doc := env.Document()
@@ -509,7 +509,7 @@ func TestOverlaySelectionPaint(t *testing.T) {
 }
 
 func TestSelection_ClearingSelectionRepaintsScreen(t *testing.T) {
-	env := termtest.New(t, 40, 6)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 6})
 	defer env.Close()
 
 	txt := element.Text("Hello World")
@@ -556,7 +556,7 @@ func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
 		t.Fatalf("default engine mouse mode = %v, want at least %v so drag text selection works", mb.mode, backend.MouseSupportDrag)
 	}
 
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	firstItem := element.LI("First item")
@@ -611,7 +611,7 @@ func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
 }
 
 func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	txt := element.Text("Hello World")
@@ -649,7 +649,7 @@ func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
 }
 
 func TestSelection_UnpressedMouseMoveStopsDragging(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	env.Mount(element.Box(element.Text("Hello World")))

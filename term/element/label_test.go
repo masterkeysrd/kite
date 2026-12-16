@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -14,7 +15,7 @@ import (
 func TestLabelWrappingCheckbox(t *testing.T) {
 	for _, display := range []string{"inline", "flex"} {
 		t.Run(display, func(t *testing.T) {
-			env := termtest.New(t, 40, 8)
+			env := termtest.New(t, termtest.Config{Width: 40, Height: 8})
 			cb := element.Checkbox(false)
 			lbl := element.Label(cb, " Send release notes")
 			if display == "flex" {
@@ -27,13 +28,13 @@ func TestLabelWrappingCheckbox(t *testing.T) {
 			if x < 0 || glyph < 0 {
 				t.Fatalf("missing caption or checkbox: %q", line)
 			}
-			spy := termtest.SpyEvents(t, cb, event.EventClick)
+			spy := domtest.SpyEvents(t, cb, event.EventClick)
 			env.Click(x, 0)
 			env.Flush()
-			termtest.Expect(t, cb).ToBeChecked(true)
+			domtest.Expect(t, cb).ToBeChecked(true)
 			env.Click(glyph+1, 0)
 			env.Flush()
-			termtest.Expect(t, cb).ToBeChecked(false)
+			domtest.Expect(t, cb).ToBeChecked(false)
 			spy.AssertFiredCount(2)
 			env.DragAndDrop(x, 0, x+2, 0)
 			env.Flush()
@@ -47,7 +48,7 @@ func TestLabelWrappingCheckbox(t *testing.T) {
 func TestLabelExplicitControls(t *testing.T) {
 	for _, ctrl := range []element.Element{element.Checkbox(false), element.Radio("one"), element.Input(""), element.TextArea(""), element.Button("Apply"), element.Select(element.Option("One", "one"))} {
 		t.Run(ctrl.TagName(), func(t *testing.T) {
-			env := termtest.New(t, 40, 10)
+			env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 			ctrl.SetID("control")
 			var mounted = ctrl
 			if _, ok := ctrl.(*element.RadioElement); ok {
@@ -59,7 +60,7 @@ func TestLabelExplicitControls(t *testing.T) {
 			if lbl.Control() != ctrl {
 				t.Fatal("explicit association missing")
 			}
-			spy := termtest.SpyEvents(t, ctrl, event.EventClick)
+			spy := domtest.SpyEvents(t, ctrl, event.EventClick)
 			env.Click(1, 0)
 			env.Flush()
 			if _, ok := ctrl.(*element.SelectElement); ok {
@@ -71,7 +72,7 @@ func TestLabelExplicitControls(t *testing.T) {
 			}
 			switch ctrl.(type) {
 			case *element.RadioElement, *element.CheckboxElement:
-				termtest.Expect(t, ctrl).ToBeChecked(true)
+				domtest.Expect(t, ctrl).ToBeChecked(true)
 				spy.AssertFiredCount(1)
 			case *element.InputElement, *element.TextAreaElement:
 				spy.AssertFiredCount(0)
@@ -91,14 +92,14 @@ func TestLabelDisabledControls(t *testing.T) {
 		{"checkbox", element.Checkbox(false).Disabled(true), nil}, {"button", element.Button("Apply").Disabled(true), nil}, {"radio", element.Radio("one").Disabled(true), nil}, {"radio group", radio, element.RadioGroup(radio).Disabled(true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 40, 10)
+			env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 			tc.ctrl.SetID("control")
 			if tc.mounted == nil {
 				tc.mounted = tc.ctrl
 			}
 			env.Mount(element.Box(element.Box(element.Label("Activate").For("control")), element.Input("initial"), tc.mounted))
 			env.Flush()
-			spy := termtest.SpyEvents(t, tc.ctrl, event.EventClick)
+			spy := domtest.SpyEvents(t, tc.ctrl, event.EventClick)
 			env.Click(1, 0)
 			env.DragAndDrop(1, 0, 3, 0)
 			env.Flush()
@@ -111,17 +112,17 @@ func TestLabelDisabledControls(t *testing.T) {
 }
 
 func TestLabelInteractiveDescendant(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	btn := element.Button(element.Span("Apply"))
 	cb := element.Checkbox(false).WithID("other")
 	lbl := element.Label(element.Span(btn), cb).For("other")
 	env.Mount(element.Box(lbl))
 	env.Flush()
-	spy := termtest.SpyEvents(t, btn, event.EventClick)
+	spy := domtest.SpyEvents(t, btn, event.EventClick)
 	env.Click(3, 1)
 	env.Flush()
 	spy.AssertFiredCount(1)
-	termtest.Expect(t, cb).ToBeChecked(false)
+	domtest.Expect(t, cb).ToBeChecked(false)
 	for _, id := range []string{"missing", "not-control"} {
 		lbl.SetID("not-control")
 		lbl.SetFor(id)

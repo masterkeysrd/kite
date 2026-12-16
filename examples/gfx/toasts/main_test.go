@@ -4,9 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func bounds(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
@@ -33,8 +36,10 @@ func mount(t *testing.T) *gfxtest.Environment {
 	old := toastLifetime
 	toastLifetime = time.Hour
 	t.Cleanup(func() { toastLifetime = old })
-	env := gfxtest.New(t, 600, 380)
-	env.Render(App())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 600, Height: 380},
+	})
+	uitest.Mount(t, env, App())
 	return env
 }
 
@@ -63,7 +68,7 @@ func TestToastsStackTopRightAndFollowTheAnchor(t *testing.T) {
 	if !stacked {
 		t.Errorf("toasts overlap instead of stacking: %+v %+v %+v", first, second, third)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("count")).
+	domtest.Expect(t, env.GetNodeByID("count")).
 		ToHaveTextContent("3 on screen. Each one closes itself after 1h0m0s.")
 }
 
@@ -100,8 +105,10 @@ func TestToastDismissesItself(t *testing.T) {
 	old := toastLifetime
 	toastLifetime = 25 * time.Millisecond
 	t.Cleanup(func() { toastLifetime = old })
-	env := gfxtest.New(t, 600, 380)
-	env.Render(App())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 600, Height: 380},
+	})
+	uitest.Mount(t, env, App())
 	click(t, env, "notify-success")
 	if env.GetNodeByID("toast-0") == nil {
 		t.Fatal("toast missing right after the notification")

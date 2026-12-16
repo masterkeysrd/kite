@@ -11,7 +11,7 @@ import (
 )
 
 func TestMotion_ImperativeAnimateTransformAndBorderIsolation(t *testing.T) {
-	env := termtest.New(t, 24, 6)
+	env := termtest.New(t, termtest.Config{Width: 24, Height: 6})
 
 	white := style.RGB(255, 255, 255)
 	bg := style.RGB(24, 30, 44)

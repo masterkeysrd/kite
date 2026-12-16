@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -17,8 +18,10 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -184,7 +187,9 @@ func opacityLabel(v float32) string {
 }
 
 func TestUseWindowOpacityInitialAndReactiveUpdates(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 
 	App := kitex.FC("OpacityApp", func(kitex.NoProps) kitex.Node {
 		opacity := ui.UseWindowState(func(s gfx.WindowState) float32 {
@@ -194,15 +199,15 @@ func TestUseWindowOpacityInitialAndReactiveUpdates(t *testing.T) {
 			ui.Box(ui.BoxProps{ID: "op-label", Style: style.S()}, kitex.Text(opacityLabel(opacity))),
 		)
 	})
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
-	gfxtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 1")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 1")
 	if got := env.Opacity(); got != 1 {
 		t.Fatalf("initial Opacity = %v, want 1", got)
 	}
 
 	env.SetOpacity(0.5)
-	gfxtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0.5")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0.5")
 	if got := env.Opacity(); got != 0.5 {
 		t.Fatalf("Opacity after SetOpacity(0.5) = %v, want 0.5", got)
 	}
@@ -215,23 +220,25 @@ func TestUseWindowOpacityInitialAndReactiveUpdates(t *testing.T) {
 	if got := env.Opacity(); got != 0 {
 		t.Fatalf("Opacity after SetOpacity(-1) = %v, want 0 (clamped, fully transparent)", got)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
 
 	env.SetOpacity(0)
 	if got := env.Opacity(); got != 0 {
 		t.Fatalf("Opacity after SetOpacity(0) = %v, want 0", got)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
 
 	env.SetOpacity(2)
 	if got := env.Opacity(); got != 1 {
 		t.Fatalf("Opacity after SetOpacity(2) = %v, want 1", got)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 1")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 1")
 }
 
 func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 
 	// Native path: simulated OS accepts opacity, so no client-side fallback.
 	env.SetNativeOpacitySupported(true)
@@ -257,7 +264,7 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 				Background(style.RGB(255, 0, 0))}),
 		)
 	})
-	env.Render(App())
+	mounted := uitest.Mount(t, env, App())
 
 	scene := env.LastScene()
 	if len(scene.Commands) == 0 {
@@ -290,7 +297,7 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 	if env.ClientOpacityActive() {
 		t.Fatal("expected client-side opacity disabled at full opacity")
 	}
-	env.Render(App())
+	mounted.Rerender(App())
 	scene = env.LastScene()
 	if scene.HasLayerEffect() {
 		t.Fatalf("layers at full opacity: %+v", scene.Layers)
@@ -301,7 +308,9 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 // fixes: runtime SetOpacity(0) must stay fully transparent end to end, and
 // repeated SetOpacity calls must not compound the clear-color alpha.
 func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 	env.SetNativeOpacitySupported(false)
 
 	App := kitex.FC("ZeroOpacityApp", func(kitex.NoProps) kitex.Node {
@@ -315,14 +324,14 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 				Background(style.RGB(255, 0, 0))}),
 		)
 	})
-	env.Render(App())
+	mounted := uitest.Mount(t, env, App())
 
 	for _, v := range []float32{0, -0.5} {
 		env.SetOpacity(v)
 		if got := env.Opacity(); got != 0 {
 			t.Fatalf("Opacity after SetOpacity(%v) = %v, want 0", v, got)
 		}
-		gfxtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
+		domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
 		if !env.ClientOpacityActive() {
 			t.Fatalf("expected client-side opacity fallback after SetOpacity(%v)", v)
 		}
@@ -339,16 +348,18 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 	if env.ClientOpacityActive() {
 		t.Fatal("expected client-side opacity disabled at full opacity")
 	}
-	env.Render(App())
+	mounted.Rerender(App())
 	if scene := env.LastScene(); scene.HasLayerEffect() {
 		t.Fatalf("layers at full opacity: %+v", scene.Layers)
 	}
 }
 
 func TestWindowOpacityFadesCanvasThroughTheRootLayer(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 	app := kitex.FC("noop", func(kitex.NoProps) kitex.Node { return ui.Box(ui.BoxProps{}) })
-	env.Render(app())
+	mounted := uitest.Mount(t, env, app())
 	want := env.LastScene().CanvasColor()
 	if want.A != 1 {
 		t.Fatalf("theme canvas of an opaque window = %+v, want opaque", want)
@@ -368,7 +379,7 @@ func TestWindowOpacityFadesCanvasThroughTheRootLayer(t *testing.T) {
 	}
 
 	env.SetOpacity(1)
-	env.Render(app())
+	mounted.Rerender(app())
 	scene = env.LastScene()
 	if got := scene.CanvasColor(); got != want {
 		t.Fatalf("canvas after restoring opacity = %+v, want %+v", got, want)
@@ -379,7 +390,9 @@ func TestWindowOpacityFadesCanvasThroughTheRootLayer(t *testing.T) {
 }
 
 func TestReducedTransparencyLiveStyleSwitching(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 
 	App := kitex.FC("TransparencyApp", func(kitex.NoProps) kitex.Node {
 		return ui.Box(ui.BoxProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
@@ -389,7 +402,7 @@ func TestReducedTransparencyLiveStyleSwitching(t *testing.T) {
 				Media(style.Q().ReducedTransparency(), style.S().Background(style.RGB(255, 0, 0)))}),
 		)
 	})
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
 	paneAlpha := func() float32 {
 		t.Helper()

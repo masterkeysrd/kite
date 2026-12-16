@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -32,7 +33,9 @@ func TestFocusVisibleStyleAppliesToKeyboardFocusOnly(t *testing.T) {
 	build := func(s style.Style) (*gfxtest.Environment, element.Element, element.Element) {
 		first := element.Button("First").Style(s)
 		second := element.Button("Second").Style(s)
-		env := gfxtest.New(t, 400, 200)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 400, Height: 200},
+		})
 		env.Window.Body().AppendChild(element.Box(first, second))
 		env.Flush()
 		return env, first, second
@@ -85,7 +88,9 @@ func TestFocusVisibleStyleAppliesToKeyboardFocusOnly(t *testing.T) {
 // The built-in checkbox and radio rings are keyboard-only.
 func TestCheckboxRingIsKeyboardOnly(t *testing.T) {
 	box := element.Checkbox(false)
-	env := gfxtest.New(t, 300, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 100},
+	})
 	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
 

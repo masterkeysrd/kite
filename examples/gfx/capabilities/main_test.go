@@ -6,11 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func click(t *testing.T, env *gfxtest.Environment, id string) {
@@ -80,9 +83,15 @@ func pageBrightness(env *gfxtest.Environment) float32 {
 
 func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	store := newCapabilitiesStore()
-	light := gfxtest.WithColorScheme(gfx.ColorSchemeLight)
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, light)
-	env.Render(App.Props(AppProps{Store: store}))
+
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:       mainWindowWidth,
+			Height:      mainWindowHeight,
+			ColorScheme: gfx.ColorSchemeLight,
+		},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	overview := []string{
 		"overview-window", "overview-menus", "overview-tray",
@@ -143,8 +152,10 @@ func TestOverviewDetailsButtonsSelectTheirTab(t *testing.T) {
 		{"details-open", "card-open"},
 	} {
 		t.Run(tc.details, func(t *testing.T) {
-			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-			env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+			})
+			uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
 
 			click(t, env, tc.details)
 			if env.GetNodeByID(tc.card) == nil {
@@ -160,8 +171,10 @@ func TestOverviewDetailsButtonsSelectTheirTab(t *testing.T) {
 func TestOverviewQuickActions(t *testing.T) {
 	store := newCapabilitiesStore()
 	shown := false
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
 		Actions: hostActions{
 			ShowCustomTitleBarWindow: func() { shown = true },
@@ -189,8 +202,10 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	store := newCapabilitiesStore()
 	var quitCalls, hideCalls int
 	var ctxPrefChanges []gfx.Presentation
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
 		Actions: hostActions{
 			Quit:           func() { quitCalls++ },
@@ -257,7 +272,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	// Simulate OS Global AppMenu hosting -> hides in-window MenuBar, updates
 	// the status pill, and keeps compiled shortcuts active.
 	env.SetAppMenuHosted(true)
-	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
 	if env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected the AppMenu slot to render nothing when the OS hosts the menu")
 	}
@@ -267,12 +282,12 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	// Toggling the context menu presentation (Auto | Native | Managed) must NOT
 	// alter AppMenu hosting.
 	click(t, env, "btn-ctxmenu-managed")
-	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Managed / Popup")
-	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
+	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Managed / Popup")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
 	click(t, env, "btn-ctxmenu-native")
-	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Native / Popup")
+	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Native / Popup")
 	click(t, env, "btn-ctxmenu-auto")
-	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Auto / Popup")
+	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Auto / Popup")
 	if len(ctxPrefChanges) != 3 ||
 		ctxPrefChanges[0] != gfx.PresentManaged ||
 		ctxPrefChanges[1] != gfx.PresentNative ||
@@ -310,7 +325,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 
 	// Without OS hosting the slot shows the bar again.
 	env.SetAppMenuHosted(false)
-	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).
 		ToHaveTextContent("Host: In-Window MenuBar")
 	if env.GetNodeByID("kite-menubar") == nil {
 		t.Fatal("expected the in-window bar visible when the OS does not host the menu")
@@ -319,8 +334,10 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 
 func TestContextMenuButtonAndRightClick(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	click(t, env, "nav-menus")
 
 	// Open via button click.
@@ -360,7 +377,7 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 	}
 	expectContains(t, env, "event-log", "ContextMenu: tray badge -> Active")
 	click(t, env, "nav-tray")
-	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
 	if env.Tray().Icon().Template {
 		t.Fatal("expected active tray badge icon to have Template=false")
 	}
@@ -368,8 +385,10 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 
 func TestDynamicTrayUpdates(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	click(t, env, "nav-tray")
 
 	mt := env.Tray()
@@ -385,19 +404,19 @@ func TestDynamicTrayUpdates(t *testing.T) {
 
 	// Cycle badge states: Idle -> Active -> Alert -> Idle.
 	click(t, env, "btn-cycle-icon")
-	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
 	if mt.Icon().Template {
 		t.Fatal("expected Active tray icon to use Template=false")
 	}
 
 	click(t, env, "btn-cycle-icon")
-	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Alert")
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Alert")
 	if mt.Icon().Template {
 		t.Fatal("expected Alert tray icon to use Template=false")
 	}
 
 	click(t, env, "btn-cycle-icon")
-	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Idle")
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Idle")
 	if !mt.Icon().Template {
 		t.Fatal("expected Idle tray icon to return to Template=true")
 	}
@@ -407,7 +426,7 @@ func TestDynamicTrayUpdates(t *testing.T) {
 	if got := mt.Title(); got != "Kite: Ready" {
 		t.Fatalf("updated tray title = %q, want %q", got, "Kite: Ready")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("tray-title-readout")).
+	domtest.Expect(t, env.GetNodeByID("tray-title-readout")).
 		ToHaveTextContent("Title: Kite: Ready (Template: true)")
 
 	prevTip := mt.Tooltip()
@@ -419,14 +438,16 @@ func TestDynamicTrayUpdates(t *testing.T) {
 
 func TestTrayBadgeIsSharedAcrossSurfaces(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	click(t, env, "nav-tray")
 
 	expectContains(t, env, "tray-badge-also-in", "Also in:")
 
 	click(t, env, "btn-tray-badge-alert")
-	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Alert")
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Alert")
 	if got := store.snapshot().Badge; got != badgeAlert {
 		t.Fatalf("store badge = %v, want alert", got)
 	}
@@ -442,7 +463,7 @@ func TestTrayBadgeIsSharedAcrossSurfaces(t *testing.T) {
 	if !env.TriggerMenu("menu-badge-active") {
 		t.Fatal("expected menu-badge-active to trigger")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
 	expectContains(t, env, "event-log", "MenuBar: tray badge -> Active")
 }
 
@@ -466,8 +487,10 @@ func TestEventLogTagsEntriesBySource(t *testing.T) {
 	}
 
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	store.log("Clipboard: copied text (3 runes)")
 	store.log("TrayPanel: Close")
@@ -485,9 +508,11 @@ func TestEventLogTagsEntriesBySource(t *testing.T) {
 func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	store := newCapabilitiesStore()
 	var showMainCalls, quitCalls int
-	env := gfxtest.NewTrayPanel(t, trayPanelWidth, trayPanelHeight)
+	env := gfxtest.NewTrayPanel(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: trayPanelWidth, Height: trayPanelHeight},
+	})
 	env.SetAutoHeight(true)
-	env.Render(TrayPanelView.Props(TrayPanelProps{
+	uitest.Mount(t, env, TrayPanelView.Props(TrayPanelProps{
 		Store: store,
 		Actions: hostActions{
 			ShowMainWindow: func() { showMainCalls++ },
@@ -499,16 +524,16 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	if env.Visible() {
 		t.Fatal("expected tray panel to start hidden")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("panel-vis-state")).ToHaveTextContent("Paused while hidden")
-	gfxtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 0")
+	domtest.Expect(t, env.GetNodeByID("panel-vis-state")).ToHaveTextContent("Paused while hidden")
+	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 0")
 
 	// Left-click tray opens panel and increments the panel open counter.
 	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
 	if !env.Visible() {
 		t.Fatal("expected panel visible after left-click on tray")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("panel-vis-state")).ToHaveTextContent("Active (visible)")
-	gfxtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 1")
+	domtest.Expect(t, env.GetNodeByID("panel-vis-state")).ToHaveTextContent("Active (visible)")
+	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 1")
 
 	// Second left-click hides panel; third re-opens and increments count.
 	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
@@ -516,7 +541,7 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 		t.Fatal("expected panel hidden after second left-click")
 	}
 	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
-	gfxtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 2")
+	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 2")
 
 	// Adding and removing rows changes measured height for auto-height panels.
 	hBase := env.MeasureContentHeight(trayPanelWidth)
@@ -574,8 +599,10 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 
 func TestTrayOnlyOmitsShowMainWindow(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.NewTrayPanel(t, trayPanelWidth, trayPanelHeight)
-	env.Render(TrayPanelView.Props(TrayPanelProps{
+	env := gfxtest.NewTrayPanel(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: trayPanelWidth, Height: trayPanelHeight},
+	})
+	uitest.Mount(t, env, TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
 		TrayOnly: true,
 	}))
@@ -640,21 +667,26 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 	store := newCapabilitiesStore()
 	// Start with pre-window defaults (Light, backdrop inactive) just like main()
 	// before app.Run() opens the native window, then activate native backdrop.
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
-		gfxtest.WithColorScheme(gfx.ColorSchemeLight),
-		gfxtest.WithBackdrop(gfx.BackdropWindow, false),
-	)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:          mainWindowWidth,
+			Height:         mainWindowHeight,
+			ColorScheme:    gfx.ColorSchemeLight,
+			Backdrop:       gfx.BackdropWindow,
+			BackdropActive: false,
+		},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	click(t, env, "nav-window")
 
-	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
+	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
 	if got := env.LastScene().CanvasColor(); got.A != 1 {
 		t.Fatalf("inactive backdrop canvas alpha = %v, want 1", got.A)
 	}
 
 	// Activating native backdrop after initial mount must paint no canvas.
 	env.SetBackdropActive(true)
-	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Window")
+	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Window")
 	if got := env.LastScene().CanvasColor(); got.A != 0 {
 		t.Fatalf("active backdrop canvas alpha = %v, want 0", got.A)
 	}
@@ -673,7 +705,7 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 	if got := env.EffectiveBackdrop(); got != gfx.BackdropSidebar {
 		t.Fatalf("after clicking Sidebar chip, EffectiveBackdrop = %v, want sidebar", got)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Sidebar")
+	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Sidebar")
 
 	// The glass card previews the CSS backdrop filter in a modal overlay.
 	click(t, env, "btn-css-blur-24")
@@ -687,7 +719,7 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 	}
 
 	click(t, env, "btn-win-backdrop-opaque")
-	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
+	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
 	if got := env.LastScene().CanvasColor(); got.A != 1 {
 		t.Fatalf("opaque backdrop canvas alpha = %v, want 1", got.A)
 	}
@@ -696,10 +728,15 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 func TestTrayPanelBackdropLivesInTrayTab(t *testing.T) {
 	store := newCapabilitiesStore()
 	var panelBackdrops []gfx.Backdrop
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
-		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
-	)
-	env.Render(App.Props(AppProps{
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:          mainWindowWidth,
+			Height:         mainWindowHeight,
+			Backdrop:       gfx.BackdropWindow,
+			BackdropActive: true,
+		},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
 		Actions: hostActions{
 			SetPanelBackdrop: func(b gfx.Backdrop) {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
@@ -106,20 +107,20 @@ func TestStylingDemosInteractions(t *testing.T) {
 		toggle := findButton(t, env, "Disable")
 
 		clickEl(t, env, save)
-		gfxtest.Expect(t, status).ToHaveTextContent("Saved 1 times")
+		domtest.Expect(t, status).ToHaveTextContent("Saved 1 times")
 
 		clickEl(t, env, toggle)
-		gfxtest.Expect(t, toggle).ToHaveTextContent("Enable")
+		domtest.Expect(t, toggle).ToHaveTextContent("Enable")
 		if got := computedStyleOf(t, save).Opacity; got != 0.45 {
 			t.Fatalf("disabled Save opacity = %v, want 0.45", got)
 		}
 		clickEl(t, env, save)
-		gfxtest.Expect(t, status).ToHaveTextContent("Saved 1 times")
+		domtest.Expect(t, status).ToHaveTextContent("Saved 1 times")
 
 		clickEl(t, env, toggle)
-		gfxtest.Expect(t, toggle).ToHaveTextContent("Disable")
+		domtest.Expect(t, toggle).ToHaveTextContent("Disable")
 		clickEl(t, env, save)
-		gfxtest.Expect(t, status).ToHaveTextContent("Saved 2 times")
+		domtest.Expect(t, status).ToHaveTextContent("Saved 2 times")
 	})
 
 	mountBoth(t, "conditional-merge", findStylingPair("doc-styling-when"), func(t *testing.T, env *gfxtest.Environment) {
@@ -132,7 +133,7 @@ func TestStylingDemosInteractions(t *testing.T) {
 		}
 
 		clickEl(t, env, toggle)
-		gfxtest.Expect(t, badge).ToHaveTextContent("Build failed")
+		domtest.Expect(t, badge).ToHaveTextContent("Build failed")
 		failedStyle := computedStyleOf(t, badge)
 		if failedStyle.Background != style.Hex("#fef3c7") {
 			t.Fatalf("failed badge background = %+v, want #fef3c7", failedStyle.Background)
@@ -142,7 +143,7 @@ func TestStylingDemosInteractions(t *testing.T) {
 		}
 
 		clickEl(t, env, toggle)
-		gfxtest.Expect(t, badge).ToHaveTextContent("Build passing")
+		domtest.Expect(t, badge).ToHaveTextContent("Build passing")
 		if got := computedStyleOf(t, badge).Background; got != passingBg {
 			t.Fatalf("restored badge background = %+v, want %+v", got, passingBg)
 		}
@@ -195,15 +196,15 @@ func TestStylingDemosInteractions(t *testing.T) {
 		}
 
 		clickEl(t, env, toggle)
-		gfxtest.Expect(t, toggle).ToHaveTextContent("Resume")
-		gfxtest.Expect(t, status).ToHaveTextContent("Paused")
+		domtest.Expect(t, toggle).ToHaveTextContent("Resume")
+		domtest.Expect(t, status).ToHaveTextContent("Paused")
 		if computedStyleOf(t, bar).Animation != nil {
 			t.Fatal("expected nil animation while paused")
 		}
 
 		clickEl(t, env, toggle)
-		gfxtest.Expect(t, toggle).ToHaveTextContent("Pause")
-		gfxtest.Expect(t, status).ToHaveTextContent("Running (paint-only)")
+		domtest.Expect(t, toggle).ToHaveTextContent("Pause")
+		domtest.Expect(t, status).ToHaveTextContent("Running (paint-only)")
 		if computedStyleOf(t, bar).Animation == nil {
 			t.Fatal("expected active declarative animation after resume")
 		}
@@ -223,13 +224,13 @@ func TestStylingDemosInteractions(t *testing.T) {
 		}
 
 		clickEl(t, env, darkBtn)
-		gfxtest.Expect(t, title).ToHaveTextContent("Dark surface")
+		domtest.Expect(t, title).ToHaveTextContent("Dark surface")
 		if got := computedStyleOf(t, card).Background; got != style.Hex("#16262d") {
 			t.Fatalf("dark card background = %+v, want #16262d", got)
 		}
 
 		clickEl(t, env, lightBtn)
-		gfxtest.Expect(t, title).ToHaveTextContent("Light surface")
+		domtest.Expect(t, title).ToHaveTextContent("Light surface")
 		if got := computedStyleOf(t, card).Background; got != style.White {
 			t.Fatalf("light card background = %+v, want white", got)
 		}

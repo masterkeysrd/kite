@@ -15,7 +15,7 @@ func mountTrailDemo(t *testing.T) *termtest.Environment {
 	if !ok {
 		t.Fatal(`demo "doc-trail" not registered`)
 	}
-	env := termtest.New(t, spec.Cols, spec.Rows)
+	env := termtest.New(t, termtest.Config{Width: spec.Cols, Height: spec.Rows})
 	demo.Mount(spec, env.Engine)
 	env.Flush()
 	return env

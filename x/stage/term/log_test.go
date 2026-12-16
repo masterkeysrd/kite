@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 	"github.com/masterkeysrd/kite/x/stage"
 )
 
@@ -18,7 +19,7 @@ func TestLongLog(t *testing.T) {
 			}
 			log := actionLog.Props(logProps{Entries: entries})
 			root := workbench.Provider(viewState{colors: c}, log)
-			h := termtest.Render(t, root, termtest.WithSize(100, 16))
+			h := uitest.Render(t, root, termtest.Config{Width: 100, Height: 16})
 			checkInk(t, h, "01:02:03", c.muted)
 			checkInk(t, h, "tail", c.green)
 			checkInk(t, h, "false", c.accent)

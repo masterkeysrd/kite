@@ -25,7 +25,7 @@ func TestTermScrollbarRange(t *testing.T) {
 		{"mixed", style.OverflowScroll, 20, 1, "━"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 20, 10)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 			defer env.Close()
 			child := element.Box().Style(style.S().
 				Width(style.Cells(tc.width)).Height(style.Cells(4)))
@@ -70,7 +70,7 @@ func TestTermScrollbarRange(t *testing.T) {
 }
 
 func TestPaint_ScrollbarRendering(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	// Create a scrollable box with a scrollbar.
@@ -105,7 +105,7 @@ func TestPaint_ScrollbarRendering(t *testing.T) {
 }
 
 func TestPaint_HorizontalScrollbarRendering(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	// Create a horizontally scrollable box.
@@ -142,7 +142,7 @@ func TestPaint_HorizontalScrollbarRendering(t *testing.T) {
 }
 
 func TestPaint_ScrollbarAutoHidden(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	// Create a box with OverflowAuto and ScrollbarY=true, but NO overflow.
@@ -160,7 +160,7 @@ func TestPaint_ScrollbarAutoHidden(t *testing.T) {
 }
 
 func TestPaint_ScrollbarAutoShown(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	// Create a box with OverflowAuto and ScrollbarY=true, WITH overflow.
@@ -177,7 +177,7 @@ func TestPaint_ScrollbarAutoShown(t *testing.T) {
 }
 
 func TestPaint_ScrollbarWithBorderPadding(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	// Create a box with border, padding and overflow.
@@ -197,7 +197,7 @@ func TestPaint_ScrollbarWithBorderPadding(t *testing.T) {
 }
 
 func TestTerm_ScrollbarThumbDragAndPointerCapture(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	clicks := 0
@@ -235,7 +235,7 @@ func TestTerm_ScrollbarThumbDragAndPointerCapture(t *testing.T) {
 }
 
 func TestTerm_ScrollbarTrackClickToPage(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	clicks := 0
@@ -273,7 +273,7 @@ func TestTerm_ScrollbarTrackClickToPage(t *testing.T) {
 }
 
 func TestTerm_ScrollbarHorizontalDragAndPage(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	box := element.Box(
@@ -302,7 +302,7 @@ func TestTerm_ScrollbarHorizontalDragAndPage(t *testing.T) {
 }
 
 func TestTerm_ScrollbarHoverActiveColorsAndInheritance(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	baseThumb := color.RGBA{R: 100, G: 100, B: 100, A: 255}
@@ -366,7 +366,7 @@ func TestTerm_ScrollbarHoverActiveColorsAndInheritance(t *testing.T) {
 }
 
 func TestTerm_ScrollbarDefaultBoldHoverFallback(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	box := element.Box(
@@ -383,7 +383,7 @@ func TestTerm_ScrollbarDefaultBoldHoverFallback(t *testing.T) {
 }
 
 func TestTerm_ScrollbarOverlayBlocksUnderlyingHit(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	box := element.Box(
@@ -405,7 +405,7 @@ func TestTerm_ScrollbarOverlayBlocksUnderlyingHit(t *testing.T) {
 }
 
 func TestTerm_ScrollbarDualAxisDefaultGlyphs(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	box := element.Box(

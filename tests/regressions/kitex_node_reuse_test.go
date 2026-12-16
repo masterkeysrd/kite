@@ -4,6 +4,7 @@ package regressions
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -19,20 +20,20 @@ func TestKitexNodeReuseTerm(t *testing.T) {
 		{"element", ui.Span(ui.SpanProps{}, kitex.Text("x"))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 20, 4)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 4})
 			defer env.Close()
 			container := element.Box()
 			env.Mount(container)
 			root := ui.CreateRoot(container)
 			root.Render(ui.Box(ui.BoxProps{}, tc.node, tc.node))
 			env.Flush()
-			termtest.Expect(t, container).ToHaveTextContent("xx")
+			domtest.Expect(t, container).ToHaveTextContent("xx")
 			root.Render(ui.Box(ui.BoxProps{}))
 			env.Flush()
-			termtest.Expect(t, container).ToHaveTextContent("")
+			domtest.Expect(t, container).ToHaveTextContent("")
 			root.Unmount()
 			env.Flush()
-			termtest.Expect(t, container).ToHaveTextContent("")
+			domtest.Expect(t, container).ToHaveTextContent("")
 		})
 	}
 }

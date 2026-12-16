@@ -12,7 +12,7 @@ import (
 // TestDialogInteraction ensures that the dialog correctly handles focus and
 // closing events (Enter/Esc).
 func TestDialogInteraction(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	var activeDialog *element.DialogElement
 

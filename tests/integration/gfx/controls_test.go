@@ -3,7 +3,9 @@ package gfx_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -41,7 +43,9 @@ func marks(env *gfxtest.Environment) int {
 
 func TestSpanFlowsInline(t *testing.T) {
 	height := func(children ...any) float32 {
-		env := gfxtest.New(t, 300, 200)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 300, Height: 200},
+		})
 		box := element.Box(children...)
 		env.Window.Body().AppendChild(box)
 		env.Flush()
@@ -58,7 +62,9 @@ func TestSpanFlowsInline(t *testing.T) {
 
 func TestBrEndsTheLine(t *testing.T) {
 	height := func(children ...any) float32 {
-		env := gfxtest.New(t, 300, 200)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 300, Height: 200},
+		})
 		box := element.Box(children...)
 		env.Window.Body().AppendChild(box)
 		env.Flush()
@@ -76,7 +82,9 @@ func TestBrEndsTheLine(t *testing.T) {
 	if br.IsFocusable() || !br.IsBr() || br.IsPlaceholderBr() {
 		t.Error("a content <br> is a non-focusable newline")
 	}
-	placeholder := element.NewPlaceholderBr(gfxtest.New(t, 10, 10).Window.Document())
+	placeholder := element.NewPlaceholderBr(gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 10, Height: 10},
+	}).Window.Document())
 	if placeholder.IsBr() || !placeholder.IsPlaceholderBr() {
 		t.Error("a placeholder <br> only reserves an empty line and stands for no text")
 	}
@@ -92,7 +100,9 @@ func TestListsDrawMarkersAndStack(t *testing.T) {
 		return items{make(a, b), a, b}
 	}
 	mount := func(it items) *gfxtest.Environment {
-		env := gfxtest.New(t, 300, 200)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 300, Height: 200},
+		})
 		env.Window.Body().AppendChild(it.list)
 		env.Flush()
 		return env
@@ -135,7 +145,9 @@ func TestTableAlignsColumnsAndSpans(t *testing.T) {
 			element.TR(span),
 		),
 	)
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 	env.Window.Body().AppendChild(table)
 	env.Flush()
 
@@ -157,7 +169,9 @@ func TestTableAlignsColumnsAndSpans(t *testing.T) {
 func TestTableRowSpanReservesTheCell(t *testing.T) {
 	tall := element.TD("tall").SetRowSpan(2)
 	right := []*element.TableCellElement{element.TD("a"), element.TD("b")}
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 	env.Window.Body().AppendChild(element.Table(element.TBody(
 		element.TR(tall, right[0]),
 		element.TR(right[1]),
@@ -173,7 +187,9 @@ func TestTableRowSpanReservesTheCell(t *testing.T) {
 }
 
 func TestCheckboxTogglesByClickAndSpace(t *testing.T) {
-	env := gfxtest.New(t, 200, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
 	var changes []bool
 	box := element.Checkbox(false).OnChange(func(v bool) { changes = append(changes, v) })
 	env.Window.Body().AppendChild(element.Box(box))
@@ -186,7 +202,7 @@ func TestCheckboxTogglesByClickAndSpace(t *testing.T) {
 	if !box.Checked() || box.Value() != true || len(changes) != 1 || !changes[0] {
 		t.Fatalf("click: checked=%v changes=%v", box.Checked(), changes)
 	}
-	gfxtest.Expect(t, box).ToBeFocused()
+	domtest.Expect(t, box).ToBeFocused()
 	if marks(env) != 1 {
 		t.Errorf("a checked box draws one mark, got %d", marks(env))
 	}
@@ -201,7 +217,9 @@ func TestCheckboxTogglesByClickAndSpace(t *testing.T) {
 }
 
 func TestCheckboxProgrammaticChangeDoesNotCallOnChange(t *testing.T) {
-	env := gfxtest.New(t, 200, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
 	calls, events := 0, 0
 	box := element.Checkbox(false).OnChange(func(bool) { calls++ })
 	box.OnEvent(event.EventChange, func(event.Event) { events++ })
@@ -215,7 +233,9 @@ func TestCheckboxProgrammaticChangeDoesNotCallOnChange(t *testing.T) {
 }
 
 func TestDisabledCheckboxIgnoresInput(t *testing.T) {
-	env := gfxtest.New(t, 200, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
 	box := element.Checkbox(false).Disabled(true)
 	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
@@ -227,7 +247,9 @@ func TestDisabledCheckboxIgnoresInput(t *testing.T) {
 }
 
 func TestLabelActivatesItsControl(t *testing.T) {
-	env := gfxtest.New(t, 400, 200)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 200},
+	})
 	// Inline elements have no box to click, so the test gives the labels one.
 	block := style.S().Display(style.DisplayInlineBlock)
 	byID := element.Checkbox(false).WithID("agree")
@@ -253,7 +275,7 @@ func TestLabelActivatesItsControl(t *testing.T) {
 	if !byID.Checked() {
 		t.Error("clicking <label for> should toggle the checkbox it names")
 	}
-	gfxtest.Expect(t, byID).ToBeFocused()
+	domtest.Expect(t, byID).ToBeFocused()
 
 	clickEl(t, env, caption)
 	if !wrapped.Checked() {
@@ -265,7 +287,7 @@ func TestLabelActivatesItsControl(t *testing.T) {
 	}
 
 	clickEl(t, env, fieldLabel)
-	gfxtest.Expect(t, field).ToBeFocused()
+	domtest.Expect(t, field).ToBeFocused()
 
 	clickEl(t, env, offLabel)
 	if off.Checked() {
@@ -277,7 +299,9 @@ func TestLabelActivatesItsControl(t *testing.T) {
 }
 
 func TestRadioGroupSelectsOneAndNavigatesWithArrows(t *testing.T) {
-	env := gfxtest.New(t, 300, 200)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 200},
+	})
 	a, b, c := element.Radio("a"), element.Radio("b"), element.Radio("c")
 	var picked []string
 	group := element.RadioGroup(element.Box(a, b, c)).OnChange(func(v string) { picked = append(picked, v) })
@@ -299,7 +323,7 @@ func TestRadioGroupSelectsOneAndNavigatesWithArrows(t *testing.T) {
 	}
 
 	env.Play("<Down>")
-	gfxtest.Expect(t, c).ToBeFocused()
+	domtest.Expect(t, c).ToBeFocused()
 	if group.Value() != "c" {
 		t.Errorf("Down should select the next radio, value=%q", group.Value())
 	}
@@ -322,7 +346,9 @@ func TestRadioGroupSelectsOneAndNavigatesWithArrows(t *testing.T) {
 }
 
 func TestDisabledRadioGroupIgnoresInput(t *testing.T) {
-	env := gfxtest.New(t, 300, 200)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 200},
+	})
 	a, b := element.Radio("a"), element.Radio("b")
 	group := element.RadioGroup(a, b).Disabled(true)
 	env.Window.Body().AppendChild(group)

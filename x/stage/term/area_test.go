@@ -15,10 +15,11 @@ import (
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 	"github.com/masterkeysrd/kite/x/stage"
 )
 
-func colorWorkbench(t *testing.T, theme string) *termtest.Harness {
+func colorWorkbench(t *testing.T, theme string) *uitest.Harness {
 	t.Helper()
 	stg := stage.New().GlobalSelect("Theme", []string{"Dark", "Light"}, theme)
 	count := 0
@@ -39,10 +40,10 @@ func colorWorkbench(t *testing.T, theme string) *termtest.Harness {
 		{Name: "First", Render: scene}, {Name: "Next", Render: scene},
 	})
 	stg.Register("Other", []stage.Scene{{Name: "Third", Render: scene}})
-	return termtest.Render(t, Root(stg), termtest.WithSize(140, 45))
+	return uitest.Render(t, Root(stg), termtest.Config{Width: 140, Height: 45})
 }
 
-func checkInk(t *testing.T, h *termtest.Harness, text string, want color.Color) {
+func checkInk(t *testing.T, h *uitest.Harness, text string, want color.Color) {
 	t.Helper()
 	frame := h.Env.Backend.LastFrame()
 	if frame.Surface == nil {
@@ -134,7 +135,7 @@ func TestControlColumns(t *testing.T) {
 					return kitex.Text("Example")
 				},
 			}})
-			h := termtest.Render(t, Root(stg), termtest.WithSize(width, 45))
+			h := uitest.Render(t, Root(stg), termtest.Config{Width: width, Height: 45})
 			left := width/4 + 2
 			value := left + 12
 			h.ExpectScreen().
@@ -254,7 +255,7 @@ func TestStageApp_ReconcilesKnobs(t *testing.T) {
 	}
 }
 
-func scrollWorkbench(t *testing.T, height int) *termtest.Harness {
+func scrollWorkbench(t *testing.T, height int) *uitest.Harness {
 	t.Helper()
 	stg := stage.New()
 	sequence := 0
@@ -277,7 +278,7 @@ func scrollWorkbench(t *testing.T, height int) *termtest.Harness {
 		}
 		stg.Register(tc.name, []stage.Scene{{Name: tc.name, Render: scene}})
 	}
-	return termtest.Render(t, Root(stg), termtest.WithSize(140, height))
+	return uitest.Render(t, Root(stg), termtest.Config{Width: 140, Height: height})
 }
 
 func TestPanelGeometry(t *testing.T) {

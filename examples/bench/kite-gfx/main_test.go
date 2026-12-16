@@ -8,6 +8,8 @@ import (
 	"github.com/masterkeysrd/kite/examples/bench/frames"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 // testSceneRows keeps the list scenes small: the tests check structure and
@@ -32,9 +34,11 @@ func TestBenchmarkSceneFrames(t *testing.T) {
 		{name: "manual scroll", opts: frames.Flags{Scenario: "scroll"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := gfxtest.New(t, 800, 700)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: 800, Height: 700},
+			})
 			callbacks := 0
-			env.Render(benchmarkScene(tc.opts, func(now time.Time) {
+			uitest.Mount(t, env, benchmarkScene(tc.opts, func(now time.Time) {
 				callbacks++
 				if got := env.FrameCount(); got != callbacks || now.IsZero() {
 					t.Errorf("callback %d at %v: recorder has %d submissions", callbacks, now, got)

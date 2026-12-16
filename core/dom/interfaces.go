@@ -246,9 +246,23 @@ type Lifecycle interface {
 	OnDisconnected()
 }
 
+// Checkable identifies a node with a checked state independent of its value.
+type Checkable interface {
+	Node
+	// Checked reports the current selection on the document loop.
+	Checked() bool
+}
+
+// DisabledState exposes the read-only state of a possibly disabled node.
+type DisabledState interface {
+	// IsDisabled reports the current disabled state on the document loop.
+	IsDisabled() bool
+}
+
 // Disableable indicates that an element can be semantically disabled.
 type Disableable interface {
-	IsDisabled() bool
+	DisabledState
+	// SetDisabled updates the disabled state on the document loop.
 	SetDisabled(bool)
 }
 

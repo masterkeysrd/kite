@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
@@ -65,7 +66,7 @@ func TestUseKeyLifecycle(t *testing.T) {
 
 func TestUseKeyFocusedInput(t *testing.T) {
 
-	env := termtest.New(t, 30, 5)
+	env := termtest.New(t, termtest.Config{Width: 30, Height: 5})
 	defer env.Close()
 	container := element.Box()
 	env.Mount(container)
@@ -83,10 +84,10 @@ func TestUseKeyFocusedInput(t *testing.T) {
 	env.Click(0, 0)
 	env.Flush()
 	input := env.GetNodeByID("editor")
-	termtest.Expect(t, input).ToHaveFocus(env)
+	domtest.Expect(t, input).ToBeFocused()
 	env.Play("q", "<ctrl+s>")
 	env.Flush()
-	termtest.Expect(t, input).ToHaveValue("q")
+	domtest.Expect(t, input).ToHaveValue("q")
 	if quit != 0 || save != 1 {
 		t.Fatalf("quit=%d, save=%d", quit, save)
 	}
@@ -215,7 +216,7 @@ func TestUseKeyboard(t *testing.T) {
 
 func TestUseColorScheme(t *testing.T) {
 
-	env := termtest.New(t, 20, 5)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 5})
 	defer env.Close()
 	container := element.Box()
 	env.Mount(container)
@@ -248,7 +249,7 @@ func TestUseColorScheme(t *testing.T) {
 
 func TestUseViewportSize_NilInitialRender(t *testing.T) {
 
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	container := element.NewBox(env.Document())
 	env.Mount(container)
 	root := ui.CreateRoot(container)
@@ -306,7 +307,7 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 
 func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	container := element.NewBox(env.Document())
 	env.Mount(container)
 	root := ui.CreateRoot(container)

@@ -22,7 +22,7 @@ func TestDevToolsXRayWithoutServer(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 40, 10)
+			env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 			defer env.Close()
 
 			box := element.Box()

@@ -9,7 +9,7 @@ import (
 )
 
 func BenchmarkCaretMovement(b *testing.B) {
-	env := termtest.New(b, 80, 25)
+	env := termtest.New(b, termtest.Config{Width: 80, Height: 25})
 
 	// Create a cursor-navigable button
 	btn := element.Button("  Hello World  ").WithID("btn").CursorNavigable(true)

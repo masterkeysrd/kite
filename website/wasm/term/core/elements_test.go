@@ -103,7 +103,7 @@ var elementDemoCases = []elementDemoCase{
 
 func mountVariant(t *testing.T, spec demo.Spec, reactive func() kitex.Node, imperative func() dom.Element) *termtest.Environment {
 	t.Helper()
-	env := termtest.New(t, spec.Cols, spec.Rows)
+	env := termtest.New(t, termtest.Config{Width: spec.Cols, Height: spec.Rows})
 	if reactive != nil {
 		root := ui.CreateRoot(env.Document().Body())
 		root.Render(reactive())

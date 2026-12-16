@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/element"
@@ -21,7 +22,7 @@ import (
 
 func TestEnvironment_Type(t *testing.T) {
 	// 1. Setup environment.
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	// 2. Mount an input field declaratively.
 	env.Mount(element.Input("").WithID("my-input"))
@@ -40,7 +41,7 @@ func TestEnvironment_Type(t *testing.T) {
 }
 
 func TestEnvironment_QuerySelector(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	env.Mount(element.Box().WithID("target").WithClass("my-class"))
 	env.Flush()
@@ -65,7 +66,7 @@ func TestEnvironment_QuerySelector(t *testing.T) {
 }
 
 func TestEnvironment_Wheel(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	box := element.Box().WithID("scroller")
 	// Make it scrollable by giving it fixed size and content that exceeds it
@@ -91,7 +92,7 @@ func TestEnvironment_Wheel(t *testing.T) {
 }
 
 func TestNewAssertions(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	box := element.Box().WithID("my-box").WithClass("active")
 	box.AddChild(element.Text("Hello World"))
@@ -103,19 +104,19 @@ func TestNewAssertions(t *testing.T) {
 	env.Flush()
 
 	// Use assertions
-	termtest.Expect(t, box).
+	domtest.Expect(t, box).
 		ToHaveID("my-box").
 		ToHaveClass("active").
 		ToHaveTextContent("Hello World")
 
-	termtest.Expect(t, checkbox).
+	domtest.Expect(t, checkbox).
 		ToBeChecked(true).
 		ToBeDisabled(true).
 		ToHaveValue(true)
 }
 
 func TestMoreNewFeatures(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	box := element.Box().WithID("my-box").Style(style.S().Width(style.Cells(5)).Height(style.Cells(5)))
 	input := element.Input("").WithID("input-field")
@@ -132,7 +133,7 @@ func TestMoreNewFeatures(t *testing.T) {
 	env.Play("hello", "<Tab>", "<Shift+Tab>", " world")
 	env.Flush()
 
-	termtest.Expect(t, input).ToHaveValue("hello world")
+	domtest.Expect(t, input).ToHaveValue("hello world")
 
 	// 2. Test Eventually
 	var counter atomic.Int64
@@ -143,18 +144,18 @@ func TestMoreNewFeatures(t *testing.T) {
 		}
 	}()
 
-	termtest.Eventually(t, func() bool {
+	domtest.Eventually(t, func() bool {
 		return counter.Load() == 3
 	}, 100*time.Millisecond)
 
 	// 3. Test EventSpy / SpyEvents
-	spy := termtest.SpyEvents(t, box, "click")
+	spy := domtest.SpyEvents(t, box, "click")
 	env.Click(0, 0)
 	spy.AssertFired()
 	spy.AssertFiredCount(1)
 
 	// 4. DoubleClick
-	spy2 := termtest.SpyEvents(t, box, "click")
+	spy2 := domtest.SpyEvents(t, box, "click")
 	env.DoubleClick(0, 0)
 	spy2.AssertFiredCount(2)
 }
@@ -164,7 +165,7 @@ func TestEnvironment_New_And_Options(t *testing.T) {
 
 	t.Run("subtest with New and options", func(subT *testing.T) {
 		caps := backend.Caps{TrueColor: true}
-		env := termtest.New(subT, 80, 24, termtest.WithCaps(caps))
+		env := termtest.New(subT, termtest.Config{Width: 80, Height: 24, Caps: caps})
 		env.Cleanup(func() {
 			cleanupCalled = true
 		})
@@ -200,11 +201,11 @@ func (s *spyTB) Fatalf(format string, args ...any) {
 
 func TestByID(t *testing.T) {
 	t.Run("returns typed element when found", func(t *testing.T) {
-		env := termtest.New(t, 80, 24)
+		env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 		env.Mount(element.Input("initial").WithID("my-input"))
 		env.Flush()
 
-		inp := termtest.ByID[*element.InputElement](t, env, "my-input")
+		inp := domtest.ByID[*element.InputElement](t, env, "my-input")
 		if inp.Value() != "initial" {
 			t.Errorf("expected value 'initial', got %q", inp.Value())
 		}
@@ -212,31 +213,31 @@ func TestByID(t *testing.T) {
 
 	t.Run("fails when env is nil", func(t *testing.T) {
 		spy := &spyTB{TB: t}
-		_ = termtest.ByID[*element.InputElement](spy, nil, "my-input")
+		_ = domtest.ByID[*element.InputElement](spy, nil, "my-input")
 		if !spy.failed || !strings.Contains(spy.message, "env is nil") {
 			t.Errorf("expected failure mentioning env is nil, got failed=%v msg=%q", spy.failed, spy.message)
 		}
 	})
 
 	t.Run("fails when id is missing", func(t *testing.T) {
-		env := termtest.New(t, 80, 24)
+		env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 		env.Mount(element.Box().WithID("other"))
 		env.Flush()
 
 		spy := &spyTB{TB: t}
-		_ = termtest.ByID[*element.InputElement](spy, env, "missing")
+		_ = domtest.ByID[*element.InputElement](spy, env, "missing")
 		if !spy.failed || !strings.Contains(spy.message, "missing") {
 			t.Errorf("expected failure mentioning missing id, got failed=%v msg=%q", spy.failed, spy.message)
 		}
 	})
 
 	t.Run("fails when element has wrong type", func(t *testing.T) {
-		env := termtest.New(t, 80, 24)
+		env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 		env.Mount(element.Box().WithID("my-box"))
 		env.Flush()
 
 		spy := &spyTB{TB: t}
-		_ = termtest.ByID[*element.InputElement](spy, env, "my-box")
+		_ = domtest.ByID[*element.InputElement](spy, env, "my-box")
 		if !spy.failed || !strings.Contains(spy.message, "BoxElement") {
 			t.Errorf("expected failure mentioning actual type, got failed=%v msg=%q", spy.failed, spy.message)
 		}
@@ -244,7 +245,7 @@ func TestByID(t *testing.T) {
 }
 
 func TestTextQueriesAndOverlays(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	root := element.Box().WithID("root")
 	header := element.Box().WithID("header").AddChild(
@@ -332,7 +333,7 @@ func TestTextQueriesAndOverlays(t *testing.T) {
 
 func TestFindByText(t *testing.T) {
 	t.Run("resolves async update", func(t *testing.T) {
-		env := termtest.New(t, 80, 24)
+		env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 		root := element.Box().WithID("root").AddChild(element.Span("Loading..."))
 		env.Mount(root)
 		env.Flush()
@@ -357,7 +358,7 @@ func TestFindByText(t *testing.T) {
 	})
 
 	t.Run("returns error on context timeout", func(t *testing.T) {
-		env := termtest.New(t, 80, 24)
+		env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 		env.Mount(element.Box().AddChild(element.Span("Still here")))
 		env.Flush()
 
@@ -372,7 +373,7 @@ func TestFindByText(t *testing.T) {
 }
 
 func TestElementClicks(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	var clicks atomic.Int32
 	btn := element.Button("Press Me").WithID("press-btn")
@@ -411,7 +412,7 @@ func TestElementClicks(t *testing.T) {
 }
 
 func TestScreenTextAssertions(t *testing.T) {
-	env := termtest.New(t, 20, 4)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 4})
 
 	root := element.Box().Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn))
 	root.AddChild(element.Span("Line Zero"))
@@ -440,7 +441,7 @@ func TestScreenTextAssertions(t *testing.T) {
 func TestMatchGolden_NormalizesCRLF(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	env := termtest.New(t, 12, 2)
+	env := termtest.New(t, termtest.Config{Width: 12, Height: 2})
 	env.Mount(element.Box("Hello"))
 	env.Flush()
 

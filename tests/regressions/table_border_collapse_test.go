@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	gfxel "github.com/masterkeysrd/kite/gfx/element"
@@ -29,7 +30,7 @@ func TestTerminalDividerJunctions(t *testing.T) {
 		{"divider only", style.S(), collapse, "│───│"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 5, 5)
+			env := termtest.New(t, termtest.Config{Width: 5, Height: 5})
 			defer env.Close()
 
 			frame := tc.frame.Border(style.SingleBorder()).Height(style.Cells(5))
@@ -79,7 +80,9 @@ func countQuadsCoveringPoint(quads []backend.Rect, px, py float32) (bgHits, bord
 func TestTable_BorderSeparateVsCollapse_BothPorts(t *testing.T) {
 	t.Run("GFX", func(t *testing.T) {
 		build := func(tableStyle gfxstyle.Style) (*gfxtest.Environment, *gfxel.TableCellElement, *gfxel.TableCellElement, *gfxel.TableCellElement) {
-			env := gfxtest.New(t, 300, 200)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: 300, Height: 200},
+			})
 			cs := gfxstyle.S().
 				Width(gfxstyle.Px(60)).
 				Height(gfxstyle.Px(30)).
@@ -135,7 +138,7 @@ func TestTable_BorderSeparateVsCollapse_BothPorts(t *testing.T) {
 
 	t.Run("Term", func(t *testing.T) {
 		build := func(tableStyle style.Style) []string {
-			env := termtest.New(t, 20, 10)
+			env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 			defer env.Close()
 			cs := style.S().Border(style.SingleBorder())
 			tbl := element.Table(
@@ -181,7 +184,9 @@ func TestTable_BorderSeparateVsCollapse_BothPorts(t *testing.T) {
 
 func TestTable_BorderCollapse_Inheritance(t *testing.T) {
 	t.Run("GFX", func(t *testing.T) {
-		env := gfxtest.New(t, 200, 120)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 200, Height: 120},
+		})
 		cs := gfxstyle.S().Width(gfxstyle.Px(40)).Height(gfxstyle.Px(20)).Border(gfxstyle.BorderAll(1, gfxstyle.Black))
 		c0 := gfxel.TD(cs, "A")
 		c1 := gfxel.TD(cs, "B")
@@ -199,7 +204,7 @@ func TestTable_BorderCollapse_Inheritance(t *testing.T) {
 	})
 
 	t.Run("Term", func(t *testing.T) {
-		env := termtest.New(t, 20, 6)
+		env := termtest.New(t, termtest.Config{Width: 20, Height: 6})
 		defer env.Close()
 		cs := style.S().Border(style.SingleBorder())
 		tbl := element.Table(element.TR(element.TD("A").Style(cs), element.TD("B").Style(cs)))
@@ -212,7 +217,9 @@ func TestTable_BorderCollapse_Inheritance(t *testing.T) {
 
 func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 	t.Run("TranslucentRGBA_SinglePaint", func(t *testing.T) {
-		env := gfxtest.New(t, 240, 140)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 240, Height: 140},
+		})
 		translucent := gfxstyle.RGBA(0, 0, 0, 128)
 		cs := gfxstyle.S().
 			Width(gfxstyle.Px(50)).
@@ -250,7 +257,9 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 	})
 
 	t.Run("MixedWidth_2pxHeaderVs1pxBody_And_ColorTieBreak", func(t *testing.T) {
-		env := gfxtest.New(t, 240, 160)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 240, Height: 160},
+		})
 		headerColor := gfxstyle.RGB(200, 30, 30)
 		bodyColor := gfxstyle.RGB(100, 110, 120)
 
@@ -335,7 +344,9 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 	})
 
 	t.Run("ColSpanAndRowSpan", func(t *testing.T) {
-		env := gfxtest.New(t, 260, 180)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 260, Height: 180},
+		})
 		cs := gfxstyle.S().
 			Width(gfxstyle.Px(60)).
 			Height(gfxstyle.Px(24)).
@@ -372,7 +383,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 }
 
 func TestTable_Term_DoublePrecedenceAndJunctions(t *testing.T) {
-	env := termtest.New(t, 20, 10)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer env.Close()
 
 	single := style.S().Border(style.SingleBorder())

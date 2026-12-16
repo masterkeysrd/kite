@@ -5,11 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func TestGfxGuidePackageCard(t *testing.T) {
@@ -23,8 +25,14 @@ func TestGfxGuidePackageCard(t *testing.T) {
 			t.Fatalf("missing package action glyph %U", r)
 		}
 	}
-	env := gfxtest.New(t, 520, 300, gfxtest.WithFonts(fonts))
-	env.Render(packageCard())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:  520,
+			Height: 300,
+			Fonts:  fonts,
+		},
+	})
+	uitest.Mount(t, env, packageCard())
 
 	card := gfxGuideLessonBounds(t, env, "package-card")
 	star := gfxGuideLessonBounds(t, env, "package-star")
@@ -35,8 +43,8 @@ func TestGfxGuidePackageCard(t *testing.T) {
 
 	assertLabels := func(star, install string) {
 		t.Helper()
-		gfxtest.Expect(t, env.GetNodeByID("package-star")).ToHaveTextContent(star)
-		gfxtest.Expect(t, env.GetNodeByID("package-install")).ToHaveTextContent(install)
+		domtest.Expect(t, env.GetNodeByID("package-star")).ToHaveTextContent(star)
+		domtest.Expect(t, env.GetNodeByID("package-install")).ToHaveTextContent(install)
 	}
 	assertLabels("★ 128", "Install")
 	gfxGuideLessonClick(t, env, "package-star")
@@ -61,7 +69,9 @@ func TestNarrowLessonToolbars(t *testing.T) {
 			"service-filter-degraded", "service-refresh", "service-summary"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := gfxtest.New(t, width, height)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: width, Height: height},
+			})
 			if tc.name == "grid" {
 				env.Window.Body().AppendChild(gridLayout())
 				env.Flush()
@@ -71,7 +81,7 @@ func TestNarrowLessonToolbars(t *testing.T) {
 			}
 			for _, id := range tc.ids {
 				el := env.GetNodeByID(id)
-				gfxtest.Expect(t, el).ToHaveID(id)
+				domtest.Expect(t, el).ToHaveID(id)
 				r, ok := el.GetBoundingClientRect()
 				if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 || r.Intersect(viewport) != r {
 					t.Errorf("%s outside narrow preview: %v", id, r)
@@ -82,7 +92,9 @@ func TestNarrowLessonToolbars(t *testing.T) {
 }
 
 func TestGfxGuideGridPresets(t *testing.T) {
-	env := gfxtest.New(t, 520, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 520, Height: 300},
+	})
 	clock := &gfxGuideGridClock{Window: env.Window}
 	env.Window.Document().SetHost(clock)
 	env.Window.Body().AppendChild(gridLayout())

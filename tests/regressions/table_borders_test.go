@@ -9,7 +9,7 @@ import (
 )
 
 func TestTableBorders(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	// Table with borders on every cell, no manual margins

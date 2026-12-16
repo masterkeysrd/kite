@@ -144,7 +144,9 @@ func clickEl(t *testing.T, env *gfxtest.Environment, el dom.Element) {
 func TestEcosystemDemosInteractions(t *testing.T) {
 	t.Run("doc-flight", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-flight")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
@@ -163,7 +165,9 @@ func TestEcosystemDemosInteractions(t *testing.T) {
 
 	t.Run("doc-form", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-form")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 

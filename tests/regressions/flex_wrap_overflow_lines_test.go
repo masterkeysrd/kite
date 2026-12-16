@@ -22,7 +22,7 @@ func TestFlexWrapKeepsLinesThatOverflowAFixedHeight(t *testing.T) {
 		{"auto", style.OverflowAuto},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 40, 10)
+			env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 			defer env.Close()
 
 			const items = 12

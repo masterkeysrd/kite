@@ -1,101 +1,47 @@
 package termtest
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
-	"sync"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
 // ElementAssertion wraps a node and the testing context for fluent assertions.
 type ElementAssertion struct {
-	t    *testing.T
+	t    testing.TB
 	node dom.Node
 }
 
-// NewElementAssertion creates a new assertion helper for the given node.
-func NewElementAssertion(t *testing.T, node dom.Node) *ElementAssertion {
+// Expect starts a chain of terminal layout and screen checks.
+func Expect(t testing.TB, node dom.Node) *ElementAssertion {
+	t.Helper()
+	if node == nil {
+		t.Fatalf("expected a DOM node, got nil")
+	}
 	return &ElementAssertion{t: t, node: node}
 }
 
-// Expect is a convenience alias for NewElementAssertion to provide a BDD-style
-// entry point for test assertions.
-func Expect(t *testing.T, node dom.Node) *ElementAssertion {
-	return NewElementAssertion(t, node)
+// Caret identifies controls with a local cursor.
+type Caret interface {
+	// CaretPosition returns the local cursor position on the document loop.
+	CaretPosition() geom.Point
 }
 
-// ToHaveChildCount asserts that the node has exactly expected direct children.
-func (a *ElementAssertion) ToHaveChildCount(expected int, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
+// ExpectCursor checks the local caret in terminal cells.
+func ExpectCursor(tb testing.TB, control Caret, x, y float32) {
+	tb.Helper()
+	if control == nil {
+		tb.Fatalf("expected a text control")
+		return
 	}
-	count := 0
-	for range a.node.ChildNodes() {
-		count++
+	if p := control.CaretPosition(); p.X != x || p.Y != y {
+		tb.Errorf("cursor = %v, want (%v,%v)", p, x, y)
 	}
-	if count != expected {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected %d children, got %d%s", expected, count, suffix)
-	}
-	return a
-}
-
-// ToHaveChildrenText asserts that the node's direct children have the given
-// text contents in document order.
-func (a *ElementAssertion) ToHaveChildrenText(expected []string, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
-	}
-	got := make([]string, 0, len(expected))
-	for child := range a.node.ChildNodes() {
-		got = append(got, child.TextContent())
-	}
-	suffix := ""
-	if len(msgs) > 0 {
-		suffix = ": " + fmt.Sprint(msgs...)
-	}
-	if len(got) != len(expected) {
-		a.t.Fatalf("expected %d children text entries, got %d%s", len(expected), len(got), suffix)
-	}
-	for i := range expected {
-		if got[i] != expected[i] {
-			a.t.Fatalf("child %d text = %q, want %q%s", i, got[i], expected[i], suffix)
-		}
-	}
-	return a
-}
-
-// ToHaveCursorAt specifically tests components that implement a cursor state.
-func (a *ElementAssertion) ToHaveCursorAt(x, y float32, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-
-	control, ok := a.node.(interface{ CaretPosition() geom.Point })
-	if !ok {
-		a.t.Fatalf("expected a text control with a local caret")
-	}
-
-	cs := control.CaretPosition()
-	if cs.X != x || cs.Y != y {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Errorf("expected cursor at (%v, %v), got (%v, %v)%s", x, y, cs.X, cs.Y, suffix)
-	}
-
-	return a
 }
 
 func (a *ElementAssertion) layout() dom.Layout {
@@ -160,38 +106,6 @@ func (a *ElementAssertion) ExpectHardwareCursorY(env *Environment, want int, msg
 	return a
 }
 
-// ToHaveFocus asserts that this node is the currently focused node in env.
-func (a *ElementAssertion) ToHaveFocus(env *Environment, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if env == nil {
-		a.t.Fatalf("environment is nil")
-	}
-	if env.CurrentFocus() != a.node {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected node to be focused, got %v%s", env.CurrentFocus(), suffix)
-	}
-	return a
-}
-
-// ToNotHaveFocus asserts that this node is not the currently focused node.
-func (a *ElementAssertion) ToNotHaveFocus(env *Environment, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if env == nil {
-		a.t.Fatalf("environment is nil")
-	}
-	if env.CurrentFocus() == a.node {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected node to not be focused%s", suffix)
-	}
-	return a
-}
-
 // ToHaveTableStructure verifies that the table's section fragments appear in
 // the specified order (e.g. "thead", "tbody", "tfoot"). It returns the
 // same ElementAssertion to allow chaining further table-related checks.
@@ -212,8 +126,12 @@ func (a *ElementAssertion) ToHaveTableStructure(expected []string, msgs ...any) 
 			sections = append(sections, section{cs.Display, bounds.Origin.Y})
 		}
 	}
-	sort.SliceStable(sections, func(i, j int) bool { return sections[i].y < sections[j].y })
-	displays := map[string]style.Display{"thead": style.DisplayTableHeaderGroup, "tbody": style.DisplayTableRowGroup, "tfoot": style.DisplayTableFooterGroup}
+	slices.SortStableFunc(sections, func(a, b section) int { return cmp.Compare(a.y, b.y) })
+	displays := map[string]style.Display{
+		"thead": style.DisplayTableHeaderGroup,
+		"tbody": style.DisplayTableRowGroup,
+		"tfoot": style.DisplayTableFooterGroup,
+	}
 	for i, name := range expected {
 		want, ok := displays[name]
 		if !ok || i >= len(sections) || sections[i].display != want {
@@ -225,7 +143,7 @@ func (a *ElementAssertion) ToHaveTableStructure(expected []string, msgs ...any) 
 
 // ColumnAssertion provides fluent assertions for a single table column.
 type ColumnAssertion struct {
-	t      *testing.T
+	t      testing.TB
 	widths []int
 }
 
@@ -317,9 +235,15 @@ func (a *ElementAssertion) ToHaveScroll(x, y float32, msgs ...any) *ElementAsser
 		a.t.Fatalf("node is nil")
 	}
 
-	el, ok := testutil.Trait[dom.Element](a.node, testutil.UnwrapFallback)
+	el, ok := a.node.(dom.Element)
 	if !ok {
-		a.t.Fatalf("node does not implement dom.Element (cannot check scroll)")
+		if w, wrapped := a.node.(dom.Wrapper); wrapped {
+			el, ok = w.Unwrap().(dom.Element)
+		}
+	}
+	if !ok {
+		a.t.Errorf("node does not implement dom.Element (cannot check scroll)")
+		return a
 	}
 
 	cx, cy := el.Scroll()
@@ -331,238 +255,4 @@ func (a *ElementAssertion) ToHaveScroll(x, y float32, msgs ...any) *ElementAsser
 		a.t.Fatalf("expected scroll (%v, %v), got (%v, %v)%s", x, y, cx, cy, suffix)
 	}
 	return a
-}
-
-// EventAssertion provides helpers for asserting that events fire on targets.
-type EventAssertion struct {
-	t         *testing.T
-	target    event.EventTarget
-	eventType event.EventType
-}
-
-// ExpectEvent creates an assertion for event listeners.
-func ExpectEvent(t *testing.T, target event.EventTarget, eventType event.EventType) *EventAssertion {
-	return &EventAssertion{t: t, target: target, eventType: eventType}
-}
-
-// ToFireWhen executes the action and asserts the event was received.
-func (ea *EventAssertion) ToFireWhen(action func()) {
-	ea.t.Helper()
-	fired := false
-	sub := ea.target.AddEventListener(ea.eventType, func(e event.Event) {
-		fired = true
-	}, event.Once())
-
-	action()
-
-	if !fired {
-		ea.t.Errorf("expected event %q to fire, but it did not", ea.eventType)
-	}
-	if sub != nil {
-		sub.Cancel()
-	}
-}
-
-// ToHaveTextContent asserts that the node's TextContent() equals the expected string.
-func (a *ElementAssertion) ToHaveTextContent(expected string, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
-	}
-	if got, match := testutil.TextMatches(a.node, expected); !match {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected text content %q, got %q%s", expected, got, suffix)
-	}
-	return a
-}
-
-// ToBeChecked asserts that the node (or its underlying unwrapped node) is a Checkbox or Radio element and matches the expected checked state.
-func (a *ElementAssertion) ToBeChecked(expected bool, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
-	}
-	provider, ok := testutil.Trait[interface{ Checked() bool }](a.node, testutil.UnwrapFallback)
-	if !ok {
-		a.t.Fatalf("expected node to support Checked state, but it does not")
-	}
-	got := provider.Checked()
-	if got != expected {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected checked = %t, got %t%s", expected, got, suffix)
-	}
-	return a
-}
-
-// ToBeDisabled asserts that the node (or its underlying unwrapped node) is a form control or interactive element and matches the expected disabled state.
-func (a *ElementAssertion) ToBeDisabled(expected bool, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
-	}
-	got, ok := testutil.UnwrapFallback.Disabled(a.node)
-	if !ok {
-		a.t.Fatalf("expected node to support IsDisabled check, but it does not")
-	}
-	if got != expected {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected disabled = %t, got %t%s", expected, got, suffix)
-	}
-	return a
-}
-
-// ToHaveValue asserts that the node is a FormControl (or its underlying unwrapped node) and its Value() equals the expected value.
-func (a *ElementAssertion) ToHaveValue(expected any, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
-	}
-	got, ok := testutil.UnwrapFallback.Value(a.node)
-	if !ok {
-		a.t.Fatalf("expected node to be a dom.FormControl, but it is not")
-	}
-	if got != expected {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected value %v, got %v%s", expected, got, suffix)
-	}
-	return a
-}
-
-// ToHaveID asserts that the node is a dom.Element (or its underlying unwrapped node) and has the expected ID.
-func (a *ElementAssertion) ToHaveID(expected string, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
-	}
-	got, ok := testutil.UnwrapFallback.ID(a.node)
-	if !ok {
-		a.t.Fatalf("node is not an Element (cannot check ID)")
-	}
-	if got != expected {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected ID %q, got %q%s", expected, got, suffix)
-	}
-	return a
-}
-
-// ToHaveClass asserts that the node is a dom.Element (or its underlying unwrapped node) and has the expected Class.
-func (a *ElementAssertion) ToHaveClass(expected string, msgs ...any) *ElementAssertion {
-	a.t.Helper()
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
-	}
-	el, ok := testutil.Trait[dom.Element](a.node, testutil.UnwrapFallback)
-	if !ok {
-		a.t.Fatalf("node is not an Element (cannot check Class)")
-	}
-	got := el.Class()
-	if got != expected {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		a.t.Fatalf("expected Class %q, got %q%s", expected, got, suffix)
-	}
-	return a
-}
-
-// Eventually polls the given predicate function until it returns true or the timeout is reached.
-// If the timeout is reached, the test fails with a description.
-func Eventually(t *testing.T, predicate func() bool, timeout time.Duration, pollInterval ...time.Duration) {
-	t.Helper()
-	interval := 10 * time.Millisecond
-	if len(pollInterval) > 0 {
-		interval = pollInterval[0]
-	}
-
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if predicate() {
-			return
-		}
-		time.Sleep(interval)
-	}
-
-	// Try one last time
-	if predicate() {
-		return
-	}
-
-	t.Fatalf("condition not met within %v", timeout)
-}
-
-// EventSpy records occurrences of a specific event type on a target.
-type EventSpy struct {
-	t      *testing.T
-	events []event.Event
-	mu     sync.Mutex
-}
-
-// SpyEvents attaches a listener to target for the given eventType and returns an EventSpy.
-func SpyEvents(t *testing.T, target event.EventTarget, eventType event.EventType) *EventSpy {
-	spy := &EventSpy{t: t}
-	target.AddEventListener(eventType, func(e event.Event) {
-		spy.mu.Lock()
-		defer spy.mu.Unlock()
-		spy.events = append(spy.events, e)
-	})
-	return spy
-}
-
-// Count returns the number of events captured.
-func (s *EventSpy) Count() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.events)
-}
-
-// Events returns the captured events.
-func (s *EventSpy) Events() []event.Event {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	copied := make([]event.Event, len(s.events))
-	copy(copied, s.events)
-	return copied
-}
-
-// AssertFired asserts that the event was fired at least once.
-func (s *EventSpy) AssertFired(msgs ...any) *EventSpy {
-	s.t.Helper()
-	if s.Count() == 0 {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		s.t.Fatalf("expected event to fire, but it did not%s", suffix)
-	}
-	return s
-}
-
-// AssertFiredCount asserts that the event was fired exactly expected times.
-func (s *EventSpy) AssertFiredCount(expected int, msgs ...any) *EventSpy {
-	s.t.Helper()
-	got := s.Count()
-	if got != expected {
-		suffix := ""
-		if len(msgs) > 0 {
-			suffix = ": " + fmt.Sprint(msgs...)
-		}
-		s.t.Fatalf("expected event to fire %d times, got %d%s", expected, got, suffix)
-	}
-	return s
 }

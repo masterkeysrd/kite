@@ -3,132 +3,105 @@ apiVersion: warp/v1alpha1
 kind: Skill
 metadata:
   name: kite-testing
-  description: Guidelines and examples for using the testenv package for ergonomic, headless component testing.
+  description: Test Kite DOM state, headless terminal and GFX runtimes, and Kitex components.
   displayName: Kite Testing
 ---
 
-# Kite Testing Skill
+# Testing Kite
 
-This skill provides comprehensive guidelines and patterns for testing Kite components using the `testenv` package. The test environment allows for high-level, ergonomic testing of UI components by simulating user input and inspecting the logical DOM without requiring a physical terminal.
+Choose the smallest layer that can observe the behavior. Use Go's `testing` package.
+Run focused tests with `GOFLAGS=-modcacherw go test -timeout 60s ./path/to/package`.
 
-## Core Concepts
+## Public DOM and events
 
-*   **`testenv.Environment`**: A wrapper around the Kite engine and a mock backend that provides a high-level API for test simulation.
-*   **Headless Execution**: Tests run entirely in memory using `mock.Backend`, making them fast and suitable for CI.
-*   **Declarative Setup**: Components can be declared and mounted in a single line using the fluent `element` API.
-*   **DOM Piercing**: Query APIs (`QuerySelector`, `GetNodeByID`) automatically traverse into UA shadow subtrees to allow testing of internal widget state.
-*   **Golden Testing**: Visual regression testing by comparing current framebuffer state against stored `.golden` snapshots. Shows color-supported side-by-side terminal diffs on failure.
-*   **Visual Dumps**: Diagnostic tools to export the current framebuffer as ANSI text, plain text, or HTML for debugging.
+Use `core/dom/domtest` with either port. Both runtime environments embed `domtest.Queries`.
+Search public nodes, never private UA children. Use `domtest.Within(node)` for a subtree.
 
-## Implementation Guidelines
+- `env.GetNodeByID(id)` returns nil on a miss. `domtest.ByID[dom.Element](t, env, id)`
+  requires a match of the specified type before you use it.
+- `env.QueryByText(text)` is optional. `env.GetByText(t, text)` requires a match.
+  `QueryAllByText` and `GetAllByText` return multiple matches. Text queries prefer
+  deepest elements and rank exact trimmed matches ahead of partial matches.
+- `env.FindByText(ctx, text)` flushes and retries. Supply a bounded context and check
+  the error. Use the `ByTextMatch` variants with a compiled regular expression.
+- `domtest.Expect(t, node)` stops on nil. Other mismatches report errors and continue.
+  Check ID, class, text content, child count, children text, checked or disabled state,
+  value, and focus (`ToBeFocused`, `ToNotBeFocused`). Use `ToHaveValueContaining` for
+  a substring instead of exact `ToHaveValue` equality. State checks prefer the public
+  element before unwrapping. Use an explicit fatal check before dependent operations.
 
-### 1. Environment Setup
-Always use `testenv.New(t, width, height)` for standard tests. This initializes the mock backend and engine automatically. Use `defer env.Close()` to ensure proper cleanup.
-
-```go
-env := testenv.New(t, 80, 24)
-defer env.Close()
-```
-
-### 2. Declarative Mounting
-Use the declarative `element` API to build and mount your UI tree. Use `WithID()` to make elements easily accessible for assertions. Note that `env.Mount()` replaces the document root element, so multiple elements should be wrapped in a container box.
-
-```go
-container := element.Box()
-container.AddChild(element.Input("initial value").WithID("my-input"))
-container.AddChild(element.Button("Submit").WithID("btn"))
-env.Mount(container)
-```
-
-### 3. Simulating Interaction
-The environment provides simple methods to simulate user behavior:
-*   **`env.Play(actions...)`**: Simulates key presses. Special keys are enclosed in brackets (e.g. `"<Tab>"`, `"<Enter>"`, `"<Esc>"`, `"<Ctrl+c>"`), while other strings are typed literally.
-*   **`env.Click(x, y)`**: Simulates a mouse click.
-*   **`env.DoubleClick(x, y)`**: Simulates a mouse double-click.
-*   **`env.DragAndDrop(x1, y1, x2, y2)`**: Simulates dragging a mouse from `(x1, y1)` to `(x2, y2)`.
-*   **`env.Wheel(x, y, dx, dy)`**: Simulates a mouse wheel event.
-*   **`env.ScrollTo(el, x, y)` / `env.ScrollBy(el, dx, dy)`**: Directly manipulate element scroll offsets.
-
-### 4. Frame Synchronization
-Use `env.Flush()` to block until the engine processes pending tasks, updates styles, runs layout, and "paints" a frame. Call `Flush()`:
-*   After mounting (to establish initial state and auto-focus).
-*   After every interaction (to ensure the effects are processed).
-
-### 5. Fluent DOM State Assertions
-Use `testenv.Expect(t, node)` for fluent, chainable DOM assertions.
-*   `ToHaveID(expected)`: Asserts element ID.
-*   `ToHaveClass(expected)`: Asserts element class name.
-*   `ToHaveTextContent(expected)`: Asserts node subtree text content.
-*   `ToHaveValue(expected)`: Asserts form control value.
-*   `ToBeChecked(expected)`: Asserts checkbox or radio checked status.
-*   `ToBeDisabled(expected)`: Asserts element disabled status.
+Attach listeners before the action. Use `domtest.ExpectEvent(t, target, kind).ToFireWhen(action)`
+for one action or record a sequence until cleanup:
 
 ```go
-testenv.Expect(t, env.GetNodeByID("my-input")).
-    ToHaveID("my-input").
-    ToHaveValue("initial value").
-    ToBeDisabled(false)
+spy := domtest.SpyEvents(t, target, kind)
+action()
+env.Flush()
+spy.AssertFiredCount(1)
 ```
 
-### 6. Event Spying & Async Conditions
-*   **`testenv.Eventually(t, checkFunc, timeout)`**: Periodically polls a condition until it returns true or the timeout expires.
-*   **`testenv.SpyEvents(t, target, eventType)`**: Attaches an `EventSpy` to record occurrences of events (e.g., `spy.AssertFired()`, `spy.AssertFiredCount(2)`).
+Use `domtest.Eventually(t, predicate, timeout)` instead of sleeping. Flush inside the
+predicate if the change depends on a frame.
+
+## Imperative runtime tests
+
+Use `term/termtest` with `term/element` for terminal cells and input. Configure the
+viewport and backend capabilities with `termtest.Config`; defaults are 80×24 cells.
 
 ```go
-spy := testenv.SpyEvents(t, btn, event.EventClick)
-env.Click(0, 0)
-spy.AssertFired()
+env := termtest.New(t, termtest.Config{Width: 32, Height: 4})
+label := element.Box("Ready")
+env.Mount(label)
+env.Flush()
+domtest.Expect(t, label).ToHaveTextContent("Ready")
+termtest.ExpectScreen(t, env).ToContainText("Ready")
 ```
 
-### 7. Golden Testing
-Use `env.MatchGolden(t, "filename")` to perform visual regression testing.
-*   If the `.golden` file doesn't exist, it will be created.
-*   Use `go test -update` to refresh existing golden files.
-*   Golden files are stored in `testdata/*.golden`. On failure, the actual state is saved to `testdata/*.actual` and a side-by-side terminal diff is printed.
+Focus a control before `env.Type("hello")` or `env.Play("<Tab>", "<Enter>")`.
+Flush before inspecting output. Use `termtest.Expect` for layout and scroll,
+`termtest.ExpectCursor` for a local caret, `env.DumpText()` for diagnostics and
+`env.MatchGolden(t, name)` for stable snapshots. Review golden diffs before accepting.
+
+Use `gfx/gfxtest`, `gfx/offscreen` and `gfx/element` for a window in logical pixels:
 
 ```go
-env.MatchGolden(t, "my-component-state")
+env := gfxtest.New(t, gfxtest.Config{
+    Offscreen: offscreen.Config{Width: 320, Height: 120, ScaleFactor: 2},
+})
+field := element.TextInput("")
+env.Window.Body().AppendChild(field)
+env.Flush()
+field.Focus()
+env.Play("notes", "<Backspace>")
+domtest.Expect(t, field).ToHaveValue("note").ToBeFocused()
 ```
 
-### 8. Visual Dumps
-When debugging CI failures or complex layouts, use dump utilities to inspect the exact state of the framebuffer:
-*   **`env.DumpANSI()`**: Returns a string with ANSI escape codes for local terminal inspection.
-*   **`env.DumpHTML()`**: Returns a standalone HTML file with CSS styles (useful for CI artifacts).
-*   **`env.DumpText()`**: Returns a plain text grid (useful for quick diffs).
+GFX input helpers flush automatically. Inspect `env.LastScene()` for drawing commands,
+`env.Definitions()` for texture data, and `env.DumpSVG()` for visual diagnostics.
+Use `gfxtest.NewTrayPanel(t, cfg)` for a hidden panel or `gfxtest.FakePlatform` and
+`gfxtest.NewApp` for multiple surfaces.
+
+## Kitex
+
+Use `kitex/kitextest` for hooks, effects and context without a port. For real input or
+painting, import the chosen port's `ui/uitest` package and pass its runtime config:
 
 ```go
-fmt.Println(env.DumpANSI())
-os.WriteFile("dump.html", []byte(env.DumpHTML()), 0644)
+h := uitest.Render(t, kitex.Text("Ready"), termtest.Config{})
+h.ExpectScreen().ToContainText("Ready")
+h.Rerender(kitex.Text("Done"))
+h.ExpectScreen().ToContainText("Done")
 ```
 
-## Example Test Case
+The terminal harness exposes `h.Env` and flushes after `h.Type` and `h.Play`.
+For GFX, `h := uitest.Render(t, node, gfxtest.Config{})` embeds the environment.
+If setup must precede rendering, use `h := uitest.Mount(t, env, node)` on an existing
+GFX window. Both ports flush the initial render and register automatic unmount.
+Use `h.Rerender(next)` to preserve the root, `h.Flush()` after external changes,
+and `h.Unmount()` to test teardown.
 
-```go
-func TestButtonCounter(t *testing.T) {
-    env := testenv.New(t, 80, 24)
-    defer env.Close()
+## References
 
-    count := 0
-    btn := element.Button("Count: 0").WithID("btn").OnEvent(event.EventClick, func(e event.Event) {
-        count++
-    })
-
-    env.Mount(btn)
-    env.Flush() // Initial sync
-
-    spy := testenv.SpyEvents(t, btn, event.EventClick)
-    env.Click(0, 0)
-    env.Flush()
-
-    spy.AssertFiredCount(1)
-    if count != 1 {
-        t.Errorf("expected count 1, got %d", count)
-    }
-}
-```
-
-## Best Practices
-*   **Use IDs**: Prefer `GetNodeByID` for reliable element retrieval in tests.
-*   **Check Focus**: If typing simulation isn't working, verify the correct element is focused.
-*   **Wrap Mounted Children**: Remember that `Mount()` replaces the document root; always wrap multiple elements in a single container Box.
-
+- [Testing layers](../../docs/architecture/kitex-and-tooling.md)
+- [Terminal testing](../../docs/term/testing.md)
+- [GFX testing](../../docs/gfx/testing.md)

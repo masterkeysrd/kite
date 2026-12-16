@@ -15,7 +15,7 @@ import (
 )
 
 func TestKitexMovedSegmentRootTypeChangeDoesNotResurrectDOM(t *testing.T) {
-	env := termtest.New(t, 80, 5)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 5})
 	defer env.Close()
 
 	type segProps struct {

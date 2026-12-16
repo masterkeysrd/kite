@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -14,7 +15,9 @@ type computedProvider interface {
 }
 
 func TestTextNodeSharesParentComputedStyle(t *testing.T) {
-	env := gfxtest.New(t, 200, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
 	text := element.NewTextNode(env.Window.Document(), "hello")
 	view := element.Box(text)
 	env.Window.Body().AppendChild(view)

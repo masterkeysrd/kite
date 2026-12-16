@@ -9,7 +9,7 @@ import (
 )
 
 func TestBorderSnapping_Integration(t *testing.T) {
-	e := termtest.New(t, 20, 10)
+	e := termtest.New(t, termtest.Config{Width: 20, Height: 10})
 	defer e.Close()
 
 	box := style.S().Width(style.Cells(10)).Height(style.Cells(3)).Border(style.SingleBorder())

@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -28,9 +29,13 @@ func newBarEnv(
 	cfg gfx.TitleBarConfig,
 ) *gfxtest.Environment {
 	t.Helper()
-	env := gfxtest.New(t, 480, 320, gfxtest.WithConfig(func(c *offscreen.Config) {
-		c.Traits = traits
-	}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:  480,
+			Height: 320,
+			Traits: traits,
+		},
+	})
 	env.SetTitleBar(cfg)
 	return env
 }
@@ -40,13 +45,13 @@ var overlayManaged = gfx.TitleBarConfig{
 	Controls: gfx.PresentManaged,
 }
 
-func renderBar(env *gfxtest.Environment, props ui.TitleBarProps) {
+func renderBar(t testing.TB, env *gfxtest.Environment, props ui.TitleBarProps) {
 	app := kitex.FC("BarApp", func(kitex.NoProps) kitex.Node {
 		return ui.Box(ui.BoxProps{Style: style.S().Width(style.Px(480)).Height(style.Px(320))},
 			ui.TitleBar.Props(props),
 		)
 	})
-	env.Render(app())
+	uitest.Mount(t, env, app())
 }
 
 func mountBar(
@@ -81,7 +86,7 @@ func rightClick(env *gfxtest.Environment, x, y float32) {
 
 func BenchmarkTitleBarStateUpdate(b *testing.B) {
 	env := newBarEnv(b, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{Title: "App"})
+	renderBar(b, env, ui.TitleBarProps{Title: "App"})
 	b.ReportAllocs()
 	maximized := false
 	for b.Loop() {
@@ -91,8 +96,10 @@ func BenchmarkTitleBarStateUpdate(b *testing.B) {
 }
 
 func TestTitleBarRendersNothingForNativeArea(t *testing.T) {
-	env := gfxtest.New(t, 480, 320)
-	renderBar(env, ui.TitleBarProps{Title: "App"})
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 480, Height: 320},
+	})
+	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 	if env.GetNodeByID("kite-titlebar") != nil {
 		t.Fatal("a native titlebar area must render nothing")
 	}
@@ -112,7 +119,9 @@ func TestTitleBarRendersNothingForNativeArea(t *testing.T) {
 }
 
 func TestTitleBarStateReportsResolvedConfig(t *testing.T) {
-	env := gfxtest.New(t, 480, 320)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 480, Height: 320},
+	})
 	win := gfx.WindowOf(env.Window.Document())
 	if got := win.State().TitleBar; got.Area != gfx.TitleBarAreaNative ||
 		got.Controls != gfx.PresentNative {
@@ -127,7 +136,7 @@ func TestTitleBarStateReportsResolvedConfig(t *testing.T) {
 
 func TestTitleBarDragStartsOnEmptyBar(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{Title: "App"})
+	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 	x, y := emptyBarPoint(t, env)
 	env.Click(x, y)
 	if env.DragCount() != 1 {
@@ -137,7 +146,7 @@ func TestTitleBarDragStartsOnEmptyBar(t *testing.T) {
 
 func TestTitleBarButtonInsideDoesNotDrag(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{
+	renderBar(t, env, ui.TitleBarProps{
 		Title:   "App",
 		Leading: ui.Button(ui.ButtonProps{ID: "lead-btn"}, kitex.Text("Go")),
 	})
@@ -193,7 +202,7 @@ func TestTitleBarRegionsMarkDragAndNoDrag(t *testing.T) {
 
 func TestTitleBarControlsActOnTheWindow(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{Title: "App"})
+	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 
 	clickWC(t, env, "kite-titlebar-minimize")
 	if !env.Minimized() {
@@ -221,7 +230,7 @@ func TestTitleBarControlsActOnTheWindow(t *testing.T) {
 
 func TestTitleBarPublishesControlRegions(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{Title: "App"})
+	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 	env.Flush()
 
 	kinds := map[backend.ControlKind]bool{}
@@ -261,7 +270,7 @@ func TestTitleBarDoubleClickFollowsTrait(t *testing.T) {
 			traits := windowsTraits
 			traits.TitleBarDoubleClick = tc.trait
 			env := newBarEnv(t, traits, overlayManaged)
-			renderBar(env, ui.TitleBarProps{Title: "App"})
+			renderBar(t, env, ui.TitleBarProps{Title: "App"})
 			x, y := emptyBarPoint(t, env)
 			env.DoubleClick(x, y)
 			if env.Maximized() != tc.wantMax || env.Minimized() != tc.wantMinimize {
@@ -274,7 +283,7 @@ func TestTitleBarDoubleClickFollowsTrait(t *testing.T) {
 
 func TestTitleBarRightClickFollowsTrait(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{Title: "App"})
+	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 	x, y := emptyBarPoint(t, env)
 	rightClick(env, x, y)
 	if got := env.WindowMenuCalls(); len(got) != 1 {
@@ -284,7 +293,7 @@ func TestTitleBarRightClickFollowsTrait(t *testing.T) {
 	mac := windowsTraits
 	mac.TitleBarRightClick = backend.TitleBarRightClickNone
 	env2 := newBarEnv(t, mac, overlayManaged)
-	renderBar(env2, ui.TitleBarProps{Title: "App"})
+	renderBar(t, env2, ui.TitleBarProps{Title: "App"})
 	x, y = emptyBarPoint(t, env2)
 	rightClick(env2, x, y)
 	if got := env2.WindowMenuCalls(); len(got) != 0 {
@@ -294,7 +303,7 @@ func TestTitleBarRightClickFollowsTrait(t *testing.T) {
 
 func TestTitleBarResizesFramelessWindowFromEdges(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, gfx.TitleBarConfig{Area: gfx.TitleBarAreaNone})
-	renderBar(env, ui.TitleBarProps{Title: "App"})
+	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 	env.Click(2, 160)
 	if env.LastResizeEdge() != gfx.ResizeEdgeLeft {
 		t.Fatalf("LastResizeEdge = %v, want left", env.LastResizeEdge())
@@ -305,7 +314,7 @@ func TestTitleBarResizesFramelessWindowFromEdges(t *testing.T) {
 	}
 
 	over := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(over, ui.TitleBarProps{Title: "App"})
+	renderBar(t, over, ui.TitleBarProps{Title: "App"})
 	over.Click(2, 160)
 	if over.LastResizeEdge() != gfx.ResizeEdgeNone {
 		t.Fatalf("an overlaid window keeps the OS frame, got edge %v", over.LastResizeEdge())
@@ -361,7 +370,7 @@ func TestControlsRendererIsNotCalledForNativeControls(t *testing.T) {
 
 func TestControlsVisibilityHidesDrawnControls(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{Title: "App", ControlsVisibility: ui.ControlsHidden})
+	renderBar(t, env, ui.TitleBarProps{Title: "App", ControlsVisibility: ui.ControlsHidden})
 	if env.GetNodeByID("kite-titlebar-close") != nil {
 		t.Fatal("ControlsHidden must hide the controls Kite draws")
 	}
@@ -383,7 +392,7 @@ func (*brandKitexControls) Control(p chrome.WindowControlProps) kitex.Node {
 
 func TestKitexControlsRendererOverridesOnlyControl(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{
+	renderBar(t, env, ui.TitleBarProps{
 		Title:    "App",
 		Controls: ui.KitexWindowControls(&brandKitexControls{}),
 	})
@@ -425,7 +434,7 @@ func (*regionsBar) TitleBar(p chrome.TitleBarFaceProps) kitex.Node {
 
 func TestKitexRegionProps(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{Renderer: ui.KitexTitleBar(&regionsBar{})})
+	renderBar(t, env, ui.TitleBarProps{Renderer: ui.KitexTitleBar(&regionsBar{})})
 	env.Flush()
 
 	clickWC(t, env, "kx-nodrag")
@@ -440,7 +449,7 @@ func TestKitexRegionProps(t *testing.T) {
 
 func TestTitleBarFollowsWindowActivity(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
-	renderBar(env, ui.TitleBarProps{Title: "App"})
+	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 	title := env.GetNodeByID("kite-titlebar-title")
 	if title == nil {
 		t.Fatal("expected the title to render")

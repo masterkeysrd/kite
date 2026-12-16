@@ -83,7 +83,7 @@ func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *te
 	eng := term.New(b, term.WithOptions(term.Options{
 		MacroTaskDuration: time.Nanosecond,
 	}))
-	env := termtest.New(t, 80, 10, termtest.WithEngine(eng), termtest.WithBackend(b))
+	env := termtest.Bind(t, eng, b)
 
 	var keyCount atomic.Int32
 	var openChild func(bool)

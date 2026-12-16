@@ -5,7 +5,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -17,7 +19,13 @@ func TestPlainMenuWidgetsLeaveOSMenuAlone(t *testing.T) {
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r"}),
 	)
 	other := menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"}))
-	env := gfxtest.New(t, 320, 240, gfxtest.WithAppMenu(appMenu))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:   320,
+			Height:  240,
+			AppMenu: appMenu,
+		},
+	})
 	env.SetAppMenuHosted(true)
 
 	var show bool
@@ -31,9 +39,9 @@ func TestPlainMenuWidgetsLeaveOSMenuAlone(t *testing.T) {
 		}
 		return ui.Box(ui.BoxProps{ID: "plain-root"}, widgets)
 	})
-	env.Render(Root())
+	mounted := uitest.Mount(t, env, Root())
 	show = true
-	env.Render(Root())
+	mounted.Rerender(Root())
 	if env.GetNodeByID("plain-widgets") == nil {
 		t.Fatal("expected the plain widgets to mount")
 	}
@@ -44,7 +52,7 @@ func TestPlainMenuWidgetsLeaveOSMenuAlone(t *testing.T) {
 		t.Fatal("mounting a MenuBar or MenuButton changed the registered app menu")
 	}
 	show = false
-	env.Render(Root())
+	mounted.Rerender(Root())
 	if !env.AppMenuHosted() {
 		t.Fatal("unmounting a MenuBar or MenuButton changed OS menu hosting")
 	}
@@ -58,8 +66,10 @@ func TestMenuBarHoverNoLayoutShift(t *testing.T) {
 	m := menu.New(
 		menu.Item{ID: "file", Label: "File"},
 	)
-	env := gfxtest.New(t, 320, 240)
-	env.Render(ui.MenuBar.Props(ui.MenuBarProps{Menu: m, ID: "hover-menubar"}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 320, Height: 240},
+	})
+	uitest.Mount(t, env, ui.MenuBar.Props(ui.MenuBarProps{Menu: m, ID: "hover-menubar"}))
 	env.Flush()
 
 	item := env.GetNodeByID("kite-menubar-item-file")

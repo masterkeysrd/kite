@@ -9,7 +9,7 @@ import (
 )
 
 func TestAppRendersControlsAndTabs(t *testing.T) {
-	env := termtest.New(t, 120, 40)
+	env := termtest.New(t, termtest.Config{Width: 120, Height: 40})
 	defer env.Close()
 	env.Mount(App())
 	env.Flush()

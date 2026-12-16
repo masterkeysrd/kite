@@ -31,7 +31,7 @@ func TestCanvasPrimitives(t *testing.T) {
 	r := geom.CellRect{Size: geom.CellSize{Width: 3, Height: 3}}
 	for _, m := range canvasModes {
 		t.Run(m.name, func(t *testing.T) {
-			env := termtest.New(t, 8, 5)
+			env := termtest.New(t, termtest.Config{Width: 8, Height: 5})
 			defer env.Close()
 			canvas := el.Canvas(3, 3, m.mode)
 			env.Mount(el.Box(canvas))
@@ -105,7 +105,7 @@ func TestCanvasPrimitives(t *testing.T) {
 func TestCanvasIntrinsicSize(t *testing.T) {
 	for _, m := range canvasModes {
 		t.Run(m.name, func(t *testing.T) {
-			env := termtest.New(t, 24, 16)
+			env := termtest.New(t, termtest.Config{Width: 24, Height: 16})
 			defer env.Close()
 			canvas := el.Canvas(5, 9, m.mode)
 			env.Mount(el.Box(canvas))
@@ -131,7 +131,7 @@ func TestCanvasIntrinsicSize(t *testing.T) {
 func TestCanvasCoordinatesAndResize(t *testing.T) {
 	for _, m := range canvasModes {
 		t.Run(m.name, func(t *testing.T) {
-			env := termtest.New(t, 18, 12)
+			env := termtest.New(t, termtest.Config{Width: 18, Height: 12})
 			defer env.Close()
 			canvas := el.Canvas(10*m.w, 9*m.h, m.mode).Style(style.S().Padding(1).
 				Border(style.SingleBorder()))
@@ -185,7 +185,7 @@ func TestCanvasColors(t *testing.T) {
 		{el.CanvasHalfBlock, "▀", paper, ink},
 		{el.CanvasBraille, "⠃", paper, color.NRGBA{}},
 	} {
-		env := termtest.New(t, 5, 3)
+		env := termtest.New(t, termtest.Config{Width: 5, Height: 3})
 		canvas := el.Canvas(2, 4, tc.mode)
 		c := canvas.Context()
 		c.Color = ink
@@ -210,7 +210,7 @@ func TestCanvasColors(t *testing.T) {
 func TestCanvasClippingAndBorders(t *testing.T) {
 	modes := []style.BorderCollapseMode{style.BorderSeparate, style.BorderCollapse}
 	for _, collapse := range modes {
-		env := termtest.New(t, 12, 6)
+		env := termtest.New(t, termtest.Config{Width: 12, Height: 6})
 		s := style.S().BorderCollapse(collapse).Border(style.SingleBorder().Color(color.RGBA(ink)))
 		s = s.Width(style.Cells(7)).Height(style.Cells(4))
 		canvas := el.Canvas(9, 4, el.CanvasBlock).Style(s)
@@ -234,7 +234,7 @@ func TestCanvasClippingAndBorders(t *testing.T) {
 }
 
 func TestCanvasKitex(t *testing.T) {
-	env := termtest.New(t, 10, 3)
+	env := termtest.New(t, termtest.Config{Width: 10, Height: 3})
 	defer env.Close()
 	root := ui.CreateRoot(env.Document().Body())
 	defer root.Unmount()

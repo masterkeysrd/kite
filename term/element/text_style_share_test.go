@@ -10,7 +10,7 @@ import (
 )
 
 func TestTextNodeSharesParentComputedStyle(t *testing.T) {
-	env := termtest.New(t, 20, 5)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 5})
 	text := element.NewText(env.Document(), "hello")
 	box := element.Box(text)
 	env.Mount(box)
@@ -47,7 +47,7 @@ func TestTextNodeSharesParentComputedStyle(t *testing.T) {
 }
 
 func TestGetComputedStyleReturnsCopy(t *testing.T) {
-	env := termtest.New(t, 20, 5)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 5})
 	a := element.Box(element.Text("a"))
 	b := element.Box(element.Text("b"))
 	env.Mount(element.Box(a, b))

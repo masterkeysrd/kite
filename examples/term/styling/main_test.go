@@ -5,14 +5,15 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
-func mountStyling(t *testing.T, w, h int) *termtest.Harness {
+func mountStyling(t *testing.T, w, h int) *uitest.Harness {
 	t.Helper()
-	return termtest.Render(t, AppWithBar(), termtest.WithSize(w, h))
+	return uitest.Render(t, AppWithBar(), termtest.Config{Width: w, Height: h})
 }
 
-func boundsOf(t *testing.T, h *termtest.Harness, id string) geom.Rect {
+func boundsOf(t *testing.T, h *uitest.Harness, id string) geom.Rect {
 	t.Helper()
 	el := h.Env.Engine.Document().GetElementByID(id)
 	if el == nil {

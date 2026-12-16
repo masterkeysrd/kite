@@ -1,4 +1,4 @@
-package testutil
+package domtest
 
 import (
 	"testing"
@@ -61,23 +61,44 @@ var (
 	_ dom.Wrapper     = outerControl{}
 )
 
+type reports struct {
+	testing.TB
+	errors, fatals int
+}
+
+func (r *reports) Errorf(string, ...any) { r.errors++ }
+func (r *reports) Fatalf(string, ...any) { r.fatals++ }
+
 func TestLookup(t *testing.T) {
 	inner := control{label: "inner"}
 	outer := outerControl{control{label: "outermost"}, inner}
+	t.Run("assertion chain", func(t *testing.T) {
+		Expect(t, outer).ToHaveID("outermost").ToHaveValue(9)
+		Expect(t, wrapper{inner}).ToHaveID("inner").ToHaveValue(5).ToBeDisabled(true)
+		r := &reports{TB: t}
+		Expect(r, outer).ToHaveID("inner").ToHaveValue(5).ToBeDisabled(false)
+		if r.errors != 3 || r.fatals != 0 {
+			t.Errorf("errors = %d, fatals = %d; want 3, 0", r.errors, r.fatals)
+		}
+		Expect(r, nil)
+		if r.fatals != 1 {
+			t.Errorf("nil node: got %d fatal reports, want 1", r.fatals)
+		}
+	})
 	for _, tc := range []struct {
 		name   string
-		lookup Lookup
+		lookup lookupMode
 		node   dom.Node
 		id     string
 		ok     bool
 	}{
-		{"direct", Direct, inner, "inner", true},
-		{"wrapper not followed", Direct, wrapper{inner}, "", false},
-		{"wrapper fallback", UnwrapFallback, wrapper{inner}, "inner", true},
-		{"outer wins", UnwrapFallback, outer, "outermost", true},
-		{"unwrap once", UnwrapFallback, wrapper{wrapper{inner}}, "", false},
-		{"nil inner", UnwrapFallback, wrapper{}, "", false},
-		{"nil node", UnwrapFallback, nil, "", false},
+		{"direct", direct, inner, "inner", true},
+		{"wrapper not followed", direct, wrapper{inner}, "", false},
+		{"wrapper fallback", unwrapFallback, wrapper{inner}, "inner", true},
+		{"outer wins", unwrapFallback, outer, "outermost", true},
+		{"unwrap once", unwrapFallback, wrapper{wrapper{inner}}, "", false},
+		{"nil inner", unwrapFallback, wrapper{}, "", false},
+		{"nil node", unwrapFallback, nil, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, ok := tc.lookup.ID(tc.node); ok != tc.ok || got != tc.id {
@@ -98,10 +119,10 @@ func TestLookup(t *testing.T) {
 }
 
 func TestReadOnlyDisabled(t *testing.T) {
-	if _, ok := Direct.Disabled(readOnly{}); ok {
+	if _, ok := direct.Disabled(readOnly{}); ok {
 		t.Error("direct assertion accepted a node without SetDisabled")
 	}
-	if disabled, ok := UnwrapFallback.Disabled(readOnly{}); !ok || disabled {
+	if disabled, ok := unwrapFallback.Disabled(readOnly{}); !ok || disabled {
 		t.Errorf("Disabled = (%t, %t), want (false, true)", disabled, ok)
 	}
 }
@@ -109,7 +130,7 @@ func TestReadOnlyDisabled(t *testing.T) {
 func TestTextMatches(t *testing.T) {
 	node := control{label: "hello"}
 	for _, want := range []string{"hello", "other"} {
-		if got, ok := TextMatches(node, want); got != "hello" || ok != (want == "hello") {
+		if got, ok := textMatches(node, want); got != "hello" || ok != (want == "hello") {
 			t.Errorf("TextMatches(%q) = (%q, %t)", want, got, ok)
 		}
 	}

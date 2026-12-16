@@ -19,7 +19,7 @@ func mountErrorBoundaryDemo(t *testing.T) (*termtest.Environment, demo.Spec) {
 		t.Fatalf("demo %q not registered", "doc-kitex-error-boundary")
 	}
 
-	env := termtest.New(t, spec.Cols, spec.Rows)
+	env := termtest.New(t, termtest.Config{Width: spec.Cols, Height: spec.Rows})
 	root := ui.CreateRoot(env.Document().Body())
 	root.Render(spec.Node())
 	env.Flush()

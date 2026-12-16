@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 	"github.com/masterkeysrd/kite/x/stage"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -32,7 +33,7 @@ func TestStageAppPanelJunctions(t *testing.T) {
 		},
 	}})
 
-	h := termtest.Render(t, Root(stg), termtest.WithSize(140, 65))
+	h := uitest.Render(t, Root(stg), termtest.Config{Width: 140, Height: 65})
 	for _, tc := range []struct {
 		x, y int
 		want string
@@ -60,7 +61,7 @@ func TestStageNavigation(t *testing.T) {
 				{Name: "Basic", Render: scene}, {Name: "Advanced", Render: scene},
 			})
 			stg.GlobalSelect("Theme", []string{"Dark", "Light"}, "Dark")
-			h := termtest.Render(t, Root(stg), termtest.WithSize(140, 45))
+			h := uitest.Render(t, Root(stg), termtest.Config{Width: 140, Height: 45})
 			for _, c := range []*palette{dark, light} {
 				if c == light {
 					h.ClickByText("Dark ▾")
@@ -105,7 +106,7 @@ func TestWorkbenchEdges(t *testing.T) {
 					return kitex.Text("Example")
 				},
 			}})
-			h := termtest.Render(t, Root(stg), termtest.WithSize(width, 45))
+			h := uitest.Render(t, Root(stg), termtest.Config{Width: width, Height: 45})
 			divider := width/4 - 1
 			h.ExpectScreen().
 				Region(divider-1, 3, 1, 1).ToHaveBackground(dark.field).
@@ -454,7 +455,7 @@ func TestPersistentGroups(t *testing.T) {
 			stg.Register("Beta", []stage.Scene{
 				{Name: "Second", Render: scene}, {Name: "Third", Render: scene},
 			})
-			h := termtest.Render(t, Root(stg), termtest.WithSize(140, 45))
+			h := uitest.Render(t, Root(stg), termtest.Config{Width: 140, Height: 45})
 			check := func(alpha, beta, selected string) {
 				t.Helper()
 				text := h.DumpText()

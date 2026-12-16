@@ -3,11 +3,14 @@ package demoutil_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -49,11 +52,17 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 		)
 	})
 
-	env := gfxtest.New(t, 640, 420, gfxtest.WithColorScheme(gfx.ColorSchemeLight))
-	env.Render(TestApp())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:       640,
+			Height:      420,
+			ColorScheme: gfx.ColorSchemeLight,
+		},
+	})
+	uitest.Mount(t, env, TestApp())
 	env.Flush()
 
-	gfxtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Section One")
+	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Section One")
 
 	card := env.GetNodeByID("card-1")
 	cLight, _ := style.ComputedFor(card)
@@ -75,5 +84,5 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 	}
 	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 	env.Flush()
-	gfxtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Section Two")
+	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Section Two")
 }

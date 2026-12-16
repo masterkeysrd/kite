@@ -6,12 +6,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func TestDashboardSnapshot(t *testing.T) {
-	env := gfxtest.New(t, 640, 420)
-	env.Render(App())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 640, Height: 420},
+	})
+	uitest.Mount(t, env, App())
 	frame := env.LastScene()
 	if len(frame.Images) != 1 ||
 		len(frame.Clips) < 2 ||
@@ -20,7 +25,7 @@ func TestDashboardSnapshot(t *testing.T) {
 		t.Fatal("expected a badge, clipped station list, glyphs and four card shadows")
 	}
 	list := env.GetNodeByID("stations")
-	gfxtest.Expect(t, list).ToHaveID("stations")
+	domtest.Expect(t, list).ToHaveID("stations")
 	r, ok := list.GetBoundingClientRect()
 	if !ok {
 		t.Fatal("station list has no bounds")

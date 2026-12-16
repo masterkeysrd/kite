@@ -4,38 +4,45 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func TestGfxGuideSignupForm(t *testing.T) {
-	env := gfxtest.New(t, 520, 300)
-	env.Render(signupForm())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 520, Height: 300},
+	})
+	uitest.Mount(t, env, signupForm())
 	field := formsServicesVisible(t, env, "signup-name")
 	notes := formsServicesVisible(t, env, "signup-notes")
 	submit := formsServicesVisible(t, env, "signup-submit")
 	feedback := formsServicesVisible(t, env, "signup-feedback")
 
-	gfxtest.Expect(t, field).ToBeFocused()
+	domtest.Expect(t, field).ToBeFocused()
 	env.Play("  ", "<Enter>")
-	gfxtest.Expect(t, feedback).ToHaveTextContent("Please enter your name first.")
+	domtest.Expect(t, feedback).ToHaveTextContent("Please enter your name first.")
 
 	env.Play("Ada  ", "<Enter>")
-	gfxtest.Expect(t, field).ToHaveValue("  Ada  ")
-	gfxtest.Expect(t, feedback).ToHaveTextContent("Welcome, Ada!")
+	domtest.Expect(t, field).ToHaveValue("  Ada  ")
+	domtest.Expect(t, feedback).ToHaveTextContent("Welcome, Ada!")
 
 	env.Play("<Tab>")
-	gfxtest.Expect(t, notes).ToBeFocused().ToHaveTextContent("Release notes: Off")
+	domtest.Expect(t, notes).ToBeFocused().ToHaveTextContent("Release notes: Off")
 	env.Play("<Enter>")
-	gfxtest.Expect(t, notes).ToHaveTextContent("Release notes: On")
+	domtest.Expect(t, notes).ToHaveTextContent("Release notes: On")
 	env.Play("<Tab>")
-	gfxtest.Expect(t, submit).ToBeFocused()
+	domtest.Expect(t, submit).ToBeFocused()
 	env.Play("<Enter>")
-	gfxtest.Expect(t, feedback).ToHaveTextContent("Welcome, Ada! Release notes enabled.")
+	domtest.Expect(t, feedback).ToHaveTextContent("Welcome, Ada! Release notes enabled.")
 }
 
 func TestGfxGuideServiceTable(t *testing.T) {
-	env := gfxtest.New(t, 520, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 520, Height: 300},
+	})
 	env.Window.Body().AppendChild(serviceTable())
 	env.Flush()
 
@@ -52,7 +59,7 @@ func TestGfxGuideServiceTable(t *testing.T) {
 			t.Fatalf("%s row has type %T, want a GFX view", id, row)
 		}
 		latencies[i] = formsServicesVisible(t, env, "service-latency-"+id)
-		gfxtest.Expect(t, latencies[i]).ToHaveTextContent(initial[i])
+		domtest.Expect(t, latencies[i]).ToHaveTextContent(initial[i])
 		textNodes[i] = latencies[i].FirstChild()
 	}
 	summary := formsServicesVisible(t, env, "service-summary")
@@ -71,7 +78,7 @@ func TestGfxGuideServiceTable(t *testing.T) {
 		if summary.FirstChild() != summaryText {
 			t.Error("summary text node was replaced")
 		}
-		gfxtest.Expect(t, summary).ToHaveTextContent(message)
+		domtest.Expect(t, summary).ToHaveTextContent(message)
 	}
 
 	assertView([3]bool{}, "Sample 1  ·  Showing 3 of 3  ·  Avg 34 ms")
@@ -89,7 +96,7 @@ func TestGfxGuideServiceTable(t *testing.T) {
 		if latency != latencies[i] || latencies[i].FirstChild() != textNodes[i] {
 			t.Errorf("%s latency should retain its element and text node", ids[i])
 		}
-		gfxtest.Expect(t, latency).ToHaveTextContent(want)
+		domtest.Expect(t, latency).ToHaveTextContent(want)
 	}
 }
 

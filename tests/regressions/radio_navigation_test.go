@@ -12,7 +12,7 @@ import (
 )
 
 func TestRadioArrowNavigationFocus(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	cb := element.Checkbox(false)

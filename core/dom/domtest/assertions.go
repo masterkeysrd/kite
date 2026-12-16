@@ -1,0 +1,169 @@
+package domtest
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/masterkeysrd/kite/core/dom"
+)
+
+// Assertion checks one public node. Its methods return the same assertion.
+type Assertion struct {
+	tb   testing.TB
+	node dom.Node
+}
+
+// Expect starts a chain, stopping the test immediately for a nil node.
+func Expect(tb testing.TB, node dom.Node) *Assertion {
+	tb.Helper()
+	if node == nil {
+		tb.Fatalf("expected a DOM node, got nil")
+	}
+	return &Assertion{tb, node}
+}
+
+func state[T any](a *Assertion) (T, bool) {
+	a.tb.Helper()
+	value, ok := trait[T](a.node, unwrapFallback)
+	if !ok {
+		a.tb.Errorf("%T does not implement %T", a.node, new(T))
+	}
+	return value, ok
+}
+
+func suffix(msgs []any) string {
+	if len(msgs) == 0 {
+		return ""
+	}
+	return ": " + fmt.Sprint(msgs...)
+}
+
+func (a *Assertion) check(name string, got, want any, msgs []any) {
+	a.tb.Helper()
+	defer func() {
+		if recover() != nil {
+			a.tb.Errorf("cannot compare %s of types %T and %T%s", name, got, want, suffix(msgs))
+		}
+	}()
+	if got != want {
+		a.tb.Errorf("%s = %#v, want %#v%s", name, got, want, suffix(msgs))
+	}
+}
+
+// ToHaveID checks the element ID.
+func (a *Assertion) ToHaveID(want string, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if id, ok := unwrapFallback.ID(a.node); !ok || id != want {
+		a.tb.Errorf("ID = %q (element: %t), want %q%s", id, ok, want, suffix(msgs))
+	}
+	return a
+}
+
+// ToHaveClass checks the entire class string.
+func (a *Assertion) ToHaveClass(want string, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if el, ok := state[dom.Element](a); ok {
+		a.check("class", el.Class(), want, msgs)
+	}
+	return a
+}
+
+// ToHaveValue checks the control's value using Go equality. Values that
+// cannot be compared are reported as errors.
+func (a *Assertion) ToHaveValue(want any, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if v, ok := unwrapFallback.Value(a.node); ok {
+		a.check("value", v, want, msgs)
+	} else {
+		a.tb.Errorf("%T is not a form control%s", a.node, suffix(msgs))
+	}
+	return a
+}
+
+// ToHaveValueContaining checks a substring of a string-valued form control.
+func (a *Assertion) ToHaveValueContaining(want string, msgs ...any) *Assertion {
+	a.tb.Helper()
+	v, ok := unwrapFallback.Value(a.node)
+	if !ok {
+		a.tb.Errorf("%T is not a form control%s", a.node, suffix(msgs))
+		return a
+	}
+	if text, ok := v.(string); !ok || !strings.Contains(text, want) {
+		a.tb.Errorf("value = %#v, want a string containing %q%s", v, want, suffix(msgs))
+	}
+	return a
+}
+
+// ToBeChecked checks the checked state, not the submission value.
+func (a *Assertion) ToBeChecked(want bool, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if c, ok := state[dom.Checkable](a); ok {
+		a.check("checked", c.Checked(), want, msgs)
+	}
+	return a
+}
+
+// ToBeDisabled checks whether the control is disabled.
+func (a *Assertion) ToBeDisabled(want bool, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if v, ok := unwrapFallback.Disabled(a.node); ok {
+		a.check("disabled", v, want, msgs)
+	} else {
+		a.tb.Errorf("%T has no disabled state%s", a.node, suffix(msgs))
+	}
+	return a
+}
+
+// ToHaveTextContent checks the exact text of the subtree.
+func (a *Assertion) ToHaveTextContent(want string, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if got, ok := textMatches(a.node, want); !ok {
+		a.check("text content", got, want, msgs)
+	}
+	return a
+}
+
+// ToHaveChildCount checks the number of direct public children.
+func (a *Assertion) ToHaveChildCount(want int, msgs ...any) *Assertion {
+	a.tb.Helper()
+	n := 0
+	for range a.node.ChildNodes() {
+		n++
+	}
+	a.check("child count", n, want, msgs)
+	return a
+}
+
+// ToHaveChildrenText checks each direct child's text in document order.
+func (a *Assertion) ToHaveChildrenText(want []string, msgs ...any) *Assertion {
+	a.tb.Helper()
+	var got []string
+	for child := range a.node.ChildNodes() {
+		got = append(got, child.TextContent())
+	}
+	if !slices.Equal(got, want) {
+		a.tb.Errorf("children text = %q, want %q%s", got, want, suffix(msgs))
+	}
+	return a
+}
+
+func (a *Assertion) focused() bool {
+	doc := a.node.OwnerDocument()
+	return doc != nil && doc.CurrentFocus() == a.node
+}
+
+// ToBeFocused checks that the owning document gives this node focus.
+func (a *Assertion) ToBeFocused(msgs ...any) *Assertion {
+	a.tb.Helper()
+	a.check("focused", a.focused(), true, msgs)
+	return a
+}
+
+// ToNotBeFocused checks that this node does not hold focus.
+func (a *Assertion) ToNotBeFocused(msgs ...any) *Assertion {
+	a.tb.Helper()
+	a.check("focused", a.focused(), false, msgs)
+	return a
+}

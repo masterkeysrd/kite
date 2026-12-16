@@ -26,14 +26,16 @@ var Greeter = kitex.FC("Greeter", func(kitex.NoProps) kitex.Node {
 })
 ```
 
-Create an environment with a viewport in logical pixels, render the component, focus the field, and type:
+Use `gfx/ui/uitest` to render the component and `core/dom/domtest` to check its state.
+The viewport is in logical pixels:
 
 ```go
 func TestGreeter(t *testing.T) {
-	env := gfxtest.New(t, 320, 120)
-	env.Render(Greeter())
+	env := uitest.Render(t, Greeter(), gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 320, Height: 120},
+	})
 
-	field := env.GetNodeByID("name")
+	field := domtest.ByID[dom.Element](t, env, "name")
 	bounds, ok := field.GetBoundingClientRect()
 	if !ok {
 		t.Fatal("name field has no layout")
@@ -41,23 +43,29 @@ func TestGreeter(t *testing.T) {
 	env.Click(bounds.Origin.X+4, bounds.Origin.Y+4)
 	env.Play("Ada")
 
-	gfxtest.Expect(t, field).ToHaveValue("Ada").ToBeFocused()
-	gfxtest.Expect(t, env.GetNodeByID("greeting")).ToHaveTextContent("Hello, Ada")
+	domtest.Expect(t, field).ToHaveValue("Ada").ToBeFocused()
+	domtest.Expect(t, env.GetNodeByID("greeting")).ToHaveTextContent("Hello, Ada")
 }
 ```
 
-`gfxtest.New` registers cleanup with `t`, so there is nothing to close. Every input helper flushes the engine afterwards, so assertions see the finished state.
+`uitest.Render` flushes the first frame and registers cleanup for the root and window. Every input helper flushes the engine afterwards, so assertions see the finished state.
 
 ## Mount a tree
 
 | Method | Use it to |
 | --- | --- |
-| `env.Render(node)` | Mount a Kitex node, or re-render it with new props |
+| `env.Rerender(node)` | Update the Kitex tree in the same root |
+| `env.Unmount()` | Remove the Kitex tree before test cleanup |
 | `env.Window.Body().AppendChild(element)` | Append an imperative tree, then call `env.Flush()` |
 | `env.Flush()` | Process pending work after a change you made outside the helpers |
 | `env.Resize(w, h, scale)` | Change the viewport and scale factor |
 
-`gfxtest.New(t, w, h, opts...)` builds its engine with [`gfx/offscreen`](services.md#where-a-gfx-app-runs) and an in-memory recorder. Options adjust the `offscreen.Config`: `gfxtest.WithScaleFactor(2)` renders at twice the density, `gfxtest.WithClipboard(fake)` supplies a fake clipboard, and `gfxtest.WithConfig(func(*offscreen.Config))` reaches every other setting.
+For imperative elements use `env := gfxtest.New(t, gfxtest.Config{})` without Kitex.
+This creates an 800×600 [`gfx/offscreen`](services.md#where-a-gfx-app-runs) window
+with an in-memory recorder. Set `cfg.Offscreen.ScaleFactor = 2` for twice the density
+or `cfg.Offscreen.Clipboard = fake` to supply a clipboard. To mount Kitex after
+configuring a live environment, use `h := uitest.Mount(t, env, node)` once and
+`h.Rerender(next)` for subsequent updates.
 
 ## Send input
 
@@ -76,17 +84,26 @@ Coordinates are logical pixels in window space. Find an element's position with 
 
 ## Assert on elements
 
-`gfxtest.Expect(t, node)` starts a chain. Each method reports a failure and returns the assertion, so calls can be chained:
+`domtest.Expect(t, node)` starts a chain. Each method reports a failure and returns the assertion, so calls can be chained:
 
 | Method | Checks |
 | --- | --- |
 | `ToHaveID(id)` | The element's ID |
 | `ToHaveTextContent(text)` | The text of the node and its descendants |
-| `ToHaveValue(v)` | The value of a form control such as `TextInput` |
-| `ToBeDisabled(want)` | Whether a disableable element is disabled |
-| `ToBeFocused()` | That the node holds focus |
+| `ToHaveValue(v)` | The exact value of a `dom.FormControl` such as `TextInput` |
+| `ToHaveValueContaining(text)` | A substring of a string-valued control |
+| `ToBeDisabled(want)` | Read-only disabled state from `dom.DisabledState` |
+| `ToBeFocused()` / `ToNotBeFocused()` | Focus in the owning document |
+| `ToBeChecked(want)` | Checked state from `dom.Checkable`, independent of the form value |
+| `ToHaveClass(class)` | The entire class string |
+| `ToHaveChildCount(n)` / `ToHaveChildrenText(texts)` | Direct public children in order |
 
 `env.GetNodeByID(id)` returns the first element with that ID, or `nil`. Give elements an `ID` when a test needs to find them. `Expect` fails the test immediately on a nil node instead of panicking.
+
+Use `env.QueryByText(text)` for an optional match, `env.GetByText(t, text)` for a
+required one, or `env.FindByText(ctx, text)` to flush and retry. The `ByTextMatch`
+variants take a regular expression. `domtest.SpyEvents(t, target, kind)` records
+events until cleanup.
 
 ## Inspect what was drawn
 
@@ -121,7 +138,9 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 
 ## Test menus, trays, and floating panels
 
-`gfxtest.New` automatically wires an in-memory `tray.MemoryTray` (override with `gfxtest.WithTray(...)`) and attaches Kite's overlay context menu fallback (`gfx.AttachContextMenuFallback`). For tray-panel components that start hidden, create the environment with `gfxtest.NewTrayPanel(t, w, h, opts...)`.
+`gfxtest.New` attaches the overlay context menu fallback and supplies a memory tray.
+Use `cfg.Offscreen.Tray` for a custom tray or `cfg.NoTray = true` to omit the default.
+`gfxtest.NewTrayPanel(t, cfg)` starts hidden.
 
 | Method | Use it to |
 | --- | --- |
@@ -134,7 +153,7 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 | `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `WindowState.Visible`) |
 | `env.SetAppMenuHosted(hosted)` | Simulate the resolved application menu presentation: `true` is `PresentNative` (the OS bar shows it, `ui.AppMenu` renders nothing), `false` is `PresentManaged` |
 | `env.AppMenuHosted()` | Report whether the simulated OS bar shows the application menu |
-| `gfxtest.WithConfig(func(c *offscreen.Config) { c.Traits = ... })` | Run with explicit platform Traits, for example `MenuBarAltKeys` to test Alt / F10 menu bar keys |
+| `cfg.Offscreen.Traits` | Run with explicit platform Traits, for example `MenuBarAltKeys` to test Alt / F10 menu bar keys |
 | `env.SetAutoHeight(v)` | Enable auto-height root layout behavior for panel tests |
 | `env.MeasureContentHeight(w)` | Measure the laid-out content height of the mounted root at width `w` |
 
@@ -156,7 +175,7 @@ The headless environment simulates the host-side window state that custom titleb
 | `env.CloseRequested()` / `env.WindowMenuCalls()` | Assert `Close()` and `ShowWindowMenu(x, y)` invocations |
 | `env.Opacity()` / `env.SetOpacity(v)` | Inspect or update whole-window opacity (clamped to `[0, 1]`, driving `WindowState.Opacity`) |
 | `env.ClientOpacityActive()` / `env.SetNativeOpacitySupported(v)` | Toggle native opacity simulation and check the client-side scene-alpha fallback path |
-| `env.NativeOpacity()` | Read the opacity value last applied by the simulated native window |
+| `env.NativeTransparency()` | Read the opacity value last applied by the simulated native window |
 | `env.ReducedTransparency()` / `env.SetReducedTransparency(v)` | Inspect or flip the simulated OS reduce-transparency flag (driving `UseTheme` and `style.Q().ReducedTransparency()`) |
 
 ## Test multi-surface apps with a fake platform

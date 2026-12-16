@@ -11,7 +11,7 @@ import (
 )
 
 func TestTableGrouping_Sorting(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	// Create sections in "wrong" order: tfoot, tbody, thead
@@ -30,7 +30,7 @@ func TestTableGrouping_Sorting(t *testing.T) {
 }
 
 func TestTableGrouping_AnonymousGroups(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	// Table with direct TRs
@@ -58,7 +58,7 @@ func TestTableGrouping_AnonymousGroups(t *testing.T) {
 }
 
 func TestTableGrouping_ColumnSynchronization(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	// Table with wide cell in tbody and narrow cell in thead

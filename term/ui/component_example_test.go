@@ -19,7 +19,7 @@ func ExampleButton_component() {
 		}, kitex.Text(label()))
 	})
 
-	env := termtest.New(nil, 8, 3)
+	env := termtest.New(nil, termtest.Config{Width: 8, Height: 3})
 	defer env.Close()
 	root := ui.CreateRoot(env.Document().Body())
 	root.Render(switcher())
@@ -37,7 +37,7 @@ func ExampleBox_container() {
 		return ui.Box(ui.BoxProps{}, children...)
 	})
 
-	env := termtest.New(nil, 20, 3)
+	env := termtest.New(nil, termtest.Config{Width: 20, Height: 3})
 	defer env.Close()
 	root := ui.CreateRoot(env.Document().Body())
 	root.Render(panel(kitex.Text("Release notes")))
@@ -59,7 +59,7 @@ func ExampleButton_state() {
 		}, kitex.Textf("Count: %d", count()))
 	})
 
-	env := termtest.New(nil, 12, 3)
+	env := termtest.New(nil, termtest.Config{Width: 12, Height: 3})
 	defer env.Close()
 	root := ui.CreateRoot(env.Document().Body())
 	root.Render(counter())

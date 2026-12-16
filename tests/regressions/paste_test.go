@@ -11,7 +11,7 @@ import (
 )
 
 func TestPaste_CtrlV(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	// Set initial clipboard content in backend.

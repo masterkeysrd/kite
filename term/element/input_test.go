@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
@@ -509,7 +510,7 @@ func TestInput_MaskOnlyWithoutPassword(t *testing.T) {
 }
 
 func TestInput_PasswordRenderingAndFormSubmit(t *testing.T) {
-	env := termtest.New(t, 40, 5)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 5})
 	defer env.Close()
 
 	var submitted map[string]any
@@ -535,14 +536,14 @@ func TestInput_PasswordRenderingAndFormSubmit(t *testing.T) {
 	env.Play("s", "3", "c", "r", "3", "t")
 	env.Flush()
 
-	termtest.Expect(t, inp).ToHaveValue("s3cr3t")
+	domtest.Expect(t, inp).ToHaveValue("s3cr3t")
 	if lastChange != "s3cr3t" {
 		t.Errorf("OnChange = %q, want %q", lastChange, "s3cr3t")
 	}
 	termtest.ExpectScreen(t, env).
 		ToContainText("••••••").
 		ToNotContainText("s3cr3t")
-	termtest.Expect(t, inp).ToHaveCursorAt(6, 0)
+	termtest.ExpectCursor(t, inp, 6, 0)
 
 	env.KeyPress("enter")
 	env.Flush()
@@ -619,7 +620,7 @@ func TestInput_PlaceholderUpdateDoesNotDuplicate(t *testing.T) {
 }
 
 func TestInput_MaskedPlaceholderRemainsUnmasked(t *testing.T) {
-	env := termtest.New(t, 40, 5)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 5})
 	defer env.Close()
 
 	inp := element.Input("").
@@ -640,7 +641,7 @@ func TestInput_MaskedPlaceholderRemainsUnmasked(t *testing.T) {
 	termtest.ExpectScreen(t, env).
 		ToContainText("••").
 		ToNotContainText("Enter password")
-	termtest.Expect(t, inp).ToHaveValue("ab")
+	domtest.Expect(t, inp).ToHaveValue("ab")
 
 	env.Play("<Backspace>", "<Backspace>")
 	env.Flush()
@@ -648,11 +649,11 @@ func TestInput_MaskedPlaceholderRemainsUnmasked(t *testing.T) {
 	termtest.ExpectScreen(t, env).
 		ToContainText("Enter password").
 		ToNotContainText("•")
-	termtest.Expect(t, inp).ToHaveValue("")
+	domtest.Expect(t, inp).ToHaveValue("")
 }
 
 func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
-	env := termtest.New(t, 40, 5)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 5})
 	defer env.Close()
 
 	// Bytes: 'a' (1) + 'é' (2) + '🚀' (4) + 'b' (1) = 8 bytes, 4 grapheme clusters.
@@ -665,7 +666,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 		ToNotContainText("aé🚀b")
 
 	// Cursor starts at end: column 4, buffer offset 8.
-	termtest.Expect(t, inp).ToHaveCursorAt(4, 0)
+	termtest.ExpectCursor(t, inp, 4, 0)
 	if off := inp.Buffer().ByteOffset(); off != 8 {
 		t.Fatalf("initial ByteOffset = %d, want 8", off)
 	}
@@ -673,7 +674,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	// Move left across 'b' -> offset 7, column 3.
 	env.KeyPress("left")
 	env.Flush()
-	termtest.Expect(t, inp).ToHaveCursorAt(3, 0)
+	termtest.ExpectCursor(t, inp, 3, 0)
 	if off := inp.Buffer().ByteOffset(); off != 7 {
 		t.Errorf("after 1st left ByteOffset = %d, want 7", off)
 	}
@@ -681,7 +682,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	// Move left across '🚀' -> offset 3, column 2.
 	env.KeyPress("left")
 	env.Flush()
-	termtest.Expect(t, inp).ToHaveCursorAt(2, 0)
+	termtest.ExpectCursor(t, inp, 2, 0)
 	if off := inp.Buffer().ByteOffset(); off != 3 {
 		t.Errorf("after 2nd left ByteOffset = %d, want 3", off)
 	}
@@ -689,7 +690,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	// Move left across 'é' -> offset 1, column 1.
 	env.KeyPress("left")
 	env.Flush()
-	termtest.Expect(t, inp).ToHaveCursorAt(1, 0)
+	termtest.ExpectCursor(t, inp, 1, 0)
 	if off := inp.Buffer().ByteOffset(); off != 1 {
 		t.Errorf("after 3rd left ByteOffset = %d, want 1", off)
 	}
@@ -697,7 +698,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	// Move left across 'a' -> offset 0, column 0.
 	env.KeyPress("left")
 	env.Flush()
-	termtest.Expect(t, inp).ToHaveCursorAt(0, 0)
+	termtest.ExpectCursor(t, inp, 0, 0)
 	if off := inp.Buffer().ByteOffset(); off != 0 {
 		t.Errorf("after 4th left ByteOffset = %d, want 0", off)
 	}
@@ -712,11 +713,11 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 		t.Errorf("Value() = %q, want %q", got, "aéX🚀b")
 	}
 	termtest.ExpectScreen(t, env).ToContainText("•••••")
-	termtest.Expect(t, inp).ToHaveCursorAt(3, 0)
+	termtest.ExpectCursor(t, inp, 3, 0)
 }
 
 func TestInput_MaskedMouseClickAndDragSelection_UTF8(t *testing.T) {
-	env := termtest.New(t, 40, 5)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 5})
 	defer env.Close()
 
 	selBg := color.RGBA{R: 10, G: 20, B: 30, A: 255}
@@ -734,7 +735,7 @@ func TestInput_MaskedMouseClickAndDragSelection_UTF8(t *testing.T) {
 	if off := inp.Buffer().ByteOffset(); off != 3 {
 		t.Errorf("click at x=2 gave ByteOffset = %d, want 3", off)
 	}
-	termtest.Expect(t, inp).ToHaveCursorAt(2, 0)
+	termtest.ExpectCursor(t, inp, 2, 0)
 
 	// Click at column 3 (start of 4th glyph 'b', real byte offset 7).
 	env.Click(3, 0)
@@ -742,7 +743,7 @@ func TestInput_MaskedMouseClickAndDragSelection_UTF8(t *testing.T) {
 	if off := inp.Buffer().ByteOffset(); off != 7 {
 		t.Errorf("click at x=3 gave ByteOffset = %d, want 7", off)
 	}
-	termtest.Expect(t, inp).ToHaveCursorAt(3, 0)
+	termtest.ExpectCursor(t, inp, 3, 0)
 
 	// Drag from column 1 ('é', offset 1) to column 3 (end of '🚀', offset 7).
 	env.MouseDown(1, 0, event.ButtonLeft)
@@ -781,11 +782,11 @@ func TestInput_MaskedMouseClickAndDragSelection_UTF8(t *testing.T) {
 		t.Errorf("Value() after deleting selection = %q, want %q", got, "ab")
 	}
 	termtest.ExpectScreen(t, env).ToContainText("••")
-	termtest.Expect(t, inp).ToHaveCursorAt(1, 0)
+	termtest.ExpectCursor(t, inp, 1, 0)
 }
 
 func TestInput_MaskedDynamicToggle(t *testing.T) {
-	env := termtest.New(t, 40, 5)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 5})
 	defer env.Close()
 
 	// "🚀a": unmasked width is 3 cells (🚀=2, a=1); masked width is 2 cells (••).
@@ -794,7 +795,7 @@ func TestInput_MaskedDynamicToggle(t *testing.T) {
 	env.Flush()
 
 	termtest.ExpectScreen(t, env).ToContainText("🚀 a")
-	termtest.Expect(t, inp).ToHaveCursorAt(3, 0)
+	termtest.ExpectCursor(t, inp, 3, 0)
 
 	// Toggle password on without changing buffer version.
 	inp.WithPassword(true)
@@ -803,23 +804,23 @@ func TestInput_MaskedDynamicToggle(t *testing.T) {
 	termtest.ExpectScreen(t, env).
 		ToContainText("••").
 		ToNotContainText("🚀")
-	termtest.Expect(t, inp).ToHaveCursorAt(2, 0)
+	termtest.ExpectCursor(t, inp, 2, 0)
 
 	// Switch to custom mask rune '*'.
 	inp.WithMask('*')
 	env.Flush()
 	termtest.ExpectScreen(t, env).ToContainText("**")
-	termtest.Expect(t, inp).ToHaveCursorAt(2, 0)
+	termtest.ExpectCursor(t, inp, 2, 0)
 
 	// Toggle masking completely off.
 	inp.WithMask(0).WithPassword(false)
 	env.Flush()
 	termtest.ExpectScreen(t, env).ToContainText("🚀 a")
-	termtest.Expect(t, inp).ToHaveCursorAt(3, 0)
+	termtest.ExpectCursor(t, inp, 3, 0)
 }
 
 func TestInput_MaskedHorizontalScroll(t *testing.T) {
-	env := termtest.New(t, 20, 5)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 5})
 	defer env.Close()
 
 	inp := element.Input("").
@@ -833,7 +834,7 @@ func TestInput_MaskedHorizontalScroll(t *testing.T) {
 	env.Play("1", "2", "3", "4", "5", "6", "7", "8")
 	env.Flush()
 
-	termtest.Expect(t, inp).ToHaveValue("12345678")
+	domtest.Expect(t, inp).ToHaveValue("12345678")
 	sx, sy := inp.Scroll()
 	if sx <= 0 || sy != 0 {
 		t.Errorf("Scroll() = (%v, %v), want sx > 0 and sy == 0", sx, sy)
@@ -851,7 +852,7 @@ func TestInput_MaskedHorizontalScroll(t *testing.T) {
 }
 
 func TestInput_MaskedBorderAndPadding(t *testing.T) {
-	env := termtest.New(t, 30, 5)
+	env := termtest.New(t, termtest.Config{Width: 30, Height: 5})
 	defer env.Close()
 
 	inp := element.Input("aébc").
@@ -866,7 +867,7 @@ func TestInput_MaskedBorderAndPadding(t *testing.T) {
 	env.Flush()
 
 	// Border left (1) + Padding left (1) = 2; 4 bullets end at x = 6.
-	termtest.Expect(t, inp).ToHaveCursorAt(6, 1)
+	termtest.ExpectCursor(t, inp, 6, 1)
 
 	// Click on the 3rd bullet (content x=2 -> screen x=4, y=1) -> byte offset 3 ('b').
 	env.Click(4, 1)
@@ -874,11 +875,11 @@ func TestInput_MaskedBorderAndPadding(t *testing.T) {
 	if got := inp.Buffer().ByteOffset(); got != 3 {
 		t.Errorf("click on bordered+padded masked input offset = %d, want 3", got)
 	}
-	termtest.Expect(t, inp).ToHaveCursorAt(4, 1)
+	termtest.ExpectCursor(t, inp, 4, 1)
 }
 
 func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
-	env := termtest.New(t, 40, 5)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 5})
 	defer env.Close()
 
 	inp := element.Input("secret").WithID("pwd").WithPassword(true)

@@ -44,7 +44,7 @@ func TestListRowHeapBudget(t *testing.T) {
 		Width(style.Cells(24)).
 		TextAlign(style.TextAlignRight)
 
-	env := termtest.New(t, 120, 40)
+	env := termtest.New(t, termtest.Config{Width: 120, Height: 40})
 	env.Mount(element.Box())
 	env.Flush()
 	before := retainedHeap()

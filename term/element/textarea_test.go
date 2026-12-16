@@ -19,6 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
 func TestTextAreaWrapCaret(t *testing.T) {
@@ -40,7 +41,7 @@ func TestTextAreaWrapCaret(t *testing.T) {
 		{"after newline", "abcd\ne", 5, 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 12, 6)
+			env := termtest.New(t, termtest.Config{Width: 12, Height: 6})
 			defer env.Close()
 			area := element.TextArea(tc.value).Style(style.S().Width(style.Cells(5)))
 			env.Mount(area)
@@ -67,7 +68,7 @@ func TestTextAreaWrapNavigation(t *testing.T) {
 		{"ab界界", 5, 2, 2},
 	} {
 		value := tc.value
-		env := termtest.New(t, 12, 6)
+		env := termtest.New(t, termtest.Config{Width: 12, Height: 6})
 		field := style.S().Width(style.Cells(5))
 		area := element.TextArea(value).Style(field)
 		env.Mount(area)
@@ -107,7 +108,7 @@ func TestTextAreaWrapNavigation(t *testing.T) {
 
 func TestTextAreaWrapAffinity(t *testing.T) {
 	for _, value := range []string{"abcd", "ab c"} {
-		env := termtest.New(t, 12, 6)
+		env := termtest.New(t, termtest.Config{Width: 12, Height: 6})
 		area := element.TextArea(value).Style(style.S().Width(style.Cells(5)))
 		env.Mount(area)
 		env.Flush()
@@ -138,7 +139,10 @@ func TestTextAreaWrapAffinity(t *testing.T) {
 
 func TestTextAreaControlledSameValue(t *testing.T) {
 	for _, span := range [][2]int{{2, 2}, {1, 3}} {
-		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{ID: "area", Value: "abc"}))
+		h := uitest.Render(t, ui.TextArea(ui.TextAreaProps{
+			ID:    "area",
+			Value: "abc",
+		}), termtest.Config{})
 		area, ok := h.GetNodeByID("area").(*element.TextAreaElement)
 		if !ok {
 			t.Fatal("missing textarea")
@@ -157,7 +161,7 @@ func TestTextAreaControlledSameValue(t *testing.T) {
 }
 
 func BenchmarkTextAreaWrapLayout(b *testing.B) {
-	env := termtest.New(b, 20, 5)
+	env := termtest.New(b, termtest.Config{Width: 20, Height: 5})
 	defer env.Close()
 	area := element.TextArea("").Style(style.S().Width(style.Cells(5)))
 	env.Mount(area)
@@ -172,7 +176,7 @@ func BenchmarkTextAreaWrapLayout(b *testing.B) {
 }
 
 func BenchmarkTextAreaWrapCaret(b *testing.B) {
-	env := termtest.New(b, 20, 5)
+	env := termtest.New(b, termtest.Config{Width: 20, Height: 5})
 	defer env.Close()
 	area := element.TextArea("abcd").Style(style.S().Width(style.Cells(5)))
 	env.Mount(area)
@@ -525,7 +529,7 @@ func TestTextArea_CursorVisibilityAtBoundary(t *testing.T) {
 
 func TestTextAreaZeroPadding(t *testing.T) {
 	for _, value := range []string{"abcd", "ab界"} {
-		env := termtest.New(t, 12, 5)
+		env := termtest.New(t, termtest.Config{Width: 12, Height: 5})
 		area := element.TextArea(value).Style(style.S().Width(style.Cells(4)).Padding(0))
 		env.Mount(area)
 		env.Flush()

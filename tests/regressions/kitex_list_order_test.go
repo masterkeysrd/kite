@@ -32,7 +32,7 @@ var ListItem = kitex.FC("ListItem", func(props ItemProps) kitex.Node {
 })
 
 func TestKitexReverseWithButtonClick(t *testing.T) {
-	env := termtest.New(t, 80, 20)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 20})
 	defer env.Close()
 
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -116,7 +116,7 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 }
 
 func TestKitexInsertAtStartWithReverse(t *testing.T) {
-	env := termtest.New(t, 80, 20)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 20})
 	defer env.Close()
 
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {

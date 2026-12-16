@@ -30,7 +30,7 @@ func TestTextControlHardwareCaret(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 40, 8)
+			env := termtest.New(t, termtest.Config{Width: 40, Height: 8})
 			defer env.Close()
 
 			env.Mount(tc.control)
@@ -49,7 +49,7 @@ func TestTextControlHardwareCaret(t *testing.T) {
 }
 
 func TestScrolledPublicSelection(t *testing.T) {
-	env := termtest.New(t, 30, 5)
+	env := termtest.New(t, termtest.Config{Width: 30, Height: 5})
 	defer env.Close()
 
 	text := element.Text("éabcdef")
@@ -90,7 +90,7 @@ func TestScrolledPublicSelection(t *testing.T) {
 }
 
 func TestCursorPrecedence(t *testing.T) {
-	env := termtest.New(t, 40, 8)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 8})
 	defer env.Close()
 
 	input := element.Input("abc")

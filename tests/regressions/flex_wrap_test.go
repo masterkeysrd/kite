@@ -11,7 +11,7 @@ import (
 // Regression test for FlexWrap — covers issue where wrapping flex containers
 // don't shrink because their Min intrinsic size is calculated as sum of children.
 func TestFlexWrapMinSize(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	// Create a wrapping flex container with 5 items, each 10 wide.
@@ -60,7 +60,7 @@ func TestFlexWrapMinSize(t *testing.T) {
 }
 
 func TestFlexWrapMinSizeFail(t *testing.T) {
-	env := termtest.New(t, 40, 20)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 20})
 	defer env.Close()
 
 	// Root is a FlexRow (reproducing L14 in the dump).

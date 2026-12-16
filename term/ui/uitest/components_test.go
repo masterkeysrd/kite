@@ -1,4 +1,4 @@
-package termtest_test
+package uitest_test
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
 type counterProps struct {
@@ -80,7 +81,7 @@ var Greeter = kitex.FC("Greeter", func(props struct{ Name string }) kitex.Node {
 })
 
 func TestHarness_InteractiveCounter(t *testing.T) {
-	h := termtest.Render(t, Counter.Props(counterProps{Initial: 0}))
+	h := uitest.Render(t, Counter.Props(counterProps{Initial: 0}), termtest.Config{})
 
 	h.ExpectScreen().
 		ToContainText("Count: 0").
@@ -98,7 +99,7 @@ func TestHarness_InteractiveCounter(t *testing.T) {
 }
 
 func TestHarness_InputTypingAndPlay(t *testing.T) {
-	h := termtest.Render(t, InputApp())
+	h := uitest.Render(t, InputApp(), termtest.Config{})
 
 	inputEl := h.GetNodeByID("name-input").(*element.InputElement)
 	inputEl.Focus()
@@ -114,7 +115,7 @@ func TestHarness_InputTypingAndPlay(t *testing.T) {
 }
 
 func TestHarness_RerenderAndUnmount(t *testing.T) {
-	h := termtest.Render(t, Greeter.Props(struct{ Name string }{Name: "Alice"}))
+	h := uitest.Render(t, Greeter.Props(struct{ Name string }{Name: "Alice"}), termtest.Config{})
 	h.ExpectScreen().ToContainText("Welcome, Alice")
 
 	h.Rerender(Greeter.Props(struct{ Name string }{Name: "Bob"}))
@@ -130,7 +131,7 @@ func TestHarness_RerenderAndUnmount(t *testing.T) {
 }
 
 func TestHarness_FindByTextAsync(t *testing.T) {
-	h := termtest.Render(t, AsyncLoader())
+	h := uitest.Render(t, AsyncLoader(), termtest.Config{})
 	h.ExpectScreen().ToContainText("Loading...")
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -154,7 +155,7 @@ func TestHarness_NestedFlexRowPaintAfterTextUpdateAndResize(t *testing.T) {
 		)
 	}
 
-	h := termtest.Render(t, header("Overview"), termtest.WithSize(16, 3))
+	h := uitest.Render(t, header("Overview"), termtest.Config{Width: 16, Height: 3})
 	h.ExpectScreen().ToHaveLine(0, "Overview    [OK]", "initial frame")
 
 	h.Rerender(header("Log"))
@@ -165,15 +166,15 @@ func TestHarness_NestedFlexRowPaintAfterTextUpdateAndResize(t *testing.T) {
 }
 
 func TestHarness_SizeResizeAndQueries(t *testing.T) {
-	h := termtest.Render(t, ui.Box(ui.BoxProps{
+	h := uitest.Render(t, ui.Box(ui.BoxProps{
 		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
 	},
 		ui.Span(ui.SpanProps{ID: "first"}, kitex.Text("Item A")),
 		ui.Span(ui.SpanProps{ID: "second"}, kitex.Text("Item B")),
-	), termtest.WithSize(40, 10))
+	), termtest.Config{Width: 40, Height: 10})
 
 	if got := len(h.ExpectScreen().Lines()); got != 10 {
-		t.Fatalf("expected 10 lines with WithSize(40, 10), got %d", got)
+		t.Fatalf("expected 10 lines at 40×10, got %d", got)
 	}
 
 	items := h.GetAllByText("Item")
@@ -229,7 +230,7 @@ func TestHarness_PasswordInputAndFormSubmit(t *testing.T) {
 		)
 	})
 
-	h := termtest.Render(t, PasswordForm())
+	h := uitest.Render(t, PasswordForm(), termtest.Config{})
 
 	// Empty state shows unmasked placeholder.
 	h.ExpectScreen().

@@ -15,7 +15,7 @@ import (
 
 func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 	// A viewport of width 40, height 20.
-	e := termtest.New(t, 40, 20)
+	e := termtest.New(t, termtest.Config{Width: 40, Height: 20})
 	defer e.Close()
 
 	var textRef kitex.Ref[dom.Element]

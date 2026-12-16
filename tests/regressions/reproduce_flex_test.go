@@ -12,7 +12,7 @@ import (
 )
 
 func TestFragmentLayout_NegativeShrink(t *testing.T) {
-	e := termtest.New(t, 160, 80)
+	e := termtest.New(t, termtest.Config{Width: 160, Height: 80})
 	defer e.Close()
 
 	var child4Ref kitex.Ref[dom.Element]

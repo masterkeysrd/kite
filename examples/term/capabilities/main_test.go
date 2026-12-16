@@ -8,22 +8,20 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
-func mountCapabilities(t *testing.T, w, h int) (*termtest.Harness, *mock.Backend) {
+func mountCapabilities(t *testing.T, w, h int) (*uitest.Harness, *mock.Backend) {
 	t.Helper()
-	b := mock.NewWithCaps(w, h, backend.Caps{
+	caps := backend.Caps{
 		TrueColor:   true,
 		Bell:        true,
 		ProgressBar: true,
 		Title:       true,
 		Mouse:       backend.MouseSupportTrack,
-	})
-	harness := termtest.Render(t, AppWithBar(),
-		termtest.WithSize(w, h),
-		termtest.WithEnvOptions(termtest.WithBackend(b)),
-	)
-	return harness, b
+	}
+	harness := uitest.Render(t, AppWithBar(), termtest.Config{Width: w, Height: h, Caps: caps})
+	return harness, harness.Env.Backend
 }
 
 func TestCapabilitiesShowcase_AllTabs(t *testing.T) {

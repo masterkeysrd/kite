@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
@@ -145,45 +146,51 @@ func boundsOf(t *testing.T, el dom.Element) geom.Rect {
 func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-events-key", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events-key")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		status := findByText(t, env, "Press Enter or Esc")
-		gfxtest.Expect(t, status).ToHaveTextContent("Press Enter or Esc")
+		domtest.Expect(t, status).ToHaveTextContent("Press Enter or Esc")
 		env.Play("<Enter>")
-		gfxtest.Expect(t, status).ToHaveTextContent("Matched Enter")
+		domtest.Expect(t, status).ToHaveTextContent("Matched Enter")
 		env.Play("<Esc>")
-		gfxtest.Expect(t, status).ToHaveTextContent("Matched Esc")
+		domtest.Expect(t, status).ToHaveTextContent("Matched Esc")
 		clickEl(t, env, findButton(t, env, "Clear"))
-		gfxtest.Expect(t, status).ToHaveTextContent("Cleared")
+		domtest.Expect(t, status).ToHaveTextContent("Cleared")
 	})
 
 	t.Run("doc-events-focus", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events-focus")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		status := findByText(t, env, "Drawer closed")
-		gfxtest.Expect(t, status).ToHaveTextContent("Drawer closed")
+		domtest.Expect(t, status).ToHaveTextContent("Drawer closed")
 		clickEl(t, env, findButton(t, env, "Open drawer"))
-		gfxtest.Expect(t, status).ToHaveTextContent("Drawer open")
+		domtest.Expect(t, status).ToHaveTextContent("Drawer open")
 		clickEl(t, env, findButton(t, env, "Confirm"))
-		gfxtest.Expect(t, status).ToHaveTextContent("Confirmed")
+		domtest.Expect(t, status).ToHaveTextContent("Confirmed")
 		clickEl(t, env, findButton(t, env, "Cancel"))
-		gfxtest.Expect(t, status).ToHaveTextContent("Drawer closed")
+		domtest.Expect(t, status).ToHaveTextContent("Drawer closed")
 	})
 
 	t.Run("doc-events", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
 		trace := findByText(t, env, "Click Trace click to watch each phase.")
 		clickEl(t, env, findButton(t, env, "Trace click"))
-		gfxtest.Expect(t, trace).ToHaveTextContent("1. Capture")
+		domtest.Expect(t, trace).ToHaveTextContent("1. Capture")
 		deadline := time.Now().Add(2 * time.Second)
 		for time.Now().Before(deadline) {
 			env.Flush()
@@ -192,12 +199,14 @@ func TestCoreDemosInteractions(t *testing.T) {
 			}
 			time.Sleep(25 * time.Millisecond)
 		}
-		gfxtest.Expect(t, trace).ToHaveTextContent("1. Capture → 2. Target → 3. Bubble")
+		domtest.Expect(t, trace).ToHaveTextContent("1. Capture → 2. Target → 3. Bubble")
 	})
 
 	t.Run("doc-layout-flex", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-flex")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
@@ -218,12 +227,14 @@ func TestCoreDemosInteractions(t *testing.T) {
 		}
 
 		clickEl(t, env, publish)
-		gfxtest.Expect(t, status).ToHaveTextContent("Published")
+		domtest.Expect(t, status).ToHaveTextContent("Published")
 	})
 
 	t.Run("doc-layout-list", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-list")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
@@ -239,7 +250,9 @@ func TestCoreDemosInteractions(t *testing.T) {
 
 	t.Run("doc-layout-scroll", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-scroll")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 

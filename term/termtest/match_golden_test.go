@@ -25,7 +25,7 @@ func TestMatchGolden(t *testing.T) {
 
 	os.Mkdir("testdata", 0755)
 
-	env := New(t, 10, 5)
+	env := New(t, Config{Width: 10, Height: 5})
 
 	env.Mount(element.Box().Style(style.S().Width(style.Cells(5)).Height(style.Cells(2)).Background(color.Color(color.RGBA{R: 255, G: 0, B: 0, A: 255}))))
 	env.Flush()
@@ -60,7 +60,7 @@ func TestMatchGolden(t *testing.T) {
 }
 
 func TestDumps(t *testing.T) {
-	env := New(t, 10, 2)
+	env := New(t, Config{Width: 10, Height: 2})
 
 	env.Mount(element.Box().Style(style.S().Width(style.Cells(10)).Height(style.Cells(2)).Background(color.Color(color.RGBA{R: 0, G: 0, B: 255, A: 255})).Foreground(color.Color(color.RGBA{R: 255, G: 255, B: 255, A: 255}))).AddChild(element.Text("Hello")))
 	env.Flush()

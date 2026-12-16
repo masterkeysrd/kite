@@ -14,7 +14,7 @@ import (
 // distribution are handled correctly.
 func TestFlexWrapMinWidthAuto(t *testing.T) {
 	// Total width 64
-	env := termtest.New(t, 64, 20)
+	env := termtest.New(t, termtest.Config{Width: 64, Height: 20})
 	defer env.Close()
 
 	// 6 items with base-size 10 and min-size auto (which should resolve to content size).

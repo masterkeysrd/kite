@@ -14,7 +14,7 @@ import (
 )
 
 func TestPseudoStates_HoverFocusActiveDisabled(t *testing.T) {
-	env := termtest.New(t, 40, 12)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 12})
 	defer env.Close()
 
 	cBase := style.Hex("#111111")

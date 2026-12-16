@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -84,8 +86,10 @@ func TestProfilerServer(t *testing.T) {
 }
 
 func TestDevToolsRibbonRendersShortcuts(t *testing.T) {
-	env := gfxtest.New(t, 640, 300)
-	env.Render(wrapWithRibbon(
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 640, Height: 300},
+	})
+	uitest.Mount(t, env, wrapWithRibbon(
 		ui.Box(ui.BoxProps{ID: "demo-body"}, kitex.Text("Hello")),
 		"127.0.0.1:8080",
 	))

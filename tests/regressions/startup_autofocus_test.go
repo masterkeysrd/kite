@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/flight"
@@ -18,7 +19,7 @@ import (
 // TestRegression_StartupAutofocus verifies that the first focusable element
 // is automatically focused on the first frame, and its cursor is shown.
 func TestRegression_StartupAutofocus(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	inp := element.NewInput(env.Document(), "initial")
@@ -33,7 +34,7 @@ func TestRegression_StartupAutofocus(t *testing.T) {
 	env.RenderFrame()
 
 	// 1. Focus should be on the input.
-	termtest.Expect(t, inp).ToHaveFocus(env)
+	domtest.Expect(t, inp).ToBeFocused()
 
 	// 2. The hardware cursor should be visible in the backend.
 	termtest.Expect(t, inp).ExpectHardwareCursorVisible(env)
@@ -43,7 +44,7 @@ func TestRegression_StartupAutofocus(t *testing.T) {
 // the focus manager blurs the disconnected element and automatically focuses the first
 // focusable child in the new scope even if the autofocus target (the route root) is not focusable.
 func TestRegression_StackNavigation_FocusTransition(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	// 1. Initial screen structure
@@ -96,7 +97,7 @@ func TestRegression_StackNavigation_FocusTransition(t *testing.T) {
 // TestRegression_StackNavigation_UseKeyboard verifies that key hooks inside
 // routed screens are registered correctly and handle keystrokes like Esc.
 func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
 	container := element.NewBox(env.Document())

@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
 func TestExitContext(t *testing.T) {
@@ -27,7 +28,7 @@ func TestExitContext(t *testing.T) {
 		{"multiple", []string{"q", "escape"}, "a", "<Esc>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 60, 3)
+			env := termtest.New(t, termtest.Config{Width: 60, Height: 3})
 			defer env.Close()
 			env.Mount(element.Box("demo"))
 			ctx, cancel := ExitContext(t.Context(), env.Engine, tc.keys...)
@@ -57,7 +58,7 @@ func TestExitBars(t *testing.T) {
 	} {
 		for _, vdom := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/kitex=%t", tc.name, vdom), func(t *testing.T) {
-				env := termtest.New(t, 80, 3)
+				env := termtest.New(t, termtest.Config{Width: 80, Height: 3})
 				defer env.Close()
 				if vdom {
 					root := element.Box()
@@ -92,7 +93,7 @@ func TestSetupLogging(t *testing.T) {
 
 func TestWithExitBars(t *testing.T) {
 	t.Run("dom", func(t *testing.T) {
-		env := termtest.New(t, 40, 4)
+		env := termtest.New(t, termtest.Config{Width: 40, Height: 4})
 		defer env.Close()
 
 		env.Mount(WithExitBar(element.Box("hello"), H("q", "quit")))
@@ -106,7 +107,7 @@ func TestWithExitBars(t *testing.T) {
 	})
 
 	t.Run("kitex", func(t *testing.T) {
-		env := termtest.New(t, 40, 4)
+		env := termtest.New(t, termtest.Config{Width: 40, Height: 4})
 		defer env.Close()
 
 		root := element.Box()
@@ -126,7 +127,7 @@ func TestWithExitBars(t *testing.T) {
 	})
 
 	t.Run("tall_content_keeps_exit_bar_visible", func(t *testing.T) {
-		env := termtest.New(t, 40, 4)
+		env := termtest.New(t, termtest.Config{Width: 40, Height: 4})
 		defer env.Close()
 
 		var rows []any
@@ -164,7 +165,7 @@ func TestShowcaseAndDOMShowcase(t *testing.T) {
 			}, kitex.Textf("Active=%d", active()))
 		})
 
-		h := termtest.Render(t, app(), termtest.WithSize(80, 14))
+		h := uitest.Render(t, app(), termtest.Config{Width: 80, Height: 14})
 		h.ExpectScreen().
 			ToContainText("Demo Title").
 			ToContainText("Demo Subtitle").
@@ -181,7 +182,7 @@ func TestShowcaseAndDOMShowcase(t *testing.T) {
 	})
 
 	t.Run("dom_showcase_tabs", func(t *testing.T) {
-		env := termtest.New(t, 80, 14)
+		env := termtest.New(t, termtest.Config{Width: 80, Height: 14})
 		defer env.Close()
 		var setTab func(int)
 		root, body, setActive := DOMShowcase("domdemo", "DOM Title", "DOM Sub", "KITE / DOM",

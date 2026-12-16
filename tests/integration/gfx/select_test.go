@@ -4,7 +4,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -27,7 +30,9 @@ func fruitSelect() (*element.SelectElement, *[]string) {
 
 func mountSelect(t *testing.T, sel *element.SelectElement) *gfxtest.Environment {
 	t.Helper()
-	env := gfxtest.New(t, 400, 400)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 400},
+	})
 	env.Window.Body().AppendChild(element.Box(sel).Style(style.S().Padding(20)))
 	env.Flush()
 	return env
@@ -103,7 +108,7 @@ func TestSelectClickOpensMenuBelowAndChoosing(t *testing.T) {
 	if !slices.Equal(*changes, []string{"pear"}) {
 		t.Errorf("OnChange calls = %v, want [pear]", *changes)
 	}
-	gfxtest.Expect(t, sel).ToBeFocused()
+	domtest.Expect(t, sel).ToBeFocused()
 }
 
 func testTextOf(el dom.Element) (string, bool) {
@@ -126,7 +131,7 @@ func TestSelectKeyboardOpensNavigatesSkipsDisabledAndChooses(t *testing.T) {
 	env := mountSelect(t, sel)
 
 	env.Play("<Tab>")
-	gfxtest.Expect(t, sel).ToBeFocused()
+	domtest.Expect(t, sel).ToBeFocused()
 	env.Play("<Down>")
 	if !menuOpen(env) {
 		t.Fatal("Down should open the menu")
@@ -159,7 +164,7 @@ func TestSelectKeyboardOpensNavigatesSkipsDisabledAndChooses(t *testing.T) {
 	if !slices.Equal(*changes, []string{"apple"}) {
 		t.Errorf("OnChange calls = %v, want [apple]", *changes)
 	}
-	gfxtest.Expect(t, sel).ToBeFocused()
+	domtest.Expect(t, sel).ToBeFocused()
 }
 
 func TestSelectOpensOnTheSelectedOption(t *testing.T) {
@@ -181,7 +186,7 @@ func TestSelectEscapeAndClickOutsideCloseWithoutChanging(t *testing.T) {
 	if menuOpen(env) {
 		t.Fatal("Escape should close the menu")
 	}
-	gfxtest.Expect(t, sel).ToBeFocused()
+	domtest.Expect(t, sel).ToBeFocused()
 
 	clickEl(t, env, sel)
 	env.Click(380, 380)
@@ -216,7 +221,7 @@ func TestSelectDisabledOptionAndSelectAreInert(t *testing.T) {
 	if menuOpen(env) {
 		t.Fatal("a disabled select must not open")
 	}
-	gfxtest.Expect(t, sel).ToBeDisabled(true)
+	domtest.Expect(t, sel).ToBeDisabled(true)
 }
 
 func TestSelectProgrammaticChangeDoesNotCallOnChange(t *testing.T) {
@@ -249,7 +254,9 @@ func TestSelectRingIsKeyboardOnly(t *testing.T) {
 func TestSelectIsRemovedCleanlyWhileOpen(t *testing.T) {
 	sel, _ := fruitSelect()
 	host := element.Box(sel)
-	env := gfxtest.New(t, 400, 400)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 400},
+	})
 	env.Window.Body().AppendChild(host)
 	env.Flush()
 	clickEl(t, env, sel)
@@ -275,8 +282,10 @@ func TestDeclarativeSelectIsControlled(t *testing.T) {
 			ui.SelectOption(ui.SelectOptionProps{Value: "fig", Label: "Fig"}),
 		)
 	})
-	env := gfxtest.New(t, 400, 300)
-	env.Render(app())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
+	uitest.Mount(t, env, app())
 	sel := env.GetNodeByID("pick").(*element.SelectElement)
 	if sel.Label() != "Pear" {
 		t.Fatalf("label = %q, want Pear from the Value prop", sel.Label())

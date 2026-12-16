@@ -285,7 +285,7 @@ func TestLifecycleChildMutations(t *testing.T) {
 }
 
 func TestTopLayerLifecycle(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 	doc := env.Document()
 	anchor := element.Box()
@@ -329,7 +329,7 @@ func TestTopLayerLifecycle(t *testing.T) {
 }
 
 func TestOnConnectStartsEntranceAnimation(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	panel := element.Box()
@@ -442,7 +442,7 @@ func TestElementTypedEventHelpers(t *testing.T) {
 
 func TestControlParity_InputTextAreaCheckboxOnChange(t *testing.T) {
 	t.Run("InputElement", func(t *testing.T) {
-		env := termtest.New(t, 40, 10)
+		env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 		defer env.Close()
 
 		var changes []string
@@ -477,7 +477,7 @@ func TestControlParity_InputTextAreaCheckboxOnChange(t *testing.T) {
 	})
 
 	t.Run("TextAreaElement", func(t *testing.T) {
-		env := termtest.New(t, 40, 10)
+		env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 		defer env.Close()
 
 		var changes []string
@@ -510,7 +510,7 @@ func TestControlParity_InputTextAreaCheckboxOnChange(t *testing.T) {
 	})
 
 	t.Run("CheckboxElement", func(t *testing.T) {
-		env := termtest.New(t, 40, 10)
+		env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 		defer env.Close()
 
 		var changes []bool
@@ -542,7 +542,7 @@ func TestControlParity_InputTextAreaCheckboxOnChange(t *testing.T) {
 }
 
 func TestDisableable_SetDisabled_MarksStyleDirtyAndEvaluatesPseudo(t *testing.T) {
-	env := termtest.New(t, 60, 20)
+	env := termtest.New(t, termtest.Config{Width: 60, Height: 20})
 	defer env.Close()
 
 	cBase := style.Hex("#111111")
@@ -607,7 +607,7 @@ func TestDisableable_SetDisabled_MarksStyleDirtyAndEvaluatesPseudo(t *testing.T)
 }
 
 func TestElementSetText(t *testing.T) {
-	env := termtest.New(t, 40, 4)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 4})
 	defer env.Close()
 
 	box := element.Box("initial")

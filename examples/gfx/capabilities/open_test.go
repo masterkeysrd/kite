@@ -6,7 +6,10 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func TestLauncherRequests(t *testing.T) {
@@ -26,9 +29,11 @@ func TestLauncherRequests(t *testing.T) {
 			}
 		}
 
-		env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		})
 		revealErr := errors.New("file manager unavailable")
-		env.Render(App.Props(AppProps{
+		uitest.Mount(t, env, App.Props(AppProps{
 			Store: newCapabilitiesStore(),
 			Actions: hostActions{
 				OpenURL:    stub("open-url", nil),
@@ -42,9 +47,9 @@ func TestLauncherRequests(t *testing.T) {
 		}
 		click(t, env, "nav-open")
 
-		status := gfxtest.Expect(t, env.GetNodeByID("open-status"))
-		urlInput := gfxtest.Expect(t, env.GetNodeByID("open-url-input"))
-		path := gfxtest.Expect(t, env.GetNodeByID("open-local-path"))
+		status := domtest.Expect(t, env.GetNodeByID("open-status"))
+		urlInput := domtest.Expect(t, env.GetNodeByID("open-url-input"))
+		path := domtest.Expect(t, env.GetNodeByID("open-local-path"))
 		urlInput.ToHaveValue(openDocsURL)
 		path.ToHaveValue(openDefaultPath)
 		synctest.Wait()

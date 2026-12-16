@@ -244,7 +244,7 @@ func TestTextArea_Panic_InvalidBROffset(t *testing.T) {
 }
 
 func TestTextArea_Repro_StepByStep(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	content := "ABC\nDEF\nGHI"
 	txa := element.TextArea(content)
@@ -294,7 +294,7 @@ func TestTextArea_Repro_StepByStep(t *testing.T) {
 }
 
 func TestInput_KeyboardSelection(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	inp := element.Input("Hello World").WithID("inp")
 	env.Mount(inp)
@@ -347,7 +347,7 @@ func TestInput_KeyboardSelection(t *testing.T) {
 }
 
 func TestInput_MouseSelection(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	inp := element.Input("Hello World").WithID("inp")
 	env.Mount(inp)
@@ -380,7 +380,7 @@ func TestInput_MouseSelection(t *testing.T) {
 }
 
 func TestTextArea_Selection(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	txa := element.TextArea("Line One\nLine Two")
 	env.Mount(txa)
@@ -410,7 +410,7 @@ func TestTextArea_Selection(t *testing.T) {
 }
 
 func TestTextArea_SelectAllBugReproduction(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	// Text with multiple lines.
 	content := "Line One\nLine Two\nLine Three"
@@ -507,7 +507,7 @@ func TestTextControlBase_ScrollCursorIntoView_PartiallyOffscreen(t *testing.T) {
 }
 
 func TestTextControl_SelectionChange_Input(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	inp := element.Input("").WithID("inp")
 	var events [][2]int
@@ -583,7 +583,7 @@ func TestTextControl_SelectionChange_Input(t *testing.T) {
 }
 
 func TestTextControl_SelectionChange_TextArea(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	txa := element.TextArea("").WithID("txa")
 	var events [][2]int
@@ -655,7 +655,7 @@ func TestTextControl_SelectionChange_TextArea(t *testing.T) {
 }
 
 func TestTextControl_KeyDownCapture_PreventDefault(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 
 	txa := element.TextArea("hello")
 	var order []string
@@ -687,7 +687,7 @@ func TestTextControl_KeyDownCapture_PreventDefault(t *testing.T) {
 }
 
 func TestTextControl_UnpressedMouseMoveStopsDragging(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 
 	inp := element.Input("hello world")

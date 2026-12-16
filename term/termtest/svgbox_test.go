@@ -84,7 +84,7 @@ func TestShadeBlocksUseOpacity(t *testing.T) {
 
 func TestDumpSVGMergesBackgrounds(t *testing.T) {
 	blue := color.RGBA{B: 255, A: 255}
-	env := New(t, 10, 4)
+	env := New(t, Config{Width: 10, Height: 4})
 	env.Mount(element.Box().
 		Style(style.S().
 			Width(style.Cells(10)).
@@ -106,7 +106,7 @@ func TestDumpSVGMergesBackgrounds(t *testing.T) {
 }
 
 func TestDumpSVGDrawsBoxCharactersAsVectors(t *testing.T) {
-	env := New(t, 3, 1)
+	env := New(t, Config{Width: 3, Height: 1})
 	env.Mount(element.Box().AddChild(element.Text("┌─┐")))
 	env.Flush()
 

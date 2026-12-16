@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
 func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
@@ -19,7 +20,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 		var order []string
 		submitted := false
 
-		h := termtest.Render(t, ui.Box(ui.BoxProps{
+		h := uitest.Render(t, ui.Box(ui.BoxProps{
 			OnKeyDown: func(ev *event.KeyEvent) {
 				order = append(order, "parent-bubble")
 				if ev.Code == key.KeyEnter && ev.DefaultPrevented() {
@@ -38,7 +39,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 			OnKeyDown: func(ev *event.KeyEvent) {
 				order = append(order, "target-bubble")
 			},
-		})))
+		})), termtest.Config{})
 
 		h.KeyPress("enter")
 
@@ -63,7 +64,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 	t.Run("StopPropagation suppresses TextArea default and bubble listeners", func(t *testing.T) {
 		bubbleCalled := false
 
-		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
+		h := uitest.Render(t, ui.TextArea(ui.TextAreaProps{
 			ID:    "composer",
 			Value: "hello",
 			OnKeyDownCapture: func(ev *event.KeyEvent) {
@@ -74,7 +75,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 			OnKeyDown: func(ev *event.KeyEvent) {
 				bubbleCalled = true
 			},
-		}))
+		}), termtest.Config{})
 
 		h.KeyPress("enter")
 
@@ -93,7 +94,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 		var captured string
 		var order []string
 
-		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
+		h := uitest.Render(t, ui.TextArea(ui.TextAreaProps{
 			ID:    "txa",
 			Value: "prefix:",
 			OnPasteCapture: func(ev *event.ClipboardEvent) {
@@ -104,7 +105,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 			OnPaste: func(ev *event.ClipboardEvent) {
 				order = append(order, "bubble")
 			},
-		}))
+		}), termtest.Config{})
 
 		h.Env.ProcessRawEvent(&backend.RawBracketedPaste{Text: "secret"})
 		h.Flush()
@@ -124,14 +125,14 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 	t.Run("Input OnPasteCapture PreventDefault blocks text insertion", func(t *testing.T) {
 		var captured string
 
-		h := termtest.Render(t, ui.Input(ui.InputProps{
+		h := uitest.Render(t, ui.Input(ui.InputProps{
 			ID:    "inp",
 			Value: "init",
 			OnPasteCapture: func(ev *event.ClipboardEvent) {
 				captured = ev.Text()
 				ev.PreventDefault()
 			},
-		}))
+		}), termtest.Config{})
 
 		h.Env.ProcessRawEvent(&backend.RawBracketedPaste{Text: "more"})
 		h.Flush()
@@ -148,13 +149,13 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 	t.Run("TextArea OnPasteCapture without PreventDefault allows insertion", func(t *testing.T) {
 		var seen bool
 
-		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
+		h := uitest.Render(t, ui.TextArea(ui.TextAreaProps{
 			ID:    "txa",
 			Value: "",
 			OnPasteCapture: func(ev *event.ClipboardEvent) {
 				seen = true
 			},
-		}))
+		}), termtest.Config{})
 
 		h.Env.ProcessRawEvent(&backend.RawBracketedPaste{Text: "hello"})
 		h.Flush()
@@ -188,12 +189,12 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 		log = append(log, "bubble-1")
 	}
 
-	h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
+	h := uitest.Render(t, ui.TextArea(ui.TextAreaProps{
 		ID:               "txa",
 		Value:            "a",
 		OnKeyDownCapture: capture1,
 		OnKeyDown:        bubble1,
-	}))
+	}), termtest.Config{})
 
 	// 1. Both capture-1 and bubble-1 coexist and fire in order.
 	h.KeyPress("enter")
@@ -250,11 +251,11 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 			ranges = append(ranges, [2]int{ev.Start, ev.End})
 		}
 
-		h := termtest.Render(t, ui.TextArea(ui.TextAreaProps{
+		h := uitest.Render(t, ui.TextArea(ui.TextAreaProps{
 			ID:                "txa",
 			Value:             "hi",
 			OnSelectionChange: onSel,
-		}))
+		}), termtest.Config{})
 
 		if len(ranges) != 0 {
 			t.Fatalf("expected 0 selectionchange events on mount, got %v", ranges)
@@ -295,13 +296,13 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 	t.Run("Input OnSelectionChange", func(t *testing.T) {
 		var ranges [][2]int
 
-		h := termtest.Render(t, ui.Input(ui.InputProps{
+		h := uitest.Render(t, ui.Input(ui.InputProps{
 			ID:    "inp",
 			Value: "",
 			OnSelectionChange: func(ev *event.SelectionChangeEvent) {
 				ranges = append(ranges, [2]int{ev.Start, ev.End})
 			},
-		}))
+		}), termtest.Config{})
 
 		if len(ranges) != 0 {
 			t.Fatalf("expected 0 selectionchange events on mount, got %v", ranges)

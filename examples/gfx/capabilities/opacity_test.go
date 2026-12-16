@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
@@ -21,8 +24,10 @@ import (
 func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 	store := newCapabilitiesStore()
 	var opacities []float32
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
 		Actions: hostActions{
 			SetMainOpacity: func(v float32) { opacities = append(opacities, v) },
@@ -30,7 +35,7 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 	}))
 
 	click(t, env, "nav-window")
-	gfxtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("100%")
+	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("100%")
 
 	for _, tc := range []struct {
 		id   string
@@ -52,7 +57,7 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 		// The host owns opacity in this configuration, so mirror it onto the
 		// headless engine the way the native WindowHandle.SetOpacity would.
 		env.SetOpacity(tc.want)
-		gfxtest.Expect(t, env.GetNodeByID("window-opacity-readout")).
+		domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).
 			ToHaveTextContent(fmt.Sprintf("%.0f%%", tc.want*100))
 	}
 	expectContains(t, env, "event-log", "MainWindow: opacity -> 75%")
@@ -65,28 +70,30 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 // the rendered window state readout in sync.
 func TestWindowOpacityChipsFallBackToEngineOpacity(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	click(t, env, "nav-window")
 	click(t, env, "btn-opacity-75")
 	if got := env.Opacity(); got != 0.75 {
 		t.Fatalf("engine Opacity after clicking 75%% chip = %v, want 0.75", got)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("75%")
+	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("75%")
 	expectContains(t, env, "event-log", "MainWindow: opacity -> 75%")
 
 	click(t, env, "btn-opacity-50")
 	if got := env.Opacity(); got != 0.5 {
 		t.Fatalf("engine Opacity after clicking 50%% chip = %v, want 0.5", got)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("50%")
+	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("50%")
 
 	click(t, env, "btn-opacity-100")
 	if got := env.Opacity(); got != 1 {
 		t.Fatalf("engine Opacity after clicking 100%% chip = %v, want 1", got)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("100%")
+	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("100%")
 }
 
 // TestReducedTransparencyReadoutAndDeclarativeAdaptation verifies the theme
@@ -95,11 +102,16 @@ func TestWindowOpacityChipsFallBackToEngineOpacity(t *testing.T) {
 // opaque surfaces when the OS preference flips.
 func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
-		gfxtest.WithColorScheme(gfx.ColorSchemeLight),
-		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
-	)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:          mainWindowWidth,
+			Height:         mainWindowHeight,
+			ColorScheme:    gfx.ColorSchemeLight,
+			Backdrop:       gfx.BackdropWindow,
+			BackdropActive: true,
+		},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	click(t, env, "nav-window")
 	expectContains(t, env, "appearance-theme-readout", "RT=false")
@@ -205,10 +217,15 @@ func countOpaqueFullViewportQuads(scene gfxtest.SceneSnapshot, viewport geom.Siz
 // and no opaque full-viewport quad covers it).
 func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
-		gfxtest.WithBackdrop(gfx.BackdropOpaque, true),
-	)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:          mainWindowWidth,
+			Height:         mainWindowHeight,
+			Backdrop:       gfx.BackdropOpaque,
+			BackdropActive: true,
+		},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	viewport := geom.Size{Width: mainWindowWidth, Height: mainWindowHeight}
 	pageQuadAlpha := func(wantA uint8) {
@@ -256,11 +273,13 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 // remain fully opaque — unlike SetOpacity, which fades the entire window.
 func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
-	env.Render(App.Props(AppProps{Store: store}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
 	click(t, env, "nav-window")
-	gfxtest.Expect(t, env.GetNodeByID("bg-opacity-readout")).ToHaveTextContent("Auto")
+	domtest.Expect(t, env.GetNodeByID("bg-opacity-readout")).ToHaveTextContent("Auto")
 
 	pal := struct{ Page style.Color }{Page: demoutil.PageBg}
 	if env.Theme().Scheme == gfx.ColorSchemeDark {

@@ -128,7 +128,9 @@ func clickEl(t *testing.T, env *gfxtest.Environment, el dom.Element) {
 func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-card", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-card")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
@@ -147,7 +149,9 @@ func TestKitexDemosInteractions(t *testing.T) {
 
 	t.Run("doc-kitex-ref", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-ref")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
@@ -161,7 +165,9 @@ func TestKitexDemosInteractions(t *testing.T) {
 
 	t.Run("doc-kitex-error-boundary", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-error-boundary")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
@@ -196,7 +202,9 @@ func TestKitexDemosInteractions(t *testing.T) {
 
 	t.Run("doc-kitex-state", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-state")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 
@@ -216,7 +224,9 @@ func TestKitexDemosInteractions(t *testing.T) {
 
 	t.Run("doc-kitex-context", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-context")
-		env := gfxtest.New(t, spec.Width, spec.Height)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
 

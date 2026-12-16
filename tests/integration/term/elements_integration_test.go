@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
@@ -16,6 +17,7 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -1065,7 +1067,7 @@ func TestFormModesAndReset(t *testing.T) {
 				ui.Input(ui.InputProps{Name: "name", Value: "initial"}),
 			)
 		})
-		h := termtest.Render(t, comp())
+		h := uitest.Render(t, comp(), termtest.Config{})
 		f := api.Ref.Current
 		inp := f.FirstChild().EventTarget().(*element.InputElement)
 		inp.SetValue("edited")
@@ -1130,7 +1132,7 @@ func TestAsyncSubmitReset_MainThreadSafe(t *testing.T) {
 		)
 	})
 
-	h := termtest.Render(t, comp())
+	h := uitest.Render(t, comp(), termtest.Config{})
 	defer h.Unmount()
 
 	f := api.Ref.Current
@@ -1147,7 +1149,7 @@ func TestAsyncSubmitReset_MainThreadSafe(t *testing.T) {
 		t.Fatal("timed out waiting for async submit")
 	}
 
-	termtest.Eventually(t, func() bool {
+	domtest.Eventually(t, func() bool {
 		h.Flush()
 		return inp.Value() == "" && !api.State().IsSubmitting
 	}, 2*time.Second)
@@ -1173,7 +1175,7 @@ func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
 		)
 	})
 
-	h := termtest.Render(t, comp())
+	h := uitest.Render(t, comp(), termtest.Config{})
 	defer h.Unmount()
 
 	f := api.Ref.Current

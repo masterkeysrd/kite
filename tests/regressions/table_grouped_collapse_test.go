@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	g "github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	gs "github.com/masterkeysrd/kite/gfx/style"
 	e "github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -29,7 +30,7 @@ func TestGroupedCollapseTerm(t *testing.T) {
 		{"separate-double", style.DoubleBorder(), style.BorderSeparate, "║", "╔", "╗"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 80, 24)
+			env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 			defer env.Close()
 			header := style.RGB(210, 30, 40)
 			cell := style.S().Padding(0, 1).Border(tc.border.Color(style.RGB(50, 60, 70)))
@@ -125,7 +126,9 @@ func TestHeaderJunctionPaintOrder(t *testing.T) {
 
 func checkHeaderJunctions(t *testing.T, border gs.Border, mode gs.BorderCollapseMode, span int) {
 	t.Helper()
-	env := gfxtest.New(t, 300, 160)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 160},
+	})
 	table := gs.S().Width(gs.Pct(100)).Border(border).BorderCollapse(mode)
 	cell := gs.S().Padding(8).Border(border)
 	head := cell.Background(gs.RGB(210, 30, 40))
@@ -201,7 +204,9 @@ func TestCollapsedOuterCorners(t *testing.T) {
 }
 
 func checkOuterCorners(t *testing.T, table, head, body float32) {
-	env := gfxtest.New(t, 300, 160)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 160},
+	})
 	line := gs.RGBA(15, 23, 42, 64)
 	cell := gs.S().Padding(8)
 	th := cell.Border(gs.BorderAll(head, line)).Background(gs.RGB(210, 30, 40))
@@ -253,7 +258,9 @@ func TestGroupedCollapseGFX(t *testing.T) {
 }
 
 func checkGroupedGFX(t *testing.T, mode gs.BorderCollapseMode, border gs.Border) {
-	env := gfxtest.New(t, 600, 320)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 600, Height: 320},
+	})
 	table := gs.S().Width(gs.Pct(100)).Border(border).BorderCollapse(mode)
 	cell := gs.S().Padding(8, 12).Border(border)
 	head := cell.Background(gs.RGB(210, 30, 40))

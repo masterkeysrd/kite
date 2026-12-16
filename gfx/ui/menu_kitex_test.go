@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -19,6 +20,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -31,7 +33,9 @@ func (testMenuFace) Face(chrome.MenuFaceProps) kitex.Node { return kitex.Text("m
 func TestMenuRootDisconnect(t *testing.T) {
 	for _, action := range []string{"move", "remove"} {
 		t.Run(action, func(t *testing.T) {
-			env := gfxtest.New(t, 100, 80)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: 100, Height: 80},
+			})
 			body := env.Window.Body()
 			doc := body.OwnerDocument()
 			props := chrome.MenuFaceProps{Env: chrome.MenuEnv{Document: doc}}
@@ -57,8 +61,13 @@ func TestMenuRootDisconnect(t *testing.T) {
 }
 
 func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
-	env := gfxtest.New(t, 500, 400)
-	env.Render(ui.Box(ui.BoxProps{ID: "root", Style: style.S().Width(style.Px(500)).Height(style.Px(400))}))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 500, Height: 400},
+	})
+	uitest.Mount(t, env, ui.Box(ui.BoxProps{
+		ID:    "root",
+		Style: style.S().Width(style.Px(500)).Height(style.Px(400)),
+	}))
 
 	var copyHits, disabledHits, subHits int
 	ic := image.NewRGBA(image.Rect(0, 0, 12, 12))
@@ -111,7 +120,7 @@ func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
 
 	// Clicking disabled item does not trigger or close.
 	offBtn := env.GetNodeByID("kite-menu-item-off")
-	gfxtest.Expect(t, offBtn).ToBeDisabled(true)
+	domtest.Expect(t, offBtn).ToBeDisabled(true)
 	if rect, ok := offBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }); ok {
 		r, found := rect.GetBoundingClientRect()
 		if !found {
@@ -163,7 +172,9 @@ func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
 }
 
 func TestDeclarativeMenuBarComponent(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 	var hits int
 	m := menu.New(
 		menu.Item{
@@ -181,7 +192,7 @@ func TestDeclarativeMenuBarComponent(t *testing.T) {
 			ui.MenuBar.Props(ui.MenuBarProps{ID: "main-bar", Menu: m}),
 		)
 	})
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
 	fileBtn := env.GetNodeByID("kite-menubar-item-file")
 	if fileBtn == nil {
@@ -211,7 +222,9 @@ func TestDeclarativeMenuBarComponent(t *testing.T) {
 }
 
 func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
-	env := gfxtest.New(t, 500, 360)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 500, Height: 360},
+	})
 	var subHits int
 	m := menu.New(
 		menu.Item{
@@ -238,7 +251,7 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 			ui.MenuBar.Props(ui.MenuBarProps{ID: "main-bar", Menu: m}),
 		)
 	})
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
 	bar := env.GetNodeByID("main-bar")
 	br, ok := bar.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
@@ -337,13 +350,15 @@ func barMenu() menu.Menu {
 
 func newBarEnv(t *testing.T, altKeys bool) *gfxtest.Environment {
 	t.Helper()
-	env := gfxtest.New(t, 500, 300,
-		gfxtest.WithAppMenu(barMenu()),
-		gfxtest.WithConfig(func(c *offscreen.Config) {
-			c.Traits = backend.Traits{ShortcutOS: "linux", MenuBarAltKeys: altKeys}
-		}),
-	)
-	env.Render(ui.Box(ui.BoxProps{},
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:   500,
+			Height:  300,
+			AppMenu: barMenu(),
+			Traits:  backend.Traits{ShortcutOS: "linux", MenuBarAltKeys: altKeys},
+		},
+	})
+	uitest.Mount(t, env, ui.Box(ui.BoxProps{},
 		ui.Button(ui.ButtonProps{ID: "prev"}, kitex.Text("prev")),
 		ui.AppMenu.Props(ui.AppMenuProps{}),
 	))
@@ -378,15 +393,21 @@ func clickID(t *testing.T, env *gfxtest.Environment, id string) {
 }
 
 func TestAutoFormPicksBarAtTopLevelAndButtonInTitleBar(t *testing.T) {
-	env := gfxtest.New(t, 500, 300, gfxtest.WithAppMenu(barMenu()))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:   500,
+			Height:  300,
+			AppMenu: barMenu(),
+		},
+	})
 	env.SetAppMenuHosted(false)
-	env.Render(ui.AppMenu.Props(ui.AppMenuProps{}))
+	mounted := uitest.Mount(t, env, ui.AppMenu.Props(ui.AppMenuProps{}))
 	if env.GetNodeByID("kite-menubar") == nil || env.GetNodeByID("kite-menubutton") != nil {
 		t.Fatal("expected a bar and no button at the top level")
 	}
 
 	env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
-	env.Render(ui.TitleBar.Props(ui.TitleBarProps{
+	mounted.Rerender(ui.TitleBar.Props(ui.TitleBarProps{
 		Leading: ui.AppMenu.Props(ui.AppMenuProps{}),
 	}))
 	if env.GetNodeByID("kite-menubutton") == nil || env.GetNodeByID("kite-menubar") != nil {
@@ -395,18 +416,30 @@ func TestAutoFormPicksBarAtTopLevelAndButtonInTitleBar(t *testing.T) {
 }
 
 func TestExplicitFormsIgnoreTitleBar(t *testing.T) {
-	env := gfxtest.New(t, 500, 300, gfxtest.WithAppMenu(barMenu()))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:   500,
+			Height:  300,
+			AppMenu: barMenu(),
+		},
+	})
 	env.SetAppMenuHosted(false)
-	env.Render(ui.AppMenu.Props(ui.AppMenuProps{Form: chrome.ButtonForm{Label: "Menu"}}))
+	uitest.Mount(t, env, ui.AppMenu.Props(ui.AppMenuProps{Form: chrome.ButtonForm{Label: "Menu"}}))
 	if env.GetNodeByID("kite-menubutton") == nil {
 		t.Fatal("expected ButtonForm to render a button at the top level")
 	}
 }
 
 func TestAppMenuSlotRendersNothingWhenNative(t *testing.T) {
-	env := gfxtest.New(t, 500, 300, gfxtest.WithAppMenu(barMenu()))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:   500,
+			Height:  300,
+			AppMenu: barMenu(),
+		},
+	})
 	env.SetAppMenuHosted(true)
-	env.Render(ui.AppMenu.Props(ui.AppMenuProps{}))
+	uitest.Mount(t, env, ui.AppMenu.Props(ui.AppMenuProps{}))
 	if env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected no bar while the OS shows the menu")
 	}
@@ -493,7 +526,7 @@ func TestMenuBarAndButtonClickAgainToClose(t *testing.T) {
 	}
 
 	fileMenu := barMenu().Items[0].Submenu
-	env.Render(ui.MenuButton.Props(ui.MenuButtonProps{ID: "btn", Menu: fileMenu}))
+	uitest.Mount(t, env, ui.MenuButton.Props(ui.MenuButtonProps{ID: "btn", Menu: fileMenu}))
 	clickID(t, env, "btn")
 	if !menuOpen(env) {
 		t.Fatal("click did not open the button menu")
@@ -505,7 +538,9 @@ func TestMenuBarAndButtonClickAgainToClose(t *testing.T) {
 }
 
 func TestMenuTriggerIsOpenForOverlays(t *testing.T) {
-	env := gfxtest.New(t, 300, 200)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 200},
+	})
 	size := style.S().Width(style.Px(80)).Height(style.Px(30))
 	el := element.NewBox(env.Window.Document()).Style(size)
 	env.Window.Body().AppendChild(el)
@@ -572,8 +607,10 @@ func TestOverridingOnlyTheBarItemRestylesTheDefaultBar(t *testing.T) {
 		{"kitex", ui.KitexMenuBar(&brandKitexBar{}), "kbrand-item-file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := gfxtest.New(t, 500, 300)
-			env.Render(ui.MenuBar.Props(ui.MenuBarProps{Menu: barMenu(), Renderer: tc.r}))
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: 500, Height: 300},
+			})
+			uitest.Mount(t, env, ui.MenuBar.Props(ui.MenuBarProps{Menu: barMenu(), Renderer: tc.r}))
 			if env.GetNodeByID("kite-menubar") == nil {
 				t.Fatal("the default bar was not used")
 			}
@@ -597,9 +634,15 @@ func TestOverridingOnlyTheButtonRestylesTheDefaultAppMenuButton(t *testing.T) {
 		{"kitex", ui.KitexMenuButton(&brandKitexButton{}), "kbrand-button"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := gfxtest.New(t, 500, 300, gfxtest.WithAppMenu(barMenu()))
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{
+					Width:   500,
+					Height:  300,
+					AppMenu: barMenu(),
+				},
+			})
 			env.SetAppMenuHosted(false)
-			env.Render(ui.AppMenu.Props(ui.AppMenuProps{
+			uitest.Mount(t, env, ui.AppMenu.Props(ui.AppMenuProps{
 				Form: chrome.ButtonForm{Renderer: tc.r},
 			}))
 			if env.GetNodeByID(tc.id) == nil {
@@ -640,9 +683,11 @@ func TestContextMenuKeyboardOpenNavigateAndDismiss(t *testing.T) {
 	}
 	for _, tc := range keys {
 		t.Run(tc.name, func(t *testing.T) {
-			env := gfxtest.New(t, 500, 400)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: 500, Height: 400},
+			})
 			var subHits int
-			env.Render(ui.ContextMenu.Props(ui.ContextMenuProps{
+			uitest.Mount(t, env, ui.ContextMenu.Props(ui.ContextMenuProps{
 				ID:    "zone",
 				Menu:  contextTestMenu(&subHits),
 				Style: zoneStyle,
@@ -694,13 +739,15 @@ func TestContextMenuKeyboardOpenNavigateAndDismiss(t *testing.T) {
 }
 
 func TestContextMenuTypeAheadHighlightsMatchingRow(t *testing.T) {
-	env := gfxtest.New(t, 500, 400)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 500, Height: 400},
+	})
 	var hits int
 	m := menu.New(
 		menu.Item{ID: "alpha", Label: "Alpha"},
 		menu.Item{ID: "beta", Label: "Beta", OnClick: func() { hits++ }},
 	)
-	env.Render(ui.ContextMenu.Props(ui.ContextMenuProps{
+	uitest.Mount(t, env, ui.ContextMenu.Props(ui.ContextMenuProps{
 		ID: "zone", Menu: m, Style: zoneStyle,
 	}))
 	env.GetNodeByID("zone").Focus()
@@ -723,7 +770,9 @@ func (*brandMenu) CreateItem(p chrome.MenuItemProps) dom.Element {
 }
 
 func TestOverridingOnlyCreateItemChangesRowsOfDefaultFace(t *testing.T) {
-	env := gfxtest.New(t, 500, 400)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 500, Height: 400},
+	})
 	var subHits int
 	m := contextTestMenu(&subHits)
 	zone := element.NewBox(env.Window.Document())
@@ -793,9 +842,11 @@ func (*kitexBrand) Item(p chrome.MenuItemProps) kitex.Node {
 }
 
 func TestKitexRendererOverridingItemUsesHooksAndUpdates(t *testing.T) {
-	env := gfxtest.New(t, 500, 400)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 500, Height: 400},
+	})
 	var subHits int
-	env.Render(ui.ContextMenu.Props(ui.ContextMenuProps{
+	uitest.Mount(t, env, ui.ContextMenu.Props(ui.ContextMenuProps{
 		ID:       "zone",
 		Menu:     contextTestMenu(&subHits),
 		Renderer: ui.KitexMenu(&kitexBrand{}),

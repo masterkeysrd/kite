@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -13,7 +14,7 @@ import (
 )
 
 func TestScrolledPaddingHit(t *testing.T) {
-	env := termtest.New(t, 16, 8)
+	env := termtest.New(t, termtest.Config{Width: 16, Height: 8})
 	defer env.Close()
 	child := element.Box("abcdefghij").Style(
 		style.S().Width(style.Cells(10)).Height(style.Cells(8)),
@@ -81,7 +82,7 @@ func TestScroll_EventBubbling(t *testing.T) {
 	child := doc.CreateElement("div", nil)
 	parent.AppendChild(child)
 
-	termtest.ExpectEvent(t, parent, event.EventScroll).ToFireWhen(func() {
+	domtest.ExpectEvent(t, parent, event.EventScroll).ToFireWhen(func() {
 		child.ScrollTo(1, 1)
 	})
 }

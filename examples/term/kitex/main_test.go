@@ -4,11 +4,12 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
-func mountKitex(t *testing.T, w, h int) *termtest.Harness {
+func mountKitex(t *testing.T, w, h int) *uitest.Harness {
 	t.Helper()
-	return termtest.Render(t, AppWithBar(), termtest.WithSize(w, h))
+	return uitest.Render(t, AppWithBar(), termtest.Config{Width: w, Height: h})
 }
 
 func TestKitexShowcase_AllTabs(t *testing.T) {

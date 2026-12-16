@@ -12,7 +12,7 @@ import (
 )
 
 func printScreen(root dom.Element) {
-	env := termtest.New(nil, 24, 8)
+	env := termtest.New(nil, termtest.Config{Width: 24, Height: 8})
 	defer env.Close()
 
 	env.Mount(root)
@@ -77,7 +77,7 @@ func ExampleOL() {
 }
 
 func ExampleForm() {
-	env := termtest.New(nil, 40, 5)
+	env := termtest.New(nil, termtest.Config{Width: 40, Height: 5})
 	defer env.Close()
 
 	save := element.Button("Save").Type("submit")

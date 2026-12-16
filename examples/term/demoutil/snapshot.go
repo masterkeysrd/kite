@@ -6,6 +6,7 @@ import (
 
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
 // SnapshotOnRequest handles the -out flag shared by terminal examples. When
@@ -25,7 +26,7 @@ func SnapshotOnRequest(app kx.Node, width, height int) (bool, error) {
 // Snapshot renders app headlessly at width by height cells and writes the
 // frame as a standalone SVG to path.
 func Snapshot(path string, app kx.Node, width, height int) error {
-	h := termtest.Render(nil, app, termtest.WithSize(width, height))
+	h := uitest.Render(nil, app, termtest.Config{Width: width, Height: height})
 	defer h.Env.Close()
 	defer h.Unmount()
 	return os.WriteFile(path, []byte(h.Env.DumpSVG()), 0o644)

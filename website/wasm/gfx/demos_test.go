@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/core"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/ecosystem"
@@ -32,16 +33,21 @@ func TestAllDemosMountAndRender(t *testing.T) {
 				t.Fatalf("demo %q has invalid size (%v, %v)", name, spec.Width, spec.Height)
 			}
 
-			var opts []gfxtest.Option
+			var fonts *gfx.FontRegistry
 			if spec.Fonts != nil {
-				fonts := gfx.NewFontRegistry()
+				fonts = gfx.NewFontRegistry()
 				if err := spec.Fonts(fonts); err != nil {
 					t.Fatalf("register fonts for %q: %v", name, err)
 				}
-				opts = append(opts, gfxtest.WithFonts(fonts))
 			}
 
-			env := gfxtest.New(t, spec.Width, spec.Height, opts...)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{
+					Width:  spec.Width,
+					Height: spec.Height,
+					Fonts:  fonts,
+				},
+			})
 			demo.Mount(spec, env.Window)
 			env.Flush()
 

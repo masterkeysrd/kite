@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -31,7 +32,9 @@ func TestFlushOutlineReachesUnderTheBoxEdgeOnly(t *testing.T) {
 				Margin(20).
 				Border(style.BorderRounded(1, style.Hex("#000000"), 8)).
 				Outline(style.Outline{Width: 2, Offset: tc.offset, Color: style.Hex("#ff0000")}))
-			env := gfxtest.New(t, 200, 120)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: 200, Height: 120},
+			})
 			env.Window.Body().AppendChild(element.Box(box))
 			env.Flush()
 

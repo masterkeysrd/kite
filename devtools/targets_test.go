@@ -13,12 +13,17 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 func TestInstallWindows(t *testing.T) {
-	first := gfxtest.New(t, 300, 200)
-	second := gfxtest.New(t, 300, 200)
+	first := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 200},
+	})
+	second := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 200},
+	})
 	windows := map[string]gfx.Window{"Main": first.Window, "Other": second.Window}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -65,9 +70,15 @@ func TestTargetHub(t *testing.T) {
 		hub := &targetHub{ctx: t.Context(), open: func(_ context.Context, url string) {
 			opened = url
 		}}
-		first := gfxtest.New(t, 300, 200)
-		second := gfxtest.New(t, 300, 200)
-		popup := gfxtest.New(t, 200, 100)
+		first := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 300, Height: 200},
+		})
+		second := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 300, Height: 200},
+		})
+		popup := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 200, Height: 100},
+		})
 		resolve := func(env *gfxtest.Environment) *host.Window {
 			t.Helper()
 			eng, err := windowHost(env.Window)

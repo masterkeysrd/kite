@@ -13,7 +13,7 @@ func TestDumpSVG(t *testing.T) {
 	blue := color.RGBA{R: 0, G: 0, B: 255, A: 255}
 	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
 
-	env := New(t, 10, 2)
+	env := New(t, Config{Width: 10, Height: 2})
 	env.Mount(element.Box().
 		Style(style.S().
 			Width(style.Cells(10)).

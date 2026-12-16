@@ -5,8 +5,11 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 const (
@@ -53,8 +56,10 @@ func click(t *testing.T, env *gfxtest.Environment, id string) {
 
 func mount(t *testing.T) *gfxtest.Environment {
 	t.Helper()
-	env := gfxtest.New(t, windowWidth, windowHeight)
-	env.Render(App())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: windowWidth, Height: windowHeight},
+	})
+	uitest.Mount(t, env, App())
 	return env
 }
 
@@ -64,7 +69,7 @@ func text(t *testing.T, env *gfxtest.Environment, id, want string) {
 	if el == nil {
 		t.Fatalf("missing element %q", id)
 	}
-	gfxtest.Expect(t, el).ToHaveTextContent(want)
+	domtest.Expect(t, el).ToHaveTextContent(want)
 }
 
 func attr(t *testing.T, env *gfxtest.Environment, id, name string) string {
@@ -210,7 +215,7 @@ func TestButtonCountsClicksAndDisabledOneIsInert(t *testing.T) {
 	text(t, env, "demo-button", "Clicks: 2")
 	click(t, env, "demo-button-reset")
 	text(t, env, "demo-button", "Clicks: 0")
-	gfxtest.Expect(t, env.GetNodeByID("demo-button-disabled")).ToBeDisabled(true)
+	domtest.Expect(t, env.GetNodeByID("demo-button-disabled")).ToBeDisabled(true)
 }
 
 func TestTextFieldsEchoWhatYouType(t *testing.T) {
@@ -231,7 +236,7 @@ func TestTextFieldsEchoWhatYouType(t *testing.T) {
 func TestLabelFocusesItsField(t *testing.T) {
 	env := mount(t)
 	click(t, env, "demo-label-input-label")
-	gfxtest.Expect(t, env.GetNodeByID("demo-label-input")).ToBeFocused()
+	domtest.Expect(t, env.GetNodeByID("demo-label-input")).ToBeFocused()
 }
 
 func TestChoicesRespondToLabelsAndKeys(t *testing.T) {
@@ -342,7 +347,7 @@ func TestDialogTrapsFocusAndReportsTheDecision(t *testing.T) {
 		t.Fatal("Escape should close the dialog")
 	}
 	text(t, env, "demo-dialog-result", "Dismissed the dialog.")
-	gfxtest.Expect(t, env.GetNodeByID("demo-dialog-open")).ToBeFocused()
+	domtest.Expect(t, env.GetNodeByID("demo-dialog-open")).ToBeFocused()
 
 	click(t, env, "demo-dialog-open")
 	click(t, env, "demo-dialog-confirm")

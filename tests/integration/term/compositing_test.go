@@ -11,7 +11,7 @@ import (
 )
 
 func TestCompositing_TranslucentOverlayAndOpacity(t *testing.T) {
-	env := termtest.New(t, 20, 6)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 6})
 
 	blue := style.RGB(0, 0, 200)
 	white := style.RGB(255, 255, 255)
@@ -87,7 +87,7 @@ func TestCompositing_TranslucentOverlayAndOpacity(t *testing.T) {
 }
 
 func TestCompositing_LightVsDarkTerminalDefaultFallback(t *testing.T) {
-	env := termtest.New(t, 10, 3)
+	env := termtest.New(t, termtest.Config{Width: 10, Height: 3})
 
 	env.Mount(element.Box(
 		style.S().Width(style.Cells(4)).Height(style.Cells(2)).Background(style.RGBA(0, 0, 0, 128)),
@@ -126,7 +126,7 @@ func TestCompositing_BackdropFilterOverlay(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			env := termtest.New(t, 12, 5)
+			env := termtest.New(t, termtest.Config{Width: 12, Height: 5})
 
 			base := element.Box(
 				style.S().
@@ -217,7 +217,7 @@ func TestCompositing_MixBlendModeAllModes(t *testing.T) {
 
 	for _, mode := range modes {
 		t.Run(mode.String(), func(t *testing.T) {
-			env := termtest.New(t, 12, 4)
+			env := termtest.New(t, termtest.Config{Width: 12, Height: 4})
 			base := element.Box(
 				style.S().Width(style.Cells(10)).Height(style.Cells(4)).Background(dst),
 			)

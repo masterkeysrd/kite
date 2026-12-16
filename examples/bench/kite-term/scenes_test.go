@@ -38,7 +38,7 @@ func TestScenes(t *testing.T) {
 }
 
 func TestScrollTickAdvancesOneRowPerFrame(t *testing.T) {
-	env := termtest.New(t, 120, 40)
+	env := termtest.New(t, termtest.Config{Width: 120, Height: 40})
 	root, tick := newScene("scroll")
 	list, ok := root.(*element.BoxElement)
 	if !ok {

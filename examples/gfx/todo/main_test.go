@@ -3,7 +3,10 @@ package main
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func click(t *testing.T, env *gfxtest.Environment, id string) {
@@ -21,8 +24,10 @@ func click(t *testing.T, env *gfxtest.Environment, id string) {
 
 func mount(t *testing.T) *gfxtest.Environment {
 	t.Helper()
-	env := gfxtest.New(t, 460, 540)
-	env.Render(App())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 460, Height: 540},
+	})
+	uitest.Mount(t, env, App())
 	return env
 }
 
@@ -40,22 +45,22 @@ func TestStartsWithSampleTasks(t *testing.T) {
 	if !present(env, "task-1-row", "task-2-row", "task-3-row") {
 		t.Fatal("sample tasks missing")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("left")).ToHaveTextContent("2 items left")
-	gfxtest.Expect(t, env.GetNodeByID("task-2-label")).ToHaveTextContent("Review the pull request")
+	domtest.Expect(t, env.GetNodeByID("left")).ToHaveTextContent("2 items left")
+	domtest.Expect(t, env.GetNodeByID("task-2-label")).ToHaveTextContent("Review the pull request")
 }
 
 func TestAddWithEnterAndButton(t *testing.T) {
 	env := mount(t)
 	click(t, env, "new-task")
 	env.Play("Buy milk", "<Enter>")
-	gfxtest.Expect(t, env.GetNodeByID("task-4-label")).ToHaveTextContent("Buy milk")
-	gfxtest.Expect(t, env.GetNodeByID("new-task")).ToHaveValue("")
-	gfxtest.Expect(t, env.GetNodeByID("new-task")).ToBeFocused()
-	gfxtest.Expect(t, env.GetNodeByID("left")).ToHaveTextContent("3 items left")
+	domtest.Expect(t, env.GetNodeByID("task-4-label")).ToHaveTextContent("Buy milk")
+	domtest.Expect(t, env.GetNodeByID("new-task")).ToHaveValue("")
+	domtest.Expect(t, env.GetNodeByID("new-task")).ToBeFocused()
+	domtest.Expect(t, env.GetNodeByID("left")).ToHaveTextContent("3 items left")
 
 	env.Play("Walk the dog")
 	click(t, env, "add")
-	gfxtest.Expect(t, env.GetNodeByID("task-5-label")).ToHaveTextContent("Walk the dog")
+	domtest.Expect(t, env.GetNodeByID("task-5-label")).ToHaveTextContent("Walk the dog")
 
 	click(t, env, "add")
 	if present(env, "task-6-row") {
@@ -72,7 +77,7 @@ func TestAddWithEnterAndButton(t *testing.T) {
 func TestToggleFilterAndClearCompleted(t *testing.T) {
 	env := mount(t)
 	click(t, env, "task-1-toggle")
-	gfxtest.Expect(t, env.GetNodeByID("left")).ToHaveTextContent("1 item left")
+	domtest.Expect(t, env.GetNodeByID("left")).ToHaveTextContent("1 item left")
 
 	click(t, env, "filter-done")
 	if !present(env, "task-1-row", "task-3-row") || present(env, "task-2-row") {
@@ -102,18 +107,18 @@ func TestToggleFilterAndClearCompleted(t *testing.T) {
 func TestEditSaveCancelAndDelete(t *testing.T) {
 	env := mount(t)
 	click(t, env, "task-1-edit")
-	gfxtest.Expect(t, env.GetNodeByID("task-1-input")).ToBeFocused()
-	gfxtest.Expect(t, env.GetNodeByID("task-1-input")).ToHaveValue("Water the plants")
+	domtest.Expect(t, env.GetNodeByID("task-1-input")).ToBeFocused()
+	domtest.Expect(t, env.GetNodeByID("task-1-input")).ToHaveValue("Water the plants")
 	env.Play("Feed the cat", "<Enter>")
-	gfxtest.Expect(t, env.GetNodeByID("task-1-label")).ToHaveTextContent("Feed the cat")
+	domtest.Expect(t, env.GetNodeByID("task-1-label")).ToHaveTextContent("Feed the cat")
 
 	click(t, env, "task-1-edit")
 	env.Play("Discarded", "<Esc>")
-	gfxtest.Expect(t, env.GetNodeByID("task-1-label")).ToHaveTextContent("Feed the cat")
+	domtest.Expect(t, env.GetNodeByID("task-1-label")).ToHaveTextContent("Feed the cat")
 
 	click(t, env, "task-1-edit")
 	click(t, env, "new-task")
-	gfxtest.Expect(t, env.GetNodeByID("task-1-label")).ToHaveTextContent("Feed the cat")
+	domtest.Expect(t, env.GetNodeByID("task-1-label")).ToHaveTextContent("Feed the cat")
 
 	click(t, env, "task-1-edit")
 	env.Play("<Cmd+a>", "<Backspace>", "<Enter>")
@@ -131,7 +136,7 @@ func TestKeyboardOnlyFlow(t *testing.T) {
 	env := mount(t)
 	env.GetNodeByID("task-2-toggle").Focus()
 	env.Play("<Enter>")
-	gfxtest.Expect(t, env.GetNodeByID("left")).ToHaveTextContent("1 item left")
+	domtest.Expect(t, env.GetNodeByID("left")).ToHaveTextContent("1 item left")
 	env.Play("<Tab>", "<Enter>")
-	gfxtest.Expect(t, env.GetNodeByID("task-2-input")).ToBeFocused()
+	domtest.Expect(t, env.GetNodeByID("task-2-input")).ToBeFocused()
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 	"github.com/masterkeysrd/kite/x/stage"
 )
 
@@ -26,7 +27,7 @@ func TestRoot(t *testing.T) {
 		{"populated", populated, "Mounted scene"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := termtest.Render(t, Root(tc.app), termtest.WithSize(140, 45))
+			h := uitest.Render(t, Root(tc.app), termtest.Config{Width: 140, Height: 45})
 			if !strings.Contains(h.DumpText(), tc.want) {
 				t.Fatalf("Root did not render %q", tc.want)
 			}

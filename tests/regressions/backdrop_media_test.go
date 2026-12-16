@@ -10,8 +10,10 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 // TestBackdropQueryMatchesMaterialsOnly checks that Q().Backdrop() with no
@@ -41,7 +43,9 @@ func TestBackdropQueryMatchesMaterialsOnly(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			env := gfxtest.New(t, 120, 80)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: 120, Height: 80},
+			})
 			env.SetBackdrop(tc.backdrop)
 			env.SetBackdropActive(tc.backdrop != gfx.BackdropOpaque)
 			clear := box.Media(tc.query, style.S().Background(style.Transparent))
@@ -75,11 +79,13 @@ func TestTitleBarKeepsItsBackgroundWithoutMaterial(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.backdrop.String(), func(t *testing.T) {
-			env := gfxtest.New(t, 400, 200)
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{Width: 400, Height: 200},
+			})
 			env.SetBackdrop(tc.backdrop)
 			env.SetBackdropActive(tc.backdrop != gfx.BackdropOpaque)
 			env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
-			env.Render(ui.Box(ui.BoxProps{},
+			uitest.Mount(t, env, ui.Box(ui.BoxProps{},
 				ui.TitleBar.Props(ui.TitleBarProps{Title: "Sample"}),
 			))
 

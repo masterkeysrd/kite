@@ -8,10 +8,11 @@ import (
 
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
 func TestStagePanelJunctions(t *testing.T) {
-	h := termtest.Render(t, App(), termtest.WithSize(140, 65))
+	h := uitest.Render(t, App(), termtest.Config{Width: 140, Height: 65})
 	h.ExpectScreen().
 		CellAt(34, 1).ToHaveContent("├").
 		CellAt(34, 55).ToHaveContent("├").
@@ -21,7 +22,7 @@ func TestStagePanelJunctions(t *testing.T) {
 func TestStageWorkbench(t *testing.T) {
 	for _, theme := range []string{"Dark", "Light"} {
 		t.Run(theme, func(t *testing.T) {
-			h := termtest.Render(t, App(), termtest.WithSize(140, 45))
+			h := uitest.Render(t, App(), termtest.Config{Width: 140, Height: 45})
 			if theme == "Light" {
 				h.ClickByText("Dark ▾")
 			}
@@ -136,7 +137,7 @@ func luminance(c color.Color) float64 {
 func TestStageTreeExpansion(t *testing.T) {
 	for _, method := range []string{"filter click", "filter keyboard", "keyboard"} {
 		t.Run(method, func(t *testing.T) {
-			h := termtest.Render(t, App(), termtest.WithSize(140, 45))
+			h := uitest.Render(t, App(), termtest.Config{Width: 140, Height: 45})
 			initial := h.DumpText()
 			for _, label := range []string{
 				"▾ Default", "▾ Counter", "· Basic Counter", "▸ DesignSystem",
@@ -190,7 +191,7 @@ func TestStageStepperAndLog(t *testing.T) {
 	const hint = "Actions from the scene appear here."
 	for _, tc := range []struct{ button, value string }{{"[−]", "-1"}, {"[+]", "1"}} {
 		t.Run(tc.button, func(t *testing.T) {
-			h := termtest.Render(t, App(), termtest.WithSize(140, 45))
+			h := uitest.Render(t, App(), termtest.Config{Width: 140, Height: 45})
 			h.ClickByText(tc.button)
 			if !strings.Contains(h.DumpText(), "[−] "+tc.value+" [+]") {
 				t.Errorf("expected compact stepper showing %s", tc.value)

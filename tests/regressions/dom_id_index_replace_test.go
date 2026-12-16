@@ -6,7 +6,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -65,7 +67,7 @@ func TestDocumentIDIndex_SetIDOnReplacedElementKeepsNewElement(t *testing.T) {
 }
 
 func TestKitexIfElseFnSameIDKeepsNewElement_Term(t *testing.T) {
-	env := termtest.New(t, 40, 5)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 5})
 	defer env.Close()
 
 	var setFirst func(bool)
@@ -107,7 +109,9 @@ func TestKitexIfElseFnSameIDKeepsNewElement_Term(t *testing.T) {
 }
 
 func TestKitexIfElseFnSameIDKeepsNewElement_GFX(t *testing.T) {
-	env := gfxtest.New(t, 200, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 100},
+	})
 	defer env.Close()
 
 	var setFirst func(bool)
@@ -126,7 +130,7 @@ func TestKitexIfElseFnSameIDKeepsNewElement_GFX(t *testing.T) {
 		)
 	})
 
-	env.Render(App())
+	uitest.Mount(t, env, App())
 	setFirst(false)
 	env.Flush()
 

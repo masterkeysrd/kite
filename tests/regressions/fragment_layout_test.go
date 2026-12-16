@@ -12,7 +12,7 @@ import (
 )
 
 func TestFragmentLayout_OverflowAuto(t *testing.T) {
-	e := termtest.New(t, 80, 20)
+	e := termtest.New(t, termtest.Config{Width: 80, Height: 20})
 	defer e.Close()
 
 	var setItems func([]string)

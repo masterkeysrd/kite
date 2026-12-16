@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
 func TestTextAreaControlledWrap(t *testing.T) {
@@ -51,7 +52,7 @@ func TestTextAreaControlledWrap(t *testing.T) {
 					area,
 				)
 			})
-			h := termtest.Render(t, app(), termtest.WithSize(width+1+tc.inset, 5))
+			h := uitest.Render(t, app(), termtest.Config{Width: width + 1 + tc.inset, Height: 5})
 			area, ok := h.GetNodeByID("editor").(*element.TextAreaElement)
 			if !ok {
 				t.Fatal("missing textarea")

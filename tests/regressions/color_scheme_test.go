@@ -10,7 +10,7 @@ import (
 )
 
 func TestColorSchemeRepaintsNestedMediaRules(t *testing.T) {
-	env := termtest.New(t, 20, 5)
+	env := termtest.New(t, termtest.Config{Width: 20, Height: 5})
 	defer env.Close()
 
 	dark, light := style.RGB(20, 30, 40), style.RGB(240, 230, 220)

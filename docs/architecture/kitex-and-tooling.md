@@ -37,12 +37,18 @@ Kite includes first-class runtime inspection and performance analysis without pe
 
 ## Headless Testing Pyramid
 
-Automated tests run without a TTY or physical GPU window at three clean layers:
+Choose the smallest harness that exercises the behavior under test:
 
-| Harness | Layer | What it verifies |
-| --- | --- | --- |
-| **`kitex/kitextest`** | Port-neutral components | Hooks, state transitions, context propagation, memoization, and effect lifecycles with no port dependency |
-| **`term/termtest`** | Terminal apps ([guide](../term/testing.md)) | Full DOM, keyboard/mouse input dispatch, layout, focus, and ANSI/HTML snapshots over `term/backend/mock` |
-| **`gfx/gfxtest`** | GFX apps ([guide](../gfx/testing.md)) | Full GFX pipeline over `internal/gpu/gputest` with scene draw-command queries and SVG dumps |
+| Harness | What it verifies |
+| --- | --- |
+| `core/dom/domtest` | Public DOM state, focus, text and ID queries, and event delivery |
+| `kitex/kitextest` | Hooks, context and effects on a memory host without either port |
+| [`term/termtest`](../term/testing.md) | Terminal input, layout, cells and snapshots on a mock backend |
+| [`gfx/gfxtest`](../gfx/testing.md) | Window input, recorded scenes, textures and SVG output |
+| `term/ui/uitest`, `gfx/ui/uitest` | Kitex rendering and updates through the corresponding runtime |
+
+Both runtime environments expose `domtest` queries without importing Kitex.
+`uitest.Render(t, node, cfg)` takes the same config as the port's runtime constructor,
+creates a body root and flushes. `Rerender` preserves the root; cleanup unmounts it.
 
 Return to [Overview & Pipeline](./index.md) or review [DOM, Style & Events](./dom-style-events.md) and [Layout Engine (LayoutNG)](./layout.md).

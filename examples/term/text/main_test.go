@@ -9,19 +9,16 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
-func mountShowcase(t *testing.T, width, height int) (*termtest.Harness, *mock.Backend) {
+func mountShowcase(t *testing.T, width, height int) (*uitest.Harness, *mock.Backend) {
 	t.Helper()
-	b := mock.New(width, height)
-	h := termtest.Render(t, AppWithBar(),
-		termtest.WithSize(width, height),
-		termtest.WithEnvOptions(termtest.WithBackend(b)),
-	)
-	return h, b
+	h := uitest.Render(t, AppWithBar(), termtest.Config{Width: width, Height: height})
+	return h, h.Env.Backend
 }
 
-func mustNode(t *testing.T, h *termtest.Harness, id string) dom.Element {
+func mustNode(t *testing.T, h *uitest.Harness, id string) dom.Element {
 	t.Helper()
 	el := h.GetNodeByID(id)
 	if el == nil {
@@ -30,7 +27,7 @@ func mustNode(t *testing.T, h *termtest.Harness, id string) dom.Element {
 	return el
 }
 
-func scrollIntoView(t *testing.T, h *termtest.Harness, id string) dom.Element {
+func scrollIntoView(t *testing.T, h *uitest.Harness, id string) dom.Element {
 	t.Helper()
 	scroll := mustNode(t, h, "main-scroll")
 	el := mustNode(t, h, id)

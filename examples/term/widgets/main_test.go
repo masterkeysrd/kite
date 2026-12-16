@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
 const (
@@ -14,12 +15,12 @@ const (
 	windowHeight = 40
 )
 
-func mount(t *testing.T) *termtest.Harness {
+func mount(t *testing.T) *uitest.Harness {
 	t.Helper()
-	return termtest.Render(t, App(), termtest.WithSize(windowWidth, windowHeight))
+	return uitest.Render(t, App(), termtest.Config{Width: windowWidth, Height: windowHeight})
 }
 
-func node(t *testing.T, h *termtest.Harness, id string) dom.Element {
+func node(t *testing.T, h *uitest.Harness, id string) dom.Element {
 	t.Helper()
 	el := h.GetNodeByID(id)
 	if el == nil {
@@ -28,7 +29,7 @@ func node(t *testing.T, h *termtest.Harness, id string) dom.Element {
 	return el
 }
 
-func text(t *testing.T, h *termtest.Harness, id, want string) {
+func text(t *testing.T, h *uitest.Harness, id, want string) {
 	t.Helper()
 	if got := node(t, h, id).TextContent(); got != want {
 		t.Errorf("%s text = %q, want %q", id, got, want)
@@ -37,7 +38,7 @@ func text(t *testing.T, h *termtest.Harness, id, want string) {
 
 // click presses the element, first scrolling the card grid until the element
 // is fully inside it, as a user would.
-func click(t *testing.T, h *termtest.Harness, id string) {
+func click(t *testing.T, h *uitest.Harness, id string) {
 	t.Helper()
 	grid := node(t, h, "grid")
 	el := node(t, h, id)
@@ -61,7 +62,7 @@ func click(t *testing.T, h *termtest.Harness, id string) {
 	h.ClickByID(id)
 }
 
-func tags(h *termtest.Harness) map[string]bool {
+func tags(h *uitest.Harness) map[string]bool {
 	seen := map[string]bool{}
 	var walk func(dom.Node)
 	walk = func(n dom.Node) {

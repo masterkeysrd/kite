@@ -6,17 +6,25 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
-	env := gfxtest.New(t, 920, 700, gfxtest.WithScaleFactor(2))
-	env.Render(App())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:       920,
+			Height:      700,
+			ScaleFactor: 2,
+		},
+	})
+	uitest.Mount(t, env, App())
 
 	for _, id := range []string{
 		"typography-page",
@@ -38,9 +46,9 @@ func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
 		}
 	}
 
-	gfxtest.Expect(t, env.GetNodeByID("ime-input")).ToBeFocused()
-	gfxtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(initialInputText)
-	gfxtest.Expect(t, env.GetNodeByID("ime-textarea")).ToHaveValue(initialAreaText)
+	domtest.Expect(t, env.GetNodeByID("ime-input")).ToBeFocused()
+	domtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(initialInputText)
+	domtest.Expect(t, env.GetNodeByID("ime-textarea")).ToHaveValue(initialAreaText)
 
 	scene := env.LastScene()
 	if len(scene.Glyphs) == 0 {
@@ -66,8 +74,14 @@ func TestTextColorsFollowColorScheme(t *testing.T) {
 		{"dark", gfx.ColorSchemeDark, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := gfxtest.New(t, 920, 700, gfxtest.WithColorScheme(tc.scheme))
-			env.Render(App())
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{
+					Width:       920,
+					Height:      700,
+					ColorScheme: tc.scheme,
+				},
+			})
+			uitest.Mount(t, env, App())
 			env.Flush()
 			texts, light := 0, 0
 			var walk func(n dom.Node)
@@ -107,13 +121,15 @@ func TestTextColorsFollowColorScheme(t *testing.T) {
 }
 
 func TestTypographySandboxInteraction(t *testing.T) {
-	env := gfxtest.New(t, 920, 700)
-	env.Render(App())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 920, Height: 700},
+	})
+	uitest.Mount(t, env, App())
 
 	// Input is focused on mount; typing appends text and updates the live stats.
 	env.Play(" ✓")
 	wantInput := initialInputText + " ✓"
-	gfxtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(wantInput)
+	domtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(wantInput)
 	statsEl := env.GetNodeByID("ime-input-stats")
 	if statsEl == nil || !strings.Contains(statsEl.TextContent(), "Input:") {
 		t.Fatalf("unexpected input stats element: %v", statsEl)
@@ -126,7 +142,7 @@ func TestTypographySandboxInteraction(t *testing.T) {
 		t.Fatal("missing bounds for sandbox-reset")
 	}
 	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-	gfxtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(initialInputText)
+	domtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(initialInputText)
 
 	// Clicking the textarea focuses it and accepts typed input.
 	areaEl := env.GetNodeByID("ime-textarea")
@@ -135,12 +151,10 @@ func TestTypographySandboxInteraction(t *testing.T) {
 		t.Fatal("missing bounds for ime-textarea")
 	}
 	env.Click(ar.Origin.X+16, ar.Origin.Y+16)
-	gfxtest.Expect(t, areaEl).ToBeFocused()
+	domtest.Expect(t, areaEl).ToBeFocused()
 	env.Play("!")
-	val, _ := areaEl.(interface{ Value() any })
-	if val == nil || !strings.Contains(val.Value().(string), "!") {
-		t.Fatalf("expected textarea to contain typed character, got %v", val)
-	}
+	domtest.Expect(t, areaEl).
+		ToHaveValueContaining("!", "expected textarea to contain typed character")
 }
 
 func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
@@ -195,8 +209,10 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 }
 
 func TestTypographyShowcaseSelectsLaunchAccurately(t *testing.T) {
-	env := gfxtest.New(t, 920, 700)
-	env.Render(App())
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 920, Height: 700},
+	})
+	uitest.Mount(t, env, App())
 	env.Flush()
 
 	scroller := env.GetNodeByID("content-scroll")

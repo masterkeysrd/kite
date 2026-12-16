@@ -1,11 +1,10 @@
-// Package termtest provides an ergonomic testing environment for Kite components.
-// It includes a headless mock backend, event dispatchers, and fluent assertion
-// helpers to verify DOM state, layout fragments, and rendered output. Keyboard
-// dispatch uses the mounted document's listener checkpoints.
+// Package termtest drives the terminal runtime over a mock backend.
+// Create an environment with New(t, Config{}), mount an element and flush
+// before checking layout or cells. Keyboard dispatch uses the mounted
+// document's listener checkpoints.
 //
-// Use New(t, width, height) to create an environment, and then use the provided
-// helpers like Mount, Flush, and various assertion types to test UI components
-// in isolation.
+// Use core/dom/domtest for shared queries, state checks and event spies.
+// Use term/ui/uitest to render Kitex components.
 //
 // Third-party terminal backends should run [TestBackend] in their own tests.
 // Pass a factory that honors [BackendConfig] to check frame sizing, blank

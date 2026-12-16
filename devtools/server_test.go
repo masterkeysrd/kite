@@ -1081,7 +1081,7 @@ func TestDevToolsServer_TermPickerAndHighlight(t *testing.T) {
 	eng := term.New(mb, term.WithOptions(term.Options{
 		MacroTaskDuration: term.UnlimitedMacroTaskDuration,
 	}))
-	env := termtest.New(t, 60, 12, termtest.WithEngine(eng), termtest.WithBackend(mb.Backend))
+	env := termtest.Bind(t, eng, mb.Backend)
 
 	insp, err := devtools.Install(eng, devtools.Options{
 		ServerAddr: "127.0.0.1:0",

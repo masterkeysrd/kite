@@ -17,7 +17,7 @@ import (
 func TestCreateRootLifecycle(t *testing.T) {
 	b := mock.New(80, 24)
 	app := term.New(b)
-	env := termtest.New(t, 80, 24, termtest.WithEngine(app), termtest.WithBackend(b))
+	env := termtest.Bind(t, app, b)
 	root := ui.CreateRoot(app.Document().Body())
 
 	initial := kitex.FC("Initial", func(_ kitex.NoProps) kitex.Node {
@@ -70,7 +70,7 @@ func TestCreateRootLifecycle(t *testing.T) {
 }
 
 func TestCreateRootContainerStyle(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	s := style.S().Width(style.Cells(32)).Height(style.Cells(6))
 	container := element.Box().Style(s)
 	env.Document().Body().AppendChild(container)

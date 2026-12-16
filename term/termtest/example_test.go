@@ -8,7 +8,7 @@ import (
 )
 
 func ExampleNew() {
-	env := termtest.New(nil, 24, 3)
+	env := termtest.New(nil, termtest.Config{Width: 24, Height: 3})
 	defer env.Close()
 
 	checkbox := element.Checkbox(false)

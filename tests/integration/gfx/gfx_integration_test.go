@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/form"
@@ -16,8 +17,10 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -54,7 +57,13 @@ func (c *textClipboard) Write(ctx context.Context, _ string, data []byte) *promi
 
 func TestClipboardRoundTrip(t *testing.T) {
 	clip := new(textClipboard)
-	env := gfxtest.New(t, 200, 60, gfxtest.WithClipboard(clip))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:     200,
+			Height:    60,
+			Clipboard: clip,
+		},
+	})
 	field := element.TextInput("blue sky")
 	env.Window.Body().AppendChild(field)
 	env.Flush()
@@ -64,15 +73,15 @@ func TestClipboardRoundTrip(t *testing.T) {
 	if clip.text != "blue" {
 		t.Fatalf("copy = %q, want blue", clip.text)
 	}
-	gfxtest.Expect(t, field).ToHaveValue("blue sky")
+	domtest.Expect(t, field).ToHaveValue("blue sky")
 	field.SetSelectionRange(5, 8)
 	env.Play("<Cmd+x>")
 	if clip.text != "sky" {
 		t.Fatalf("cut = %q, want sky", clip.text)
 	}
-	gfxtest.Expect(t, field).ToHaveValue("blue ")
+	domtest.Expect(t, field).ToHaveValue("blue ")
 	env.Play("<Cmd+v>")
-	gfxtest.Expect(t, field).ToHaveValue("blue sky")
+	domtest.Expect(t, field).ToHaveValue("blue sky")
 }
 
 func recordGlyphScene(
@@ -182,7 +191,9 @@ func TestTextLeafClipKeepsPartialInk(t *testing.T) {
 }
 
 func TestTextLeafClipFollowsScroll(t *testing.T) {
-	env := gfxtest.New(t, 120, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 120, Height: 100},
+	})
 	first := element.Box("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(255, 0, 0)))
 	last := element.Box("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(0, 0, 255)))
 	scroll := element.Box(first, last).Style(style.S().Height(style.Px(40)).OverflowY(style.OverflowScroll))
@@ -204,17 +215,19 @@ func TestTextLeafClipFollowsScroll(t *testing.T) {
 }
 
 func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
-	env := gfxtest.New(t, 160, 100)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 160, Height: 100},
+	})
 	label := func(value string, size float32, ink style.Color) kitex.Node {
 		s := style.S().WhiteSpace(style.WhiteSpacePre).FontSize(size).Color(ink)
 		return ui.Box(ui.BoxProps{Style: s}, kitex.Text(value))
 	}
-	env.Render(label("W", 12, style.RGB(0, 0, 0)))
+	mounted := uitest.Mount(t, env, label("W", 12, style.RGB(0, 0, 0)))
 	first := env.LastScene().Glyphs
 	if len(first) != 1 {
 		t.Fatalf("initial glyph count = %d; want 1", len(first))
 	}
-	env.Render(label("W\nW", 24, style.RGB(255, 0, 0)))
+	mounted.Rerender(label("W\nW", 24, style.RGB(255, 0, 0)))
 	second := env.LastScene().Glyphs
 	if len(second) != 2 {
 		t.Fatalf("updated glyph count = %d; want 2", len(second))
@@ -228,7 +241,9 @@ func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
 }
 
 func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
-	env := gfxtest.New(t, 160, 240)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 160, Height: 240},
+	})
 	title := element.NewTextNode(env.Window.Document(), "short")
 	first := element.Box(title)
 	next := element.Box("next")
@@ -260,7 +275,9 @@ func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
 }
 
 func TestTextInputPlaceholderInk(t *testing.T) {
-	env := gfxtest.New(t, 200, 60)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 200, Height: 60},
+	})
 	field := element.TextInput("").Placeholder("X").Style(style.S().Color(style.RGB(255, 0, 0)))
 	env.Window.Body().AppendChild(field)
 	env.Flush()
@@ -281,7 +298,13 @@ func TestTextInputPlaceholderInk(t *testing.T) {
 
 func TestLiveFontRegistration(t *testing.T) {
 	fonts := gfx.NewFontRegistry()
-	env := gfxtest.New(t, 240, 150, gfxtest.WithFonts(fonts))
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{
+			Width:  240,
+			Height: 150,
+			Fonts:  fonts,
+		},
+	})
 	label := func() *element.BoxElement {
 		return element.Box(element.Text("ii").Style(style.S().FontFamily("live")))
 	}
@@ -310,7 +333,9 @@ func TestLiveFontRegistration(t *testing.T) {
 }
 
 func TestFrameWake(t *testing.T) {
-	e := gfxtest.New(t, 100, 100).Window
+	e := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 100, Height: 100},
+	}).Window
 	e.Flush()
 	wakes, frames := 0, 0
 	e.SetWaker(func() {
@@ -342,7 +367,9 @@ func TestFrameWake(t *testing.T) {
 }
 
 func TestGfxReactiveApp(t *testing.T) {
-	env := gfxtest.New(t, 420, 320)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 420, Height: 320},
+	})
 	counter := kites.Create(0)
 	icon := image.NewRGBA(image.Rect(0, 0, 4, 4))
 	var field form.API[string]
@@ -373,19 +400,19 @@ func TestGfxReactiveApp(t *testing.T) {
 			ui.Image(ui.ImageProps{Source: icon}),
 		)
 	})
-	env.Render(app())
+	uitest.Mount(t, env, app())
 	for _, id := range []string{"increment", "field"} {
 		el := env.GetNodeByID(id)
-		gfxtest.Expect(t, el).ToHaveID(id)
+		domtest.Expect(t, el).ToHaveID(id)
 		r, ok := el.GetBoundingClientRect()
 		if !ok {
 			t.Fatalf("%s not laid out", id)
 		}
 		env.Click(r.Origin.X+2, r.Origin.Y+2)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("Count: 1")
+	domtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("Count: 1")
 	env.Play("hello", "<Shift+Left>")
-	gfxtest.Expect(t, env.GetNodeByID("field")).ToHaveValue("hello").ToBeFocused()
+	domtest.Expect(t, env.GetNodeByID("field")).ToHaveValue("hello").ToBeFocused()
 	if field.State().Values != "hello" {
 		t.Fatalf("form state = %q", field.State().Values)
 	}
@@ -431,7 +458,9 @@ func TestGfxReactiveApp(t *testing.T) {
 }
 
 func TestGfxScaleAndInteraction(t *testing.T) {
-	env := gfxtest.New(t, 300, 150)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 150},
+	})
 	hover := style.RGB(20, 60, 80)
 	hoverStyle := style.S().Background(hover)
 	focusStyle := style.S().Color(style.RGB(10, 20, 30))
@@ -509,7 +538,9 @@ func abs(n float32) float32 {
 }
 
 func TestDecorationsOutsideDescendantClip(t *testing.T) {
-	env := gfxtest.New(t, 160, 90)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 160, Height: 90},
+	})
 	ink := style.RGB(40, 80, 120)
 	box := style.S().
 		Width(style.Px(60)).

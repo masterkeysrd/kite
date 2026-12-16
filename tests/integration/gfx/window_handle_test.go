@@ -6,14 +6,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -251,7 +254,9 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 }
 
 func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
-	env := gfxtest.New(t, 300, 200)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 300, Height: 200},
+	})
 	var hookHandle ui.WindowControls
 	Probe := kitex.FC("WrapperProbe", func(kitex.NoProps) kitex.Node {
 		hookHandle = ui.UseWindow()
@@ -263,8 +268,8 @@ func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
 			kitex.Text(fmt.Sprintf("hook=%v api=%v", viaHook, viaAPI)),
 		)
 	})
-	env.Render(Probe())
-	gfxtest.Expect(t, env.GetNodeByID("wrap")).ToHaveTextContent("hook=1 api=1")
+	uitest.Mount(t, env, Probe())
+	domtest.Expect(t, env.GetNodeByID("wrap")).ToHaveTextContent("hook=1 api=1")
 	if want := gfx.WindowOf(env.Window.Document()); hookHandle == nil || hookHandle != want {
 		t.Errorf("UseWindow() = %p, want WindowOf(document) = %p", hookHandle, want)
 	}
@@ -272,7 +277,7 @@ func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
 	for _, v := range []float32{0.5, 0.25} {
 		env.SetOpacity(v)
 		want := fmt.Sprintf("hook=%v api=%v", v, v)
-		gfxtest.Expect(t, env.GetNodeByID("wrap")).ToHaveTextContent(want)
+		domtest.Expect(t, env.GetNodeByID("wrap")).ToHaveTextContent(want)
 	}
 }
 
@@ -286,7 +291,9 @@ func visibleRectOf(t *testing.T, el interface{ GetBoundingClientRect() (geom.Rec
 }
 
 func TestWindowHandleStateAndActions(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 
 	App := kitex.FC("WinCtrlApp", func(kitex.NoProps) kitex.Node {
 		ctrl := ui.UseWindow()
@@ -327,11 +334,11 @@ func TestWindowHandleStateAndActions(t *testing.T) {
 			}, kitex.Text("menu")),
 		)
 	})
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
 	expectWC := func(id, want string) {
 		t.Helper()
-		gfxtest.Expect(t, env.GetNodeByID(id)).ToHaveTextContent(want)
+		domtest.Expect(t, env.GetNodeByID(id)).ToHaveTextContent(want)
 	}
 	expectWC("wc-max-label", "Maximized: false")
 	expectWC("wc-left-label", "ControlsOnLeft: false")
@@ -394,7 +401,9 @@ func insetLabel(e geom.Edges) string {
 
 func TestTitleBarCenterIsHorizontallyCentered(t *testing.T) {
 	macosEnv := func() *gfxtest.Environment {
-		env := gfxtest.New(t, 480, 320)
+		env := gfxtest.New(t, gfxtest.Config{
+			Offscreen: offscreen.Config{Width: 480, Height: 320},
+		})
 		env.SetControlsOnLeft(true)
 		env.SetSafeInset(geom.Edges{Top: 38, Left: 78})
 		env.SetTitleBar(gfx.TitleBarConfig{
@@ -415,7 +424,7 @@ func TestTitleBarCenterIsHorizontallyCentered(t *testing.T) {
 			}),
 		)
 	})
-	Env1.Render(App1())
+	uitest.Mount(t, Env1, App1())
 	bar1 := visibleRectOf(t, Env1.GetNodeByID("kite-titlebar"))
 	title1 := visibleRectOf(t, Env1.GetNodeByID("kite-titlebar-title"))
 	menu1 := visibleRectOf(t, Env1.GetNodeByID("tbc1-menu"))
@@ -442,7 +451,7 @@ func TestTitleBarCenterIsHorizontallyCentered(t *testing.T) {
 			}),
 		)
 	})
-	Env2.Render(App2())
+	uitest.Mount(t, Env2, App2())
 	bar2 := visibleRectOf(t, Env2.GetNodeByID("kite-titlebar"))
 	title2 := visibleRectOf(t, Env2.GetNodeByID("kite-titlebar-title"))
 	menu2 := visibleRectOf(t, Env2.GetNodeByID("tbc2-menu"))
@@ -472,7 +481,9 @@ func clickWC(t *testing.T, env *gfxtest.Environment, id string) {
 }
 
 func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 	var actionHits, subHits int
 	m := menu.New(
 		menu.Item{ID: "mb-open", Label: "Open", OnClick: func() { actionHits++ }},
@@ -489,7 +500,7 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 			ui.MenuButton.Props(ui.MenuButtonProps{ID: "mb", Menu: m}),
 		)
 	})
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
 	// Clicking the hamburger opens the in-viewport overlay menu.
 	clickWC(t, env, "mb")
@@ -558,7 +569,9 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 }
 
 func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 
 	var escapeHits int
 	var escapePrevented bool
@@ -578,7 +591,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 			ui.MenuButton.Props(ui.MenuButtonProps{ID: "esc-btn", Menu: m}),
 		)
 	})
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
 	// Closed MenuButton: Escape must pass through untouched.
 	env.Window.SendKey(key.Key{Code: 0x1b}) // Escape
@@ -618,7 +631,9 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 }
 
 func TestWindowHandleRuntimeSetTitleBar(t *testing.T) {
-	env := gfxtest.New(t, 400, 300)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 400, Height: 300},
+	})
 
 	App := kitex.FC("TitleBarStyleApp", func(kitex.NoProps) kitex.Node {
 		win := ui.UseWindow()
@@ -642,11 +657,11 @@ func TestWindowHandleRuntimeSetTitleBar(t *testing.T) {
 			}, kitex.Text("native")),
 		)
 	})
-	env.Render(App())
+	uitest.Mount(t, env, App())
 
 	expectTB := func(id, want string) {
 		t.Helper()
-		gfxtest.Expect(t, env.GetNodeByID(id)).ToHaveTextContent(want)
+		domtest.Expect(t, env.GetNodeByID(id)).ToHaveTextContent(want)
 	}
 	expectTB("tb-custom-label", "CustomTitleBar: false")
 	if env.TitleBar().Area != gfx.TitleBarAreaNative {

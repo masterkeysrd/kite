@@ -9,7 +9,7 @@ import (
 )
 
 func TestApp(t *testing.T) {
-	env := termtest.New(t, 100, 30)
+	env := termtest.New(t, termtest.Config{Width: 100, Height: 30})
 	defer env.Close()
 	env.Mount(App())
 	for _, width := range []int{100, 64} {

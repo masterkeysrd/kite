@@ -12,7 +12,7 @@ import (
 
 func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 	t.Run("WhiteSpaceNoWrap_OverflowHidden_Ellipsis", func(t *testing.T) {
-		env := termtest.New(t, 28, 6)
+		env := termtest.New(t, termtest.Config{Width: 28, Height: 6})
 		defer env.Close()
 
 		table := element.Table(
@@ -45,7 +45,7 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 	})
 
 	t.Run("WhiteSpacePre_OverflowHidden_Ellipsis", func(t *testing.T) {
-		env := termtest.New(t, 24, 6)
+		env := termtest.New(t, termtest.Config{Width: 24, Height: 6})
 		defer env.Close()
 
 		table := element.Table(
@@ -70,7 +70,7 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 	})
 
 	t.Run("AutoWidthTable_ShrinksToViewport", func(t *testing.T) {
-		env := termtest.New(t, 24, 6)
+		env := termtest.New(t, termtest.Config{Width: 24, Height: 6})
 		defer env.Close()
 
 		table := element.Table(
@@ -94,7 +94,7 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 	})
 
 	t.Run("MinWidthZero_BorderedTable", func(t *testing.T) {
-		env := termtest.New(t, 24, 6)
+		env := termtest.New(t, termtest.Config{Width: 24, Height: 6})
 		defer env.Close()
 
 		cellBorder := style.SingleBorder()

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -31,12 +32,14 @@ var (
 
 // Environment provides ergonomic tools for testing Kite components headless.
 type Environment struct {
+	domtest.Queries
 	*term.Engine
 	Backend       *mock.Backend
 	cleanups      []func()
 	pressedButton event.MouseButton
 }
 
+// SetColorScheme changes the simulated terminal scheme.
 func (e *Environment) SetColorScheme(scheme style.ColorScheme) {
 	e.Engine.SetColorScheme(scheme)
 }
@@ -70,55 +73,30 @@ func (e *Environment) DispatchKey(target event.EventTarget, k key.Key) {
 	internaldom.DispatcherFor(e.Document()).Dispatch(ev, path)
 }
 
-// Option configures an Environment created with New.
-type Option func(*envOptions)
-
-type envOptions struct {
-	engine  *term.Engine
-	backend *mock.Backend
-	caps    *backend.Caps
+// Config sets the mock viewport and capabilities. Zero dimensions use 80×24.
+type Config struct {
+	// Width is the number of columns.
+	Width int
+	// Height is the number of rows.
+	Height int
+	// Caps describes the simulated terminal.
+	Caps backend.Caps
 }
 
-// WithEngine specifies a custom pre-configured engine.
-func WithEngine(eng *term.Engine) Option {
-	return func(o *envOptions) {
-		o.engine = eng
+// New creates a headless terminal. Without a test, the caller must call Close.
+func New(t testing.TB, cfg Config) *Environment {
+	if cfg.Width == 0 {
+		cfg.Width = 80
 	}
+	if cfg.Height == 0 {
+		cfg.Height = 24
+	}
+	return Bind(t, nil, mock.NewWithCaps(cfg.Width, cfg.Height, cfg.Caps))
 }
 
-// WithBackend specifies a custom mock backend.
-func WithBackend(b *mock.Backend) Option {
-	return func(o *envOptions) {
-		o.backend = b
-	}
-}
-
-// WithCaps specifies simulated terminal capabilities for the mock backend.
-func WithCaps(caps backend.Caps) Option {
-	return func(o *envOptions) {
-		o.caps = &caps
-	}
-}
-
-// New creates a new test environment bound to testing.TB.
-// It initializes a mock backend and engine of the given dimensions,
-// and automatically registers teardown via t.Cleanup when t is non-nil.
-func New(t testing.TB, width, height int, opts ...Option) *Environment {
-	var o envOptions
-	for _, opt := range opts {
-		opt(&o)
-	}
-
-	b := o.backend
-	if b == nil && o.engine == nil {
-		if o.caps != nil {
-			b = mock.NewWithCaps(width, height, *o.caps)
-		} else {
-			b = mock.New(width, height)
-		}
-	}
-
-	eng := o.engine
+// Bind drives an existing engine and its recording backend. A nil engine
+// creates one with unlimited task duration. Test cleanup stops the engine.
+func Bind(t testing.TB, eng *term.Engine, b *mock.Backend) *Environment {
 	if eng == nil {
 		eng = term.New(b, term.WithOptions(term.Options{
 			MacroTaskDuration: term.UnlimitedMacroTaskDuration,
@@ -130,6 +108,7 @@ func New(t testing.TB, width, height int, opts ...Option) *Environment {
 		Backend: b,
 	}
 
+	env.Queries = domtest.ForDocument(env.Document(), env.Flush)
 	if t != nil {
 		t.Cleanup(env.Close)
 	}
@@ -170,6 +149,7 @@ func (e *Environment) Mount(n dom.Node) {
 	}
 }
 
+// Resize sends a terminal resize event in cells.
 func (e *Environment) Resize(width, height int) {
 	e.ProcessRawEvent(&backend.RawResizeEvent{
 		Width:  width,
@@ -200,38 +180,6 @@ func (e *Environment) Flush() {
 // RenderFrame is an alias for Flush.
 func (e *Environment) RenderFrame() {
 	e.Flush()
-}
-
-// GetNodeByID returns the element with the given ID from the logical DOM.
-func (e *Environment) GetNodeByID(id string) dom.Element {
-	el := e.Engine.Document().GetElementByID(id)
-	if el != nil {
-		return el
-	}
-	return e.QuerySelector("#" + id)
-}
-
-// ByID looks up the element with the given ID in env and returns it typed as T.
-// It calls tb.Fatalf with a diagnostic message if env is nil, no node matches id,
-// or the matched node does not satisfy T.
-func ByID[T dom.Node](tb testing.TB, env *Environment, id string) T {
-	tb.Helper()
-	var zero T
-	if env == nil {
-		tb.Fatalf("termtest.ByID(%q): env is nil", id)
-		return zero
-	}
-	el := env.GetNodeByID(id)
-	if el == nil {
-		tb.Fatalf("termtest.ByID(%q): no element found with id %q", id, id)
-		return zero
-	}
-	typed, ok := el.(T)
-	if !ok {
-		tb.Fatalf("termtest.ByID(%q): element has type %T, expected %T", id, el, zero)
-		return zero
-	}
-	return typed
 }
 
 // QuerySelector returns the first element matching the selector.

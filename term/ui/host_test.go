@@ -87,7 +87,7 @@ func TestRootDocumentLoop(t *testing.T) {
 func TestTerminalOnStop(t *testing.T) {
 	for _, when := range []string{"during shutdown", "after shutdown"} {
 		t.Run(when, func(t *testing.T) {
-			eng := termtest.New(t, 40, 10).Engine
+			eng := termtest.New(t, termtest.Config{Width: 40, Height: 10}).Engine
 			loop := eng.Document().Loop()
 			calls := 0
 			register := func() { loop.OnStop(func() { calls++ }) }
@@ -106,7 +106,7 @@ func TestTerminalOnStop(t *testing.T) {
 }
 
 func TestDefaultBodyFillsViewport(t *testing.T) {
-	env := termtest.New(t, 80, 24)
+	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	doc := env.Document()
 	body := doc.Body()
 	for _, size := range []geom.Size{{Width: 80, Height: 24}, {Width: 42, Height: 9}} {
@@ -122,7 +122,7 @@ func TestDefaultBodyFillsViewport(t *testing.T) {
 func TestBodyRootStop(t *testing.T) {
 	for _, mode := range []string{"stop", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
-			env := termtest.New(t, 40, 10)
+			env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 			eng := env.Engine
 			body := eng.Document().Body()
 			cleanups := 0
@@ -164,7 +164,7 @@ func TestBodyRootStop(t *testing.T) {
 }
 
 func TestAppRootSurvivesStop(t *testing.T) {
-	env := termtest.New(t, 40, 10)
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	pane := element.Box()
 	env.Document().Body().AppendChild(pane)
 	root := ui.CreateRoot(pane)

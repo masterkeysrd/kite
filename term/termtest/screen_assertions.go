@@ -12,13 +12,16 @@ import (
 
 // ScreenAssertion provides fluent assertions over a rendered framebuffer.
 type ScreenAssertion struct {
-	t  *testing.T
+	t  testing.TB
 	fb *backend.Buffer
 }
 
 // ExpectScreen starts an assertion chain for the rendered framebuffer.
-func ExpectScreen(t *testing.T, env *Environment) *ScreenAssertion {
+func ExpectScreen(t testing.TB, env *Environment) *ScreenAssertion {
 	t.Helper()
+	if env == nil || env.Backend == nil {
+		t.Fatalf("missing terminal backend")
+	}
 	fb := env.Backend.LastFrame().Surface
 	if fb == nil {
 		t.Fatal("No frame was produced by termtest")
