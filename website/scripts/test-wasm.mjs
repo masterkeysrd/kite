@@ -711,13 +711,14 @@ async function verifyExample(slug, expectedLabels, exercise) {
   }
 }
 
-// Controls & Text (2)
+// Controls, Text & Canvas (3)
 await verifyExample('widgets', ['Component gallery', '14 of 14 components', 'Span and Br'], async (d, expect) => {
   await d.press('Forms')
   expect('6 of 14 components')
   assert(!d.contains('Span and Br'), 'example-widgets Forms category kept a text card')
 })
 await verifyExample('text', ['Terminal Text & Unicode Showcase', 'KITE / TERM', 'Combining marks'])
+await verifyExample('canvas', ['TRAFFIC', 'Move over a chart for coordinates'])
 
 // Layout, Styling, Capabilities, Focus & Animation (5)
 await verifyExample('layout', ['Layout Algorithms & Responsive Showcase', 'KITE / LAYOUT', '1: Flex', 'Distribution, Direction & Grow', 'Wrapping & Explicit Order'], async (d, expect) => {
@@ -870,7 +871,7 @@ await verifyExample('stage', ['SCENES', 'Basic Counter', 'Current Count', 'Log V
 })
 
 const registered = kiteDemos.list()
-assert.equal(registered.length, 63, `Expected 63 registered demos, got ${registered.length}`)
+assert.equal(registered.length, 64, `Expected 64 registered demos, got ${registered.length}`)
 for (const name of registered) {
   assert(testedDemos.has(name), `Demo "${name}" in kiteDemos.list() was never tested`)
 }

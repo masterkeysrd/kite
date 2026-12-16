@@ -60,9 +60,10 @@ func (s exampleSpec) target() target {
 }
 
 var manifest = []exampleSpec{
-	// Controls & Text (2)
+	// Controls, Text & Canvas (3)
 	{dir: "widgets", demoName: "example-widgets", cols: 120, rows: 40, cursorBlink: true},
 	{dir: "text", demoName: "example-text", cols: 100, rows: 40, cursorBlink: true},
+	{dir: "canvas", demoName: "example-canvas", cols: 100, rows: 32},
 
 	// Layout, Styling, Capabilities, Focus & Animation (5)
 	{dir: "layout", demoName: "example-layout", cols: 100, rows: 42},
