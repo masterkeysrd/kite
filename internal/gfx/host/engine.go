@@ -28,6 +28,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/focus"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
+	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -200,6 +201,7 @@ type Window struct {
 	menuShortcuts        []menuShortcutBinding
 	menuHost             MenuHost
 	appMenuPres          backend.Presentation
+	appMenuForm          resolve.AppMenuForm
 	appMenuSlots         int
 	appMenuSlotRenderers int
 	ctxMenu              menu.Menu

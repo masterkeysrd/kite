@@ -35,7 +35,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		Title:       "Main",
 		Width:       640,
 		Height:      480,
-		AppMenu:     menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+		Menu:        menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 		CloseAction: gfx.CloseHide,
 	})
 
@@ -45,7 +45,8 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	doc.AddEventListener(event.EventClose, func(event.Event) {
 		retained = body != nil && mainWin.Body() == body
 	})
-	panel := app.AddPanel(gfx.PanelConfig{
+	panel := app.TestPanel(gfx.PanelConfig{
+		Hidden:     true,
 		Width:      300,
 		Height:     200,
 		AutoHeight: gfx.HeightRange{Min: 100, Max: 250},
@@ -64,17 +65,14 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 
 	rightDelivered := make(chan struct{})
 	var rightHits atomic.Int32
-	tr := app.AddTray(gfx.TrayConfig{
-		Title: "Status",
-		OnClick: func(ev tray.ClickEvent) {
-			if ev.Button == tray.ButtonRight {
-				if rightHits.Add(1) == 1 {
-					close(rightDelivered)
-				}
-			}
-		},
+	tr := app.CreateTray(gfx.TrayConfig{Title: "Status"})
+	toggle := tr.TogglePanel(panel)
+	tr.OnClick(func(ev tray.ClickEvent) {
+		toggle(ev)
+		if ev.Button == tray.ButtonRight && rightHits.Add(1) == 1 {
+			close(rightDelivered)
+		}
 	})
-	tr.BindPanel(panel)
 	pApp.hostOn(testHost(panel))
 
 	done := make(chan error, 1)
@@ -672,7 +670,9 @@ func (w *mockWaylandWindow) SetSize(width, height float32) { w.base.SetSize(widt
 func (w *mockWaylandWindow) ShowAnchored(anchor geom.Rect, has bool) {
 	w.base.ShowAnchored(anchor, has)
 }
-func (w *mockWaylandWindow) SetPinned(p bool) { w.base.SetPinned(p) }
+func (w *mockWaylandWindow) SetContentSize(x, y float32) { w.base.SetContentSize(x, y) }
+func (w *mockWaylandWindow) SetAppMenu(m menu.Menu)      { w.base.SetAppMenu(m) }
+func (w *mockWaylandWindow) SetPinned(p bool)            { w.base.SetPinned(p) }
 
 func (w *mockWaylandWindow) Close() {
 	w.closeOrderMu.Lock()
@@ -1438,9 +1438,9 @@ func TestHiddenWindowsRedrawWhenShownAgain(t *testing.T) {
 	pApp := &mockPresentApp{nonActivatingScreenApp: &nonActivatingScreenApp{mockPlatformApp: baseApp}}
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
 	win := app.TestWindow(gfx.WindowConfig{Title: "Main", Width: 400, Height: 300})
-	panel := app.AddPanel(gfx.PanelConfig{Width: 240, Height: 160})
-	tr := app.AddTray(gfx.TrayConfig{Title: "Status"})
-	tr.BindPanel(panel)
+	panel := app.TestPanel(gfx.PanelConfig{Hidden: true, Width: 240, Height: 160})
+	tr := app.CreateTray(gfx.TrayConfig{Title: "Status"})
+	tr.OnClick(tr.TogglePanel(panel))
 	baseApp.hostOn(testHost(win))
 
 	done := make(chan error, 1)
@@ -1546,10 +1546,10 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 
 	mainWin.Body().AppendChild(element.Box("SharedGlyphText"))
 
-	panel := app.AddPanel(gfx.PanelConfig{
-		Width:        240,
-		Height:       160,
-		StartVisible: true,
+	panel := app.TestPanel(gfx.PanelConfig{
+		Width:  240,
+		Height: 160,
+		Hidden: false,
 	})
 	panel.Body().AppendChild(element.Box("SharedGlyphText"))
 	baseApp.hostOn(testHost(mainWin))

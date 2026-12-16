@@ -26,7 +26,7 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		Width:       500,
 		Height:      360,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
-		AppMenu:     initialMenu,
+		Menu:        initialMenu,
 	})
 
 	pApp.hostOn(testHost(win))
@@ -65,7 +65,7 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 
 	// Updating AppMenu still pushes to the native AppMenuTarget even under a managed context menu.
 	pApp.post(func() {
-		win.SetAppMenu(menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"})))
+		win.SetMenu(menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"})))
 	})
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
@@ -234,10 +234,11 @@ func runManagedAppMenuWindow(t *testing.T) (*mockPlatformApp, *gfx.App, *gfx.Win
 	pApp := newMockPlatformApp()
 	app := newMockApp(t, gfx.AppConfig{}, pApp)
 	win := app.TestWindow(gfx.WindowConfig{
-		Title:  "Managed",
-		Width:  400,
-		Height: 300,
-		AppMenu: menu.New(
+		Title:   "Managed",
+		Width:   400,
+		Height:  300,
+		AppMenu: gfx.AppMenuBar,
+		Menu: menu.New(
 			menu.Item{
 				ID: "file", Label: "&File", Kind: menu.KindSubmenu,
 				Submenu: menu.New(menu.Item{ID: "open", Label: "Open"}),
@@ -266,9 +267,12 @@ func runManagedAppMenuWindow(t *testing.T) (*mockPlatformApp, *gfx.App, *gfx.Win
 }
 
 func TestManagedAppMenuWithoutSlotWarnsOnce(t *testing.T) {
-	_, app, win := runManagedAppMenuWindow(t)
+	pApp, app, win := runManagedAppMenuWindow(t)
 	waitUntil(t, func() bool { return appMenuWarnings(app) == 1 }, "the missing slot warning")
-	time.Sleep(400 * time.Millisecond)
+	onLoop(t, pApp, func() int {
+		win.CheckMenuSlot()
+		return appMenuWarnings(app)
+	})
 	if n := appMenuWarnings(app); n != 1 {
 		t.Fatalf("recorded %d AppMenu warnings, want exactly 1", n)
 	}
@@ -285,7 +289,10 @@ func TestManagedAppMenuWithSlotDoesNotWarn(t *testing.T) {
 		slot.Attach()
 		testHost(win).Flush()
 	})
-	time.Sleep(600 * time.Millisecond)
+	onLoop(t, pApp, func() int {
+		win.CheckMenuSlot()
+		return appMenuWarnings(app)
+	})
 	if n := appMenuWarnings(app); n != 0 {
 		t.Fatalf("recorded %d AppMenu warnings with a slot mounted, want 0", n)
 	}

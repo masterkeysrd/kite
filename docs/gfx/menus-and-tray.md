@@ -20,35 +20,39 @@ if err != nil {
 	log.Fatal(err)
 }
 
+app.SetMenu(buildMainMenu())
 mainWin := app.CreateWindow(gfx.WindowConfig{
 	Title:       "Dashboard",
 	Width:       960,
 	Height:      640,
-	ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentAuto},
 	CloseAction: gfx.CloseHide,
-	AppMenu:     buildMainMenu(),
+	AppMenu:     gfx.AppMenuAuto,
 })
 
-panel := app.AddPanel(gfx.PanelConfig{
+panel := app.CreatePanel(gfx.PanelConfig{
+	Hidden:     true,
 	Width:      360,
 	Height:     260,
 	AutoHeight: gfx.HeightRange{Min: 180, Max: 420},
 })
 
-tr := app.AddTray(gfx.TrayConfig{
+tr := app.CreateTray(gfx.TrayConfig{
 	Icon:    menu.TemplateIcon(trayImg),
 	Title:   "Kite",
 	Tooltip: "Dashboard status",
 	Menu:    buildTrayMenu(),
 })
-tr.BindPanel(panel)
+tr.OnClick(tr.TogglePanel(panel))
 
-ui.CreateRoot(mainWin.Body()).Render(MainView())
+ui.CreateRoot(mainWin.Body()).Render(kitex.Fragment(ui.AppMenu(), MainView()))
 ui.CreateRoot(panel.Body()).Render(PanelView())
 
 app.OnStart(func(ctx context.Context) error {
-    _, err := mainWin.Open().Await(ctx)
-    return err
+	if _, err := mainWin.Open().Await(ctx); err != nil {
+		return err
+	}
+	_, err := panel.Open().Await(ctx)
+	return err
 })
 
 if err := app.Run(ctx); err != nil {
@@ -66,17 +70,25 @@ Each surface uses a dedicated, zero-value-safe config struct:
 | --- | --- | --- |
 | `gfx.AppConfig` | `gfx.New(b, cfg)` | Standard Dock/taskbar app (`Accessory: false`), shared system `FontRegistry`, OS clipboard, automatic renderer. Invalid settings are returned by `New` |
 | `gfx.WindowConfig` | `app.CreateWindow(cfg)` | Resizable (`FixedSize: false`) 800 × 600 window titled `"Kite"`, visible (`Hidden: false`), `ContextMenu` presentation `PresentAuto` |
-| `gfx.PanelConfig` | `app.AddPanel(cfg)` | 320 × 400 frameless always-on-top panel, starts hidden (`StartVisible: false`), hides on blur (`StayOpenOnBlur: false`) |
-| `gfx.TrayConfig` | `app.AddTray(cfg)` | Native OS tray item opened during `app.Run`; in a browser an in-memory tray (no OS tray) |
+| `gfx.PanelConfig` | `app.CreatePanel(cfg)` | 320 × 400, frameless, on top, hides on blur |
+| `gfx.TrayConfig` | `app.CreateTray(cfg)` | OS tray item opened in `Run`; in memory on web |
 
-`Add*` methods take exactly one config value. There are no functional options.
+Windows and panels start closed. `Open` shows them at readiness unless `Hidden` is set.
 
 ### Handles
 
-- **`*gfx.WindowHandle`**: `Show()`, `Hide()`, `Close()`, `SetTitle(string)`, `Maximize()`, `Restore()`, `Minimize()`, `SetTitleBar(TitleBarConfig)`, `StartDrag()`, `StartResize(ResizeEdge)`, `RequestClose()`, `ShowWindowMenu(x, y)`, `SetAppMenu(menu.Menu)`, `SetAppMenuPresentation(Presentation)`, `SetContextMenuPresentation(Presentation)`, `ShowContextMenu(menu.Menu, Point, ContextMenuOptions)`, `Open() *promise.Void`, `Destroy()`, `OnReadyToShow(event.Listener)`, `OnCloseRequested(event.Listener)`, plus the surface methods shared with `PanelHandle` (below).
-- **`*gfx.PanelHandle`**: `Show()`, `Hide()`, `Toggle()`, `ShowAnchored(anchor, hasAnchor)`, `SetPinned(bool)`, plus the shared surface methods. When `AutoHeight` is configured (`HeightRange{Min, Max}`), the panel measures its mounted content height before present and resizes smoothly within `[Min, Max]`.
-- **Shared by windows and panels**: `Body()`, `Document()`, `Theme()`, `State() gfx.WindowState` (actual values after fallbacks), `Config() gfx.SurfaceConfig` (requested values), `OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`, `SetBackdrop`, `SetColorSchemePreference`, `SetOpacity`. Setters return nothing and may be called from any goroutine; see [Window handles and state](services.md#window-handles-and-state).
-- **`*gfx.TrayHandle`**: `Tray()`, `SetIcon(icon)`, `SetTitle(title)`, `SetTooltip(tip)`, `SetMenu(m)`, `OnClick(fn)`, `BindPanel(panel)`. Binding a panel wires left-click to toggle the panel anchored to the tray icon's live screen rect, and hides unpinned panels automatically on right-click before opening the tray menu.
+- **`*gfx.WindowHandle`**: `SetMenu(menu.Menu)` replaces the window override.
+  `SetAppMenuForm(gfx.AppMenuForm)` changes the slot, not the OS menu.
+  `SetContextMenuPresentation` and `ShowContextMenu` control context menus.
+- **`*gfx.PanelHandle`**: `Toggle()`, `ShowAnchored(anchor)` and `SetPinned(bool)`.
+  `AutoHeight` measures mounted content before present and clamps it to `HeightRange{Min, Max}`.
+  Blur hides the panel unless `KeepOpenOnBlur` or pinning keeps it open.
+- **Shared by windows and panels**: `Open`, `Show`, `Hide`, `Close` and `Destroy`.
+  `State()` reports actual values and `Config()` reports requests. See
+  [Window handles and state](services.md#window-handles-and-state).
+- **`*gfx.TrayHandle`**: `Tray()`, `SetIcon`, `SetTitle`, `SetTooltip`, `SetMenu` and `OnClick`.
+  `TogglePanel(panel)` returns a handler that toggles at the left click's screen anchor.
+  A right click with a menu hides the panel unless pinned.
 
 ## Tray-panel apps
 
@@ -91,18 +103,24 @@ app, err := gfx.New(b, gfx.AppConfig{Accessory: true})
 if err != nil {
 	log.Fatal(err)
 }
-panel := app.AddPanel(gfx.PanelConfig{
+panel := app.CreatePanel(gfx.PanelConfig{
+	Hidden:     true,
 	Width:      340,
 	Height:     240,
 	AutoHeight: gfx.HeightRange{Min: 160, Max: 420},
 })
-app.AddTray(gfx.TrayConfig{
+item := app.CreateTray(gfx.TrayConfig{
 	Icon:    menu.TemplateIcon(trayImg),
 	Title:   "Status",
 	Tooltip: "Quick Status",
 	Menu:    buildTrayMenu(),
-}).BindPanel(panel)
+})
+item.OnClick(item.TogglePanel(panel))
 ui.CreateRoot(panel.Body()).Render(StatusPanel())
+app.OnStart(func(ctx context.Context) error {
+	_, err := panel.Open().Await(ctx)
+	return err
+})
 err = app.Run(ctx)
 ```
 
@@ -115,7 +133,11 @@ While the panel is hidden, its engine skips GPU presentation and pauses `Request
 
 Kite strictly decouples the window's **application menu** (`AppMenu`) from ephemeral **context menus** (`WindowConfig.ContextMenu`):
 
-- **Application menu (`WindowConfig.AppMenuConfig`):** `AppMenuConfig{Presentation}` says who shows the registered application menu: the OS global menu bar (**macOS** `NSMenu`, **KDE** Global Menu over `com.canonical.AppMenu.Registrar`) or Kite's `ui.AppMenu` slot. Only resolution decides, using the same `Auto` / `Native` / `Managed` rules as context menus with native support read from `platform.CapAppMenu`; mounting a component never changes OS state. On **Windows 11**, **GNOME Wayland**, **non-KDE X11**, and **Web** there is no global menu bar, so the slot shows the menu. The context menu presentation never affects the application menu.
+- **Application menu:** `gfx.AppConfig.Menu` and `app.SetMenu(m)` supply the shared menu.
+  `gfx.WindowConfig.Menu`, `win.SetMenu(m)` and `ui.UseAppMenu(m)` override it for one window.
+  An empty override restores inheritance, including later updates. The macOS menu bar and
+  KDE Global Menu show the focused window's effective menu. `WindowConfig.AppMenu` controls
+  only the in-window slot; `AppMenuConfig.PopupSurface` selects its dropdown surface.
 - **Context menus (`WindowConfig.ContextMenu`):** `ContextMenuConfig{Presentation}` says who handles ephemeral right-click / popup context menus. It is data only; what a Kite-handled menu looks like is decided by a renderer (below), never by configuration.
 
 | Presentation | Behavior |
@@ -124,7 +146,9 @@ Kite strictly decouples the window's **application menu** (`AppMenu`) from ephem
 | `gfx.PresentNative` | The OS draws and handles the menu. Where the backend has no native context menu (see `platform.CapContextMenu`), the menu falls back to `Managed` with the built-in look and a warning in `App.ResolvedConfig().Warnings`; with a renderer the fallback uses your renderer and records no warning. |
 | `gfx.PresentManaged` | Kite handles the menu, drawn by the renderer you pass or by the built-in look, even on platforms with native menus. |
 
-Read the presentation in effect with `win.State().ContextMenu`, read the application menu presentation with `win.State().AppMenu` (`PresentNative` means the OS bar shows it), or switch live with `win.SetAppMenuPresentation(p)` and `win.SetContextMenuPresentation(p)`.
+`win.State().ContextMenu` reports context-menu presentation. `win.State().AppMenu` reports
+OS hosting (`PresentNative` for an OS bar), and `win.State().AppMenuForm` reports the resolved
+slot form. Use `win.SetAppMenuForm(form)` and `win.SetContextMenuPresentation(p)` independently.
 
 ### Opening context menus and custom looks
 
@@ -169,7 +193,18 @@ ui.ContextMenu.Props(ui.ContextMenuProps{Menu: m, Renderer: ui.KitexMenu(&KitexB
 
 ### The app menu slot
 
-Place one `ui.AppMenu` (Kitex) or `chrome.NewAppMenu(win, opts)` (imperative) where the menu should go. It renders nothing while the OS bar shows the menu, and mounting it changes nothing globally. The shape is a closed set carried by `Form`: `chrome.BarForm`, `chrome.ButtonForm`, or the default `chrome.AutoForm`, which shows a bar in the normal layout and a hamburger button when the slot sits inside a `ui.TitleBar` (an ancestor with class `chrome.TitleBarClass`).
+Place `ui.AppMenu()` or `chrome.NewAppMenu(win, opts)` where the menu belongs.
+Kite never inserts it into the body. `WindowConfig.AppMenu` selects the form:
+
+- `gfx.AppMenuAuto` leaves the slot empty with an OS bar (macOS or KDE Global Menu),
+  draws a button on GNOME and draws a bar on Windows and other desktops without a host.
+- `gfx.AppMenuNone` leaves the slot empty. Keyboard shortcuts remain active.
+- `gfx.AppMenuBar` and `gfx.AppMenuButton` draw a bar and a compact button respectively.
+- `gfx.AppMenuTitleBar` draws a compact button only in a managed title bar, for example
+  `ui.TitleBar.Props(ui.TitleBarProps{Leading: ui.AppMenu()})`.
+
+Explicit forms do not disable the OS menu. `Form` on the slot supplies rendering options;
+`chrome.AutoForm` groups both looks. Wrap a Kitex bar renderer with `ui.KitexMenuBar`.
 
 ```go
 // Kitex
@@ -182,12 +217,15 @@ ui.AppMenu.Props(ui.AppMenuProps{
 
 // Imperative
 slot := chrome.NewAppMenu(win, chrome.AppMenuOptions{
-    Form: chrome.ButtonForm{Icon: logo}
+	Form: chrome.ButtonForm{Icon: logo},
 })
 root.AppendChild(slot.Element())
+slot.Attach()
 ```
 
-When the result is `Managed` and no slot is mounted, the menu is reachable only through its shortcuts, and one `AppMenu` warning is recorded in `App.ResolvedConfig().Warnings` (visible in DevTools and with `KITE_GFX_DEBUG`).
+If a nonempty menu needs an in-window form but no slot is mounted, Kite records one
+`AppMenu` warning in `app.ResolvedConfig().Warnings`. Shortcuts remain active. An OS-hosted
+menu or an explicit `AppMenuNone` does not require a slot.
 
 `ui.MenuBar` and `ui.MenuButton` (`chrome.NewMenuBar`, `chrome.NewMenuButton`) are plain widgets for any menu and never touch the OS menu bar; the slot is built on them. Custom looks use the renderer pairs `chrome.MenuBarRenderer` / `ui.KitexMenuBarRenderer` and `chrome.MenuButtonRenderer` / `ui.KitexMenuButtonRenderer` (embed `chrome.DefaultMenuBarRenderer` or `ui.DefaultKitexMenuBarRenderer`, and override only the entry). Dropdowns of every form use the same `MenuRenderer` as context menus.
 

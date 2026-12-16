@@ -90,7 +90,11 @@ func (r *openRequest) submit() error {
 	}
 	w.mu.Lock()
 	opts := w.opts
+	form := w.appMenu
 	w.mu.Unlock()
+	if form > AppMenuTitleBar {
+		return errors.New("gfx: invalid AppMenu form")
+	}
 	if _, _, err := a.res.Resolve(resolve.SpecFromOptions(opts)); err != nil {
 		return err
 	}
@@ -146,6 +150,8 @@ func (s *surface) openNative() error {
 	var closeRequest func() bool
 	if s.window != nil {
 		closeRequest = s.window.closeRequested
+	} else if s.panel != nil {
+		closeRequest = s.panel.closeRequested
 	} else if s.popup != nil {
 		closeRequest = s.popup.closeRequested
 	}
@@ -218,10 +224,10 @@ func (s *surface) currentSession() *windowEvents {
 
 // Close requests a cancellable close on the document loop. It keeps the
 // document and its tree available for a later Open.
-func (w *WindowHandle) Close() {
-	if d := w.currentSession(); d != nil && !w.destroyed.Load() {
-		w.Post(func() {
-			if w.currentSession() == d {
+func (s *managedSurface) Close() {
+	if d := s.currentSession(); d != nil && !s.destroyed.Load() {
+		s.Post(func() {
+			if s.currentSession() == d {
 				d.request()
 			}
 		})
@@ -229,24 +235,34 @@ func (w *WindowHandle) Close() {
 }
 
 // Destroy permanently releases the window and its tree without a close vote.
-func (w *WindowHandle) Destroy() {
-	if w.destroyed.Swap(true) {
+func (s *managedSurface) Destroy() {
+	if s.destroyed.Swap(true) {
 		return
 	}
-	if a := w.app; a != nil {
+	if a := s.app; a != nil {
 		a.mu.Lock()
-		w.host.CancelWorkers()
+		s.host.CancelWorkers()
 		if a.running.Load() && !a.joining {
-			a.jobs.Go(w.host.WaitWorkers)
+			a.jobs.Go(s.host.WaitWorkers)
 		}
-		a.windows = slices.DeleteFunc(a.windows, func(x *WindowHandle) bool { return w == x })
+		if s.panel != nil {
+			a.panels = slices.DeleteFunc(a.panels, func(x *PanelHandle) bool {
+				return x == s.panel
+			})
+		} else {
+			a.windows = slices.DeleteFunc(a.windows, func(x *WindowHandle) bool {
+				return x == s.window
+			})
+		}
 		a.mu.Unlock()
-		a.focused.CompareAndSwap(w, nil)
+		if s.window != nil {
+			a.focused.CompareAndSwap(s.window, nil)
+		}
 	}
-	if d := w.currentSession(); d != nil {
+	if d := s.currentSession(); d != nil {
 		d.closeWindow()
 	} else {
-		w.host.Close()
+		s.host.Close()
 	}
 }
 
@@ -407,40 +423,94 @@ func (w *WindowHandle) RequestClose() {
 // ShowWindowMenu requests the system menu at window coordinates.
 func (w *WindowHandle) ShowWindowMenu(x, y float32) { host.ShowWindowMenuAt(w.host, x, y) }
 
-// SetAppMenu replaces the window's application menu.
-func (w *WindowHandle) SetAppMenu(m menu.Menu) {
-	w.post(func() {
-		w.host.SetAppMenu(m)
+// SetMenu replaces the application menu from any goroutine. Windows with
+// their own override keep it. Each document updates on its own loop.
+func (a *App) SetMenu(m menu.Menu) {
+	value := m.Clone()
+	a.mu.Lock()
+	a.menu = value
+	windows := slices.Clone(a.windows)
+	a.mu.Unlock()
+	for _, w := range windows {
+		w.mu.Lock()
+		inherits := w.opts.AppMenu == nil
+		w.mu.Unlock()
+		if inherits {
+			w.Post(w.applyMenu)
+		}
+	}
+}
+
+// SetMenu replaces this window's menu from any goroutine. An empty menu
+// restores inheritance from the app, including future updates.
+func (w *WindowHandle) SetMenu(m menu.Menu) {
+	value := m.Clone()
+	w.mu.Lock()
+	w.opts.AppMenu = nil
+	if !value.IsEmpty() {
+		w.opts.AppMenu = &value
+	}
+	w.mu.Unlock()
+	if w.app == nil {
+		w.applyMenu()
+		return
+	}
+	w.Post(w.applyMenu)
+}
+
+func (w *WindowHandle) effectiveMenu() menu.Menu {
+	w.mu.Lock()
+	override := w.opts.AppMenu
+	w.mu.Unlock()
+	if override != nil {
+		return *override
+	}
+	if w.app == nil {
+		return menu.Menu{}
+	}
+	w.app.mu.Lock()
+	defer w.app.mu.Unlock()
+	return w.app.menu
+}
+
+func (w *WindowHandle) applyMenu() { w.host.SetAppMenu(w.effectiveMenu()) }
+
+func (w *WindowHandle) publishMenu() {
+	if win := w.nativeWindow(); win != nil && win.Capabilities().Has(backend.CapAppMenu) {
+		w.sendMenu(win, w.host.AppMenu())
+	}
+}
+
+func (w *WindowHandle) sendMenu(win backend.Window, value menu.Menu) {
+	wrapped := wrapMenuCallbacks(w.host, value)
+	w.mainDo(func() {
+		if w.nativeWindow() != win || w.destroyed.Load() {
+			return
+		}
+		if w.app != nil {
+			if focused := w.app.FocusedWindow(); focused != nil && focused != w {
+				return
+			}
+		}
+		win.SetAppMenu(wrapped)
 	})
 }
 
-// SetAppMenuPresentation changes who shows the window's application menu. It
-// goes through the same resolution as [AppMenuConfig]: where the backend has
-// no OS global menu bar, [PresentNative] resolves to [PresentManaged] and a
-// warning is recorded (see [App.ResolvedConfig]); an unknown value is ignored
-// with a warning. Switching clears or fills the OS menu bar while the
-// registered menu and its keyboard shortcuts stay active. The presentation in
-// effect is [WindowState.AppMenu].
-func (w *WindowHandle) SetAppMenuPresentation(p Presentation) {
-	if !p.Valid() {
-		w.warn("AppMenu", "invalid value ignored: unknown presentation")
+// SetAppMenuForm changes the in-window form from any goroutine without
+// changing the OS menu or keyboard shortcuts.
+func (w *WindowHandle) SetAppMenuForm(form AppMenuForm) {
+	if form > AppMenuTitleBar {
+		w.warn("AppMenu", "invalid menu form ignored")
 		return
 	}
-	w.recordThenPost(func() bool {
-		w.mu.Lock()
-		w.appMenu = p
-		w.mu.Unlock()
-		return true
-	}, func() {
-		if w.app != nil && w.app.res != nil {
-			_, warn := w.app.res.ResolveAppMenu(p, false, w.host.Caps())
-			if warn != nil {
-				w.warn(warn.Field, warn.Message)
-			}
-		}
+	w.mu.Lock()
+	w.appMenu = form
+	w.mu.Unlock()
+	if w.app == nil {
 		w.syncAppMenu()
-		w.notify()
-	})
+		return
+	}
+	w.Post(w.syncAppMenu)
 }
 
 // SetContextMenuPresentation changes who handles the window's context menus
@@ -479,7 +549,7 @@ func (w *WindowHandle) rewireContextMenus() {
 		return
 	}
 	if w.app == nil {
-		wireWindowMenuTargets(win, w.host, w.menuWiring(), runInline)
+		wireWindowMenuTargets(win, w.host, w.menuWiring())
 		return
 	}
 	w.app.wireSurfaceMenuTargets(w.surface, win, w.host)
@@ -612,22 +682,12 @@ const EventWindowStateChange = host.EventWindowStateChange
 type menuWiring struct {
 	resolveContext func(hasRenderer bool) Presentation
 	syncAppMenu    func()
-	// warnAppMenu records the fallback warning for a requested native app
-	// menu the backend cannot host, once its capabilities are known.
-	warnAppMenu func()
+	window         *WindowHandle
 }
 
 func (s *surface) menuWiring() menuWiring {
 	return menuWiring{
-		resolveContext: s.contextMenuResolver(),
-		syncAppMenu:    s.syncAppMenu,
-		warnAppMenu:    s.warnAppMenuFallback,
-	}
-}
-
-func (s *surface) warnAppMenuFallback() {
-	if s.app != nil {
-		s.app.warnAppMenuFallback(s)
+		resolveContext: s.contextMenuResolver(), syncAppMenu: s.syncAppMenu, window: s.window,
 	}
 }
 
@@ -638,40 +698,31 @@ func wireWindowMenuTargets(
 	win backend.Window,
 	eng *host.Window,
 	wiring menuWiring,
-	main mainRunner,
 ) {
 	caps := win.Capabilities()
-	appMenuTarget, isAppMenuTarget := win.(backend.AppMenuHoster)
-	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
-	if !hasAppMenuHost {
-		caps &^= backend.CapAppMenu
-	}
 	eng.SetCaps(caps)
 	popupmenu.AttachContextMenuFallback(eng)
 
-	bindings := nativeMenus{win: win, eng: eng, main: main, target: appMenuTarget}
+	bindings := nativeMenus{win: win, eng: eng, window: wiring.window}
 	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
 		bindings.install(h, wiring, caps)
 	})
 	wiring.syncAppMenu()
 
-	if hasAppMenuHost && host.AppMenuHosted(eng) {
-		if cur := eng.AppMenu(); !cur.IsEmpty() {
-			appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, cur))
-		}
+	if wiring.window != nil && host.AppMenuHosted(eng) {
+		wiring.window.publishMenu()
 	}
 }
 
 type nativeMenus struct {
 	win    backend.Window
 	eng    *host.Window
-	main   mainRunner
-	target backend.AppMenuHoster
+	window *WindowHandle
 }
 
 func (m nativeMenus) install(h *host.MenuHost, wiring menuWiring, caps backend.Caps) {
 	h.OnAppMenu = nil
-	if m.target != nil {
+	if m.window != nil {
 		h.OnAppMenu = m.setAppMenu
 	}
 	h.OnAppMenuSlots = wiring.syncAppMenu
@@ -687,8 +738,7 @@ func (m nativeMenus) install(h *host.MenuHost, wiring menuWiring, caps backend.C
 }
 
 func (m nativeMenus) setAppMenu(value menu.Menu) {
-	wrapped := wrapMenuCallbacks(m.eng, value)
-	m.main(func() { m.target.SetAppMenu(wrapped) })
+	m.window.sendMenu(m.win, value)
 }
 
 func (m nativeMenus) showContextMenu(value menu.Menu, x, y float32, done func(bool)) {
@@ -715,9 +765,6 @@ func applyAppMenuHost(eng *host.Window, hosted bool, wiring menuWiring) {
 	}
 	eng.SetCaps(next)
 	wiring.syncAppMenu()
-	if wiring.warnAppMenu != nil {
-		wiring.warnAppMenu()
-	}
 }
 
 func clearWindowMenuTargets(eng *host.Window) {
@@ -734,20 +781,20 @@ func clearWindowMenuTargets(eng *host.Window) {
 
 func wrapMenuCallbacks(eng *host.Window, m menu.Menu) menu.Menu {
 	out := m.Clone()
-	wrapMenuItems(eng, out.Items)
+	wrapMenuItems(eng.PostMacro, out.Items)
 	return out
 }
 
-func wrapMenuItems(eng *host.Window, items []menu.Item) {
+func wrapMenuItems(post func(func()), items []menu.Item) {
 	for i := range items {
 		if fn := items[i].OnClick; fn != nil {
 			cb := fn
 			items[i].OnClick = func() {
-				eng.PostMacro(cb)
+				post(cb)
 			}
 		}
 		if len(items[i].Submenu.Items) > 0 {
-			wrapMenuItems(eng, items[i].Submenu.Items)
+			wrapMenuItems(post, items[i].Submenu.Items)
 		}
 	}
 }
@@ -930,11 +977,4 @@ func (st windowTheme) bind(eng *host.Window, main mainRunner) {
 	active := eng.Backdrop() != theme.BackdropOpaque &&
 		st.win.Capabilities().Has(backend.CapBackdrop)
 	host.SyncInitialTheme(eng, st.theme, active)
-}
-
-// syncWindowTheme reads the theme and backdrop of win, which must be done on
-// the app thread, and binds eng's theme and backdrop hosts to it before eng's
-// loop runs.
-func syncWindowTheme(win backend.Window, eng *host.Window, main mainRunner) {
-	readWindowTheme(win).bind(eng, main)
 }

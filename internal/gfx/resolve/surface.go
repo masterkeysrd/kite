@@ -186,17 +186,37 @@ func (h *Resolver) ResolveContextMenu(
 	)
 }
 
-// ResolveAppMenu resolves an app menu presentation against the given window
-// capabilities. Native support is read from [backend.CapAppMenu] only, which
-// backends report only while an OS global menu bar is available (macOS, a KDE
-// registrar). Where one is available it is the convention, so [PresentAuto]
-// without a renderer resolves to native.
-func (h *Resolver) ResolveAppMenu(
-	p backend.Presentation,
-	hasRenderer bool,
-	caps backend.Caps,
-) (backend.Presentation, *Warning) {
-	return ResolvePresentation("AppMenu", p, hasRenderer, true, caps.Has(backend.CapAppMenu))
+// AppMenuForm selects the in-window representation of an application menu.
+type AppMenuForm uint8
+
+const (
+	// AppMenuAuto follows the desktop convention.
+	AppMenuAuto AppMenuForm = iota
+	// AppMenuNone leaves the slot empty.
+	AppMenuNone
+	// AppMenuBar shows top-level entries.
+	AppMenuBar
+	// AppMenuButton uses one menu button.
+	AppMenuButton
+	// AppMenuTitleBar uses a compact button in the managed title bar.
+	AppMenuTitleBar
+)
+
+// ResolveAppMenu selects the in-window form independently of native hosting.
+func (h *Resolver) ResolveAppMenu(form AppMenuForm, caps backend.Caps) AppMenuForm {
+	if form != AppMenuAuto {
+		return form
+	}
+
+	if caps.Has(backend.CapAppMenu) {
+		return AppMenuNone
+	}
+
+	if h.traits.TitleBarChrome == backend.TitleBarChromeGNOME && h.traits.ShortcutOS == "linux" {
+		return AppMenuButton
+	}
+
+	return AppMenuBar
 }
 
 // ResolveTitleBarControls resolves the presentation of a window's controls.

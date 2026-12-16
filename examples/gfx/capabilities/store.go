@@ -89,7 +89,7 @@ type capabilitiesSnapshot struct {
 	TooltipIdx      int
 	CustomTitleBar  bool
 	AppMenuHosted   bool
-	AppMenuPref     gfx.Presentation
+	AppMenuPref     gfx.AppMenuForm
 	ContextMenuPref gfx.Presentation
 	Pinned          bool
 	PanelVisible    bool
@@ -262,13 +262,13 @@ func (s *capabilitiesStore) cycleTooltip(source string) {
 }
 
 func (s *capabilitiesStore) toggleInWindowBar(source string) {
-	inWindow := s.snapshot().AppMenuPref != gfx.PresentManaged
-	pref := gfx.PresentManaged
+	inWindow := s.snapshot().AppMenuPref != gfx.AppMenuBar
+	pref := gfx.AppMenuBar
 	if !inWindow {
-		pref = gfx.PresentAuto
+		pref = gfx.AppMenuAuto
 	}
 	if win := gfx.WindowOf(s.doc()); win != nil {
-		win.SetAppMenuPresentation(pref)
+		win.SetAppMenuForm(pref)
 	}
 	s.update(func(snap *capabilitiesSnapshot) {
 		snap.AppMenuPref = pref
@@ -366,7 +366,7 @@ type hostActions struct {
 	HidePanel                  func()
 	SetPanelPinned             func(bool)
 	SetContextMenuPresentation func(gfx.Presentation) gfx.Presentation
-	SetAppMenuPresentation     func(gfx.Presentation)
+	SetAppMenuForm             func(gfx.AppMenuForm)
 	ShowCustomTitleBarWindow   func()
 	SetColorSchemePreference   func(gfx.Preference)
 	SetMainOpacity             func(float32)

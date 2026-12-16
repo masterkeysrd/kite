@@ -5,9 +5,28 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
+
+// SupportsTray reports that browsers have no native tray.
+func (*System) SupportsTray() bool { return false }
+
+// OpenTray creates an in-memory item for the page.
+func (*System) OpenTray() (tray.Tray, error) { return tray.NewMemoryTray(), nil }
+
+// ShowAnchored shows the canvas without native screen positioning.
+func (w *Window) ShowAnchored(geom.Rect, bool) { w.Show() }
+
+// SetAppMenu leaves menus to the page.
+func (*Window) SetAppMenu(menu.Menu) {}
+
+// SetPinned leaves blur handling to the document.
+func (*Window) SetPinned(bool) {}
+
+// SetContentSize leaves sizing to the page.
+func (*Window) SetContentSize(float32, float32) {}
 
 // ClientToScreen declines global coordinates on a canvas.
 func (*Window) ClientToScreen(float32, float32) (geom.Point, bool) { return geom.Point{}, false }

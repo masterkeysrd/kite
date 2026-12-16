@@ -191,7 +191,7 @@ func (a *App) attachPopup(
 	opts backend.WindowOptions,
 	mode Dismiss,
 ) *PopupHandle {
-	s := newSurface(a, eng, opts, PresentAuto, PresentAuto, PresentAuto)
+	s := newSurface(a, eng, opts, WindowConfig{})
 	p := &PopupHandle{surface: s, parent: parent, dismiss: mode}
 	s.popup = p
 	if mode == DismissManual {

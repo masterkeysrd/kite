@@ -12,6 +12,18 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
+// SetAppMenu ignores native menus on this target.
+func (*controlsTestWindow) SetAppMenu(menu.Menu) {}
+
+// SetContentSize keeps the test viewport fixed.
+func (*controlsTestWindow) SetContentSize(float32, float32) {}
+
+// SetPinned ignores native pinning.
+func (*controlsTestWindow) SetPinned(bool) {}
+
+// ShowAnchored shows without native positioning.
+func (w *controlsTestWindow) ShowAnchored(geom.Rect, bool) { w.Show() }
+
 func (*controlsTestWindow) Capabilities() backend.Caps   { return backend.CapWindowControls }
 func (*controlsTestWindow) SetCanvasColor(backend.Color) {}
 func (*controlsTestWindow) ShowAtScreen(geom.Point)      {}

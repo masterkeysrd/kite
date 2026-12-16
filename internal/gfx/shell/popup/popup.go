@@ -512,23 +512,17 @@ func (s *popupSurface) place(anchor geom.Rect, g popupGeometry, pl shell.Placeme
 }
 
 func (s *popupSurface) placeAt(win backend.Window, g popupGeometry, at geom.Point) {
-	if rs, ok := win.(backend.Resizer); ok {
-		rs.SetContentSize(g.winW, g.winH)
-	}
+	win.SetContentSize(g.winW, g.winH)
 	at.X -= g.insetL
 	at.Y -= g.insetT
 	if s.p.kind == popupTray && s.depth == 0 {
-		if pt, ok := win.(backend.Anchorer); ok {
-			pt.ShowAnchored(s.p.trayAnchor, s.p.hasTrayAnchor)
-		}
+		win.ShowAnchored(s.p.trayAnchor, s.p.hasTrayAnchor)
 		return
 	}
 	if win.Capabilities().Has(backend.CapScreenCoords) {
 		win.ShowAtScreen(at)
-	} else if pt, ok := win.(backend.Anchorer); ok {
-		pt.ShowAnchored(geom.Rect{Origin: at}, true)
 	} else {
-		s.p.h.fail(s.lvl)
+		win.ShowAnchored(geom.Rect{Origin: at}, true)
 	}
 }
 

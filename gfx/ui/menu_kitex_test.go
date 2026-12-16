@@ -358,6 +358,7 @@ func newBarEnv(t *testing.T, altKeys bool) *gfxtest.Environment {
 			Traits:  backend.Traits{ShortcutOS: "linux", MenuBarAltKeys: altKeys},
 		},
 	})
+	gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuBar)
 	uitest.Mount(t, env, ui.Box(ui.BoxProps{},
 		ui.Button(ui.ButtonProps{ID: "prev"}, kitex.Text("prev")),
 		ui.AppMenu.Props(ui.AppMenuProps{}),
@@ -392,7 +393,57 @@ func clickID(t *testing.T, env *gfxtest.Environment, id string) {
 	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 }
 
-func TestAutoFormPicksBarAtTopLevelAndButtonInTitleBar(t *testing.T) {
+func TestWindowMenuForms(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		form                       gfx.AppMenuForm
+		native, title, bar, button bool
+	}{
+		{"windows", gfx.AppMenuAuto, false, false, true, false},
+		{"gnome", gfx.AppMenuAuto, false, false, false, true},
+		{"native", gfx.AppMenuAuto, true, false, false, false},
+		{"none", gfx.AppMenuNone, false, false, false, false},
+		{"bar", gfx.AppMenuBar, true, false, true, false},
+		{"button", gfx.AppMenuButton, false, false, false, true},
+		{"title", gfx.AppMenuTitleBar, false, true, false, true},
+		{"outside", gfx.AppMenuTitleBar, false, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			traits := backend.Traits{TitleBarChrome: backend.TitleBarChromeWindows}
+			if tc.name == "gnome" {
+				traits = backend.Traits{
+					ShortcutOS: "linux", TitleBarChrome: backend.TitleBarChromeGNOME,
+				}
+			}
+			env := gfxtest.New(t, gfxtest.Config{
+				Offscreen: offscreen.Config{
+					Width: 500, Height: 300, AppMenu: barMenu(), Traits: traits,
+				},
+			})
+			env.SetAppMenuHosted(tc.native)
+			win := gfx.WindowOf(env.Window.Document())
+			win.SetAppMenuForm(tc.form)
+			if tc.title {
+				env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
+				uitest.Mount(t, env, ui.TitleBar.Props(ui.TitleBarProps{Leading: ui.AppMenu()}))
+			} else {
+				uitest.Mount(t, env, ui.AppMenu())
+			}
+			bar := env.GetNodeByID("kite-menubar") != nil
+			button := env.GetNodeByID("kite-menubutton") != nil
+			if bar != tc.bar || button != tc.button || env.AppMenuHosted() != tc.native {
+				t.Fatalf("bar=%v button=%v hosted=%v", bar, button, env.AppMenuHosted())
+			}
+			win.SetMenu(menu.Menu{})
+			env.Flush()
+			if env.GetNodeByID("kite-menubar") != nil || env.GetNodeByID("kite-menubutton") != nil {
+				t.Fatal("slot retained the cleared menu")
+			}
+		})
+	}
+}
+
+func TestWindowFormSelectsBarAndTitleBarButton(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Offscreen: offscreen.Config{
 			Width:   500,
@@ -407,6 +458,7 @@ func TestAutoFormPicksBarAtTopLevelAndButtonInTitleBar(t *testing.T) {
 	}
 
 	env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
+	gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuTitleBar)
 	mounted.Rerender(ui.TitleBar.Props(ui.TitleBarProps{
 		Leading: ui.AppMenu.Props(ui.AppMenuProps{}),
 	}))
@@ -424,6 +476,7 @@ func TestExplicitFormsIgnoreTitleBar(t *testing.T) {
 		},
 	})
 	env.SetAppMenuHosted(false)
+	gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuButton)
 	uitest.Mount(t, env, ui.AppMenu.Props(ui.AppMenuProps{Form: chrome.ButtonForm{Label: "Menu"}}))
 	if env.GetNodeByID("kite-menubutton") == nil {
 		t.Fatal("expected ButtonForm to render a button at the top level")
@@ -642,6 +695,7 @@ func TestOverridingOnlyTheButtonRestylesTheDefaultAppMenuButton(t *testing.T) {
 				},
 			})
 			env.SetAppMenuHosted(false)
+			gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuButton)
 			uitest.Mount(t, env, ui.AppMenu.Props(ui.AppMenuProps{
 				Form: chrome.ButtonForm{Renderer: tc.r},
 			}))

@@ -151,7 +151,7 @@ func buildMainMenuBar(
 					ID:        "view-menubar",
 					Label:     "Show In-Window Menu Bar",
 					Checkable: true,
-					Checked:   snap.AppMenuPref == gfx.PresentManaged,
+					Checked:   snap.AppMenuPref == gfx.AppMenuBar,
 					OnClick: func() {
 						store.toggleInWindowBar("MenuBar")
 					},
@@ -256,7 +256,7 @@ type MenusCardProps struct {
 	Actions hostActions
 }
 
-// MenusCard chooses where the app menu is hosted.
+// MenusCard chooses the in-window form.
 var MenusCard = kitex.FC("MenusCard", func(p MenusCardProps) kitex.Node {
 	hostLabel := "Host: In-Window MenuBar"
 	hostMuted := true
@@ -268,11 +268,11 @@ var MenusCard = kitex.FC("MenusCard", func(p MenusCardProps) kitex.Node {
 	refresh := menu.FormatShortcut("primary+r", runtime.GOOS)
 	panel := menu.FormatShortcut("primary+p", runtime.GOOS)
 
-	setAppMenu := func(mode gfx.Presentation) {
-		if p.Actions.SetAppMenuPresentation != nil {
-			p.Actions.SetAppMenuPresentation(mode)
+	setAppMenu := func(mode gfx.AppMenuForm) {
+		if p.Actions.SetAppMenuForm != nil {
+			p.Actions.SetAppMenuForm(mode)
 		} else if win := gfx.WindowOf(p.Store.doc()); win != nil {
-			win.SetAppMenuPresentation(mode)
+			win.SetAppMenuForm(mode)
 		}
 		p.Store.update(func(st *capabilitiesSnapshot) {
 			st.AppMenuPref = mode
@@ -291,7 +291,7 @@ var MenusCard = kitex.FC("MenusCard", func(p MenusCardProps) kitex.Node {
 		}),
 	},
 		ChipRow.Props(ChipRowProps{
-			Label: "Hosting:",
+			Label: "Form:",
 			Chips: chipsOf(appMenuChoices, p.Snap.AppMenuPref, setAppMenu),
 		}),
 		Note.Props(NoteProps{
@@ -439,15 +439,8 @@ var ContextMenuButton = kitex.FC("ContextMenuButton", func(p ContextMenuButtonPr
 	)
 })
 
-func appMenuEvent(mode gfx.Presentation) string {
-	switch mode {
-	case gfx.PresentManaged:
-		return "AppMenu: Managed (in-window AppMenu slot)"
-	case gfx.PresentNative:
-		return "AppMenu: Native (OS global bar when available)"
-	default:
-		return "AppMenu: Auto (OS global bar when hosted, in-window otherwise)"
-	}
+func appMenuEvent(mode gfx.AppMenuForm) string {
+	return "AppMenu: " + labelFor(appMenuChoices, mode)
 }
 
 func contextMenuEvent(mode gfx.Presentation) string {
@@ -461,10 +454,12 @@ func contextMenuEvent(mode gfx.Presentation) string {
 	}
 }
 
-var appMenuChoices = []choice[gfx.Presentation]{
-	{"btn-appmenu-auto", "Auto", gfx.PresentAuto},
-	{"btn-appmenu-native", "Native", gfx.PresentNative},
-	{"btn-appmenu-managed", "Managed", gfx.PresentManaged},
+var appMenuChoices = []choice[gfx.AppMenuForm]{
+	{"btn-appmenu-auto", "Auto", gfx.AppMenuAuto},
+	{"btn-appmenu-none", "None", gfx.AppMenuNone},
+	{"btn-appmenu-bar", "Bar", gfx.AppMenuBar},
+	{"btn-appmenu-button", "Button", gfx.AppMenuButton},
+	{"btn-appmenu-title", "Title bar", gfx.AppMenuTitleBar},
 }
 
 var contextMenuChoices = []choice[gfx.Presentation]{

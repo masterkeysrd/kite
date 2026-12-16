@@ -147,6 +147,7 @@ type fakeApp struct {
 	trays       []tray.Tray
 	nextTrays   []tray.Tray
 	hostAppMenu bool
+	globalMenu  menu.Menu
 	// menuTarget makes windows application menu targets even when no host is
 	// present at open time.
 	menuTarget  bool
@@ -211,7 +212,7 @@ func (a *fakeApp) CreateWindow(
 	w.emit(&backend.RawBeginFrameEvent{Repaint: true})
 	if hosted || menuTarget {
 		w.appMenuHost.Store(hosted)
-		return &fakeMenuWindow{FakeWindow: w}, nil
+		return w, nil
 	}
 	if hide != 0 {
 		return capsWindow{FakeWindow: w, hidden: hide}, nil
@@ -225,8 +226,8 @@ func (a *fakeApp) CreateWindow(
 // SupportsTray reports true: the fake always has a tray.
 func (a *fakeApp) SupportsTray() bool { return true }
 
-// AddTray hands out the next queued tray, or an in-memory one.
-func (a *fakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) {
+// CreateTray hands out the next queued tray, or an in-memory one.
+func (a *fakeApp) CreateTray(backend.TrayOptions) (tray.Tray, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var t tray.Tray
@@ -820,29 +821,40 @@ func (w *FakeWindow) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 	})
 }
 
+// SetPinned records the pin request on the polling thread.
 func (w *FakeWindow) SetPinned(pinned bool) {
-	w.mu.Lock()
-	w.pinned = pinned
-	w.mu.Unlock()
+	w.enqueue(func() {
+		w.mu.Lock()
+		w.pinned = pinned
+		w.mu.Unlock()
+	})
 }
 
-// fakeMenuWindow is a [FakeWindow] whose OS hosts the application menu.
-type fakeMenuWindow struct {
-	*FakeWindow
+// SetAppMenu records a menu on the polling thread.
+func (w *FakeWindow) SetAppMenu(m menu.Menu) {
+	value := m.Clone()
+	w.enqueue(func() {
+		w.mu.Lock()
+		w.appMenu = value
+		w.mu.Unlock()
+		w.app.mu.Lock()
+		w.app.globalMenu = value.Clone()
+		w.app.mu.Unlock()
+	})
 }
 
-var (
-	_ backend.Window        = (*fakeMenuWindow)(nil)
-	_ backend.AppMenuHoster = (*fakeMenuWindow)(nil)
-)
-
-func (w *fakeMenuWindow) SetAppMenu(m menu.Menu) {
-	w.mu.Lock()
-	w.appMenu = m.Clone()
-	w.mu.Unlock()
+// GlobalMenu returns the last menu published to the shared OS bar.
+func (p *FakePlatform) GlobalMenu() menu.Menu {
+	p.app.mu.Lock()
+	defer p.app.mu.Unlock()
+	return p.app.globalMenu.Clone()
 }
 
-func (w *fakeMenuWindow) HasAppMenuHost() bool { return w.appMenuHost.Load() }
+// GainFocus sends a native focus-in event to the window loop.
+func (w *FakeWindow) GainFocus() { w.emit(&backend.RawFocusInEvent{}) }
+
+// LoseFocus sends a native focus-out event to the window loop.
+func (w *FakeWindow) LoseFocus() { w.emit(&backend.RawFocusOutEvent{}) }
 
 // SetAppMenuHost simulates the OS application menu host (such as KDE's Global
 // Menu registrar) appearing or disappearing while the window is open. The app

@@ -240,9 +240,13 @@ func (d *windowEvents) handle(raw backend.RawEvent) {
 		d.s.focused.Store(true)
 		if w := d.s.window; w != nil && d.app != nil && !w.destroyed.Load() {
 			d.app.focused.Store(w)
+			w.publishMenu()
 		}
 	case *backend.RawFocusOutEvent:
 		d.s.focused.Store(false)
+		if p := d.s.panel; p != nil {
+			p.blur()
+		}
 		if w := d.s.window; w != nil && d.app != nil {
 			d.app.focused.CompareAndSwap(w, nil)
 		}
@@ -356,6 +360,9 @@ func (d *windowEvents) frame() {
 	eng := d.eng
 	if w := d.s.window; w != nil && host.Ready(eng) && w.showPending.Swap(false) {
 		d.win.Show()
+	}
+	if p := d.s.panel; p != nil && p.pendingShow && host.Ready(eng) {
+		p.mapWindow()
 	}
 	d.s.checkAppMenuSlot()
 	if cursor := eng.HoveredCursor(); cursor != d.lastCursor {

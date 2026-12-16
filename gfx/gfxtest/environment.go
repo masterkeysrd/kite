@@ -361,11 +361,13 @@ func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
 // ([gfx.PresentManaged]). It flushes so mounted slots re-render.
 func (e *Environment) SetAppMenuHosted(hosted bool) {
 	e.t.Helper()
-	p := gfx.PresentManaged
+	caps := e.eng.Caps() &^ backend.CapAppMenu
 	if hosted {
-		p = gfx.PresentNative
+		caps |= backend.CapAppMenu
 	}
-	host.SetAppMenuPresentation(e.eng, p)
+	e.eng.SetCaps(caps)
+	win := gfx.WindowOf(e.Window.Document())
+	win.SetAppMenuForm(win.Config().AppMenu)
 	e.Flush()
 }
 

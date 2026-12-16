@@ -212,6 +212,11 @@ const (
 //   - Frame methods (BeginFrame, EndFrame) belong to the window's host
 //     goroutine alone.
 type Window interface {
+	// SetAppMenu queues a global menu update from any goroutine for CapAppMenu.
+	SetAppMenu(menu.Menu)
+	Anchorer
+	// SetContentSize requests a logical content size from any goroutine.
+	SetContentSize(width, height float32)
 	// ID returns the stable identity on any goroutine, including after close.
 	ID() WindowID
 	// Size reads the initial logical extent and pixel scale on the app thread.
@@ -295,11 +300,12 @@ type AppMenuHoster interface {
 	HasAppMenuHost() bool
 }
 
-// Anchorer is an optional interface implemented by native windows that support
-// pinning and screen-anchor placement (for tray panels and floating popovers).
-// Showing, hiding and resizing go through [Window] and [Resizer].
+// Anchorer supplies the panel commands of [Window].
 type Anchorer interface {
+	// ShowAnchored queues a show from any goroutine, at the screen anchor
+	// when known and at the platform default otherwise.
 	ShowAnchored(anchor geom.Rect, hasAnchor bool)
+	// SetPinned queues the panel's blur policy from any goroutine.
 	SetPinned(pinned bool)
 }
 
@@ -471,18 +477,15 @@ type TrayOptions struct {
 	Menu menu.Menu
 }
 
-// TrayService is an optional interface implemented by a backend whose system
-// can have a tray. A backend without one does not implement it.
+// TrayService supplies tray items on the polling thread.
 type TrayService interface {
-	// SupportsTray reports whether a tray is available right now.
+	// SupportsTray reports native availability on the polling thread.
 	SupportsTray() bool
-	// AddTray adds an item to the system tray.
-	AddTray(TrayOptions) (tray.Tray, error)
+	// CreateTray creates a tray on the polling thread, in memory on web.
+	CreateTray(TrayOptions) (tray.Tray, error)
 }
 
-// Backend owns a shared OS event loop capable of hosting multiple native
-// windows on the same platform thread. A backend that can have system tray
-// items also implements [TrayService].
+// Backend owns a shared OS event loop for windows and tray items.
 //
 // The app owns the main thread and calls [Backend.PollEvents] in a loop.
 // PollEvents returns only app events; the events of each window go to its
@@ -490,6 +493,7 @@ type TrayService interface {
 // [Window.BeginFrame], [Window.EndFrame] and [Window.SetCanvasColor].
 // Other backend methods run on the thread that calls PollEvents.
 type Backend interface {
+	TrayService
 	// Traits returns the platform conventions of the backend, fixed for its
 	// lifetime. It is safe to call before [Backend.Start].
 	Traits() Traits

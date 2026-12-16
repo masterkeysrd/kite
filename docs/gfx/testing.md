@@ -194,7 +194,7 @@ app.OnStart(func(ctx context.Context) error {
     _, err := handle.Open().Await(ctx)
     return err
 })
-app.AddTray(gfx.TrayConfig{Title: "Mini"})
+app.CreateTray(gfx.TrayConfig{Title: "Mini"})
 
 go app.Run(ctx)
 win := <-fp.Opened() // *gfxtest.FakeWindow

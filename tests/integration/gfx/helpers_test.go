@@ -78,8 +78,9 @@ func liveFixture(t *testing.T) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
 	t.Helper()
 	fp := gfxtest.NewFakePlatform()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	win := testWindow(app, gfx.WindowConfig{})
-	panel := app.AddPanel(gfx.PanelConfig{})
+	win := app.CreateWindow(gfx.WindowConfig{})
+	panel := app.CreatePanel(gfx.PanelConfig{Hidden: true})
+	openOnStart(app, win, panel)
 	stop := runApp(t, app)
 	t.Cleanup(func() {
 		if err := stop(); err != nil {

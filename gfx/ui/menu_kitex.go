@@ -486,14 +486,14 @@ var MenuButton = kitex.FC("MenuButton", func(p MenuButtonProps) kitex.Node {
 
 // AppMenuProps mirrors [chrome.AppMenuOptions].
 type AppMenuProps struct {
-	// Form is the shape of the slot. Nil means chrome.AutoForm{}.
+	// Form supplies rendering options for the selected window form.
 	Form chrome.AppMenuForm
 	// Menu draws the dropdowns of every form. Nil uses the built-in look.
 	Menu chrome.MenuRenderer
 }
 
-// AppMenu is the slot that shows the window's registered application menu
-// where Kite handles it, and renders nothing when the OS menu bar shows it.
+// AppMenu draws the effective menu in the window's resolved form.
+// Auto leaves the slot empty when the OS hosts the menu.
 // It is [chrome.NewAppMenu] in a wrapper element. Place it where the menu
 // should go: at the top of the window, or in a titlebar slot.
 var AppMenu = kitex.FC("AppMenu", func(p AppMenuProps) kitex.Node {

@@ -41,10 +41,9 @@
 // touch the OS menu bar. [MenuBarRenderer] and [MenuButtonRenderer] draw
 // them, with embeddable [DefaultMenuBarRenderer] and
 // [DefaultMenuButtonRenderer]. [NewAppMenu] is the one slot that shows the
-// window's registered application menu where Kite handles it: [BarForm],
-// [ButtonForm] or [AutoForm] (a bar normally, a button inside a titlebar,
-// found through [TitleBarClass]). It renders nothing while the OS menu bar
-// shows the menu, and mounting it changes nothing globally.
+// window's effective menu in the form selected by the window. [BarForm],
+// [ButtonForm] and [AutoForm] supply rendering options. The title bar form
+// requires a [TitleBarClass] ancestor. Mounting a slot never changes OS hosting.
 //
 // # Titlebar and window controls
 //

@@ -14,6 +14,7 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	input "github.com/masterkeysrd/kite/internal/event"
 	port "github.com/masterkeysrd/kite/internal/gfx"
+	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -112,6 +113,26 @@ func AppMenuSlots(e *Window) (mounted, withRenderer int) {
 	e.menuMu.RLock()
 	defer e.menuMu.RUnlock()
 	return e.appMenuSlots, e.appMenuSlotRenderers
+}
+
+// AppMenuForm reads the in-window form from any goroutine.
+func AppMenuForm(e *Window) resolve.AppMenuForm {
+	e.menuMu.RLock()
+	defer e.menuMu.RUnlock()
+	return e.appMenuForm
+}
+
+// SetAppMenuForm refreshes mounted slots on the document loop.
+func SetAppMenuForm(e *Window, form resolve.AppMenuForm) {
+	e.menuMu.Lock()
+	previous := e.appMenuForm
+	e.appMenuForm = form
+	e.menuMu.Unlock()
+	if previous != form && !e.IsClosed() {
+		e.deliver(e.doc, event.NewBaseEvent(EventAppMenuChange, e.doc, false))
+		e.notifyState()
+		e.RequestFrame()
+	}
 }
 
 // AppMenuPresentation returns the resolved app-menu presentation recorded by

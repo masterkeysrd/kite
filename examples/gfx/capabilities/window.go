@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/chrome"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
@@ -380,7 +380,7 @@ var SampleWindowView = kitex.FC("SampleWindowView", func(p SampleWindowProps) ki
 		ui.Box(ui.BoxProps{ID: "custom-titlebar-page", Style: pageStyleFor(snap.BgOpacity)},
 			ui.TitleBar.Props(ui.TitleBarProps{
 				Title:   "Kite Custom Titlebar",
-				Leading: ui.AppMenu.Props(ui.AppMenuProps{Form: chrome.ButtonForm{}}),
+				Leading: ui.AppMenu.Props(ui.AppMenuProps{}),
 			}),
 			ui.Box.Style(s.Body,
 				SampleWindowCard.Props(SampleWindowCardProps{Store: p.Store}),

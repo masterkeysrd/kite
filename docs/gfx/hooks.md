@@ -190,8 +190,9 @@ Note that `focused` above is only needed when component logic depends on focus s
 
 Components running inside a `gfx.App` window or panel can react to host visibility and drive menus and tray metadata declaratively:
 
-- **`ui.UseWindowState(sel)`** returns what `sel` picks from the owning window or panel's `gfx.WindowState` and re-renders only when that value changes. `s.Visible` is useful for pausing background polling or resetting transient panel UI while hidden; `s.AppMenu` is the application menu presentation in effect: `PresentNative` when an external OS shell (such as macOS global `NSMenu` or KDE Global Menu) shows the menu, `PresentManaged` otherwise. Place a `ui.AppMenu` slot and it renders nothing in the first case, so there is no need to branch on it.
-- **`ui.UseAppMenu(m)`** binds a `core/menu.Menu` as the window's application menu while mounted and clears it on unmount. It diffs menu structure (`Menu.EqualStructure`) and routes clicks through a live callback ref so re-rendering with fresh closures never tears down or flickers native OS menus unless labels, shortcuts, icons, or checked/disabled states change.
+- **`ui.UseWindowState(sel)`** returns what `sel` picks from the owning window or panel's `gfx.WindowState` and re-renders only when that value changes. `s.Visible` is useful for pausing background polling or resetting transient panel UI while hidden; `s.AppMenu` is the application menu presentation in effect: `PresentNative` when an external OS shell (such as macOS global `NSMenu` or KDE Global Menu) shows the menu, `PresentManaged` otherwise. `s.AppMenuForm` reports what the app-placed slot draws. Auto leaves it empty with native hosting.
+- **`ui.UseAppMenu(m)`** overrides the window menu while mounted. An empty menu or unmounting
+  restores inheritance from the app. It diffs menu structure (`Menu.EqualStructure`) and routes clicks through a live callback ref so re-rendering with fresh closures never tears down or flickers native OS menus unless labels, shortcuts, icons, or checked/disabled states change.
 - **`ui.UseTray()`** returns the bound `core/tray.Tray` (or `nil` when none is attached) and re-renders if a tray is attached later.
 - **`ui.UseTrayIcon(icon)`**, **`ui.UseTrayTitle(title)`**, **`ui.UseTrayTooltip(tip)`**, and **`ui.UseTrayMenu(m)`** declaratively synchronize tray metadata whenever their inputs change (`UseTrayMenu` uses the same structural diffing and live callback indirection as `UseAppMenu`). All four safely no-op when no tray is bound.
 
@@ -228,7 +229,7 @@ For multi-surface and tray-panel `gfx.App`s, `AppMenu`, and `ContextMenu` config
 | `ui.UseWindowState` | `func[T comparable](sel func(gfx.WindowState) T) T` | Returns the selected part of the window or panel `WindowState` (size, visibility, opacity, backdrop, maximized, safe inset, app menu hosting, ...) and re-renders only when it changes. |
 | `ui.UseClipboard` | `func() gfx.Clipboard` | Returns the host engine's `core/clipboard.Clipboard` provider (or `nil` when none is configured). |
 | `ui.UseDocument` | `func() func() dom.Document` | Returns a lazy resolver for the owning `dom.Document`; call inside effects or event handlers and guard against `nil`. |
-| `ui.UseAppMenu` | `func(menu.Menu)` | Binds a declarative application menu while mounted and clears it on unmount, skipping OS menu rebuilds when structure is unchanged. |
+| `ui.UseAppMenu` | `func(menu.Menu)` | Binds a window override while mounted and restores app inheritance on unmount. |
 | `ui.UseTray` | `func() tray.Tray` | Returns the bound `tray.Tray` (or `nil`) and re-renders if a tray is attached or replaced. |
 | `ui.UseTrayIcon` | `func(tray.Icon)` | Declaratively updates the bound tray's icon (no-op when unbound). |
 | `ui.UseTrayTitle` | `func(string)` | Declaratively updates the bound tray's title (no-op when unbound). |

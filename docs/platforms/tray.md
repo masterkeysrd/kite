@@ -11,6 +11,12 @@ Kite separates menu and tray **contracts** from OS implementations so applicatio
 
 UI ports (`gfx` and `term`) never import `platform/tray`. When building a GFX desktop app with windows or floating panels, use `gfx.New` instead so trays and windows share one OS event loop (see [Menus, tray, and multi-window apps](../gfx/menus-and-tray.md)).
 
+For GFX, register an item with `app.CreateTray` before `app.Run`. Create a panel with
+`app.CreatePanel(gfx.PanelConfig{Hidden: true})` and open it in `app.OnStart`.
+`item.OnClick(item.TogglePanel(panel))` toggles the panel at the left click's screen anchor.
+Click handlers run on the app loop. Use `panel.Post` for document work. Losing focus hides
+an unpinned panel unless `KeepOpenOnBlur` is set.
+
 ## Declare a menu (`core/menu`)
 
 Menus are plain Go values built with `menu.New`, `menu.Named`, `menu.Submenu`, `menu.Separator`, `menu.RoleItem`, and struct-literal `menu.Item` entries:

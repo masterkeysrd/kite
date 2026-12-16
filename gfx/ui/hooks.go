@@ -364,7 +364,7 @@ func resolveTray(doc dom.Document) tray.Tray {
 	return nil
 }
 
-// UseAppMenu declaratively binds m as the engine's application menu while the
+// UseAppMenu sets the window menu override while the
 // component is mounted, rebuilding the OS menu only when its structure or
 // visual metadata changes while always invoking the latest OnClick closures.
 func UseAppMenu(m menu.Menu) {
@@ -372,11 +372,7 @@ func UseAppMenu(m menu.Menu) {
 	snapshot := m.Clone()
 	stateRef := kitex.UseRef(&menuHookState{})
 	kitex.UseEffectEveryRender(func() {
-		doc := getDoc()
-		if doc == nil {
-			return
-		}
-		h := gfx.ViewOf(doc)
+		h := gfx.WindowOf(getDoc())
 		if h == nil {
 			return
 		}
@@ -388,7 +384,7 @@ func UseAppMenu(m menu.Menu) {
 			st.bound = true
 			st.lastHost = any(h)
 			st.lastMenu = snapshot
-			h.SetAppMenu(wrapLiveMenu(snapshot, st))
+			h.SetMenu(wrapLiveMenu(snapshot, st))
 		}
 	})
 	kitex.UseEffectCleanup(func() func() {
@@ -396,7 +392,7 @@ func UseAppMenu(m menu.Menu) {
 		if doc == nil {
 			return nil
 		}
-		h := gfx.ViewOf(doc)
+		h := gfx.WindowOf(doc)
 		if h == nil {
 			return nil
 		}
@@ -406,7 +402,7 @@ func UseAppMenu(m menu.Menu) {
 			st.bound = false
 			st.lastHost = nil
 			st.lastMenu = menu.Menu{}
-			h.SetAppMenu(menu.Menu{})
+			h.SetMenu(menu.Menu{})
 		}
 	})
 }

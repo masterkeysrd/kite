@@ -299,7 +299,7 @@ func TestQuitSources(t *testing.T) {
 				closes.Add(1)
 			})
 			if tc.name == "tray" {
-				a.AddTray(TrayConfig{}).OnClick(func(tray.ClickEvent) { a.Quit() })
+				a.CreateTray(TrayConfig{}).OnClick(func(tray.ClickEvent) { a.Quit() })
 			}
 			a.OnStart(func(c context.Context) error {
 				if _, err := w.Open().Await(c); err != nil {

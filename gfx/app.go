@@ -9,9 +9,8 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
-	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -28,6 +27,7 @@ import (
 type App struct {
 	// Configuration and backend shared by all windows.
 	cfg      AppConfig
+	menu     menu.Menu
 	be       backend.Backend
 	res      *resolve.Resolver
 	resolved ResolvedConfig
@@ -154,17 +154,25 @@ func New(b backend.Backend, cfg AppConfig) (*App, error) {
 	if cfg.QuitDeadline < 0 {
 		return nil, errors.New("gfx: negative QuitDeadline")
 	}
+
 	resolved, err := resolveAppConfig(cfg, captureAppEnvironment())
 	if err != nil {
 		return nil, err
 	}
+
 	applyRasterizer(resolved.Rasterizer.Value)
 	res := resolve.New(b.Traits())
 	if resolved.Debug.Value {
 		_, _ = io.WriteString(os.Stderr, resolved.String())
 		res.SetDebugOutput(os.Stderr)
 	}
-	return &App{cfg: cfg, be: b, res: res, resolved: resolved}, nil
+	return &App{
+		menu:     cfg.Menu.Clone(),
+		cfg:      cfg,
+		be:       b,
+		res:      res,
+		resolved: resolved,
+	}, nil
 }
 
 // traits returns the platform conventions of the app's backend.
@@ -187,14 +195,7 @@ func (a *App) CreateWindow(cfg WindowConfig) *WindowHandle {
 	spec := cfg.spec()
 	spec.inheritPreference(a.cfg.ColorSchemePreference)
 	eng := a.newWindowHost(spec)
-	s := newSurface(
-		a,
-		eng,
-		spec.options(),
-		cfg.AppMenuConfig.Presentation,
-		cfg.ContextMenu.Presentation,
-		cfg.TitleBar.Controls,
-	)
+	s := newSurface(a, eng, spec.options(), cfg)
 	s.popupPolicy = popupPolicy{
 		window:  cfg.PopupSurface,
 		context: cfg.ContextMenu.PopupSurface,
@@ -211,6 +212,9 @@ func (a *App) CreateWindow(cfg WindowConfig) *WindowHandle {
 	s.window = h
 	a.mu.Lock()
 	a.windows = append(a.windows, h)
+	if spec.appMenu == nil && !a.menu.IsEmpty() {
+		h.Post(h.applyMenu)
+	}
 	a.mu.Unlock()
 	return h
 }
@@ -242,41 +246,21 @@ func (s *surface) frameRendered() {
 	}
 }
 
-// AddPanel registers a persistent floating tray panel on the application and
-// creates its document immediately. Panels are frameless, always-on-top,
-// skip-taskbar, and hidden until shown unless [PanelConfig.StartVisible] is
-// set.
-func (a *App) AddPanel(cfg PanelConfig) *PanelHandle {
-	resolved := resolvePanelConfig(cfg)
-	resolved.spec.inheritPreference(a.cfg.ColorSchemePreference)
-	engOpts := host.Options{
-		Width:                 resolved.spec.width,
-		Height:                resolved.spec.height,
-		ScaleFactor:           1,
-		Backdrop:              resolved.spec.backdrop,
-		ColorSchemePreference: resolved.spec.colorSchemePreference,
-		Fonts:                 a.sharedFonts(),
-		Rasters:               &a.rasters,
-		Clipboard:             a.clipboard(),
-		Hidden:                resolved.spec.hidden,
-		Traits:                a.traits(),
-	}
-	eng := host.New(engOpts)
-	return a.attachPanelEngine(eng, resolved)
-}
-
-func (a *App) attachPanelEngine(eng *host.Window, cfg panelConfig) *PanelHandle {
-	if cfg.autoHeight {
-		host.SetAutoHeight(eng, true)
-	}
-	popupmenu.AttachContextMenuFallback(eng)
-
-	s := newSurface(a, eng, cfg.spec.options(), PresentAuto, PresentAuto, PresentAuto)
+// CreatePanel creates a closed, frameless floating document from any goroutine.
+// Call Open to start its loop. Set Hidden for a tray panel.
+func (a *App) CreatePanel(config PanelConfig) *PanelHandle {
+	cfg := resolvePanelConfig(config)
+	cfg.spec.inheritPreference(a.cfg.ColorSchemePreference)
+	eng := a.newWindowHost(cfg.spec)
+	host.SetAutoHeight(eng, cfg.autoHeight)
+	s := newSurface(a, eng, cfg.spec.options(), WindowConfig{})
 	p := &PanelHandle{managedSurface: managedSurface{s}, cfg: cfg}
 	s.panel = p
 	p.pinned.Store(cfg.pinned)
 	s.last = s.State()
 	p.wireEscapeHide()
+	eng.OnBeforePresent(p.syncAutoHeight)
+	eng.OnFrameRendered(s.frameRendered)
 
 	a.mu.Lock()
 	a.panels = append(a.panels, p)
@@ -284,21 +268,17 @@ func (a *App) attachPanelEngine(eng *host.Window, cfg panelConfig) *PanelHandle 
 	return p
 }
 
-// AddTray registers a system tray item on the application. On js/wasm the
+// CreateTray registers a system tray item on the application. On js/wasm the
 // item is backed by an in-memory tray.
-func (a *App) AddTray(cfg TrayConfig) *TrayHandle {
+func (a *App) CreateTray(cfg TrayConfig) *TrayHandle {
 	th := &TrayHandle{
-		app:        a,
-		hasMenu:    !cfg.Menu.IsEmpty(),
-		onClick:    cfg.OnClick,
-		icon:       cfg.Icon,
-		hasIcon:    !cfg.Icon.IsZero(),
-		title:      cfg.Title,
-		hasTitle:   cfg.Title != "",
-		tooltip:    cfg.Tooltip,
-		hasTooltip: cfg.Tooltip != "",
-		menu:       cfg.Menu.Clone(),
+		app:     a,
+		icon:    cfg.Icon,
+		title:   cfg.Title,
+		tooltip: cfg.Tooltip,
+		onClick: cfg.OnClick,
 	}
+	th.SetMenu(cfg.Menu)
 	a.mu.Lock()
 	a.trays = append(a.trays, th)
 	a.mu.Unlock()
@@ -338,10 +318,12 @@ func (a *App) Run(ctx context.Context) error {
 		_ = a.be.Close()
 		return &backend.BackendError{Err: err}
 	}
+
 	a.life.ctx, a.life.cancel = context.WithCancel(scheduler.WithScheduler(ctx, &a.callbacks))
 	defer a.life.cancel()
+
 	woken := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
+	stop := context.AfterFunc(a.life.ctx, func() {
 		a.wake()
 		close(woken)
 	})
@@ -350,6 +332,7 @@ func (a *App) Run(ctx context.Context) error {
 			<-woken
 		}
 	}()
+
 	opened := a.startRegistered()
 	a.loop(a.be)
 	a.joinWorkers()
@@ -361,13 +344,22 @@ func (a *App) joinWorkers() {
 	a.mu.Lock()
 	a.joining = true
 	windows := slices.Clone(a.windows)
+	panels := slices.Clone(a.panels)
 	a.mu.Unlock()
+
+	for _, p := range panels {
+		p.host.CancelWorkers()
+	}
 	for _, w := range windows {
 		w.host.CancelWorkers()
 	}
 	for _, w := range windows {
 		w.host.WaitWorkers()
 	}
+	for _, p := range panels {
+		p.host.WaitWorkers()
+	}
+
 	a.jobs.Wait()
 }
 
@@ -375,11 +367,6 @@ func (a *App) startRegistered() []tray.Tray {
 	var openedTrays []tray.Tray
 	a.accepting.Store(true)
 	err := a.openRegistered(&openedTrays)
-	for _, w := range a.hosts {
-		if w.done == nil {
-			a.startHost(w.eng, w.s.ownerWindow())
-		}
-	}
 	if err != nil {
 		a.setErr(err)
 		a.life.forced = true
@@ -407,21 +394,12 @@ func (a *App) forceStop() {
 func (a *App) openRegistered(opened *[]tray.Tray) error {
 	a.mu.Lock()
 	trays := slices.Clone(a.trays)
-	panels := slices.Clone(a.panels)
 	a.mu.Unlock()
-
 	if err := a.openTrays(trays, opened); err != nil {
 		return err
 	}
 	if a.life.start != nil {
 		a.callbacks.post(a.startUser)
-		return nil
-	}
-
-	for _, panel := range panels {
-		if err := a.openPanel(panel, trays); err != nil {
-			return err
-		}
 	}
 	return nil
 }
@@ -437,42 +415,6 @@ func (a *App) openTrays(trays []*TrayHandle, opened *[]tray.Tray) error {
 		*opened = append(*opened, th.Tray())
 	}
 	return nil
-}
-
-func (a *App) openPanel(ph *PanelHandle, trays []*TrayHandle) error {
-	win, err := a.openSurfaceWindow(a.be, ph.surface, nil)
-	if err != nil {
-		return err
-	}
-	ph.host.Document().AddEventListener(event.EventVisibilityChange, ph.onVisibilityChange)
-	if pt, ok := win.(backend.Anchorer); ok {
-		pt.SetPinned(ph.pinned.Load())
-	}
-	if ph.cfg.autoHeight {
-		ph.host.OnBeforePresent(ph.syncAutoHeight)
-		if !ph.cfg.spec.hidden {
-			ph.syncAutoHeight()
-		}
-	}
-	if len(trays) == 1 && ph.host.Tray() == nil {
-		ph.host.SetTray(trays[0].Tray())
-	}
-	return nil
-}
-
-func (p *PanelHandle) onVisibilityChange(ev event.Event) {
-	visibility, ok := ev.(*event.VisibilityEvent)
-	if !ok || visibility.Visible {
-		return
-	}
-	p.mu.Lock()
-	explicit := p.explicitHide
-	p.explicitHide = false
-	if !explicit {
-		p.lastBlurHide = time.Now()
-	}
-	p.mu.Unlock()
-	p.native(func(w backend.Window) { w.Hide() })
 }
 
 func (a *App) openSurfaceWindow(
@@ -496,11 +438,7 @@ func (a *App) openSurfaceWindow(
 	if s.popup == nil {
 		a.trackWindow(d.id)
 	}
-	if s.panel != nil {
-		d.bindPanel()
-	} else {
-		d.startWindow()
-	}
+	d.startWindow()
 	return d.win, nil
 }
 
@@ -508,9 +446,14 @@ func (s *surface) nativeOptions() backend.WindowOptions {
 	s.mu.Lock()
 	winOpts := s.opts
 	s.mu.Unlock()
-	if winOpts.AppMenu != nil {
-		wrapped := wrapMenuCallbacks(s.host, *winOpts.AppMenu)
-		winOpts.AppMenu = &wrapped
+	if w := s.window; w != nil {
+		value := w.effectiveMenu()
+		winOpts.AppMenu = nil
+		focused := s.app.FocusedWindow()
+		if !value.IsEmpty() && (focused == nil || focused == w) {
+			wrapped := wrapMenuCallbacks(s.host, value)
+			winOpts.AppMenu = &wrapped
+		}
 	}
 	return winOpts
 }
@@ -529,10 +472,7 @@ func (d *windowEvents) createNative(app backend.Backend, opts backend.WindowOpti
 	d.win, d.id = win, win.ID()
 	d.listens = host.CloseInterest(d.eng)
 	d.ime, _ = win.(backend.IMECaretSetter)
-	if d.s.panel == nil {
-		return d.attachSession()
-	}
-	return nil
+	return d.attachSession()
 }
 
 func (d *windowEvents) attachSession() error {
@@ -568,6 +508,9 @@ func (d *windowEvents) runWindow(appearance windowTheme, width, height, scale fl
 		wireWindowOpacityTarget(d.win, d.eng)
 		d.eng.Resize(width, height, scale)
 		d.wireShell()
+		if p := d.s.panel; p != nil {
+			p.startSession(d.win)
+		}
 		d.main(d.s.flushPending)
 		d.eng.PostMacro(d.s.notify)
 		if d.s.window != nil && !d.s.window.hidden {
@@ -587,44 +530,13 @@ func (d *windowEvents) showReadyWindow() {
 	}
 }
 
-func (d *windowEvents) bindPanel() {
-	s, win, eng := d.s, d.win, d.eng
-	s.setWindow(win)
-	host.BindWindow(eng, d)
-	width, height, scale := win.Size()
-	syncWindowTheme(win, eng, d.main)
-	wireWindowOpacityTarget(win, eng)
-	eng.Resize(width, height, scale)
-	d.wireShell()
-	s.refreshFrame()
-	s.flushPending()
-	s.notify()
-	if eng.Visible() {
-		host.OnReady(eng, win.Show)
-	}
-	eng.OnFrameRendered(d.frame)
-	eng.OnStop(d.stopped)
-	d.app.hosts = append(d.app.hosts, d)
-}
-
 func (d *windowEvents) wireShell() {
 	a, s := d.app, d.s
 	s.popups.Store(popupmenu.New(a.popupParent(s, d.win)))
 	a.wireSurfaceMenuTargets(s, d.win, d.eng)
 	a.warnSurfaceFallbacks(s)
 	a.warnContextMenuFallback(s)
-	a.warnAppMenuFallback(s)
 	wireWindowControlsTargets(d, s.syncTitleBar)
-}
-
-func (a *App) startHost(eng *host.Window, owner Window) {
-	a.active.Add(1)
-	host.Start(eng, func(err error) {
-		if err != nil {
-			a.reportFailure(owner, err)
-		}
-		a.schedule(func() { a.active.Add(-1) })
-	})
 }
 
 var errDisplayLost = errors.New("gfx: display connection lost")
@@ -678,21 +590,12 @@ func (a *App) warnContextMenuFallback(s *surface) {
 	}
 }
 
-// warnAppMenuFallback records the warning for a requested native app menu on a
-// backend without an OS menu bar, once the backend capabilities are known.
-func (a *App) warnAppMenuFallback(s *surface) {
-	_, warn := a.res.ResolveAppMenu(s.requestedAppMenu(), false, s.host.Caps())
-	if warn != nil {
-		a.res.Warn(warn.Field, warn.Message)
-	}
-}
-
 // wireSurfaceMenuTargets binds the menu host of eng to the native menu targets
 // of win and to the popup host of s, which shows managed menus in popup
 // windows when the window can place them. It runs on the app thread; the
 // bindings run on eng's loop.
 func (a *App) wireSurfaceMenuTargets(s *surface, win backend.Window, eng *host.Window) {
-	wireWindowMenuTargets(win, eng, s.menuWiring(), a.schedule)
+	wireWindowMenuTargets(win, eng, s.menuWiring())
 	popup := s.menus()
 	if popup == nil {
 		return

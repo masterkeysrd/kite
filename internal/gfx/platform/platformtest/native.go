@@ -20,6 +20,18 @@ type Native struct {
 
 var _ platform.Native = (*Native)(nil)
 
+// SetAppMenu ignores native menus on this target.
+func (*Native) SetAppMenu(menu.Menu) {}
+
+// SetContentSize keeps the viewport fixed.
+func (*Native) SetContentSize(float32, float32) {}
+
+// SetPinned ignores native pinning.
+func (*Native) SetPinned(bool) {}
+
+// ShowAnchored maps the test window without screen positioning.
+func (n *Native) ShowAnchored(geom.Rect, bool) { n.Show() }
+
 // Present presents f at once and reports the result to done.
 func (*Native) Present(f platform.Frame, done func(error)) { done(f.Present()) }
 

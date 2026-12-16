@@ -289,7 +289,7 @@ func (a *mockPlatformApp) CreateWindow(
 	return w, nil
 }
 
-func (a *mockPlatformApp) AddTray(backend.TrayOptions) (tray.Tray, error) {
+func (a *mockPlatformApp) CreateTray(backend.TrayOptions) (tray.Tray, error) {
 	if a.trayFactory != nil {
 		return a.trayFactory(), nil
 	}
@@ -434,7 +434,7 @@ func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *
 		Title:    "Coord",
 		Width:    400,
 		Height:   300,
-		AppMenu:  appMenu,
+		Menu:     appMenu,
 		TitleBar: gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
 	})
 

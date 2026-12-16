@@ -66,6 +66,10 @@ func (nativeLayerWindow) Capabilities() backend.Caps        { return 0 }
 func (nativeLayerWindow) SetTitle(string)                   {}
 func (nativeLayerWindow) SetCursor(backend.Cursor)          {}
 func (nativeLayerWindow) SetCanvasColor(backend.Color)      {}
+func (nativeLayerWindow) SetContentSize(float32, float32)   {}
+func (nativeLayerWindow) SetAppMenu(menu.Menu)              {}
+func (nativeLayerWindow) SetPinned(bool)                    {}
+func (nativeLayerWindow) ShowAnchored(geom.Rect, bool)      {}
 func (nativeLayerWindow) ShowAtScreen(geom.Point)           {}
 func (nativeLayerWindow) BeginFrame() backend.Surface       { return nil }
 func (nativeLayerWindow) EndFrame() (backend.FrameOutcome, error) {

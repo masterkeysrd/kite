@@ -206,10 +206,7 @@ type WindowChromeProps struct {
 	Custom bool
 }
 
-// WindowChrome shows the Kite-drawn title bar or, without one, the top of the
-// window. Both place the same AppMenu slot: the window's AppMenuConfig decides
-// whether the OS or the slot shows the menu, and the slot picks a button in the
-// title bar and a bar elsewhere.
+// WindowChrome places the app menu slot inside the managed title bar or above the body.
 var WindowChrome = kitex.FC("WindowChrome", func(p WindowChromeProps) kitex.Node {
 	return kitex.IfElseFn(p.Custom,
 		func() kitex.Node {
@@ -368,6 +365,7 @@ func runTrayOnly(store *capabilitiesStore) error {
 		Menu:    buildTrayMenu(store, store.snapshot(), actions, true),
 	}
 	panelCfg := gfx.PanelConfig{
+		Hidden:     true,
 		Width:      trayPanelWidth,
 		Height:     trayPanelHeight,
 		AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
@@ -383,11 +381,16 @@ func runTrayOnly(store *capabilitiesStore) error {
 		_ = b.Close()
 		return err
 	}
-	panel = app.AddPanel(panelCfg)
+	panel = app.CreatePanel(panelCfg)
 	if addr, ok := installDevTools(ctx, map[string]gfx.Window{"Tray panel": panel}); ok {
 		store.log("DevTools: F12 / Alt+P Pick • http://" + addr)
 	}
-	app.AddTray(trayCfg).BindPanel(panel)
+	item := app.CreateTray(trayCfg)
+	item.OnClick(item.TogglePanel(panel))
+	app.OnStart(func(ctx context.Context) error {
+		_, err := panel.Open().Await(ctx)
+		return err
+	})
 	ui.CreateRoot(panel.Body()).Render(TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
 		Actions:  actions,
@@ -452,9 +455,9 @@ func runMultiSurface(
 			}
 			return p
 		},
-		SetAppMenuPresentation: func(p gfx.Presentation) {
+		SetAppMenuForm: func(p gfx.AppMenuForm) {
 			if mainWin != nil {
-				mainWin.SetAppMenuPresentation(p)
+				mainWin.SetAppMenuForm(p)
 			}
 		},
 		ShowCustomTitleBarWindow: func() {
@@ -504,7 +507,7 @@ func runMultiSurface(
 		Backdrop:    gfx.BackdropWindow,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: ctxPref},
 		CloseAction: gfx.CloseHide,
-		AppMenu:     buildMainMenuBar(store, initialSnap, actions),
+		AppMenu:     gfx.AppMenuAuto,
 	}
 	if customTitleBar {
 		mainWinCfg.TitleBar = gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay}
@@ -512,6 +515,7 @@ func runMultiSurface(
 	if transparent {
 		mainWinCfg.Backdrop = gfx.BackdropTransparent
 	}
+	app.SetMenu(buildMainMenuBar(store, initialSnap, actions))
 	mainWin = app.CreateWindow(mainWinCfg)
 	popup := app.CreatePopup(mainWin, gfx.PopupConfig{Width: 280, Sizing: gfx.PopupSizingContent})
 	ui.CreateRoot(popup.Body()).Render(popupHelp())
@@ -521,6 +525,7 @@ func runMultiSurface(
 
 	customWin = app.CreateWindow(gfx.WindowConfig{
 		Title:       "Kite Custom Titlebar",
+		AppMenu:     gfx.AppMenuTitleBar,
 		Width:       760,
 		Height:      480,
 		Hidden:      true,
@@ -535,11 +540,15 @@ func runMultiSurface(
 		if _, err := mainWin.Open().Await(ctx); err != nil {
 			return err
 		}
-		_, err := openCustom(ctx).Await(ctx)
+		if _, err := openCustom(ctx).Await(ctx); err != nil {
+			return err
+		}
+		_, err := panel.Open().Await(ctx)
 		return err
 	})
 
-	panel = app.AddPanel(gfx.PanelConfig{
+	panel = app.CreatePanel(gfx.PanelConfig{
+		Hidden:     true,
 		Width:      trayPanelWidth,
 		Height:     trayPanelHeight,
 		AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
@@ -559,12 +568,13 @@ func runMultiSurface(
 		Title:   initialSnap.TrayTitle(),
 		Tooltip: initialSnap.TrayTooltip(),
 		Menu:    buildTrayMenu(store, initialSnap, actions, false),
-		OnClick: func(ev tray.ClickEvent) {
-			store.log(fmt.Sprintf("Tray: click (button=%v)", ev.Button))
-		},
 	}
-	trayHandle = app.AddTray(trayCfg)
-	trayHandle.BindPanel(panel)
+	trayHandle = app.CreateTray(trayCfg)
+	toggle := trayHandle.TogglePanel(panel)
+	trayHandle.OnClick(func(ev tray.ClickEvent) {
+		store.log(fmt.Sprintf("Tray: click (button=%v)", ev.Button))
+		toggle(ev)
+	})
 
 	ui.CreateRoot(mainWin.Body()).
 		Render(App.Props(AppProps{

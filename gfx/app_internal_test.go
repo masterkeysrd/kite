@@ -42,6 +42,25 @@ func FixtureHost(w Window) *host.Window {
 	}
 }
 
+// CheckMenuSlot runs the grace-period check on the test document loop.
+func (w *WindowHandle) CheckMenuSlot() { w.warnMissingMenuSlot() }
+
+// TestPanel registers a panel for explicit startup after the fixture's windows.
+func (a *App) TestPanel(cfg PanelConfig) *PanelHandle {
+	p := a.CreatePanel(cfg)
+	previous := a.life.start
+	a.OnStart(func(ctx context.Context) error {
+		if previous != nil {
+			if err := previous(ctx); err != nil {
+				return err
+			}
+		}
+		_, err := p.Open().Await(ctx)
+		return err
+	})
+	return p
+}
+
 // TestWindow registers a window for explicit startup in app fixtures.
 func (a *App) TestWindow(cfg WindowConfig) *WindowHandle {
 	w := a.CreateWindow(cfg)
@@ -136,7 +155,20 @@ type runFakeWindow struct {
 
 func (a *runFakeApp) WindowsClosed() bool { return a.calls.Empty() }
 
-func (w *runFakeWindow) ID() backend.WindowID            { return w.id }
+func (w *runFakeWindow) ID() backend.WindowID { return w.id }
+
+// SetAppMenu ignores native menus on this target.
+func (*runFakeWindow) SetAppMenu(menu.Menu) {}
+
+// SetContentSize keeps the test viewport fixed.
+func (*runFakeWindow) SetContentSize(float32, float32) {}
+
+// SetPinned ignores native pinning.
+func (*runFakeWindow) SetPinned(bool) {}
+
+// ShowAnchored shows without native positioning.
+func (w *runFakeWindow) ShowAnchored(geom.Rect, bool) { w.Show() }
+
 func (*runFakeWindow) Size() (float32, float32, float32) { return 100, 100, 1 }
 func (*runFakeWindow) SetTitle(string)                   {}
 func (*runFakeWindow) SetCursor(backend.Cursor)          {}
@@ -227,8 +259,8 @@ func (a *runFakeApp) CreateWindow(
 	in.Post(&backend.RawBeginFrameEvent{})
 	return &runFakeWindow{id: id, backend: a, in: in, list: backend.NewDisplayList()}, nil
 }
-func (*runFakeApp) SupportsTray() bool                               { return true }
-func (a *runFakeApp) AddTray(backend.TrayOptions) (tray.Tray, error) { return a.tray, nil }
+func (*runFakeApp) SupportsTray() bool                                  { return true }
+func (a *runFakeApp) CreateTray(backend.TrayOptions) (tray.Tray, error) { return a.tray, nil }
 func (a *runFakeApp) Wake() {
 	select {
 	case a.wake <- struct{}{}:
@@ -448,14 +480,15 @@ func TestRunClosesWindowsBeforeBackend(t *testing.T) {
 	}
 }
 
-func TestTrayPanelBindsToTray(t *testing.T) {
+func TestTrayPanelToggleHandler(t *testing.T) {
 	fake := newRunFakeApp()
 	app, err := New(fake, AppConfig{Accessory: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	panel := app.AddPanel(PanelConfig{Width: 100, Height: 100})
-	app.AddTray(TrayConfig{Title: "T"}).BindPanel(panel)
+	panel := app.TestPanel(PanelConfig{Hidden: true, Width: 100, Height: 100})
+	item := app.CreateTray(TrayConfig{Title: "T"})
+	item.OnClick(item.TogglePanel(panel))
 	done := make(chan error, 1)
 	go func() { done <- app.Run(t.Context()) }()
 	select {
@@ -469,10 +502,20 @@ func TestTrayPanelBindsToTray(t *testing.T) {
 	if panel.visible() {
 		t.Error("tray panel must start hidden")
 	}
+	shown := make(chan struct{}, 1)
+	panel.OnStateChange(func(s WindowState, c Changed) {
+		if s.Visible {
+			select {
+			case shown <- struct{}{}:
+			default:
+			}
+		}
+	})
 	fake.tray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
-	deadline := time.Now().Add(2 * time.Second)
-	for !panel.visible() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+	select {
+	case <-shown:
+	case <-time.After(2 * time.Second):
+		t.Fatal("panel not shown")
 	}
 	if !panel.visible() {
 		t.Error("left click on the tray did not show the panel")

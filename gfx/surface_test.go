@@ -27,7 +27,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentNative},
-		AppMenu:     menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+		Menu:        menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 	})
 
 	done1 := make(chan error, 1)
@@ -60,7 +60,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 		Width:       400,
 		Height:      300,
 		ContextMenu: gfx.ContextMenuConfig{Presentation: gfx.PresentManaged},
-		AppMenu:     menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+		Menu:        menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 	})
 
 	done2 := make(chan error, 1)
@@ -116,10 +116,8 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 		t.Fatal("expected the AppMenu slot to render nothing while the OS hosts the AppMenu")
 	}
 
-	// Switching to Managed clears the OS bar, renders the slot in-window and
-	// keeps compiled shortcuts alive.
 	pApp.post(func() {
-		win.SetAppMenuPresentation(gfx.PresentManaged)
+		win.SetAppMenuForm(gfx.AppMenuBar)
 	})
 	waitUntil(t, func() bool {
 		return hasElement(t, pApp, win, "kite-menubar")
@@ -127,10 +125,11 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
 		defer mw.mu.Unlock()
-		return mw.appMenu.IsEmpty()
-	}, "OS AppMenu target cleared under Managed")
-	if onLoop(t, pApp, func() bool { return host.AppMenuHosted(testHost(win)) }) {
-		t.Fatal("expected engine AppMenuHosted() == false under Managed")
+		_, ok := mw.appMenu.FindByID("reload")
+		return ok
+	}, "OS menu retained with explicit form")
+	if !onLoop(t, pApp, func() bool { return host.AppMenuHosted(testHost(win)) }) {
+		t.Fatal("expected engine AppMenuHosted() == true with an explicit form")
 	}
 	pApp.post(func() {
 		testHost(win).SendKey(key.Key{Code: 'r', Mod: primaryMod})
@@ -142,7 +141,7 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 
 	// Switching back to Auto re-populates the OS bar and hides the slot again.
 	pApp.post(func() {
-		win.SetAppMenuPresentation(gfx.PresentAuto)
+		win.SetAppMenuForm(gfx.AppMenuAuto)
 	})
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
@@ -199,24 +198,21 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 		t.Fatal("expected AppMenu slots to render nothing while the OS hosts the AppMenu")
 	}
 
-	// Under Managed the slot picks a button inside the titlebar and a bar at
-	// the top level.
-	pApp.post(func() { win.SetAppMenuPresentation(gfx.PresentManaged) })
+	pApp.post(func() { win.SetAppMenuForm(gfx.AppMenuTitleBar) })
 	waitUntil(t, func() bool {
-		return hasElement(t, pApp, win, "kite-menubutton") && hasElement(t, pApp, win, "kite-menubar")
-	}, "titlebar slot to render a button and the top-level slot a bar")
+		return hasElement(t, pApp, win, "kite-menubutton") && !hasElement(t, pApp, win, "kite-menubar")
+	}, "only the titlebar slot to draw")
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
 		defer mw.mu.Unlock()
-		return mw.appMenu.IsEmpty()
-	}, "OS AppMenu target cleared under Managed")
+		_, ok := mw.appMenu.FindByID("reload")
+		return ok
+	}, "OS menu retained with explicit form")
 	pApp.post(func() {
 		testHost(win).SendKey(key.Key{Code: 'r', Mod: primaryMod})
 	})
 	waitUntil(t, func() bool { return btnHits.Load() == 1 }, "menu shortcut to fire under Managed")
 
-	// Unmounting the titlebar slot removes only its button: the presentation
-	// and the OS bar stay as resolution left them.
 	pApp.post(func() {
 		leading.Detach()
 		bar.SetOptions(chrome.TitleBarOptions{Title: "Coord"})
@@ -225,16 +221,16 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 	waitUntil(t, func() bool {
 		return !hasElement(t, pApp, win, "kite-menubutton")
 	}, "titlebar slot button to unmount")
-	if !hasElement(t, pApp, win, "kite-menubar") {
-		t.Fatal("expected the top-level slot to keep its bar")
+	if hasElement(t, pApp, win, "kite-menubar") {
+		t.Fatal("titlebar form must not move into the body")
 	}
-	if win.State().AppMenu != gfx.PresentManaged {
+	if win.State().AppMenuForm != gfx.AppMenuTitleBar || win.State().AppMenu != gfx.PresentNative {
 		t.Fatal("unmounting a slot changed the app menu presentation")
 	}
 	mw.mu.Lock()
 	osEmpty := mw.appMenu.IsEmpty()
 	mw.mu.Unlock()
-	if !osEmpty {
-		t.Fatal("unmounting a slot repopulated the OS menu bar")
+	if osEmpty {
+		t.Fatal("unmounting a slot cleared the OS menu bar")
 	}
 }

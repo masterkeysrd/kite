@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
@@ -277,6 +278,8 @@ type queuePlatform struct {
 
 var _ platform.Platform = (*queuePlatform)(nil)
 
+func (*queuePlatform) SupportsTray() bool               { return false }
+func (*queuePlatform) OpenTray() (tray.Tray, error)     { return tray.NewMemoryTray(), nil }
 func (*queuePlatform) Start(backend.StartOptions) error { return nil }
 func (*queuePlatform) Wake()                            {}
 func (*queuePlatform) Close()                           {}

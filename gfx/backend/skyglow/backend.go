@@ -168,28 +168,20 @@ func (b *Backend) Wake() {
 // SupportsTray reports whether a tray is available right now, as the platform
 // reports it. It is false before Start and for a platform that cannot tell.
 func (b *Backend) SupportsTray() bool {
-	s, ok := b.started().(interface{ SupportsTray() bool })
-	return ok && s.SupportsTray()
+	s := b.started()
+	return s != nil && s.SupportsTray()
 }
 
-// AddTray adds an item to the system tray and applies the options that are
+// CreateTray adds an item to the system tray and applies the options that are
 // set.
-func (b *Backend) AddTray(opts backend.TrayOptions) (tray.Tray, error) {
+func (b *Backend) CreateTray(opts backend.TrayOptions) (tray.Tray, error) {
 	app := b.started()
 	if app == nil {
 		return nil, errNotStarted
 	}
-	var t tray.Tray
-	switch p := app.(type) {
-	case interface{ OpenTray() (tray.Tray, error) }:
-		var err error
-		if t, err = p.OpenTray(); err != nil {
-			return nil, err
-		}
-	case backend.TrayService:
-		return p.AddTray(opts)
-	default:
-		return nil, errors.New("skyglow: the platform has no system tray")
+	t, err := app.OpenTray()
+	if err != nil {
+		return nil, err
 	}
 	if opts.Icon != nil {
 		t.SetIcon(tray.Icon{Image: opts.Icon})

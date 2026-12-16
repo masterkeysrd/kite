@@ -10,12 +10,17 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
 )
 
 // Platform owns a window system. Only Wake may run off the app thread.
 type Platform interface {
+	// SupportsTray reports native tray availability on the polling thread.
+	SupportsTray() bool
+	// OpenTray creates an item on the polling thread or returns an error.
+	OpenTray() (tray.Tray, error)
 	// Start opens the window system once before polling.
 	Start(backend.StartOptions) error
 	// CreateWindow returns a hidden window bound to its inbox and target.
@@ -108,6 +113,11 @@ type Window interface {
 // Native is owned exclusively by the window system thread except for Present.
 type Native interface {
 	Presenter
+	backend.Anchorer
+	// SetAppMenu installs the OS menu on the window thread where supported.
+	SetAppMenu(menu.Menu)
+	// SetContentSize applies a logical size on the window thread where supported.
+	SetContentSize(float32, float32)
 	// ID returns the stable window identity.
 	ID() backend.WindowID
 	// NativeSurface returns the drawing handle that survives until Close.
@@ -299,9 +309,7 @@ func (w *Commands) sample() {
 	} else {
 		f.Theme = theme.Theme{SystemScheme: n.ColorScheme()}.Normalized()
 	}
-	if v, ok := n.(backend.AppMenuHoster); ok {
-		f.AppMenu = v.HasAppMenuHost()
-	}
+	f.AppMenu = f.Caps.Has(backend.CapAppMenu)
 	if v, ok := n.(backend.Positioner); ok {
 		f.Position, f.PositionKnown = v.Position()
 	}
@@ -369,11 +377,7 @@ func (w *Commands) ShowAtScreen(p geom.Point, done func(bool)) {
 
 // ShowAnchored: any goroutine; runs on the window system's thread; never waits.
 func (w *Commands) ShowAnchored(a Anchor, done func()) {
-	w.change(func() {
-		if v, ok := w.n.(backend.Anchorer); ok {
-			v.ShowAnchored(a.Rect, a.Known)
-		}
-	}, done)
+	w.change(func() { w.n.ShowAnchored(a.Rect, a.Known) }, done)
 }
 
 func (w *Commands) answer(capability backend.Caps, run func() bool, done func(bool)) {
@@ -427,7 +431,11 @@ func (w *Commands) SetCanvasColor(c backend.Color) {
 // SetAppMenu: any goroutine; runs on the window system's thread; never waits.
 func (w *Commands) SetAppMenu(m menu.Menu) {
 	m = m.Clone()
-	send(w, func(v backend.AppMenuHoster) { v.SetAppMenu(m) })
+	w.post(func() {
+		if !w.closed {
+			w.n.SetAppMenu(m)
+		}
+	})
 }
 
 // ShowContextMenu: any goroutine; runs on the window system's thread; never waits.
@@ -474,7 +482,11 @@ func (w *Commands) SetCaret(c Caret) {
 
 // SetContentSize: any goroutine; runs on the window system's thread; never waits.
 func (w *Commands) SetContentSize(x, y float32) {
-	send(w, func(v backend.Resizer) { v.SetContentSize(x, y) })
+	w.post(func() {
+		if !w.closed {
+			w.n.SetContentSize(x, y)
+		}
+	})
 }
 
 // SetSizeLimits: any goroutine; runs on the window system's thread; never waits.
@@ -521,7 +533,11 @@ func (w *Commands) Do(a Action) {
 	case Center:
 		send(w, backend.Positioner.Center)
 	case Pin, Unpin:
-		send(w, func(v backend.Anchorer) { v.SetPinned(a == Pin) })
+		w.post(func() {
+			if !w.closed {
+				w.n.SetPinned(a == Pin)
+			}
+		})
 	case AllowResize, PreventResize:
 		send(w, func(v backend.Resizer) { v.SetResizable(a == AllowResize) })
 	case Float, Unfloat:

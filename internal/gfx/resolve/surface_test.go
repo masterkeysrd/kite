@@ -475,33 +475,43 @@ func TestResolveContextMenuReadsCapsAndTraits(t *testing.T) {
 }
 
 func TestResolveAppMenu(t *testing.T) {
-	h := New(linuxTraits())
-	const (
-		auto    = backend.PresentAuto
-		native  = backend.PresentNative
-		managed = backend.PresentManaged
-		bar     = backend.CapAppMenu
-	)
+	windows := backend.Traits{
+		TitleBarChrome: backend.TitleBarChromeWindows,
+	}
+	gnome := backend.Traits{
+		ShortcutOS:     "linux",
+		TitleBarChrome: backend.TitleBarChromeGNOME,
+	}
+	kde := backend.Traits{
+		ShortcutOS:     "linux",
+		TitleBarChrome: backend.TitleBarChromeKDE,
+	}
+	mac := backend.Traits{
+		AppMenuHostedByOS: true,
+	}
+
+	const native = backend.CapAppMenu
 	for _, tc := range []struct {
-		name     string
-		p        backend.Presentation
-		renderer bool
-		caps     backend.Caps
-		want     backend.Presentation
-		warns    bool
+		name   string
+		traits backend.Traits
+		form   AppMenuForm
+		caps   backend.Caps
+		want   AppMenuForm
 	}{
-		{"auto with global menu", auto, false, bar, native, false},
-		{"auto without global menu", auto, false, 0, managed, false},
-		{"auto with renderer", auto, true, bar, managed, false},
-		{"native with global menu", native, false, bar, native, false},
-		{"native without global menu", native, false, 0, managed, true},
-		{"native without it, renderer", native, true, 0, managed, false},
-		{"managed with global menu", managed, false, bar, managed, false},
+		{"global", mac, AppMenuAuto, native, AppMenuNone},
+		{"windows", windows, AppMenuAuto, 0, AppMenuBar},
+		{"gnome", gnome, AppMenuAuto, 0, AppMenuButton},
+		{"kde", kde, AppMenuAuto, 0, AppMenuBar},
+		{"registrar", kde, AppMenuAuto, native, AppMenuNone},
+		{"none", windows, AppMenuNone, 0, AppMenuNone},
+		{"button", mac, AppMenuButton, native, AppMenuButton},
+		{"bar", mac, AppMenuBar, native, AppMenuBar},
+		{"titlebar", gnome, AppMenuTitleBar, 0, AppMenuTitleBar},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, warn := h.ResolveAppMenu(tc.p, tc.renderer, tc.caps)
-			if got != tc.want || (warn != nil) != tc.warns {
-				t.Errorf("got %v warn=%v, want %v warn=%v", got, warn, tc.want, tc.warns)
+			h := New(tc.traits)
+			if got := h.ResolveAppMenu(tc.form, tc.caps); got != tc.want || len(h.Warnings()) != 0 {
+				t.Errorf("form=%v warnings=%v, want %v without warnings", got, h.Warnings(), tc.want)
 			}
 		})
 	}

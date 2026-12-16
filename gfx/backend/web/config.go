@@ -1,6 +1,25 @@
 package web
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/backend"
+)
+
+// SupportsTray reports that browsers have no system tray.
+func (*Backend) SupportsTray() bool { return false }
+
+// CreateTray creates an in-memory item on the polling thread.
+func (*Backend) CreateTray(opts backend.TrayOptions) (tray.Tray, error) {
+	t := tray.NewMemoryTray()
+	if opts.Icon != nil {
+		t.SetIcon(tray.Icon{Image: opts.Icon})
+	}
+	t.SetTooltip(opts.Tooltip)
+	t.SetMenu(opts.Menu)
+	return t, nil
+}
 
 // ErrUnsupportedPlatform is returned by [New] on a target that is not
 // js/wasm: the browser backend only runs in a browser.

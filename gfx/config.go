@@ -17,6 +17,8 @@ import (
 // AppConfig configures an [App] created by [New]. The zero value is valid:
 // every field defaults to automatic behavior.
 type AppConfig struct {
+	// Menu supplies the application menu inherited by windows without an override.
+	Menu menu.Menu
 	// PopupSurface sets the default surface for popups and managed menus (creation).
 	PopupSurface PopupSurface
 	// QuitPolicy controls whether closing the last window requests a quit.
@@ -100,11 +102,12 @@ type WindowConfig struct {
 	// zero value inherits [AppConfig.ColorSchemePreference] (live:
 	// [WindowHandle.SetColorSchemePreference]).
 	ColorSchemePreference Preference
-	// AppMenu is the initial application menu (live: [WindowHandle.SetAppMenu]).
-	AppMenu menu.Menu
-	// AppMenuConfig selects who shows the AppMenu: the OS global menu bar
-	// where the backend has one, or the in-window [AppMenu] slot (live:
-	// [WindowHandle.SetAppMenuPresentation]).
+	// Menu overrides the application menu. Empty inherits the app's menu
+	// (live: [WindowHandle.SetMenu]).
+	Menu menu.Menu
+	// AppMenu selects the in-window slot form (live: [WindowHandle.SetAppMenuForm]).
+	AppMenu AppMenuForm
+	// AppMenuConfig selects the dropdown surface (creation).
 	AppMenuConfig AppMenuConfig
 	// ContextMenu selects who handles context menus: the OS or Kite (live:
 	// [WindowHandle.SetContextMenuPresentation]).
@@ -130,9 +133,8 @@ type HeightRange struct {
 	Max float32
 }
 
-// PanelConfig configures a floating utility panel created by [App.AddPanel] or
-// [RunTray]. The zero value produces a 320×400 frameless panel that starts
-// hidden and hides on blur.
+// PanelConfig configures a frameless, always-on-top panel created by
+// [App.CreatePanel]. The default panel is 320×400 and hides on blur.
 //
 // Every field is documented as either "(creation)" or "(live: setter)", with
 // the same meaning as on [WindowConfig]: live fields have a matching setter
@@ -156,14 +158,13 @@ type PanelConfig struct {
 	// zero value inherits [AppConfig.ColorSchemePreference] (live:
 	// [PanelHandle.SetColorSchemePreference]).
 	ColorSchemePreference Preference
-	// StayOpenOnBlur keeps the panel open when it loses focus (creation).
-	StayOpenOnBlur bool
+	// KeepOpenOnBlur keeps the panel open when it loses focus (creation).
+	KeepOpenOnBlur bool
 	// Pinned keeps the panel open across blur and Escape (live:
 	// [PanelHandle.SetPinned]).
 	Pinned bool
-	// StartVisible shows the panel as soon as the app runs instead of
-	// waiting for [PanelHandle.Show] or a tray click (creation).
-	StartVisible bool
+	// Hidden suppresses automatic show at readiness. Set it for tray panels (creation).
+	Hidden bool
 	// MacOS carries optional macOS-specific overrides. Every nested field is
 	// applied when the panel opens (creation).
 	MacOS MacOSWindowConfig
@@ -175,14 +176,15 @@ type PanelConfig struct {
 	Linux LinuxWindowConfig
 }
 
-// TrayConfig configures a system tray item created by [App.AddTray] or
-// [RunTray]. On js/wasm there is no OS tray: the item is backed by an
+// TrayConfig configures a system tray item created by [App.CreateTray].
+// Browsers have no OS tray, so the backend supplies an
 // in-memory [tray.MemoryTray] that shows nothing outside the page.
 type TrayConfig struct {
 	Icon    tray.Icon
 	Title   string
 	Tooltip string
 	Menu    menu.Menu
+	// OnClick receives clicks on the app loop.
 	OnClick func(tray.ClickEvent)
 }
 
@@ -280,8 +282,8 @@ func (c WindowConfig) spec() surfaceSpec {
 	if c.Height > 0 {
 		s.height = c.Height
 	}
-	if !c.AppMenu.IsEmpty() {
-		cloned := c.AppMenu.Clone()
+	if !c.Menu.IsEmpty() {
+		cloned := c.Menu.Clone()
 		s.appMenu = &cloned
 	}
 	return s
@@ -294,10 +296,10 @@ func (c PanelConfig) spec() surfaceSpec {
 		height:                defaultPanelHeight,
 		frameless:             true,
 		role:                  backend.WindowRolePanel,
-		hidden:                !c.StartVisible,
+		hidden:                c.Hidden,
 		alwaysOnTop:           true,
 		skipTaskbar:           true,
-		hideOnBlur:            !c.StayOpenOnBlur,
+		hideOnBlur:            !c.KeepOpenOnBlur,
 		backdrop:              c.Backdrop,
 		colorSchemePreference: c.ColorSchemePreference,
 		macos:                 c.MacOS,
@@ -335,17 +337,26 @@ func resolvePanelConfig(cfg PanelConfig) panelConfig {
 	return out
 }
 
-// AppMenuConfig configures how a window presents its application menu. It is
-// data only: renderers belong to the [AppMenu] slot, never to config.
+// AppMenuForm chooses what the app-placed application menu slot draws.
+type AppMenuForm = resolve.AppMenuForm
+
+const (
+	// AppMenuAuto follows desktop conventions and leaves native menus to the OS.
+	AppMenuAuto = resolve.AppMenuAuto
+	// AppMenuNone hides the slot without disabling shortcuts or native menus.
+	AppMenuNone = resolve.AppMenuNone
+	// AppMenuBar shows a horizontal menu bar.
+	AppMenuBar = resolve.AppMenuBar
+	// AppMenuButton shows a single menu button.
+	AppMenuButton = resolve.AppMenuButton
+	// AppMenuTitleBar shows a compact button only in a managed title bar slot.
+	AppMenuTitleBar = resolve.AppMenuTitleBar
+)
+
+// AppMenuConfig configures dropdowns of the application menu.
 type AppMenuConfig struct {
-	// PopupSurface overrides the window default for menu-bar dropdowns.
+	// PopupSurface overrides the window default for menu dropdowns.
 	PopupSurface PopupSurface
-	// Presentation says who shows the application menu. [PresentAuto] uses
-	// the OS global menu bar where the backend has one (macOS, KDE) and Kite's
-	// [AppMenu] slot elsewhere; [PresentNative] insists on the OS menu bar and
-	// falls back to the slot where there is none; [PresentManaged] always
-	// uses the slot.
-	Presentation Presentation
 }
 
 // Rasterizer selects the glyph rasterizer. The zero value [RasterizerAuto]

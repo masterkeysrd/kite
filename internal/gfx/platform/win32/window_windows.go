@@ -4,8 +4,12 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
+
+// SetAppMenu leaves application menus to the window's slot on Windows.
+func (*Window) SetAppMenu(menu.Menu) {}
 
 var (
 	_ backend.Resizer    = (*Window)(nil)

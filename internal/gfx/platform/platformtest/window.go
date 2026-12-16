@@ -17,6 +17,18 @@ type Window struct{}
 
 var _ backend.Window = Window{}
 
+// SetAppMenu ignores native menus on this target.
+func (Window) SetAppMenu(menu.Menu) {}
+
+// SetContentSize keeps the test viewport fixed.
+func (Window) SetContentSize(float32, float32) {}
+
+// SetPinned ignores native pinning.
+func (Window) SetPinned(bool) {}
+
+// ShowAnchored shows without native positioning.
+func (w Window) ShowAnchored(geom.Rect, bool) { w.Show() }
+
 // ID returns the zero ID.
 func (Window) ID() backend.WindowID { return 0 }
 

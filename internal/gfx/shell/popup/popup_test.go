@@ -25,6 +25,18 @@ type fakeWindow struct {
 
 var _ backend.Window = (*fakeWindow)(nil)
 
+// SetAppMenu ignores native menus on this target.
+func (*fakeWindow) SetAppMenu(menu.Menu) {}
+
+// SetContentSize keeps the test viewport fixed.
+func (*fakeWindow) SetContentSize(float32, float32) {}
+
+// SetPinned ignores native pinning.
+func (*fakeWindow) SetPinned(bool) {}
+
+// ShowAnchored shows without native positioning.
+func (w *fakeWindow) ShowAnchored(geom.Rect, bool) { w.Show() }
+
 func (*fakeWindow) Capabilities() backend.Caps { return backend.CapScreenCoords }
 
 func (*fakeWindow) ID() backend.WindowID { return 1 }

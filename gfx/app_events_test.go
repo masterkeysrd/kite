@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -417,6 +418,64 @@ func TestWindowFailureScope(t *testing.T) {
 	}
 }
 
+type orderedCancelContext struct {
+	context.Context
+	propagating atomic.Bool
+	release     chan struct{}
+	after       func()
+}
+
+var _ context.Context = (*orderedCancelContext)(nil)
+
+func (*orderedCancelContext) Value(any) any { return nil }
+
+func (c *orderedCancelContext) Err() error {
+	err := c.Context.Err()
+	if err != nil && c.propagating.CompareAndSwap(false, true) {
+		<-c.release
+	}
+	return err
+}
+
+func (c *orderedCancelContext) AfterFunc(fn func()) func() bool {
+	c.after = fn
+	return func() bool { return false }
+}
+
+func TestIdleTrayCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := newRunFakeApp()
+		app, err := New(fake, AppConfig{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.CreateTray(TrayConfig{Title: "T"})
+		parent, cancel := context.WithCancel(t.Context())
+		ctx := &orderedCancelContext{Context: parent, release: make(chan struct{})}
+		done := make(chan error, 1)
+		go func() { done <- app.Run(ctx) }()
+		<-fake.started
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		if ctx.after != nil {
+			go ctx.after()
+			synctest.Wait()
+		}
+		close(ctx.release)
+		synctest.Wait()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		default:
+			fake.Wake()
+			t.Fatal("Run stayed in PollEvents after tray app cancellation")
+		}
+	})
+}
+
 func TestAppQuitsItself(t *testing.T) {
 	closeReq := func(f *runFakeApp) { f.post(0, &backend.RawCloseRequestEvent{}) }
 	tests := []struct {
@@ -446,7 +505,7 @@ func TestAppQuitsItself(t *testing.T) {
 			w := app.TestWindow(tc.cfg)
 			w.Post(func() { close(loaded) })
 			if tc.tray {
-				app.AddTray(TrayConfig{Title: "T"})
+				app.CreateTray(TrayConfig{Title: "T"})
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()

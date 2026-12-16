@@ -6,12 +6,14 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
 // PanelHandle controls a persistent floating panel registered with
-// [App.AddPanel].
+// [App.CreatePanel].
 //
 // Panels share their state, configuration, theme and change notifications
 // with [WindowHandle]. Toggle, ShowAnchored and SetPinned are panel-specific.
@@ -25,7 +27,7 @@ type PanelHandle struct {
 	lastAutoHeight float32
 	lastAnchor     geom.Rect
 	hasLastAnchor  bool
-	explicitHide   bool
+	pendingShow    bool
 	lastBlurHide   time.Time
 }
 
@@ -69,11 +71,9 @@ func (s *surface) measureHeight(width, low, high float32, apply func(float32)) {
 }
 
 func (s *surface) resizeContent(size Size) {
-	s.native(func(win backend.Window) {
-		if rs, ok := win.(backend.Resizer); ok && rs != nil {
-			rs.SetContentSize(size.Width, size.Height)
-		}
-	})
+	if win := s.nativeWindow(); win != nil {
+		win.SetContentSize(size.Width, size.Height)
+	}
 	s.host.Resize(size.Width, size.Height, s.host.ScaleFactor())
 }
 
@@ -82,100 +82,97 @@ func (p *PanelHandle) visible() bool {
 	return p.host.Visible()
 }
 
-type trayAnchorProvider interface {
-	AnchorRect() (geom.Rect, bool)
+// Open starts the panel's native session from any goroutine. The result
+// settles on the app loop. Close retains the document for another Open.
+func (p *PanelHandle) Open() *promise.Void { return p.open() }
+
+func (p *PanelHandle) closeRequested() bool {
+	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
+	host.DeliverToDocument(p.host, ev)
+	return !ev.DefaultPrevented()
 }
 
-// Show shows the panel, querying the bound tray icon's live screen anchor when
-// supported, falling back to the last known tray anchor or the platform's
-// default tray-panel corner.
-func (p *PanelHandle) Show() {
-	p.post(p.showNow)
+func (p *PanelHandle) startSession(win backend.Window) {
+	p.pendingShow = false
+	p.lastAutoHeight = 0
+	p.lastBlurHide = time.Time{}
+	win.SetPinned(p.pinned.Load())
+	if !p.cfg.spec.hidden {
+		host.OnReady(p.host, p.mapWindow)
+	}
+	p.app.mu.Lock()
+	var item *TrayHandle
+	if len(p.app.trays) == 1 {
+		item = p.app.trays[0]
+	}
+	p.app.mu.Unlock()
+	if item != nil {
+		p.host.SetTray(item.service())
+	}
 }
+
+// Show shows the panel at its last anchor or the platform default.
+func (p *PanelHandle) Show() { p.Post(p.showNow) }
 
 func (p *PanelHandle) showNow() {
-	p.host.SetVisible(true)
+	p.pendingShow = true
+	if host.Ready(p.host) {
+		p.mapWindow()
+	}
+}
+
+func (p *PanelHandle) mapWindow() {
+	p.pendingShow = false
 	p.syncAutoHeight()
-	var liveAnchor geom.Rect
-	var hasLive bool
-	if tr := p.host.Tray(); tr != nil {
-		if ap, ok := tr.(trayAnchorProvider); ok {
-			liveAnchor, hasLive = ap.AnchorRect()
-		}
+	if win := p.nativeWindow(); win != nil {
+		win.ShowAnchored(p.lastAnchor, p.hasLastAnchor)
+		p.host.SetVisible(true)
 	}
-	p.mu.Lock()
-	if hasLive {
-		p.lastAnchor = liveAnchor
-		p.hasLastAnchor = true
-	}
-	anchor := p.lastAnchor
-	hasAnchor := p.hasLastAnchor
-	p.mu.Unlock()
-	p.mapWindow(anchor, hasAnchor)
 }
 
-// mapWindow shows the native window on the app thread, anchored when it
-// supports anchoring.
-func (p *PanelHandle) mapWindow(anchor geom.Rect, hasAnchor bool) {
-	p.native(func(win backend.Window) {
-		if pt, ok := win.(backend.Anchorer); ok && pt != nil {
-			pt.ShowAnchored(anchor, hasAnchor)
-			return
-		}
-		win.Show()
-	})
-}
-
-// Hide hides the panel and pauses rendering.
-func (p *PanelHandle) Hide() {
-	p.post(p.hideNow)
-}
+// Hide hides the panel without closing its document.
+func (p *PanelHandle) Hide() { p.Post(p.hideNow) }
 
 func (p *PanelHandle) hideNow() {
-	p.mu.Lock()
-	p.explicitHide = true
-	p.mu.Unlock()
-	p.native(backend.Window.Hide)
+	p.pendingShow = false
+	host.OnReady(p.host, nil)
+	if win := p.nativeWindow(); win != nil {
+		win.Hide()
+	}
 	p.host.SetVisible(false)
 }
 
-func (p *PanelHandle) recentlyHiddenByBlur() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.lastBlurHide.IsZero() {
-		return false
+func (p *PanelHandle) blur() {
+	if p.cfg.spec.hideOnBlur && !p.pinned.Load() && (p.visible() || p.pendingShow) {
+		p.lastBlurHide = time.Now()
+		p.hideNow()
 	}
-	return time.Since(p.lastBlurHide) < 250*time.Millisecond
 }
 
-// Toggle toggles panel visibility.
-func (p *PanelHandle) Toggle() {
-	p.post(func() {
-		if p.visible() {
-			p.hideNow()
-		} else {
-			p.showNow()
-		}
-	})
-}
+// Toggle switches between visible and hidden at the last anchor.
+func (p *PanelHandle) Toggle() { p.Post(func() { p.toggle(tray.ClickEvent{}) }) }
 
-// ShowAnchored shows the panel positioned relative to anchor when hasAnchor is true.
-func (p *PanelHandle) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
-	p.post(func() {
-		p.showAnchoredNow(anchor, hasAnchor)
-	})
-}
-
-func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
-	p.host.SetVisible(true)
-	p.syncAutoHeight()
-	p.mu.Lock()
-	if hasAnchor {
-		p.lastAnchor = anchor
-		p.hasLastAnchor = true
+func (p *PanelHandle) toggle(ev tray.ClickEvent) {
+	if p.visible() || p.pendingShow {
+		p.hideNow()
+		return
 	}
-	p.mu.Unlock()
-	p.mapWindow(anchor, hasAnchor)
+	// A tray press can blur the panel before its click reaches the app loop.
+	if ev.Button == tray.ButtonLeft && time.Since(p.lastBlurHide) < 250*time.Millisecond {
+		return
+	}
+	if ev.HasAnchor {
+		p.lastAnchor, p.hasLastAnchor = ev.Anchor, true
+	}
+	p.showNow()
+}
+
+// ShowAnchored shows the panel at a screen-space rectangle from any goroutine.
+func (p *PanelHandle) ShowAnchored(anchor geom.Rect) {
+	p.Post(func() {
+		p.lastAnchor, p.hasLastAnchor = anchor, true
+		p.showNow()
+	})
 }
 
 // SetPinned controls whether the panel stays open across blur and Escape.
@@ -184,11 +181,9 @@ func (p *PanelHandle) SetPinned(v bool) {
 		p.pinned.Store(v)
 		return true
 	}, func() {
-		p.native(func(win backend.Window) {
-			if pt, ok := win.(backend.Anchorer); ok && pt != nil {
-				pt.SetPinned(v)
-			}
-		})
+		if win := p.nativeWindow(); win != nil {
+			win.SetPinned(v)
+		}
 		p.notify()
 	})
 }

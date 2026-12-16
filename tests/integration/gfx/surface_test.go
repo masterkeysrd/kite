@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
@@ -472,7 +473,7 @@ func waitUntil(t *testing.T, cond func() bool, desc string) {
 	}
 }
 
-func openOnStart(app *gfx.App, windows ...*gfx.WindowHandle) {
+func openOnStart(app *gfx.App, windows ...interface{ Open() *promise.Void }) {
 	app.OnStart(func(ctx context.Context) error {
 		for _, w := range windows {
 			if _, err := w.Open().Await(ctx); err != nil {
@@ -534,8 +535,8 @@ func openFakeSurfaces(
 	t.Helper()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := app.CreateWindow(cfg)
-	panel := app.AddPanel(gfx.PanelConfig{})
-	openOnStart(app, win)
+	panel := app.CreatePanel(gfx.PanelConfig{Hidden: true})
+	openOnStart(app, win, panel)
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
 	t.Cleanup(func() {
@@ -679,7 +680,7 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 	fp.AppMenuHostAbsent()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := app.CreateWindow(gfx.WindowConfig{
-		AppMenu: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+		Menu: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 	})
 	openOnStart(app, win)
 

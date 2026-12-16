@@ -242,14 +242,14 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 	if got := win.State().AppMenu; got != gfx.PresentNative {
 		t.Fatalf("State().AppMenu = %v, want Native on an OS-hosted window", got)
 	}
-	win.SetAppMenuPresentation(gfx.PresentManaged)
+	win.SetAppMenuForm(gfx.AppMenuBar)
 	eventually(t, func() bool {
 		return rec.seen(gfx.ChangedAppMenu, func(s gfx.WindowState) bool {
-			return s.AppMenu == gfx.PresentManaged
+			return s.AppMenuForm == gfx.AppMenuBar && s.AppMenu == gfx.PresentNative
 		})
 	}, "a change event carrying AppMenu")
-	if got := win.Config().AppMenuConfig.Presentation; got != gfx.PresentManaged {
-		t.Errorf("Config().AppMenuConfig.Presentation = %v, want Managed", got)
+	if got := win.Config().AppMenu; got != gfx.AppMenuBar {
+		t.Errorf("Config().AppMenu = %v, want Bar", got)
 	}
 }
 

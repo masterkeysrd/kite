@@ -316,25 +316,22 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 		)
 	}
 
-	// Managed shows the slot's bar even when the backend has an OS global bar
-	// and clears the OS bar so only one menu is active, while the registered
-	// AppMenu and its shortcuts stay alive.
 	env.Window.SetCaps(backend.CapAppMenu)
-	click(t, env, "btn-appmenu-managed")
+	click(t, env, "btn-appmenu-bar")
 	if env.GetNodeByID("kite-menubar") == nil {
-		t.Fatal("expected the in-window bar visible when App Menu is Managed")
+		t.Fatal("expected the in-window bar visible when Bar is selected")
 	}
-	if env.AppMenuHosted() {
-		t.Fatal("expected OS global bar cleared while the in-window bar is active")
+	if !env.AppMenuHosted() {
+		t.Fatal("expected OS global bar retained while the in-window bar is active")
 	}
 	if _, ok := env.AppMenu().FindByID("file-refresh"); !ok {
 		t.Fatal("expected registered AppMenu to stay alive while the in-window bar is active")
 	}
 	env.Play(refreshShortcut)
 	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
-	click(t, env, "btn-appmenu-native")
+	click(t, env, "btn-appmenu-none")
 	if env.GetNodeByID("kite-menubar") != nil {
-		t.Fatal("expected the in-window bar hidden when App Menu is Native and OS-hosted")
+		t.Fatal("expected the in-window bar hidden when None is selected and OS-hosted")
 	}
 	if !env.AppMenuHosted() {
 		t.Fatal("expected OS global bar restored when no in-window menu is active")

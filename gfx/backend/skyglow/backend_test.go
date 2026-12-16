@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
@@ -87,6 +88,9 @@ func TestConfigResolution(t *testing.T) {
 }
 
 type stubPlatform struct{}
+
+func (stubPlatform) SupportsTray() bool           { return false }
+func (stubPlatform) OpenTray() (tray.Tray, error) { return tray.NewMemoryTray(), nil }
 
 func (stubPlatform) Start(backend.StartOptions) error { return nil }
 func (stubPlatform) Close()                           {}
@@ -230,8 +234,8 @@ func TestOperationsBeforeStartFailCleanly(t *testing.T) {
 			_, err := b.CreateWindow(backend.WindowOptions{}, nopInbox{})
 			return err
 		}},
-		{"AddTray", func() error {
-			_, err := b.AddTray(backend.TrayOptions{})
+		{"CreateTray", func() error {
+			_, err := b.CreateTray(backend.TrayOptions{})
 			return err
 		}},
 	}

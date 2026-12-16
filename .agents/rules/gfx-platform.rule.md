@@ -29,8 +29,8 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 
 **Configuration**
 - Apps run only through `gfx.App`: the program builds a backend (`skyglow.New`, `web.New`) and
-  calls `New(b backend.Backend, cfg) (*App, error)`, then `CreateWindow` / `AddPanel` /
-  `AddTray`, `Run`. `gfx` never chooses a backend; there is no `gfx.Run` / `gfx.RunTray`.
+  calls `New(b backend.Backend, cfg) (*App, error)`, then `CreateWindow` / `CreatePanel` /
+  `CreateTray`, `Run`. `gfx` never chooses a backend; there is no `gfx.Run` / `gfx.RunTray`.
   Examples pick one per build with `backend_native.go` (`//go:build !js`, skyglow) and
   `backend_js.go` (web). Headless or caller-supplied targets use `gfx/offscreen`; tests use
   `gfx/gfxtest`.
@@ -80,10 +80,15 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   Values a backend can't read are zero with a `…Known` flag, never a magic number.
 
 **Window chrome (menus, titlebar, controls)**
-- Who handles a slot is a `Presentation` (Auto / Native / Managed), resolved once in
-  `internal/gfx/resolve` (`ResolvePresentation` and the per-slot `Resolve*`) from `Caps`; a
-  renderer turns Auto into Managed. Config holds data only (`ContextMenuConfig`,
-  `AppMenuConfig`, `TitleBarConfig`), never renderers.
+- Context menus and title bar controls resolve `Presentation` from `Caps` in
+  `internal/gfx/resolve`. The app menu form is independent of native hosting.
+  Windows inherit `AppConfig.Menu` unless `WindowConfig.Menu` overrides it. The focused
+  window publishes its effective menu for `CapAppMenu`. Auto leaves the app-placed slot
+  empty with native hosting, draws a button on GNOME and a bar otherwise. TitleBar draws
+  only inside a managed title bar. `AppMenuConfig.PopupSurface` selects dropdown placement.
+- `CreatePanel` creates a closed document. For tray panels set `Hidden`, call `Open` and
+  install `tray.OnClick(tray.TogglePanel(panel))`. Click handlers run on the app loop.
+  Blur hides the panel unless `KeepOpenOnBlur` or runtime pinning prevents it.
 - Behaviour lives in `internal/gfx/shell`; public widgets and renderer interfaces in
   `gfx/chrome` (no Kitex import); Kitex wrappers and adapters in `gfx/ui` only.
 - Renderers: always embed the default; defaults dispatch through the controller, never call
@@ -120,7 +125,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   source of capabilities; a backend publishes the new snapshot before it posts
   `RawCapsChangeEvent`.
   `backend.Backend` implements `Traits`, `Start`, `CreateWindow`, `PollEvents`, `Wake`,
-  `WindowsClosed` and `Close` (plus `backend.TrayService` where a tray exists).
+  `WindowsClosed`, `Close` and `backend.TrayService` (`SupportsTray`, `CreateTray`).
 - `Caps` belong to one surface: the resolver holds none. Fallbacks and warnings for a surface
   use that surface's `eng.Caps()` (`Resolver.ResolveFor` / `ResolveLive`);
   `Resolver.ResolveUnopened` checks only validity before the window exists. A backend whose
@@ -225,7 +230,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   Skyglow shares one atlas across windows. Web opens a device and atlas per canvas.
   Engines never hold a driver or swapchain. Drivers are chosen per OS in
   skyglow's `driver_<os>.go` and in web's `driver_js.go`; `gfx/backend/web` has real code only
-  on js/wasm and a stub elsewhere, and does not implement `backend.TrayService`.
+  on js/wasm and a stub elsewhere. Web creates in-memory trays and reports no native tray.
 - Everything is `CGO_ENABLED=0`: native APIs go through `purego` or `syscall` wrappers produced
   by `internal/tools/gen{objc,cabi,com,wayland,vulkan}`. Edit the spec, then `go generate`.
 - OS-specific files use the `_<os>.go` suffix (or a `//go:build` line when the name can't carry

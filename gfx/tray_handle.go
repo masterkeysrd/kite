@@ -8,258 +8,166 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-// TrayHandle manages a system tray item registered with [App.AddTray].
+// TrayHandle manages an app service registered with [App.CreateTray]. Its
+// setters may run on any goroutine, including before the backend starts.
 type TrayHandle struct {
-	app         *App
-	mu          sync.Mutex
-	tray        tray.Tray
-	exposedTray tray.Tray
-	boundPanel  *PanelHandle
-	onClick     func(tray.ClickEvent)
-	icon        tray.Icon
-	hasIcon     bool
-	title       string
-	hasTitle    bool
-	tooltip     string
-	hasTooltip  bool
-	menu        menu.Menu
-	hasMenu     bool
+	app            *App
+	mu             sync.Mutex
+	tray           tray.Tray
+	onClick        func(tray.ClickEvent)
+	icon           tray.Icon
+	title, tooltip string
+	menu           menu.Menu
 }
 
-type customMenuTray struct {
-	tray.Tray
-	th *TrayHandle
-}
-
-func (c *customMenuTray) SetMenu(m menu.Menu) {
-	c.th.SetMenu(m)
-}
-
-func (th *TrayHandle) useCustomTrayMenu() bool {
-	return th.app != nil && th.app.traits().RendersTrayMenusInApp
-}
-
-func (th *TrayHandle) open(pApp backend.Backend) error {
-	th.mu.Lock()
-	t := th.tray
-	th.mu.Unlock()
-
-	if t == nil {
-		if svc, ok := pApp.(backend.TrayService); ok {
-			var err error
-			if t, err = svc.AddTray(backend.TrayOptions{}); err != nil {
-				return err
-			}
-		} else {
-			t = tray.NewMemoryTray()
-		}
-		th.mu.Lock()
-		th.tray = t
-		th.mu.Unlock()
-	}
-
-	exposed := t
-	if th.useCustomTrayMenu() {
-		exposed = &customMenuTray{Tray: t, th: th}
+func (th *TrayHandle) open(b backend.Backend) error {
+	t, err := b.CreateTray(backend.TrayOptions{})
+	if err != nil {
+		return err
 	}
 	th.mu.Lock()
-	th.exposedTray = exposed
-	hasIcon, icon := th.hasIcon, th.icon
-	hasTitle, title := th.hasTitle, th.title
-	hasTooltip, tooltip := th.hasTooltip, th.tooltip
-	hasMenu, m := th.hasMenu, th.menu.Clone()
-	panel := th.boundPanel
-	th.mu.Unlock()
-
-	if hasIcon {
-		t.SetIcon(icon)
+	defer th.mu.Unlock()
+	th.tray = t
+	if !th.icon.IsZero() {
+		t.SetIcon(th.icon)
 	}
-	if hasTitle {
-		t.SetTitle(title)
+	if th.title != "" {
+		t.SetTitle(th.title)
 	}
-	if hasTooltip {
-		t.SetTooltip(tooltip)
+	if th.tooltip != "" {
+		t.SetTooltip(th.tooltip)
 	}
-	if hasMenu && !th.useCustomTrayMenu() {
-		t.SetMenu(th.wrapTrayMenu(m))
+	if !th.menu.IsEmpty() && !th.app.traits().RendersTrayMenusInApp {
+		t.SetMenu(th.menu)
 	}
-	t.OnClick(th.dispatchClick)
-
-	if panel != nil && panel.host.Tray() == nil {
-		panel.host.SetTray(exposed)
-	}
-	return nil
-}
-
-func (th *TrayHandle) wrapTrayMenu(m menu.Menu) menu.Menu {
-	th.mu.Lock()
-	panel := th.boundPanel
-	th.mu.Unlock()
-	if panel != nil {
-		return wrapMenuCallbacks(panel.host, m)
-	}
-	return m.Clone()
-}
-
-// trayMenuSurface returns the surface whose popup host shows the tray's menu:
-// the bound panel, or else the app's first window.
-func (th *TrayHandle) trayMenuSurface() *surface {
-	th.mu.Lock()
-	panel := th.boundPanel
-	th.mu.Unlock()
-	if panel != nil {
-		return panel.surface
-	}
-	if th.app != nil {
-		th.app.mu.Lock()
-		defer th.app.mu.Unlock()
-		if len(th.app.windows) > 0 {
-			return th.app.windows[0].surface
-		}
-	}
+	t.OnClick(func(ev tray.ClickEvent) { th.app.callbacks.post(func() { th.dispatchClick(ev) }) })
 	return nil
 }
 
 func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 	th.mu.Lock()
-	panel := th.boundPanel
-	onClick := th.onClick
-	hasMenu := th.hasMenu
-	m := th.menu.Clone()
+	click, m := th.onClick, th.menu
 	th.mu.Unlock()
-
-	if th.useCustomTrayMenu() && hasMenu && (ev.Button == tray.ButtonRight || (panel == nil && ev.Button == tray.ButtonLeft)) {
-		if panel != nil {
-			panel.post(func() {
-				if panel.visible() && !panel.pinned.Load() {
-					panel.hideNow()
-				}
-			})
-		}
-		if s := th.trayMenuSurface(); s != nil && s.menus() != nil {
-			host, trayMenu := s.menus(), th.wrapTrayMenu(m)
-			s.host.PostMacro(func() {
-				host.ShowTrayMenu(trayMenu, ev.Anchor, ev.HasAnchor)
-			})
-			return
-		}
+	if click != nil {
+		click(ev)
 	}
-
-	if panel != nil {
-		switch ev.Button {
-		case tray.ButtonLeft:
-			panel.post(func() {
-				if panel.visible() {
-					panel.hideNow()
-				} else if !panel.recentlyHiddenByBlur() {
-					panel.showAnchoredNow(ev.Anchor, ev.HasAnchor)
-				}
-			})
-			return
-		case tray.ButtonRight:
-			if hasMenu {
-				panel.post(func() {
-					if panel.visible() && !panel.pinned.Load() {
-						panel.hideNow()
-					}
-				})
-				return
+	show := ev.Button == tray.ButtonRight || (click == nil && ev.Button == tray.ButtonLeft)
+	if !show || m.IsEmpty() || !th.app.traits().RendersTrayMenusInApp {
+		return
+	}
+	if s := th.app.trayMenuSurface(); s != nil {
+		s.Post(func() {
+			if menus := s.menus(); menus != nil {
+				menus.ShowTrayMenu(m, ev.Anchor, ev.HasAnchor)
 			}
-		}
-	}
-	if onClick != nil {
-		th.app.callbacks.post(func() {
-			onClick(ev)
 		})
 	}
 }
 
-// Tray returns the underlying [tray.Tray], or nil before [App.Run] opens it.
+func (a *App) trayMenuSurface() *surface {
+	if w := a.FocusedWindow(); w != nil {
+		return w.surface
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, p := range a.panels {
+		if p.isOpen() {
+			return p.surface
+		}
+	}
+	for _, w := range a.windows {
+		if w.isOpen() {
+			return w.surface
+		}
+	}
+	return nil
+}
+
+// Tray returns the underlying item, or nil before [App.Run] opens it.
 func (th *TrayHandle) Tray() tray.Tray {
 	th.mu.Lock()
 	defer th.mu.Unlock()
-	if th.exposedTray != nil {
-		return th.exposedTray
-	}
 	return th.tray
 }
+
+type trayService struct{ *TrayHandle }
+
+var _ tray.Tray = trayService{}
+
+func (s trayService) Close() error        { return s.Tray().Close() }
+func (th *TrayHandle) service() tray.Tray { return trayService{th} }
 
 // SetIcon updates the tray icon.
 func (th *TrayHandle) SetIcon(ic tray.Icon) {
 	th.mu.Lock()
+	defer th.mu.Unlock()
 	th.icon = ic
-	th.hasIcon = true
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil {
-		t.SetIcon(ic)
+	if th.tray != nil {
+		th.tray.SetIcon(ic)
 	}
 }
 
 // SetTitle updates the tray title.
 func (th *TrayHandle) SetTitle(title string) {
 	th.mu.Lock()
+	defer th.mu.Unlock()
 	th.title = title
-	th.hasTitle = true
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil {
-		t.SetTitle(title)
+	if th.tray != nil {
+		th.tray.SetTitle(title)
 	}
 }
 
-// SetTooltip updates the tray tooltip.
+// SetTooltip updates the hover text.
 func (th *TrayHandle) SetTooltip(tip string) {
 	th.mu.Lock()
+	defer th.mu.Unlock()
 	th.tooltip = tip
-	th.hasTooltip = true
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil {
-		t.SetTooltip(tip)
+	if th.tray != nil {
+		th.tray.SetTooltip(tip)
 	}
 }
 
-// SetMenu updates the tray's context menu.
+// SetMenu replaces the context menu. Actions run on the app loop.
 func (th *TrayHandle) SetMenu(m menu.Menu) {
-	cloned := m.Clone()
+	value := m.Clone()
+	wrapMenuItems(th.app.callbacks.post, value.Items)
 	th.mu.Lock()
-	th.menu = cloned
-	th.hasMenu = !cloned.IsEmpty()
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil && !th.useCustomTrayMenu() {
-		t.SetMenu(th.wrapTrayMenu(cloned))
+	defer th.mu.Unlock()
+	th.menu = value
+	if th.tray != nil && !th.app.traits().RendersTrayMenusInApp {
+		th.tray.SetMenu(value)
 	}
 }
 
-// OnClick sets the click callback for the tray item.
+// OnClick replaces the click handler. It runs on the app loop, not the OS
+// thread or a document loop. Pass nil to remove the handler.
 func (th *TrayHandle) OnClick(fn func(tray.ClickEvent)) {
 	th.mu.Lock()
 	th.onClick = fn
-	t := th.tray
 	th.mu.Unlock()
-	if t != nil {
-		t.OnClick(th.dispatchClick)
-	}
 }
 
-// BindPanel binds p so left-clicking the tray toggles p anchored to the click
-// anchor, and right-clicking shows the tray's menu if set or forwards to the
-// user click handler.
-func (th *TrayHandle) BindPanel(p *PanelHandle) {
-	th.mu.Lock()
-	th.boundPanel = p
-	t := th.tray
-	exposed := th.exposedTray
-	th.mu.Unlock()
-	if exposed == nil {
-		exposed = t
-	}
-	if t != nil {
-		t.OnClick(th.dispatchClick)
-		if p != nil && p.host.Tray() == nil {
-			p.host.SetTray(exposed)
+// TogglePanel returns an OnClick handler that toggles an open panel at the
+// left click's screen anchor. A menu press hides an unpinned panel.
+func (th *TrayHandle) TogglePanel(p *PanelHandle) func(tray.ClickEvent) {
+	return func(ev tray.ClickEvent) {
+		if p == nil || p.app != th.app {
+			return
+		}
+		switch ev.Button {
+		case tray.ButtonLeft:
+			p.Post(func() { p.toggle(ev) })
+		case tray.ButtonRight:
+			th.mu.Lock()
+			hasMenu := !th.menu.IsEmpty()
+			th.mu.Unlock()
+			if hasMenu {
+				p.Post(func() {
+					if !p.pinned.Load() {
+						p.hideNow()
+					}
+				})
+			}
 		}
 	}
 }

@@ -8,7 +8,7 @@
 //
 // The first window draws into the canvas named by [Config.Canvas]; further
 // windows get canvases the backend creates. A browser has no system tray, so
-// the backend does not implement backend.TrayService.
+// the backend creates in-memory tray items.
 //
 // The package has real code only on js/wasm; on every other target [New]
 // returns [ErrUnsupportedPlatform], which keeps programs that choose a

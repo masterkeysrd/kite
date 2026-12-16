@@ -21,17 +21,17 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 	pApp.trayFactory = func() tray.Tray { return memTray }
 
 	app := newMockApp(t, gfx.AppConfig{Accessory: true}, pApp)
-	panel := app.AddPanel(gfx.PanelConfig{
+	panel := app.TestPanel(gfx.PanelConfig{Hidden: true,
 		Width:      280,
 		Height:     180,
 		AutoHeight: gfx.HeightRange{Min: 90, Max: 300},
 	})
-	th := app.AddTray(gfx.TrayConfig{
+	th := app.CreateTray(gfx.TrayConfig{
 		Title:   "Mini",
 		Tooltip: "Mini Tooltip",
 		Menu:    menu.New(menu.Item{ID: "about", Label: "About"}),
 	})
-	th.BindPanel(panel)
+	th.OnClick(th.TogglePanel(panel))
 
 	eng := testHost(panel)
 	pApp.hostOn(eng)
@@ -50,12 +50,8 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 	}
 
 	// Left click opens the panel and auto-sizes it to 140.
-	showDone := make(chan struct{})
-	pApp.post(func() {
-		memTray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
-		eng.PostMacro(func() { close(showDone) })
-	})
-	<-showDone
+	memTray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
+	waitUntil(t, eng.Visible, "tray handler to show panel")
 	if !eng.Visible() {
 		t.Fatal("expected panel engine to become visible on left-click")
 	}

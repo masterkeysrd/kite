@@ -5,10 +5,10 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 )
 
 // AppMenuForm is the closed set of shapes the application menu slot can take:
@@ -35,8 +35,7 @@ type ButtonForm struct {
 	Renderer MenuButtonRenderer
 }
 
-// AutoForm shows a bar in the normal layout and a button when the slot sits
-// inside a titlebar (see [TitleBarClass]).
+// AutoForm supplies both sets of rendering options. The window selects the form.
 type AutoForm struct {
 	Bar    BarForm
 	Button ButtonForm
@@ -49,7 +48,7 @@ func (AutoForm) appMenuForm()   {}
 // AppMenuOptions configure an [AppMenu] slot. The zero value is an
 // [AutoForm] with the built-in look.
 type AppMenuOptions struct {
-	// Form is the shape of the slot. Nil means AutoForm{}.
+	// Form supplies rendering options for the selected window form.
 	Form AppMenuForm
 	// Menu draws the dropdowns of every form. Nil uses
 	// [DefaultMenuRenderer].
@@ -79,11 +78,8 @@ const (
 	appMenuButton
 )
 
-// AppMenu is the slot that shows the window's registered application menu
-// where Kite handles it. It renders nothing when the OS menu bar shows the
-// menu. Mounting it changes nothing globally: only the window's
-// [AppMenuConfig] decides who shows the menu. It is built on [MenuBar] and
-// [MenuButton] and connects the registered menu to them.
+// AppMenu displays the registered menu in the form selected by its window.
+// The slot never changes OS hosting or inserts itself into the document.
 type AppMenu struct {
 	win  Window
 	opts AppMenuOptions
@@ -160,23 +156,16 @@ func (a *AppMenu) clear() {
 	a.kind = appMenuNone
 }
 
-func (a *AppMenu) resolve() (appMenuKind, BarForm, ButtonForm) {
+func (a *AppMenu) looks() (BarForm, ButtonForm) {
 	switch f := a.opts.Form.(type) {
 	case BarForm:
-		return appMenuBar, f, ButtonForm{}
+		return f, ButtonForm{}
 	case ButtonForm:
-		return appMenuButton, BarForm{}, f
+		return BarForm{}, f
 	case AutoForm:
-		return a.auto(f.Bar, f.Button)
+		return f.Bar, f.Button
 	}
-	return a.auto(BarForm{}, ButtonForm{})
-}
-
-func (a *AppMenu) auto(bar BarForm, btn ButtonForm) (appMenuKind, BarForm, ButtonForm) {
-	if InTitleBar(a.host) {
-		return appMenuButton, bar, btn
-	}
-	return appMenuBar, bar, btn
+	return BarForm{}, ButtonForm{}
 }
 
 func (a *AppMenu) sync() {
@@ -185,13 +174,28 @@ func (a *AppMenu) sync() {
 		return
 	}
 	m := eng.AppMenu()
-	if host.AppMenuPresentation(eng) == backend.PresentNative || m.IsEmpty() {
+	barForm, btnForm := a.looks()
+	form := host.AppMenuForm(eng)
+	if form == resolve.AppMenuAuto {
+		form = resolve.New(eng.Traits()).ResolveAppMenu(form, eng.Caps())
+	}
+	kind := appMenuNone
+	switch form {
+	case resolve.AppMenuBar:
+		kind = appMenuBar
+	case resolve.AppMenuButton:
+		kind = appMenuButton
+	case resolve.AppMenuTitleBar:
+		if InTitleBar(a.host) {
+			kind = appMenuButton
+		}
+	}
+	if kind == appMenuNone || m.IsEmpty() {
 		a.clear()
 		a.host.SetHidden(true)
 		return
 	}
 	a.host.SetHidden(false)
-	kind, barForm, btnForm := a.resolve()
 	if kind != a.kind {
 		a.clear()
 		a.build(kind, barForm, btnForm)

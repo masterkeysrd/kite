@@ -44,7 +44,7 @@ type surface struct {
 	win        backend.Window
 	opts       backend.WindowOptions
 	ctxMenu    Presentation
-	appMenu    Presentation
+	appMenu    AppMenuForm
 	tbControls Presentation
 	// tbArea is the requested titlebar area. opts holds the applied one,
 	// which a backend that cannot switch chrome at runtime keeps unchanged.
@@ -78,17 +78,15 @@ func newSurface(
 	app *App,
 	eng *host.Window,
 	opts backend.WindowOptions,
-	appMenu Presentation,
-	ctxMenu Presentation,
-	tbControls Presentation,
+	cfg WindowConfig,
 ) *surface {
 	s := &surface{
 		app:        app,
 		host:       eng,
 		opts:       opts,
-		appMenu:    appMenu,
-		ctxMenu:    ctxMenu,
-		tbControls: tbControls,
+		appMenu:    cfg.AppMenu,
+		ctxMenu:    cfg.ContextMenu.Presentation,
+		tbControls: cfg.TitleBar.Controls,
 		tbArea:     backend.TitleBarAreaOf(opts),
 	}
 	host.ConfigureStateNotifier(eng, s.notify)
@@ -124,6 +122,8 @@ type SurfaceConfig struct {
 	Backdrop Backdrop
 	// ColorSchemePreference is the requested appearance override.
 	ColorSchemePreference Preference
+	// AppMenu is the requested in-window form.
+	AppMenu AppMenuForm
 	// AppMenuConfig is the requested application menu configuration.
 	AppMenuConfig AppMenuConfig
 	// ContextMenu is the requested context menu configuration.
@@ -155,8 +155,9 @@ func (s *surface) Config() SurfaceConfig {
 		Opacity:               opacity,
 		Backdrop:              s.opts.Backdrop,
 		ColorSchemePreference: s.opts.ColorSchemePreference,
+		AppMenu:               s.appMenu,
 		AppMenuConfig: AppMenuConfig{
-			Presentation: s.appMenu, PopupSurface: s.popupPolicy.bar,
+			PopupSurface: s.popupPolicy.bar,
 		},
 		ContextMenu: ContextMenuConfig{
 			Presentation: s.ctxMenu, PopupSurface: s.popupPolicy.context,
@@ -251,7 +252,7 @@ func (s *surface) State() WindowState {
 	if ctrl.ControlsOnLeft {
 		st.ControlsSide = ControlsLeft
 	}
-	st.AppMenu = s.appMenuPresentation(opened)
+	st.AppMenu, st.AppMenuForm = s.menuState()
 	st.Pinned = s.pinned.Load()
 	return st
 }
@@ -366,12 +367,6 @@ func (s *surface) nativeWindow() backend.Window {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.win
-}
-
-func (s *surface) setWindow(win backend.Window) {
-	s.mu.Lock()
-	s.win = win
-	s.mu.Unlock()
 }
 
 // post runs fn on the surface's host loop, where its document lives, once the
@@ -532,53 +527,32 @@ func (s *surface) requestedContextMenu() Presentation {
 	return s.ctxMenu
 }
 
-// resolveAppMenu applies the resolution rules to requested for this surface's
-// backend capabilities. hasRenderer reports that a mounted app-menu slot
-// carries a renderer.
-func (s *surface) resolveAppMenu(requested Presentation, hasRenderer bool) Presentation {
-	caps := s.host.Caps()
-	if s.app != nil && s.app.res != nil {
-		res, _ := s.app.res.ResolveAppMenu(requested, hasRenderer, caps)
-		return res
-	}
-	res, _ := resolve.ResolvePresentation(
-		"AppMenu", requested, hasRenderer, true, caps.Has(backend.CapAppMenu),
-	)
-	return res
-}
-
-func (s *surface) requestedAppMenu() Presentation {
+func (s *surface) menuState() (Presentation, AppMenuForm) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.appMenu
+	form, win := s.appMenu, s.win
+	s.mu.Unlock()
+	caps := s.host.Caps()
+	res := resolve.New(s.host.Traits())
+	if s.app != nil {
+		res = s.app.res
+		if win == nil && s.app.traits().AppMenuHostedByOS {
+			caps |= backend.CapAppMenu
+		}
+	}
+	pres := PresentManaged
+	if caps.Has(backend.CapAppMenu) {
+		pres = PresentNative
+	}
+	return pres, res.ResolveAppMenu(form, caps)
 }
 
-// appMenuPresentation returns the app menu presentation in effect. Before the
-// window opens the backend capabilities are unknown, so the OS convention
-// stands in for them.
-func (s *surface) appMenuPresentation(opened bool) Presentation {
-	if p := host.AppMenuPresentation(s.host); p != PresentAuto {
-		return p
-	}
-	requested := s.requestedAppMenu()
-	_, withRenderer := host.AppMenuSlots(s.host)
-	if !opened && s.app != nil {
-		res, _ := resolve.ResolvePresentation(
-			"AppMenu", requested, withRenderer > 0, true, s.app.traits().AppMenuHostedByOS,
-		)
-		return res
-	}
-	return s.resolveAppMenu(requested, withRenderer > 0)
-}
-
-// syncAppMenu resolves the app menu presentation again, hands it to the
-// engine, and warns once when the menu is only reachable through shortcuts.
-// It runs when the window opens, when the presentation is set, and when an
-// app-menu slot mounts or unmounts.
 func (s *surface) syncAppMenu() {
-	_, withRenderer := host.AppMenuSlots(s.host)
-	res := s.resolveAppMenu(s.requestedAppMenu(), withRenderer > 0)
-	host.SetAppMenuPresentation(s.host, res)
+	if s.window == nil {
+		return
+	}
+	pres, form := s.menuState()
+	host.SetAppMenuForm(s.host, form)
+	host.SetAppMenuPresentation(s.host, pres)
 }
 
 // checkAppMenuSlot records one warning when the window's application menu is
@@ -611,7 +585,8 @@ func (s *surface) warnMissingMenuSlot() {
 const appMenuSlotGrace = 150 * time.Millisecond
 
 func (s *surface) appMenuUnreachable() bool {
-	if s.host.AppMenu().IsEmpty() || host.AppMenuPresentation(s.host) != PresentManaged {
+	if host.AppMenuHosted(s.host) || host.AppMenuForm(s.host) == AppMenuNone ||
+		s.host.AppMenu().IsEmpty() {
 		return false
 	}
 	mounted, _ := host.AppMenuSlots(s.host)
@@ -652,8 +627,6 @@ type View interface {
 	Traits() backend.Traits
 	// Tray returns the bound tray or nil on the document loop.
 	Tray() Tray
-	// SetAppMenu replaces the menu synchronously on the document loop.
-	SetAppMenu(Menu)
 	// ShowContextMenu opens a menu at logical coordinates on the document loop.
 	ShowContextMenu(Menu, Point, ContextMenuOptions)
 }
@@ -681,9 +654,6 @@ func (s *surface) Traits() backend.Traits { return s.host.Traits() }
 
 // Tray returns the tray attached to the surface or nil.
 func (s *surface) Tray() Tray { return s.host.Tray() }
-
-// SetAppMenu replaces the menu on the document loop.
-func (s *surface) SetAppMenu(m Menu) { s.host.SetAppMenu(m) }
 
 // EventTrayChange signals a change to the document's tray binding.
 const EventTrayChange = host.EventTrayChange
@@ -1057,9 +1027,7 @@ func (s *surface) SetSize(size Size) {
 			s.mu.Unlock()
 		},
 		apply: func(win backend.Window) {
-			if t, ok := win.(backend.Resizer); ok {
-				t.SetContentSize(size.Width, size.Height)
-			}
+			win.SetContentSize(size.Width, size.Height)
 		},
 	})
 }

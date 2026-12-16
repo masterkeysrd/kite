@@ -94,10 +94,10 @@ type WindowState struct {
 	Monitor DisplayInfo
 	// MonitorKnown reports whether the backend supplied monitor geometry.
 	MonitorKnown bool
-	// AppMenu is the application menu presentation in effect, after
-	// resolution: [PresentNative] when the OS menu bar (macOS, KDE Global
-	// Menu) shows it, [PresentManaged] when the [AppMenu] slot does.
+	// AppMenu reports native hosting independently of the in-window form.
 	AppMenu Presentation
+	// AppMenuForm is the resolved in-window form.
+	AppMenuForm AppMenuForm
 	// ContextMenu is the context menu presentation in effect, after
 	// resolution: always [PresentNative] or [PresentManaged].
 	ContextMenu Presentation
@@ -205,7 +205,7 @@ func diffState(prev, next WindowState) Changed {
 	set(prev.ControlsSide != next.ControlsSide, ChangedControlsSide)
 	set(prev.Monitor != next.Monitor || prev.MonitorKnown != next.MonitorKnown,
 		ChangedMonitor)
-	set(prev.AppMenu != next.AppMenu, ChangedAppMenu)
+	set(prev.AppMenu != next.AppMenu || prev.AppMenuForm != next.AppMenuForm, ChangedAppMenu)
 	set(prev.ContextMenu != next.ContextMenu, ChangedContextMenu)
 	set(prev.Pinned != next.Pinned, ChangedPinned)
 	set(prev.MinSize != next.MinSize, ChangedMinSize)

@@ -42,7 +42,12 @@
 // macOS, Windows and Linux, or web
 // ([github.com/masterkeysrd/kite/gfx/backend/web]) for a browser canvas, and
 // passes it to [New]. [New] coordinates any mix of windows, panels and
-// trays with [App.CreateWindow], [App.AddPanel] and [App.AddTray].
+// trays with [App.CreateWindow], [App.CreatePanel] and [App.CreateTray].
+// Open each window and panel explicitly. For a tray panel set Hidden and
+// install [TrayHandle.TogglePanel] with [TrayHandle.OnClick]. Panels hide
+// on blur unless pinned or configured with KeepOpenOnBlur.
+// [App.SetMenu] updates windows without a [WindowHandle.SetMenu] override.
+// The OS bar follows focus. [AppMenuForm] selects the in-window slot's look.
 // [App.Run] starts the backend and starts [App.OnStart] asynchronously.
 // A tray suppresses the last-window [QuitPolicy]. [App.Quit]
 // and OS quit requests ask listening documents, then [App.OnQuitRequested].

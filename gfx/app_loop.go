@@ -156,25 +156,6 @@ func (a *App) runStartup(context.Context) {
 	if err := a.life.start(a.life.ctx); err != nil {
 		a.setErr(err)
 		a.schedule(a.forceStop)
-		return
-	}
-	a.schedule(a.startPanels)
-}
-
-func (a *App) startPanels() {
-	if !a.accepting.Load() {
-		return
-	}
-	a.mu.Lock()
-	panels, trays := a.panels, a.trays
-	a.mu.Unlock()
-	for _, panel := range panels {
-		if err := a.openPanel(panel, trays); err != nil {
-			a.setErr(err)
-			a.forceStop()
-			return
-		}
-		a.startHost(panel.host, panel)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
@@ -23,8 +24,15 @@ func testWindow(a *gfx.App, cfg gfx.WindowConfig) *gfx.WindowHandle {
 func TestNewAppRunsAgainstFakePlatform(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	testWindow(app, gfx.WindowConfig{Title: "A", Width: 200, Height: 100, FixedSize: true})
-	app.AddPanel(gfx.PanelConfig{Width: 100, Height: 120, StartVisible: true})
+	first := app.CreateWindow(gfx.WindowConfig{Title: "A", Width: 200, Height: 100, FixedSize: true})
+	p := app.CreatePanel(gfx.PanelConfig{Width: 100, Height: 120})
+	app.OnStart(func(ctx context.Context) error {
+		if _, err := first.Open().Await(ctx); err != nil {
+			return err
+		}
+		_, err := p.Open().Await(ctx)
+		return err
+	})
 
 	stop := runApp(t, app)
 	win := waitOpened(t, fp)
@@ -57,14 +65,17 @@ func TestWindowDefaultsAndHidden(t *testing.T) {
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	first := app.CreateWindow(gfx.WindowConfig{})
 	second := app.CreateWindow(gfx.WindowConfig{Hidden: true})
+	p := app.CreatePanel(gfx.PanelConfig{Hidden: true})
 	app.OnStart(func(ctx context.Context) error {
 		if _, err := first.Open().Await(ctx); err != nil {
 			return err
 		}
-		_, err := second.Open().Await(ctx)
+		if _, err := second.Open().Await(ctx); err != nil {
+			return err
+		}
+		_, err := p.Open().Await(ctx)
 		return err
 	})
-	app.AddPanel(gfx.PanelConfig{})
 
 	stop := runApp(t, app)
 	def := waitOpened(t, fp)
@@ -84,7 +95,7 @@ func TestWindowDefaultsAndHidden(t *testing.T) {
 		t.Error("Hidden window opened visible")
 	}
 	if w, h := panel.Dimensions(); w != 320 || h != 400 || panel.Visible() {
-		t.Errorf("default panel = %vx%v visible %v, want 320x400 hidden", w, h, panel.Visible())
+		t.Errorf("hidden panel = %vx%v visible %v, want 320x400 hidden", w, h, panel.Visible())
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -120,7 +131,7 @@ func TestFakePlatformBindTray(t *testing.T) {
 	mem := tray.NewMemoryTray()
 	fp.BindTray(mem)
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	th := app.AddTray(gfx.TrayConfig{Title: "Hello", Tooltip: "Tip"})
+	th := app.CreateTray(gfx.TrayConfig{Title: "Hello", Tooltip: "Tip"})
 
 	stop := runApp(t, app)
 	deadline := time.Now().Add(5 * time.Second)
@@ -141,11 +152,113 @@ func TestFakePlatformBindTray(t *testing.T) {
 	}
 }
 
+func TestTrayPanelClicksAndBlur(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		keep, pin, visible bool
+	}{
+		{"default", false, false, false},
+		{"keep", true, false, true},
+		{"pinned", false, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fp := gfxtest.NewFakePlatform()
+			mem := tray.NewMemoryTray()
+			fp.BindTray(mem)
+			app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+			p := app.CreatePanel(gfx.PanelConfig{Hidden: true, KeepOpenOnBlur: tc.keep})
+			item := app.CreateTray(gfx.TrayConfig{})
+			item.OnClick(item.TogglePanel(p))
+			app.OnStart(func(ctx context.Context) error {
+				_, err := p.Open().Await(ctx)
+				return err
+			})
+			stop := runApp(t, app)
+			t.Cleanup(func() {
+				if err := stop(); err != nil {
+					t.Error(err)
+				}
+			})
+			win := waitOpened(t, fp)
+			if win.Visible() {
+				t.Fatal("tray panel opened visible")
+			}
+			anchor := geom.Rect{
+				Origin: geom.Point{X: 45, Y: 12},
+				Size:   geom.Size{Width: 20, Height: 16},
+			}
+			click := tray.ClickEvent{Button: tray.ButtonLeft, Anchor: anchor, HasAnchor: true}
+			mem.Click(click)
+			eventually(t, win.Visible, "first click")
+			if got, ok := win.Anchor(); !ok || got != anchor {
+				t.Fatalf("anchor = %v, known = %v, want %v", got, ok, anchor)
+			}
+			mem.Click(click)
+			eventually(t, func() bool { return !win.Visible() }, "second click")
+			mem.Click(click)
+			eventually(t, win.Visible, "reopen")
+			p.SetPinned(tc.pin)
+			win.GainFocus()
+			eventually(t, func() bool { return p.State().Focused }, "focus")
+			win.LoseFocus()
+			eventually(t, func() bool {
+				s := p.State()
+				return !s.Focused && s.Visible == tc.visible && win.Visible() == tc.visible
+			}, "visibility after blur")
+		})
+	}
+}
+
+func TestFocusedWindowMenu(t *testing.T) {
+	makeMenu := func(id string) menu.Menu {
+		return menu.New(menu.Item{ID: id, Label: id})
+	}
+	fp := gfxtest.NewFakePlatform()
+	fp.HostAppMenu()
+	app := gfxtest.NewApp(t, gfx.AppConfig{Menu: makeMenu("app")}, fp)
+	first := app.CreateWindow(gfx.WindowConfig{})
+	second := app.CreateWindow(gfx.WindowConfig{Menu: makeMenu("override")})
+	app.OnStart(func(ctx context.Context) error {
+		if _, err := first.Open().Await(ctx); err != nil {
+			return err
+		}
+		_, err := second.Open().Await(ctx)
+		return err
+	})
+	stop := runApp(t, app)
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	})
+	a, b := waitOpened(t, fp), waitOpened(t, fp)
+	for _, step := range []struct {
+		action  func()
+		focused *gfx.WindowHandle
+		want    string
+	}{
+		{a.GainFocus, first, "app"},
+		{b.GainFocus, second, "override"},
+		{func() { app.SetMenu(makeMenu("changed")) }, second, "override"},
+		{a.GainFocus, first, "changed"},
+		{func() { second.SetMenu(makeMenu("local")) }, first, "changed"},
+		{b.GainFocus, second, "local"},
+		{func() { second.SetMenu(menu.Menu{}) }, second, "changed"},
+		{func() { app.SetMenu(makeMenu("latest")) }, second, "latest"},
+	} {
+		step.action()
+		eventually(t, func() bool {
+			_, ok := fp.GlobalMenu().FindByID(step.want)
+			return ok && app.FocusedWindow() == step.focused
+		}, "focused menu: "+step.want)
+	}
+}
+
 func TestFakePlatformHostedAppMenu(t *testing.T) {
 	fp := gfxtest.NewFakePlatform()
 	fp.HostAppMenu()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	testWindow(app, gfx.WindowConfig{AppMenu: menu.New(menu.Item{ID: "file", Label: "File"})})
+	testWindow(app, gfx.WindowConfig{Menu: menu.New(menu.Item{ID: "file", Label: "File"})})
 	stop := runApp(t, app)
 	win := waitOpened(t, fp)
 	deadline := time.Now().Add(5 * time.Second)
