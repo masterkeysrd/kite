@@ -82,26 +82,31 @@ func (e *Element) SetClass(class string) {
 	e.class = class
 }
 
-// SetID sets the element's identifier. Registry maintenance
-// when the node is disconnected only the stored id field is
-// updated; the identity registry is touched only when the node is connected.
+// SetID indexes connected public elements by their outer identity. Kitex
+// applies IDs after attachment, so lookup must agree with a DOM walk.
 func (e *Element) SetID(id string) {
 	e.assertInTask()
 	if e.id == id {
 		return
 	}
-	r, hasReg := e.ownerDocument.(idRegistrar)
-	// Use self for registration so wrappers are registered.
-	self, hasSelf := e.self.(dom.Element)
-	if !hasSelf {
-		self = e
-	}
-	if hasReg && e.connected && e.id != "" {
-		r.unregisterID(e.id, self)
-	}
+	old := e.id
 	e.id = id
-	if hasReg && e.connected && id != "" && hasSelf {
-		r.registerID(id, self)
+	if !e.connected || e.inUASubtree {
+		return
+	}
+	r, ok := e.ownerDocument.(idRegistrar)
+	if !ok {
+		return
+	}
+	outer, ok := e.outer.(dom.Element)
+	if !ok {
+		outer = e
+	}
+	if old != "" {
+		r.unregisterID(old, outer)
+	}
+	if id != "" {
+		r.registerID(id, outer)
 	}
 }
 

@@ -7,6 +7,23 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
+func TestSetIDConnectedWrapper(t *testing.T) {
+	doc := NewDocument()
+	el := new(struct{ *Element })
+	el.Element = NewElement(doc, "wrapped", el)
+	doc.AppendChild(el)
+	for _, id := range []string{"first", "second", ""} {
+		old := el.ID()
+		el.SetID(id)
+		if id != "" && doc.GetElementByID(id) != el {
+			t.Errorf("ID %q did not resolve to the wrapper", id)
+		}
+		if old != "" && doc.GetElementByID(old) != nil {
+			t.Errorf("obsolete ID %q still registered", old)
+		}
+	}
+}
+
 type mockView struct {
 	rects map[dom.Node]geom.Rect
 }
