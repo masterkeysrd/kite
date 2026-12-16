@@ -66,6 +66,8 @@ type App struct {
 	scheduled []func()
 	afterPoll []func()
 
+	// Popup order and parentage belong to the platform thread.
+	visiblePopups []*PopupHandle
 	// Sessions tracked until native teardown.
 	hosts  []*windowEvents
 	active atomic.Int64
@@ -98,91 +100,33 @@ func (a *App) clipboard() Clipboard {
 // popup engines from, and the two calls it makes to the app thread.
 func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
 	return popupmenu.Parent{
-		Engine:  s.eng,
+		Engine:  s.host,
 		Window:  win,
 		Traits:  a.traits(),
 		Fonts:   a.sharedFonts(),
 		Rasters: &a.rasters,
 		Main:    a.schedule,
 		Open: func(req popupmenu.OpenRequest) {
-			s.eng.InspectPopup(req.Engine)
+			s.host.InspectPopup(req.Engine)
 			a.startPopup(req, s.ownerWindow())
 		},
 	}
 }
 
 func (a *App) startPopup(req popupmenu.OpenRequest, owner Window) {
-	popup := &popupSession{app: a, req: req, owner: owner}
-	host.Loop(req.Engine).Dispatch = popup.dispatch
-	a.startHost(req.Engine, owner)
-	a.schedule(popup.open)
-}
-
-type popupSession struct {
-	owner Window
-	app   *App
-	req   popupmenu.OpenRequest
-	win   backend.Window
-}
-
-func (p *popupSession) dispatch(raw backend.RawEvent) {
-	switch err := raw.(type) {
-	case *backend.BackendError:
-		p.app.reportFailure(nil, err)
-		return
-	case *backend.WindowError:
-		p.app.reportFailure(p.owner, err)
-		p.req.Engine.Close()
-		return
+	parent := popupParentSurface(owner)
+	if req.ParentEngine != nil {
+		parent, _ = host.Owner(req.ParentEngine).(*surface)
 	}
-	if _, changed := raw.(*backend.RawCapsChangeEvent); changed {
-		refreshBackdrop(p.win, p.req.Engine)
+	p := a.attachPopup(parent, req.Engine, req.Options, DismissLight)
+	p.menu = &req
+	if req.Bind != nil {
+		req.Bind(p.placePopup, p.hideMapped, p.releaseMenu)
 	}
-	p.req.Handle(raw)
-}
-
-func (p *popupSession) open() {
-	a, req := p.app, p.req
-	loop := host.Loop(req.Engine)
-	if a.life.phase >= stopping || a.life.forced || a.life.ctx.Err() != nil {
-		req.Ready(nil, errors.New("gfx: app stopping"))
-		return
-	}
-	opts := req.Options
-	if req.ParentWindow != nil {
-		if opts.Parent = req.ParentWindow(); opts.Parent == nil {
-			req.Ready(nil, errors.New("gfx: popup has no parent window"))
-			return
-		}
-	}
-	win, err := a.be.CreateWindow(opts, loop)
-	if err != nil {
-		req.Ready(nil, err)
-		return
-	}
-	caps := win.Capabilities()
-	_, _, scale := win.Size()
-	themeState := readWindowTheme(win)
-	req.Engine.PostMacro(func() {
-		p.bind(win, caps, scale, themeState)
+	a.schedule(func() {
+		err := p.openNative()
+		req.Ready(p.nativeWindow(), err)
 	})
-	req.Ready(win, nil)
-}
-
-func (p *popupSession) bind(
-	win backend.Window,
-	caps backend.Caps,
-	scale float32,
-	appearance windowTheme,
-) {
-	eng := p.req.Engine
-	host.BindWindow(eng, &windowEvents{win: win, eng: eng, main: p.app.schedule})
-	eng.SetCaps(caps)
-	width, height, _ := host.ViewportSize(eng)
-	eng.Resize(width, height, scale)
-	appearance.bind(eng, p.app.schedule)
-	p.win = win
-	refreshBackdrop(win, eng)
 }
 
 // ResolvedConfig returns the app-level configuration after merging the
@@ -251,9 +195,18 @@ func (a *App) CreateWindow(cfg WindowConfig) *WindowHandle {
 		cfg.ContextMenu.Presentation,
 		cfg.TitleBar.Controls,
 	)
+	s.popupPolicy = popupPolicy{
+		window:  cfg.PopupSurface,
+		context: cfg.ContextMenu.PopupSurface,
+		bar:     cfg.AppMenuConfig.PopupSurface,
+	}
 	s.maxW, s.maxH = spec.maxWidth, spec.maxHeight
 	s.last = s.State()
-	h := &WindowHandle{surface: s, defaultClose: cfg.CloseAction, hidden: spec.hidden}
+	h := &WindowHandle{
+		managedSurface: managedSurface{s},
+		defaultClose:   cfg.CloseAction,
+		hidden:         spec.hidden,
+	}
 	eng.OnFrameRendered(h.frameRendered)
 	s.window = h
 	a.mu.Lock()
@@ -283,8 +236,8 @@ func (a *App) newWindowHost(spec surfaceSpec) *host.Window {
 	return eng
 }
 
-func (w *WindowHandle) frameRendered() {
-	if d := w.currentSession(); d != nil {
+func (s *surface) frameRendered() {
+	if d := s.currentSession(); d != nil {
 		d.frame()
 	}
 }
@@ -319,7 +272,7 @@ func (a *App) attachPanelEngine(eng *host.Window, cfg panelConfig) *PanelHandle 
 	popupmenu.AttachContextMenuFallback(eng)
 
 	s := newSurface(a, eng, cfg.spec.options(), PresentAuto, PresentAuto, PresentAuto)
-	p := &PanelHandle{surface: s, cfg: cfg}
+	p := &PanelHandle{managedSurface: managedSurface{s}, cfg: cfg}
 	s.panel = p
 	p.pinned.Store(cfg.pinned)
 	s.last = s.State()
@@ -410,10 +363,10 @@ func (a *App) joinWorkers() {
 	windows := slices.Clone(a.windows)
 	a.mu.Unlock()
 	for _, w := range windows {
-		w.eng.CancelWorkers()
+		w.host.CancelWorkers()
 	}
 	for _, w := range windows {
-		w.eng.WaitWorkers()
+		w.host.WaitWorkers()
 	}
 	a.jobs.Wait()
 }
@@ -491,18 +444,18 @@ func (a *App) openPanel(ph *PanelHandle, trays []*TrayHandle) error {
 	if err != nil {
 		return err
 	}
-	ph.eng.Document().AddEventListener(event.EventVisibilityChange, ph.onVisibilityChange)
+	ph.host.Document().AddEventListener(event.EventVisibilityChange, ph.onVisibilityChange)
 	if pt, ok := win.(backend.Anchorer); ok {
 		pt.SetPinned(ph.pinned.Load())
 	}
 	if ph.cfg.autoHeight {
-		ph.eng.OnBeforePresent(ph.syncAutoHeight)
+		ph.host.OnBeforePresent(ph.syncAutoHeight)
 		if !ph.cfg.spec.hidden {
 			ph.syncAutoHeight()
 		}
 	}
-	if len(trays) == 1 && ph.eng.Tray() == nil {
-		ph.eng.SetTray(trays[0].Tray())
+	if len(trays) == 1 && ph.host.Tray() == nil {
+		ph.host.SetTray(trays[0].Tray())
 	}
 	return nil
 }
@@ -528,15 +481,22 @@ func (a *App) openSurfaceWindow(
 	onCloseReq func() bool,
 ) (backend.Window, error) {
 	opts := s.nativeOptions()
+	if s.popup != nil {
+		if err := s.popup.prepare(&opts); err != nil || s.popup.owner.Load() != nil {
+			return nil, err
+		}
+	}
 	if err := a.res.CheckWindow(opts); err != nil {
 		return nil, err
 	}
-	d := &windowEvents{app: a, s: s, eng: s.eng, onClose: onCloseReq, main: a.schedule}
+	d := &windowEvents{app: a, s: s, eng: s.host, onClose: onCloseReq, main: a.schedule}
 	if err := d.createNative(app, opts); err != nil {
 		return nil, err
 	}
-	a.trackWindow(d.id)
-	if s.window == nil {
+	if s.popup == nil {
+		a.trackWindow(d.id)
+	}
+	if s.panel != nil {
 		d.bindPanel()
 	} else {
 		d.startWindow()
@@ -549,7 +509,7 @@ func (s *surface) nativeOptions() backend.WindowOptions {
 	winOpts := s.opts
 	s.mu.Unlock()
 	if winOpts.AppMenu != nil {
-		wrapped := wrapMenuCallbacks(s.eng, *winOpts.AppMenu)
+		wrapped := wrapMenuCallbacks(s.host, *winOpts.AppMenu)
 		winOpts.AppMenu = &wrapped
 	}
 	return winOpts
@@ -569,7 +529,7 @@ func (d *windowEvents) createNative(app backend.Backend, opts backend.WindowOpti
 	d.win, d.id = win, win.ID()
 	d.listens = host.CloseInterest(d.eng)
 	d.ime, _ = win.(backend.IMECaretSetter)
-	if d.s.window != nil {
+	if d.s.panel == nil {
 		return d.attachSession()
 	}
 	return nil
@@ -585,7 +545,7 @@ func (d *windowEvents) attachSession() error {
 		d.win.Close()
 		return ErrDestroyed
 	}
-	s.window.session, s.win = d, d.win
+	s.session, s.win = d, d.win
 	s.mu.Unlock()
 	return nil
 }
@@ -610,12 +570,12 @@ func (d *windowEvents) runWindow(appearance windowTheme, width, height, scale fl
 		d.wireShell()
 		d.main(d.s.flushPending)
 		d.eng.PostMacro(d.s.notify)
-		if !d.s.window.hidden {
+		if d.s.window != nil && !d.s.window.hidden {
 			host.OnReady(d.eng, d.showReadyWindow)
 		}
 	})
 	if err := host.RunSession(d.eng, d.done); err != nil {
-		d.app.reportFailure(d.s.window, err)
+		d.app.reportFailure(d.s.ownerWindow(), err)
 	}
 	host.Loop(d.eng).RunLifecycle(d.stopped)
 }
@@ -700,7 +660,7 @@ func (a *App) detachEngine(eng *host.Window) {
 // warnSurfaceFallbacks records the capability fallbacks of a surface that just
 // opened (backdrop, transparency), judged by that surface's own capabilities.
 func (a *App) warnSurfaceFallbacks(s *surface) {
-	_, warns, err := a.res.ResolveFor(s.liveSpec(), s.eng.Caps())
+	_, warns, err := a.res.ResolveFor(s.liveSpec(), s.host.Caps())
 	if err != nil {
 		return
 	}
@@ -712,7 +672,7 @@ func (a *App) warnSurfaceFallbacks(s *surface) {
 // warnContextMenuFallback records the warning for a requested native context
 // menu on a backend without one, once the backend capabilities are known.
 func (a *App) warnContextMenuFallback(s *surface) {
-	_, warn := a.res.ResolveContextMenu(s.requestedContextMenu(), false, s.eng.Caps())
+	_, warn := a.res.ResolveContextMenu(s.requestedContextMenu(), false, s.host.Caps())
 	if warn != nil {
 		a.res.Warn(warn.Field, warn.Message)
 	}
@@ -721,7 +681,7 @@ func (a *App) warnContextMenuFallback(s *surface) {
 // warnAppMenuFallback records the warning for a requested native app menu on a
 // backend without an OS menu bar, once the backend capabilities are known.
 func (a *App) warnAppMenuFallback(s *surface) {
-	_, warn := a.res.ResolveAppMenu(s.requestedAppMenu(), false, s.eng.Caps())
+	_, warn := a.res.ResolveAppMenu(s.requestedAppMenu(), false, s.host.Caps())
 	if warn != nil {
 		a.res.Warn(warn.Field, warn.Message)
 	}
@@ -737,13 +697,9 @@ func (a *App) wireSurfaceMenuTargets(s *surface, win backend.Window, eng *host.W
 	if popup == nil {
 		return
 	}
-	caps := eng.Caps()
-	canFloat := caps.Has(backend.CapScreenCoords) || caps.Has(backend.CapChildPopupWindow)
-	if !canFloat {
-		return
-	}
+	policy := s.popupPolicy.resolve(a, eng.Caps())
 	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
-		h.OnContextMenuManaged = popup.Show
+		h.OnContextMenuManaged = policy.presenter(popup)
 		h.OnContextMenuManagedClose = popup.CloseAll
 	})
 }

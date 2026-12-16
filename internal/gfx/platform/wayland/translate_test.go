@@ -536,6 +536,26 @@ func TestFramePacerDoneAndReset(t *testing.T) {
 	}
 }
 
+func TestPopupPositionerPlacement(t *testing.T) {
+	for _, tc := range []struct {
+		side            backend.Side
+		align           backend.Alignment
+		anchor, gravity uint32
+	}{
+		{backend.SideBottom, backend.AlignStart, 6, 8},
+		{backend.SideTop, backend.AlignCenter, 1, 1},
+		{backend.SideRight, backend.AlignEnd, 8, 7},
+		{backend.SideLeft, backend.AlignStart, 5, 6},
+	} {
+		var p popupPositionerParams
+		at := backend.Placement{Side: tc.side, Align: tc.align}
+		p.position(at, geom.Point{X: -2, Y: -4})
+		if p.anchor != tc.anchor || p.gravity != tc.gravity || p.offsetX != -2 || p.offsetY != -4 {
+			t.Errorf("placement %+v: got %+v, want %+v", at, p, tc)
+		}
+	}
+}
+
 func TestComputePopupPositioner(t *testing.T) {
 	// Point anchor (context menu / menu bar dropdown) with CSD/libdecor offset.
 	pt := computePopupPositioner(geom.Rect{Origin: geom.Point{X: 120.4, Y: 36.6}}, 0, 38, 220, 140)

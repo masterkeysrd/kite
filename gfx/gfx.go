@@ -144,6 +144,8 @@ const (
 // ContextMenuConfig configures how a window presents context menus. It is
 // data only: the renderer that draws managed menus is passed to the trigger.
 type ContextMenuConfig struct {
+	// PopupSurface overrides the window default for managed context menus.
+	PopupSurface PopupSurface
 	// Presentation selects who handles context menus.
 	Presentation Presentation
 }

@@ -296,7 +296,9 @@ func (w *composed) ShowAnchored(r geom.Rect, known bool) {
 }
 func (w *composed) PlaceChild(child backend.ChildPlacement, done func(bool)) {
 	p := platform.Placement{
-		Rect: child.Anchor, Width: child.Size.Width, Height: child.Size.Height, Grab: child.Depth == 0,
+		Rect: child.Anchor, Width: child.Size.Width, Height: child.Size.Height,
+		Grab:     child.Depth == 0 && child.Grab == backend.GrabAuto,
+		Position: child.Placement, Offset: child.Offset, GrabRefused: child.GrabRefused,
 	}
 	done = w.ordered(done)
 	if !w.Capabilities().Has(backend.CapChildPopupWindow) {

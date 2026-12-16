@@ -76,6 +76,11 @@ var Overview = kitex.FC("Overview", func(p OverviewProps) kitex.Node {
 				Kind:  actionPrimary,
 				Show:  p.ShowContextMenu,
 			}),
+			ContextMenuButton.Props(ContextMenuButtonProps{
+				ID:        "overview-popup",
+				Label:     "Popup help",
+				ShowPopup: p.Actions.ShowPopup,
+			}),
 		),
 		OverviewCard.Props(OverviewCardProps{
 			ID:    "overview-tray",

@@ -37,6 +37,62 @@ func TestWindowOnStop(t *testing.T) {
 	}
 }
 
+func TestPopupBodyRoot(t *testing.T) {
+	for _, when := range []string{"setup", "adopted"} {
+		t.Run(when, func(t *testing.T) {
+			fp := gfxtest.NewFakePlatform()
+			app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+			w := app.CreateWindow(gfx.WindowConfig{})
+			defer w.Destroy()
+			p := app.CreatePopup(w, gfx.PopupConfig{Sizing: gfx.PopupSizingContent})
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var heights []float32
+			var root *kitex.Root
+			render := func(h float32) {
+				if root == nil {
+					root = ui.CreateRoot(p.Body())
+				}
+				root.Render(ui.Box(ui.BoxProps{
+					ID: "popup-content", Style: style.S().Height(style.Px(h)),
+				}))
+			}
+			if when == "setup" {
+				render(44)
+			}
+			p.OnStateChange(func(state gfx.WindowState, _ gfx.Changed) {
+				if !state.Visible {
+					return
+				}
+				if root == nil {
+					render(44)
+					return
+				}
+				if w.Document().GetElementByID("popup-content") == nil {
+					t.Error("Kitex body missing from parent document")
+				}
+				heights = append(heights, state.Size.Height)
+				if len(heights) == 1 {
+					render(80)
+				} else {
+					cancel()
+				}
+			})
+			w.OnReadyToShow(func(event.Event) { p.Show() })
+			app.OnStart(func(ctx context.Context) error {
+				_, err := w.Open().Await(ctx)
+				return err
+			})
+			if err := app.Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(heights, []float32{44, 80}) || len(fp.Windows()) != 1 {
+				t.Errorf("heights = %v, native windows = %d", heights, len(fp.Windows()))
+			}
+		})
+	}
+}
+
 func TestCreateRootSetup(t *testing.T) {
 	for _, name := range []string{"visible", "hidden"} {
 		t.Run(name, func(t *testing.T) {

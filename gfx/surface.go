@@ -17,12 +17,11 @@ type stateListener struct {
 	fn func(WindowState, Changed)
 }
 
-// surface is the behaviour [WindowHandle] and [PanelHandle] share. Both embed
-// it, so every method here is part of both handles' API.
+// surface exposes the services shared by window, panel and popup handles.
 type surface struct {
 	app *App
 	// Retained document and owning application.
-	eng *host.Window
+	host *host.Window
 
 	destroyed atomic.Bool
 	// State shared by the app and document loops.
@@ -66,7 +65,13 @@ type surface struct {
 
 	window *WindowHandle
 	// Exactly one handle owns the surface.
-	panel *PanelHandle
+	panel             *PanelHandle
+	popup             *PopupHandle
+	popupPolicy       popupPolicy
+	overlays          []*PopupHandle
+	syncingAutoHeight atomic.Bool
+	session           *windowEvents
+	opening           pendingOpen
 }
 
 func newSurface(
@@ -79,7 +84,7 @@ func newSurface(
 ) *surface {
 	s := &surface{
 		app:        app,
-		eng:        eng,
+		host:       eng,
 		opts:       opts,
 		appMenu:    appMenu,
 		ctxMenu:    ctxMenu,
@@ -92,7 +97,7 @@ func newSurface(
 	return s
 }
 
-// SurfaceConfig holds the live settings an app last asked a window or panel
+// SurfaceConfig holds the live settings an app last asked a window, panel or popup
 // for. They can differ from [WindowState], which holds what the backend
 // actually applied after capability fallbacks.
 type SurfaceConfig struct {
@@ -150,9 +155,13 @@ func (s *surface) Config() SurfaceConfig {
 		Opacity:               opacity,
 		Backdrop:              s.opts.Backdrop,
 		ColorSchemePreference: s.opts.ColorSchemePreference,
-		AppMenuConfig:         AppMenuConfig{Presentation: s.appMenu},
-		ContextMenu:           ContextMenuConfig{Presentation: s.ctxMenu},
-		Pinned:                s.pinned.Load(),
+		AppMenuConfig: AppMenuConfig{
+			Presentation: s.appMenu, PopupSurface: s.popupPolicy.bar,
+		},
+		ContextMenu: ContextMenuConfig{
+			Presentation: s.ctxMenu, PopupSurface: s.popupPolicy.context,
+		},
+		Pinned: s.pinned.Load(),
 	}
 }
 
@@ -161,7 +170,7 @@ func (s *surface) Capabilities() backend.Caps {
 	if s.destroyed.Load() {
 		return 0
 	}
-	return s.eng.Caps()
+	return s.host.Caps()
 }
 
 // Document returns the surface's DOM document.
@@ -169,7 +178,7 @@ func (s *surface) Document() dom.Document {
 	if s.destroyed.Load() {
 		return nil
 	}
-	return s.eng.Document()
+	return s.host.Document()
 }
 
 // Window is a document-owning GFX surface.
@@ -188,6 +197,9 @@ func (s *surface) ownerWindow() Window {
 	if s.window != nil {
 		return s.window
 	}
+	if s.popup != nil {
+		return s.popup
+	}
 	return s.panel
 }
 
@@ -203,7 +215,7 @@ func (s *surface) Body() dom.Element {
 // OnFrameRendered registers a callback on the document loop after each frame.
 func (s *surface) OnFrameRendered(fn func()) {
 	if fn != nil && !s.destroyed.Load() {
-		s.eng.OnFrameRendered(fn)
+		s.host.OnFrameRendered(fn)
 	}
 }
 
@@ -212,29 +224,29 @@ func (s *surface) RequestAnimationFrame(fn func(time.Time)) func() {
 	if s.destroyed.Load() {
 		return func() {}
 	}
-	return s.eng.RequestAnimationFrame(fn)
+	return s.host.RequestAnimationFrame(fn)
 }
 
 // Theme returns the surface's current resolved [Theme].
 func (s *surface) Theme() Theme {
-	return s.eng.Theme()
+	return s.host.Theme()
 }
 
 // State returns the surface's actual state. It is safe to call from any
 // goroutine.
 func (s *surface) State() WindowState {
-	ctrl := host.ReadWindowControls(s.eng)
+	ctrl := host.ReadWindowControls(s.host)
 	st, requested, area, opened := s.frameState()
 	st.ContextMenu = s.resolveContextMenu(requested, false)
 	st.TitleBar = s.titleBarState(ctrl, area, opened)
-	st.Visible = s.eng.Visible()
+	st.Visible = s.host.Visible()
 	st.Focused = s.focused.Load()
 	if s.app == nil && st.Display == DisplayStateUnknown && ctrl.Maximized {
 		st.Display = DisplayStateMaximized
 	}
-	st.Opacity = host.Opacity(s.eng)
-	st.Backdrop = s.eng.EffectiveBackdrop()
-	st.ColorScheme = s.eng.Theme().Scheme
+	st.Opacity = host.Opacity(s.host)
+	st.Backdrop = s.host.EffectiveBackdrop()
+	st.ColorScheme = s.host.Theme().Scheme
 	st.SafeInset = ctrl.SafeInset
 	if ctrl.ControlsOnLeft {
 		st.ControlsSide = ControlsLeft
@@ -247,7 +259,7 @@ func (s *surface) State() WindowState {
 func (s *surface) frameState() (WindowState, Presentation, TitleBarArea, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	w, h, scale := host.ReportedViewport(s.eng)
+	w, h, scale := host.ReportedViewport(s.host)
 	st := WindowState{
 		Title:       s.opts.Title,
 		AlwaysOnTop: s.opts.AlwaysOnTop,
@@ -305,14 +317,14 @@ func (s *surface) OnStateChange(fn func(WindowState, Changed)) (cancel func()) {
 
 func (s *surface) applyFrame(update host.WindowUpdate) {
 	f := update.Frame
-	host.ConfigureWindowControls(s.eng, func(h *host.WindowControlsHost) {
+	host.ConfigureWindowControls(s.host, func(h *host.WindowControlsHost) {
 		h.Maximized = f.State == backend.DisplayStateMaximized
 	})
 	s.mu.Lock()
 	s.frame.position, s.frame.positionKnown = f.Position, f.PositionKnown
 	s.frame.state = f.State
 	s.mu.Unlock()
-	host.ApplyVisibility(s.eng, update)
+	host.ApplyVisibility(s.host, update)
 	s.publish(update)
 }
 
@@ -337,7 +349,7 @@ func (s *surface) publish(update host.WindowUpdate) {
 	for _, l := range listeners {
 		l.fn(next, changed)
 	}
-	host.DeliverToDocument(s.eng, newWindowStateEvent(next, changed, update))
+	host.DeliverToDocument(s.host, newWindowStateEvent(next, changed, update))
 }
 
 // menus returns the surface's menu host, which owns its popup windows, or nil
@@ -347,7 +359,7 @@ func (s *surface) menus() *popupmenu.Host { return s.popups.Load() }
 func (s *surface) isOpen() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.win != nil
+	return s.win != nil || s.popup != nil && s.popup.owner.Load() != nil
 }
 
 func (s *surface) nativeWindow() backend.Window {
@@ -370,7 +382,7 @@ func (s *surface) post(fn func()) {
 		return
 	}
 	if s.isOpen() {
-		s.eng.PostMacro(fn)
+		s.host.PostMacro(fn)
 		return
 	}
 	fn()
@@ -399,7 +411,7 @@ func (s *surface) native(fn func(win backend.Window)) {
 // notifyHost reports the state on the surface's host loop.
 func (s *surface) notifyHost() {
 	if s.isOpen() {
-		s.eng.PostMacro(s.notify)
+		s.host.PostMacro(s.notify)
 		return
 	}
 	s.notify()
@@ -415,7 +427,7 @@ func (s *surface) recordThenPost(record func() bool, fn func()) {
 	s.liveMu.Lock()
 	if s.isOpen() {
 		if record() {
-			s.eng.PostMacro(fn)
+			s.host.PostMacro(fn)
 		}
 		s.liveMu.Unlock()
 		return
@@ -438,9 +450,9 @@ func (s *surface) liveSpec() resolve.SurfaceSpec {
 	spec.TitleBarControls = s.tbControls
 	spec.MaxWidth, spec.MaxHeight = s.maxW, s.maxH
 	s.mu.Unlock()
-	_, withRenderer := host.TitleBarSlots(s.eng)
+	_, withRenderer := host.TitleBarSlots(s.host)
 	spec.TitleBarRenderer = withRenderer > 0
-	spec.Opacity = host.Opacity(s.eng)
+	spec.Opacity = host.Opacity(s.host)
 	return spec
 }
 
@@ -452,7 +464,7 @@ func (s *surface) resolveTitleBarControls(area TitleBarArea) (Presentation, *res
 	requested := s.tbControls
 	opened := s.win != nil
 	s.mu.Unlock()
-	_, withRenderer := host.TitleBarSlots(s.eng)
+	_, withRenderer := host.TitleBarSlots(s.host)
 	if !opened && s.app != nil {
 		nativeKept := area == TitleBarAreaOverlay &&
 			s.app.traits().TitleBarChrome == backend.TitleBarChromeMacOS
@@ -463,7 +475,7 @@ func (s *surface) resolveTitleBarControls(area TitleBarArea) (Presentation, *res
 			"TitleBar", requested, withRenderer > 0, true, nativeKept,
 		)
 	}
-	caps := s.eng.Caps()
+	caps := s.host.Caps()
 	if s.app != nil && s.app.res != nil {
 		return s.app.res.ResolveTitleBarControls(area, requested, withRenderer > 0, caps)
 	}
@@ -488,14 +500,14 @@ func (s *surface) syncTitleBar() {
 	if warn != nil {
 		s.warn(warn.Field, warn.Message)
 	}
-	host.SetTitleBarResolution(s.eng, area, controls)
+	host.SetTitleBarResolution(s.host, area, controls)
 }
 
 // resolveContextMenu applies the resolution rules to requested for this
 // surface's backend capabilities. hasRenderer reports that a renderer was
 // found by the renderer lookup.
 func (s *surface) resolveContextMenu(requested Presentation, hasRenderer bool) Presentation {
-	caps := s.eng.Caps()
+	caps := s.host.Caps()
 	if s.app != nil && s.app.res != nil {
 		res, _ := s.app.res.ResolveContextMenu(requested, hasRenderer, caps)
 		return res
@@ -524,7 +536,7 @@ func (s *surface) requestedContextMenu() Presentation {
 // backend capabilities. hasRenderer reports that a mounted app-menu slot
 // carries a renderer.
 func (s *surface) resolveAppMenu(requested Presentation, hasRenderer bool) Presentation {
-	caps := s.eng.Caps()
+	caps := s.host.Caps()
 	if s.app != nil && s.app.res != nil {
 		res, _ := s.app.res.ResolveAppMenu(requested, hasRenderer, caps)
 		return res
@@ -545,11 +557,11 @@ func (s *surface) requestedAppMenu() Presentation {
 // window opens the backend capabilities are unknown, so the OS convention
 // stands in for them.
 func (s *surface) appMenuPresentation(opened bool) Presentation {
-	if p := host.AppMenuPresentation(s.eng); p != PresentAuto {
+	if p := host.AppMenuPresentation(s.host); p != PresentAuto {
 		return p
 	}
 	requested := s.requestedAppMenu()
-	_, withRenderer := host.AppMenuSlots(s.eng)
+	_, withRenderer := host.AppMenuSlots(s.host)
 	if !opened && s.app != nil {
 		res, _ := resolve.ResolvePresentation(
 			"AppMenu", requested, withRenderer > 0, true, s.app.traits().AppMenuHostedByOS,
@@ -564,9 +576,9 @@ func (s *surface) appMenuPresentation(opened bool) Presentation {
 // It runs when the window opens, when the presentation is set, and when an
 // app-menu slot mounts or unmounts.
 func (s *surface) syncAppMenu() {
-	_, withRenderer := host.AppMenuSlots(s.eng)
+	_, withRenderer := host.AppMenuSlots(s.host)
 	res := s.resolveAppMenu(s.requestedAppMenu(), withRenderer > 0)
-	host.SetAppMenuPresentation(s.eng, res)
+	host.SetAppMenuPresentation(s.host, res)
 }
 
 // checkAppMenuSlot records one warning when the window's application menu is
@@ -580,7 +592,9 @@ func (s *surface) checkAppMenuSlot() {
 	if s.appMenuChecking.Swap(true) {
 		return
 	}
-	time.AfterFunc(appMenuSlotGrace, func() { s.eng.PostMacro(s.warnMissingMenuSlot) })
+	time.AfterFunc(appMenuSlotGrace, func() {
+		s.host.PostMacro(s.warnMissingMenuSlot)
+	})
 }
 
 func (s *surface) warnMissingMenuSlot() {
@@ -597,10 +611,10 @@ func (s *surface) warnMissingMenuSlot() {
 const appMenuSlotGrace = 150 * time.Millisecond
 
 func (s *surface) appMenuUnreachable() bool {
-	if s.eng.AppMenu().IsEmpty() || host.AppMenuPresentation(s.eng) != PresentManaged {
+	if s.host.AppMenu().IsEmpty() || host.AppMenuPresentation(s.host) != PresentManaged {
 		return false
 	}
-	mounted, _ := host.AppMenuSlots(s.eng)
+	mounted, _ := host.AppMenuSlots(s.host)
 	return mounted == 0
 }
 
@@ -614,13 +628,13 @@ func (s *surface) resolveLive(field string, spec resolve.SurfaceSpec) (resolve.S
 	if !s.isOpen() {
 		return s.app.res.ResolveUnopened(field, spec)
 	}
-	return s.app.res.ResolveLive(field, spec, s.eng.Caps())
+	return s.app.res.ResolveLive(field, spec, s.host.Caps())
 }
 
-// View is the window or panel that owns a node, like the browser's
-// document.defaultView. Use [ViewOf] for code that runs in both windows and
-// panels, [WindowOf] for window-only features and [PanelOf] for panel-only
-// features. Use the view during setup or on the owning document loop.
+// View is the window, panel or popup that owns a node, like the browser's
+// document.defaultView. Use [ViewOf] for shared services, [WindowOf] for
+// window-only features and [PanelOf] for panel-only features. Call during
+// setup or on the owning document loop.
 type View interface {
 	// App binds app actions to this document loop.
 	App() AppBridge
@@ -646,7 +660,7 @@ type View interface {
 
 var _ View = (*surface)(nil)
 
-// ViewOf returns the window or panel that owns n, or nil outside GFX.
+// ViewOf returns the window, panel or popup that owns n, or nil outside GFX.
 // Call during setup or on the document loop. Use [WindowOf] or [PanelOf]
 // when the feature requires a specific kind of handle.
 func ViewOf(n dom.Node) View {
@@ -657,19 +671,19 @@ func ViewOf(n dom.Node) View {
 }
 
 // ColorScheme returns the surface's effective color scheme.
-func (s *surface) ColorScheme() ColorScheme { return s.eng.ColorScheme() }
+func (s *surface) ColorScheme() ColorScheme { return s.host.ColorScheme() }
 
 // Clipboard returns the configured clipboard or nil.
-func (s *surface) Clipboard() Clipboard { return s.eng.Clipboard() }
+func (s *surface) Clipboard() Clipboard { return s.host.Clipboard() }
 
 // Traits returns the backend's conventions.
-func (s *surface) Traits() backend.Traits { return s.eng.Traits() }
+func (s *surface) Traits() backend.Traits { return s.host.Traits() }
 
 // Tray returns the tray attached to the surface or nil.
-func (s *surface) Tray() Tray { return s.eng.Tray() }
+func (s *surface) Tray() Tray { return s.host.Tray() }
 
 // SetAppMenu replaces the menu on the document loop.
-func (s *surface) SetAppMenu(m Menu) { s.eng.SetAppMenu(m) }
+func (s *surface) SetAppMenu(m Menu) { s.host.SetAppMenu(m) }
 
 // EventTrayChange signals a change to the document's tray binding.
 const EventTrayChange = host.EventTrayChange
@@ -690,11 +704,18 @@ func surfaceOf(n dom.Node) *surface {
 		return nil
 	}
 	if s, ok := host.Owner(eng).(*surface); ok {
+		if len(s.overlays) != 0 {
+			for node := n; node != nil; node = node.Parent() {
+				if popup := host.OverlayHost(node); popup != nil {
+					return host.Owner(popup).(*surface)
+				}
+			}
+		}
 		return s
 	}
-	bare := &surface{app: nil, eng: eng}
+	bare := &surface{app: nil, host: eng}
 	bare.opts.Resizable = true
-	bare.window = &WindowHandle{surface: bare}
+	bare.window = &WindowHandle{managedSurface: managedSurface{bare}}
 	got, _ := host.ClaimOwner(eng, bare).(*surface)
 	if got == bare {
 		host.ConfigureStateNotifier(eng, bare.notify)
@@ -745,7 +766,7 @@ func (s *surface) SetBackdrop(b Backdrop) {
 		s.mu.Unlock()
 		return true
 	}, func() {
-		s.eng.SetBackdrop(res.Backdrop)
+		s.host.SetBackdrop(res.Backdrop)
 		s.notify()
 	})
 }
@@ -768,7 +789,7 @@ func (s *surface) applyColorSchemePreference(pref Preference) {
 		s.mu.Unlock()
 		return true
 	}, func() {
-		s.eng.SetColorSchemePreference(pref)
+		s.host.SetColorSchemePreference(pref)
 		s.notify()
 	})
 }
@@ -794,7 +815,7 @@ func (s *surface) SetOpacity(opacity float32) {
 		s.mu.Unlock()
 		return true
 	}, func() {
-		host.SetOpacity(s.eng, res.Opacity)
+		host.SetOpacity(s.host, res.Opacity)
 		s.notify()
 	})
 }
@@ -840,10 +861,10 @@ func (s *surface) refreshFrame() {
 	if win == nil {
 		return
 	}
-	f := readNativeFrame(win, s.eng.Caps())
+	f := readNativeFrame(win, s.host.Caps())
 	if t, ok := win.(backend.Reporter); ok {
 		inset := t.SafeInset()
-		host.ConfigureWindowControls(s.eng, func(h *host.WindowControlsHost) {
+		host.ConfigureWindowControls(s.host, func(h *host.WindowControlsHost) {
 			if h.OnSafeInset == nil {
 				h.SafeInset = inset
 			}
@@ -905,7 +926,7 @@ func (s *surface) flushPending() {
 // supports reports whether the native window has every capability in need.
 // An unsupported operation is recorded as a warning on field.
 func (s *surface) supports(field string, need backend.Caps, what string) bool {
-	caps := s.eng.Caps()
+	caps := s.host.Caps()
 	if s.app != nil && s.app.res != nil {
 		return s.app.res.RequireCaps(field, caps, need, what)
 	}
@@ -1010,6 +1031,13 @@ func (s *surface) SetSize(size Size) {
 	}
 	if size.Width == 0 || size.Height == 0 {
 		s.warn("Size", "invalid value ignored: size must be positive")
+		return
+	}
+	if p := s.popup; p != nil && p.menu == nil {
+		s.mu.Lock()
+		s.opts.Width, s.opts.Height = size.Width, size.Height
+		s.mu.Unlock()
+		p.Post(p.syncPopupSize)
 		return
 	}
 	var prev Size
@@ -1196,10 +1224,12 @@ func (s *surface) SetAlwaysOnTop(onTop bool) {
 	})
 }
 
+type managedSurface struct{ *surface }
+
 // SetFullscreen enters or leaves fullscreen. The state in effect is
 // [WindowState.Display]; the content size follows through
 // [WindowState.Size]. It may be called from any goroutine.
-func (s *surface) SetFullscreen(fullscreen bool) {
+func (s *managedSurface) SetFullscreen(fullscreen bool) {
 	s.applyLive(liveChange{
 		field: "Fullscreen",
 		need:  backend.CapFullscreen,
@@ -1213,7 +1243,7 @@ func (s *surface) SetFullscreen(fullscreen bool) {
 // Focus raises the window and gives it keyboard focus, as far as the OS lets
 // a program do so: some desktops only flash the window instead. The result
 // shows in [WindowState.Focused]. It may be called from any goroutine.
-func (s *surface) Focus() {
+func (s *managedSurface) Focus() {
 	s.applyLive(liveChange{
 		field: "Focus",
 		need:  backend.CapActivation,
@@ -1229,7 +1259,7 @@ func (s *surface) Focus() {
 // RequestAttention asks the OS to flash or bounce the window's taskbar or Dock
 // entry until the user brings the window forward. It may be called from any
 // goroutine.
-func (s *surface) RequestAttention() {
+func (s *managedSurface) RequestAttention() {
 	s.applyLive(liveChange{
 		field: "Attention",
 		need:  backend.CapActivation,
@@ -1245,12 +1275,12 @@ func (s *surface) RequestAttention() {
 // Maximize maximizes the window. Backends without window management record a
 // warning and leave the window unchanged. The result shows in
 // [WindowState.Display]. It may be called from any goroutine.
-func (s *surface) Maximize() {
+func (s *managedSurface) Maximize() {
 	s.windowState("Maximized", windowOp{
 		state: backend.Window.Maximize,
 		host: func() {
-			if !host.ReadWindowControls(s.eng).Maximized {
-				host.ToggleMaximizeWindow(s.eng)
+			if !host.ReadWindowControls(s.host).Maximized {
+				host.ToggleMaximizeWindow(s.host)
 			}
 		},
 	})
@@ -1259,12 +1289,12 @@ func (s *surface) Maximize() {
 // Restore returns a maximized or minimized window to its normal size. The
 // result shows in [WindowState.Display]. It may
 // be called from any goroutine.
-func (s *surface) Restore() {
+func (s *managedSurface) Restore() {
 	s.windowState("Maximized", windowOp{
 		state: backend.Window.Restore,
 		host: func() {
-			if host.ReadWindowControls(s.eng).Maximized {
-				host.ToggleMaximizeWindow(s.eng)
+			if host.ReadWindowControls(s.host).Maximized {
+				host.ToggleMaximizeWindow(s.host)
 			}
 		},
 	})
@@ -1274,7 +1304,7 @@ func (s *surface) Restore() {
 // it is maximized. Backends without window management record a warning and
 // leave the window unchanged. The result shows in [WindowState.Display]. It
 // may be called from any goroutine.
-func (s *surface) ToggleMaximize() {
+func (s *managedSurface) ToggleMaximize() {
 	s.windowState("Maximized", windowOp{
 		state: func(w backend.Window, done func(bool)) {
 			if s.State().Display == DisplayStateMaximized {
@@ -1284,7 +1314,7 @@ func (s *surface) ToggleMaximize() {
 			w.Maximize(done)
 		},
 		host: func() {
-			host.ToggleMaximizeWindow(s.eng)
+			host.ToggleMaximizeWindow(s.host)
 		},
 	})
 }
@@ -1292,11 +1322,11 @@ func (s *surface) ToggleMaximize() {
 // Minimize iconifies the window. Backends without window management record a
 // warning and leave the window unchanged. The result shows in
 // [WindowState.Display]. It may be called from any goroutine.
-func (s *surface) Minimize() {
+func (s *managedSurface) Minimize() {
 	s.windowState("Minimized", windowOp{
 		state: backend.Window.Minimize,
 		host: func() {
-			host.MinimizeWindow(s.eng)
+			host.MinimizeWindow(s.host)
 		},
 	})
 }
@@ -1313,7 +1343,7 @@ func (s *surface) windowState(field string, op windowOp) {
 		op.host()
 		return
 	}
-	if s.isOpen() && !s.eng.Caps().Has(backend.CapWindowState) {
+	if s.isOpen() && !s.host.Caps().Has(backend.CapWindowState) {
 		s.warn(field, windowManagementUnsupported)
 		return
 	}

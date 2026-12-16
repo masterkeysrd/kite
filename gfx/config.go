@@ -17,6 +17,8 @@ import (
 // AppConfig configures an [App] created by [New]. The zero value is valid:
 // every field defaults to automatic behavior.
 type AppConfig struct {
+	// PopupSurface sets the default surface for popups and managed menus (creation).
+	PopupSurface PopupSurface
 	// QuitPolicy controls whether closing the last window requests a quit.
 	QuitPolicy QuitPolicy
 	// QuitDeadline bounds the window vote. Zero uses the backend default.
@@ -60,6 +62,8 @@ type AppConfig struct {
 // and Linux are shared with [PanelConfig] and have the same type and meaning
 // there.
 type WindowConfig struct {
+	// PopupSurface overrides the app default for popups and managed menus (creation).
+	PopupSurface PopupSurface
 	// Title is the window title (live: [WindowHandle.SetTitle]). Empty means
 	// "Kite".
 	Title string
@@ -334,6 +338,8 @@ func resolvePanelConfig(cfg PanelConfig) panelConfig {
 // AppMenuConfig configures how a window presents its application menu. It is
 // data only: renderers belong to the [AppMenu] slot, never to config.
 type AppMenuConfig struct {
+	// PopupSurface overrides the window default for menu-bar dropdowns.
+	PopupSurface PopupSurface
 	// Presentation says who shows the application menu. [PresentAuto] uses
 	// the OS global menu bar where the backend has one (macOS, KDE) and Kite's
 	// [AppMenu] slot elsewhere; [PresentNative] insists on the OS menu bar and

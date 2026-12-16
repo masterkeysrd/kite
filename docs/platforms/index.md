@@ -109,6 +109,9 @@ first frame's definitions before show. Pending pixels reach the device before dr
 Each native GFX window reports the optional features it supports as a `backend.Caps` set (`Window.Capabilities`), a cached snapshot the backend updates before it posts `RawCapsChangeEvent`. Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only while a KDE global menu host is active, and `SetOpacity` falls back to a client-side root layer where the OS cannot apply it. Each window posts its events to its own `backend.Inbox` without waiting. Tray support changes
 arrive through `Backend.PollEvents`. The set can change while the window is open. When the KDE Global Menu registrar starts or stops, the window reads its capabilities again, resolves the application menu presentation again and reports one `ChangedAppMenu` state change; the menu moves to or from the OS menu bar without an app restart.
 
+App popups and managed menus can use overlays on every backend. In the browser,
+`PopupSurfaceAuto` uses the parent document rather than opening a second window.
+
 | Capability | macOS (Cocoa) | Windows (Win32) | Wayland | X11 | Browser (web) |
 | --- | --- | --- | --- | --- | --- |
 | Input method (IME) caret | Yes | Yes | Yes | — | — |

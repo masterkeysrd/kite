@@ -40,7 +40,9 @@ func (l *appLoop) signal() {
 	}
 }
 
-func (l *appLoop) post(fn func()) { l.enqueue(fn) }
+func (l *appLoop) post(fn func()) {
+	l.enqueue(fn)
+}
 
 func (l *appLoop) enqueue(fn func()) bool {
 	l.mu.Lock()
@@ -53,7 +55,9 @@ func (l *appLoop) enqueue(fn func()) bool {
 	return true
 }
 
-func (l *appLoop) checkpoint(fn func()) { l.QueueMicrotask(fn) }
+func (l *appLoop) checkpoint(fn func()) {
+	l.QueueMicrotask(fn)
+}
 
 func (l *appLoop) QueueMicrotask(fn func()) {
 	l.mu.Lock()
@@ -65,7 +69,10 @@ func (l *appLoop) QueueMicrotask(fn func()) {
 	l.signal()
 }
 
-func (l *appLoop) QueueMacrotask(fn func()) { l.post(fn) }
+func (l *appLoop) QueueMacrotask(fn func()) {
+	l.post(fn)
+}
+
 func (l *appLoop) IsStopped() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -167,25 +174,20 @@ func (a *App) startPanels() {
 			a.forceStop()
 			return
 		}
-		a.startHost(panel.eng, panel)
+		a.startHost(panel.host, panel)
 	}
 }
 
 // Bind returns an app action shared by callers on different loops. Each
 // result belongs to the loop carried by that invocation's context.
-func (a *App) Bind(
-	fn func() *promise.Promise[promise.None],
-) func(context.Context) *promise.Promise[promise.None] {
+func (a *App) Bind(fn func() *promise.Promise[promise.None]) func(context.Context) *promise.Promise[promise.None] {
 	invoke := func(context.Context) *promise.Promise[promise.None] { return fn() }
 	return func(ctx context.Context) *promise.Promise[promise.None] {
 		return a.invoke(ctx, invoke)
 	}
 }
 
-func (a *App) invoke(
-	ctx context.Context,
-	fn func(context.Context) *promise.Promise[promise.None],
-) *promise.Promise[promise.None] {
+func (a *App) invoke(ctx context.Context, fn func(context.Context) *promise.Promise[promise.None]) *promise.Promise[promise.None] {
 	p, done := promise.Deferred[promise.None](ctx)
 	success := func(value promise.None) { done(value, nil) }
 	failure := func(err error) { done(promise.None{}, err) }
@@ -248,6 +250,6 @@ func (b AppBridge) Post(fn func()) {
 
 // App returns the bridge for callbacks on this window or panel's loop.
 func (s *surface) App() AppBridge {
-	ctx := scheduler.WithTask(context.Background(), s.eng.Scheduler())
+	ctx := scheduler.WithTask(context.Background(), s.host.Scheduler())
 	return AppBridge{app: s.app, ctx: ctx}
 }

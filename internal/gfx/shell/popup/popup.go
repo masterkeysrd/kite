@@ -60,9 +60,14 @@ type OpenRequest struct {
 	Engine *host.Window
 	// Handle handles one event of the window on the window's loop.
 	Handle func(backend.RawEvent)
-	// ParentWindow, when set, returns the native window the popup is a child
-	// of. It runs on the app thread right before the window is created.
-	ParentWindow func() backend.Window
+	// Tray identifies a level anchored by the operating system tray.
+	Tray bool
+	// ParentEngine identifies the preceding level, or nil for a root.
+	ParentEngine *host.Window
+	// Bind supplies native placement and lifecycle messages before opening.
+	Bind func(func(MenuPlacement), func(), func(func()))
+	// Dismiss closes the menu from this level on the owning loop.
+	Dismiss func()
 	// Ready runs on the app thread once the window exists, or failed.
 	Ready func(win backend.Window, err error)
 }
@@ -76,18 +81,20 @@ const (
 	popupKinds
 )
 
-// popupLevel is one reusable OS popup window with its own engine and loop.
-//
-// Whether the level draws its own shadow is decided with the level, before its
-// window exists. win belongs to the app thread. ready, pending, awaiting,
-// mapped and lastCursor belong to the popup's loop; the flags are shared.
-type popupLevel struct {
+// menuLevel holds menu content and messages to its popup handle. The handle
+// owns the native session. Only the popup loop touches pending frame state.
+type menuLevel struct {
 	depth  int
 	kind   popupKind
 	shadow bool
 	eng    *host.Window
 
-	win backend.Window
+	reveal  func()
+	cursor  func(backend.Cursor)
+	present func(*popupSurface, popupGeometry, geom.Point)
+	show    func(MenuPlacement)
+	hide    func()
+	release func(func())
 
 	presented  func() uint64
 	ready      bool
@@ -115,7 +122,7 @@ type placement struct {
 // there, and returns at once. Work waits until the popup's window exists and
 // the engine is bound to it, so levels are built with the theme and backdrop
 // the window reported.
-func (l *popupLevel) post(fn func()) {
+func (l *menuLevel) post(fn func()) {
 	l.eng.PostMacro(func() {
 		if !l.ready {
 			l.pending = append(l.pending, fn)
@@ -127,7 +134,7 @@ func (l *popupLevel) post(fn func()) {
 
 // markReady runs the work queued before the window existed. It runs on the
 // popup's loop.
-func (l *popupLevel) markReady() {
+func (l *menuLevel) markReady() {
 	l.ready = true
 	pending := l.pending
 	l.pending = nil
@@ -142,8 +149,9 @@ func (l *popupLevel) markReady() {
 type Host struct {
 	p Parent
 
+	replacing *menuLevel
 	mu        sync.Mutex
-	pools     [popupKinds][]*popupLevel
+	pools     [popupKinds][]*menuLevel
 	stack     *shell.Stack
 	onDismiss func()
 	blurSeq   uint64
@@ -205,8 +213,12 @@ func (h *Host) open(
 		return false
 	}
 	h.blurSeq++
+	if pres.kind == popupChild && opts.OnSibling != nil {
+		h.replacing = h.cachedLevel(pres.kind, 0)
+	}
 	h.mu.Unlock()
 	h.CloseAll()
+	h.replacing = nil
 
 	var renderer chrome.MenuRenderer = &chrome.DefaultMenuRenderer{}
 	if opts.Renderer != nil {
@@ -227,7 +239,7 @@ func (h *Host) open(
 		h.mu.Unlock()
 		return false
 	}
-	if pres.kind == popupScreen {
+	if pres.kind != popupTray {
 		h.attachParentBridge()
 	}
 	return true
@@ -266,11 +278,9 @@ func (h *Host) CloseAll() {
 	}
 }
 
-// WindowFocusChanged closes the window's menus when it gains focus, and when
-// it loses focus while its menus are non-activating popups. Wayland child
-// popups are left alone: opening a grabbed xdg_popup legitimately sends
-// wl_keyboard::leave to the parent surface while the popup is active. It must
-// run on the window's loop.
+// WindowFocusChanged closes parent-bridged menus on blur, including menus
+// without a native grab. The platform filters keyboard transfers to a grabbed
+// child. Run on the owning document loop.
 func (h *Host) WindowFocusChanged(focused bool) {
 	if h == nil {
 		return
@@ -293,7 +303,7 @@ func (h *Host) dismissLevel(depth int) {
 	}
 }
 
-func (h *Host) fail(lvl *popupLevel) {
+func (h *Host) fail(lvl *menuLevel) {
 	lvl.open.Store(false)
 	lvl.focused.Store(false)
 	lvl.post(func() { lvl.awaiting, lvl.mapped = nil, false })
@@ -345,8 +355,8 @@ func (p *popupPresenter) Reveal(depth int) {
 		p.h.mu.Unlock()
 		lvl.focused.Store(true)
 		p.h.p.Main(func() {
-			if lvl.win != nil {
-				lvl.win.Show()
+			if lvl.open.Load() && lvl.reveal != nil {
+				lvl.reveal()
 			}
 		})
 	})
@@ -356,7 +366,7 @@ func (p *popupPresenter) Reveal(depth int) {
 type popupSurface struct {
 	p     *popupPresenter
 	depth int
-	lvl   *popupLevel
+	lvl   *menuLevel
 }
 
 var (
@@ -438,7 +448,7 @@ func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placeme
 
 // mount builds the level's window content, sizes the engine to it and makes it
 // visible. It runs on the popup's loop.
-func (l *popupLevel) mount(face dom.Element, scale float32) popupGeometry {
+func (l *menuLevel) mount(face dom.Element, scale float32) popupGeometry {
 	eng := l.eng
 	wrap := element.NewBox(eng.Document())
 	background := popupRootBackground(l)
@@ -474,50 +484,30 @@ func (l *popupLevel) mount(face dom.Element, scale float32) popupGeometry {
 	}
 }
 
-// place positions and shows the level's native window. It runs on the app
-// thread; a level that cannot be placed closes the stack through the owning
-// window's loop.
+// MenuPlacement carries the measured card and its native show operation.
+type MenuPlacement struct {
+	// Child describes parent-local placement and the full window extent.
+	Child backend.ChildPlacement
+	// Card excludes any transparent client shadow.
+	Card geom.Size
+	// Screen presents at a mapped point on the platform thread.
+	Screen func(geom.Point)
+	// Failed notifies the stack asynchronously on a placement failure.
+	Failed func()
+}
+
 func (s *popupSurface) place(anchor geom.Rect, g popupGeometry, pl shell.Placement) {
 	lvl := s.lvl
-	win := lvl.win
-	if win == nil {
-		s.p.h.fail(lvl)
+	if !lvl.open.Load() {
 		return
 	}
-	if s.p.kind == popupChild {
-		if !win.Capabilities().Has(backend.CapChildPopupWindow) {
-			s.p.h.fail(lvl)
-			return
-		}
-		size := geom.Size{Width: g.winW, Height: g.winH}
-		child := backend.ChildPlacement{Anchor: anchor, Size: size, Depth: s.depth}
-		win.PlaceChild(child, func(placed bool) {
-			if !placed {
-				s.p.h.fail(lvl)
-			}
-		})
-		return
-	}
-	if s.p.kind == popupTray && s.depth == 0 {
-		s.placeAt(win, g, geom.Point{})
-		return
-	}
-	parent := s.anchorWindow()
-	if parent == nil || !parent.Capabilities().Has(backend.CapScreenCoords) {
-		s.p.h.fail(lvl)
-		return
-	}
-	parent.MapPoint(anchor.Origin, func(origin geom.Point, mapped bool) {
-		if lvl.win == nil || lvl.win.ID() != win.ID() {
-			return
-		}
-		if !mapped {
-			s.p.h.fail(lvl)
-			return
-		}
-		anchor.Origin = origin
-		at := shell.Place(anchor, g.card, unboundedScreen, pl, shell.OffsetsFor(g.pal))
-		s.placeAt(win, g, at)
+	c := shell.MenuPlacement(anchor, pl, shell.OffsetsFor(g.pal))
+	c.Size = geom.Size{Width: g.winW, Height: g.winH}
+	c.Depth = s.depth
+	lvl.show(MenuPlacement{
+		Child: c, Card: g.card,
+		Screen: func(at geom.Point) { lvl.present(s, g, at) },
+		Failed: func() { s.p.h.fail(lvl) },
 	})
 }
 
@@ -525,30 +515,8 @@ func (s *popupSurface) placeAt(win backend.Window, g popupGeometry, at geom.Poin
 	if rs, ok := win.(backend.Resizer); ok {
 		rs.SetContentSize(g.winW, g.winH)
 	}
-	s.present(geom.Point{X: at.X - g.insetL, Y: at.Y - g.insetT})
-}
-
-var unboundedScreen = geom.Rect{
-	Origin: geom.Point{X: -math.MaxFloat32 / 4, Y: -math.MaxFloat32 / 4},
-	Size:   geom.Size{Width: math.MaxFloat32 / 2, Height: math.MaxFloat32 / 2},
-}
-
-func (s *popupSurface) anchorWindow() backend.Window {
-	if s.depth == 0 {
-		return s.p.h.p.Window
-	}
-	prev := s.p.h.levelAt(s.p.kind, s.depth-1)
-	if prev == nil {
-		return nil
-	}
-	return prev.win
-}
-
-func (s *popupSurface) present(at geom.Point) {
-	win := s.lvl.win
-	if win == nil {
-		return
-	}
+	at.X -= g.insetL
+	at.Y -= g.insetT
 	if s.p.kind == popupTray && s.depth == 0 {
 		if pt, ok := win.(backend.Anchorer); ok {
 			pt.ShowAnchored(s.p.trayAnchor, s.p.hasTrayAnchor)
@@ -569,7 +537,7 @@ func (s *popupSurface) present(at geom.Point) {
 // native window is hidden only when it was shown.
 func (s *popupSurface) Hide() {
 	lvl := s.lvl
-	if lvl == nil {
+	if lvl == nil || s.p.h.replacing == lvl {
 		return
 	}
 	main := s.p.h.p.Main
@@ -585,30 +553,26 @@ func (s *popupSurface) Hide() {
 		}
 		lvl.mapped = false
 		lvl.hides.Add(1)
-		main(func() {
-			if lvl.win != nil {
-				lvl.win.Hide()
-			}
-		})
+		main(lvl.hide)
 	})
 }
 
 var errPopupHostClosed = errors.New("gfx: popup host closed")
 
-func (h *Host) levelAt(kind popupKind, depth int) *popupLevel {
+func (h *Host) levelAt(kind popupKind, depth int) *menuLevel {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.cachedLevel(kind, depth)
 }
 
-func (h *Host) cachedLevel(kind popupKind, depth int) *popupLevel {
+func (h *Host) cachedLevel(kind popupKind, depth int) *menuLevel {
 	if pool := h.pools[kind]; depth < len(pool) {
 		return pool[depth]
 	}
 	return nil
 }
 
-func (h *Host) storeLevel(kind popupKind, depth int, lvl *popupLevel) {
+func (h *Host) storeLevel(kind popupKind, depth int, lvl *menuLevel) {
 	pool := h.pools[kind]
 	for len(pool) <= depth {
 		pool = append(pool, nil)
@@ -617,7 +581,7 @@ func (h *Host) storeLevel(kind popupKind, depth int, lvl *popupLevel) {
 	h.pools[kind] = pool
 }
 
-func (h *Host) ensureLevel(kind popupKind, depth int) (*popupLevel, error) {
+func (h *Host) ensureLevel(kind popupKind, depth int) (*menuLevel, error) {
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
@@ -643,7 +607,7 @@ func (h *Host) ensureLevel(kind popupKind, depth int) (*popupLevel, error) {
 
 // newLevel starts a popup level: its engine and loop run at once and its
 // native window is created on the app thread without waiting for it.
-func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
+func (h *Host) newLevel(kind popupKind, depth int) *menuLevel {
 	parentEng := h.p.Engine
 	pref := parentEng.Theme().Preference
 	shadow := drawsClientShadow(kind, h.p.Traits)
@@ -678,7 +642,7 @@ func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
 	case popupTray:
 		winOpts.Title = "Kite Tray Menu"
 	}
-	lvl := &popupLevel{
+	lvl := &menuLevel{
 		depth:     depth,
 		kind:      kind,
 		shadow:    shadow,
@@ -686,32 +650,22 @@ func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
 		presented: func() uint64 { return host.PresentCount(eng) },
 	}
 	req := OpenRequest{
+		Tray:    kind == popupTray,
 		Options: winOpts,
 		Engine:  eng,
 		Handle:  func(raw backend.RawEvent) { h.handle(lvl, raw) },
 		Ready:   func(win backend.Window, err error) { h.ready(lvl, win, err) },
 	}
-	if kind == popupChild {
-		req.ParentWindow = func() backend.Window {
-			if depth == 0 {
-				return h.p.Window
-			}
-			if prev := h.levelAt(kind, depth-1); prev != nil {
-				return prev.win
-			}
-			return nil
-		}
+	if depth > 0 {
+		req.ParentEngine = h.levelAt(kind, depth-1).eng
+	}
+	req.Bind = func(show func(MenuPlacement), hide func(), release func(func())) {
+		lvl.show, lvl.hide, lvl.release = show, hide, release
+	}
+	req.Dismiss = func() {
+		h.p.Engine.PostMacro(func() { h.dismissLevel(depth) })
 	}
 	eng.OnFrameRendered(func() { h.frame(lvl) })
-	eng.OnStop(func() {
-		host.ConfigureThemeHost(eng, nil)
-		host.ConfigureBackdropHost(eng, nil)
-		h.p.Main(func() {
-			if lvl.win != nil {
-				lvl.win.Close()
-			}
-		})
-	})
 	h.p.Open(req)
 	return lvl
 }
@@ -721,7 +675,7 @@ func (h *Host) newLevel(kind popupKind, depth int) *popupLevel {
 // level. Whether the level draws its own shadow was decided before the window
 // existed; the window is only asked to be see-through when it must be, and
 // whether it can be comes from its capabilities, never from its surface.
-func (h *Host) ready(lvl *popupLevel, win backend.Window, err error) {
+func (h *Host) ready(lvl *menuLevel, win backend.Window, err error) {
 	if err == nil && lvl.kind == popupChild {
 		if !win.Capabilities().Has(backend.CapChildPopupWindow) {
 			err = errors.New("gfx: parent window does not support child popups")
@@ -729,12 +683,15 @@ func (h *Host) ready(lvl *popupLevel, win backend.Window, err error) {
 	}
 	if err != nil {
 		if win != nil {
-			win.Close()
+			lvl.release(func() {})
 		}
 		h.fail(lvl)
 		return
 	}
-	lvl.win = win
+	lvl.reveal, lvl.cursor = win.Show, win.SetCursor
+	lvl.present = func(s *popupSurface, g popupGeometry, at geom.Point) {
+		s.placeAt(win, g, at)
+	}
 	canTransparent := win.Capabilities().Has(backend.CapBackdrop)
 	eng := lvl.eng
 	eng.PostMacro(func() {
@@ -745,7 +702,7 @@ func (h *Host) ready(lvl *popupLevel, win backend.Window, err error) {
 	})
 }
 
-func (h *Host) handle(lvl *popupLevel, raw backend.RawEvent) {
+func (h *Host) handle(lvl *menuLevel, raw backend.RawEvent) {
 	eng := lvl.eng
 	switch r := raw.(type) {
 	case *backend.RawBeginFrameEvent:
@@ -764,11 +721,7 @@ func (h *Host) handle(lvl *popupLevel, raw backend.RawEvent) {
 			h.scheduleBlurCheck()
 		}
 	case *backend.RawCloseRequestEvent:
-		h.p.Main(func() {
-			if lvl.win != nil {
-				lvl.win.Close()
-			}
-		})
+		h.p.Engine.PostMacro(func() { h.dismissLevel(lvl.depth) })
 	default:
 		eng.HandleBackendInput(raw)
 	}
@@ -780,7 +733,7 @@ func (h *Host) handle(lvl *popupLevel, raw backend.RawEvent) {
 // the previous menu's content. Submitted, not drawn: a backend holds the frame
 // until the window can take a buffer (a Wayland popup only after showing gave
 // it a role), and draws it as the window maps.
-func (h *Host) frameSubmitted(lvl *popupLevel) {
+func (h *Host) frameSubmitted(lvl *menuLevel) {
 	p := lvl.awaiting
 	if p == nil || lvl.presented() <= p.presented {
 		return
@@ -790,7 +743,7 @@ func (h *Host) frameSubmitted(lvl *popupLevel) {
 	h.p.Main(func() { p.surface.place(p.anchor, p.geometry, p.placement) })
 }
 
-func (h *Host) visibilityChanged(lvl *popupLevel, visible bool) {
+func (h *Host) visibilityChanged(lvl *menuLevel, visible bool) {
 	if !visible && lvl.hides.Load() > 0 {
 		lvl.hides.Add(-1)
 		return
@@ -806,14 +759,14 @@ func (h *Host) visibilityChanged(lvl *popupLevel, visible bool) {
 	}
 }
 
-func (h *Host) frame(lvl *popupLevel) {
+func (h *Host) frame(lvl *menuLevel) {
 	eng := lvl.eng
 	h.frameSubmitted(lvl)
 	if cursor := eng.HoveredCursor(); cursor != lvl.lastCursor {
 		lvl.lastCursor = cursor
 		h.p.Main(func() {
-			if lvl.win != nil {
-				lvl.win.SetCursor(cursor)
+			if lvl.cursor != nil {
+				lvl.cursor(cursor)
 			}
 		})
 	}
@@ -854,8 +807,8 @@ func (h *Host) scheduleBlurCheck() {
 }
 
 // release stops a level's loop and closes its engine and window.
-func (h *Host) release(lvl *popupLevel) {
-	lvl.eng.Close()
+func (h *Host) release(lvl *menuLevel) {
+	lvl.release(func() {})
 }
 
 // Cleanup closes the open menu stack and every popup window, deepest level
@@ -881,11 +834,11 @@ func (h *Host) CleanupThen(done func()) {
 	}
 	h.closed = true
 	pools := h.pools
-	h.pools = [popupKinds][]*popupLevel{}
+	h.pools = [popupKinds][]*menuLevel{}
 	h.stack, h.onDismiss = nil, nil
 	h.mu.Unlock()
 
-	var all []*popupLevel
+	var all []*menuLevel
 	for _, kind := range []popupKind{popupChild, popupTray, popupScreen} {
 		for _, lvl := range slices.Backward(pools[kind]) {
 			if lvl != nil {
@@ -895,10 +848,7 @@ func (h *Host) CleanupThen(done func()) {
 	}
 	for _, lvl := range slices.Backward(all) {
 		next := done
-		done = func() {
-			lvl.eng.OnStop(next)
-			h.release(lvl)
-		}
+		done = func() { lvl.release(next) }
 	}
 	done()
 }
@@ -930,7 +880,7 @@ func popupBackdrop(shadow bool) theme.Backdrop {
 	return theme.BackdropPanel
 }
 
-func popupRootBackground(lvl *popupLevel) style.Color {
+func popupRootBackground(lvl *menuLevel) style.Color {
 	if lvl.shadow || lvl.eng.EffectiveBackdrop() != theme.BackdropOpaque {
 		return style.Transparent
 	}
@@ -939,7 +889,7 @@ func popupRootBackground(lvl *popupLevel) style.Color {
 
 // syncLevelTheme brings a popup engine's theme in line with the owning
 // window's. It runs on the popup's loop.
-func (h *Host) syncLevelTheme(lvl *popupLevel) {
+func (h *Host) syncLevelTheme(lvl *menuLevel) {
 	parentTheme := h.p.Engine.Theme()
 	if lvl.eng.Theme().Preference != parentTheme.Preference {
 		lvl.eng.SetColorSchemePreference(parentTheme.Preference)

@@ -160,6 +160,12 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   of alpha sends `RawCapsChangeEvent` and reports the backdrop inactive. Composition
   failures with a usable device fall back to opaque as a warning; device loss is an error.
   Only `Backend.Close` joins the renderer, after the last native close.
+- `App.CreatePopup` fixes the parent at creation. `PopupHandle` embeds `*surface`. Resolve
+  `PopupSurface` independently of `Presentation`: popup or menu slot, window, app, backend.
+  Native popups use window sessions. Overlays adopt the same body on the parent's loop and
+  share the menu overlay holder. Content sizing measures height at the requested width before
+  showing and on updates. `DismissLight` keeps in-app dismissal even without a grab. A manual
+  ancestor or refused compositor grab records a resolver warning. Manual popups never grab.
 - Each window owns its popups, like a browser page owns its dropdowns: one `popup.Host` per
   surface, set in `surface.popups` before its host loop starts. The menu stack runs on that
   window's host loop; every popup level is an ordinary child window (`WindowOptions.Parent`

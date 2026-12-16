@@ -217,6 +217,17 @@ func (d *windowEvents) disconnect() {
 }
 
 func (d *windowEvents) handle(raw backend.RawEvent) {
+	if d.app != nil && d.s != nil {
+		d.observePopupInput(raw)
+		if p := d.s.popup; p != nil && p.menu != nil {
+			switch raw.(type) {
+			case *backend.WindowError, *backend.RawCapsChangeEvent:
+			default:
+				p.menu.Handle(raw)
+				return
+			}
+		}
+	}
 	switch failure := raw.(type) {
 	case *backend.WindowError:
 		d.app.reportFailure(d.s.ownerWindow(), failure)
@@ -292,6 +303,10 @@ func (d *windowEvents) closeWindow() {
 }
 
 func (d *windowEvents) stopped() {
+	for _, p := range slices.Backward(d.s.overlays) {
+		p.hideOverlay()
+		p.app.schedule(p.forget)
+	}
 	if d.done == nil {
 		host.NotifyClose(d.eng)
 	}
@@ -304,7 +319,7 @@ func (d *windowEvents) stopped() {
 }
 
 func (d *windowEvents) scheduleClose() {
-	d.main(d.closeNative)
+	d.main(func() { d.app.closePopupChildren(d) })
 }
 
 func (d *windowEvents) closeNative() {
@@ -322,16 +337,18 @@ func (d *windowEvents) closeNative() {
 }
 
 func (d *windowEvents) releaseSession() {
-	w := d.s.window
-	d.app.focused.CompareAndSwap(w, nil)
+	w := d.s
+	if w.window != nil {
+		d.app.focused.CompareAndSwap(w.window, nil)
+		w.window.showPending.Store(false)
+	}
 	w.focused.Store(false)
-	d.s.popups.Store(nil)
-	w.showPending.Store(false)
+	w.popups.Store(nil)
 	w.mu.Lock()
 	w.session, w.win = nil, nil
 	w.mu.Unlock()
 	if w.destroyed.Load() {
-		w.eng.Close()
+		w.host.Close()
 	}
 }
 

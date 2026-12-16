@@ -308,7 +308,7 @@ func TestQuitSources(t *testing.T) {
 				started = c
 				switch tc.name {
 				case "window handler":
-					w.eng.PostMacro(a.Quit)
+					w.host.PostMacro(a.Quit)
 				case "OS":
 					b.inject(&backend.RawQuitRequestEvent{})
 				case "policy":
@@ -382,7 +382,7 @@ func TestWindowQuitVotes(t *testing.T) {
 			var refused atomic.Bool
 			var hooks atomic.Int32
 			for i := range 2 {
-				eng := a.TestWindow(WindowConfig{}).eng
+				eng := a.TestWindow(WindowConfig{}).host
 				eng.Document().AddEventListener(event.EventCloseRequest, func(e event.Event) {
 					if i == 1 && tc.name == "one refusal" {
 						e.PreventDefault()

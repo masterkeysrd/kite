@@ -469,6 +469,10 @@ func MeasureContentHeight(e *Window, width float32) float32 {
 	if e.IsClosed() {
 		return 0
 	}
+	if body := e.doc.Body(); body.OwnerDocument() != e.doc {
+		r, _ := body.GetBoundingClientRect()
+		return r.Size.Height
+	}
 	if !AutoHeight(e) {
 		SetAutoHeight(e, true)
 		defer SetAutoHeight(e, false)

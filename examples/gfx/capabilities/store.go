@@ -359,6 +359,7 @@ func snapshotsEqual(a, b capabilitiesSnapshot) bool {
 type openAction func(context.Context, string) error
 
 type hostActions struct {
+	ShowPopup                  func(gfx.Rect)
 	ShowMainWindow             func()
 	HideMainWindow             func()
 	TogglePanel                func()

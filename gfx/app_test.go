@@ -752,7 +752,13 @@ func (p *mockWaylandPopup) PlaceChild(c backend.ChildPlacement, done func(bool))
 	p.enqueue(func() {
 		p.relMu.Lock()
 		p.anchor = c.Anchor
-		p.grab = c.Depth == 0
+		p.grab = c.Depth == 0 && c.Grab == backend.GrabAuto
+		if p.grab && p.root.app.refuseGrab.Load() {
+			p.grab = false
+			if c.GrabRefused != nil {
+				c.GrabRefused()
+			}
+		}
 		p.showCalls++
 		p.relMu.Unlock()
 
@@ -830,6 +836,7 @@ func (s roleSurface) Draw(*backend.DisplayList) (gpu.DrawnFrame, error) {
 func (s roleSurface) Close() error { return nil }
 
 type mockWaylandApp struct {
+	refuseGrab atomic.Bool
 	*mockPlatformApp
 	closeOrderMu sync.Mutex
 	closeOrder   []string

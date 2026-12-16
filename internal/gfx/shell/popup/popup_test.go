@@ -98,6 +98,12 @@ func newPopupRig(
 		Traits: traits,
 		Main:   func(fn func()) { r.main = append(r.main, fn) },
 		Open: func(req OpenRequest) {
+			req.Bind(func(m MenuPlacement) {
+				m.Screen(m.Child.Anchor.Origin)
+			}, window.Hide, func(done func()) {
+				req.Engine.OnStop(done)
+				req.Engine.Close()
+			})
 			r.reqs = append(r.reqs, req)
 		},
 	})
@@ -354,7 +360,7 @@ func TestPopupShadowIsDecidedBeforeTheWindowExists(t *testing.T) {
 				t.Errorf("window backdrop = %v, want %v", got, tc.wantBackdrop)
 			}
 			lvl := r.host.levelAt(tc.kind, 0)
-			if lvl.win != nil {
+			if lvl.reveal != nil || lvl.cursor != nil || lvl.present != nil {
 				t.Fatal("the level already has a window")
 			}
 			surface := &popupSurface{lvl: lvl}
@@ -401,17 +407,17 @@ func TestShadowLevelRootStaysTransparent(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		shadow bool
-		want   func(lvl *popupLevel) style.Color
+		want   func(lvl *menuLevel) style.Color
 	}{
 		{
 			"shadow level on an opaque window",
 			true,
-			func(*popupLevel) style.Color { return style.Transparent },
+			func(*menuLevel) style.Color { return style.Transparent },
 		},
 		{
 			"plain level on an opaque window",
 			false,
-			func(lvl *popupLevel) style.Color {
+			func(lvl *menuLevel) style.Color {
 				return shell.PaletteFor(lvl.eng.Traits(), lvl.eng.Theme(), false).PopupBg
 			},
 		},
@@ -419,7 +425,7 @@ func TestShadowLevelRootStaysTransparent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			eng := host.New(host.Options{Width: 100, Height: 100, ScaleFactor: 1})
 			defer eng.Close()
-			lvl := &popupLevel{eng: eng, shadow: tc.shadow}
+			lvl := &menuLevel{eng: eng, shadow: tc.shadow}
 			if got, want := popupRootBackground(lvl), tc.want(lvl); got != want {
 				t.Errorf("root background = %+v, want %+v", got, want)
 			}
@@ -431,31 +437,31 @@ func TestPopupRootBackground(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		opts host.Options
-		want func(lvl *popupLevel) style.Color
+		want func(lvl *menuLevel) style.Color
 	}{
 		{
 			"opaque popup paints the palette color on its root",
 			host.Options{},
-			func(lvl *popupLevel) style.Color {
+			func(lvl *menuLevel) style.Color {
 				return shell.PaletteFor(lvl.eng.Traits(), lvl.eng.Theme(), false).PopupBg
 			},
 		},
 		{
 			"see-through popup leaves its root transparent",
 			host.Options{Backdrop: theme.BackdropTransparent, BackdropActive: true},
-			func(*popupLevel) style.Color { return style.Transparent },
+			func(*menuLevel) style.Color { return style.Transparent },
 		},
 		{
 			"material popup leaves its root transparent",
 			host.Options{Backdrop: theme.BackdropPanel, BackdropActive: true},
-			func(*popupLevel) style.Color { return style.Transparent },
+			func(*menuLevel) style.Color { return style.Transparent },
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.opts.Width, tc.opts.Height, tc.opts.ScaleFactor = 100, 100, 1
 			eng := host.New(tc.opts)
 			defer eng.Close()
-			lvl := &popupLevel{eng: eng}
+			lvl := &menuLevel{eng: eng}
 			if got, want := popupRootBackground(lvl), tc.want(lvl); got != want {
 				t.Errorf("root background = %+v, want %+v", got, want)
 			}

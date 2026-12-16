@@ -452,10 +452,23 @@ type documentBody struct {
 
 var _ element.Element = (*documentBody)(nil)
 
+// OverlayHost returns an adopted popup body's original host on its owning
+// document loop, or nil for ordinary elements and unadopted bodies.
+func OverlayHost(n dom.Node) *Window {
+	if b, ok := n.(*documentBody); ok && b.OwnerDocument() != b.window.doc {
+		return b.window
+	}
+	return nil
+}
+
 func (b *documentBody) DefaultStyle() style.Style {
 	s := style.S().Width(style.Pct(100))
 	if AutoHeight(b.window) {
 		return s
+	}
+	if b.OwnerDocument() != b.window.doc {
+		_, height, _ := ViewportSize(b.window)
+		return s.Height(style.Px(height))
 	}
 	return s.Height(style.Pct(100))
 }
@@ -473,6 +486,9 @@ func (e *Window) Mount(el dom.Element) {
 
 func (e *Window) Resize(w, h, s float32) {
 	e.resize(w, h, s)
+	if body := e.doc.Body(); body.OwnerDocument() != e.doc && !AutoHeight(e) {
+		internaldom.AsDirtyElement(body).MarkStyleDirty()
+	}
 	size := input.RawResize{Width: w, Height: h, Scale: e.options.ScaleFactor}
 	if events := e.synth.Process(&size); len(events) != 0 {
 		e.deliver(e.doc, events[0])
@@ -751,6 +767,21 @@ func (e *Window) Run(ctx context.Context) error {
 	err := e.options.Host.Run(ctx, e)
 	e.loop.RunLifecycle(e.shutdown)
 	return errors.Join(err, e.err)
+}
+
+// BindOverlay runs a dormant popup's queued setup and subsequent posts on
+// the adopting document loop. Call once on that loop, after moving the body.
+func BindOverlay(e, owner *Window) {
+	e.loop.Paused = nil
+	e.sched.Activate()
+	drain := func() {
+		e.requested.Store(false)
+		if !e.IsClosed() && !e.paused.Load() {
+			e.loop.DrainSetup(e.sched.PendingMacrotasks())
+		}
+	}
+	e.SetWaker(func() { owner.PostMacro(drain) })
+	e.RequestFrame()
 }
 
 func (e *Window) SetWaker(fn func()) {

@@ -168,8 +168,16 @@ type ChildPlacement struct {
 	Anchor geom.Rect
 	// Size is the popup extent in logical points.
 	Size geom.Size
-	// Depth is the menu level. Only depth zero takes the grab.
+	// Depth is the menu level. Submenus share their root's grab.
 	Depth int
+	// Placement selects the preferred edge and alignment.
+	Placement Placement
+	// Offset adjusts the position for menu padding and overlap.
+	Offset geom.Point
+	// Grab selects whether to request an explicit grab.
+	Grab PopupGrab
+	// GrabRefused reports a fallback on the polling thread before completion.
+	GrabRefused func()
 }
 
 // FrameOutcome describes the recording handed back to [Window.EndFrame].

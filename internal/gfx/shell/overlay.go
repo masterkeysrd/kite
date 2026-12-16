@@ -58,7 +58,7 @@ func (o *Overlay) Post(fn func()) {
 type overlaySurface struct {
 	o      *Overlay
 	depth  int
-	holder *element.OverlayElement
+	holder *PopupOverlay
 }
 
 var (
@@ -97,24 +97,55 @@ func (s *overlaySurface) Show(face dom.Element, anchor geom.Rect, p Placement) b
 		bounds.Size = geom.Size{Width: size.Width, Height: size.Height}
 	}
 	at := Place(anchor, size, bounds, p, OffsetsFor(pal))
-	holder := element.NewOverlay(doc)
-	holder.SetConfig(element.OverlayConfig{ZIndex: s.o.zBase + s.depth})
-	holder.SetStyle(style.S().
-		Display(style.DisplayInlineBlock).
-		MarginLeft(max(0, at.X)).
-		MarginTop(max(0, at.Y)))
-	holder.AppendChild(face)
-	doc.AppendChild(holder)
-	s.holder = holder
+	s.holder = NewPopupOverlay(doc, face, s.o.zBase+s.depth)
+	s.holder.Show(geom.Rect{Origin: at})
 	return true
 }
 
 func (s *overlaySurface) Hide() {
-	h := s.holder
-	if h == nil {
+	if s.holder != nil {
+		s.holder.Hide()
+		s.holder = nil
+	}
+}
+
+// PopupOverlay holds a popup subtree on its owning document loop.
+type PopupOverlay struct {
+	holder *element.OverlayElement
+	bounds geom.Rect
+}
+
+// NewPopupOverlay adopts face on the document loop without displaying it.
+func NewPopupOverlay(doc dom.Document, face dom.Element, z int) *PopupOverlay {
+	h := element.NewOverlay(doc)
+	h.SetConfig(element.OverlayConfig{ZIndex: z})
+	h.AppendChild(face)
+	return &PopupOverlay{holder: h}
+}
+
+// Show attaches or moves the overlay on the document loop. Zero size keeps
+// the intrinsic dimensions of a menu face.
+func (o *PopupOverlay) Show(r geom.Rect) {
+	h := o.holder
+	if h.Parent() != nil && o.bounds == r {
 		return
 	}
-	s.holder = nil
+	o.bounds = r
+	s := style.S().Display(style.DisplayInlineBlock).
+		MarginLeft(max(0, r.Origin.X)).MarginTop(max(0, r.Origin.Y))
+	if r.Size.Width > 0 {
+		s = s.Width(style.Px(r.Size.Width)).Height(style.Px(r.Size.Height)).
+			OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden)
+	}
+	h.SetStyle(s)
+	if h.Parent() == nil {
+		h.OwnerDocument().AppendChild(h)
+	}
+}
+
+// Hide detaches the overlay on the document loop, retaining its content.
+func (o *PopupOverlay) Hide() {
+	h := o.holder
 	if doc := h.OwnerDocument(); doc != nil {
 		doc.HideOverlay(h)
 	}

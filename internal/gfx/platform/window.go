@@ -175,6 +175,12 @@ type Placement struct {
 	Rect          geom.Rect
 	Width, Height float32
 	Grab          bool
+	// Position carries the preferred anchor edge and alignment.
+	Position backend.Placement
+	// Offset adjusts menu spacing in logical points.
+	Offset geom.Point
+	// GrabRefused reports a refused grab on the display thread.
+	GrabRefused func()
 }
 
 // Caret describes an IME target.

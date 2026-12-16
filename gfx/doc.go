@@ -58,8 +58,16 @@
 // values that were requested. Setters return nothing, may be called from any
 // goroutine and are applied on the platform thread; [WindowHandle.OnStateChange]
 // reports every change, also as [EventWindowStateChange] on the document.
-// [ViewOf] finds the window or panel that owns a node, like the browser's
+// [ViewOf] finds the window, panel or popup that owns a node, like the browser's
 // document.defaultView. Use [WindowOf] or [PanelOf] for role-specific features.
+//
+// [App.CreatePopup] creates a child document with a fixed parent. Mount content
+// on [PopupHandle.Body] during setup. [PopupHandle.ShowAt] takes a parent-local
+// rectangle and a [Placement]. [DismissLight] hides on Escape, an outside press
+// in the app or parent blur. [DismissManual] leaves dismissal to the app.
+// [PopupSurface] chooses a window or overlay for app popups and managed menus.
+// An overlay shares the parent's document and loop. [PopupSizingContent] fits
+// the height to the body at the requested width before showing and on updates.
 //
 // # Window chrome
 //

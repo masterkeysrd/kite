@@ -22,7 +22,15 @@ func (*Window) ShowContextMenu(menu.Menu, float32, float32) bool { return false 
 
 // PlacePopup creates the role on the display thread.
 func (w *Window) PlacePopup(p platform.Placement) bool {
-	return w.ShowRelativeToParent(p.Rect, p.Width, p.Height, p.Grab)
+	w.popupPosition, w.popupOffset = p.Position, p.Offset
+	w.popupMapping = true
+	defer func() { w.popupMapping = false }()
+	grab := p.Grab && (w.parent == nil || w.parent.xdgPopup == 0 || w.parent.popupGrabbed)
+	ok := w.ShowRelativeToParent(p.Rect, p.Width, p.Height, grab)
+	if p.Grab && !w.popupGrabbed && p.GrabRefused != nil {
+		p.GrabRefused()
+	}
+	return ok
 }
 
 // SetCanvasColor leaves exposed pixels to the submitted buffer.

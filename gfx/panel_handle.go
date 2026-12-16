@@ -2,7 +2,6 @@ package gfx
 
 import (
 	"math"
-	"sync/atomic"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -15,14 +14,13 @@ import (
 // [App.AddPanel].
 //
 // Panels share their state, configuration, theme and change notifications
-// with [WindowHandle]; Show, Hide, Toggle, ShowAnchored and SetPinned exist
-// only here. Every setter may be called from any goroutine and takes effect
-// on the platform thread.
+// with [WindowHandle]. Toggle, ShowAnchored and SetPinned are panel-specific.
+// Every setter may be called from any goroutine and takes effect on the
+// platform thread.
 type PanelHandle struct {
-	*surface
+	managedSurface
 
-	cfg               panelConfig
-	syncingAutoHeight atomic.Bool
+	cfg panelConfig
 
 	lastAutoHeight float32
 	lastAnchor     geom.Rect
@@ -32,7 +30,7 @@ type PanelHandle struct {
 }
 
 func (p *PanelHandle) wireEscapeHide() {
-	p.eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
+	p.host.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
 		ke, ok := ev.(*event.KeyEvent)
 		if !ok || ke.DefaultPrevented() || !ke.MatchString("escape") {
 			return
@@ -48,40 +46,40 @@ func (p *PanelHandle) syncAutoHeight() {
 	if !p.cfg.autoHeight {
 		return
 	}
-	if !p.syncingAutoHeight.CompareAndSwap(false, true) {
-		return
-	}
-	defer p.syncingAutoHeight.Store(false)
+	p.measureHeight(p.cfg.spec.width, p.cfg.minHeight, p.cfg.maxHeight, func(height float32) {
+		if height != p.lastAutoHeight {
+			p.lastAutoHeight = height
+			p.resizeContent(Size{Width: p.cfg.spec.width, Height: height})
+		}
+	})
+}
 
-	measured := host.MeasureContentHeight(p.eng, p.cfg.spec.width)
-	clamped := max(p.cfg.minHeight, measured)
-	if p.cfg.maxHeight > 0 {
-		clamped = min(clamped, p.cfg.maxHeight)
-	}
-	rounded := float32(math.Round(float64(clamped)))
-	if rounded <= 0 {
+func (s *surface) measureHeight(width, low, high float32, apply func(float32)) {
+	if !s.syncingAutoHeight.CompareAndSwap(false, true) {
 		return
 	}
-	p.mu.Lock()
-	changed := rounded != p.lastAutoHeight
-	if changed {
-		p.lastAutoHeight = rounded
+	defer s.syncingAutoHeight.Store(false)
+	height := max(low, host.MeasureContentHeight(s.host, width))
+	if high > 0 {
+		height = min(height, high)
 	}
-	p.mu.Unlock()
-	if changed {
-		width := p.cfg.spec.width
-		p.native(func(win backend.Window) {
-			if rs, ok := win.(backend.Resizer); ok && rs != nil {
-				rs.SetContentSize(width, rounded)
-			}
-		})
-		p.eng.Resize(width, rounded, p.eng.ScaleFactor())
+	if rounded := float32(math.Round(float64(height))); rounded > 0 {
+		apply(rounded)
 	}
+}
+
+func (s *surface) resizeContent(size Size) {
+	s.native(func(win backend.Window) {
+		if rs, ok := win.(backend.Resizer); ok && rs != nil {
+			rs.SetContentSize(size.Width, size.Height)
+		}
+	})
+	s.host.Resize(size.Width, size.Height, s.host.ScaleFactor())
 }
 
 // visible reports whether the panel is currently shown, as its document knows.
 func (p *PanelHandle) visible() bool {
-	return p.eng.Visible()
+	return p.host.Visible()
 }
 
 type trayAnchorProvider interface {
@@ -96,11 +94,11 @@ func (p *PanelHandle) Show() {
 }
 
 func (p *PanelHandle) showNow() {
-	p.eng.SetVisible(true)
+	p.host.SetVisible(true)
 	p.syncAutoHeight()
 	var liveAnchor geom.Rect
 	var hasLive bool
-	if tr := p.eng.Tray(); tr != nil {
+	if tr := p.host.Tray(); tr != nil {
 		if ap, ok := tr.(trayAnchorProvider); ok {
 			liveAnchor, hasLive = ap.AnchorRect()
 		}
@@ -138,7 +136,7 @@ func (p *PanelHandle) hideNow() {
 	p.explicitHide = true
 	p.mu.Unlock()
 	p.native(backend.Window.Hide)
-	p.eng.SetVisible(false)
+	p.host.SetVisible(false)
 }
 
 func (p *PanelHandle) recentlyHiddenByBlur() bool {
@@ -169,7 +167,7 @@ func (p *PanelHandle) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 }
 
 func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
-	p.eng.SetVisible(true)
+	p.host.SetVisible(true)
 	p.syncAutoHeight()
 	p.mu.Lock()
 	if hasAnchor {

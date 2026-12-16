@@ -168,6 +168,24 @@ func TestOverviewDetailsButtonsSelectTheirTab(t *testing.T) {
 	}
 }
 
+func TestPopupHelp(t *testing.T) {
+	var got gfx.Rect
+	actions := hostActions{ShowPopup: func(anchor gfx.Rect) {
+		got = anchor
+	}}
+	cfg := gfxtest.Config{Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight}}
+	env := uitest.Render(t, App.Props(AppProps{Actions: actions}), cfg)
+	click(t, env.Environment, "overview-popup")
+	want, ok := env.GetNodeByID("overview-popup").GetBoundingClientRect()
+	if !ok || got != want || got.Size.Width <= 0 {
+		t.Fatalf("popup anchor = %+v, want %+v", got, want)
+	}
+	help := uitest.Render(t, popupHelp(), gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 280, Height: 92},
+	})
+	expectContains(t, help.Environment, "popup-help", "Escape")
+}
+
 func TestOverviewQuickActions(t *testing.T) {
 	store := newCapabilitiesStore()
 	shown := false

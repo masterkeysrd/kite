@@ -454,6 +454,9 @@ type Window struct {
 	xdgToplevel          uintptr
 	xdgPopup             uintptr
 	popupGrabbed         bool
+	popupMapping         bool
+	popupPosition        backend.Placement
+	popupOffset          geom.Point
 	popupLibdecorGrabbed bool
 	repositionToken      uint32
 	decorManager         uintptr
@@ -1877,6 +1880,9 @@ func (w *Window) Hide() {
 	} else {
 		w.unmapSurface()
 	}
+	if w.popupMapping {
+		return
+	}
 	if wasFocused {
 		w.emit(&backend.RawFocusOutEvent{})
 	}
@@ -2233,6 +2239,7 @@ func (w *Window) parentPopupAnchor(anchor geom.Rect) (parentXdg, parentLayer uin
 
 func (w *Window) createPopupPositioner(anchor geom.Rect, offX, offY int32, width, height float32) (uintptr, popupPositionerParams) {
 	p := computePopupPositioner(anchor, offX, offY, width, height)
+	p.position(w.popupPosition, w.popupOffset)
 	pos := marshal(w.xdgWmBase, xdgWmBaseOpCreatePositioner, &xdgPositionerIface, 0, argPtr(0))
 	if pos == 0 {
 		return 0, p
@@ -3097,7 +3104,7 @@ func onPointerButton(data, _ uintptr, serial, _, button, state uint32) {
 	}
 	if w.csd != nil && w.csd.ownsSurface(w.pointerSurface) {
 		if state == pointerButtonPressed && len(w.activePopups) > 0 {
-			w.dismissPopupsFrom(0)
+			w.emit(&backend.RawFocusOutEvent{})
 		}
 		w.csd.handlePointerButton(w, serial, button, state)
 		return
@@ -3105,12 +3112,6 @@ func onPointerButton(data, _ uintptr, serial, _, button, state uint32) {
 	target := w.pointerTarget
 	if target == nil || target.closed.Load() {
 		return
-	}
-	// Per the Wayland xdg_popup grab spec (and libdecor demo.c), clicks on the
-	// same client's parent surface are delivered normally instead of firing
-	// popup_done, so dismiss active popups when the user presses on the parent.
-	if state == pointerButtonPressed && target == w && len(w.activePopups) > 0 {
-		w.dismissPopupsFrom(0)
 	}
 	raw := translatePointerButton(target.pointerX, target.pointerY, button, state, w.currentMods())
 	if raw == nil {
@@ -3184,6 +3185,12 @@ func onKeyboardLeave(data, _ uintptr, _ uint32, surface uintptr) {
 	}
 	if target == nil {
 		return
+	}
+	// Keyboard transfer to a grabbed child is not an application blur.
+	for _, child := range w.activePopups {
+		if child.popupGrabbed && child.popupParent == target {
+			return
+		}
 	}
 	target.focused = false
 	target.emit(&backend.RawFocusOutEvent{})
@@ -3335,9 +3342,6 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 		w.notifyFrameChanged()
 		w.activated = activated
 		if w.wasActivated && prevActivated && !activated {
-			if len(w.activePopups) > 0 && !w.activePopups[0].popupGrabbed {
-				w.dismissPopupsFrom(0)
-			}
 			if w.focused {
 				w.focused = false
 				w.emit(&backend.RawFocusOutEvent{})

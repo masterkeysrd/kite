@@ -688,6 +688,26 @@ func computePopupPositioner(anchor geom.Rect, offsetX, offsetY int32, width, hei
 	return p
 }
 
+func (p *popupPositionerParams) position(at backend.Placement, offset geom.Point) {
+	const (
+		top, bottom, left, right                   = 1, 2, 3, 4
+		topLeft, bottomLeft, topRight, bottomRight = 5, 6, 7, 8
+	)
+	edges := [...][3][2]uint32{
+		backend.SideBottom: {{bottomLeft, bottomRight}, {bottom, bottom}, {bottomRight, bottomLeft}},
+		backend.SideTop:    {{topLeft, topRight}, {top, top}, {topRight, topLeft}},
+		backend.SideRight:  {{topRight, bottomRight}, {right, right}, {bottomRight, topRight}},
+		backend.SideLeft:   {{topLeft, bottomLeft}, {left, left}, {bottomLeft, topLeft}},
+	}
+	if at.Side > backend.SideLeft || at.Align > backend.AlignEnd {
+		at = backend.Placement{}
+	}
+	pair := edges[at.Side][at.Align]
+	p.anchor, p.gravity = pair[0], pair[1]
+	p.offsetX = int32(math.Round(float64(offset.X)))
+	p.offsetY = int32(math.Round(float64(offset.Y)))
+}
+
 // prepareDisplayRead loops wl_display_prepare_read / wl_display_dispatch_pending
 // until prepare returns 0 (incrementing libwayland's reader_count so the caller
 // must pair it with one read_events or cancel_read) or dispatchPending fails

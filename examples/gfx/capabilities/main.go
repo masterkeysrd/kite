@@ -18,6 +18,23 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 )
 
+type popupHelpStyle struct {
+	Card style.Style
+}
+
+var helpStyle = popupHelpStyle{
+	Card: style.S().Padding(16).Background(demoutil.PageBg).Color(demoutil.Ink),
+}
+
+var popupHelp = kitex.FC("PopupHelp", func(kitex.NoProps) kitex.Node {
+	s := helpStyle
+	return ui.Box.Style(s.Card,
+		ui.Text(ui.TextProps{ID: "popup-help"},
+			kitex.Text("Press Escape or click outside this popup to dismiss it."),
+		),
+	)
+})
+
 // AppProps configures App.
 type AppProps struct {
 	Store     *capabilitiesStore
@@ -496,6 +513,11 @@ func runMultiSurface(
 		mainWinCfg.Backdrop = gfx.BackdropTransparent
 	}
 	mainWin = app.CreateWindow(mainWinCfg)
+	popup := app.CreatePopup(mainWin, gfx.PopupConfig{Width: 280, Sizing: gfx.PopupSizingContent})
+	ui.CreateRoot(popup.Body()).Render(popupHelp())
+	actions.ShowPopup = func(anchor gfx.Rect) {
+		popup.ShowAt(anchor, gfx.Placement{})
+	}
 
 	customWin = app.CreateWindow(gfx.WindowConfig{
 		Title:       "Kite Custom Titlebar",

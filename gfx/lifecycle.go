@@ -107,7 +107,9 @@ func (a *App) askWindows() {
 			continue
 		}
 		v.waiting[w.id] = struct{}{}
-		w.eng.PostMacro(func() { a.requestWindowVote(w, v) })
+		w.eng.PostMacro(func() {
+			a.requestWindowVote(w, v)
+		})
 	}
 }
 
@@ -160,7 +162,9 @@ func (a *App) closeStoppedWindows() {
 	}
 	a.life.phase = closingWindows
 	for _, w := range a.hosts {
-		w.closeWindow()
+		if w.s == nil || w.s.popup == nil {
+			w.closeWindow()
+		}
 	}
 }
 
@@ -185,11 +189,15 @@ func (a *App) finishWindowVote() {
 
 func (a *App) requestAppVote() {
 	answer := a.life.request()
-	a.callbacks.checkpoint(func() { a.postAppVote(answer) })
+	a.callbacks.checkpoint(func() {
+		a.postAppVote(answer)
+	})
 }
 
 func (a *App) postAppVote(answer QuitAction) {
-	a.schedule(func() { a.life.decision, a.life.answered = answer, true })
+	a.schedule(func() {
+		a.life.decision, a.life.answered = answer, true
+	})
 }
 
 func (a *App) beginStop() {
@@ -217,5 +225,7 @@ func (a *App) runStopHook() {
 }
 
 func (a *App) postStopDone() {
-	a.schedule(func() { a.life.stopDone = true })
+	a.schedule(func() {
+		a.life.stopDone = true
+	})
 }

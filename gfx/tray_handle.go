@@ -85,8 +85,8 @@ func (th *TrayHandle) open(pApp backend.Backend) error {
 	}
 	t.OnClick(th.dispatchClick)
 
-	if panel != nil && panel.eng.Tray() == nil {
-		panel.eng.SetTray(exposed)
+	if panel != nil && panel.host.Tray() == nil {
+		panel.host.SetTray(exposed)
 	}
 	return nil
 }
@@ -96,7 +96,7 @@ func (th *TrayHandle) wrapTrayMenu(m menu.Menu) menu.Menu {
 	panel := th.boundPanel
 	th.mu.Unlock()
 	if panel != nil {
-		return wrapMenuCallbacks(panel.eng, m)
+		return wrapMenuCallbacks(panel.host, m)
 	}
 	return m.Clone()
 }
@@ -138,7 +138,9 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 		}
 		if s := th.trayMenuSurface(); s != nil && s.menus() != nil {
 			host, trayMenu := s.menus(), th.wrapTrayMenu(m)
-			s.eng.PostMacro(func() { host.ShowTrayMenu(trayMenu, ev.Anchor, ev.HasAnchor) })
+			s.host.PostMacro(func() {
+				host.ShowTrayMenu(trayMenu, ev.Anchor, ev.HasAnchor)
+			})
 			return
 		}
 	}
@@ -166,7 +168,9 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 		}
 	}
 	if onClick != nil {
-		th.app.callbacks.post(func() { onClick(ev) })
+		th.app.callbacks.post(func() {
+			onClick(ev)
+		})
 	}
 }
 
@@ -254,8 +258,8 @@ func (th *TrayHandle) BindPanel(p *PanelHandle) {
 	}
 	if t != nil {
 		t.OnClick(th.dispatchClick)
-		if p != nil && p.eng.Tray() == nil {
-			p.eng.SetTray(exposed)
+		if p != nil && p.host.Tray() == nil {
+			p.host.SetTray(exposed)
 		}
 	}
 }

@@ -195,6 +195,38 @@ Keyboard follows the platform Traits: where `MenuBarAltKeys` is set (Windows, Li
 
 ### Floating popups
 
+Use `app.CreatePopup(parent, gfx.PopupConfig{Width: 280, Sizing: gfx.PopupSizingContent})`
+for a non-activating popup. Mount content with `ui.CreateRoot(popup.Body()).Render(content)`
+during setup. Once the parent is open, call `popup.ShowAt(rect, gfx.Placement{})`
+with a logical rectangle from the parent. The default is below, aligned to the start.
+`gfx.Placement{Side: gfx.SideRight, Align: gfx.AlignEnd}` requests the right edge and
+bottom alignment. Placement flips when space is limited. `Show` reuses the last anchor;
+`Hide` retains the content, `Close` retains the document, and `Destroy` releases both.
+
+`PopupSizingFixed` (default) uses `Width` and `Height` (220 × 120 by default).
+`PopupSizingContent` measures the body's height at the requested width before showing
+and when content changes, limited by the available space. `SetSize` changes the
+requested dimensions; content sizing still determines the height.
+
+`PopupConfig.PopupSurface` overrides the window and app defaults. Auto uses an
+in-window overlay on the web and whenever popup windows are unavailable. The same
+body moves into the parent's document and uses its loop and viewport. An explicit
+`PopupSurfaceWindow` falls back to an overlay with a warning in `app.ResolvedConfig().Warnings`.
+
+`DismissLight` (default) hides on Escape, a press outside the popup in the app, or
+parent focus loss. `DismissManual` never grabs input and leaves dismissal to the app.
+A native grab extends dismissal to other apps where supported. A manual ancestor or
+refused compositor grab leaves in-app dismissal active and records a warning in
+`app.ResolvedConfig().Warnings`. A new grab closes conflicting levels above its parent.
+
+Managed context menus and menu-bar dropdowns use `PopupHandle` for window levels.
+`PopupSurface` selects **where** Kite draws them, independently of `Presentation`.
+Set `PopupSurface` on `ContextMenuConfig` or `AppMenuConfig` to override `WindowConfig`,
+which overrides `AppConfig`. `PopupSurfaceAuto` inherits, then uses a window where
+available. `PopupSurfaceOverlay` keeps menus inside the viewport; `PopupSurfaceWindow`
+requests a window and falls back to an overlay when unsupported.
+See **All → Menus → Popup help** in `examples/gfx/capabilities` for an app popup.
+
 How floating popups are presented for menu bar dropdowns and Kite-rendered context menus:
 
 - **Wayland:** Native `xdg_popup` + `xdg_positioner` child popups with `BackdropPanel` (rounded KDE blur when available, `xdg_shell` v3 in-place `reposition` when hovering across menu bar items).

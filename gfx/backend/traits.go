@@ -11,6 +11,8 @@ const DefaultQuitDeadline = 5 * time.Second
 // windows, panels, popups, and menus render with a single consistent
 // convention set.
 type Traits struct {
+	// PrefersPopupOverlays keeps automatic managed menus in the host viewport.
+	PrefersPopupOverlays bool
 	// StayAfterLastWindow keeps a windowless app alive by default.
 	StayAfterLastWindow bool
 	// QuitDeadline bounds the window vote. Zero selects [DefaultQuitDeadline].

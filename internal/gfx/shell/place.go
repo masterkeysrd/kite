@@ -1,96 +1,97 @@
 package shell
 
-import "github.com/masterkeysrd/kite/core/geom"
+import (
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
+)
 
-// Offsets are the gaps placement leaves around an anchor. They come from the
-// palette, never from literals at the call site.
+// Offsets are the gaps placement leaves around an anchor.
 type Offsets struct {
-	// Gap separates a popup from the edge of its anchor on the main axis.
+	// Gap separates a popup from its anchor.
 	Gap float32
-	// SubmenuOverlap is how far a submenu overlaps its parent row.
+	// SubmenuOverlap overlaps the parent row.
 	SubmenuOverlap float32
-	// SubmenuLift raises a submenu so its first row lines up with the parent
-	// row.
+	// SubmenuLift aligns the first row with the parent row.
 	SubmenuLift float32
 }
 
 // OffsetsFor derives placement offsets from a palette.
 func OffsetsFor(pal Palette) Offsets {
-	return Offsets{
-		Gap:            pal.PopupPad,
-		SubmenuOverlap: pal.SubmenuOverlap,
-		SubmenuLift:    pal.PopupPad,
-	}
+	return Offsets{pal.PopupPad, pal.SubmenuOverlap, pal.PopupPad}
 }
 
-// Place returns the top-left corner of a popup of the given size opened from
-// anchor. When the preferred side does not fit inside bounds and the opposite
-// side has more room, the popup flips; the result is then clamped so the popup
-// stays inside bounds where it can.
-func Place(
-	anchor geom.Rect,
-	size geom.Size,
-	bounds geom.Rect,
-	p Placement,
-	off Offsets,
-) geom.Point {
-	var pt geom.Point
-	left, top := anchor.Origin.X, anchor.Origin.Y
-	right, bottom := left+anchor.Size.Width, top+anchor.Size.Height
+// MenuPlacement translates a menu preference into a popup placement on any loop.
+func MenuPlacement(anchor geom.Rect, p Placement, off Offsets) backend.ChildPlacement {
+	c := backend.ChildPlacement{Anchor: anchor, Offset: geom.Point{Y: off.Gap}}
 	switch p {
 	case PlaceRight:
-		pt = geom.Point{X: right - off.SubmenuOverlap, Y: top - off.SubmenuLift}
-		if pt.X+size.Width > bounds.Origin.X+bounds.Size.Width {
-			flipped := left - size.Width + off.SubmenuOverlap
-			if flipped >= bounds.Origin.X {
-				pt.X = flipped
-			}
-		}
+		c.Placement.Side = backend.SideRight
+		c.Offset = geom.Point{X: -off.SubmenuOverlap, Y: -off.SubmenuLift}
 	case PlaceBelow:
-		pt = geom.Point{X: left + (anchor.Size.Width-size.Width)/2, Y: bottom + off.Gap}
+		c.Placement.Align = backend.AlignCenter
 	case PlaceBelowEnd:
-		pt = geom.Point{X: right - size.Width, Y: bottom + off.Gap}
-	case PlaceBelowStart:
-		pt = geom.Point{X: left, Y: bottom + off.Gap}
-	default:
-		pt = geom.Point{X: left, Y: top}
-		if anchor.Size.Height > 1 {
-			pt.Y = bottom + off.Gap
+		c.Placement.Align = backend.AlignEnd
+	case PlaceAuto:
+		if anchor.Size.Height <= 1 {
+			c.Anchor.Size.Height = 0
+			c.Offset.Y = 0
 		}
 	}
-	if p != PlaceRight {
-		pt.Y = flipVertical(pt.Y, top, bottom, size.Height, bounds, p, off)
-	}
-	return clamp(pt, size, bounds)
+	return c
 }
 
-func flipVertical(
-	y, top, bottom, height float32,
-	bounds geom.Rect,
-	p Placement,
-	off Offsets,
-) float32 {
-	limit := bounds.Origin.Y + bounds.Size.Height
-	if y+height <= limit {
-		return y
-	}
-	gap := off.Gap
-	if p == PlaceAuto && bottom-top <= 1 {
-		gap = 0
-	}
-	above := top - gap - height
-	spaceBelow := limit - y
-	spaceAbove := top - bounds.Origin.Y
-	if above >= bounds.Origin.Y || spaceAbove > spaceBelow {
-		return above
-	}
-	return y
+// Place returns the clamped origin of a managed menu.
+func Place(anchor geom.Rect, size geom.Size, bounds geom.Rect, p Placement, off Offsets) geom.Point {
+	c := MenuPlacement(anchor, p, off)
+	c.Size = size
+	return PlacePopup(c, bounds)
 }
 
-func clamp(pt geom.Point, size geom.Size, bounds geom.Rect) geom.Point {
-	maxX := bounds.Origin.X + bounds.Size.Width - size.Width
-	maxY := bounds.Origin.Y + bounds.Size.Height - size.Height
+// PlacePopup positions a popup from any loop. It flips toward more space
+// before clamping both axes to the available bounds.
+func PlacePopup(c backend.ChildPlacement, bounds geom.Rect) geom.Point {
+	x := axis{c.Anchor.Origin.X, c.Anchor.Size.Width, c.Size.Width, c.Offset.X}
+	y := axis{c.Anchor.Origin.Y, c.Anchor.Size.Height, c.Size.Height, c.Offset.Y}
+	at := c.Placement
+	pt := geom.Point{}
+	if at.Side == backend.SideLeft || at.Side == backend.SideRight {
+		pt.X = x.edge(bounds.Origin.X, bounds.Size.Width, at.Side)
+		pt.Y = y.align(at.Align)
+	} else {
+		pt.X = x.align(at.Align)
+		pt.Y = y.edge(bounds.Origin.Y, bounds.Size.Height, at.Side)
+	}
+	maxX := bounds.Origin.X + bounds.Size.Width - c.Size.Width
+	maxY := bounds.Origin.Y + bounds.Size.Height - c.Size.Height
 	pt.X = max(bounds.Origin.X, min(pt.X, maxX))
 	pt.Y = max(bounds.Origin.Y, min(pt.Y, maxY))
 	return pt
+}
+
+type axis struct{ start, span, size, offset float32 }
+
+func (a axis) align(align backend.Alignment) float32 {
+	pos := a.start + a.offset
+	switch align {
+	case backend.AlignCenter:
+		pos += (a.span - a.size) / 2
+	case backend.AlignEnd:
+		pos += a.span - a.size
+	}
+	return pos
+}
+
+func (a axis) edge(lo, extent float32, side backend.Side) float32 {
+	before := a.start - a.size - a.offset
+	after := a.start + a.span + a.offset
+	left := before - lo
+	right := lo + extent - after - a.size
+	if side == backend.SideLeft || side == backend.SideTop {
+		if left >= 0 || left >= right {
+			return before
+		}
+	} else if right < 0 && left > right {
+		return before
+	}
+	return after
 }

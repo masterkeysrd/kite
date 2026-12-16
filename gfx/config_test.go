@@ -422,6 +422,7 @@ var configLifetimes = map[string]map[string]liveField{
 		"AppMenuConfig":         {"SetAppMenuPresentation", "AppMenu"},
 		"ContextMenu":           {"SetContextMenuPresentation", "ContextMenu"},
 		"CloseAction":           {},
+		"PopupSurface":          {},
 		"MacOS":                 {},
 		"Windows":               {},
 		"Linux":                 {},

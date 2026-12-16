@@ -394,6 +394,8 @@ type ContextMenuButtonProps struct {
 	Label string
 	Kind  actionKind
 	Show  func(x, y float32)
+	// ShowPopup receives the button bounds on the document loop.
+	ShowPopup func(gfx.Rect)
 }
 
 // ContextMenuButton opens the context menu right below itself.
@@ -409,6 +411,10 @@ var ContextMenuButton = kitex.FC("ContextMenuButton", func(p ContextMenuButtonPr
 		x, y := float32(420), float32(250)
 		if btnRef.Current != nil {
 			if r, ok := btnRef.Current.GetBoundingClientRect(); ok {
+				if p.ShowPopup != nil {
+					p.ShowPopup(r)
+					return
+				}
 				x = r.Origin.X
 				y = r.Origin.Y + r.Size.Height + 4
 			}

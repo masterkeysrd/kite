@@ -34,9 +34,9 @@ func newRunFakeApp() *runFakeApp {
 func FixtureHost(w Window) *host.Window {
 	switch h := w.(type) {
 	case *WindowHandle:
-		return h.eng
+		return h.host
 	case *PanelHandle:
-		return h.eng
+		return h.host
 	default:
 		return nil
 	}
@@ -92,7 +92,7 @@ func TestCreateWindowHasClipboard(t *testing.T) {
 	}
 	win := app.CreateWindow(WindowConfig{})
 	defer win.Destroy()
-	if win.eng.Clipboard() == nil {
+	if win.host.Clipboard() == nil {
 		t.Fatal("window engine has no clipboard by default")
 	}
 }

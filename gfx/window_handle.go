@@ -27,15 +27,13 @@ import (
 // goroutine and takes effect on the platform thread; read the outcome with
 // State or OnStateChange.
 type WindowHandle struct {
-	*surface
+	managedSurface
 
 	// Creation policy retained across sessions.
 	defaultClose CloseAction
 	hidden       bool
 
 	// Current native session and deferred visibility request.
-	session     *windowEvents
-	opening     atomic.Pointer[promise.Promise[promise.None]]
 	showPending atomic.Bool
 }
 
@@ -44,36 +42,40 @@ var ErrDestroyed = errors.New("gfx: window destroyed")
 
 var errNotRunning = errors.New("gfx: app not running")
 
+type pendingOpen = atomic.Pointer[promise.Promise[promise.None]]
+
 type openRequest struct {
-	window   *WindowHandle
+	window   *surface
 	complete func(promise.None, error)
 }
 
 // Open starts native creation without waiting. The result belongs to the app loop.
-func (w *WindowHandle) Open() *promise.Promise[promise.None] {
+func (w *WindowHandle) Open() *promise.Promise[promise.None] { return w.open() }
+
+func (s *surface) open() *promise.Promise[promise.None] {
 	ctx := context.Background()
-	if w.app != nil {
-		ctx = scheduler.WithScheduler(ctx, &w.app.callbacks)
+	if s.app != nil {
+		ctx = scheduler.WithScheduler(ctx, &s.app.callbacks)
 	}
 	p, done := promise.Deferred[promise.None](ctx)
-	if w.destroyed.Load() {
+	if s.destroyed.Load() {
 		done(promise.None{}, ErrDestroyed)
 		return p
 	}
-	if w.isOpen() {
+	if s.isOpen() {
 		done(promise.None{}, nil)
 		return p
 	}
-	for !w.opening.CompareAndSwap(nil, p) {
-		if pending := w.opening.Load(); pending != nil {
+	for !s.opening.CompareAndSwap(nil, p) {
+		if pending := s.opening.Load(); pending != nil {
 			return pending
 		}
 	}
 	complete := func(value promise.None, err error) {
-		w.opening.Store(nil)
+		s.opening.Store(nil)
 		done(value, err)
 	}
-	req := &openRequest{window: w, complete: complete}
+	req := &openRequest{window: s, complete: complete}
 	if err := req.submit(); err != nil {
 		complete(promise.None{}, err)
 	}
@@ -126,22 +128,28 @@ func (r *openRequest) create() {
 }
 
 func (r *openRequest) fail(err error) {
-	host.OpenError(r.window.eng)
+	host.OpenError(r.window.host)
 	r.complete(promise.None{}, err)
 }
 
-func (w *WindowHandle) openNative() error {
-	a := w.app
-	if w.destroyed.Load() {
+func (s *surface) openNative() error {
+	a := s.app
+	if s.destroyed.Load() {
 		return ErrDestroyed
 	}
 	if !a.accepting.Load() || a.life.ctx.Err() != nil || a.life.forced {
 		return errNotRunning
 	}
-	if w.isOpen() {
+	if s.isOpen() {
 		return nil
 	}
-	_, err := a.openSurfaceWindow(a.be, w.surface, w.closeRequested)
+	var closeRequest func() bool
+	if s.window != nil {
+		closeRequest = s.window.closeRequested
+	} else if s.popup != nil {
+		closeRequest = s.popup.closeRequested
+	}
+	_, err := a.openSurfaceWindow(a.be, s, closeRequest)
 	if _, fatal := errors.AsType[*backend.BackendError](err); fatal {
 		a.setErr(err)
 		a.forceStop()
@@ -152,7 +160,7 @@ func (w *WindowHandle) openNative() error {
 // Show requests visibility after the first retained frame.
 func (w *WindowHandle) Show() {
 	if w.app == nil {
-		w.eng.SetVisible(true)
+		w.host.SetVisible(true)
 		return
 	}
 	w.Post(w.showWhenReady)
@@ -163,7 +171,7 @@ func (w *WindowHandle) showWhenReady() {
 	if d == nil {
 		return
 	}
-	if host.Ready(w.eng) {
+	if host.Ready(w.host) {
 		d.win.Show()
 	} else {
 		w.showPending.Store(true)
@@ -173,7 +181,7 @@ func (w *WindowHandle) showWhenReady() {
 // Hide hides the window without destroying it.
 func (w *WindowHandle) Hide() {
 	if w.app == nil {
-		w.eng.SetVisible(false)
+		w.host.SetVisible(false)
 		return
 	}
 	w.Post(w.hideNative)
@@ -181,7 +189,7 @@ func (w *WindowHandle) Hide() {
 
 func (w *WindowHandle) hideNative() {
 	w.showPending.Store(false)
-	host.OnReady(w.eng, nil)
+	host.OnReady(w.host, nil)
 	if d := w.currentSession(); d != nil {
 		d.win.Hide()
 	}
@@ -202,10 +210,10 @@ func (w *WindowHandle) applyTitle(title string) {
 	w.notify()
 }
 
-func (w *WindowHandle) currentSession() *windowEvents {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.session
+func (s *surface) currentSession() *windowEvents {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.session
 }
 
 // Close requests a cancellable close on the document loop. It keeps the
@@ -227,9 +235,9 @@ func (w *WindowHandle) Destroy() {
 	}
 	if a := w.app; a != nil {
 		a.mu.Lock()
-		w.eng.CancelWorkers()
+		w.host.CancelWorkers()
 		if a.running.Load() && !a.joining {
-			a.jobs.Go(w.eng.WaitWorkers)
+			a.jobs.Go(w.host.WaitWorkers)
 		}
 		a.windows = slices.DeleteFunc(a.windows, func(x *WindowHandle) bool { return w == x })
 		a.mu.Unlock()
@@ -238,25 +246,25 @@ func (w *WindowHandle) Destroy() {
 	if d := w.currentSession(); d != nil {
 		d.closeWindow()
 	} else {
-		w.eng.Close()
+		w.host.Close()
 	}
 }
 
 // Update queues fn in order with Post and returns a caller-owned result.
-func (w *WindowHandle) Update(ctx context.Context, fn func()) *promise.Promise[promise.None] {
+func (s *surface) Update(ctx context.Context, fn func()) *promise.Promise[promise.None] {
 	p, done := promise.Deferred[promise.None](ctx)
-	if w.destroyed.Load() {
+	if s.destroyed.Load() {
 		done(promise.None{}, ErrDestroyed)
 		return p
 	}
-	if w.eng.Scheduler().IsStopped() {
+	if s.host.Scheduler().IsStopped() {
 		done(promise.None{}, errNotRunning)
 		return p
 	}
 	cancel := func() { done(promise.None{}, context.Canceled) }
-	stop := context.AfterFunc(w.eng.WorkerContext(), cancel)
+	stop := context.AfterFunc(s.host.WorkerContext(), cancel)
 	run := updateTask(ctx, fn, done)
-	w.eng.PostMacro(func() {
+	s.host.PostMacro(func() {
 		if stop() {
 			run()
 		}
@@ -265,9 +273,9 @@ func (w *WindowHandle) Update(ctx context.Context, fn func()) *promise.Promise[p
 }
 
 // Post queues fn as a macrotask on the window loop, from any goroutine.
-func (w *WindowHandle) Post(fn func()) {
-	if fn != nil && !w.destroyed.Load() {
-		w.eng.PostMacro(fn)
+func (s *surface) Post(fn func()) {
+	if fn != nil && !s.destroyed.Load() {
+		s.host.PostMacro(fn)
 	}
 }
 
@@ -280,24 +288,26 @@ func (w *WindowHandle) Focused() bool {
 func (a *App) FocusedWindow() *WindowHandle { return a.focused.Load() }
 
 // Pause suspends tasks and frames until Resume.
-func (w *WindowHandle) Pause() {
-	if !w.destroyed.Load() {
-		w.eng.Pause()
+func (s *surface) Pause() {
+	if !s.destroyed.Load() {
+		s.host.Pause()
 	}
 }
 
 // Resume wakes the document loop and requests a repaint.
-func (w *WindowHandle) Resume() {
-	if !w.destroyed.Load() {
-		w.Post(w.eng.Repaint)
-		w.eng.Resume()
+func (s *surface) Resume() {
+	if !s.destroyed.Load() {
+		s.Post(s.host.Repaint)
+		s.host.Resume()
 	}
 }
 
 // OnReadyToShow adds a listener for the first retained frame of each Open.
-func (w *WindowHandle) OnReadyToShow(fn event.Listener) {
+func (s *surface) OnReadyToShow(fn event.Listener) {
 	if fn != nil {
-		w.post(func() { w.eng.Document().AddEventListener(event.EventReadyToShow, fn) })
+		s.post(func() {
+			s.host.Document().AddEventListener(event.EventReadyToShow, fn)
+		})
 	}
 }
 
@@ -347,7 +357,7 @@ func (c *titleBarChange) record() bool {
 func (c *titleBarChange) apply() {
 	w := c.window
 	style, _ := c.cfg.Area.WindowChrome()
-	if !host.SetTitleBarStyle(w.eng, uint8(style), c.refused) && w.isOpen() {
+	if !host.SetTitleBarStyle(w.host, uint8(style), c.refused) && w.isOpen() {
 		c.restore()
 		return
 	}
@@ -356,7 +366,7 @@ func (c *titleBarChange) apply() {
 }
 
 func (c *titleBarChange) refused() {
-	c.window.eng.PostMacro(c.restore)
+	c.window.host.PostMacro(c.restore)
 }
 
 func (c *titleBarChange) restore() {
@@ -375,32 +385,32 @@ func (c *titleBarChange) restore() {
 // titlebar. Call it from a press handler. Backends without window management
 // ignore it.
 func (w *WindowHandle) StartDrag() {
-	host.StartWindowDrag(w.eng)
+	host.StartWindowDrag(w.host)
 }
 
 // StartResize begins an OS-driven resize along edge. Call it from a press
 // handler on a custom resize strip. Backends without window management ignore
 // it.
 func (w *WindowHandle) StartResize(edge ResizeEdge) {
-	host.StartWindowResize(w.eng, uint8(edge))
+	host.StartWindowResize(w.host, uint8(edge))
 }
 
 // RequestClose requests the same cancellable close as the OS close button.
 func (w *WindowHandle) RequestClose() {
 	if w.app == nil {
-		host.CloseWindow(w.eng)
+		host.CloseWindow(w.host)
 		return
 	}
 	w.Close()
 }
 
 // ShowWindowMenu requests the system menu at window coordinates.
-func (w *WindowHandle) ShowWindowMenu(x, y float32) { host.ShowWindowMenuAt(w.eng, x, y) }
+func (w *WindowHandle) ShowWindowMenu(x, y float32) { host.ShowWindowMenuAt(w.host, x, y) }
 
 // SetAppMenu replaces the window's application menu.
 func (w *WindowHandle) SetAppMenu(m menu.Menu) {
 	w.post(func() {
-		w.eng.SetAppMenu(m)
+		w.host.SetAppMenu(m)
 	})
 }
 
@@ -423,7 +433,7 @@ func (w *WindowHandle) SetAppMenuPresentation(p Presentation) {
 		return true
 	}, func() {
 		if w.app != nil && w.app.res != nil {
-			_, warn := w.app.res.ResolveAppMenu(p, false, w.eng.Caps())
+			_, warn := w.app.res.ResolveAppMenu(p, false, w.host.Caps())
 			if warn != nil {
 				w.warn(warn.Field, warn.Message)
 			}
@@ -452,7 +462,7 @@ func (w *WindowHandle) SetContextMenuPresentation(p Presentation) {
 		w.mu.Unlock()
 		return true
 	}, func() {
-		w.eng.CloseContextMenu()
+		w.host.CloseContextMenu()
 		w.menus().CloseAll()
 		w.mainDo(w.refreshContextMenus)
 	})
@@ -460,7 +470,7 @@ func (w *WindowHandle) SetContextMenuPresentation(p Presentation) {
 
 func (w *WindowHandle) refreshContextMenus() {
 	w.rewireContextMenus()
-	w.eng.PostMacro(w.notify)
+	w.host.PostMacro(w.notify)
 }
 
 func (w *WindowHandle) rewireContextMenus() {
@@ -469,10 +479,10 @@ func (w *WindowHandle) rewireContextMenus() {
 		return
 	}
 	if w.app == nil {
-		wireWindowMenuTargets(win, w.eng, w.menuWiring(), runInline)
+		wireWindowMenuTargets(win, w.host, w.menuWiring(), runInline)
 		return
 	}
-	w.app.wireSurfaceMenuTargets(w.surface, win, w.eng)
+	w.app.wireSurfaceMenuTargets(w.surface, win, w.host)
 }
 
 // ContextMenuOptions configure how a context menu opens and looks. It is
@@ -498,7 +508,7 @@ func (s *surface) ShowContextMenu(m menu.Menu, at Point, opts ContextMenuOptions
 	if s.destroyed.Load() {
 		return
 	}
-	s.eng.ShowContextMenuWith(m, at.X, at.Y, shell.Options{
+	s.host.ShowContextMenuWith(m, at.X, at.Y, shell.Options{
 		Renderer:  opts.Renderer,
 		Placement: opts.Placement,
 	})
@@ -506,15 +516,17 @@ func (s *surface) ShowContextMenu(m menu.Menu, at Point, opts ContextMenuOptions
 
 // OnCloseRequested adds a document listener for user and quit requests.
 // Call PreventDefault on the event to refuse the request.
-func (w *WindowHandle) OnCloseRequested(fn event.Listener) {
+func (s *surface) OnCloseRequested(fn event.Listener) {
 	if fn != nil {
-		w.post(func() { w.eng.Document().AddEventListener(event.EventCloseRequest, fn) })
+		s.post(func() {
+			s.host.Document().AddEventListener(event.EventCloseRequest, fn)
+		})
 	}
 }
 
 func (w *WindowHandle) closeRequested() bool {
 	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
-	host.DeliverToDocument(w.eng, ev)
+	host.DeliverToDocument(w.host, ev)
 	if ev.DefaultPrevented() || w.destroyed.Load() {
 		return false
 	}
