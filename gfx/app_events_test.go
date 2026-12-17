@@ -37,7 +37,7 @@ func TestHandleAppEventsQuits(t *testing.T) {
 		{"quit request", &backend.RawQuitRequestEvent{}, true},
 		{"display lost", &backend.RawDisplayLostEvent{}, true},
 		{"tray support", &backend.RawTraySupportEvent{Supported: true}, false},
-		{"a window event", &backend.RawFocusInEvent{}, false},
+		{"a window event", &backend.RawFocusEvent{Focused: true}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -126,10 +126,10 @@ func TestWindowEventsFrameSnapshot(t *testing.T) {
 
 func TestHostInboxMergesEvents(t *testing.T) {
 	move := func(x float32, btn event.MouseButton) *backend.RawMouseEvent {
-		return &backend.RawMouseEvent{X: x, Move: true, Button: btn}
+		return &backend.RawMouseEvent{X: x, Action: event.MouseMove, Button: btn}
 	}
 	resize := func(w float32) *backend.RawResizeEvent { return &backend.RawResizeEvent{Width: w} }
-	focus := &backend.RawFocusInEvent{}
+	focus := &backend.RawFocusEvent{Focused: true}
 	tests := []struct {
 		name string
 		in   []backend.RawEvent
@@ -163,10 +163,18 @@ func TestHostInboxMergesEvents(t *testing.T) {
 		{
 			"wheel samples retain both deltas",
 			[]backend.RawEvent{
-				&backend.RawMouseEvent{Move: true, DeltaY: 1},
-				&backend.RawMouseEvent{Move: true, DeltaY: 1},
+				&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: 1},
+				&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: 1},
 			},
-			[]backend.RawEvent{&backend.RawMouseEvent{Move: true, DeltaY: 2}},
+			[]backend.RawEvent{&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: 2}},
+		},
+		{
+			"opposing wheel samples remain wheel input",
+			[]backend.RawEvent{
+				&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: 1},
+				&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: -1},
+			},
+			[]backend.RawEvent{&backend.RawMouseEvent{Action: event.MouseWheel}},
 		},
 		{
 			"key events are never merged",
@@ -228,9 +236,9 @@ func sameRaw(a, b backend.RawEvent) bool {
 	case *backend.RawKeyEvent:
 		y, ok := b.(*backend.RawKeyEvent)
 		return ok && x.Up == y.Up
-	case *backend.RawFocusInEvent:
-		_, ok := b.(*backend.RawFocusInEvent)
-		return ok
+	case *backend.RawFocusEvent:
+		y, ok := b.(*backend.RawFocusEvent)
+		return ok && x.Focused == y.Focused
 	}
 	return false
 }

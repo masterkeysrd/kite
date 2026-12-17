@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term/backend"
@@ -260,6 +261,29 @@ func TestBackend_Mock_OutputBuffer(t *testing.T) {
 	buf.Reset()
 	if buf.Len() != 0 {
 		t.Fatalf("expected 0 length after reset, got %d", buf.Len())
+	}
+}
+
+func TestRawInputDelivery(t *testing.T) {
+	b := headless.New(80, 24)
+	for _, want := range []backend.RawEvent{
+		&backend.RawMouseEvent{Action: event.MouseMove, X: 2},
+		&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: -1},
+		&backend.RawFocusEvent{Focused: true},
+		&backend.RawPasteEvent{Text: "pasted"},
+		&backend.RawFocusEvent{Focused: false},
+	} {
+		if !b.TryPostEvent(want) {
+			t.Fatalf("could not post %T", want)
+		}
+		select {
+		case got := <-b.Events():
+			if got != want {
+				t.Errorf("received %+v, want %+v", got, want)
+			}
+		default:
+			t.Fatalf("missing %T", want)
+		}
 	}
 }
 

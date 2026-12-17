@@ -135,12 +135,13 @@ func TestMouseModes(t *testing.T) {
 			button, buttons int
 			minimum         backend.MouseSupport
 			want            event.MouseButton
+			action          event.MouseAction
 		}{
-			{"mousedown", 0, 1, backend.MouseSupportClick, event.ButtonLeft},
-			{"mousedown", 1, 4, backend.MouseSupportClick, event.ButtonMiddle},
-			{"mouseup", 2, 0, backend.MouseSupportClick, event.ButtonRight},
-			{"mousemove", 0, 2, backend.MouseSupportDrag, event.ButtonRight},
-			{"mousemove", 0, 0, backend.MouseSupportTrack, event.ButtonNone},
+			{"mousedown", 0, 1, backend.MouseSupportClick, event.ButtonLeft, event.MouseDown},
+			{"mousedown", 1, 4, backend.MouseSupportClick, event.ButtonMiddle, event.MouseDown},
+			{"mouseup", 2, 0, backend.MouseSupportClick, event.ButtonRight, event.MouseUp},
+			{"mousemove", 0, 2, backend.MouseSupportDrag, event.ButtonRight, event.MouseMove},
+			{"mousemove", 0, 0, backend.MouseSupportTrack, event.ButtonNone, event.MouseMove},
 		} {
 			in := DOMMouseInput{Type: tc.name, X: 8, Button: tc.button, Buttons: tc.buttons, Mod: key.ModShift}
 			got, ok := TranslateMouseEvent(in, m, mode)
@@ -151,7 +152,9 @@ func TestMouseModes(t *testing.T) {
 				continue
 			}
 
-			want := backend.RawMouseEvent{X: 1, Button: tc.want, Move: tc.name == "mousemove", Up: tc.name == "mouseup", Mod: key.ModShift}
+			want := backend.RawMouseEvent{
+				X: 1, Button: tc.want, Action: tc.action, Mod: key.ModShift,
+			}
 			if *got != want {
 				t.Errorf("mouse event = %+v, want %+v", got, want)
 			}
@@ -162,7 +165,7 @@ func TestMouseModes(t *testing.T) {
 			t.Fatalf("wheel in mode %d: accepted = %v", mode, ok)
 		}
 		if ok {
-			want := backend.RawMouseEvent{X: 1, DeltaX: 1, DeltaY: -1}
+			want := backend.RawMouseEvent{X: 1, Action: event.MouseWheel, DeltaX: 1, DeltaY: -1}
 			if *wheel != want {
 				t.Errorf("wheel event = %+v, want %+v", wheel, want)
 			}
@@ -181,7 +184,7 @@ func TestMouseUpOutsideGridStillEmitsRelease(t *testing.T) {
 	if !ok {
 		t.Fatal("expected mouseup outside cell grid to still emit a release event")
 	}
-	want := backend.RawMouseEvent{X: -1, Y: -1, Button: event.ButtonLeft, Up: true}
+	want := backend.RawMouseEvent{X: -1, Y: -1, Button: event.ButtonLeft, Action: event.MouseUp}
 	if *got != want {
 		t.Fatalf("mouseup event = %+v, want %+v", *got, want)
 	}

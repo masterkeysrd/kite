@@ -43,8 +43,8 @@ func (r *Renderer) Compose(
 	if err != nil || native == nil {
 		return nil, err
 	}
-	caps.bind(native)
 	w := &composed{native, sc}
+	caps.bind(w)
 	sc.owner = w
 	w.Attach(w, inbox.Post)
 	facts := native.Facts()
@@ -58,40 +58,46 @@ func (r *Renderer) Compose(
 	return w, nil
 }
 
-// capsInbox forwards a platform window's events. A capability change waits
-// until the platform has sampled its facts on the window system's thread,
-// so Capabilities reads the new set when the app receives the event.
+// capsInbox retains notifications received during window creation. The
+// platform publishes each native snapshot before the renderer filters it.
 type capsInbox struct {
 	backend.Inbox
 	mu      sync.Mutex
-	win     platform.Window
-	pending bool
+	win     *composed
+	pending []backend.Caps
 }
 
-// Post forwards raw without blocking; a capability change goes through Sync.
+// Post queues capability changes without delaying other input.
 func (in *capsInbox) Post(raw backend.RawEvent) {
-	if _, ok := raw.(*backend.RawCapsChangeEvent); !ok {
+	change, ok := raw.(*backend.RawCapsChangeEvent)
+	if !ok {
 		in.Inbox.Post(raw)
 		return
 	}
 	in.mu.Lock()
-	win := in.win
-	in.pending = win == nil
-	in.mu.Unlock()
-	if win != nil {
-		win.Sync(func() { in.Inbox.Post(raw) })
+	defer in.mu.Unlock()
+	if in.win == nil {
+		in.pending = append(in.pending, change.Caps)
+		return
 	}
+	in.publish(change.Caps)
 }
 
-func (in *capsInbox) bind(win platform.Window) {
+func (in *capsInbox) publish(caps backend.Caps) {
+	w := in.win
+	w.PublishCaps(caps, func() {
+		in.Inbox.Post(&backend.RawCapsChangeEvent{Caps: w.effectiveCaps(caps)})
+	})
+}
+
+func (in *capsInbox) bind(win *composed) {
 	in.mu.Lock()
+	defer in.mu.Unlock()
 	in.win = win
-	pending := in.pending
-	in.pending = false
-	in.mu.Unlock()
-	if pending {
-		win.Sync(func() { in.Inbox.Post(&backend.RawCapsChangeEvent{}) })
+	for _, caps := range in.pending {
+		in.publish(caps)
 	}
+	in.pending = nil
 }
 
 func (w *composed) DisplayTicks(platform.TickTarget) platform.TickSource { return w.Ticks() }
@@ -199,7 +205,10 @@ func (w *composed) SetCanvasColor(c backend.Color) {
 }
 
 func (w *composed) Capabilities() backend.Caps {
-	caps := w.Facts().Caps
+	return w.effectiveCaps(w.Facts().Caps)
+}
+
+func (w *composed) effectiveCaps(caps backend.Caps) backend.Caps {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.alphaKnown && !w.alphaSupported {

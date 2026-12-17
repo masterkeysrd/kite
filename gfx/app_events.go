@@ -240,22 +240,23 @@ func (d *windowEvents) handle(raw backend.RawEvent) {
 			}
 		}
 	}
-	switch failure := raw.(type) {
+	switch r := raw.(type) {
 	case *backend.WindowError:
-		d.app.reportFailure(d.s.ownerWindow(), failure)
+		d.app.reportFailure(d.s.ownerWindow(), r)
 		d.closeWindow()
 		return
 	case *backend.RawCloseRequestEvent:
 		d.request()
 		return
-	case *backend.RawFocusInEvent:
-		d.s.focused.Store(true)
-		if w := d.s.window; w != nil && d.app != nil && !w.destroyed.Load() {
-			d.app.focused.Store(w)
-			w.publishMenu()
+	case *backend.RawFocusEvent:
+		d.s.focused.Store(r.Focused)
+		if r.Focused {
+			if w := d.s.window; w != nil && d.app != nil && !w.destroyed.Load() {
+				d.app.focused.Store(w)
+				w.publishMenu()
+			}
+			break
 		}
-	case *backend.RawFocusOutEvent:
-		d.s.focused.Store(false)
 		if p := d.s.panel; p != nil {
 			p.blur()
 		}
@@ -271,8 +272,7 @@ func (d *windowEvents) syncShell(update host.WindowUpdate) {
 	case update.Frame != nil:
 		d.s.applyFrame(update)
 	case update.CapsChanged:
-		refreshBackdrop(d.win, d.eng)
-		d.refreshAppMenu()
+		d.s.syncAppMenu()
 	case update.Focus != host.FocusUnchanged:
 		focused := update.Focus == host.FocusGained
 		d.eng.CloseContextMenu()
@@ -290,15 +290,6 @@ func (d *windowEvents) refreshState() {
 		d.s.refreshFrame()
 		d.s.notifyHost()
 	})
-}
-
-// refreshAppMenu applies whether the OS can host the application menu now.
-// It runs on the host loop when [backend.RawCapsChangeEvent] arrives; the
-// backend published the new capabilities before posting it.
-func (d *windowEvents) refreshAppMenu() {
-	wiring := d.s.menuWiring()
-	hosted := d.win.Capabilities().Has(backend.CapAppMenu)
-	d.eng.PostMacro(func() { applyAppMenuHost(d.eng, hosted, wiring) })
 }
 
 func (d *windowEvents) request() {

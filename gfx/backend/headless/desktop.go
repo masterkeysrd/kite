@@ -769,10 +769,10 @@ func (d Driver) GlobalMenu() menu.Menu {
 }
 
 // GainFocus sends a native focus-in event to the window loop.
-func (w *Window) GainFocus() { w.emit(&backend.RawFocusInEvent{}) }
+func (w *Window) GainFocus() { w.emit(&backend.RawFocusEvent{Focused: true}) }
 
 // LoseFocus sends a native focus-out event to the window loop.
-func (w *Window) LoseFocus() { w.emit(&backend.RawFocusOutEvent{}) }
+func (w *Window) LoseFocus() { w.emit(&backend.RawFocusEvent{Focused: false}) }
 
 // SetAppMenuHost simulates the OS application menu host (such as KDE's Global
 // Menu registrar) appearing or disappearing while the window is open. The app
@@ -783,7 +783,7 @@ func (w *Window) SetAppMenuHost(present bool) {
 	if !w.menuTarget || w.appMenuHost.Swap(present) == present {
 		return
 	}
-	w.emit(&backend.RawCapsChangeEvent{})
+	w.emit(&backend.RawCapsChangeEvent{Caps: w.Capabilities()})
 }
 
 // ShowCount returns the total placements observed from any goroutine.

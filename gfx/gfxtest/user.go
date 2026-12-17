@@ -63,11 +63,14 @@ func pointAt(
 	if err := testutil.CheckHit(el, p, eng.HitTest(p)); err != nil {
 		return p, err
 	}
-	raw := input.RawMouse{X: p.X, Y: p.Y, Button: button, Mod: mod, Move: button == event.ButtonNone}
+	raw := input.RawMouse{X: p.X, Y: p.Y, Button: button, Mod: mod}
+	if button == event.ButtonNone {
+		raw.Action = event.MouseMove
+	}
 	eng.HandleInput(&raw)
-	if !raw.Move {
+	if raw.Action == event.MouseDown {
 		up := raw
-		up.Up = true
+		up.Action = event.MouseUp
 		eng.HandleInput(&up)
 	}
 	return p, nil

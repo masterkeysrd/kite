@@ -26,11 +26,12 @@ type Inbox interface {
 }
 
 // RawMouseEvent describes motion, a button transition, or wheel movement in
-// logical window units.
+// logical window units. Action defaults to [event.MouseDown]. Only
+// [event.MouseWheel] uses DeltaX and DeltaY.
 type RawMouseEvent struct {
 	X, Y, DeltaX, DeltaY float32
 	Button               event.MouseButton
-	Up, Move             bool
+	Action               event.MouseAction
 	Mod                  event.Modifiers
 }
 
@@ -49,15 +50,10 @@ type RawPasteEvent struct{ Text string }
 
 func (*RawPasteEvent) rawEvent() {}
 
-// RawFocusInEvent reports that the host window gained focus.
-type RawFocusInEvent struct{}
+// RawFocusEvent reports whether the host has focus.
+type RawFocusEvent struct{ Focused bool }
 
-func (*RawFocusInEvent) rawEvent() {}
-
-// RawFocusOutEvent reports that the host window lost focus.
-type RawFocusOutEvent struct{}
-
-func (*RawFocusOutEvent) rawEvent() {}
+func (*RawFocusEvent) rawEvent() {}
 
 // RawResizeEvent reports viewport dimensions in logical window units and the
 // device pixels per logical unit.
@@ -150,12 +146,10 @@ type RawOcclusionEvent struct{ Occluded bool }
 
 func (*RawOcclusionEvent) rawEvent() {}
 
-// RawCapsChangeEvent reports that the capabilities of the window changed while
-// it was open, for example when the desktop's Global Menu registrar started or
-// stopped, or the GPU could not keep the window see-through. The backend
-// publishes the new snapshot before it posts the event, so
-// [Window.Capabilities] read on receiving it returns the new set.
-type RawCapsChangeEvent struct{}
+// RawCapsChangeEvent carries the complete window capability snapshot. The
+// backend publishes it before posting. Consumers use Caps because a later
+// change may already be visible through [Window.Capabilities].
+type RawCapsChangeEvent struct{ Caps Caps }
 
 func (*RawCapsChangeEvent) rawEvent() {}
 
@@ -179,11 +173,6 @@ type RawDisplayLostEvent struct{}
 
 func (*RawDisplayLostEvent) rawEvent() {}
 
-// RawColorSchemeEvent reports a change to the host color preference.
-type RawColorSchemeEvent struct{ Scheme event.ColorScheme }
-
-func (*RawColorSchemeEvent) rawEvent() {}
-
 // RawThemeEvent reports a change to the host's OS theme snapshot (system color
 // scheme, accent color, and accessibility preferences).
 type RawThemeEvent struct{ Theme theme.Theme }
@@ -195,8 +184,3 @@ func (*RawThemeEvent) rawEvent() {}
 type RawBackdropActiveEvent struct{ Active bool }
 
 func (*RawBackdropActiveEvent) rawEvent() {}
-
-// RawClipboardEvent delivers clipboard text to the focused target.
-type RawClipboardEvent struct{ Content string }
-
-func (*RawClipboardEvent) rawEvent() {}

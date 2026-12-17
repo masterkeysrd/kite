@@ -595,7 +595,9 @@ func (e *Window) Bind(target engine.Target[backend.Surface]) {
 // SetColorScheme updates the host's preferred color scheme and restyles the
 // document when it changes.
 func (e *Window) SetColorScheme(s event.ColorScheme) {
-	e.HandleInput(&input.RawColorScheme{Scheme: s})
+	snapshot := e.Theme()
+	snapshot.SystemScheme, snapshot.Scheme = s, s
+	e.HandleInput(&input.RawTheme{Theme: snapshot})
 }
 
 func (e *Window) Flush() {

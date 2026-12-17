@@ -31,8 +31,7 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		me.X = e.X
 		me.Y = e.Y
 		me.Button = translateMouseButton(e.Button)
-		me.Up = false
-		me.Move = false
+		me.Action = event.MouseDown
 		me.Mod = translateModifiers(e.Mod)
 		return me
 	case uv.MouseReleaseEvent:
@@ -40,8 +39,7 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		me.X = e.X
 		me.Y = e.Y
 		me.Button = translateMouseButton(e.Button)
-		me.Up = true
-		me.Move = false
+		me.Action = event.MouseUp
 		me.Mod = translateModifiers(e.Mod)
 		return me
 	case uv.MouseMotionEvent:
@@ -49,8 +47,7 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		me.X = e.X
 		me.Y = e.Y
 		me.Button = translateMouseButton(e.Button)
-		me.Up = false
-		me.Move = true
+		me.Action = event.MouseMove
 		me.Mod = translateModifiers(e.Mod)
 		return me
 	case uv.MouseWheelEvent:
@@ -69,16 +66,17 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		me := backend.AcquireRawMouseEvent()
 		me.X = m.X
 		me.Y = m.Y
+		me.Action = event.MouseWheel
 		me.DeltaX = deltaX
 		me.DeltaY = deltaY
 		me.Mod = translateModifiers(m.Mod)
 		return me
 	case uv.PasteEvent:
-		return &backend.RawBracketedPaste{
+		return &backend.RawPasteEvent{
 			Text: e.Content,
 		}
 	case *uv.PasteEvent:
-		return &backend.RawBracketedPaste{
+		return &backend.RawPasteEvent{
 			Text: e.Content,
 		}
 	case uv.ClipboardEvent:
@@ -90,13 +88,13 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 			return ev
 		}
 	case uv.FocusEvent:
-		return &backend.RawFocusInEvent{}
+		return &backend.RawFocusEvent{Focused: true}
 	case *uv.FocusEvent:
-		return &backend.RawFocusInEvent{}
+		return &backend.RawFocusEvent{Focused: true}
 	case uv.BlurEvent:
-		return &backend.RawFocusOutEvent{}
+		return &backend.RawFocusEvent{Focused: false}
 	case *uv.BlurEvent:
-		return &backend.RawFocusOutEvent{}
+		return &backend.RawFocusEvent{Focused: false}
 	case uv.ProgramStatusSupportEvent:
 		return &backend.RawProgramStatusSupportEvent{}
 	case *uv.ProgramStatusSupportEvent:

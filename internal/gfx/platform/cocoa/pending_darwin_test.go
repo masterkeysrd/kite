@@ -122,7 +122,7 @@ func TestWindowEmitPostsToItsInbox(t *testing.T) {
 			if tc.in != nil {
 				w.in = tc.in
 			}
-			w.emit(&backend.RawFocusInEvent{})
+			w.emit(&backend.RawFocusEvent{Focused: true})
 			if tc.in == nil {
 				return
 			}

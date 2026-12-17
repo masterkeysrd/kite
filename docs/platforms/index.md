@@ -117,8 +117,17 @@ Skyglow windows share one device atlas. Each browser canvas has a separate WebGL
 and atlas. The renderer retains definitions from discarded frames and applies the hidden
 first frame's definitions before show. Pending pixels reach the device before drawing.
 
-Each native GFX window reports the optional features it supports as a `backend.Caps` set (`Window.Capabilities`), a cached snapshot the backend updates before it posts `RawCapsChangeEvent`. Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only while a KDE global menu host is active, and `SetOpacity` falls back to a client-side root layer where the OS cannot apply it. Each window posts its events to its own `backend.Inbox` without waiting. Tray support changes
-arrive through `Backend.PollEvents`. The set can change while the window is open. When the KDE Global Menu registrar starts or stops, the window reads its capabilities again, resolves the application menu presentation again and reports one `ChangedAppMenu` state change; the menu moves to or from the OS menu bar without an app restart.
+Each GFX window reports its optional features through `Window.Capabilities`. The backend
+publishes the complete `backend.Caps` snapshot before posting `RawCapsChangeEvent` to that
+window's `backend.Inbox`. The window loop uses the event's `Caps` field because the cached
+snapshot may already reflect a later change. Tray support changes arrive through
+`Backend.PollEvents`.
+
+Two windows of the same app can have different capabilities, fallbacks and warnings. For
+example, `SetOpacity` falls back to a client-side root layer where the OS cannot apply it.
+Wayland and X11 report application menu support only while a KDE global menu host is active.
+When the registrar starts or stops, the window resolves its menu presentation and reports
+one `ChangedAppMenu` state change without an app restart.
 
 App popups and managed menus can use overlays on every backend. In the browser,
 `PopupSurfaceAuto` uses the parent document rather than opening a second window.

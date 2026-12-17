@@ -51,7 +51,9 @@ func integerScale(factor int32) float32 {
 }
 
 // translatePointerButton translates a wl_pointer.button event into RawMouse.
-func translatePointerButton(x, y float32, button, state uint32, mod key.Mod) *backend.RawMouseEvent {
+func translatePointerButton(
+	at geom.Point, button, state uint32, mod key.Mod,
+) *backend.RawMouseEvent {
 	var b event.MouseButton
 	switch button {
 	case btnLeft:
@@ -63,29 +65,36 @@ func translatePointerButton(x, y float32, button, state uint32, mod key.Mod) *ba
 	default:
 		return nil
 	}
+	action := event.MouseDown
+	if state == pointerButtonReleased {
+		action = event.MouseUp
+	}
 	return &backend.RawMouseEvent{
-		X:      x,
-		Y:      y,
+		X: at.X, Y: at.Y,
 		Button: b,
-		Up:     state == pointerButtonReleased,
+		Action: action,
 		Mod:    mod,
 	}
 }
 
 // translatePointerAxis translates a wl_pointer.axis event into RawMouse.
-func translatePointerAxis(x, y float32, axis uint32, value int32, mod key.Mod) *backend.RawMouseEvent {
+func translatePointerAxis(
+	at geom.Point, axis uint32, value int32, mod key.Mod,
+) *backend.RawMouseEvent {
 	delta := wlFixedToFloat32(value)
 	if delta == 0 {
 		return nil
 	}
+	m := &backend.RawMouseEvent{X: at.X, Y: at.Y, Action: event.MouseWheel, Mod: mod}
 	switch axis {
 	case pointerAxisVertical:
-		return &backend.RawMouseEvent{X: x, Y: y, DeltaY: delta, Mod: mod}
+		m.DeltaY = delta
 	case pointerAxisHorizontal:
-		return &backend.RawMouseEvent{X: x, Y: y, DeltaX: delta, Mod: mod}
+		m.DeltaX = delta
 	default:
 		return nil
 	}
+	return m
 }
 
 // cursorNames returns candidate Wayland cursor theme names for a Kite CursorShape.

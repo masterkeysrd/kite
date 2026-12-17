@@ -81,6 +81,16 @@ func modifiers(shift, ctrl, alt, meta bool) key.Mod {
 	return mod
 }
 
+var mouseBindings = [...]struct {
+	name   string
+	action event.MouseAction
+}{
+	{"mousedown", event.MouseDown},
+	{"mouseup", event.MouseUp},
+	{"mousemove", event.MouseMove},
+	{"wheel", event.MouseWheel},
+}
+
 func mouseButton(button int) event.MouseButton {
 	switch button {
 	case 0:

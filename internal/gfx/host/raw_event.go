@@ -17,10 +17,10 @@ func classify(raw backend.RawEvent) engine.InputKey {
 	case *backend.RawResizeEvent:
 		return engine.InputKey{Kind: engine.Resize}
 	case *backend.RawMouseEvent:
-		if r.DeltaX != 0 || r.DeltaY != 0 {
+		if r.Action == event.MouseWheel {
 			return engine.InputKey{Kind: engine.Wheel, Mod: r.Mod}
 		}
-		if r.Move && !r.Up {
+		if r.Action == event.MouseMove {
 			return engine.InputKey{Kind: engine.Motion, Button: r.Button, Mod: r.Mod}
 		}
 	}
@@ -67,9 +67,13 @@ func DispatchWindow(e *Window, raw backend.RawEvent) WindowUpdate {
 	switch r := raw.(type) {
 	case *backend.RawWindowStateEvent:
 		return e.windowState(r)
-	case *backend.RawFocusInEvent, *backend.RawFocusOutEvent:
+	case *backend.RawFocusEvent:
 		return WindowUpdate{Focus: e.applyWindowFocus(convertRawInput(raw))}
 	case *backend.RawCapsChangeEvent:
+		e.SetCaps(r.Caps)
+		if !r.Caps.Has(backend.CapBackdrop) {
+			e.SetBackdropActive(false)
+		}
 		return WindowUpdate{CapsChanged: true}
 	case *backend.RawResizeEvent:
 		e.Resize(r.Width, r.Height, r.Scale)
@@ -162,10 +166,8 @@ func convertRawInput(raw backend.RawEvent) input.RawInput {
 		return (*input.RawKey)(r)
 	case *backend.RawPasteEvent:
 		return (*input.RawPaste)(r)
-	case *backend.RawFocusInEvent:
-		return (*input.RawFocusIn)(r)
-	case *backend.RawFocusOutEvent:
-		return (*input.RawFocusOut)(r)
+	case *backend.RawFocusEvent:
+		return (*input.RawFocus)(r)
 	case *backend.RawVisibilityEvent:
 		return (*input.RawVisibility)(r)
 	case *backend.RawWindowStateEvent:
@@ -175,14 +177,10 @@ func convertRawInput(raw backend.RawEvent) input.RawInput {
 		return (*input.RawOcclusion)(r)
 	case *backend.RawResizeEvent:
 		return (*input.RawResize)(r)
-	case *backend.RawColorSchemeEvent:
-		return (*input.RawColorScheme)(r)
 	case *backend.RawThemeEvent:
 		return (*input.RawTheme)(r)
 	case *backend.RawBackdropActiveEvent:
 		return (*input.RawBackdropActive)(r)
-	case *backend.RawClipboardEvent:
-		return (*input.RawClipboard)(r)
 	}
 	return nil
 }

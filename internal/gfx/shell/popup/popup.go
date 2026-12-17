@@ -705,13 +705,10 @@ func (h *Host) handle(lvl *menuLevel, raw backend.RawEvent) {
 		eng.Resize(r.Width, r.Height, r.Scale)
 	case *backend.RawVisibilityEvent:
 		h.visibilityChanged(lvl, r.Visible)
-	case *backend.RawFocusInEvent:
+	case *backend.RawFocusEvent:
 		eng.HandleBackendInput(raw)
-		lvl.focused.Store(true)
-	case *backend.RawFocusOutEvent:
-		eng.HandleBackendInput(raw)
-		lvl.focused.Store(false)
-		if lvl.open.Load() && lvl.kind != popupChild {
+		lvl.focused.Store(r.Focused)
+		if !r.Focused && lvl.open.Load() && lvl.kind != popupChild {
 			h.scheduleBlurCheck()
 		}
 	case *backend.RawCloseRequestEvent:

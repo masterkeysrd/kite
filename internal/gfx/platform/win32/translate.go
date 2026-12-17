@@ -382,28 +382,31 @@ func imeCaretPhysicalRect(r geom.Rect, scale float32) (left, top, right, bottom 
 	return left, top, left + w, top + h
 }
 
-// translateWheel converts a Win32 WM_MOUSEWHEEL or WM_MOUSEHWHEEL delta into a Kite RawMouse.
-// Kite follows DOM sign conventions: DeltaY > 0 scrolls down, DeltaY < 0 scrolls up,
-// and DeltaX > 0 scrolls right.
-func translateWheel(lx, ly float32, wheelDelta int16, horizontal bool, mod key.Mod) *backend.RawMouseEvent {
-	if wheelDelta == 0 {
+type wheelAxis uint8
+
+const (
+	wheelVertical wheelAxis = iota
+	wheelHorizontal
+)
+
+// Positive vertical notches scroll up on Windows, opposite the DOM sign.
+func translateWheel(
+	at geom.Point,
+	notch int16,
+	axis wheelAxis,
+	mod key.Mod,
+) *backend.RawMouseEvent {
+	if notch == 0 {
 		return nil
 	}
-	delta := float32(wheelDelta) / wheelDeltaNotch * wheelNotchPixels
-	if horizontal {
-		return &backend.RawMouseEvent{
-			X:      lx,
-			Y:      ly,
-			DeltaX: delta,
-			Mod:    mod,
-		}
+	delta := float32(notch) / wheelDeltaNotch * wheelNotchPixels
+	m := &backend.RawMouseEvent{X: at.X, Y: at.Y, Action: event.MouseWheel, Mod: mod}
+	if axis == wheelHorizontal {
+		m.DeltaX = delta
+	} else {
+		m.DeltaY = -delta
 	}
-	return &backend.RawMouseEvent{
-		X:      lx,
-		Y:      ly,
-		DeltaY: -delta,
-		Mod:    mod,
-	}
+	return m
 }
 
 // windowStyles computes the Win32 WS_* and WS_EX_* flags for the requested window chrome.

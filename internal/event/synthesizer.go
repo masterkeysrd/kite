@@ -126,10 +126,12 @@ func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 			s.facts.Viewport = *e
 			s.outBuf = append(s.outBuf, pub.NewResizeEvent(e.Width, e.Height))
 		}
-	case *RawFocusIn:
-		s.focusChange(pub.EventWindowFocus)
-	case *RawFocusOut:
-		s.focusChange(pub.EventWindowBlur)
+	case *RawFocus:
+		if e.Focused {
+			s.focusChange(pub.EventWindowFocus)
+		} else {
+			s.focusChange(pub.EventWindowBlur)
+		}
 	case *RawPaste:
 		return s.processBracketedPaste(e)
 	case *RawClipboard:
@@ -297,7 +299,7 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
 		s.lastHovered = hitTarget
 	}
 
-	if raw.DeltaX != 0 || raw.DeltaY != 0 {
+	if raw.Action == pub.MouseWheel {
 		// Wheel event.
 		we := pub.NewWheelEvent(pos, raw.DeltaX, raw.DeltaY, raw.Mod)
 		if ie, ok := any(we).(pub.InternalEvent); ok {
@@ -307,7 +309,7 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
 		return s.outBuf
 	}
 
-	if !raw.Up && !raw.Move {
+	if raw.Action == pub.MouseDown {
 		// Mouse down.
 		me := pub.NewMouseEvent(pub.EventMouseDown, pos, raw.Button, raw.Mod)
 		me.Hit = pub.HitResult{Target: hitTarget}
@@ -320,7 +322,7 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
 		return s.outBuf
 	}
 
-	if raw.Move {
+	if raw.Action == pub.MouseMove {
 		// Mouse move.
 		me := pub.NewMouseEvent(pub.EventMouseMove, pos, raw.Button, raw.Mod)
 		me.Hit = pub.HitResult{Target: hitTarget}
@@ -342,7 +344,7 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
 		return s.outBuf
 	}
 
-	if raw.Up {
+	if raw.Action == pub.MouseUp {
 		// Mouse up.
 		me := pub.NewMouseEvent(pub.EventMouseUp, pos, raw.Button, raw.Mod)
 		me.Hit = pub.HitResult{Target: hitTarget}

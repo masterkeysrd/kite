@@ -22,12 +22,12 @@ func TestConvertRawInput(t *testing.T) {
 			name: "mouse",
 			in: &backend.RawMouseEvent{
 				X: 1, Y: 2, DeltaX: 3, DeltaY: 4,
-				Button: event.ButtonRight, Up: true, Move: true,
+				Button: event.ButtonRight, Action: event.MouseWheel,
 				Mod: event.ModShift,
 			},
 			want: &input.RawMouse{
 				X: 1, Y: 2, DeltaX: 3, DeltaY: 4,
-				Button: event.ButtonRight, Up: true, Move: true,
+				Button: event.ButtonRight, Action: event.MouseWheel,
 				Mod: event.ModShift,
 			},
 		},
@@ -43,13 +43,13 @@ func TestConvertRawInput(t *testing.T) {
 		},
 		{
 			name: "focus in",
-			in:   &backend.RawFocusInEvent{},
-			want: &input.RawFocusIn{},
+			in:   &backend.RawFocusEvent{Focused: true},
+			want: &input.RawFocus{Focused: true},
 		},
 		{
 			name: "focus out",
-			in:   &backend.RawFocusOutEvent{},
-			want: &input.RawFocusOut{},
+			in:   &backend.RawFocusEvent{Focused: false},
+			want: &input.RawFocus{Focused: false},
 		},
 		{
 			name: "visibility",
@@ -73,8 +73,8 @@ func TestConvertRawInput(t *testing.T) {
 		},
 		{
 			name: "color scheme",
-			in:   &backend.RawColorSchemeEvent{Scheme: event.ColorSchemeDark},
-			want: &input.RawColorScheme{Scheme: event.ColorSchemeDark},
+			in:   &backend.RawThemeEvent{Theme: theme.Theme{Scheme: event.ColorSchemeDark}},
+			want: &input.RawTheme{Theme: theme.Theme{Scheme: event.ColorSchemeDark}},
 		},
 		{
 			name: "theme",
@@ -92,8 +92,8 @@ func TestConvertRawInput(t *testing.T) {
 		},
 		{
 			name: "clipboard",
-			in:   &backend.RawClipboardEvent{Content: "copied"},
-			want: &input.RawClipboard{Content: "copied"},
+			in:   &backend.RawPasteEvent{Text: "copied"},
+			want: &input.RawPaste{Text: "copied"},
 		},
 		{name: "nil", in: nil, want: nil},
 	}
@@ -155,8 +155,21 @@ func TestLoopResizeFacts(t *testing.T) {
 	}
 }
 
+func TestDispatchWindowCapsSnapshot(t *testing.T) {
+	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
+	t.Cleanup(e.Close)
+	for _, caps := range []backend.Caps{
+		backend.CapBackdrop | backend.CapDisplay, backend.CapAppMenu, 0,
+	} {
+		update := DispatchWindow(e, &backend.RawCapsChangeEvent{Caps: caps})
+		if !update.CapsChanged || e.Caps() != caps {
+			t.Errorf("caps %v changed=%v, want %v", e.Caps(), update.CapsChanged, caps)
+		}
+	}
+}
+
 func TestDispatchWindowFocusChange(t *testing.T) {
-	in, out := &backend.RawFocusInEvent{}, &backend.RawFocusOutEvent{}
+	in, out := &backend.RawFocusEvent{Focused: true}, &backend.RawFocusEvent{Focused: false}
 	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
 	t.Cleanup(e.Close)
 	DispatchWindow(e, in)
@@ -180,7 +193,7 @@ func TestRepeatedWindowFactsDoNotAllocate(t *testing.T) {
 		name string
 		raw  backend.RawEvent
 	}{
-		{"focus", &backend.RawFocusInEvent{}},
+		{"focus", &backend.RawFocusEvent{Focused: true}},
 		{"visibility", &backend.RawVisibilityEvent{Visible: true}},
 		{"occlusion", &backend.RawOcclusionEvent{Occluded: true}},
 		{"state", &backend.RawWindowStateEvent{State: backend.DisplayStateNormal}},
@@ -223,10 +236,10 @@ func BenchmarkHandleInput(b *testing.B) {
 	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
 	e.Bind(rec)
 	b.Cleanup(e.Close)
-	move := &backend.RawMouseEvent{X: 10, Y: 20, Move: true}
+	move := &backend.RawMouseEvent{X: 10, Y: 20, Action: event.MouseMove}
 
 	b.Run("engine", func(b *testing.B) {
-		in := &input.RawMouse{X: 10, Y: 20, Move: true}
+		in := &input.RawMouse{X: 10, Y: 20, Action: event.MouseMove}
 		b.ReportAllocs()
 		for b.Loop() {
 			e.HandleInput(in)

@@ -16,10 +16,10 @@ func classify(raw backend.RawEvent) engine.InputKey {
 	case *backend.RawResizeEvent:
 		return engine.InputKey{Kind: engine.Resize}
 	case *backend.RawMouseEvent:
-		if r.DeltaX != 0 || r.DeltaY != 0 {
+		if r.Action == event.MouseWheel {
 			return engine.InputKey{Kind: engine.Wheel, Mod: r.Mod}
 		}
-		if r.Move && !r.Up {
+		if r.Action == event.MouseMove {
 			return engine.InputKey{Kind: engine.Motion, Button: r.Button, Mod: r.Mod}
 		}
 	}
@@ -50,14 +50,14 @@ func (e *Terminal) processInput(raw backend.RawEvent) []event.Event {
 		m := &input.RawMouse{
 			X: float32(r.X), Y: float32(r.Y),
 			DeltaX: float32(r.DeltaX), DeltaY: float32(r.DeltaY),
-			Button: r.Button, Up: r.Up, Move: r.Move, Mod: r.Mod,
+			Button: r.Button, Action: r.Action, Mod: r.Mod,
 		}
 		if consumed, _ := e.scrollbars.HandleActiveDrag(
 			m, e.layout.HitTestScrollbar, e.RenderObject,
 		); consumed {
 			return nil
 		}
-		if m.DeltaX == 0 && m.DeltaY == 0 {
+		if m.Action != event.MouseWheel {
 			ptHit := e.layout.HitTestPoint(m.X, m.Y)
 			if consumed, _ := e.scrollbars.HandleMouseWithHit(
 				m, ptHit.Scrollbar, ptHit.HasScrollbar, e.layout.HitTestScrollbar, e.RenderObject,
@@ -70,14 +70,12 @@ func (e *Terminal) processInput(raw backend.RawEvent) []event.Event {
 		return e.synthesizer.Process(m)
 	case *backend.RawKeyEvent:
 		return e.synthesizer.Process((*input.RawKey)(r))
-	case *backend.RawBracketedPaste:
+	case *backend.RawPasteEvent:
 		return e.synthesizer.Process((*input.RawPaste)(r))
 	case *backend.RawResizeEvent:
 		return e.synthesizer.Process(&input.RawResize{Width: float32(r.Width), Height: float32(r.Height)})
-	case *backend.RawFocusInEvent:
-		return e.synthesizer.Process(&input.RawFocusIn{})
-	case *backend.RawFocusOutEvent:
-		return e.synthesizer.Process(&input.RawFocusOut{})
+	case *backend.RawFocusEvent:
+		return e.synthesizer.Process((*input.RawFocus)(r))
 	case *backend.RawColorSchemeEvent:
 		return e.synthesizer.Process((*input.RawColorScheme)(r))
 	case *backend.RawProgramStatusSupportEvent:

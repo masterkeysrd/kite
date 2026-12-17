@@ -153,6 +153,9 @@ func TestComposedBackdrop(t *testing.T) {
 				w.inbox = emitter(func(raw backend.RawEvent) {
 					switch e := raw.(type) {
 					case *backend.RawCapsChangeEvent:
+						if e.Caps != win.Capabilities() {
+							t.Errorf("payload %v, published %v", e.Caps, win.Capabilities())
+						}
 						got := win.Capabilities().Has(backend.CapBackdrop)
 						if caps < len(wantCaps) && got != wantCaps[caps] {
 							t.Errorf("caps change %d read backdrop=%v, want %v", caps, got,
@@ -384,7 +387,7 @@ func (n *menuNative) setHost(hosted bool) {
 		c = backend.CapAppMenu
 	}
 	n.caps.Store(uint64(c))
-	n.inbox.Post(&backend.RawCapsChangeEvent{})
+	n.inbox.Post(&backend.RawCapsChangeEvent{Caps: c})
 }
 
 type menuPlatform struct {
@@ -406,24 +409,49 @@ func (p *menuPlatform) CreateWindow(
 
 // capsReads records what Capabilities returned when each change arrived.
 type capsReads struct {
-	mu    sync.Mutex
-	win   backend.Window
-	reads []backend.Caps
+	mu       sync.Mutex
+	win      backend.Window
+	reads    []backend.Caps
+	payloads []backend.Caps
 }
 
 func (c *capsReads) Post(raw backend.RawEvent) {
-	if _, ok := raw.(*backend.RawCapsChangeEvent); !ok {
+	change, ok := raw.(*backend.RawCapsChangeEvent)
+	if !ok {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.reads = append(c.reads, c.win.Capabilities())
+	c.payloads = append(c.payloads, change.Caps)
 }
 
 func (c *capsReads) got() []backend.Caps {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.reads)
+}
+
+func TestQueuedCapsSnapshots(t *testing.T) {
+	for _, want := range [][]backend.Caps{
+		{backend.CapAppMenu, 0},
+		{0, backend.CapAppMenu, 0},
+	} {
+		p := new(menuPlatform)
+		in := new(capsReads)
+		queue := &capsInbox{Inbox: in}
+		native := &menuNative{Native: new(platformtest.Native), inbox: queue}
+		for _, caps := range want {
+			native.setHost(caps.Has(backend.CapAppMenu))
+		}
+		w := &composed{platform.Bind(native, &p.q, p, nil), new(Swapchain)}
+		in.win = w
+		queue.bind(w)
+		p.q.Drain()
+		if !slices.Equal(in.payloads, want) || !slices.Equal(in.got(), want) {
+			t.Errorf("payloads %v, published %v; want %v", in.payloads, in.got(), want)
+		}
+	}
 }
 
 func TestComposedCapsChangePublishedFirst(t *testing.T) {
@@ -472,6 +500,9 @@ func TestComposedCapsChangePublishedFirst(t *testing.T) {
 			}
 			if got := in.got(); !slices.Equal(got, tc.want) {
 				t.Errorf("caps read on each change = %v, want %v", got, tc.want)
+			}
+			if !slices.Equal(in.payloads, tc.want) {
+				t.Errorf("caps payloads = %v, want %v", in.payloads, tc.want)
 			}
 			win.Close()
 			p.q.Drain()

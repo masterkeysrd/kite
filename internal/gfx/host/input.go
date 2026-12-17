@@ -121,9 +121,6 @@ func (e *Window) HandleInput(raw input.RawInput) {
 	case *input.RawVisibility, *input.RawOcclusion:
 		e.applyVisibility(raw)
 		return
-	case *input.RawColorScheme:
-		e.applySystemColorScheme(raw.Scheme)
-		return
 	case *input.RawTheme:
 		e.applySystemTheme(raw.Theme)
 		return
@@ -134,9 +131,9 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		e.restartCaretBlink()
 	case *input.RawMouse:
 		if raw.Button != event.ButtonNone {
-			e.blink.pressed.Store(!raw.Up)
+			e.blink.pressed.Store(raw.Action != event.MouseUp)
 			e.restartCaretBlink()
-		} else if raw.Move {
+		} else if raw.Action == event.MouseMove {
 			e.blink.pressed.Store(false)
 		}
 		if consumed, needsFrame := e.scrollbars.HandleActiveDrag(
@@ -147,7 +144,7 @@ func (e *Window) HandleInput(raw input.RawInput) {
 			}
 			return
 		}
-		if raw.DeltaX == 0 && raw.DeltaY == 0 {
+		if raw.Action != event.MouseWheel {
 			ptHit := e.layout.HitTestPoint(raw.X, raw.Y)
 			if consumed, needsFrame := e.scrollbars.HandleMouseWithHit(
 				raw, ptHit.Scrollbar, ptHit.HasScrollbar,
@@ -161,7 +158,7 @@ func (e *Window) HandleInput(raw input.RawInput) {
 			e.layout.CacheHitTarget(raw.X, raw.Y, ptHit.Target)
 			defer e.layout.ClearHitCache()
 		}
-	case *input.RawFocusIn, *input.RawFocusOut:
+	case *input.RawFocus:
 		e.applyWindowFocus(raw)
 		return
 	case *input.RawWindowState:
@@ -214,8 +211,8 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		}
 	}
 	if m, ok := raw.(*input.RawMouse); ok && previousHover == e.hover {
-		motion := m.Move && m.Button == event.ButtonNone
-		wheel := m.DeltaX != 0 || m.DeltaY != 0
+		motion := m.Action == event.MouseMove && m.Button == event.ButtonNone
+		wheel := m.Action == event.MouseWheel
 		if (motion || wheel) && !e.pipeline.NeedsFrame() {
 			return
 		}
@@ -343,12 +340,14 @@ func (e *Window) HitTest(at geom.Point) event.EventTarget {
 	return e.layout.HitTest(at.X, at.Y)
 }
 
-func (e *Window) SendMouse(x, y float32, button event.MouseButton, up, move bool) {
-	e.HandleInput(&input.RawMouse{X: x, Y: y, Button: button, Up: up, Move: move})
+// SendMouse delivers a button or motion sample on the document loop.
+func (e *Window) SendMouse(x, y float32, button event.MouseButton, action event.MouseAction) {
+	e.HandleInput(&input.RawMouse{X: x, Y: y, Button: button, Action: action})
 }
 
+// SendWheel delivers a scroll sample on the document loop.
 func (e *Window) SendWheel(x, y, dx, dy float32) {
-	e.HandleInput(&input.RawMouse{X: x, Y: y, DeltaX: dx, DeltaY: dy})
+	e.HandleInput(&input.RawMouse{X: x, Y: y, Action: event.MouseWheel, DeltaX: dx, DeltaY: dy})
 }
 
 func (e *Window) SendKey(k key.Key) {

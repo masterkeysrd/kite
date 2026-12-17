@@ -68,10 +68,10 @@ func TestBusyRendererBackdrop(t *testing.T) {
 				return
 			}
 			w.caps = 0
-			if !host.DispatchWindow(e, &backend.RawCapsChangeEvent{}).CapsChanged {
+			change := &backend.RawCapsChangeEvent{Caps: w.caps}
+			if !host.DispatchWindow(e, change).CapsChanged {
 				t.Fatal("expected a capability change")
 			}
-			refreshBackdrop(w, e)
 			if e.BackdropActive() || e.Caps().Has(backend.CapBackdrop) ||
 				e.EffectiveBackdrop() != theme.BackdropOpaque {
 				t.Errorf("engine=%v caps=%v after the loss", e.BackdropActive(), e.Caps())

@@ -708,7 +708,7 @@ func TestTextControl_UnpressedMouseMoveStopsDragging(t *testing.T) {
 		X:      origin.X + 6,
 		Y:      origin.Y,
 		Button: event.ButtonNone,
-		Move:   true,
+		Action: event.MouseMove,
 	})
 	env.Flush()
 

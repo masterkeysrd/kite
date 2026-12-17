@@ -185,6 +185,21 @@ const (
 	ModMeta = key.ModMeta
 )
 
+// MouseAction distinguishes button changes from motion and scrolling.
+// Its zero value is a press, including in button-only input samples.
+type MouseAction uint8
+
+const (
+	// MouseDown reports a button press.
+	MouseDown MouseAction = iota
+	// MouseUp reports a button release.
+	MouseUp
+	// MouseMove reports motion, including a drag with a held button.
+	MouseMove
+	// MouseWheel reports scrolling, even when accumulated deltas cancel.
+	MouseWheel
+)
+
 // MouseButton identifies which mouse button was involved in the event.
 type MouseButton uint8
 

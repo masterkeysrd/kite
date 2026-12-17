@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -17,12 +18,51 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestTranslateRawInput(t *testing.T) {
+	for _, tc := range []struct {
+		in   uv.Event
+		want backend.RawEvent
+	}{
+		{
+			uv.MouseClickEvent{Button: uv.MouseLeft},
+			&backend.RawMouseEvent{Button: event.ButtonLeft},
+		},
+		{
+			uv.MouseReleaseEvent{Button: uv.MouseLeft},
+			&backend.RawMouseEvent{Button: event.ButtonLeft, Action: event.MouseUp},
+		},
+		{
+			uv.MouseMotionEvent{X: 4},
+			&backend.RawMouseEvent{X: 4, Action: event.MouseMove},
+		},
+		{
+			uv.MouseWheelEvent{Button: uv.MouseWheelUp},
+			&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: -1},
+		},
+		{uv.FocusEvent{}, &backend.RawFocusEvent{Focused: true}},
+		{&uv.FocusEvent{}, &backend.RawFocusEvent{Focused: true}},
+		{uv.BlurEvent{}, &backend.RawFocusEvent{Focused: false}},
+		{&uv.BlurEvent{}, &backend.RawFocusEvent{Focused: false}},
+		{uv.PasteEvent{Content: "hello"}, &backend.RawPasteEvent{Text: "hello"}},
+		{&uv.PasteEvent{Content: "hello"}, &backend.RawPasteEvent{Text: "hello"}},
+	} {
+		got := translateEvent(tc.in)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%T: got %+v, want %+v", tc.in, got, tc.want)
+		}
+		if m, ok := got.(*backend.RawMouseEvent); ok {
+			backend.ReleaseRawMouseEvent(m)
+		}
+	}
+}
 
 func TestBackend(t *testing.T) {
 	termtest.TestBackend(t, func(t *testing.T, cfg termtest.BackendConfig) backend.Backend {

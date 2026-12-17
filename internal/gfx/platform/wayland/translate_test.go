@@ -53,28 +53,44 @@ func TestScales(t *testing.T) {
 }
 
 func TestPointerTranslation(t *testing.T) {
-	if got := translatePointerButton(10, 20, btnLeft, pointerButtonPressed, key.ModShift); got == nil ||
-		*got != (backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonLeft, Mod: key.ModShift}) {
-		t.Errorf("left press = %+v", got)
+	for _, tc := range []struct {
+		button, state uint32
+		mod           key.Mod
+		want          backend.RawMouseEvent
+	}{
+		{btnLeft, pointerButtonPressed, key.ModShift,
+			backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonLeft, Mod: key.ModShift}},
+		{btnRight, pointerButtonReleased, 0,
+			backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonRight, Action: event.MouseUp}},
+		{btnMiddle, pointerButtonPressed, key.ModCtrl,
+			backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonMiddle, Mod: key.ModCtrl}},
+	} {
+		got := translatePointerButton(geom.Point{X: 10, Y: 20}, tc.button, tc.state, tc.mod)
+		if got == nil || *got != tc.want {
+			t.Errorf("button %d = %+v, want %+v", tc.button, got, tc.want)
+		}
 	}
-	if got := translatePointerButton(10, 20, btnRight, pointerButtonReleased, 0); got == nil ||
-		*got != (backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonRight, Up: true}) {
-		t.Errorf("right release = %+v", got)
-	}
-	if got := translatePointerButton(10, 20, btnMiddle, pointerButtonPressed, key.ModCtrl); got == nil ||
-		*got != (backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonMiddle, Mod: key.ModCtrl}) {
-		t.Errorf("middle press = %+v", got)
-	}
-	if got := translatePointerButton(10, 20, 0x199, pointerButtonPressed, 0); got != nil {
+	at := geom.Point{X: 10, Y: 20}
+	if got := translatePointerButton(at, 0x199, pointerButtonPressed, 0); got != nil {
 		t.Errorf("unknown button = %+v, want nil", got)
 	}
-	if got := translatePointerAxis(5, 6, pointerAxisVertical, 256*15, 0); got == nil || got.DeltaY != 15 {
-		t.Errorf("vertical axis = %+v", got)
+	for _, tc := range []struct {
+		axis   uint32
+		value  int32
+		dx, dy float32
+	}{
+		{pointerAxisVertical, 256 * 15, 0, 15},
+		{pointerAxisHorizontal, -256 * 10, -10, 0},
+	} {
+		got := translatePointerAxis(geom.Point{X: 5, Y: 6}, tc.axis, tc.value, 0)
+		want := backend.RawMouseEvent{
+			X: 5, Y: 6, Action: event.MouseWheel, DeltaX: tc.dx, DeltaY: tc.dy,
+		}
+		if got == nil || *got != want {
+			t.Errorf("axis %d = %+v, want %+v", tc.axis, got, want)
+		}
 	}
-	if got := translatePointerAxis(5, 6, pointerAxisHorizontal, -256*10, 0); got == nil || got.DeltaX != -10 {
-		t.Errorf("horizontal axis = %+v", got)
-	}
-	if got := translatePointerAxis(5, 6, pointerAxisVertical, 0, 0); got != nil {
+	if got := translatePointerAxis(geom.Point{X: 5, Y: 6}, pointerAxisVertical, 0, 0); got != nil {
 		t.Errorf("zero axis = %+v, want nil", got)
 	}
 }
@@ -607,7 +623,8 @@ func BenchmarkTranslatePointerButton(b *testing.B) {
 	b.ReportAllocs()
 	var sink *backend.RawMouseEvent
 	for b.Loop() {
-		sink = translatePointerButton(100, 200, btnLeft, pointerButtonPressed, key.ModShift)
+		at := geom.Point{X: 100, Y: 200}
+		sink = translatePointerButton(at, btnLeft, pointerButtonPressed, key.ModShift)
 	}
 	_ = sink
 }
@@ -616,7 +633,7 @@ func BenchmarkTranslatePointerAxis(b *testing.B) {
 	b.ReportAllocs()
 	var sink *backend.RawMouseEvent
 	for b.Loop() {
-		sink = translatePointerAxis(100, 200, pointerAxisVertical, 256*15, 0)
+		sink = translatePointerAxis(geom.Point{X: 100, Y: 200}, pointerAxisVertical, 256*15, 0)
 	}
 	_ = sink
 }

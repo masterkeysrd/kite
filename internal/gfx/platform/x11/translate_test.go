@@ -62,35 +62,40 @@ func TestCursorNames(t *testing.T) {
 }
 
 func TestTranslateButtonAndMotion(t *testing.T) {
-	if got := translateButton(200, 100, x11ButtonLeft, xkb.X11ShiftMask, false, 2); got == nil ||
-		*got != (backend.RawMouseEvent{X: 100, Y: 50, Button: event.ButtonLeft, Mod: key.ModShift}) {
-		t.Errorf("left down = %+v", got)
+	for _, tc := range []struct {
+		in     buttonSample
+		action event.MouseAction
+		scale  float32
+		want   backend.RawMouseEvent
+	}{
+		{buttonSample{200, 100, x11ButtonLeft, xkb.X11ShiftMask}, event.MouseDown, 2,
+			backend.RawMouseEvent{X: 100, Y: 50, Button: event.ButtonLeft, Mod: key.ModShift}},
+		{buttonSample{200, 100, x11ButtonRight, 0}, event.MouseUp, 2,
+			backend.RawMouseEvent{X: 100, Y: 50, Button: event.ButtonRight, Action: event.MouseUp}},
+		{buttonSample{100, 100, x11ButtonMiddle, xkb.X11ControlMask}, event.MouseDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Button: event.ButtonMiddle, Mod: key.ModCtrl}},
+		{buttonSample{100, 100, x11ButtonWheelUp, 0}, event.MouseDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Action: event.MouseWheel, DeltaY: -16}},
+		{buttonSample{100, 100, x11ButtonWheelDn, 0}, event.MouseDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Action: event.MouseWheel, DeltaY: 16}},
+		{buttonSample{100, 100, x11ButtonWheelLt, 0}, event.MouseDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Action: event.MouseWheel, DeltaX: -16}},
+		{buttonSample{100, 100, x11ButtonWheelRt, 0}, event.MouseDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Action: event.MouseWheel, DeltaX: 16}},
+	} {
+		got := translateButton(tc.in, tc.action, tc.scale)
+		if got == nil || *got != tc.want {
+			t.Errorf("%+v: got %+v, want %+v", tc.in, got, tc.want)
+		}
 	}
-	if got := translateButton(200, 100, x11ButtonRight, 0, true, 2); got == nil ||
-		*got != (backend.RawMouseEvent{X: 100, Y: 50, Button: event.ButtonRight, Up: true}) {
-		t.Errorf("right up = %+v", got)
-	}
-	if got := translateButton(100, 100, x11ButtonMiddle, xkb.X11ControlMask, false, 1); got == nil ||
-		*got != (backend.RawMouseEvent{X: 100, Y: 100, Button: event.ButtonMiddle, Mod: key.ModCtrl}) {
-		t.Errorf("middle down = %+v", got)
-	}
-	if got := translateButton(100, 100, x11ButtonWheelUp, 0, false, 1); got == nil || got.DeltaY != -16 {
-		t.Errorf("wheel up = %+v, want DeltaY -16", got)
-	}
-	if got := translateButton(100, 100, x11ButtonWheelUp, 0, true, 1); got != nil {
+	up := buttonSample{100, 100, x11ButtonWheelUp, 0}
+	if got := translateButton(up, event.MouseUp, 1); got != nil {
 		t.Errorf("wheel up release = %+v, want nil", got)
 	}
-	if got := translateButton(100, 100, x11ButtonWheelDn, 0, false, 1); got == nil || got.DeltaY != 16 {
-		t.Errorf("wheel down = %+v, want DeltaY 16", got)
-	}
-	if got := translateButton(100, 100, x11ButtonWheelLt, 0, false, 1); got == nil || got.DeltaX != -16 {
-		t.Errorf("wheel left = %+v, want DeltaX -16", got)
-	}
-	if got := translateButton(100, 100, x11ButtonWheelRt, 0, false, 1); got == nil || got.DeltaX != 16 {
-		t.Errorf("wheel right = %+v, want DeltaX 16", got)
-	}
-	if got := translateMotion(300, 150, x11Button1Mask|xkb.X11Mod1Mask, 1.5); got == nil ||
-		*got != (backend.RawMouseEvent{X: 200, Y: 100, Button: event.ButtonLeft, Move: true, Mod: key.ModAlt}) {
+	want := backend.RawMouseEvent{X: 200, Y: 100, Button: event.ButtonLeft,
+		Action: event.MouseMove, Mod: key.ModAlt}
+	got := translateMotion(300, 150, x11Button1Mask|xkb.X11Mod1Mask, 1.5)
+	if got == nil || *got != want {
 		t.Errorf("motion = %+v", got)
 	}
 }
@@ -170,7 +175,8 @@ func BenchmarkTranslateButton(b *testing.B) {
 	b.ReportAllocs()
 	var sink *backend.RawMouseEvent
 	for b.Loop() {
-		sink = translateButton(200, 100, x11ButtonLeft, xkb.X11ShiftMask, false, 2)
+		in := buttonSample{200, 100, x11ButtonLeft, xkb.X11ShiftMask}
+		sink = translateButton(in, event.MouseDown, 2)
 	}
 	_ = sink
 }

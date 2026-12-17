@@ -109,7 +109,7 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 	}
 
 	// OS switches back to dark while PreferenceLight is active: effective Scheme remains light.
-	e.HandleInput(&input.RawColorScheme{Scheme: event.ColorSchemeDark})
+	e.SetColorScheme(event.ColorSchemeDark)
 	if e.ColorScheme() != event.ColorSchemeLight || e.Theme().SystemScheme != theme.SchemeDark {
 		t.Fatalf("PreferenceLight should hold over OS dark: %+v", e.Theme())
 	}

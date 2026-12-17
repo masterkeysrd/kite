@@ -57,6 +57,9 @@ type Window interface {
 	// Sync refreshes Facts on the window system's thread after every
 	// earlier command, then calls done there.
 	Sync(done func())
+	// PublishCaps queues a snapshot from any goroutine without waiting.
+	// It calls done on the window thread after updating Facts.
+	PublishCaps(backend.Caps, func())
 	// Show requests mapping and signals when the request has run.
 	Show(func())
 	// Hide unmaps the window before signaling completion.
@@ -329,6 +332,21 @@ func (w *Commands) Ticks() TickSource { return w.ticks }
 
 // Present bypasses native commands and follows the platform's presentation policy.
 func (w *Commands) Present(f Frame, done func(error)) { w.n.Present(f, done) }
+
+// PublishCaps preserves the watcher's snapshot even when several changes
+// are queued before the next poll.
+func (w *Commands) PublishCaps(caps backend.Caps, done func()) {
+	w.post(func() {
+		if w.closed {
+			return
+		}
+		f := w.Facts()
+		f.Caps = caps
+		f.AppMenu = caps.Has(backend.CapAppMenu)
+		w.facts.Store(&f)
+		done()
+	})
+}
 
 // Sync: any goroutine; runs on the window system's thread; never waits.
 func (w *Commands) Sync(done func()) {

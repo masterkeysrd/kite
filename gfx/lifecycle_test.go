@@ -191,13 +191,13 @@ func TestWindowFocusAndPause(t *testing.T) {
 				if mode == "paused" && !resumed.Load() {
 					t.Error("task ran before Resume")
 				}
-				b.driver.Windows()[0].Inject(&backend.RawFocusInEvent{})
+				b.driver.Windows()[0].Inject(&backend.RawFocusEvent{Focused: true})
 			})
 			w.Document().AddEventListener(event.EventWindowFocus, func(event.Event) {
 				if !w.Focused() || a.FocusedWindow() != w {
 					t.Error("focus missing during focus event")
 				}
-				b.driver.Windows()[0].Inject(&backend.RawFocusOutEvent{})
+				b.driver.Windows()[0].Inject(&backend.RawFocusEvent{Focused: false})
 			})
 			w.Document().AddEventListener(event.EventWindowBlur, func(event.Event) {
 				if w.Focused() || a.FocusedWindow() != nil {

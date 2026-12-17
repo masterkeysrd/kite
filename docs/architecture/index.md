@@ -29,6 +29,13 @@ execution. Buffered terminal input enters the same inbox in bounded batches. The
 one discrete input in FIFO order, or one timer or message if no input is waiting. Each task
 ends with a microtask checkpoint.
 
+Both ports report `RawMouseEvent.Action` using `event.MouseAction`: `MouseDown` (zero),
+`MouseUp`, `MouseMove` or `MouseWheel`. The action distinguishes dragging from a press and
+identifies wheel input even when opposite deltas cancel. Both ports report focus through
+`RawFocusEvent.Focused`, paste through `RawPasteEvent.Text` and key release through
+`RawKeyEvent.Up`. GFX reports the color scheme in `RawThemeEvent.Theme`; terminals report
+`RawColorSchemeEvent` and keep clipboard replies separate from pasted text.
+
 **Author code** means any callback the loop invokes, including Kite's own element listeners.
 Each listener, timer, posted task, animation frame callback and microtask enters a callback
 scope. When the outermost callback returns, the loop performs a checkpoint. Checkpoints do

@@ -1690,7 +1690,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			X:      w.lastPointerX,
 			Y:      w.lastPointerY,
 			Button: activeButtonFromWParam(wParam),
-			Move:   true,
+			Action: event.MouseMove,
 			Mod:    currentKeyModifiers(),
 		})
 		return 0
@@ -1698,30 +1698,30 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmMouseLeave:
 		w.trackingMouse = false
 		w.emit(&backend.RawMouseEvent{
-			X:    -1,
-			Y:    -1,
-			Move: true,
-			Mod:  currentKeyModifiers(),
+			X:      -1,
+			Y:      -1,
+			Action: event.MouseMove,
+			Mod:    currentKeyModifiers(),
 		})
 		return 0
 
 	case wmLButtonDown:
-		w.handleMouseButton(hwnd, event.ButtonLeft, mouseBitLeft, false, lParam)
+		w.handleMouseButton(hwnd, event.ButtonLeft, event.MouseDown, lParam)
 		return 0
 	case wmLButtonUp:
-		w.handleMouseButton(hwnd, event.ButtonLeft, mouseBitLeft, true, lParam)
+		w.handleMouseButton(hwnd, event.ButtonLeft, event.MouseUp, lParam)
 		return 0
 	case wmRButtonDown:
-		w.handleMouseButton(hwnd, event.ButtonRight, mouseBitRight, false, lParam)
+		w.handleMouseButton(hwnd, event.ButtonRight, event.MouseDown, lParam)
 		return 0
 	case wmRButtonUp:
-		w.handleMouseButton(hwnd, event.ButtonRight, mouseBitRight, true, lParam)
+		w.handleMouseButton(hwnd, event.ButtonRight, event.MouseUp, lParam)
 		return 0
 	case wmMButtonDown:
-		w.handleMouseButton(hwnd, event.ButtonMiddle, mouseBitMiddle, false, lParam)
+		w.handleMouseButton(hwnd, event.ButtonMiddle, event.MouseDown, lParam)
 		return 0
 	case wmMButtonUp:
-		w.handleMouseButton(hwnd, event.ButtonMiddle, mouseBitMiddle, true, lParam)
+		w.handleMouseButton(hwnd, event.ButtonMiddle, event.MouseUp, lParam)
 		return 0
 
 	case wmCaptureChanged:
@@ -1736,7 +1736,12 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		lx := physicalToLogical(pt.x, scale)
 		ly := physicalToLogical(pt.y, scale)
 		delta := wheelDeltaFromWParam(wParam)
-		if m := translateWheel(lx, ly, delta, message == wmMouseHWheel, currentKeyModifiers()); m != nil {
+		axis := wheelVertical
+		if message == wmMouseHWheel {
+			axis = wheelHorizontal
+		}
+		at := geom.Point{X: lx, Y: ly}
+		if m := translateWheel(at, delta, axis, currentKeyModifiers()); m != nil {
 			w.emit(m)
 		}
 		return 0
@@ -1804,13 +1809,13 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.inIMEComposition = false
 
 	case wmSetFocus:
-		w.emit(&backend.RawFocusInEvent{})
+		w.emit(&backend.RawFocusEvent{Focused: true})
 		return 0
 
 	case wmKillFocus:
 		w.surrogate.reset()
 		w.pressedButtons = 0
-		w.emit(&backend.RawFocusOutEvent{})
+		w.emit(&backend.RawFocusEvent{Focused: false})
 		return 0
 
 	case wmWindowClose:
@@ -1829,8 +1834,21 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	return r
 }
 
-func (w *Window) handleMouseButton(hwnd uintptr, button event.MouseButton, bit uint8, up bool, lParam uintptr) {
-	if !up {
+func (w *Window) handleMouseButton(
+	hwnd uintptr, button event.MouseButton, action event.MouseAction, lParam uintptr,
+) {
+	var bit uint8
+	switch button {
+	case event.ButtonLeft:
+		bit = mouseBitLeft
+	case event.ButtonRight:
+		bit = mouseBitRight
+	case event.ButtonMiddle:
+		bit = mouseBitMiddle
+	default:
+		return
+	}
+	if action == event.MouseDown {
 		if w.pressedButtons == 0 {
 			_, _, _ = procSetCapture.Call(hwnd)
 		}
@@ -1845,7 +1863,7 @@ func (w *Window) handleMouseButton(hwnd uintptr, button event.MouseButton, bit u
 	scale := w.currentScale()
 	w.lastPointerX = physicalToLogical(px, scale)
 	w.lastPointerY = physicalToLogical(py, scale)
-	if !up {
+	if action == event.MouseDown {
 		w.activeButton = button
 	} else if w.activeButton == button {
 		w.activeButton = event.ButtonNone
@@ -1854,7 +1872,7 @@ func (w *Window) handleMouseButton(hwnd uintptr, button event.MouseButton, bit u
 		X:      w.lastPointerX,
 		Y:      w.lastPointerY,
 		Button: button,
-		Up:     up,
+		Action: action,
 		Mod:    currentKeyModifiers(),
 	})
 }
@@ -2019,10 +2037,10 @@ func (w *Window) hoverControl(hwnd, code, lParam uintptr) {
 	w.lastPointerX = physicalToLogical(pt.x, scale)
 	w.lastPointerY = physicalToLogical(pt.y, scale)
 	w.emit(&backend.RawMouseEvent{
-		X:    w.lastPointerX,
-		Y:    w.lastPointerY,
-		Move: true,
-		Mod:  currentKeyModifiers(),
+		X:      w.lastPointerX,
+		Y:      w.lastPointerY,
+		Action: event.MouseMove,
+		Mod:    currentKeyModifiers(),
 	})
 }
 
@@ -2043,10 +2061,10 @@ func (w *Window) trackingNCMouse(hwnd uintptr) bool {
 func (w *Window) leaveControl() {
 	w.hoveredControl = 0
 	w.emit(&backend.RawMouseEvent{
-		X:    -1,
-		Y:    -1,
-		Move: true,
-		Mod:  currentKeyModifiers(),
+		X:      -1,
+		Y:      -1,
+		Action: event.MouseMove,
+		Mod:    currentKeyModifiers(),
 	})
 }
 
@@ -2090,7 +2108,7 @@ func (w *Window) releaseActiveButton() {
 		X:      w.lastPointerX,
 		Y:      w.lastPointerY,
 		Button: btn,
-		Up:     true,
+		Action: event.MouseUp,
 	})
 }
 

@@ -95,7 +95,7 @@ func TranslateMouseEvent(in DOMMouseInput, m CellMetrics, mode backend.MouseSupp
 			return nil, false
 		}
 
-		out.Move = true
+		out.Action = event.MouseMove
 		if !inside || in.Type == "mouseleave" {
 			out.X, out.Y = -1, -1
 		}
@@ -120,7 +120,9 @@ func TranslateMouseEvent(in DOMMouseInput, m CellMetrics, mode backend.MouseSupp
 			out.X, out.Y = -1, -1
 		}
 		out.Button = buttons[in.Button]
-		out.Up = in.Type == "mouseup"
+		if in.Type == "mouseup" {
+			out.Action = event.MouseUp
+		}
 	default:
 		return nil, false
 	}
@@ -147,7 +149,10 @@ func TranslateWheelEvent(in DOMWheelInput, m CellMetrics, mode backend.MouseSupp
 		return nil, false
 	}
 
-	return &backend.RawMouseEvent{X: x, Y: y, Mod: in.Mod, DeltaX: tick(in.DeltaX), DeltaY: tick(in.DeltaY)}, true
+	return &backend.RawMouseEvent{
+		X: x, Y: y, Mod: in.Mod, Action: event.MouseWheel,
+		DeltaX: tick(in.DeltaX), DeltaY: tick(in.DeltaY),
+	}, true
 }
 
 func tick(delta float64) int {

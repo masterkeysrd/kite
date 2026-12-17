@@ -69,7 +69,7 @@ func TestPopupOverlay(t *testing.T) {
 			for _, raw := range []backend.RawEvent{
 				&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}},
 				&backend.RawMouseEvent{Button: event.ButtonLeft},
-				&backend.RawFocusOutEvent{},
+				&backend.RawFocusEvent{Focused: false},
 			} {
 				root.Inject(raw)
 				base.check(t, func() bool { return !p.State().Visible }, "light dismissal")

@@ -54,6 +54,28 @@ var (
 	selCharacterIndexForPoint                       = objc.RegisterName("characterIndexForPoint:")
 )
 
+var mouseBindings = []struct {
+	selector objc.SEL
+	button   event.MouseButton
+	action   event.MouseAction
+}{
+	{selMouseDown, event.ButtonLeft, event.MouseDown},
+	{selMouseUp, event.ButtonLeft, event.MouseUp},
+	{selMouseDragged, event.ButtonLeft, event.MouseMove},
+
+	{selRightMouseDown, event.ButtonRight, event.MouseDown},
+	{selRightMouseUp, event.ButtonRight, event.MouseUp},
+	{selRightMouseDragged, event.ButtonRight, event.MouseMove},
+
+	{selOtherMouseDown, event.ButtonMiddle, event.MouseDown},
+	{selOtherMouseUp, event.ButtonMiddle, event.MouseUp},
+	{selOtherMouseDragged, event.ButtonMiddle, event.MouseMove},
+
+	{selMouseMoved, event.ButtonNone, event.MouseMove},
+	{selMouseEntered, event.ButtonNone, event.MouseMove},
+	{selMouseExited, event.ButtonNone, event.MouseMove},
+}
+
 func registerView() error {
 	var methods []objc.MethodDef
 	add := func(selector objc.SEL, fn any) {
@@ -99,7 +121,7 @@ func registerView() error {
 	})
 	onNotification(selWindowDidBecomeKey, func(w *Window) {
 		if !w.focused.Swap(true) {
-			w.input(&backend.RawFocusInEvent{})
+			w.input(&backend.RawFocusEvent{Focused: true})
 		}
 		t := w.Theme()
 		if !w.lastThemeSet || !t.Equal(w.lastTheme) {
@@ -111,7 +133,7 @@ func registerView() error {
 	onNotification(selWindowDidResignKey, func(w *Window) {
 		w.pendingDrag = false
 		if w.focused.Swap(false) {
-			w.input(&backend.RawFocusOutEvent{})
+			w.input(&backend.RawFocusEvent{Focused: false})
 		}
 		if w.role == backend.WindowRolePanel && w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
 			w.Hide()
@@ -169,28 +191,7 @@ func registerView() error {
 			w.input(&backend.RawThemeEvent{Theme: t})
 		}
 	})
-	for _, binding := range []struct {
-		selector objc.SEL
-		button   event.MouseButton
-		up       bool
-		move     bool
-	}{
-		{selMouseDown, event.ButtonLeft, false, false},
-		{selMouseUp, event.ButtonLeft, true, false},
-		{selMouseDragged, event.ButtonLeft, false, true},
-
-		{selRightMouseDown, event.ButtonRight, false, false},
-		{selRightMouseUp, event.ButtonRight, true, false},
-		{selRightMouseDragged, event.ButtonRight, false, true},
-
-		{selOtherMouseDown, event.ButtonMiddle, false, false},
-		{selOtherMouseUp, event.ButtonMiddle, true, false},
-		{selOtherMouseDragged, event.ButtonMiddle, false, true},
-
-		{selMouseMoved, event.ButtonNone, false, true},
-		{selMouseEntered, event.ButtonNone, false, true},
-		{selMouseExited, event.ButtonNone, false, true},
-	} {
+	for _, binding := range mouseBindings {
 		onEvent(binding.selector, func(w *Window, e appkit.Event) {
 			if binding.selector == selMouseDragged && w.pendingDrag {
 				// The armed plain click turned into a real drag: hand the
@@ -201,11 +202,12 @@ func registerView() error {
 				w.native.PerformWindowDrag(e)
 				return
 			}
-			if binding.up || binding.selector == selRightMouseDown || binding.selector == selOtherMouseDown {
+			if binding.action == event.MouseUp ||
+				binding.selector == selRightMouseDown || binding.selector == selOtherMouseDown {
 				w.pendingDrag = false
 			}
 			m := w.mouse(e)
-			m.Button, m.Up, m.Move = binding.button, binding.up, binding.move
+			m.Button, m.Action = binding.button, binding.action
 			w.input(m)
 		})
 	}
@@ -215,6 +217,7 @@ func registerView() error {
 		m.DeltaX = -scrollDelta(e.ScrollingDeltaX(), precise)
 		m.DeltaY = -scrollDelta(e.ScrollingDeltaY(), precise)
 		if m.DeltaX != 0 || m.DeltaY != 0 {
+			m.Action = event.MouseWheel
 			w.input(m)
 		}
 	})

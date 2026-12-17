@@ -259,7 +259,7 @@ func TestEngine_BracketedPaste_EnrichesMultiMIME_AndPreventDefaultCancelsText(t 
 		}
 	})
 
-	eng.ProcessRawEvent(&backend.RawBracketedPaste{Text: "screenshot.png"})
+	eng.ProcessRawEvent(&backend.RawPasteEvent{Text: "screenshot.png"})
 	eng.Frame()
 
 	if string(gotImage) != "\x89PNG" {
@@ -291,9 +291,9 @@ func TestEngine_EventCoalescing_MouseMove(t *testing.T) {
 
 	// Push multiple mouse moves into the buffer.
 	for _, raw := range []backend.RawEvent{
-		&backend.RawMouseEvent{X: 1, Y: 1, Move: true},
-		&backend.RawMouseEvent{X: 2, Y: 2, Move: true},
-		&backend.RawMouseEvent{X: 3, Y: 3, Move: true},
+		&backend.RawMouseEvent{X: 1, Y: 1, Action: event.MouseMove},
+		&backend.RawMouseEvent{X: 2, Y: 2, Action: event.MouseMove},
+		&backend.RawMouseEvent{X: 3, Y: 3, Action: event.MouseMove},
 	} {
 		b.PostEvent(raw)
 	}
@@ -326,9 +326,9 @@ func TestEngine_EventCoalescing_WheelEvents(t *testing.T) {
 
 	// Push multiple wheel events.
 	for _, raw := range []backend.RawEvent{
-		&backend.RawMouseEvent{X: 1, Y: 1, DeltaY: 1},
-		&backend.RawMouseEvent{X: 1, Y: 1, DeltaY: 2},
-		&backend.RawMouseEvent{X: 1, Y: 1, DeltaY: 3},
+		&backend.RawMouseEvent{X: 1, Y: 1, Action: event.MouseWheel, DeltaY: 1},
+		&backend.RawMouseEvent{X: 1, Y: 1, Action: event.MouseWheel, DeltaY: 2},
+		&backend.RawMouseEvent{X: 1, Y: 1, Action: event.MouseWheel, DeltaY: 3},
 	} {
 		b.PostEvent(raw)
 	}
@@ -1796,6 +1796,7 @@ func BenchmarkEngine_ScrollBurst_Coalesced(b *testing.B) {
 			me := backend.AcquireRawMouseEvent()
 			me.X = 10
 			me.Y = 10
+			me.Action = event.MouseWheel
 			me.DeltaY = 1
 			batch[i] = me
 		}
@@ -1823,6 +1824,7 @@ func BenchmarkEngine_ScrollBurst_NonCoalesced(b *testing.B) {
 			me := backend.AcquireRawMouseEvent()
 			me.X = 10
 			me.Y = 10
+			me.Action = event.MouseWheel
 			me.DeltaY = 1
 			e.PostBatchForTest([]backend.RawEvent{me})
 			e.Frame()

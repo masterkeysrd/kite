@@ -842,7 +842,19 @@ func (w *Window) mapSurface() error {
 
 	w.applySurfaceScale()
 	if w.role != backend.WindowRolePanel && w.appMenuManager != 0 && xdg.IsKDE(w.env.XDGCurrentDesktop) {
-		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(bool) { w.notifyCapsChanged() })
+		base := w.Capabilities() &^ backend.CapAppMenu
+		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(present bool) {
+			caps := base
+			if present {
+				caps |= backend.CapAppMenu
+			}
+			w.mu.Lock()
+			in := w.in
+			w.mu.Unlock()
+			if in != nil {
+				in.Post(&backend.RawCapsChangeEvent{Caps: caps})
+			}
+		})
 	}
 	w.attachKDEAppMenu()
 	wl.displayFlush(w.display)
@@ -854,12 +866,6 @@ func (w *Window) mapSurface() error {
 // GNOME and other Wayland sessions without a Global Menu host.
 func (w *Window) HasAppMenuHost() bool {
 	return w.appMenuRegistrar.Present()
-}
-
-// notifyCapsChanged reports that the Global Menu registrar appeared or
-// disappeared, which changes [backend.CapAppMenu].
-func (w *Window) notifyCapsChanged() {
-	w.emit(&backend.RawCapsChangeEvent{})
 }
 
 func (w *Window) activeOutputLogicalSize() (float32, float32) {
@@ -1884,7 +1890,7 @@ func (w *Window) Hide() {
 		return
 	}
 	if wasFocused {
-		w.emit(&backend.RawFocusOutEvent{})
+		w.emit(&backend.RawFocusEvent{Focused: false})
 	}
 	w.emit(&backend.RawVisibilityEvent{Visible: false})
 }
@@ -2727,7 +2733,7 @@ func (w *Window) releaseActiveButton() {
 		X:      w.pointerX,
 		Y:      w.pointerY,
 		Button: btn,
-		Up:     true,
+		Action: event.MouseUp,
 		Mod:    w.currentMods(),
 	})
 }
@@ -3030,7 +3036,7 @@ func onPointerEnter(data, _ uintptr, serial uint32, surface uintptr, sx, sy int3
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
-		Move:   true,
+		Action: event.MouseMove,
 		Mod:    w.currentMods(),
 	})
 }
@@ -3059,7 +3065,7 @@ func onPointerLeave(data, _ uintptr, _ uint32, surface uintptr) {
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
-		Move:   true,
+		Action: event.MouseMove,
 		Mod:    w.currentMods(),
 	})
 }
@@ -3083,7 +3089,7 @@ func onPointerMotion(data, _ uintptr, _ uint32, sx, sy int32) {
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
-		Move:   true,
+		Action: event.MouseMove,
 		Mod:    w.currentMods(),
 	})
 }
@@ -3104,7 +3110,7 @@ func onPointerButton(data, _ uintptr, serial, _, button, state uint32) {
 	}
 	if w.csd != nil && w.csd.ownsSurface(w.pointerSurface) {
 		if state == pointerButtonPressed && len(w.activePopups) > 0 {
-			w.emit(&backend.RawFocusOutEvent{})
+			w.emit(&backend.RawFocusEvent{Focused: false})
 		}
 		w.csd.handlePointerButton(w, serial, button, state)
 		return
@@ -3113,11 +3119,12 @@ func onPointerButton(data, _ uintptr, serial, _, button, state uint32) {
 	if target == nil || target.closed.Load() {
 		return
 	}
-	raw := translatePointerButton(target.pointerX, target.pointerY, button, state, w.currentMods())
+	at := geom.Point{X: target.pointerX, Y: target.pointerY}
+	raw := translatePointerButton(at, button, state, w.currentMods())
 	if raw == nil {
 		return
 	}
-	if !raw.Up {
+	if raw.Action == event.MouseDown {
 		target.activeButton = raw.Button
 	} else if target.activeButton == raw.Button {
 		target.activeButton = event.ButtonNone
@@ -3134,7 +3141,8 @@ func onPointerAxis(data, _ uintptr, _, axis uint32, value int32) {
 	if target == nil || target.closed.Load() {
 		return
 	}
-	if raw := translatePointerAxis(target.pointerX, target.pointerY, axis, value, w.currentMods()); raw != nil {
+	at := geom.Point{X: target.pointerX, Y: target.pointerY}
+	if raw := translatePointerAxis(at, axis, value, w.currentMods()); raw != nil {
 		target.emit(raw)
 	}
 }
@@ -3170,7 +3178,7 @@ func onKeyboardEnter(data, _ uintptr, _ uint32, surface uintptr, _ uintptr) {
 	w.keyboardSurface = surface
 	w.keyboardTarget = target
 	target.focused = true
-	target.emit(&backend.RawFocusInEvent{})
+	target.emit(&backend.RawFocusEvent{Focused: true})
 }
 
 func onKeyboardLeave(data, _ uintptr, _ uint32, surface uintptr) {
@@ -3193,7 +3201,7 @@ func onKeyboardLeave(data, _ uintptr, _ uint32, surface uintptr) {
 		}
 	}
 	target.focused = false
-	target.emit(&backend.RawFocusOutEvent{})
+	target.emit(&backend.RawFocusEvent{Focused: false})
 	if target.role == backend.WindowRolePanel && target.hideOnBlur && !target.pinned && target.visible && len(target.activePopups) == 0 {
 		target.Hide()
 	}
@@ -3344,7 +3352,7 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 		if w.wasActivated && prevActivated && !activated {
 			if w.focused {
 				w.focused = false
-				w.emit(&backend.RawFocusOutEvent{})
+				w.emit(&backend.RawFocusEvent{Focused: false})
 			}
 			if w.role == backend.WindowRolePanel && w.hideOnBlur && !w.pinned && w.visible && len(w.activePopups) == 0 {
 				w.Hide()
@@ -4195,11 +4203,11 @@ func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Windo
 	}
 	w.mu.Lock()
 	w.app = a
+	w.in = in
 	w.mu.Unlock()
 	if w.appMenu != nil {
 		w.appMenu.SetDispatcher(a.post)
 	}
-	w.in = in
 	w.emitResize()
 	if w.visible {
 		w.needFrame = true

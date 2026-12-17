@@ -116,43 +116,45 @@ func scaleToLogical(physical int32, scale float32) float32 {
 	return float32(physical) / scale
 }
 
-// translateButton translates an X11 ButtonPress or ButtonRelease event into RawMouse.
-// Returns nil if the event has no Kite representation (e.g. scroll release or unknown button).
-func translateButton(x, y int32, button, state uint32, release bool, scale float32) *backend.RawMouseEvent {
-	mod := xkb.ModifiersFromX11State(state)
-	lx := scaleToLogical(x, scale)
-	ly := scaleToLogical(y, scale)
+type buttonSample struct {
+	x, y          int32
+	button, state uint32
+}
 
-	switch button {
+func translateButton(
+	in buttonSample,
+	action event.MouseAction,
+	scale float32,
+) *backend.RawMouseEvent {
+	m := &backend.RawMouseEvent{
+		X: scaleToLogical(in.x, scale), Y: scaleToLogical(in.y, scale),
+		Action: action, Mod: xkb.ModifiersFromX11State(in.state),
+	}
+	switch in.button {
 	case x11ButtonLeft:
-		return &backend.RawMouseEvent{X: lx, Y: ly, Button: event.ButtonLeft, Up: release, Mod: mod}
+		m.Button = event.ButtonLeft
 	case x11ButtonMiddle:
-		return &backend.RawMouseEvent{X: lx, Y: ly, Button: event.ButtonMiddle, Up: release, Mod: mod}
+		m.Button = event.ButtonMiddle
 	case x11ButtonRight:
-		return &backend.RawMouseEvent{X: lx, Y: ly, Button: event.ButtonRight, Up: release, Mod: mod}
+		m.Button = event.ButtonRight
 	case x11ButtonWheelUp:
-		if release {
-			return nil
-		}
-		return &backend.RawMouseEvent{X: lx, Y: ly, DeltaY: -wheelStepLogical, Mod: mod}
+		m.DeltaY = -wheelStepLogical
 	case x11ButtonWheelDn:
-		if release {
-			return nil
-		}
-		return &backend.RawMouseEvent{X: lx, Y: ly, DeltaY: wheelStepLogical, Mod: mod}
+		m.DeltaY = wheelStepLogical
 	case x11ButtonWheelLt:
-		if release {
-			return nil
-		}
-		return &backend.RawMouseEvent{X: lx, Y: ly, DeltaX: -wheelStepLogical, Mod: mod}
+		m.DeltaX = -wheelStepLogical
 	case x11ButtonWheelRt:
-		if release {
-			return nil
-		}
-		return &backend.RawMouseEvent{X: lx, Y: ly, DeltaX: wheelStepLogical, Mod: mod}
+		m.DeltaX = wheelStepLogical
 	default:
 		return nil
 	}
+	if m.Button == event.ButtonNone {
+		if action == event.MouseUp {
+			return nil
+		}
+		m.Action = event.MouseWheel
+	}
+	return m
 }
 
 // translateMotion translates an X11 MotionNotify/EnterNotify/LeaveNotify event into RawMouse.
@@ -161,7 +163,7 @@ func translateMotion(x, y int32, state uint32, scale float32) *backend.RawMouseE
 		X:      scaleToLogical(x, scale),
 		Y:      scaleToLogical(y, scale),
 		Button: activeMouseButton(state),
-		Move:   true,
+		Action: event.MouseMove,
 		Mod:    xkb.ModifiersFromX11State(state),
 	}
 }

@@ -197,7 +197,7 @@ func (c *ScrollbarController) HandleMouse(
 	if consumed, needsFrame, handled := c.handleActiveDrag(m, hitTest, lookup); handled {
 		return consumed, needsFrame
 	}
-	if m.DeltaX != 0 || m.DeltaY != 0 {
+	if m.Action == event.MouseWheel {
 		return false, false
 	}
 	hit, ok := hitTest(m.X, m.Y)
@@ -222,7 +222,7 @@ func (c *ScrollbarController) HandleMouseWithHit(
 	if consumed, needsFrame, handled := c.handleActiveDrag(m, rehit, lookup); handled {
 		return consumed, needsFrame
 	}
-	if m.DeltaX != 0 || m.DeltaY != 0 {
+	if m.Action == event.MouseWheel {
 		return false, false
 	}
 	return c.handleHit(m, hit, ok, rehit, lookup)
@@ -254,7 +254,7 @@ func (c *ScrollbarController) handleActiveDrag(
 		c.drag = nil
 		return false, false, false
 	}
-	if m.Up && m.Button == event.ButtonLeft {
+	if m.Action == event.MouseUp && m.Button == event.ButtonLeft {
 		dragEl := c.drag.el
 		c.drag = nil
 		if lookup != nil {
@@ -268,7 +268,7 @@ func (c *ScrollbarController) handleActiveDrag(
 		}
 		return true, true, true
 	}
-	if m.Move {
+	if m.Action == event.MouseMove {
 		pointer := m.X
 		if c.drag.axis == ScrollbarAxisY {
 			pointer = m.Y
@@ -308,7 +308,7 @@ func (c *ScrollbarController) handleHit(
 ) (consumed bool, needsFrame bool) {
 	hoverChanged := c.SetHover(hit, ok, lookup)
 
-	if !m.Up && !m.Move && m.Button == event.ButtonLeft && ok {
+	if m.Action == event.MouseDown && m.Button == event.ButtonLeft && ok {
 		if hit.MaxScroll <= 0 {
 			return true, hoverChanged
 		}

@@ -14,7 +14,7 @@ type RawInput interface{ rawInput() }
 type RawMouse struct {
 	X, Y, DeltaX, DeltaY float32
 	Button               event.MouseButton
-	Up, Move             bool
+	Action               event.MouseAction
 	Mod                  event.Modifiers
 }
 
@@ -33,15 +33,10 @@ type RawPaste struct{ Text string }
 
 func (*RawPaste) rawInput() {}
 
-// RawFocusIn reports that the host window gained focus.
-type RawFocusIn struct{}
+// RawFocus reports whether the host has focus.
+type RawFocus struct{ Focused bool }
 
-func (*RawFocusIn) rawInput() {}
-
-// RawFocusOut reports that the host window lost focus.
-type RawFocusOut struct{}
-
-func (*RawFocusOut) rawInput() {}
+func (*RawFocus) rawInput() {}
 
 // RawVisibility reports whether the window is shown.
 type RawVisibility struct{ Visible bool }

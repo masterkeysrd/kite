@@ -207,7 +207,7 @@ func TestCreateWindowForwardsTheInbox(t *testing.T) {
 	if len(want.posted) != 1 || want.posted[0] != backend.RawEvent(resize) {
 		t.Fatalf("platform event reached the app as %v, want %v at once", want.posted, resize)
 	}
-	got.Post(&backend.RawCapsChangeEvent{})
+	got.Post(&backend.RawCapsChangeEvent{Caps: backend.CapAppMenu})
 	if len(want.posted) != 1 {
 		t.Errorf("caps change reached the app before the window published it: %v",
 			want.posted)

@@ -34,7 +34,7 @@ See also the [clipboard guide](../../docs/platforms/clipboard.md).
 ## How It Works with Kite's Paste Pipeline
 
 1. **`KeyDown` cancellation:** Calling `PreventDefault()` on a `Ctrl+V` / `Cmd+V` `KeyDown` event aborts `EventPaste`.
-2. **Pre-dispatch multi-MIME loading:** Before dispatching `EventPaste` to the focused element, the engine calls `ListFormats()` and `Read(mime)` to populate `ce.Items` (and enriches `RawBracketedPaste` with any non-`text/plain` formats available).
+2. **Pre-dispatch multi-MIME loading:** Before dispatching `EventPaste` to the focused element, the engine calls `ListFormats()` and `Read(mime)` to populate `ce.Items` (and enriches `RawPasteEvent` with any non-`text/plain` formats available).
 3. **Cancelable default action:** `<input>` and `<textarea>` insert `ce.Text()` as a post-dispatch default action only when `!ce.DefaultPrevented()`.
 
 ## Platform Support

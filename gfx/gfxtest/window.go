@@ -41,7 +41,6 @@ var _ backend.Inbox = (*windowInbox)(nil)
 type windowInbox struct {
 	failure chan error
 	eng     *host.Window
-	target  backend.Window
 }
 
 // Post queues input for the test goroutine without blocking the renderer.
@@ -58,9 +57,7 @@ func (in *windowInbox) Post(raw backend.RawEvent) {
 		return
 	default:
 		in.eng.PostMacro(func() {
-			if update := host.DispatchWindow(in.eng, raw); update.CapsChanged {
-				in.eng.SetCaps(in.target.Capabilities())
-			}
+			host.DispatchWindow(in.eng, raw)
 		})
 		return
 	}
@@ -109,7 +106,6 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 		_ = b.Close()
 		tb.Fatal(err)
 	}
-	in.target = target
 	eng.SetCaps(target.Capabilities())
 	host.BindWindow(eng, target)
 	host.OnReady(eng, target.Show)

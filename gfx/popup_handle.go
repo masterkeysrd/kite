@@ -518,10 +518,13 @@ func (d *windowEvents) observePopupInput(raw backend.RawEvent) {
 			return
 		}
 	case *backend.RawMouseEvent:
-		if r.Up || r.Move || r.Button == event.ButtonNone {
+		if r.Action != event.MouseDown || r.Button == event.ButtonNone {
 			return
 		}
-	case *backend.RawFocusOutEvent:
+	case *backend.RawFocusEvent:
+		if r.Focused {
+			return
+		}
 	case *backend.RawVisibilityEvent:
 		if !r.Visible && d.s.popup != nil && d.s.popup.menu == nil {
 			d.main(d.s.popup.forget)
@@ -561,7 +564,7 @@ func (a *App) dismissOutside(source *surface, raw backend.RawEvent) {
 			if source.inside(p.surface) || p.menu != nil && source == p.parent {
 				continue
 			}
-		case *backend.RawFocusOutEvent:
+		case *backend.RawFocusEvent:
 			if p.menu != nil || !p.parent.inside(source) {
 				continue
 			}

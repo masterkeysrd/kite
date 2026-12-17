@@ -122,9 +122,9 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   Fakes enqueue calls and answers in a FIFO (`internal/testutil.FIFO`), `Wake` on enqueue
   and drain in `PollEvents`. Only documented frame targets or isolated stubs unreachable
   through `backend.Backend` may answer inline (`platformtest.Window`). Implement each method
-  explicitly and guard `backend.Window` at compile time. `Window.Capabilities` is the only
-  source of capabilities; a backend publishes the new snapshot before it posts
-  `RawCapsChangeEvent`.
+  explicitly and guard `backend.Window` at compile time. `Window.Capabilities` supplies the
+  initial snapshot. Publish each new snapshot before posting `RawCapsChangeEvent{Caps: caps}`.
+  Handle changes from the payload, never by re-reading the window.
   `backend.Backend` implements `Traits`, `Capture`, `Start`, `CreateWindow`, `PollEvents`, `Wake`,
   `WindowsClosed`, `Close` and `backend.TrayService` (`SupportsTray`, `CreateTray`).
 - `Caps` belong to one surface: the resolver holds none. Fallbacks and warnings for a surface

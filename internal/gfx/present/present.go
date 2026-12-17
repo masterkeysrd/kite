@@ -481,10 +481,14 @@ func (c *Swapchain) publishAlpha(ok bool) {
 	changed := !c.alphaKnown || ok != c.alphaSupported
 	c.alphaKnown, c.alphaSupported = true, ok
 	post := changed && !c.closed && !c.closing
-	inbox := c.inbox
+	inbox, win := c.inbox, c.win
+	owner := c.owner
 	c.mu.Unlock()
 	if post {
-		inbox.Post(&backend.RawCapsChangeEvent{})
+		if owner != nil {
+			win = owner
+		}
+		inbox.Post(&backend.RawCapsChangeEvent{Caps: win.Capabilities()})
 	}
 }
 

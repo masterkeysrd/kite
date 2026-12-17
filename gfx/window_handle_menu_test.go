@@ -169,7 +169,7 @@ func TestInWindowMenuBarDropdownsWorkUnderPresentAuto(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		testHost(win).SendMouse(cx, cy, event.ButtonLeft, false, false)
+		testHost(win).SendMouse(cx, cy, event.ButtonLeft, event.MouseDown)
 	})
 	pApp.check(t, func() bool {
 

@@ -343,8 +343,8 @@ func (e *Environment) Resize(w, h, s float32) {
 
 // Click presses and releases the left mouse button at (x, y), then flushes.
 func (e *Environment) Click(x, y float32) {
-	e.eng.SendMouse(x, y, event.ButtonLeft, false, false)
-	e.eng.SendMouse(x, y, event.ButtonLeft, true, false)
+	e.eng.SendMouse(x, y, event.ButtonLeft, event.MouseDown)
+	e.eng.SendMouse(x, y, event.ButtonLeft, event.MouseUp)
 	e.Flush()
 }
 
@@ -356,15 +356,15 @@ func (e *Environment) DoubleClick(x, y float32) {
 
 // MoveTo moves the pointer to (x, y) without pressing a button, then flushes.
 func (e *Environment) MoveTo(x, y float32) {
-	e.eng.SendMouse(x, y, event.ButtonNone, false, true)
+	e.eng.SendMouse(x, y, event.ButtonNone, event.MouseMove)
 	e.Flush()
 }
 
 // DragAndDrop drags the left mouse button from (x, y) to (x2, y2), releases it, and flushes.
 func (e *Environment) DragAndDrop(x, y, x2, y2 float32) {
-	e.eng.SendMouse(x, y, event.ButtonLeft, false, false)
-	e.eng.SendMouse(x2, y2, event.ButtonLeft, false, true)
-	e.eng.SendMouse(x2, y2, event.ButtonLeft, true, false)
+	e.eng.SendMouse(x, y, event.ButtonLeft, event.MouseDown)
+	e.eng.SendMouse(x2, y2, event.ButtonLeft, event.MouseMove)
+	e.eng.SendMouse(x2, y2, event.ButtonLeft, event.MouseUp)
 	e.Flush()
 }
 

@@ -109,7 +109,7 @@ func TestWaylandPopupDismiss(t *testing.T) {
 			for _, raw := range []backend.RawEvent{
 				&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}},
 				&backend.RawMouseEvent{Button: event.ButtonLeft},
-				&backend.RawFocusOutEvent{},
+				&backend.RawFocusEvent{Focused: false},
 			} {
 				p.ShowAt(anchor, gfx.Placement{Side: gfx.SideRight})
 				native := visible(1)

@@ -227,7 +227,7 @@ type Window interface {
 	// Capabilities returns the latest published capability snapshot. It is
 	// safe from any goroutine, never waits and makes no native call. The
 	// backend publishes a new snapshot before it posts [RawCapsChangeEvent],
-	// so a read made on receiving that event is current.
+	// whose payload preserves that change even if another follows.
 	Capabilities() Caps
 	// SetTitle requests new title text on the app thread.
 	SetTitle(string)

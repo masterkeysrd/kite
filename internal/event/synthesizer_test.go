@@ -20,8 +20,8 @@ func TestSynthesizerDocumentFacts(t *testing.T) {
 		raw  internal.RawInput
 		want []event.EventType
 	}{
-		{"focus", &internal.RawFocusIn{}, []event.EventType{event.EventWindowFocus}},
-		{"blur", &internal.RawFocusOut{}, []event.EventType{event.EventWindowBlur}},
+		{"focus", &internal.RawFocus{Focused: true}, []event.EventType{event.EventWindowFocus}},
+		{"blur", &internal.RawFocus{Focused: false}, []event.EventType{event.EventWindowBlur}},
 		{"maximize", &internal.RawWindowState{State: internal.DisplayMaximized},
 			[]event.EventType{state}},
 		{"fullscreen", &internal.RawWindowState{State: internal.DisplayFullscreen},
@@ -136,7 +136,7 @@ func TestSynthesizerHitTolerance(t *testing.T) {
 			opts := internal.SynthesizerOptions{ClickRadius: tc.radius}
 			s := internal.NewSynthesizer(hit, nil, opts)
 			s.Process(&internal.RawMouse{Button: event.ButtonLeft})
-			up := &internal.RawMouse{X: 2, Button: event.ButtonLeft, Up: true}
+			up := &internal.RawMouse{X: 2, Button: event.ButtonLeft, Action: event.MouseUp}
 			clicked := false
 			for _, ev := range s.Process(up) {
 				clicked = clicked || ev.Type() == event.EventClick
@@ -161,7 +161,9 @@ func TestSynthesizer_ClickWithinTolerance(t *testing.T) {
 	hasType(t, evts, event.EventMouseDown)
 
 	// Mouse up at (6,5) — within 3-cell tolerance → click synthesized.
-	evts = s.Process(&internal.RawMouse{X: 6, Y: 5, Button: event.ButtonLeft, Up: true})
+	evts = s.Process(&internal.RawMouse{
+		X: 6, Y: 5, Button: event.ButtonLeft, Action: event.MouseUp,
+	})
 	hasType(t, evts, event.EventMouseUp)
 	hasType(t, evts, event.EventClick)
 }
@@ -178,12 +180,16 @@ func TestSynthesizer_DragBeyondTolerance(t *testing.T) {
 	s.Process(&internal.RawMouse{X: 0, Y: 0, Button: event.ButtonLeft})
 
 	// Move beyond tolerance (>3 cells).
-	evts := s.Process(&internal.RawMouse{X: 10, Y: 0, Button: event.ButtonLeft, Move: true})
+	evts := s.Process(&internal.RawMouse{
+		X: 10, Y: 0, Button: event.ButtonLeft, Action: event.MouseMove,
+	})
 	hasType(t, evts, event.EventMouseMove)
 	hasType(t, evts, event.EventDrag)
 
 	// Mouse up — no click because drag cancelled it.
-	evts = s.Process(&internal.RawMouse{X: 10, Y: 0, Button: event.ButtonLeft, Up: true})
+	evts = s.Process(&internal.RawMouse{
+		X: 10, Y: 0, Button: event.ButtonLeft, Action: event.MouseUp,
+	})
 	hasType(t, evts, event.EventMouseUp)
 	if containsType(evts, event.EventClick) {
 		t.Error("click should not be synthesized after drag beyond tolerance")
@@ -457,7 +463,7 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 
 	// 1. Initial move to parent: should enter root and parent
 	hit.result = parent
-	evts := s.Process(&internal.RawMouse{X: 1, Y: 1, Move: true})
+	evts := s.Process(&internal.RawMouse{X: 1, Y: 1, Action: event.MouseMove})
 
 	// Expecting:
 	// - mouseover on parent (bubbles)
@@ -481,7 +487,7 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 
 	// 2. Move from parent to child: should enter child only
 	hit.result = child
-	evts = s.Process(&internal.RawMouse{X: 1, Y: 2, Move: true})
+	evts = s.Process(&internal.RawMouse{X: 1, Y: 2, Action: event.MouseMove})
 
 	// Expecting:
 	// - mouseout on parent
@@ -505,7 +511,7 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 
 	// 3. Move from child to sibling: should leave child and parent, enter sibling
 	hit.result = sibling
-	evts = s.Process(&internal.RawMouse{X: 2, Y: 1, Move: true})
+	evts = s.Process(&internal.RawMouse{X: 2, Y: 1, Action: event.MouseMove})
 
 	// Expecting:
 	// - mouseout on child
@@ -542,7 +548,9 @@ func BenchmarkSynthesizer_ClickStream_1k(b *testing.B) {
 	for b.Loop() {
 		for range 1000 {
 			s.Process(&internal.RawMouse{X: 5, Y: 5, Button: event.ButtonLeft})
-			s.Process(&internal.RawMouse{X: 5, Y: 5, Button: event.ButtonLeft, Up: true})
+			s.Process(&internal.RawMouse{
+				X: 5, Y: 5, Button: event.ButtonLeft, Action: event.MouseUp,
+			})
 		}
 	}
 }
@@ -566,7 +574,7 @@ func BenchmarkSynthesizer_HoverTransition_Sibling(b *testing.B) {
 		} else {
 			hit.result = siblingB
 		}
-		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Move: true})
+		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Action: event.MouseMove})
 	}
 }
 
@@ -600,6 +608,6 @@ func BenchmarkSynthesizer_HoverTransition_DeepTree(b *testing.B) {
 		} else {
 			hit.result = lastB
 		}
-		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Move: true})
+		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Action: event.MouseMove})
 	}
 }

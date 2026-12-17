@@ -129,7 +129,7 @@ func TestDispatchMouseEvent_Mousedown_FocusesHitTarget(t *testing.T) {
 	}
 
 	// Mousedown on the planted element at (0,0).
-	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft, Up: false})
+	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft})
 
 	if eng.focusManager.Current() != fe {
 		t.Errorf("after mousedown: focused = %v, want the pressed element", eng.focusManager.Current())
@@ -181,7 +181,7 @@ func TestDispatchMouseEvent_NonFocusable_BlursExistingFocus(t *testing.T) {
 	clearSyncFlags(eng.document)
 
 	// Mousedown on the plain div at y=2.
-	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 2, Button: event.ButtonLeft, Up: false})
+	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 2, Button: event.ButtonLeft})
 
 	if eng.focusManager.Current() != nil {
 		t.Errorf("after mousedown on non-focusable: focused = %v, want nil (focus cleared)",
@@ -212,7 +212,7 @@ func TestDispatchMouseEvent_PreventDefault_DoesNotFocus(t *testing.T) {
 		e.PreventDefault()
 	})
 
-	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft, Up: false})
+	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft})
 
 	if eng.focusManager.Current() != nil {
 		t.Errorf("PreventDefault on mousedown: focused = %v, want nil (opt-out honoured)",
@@ -231,7 +231,7 @@ func TestDispatchMouseEvent_SwitchesFocus_BetweenTwoInputs(t *testing.T) {
 	second, _ := plantFocusable(eng, "input-second", 2)
 
 	// Focus the first element.
-	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft, Up: false})
+	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft})
 	if eng.focusManager.Current() != first {
 		t.Fatalf("precondition: could not focus first element, got %v", eng.focusManager.Current())
 	}
@@ -240,7 +240,7 @@ func TestDispatchMouseEvent_SwitchesFocus_BetweenTwoInputs(t *testing.T) {
 	clearSyncFlags(eng.document)
 
 	// Now press the second element (at y=2).
-	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 2, Button: event.ButtonLeft, Up: false})
+	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 2, Button: event.ButtonLeft})
 
 	if eng.focusManager.Current() != second {
 		t.Errorf("after pressing second element: focused = %p (%v), want %p (%v)",

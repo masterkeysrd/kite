@@ -8,13 +8,13 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
-// RawBracketedPaste is the backend representation of a bracketed-paste
+// RawPasteEvent is the backend representation of a bracketed-paste
 // sequence (ESC[200~ … ESC[201~).
-type RawBracketedPaste struct {
+type RawPasteEvent struct {
 	Text string
 }
 
-func (RawBracketedPaste) isRawEvent() {}
+func (RawPasteEvent) isRawEvent() {}
 
 // RawOscEvent is a raw OSC sequence.
 type RawOscEvent struct {
@@ -32,6 +32,7 @@ type RawUnknownEvent struct {
 
 func (RawUnknownEvent) isRawEvent() {}
 
+// RawClipboardEvent reports a terminal clipboard response.
 type RawClipboardEvent struct {
 	Selection rune // e.g. 0 = primary, 1 = secondary, 2 = clipboard
 	Content   string
@@ -47,14 +48,14 @@ type RawEvent interface {
 	isRawEvent()
 }
 
-// RawMouseEvent is the backend representation of a mouse action.
+// RawMouseEvent reports cell coordinates and an action. The zero action is
+// [event.MouseDown]. Only [event.MouseWheel] uses the wheel deltas.
 type RawMouseEvent struct {
 	X, Y   int
 	Button event.MouseButton
-	Up     bool // true for button-release
-	Move   bool // true when no button change (motion)
-	DeltaX int  // wheel
-	DeltaY int  // wheel
+	Action event.MouseAction
+	DeltaX int // wheel
+	DeltaY int // wheel
 	Mod    event.Modifiers
 }
 
@@ -66,10 +67,12 @@ var rawMouseEventPool = sync.Pool{
 	},
 }
 
+// AcquireRawMouseEvent returns a cleared mouse sample from the pool.
 func AcquireRawMouseEvent() *RawMouseEvent {
 	return rawMouseEventPool.Get().(*RawMouseEvent)
 }
 
+// ReleaseRawMouseEvent clears a consumed mouse sample for reuse.
 func ReleaseRawMouseEvent(e *RawMouseEvent) {
 	*e = RawMouseEvent{}
 	rawMouseEventPool.Put(e)
@@ -83,6 +86,7 @@ type RawKeyEvent struct {
 
 func (RawKeyEvent) isRawEvent() {}
 
+// RawColorSchemeEvent reports the terminal background preference.
 type RawColorSchemeEvent struct{ Scheme style.ColorScheme }
 
 func (RawColorSchemeEvent) isRawEvent() {}
@@ -96,15 +100,10 @@ type RawResizeEvent struct {
 
 func (RawResizeEvent) isRawEvent() {}
 
-// RawFocusInEvent is the backend representation of terminal focus gained.
-type RawFocusInEvent struct{}
+// RawFocusEvent reports whether the host has focus.
+type RawFocusEvent struct{ Focused bool }
 
-func (RawFocusInEvent) isRawEvent() {}
-
-// RawFocusOutEvent is the backend representation of terminal focus lost.
-type RawFocusOutEvent struct{}
-
-func (RawFocusOutEvent) isRawEvent() {}
+func (RawFocusEvent) isRawEvent() {}
 
 // RawProgramStatusSupportEvent is the backend representation of a confirmation
 // that the terminal supports the Program Status Protocol (OSC 7501).

@@ -278,19 +278,19 @@ func TestDPIScaling(t *testing.T) {
 
 func TestTranslateWheel(t *testing.T) {
 	tests := []struct {
-		name       string
-		lx, ly     float32
-		delta      int16
-		horizontal bool
-		mod        key.Mod
-		want       *backend.RawMouseEvent
+		name   string
+		lx, ly float32
+		delta  int16
+		axis   wheelAxis
+		mod    key.Mod
+		want   *backend.RawMouseEvent
 	}{
 		{
 			name:  "vertical scroll up (+120 -> negative DeltaY)",
 			lx:    100,
 			ly:    200,
 			delta: 120,
-			want:  &backend.RawMouseEvent{X: 100, Y: 200, DeltaY: -48},
+			want:  &backend.RawMouseEvent{X: 100, Y: 200, Action: event.MouseWheel, DeltaY: -48},
 		},
 		{
 			name:  "vertical scroll down (-120 -> positive DeltaY)",
@@ -298,31 +298,35 @@ func TestTranslateWheel(t *testing.T) {
 			ly:    200,
 			delta: -120,
 			mod:   key.ModCtrl,
-			want:  &backend.RawMouseEvent{X: 100, Y: 200, DeltaY: 48, Mod: key.ModCtrl},
+			want: &backend.RawMouseEvent{
+				X: 100, Y: 200, Action: event.MouseWheel, DeltaY: 48, Mod: key.ModCtrl,
+			},
 		},
 		{
-			name:       "horizontal scroll right (+120 -> positive DeltaX)",
-			lx:         50,
-			ly:         75,
-			delta:      120,
-			horizontal: true,
-			want:       &backend.RawMouseEvent{X: 50, Y: 75, DeltaX: 48},
+			name:  "horizontal scroll right (+120 -> positive DeltaX)",
+			lx:    50,
+			ly:    75,
+			delta: 120,
+			axis:  wheelHorizontal,
+			want:  &backend.RawMouseEvent{X: 50, Y: 75, Action: event.MouseWheel, DeltaX: 48},
 		},
 		{
-			name:       "horizontal scroll left (-120 -> negative DeltaX)",
-			lx:         50,
-			ly:         75,
-			delta:      -120,
-			horizontal: true,
-			mod:        key.ModShift,
-			want:       &backend.RawMouseEvent{X: 50, Y: 75, DeltaX: -48, Mod: key.ModShift},
+			name:  "horizontal scroll left (-120 -> negative DeltaX)",
+			lx:    50,
+			ly:    75,
+			delta: -120,
+			axis:  wheelHorizontal,
+			mod:   key.ModShift,
+			want: &backend.RawMouseEvent{
+				X: 50, Y: 75, Action: event.MouseWheel, DeltaX: -48, Mod: key.ModShift,
+			},
 		},
 		{
 			name:  "high-resolution quarter notch",
 			lx:    10,
 			ly:    20,
 			delta: -30,
-			want:  &backend.RawMouseEvent{X: 10, Y: 20, DeltaY: 12},
+			want:  &backend.RawMouseEvent{X: 10, Y: 20, Action: event.MouseWheel, DeltaY: 12},
 		},
 		{
 			name:  "zero delta ignored",
@@ -335,7 +339,8 @@ func TestTranslateWheel(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := translateWheel(tc.lx, tc.ly, tc.delta, tc.horizontal, tc.mod)
+			at := geom.Point{X: tc.lx, Y: tc.ly}
+			got := translateWheel(at, tc.delta, tc.axis, tc.mod)
 			if tc.want == nil {
 				if got != nil {
 					t.Fatalf("translateWheel = %+v, want nil", got)
@@ -541,7 +546,7 @@ func BenchmarkTranslateWheel(b *testing.B) {
 	b.ReportAllocs()
 	var sink *backend.RawMouseEvent
 	for b.Loop() {
-		sink = translateWheel(320, 240, -120, false, key.ModShift)
+		sink = translateWheel(geom.Point{X: 320, Y: 240}, -120, wheelVertical, key.ModShift)
 	}
 	_ = sink
 }

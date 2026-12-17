@@ -48,13 +48,14 @@ func (e *Environment) pointer(
 	if err := testutil.CheckHit(el, p, e.HitTest(x, y)); err != nil {
 		return p, err
 	}
-	raw := backend.RawMouseEvent{
-		X: x, Y: y, Button: button, Mod: mod, Move: button == event.ButtonNone,
+	raw := backend.RawMouseEvent{X: x, Y: y, Button: button, Mod: mod}
+	if button == event.ButtonNone {
+		raw.Action = event.MouseMove
 	}
 	e.ProcessRawEvent(&raw)
-	if !raw.Move {
+	if raw.Action == event.MouseDown {
 		up := raw
-		up.Up = true
+		up.Action = event.MouseUp
 		e.ProcessRawEvent(&up)
 	}
 	return p, nil

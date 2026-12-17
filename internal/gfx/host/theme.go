@@ -1,7 +1,6 @@
 package host
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	input "github.com/masterkeysrd/kite/internal/event"
@@ -265,16 +264,6 @@ func (e *Window) applySystemTheme(sys theme.Theme) {
 	cur := e.theme
 	e.themeMu.RUnlock()
 	e.applyTheme(cur.WithSystem(sys))
-}
-
-func (e *Window) applySystemColorScheme(scheme event.ColorScheme) {
-	e.themeMu.RLock()
-	cur := e.theme
-	e.themeMu.RUnlock()
-	next := cur
-	next.SystemScheme = scheme
-	next.Scheme = next.Preference.Resolve(scheme)
-	e.applyTheme(next)
 }
 
 func (e *Window) applyTheme(next theme.Theme) {

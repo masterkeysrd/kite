@@ -43,6 +43,13 @@ func (w *native) NativeSurface() handle.Surface              { return nil }
 func (w *native) Ticks() platform.TickSource                 { return &w.ticks }
 func (w *native) Present(f platform.Frame, done func(error)) { done(f.Present()) }
 func (w *native) Sync(done func())                           { w.enqueue(done) }
+func (w *native) PublishCaps(caps backend.Caps, done func()) {
+	w.enqueue(func() {
+		w.caps.Store(uint64(caps))
+		w.appMenuHost.Store(caps.Has(backend.CapAppMenu))
+		done()
+	})
+}
 func (w *native) Show(done func()) {
 	w.enqueue(func() {
 		w.show()
@@ -247,7 +254,7 @@ func (w *Window) Inject(raw backend.RawEvent) { w.emit(raw) }
 func (w *Window) SetCaps(c backend.Caps) {
 	w.caps.Store(uint64(c))
 	w.appMenuHost.Store(c.Has(backend.CapAppMenu))
-	w.emit(&backend.RawCapsChangeEvent{})
+	w.emit(&backend.RawCapsChangeEvent{Caps: w.Capabilities()})
 }
 
 // Inject posts an application event, including display loss, for the next poll.

@@ -327,7 +327,7 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 	}, "floating popup to reopen")
 
 	win.Post(func() {
-		mainWin.Inject(&backend.RawFocusOutEvent{})
+		mainWin.Inject(&backend.RawFocusEvent{Focused: false})
 	})
 	rig.check(t, func() bool { return !popupWin.Visible() }, "popup to dismiss on parent blur")
 
@@ -402,7 +402,9 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("missing first popup")
 	}
-	popupWin.Inject(&backend.RawMouseEvent{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
+	popupWin.Inject(&backend.RawMouseEvent{
+		X: 40, Y: 52, Button: event.ButtonNone, Action: event.MouseMove,
+	})
 	select {
 	case <-rig.driver.Opened():
 	case <-time.After(2 * time.Second):
@@ -417,8 +419,8 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 
 	// Emulate macOS key transfer: level 0 lost key when level 1 opened.
 	win.Post(func() {
-		popupWin.Inject(&backend.RawFocusOutEvent{})
-		subWin.Inject(&backend.RawFocusInEvent{})
+		popupWin.Inject(&backend.RawFocusEvent{Focused: false})
+		subWin.Inject(&backend.RawFocusEvent{Focused: true})
 	})
 
 	// Close the submenu via Escape; parent popupWin must stay open.
@@ -438,7 +440,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	mainWin := rig.window(0)
 
 	win.Post(func() {
-		mainWin.Inject(&backend.RawFocusInEvent{})
+		mainWin.Inject(&backend.RawFocusEvent{Focused: true})
 	})
 	rig.check(t, func() bool { return !popupWin.Visible() }, "floating popup to close when parent regains focus")
 
@@ -802,7 +804,9 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Hover the "More" submenu row on level 0 to open level 1 child popup parented to lvl0.
 	pApp.post(func() {
-		lvl0.emit(&backend.RawMouseEvent{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
+		lvl0.emit(&backend.RawMouseEvent{
+			X: 40, Y: 52, Button: event.ButtonNone, Action: event.MouseMove,
+		})
 	})
 
 	baseApp.check(t, func() bool {
@@ -856,8 +860,10 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft, Up: false})
-		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft, Up: true})
+		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft})
+		mw.base.emit(&backend.RawMouseEvent{
+			X: cx, Y: cy, Button: event.ButtonLeft, Action: event.MouseUp,
+		})
 	})
 	baseApp.check(t, func() bool {
 		return lvl0.Visible()
@@ -882,7 +888,9 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonNone, Move: true})
+		mw.base.emit(&backend.RawMouseEvent{
+			X: cx, Y: cy, Button: event.ButtonNone, Action: event.MouseMove,
+		})
 	})
 	baseApp.check(t, func() bool {
 		lvl0.relMu.Lock()
@@ -892,7 +900,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Clicking outside the MenuBar on the parent window must dismiss the floating popup.
 	pApp.post(func() {
-		mw.base.emit(&backend.RawMouseEvent{X: 300, Y: 220, Button: event.ButtonLeft, Up: false})
+		mw.base.emit(&backend.RawMouseEvent{X: 300, Y: 220, Button: event.ButtonLeft})
 	})
 	baseApp.check(t, func() bool {
 		return !lvl0.Visible()
@@ -968,7 +976,7 @@ func TestWaylandPopupsNeverDrawBeforeTheyHaveARole(t *testing.T) {
 			func() {
 				pApp.post(func() {
 					popup(0).emit(&backend.RawMouseEvent{
-						X: 40, Y: 52, Button: event.ButtonNone, Move: true,
+						X: 40, Y: 52, Button: event.ButtonNone, Action: event.MouseMove,
 					})
 				})
 			},
@@ -1062,7 +1070,7 @@ func TestSubmenuLevelsAreNotPresentedBeforeTheyAreShown(t *testing.T) {
 			func() {
 				win.Post(func() {
 					pApp.window(1).Inject(&backend.RawMouseEvent{
-						X: 40, Y: 52, Button: event.ButtonNone, Move: true,
+						X: 40, Y: 52, Button: event.ButtonNone, Action: event.MouseMove,
 					})
 				})
 				select {
@@ -1453,7 +1461,7 @@ func TestOpeningAMenuInOneWindowClosesTheOthers(t *testing.T) {
 		t.Fatal("opening a menu in another window closed this window's menu without focus moving")
 	}
 
-	rig.window(0).Inject(&backend.RawFocusOutEvent{})
+	rig.window(0).Inject(&backend.RawFocusEvent{Focused: false})
 	rig.check(t, func() bool { return !first.Visible() },
 		"the first window's menu to close on blur")
 	if !second.Visible() {
@@ -1611,7 +1619,9 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 				}, "a frame at the new size")
 			}
 			mw.Inject(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft})
-			mw.Inject(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft, Up: true})
+			mw.Inject(&backend.RawMouseEvent{
+				X: 200, Y: 400, Button: event.ButtonLeft, Action: event.MouseUp,
+			})
 			base.check(t, func() bool { return hits.Load() > 0 },
 				"the click at y=400, outside the old 300 px window, to hit the target")
 

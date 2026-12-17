@@ -83,17 +83,17 @@ func (b *Backend) handleEvent(name string, e js.Value) bool {
 	case "selectstart":
 		return true
 	case "focus":
-		b.post(&backend.RawFocusInEvent{})
+		b.post(&backend.RawFocusEvent{Focused: true})
 		return false
 	case "blur":
-		b.post(&backend.RawFocusOutEvent{})
+		b.post(&backend.RawFocusEvent{Focused: false})
 		return false
 	case "paste":
 		data := e.Get("clipboardData")
 		if !data.Truthy() {
 			return false
 		}
-		return b.post(&backend.RawBracketedPaste{Text: data.Call("getData", "text/plain").String()})
+		return b.post(&backend.RawPasteEvent{Text: data.Call("getData", "text/plain").String()})
 	}
 
 	mode := backend.MouseSupport(b.mode.Load())

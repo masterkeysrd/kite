@@ -27,10 +27,10 @@ func (w *Window) bindInput() {
 		focus()
 	})
 	w.listen(w.textarea, "focus", func(js.Value) {
-		w.emit(&backend.RawFocusInEvent{})
+		w.emit(&backend.RawFocusEvent{Focused: true})
 	})
 	w.listen(w.textarea, "blur", func(js.Value) {
-		w.emit(&backend.RawFocusOutEvent{})
+		w.emit(&backend.RawFocusEvent{Focused: false})
 	})
 	for _, target := range []js.Value{w.canvas, w.textarea} {
 		for _, name := range []string{"keydown", "keyup"} {
@@ -70,20 +70,20 @@ func (w *Window) bindInput() {
 		}
 		w.textarea.Set("value", "")
 	})
-	for _, name := range []string{"mousedown", "mouseup", "mousemove", "wheel"} {
-		w.listen(w.canvas, name, func(e js.Value) {
+	for _, binding := range mouseBindings {
+		w.listen(w.canvas, binding.name, func(e js.Value) {
 			raw := &backend.RawMouseEvent{
-				X:   float32(e.Get("offsetX").Float()),
-				Y:   float32(e.Get("offsetY").Float()),
-				Mod: eventModifiers(e),
+				Action: binding.action,
+				X:      float32(e.Get("offsetX").Float()),
+				Y:      float32(e.Get("offsetY").Float()),
+				Mod:    eventModifiers(e),
 			}
-			switch name {
-			case "wheel":
+			switch raw.Action {
+			case event.MouseWheel:
 				raw.DeltaX = float32(e.Get("deltaX").Float())
 				raw.DeltaY = float32(e.Get("deltaY").Float())
 				e.Call("preventDefault")
-			case "mousemove":
-				raw.Move = true
+			case event.MouseMove:
 				buttons := e.Get("buttons").Int()
 				switch {
 				case buttons&1 != 0:
@@ -98,8 +98,8 @@ func (w *Window) bindInput() {
 				if raw.Button == event.ButtonNone {
 					return
 				}
-				raw.Up = name == "mouseup"
-				if !raw.Up {
+
+				if raw.Action == event.MouseDown {
 					e.Call("preventDefault")
 					focus()
 				}

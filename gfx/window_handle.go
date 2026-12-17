@@ -749,24 +749,6 @@ func (m nativeMenus) showWindowMenu(x, y float32) {
 	m.win.ShowWindowMenu(geom.Point{X: x, Y: y}, ignoreAnswer)
 }
 
-// applyAppMenuHost records whether the OS hosts the window's application menu
-// and resolves the menu presentation again when that changed.
-func applyAppMenuHost(eng *host.Window, hosted bool, wiring menuWiring) {
-	if eng.IsClosed() {
-		return
-	}
-	caps := eng.Caps()
-	next := caps &^ backend.CapAppMenu
-	if hosted {
-		next |= backend.CapAppMenu
-	}
-	if next == caps {
-		return
-	}
-	eng.SetCaps(next)
-	wiring.syncAppMenu()
-}
-
 func clearWindowMenuTargets(eng *host.Window) {
 	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
 		h.OnAppMenu = nil
@@ -904,20 +886,6 @@ func clearWindowControlsTargets(eng *host.Window) {
 		h.ControlsOnLeft = false
 		h.SafeInset = geom.Edges{}
 	})
-}
-
-func refreshBackdrop(win backend.Window, eng *host.Window) {
-	if eng.IsClosed() {
-		return
-	}
-	var caps backend.Caps
-	if win != nil {
-		caps = win.Capabilities()
-	}
-	eng.SetCaps(eng.Caps()&^backend.CapBackdrop | caps&backend.CapBackdrop)
-	if !caps.Has(backend.CapBackdrop) {
-		eng.SetBackdropActive(false)
-	}
 }
 
 func ignoreAnswer(bool) {}

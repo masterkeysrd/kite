@@ -116,7 +116,9 @@ func TestScrollbarController_DragAndPage(t *testing.T) {
 	hitTest := func(_, y float32) (ScrollbarHit, bool) { return hitFor(y) }
 
 	// Hover thumb.
-	consumed, frame := ctrl.HandleMouse(&input.RawMouse{X: 95, Y: 10, Move: true}, hitTest, lookup)
+	consumed, frame := ctrl.HandleMouse(&input.RawMouse{
+		X: 95, Y: 10, Action: event.MouseMove,
+	}, hitTest, lookup)
 	if consumed || !frame || !ctrl.IsHovered() {
 		t.Fatalf("hover: consumed=%v frame=%v hovered=%v", consumed, frame, ctrl.IsHovered())
 	}
@@ -126,7 +128,9 @@ func TestScrollbarController_DragAndPage(t *testing.T) {
 	if !consumed || !frame || !ctrl.IsDragging() {
 		t.Fatalf("drag start: consumed=%v frame=%v dragging=%v", consumed, frame, ctrl.IsDragging())
 	}
-	consumed, frame = ctrl.HandleMouse(&input.RawMouse{X: 0, Y: 35, Move: true}, hitTest, lookup)
+	consumed, frame = ctrl.HandleMouse(&input.RawMouse{
+		X: 0, Y: 35, Action: event.MouseMove,
+	}, hitTest, lookup)
 	if !consumed || !frame {
 		t.Fatalf("drag move: consumed=%v frame=%v", consumed, frame)
 	}
@@ -135,7 +139,9 @@ func TestScrollbarController_DragAndPage(t *testing.T) {
 	}
 
 	// Release drag.
-	consumed, frame = ctrl.HandleMouse(&input.RawMouse{X: 0, Y: 35, Button: event.ButtonLeft, Up: true}, hitTest, lookup)
+	consumed, frame = ctrl.HandleMouse(&input.RawMouse{
+		X: 0, Y: 35, Button: event.ButtonLeft, Action: event.MouseUp,
+	}, hitTest, lookup)
 	if !consumed || !frame || ctrl.IsDragging() {
 		t.Fatalf("drag end: consumed=%v frame=%v dragging=%v", consumed, frame, ctrl.IsDragging())
 	}
@@ -183,7 +189,7 @@ func TestScrollbarController_SnapScroll(t *testing.T) {
 	lookup := func(dom.Node) render.Object { return ro }
 
 	ctrl.HandleMouse(&input.RawMouse{X: 9, Y: 0, Button: event.ButtonLeft}, hitTest, lookup)
-	ctrl.HandleMouse(&input.RawMouse{X: 9, Y: 1, Move: true}, hitTest, lookup)
+	ctrl.HandleMouse(&input.RawMouse{X: 9, Y: 1, Action: event.MouseMove}, hitTest, lookup)
 	if _, sy := el.Scroll(); sy != 3 {
 		t.Fatalf("snapped scroll = %v, want 3 (round(10/3))", sy)
 	}
@@ -211,7 +217,7 @@ func BenchmarkScrollbarController_DragMove(b *testing.B) {
 	}
 	var ctrl ScrollbarController
 	ctrl.HandleMouse(&input.RawMouse{X: 95, Y: 5, Button: event.ButtonLeft}, hitTest, lookup)
-	move := &input.RawMouse{X: 95, Y: 25, Move: true}
+	move := &input.RawMouse{X: 95, Y: 25, Action: event.MouseMove}
 
 	b.ReportAllocs()
 

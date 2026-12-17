@@ -247,7 +247,7 @@ func (e *Environment) MouseMove(x, y int) {
 		X:      x,
 		Y:      y,
 		Button: e.pressedButton,
-		Move:   true,
+		Action: event.MouseMove,
 	})
 }
 
@@ -260,7 +260,7 @@ func (e *Environment) MouseUp(x, y int, button event.MouseButton) {
 		X:      x,
 		Y:      y,
 		Button: button,
-		Up:     true,
+		Action: event.MouseUp,
 	})
 }
 
@@ -269,6 +269,7 @@ func (e *Environment) Wheel(x, y, dx, dy int) {
 	e.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      x,
 		Y:      y,
+		Action: event.MouseWheel,
 		DeltaX: dx,
 		DeltaY: dy,
 	})

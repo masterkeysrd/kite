@@ -630,7 +630,7 @@ func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
 		X:      -1,
 		Y:      -1,
 		Button: event.ButtonLeft,
-		Up:     true,
+		Action: event.MouseUp,
 	})
 	env.Flush()
 
@@ -639,7 +639,7 @@ func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
 		X:      5,
 		Y:      0,
 		Button: event.ButtonNone,
-		Move:   true,
+		Action: event.MouseMove,
 	})
 	env.Flush()
 
@@ -663,7 +663,7 @@ func TestSelection_UnpressedMouseMoveStopsDragging(t *testing.T) {
 		X:      6,
 		Y:      0,
 		Button: event.ButtonNone,
-		Move:   true,
+		Action: event.MouseMove,
 	})
 	env.Flush()
 

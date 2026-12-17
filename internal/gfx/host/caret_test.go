@@ -149,11 +149,11 @@ func TestCaretStaysSolidWhileInteracting(t *testing.T) {
 			e.SendKey(key.Key{Code: key.KeyRight})
 		}},
 		{"click inside focused input", func(e *Window) {
-			e.SendMouse(20, 15, event.ButtonLeft, false, false)
-			e.SendMouse(20, 15, event.ButtonLeft, true, false)
+			e.SendMouse(20, 15, event.ButtonLeft, event.MouseDown)
+			e.SendMouse(20, 15, event.ButtonLeft, event.MouseUp)
 		}},
 		{"mouse release", func(e *Window) {
-			e.SendMouse(20, 15, event.ButtonLeft, true, false)
+			e.SendMouse(20, 15, event.ButtonLeft, event.MouseUp)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -194,12 +194,12 @@ func TestCaretHiddenForSelectionAndBlurredWindow(t *testing.T) {
 	if carets() != 1 {
 		t.Fatal("collapsing the selection must bring the caret back")
 	}
-	e.HandleInput(&inputevent.RawFocusOut{})
+	e.HandleInput(&inputevent.RawFocus{Focused: false})
 	e.StepFrame()
 	if carets() != 0 || e.blink.timer != nil {
 		t.Fatalf("blurred window: carets=%d timer=%v", carets(), e.blink.timer)
 	}
-	e.HandleInput(&inputevent.RawFocusIn{})
+	e.HandleInput(&inputevent.RawFocus{Focused: true})
 	e.StepFrame()
 	if carets() != 1 {
 		t.Fatal("regaining window focus must show the caret")
@@ -208,7 +208,7 @@ func TestCaretHiddenForSelectionAndBlurredWindow(t *testing.T) {
 
 func TestCaretDoesNotBlinkWhileMouseIsDown(t *testing.T) {
 	e, _, clock, carets := newBlinkEngine(t)
-	e.SendMouse(20, 15, event.ButtonLeft, false, false)
+	e.SendMouse(20, 15, event.ButtonLeft, event.MouseDown)
 	e.StepFrame()
 	for i := range 4 {
 		clock.advance(caretBlinkPeriod)
@@ -219,7 +219,7 @@ func TestCaretDoesNotBlinkWhileMouseIsDown(t *testing.T) {
 			t.Fatalf("frame %d while pressed: carets=%d timer=%v", i, carets(), e.blink.timer)
 		}
 	}
-	e.SendMouse(20, 15, event.ButtonLeft, true, false)
+	e.SendMouse(20, 15, event.ButtonLeft, event.MouseUp)
 	e.StepFrame()
 	if carets() != 1 || e.blink.timer == nil {
 		t.Fatal("releasing the button must restart a solid blink cycle")
@@ -289,11 +289,11 @@ func TestIMECaretRectTextInputAndStates(t *testing.T) {
 	}
 
 	// Window blur hides IME caret.
-	e.HandleInput(&inputevent.RawFocusOut{})
+	e.HandleInput(&inputevent.RawFocus{Focused: false})
 	if _, active := e.IMECaretRect(); active {
 		t.Fatal("expected inactive IME caret while window is blurred")
 	}
-	e.HandleInput(&inputevent.RawFocusIn{})
+	e.HandleInput(&inputevent.RawFocus{Focused: true})
 	if _, active := e.IMECaretRect(); !active {
 		t.Fatal("expected active IME caret after window regains focus")
 	}

@@ -48,6 +48,22 @@ func TestModifiers(t *testing.T) {
 	}
 }
 
+func TestMouseActions(t *testing.T) {
+	want := map[string]event.MouseAction{
+		"mousedown": event.MouseDown, "mouseup": event.MouseUp,
+		"mousemove": event.MouseMove, "wheel": event.MouseWheel,
+	}
+	for _, binding := range mouseBindings {
+		if action, ok := want[binding.name]; !ok || binding.action != action {
+			t.Errorf("unexpected binding: %+v", binding)
+		}
+		delete(want, binding.name)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing bindings: %v", want)
+	}
+}
+
 func TestMouseButtons(t *testing.T) {
 	wantButtons := []event.MouseButton{
 		event.ButtonLeft,

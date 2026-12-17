@@ -369,12 +369,6 @@ func (w *Window) HasAppMenuHost() bool {
 	return w.appMenuRegistrar.Present()
 }
 
-// notifyCapsChanged reports that the Global Menu registrar appeared or
-// disappeared, which changes [backend.CapAppMenu].
-func (w *Window) notifyCapsChanged() {
-	w.emit(&backend.RawCapsChangeEvent{})
-}
-
 func openWindow(opts backend.WindowOptions) (*Window, error) {
 	if err := initX11(); err != nil {
 		return nil, err
@@ -471,7 +465,19 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		colorScheme:    initialTheme.Scheme,
 	}
 	if opts.Role != backend.WindowRolePanel && xdg.IsKDE(opts.Env.XDGCurrentDesktop) {
-		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(bool) { w.notifyCapsChanged() })
+		base := w.Capabilities() &^ backend.CapAppMenu
+		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(present bool) {
+			caps := base
+			if present {
+				caps |= backend.CapAppMenu
+			}
+			w.mu.Lock()
+			in := w.in
+			w.mu.Unlock()
+			if in != nil {
+				in.Post(&backend.RawCapsChangeEvent{Caps: caps})
+			}
+		})
 	}
 	w.visible.Store(false)
 	w.seeThrough.Store(argbVisual)
@@ -995,7 +1001,7 @@ func (w *Window) Hide() {
 		w.mapped = false
 	}
 	if wasFocused {
-		w.emit(&backend.RawFocusOutEvent{})
+		w.emit(&backend.RawFocusEvent{Focused: false})
 	}
 	w.emit(&backend.RawVisibilityEvent{Visible: false})
 }
@@ -1280,13 +1286,13 @@ func (w *Window) handleEvent(ev *xEvent) {
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
 			w.focused = true
-			w.emit(&backend.RawFocusInEvent{})
+			w.emit(&backend.RawFocusEvent{Focused: true})
 		}
 	case evFocusOut:
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
 			w.focused = false
-			w.emit(&backend.RawFocusOutEvent{})
+			w.emit(&backend.RawFocusEvent{Focused: false})
 			if w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
 				w.Hide()
 			}
@@ -1295,8 +1301,9 @@ func (w *Window) handleEvent(ev *xEvent) {
 		be := (*xButtonEvent)(unsafe.Pointer(ev))
 		w.lastRootX, w.lastRootY = be.XRoot, be.YRoot
 		w.lastX, w.lastY = scaleToLogical(be.X, w.scale), scaleToLogical(be.Y, w.scale)
-		if raw := translateButton(be.X, be.Y, be.Button, be.State, false, w.scale); raw != nil {
-			if !raw.Up {
+		sample := buttonSample{be.X, be.Y, be.Button, be.State}
+		if raw := translateButton(sample, event.MouseDown, w.scale); raw != nil {
+			if raw.Action == event.MouseDown {
 				w.activeButton = raw.Button
 			}
 			w.emit(raw)
@@ -1305,7 +1312,8 @@ func (w *Window) handleEvent(ev *xEvent) {
 		be := (*xButtonEvent)(unsafe.Pointer(ev))
 		w.lastRootX, w.lastRootY = be.XRoot, be.YRoot
 		w.lastX, w.lastY = scaleToLogical(be.X, w.scale), scaleToLogical(be.Y, w.scale)
-		if raw := translateButton(be.X, be.Y, be.Button, be.State, true, w.scale); raw != nil {
+		sample := buttonSample{be.X, be.Y, be.Button, be.State}
+		if raw := translateButton(sample, event.MouseUp, w.scale); raw != nil {
 			if raw.Button != event.ButtonNone && w.activeButton == raw.Button {
 				w.activeButton = event.ButtonNone
 			}
@@ -1367,7 +1375,7 @@ func (w *Window) releaseActiveButton() {
 		X:      w.lastX,
 		Y:      w.lastY,
 		Button: btn,
-		Up:     true,
+		Action: event.MouseUp,
 	})
 }
 
@@ -1455,11 +1463,11 @@ func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Windo
 	}
 	w.mu.Lock()
 	w.app = a
+	w.in = in
 	w.mu.Unlock()
 	if w.appMenu != nil {
 		w.appMenu.SetDispatcher(a.post)
 	}
-	w.in = in
 	if w.visible.Load() && !w.mapped {
 		w.applyNetWMState()
 		xlib.mapWindow(w.display, w.window)
