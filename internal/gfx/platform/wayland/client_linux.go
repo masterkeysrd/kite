@@ -477,8 +477,7 @@ type Window struct {
 	textInput            uintptr
 	textInputEntered     bool
 	ime                  imeTracker
-	imePendingCommit     string
-	imeHasCommit         bool
+	composition          composition
 	layerShell           uintptr
 	layerSurface         uintptr
 	xdgActivation        uintptr
@@ -1579,6 +1578,7 @@ func (w *Window) sendTextInputCursorRect(q imeCursorRect) {
 }
 
 func (w *Window) sendTextInputDisable() {
+	w.composition.reset(w.emit)
 	if w.textInput == 0 {
 		return
 	}
@@ -3231,7 +3231,9 @@ func onKeyboardKey(data, _ uintptr, serial, _, rawKey, state uint32) {
 	if target == nil || target.closed.Load() {
 		target = w
 	}
-	target.emit(&backend.RawKeyEvent{Key: k, Up: state == 0})
+	target.emit(&backend.RawKeyEvent{
+		Key: k, Up: state == 0, IsComposing: w.composition.active || target.composition.active,
+	})
 }
 
 func onKeyboardModifiers(data, _ uintptr, _, depressed, latched, locked, group uint32) {
@@ -3455,8 +3457,7 @@ func onTextInputEnter(data, _, surface uintptr) {
 		return
 	}
 	w.textInputEntered = true
-	w.imePendingCommit = ""
-	w.imeHasCommit = false
+	w.composition.reset(w.emit)
 	if w.ime.active {
 		w.sendTextInputEnable(w.ime.rect)
 	}
@@ -3468,40 +3469,35 @@ func onTextInputLeave(data, _, surface uintptr) {
 		return
 	}
 	w.textInputEntered = false
-	w.imePendingCommit = ""
-	w.imeHasCommit = false
+	w.composition.reset(w.emit)
 }
 
-func onTextInputPreeditString(uintptr, uintptr, *byte, int32, int32) {}
-
-func onTextInputCommitString(data, _ uintptr, textPtr *byte) {
+func textInputWindow(data uintptr) *Window {
 	w := lookupWindow(data)
-	if w == nil {
-		return
+	if w == nil || !w.textInputEntered || !w.ime.active {
+		return nil
 	}
-	if textPtr != nil {
-		w.imePendingCommit = cGoString(textPtr)
-		w.imeHasCommit = true
-	} else {
-		w.imePendingCommit = ""
-		w.imeHasCommit = false
+	return w
+}
+
+func onTextInputPreeditString(data, _ uintptr, text *byte, begin, end int32) {
+	if w := textInputWindow(data); w != nil {
+		w.composition.pending.setPreedit(cGoString(text), int(begin), int(end))
+	}
+}
+
+func onTextInputCommitString(data, _ uintptr, text *byte) {
+	if w := textInputWindow(data); w != nil {
+		w.composition.pending.commit = cGoString(text)
+		w.composition.pending.hasCommit = text != nil
 	}
 }
 
 func onTextInputDeleteSurroundingText(uintptr, uintptr, uint32, uint32) {}
 
 func onTextInputDone(data, _ uintptr, _ uint32) {
-	w := lookupWindow(data)
-	if w == nil {
-		return
-	}
-	if w.imeHasCommit {
-		committed := w.imePendingCommit
-		w.imePendingCommit = ""
-		w.imeHasCommit = false
-		if committed != "" {
-			w.emit(&backend.RawCompositionEvent{Phase: backend.CompositionEnd, Commit: committed})
-		}
+	if w := textInputWindow(data); w != nil {
+		w.composition.done(w.emit)
 	}
 }
 

@@ -86,7 +86,9 @@ func TestTranslateVirtualKey(t *testing.T) {
 		{"ctrl+minus", vkOemMinus, key.ModCtrl, false, false, key.Key{Code: '-', Mod: key.ModCtrl}, true},
 		{"ctrl+plus", vkOemPlus, key.ModCtrl, false, false, key.Key{Code: '=', Mod: key.ModCtrl}, true},
 		{"ctrl+slash", vkOem2, key.ModCtrl, false, false, key.Key{Code: '/', Mod: key.ModCtrl}, true},
-		{"process key ignored", vkProcessKey, 0, false, false, key.Key{}, false},
+		{"process key", vkProcessKey, 0, false, false, key.Key{}, true},
+		{"process repeat", vkProcessKey, 0, true, false, key.Key{IsRepeat: true}, true},
+		{"process up", vkProcessKey, key.ModShift, true, true, key.Key{Mod: key.ModShift}, true},
 		{"pure modifier ignored", vkShift, key.ModShift, false, false, key.Key{}, false},
 		{"unknown vk ignored", 0xFF, key.ModCtrl, false, false, key.Key{}, false},
 	}

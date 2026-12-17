@@ -31,10 +31,11 @@ func (*RawKey) rawInput() {}
 
 // RawComposition describes a host input method transition before targeting.
 type RawComposition struct {
-	Type    event.EventType
-	Data    string
-	Cursor  int
-	Clauses []event.CompositionClause
+	Type         event.EventType
+	Data         string
+	Cursor       int
+	Clauses      []event.CompositionClause
+	CursorHidden bool
 }
 
 func (*RawComposition) rawInput() {}

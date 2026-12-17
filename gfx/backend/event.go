@@ -61,12 +61,14 @@ const (
 
 // RawCompositionEvent reports one IME transition. Cursor and clause ranges
 // use UTF-8 byte offsets into Preedit. Do not mutate Clauses after posting.
+// CursorHidden asks the text control not to draw its caret while composing.
 type RawCompositionEvent struct {
-	Phase   CompositionPhase
-	Preedit string
-	Cursor  int
-	Clauses []event.CompositionClause
-	Commit  string
+	Phase        CompositionPhase
+	Preedit      string
+	Cursor       int
+	Clauses      []event.CompositionClause
+	Commit       string
+	CursorHidden bool
 }
 
 func (*RawCompositionEvent) rawEvent() {}

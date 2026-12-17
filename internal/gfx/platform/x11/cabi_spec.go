@@ -102,6 +102,55 @@ type x11ABI interface {
 	createWindow(dpy, parent uintptr, x, y int32, w, h, borderWidth uint32, depth int32, class uint32, visual uintptr, valuemask uint64, attrs *xSetWindowAttributes) uintptr
 }
 
+//gencabi:lib libX11.so.6 libX11.so
+//gencabi:struct ximLib
+type ximABI interface {
+	//gencabi:sym setlocale
+	setLocale(category int32, locale string) *byte
+	//gencabi:sym XSetLocaleModifiers
+	setLocaleModifiers(modifiers string) *byte
+	//gencabi:sym XOpenIM
+	openIM(display, database, name, class uintptr) uintptr
+	//gencabi:sym XCloseIM
+	closeIM(im uintptr) int32
+	//gencabi:sym XGetIMValues
+	getStyles(im uintptr, name string, styles **ximStyles, end uintptr) *byte
+	//gencabi:sym XSetIMValues
+	setDestroy(im uintptr, name string, callback *ximCallback, end uintptr) *byte
+	//gencabi:sym XVaCreateNestedList
+	preeditList(
+		unused int32,
+		start string, a *ximCallback,
+		done string, b *ximCallback,
+		draw string, c *ximCallback,
+		caret string, d *ximCallback,
+		end uintptr,
+	) unsafe.Pointer
+	//gencabi:sym XVaCreateNestedList
+	spotList(unused int32, name string, point *[2]int16, end uintptr) unsafe.Pointer
+	//gencabi:sym XCreateIC
+	createIC(
+		im uintptr,
+		styleName string, style uintptr,
+		clientName string, client uintptr,
+		focusName string, focus uintptr,
+		attrName *byte, list unsafe.Pointer,
+		end uintptr,
+	) uintptr
+	//gencabi:sym XSetICValues
+	setICValues(ic uintptr, name string, list unsafe.Pointer, end uintptr) *byte
+	//gencabi:sym XDestroyIC
+	destroyIC(ic uintptr)
+	//gencabi:sym XSetICFocus
+	setICFocus(ic uintptr)
+	//gencabi:sym XUnsetICFocus
+	unsetICFocus(ic uintptr)
+	//gencabi:sym XFilterEvent
+	filterEvent(ev *xEvent, window uintptr) int32
+	//gencabi:sym Xutf8LookupString
+	lookup(ic uintptr, ev *xKeyEvent, buf *byte, size int32, sym *uint64, status *int32) int32
+}
+
 //gencabi:lib libXpresent.so.1 libXpresent.so
 //gencabi:flags RTLD_LAZY|RTLD_LOCAL
 //gencabi:struct presentLib

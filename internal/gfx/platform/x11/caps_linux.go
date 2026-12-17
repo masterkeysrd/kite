@@ -24,5 +24,8 @@ func (w *Window) Capabilities() backend.Caps {
 	if !w.HasAppMenuHost() {
 		c &^= backend.CapAppMenu
 	}
+	if w.ime.available.Load() {
+		c |= backend.CapIME
+	}
 	return c
 }

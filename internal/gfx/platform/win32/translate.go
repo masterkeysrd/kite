@@ -169,13 +169,11 @@ func hasShortcutMod(mod key.Mod) bool {
 // Plain printable keydowns without shortcut modifiers return (zero, false) so WM_CHAR
 // delivers the layout-translated text without double-emitting.
 func translateVirtualKey(vk uint32, mod key.Mod, repeat, up bool) (key.Key, bool) {
-	if vk == vkProcessKey {
-		return key.Key{}, false
-	}
-
 	isRep := repeat && !up
 
 	switch vk {
+	case vkProcessKey:
+		return key.Key{Mod: mod, IsRepeat: isRep}, true
 	case vkBack:
 		return key.Key{Code: key.KeyBackspace, Mod: mod, IsRepeat: isRep}, true
 	case vkTab:

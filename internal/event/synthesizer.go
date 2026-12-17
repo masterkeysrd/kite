@@ -133,6 +133,7 @@ func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 				}
 				ce := pub.NewCompositionEvent(e.Type, e.Data)
 				ce.Cursor, ce.Clauses = e.Cursor, e.Clauses
+				ce.CursorHidden = e.CursorHidden
 				ce.SetTarget(target)
 				s.outBuf = append(s.outBuf, ce)
 			}

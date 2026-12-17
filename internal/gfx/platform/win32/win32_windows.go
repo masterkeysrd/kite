@@ -165,7 +165,14 @@ const (
 
 	sizeMinimized = 1
 
-	gcsResultStr = 0x0800
+	wmIMESetContext            = 0x0281
+	iscShowUICompositionWindow = 0x80000000
+	gcsCompStr                 = 0x0008
+	gcsCompAttr                = 0x0010
+	gcsCompClause              = 0x0020
+	gcsCursorPos               = 0x0080
+	gcsResultStr               = 0x0800
+	gcsPreedit                 = gcsCompStr | gcsCompAttr | gcsCompClause | gcsCursorPos
 
 	cfsPoint   uint32 = 0x0002
 	cfsExclude uint32 = 0x0080
@@ -473,27 +480,27 @@ type Window struct {
 	visible     atomic.Bool
 	pinned      atomic.Bool
 
-	in               backend.Inbox
-	lastFrameState   backend.RawWindowStateEvent
-	app              *App
-	inPopupMenu      bool
-	hcursor          uintptr
-	cursorShape      backend.Cursor
-	cursorSet        bool
-	needFrame        bool
-	trackingMouse    bool
-	pressedButtons   uint8
-	activeButton     event.MouseButton
-	lastPointerX     float32
-	lastPointerY     float32
-	inIMEComposition bool
-	surrogate        surrogateState
-	imeRect          geom.Rect
-	imeActive        bool
-	imeRectSet       bool
-	anchored         bool
-	lastAnchor       geom.Rect
-	hasLastAnchor    bool
+	in             backend.Inbox
+	lastFrameState backend.RawWindowStateEvent
+	app            *App
+	inPopupMenu    bool
+	hcursor        uintptr
+	cursorShape    backend.Cursor
+	cursorSet      bool
+	needFrame      bool
+	trackingMouse  bool
+	pressedButtons uint8
+	activeButton   event.MouseButton
+	lastPointerX   float32
+	lastPointerY   float32
+	ime            imeSession
+	surrogate      surrogateState
+	imeRect        geom.Rect
+	imeActive      bool
+	imeRectSet     bool
+	anchored       bool
+	lastAnchor     geom.Rect
+	hasLastAnchor  bool
 }
 
 func enableDPIAwareness() {
@@ -1758,9 +1765,6 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 
 	case wmKeyDown, wmSysKeyDown, wmKeyUp, wmSysKeyUp:
 		vk := uint32(wParam)
-		if vk == vkProcessKey {
-			break
-		}
 		up := message == wmKeyUp || message == wmSysKeyUp
 		repeat := !up && isKeyRepeat(lParam)
 		mod := currentKeyModifiers()
@@ -1771,9 +1775,11 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			break
 		}
 		if k, ok := translateVirtualKey(vk, mod, repeat, up); ok {
-			w.emit(&backend.RawKeyEvent{Key: k, Up: up})
+			w.emit(&backend.RawKeyEvent{
+				Key: k, Up: up, IsComposing: vk == vkProcessKey || w.ime.active,
+			})
 		}
-		if message == wmSysKeyDown || message == wmSysKeyUp {
+		if vk == vkProcessKey || message == wmSysKeyDown || message == wmSysKeyUp {
 			break
 		}
 		return 0
@@ -1787,28 +1793,22 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		}
 		return 0
 
+	case wmIMESetContext:
+		lParam &^= iscShowUICompositionWindow
+
 	case wmIMEStartComposition:
-		w.inIMEComposition = true
 		w.surrogate.reset()
+		w.ime.start(w.emit)
 		if w.imeActive {
 			w.applyIMECaretPosition(hwnd)
 		}
 
 	case wmIMEComposition:
-		if lParam&gcsResultStr != 0 {
-			if text := readIMEResultString(hwnd); text != "" {
-				w.emit(&backend.RawCompositionEvent{Phase: backend.CompositionEnd, Commit: text})
-			}
-			remaining := lParam &^ gcsResultStr
-			if remaining == 0 {
-				return 0
-			}
-			r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, remaining)
-			return r
-		}
+		w.readIMEComposition(hwnd, lParam)
+		return 0
 
 	case wmIMEEndComposition:
-		w.inIMEComposition = false
+		w.ime.end("", w.emit)
 
 	case wmSetFocus:
 		w.emit(&backend.RawFocusEvent{Focused: true})
@@ -2455,36 +2455,48 @@ func (w *Window) applyIMECaretPosition(hwnd uintptr) {
 	}
 }
 
-func readIMEResultString(hwnd uintptr) string {
-	if procImmGetContext.Find() != nil || procImmGetCompositionString.Find() != nil || procImmReleaseContext.Find() != nil {
-		return ""
+func (w *Window) readIMEComposition(hwnd, flags uintptr) {
+	if procImmGetContext.Find() != nil || procImmGetCompositionString.Find() != nil ||
+		procImmReleaseContext.Find() != nil {
+		return
 	}
 	himc, _, _ := procImmGetContext.Call(hwnd)
 	if himc == 0 {
-		return ""
+		return
 	}
 	defer procImmReleaseContext.Call(hwnd, himc)
 
-	nBytes, _, _ := procImmGetCompositionString.Call(himc, gcsResultStr, 0, 0)
-	if int32(nBytes) <= 0 {
-		return ""
+	if flags&gcsResultStr != 0 {
+		result := readIMEBuffer[uint16](himc, gcsResultStr)
+		w.ime.end(windows.UTF16ToString(result), w.emit)
 	}
-	count := int(int32(nBytes)) / 2
-	if count == 0 {
-		return ""
+	if flags&gcsPreedit != 0 {
+		text := windows.UTF16ToString(readIMEBuffer[uint16](himc, gcsCompStr))
+		cursor, _, _ := procImmGetCompositionString.Call(himc, gcsCursorPos, 0, 0)
+		attrs := readIMEBuffer[byte](himc, gcsCompAttr)
+		bounds := readIMEBuffer[uint32](himc, gcsCompClause)
+		w.ime.update(imeUpdate(text, int(int32(cursor)), attrs, bounds), w.emit)
 	}
-	buf := make([]uint16, count)
+}
+
+func readIMEBuffer[T byte | uint16 | uint32](himc, index uintptr) []T {
+	size := int(unsafe.Sizeof(T(0)))
+	nBytes, _, _ := procImmGetCompositionString.Call(himc, index, 0, 0)
+	count := int(int32(nBytes)) / size
+	if count <= 0 {
+		return nil
+	}
+	buf := make([]T, count)
 	got, _, _ := procImmGetCompositionString.Call(
 		himc,
-		gcsResultStr,
+		index,
 		uintptr(unsafe.Pointer(&buf[0])),
-		uintptr(len(buf)*2),
+		uintptr(count*size),
 	)
 	if int32(got) <= 0 {
-		return ""
+		return nil
 	}
-	units := min(int(int32(got))/2, len(buf))
-	return windows.UTF16ToString(buf[:units])
+	return buf[:min(int(int32(got))/size, count)]
 }
 
 // cPtr converts a Win32-owned unmanaged pointer received in wndProc's lParam into *T.

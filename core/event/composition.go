@@ -29,11 +29,13 @@ type CompositionClause struct {
 
 // CompositionEvent carries preedit Data on update and committed Data on end.
 // An empty end cancels the edit. Cursor is a UTF-8 byte offset into Data.
+// CursorHidden reports that the input method asked for no visible caret.
 type CompositionEvent struct {
 	BaseEvent
-	Data    string
-	Cursor  int
-	Clauses []CompositionClause
+	Data         string
+	Cursor       int
+	Clauses      []CompositionClause
+	CursorHidden bool
 }
 
 var _ Event = (*CompositionEvent)(nil)

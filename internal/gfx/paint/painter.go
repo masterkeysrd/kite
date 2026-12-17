@@ -1061,7 +1061,7 @@ func (p *Painter) box(
 	var caretQuad backend.Rect
 	var hasCaret bool
 	if input != nil && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
-		if !p.CaretHidden {
+		if !p.CaretHidden && !input.PreeditCaretHidden() {
 			caretQuad, hasCaret = p.caret(input, f, o, c)
 		}
 		if start, end, targets := input.Preedit(); start < end {

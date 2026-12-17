@@ -7,6 +7,8 @@ type MarkedText interface {
 	// Preedit returns the display byte range and selected target ranges.
 	// The iterator is nil outside composition; consume it on the document loop.
 	Preedit() (start, end int, targets iter.Seq2[int, int])
+	// PreeditCaretHidden reports whether the input method hid the caret.
+	PreeditCaretHidden() bool
 }
 
 // TextControl is implemented by the editable text widgets, [TextInputElement]

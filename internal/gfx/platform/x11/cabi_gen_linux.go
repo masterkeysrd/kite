@@ -379,6 +379,146 @@ func (l *x11Lib) load() error {
 	return nil
 }
 
+type ximLib struct {
+	handle             uintptr
+	setLocale          func(category int32, locale string) *byte
+	setLocaleModifiers func(modifiers string) *byte
+	openIM             func(display uintptr, database uintptr, name uintptr, class uintptr) uintptr
+	closeIM            func(im uintptr) int32
+	getStyles          func(im uintptr, name string, styles **ximStyles, end uintptr) *byte
+	setDestroy         func(im uintptr, name string, callback *ximCallback, end uintptr) *byte
+	preeditList        func(unused int32, start string, a *ximCallback, done string, b *ximCallback, draw string, c *ximCallback, caret string, d *ximCallback, end uintptr) unsafe.Pointer
+	spotList           func(unused int32, name string, point *[2]int16, end uintptr) unsafe.Pointer
+	createIC           func(im uintptr, styleName string, style uintptr, clientName string, client uintptr, focusName string, focus uintptr, attrName *byte, list unsafe.Pointer, end uintptr) uintptr
+	setICValues        func(ic uintptr, name string, list unsafe.Pointer, end uintptr) *byte
+	destroyIC          func(ic uintptr)
+	setICFocus         func(ic uintptr)
+	unsetICFocus       func(ic uintptr)
+	filterEvent        func(ev *xEvent, window uintptr) int32
+	lookup             func(ic uintptr, ev *xKeyEvent, buf *byte, size int32, sym *uint64, status *int32) int32
+}
+
+func (l *ximLib) load() error {
+	var handle uintptr
+	var err error
+	for _, name := range []string{"libX11.so.6", "libX11.so"} {
+		handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("x11: dlopen failed: %w", err)
+	}
+	l.handle = handle
+	{
+		addr, err := purego.Dlsym(handle, "setlocale")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol setlocale unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.setLocale, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XSetLocaleModifiers")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XSetLocaleModifiers unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.setLocaleModifiers, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XOpenIM")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XOpenIM unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.openIM, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XCloseIM")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XCloseIM unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.closeIM, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XGetIMValues")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XGetIMValues unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.getStyles, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XSetIMValues")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XSetIMValues unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.setDestroy, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XVaCreateNestedList")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XVaCreateNestedList unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.preeditList, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XVaCreateNestedList")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XVaCreateNestedList unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.spotList, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XCreateIC")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XCreateIC unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.createIC, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XSetICValues")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XSetICValues unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.setICValues, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XDestroyIC")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XDestroyIC unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.destroyIC, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XSetICFocus")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XSetICFocus unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.setICFocus, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XUnsetICFocus")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XUnsetICFocus unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.unsetICFocus, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XFilterEvent")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XFilterEvent unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.filterEvent, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "Xutf8LookupString")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol Xutf8LookupString unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.lookup, addr)
+	}
+	return nil
+}
+
 type presentLib struct {
 	handle      uintptr
 	query       func(dpy uintptr, opcode *int32, event *int32, fault *int32) int32

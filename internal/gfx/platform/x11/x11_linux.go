@@ -270,6 +270,7 @@ func initX11() error {
 			return
 		}
 		xlib.initThreads()
+		initXIM()
 		_ = xlib.xcursorLib.load()
 	})
 	return xlib.err
@@ -277,6 +278,7 @@ func initX11() error {
 
 // Window implements backend.Window and backend.PanelTarget on Linux X11/Xlib.
 type Window struct {
+	ime             inputMethod
 	ticks           xTicks
 	env             backend.Environment
 	display         uintptr
@@ -465,17 +467,11 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		colorScheme:    initialTheme.Scheme,
 	}
 	if opts.Role != backend.WindowRolePanel && xdg.IsKDE(opts.Env.XDGCurrentDesktop) {
-		base := w.Capabilities() &^ backend.CapAppMenu
-		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(present bool) {
-			caps := base
-			if present {
-				caps |= backend.CapAppMenu
-			}
+		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(bool) {
 			w.mu.Lock()
-			in := w.in
-			w.mu.Unlock()
-			if in != nil {
-				in.Post(&backend.RawCapsChangeEvent{Caps: caps})
+			defer w.mu.Unlock()
+			if w.in != nil {
+				w.emit(&backend.RawCapsChangeEvent{Caps: w.Capabilities()})
 			}
 		})
 	}
@@ -534,6 +530,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		enterWindowMask | leaveWindowMask | pointerMotionMask | exposureMask |
 		structureNotifyMask | focusChangeMask | propertyChangeMask)
 	xlib.selectInput(dpy, win, mask)
+	w.openInputMethod()
 	if opts.NonActivating {
 		w.applyNonActivatingHints()
 	}
@@ -701,9 +698,6 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 	}
 	w.appMenu.SetMenu(m)
 }
-
-// SetIMECaretRect has no effect without an input context.
-func (*Window) SetIMECaretRect(backend.IMECaret) {}
 
 // SetCursor applies the given cursor shape via libXcursor if available.
 func (w *Window) SetCursor(shape backend.Cursor) {
@@ -998,6 +992,7 @@ func (w *Window) Hide() {
 	wasFocused := w.focused
 	w.visible.Store(false)
 	w.focused = false
+	w.syncInputFocus()
 	if w.mapped && w.display != 0 && w.window != 0 {
 		xlib.unmapWindow(w.display, w.window)
 		xlib.flush(w.display)
@@ -1200,7 +1195,9 @@ func (w *Window) Wake() {
 
 // Close closes the window and wakes the event loop.
 func (w *Window) Close() {
-	w.closed.Store(true)
+	if !w.closed.Swap(true) {
+		w.closeInputMethod()
+	}
 	w.mu.Lock()
 	waker := w.waker
 	app := w.app
@@ -1221,6 +1218,7 @@ func (w *Window) Close() {
 }
 
 func (w *Window) dispose() {
+	w.closeInputMethod()
 	w.ticks.Stop()
 	w.ticks.fallback.Stop()
 	if w.appMenuRegistrar != nil {
@@ -1289,12 +1287,14 @@ func (w *Window) handleEvent(ev *xEvent) {
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
 			w.focused = true
+			w.syncInputFocus()
 			w.emit(&backend.RawFocusEvent{Focused: true})
 		}
 	case evFocusOut:
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
 			w.focused = false
+			w.syncInputFocus()
 			w.emit(&backend.RawFocusEvent{Focused: false})
 			if w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
 				w.Hide()
@@ -1327,12 +1327,8 @@ func (w *Window) handleEvent(ev *xEvent) {
 		w.lastRootX, w.lastRootY = me.XRoot, me.YRoot
 		w.lastX, w.lastY = scaleToLogical(me.X, w.scale), scaleToLogical(me.Y, w.scale)
 		w.emit(translateMotion(me.X, me.Y, me.State, w.scale))
-	case evKeyPress:
-		ke := (*xKeyEvent)(unsafe.Pointer(ev))
-		w.emit(&backend.RawKeyEvent{Key: w.translateKeyEvent(ke), Up: false})
-	case evKeyRelease:
-		ke := (*xKeyEvent)(unsafe.Pointer(ev))
-		w.emit(&backend.RawKeyEvent{Key: w.translateKeyEvent(ke), Up: true})
+	case evKeyPress, evKeyRelease:
+		w.handleKey((*xKeyEvent)(unsafe.Pointer(ev)))
 	}
 }
 
@@ -1666,7 +1662,12 @@ func (a *App) pump(windows []*Window) {
 		for !w.closed.Load() && w.display != 0 && xlib.pending(w.display) > 0 {
 			var ev xEvent
 			xlib.nextEvent(w.display, &ev)
-			w.handleEvent(&ev)
+			if !w.filterInput(&ev) {
+				w.handleEvent(&ev)
+			}
+		}
+		if w.ime.done {
+			w.endPreedit("")
 		}
 		w.armTicks()
 	}

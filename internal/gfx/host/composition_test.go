@@ -120,6 +120,39 @@ func TestCompositionWindowBlur(t *testing.T) {
 	}
 }
 
+func TestCompositionHiddenCursor(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		hidden     bool
+		wantOffset int
+	}{
+		{"visible follows IME cursor", false, 3},
+		{"hidden sits after preedit", true, 6},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := New(Options{Width: 360, Height: 180, ScaleFactor: 1})
+			e.Bind(new(gputest.Recorder))
+			t.Cleanup(e.Close)
+			field := element.TextInput("abc")
+			e.Mount(field)
+			field.Focus()
+			field.SetSelectionRange(1, 2)
+			e.HandleBackendInput(&backend.RawCompositionEvent{
+				Phase: backend.CompositionUpdate, Preedit: "nihon", Cursor: 2,
+				CursorHidden: tc.hidden,
+			})
+			e.StepFrame()
+			if field.PreeditCaretHidden() != tc.hidden || field.CaretOffset() != tc.wantOffset {
+				t.Errorf("hidden %t offset %d, want %t %d",
+					field.PreeditCaretHidden(), field.CaretOffset(), tc.hidden, tc.wantOffset)
+			}
+			if _, active := e.IMECaretRect(); !active {
+				t.Error("candidate window lost its anchor")
+			}
+		})
+	}
+}
+
 func BenchmarkPreeditPaint(b *testing.B) {
 	e := New(Options{Width: 360, Height: 180, ScaleFactor: 1})
 	e.Bind(new(gputest.Recorder))

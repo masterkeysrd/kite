@@ -13,6 +13,12 @@ type preedit struct {
 	anchor, focus int
 	start, end    int
 	clauses       []event.CompositionClause
+	caretHidden   bool
+}
+
+// PreeditCaretHidden reports whether the input method hid the caret.
+func (b *Controller) PreeditCaretHidden() bool {
+	return b.preedit != nil && b.preedit.caretHidden
 }
 
 // CommittedValue excludes the temporary projection used for layout and scrolling.
@@ -66,8 +72,14 @@ func (b *Controller) composition(e *event.CompositionEvent) {
 	p.start = min(p.anchor, p.focus)
 	p.end = p.start + len(data)
 	p.clauses = slices.Clone(e.Clauses)
+	p.caretHidden = e.CursorHidden
+	cursor := min(max(e.Cursor, 0), len(data))
+	if e.CursorHidden {
+		// The OS still anchors its candidate window at the caret rect.
+		cursor = len(data)
+	}
 	b.buf.Reset(p.value[:p.start] + data + p.value[max(p.anchor, p.focus):])
-	b.buf.SetOffset(p.start + min(max(e.Cursor, 0), len(data)))
+	b.buf.SetOffset(p.start + cursor)
 	b.selectionStart, b.selectionEnd = b.buf.ByteOffset(), b.buf.ByteOffset()
 	b.syncCallback()
 }
