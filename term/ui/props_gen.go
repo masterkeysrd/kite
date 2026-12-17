@@ -37,10 +37,6 @@ type CanvasProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -145,8 +141,6 @@ func (p CanvasProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -227,10 +221,6 @@ type LabelProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -331,8 +321,6 @@ func (p LabelProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -413,10 +401,6 @@ type ButtonProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -521,8 +505,6 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -603,10 +585,6 @@ type CheckboxProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -715,8 +693,6 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -797,10 +773,6 @@ type RadioGroupProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -903,8 +875,6 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -985,10 +955,6 @@ type RadioProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -1095,8 +1061,6 @@ func (p RadioProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1177,10 +1141,6 @@ type SelectProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -1285,8 +1245,6 @@ func (p SelectProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1367,10 +1325,6 @@ type OptionProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -1473,8 +1427,6 @@ func (p OptionProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1555,10 +1507,6 @@ type InputProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -1671,8 +1619,6 @@ func (p InputProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1753,10 +1699,6 @@ type TextAreaProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -1865,8 +1807,6 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1947,10 +1887,6 @@ type TDProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -2053,8 +1989,6 @@ func (p TDProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -2135,10 +2069,6 @@ type OverlayProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -2245,8 +2175,6 @@ func (p OverlayProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -2327,10 +2255,6 @@ type DialogProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -2431,8 +2355,6 @@ func (p DialogProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -2513,10 +2435,6 @@ type FormProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.
@@ -2617,8 +2535,6 @@ func (p FormProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,

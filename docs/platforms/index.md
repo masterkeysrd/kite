@@ -14,6 +14,15 @@ Kite is one component and event model with several **ports**. A port supplies th
 
 GFX is the port where Kite draws every pixel itself, with its own layout engine and GPU renderer. A web view port would delegate drawing to an embedded browser, and a native port to the operating system's controls.
 
+## Mouse conventions
+
+GFX reads the double-click interval from `NSEvent.doubleClickInterval` on macOS,
+`GetDoubleClickTime` on Windows, and the GNOME mouse `double-click` setting via
+portal or `gsettings` on X11 and Wayland. The title bar shares the document interval.
+Zero selects 500 ms, also the terminal, web and headless default. Headless tests
+can set `Config.Traits.DoubleClickInterval` and `Config.Traits.ContextMenuTiming`.
+Secondary-button menus open on release on Windows and on press elsewhere (Auto).
+
 ## Headless rendering
 
 `term/backend/headless` records terminal frames. `gfx/backend/headless` uses the

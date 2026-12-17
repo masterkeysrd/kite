@@ -25,8 +25,6 @@ func TestGeneratedProps_ForwardAllElementProps(t *testing.T) {
 		OnKeyDownCapture:         func(*event.KeyEvent) {},
 		OnKeyUp:                  func(*event.KeyEvent) {},
 		OnKeyUpCapture:           func(*event.KeyEvent) {},
-		OnKeyPress:               func(*event.KeyEvent) {},
-		OnKeyPressCapture:        func(*event.KeyEvent) {},
 		OnMouseDown:              func(*event.MouseEvent) {},
 		OnMouseDownCapture:       func(*event.MouseEvent) {},
 		OnMouseUp:                func(*event.MouseEvent) {},

@@ -201,8 +201,8 @@ func (e *Environment) SendKey(k key.Key) {
 	})
 }
 
-// KeyPress simulates a key press by string name (e.g. "left", "a") with optional modifiers.
-func (e *Environment) KeyPress(keyOrChar string, mods ...key.Mod) {
+// Press simulates a key press by string name (e.g. "left", "a") with optional modifiers.
+func (e *Environment) Press(keyOrChar string, mods ...key.Mod) {
 	e.SendKey(testutil.TerminalKey(keyOrChar, mods...))
 }
 
@@ -571,7 +571,7 @@ func (e *Environment) DumpText() string {
 
 // Play simulates a sequence of keyboard actions.
 // Actions enclosed in brackets (e.g., "<Down>", "<Enter>", "<Ctrl+a>", "<Shift+Left>")
-// are simulated as special keypresses with optional modifiers.
+// are simulated as special key presses with optional modifiers.
 // All other actions are typed literally.
 func (e *Environment) Play(actions ...string) {
 	for _, action := range actions {

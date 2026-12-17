@@ -22,7 +22,7 @@ func TestAppRendersControlsAndTabs(t *testing.T) {
 		ToContainText("Status: Idle (At Start)").
 		ToContainText("Kite Engine")
 
-	env.KeyPress("2")
+	env.Press("2")
 	env.Flush()
 
 	termtest.ExpectScreen(t, env).

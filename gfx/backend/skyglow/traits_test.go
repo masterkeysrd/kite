@@ -128,22 +128,22 @@ func TestTraitsPerOSConventionSets(t *testing.T) {
 func TestTraitsForMatchesConventionSet(t *testing.T) {
 	env := backend.Environment{XDGCurrentDesktop: "KDE"}
 	got := traitsFor(env)
+	var want backend.Traits
 	switch got.ShortcutOS {
 	case "darwin":
-		if want := traitsForDarwin(); got != want {
-			t.Fatalf("traitsFor = %+v, want %+v", got, want)
-		}
+		want = traitsForDarwin()
+		want.ContextMenuTiming = backend.ContextMenuOnPress
 	case "windows":
-		if want := traitsForWindows(); got != want {
-			t.Fatalf("traitsFor = %+v, want %+v", got, want)
-		}
+		want = traitsForWindows()
+		want.ContextMenuTiming = backend.ContextMenuOnRelease
 	case "linux":
-		if want := traitsForLinuxDesktop(env.XDGCurrentDesktop); got != want {
-			t.Fatalf("traitsFor = %+v, want %+v", got, want)
-		}
+		want = traitsForLinuxDesktop(env.XDGCurrentDesktop)
+		want.ContextMenuTiming = backend.ContextMenuOnPress
 	default:
-		if want := traitsForUnknown(); got != want {
-			t.Fatalf("traitsFor = %+v, want %+v", got, want)
-		}
+		want = traitsForUnknown()
+	}
+	want.DoubleClickInterval = systemDoubleClickInterval()
+	if got != want {
+		t.Fatalf("traitsFor = %+v, want %+v", got, want)
 	}
 }

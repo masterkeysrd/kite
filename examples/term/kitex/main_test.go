@@ -33,18 +33,18 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToContainText("Item A (Clicks: 1)")
 
 	// 2. Hooks tab
-	h.KeyPress("2")
+	h.Press("2")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Kitex Convenience Hooks Demo").
 		ToContainText("Last key: None")
 
-	h.KeyPress("x")
+	h.Press("x")
 	h.Flush()
 	h.ExpectScreen().ToContainText("Last key: x")
 
 	// 3. Context tab
-	h.KeyPress("3")
+	h.Press("3")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Kitex Context System Demo").
@@ -57,7 +57,7 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToContainText("Outer Provider (Providing: blue)")
 
 	// 4. Refs tab
-	h.KeyPress("4")
+	h.Press("4")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Kitex Ref & Hook Demonstration").
@@ -78,7 +78,7 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 	}
 
 	// Typing '5' inside focused input should NOT switch away from Refs tab.
-	h.KeyPress("5")
+	h.Press("5")
 	h.Flush()
 	h.ExpectScreen().ToContainText("Kitex Ref & Hook Demonstration")
 
@@ -99,7 +99,7 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToNotContainText("Total Messages Received:")
 
 	// 6. Reducer tab
-	h.KeyPress("6")
+	h.Press("6")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Kitex VDOM UseReducer Form Demo").

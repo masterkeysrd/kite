@@ -41,7 +41,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 			},
 		})), termtest.Config{})
 
-		h.KeyPress("enter")
+		h.Press("enter")
 
 		txa := h.GetNodeByID("composer").(*element.TextAreaElement)
 		if got := txa.Text(); got != "hello" {
@@ -77,7 +77,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 			},
 		}), termtest.Config{})
 
-		h.KeyPress("enter")
+		h.Press("enter")
 
 		txa := h.GetNodeByID("composer").(*element.TextAreaElement)
 		if got := txa.Text(); got != "hello" {
@@ -197,7 +197,7 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 	}), termtest.Config{})
 
 	// 1. Both capture-1 and bubble-1 coexist and fire in order.
-	h.KeyPress("enter")
+	h.Press("enter")
 	if len(log) != 2 || log[0] != "capture-1" || log[1] != "bubble-1" {
 		t.Fatalf("step 1 log = %v, want [capture-1 bubble-1]", log)
 	}
@@ -210,7 +210,7 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 		OnKeyDownCapture: capture2,
 		OnKeyDown:        bubble1,
 	}))
-	h.KeyPress("enter")
+	h.Press("enter")
 	if len(log) != 2 || log[0] != "capture-2" || log[1] != "bubble-1" {
 		t.Fatalf("step 2 log = %v, want [capture-2 bubble-1]", log)
 	}
@@ -223,7 +223,7 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 		Value:     "a",
 		OnKeyDown: bubble1,
 	}))
-	h.KeyPress("enter")
+	h.Press("enter")
 	if len(log) != 1 || log[0] != "bubble-1" {
 		t.Fatalf("step 3 log = %v, want [bubble-1]", log)
 	}
@@ -238,7 +238,7 @@ func TestKitex_CaptureAndBubbleCoexistence_UpdateAndDetach(t *testing.T) {
 		ID:    "txa",
 		Value: "a\n",
 	}))
-	h.KeyPress("x")
+	h.Press("x")
 	if len(log) != 0 {
 		t.Fatalf("step 4 expected no callbacks after clearing both, got %v", log)
 	}
@@ -272,7 +272,7 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 		}
 
 		h.Type("!")
-		h.KeyPress("left", key.ModShift)
+		h.Press("left", key.ModShift)
 		want := [][2]int{{3, 3}, {3, 2}}
 		if len(ranges) != len(want) {
 			t.Fatalf("ranges = %v, want %v", ranges, want)
@@ -309,8 +309,8 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 		}
 
 		h.Type("ab")
-		h.KeyPress("left")
-		h.KeyPress("left") // already at 0: no-op
+		h.Press("left")
+		h.Press("left") // already at 0: no-op
 		want := [][2]int{{1, 1}, {2, 2}, {1, 1}, {0, 0}}
 		if len(ranges) != len(want) {
 			t.Fatalf("ranges = %v, want %v", ranges, want)

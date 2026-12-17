@@ -24,21 +24,21 @@ func TestTextArea_DeleteOnlyNotifiesOnEdits(t *testing.T) {
 	env.Mount(element.Box(area))
 	env.Flush()
 
-	env.KeyPress("end")
-	env.KeyPress("delete")
-	env.KeyPress("k", key.ModCtrl)
-	env.KeyPress("home")
-	env.KeyPress("backspace")
-	env.KeyPress("backspace", key.ModAlt)
-	env.KeyPress("w", key.ModCtrl)
-	env.KeyPress("u", key.ModCtrl)
+	env.Press("end")
+	env.Press("delete")
+	env.Press("k", key.ModCtrl)
+	env.Press("home")
+	env.Press("backspace")
+	env.Press("backspace", key.ModAlt)
+	env.Press("w", key.ModCtrl)
+	env.Press("u", key.ModCtrl)
 	env.Flush()
 
 	if len(changes) != 0 {
 		t.Fatalf("deletion at buffer boundaries reported changes: %q", changes)
 	}
 
-	env.KeyPress("delete")
+	env.Press("delete")
 	env.Flush()
 
 	if len(changes) != 1 {

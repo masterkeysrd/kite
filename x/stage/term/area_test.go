@@ -295,7 +295,7 @@ func TestPanelGeometry(t *testing.T) {
 			}
 			for index, name := range []string{"Large", "Small"} {
 				if index != 0 {
-					h.KeyPress("j")
+					h.Press("j")
 				}
 				if !strings.Contains(h.DumpText(), " › "+name+" › "+name) {
 					t.Fatalf("expected scene %s", name)
@@ -356,7 +356,7 @@ func TestPanelScroll(t *testing.T) {
 		t.Error("new action moved the reader away from the oldest entry")
 	}
 	h.User().Click(h.Screen().GetByText("Clear"))
-	h.KeyPress("j")
+	h.Press("j")
 	h.ExpectScreen().CellAt(84, 39).ToHaveContent(" ").CellAt(137, 39).ToHaveContent(" ")
 }
 
@@ -367,7 +367,7 @@ func TestControlTabScroll(t *testing.T) {
 	}
 	h.User().Click(h.Screen().GetByText("Emit"))
 	for i := range 12 {
-		h.KeyPress("tab")
+		h.Press("tab")
 		input, ok := h.Env.CurrentFocus().(*element.InputElement)
 		want := fmt.Sprintf("value %02d", i+1)
 		if !ok || input.Value() != want || !strings.Contains(h.DumpText(), want) {

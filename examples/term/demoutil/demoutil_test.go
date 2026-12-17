@@ -172,7 +172,7 @@ func TestShowcaseAndDOMShowcase(t *testing.T) {
 			ToContainText("KITE / DEMO").
 			ToContainText("Active=0")
 
-		h.KeyPress("2")
+		h.Press("2")
 		h.Flush()
 		h.ExpectScreen().ToContainText("Active=1")
 

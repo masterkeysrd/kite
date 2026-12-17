@@ -52,7 +52,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		}
 	}
 
-	h.KeyPress("+")
+	h.Press("+")
 	h.Flush()
 	h.ExpectScreen().ToContainText("Alpha: 165/255 · Opacity: 0.65")
 
@@ -74,13 +74,13 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToNotContainText("KEEPS SPACE")
 
 	// Toggle full-screen backdrop scrim driven by live tint + alpha.
-	h.KeyPress("o")
+	h.Press("o")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Translucent Backdrop Overlay").
 		ToContainText("RGBA(40, 220, 245, 64)")
 
-	h.KeyPress("+")
+	h.Press("+")
 	h.Flush()
 	h.ExpectScreen().ToContainText("RGBA(40, 220, 245, 89)")
 
@@ -89,7 +89,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToNotContainText("Translucent Backdrop Overlay")
 
 	// 2. Overlays tab (plus Right-Edge Flip verification & Top-Layer Dialog)
-	h.KeyPress("2")
+	h.Press("2")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Top-Layer Dialog & Anchored Overlays").
@@ -126,7 +126,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToNotContainText("I am a Top-Layer Dialog!")
 
 	// 3. Borders & Scroll tab
-	h.KeyPress("3")
+	h.Press("3")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Border Styles, Custom Glyphs & Precedence").
@@ -173,7 +173,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToContainText("Log entry #01")
 
 	// 4. Pseudo-States tab
-	h.KeyPress("4")
+	h.Press("4")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText(":hover, :focus, :focus-visible & :active").
@@ -194,7 +194,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToContainText("Notifications enabled (:checked)")
 
 	// 5. Themes & Cascade tab
-	h.KeyPress("5")
+	h.Press("5")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Theme Context Provider").
@@ -228,7 +228,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToContainText("BUILD FAILED (When=true)")
 
 	// 6. Filters & Blend tab
-	h.KeyPress("6")
+	h.Press("6")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Cell-Level BackdropFilter").
@@ -244,7 +244,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToContainText("Cyan (difference)")
 
 	// Open filtered backdrop overlay over the live bands, cycle filter, and close.
-	h.KeyPress("f")
+	h.Press("f")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Filtered Backdrop Overlay").
@@ -259,7 +259,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToNotContainText("Filtered Backdrop Overlay")
 
 	// 7. Motion tab (paint-only Transform & declarative Animation)
-	h.KeyPress("7")
+	h.Press("7")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Paint-Only Transform").

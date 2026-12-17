@@ -41,10 +41,11 @@ var (
 	modgdi32  = windows.NewLazySystemDLL("gdi32.dll")
 	moduser32 = windows.NewLazySystemDLL("user32.dll")
 
-	procCreateSolidBrush = modgdi32.NewProc("CreateSolidBrush")
-	procDeleteObject     = modgdi32.NewProc("DeleteObject")
-	procSetClassLongPtrW = moduser32.NewProc("SetClassLongPtrW")
-	procUnregisterClassW = moduser32.NewProc("UnregisterClassW")
+	procCreateSolidBrush   = modgdi32.NewProc("CreateSolidBrush")
+	procDeleteObject       = modgdi32.NewProc("DeleteObject")
+	procGetDoubleClickTime = moduser32.NewProc("GetDoubleClickTime")
+	procSetClassLongPtrW   = moduser32.NewProc("SetClassLongPtrW")
+	procUnregisterClassW   = moduser32.NewProc("UnregisterClassW")
 )
 
 func createCanvasBrush(color uint32) (brush uintptr) {
@@ -55,6 +56,12 @@ func createCanvasBrush(color uint32) (brush uintptr) {
 
 func deleteCanvasBrush(brush uintptr) {
 	syscall.SyscallN(procDeleteObject.Addr(), uintptr(brush))
+	return
+}
+
+func GetDoubleClickTime() (milliseconds uint32) {
+	r0, _, _ := syscall.SyscallN(procGetDoubleClickTime.Addr())
+	milliseconds = uint32(r0)
 	return
 }
 

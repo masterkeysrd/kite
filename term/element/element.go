@@ -412,18 +412,6 @@ func (b *elementBase[Self]) OnKeyUp(fn func(*event.KeyEvent)) *Self {
 	})
 }
 
-// OnKeyPress registers a typed keypress listener and returns *Self.
-func (b *elementBase[Self]) OnKeyPress(fn func(*event.KeyEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventKeyPress, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok {
-			fn(ke)
-		}
-	})
-}
-
 // OnKey registers a keydown listener filtered by combo via [event.KeyEvent.MatchString]
 // and returns *Self.
 func (b *elementBase[Self]) OnKey(combo string, fn func(*event.KeyEvent)) *Self {

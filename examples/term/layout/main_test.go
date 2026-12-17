@@ -37,7 +37,7 @@ func TestLayoutShowcase_TwoAxisScrollOnWideTerminals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := mountLayout(t, tc.width, tc.height)
-			h.KeyPress("5")
+			h.Press("5")
 			h.Flush()
 
 			if row := boundsOf(t, h, "wide-row-0"); row.Size.Height != 1 {
@@ -87,7 +87,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	h.ExpectScreen().ToContainText("DOM #1 (order 1)")
 
 	// 2. Grid tab: presets, shortcuts, and gap geometry.
-	h.KeyPress("2")
+	h.Press("2")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("PRESET 1/3").
@@ -104,7 +104,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	}
 
 	// Keyboard preset switching (n / p) works without Space stealing button activation.
-	h.KeyPress("n")
+	h.Press("n")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("PRESET 2/3").
@@ -129,7 +129,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	}
 
 	// 3. Table tab: Collapse vs Separate height difference + border styles.
-	h.KeyPress("3")
+	h.Press("3")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Table Border Collapse & Cell Spanning").
@@ -194,7 +194,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	h.Flush()
 
 	// 4. List tab: marker selection and item add/remove.
-	h.KeyPress("4")
+	h.Press("4")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Virtual List Markers & Nested Lists").
@@ -214,7 +214,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	h.ExpectScreen().ToContainText("Dynamic List (2 items)")
 
 	// 5. Scrollbars tab: palette switching, vertical thumb drag, and two-axis scroll.
-	h.KeyPress("5")
+	h.Press("5")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Overflow & Interactive Scrollbars").
@@ -245,7 +245,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	}
 
 	// 6. Responsive tab: @media breakpoint switches FlexRow <-> FlexColumn.
-	h.KeyPress("6")
+	h.Press("6")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("WIDE (>= 80 cols)").

@@ -11,6 +11,10 @@ const DefaultQuitDeadline = 5 * time.Second
 // windows, panels, popups, and menus render with a single consistent
 // convention set.
 type Traits struct {
+	// DoubleClickInterval overrides the shared 500 ms press interval when positive.
+	DoubleClickInterval time.Duration
+	// ContextMenuTiming selects when the secondary button requests a menu.
+	ContextMenuTiming ContextMenuTiming
 	// PrefersPopupOverlays keeps automatic managed menus in the host viewport.
 	PrefersPopupOverlays bool
 	// StayAfterLastWindow keeps a windowless app alive by default.
@@ -70,6 +74,18 @@ const (
 	TitleBarRightClickWindowMenu TitleBarRightClick = iota
 	// TitleBarRightClickNone does nothing (macOS has no such convention).
 	TitleBarRightClickNone
+)
+
+// ContextMenuTiming selects the secondary button transition for context menus.
+type ContextMenuTiming uint8
+
+const (
+	// ContextMenuAuto defaults to a request on press.
+	ContextMenuAuto ContextMenuTiming = iota
+	// ContextMenuOnPress requests the menu after mousedown.
+	ContextMenuOnPress
+	// ContextMenuOnRelease requests the menu after mouseup.
+	ContextMenuOnRelease
 )
 
 // TitleBarDoubleClick is the action a titlebar double-click performs.

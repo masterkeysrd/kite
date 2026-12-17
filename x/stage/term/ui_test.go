@@ -76,14 +76,14 @@ func TestStageNavigation(t *testing.T) {
 				{"", "Basic"}, {"j", "Advanced"}, {"k", "Basic"},
 			} {
 				if step.key != "" {
-					h.KeyPress(step.key)
+					h.Press(step.key)
 				}
 				want := tc.prefix + " › " + step.name
 				if !strings.Contains(h.DumpText(), want) {
 					t.Errorf("expected breadcrumb %q", want)
 				}
 			}
-			h.KeyPress("/")
+			h.Press("/")
 			h.Type("adv")
 			if strings.Contains(h.DumpText(), "· Basic") {
 				t.Error("filter did not hide Basic")
@@ -470,28 +470,28 @@ func TestPersistentGroups(t *testing.T) {
 			h.User().Click(h.Screen().GetByText("· Second"))
 			check("▾", "▾", "Second")
 			h.User().Click(h.Screen().GetByText("▾ Alpha"))
-			h.KeyPress("down")
+			h.Press("down")
 			check("▸", "▾", "Third")
-			h.KeyPress("up")
-			h.KeyPress("up")
+			h.Press("up")
+			h.Press("up")
 			check("▸", "▾", "Second")
-			h.KeyPress("/")
+			h.Press("/")
 			h.Type("first")
 			if method == "click" {
 				h.User().Click(h.Screen().GetByText("· First"))
 				h.Env.Click(4, 3)
 			} else {
-				h.KeyPress("down")
+				h.Press("down")
 			}
-			h.KeyPress("end")
+			h.Press("end")
 			for range len("first") {
-				h.KeyPress("backspace")
+				h.Press("backspace")
 			}
 			check("▾", "▾", "First")
-			h.KeyPress("escape")
-			h.KeyPress("left")
+			h.Press("escape")
+			h.Press("left")
 			check("▸", "▾", "First")
-			h.KeyPress("right")
+			h.Press("right")
 			check("▾", "▾", "First")
 		})
 	}

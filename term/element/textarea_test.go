@@ -92,7 +92,7 @@ func TestTextAreaWrapNavigation(t *testing.T) {
 			{"up", tc.dx, tc.dx, 0},
 		} {
 			if step.key != "" {
-				env.KeyPress(step.key)
+				env.Press(step.key)
 				env.Flush()
 			}
 			got := env.Backend.CursorState()
@@ -113,7 +113,7 @@ func TestTextAreaWrapAffinity(t *testing.T) {
 		env.Mount(area)
 		env.Flush()
 		area.SetSelectionRange(3, 3)
-		env.KeyPress("x")
+		env.Press("x")
 		env.Flush()
 		typed := env.Backend.CursorState()
 		if value == "abcd" && (!typed.Visible || typed.X != 4 || typed.Y != 0) {

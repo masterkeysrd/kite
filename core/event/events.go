@@ -10,17 +10,23 @@ type EventType string
 
 // Standard event type constants.
 const (
-	EventKeyDown           EventType = "keydown"
-	EventKeyUp             EventType = "keyup"
-	EventKeyPress          EventType = "keypress"
-	EventMouseDown         EventType = "mousedown"
-	EventMouseUp           EventType = "mouseup"
-	EventMouseMove         EventType = "mousemove"
-	EventMouseEnter        EventType = "mouseenter"
-	EventMouseLeave        EventType = "mouseleave"
-	EventMouseOver         EventType = "mouseover"
-	EventMouseOut          EventType = "mouseout"
-	EventClick             EventType = "click"
+	EventKeyDown    EventType = "keydown"
+	EventKeyUp      EventType = "keyup"
+	EventMouseDown  EventType = "mousedown"
+	EventMouseUp    EventType = "mouseup"
+	EventMouseMove  EventType = "mousemove"
+	EventMouseEnter EventType = "mouseenter"
+	EventMouseLeave EventType = "mouseleave"
+	EventMouseOver  EventType = "mouseover"
+	EventMouseOut   EventType = "mouseout"
+	// EventClick reports primary activation, including keyboard activation.
+	EventClick EventType = "click"
+	// EventDblClick follows the second primary click in a sequence.
+	EventDblClick EventType = "dblclick"
+	// EventAuxClick reports a click with a non-primary mouse button.
+	EventAuxClick EventType = "auxclick"
+	// EventContextMenu requests a context menu. PreventDefault suppresses it.
+	EventContextMenu       EventType = "contextmenu"
 	EventDrag              EventType = "drag"
 	EventWheel             EventType = "wheel"
 	EventFocus             EventType = "focus"
@@ -216,7 +222,7 @@ const (
 
 // --- Concrete event types ----------------------------------------------------
 
-// KeyEvent is dispatched on key-press, key-up, and key-down.
+// KeyEvent is dispatched on keydown and keyup.
 type KeyEvent struct {
 	BaseEvent
 	key.Key
@@ -241,6 +247,7 @@ type HitResult struct {
 // MouseEvent bubbles.
 type MouseEvent struct {
 	BaseEvent
+	contextMenu func()
 
 	// Screen holds the absolute screen-space coordinates.
 	Screen geom.Point
@@ -248,10 +255,21 @@ type MouseEvent struct {
 	Local geom.Point
 	// Hit is the cached hit-test result from when the event was synthesized.
 	Hit HitResult
+	// ClickCount counts consecutive nearby presses of the same button on
+	// mousedown, mouseup, click, auxclick and dblclick. Keyboard activation is zero.
+	ClickCount int
 	// Button is the mouse button involved.
 	Button MouseButton
 	// Mods holds the active modifier keys.
 	Mods Modifiers
+}
+
+// SetContextMenuDefault marks the first menu offered during contextmenu dispatch
+// as the default. It opens after bubbling unless a listener calls PreventDefault.
+func (m *MouseEvent) SetContextMenuDefault(open func()) {
+	if m.Type() == EventContextMenu && m.contextMenu == nil {
+		m.contextMenu = open
+	}
 }
 
 // NewMouseEvent creates a MouseEvent of the given type.

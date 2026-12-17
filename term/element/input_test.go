@@ -545,7 +545,7 @@ func TestInput_PasswordRenderingAndFormSubmit(t *testing.T) {
 		ToNotContainText("s3cr3t")
 	termtest.ExpectCursor(t, inp, 6, 0)
 
-	env.KeyPress("enter")
+	env.Press("enter")
 	env.Flush()
 
 	if submitted == nil {
@@ -672,7 +672,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	}
 
 	// Move left across 'b' -> offset 7, column 3.
-	env.KeyPress("left")
+	env.Press("left")
 	env.Flush()
 	termtest.ExpectCursor(t, inp, 3, 0)
 	if off := inp.Buffer().ByteOffset(); off != 7 {
@@ -680,7 +680,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	}
 
 	// Move left across '🚀' -> offset 3, column 2.
-	env.KeyPress("left")
+	env.Press("left")
 	env.Flush()
 	termtest.ExpectCursor(t, inp, 2, 0)
 	if off := inp.Buffer().ByteOffset(); off != 3 {
@@ -688,7 +688,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	}
 
 	// Move left across 'é' -> offset 1, column 1.
-	env.KeyPress("left")
+	env.Press("left")
 	env.Flush()
 	termtest.ExpectCursor(t, inp, 1, 0)
 	if off := inp.Buffer().ByteOffset(); off != 1 {
@@ -696,7 +696,7 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	}
 
 	// Move left across 'a' -> offset 0, column 0.
-	env.KeyPress("left")
+	env.Press("left")
 	env.Flush()
 	termtest.ExpectCursor(t, inp, 0, 0)
 	if off := inp.Buffer().ByteOffset(); off != 0 {
@@ -704,8 +704,8 @@ func TestInput_MaskedCursorAndEditing_UTF8AndGraphemes(t *testing.T) {
 	}
 
 	// Move right twice -> after 'é' (offset 3, column 2), then insert 'X'.
-	env.KeyPress("right")
-	env.KeyPress("right")
+	env.Press("right")
+	env.Press("right")
 	env.SendKey(key.Key{Code: 'X', Text: "X"})
 	env.Flush()
 
@@ -775,7 +775,7 @@ func TestInput_MaskedMouseClickAndDragSelection_UTF8(t *testing.T) {
 	}
 
 	// Backspace deletes the selected 'é🚀' range.
-	env.KeyPress("backspace")
+	env.Press("backspace")
 	env.Flush()
 
 	if got := inp.Value(); got != "ab" {

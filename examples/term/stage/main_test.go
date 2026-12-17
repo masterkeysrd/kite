@@ -157,20 +157,20 @@ func TestStageTreeExpansion(t *testing.T) {
 			}
 			if method == "keyboard" {
 				for range 4 {
-					h.KeyPress("j")
+					h.Press("j")
 				}
 			} else {
-				h.KeyPress("/")
+				h.Press("/")
 				h.Type("interactive")
 				if method == "filter click" {
 					h.User().Click(h.Screen().GetByText("· Interactive Button"))
 					h.Env.Click(4, 3)
 				} else {
-					h.KeyPress("down")
+					h.Press("down")
 				}
-				h.KeyPress("end")
+				h.Press("end")
 				for range len("interactive") {
-					h.KeyPress("backspace")
+					h.Press("backspace")
 				}
 			}
 			text := h.DumpText()

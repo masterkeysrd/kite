@@ -5,6 +5,7 @@ package xdg
 import (
 	"context"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,6 +13,38 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/linux/dbus"
 )
+
+// DoubleClickInterval reads the desktop mouse setting, or returns zero if unavailable.
+func DoubleClickInterval() time.Duration {
+	const schema = "org.gnome.desktop.peripherals.mouse"
+	const setting = "double-click"
+	if conn, err := dbus.DialSession(); err == nil {
+		value, ok := readPortalSetting(conn, schema, setting)
+		_ = conn.Close()
+		if ok {
+			if inner, nested := value.Value.(dbus.Variant); nested {
+				value = inner
+			}
+			switch ms := value.Value.(type) {
+			case int32:
+				return time.Duration(max(ms, 0)) * time.Millisecond
+			case uint32:
+				return time.Duration(ms) * time.Millisecond
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "gsettings", "get", schema, setting).Output()
+	if err != nil {
+		return 0
+	}
+	ms, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 32)
+	if err != nil {
+		return 0
+	}
+	return time.Duration(ms) * time.Millisecond
+}
 
 // DetectTheme resolves the desktop's OS theme (color scheme, accent color,
 // high-contrast, and reduced-motion preferences) via the Freedesktop XDG

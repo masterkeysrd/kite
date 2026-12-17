@@ -125,12 +125,14 @@ func (t *TitleBar) Attach() {
 	doc := t.win.Document()
 	t.behavior = shell.TitleBarBehavior{
 		Actions: windowActions{eng: eng, win: controllerOf(t.win)},
+		Tracker: shell.PressTracker{Now: eng.Now},
 		Traits:  eng.Traits(),
 	}
 	t.subs = []event.Subscription{
 		doc.AddEventListener(host.EventWindowStateChange, func(event.Event) { t.sync() }),
 		doc.AddEventListener(event.EventMouseDown, t.pressEdge, event.Capture()),
 		t.host.AddEventListener(event.EventMouseDown, t.pressBar),
+		t.host.AddEventListener(event.EventContextMenu, t.pressBar),
 	}
 	t.release = host.RegisterTitleBarSlot(eng, t.opts.Controls != nil)
 	t.sync()
@@ -287,7 +289,17 @@ func (t *TitleBar) pressBar(ev event.Event) {
 	if shell.Interactive(target, t.host) {
 		return
 	}
-	if t.behavior.Press(me.Button, me.Screen.X, me.Screen.Y) {
+	if me.Type() == event.EventContextMenu {
+		if me.Button == event.ButtonRight {
+			me.SetContextMenuDefault(func() {
+				if t.attached {
+					t.behavior.Press(me.Button, me.Screen.X, me.Screen.Y)
+				}
+			})
+		}
+		return
+	}
+	if me.Button == event.ButtonLeft && t.behavior.Press(me.Button, me.Screen.X, me.Screen.Y) {
 		me.PreventDefault()
 	}
 }

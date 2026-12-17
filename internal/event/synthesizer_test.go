@@ -1,7 +1,9 @@
 package event_test
 
 import (
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -121,6 +123,101 @@ type stubFocus struct {
 }
 
 func (f *stubFocus) FocusedTarget() event.EventTarget { return f.target }
+
+type pressClock struct{ now time.Time }
+
+var _ internal.Clock = (*pressClock)(nil)
+
+func (c *pressClock) Now() time.Time { return c.now }
+
+func TestSynthesizerClicks(t *testing.T) {
+	for _, timing := range []event.MouseAction{event.MouseDown, event.MouseUp} {
+		clock := new(pressClock)
+		hit := &stubHitTester{result: event.NewTarget()}
+		s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{
+			Clock: clock, ContextMenuAction: timing, DoubleClickInterval: 100 * time.Millisecond,
+		})
+		s.Process(&internal.RawMouse{Action: event.MouseMove})
+		for _, tc := range []struct {
+			name   string
+			button event.MouseButton
+			x      float32
+			gap    time.Duration
+			count  int
+			click  event.EventType
+		}{
+			{"first", event.ButtonLeft, 0, 0, 1, event.EventClick},
+			{"double", event.ButtonLeft, 2, 99, 2, event.EventClick},
+			{"triple", event.ButtonLeft, 4, 1, 3, event.EventClick},
+			{"distance", event.ButtonLeft, 9, 1, 1, event.EventClick},
+			{"timeout", event.ButtonLeft, 9, 101, 1, event.EventClick},
+			{"middle", event.ButtonMiddle, 9, 1, 1, event.EventAuxClick},
+			{"right", event.ButtonRight, 9, 1, 1, event.EventAuxClick},
+			{"right twice", event.ButtonRight, 9, 1, 2, event.EventAuxClick},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				clock.now = clock.now.Add(tc.gap * time.Millisecond)
+				var got, want []event.EventType
+				for _, action := range []event.MouseAction{event.MouseDown, event.MouseUp} {
+					raw := &internal.RawMouse{Button: tc.button, X: tc.x, Action: action}
+					for _, ev := range s.Process(raw) {
+						got = append(got, ev.Type())
+						m, ok := ev.(*event.MouseEvent)
+						if !ok || m.Target() != hit.result || m.Button != tc.button {
+							t.Fatalf("unexpected event: %+v", ev)
+						}
+						if ev.Type() != event.EventContextMenu && m.ClickCount != tc.count {
+							t.Errorf("%s count = %d, want %d", ev.Type(), m.ClickCount, tc.count)
+						}
+					}
+					if action == event.MouseDown {
+						want = append(want, event.EventMouseDown)
+					} else {
+						want = append(want, event.EventMouseUp)
+					}
+					if tc.button == event.ButtonRight && action == timing {
+						want = append(want, event.EventContextMenu)
+					}
+				}
+				want = append(want, tc.click)
+				if tc.name == "double" {
+					want = append(want, event.EventDblClick)
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("events = %v, want %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestClickRequiresSameTarget(t *testing.T) {
+	for _, button := range []event.MouseButton{event.ButtonLeft, event.ButtonRight} {
+		hit := &stubHitTester{result: event.NewTarget()}
+		s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+		s.Process(&internal.RawMouse{Button: button})
+		hit.result = event.NewTarget()
+		up := s.Process(&internal.RawMouse{Button: button, Action: event.MouseUp})
+		if containsType(up, event.EventClick) || containsType(up, event.EventAuxClick) {
+			t.Errorf("button %v clicked a different target", button)
+		}
+	}
+}
+
+func TestKeyboardContextMenu(t *testing.T) {
+	target := event.NewTarget()
+	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
+	for _, k := range []key.Key{{Code: key.KeyMenu}, {Code: key.KeyF10, Mod: key.ModShift}} {
+		evs := s.Process(&internal.RawKey{Key: k})
+		if len(evs) != 2 || evs[0].Type() != event.EventKeyDown ||
+			evs[1].Type() != event.EventContextMenu || evs[1].Target() != target {
+			t.Errorf("%v: want keydown then contextmenu at focus, got %v", k, evs)
+		}
+		if up := s.Process(&internal.RawKey{Key: k, Up: true}); len(up) != 1 {
+			t.Errorf("%v release: got %v", k, up)
+		}
+	}
+}
 
 func TestSynthesizerHitTolerance(t *testing.T) {
 	for _, tc := range []struct {

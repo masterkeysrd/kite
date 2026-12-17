@@ -65,7 +65,7 @@ func UseFocus(ref kitex.Ref[dom.Element]) bool {
 	return focused()
 }
 
-// UseKeyboard registers a scoped keyboard handler that listens for event.EventKeyPress
+// UseKeyboard registers a scoped keyboard handler that listens for event.EventKeyDown
 // on the document. The handler is invoked with the typed event.KeyEvent.
 func UseKeyboard(handler func(event.KeyEvent), deps ...any) {
 	getDoc := UseDocument()

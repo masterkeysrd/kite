@@ -329,6 +329,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		Width: float32(size.Width), Height: float32(size.Height),
 	}
 	e.synthesizer = internalevent.NewSynthesizer(e.layout, e, internalevent.SynthesizerOptions{
+		Clock:       e.clock,
 		ClickRadius: internalevent.CellTolerance,
 		Initial:     initial,
 	})
@@ -1192,10 +1193,10 @@ func (e *Terminal) processRawEvent(raw backend.RawEvent) {
 		if ke, ok := ev.(*event.KeyEvent); ok && ke.Type() == event.EventKeyDown {
 			lastKeyDown = ke
 		}
+		if lastKeyDown != nil && lastKeyDown.DefaultPrevented() {
+			continue
+		}
 		if ce, ok := ev.(*event.ClipboardEvent); ok {
-			if lastKeyDown != nil && lastKeyDown.DefaultPrevented() {
-				continue
-			}
 			if isAsyncClipResp && ce.Type() == event.EventPaste {
 				if e.clipboard.resolvePending(ce.Items) {
 					continue

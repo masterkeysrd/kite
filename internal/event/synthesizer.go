@@ -2,10 +2,12 @@ package event
 
 import (
 	"slices"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	pub "github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
 )
 
@@ -36,8 +38,28 @@ type DocumentFacts struct {
 	Backdrop RawBackdrop
 }
 
+// ClickInterval resolves a host preference to a positive press interval.
+func ClickInterval(interval time.Duration) time.Duration {
+	if interval <= 0 {
+		return 500 * time.Millisecond
+	}
+	return interval
+}
+
+// Clock supplies input timestamps on the document loop.
+type Clock interface {
+	// Now returns the current host time when called on the document loop.
+	Now() time.Time
+}
+
 // SynthesizerOptions configures a Synthesizer.
 type SynthesizerOptions struct {
+	// Clock timestamps presses. Nil disables multi-click recognition.
+	Clock Clock
+	// DoubleClickInterval overrides the default interval between presses.
+	DoubleClickInterval time.Duration
+	// ContextMenuAction selects MouseDown (default) or MouseUp.
+	ContextMenuAction pub.MouseAction
 	// ClickRadius defaults to PixelTolerance.
 	ClickRadius HitTolerance
 	// Initial contains the facts known when the document opens.
@@ -55,9 +77,14 @@ type Synthesizer struct {
 	clickRadius float32
 	lastHovered pub.EventTarget
 
-	// pendingDown is set when a mousedown is received; cleared on mouseup.
-	pendingDown *pub.MouseEvent
-	// pendingDownPos is the screen position of the pending mousedown.
+	clock          Clock
+	interval       time.Duration
+	menuAction     pub.MouseAction
+	pressTime      time.Time
+	pressButton    pub.MouseButton
+	pressCount     int
+	pending        bool
+	pendingDown    pub.EventTarget
 	pendingDownPos geom.Point
 
 	// outBuf is a reused buffer for returned events.
@@ -77,6 +104,9 @@ func NewSynthesizer(hit HitTester, focus FocusReader, opts SynthesizerOptions) *
 		radius = PixelTolerance
 	}
 	return &Synthesizer{
+		clock:       opts.Clock,
+		interval:    ClickInterval(opts.DoubleClickInterval),
+		menuAction:  opts.ContextMenuAction,
 		facts:       opts.Initial,
 		scheme:      opts.Initial.Theme.Scheme,
 		hit:         hit,
@@ -164,6 +194,20 @@ func (s *Synthesizer) processKey(raw *RawKey) []pub.Event {
 	}
 
 	switch {
+	case raw.Code == key.KeyMenu || raw.MatchString("shift+f10"):
+		if target := ke.Target(); target != nil {
+			var pos geom.Point
+			if el, ok := target.(dom.Element); ok {
+				if rect, found := el.GetBoundingClientRect(); found {
+					pos = rect.Origin
+					pos.Y += rect.Size.Height
+				}
+			}
+			menu := pub.NewMouseEvent(pub.EventContextMenu, pos, pub.ButtonNone, raw.Mod)
+			menu.SetTarget(target)
+			menu.Hit.Target = target
+			s.outBuf = append(s.outBuf, menu)
+		}
 	case raw.MatchString("ctrl+c", "cmd+c", "alt+c"):
 		if ce := s.synthesizeCopy(ke); ce != nil {
 			s.outBuf = append(s.outBuf, ce)
@@ -227,6 +271,20 @@ func (s *Synthesizer) synthesizeCut(_ *pub.KeyEvent) *pub.ClipboardEvent {
 	return ce
 }
 
+func (s *Synthesizer) recordPress(button pub.MouseButton, pos geom.Point) {
+	count := 1
+	if s.clock != nil {
+		now := s.clock.Now()
+		gap := now.Sub(s.pressTime)
+		if button == s.pressButton && gap >= 0 && gap < s.interval &&
+			!s.beyondTolerance(s.pendingDownPos, pos) {
+			count += s.pressCount
+		}
+		s.pressTime = now
+	}
+	s.pressButton, s.pressCount, s.pendingDownPos = button, count, pos
+}
+
 // processMouse converts a RawMouse into mouse events, synthesizing click
 // and drag as appropriate.
 func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
@@ -287,7 +345,7 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
 	}
 
 	// Ensure capacity in s.outBuf
-	requiredCap := hoverCount + 2
+	requiredCap := hoverCount + 3
 	if cap(s.outBuf) < requiredCap {
 		s.outBuf = make([]pub.Event, 0, requiredCap)
 	} else {
@@ -309,64 +367,47 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
 		return s.outBuf
 	}
 
-	if raw.Action == pub.MouseDown {
-		// Mouse down.
-		me := pub.NewMouseEvent(pub.EventMouseDown, pos, raw.Button, raw.Mod)
-		me.Hit = pub.HitResult{Target: hitTarget}
-		if ie, ok := any(me).(pub.InternalEvent); ok {
-			ie.SetTarget(hitTarget)
-		}
-		s.pendingDown = me
-		s.pendingDownPos = pos
+	emit := func(kind pub.EventType, count int) {
+		me := pub.NewMouseEvent(kind, pos, raw.Button, raw.Mod)
+		me.Hit.Target = hitTarget
+		me.SetTarget(hitTarget)
+		me.ClickCount = count
 		s.outBuf = append(s.outBuf, me)
-		return s.outBuf
 	}
-
-	if raw.Action == pub.MouseMove {
-		// Mouse move.
-		me := pub.NewMouseEvent(pub.EventMouseMove, pos, raw.Button, raw.Mod)
-		me.Hit = pub.HitResult{Target: hitTarget}
-		if ie, ok := any(me).(pub.InternalEvent); ok {
-			ie.SetTarget(hitTarget)
+	switch raw.Action {
+	case pub.MouseMove:
+		emit(pub.EventMouseMove, 0)
+		if s.pending && s.beyondTolerance(s.pendingDownPos, pos) {
+			emit(pub.EventDrag, 0)
+			s.pending, s.pendingDown = false, nil
 		}
-		s.outBuf = append(s.outBuf, me)
-
-		// Check for drag: down pending and movement beyond tolerance.
-		if s.pendingDown != nil && s.beyondTolerance(s.pendingDownPos, pos) {
-			drag := pub.NewMouseEvent(pub.EventDrag, pos, raw.Button, raw.Mod)
-			drag.Hit = pub.HitResult{Target: hitTarget}
-			if ie, ok := any(drag).(pub.InternalEvent); ok {
-				ie.SetTarget(hitTarget)
+	case pub.MouseDown:
+		s.recordPress(raw.Button, pos)
+		s.pending, s.pendingDown = true, hitTarget
+		emit(pub.EventMouseDown, s.pressCount)
+		if raw.Button == pub.ButtonRight && s.menuAction == pub.MouseDown {
+			emit(pub.EventContextMenu, 0)
+		}
+	case pub.MouseUp:
+		count := 0
+		if raw.Button == s.pressButton {
+			count = s.pressCount
+		}
+		emit(pub.EventMouseUp, count)
+		if raw.Button == pub.ButtonRight && s.menuAction == pub.MouseUp {
+			emit(pub.EventContextMenu, 0)
+		}
+		click := s.pending && count > 0 && s.pendingDown == hitTarget &&
+			!s.beyondTolerance(s.pendingDownPos, pos)
+		s.pending, s.pendingDown = false, nil
+		if click && raw.Button == pub.ButtonLeft {
+			emit(pub.EventClick, count)
+			if count == 2 {
+				emit(pub.EventDblClick, count)
 			}
-			s.outBuf = append(s.outBuf, drag)
-			s.pendingDown = nil // drag cancels pending click
+		} else if click && raw.Button != pub.ButtonNone {
+			emit(pub.EventAuxClick, count)
 		}
-		return s.outBuf
-	}
-
-	if raw.Action == pub.MouseUp {
-		// Mouse up.
-		me := pub.NewMouseEvent(pub.EventMouseUp, pos, raw.Button, raw.Mod)
-		me.Hit = pub.HitResult{Target: hitTarget}
-		if ie, ok := any(me).(pub.InternalEvent); ok {
-			ie.SetTarget(hitTarget)
-		}
-		s.outBuf = append(s.outBuf, me)
-
-		// Synthesize click if we have a pending down on the same target and
-		// within tolerance.
-		if s.pendingDown != nil {
-			if !s.beyondTolerance(s.pendingDownPos, pos) {
-				click := pub.NewMouseEvent(pub.EventClick, pos, raw.Button, raw.Mod)
-				click.Hit = pub.HitResult{Target: hitTarget}
-				if ie, ok := any(click).(pub.InternalEvent); ok {
-					ie.SetTarget(hitTarget)
-				}
-				s.outBuf = append(s.outBuf, click)
-			}
-			s.pendingDown = nil
-		}
-		return s.outBuf
 	}
 
 	return s.outBuf

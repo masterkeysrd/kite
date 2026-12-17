@@ -9,6 +9,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -696,6 +697,53 @@ func contextTestMenu(subHits *int) menu.Menu {
 
 func menuOpen(env *gfxtest.Environment) bool {
 	return env.QueryContextMenu() != nil
+}
+
+func TestContextMenuCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cancel event.EventType
+		want   int
+	}{
+		{"pointer", event.EventContextMenu, 1},
+		{"keyboard", event.EventContextMenu, 1},
+		{"keydown", event.EventKeyDown, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := gfxtest.New(t, gfxtest.Config{
+				Headless: gfxtest.WindowConfig{Width: 500, Height: 400},
+			})
+			zone := element.Box().Style(zoneStyle)
+			env.Window.Body().AppendChild(zone)
+			opts := chrome.ContextMenuOptions{}
+			detach := chrome.AttachContextMenu(zone, contextTestMenu(new(int)), opts)
+			t.Cleanup(detach)
+			requests := 0
+			zone.AddEventListener(event.EventContextMenu, func(ev event.Event) {
+				requests++
+				if tc.name == "keyboard" {
+					m, ok := ev.(*event.MouseEvent)
+					r, found := zone.GetBoundingClientRect()
+					if !ok || !found || m.Screen.Y != r.Origin.Y+r.Size.Height ||
+						m.Screen.X != r.Origin.X {
+						t.Errorf("menu not below focused box: %+v, bounds %+v", m, r)
+					}
+				}
+			})
+			zone.AddEventListener(tc.cancel, func(ev event.Event) { ev.PreventDefault() })
+			zone.Focus()
+			env.Flush()
+			if tc.name == "pointer" {
+				env.User().ContextClick(zone)
+			} else {
+				env.Window.SendKey(key.Key{Code: key.KeyMenu})
+				env.Flush()
+			}
+			if requests != tc.want || menuOpen(env) {
+				t.Errorf("requests = %d, want %d and no menu", requests, tc.want)
+			}
+		})
+	}
 }
 
 func TestContextMenuKeyboardOpenNavigateAndDismiss(t *testing.T) {

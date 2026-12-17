@@ -35,10 +35,6 @@ type ElementProps struct {
 	OnKeyUp func(*event.KeyEvent)
 	// OnKeyUpCapture handles key release events during capture phase.
 	OnKeyUpCapture func(*event.KeyEvent)
-	// OnKeyPress handles character key events during bubble phase.
-	OnKeyPress func(*event.KeyEvent)
-	// OnKeyPressCapture handles character key events during capture phase.
-	OnKeyPressCapture func(*event.KeyEvent)
 	// OnMouseDown handles mouse button press events during bubble phase.
 	OnMouseDown func(*event.MouseEvent)
 	// OnMouseDownCapture handles mouse button press events during capture phase.

@@ -119,7 +119,7 @@ func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *te
 	openChild(true)
 	env.Flush()
 
-	env.KeyPress("x")
+	env.Press("x")
 	env.Flush()
 
 	if got := keyCount.Load(); got != 1 {

@@ -25,8 +25,6 @@ type ElementProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -83,8 +81,6 @@ type CanvasProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -145,8 +141,6 @@ func (p CanvasProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -204,8 +198,6 @@ type LabelProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -264,8 +256,6 @@ func (p LabelProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -323,8 +313,6 @@ type ButtonProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -385,8 +373,6 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -444,8 +430,6 @@ type CheckboxProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -508,8 +492,6 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -567,8 +549,6 @@ type RadioGroupProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -628,8 +608,6 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -687,8 +665,6 @@ type RadioProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -750,8 +726,6 @@ func (p RadioProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -809,8 +783,6 @@ type SelectProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -871,8 +843,6 @@ func (p SelectProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -930,8 +900,6 @@ type OptionProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -991,8 +959,6 @@ func (p OptionProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1050,8 +1016,6 @@ type InputProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -1116,8 +1080,6 @@ func (p InputProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1175,8 +1137,6 @@ type TextAreaProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -1239,8 +1199,6 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1298,8 +1256,6 @@ type TDProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -1359,8 +1315,6 @@ func (p TDProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1418,8 +1372,6 @@ type OverlayProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -1481,8 +1433,6 @@ func (p OverlayProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1540,8 +1490,6 @@ type DialogProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -1600,8 +1548,6 @@ func (p DialogProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,
@@ -1659,8 +1605,6 @@ type FormProps struct {
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
 	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
 	OnMouseDown              func(*event.MouseEvent)
 	OnMouseDownCapture       func(*event.MouseEvent)
 	OnMouseUp                func(*event.MouseEvent)
@@ -1719,8 +1663,6 @@ func (p FormProps) elementProps() ElementProps {
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
 		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnKeyPress:               p.OnKeyPress,
-		OnKeyPressCapture:        p.OnKeyPressCapture,
 		OnMouseDown:              p.OnMouseDown,
 		OnMouseDownCapture:       p.OnMouseDownCapture,
 		OnMouseUp:                p.OnMouseUp,

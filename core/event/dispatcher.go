@@ -34,6 +34,13 @@ func (d *Dispatcher) Dispatch(e Event, path []EventTarget) {
 	}
 
 	d.dispatchPhases(e, ie, path, targets)
+	if mouse, ok := e.(*MouseEvent); ok && mouse.contextMenu != nil {
+		open := mouse.contextMenu
+		mouse.contextMenu = nil
+		if !e.DefaultPrevented() {
+			open()
+		}
+	}
 
 	// Post-dispatch default action runs unless a listener called PreventDefault().
 	if !e.DefaultPrevented() {

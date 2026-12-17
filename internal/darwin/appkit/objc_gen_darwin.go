@@ -118,6 +118,7 @@ var (
 	selDeminiaturize                                                                        = objc.RegisterName("deminiaturize:")
 	selDiscardMarkedText                                                                    = objc.RegisterName("discardMarkedText")
 	selDisplayLinkWithTargetSelector                                                        = objc.RegisterName("displayLinkWithTarget:selector:")
+	selDoubleClickInterval                                                                  = objc.RegisterName("doubleClickInterval")
 	selEffectiveAppearance                                                                  = objc.RegisterName("effectiveAppearance")
 	selFinishLaunching                                                                      = objc.RegisterName("finishLaunching")
 	selFrame                                                                                = objc.RegisterName("frame")
@@ -292,6 +293,7 @@ var (
 )
 
 var (
+	msgInterval                      func(objc.ID, objc.SEL) float64
 	msgCanvas                        func(objc.ID, objc.SEL, float64, float64, float64, float64) objc.ID
 	msgColorWithWhiteAlpha           func(objc.ID, objc.SEL, float64, float64) objc.ID
 	msgConvertPoint                  func(objc.ID, objc.SEL, foundation.Point, objc.ID) foundation.Point
@@ -320,6 +322,7 @@ var (
 )
 
 func init() {
+	foundation.RegisterMsgSend(&msgInterval)
 	foundation.RegisterMsgSend(&msgCanvas)
 	foundation.RegisterMsgSend(&msgColorWithWhiteAlpha)
 	foundation.RegisterMsgSend(&msgConvertPoint)

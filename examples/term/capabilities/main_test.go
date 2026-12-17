@@ -102,7 +102,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 	}
 
 	// 2. Title & Viewport tab
-	h.KeyPress("2")
+	h.Press("2")
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Window Title (OSC 2) & Viewport").
@@ -145,7 +145,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 		ToContainText("Interactive Mouse Target").
 		ToContainText("Target Clicks: 0")
 
-	h.KeyPress("k", key.ModCtrl)
+	h.Press("k", key.ModCtrl)
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Key: k").

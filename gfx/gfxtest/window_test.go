@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -48,6 +49,29 @@ func waitRun(t *testing.T, done <-chan error) error {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return")
 		return nil
+	}
+}
+
+func TestClickIntervalFromTraits(t *testing.T) {
+	for _, tc := range []struct {
+		interval time.Duration
+		want     int
+	}{
+		{0, 1},
+		{100 * time.Millisecond, 0},
+	} {
+		env := gfxtest.New(t, gfxtest.Config{Headless: gfxtest.WindowConfig{
+			Start: time.Unix(1000, 0), Width: 200, Height: 100,
+			Traits: backend.Traits{DoubleClickInterval: tc.interval},
+		}})
+		doubles := 0
+		env.Window.Body().AddEventListener(event.EventDblClick, func(event.Event) { doubles++ })
+		env.Click(5, 5)
+		env.Window.Driver.Advance(200 * time.Millisecond)
+		env.Click(5, 5)
+		if doubles != tc.want {
+			t.Errorf("interval %v: double clicks = %d, want %d", tc.interval, doubles, tc.want)
+		}
 	}
 }
 

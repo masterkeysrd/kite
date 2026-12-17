@@ -79,6 +79,7 @@ const (
 	selInitWithSize                                                                         = "initWithSize:"
 	selInitWithTitle                                                                        = "initWithTitle:"
 	selInitWithIdentifier                                                                   = "initWithIdentifier:"
+	selDoubleClickInterval                                                                  = "doubleClickInterval"
 	selInterpretKeyEvents                                                                   = "interpretKeyEvents:"
 	selLayer                                                                                = "layer"
 	selLength                                                                               = "length"
@@ -139,6 +140,7 @@ const (
 
 //genobjc:trampolines
 type appkitTrampolines interface {
+	msgInterval(objc.ID, objc.SEL) float64
 	msgCanvas(objc.ID, objc.SEL, float64, float64, float64, float64) objc.ID
 	msgColorWithWhiteAlpha(objc.ID, objc.SEL, float64, float64) objc.ID
 	msgConvertPoint(objc.ID, objc.SEL, foundation.Point, objc.ID) foundation.Point

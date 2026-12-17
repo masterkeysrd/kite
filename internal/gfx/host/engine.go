@@ -432,10 +432,22 @@ func (e *Window) initLoop(version uint64) {
 	e.loop.SetDone(e.stopReq)
 }
 
+var _ input.Clock = (*Window)(nil)
+
+// Now samples the document's input and frame clock on the window loop.
+func (e *Window) Now() time.Time { return e.clock.Now() }
+
 func (e *Window) initInput() {
 	opts := e.options
+	menuAction := event.MouseDown
+	if opts.Traits.ContextMenuTiming == backend.ContextMenuOnRelease {
+		menuAction = event.MouseUp
+	}
 	e.synth = input.NewSynthesizer(e.layout, e, input.SynthesizerOptions{
-		ClickRadius: input.PixelTolerance,
+		Clock:               e,
+		DoubleClickInterval: opts.Traits.DoubleClickInterval,
+		ContextMenuAction:   menuAction,
+		ClickRadius:         input.PixelTolerance,
 		Initial: input.DocumentFacts{
 			Shown: !opts.Hidden,
 			Theme: e.theme,

@@ -3,6 +3,8 @@
 package skyglow
 
 import (
+	"time"
+
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
@@ -10,6 +12,8 @@ import (
 func openApp(appOptions) (platform.Platform, error) {
 	return nil, ErrUnsupportedPlatform
 }
+
+func systemDoubleClickInterval() time.Duration { return 0 }
 
 func traitsFor(backend.Environment) backend.Traits {
 	return traitsForUnknown()

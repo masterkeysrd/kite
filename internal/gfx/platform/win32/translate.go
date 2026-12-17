@@ -44,6 +44,7 @@ const (
 	vkZ          uint32 = 0x5A
 	vkLWin       uint32 = 0x5B
 	vkRWin       uint32 = 0x5C
+	vkApps       uint32 = 0x5D
 	vkF1         uint32 = 0x70
 	vkF2         uint32 = 0x71
 	vkF3         uint32 = 0x72
@@ -221,6 +222,8 @@ func translateVirtualKey(vk uint32, mod key.Mod, repeat, up bool) (key.Key, bool
 		return key.Key{Code: key.KeyF8, Mod: mod, IsRepeat: isRep}, true
 	case vkF9:
 		return key.Key{Code: key.KeyF9, Mod: mod, IsRepeat: isRep}, true
+	case vkApps:
+		return key.Key{Code: key.KeyMenu, Mod: mod, IsRepeat: isRep}, true
 	case vkF10:
 		return key.Key{Code: key.KeyF10, Mod: mod, IsRepeat: isRep}, true
 	case vkF11:

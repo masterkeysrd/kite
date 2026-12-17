@@ -472,7 +472,6 @@ func pinNotice(doc dom.Document, notice dom.Element) func() {
 | `OnFocusOut` | `func(*event.FocusEvent)` | Handles bubbling focus-out events. |
 | `OnInput` | `func(*event.InputEvent)` | Handles input events during bubble phase. |
 | `OnKeyDown` | `func(*event.KeyEvent)` | Handles key press events during bubble phase. |
-| `OnKeyPress` | `func(*event.KeyEvent)` | Handles character key events during bubble phase. |
 | `OnKeyUp` | `func(*event.KeyEvent)` | Handles key release events during bubble phase. |
 | `OnMouseDown` | `func(*event.MouseEvent)` | Handles mouse button press events during bubble phase. |
 | `OnMouseEnter` | `func(*event.MouseEvent)` | Handles pointer enter events (does not bubble). |
@@ -486,7 +485,7 @@ func pinNotice(doc dom.Document, notice dom.Element) func() {
 | `OnSelectionChange` | `func(*event.SelectionChangeEvent)` | Handles text selection change events during bubble phase. |
 | `OnWheel` | `func(*event.WheelEvent)` | Handles mouse wheel events during bubble phase. |
 
-Every bubbling event prop also has an `On<Event>Capture` counterpart for the capture phase (22 capture handlers omitted).
+Every bubbling event prop also has an `On<Event>Capture` counterpart for the capture phase (21 capture handlers omitted).
 
 </details>
 <!-- genref:end -->

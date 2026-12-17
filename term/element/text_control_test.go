@@ -258,35 +258,35 @@ func TestTextArea_Repro_StepByStep(t *testing.T) {
 	sel := env.Document().Selection()
 
 	// 2. Shift + Right. Should be "D".
-	env.KeyPress("right", key.ModShift)
+	env.Press("right", key.ModShift)
 	env.Flush()
 	if got := sel.String(); got != "D" {
 		t.Errorf("Step 1 (Shift+Right): expected 'D', got %q", got)
 	}
 
 	// 3. Shift + Right again. Should be "DE".
-	env.KeyPress("right", key.ModShift)
+	env.Press("right", key.ModShift)
 	env.Flush()
 	if got := sel.String(); got != "DE" {
 		t.Errorf("Step 2 (Shift+Right): expected 'DE', got %q", got)
 	}
 
 	// 4. Shift + Left. Should be back to "D".
-	env.KeyPress("left", key.ModShift)
+	env.Press("left", key.ModShift)
 	env.Flush()
 	if got := sel.String(); got != "D" {
 		t.Errorf("Step 3 (Shift+Left): expected 'D', got %q", got)
 	}
 
 	// 5. Shift + Left. Should be empty (collapsed at 4).
-	env.KeyPress("left", key.ModShift)
+	env.Press("left", key.ModShift)
 	env.Flush()
 	if got := sel.String(); got != "" {
 		t.Errorf("Step 4 (Shift+Left): expected '', got %q", got)
 	}
 
 	// 6. Shift + Left. Should be "\n" (backward selection from 4 to 3).
-	env.KeyPress("left", key.ModShift)
+	env.Press("left", key.ModShift)
 	env.Flush()
 	if got := sel.String(); got != "\n" {
 		t.Errorf("Step 5 (Shift+Left): expected '\\n', got %q", got)
@@ -302,13 +302,13 @@ func TestInput_KeyboardSelection(t *testing.T) {
 
 	// Focus the input
 	env.Click(0, 0)
-	env.KeyPress("end")
+	env.Press("end")
 	env.Flush()
 
 	// Initial caret at end (offset 11)
 	// Shift + Left 5 times (selects "World")
 	for range 5 {
-		env.KeyPress("left", key.ModShift)
+		env.Press("left", key.ModShift)
 	}
 	env.Flush()
 
@@ -326,11 +326,11 @@ func TestInput_KeyboardSelection(t *testing.T) {
 	// Type "Kite" to replace selection
 	env.SendKey(key.Key{Code: 'K', Text: "K"})
 	env.Flush()
-	env.KeyPress("i")
+	env.Press("i")
 	env.Flush()
-	env.KeyPress("t")
+	env.Press("t")
 	env.Flush()
-	env.KeyPress("e")
+	env.Press("e")
 	env.Flush()
 
 	if inp.Value() != "Hello Kite" {
@@ -371,7 +371,7 @@ func TestInput_MouseSelection(t *testing.T) {
 	env.Flush()
 
 	// Backspace to delete selection
-	env.KeyPress("backspace")
+	env.Press("backspace")
 	env.Flush()
 
 	if inp.Value() != "Horld" && inp.Value() != "Hoorld" {
@@ -392,7 +392,7 @@ func TestTextArea_Selection(t *testing.T) {
 
 	// Caret at end (offset 17)
 	// Select All (Ctrl+A)
-	env.KeyPress("a", key.ModCtrl)
+	env.Press("a", key.ModCtrl)
 	env.Flush()
 
 	sel := env.Document().Selection()
@@ -401,7 +401,7 @@ func TestTextArea_Selection(t *testing.T) {
 	}
 
 	// Shift+Left to deselect one char
-	env.KeyPress("left", key.ModShift)
+	env.Press("left", key.ModShift)
 	env.Flush()
 
 	if sel.String() != "Line One\nLine Tw" {
@@ -424,7 +424,7 @@ func TestTextArea_SelectAllBugReproduction(t *testing.T) {
 	env.Flush()
 
 	// 2. Press Shift + Right. Should select only 'L'.
-	env.KeyPress("right", key.ModShift)
+	env.Press("right", key.ModShift)
 	env.Flush()
 
 	sel := env.Document().Selection()
@@ -436,7 +436,7 @@ func TestTextArea_SelectAllBugReproduction(t *testing.T) {
 	txa.SetSelectionRange(9, 9)
 	env.Flush()
 
-	env.KeyPress("left", key.ModShift)
+	env.Press("left", key.ModShift)
 	env.Flush()
 
 	// Should select the newline character before 'L'.
@@ -537,15 +537,15 @@ func TestTextControl_SelectionChange_Input(t *testing.T) {
 
 	// Right arrow at end is a no-op -> must not fire duplicate event.
 	events = nil
-	env.KeyPress("right")
+	env.Press("right")
 	env.Flush()
 	if len(events) != 0 {
 		t.Fatalf("expected 0 events on no-op right at end, got %v", events)
 	}
 
 	// Left arrow -> (1,1), then Shift+Left -> (1,0)
-	env.KeyPress("left")
-	env.KeyPress("left", key.ModShift)
+	env.Press("left")
+	env.Press("left", key.ModShift)
 	env.Flush()
 	want = [][2]int{{1, 1}, {1, 0}}
 	if len(events) != len(want) {
@@ -600,7 +600,7 @@ func TestTextControl_SelectionChange_TextArea(t *testing.T) {
 
 	// Type "hi", Enter, "y" -> (1,1), (2,2), (3,3), (4,4)
 	env.Type("hi")
-	env.KeyPress("enter")
+	env.Press("enter")
 	env.Type("y")
 	env.Flush()
 
@@ -616,7 +616,7 @@ func TestTextControl_SelectionChange_TextArea(t *testing.T) {
 
 	// Up arrow moves to line 0 col 1 (offset 1).
 	events = nil
-	env.KeyPress("up")
+	env.Press("up")
 	env.Flush()
 	if len(events) != 1 || events[0] != [2]int{1, 1} {
 		t.Fatalf("after up arrow: events = %v, want [[1 1]]", events)
@@ -624,14 +624,14 @@ func TestTextControl_SelectionChange_TextArea(t *testing.T) {
 
 	// Up arrow again on first line is a no-op -> must not fire.
 	events = nil
-	env.KeyPress("up")
+	env.Press("up")
 	env.Flush()
 	if len(events) != 0 {
 		t.Fatalf("expected 0 events on no-op up at top line, got %v", events)
 	}
 
 	// Shift+Right -> (1,2)
-	env.KeyPress("right", key.ModShift)
+	env.Press("right", key.ModShift)
 	env.Flush()
 	if len(events) != 1 || events[0] != [2]int{1, 2} {
 		t.Fatalf("after shift+right: events = %v, want [[1 2]]", events)
@@ -675,7 +675,7 @@ func TestTextControl_KeyDownCapture_PreventDefault(t *testing.T) {
 	env.Mount(parent)
 	env.Flush()
 
-	env.KeyPress("enter")
+	env.Press("enter")
 	env.Flush()
 
 	if txa.Text() != "hello" {

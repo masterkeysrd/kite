@@ -5,11 +5,13 @@ package skyglow
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
+	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
 func openApp(opts appOptions) (platform.Platform, error) {
@@ -44,8 +46,13 @@ func openApp(opts appOptions) (platform.Platform, error) {
 	return nil, errors.New("skyglow: neither WAYLAND_DISPLAY nor DISPLAY is set")
 }
 
+func systemDoubleClickInterval() time.Duration { return xdg.DoubleClickInterval() }
+
 func traitsFor(env backend.Environment) backend.Traits {
-	return traitsForLinuxDesktop(env.XDGCurrentDesktop)
+	t := traitsForLinuxDesktop(env.XDGCurrentDesktop)
+	t.DoubleClickInterval = systemDoubleClickInterval()
+	t.ContextMenuTiming = backend.ContextMenuOnPress
+	return t
 }
 
 func supportedDrivers() []backend.GPUDriver {

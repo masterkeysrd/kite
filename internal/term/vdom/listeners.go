@@ -84,8 +84,6 @@ func updateListeners(el dom.Element, old, new *ElementProps) {
 	capture(el, event.EventKeyDown, old.OnKeyDownCapture, new.OnKeyDownCapture)
 	listen(el, event.EventKeyUp, old.OnKeyUp, new.OnKeyUp)
 	capture(el, event.EventKeyUp, old.OnKeyUpCapture, new.OnKeyUpCapture)
-	listen(el, event.EventKeyPress, old.OnKeyPress, new.OnKeyPress)
-	capture(el, event.EventKeyPress, old.OnKeyPressCapture, new.OnKeyPressCapture)
 	listen(el, event.EventMouseDown, old.OnMouseDown, new.OnMouseDown)
 	capture(el, event.EventMouseDown, old.OnMouseDownCapture, new.OnMouseDownCapture)
 	listen(el, event.EventMouseUp, old.OnMouseUp, new.OnMouseUp)

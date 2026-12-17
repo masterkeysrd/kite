@@ -249,7 +249,9 @@ func isInteractionEvent(typ EventType) bool {
 		EventWheel,
 		EventKeyDown,
 		EventKeyUp,
-		EventKeyPress:
+		EventDblClick,
+		EventAuxClick,
+		EventContextMenu:
 		return true
 	default:
 		return false

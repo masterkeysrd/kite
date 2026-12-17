@@ -166,7 +166,14 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		return
 	}
 	previousHover := e.hover
+	var keyDown *event.KeyEvent
 	for _, ev := range slices.Clone(e.synth.Process(raw)) {
+		if ev.Type() == event.EventContextMenu && keyDown != nil && keyDown.DefaultPrevented() {
+			continue
+		}
+		if ke, ok := ev.(*event.KeyEvent); ok && ke.Type() == event.EventKeyDown {
+			keyDown = ke
+		}
 		n, _ := ev.Target().(dom.Node)
 		switch ev.Type() {
 		case event.EventMouseDown:
@@ -240,7 +247,8 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 	for cur := n; cur != nil; cur = cur.Parent() {
 		if d, ok := cur.(dom.Disableable); ok && d.IsDisabled() {
 			switch ev.Type() {
-			case event.EventClick, event.EventMouseDown, event.EventKeyDown,
+			case event.EventClick, event.EventAuxClick, event.EventDblClick,
+				event.EventContextMenu, event.EventMouseDown, event.EventKeyDown,
 				event.EventPaste, event.EventCut:
 				return
 			}
@@ -275,7 +283,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 	case *event.WheelEvent:
 		e.scroll(n, v)
 	case *event.KeyEvent:
-		if v.Type() == event.EventKeyDown || v.Type() == event.EventKeyPress {
+		if v.Type() == event.EventKeyDown {
 			if !v.PropagationStopped() {
 				if fn, ok := e.matchMenuShortcut(v.Key); ok {
 					fn()
@@ -283,7 +291,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 					return
 				}
 			}
-			if v.Type() == event.EventKeyDown && !v.PropagationStopped() {
+			if !v.PropagationStopped() {
 				switch {
 				case v.MatchString("tab"):
 					e.doc.NextFocus()

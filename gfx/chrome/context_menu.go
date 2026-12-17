@@ -3,7 +3,6 @@ package chrome
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
@@ -50,40 +49,27 @@ func AttachContextMenu(el dom.Element, m menu.Menu, opts ContextMenuOptions) (de
 		el.SetTabIndex(0)
 	}
 	so := opts.shell()
-	mouse := el.AddEventListener(event.EventMouseDown, func(ev event.Event) {
+	sub := el.AddEventListener(event.EventContextMenu, func(ev event.Event) {
 		me, ok := ev.(*event.MouseEvent)
-		if !ok || me.Button != event.ButtonRight {
-			return
-		}
 		eng := engineOf(el)
-		if eng == nil {
+		if !ok || eng == nil || ev.DefaultPrevented() {
 			return
 		}
-		me.PreventDefault()
-		me.StopPropagation()
-		eng.ShowContextMenuWith(m, me.Screen.X, me.Screen.Y, so)
+		position, options := me.Screen, so
+		if target, ok := me.Target().(dom.Element); ok && me.Button == event.ButtonNone {
+			if rect, found := target.GetBoundingClientRect(); found {
+				options.Anchor = rect
+				position = rect.Origin
+				if options.Placement == PlaceAuto {
+					options.Placement = PlaceBelowStart
+				}
+			}
+		}
+		me.SetContextMenuDefault(func() {
+			if el.IsConnected() {
+				eng.ShowContextMenuWith(m, position.X, position.Y, options)
+			}
+		})
 	})
-	keys := el.AddEventListener(event.EventKeyDown, func(ev event.Event) {
-		ke, ok := ev.(*event.KeyEvent)
-		if !ok || ke.Code != key.KeyMenu && !ke.MatchString("shift+f10") {
-			return
-		}
-		eng := engineOf(el)
-		rect, hasRect := el.GetBoundingClientRect()
-		if eng == nil || !hasRect {
-			return
-		}
-		ke.PreventDefault()
-		ke.StopPropagation()
-		ko := so
-		ko.Anchor = rect
-		if ko.Placement == PlaceAuto {
-			ko.Placement = PlaceBelowStart
-		}
-		eng.ShowContextMenuWith(m, rect.Origin.X, rect.Origin.Y, ko)
-	})
-	return func() {
-		mouse.Cancel()
-		keys.Cancel()
-	}
+	return sub.Cancel
 }

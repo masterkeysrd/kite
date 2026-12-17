@@ -345,6 +345,43 @@ func TestOnConnectStartsEntranceAnimation(t *testing.T) {
 	}
 }
 
+func TestCheckboxDocumentEvents(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		button event.MouseButton
+		menus  int
+	}{
+		{"right", event.ButtonRight, 1},
+		{"middle", event.ButtonMiddle, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
+			cb := element.Checkbox(false)
+			env.Mount(cb)
+			env.Flush()
+			menus, aux := 0, 0
+			cb.AddEventListener(event.EventContextMenu, func(event.Event) { menus++ })
+			cb.AddEventListener(event.EventAuxClick, func(event.Event) { aux++ })
+			env.MouseDown(0, 0, tc.button)
+			env.Flush()
+			if menus != tc.menus {
+				t.Errorf("menus on press = %d, want %d", menus, tc.menus)
+			}
+			env.MouseUp(0, 0, tc.button)
+			env.Flush()
+			if cb.Checked() || aux != 1 || menus != tc.menus {
+				t.Errorf("checked=%t aux=%d menus=%d", cb.Checked(), aux, menus)
+			}
+			cb.Focus()
+			env.Press("f10", key.ModShift)
+			env.Flush()
+			if menus != tc.menus+1 {
+				t.Error("Shift+F10 did not request a menu")
+			}
+		})
+	}
+}
+
 func TestElementTypedEventHelpers(t *testing.T) {
 	box := element.Box()
 
@@ -358,7 +395,7 @@ func TestElementTypedEventHelpers(t *testing.T) {
 		mouseLeave int
 		keyDown    int
 		keyUp      int
-		keyPress   int
+		letterA    int
 		keyCombo   int
 		focused    int
 		blurred    int
@@ -375,7 +412,7 @@ func TestElementTypedEventHelpers(t *testing.T) {
 		OnMouseLeave(nil).
 		OnKeyDown(nil).
 		OnKeyUp(nil).
-		OnKeyPress(nil).
+		OnKey("a", nil).
 		OnKey("ctrl+s", nil).
 		OnFocus(nil).
 		OnBlur(nil).
@@ -394,7 +431,7 @@ func TestElementTypedEventHelpers(t *testing.T) {
 		OnMouseLeave(func(e *event.MouseEvent) { mouseLeave++ }).
 		OnKeyDown(func(e *event.KeyEvent) { keyDown++ }).
 		OnKeyUp(func(e *event.KeyEvent) { keyUp++ }).
-		OnKeyPress(func(e *event.KeyEvent) { keyPress++ }).
+		OnKey("a", func(e *event.KeyEvent) { letterA++ }).
 		OnKey("ctrl+s", func(e *event.KeyEvent) { keyCombo++ }).
 		OnFocus(func(e *event.FocusEvent) { focused++ }).
 		OnBlur(func(e *event.FocusEvent) { blurred++ }).
@@ -410,7 +447,6 @@ func TestElementTypedEventHelpers(t *testing.T) {
 	box.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
 	box.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 's', Mod: key.ModCtrl}))
 	box.DispatchEvent(event.NewKeyEvent(event.EventKeyUp, key.Key{Code: 'a'}))
-	box.DispatchEvent(event.NewKeyEvent(event.EventKeyPress, key.Key{Code: 'a', Text: "a"}))
 	box.DispatchEvent(event.NewFocusEvent(event.EventFocus, nil))
 	box.DispatchEvent(event.NewFocusEvent(event.EventBlur, nil))
 	box.DispatchEvent(event.NewWheelEvent(geom.Point{}, 0, 1, 0))
@@ -422,9 +458,9 @@ func TestElementTypedEventHelpers(t *testing.T) {
 		t.Fatalf("mouse mismatch: down=%d up=%d move=%d enter=%d leave=%d",
 			mouseDown, mouseUp, mouseMove, mouseEnter, mouseLeave)
 	}
-	if keyDown != 2 || keyUp != 1 || keyPress != 1 || keyCombo != 1 {
+	if keyDown != 2 || keyUp != 1 || letterA != 1 || keyCombo != 1 {
 		t.Fatalf("key mismatch: down=%d up=%d press=%d combo=%d",
-			keyDown, keyUp, keyPress, keyCombo)
+			keyDown, keyUp, letterA, keyCombo)
 	}
 	if focused != 1 || blurred != 1 || wheeled != 1 {
 		t.Fatalf("focus/blur/wheel mismatch: focused=%d blurred=%d wheeled=%d",
@@ -498,7 +534,7 @@ func TestControlParity_InputTextAreaCheckboxOnChange(t *testing.T) {
 		}
 
 		// User newline + typing fires OnChange.
-		env.KeyPress("enter")
+		env.Press("enter")
 		env.Type("b")
 		env.Flush()
 		if txa.Text() != "line1\nb" {
@@ -530,7 +566,7 @@ func TestControlParity_InputTextAreaCheckboxOnChange(t *testing.T) {
 		}
 
 		// User toggle (Space) fires OnChange.
-		env.KeyPress("space")
+		env.Press("space")
 		env.Flush()
 		if cb.Checked() {
 			t.Fatal("expected Checked() == false after Space toggle")

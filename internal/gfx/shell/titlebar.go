@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	input "github.com/masterkeysrd/kite/internal/event"
 )
 
 // Attributes the titlebar behaviour reads from elements. They are set by the
@@ -22,10 +23,7 @@ const (
 	AttrControl = "kite-control"
 )
 
-const (
-	doubleClickInterval = 400 * time.Millisecond
-	doubleClickSlop     = 5
-)
+const doubleClickSlop = 5
 
 // WindowActions are the window operations titlebar behaviour triggers.
 type WindowActions interface {
@@ -59,12 +57,16 @@ type PressTracker struct {
 // press. A completed double press resets the tracker, so a third press starts
 // over.
 func (t *PressTracker) Press(x, y float32) bool {
+	return t.press(x, y, 0)
+}
+
+func (t *PressTracker) press(x, y float32, interval time.Duration) bool {
 	now := time.Now
 	if t.Now != nil {
 		now = t.Now
 	}
 	at := now()
-	if t.has && at.Sub(t.at) <= doubleClickInterval {
+	if gap := at.Sub(t.at); t.has && gap >= 0 && gap < input.ClickInterval(interval) {
 		dx, dy := x-t.x, y-t.y
 		if dx*dx+dy*dy <= doubleClickSlop*doubleClickSlop {
 			t.has = false
@@ -93,7 +95,7 @@ type TitleBarBehavior struct {
 func (b *TitleBarBehavior) Press(button event.MouseButton, x, y float32) bool {
 	switch button {
 	case event.ButtonLeft:
-		if b.Tracker.Press(x, y) {
+		if b.Tracker.press(x, y, b.Traits.DoubleClickInterval) {
 			b.doubleClick()
 			return true
 		}

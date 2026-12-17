@@ -60,7 +60,7 @@ func TestPseudoStates_HoverFocusActiveDisabled(t *testing.T) {
 	}
 
 	// Tab moves focus to btn2; btn1 should revert to base.
-	env.KeyPress("tab")
+	env.Press("tab")
 	env.Flush()
 	if got := term.ComputedStyle(ro1).Background; got != cBase {
 		t.Fatalf("after tab away btn1 Background = %v, want base %v", got, cBase)

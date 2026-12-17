@@ -7,6 +7,20 @@ The event model is shared by the terminal and GFX ports: both dispatch the same 
 
 Input travels through the logical DOM tree in three phases: **capture** walks ancestors from the `dom.Document` down to the target's parent, **target** runs capture and then bubble listeners on the target itself, and **bubble** walks back up to the document for bubbling events.
 
+## Mouse and keyboard events
+
+`mousedown` and `mouseup` on the same target within the click radius produce
+`click` for the primary button or `auxclick` for another button. Keyboard activation
+also produces `click`. `MouseEvent.ClickCount` counts nearby successive presses
+of the same button less than one [double-click interval](../platforms/index.md#mouse-conventions)
+apart. The count is available on down, up and click events. The second primary
+`click` is immediately followed by `dblclick` with count 2. A drag cancels the click.
+
+Listen for `keydown` and `keyup` for keys, and `input` for text changes. The Menu
+key and Shift+F10 request a `contextmenu` below the focused element unless `keydown`
+is cancelled. The secondary button requests it at the pointer. Register a listener
+with `event.EventContextMenu` and call `PreventDefault()` to suppress Kite's menu.
+
 ## Capture, target, and bubble
 
 Pass `event.Capture()` to `AddEventListener` to intercept events before a focused descendant handles them. Register `event.Once()` for one-shot listeners or `event.Passive()` as a hint that the listener will not call `PreventDefault()`, and call `sub.Cancel()` to unsubscribe.

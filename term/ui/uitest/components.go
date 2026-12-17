@@ -76,9 +76,9 @@ func (h *Harness) GetAllByText(text string) []dom.Element {
 	return h.Env.GetAllByText(h.tb, text)
 }
 
-// KeyPress simulates a key press and flushes.
-func (h *Harness) KeyPress(keyOrChar string, mods ...key.Mod) {
-	h.Env.KeyPress(keyOrChar, mods...)
+// Press simulates a key press and flushes.
+func (h *Harness) Press(keyOrChar string, mods ...key.Mod) {
+	h.Env.Press(keyOrChar, mods...)
 	h.Env.Flush()
 }
 

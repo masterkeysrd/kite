@@ -177,9 +177,6 @@ func (*DefaultWindowControlsRenderer) UpdateControl(el dom.Element, p WindowCont
 	if have, _ := btn.Attribute("kite-content"); controlContentKey(p) == have {
 		return
 	}
-	for c := btn.FirstChild(); c != nil; c = btn.FirstChild() {
-		btn.RemoveChild(c)
-	}
 	fillControl(btn, p)
 }
 
@@ -213,10 +210,19 @@ func DefaultWindowControlGlyph(p WindowControlProps) (image.Image, float32) {
 func fillControl(btn *element.ButtonElement, p WindowControlProps) {
 	btn.SetAttribute("kite-content", controlContentKey(p))
 	glyph, size := DefaultWindowControlGlyph(p)
+	img, _ := btn.FirstChild().(*element.ImageElement)
 	if glyph == nil {
+		if img != nil {
+			btn.RemoveChild(img)
+		}
 		return
 	}
-	img := element.NewImage(p.Env.Document, glyph)
+	// Hover can change the tint between press and release. Keep the hit target stable.
+	if img == nil {
+		img = element.NewImage(p.Env.Document, glyph)
+		btn.AppendChild(img)
+	} else {
+		img.SetImage(glyph)
+	}
 	img.SetStyle(style.S().Width(style.Px(size)).Height(style.Px(size)))
-	btn.AppendChild(img)
 }

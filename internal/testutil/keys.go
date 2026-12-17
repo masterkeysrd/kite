@@ -9,6 +9,8 @@ import (
 )
 
 var names = map[string]rune{
+	"menu":      key.KeyMenu,
+	"f10":       key.KeyF10,
 	"tab":       key.KeyTab,
 	"enter":     key.KeyEnter,
 	"backspace": key.KeyBackspace,
