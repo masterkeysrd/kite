@@ -86,27 +86,32 @@ func TestShouldInterpretKeyEvent(t *testing.T) {
 }
 
 func TestClassifyInsertedText(t *testing.T) {
-	if got := classifyInsertedText("", false, true, 0, false); got != nil {
+	if got := classifyInsertedText("", insertion{keyDown: true}); got != nil {
 		t.Fatalf("empty text = %#v, want nil", got)
 	}
-	if got := classifyInsertedText("a", false, true, 0, false); got == nil {
+	if got := classifyInsertedText("a", insertion{keyDown: true}); got == nil {
 		t.Fatal("expected RawKey for single char")
 	} else if rk, ok := got.(*backend.RawKeyEvent); !ok || rk.Code != 'a' || rk.Text != "a" {
 		t.Fatalf("single char = %#v, want RawKey{Code:'a', Text:\"a\"}", got)
 	}
-	if got := classifyInsertedText("é", true, true, 0, false); got == nil {
-		t.Fatal("expected RawPaste for committed dead-key")
-	} else if rp, ok := got.(*backend.RawPasteEvent); !ok || rp.Text != "é" {
-		t.Fatalf("dead-key commit = %#v, want RawPaste{\"é\"}", got)
-	}
-	if got := classifyInsertedText("日本", false, true, 0, false); got == nil {
-		t.Fatal("expected RawPaste for multi-rune text")
-	} else if rp, ok := got.(*backend.RawPasteEvent); !ok || rp.Text != "日本" {
-		t.Fatalf("multi-rune = %#v, want RawPaste{\"日本\"}", got)
-	}
-	if got := classifyInsertedText("😀", false, false, 0, false); got == nil {
-		t.Fatal("expected RawPaste for out-of-band emoji picker")
-	} else if rp, ok := got.(*backend.RawPasteEvent); !ok || rp.Text != "😀" {
-		t.Fatalf("out-of-band = %#v, want RawPaste{\"😀\"}", got)
+	for _, tc := range []struct {
+		text string
+		ctx  insertion
+	}{
+		{"é", insertion{marked: true, keyDown: true}},
+		{"", insertion{marked: true}},
+		{"é", insertion{keyDown: true}},
+		{"日本", insertion{keyDown: true}},
+		{"😀", insertion{}},
+	} {
+		got := classifyInsertedText(tc.text, tc.ctx)
+		if tc.ctx.marked {
+			end, ok := got.(*backend.RawCompositionEvent)
+			if !ok || end.Phase != backend.CompositionEnd || end.Commit != tc.text {
+				t.Errorf("marked %q: got %#v, want composition end", tc.text, got)
+			}
+		} else if k, ok := got.(*backend.RawKeyEvent); !ok || k.Text != tc.text || k.Up {
+			t.Errorf("unmarked %q: got %#v, want text key", tc.text, got)
+		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 )
 
 type inputEditing interface {
+	MarkedText
 	dom.CaretOwner
 	event.SelectionProvider
 	// SelectionRange returns the current selection endpoints.
@@ -180,7 +181,7 @@ func (el *TextInputElement) MaskedText() bool {
 
 // Value returns the input's string value, even when password masking is enabled.
 func (el *TextInputElement) Value() any {
-	return el.editor.Buffer().Value()
+	return el.editor.CommittedValue()
 }
 
 // Name returns the form control's name.

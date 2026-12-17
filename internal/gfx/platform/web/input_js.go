@@ -29,22 +29,33 @@ func (w *Window) bindInput() {
 	w.listen(w.textarea, "focus", func(js.Value) {
 		w.emit(&backend.RawFocusEvent{Focused: true})
 	})
+	var composing bool
 	w.listen(w.textarea, "blur", func(js.Value) {
+		composing = false
 		w.emit(&backend.RawFocusEvent{Focused: false})
 	})
 	for _, target := range []js.Value{w.canvas, w.textarea} {
 		for _, name := range []string{"keydown", "keyup"} {
 			w.listen(target, name, func(e js.Value) {
-				if e.Get("isComposing").Truthy() {
-					return
-				}
+				keyName := e.Get("key").String()
+				owned := composing || e.Get("isComposing").Truthy() || keyName == "Process" ||
+					e.Get("keyCode").Equal(js.ValueOf(229))
 				raw := translateKey(
-					e.Get("key").String(),
+					keyName,
 					e.Get("code").String(),
 					eventModifiers(e),
 					e.Get("repeat").Truthy(),
 					name == "keyup",
 				)
+				if owned {
+					if raw == nil {
+						raw = &backend.RawKeyEvent{Up: name == "keyup"}
+						raw.Mod = eventModifiers(e)
+					}
+					raw.IsComposing = true
+					w.emit(raw)
+					return
+				}
 				if raw == nil {
 					return
 				}
@@ -64,11 +75,32 @@ func (w *Window) bindInput() {
 			w.emit(&backend.RawPasteEvent{Text: data.Call("getData", "text/plain").String()})
 		})
 	}
-	w.listen(w.textarea, "compositionend", func(e js.Value) {
-		if text := e.Get("data"); text.Truthy() {
-			w.emit(&backend.RawPasteEvent{Text: text.String()})
+	for name, phase := range map[string]backend.CompositionPhase{
+		"compositionstart":  backend.CompositionStart,
+		"compositionupdate": backend.CompositionUpdate,
+		"compositionend":    backend.CompositionEnd,
+	} {
+		w.listen(w.textarea, name, func(e js.Value) {
+			var text string
+			if data := e.Get("data"); data.Truthy() {
+				text = data.String()
+			}
+			composing = phase != backend.CompositionEnd
+			w.emit(composition(phase, text))
+			if !composing {
+				w.textarea.Set("value", "")
+			}
+		})
+	}
+	w.listen(w.textarea, "beforeinput", func(e js.Value) {
+		plain := e.Get("inputType").String() == "insertText"
+		if composing || e.Get("isComposing").Truthy() || !plain {
+			return
 		}
-		w.textarea.Set("value", "")
+		if data := e.Get("data"); data.Truthy() {
+			e.Call("preventDefault")
+			w.emit(&backend.RawKeyEvent{Key: key.Key{Text: data.String()}})
+		}
 	})
 	w.listen(w.canvas, "contextmenu", func(e js.Value) {
 		e.Call("preventDefault")

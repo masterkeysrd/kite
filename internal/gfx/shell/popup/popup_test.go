@@ -54,6 +54,7 @@ func (w *fakeWindow) ShowAtScreen(p geom.Point) { w.shownAt = append(w.shownAt, 
 func (w *fakeWindow) Hide() { w.hidden++ }
 
 func (*fakeWindow) Close()                                               {}
+func (*fakeWindow) SetIMECaretRect(backend.IMECaret)                     {}
 func (*fakeWindow) SetCursor(backend.Cursor)                             {}
 func (*fakeWindow) SetTitle(string)                                      {}
 func (*fakeWindow) SetCanvasColor(backend.Color)                         {}

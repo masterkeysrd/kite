@@ -7,6 +7,18 @@ The event model is shared by the terminal and GFX ports: both dispatch the same 
 
 Input travels through the logical DOM tree in three phases: **capture** walks ancestors from the `dom.Document` down to the target's parent, **target** runs capture and then bubble listeners on the target itself, and **bubble** walks back up to the document for bubbling events.
 
+## Input methods
+
+GFX dispatches bubbling `compositionstart`, `compositionupdate` and `compositionend`
+to the focused element. `event.CompositionEvent.Data` holds the complete preedit on
+update and the committed text on end. An empty end cancels the edit. `Cursor` and
+`Clauses` use UTF-8 byte offsets into the preedit. Each `[Start, End)` clause is
+raw, converted or selected for conversion (`event.ClauseTarget`).
+
+`KeyEvent.IsComposing` identifies keys owned by the input method. Ignore them in
+shortcut handlers. A commit produces `input`, not `paste`. Terminal emulators draw
+preedit at the hardware cursor and send text without composition events.
+
 ## Mouse and keyboard events
 
 `mousedown` and `mouseup` on the same target within the click radius produce

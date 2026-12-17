@@ -3,7 +3,6 @@ package win32
 import "github.com/masterkeysrd/kite/gfx/backend"
 
 var (
-	_ backend.IMECaretSetter      = (*Window)(nil)
 	_ backend.Anchorer            = (*Window)(nil)
 	_ backend.Themer              = (*Window)(nil)
 	_ backend.Reporter            = (*Window)(nil)

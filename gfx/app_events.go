@@ -201,7 +201,6 @@ type windowEvents struct {
 	input   backend.Inbox
 
 	// Last frame state sent to the backend.
-	ime           backend.IMECaretSetter
 	lastIMERect   geom.Rect
 	lastIMEActive bool
 	lastCursor    backend.Cursor
@@ -397,14 +396,14 @@ func (d *windowEvents) EndFrame() (backend.FrameOutcome, error) {
 	if err != nil || outcome == backend.FrameDiscarded {
 		return outcome, err
 	}
-	if d.ime != nil {
+	if d.eng.Caps().Has(backend.CapIME) {
 		rect, active := d.eng.IMECaretRect()
 		if active != d.lastIMEActive || (active && rect != d.lastIMERect) {
 			d.lastIMERect, d.lastIMEActive = rect, active
-			d.main(func() {
-				d.ime.SetIMECaretRect(rect, active)
-			})
+			d.win.SetIMECaretRect(backend.IMECaret{Rect: rect, Active: active})
 		}
+	} else {
+		d.lastIMEActive = false
 	}
 	return outcome, nil
 }

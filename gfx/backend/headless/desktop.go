@@ -303,6 +303,7 @@ type Window struct {
 	width, height         float32
 	visible               bool
 	pinned                bool
+	caret                 backend.IMECaret
 	anchor                geom.Rect
 	hasAnchor             bool
 	shows, anchors, sizes int

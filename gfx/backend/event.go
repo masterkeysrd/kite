@@ -41,11 +41,37 @@ func (*RawMouseEvent) rawEvent() {}
 type RawKeyEvent struct {
 	key.Key
 	Up bool
+	// IsComposing marks a key consumed by the input method.
+	IsComposing bool
 }
 
 func (*RawKeyEvent) rawEvent() {}
 
-// RawPasteEvent delivers text pasted or committed by the host.
+// CompositionPhase identifies a transition in an input method session.
+type CompositionPhase uint8
+
+const (
+	// CompositionStart begins a session.
+	CompositionStart CompositionPhase = iota
+	// CompositionUpdate replaces the provisional text.
+	CompositionUpdate
+	// CompositionEnd commits the session or cancels it with an empty Commit.
+	CompositionEnd
+)
+
+// RawCompositionEvent reports one IME transition. Cursor and clause ranges
+// use UTF-8 byte offsets into Preedit. Do not mutate Clauses after posting.
+type RawCompositionEvent struct {
+	Phase   CompositionPhase
+	Preedit string
+	Cursor  int
+	Clauses []event.CompositionClause
+	Commit  string
+}
+
+func (*RawCompositionEvent) rawEvent() {}
+
+// RawPasteEvent delivers pasted text, never IME commits.
 type RawPasteEvent struct{ Text string }
 
 func (*RawPasteEvent) rawEvent() {}

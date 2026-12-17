@@ -494,6 +494,7 @@ func (w *mockWaylandWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
 func (w *mockWaylandWindow) ID() backend.WindowID              { return w.base.ID() }
 func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.Size() }
 func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle(t) }
+func (*mockWaylandWindow) SetIMECaretRect(backend.IMECaret)    {}
 func (w *mockWaylandWindow) SetCursor(c backend.Cursor)        { w.base.SetCursor(c) }
 func (w *mockWaylandWindow) ColorScheme() event.ColorScheme    { return w.base.ColorScheme() }
 func (w *mockWaylandWindow) BeginFrame() backend.Surface       { return w.base.BeginFrame() }

@@ -6,7 +6,7 @@ import "strings"
 type Caps uint64
 
 const (
-	// CapIME reports [IMECaretSetter] support.
+	// CapIME reports [Window.SetIMECaretRect] support.
 	CapIME Caps = 1 << iota
 	// CapAppMenu reports [AppMenuHoster] support.
 	CapAppMenu

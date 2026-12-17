@@ -1060,8 +1060,20 @@ func (p *Painter) box(
 
 	var caretQuad backend.Rect
 	var hasCaret bool
-	if input != nil && !p.CaretHidden && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
-		caretQuad, hasCaret = p.caret(input, f, o, c)
+	if input != nil && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
+		if !p.CaretHidden {
+			caretQuad, hasCaret = p.caret(input, f, o, c)
+		}
+		if start, end, targets := input.Preedit(); start < end {
+			stroke := preeditStroke{ink: color(c.Color), width: style.PreeditUnderline}
+			stroke.start, stroke.end = start, end
+			p.underline(f, o, stroke)
+			stroke.width = style.PreeditTargetUnderline
+			for a, b := range targets {
+				stroke.start, stroke.end = a, b
+				p.underline(f, o, stroke)
+			}
+		}
 	}
 	p.maskText = input != nil && input.MaskedText()
 	p.cleanups = append(p.cleanups, boxCleanup{

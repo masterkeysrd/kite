@@ -126,10 +126,10 @@ func TestNSTextInputClientABI(t *testing.T) {
 	}
 
 	// Verify firstRectForCharacterRange:actualRange: struct return and coordinate flip.
-	w.SetIMECaretRect(geom.Rect{
+	w.SetIMECaretRect(backend.IMECaret{Active: true, Rect: geom.Rect{
 		Origin: geom.Point{X: 40, Y: 50},
 		Size:   geom.Size{Width: 2, Height: 20},
-	}, true)
+	}})
 	var actual appkit.Range
 	gotRect := msgFirstRect(view.ID(), selFirstRectForCharacterRangeActualRange, appkit.Range{Location: 0, Length: 5}, &actual)
 	wantRect := foundation.Rect{
@@ -150,11 +150,20 @@ func TestNSTextInputClientABI(t *testing.T) {
 		t.Fatal("expected hasMarkedText == false after insertText")
 	}
 	received := events.take()
-	if len(received) != 1 {
-		t.Fatalf("received %d events, want 1", len(received))
+	want := []backend.RawCompositionEvent{
+		{Phase: backend.CompositionStart},
+		{Phase: backend.CompositionUpdate, Preedit: "nihon", Cursor: 5},
+		{Phase: backend.CompositionEnd, Commit: "日本"},
 	}
-	if rp, ok := received[0].(*backend.RawPasteEvent); !ok || rp.Text != "日本" {
-		t.Fatalf("inserted event = %#v, want RawPaste{\"日本\"}", received[0])
+	if len(received) != len(want) {
+		t.Fatalf("received %d events, want %d", len(received), len(want))
+	}
+	for i, expected := range want {
+		got, ok := received[i].(*backend.RawCompositionEvent)
+		if !ok || got.Phase != expected.Phase || got.Commit != expected.Commit ||
+			got.Preedit != expected.Preedit || got.Cursor != expected.Cursor {
+			t.Errorf("event %d = %#v, want %+v", i, received[i], expected)
+		}
 	}
 
 	if arr := foundation.Send0(view.ID(), selValidAttributesForMarkedText); arr == 0 {

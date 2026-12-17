@@ -204,6 +204,35 @@ func TestClickRequiresSameTarget(t *testing.T) {
 	}
 }
 
+func TestComposition(t *testing.T) {
+	target := event.NewTarget()
+	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
+	for _, raw := range []internal.RawComposition{
+		{Type: event.EventCompositionStart},
+		{Type: event.EventCompositionUpdate, Data: "日本", Cursor: 3,
+			Clauses: []event.CompositionClause{{End: 3, Kind: event.ClauseTarget}}},
+		{Type: event.EventCompositionEnd, Data: "日本"},
+	} {
+		out := s.Process(&raw)
+		if len(out) != 1 {
+			t.Fatalf("%s: got %d events", raw.Type, len(out))
+		}
+		ce, ok := out[0].(*event.CompositionEvent)
+		if !ok || ce.Type() != raw.Type || ce.Data != raw.Data || ce.Cursor != raw.Cursor ||
+			!slices.Equal(ce.Clauses, raw.Clauses) || ce.Target() != target || !ce.Bubbles() {
+			t.Errorf("%s: got %#v", raw.Type, out[0])
+		}
+		out = s.Process(&internal.RawKey{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
+		active := raw.Type != event.EventCompositionEnd
+		if len(out) == 0 || (len(out) == 1) != active {
+			t.Fatalf("%s: paste synthesis %v", raw.Type, out)
+		}
+		if ke, ok := out[0].(*event.KeyEvent); !ok || ke.IsComposing != active {
+			t.Errorf("%s: got %#v", raw.Type, out[0])
+		}
+	}
+}
+
 func TestKeyboardContextMenu(t *testing.T) {
 	target := event.NewTarget()
 	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})

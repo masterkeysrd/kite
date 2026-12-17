@@ -10,5 +10,5 @@ var (
 // Capabilities reports the compiled-in features except the facts a page cannot
 // know: its monitor and native controls to overlay.
 func (w *Window) Capabilities() backend.Caps {
-	return backend.CapTheme | backend.CapBackdrop | backend.CapOpacity
+	return backend.CapTheme | backend.CapBackdrop | backend.CapOpacity | backend.CapIME
 }

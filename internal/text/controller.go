@@ -17,6 +17,7 @@ type Controller struct {
 	host           Host
 	ContentElement dom.Element
 	buf            *Buffer
+	preedit        *preedit
 	isMultiline    bool
 	preferLineEnd  bool
 	syncCallback   func()
@@ -127,6 +128,7 @@ func (b *Controller) WireTextControlEvents() {
 		b.UpdateSelectionRange()
 	})
 
+	b.host.AddEventListener(event.EventBlur, func(event.Event) { b.cancelComposition() })
 	b.host.AddEventListener(event.EventMouseDown, b.handleMouseDown)
 	b.host.AddEventListener(event.EventKeyDown, b.handleKeyDown)
 	b.host.AddEventListener(event.EventCopy, b.handleCopy)
@@ -139,7 +141,11 @@ func (b *Controller) HandleDefaultAction(ev event.Event) {
 	if ev.DefaultPrevented() {
 		return
 	}
+	if ce, ok := ev.(*event.CompositionEvent); ok {
+		b.composition(ce)
+	}
 	if ev.Type() == event.EventPaste {
+		b.cancelComposition()
 		b.handlePaste(ev)
 	}
 }
@@ -266,6 +272,7 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 	if me.Button != event.ButtonLeft {
 		return
 	}
+	b.cancelComposition()
 
 	// Stop propagation to prevent the Document from starting its own generic
 	// selection drag.
@@ -435,7 +442,7 @@ func (b *Controller) handleKeyDown(ev event.Event) {
 		return
 	}
 	ke, ok := ev.(*event.KeyEvent)
-	if !ok {
+	if !ok || ke.IsComposing || b.preedit != nil {
 		return
 	}
 
@@ -503,13 +510,9 @@ func (b *Controller) handleKeyDown(ev event.Event) {
 	default:
 		// Printable character: insert if non-empty Text field and no ctrl/alt.
 		if ke.Text != "" && !ctrl && ke.Mod&key.ModAlt == 0 && ke.Mod&key.ModMeta == 0 {
-			b.deleteSelection()
-			b.buf.Insert(ke.Text)
-			b.preferLineEnd = b.isMultiline
-			b.selectionStart = b.buf.ByteOffset()
-			b.selectionEnd = b.buf.ByteOffset()
-			b.syncCallback()
-			b.emitInput()
+			if text := b.typedText(ke.Text); text != "" {
+				b.insertTyped(text)
+			}
 			ke.PreventDefault()
 		}
 	}
@@ -784,6 +787,7 @@ func (b *Controller) ResetBuffer(value string) {
 	if internaldom.CheckPhases {
 		internaldom.AssertMutable(b.host)
 	}
+	b.preedit = nil
 	b.buf = NewBuffer(value)
 	b.selectionStart = b.buf.ByteOffset()
 	b.selectionEnd = b.selectionStart

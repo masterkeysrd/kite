@@ -325,7 +325,7 @@ func (b *elementBase[Self]) OnKey(combo string, fn func(*event.KeyEvent)) *Self 
 		return b.self
 	}
 	return b.OnEvent(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok && ke.MatchString(combo) {
+		if ke, ok := e.(*event.KeyEvent); ok && !ke.IsComposing && ke.MatchString(combo) {
 			fn(ke)
 		}
 	})

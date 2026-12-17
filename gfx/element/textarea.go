@@ -112,7 +112,7 @@ func normalizeNewlines(v string) string {
 }
 
 // Value returns the text, with "\n" between lines.
-func (el *TextAreaElement) Value() any { return el.editor.Buffer().Value() }
+func (el *TextAreaElement) Value() any { return el.editor.CommittedValue() }
 
 // Name returns the form control name.
 func (el *TextAreaElement) Name() string { return el.name }

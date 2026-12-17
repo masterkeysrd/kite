@@ -76,6 +76,7 @@ type Synthesizer struct {
 	focus       FocusReader
 	clickRadius float32
 	lastHovered pub.EventTarget
+	composing   pub.EventTarget
 
 	clock          Clock
 	interval       time.Duration
@@ -121,6 +122,21 @@ func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 	switch e := raw.(type) {
 	case *RawMouse:
 		return s.processMouse(e)
+	case *RawComposition:
+		if e.Type == pub.EventCompositionEnd {
+			s.composing = nil
+		}
+		if s.focus != nil {
+			if target := s.focus.FocusedTarget(); target != nil {
+				if e.Type != pub.EventCompositionEnd {
+					s.composing = target
+				}
+				ce := pub.NewCompositionEvent(e.Type, e.Data)
+				ce.Cursor, ce.Clauses = e.Cursor, e.Clauses
+				ce.SetTarget(target)
+				s.outBuf = append(s.outBuf, ce)
+			}
+		}
 	case *RawKey:
 		return s.processKey(e)
 	case *RawColorScheme:
@@ -161,6 +177,12 @@ func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 			s.focusChange(pub.EventWindowFocus)
 		} else {
 			s.focusChange(pub.EventWindowBlur)
+			if s.composing != nil {
+				end := pub.NewCompositionEvent(pub.EventCompositionEnd, "")
+				end.SetTarget(s.composing)
+				s.composing = nil
+				s.outBuf = append(s.outBuf, end)
+			}
 		}
 	case *RawPaste:
 		return s.processBracketedPaste(e)
@@ -187,9 +209,13 @@ func (s *Synthesizer) processKey(raw *RawKey) []pub.Event {
 	}
 
 	// Clipboard synthesis.
+	if ke.Target() != s.composing {
+		s.composing = nil
+	}
+	ke.IsComposing = raw.IsComposing || s.composing != nil
 	s.outBuf = append(s.outBuf, ke)
 
-	if raw.Up {
+	if raw.Up || ke.IsComposing {
 		return s.outBuf
 	}
 

@@ -1,6 +1,7 @@
 package host
 
 import (
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/engine"
@@ -125,10 +126,19 @@ func ApplyVisibility(e *Window, update WindowUpdate) {
 
 func (e *Window) applyWindowFocus(raw input.RawInput) FocusChange {
 	events := e.synth.Process(raw)
-	if len(events) == 0 {
+	var ev event.Event
+	for _, item := range events {
+		if item.Type() == event.EventCompositionEnd {
+			if n, ok := item.Target().(dom.Node); ok {
+				e.deliver(n, item)
+			}
+		} else {
+			ev = item
+		}
+	}
+	if ev == nil {
 		return FocusUnchanged
 	}
-	ev := events[0]
 	focused := ev.Type() == event.EventWindowFocus
 	e.blink.windowBlurred.Store(!focused)
 	e.restartCaretBlink()
@@ -164,6 +174,19 @@ func convertRawInput(raw backend.RawEvent) input.RawInput {
 		return (*input.RawMouse)(r)
 	case *backend.RawKeyEvent:
 		return (*input.RawKey)(r)
+	case *backend.RawCompositionEvent:
+		switch r.Phase {
+		case backend.CompositionStart:
+			return &input.RawComposition{Type: event.EventCompositionStart}
+		case backend.CompositionUpdate:
+			return &input.RawComposition{
+				Type: event.EventCompositionUpdate, Data: r.Preedit,
+				Cursor: r.Cursor, Clauses: r.Clauses,
+			}
+		case backend.CompositionEnd:
+			return &input.RawComposition{Type: event.EventCompositionEnd, Data: r.Commit}
+		}
+		return nil
 	case *backend.RawPasteEvent:
 		return (*input.RawPaste)(r)
 	case *backend.RawFocusEvent:

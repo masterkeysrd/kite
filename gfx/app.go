@@ -479,7 +479,6 @@ func (d *windowEvents) createNative(app backend.Backend, opts backend.WindowOpti
 	}
 	d.win, d.id = win, win.ID()
 	d.listens = host.CloseInterest(d.eng)
-	d.ime, _ = win.(backend.IMECaretSetter)
 	return d.attachSession()
 }
 

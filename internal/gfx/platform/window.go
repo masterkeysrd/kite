@@ -96,8 +96,8 @@ type Window interface {
 	SetColorSchemePreference(theme.Preference)
 	// SetControlRegions copies the hit regions before dispatch.
 	SetControlRegions([]backend.ControlRegion)
-	// SetCaret updates the native text input anchor where supported.
-	SetCaret(Caret)
+	// SetIMECaretRect queues the candidate anchor from any goroutine without waiting.
+	SetIMECaretRect(backend.IMECaret)
 	// SetContentSize requests a logical client extent.
 	SetContentSize(float32, float32)
 	// SetSizeLimits requests logical minimum and maximum extents.
@@ -167,6 +167,8 @@ type Native interface {
 	Restore()
 	// SetTitle applies the requested native title.
 	SetTitle(string)
+	// SetIMECaretRect applies the candidate anchor on the platform thread.
+	SetIMECaretRect(backend.IMECaret)
 	// SetCursor installs the pointer shape over the window.
 	SetCursor(backend.Cursor)
 	// Show maps the window without consuming the retained frame.
@@ -194,12 +196,6 @@ type Placement struct {
 	Offset geom.Point
 	// GrabRefused reports a refused grab on the display thread.
 	GrabRefused func()
-}
-
-// Caret describes an IME target.
-type Caret struct {
-	Rect   geom.Rect
-	Active bool
 }
 
 // Action identifies a native command without a payload.
@@ -493,9 +489,13 @@ func (w *Commands) SetControlRegions(r []backend.ControlRegion) {
 	send(w, func(v backend.ControlRegionSetter) { v.SetControlRegions(r) })
 }
 
-// SetCaret: any goroutine; runs on the window system's thread; never waits.
-func (w *Commands) SetCaret(c Caret) {
-	send(w, func(v backend.IMECaretSetter) { v.SetIMECaretRect(c.Rect, c.Active) })
+// SetIMECaretRect queues the anchor on the window system's thread without waiting.
+func (w *Commands) SetIMECaretRect(c backend.IMECaret) {
+	w.post(func() {
+		if !w.closed && w.Facts().Caps.Has(backend.CapIME) {
+			w.n.SetIMECaretRect(c)
+		}
+	})
 }
 
 // SetContentSize: any goroutine; runs on the window system's thread; never waits.

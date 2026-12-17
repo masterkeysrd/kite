@@ -69,7 +69,8 @@ func (d *DialogElement) OnCancel(fn func()) *DialogElement {
 }
 
 func (d *DialogElement) handleKeyDown(e event.Event) {
-	if ke, ok := e.(*event.KeyEvent); ok && ke.MatchString("escape") && d.onCancel != nil {
+	ke, ok := e.(*event.KeyEvent)
+	if ok && !ke.IsComposing && ke.MatchString("escape") && d.onCancel != nil {
 		d.onCancel()
 		e.PreventDefault()
 		e.StopPropagation()

@@ -23,7 +23,6 @@ var (
 	_ backend.Reporter            = (*composed)(nil)
 	_ backend.Resizer             = (*composed)(nil)
 	_ backend.Positioner          = (*composed)(nil)
-	_ backend.IMECaretSetter      = (*composed)(nil)
 	_ backend.Anchorer            = (*composed)(nil)
 	_ backend.Floater             = (*composed)(nil)
 	_ backend.Dragger             = (*composed)(nil)
@@ -217,8 +216,8 @@ func (w *composed) effectiveCaps(caps backend.Caps) backend.Caps {
 	return caps
 }
 
-func (w *composed) SetIMECaretRect(r geom.Rect, active bool) {
-	w.SetCaret(platform.Caret{Rect: r, Active: active})
+func (w *composed) SetIMECaretRect(c backend.IMECaret) {
+	w.Window.SetIMECaretRect(c)
 }
 func (w *composed) SetPinned(on bool) {
 	if on {

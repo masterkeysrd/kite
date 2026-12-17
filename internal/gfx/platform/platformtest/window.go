@@ -47,6 +47,9 @@ func (Window) SetTitle(string) {}
 // SetCursor ignores the cursor.
 func (Window) SetCursor(backend.Cursor) {}
 
+// SetIMECaretRect ignores candidate placement without a display.
+func (Window) SetIMECaretRect(backend.IMECaret) {}
+
 // SetCanvasColor ignores the color.
 func (Window) SetCanvasColor(backend.Color) {}
 

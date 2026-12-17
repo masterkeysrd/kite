@@ -47,7 +47,7 @@ func (h *Host) attachParentBridge() {
 	doc := h.p.Engine.Document()
 	bridge.keySub = doc.AddEventListener(event.EventKeyDown, func(ev event.Event) {
 		ke, ok := ev.(*event.KeyEvent)
-		if !ok || ke.DefaultPrevented() || !menuKeyForwarded(ke) {
+		if !ok || ke.IsComposing || ke.DefaultPrevented() || !menuKeyForwarded(ke) {
 			return
 		}
 		st := h.currentStack()

@@ -233,6 +233,9 @@ type Window interface {
 	SetTitle(string)
 	// SetCursor requests the pointer shape on the app thread.
 	SetCursor(Cursor)
+	// SetIMECaretRect queues the text anchor from any goroutine without
+	// waiting. Windows without CapIME ignore the command.
+	SetIMECaretRect(IMECaret)
 	// SetCanvasColor runs on the host at binding and when the canvas changes.
 	// Dispatch both native background and exposed frame fill without waiting.
 	SetCanvasColor(Color)
@@ -286,10 +289,11 @@ type Window interface {
 	SetBackdrop(theme.Backdrop, func(bool))
 }
 
-// IMECaretSetter is an optional interface implemented by native windows that
-// position OS input-method (IME) candidate windows near the active text caret.
-type IMECaretSetter interface {
-	SetIMECaretRect(rect geom.Rect, active bool)
+// IMECaret anchors candidate windows in logical client coordinates.
+// The zero value deactivates text input.
+type IMECaret struct {
+	Rect   geom.Rect
+	Active bool
 }
 
 // AppMenuHoster is an optional interface implemented by native windows whose

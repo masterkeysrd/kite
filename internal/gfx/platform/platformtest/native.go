@@ -111,6 +111,9 @@ func (*Native) SetTitle(string) {}
 // SetCursor ignores the cursor.
 func (*Native) SetCursor(backend.Cursor) {}
 
+// SetIMECaretRect ignores candidate placement without a display.
+func (*Native) SetIMECaretRect(backend.IMECaret) {}
+
 // Show records that the window is mapped.
 func (n *Native) Show() { n.visible = true }
 

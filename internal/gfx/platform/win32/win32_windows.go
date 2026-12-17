@@ -956,7 +956,9 @@ func (w *Window) Transparency() float32 {
 	return w.transparency
 }
 
-func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
+// SetIMECaretRect anchors IMM32 at the focused editor.
+func (w *Window) SetIMECaretRect(c backend.IMECaret) {
+	rect, active := c.Rect, c.Active
 	if w.imeRectSet && w.imeActive == active && (!active || w.imeRect == rect) {
 		return
 	}
@@ -1795,7 +1797,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmIMEComposition:
 		if lParam&gcsResultStr != 0 {
 			if text := readIMEResultString(hwnd); text != "" {
-				w.emit(&backend.RawPasteEvent{Text: text})
+				w.emit(&backend.RawCompositionEvent{Phase: backend.CompositionEnd, Commit: text})
 			}
 			remaining := lParam &^ gcsResultStr
 			if remaining == 0 {

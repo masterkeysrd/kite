@@ -5,12 +5,11 @@ package wayland
 import "github.com/masterkeysrd/kite/gfx/backend"
 
 var (
-	_ backend.IMECaretSetter = (*Window)(nil)
-	_ backend.AppMenuHoster  = (*Window)(nil)
-	_ backend.Anchorer       = (*Window)(nil)
-	_ backend.Themer         = (*Window)(nil)
-	_ backend.Reporter       = (*Window)(nil)
-	_ backend.Dragger        = (*Window)(nil)
+	_ backend.AppMenuHoster = (*Window)(nil)
+	_ backend.Anchorer      = (*Window)(nil)
+	_ backend.Themer        = (*Window)(nil)
+	_ backend.Reporter      = (*Window)(nil)
+	_ backend.Dragger       = (*Window)(nil)
 )
 
 // Capabilities reports the optional features available on the running

@@ -109,15 +109,20 @@ func shouldInterpretKeyEvent(code uint16, flags uint64, hasMarkedText bool) bool
 	return true
 }
 
-// classifyInsertedText converts text delivered by NSTextInputClient's
-// insertText:replacementRange: into either a RawKey (plain single-rune typing)
-// or RawPaste (IME commit, dead-key composition, multi-rune, or out-of-band
-// insertion such as the emoji picker).
-func classifyInsertedText(text string, wasMarked, inKeyDown bool, mod key.Mod, repeat bool) backend.RawEvent {
+type insertion struct {
+	marked, keyDown, repeat bool
+	mod                     key.Mod
+}
+
+func classifyInsertedText(text string, ctx insertion) backend.RawEvent {
+	if ctx.marked {
+		return &backend.RawCompositionEvent{Phase: backend.CompositionEnd, Commit: text}
+	}
 	if text == "" {
 		return nil
 	}
-	if !wasMarked && inKeyDown {
+	if ctx.keyDown {
+		mod, repeat := ctx.mod, ctx.repeat
 		r, size := utf8.DecodeRuneInString(text)
 		if size == len(text) && unicode.IsPrint(r) {
 			return &backend.RawKeyEvent{
@@ -130,5 +135,5 @@ func classifyInsertedText(text string, wasMarked, inKeyDown bool, mod key.Mod, r
 			}
 		}
 	}
-	return &backend.RawPasteEvent{Text: text}
+	return &backend.RawKeyEvent{Key: key.Key{Text: text}}
 }

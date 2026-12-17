@@ -127,7 +127,7 @@ func (e *Window) HandleInput(raw input.RawInput) {
 	case *input.RawBackdropActive:
 		e.SetBackdropActive(raw.Active)
 		return
-	case *input.RawKey, *input.RawPaste:
+	case *input.RawKey, *input.RawPaste, *input.RawComposition:
 		e.restartCaretBlink()
 	case *input.RawMouse:
 		if raw.Button != event.ButtonNone {
@@ -283,7 +283,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 	case *event.WheelEvent:
 		e.scroll(n, v)
 	case *event.KeyEvent:
-		if v.Type() == event.EventKeyDown {
+		if !v.IsComposing && v.Type() == event.EventKeyDown {
 			if !v.PropagationStopped() {
 				if fn, ok := e.matchMenuShortcut(v.Key); ok {
 					fn()

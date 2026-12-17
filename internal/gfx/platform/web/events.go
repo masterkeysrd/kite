@@ -15,6 +15,17 @@ import (
 // ErrUnsupportedPlatform is returned for operations unsupported on the current target.
 var ErrUnsupportedPlatform = errors.New("gfx/platform/web: unsupported platform")
 
+func composition(phase backend.CompositionPhase, text string) *backend.RawCompositionEvent {
+	raw := &backend.RawCompositionEvent{Phase: phase}
+	switch phase {
+	case backend.CompositionUpdate:
+		raw.Preedit, raw.Cursor = text, len(text)
+	case backend.CompositionEnd:
+		raw.Commit = text
+	}
+	return raw
+}
+
 var namedKeys = map[string]rune{
 	"Enter":       key.KeyEnter,
 	"Tab":         key.KeyTab,

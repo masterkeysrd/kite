@@ -64,6 +64,7 @@ func (nativeLayerWindow) Size() (float32, float32, float32) { return 128, 128, 1
 func (nativeLayerWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
 func (nativeLayerWindow) Capabilities() backend.Caps        { return 0 }
 func (nativeLayerWindow) SetTitle(string)                   {}
+func (nativeLayerWindow) SetIMECaretRect(backend.IMECaret)  {}
 func (nativeLayerWindow) SetCursor(backend.Cursor)          {}
 func (nativeLayerWindow) SetCanvasColor(backend.Color)      {}
 func (nativeLayerWindow) SetContentSize(float32, float32)   {}

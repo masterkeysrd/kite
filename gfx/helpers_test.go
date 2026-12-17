@@ -76,7 +76,8 @@ func (w *mockPlatformWindow) SetTitle(s string) {
 		w.mu.Unlock()
 	})
 }
-func (w *mockPlatformWindow) SetCursor(backend.Cursor) {}
+func (*mockPlatformWindow) SetIMECaretRect(backend.IMECaret) {}
+func (w *mockPlatformWindow) SetCursor(backend.Cursor)       {}
 func (w *mockPlatformWindow) ColorScheme() gfx.ColorScheme {
 	return gfx.ColorSchemeLight
 }

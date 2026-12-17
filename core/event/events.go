@@ -226,6 +226,8 @@ const (
 type KeyEvent struct {
 	BaseEvent
 	key.Key
+	// IsComposing means the input method owns the key's default action.
+	IsComposing bool
 }
 
 // NewKeyEvent creates a KeyEvent of the given type.

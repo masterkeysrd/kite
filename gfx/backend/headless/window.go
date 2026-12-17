@@ -1,6 +1,7 @@
 package headless
 
 import (
+	"slices"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
@@ -113,11 +114,29 @@ func (w *native) SetContentSize(x, y float32) {
 func (w *native) SetSizeLimits(x, y, a, b float32) {
 	w.enqueue(func() { w.Window.SetSizeLimits(x, y, a, b) })
 }
+
+// SetIMECaretRect records the candidate anchor on the polling thread.
+func (w *native) SetIMECaretRect(c backend.IMECaret) {
+	w.enqueue(func() {
+		if !w.closed.Load() && w.Capabilities().Has(backend.CapIME) {
+			w.mu.Lock()
+			w.caret = c
+			w.mu.Unlock()
+		}
+	})
+}
+
+// IMECaret returns the last candidate anchor from any goroutine.
+func (w *Window) IMECaret() backend.IMECaret {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.caret
+}
+
 func (w *native) SetCanvasColor(backend.Color)              {}
 func (w *native) SetCursor(backend.Cursor)                  {}
 func (w *native) SetColorSchemePreference(theme.Preference) {}
 func (w *native) SetControlRegions([]backend.ControlRegion) {}
-func (w *native) SetCaret(platform.Caret)                   {}
 func (w *native) StartResize(backend.ResizeEdge)            {}
 func (w *native) SetBackdrop(b theme.Backdrop, done func(bool)) {
 	w.enqueue(func() { done(b != theme.BackdropOpaque && w.Capabilities().Has(backend.CapBackdrop)) })
@@ -255,6 +274,14 @@ func (w *Window) SetCaps(c backend.Caps) {
 	w.caps.Store(uint64(c))
 	w.appMenuHost.Store(c.Has(backend.CapAppMenu))
 	w.emit(&backend.RawCapsChangeEvent{Caps: w.Capabilities()})
+}
+
+// Composition sends one IME transition to a window owned by this driver.
+func (d Driver) Composition(w *Window, raw backend.RawCompositionEvent) {
+	if w != nil && w.app == d.app {
+		raw.Clauses = slices.Clone(raw.Clauses)
+		w.Inject(&raw)
+	}
 }
 
 // Inject posts an application event, including display loss, for the next poll.

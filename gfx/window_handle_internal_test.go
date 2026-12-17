@@ -78,6 +78,7 @@ func (*controlsTestWindow) Maximize(done func(bool))              { done(false) 
 func (*controlsTestWindow) Minimize(done func(bool))              { done(false) }
 func (*controlsTestWindow) Restore(done func(bool))               { done(false) }
 func (*controlsTestWindow) SetFullscreen(_ bool, done func(bool)) { done(false) }
+func (*controlsTestWindow) SetIMECaretRect(backend.IMECaret)      {}
 func (w *controlsTestWindow) SetCursor(backend.Cursor)            {}
 func (w *controlsTestWindow) ColorScheme() event.ColorScheme {
 	return event.ColorSchemeLight

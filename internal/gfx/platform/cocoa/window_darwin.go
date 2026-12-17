@@ -575,7 +575,9 @@ func (w *Window) SetPinned(pinned bool) {
 	w.pinned.Store(pinned)
 }
 
-func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
+// SetIMECaretRect updates the AppKit input context on the main thread.
+func (w *Window) SetIMECaretRect(c backend.IMECaret) {
+	rect, active := c.Rect, c.Active
 	if w.imeRectSet && w.imeActive == active && (!active || w.imeRect == rect) {
 		return
 	}

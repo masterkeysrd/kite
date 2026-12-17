@@ -42,6 +42,11 @@ Also accepts all shared `ElementProps` fields.
 
 ## TextInput
 
+`TextInput` and `TextArea` underline provisional IME text in place of the selection.
+The selected clause has a thicker underline. The caret and candidate window follow
+the IME cursor. `Value()` stays unchanged until commit, which fires `input` once.
+Cancellation restores the selection. See [input methods](../core/events-and-focus.md#input-methods).
+
 `TextInput` is a single-line editable field with horizontal scrolling, text selection, and clipboard shortcuts; update `Value` only when you intend to overwrite user input. The caret blinks every 500 ms while focused, stays solid for a full interval after focus, navigation, typing, or mouse presses (and while held), and hides during selection or when the window loses focus.
 
 <kite-example port="gfx" name="doc-elements-input" reactive="doc-elements-input-reactive" imperative="doc-elements-input-imperative" title="TextInput" hint="Type a display name and toggle Mask to test password mode."></kite-example>

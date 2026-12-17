@@ -69,7 +69,7 @@ func (e *Terminal) processInput(raw backend.RawEvent) []event.Event {
 		}
 		return e.synthesizer.Process(m)
 	case *backend.RawKeyEvent:
-		return e.synthesizer.Process((*input.RawKey)(r))
+		return e.synthesizer.Process(&input.RawKey{Key: r.Key, Up: r.Up})
 	case *backend.RawPasteEvent:
 		return e.synthesizer.Process((*input.RawPaste)(r))
 	case *backend.RawResizeEvent:

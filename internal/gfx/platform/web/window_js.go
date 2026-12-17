@@ -501,6 +501,21 @@ func (w *Window) Close() {
 	close(w.done)
 }
 
+// SetIMECaretRect positions the browser's input context in viewport CSS pixels.
+func (w *Window) SetIMECaretRect(c backend.IMECaret) {
+	style := w.textarea.Get("style")
+	if !c.Active {
+		style.Set("left", "-10000px")
+		return
+	}
+	bounds := w.canvas.Call("getBoundingClientRect")
+	x := bounds.Get("left").Float() + float64(c.Rect.Origin.X)
+	y := bounds.Get("top").Float() + float64(c.Rect.Origin.Y)
+	style.Set("left", fmt.Sprintf("%gpx", x))
+	style.Set("top", fmt.Sprintf("%gpx", y))
+	style.Set("height", fmt.Sprintf("%gpx", c.Rect.Size.Height))
+}
+
 func createIMETextArea(doc js.Value) js.Value {
 	ta := doc.Call("createElement", "textarea")
 	ta.Set("tabIndex", -1)

@@ -1530,8 +1530,8 @@ func (w *Window) setKDEBlurRegionLocked() {
 }
 
 // SetIMECaretRect updates zwp_text_input_v3 enablement and cursor rectangle.
-func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
-	action, q := w.ime.update(rect, active)
+func (w *Window) SetIMECaretRect(c backend.IMECaret) {
+	action, q := w.ime.update(c.Rect, c.Active)
 	if action == imeActionNone || w.textInput == 0 || !w.textInputEntered {
 		return
 	}
@@ -3500,7 +3500,7 @@ func onTextInputDone(data, _ uintptr, _ uint32) {
 		w.imePendingCommit = ""
 		w.imeHasCommit = false
 		if committed != "" {
-			w.emit(&backend.RawPasteEvent{Text: committed})
+			w.emit(&backend.RawCompositionEvent{Phase: backend.CompositionEnd, Commit: committed})
 		}
 	}
 }

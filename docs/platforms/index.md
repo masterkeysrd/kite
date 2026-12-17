@@ -149,7 +149,9 @@ Closing a window releases its slot and removes only a canvas the backend created
 
 | Capability | macOS (Cocoa) | Windows (Win32) | Wayland | X11 | Browser (web) |
 | --- | --- | --- | --- | --- | --- |
-| Input method (IME) caret | Yes | Yes | Yes | — | — |
+| Input method (IME) caret | Yes | Yes | Yes | — | Yes |
+| Inline preedit | Yes | — | — | — | Yes |
+| IME commit as typing | Yes | Yes | Yes | — | Yes |
 | Application menu | Yes | — | KDE global menu | KDE global menu | — |
 | Native context menu | Yes | — | — | — | — |
 | Window system menu | — | Yes | Yes | — | — |

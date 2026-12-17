@@ -1,0 +1,45 @@
+package cocoa
+
+import (
+	"unicode/utf16"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx/backend"
+)
+
+func markedUpdate(text string, location, length uint64) *backend.RawCompositionEvent {
+	start := utf8Offset(text, location)
+	end := start + utf8Offset(text[start:], length)
+	raw := &backend.RawCompositionEvent{
+		Phase: backend.CompositionUpdate, Preedit: text, Cursor: start,
+	}
+	if end == start {
+		raw.Clauses = []event.CompositionClause{{End: len(text), Kind: event.ClauseRaw}}
+		return raw
+	}
+	if start > 0 {
+		raw.Clauses = append(raw.Clauses, event.CompositionClause{
+			End: start, Kind: event.ClauseConverted,
+		})
+	}
+	raw.Clauses = append(raw.Clauses, event.CompositionClause{
+		Start: start, End: end, Kind: event.ClauseTarget,
+	})
+	if end < len(text) {
+		raw.Clauses = append(raw.Clauses, event.CompositionClause{
+			Start: end, End: len(text), Kind: event.ClauseConverted,
+		})
+	}
+	return raw
+}
+
+func utf8Offset(text string, units uint64) int {
+	for i, r := range text {
+		n := uint64(utf16.RuneLen(r))
+		if units < n {
+			return i
+		}
+		units -= n
+	}
+	return len(text)
+}

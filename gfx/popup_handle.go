@@ -514,7 +514,7 @@ func (s *surface) popupBounds() geom.Rect {
 func (d *windowEvents) observePopupInput(raw backend.RawEvent) {
 	switch r := raw.(type) {
 	case *backend.RawKeyEvent:
-		if r.Up || r.Code != key.KeyEscape {
+		if r.IsComposing || r.Up || r.Code != key.KeyEscape {
 			return
 		}
 	case *backend.RawMouseEvent:

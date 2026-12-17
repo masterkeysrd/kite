@@ -702,6 +702,9 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 	w.appMenu.SetMenu(m)
 }
 
+// SetIMECaretRect has no effect without an input context.
+func (*Window) SetIMECaretRect(backend.IMECaret) {}
+
 // SetCursor applies the given cursor shape via libXcursor if available.
 func (w *Window) SetCursor(shape backend.Cursor) {
 	if w.display == 0 || w.window == 0 || w.closed.Load() {

@@ -168,6 +168,53 @@ func installBrowser(t *testing.T) js.Value {
 	return browser
 }
 
+func TestBrowserComposition(t *testing.T) {
+	installBrowser(t)
+	w, err := CreateWindow(backend.WindowOptions{}, Canvas{ID: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	in := new(recordingInbox)
+	w.in = in
+	bounds := js.FuncOf(func(js.Value, []js.Value) any {
+		return map[string]any{"left": 10, "top": 20}
+	})
+	defer bounds.Release()
+	w.canvas.Set("getBoundingClientRect", bounds)
+	caret := backend.IMECaret{Active: true}
+	caret.Rect.Origin.X, caret.Rect.Origin.Y = 4, 6
+	w.SetIMECaretRect(caret)
+	style := w.textarea.Get("style")
+	if style.Get("left").String() != "14px" || style.Get("top").String() != "26px" {
+		t.Error("candidate anchor is not in viewport coordinates")
+	}
+	for _, tc := range []struct{ name, data string }{
+		{"compositionstart", ""}, {"keydown", "Process"}, {"compositionupdate", "に"},
+		{"beforeinput", "に"}, {"compositionend", "日"}, {"beforeinput", "😀"},
+	} {
+		ev := js.Global().Get("Event").New(tc.name)
+		ev.Set("key", tc.data)
+		ev.Set("data", tc.data)
+		ev.Set("inputType", "insertText")
+		w.textarea.Call("dispatchEvent", ev)
+	}
+	got := in.take()
+	if len(got) != 5 {
+		t.Fatalf("input events %v, want five", got)
+	}
+	start, okStart := got[0].(*backend.RawCompositionEvent)
+	key, okKey := got[1].(*backend.RawKeyEvent)
+	update, okUpdate := got[2].(*backend.RawCompositionEvent)
+	end, okEnd := got[3].(*backend.RawCompositionEvent)
+	plain, okPlain := got[4].(*backend.RawKeyEvent)
+	if !okStart || start.Phase != backend.CompositionStart || !okKey || !key.IsComposing ||
+		!okUpdate || update.Preedit != "に" || !okEnd || end.Commit != "日" ||
+		!okPlain || plain.Text != "😀" || plain.IsComposing {
+		t.Errorf("unexpected composition sequence: %v", got)
+	}
+}
+
 func TestBrowserWindowLifecycle(t *testing.T) {
 	browser := installBrowser(t)
 	window, err := CreateWindow(backend.WindowOptions{}, Canvas{ID: "app"})

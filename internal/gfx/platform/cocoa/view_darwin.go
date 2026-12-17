@@ -240,9 +240,12 @@ func registerView() error {
 			w.imeHandledKey = false
 			w.keyDownMod = modifiers(uint64(e.ModifierFlags()))
 			w.keyDownRepeat = e.IsRepeat()
+			if hasMarked {
+				w.key(e, false)
+			}
 			w.view.InterpretKeyEvents(e)
 			w.inKeyDown = false
-			if !w.imeHandledKey && !hasMarked {
+			if !hasMarked && (!w.imeHandledKey || w.markedLen > 0) {
 				w.key(e, false)
 			}
 			return
@@ -279,22 +282,33 @@ func registerView() error {
 		return appkit.Range{Location: 0, Length: 0}
 	})
 	add(selUnmarkText, func(self objc.ID, _ objc.SEL) {
-		if w := windows[self]; w != nil {
+		if w := windows[self]; w != nil && w.markedLen != 0 {
 			w.markedLen = 0
 			w.markedSelected = appkit.Range{}
 			w.imeHandledKey = true
+			w.input(&backend.RawCompositionEvent{Phase: backend.CompositionEnd})
 		}
 	})
-	add(selSetMarkedTextSelectedRangeReplacementRange, func(self objc.ID, _ objc.SEL, str objc.ID, selectedRange, _ appkit.Range) {
+	add(selSetMarkedTextSelectedRangeReplacementRange, func(
+		self objc.ID, _ objc.SEL, str objc.ID, selectedRange, _ appkit.Range,
+	) {
 		if w := windows[self]; w != nil {
-			_, utf16Len := appkit.ExtractText(str)
-			w.markedLen = utf16Len
-			if utf16Len > 0 {
-				w.markedSelected = selectedRange
-			} else {
-				w.markedSelected = appkit.Range{}
-			}
+			text, size := appkit.ExtractText(str)
+			wasMarked := w.markedLen != 0
+			w.markedLen = size
 			w.imeHandledKey = true
+			if size == 0 {
+				w.markedSelected = appkit.Range{}
+				if wasMarked {
+					w.input(&backend.RawCompositionEvent{Phase: backend.CompositionEnd})
+				}
+				return
+			}
+			w.markedSelected = selectedRange
+			if !wasMarked {
+				w.input(&backend.RawCompositionEvent{Phase: backend.CompositionStart})
+			}
+			w.input(markedUpdate(text, selectedRange.Location, selectedRange.Length))
 		}
 	})
 	add(selInsertTextReplacementRange, func(self objc.ID, _ objc.SEL, str objc.ID, _ appkit.Range) {
@@ -307,7 +321,10 @@ func registerView() error {
 		w.markedSelected = appkit.Range{}
 		w.imeHandledKey = true
 		text, _ := appkit.ExtractText(str)
-		if raw := classifyInsertedText(text, wasMarked, w.inKeyDown, w.keyDownMod, w.keyDownRepeat); raw != nil {
+		ctx := insertion{
+			marked: wasMarked, keyDown: w.inKeyDown, mod: w.keyDownMod, repeat: w.keyDownRepeat,
+		}
+		if raw := classifyInsertedText(text, ctx); raw != nil {
 			w.input(raw)
 		}
 	})
@@ -386,7 +403,7 @@ func (w *Window) key(e appkit.Event, up bool) {
 		return
 	}
 	k.IsRepeat = !up && e.IsRepeat()
-	w.input(&backend.RawKeyEvent{Key: k, Up: up})
+	w.input(&backend.RawKeyEvent{Key: k, Up: up, IsComposing: w.markedLen > 0})
 }
 
 func (w *Window) nativeCursor() appkit.Cursor {

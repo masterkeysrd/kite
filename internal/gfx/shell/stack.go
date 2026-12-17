@@ -242,7 +242,7 @@ func (s *Stack) attach(doc dom.Document, surf Surface) {
 	s.mu.Unlock()
 	h.keySub = doc.AddEventListener(event.EventKeyDown, func(ev event.Event) {
 		ke, ok := ev.(*event.KeyEvent)
-		if !ok || !s.keyConsumed(ke) {
+		if !ok || ke.IsComposing || !s.keyConsumed(ke) {
 			return
 		}
 		ke.PreventDefault()

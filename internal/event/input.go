@@ -23,10 +23,21 @@ func (*RawMouse) rawInput() {}
 // RawKey reports a logical key press or release.
 type RawKey struct {
 	key.Key
-	Up bool
+	Up          bool
+	IsComposing bool
 }
 
 func (*RawKey) rawInput() {}
+
+// RawComposition describes a host input method transition before targeting.
+type RawComposition struct {
+	Type    event.EventType
+	Data    string
+	Cursor  int
+	Clauses []event.CompositionClause
+}
+
+func (*RawComposition) rawInput() {}
 
 // RawPaste delivers text pasted by the host.
 type RawPaste struct{ Text string }

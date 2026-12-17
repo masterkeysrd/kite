@@ -26,7 +26,7 @@ func (capsFrameWindow) Capabilities() Caps {
 		CapDisplay | CapAlwaysOnTop | CapFullscreen | CapWindowState | CapActivation
 }
 
-func (capsIMEWindow) SetIMECaretRect(geom.Rect, bool) {}
+func (capsIMEWindow) SetIMECaretRect(IMECaret) {}
 
 type capsBackdropWindow struct{ capsIMEWindow }
 
