@@ -6,11 +6,11 @@ import (
 
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 )
 
 type mouseBackend struct {
-	*mock.Backend
+	*headless.Backend
 	mode backend.MouseSupport
 }
 
@@ -34,7 +34,7 @@ func TestNewMouseMode(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			b := &mouseBackend{Backend: mock.New(80, 24), mode: backend.MouseSupportNone}
+			b := &mouseBackend{Backend: headless.New(80, 24), mode: backend.MouseSupportNone}
 			var app = term.New(b, tc.opts...)
 			t.Cleanup(app.Stop)
 
@@ -46,7 +46,7 @@ func TestNewMouseMode(t *testing.T) {
 }
 
 func TestEngineOptionsReachEngine(t *testing.T) {
-	provider := term.New(mock.New(80, 24))
+	provider := term.New(headless.New(80, 24))
 	t.Cleanup(provider.Stop)
 
 	cb := term.TerminalFrom(provider.Document()).Clipboard()
@@ -62,7 +62,7 @@ func TestEngineOptionsReachEngine(t *testing.T) {
 		term.WithWorkers(2),
 	}
 
-	app := term.New(mock.New(80, 24), opts...)
+	app := term.New(headless.New(80, 24), opts...)
 	t.Cleanup(app.Stop)
 
 	if !app.IsInline() {

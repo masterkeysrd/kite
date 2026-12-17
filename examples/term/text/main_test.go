@@ -7,12 +7,12 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
-func mountShowcase(t *testing.T, width, height int) (*uitest.Harness, *mock.Backend) {
+func mountShowcase(t *testing.T, width, height int) (*uitest.Harness, *headless.Backend) {
 	t.Helper()
 	h := uitest.Render(t, AppWithBar(), termtest.Config{Width: width, Height: height})
 	return h, h.Env.Backend

@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/examples/bench/frames"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
@@ -35,7 +35,7 @@ func TestBenchmarkSceneFrames(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: 800, Height: 700},
+				Headless: gfxtest.WindowConfig{Width: 800, Height: 700},
 			})
 			callbacks := 0
 			uitest.Mount(t, env, benchmarkScene(tc.opts, func(now time.Time) {

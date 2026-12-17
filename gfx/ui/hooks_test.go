@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -25,7 +25,7 @@ import (
 
 func TestUseColorSchemeFollowsTheHost(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:       200,
 			Height:      100,
 			ColorScheme: gfx.ColorSchemeDark,
@@ -49,7 +49,7 @@ func TestUseColorSchemeFollowsTheHost(t *testing.T) {
 
 func TestUseDocumentResolvesAfterMount(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 200, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	var resolved bool
 	Probe := kitex.FC("DocProbe", func(kitex.NoProps) kitex.Node {
@@ -65,7 +65,7 @@ func TestUseDocumentResolvesAfterMount(t *testing.T) {
 
 func TestUseViewportAndWindowStateSize(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 640, Height: 480},
+		Headless: gfxtest.WindowConfig{Width: 640, Height: 480},
 	})
 	renders := 0
 	var gotViewport, gotWindow gfx.Size
@@ -121,7 +121,7 @@ func TestUseViewportAndWindowStateSize(t *testing.T) {
 
 func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:       480,
 			Height:      400,
 			ColorScheme: gfx.ColorSchemeLight,
@@ -207,7 +207,7 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 		ReducedMotion: true,
 	}
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:          480,
 			Height:         320,
 			Theme:          initial,
@@ -266,7 +266,7 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 
 func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:          400,
 			Height:         300,
 			ColorScheme:    gfx.ColorSchemeDark,
@@ -358,7 +358,7 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 	}
 
 	envNil := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 200, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	uitest.Mount(t, envNil, Probe(&gotNil))
 	if gotNil != nil {
@@ -367,7 +367,7 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 
 	fake := hookFakeClipboard{}
 	envBound := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:     200,
 			Height:    100,
 			Clipboard: fake,
@@ -381,7 +381,7 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 
 func TestUseWindowStateVisible(t *testing.T) {
 	env := gfxtest.NewTrayPanel(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 240, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 240, Height: 120},
 	})
 	Probe := kitex.FC("VisibleProbe", func(kitex.NoProps) kitex.Node {
 		vis := ui.UseWindowState(func(s gfx.WindowState) bool {
@@ -405,7 +405,7 @@ func TestUseWindowStateVisible(t *testing.T) {
 
 func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 200},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 200},
 	})
 	var setShowMenu func(bool)
 	var setLabel func(string)
@@ -448,7 +448,7 @@ func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
 func TestUseTrayHooksAndNilSafety(t *testing.T) {
 	// With nil tray: all hooks must safely no-op.
 	envNil := gfxtest.New(t, gfxtest.Config{
-		NoTray: true, Offscreen: offscreen.Config{Width: 200, Height: 100},
+		NoTray: true, Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	TrayConsumer := kitex.FC("TrayConsumer", func(p struct{ Title string }) kitex.Node {
@@ -481,7 +481,7 @@ func TestUseTrayHooksAndNilSafety(t *testing.T) {
 
 	// Normal MemoryTray auto-wired by gfxtest.New.
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 200, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	uitest.Mount(t, env, TrayConsumer.Props(struct{ Title string }{Title: "42"}))
 	mt := env.Tray()
@@ -503,7 +503,7 @@ func (c *countingTray) SetMenu(m menu.Menu) {
 func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	ct := &countingTray{MemoryTray: tray.NewMemoryTray()}
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:  300,
 			Height: 200,
 			Tray:   ct,
@@ -590,7 +590,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 
 func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 200},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 200},
 	})
 
 	View := kitex.FC("AppMenuHostedConsumer", func(kitex.NoProps) kitex.Node {

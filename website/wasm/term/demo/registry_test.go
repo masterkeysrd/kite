@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/ui"
 )
@@ -109,7 +109,7 @@ func TestRegistryValidationPanics(t *testing.T) {
 
 func TestMountDispatch(t *testing.T) {
 	t.Run("element builder", func(t *testing.T) {
-		eng := term.New(mock.New(20, 5))
+		eng := term.New(headless.New(20, 5))
 		defer eng.Stop()
 
 		called := false
@@ -129,7 +129,7 @@ func TestMountDispatch(t *testing.T) {
 	})
 
 	t.Run("declarative node", func(t *testing.T) {
-		eng := term.New(mock.New(20, 5))
+		eng := term.New(headless.New(20, 5))
 		defer eng.Stop()
 
 		called := false

@@ -12,6 +12,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
@@ -235,6 +236,7 @@ func sameRaw(a, b backend.RawEvent) bool {
 }
 
 type loopPoller struct {
+	backend.NoCapture
 	wake    chan struct{}
 	inPoll  atomic.Bool
 	mu      sync.Mutex
@@ -307,10 +309,9 @@ func TestLoopRunsScheduledActionsOnTheLoop(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	deadline := time.Now().Add(5 * time.Second)
-	for ran.Load() < n && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	drained := make(chan struct{})
+	a.schedule(func() { close(drained) })
+	waitDone(t, drained, "scheduled actions")
 	a.Quit()
 	waitDone(t, done, "the loop to stop")
 	if got := ran.Load(); got != n {
@@ -372,7 +373,7 @@ func TestWindowFailureScope(t *testing.T) {
 		{"device", &backend.BackendError{Err: cause}, cause},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
+			b := newLifecycleBackend(backend.Traits{})
 			a, err := New(b, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
@@ -400,7 +401,7 @@ func TestWindowFailureScope(t *testing.T) {
 						return err
 					}
 				}
-				b.post(0, tc.raw)
+				b.driver.Windows()[0].Inject(tc.raw)
 				return nil
 			})
 			err = a.Run(t.Context())
@@ -444,7 +445,8 @@ func (c *orderedCancelContext) AfterFunc(fn func()) func() bool {
 
 func TestIdleTrayCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		fake := newRunFakeApp()
+		d := headless.NewDriver(headless.DriverConfig{})
+		fake := headless.New(headless.Config{Driver: d})
 		app, err := New(fake, AppConfig{})
 		if err != nil {
 			t.Fatal(err)
@@ -454,7 +456,7 @@ func TestIdleTrayCancellation(t *testing.T) {
 		ctx := &orderedCancelContext{Context: parent, release: make(chan struct{})}
 		done := make(chan error, 1)
 		go func() { done <- app.Run(ctx) }()
-		<-fake.started
+		<-d.Running()
 		synctest.Wait()
 		cancel()
 		synctest.Wait()
@@ -477,12 +479,12 @@ func TestIdleTrayCancellation(t *testing.T) {
 }
 
 func TestAppQuitsItself(t *testing.T) {
-	closeReq := func(f *runFakeApp) { f.post(0, &backend.RawCloseRequestEvent{}) }
+	closeReq := func(f headless.Driver) { f.Windows()[0].Inject(&backend.RawCloseRequestEvent{}) }
 	tests := []struct {
 		name     string
 		cfg      WindowConfig
 		tray     bool
-		event    func(f *runFakeApp)
+		event    func(f headless.Driver)
 		wantQuit bool
 	}{
 		{"last window closes", WindowConfig{}, false, closeReq, true},
@@ -490,13 +492,14 @@ func TestAppQuitsItself(t *testing.T) {
 		{"ClosePrevent keeps the app", WindowConfig{CloseAction: ClosePrevent}, false, closeReq, false},
 		{"a tray keeps the app", WindowConfig{}, true, closeReq, false},
 		{"quit request", WindowConfig{CloseAction: ClosePrevent}, false,
-			func(f *runFakeApp) { f.inject(&backend.RawQuitRequestEvent{}) }, true},
+			func(f headless.Driver) { f.Inject(&backend.RawQuitRequestEvent{}) }, true},
 		{"display lost", WindowConfig{CloseAction: ClosePrevent}, false,
-			func(f *runFakeApp) { f.inject(&backend.RawDisplayLostEvent{}) }, true},
+			func(f headless.Driver) { f.Inject(&backend.RawDisplayLostEvent{}) }, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := newRunFakeApp()
+			d := headless.NewDriver(headless.DriverConfig{})
+			fake := headless.New(headless.Config{Driver: d})
 			app, err := New(fake, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
@@ -512,7 +515,7 @@ func TestAppQuitsItself(t *testing.T) {
 			done := make(chan error, 1)
 			go func() { done <- app.Run(ctx) }()
 			<-loaded
-			tc.event(fake)
+			tc.event(d)
 			wait := 300 * time.Millisecond
 			if tc.wantQuit {
 				wait = 5 * time.Second
@@ -550,7 +553,8 @@ func TestRunEndsOnQuitAndOnContextCancel(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := newRunFakeApp()
+			d := headless.NewDriver(headless.DriverConfig{})
+			fake := headless.New(headless.Config{Driver: d})
 			app, err := New(fake, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
@@ -560,7 +564,7 @@ func TestRunEndsOnQuitAndOnContextCancel(t *testing.T) {
 			done := make(chan error, 1)
 			go func() { done <- app.Run(ctx) }()
 			select {
-			case <-fake.started:
+			case <-d.Running():
 			case <-time.After(5 * time.Second):
 				t.Fatal("the loop did not start")
 			}

@@ -21,7 +21,7 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	tuicore "github.com/masterkeysrd/kite/internal/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 
 	"github.com/masterkeysrd/kite/term"
@@ -116,7 +116,7 @@ func TestInput_IntrinsicStyle_Properties(t *testing.T) {
 // TestInput_AuthorStyle_OverridesDefault verifies that after an engine
 // frame, the resolved computed style reflects the author's DisplayBlock override.
 func TestInput_AuthorStyle_OverridesDefault(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -211,7 +211,7 @@ func TestInput_IsFocusable(t *testing.T) {
 // TestInput_Focus_SkipsUANodes verifies that focus.Manager does not land on
 // any UA node when navigating to an input.
 func TestInput_Focus_SkipsUANodes(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -258,7 +258,7 @@ func dispatchMouseDownInput(target event.EventTarget, x, y int) {
 // TestInput_MouseDown_SetsCursor verifies that clicking on the input updates
 // the buffer's byte offset.
 func TestInput_MouseDown_SetsCursor(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -368,7 +368,7 @@ func TestInput_KeyDown_CtrlModifier_NotInserted(t *testing.T) {
 // TestInput_EngineFrame_ProducesFrame verifies that mounting an InputElement
 // and running a frame produces a valid surface without panicking.
 func TestInput_EngineFrame_ProducesFrame(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -384,7 +384,7 @@ func TestInput_EngineFrame_ProducesFrame(t *testing.T) {
 }
 
 func TestInput_ProgrammaticFocusBlur(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 

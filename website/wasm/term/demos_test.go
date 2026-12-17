@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	_ "github.com/masterkeysrd/kite/website/wasm/term/core"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/term/ecosystem"
@@ -32,7 +32,7 @@ func TestAllDemosMountAndRender(t *testing.T) {
 				t.Fatalf("demo %q has invalid size (%d, %d)", name, spec.Cols, spec.Rows)
 			}
 
-			b := mock.New(spec.Cols, spec.Rows)
+			b := headless.New(spec.Cols, spec.Rows)
 			eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 			t.Cleanup(eng.Stop)
 

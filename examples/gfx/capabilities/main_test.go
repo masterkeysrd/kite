@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
@@ -21,7 +21,7 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	store := newCapabilitiesStore()
 
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:       mainWindowWidth,
 			Height:      mainWindowHeight,
 			ColorScheme: gfx.ColorSchemeLight,
@@ -108,7 +108,7 @@ func TestOverviewDetailsButtonsSelectTheirTab(t *testing.T) {
 	} {
 		t.Run(tc.details, func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+				Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 			})
 			uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
 
@@ -128,7 +128,7 @@ func TestPopupHelp(t *testing.T) {
 	actions := hostActions{ShowPopup: func(anchor gfx.Rect) {
 		got = anchor
 	}}
-	cfg := gfxtest.Config{Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight}}
+	cfg := gfxtest.Config{Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight}}
 	env := uitest.Render(t, App.Props(AppProps{Actions: actions}), cfg)
 	env.User().Click(env.Screen().GetByID("overview-popup"))
 	want, ok := env.GetNodeByID("overview-popup").GetBoundingClientRect()
@@ -136,7 +136,7 @@ func TestPopupHelp(t *testing.T) {
 		t.Fatalf("popup anchor = %+v, want %+v", got, want)
 	}
 	help := uitest.Render(t, popupHelp(), gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 280, Height: 92},
+		Headless: gfxtest.WindowConfig{Width: 280, Height: 92},
 	})
 	domtest.Expect(t, help.Screen().GetByID("popup-help")).ToHaveTextContent("Escape")
 }
@@ -145,7 +145,7 @@ func TestOverviewQuickActions(t *testing.T) {
 	store := newCapabilitiesStore()
 	shown := false
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
@@ -177,7 +177,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	var quitCalls, hideCalls int
 	var ctxPrefChanges []gfx.Presentation
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
@@ -318,7 +318,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 func TestContextMenuButtonAndRightClick(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	env.User().Click(env.Screen().GetByID("nav-menus"))
@@ -359,7 +359,7 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 func TestDynamicTrayUpdates(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	env.User().Click(env.Screen().GetByID("nav-tray"))
@@ -412,7 +412,7 @@ func TestDynamicTrayUpdates(t *testing.T) {
 func TestTrayBadgeIsSharedAcrossSurfaces(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	env.User().Click(env.Screen().GetByID("nav-tray"))
@@ -465,7 +465,7 @@ func TestEventLogTagsEntriesBySource(t *testing.T) {
 
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
@@ -488,7 +488,7 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	store := newCapabilitiesStore()
 	var showMainCalls, quitCalls int
 	env := gfxtest.NewTrayPanel(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: trayPanelWidth, Height: trayPanelHeight},
+		Headless: gfxtest.WindowConfig{Width: trayPanelWidth, Height: trayPanelHeight},
 	})
 	env.SetAutoHeight(true)
 	uitest.Mount(t, env, TrayPanelView.Props(TrayPanelProps{
@@ -580,7 +580,7 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 func TestTrayOnlyOmitsShowMainWindow(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.NewTrayPanel(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: trayPanelWidth, Height: trayPanelHeight},
+		Headless: gfxtest.WindowConfig{Width: trayPanelWidth, Height: trayPanelHeight},
 	})
 	uitest.Mount(t, env, TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
@@ -648,7 +648,7 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 	// Start with pre-window defaults (Light, backdrop inactive) just like main()
 	// before app.Run() opens the native window, then activate native backdrop.
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:          mainWindowWidth,
 			Height:         mainWindowHeight,
 			ColorScheme:    gfx.ColorSchemeLight,
@@ -713,7 +713,7 @@ func TestTrayPanelBackdropLivesInTrayTab(t *testing.T) {
 	store := newCapabilitiesStore()
 	var panelBackdrops []gfx.Backdrop
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:          mainWindowWidth,
 			Height:         mainWindowHeight,
 			Backdrop:       gfx.BackdropWindow,

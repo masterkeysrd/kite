@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/term/paint"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -537,7 +537,7 @@ func TestSelection_ClearingSelectionRepaintsScreen(t *testing.T) {
 }
 
 type recordingMouseBackend struct {
-	*mock.Backend
+	*headless.Backend
 	mode backend.MouseSupport
 }
 
@@ -548,7 +548,7 @@ func (b *recordingMouseBackend) SetMouseMode(mode backend.MouseSupport) {
 }
 
 func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
-	mb := &recordingMouseBackend{Backend: mock.New(80, 24)}
+	mb := &recordingMouseBackend{Backend: headless.New(80, 24)}
 	eng := term.New(mb)
 	defer eng.Stop()
 

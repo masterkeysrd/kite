@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 )
 
@@ -26,7 +27,7 @@ func runApp(t *testing.T, app *gfx.App) func() error {
 	}
 }
 
-func waitOpened(t *testing.T, fp *gfxtest.FakePlatform) *gfxtest.FakeWindow {
+func waitOpened(t *testing.T, fp *gfxtest.Driver) *headless.Window {
 	t.Helper()
 	select {
 	case w := <-fp.Opened():
@@ -47,14 +48,11 @@ func warningsFor(app *gfx.App, field string) []string {
 	return out
 }
 
-func eventually(t *testing.T, cond func() bool, what string) {
+func checkIdle(t *testing.T, fp *gfxtest.Driver, cond func() bool, what string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(time.Millisecond)
+	fp.WaitForIdle()
+	if !cond() {
+		t.Fatalf("expected %s after settling", what)
 	}
 }
 
@@ -67,16 +65,16 @@ func testWindow(a *gfx.App, cfg gfx.WindowConfig) *gfx.WindowHandle {
 	return w
 }
 
-func waitCapsKnown(t *testing.T, win gfx.Window) {
+func waitCapsKnown(t *testing.T, fp *gfxtest.Driver, win gfx.Window) {
 	t.Helper()
-	eventually(t, func() bool { return win.Capabilities() != 0 }, "known capabilities")
+	checkIdle(t, fp, func() bool { return win.Capabilities() != 0 }, "known capabilities")
 }
 
-// liveFixture runs an app with one window and one panel on a fake platform
+// liveFixture runs an app with one window and one panel on a headless desktop
 // that has no backdrop and no native opacity support.
-func liveFixture(t *testing.T) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
+func liveFixture(t *testing.T) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle, *gfxtest.Driver) {
 	t.Helper()
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := app.CreateWindow(gfx.WindowConfig{})
 	panel := app.CreatePanel(gfx.PanelConfig{Hidden: true})
@@ -94,7 +92,7 @@ func liveFixture(t *testing.T) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("app did not reach its event loop")
 	}
-	waitCapsKnown(t, win)
-	waitCapsKnown(t, panel)
-	return app, win, panel
+	waitCapsKnown(t, fp, win)
+	waitCapsKnown(t, fp, panel)
+	return app, win, panel, fp
 }

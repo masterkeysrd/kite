@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
 )
 
 func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
@@ -19,7 +18,7 @@ func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
 		),
 	)
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:   320,
 			Height:  240,
 			AppMenu: m,
@@ -39,7 +38,7 @@ func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
 	customTray := tray.NewMemoryTray()
 	customTray.SetTitle("Custom")
 	envCustom := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:  200,
 			Height: 100,
 			Tray:   customTray,

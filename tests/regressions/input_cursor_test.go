@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -13,7 +13,7 @@ import (
 // TestRegression_InputCursorPosition verifies that the hardware cursor is placed
 // correctly inside the input field's content box, accounting for border and padding.
 func TestRegression_InputCursorPosition(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -52,7 +52,7 @@ func TestRegression_InputCursorPosition(t *testing.T) {
 // TestRegression_EmptyInputCursorPosition verifies that the cursor is placed
 // inside the content box even when the input is empty.
 func TestRegression_EmptyInputCursorPosition(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -78,7 +78,7 @@ func TestRegression_EmptyInputCursorPosition(t *testing.T) {
 // the buffer's byteOffset. cursor.FromTextFragment then returned (0,0,false)
 // because byteOffset exceeded the total fragment byte count.
 func TestRegression_InputDoubleSpaceCursorNotLocked(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -122,7 +122,7 @@ func TestRegression_InputDoubleSpaceCursorNotLocked(t *testing.T) {
 // byte count was less than the buffer byteOffset, causing cursor.FromTextFragment
 // to return (0,0,false) and subsequent backspace operations to be misrouted.
 func TestRegression_InputTrailingSpaceBackspace(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -160,7 +160,7 @@ func TestRegression_InputTrailingSpaceBackspace(t *testing.T) {
 // making subsequent spaces in the input appear invisible to
 // cursor.FromTextFragment and causing the hardware cursor to stall.
 func TestRegression_InputSpaceCursorAdvancesWithEchoLabel(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 

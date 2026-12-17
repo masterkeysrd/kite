@@ -36,6 +36,7 @@ type appOptions struct {
 // every window's frames in order and is the only code that touches the GPU
 // driver.
 type Backend struct {
+	backend.NoCapture
 	cfg    resolved
 	env    backend.Environment
 	traits backend.Traits

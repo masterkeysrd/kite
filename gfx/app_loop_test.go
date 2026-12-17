@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
@@ -59,7 +60,7 @@ func TestStartOpenFailure(t *testing.T) {
 }
 
 func TestWindowAppBridge(t *testing.T) {
-	app, err := New(newRunFakeApp(), AppConfig{})
+	app, err := New(headless.New(headless.Config{}), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +109,7 @@ func (l *callerLoop) QueueMicrotask(fn func())               { l.tasks.Push(fn, 
 func (l *callerLoop) QueueMacrotask(fn func())               { l.tasks.Push(fn, func() {}) }
 
 func TestBindCallerLoops(t *testing.T) {
-	app, err := New(newRunFakeApp(), AppConfig{})
+	app, err := New(headless.New(headless.Config{}), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,7 @@ func TestBindCallerLoops(t *testing.T) {
 }
 
 func TestBindTwoWindows(t *testing.T) {
-	app, err := New(newRunFakeApp(), AppConfig{})
+	app, err := New(headless.New(headless.Config{}), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestUpdateOrder(t *testing.T) {
 
 func exerciseUpdates(t *testing.T, target string) {
 	t.Helper()
-	app, err := New(newRunFakeApp(), AppConfig{})
+	app, err := New(headless.New(headless.Config{}), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func TestRunJoinsWorkers(t *testing.T) {
 }
 
 func exerciseShutdown(t *testing.T) {
-	fake := newRunFakeApp()
+	fake := headless.New(headless.Config{})
 	app, err := New(fake, AppConfig{})
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +268,7 @@ func exerciseShutdown(t *testing.T) {
 		if _, err := w.Update(ctx, request).Await(ctx); err != nil {
 			return err
 		}
-		fake.post(0, &backend.RawBeginFrameEvent{})
+
 		<-ctx.Done()
 		stopped.Add(1)
 		return nil

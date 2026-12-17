@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/blend"
@@ -34,7 +34,7 @@ func TestMetalGfxCard(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	env := gfxtest.New(t, gfxtest.Config{Offscreen: offscreen.Config{
+	env := gfxtest.New(t, gfxtest.Config{Headless: gfxtest.WindowConfig{
 		Width:       180,
 		Height:      120,
 		ScaleFactor: 2,
@@ -152,7 +152,7 @@ func TestMetalRoundedScrollbarCorners(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	win := offscreen.New(offscreen.Config{
+	win := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width: 100, Height: 100, ScaleFactor: 1, Frames: gputest.NewFrames(driver, surface),
 	})
 	t.Cleanup(win.Close)
@@ -265,7 +265,7 @@ func TestMetalGfxBackdropAndBlend(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	win := offscreen.New(offscreen.Config{
+	win := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width:       240,
 		Height:      120,
 		ScaleFactor: 1,

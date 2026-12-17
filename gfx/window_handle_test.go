@@ -1,7 +1,6 @@
 package gfx_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -29,8 +28,9 @@ func TestCloseActions(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			pApp := newMockPlatformApp()
-			app := newMockApp(t, gfx.AppConfig{}, pApp)
+			pApp := newRig(t, gfx.AppConfig{QuitPolicy: gfx.QuitExplicitly}, 0)
+			app := pApp.app
+
 			win := app.TestWindow(gfx.WindowConfig{
 				Title:       "Close",
 				Width:       400,
@@ -48,17 +48,11 @@ func TestCloseActions(t *testing.T) {
 				}
 			})
 
-			done := make(chan error, 1)
-			go func() {
-				done <- app.Run(context.Background())
-			}()
-			waitUntil(t, func() bool {
-				pApp.mu.Lock()
-				defer pApp.mu.Unlock()
-				return len(pApp.windows) == 1 && pApp.windows[0].Visible()
-			}, "window to open")
+			pApp.start(t, 1)
+			defer pApp.stop(t)
+			pApp.check(t, pApp.window(0).Visible, "window to open")
+			win.RequestClose()
 
-			pApp.post(win.RequestClose)
 			<-handled
 			if !tc.wantClosed {
 				alive := make(chan struct{})
@@ -66,21 +60,16 @@ func TestCloseActions(t *testing.T) {
 				<-alive
 			}
 
-			waitUntil(t, func() bool {
-				pApp.mu.Lock()
-				defer pApp.mu.Unlock()
-				w := pApp.windows[0]
-				return w.closed.Load() == tc.wantClosed && w.Visible() == tc.wantVisible
+			pApp.check(t, func() bool {
+				w := pApp.window(0)
+
+				return w.Closed() == tc.wantClosed && w.Visible() == tc.wantVisible
 			}, "window to settle after the close request")
 
 			if tc.wantClosed == false && testHost(win).IsClosed() {
 				t.Error("engine closed although the close request was refused")
 			}
 
-			app.Quit()
-			if err := <-done; err != nil {
-				t.Fatalf("App.Run error: %v", err)
-			}
 		})
 	}
 }

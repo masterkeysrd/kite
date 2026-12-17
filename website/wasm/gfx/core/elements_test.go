@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/core"
@@ -95,10 +95,10 @@ var elementDemoPairs = []elementDemoPair{
 	},
 }
 
-func assertRendersScene(t *testing.T, width, height float32, mount func(*offscreen.Window)) {
+func assertRendersScene(t *testing.T, width, height float32, mount func(*gfxtest.Window)) {
 	t.Helper()
 	recorder := new(gfxtest.Recorder)
-	eng := offscreen.New(offscreen.Config{
+	eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width:       width,
 		Height:      height,
 		ScaleFactor: 2,
@@ -141,13 +141,13 @@ func TestElementDemosMountAndRenderBothVariants(t *testing.T) {
 		}
 
 		t.Run(pair.name+"/registered", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfxtest.Window) {
 				demo.Mount(spec, eng)
 			})
 		})
 
 		t.Run(pair.name+"/reactive", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfxtest.Window) {
 				ui.CreateRoot(eng.Document().Body()).Render(
 					ui.Box.Style(demo.Default.Container, pair.reactive()),
 				)
@@ -155,7 +155,7 @@ func TestElementDemosMountAndRenderBothVariants(t *testing.T) {
 		})
 
 		t.Run(pair.name+"/imperative", func(t *testing.T) {
-			assertRendersScene(t, spec.Width, spec.Height, func(eng *offscreen.Window) {
+			assertRendersScene(t, spec.Width, spec.Height, func(eng *gfxtest.Window) {
 				eng.Body().AppendChild(element.Box(demo.Default.Container, pair.imperative()))
 			})
 		})
@@ -173,7 +173,7 @@ func mountBoth(
 
 	t.Run(name+"/reactive", func(t *testing.T) {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		ui.CreateRoot(env.Window.Document().Body()).Render(
 			ui.Box.Style(demo.Default.Container, pair.reactive()),
@@ -184,7 +184,7 @@ func mountBoth(
 
 	t.Run(name+"/imperative", func(t *testing.T) {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		env.Window.Body().AppendChild(element.Box(demo.Default.Container, pair.imperative()))
 		env.Flush()

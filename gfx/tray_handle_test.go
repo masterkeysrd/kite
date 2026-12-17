@@ -11,16 +11,17 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 func TestTrayPanelLifecycleOnApp(t *testing.T) {
-	pApp := newMockPlatformApp()
+	pApp := newRig(t, gfx.AppConfig{Accessory: true}, backend.CapWindowSize)
 	memTray := tray.NewMemoryTray()
-	pApp.trayFactory = func() tray.Tray { return memTray }
+	pApp.driver.BindTray(memTray)
+	app := pApp.app
 
-	app := newMockApp(t, gfx.AppConfig{Accessory: true}, pApp)
 	panel := app.TestPanel(gfx.PanelConfig{Hidden: true,
 		Width:      280,
 		Height:     180,
@@ -34,13 +35,11 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 	th.OnClick(th.TogglePanel(panel))
 
 	eng := testHost(panel)
-	pApp.hostOn(eng)
+
 	panel.Body().AppendChild(element.Box(style.S().Height(style.Px(140))))
 
-	done := make(chan error, 1)
-	go func() { done <- app.Run(t.Context()) }()
-
-	<-pApp.ready
+	pApp.start(t, 1)
+	defer pApp.stop(t)
 
 	if memTray.Title() != "Mini" || memTray.Tooltip() != "Mini Tooltip" {
 		t.Fatalf("unexpected tray metadata: %q / %q", memTray.Title(), memTray.Tooltip())
@@ -51,19 +50,15 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 
 	// Left click opens the panel and auto-sizes it to 140.
 	memTray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
-	waitUntil(t, eng.Visible, "tray handler to show panel")
+	pApp.check(t, eng.Visible, "tray handler to show panel")
 	if !eng.Visible() {
 		t.Fatal("expected panel engine to become visible on left-click")
 	}
-	waitUntil(t, func() bool {
-		_, h, _ := pApp.windows[0].Size()
+	pApp.check(t, func() bool {
+		_, h, _ := pApp.window(0).Size()
 		return h == 140
 	}, "panel auto-height 140")
 
-	app.Quit()
-	if err := <-done; err != nil {
-		t.Fatalf("App.Run error: %v", err)
-	}
 }
 
 func TestNoPlatformTrayImportsInGFXPackages(t *testing.T) {

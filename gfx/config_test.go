@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
 
@@ -329,7 +330,10 @@ func TestCaptureAppEnvironment(t *testing.T) {
 }
 
 func TestNewResolvedConfigRecordsSources(t *testing.T) {
-	app, err := New(newRunFakeApp(), AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerGo}})
+	app, err := New(
+		headless.New(headless.Config{}),
+		AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerGo}},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +346,8 @@ func TestNewResolvedConfigRecordsSources(t *testing.T) {
 
 func TestNewInvalidExplicitSettingFailsImmediately(t *testing.T) {
 	app, err := New(
-		newRunFakeApp(), AppConfig{Renderer: RendererConfig{Rasterizer: Rasterizer(99)}},
+		headless.New(headless.Config{}),
+		AppConfig{Renderer: RendererConfig{Rasterizer: Rasterizer(99)}},
 	)
 	if err == nil || !strings.Contains(err.Error(), "Renderer.Rasterizer") {
 		t.Fatalf("New error = %v, want Renderer.Rasterizer validation failure", err)

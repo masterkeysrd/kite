@@ -2,7 +2,8 @@ package gfxtest
 
 import (
 	"fmt"
-	"slices"
+	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
@@ -13,12 +14,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
-
-type nativeMenu struct {
-	data   menu.Menu
-	origin geom.Point
-	done   func(bool)
-}
 
 type managedMenu struct {
 	data   menu.Menu
@@ -37,17 +32,17 @@ func (s *loopSet) ManagedMenu(w *host.Window, m menu.Menu, at geom.Point) {
 
 // Live drives a running window and its popup documents from the test goroutine.
 type Live struct {
-	win          *FakeWindow
+	win          *headless.Window
 	loops        *loopSet
 	user         domtest.User
-	owners       map[dom.Element]*FakeWindow
+	owners       map[dom.Element]*headless.Window
 	bar, context menuProjection
-	native       *nativeMenu
+	native       *headless.NativeMenu
 }
 
-// Harness binds one input session to a running fake window or panel.
-func (w *FakeWindow) Harness() *Live {
-	l := &Live{win: w, loops: &w.app.loops, owners: make(map[dom.Element]*FakeWindow)}
+// Harness binds one input session to a running headless window or panel.
+func (p *Driver) Harness(w *headless.Window) *Live {
+	l := &Live{win: w, loops: &p.loops, owners: make(map[dom.Element]*headless.Window)}
 	l.loops.wait()
 	l.user = testutil.NewDriver(l.loops.tb, l.pointer, l.send, l.loops.wait)
 	return l
@@ -56,14 +51,14 @@ func (w *FakeWindow) Harness() *Live {
 // User returns this session's input driver.
 func (l *Live) User() domtest.User { return l.user }
 
-func (l *Live) on(w *FakeWindow, fn func(*host.Window)) {
+func (l *Live) on(w *headless.Window, fn func(*host.Window)) {
 	s := l.loops
 	s.tb.Helper()
 	s.mu.Lock()
-	eng := s.documents[w.id]
+	eng := s.documents[w.ID()]
 	s.mu.Unlock()
 	if eng == nil {
-		s.tb.Fatalf("document %v is not running", w.id)
+		s.tb.Fatalf("document %v is not running", w.ID())
 		return
 	}
 	done := make(chan struct{})
@@ -72,11 +67,11 @@ func (l *Live) on(w *FakeWindow, fn func(*host.Window)) {
 	select {
 	case <-done:
 	default:
-		s.tb.Fatalf("document %v stopped before the test action", w.id)
+		s.tb.Fatalf("document %v stopped before the test action", w.ID())
 	}
 }
 
-func (l *Live) screen(w *FakeWindow) domtest.Screen {
+func (l *Live) screen(w *headless.Window) domtest.Screen {
 	var doc dom.Document
 	l.on(w, func(eng *host.Window) { doc = eng.Document() })
 	run := func(read func() []dom.Element) []dom.Element {
@@ -104,7 +99,7 @@ func (l *Live) pointer(el dom.Element, b event.MouseButton, mod key.Mod) (geom.P
 		return p, err
 	}
 	projection := &l.bar
-	var selection *nativeMenu
+	var selection *headless.NativeMenu
 	if _, ok := l.context.items[el]; ok {
 		projection = &l.context
 		selection = l.native
@@ -118,24 +113,7 @@ func (l *Live) pointer(el dom.Element, b event.MouseButton, mod key.Mod) (geom.P
 	}
 	w := l.win
 	var stale bool
-	w.enqueue(func() {
-		if selection != nil {
-			w.mu.Lock()
-			if w.native != selection {
-				w.mu.Unlock()
-				stale = true
-				return
-			}
-			w.native = nil
-			w.mu.Unlock()
-		}
-		if fn != nil {
-			fn()
-		}
-		if selection != nil {
-			selection.done(true)
-		}
-	})
+	w.Select(selection, fn, func(ok bool) { stale = !ok })
 	l.loops.wait()
 	if stale {
 		return p, fmt.Errorf("native context menu is no longer open")
@@ -143,15 +121,12 @@ func (l *Live) pointer(el dom.Element, b event.MouseButton, mod key.Mod) (geom.P
 	return p, nil
 }
 
-func (l *Live) deepest() *FakeWindow {
+func (l *Live) deepest() *headless.Window {
 	w := l.win
-	a := w.app
-	a.mu.Lock()
-	windows := slices.Clone(a.windows)
-	a.mu.Unlock()
+	windows := l.loops.driver.Windows()
 	for _, child := range windows {
-		owned := child.opts.Parent != nil && child.opts.Parent.ID() == w.id
-		if owned && !child.closed.Load() && child.Visible() {
+		owned := child.ParentID() == w.ID()
+		if owned && !child.Closed() && child.Visible() {
 			w = child
 		}
 	}
@@ -161,20 +136,18 @@ func (l *Live) deepest() *FakeWindow {
 func (l *Live) contextRoot() (dom.Element, domtest.Screen, geom.Point) {
 	l.loops.wait()
 	w := l.win
-	w.mu.Lock()
-	n := w.native
-	w.mu.Unlock()
+	n := w.ContextMenu()
 	if n != nil {
 		if l.native != n {
 			l.native = n
-			l.context.build(n.data, dom.RoleMenu)
+			l.context.build(n.Data, dom.RoleMenu)
 		}
 		root := l.context.root
-		return root, domtest.Within(root).Bind(l.loops.tb), n.origin
+		return root, domtest.Within(root).Bind(l.loops.tb), n.Origin
 	}
 	s := l.loops
 	s.mu.Lock()
-	m := s.menus[s.documents[w.id]]
+	m := s.menus[s.documents[w.ID()]]
 	s.mu.Unlock()
 	if m.data.IsEmpty() {
 		return nil, domtest.Screen{}, geom.Point{}
@@ -199,7 +172,7 @@ func (l *Live) QueryAppMenu() dom.Element {
 	if bar := l.Screen().QueryByRole(dom.RoleMenuBar, ""); bar != nil {
 		return bar
 	}
-	if m := l.win.AppMenu(); l.win.appMenuHost.Load() && !m.IsEmpty() {
+	if m := l.win.AppMenu(); l.win.Capabilities().Has(backend.CapAppMenu) && !m.IsEmpty() {
 		return l.bar.build(m, dom.RoleMenuBar)
 	}
 	return nil

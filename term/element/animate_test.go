@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -30,7 +30,7 @@ func TestAnimateStyle(t *testing.T) {
 	for _, stop := range []string{"finish", "cancel", "disconnect"} {
 		t.Run(stop, func(t *testing.T) {
 			clk := &frameClock{}
-			e := term.New(mock.New(40, 10), term.WithOptions(term.Options{Clock: clk}))
+			e := term.New(headless.New(40, 10), term.WithOptions(term.Options{Clock: clk}))
 			defer e.Stop()
 
 			el := element.Box()
@@ -80,7 +80,7 @@ func TestAnimateStyle(t *testing.T) {
 
 func TestAnimatePreservesRulesWithoutDuplication(t *testing.T) {
 	clk := &frameClock{}
-	e := term.New(mock.New(40, 10), term.WithOptions(term.Options{Clock: clk}))
+	e := term.New(headless.New(40, 10), term.WithOptions(term.Options{Clock: clk}))
 	defer e.Stop()
 
 	hoverColor := style.Hex("#222222")
@@ -140,7 +140,7 @@ func TestAnimatePreservesRulesWithoutDuplication(t *testing.T) {
 
 func TestAnimateDisconnectedElementDoesNotWakeEngine(t *testing.T) {
 	clk := &frameClock{}
-	e := term.New(mock.New(40, 10), term.WithOptions(term.Options{Clock: clk}))
+	e := term.New(headless.New(40, 10), term.WithOptions(term.Options{Clock: clk}))
 	defer e.Stop()
 
 	el := element.Box()

@@ -8,13 +8,13 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
 func TestInput_ClickToSetCursor(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 	defer eng.Stop()
 
@@ -50,7 +50,7 @@ func TestInput_ClickToSetCursor(t *testing.T) {
 }
 
 func TestTextArea_ClickToSetCursor(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 	defer eng.Stop()
 
@@ -92,7 +92,7 @@ func TestTextArea_ClickToSetCursor(t *testing.T) {
 }
 
 func TestOverlay_ClickToSetCursor(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 	defer eng.Stop()
 

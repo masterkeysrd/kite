@@ -6,7 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -31,7 +31,7 @@ func fruitSelect() (*element.SelectElement, *[]string) {
 func mountSelect(t *testing.T, sel *element.SelectElement) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 400},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 400},
 	})
 	env.Window.Body().AppendChild(element.Box(sel).Style(style.S().Padding(20)))
 	env.Flush()
@@ -259,7 +259,7 @@ func TestSelectIsRemovedCleanlyWhileOpen(t *testing.T) {
 	sel, _ := fruitSelect()
 	host := element.Box(sel)
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 400},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 400},
 	})
 	env.Window.Body().AppendChild(host)
 	env.Flush()
@@ -287,7 +287,7 @@ func TestDeclarativeSelectIsControlled(t *testing.T) {
 		)
 	})
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	uitest.Mount(t, env, app())
 	sel := env.GetNodeByID("pick").(*element.SelectElement)

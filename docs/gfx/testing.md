@@ -32,7 +32,7 @@ The viewport is in logical pixels:
 ```go
 func TestGreeter(t *testing.T) {
 	env := uitest.Render(t, Greeter(), gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 320, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 320, Height: 120},
 	})
 
 	screen, user := env.Screen(), env.User()
@@ -57,9 +57,10 @@ func TestGreeter(t *testing.T) {
 | `env.Resize(w, h, scale)` | Change the viewport and scale factor |
 
 For imperative elements use `env := gfxtest.New(t, gfxtest.Config{})` without Kitex.
-This creates an 800×600 [`gfx/offscreen`](services.md#where-a-gfx-app-runs) window
-with an in-memory recorder. Set `cfg.Offscreen.ScaleFactor = 2` for twice the density
-or `cfg.Offscreen.Clipboard = fake` to supply a clipboard. To mount Kitex after
+The test goroutine owns this document. Read and change the DOM directly, then
+step the loop with `env.Flush()` or a user action. This creates an 800×600 [`gfx/backend/headless`](services.md#where-a-gfx-app-runs) window
+with an in-memory recorder. Set `cfg.Headless.ScaleFactor = 2` for twice the density
+or `cfg.Headless.Clipboard = fake` to supply a clipboard. To mount Kitex after
 configuring a live environment, use `h := uitest.Mount(t, env, node)` once and
 `h.Rerender(next)` for subsequent updates.
 
@@ -171,19 +172,19 @@ snapshot with names, states and submenus. Clicking an enabled action uses the
 selection callback; disabled items reject the click and leave the menu open.
 
 For managed popup windows call `fp.EnablePopupWindows()` before opening, then use
-`live := fakeWindow.Harness()` with `live.Screen()`, `live.User()` and the same menu
+`live := fp.Harness(win)` with `live.Screen()`, `live.User()` and the same menu
 queries. The fake backend accepts native context menus. `fp.HostAppMenu()` enables
 native application menus. Live queries run on the owning document loop; pass the
 results to the user driver rather than reading DOM state outside a document task.
 
 Only the harness waits. Live user actions and `fp.WaitForIdle()` wait on passive
-activity signals for the app pump, callback queue, platform commands and every
+activity signals for the app pump, callback queue, platform commands, GPU work and every
 window, panel and popup loop. Posted work invalidates an idle observation. A
-two-second timeout names busy resources. No observer is installed by default;
+two-second timeout names each busy loop and its current task. No observer is installed by default;
 production loops do not wait for one another or change their scheduling.
 
 `gfxtest.New` attaches the overlay context menu fallback and supplies a memory tray.
-Use `cfg.Offscreen.Tray` for a custom tray or `cfg.NoTray = true` to omit the default.
+Use `cfg.Headless.Tray` for a custom tray or `cfg.NoTray = true` to omit the default.
 `gfxtest.NewTrayPanel(t, cfg)` starts hidden.
 
 | Method | Use it to |
@@ -199,11 +200,9 @@ Use `cfg.Offscreen.Tray` for a custom tray or `cfg.NoTray = true` to omit the de
 | `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `WindowState.Visible`) |
 | `env.SetAppMenuHosted(hosted)` | Simulate the resolved application menu presentation: `true` is `PresentNative` (the OS bar shows it, `ui.AppMenu` renders nothing), `false` is `PresentManaged` |
 | `env.AppMenuHosted()` | Report whether the simulated OS bar shows the application menu |
-| `cfg.Offscreen.Traits` | Run with explicit platform Traits, for example `MenuBarAltKeys` to test Alt / F10 menu bar keys |
+| `cfg.Headless.Traits` | Run with explicit platform Traits, for example `MenuBarAltKeys` to test Alt / F10 menu bar keys |
 | `env.SetAutoHeight(v)` | Enable auto-height root layout behavior for panel tests |
 | `env.MeasureContentHeight(w)` | Measure the laid-out content height of the mounted root at width `w` |
-
-If you build a standalone engine with `offscreen.New` outside `gfxtest` and want Kite's built-in context menu overlay, call `gfx.AttachContextMenuFallback(eng)` once after creating it.
 
 ## Test window controls, opacity, and accessibility
 
@@ -224,12 +223,14 @@ The headless environment simulates the host-side window state that custom titleb
 | `env.NativeTransparency()` | Read the opacity value last applied by the simulated native window |
 | `env.ReducedTransparency()` / `env.SetReducedTransparency(v)` | Inspect or flip the simulated OS reduce-transparency flag (driving `UseTheme` and `style.Q().ReducedTransparency()`) |
 
-## Test multi-surface apps with a fake platform
+## Test multi-surface apps on headless
 
-`gfx.AppConfig`, `gfx.TrayConfig` and `gfx.PanelConfig` have no fields for fake backends. Build the app through `gfxtest`, which opens its windows, panels and trays on an in-memory `FakePlatform` through the platform host instead of the operating system:
+`gfxtest.NewApp` runs real document loops. Use the driver for OS events and
+`fp.Harness(win)` for queries and actions. Direct DOM access belongs in a task
+on the owning loop, not on the test goroutine.
 
 ```go
-fp := gfxtest.NewFakePlatform()
+fp := gfxtest.NewDriver()
 mem := tray.NewMemoryTray()
 fp.BindTray(mem) // the next tray the app opens
 
@@ -243,33 +244,48 @@ app.OnStart(func(ctx context.Context) error {
 app.CreateTray(gfx.TrayConfig{Title: "Mini"})
 
 go app.Run(ctx)
-win := <-fp.Opened() // *gfxtest.FakeWindow
+win := <-fp.Opened() // *headless.Window
 ```
 
 | Helper | Purpose |
 | --- | --- |
-| `gfxtest.NewFakePlatform()` | In-memory platform that records every window, panel and tray the app opens |
+| `gfxtest.NewDriver()` | In-memory platform that records every window, panel and tray the app opens |
 | `gfxtest.NewApp(t, cfg, fp)` | `*gfx.App` whose surfaces open on `fp` with a no-op GPU |
 | `fp.Opened()` / `fp.Windows()` / `fp.Trays()` | Observe opened surfaces in order |
 | `fp.BindTray(t)` | Use your own `*tray.MemoryTray` for the next tray the app opens |
 | `fp.HostAppMenu()` | Report an OS-hosted application menu (like the macOS menu bar) and record it |
-| `fp.AppMenuHostAbsent()` / `FakeWindow.SetAppMenuHost(bool)` | Windows that can hand their menu to the OS but start without a host; start and stop the host while the app runs, as KDE's Global Menu registrar does |
+| `fp.AppMenuHostAbsent()` / `headless.Window.SetAppMenuHost(bool)` | Windows that can hand their menu to the OS but start without a host; start and stop the host while the app runs, as KDE's Global Menu registrar does |
 | `fp.NoWindowManagement()` / `fp.NoWindowManagementIn(title)` | Windows that cannot be sized, maximized, minimized or focused, for every window or only those with the title |
 | `fp.NativeOpacityIn(title)` | Windows with that title apply opacity natively; the others fade client-side |
-| `FakeWindow` accessors | `Title`, `Panel`, `Frameless`, `Resizable`, `Dimensions`, `Visible`, `Pinned`, `Anchor`, `AppMenu`, `Closed`; `Resize` and `RequestClose` drive the app as the OS would |
+| `headless.Window` accessors | `Title`, `Panel`, `Frameless`, `Resizable`, `Dimensions`, `Visible`, `Pinned`, `Anchor`, `AppMenu`, `Closed`; `Resize` and `RequestClose` drive the app as the OS would |
 
-To exercise one run, build the app on a real backend (`skyglow.New`), or use the helpers above with `app.Run`. An app run through `FakePlatform` never opens a real window or GPU.
+After external changes, call `fp.WaitForIdle()` before asserting state. The driver
+waits for immediate work, not future timers. Wait on an event for future work.
 
-`FakePlatform` runs each window's host loop on a goroutine of its own, like a real backend, so handle setters (`SetTitle`, `SetOpacity`, `Show`, ...) are applied on other goroutines than the test. A test that drives the document directly posts to the window's frame loop with `win.Post` instead of touching it from the test goroutine. Wait for the outcome with a polling helper instead of reading `State()` right after the call:
+## Capture without a test harness
 
-```go
-win.SetTitle("After")
-eventually(t, func() bool {
-    return win.State().Title == "After"
-}, "the new title")
-```
+Pass `headless.New(headless.Config{})` to `gfx.New` to run without a display or GPU.
+`GPUNone` is the default. `GPURecord` retains the latest presented list per
+window for driver inspection. `GPUOffscreen` needs a GPU and enables pixel capture.
 
-Setters on handles that are not running (before `app.Run`, or the bare handle that `gfx.WindowOf` returns for a headless `gfxtest.Environment`) apply immediately.
+To control an app directly, pass `d := headless.NewDriver(headless.DriverConfig{})`
+in `headless.Config.Driver` and call `app.ObserveLoops(d.Observer(nil))` before
+`Run`. After startup, `d.Settle()` waits for document loops, the app callbacks,
+the platform pump, pending commands and the renderer. A two-second timeout
+reports busy resources and the current loop tasks. `d.WaitForIdle(limit)` sets
+a different bound. `gfxtest.NewApp` installs this observer automatically.
+
+Set `DriverConfig.Start` to freeze animation time and call `d.Advance(delta)`
+to move it. With `ManualTicks`, call `d.Tick()` to supply a display refresh.
+Use `testing/synctest` for Go timers, not for settling.
+
+Use `gfx.AppConfig{Fonts: gfx.NewFontRegistry()}` for embedded fonts. Create a
+window, render its contents, and await `win.Open()` and `win.Capture()` from
+`OnStart`, not the window loop. `frame.List` and `frame.SVG()` represent a fresh
+paint, not a cached frame. `frame.Image` is nil without `backend.CapCapture`.
+Native surfaces include overlays. A visible overlay popup records only its own
+content at the local origin. Closed or destroyed surfaces and hidden or detached
+overlay popups reject capture.
 
 ## Test logic without a renderer
 

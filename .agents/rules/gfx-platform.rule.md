@@ -8,7 +8,6 @@ spec:
   triggers:
     globs:
       - "gfx/*.go"
-      - "gfx/offscreen/**"
       - "gfx/gfxtest/**"
       - "gfx/backend/**"
       - "internal/gfx/platform/**"
@@ -32,8 +31,10 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   calls `New(b backend.Backend, cfg) (*App, error)`, then `CreateWindow` / `CreatePanel` /
   `CreateTray`, `Run`. `gfx` never chooses a backend; there is no `gfx.Run` / `gfx.RunTray`.
   Examples pick one per build with `backend_native.go` (`//go:build !js`, skyglow) and
-  `backend_js.go` (web). Headless or caller-supplied targets use `gfx/offscreen`; tests use
-  `gfx/gfxtest`.
+  `backend_js.go` (web). Headless apps use `gfx/backend/headless`. `gfxtest.New` steps one
+  document on the test goroutine; `gfxtest.NewApp` uses independent loops. Only the
+  former permits direct DOM access from the test. `Capture` records on demand on
+  the document loop. Only `GPUOffscreen` enables `CapCapture` for pixel readback.
 - Config is plain structs (`AppConfig`, `WindowConfig`, `PanelConfig`, `TrayConfig`) with zero
   value = default, no pointer fields (`TestConfigStructsHaveNoPointerFields`). Shared window and
   panel fields keep identical names and types (`TestSharedSurfaceFieldsMatch`). Live state
@@ -124,7 +125,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   explicitly and guard `backend.Window` at compile time. `Window.Capabilities` is the only
   source of capabilities; a backend publishes the new snapshot before it posts
   `RawCapsChangeEvent`.
-  `backend.Backend` implements `Traits`, `Start`, `CreateWindow`, `PollEvents`, `Wake`,
+  `backend.Backend` implements `Traits`, `Capture`, `Start`, `CreateWindow`, `PollEvents`, `Wake`,
   `WindowsClosed`, `Close` and `backend.TrayService` (`SupportsTray`, `CreateTray`).
 - `Caps` belong to one surface: the resolver holds none. Fallbacks and warnings for a surface
   use that surface's `eng.Caps()` (`Resolver.ResolveFor` / `ResolveLive`);

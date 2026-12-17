@@ -20,7 +20,7 @@ import (
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/ui"
@@ -44,7 +44,7 @@ func TestTrail_New_DynamicFrames(t *testing.T) {
 		return ui.Box(ui.BoxProps{}, boxes...)
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -99,7 +99,7 @@ func TestTrailStaticReleasesBox(t *testing.T) {
 			app := trail.Static(items, func(value string, _ int) kitex.Node {
 				return probe.Props(value)
 			})
-			b := mock.New(80, 24)
+			b := headless.New(80, 24)
 			inst, err := trail.New(app, trail.WithBackend(b))
 			if err != nil {
 				t.Fatal(err)
@@ -184,7 +184,7 @@ func TestStaticFlushHeapIsBounded(t *testing.T) {
 				}
 				return kitex.Fragment(logRows, status.Props(n))
 			})
-			b := mock.New(48, 8)
+			b := headless.New(48, 8)
 			inst, err := trail.New(app(), trail.WithBackend(b))
 			if err != nil {
 				t.Fatal(err)
@@ -257,7 +257,7 @@ func TestTrail_Static(t *testing.T) {
 		)
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -331,7 +331,7 @@ func TestTrail_UseApp_Exit(t *testing.T) {
 		return ui.Box(ui.BoxProps{}, kitex.Text("running"))
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -391,7 +391,7 @@ func TestTrail_WithCtrlCExit(t *testing.T) {
 		return ui.Box(ui.BoxProps{}, kitex.Text("app"))
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b), trail.WithCtrlCExit(true))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -437,7 +437,7 @@ func TestTrail_UseInput_And_Println(t *testing.T) {
 		return ui.Box(ui.BoxProps{}, kitex.Text("interactive"))
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -492,7 +492,7 @@ func TestTrail_Exit_FlushesFinalStateAndStatic(t *testing.T) {
 		)
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -554,7 +554,7 @@ func TestTrail_Exit_FlushesFinalStateAndStatic(t *testing.T) {
 }
 
 func TestTrail_Render_WaitUntilExit(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		app := trail.UseApp()
 		trail.UseInput(func(input string, k event.KeyEvent) {
@@ -592,7 +592,7 @@ func TestTrail_Render_WaitUntilExit(t *testing.T) {
 }
 
 func TestTrail_Rerender(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	App1 := ui.Box(ui.BoxProps{Style: style.S().Height(style.Cells(1))}, kitex.Text("Hello"))
 	inst, err := trail.New(App1, trail.WithBackend(b))
 	if err != nil {
@@ -616,7 +616,7 @@ func TestTrail_Rerender(t *testing.T) {
 }
 
 func TestTrail_Clear(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	var setCount func(int)
 	var setHeader func(bool)
 	mounts, cleanups := 0, 0
@@ -683,7 +683,7 @@ func TestTrail_Clear(t *testing.T) {
 }
 
 func TestTrail_Clear_Running(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	cleanups := 0
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		app := trail.UseApp()
@@ -727,7 +727,7 @@ func TestTrail_Clear_Running(t *testing.T) {
 }
 
 func TestTrail_Unmount(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	var cleanupRan atomic.Bool
 
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -768,7 +768,7 @@ func TestTrail_Unmount(t *testing.T) {
 }
 
 func TestTrail_UseInput_IsActive(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	var receivedInput string
 
 	type AppProps struct {
@@ -812,7 +812,7 @@ func TestTrail_UseInput_IsActive(t *testing.T) {
 }
 
 func TestTrail_UseFocus_And_FocusManager(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	var fm trail.FocusManager
 
 	btnRef := kitex.CreateRef[dom.Element]()
@@ -867,7 +867,7 @@ func TestTrail_UseFocus_And_FocusManager(t *testing.T) {
 }
 
 func TestTrail_MeasureElement(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	boxRef := kitex.CreateRef[dom.Element]()
 
 	App := kitex.FC("MeasureApp", func(_ kitex.NoProps) kitex.Node {
@@ -896,7 +896,7 @@ func TestTrail_MeasureElement(t *testing.T) {
 }
 
 func TestTrail_WithInterceptLog_And_LogWriter(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 
 	// Test LogWriter directly
 	inst, err := trail.New(ui.Box(ui.BoxProps{}), trail.WithBackend(b))
@@ -912,7 +912,7 @@ func TestTrail_WithInterceptLog_And_LogWriter(t *testing.T) {
 	}
 
 	// Test WithInterceptLog option in Run
-	b2 := mock.New(80, 24)
+	b2 := headless.New(80, 24)
 	App2 := kitex.FC("App2", func(_ kitex.NoProps) kitex.Node {
 		app := trail.UseApp()
 		trail.UseInput(func(input string, k event.KeyEvent) {
@@ -946,7 +946,7 @@ func TestTrail_WithInterceptLog_And_LogWriter(t *testing.T) {
 }
 
 func TestTrail_UseStdout_And_UseStderr(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	var viewportSz geom.Size
 
 	App := kitex.FC("StreamsApp", func(_ kitex.NoProps) kitex.Node {
@@ -1029,7 +1029,7 @@ func TestTrail_ResumeSession_ManyStaticItemsWithActiveBottomUI(t *testing.T) {
 		)
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -1110,7 +1110,7 @@ func TestTrail_StreamingText_BottomUIStaysVisibleThroughoutAndAfterStatic(t *tes
 		)
 	})
 
-	b := mock.New(80, 20)
+	b := headless.New(80, 20)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -1229,7 +1229,7 @@ func TestTrail_Static_InheritsParentContext(t *testing.T) {
 		)
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("failed to create trail instance: %v", err)
@@ -1281,7 +1281,7 @@ func TestTrail_LateChildKeepsItsPosition(t *testing.T) {
 		return kitex.Text("LATE")
 	})
 
-	b := mock.New(40, 10)
+	b := headless.New(40, 10)
 	inst, err := trail.New(ui.Box(ui.BoxProps{
 		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
 	},
@@ -1335,7 +1335,7 @@ func TestTrail_StoreUpdateAfterUnflushedPreviousInstance(t *testing.T) {
 			_ = kites.Use(store, func(s transcriptState) int { return s.Epoch })
 			return kitex.Text("prev")
 		})
-		b1 := mock.New(80, 24)
+		b1 := headless.New(80, 24)
 		inst1, err := trail.New(PrevComp(), trail.WithBackend(b1))
 		if err != nil {
 			t.Fatalf("trail.New failed: %v", err)
@@ -1357,7 +1357,7 @@ func TestTrail_StoreUpdateAfterUnflushedPreviousInstance(t *testing.T) {
 		return kitex.Text("ok")
 	})
 
-	b2 := mock.New(80, 24)
+	b2 := headless.New(80, 24)
 	inst2, err := trail.New(Comp(), trail.WithBackend(b2))
 	if err != nil {
 		t.Fatalf("trail.New failed: %v", err)
@@ -1407,7 +1407,7 @@ func TestTrail_OnScrollback_And_InspectState(t *testing.T) {
 		return kitex.Fragment(staticNode, ui.Box(ui.BoxProps{}, liveRows...))
 	})
 
-	b := mock.New(72, 20)
+	b := headless.New(72, 20)
 	inst, err := trail.New(App(), trail.WithBackend(b), trail.WithInterceptLog(true))
 	if err != nil {
 		t.Fatalf("trail.New failed: %v", err)

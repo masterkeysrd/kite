@@ -178,8 +178,11 @@ func TestNewWindowIDIsUniqueAndNeverZero(t *testing.T) {
 }
 
 func TestCapsStringAllNamed(t *testing.T) {
-	if len(capNames) != 21 {
-		t.Fatalf("capNames has %d entries, want 21", len(capNames))
+	if len(capNames) != 22 {
+		t.Fatalf("capNames has %d entries, want 22", len(capNames))
+	}
+	if got := CapCapture.String(); got != "Capture" {
+		t.Fatalf("capture cap = %q", got)
 	}
 	if got := CapActivation.String(); got != "Activation" {
 		t.Fatalf("last cap = %q", got)

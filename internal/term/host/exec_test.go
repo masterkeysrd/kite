@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 )
 
@@ -46,7 +46,7 @@ func TestExecProcessRunning(t *testing.T) {
 		t.Run(fmt.Sprintf("callback=%v", callback), func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			b := mock.New(20, 4)
+			b := headless.New(20, 4)
 			e := host.New(b, host.Options{})
 			e.Mount(element.Input("ready"))
 			cmd := child("wait")
@@ -124,7 +124,7 @@ func TestExecProcessRunning(t *testing.T) {
 }
 
 func TestExecErrors(t *testing.T) {
-	b := mock.New(20, 4)
+	b := headless.New(20, 4)
 	e := host.New(b, host.Options{})
 	defer e.Stop()
 	injected := errors.New("injected")
@@ -189,7 +189,7 @@ func TestExecErrors(t *testing.T) {
 }
 
 func TestExecProcess_StopSkipsResume(t *testing.T) {
-	b := mock.New(20, 4)
+	b := headless.New(20, 4)
 	e := host.New(b, host.Options{})
 
 	r, w, err := os.Pipe()

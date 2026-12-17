@@ -84,12 +84,11 @@
 //
 // # Rendering without a window
 //
-// The [github.com/masterkeysrd/kite/gfx/offscreen] package creates engines that
-// draw nowhere or into your own [Driver], such as a recorder, with embedded
-// fonts and no clipboard so output is deterministic. To step frames yourself,
-// skip Run and call Flush or StepFrame on the engine. For tests, the
-// [github.com/masterkeysrd/kite/gfx/gfxtest] package builds on it with an
-// in-memory driver and a fake platform: a test can type into a field, check its
-// value, or inspect the glyphs drawn in the last frame without opening a native
-// window.
+// Use [github.com/masterkeysrd/kite/gfx/backend/headless] with [New] to run
+// without native windows. After Open, Capture records the current document on
+// its loop. [Frame.SVG] works on every backend. [Frame.Image] is nil unless
+// the window advertises backend.CapCapture.
+//
+// [github.com/masterkeysrd/kite/gfx/gfxtest] also supports stepping a single
+// document directly on the test goroutine.
 package gfx

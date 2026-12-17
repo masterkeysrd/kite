@@ -53,6 +53,8 @@ const (
 	CapWindowState
 	// CapActivation reports [Activator] support.
 	CapActivation
+	// CapCapture supports rendering a supplied display list into RGBA pixels.
+	CapCapture
 )
 
 var capNames = [...]string{
@@ -60,7 +62,7 @@ var capNames = [...]string{
 	"ChildPopupWindow", "Theme", "Backdrop",
 	"Opacity", "TitleBar", "WindowControls", "OverlayControls",
 	"HitTestRegions", "WindowSize", "WindowPosition", "Display",
-	"AlwaysOnTop", "Fullscreen", "WindowState", "Activation",
+	"AlwaysOnTop", "Fullscreen", "WindowState", "Activation", "Capture",
 }
 
 // Has reports whether every capability in c is present in the set.

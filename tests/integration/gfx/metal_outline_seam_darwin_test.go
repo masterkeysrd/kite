@@ -7,7 +7,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
@@ -34,7 +34,7 @@ func TestMetalFlushOutlineHasNoSeamAtRoundedCorners(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	eng := offscreen.New(offscreen.Config{
+	eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width:       80,
 		Height:      60,
 		ScaleFactor: 2,

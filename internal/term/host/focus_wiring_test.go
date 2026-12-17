@@ -26,7 +26,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -118,7 +118,7 @@ func clearSyncFlags(n dom.Node) {
 // on a focusable element moves keyboard focus to that element with
 // ReasonPointer. This is the primary regression test for Bug 1.
 func TestDispatchMouseEvent_Mousedown_FocusesHitTarget(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 
@@ -143,7 +143,7 @@ func TestDispatchMouseEvent_Mousedown_FocusesHitTarget(t *testing.T) {
 // pressing a non-focusable element (a plain box with no dom.Focusable) blurs
 // the currently focused element.
 func TestDispatchMouseEvent_NonFocusable_BlursExistingFocus(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 
@@ -201,7 +201,7 @@ func TestDispatchMouseEvent_NonFocusable_BlursExistingFocus(t *testing.T) {
 // mousedown listener calls ev.PreventDefault(), the engine skips the focus
 // transfer, giving widgets a standard opt-out mechanism.
 func TestDispatchMouseEvent_PreventDefault_DoesNotFocus(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 
@@ -223,7 +223,7 @@ func TestDispatchMouseEvent_PreventDefault_DoesNotFocus(t *testing.T) {
 // TestDispatchMouseEvent_SwitchesFocus_BetweenTwoInputs verifies that
 // pressing a second focusable element steals focus from the first.
 func TestDispatchMouseEvent_SwitchesFocus_BetweenTwoInputs(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 
@@ -256,7 +256,7 @@ func TestDispatchMouseEvent_SwitchesFocus_BetweenTwoInputs(t *testing.T) {
 // element is focused and a key event arrives, the engine auto-focuses the first
 // focusable element in DOM tree order before dispatching the key.
 func TestDispatchKeyEvent_AutoFocusFirst_WhenNothingFocused(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 
@@ -278,7 +278,7 @@ func TestDispatchKeyEvent_AutoFocusFirst_WhenNothingFocused(t *testing.T) {
 // focusable elements, auto-focus selects the one that comes first in DOM
 // tree order (depth-first pre-order), not the last.
 func TestDispatchKeyEvent_AutoFocusFirst_OrderIsDOM(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 
@@ -295,7 +295,7 @@ func TestDispatchKeyEvent_AutoFocusFirst_OrderIsDOM(t *testing.T) {
 // TestDispatchKeyEvent_NoAutoFocus_WhenAlreadyFocused verifies that when an
 // element already has focus, a keydown does not move focus to the first element.
 func TestDispatchKeyEvent_NoAutoFocus_WhenAlreadyFocused(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 
@@ -318,7 +318,7 @@ func TestDispatchKeyEvent_NoAutoFocus_WhenAlreadyFocused(t *testing.T) {
 // auto-focusing, the key event is delivered to the newly focused element's
 // listeners — not silently dropped.
 func TestDispatchKeyEvent_KeyDeliveredToAutoFocusedElement(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 
@@ -340,7 +340,7 @@ func TestDispatchKeyEvent_KeyDeliveredToAutoFocusedElement(t *testing.T) {
 // focusable element exists, a keydown is dispatched to the document (original
 // fallback) rather than being dropped.
 func TestDispatchKeyEvent_NoFocusable_FallsBackToDocument(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := New(b, Options{})
 	defer eng.Stop()
 

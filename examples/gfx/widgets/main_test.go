@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
@@ -58,7 +58,7 @@ func inView(t *testing.T, env *gfxtest.Environment, id string) dom.Element {
 func mount(t *testing.T) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: windowWidth, Height: windowHeight},
+		Headless: gfxtest.WindowConfig{Width: windowWidth, Height: windowHeight},
 	})
 	uitest.Mount(t, env, App())
 	return env

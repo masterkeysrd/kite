@@ -14,6 +14,17 @@ Kite is one component and event model with several **ports**. A port supplies th
 
 GFX is the port where Kite draws every pixel itself, with its own layout engine and GPU renderer. A web view port would delegate drawing to an embedded browser, and a native port to the operating system's controls.
 
+## Headless rendering
+
+`term/backend/headless` records terminal frames. `gfx/backend/headless` uses the
+same window and frame lifecycle as desktop GFX without an OS window. `GPUNone`
+needs no graphics device. `GPURecord` retains the latest submitted list for tests.
+`GPUOffscreen` uses Metal on macOS, Vulkan on Linux or Direct3D 11 on Windows.
+
+`Capture` records a fresh display list and supports SVG on every GFX backend.
+Only headless `GPUOffscreen` advertises `CapCapture` for device pixels. Native
+swapchains and web canvases leave `Frame.Image` nil.
+
 ## Live resize
 
 Frames stay at the top left at their recorded scale. Uncovered pixels use the theme

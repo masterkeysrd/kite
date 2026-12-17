@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -15,7 +15,7 @@ import (
 )
 
 func TestCreateRootLifecycle(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	app := term.New(b)
 	env := termtest.Bind(t, app, b)
 	root := ui.CreateRoot(app.Document().Body())

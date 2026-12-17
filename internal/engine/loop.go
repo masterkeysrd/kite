@@ -192,7 +192,10 @@ func (l *Loop[R]) continuous(key InputKey, raw []R) {
 }
 
 func (l *Loop[R]) task() {
+	activity := l.observe()
+	activity.Task("macrotask")
 	if raw, ok := l.next(); ok {
+		activity.Task("input dispatch")
 		l.Dispatch(raw)
 		if l.Release != nil {
 			l.Release(raw)
@@ -323,6 +326,7 @@ func (l *Loop[R]) turn() (time.Duration, error) {
 	}
 	due, delay := l.frameDue()
 	if due {
+		l.observe().Task("render frame")
 		if err := l.render(tracer); err != nil {
 			return 0, err
 		}

@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
@@ -31,7 +31,7 @@ func TestLauncherRequests(t *testing.T) {
 		}
 
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+			Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 		})
 		revealErr := errors.New("file manager unavailable")
 		uitest.Mount(t, env, App.Props(AppProps{

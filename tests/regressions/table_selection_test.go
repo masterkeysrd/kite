@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
 
 	"github.com/masterkeysrd/kite/core/event"
 	gfxel "github.com/masterkeysrd/kite/gfx/element"
@@ -103,7 +102,7 @@ func TestTable_Term_RowSpanCellReleaseTextSelection(t *testing.T) {
 
 func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 360, Height: 220},
+		Headless: gfxtest.WindowConfig{Width: 360, Height: 220},
 	})
 
 	selColor := gfxstyle.RGBA(60, 130, 240, 180)

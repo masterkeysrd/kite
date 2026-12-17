@@ -6,13 +6,13 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
 func TestOverlay_Positioning(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	// Create an anchor at a fixed position
@@ -63,7 +63,7 @@ func TestOverlay_Positioning(t *testing.T) {
 }
 
 func TestOverlay_Flipping(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	// Create an anchor near the bottom edge
@@ -110,7 +110,7 @@ func TestOverlay_BestFit(t *testing.T) {
 	// If we have an overlay of height 15, it overflows both.
 	// We want to test that it picks the side with more space if they are unequal.
 
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	// Anchor at Y=5, Height=2. Top space: 5, Bottom space: 24 - 7 = 17.
@@ -148,7 +148,7 @@ func TestOverlay_HorizontalBestFit(t *testing.T) {
 	// Overlay width 50. Placement Left.
 	// Should flip to Right because it has more space (73 vs 5).
 
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	anchor := element.Box().Style(style.S().Width(style.Cells(2)).Height(style.Cells(3)).Margin(10, 0, 0, 5))
@@ -170,7 +170,7 @@ func TestOverlay_HorizontalBestFit(t *testing.T) {
 }
 
 func TestOverlay_SetConfig_UpdatesZIndex(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	anchor := element.Box()
@@ -209,7 +209,7 @@ func TestOverlay_SetConfig_UpdatesZIndex(t *testing.T) {
 }
 
 func TestOverlay_VariadicAndFluentConfig(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	anchor1 := element.Box()

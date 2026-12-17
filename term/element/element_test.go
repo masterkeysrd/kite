@@ -16,7 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -87,7 +87,7 @@ func TestDeclarativeAPI(t *testing.T) {
 }
 
 func TestInlineTreeConstruction(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	// Using declarative API
@@ -129,7 +129,7 @@ func TestInlineTreeConstruction(t *testing.T) {
 }
 
 func TestMixedTreeConstruction(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	box := element.Box(
@@ -743,7 +743,7 @@ func (e *intrinsicElement) CreateRenderObject() render.Object {
 // Computed.Display == DisplayInlineBlock even when the author set
 // RawStyle Display:Block.
 func TestIntrinsicStyle_Integration_InlineBlockForced(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 

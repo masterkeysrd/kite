@@ -7,13 +7,13 @@ import (
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func TestGfxGuideSignupForm(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 520, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 520, Height: 300},
 	})
 	uitest.Mount(t, env, signupForm())
 	field := formsServicesVisible(t, env, "signup-name")
@@ -41,7 +41,7 @@ func TestGfxGuideSignupForm(t *testing.T) {
 
 func TestGfxGuideServiceTable(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 520, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 520, Height: 300},
 	})
 	env.Window.Body().AppendChild(serviceTable())
 	env.Flush()

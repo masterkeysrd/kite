@@ -5,13 +5,13 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
 func BenchmarkHitTestScrollbar_1000Nodes(b *testing.B) {
-	mockBackend := mock.New(120, 40)
+	mockBackend := headless.New(120, 40)
 	e := New(mockBackend, Options{})
 	defer e.Stop()
 

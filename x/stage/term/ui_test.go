@@ -16,7 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/ui"
 
@@ -132,7 +132,7 @@ func TestStageApp_LayoutWidth(t *testing.T) {
 		},
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 

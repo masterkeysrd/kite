@@ -485,15 +485,35 @@ type TrayService interface {
 	CreateTray(TrayOptions) (tray.Tray, error)
 }
 
+// CaptureRequest describes a single offscreen draw independent of presentation.
+type CaptureRequest struct {
+	// List contains all definitions needed to draw the frame.
+	List *DisplayList
+	// Done receives owned pixels or an error on completion, on any goroutine.
+	Done func(*image.RGBA, error)
+}
+
+// NoCapture implements the fallback for backends without CapCapture.
+type NoCapture struct{}
+
+// Capture reports unsupported readback immediately on the calling goroutine.
+func (NoCapture) Capture(req CaptureRequest) {
+	req.Done(nil, errors.New("gfx: pixel capture unsupported"))
+}
+
 // Backend owns a shared OS event loop for windows and tray items.
 //
 // The app owns the main thread and calls [Backend.PollEvents] in a loop.
 // PollEvents returns only app events; the events of each window go to its
-// [Inbox]. Wake is safe from any goroutine. The window loop owns
+// [Inbox]. Wake and Capture are safe from any goroutine. The window loop owns
 // [Window.BeginFrame], [Window.EndFrame] and [Window.SetCanvasColor].
 // Other backend methods run on the thread that calls PollEvents.
 type Backend interface {
 	TrayService
+	// Capture renders a self-contained list without changing any live window.
+	// Any goroutine may submit it. The backend owns the list until it calls
+	// Done exactly once, without blocking the caller. Requires CapCapture.
+	Capture(CaptureRequest)
 	// Traits returns the platform conventions of the backend, fixed for its
 	// lifetime. It is safe to call before [Backend.Start].
 	Traits() Traits

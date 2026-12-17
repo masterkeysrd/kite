@@ -4,12 +4,12 @@ import (
 	"fmt"
 
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 )
 
 func Example() {
-	b := mock.New(5, 1)
+	b := headless.New(5, 1)
 	app := term.New(b, term.WithMouseMode(term.MouseModeClick))
 	defer app.Stop()
 

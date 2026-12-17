@@ -37,11 +37,16 @@ func (f *Frames) SetViewport(size geom.Size, scale float32) {
 
 // EndFrame renders the display list to the surface.
 func (f *Frames) EndFrame() error {
-	f.atlas.Apply(f.list)
+	return f.Record(f.list)
+}
+
+// Record renders a presented headless list on the test goroutine.
+func (f *Frames) Record(list *backend.DisplayList) error {
+	f.atlas.Apply(list)
 	if err := f.atlas.Upload(f.driver); err != nil {
 		return err
 	}
-	return DrawAndPresent(f.surface, f.list)
+	return DrawAndPresent(f.surface, list)
 }
 
 // DrawAndPresent completes both phases on the test thread.

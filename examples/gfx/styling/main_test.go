@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
@@ -34,7 +34,7 @@ func boundsOf(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
 
 func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: windowWidth, Height: windowHeight},
+		Headless: gfxtest.WindowConfig{Width: windowWidth, Height: windowHeight},
 	})
 	uitest.Mount(t, env, App())
 	env.Flush()

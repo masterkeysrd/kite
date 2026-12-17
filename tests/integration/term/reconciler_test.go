@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/ui"
 
@@ -193,7 +193,7 @@ func hasComponent(name string) bool { return len(matchingComponents(name)) > 0 }
 
 func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	doc := eng.Document()
 
@@ -241,7 +241,7 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 
 func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	doc := eng.Document()
 

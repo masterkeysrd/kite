@@ -85,7 +85,7 @@ You choose where the app runs by building a backend and passing it to `gfx.New`:
 | **Linux (64-bit)** | Wayland / X11 + Vulkan (`KITE_GFX_BACKEND=wayland\|x11`) | Needs `libvulkan1`, `libxkbcommon0`, and `libwayland-client0` or `libx11-6` |
 | **Windows (64-bit)** | Win32 `HWND` + Direct3D 11 / DXGI (hardware or WARP) | Per-Monitor DPI v2, DirectWrite rasterization, `IMM32` IME |
 | **Browser** | HTML `<canvas>` + WebGL2 (`GOOS=js GOARCH=wasm`) | Build the app on `web.New(web.Config{Canvas: "app"})` instead of `skyglow.New`, loaded via Go's `wasm_exec.js` |
-| **Headless** | `gfx/offscreen` or `gfx/gfxtest` | No window or GPU required |
+| **Headless** | `gfx/backend/headless` or `gfx/gfxtest` | No window or GPU required |
 
 ## Next steps
 

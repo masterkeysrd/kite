@@ -5,13 +5,13 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func TestProfileInputWidthsAndGlyphs(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 440, Height: 390},
+		Headless: gfxtest.WindowConfig{Width: 440, Height: 390},
 	})
 	uitest.Mount(t, env, App())
 	frame := env.LastScene()
@@ -38,7 +38,7 @@ func TestProfileInputWidthsAndGlyphs(t *testing.T) {
 
 func TestProfileValidation(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 440, Height: 390},
+		Headless: gfxtest.WindowConfig{Width: 440, Height: 390},
 	})
 	uitest.Mount(t, env, App())
 	env.Play("Grace", "<Tab>", "<Tab>", "<Enter>")

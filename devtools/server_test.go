@@ -23,7 +23,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -39,7 +39,7 @@ func TestDevToolsInstallServerLifecycle(t *testing.T) {
 	requested := occupied.Addr().String()
 
 	for cycle := range 2 {
-		eng := term.New(mock.New(40, 10))
+		eng := term.New(headless.New(40, 10))
 		t.Cleanup(eng.Stop)
 
 		insp, err := devtools.Install(eng, devtools.Options{
@@ -142,7 +142,7 @@ func requestOnLoop(eng *term.Engine, send func() (*http.Response, error)) (*http
 }
 
 func BenchmarkInspectorSnapshot(b *testing.B) {
-	eng := term.New(mock.New(80, 24))
+	eng := term.New(headless.New(80, 24))
 	defer eng.Stop()
 	eng.Document().AppendChild(element.NewInput(eng.Document(), "snapshot"))
 	eng.Frame()
@@ -153,7 +153,7 @@ func BenchmarkInspectorSnapshot(b *testing.B) {
 }
 
 func BenchmarkBroadcastIdle(b *testing.B) {
-	eng := term.New(mock.New(80, 24))
+	eng := term.New(headless.New(80, 24))
 	defer eng.Stop()
 	srv := devtools.NewDevToolsServer(eng, inspector.New(eng))
 	for b.Loop() {
@@ -165,7 +165,7 @@ func TestBlockedInspector(t *testing.T) {
 	for _, path := range []string{"/debug/xray", "/debug/trace/start", "/extensions/x/action"} {
 		t.Run(path, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				eng := term.New(mock.New(10, 5))
+				eng := term.New(headless.New(10, 5))
 				defer eng.Stop()
 				mux := http.NewServeMux()
 				devtools.NewDevToolsServer(eng, inspector.New(eng)).SetupRoutes(mux)
@@ -185,7 +185,7 @@ func TestBlockedInspector(t *testing.T) {
 				if index.Code != http.StatusOK || index.Body.Len() == 0 {
 					t.Error("dashboard unavailable")
 				}
-				other := term.New(mock.New(10, 5))
+				other := term.New(headless.New(10, 5))
 				defer other.Stop()
 				peer := http.NewServeMux()
 				devtools.NewDevToolsServer(other, inspector.New(other)).SetupRoutes(peer)
@@ -216,7 +216,7 @@ func TestBlockedInspector(t *testing.T) {
 
 func TestDevToolsServer_Profiling(t *testing.T) {
 	// Initialize Engine with a mock backend.
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -361,7 +361,7 @@ func (e *countingExtension) GetPayload(eng inspector.Target) any {
 }
 
 func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -472,7 +472,7 @@ func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 }
 
 func TestInspector_IncludesUAShadowSubtree(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -589,7 +589,7 @@ func (e *miniPluginMockExtension) HandleAction(eng inspector.Target, action stri
 }
 
 func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -739,7 +739,7 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 }
 
 func TestDevToolsServer_DebugOverlayEndpoints(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -789,7 +789,7 @@ func TestDevToolsServer_DebugOverlayEndpoints(t *testing.T) {
 }
 
 func TestDevToolsServer_ResetsOverlaysOnLastClientDisconnect(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -833,7 +833,7 @@ func TestDevToolsServer_ResetsOverlaysOnLastClientDisconnect(t *testing.T) {
 }
 
 func TestDevToolsServer_BroadcastKeepsNewestSnapshot(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -922,7 +922,7 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 }
 
 func testPseudoForcingTerm(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -1055,7 +1055,7 @@ func testPseudoForcingTerm(t *testing.T) {
 }
 
 type mouseModeBackend struct {
-	*mock.Backend
+	*headless.Backend
 	mu    sync.Mutex
 	modes []backend.MouseSupport
 }
@@ -1077,7 +1077,7 @@ func (b *mouseModeBackend) recordedModes() []backend.MouseSupport {
 }
 
 func TestDevToolsServer_TermPickerAndHighlight(t *testing.T) {
-	mb := &mouseModeBackend{Backend: mock.New(60, 12)}
+	mb := &mouseModeBackend{Backend: headless.New(60, 12)}
 	eng := term.New(mb, term.WithOptions(term.Options{
 		MacroTaskDuration: term.UnlimitedMacroTaskDuration,
 	}))

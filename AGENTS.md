@@ -105,8 +105,9 @@ Each line is a hard rule. Where a test enforces it, the test is named.
 ## Testing
 
 - Table-driven tests with the standard `testing` package. Assertions never panic.
-- Headless harnesses: `term/termtest` (over `term/backend/mock`), `gfx/gfxtest` (over
-  `gfx/offscreen`, with `FakePlatform` for multi-surface apps), `kitex/kitextest`.
+- Headless harnesses: `term/termtest` (over `term/backend/headless`), `gfx/gfxtest` (over
+  `gfx/backend/headless`, whose `Driver` controls time, ticks and simulated OS events),
+  `core/dom/domtest` (queries, `User()`, checks), the `ui/uitest` packages, `kitex/kitextest`.
 - Changes to layout, style resolution or paint come with `testing.B` benchmarks.
 
 ## Keeping docs in sync

@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
@@ -20,7 +20,7 @@ func TestPlainMenuWidgetsLeaveOSMenuAlone(t *testing.T) {
 	)
 	other := menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"}))
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:   320,
 			Height:  240,
 			AppMenu: appMenu,
@@ -67,7 +67,7 @@ func TestMenuBarHoverNoLayoutShift(t *testing.T) {
 		menu.Item{ID: "file", Label: "File"},
 	)
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 320, Height: 240},
+		Headless: gfxtest.WindowConfig{Width: 320, Height: 240},
 	})
 	uitest.Mount(t, env, ui.MenuBar.Props(ui.MenuBarProps{Menu: m, ID: "hover-menubar"}))
 	env.Flush()

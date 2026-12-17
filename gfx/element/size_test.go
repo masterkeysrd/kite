@@ -8,7 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -59,7 +59,7 @@ func TestListRowHeapBudget(t *testing.T) {
 		Color(style.Hex("#6ce5b8"))
 
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 800, Height: 700},
+		Headless: gfxtest.WindowConfig{Width: 800, Height: 700},
 	})
 	env.Window.Body().AppendChild(element.Box())
 	env.Flush()

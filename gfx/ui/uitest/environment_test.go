@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
@@ -16,7 +16,7 @@ import (
 
 func TestNewTrayPanelHarness(t *testing.T) {
 	env := gfxtest.NewTrayPanel(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 280, Height: 200},
+		Headless: gfxtest.WindowConfig{Width: 280, Height: 200},
 	})
 	if env.Visible() {
 		t.Fatal("expected NewTrayPanel to start hidden")
@@ -50,7 +50,7 @@ func TestNewTrayPanelHarness(t *testing.T) {
 
 func TestEnvironmentAppMenuPresentationHelpers(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:  320,
 			Height: 240,
 			AppMenu: menu.New(

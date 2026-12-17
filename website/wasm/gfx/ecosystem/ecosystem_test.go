@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/ecosystem"
 )
@@ -37,7 +37,7 @@ func TestEcosystemDemosMountAndRenderSVG(t *testing.T) {
 			}
 
 			recorder := new(gfxtest.Recorder)
-			eng := offscreen.New(offscreen.Config{
+			eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 				Width:       spec.Width,
 				Height:      spec.Height,
 				ScaleFactor: 2,
@@ -136,7 +136,7 @@ func TestEcosystemDemosInteractions(t *testing.T) {
 	t.Run("doc-flight", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-flight")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -157,7 +157,7 @@ func TestEcosystemDemosInteractions(t *testing.T) {
 	t.Run("doc-form", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-form")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()

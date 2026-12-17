@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -18,7 +18,7 @@ import (
 
 func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:       920,
 			Height:      700,
 			ScaleFactor: 2,
@@ -75,7 +75,7 @@ func TestTextColorsFollowColorScheme(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{
+				Headless: gfxtest.WindowConfig{
 					Width:       920,
 					Height:      700,
 					ColorScheme: tc.scheme,
@@ -122,7 +122,7 @@ func TestTextColorsFollowColorScheme(t *testing.T) {
 
 func TestTypographySandboxInteraction(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 920, Height: 700},
+		Headless: gfxtest.WindowConfig{Width: 920, Height: 700},
 	})
 	uitest.Mount(t, env, App())
 
@@ -154,11 +154,11 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 		t.Skip("verifies macOS Apple Color Emoji RGBA8 painter definition end-to-end")
 	}
 	recorder := new(gfxtest.Recorder)
-	engine := offscreen.New(offscreen.Config{
+	engine := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width:       920,
 		Height:      700,
 		ScaleFactor: 2,
-		Fonts:       gfx.NewSystemFontRegistry(),
+		App:         gfx.AppConfig{Fonts: gfx.NewSystemFontRegistry()},
 		Frames:      recorder,
 	})
 	defer engine.Close()
@@ -202,7 +202,7 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 
 func TestTypographyShowcaseSelectsLaunchAccurately(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 920, Height: 700},
+		Headless: gfxtest.WindowConfig{Width: 920, Height: 700},
 	})
 	uitest.Mount(t, env, App())
 	env.Flush()

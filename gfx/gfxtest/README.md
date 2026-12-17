@@ -23,10 +23,10 @@ func TestFieldEditing(t *testing.T) {
 - **Input:** `Click`, `DoubleClick`, `MoveTo`, `DragAndDrop`, `Wheel`, and `Play` for typed text and special keys such as `<Backspace>`.
 - **State:** `domtest.Expect` asserts IDs, text, values, disabled and focus state; `GetNodeByID` finds elements.
 - **Frames:** `LastScene` returns the last recorded frame for draw-order and glyph-placement checks, and `DumpSVG` writes it as SVG, with embedded fonts, for a visual diagnostic.
-- **Environment:** set `ScaleFactor`, `ColorScheme` and `AppMenu` on `gfxtest.Config.Offscreen` to configure the window.
-- **Multi-surface apps:** `FakePlatform` with `NewApp` opens windows, panels and trays on a fake host that records them, with no native event loop.
+- **Environment:** set `ScaleFactor`, `ColorScheme` and `AppMenu` on `gfxtest.Config.Headless` to configure the window.
+- **Multi-surface apps:** `Driver` with `NewApp` opens windows, panels and trays on a simulated desktop that records them, with no native event loop.
 
 ## Learn more
 
 - [GFX headless testing guide](../../docs/gfx/testing.md)
-- [`gfx/offscreen`](../offscreen/), the engine factory this harness builds on
+- [`gfx/backend/headless`](../backend/headless/), the backend this harness builds on

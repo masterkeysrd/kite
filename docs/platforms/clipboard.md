@@ -16,10 +16,10 @@ app := term.New(b, term.WithClipboard(clipboard.New()))
 
 <kite-platform label="GFX"></kite-platform>
 
-A GFX window already uses the OS clipboard: a `gfx.App` installs `platform/clipboard`, so images and formatted text work with no setup. Engines from `gfx/offscreen` have no clipboard. Pass a provider when you want one there, such as a fake in tests:
+A GFX window already uses the OS clipboard: a `gfx.App` installs `platform/clipboard`, so images and formatted text work with no setup. Test windows from `gfxtest.NewWindow` have no clipboard. Pass a provider when you want one there, such as a fake in tests:
 
 ```go
-eng := offscreen.New(offscreen.Config{Width: 400, Height: 300, Clipboard: fake})
+eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{Width: 400, Height: 300, Clipboard: fake})
 ```
 
 Here `fake` is any `core/clipboard.Clipboard`. See [Windows, fonts, and services](../gfx/services.md#clipboard) for details.

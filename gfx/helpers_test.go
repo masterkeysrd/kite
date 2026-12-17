@@ -1,7 +1,6 @@
 package gfx_test
 
 import (
-	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,14 +13,14 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
 // newMockApp builds an App whose windows, panels and trays open on p, a
 // platform double that implements specific optional capabilities these tests
-// exercise. Simple tests should prefer gfxtest.FakePlatform.
+// exercise. Simple tests should prefer gfxtest.NewDriver.
 func newMockApp(t testing.TB, cfg gfx.AppConfig, p backend.Backend) *gfx.App {
 	t.Helper()
 	app, err := gfx.New(p, cfg)
@@ -227,6 +226,9 @@ func (w *mockPlatformWindow) ControlsOnLeft() bool  { return false }
 func (w *mockPlatformWindow) SafeInset() geom.Edges { return geom.Edges{} }
 
 type mockPlatformApp struct {
+	backend.NoCapture
+	driver         headless.Driver
+	changed        chan struct{}
 	calls          testutil.FIFO
 	mu             sync.Mutex
 	windows        []*mockPlatformWindow
@@ -247,14 +249,14 @@ var (
 
 func (a *mockPlatformApp) Start(backend.StartOptions) error { return nil }
 
-func (a *mockPlatformApp) Traits() backend.Traits { return skyglow.DefaultTraits() }
+func (a *mockPlatformApp) Traits() backend.Traits { return backend.Traits{} }
 
 func (a *mockPlatformApp) Close() error { return nil }
 
 func (a *mockPlatformApp) SupportsTray() bool { return true }
 
 func newMockPlatformApp() *mockPlatformApp {
-	return &mockPlatformApp{
+	return &mockPlatformApp{driver: headless.NewDriver(headless.DriverConfig{}), changed: make(chan struct{}, 1),
 		wakeCh:  make(chan struct{}, 16),
 		actions: make(chan func(), 64),
 		ready:   make(chan struct{}),
@@ -315,12 +317,6 @@ func testHost(w gfx.Window) *host.Window {
 	return h
 }
 
-func waitWindow(w *gfx.WindowHandle) {
-	ready := make(chan struct{})
-	w.Post(func() { close(ready) })
-	<-ready
-}
-
 func (a *mockPlatformApp) hostOn(eng *host.Window) {
 	a.mu.Lock()
 	a.runner = eng.PostMacro
@@ -345,7 +341,10 @@ func (a *mockPlatformApp) PollEvents(
 	until time.Time,
 	buf []backend.RawEvent,
 ) []backend.RawEvent {
-	a.calls.Drain()
+	if !a.calls.Empty() {
+		a.calls.Drain()
+		a.signal()
+	}
 	a.readyOnce.Do(func() { close(a.ready) })
 	for {
 		select {
@@ -378,24 +377,39 @@ func flushMacros(t *testing.T, win *gfx.WindowHandle) {
 	}
 }
 
-func waitUntil(t *testing.T, cond func() bool, desc string) {
+func (a *mockPlatformApp) signal() {
+	select {
+	case a.changed <- struct{}{}:
+	default:
+	}
+}
+
+// The compositor can configure a role after the document has gone idle.
+func (a *mockPlatformApp) check(t *testing.T, cond func() bool, desc string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	for {
+		if err := a.driver.WaitForIdle(time.Until(deadline)); err != nil {
+			t.Fatal(err)
+		}
 		if cond() {
 			return
 		}
-		time.Sleep(5 * time.Millisecond)
+		select {
+		case <-a.changed:
+		case <-timer.C:
+			t.Fatal(desc)
+		}
 	}
-	t.Fatalf("timed out waiting for %s", desc)
 }
 
-// onLoop runs fn on the mock platform loop thread, which owns the DOM and
-// the reconciler, and returns its result.
-func onLoop[T any](t *testing.T, pApp *mockPlatformApp, fn func() T) T {
+func onLoop[T any](t *testing.T, win *gfx.WindowHandle, fn func() T) T {
+
 	t.Helper()
 	res := make(chan T, 1)
-	pApp.post(func() { res <- fn() })
+	win.Post(func() { res <- fn() })
 	select {
 	case v := <-res:
 		return v
@@ -406,27 +420,20 @@ func onLoop[T any](t *testing.T, pApp *mockPlatformApp, fn func() T) T {
 	}
 }
 
-func hasElement(t *testing.T, pApp *mockPlatformApp, win *gfx.WindowHandle, id string) bool {
+func hasElement(t *testing.T, win *gfx.WindowHandle, id string) bool {
 	t.Helper()
-	return onLoop(t, pApp, func() bool {
+	return onLoop(t, win, func() bool {
 		return testHost(win).Document().GetElementByID(id) != nil
 	})
 }
 
-// osHostedApp builds a mock app whose windows expose an external AppMenu host
-// (macOS NSMenu / KDE Global Menu semantics).
-func osHostedApp() *mockPlatformApp {
-	pApp := newMockPlatformApp()
-	pApp.hasAppMenuHost = true
-	return pApp
-}
-
-// osHostedWindow runs a mock app with one OS-hosted window and an AppMenu
-// carrying a "reload" item (primary+r) whose OnClick invokes onClick.
-func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *gfx.WindowHandle, *mockPlatformWindow, func()) {
+func osHostedWindow(t *testing.T, onClick func()) (
+	*managedMenuRig, *gfx.App, *gfx.WindowHandle, *headless.Window, func(),
+) {
 	t.Helper()
-	pApp := osHostedApp()
-	app := newMockApp(t, gfx.AppConfig{}, pApp)
+	pApp := newRig(t, gfx.AppConfig{}, backend.CapAppMenu)
+	app := pApp.app
+
 	appMenu := menu.New(
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r", OnClick: onClick}),
 	)
@@ -438,16 +445,8 @@ func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *
 		TitleBar: gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
 	})
 
-	pApp.hostOn(testHost(win))
-	done := make(chan error, 1)
-	go func() { done <- app.Run(context.Background()) }()
-	waitWindow(win)
-	waitUntil(t, pApp.windows[0].Visible, "OS-hosted window shown after first frame")
-	cleanup := func() {
-		app.Quit()
-		if err := <-done; err != nil {
-			t.Errorf("app.Run error: %v", err)
-		}
-	}
-	return pApp, app, win, pApp.windows[0], cleanup
+	pApp.start(t, 1)
+	pApp.check(t, pApp.window(0).Visible, "OS-hosted window shown after first frame")
+	return pApp, app, win, pApp.window(0), func() { pApp.stop(t) }
+
 }

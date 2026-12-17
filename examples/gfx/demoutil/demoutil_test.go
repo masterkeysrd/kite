@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -53,7 +53,7 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 	})
 
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:       640,
 			Height:      420,
 			ColorScheme: gfx.ColorSchemeLight,

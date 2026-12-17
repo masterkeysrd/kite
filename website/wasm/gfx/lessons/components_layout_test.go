@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
@@ -26,10 +26,10 @@ func TestGfxGuidePackageCard(t *testing.T) {
 		}
 	}
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:  520,
 			Height: 300,
-			Fonts:  fonts,
+			App:    gfx.AppConfig{Fonts: fonts},
 		},
 	})
 	uitest.Mount(t, env, packageCard())
@@ -70,7 +70,7 @@ func TestNarrowLessonToolbars(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: width, Height: height},
+				Headless: gfxtest.WindowConfig{Width: width, Height: height},
 			})
 			if tc.name == "grid" {
 				env.Window.Body().AppendChild(gridLayout())
@@ -93,7 +93,7 @@ func TestNarrowLessonToolbars(t *testing.T) {
 
 func TestGfxGuideGridPresets(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 520, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 520, Height: 300},
 	})
 	clock := &gfxGuideGridClock{Window: env.Window}
 	env.Window.Document().SetHost(clock)
@@ -172,7 +172,7 @@ func TestGfxGuideGridPresets(t *testing.T) {
 }
 
 type gfxGuideGridClock struct {
-	*offscreen.Window
+	*gfxtest.Window
 	elapsed time.Duration
 }
 

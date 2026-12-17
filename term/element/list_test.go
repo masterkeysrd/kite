@@ -6,7 +6,7 @@ import (
 	tuicore "github.com/masterkeysrd/kite/internal/term"
 
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -54,7 +54,7 @@ func TestListComponents_Defaults(t *testing.T) {
 }
 
 func TestListComponents_Inheritance(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	li1 := element.LI()
@@ -85,7 +85,7 @@ func TestListComponents_Inheritance(t *testing.T) {
 }
 
 func TestListComponents_NestedInheritance(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	innerLi := element.LI()

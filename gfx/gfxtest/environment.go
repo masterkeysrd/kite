@@ -3,6 +3,7 @@ package gfxtest
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
@@ -12,17 +13,56 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
-// Config selects the offscreen window and tray for a test.
+// WindowConfig describes a manually stepped document. The zero value is a valid 800×600
+// headless engine with embedded fonts, no clipboard and the default theme.
+type WindowConfig struct {
+	// Width and Height are the viewport size in logical pixels. Zero means
+	// 800 and 600.
+	Width, Height float32
+	// ScaleFactor is the number of device pixels per logical pixel. Zero or
+	// a negative value means 1.
+	ScaleFactor float32
+	// Start freezes frame time until Driver.Advance. Zero uses real time.
+	Start time.Time
+	// App supplies the shared font registry.
+	App gfx.AppConfig
+	// Caps selects the simulated window capabilities.
+	Caps backend.Caps
+	// Clipboard is the clipboard provider. Nil means no clipboard.
+	Clipboard gfx.Clipboard
+	// ColorScheme is the operating system's preferred scheme.
+	ColorScheme gfx.ColorScheme
+	// Theme is the initial theme snapshot.
+	Theme gfx.Theme
+	// ColorSchemePreference is the app-level scheme override.
+	ColorSchemePreference gfx.Preference
+	// Backdrop is the initial semantic backdrop; BackdropActive reports
+	// whether a native translucent backdrop is active.
+	Backdrop       gfx.Backdrop
+	BackdropActive bool
+	// AppMenu is the initial application menu.
+	AppMenu menu.Menu
+	// Tray is the system tray bound to the engine.
+	Tray tray.Tray
+	// Hidden starts the engine hidden (not visible).
+	Hidden bool
+	// Frames receives display lists including texture definitions. Nil discards them.
+	Frames Frames
+	// Traits sets the simulated desktop conventions.
+	Traits backend.Traits
+}
+
+// Config selects the headless window and tray for a test.
 type Config struct {
-	// Offscreen supplies the viewport, fonts, theme, menu and platform services.
+	// Headless supplies the viewport, fonts, theme, menu and platform services.
 	// The harness records frames unless the caller provides a frame sink.
-	Offscreen offscreen.Config
+	Headless WindowConfig
 	// NoTray disables the default memory tray when no tray is supplied.
 	NoTray bool
 }
@@ -86,8 +126,10 @@ func (e *Environment) Canvas() Paint { return Paint{Background: e.LastScene().Ca
 // Environment drives a GFX engine with an in-memory recording driver.
 type Environment struct {
 	domtest.Queries
-	// Window is the offscreen window under test.
-	Window *offscreen.Window
+	// Window is the headless window under test.
+	Window *Window
+	// Driver provides simulated OS and display controls to the test goroutine.
+	Driver headless.Driver
 	eng    *host.Window
 	// recorder captures frames and texture definitions from Window.
 	recorder *Recorder
@@ -174,7 +216,7 @@ func (s *simulatedOpacityHost) current() float32 {
 // New creates a viewport in logical pixels and registers Close with t.Cleanup.
 func New(t testing.TB, config Config) *Environment {
 	t.Helper()
-	cfg := config.Offscreen
+	cfg := config.Headless
 	cfg.AppMenu = cfg.AppMenu.Clone()
 	recorder := new(Recorder)
 	if cfg.Frames == nil {
@@ -183,13 +225,13 @@ func New(t testing.TB, config Config) *Environment {
 	if cfg.Tray == nil && !config.NoTray {
 		cfg.Tray = tray.NewMemoryTray()
 	}
-	win := offscreen.New(cfg)
+	win := NewWindow(t, cfg)
 	eng, _ := dom.HostAs[*host.Window](win.Document())
 	host.TrackBackgrounds(eng)
 	host.ConfigureBackdropHost(eng, simulatedBackdropHost{eng: eng})
 	gfx.AttachContextMenuFallback(win)
 	e := &Environment{
-		Window:   win,
+		Window: win, Driver: win.Driver,
 		eng:      eng,
 		recorder: recorder,
 		t:        t,
@@ -267,7 +309,7 @@ func New(t testing.TB, config Config) *Environment {
 // wires its [tray.MemoryTray] so left-clicking the tray toggles panel
 // visibility automatically.
 func NewTrayPanel(t testing.TB, cfg Config) *Environment {
-	cfg.Offscreen.Hidden = true
+	cfg.Headless.Hidden = true
 	e := New(t, cfg)
 	if mt := e.Tray(); mt != nil {
 		mt.OnClick(func(ev tray.ClickEvent) {
@@ -281,13 +323,13 @@ func NewTrayPanel(t testing.TB, cfg Config) *Environment {
 
 // Close releases the engine's resources.
 func (e *Environment) Close() {
-	e.eng.Close()
+	e.Window.Close()
 }
 
 // Flush processes pending frame work and fails the test on engine errors.
 func (e *Environment) Flush() {
 	e.t.Helper()
-	e.eng.Flush()
+	e.Window.Flush()
 	if err := e.eng.Err(); err != nil {
 		e.t.Fatal(err)
 	}
@@ -347,9 +389,9 @@ func (e *Environment) Play(actions ...string) {
 // Screen searches the window document and its overlays.
 func (e *Environment) Screen() domtest.Screen { return e.Queries.Bind(e.t) }
 
-// FrameCount returns the total number of recorded frames.
+// FrameCount includes frames kept or submitted before the frame callback runs.
 func (e *Environment) FrameCount() int {
-	return e.recorder.FrameCount()
+	return int(host.PresentCount(e.eng))
 }
 
 // AtlasUploadCount returns the number of distinct recorded texture definitions.

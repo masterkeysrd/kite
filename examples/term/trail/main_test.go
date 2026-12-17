@@ -8,12 +8,12 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/trail"
 	"github.com/masterkeysrd/kite/trail/traildt"
 )
 
-func renderText(b *mock.Backend) string {
+func renderText(b *headless.Backend) string {
 	surf := b.LastFrame().Surface
 	if surf == nil {
 		return ""
@@ -52,7 +52,7 @@ func findTrailSnap(t *testing.T, insp *inspector.Inspector) traildt.Snapshot {
 }
 
 func TestTrailDemo_InteractiveControlsAndDevTools(t *testing.T) {
-	b := mock.New(100, 30)
+	b := headless.New(100, 30)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("trail.New failed: %v", err)

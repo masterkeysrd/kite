@@ -1,6 +1,7 @@
 package gfx
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"time"
@@ -52,6 +53,7 @@ func (a *App) loop(p eventPoller) {
 		evs = p.PollEvents(a.deadline(), evs[:0])
 		if a.observer != nil {
 			a.observer.Pump.Busy()
+			a.observer.Pump.Task("dispatch app events and scheduled actions")
 		}
 		a.polling.Store(false)
 		a.handleAppEvents(evs)
@@ -192,7 +194,8 @@ type windowEvents struct {
 	main    mainRunner
 
 	// Session lifetime and synchronized input delivery.
-	done    chan struct{}
+	ctx     context.Context
+	cancel  context.CancelFunc
 	stop    sync.Once
 	inputMu sync.Mutex
 	input   backend.Inbox
@@ -305,13 +308,14 @@ func (d *windowEvents) request() {
 }
 
 func (d *windowEvents) closeWindow() {
-	if d.done == nil {
+	if d.ctx == nil {
 		d.eng.Close()
 		return
 	}
 	d.stop.Do(func() {
+		host.Loop(d.eng).BeginShutdown()
 		d.disconnect()
-		close(d.done)
+		d.cancel()
 	})
 }
 
@@ -324,12 +328,12 @@ func (d *windowEvents) stopped() {
 		p.hideOverlay()
 		p.app.schedule(p.forget)
 	}
-	if d.done == nil {
+	if d.ctx == nil {
 		host.NotifyClose(d.eng)
 	}
 	d.disconnect()
 	d.app.detachEngine(d.eng)
-	if d.done != nil && d.s.destroyed.Load() {
+	if d.ctx != nil && d.s.destroyed.Load() {
 		d.eng.Close()
 	}
 	d.s.menus().CleanupThen(d.scheduleClose)
@@ -342,7 +346,7 @@ func (d *windowEvents) scheduleClose() {
 func (d *windowEvents) closeNative() {
 	d.win.Close()
 	d.app.windowClosed(d.id)
-	if d.done == nil {
+	if d.ctx == nil {
 		return
 	}
 	a := d.app

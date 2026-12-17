@@ -5,14 +5,14 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
 func mount(t *testing.T) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 460, Height: 540},
+		Headless: gfxtest.WindowConfig{Width: 460, Height: 540},
 	})
 	uitest.Mount(t, env, App())
 	return env

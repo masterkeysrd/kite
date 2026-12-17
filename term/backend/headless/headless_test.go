@@ -1,4 +1,4 @@
-package mock_test
+package headless_test
 
 import (
 	"context"
@@ -12,13 +12,13 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestBackend(t *testing.T) {
 	termtest.TestBackend(t, func(t *testing.T, cfg termtest.BackendConfig) backend.Backend {
-		b := mock.New(12, 6)
+		b := headless.New(12, 6)
 		b.SetInline(cfg.Inline)
 		return b
 	})
@@ -29,7 +29,7 @@ func TestBackend(t *testing.T) {
 func TestBackend_Mock_RecordsBeginEndFrame(t *testing.T) {
 	t.Parallel()
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 
 	if b.BeginFrameCalls != 0 {
 		t.Fatalf("initial BeginFrameCalls = %d, want 0", b.BeginFrameCalls)
@@ -88,7 +88,7 @@ func TestBackend_Mock_RecordsBeginEndFrame(t *testing.T) {
 func TestBackend_Mock_ThreadSafety(t *testing.T) {
 	t.Parallel()
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	const iterations = 100
 
 	var wg sync.WaitGroup
@@ -200,7 +200,7 @@ func TestBackend_Mock_ThreadSafety(t *testing.T) {
 func TestBackend_Mock_WaitForFrame(t *testing.T) {
 	t.Parallel()
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 
 	// Waiting when a frame arrives
 	done := make(chan struct{})
@@ -238,7 +238,7 @@ func TestBackend_Mock_WaitForFrame(t *testing.T) {
 func TestBackend_Mock_OutputBuffer(t *testing.T) {
 	t.Parallel()
 
-	var buf mock.OutputBuffer
+	var buf headless.OutputBuffer
 
 	var wg sync.WaitGroup
 	for i := range 10 {
@@ -267,7 +267,7 @@ func TestBackend_Mock_OutputBuffer(t *testing.T) {
 func TestBackend_Mock_TryPostEvent(t *testing.T) {
 	t.Parallel()
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 
 	ev := &backend.RawKeyEvent{Key: key.Key{Code: 'x'}}
 	if !b.TryPostEvent(ev) {
@@ -299,7 +299,7 @@ func TestBackend_Mock_SetProgressBarStates(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			b := mock.New(80, 24)
+			b := headless.New(80, 24)
 			b.SetProgressBar(tc.state, tc.percentage)
 			if got := b.Output.String(); got != tc.want {
 				t.Fatalf("SetProgressBar(%v, %d) = %q; want %q", tc.state, tc.percentage, got, tc.want)
@@ -327,7 +327,7 @@ func TestBackend_Mock_InsertedAboveSinceClear(t *testing.T) {
 
 	t.Run("before any clear", func(t *testing.T) {
 		t.Parallel()
-		b := mock.New(80, 24)
+		b := headless.New(80, 24)
 
 		if got := b.InsertedAboveSinceClearCount(); got != 0 {
 			t.Fatalf("initial InsertedAboveSinceClearCount = %d, want 0", got)
@@ -352,7 +352,7 @@ func TestBackend_Mock_InsertedAboveSinceClear(t *testing.T) {
 
 	t.Run("after clear with no new insertions", func(t *testing.T) {
 		t.Parallel()
-		b := mock.New(80, 24)
+		b := headless.New(80, 24)
 
 		b.InsertAbove(makeLabelledBuffer("A"))
 		b.InsertAbove(makeLabelledBuffer("B"))
@@ -374,7 +374,7 @@ func TestBackend_Mock_InsertedAboveSinceClear(t *testing.T) {
 
 	t.Run("after clear with new insertions", func(t *testing.T) {
 		t.Parallel()
-		b := mock.New(80, 24)
+		b := headless.New(80, 24)
 
 		b.InsertAbove(makeLabelledBuffer("A"))
 		b.InsertAbove(makeLabelledBuffer("B"))
@@ -398,7 +398,7 @@ func TestBackend_Mock_InsertedAboveSinceClear(t *testing.T) {
 
 	t.Run("multiple clears", func(t *testing.T) {
 		t.Parallel()
-		b := mock.New(80, 24)
+		b := headless.New(80, 24)
 
 		b.Clear()
 		if got := b.InsertedAboveSinceClearCount(); got != 0 {
@@ -430,7 +430,7 @@ func TestBackend_Mock_InsertedAboveSinceClear(t *testing.T) {
 
 	t.Run("returns fresh slice copy", func(t *testing.T) {
 		t.Parallel()
-		b := mock.New(80, 24)
+		b := headless.New(80, 24)
 
 		b.InsertAbove(makeLabelledBuffer("A"))
 		b.Clear()
@@ -450,7 +450,7 @@ func TestBackend_Mock_InsertedAboveSinceClear(t *testing.T) {
 
 	t.Run("concurrent clear and insert safety", func(t *testing.T) {
 		t.Parallel()
-		b := mock.New(80, 24)
+		b := headless.New(80, 24)
 
 		var wg sync.WaitGroup
 		const iterations = 100

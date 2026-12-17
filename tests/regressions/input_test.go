@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -51,7 +51,7 @@ func TestInput_Regression_PublicChildrenEmpty(t *testing.T) {
 // the computed style for the input reflects the UA-forced properties even when
 // the author sets conflicting values. Display is NOT intrinsic and can be overridden.
 func TestInput_Regression_IntrinsicStyleWins(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -113,7 +113,7 @@ func TestInput_Regression_BackspaceDeletes(t *testing.T) {
 // TestInput_Regression_FocusLandsOnHost verifies that focus navigation
 // (focus.Manager.Next) focuses the InputElement host, not a UA child.
 func TestInput_Regression_FocusLandsOnHost(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -140,7 +140,7 @@ func TestInput_Regression_FocusLandsOnHost(t *testing.T) {
 // TestInput_Regression_EngineFrameWithText verifies that an input with text
 // renders a frame without panicking.
 func TestInput_Regression_EngineFrameWithText(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -158,7 +158,7 @@ func TestInput_Regression_EngineFrameWithText(t *testing.T) {
 // TestInput_Regression_EngineFrameAfterTyping verifies that the engine can
 // produce a frame after keyboard input is applied.
 func TestInput_Regression_EngineFrameAfterTyping(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -185,7 +185,7 @@ func TestInput_Regression_EngineFrameAfterTyping(t *testing.T) {
 // TestInput_Regression_CursorState_EmptyBuffer verifies CursorState on an
 // empty buffer (start and end positions are both (0,0)).
 func TestInput_Regression_CursorState_EmptyBuffer(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -207,7 +207,7 @@ func TestInput_Regression_CursorState_EmptyBuffer(t *testing.T) {
 // TestInput_Regression_CursorState_AtEnd verifies that after typing, the
 // cursor X is positive (past the last character).
 func TestInput_Regression_CursorState_AtEnd(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -243,7 +243,7 @@ func TestInput_Regression_CursorState_AtEnd(t *testing.T) {
 //	│          │
 //	└────────┘
 func TestInput_Regression_EmptyBorderedInput_Height(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -279,7 +279,7 @@ func TestInput_Regression_EmptyBorderedInput_Height(t *testing.T) {
 // variant: an input without a border and an empty buffer must be exactly 1 row
 // tall (the single reserved content row).
 func TestInput_Regression_EmptyUnborderedInput_Height(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -310,7 +310,7 @@ func TestInput_Regression_EmptyUnborderedInput_Height(t *testing.T) {
 // input with text also produces height = 3 (the content row is now occupied by
 // the text rather than the implicit reserve, but the total stays the same).
 func TestInput_Regression_NonEmptyBorderedInput_Height(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -344,7 +344,7 @@ func TestInput_Regression_NonEmptyBorderedInput_Height(t *testing.T) {
 // correctly picks up the cursor state from the focused InputElement and
 // applies it to the backend.
 func TestInput_Regression_EngineCursorIntegration(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -372,7 +372,7 @@ func TestInput_Regression_EngineCursorIntegration(t *testing.T) {
 // at the end of a scrolled input, deleting characters "pulls" the text back so
 // the cursor stays at the end of the content box (no empty space).
 func TestInput_Regression_ScrollBackOnBackspace(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -411,7 +411,7 @@ func TestInput_Regression_ScrollBackOnBackspace(t *testing.T) {
 }
 
 func TestInput_Regression_ProgrammaticClearKeepFocus(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -437,7 +437,7 @@ func TestInput_Regression_ProgrammaticClearKeepFocus(t *testing.T) {
 }
 
 func TestInput_Regression_ProgrammaticClearSelectionReset(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 

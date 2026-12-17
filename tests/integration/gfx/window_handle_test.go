@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
@@ -13,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -51,7 +52,7 @@ func (r *stateRecorder) seen(flag gfx.Changed, match func(gfx.WindowState) bool)
 }
 
 func TestOnStateChangeReportsEachChange(t *testing.T) {
-	_, win, _ := liveFixture(t)
+	_, win, _, fp := liveFixture(t)
 	var rec stateRecorder
 	cancel := win.OnStateChange(rec.record)
 
@@ -89,7 +90,7 @@ func TestOnStateChangeReportsEachChange(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.apply()
-			eventually(t, func() bool { return rec.seen(tc.flag, tc.match) },
+			checkIdle(t, fp, func() bool { return rec.seen(tc.flag, tc.match) },
 				"a change event carrying "+tc.flag.String())
 		})
 	}
@@ -97,14 +98,14 @@ func TestOnStateChangeReportsEachChange(t *testing.T) {
 	cancel()
 	before := rec.count()
 	win.SetTitle("After cancel")
-	eventually(t, func() bool { return win.State().Title == "After cancel" }, "the last title")
+	checkIdle(t, fp, func() bool { return win.State().Title == "After cancel" }, "the last title")
 	if got := rec.count(); got != before {
 		t.Errorf("listener ran %d more times after cancel", got-before)
 	}
 }
 
 func TestStateChangeIsDispatchedOnTheDocument(t *testing.T) {
-	_, win, _ := liveFixture(t)
+	_, win, _, fp := liveFixture(t)
 	var rec stateRecorder
 	win.Post(func() {
 		win.Document().AddEventListener(gfx.EventWindowStateChange, func(ev event.Event) {
@@ -115,7 +116,7 @@ func TestStateChangeIsDispatchedOnTheDocument(t *testing.T) {
 		win.SetTitle("Via DOM")
 	})
 
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		return rec.seen(gfx.ChangedTitle, func(s gfx.WindowState) bool {
 			return s.Title == "Via DOM"
 		})
@@ -123,7 +124,7 @@ func TestStateChangeIsDispatchedOnTheDocument(t *testing.T) {
 }
 
 func TestUnsupportedWindowManagementWarns(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	fp.NoWindowManagement()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := testWindow(app, gfx.WindowConfig{})
@@ -134,7 +135,7 @@ func TestUnsupportedWindowManagementWarns(t *testing.T) {
 		}
 	})
 	waitOpened(t, fp)
-	waitCapsKnown(t, win)
+	waitCapsKnown(t, fp, win)
 	tests := []struct {
 		name  string
 		call  func()
@@ -158,7 +159,7 @@ func TestUnsupportedWindowManagementWarns(t *testing.T) {
 }
 
 func TestSettersAreSafeAcrossGoroutines(t *testing.T) {
-	_, win, panel := liveFixture(t)
+	_, win, panel, fp := liveFixture(t)
 	var wg sync.WaitGroup
 	for i := range 16 {
 		wg.Go(func() {
@@ -178,14 +179,14 @@ func TestSettersAreSafeAcrossGoroutines(t *testing.T) {
 
 	win.SetTitle("final")
 	win.SetOpacity(0.75)
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		st := win.State()
 		return st.Title == "final" && st.Opacity == 0.75
 	}, "the last values to be applied")
 }
 
 func TestWindowOfFindsTheHandle(t *testing.T) {
-	_, win, panel := liveFixture(t)
+	_, win, panel, _ := liveFixture(t)
 	var checks sync.WaitGroup
 	checks.Add(2)
 	win.Post(func() {
@@ -223,7 +224,7 @@ func useOpacityFromPublicAPI() float32 {
 }
 
 func TestAppMenuPresentationChangeIsReported(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	fp.HostAppMenu()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := testWindow(app, gfx.WindowConfig{})
@@ -234,7 +235,7 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 		}
 	})
 	waitOpened(t, fp)
-	waitCapsKnown(t, win)
+	waitCapsKnown(t, fp, win)
 
 	var rec stateRecorder
 	cancel := win.OnStateChange(rec.record)
@@ -243,7 +244,7 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 		t.Fatalf("State().AppMenu = %v, want Native on an OS-hosted window", got)
 	}
 	win.SetAppMenuForm(gfx.AppMenuBar)
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		return rec.seen(gfx.ChangedAppMenu, func(s gfx.WindowState) bool {
 			return s.AppMenuForm == gfx.AppMenuBar && s.AppMenu == gfx.PresentNative
 		})
@@ -255,7 +256,7 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 
 func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 200},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 200},
 	})
 	var hookHandle ui.WindowControls
 	Probe := kitex.FC("WrapperProbe", func(kitex.NoProps) kitex.Node {
@@ -292,7 +293,7 @@ func visibleRectOf(t *testing.T, el interface{ GetBoundingClientRect() (geom.Rec
 
 func TestWindowHandleStateAndActions(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 
 	App := kitex.FC("WinCtrlApp", func(kitex.NoProps) kitex.Node {
@@ -392,7 +393,7 @@ func insetLabel(e geom.Edges) string {
 func TestTitleBarCenterIsHorizontallyCentered(t *testing.T) {
 	macosEnv := func() *gfxtest.Environment {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: 480, Height: 320},
+			Headless: gfxtest.WindowConfig{Width: 480, Height: 320},
 		})
 		env.SetControlsOnLeft(true)
 		env.SetSafeInset(geom.Edges{Top: 38, Left: 78})
@@ -461,8 +462,12 @@ func absF(v float32) float32 {
 }
 
 func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
+	synctest.Test(t, testMenuButton)
+}
+
+func testMenuButton(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	var actionHits, subHits int
 	m := menu.New(
@@ -508,13 +513,9 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	// Hovering the submenu row cascades the child menu open (matching the
 	// MenuBar interaction model).
 	env.MoveTo(srr.Origin.X+srr.Size.Width/2, srr.Origin.Y+srr.Size.Height/2)
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
-		if env.GetNodeByID("kite-menu-item-mb-sub") != nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-		env.Flush()
-	}
+	<-time.After(time.Second)
+	env.Flush()
+
 	if env.GetNodeByID("kite-menu-item-mb-sub") == nil {
 		t.Fatal("expected submenu row 'mb-sub' after hovering 'More'")
 	}
@@ -548,7 +549,7 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 
 func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 
 	var escapeHits int
@@ -610,7 +611,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 
 func TestWindowHandleRuntimeSetTitleBar(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 
 	App := kitex.FC("TitleBarStyleApp", func(kitex.NoProps) kitex.Node {

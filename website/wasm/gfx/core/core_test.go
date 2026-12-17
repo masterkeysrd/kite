@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/core"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 )
@@ -48,7 +48,7 @@ func TestCoreDemosMountAndRenderSVG(t *testing.T) {
 			}
 
 			recorder := new(gfxtest.Recorder)
-			eng := offscreen.New(offscreen.Config{
+			eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 				Width:       spec.Width,
 				Height:      spec.Height,
 				ScaleFactor: 2,
@@ -138,7 +138,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-events-key", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events-key")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -156,7 +156,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-events-focus", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events-focus")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -174,7 +174,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-events", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-events")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -196,7 +196,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-layout-flex", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-flex")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -224,7 +224,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-layout-list", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-list")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -242,7 +242,7 @@ func TestCoreDemosInteractions(t *testing.T) {
 	t.Run("doc-layout-scroll", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-layout-scroll")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()

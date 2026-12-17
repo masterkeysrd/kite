@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
@@ -38,7 +38,7 @@ func boundsOf(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
 
 func TestTableHeaderClip(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: windowWidth, Height: windowHeight},
+		Headless: gfxtest.WindowConfig{Width: windowWidth, Height: windowHeight},
 	})
 	uitest.Mount(t, env, App())
 	env.Flush()
@@ -134,7 +134,7 @@ func visibleBackground(t *testing.T, el dom.Element) style.Color {
 func TestThemeHoverContrast(t *testing.T) {
 	for _, scheme := range []gfx.ColorScheme{gfx.ColorSchemeLight, gfx.ColorSchemeDark} {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{
+			Headless: gfxtest.WindowConfig{
 				Width:       windowWidth,
 				Height:      windowHeight,
 				ColorScheme: scheme,
@@ -166,7 +166,7 @@ func TestThemeHoverContrast(t *testing.T) {
 func TestTableLinesVisible(t *testing.T) {
 	for _, scheme := range []gfx.ColorScheme{gfx.ColorSchemeLight, gfx.ColorSchemeDark} {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{
+			Headless: gfxtest.WindowConfig{
 				Width:       windowWidth,
 				Height:      windowHeight,
 				ColorScheme: scheme,
@@ -193,7 +193,7 @@ func TestTableLinesVisible(t *testing.T) {
 
 func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: windowWidth, Height: windowHeight},
+		Headless: gfxtest.WindowConfig{Width: windowWidth, Height: windowHeight},
 	})
 	uitest.Mount(t, env, App())
 	env.Flush()
@@ -274,7 +274,7 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 
 func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:       windowWidth,
 			Height:      windowHeight,
 			ColorScheme: gfx.ColorSchemeLight,

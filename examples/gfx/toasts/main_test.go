@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
@@ -31,7 +31,7 @@ func mount(t *testing.T) *gfxtest.Environment {
 	toastLifetime = time.Hour
 	t.Cleanup(func() { toastLifetime = old })
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 600, Height: 380},
+		Headless: gfxtest.WindowConfig{Width: 600, Height: 380},
 	})
 	uitest.Mount(t, env, App())
 	return env
@@ -100,7 +100,7 @@ func TestToastDismissesItself(t *testing.T) {
 	toastLifetime = 25 * time.Millisecond
 	t.Cleanup(func() { toastLifetime = old })
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 600, Height: 380},
+		Headless: gfxtest.WindowConfig{Width: 600, Height: 380},
 	})
 	uitest.Mount(t, env, App())
 	env.User().Click(env.Screen().GetByID("notify-success"))

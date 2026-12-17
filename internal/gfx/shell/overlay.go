@@ -143,6 +143,9 @@ func (o *PopupOverlay) Show(r geom.Rect) {
 	}
 }
 
+// Root returns the overlay's local paint root on the owning document loop.
+func (o *PopupOverlay) Root() dom.Element { return o.holder }
+
 // Hide detaches the overlay on the document loop, retaining its content.
 func (o *PopupOverlay) Hide() {
 	h := o.holder

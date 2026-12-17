@@ -12,7 +12,7 @@ import (
 )
 
 func TestPopupHandleRoles(t *testing.T) {
-	app := newMockApp(t, gfx.AppConfig{}, newMockPlatformApp())
+	app := newRig(t, gfx.AppConfig{}, 0).app
 	w := app.CreateWindow(gfx.WindowConfig{})
 	t.Cleanup(w.Destroy)
 	p := app.CreatePopup(w, gfx.PopupConfig{})
@@ -41,6 +41,7 @@ func TestWaylandPopupDismiss(t *testing.T) {
 			be := &mockWaylandApp{mockPlatformApp: base}
 			be.refuseGrab.Store(tc.refuse)
 			app := newMockApp(t, gfx.AppConfig{}, be)
+			app.ObserveLoops(base.driver.Observer(nil))
 			w := app.TestWindow(gfx.WindowConfig{})
 			base.hostOn(testHost(w))
 			var parent gfx.Window = w
@@ -83,7 +84,7 @@ func TestWaylandPopupDismiss(t *testing.T) {
 			be.mu.Unlock()
 			visible := func(i int) *mockWaylandPopup {
 				var native *mockWaylandPopup
-				waitUntil(t, func() bool {
+				base.check(t, func() bool {
 					root.popupMu.Lock()
 					defer root.popupMu.Unlock()
 					if len(root.popups) <= i {
@@ -112,7 +113,7 @@ func TestWaylandPopupDismiss(t *testing.T) {
 			} {
 				p.ShowAt(anchor, gfx.Placement{Side: gfx.SideRight})
 				native := visible(1)
-				waitUntil(t, func() bool { return p.State().Visible }, "popup state visible")
+				base.check(t, func() bool { return p.State().Visible }, "popup state visible")
 				native.relMu.Lock()
 				if native.grab != (warnings == 0) || native.anchor != anchor {
 					t.Errorf("grab=%v anchor=%v", native.grab, native.anchor)
@@ -120,7 +121,7 @@ func TestWaylandPopupDismiss(t *testing.T) {
 				native.relMu.Unlock()
 				checkWarnings(warnings)
 				root.base.emit(raw)
-				waitUntil(t, func() bool {
+				base.check(t, func() bool {
 					return !native.Visible() && !p.State().Visible
 				}, "light dismissal")
 				if !m.Visible() {
@@ -128,7 +129,7 @@ func TestWaylandPopupDismiss(t *testing.T) {
 				}
 			}
 			manual.Hide()
-			waitUntil(t, func() bool { return !m.Visible() }, "explicit manual hide")
+			base.check(t, func() bool { return !m.Visible() }, "explicit manual hide")
 		})
 	}
 }
@@ -137,6 +138,7 @@ func TestWaylandPopupReplacesMenu(t *testing.T) {
 	base := newMockPlatformApp()
 	be := &mockWaylandApp{mockPlatformApp: base}
 	app := newMockApp(t, gfx.AppConfig{}, be)
+	app.ObserveLoops(base.driver.Observer(nil))
 	w := app.TestWindow(gfx.WindowConfig{})
 	base.hostOn(testHost(w))
 	p := app.CreatePopup(w, gfx.PopupConfig{})
@@ -156,13 +158,13 @@ func TestWaylandPopupReplacesMenu(t *testing.T) {
 	root := be.mainWin
 	be.mu.Unlock()
 	w.Post(func() { w.ShowContextMenu(rigMenu(), gfx.Point{}, gfx.ContextMenuOptions{}) })
-	waitUntil(t, func() bool {
+	base.check(t, func() bool {
 		root.popupMu.Lock()
 		defer root.popupMu.Unlock()
 		return len(root.popups) == 1 && root.popups[0].Visible()
 	}, "menu grab")
 	p.ShowAt(gfx.Rect{}, gfx.Placement{})
-	waitUntil(t, func() bool {
+	base.check(t, func() bool {
 		root.popupMu.Lock()
 		defer root.popupMu.Unlock()
 		return len(root.popups) == 2 && !root.popups[0].Visible() && root.popups[1].Visible()

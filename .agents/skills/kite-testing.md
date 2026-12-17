@@ -70,18 +70,20 @@ for eventual matches, and `All` for multiple results. Check absence with
 for expected errors. Reserve raw coordinates for positional tests. Click menu items
 through `env.ContextMenu()` or `env.AppMenu()`; only native projections skip hit-testing.
 Use `env.PaintOf(el).Background` or `env.Canvas().Background`, not rectangle indices.
-For live GFX tests call `fp.EnablePopupWindows()` before opening and use the opened
-fake window's `Harness()`. Only the harness waits for loop idleness, never production.
+For live GFX tests call `fp.EnablePopupWindows()` before opening and use
+`fp.Harness(win)` for queries and actions on the owning loop. `fp.WaitForIdle()`
+settles immediate work after external changes. Production loops never wait.
 
 Flush after setup before inspecting output. Use `termtest.Expect` for layout and scroll,
 `termtest.ExpectCursor` for a local caret, `env.DumpText()` for diagnostics and
 `env.MatchGolden(t, name)` for stable snapshots. Review golden diffs before accepting.
 
-Use `gfx/gfxtest`, `gfx/offscreen` and `gfx/element` for a window in logical pixels:
+Use `gfx/gfxtest` and `gfx/element` for a window in logical pixels. `gfxtest.New`
+steps the document on the test goroutine, so direct DOM access is valid there:
 
 ```go
 env := gfxtest.New(t, gfxtest.Config{
-    Offscreen: offscreen.Config{Width: 320, Height: 120, ScaleFactor: 2},
+    Headless: gfxtest.WindowConfig{Width: 320, Height: 120, ScaleFactor: 2},
 })
 field := element.TextInput("")
 env.Window.Body().AppendChild(field)
@@ -93,8 +95,9 @@ domtest.Expect(t, field).ToHaveValue("note").ToBeFocused()
 
 GFX input helpers flush automatically. Inspect `env.LastScene()` for drawing commands,
 `env.Definitions()` for texture data, and `env.DumpSVG()` for visual diagnostics.
-Use `gfxtest.NewTrayPanel(t, cfg)` for a hidden panel or `gfxtest.FakePlatform` and
-`gfxtest.NewApp` for multiple surfaces.
+Use `gfxtest.NewTrayPanel(t, cfg)` for a hidden panel or `gfxtest.NewDriver()` and
+`gfxtest.NewApp` for multiple surfaces. In live apps, direct DOM access requires a
+posted task on the owning loop.
 
 ## Kitex
 

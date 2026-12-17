@@ -1,4 +1,4 @@
-// Package termtest drives the terminal runtime over a mock backend.
+// Package termtest drives the terminal runtime over term/backend/headless.
 // Create an environment with New(t, Config{}), mount an element and flush
 // before checking layout or cells. Keyboard dispatch uses the mounted
 // document's listener checkpoints.

@@ -12,31 +12,39 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
 
 type lifecycleBackend struct {
-	*runFakeApp
-	traits     backend.Traits
+	*headless.Backend
+	driver headless.Driver
+	tray   *tray.MemoryTray
+
 	beforePoll func()
 }
 
 var _ backend.Backend = (*lifecycleBackend)(nil)
 
-func (b *lifecycleBackend) Traits() backend.Traits { return b.traits }
+func newLifecycleBackend(traits backend.Traits) *lifecycleBackend {
+	d := headless.NewDriver(headless.DriverConfig{})
+	m := tray.NewMemoryTray()
+	d.BindTray(m)
+	return &lifecycleBackend{Backend: headless.New(headless.Config{Driver: d, Traits: traits}), driver: d, tray: m}
+}
 
 func (b *lifecycleBackend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	if b.beforePoll != nil {
 		b.beforePoll()
 	}
-	return b.runFakeApp.PollEvents(until, buf)
+	return b.Backend.PollEvents(until, buf)
 }
 
 func TestWindowLifecycle(t *testing.T) {
 	for _, mode := range []string{"default", "hidden", "prevented"} {
 		t.Run(mode, func(t *testing.T) {
-			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
+			b := newLifecycleBackend(backend.Traits{})
 			a, err := New(b, AppConfig{QuitPolicy: QuitExplicitly})
 			if err != nil {
 				t.Fatal(err)
@@ -98,10 +106,10 @@ func TestWindowLifecycle(t *testing.T) {
 			})
 			var update *promise.Void
 			b.beforePoll = func() {
-				if len(b.ids) == 0 || w.isOpen() {
+				if len(b.driver.Windows()) == 0 || w.isOpen() {
 					return
 				}
-				if len(b.ids) == 1 {
+				if len(b.driver.Windows()) == 1 {
 					if update != nil {
 						return
 					}
@@ -137,8 +145,8 @@ func TestWindowLifecycle(t *testing.T) {
 				event.EventLoad, event.EventReadyToShow,
 				event.EventVisibilityChange, event.EventClose,
 			}
-			if !slices.Equal(got, want) || len(b.ids) != 2 {
-				t.Errorf("windows %d, events %v, want %v", len(b.ids), got, want)
+			if !slices.Equal(got, want) || len(b.driver.Windows()) != 2 {
+				t.Errorf("windows %d, events %v, want %v", len(b.driver.Windows()), got, want)
 			}
 			w.Destroy()
 			w.Show()
@@ -158,7 +166,7 @@ func TestWindowLifecycle(t *testing.T) {
 func TestWindowFocusAndPause(t *testing.T) {
 	for _, mode := range []string{"active", "paused"} {
 		t.Run(mode, func(t *testing.T) {
-			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
+			b := newLifecycleBackend(backend.Traits{})
 			a, err := New(b, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
@@ -183,13 +191,13 @@ func TestWindowFocusAndPause(t *testing.T) {
 				if mode == "paused" && !resumed.Load() {
 					t.Error("task ran before Resume")
 				}
-				b.post(0, &backend.RawFocusInEvent{})
+				b.driver.Windows()[0].Inject(&backend.RawFocusInEvent{})
 			})
 			w.Document().AddEventListener(event.EventWindowFocus, func(event.Event) {
 				if !w.Focused() || a.FocusedWindow() != w {
 					t.Error("focus missing during focus event")
 				}
-				b.post(0, &backend.RawFocusOutEvent{})
+				b.driver.Windows()[0].Inject(&backend.RawFocusOutEvent{})
 			})
 			w.Document().AddEventListener(event.EventWindowBlur, func(event.Event) {
 				if w.Focused() || a.FocusedWindow() != nil {
@@ -211,7 +219,7 @@ func TestWindowFocusAndPause(t *testing.T) {
 func TestOpenDuringLiveResize(t *testing.T) {
 	for _, mode := range []string{"resume", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
-			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
+			b := newLifecycleBackend(backend.Traits{})
 			a, err := New(b, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
@@ -269,7 +277,7 @@ func TestQuitSources(t *testing.T) {
 		{"tray", 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
+			b := newLifecycleBackend(backend.Traits{})
 			a, err := New(b, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
@@ -310,13 +318,13 @@ func TestQuitSources(t *testing.T) {
 				case "window handler":
 					w.host.PostMacro(a.Quit)
 				case "OS":
-					b.inject(&backend.RawQuitRequestEvent{})
+					b.driver.Inject(&backend.RawQuitRequestEvent{})
 				case "policy":
-					b.post(0, &backend.RawCloseRequestEvent{})
+					b.driver.Windows()[0].Inject(&backend.RawCloseRequestEvent{})
 				case "context":
 					cancel()
 				case "display lost":
-					b.inject(&backend.RawDisplayLostEvent{})
+					b.driver.Inject(&backend.RawDisplayLostEvent{})
 				case "start error":
 					startErr = errors.New("startup")
 				case "tray":
@@ -372,7 +380,7 @@ func TestWindowQuitVotes(t *testing.T) {
 		{"allow", 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
+			b := newLifecycleBackend(backend.Traits{})
 			a, err := New(b, AppConfig{QuitDeadline: tc.deadline})
 			if err != nil {
 				t.Fatal(err)
@@ -432,8 +440,8 @@ func TestQuitPolicy(t *testing.T) {
 		{"tray", QuitAfterLastWindow, false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
-			b.traits = backend.Traits{StayAfterLastWindow: tc.stay, QuitDeadline: time.Minute}
+			b := newLifecycleBackend(backend.Traits{StayAfterLastWindow: tc.stay, QuitDeadline: time.Minute})
+
 			a, err := New(b, AppConfig{QuitPolicy: tc.policy})
 			if err != nil {
 				t.Fatal(err)
@@ -456,7 +464,7 @@ func TestQuitPolicy(t *testing.T) {
 func TestStopRejectsPendingOpen(t *testing.T) {
 	for _, source := range []string{"display lost", "context", "stop hook"} {
 		t.Run(source, func(t *testing.T) {
-			b := &lifecycleBackend{runFakeApp: newRunFakeApp()}
+			b := newLifecycleBackend(backend.Traits{})
 			queued := make(chan struct{})
 			if source != "stop hook" {
 				b.beforePoll = func() { <-queued }
@@ -491,7 +499,7 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 					if source == "context" {
 						cancel()
 					} else {
-						b.inject(&backend.RawDisplayLostEvent{})
+						b.driver.Inject(&backend.RawDisplayLostEvent{})
 					}
 					return nil
 				})
@@ -500,8 +508,8 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 			if source == "display lost" {
 				want = errDisplayLost
 			}
-			if err := a.Run(ctx); !errors.Is(err, want) || answers != 1 || len(b.opts) != 0 {
-				t.Errorf("Run = %v, answers %d, created %d", err, answers, len(b.opts))
+			if err := a.Run(ctx); !errors.Is(err, want) || answers != 1 || len(b.driver.Windows()) != 0 {
+				t.Errorf("Run = %v, answers %d, created %d", err, answers, len(b.driver.Windows()))
 			}
 		})
 	}

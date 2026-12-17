@@ -10,14 +10,14 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalDOM "github.com/masterkeysrd/kite/internal/dom"
 )
 
 func TestTextInputEditing(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 150},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 150},
 	})
 	input := element.TextInput("").Placeholder("Hint").Password(true)
 	env.Window.Body().AppendChild(input)
@@ -55,7 +55,7 @@ func TestButtonActivation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: 200, Height: 100},
+				Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 			})
 			clicks := 0
 			button := element.Button("Press").
@@ -106,7 +106,7 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: 300, Height: 150},
+				Headless: gfxtest.WindowConfig{Width: 300, Height: 150},
 			})
 			input := element.TextInput("Hello").Style(tc.style)
 			env.Window.Body().AppendChild(input)
@@ -133,9 +133,9 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 	}
 
 	small, large := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 150},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 150},
 	}), gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 150},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 150},
 	})
 	for env, size := range map[*gfxtest.Environment]float32{small: 14, large: 40} {
 		input := element.TextInput("Hi").Style(style.S().FontSize(size))
@@ -156,7 +156,7 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 // full-height caret. Dots are now drawn as discs centered on the font box.
 func TestPasswordInputDiscsAreCentered(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 150},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 150},
 	})
 	input := element.TextInput("secret").Password(true).Placeholder("Password")
 	env.Window.Body().AppendChild(input)
@@ -216,7 +216,7 @@ func TestPasswordInputDiscsAreCentered(t *testing.T) {
 // focused control focused, so its caret kept rendering and it kept receiving keys.
 func TestClickOutsideBlursFocusedInput(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 150},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 150},
 	})
 	input := element.TextInput("Hello")
 	env.Window.Body().AppendChild(input)
@@ -242,7 +242,7 @@ func TestClickOutsideBlursFocusedInput(t *testing.T) {
 // tinting selected text blue. It must be drawn under the text it covers.
 func TestSelectionHighlightPaintsUnderText(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 150},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 150},
 	})
 	input := element.TextInput("Hello")
 	env.Window.Body().AppendChild(input)
@@ -285,7 +285,7 @@ func TestFocusDoesNotShiftLayout(t *testing.T) {
 	below := element.Box("below")
 
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 200},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 200},
 	})
 	env.Window.Body().AppendChild(element.Box(element.Box(button, neighbor), input, below))
 	env.Flush()
@@ -336,7 +336,7 @@ func TestOutlineIsPaintedOutsideTheBoxAndAboveNeighbors(t *testing.T) {
 		Margin(-22, 20, 0, 20).
 		Background(style.Hex("#00ff00")))
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 200},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 200},
 	})
 	env.Window.Body().AppendChild(element.Box(outlined, overlapping))
 	env.Flush()
@@ -383,7 +383,7 @@ func TestOutlineIsClippedByScrollContainers(t *testing.T) {
 		OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden).
 		Outline(style.Outline{Width: 3, Color: style.Hex("#0000ff")}))
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 200, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 120},
 	})
 	env.Window.Body().AppendChild(element.Box(frame))
 	env.Flush()

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 )
 
@@ -26,7 +27,7 @@ func runApp(t *testing.T, app *gfx.App) func() error {
 	}
 }
 
-func waitOpened(t *testing.T, fp *gfxtest.FakePlatform) *gfxtest.FakeWindow {
+func waitOpened(t *testing.T, fp *gfxtest.Driver) *headless.Window {
 	t.Helper()
 	select {
 	case w := <-fp.Opened():
@@ -37,13 +38,10 @@ func waitOpened(t *testing.T, fp *gfxtest.FakePlatform) *gfxtest.FakeWindow {
 	}
 }
 
-func eventually(t *testing.T, cond func() bool, what string) {
+func checkIdle(t *testing.T, fp *gfxtest.Driver, cond func() bool, what string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(time.Millisecond)
+	fp.WaitForIdle()
+	if !cond() {
+		t.Fatalf("expected %s after settling", what)
 	}
 }

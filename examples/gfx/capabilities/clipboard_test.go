@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
@@ -83,7 +83,7 @@ func TestClipboardActions(t *testing.T) {
 func exerciseClipboardActions(t *testing.T) {
 	fake := &fakeClipboard{}
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:     mainWindowWidth,
 			Height:    mainWindowHeight,
 			Clipboard: fake,
@@ -152,7 +152,7 @@ func TestClipboardActionFailures(t *testing.T) {
 		run := func(t *testing.T) {
 			fake := &fakeClipboard{err: errors.New("access denied")}
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{
+				Headless: gfxtest.WindowConfig{
 					Width:     mainWindowWidth,
 					Height:    mainWindowHeight,
 					Clipboard: fake,
@@ -194,7 +194,7 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 		},
 	}
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:     mainWindowWidth,
 			Height:    mainWindowHeight,
 			Clipboard: fake,
@@ -270,7 +270,7 @@ func TestClipboardUnavailableHost(t *testing.T) {
 
 func exerciseClipboardUnavailableHost(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
 	env.User().Click(env.Screen().GetByID("nav-clipboard"))
@@ -287,7 +287,7 @@ func exerciseClipboardUnavailableHost(t *testing.T) {
 
 func TestClipboardLongPasteDoesNotExpandCard(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
 	env.User().Click(env.Screen().GetByID("nav-clipboard"))

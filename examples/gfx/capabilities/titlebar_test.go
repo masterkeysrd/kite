@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
@@ -20,7 +20,7 @@ import (
 func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
@@ -74,7 +74,7 @@ func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 func TestAppMenuSlotFollowsTitleBar(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 	if env.GetNodeByID("kite-menubar") == nil {
@@ -101,7 +101,7 @@ func TestAppMenuSlotFollowsTitleBar(t *testing.T) {
 func TestManagedAppMenuKeepsButtonInTitleBar(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
@@ -172,7 +172,7 @@ func TestNativeMenuAndSlotForms(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newCapabilitiesStore()
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+				Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 			})
 			uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 			env.Window.SetCaps(backend.CapAppMenu)
@@ -229,7 +229,7 @@ func TestCustomTitleBarCompanionWindow(t *testing.T) {
 	store := newCapabilitiesStore()
 	store.update(func(st *capabilitiesSnapshot) { st.CustomTitleBar = true })
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 760, Height: 480},
+		Headless: gfxtest.WindowConfig{Width: 760, Height: 480},
 	})
 	gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuTitleBar)
 	uitest.Mount(t, env, SampleWindowView.Props(SampleWindowProps{Store: store}))
@@ -269,7 +269,7 @@ func TestCustomTitleBarWindowActionIsWired(t *testing.T) {
 	store := newCapabilitiesStore()
 	shown := false
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
@@ -297,7 +297,7 @@ func TestCustomTitleBarWindowActionIsWired(t *testing.T) {
 func TestTitleBarToggleSwitchesNativeChromeLive(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
@@ -324,7 +324,7 @@ func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 	store := newCapabilitiesStore()
 	store.update(func(st *capabilitiesSnapshot) { st.CustomTitleBar = true })
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 760, Height: 480},
+		Headless: gfxtest.WindowConfig{Width: 760, Height: 480},
 	})
 	uitest.Mount(t, env, SampleWindowView.Props(SampleWindowProps{Store: store}))
 
@@ -347,7 +347,7 @@ func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 func TestTitleBarCustomKeepsAppMenuPresentation(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 

@@ -45,7 +45,7 @@ When only styling changes across breakpoints, prefer declarative [`style.Media(.
 
 Call `ui.UseColorScheme()` to read the host's preferred appearance (`gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` when the host reports no preference) when component logic or a shared `Theme` context depends on it. For declarative style-only dark/light overrides without re-rendering, prefer `style.Q().Dark()` / `style.Q().Light()` inside `Style.Media(...)` or `Style.MediaFunc(...)`.
 
-The hook subscribes to `event.EventColorSchemeChange` on the owning document, re-renders automatically whenever the OS or host switches between light and dark mode, and cleans up its subscription on unmount. On headless or test hosts, set the initial preference with `offscreen.Config.ColorScheme` (`cfg.Offscreen.ColorScheme` in `gfxtest.Config`) and update it with `env.Window.SetColorScheme(...)` in `gfxtest`.
+The hook subscribes to `event.EventColorSchemeChange` on the owning document, re-renders automatically whenever the OS or host switches between light and dark mode, and cleans up its subscription on unmount. On headless or test hosts, set the initial preference with `gfxtest.WindowConfig.ColorScheme` (`cfg.Headless.ColorScheme` in `gfxtest.Config`) and update it with `env.Window.SetColorScheme(...)` in `gfxtest`.
 
 ```go
 var (

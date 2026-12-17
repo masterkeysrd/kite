@@ -6,7 +6,7 @@ platforms: [Terminal]
 
 > Looking for the GFX window and renderer? See [Windows, fonts, and services](../gfx/services.md).
 
-`term.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](testing.md) for deterministic headless interaction.
+`term.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/headless` or the [test environment](testing.md) for deterministic headless interaction.
 
 Choose full-screen or inline mode during backend setup, before `Start`. The engine calls
 `SetInline` at creation using `term.Options.Inline`. `BeginFrame()` starts a full-screen

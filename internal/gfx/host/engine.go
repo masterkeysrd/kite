@@ -39,6 +39,12 @@ import (
 // Loop returns the document loop used by a native or offscreen window.
 func Loop(e *Window) *engine.Loop[backend.RawEvent] { return &e.loop }
 
+// SetFrameClock binds animation, paint and caret samples before the loop starts.
+func SetFrameClock(e *Window, clock interface{ Now() time.Time }) {
+	e.clock = clock
+	e.loop.Clock = clock
+}
+
 // Start transfers the document to its own goroutine until Close requests shutdown.
 func Start(e *Window, stopped func(error)) {
 	e.running.Store(true)
@@ -192,7 +198,7 @@ type Window struct {
 	hover, active dom.Node
 	scrollbars    engine.ScrollbarController
 	err           error
-	clock         engine.Clock
+	clock         interface{ Now() time.Time }
 	blink         caretBlink
 
 	// Menus and tray bindings.
@@ -971,6 +977,9 @@ func (f frames) EndFrame() error {
 	}
 	if outcome == backend.FrameKept && !e.ready {
 		e.ready = true
+		if e.loop.Visible == nil {
+			e.loop.Visible = e.Visible
+		}
 		ev := event.NewBaseEvent(event.EventReadyToShow, e.doc, false)
 		e.deliver(e.doc, ev)
 		if !ev.DefaultPrevented() && e.show != nil && !e.IsClosed() {

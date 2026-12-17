@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -83,7 +83,7 @@ func TestUASubtree_GetElementByID_InvisibleToAuthor(t *testing.T) {
 // TestUASubtree_Engine_RenderTreeContainsUANodes verifies that after a frame,
 // the render tree includes render objects for UA-subtree nodes.
 func TestUASubtree_Engine_RenderTreeContainsUANodes(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -109,7 +109,7 @@ func TestUASubtree_Engine_RenderTreeContainsUANodes(t *testing.T) {
 // TestUASubtree_Engine_HostStyleApplied verifies that setting Width/Height on
 // the host element is picked up by the layout engine correctly.
 func TestUASubtree_Engine_HostStyleApplied(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 

@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	term "github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/internal/trace"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	termelement "github.com/masterkeysrd/kite/term/element"
 )
 
@@ -52,7 +52,7 @@ func TestPipelineTrace(t *testing.T) {
 
 func recordTermFrame(t *testing.T) *trace.Tracer {
 	t.Helper()
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := term.New(b, term.Options{})
 	t.Cleanup(e.Stop)
 	e.Mount(termelement.Box())

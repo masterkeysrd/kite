@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/core"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/ecosystem"
@@ -42,10 +42,10 @@ func TestAllDemosMountAndRender(t *testing.T) {
 			}
 
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{
+				Headless: gfxtest.WindowConfig{
 					Width:  spec.Width,
 					Height: spec.Height,
-					Fonts:  fonts,
+					App:    gfx.AppConfig{Fonts: fonts},
 				},
 			})
 			demo.Mount(spec, env.Window)

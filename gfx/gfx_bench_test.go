@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/tests/data"
 )
@@ -18,17 +18,10 @@ type benchmarkDriver struct {
 	list   *backend.DisplayList
 }
 
-var _ offscreen.Frames = (*benchmarkDriver)(nil)
+var _ gfxtest.Frames = (*benchmarkDriver)(nil)
 
-func (d *benchmarkDriver) BeginFrame() backend.Surface {
-	if d.list == nil {
-		d.list = backend.NewDisplayList()
-	}
-	d.list.Reset()
-	return d.list
-}
-
-func (d *benchmarkDriver) EndFrame() error {
+func (d *benchmarkDriver) Record(list *backend.DisplayList) error {
+	d.list = list
 	d.glyphs = 0
 	for it := range d.list.Items() {
 		if it.Kind() == backend.ItemGlyphs {
@@ -62,7 +55,7 @@ func BenchmarkEngine_RepaintScaling(b *testing.B) {
 	}
 }
 
-func mountDashboard(tb testing.TB, d data.Dashboard) (*offscreen.Window, []dom.TextNode) {
+func mountDashboard(tb testing.TB, d data.Dashboard) (*gfxtest.Window, []dom.TextNode) {
 	return mountDashboardWithDriver(tb, d, &benchmarkDriver{})
 }
 
@@ -70,8 +63,8 @@ func mountDashboardWithDriver(
 	tb testing.TB,
 	d data.Dashboard,
 	driver *benchmarkDriver,
-) (*offscreen.Window, []dom.TextNode) {
-	eng := offscreen.New(offscreen.Config{
+) (*gfxtest.Window, []dom.TextNode) {
+	eng := gfxtest.NewWindow(tb, gfxtest.WindowConfig{
 		Width:  dashboardWidth,
 		Height: dashboardHeight,
 		Frames: driver,

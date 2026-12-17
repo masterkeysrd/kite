@@ -10,7 +10,7 @@ import (
 )
 
 func TestWaitForIdle(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := app.CreateWindow(gfx.WindowConfig{Title: "Main"})
 	panel := app.CreatePanel(gfx.PanelConfig{Width: 100, Height: 80})

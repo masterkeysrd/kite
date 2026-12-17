@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
 
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -31,7 +30,7 @@ func highlightQuads(quads []backend.Rect) []backend.Rect {
 
 func TestGfxDragSelection(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 120},
 	})
 	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
@@ -52,7 +51,7 @@ func TestGfxDragSelection(t *testing.T) {
 
 func TestGfxDragSelectionReverse(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 120},
 	})
 	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
@@ -70,7 +69,7 @@ func TestGfxDragSelectionReverse(t *testing.T) {
 
 func TestGfxClickClearsSelection(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 120},
 	})
 	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
@@ -87,7 +86,7 @@ func TestGfxClickClearsSelection(t *testing.T) {
 
 func TestGfxInputCaretAtClick(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 120},
 	})
 	field := element.TextInput("blue sky")
 	env.Window.Body().AppendChild(element.Box(field))
@@ -101,7 +100,7 @@ func TestGfxInputCaretAtClick(t *testing.T) {
 
 func TestGfxInputDragSelection(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 120},
 	})
 	field := element.TextInput("blue sky")
 	env.Window.Body().AppendChild(element.Box(field))
@@ -124,7 +123,7 @@ func TestGfxInputDragSelection(t *testing.T) {
 func TestGfxInputCopyDragSelection(t *testing.T) {
 	clip := new(textClipboard)
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:     400,
 			Height:    120,
 			Clipboard: clip,
@@ -143,7 +142,7 @@ func TestGfxInputCopyDragSelection(t *testing.T) {
 
 func TestGfxScrolledSelectionFollowsScroll(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 200, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	list := element.Box(
 		element.Box(element.Text("first line")),
@@ -178,7 +177,7 @@ func TestGfxScrolledSelectionFollowsScroll(t *testing.T) {
 
 func TestGfxSelectionRuleColors(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 120},
 	})
 	inner := element.Box(element.Text("Hello World"))
 	selRule := style.S().Background(style.RGB(12, 34, 56))

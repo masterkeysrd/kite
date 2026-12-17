@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -46,7 +46,7 @@ func TestProgressFillTracksTheValue(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: 300, Height: 100},
+				Headless: gfxtest.WindowConfig{Width: 300, Height: 100},
 			})
 			bar := element.Progress(tc.value)
 			if tc.max > 0 {
@@ -74,7 +74,7 @@ func TestProgressFillTracksTheValue(t *testing.T) {
 
 func TestProgressExposesItsValue(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 100},
 	})
 	bar := element.Progress(0.5)
 	env.Window.Body().AppendChild(element.Box(bar))
@@ -97,7 +97,7 @@ func TestProgressExposesItsValue(t *testing.T) {
 
 func TestIndeterminateProgressSlidesAndStops(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 100},
 	})
 	bar := element.Progress(0)
 	bar.SetIndeterminate(true)
@@ -135,7 +135,7 @@ func TestIndeterminateProgressSlidesAndStops(t *testing.T) {
 
 func TestProgressDoesNotRestartWhenReRendered(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 100},
 	})
 	bar := element.Progress(0)
 	bar.SetIndeterminate(true)
@@ -161,7 +161,7 @@ func TestProgressDoesNotRestartWhenReRendered(t *testing.T) {
 
 func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 120},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 120},
 	})
 	bar := element.Progress(0)
 	bar.SetIndeterminate(true)
@@ -223,7 +223,7 @@ func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
 
 func TestStyleTransformMovesPaintedBoxWithoutAffectingLayout(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 200, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	box := element.Box().Style(style.S().
 		Width(style.Px(40)).
@@ -297,7 +297,7 @@ func focusedID(env *gfxtest.Environment) string {
 
 func TestDialogCoversTheWindowAndTrapsFocus(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	cancels, closeOnCancel := 0, true
 	uitest.Mount(t, env, dialogApp(&cancels, &closeOnCancel))
@@ -336,7 +336,7 @@ func TestDialogCoversTheWindowAndTrapsFocus(t *testing.T) {
 
 func TestDialogCancelAndFocusRestore(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	cancels, closeOnCancel := 0, true
 	uitest.Mount(t, env, dialogApp(&cancels, &closeOnCancel))
@@ -380,7 +380,7 @@ func TestDialogCancelAndFocusRestore(t *testing.T) {
 
 func TestDialogKeepsWheelInput(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	page := element.Box(element.Box().Style(style.S().Height(style.Px(900)))).Style(style.S().
 		Width(style.Pct(100)).Height(style.Pct(100)).
@@ -413,7 +413,7 @@ func caretOf(env *gfxtest.Environment) (backend.Rect, bool) {
 
 func TestTextAreaEditsAcrossLines(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	var changes []string
 	area := element.TextArea("").OnChange(func(v string) { changes = append(changes, v) })
@@ -445,7 +445,7 @@ func TestTextAreaEditsAcrossLines(t *testing.T) {
 
 func TestTextAreaCaretMovesBetweenLines(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	area := element.TextArea("one\ntwo\nthree")
 	env.Window.Body().AppendChild(element.Box(area))
@@ -480,7 +480,7 @@ func TestTextAreaCaretMovesBetweenLines(t *testing.T) {
 
 func TestTextAreaTrailingNewlineKeepsAnEmptyLine(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	area := element.TextArea("abc\n")
 	env.Window.Body().AppendChild(element.Box(area))
@@ -496,7 +496,7 @@ func TestTextAreaTrailingNewlineKeepsAnEmptyLine(t *testing.T) {
 
 func TestTextAreaPlaceholderAndNewlineNormalizing(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	area := element.TextArea("").Placeholder("Write something")
 	env.Window.Body().AppendChild(element.Box(area))
@@ -529,7 +529,7 @@ func TestTextAreaPlaceholderAndNewlineNormalizing(t *testing.T) {
 
 func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	long := element.TextArea("")
 	env.Window.Body().AppendChild(element.Box(long))
@@ -548,7 +548,7 @@ func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 
 	tall := element.TextArea("")
 	env2 := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	env2.Window.Body().AppendChild(element.Box(tall))
 	env2.Flush()
@@ -568,7 +568,7 @@ func TestTextAreaWrapsAndScrollsToTheCaret(t *testing.T) {
 
 func TestTextAreaSelectionAndDisabled(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	area := element.TextArea("first\nsecond")
 	env.Window.Body().AppendChild(element.Box(area))
@@ -595,7 +595,7 @@ func TestTextAreaSelectionAndDisabled(t *testing.T) {
 
 func TestDeclarativeControlsFollowTheirProps(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 400},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 400},
 	})
 	var (
 		checked  = false
@@ -667,7 +667,7 @@ func TestDeclarativeControlsFollowTheirProps(t *testing.T) {
 
 func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:       400,
 			Height:      300,
 			ColorScheme: gfx.ColorSchemeLight,

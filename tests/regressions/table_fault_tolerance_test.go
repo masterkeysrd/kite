@@ -4,12 +4,12 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 )
 
 func TestRegression_TableFaultToleranceAndInvalidation(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 	doc := eng.Document()
 

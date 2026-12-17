@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
@@ -221,7 +221,7 @@ func TestMenuContextFirstAndAppMenu(t *testing.T) {
 		),
 	)
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 320, Height: 200, AppMenu: m},
+		Headless: gfxtest.WindowConfig{Width: 320, Height: 200, AppMenu: m},
 	})
 	env.SetAppMenuHosted(true)
 	env.ShowContextMenu(menu.New(

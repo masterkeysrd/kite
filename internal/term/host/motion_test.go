@@ -6,14 +6,14 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/internal/term/host"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestEngine_HitTestTranslatedAndNestedElements(t *testing.T) {
-	b := mock.New(30, 10)
+	b := headless.New(30, 10)
 	eng := host.New(b, host.Options{})
 	env := termtest.Bind(t, eng, b)
 
@@ -74,7 +74,7 @@ func TestEngine_HitTestTranslatedAndNestedElements(t *testing.T) {
 func TestEngine_DeclarativeAnimationTickingHitTestAndVisibilityGating(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clk := newFakeClock(t0)
-	b := mock.New(30, 6)
+	b := headless.New(30, 6)
 	eng := host.New(b, host.Options{Clock: clk})
 	env := termtest.Bind(t, eng, b)
 

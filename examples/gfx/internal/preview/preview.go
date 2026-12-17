@@ -15,8 +15,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -46,7 +46,8 @@ func Run(name string, width, height float32, component kitex.Node) {
 			log.Fatal(err)
 		}
 	}
-	if err := render(name, width, height, component, *out); err != nil {
+	cfg := gfx.WindowConfig{Title: name, Width: width, Height: height}
+	if err := render(cfg, component, *out); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -113,27 +114,39 @@ func startProfiler(port int) (*http.Server, error) {
 	return server, nil
 }
 
-func render(name string, width, height float32, component kitex.Node, path string) error {
-	recorder := new(gfxtest.Recorder)
-	engine := offscreen.New(offscreen.Config{
-		Width:       width,
-		Height:      height,
-		ScaleFactor: 2,
-		Frames:      recorder,
-	})
-	defer engine.Close()
-	ui.CreateRoot(engine.Document().Body()).Render(component)
-	engine.Flush()
-	if err := engine.Err(); err != nil {
+func render(cfg gfx.WindowConfig, component kitex.Node, path string) error {
+	b := headless.New(headless.Config{ScaleFactor: 2})
+	app, err := gfx.New(b, gfx.AppConfig{Fonts: gfx.NewFontRegistry()})
+	if err != nil {
 		return err
 	}
-	frame := recorder.LastScene()
-	fmt.Printf(
-		"%s: %.0f × %.0f px, %d glyphs, %d drawing commands\n",
-		name, width, height, len(frame.Glyphs), frame.CommandCount,
-	)
-	if path == "" {
+	win := app.CreateWindow(cfg)
+	ui.CreateRoot(win.Body()).Render(component)
+	app.OnStart(func(ctx context.Context) error {
+		if _, err := win.Open().Await(ctx); err != nil {
+			return err
+		}
+		frame, err := win.Capture().Await(ctx)
+		if err != nil {
+			return err
+		}
+		glyphs := 0
+		for item := range frame.List.Items() {
+			if item.Kind() == backend.ItemGlyphs {
+				glyphs += len(item.Glyphs())
+			}
+		}
+		fmt.Printf(
+			"%s: %.0f × %.0f px, %d glyphs, %d drawing commands\n",
+			cfg.Title, cfg.Width, cfg.Height, glyphs, frame.List.Len(),
+		)
+		if path != "" {
+			if err := os.WriteFile(path, []byte(frame.SVG()), 0644); err != nil {
+				return err
+			}
+		}
+		app.Quit()
 		return nil
-	}
-	return os.WriteFile(path, []byte(recorder.DumpSVG()), 0644)
+	})
+	return app.Run(context.Background())
 }

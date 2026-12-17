@@ -207,7 +207,7 @@ In Kitex components, `ui.UseWindow()` returns the same handle and `ui.UseWindowS
 
 ## Where a GFX app runs
 
-Every real surface goes through `gfx.App`, and the program picks the backend that runs it. `gfx/offscreen` creates engines that draw nowhere or into your own driver:
+Every real surface goes through `gfx.App`, and the program picks the backend that runs it. Use `gfx/backend/headless` for a simulated desktop:
 
 ```go
 // Native windows on macOS, Windows and Linux.
@@ -227,8 +227,8 @@ app.OnStart(func(ctx context.Context) error {
 
 err = app.Run(ctx)
 
-// Record frames without a native window.
-eng := offscreen.New(offscreen.Config{Width: 960, Height: 640, Frames: frames})
+// For headless apps, choose this backend instead before calling gfx.New.
+b = headless.New(headless.Config{})
 ```
 
 A program that builds for both keeps one `newBackend` function per build: `backend_native.go` (`//go:build !js`) returns `skyglow.New(skyglow.Config{})` and `backend_js.go` returns `web.New(web.Config{})`. The `web` package compiles everywhere, but only runs in a browser.
@@ -240,8 +240,7 @@ A program that builds for both keeps one `newBackend` function per build: `backe
 | `skyglow` (Windows 64-bit) | `go run .` | Win32 `HWND` (Per-Monitor DPI v2, `IMM32` IME, dark titlebar) + Direct3D 11 / DXGI (hardware or WARP) |
 | `web` | `GOOS=js GOARCH=wasm go build` | HTML `<canvas>` + WebGL2 via Go's `wasm_exec.js`; trays are in-memory (no OS tray) |
 | `gfx.New(b, cfg)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a single GPU `Driver`, shared `Atlas`, and shared `FontRegistry`; an accessory app with one tray item and one hidden panel sets `AppConfig.Accessory` (see [Menus, tray, and multi-window apps](menus-and-tray.md)) |
-| `offscreen.New(cfg)` | `go run .` | No window or GPU; runs until `ctx` cancels or `eng.Close()` |
-| `offscreen.New` with `Frames` | `gfx/gfxtest` | Records through `offscreen.Frames` without a native background (see [Testing GFX apps](testing.md)) |
+| `headless.New(cfg)` | `go run .` | No display required. Use `Capture` for [SVG or pixels](testing.md). |
 
 ### Implementing a backend
 
@@ -287,7 +286,7 @@ To drive frames manually, skip `Run`, mount a tree, and call `Flush` or `StepFra
 | Host | Default Registry | Behavior |
 | --- | --- | --- |
 | `gfx.App` | `gfx.NewSystemFontRegistry()` | OS sans-serif/monospace + lazy per-rune fallback (CJK, RTL, symbols, `sbix`/`CBDT`/`COLRv1` emoji) with native rasterizers (CoreText, DirectWrite, FreeType) |
-| `offscreen.New`, `gfxtest` | `gfx.NewFontRegistry()` | Embedded Go sans-serif & monospace fonts for deterministic tests |
+| `gfxtest.New` | `gfx.NewFontRegistry()` | Embedded Go sans-serif & monospace fonts for deterministic tests |
 
 Run `go run ./examples/gfx/text` to test multi-script fallback, color emoji, variable weights, and live IME candidate positioning.
 
@@ -334,7 +333,7 @@ Then select the family in a style: `style.S().FontFamily("Inter")`. Call `Regist
 
 ## Clipboard
 
-An `App` installs `platform/clipboard`, the operating system's clipboard, so clipboard access works with no setup. Offscreen engines have no clipboard. Supply your own `core/clipboard.Clipboard` with `AppConfig.Clipboard` (or `offscreen.Config.Clipboard`) when you want a fake in tests or a different provider.
+An `App` installs `platform/clipboard`, the operating system's clipboard, so clipboard access works with no setup. Stepped test windows have no clipboard. Supply your own `core/clipboard.Clipboard` with `AppConfig.Clipboard` (or `gfxtest.WindowConfig.Clipboard`) when you want a fake in tests or a different provider.
 
 For explicit copy and paste buttons, pass the handler context to the provider. A shared
 clipboard routes each result to the loop carried by that invocation's context.

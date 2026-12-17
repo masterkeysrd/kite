@@ -40,7 +40,7 @@ func TestWindowOnStop(t *testing.T) {
 func TestPopupBodyRoot(t *testing.T) {
 	for _, when := range []string{"setup", "adopted"} {
 		t.Run(when, func(t *testing.T) {
-			fp := gfxtest.NewFakePlatform()
+			fp := gfxtest.NewDriver()
 			app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 			w := app.CreateWindow(gfx.WindowConfig{})
 			defer w.Destroy()
@@ -96,7 +96,7 @@ func TestPopupBodyRoot(t *testing.T) {
 func TestCreateRootSetup(t *testing.T) {
 	for _, name := range []string{"visible", "hidden"} {
 		t.Run(name, func(t *testing.T) {
-			app := gfxtest.NewApp(t, gfx.AppConfig{}, gfxtest.NewFakePlatform())
+			app := gfxtest.NewApp(t, gfx.AppConfig{}, gfxtest.NewDriver())
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			win := app.CreateWindow(gfx.WindowConfig{Hidden: name == "hidden"})

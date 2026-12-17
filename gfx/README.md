@@ -14,8 +14,8 @@ It runs on macOS (Metal, or Vulkan with `skyglow.Config.Driver` or `KITE_GFX_DRI
 | [`gfx/style`](style/) | The sparse `Style` value, colors, units and media queries. |
 | [`gfx/chrome`](chrome/) | Window chrome: menu bar, context menu and titlebar widgets, plus the renderer interfaces that decide how Kite-drawn chrome looks. |
 | [`gfx/backend`](backend/) | The backend contract, with [`skyglow`](backend/skyglow/) (native windows on macOS, Windows and Linux) and [`web`](backend/web/) (browser canvases). |
-| [`gfx/offscreen`](offscreen/) | Engines that draw into nothing or into your own driver, for snapshots and tests. |
-| [`gfx/gfxtest`](gfxtest/) | A headless test harness with a recording driver and a fake platform. |
+| [`gfx/backend/headless`](backend/headless/) | Runs windows without a display server, with optional GPU readback. |
+| [`gfx/gfxtest`](gfxtest/) | A headless test harness with stepped documents and live apps. |
 
 Behaviour such as popups, menus and window state lives in `internal/gfx/shell`; the OS windowing code lives under `internal/gfx/platform` and sits behind the `gfx/backend` contract. Use `gfx.ViewOf(node)` on the document loop for services shared by windows and panels.
 

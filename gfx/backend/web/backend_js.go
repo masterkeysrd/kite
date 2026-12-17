@@ -17,6 +17,7 @@ var errNotStarted = errors.New("web: the backend is not started")
 // Backend runs a GFX app in browser canvases. Wake is safe from any
 // goroutine; every other method runs on the goroutine that calls PollEvents.
 type Backend struct {
+	backend.NoCapture
 	cfg Config
 
 	mu   sync.Mutex

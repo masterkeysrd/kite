@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/focus"
 	tuicore "github.com/masterkeysrd/kite/internal/term"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -245,7 +245,7 @@ func TestTextArea_IntrinsicStyle_Properties(t *testing.T) {
 }
 
 func TestTextArea_MultipleSpaces_CursorPosition(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -276,7 +276,7 @@ func TestTextArea_MultipleSpaces_CursorPosition(t *testing.T) {
 }
 
 func TestTextArea_AuthorStyle_OverridesDisplay(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -299,7 +299,7 @@ func TestTextArea_AuthorStyle_OverridesDisplay(t *testing.T) {
 }
 
 func TestTextArea_IntrinsicStyle_Wins(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -322,7 +322,7 @@ func TestTextArea_IntrinsicStyle_Wins(t *testing.T) {
 }
 
 func TestTextArea_CursorState_Initial(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -339,7 +339,7 @@ func TestTextArea_CursorState_Initial(t *testing.T) {
 }
 
 func TestTextArea_CursorState_AfterEnter(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -376,7 +376,7 @@ func dispatchMouseDownTextArea(target event.EventTarget, x, y int) {
 }
 
 func TestTextArea_MouseDown_SetsCursor(t *testing.T) {
-	b := mock.New(80, 10)
+	b := headless.New(80, 10)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -412,7 +412,7 @@ func TestTextArea_MouseDown_SetsCursor(t *testing.T) {
 }
 
 func TestTextArea_WheelScroll_DoesNotSnapBack(t *testing.T) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 	defer eng.Stop()
 
@@ -464,7 +464,7 @@ func TestTextArea_WheelScroll_DoesNotSnapBack(t *testing.T) {
 // correctly fills the available width before breaking, rather than
 // wrapping the first character into a single-character line.
 func TestTextArea_WrapConsistency(t *testing.T) {
-	b := mock.New(80, 20)
+	b := headless.New(80, 20)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -505,7 +505,7 @@ func TestTextArea_WrapConsistency(t *testing.T) {
 // remains visible when it sits exactly at the right boundary of the textarea.
 func TestTextArea_CursorVisibilityAtBoundary(t *testing.T) {
 	// We need a real engine and backend to check the final hardware cursor state.
-	be := mock.New(20, 10)
+	be := headless.New(20, 10)
 	eng := term.New(be)
 	defer eng.Stop()
 
@@ -542,7 +542,7 @@ func TestTextAreaZeroPadding(t *testing.T) {
 }
 
 func setupBenchTextArea(lines int) (*term.Engine, *element.TextAreaElement) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	eng := term.New(be)
 
 	var sb strings.Builder
@@ -575,7 +575,7 @@ func BenchmarkTextArea_CursorMove(b *testing.B) {
 }
 
 func TestTextArea_NoHorizontalScrollIfFits(t *testing.T) {
-	b := mock.New(40, 10)
+	b := headless.New(40, 10)
 	eng := term.New(b)
 	txa := element.NewTextArea(eng.Document(), "Short text")
 	doc := eng.Document()
@@ -602,7 +602,7 @@ func TestTextArea_NoHorizontalScrollIfFits(t *testing.T) {
 }
 
 func TestTextArea_NoHorizontalScrollIfFits_WithVerticalScrollbar(t *testing.T) {
-	b := mock.New(40, 10)
+	b := headless.New(40, 10)
 	eng := term.New(b)
 	// Text with 7 lines (height is 5 cells) - so it will have a vertical scrollbar.
 	// The longest line is "LongestLine" (11 characters).
@@ -632,7 +632,7 @@ func TestTextArea_NoHorizontalScrollIfFits_WithVerticalScrollbar(t *testing.T) {
 }
 
 func TestTextArea_NoHorizontalScrollIfWrapped(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	// A line of 60 characters, which exceeds the textarea content width of 48.
 	// Since wrapping is enabled, it should soft-wrap and maxSX should be 0.
@@ -693,7 +693,7 @@ func BenchmarkTextArea_Frame(b *testing.B) {
 }
 
 func TestTextArea_ProgrammaticFocusBlur(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 

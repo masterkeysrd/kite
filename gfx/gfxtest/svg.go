@@ -1,7 +1,8 @@
 package gfxtest
 
 import (
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
@@ -27,12 +28,24 @@ const (
 // it is given. Its zero value is ready to use.
 type Recorder struct{ gputest.Recorder }
 
-var _ offscreen.Frames = (*Recorder)(nil)
+var _ Frames = (*Recorder)(nil)
+
+// Record retains a presented list and its definitions on the test goroutine.
+func (r *Recorder) Record(list *backend.DisplayList) error {
+	_, err := r.Draw(list)
+	return err
+}
 
 // LastScene returns the most recently recorded frame, or a zero snapshot if none was recorded.
 func (r *Recorder) LastScene() SceneSnapshot {
 	frame, _ := r.LastFrame()
 	return SceneSnapshot{frame, len(frame.Commands)}
+}
+
+// DumpSVG serializes the latest list on the test goroutine, including earlier textures.
+func (r *Recorder) DumpSVG() string {
+	list, _ := r.LastList()
+	return paint.SVG(list, r.Definitions())
 }
 
 // DumpSVG returns the last recorded scene as SVG without advancing the engine.

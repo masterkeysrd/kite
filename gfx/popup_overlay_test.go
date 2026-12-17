@@ -1,33 +1,16 @@
 package gfx_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
-
-func runPopupApp(t *testing.T, app *gfx.App, base *mockPlatformApp, w *gfx.WindowHandle) {
-	t.Helper()
-	base.hostOn(testHost(w))
-	done := make(chan error, 1)
-	go func() { done <- app.Run(context.Background()) }()
-	<-base.ready
-	ready := make(chan struct{})
-	w.Post(func() { close(ready) })
-	<-ready
-	t.Cleanup(func() {
-		app.Quit()
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-	})
-}
 
 func TestPopupOverlay(t *testing.T) {
 	for _, tc := range []struct {
@@ -39,22 +22,24 @@ func TestPopupOverlay(t *testing.T) {
 		{name: "window fallback", surface: gfx.PopupSurfaceWindow, warnings: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := newMockPlatformApp()
-			app := newMockApp(t, gfx.AppConfig{}, base)
+			base := newRig(t, gfx.AppConfig{}, 0)
+			app := base.app
+
 			w := app.TestWindow(gfx.WindowConfig{Width: 400, Height: 300})
 			p := app.CreatePopup(w, gfx.PopupConfig{Width: 120, Height: 60, PopupSurface: tc.surface})
 			manual := app.CreatePopup(w, gfx.PopupConfig{Dismiss: gfx.DismissManual})
 			body := p.Body()
 			view := gfx.ViewOf(body)
 			body.AppendChild(element.Box().WithID("popup-content"))
-			runPopupApp(t, app, base, w)
+			base.start(t, 1)
+			defer base.stop(t)
 			anchor := gfx.Rect{Origin: gfx.Point{X: 30, Y: 270}, Size: gfx.Size{Height: 20}}
 			manual.Show()
-			waitUntil(t, func() bool { return manual.State().Visible }, "manual visible")
+			base.check(t, func() bool { return manual.State().Visible }, "manual visible")
 			p.ShowAt(anchor, gfx.Placement{})
 			check := func(want gfx.Rect) {
 				t.Helper()
-				waitUntil(t, func() bool {
+				base.check(t, func() bool {
 					return p.State().Visible && p.State().Size == want.Size
 				}, "overlay size")
 				result := make(chan gfx.Rect, 1)
@@ -75,20 +60,19 @@ func TestPopupOverlay(t *testing.T) {
 			p.SetSize(gfx.Size{Width: 140, Height: 80})
 			want := gfx.Rect{Origin: gfx.Point{X: 30, Y: 190}, Size: gfx.Size{Width: 140, Height: 80}}
 			check(want)
-			base.mu.Lock()
-			root, count := base.windows[0], len(base.windows)
-			base.mu.Unlock()
+			root, count := base.window(0), base.windowCount()
+
 			if count != 1 {
 				t.Fatalf("opened %d native windows", count)
 			}
-			root.emit(&backend.RawMouseEvent{Button: event.ButtonLeft, X: 40, Y: 210})
+			root.Inject(&backend.RawMouseEvent{Button: event.ButtonLeft, X: 40, Y: 210})
 			for _, raw := range []backend.RawEvent{
 				&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEscape}},
 				&backend.RawMouseEvent{Button: event.ButtonLeft},
 				&backend.RawFocusOutEvent{},
 			} {
-				root.emit(raw)
-				waitUntil(t, func() bool { return !p.State().Visible }, "light dismissal")
+				root.Inject(raw)
+				base.check(t, func() bool { return !p.State().Visible }, "light dismissal")
 				if !manual.State().Visible {
 					t.Errorf("manual popup dismissed by %T", raw)
 				}
@@ -96,7 +80,7 @@ func TestPopupOverlay(t *testing.T) {
 				check(want)
 			}
 			manual.Hide()
-			waitUntil(t, func() bool { return !manual.State().Visible }, "manual hide")
+			base.check(t, func() bool { return !manual.State().Visible }, "manual hide")
 			warnings := 0
 			for _, warning := range app.ResolvedConfig().Warnings {
 				if warning.Field == "PopupSurface" {
@@ -119,9 +103,9 @@ func TestPopupContentSizing(t *testing.T) {
 		{"overlay", gfx.PopupSurfaceOverlay},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := newMockPlatformApp()
-			be := &mockWaylandApp{mockPlatformApp: base}
-			app := newMockApp(t, gfx.AppConfig{}, be)
+			base := newRig(t, gfx.AppConfig{}, backend.CapChildPopupWindow|backend.CapWindowSize)
+			app := base.app
+
 			w := app.TestWindow(gfx.WindowConfig{Width: 400, Height: 300})
 			p := app.CreatePopup(w, gfx.PopupConfig{
 				Width: 150, Sizing: gfx.PopupSizingContent, PopupSurface: tc.surface,
@@ -140,28 +124,24 @@ func TestPopupContentSizing(t *testing.T) {
 					}
 				}
 			})
-			runPopupApp(t, app, base, w)
+			base.start(t, 1)
+			defer base.stop(t)
 			p.Show()
-			waitUntil(t, func() bool { return len(first) > 0 }, "popup visible")
+			base.check(t, func() bool { return len(first) > 0 }, "popup visible")
 			if got := (<-first).Height; got != 44 {
 				t.Fatalf("initial height = %v, want 44", got)
 			}
-			var native *mockWaylandPopup
-			be.mu.Lock()
-			main := be.mainWin
-			be.mu.Unlock()
-			main.popupMu.Lock()
-			if len(main.popups) != 0 {
-				native = main.popups[0]
+			var native *headless.Window
+			if base.windowCount() > 1 {
+				native = base.window(1)
 			}
-			main.popupMu.Unlock()
+
 			if (native != nil) != (tc.surface == gfx.PopupSurfaceWindow) {
 				t.Fatal("unexpected popup surface")
 			}
 			if native != nil {
-				native.relMu.Lock()
-				calls := native.showCalls
-				native.relMu.Unlock()
+				calls := native.ShowCount()
+
 				_, height, _ := native.Size()
 				if calls != 1 || height != 44 {
 					t.Fatalf("initial placements = %d, native height = %v", calls, height)
@@ -171,7 +151,7 @@ func TestPopupContentSizing(t *testing.T) {
 				{135, 135}, {700, 300}, {28, 28},
 			} {
 				render(step.height)
-				waitUntil(t, func() bool {
+				base.check(t, func() bool {
 					if native != nil {
 						_, height, _ := native.Size()
 						if height != step.want {

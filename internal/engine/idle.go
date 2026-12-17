@@ -10,10 +10,27 @@ type activitySlot = atomic.Pointer[Activity]
 // Activity passively reports loop transitions to a test harness. Without an
 // observer, scheduling is unchanged and no idle checks run.
 type Activity struct {
-	mu      sync.Mutex
-	version uint64
-	busy    func()
-	idle    func()
+	mu       sync.Mutex
+	version  uint64
+	stopping bool
+	busy     func()
+	idle     func()
+	task     atomic.Pointer[string]
+}
+
+// Task records the current work on the owner loop when observation is enabled.
+func (a *Activity) Task(name string) {
+	if a != nil {
+		a.task.Store(&name)
+	}
+}
+
+// Current returns the latest task label from any goroutine.
+func (a *Activity) Current() string {
+	if name := a.task.Load(); name != nil {
+		return *name
+	}
+	return "startup"
 }
 
 // NewActivity binds optional notifications before the loop starts. Busy runs
@@ -47,10 +64,22 @@ func (a *Activity) Rest(idle func() bool) {
 		return
 	}
 	a.mu.Lock()
-	if version == a.version {
+	if version == a.version && !a.stopping {
 		a.idle()
 	}
 	a.mu.Unlock()
+}
+
+// BeginShutdown marks this session busy from any goroutine until its observer
+// is detached. Closing an idle popup bypasses the normal task queue.
+func (in *Inbox[R]) BeginShutdown() {
+	if a := in.activity.Load(); a != nil {
+		a.mu.Lock()
+		a.stopping = true
+		a.mu.Unlock()
+		a.Task("close document")
+		a.Busy()
+	}
 }
 
 // ObserveActivity installs a passive loop observer before the session starts.
@@ -69,13 +98,14 @@ func (l *Loop[R]) FrameClean() bool {
 	if l.Scheduler.HasPendingTasks() {
 		return false
 	}
+	visible := l.Visible == nil || l.Visible()
 	if l.Inbox != nil {
 		tasks, samples := l.pending()
-		if tasks || samples {
+		if tasks || visible && samples {
 			return false
 		}
 	}
-	if l.Visible != nil && !l.Visible() {
+	if !visible {
 		return true
 	}
 	return !l.Runner.NeedsFrame() && len(l.scroll) == 0

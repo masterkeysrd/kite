@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -30,7 +30,7 @@ func newBarEnv(
 ) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:  480,
 			Height: 320,
 			Traits: traits,
@@ -91,7 +91,7 @@ func BenchmarkTitleBarStateUpdate(b *testing.B) {
 
 func TestTitleBarRendersNothingForNativeArea(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 480, Height: 320},
+		Headless: gfxtest.WindowConfig{Width: 480, Height: 320},
 	})
 	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 	if env.GetNodeByID("kite-titlebar") != nil {
@@ -114,7 +114,7 @@ func TestTitleBarRendersNothingForNativeArea(t *testing.T) {
 
 func TestTitleBarStateReportsResolvedConfig(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 480, Height: 320},
+		Headless: gfxtest.WindowConfig{Width: 480, Height: 320},
 	})
 	win := gfx.WindowOf(env.Window.Document())
 	if got := win.State().TitleBar; got.Area != gfx.TitleBarAreaNative ||

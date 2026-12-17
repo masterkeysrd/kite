@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/ui"
 )
@@ -17,7 +17,7 @@ import (
 func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	var first, second scheduler.Scheduler
 
-	b1 := mock.New(80, 24)
+	b1 := headless.New(80, 24)
 	e1 := term.New(b1, term.WithOptions(term.Options{NumWorkers: 2}))
 	c1 := element.NewBox(e1.Document())
 	e1.Mount(c1)
@@ -30,7 +30,7 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 		t.Fatal("expected internalScheduler to be e1's scheduler after mounting on e1")
 	}
 
-	b2 := mock.New(80, 24)
+	b2 := headless.New(80, 24)
 	e2 := term.New(b2, term.WithOptions(term.Options{NumWorkers: 2}))
 	defer e2.Stop()
 	c2 := element.NewBox(e2.Document())
@@ -76,7 +76,7 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 
 func TestCreateRoot_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := term.New(b, term.WithOptions(term.Options{NumWorkers: 2}))
 	host := element.Box()
 	e.Mount(element.Box(host))

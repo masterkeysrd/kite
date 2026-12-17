@@ -8,21 +8,24 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/tests/data"
 )
 
 type benchmarkBackend struct {
-	*mock.Backend
+	*headless.Backend
 	buf *backend.Buffer
 }
 
 var _ backend.Backend = (*benchmarkBackend)(nil)
 
 func newBenchmarkBackend(width, height int) *benchmarkBackend {
-	return &benchmarkBackend{Backend: mock.New(width, height), buf: backend.NewBuffer(width, height)}
+	return &benchmarkBackend{
+		Backend: headless.New(width, height),
+		buf:     backend.NewBuffer(width, height),
+	}
 }
 
 // BeginFrame returns a blank buffer for each benchmark iteration.

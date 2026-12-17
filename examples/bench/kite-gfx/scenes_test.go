@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/examples/bench/frames"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
 )
 
 func sceneRect(t *testing.T, n dom.Node) geom.Rect {
@@ -28,7 +27,7 @@ func sceneRect(t *testing.T, n dom.Node) geom.Rect {
 
 func TestStartupScene(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 800, Height: 700},
+		Headless: gfxtest.WindowConfig{Width: 800, Height: 700},
 	})
 	root, tick := newScene("startup")
 	env.Window.Body().AppendChild(root)
@@ -71,7 +70,7 @@ func TestStaticListScenes(t *testing.T) {
 
 func TestScrollScene(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 800, Height: 700},
+		Headless: gfxtest.WindowConfig{Width: 800, Height: 700},
 	})
 	root, tick := newScene("scroll")
 	list, ok := root.(*element.BoxElement)
@@ -123,7 +122,7 @@ func TestScrollScene(t *testing.T) {
 
 func TestAnimationScene(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 800, Height: 700},
+		Headless: gfxtest.WindowConfig{Width: 800, Height: 700},
 	})
 	root, tick := newScene("animate")
 	if tick == nil {

@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 )
 
 func TestEngineOptions(t *testing.T) {
-	provider := New(mock.New(80, 24))
+	provider := New(headless.New(80, 24))
 	t.Cleanup(provider.Stop)
 
 	cb := TerminalFrom(provider.Document()).Clipboard()

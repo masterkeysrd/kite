@@ -7,7 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/kitex"
 )
@@ -39,7 +39,7 @@ func TestKitexDemosMountAndRenderSVG(t *testing.T) {
 			}
 
 			recorder := new(gfxtest.Recorder)
-			eng := offscreen.New(offscreen.Config{
+			eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 				Width:       spec.Width,
 				Height:      spec.Height,
 				ScaleFactor: 2,
@@ -120,7 +120,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-card", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-card")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -141,7 +141,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-ref", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-ref")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -157,7 +157,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-error-boundary", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-error-boundary")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -194,7 +194,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-state", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-state")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()
@@ -216,7 +216,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-context", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-context")
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+			Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 		})
 		demo.Mount(spec, env.Window)
 		env.Flush()

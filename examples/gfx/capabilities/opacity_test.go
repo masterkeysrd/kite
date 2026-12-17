@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 
 	"github.com/masterkeysrd/kite/core/geom"
@@ -26,7 +26,7 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 	store := newCapabilitiesStore()
 	var opacities []float32
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{
 		Store: store,
@@ -75,7 +75,7 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 func TestWindowOpacityChipsFallBackToEngineOpacity(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
@@ -108,7 +108,7 @@ func TestWindowOpacityChipsFallBackToEngineOpacity(t *testing.T) {
 func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:          mainWindowWidth,
 			Height:         mainWindowHeight,
 			ColorScheme:    gfx.ColorSchemeLight,
@@ -224,7 +224,7 @@ func countOpaqueFullViewportQuads(scene gfxtest.SceneSnapshot, viewport geom.Siz
 func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:          mainWindowWidth,
 			Height:         mainWindowHeight,
 			Backdrop:       gfx.BackdropOpaque,
@@ -280,7 +280,7 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 

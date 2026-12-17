@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -41,7 +41,7 @@ func findSnapshotNode(node *inspector.NodeSnapshot, id string) *inspector.NodeSn
 func TestInstallWindow(t *testing.T) {
 	for _, state := range []string{"setup", "destroyed"} {
 		t.Run(state, func(t *testing.T) {
-			app := gfxtest.NewApp(t, gfx.AppConfig{}, gfxtest.NewFakePlatform())
+			app := gfxtest.NewApp(t, gfx.AppConfig{}, gfxtest.NewDriver())
 			win := app.CreateWindow(gfx.WindowConfig{})
 			defer win.Destroy()
 			if state == "destroyed" {
@@ -61,7 +61,7 @@ func TestInstallWindow(t *testing.T) {
 
 func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 240},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 240},
 	})
 	insp, err := devtools.InstallWindow(env.Window, devtools.Options{
 		DisableServer: true,
@@ -166,7 +166,7 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 
 func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 240},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 240},
 	})
 	insp, err := devtools.InstallWindow(env.Window, devtools.Options{
 		DisableServer: true,
@@ -304,7 +304,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 
 func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 240},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 240},
 	})
 	insp := inspector.New(env.Window)
 	srv := devtools.NewDevToolsServer(env.Window, insp)

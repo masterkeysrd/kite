@@ -19,6 +19,20 @@ func TestActivity(t *testing.T) {
 			})
 		})
 	}
+	t.Run("shutdown during idle check", func(t *testing.T) {
+		var busy, idle int
+		a := NewActivity(func() { busy++ }, func() { idle++ })
+		var in Inbox[int]
+		in.ObserveActivity(a)
+		a.Rest(func() bool {
+			in.BeginShutdown()
+			return true
+		})
+		a.Rest(func() bool { return true })
+		if busy != 1 || idle != 0 {
+			t.Errorf("busy=%d idle=%d, want 1 and 0 until session cleanup", busy, idle)
+		}
+	})
 	t.Run("overlapping wake", func(t *testing.T) {
 		var busy, idle int
 		a := NewActivity(func() { busy++ }, func() { idle++ })

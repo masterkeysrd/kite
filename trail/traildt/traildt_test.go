@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/internal/inspectortest"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/trail"
@@ -80,7 +80,7 @@ func TestTrailDT_CapturePayloadActionsAndScript(t *testing.T) {
 		return kitex.Fragment(staticLogs, live)
 	})
 
-	b := mock.New(84, 24)
+	b := headless.New(84, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b), trail.WithInterceptLog(true))
 	if err != nil {
 		t.Fatalf("trail.New failed: %v", err)
@@ -215,7 +215,7 @@ func TestTrailDT_RingBufferBoundedAndUnsubscribesOnStop(t *testing.T) {
 		return ui.Box(ui.BoxProps{}, kitex.Text("live"))
 	})
 
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	inst, err := trail.New(App(), trail.WithBackend(b))
 	if err != nil {
 		t.Fatalf("trail.New failed: %v", err)

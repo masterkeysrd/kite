@@ -6,7 +6,8 @@ platforms: [Terminal]
 
 > Testing a GFX app? See [Testing GFX apps](../gfx/testing.md) for `gfxtest`.
 
-Use `term/termtest` for imperative elements. The default viewport is 80×24 cells.
+Use `term/termtest` for imperative elements. It runs on `term/backend/headless`,
+which records frames and accepts synthetic input. The default viewport is 80×24 cells.
 Set `Width`, `Height` and `Caps` in `termtest.Config` to model another terminal.
 Mount the tree and flush before reading geometry or screen contents. A value can
 exist in the DOM yet be clipped off screen, so check the two separately:

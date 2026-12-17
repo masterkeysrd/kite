@@ -12,8 +12,7 @@ import (
 	"syscall"
 
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/core"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/ecosystem"
@@ -87,28 +86,33 @@ func runWindow(spec demo.Spec) error {
 }
 
 func exportSVG(spec demo.Spec, output string) error {
-	recorder := new(gfxtest.Recorder)
-	cfg := offscreen.Config{
-		Width:       spec.Width,
-		Height:      spec.Height,
-		ScaleFactor: svgScale,
-		Frames:      recorder,
-	}
+	cfg := gfx.AppConfig{Fonts: gfx.NewFontRegistry()}
 	if spec.Fonts != nil {
-		registry := gfx.NewFontRegistry()
-		if err := spec.Fonts(registry); err != nil {
+		if err := spec.Fonts(cfg.Fonts); err != nil {
 			return err
 		}
-		cfg.Fonts = registry
 	}
-	engine := offscreen.New(cfg)
-	defer engine.Close()
-	demo.Mount(spec, engine)
-	engine.Flush()
-	if err := engine.Err(); err != nil {
+	app, err := gfx.New(headless.New(headless.Config{ScaleFactor: svgScale}), cfg)
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(output, []byte(recorder.DumpSVG()), 0o644)
+	win := app.CreateWindow(gfx.WindowConfig{Width: spec.Width, Height: spec.Height})
+	demo.Mount(spec, win)
+	app.OnStart(func(ctx context.Context) error {
+		if _, err := win.Open().Await(ctx); err != nil {
+			return err
+		}
+		frame, err := win.Capture().Await(ctx)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(output, []byte(frame.SVG()), 0o644); err != nil {
+			return err
+		}
+		app.Quit()
+		return nil
+	})
+	return app.Run(context.Background())
 }
 
 func printList() error {

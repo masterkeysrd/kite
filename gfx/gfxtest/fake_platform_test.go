@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 )
 
@@ -17,8 +18,9 @@ type stateEvent struct {
 }
 
 type frameFixture struct {
+	driver *gfxtest.Driver
 	h      *gfx.WindowHandle
-	win    *gfxtest.FakeWindow
+	win    *headless.Window
 	app    *gfx.App
 	mu     sync.Mutex
 	events []stateEvent
@@ -49,10 +51,10 @@ func (f *frameFixture) warned(field string) bool {
 	return false
 }
 
-func openFrame(t *testing.T, cfg gfx.WindowConfig, fp *gfxtest.FakePlatform) *frameFixture {
+func openFrame(t *testing.T, cfg gfx.WindowConfig, fp *gfxtest.Driver) *frameFixture {
 	t.Helper()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
-	f := &frameFixture{app: app, h: testWindow(app, cfg)}
+	f := &frameFixture{driver: fp, app: app, h: testWindow(app, cfg)}
 	f.stop = runApp(t, app)
 	f.win = waitOpened(t, fp)
 	select {
@@ -60,7 +62,7 @@ func openFrame(t *testing.T, cfg gfx.WindowConfig, fp *gfxtest.FakePlatform) *fr
 	case <-time.After(5 * time.Second):
 		t.Fatal("app did not reach its event loop")
 	}
-	time.Sleep(50 * time.Millisecond)
+	fp.WaitForIdle()
 	f.h.OnStateChange(func(s gfx.WindowState, c gfx.Changed) {
 		f.mu.Lock()
 		f.events = append(f.events, stateEvent{s, c})
@@ -196,11 +198,11 @@ func TestWindowFrameSetters(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewFakePlatform())
+			f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewDriver())
 			before := f.count()
 			tc.do(f.h)
-			eventually(t, func() bool { return f.count() > before }, "a state change")
-			time.Sleep(50 * time.Millisecond)
+			checkIdle(t, f.driver, func() bool { return f.count() > before }, "a state change")
+
 			if got := f.count() - before; got != 1 {
 				t.Fatalf("%d state changes, want exactly 1", got)
 			}
@@ -214,39 +216,39 @@ func TestWindowFrameSetters(t *testing.T) {
 }
 
 func TestWindowFrameRestore(t *testing.T) {
-	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewFakePlatform())
+	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewDriver())
 	f.h.Maximize()
-	eventually(t, func() bool {
+	checkIdle(t, f.driver, func() bool {
 		return f.h.State().Display == gfx.DisplayStateMaximized
 	}, "maximized")
 	before := f.count()
 	f.h.Restore()
-	eventually(t, func() bool { return f.h.State().Display == gfx.DisplayStateNormal }, "restored")
-	eventually(t, func() bool { return f.count() > before }, "a state change")
+	checkIdle(t, f.driver, func() bool { return f.h.State().Display == gfx.DisplayStateNormal }, "restored")
+	checkIdle(t, f.driver, func() bool { return f.count() > before }, "a state change")
 	if !f.last().changed.Has(gfx.ChangedDisplay) {
 		t.Errorf("Changed = %v, want Maximized", f.last().changed)
 	}
 }
 
 func TestWindowFrameFullscreenRoundTrip(t *testing.T) {
-	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewFakePlatform())
+	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewDriver())
 	f.h.SetFullscreen(true)
-	eventually(t, func() bool {
+	checkIdle(t, f.driver, func() bool {
 		return f.h.State().Display == gfx.DisplayStateFullscreen
 	}, "fullscreen")
 	f.h.SetFullscreen(false)
-	eventually(t, func() bool { return f.h.State().Display == gfx.DisplayStateNormal }, "windowed")
+	checkIdle(t, f.driver, func() bool { return f.h.State().Display == gfx.DisplayStateNormal }, "windowed")
 	if got := f.h.State().Size; got != (gfx.Size{Width: 800, Height: 600}) {
 		t.Errorf("Size after leaving fullscreen = %v, want 800x600", got)
 	}
 }
 
 func TestWindowFrameActivation(t *testing.T) {
-	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewFakePlatform())
+	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewDriver())
 	f.h.Focus()
 	f.h.RequestAttention()
 	f.h.RequestAttention()
-	eventually(t, func() bool {
+	checkIdle(t, f.driver, func() bool {
 		return f.win.FocusRequests() == 1 && f.win.AttentionRequests() == 2
 	}, "focus and attention requests")
 }
@@ -275,9 +277,9 @@ func TestWindowFrameInvalidValuesAreIgnored(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewFakePlatform())
+			f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewDriver())
 			tc.do(f.h)
-			time.Sleep(100 * time.Millisecond)
+			f.driver.WaitForIdle()
 			if !f.warned(tc.field) {
 				t.Errorf("no warning for %s: %v", tc.field, f.app.ResolvedConfig().Warnings)
 			}
@@ -292,13 +294,13 @@ func TestWindowFrameInvalidValuesAreIgnored(t *testing.T) {
 }
 
 func TestWindowFramePositionUnsupportedWarnsAndKeepsState(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	fp.NoWindowPosition()
 	f := openFrame(t, gfx.WindowConfig{}, fp)
 	before := f.count()
 	f.h.SetPosition(gfx.Point{X: 10, Y: 10})
 	f.h.Center()
-	time.Sleep(100 * time.Millisecond)
+	f.driver.WaitForIdle()
 	if !f.warned("Position") {
 		t.Errorf("no Position warning: %v", f.app.ResolvedConfig().Warnings)
 	}
@@ -316,7 +318,7 @@ func TestWindowFrameInitialConfigAndKnownFlags(t *testing.T) {
 		MinWidth: 100, MinHeight: 50, MaxWidth: 900, MaxHeight: 700,
 		FixedSize: true, AlwaysOnTop: true,
 	}
-	f := openFrame(t, cfg, gfxtest.NewFakePlatform())
+	f := openFrame(t, cfg, gfxtest.NewDriver())
 	st := f.h.State()
 	if st.MinSize != (gfx.Size{Width: 100, Height: 50}) ||
 		st.MaxSize != (gfx.Size{Width: 900, Height: 700}) {
@@ -337,7 +339,7 @@ func TestWindowFrameInitialConfigAndKnownFlags(t *testing.T) {
 }
 
 func TestWindowFrameSettersBeforeRun(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	h := testWindow(app, gfx.WindowConfig{})
 	h.SetMaxSize(gfx.Size{Width: 700, Height: 650})
@@ -347,7 +349,7 @@ func TestWindowFrameSettersBeforeRun(t *testing.T) {
 	}
 	stop := runApp(t, app)
 	win := waitOpened(t, fp)
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		p, _ := win.Position()
 		_, _, mw, mh := win.SizeLimits()
 		return p == (gfx.Point{X: 25, Y: 35}) && mw == 700 && mh == 650
@@ -358,7 +360,7 @@ func TestWindowFrameSettersBeforeRun(t *testing.T) {
 }
 
 func TestWindowFrameSettersFromOtherGoroutines(t *testing.T) {
-	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewFakePlatform())
+	f := openFrame(t, gfx.WindowConfig{}, gfxtest.NewDriver())
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() {
@@ -368,7 +370,7 @@ func TestWindowFrameSettersFromOtherGoroutines(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	eventually(t, func() bool {
+	checkIdle(t, f.driver, func() bool {
 		st := f.h.State()
 		return st.PositionKnown &&
 			f.win.AlwaysOnTop() == st.AlwaysOnTop &&

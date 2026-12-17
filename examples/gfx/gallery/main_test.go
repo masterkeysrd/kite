@@ -6,7 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
@@ -26,7 +26,7 @@ func bounds(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
 func mount(t *testing.T) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 640, Height: 520},
+		Headless: gfxtest.WindowConfig{Width: 640, Height: 520},
 	})
 	uitest.Mount(t, env, App())
 	return env

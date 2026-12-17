@@ -5,7 +5,7 @@ import (
 
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 )
 
 // PostBatchForTest queues raw input for the next manual frame.
@@ -14,7 +14,7 @@ func (e *Terminal) PostBatchForTest(batch []backend.RawEvent) {
 }
 
 func BenchmarkPipeline_SyncAndLayout_100Nodes(b *testing.B) {
-	mockBackend := mock.New(80, 24)
+	mockBackend := headless.New(80, 24)
 	e := New(mockBackend, Options{})
 
 	// Add 100 child elements to the document

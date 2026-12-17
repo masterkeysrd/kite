@@ -100,6 +100,7 @@ func (l *appLoop) run() {
 			if fn == nil {
 				break
 			}
+			l.activity.Task("app callback")
 			fn()
 		}
 	}

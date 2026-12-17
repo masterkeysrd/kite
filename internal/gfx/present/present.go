@@ -18,6 +18,8 @@ var errRendererClosed = &backend.BackendError{Err: errors.New("gfx: renderer clo
 // Renderer runs uploads, drawing and teardown in FIFO order on one GPU
 // goroutine. A platform window owns each drawn frame until completion.
 type Renderer struct {
+	// Observe wraps jobs before enqueue for a headless driver's idle accounting.
+	Observe    func(func()) func()
 	windows    int
 	drv        gpu.Driver
 	atlas      *gpu.DeviceAtlas
@@ -79,6 +81,9 @@ func (r *Renderer) enqueue(fn func()) bool {
 	if r.closing {
 		r.qmu.Unlock()
 		return false
+	}
+	if r.Observe != nil {
+		fn = r.Observe(fn)
 	}
 	r.push(fn)
 	r.qmu.Unlock()

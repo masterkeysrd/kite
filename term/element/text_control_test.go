@@ -19,7 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/text"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -39,7 +39,7 @@ import (
 //  3. Trigger needsScrollIntoView by calling SyncBuffer (cursor is at end).
 //  4. Run another frame to invoke the engine's auto-scroll phase.
 func TestTextControlBase_ScrollCursorIntoView_UpdatesYScroll(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -78,7 +78,7 @@ func TestTextControlBase_ScrollCursorIntoView_UpdatesYScroll(t *testing.T) {
 // that if the cursor moves above the current scroll offset, Y-scroll is reduced
 // to bring the cursor back into view.
 func TestTextControlBase_ScrollCursorIntoView_ScrollsUpWhenCursorAboveView(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -118,7 +118,7 @@ func TestTextControlBase_ScrollCursorIntoView_ScrollsUpWhenCursorAboveView(t *te
 // for a single-line Input, ScrollCursorIntoView never sets a non-zero Y-scroll
 // even when text overflows horizontally.
 func TestTextControlBase_ScrollCursorIntoView_InputIgnoresYScroll(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -162,7 +162,7 @@ func TestTextControlBase_ScrollCursorIntoView_InputIgnoresYScroll(t *testing.T) 
 //   - Click at local (0, 0) — which with scrollY=3 maps to buffer row 3,
 //     column 0, i.e. the start of "line3" at byte offset 18.
 func TestTextControlBase_MouseDown_HitTest_AfterScroll(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -475,7 +475,7 @@ func BenchmarkBuffer_DeleteRange(b *testing.B) {
 }
 
 func TestTextControlBase_ScrollCursorIntoView_PartiallyOffscreen(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
 

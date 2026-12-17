@@ -6,7 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
@@ -110,7 +110,7 @@ func TestKitexIfElseFnSameIDKeepsNewElement_Term(t *testing.T) {
 
 func TestKitexIfElseFnSameIDKeepsNewElement_GFX(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 200, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	defer env.Close()
 

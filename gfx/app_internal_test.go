@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
@@ -78,8 +79,8 @@ func (a *App) TestWindow(cfg WindowConfig) *WindowHandle {
 }
 
 func TestRunWithCancelledContextOpensNothing(t *testing.T) {
-	fake := newRunFakeApp()
-	app, err := New(fake, AppConfig{})
+	d := headless.NewDriver(headless.DriverConfig{})
+	app, err := New(headless.New(headless.Config{Driver: d}), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,14 +90,14 @@ func TestRunWithCancelledContextOpensNothing(t *testing.T) {
 	if err := app.Run(ctx); err != nil {
 		t.Fatalf("Run() with a cancelled context = %v, want nil", err)
 	}
-	if got := len(fake.opts); got != 0 {
+	if got := len(d.Windows()); got != 0 {
 		t.Errorf("windows created = %d, want 0", got)
 	}
 }
 
 func TestNewRejectsInvalidInput(t *testing.T) {
 	bad := AppConfig{Renderer: RendererConfig{Rasterizer: Rasterizer(99)}}
-	if _, err := New(newRunFakeApp(), bad); err == nil {
+	if _, err := New(headless.New(headless.Config{}), bad); err == nil {
 		t.Error("New accepted an unknown rasterizer")
 	}
 	if _, err := New(nil, AppConfig{}); err == nil {
@@ -105,7 +106,7 @@ func TestNewRejectsInvalidInput(t *testing.T) {
 }
 
 func TestCreateWindowHasClipboard(t *testing.T) {
-	app, err := New(newRunFakeApp(), AppConfig{})
+	app, err := New(headless.New(headless.Config{}), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,6 +208,7 @@ func (w *runFakeWindow) Hide() {
 func (w *runFakeWindow) Visible() bool { return w.visible.Load() }
 
 type runFakeApp struct {
+	backend.NoCapture
 	calls   testutil.FIFO
 	mu      sync.Mutex
 	opts    []backend.WindowOptions
@@ -217,22 +219,6 @@ type runFakeApp struct {
 	ids     []backend.WindowID
 	inboxes []backend.Inbox
 	pending []backend.RawEvent
-}
-
-// inject queues an app event for PollEvents.
-func (a *runFakeApp) inject(ev backend.RawEvent) {
-	a.mu.Lock()
-	a.pending = append(a.pending, ev)
-	a.mu.Unlock()
-	a.Wake()
-}
-
-// post delivers a window event to the inbox of window i.
-func (a *runFakeApp) post(i int, ev backend.RawEvent) {
-	a.mu.Lock()
-	in := a.inboxes[i]
-	a.mu.Unlock()
-	in.Post(ev)
 }
 
 var (
@@ -481,8 +467,11 @@ func TestRunClosesWindowsBeforeBackend(t *testing.T) {
 }
 
 func TestTrayPanelToggleHandler(t *testing.T) {
-	fake := newRunFakeApp()
-	app, err := New(fake, AppConfig{Accessory: true})
+	d := headless.NewDriver(headless.DriverConfig{})
+	memory := tray.NewMemoryTray()
+	d.BindTray(memory)
+	b := headless.New(headless.Config{Driver: d, Caps: backend.CapPanel})
+	app, err := New(b, AppConfig{Accessory: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -492,12 +481,12 @@ func TestTrayPanelToggleHandler(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- app.Run(t.Context()) }()
 	select {
-	case <-fake.started:
+	case <-d.Opened():
 	case <-time.After(5 * time.Second):
 		t.Fatal("app did not start")
 	}
-	if fake.tray.Title() != "T" {
-		t.Errorf("tray title = %q, want T", fake.tray.Title())
+	if memory.Title() != "T" {
+		t.Errorf("tray title = %q, want T", memory.Title())
 	}
 	if panel.visible() {
 		t.Error("tray panel must start hidden")
@@ -511,7 +500,7 @@ func TestTrayPanelToggleHandler(t *testing.T) {
 			}
 		}
 	})
-	fake.tray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
+	memory.Click(tray.ClickEvent{Button: tray.ButtonLeft})
 	select {
 	case <-shown:
 	case <-time.After(2 * time.Second):

@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -20,7 +20,7 @@ import (
 // types more characters than the input's visible width, the input scrolls
 // so that the cursor remains visible.
 func TestInput_Regression_ScrollWhenTextOverflows(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -59,7 +59,7 @@ func TestInput_Regression_ScrollWhenTextOverflows(t *testing.T) {
 // TestInput_Regression_CursorState_AccountsForBorderAndPadding verifies that
 // CursorState correctly adds border+padding inset to the IFC-local cursor X.
 func TestInput_Regression_CursorState_AccountsForBorderAndPadding(t *testing.T) {
-	b := mock.New(80, 5)
+	b := headless.New(80, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -96,7 +96,7 @@ func TestInput_Regression_CursorState_AccountsForBorderAndPadding(t *testing.T) 
 // textarea inserts a line break that is reflected as separate lines in the
 // rendered fragment (the <br> model).
 func TestTextArea_Regression_EnterInsertsBr(t *testing.T) {
-	b := mock.New(80, 20)
+	b := headless.New(80, 20)
 	eng := term.New(b)
 	defer eng.Stop()
 
@@ -122,7 +122,7 @@ func TestTextArea_Regression_EnterInsertsBr(t *testing.T) {
 // TestTextArea_Regression_MultilineNavigation verifies that Up/Down navigation
 // works correctly with the <br>-based model.
 func TestTextArea_Regression_MultilineNavigation(t *testing.T) {
-	b := mock.New(80, 20)
+	b := headless.New(80, 20)
 	eng := term.New(b)
 	defer eng.Stop()
 

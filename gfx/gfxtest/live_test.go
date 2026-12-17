@@ -18,7 +18,7 @@ func TestLiveMenu(t *testing.T) {
 		mode gfx.Presentation
 	}{{"native", gfx.PresentNative}, {"popup", gfx.PresentManaged}} {
 		t.Run(tc.name, func(t *testing.T) {
-			fp := gfxtest.NewFakePlatform()
+			fp := gfxtest.NewDriver()
 			fp.EnablePopupWindows()
 			app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 			win := app.CreateWindow(gfx.WindowConfig{
@@ -36,7 +36,7 @@ func TestLiveMenu(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			live := waitOpened(t, fp).Harness()
+			live := fp.Harness(waitOpened(t, fp))
 			var hits atomic.Int32
 			m := menu.New(
 				menu.Item{

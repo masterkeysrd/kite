@@ -192,7 +192,7 @@ Prebuild `lightTheme` and `darkTheme` once at package level, provide the active 
 | `style.Content` | Size to the content |
 | `style.MaxContent` | Intrinsic size without soft line breaks |
 
-`Width`, `Height`, `Min*`/`Max*`, flex basis, grid tracks, and `Transform` translations take a `Dimension`. `Padding`, `Margin`, gaps, font sizes, borders, radii, outlines, and shadows take plain `float32` logical pixels, automatically scaled by the display's **scale factor** (`offscreen.Config.ScaleFactor` on offscreen engines).
+`Width`, `Height`, `Min*`/`Max*`, flex basis, grid tracks, and `Transform` translations take a `Dimension`. `Padding`, `Margin`, gaps, font sizes, borders, radii, outlines, and shadows take plain `float32` logical pixels, automatically scaled by the display's **scale factor** (`headless.Config.ScaleFactor` on offscreen engines).
 
 </details>
 

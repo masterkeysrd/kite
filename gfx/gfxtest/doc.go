@@ -1,6 +1,6 @@
 // Package gfxtest drives the GFX runtime without opening a native window.
 // Its recorder captures drawing commands rather than reading back pixels.
-// Configure the offscreen window through [Config]. Input helpers flush the
+// Configure the headless window through [Config]. Input helpers flush the
 // document loop before returning.
 //
 //	env := gfxtest.New(t, gfxtest.Config{})
@@ -16,8 +16,7 @@
 // exposes draw order and glyph placement; [Environment.DumpSVG] represents
 // the last frame as SVG.
 //
-// To test multi-surface apps without a native event loop, create a
-// [FakePlatform] and build the app with [NewApp]. Windows, panels and trays
-// open on the fake, which records them for assertions. Bind a memory tray
-// to the next tray with [FakePlatform.BindTray].
+// In [New] the test goroutine owns the document and can access the DOM directly.
+// [NewApp] runs independent loops on the headless backend. Use [NewDriver] and
+// [Driver.Harness] for live queries and actions rather than direct DOM access.
 package gfxtest

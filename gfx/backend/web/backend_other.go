@@ -9,7 +9,7 @@ import (
 )
 
 // Backend is the browser backend. Outside js/wasm it cannot be created.
-type Backend struct{}
+type Backend struct{ backend.NoCapture }
 
 var _ backend.Backend = (*Backend)(nil)
 

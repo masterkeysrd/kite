@@ -21,8 +21,8 @@ func testWindow(a *gfx.App, cfg gfx.WindowConfig) *gfx.WindowHandle {
 	return w
 }
 
-func TestNewAppRunsAgainstFakePlatform(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+func TestNewAppRunsOnHeadless(t *testing.T) {
+	fp := gfxtest.NewDriver()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	first := app.CreateWindow(gfx.WindowConfig{Title: "A", Width: 200, Height: 100, FixedSize: true})
 	p := app.CreatePanel(gfx.PanelConfig{Width: 100, Height: 120})
@@ -45,7 +45,7 @@ func TestNewAppRunsAgainstFakePlatform(t *testing.T) {
 	if w, h := win.Dimensions(); w != 200 || h != 100 {
 		t.Errorf("window size = %vx%v, want 200x100", w, h)
 	}
-	eventually(t, panel.Visible, "the panel to be shown after creation")
+	checkIdle(t, fp, panel.Visible, "the panel to be shown after creation")
 	if !panel.Panel() || !panel.Frameless() || !panel.Visible() {
 		t.Errorf("panel = panel %v frameless %v visible %v",
 			panel.Panel(), panel.Frameless(), panel.Visible())
@@ -61,7 +61,7 @@ func TestNewAppRunsAgainstFakePlatform(t *testing.T) {
 }
 
 func TestWindowDefaultsAndHidden(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	first := app.CreateWindow(gfx.WindowConfig{})
 	second := app.CreateWindow(gfx.WindowConfig{Hidden: true})
@@ -86,7 +86,7 @@ func TestWindowDefaultsAndHidden(t *testing.T) {
 	if w != 800 || h != 600 || def.Title() != "Kite" {
 		t.Errorf("default window = %vx%v %q", w, h, def.Title())
 	}
-	eventually(t, def.Visible, "first frame shown")
+	checkIdle(t, fp, def.Visible, "first frame shown")
 	if !def.Resizable() || !def.Visible() {
 		t.Errorf("default window resizable %v visible %v",
 			def.Resizable(), def.Visible())
@@ -103,7 +103,7 @@ func TestWindowDefaultsAndHidden(t *testing.T) {
 }
 
 func TestSetTitleReachesPlatform(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	h := testWindow(app, gfx.WindowConfig{Title: "Before"})
 	stop := runApp(t, app)
@@ -114,7 +114,7 @@ func TestSetTitleReachesPlatform(t *testing.T) {
 		t.Fatal("app did not reach its event loop")
 	}
 	h.SetTitle("After")
-	eventually(t, func() bool { return win.Title() == "After" }, "the platform title")
+	checkIdle(t, fp, func() bool { return win.Title() == "After" }, "the platform title")
 	if got := h.State().Title; got != "After" {
 		t.Errorf("State.Title = %q, want After", got)
 	}
@@ -126,18 +126,16 @@ func TestSetTitleReachesPlatform(t *testing.T) {
 	}
 }
 
-func TestFakePlatformBindTray(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+func TestHeadlessTrayToggle(t *testing.T) {
+	fp := gfxtest.NewDriver()
 	mem := tray.NewMemoryTray()
 	fp.BindTray(mem)
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	th := app.CreateTray(gfx.TrayConfig{Title: "Hello", Tooltip: "Tip"})
 
 	stop := runApp(t, app)
-	deadline := time.Now().Add(5 * time.Second)
-	for mem.Title() != "Hello" && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
+	fp.WaitForIdle()
+
 	if got := mem.Title(); got != "Hello" {
 		t.Fatalf("MemoryTray title = %q, want Hello", got)
 	}
@@ -162,7 +160,7 @@ func TestTrayPanelClicksAndBlur(t *testing.T) {
 		{"pinned", false, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fp := gfxtest.NewFakePlatform()
+			fp := gfxtest.NewDriver()
 			mem := tray.NewMemoryTray()
 			fp.BindTray(mem)
 			app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
@@ -189,19 +187,19 @@ func TestTrayPanelClicksAndBlur(t *testing.T) {
 			}
 			click := tray.ClickEvent{Button: tray.ButtonLeft, Anchor: anchor, HasAnchor: true}
 			mem.Click(click)
-			eventually(t, win.Visible, "first click")
+			checkIdle(t, fp, win.Visible, "first click")
 			if got, ok := win.Anchor(); !ok || got != anchor {
 				t.Fatalf("anchor = %v, known = %v, want %v", got, ok, anchor)
 			}
 			mem.Click(click)
-			eventually(t, func() bool { return !win.Visible() }, "second click")
+			checkIdle(t, fp, func() bool { return !win.Visible() }, "second click")
 			mem.Click(click)
-			eventually(t, win.Visible, "reopen")
+			checkIdle(t, fp, win.Visible, "reopen")
 			p.SetPinned(tc.pin)
 			win.GainFocus()
-			eventually(t, func() bool { return p.State().Focused }, "focus")
+			checkIdle(t, fp, func() bool { return p.State().Focused }, "focus")
 			win.LoseFocus()
-			eventually(t, func() bool {
+			checkIdle(t, fp, func() bool {
 				s := p.State()
 				return !s.Focused && s.Visible == tc.visible && win.Visible() == tc.visible
 			}, "visibility after blur")
@@ -213,7 +211,7 @@ func TestFocusedWindowMenu(t *testing.T) {
 	makeMenu := func(id string) menu.Menu {
 		return menu.New(menu.Item{ID: id, Label: id})
 	}
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	fp.HostAppMenu()
 	app := gfxtest.NewApp(t, gfx.AppConfig{Menu: makeMenu("app")}, fp)
 	first := app.CreateWindow(gfx.WindowConfig{})
@@ -247,24 +245,22 @@ func TestFocusedWindowMenu(t *testing.T) {
 		{func() { app.SetMenu(makeMenu("latest")) }, second, "latest"},
 	} {
 		step.action()
-		eventually(t, func() bool {
+		checkIdle(t, fp, func() bool {
 			_, ok := fp.GlobalMenu().FindByID(step.want)
 			return ok && app.FocusedWindow() == step.focused
 		}, "focused menu: "+step.want)
 	}
 }
 
-func TestFakePlatformHostedAppMenu(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+func TestHeadlessHostedAppMenu(t *testing.T) {
+	fp := gfxtest.NewDriver()
 	fp.HostAppMenu()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	testWindow(app, gfx.WindowConfig{Menu: menu.New(menu.Item{ID: "file", Label: "File"})})
 	stop := runApp(t, app)
 	win := waitOpened(t, fp)
-	deadline := time.Now().Add(5 * time.Second)
-	for win.AppMenu().IsEmpty() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
+	fp.WaitForIdle()
+
 	if win.AppMenu().IsEmpty() {
 		t.Fatal("hosted app menu was not recorded")
 	}

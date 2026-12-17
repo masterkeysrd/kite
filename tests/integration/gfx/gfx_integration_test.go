@@ -17,7 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -58,7 +58,7 @@ func (c *textClipboard) Write(ctx context.Context, _ string, data []byte) *promi
 func TestClipboardRoundTrip(t *testing.T) {
 	clip := new(textClipboard)
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:     200,
 			Height:    60,
 			Clipboard: clip,
@@ -192,7 +192,7 @@ func TestTextLeafClipKeepsPartialInk(t *testing.T) {
 
 func TestTextLeafClipFollowsScroll(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 120, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 120, Height: 100},
 	})
 	first := element.Box("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(255, 0, 0)))
 	last := element.Box("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(0, 0, 255)))
@@ -216,7 +216,7 @@ func TestTextLeafClipFollowsScroll(t *testing.T) {
 
 func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 160, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 160, Height: 100},
 	})
 	label := func(value string, size float32, ink style.Color) kitex.Node {
 		s := style.S().WhiteSpace(style.WhiteSpacePre).FontSize(size).Color(ink)
@@ -242,7 +242,7 @@ func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
 
 func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 160, Height: 240},
+		Headless: gfxtest.WindowConfig{Width: 160, Height: 240},
 	})
 	title := element.NewTextNode(env.Window.Document(), "short")
 	first := element.Box(title)
@@ -276,7 +276,7 @@ func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
 
 func TestTextInputPlaceholderInk(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 200, Height: 60},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 60},
 	})
 	field := element.TextInput("").Placeholder("X").Style(style.S().Color(style.RGB(255, 0, 0)))
 	env.Window.Body().AppendChild(field)
@@ -299,10 +299,10 @@ func TestTextInputPlaceholderInk(t *testing.T) {
 func TestLiveFontRegistration(t *testing.T) {
 	fonts := gfx.NewFontRegistry()
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{
+		Headless: gfxtest.WindowConfig{
 			Width:  240,
 			Height: 150,
-			Fonts:  fonts,
+			App:    gfx.AppConfig{Fonts: fonts},
 		},
 	})
 	label := func() *element.BoxElement {
@@ -334,7 +334,7 @@ func TestLiveFontRegistration(t *testing.T) {
 
 func TestFrameWake(t *testing.T) {
 	e := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 100, Height: 100},
+		Headless: gfxtest.WindowConfig{Width: 100, Height: 100},
 	}).Window
 	e.Flush()
 	wakes, frames := 0, 0
@@ -368,7 +368,7 @@ func TestFrameWake(t *testing.T) {
 
 func TestGfxReactiveApp(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 420, Height: 320},
+		Headless: gfxtest.WindowConfig{Width: 420, Height: 320},
 	})
 	counter := kites.Create(0)
 	icon := image.NewRGBA(image.Rect(0, 0, 4, 4))
@@ -456,7 +456,7 @@ func TestGfxReactiveApp(t *testing.T) {
 
 func TestGfxScaleAndInteraction(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 300, Height: 150},
+		Headless: gfxtest.WindowConfig{Width: 300, Height: 150},
 	})
 	hover := style.RGB(20, 60, 80)
 	hoverStyle := style.S().Background(hover)
@@ -536,7 +536,7 @@ func abs(n float32) float32 {
 
 func TestDecorationsOutsideDescendantClip(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 160, Height: 90},
+		Headless: gfxtest.WindowConfig{Width: 160, Height: 90},
 	})
 	ink := style.RGB(40, 80, 120)
 	box := style.S().

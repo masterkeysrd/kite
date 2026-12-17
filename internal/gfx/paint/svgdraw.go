@@ -1,4 +1,4 @@
-package gfxtest
+package paint
 
 import (
 	"fmt"
@@ -25,41 +25,56 @@ type svgWriter struct {
 	seq      int
 }
 
-// DumpSVG converts the last recorded frame to SVG, embedding recorded pixels
-// so glyphs and images can be viewed without external assets.
-func (r *Recorder) DumpSVG() string {
-	frame := r.LastScene()
-	viewport := frame.Viewport
+// SVG serializes a read-only list and its texture definitions on the caller's goroutine.
+func SVG(frame *backend.DisplayList, textures map[backend.TextureID]backend.TextureData) string {
+	if frame == nil {
+		return ""
+	}
+	viewport, _ := frame.Viewport()
 	w := svgWriter{
 		Writer: svg.NewWriter(svg.Options{
 			Width:      float64(viewport.Width),
 			Height:     float64(viewport.Height),
 			Standalone: true,
 		}),
-		textures: r.Definitions(),
+		textures: textures,
 		ids:      make(map[textureKey]string),
 	}
 
-	for _, cmd := range frame.Commands {
-		w.enter(&frame, cmd)
-		w.drawCommand(&frame, cmd)
+	var shadows, images int
+	for cmd := range frame.Items() {
+		w.enter(frame, cmd)
+		switch cmd.Kind() {
+		case backend.ItemRect:
+			w.quad(cmd.Rect())
+		case backend.ItemShadow:
+			w.shadow(cmd.Shadow(), shadows)
+			shadows++
+		case backend.ItemGlyphs:
+			for _, glyph := range cmd.Glyphs() {
+				w.texture(glyph.Texture, glyph.Bounds, glyph.Color, 1)
+			}
+		case backend.ItemImage:
+			w.drawImage(cmd.Image(), images)
+			images++
+		}
 	}
 	w.closeScopes(0)
 	return w.String()
 }
 
-func (w *svgWriter) wanted(frame *SceneSnapshot, cmd Command) []svgScope {
+func (w *svgWriter) wanted(frame *backend.DisplayList, cmd backend.Item) []svgScope {
 	var want []svgScope
-	for _, layer := range frame.LayerChain(cmd.Layer) {
+	for layer := cmd.Layer(); layer != backend.NoLayer; {
 		want = append(want, svgScope{layer: layer})
+		_, layer, _ = frame.LayerInfo(layer)
 	}
-	if cmd.Clip == backend.NoClip {
-		return want
-	}
-	info := frame.Clips[cmd.Clip]
-	want = append(want, svgScope{clip: cmd.Clip})
-	for i := range slices.Backward(info.Rounded) {
-		want = append(want, svgScope{clip: cmd.Clip, part: len(info.Rounded) - i})
+	slices.Reverse(want)
+	if clip := cmd.Clip(); clip != backend.NoClip {
+		want = append(want, svgScope{clip: clip})
+		for i := len(slices.Collect(frame.RoundedClips(clip))); i > 0; i-- {
+			want = append(want, svgScope{clip: clip, part: i})
+		}
 	}
 	return want
 }
@@ -71,7 +86,7 @@ func (w *svgWriter) closeScopes(keep int) {
 	}
 }
 
-func (w *svgWriter) enter(frame *SceneSnapshot, cmd Command) {
+func (w *svgWriter) enter(frame *backend.DisplayList, cmd backend.Item) {
 	want := w.wanted(frame, cmd)
 	keep := 0
 	for keep < len(w.open) && keep < len(want) && w.open[keep] == want[keep] {
@@ -84,36 +99,21 @@ func (w *svgWriter) enter(frame *SceneSnapshot, cmd Command) {
 	}
 }
 
-func (w *svgWriter) openScope(frame *SceneSnapshot, scope svgScope) {
+func (w *svgWriter) openScope(frame *backend.DisplayList, scope svgScope) {
 	if scope.layer != backend.NoLayer {
-		opts := frame.Layers[scope.layer].Options
+		opts, _, _ := frame.LayerInfo(scope.layer)
 		w.Group(svg.Attrs{Opacity: float64(1 - opts.Transparency)})
 		return
 	}
-	info := frame.Clips[scope.clip]
+
 	w.seq++
 	id := fmt.Sprintf("clip%d", w.seq)
 	if scope.part == 0 {
-		w.clip(id, info.Bounds, backend.CornerRadii{})
+		w.clip(id, frame.ClipBounds(scope.clip), backend.CornerRadii{})
 		return
 	}
-	shape := info.Rounded[len(info.Rounded)-scope.part]
+	shape := slices.Collect(frame.RoundedClips(scope.clip))[scope.part-1]
 	w.clip(id, shape.Bounds, shape.Radii)
-}
-
-func (w *svgWriter) drawCommand(frame *SceneSnapshot, cmd Command) {
-	switch cmd.Kind {
-	case DrawRect:
-		w.quad(frame.Rects[cmd.Index])
-	case DrawShadow:
-		w.shadow(frame.Shadows[cmd.Index], cmd.Index)
-	case DrawGlyphs:
-		for _, glyph := range frame.Glyphs[cmd.Index : cmd.Index+cmd.Count] {
-			w.texture(glyph.Texture, glyph.Bounds, glyph.Color, 1)
-		}
-	case DrawImage:
-		w.drawImage(frame.Images[cmd.Index], cmd.Index)
-	}
 }
 
 func (w *svgWriter) drawImage(img backend.Image, index int) {

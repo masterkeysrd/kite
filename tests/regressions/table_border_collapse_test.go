@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	gfxel "github.com/masterkeysrd/kite/gfx/element"
@@ -81,7 +80,7 @@ func TestTable_BorderSeparateVsCollapse_BothPorts(t *testing.T) {
 	t.Run("GFX", func(t *testing.T) {
 		build := func(tableStyle gfxstyle.Style) (*gfxtest.Environment, *gfxel.TableCellElement, *gfxel.TableCellElement, *gfxel.TableCellElement) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: 300, Height: 200},
+				Headless: gfxtest.WindowConfig{Width: 300, Height: 200},
 			})
 			cs := gfxstyle.S().
 				Width(gfxstyle.Px(60)).
@@ -185,7 +184,7 @@ func TestTable_BorderSeparateVsCollapse_BothPorts(t *testing.T) {
 func TestTable_BorderCollapse_Inheritance(t *testing.T) {
 	t.Run("GFX", func(t *testing.T) {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: 200, Height: 120},
+			Headless: gfxtest.WindowConfig{Width: 200, Height: 120},
 		})
 		cs := gfxstyle.S().Width(gfxstyle.Px(40)).Height(gfxstyle.Px(20)).Border(gfxstyle.BorderAll(1, gfxstyle.Black))
 		c0 := gfxel.TD(cs, "A")
@@ -218,7 +217,7 @@ func TestTable_BorderCollapse_Inheritance(t *testing.T) {
 func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 	t.Run("TranslucentRGBA_SinglePaint", func(t *testing.T) {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: 240, Height: 140},
+			Headless: gfxtest.WindowConfig{Width: 240, Height: 140},
 		})
 		translucent := gfxstyle.RGBA(0, 0, 0, 128)
 		cs := gfxstyle.S().
@@ -258,7 +257,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 
 	t.Run("MixedWidth_2pxHeaderVs1pxBody_And_ColorTieBreak", func(t *testing.T) {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: 240, Height: 160},
+			Headless: gfxtest.WindowConfig{Width: 240, Height: 160},
 		})
 		headerColor := gfxstyle.RGB(200, 30, 30)
 		bodyColor := gfxstyle.RGB(100, 110, 120)
@@ -345,7 +344,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 
 	t.Run("ColSpanAndRowSpan", func(t *testing.T) {
 		env := gfxtest.New(t, gfxtest.Config{
-			Offscreen: offscreen.Config{Width: 260, Height: 180},
+			Headless: gfxtest.WindowConfig{Width: 260, Height: 180},
 		})
 		cs := gfxstyle.S().
 			Width(gfxstyle.Px(60)).

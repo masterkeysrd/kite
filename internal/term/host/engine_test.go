@@ -26,7 +26,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -77,9 +77,9 @@ func (c *fakeClock) Advance(d time.Duration) {
 
 // newTestEngine creates an Engine with a mock backend and fake layout engine
 // for unit tests. Width and height default to 80x24.
-func newTestEngine(t *testing.T, opts ...host.Options) (*host.Terminal, *mock.Backend) {
+func newTestEngine(t *testing.T, opts ...host.Options) (*host.Terminal, *headless.Backend) {
 	t.Helper()
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	opt := host.Options{}
 	if len(opts) > 0 {
 		opt = opts[0]
@@ -92,9 +92,9 @@ func newTestEngine(t *testing.T, opts ...host.Options) (*host.Terminal, *mock.Ba
 }
 
 // newTestEngineWithCaps creates an Engine with specific backend capabilities.
-func newTestEngineWithCaps(t *testing.T, caps backend.Caps) (*host.Terminal, *mock.Backend) {
+func newTestEngineWithCaps(t *testing.T, caps backend.Caps) (*host.Terminal, *headless.Backend) {
 	t.Helper()
-	b := mock.NewWithCaps(80, 24, caps)
+	b := headless.NewWithCaps(80, 24, caps)
 	e := host.New(b, host.Options{Clock: host.RealClock()})
 	return e, b
 }
@@ -137,7 +137,7 @@ func (f *fakeMultiMIMEClipboard) Write(_ context.Context, mime string, data []by
 
 func newTestPasteEngine(t *testing.T, cb terminal.Clipboard) (*host.Terminal, *element.TextAreaElement) {
 	t.Helper()
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	eng := host.New(b, host.Options{Clipboard: cb})
 	t.Cleanup(eng.Stop)
 
@@ -274,7 +274,7 @@ func TestEngine_BracketedPaste_EnrichesMultiMIME_AndPreventDefaultCancelsText(t 
 }
 
 func TestEngine_EventCoalescing_MouseMove(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{})
 	defer e.Stop()
 
@@ -306,7 +306,7 @@ func TestEngine_EventCoalescing_MouseMove(t *testing.T) {
 }
 
 func TestEngine_EventCoalescing_WheelEvents(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{})
 	defer e.Stop()
 
@@ -766,7 +766,7 @@ func TestDispatchEventCallbackScope(t *testing.T) {
 		{"microtask", []string{"A", "B", "return", "micro", "nested"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			e := host.New(mock.New(20, 5), host.Options{})
+			e := host.New(headless.New(20, 5), host.Options{})
 			t.Cleanup(e.Stop)
 			box := element.NewBox(e.Document())
 			e.Document().AppendChild(box)
@@ -909,7 +909,7 @@ func TestEngine_Scheduler_RunBackground(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestEngine_Resize(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{})
 	defer e.Stop()
 
@@ -945,7 +945,7 @@ func TestEngine_Resize(t *testing.T) {
 }
 
 func TestEngine_ChildDirtyLayout_TriggersParentRelayout(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{})
 	defer e.Stop()
 
@@ -1308,7 +1308,7 @@ func TestEngine_ProgramResume_CapabilityAndLifecycle(t *testing.T) {
 	})
 
 	t.Run("forwards through TerminalProxy and clears on normal Stop", func(t *testing.T) {
-		b := mock.NewWithCaps(80, 24, backend.Caps{ProgramResume: true})
+		b := headless.NewWithCaps(80, 24, backend.Caps{ProgramResume: true})
 		e := host.New(b, host.Options{})
 
 		term := terminal.FromDocument(e.Document())
@@ -1332,7 +1332,7 @@ func TestEngine_ProgramResume_CapabilityAndLifecycle(t *testing.T) {
 	})
 
 	t.Run("preserves ProgramResume when Run exits via ctx cancellation", func(t *testing.T) {
-		b := mock.NewWithCaps(80, 24, backend.Caps{ProgramResume: true})
+		b := headless.NewWithCaps(80, 24, backend.Caps{ProgramResume: true})
 		e := host.New(b, host.Options{})
 		defer e.Stop()
 
@@ -1362,7 +1362,7 @@ func TestEngine_ProgramResume_CapabilityAndLifecycle(t *testing.T) {
 	})
 
 	t.Run("preserves ProgramResume when backend Events channel closes", func(t *testing.T) {
-		b := mock.NewWithCaps(80, 24, backend.Caps{ProgramResume: true})
+		b := headless.NewWithCaps(80, 24, backend.Caps{ProgramResume: true})
 		e := host.New(b, host.Options{})
 		defer e.Stop()
 
@@ -1392,7 +1392,7 @@ func TestEngine_ProgramResume_CapabilityAndLifecycle(t *testing.T) {
 }
 
 func TestEngine_InlineMode(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{Inline: true})
 	defer e.Stop()
 
@@ -1502,7 +1502,7 @@ func TestEngine_Clear_RepaintsMountedUI(t *testing.T) {
 }
 
 func TestEngine_InsertAbove(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{Inline: true})
 	defer e.Stop()
 
@@ -1615,7 +1615,7 @@ func TestEngine_InsertAbove_RepaintsInlineActiveFrameEvenWhenDOMUnchanged(t *tes
 }
 
 func TestEngine_InlineMode_OverflowClampsAndBottomAnchors(t *testing.T) {
-	b := mock.New(80, 20)
+	b := headless.New(80, 20)
 	e := host.New(b, host.Options{Inline: true})
 	defer e.Stop()
 
@@ -1688,7 +1688,7 @@ func TestEngine_InlineMode_OverflowClampsAndBottomAnchors(t *testing.T) {
 }
 
 func BenchmarkPipeline_Standard(b *testing.B) {
-	mockBackend := mock.New(80, 24)
+	mockBackend := headless.New(80, 24)
 	e := host.New(mockBackend, host.Options{})
 	for b.Loop() {
 		e.Frame()
@@ -1696,7 +1696,7 @@ func BenchmarkPipeline_Standard(b *testing.B) {
 }
 
 func BenchmarkPipeline_Profiling(b *testing.B) {
-	mockBackend := mock.New(80, 24)
+	mockBackend := headless.New(80, 24)
 	e := host.New(mockBackend, host.Options{Profiler: true})
 	for b.Loop() {
 		e.Frame()
@@ -1704,7 +1704,7 @@ func BenchmarkPipeline_Profiling(b *testing.B) {
 }
 
 func BenchmarkEngine_ScrollOnly_1000Nodes(b *testing.B) {
-	mockBackend := mock.New(120, 40)
+	mockBackend := headless.New(120, 40)
 	e := host.New(mockBackend, host.Options{})
 
 	doc := e.Document()
@@ -1757,7 +1757,7 @@ func BenchmarkEngine_ScrollOnly_1000Nodes(b *testing.B) {
 }
 
 func BenchmarkEngine_HitTest_TextArea(b *testing.B) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	e := host.New(be, host.Options{})
 	defer e.Stop()
 
@@ -1777,7 +1777,7 @@ func BenchmarkEngine_HitTest_TextArea(b *testing.B) {
 }
 
 func BenchmarkEngine_ScrollBurst_Coalesced(b *testing.B) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	e := host.New(be, host.Options{})
 	defer e.Stop()
 
@@ -1805,7 +1805,7 @@ func BenchmarkEngine_ScrollBurst_Coalesced(b *testing.B) {
 }
 
 func BenchmarkEngine_ScrollBurst_NonCoalesced(b *testing.B) {
-	be := mock.New(80, 24)
+	be := headless.New(80, 24)
 	e := host.New(be, host.Options{})
 	defer e.Stop()
 

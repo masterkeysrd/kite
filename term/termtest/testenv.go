@@ -21,7 +21,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -34,7 +34,7 @@ var (
 type Environment struct {
 	domtest.Queries
 	*term.Engine
-	Backend       *mock.Backend
+	Backend       *headless.Backend
 	cleanups      []func()
 	pressedButton event.MouseButton
 	tb            testing.TB
@@ -96,12 +96,12 @@ func New(t testing.TB, cfg Config) *Environment {
 	if cfg.Height == 0 {
 		cfg.Height = 24
 	}
-	return Bind(t, nil, mock.NewWithCaps(cfg.Width, cfg.Height, cfg.Caps))
+	return Bind(t, nil, headless.NewWithCaps(cfg.Width, cfg.Height, cfg.Caps))
 }
 
 // Bind drives an existing engine and its recording backend. A nil engine
 // creates one with unlimited task duration. Test cleanup stops the engine.
-func Bind(t testing.TB, eng *term.Engine, b *mock.Backend) *Environment {
+func Bind(t testing.TB, eng *term.Engine, b *headless.Backend) *Environment {
 	if eng == nil {
 		eng = term.New(b, term.WithOptions(term.Options{
 			MacroTaskDuration: term.UnlimitedMacroTaskDuration,

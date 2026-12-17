@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -60,7 +60,7 @@ func (e *intrinsicClipElement) CreateRenderObject() render.Object {
 // OverflowX:Visible. Content placed outside the element's content box must be
 // clipped in the output framebuffer.
 func TestIntrinsicStyle_OverflowClipResistsAuthorOverride(t *testing.T) {
-	b := mock.New(40, 5)
+	b := headless.New(40, 5)
 	eng := term.New(b)
 	defer eng.Stop()
 

@@ -1,4 +1,4 @@
-package offscreen_test
+package gfxtest_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -19,17 +19,10 @@ type countingFrames struct {
 	list                 *backend.DisplayList
 }
 
-var _ offscreen.Frames = (*countingFrames)(nil)
+var _ gfxtest.Frames = (*countingFrames)(nil)
 
-func (f *countingFrames) BeginFrame() backend.Surface {
-	if f.list == nil {
-		f.list = backend.NewDisplayList()
-	}
-	f.list.Reset()
-	return f.list
-}
-
-func (f *countingFrames) EndFrame() error {
+func (f *countingFrames) Record(list *backend.DisplayList) error {
+	f.list = list
 	for range f.list.Defines() {
 		f.definitions.Add(1)
 	}
@@ -42,12 +35,11 @@ func (f *countingFrames) EndFrame() error {
 
 type fakeClipboard struct{ gfx.Clipboard }
 
-func runAsync(app *offscreen.Window, ctx context.Context) <-chan error {
+func runAsync(app *gfx.App, ctx context.Context) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- app.Run(ctx) }()
 	return done
 }
-
 func waitRun(t *testing.T, done <-chan error) error {
 	t.Helper()
 	select {
@@ -59,34 +51,49 @@ func waitRun(t *testing.T, done <-chan error) error {
 	}
 }
 
-func waitFor(t *testing.T, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatal("condition not met")
-		}
-		time.Sleep(time.Millisecond)
+func TestSteppedDriver(t *testing.T) {
+	start := time.Unix(1000, 0)
+	frames := new(countingFrames)
+	win := gfxtest.NewWindow(t, gfxtest.WindowConfig{Start: start, Frames: frames})
+	win.Flush()
+	win.Driver.Windows()[0].Resize(130, 75, 2)
+	win.Driver.Advance(time.Second)
+	var stamp time.Time
+	win.RequestAnimationFrame(func(now time.Time) { stamp = now })
+	win.Flush()
+	if !stamp.Equal(start.Add(time.Second)) {
+		t.Fatalf("animation timestamp = %v", stamp)
+	}
+	if frames.w.Load() != 260 || frames.h.Load() != 150 {
+		t.Fatalf("resized frame = %dx%d", frames.w.Load(), frames.h.Load())
 	}
 }
 
 func TestOffscreenRunStopsOnContextCancel(t *testing.T) {
-	app := offscreen.New(offscreen.Config{Width: 200, Height: 100})
+	fp := gfxtest.NewDriver()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	win := app.CreateWindow(gfx.WindowConfig{Width: 200, Height: 100})
+	app.OnStart(func(ctx context.Context) error { _, err := win.Open().Await(ctx); return err })
 	ctx, cancel := context.WithCancel(context.Background())
 	done := runAsync(app, ctx)
+	native := waitOpened(t, fp)
 	cancel()
 	if err := waitRun(t, done); err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
 	}
-	if !app.IsClosed() {
+	if !native.Closed() {
 		t.Fatal("engine is still open after Run returned")
 	}
 }
 
 func TestOffscreenRunStopsOnClose(t *testing.T) {
-	app := offscreen.New(offscreen.Config{Width: 200, Height: 100})
+	fp := gfxtest.NewDriver()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	win := app.CreateWindow(gfx.WindowConfig{Width: 200, Height: 100})
+	app.OnStart(func(ctx context.Context) error { _, err := win.Open().Await(ctx); return err })
 	done := runAsync(app, context.Background())
-	app.Close()
+	waitOpened(t, fp)
+	win.Close()
 	if err := waitRun(t, done); err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
 	}
@@ -94,20 +101,16 @@ func TestOffscreenRunStopsOnClose(t *testing.T) {
 
 func TestOffscreenCustomRunPresentsFrames(t *testing.T) {
 	frames := new(countingFrames)
-	app := offscreen.New(offscreen.Config{
+	app := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width:       200,
 		Height:      100,
 		ScaleFactor: 2,
 		Frames:      frames,
 	})
 	app.Body().AppendChild(element.Box("hello").Style(style.S().Width(style.Px(50))))
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := runAsync(app, ctx)
-	waitFor(t, func() bool { return frames.renders.Load() > 0 })
-	cancel()
-	if err := waitRun(t, done); err != nil {
-		t.Fatalf("Run() = %v, want nil", err)
+	app.Flush()
+	if frames.renders.Load() == 0 {
+		t.Fatal("missing presented frame")
 	}
 	if w, h := frames.w.Load(), frames.h.Load(); w != 400 || h != 200 {
 		t.Fatalf("presented size = %dx%d px, want 400x200", w, h)
@@ -116,7 +119,7 @@ func TestOffscreenCustomRunPresentsFrames(t *testing.T) {
 
 func TestOffscreenFramesReceiveUploadsAndLists(t *testing.T) {
 	frames := new(countingFrames)
-	eng := offscreen.New(offscreen.Config{
+	eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width:       200,
 		Height:      100,
 		ScaleFactor: 2,
@@ -140,7 +143,7 @@ func TestOffscreenFramesReceiveUploadsAndLists(t *testing.T) {
 }
 
 func TestRunCannotBeCalledTwice(t *testing.T) {
-	app := offscreen.New(offscreen.Config{Width: 10, Height: 10})
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, gfxtest.NewDriver())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := app.Run(ctx); err != nil {
@@ -152,15 +155,15 @@ func TestRunCannotBeCalledTwice(t *testing.T) {
 }
 
 func TestRunAfterCloseReturnsImmediately(t *testing.T) {
-	app := offscreen.New(offscreen.Config{Width: 10, Height: 10, Frames: new(countingFrames)})
-	app.Close()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, gfxtest.NewDriver())
+	app.Quit()
 	if err := waitRun(t, runAsync(app, context.Background())); err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
 	}
 }
 
 func TestOffscreenDefaults(t *testing.T) {
-	headless := offscreen.New(offscreen.Config{})
+	headless := gfxtest.NewWindow(t, gfxtest.WindowConfig{})
 	defer headless.Close()
 	if headless.Clipboard() != nil {
 		t.Fatal("headless engine has a clipboard by default")
@@ -170,7 +173,7 @@ func TestOffscreenDefaults(t *testing.T) {
 	}
 
 	clip := fakeClipboard{}
-	custom := offscreen.New(offscreen.Config{
+	custom := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width:       10,
 		Height:      10,
 		Clipboard:   clip,

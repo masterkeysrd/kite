@@ -484,7 +484,6 @@ func (d *windowEvents) createNative(app backend.Backend, opts backend.WindowOpti
 }
 
 func (d *windowEvents) attachSession() error {
-	d.done = make(chan struct{})
 	s := d.s
 	s.mu.Lock()
 	if s.destroyed.Load() {
@@ -493,6 +492,7 @@ func (d *windowEvents) attachSession() error {
 		d.win.Close()
 		return ErrDestroyed
 	}
+	d.ctx, d.cancel = context.WithCancel(context.Background())
 	s.session, s.win = d, d.win
 	s.mu.Unlock()
 	return nil
@@ -528,9 +528,10 @@ func (d *windowEvents) runWindow(appearance windowTheme, width, height, scale fl
 			host.OnReady(d.eng, d.showReadyWindow)
 		}
 	})
-	if err := host.RunSession(d.eng, d.done); err != nil {
+	if err := host.RunSession(d.eng, d.ctx.Done()); err != nil {
 		d.app.reportFailure(d.s.ownerWindow(), err)
 	}
+	d.cancel()
 	host.Loop(d.eng).RunLifecycle(d.stopped)
 }
 

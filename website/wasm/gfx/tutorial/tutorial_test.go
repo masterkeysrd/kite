@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 )
@@ -36,7 +36,7 @@ func TestTutorialDemosRenderWithRecorder(t *testing.T) {
 			}
 
 			rec := new(gfxtest.Recorder)
-			eng := offscreen.New(offscreen.Config{
+			eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 				Width:  spec.Width,
 				Height: spec.Height,
 				Frames: rec,
@@ -211,7 +211,7 @@ func mountTutorialDemo(t *testing.T, name string) (demo.Spec, *gfxtest.Environme
 		t.Fatalf("demo %q not registered", name)
 	}
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: spec.Width, Height: spec.Height},
+		Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
 	})
 	uitest.Mount(t, env, spec.Node())
 	return spec, env

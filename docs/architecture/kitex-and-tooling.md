@@ -43,7 +43,7 @@ Choose the smallest harness that exercises the behavior under test:
 | --- | --- |
 | `core/dom/domtest` | Public DOM state, focus, text and ID queries, and event delivery |
 | `kitex/kitextest` | Hooks, context and effects on a memory host without either port |
-| [`term/termtest`](../term/testing.md) | Terminal input, layout, cells and snapshots on a mock backend |
+| [`term/termtest`](../term/testing.md) | Terminal input, layout, cells and snapshots on `term/backend/headless` |
 | [`gfx/gfxtest`](../gfx/testing.md) | Window input, recorded scenes, textures and SVG output |
 | `term/ui/uitest`, `gfx/ui/uitest` | Kitex rendering and updates through the corresponding runtime |
 

@@ -11,11 +11,11 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/internal/term/host"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 )
 
 func TestEngine_Scheduler_RunBackgroundAfterStopDoesNotBlock(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{NumWorkers: 2})
 	sched := e.Scheduler()
 	e.Stop()
@@ -45,7 +45,7 @@ func TestEngine_Scheduler_RunBackgroundAfterStopDoesNotBlock(t *testing.T) {
 }
 
 func TestEngine_PromiseAgainstStoppedSchedulerRejectsCleanly(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{NumWorkers: 2})
 	sched := e.Scheduler()
 	e.Stop()
@@ -78,10 +78,10 @@ func TestEngine_PromiseAgainstStoppedSchedulerRejectsCleanly(t *testing.T) {
 }
 
 func TestEngine_Stop_ClearsPromiseSchedulerWithoutClobberingNewer(t *testing.T) {
-	b1 := mock.New(80, 24)
+	b1 := headless.New(80, 24)
 	e1 := host.New(b1, host.Options{NumWorkers: 2})
 
-	b2 := mock.New(80, 24)
+	b2 := headless.New(80, 24)
 	e2 := host.New(b2, host.Options{NumWorkers: 2})
 	defer e2.Stop()
 
@@ -116,7 +116,7 @@ func TestEngine_Stop_ClearsPromiseSchedulerWithoutClobberingNewer(t *testing.T) 
 
 func TestEngine_MacroTaskDuration_Unlimited(t *testing.T) {
 	clk := newFakeClock(time.Unix(1000, 0))
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{
 		Clock:             clk,
 		MacroTaskDuration: host.UnlimitedMacroTaskDuration,
@@ -145,7 +145,7 @@ func TestEngine_MacroTaskDuration_Unlimited(t *testing.T) {
 }
 
 func TestEngine_Scheduler_SpawnNonStarvationAndPanicRecovery(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{NumWorkers: 2})
 	defer e.Stop()
 
@@ -209,7 +209,7 @@ func TestEngine_Scheduler_SpawnNonStarvationAndPanicRecovery(t *testing.T) {
 }
 
 func TestEngine_Scheduler_SpawnCancelAndDrainOnStop(t *testing.T) {
-	b := mock.New(80, 24)
+	b := headless.New(80, 24)
 	e := host.New(b, host.Options{NumWorkers: 2})
 	sched := e.Scheduler()
 

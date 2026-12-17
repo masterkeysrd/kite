@@ -6,7 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/ui"
 )
@@ -54,7 +54,7 @@ func TestErrorBoundary_ResetInDOMOnlyTree(t *testing.T) {
 }
 
 func TestErrorBoundary_SkipsResetOnClosedTerminal(t *testing.T) {
-	eng := term.New(mock.New(40, 10))
+	eng := term.New(headless.New(40, 10))
 	container := element.NewBox(eng.Document())
 	eng.Document().AppendChild(container)
 

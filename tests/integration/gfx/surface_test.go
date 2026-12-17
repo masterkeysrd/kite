@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 
@@ -15,9 +14,10 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -26,7 +26,7 @@ import (
 )
 
 func TestLiveBackdropFallsBackWithWarning(t *testing.T) {
-	app, win, panel := liveFixture(t)
+	app, win, panel, fp := liveFixture(t)
 	tests := []struct {
 		name   string
 		set    func(gfx.Backdrop)
@@ -39,7 +39,7 @@ func TestLiveBackdropFallsBackWithWarning(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.set(gfx.BackdropWindow)
-			eventually(t, func() bool {
+			checkIdle(t, fp, func() bool {
 				return tc.config().Backdrop == gfx.BackdropWindow
 			}, "the requested backdrop")
 			if got := tc.state().Backdrop; got != gfx.BackdropOpaque {
@@ -47,7 +47,7 @@ func TestLiveBackdropFallsBackWithWarning(t *testing.T) {
 			}
 		})
 	}
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		return len(warningsFor(app, "Backdrop")) == 1
 	}, "one deduplicated backdrop warning")
 }
@@ -68,7 +68,7 @@ func TestLiveOpacity(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			app, win, panel := liveFixture(t)
+			app, win, panel, fp := liveFixture(t)
 			surfaces := []struct {
 				name   string
 				set    func(float32)
@@ -82,7 +82,7 @@ func TestLiveOpacity(t *testing.T) {
 				for _, v := range tc.sets {
 					s.set(v)
 				}
-				eventually(t, func() bool { return s.state().Opacity == tc.want },
+				checkIdle(t, fp, func() bool { return s.state().Opacity == tc.want },
 					s.name+" State.Opacity")
 				if got := s.config().Opacity; got != tc.want {
 					t.Errorf("%s Config.Opacity = %v, want %v", s.name, got, tc.want)
@@ -104,11 +104,11 @@ func TestLiveOpacity(t *testing.T) {
 }
 
 func TestLiveColorSchemePreference(t *testing.T) {
-	app, win, panel := liveFixture(t)
+	app, win, panel, fp := liveFixture(t)
 
 	win.SetColorSchemePreference(gfx.PreferenceDark)
 	panel.SetColorSchemePreference(gfx.PreferenceLight)
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		return win.Theme().Preference == gfx.PreferenceDark &&
 			panel.Theme().Preference == gfx.PreferenceLight
 	}, "the window and panel preferences")
@@ -128,13 +128,13 @@ func TestLiveColorSchemePreference(t *testing.T) {
 	}
 
 	app.SetColorSchemePreference(gfx.PreferenceLight)
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		return win.Theme().Preference == gfx.PreferenceLight
 	}, "the app-wide preference to reach the window")
 }
 
 func TestLiveTitleBar(t *testing.T) {
-	app, win, _ := liveFixture(t)
+	app, win, _, fp := liveFixture(t)
 
 	win.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarArea(99)})
 	if got := warningsFor(app, "TitleBar"); len(got) != 1 {
@@ -145,10 +145,10 @@ func TestLiveTitleBar(t *testing.T) {
 	}
 
 	win.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		return win.Config().TitleBar.Area == gfx.TitleBarAreaOverlay
 	}, "the requested titlebar area")
-	eventually(t, func() bool {
+	checkIdle(t, fp, func() bool {
 		return len(warningsFor(app, "TitleBar")) > 1
 	}, "the warning that the fake window cannot switch chrome")
 	if got := win.State().TitleBar.Area; got != gfx.TitleBarAreaNative {
@@ -157,7 +157,7 @@ func TestLiveTitleBar(t *testing.T) {
 }
 
 func TestLiveTitleBarIgnoresFrameChangeOnOpenWindow(t *testing.T) {
-	app, win, _ := liveFixture(t)
+	app, win, _, _ := liveFixture(t)
 
 	win.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaNone})
 	if got := warningsFor(app, "TitleBar"); len(got) != 1 {
@@ -169,7 +169,7 @@ func TestLiveTitleBarIgnoresFrameChangeOnOpenWindow(t *testing.T) {
 }
 
 func TestLiveBackdropBeforeOpenIsApplied(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := testWindow(app, gfx.WindowConfig{})
 	win.SetBackdrop(gfx.BackdropWindow)
@@ -187,7 +187,7 @@ func opacityLabel(v float32) string {
 
 func TestUseWindowOpacityInitialAndReactiveUpdates(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 
 	App := kitex.FC("OpacityApp", func(kitex.NoProps) kitex.Node {
@@ -236,7 +236,7 @@ func TestUseWindowOpacityInitialAndReactiveUpdates(t *testing.T) {
 
 func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 
 	// Native path: simulated OS accepts opacity, so no client-side fallback.
@@ -308,7 +308,7 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 // repeated SetOpacity calls must not compound the clear-color alpha.
 func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	env.SetNativeOpacitySupported(false)
 
@@ -355,7 +355,7 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 
 func TestWindowOpacityFadesCanvasThroughTheRootLayer(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 	app := kitex.FC("noop", func(kitex.NoProps) kitex.Node { return ui.Box(ui.BoxProps{}) })
 	mounted := uitest.Mount(t, env, app())
@@ -390,7 +390,7 @@ func TestWindowOpacityFadesCanvasThroughTheRootLayer(t *testing.T) {
 
 func TestReducedTransparencyLiveStyleSwitching(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Offscreen: offscreen.Config{Width: 400, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 300},
 	})
 
 	App := kitex.FC("TransparencyApp", func(kitex.NoProps) kitex.Node {
@@ -456,21 +456,6 @@ func TestTransparentZeroValueSafety(t *testing.T) {
 	}
 }
 
-func waitUntil(t *testing.T, cond func() bool, desc string) {
-	t.Helper()
-	deadline := time.NewTimer(2 * time.Second)
-	defer deadline.Stop()
-	tick := time.NewTicker(5 * time.Millisecond)
-	defer tick.Stop()
-	for !cond() {
-		select {
-		case <-deadline.C:
-			t.Fatalf("timed out waiting for %s", desc)
-		case <-tick.C:
-		}
-	}
-}
-
 func openOnStart(app *gfx.App, windows ...interface{ Open() *promise.Void }) {
 	app.OnStart(func(ctx context.Context) error {
 		for _, w := range windows {
@@ -493,7 +478,7 @@ func warningsOf(app *gfx.App, field string) []string {
 }
 
 func TestLiveSettersUseTheSurfacesOwnCaps(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	fp.NativeOpacityIn("native")
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	native := app.CreateWindow(gfx.WindowConfig{Title: "native"})
@@ -507,19 +492,20 @@ func TestLiveSettersUseTheSurfacesOwnCaps(t *testing.T) {
 			t.Errorf("Run: %v", err)
 		}
 	})
-	<-fp.Running()
-	waitUntil(t, func() bool {
+	waitOpened(t, fp)
+	waitOpened(t, fp)
+	checkIdle(t, fp, func() bool {
 		return len(fp.Windows()) == 2 && native.Capabilities() != 0 && plain.Capabilities() != 0
 	}, "both windows to report their capabilities")
 
 	native.SetOpacity(0.5)
-	waitUntil(t, func() bool { return native.State().Opacity == 0.5 }, "native opacity")
+	checkIdle(t, fp, func() bool { return native.State().Opacity == 0.5 }, "native opacity")
 	if got := warningsOf(app, "Opacity"); len(got) != 0 {
 		t.Fatalf("a window with native opacity warned: %q", got)
 	}
 
 	plain.SetOpacity(0.5)
-	waitUntil(t, func() bool { return plain.State().Opacity == 0.5 }, "client-side opacity")
+	checkIdle(t, fp, func() bool { return plain.State().Opacity == 0.5 }, "client-side opacity")
 	if got := warningsOf(app, "Opacity"); len(got) != 1 {
 		t.Errorf("Opacity warnings = %q, want one for the window without native opacity", got)
 	}
@@ -527,7 +513,7 @@ func TestLiveSettersUseTheSurfacesOwnCaps(t *testing.T) {
 
 func openFakeSurfaces(
 	t *testing.T,
-	fp *gfxtest.FakePlatform,
+	fp *gfxtest.Driver,
 	cfg gfx.WindowConfig,
 ) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
 	t.Helper()
@@ -543,22 +529,23 @@ func openFakeSurfaces(
 			t.Errorf("Run: %v", err)
 		}
 	})
-	<-fp.Running()
-	waitUntil(t, func() bool {
+	waitOpened(t, fp)
+	waitOpened(t, fp)
+	checkIdle(t, fp, func() bool {
 		return len(fp.Windows()) == 2 && win.Capabilities() != 0 && panel.Capabilities() != 0
 	}, "both surfaces to report their capabilities")
 	return app, win, panel
 }
 
 func TestToggleMaximizeRoundTrips(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	_, win, panel := openFakeSurfaces(t, fp, gfx.WindowConfig{})
 	windows := fp.Windows()
 	tests := []struct {
 		name   string
 		toggle func()
 		state  func() gfx.WindowState
-		native *gfxtest.FakeWindow
+		native *headless.Window
 	}{
 		{"window", win.ToggleMaximize, win.State, windows[0]},
 		{"panel", panel.ToggleMaximize, panel.State, windows[1]},
@@ -566,11 +553,11 @@ func TestToggleMaximizeRoundTrips(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.toggle()
-			waitUntil(t, func() bool {
+			checkIdle(t, fp, func() bool {
 				return tc.state().Display == gfx.DisplayStateMaximized && tc.native.Maximized()
 			}, "the surface to maximize")
 			tc.toggle()
-			waitUntil(t, func() bool {
+			checkIdle(t, fp, func() bool {
 				return tc.state().Display == gfx.DisplayStateNormal && !tc.native.Maximized()
 			}, "the surface to restore")
 		})
@@ -578,12 +565,12 @@ func TestToggleMaximizeRoundTrips(t *testing.T) {
 }
 
 func TestToggleMaximizeWithoutWindowManagementWarns(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	fp.NoWindowManagement()
 	app, win, _ := openFakeSurfaces(t, fp, gfx.WindowConfig{})
 
 	win.ToggleMaximize()
-	waitUntil(t, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
+	checkIdle(t, fp, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
 		"a warning for the unsupported toggle")
 	if st := win.State(); st.Display != gfx.DisplayStateUnknown {
 		t.Errorf("Display = %v, want unknown", st.Display)
@@ -593,13 +580,13 @@ func TestToggleMaximizeWithoutWindowManagementWarns(t *testing.T) {
 	}
 }
 
-func mountTitleBar(win *gfx.WindowHandle, fp *gfxtest.FakePlatform) *gfxtest.Live {
+func mountTitleBar(win *gfx.WindowHandle, fp *gfxtest.Driver) *gfxtest.Live {
 	win.Post(func() {
 
 		bar := chrome.NewTitleBar(win, chrome.TitleBarOptions{Title: "T"})
 		win.Body().AppendChild(bar.Element())
 	})
-	return fp.Windows()[0].Harness()
+	return fp.Harness(fp.Windows()[0])
 
 }
 
@@ -609,34 +596,34 @@ func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
 		Controls: gfx.PresentManaged,
 	}}
 	t.Run("maximize toggles the window", func(t *testing.T) {
-		fp := gfxtest.NewFakePlatform()
+		fp := gfxtest.NewDriver()
 		_, win, _ := openFakeSurfaces(t, fp, managed)
 		live := mountTitleBar(win, fp)
 		live.User().Click(live.Screen().GetByID("kite-titlebar-maximize"))
-		waitUntil(t, func() bool {
+		checkIdle(t, fp, func() bool {
 			return win.State().Display == gfx.DisplayStateMaximized && fp.Windows()[0].Maximized()
 		},
 			"the titlebar button to maximize the window")
 	})
 	t.Run("backend without window management warns and keeps state", func(t *testing.T) {
-		fp := gfxtest.NewFakePlatform()
+		fp := gfxtest.NewDriver()
 		fp.NoWindowManagement()
 		app, win, _ := openFakeSurfaces(t, fp, managed)
 		live := mountTitleBar(win, fp)
 		live.User().Click(live.Screen().GetByID("kite-titlebar-maximize"))
-		waitUntil(t, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
+		checkIdle(t, fp, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
 			"a warning for the titlebar maximize button")
 		if win.State().Display == gfx.DisplayStateMaximized || fp.Windows()[0].Maximized() {
 			t.Error("the window maximized although the backend has no window management")
 		}
 	})
 	t.Run("minimize warns on a backend without window management", func(t *testing.T) {
-		fp := gfxtest.NewFakePlatform()
+		fp := gfxtest.NewDriver()
 		fp.NoWindowManagement()
 		app, win, _ := openFakeSurfaces(t, fp, managed)
 		live := mountTitleBar(win, fp)
 		live.User().Click(live.Screen().GetByID("kite-titlebar-minimize"))
-		waitUntil(t, func() bool { return len(warningsOf(app, "Minimized")) == 1 },
+		checkIdle(t, fp, func() bool { return len(warningsOf(app, "Minimized")) == 1 },
 			"a warning for the titlebar minimize button")
 		if fp.Windows()[0].Minimized() {
 			t.Error("the native window minimized although the backend has no window management")
@@ -645,7 +632,7 @@ func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
 }
 
 func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
-	fp := gfxtest.NewFakePlatform()
+	fp := gfxtest.NewDriver()
 	fp.AppMenuHostAbsent()
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := app.CreateWindow(gfx.WindowConfig{
@@ -681,10 +668,10 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 			t.Errorf("Run: %v", err)
 		}
 	})
-	<-fp.Running()
-	waitUntil(t, func() bool { return len(fp.Windows()) == 1 && win.Capabilities() != 0 },
+	waitOpened(t, fp)
+	checkIdle(t, fp, func() bool { return len(fp.Windows()) == 1 && win.Capabilities() != 0 },
 		"the window to report its capabilities")
-	waitUntil(t, func() bool { return win.State().Visible }, "initial menu state applied")
+	checkIdle(t, fp, func() bool { return win.State().Visible }, "initial menu state applied")
 	native := fp.Windows()[0]
 
 	if got := win.State().AppMenu; got != gfx.PresentManaged {
@@ -696,14 +683,14 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 	before := appMenuChanges()
 
 	native.SetAppMenuHost(true)
-	waitUntil(t, func() bool { return win.State().AppMenu == gfx.PresentNative },
+	checkIdle(t, fp, func() bool { return win.State().AppMenu == gfx.PresentNative },
 		"the app menu to move to the OS once a host appears")
 	if !win.Capabilities().Has(backend.CapAppMenu) {
 		t.Error("CapAppMenu not set after the host appeared")
 	}
-	waitUntil(t, func() bool { return !native.AppMenu().IsEmpty() },
+	checkIdle(t, fp, func() bool { return !native.AppMenu().IsEmpty() },
 		"the menu to be handed to the new host")
-	waitUntil(t, func() bool { return appMenuChanges() > before },
+	checkIdle(t, fp, func() bool { return appMenuChanges() > before },
 		"the AppMenu state change after the host appeared")
 	if got := appMenuChanges() - before; got != 1 {
 		t.Errorf("AppMenu state changes after the host appeared = %d, want 1", got)
@@ -711,14 +698,14 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 
 	before = appMenuChanges()
 	native.SetAppMenuHost(false)
-	waitUntil(t, func() bool { return win.State().AppMenu == gfx.PresentManaged },
+	checkIdle(t, fp, func() bool { return win.State().AppMenu == gfx.PresentManaged },
 		"the app menu to return to the window once the host disappears")
 	if win.Capabilities().Has(backend.CapAppMenu) {
 		t.Error("CapAppMenu still set after the host disappeared")
 	}
-	waitUntil(t, func() bool { return native.AppMenu().IsEmpty() },
+	checkIdle(t, fp, func() bool { return native.AppMenu().IsEmpty() },
 		"the OS menu bar to be cleared")
-	waitUntil(t, func() bool { return appMenuChanges() > before },
+	checkIdle(t, fp, func() bool { return appMenuChanges() > before },
 		"the AppMenu state change after the host disappeared")
 	if got := appMenuChanges() - before; got != 1 {
 		t.Errorf("AppMenu state changes after the host disappeared = %d, want 1", got)

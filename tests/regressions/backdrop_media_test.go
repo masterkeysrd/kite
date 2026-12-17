@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
+
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
@@ -44,7 +44,7 @@ func TestBackdropQueryMatchesMaterialsOnly(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: 120, Height: 80},
+				Headless: gfxtest.WindowConfig{Width: 120, Height: 80},
 			})
 			env.SetBackdrop(tc.backdrop)
 			env.SetBackdropActive(tc.backdrop != gfx.BackdropOpaque)
@@ -80,7 +80,7 @@ func TestTitleBarKeepsItsBackgroundWithoutMaterial(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.backdrop.String(), func(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
-				Offscreen: offscreen.Config{Width: 400, Height: 200},
+				Headless: gfxtest.WindowConfig{Width: 400, Height: 200},
 			})
 			env.SetBackdrop(tc.backdrop)
 			env.SetBackdropActive(tc.backdrop != gfx.BackdropOpaque)

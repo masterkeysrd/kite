@@ -7,7 +7,7 @@ import (
 	"weak"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/ui"
 	"github.com/masterkeysrd/kite/trail"
@@ -30,7 +30,7 @@ func TestStaticReleasesScrollback(t *testing.T) {
 				}),
 				ui.Box(ui.BoxProps{}, kitex.Text("live")),
 			)
-			b := mock.New(80, 24)
+			b := headless.New(80, 24)
 			inst, err := trail.New(app, trail.WithBackend(b))
 			if err != nil {
 				t.Fatal(err)

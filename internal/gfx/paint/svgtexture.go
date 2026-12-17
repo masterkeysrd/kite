@@ -1,4 +1,4 @@
-package gfxtest
+package paint
 
 import (
 	"bytes"

@@ -6,12 +6,12 @@ import (
 
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui/uitest"
 )
 
-func mountCapabilities(t *testing.T, w, h int) (*uitest.Harness, *mock.Backend) {
+func mountCapabilities(t *testing.T, w, h int) (*uitest.Harness, *headless.Backend) {
 	t.Helper()
 	caps := backend.Caps{
 		TrueColor:   true,
