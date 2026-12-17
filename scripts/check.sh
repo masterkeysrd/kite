@@ -151,7 +151,17 @@ step_website() {
 	)
 }
 
-ALL_STEPS=(mod fmt vet cross wasm examples test generate devtools lint website)
+step_kitedrive() {
+	(
+		cd tools/kitedrive
+		expect_unchanged go mod tidy
+		go vet ./...
+		golangci-lint run ./...
+		go build -o /dev/null .
+	)
+}
+
+ALL_STEPS=(mod fmt vet cross wasm examples test generate devtools lint kitedrive website)
 
 if [ "${1:-}" = "-l" ]; then
 	printf '%s\n' "${ALL_STEPS[@]}"

@@ -1,0 +1,104 @@
+//go:build ignore
+
+package osdrive
+
+//gencabi:lib /System/Library/Frameworks/ApplicationServices.framework/ApplicationServices
+type graphics interface {
+	//gencabi:sym AXIsProcessTrusted
+	trusted() bool
+	//gencabi:sym AXIsProcessTrustedWithOptions
+	trustedAsking(options uintptr) bool
+	//gencabi:deref kAXTrustedCheckOptionPrompt
+	promptOption() uintptr
+	//gencabi:sym CGPreflightScreenCaptureAccess
+	capture() bool
+	//gencabi:sym CGRequestScreenCaptureAccess
+	requestCapture() bool
+	//gencabi:sym CGSessionCopyCurrentDictionary
+	session() uintptr
+	//gencabi:sym CGEventCreateKeyboardEvent
+	keyboard(source uintptr, code uint16, down bool) uintptr
+	//gencabi:sym CGEventKeyboardSetUnicodeString
+	unicode(event uintptr, length int, text *uint16)
+	//gencabi:sym CGEventSetFlags
+	flags(event uintptr, flags uint64)
+	//gencabi:sym CGEventCreateMouseEvent
+	mouse(source uintptr, kind uint32, point cgPoint, button uint32) uintptr
+	//gencabi:sym CGEventSetIntegerValueField
+	field(event uintptr, field uint32, value int64)
+	//gencabi:sym CGEventPost
+	post(tap uint32, event uintptr)
+	//gencabi:sym CGWindowListCreateImage
+	//gencabi:optional
+	screenshot(bounds cgRect, options, window, flags uint32) uintptr
+	//gencabi:sym CGImageGetWidth
+	width(image uintptr) int
+	//gencabi:sym CGImageGetHeight
+	height(image uintptr) int
+	//gencabi:sym CGImageGetBytesPerRow
+	stride(image uintptr) int
+	//gencabi:sym CGImageGetBitsPerPixel
+	bits(image uintptr) int
+	//gencabi:sym CGImageGetBitmapInfo
+	info(image uintptr) uint32
+	//gencabi:sym CGImageGetDataProvider
+	provider(image uintptr) uintptr
+	//gencabi:sym CGDataProviderCopyData
+	data(provider uintptr) uintptr
+}
+
+//gencabi:lib /System/Library/Frameworks/Carbon.framework/Carbon
+type carbon interface {
+	//gencabi:sym GetFrontProcess
+	front(serial *uint64) int32
+	//gencabi:sym GetProcessPID
+	pid(serial *uint64, pid *int32) int32
+	//gencabi:deref kTISPropertyInputSourceCategory
+	category() uintptr
+	//gencabi:deref kTISCategoryKeyboardInputSource
+	keyboard() uintptr
+	//gencabi:sym CFEqual
+	equal(a, b uintptr) bool
+	//gencabi:sym TISCopyCurrentKeyboardInputSource
+	current() uintptr
+	//gencabi:sym TISGetInputSourceProperty
+	property(source, key uintptr) uintptr
+	//gencabi:sym TISCreateInputSourceList
+	list(filter uintptr, all bool) uintptr
+	//gencabi:sym TISSelectInputSource
+	choose(source uintptr) int32
+	//gencabi:deref kTISPropertyInputSourceID
+	id() uintptr
+	//gencabi:deref kTISPropertyInputSourceIsSelectCapable
+	selectable() uintptr
+}
+
+//gencabi:lib /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
+type foundation interface {
+	//gencabi:sym CFRelease
+	release(object uintptr)
+	//gencabi:sym CFArrayGetCount
+	count(array uintptr) int
+	//gencabi:sym CFArrayGetValueAtIndex
+	at(array uintptr, index int) uintptr
+	//gencabi:sym CFStringGetCString
+	read(str uintptr, buf *byte, length int, encoding uint32) bool
+	//gencabi:sym CFStringCreateWithCString
+	create(allocator uintptr, str string, encoding uint32) uintptr
+	//gencabi:sym CFDictionaryGetValue
+	get(dict, key uintptr) uintptr
+	//gencabi:sym CFDictionaryCreate
+	dictionary(allocator uintptr, keys, values *uintptr, n int, keyCB, valueCB uintptr) uintptr
+	//gencabi:addr kCFTypeDictionaryKeyCallBacks
+	keyCallbacks() uintptr
+	//gencabi:addr kCFTypeDictionaryValueCallBacks
+	valueCallbacks() uintptr
+	//gencabi:deref kCFBooleanTrue
+	booleanTrue() uintptr
+	//gencabi:sym CFBooleanGetValue
+	boolean(value uintptr) bool
+	//gencabi:sym CFDataGetBytePtr
+	bytes(data uintptr) *byte
+	//gencabi:sym CFDataGetLength
+	length(data uintptr) int
+}

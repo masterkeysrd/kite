@@ -1,0 +1,46 @@
+---
+title: Desktop end-to-end tests
+description: Test a real GFX window with macOS input methods.
+platforms: [GFX]
+---
+
+These tests build and launch a native example, post real keyboard and mouse input,
+and inspect its public document through loopback DevTools. Run them serially on a
+private, unlocked Mac. Do not use the desktop during a run. Input stops if the
+example loses foreground ownership. Cleanup quits the app and restores the original
+input source, including after an assertion failure.
+
+1. From the repository root, run the doctor:
+
+   ```sh
+   go -C tools/kitedrive run . doctor
+   ```
+
+   It asks macOS for any missing **Accessibility** or **Screen & System Audio
+   Recording** permission with the system dialog, opens the Settings page of the
+   first one still missing, and lists the enabled input sources. macOS grants the
+   permission to the app you ran the command from (your terminal or TaskSmith),
+   shows each dialog only once per app, and applies it after that app restarts.
+   Turn the permission on, restart the app, and run the doctor again until it
+   prints `Desktop ready for e2e tests.` Use `doctor -check` to report without
+   asking.
+2. In **Keyboard → Text Input → Edit**, enable ABC or US and Japanese – Romaji.
+   Select Hiragana for Japanese and disable Live Conversion for the unconverted test.
+3. Run the tagged suite, bypassing cached test results:
+
+   ```sh
+   CGO_ENABLED=0 go test -tags e2e -count=1 -timeout 5m ./tests/e2e/...
+   ```
+
+Missing permissions, a locked session or an unsupported platform skip the suite.
+Use `-v` to see the reason. A missing requested input source fails the test.
+Normal builds and untagged tests do not run desktop automation.
+
+Use `e2e.Launch` with an `e2e.App` naming a repository-relative GFX example.
+Set `App.InputSource` to start the example on an input method: macOS applies a
+switch to a running app asynchronously, so the first keys could miss it.
+`Click` and `Query` require exactly one [DevTools](./devtools.md) match.
+`Type` uses physical keys, so the active input method sees them. Posted input and
+input methods are asynchronous, so each action waits until the app has dispatched
+the matching `keydown` or `mouseup`, then for a new frame and an idle document,
+instead of sleeping.
