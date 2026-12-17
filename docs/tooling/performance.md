@@ -73,6 +73,8 @@ Medians of three 500-update runs after warmup (`Updates/s` is the reciprocal of 
 
 Most of the heap bytes in both ports are two copies of the 2,000-entry child-link array of the scrolling column (about 64 KiB). GFX allocates more than the terminal because it shapes each new title with full Unicode segmentation, bidi analysis and font fallback.
 
+The column is laid out twice per update because of the CSS flexbox algorithm, not a missing cache. The row container around it (`main`) is an item of a column flex container with `min-height: auto` and visible overflow, so its automatic minimum height is its content height: flex lays it out once with an indefinite height to measure that, then again with its final height. A layout from an indefinite height cannot be reused for a definite one here, because `main` and the column are flex containers with percentage heights; Chromium's layout cache makes the same decision and also lays the subtree out twice. In app code, `MinHeight(style.Cells(0))` on such a flex item (CSS `min-height: 0`) removes the measuring layout. The benchmark keeps the default styling so it measures the common case.
+
 ### Clean-Tree Frame Check (`Unchanged`)
 
 Average of 500 calls on a clean 2,000-row tree after warmup:
