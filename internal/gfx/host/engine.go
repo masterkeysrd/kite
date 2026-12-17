@@ -92,7 +92,7 @@ func OpenError(e *Window) {
 }
 
 func (e *Window) beginSession(done <-chan struct{}) {
-	e.loop.Done = done
+	e.loop.SetDone(done)
 	e.sched.Activate()
 	e.loop.DrainSetup(e.sched.PendingMacrotasks())
 	e.loop.Invoke(func() {
@@ -105,7 +105,7 @@ func (e *Window) endSession() {
 	e.sched.Suspend()
 	e.loop.ResetInput()
 	e.loop.Dispatch = e.HandleBackendInput
-	e.loop.Done = e.stopReq
+	e.loop.SetDone(e.stopReq)
 	e.target, e.canvas, e.show = nil, nil, nil
 	e.visible.Store(false)
 	e.synth.Process(&input.RawVisibility{Visible: false})
@@ -421,9 +421,9 @@ func (e *Window) initLoop(version uint64) {
 		Advance:         e.advanceAnimations,
 		BeforeFrame:     func() { e.requested.Store(false) },
 		AfterFrame:      e.afterFrame,
-		Done:            e.stopReq,
 		MacroTaskBudget: math.MaxInt,
 	}
+	e.loop.SetDone(e.stopReq)
 }
 
 func (e *Window) initInput() {

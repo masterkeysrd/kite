@@ -15,6 +15,50 @@ import (
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
+func TestConcurrentSessionRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		request func(*host.Window)
+		pending func(*host.Window) bool
+	}{
+		{
+			"animation frame",
+			func(e *host.Window) { e.RequestAnimationFrame(func(time.Time) {}) },
+			func(e *host.Window) bool { return host.Loop(e).HasPendingRAF() },
+		},
+		{
+			"macrotask",
+			func(e *host.Window) { host.Loop(e).PostMacro(func() {}) },
+			func(e *host.Window) bool { return host.Loop(e).Scheduler.HasPendingTasks() },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				e := host.New(host.Options{Dormant: true})
+				defer e.Close()
+				e.Pause()
+				done := make(chan struct{})
+				go func() {
+					if err := host.RunSession(e, done); err != nil {
+						t.Errorf("RunSession: %v", err)
+					}
+				}()
+				tc.request(e)
+				synctest.Wait()
+				if !tc.pending(e) {
+					t.Error("request lost during session startup")
+				}
+				close(done)
+				tc.request(e)
+				synctest.Wait()
+				if !tc.pending(e) {
+					t.Error("pending work lost during session shutdown")
+				}
+			})
+		})
+	}
+}
+
 func TestDocumentBodyGeometry(t *testing.T) {
 	for _, tc := range []struct {
 		name string

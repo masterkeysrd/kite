@@ -108,8 +108,8 @@ func TestDocumentTaskScope(t *testing.T) {
 			Runner:    &delegatedPort{},
 			Scheduler: &Scheduler{},
 			Requested: func() bool { return false },
-			Done:      done,
 		}
+		loop.SetDone(done)
 		doc.Callbacks = &loop
 		body := doc.Body()
 		checkIdle := func(phase string) {
@@ -209,11 +209,13 @@ func TestLoopPostMacroBeforeRun(t *testing.T) {
 		done := make(chan struct{})
 		var got []int
 		loop := Loop[int]{
-			Inbox: NewInbox(func(int) InputKey { return InputKey{} }),
-			Done:  done, Runner: &delegatedPort{}, Scheduler: &Scheduler{},
+			Inbox:     NewInbox(func(int) InputKey { return InputKey{} }),
+			Runner:    &delegatedPort{},
+			Scheduler: &Scheduler{},
 			Requested: func() bool { return false },
 			Dispatch:  func(i int) { got = append(got, i) },
 		}
+		loop.SetDone(done)
 		for i := range count {
 			loop.PostMacro(func() { got = append(got, count+i) })
 			loop.Post(i)

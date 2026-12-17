@@ -46,7 +46,7 @@ type Loop[R any] struct {
 	Requested       func() bool
 	BeforeFrame     func()
 	AfterFrame      func()
-	Done            <-chan struct{}
+	done            atomic.Pointer[<-chan struct{}]
 	Pacer           interface{ FrameDelay() time.Duration }
 	Tokens          interface{ Repaint() }
 	Tracer          func() *trace.Tracer
@@ -76,6 +76,19 @@ type Loop[R any] struct {
 var _ taskInvoker = (*Loop[any])(nil)
 var _ internaldom.ScrollSteps = (*Loop[any])(nil)
 
+// SetDone publishes the stop signal before or between runs. Other goroutines
+// can still post tasks and request frames while the host changes sessions.
+func (l *Loop[R]) SetDone(done <-chan struct{}) {
+	l.done.Store(&done)
+}
+
+func (l *Loop[R]) doneChan() <-chan struct{} {
+	if done := l.done.Load(); done != nil {
+		return *done
+	}
+	return nil
+}
+
 // ResetInput drops a stopped loop's native input and its unused frame token.
 func (l *Loop[R]) ResetInput() {
 	l.mu.Lock()
@@ -91,7 +104,7 @@ func (l *Loop[R]) DrainSetup(n int) {
 	for {
 		if l.Paused != nil && l.Paused() {
 			select {
-			case <-l.Done:
+			case <-l.doneChan():
 				return
 			case <-l.signal:
 				continue
@@ -143,7 +156,7 @@ func (l *Loop[R]) PostMacro(fn func()) {
 		return
 	}
 	select {
-	case <-l.Done:
+	case <-l.doneChan():
 		return
 	default:
 	}
@@ -304,7 +317,7 @@ func (l *Loop[R]) turn() (time.Duration, error) {
 	l.task()
 	end()
 	select {
-	case <-l.Done:
+	case <-l.doneChan():
 		return 0, nil
 	default:
 	}
@@ -340,7 +353,7 @@ func (l *Loop[R]) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-l.Done:
+		case <-l.doneChan():
 			return nil
 		default:
 		}
@@ -391,7 +404,7 @@ func (l *Loop[R]) wait(ctx context.Context, input <-chan R, tick <-chan time.Tim
 	select {
 	case <-ctx.Done():
 		return false, ctx.Err()
-	case <-l.Done:
+	case <-l.doneChan():
 		return false, nil
 	case raw, ok := <-input:
 		if !ok {
@@ -441,7 +454,7 @@ func (l *Loop[R]) runAnimationFrames(tracer *trace.Tracer) {
 	now := l.Clock.Now()
 	for _, entry := range batch {
 		select {
-		case <-l.Done:
+		case <-l.doneChan():
 			return
 		default:
 		}
@@ -492,7 +505,7 @@ func (l *Loop[R]) RequestAnimationFrame(fn func(time.Time)) func() {
 	}
 	l.rafMu.Lock()
 	select {
-	case <-l.Done:
+	case <-l.doneChan():
 		l.rafMu.Unlock()
 		return trace.Noop()
 	default:

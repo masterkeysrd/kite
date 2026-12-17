@@ -299,7 +299,6 @@ func New(b backend.Backend, opts Options) *Terminal {
 		BeforeFrame: e.beforeFrame,
 		Runner:      e.pipeline,
 		Clock:       clk,
-		Done:        e.closeCh,
 		Requested: func() bool {
 			return e.frameRequested.Load() || e.cursorWasOverridden
 		},
@@ -307,6 +306,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		MacroTaskBudget: macroTaskBudget,
 		AfterFrame:      e.afterFrame,
 	}
+	e.loop.SetDone(e.closeCh)
 	internaldom.SetFocusHandle(e.document, e.focusManager)
 	provider := opts.Clipboard
 	if provider == nil {
