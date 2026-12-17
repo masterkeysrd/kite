@@ -17,6 +17,9 @@ func markedUpdate(text string, location, length uint64) *backend.RawCompositionE
 		raw.Clauses = []event.CompositionClause{{End: len(text), Kind: event.ClauseRaw}}
 		return raw
 	}
+	// A non-empty selection is the clause being converted, not an insertion
+	// point; native fields show no caret while a clause is selected.
+	raw.Cursor, raw.CursorHidden = end, true
 	if start > 0 {
 		raw.Clauses = append(raw.Clauses, event.CompositionClause{
 			End: start, Kind: event.ClauseConverted,
