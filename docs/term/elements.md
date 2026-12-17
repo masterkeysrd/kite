@@ -6,6 +6,13 @@ platforms: [Terminal]
 
 Kite offers two authoring layers for the terminal port: **Reactive (Kitex)** uses tags from `term/ui` inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `term/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnKey(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a GFX app instead? See [GFX elements](../gfx/elements.md).
 
+`dom.RoleOf` uses the explicit `role` when present. Buttons, inputs, selects,
+options, checkboxes and progress controls default to `button`, `textbox`, `combobox`,
+`option`, `checkbox` and `progressbar`. `dom.AccessibleName` prefers `aria-label`
+(set via `AccessibleLabel`), then an associated or wrapping label, then content
+for roles such as buttons. These are DOM semantics for [testing](testing.md),
+not a platform accessibility bridge.
+
 The terminal body fills the viewport by default. Use `ui.CreateRoot(eng.Document().Body())`
 for a root the engine unmounts on stop. `Engine.Mount` replaces the body with an imperative
 tree and resets the focus scope. To keep the body, append children to it instead.

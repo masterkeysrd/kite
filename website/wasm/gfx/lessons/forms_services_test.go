@@ -23,20 +23,20 @@ func TestGfxGuideSignupForm(t *testing.T) {
 
 	domtest.Expect(t, field).ToBeFocused()
 	env.Play("  ", "<Enter>")
-	domtest.Expect(t, feedback).ToHaveTextContent("Please enter your name first.")
+	domtest.Expect(t, feedback).ToHaveExactTextContent("Please enter your name first.")
 
 	env.Play("Ada  ", "<Enter>")
 	domtest.Expect(t, field).ToHaveValue("  Ada  ")
-	domtest.Expect(t, feedback).ToHaveTextContent("Welcome, Ada!")
+	domtest.Expect(t, feedback).ToHaveExactTextContent("Welcome, Ada!")
 
 	env.Play("<Tab>")
-	domtest.Expect(t, notes).ToBeFocused().ToHaveTextContent("Release notes: Off")
+	domtest.Expect(t, notes).ToBeFocused().ToHaveExactTextContent("Release notes: Off")
 	env.Play("<Enter>")
-	domtest.Expect(t, notes).ToHaveTextContent("Release notes: On")
+	domtest.Expect(t, notes).ToHaveExactTextContent("Release notes: On")
 	env.Play("<Tab>")
 	domtest.Expect(t, submit).ToBeFocused()
 	env.Play("<Enter>")
-	domtest.Expect(t, feedback).ToHaveTextContent("Welcome, Ada! Release notes enabled.")
+	domtest.Expect(t, feedback).ToHaveExactTextContent("Welcome, Ada! Release notes enabled.")
 }
 
 func TestGfxGuideServiceTable(t *testing.T) {
@@ -59,7 +59,7 @@ func TestGfxGuideServiceTable(t *testing.T) {
 			t.Fatalf("%s row has type %T, want a GFX view", id, row)
 		}
 		latencies[i] = formsServicesVisible(t, env, "service-latency-"+id)
-		domtest.Expect(t, latencies[i]).ToHaveTextContent(initial[i])
+		domtest.Expect(t, latencies[i]).ToHaveExactTextContent(initial[i])
 		textNodes[i] = latencies[i].FirstChild()
 	}
 	summary := formsServicesVisible(t, env, "service-summary")
@@ -78,17 +78,17 @@ func TestGfxGuideServiceTable(t *testing.T) {
 		if summary.FirstChild() != summaryText {
 			t.Error("summary text node was replaced")
 		}
-		domtest.Expect(t, summary).ToHaveTextContent(message)
+		domtest.Expect(t, summary).ToHaveExactTextContent(message)
 	}
 
 	assertView([3]bool{}, "Sample 1  ·  Showing 3 of 3  ·  Avg 34 ms")
-	formsServicesClick(t, env, "service-filter-healthy")
+	env.User().Click(formsServicesVisible(t, env, "service-filter-healthy"))
 	assertView([3]bool{false, true, false}, "Sample 1  ·  Showing 2 of 3  ·  Avg 8 ms")
-	formsServicesClick(t, env, "service-filter-degraded")
+	env.User().Click(formsServicesVisible(t, env, "service-filter-degraded"))
 	assertView([3]bool{true, false, true}, "Sample 1  ·  Showing 1 of 3  ·  Avg 88 ms")
-	formsServicesClick(t, env, "service-refresh")
+	env.User().Click(formsServicesVisible(t, env, "service-refresh"))
 	assertView([3]bool{true, false, true}, "Sample 2  ·  Showing 1 of 3  ·  Avg 96 ms")
-	formsServicesClick(t, env, "service-filter-all")
+	env.User().Click(formsServicesVisible(t, env, "service-filter-all"))
 	assertView([3]bool{}, "Sample 2  ·  Showing 3 of 3  ·  Avg 39 ms")
 
 	for i, want := range [3]string{"16 ms", "96 ms", "7 ms"} {
@@ -96,7 +96,7 @@ func TestGfxGuideServiceTable(t *testing.T) {
 		if latency != latencies[i] || latencies[i].FirstChild() != textNodes[i] {
 			t.Errorf("%s latency should retain its element and text node", ids[i])
 		}
-		domtest.Expect(t, latency).ToHaveTextContent(want)
+		domtest.Expect(t, latency).ToHaveExactTextContent(want)
 	}
 }
 
@@ -112,11 +112,4 @@ func formsServicesVisible(t *testing.T, env *gfxtest.Environment, id string) dom
 		t.Fatalf("%s is not fully visible in the 520×300 viewport: %+v", id, r)
 	}
 	return el
-}
-
-func formsServicesClick(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	el := formsServicesVisible(t, env, id)
-	r, _ := el.GetBoundingClientRect()
-	env.Click(float32(r.Origin.X+r.Size.Width/2), float32(r.Origin.Y+r.Size.Height/2))
 }

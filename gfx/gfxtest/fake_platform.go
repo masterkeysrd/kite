@@ -44,6 +44,13 @@ func NewFakePlatform() *FakePlatform {
 	}}
 }
 
+// EnablePopupWindows enables child placement for subsequently opened windows.
+func (p *FakePlatform) EnablePopupWindows() {
+	p.app.mu.Lock()
+	p.app.popupWindows = true
+	p.app.mu.Unlock()
+}
+
 // HostAppMenu makes every window opened afterwards report that the OS hosts
 // its application menu (like the macOS menu bar) and record it in
 // [FakeWindow.AppMenu].
@@ -141,13 +148,15 @@ func (p *FakePlatform) Trays() []tray.Tray {
 }
 
 type fakeApp struct {
-	calls       testutil.FIFO
-	mu          sync.Mutex
-	windows     []*FakeWindow
-	trays       []tray.Tray
-	nextTrays   []tray.Tray
-	hostAppMenu bool
-	globalMenu  menu.Menu
+	loops        loopSet
+	calls        testutil.FIFO
+	mu           sync.Mutex
+	windows      []*FakeWindow
+	trays        []tray.Tray
+	nextTrays    []tray.Tray
+	hostAppMenu  bool
+	popupWindows bool
+	globalMenu   menu.Menu
 	// menuTarget makes windows application menu targets even when no host is
 	// present at open time.
 	menuTarget  bool
@@ -201,6 +210,9 @@ func (a *fakeApp) CreateWindow(
 	hide := a.hide | a.hideByTitle[opts.Title]
 	opacity := a.nativeOpacity[opts.Title]
 	w.hiddenCaps = hide
+	if !a.popupWindows {
+		w.hiddenCaps |= backend.CapChildPopupWindow
+	}
 	a.mu.Unlock()
 	a.Wake()
 	if w.Capabilities().Has(backend.CapWindowState) {
@@ -292,6 +304,7 @@ type FakeWindow struct {
 	anchor        geom.Rect
 	hasAnchor     bool
 	appMenu       menu.Menu
+	native        *nativeMenu
 	closed        atomic.Bool
 	appMenuHost   atomic.Bool
 
@@ -315,14 +328,17 @@ type FakeWindow struct {
 
 func (a *fakeApp) WindowsClosed() bool { return a.calls.Empty() }
 
-func (w *FakeWindow) enqueue(job func()) { w.app.calls.Push(job, w.app.Wake) }
+func (w *FakeWindow) enqueue(job func()) {
+	w.app.calls.Push(w.app.loops.command(job), w.app.Wake)
+}
 
 // Capabilities reports what a fake window can do. The application menu
 // host is stored before [FakeWindow.SetAppMenuHost] posts the change.
 func (w *FakeWindow) Capabilities() backend.Caps {
 	caps := backend.CapTheme | backend.CapDisplay | backend.CapWindowSize | backend.CapPanel |
 		backend.CapWindowPosition | backend.CapAlwaysOnTop | backend.CapFullscreen |
-		backend.CapWindowState | backend.CapActivation
+		backend.CapWindowState | backend.CapActivation | backend.CapContextMenu |
+		backend.CapChildPopupWindow
 	if w.appMenuHost.Load() {
 		caps |= backend.CapAppMenu
 	}
@@ -335,12 +351,36 @@ func (w *FakeWindow) MapPoint(_ geom.Point, done func(geom.Point, bool)) {
 
 func (w *FakeWindow) ShowAtScreen(geom.Point)      {}
 func (w *FakeWindow) SetCanvasColor(backend.Color) {}
+
+// PlaceChild maps a child on the backend thread when its parent is available.
 func (w *FakeWindow) PlaceChild(_ backend.ChildPlacement, done func(bool)) {
-	w.enqueue(func() { done(false) })
+	w.enqueue(func() {
+		ok := w.opts.Parent != nil && !w.closed.Load() &&
+			w.Capabilities().Has(backend.CapChildPopupWindow)
+		if ok {
+			w.show()
+		}
+		done(ok)
+	})
 }
-func (w *FakeWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
-	w.enqueue(func() { done(false) })
+
+// ShowContextMenu retains the OS snapshot until selection or dismissal.
+func (w *FakeWindow) ShowContextMenu(m menu.Menu, at geom.Point, done func(bool)) {
+	w.enqueue(func() {
+		if !w.Capabilities().Has(backend.CapContextMenu) || w.closed.Load() {
+			done(false)
+			return
+		}
+		w.mu.Lock()
+		prev := w.native
+		w.native = &nativeMenu{m.Clone(), at, done}
+		w.mu.Unlock()
+		if prev != nil {
+			prev.done(true)
+		}
+	})
 }
+
 func (w *FakeWindow) ShowWindowMenu(_ geom.Point, done func(bool)) {
 	w.enqueue(func() { done(false) })
 }

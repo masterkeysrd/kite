@@ -6,6 +6,13 @@ platforms: [GFX]
 
 Kite offers two authoring layers for the GFX port: **Reactive (Kitex)** uses tags from `gfx/ui` inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `gfx/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnChange(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a terminal app instead? See [Terminal elements](../term/elements.md).
 
+`dom.RoleOf` uses the explicit `role` when present. Buttons, text inputs and areas,
+selects, options, checkboxes and progress controls default to `button`, `textbox`,
+`combobox`, `option`, `checkbox` and `progressbar`. `dom.AccessibleName` prefers
+`aria-label` (set via `AccessibleLabel`), then an associated or wrapping label,
+then content for roles such as buttons. These are DOM semantics for
+[testing](testing.md), not a platform accessibility bridge.
+
 ## Build a form
 
 This form asks for a notebook title and shows the saved value. In reactive components, state lives in `kitex.UseState` and drives props. In imperative trees, pass styles and attributes inline during construction, keep typed refs with `.Ref(&x)`, and wire handlers cleanly below the tree.

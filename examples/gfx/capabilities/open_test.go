@@ -6,6 +6,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
@@ -45,7 +46,7 @@ func TestLauncherRequests(t *testing.T) {
 		if env.GetNodeByID("overview-open") == nil {
 			t.Fatal("expected the launcher overview card in the All tab")
 		}
-		click(t, env, "nav-open")
+		env.User().Click(env.Screen().GetByID("nav-open"))
 
 		status := domtest.Expect(t, env.GetNodeByID("open-status"))
 		urlInput := domtest.Expect(t, env.GetNodeByID("open-url-input"))
@@ -82,7 +83,7 @@ func TestLauncherRequests(t *testing.T) {
 			},
 		} {
 			if tc.edit {
-				click(t, env, "open-local-path")
+				env.User().Click(env.Screen().GetByID("open-local-path"))
 				env.Play("<Ctrl+a>", tc.target, "<Enter>")
 				path.ToHaveValue(tc.target)
 				synctest.Wait()
@@ -91,8 +92,8 @@ func TestLauncherRequests(t *testing.T) {
 				}
 			}
 
-			click(t, env, tc.id)
-			status.ToHaveTextContent(tc.label + ": sending request…")
+			env.User().Click(env.Screen().GetByID(tc.id))
+			status.ToHaveExactTextContent(tc.label + ": sending request…")
 			synctest.Wait()
 			if n := len(calls); n != 1 {
 				t.Fatalf("%s dispatched %d actions, want 1", tc.id, n)
@@ -103,12 +104,13 @@ func TestLauncherRequests(t *testing.T) {
 			release <- struct{}{}
 			synctest.Wait()
 			env.Flush()
-			status.ToHaveTextContent(tc.result)
-			expectContains(t, env, "event-log", tc.result)
+			status.ToHaveExactTextContent(tc.result)
+			domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+				ToHaveTextContent(tc.result)
 		}
 
 		// Preset chip updates input without dispatching.
-		click(t, env, "open-preset-gomod")
+		env.User().Click(env.Screen().GetByID("open-preset-gomod"))
 		path.ToHaveValue("go.mod")
 		synctest.Wait()
 		if len(calls) != 0 {
@@ -116,20 +118,20 @@ func TestLauncherRequests(t *testing.T) {
 		}
 
 		// Blank local path shows validation message without dispatching.
-		click(t, env, "open-local-path")
+		env.User().Click(env.Screen().GetByID("open-local-path"))
 		env.Play("<Ctrl+a>", "<Backspace>")
-		click(t, env, "open-path")
-		status.ToHaveTextContent("Enter a local path.")
+		env.User().Click(env.Screen().GetByID("open-path"))
+		status.ToHaveExactTextContent("Enter a local path.")
 		synctest.Wait()
 		if len(calls) != 0 {
 			t.Fatal("opening a blank path dispatched an action")
 		}
 
 		// Blank URL shows validation message without dispatching.
-		click(t, env, "open-url-input")
+		env.User().Click(env.Screen().GetByID("open-url-input"))
 		env.Play("<Ctrl+a>", "<Backspace>")
-		click(t, env, "open-url")
-		status.ToHaveTextContent("Enter a URL.")
+		env.User().Click(env.Screen().GetByID("open-url"))
+		status.ToHaveExactTextContent("Enter a URL.")
 		synctest.Wait()
 		if len(calls) != 0 {
 			t.Fatal("opening a blank URL dispatched an action")

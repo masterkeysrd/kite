@@ -43,17 +43,17 @@ func TestGfxGuidePackageCard(t *testing.T) {
 
 	assertLabels := func(star, install string) {
 		t.Helper()
-		domtest.Expect(t, env.GetNodeByID("package-star")).ToHaveTextContent(star)
-		domtest.Expect(t, env.GetNodeByID("package-install")).ToHaveTextContent(install)
+		domtest.Expect(t, env.GetNodeByID("package-star")).ToHaveExactTextContent(star)
+		domtest.Expect(t, env.GetNodeByID("package-install")).ToHaveExactTextContent(install)
 	}
 	assertLabels("★ 128", "Install")
-	gfxGuideLessonClick(t, env, "package-star")
+	env.User().Click(env.Screen().GetByID("package-star"))
 	assertLabels("★ 129", "Install")
-	gfxGuideLessonClick(t, env, "package-install")
+	env.User().Click(env.Screen().GetByID("package-install"))
 	assertLabels("★ 129", "✓ Installed")
 	env.Play("<Enter>")
 	assertLabels("★ 129", "Install")
-	gfxGuideLessonClick(t, env, "package-star")
+	env.User().Click(env.Screen().GetByID("package-star"))
 	assertLabels("★ 128", "Install")
 }
 
@@ -139,13 +139,13 @@ func TestGfxGuideGridPresets(t *testing.T) {
 		t.Errorf("split should give the tiles similar widths; CPU share = %.3f", split)
 	}
 
-	gfxGuideLessonClick(t, env, "grid-compact")
+	env.User().Click(env.Screen().GetByID("grid-compact"))
 	assertActive("grid-compact")
 	assertFraction(cpuFraction(), split)
 	advance(gridLayoutDuration / 2)
 	towardCompact := cpuFraction()
 
-	gfxGuideLessonClick(t, env, "grid-wide")
+	env.User().Click(env.Screen().GetByID("grid-wide"))
 	assertActive("grid-wide")
 	assertFraction(cpuFraction(), towardCompact)
 	advance(gridLayoutDuration / 2)
@@ -157,7 +157,7 @@ func TestGfxGuideGridPresets(t *testing.T) {
 	}
 	assertFraction(towardWide, (towardCompact+wide)/2)
 
-	gfxGuideLessonClick(t, env, "grid-compact")
+	env.User().Click(env.Screen().GetByID("grid-compact"))
 	advance(gridLayoutDuration)
 	compact := cpuFraction()
 	if compact > 0.40 {
@@ -165,7 +165,7 @@ func TestGfxGuideGridPresets(t *testing.T) {
 	}
 	assertFraction(towardCompact, (split+compact)/2)
 
-	gfxGuideLessonClick(t, env, "grid-split")
+	env.User().Click(env.Screen().GetByID("grid-split"))
 	advance(gridLayoutDuration)
 	assertActive("grid-split")
 	assertFraction(cpuFraction(), split)
@@ -194,10 +194,4 @@ func gfxGuideLessonBounds(t *testing.T, env *gfxtest.Environment, id string) geo
 		t.Fatalf("element %q must be visible inside the 520×300 viewport: %v", id, r)
 	}
 	return r
-}
-
-func gfxGuideLessonClick(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	r := gfxGuideLessonBounds(t, env, id)
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 }

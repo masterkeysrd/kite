@@ -38,7 +38,7 @@ func text(t *testing.T, h *uitest.Harness, id, want string) {
 
 // click presses the element, first scrolling the card grid until the element
 // is fully inside it, as a user would.
-func click(t *testing.T, h *uitest.Harness, id string) {
+func inView(t *testing.T, h *uitest.Harness, id string) dom.Element {
 	t.Helper()
 	grid := node(t, h, "grid")
 	el := node(t, h, id)
@@ -52,14 +52,14 @@ func click(t *testing.T, h *uitest.Harness, id string) {
 			case r.Origin.Y < g.Origin.Y:
 				grid.ScrollBy(0, -3)
 			default:
-				h.ClickByID(id)
-				return
+				return el
+
 			}
 			h.Flush()
 		}
 		t.Fatalf("could not scroll %q into view\n%s", id, h.DumpText())
 	}
-	h.ClickByID(id)
+	return el
 }
 
 func tags(h *uitest.Harness) map[string]bool {
@@ -79,7 +79,7 @@ func tags(h *uitest.Harness) map[string]bool {
 
 func TestCanvasSparkline(t *testing.T) {
 	h := mount(t)
-	click(t, h, "nav-display")
+	h.User().Click(inView(t, h, "nav-display"))
 	dump := h.DumpText()
 	for _, want := range []string{"Canvas · Sparkline", "Full charts: examples/term/canvas"} {
 		if !strings.Contains(dump, want) {
@@ -120,8 +120,8 @@ func TestEveryElementHasACard(t *testing.T) {
 
 func TestGalleryShowsEveryTerminalTag(t *testing.T) {
 	h := mount(t)
-	click(t, h, "demo-tip-button")
-	click(t, h, "demo-dialog-open")
+	h.User().Click(inView(t, h, "demo-tip-button"))
+	h.User().Click(inView(t, h, "demo-dialog-open"))
 
 	seen := tags(h)
 	for _, tag := range []string{
@@ -183,23 +183,23 @@ func TestCategoriesAndSearchFilterTheCards(t *testing.T) {
 	h := mount(t)
 	text(t, h, "nav-forms-count", "6")
 
-	click(t, h, "nav-forms")
+	h.User().Click(inView(t, h, "nav-forms"))
 	text(t, h, "count", "6 of 14 components")
 	if h.GetNodeByID("card-button") == nil || h.GetNodeByID("card-box") != nil {
 		t.Fatal("the Forms category should keep only form cards")
 	}
 
-	click(t, h, "search")
+	h.User().Click(inView(t, h, "search"))
 	h.Type("radio")
 	text(t, h, "count", "1 of 14 components")
 	if h.GetNodeByID("card-radio") == nil || h.GetNodeByID("card-button") != nil {
 		t.Fatal("searching for radio should keep only the radio card")
 	}
 
-	click(t, h, "nav-all")
+	h.User().Click(inView(t, h, "nav-all"))
 	text(t, h, "count", "1 of 14 components")
 
-	click(t, h, "search")
+	h.User().Click(inView(t, h, "search"))
 	h.Play("<End>", "zzz")
 	text(t, h, "empty", "No components match “radiozzz”.")
 	text(t, h, "count", "0 of 14 components")
@@ -208,32 +208,32 @@ func TestCategoriesAndSearchFilterTheCards(t *testing.T) {
 func TestButtonCountsClicksAndDisabledOneIsInert(t *testing.T) {
 	h := mount(t)
 	text(t, h, "demo-button", "Clicks: 0")
-	click(t, h, "demo-button")
-	click(t, h, "demo-button")
+	h.User().Click(inView(t, h, "demo-button"))
+	h.User().Click(inView(t, h, "demo-button"))
 	text(t, h, "demo-button", "Clicks: 2")
-	click(t, h, "demo-button-reset")
+	h.User().Click(inView(t, h, "demo-button-reset"))
 	text(t, h, "demo-button", "Clicks: 0")
 	h.Expect(node(t, h, "demo-button-disabled")).ToBeDisabled(true)
 }
 
 func TestTextFieldsEchoWhatYouType(t *testing.T) {
 	h := mount(t)
-	click(t, h, "demo-name")
+	h.User().Click(inView(t, h, "demo-name"))
 	h.Type("Ada")
 	text(t, h, "demo-greeting", "Hello, Ada!")
 
-	click(t, h, "demo-secret")
+	h.User().Click(inView(t, h, "demo-secret"))
 	h.Type("hunter2")
 	text(t, h, "demo-secret-count", "7 characters in the passphrase.")
 
-	click(t, h, "demo-bio")
+	h.User().Click(inView(t, h, "demo-bio"))
 	h.Play("hi", "<Enter>", "there")
 	text(t, h, "demo-bio-count", "8 / 140 characters")
 }
 
 func TestLabelFocusesItsField(t *testing.T) {
 	h := mount(t)
-	click(t, h, "demo-label-input-label")
+	h.User().Click(inView(t, h, "demo-label-input-label"))
 	if got := h.Env.CurrentFocus(); got == nil || got.(dom.Element).ID() != "demo-label-input" {
 		t.Fatalf("focus = %v, want the labelled input", got)
 	}
@@ -242,20 +242,20 @@ func TestLabelFocusesItsField(t *testing.T) {
 func TestChoicesRespondToLabelsAndKeys(t *testing.T) {
 	h := mount(t)
 	text(t, h, "demo-checks", "News is on. Terms are off.")
-	click(t, h, "demo-terms-label")
-	click(t, h, "demo-news")
+	h.User().Click(inView(t, h, "demo-terms-label"))
+	h.User().Click(inView(t, h, "demo-news"))
 	text(t, h, "demo-checks", "News is off. Terms are on.")
 
 	text(t, h, "demo-plan-value", "Selected plan: pro.")
-	click(t, h, "demo-plan-team-label")
+	h.User().Click(inView(t, h, "demo-plan-team-label"))
 	text(t, h, "demo-plan-value", "Selected plan: team.")
 }
 
 func TestSelectChoosesAFruit(t *testing.T) {
 	h := mount(t)
 	text(t, h, "demo-fruit-value", "Nothing chosen yet.")
-	click(t, h, "demo-fruit")
-	h.ClickByText("Cherry")
+	h.User().Click(inView(t, h, "demo-fruit"))
+	h.User().Click(h.Screen().GetByText("Cherry"))
 	text(t, h, "demo-fruit-value", "You picked Cherry.")
 }
 
@@ -264,11 +264,11 @@ func TestOverlayOpensAndCloses(t *testing.T) {
 	if h.GetNodeByID("demo-tip") != nil {
 		t.Fatal("the tip should start closed")
 	}
-	click(t, h, "demo-tip-button")
+	h.User().Click(inView(t, h, "demo-tip-button"))
 	if h.GetNodeByID("demo-tip") == nil {
 		t.Fatal("the tip should open")
 	}
-	click(t, h, "demo-tip-button")
+	h.User().Click(inView(t, h, "demo-tip-button"))
 	if h.GetNodeByID("demo-tip") != nil {
 		t.Fatal("a second press should close the tip")
 	}
@@ -278,7 +278,7 @@ func TestDialogReportsTheDecision(t *testing.T) {
 	h := mount(t)
 	text(t, h, "demo-dialog-result", "No decision yet.")
 
-	click(t, h, "demo-dialog-open")
+	h.User().Click(inView(t, h, "demo-dialog-open"))
 	if h.GetNodeByID("demo-dialog") == nil {
 		t.Fatal("the dialog should open")
 	}
@@ -288,18 +288,18 @@ func TestDialogReportsTheDecision(t *testing.T) {
 	}
 	text(t, h, "demo-dialog-result", "Dismissed the dialog.")
 
-	click(t, h, "demo-dialog-open")
-	click(t, h, "demo-dialog-confirm")
+	h.User().Click(inView(t, h, "demo-dialog-open"))
+	h.User().Click(inView(t, h, "demo-dialog-confirm"))
 	text(t, h, "demo-dialog-result", "Settings were reset.")
 
-	click(t, h, "demo-dialog-open")
-	click(t, h, "demo-dialog-cancel")
+	h.User().Click(inView(t, h, "demo-dialog-open"))
+	h.User().Click(inView(t, h, "demo-dialog-cancel"))
 	text(t, h, "demo-dialog-result", "Kept your settings.")
 }
 
 func TestTableShowsItsRows(t *testing.T) {
 	h := mount(t)
-	click(t, h, "nav-display")
+	h.User().Click(inView(t, h, "nav-display"))
 	for _, want := range []string{"Package", "Terminal", "Desktop and web", "3 packages"} {
 		if h.QueryByText(want) == nil {
 			t.Errorf("table is missing %q\n%s", want, h.DumpText())

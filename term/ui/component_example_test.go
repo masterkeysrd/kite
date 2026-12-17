@@ -66,8 +66,7 @@ func ExampleButton_state() {
 	env.Flush()
 	fmt.Print(env.DumpText())
 
-	env.ClickElement(env.QueryByText("Count: 0"))
-	env.Flush()
+	env.User().Click(env.QueryByText("Count: 0"))
 	fmt.Print(env.DumpText())
 	// Output:
 	// ┌──────────┐

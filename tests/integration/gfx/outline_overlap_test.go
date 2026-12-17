@@ -45,7 +45,7 @@ func TestFlushOutlineReachesUnderTheBoxEdgeOnly(t *testing.T) {
 				if cmd.Kind != gfxtest.DrawRect {
 					continue
 				}
-				q := scene.Rects[cmd.Index]
+				q := scene.RectFor(cmd)
 				if q.BorderColor != red || q.Background.A != 0 {
 					continue
 				}

@@ -404,13 +404,10 @@ func TestGfxReactiveApp(t *testing.T) {
 	for _, id := range []string{"increment", "field"} {
 		el := env.GetNodeByID(id)
 		domtest.Expect(t, el).ToHaveID(id)
-		r, ok := el.GetBoundingClientRect()
-		if !ok {
-			t.Fatalf("%s not laid out", id)
-		}
-		env.Click(r.Origin.X+2, r.Origin.Y+2)
+		env.User().Click(el)
+
 	}
-	domtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("Count: 1")
+	domtest.Expect(t, env.GetNodeByID("count")).ToHaveExactTextContent("Count: 1")
 	env.Play("hello", "<Shift+Left>")
 	domtest.Expect(t, env.GetNodeByID("field")).ToHaveValue("hello").ToBeFocused()
 	if field.State().Values != "hello" {

@@ -48,7 +48,7 @@ func TestPlainMenuWidgetsLeaveOSMenuAlone(t *testing.T) {
 	if !env.AppMenuHosted() {
 		t.Fatal("mounting a MenuBar or MenuButton changed OS menu hosting")
 	}
-	if got := env.AppMenu(); !got.EqualStructure(appMenu) {
+	if got := env.RegisteredAppMenu(); !got.EqualStructure(appMenu) {
 		t.Fatal("mounting a MenuBar or MenuButton changed the registered app menu")
 	}
 	show = false

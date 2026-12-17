@@ -116,15 +116,6 @@ func findByTag(t *testing.T, env *gfxtest.Environment, tag string) dom.Element {
 	return el
 }
 
-func clickEl(t *testing.T, env *gfxtest.Environment, el dom.Element) {
-	t.Helper()
-	r, ok := el.GetBoundingClientRect()
-	if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 {
-		t.Fatalf("element %v has invalid bounds: %+v ok=%v", el.TagName(), r, ok)
-	}
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-}
-
 func TestKitexDemosInteractions(t *testing.T) {
 	t.Run("doc-kitex-card", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-kitex-card")
@@ -137,7 +128,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 		heading := findByText(t, env, "Tasks")
 		shipBefore := findByText(t, env, "Ship")
 
-		clickEl(t, env, findButton(t, env, "Reorder"))
+		env.User().Click(findButton(t, env, "Reorder"))
 		firstItem := heading.NextSibling()
 		if firstItem == nil || firstItem.TextContent() != "Ship" {
 			t.Fatalf("expected Ship moved to front, got %v", firstItem)
@@ -156,7 +147,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 		env.Flush()
 
 		input := findByTag(t, env, "text-input")
-		clickEl(t, env, findButton(t, env, "Focus input"))
+		env.User().Click(findButton(t, env, "Focus input"))
 		focused := env.Window.Document().CurrentFocus()
 		if focused != input {
 			t.Fatalf("expected input focused, got %v", focused)
@@ -185,17 +176,17 @@ func TestKitexDemosInteractions(t *testing.T) {
 		findByText(t, env, "Preview: Doc A")
 		assertInBounds(findByText(t, env, "Errors caught: 0"))
 
-		clickEl(t, env, findButton(t, env, "Crash preview"))
+		env.User().Click(findButton(t, env, "Crash preview"))
 		assertInBounds(findByText(t, env, "Crashed: cannot render Doc A"))
 		assertInBounds(findByText(t, env, "Errors caught: 1"))
 
-		clickEl(t, env, findButton(t, env, "Retry preview"))
+		env.User().Click(findButton(t, env, "Retry preview"))
 		findByText(t, env, "Preview: Doc A")
 
-		clickEl(t, env, findButton(t, env, "Crash preview"))
+		env.User().Click(findButton(t, env, "Crash preview"))
 		assertInBounds(findByText(t, env, "Errors caught: 2"))
 
-		clickEl(t, env, findButton(t, env, "Doc B"))
+		env.User().Click(findButton(t, env, "Doc B"))
 		findByText(t, env, "Preview: Doc B")
 		findButton(t, env, "Crash preview")
 	})
@@ -212,11 +203,11 @@ func TestKitexDemosInteractions(t *testing.T) {
 		if got := card.FirstChild().TextContent(); got != "Count: 0" {
 			t.Fatalf("initial count = %q, want Count: 0", got)
 		}
-		clickEl(t, env, findButton(t, env, "Increment"))
+		env.User().Click(findButton(t, env, "Increment"))
 		if got := card.FirstChild().TextContent(); got != "Count: 1" {
 			t.Fatalf("count after Increment = %q, want Count: 1", got)
 		}
-		clickEl(t, env, findButton(t, env, "Reset"))
+		env.User().Click(findButton(t, env, "Reset"))
 		if got := card.FirstChild().TextContent(); got != "Count: 0" {
 			t.Fatalf("count after Reset = %q, want Count: 0", got)
 		}
@@ -235,7 +226,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 		if got := view.FirstChild().TextContent(); got != "Theme: Light" {
 			t.Fatalf("initial theme = %q, want Theme: Light", got)
 		}
-		clickEl(t, env, toggle)
+		env.User().Click(toggle)
 		if got := view.FirstChild().TextContent(); got != "Theme: Dark" {
 			t.Fatalf("toggled theme = %q, want Theme: Dark", got)
 		}

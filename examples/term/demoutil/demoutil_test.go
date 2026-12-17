@@ -176,7 +176,7 @@ func TestShowcaseAndDOMShowcase(t *testing.T) {
 		h.Flush()
 		h.ExpectScreen().ToContainText("Active=1")
 
-		h.ClickByID("tab-one")
+		h.User().Click(h.Screen().GetByID("tab-one"))
 		h.Flush()
 		h.ExpectScreen().ToContainText("Active=0")
 	})
@@ -204,7 +204,7 @@ func TestShowcaseAndDOMShowcase(t *testing.T) {
 			ToContainText("KITE / DOM").
 			ToContainText("Tab=0")
 
-		env.ClickByID(t, "tab-b")
+		env.User().Click(env.Screen().GetByID("tab-b"))
 		env.Flush()
 		termtest.ExpectScreen(t, env).ToContainText("Tab=1")
 	})

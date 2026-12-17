@@ -132,15 +132,6 @@ func findByTag(t *testing.T, env *gfxtest.Environment, tag string) dom.Element {
 	return el
 }
 
-func clickEl(t *testing.T, env *gfxtest.Environment, el dom.Element) {
-	t.Helper()
-	r, ok := el.GetBoundingClientRect()
-	if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 {
-		t.Fatalf("element %v has invalid bounds: %+v ok=%v", el.TagName(), r, ok)
-	}
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-}
-
 func TestEcosystemDemosInteractions(t *testing.T) {
 	t.Run("doc-flight", func(t *testing.T) {
 		spec, _ := demo.Lookup("doc-flight")
@@ -153,11 +144,11 @@ func TestEcosystemDemosInteractions(t *testing.T) {
 		if !hasText(env, "Inbox") {
 			t.Fatal("expected Inbox screen initially")
 		}
-		clickEl(t, env, findButton(t, env, "Read message"))
+		env.User().Click(findButton(t, env, "Read message"))
 		if !hasText(env, "Message: Build passed") {
 			t.Fatal("expected Message: Build passed screen after Read message")
 		}
-		clickEl(t, env, findButton(t, env, "← Back"))
+		env.User().Click(findButton(t, env, "← Back"))
 		if !hasText(env, "Inbox") {
 			t.Fatal("expected Inbox screen after ← Back")
 		}
@@ -177,18 +168,18 @@ func TestEcosystemDemosInteractions(t *testing.T) {
 		}
 
 		// Focus the input, clear its value, and submit to trigger validation error.
-		clickEl(t, env, input)
+		env.User().Click(input)
 		env.Play("<Ctrl+a>", "<Backspace>")
 		if got := input.Value(); got != "" {
 			t.Fatalf("title after clearing = %q, want empty", got)
 		}
-		clickEl(t, env, findButton(t, env, "Save"))
+		env.User().Click(findButton(t, env, "Save"))
 		if !hasText(env, "Enter a title") {
 			t.Fatal("expected validation error Enter a title")
 		}
 
 		// Discard resets back to initial value and clears the error.
-		clickEl(t, env, findButton(t, env, "Discard edits"))
+		env.User().Click(findButton(t, env, "Discard edits"))
 		if hasText(env, "Enter a title") {
 			t.Fatal("expected form error cleared after Discard edits")
 		}

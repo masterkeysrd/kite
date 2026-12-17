@@ -44,7 +44,7 @@ func TestProfileValidation(t *testing.T) {
 	env.Play("Grace", "<Tab>", "<Tab>", "<Enter>")
 	domtest.Expect(t, env.GetNodeByID("name")).ToHaveValue("Grace")
 	domtest.Expect(t, env.GetNodeByID("feedback")).
-		ToHaveTextContent("Use at least eight characters.")
+		ToHaveExactTextContent("Use at least eight characters.")
 	env.Play("<Shift+Tab>")
 	domtest.Expect(t, env.GetNodeByID("passphrase")).ToBeFocused()
 	env.Play("a test phrase")
@@ -52,5 +52,6 @@ func TestProfileValidation(t *testing.T) {
 	env.Play("<Tab>")
 	domtest.Expect(t, env.GetNodeByID("save")).ToBeFocused()
 	env.Play("<Enter>")
-	domtest.Expect(t, env.GetNodeByID("feedback")).ToHaveTextContent("Profile saved for Grace.")
+	domtest.Expect(t, env.GetNodeByID("feedback")).
+		ToHaveExactTextContent("Profile saved for Grace.")
 }

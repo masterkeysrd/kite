@@ -207,28 +207,30 @@ func TestElementDemosInteractions(t *testing.T) {
 		press := findButton(t, env, "Press me")
 		toggle := findButton(t, env, "Disable")
 
-		clickEl(t, env, press)
-		domtest.Expect(t, status).ToHaveTextContent("Pressed 1 times")
+		env.User().Click(press)
+		domtest.Expect(t, status).ToHaveExactTextContent("Pressed 1 times")
 
-		clickEl(t, env, toggle)
-		domtest.Expect(t, toggle).ToHaveTextContent("Enable")
-		clickEl(t, env, press)
-		domtest.Expect(t, status).ToHaveTextContent("Pressed 1 times")
+		env.User().Click(toggle)
+		domtest.Expect(t, toggle).ToHaveExactTextContent("Enable")
+		if env.User().TryClick(press) == nil {
+			t.Fatal("disabled press accepted")
+		}
+		domtest.Expect(t, status).ToHaveExactTextContent("Pressed 1 times")
 
-		clickEl(t, env, toggle)
-		clickEl(t, env, press)
-		domtest.Expect(t, status).ToHaveTextContent("Pressed 2 times")
+		env.User().Click(toggle)
+		env.User().Click(press)
+		domtest.Expect(t, status).ToHaveExactTextContent("Pressed 2 times")
 	})
 
 	mountBoth(t, "checkbox", findPair("doc-elements-checkbox"), func(t *testing.T, env *gfxtest.Environment) {
 		status := findByText(t, env, "Release notes: off")
 		box := findByTag(t, env, "checkbox")
 
-		clickEl(t, env, box)
-		domtest.Expect(t, status).ToHaveTextContent("Release notes: on")
+		env.User().Click(box)
+		domtest.Expect(t, status).ToHaveExactTextContent("Release notes: on")
 
-		clickEl(t, env, box)
-		domtest.Expect(t, status).ToHaveTextContent("Release notes: off")
+		env.User().Click(box)
+		domtest.Expect(t, status).ToHaveExactTextContent("Release notes: off")
 	})
 
 	mountBoth(t, "radio", findPair("doc-elements-radio"), func(t *testing.T, env *gfxtest.Environment) {
@@ -239,8 +241,8 @@ func TestElementDemosInteractions(t *testing.T) {
 		if pro == nil {
 			t.Fatal("missing Pro radio label")
 		}
-		clickEl(t, env, pro)
-		domtest.Expect(t, status).ToHaveTextContent("Selected plan: pro")
+		env.User().Click(pro)
+		domtest.Expect(t, status).ToHaveExactTextContent("Selected plan: pro")
 	})
 
 	mountBoth(t, "progress", findPair("doc-elements-progress"), func(t *testing.T, env *gfxtest.Environment) {
@@ -248,35 +250,35 @@ func TestElementDemosInteractions(t *testing.T) {
 		step := findButton(t, env, "+20%")
 		mode := findButton(t, env, "Indeterminate")
 
-		clickEl(t, env, step)
-		domtest.Expect(t, status).ToHaveTextContent("60 / 100")
+		env.User().Click(step)
+		domtest.Expect(t, status).ToHaveExactTextContent("60 / 100")
 
-		clickEl(t, env, mode)
-		domtest.Expect(t, status).ToHaveTextContent("Working…")
-		domtest.Expect(t, mode).ToHaveTextContent("Determinate")
+		env.User().Click(mode)
+		domtest.Expect(t, status).ToHaveExactTextContent("Working…")
+		domtest.Expect(t, mode).ToHaveExactTextContent("Determinate")
 
-		clickEl(t, env, mode)
-		domtest.Expect(t, status).ToHaveTextContent("60 / 100")
+		env.User().Click(mode)
+		domtest.Expect(t, status).ToHaveExactTextContent("60 / 100")
 	})
 
 	mountBoth(t, "image", findPair("doc-elements-image"), func(t *testing.T, env *gfxtest.Environment) {
 		status := findByText(t, env, "Teal 72×72 RGBA")
 		swap := findButton(t, env, "Swap palette")
 
-		clickEl(t, env, swap)
-		domtest.Expect(t, status).ToHaveTextContent("Amber 72×72 RGBA")
+		env.User().Click(swap)
+		domtest.Expect(t, status).ToHaveExactTextContent("Amber 72×72 RGBA")
 
-		clickEl(t, env, swap)
-		domtest.Expect(t, status).ToHaveTextContent("Teal 72×72 RGBA")
+		env.User().Click(swap)
+		domtest.Expect(t, status).ToHaveExactTextContent("Teal 72×72 RGBA")
 	})
 
 	mountBoth(t, "overlay", findPair("doc-elements-overlay"), func(t *testing.T, env *gfxtest.Environment) {
 		info := findButton(t, env, "Info")
 
-		clickEl(t, env, info)
+		env.User().Click(info)
 		findByText(t, env, "Anchored below the button.")
 
-		clickEl(t, env, info)
+		env.User().Click(info)
 		if el := findElement(env, func(el dom.Element) bool {
 			return el.TextContent() == "Anchored below the button."
 		}); el != nil {
@@ -288,13 +290,13 @@ func TestElementDemosInteractions(t *testing.T) {
 		status := findByText(t, env, "Draft active")
 		open := findButton(t, env, "Discard…")
 
-		clickEl(t, env, open)
-		clickEl(t, env, findButton(t, env, "Keep"))
-		domtest.Expect(t, status).ToHaveTextContent("Kept draft")
+		env.User().Click(open)
+		env.User().Click(findButton(t, env, "Keep"))
+		domtest.Expect(t, status).ToHaveExactTextContent("Kept draft")
 
-		clickEl(t, env, open)
-		clickEl(t, env, findButton(t, env, "Discard"))
-		domtest.Expect(t, status).ToHaveTextContent("Changes discarded")
+		env.User().Click(open)
+		env.User().Click(findButton(t, env, "Discard"))
+		domtest.Expect(t, status).ToHaveExactTextContent("Changes discarded")
 	})
 
 	mountBoth(t, "form", findPair("doc-elements-form"), func(t *testing.T, env *gfxtest.Environment) {
@@ -302,10 +304,10 @@ func TestElementDemosInteractions(t *testing.T) {
 		save := findButton(t, env, "Save")
 		status := findByText(t, env, "Saved: ")
 
-		clickEl(t, env, input)
+		env.User().Click(input)
 		env.Play("Notes")
-		clickEl(t, env, save)
-		domtest.Expect(t, status).ToHaveTextContent("Saved: Notes")
+		env.User().Click(save)
+		domtest.Expect(t, status).ToHaveExactTextContent("Saved: Notes")
 	})
 
 	mountBoth(t, "input", findPair("doc-elements-input"), func(t *testing.T, env *gfxtest.Environment) {
@@ -313,31 +315,31 @@ func TestElementDemosInteractions(t *testing.T) {
 		mask := findButton(t, env, "Mask")
 		status := findByText(t, env, "Value: (empty)")
 
-		clickEl(t, env, input)
+		env.User().Click(input)
 		env.Play("Ada")
-		domtest.Expect(t, status).ToHaveTextContent("Value: Ada")
+		domtest.Expect(t, status).ToHaveExactTextContent("Value: Ada")
 
-		clickEl(t, env, mask)
-		domtest.Expect(t, mask).ToHaveTextContent("Show")
+		env.User().Click(mask)
+		domtest.Expect(t, mask).ToHaveExactTextContent("Show")
 	})
 
 	mountBoth(t, "textarea", findPair("doc-elements-textarea"), func(t *testing.T, env *gfxtest.Environment) {
 		area := findByTag(t, env, "textarea")
 		status := findByText(t, env, "Lines: 2")
 
-		clickEl(t, env, area)
+		env.User().Click(area)
 		env.Play("<Enter>", "Third")
-		domtest.Expect(t, status).ToHaveTextContent("Lines: 3")
+		domtest.Expect(t, status).ToHaveExactTextContent("Lines: 3")
 	})
 
 	mountBoth(t, "select", findPair("doc-elements-select"), func(t *testing.T, env *gfxtest.Environment) {
 		trigger := env.GetNodeByID("fruit")
 		status := findByText(t, env, "Value: none")
 
-		clickEl(t, env, trigger)
+		env.User().Click(trigger)
 		opt := env.GetNodeByID("fruit-option-pear")
-		clickEl(t, env, opt)
-		domtest.Expect(t, status).ToHaveTextContent("Value: pear")
+		env.User().Click(opt)
+		domtest.Expect(t, status).ToHaveExactTextContent("Value: pear")
 	})
 
 	mountBoth(t, "label", findPair("doc-elements-label"), func(t *testing.T, env *gfxtest.Environment) {
@@ -345,7 +347,7 @@ func TestElementDemosInteractions(t *testing.T) {
 		email := env.GetNodeByID("email-field")
 		status := findByText(t, env, "Subscribed: no")
 
-		clickEl(t, env, caption)
+		env.User().Click(caption)
 		domtest.Expect(t, email).ToBeFocused()
 
 		subLabel := findElement(env, func(el dom.Element) bool {
@@ -354,7 +356,7 @@ func TestElementDemosInteractions(t *testing.T) {
 		if subLabel == nil {
 			t.Fatal("missing Subscribe label")
 		}
-		clickEl(t, env, subLabel)
-		domtest.Expect(t, status).ToHaveTextContent("Subscribed: yes")
+		env.User().Click(subLabel)
+		domtest.Expect(t, status).ToHaveExactTextContent("Subscribed: yes")
 	})
 }

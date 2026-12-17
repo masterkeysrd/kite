@@ -14,6 +14,10 @@ type LabelElement struct {
 }
 
 var _ Element = (*LabelElement)(nil)
+var _ dom.Label = (*LabelElement)(nil)
+
+// LabeledControl exposes the associated control to the logical DOM.
+func (l *LabelElement) LabeledControl() dom.Element { return l.Control() }
 
 // NewLabel creates a new LabelElement owned by doc.
 func NewLabel(doc dom.Document, children ...any) *LabelElement {

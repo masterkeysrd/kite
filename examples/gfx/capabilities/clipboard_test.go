@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
@@ -75,13 +76,6 @@ func clipboardResult[T any](value T, err error) *promise.Promise[T] {
 
 type rectNode interface{ GetBoundingClientRect() (gfx.Rect, bool) }
 
-func clickClipboard(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	click(t, env, id)
-	synctest.Wait()
-	env.Flush()
-}
-
 func TestClipboardActions(t *testing.T) {
 	synctest.Test(t, exerciseClipboardActions)
 }
@@ -100,40 +94,48 @@ func exerciseClipboardActions(t *testing.T) {
 	if env.GetNodeByID("overview-clipboard") == nil {
 		t.Fatal("expected the clipboard overview card in the All tab")
 	}
-	click(t, env, "nav-clipboard")
-	domtest.Expect(t, env.GetNodeByID("clip-provider-pill")).ToHaveTextContent("OS Clipboard")
+	env.User().Click(env.Screen().GetByID("nav-clipboard"))
+	domtest.Expect(t, env.GetNodeByID("clip-provider-pill")).ToHaveExactTextContent("OS Clipboard")
 
 	status := func(want string) {
 		t.Helper()
-		domtest.Expect(t, env.GetNodeByID("clip-status")).ToHaveTextContent(want)
+		domtest.Expect(t, env.GetNodeByID("clip-status")).ToHaveExactTextContent(want)
 	}
 
 	status(clipboardReady)
 	if len(fake.calls) != 0 {
 		t.Fatalf("clipboard accessed at startup: %v", fake.calls)
 	}
-	click(t, env, "clip-draft")
+	env.User().Click(env.Screen().GetByID("clip-draft"))
 	env.Play("<End>", " Edited.")
 	if len(fake.calls) != 0 {
 		t.Fatalf("editing accessed the clipboard: %v", fake.calls)
 	}
 
-	clickClipboard(t, env, "clip-copy")
+	env.User().Click(env.Screen().GetByID("clip-copy"))
+	synctest.Wait()
+	env.Flush()
 	status("Copied text to the clipboard.")
 	if want := initialClipboardDraft + " Edited."; fake.written != want {
 		t.Errorf("copied %q, want %q", fake.written, want)
 	}
-	expectContains(t, env, "event-log", "Clipboard: copied text")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("Clipboard: copied text")
 
-	clickClipboard(t, env, "clip-paste")
+	env.User().Click(env.Screen().GetByID("clip-paste"))
+	synctest.Wait()
+	env.Flush()
 	status("Read text from the clipboard.")
 	domtest.Expect(t, env.GetNodeByID("clip-pasted")).
-		ToHaveTextContent("From another app\nSecond line")
+		ToHaveExactTextContent("From another app\nSecond line")
 	domtest.Expect(t, env.GetNodeByID("clip-draft")).ToHaveValue(initialClipboardDraft + " Edited.")
 
-	clickClipboard(t, env, "clip-list")
+	env.User().Click(env.Screen().GetByID("clip-list"))
+	synctest.Wait()
+	env.Flush()
 	status("Updated the clipboard format list.")
-	domtest.Expect(t, env.GetNodeByID("clip-formats")).ToHaveTextContent("text/plain\ntext/html")
+	domtest.Expect(t, env.GetNodeByID("clip-formats")).
+		ToHaveExactTextContent("text/plain\ntext/html")
 	if want := []string{"copy", "paste", "list"}; !slices.Equal(fake.calls, want) {
 		t.Errorf("clipboard calls = %v, want %v", fake.calls, want)
 	}
@@ -157,20 +159,25 @@ func TestClipboardActionFailures(t *testing.T) {
 				},
 			})
 			uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
-			click(t, env, "nav-clipboard")
-			clickClipboard(t, env, tc.id)
+			env.User().Click(env.Screen().GetByID("nav-clipboard"))
+			env.User().Click(env.Screen().GetByID(tc.id))
+			synctest.Wait()
+			env.Flush()
 
 			domtest.Expect(t, env.GetNodeByID("clip-status")).
-				ToHaveTextContent(tc.action + " failed: access denied")
-			domtest.Expect(t, env.GetNodeByID("clip-pasted")).ToHaveTextContent(clipboardNoText)
-			domtest.Expect(t, env.GetNodeByID("clip-formats")).ToHaveTextContent(clipboardNoFormats)
+				ToHaveExactTextContent(tc.action + " failed: access denied")
+			domtest.Expect(t, env.GetNodeByID("clip-pasted")).
+				ToHaveExactTextContent(clipboardNoText)
+			domtest.Expect(t, env.GetNodeByID("clip-formats")).
+				ToHaveExactTextContent(clipboardNoFormats)
 			domtest.Expect(t, env.GetNodeByID("clip-mime-output")).
-				ToHaveTextContent(clipboardNoMIMEData)
+				ToHaveExactTextContent(clipboardNoMIMEData)
 			domtest.Expect(t, env.GetNodeByID(tc.id)).ToBeDisabled(false)
 			if !slices.Equal(fake.calls, []string{tc.call}) {
 				t.Errorf("clipboard calls = %v, want [%s]", fake.calls, tc.call)
 			}
-			expectContains(t, env, "event-log", tc.action+" failed: access denied")
+			domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+				ToHaveTextContent(tc.action + " failed: access denied")
 		}
 		t.Run(tc.id, func(t *testing.T) { synctest.Test(t, run) })
 	}
@@ -194,43 +201,53 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 		},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
-	click(t, env, "nav-clipboard")
+	env.User().Click(env.Screen().GetByID("nav-clipboard"))
 
 	// Select JSON preset -> updates fields without touching clipboard.
-	click(t, env, "clip-preset-json")
+	env.User().Click(env.Screen().GetByID("clip-preset-json"))
 	domtest.Expect(t, env.GetNodeByID("clip-mime")).ToHaveValue("application/json")
 	if len(fake.calls) != 0 {
 		t.Fatalf("preset selection accessed clipboard: %v", fake.calls)
 	}
 
-	clickClipboard(t, env, "clip-write-mime")
+	env.User().Click(env.Screen().GetByID("clip-write-mime"))
+	synctest.Wait()
+	env.Flush()
 	domtest.Expect(t, env.GetNodeByID("clip-status")).
-		ToHaveTextContent("Wrote application/json to the clipboard.")
+		ToHaveExactTextContent("Wrote application/json to the clipboard.")
 	if got := string(fake.mimes["application/json"]); got != `{"framework":"kite","port":"gfx"}` {
 		t.Fatalf("written MIME payload = %q", got)
 	}
 
-	clickClipboard(t, env, "clip-read-mime")
+	env.User().Click(env.Screen().GetByID("clip-read-mime"))
+	synctest.Wait()
+	env.Flush()
 	domtest.Expect(t, env.GetNodeByID("clip-status")).
-		ToHaveTextContent("Read application/json from the clipboard.")
-	expectContains(t, env, "clip-mime-output", `{"framework":"kite","port":"gfx"}`)
+		ToHaveExactTextContent("Read application/json from the clipboard.")
+	domtest.Expect(t, env.Screen().GetByID("clip-mime-output")).
+		ToHaveTextContent(`{"framework":"kite","port":"gfx"}`)
 
 	// Binary MIME read formats byte count and hex preview.
-	click(t, env, "clip-preset-png")
-	clickClipboard(t, env, "clip-read-mime")
-	expectContains(t, env, "clip-mime-output", "image/png (4 binary bytes): 89504e47")
+	env.User().Click(env.Screen().GetByID("clip-preset-png"))
+	env.User().Click(env.Screen().GetByID("clip-read-mime"))
+	synctest.Wait()
+	env.Flush()
+	domtest.Expect(t, env.Screen().GetByID("clip-mime-output")).
+		ToHaveTextContent("image/png (4 binary bytes): 89504e47")
 
 	// Interactive paste shortcut into paste inspector input.
-	click(t, env, "clip-paste-target")
+	env.User().Click(env.Screen().GetByID("clip-paste-target"))
 	pasteKey := "<Ctrl+v>"
 	if runtime.GOOS == "darwin" {
 		pasteKey = "<Cmd+v>"
 	}
 	env.Play(pasteKey)
 	env.Flush()
-	expectContains(t, env, "clip-paste-event", "text/plain")
-	expectContains(t, env, "clip-paste-event", "From another app")
-	expectContains(t, env, "event-log", "Clipboard: paste event")
+	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).ToHaveTextContent("text/plain")
+	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).
+		ToHaveTextContent("From another app")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("Clipboard: paste event")
 
 	// Multi-MIME ClipboardEvent inspection.
 	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
@@ -241,8 +258,10 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 		env.GetNodeByID("clip-paste-target"),
 	})
 	env.Flush()
-	expectContains(t, env, "clip-paste-event", "text/html (11 B)")
-	expectContains(t, env, "clip-paste-event", "text/plain (4 B)")
+	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).
+		ToHaveTextContent("text/html (11 B)")
+	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).
+		ToHaveTextContent("text/plain (4 B)")
 }
 
 func TestClipboardUnavailableHost(t *testing.T) {
@@ -254,13 +273,16 @@ func exerciseClipboardUnavailableHost(t *testing.T) {
 		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
-	click(t, env, "nav-clipboard")
+	env.User().Click(env.Screen().GetByID("nav-clipboard"))
 
-	domtest.Expect(t, env.GetNodeByID("clip-provider-pill")).ToHaveTextContent("Unavailable")
-	clickClipboard(t, env, "clip-copy")
+	domtest.Expect(t, env.GetNodeByID("clip-provider-pill")).ToHaveExactTextContent("Unavailable")
+	env.User().Click(env.Screen().GetByID("clip-copy"))
+	synctest.Wait()
+	env.Flush()
 	domtest.Expect(t, env.GetNodeByID("clip-status")).
+		ToHaveExactTextContent("Clipboard provider unavailable on this host.")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
 		ToHaveTextContent("Clipboard provider unavailable on this host.")
-	expectContains(t, env, "event-log", "Clipboard provider unavailable on this host.")
 }
 
 func TestClipboardLongPasteDoesNotExpandCard(t *testing.T) {
@@ -268,7 +290,7 @@ func TestClipboardLongPasteDoesNotExpandCard(t *testing.T) {
 		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
-	click(t, env, "nav-clipboard")
+	env.User().Click(env.Screen().GetByID("nav-clipboard"))
 
 	cardBefore, ok := env.GetNodeByID("card-clipboard").(rectNode)
 	if !ok {
@@ -281,7 +303,7 @@ func TestClipboardLongPasteDoesNotExpandCard(t *testing.T) {
 	mimeBefore, _ := env.GetNodeByID("card-clipboard-mime").(rectNode).GetBoundingClientRect()
 
 	// Type a very long string into clip-draft inside the tab's 2-column grid.
-	click(t, env, "clip-draft")
+	env.User().Click(env.Screen().GetByID("clip-draft"))
 	env.Play("<End>", " repeating long pasted text to verify the card never expands "+
 		"past its 1fr grid track repeating long pasted text again and again.")
 	env.Flush()

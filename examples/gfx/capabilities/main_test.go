@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
-	"github.com/masterkeysrd/kite/core/event"
+
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -15,71 +16,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
-
-func click(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	el := env.GetNodeByID(id)
-	if el == nil {
-		t.Fatalf("missing element %q", id)
-	}
-	r, ok := el.GetBoundingClientRect()
-	if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 {
-		t.Fatalf("element %q has non-clickable bounds: %+v (ok=%v)", id, r, ok)
-	}
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-	env.Flush()
-}
-
-func rightClick(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	el := env.GetNodeByID(id)
-	if el == nil {
-		t.Fatalf("missing element %q", id)
-	}
-	r, ok := el.GetBoundingClientRect()
-	if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 {
-		t.Fatalf("element %q has non-clickable bounds: %+v (ok=%v)", id, r, ok)
-	}
-	x := r.Origin.X + r.Size.Width/2
-	y := r.Origin.Y + r.Size.Height/2
-	env.Window.SendMouse(x, y, event.ButtonRight, false, false)
-	env.Window.SendMouse(x, y, event.ButtonRight, true, false)
-	env.Flush()
-}
-
-func expectContains(t *testing.T, env *gfxtest.Environment, id, substr string) {
-	t.Helper()
-	el := env.GetNodeByID(id)
-	if el == nil {
-		t.Fatalf("missing element %q", id)
-	}
-	got := el.TextContent()
-	if !strings.Contains(got, substr) {
-		t.Fatalf("element %q text = %q, want substring %q", id, got, substr)
-	}
-}
-
-func expectCards(t *testing.T, env *gfxtest.Environment, tab string, want, absent []string) {
-	t.Helper()
-	for _, id := range want {
-		if env.GetNodeByID(id) == nil {
-			t.Fatalf("expected card %q in %s tab", id, tab)
-		}
-	}
-	for _, id := range absent {
-		if env.GetNodeByID(id) != nil {
-			t.Fatalf("did not expect card %q in %s tab", id, tab)
-		}
-	}
-	if env.GetNodeByID("card-log") == nil {
-		t.Fatalf("expected the event log rail to stay visible in %s tab", tab)
-	}
-}
-
-func pageBrightness(env *gfxtest.Environment) float32 {
-	bg := env.LastScene().Rects[1].Background
-	return (bg.R + bg.G + bg.B) / 3
-}
 
 func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	store := newCapabilitiesStore()
@@ -102,14 +38,21 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 		"card-menus", "card-context", "card-tray", "card-panel",
 		"card-clipboard", "card-clipboard-mime", "card-open",
 	}
-	expectCards(t, env, "All", overview, detail)
-	if pageBrightness(env) < 0.5 {
+	screen := env.Screen()
+	for _, id := range overview {
+		domtest.Expect(t, screen.GetByID(id)).ToBeInTheDocument()
+	}
+	for _, id := range detail {
+		domtest.ExpectNone(t, screen.QueryByID(id))
+	}
+	domtest.Expect(t, screen.GetByID("card-log")).ToBeInTheDocument()
+	if env.PaintOf(env.Screen().GetByID("page")).Brightness() < 0.5 {
 		t.Fatal("expected light background initially")
 	}
 
 	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
-	if pageBrightness(env) >= 0.5 {
+	if env.PaintOf(env.Screen().GetByID("page")).Brightness() >= 0.5 {
 		t.Fatal("expected dark background after SetColorScheme(ColorSchemeDark)")
 	}
 
@@ -125,7 +68,7 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 		{"nav-clipboard", []string{"card-clipboard", "card-clipboard-mime"}},
 		{"nav-open", []string{"card-open"}},
 	} {
-		click(t, env, tc.nav)
+		env.User().Click(env.Screen().GetByID(tc.nav))
 		absent := []string{}
 		for _, id := range append(detail, overview...) {
 			listed := false
@@ -136,11 +79,23 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 				absent = append(absent, id)
 			}
 		}
-		expectCards(t, env, tc.nav, tc.want, absent)
+		for _, id := range tc.want {
+			domtest.Expect(t, screen.GetByID(id)).ToBeInTheDocument()
+		}
+		for _, id := range absent {
+			domtest.ExpectNone(t, screen.QueryByID(id))
+		}
+		domtest.Expect(t, screen.GetByID("card-log")).ToBeInTheDocument()
 	}
 
-	click(t, env, "nav-all")
-	expectCards(t, env, "All", overview, detail)
+	env.User().Click(env.Screen().GetByID("nav-all"))
+	for _, id := range overview {
+		domtest.Expect(t, screen.GetByID(id)).ToBeInTheDocument()
+	}
+	for _, id := range detail {
+		domtest.ExpectNone(t, screen.QueryByID(id))
+	}
+	domtest.Expect(t, screen.GetByID("card-log")).ToBeInTheDocument()
 }
 
 func TestOverviewDetailsButtonsSelectTheirTab(t *testing.T) {
@@ -157,7 +112,7 @@ func TestOverviewDetailsButtonsSelectTheirTab(t *testing.T) {
 			})
 			uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
 
-			click(t, env, tc.details)
+			env.User().Click(env.Screen().GetByID(tc.details))
 			if env.GetNodeByID(tc.card) == nil {
 				t.Fatalf("expected %q after clicking %q", tc.card, tc.details)
 			}
@@ -175,7 +130,7 @@ func TestPopupHelp(t *testing.T) {
 	}}
 	cfg := gfxtest.Config{Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight}}
 	env := uitest.Render(t, App.Props(AppProps{Actions: actions}), cfg)
-	click(t, env.Environment, "overview-popup")
+	env.User().Click(env.Screen().GetByID("overview-popup"))
 	want, ok := env.GetNodeByID("overview-popup").GetBoundingClientRect()
 	if !ok || got != want || got.Size.Width <= 0 {
 		t.Fatalf("popup anchor = %+v, want %+v", got, want)
@@ -183,7 +138,7 @@ func TestPopupHelp(t *testing.T) {
 	help := uitest.Render(t, popupHelp(), gfxtest.Config{
 		Offscreen: offscreen.Config{Width: 280, Height: 92},
 	})
-	expectContains(t, help.Environment, "popup-help", "Escape")
+	domtest.Expect(t, help.Screen().GetByID("popup-help")).ToHaveTextContent("Escape")
 }
 
 func TestOverviewQuickActions(t *testing.T) {
@@ -199,19 +154,20 @@ func TestOverviewQuickActions(t *testing.T) {
 		},
 	}))
 
-	click(t, env, "overview-open-sample")
+	env.User().Click(env.Screen().GetByID("overview-open-sample"))
 	if !shown {
 		t.Fatal("expected the window quick action to open the sample window")
 	}
 
-	click(t, env, "overview-cycle-icon")
+	env.User().Click(env.Screen().GetByID("overview-cycle-icon"))
 	if got := store.snapshot().Badge; got != badgeActive {
 		t.Fatalf("badge after tray quick action = %v, want active", got)
 	}
-	expectContains(t, env, "overview-tray-summary", "Badge: Active")
+	domtest.Expect(t, env.Screen().GetByID("overview-tray-summary")).
+		ToHaveTextContent("Badge: Active")
 
-	click(t, env, "overview-context-menu")
-	if _, _, open := env.ContextMenu(); !open {
+	env.User().Click(env.Screen().GetByID("overview-context-menu"))
+	if env.QueryContextMenu() == nil {
 		t.Fatal("expected the menus quick action to open the context menu")
 	}
 }
@@ -234,9 +190,9 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 			},
 		},
 	}))
-	click(t, env, "nav-menus")
+	env.User().Click(env.Screen().GetByID("nav-menus"))
 
-	mb := env.AppMenu()
+	mb := env.RegisteredAppMenu()
 	for _, id := range []string{
 		"file-new", "file-refresh", "close", "minimize", "about", "quit",
 		"cut", "copy", "paste", "edit-clear-log",
@@ -255,22 +211,24 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 			ok,
 		)
 	}
-	if env.TriggerMenu("view-disabled") {
-		t.Fatal("expected disabled menu item to return false on TriggerMenu")
+	user := env.User()
+	user.Click(env.AppMenu().GetByRole(dom.RoleMenuItem, "View"))
+	if user.TryClick(env.ContextMenu().GetByID("kite-menu-item-view-disabled")) == nil {
+		t.Fatal("disabled action accepted")
 	}
+	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Pin Tray Panel"))
 
-	if !env.TriggerMenu("view-pin-panel") {
-		t.Fatal("expected TriggerMenu(view-pin-panel) to succeed")
-	}
-	if item, ok := env.AppMenu().FindByID("view-pin-panel"); !ok || !item.Checked {
+	if item, ok := env.RegisteredAppMenu().FindByID("view-pin-panel"); !ok || !item.Checked {
 		t.Fatalf("expected view-pin-panel checked after trigger, got %+v", item)
 	}
-	expectContains(t, env, "event-log", "MenuBar: tray panel pinned = true")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MenuBar: tray panel pinned = true")
 
-	if !env.TriggerMenu("copy") {
-		t.Fatal("expected TriggerMenu(copy) to succeed")
-	}
-	expectContains(t, env, "event-log", "MenuBar: Copy")
+	user.Click(env.AppMenu().GetByRole(dom.RoleMenuItem, "Edit"))
+	user.Click(env.ContextMenu().GetByID("kite-menu-item-copy"))
+
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MenuBar: Copy")
 
 	// Portable shortcut should trigger the bound menu bar action.
 	refreshShortcut := "<Ctrl+r>"
@@ -278,34 +236,43 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 		refreshShortcut = "<Cmd+r>"
 	}
 	env.Play(refreshShortcut)
-	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MenuBar: Refresh Capabilities")
 
-	if !env.TriggerMenu("close") || hideCalls != 1 {
+	user.Click(env.AppMenu().GetByRole(dom.RoleMenuItem, "File"))
+	user.Click(env.ContextMenu().GetByID("kite-menu-item-close"))
+	if hideCalls != 1 {
 		t.Fatalf("expected close role to trigger HideMainWindow (hideCalls=%d)", hideCalls)
 	}
-	if !env.TriggerMenu("quit") || quitCalls != 1 {
+	user.Click(env.AppMenu().GetByRole(dom.RoleMenuItem, "File"))
+	user.Click(env.ContextMenu().GetByID("kite-menu-item-quit"))
+	if quitCalls != 1 {
 		t.Fatalf("expected quit role to trigger Quit (quitCalls=%d)", quitCalls)
 	}
 
 	// Simulate OS Global AppMenu hosting -> hides in-window MenuBar, updates
 	// the status pill, and keeps compiled shortcuts active.
 	env.SetAppMenuHosted(true)
-	domtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).
+		ToHaveExactTextContent("Host: OS Global Bar")
 	if env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected the AppMenu slot to render nothing when the OS hosts the menu")
 	}
 	env.Play(refreshShortcut)
-	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MenuBar: Refresh Capabilities")
 
 	// Toggling the context menu presentation (Auto | Native | Managed) must NOT
 	// alter AppMenu hosting.
-	click(t, env, "btn-ctxmenu-managed")
-	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Managed / Popup")
-	domtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
-	click(t, env, "btn-ctxmenu-native")
-	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Native / Popup")
-	click(t, env, "btn-ctxmenu-auto")
-	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Auto / Popup")
+	env.User().Click(env.Screen().GetByID("btn-ctxmenu-managed"))
+	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).
+		ToHaveExactTextContent("Managed / Popup")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).
+		ToHaveExactTextContent("Host: OS Global Bar")
+	env.User().Click(env.Screen().GetByID("btn-ctxmenu-native"))
+	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveExactTextContent("Native / Popup")
+	env.User().Click(env.Screen().GetByID("btn-ctxmenu-auto"))
+	domtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveExactTextContent("Auto / Popup")
 	if len(ctxPrefChanges) != 3 ||
 		ctxPrefChanges[0] != gfx.PresentManaged ||
 		ctxPrefChanges[1] != gfx.PresentNative ||
@@ -317,31 +284,32 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	}
 
 	env.Window.SetCaps(backend.CapAppMenu)
-	click(t, env, "btn-appmenu-bar")
+	env.User().Click(env.Screen().GetByID("btn-appmenu-bar"))
 	if env.GetNodeByID("kite-menubar") == nil {
 		t.Fatal("expected the in-window bar visible when Bar is selected")
 	}
 	if !env.AppMenuHosted() {
 		t.Fatal("expected OS global bar retained while the in-window bar is active")
 	}
-	if _, ok := env.AppMenu().FindByID("file-refresh"); !ok {
+	if _, ok := env.RegisteredAppMenu().FindByID("file-refresh"); !ok {
 		t.Fatal("expected registered AppMenu to stay alive while the in-window bar is active")
 	}
 	env.Play(refreshShortcut)
-	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
-	click(t, env, "btn-appmenu-none")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MenuBar: Refresh Capabilities")
+	env.User().Click(env.Screen().GetByID("btn-appmenu-none"))
 	if env.GetNodeByID("kite-menubar") != nil {
 		t.Fatal("expected the in-window bar hidden when None is selected and OS-hosted")
 	}
 	if !env.AppMenuHosted() {
 		t.Fatal("expected OS global bar restored when no in-window menu is active")
 	}
-	click(t, env, "btn-appmenu-auto")
+	env.User().Click(env.Screen().GetByID("btn-appmenu-auto"))
 
 	// Without OS hosting the slot shows the bar again.
 	env.SetAppMenuHosted(false)
 	domtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).
-		ToHaveTextContent("Host: In-Window MenuBar")
+		ToHaveExactTextContent("Host: In-Window MenuBar")
 	if env.GetNodeByID("kite-menubar") == nil {
 		t.Fatal("expected the in-window bar visible when the OS does not host the menu")
 	}
@@ -353,46 +321,36 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
-	click(t, env, "nav-menus")
+	env.User().Click(env.Screen().GetByID("nav-menus"))
 
 	// Open via button click.
-	click(t, env, "btn-context-menu")
-	ctxMenu, _, open := env.ContextMenu()
-	if !open {
-		t.Fatal("expected context menu open after clicking Show Context Menu")
+	env.User().Click(env.Screen().GetByRole(dom.RoleButton, "Show context menu"))
+	user := env.User()
+	ctxMenu := env.ContextMenu()
+	ctxMenu.GetByID("kite-menu-item-ctx-cycle-icon")
+	if user.TryClick(ctxMenu.GetByID("kite-menu-item-ctx-disabled")) == nil {
+		t.Fatal("disabled item accepted")
 	}
-	if _, ok := ctxMenu.FindByID("ctx-cycle-icon"); !ok {
-		t.Fatal("expected ctx-cycle-icon in context menu")
-	}
-	if env.TriggerMenu("ctx-disabled") {
-		t.Fatal("disabled context menu item should not trigger")
-	}
-	if _, _, stillOpen := env.ContextMenu(); !stillOpen {
-		t.Fatal("context menu should remain open after disabled item attempt")
+	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Pin Tray Panel"))
+	if env.QueryContextMenu() != nil {
+		t.Fatal("menu stayed open")
 	}
 
-	if !env.TriggerMenu("ctx-pin-panel") {
-		t.Fatal("expected ctx-pin-panel to trigger")
-	}
-	if _, _, stillOpen := env.ContextMenu(); stillOpen {
-		t.Fatal("expected context menu to close after triggering item")
-	}
-	expectContains(t, env, "event-log", "ContextMenu: tray panel pinned = true")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("ContextMenu: tray panel pinned = true")
 
 	// Open via right-click inside #context-zone.
-	rightClick(t, env, "context-zone")
-	if _, _, open := env.ContextMenu(); !open {
-		t.Fatal("expected context menu open after right-clicking context-zone")
-	}
-	if !env.TriggerMenu("ctx-badge-active") {
-		t.Fatal("expected ctx-badge-active submenu item to trigger")
-	}
-	if _, _, open := env.ContextMenu(); open {
+	env.User().ContextClick(env.Screen().GetByID("context-zone"))
+	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Set Tray Badge"))
+	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Active"))
+	if env.QueryContextMenu() != nil {
+
 		t.Fatal("expected context menu closed after ctx-badge-active")
 	}
-	expectContains(t, env, "event-log", "ContextMenu: tray badge -> Active")
-	click(t, env, "nav-tray")
-	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("ContextMenu: tray badge -> Active")
+	env.User().Click(env.Screen().GetByID("nav-tray"))
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveExactTextContent("Active")
 	if env.Tray().Icon().Template {
 		t.Fatal("expected active tray badge icon to have Template=false")
 	}
@@ -404,7 +362,7 @@ func TestDynamicTrayUpdates(t *testing.T) {
 		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
-	click(t, env, "nav-tray")
+	env.User().Click(env.Screen().GetByID("nav-tray"))
 
 	mt := env.Tray()
 	if mt == nil {
@@ -418,34 +376,34 @@ func TestDynamicTrayUpdates(t *testing.T) {
 	}
 
 	// Cycle badge states: Idle -> Active -> Alert -> Idle.
-	click(t, env, "btn-cycle-icon")
-	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
+	env.User().Click(env.Screen().GetByID("btn-cycle-icon"))
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveExactTextContent("Active")
 	if mt.Icon().Template {
 		t.Fatal("expected Active tray icon to use Template=false")
 	}
 
-	click(t, env, "btn-cycle-icon")
-	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Alert")
+	env.User().Click(env.Screen().GetByID("btn-cycle-icon"))
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveExactTextContent("Alert")
 	if mt.Icon().Template {
 		t.Fatal("expected Alert tray icon to use Template=false")
 	}
 
-	click(t, env, "btn-cycle-icon")
-	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Idle")
+	env.User().Click(env.Screen().GetByID("btn-cycle-icon"))
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveExactTextContent("Idle")
 	if !mt.Icon().Template {
 		t.Fatal("expected Idle tray icon to return to Template=true")
 	}
 
 	// Cycle title & tooltip.
-	click(t, env, "btn-cycle-title")
+	env.User().Click(env.Screen().GetByID("btn-cycle-title"))
 	if got := mt.Title(); got != "Kite: Ready" {
 		t.Fatalf("updated tray title = %q, want %q", got, "Kite: Ready")
 	}
 	domtest.Expect(t, env.GetNodeByID("tray-title-readout")).
-		ToHaveTextContent("Title: Kite: Ready (Template: true)")
+		ToHaveExactTextContent("Title: Kite: Ready (Template: true)")
 
 	prevTip := mt.Tooltip()
-	click(t, env, "btn-cycle-tooltip")
+	env.User().Click(env.Screen().GetByID("btn-cycle-tooltip"))
 	if got := mt.Tooltip(); got == prevTip || got == "" {
 		t.Fatalf("expected tray tooltip to change from %q, got %q", prevTip, got)
 	}
@@ -457,29 +415,33 @@ func TestTrayBadgeIsSharedAcrossSurfaces(t *testing.T) {
 		Offscreen: offscreen.Config{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
-	click(t, env, "nav-tray")
+	env.User().Click(env.Screen().GetByID("nav-tray"))
 
-	expectContains(t, env, "tray-badge-also-in", "Also in:")
+	domtest.Expect(t, env.Screen().GetByID("tray-badge-also-in")).ToHaveTextContent("Also in:")
 
-	click(t, env, "btn-tray-badge-alert")
-	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Alert")
+	env.User().Click(env.Screen().GetByID("btn-tray-badge-alert"))
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveExactTextContent("Alert")
 	if got := store.snapshot().Badge; got != badgeAlert {
 		t.Fatalf("store badge = %v, want alert", got)
 	}
 	if env.Tray().Icon().Template {
 		t.Fatal("expected the tray icon to follow the badge chip")
 	}
-	if item, ok := env.AppMenu().FindByID("menu-badge-alert"); !ok || !item.Checked {
+	if item, ok := env.RegisteredAppMenu().FindByID("menu-badge-alert"); !ok || !item.Checked {
 		t.Fatalf("expected the app menu check item to follow the badge, got %+v", item)
 	}
-	expectContains(t, env, "event-log", "MainWindow: tray badge -> Alert")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MainWindow: tray badge -> Alert")
 
 	// The app menu drives the same state back into the tab.
-	if !env.TriggerMenu("menu-badge-active") {
-		t.Fatal("expected menu-badge-active to trigger")
-	}
-	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
-	expectContains(t, env, "event-log", "MenuBar: tray badge -> Active")
+	user := env.User()
+	user.Click(env.AppMenu().GetByRole(dom.RoleMenuItem, "Actions"))
+	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Tray Badge"))
+	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Active (Green Dot)"))
+
+	domtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveExactTextContent("Active")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MenuBar: tray badge -> Active")
 }
 
 func TestEventLogTagsEntriesBySource(t *testing.T) {
@@ -510,8 +472,10 @@ func TestEventLogTagsEntriesBySource(t *testing.T) {
 	store.log("Clipboard: copied text (3 runes)")
 	store.log("TrayPanel: Close")
 	env.Flush()
-	expectContains(t, env, "event-log", "clipboardClipboard: copied text (3 runes)")
-	expectContains(t, env, "event-log", "panelTrayPanel: Close")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("clipboardClipboard: copied text (3 runes)")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("panelTrayPanel: Close")
 
 	// Newest first.
 	got := env.GetNodeByID("event-log").TextContent()
@@ -539,16 +503,17 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	if env.Visible() {
 		t.Fatal("expected tray panel to start hidden")
 	}
-	domtest.Expect(t, env.GetNodeByID("panel-vis-state")).ToHaveTextContent("Paused while hidden")
-	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 0")
+	domtest.Expect(t, env.GetNodeByID("panel-vis-state")).
+		ToHaveExactTextContent("Paused while hidden")
+	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveExactTextContent("Opens: 0")
 
 	// Left-click tray opens panel and increments the panel open counter.
 	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
 	if !env.Visible() {
 		t.Fatal("expected panel visible after left-click on tray")
 	}
-	domtest.Expect(t, env.GetNodeByID("panel-vis-state")).ToHaveTextContent("Active (visible)")
-	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 1")
+	domtest.Expect(t, env.GetNodeByID("panel-vis-state")).ToHaveExactTextContent("Active (visible)")
+	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveExactTextContent("Opens: 1")
 
 	// Second left-click hides panel; third re-opens and increments count.
 	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
@@ -556,17 +521,17 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 		t.Fatal("expected panel hidden after second left-click")
 	}
 	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
-	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 2")
+	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveExactTextContent("Opens: 2")
 
 	// Adding and removing rows changes measured height for auto-height panels.
 	hBase := env.MeasureContentHeight(trayPanelWidth)
-	click(t, env, "panel-add-row")
-	click(t, env, "panel-add-row")
+	env.User().Click(env.Screen().GetByID("panel-add-row"))
+	env.User().Click(env.Screen().GetByID("panel-add-row"))
 	hGrown := env.MeasureContentHeight(trayPanelWidth)
 	if hGrown <= hBase {
 		t.Fatalf("expected panel height to grow after adding rows: base=%v grown=%v", hBase, hGrown)
 	}
-	click(t, env, "panel-remove-row")
+	env.User().Click(env.Screen().GetByID("panel-remove-row"))
 	hShrunk := env.MeasureContentHeight(trayPanelWidth)
 	if hShrunk >= hGrown {
 		t.Fatalf(
@@ -578,7 +543,7 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 
 	// Adding many rows must scroll inside #panel-notes instead of exceeding trayPanelMaxH.
 	for range 10 {
-		click(t, env, "panel-add-row")
+		env.User().Click(env.Screen().GetByID("panel-add-row"))
 	}
 	hMany := env.MeasureContentHeight(trayPanelWidth)
 	if hMany > trayPanelMaxH {
@@ -590,24 +555,24 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	}
 
 	// The panel badge row drives the shared badge state.
-	click(t, env, "panel-badge-alert")
+	env.User().Click(env.Screen().GetByID("panel-badge-alert"))
 	if got := store.snapshot().Badge; got != badgeAlert {
 		t.Fatalf("store badge after panel chip = %v, want alert", got)
 	}
 
 	// Right-click tray menu actions update tray state and invoke host callbacks.
 	mt := env.Tray()
-	if !mt.TriggerMenu("tray-badge-alert") {
-		t.Fatal("expected tray-badge-alert to trigger")
-	}
-	env.Flush()
+	env.User().Click(env.TrayMenu().GetByID("tray-badge-alert"))
+
 	if mt.Icon().Template {
 		t.Fatal("expected tray-badge-alert to set non-template alert icon")
 	}
-	if !mt.TriggerMenu("tray-show-main") || showMainCalls != 1 {
+	env.User().Click(env.TrayMenu().GetByID("tray-show-main"))
+	if showMainCalls != 1 {
 		t.Fatalf("expected tray-show-main to invoke ShowMainWindow (calls=%d)", showMainCalls)
 	}
-	if !mt.TriggerMenu("quit") || quitCalls != 1 {
+	env.User().Click(env.TrayMenu().GetByID("quit"))
+	if quitCalls != 1 {
 		t.Fatalf("expected tray menu quit to invoke Quit (calls=%d)", quitCalls)
 	}
 }
@@ -692,49 +657,53 @@ func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 		},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
-	click(t, env, "nav-window")
+	env.User().Click(env.Screen().GetByID("nav-window"))
 
-	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
+	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).
+		ToHaveExactTextContent("Backdrop: Opaque")
 	if got := env.LastScene().CanvasColor(); got.A != 1 {
 		t.Fatalf("inactive backdrop canvas alpha = %v, want 1", got.A)
 	}
 
 	// Activating native backdrop after initial mount must paint no canvas.
 	env.SetBackdropActive(true)
-	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Window")
+	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).
+		ToHaveExactTextContent("Backdrop: Window")
 	if got := env.LastScene().CanvasColor(); got.A != 0 {
 		t.Fatalf("active backdrop canvas alpha = %v, want 0", got.A)
 	}
 
 	// The header switch is the only place the theme preference lives.
-	click(t, env, "cap-pref-dark")
+	env.User().Click(env.Screen().GetByID("cap-pref-dark"))
 	if got := env.Theme().Scheme; got != gfx.ColorSchemeDark {
 		t.Fatalf("after clicking Dark chip, scheme = %v, want dark", got)
 	}
 	if got := env.LastScene().CanvasColor(); got.A != 0 {
 		t.Fatalf("dark active backdrop canvas alpha = %v, want 0", got.A)
 	}
-	click(t, env, "cap-pref-system")
+	env.User().Click(env.Screen().GetByID("cap-pref-system"))
 
-	click(t, env, "btn-win-backdrop-sidebar")
+	env.User().Click(env.Screen().GetByID("btn-win-backdrop-sidebar"))
 	if got := env.EffectiveBackdrop(); got != gfx.BackdropSidebar {
 		t.Fatalf("after clicking Sidebar chip, EffectiveBackdrop = %v, want sidebar", got)
 	}
-	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Sidebar")
+	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).
+		ToHaveExactTextContent("Backdrop: Sidebar")
 
 	// The glass card previews the CSS backdrop filter in a modal overlay.
-	click(t, env, "btn-css-blur-24")
-	click(t, env, "btn-toggle-css-glass")
+	env.User().Click(env.Screen().GetByID("btn-css-blur-24"))
+	env.User().Click(env.Screen().GetByID("btn-toggle-css-glass"))
 	if env.GetNodeByID("css-glass-dialog") == nil {
 		t.Fatal("expected css-glass-dialog to open")
 	}
-	click(t, env, "btn-close-css-glass")
+	env.User().Click(env.Screen().GetByID("btn-close-css-glass"))
 	if env.GetNodeByID("css-glass-dialog") != nil {
 		t.Fatal("expected css-glass-dialog to close")
 	}
 
-	click(t, env, "btn-win-backdrop-opaque")
-	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
+	env.User().Click(env.Screen().GetByID("btn-win-backdrop-opaque"))
+	domtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).
+		ToHaveExactTextContent("Backdrop: Opaque")
 	if got := env.LastScene().CanvasColor(); got.A != 1 {
 		t.Fatalf("opaque backdrop canvas alpha = %v, want 1", got.A)
 	}
@@ -760,20 +729,21 @@ func TestTrayPanelBackdropLivesInTrayTab(t *testing.T) {
 		},
 	}))
 
-	click(t, env, "nav-window")
+	env.User().Click(env.Screen().GetByID("nav-window"))
 	if env.GetNodeByID("btn-panel-backdrop-opaque") != nil {
 		t.Fatal("did not expect the panel backdrop in the Window tab")
 	}
 
-	click(t, env, "nav-tray")
-	click(t, env, "btn-panel-backdrop-opaque")
+	env.User().Click(env.Screen().GetByID("nav-tray"))
+	env.User().Click(env.Screen().GetByID("btn-panel-backdrop-opaque"))
 	if len(panelBackdrops) != 1 || panelBackdrops[0] != gfx.BackdropOpaque {
 		t.Fatalf("panelBackdrops = %v, want [opaque]", panelBackdrops)
 	}
 	if got := store.snapshot().PanelBackdrop; got != gfx.BackdropOpaque {
 		t.Fatalf("store panel backdrop = %v, want opaque", got)
 	}
-	expectContains(t, env, "event-log", "TrayPanel: backdrop -> opaque")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("TrayPanel: backdrop -> opaque")
 	// The main window backdrop is independent of the panel backdrop.
 	if got := env.EffectiveBackdrop(); got != gfx.BackdropWindow {
 		t.Fatalf("main window backdrop drifted to %v after panel backdrop change", got)

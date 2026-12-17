@@ -106,21 +106,23 @@ func TestStylingDemosInteractions(t *testing.T) {
 		save := findButton(t, env, "Save")
 		toggle := findButton(t, env, "Disable")
 
-		clickEl(t, env, save)
-		domtest.Expect(t, status).ToHaveTextContent("Saved 1 times")
+		env.User().Click(save)
+		domtest.Expect(t, status).ToHaveExactTextContent("Saved 1 times")
 
-		clickEl(t, env, toggle)
-		domtest.Expect(t, toggle).ToHaveTextContent("Enable")
+		env.User().Click(toggle)
+		domtest.Expect(t, toggle).ToHaveExactTextContent("Enable")
 		if got := computedStyleOf(t, save).Opacity; got != 0.45 {
 			t.Fatalf("disabled Save opacity = %v, want 0.45", got)
 		}
-		clickEl(t, env, save)
-		domtest.Expect(t, status).ToHaveTextContent("Saved 1 times")
+		if env.User().TryClick(save) == nil {
+			t.Fatal("disabled save accepted")
+		}
+		domtest.Expect(t, status).ToHaveExactTextContent("Saved 1 times")
 
-		clickEl(t, env, toggle)
-		domtest.Expect(t, toggle).ToHaveTextContent("Disable")
-		clickEl(t, env, save)
-		domtest.Expect(t, status).ToHaveTextContent("Saved 2 times")
+		env.User().Click(toggle)
+		domtest.Expect(t, toggle).ToHaveExactTextContent("Disable")
+		env.User().Click(save)
+		domtest.Expect(t, status).ToHaveExactTextContent("Saved 2 times")
 	})
 
 	mountBoth(t, "conditional-merge", findStylingPair("doc-styling-when"), func(t *testing.T, env *gfxtest.Environment) {
@@ -132,8 +134,8 @@ func TestStylingDemosInteractions(t *testing.T) {
 			t.Fatalf("passing badge background = %+v, want #e6f6f2", passingBg)
 		}
 
-		clickEl(t, env, toggle)
-		domtest.Expect(t, badge).ToHaveTextContent("Build failed")
+		env.User().Click(toggle)
+		domtest.Expect(t, badge).ToHaveExactTextContent("Build failed")
 		failedStyle := computedStyleOf(t, badge)
 		if failedStyle.Background != style.Hex("#fef3c7") {
 			t.Fatalf("failed badge background = %+v, want #fef3c7", failedStyle.Background)
@@ -142,8 +144,8 @@ func TestStylingDemosInteractions(t *testing.T) {
 			t.Fatalf("merged badge lost base horizontal padding: got %v, want 12", failedStyle.Padding.Left)
 		}
 
-		clickEl(t, env, toggle)
-		domtest.Expect(t, badge).ToHaveTextContent("Build passing")
+		env.User().Click(toggle)
+		domtest.Expect(t, badge).ToHaveExactTextContent("Build passing")
 		if got := computedStyleOf(t, badge).Background; got != passingBg {
 			t.Fatalf("restored badge background = %+v, want %+v", got, passingBg)
 		}
@@ -195,16 +197,16 @@ func TestStylingDemosInteractions(t *testing.T) {
 			t.Fatal("expected active declarative animation on initial render")
 		}
 
-		clickEl(t, env, toggle)
-		domtest.Expect(t, toggle).ToHaveTextContent("Resume")
-		domtest.Expect(t, status).ToHaveTextContent("Paused")
+		env.User().Click(toggle)
+		domtest.Expect(t, toggle).ToHaveExactTextContent("Resume")
+		domtest.Expect(t, status).ToHaveExactTextContent("Paused")
 		if computedStyleOf(t, bar).Animation != nil {
 			t.Fatal("expected nil animation while paused")
 		}
 
-		clickEl(t, env, toggle)
-		domtest.Expect(t, toggle).ToHaveTextContent("Pause")
-		domtest.Expect(t, status).ToHaveTextContent("Running (paint-only)")
+		env.User().Click(toggle)
+		domtest.Expect(t, toggle).ToHaveExactTextContent("Pause")
+		domtest.Expect(t, status).ToHaveExactTextContent("Running (paint-only)")
 		if computedStyleOf(t, bar).Animation == nil {
 			t.Fatal("expected active declarative animation after resume")
 		}
@@ -223,14 +225,14 @@ func TestStylingDemosInteractions(t *testing.T) {
 			t.Fatalf("initial card background = %+v, want white", got)
 		}
 
-		clickEl(t, env, darkBtn)
-		domtest.Expect(t, title).ToHaveTextContent("Dark surface")
+		env.User().Click(darkBtn)
+		domtest.Expect(t, title).ToHaveExactTextContent("Dark surface")
 		if got := computedStyleOf(t, card).Background; got != style.Hex("#16262d") {
 			t.Fatalf("dark card background = %+v, want #16262d", got)
 		}
 
-		clickEl(t, env, lightBtn)
-		domtest.Expect(t, title).ToHaveTextContent("Light surface")
+		env.User().Click(lightBtn)
+		domtest.Expect(t, title).ToHaveExactTextContent("Light surface")
 		if got := computedStyleOf(t, card).Background; got != style.White {
 			t.Fatalf("light card background = %+v, want white", got)
 		}

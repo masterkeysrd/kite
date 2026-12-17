@@ -7,7 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
-	"github.com/masterkeysrd/kite/core/event"
+
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
@@ -36,20 +36,13 @@ func boundsOf(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
 	return r
 }
 
-func clickID(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	r := boundsOf(t, env, id)
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-	env.Flush()
-}
-
 func TestTableHeaderClip(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Offscreen: offscreen.Config{Width: windowWidth, Height: windowHeight},
 	})
 	uitest.Mount(t, env, App())
 	env.Flush()
-	clickID(t, env, "nav-table")
+	env.User().Click(env.Screen().GetByID("nav-table"))
 	header := boundsOf(t, env, "table-head-Group")
 	snap := func(x float32) float32 { return float32(math.Round(float64(x))) }
 	left, top := snap(header.Origin.X), snap(header.Origin.Y)
@@ -67,7 +60,7 @@ func TestTableHeaderClip(t *testing.T) {
 		{"table-clip-border", style.BackgroundClipBorderBox, 0.5, 0.5, 0, 0},
 	} {
 		if tc.id != "" {
-			clickID(t, env, tc.id)
+			env.User().Click(env.Screen().GetByID(tc.id))
 		}
 		c, ok := style.ComputedFor(env.GetNodeByID("table-head-Group"))
 		if !ok || c.BackgroundClip != tc.clip {
@@ -149,7 +142,7 @@ func TestThemeHoverContrast(t *testing.T) {
 		})
 		uitest.Mount(t, env, App())
 		env.Flush()
-		clickID(t, env, "nav-table")
+		env.User().Click(env.Screen().GetByID("nav-table"))
 		for _, id := range []string{"table-separate", "table-collapse", "nav-grid"} {
 			el := env.GetNodeByID(id)
 			env.MoveTo(1, 1)
@@ -181,9 +174,9 @@ func TestTableLinesVisible(t *testing.T) {
 		})
 		uitest.Mount(t, env, App())
 		env.Flush()
-		clickID(t, env, "nav-table")
+		env.User().Click(env.Screen().GetByID("nav-table"))
 		for _, theme := range []string{"table-solid", "table-rgba", "table-mixed"} {
-			clickID(t, env, theme)
+			env.User().Click(env.Screen().GetByID(theme))
 			cell := env.GetNodeByID("table-head-Group")
 			c, _ := style.ComputedFor(cell)
 			bg := visibleBackground(t, cell)
@@ -206,29 +199,30 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 	env.Flush()
 
 	// 1. Default tab: Flexbox.
-	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Flexbox layout")
-	clickID(t, env, "flex-justify-center")
-	clickID(t, env, "flex-wrap-off")
+	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveExactTextContent("Flexbox layout")
+	env.User().Click(env.Screen().GetByID("flex-justify-center"))
+	env.User().Click(env.Screen().GetByID("flex-wrap-off"))
 	if env.GetNodeByID("flex-wrap-stage") == nil {
 		t.Fatal("expected flex-wrap-stage")
 	}
 
 	// 2. Grid tab: toggling gap increases grid stage height.
-	clickID(t, env, "nav-grid")
-	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("CSS Grid layout")
-	clickID(t, env, "grid-gap-8")
+	env.User().Click(env.Screen().GetByID("nav-grid"))
+	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveExactTextContent("CSS Grid layout")
+	env.User().Click(env.Screen().GetByID("grid-gap-8"))
 	h8 := boundsOf(t, env, "grid-stage").Size.Height
-	clickID(t, env, "grid-gap-16")
+	env.User().Click(env.Screen().GetByID("grid-gap-16"))
 	h16 := boundsOf(t, env, "grid-stage").Size.Height
 	if h16 <= h8 {
 		t.Fatalf("expected 16px grid gap height (%g) > 8px height (%g)", h16, h8)
 	}
 
 	// 3. Table tab: switching Separate vs Collapse changes row height due to collapsed borders.
-	clickID(t, env, "nav-table")
-	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Table border collapse")
+	env.User().Click(env.Screen().GetByID("nav-table"))
+	domtest.Expect(t, env.GetNodeByID("section-title")).
+		ToHaveExactTextContent("Table border collapse")
 	collapsedH := boundsOf(t, env, "layout-table").Size.Height
-	clickID(t, env, "table-separate")
+	env.User().Click(env.Screen().GetByID("table-separate"))
 	separateH := boundsOf(t, env, "layout-table").Size.Height
 	if separateH <= collapsedH {
 		t.Fatalf(
@@ -237,17 +231,18 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 			collapsedH,
 		)
 	}
-	clickID(t, env, "table-collapse")
-	clickID(t, env, "table-rgba")
-	clickID(t, env, "table-mixed")
+	env.User().Click(env.Screen().GetByID("table-collapse"))
+	env.User().Click(env.Screen().GetByID("table-rgba"))
+	env.User().Click(env.Screen().GetByID("table-mixed"))
 
 	// 4. Lists tab: switching markers renders interactive & nested UL/OL lists.
-	clickID(t, env, "nav-list")
-	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("List layout & markers")
+	env.User().Click(env.Screen().GetByID("nav-list"))
+	domtest.Expect(t, env.GetNodeByID("section-title")).
+		ToHaveExactTextContent("List layout & markers")
 	for _, id := range []string{
 		"list-circle", "list-square", "list-decimal", "list-none", "list-disc",
 	} {
-		clickID(t, env, id)
+		env.User().Click(env.Screen().GetByID(id))
 	}
 	if env.GetNodeByID("list-nested-ul") == nil || env.GetNodeByID("list-nested-ol") == nil {
 		t.Fatal("expected nested UL and OL lists")
@@ -255,24 +250,23 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 
 	// 5. Scrollbars tab: switching Classic -> Overlay widens inner content by gutter width,
 	// and dragging the vertical thumb scrolls the container.
-	clickID(t, env, "nav-scroll")
-	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Overflow & scrollbars")
+	env.User().Click(env.Screen().GetByID("nav-scroll"))
+	domtest.Expect(t, env.GetNodeByID("section-title")).
+		ToHaveExactTextContent("Overflow & scrollbars")
 	classicW := boundsOf(t, env, "scroll-vertical-inner").Size.Width
-	clickID(t, env, "sb-overlay")
+	env.User().Click(env.Screen().GetByID("sb-overlay"))
 	overlayW := boundsOf(t, env, "scroll-vertical-inner").Size.Width
 	if overlayW <= classicW {
 		t.Fatalf("expected Overlay content width (%g) > Classic width (%g)", overlayW, classicW)
 	}
 
-	clickID(t, env, "sb-amber")
+	env.User().Click(env.Screen().GetByID("sb-amber"))
 	sbBox := boundsOf(t, env, "scroll-vertical")
 	scrollEl := env.GetNodeByID("scroll-vertical")
 	// Vertical scrollbar sits flush inside right border (1px border, 12px amber width).
 	trackX := sbBox.Origin.X + sbBox.Size.Width - 6
-	env.Window.SendMouse(trackX, sbBox.Origin.Y+15, event.ButtonLeft, false, false)
-	env.Window.SendMouse(trackX, sbBox.Origin.Y+120, event.ButtonLeft, false, true)
-	env.Window.SendMouse(trackX, sbBox.Origin.Y+120, event.ButtonLeft, true, false)
-	env.Flush()
+	env.DragAndDrop(trackX, sbBox.Origin.Y+15, trackX, sbBox.Origin.Y+120)
+
 	if _, sy := scrollEl.Scroll(); sy <= 0 {
 		t.Fatalf("expected thumb drag to scroll vertical container, got scrollY=%g", sy)
 	}
@@ -290,12 +284,12 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	env.Flush()
 
 	// Navigate to the Responsive tab at 960x680 (medium breakpoint: >= 760px, < 1040px).
-	clickID(t, env, "nav-responsive")
+	env.User().Click(env.Screen().GetByID("nav-responsive"))
 	domtest.Expect(t, env.GetNodeByID("section-title")).
-		ToHaveTextContent("Responsive @media & viewport")
-	domtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("960 x 680 px")
+		ToHaveExactTextContent("Responsive @media & viewport")
+	domtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveExactTextContent("960 x 680 px")
 	domtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).
-		ToHaveTextContent("Medium (760–1039px)")
+		ToHaveExactTextContent("Medium (760–1039px)")
 
 	ws := env.GetNodeByID("responsive-workspace")
 	wsStyle, ok := style.ComputedFor(ws)
@@ -314,9 +308,9 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 
 	// Resize to narrow viewport (600x680): column layout, hidden sidebar, 1-column grid.
 	env.Resize(600, 680, 1)
-	domtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("600 x 680 px")
+	domtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveExactTextContent("600 x 680 px")
 	domtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).
-		ToHaveTextContent("Compact (< 760px)")
+		ToHaveExactTextContent("Compact (< 760px)")
 
 	wsStyle, _ = style.ComputedFor(ws)
 	if wsStyle.FlexDirection != style.FlexColumn {
@@ -334,9 +328,10 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 
 	// Resize to wide viewport (1120x680): 3-column grid with all 3 cards side by side.
 	env.Resize(1120, 680, 1)
-	domtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("1120 x 680 px")
+	domtest.Expect(t, env.GetNodeByID("responsive-viewport")).
+		ToHaveExactTextContent("1120 x 680 px")
 	domtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).
-		ToHaveTextContent("Wide (>= 1040px)")
+		ToHaveExactTextContent("Wide (>= 1040px)")
 
 	c1 = boundsOf(t, env, "resp-card-1")
 	c2 = boundsOf(t, env, "resp-card-2")
@@ -353,7 +348,7 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	// Switch to dark color scheme: workspace background adapts via @media.
 	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
-	domtest.Expect(t, env.GetNodeByID("responsive-scheme")).ToHaveTextContent("Scheme: dark")
+	domtest.Expect(t, env.GetNodeByID("responsive-scheme")).ToHaveExactTextContent("Scheme: dark")
 	wsStyle, _ = style.ComputedFor(ws)
 	if wsStyle.Background != style.Hex("#161d2b") {
 		t.Fatalf("dark mode workspace background = %v, want #161d2b", wsStyle.Background)

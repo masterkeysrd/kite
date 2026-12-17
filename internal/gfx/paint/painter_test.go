@@ -164,12 +164,16 @@ func BenchmarkPainter_RootBackground(b *testing.B) {
 		root   style.Computed
 	}{
 		{"spread", backend.RGBA8(237, 243, 245, 255), filled("#112233")},
+		{"tracked", backend.RGBA8(237, 243, 245, 255), filled("#112233")},
 		{"theme canvas", backend.RGBA8(237, 243, 245, 255), unfilled()},
 		{"see-through", backend.Color{}, unfilled()},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			doc := internaldom.NewDocument()
 			painter := New(text.NewFontRegistry())
+			if tc.name == "tracked" {
+				painter.TrackBackgrounds()
+			}
 			painter.SetCanvasColor(tc.canvas)
 			painter.Scene.SetViewport(geom.Size{Width: 800, Height: 600}, 1)
 			view := render.NewRenderView()
@@ -800,7 +804,7 @@ func TestPainterGroupOpacityIsOneLayer(t *testing.T) {
 		if c.Layer != layer {
 			t.Errorf("command %d is in layer %v, want %v", i, c.Layer, layer)
 		}
-		if got := frame.Rects[c.Index].Background.A; got != 1 {
+		if got := frame.RectFor(c).Background.A; got != 1 {
 			t.Errorf("command %d alpha = %v: opacity must not be multiplied per item", i, got)
 		}
 	}
@@ -864,8 +868,9 @@ func TestPainterCanvas(t *testing.T) {
 			if len(frame.Rects) != len(tc.want) {
 				t.Fatalf("rects = %d (%+v), want %d", len(frame.Rects), frame.Rects, len(tc.want))
 			}
-			for i, want := range tc.want {
-				r := frame.Rects[i]
+			for i, r := range frame.Rects {
+				want := tc.want[i]
+
 				if r.Background != want {
 					t.Errorf("rect %d background = %+v, want %+v", i, r.Background, want)
 				}
@@ -889,11 +894,11 @@ func TestPainterRootBackgroundSpreadsBeyondItsBox(t *testing.T) {
 	if len(frame.Rects) != 2 {
 		t.Fatalf("rects = %d, want the spread background and the root's border", len(frame.Rects))
 	}
-	if got := frame.Rects[0]; got.Bounds != (geom.Rect{Size: viewport}) ||
+	if got := frame.RectFor(frame.Commands[0]); got.Bounds != (geom.Rect{Size: viewport}) ||
 		got.Background != backend.RGBA8(17, 34, 51, 255) {
 		t.Errorf("spread rect = %+v, want the root background over the viewport", got)
 	}
-	if got := frame.Rects[1]; got.Bounds != (geom.Rect{Size: sized(100, 50)}) ||
+	if got := frame.RectFor(frame.Commands[1]); got.Bounds != (geom.Rect{Size: sized(100, 50)}) ||
 		got.Background.A != 0 || got.BorderWidths.Top != 2 {
 		t.Errorf("root box rect = %+v, want its border without a second background", got)
 	}
@@ -909,7 +914,8 @@ func TestPainterOnlyTheRootBackgroundSpreads(t *testing.T) {
 			{style: filled("#112233"), size: sized(40, 40)},
 		},
 	})
-	if len(frame.Rects) != 1 || frame.Rects[0].Bounds != (geom.Rect{Size: sized(40, 40)}) {
+	if len(frame.Rects) != 1 ||
+		frame.RectFor(frame.Commands[0]).Bounds != (geom.Rect{Size: sized(40, 40)}) {
 		t.Fatalf("rects = %+v, want only the child's own box", frame.Rects)
 	}
 }
@@ -1016,7 +1022,7 @@ func TestPainterOutlineStaysInItsLayerAndClip(t *testing.T) {
 	})
 	var outline *gputest.Command
 	for i := range frame.Commands {
-		if frame.Rects[frame.Commands[i].Index].BorderColor == backend.RGBA8(0, 0, 255, 255) {
+		if frame.RectFor(frame.Commands[i]).BorderColor == backend.RGBA8(0, 0, 255, 255) {
 			outline = &frame.Commands[i]
 		}
 	}

@@ -66,7 +66,7 @@ func TestWorkbenchColors(t *testing.T) {
 	for theme, c := range map[string]*palette{"Dark": dark, "Light": light} {
 		t.Run(theme, func(t *testing.T) {
 			h := colorWorkbench(t, theme)
-			h.ClickByText("Emit")
+			h.User().Click(h.Screen().GetByText("Emit"))
 			frame := h.Env.Backend.LastFrame()
 			if frame.Surface == nil {
 				t.Fatal("missing framebuffer")
@@ -87,10 +87,10 @@ func TestWorkbenchColors(t *testing.T) {
 			} {
 				checkInk(t, h, tc.text, tc.ink)
 			}
-			h.ClickByText("[✓]")
+			h.User().Click(h.Screen().GetByText("[✓]"))
 			checkInk(t, h, "[ ]", c.muted)
 			for range 7 {
-				h.ClickByText("Emit")
+				h.User().Click(h.Screen().GetByText("Emit"))
 			}
 			for _, suffix := range []string{"8)", "7)", "6)"} {
 				checkInk(t, h, suffix, c.amber)
@@ -106,7 +106,7 @@ func TestFeedback(t *testing.T) {
 				h := colorWorkbench(t, theme)
 				checkInk(t, h, "ACTION LOG", c.muted)
 				for _, target := range []string{"Clear", "· Next", "· First"} {
-					h.ClickByText(target)
+					h.User().Click(h.Screen().GetByText(target))
 					checkInk(t, h, "ACTION LOG", c.amber)
 					<-time.After(feedbackDuration - time.Millisecond)
 					synctest.Wait()
@@ -302,7 +302,7 @@ func TestPanelGeometry(t *testing.T) {
 				}
 				for i := range 51 {
 					if i > 0 {
-						h.ClickByText("Emit")
+						h.User().Click(h.Screen().GetByText("Emit"))
 						latest := fmt.Sprintf("event %02d", index*50+i)
 						if !strings.Contains(h.DumpText(), latest) {
 							t.Fatalf("missing newest entry %q", latest)
@@ -327,7 +327,7 @@ func TestPanelScroll(t *testing.T) {
 	h := scrollWorkbench(t, 45)
 	h.ExpectScreen().CellAt(84, 39).ToHaveContent("┃").CellAt(137, 39).ToHaveContent(" ")
 	for range 12 {
-		h.ClickByText("Emit")
+		h.User().Click(h.Screen().GetByText("Emit"))
 	}
 	for _, tc := range []struct {
 		x, dy       int
@@ -351,11 +351,11 @@ func TestPanelScroll(t *testing.T) {
 			t.Fatalf("missing %s or %s after wheel at %d", tc.field, tc.log, tc.x)
 		}
 	}
-	h.ClickByText("Emit")
+	h.User().Click(h.Screen().GetByText("Emit"))
 	if !strings.Contains(h.DumpText(), "event 01") {
 		t.Error("new action moved the reader away from the oldest entry")
 	}
-	h.ClickByText("Clear")
+	h.User().Click(h.Screen().GetByText("Clear"))
 	h.KeyPress("j")
 	h.ExpectScreen().CellAt(84, 39).ToHaveContent(" ").CellAt(137, 39).ToHaveContent(" ")
 }
@@ -365,7 +365,7 @@ func TestControlTabScroll(t *testing.T) {
 	if strings.Contains(h.DumpText(), "Field 12") {
 		t.Fatal("last field already visible")
 	}
-	h.ClickByText("Emit")
+	h.User().Click(h.Screen().GetByText("Emit"))
 	for i := range 12 {
 		h.KeyPress("tab")
 		input, ok := h.Env.CurrentFocus().(*element.InputElement)

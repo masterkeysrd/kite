@@ -238,7 +238,7 @@ func TestAlignmentOverflowWhiteSpaceAndWidthToggle(t *testing.T) {
 
 	// Toggle demo width to 24 and verify box width updates.
 	scrollIntoView(t, h, "width-24")
-	h.ClickByID("width-24")
+	h.User().Click(h.Screen().GetByID("width-24"))
 	if got := mustNode(t, h, "width-label").TextContent(); got != "Demo width: 24 cells" {
 		t.Errorf("after click width-24, width-label = %q", got)
 	}
@@ -264,7 +264,7 @@ func TestInteractiveSandboxUpdatesCountersAndResets(t *testing.T) {
 	}
 
 	scrollIntoView(t, h, "sandbox-input")
-	h.ClickByID("sandbox-input")
+	h.User().Click(h.Screen().GetByID("sandbox-input"))
 	h.Play("<End>", "!")
 	updated := initialInputText + "!"
 	wantUpdated := formatInputStats(updated)
@@ -273,7 +273,7 @@ func TestInteractiveSandboxUpdatesCountersAndResets(t *testing.T) {
 	}
 
 	scrollIntoView(t, h, "sandbox-reset")
-	h.ClickByID("sandbox-reset")
+	h.User().Click(h.Screen().GetByID("sandbox-reset"))
 	if got := mustNode(t, h, "sandbox-input-stats").TextContent(); got != wantInitial {
 		t.Errorf("after reset input stats = %q, want %q", got, wantInitial)
 	}

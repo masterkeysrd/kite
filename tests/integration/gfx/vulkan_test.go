@@ -5,7 +5,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
@@ -27,13 +27,13 @@ func TestVulkanGfxCard(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	eng := offscreen.New(offscreen.Config{
+	env := gfxtest.New(t, gfxtest.Config{Offscreen: offscreen.Config{
 		Width:       180,
 		Height:      120,
 		ScaleFactor: 2,
 		Frames:      gputest.NewFrames(driver, surface),
-	})
-	t.Cleanup(eng.Close)
+	}})
+	eng := env.Window
 	card := style.S().
 		Width(style.Px(174)).
 		Height(style.Px(114)).
@@ -119,9 +119,7 @@ func TestVulkanGfxCard(t *testing.T) {
 	if fill < 100 || ink < 5 {
 		t.Fatalf("button interior %v: %d fill pixels, %d glyph pixels", interior, fill, ink)
 	}
-	x, y := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-	eng.SendMouse(x, y, event.ButtonLeft, false, false)
-	eng.SendMouse(x, y, event.ButtonLeft, true, false)
+	env.User().Click(btn)
 	if n := countPixels(readFrame(), color.RGBA{170, 50, 20, 255}); n < 100 {
 		t.Fatalf("clicked button: %d updated fill pixels", n)
 	}

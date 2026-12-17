@@ -64,7 +64,7 @@ func TestTutorialDemosRenderWithRecorder(t *testing.T) {
 func TestLearnUIStep(t *testing.T) {
 	spec, env := mountTutorialDemo(t, "learn-ui")
 	domtest.Expect(t, visibleElement(t, env, spec, "ui-summary")).
-		ToHaveTextContent("2 open · 1 done")
+		ToHaveExactTextContent("2 open · 1 done")
 
 	for _, tc := range []struct {
 		rowID, titleID, title string
@@ -74,36 +74,37 @@ func TestLearnUIStep(t *testing.T) {
 		{"ui-task-3", "task-title-3", "Review notes"},
 	} {
 		visibleElement(t, env, spec, tc.rowID)
-		domtest.Expect(t, visibleElement(t, env, spec, tc.titleID)).ToHaveTextContent(tc.title)
+		domtest.Expect(t, visibleElement(t, env, spec, tc.titleID)).ToHaveExactTextContent(tc.title)
 	}
-	domtest.Expect(t, visibleElement(t, env, spec, "task-urgent-2")).ToHaveTextContent("Urgent")
-	domtest.Expect(t, visibleElement(t, env, spec, "task-done-3")).ToHaveTextContent("Done")
+	domtest.Expect(t, visibleElement(t, env, spec, "task-urgent-2")).
+		ToHaveExactTextContent("Urgent")
+	domtest.Expect(t, visibleElement(t, env, spec, "task-done-3")).ToHaveExactTextContent("Done")
 }
 
 func TestLearnInteractiveStep(t *testing.T) {
 	spec, env := mountTutorialDemo(t, "learn-interactive")
 	domtest.Expect(t, visibleElement(t, env, spec, "interactive-summary")).
-		ToHaveTextContent("2 open · 1 done")
+		ToHaveExactTextContent("2 open · 1 done")
 
-	clickElement(t, env, spec, "task-row-1")
+	env.User().Click(visibleElement(t, env, spec, "task-row-1"))
 	domtest.Expect(t, visibleElement(t, env, spec, "interactive-summary")).
-		ToHaveTextContent("1 open · 2 done")
-	domtest.Expect(t, visibleElement(t, env, spec, "task-done-1")).ToHaveTextContent("Done")
+		ToHaveExactTextContent("1 open · 2 done")
+	domtest.Expect(t, visibleElement(t, env, spec, "task-done-1")).ToHaveExactTextContent("Done")
 
-	clickElement(t, env, spec, "filter-done")
+	env.User().Click(visibleElement(t, env, spec, "filter-done"))
 	if env.GetNodeByID("task-row-2") != nil {
 		t.Fatal("expected urgent open task-row-2 to be filtered out under Done")
 	}
 	visibleElement(t, env, spec, "task-row-1")
 	visibleElement(t, env, spec, "task-row-3")
 
-	clickElement(t, env, spec, "filter-open")
+	env.User().Click(visibleElement(t, env, spec, "filter-open"))
 	visibleElement(t, env, spec, "task-row-2")
 	if env.GetNodeByID("task-row-1") != nil || env.GetNodeByID("task-row-3") != nil {
 		t.Fatal("expected completed tasks to be filtered out under Open")
 	}
 
-	clickElement(t, env, spec, "filter-all")
+	env.User().Click(visibleElement(t, env, spec, "filter-all"))
 	visibleElement(t, env, spec, "task-row-1")
 	visibleElement(t, env, spec, "task-row-2")
 	visibleElement(t, env, spec, "task-row-3")
@@ -112,27 +113,29 @@ func TestLearnInteractiveStep(t *testing.T) {
 func TestLearnFormStep(t *testing.T) {
 	spec, env := mountTutorialDemo(t, "learn-form")
 	domtest.Expect(t, visibleElement(t, env, spec, "form-summary")).
-		ToHaveTextContent("2 open · 1 done")
+		ToHaveExactTextContent("2 open · 1 done")
 
 	// Empty submit shows validation message.
-	clickElement(t, env, spec, "task-add-btn")
+	env.User().Click(visibleElement(t, env, spec, "task-add-btn"))
 	domtest.Expect(t, visibleElement(t, env, spec, "task-form-error")).
-		ToHaveTextContent("Enter a task title first.")
+		ToHaveExactTextContent("Enter a task title first.")
 
 	// Type a valid task, mark Urgent, and submit.
-	clickElement(t, env, spec, "task-title-input")
+	env.User().Click(visibleElement(t, env, spec, "task-title-input"))
 	env.Play("Publish")
-	clickElement(t, env, spec, "task-urgent-checkbox")
-	clickElement(t, env, spec, "task-add-btn")
+	env.User().Click(visibleElement(t, env, spec, "task-urgent-checkbox"))
+	env.User().Click(visibleElement(t, env, spec, "task-add-btn"))
 
 	if env.GetNodeByID("task-form-error") != nil {
 		t.Fatal("expected validation error to clear after valid submit")
 	}
 	domtest.Expect(t, visibleElement(t, env, spec, "form-summary")).
-		ToHaveTextContent("3 open · 1 done")
+		ToHaveExactTextContent("3 open · 1 done")
 	visibleElement(t, env, spec, "task-row-4")
-	domtest.Expect(t, visibleElement(t, env, spec, "task-title-4")).ToHaveTextContent("Publish")
-	domtest.Expect(t, visibleElement(t, env, spec, "task-urgent-4")).ToHaveTextContent("Urgent")
+	domtest.Expect(t, visibleElement(t, env, spec, "task-title-4")).
+		ToHaveExactTextContent("Publish")
+	domtest.Expect(t, visibleElement(t, env, spec, "task-urgent-4")).
+		ToHaveExactTextContent("Urgent")
 
 	// Draft input and urgent checkbox should be reset.
 	domtest.Expect(t, env.GetNodeByID("task-title-input")).ToHaveValue("")
@@ -143,28 +146,30 @@ func TestLearnFormStep(t *testing.T) {
 func TestLearnStateStep(t *testing.T) {
 	spec, env := mountTutorialDemo(t, "learn-state")
 	domtest.Expect(t, visibleElement(t, env, spec, "state-summary")).
-		ToHaveTextContent("2 open · 1 done")
+		ToHaveExactTextContent("2 open · 1 done")
 
-	clickElement(t, env, spec, "task-row-1")
+	env.User().Click(visibleElement(t, env, spec, "task-row-1"))
 	domtest.Expect(t, visibleElement(t, env, spec, "state-summary")).
-		ToHaveTextContent("1 open · 2 done")
+		ToHaveExactTextContent("1 open · 2 done")
 	domtest.Expect(t, visibleElement(t, env, spec, "task-done-1")).
-		ToHaveTextContent("Done")
+		ToHaveExactTextContent("Done")
 }
 
 func TestLearnAsyncStep(t *testing.T) {
 	spec, env := mountTutorialDemo(t, "learn-async")
-	domtest.Expect(t, visibleElement(t, env, spec, "async-status")).ToHaveTextContent("Syncing...")
+	domtest.Expect(t, visibleElement(t, env, spec, "async-status")).
+		ToHaveExactTextContent("Syncing...")
 	domtest.Expect(t, visibleElement(t, env, spec, "async-loading")).
-		ToHaveTextContent("Loading tasks...")
+		ToHaveExactTextContent("Loading tasks...")
 
 	waitForElementText(t, env, "async-status", "Sync #1", 2*time.Second)
 	visibleElement(t, env, spec, "task-row-1")
 	visibleElement(t, env, spec, "task-row-2")
 	visibleElement(t, env, spec, "task-row-3")
 
-	clickElement(t, env, spec, "async-refresh-btn")
-	domtest.Expect(t, visibleElement(t, env, spec, "async-status")).ToHaveTextContent("Syncing...")
+	env.User().Click(visibleElement(t, env, spec, "async-refresh-btn"))
+	domtest.Expect(t, visibleElement(t, env, spec, "async-status")).
+		ToHaveExactTextContent("Syncing...")
 
 	waitForElementText(t, env, "async-status", "Sync #2", 2*time.Second)
 }
@@ -172,30 +177,31 @@ func TestLearnAsyncStep(t *testing.T) {
 func TestLearnNavigationStep(t *testing.T) {
 	spec, env := mountTutorialDemo(t, "learn-navigation")
 	domtest.Expect(t, visibleElement(t, env, spec, "nav-list-summary")).
-		ToHaveTextContent("List · 2 open")
+		ToHaveExactTextContent("List · 2 open")
 	domtest.Expect(t, visibleElement(t, env, spec, "nav-list-subtitle")).
-		ToHaveTextContent("Select a task to inspect (1 done):")
+		ToHaveExactTextContent("Select a task to inspect (1 done):")
 
-	clickElement(t, env, spec, "task-row-1")
+	env.User().Click(visibleElement(t, env, spec, "task-row-1"))
 	domtest.Expect(t, visibleElement(t, env, spec, "nav-detail-badge")).
-		ToHaveTextContent("Detail Screen")
-	domtest.Expect(t, visibleElement(t, env, spec, "detail-title")).ToHaveTextContent("Learn Kite")
+		ToHaveExactTextContent("Detail Screen")
+	domtest.Expect(t, visibleElement(t, env, spec, "detail-title")).
+		ToHaveExactTextContent("Learn Kite")
 	domtest.Expect(t, visibleElement(t, env, spec, "detail-meta")).
-		ToHaveTextContent("Normal · Open")
+		ToHaveExactTextContent("Normal · Open")
 
 	scene := env.LastScene()
 	if scene.CommandCount == 0 || len(scene.Glyphs) == 0 {
 		t.Fatalf("expected non-empty DetailScreen scene, got commands=%d glyphs=%d", scene.CommandCount, len(scene.Glyphs))
 	}
 
-	clickElement(t, env, spec, "detail-toggle-btn")
+	env.User().Click(visibleElement(t, env, spec, "detail-toggle-btn"))
 	domtest.Expect(t, visibleElement(t, env, spec, "detail-meta")).
-		ToHaveTextContent("Normal · Done")
+		ToHaveExactTextContent("Normal · Done")
 
-	clickElement(t, env, spec, "detail-back-btn")
+	env.User().Click(visibleElement(t, env, spec, "detail-back-btn"))
 	domtest.Expect(t, visibleElement(t, env, spec, "nav-list-summary")).
-		ToHaveTextContent("List · 1 open")
-	domtest.Expect(t, visibleElement(t, env, spec, "task-done-1")).ToHaveTextContent("Done")
+		ToHaveExactTextContent("List · 1 open")
+	domtest.Expect(t, visibleElement(t, env, spec, "task-done-1")).ToHaveExactTextContent("Done")
 }
 
 func mountTutorialDemo(t *testing.T, name string) (demo.Spec, *gfxtest.Environment) {
@@ -223,12 +229,6 @@ func visibleElement(t *testing.T, env *gfxtest.Environment, spec demo.Spec, id s
 		t.Fatalf("element %q (%+v) is outside %.0fx%.0f viewport", id, r, spec.Width, spec.Height)
 	}
 	return el
-}
-
-func clickElement(t *testing.T, env *gfxtest.Environment, spec demo.Spec, id string) {
-	t.Helper()
-	r, _ := visibleElement(t, env, spec, id).GetBoundingClientRect()
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 }
 
 func waitForElementText(t *testing.T, env *gfxtest.Environment, id, want string, timeout time.Duration) {

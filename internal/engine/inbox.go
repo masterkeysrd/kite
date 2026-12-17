@@ -46,6 +46,7 @@ type Inbox[R any] struct {
 	continuous []samples[R]
 	batch      []samples[R]
 	signal     chan struct{}
+	activity   activitySlot
 }
 
 // NewInbox allocates a single wake slot for concurrent producers.
@@ -55,6 +56,7 @@ func NewInbox[R any](classify func(R) InputKey) *Inbox[R] {
 
 // Wake notifies a sleeping loop without waiting for it.
 func (in *Inbox[R]) Wake() {
+	in.activity.Load().Busy()
 	select {
 	case in.signal <- struct{}{}:
 	default:

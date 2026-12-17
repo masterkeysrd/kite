@@ -98,8 +98,7 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 
 	// Reverse via button click
 	btn := env.QuerySelector("#reverse-btn")
-	rect, _ := btn.GetBoundingClientRect()
-	env.Click(int(rect.Origin.X), int(rect.Origin.Y))
+	env.User().Click(btn)
 	env.Flush()
 
 	afterReverseIDs := getIDs()
@@ -160,8 +159,7 @@ func TestKitexInsertAtStartWithReverse(t *testing.T) {
 
 	// Action via button click
 	btn := env.QuerySelector("#action-btn")
-	rect, _ := btn.GetBoundingClientRect()
-	env.Click(int(rect.Origin.X), int(rect.Origin.Y))
+	env.User().Click(btn)
 	env.Flush()
 
 	listContainer := env.QuerySelector("#list-container")

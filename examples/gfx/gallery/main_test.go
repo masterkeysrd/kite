@@ -23,12 +23,6 @@ func bounds(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
 	return r
 }
 
-func click(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	r := bounds(t, env, id)
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-}
-
 func mount(t *testing.T) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, gfxtest.Config{
@@ -40,7 +34,7 @@ func mount(t *testing.T) *gfxtest.Environment {
 
 func caption(t *testing.T, env *gfxtest.Environment, want string) {
 	t.Helper()
-	domtest.Expect(t, env.GetNodeByID("viewer-caption")).ToHaveTextContent(want)
+	domtest.Expect(t, env.GetNodeByID("viewer-caption")).ToHaveExactTextContent(want)
 }
 
 func TestGridListsEveryPhotoAndFilters(t *testing.T) {
@@ -50,11 +44,11 @@ func TestGridListsEveryPhotoAndFilters(t *testing.T) {
 			t.Errorf("thumbnail for %s missing", p.Name)
 		}
 	}
-	domtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("9 of 9 photos")
+	domtest.Expect(t, env.GetNodeByID("count")).ToHaveExactTextContent("9 of 9 photos")
 
-	click(t, env, "filter")
+	env.User().Click(env.Screen().GetByID("filter"))
 	env.Play("DU")
-	domtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("2 of 9 photos")
+	domtest.Expect(t, env.GetNodeByID("count")).ToHaveExactTextContent("2 of 9 photos")
 	if env.GetNodeByID("thumb-dunes") == nil ||
 		env.GetNodeByID("thumb-dusk") == nil ||
 		env.GetNodeByID("thumb-aurora") != nil {
@@ -62,8 +56,8 @@ func TestGridListsEveryPhotoAndFilters(t *testing.T) {
 	}
 
 	env.Play("zzz")
-	domtest.Expect(t, env.GetNodeByID("empty")).ToHaveTextContent("No photos match “DUzzz”.")
-	domtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("0 of 9 photos")
+	domtest.Expect(t, env.GetNodeByID("empty")).ToHaveExactTextContent("No photos match “DUzzz”.")
+	domtest.Expect(t, env.GetNodeByID("count")).ToHaveExactTextContent("0 of 9 photos")
 }
 
 func TestViewerFillsTheWindowAndShowsThePhoto(t *testing.T) {
@@ -71,7 +65,7 @@ func TestViewerFillsTheWindowAndShowsThePhoto(t *testing.T) {
 	if env.GetNodeByID("viewer") != nil {
 		t.Fatal("viewer open at startup")
 	}
-	click(t, env, "thumb-aurora")
+	env.User().Click(env.Screen().GetByID("thumb-aurora"))
 	wantViewer := geom.Rect{Size: geom.Size{Width: 640, Height: 520}}
 	if got := bounds(t, env, "viewer"); got != wantViewer {
 		t.Fatalf("viewer bounds %+v should cover the whole window", got)
@@ -86,20 +80,20 @@ func TestViewerFillsTheWindowAndShowsThePhoto(t *testing.T) {
 
 func TestViewerNavigationWrapsAndRespectsTheFilter(t *testing.T) {
 	env := mount(t)
-	click(t, env, "thumb-aurora")
+	env.User().Click(env.Screen().GetByID("thumb-aurora"))
 	env.Play("<Right>")
 	caption(t, env, "Dunes  ·  2 of 9  ·  100%")
 	env.Play("<Left>", "<Left>")
 	caption(t, env, "Prism  ·  9 of 9  ·  100%")
-	click(t, env, "viewer-next")
+	env.User().Click(env.Screen().GetByID("viewer-next"))
 	caption(t, env, "Aurora  ·  1 of 9  ·  100%")
-	click(t, env, "viewer-prev")
+	env.User().Click(env.Screen().GetByID("viewer-prev"))
 	caption(t, env, "Prism  ·  9 of 9  ·  100%")
 	env.Play("<Esc>")
 
-	click(t, env, "filter")
+	env.User().Click(env.Screen().GetByID("filter"))
 	env.Play("du")
-	click(t, env, "thumb-dunes")
+	env.User().Click(env.Screen().GetByID("thumb-dunes"))
 	env.Play("<Right>")
 	caption(t, env, "Dusk  ·  2 of 2  ·  100%")
 	env.Play("<Right>")
@@ -108,7 +102,7 @@ func TestViewerNavigationWrapsAndRespectsTheFilter(t *testing.T) {
 
 func TestViewerZoomScalesTheImageAndStopsAtTheLimits(t *testing.T) {
 	env := mount(t)
-	click(t, env, "thumb-ember")
+	env.User().Click(env.Screen().GetByID("thumb-ember"))
 	for i, want := range []float32{1.5, 2, 3} {
 		env.Play("+")
 		if got := bounds(t, env, "viewer-image").Size.Width; got != fitWidth*want {
@@ -123,8 +117,8 @@ func TestViewerZoomScalesTheImageAndStopsAtTheLimits(t *testing.T) {
 	env.Play("-")
 	caption(t, env, "Ember  ·  4 of 9  ·  200%")
 	domtest.Expect(t, env.GetNodeByID("viewer-zoom-in")).ToBeDisabled(false)
-	click(t, env, "viewer-zoom-out")
-	click(t, env, "viewer-zoom-out")
+	env.User().Click(env.Screen().GetByID("viewer-zoom-out"))
+	env.User().Click(env.Screen().GetByID("viewer-zoom-out"))
 	domtest.Expect(t, env.GetNodeByID("viewer-zoom-out")).ToBeDisabled(true)
 
 	env.Play("+", "<Right>")
@@ -134,14 +128,16 @@ func TestViewerZoomScalesTheImageAndStopsAtTheLimits(t *testing.T) {
 func TestViewerClosesAndReturnsFocus(t *testing.T) {
 	for name, closeIt := range map[string]func(t *testing.T, env *gfxtest.Environment){
 		"escape": func(t *testing.T, env *gfxtest.Environment) { env.Play("<Esc>") },
-		"button": func(t *testing.T, env *gfxtest.Environment) { click(t, env, "viewer-close") },
+		"button": func(t *testing.T, env *gfxtest.Environment) {
+			env.User().Click(env.Screen().GetByID("viewer-close"))
+		},
 		"backdrop": func(t *testing.T, env *gfxtest.Environment) {
 			env.Click(6, 6)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := mount(t)
-			click(t, env, "thumb-tidepool")
+			env.User().Click(env.Screen().GetByID("thumb-tidepool"))
 			if env.GetNodeByID("viewer") == nil {
 				t.Fatal("viewer did not open")
 			}

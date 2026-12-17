@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
+
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
@@ -78,12 +78,6 @@ func emptyBarPoint(t *testing.T, env *gfxtest.Environment) (float32, float32) {
 	return r.Origin.X + r.Size.Width*0.3, r.Origin.Y + r.Size.Height/2
 }
 
-func rightClick(env *gfxtest.Environment, x, y float32) {
-	env.Window.SendMouse(x, y, event.ButtonRight, false, false)
-	env.Window.SendMouse(x, y, event.ButtonRight, true, false)
-	env.Flush()
-}
-
 func BenchmarkTitleBarStateUpdate(b *testing.B) {
 	env := newBarEnv(b, windowsTraits, overlayManaged)
 	renderBar(b, env, ui.TitleBarProps{Title: "App"})
@@ -150,7 +144,7 @@ func TestTitleBarButtonInsideDoesNotDrag(t *testing.T) {
 		Title:   "App",
 		Leading: ui.Button(ui.ButtonProps{ID: "lead-btn"}, kitex.Text("Go")),
 	})
-	clickWC(t, env, "lead-btn")
+	env.User().Click(env.Screen().GetByID("lead-btn"))
 	if env.DragCount() != 0 {
 		t.Fatalf("DragCount = %d, want 0: a focusable button must opt out of drag", env.DragCount())
 	}
@@ -186,15 +180,15 @@ func TestTitleBarRegionsMarkDragAndNoDrag(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
 	mountBar(t, env, chrome.TitleBarOptions{Title: "App", Renderer: &noDragBar{}})
 
-	clickWC(t, env, "marked-nodrag")
+	env.User().Click(env.Screen().GetByID("marked-nodrag"))
 	if env.DragCount() != 0 {
 		t.Fatalf("DragCount = %d, want 0 on an element marked no-drag", env.DragCount())
 	}
-	clickWC(t, env, "marked-drag")
+	env.User().Click(env.Screen().GetByID("marked-drag"))
 	if env.DragCount() != 1 {
 		t.Fatalf("DragCount = %d, want 1: MarkDrag overrides the button opt-out", env.DragCount())
 	}
-	clickWC(t, env, "plain")
+	env.User().Click(env.Screen().GetByID("plain"))
 	if env.DragCount() != 2 {
 		t.Fatalf("DragCount = %d, want 2 on a plain element of the bar", env.DragCount())
 	}
@@ -204,22 +198,22 @@ func TestTitleBarControlsActOnTheWindow(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
 	renderBar(t, env, ui.TitleBarProps{Title: "App"})
 
-	clickWC(t, env, "kite-titlebar-minimize")
+	env.User().Click(env.Screen().GetByID("kite-titlebar-minimize"))
 	if !env.Minimized() {
 		t.Fatal("the minimize control must minimize the window")
 	}
-	clickWC(t, env, "kite-titlebar-maximize")
+	env.User().Click(env.Screen().GetByID("kite-titlebar-maximize"))
 	if !env.Maximized() {
 		t.Fatal("the maximize control must maximize the window")
 	}
 	if env.GetNodeByID("kite-titlebar-restore") == nil {
 		t.Fatal("a maximized window must show the restore control")
 	}
-	clickWC(t, env, "kite-titlebar-restore")
+	env.User().Click(env.Screen().GetByID("kite-titlebar-restore"))
 	if env.Maximized() {
 		t.Fatal("the restore control must restore the window")
 	}
-	clickWC(t, env, "kite-titlebar-close")
+	env.User().Click(env.Screen().GetByID("kite-titlebar-close"))
 	if !env.CloseRequested() {
 		t.Fatal("the close control must ask the window to close")
 	}
@@ -284,8 +278,8 @@ func TestTitleBarDoubleClickFollowsTrait(t *testing.T) {
 func TestTitleBarRightClickFollowsTrait(t *testing.T) {
 	env := newBarEnv(t, windowsTraits, overlayManaged)
 	renderBar(t, env, ui.TitleBarProps{Title: "App"})
-	x, y := emptyBarPoint(t, env)
-	rightClick(env, x, y)
+	env.User().ContextClick(env.Screen().GetByID("kite-titlebar"))
+
 	if got := env.WindowMenuCalls(); len(got) != 1 {
 		t.Fatalf("WindowMenuCalls = %v, want one entry", got)
 	}
@@ -294,8 +288,8 @@ func TestTitleBarRightClickFollowsTrait(t *testing.T) {
 	mac.TitleBarRightClick = backend.TitleBarRightClickNone
 	env2 := newBarEnv(t, mac, overlayManaged)
 	renderBar(t, env2, ui.TitleBarProps{Title: "App"})
-	x, y = emptyBarPoint(t, env2)
-	rightClick(env2, x, y)
+	env2.User().ContextClick(env2.Screen().GetByID("kite-titlebar"))
+
 	if got := env2.WindowMenuCalls(); len(got) != 0 {
 		t.Fatalf("WindowMenuCalls = %v, want none without the right-click convention", got)
 	}
@@ -347,7 +341,7 @@ func TestOverridingOnlyCreateControlRestylesDefaultControls(t *testing.T) {
 			t.Fatalf("missing %s: the default group must build controls through the controller", id)
 		}
 	}
-	clickWC(t, env, "brand-close")
+	env.User().Click(env.Screen().GetByID("brand-close"))
 	if !env.CloseRequested() {
 		t.Fatal("a restyled control keeps the window action")
 	}
@@ -402,7 +396,7 @@ func TestKitexControlsRendererOverridesOnlyControl(t *testing.T) {
 			t.Fatalf("missing %s: the Kitex group must build controls through the controller", id)
 		}
 	}
-	clickWC(t, env, "kx-minimize")
+	env.User().Click(env.Screen().GetByID("kx-minimize"))
 	if !env.Minimized() {
 		t.Fatal("a Kitex control is bound to the window action")
 	}
@@ -437,11 +431,11 @@ func TestKitexRegionProps(t *testing.T) {
 	renderBar(t, env, ui.TitleBarProps{Renderer: ui.KitexTitleBar(&regionsBar{})})
 	env.Flush()
 
-	clickWC(t, env, "kx-nodrag")
+	env.User().Click(env.Screen().GetByID("kx-nodrag"))
 	if env.DragCount() != 0 {
 		t.Fatalf("DragCount = %d, want 0 on NoDragProps", env.DragCount())
 	}
-	clickWC(t, env, "kx-drag")
+	env.User().Click(env.Screen().GetByID("kx-drag"))
 	if env.DragCount() != 1 {
 		t.Fatalf("DragCount = %d, want 1 on DragRegionProps", env.DragCount())
 	}

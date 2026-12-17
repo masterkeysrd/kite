@@ -21,21 +21,21 @@ func TestClipboardListenersFollowApp(t *testing.T) {
 	copyEvent := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	copyEvent.SetText("hello")
 	shell.DispatchEvent(copyEvent)
-	domtest.Expect(t, status).ToHaveTextContent(`Copied: "hello"`)
+	domtest.Expect(t, status).ToHaveExactTextContent(`Copied: "hello"`)
 
 	pasteEvent := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	pasteEvent.SetText("world")
 	shell.DispatchEvent(pasteEvent)
-	domtest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+	domtest.Expect(t, status).ToHaveExactTextContent(`Pasted Text: "world"`)
 
 	shell.RemoveChild(root)
 	shell.DispatchEvent(copyEvent)
-	domtest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+	domtest.Expect(t, status).ToHaveExactTextContent(`Pasted Text: "world"`)
 	pasteEvent.SetText("detached")
 	shell.DispatchEvent(pasteEvent)
-	domtest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+	domtest.Expect(t, status).ToHaveExactTextContent(`Pasted Text: "world"`)
 
 	shell.AppendChild(root)
 	shell.DispatchEvent(pasteEvent)
-	domtest.Expect(t, status).ToHaveTextContent(`Pasted Text: "detached"`)
+	domtest.Expect(t, status).ToHaveExactTextContent(`Pasted Text: "detached"`)
 }

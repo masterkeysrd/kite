@@ -37,7 +37,12 @@ type Environment struct {
 	Backend       *mock.Backend
 	cleanups      []func()
 	pressedButton event.MouseButton
+	tb            testing.TB
+	user          domtest.User
 }
+
+// Screen searches the terminal document and its overlays.
+func (e *Environment) Screen() domtest.Screen { return e.Queries.Bind(e.tb) }
 
 // SetColorScheme changes the simulated terminal scheme.
 func (e *Environment) SetColorScheme(scheme style.ColorScheme) {
@@ -106,6 +111,7 @@ func Bind(t testing.TB, eng *term.Engine, b *mock.Backend) *Environment {
 	env := &Environment{
 		Engine:  eng,
 		Backend: b,
+		tb:      t,
 	}
 
 	env.Queries = domtest.ForDocument(env.Document(), env.Flush)

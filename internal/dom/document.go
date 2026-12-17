@@ -51,8 +51,9 @@ func DispatcherFor(doc dom.Document) *event.Dispatcher {
 type Document struct {
 	lifecycle
 	BaseNode
-	body dom.Element
-	byID map[string]dom.Element
+	body     dom.Element
+	readOnly bool
+	byID     map[string]dom.Element
 
 	overlays  []OverlayRecord
 	nextOrder int
@@ -110,6 +111,10 @@ var _ dom.Document = (*Document)(nil)
 func NewDocument() *Document {
 	return NewDocumentWithBody(nil)
 }
+
+// Freeze seals a standalone snapshot before publication on the building
+// goroutine. Subsequent DOM writes are programming errors.
+func (d *Document) Freeze() { d.readOnly = true }
 
 // NewDocumentWithBody adopts a detached port element as the document's body.
 func NewDocumentWithBody(body dom.Element) *Document {

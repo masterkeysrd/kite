@@ -33,7 +33,9 @@ type animEpoch struct {
 	start time.Time
 }
 
+// Painter records a fragment tree into a scene.
 type Painter struct {
+	backgrounds          map[render.Object]backend.Color
 	clipped, nextClipped map[clippedLeaf]struct{}
 	animEpochs           map[render.Object]animEpoch
 	Scene                *Scene
@@ -159,7 +161,21 @@ type SelectionRect struct {
 	Bg   backend.Color
 }
 
+// TrackBackgrounds enables test-only fill recording before the first frame.
+func (p *Painter) TrackBackgrounds() { p.backgrounds = make(map[render.Object]backend.Color) }
+
+// Background returns the last painted fill on the document loop.
+func (p *Painter) Background(ro render.Object) backend.Color { return p.backgrounds[ro] }
+
+func (p *Painter) recordBackground(ro render.Object, c backend.Color) {
+	if p.backgrounds != nil && c.A > 0 {
+		p.backgrounds[ro] = c
+	}
+}
+
+// Paint records one frame on the document loop.
 func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
+	clear(p.backgrounds)
 	p.HasActiveAnimation = false
 	p.highlightFound = false
 	p.paintedOnce = true
@@ -810,6 +826,7 @@ func (p *Painter) box(
 			Bounds:     geom.Rect{Size: p.Scene.Viewport()},
 			Background: color(c.Background),
 		})
+		p.recordBackground(ro, color(c.Background))
 		unfilled := *c
 		unfilled.Background = style.Color{}
 		c = &unfilled
@@ -919,6 +936,7 @@ func (p *Painter) box(
 			if fill.Bounds.Size.Width > 0 && fill.Bounds.Size.Height > 0 &&
 				activeClip.Overlaps(fill.Bounds) {
 				p.drawQuad(fill)
+				p.recordBackground(ro, fill.Background)
 			}
 			q.Background = backend.Color{}
 		} else if f.TablePerimeter != 0 && q.Background.A > 0 {
@@ -926,6 +944,7 @@ func (p *Painter) box(
 			fill := tableBackground(snapped, q.BorderWidths, f.TablePerimeter)
 			if activeClip.Overlaps(fill) {
 				p.surf.DrawRect(backend.Rect{Bounds: fill, Background: q.Background})
+				p.recordBackground(ro, q.Background)
 			}
 			q.Background = backend.Color{}
 		}
@@ -942,6 +961,7 @@ func (p *Painter) box(
 			}
 			if q.Background.A > 0 || q.BorderWidths != (backend.BorderWidths{}) {
 				p.drawQuad(q)
+				p.recordBackground(ro, q.Background)
 			}
 		}
 	}

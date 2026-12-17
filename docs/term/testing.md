@@ -32,9 +32,25 @@ Use `termtest.Expect` for terminal layout and `termtest.ExpectCursor` for a loca
 
 ## Drive input
 
-Focus a control before calling `env.Type("hello")`. Use `env.Play("<Tab>", "<Enter>")`
-for key sequences or `env.Click(x, y)` for a mouse interaction in cells. Flush again
-before assertions. Attach `domtest.SpyEvents(t, target, eventType)` **before** sending
+Use `screen, user := env.Screen(), env.User()` in either harness. Prefer
+`screen.GetByRole(dom.RoleButton, "Save")`, then `GetByLabelText`, `GetByText`,
+and finally `GetByID`. Each has `Query` (nil), `Get` (required), `Find` (context
+first) and `All` forms. `screen.Within(el)` scopes them; the document includes overlays.
+
+`user.Click(el)`, `DoubleClick`, `ContextClick` and `Hover` hit-test the center.
+`TryClick` returns a target error instead of failing. `user.Type(el, "hello")` clicks
+before typing. `user.Keyboard("{Ctrl>}a{/Ctrl}")` holds and releases Control;
+`user.Tab()` moves focus. Actions settle tasks, microtasks and rendering before
+returning. Future animation ticks advance on later manual frames.
+
+`domtest.Expect(t, el)` checks `ToBeInTheDocument()`, `ToBeVisible()` (a non-hidden
+box intersecting the viewport), `ToHaveAccessibleName(name)`, `ToHaveTextContent(part)`
+for substrings and `ToHaveExactTextContent(text)` for equality. Use
+`domtest.ExpectNone(t, screen.QueryByID("missing"))` for absence.
+
+Coordinate input such as `env.Click(x, y)` is a low-level escape hatch for cell
+positions, not an element action. Flush after raw input. Attach
+`domtest.SpyEvents(t, target, eventType)` **before** sending
 input, then use `AssertFiredCount` to distinguish one activation from two. For
 asynchronous work, use `domtest.Eventually(t, predicate, timeout)` instead of sleeping.
 

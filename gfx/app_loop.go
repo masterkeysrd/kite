@@ -10,15 +10,16 @@ import (
 )
 
 type appLoop struct {
-	mu      sync.Mutex
-	wake    chan struct{}
-	macro   []func()
-	micro   []func()
-	closed  bool
-	drained bool
-	pool    *engine.Scheduler
-	done    chan struct{}
-	final   func()
+	mu       sync.Mutex
+	wake     chan struct{}
+	macro    []func()
+	micro    []func()
+	closed   bool
+	drained  bool
+	pool     *engine.Scheduler
+	done     chan struct{}
+	final    func()
+	activity *engine.Activity
 }
 
 var _ scheduler.Scheduler = (*appLoop)(nil)
@@ -34,6 +35,7 @@ func (l *appLoop) start() {
 }
 
 func (l *appLoop) signal() {
+	l.activity.Busy()
 	select {
 	case l.wake <- struct{}{}:
 	default:
@@ -113,6 +115,9 @@ func (l *appLoop) take() (func(), bool) {
 		return popTask(&l.macro), false
 	}
 	if !l.drained {
+		if l.activity != nil {
+			l.activity.Rest(func() bool { return true })
+		}
 		return nil, false
 	}
 	if l.final != nil {

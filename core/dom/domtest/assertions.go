@@ -96,11 +96,27 @@ func (a *Assertion) ToHaveValueContaining(want string, msgs ...any) *Assertion {
 	return a
 }
 
+func (a *Assertion) aria(name string, want bool, msgs []any) {
+	a.tb.Helper()
+	el, ok := state[dom.Element](a)
+	if !ok {
+		return
+	}
+	v, ok := el.Attribute("aria-" + name)
+	if !ok || (v != "true" && v != "false") {
+		a.tb.Errorf("%T has no %s state%s", a.node, name, suffix(msgs))
+		return
+	}
+	a.check(name, v == "true", want, msgs)
+}
+
 // ToBeChecked checks the checked state, not the submission value.
 func (a *Assertion) ToBeChecked(want bool, msgs ...any) *Assertion {
 	a.tb.Helper()
-	if c, ok := state[dom.Checkable](a); ok {
+	if c, ok := trait[dom.Checkable](a.node, unwrapFallback); ok {
 		a.check("checked", c.Checked(), want, msgs)
+	} else {
+		a.aria("checked", want, msgs)
 	}
 	return a
 }
@@ -111,13 +127,78 @@ func (a *Assertion) ToBeDisabled(want bool, msgs ...any) *Assertion {
 	if v, ok := unwrapFallback.Disabled(a.node); ok {
 		a.check("disabled", v, want, msgs)
 	} else {
-		a.tb.Errorf("%T has no disabled state%s", a.node, suffix(msgs))
+		a.aria("disabled", want, msgs)
 	}
 	return a
 }
 
-// ToHaveTextContent checks the exact text of the subtree.
+// ExpectNone reports a non-nil query result without stopping the test.
+func ExpectNone(tb testing.TB, node dom.Node) {
+	tb.Helper()
+	if node != nil {
+		tb.Errorf("expected no node, got %T", node)
+	}
+}
+
+// ToBeInTheDocument checks that the node is connected.
+func (a *Assertion) ToBeInTheDocument(msgs ...any) *Assertion {
+	a.tb.Helper()
+	a.check("connected", a.node.IsConnected(), true, msgs)
+	return a
+}
+
+// ToBeVisible checks for a connected, non-hidden box intersecting the viewport.
+func (a *Assertion) ToBeVisible(msgs ...any) *Assertion {
+	a.tb.Helper()
+	if el, ok := state[dom.Element](a); ok {
+		a.check("visible", visible(el), true, msgs)
+	}
+	return a
+}
+
+func visible(el dom.Element) bool {
+	if !el.IsConnected() {
+		return false
+	}
+	for n := el; n != nil; n = n.ParentElement() {
+		if _, hidden := n.Attribute("hidden"); hidden {
+			return false
+		}
+	}
+	r, ok := el.GetBoundingClientRect()
+	if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 {
+		return false
+	}
+	layout := el.OwnerDocument().Layout()
+	if layout == nil {
+		return false
+	}
+	v := layout.ViewportSize()
+	return r.Origin.X < v.Width && r.Origin.Y < v.Height &&
+		r.Origin.X+r.Size.Width > 0 && r.Origin.Y+r.Size.Height > 0
+}
+
+// ToHaveAccessibleName checks the computed accessible name.
+func (a *Assertion) ToHaveAccessibleName(want string, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if el, ok := state[dom.Element](a); ok {
+		a.check("accessible name", dom.AccessibleName(el), want, msgs)
+	}
+	return a
+}
+
+// ToHaveTextContent checks for a literal substring of the subtree text.
 func (a *Assertion) ToHaveTextContent(want string, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if got := a.node.TextContent(); !strings.Contains(got, want) {
+		a.tb.Errorf("text content = %q, want substring %q%s", got, want, suffix(msgs))
+	}
+	return a
+}
+
+// ToHaveExactTextContent checks the entire subtree text.
+func (a *Assertion) ToHaveExactTextContent(want string, msgs ...any) *Assertion {
+
 	a.tb.Helper()
 	if got, ok := textMatches(a.node, want); !ok {
 		a.check("text content", got, want, msgs)

@@ -145,10 +145,7 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 	endX := relBounds.Origin.X + relBounds.Size.Width - 4
 
 	// Drag-select across "Release".
-	env.Window.SendMouse(startX, midY, event.ButtonLeft, false, false)
-	env.Window.SendMouse(endX, midY, event.ButtonLeft, false, true)
-	env.Window.SendMouse(endX, midY, event.ButtonLeft, true, false)
-	env.Flush()
+	env.DragAndDrop(startX, midY, endX, midY)
 
 	if got := env.Window.Document().Selection().String(); got != "Release" {
 		t.Fatalf("selected text = %q, want %q", got, "Release")
@@ -179,10 +176,7 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 	}
 	bEndX := buildBounds.Origin.X + buildBounds.Size.Width - 4
 
-	env.Window.SendMouse(startX, midY, event.ButtonLeft, false, false)
-	env.Window.SendMouse(bEndX, midY, event.ButtonLeft, false, true)
-	env.Window.SendMouse(bEndX, midY, event.ButtonLeft, true, false)
-	env.Flush()
+	env.DragAndDrop(startX, midY, bEndX, midY)
 
 	hitRel, hitBuild := false, false
 	for _, q := range env.LastScene().Rects {

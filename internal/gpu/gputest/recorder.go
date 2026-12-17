@@ -61,6 +61,14 @@ type FrameSnapshot struct {
 	Layers          map[backend.LayerID]LayerInfo
 }
 
+// RectFor resolves a recorded rectangle command without assuming draw order.
+func (f FrameSnapshot) RectFor(c Command) backend.Rect {
+	if c.Kind != CmdRect || c.Index < 0 || c.Index >= len(f.Rects) {
+		return backend.Rect{}
+	}
+	return f.Rects[c.Index]
+}
+
 // LayerChain returns the layers around id, outermost first.
 func (f FrameSnapshot) LayerChain(id backend.LayerID) []backend.LayerID {
 	var chain []backend.LayerID

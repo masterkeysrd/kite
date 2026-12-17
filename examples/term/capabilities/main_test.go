@@ -41,7 +41,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 
 	// Ring Bell and check BEL output + state update
 	b.Output.Reset()
-	h.ClickByID("cap-bell-btn")
+	h.User().Click(h.Screen().GetByID("cap-bell-btn"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Rings: 1")
 	if !strings.Contains(b.Output.String(), "\x07") {
@@ -50,27 +50,27 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 
 	// Test ProgressBar states and percentage controls
 	b.Output.Reset()
-	h.ClickByID("cap-prog-50")
+	h.User().Click(h.Screen().GetByID("cap-prog-50"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("State: Normal | Progress: 50%")
 	if !strings.Contains(b.Output.String(), "\x1b]9;4;1;50") {
 		t.Fatalf("expected OSC 9;4 normal 50%% in backend output, got %q", b.Output.String())
 	}
 
-	h.ClickByID("cap-prog-inc")
+	h.User().Click(h.Screen().GetByID("cap-prog-inc"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("State: Normal | Progress: 70%")
 
-	h.ClickByID("cap-prog-dec")
+	h.User().Click(h.Screen().GetByID("cap-prog-dec"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("State: Normal | Progress: 50%")
 
-	h.ClickByID("cap-prog-100")
+	h.User().Click(h.Screen().GetByID("cap-prog-100"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("State: Normal | Progress: 100%")
 
 	b.Output.Reset()
-	h.ClickByID("cap-prog-indeterminate")
+	h.User().Click(h.Screen().GetByID("cap-prog-indeterminate"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("State: Indeterminate | Progress: 100%")
 	if !strings.Contains(b.Output.String(), "\x1b]9;4;3") {
@@ -78,7 +78,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 	}
 
 	b.Output.Reset()
-	h.ClickByID("cap-prog-error")
+	h.User().Click(h.Screen().GetByID("cap-prog-error"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("State: Error | Progress: 100%")
 	if !strings.Contains(b.Output.String(), "\x1b]9;4;2;100") {
@@ -86,7 +86,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 	}
 
 	b.Output.Reset()
-	h.ClickByID("cap-prog-paused")
+	h.User().Click(h.Screen().GetByID("cap-prog-paused"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("State: Paused | Progress: 100%")
 	if !strings.Contains(b.Output.String(), "\x1b]9;4;4;100") {
@@ -94,7 +94,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 	}
 
 	b.Output.Reset()
-	h.ClickByID("cap-prog-hide")
+	h.User().Click(h.Screen().GetByID("cap-prog-hide"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("State: Hide | Progress: 100%")
 	if !strings.Contains(b.Output.String(), "\x1b]9;4;0") {
@@ -115,21 +115,21 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 		t.Fatalf("backend title = %q, want %q", got, "Kite Capabilities")
 	}
 
-	h.ClickByID("cap-title-build")
+	h.User().Click(h.Screen().GetByID("cap-title-build"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Active Title: Build Running…")
 	if got := b.Title(); got != "Build Running…" {
 		t.Fatalf("backend title = %q, want %q", got, "Build Running…")
 	}
 
-	h.ClickByID("cap-title-done")
+	h.User().Click(h.Screen().GetByID("cap-title-done"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Active Title: All Checks Passed")
 	if got := b.Title(); got != "All Checks Passed" {
 		t.Fatalf("backend title = %q, want %q", got, "All Checks Passed")
 	}
 
-	h.ClickByID("cap-title-input")
+	h.User().Click(h.Screen().GetByID("cap-title-input"))
 	h.Play("<End>", "!")
 	h.Flush()
 	h.ExpectScreen().ToContainText("Active Title: All Checks Passed!")
@@ -138,7 +138,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 	}
 
 	// 3. Input & Mouse tab
-	h.ClickByID("tab-input-mouse")
+	h.User().Click(h.Screen().GetByID("tab-input-mouse"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Keyboard & Mouse Event Monitor").
@@ -151,7 +151,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 		ToContainText("Key: k").
 		ToContainText("Mods: Ctrl")
 
-	h.ClickByID("cap-mouse-target")
+	h.User().Click(h.Screen().GetByID("cap-mouse-target"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Target Clicks: 1").

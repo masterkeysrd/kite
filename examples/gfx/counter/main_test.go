@@ -18,16 +18,12 @@ func TestSessionActions(t *testing.T) {
 	for _, id := range []string{"increment", "theme"} {
 		el := env.GetNodeByID(id)
 		domtest.Expect(t, el).ToHaveID(id)
-		r, ok := el.GetBoundingClientRect()
-		if !ok {
-			t.Fatalf("missing bounds for %s", id)
-		}
-		env.Click(r.Origin.X+4, r.Origin.Y+4)
+		env.User().Click(el)
 	}
 	if got := store.Get(); got != (session{Count: 1, Dark: true}) {
 		t.Errorf("after clicking both buttons: %+v", got)
 	}
-	domtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("01")
+	domtest.Expect(t, env.GetNodeByID("count")).ToHaveExactTextContent("01")
 	frame := env.LastScene()
 	if len(frame.Shadows) == 0 || len(frame.Glyphs) == 0 {
 		t.Fatal("card shadow or text missing")

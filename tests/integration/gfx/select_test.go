@@ -73,7 +73,7 @@ func TestSelectClickOpensMenuBelowAndChoosing(t *testing.T) {
 	sel, changes := fruitSelect()
 	env := mountSelect(t, sel)
 
-	clickEl(t, env, sel)
+	env.User().Click(sel)
 	if !menuOpen(env) || !sel.IsOpen() {
 		t.Fatal("clicking the select should open the menu")
 	}
@@ -98,7 +98,7 @@ func TestSelectClickOpensMenuBelowAndChoosing(t *testing.T) {
 		}
 	}
 
-	clickEl(t, env, optionItem(t, env, "pear"))
+	env.User().Click(optionItem(t, env, "pear"))
 	if menuOpen(env) || sel.IsOpen() {
 		t.Fatal("choosing an option should close the menu")
 	}
@@ -181,21 +181,21 @@ func TestSelectEscapeAndClickOutsideCloseWithoutChanging(t *testing.T) {
 	sel, changes := fruitSelect()
 	env := mountSelect(t, sel)
 
-	clickEl(t, env, sel)
+	env.User().Click(sel)
 	env.Play("<Down>", "<Esc>")
 	if menuOpen(env) {
 		t.Fatal("Escape should close the menu")
 	}
 	domtest.Expect(t, sel).ToBeFocused()
 
-	clickEl(t, env, sel)
+	env.User().Click(sel)
 	env.Click(380, 380)
 	if menuOpen(env) {
 		t.Fatal("a click outside should close the menu")
 	}
 
-	clickEl(t, env, sel)
-	clickEl(t, env, sel)
+	env.User().Click(sel)
+	env.User().Click(sel)
 	if menuOpen(env) {
 		t.Fatal("clicking the trigger again should close the menu")
 	}
@@ -208,15 +208,19 @@ func TestSelectDisabledOptionAndSelectAreInert(t *testing.T) {
 	sel, changes := fruitSelect()
 	env := mountSelect(t, sel)
 
-	clickEl(t, env, sel)
-	clickEl(t, env, optionItem(t, env, "plum"))
+	env.User().Click(sel)
+	if env.User().TryClick(optionItem(t, env, "plum")) == nil {
+		t.Fatal("disabled option accepted")
+	}
 	if !menuOpen(env) || len(*changes) != 0 {
 		t.Fatalf("a disabled option must not be chosen or close the menu; open=%v changes=%v", menuOpen(env), *changes)
 	}
 	env.Play("<Esc>")
 
 	sel.SetDisabled(true)
-	clickEl(t, env, sel)
+	if env.User().TryClick(sel) == nil {
+		t.Fatal("disabled select accepted")
+	}
 	env.Play("<Tab>", "<Down>")
 	if menuOpen(env) {
 		t.Fatal("a disabled select must not open")
@@ -237,7 +241,7 @@ func TestSelectRingIsKeyboardOnly(t *testing.T) {
 	sel, _ := fruitSelect()
 	env := mountSelect(t, sel)
 
-	clickEl(t, env, sel)
+	env.User().Click(sel)
 	env.Play("<Esc>")
 	env.Flush()
 	if got := rings(env, backend.Color{}); got != 0 {
@@ -259,7 +263,7 @@ func TestSelectIsRemovedCleanlyWhileOpen(t *testing.T) {
 	})
 	env.Window.Body().AppendChild(host)
 	env.Flush()
-	clickEl(t, env, sel)
+	env.User().Click(sel)
 	host.RemoveChild(sel)
 	env.Flush()
 	if menuOpen(env) {
@@ -291,8 +295,8 @@ func TestDeclarativeSelectIsControlled(t *testing.T) {
 		t.Fatalf("label = %q, want Pear from the Value prop", sel.Label())
 	}
 
-	clickEl(t, env, sel)
-	clickEl(t, env, optionItem(t, env, "apple"))
+	env.User().Click(sel)
+	env.User().Click(optionItem(t, env, "apple"))
 	if value != "apple" || sel.Label() != "Apple" {
 		t.Errorf("after choosing: value=%q label=%q, want apple / Apple", value, sel.Label())
 	}

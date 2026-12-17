@@ -27,13 +27,13 @@ func TestKitexNodeReuseTerm(t *testing.T) {
 			root := ui.CreateRoot(container)
 			root.Render(ui.Box(ui.BoxProps{}, tc.node, tc.node))
 			env.Flush()
-			domtest.Expect(t, container).ToHaveTextContent("xx")
+			domtest.Expect(t, container).ToHaveExactTextContent("xx")
 			root.Render(ui.Box(ui.BoxProps{}))
 			env.Flush()
-			domtest.Expect(t, container).ToHaveTextContent("")
+			domtest.Expect(t, container).ToHaveExactTextContent("")
 			root.Unmount()
 			env.Flush()
-			domtest.Expect(t, container).ToHaveTextContent("")
+			domtest.Expect(t, container).ToHaveExactTextContent("")
 		})
 	}
 }

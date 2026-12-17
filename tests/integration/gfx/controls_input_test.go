@@ -305,7 +305,7 @@ func TestDialogCoversTheWindowAndTrapsFocus(t *testing.T) {
 	if env.GetNodeByID("dialog") != nil {
 		t.Fatal("the dialog is open before it was asked for")
 	}
-	clickEl(t, env, env.GetNodeByID("open"))
+	env.User().Click(env.GetNodeByID("open"))
 	dialog := env.GetNodeByID("dialog")
 	if dialog == nil {
 		t.Fatal("the dialog did not open")
@@ -341,13 +341,13 @@ func TestDialogCancelAndFocusRestore(t *testing.T) {
 	cancels, closeOnCancel := 0, true
 	uitest.Mount(t, env, dialogApp(&cancels, &closeOnCancel))
 	env.Flush()
-	clickEl(t, env, env.GetNodeByID("open"))
+	env.User().Click(env.GetNodeByID("open"))
 
 	card := rectOf(t, env.GetNodeByID("card"))
 	if mid := card.Origin.X + card.Size.Width/2; mid < 199 || mid > 201 {
 		t.Fatalf("the card is centered at x=%g, want 200", mid)
 	}
-	clickEl(t, env, env.GetNodeByID("card"))
+	env.User().Click(env.GetNodeByID("card"))
 	if cancels != 0 {
 		t.Fatal("clicking inside the card must not cancel")
 	}
@@ -360,19 +360,19 @@ func TestDialogCancelAndFocusRestore(t *testing.T) {
 		t.Errorf("focus after closing is %q, want the button that opened it", got)
 	}
 
-	clickEl(t, env, env.GetNodeByID("open"))
+	env.User().Click(env.GetNodeByID("open"))
 	env.Play("<Esc>")
 	if cancels != 2 || env.GetNodeByID("dialog") != nil {
 		t.Errorf("Escape: cancels=%d open=%v", cancels, env.GetNodeByID("dialog") != nil)
 	}
 
 	closeOnCancel = false
-	clickEl(t, env, env.GetNodeByID("open"))
+	env.User().Click(env.GetNodeByID("open"))
 	env.Play("<Esc>")
 	if cancels != 3 || env.GetNodeByID("dialog") == nil {
 		t.Error("the dialog never closes itself; the owner decides")
 	}
-	clickEl(t, env, env.GetNodeByID("no"))
+	env.User().Click(env.GetNodeByID("no"))
 	if env.GetNodeByID("dialog") != nil {
 		t.Error("the owner can close the dialog from inside it")
 	}
@@ -635,11 +635,11 @@ func TestDeclarativeControlsFollowTheirProps(t *testing.T) {
 		t.Fatalf("initial props: area=%q bar=%v", area.Value(), bar.Value())
 	}
 
-	clickEl(t, env, env.GetNodeByID("label"))
+	env.User().Click(env.GetNodeByID("label"))
 	if !checked || !box.Checked() {
 		t.Error("clicking the label should toggle the declarative checkbox and report it")
 	}
-	clickEl(t, env, env.GetNodeByID("ra"))
+	env.User().Click(env.GetNodeByID("ra"))
 	if radio != "a" || group.Value() != "a" {
 		t.Errorf("selecting a radio should report it: radio=%q group=%q", radio, group.Value())
 	}

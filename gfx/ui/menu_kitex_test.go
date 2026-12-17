@@ -93,7 +93,7 @@ func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
 	)
 
 	env.ShowContextMenu(ctxMenu, 20, 20)
-	if _, _, open := env.ContextMenu(); !open {
+	if env.QueryContextMenu() == nil {
 		t.Fatal("expected context menu open")
 	}
 
@@ -121,28 +121,25 @@ func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
 	// Clicking disabled item does not trigger or close.
 	offBtn := env.GetNodeByID("kite-menu-item-off")
 	domtest.Expect(t, offBtn).ToBeDisabled(true)
-	if rect, ok := offBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }); ok {
-		r, found := rect.GetBoundingClientRect()
-		if !found {
-			t.Fatal("missing bounds for disabled item")
-		}
-		env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+	domtest.Expect(t, offBtn).ToBeVisible()
+	if env.User().TryClick(offBtn) == nil {
+		t.Fatal("disabled menu accepted click")
 	}
+
 	if disabledHits != 0 {
 		t.Fatal("disabled item should not fire OnClick")
 	}
-	if _, _, open := env.ContextMenu(); !open {
+	if env.QueryContextMenu() == nil {
 		t.Fatal("clicking disabled item should not close menu")
 	}
 
 	// Click Copy item -> invokes OnClick and closes overlay.
-	if r, ok := copyBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect(); ok {
-		env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-	}
+	env.User().Click(copyBtn)
+
 	if copyHits != 1 {
 		t.Fatalf("copyHits = %d, want 1", copyHits)
 	}
-	if _, _, open := env.ContextMenu(); open {
+	if env.QueryContextMenu() != nil {
 		t.Fatal("expected context menu to close after clicking item")
 	}
 
@@ -152,21 +149,21 @@ func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
 	if subHits != 1 {
 		t.Fatalf("subHits = %d, want 1 via keyboard submenu navigation", subHits)
 	}
-	if _, _, open := env.ContextMenu(); open {
+	if env.QueryContextMenu() != nil {
 		t.Fatal("expected context menu to close after submenu Enter")
 	}
 
 	// Escape closes menu.
 	env.ShowContextMenu(ctxMenu, 20, 20)
 	env.Play("<Esc>")
-	if _, _, open := env.ContextMenu(); open {
+	if env.QueryContextMenu() != nil {
 		t.Fatal("expected Escape to close context menu")
 	}
 
 	// Click outside closes menu.
 	env.ShowContextMenu(ctxMenu, 20, 20)
 	env.Click(450, 350)
-	if _, _, open := env.ContextMenu(); open {
+	if env.QueryContextMenu() != nil {
 		t.Fatal("expected click outside to close context menu")
 	}
 }
@@ -198,21 +195,14 @@ func TestDeclarativeMenuBarComponent(t *testing.T) {
 	if fileBtn == nil {
 		t.Fatal("expected top-level menu bar button")
 	}
-	r, ok := fileBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
-	if !ok {
-		t.Fatal("missing bounds for File button")
-	}
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+	env.User().Click(fileBtn)
 
 	openItem := env.GetNodeByID("kite-menu-item-open")
 	if openItem == nil {
 		t.Fatal("expected File dropdown item 'open' to render in overlay")
 	}
-	ir, ok := openItem.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
-	if !ok {
-		t.Fatal("missing bounds for Open dropdown item")
-	}
-	env.Click(ir.Origin.X+ir.Size.Width/2, ir.Origin.Y+ir.Size.Height/2)
+	env.User().Click(openItem)
+
 	if hits != 1 {
 		t.Fatalf("hits = %d, want 1", hits)
 	}
@@ -259,11 +249,7 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 		t.Fatal("missing bounds for main-bar")
 	}
 	actBtn := env.GetNodeByID("kite-menubar-item-actions")
-	ar, ok := actBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
-	if !ok {
-		t.Fatal("missing bounds for Actions button")
-	}
-	env.Click(ar.Origin.X+ar.Size.Width/2, ar.Origin.Y+ar.Size.Height/2)
+	env.User().Click(actBtn)
 
 	checkedEl := env.GetNodeByID("kite-menu-item-checked-item")
 	uncheckedEl := env.GetNodeByID("kite-menu-item-unchecked-item")
@@ -318,15 +304,14 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 	if subBtn == nil {
 		t.Fatal("expected nested submenu item 'badge-sub'")
 	}
-	sr, _ := subBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
-	env.Click(sr.Origin.X+sr.Size.Width/2, sr.Origin.Y+sr.Size.Height/2)
+	env.User().Click(subBtn)
 
 	leaf := env.GetNodeByID("kite-menu-item-badge-active")
 	if leaf == nil {
 		t.Fatal("expected nested submenu leaf 'badge-active' to open")
 	}
-	lr, _ := leaf.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
-	env.Click(lr.Origin.X+lr.Size.Width/2, lr.Origin.Y+lr.Size.Height/2)
+	env.User().Click(leaf)
+
 	if subHits != 1 {
 		t.Fatalf("subHits = %d, want 1", subHits)
 	}
@@ -378,19 +363,6 @@ func focusedID(env *gfxtest.Environment) string {
 		return el.ID()
 	}
 	return ""
-}
-
-func clickID(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	el := env.GetNodeByID(id)
-	if el == nil {
-		t.Fatalf("missing element %q", id)
-	}
-	r, ok := el.GetBoundingClientRect()
-	if !ok {
-		t.Fatalf("element %q has no bounds", id)
-	}
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 }
 
 func TestWindowMenuForms(t *testing.T) {
@@ -569,22 +541,22 @@ func TestMenuBarKeysOffWithoutTrait(t *testing.T) {
 
 func TestMenuBarAndButtonClickAgainToClose(t *testing.T) {
 	env := newBarEnv(t, false)
-	clickID(t, env, "kite-menubar-item-file")
+	env.User().Click(env.Screen().GetByID("kite-menubar-item-file"))
 	if !menuOpen(env) {
 		t.Fatal("click did not open the bar menu")
 	}
-	clickID(t, env, "kite-menubar-item-file")
+	env.User().Click(env.Screen().GetByID("kite-menubar-item-file"))
 	if menuOpen(env) {
 		t.Fatal("clicking the entry again did not close its menu")
 	}
 
 	fileMenu := barMenu().Items[0].Submenu
 	uitest.Mount(t, env, ui.MenuButton.Props(ui.MenuButtonProps{ID: "btn", Menu: fileMenu}))
-	clickID(t, env, "btn")
+	env.User().Click(env.Screen().GetByID("btn"))
 	if !menuOpen(env) {
 		t.Fatal("click did not open the button menu")
 	}
-	clickID(t, env, "btn")
+	env.User().Click(env.Screen().GetByID("btn"))
 	if menuOpen(env) {
 		t.Fatal("clicking the button again did not close its menu")
 	}
@@ -723,8 +695,7 @@ func contextTestMenu(subHits *int) menu.Menu {
 }
 
 func menuOpen(env *gfxtest.Environment) bool {
-	_, _, open := env.ContextMenu()
-	return open
+	return env.QueryContextMenu() != nil
 }
 
 func TestContextMenuKeyboardOpenNavigateAndDismiss(t *testing.T) {

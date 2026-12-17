@@ -6,31 +6,16 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/internal/term/host"
-	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
-
-func clickAt(eng *host.Terminal, x, y int) {
-	eng.ProcessRawEvent(&backend.RawMouseEvent{
-		X:      x,
-		Y:      y,
-		Button: event.ButtonLeft,
-		Up:     false,
-	})
-	eng.ProcessRawEvent(&backend.RawMouseEvent{
-		X:      x,
-		Y:      y,
-		Button: event.ButtonLeft,
-		Up:     true,
-	})
-}
 
 func TestEngine_HitTestTranslatedAndNestedElements(t *testing.T) {
 	b := mock.New(30, 10)
 	eng := host.New(b, host.Options{})
-	defer eng.Stop()
+	env := termtest.Bind(t, eng, b)
 
 	bgClicks := 0
 	btnClicks := 0
@@ -71,7 +56,7 @@ func TestEngine_HitTestTranslatedAndNestedElements(t *testing.T) {
 
 	// Layout origin of btn is (0, 0); visual origin is (7, 2)..(12, 3).
 	// Clicking original layout position (1, 0) must NOT hit btn.
-	clickAt(eng, 1, 0)
+	env.Click(1, 0)
 	if btnClicks != 0 {
 		t.Fatalf("click at untranslated layout (1,0) hit btn (%d times)", btnClicks)
 	}
@@ -80,7 +65,7 @@ func TestEngine_HitTestTranslatedAndNestedElements(t *testing.T) {
 	}
 
 	// Clicking translated visual position (8, 2) MUST hit btn.
-	clickAt(eng, 8, 2)
+	env.Click(8, 2)
 	if btnClicks != 1 {
 		t.Fatalf("click at translated visual (8,2) btnClicks = %d, want 1", btnClicks)
 	}
@@ -91,7 +76,7 @@ func TestEngine_DeclarativeAnimationTickingHitTestAndVisibilityGating(t *testing
 	clk := newFakeClock(t0)
 	b := mock.New(30, 6)
 	eng := host.New(b, host.Options{Clock: clk})
-	defer eng.Stop()
+	env := termtest.Bind(t, eng, b)
 
 	slide := &style.Animation{
 		From:     style.S().Transform(style.TranslateX(style.Cells(0))),
@@ -134,7 +119,7 @@ func TestEngine_DeclarativeAnimationTickingHitTestAndVisibilityGating(t *testing
 	if got := b.LastFrame().Surface.CellAt(5, 0).Content; got != "M" {
 		t.Fatalf("t=200ms cell (5,0) = %q, want 'M'", got)
 	}
-	clickAt(eng, 6, 0)
+	env.Click(6, 0)
 	if clicks != 1 {
 		t.Fatalf("click on animated mover at visual x=6 gave clicks=%d, want 1", clicks)
 	}

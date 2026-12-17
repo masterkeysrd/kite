@@ -21,6 +21,10 @@ type OptionElement struct {
 }
 
 var _ Element = (*OptionElement)(nil)
+var _ dom.Option = (*OptionElement)(nil)
+
+// Label returns the text displayed by the select.
+func (o *OptionElement) Label() string { return o.text }
 
 // NewOption creates a new OptionElement owned by doc.
 func NewOption(doc dom.Document, text, value string) *OptionElement {

@@ -1,7 +1,6 @@
 package core_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -114,22 +113,6 @@ func mountVariant(t *testing.T, spec demo.Spec, reactive func() kitex.Node, impe
 	return env
 }
 
-func clickScreenText(t *testing.T, env *termtest.Environment, target string) {
-	t.Helper()
-	lines := termtest.ExpectScreen(t, env).Lines()
-	for y, line := range lines {
-		before, _, found := strings.Cut(line, target)
-		if !found {
-			continue
-		}
-		x := len([]rune(before)) + len([]rune(target))/2
-		env.Click(x, y)
-		env.Flush()
-		return
-	}
-	t.Fatalf("text %q not found on screen:\n%s", target, strings.Join(lines, "\n"))
-}
-
 func TestElementDemosMountAndRender(t *testing.T) {
 	for _, tc := range elementDemoCases {
 		spec, ok := demo.Lookup(tc.name)
@@ -191,13 +174,13 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Enter password")
-				env.Type("secret")
-				env.Flush()
+				termtest.ExpectScreen(t, env).ToContainText("Enter password")
+				env.User().Type(env.Screen().GetByRole(dom.RoleTextbox, ""), "secret")
+
 				termtest.ExpectScreen(t, env).
 					ToContainText("••••••").
 					ToContainText("Ready to sign in")
-				clickScreenText(t, env, "Sign in")
+				env.User().Click(env.Screen().GetByText("Sign in"))
 				termtest.ExpectScreen(t, env).ToContainText("Signed in")
 			})
 		}
@@ -208,7 +191,8 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Branch name")
+				termtest.ExpectScreen(t, env).ToContainText("Branch name")
+				env.User().Click(env.Screen().GetByRole(dom.RoleTextbox, ""))
 				env.Type("main")
 				env.Flush()
 				termtest.ExpectScreen(t, env).ToContainText("main (4 chars)")
@@ -221,7 +205,7 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Add tests")
+				env.User().Click(env.Screen().GetByText("Add tests"))
 				env.SendKey(key.Key{Code: key.KeyEnter})
 				env.Type("Ship")
 				env.Flush()
@@ -237,9 +221,9 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Send release notes")
+				env.User().Click(env.Screen().GetByText("Send release notes"))
 				termtest.ExpectScreen(t, env).ToContainText("[X]")
-				clickScreenText(t, env, "Your name")
+				env.User().Click(env.Screen().GetByText("Your name"))
 				env.Type("Ada")
 				env.Flush()
 				termtest.ExpectScreen(t, env).ToContainText("Ada")
@@ -252,11 +236,13 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Deploy")
+				env.User().Click(env.Screen().GetByText("Deploy"))
 				termtest.ExpectScreen(t, env).ToContainText("Pressed 1 times")
-				clickScreenText(t, env, "Disable")
+				env.User().Click(env.Screen().GetByText("Disable"))
 				termtest.ExpectScreen(t, env).ToContainText("Enable")
-				clickScreenText(t, env, "Deploy")
+				if env.User().TryClick(env.Screen().GetByText("Deploy")) == nil {
+					t.Fatal("disabled deploy accepted")
+				}
 				termtest.ExpectScreen(t, env).ToContainText("Pressed 1 times")
 			})
 		}
@@ -267,7 +253,7 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Email alerts")
+				env.User().Click(env.Screen().GetByText("Email alerts"))
 				termtest.ExpectScreen(t, env).
 					ToContainText("[X]").
 					ToContainText("Notifications: On")
@@ -280,7 +266,7 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Weekly")
+				env.User().Click(env.Screen().GetByText("Weekly"))
 				termtest.ExpectScreen(t, env).ToContainText("Digest: weekly")
 			})
 		}
@@ -291,12 +277,13 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Europe")
+				termtest.ExpectScreen(t, env).ToContainText("Europe")
+				env.User().Click(env.Screen().GetByRole(dom.RoleCombobox, ""))
 				termtest.ExpectScreen(t, env).
 					ToContainText("Europe").
 					ToContainText("North America").
 					ToContainText("Asia Pacific")
-				clickScreenText(t, env, "Asia Pacific")
+				env.User().Click(env.Screen().GetByText("Asia Pacific"))
 				termtest.ExpectScreen(t, env).ToContainText("Selected value: ap")
 			})
 		}
@@ -307,10 +294,10 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Fill")
+				env.User().Click(env.Screen().GetByText("Fill"))
 				termtest.ExpectScreen(t, env).
 					ToContainText(`user="ada" admin=true`)
-				clickScreenText(t, env, "Reset")
+				env.User().Click(env.Screen().GetByText("Reset"))
 				termtest.ExpectScreen(t, env).
 					ToContainText(`user="" admin=false`)
 			})
@@ -322,10 +309,10 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "Help")
+				env.User().Click(env.Screen().GetByText("Help"))
 				termtest.ExpectScreen(t, env).
 					ToContainText("Press Tab to move between fields")
-				clickScreenText(t, env, "Help")
+				env.User().Click(env.Screen().GetByText("Help"))
 				termtest.ExpectScreen(t, env).
 					ToNotContainText("Press Tab to move between fields")
 			})
@@ -337,11 +324,11 @@ func TestElementDemoInteractions(t *testing.T) {
 		for _, v := range variants(tc) {
 			t.Run(v.label, func(t *testing.T) {
 				env := mountVariant(t, spec, v.reactive, v.imperative)
-				clickScreenText(t, env, "About")
+				env.User().Click(env.Screen().GetByText("About"))
 				termtest.ExpectScreen(t, env).
 					ToContainText("Release monitor").
 					ToContainText("Close")
-				clickScreenText(t, env, "Close")
+				env.User().Click(env.Screen().GetByText("Close"))
 				termtest.ExpectScreen(t, env).
 					ToNotContainText("Release monitor")
 			})

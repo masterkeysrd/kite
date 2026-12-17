@@ -9,9 +9,9 @@ import (
 	"math"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
@@ -34,13 +34,13 @@ func TestMetalGfxCard(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	win := offscreen.New(offscreen.Config{
+	env := gfxtest.New(t, gfxtest.Config{Offscreen: offscreen.Config{
 		Width:       180,
 		Height:      120,
 		ScaleFactor: 2,
 		Frames:      gputest.NewFrames(driver, surface),
-	})
-	t.Cleanup(win.Close)
+	}})
+	win := env.Window
 	card := style.S().
 		Width(style.Px(174)).
 		Height(style.Px(114)).
@@ -126,9 +126,7 @@ func TestMetalGfxCard(t *testing.T) {
 	if fill < 100 || ink < 5 {
 		t.Fatalf("button interior %v: %d fill pixels, %d glyph pixels", interior, fill, ink)
 	}
-	x, y := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-	win.SendMouse(x, y, event.ButtonLeft, false, false)
-	win.SendMouse(x, y, event.ButtonLeft, true, false)
+	env.User().Click(btn)
 	if n := countPixels(readFrame(), color.RGBA{170, 50, 20, 255}); n < 100 {
 		t.Fatalf("clicked button: %d updated fill pixels", n)
 	}

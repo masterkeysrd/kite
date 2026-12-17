@@ -32,7 +32,7 @@ func bounds(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
 
 // click presses the center of the element, first scrolling the card grid until
 // the element is on screen, as a user would.
-func click(t *testing.T, env *gfxtest.Environment, id string) {
+func inView(t *testing.T, env *gfxtest.Environment, id string) dom.Element {
 	t.Helper()
 	gridEl := env.GetNodeByID("grid")
 	grid := bounds(t, env, "grid")
@@ -47,11 +47,12 @@ func click(t *testing.T, env *gfxtest.Environment, id string) {
 		case inGrid && center < grid.Origin.Y+12:
 			env.Wheel(grid.Origin.X+20, grid.Origin.Y+20, 0, -120)
 		default:
-			env.Click(r.Origin.X+r.Size.Width/2, center)
-			return
+			return el
+
 		}
 	}
 	t.Fatalf("could not scroll %q into view", id)
+	return nil
 }
 
 func mount(t *testing.T) *gfxtest.Environment {
@@ -69,7 +70,7 @@ func text(t *testing.T, env *gfxtest.Environment, id, want string) {
 	if el == nil {
 		t.Fatalf("missing element %q", id)
 	}
-	domtest.Expect(t, el).ToHaveTextContent(want)
+	domtest.Expect(t, el).ToHaveExactTextContent(want)
 }
 
 func attr(t *testing.T, env *gfxtest.Environment, id, name string) string {
@@ -109,8 +110,8 @@ func TestEveryElementHasACard(t *testing.T) {
 
 func TestGalleryShowsEveryGFXTag(t *testing.T) {
 	env := mount(t)
-	click(t, env, "demo-tip-button")
-	click(t, env, "demo-dialog-open")
+	env.User().Click(inView(t, env, "demo-tip-button"))
+	env.User().Click(inView(t, env, "demo-dialog-open"))
 
 	seen := tags(env)
 	for _, tag := range []string{
@@ -185,23 +186,23 @@ func TestCategoriesAndSearchFilterTheCards(t *testing.T) {
 	env := mount(t)
 	text(t, env, "nav-forms", "Forms  ·  6")
 
-	click(t, env, "nav-forms")
+	env.User().Click(inView(t, env, "nav-forms"))
 	text(t, env, "count", "6 of 16 components")
 	if env.GetNodeByID("card-button") == nil || env.GetNodeByID("card-box") != nil {
 		t.Fatal("the Forms category should keep only form cards")
 	}
 
-	click(t, env, "search")
+	env.User().Click(inView(t, env, "search"))
 	env.Play("radio")
 	text(t, env, "count", "1 of 16 components")
 	if env.GetNodeByID("card-radio") == nil || env.GetNodeByID("card-button") != nil {
 		t.Fatal("searching for radio should keep only the radio card")
 	}
 
-	click(t, env, "nav-all")
+	env.User().Click(inView(t, env, "nav-all"))
 	text(t, env, "count", "1 of 16 components")
 
-	click(t, env, "search")
+	env.User().Click(inView(t, env, "search"))
 	env.Play("<End>", "zzz")
 	text(t, env, "empty", "No components match “radiozzz”.")
 	text(t, env, "count", "0 of 16 components")
@@ -210,44 +211,44 @@ func TestCategoriesAndSearchFilterTheCards(t *testing.T) {
 func TestButtonCountsClicksAndDisabledOneIsInert(t *testing.T) {
 	env := mount(t)
 	text(t, env, "demo-button", "Clicks: 0")
-	click(t, env, "demo-button")
-	click(t, env, "demo-button")
+	env.User().Click(inView(t, env, "demo-button"))
+	env.User().Click(inView(t, env, "demo-button"))
 	text(t, env, "demo-button", "Clicks: 2")
-	click(t, env, "demo-button-reset")
+	env.User().Click(inView(t, env, "demo-button-reset"))
 	text(t, env, "demo-button", "Clicks: 0")
 	domtest.Expect(t, env.GetNodeByID("demo-button-disabled")).ToBeDisabled(true)
 }
 
 func TestTextFieldsEchoWhatYouType(t *testing.T) {
 	env := mount(t)
-	click(t, env, "demo-name")
+	env.User().Click(inView(t, env, "demo-name"))
 	env.Play("Ada")
 	text(t, env, "demo-greeting", "Hello, Ada!")
 
-	click(t, env, "demo-secret")
+	env.User().Click(inView(t, env, "demo-secret"))
 	env.Play("hunter2")
 	text(t, env, "demo-secret-count", "7 characters in the passphrase.")
 
-	click(t, env, "demo-bio")
+	env.User().Click(inView(t, env, "demo-bio"))
 	env.Play("hi", "<Enter>", "there")
 	text(t, env, "demo-bio-count", "8 / 140 characters")
 }
 
 func TestLabelFocusesItsField(t *testing.T) {
 	env := mount(t)
-	click(t, env, "demo-label-input-label")
+	env.User().Click(inView(t, env, "demo-label-input-label"))
 	domtest.Expect(t, env.GetNodeByID("demo-label-input")).ToBeFocused()
 }
 
 func TestChoicesRespondToLabelsAndKeys(t *testing.T) {
 	env := mount(t)
 	text(t, env, "demo-checks", "News is on. Terms are off.")
-	click(t, env, "demo-terms-label")
-	click(t, env, "demo-news")
+	env.User().Click(inView(t, env, "demo-terms-label"))
+	env.User().Click(inView(t, env, "demo-news"))
 	text(t, env, "demo-checks", "News is off. Terms are on.")
 
 	text(t, env, "demo-plan-value", "Selected plan: pro.")
-	click(t, env, "demo-plan-team-label")
+	env.User().Click(inView(t, env, "demo-plan-team-label"))
 	text(t, env, "demo-plan-value", "Selected plan: team.")
 	env.Play("<Right>")
 	text(t, env, "demo-plan-value", "Selected plan: free.")
@@ -265,16 +266,18 @@ func TestSelectChoosesAFruitAndSkipsTheDisabledOne(t *testing.T) {
 	env := mount(t)
 	text(t, env, "demo-fruit-value", "Nothing chosen yet.")
 
-	click(t, env, "demo-fruit")
+	env.User().Click(inView(t, env, "demo-fruit"))
 	menu, trigger := bounds(t, env, "demo-fruit-menu"), bounds(t, env, "demo-fruit")
 	if !adjacent(menu, trigger) {
 		t.Errorf("menu %+v should sit directly below or above its trigger %+v", menu, trigger)
 	}
-	click(t, env, "demo-fruit-option-durian")
+	if env.User().TryClick(inView(t, env, "demo-fruit-option-durian")) == nil {
+		t.Fatal("disabled fruit accepted")
+	}
 	if env.GetNodeByID("demo-fruit-menu") == nil {
 		t.Fatal("the disabled option should leave the menu open")
 	}
-	click(t, env, "demo-fruit-option-cherry")
+	env.User().Click(inView(t, env, "demo-fruit-option-cherry"))
 	if env.GetNodeByID("demo-fruit-menu") != nil {
 		t.Fatal("choosing should close the menu")
 	}
@@ -291,14 +294,14 @@ func TestProgressMovesAndStaysInRange(t *testing.T) {
 	}
 	full := bounds(t, env, "demo-progress").Size.Width
 	for range 8 {
-		click(t, env, "demo-progress-more")
+		env.User().Click(inView(t, env, "demo-progress-more"))
 	}
 	text(t, env, "demo-progress-value", "100%")
 	if got := attr(t, env, "demo-progress", "aria-valuenow"); got != "100" {
 		t.Errorf("aria-valuenow = %q, want 100 (clamped)", got)
 	}
 	for range 12 {
-		click(t, env, "demo-progress-less")
+		env.User().Click(inView(t, env, "demo-progress-less"))
 	}
 	text(t, env, "demo-progress-value", "0%")
 	if bounds(t, env, "demo-progress").Size.Width != full {
@@ -322,12 +325,12 @@ func TestOverlayOpensBesideItsAnchorAndCloses(t *testing.T) {
 	if env.GetNodeByID("demo-tip") != nil {
 		t.Fatal("the tip should start closed")
 	}
-	click(t, env, "demo-tip-button")
+	env.User().Click(inView(t, env, "demo-tip-button"))
 	tip, anchor := bounds(t, env, "demo-tip"), bounds(t, env, "demo-tip-button")
 	if !adjacent(tip, anchor) {
 		t.Errorf("tip %+v should sit directly below or above its anchor %+v", tip, anchor)
 	}
-	click(t, env, "demo-tip-button")
+	env.User().Click(inView(t, env, "demo-tip-button"))
 	if env.GetNodeByID("demo-tip") != nil {
 		t.Fatal("a second press should close the tip")
 	}
@@ -337,7 +340,7 @@ func TestDialogTrapsFocusAndReportsTheDecision(t *testing.T) {
 	env := mount(t)
 	text(t, env, "demo-dialog-result", "No decision yet.")
 
-	click(t, env, "demo-dialog-open")
+	env.User().Click(inView(t, env, "demo-dialog-open"))
 	dialog := bounds(t, env, "demo-dialog")
 	if dialog.Size.Width != windowWidth || dialog.Size.Height != windowHeight {
 		t.Errorf("dialog %+v should fill the window", dialog)
@@ -349,11 +352,11 @@ func TestDialogTrapsFocusAndReportsTheDecision(t *testing.T) {
 	text(t, env, "demo-dialog-result", "Dismissed the dialog.")
 	domtest.Expect(t, env.GetNodeByID("demo-dialog-open")).ToBeFocused()
 
-	click(t, env, "demo-dialog-open")
-	click(t, env, "demo-dialog-confirm")
+	env.User().Click(inView(t, env, "demo-dialog-open"))
+	env.User().Click(inView(t, env, "demo-dialog-confirm"))
 	text(t, env, "demo-dialog-result", "Settings were reset.")
 
-	click(t, env, "demo-dialog-open")
-	click(t, env, "demo-dialog-cancel")
+	env.User().Click(inView(t, env, "demo-dialog-open"))
+	env.User().Click(inView(t, env, "demo-dialog-cancel"))
 	text(t, env, "demo-dialog-result", "Kept your settings.")
 }

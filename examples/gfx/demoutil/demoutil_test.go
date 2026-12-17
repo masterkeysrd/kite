@@ -62,7 +62,7 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 	uitest.Mount(t, env, TestApp())
 	env.Flush()
 
-	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Section One")
+	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveExactTextContent("Section One")
 
 	card := env.GetNodeByID("card-1")
 	cLight, _ := style.ComputedFor(card)
@@ -78,11 +78,7 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 	}
 
 	navTwo := env.GetNodeByID("nav-two")
-	r, ok := navTwo.GetBoundingClientRect()
-	if !ok {
-		t.Fatal("missing nav-two bounds")
-	}
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+	env.User().Click(navTwo)
 	env.Flush()
-	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Section Two")
+	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveExactTextContent("Section Two")
 }

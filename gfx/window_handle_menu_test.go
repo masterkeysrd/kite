@@ -8,6 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/chrome"
@@ -96,13 +97,11 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	if got := mw.ctxMenuCalls.Load(); got != 0 {
 		t.Fatalf("native ContextMenuTarget calls = %d, want 0 under a managed context menu", got)
 	}
-	triggered := make(chan bool, 1)
-	pApp.post(func() {
-		triggered <- testHost(win).TriggerMenu("act")
+	win.Post(func() {
+		testHost(win).SendKey(key.Key{Code: key.KeyDown})
+		testHost(win).SendKey(key.Key{Code: key.KeyEnter})
 	})
-	if !<-triggered {
-		t.Fatal("expected TriggerMenu(act) to succeed on overlay context menu")
-	}
+
 	waitUntil(t, func() bool { return clicked.Load() == 1 }, "overlay context menu callback")
 
 	// Switching live to PresentNative restores native ContextMenuTarget without clearing

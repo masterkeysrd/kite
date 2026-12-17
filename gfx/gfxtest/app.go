@@ -15,5 +15,6 @@ func NewApp(tb testing.TB, cfg gfx.AppConfig, p *FakePlatform) *gfx.App {
 	if err != nil {
 		tb.Fatalf("gfxtest.NewApp: %v", err)
 	}
+	app.ObserveLoops(p.app.loops.observe(tb))
 	return app
 }

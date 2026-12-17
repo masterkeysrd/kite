@@ -32,6 +32,9 @@ func AssertMutable(n dom.Node) {
 func (b *BaseNode) assertMutable() {
 	b.assertInTask()
 	if d, ok := b.ownerDocument.(*Document); ok && d != nil {
+		if d.readOnly {
+			panic("kite: mutation of a read-only DOM snapshot")
+		}
 		if phase := Phase(d.phase.Load()); phase != InTask {
 			names := [...]string{Sync: "Sync", Style: "Style", Layout: "Layout", Paint: "Paint"}
 			panic("kite: DOM mutation during " + names[phase])

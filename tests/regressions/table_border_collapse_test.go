@@ -126,7 +126,7 @@ func TestTable_BorderSeparateVsCollapse_BothPorts(t *testing.T) {
 		}
 
 		// Verify seam pixel (cx0+cw0-0.5, cy0+10) is painted with border ONCE and NO background from c01.
-		quads := colEnv.LastScene().Rects[1:]
+		quads := colEnv.LastScene().DocumentRects()
 		bgHits, borderHits := countQuadsCoveringPoint(quads, cx0+cw0-0.5, cy0+10)
 		if borderHits != 1 {
 			t.Errorf("collapsed vertical seam border hits = %d, want 1", borderHits)
@@ -240,7 +240,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 		env.Flush()
 
 		x0, y0, w0, h0 := gfxBounds(t, env, c00)
-		quads := env.LastScene().Rects[1:]
+		quads := env.LastScene().DocumentRects()
 
 		// Vertical inner seam (x = x0 + w0 - 0.5, y = y0 + 10)
 		if _, borderHits := countQuadsCoveringPoint(quads, x0+w0-0.5, y0+10); borderHits != 1 {
@@ -301,7 +301,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 			t.Errorf("B1.Y = %g, want %g", by1, by0+bh0-1)
 		}
 
-		quads := env.LastScene().Rects[1:]
+		quads := env.LastScene().DocumentRects()
 		// At y = hy + hh - 0.5 (inside H0's winning 2px red bottom border):
 		// B0's quad was inset by 1px on top (starts at hy + hh), so ONLY H0 paints border here, and B0's background does NOT cover it!
 		var borderColors []backend.Color

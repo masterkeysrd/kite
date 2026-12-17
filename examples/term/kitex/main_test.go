@@ -24,11 +24,11 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 		ToContainText("Kitex VDOM Reconciler Dashboard").
 		ToContainText("Item A (Clicks: 0)")
 
-	h.ClickByID("list-add-btn")
+	h.User().Click(h.Screen().GetByID("list-add-btn"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Item D (Clicks: 0)")
 
-	h.ClickByID("list-inc-1")
+	h.User().Click(h.Screen().GetByID("list-inc-1"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Item A (Clicks: 1)")
 
@@ -52,7 +52,7 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 		ToContainText("Outer Provider (Providing: dark)").
 		ToContainText("Nested Inner Provider (Providing: blue)")
 
-	h.ClickByID("ctx-toggle-outer")
+	h.User().Click(h.Screen().GetByID("ctx-toggle-outer"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Outer Provider (Providing: blue)")
 
@@ -63,15 +63,15 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 		ToContainText("Kitex Ref & Hook Demonstration").
 		ToContainText("Ref Clicks (won't update UI directly): 0")
 
-	h.ClickByID("refs-inc-btn")
+	h.User().Click(h.Screen().GetByID("refs-inc-btn"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Ref Clicks (won't update UI directly): 0")
 
-	h.ClickByID("refs-render-btn")
+	h.User().Click(h.Screen().GetByID("refs-render-btn"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Ref Clicks (won't update UI directly): 1")
 
-	h.ClickByID("refs-focus-btn")
+	h.User().Click(h.Screen().GetByID("refs-focus-btn"))
 	h.Flush()
 	if !h.Env.HasFocus(h.GetNodeByID("refs-input")) {
 		t.Fatalf("expected refs-input to be focused after clicking Focus Input Field via Ref")
@@ -83,18 +83,18 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToContainText("Kitex Ref & Hook Demonstration")
 
 	// Switch to Effects tab via clickable tab button.
-	h.ClickByID("tab-effects")
+	h.User().Click(h.Screen().GetByID("tab-effects"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Kitex Effect Hooks & Lifecycle Demo").
 		ToContainText("Elapsed Time:").
 		ToContainText("Total Messages Received: 0")
 
-	h.ClickByID("effects-broadcast-btn")
+	h.User().Click(h.Screen().GetByID("effects-broadcast-btn"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Total Messages Received: 1")
 
-	h.ClickByID("effects-toggle-sub-btn")
+	h.User().Click(h.Screen().GetByID("effects-toggle-sub-btn"))
 	h.Flush()
 	h.ExpectScreen().ToNotContainText("Total Messages Received:")
 
@@ -105,11 +105,11 @@ func TestKitexShowcase_AllTabs(t *testing.T) {
 		ToContainText("Kitex VDOM UseReducer Form Demo").
 		ToContainText("Role: Developer")
 
-	h.ClickByID("reducer-role-Designer")
+	h.User().Click(h.Screen().GetByID("reducer-role-Designer"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Role: Designer")
 
-	h.ClickByID("reducer-submit")
+	h.User().Click(h.Screen().GetByID("reducer-submit"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Form Submitted Successfully!")
 }

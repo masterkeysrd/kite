@@ -35,16 +35,12 @@ func TestGreeter(t *testing.T) {
 		Offscreen: offscreen.Config{Width: 320, Height: 120},
 	})
 
-	field := domtest.ByID[dom.Element](t, env, "name")
-	bounds, ok := field.GetBoundingClientRect()
-	if !ok {
-		t.Fatal("name field has no layout")
-	}
-	env.Click(bounds.Origin.X+4, bounds.Origin.Y+4)
-	env.Play("Ada")
+	screen, user := env.Screen(), env.User()
+	field := screen.GetByRole(dom.RoleTextbox, "Name")
+	user.Type(field, "Ada")
 
 	domtest.Expect(t, field).ToHaveValue("Ada").ToBeFocused()
-	domtest.Expect(t, env.GetNodeByID("greeting")).ToHaveTextContent("Hello, Ada")
+	domtest.Expect(t, screen.GetByID("greeting")).ToHaveExactTextContent("Hello, Ada")
 }
 ```
 
@@ -69,6 +65,19 @@ configuring a live environment, use `h := uitest.Mount(t, env, node)` once and
 
 ## Send input
 
+Prefer `screen, user := env.Screen(), env.User()` in either harness. Look up by
+`GetByRole(role, name)`, `GetByLabelText`, `GetByText`, then `GetByID`. Each has
+`Query` (nil), `Get` (required), `Find` (context first) and `All` forms. The
+screen searches overlays too. `screen.Within(el)` scopes the same queries.
+
+`user.Click(el)`, `DoubleClick`, `ContextClick`, `Hover` and `Type(el, text)`
+hit-test the center and fail for covered or disabled targets. `TryClick` returns
+the error. `user.Keyboard("{Ctrl>}a{/Ctrl}")` holds and releases Control;
+`user.Tab()` advances focus. Actions settle tasks, microtasks and rendering.
+Manually stepped hosts sample ongoing animation on the next frame.
+
+Use coordinate input only as a low-level escape hatch for positional tests:
+
 | Method | Sends |
 | --- | --- |
 | `env.Click(x, y)` | Press and release the left button at a point |
@@ -78,7 +87,7 @@ configuring a live environment, use `h := uitest.Mount(t, env, node)` once and
 | `env.Wheel(x, y, dx, dy)` | Scroll at a point |
 | `env.Play(actions...)` | Type text, or send key chords |
 
-Coordinates are logical pixels in window space. Find an element's position with `GetBoundingClientRect()` and click inside it, as in the first test.
+Coordinates are logical pixels in window space.
 
 `Play` treats an ordinary string as typed text and a string in angle brackets as a chord: `env.Play("notes", "<Backspace>", "<Cmd+a>")`. It fails the test on an unknown key or modifier.
 
@@ -89,7 +98,11 @@ Coordinates are logical pixels in window space. Find an element's position with 
 | Method | Checks |
 | --- | --- |
 | `ToHaveID(id)` | The element's ID |
-| `ToHaveTextContent(text)` | The text of the node and its descendants |
+| `ToHaveTextContent(text)` | A substring of the subtree text |
+| `ToHaveExactTextContent(text)` | The entire subtree text |
+| `ToBeInTheDocument()` | The node is connected |
+| `ToBeVisible()` | A connected, non-hidden box intersects the viewport |
+| `ToHaveAccessibleName(name)` | The computed accessible name |
 | `ToHaveValue(v)` | The exact value of a `dom.FormControl` such as `TextInput` |
 | `ToHaveValueContaining(text)` | A substring of a string-valued control |
 | `ToBeDisabled(want)` | Read-only disabled state from `dom.DisabledState` |
@@ -98,7 +111,9 @@ Coordinates are logical pixels in window space. Find an element's position with 
 | `ToHaveClass(class)` | The entire class string |
 | `ToHaveChildCount(n)` / `ToHaveChildrenText(texts)` | Direct public children in order |
 
-`env.GetNodeByID(id)` returns the first element with that ID, or `nil`. Give elements an `ID` when a test needs to find them. `Expect` fails the test immediately on a nil node instead of panicking.
+`env.GetNodeByID(id)` returns the first element with that ID, or `nil`. Prefer
+roles and names to test-specific IDs. `Expect` stops immediately on a nil node;
+`domtest.ExpectNone(t, node)` reports an unexpected match without stopping the test.
 
 Use `env.QueryByText(text)` for an optional match, `env.GetByText(t, text)` for a
 required one, or `env.FindByText(ctx, text)` to flush and retry. The `ByTextMatch`
@@ -106,6 +121,11 @@ variants take a regular expression. `domtest.SpyEvents(t, target, kind)` records
 events until cleanup.
 
 ## Inspect what was drawn
+
+Use `env.PaintOf(el).Background` to read the element's painted fill before layer
+compositing, even when two elements share bounds. `env.Canvas().Background` reads
+the initial viewport fill. `env.LastScene().DocumentRects()` excludes that fill;
+`scene.RectFor(cmd)` resolves a rectangle command when testing draw order.
 
 An element can exist in the DOM and still be clipped, covered, or drawn with the wrong style. `env.LastScene()` returns the most recent frame:
 
@@ -138,6 +158,30 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 
 ## Test menus, trays, and floating panels
 
+```go
+user := env.User()
+user.ContextClick(env.Screen().GetByID("context-zone"))
+user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Save"))
+domtest.ExpectNone(t, env.QueryContextMenu())
+```
+
+Kite-drawn overlays and popup windows use their actual DOM and normal hit-testing.
+Only OS-drawn menus skip the pointer hit-test: the harness projects a read-only
+snapshot with names, states and submenus. Clicking an enabled action uses the
+selection callback; disabled items reject the click and leave the menu open.
+
+For managed popup windows call `fp.EnablePopupWindows()` before opening, then use
+`live := fakeWindow.Harness()` with `live.Screen()`, `live.User()` and the same menu
+queries. The fake backend accepts native context menus. `fp.HostAppMenu()` enables
+native application menus. Live queries run on the owning document loop; pass the
+results to the user driver rather than reading DOM state outside a document task.
+
+Only the harness waits. Live user actions and `fp.WaitForIdle()` wait on passive
+activity signals for the app pump, callback queue, platform commands and every
+window, panel and popup loop. Posted work invalidates an idle observation. A
+two-second timeout names busy resources. No observer is installed by default;
+production loops do not wait for one another or change their scheduling.
+
 `gfxtest.New` attaches the overlay context menu fallback and supplies a memory tray.
 Use `cfg.Offscreen.Tray` for a custom tray or `cfg.NoTray = true` to omit the default.
 `gfxtest.NewTrayPanel(t, cfg)` starts hidden.
@@ -146,10 +190,12 @@ Use `cfg.Offscreen.Tray` for a custom tray or `cfg.NoTray = true` to omit the de
 | --- | --- |
 | `env.Tray()` | Access the auto-wired `*tray.MemoryTray` (icon, title, tooltip, menu) |
 | `env.ClickTray(ev)` | Simulate a left/right/middle tray click with optional screen anchor and flush |
-| `env.AppMenu()` | Inspect the engine's current application menu snapshot |
+| `env.AppMenu()` / `env.QueryAppMenu()` | Require a displayed bar or return its root or nil |
+| `env.RegisteredAppMenu()` | Inspect the registered model independently of presentation |
+| `env.TrayMenu()` | Query the memory tray's menu as a native menu projection |
 | `env.ShowContextMenu(m, x, y)` | Open a context menu at `(x, y)` and flush |
-| `env.ContextMenu()` | Inspect the active fallback context menu, origin, and open flag |
-| `env.TriggerMenu(id)` | Trigger an enabled item by ID (context menu first, then application menu) and flush |
+| `env.ContextMenu()` | Require the open menu; `Origin` holds its anchor |
+| `env.QueryContextMenu()` | Return the open menu root or nil |
 | `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `WindowState.Visible`) |
 | `env.SetAppMenuHosted(hosted)` | Simulate the resolved application menu presentation: `true` is `PresentNative` (the OS bar shows it, `ui.AppMenu` renders nothing), `false` is `PresentManaged` |
 | `env.AppMenuHosted()` | Report whether the simulated OS bar shows the application menu |

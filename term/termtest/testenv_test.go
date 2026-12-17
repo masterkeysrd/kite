@@ -107,7 +107,7 @@ func TestNewAssertions(t *testing.T) {
 	domtest.Expect(t, box).
 		ToHaveID("my-box").
 		ToHaveClass("active").
-		ToHaveTextContent("Hello World")
+		ToHaveExactTextContent("Hello World")
 
 	domtest.Expect(t, checkbox).
 		ToBeChecked(true).
@@ -384,30 +384,31 @@ func TestElementClicks(t *testing.T) {
 	root := element.Box().AddChild(btn)
 	env.Mount(root)
 
-	// ClickElement works even before an explicit Flush().
-	env.ClickElement(btn)
+	// user click works even before an explicit Flush().
+	env.User().Click(btn)
 	if clicks.Load() != 1 {
-		t.Fatalf("expected 1 click after ClickElement, got %d", clicks.Load())
+		t.Fatalf("expected 1 click after user click, got %d", clicks.Load())
 	}
 
-	env.ClickByText(t, "Press Me")
+	env.User().Click(env.Screen().GetByText("Press Me"))
 	if clicks.Load() != 2 {
-		t.Fatalf("expected 2 clicks after ClickByText, got %d", clicks.Load())
+		t.Fatalf("expected 2 clicks after user click, got %d", clicks.Load())
 	}
 
-	env.ClickByID(t, "press-btn")
+	env.User().Click(env.Screen().GetByID("press-btn"))
 	if clicks.Load() != 3 {
-		t.Fatalf("expected 3 clicks after ClickByID, got %d", clicks.Load())
+		t.Fatalf("expected 3 clicks after user click, got %d", clicks.Load())
 	}
 
-	// Nil element is a no-op.
-	env.ClickElement(nil)
+	if env.User().TryClick(nil) == nil || clicks.Load() != 3 {
+		t.Error("nil click must fail without activation")
+	}
 
 	// Missing ID fails tb.
 	spy := &spyTB{TB: t}
-	env.ClickByID(spy, "no-such-id")
+	env.Queries.Bind(spy).GetByID("no-such-id")
 	if !spy.failed {
-		t.Errorf("expected ClickByID to fail for missing ID")
+		t.Errorf("expected user click to fail for missing ID")
 	}
 }
 

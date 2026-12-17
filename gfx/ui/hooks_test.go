@@ -37,11 +37,11 @@ func TestUseColorSchemeFollowsTheHost(t *testing.T) {
 		return ui.Box(ui.BoxProps{ID: "scheme"}, kitex.Text(ui.UseColorScheme().String()))
 	})
 	uitest.Mount(t, env, Probe())
-	domtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("dark")
+	domtest.Expect(t, env.GetNodeByID("scheme")).ToHaveExactTextContent("dark")
 
 	env.Window.SetColorScheme(gfx.ColorSchemeLight)
 	env.Flush()
-	domtest.Expect(t, env.GetNodeByID("scheme")).ToHaveTextContent("light")
+	domtest.Expect(t, env.GetNodeByID("scheme")).ToHaveExactTextContent("light")
 	if renders < 2 {
 		t.Fatalf("component rendered %d times, want a re-render on the scheme change", renders)
 	}
@@ -88,7 +88,7 @@ func TestUseViewportAndWindowStateSize(t *testing.T) {
 	if gotWindow != gotViewport {
 		t.Fatalf("window state Size = %+v, want %+v", gotWindow, gotViewport)
 	}
-	domtest.Expect(t, env.GetNodeByID("vp")).ToHaveTextContent("640x480")
+	domtest.Expect(t, env.GetNodeByID("vp")).ToHaveExactTextContent("640x480")
 
 	rendersBefore := renders
 	env.Resize(1024, 768, 2)
@@ -98,7 +98,7 @@ func TestUseViewportAndWindowStateSize(t *testing.T) {
 	if gotWindow != gotViewport {
 		t.Fatalf("resized window state Size = %+v, want %+v", gotWindow, gotViewport)
 	}
-	domtest.Expect(t, env.GetNodeByID("vp")).ToHaveTextContent("1024x768")
+	domtest.Expect(t, env.GetNodeByID("vp")).ToHaveExactTextContent("1024x768")
 	if renders <= rendersBefore {
 		t.Fatalf("expected re-render on resize, renders stayed %d", renders)
 	}
@@ -233,12 +233,12 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 
 	mounted := uitest.Mount(t, env, Probe())
 	domtest.Expect(t, env.GetNodeByID("probe")).
-		ToHaveTextContent("scheme=dark sys=dark pref=system rm=true hc=false bd=true")
+		ToHaveExactTextContent("scheme=dark sys=dark pref=system rm=true hc=false bd=true")
 
 	// App overrides preference to light while OS stays dark.
 	env.SetColorSchemePreference(gfx.PreferenceLight)
 	domtest.Expect(t, env.GetNodeByID("probe")).
-		ToHaveTextContent("scheme=light sys=dark pref=light rm=true hc=false bd=true")
+		ToHaveExactTextContent("scheme=light sys=dark pref=light rm=true hc=false bd=true")
 
 	// OS updates accessibility and switches backdrop off.
 	env.SetTheme(gfx.Theme{
@@ -250,7 +250,7 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 	})
 	env.SetBackdropActive(false)
 	domtest.Expect(t, env.GetNodeByID("probe")).
-		ToHaveTextContent("scheme=light sys=light pref=light rm=false hc=true bd=false")
+		ToHaveExactTextContent("scheme=light sys=light pref=light rm=false hc=true bd=false")
 
 	// Unmount and confirm listeners were cleaned up.
 	mounted.Rerender(ui.Box(ui.BoxProps{ID: "empty"}))
@@ -291,7 +291,7 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	})
 
 	uitest.Mount(t, env, Probe())
-	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("window")
+	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveExactTextContent("window")
 	if got := env.LastScene().CanvasColor(); got.A != 0 {
 		t.Fatalf("canvas alpha under BackdropWindow = %v, want 0", got.A)
 	}
@@ -303,8 +303,8 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	if !env.SetBackdrop(gfx.BackdropSidebar) {
 		t.Fatal("SetBackdrop(BackdropSidebar) returned false")
 	}
-	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("sidebar")
-	if len(env.LastScene().Rects) == 0 || env.LastScene().Rects[0].Background.A != 1 {
+	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveExactTextContent("sidebar")
+	if env.PaintOf(env.Screen().GetByID("pane")).Background.A != 1 {
 		t.Fatalf("expected opaque pane under BackdropSidebar, got quads=%+v", env.LastScene().Rects)
 	}
 
@@ -312,7 +312,7 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	if env.SetBackdrop(gfx.BackdropOpaque) {
 		t.Fatal("SetBackdrop(BackdropOpaque) returned true")
 	}
-	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("opaque")
+	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveExactTextContent("opaque")
 	if got := env.LastScene().CanvasColor(); got.A != 1 {
 		t.Fatalf("canvas alpha under BackdropOpaque = %v, want 1", got.A)
 	}
@@ -322,7 +322,7 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	if !env.SetBackdrop(gfx.BackdropTransparent) {
 		t.Fatal("SetBackdrop(BackdropTransparent) returned false")
 	}
-	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("transparent")
+	domtest.Expect(t, env.GetNodeByID("pane")).ToHaveExactTextContent("transparent")
 	if got := env.LastScene().CanvasColor(); got.A != 0 {
 		t.Fatalf("canvas alpha under BackdropTransparent = %v, want 0", got.A)
 	}
@@ -394,13 +394,13 @@ func TestUseWindowStateVisible(t *testing.T) {
 		return ui.Box(ui.BoxProps{ID: "vis-state"}, kitex.Text(txt))
 	})
 	uitest.Mount(t, env, Probe())
-	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
+	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveExactTextContent("hidden")
 
 	env.SetVisible(true)
-	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("visible")
+	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveExactTextContent("visible")
 
 	env.SetVisible(false)
-	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
+	domtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveExactTextContent("hidden")
 }
 
 func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
@@ -428,20 +428,20 @@ func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
 	})
 
 	uitest.Mount(t, env, App())
-	if it, ok := env.AppMenu().FindByID("act"); !ok || it.Label != "First" {
+	if it, ok := env.RegisteredAppMenu().FindByID("act"); !ok || it.Label != "First" {
 		t.Fatalf("expected initial menu item First, got %+v (ok=%v)", it, ok)
 	}
 
 	setLabel("Second")
 	env.Flush()
-	if it, ok := env.AppMenu().FindByID("act"); !ok || it.Label != "Second" {
+	if it, ok := env.RegisteredAppMenu().FindByID("act"); !ok || it.Label != "Second" {
 		t.Fatalf("expected updated menu item Second, got %+v (ok=%v)", it, ok)
 	}
 
 	setShowMenu(false)
 	env.Flush()
-	if !env.AppMenu().IsEmpty() {
-		t.Fatalf("expected app menu cleared on unmount, got %+v", env.AppMenu())
+	if !env.RegisteredAppMenu().IsEmpty() {
+		t.Fatalf("expected app menu cleared on unmount, got %+v", env.RegisteredAppMenu())
 	}
 }
 
@@ -465,13 +465,13 @@ func TestUseTrayHooksAndNilSafety(t *testing.T) {
 	})
 
 	uitest.Mount(t, envNil, TrayConsumer.Props(struct{ Title string }{Title: "0"}))
-	domtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("none")
+	domtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveExactTextContent("none")
 
 	// Attaching a tray after mount notifies UseTray* hooks.
 	lateTray := tray.NewMemoryTray()
 	envNil.Window.SetTray(lateTray)
 	envNil.Flush()
-	domtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("bound")
+	domtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveExactTextContent("bound")
 	if lateTray.Title() != "0" || lateTray.Tooltip() != "Tip: 0" || lateTray.Icon().Image != img {
 		t.Fatalf("late-bound tray mismatch: title=%q tooltip=%q icon=%v", lateTray.Title(), lateTray.Tooltip(), lateTray.Icon())
 	}
@@ -571,7 +571,9 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	}
 
 	// Triggering items must invoke the LATEST closure (tick=3), not the initial closure (tick=1).
-	if !env.TriggerMenu("act") || lastBarTick != 3 {
+	env.SetAppMenuHosted(true)
+	env.User().Click(env.AppMenu().GetByID("act"))
+	if lastBarTick != 3 {
 		t.Fatalf("AppMenu click invoked tick %d, want 3", lastBarTick)
 	}
 	if !ct.TriggerMenu("tact") || lastTrayTick != 3 {
@@ -603,11 +605,11 @@ func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
 	})
 
 	uitest.Mount(t, env, View())
-	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveExactTextContent("in-window")
 
 	env.SetAppMenuHosted(true)
-	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("os-hosted")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveExactTextContent("os-hosted")
 
 	env.SetAppMenuHosted(false)
-	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
+	domtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveExactTextContent("in-window")
 }

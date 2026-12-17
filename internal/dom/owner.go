@@ -14,6 +14,10 @@ func (*lifecycle) enter(Phase) func() { return nil }
 // AssertMutable has no effect in release builds.
 func AssertMutable(dom.Node) {}
 
-func (*BaseNode) assertMutable() {}
+func (b *BaseNode) assertMutable() {
+	if d, ok := b.ownerDocument.(*Document); ok && d != nil && d.readOnly {
+		panic("kite: mutation of a read-only DOM snapshot")
+	}
+}
 
 func (*BaseNode) assertInTask() {}

@@ -93,6 +93,6 @@ func ExampleForm() {
 
 	env.Mount(form)
 	env.Flush()
-	env.ClickElement(save)
+	env.User().Click(save)
 	// Output: Ada: notifications true
 }

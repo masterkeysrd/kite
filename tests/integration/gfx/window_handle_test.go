@@ -269,7 +269,7 @@ func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
 		)
 	})
 	uitest.Mount(t, env, Probe())
-	domtest.Expect(t, env.GetNodeByID("wrap")).ToHaveTextContent("hook=1 api=1")
+	domtest.Expect(t, env.GetNodeByID("wrap")).ToHaveExactTextContent("hook=1 api=1")
 	if want := gfx.WindowOf(env.Window.Document()); hookHandle == nil || hookHandle != want {
 		t.Errorf("UseWindow() = %p, want WindowOf(document) = %p", hookHandle, want)
 	}
@@ -277,7 +277,7 @@ func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {
 	for _, v := range []float32{0.5, 0.25} {
 		env.SetOpacity(v)
 		want := fmt.Sprintf("hook=%v api=%v", v, v)
-		domtest.Expect(t, env.GetNodeByID("wrap")).ToHaveTextContent(want)
+		domtest.Expect(t, env.GetNodeByID("wrap")).ToHaveExactTextContent(want)
 	}
 }
 
@@ -338,7 +338,7 @@ func TestWindowHandleStateAndActions(t *testing.T) {
 
 	expectWC := func(id, want string) {
 		t.Helper()
-		domtest.Expect(t, env.GetNodeByID(id)).ToHaveTextContent(want)
+		domtest.Expect(t, env.GetNodeByID(id)).ToHaveExactTextContent(want)
 	}
 	expectWC("wc-max-label", "Maximized: false")
 	expectWC("wc-left-label", "ControlsOnLeft: false")
@@ -354,34 +354,24 @@ func TestWindowHandleStateAndActions(t *testing.T) {
 	env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
 	expectWC("wc-custom-label", "CustomTitleBar: true")
 
-	clickWC := func(id string) {
-		t.Helper()
-		el := env.GetNodeByID(id)
-		if el == nil {
-			t.Fatalf("missing element %q", id)
-		}
-		r := visibleRectOf(t, el)
-		env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-	}
-
-	clickWC("wc-drag")
+	env.User().Click(env.Screen().GetByID("wc-drag"))
 	if env.DragCount() != 1 {
 		t.Fatalf("DragCount = %d, want 1", env.DragCount())
 	}
-	clickWC("wc-resize")
+	env.User().Click(env.Screen().GetByID("wc-resize"))
 	if env.LastResizeEdge() != gfx.ResizeEdgeBottomRight {
 		t.Fatalf("LastResizeEdge = %v, want ResizeEdgeBottomRight", env.LastResizeEdge())
 	}
 	before := env.Maximized()
-	clickWC("wc-max")
+	env.User().Click(env.Screen().GetByID("wc-max"))
 	if env.Maximized() == before {
 		t.Fatal("expected ToggleMaximize to flip maximize state")
 	}
-	clickWC("wc-max")
+	env.User().Click(env.Screen().GetByID("wc-max"))
 	if env.Maximized() != before {
 		t.Fatal("expected second ToggleMaximize to restore maximize state")
 	}
-	clickWC("wc-menu")
+	env.User().Click(env.Screen().GetByID("wc-menu"))
 	calls := env.WindowMenuCalls()
 	if len(calls) != 1 || calls[0] != (geom.Point{X: 11, Y: 22}) {
 		t.Fatalf("WindowMenuCalls = %v, want [{11 22}]", calls)
@@ -470,16 +460,6 @@ func absF(v float32) float32 {
 	return v
 }
 
-func clickWC(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	el := env.GetNodeByID(id)
-	if el == nil {
-		t.Fatalf("missing element %q", id)
-	}
-	r := visibleRectOf(t, el)
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-}
-
 func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Offscreen: offscreen.Config{Width: 400, Height: 300},
@@ -503,15 +483,14 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	uitest.Mount(t, env, App())
 
 	// Clicking the hamburger opens the in-viewport overlay menu.
-	clickWC(t, env, "mb")
+	env.User().Click(env.Screen().GetByID("mb"))
 	openItem := env.GetNodeByID("kite-menu-item-mb-open")
 	if openItem == nil {
 		t.Fatal("expected MenuButton dropdown item 'mb-open' after clicking hamburger")
 	}
 
 	// Clicking the item invokes its action and closes the menu.
-	ir := visibleRectOf(t, openItem)
-	env.Click(ir.Origin.X+ir.Size.Width/2, ir.Origin.Y+ir.Size.Height/2)
+	env.User().Click(openItem)
 	if actionHits != 1 {
 		t.Fatalf("actionHits = %d, want 1", actionHits)
 	}
@@ -520,7 +499,7 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	}
 
 	// Reopen and navigate into the submenu.
-	clickWC(t, env, "mb")
+	env.User().Click(env.Screen().GetByID("mb"))
 	subRow := env.GetNodeByID("kite-menu-item-mb-more")
 	if subRow == nil {
 		t.Fatalf("expected submenu row 'mb-more' after reopening")
@@ -551,8 +530,7 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	if leaf == nil {
 		t.Fatal("expected cascaded submenu leaf row to render")
 	}
-	lr := visibleRectOf(t, leaf)
-	env.Click(lr.Origin.X+lr.Size.Width/2, lr.Origin.Y+lr.Size.Height/2)
+	env.User().Click(leaf)
 	if subHits != 1 {
 		t.Fatalf("subHits = %d, want 1", subHits)
 	}
@@ -561,8 +539,8 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	}
 
 	// Clicking the hamburger again dismisses the menu.
-	clickWC(t, env, "mb")
-	clickWC(t, env, "mb")
+	env.User().Click(env.Screen().GetByID("mb"))
+	env.User().Click(env.Screen().GetByID("mb"))
 	if env.GetNodeByID("kite-menu-item-mb-open") != nil {
 		t.Fatal("expected menu dismissed after clicking hamburger twice")
 	}
@@ -604,7 +582,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 	}
 
 	// While the menu is open, Escape closes it and is consumed.
-	clickWC(t, env, "esc-btn")
+	env.User().Click(env.Screen().GetByID("esc-btn"))
 	if env.GetNodeByID("kite-menu-item-esc-item") == nil {
 		t.Fatal("expected dropdown to open")
 	}
@@ -661,30 +639,20 @@ func TestWindowHandleRuntimeSetTitleBar(t *testing.T) {
 
 	expectTB := func(id, want string) {
 		t.Helper()
-		domtest.Expect(t, env.GetNodeByID(id)).ToHaveTextContent(want)
+		domtest.Expect(t, env.GetNodeByID(id)).ToHaveExactTextContent(want)
 	}
 	expectTB("tb-custom-label", "CustomTitleBar: false")
 	if env.TitleBar().Area != gfx.TitleBarAreaNative {
 		t.Fatal("expected simulated window to start with native chrome")
 	}
 
-	clickTB := func(id string) {
-		t.Helper()
-		el := env.GetNodeByID(id)
-		if el == nil {
-			t.Fatalf("missing element %q", id)
-		}
-		r := visibleRectOf(t, el)
-		env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-	}
-
-	clickTB("tb-to-custom")
+	env.User().Click(env.Screen().GetByID("tb-to-custom"))
 	if env.TitleBar().Area != gfx.TitleBarAreaOverlay {
 		t.Fatal("expected overlay titlebar after switching to custom chrome")
 	}
 	expectTB("tb-custom-label", "CustomTitleBar: true")
 
-	clickTB("tb-to-native")
+	env.User().Click(env.Screen().GetByID("tb-to-native"))
 	if env.TitleBar().Area != gfx.TitleBarAreaNative {
 		t.Fatal("expected native titlebar after switching back to native chrome")
 	}

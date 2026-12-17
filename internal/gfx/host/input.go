@@ -338,6 +338,11 @@ func (e *Window) scroll(n dom.Node, w *event.WheelEvent) {
 	}
 }
 
+// HitTest returns the synthesizer's target on the document loop.
+func (e *Window) HitTest(at geom.Point) event.EventTarget {
+	return e.layout.HitTest(at.X, at.Y)
+}
+
 func (e *Window) SendMouse(x, y float32, button event.MouseButton, up, move bool) {
 	e.HandleInput(&input.RawMouse{X: x, Y: y, Button: button, Up: up, Move: move})
 }

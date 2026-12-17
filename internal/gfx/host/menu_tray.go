@@ -179,6 +179,8 @@ func SetAppMenuPresentation(e *Window, p backend.Presentation) {
 // MenuHost holds the internal host-side callbacks that wire an [Window] to
 // native OS menu targets and Kite's built-in context-menu fallback.
 type MenuHost struct {
+	// Observer receives managed menu snapshots only in the test harness.
+	Observer  DocumentObserver
 	OnAppMenu func(menu.Menu)
 	// OnAppMenuSlots runs after an app-menu slot mounts or unmounts, so the
 	// window can resolve the app-menu presentation again.
@@ -288,6 +290,9 @@ func (e *Window) showOwnContextMenu(
 	opts shell.Options,
 	host MenuHost,
 ) {
+	if host.Observer != nil {
+		host.Observer.ManagedMenu(e, cloned.Clone(), geom.Point{X: x, Y: y})
+	}
 	if host.OnContextMenuManaged != nil &&
 		host.OnContextMenuManaged(cloned.Clone(), x, y, opts) {
 		e.CloseContextMenu()
@@ -385,54 +390,6 @@ func (e *Window) SetTray(t tray.Tray) {
 		e.deliver(e.doc, event.NewBaseEvent(EventTrayChange, e.doc, false))
 		e.RequestFrame()
 	}
-}
-
-// TriggerMenu searches the active context menu first (closing it if matched),
-// then the application menu, for an enabled action item with id. If found, it
-// schedules OnClick on the foreground scheduler and returns true.
-func (e *Window) TriggerMenu(id string) bool {
-	if id == "" {
-		return false
-	}
-	if ctxMenu, _, open := ContextMenu(e); open {
-		if item, ok := findEnabledActionByID(ctxMenu, id); ok {
-			e.CloseContextMenu()
-			if item.OnClick != nil {
-				e.PostMacro(item.OnClick)
-			}
-			return true
-		}
-	}
-	if item, ok := findEnabledActionByID(e.AppMenu(), id); ok {
-		if item.OnClick != nil {
-			e.PostMacro(item.OnClick)
-		}
-		return true
-	}
-	return false
-}
-
-func findEnabledActionByID(m menu.Menu, id string) (menu.Item, bool) {
-	if id == "" {
-		return menu.Item{}, false
-	}
-	for _, it := range m.Items {
-		if it.Disabled {
-			continue
-		}
-		if it.ID == id {
-			if it.Kind != menu.KindAction {
-				return menu.Item{}, false
-			}
-			return it, true
-		}
-		if it.Kind == menu.KindSubmenu || len(it.Submenu.Items) > 0 {
-			if found, ok := findEnabledActionByID(it.Submenu, id); ok {
-				return found, true
-			}
-		}
-	}
-	return menu.Item{}, false
 }
 
 // Visible reports whether the engine is currently visible.

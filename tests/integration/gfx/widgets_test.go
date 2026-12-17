@@ -88,7 +88,7 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 			right = max(right, g.Bounds.Origin.X+g.Bounds.Size.Width)
 		}
 		text = geom.Rect{Origin: geom.Point{Y: top}, Size: geom.Size{Width: right, Height: bottom - top}}
-		for _, q := range scene.Rects[1:] {
+		for _, q := range scene.DocumentRects() {
 			if q.Background.A == 0 {
 				continue // the focus ring is an outline, not the caret
 			}
@@ -169,7 +169,14 @@ func TestPasswordInputDiscsAreCentered(t *testing.T) {
 	}
 	var discs []geom.Rect
 	var caret geom.Rect
-	for _, q := range scene.Rects[2:] {
+	inputBox, ok := input.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing password bounds")
+	}
+	for _, q := range scene.DocumentRects() {
+		if q.Bounds == inputBox {
+			continue
+		}
 		switch {
 		case q.Background.A == 0:
 			// The focus ring is an outline, not a dot or the caret.
@@ -214,16 +221,15 @@ func TestClickOutsideBlursFocusedInput(t *testing.T) {
 	input := element.TextInput("Hello")
 	env.Window.Body().AppendChild(input)
 	env.Flush()
-	r, _ := input.GetBoundingClientRect()
+	env.User().Click(input)
 
-	env.Click(r.Origin.X+10, r.Origin.Y+10)
 	domtest.Expect(t, input).ToBeFocused()
 
 	env.Click(280, 140)
 	if env.Window.FocusedTarget() != nil && env.Window.FocusedTarget() == dom.Element(input) {
 		t.Fatal("input kept focus after clicking outside")
 	}
-	for _, q := range env.LastScene().Rects[1:] {
+	for _, q := range env.LastScene().DocumentRects() {
 		if q.Bounds.Size.Width < 3 {
 			t.Fatal("caret still painted after the input lost focus")
 		}
@@ -250,7 +256,7 @@ func TestSelectionHighlightPaintsUnderText(t *testing.T) {
 	for i, cmd := range scene.Commands {
 		switch cmd.Kind {
 		case gfxtest.DrawRect:
-			if scene.Rects[cmd.Index].Background.A == float32(110)/255 {
+			if scene.RectFor(cmd).Background.A == float32(110)/255 {
 				highlight = i
 			}
 		case gfxtest.DrawGlyphs:
@@ -303,8 +309,8 @@ func TestFocusDoesNotShiftLayout(t *testing.T) {
 		"button via keyboard": func() { env.Play("<Tab>") },
 		"input via keyboard":  func() { env.Play("<Tab>", "<Tab>") },
 		"input via pointer": func() {
-			r := rest.input
-			env.Click(r.Origin.X+20, r.Origin.Y+10)
+			env.User().Click(input)
+
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -341,7 +347,7 @@ func TestOutlineIsPaintedOutsideTheBoxAndAboveNeighbors(t *testing.T) {
 		if cmd.Kind != gfxtest.DrawRect {
 			continue
 		}
-		q := scene.Rects[cmd.Index]
+		q := scene.RectFor(cmd)
 		switch {
 		case q.Background.A == 0 && q.BorderColor.R == 1 && q.BorderColor.A == 1:
 			ring = i
@@ -389,7 +395,7 @@ func TestOutlineIsClippedByScrollContainers(t *testing.T) {
 		if cmd.Kind != gfxtest.DrawRect {
 			continue
 		}
-		q := scene.Rects[cmd.Index]
+		q := scene.RectFor(cmd)
 		switch {
 		case q.Background.A != 0:
 		case q.BorderColor.R == 1:

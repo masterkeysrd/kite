@@ -15,6 +15,14 @@ import (
 type Queries struct {
 	root  dom.Node
 	flush func()
+	run   func(func() []dom.Element) []dom.Element
+}
+
+// OnLoop routes DOM reads through a synchronous test-side dispatcher.
+// The dispatcher must execute each read on the document loop.
+func (q Queries) OnLoop(run func(func() []dom.Element) []dom.Element) Queries {
+	q.run = run
+	return q
 }
 
 // Within scopes queries to root without advancing a frame.
@@ -27,6 +35,9 @@ func ForDocument(doc dom.Document, flush func()) Queries {
 
 // GetNodeByID returns the first public element with id, or nil.
 func (q Queries) GetNodeByID(id string) dom.Element {
+	if q.run != nil {
+		return q.QueryByID(id)
+	}
 	if doc, ok := q.root.(dom.Document); ok {
 		if el := doc.GetElementByID(id); el != nil {
 			return el
@@ -128,6 +139,10 @@ func (q Queries) deepest(match func(string) bool) []dom.Element {
 // QueryAllByText returns deepest substring matches, trimmed exact matches
 // first. Empty text matches only empty content.
 func (q Queries) QueryAllByText(text string) []dom.Element {
+	if run := q.run; run != nil {
+		q.run = nil
+		return run(func() []dom.Element { return q.QueryAllByText(text) })
+	}
 	matches := q.deepest(func(s string) bool {
 		return s == text || text != "" && strings.Contains(s, text)
 	})
@@ -148,6 +163,10 @@ func (q Queries) QueryAllByText(text string) []dom.Element {
 
 // QueryAllByTextMatch returns the deepest regex matches in traversal order.
 func (q Queries) QueryAllByTextMatch(re *regexp.Regexp) []dom.Element {
+	if run := q.run; run != nil {
+		q.run = nil
+		return run(func() []dom.Element { return q.QueryAllByTextMatch(re) })
+	}
 	if re == nil {
 		return nil
 	}

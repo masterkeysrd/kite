@@ -3,6 +3,7 @@ package gfxtest_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
@@ -28,12 +29,8 @@ func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
 	if env.Tray() == nil {
 		t.Fatal("expected auto-wired MemoryTray")
 	}
-	if _, ok := env.AppMenu().FindByID("open"); !ok {
-		t.Fatal("expected initial AppMenu item 'open'")
-	}
-	if !env.TriggerMenu("open") {
-		t.Fatal("expected TriggerMenu('open') to return true")
-	}
+	env.SetAppMenuHosted(true)
+	env.User().Click(env.AppMenu().GetByID("open"))
 	if hits != 1 {
 		t.Fatalf("hits = %d, want 1", hits)
 	}
@@ -52,23 +49,22 @@ func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
 		t.Fatal("expected WithTray to override auto-wired MemoryTray")
 	}
 
-	// Context menu helper + TriggerMenu precedence.
 	var ctxHits int
 	env.ShowContextMenu(menu.New(
 		menu.Item{ID: "open", Label: "Context Open", OnClick: func() { ctxHits++ }},
 	), 25, 35)
-	gotMenu, pos, open := env.ContextMenu()
-	if !open || pos != (geom.Point{X: 25, Y: 35}) || len(gotMenu.Items) != 1 {
-		t.Fatalf("unexpected ContextMenu(): %+v, %v, %v", gotMenu, pos, open)
+	got := env.ContextMenu()
+	items := got.GetAllByRole(dom.RoleMenuItem, "")
+	if got.Origin != (geom.Point{X: 25, Y: 35}) || len(items) != 1 {
+		t.Fatalf("origin=%v items=%d", got.Origin, len(items))
 	}
-	if !env.TriggerMenu("open") {
-		t.Fatal("expected TriggerMenu to match context menu")
+	env.User().Click(got.GetByRole(dom.RoleMenuItem, "Context Open"))
+	if ctxHits != 1 || hits != 1 {
+		t.Fatalf("context=%d app=%d", ctxHits, hits)
 	}
-	if ctxHits != 1 {
-		t.Fatalf("ctxHits = %d, want 1", ctxHits)
-	}
-	if _, _, open := env.ContextMenu(); open {
-		t.Fatal("expected context menu closed after TriggerMenu")
+	if env.QueryContextMenu() != nil {
+		t.Fatal("expected menu to close")
+
 	}
 
 	// Visibility helpers.

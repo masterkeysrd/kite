@@ -25,12 +25,6 @@ func bounds(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
 	return r
 }
 
-func click(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	r := bounds(t, env, id)
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-}
-
 func mount(t *testing.T) *gfxtest.Environment {
 	t.Helper()
 	old := toastLifetime
@@ -48,9 +42,9 @@ func TestToastsStackTopRightAndFollowTheAnchor(t *testing.T) {
 	if env.GetNodeByID("toasts") != nil {
 		t.Fatal("toast stack rendered before any notification")
 	}
-	click(t, env, "notify-success")
-	click(t, env, "notify-warning")
-	click(t, env, "notify-error")
+	env.User().Click(env.Screen().GetByID("notify-success"))
+	env.User().Click(env.Screen().GetByID("notify-warning"))
+	env.User().Click(env.Screen().GetByID("notify-error"))
 
 	first := bounds(t, env, "toast-0")
 	second := bounds(t, env, "toast-1")
@@ -69,13 +63,13 @@ func TestToastsStackTopRightAndFollowTheAnchor(t *testing.T) {
 		t.Errorf("toasts overlap instead of stacking: %+v %+v %+v", first, second, third)
 	}
 	domtest.Expect(t, env.GetNodeByID("count")).
-		ToHaveTextContent("3 on screen. Each one closes itself after 1h0m0s.")
+		ToHaveExactTextContent("3 on screen. Each one closes itself after 1h0m0s.")
 }
 
 func TestToastsCapAtFourAndKeepNewest(t *testing.T) {
 	env := mount(t)
 	for range 6 {
-		click(t, env, "notify-error")
+		env.User().Click(env.Screen().GetByID("notify-error"))
 	}
 	if env.GetNodeByID("toast-0") != nil || env.GetNodeByID("toast-1") != nil {
 		t.Error("the oldest toasts should have been dropped")
@@ -89,13 +83,13 @@ func TestToastsCapAtFourAndKeepNewest(t *testing.T) {
 
 func TestToastDismissAndClear(t *testing.T) {
 	env := mount(t)
-	click(t, env, "notify-success")
-	click(t, env, "notify-error")
-	click(t, env, "toast-0-close")
+	env.User().Click(env.Screen().GetByID("notify-success"))
+	env.User().Click(env.Screen().GetByID("notify-error"))
+	env.User().Click(env.Screen().GetByID("toast-0-close"))
 	if env.GetNodeByID("toast-0") != nil || env.GetNodeByID("toast-1") == nil {
 		t.Fatal("closing a toast should remove only that toast")
 	}
-	click(t, env, "clear")
+	env.User().Click(env.Screen().GetByID("clear"))
 	if env.GetNodeByID("toasts") != nil {
 		t.Fatal("Clear all left the toast stack on screen")
 	}
@@ -109,7 +103,7 @@ func TestToastDismissesItself(t *testing.T) {
 		Offscreen: offscreen.Config{Width: 600, Height: 380},
 	})
 	uitest.Mount(t, env, App())
-	click(t, env, "notify-success")
+	env.User().Click(env.Screen().GetByID("notify-success"))
 	if env.GetNodeByID("toast-0") == nil {
 		t.Fatal("toast missing right after the notification")
 	}
@@ -125,7 +119,7 @@ func TestToastDismissesItself(t *testing.T) {
 
 func TestToastFadesIn(t *testing.T) {
 	env := mount(t)
-	click(t, env, "notify-success")
+	env.User().Click(env.Screen().GetByID("notify-success"))
 	view, ok := env.GetNodeByID("toast-0").(*element.BoxElement)
 	if !ok {
 		t.Fatal("missing toast")

@@ -161,11 +161,11 @@ func TestStylingDemoInteractions(t *testing.T) {
 				termtest.ExpectScreen(t, env).ToContainText("Build passing")
 				expectTextBackground(t, env, "Build passing", style.Hex("#12352c"))
 
-				clickScreenText(t, env, "Toggle failure")
+				env.User().Click(env.Screen().GetByText("Toggle failure"))
 				termtest.ExpectScreen(t, env).ToContainText("Build failed")
 				expectTextBackground(t, env, "Build failed", style.Hex("#362b14"))
 
-				clickScreenText(t, env, "Toggle failure")
+				env.User().Click(env.Screen().GetByText("Toggle failure"))
 				termtest.ExpectScreen(t, env).ToContainText("Build passing")
 				expectTextBackground(t, env, "Build passing", style.Hex("#12352c"))
 			})
@@ -197,11 +197,11 @@ func TestStylingDemoInteractions(t *testing.T) {
 				termtest.ExpectScreen(t, env).ToContainText("Panel")
 				expectTextBackground(t, env, "Panel", style.Hex("#111a2e"))
 
-				clickScreenText(t, env, "Light")
+				env.User().Click(env.Screen().GetByText("Light"))
 				termtest.ExpectScreen(t, env).ToContainText("Light panel")
 				expectTextBackground(t, env, "Light panel", style.Hex("#fafafa"))
 
-				clickScreenText(t, env, "Dark")
+				env.User().Click(env.Screen().GetByText("Dark"))
 				termtest.ExpectScreen(t, env).ToContainText("Dark panel")
 				expectTextBackground(t, env, "Dark panel", style.Hex("#111a2e"))
 			})

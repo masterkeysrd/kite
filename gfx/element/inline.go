@@ -80,6 +80,10 @@ type LabelElement struct {
 }
 
 var _ Element = (*LabelElement)(nil)
+var _ dom.Label = (*LabelElement)(nil)
+
+// LabeledControl exposes the associated control to the logical DOM.
+func (l *LabelElement) LabeledControl() dom.Element { return l.Control() }
 
 // NewLabel creates a detached label in doc with the given children.
 func NewLabel(doc dom.Document, children ...any) *LabelElement {
@@ -115,7 +119,8 @@ func labelable(n dom.Node) Element {
 	if n != nil {
 		el, _ := n.EventTarget().(Element)
 		switch el.(type) {
-		case *ButtonElement, *CheckboxElement, *RadioElement, *TextInputElement, *TextAreaElement:
+		case *ButtonElement, *CheckboxElement, *RadioElement, *TextInputElement,
+			*TextAreaElement, *SelectElement:
 			return el
 		}
 	}

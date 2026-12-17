@@ -46,7 +46,13 @@ func (a *App) loop(p eventPoller) {
 	var evs []backend.RawEvent
 	for {
 		a.polling.Store(true)
+		if a.observer != nil {
+			a.observer.Pump.Rest(func() bool { return !a.hasScheduled() })
+		}
 		evs = p.PollEvents(a.deadline(), evs[:0])
+		if a.observer != nil {
+			a.observer.Pump.Busy()
+		}
 		a.polling.Store(false)
 		a.handleAppEvents(evs)
 		clear(evs)
@@ -109,6 +115,9 @@ func (a *App) schedule(fn func()) {
 	a.schedMu.Lock()
 	first := len(a.scheduled) == 0
 	a.scheduled = append(a.scheduled, fn)
+	if a.observer != nil {
+		a.observer.Pump.Busy()
+	}
 	a.schedMu.Unlock()
 	if first && a.polling.Load() {
 		a.wake()
@@ -307,6 +316,10 @@ func (d *windowEvents) closeWindow() {
 }
 
 func (d *windowEvents) stopped() {
+	if o := d.app.observer; o != nil {
+		host.Loop(d.eng).ObserveActivity(nil)
+		defer o.Stopped(d.id)
+	}
 	for _, p := range slices.Backward(d.s.overlays) {
 		p.hideOverlay()
 		p.app.schedule(p.forget)

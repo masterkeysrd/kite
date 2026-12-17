@@ -15,8 +15,7 @@ func ExampleNew() {
 	env.Mount(element.Box(checkbox, "Notify me"))
 	env.Flush()
 
-	env.ClickElement(checkbox)
-	env.Flush()
+	env.User().Click(checkbox)
 	fmt.Println("notifications enabled:", checkbox.Checked())
 	// Output: notifications enabled: true
 }

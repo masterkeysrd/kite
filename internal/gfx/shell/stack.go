@@ -199,6 +199,7 @@ func (s *Stack) build(l *level, anchor geom.Rect, pl Placement) {
 		s.p.Post(func() { s.drop(l) })
 		return
 	}
+	face.SetAttribute("role", "menu")
 	l.built(face, env.Document, cols)
 	s.attach(env.Document, surf)
 	if !surf.Show(face, anchor, pl) {
@@ -639,6 +640,12 @@ func (c *levelCtl) BindItem(el dom.Element, i int) {
 	}
 	l.rows[i] = el
 	el.SetAttribute("role", roleMenuItem)
+	if !el.HasAttribute("aria-label") {
+		el.SetAttribute("aria-label", l.menu.Items[i].Label)
+	}
+	if l.menu.Items[i].Disabled {
+		el.SetAttribute("aria-disabled", "true")
+	}
 	el.AddEventListener(event.EventMouseEnter, func(event.Event) {
 		c.s.onLevel(l, func() { c.s.hover(l, i) })
 	})

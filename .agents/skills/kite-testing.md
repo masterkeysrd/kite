@@ -57,8 +57,23 @@ domtest.Expect(t, label).ToHaveTextContent("Ready")
 termtest.ExpectScreen(t, env).ToContainText("Ready")
 ```
 
-Focus a control before `env.Type("hello")` or `env.Play("<Tab>", "<Enter>")`.
-Flush before inspecting output. Use `termtest.Expect` for layout and scroll,
+Prefer `screen, user := env.Screen(), env.User()` in both ports and UI harnesses.
+Query by `screen.GetByRole(dom.RoleButton, "Save")`, then label, text or ID. Scope
+with `screen.Within(el)`. Use `Query` for optional results, `Find` with a context
+for eventual matches, and `All` for multiple results. Check absence with
+`domtest.ExpectNone(t, node)`. `ToHaveTextContent` matches a substring; use
+`ToHaveExactTextContent` for equality. Check connection, geometry and names with
+`ToBeInTheDocument`, `ToBeVisible` and `ToHaveAccessibleName`.
+
+`user.Click(el)`, `DoubleClick`, `ContextClick`, `Hover`, `Type(el, text)`,
+`Keyboard("{Ctrl>}a{/Ctrl}")` and `Tab` settle without an extra flush. Use `TryClick`
+for expected errors. Reserve raw coordinates for positional tests. Click menu items
+through `env.ContextMenu()` or `env.AppMenu()`; only native projections skip hit-testing.
+Use `env.PaintOf(el).Background` or `env.Canvas().Background`, not rectangle indices.
+For live GFX tests call `fp.EnablePopupWindows()` before opening and use the opened
+fake window's `Harness()`. Only the harness waits for loop idleness, never production.
+
+Flush after setup before inspecting output. Use `termtest.Expect` for layout and scroll,
 `termtest.ExpectCursor` for a local caret, `env.DumpText()` for diagnostics and
 `env.MatchGolden(t, name)` for stable snapshots. Review golden diffs before accepting.
 

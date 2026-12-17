@@ -78,7 +78,12 @@ var EventLog = kitex.FC("EventLog", func(p EventLogProps) kitex.Node {
 				OnPress: clearLog,
 			}),
 		},
-			ui.Box(ui.BoxProps{ID: "event-log", Style: s.List},
+			ui.Box(ui.BoxProps{
+				ID:              "event-log",
+				Style:           s.List,
+				Role:            "log",
+				AccessibleLabel: "Event log",
+			},
 				kitex.IfElseFn(len(events) == 0,
 					func() kitex.Node {
 						return Note.Props(NoteProps{Text: "No events recorded."})

@@ -41,16 +41,6 @@ func findScreenText(t *testing.T, env *termtest.Environment, target string) (int
 	return 0, 0
 }
 
-func clickScreenText(t *testing.T, env *termtest.Environment, target string) {
-	t.Helper()
-	x, y := findScreenText(t, env, target)
-	env.Click(x, y)
-	env.Flush()
-	if env.Engine.HasPendingTasks() {
-		env.Flush()
-	}
-}
-
 func assertNotOnScreen(t *testing.T, env *termtest.Environment, unexpected string) {
 	t.Helper()
 	joined := strings.Join(termtest.ExpectScreen(t, env).Lines(), "\n")
@@ -97,7 +87,7 @@ func TestErrorBoundaryDemoFlow(t *testing.T) {
 	}
 	assertCardBorders("initial", screen.Lines())
 
-	clickScreenText(t, env, "Crash preview")
+	env.User().Click(env.Screen().GetByText("Crash preview"))
 	screen = termtest.ExpectScreen(t, env)
 	screen.ToContainText("Doc A")
 	screen.ToContainText("Doc B")
@@ -110,7 +100,7 @@ func TestErrorBoundaryDemoFlow(t *testing.T) {
 	expectTextBackground(t, env, "Doc A", activeBg)
 	expectTextBackground(t, env, "Doc B", inactiveBg)
 
-	clickScreenText(t, env, "Retry preview")
+	env.User().Click(env.Screen().GetByText("Retry preview"))
 	screen = termtest.ExpectScreen(t, env)
 	screen.ToContainText("Preview: Doc A")
 	screen.ToContainText("Crash preview")
@@ -118,13 +108,13 @@ func TestErrorBoundaryDemoFlow(t *testing.T) {
 	assertNotOnScreen(t, env, "Crashed:")
 	assertNotOnScreen(t, env, "Retry preview")
 
-	clickScreenText(t, env, "Crash preview")
+	env.User().Click(env.Screen().GetByText("Crash preview"))
 	screen = termtest.ExpectScreen(t, env)
 	screen.ToContainText("Crashed: cannot render Doc A")
 	screen.ToContainText("Retry preview")
 	screen.ToContainText("Errors caught: 2")
 
-	clickScreenText(t, env, "Doc B")
+	env.User().Click(env.Screen().GetByText("Doc B"))
 	screen = termtest.ExpectScreen(t, env)
 	screen.ToContainText("Preview: Doc B")
 	screen.ToContainText("Crash preview")
@@ -134,13 +124,13 @@ func TestErrorBoundaryDemoFlow(t *testing.T) {
 	expectTextBackground(t, env, "Doc A", inactiveBg)
 	expectTextBackground(t, env, "Doc B", activeFocusedBg)
 
-	clickScreenText(t, env, "Crash preview")
+	env.User().Click(env.Screen().GetByText("Crash preview"))
 	screen = termtest.ExpectScreen(t, env)
 	screen.ToContainText("Crashed: cannot render Doc B")
 	screen.ToContainText("Retry preview")
 	screen.ToContainText("Errors caught: 3")
 
-	clickScreenText(t, env, "Doc A")
+	env.User().Click(env.Screen().GetByText("Doc A"))
 	screen = termtest.ExpectScreen(t, env)
 	screen.ToContainText("Preview: Doc A")
 	screen.ToContainText("Crash preview")

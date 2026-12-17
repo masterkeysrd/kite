@@ -24,12 +24,6 @@ func rectOf(t *testing.T, el dom.Element) geom.Rect {
 	return r
 }
 
-func clickEl(t *testing.T, env *gfxtest.Environment, el dom.Element) {
-	t.Helper()
-	r := rectOf(t, el)
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-}
-
 // marks counts the 8px white quads that checkboxes and radios draw when on.
 func marks(env *gfxtest.Environment) int {
 	n := 0
@@ -198,7 +192,7 @@ func TestCheckboxTogglesByClickAndSpace(t *testing.T) {
 		t.Fatal("an unchecked box must not draw its mark")
 	}
 
-	clickEl(t, env, box)
+	env.User().Click(box)
 	if !box.Checked() || box.Value() != true || len(changes) != 1 || !changes[0] {
 		t.Fatalf("click: checked=%v changes=%v", box.Checked(), changes)
 	}
@@ -239,7 +233,9 @@ func TestDisabledCheckboxIgnoresInput(t *testing.T) {
 	box := element.Checkbox(false).Disabled(true)
 	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
-	clickEl(t, env, box)
+	if env.User().TryClick(box) == nil {
+		t.Fatal("disabled checkbox accepted")
+	}
 	env.Play(" ")
 	if box.Checked() || box.IsFocusable() {
 		t.Error("a disabled checkbox must not toggle or take focus")
@@ -271,25 +267,25 @@ func TestLabelActivatesItsControl(t *testing.T) {
 	))
 	env.Flush()
 
-	clickEl(t, env, forLabel)
+	env.User().Click(forLabel)
 	if !byID.Checked() {
 		t.Error("clicking <label for> should toggle the checkbox it names")
 	}
 	domtest.Expect(t, byID).ToBeFocused()
 
-	clickEl(t, env, caption)
+	env.User().Click(caption)
 	if !wrapped.Checked() {
 		t.Error("clicking text inside a wrapping label should toggle its checkbox")
 	}
-	clickEl(t, env, wrapped)
+	env.User().Click(wrapped)
 	if wrapped.Checked() {
 		t.Error("clicking the checkbox inside its label must toggle it once, not twice")
 	}
 
-	clickEl(t, env, fieldLabel)
+	env.User().Click(fieldLabel)
 	domtest.Expect(t, field).ToBeFocused()
 
-	clickEl(t, env, offLabel)
+	env.User().Click(offLabel)
 	if off.Checked() {
 		t.Error("a label must not activate a disabled control")
 	}
@@ -311,7 +307,7 @@ func TestRadioGroupSelectsOneAndNavigatesWithArrows(t *testing.T) {
 		t.Fatal("no radio is selected at first")
 	}
 
-	clickEl(t, env, b)
+	env.User().Click(b)
 	if group.Value() != "b" || !b.Checked() || a.Checked() || len(picked) != 1 || picked[0] != "b" {
 		t.Fatalf("click: value=%q picked=%v", group.Value(), picked)
 	}
@@ -353,17 +349,19 @@ func TestDisabledRadioGroupIgnoresInput(t *testing.T) {
 	group := element.RadioGroup(a, b).Disabled(true)
 	env.Window.Body().AppendChild(group)
 	env.Flush()
-	clickEl(t, env, a)
+	env.User().Click(a)
 	if group.Value() != "" || a.IsFocusable() {
 		t.Error("a disabled group must not select or take focus")
 	}
 	group.Disabled(false)
 	b.Disabled(true)
-	clickEl(t, env, b)
+	if env.User().TryClick(b) == nil {
+		t.Fatal("disabled radio accepted")
+	}
 	if group.Value() != "" {
 		t.Error("a disabled radio must not select")
 	}
-	clickEl(t, env, a)
+	env.User().Click(a)
 	if group.Value() != "a" {
 		t.Error("an enabled radio should select")
 	}

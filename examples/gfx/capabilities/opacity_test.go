@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
@@ -34,8 +35,8 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 		},
 	}))
 
-	click(t, env, "nav-window")
-	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("100%")
+	env.User().Click(env.Screen().GetByID("nav-window"))
+	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveExactTextContent("100%")
 
 	for _, tc := range []struct {
 		id   string
@@ -45,7 +46,7 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 		{"btn-opacity-50", 0.5},
 		{"btn-opacity-100", 1.0},
 	} {
-		click(t, env, tc.id)
+		env.User().Click(env.Screen().GetByID(tc.id))
 		if len(opacities) == 0 || opacities[len(opacities)-1] != tc.want {
 			t.Fatalf(
 				"after clicking %s, SetMainOpacity calls = %v, want last %v",
@@ -58,11 +59,14 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 		// headless engine the way the native WindowHandle.SetOpacity would.
 		env.SetOpacity(tc.want)
 		domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).
-			ToHaveTextContent(fmt.Sprintf("%.0f%%", tc.want*100))
+			ToHaveExactTextContent(fmt.Sprintf("%.0f%%", tc.want*100))
 	}
-	expectContains(t, env, "event-log", "MainWindow: opacity -> 75%")
-	expectContains(t, env, "event-log", "MainWindow: opacity -> 50%")
-	expectContains(t, env, "event-log", "MainWindow: opacity -> 100%")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MainWindow: opacity -> 75%")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MainWindow: opacity -> 50%")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MainWindow: opacity -> 100%")
 }
 
 // TestWindowOpacityChipsFallBackToEngineOpacity verifies the chips work without
@@ -75,25 +79,26 @@ func TestWindowOpacityChipsFallBackToEngineOpacity(t *testing.T) {
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-window")
-	click(t, env, "btn-opacity-75")
+	env.User().Click(env.Screen().GetByID("nav-window"))
+	env.User().Click(env.Screen().GetByID("btn-opacity-75"))
 	if got := env.Opacity(); got != 0.75 {
 		t.Fatalf("engine Opacity after clicking 75%% chip = %v, want 0.75", got)
 	}
-	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("75%")
-	expectContains(t, env, "event-log", "MainWindow: opacity -> 75%")
+	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveExactTextContent("75%")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("MainWindow: opacity -> 75%")
 
-	click(t, env, "btn-opacity-50")
+	env.User().Click(env.Screen().GetByID("btn-opacity-50"))
 	if got := env.Opacity(); got != 0.5 {
 		t.Fatalf("engine Opacity after clicking 50%% chip = %v, want 0.5", got)
 	}
-	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("50%")
+	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveExactTextContent("50%")
 
-	click(t, env, "btn-opacity-100")
+	env.User().Click(env.Screen().GetByID("btn-opacity-100"))
 	if got := env.Opacity(); got != 1 {
 		t.Fatalf("engine Opacity after clicking 100%% chip = %v, want 1", got)
 	}
-	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("100%")
+	domtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveExactTextContent("100%")
 }
 
 // TestReducedTransparencyReadoutAndDeclarativeAdaptation verifies the theme
@@ -113,8 +118,9 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-window")
-	expectContains(t, env, "appearance-theme-readout", "RT=false")
+	env.User().Click(env.Screen().GetByID("nav-window"))
+	domtest.Expect(t, env.Screen().GetByID("appearance-theme-readout")).
+		ToHaveTextContent("RT=false")
 
 	// The same chained rule must be live in the mounted app: with the OS
 	// reduce-transparency preference active, the frosted glass card fills
@@ -126,7 +132,7 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 	}
 
 	env.SetReducedTransparency(true)
-	expectContains(t, env, "appearance-theme-readout", "RT=true")
+	domtest.Expect(t, env.Screen().GetByID("appearance-theme-readout")).ToHaveTextContent("RT=true")
 	if !env.ReducedTransparency() {
 		t.Fatal("expected env.ReducedTransparency() == true")
 	}
@@ -199,7 +205,7 @@ func countFrostedQuads(scene gfxtest.SceneSnapshot) int {
 // paint an opaque ShellPageStyle quad over the tinted root #page.
 func countOpaqueFullViewportQuads(scene gfxtest.SceneSnapshot, viewport geom.Size) int {
 	n := 0
-	for _, q := range scene.Rects[1:] {
+	for _, q := range scene.DocumentRects() {
 		if q.Background.A != 1 {
 			continue
 		}
@@ -245,11 +251,11 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 		}
 	}
 
-	click(t, env, "nav-window")
+	env.User().Click(env.Screen().GetByID("nav-window"))
 
 	// 0% preset: the fully transparent #page background is culled from painted
 	// quads, so no opaque full-viewport quad may cover the window.
-	click(t, env, "btn-bg-opacity-0")
+	env.User().Click(env.Screen().GetByID("btn-bg-opacity-0"))
 	pageQuadAlpha(0)
 	if got := countOpaqueFullViewportQuads(env.LastScene(), viewport); got != 0 {
 		t.Fatalf("opaque full-viewport quads at 0%% background opacity = %d, want 0 "+
@@ -258,7 +264,7 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 
 	// 65% preset: the #page quad keeps its tinted A ≈ 0.65 background and no
 	// opaque full-viewport ShellPageStyle quad covers it.
-	click(t, env, "btn-bg-opacity-65")
+	env.User().Click(env.Screen().GetByID("btn-bg-opacity-65"))
 	pageQuadAlpha(166)
 	if got := countOpaqueFullViewportQuads(env.LastScene(), viewport); got != 0 {
 		t.Fatalf("opaque full-viewport quads at 65%% background opacity = %d, want 0 "+
@@ -278,8 +284,8 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-window")
-	domtest.Expect(t, env.GetNodeByID("bg-opacity-readout")).ToHaveTextContent("Auto")
+	env.User().Click(env.Screen().GetByID("nav-window"))
+	domtest.Expect(t, env.GetNodeByID("bg-opacity-readout")).ToHaveExactTextContent("Auto")
 
 	pal := struct{ Page style.Color }{Page: demoutil.PageBg}
 	if env.Theme().Scheme == gfx.ColorSchemeDark {
@@ -358,7 +364,7 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 	} {
 		// The macOS TitleBar hint is appended only on darwin; match the preset
 		// label as a prefix so the readout assertion holds on every platform.
-		click(t, env, tc.id)
+		env.User().Click(env.Screen().GetByID(tc.id))
 		readoutEl := env.GetNodeByID("bg-opacity-readout")
 		if readoutEl == nil {
 			t.Fatal("missing bg-opacity-readout element")
@@ -366,7 +372,8 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 		if got := readoutEl.TextContent(); !strings.HasPrefix(got, tc.readout) {
 			t.Fatalf("bg-opacity-readout text = %q, want prefix %q", got, tc.readout)
 		}
-		expectContains(t, env, "event-log", tc.log)
+		domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+			ToHaveTextContent(tc.log)
 
 		if got := env.Opacity(); got != 1.0 {
 			t.Fatalf("after clicking %s, env.Opacity() = %v, want 1.0 "+
@@ -383,10 +390,10 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 	env.SetBackdrop(gfx.BackdropWindow)
 	pageQuadAlpha(t, 0, false)
 
-	click(t, env, "btn-bg-opacity-65")
+	env.User().Click(env.Screen().GetByID("btn-bg-opacity-65"))
 	pageQuadAlpha(t, 166, true)
 
-	click(t, env, "btn-bg-opacity-auto")
+	env.User().Click(env.Screen().GetByID("btn-bg-opacity-auto"))
 	pageQuadAlpha(t, 0, false)
 	expectCrispGlyphs(t)
 }

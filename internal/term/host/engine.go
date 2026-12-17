@@ -654,6 +654,15 @@ func (e *Terminal) Frame() {
 	}
 }
 
+// Idle reports whether no immediate document work remains. Only the goroutine
+// manually driving the terminal may call it, between frames.
+func (e *Terminal) Idle() bool {
+	if e.paintEngine.HasActiveAnimation && !e.loop.HasPendingRAF() {
+		return e.loop.FrameClean()
+	}
+	return e.loop.Idle()
+}
+
 // FrameDelay reports the time until the terminal can start another frame.
 func (e *Terminal) FrameDelay() time.Duration {
 	return e.pacingUntil.Sub(e.clock.Now())

@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -25,24 +27,25 @@ func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 	if env.GetNodeByID("kite-titlebar") != nil {
 		t.Fatal("expected no TitleBar before toggling Custom (≡)")
 	}
-	click(t, env, "nav-window")
+	env.User().Click(env.Screen().GetByID("nav-window"))
 	if env.GetNodeByID("btn-titlebar-custom") == nil {
 		t.Fatal("expected TitleBar toggle row in Appearance section")
 	}
 
 	gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuTitleBar)
-	click(t, env, "btn-titlebar-custom")
+	env.User().Click(env.Screen().GetByID("btn-titlebar-custom"))
 	if env.GetNodeByID("kite-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
 	}
 	if env.GetNodeByID("kite-menubutton") == nil {
 		t.Fatal("expected the AppMenu slot to render a button inside the TitleBar")
 	}
-	expectContains(t, env, "event-log", "TitleBar: Custom")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("TitleBar: Custom")
 
 	// The hamburger opens the app menu overlay; hovering a top-level entry
 	// cascades its submenu open.
-	click(t, env, "kite-menubutton")
+	env.User().Click(env.Screen().GetByID("kite-menubutton"))
 	if env.GetNodeByID("kite-menu-item-file") == nil {
 		t.Fatal("expected hamburger menu dropdown to open with File entry")
 	}
@@ -78,9 +81,9 @@ func TestAppMenuSlotFollowsTitleBar(t *testing.T) {
 		t.Fatal("expected the in-window bar before toggling Custom (≡)")
 	}
 
-	click(t, env, "nav-window")
+	env.User().Click(env.Screen().GetByID("nav-window"))
 	gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuTitleBar)
-	click(t, env, "btn-titlebar-custom")
+	env.User().Click(env.Screen().GetByID("btn-titlebar-custom"))
 	if env.GetNodeByID("kite-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
 	}
@@ -89,7 +92,7 @@ func TestAppMenuSlotFollowsTitleBar(t *testing.T) {
 	}
 
 	gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuBar)
-	click(t, env, "btn-titlebar-native")
+	env.User().Click(env.Screen().GetByID("btn-titlebar-native"))
 	if env.GetNodeByID("kite-menubar") == nil || env.GetNodeByID("kite-menubutton") != nil {
 		t.Fatal("expected the bar restored after switching back to Native")
 	}
@@ -102,10 +105,10 @@ func TestManagedAppMenuKeepsButtonInTitleBar(t *testing.T) {
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-window")
-	click(t, env, "btn-titlebar-custom")
-	click(t, env, "nav-menus")
-	click(t, env, "btn-appmenu-title")
+	env.User().Click(env.Screen().GetByID("nav-window"))
+	env.User().Click(env.Screen().GetByID("btn-titlebar-custom"))
+	env.User().Click(env.Screen().GetByID("nav-menus"))
+	env.User().Click(env.Screen().GetByID("btn-appmenu-title"))
 	if env.GetNodeByID("kite-titlebar") == nil {
 		t.Fatal("expected TitleBar to stay visible")
 	}
@@ -174,12 +177,12 @@ func TestNativeMenuAndSlotForms(t *testing.T) {
 			uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 			env.Window.SetCaps(backend.CapAppMenu)
 
-			click(t, env, "nav-window")
+			env.User().Click(env.Screen().GetByID("nav-window"))
 			if tc.customTitleBar {
-				click(t, env, "btn-titlebar-custom")
+				env.User().Click(env.Screen().GetByID("btn-titlebar-custom"))
 			}
-			click(t, env, "nav-menus")
-			click(t, env, tc.appMenuBtn)
+			env.User().Click(env.Screen().GetByID("nav-menus"))
+			env.User().Click(env.Screen().GetByID(tc.appMenuBtn))
 
 			// env.AppMenu() is the engine's registered AppMenu, which stays
 			// registered in every hosting mode; the OS global bar is active
@@ -231,14 +234,17 @@ func TestCustomTitleBarCompanionWindow(t *testing.T) {
 	gfx.WindowOf(env.Window.Document()).SetAppMenuForm(gfx.AppMenuTitleBar)
 	uitest.Mount(t, env, SampleWindowView.Props(SampleWindowProps{Store: store}))
 
-	expectContains(t, env, "custom-titlebar-status", "Maximized: false")
-	expectContains(t, env, "custom-titlebar-status", "CustomTitleBar: false")
+	domtest.Expect(t, env.Screen().GetByID("custom-titlebar-status")).
+		ToHaveTextContent("Maximized: false")
+	domtest.Expect(t, env.Screen().GetByID("custom-titlebar-status")).
+		ToHaveTextContent("CustomTitleBar: false")
 	if env.GetNodeByID("kite-titlebar") != nil {
 		t.Fatal("the TitleBar renders nothing while the window keeps the OS titlebar")
 	}
 
 	env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
-	expectContains(t, env, "custom-titlebar-status", "CustomTitleBar: true")
+	domtest.Expect(t, env.Screen().GetByID("custom-titlebar-status")).
+		ToHaveTextContent("CustomTitleBar: true")
 	if env.GetNodeByID("kite-titlebar") == nil {
 		t.Fatal("expected companion TitleBar to render")
 	}
@@ -247,10 +253,11 @@ func TestCustomTitleBarCompanionWindow(t *testing.T) {
 	}
 
 	env.SetMaximized(true)
-	expectContains(t, env, "custom-titlebar-status", "Maximized: true")
+	domtest.Expect(t, env.Screen().GetByID("custom-titlebar-status")).
+		ToHaveTextContent("Maximized: true")
 
 	// TitleBar caption buttons drive the simulated host controls.
-	click(t, env, "kite-titlebar-minimize")
+	env.User().Click(env.Screen().GetByID("kite-titlebar-minimize"))
 	if !env.Minimized() {
 		t.Fatal("expected minimize caption button to request minimize")
 	}
@@ -271,15 +278,16 @@ func TestCustomTitleBarWindowActionIsWired(t *testing.T) {
 		},
 	}))
 
-	click(t, env, "nav-window")
+	env.User().Click(env.Screen().GetByID("nav-window"))
 	if env.GetNodeByID("btn-open-custom-titlebar") == nil {
 		t.Fatal("expected Open Custom Titlebar Window button in Appearance section")
 	}
-	click(t, env, "btn-open-custom-titlebar")
+	env.User().Click(env.Screen().GetByID("btn-open-custom-titlebar"))
 	if !shown {
 		t.Fatal("expected ShowCustomTitleBarWindow action to fire")
 	}
-	expectContains(t, env, "event-log", "sample custom-titlebar window")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("sample custom-titlebar window")
 }
 
 // TestTitleBarToggleSwitchesNativeChromeLive verifies the Appearance
@@ -297,13 +305,13 @@ func TestTitleBarToggleSwitchesNativeChromeLive(t *testing.T) {
 		t.Fatal("expected simulated window to start with native chrome")
 	}
 
-	click(t, env, "nav-window")
-	click(t, env, "btn-titlebar-custom")
+	env.User().Click(env.Screen().GetByID("nav-window"))
+	env.User().Click(env.Screen().GetByID("btn-titlebar-custom"))
 	if env.TitleBar().Area != gfx.TitleBarAreaOverlay {
 		t.Fatal("expected an overlaid titlebar after clicking Custom (≡)")
 	}
 
-	click(t, env, "btn-titlebar-native")
+	env.User().Click(env.Screen().GetByID("btn-titlebar-native"))
 	if env.TitleBar().Area != gfx.TitleBarAreaNative {
 		t.Fatal("expected the native titlebar after clicking Native")
 	}
@@ -325,12 +333,12 @@ func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 		t.Fatal("expected companion window Backdrop toggle buttons to render")
 	}
 
-	click(t, env, "custom-btn-backdrop-window")
+	env.User().Click(env.Screen().GetByID("custom-btn-backdrop-window"))
 	if env.Backdrop() != gfx.BackdropWindow {
 		t.Fatalf("Backdrop() = %v after clicking Window, want Window", env.Backdrop())
 	}
 
-	click(t, env, "custom-btn-backdrop-none")
+	env.User().Click(env.Screen().GetByID("custom-btn-backdrop-none"))
 	if env.Backdrop() != gfx.BackdropOpaque {
 		t.Fatalf("Backdrop() = %v after clicking None, want None", env.Backdrop())
 	}
@@ -343,10 +351,10 @@ func TestTitleBarCustomKeepsAppMenuPresentation(t *testing.T) {
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-menus")
-	click(t, env, "btn-appmenu-title")
-	click(t, env, "nav-window")
-	click(t, env, "btn-titlebar-custom")
+	env.User().Click(env.Screen().GetByID("nav-menus"))
+	env.User().Click(env.Screen().GetByID("btn-appmenu-title"))
+	env.User().Click(env.Screen().GetByID("nav-window"))
+	env.User().Click(env.Screen().GetByID("btn-titlebar-custom"))
 	if env.GetNodeByID("kite-menubutton") == nil {
 		t.Fatal("expected the ≡ hamburger in the TitleBar leading slot after Custom (≡)")
 	}

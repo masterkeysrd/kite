@@ -56,8 +56,8 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.Flush()
 	h.ExpectScreen().ToContainText("Alpha: 165/255 · Opacity: 0.65")
 
-	h.ClickByID("opacity-p25")
-	h.ClickByID("tint-cyan")
+	h.User().Click(h.Screen().GetByID("opacity-p25"))
+	h.User().Click(h.Screen().GetByID("tint-cyan"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Alpha: 64/255 · Opacity: 0.25").
@@ -84,7 +84,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.Flush()
 	h.ExpectScreen().ToContainText("RGBA(40, 220, 245, 89)")
 
-	h.ClickByID("opacity-backdrop-close")
+	h.User().Click(h.Screen().GetByID("opacity-backdrop-close"))
 	h.Flush()
 	h.ExpectScreen().ToNotContainText("Translucent Backdrop Overlay")
 
@@ -97,8 +97,8 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToContainText("ANCHOR").
 		ToContainText("I am an Overlay")
 
-	h.ClickByID("overlay-edge")
-	h.ClickByID("overlay-right")
+	h.User().Click(h.Screen().GetByID("overlay-edge"))
+	h.User().Click(h.Screen().GetByID("overlay-right"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Anchor: Right Edge | Placement: Right | Flip: true")
 
@@ -108,7 +108,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		t.Fatalf("expected Flip=true on Right Edge to place overlay left of anchor: ov=%+v anchor=%+v", ovRectFlipped, anchorRect)
 	}
 
-	h.ClickByID("overlay-flip")
+	h.User().Click(h.Screen().GetByID("overlay-flip"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Anchor: Right Edge | Placement: Right | Flip: false")
 
@@ -117,11 +117,11 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		t.Fatalf("expected Flip=false on Right Edge to keep overlay right of anchor: ov=%+v anchor=%+v", ovRectUnflipped, anchorRect)
 	}
 
-	h.ClickByID("overlay-centered-btn")
+	h.User().Click(h.Screen().GetByID("overlay-centered-btn"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("I am a Top-Layer Dialog!")
 
-	h.ClickByID("overlay-dialog-close")
+	h.User().Click(h.Screen().GetByID("overlay-dialog-close"))
 	h.Flush()
 	h.ExpectScreen().ToNotContainText("I am a Top-Layer Dialog!")
 
@@ -151,22 +151,22 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	}
 
 	collapsedRect := boundsOf(t, h, "borders-junction-table")
-	h.ClickByID("border-collapse-toggle")
+	h.User().Click(h.Screen().GetByID("border-collapse-toggle"))
 	h.Flush()
 	separateRect := boundsOf(t, h, "borders-junction-table")
 	if separateRect.Size.Height <= collapsedRect.Size.Height {
 		t.Fatalf("BorderSeparate height (%v) should exceed BorderCollapse height (%v)", separateRect.Size.Height, collapsedRect.Size.Height)
 	}
 
-	h.ClickByID("scroll-theme-glyphs")
-	h.ClickByID("scroll-down-btn")
+	h.User().Click(h.Screen().GetByID("scroll-theme-glyphs"))
+	h.User().Click(h.Screen().GetByID("scroll-down-btn"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("ScrollY: 3").
 		ToContainText("Log entry #04").
 		ToContainText("Log entry #06")
 
-	h.ClickByID("scroll-top-btn")
+	h.User().Click(h.Screen().GetByID("scroll-top-btn"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("ScrollY: 0").
@@ -181,15 +181,15 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToContainText(":focus-within Container").
 		ToContainText("Disabled Action")
 
-	h.ClickByID("pseudo-action-btn")
+	h.User().Click(h.Screen().GetByID("pseudo-action-btn"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Presses: 1")
 
-	h.ClickByID("pseudo-toggle-disabled")
+	h.User().Click(h.Screen().GetByID("pseudo-toggle-disabled"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Enabled Action")
 
-	h.ClickByID("pseudo-checkbox")
+	h.User().Click(h.Screen().GetByID("pseudo-checkbox"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Notifications enabled (:checked)")
 
@@ -203,27 +203,27 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToContainText("Cascade, Inheritance & Conditional Merge").
 		ToContainText("BUILD PASSING (When=false)")
 
-	h.ClickByID("theme-ocean")
+	h.User().Click(h.Screen().GetByID("theme-ocean"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Theme: Ocean")
 
-	h.ClickByID("theme-ping-btn")
+	h.User().Click(h.Screen().GetByID("theme-ping-btn"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Pings: 1")
 
-	h.ClickByID("scheme-light")
+	h.User().Click(h.Screen().GetByID("scheme-light"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Host Scheme: Light").
 		ToContainText("active scheme: Light")
 
-	h.ClickByID("scheme-dark")
+	h.User().Click(h.Screen().GetByID("scheme-dark"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Host Scheme: Dark").
 		ToContainText("active scheme: Dark")
 
-	h.ClickByID("cascade-alert-toggle")
+	h.User().Click(h.Screen().GetByID("cascade-alert-toggle"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("BUILD FAILED (When=true)")
 
@@ -236,8 +236,8 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToContainText("Backdrop: Gray").
 		ToContainText("Cyan (overlay)")
 
-	h.ClickByID("bf-chain")
-	h.ClickByID("bm-diff")
+	h.User().Click(h.Screen().GetByID("bf-chain"))
+	h.User().Click(h.Screen().GetByID("bm-diff"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Backdrop: Dim+Gray").
@@ -250,11 +250,11 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToContainText("Filtered Backdrop Overlay").
 		ToContainText("Active Filter: Dim+Gray")
 
-	h.ClickByID("bf-backdrop-prev")
+	h.User().Click(h.Screen().GetByID("bf-backdrop-prev"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Active Filter: Hue 140°")
 
-	h.ClickByID("bf-backdrop-close")
+	h.User().Click(h.Screen().GetByID("bf-backdrop-close"))
 	h.Flush()
 	h.ExpectScreen().ToNotContainText("Filtered Backdrop Overlay")
 
@@ -270,7 +270,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	trailingBefore := boundsOf(t, h, "motion-trailing-box")
 	targetBefore := boundsOf(t, h, "motion-target-btn")
 
-	h.ClickByID("motion-tr-right")
+	h.User().Click(h.Screen().GetByID("motion-tr-right"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Transform: translate(4, 0) · Hits: 0")
 
@@ -289,8 +289,8 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.Flush()
 	h.ExpectScreen().ToContainText("Transform: translate(4, 0) · Hits: 1")
 
-	h.ClickByID("motion-anim-keyframes")
-	h.ClickByID("motion-anim-toggle")
+	h.User().Click(h.Screen().GetByID("motion-anim-keyframes"))
+	h.User().Click(h.Screen().GetByID("motion-anim-toggle"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("keyframes · Paused")
 }

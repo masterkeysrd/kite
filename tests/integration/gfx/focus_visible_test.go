@@ -52,21 +52,21 @@ func TestFocusVisibleStyleAppliesToKeyboardFocusOnly(t *testing.T) {
 			env.Play("<Tab>")
 		}, true},
 		{"click hides ring", style.S().FocusVisible(&ring), func(t *testing.T, env *gfxtest.Environment, first, _ element.Element) {
-			clickEl(t, env, first)
+			env.User().Click(first)
 		}, false},
 		{"programmatic focus hides ring", style.S().FocusVisible(&ring), func(_ *testing.T, env *gfxtest.Environment, first, _ element.Element) {
 			first.Focus()
 		}, false},
 		{"click then tab shows ring", style.S().FocusVisible(&ring), func(t *testing.T, env *gfxtest.Environment, first, _ element.Element) {
-			clickEl(t, env, first)
+			env.User().Click(first)
 			env.Play("<Tab>")
 		}, true},
 		{"tab then click on same element hides ring", style.S().FocusVisible(&ring), func(t *testing.T, env *gfxtest.Environment, first, _ element.Element) {
 			env.Play("<Tab>")
-			clickEl(t, env, first)
+			env.User().Click(first)
 		}, false},
 		{"focus style still shows on click", style.S().Focus(&ring), func(t *testing.T, env *gfxtest.Environment, first, _ element.Element) {
-			clickEl(t, env, first)
+			env.User().Click(first)
 		}, true},
 	}
 	for _, tc := range tests {
@@ -94,7 +94,7 @@ func TestCheckboxRingIsKeyboardOnly(t *testing.T) {
 	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
 
-	clickEl(t, env, box)
+	env.User().Click(box)
 	env.Flush()
 	if got := rings(env, backend.Color{}); got != 0 {
 		t.Fatalf("rings after click = %d, want 0", got)

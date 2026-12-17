@@ -24,6 +24,7 @@ type OptionElement struct {
 
 var (
 	_ Element         = (*OptionElement)(nil)
+	_ dom.Option      = (*OptionElement)(nil)
 	_ dom.Disableable = (*OptionElement)(nil)
 )
 

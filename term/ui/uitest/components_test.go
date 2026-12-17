@@ -87,14 +87,14 @@ func TestHarness_InteractiveCounter(t *testing.T) {
 		ToContainText("Count: 0").
 		ToNotContainText("Count: 1")
 
-	h.ClickByText("Increment")
+	h.User().Click(h.Screen().GetByText("Increment"))
 	h.ExpectScreen().ToContainText("Count: 1")
 	h.Expect(h.GetByText("Count: 1")).ToHaveID("count-text")
 
-	h.ClickByText("Increment")
+	h.User().Click(h.Screen().GetByText("Increment"))
 	h.ExpectScreen().ToContainText("Count: 2")
 
-	h.ClickByID("reset-btn")
+	h.User().Click(h.Screen().GetByID("reset-btn"))
 	h.ExpectScreen().ToContainText("Count: 0")
 }
 
@@ -248,13 +248,13 @@ func TestHarness_PasswordInputAndFormSubmit(t *testing.T) {
 		ToNotContainText("hunter2")
 
 	// Toggle visibility on -> reveals real password.
-	h.ClickByID("toggle-btn")
+	h.User().Click(h.Screen().GetByID("toggle-btn"))
 	h.ExpectScreen().
 		ToContainText("hunter2").
 		ToNotContainText("•••••••")
 
 	// Toggle visibility off -> masks again.
-	h.ClickByID("toggle-btn")
+	h.User().Click(h.Screen().GetByID("toggle-btn"))
 	h.ExpectScreen().
 		ToContainText("•••••••").
 		ToNotContainText("hunter2")

@@ -58,6 +58,12 @@ func (h *Harness) Document() dom.Document {
 	return h.Env.Document()
 }
 
+// User returns the terminal's persistent input driver.
+func (h *Harness) User() domtest.User { return h.Env.User() }
+
+// Screen searches the mounted document and its overlays.
+func (h *Harness) Screen() domtest.Screen { return h.Env.Screen() }
+
 // GetByText returns the first deepest element matching text, failing the test if none matches.
 func (h *Harness) GetByText(text string) dom.Element {
 	h.tb.Helper()
@@ -68,23 +74,6 @@ func (h *Harness) GetByText(text string) dom.Element {
 func (h *Harness) GetAllByText(text string) []dom.Element {
 	h.tb.Helper()
 	return h.Env.GetAllByText(h.tb, text)
-}
-
-// ClickElement clicks the center of el and flushes.
-func (h *Harness) ClickElement(el dom.Element) {
-	h.Env.ClickElement(el)
-}
-
-// ClickByID clicks the element with the given ID and flushes.
-func (h *Harness) ClickByID(id string) {
-	h.tb.Helper()
-	h.Env.ClickByID(h.tb, id)
-}
-
-// ClickByText clicks the element matching text and flushes.
-func (h *Harness) ClickByText(text string) {
-	h.tb.Helper()
-	h.Env.ClickByText(h.tb, text)
 }
 
 // KeyPress simulates a key press and flushes.

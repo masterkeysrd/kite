@@ -31,7 +31,7 @@ func TestAppRendersControlsAndTabs(t *testing.T) {
 		ToContainText("Item 6").
 		ToContainText("Animate Grid Tracks")
 
-	env.ClickByID(t, "tab-box-tweens")
+	env.User().Click(env.Screen().GetByID("tab-box-tweens"))
 	env.Flush()
 
 	termtest.ExpectScreen(t, env).

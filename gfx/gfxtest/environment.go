@@ -46,12 +46,42 @@ func (s SceneSnapshot) CanvasColor() backend.Color {
 	if len(s.Commands) == 0 || s.Commands[0].Kind != DrawRect {
 		return backend.Color{}
 	}
-	r := s.Rects[s.Commands[0].Index]
+	r := s.RectFor(s.Commands[0])
 	if r.Bounds.Origin != (geom.Point{}) || r.Bounds.Size != s.Viewport {
 		return backend.Color{}
 	}
 	return r.Background
 }
+
+// DocumentRects excludes the initial viewport canvas from a recorded frame.
+func (s SceneSnapshot) DocumentRects() []backend.Rect {
+	if s.CanvasColor().A > 0 {
+		return s.Rects[1:]
+	}
+	return s.Rects
+}
+
+// Paint describes an element fill before layer compositing.
+type Paint struct {
+	// Background is transparent when the element emitted no fill.
+	Background backend.Color
+}
+
+// Brightness returns the mean RGB component of the background.
+func (p Paint) Brightness() float32 { c := p.Background; return (c.R + c.G + c.B) / 3 }
+
+// PaintOf reads an element’s last painted background on the test goroutine.
+func (e *Environment) PaintOf(el dom.Element) Paint {
+	e.t.Helper()
+	if el == nil {
+		e.t.Fatal("PaintOf: missing element")
+		return Paint{}
+	}
+	return Paint{Background: host.Background(e.eng, el)}
+}
+
+// Canvas returns the recorded viewport fill on the test goroutine.
+func (e *Environment) Canvas() Paint { return Paint{Background: e.LastScene().CanvasColor()} }
 
 // Environment drives a GFX engine with an in-memory recording driver.
 type Environment struct {
@@ -62,7 +92,9 @@ type Environment struct {
 	// recorder captures frames and texture definitions from Window.
 	recorder *Recorder
 	// t receives parser and engine errors.
-	t testing.TB
+	t          testing.TB
+	user       domtest.User
+	projection menuProjection
 	// winCtrl simulates native window-control state (maximize, minimize).
 	winCtrl *simulatedWindowControls
 	// opacity simulates a native whole-window opacity target.
@@ -153,6 +185,7 @@ func New(t testing.TB, config Config) *Environment {
 	}
 	win := offscreen.New(cfg)
 	eng, _ := dom.HostAs[*host.Window](win.Document())
+	host.TrackBackgrounds(eng)
 	host.ConfigureBackdropHost(eng, simulatedBackdropHost{eng: eng})
 	gfx.AttachContextMenuFallback(win)
 	e := &Environment{
@@ -311,6 +344,9 @@ func (e *Environment) Play(actions ...string) {
 	}
 }
 
+// Screen searches the window document and its overlays.
+func (e *Environment) Screen() domtest.Screen { return e.Queries.Bind(e.t) }
+
 // FrameCount returns the total number of recorded frames.
 func (e *Environment) FrameCount() int {
 	return e.recorder.FrameCount()
@@ -344,15 +380,9 @@ func (e *Environment) Tray() *tray.MemoryTray {
 	return mt
 }
 
-// AppMenu returns a clone of the engine's current application menu.
-func (e *Environment) AppMenu() menu.Menu {
+// RegisteredAppMenu returns the registered model independently of presentation.
+func (e *Environment) RegisteredAppMenu() menu.Menu {
 	return e.eng.AppMenu()
-}
-
-// ContextMenu returns the active fallback context menu, its origin, and
-// whether one is open.
-func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
-	return host.ContextMenu(e.eng)
 }
 
 // SetAppMenuHosted simulates the resolved application menu presentation of
@@ -387,15 +417,6 @@ func (e *Environment) SetAutoHeight(v bool) {
 // at width in logical pixels.
 func (e *Environment) MeasureContentHeight(width float32) float32 {
 	return host.MeasureContentHeight(e.eng, width)
-}
-
-// TriggerMenu triggers the enabled menu item with id (searching the active
-// context menu first, then the menu bar) and flushes the engine.
-func (e *Environment) TriggerMenu(id string) bool {
-	e.t.Helper()
-	ok := e.eng.TriggerMenu(id)
-	e.Flush()
-	return ok
 }
 
 // ClickTray simulates a tray click on the bound [tray.MemoryTray] and flushes.

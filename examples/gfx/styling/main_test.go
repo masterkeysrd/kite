@@ -32,13 +32,6 @@ func boundsOf(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
 	return r
 }
 
-func clickID(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	r := boundsOf(t, env, id)
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
-	env.Flush()
-}
-
 func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Offscreen: offscreen.Config{Width: windowWidth, Height: windowHeight},
@@ -48,29 +41,29 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 
 	// 1. Opacity & RGBA tab.
 	domtest.Expect(t, env.GetNodeByID("section-title")).
-		ToHaveTextContent("RGBA Blending & Subtree Opacity")
+		ToHaveExactTextContent("RGBA Blending & Subtree Opacity")
 	domtest.Expect(t, env.GetNodeByID("opacity-status")).
-		ToHaveTextContent("Alpha: 140/255 · Opacity: 0.55")
-	clickID(t, env, "op-p25")
-	clickID(t, env, "tint-cyan")
+		ToHaveExactTextContent("Alpha: 140/255 · Opacity: 0.55")
+	env.User().Click(env.Screen().GetByID("op-p25"))
+	env.User().Click(env.Screen().GetByID("tint-cyan"))
 	domtest.Expect(t, env.GetNodeByID("opacity-status")).
-		ToHaveTextContent("Alpha: 64/255 · Opacity: 0.25")
+		ToHaveExactTextContent("Alpha: 64/255 · Opacity: 0.25")
 	if boundsOf(t, env, "op-step-000").Size.Width <= 0 {
 		t.Fatal("opacity 0.00 step must reserve layout bounds")
 	}
-	clickID(t, env, "op-scrim-open")
+	env.User().Click(env.Screen().GetByID("op-scrim-open"))
 	if env.GetNodeByID("opacity-scrim-dialog") == nil {
 		t.Fatal("expected opacity-scrim-dialog to open")
 	}
-	clickID(t, env, "op-scrim-close")
+	env.User().Click(env.Screen().GetByID("op-scrim-close"))
 	if env.GetNodeByID("opacity-scrim-dialog") != nil {
 		t.Fatal("expected opacity-scrim-dialog to close")
 	}
 
 	// 2. Filters & Blend tab: BackdropFilter + live filtered modal + MixBlendMode.
-	clickID(t, env, "nav-filters")
+	env.User().Click(env.Screen().GetByID("nav-filters"))
 	domtest.Expect(t, env.GetNodeByID("section-title")).
-		ToHaveTextContent("BackdropFilter & MixBlendMode")
+		ToHaveExactTextContent("BackdropFilter & MixBlendMode")
 	if len(env.LastScene().BackdropFilters) == 0 {
 		t.Fatal("expected BackdropFilter command emitted on Filters tab")
 	}
@@ -81,50 +74,51 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	if !blended {
 		t.Fatal("expected a blended layer emitted on Filters tab")
 	}
-	clickID(t, env, "gfx-bf-dark")
-	domtest.Expect(t, env.GetNodeByID("gfx-bf-label")).ToHaveTextContent("Backdrop: Dark Glass")
-	clickID(t, env, "gfx-bm-diff")
-	domtest.Expect(t, env.GetNodeByID("gfx-bm-badge")).ToHaveTextContent("Active: difference")
-	clickID(t, env, "gfx-bf-modal-open")
+	env.User().Click(env.Screen().GetByID("gfx-bf-dark"))
+	domtest.Expect(t, env.GetNodeByID("gfx-bf-label")).
+		ToHaveExactTextContent("Backdrop: Dark Glass")
+	env.User().Click(env.Screen().GetByID("gfx-bm-diff"))
+	domtest.Expect(t, env.GetNodeByID("gfx-bm-badge")).ToHaveExactTextContent("Active: difference")
+	env.User().Click(env.Screen().GetByID("gfx-bf-modal-open"))
 	if env.GetNodeByID("gfx-bf-modal") == nil {
 		t.Fatal("expected gfx-bf-modal to open")
 	}
-	clickID(t, env, "gfx-bf-modal-next")
+	env.User().Click(env.Screen().GetByID("gfx-bf-modal-next"))
 	domtest.Expect(t, env.GetNodeByID("gfx-bf-modal-label")).
-		ToHaveTextContent("Active filter: Gray + Blur")
-	clickID(t, env, "gfx-bf-modal-close")
+		ToHaveExactTextContent("Active filter: Gray + Blur")
+	env.User().Click(env.Screen().GetByID("gfx-bf-modal-close"))
 	if env.GetNodeByID("gfx-bf-modal") != nil {
 		t.Fatal("expected gfx-bf-modal to close")
 	}
 
 	// 3. Overlays tab: anchored popover + frosted modal dialog.
-	clickID(t, env, "nav-overlays")
+	env.User().Click(env.Screen().GetByID("nav-overlays"))
 	domtest.Expect(t, env.GetNodeByID("section-title")).
-		ToHaveTextContent("Modal Dialogs & Anchored Popovers")
-	clickID(t, env, "ov-top")
+		ToHaveExactTextContent("Modal Dialogs & Anchored Popovers")
+	env.User().Click(env.Screen().GetByID("ov-top"))
 	if env.GetNodeByID("anchored-popover") == nil {
 		t.Fatal("expected anchored-popover to be mounted")
 	}
-	clickID(t, env, "open-frosted-modal")
+	env.User().Click(env.Screen().GetByID("open-frosted-modal"))
 	if env.GetNodeByID("frosted-dialog") == nil {
 		t.Fatal("expected frosted-dialog to open")
 	}
-	clickID(t, env, "close-frosted-modal")
+	env.User().Click(env.Screen().GetByID("close-frosted-modal"))
 	if env.GetNodeByID("frosted-dialog") != nil {
 		t.Fatal("expected frosted-dialog to close")
 	}
 
 	// 4. Surfaces tab: outline toggle preserves neighbor bounds and dark mode keeps contrast.
-	clickID(t, env, "nav-surfaces")
+	env.User().Click(env.Screen().GetByID("nav-surfaces"))
 	domtest.Expect(t, env.GetNodeByID("section-title")).
-		ToHaveTextContent("Borders, Shadows, Outlines & Scroll")
+		ToHaveExactTextContent("Borders, Shadows, Outlines & Scroll")
 	before := boundsOf(t, env, "outline-neighbor")
-	clickID(t, env, "toggle-outline")
+	env.User().Click(env.Screen().GetByID("toggle-outline"))
 	after := boundsOf(t, env, "outline-neighbor")
 	if before != after {
 		t.Fatalf("toggling outline shifted neighbor from %+v to %+v", before, after)
 	}
-	clickID(t, env, "surf-sb-overlay")
+	env.User().Click(env.Screen().GetByID("surf-sb-overlay"))
 
 	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
@@ -143,40 +137,41 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	env.Flush()
 
 	// 5. Pseudo & Themes tab: OS theme (UseTheme + @media) + button presses + Kitex theme context.
-	clickID(t, env, "nav-pseudo")
+	env.User().Click(env.Screen().GetByID("nav-pseudo"))
 	domtest.Expect(t, env.GetNodeByID("section-title")).
-		ToHaveTextContent("Pseudo-States & Theme Context")
+		ToHaveExactTextContent("Pseudo-States & Theme Context")
 	env.SetTheme(gfx.Theme{
 		SystemScheme:  gfx.ColorSchemeLight,
 		Accent:        color.RGBA{R: 10, G: 132, B: 255, A: 255},
 		ReducedMotion: true,
 	})
 	domtest.Expect(t, env.GetNodeByID("os-theme-summary")).
-		ToHaveTextContent("Effective: light · Preference: system · OS: light")
+		ToHaveExactTextContent("Effective: light · Preference: system · OS: light")
 	domtest.Expect(t, env.GetNodeByID("os-theme-a11y")).
-		ToHaveTextContent("Accent: #0a84ff · Reduced motion: true · High contrast: false")
-	clickID(t, env, "os-pref-dark")
+		ToHaveExactTextContent("Accent: #0a84ff · Reduced motion: true · High contrast: false")
+	env.User().Click(env.Screen().GetByID("os-pref-dark"))
 	domtest.Expect(t, env.GetNodeByID("os-theme-summary")).
-		ToHaveTextContent("Effective: dark · Preference: dark · OS: light")
+		ToHaveExactTextContent("Effective: dark · Preference: dark · OS: light")
 	if cs, ok := style.ComputedFor(env.GetNodeByID("os-theme-adaptive")); !ok ||
 		cs.Background != style.Hex("#161d2b") {
 		t.Fatalf("expected dark @media background #161d2b, got %+v (ok=%v)", cs.Background, ok)
 	}
-	clickID(t, env, "os-pref-system")
-	clickID(t, env, "pseudo-action")
-	domtest.Expect(t, env.GetNodeByID("pseudo-action")).ToHaveTextContent("Presses: 1")
-	clickID(t, env, "theme-Ocean")
-	domtest.Expect(t, env.GetNodeByID("theme-name")).ToHaveTextContent("Theme: Ocean")
-	clickID(t, env, "theme-ping-btn")
-	domtest.Expect(t, env.GetNodeByID("theme-ping-btn")).ToHaveTextContent("Pings: 1")
+	env.User().Click(env.Screen().GetByID("os-pref-system"))
+	env.User().Click(env.Screen().GetByID("pseudo-action"))
+	domtest.Expect(t, env.GetNodeByID("pseudo-action")).ToHaveExactTextContent("Presses: 1")
+	env.User().Click(env.Screen().GetByID("theme-Ocean"))
+	domtest.Expect(t, env.GetNodeByID("theme-name")).ToHaveExactTextContent("Theme: Ocean")
+	env.User().Click(env.Screen().GetByID("theme-ping-btn"))
+	domtest.Expect(t, env.GetNodeByID("theme-ping-btn")).ToHaveExactTextContent("Pings: 1")
 
 	// 6. Motion tab: transformed button remains clickable at its translated coordinates.
-	clickID(t, env, "nav-motion")
-	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Transforms & Animations")
+	env.User().Click(env.Screen().GetByID("nav-motion"))
+	domtest.Expect(t, env.GetNodeByID("section-title")).
+		ToHaveExactTextContent("Transforms & Animations")
 	baseRect := boundsOf(t, env, "transformed-btn")
-	clickID(t, env, "tx-180")
+	env.User().Click(env.Screen().GetByID("tx-180"))
 	env.Click(baseRect.Origin.X+180+baseRect.Size.Width/2, baseRect.Origin.Y+baseRect.Size.Height/2)
 	env.Flush()
 	domtest.Expect(t, env.GetNodeByID("transformed-btn")).
-		ToHaveTextContent("Click transformed button (1)")
+		ToHaveExactTextContent("Click transformed button (1)")
 }

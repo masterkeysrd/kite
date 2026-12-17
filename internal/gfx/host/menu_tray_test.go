@@ -14,6 +14,8 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
@@ -206,44 +208,45 @@ func TestWindowMenuHandler(t *testing.T) {
 	}
 }
 
-func TestTriggerMenuContextFirstAndAppMenu(t *testing.T) {
-	eng := host.New(host.Options{Width: 200, Height: 100})
-	defer eng.Close()
-
+func TestMenuContextFirstAndAppMenu(t *testing.T) {
 	var barHits, ctxHits, disabledHits int
-	eng.SetAppMenu(menu.New(
+	m := menu.New(
+
 		menu.Submenu("File",
 			menu.Item{ID: "save", Label: "Save", OnClick: func() { barHits++ }},
-			menu.Item{ID: "disabled", Label: "Disabled", Disabled: true, OnClick: func() { disabledHits++ }},
+			menu.Item{
+				ID: "disabled", Label: "Disabled", Disabled: true,
+				OnClick: func() { disabledHits++ },
+			},
 		),
-	))
-	eng.ShowContextMenu(menu.New(
+	)
+	env := gfxtest.New(t, gfxtest.Config{
+		Offscreen: offscreen.Config{Width: 320, Height: 200, AppMenu: m},
+	})
+	env.SetAppMenuHosted(true)
+	env.ShowContextMenu(menu.New(
+
 		menu.Item{ID: "save", Label: "Context Save", OnClick: func() { ctxHits++ }},
 	), 10, 10)
 
-	if eng.TriggerMenu("disabled") {
-		t.Fatal("expected disabled menu item not to trigger")
+	user := env.User()
+	bar := env.AppMenu()
+	if user.TryClick(bar.GetByID("disabled")) == nil {
+		t.Fatal("disabled item accepted")
 	}
-	if eng.TriggerMenu("missing") {
-		t.Fatal("expected missing menu item not to trigger")
+	if user.TryClick(bar.QueryByID("missing")) == nil {
+		t.Fatal("missing item accepted")
 	}
-	// Context menu takes precedence and closes on trigger.
-	if !eng.TriggerMenu("save") {
-		t.Fatal("expected context menu item to trigger")
-	}
-	eng.Flush()
+	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Context Save"))
+
 	if ctxHits != 1 || barHits != 0 || disabledHits != 0 {
 		t.Fatalf("hits = ctx:%d bar:%d disabled:%d, want 1/0/0", ctxHits, barHits, disabledHits)
 	}
-	if _, _, open := host.ContextMenu(eng); open {
-		t.Fatal("expected context menu to close after TriggerMenu match")
+	if env.QueryContextMenu() != nil {
+		t.Fatal("expected context menu to close")
 	}
+	user.Click(env.AppMenu().GetByID("save"))
 
-	// Next trigger hits application menu.
-	if !eng.TriggerMenu("save") {
-		t.Fatal("expected application menu item to trigger")
-	}
-	eng.Flush()
 	if barHits != 1 {
 		t.Fatalf("barHits = %d, want 1", barHits)
 	}

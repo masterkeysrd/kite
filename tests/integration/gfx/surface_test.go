@@ -9,10 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
-	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
+
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
@@ -23,7 +21,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -202,13 +200,13 @@ func TestUseWindowOpacityInitialAndReactiveUpdates(t *testing.T) {
 	})
 	uitest.Mount(t, env, App())
 
-	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 1")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveExactTextContent("Opacity: 1")
 	if got := env.Opacity(); got != 1 {
 		t.Fatalf("initial Opacity = %v, want 1", got)
 	}
 
 	env.SetOpacity(0.5)
-	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0.5")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveExactTextContent("Opacity: 0.5")
 	if got := env.Opacity(); got != 0.5 {
 		t.Fatalf("Opacity after SetOpacity(0.5) = %v, want 0.5", got)
 	}
@@ -221,19 +219,19 @@ func TestUseWindowOpacityInitialAndReactiveUpdates(t *testing.T) {
 	if got := env.Opacity(); got != 0 {
 		t.Fatalf("Opacity after SetOpacity(-1) = %v, want 0 (clamped, fully transparent)", got)
 	}
-	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveExactTextContent("Opacity: 0")
 
 	env.SetOpacity(0)
 	if got := env.Opacity(); got != 0 {
 		t.Fatalf("Opacity after SetOpacity(0) = %v, want 0", got)
 	}
-	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveExactTextContent("Opacity: 0")
 
 	env.SetOpacity(2)
 	if got := env.Opacity(); got != 1 {
 		t.Fatalf("Opacity after SetOpacity(2) = %v, want 1", got)
 	}
-	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 1")
+	domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveExactTextContent("Opacity: 1")
 }
 
 func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
@@ -276,7 +274,7 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 		if c.Kind != gfxtest.DrawRect {
 			continue
 		}
-		q := scene.Rects[c.Index]
+		q := scene.RectFor(c)
 		if q.Background.A != 1 {
 			t.Fatalf("painted quad alpha = %v: the fade is a layer, not a per-item alpha", q.Background.A)
 		}
@@ -332,7 +330,7 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 		if got := env.Opacity(); got != 0 {
 			t.Fatalf("Opacity after SetOpacity(%v) = %v, want 0", v, got)
 		}
-		domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveTextContent("Opacity: 0")
+		domtest.Expect(t, env.GetNodeByID("op-label")).ToHaveExactTextContent("Opacity: 0")
 		if !env.ClientOpacityActive() {
 			t.Fatalf("expected client-side opacity fallback after SetOpacity(%v)", v)
 		}
@@ -595,46 +593,14 @@ func TestToggleMaximizeWithoutWindowManagementWarns(t *testing.T) {
 	}
 }
 
-func pressBarControl(t *testing.T, win *gfx.WindowHandle, id string) {
-	t.Helper()
-	run := func(fn func()) {
-		t.Helper()
-		done := make(chan struct{})
-		win.Post(func() {
-			defer close(done)
-			fn()
-		})
-		select {
-		case <-done:
-		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for the platform loop")
-		}
-	}
-	run(func() {
+func mountTitleBar(win *gfx.WindowHandle, fp *gfxtest.FakePlatform) *gfxtest.Live {
+	win.Post(func() {
+
 		bar := chrome.NewTitleBar(win, chrome.TitleBarOptions{Title: "T"})
 		win.Body().AppendChild(bar.Element())
 	})
-	var rect geom.Rect
-	waitUntil(t, func() bool {
-		found := false
-		run(func() {
-			if el := win.Document().GetElementByID(id); el != nil {
-				rect, found = el.GetBoundingClientRect()
-				found = found && rect.Size.Width > 0
-			}
-		})
-		return found
-	}, "the titlebar control to lay out")
-	x, y := rect.Origin.X+rect.Size.Width/2, rect.Origin.Y+rect.Size.Height/2
-	run(func() {
-		eng, ok := dom.HostAs[*host.Window](win.Document())
-		if !ok {
-			t.Error("window document has no GFX host")
-			return
-		}
-		eng.SendMouse(x, y, event.ButtonLeft, false, false)
-		eng.SendMouse(x, y, event.ButtonLeft, true, false)
-	})
+	return fp.Windows()[0].Harness()
+
 }
 
 func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
@@ -645,7 +611,8 @@ func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
 	t.Run("maximize toggles the window", func(t *testing.T) {
 		fp := gfxtest.NewFakePlatform()
 		_, win, _ := openFakeSurfaces(t, fp, managed)
-		pressBarControl(t, win, "kite-titlebar-maximize")
+		live := mountTitleBar(win, fp)
+		live.User().Click(live.Screen().GetByID("kite-titlebar-maximize"))
 		waitUntil(t, func() bool {
 			return win.State().Display == gfx.DisplayStateMaximized && fp.Windows()[0].Maximized()
 		},
@@ -655,7 +622,8 @@ func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
 		fp := gfxtest.NewFakePlatform()
 		fp.NoWindowManagement()
 		app, win, _ := openFakeSurfaces(t, fp, managed)
-		pressBarControl(t, win, "kite-titlebar-maximize")
+		live := mountTitleBar(win, fp)
+		live.User().Click(live.Screen().GetByID("kite-titlebar-maximize"))
 		waitUntil(t, func() bool { return len(warningsOf(app, "Maximized")) == 1 },
 			"a warning for the titlebar maximize button")
 		if win.State().Display == gfx.DisplayStateMaximized || fp.Windows()[0].Maximized() {
@@ -666,7 +634,8 @@ func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
 		fp := gfxtest.NewFakePlatform()
 		fp.NoWindowManagement()
 		app, win, _ := openFakeSurfaces(t, fp, managed)
-		pressBarControl(t, win, "kite-titlebar-minimize")
+		live := mountTitleBar(win, fp)
+		live.User().Click(live.Screen().GetByID("kite-titlebar-minimize"))
 		waitUntil(t, func() bool { return len(warningsOf(app, "Minimized")) == 1 },
 			"a warning for the titlebar minimize button")
 		if fp.Windows()[0].Minimized() {

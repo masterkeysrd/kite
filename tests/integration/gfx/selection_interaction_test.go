@@ -7,7 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -30,15 +29,6 @@ func highlightQuads(quads []backend.Rect) []backend.Rect {
 	return out
 }
 
-func drag(env *gfxtest.Environment, x, y, x2, y2 float32) {
-	env.Window.SendMouse(x, y, event.ButtonLeft, false, false)
-	env.Flush()
-	env.Window.SendMouse(x2, y2, event.ButtonLeft, false, true)
-	env.Flush()
-	env.Window.SendMouse(x2, y2, event.ButtonLeft, true, false)
-	env.Flush()
-}
-
 func TestGfxDragSelection(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Offscreen: offscreen.Config{Width: 400, Height: 120},
@@ -46,7 +36,7 @@ func TestGfxDragSelection(t *testing.T) {
 	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
 
-	drag(env, 5, 5, 40, 5)
+	env.DragAndDrop(5, 5, 40, 5)
 
 	sel := env.Window.Document().Selection()
 	if sel.RangeCount() != 1 {
@@ -67,7 +57,7 @@ func TestGfxDragSelectionReverse(t *testing.T) {
 	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
 
-	drag(env, 40, 5, 5, 5)
+	env.DragAndDrop(40, 5, 5, 5)
 
 	sel := env.Window.Document().Selection()
 	if sel.RangeCount() != 1 {
@@ -85,7 +75,7 @@ func TestGfxClickClearsSelection(t *testing.T) {
 	env.Window.Body().AppendChild(element.Box(element.Text("Hello World")))
 	env.Flush()
 
-	drag(env, 5, 5, 40, 5)
+	env.DragAndDrop(5, 5, 40, 5)
 	if env.Window.Document().Selection().RangeCount() != 1 {
 		t.Fatal("drag produced no selection")
 	}
@@ -117,7 +107,7 @@ func TestGfxInputDragSelection(t *testing.T) {
 	env.Window.Body().AppendChild(element.Box(field))
 	env.Flush()
 
-	drag(env, 8, 10, 24, 10)
+	env.DragAndDrop(8, 10, 24, 10)
 
 	start, end := field.SelectionRange()
 	if start >= end {
@@ -144,7 +134,7 @@ func TestGfxInputCopyDragSelection(t *testing.T) {
 	env.Window.Body().AppendChild(element.Box(field))
 	env.Flush()
 
-	drag(env, 8, 10, 24, 10)
+	env.DragAndDrop(8, 10, 24, 10)
 	env.Play("<Cmd+c>")
 	if clip.text == "" {
 		t.Fatal("copy after drag selection wrote nothing to the clipboard")
@@ -165,7 +155,7 @@ func TestGfxScrolledSelectionFollowsScroll(t *testing.T) {
 	env.Window.Body().AppendChild(list)
 	env.Flush()
 
-	drag(env, 5, 40, 60, 40)
+	env.DragAndDrop(5, 40, 60, 40)
 	sel := env.Window.Document().Selection()
 	if sel.RangeCount() != 1 || sel.String() == "" {
 		t.Fatalf("drag produced selection %d/%q", sel.RangeCount(), sel.String())
@@ -198,7 +188,7 @@ func TestGfxSelectionRuleColors(t *testing.T) {
 	env.Window.Body().AppendChild(root)
 	env.Flush()
 
-	drag(env, 5, 5, 40, 5)
+	env.DragAndDrop(5, 5, 40, 5)
 	if env.Window.Document().Selection().RangeCount() != 1 {
 		t.Fatal("drag produced no selection")
 	}

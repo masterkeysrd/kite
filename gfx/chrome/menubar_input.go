@@ -26,6 +26,9 @@ func (b *MenuBar) BindBarItem(el dom.Element, i int) {
 	}
 	b.entries[i] = el
 	el.SetAttribute("role", "menuitem")
+	if !el.HasAttribute("aria-label") {
+		el.SetAttribute("aria-label", b.itemProps(i).Label)
+	}
 	if it.Kind == menu.KindSubmenu {
 		b.triggers[i] = NewMenuTrigger(el, it.Submenu, b.triggerOptions(i))
 	} else {

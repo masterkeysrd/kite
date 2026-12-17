@@ -24,7 +24,7 @@ func TestStageWorkbench(t *testing.T) {
 		t.Run(theme, func(t *testing.T) {
 			h := uitest.Render(t, App(), termtest.Config{Width: 140, Height: 45})
 			if theme == "Light" {
-				h.ClickByText("Dark ▾")
+				h.User().Click(h.Screen().GetByText("Dark ▾"))
 			}
 			text := h.DumpText()
 			for _, want := range []string{
@@ -75,7 +75,7 @@ func TestStageWorkbench(t *testing.T) {
 				{"", 1}, {"[✓]", 0}, {"[ ]", 1},
 			} {
 				if tc.click != "" {
-					h.ClickByText(tc.click)
+					h.User().Click(h.Screen().GetByText(tc.click))
 				}
 				frame := h.DumpText()
 				if got := strings.Count(frame, "│                 │"); got != 4*tc.outlines {
@@ -147,11 +147,11 @@ func TestStageTreeExpansion(t *testing.T) {
 					t.Errorf("missing initial row %q", label)
 				}
 			}
-			h.ClickByText("▾ Counter")
+			h.User().Click(h.Screen().GetByText("▾ Counter"))
 			if strings.Contains(h.DumpText(), "· Basic Counter") {
 				t.Error("manual collapse did not hide selected scene")
 			}
-			h.ClickByText("▸ Counter")
+			h.User().Click(h.Screen().GetByText("▸ Counter"))
 			if !strings.Contains(h.DumpText(), "· Basic Counter") {
 				t.Error("manual expansion did not restore selected scene")
 			}
@@ -163,7 +163,7 @@ func TestStageTreeExpansion(t *testing.T) {
 				h.KeyPress("/")
 				h.Type("interactive")
 				if method == "filter click" {
-					h.ClickByText("· Interactive Button")
+					h.User().Click(h.Screen().GetByText("· Interactive Button"))
 					h.Env.Click(4, 3)
 				} else {
 					h.KeyPress("down")
@@ -192,7 +192,7 @@ func TestStageStepperAndLog(t *testing.T) {
 	for _, tc := range []struct{ button, value string }{{"[−]", "-1"}, {"[+]", "1"}} {
 		t.Run(tc.button, func(t *testing.T) {
 			h := uitest.Render(t, App(), termtest.Config{Width: 140, Height: 45})
-			h.ClickByText(tc.button)
+			h.User().Click(h.Screen().GetByText(tc.button))
 			if !strings.Contains(h.DumpText(), "[−] "+tc.value+" [+]") {
 				t.Errorf("expected compact stepper showing %s", tc.value)
 			}
@@ -201,7 +201,7 @@ func TestStageStepperAndLog(t *testing.T) {
 				{"", hint, message}, {"Log Value", message, hint}, {"Clear", hint, message},
 			} {
 				if step.click != "" {
-					h.ClickByText(step.click)
+					h.User().Click(h.Screen().GetByText(step.click))
 				}
 				text := h.DumpText()
 				if !strings.Contains(text, step.want) || strings.Contains(text, step.absent) {

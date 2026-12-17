@@ -64,7 +64,7 @@ func TestStageNavigation(t *testing.T) {
 			h := uitest.Render(t, Root(stg), termtest.Config{Width: 140, Height: 45})
 			for _, c := range []*palette{dark, light} {
 				if c == light {
-					h.ClickByText("Dark ▾")
+					h.User().Click(h.Screen().GetByText("Dark ▾"))
 				}
 				h.ExpectScreen().
 					Region(2, 2, 1, 1).ToHaveBackground(c.sidebar).
@@ -88,7 +88,7 @@ func TestStageNavigation(t *testing.T) {
 			if strings.Contains(h.DumpText(), "· Basic") {
 				t.Error("filter did not hide Basic")
 			}
-			h.ClickByText("· Advanced")
+			h.User().Click(h.Screen().GetByText("· Advanced"))
 			if !strings.Contains(h.DumpText(), tc.prefix+" › Advanced") {
 				t.Error("click did not update breadcrumb")
 			}
@@ -466,10 +466,10 @@ func TestPersistentGroups(t *testing.T) {
 				}
 			}
 			check("▾", "▸", "First")
-			h.ClickByText("▸ Beta")
-			h.ClickByText("· Second")
+			h.User().Click(h.Screen().GetByText("▸ Beta"))
+			h.User().Click(h.Screen().GetByText("· Second"))
 			check("▾", "▾", "Second")
-			h.ClickByText("▾ Alpha")
+			h.User().Click(h.Screen().GetByText("▾ Alpha"))
 			h.KeyPress("down")
 			check("▸", "▾", "Third")
 			h.KeyPress("up")
@@ -478,7 +478,7 @@ func TestPersistentGroups(t *testing.T) {
 			h.KeyPress("/")
 			h.Type("first")
 			if method == "click" {
-				h.ClickByText("· First")
+				h.User().Click(h.Screen().GetByText("· First"))
 				h.Env.Click(4, 3)
 			} else {
 				h.KeyPress("down")

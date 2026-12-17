@@ -221,7 +221,7 @@ func checkOuterCorners(t *testing.T, table, head, body float32) {
 	x, y, w, h := gfxBounds(t, env, tbl)
 	snap := func(v float32) float32 { return float32(math.Round(float64(v))) }
 	left, top, right, bottom := snap(x), snap(y), snap(x+w), snap(y+h)
-	qs := env.LastScene().Rects[1:]
+	qs := env.LastScene().DocumentRects()
 	in := min(table, head, body) / 4
 	for _, p := range []struct {
 		name string

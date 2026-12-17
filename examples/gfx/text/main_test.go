@@ -137,20 +137,12 @@ func TestTypographySandboxInteraction(t *testing.T) {
 
 	// Clicking reset restores the initial sample text.
 	resetBtn := env.GetNodeByID("sandbox-reset")
-	r, ok := resetBtn.GetBoundingClientRect()
-	if !ok {
-		t.Fatal("missing bounds for sandbox-reset")
-	}
-	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+	env.User().Click(resetBtn)
 	domtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(initialInputText)
 
 	// Clicking the textarea focuses it and accepts typed input.
 	areaEl := env.GetNodeByID("ime-textarea")
-	ar, ok := areaEl.GetBoundingClientRect()
-	if !ok {
-		t.Fatal("missing bounds for ime-textarea")
-	}
-	env.Click(ar.Origin.X+16, ar.Origin.Y+16)
+	env.User().Click(areaEl)
 	domtest.Expect(t, areaEl).ToBeFocused()
 	env.Play("!")
 	domtest.Expect(t, areaEl).

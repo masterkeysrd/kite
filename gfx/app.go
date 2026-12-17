@@ -43,6 +43,7 @@ type App struct {
 	// App lifecycle and cross-loop signals.
 	life      lifecycle
 	callbacks appLoop
+	observer  *host.LoopObserver
 	jobs      sync.WaitGroup
 	joining   bool
 	running   atomic.Bool
@@ -111,6 +112,13 @@ func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
 			a.startPopup(req, s.ownerWindow())
 		},
 	}
+}
+
+// ObserveLoops binds a headless harness observer before Run. Notifications
+// describe queue state only and never transfer ownership of a document.
+func (a *App) ObserveLoops(observer *host.LoopObserver) {
+	a.observer = observer
+	a.callbacks.activity = observer.Callbacks
 }
 
 func (a *App) startPopup(req popupmenu.OpenRequest, owner Window) {
@@ -491,6 +499,9 @@ func (d *windowEvents) attachSession() error {
 }
 
 func (d *windowEvents) startWindow() {
+	if o := d.app.observer; o != nil {
+		host.Loop(d.eng).ObserveActivity(o.Started(d.id, d.eng))
+	}
 	d.app.hosts = append(d.app.hosts, d)
 	d.app.active.Add(1)
 	d.eng.SetCaps(d.win.Capabilities())
@@ -602,6 +613,9 @@ func (a *App) wireSurfaceMenuTargets(s *surface, win backend.Window, eng *host.W
 	}
 	policy := s.popupPolicy.resolve(a, eng.Caps())
 	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
+		if a.observer != nil {
+			h.Observer = a.observer.DocumentObserver
+		}
 		h.OnContextMenuManaged = policy.presenter(popup)
 		h.OnContextMenuManagedClose = popup.CloseAll
 	})

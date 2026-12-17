@@ -74,15 +74,15 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		ToContainText("Wrapping & Explicit Order")
 
 	rowH := boundsOf(t, h, "flex-dist-stage").Size.Height
-	h.ClickByID("flex-dir-col")
+	h.User().Click(h.Screen().GetByID("flex-dir-col"))
 	h.Flush()
 	colH := boundsOf(t, h, "flex-dist-stage").Size.Height
 	if colH <= rowH {
 		t.Fatalf("expected column flex stage height (%g) > row height (%g)", colH, rowH)
 	}
-	h.ClickByID("flex-justify-center")
-	h.ClickByID("flex-wrap-off")
-	h.ClickByID("flex-order-flip")
+	h.User().Click(h.Screen().GetByID("flex-justify-center"))
+	h.User().Click(h.Screen().GetByID("flex-wrap-off"))
+	h.User().Click(h.Screen().GetByID("flex-order-flip"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("DOM #1 (order 1)")
 
@@ -93,10 +93,10 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		ToContainText("PRESET 1/3").
 		ToContainText("Hero (col span 2)")
 
-	h.ClickByID("grid-gap-0")
+	h.User().Click(h.Screen().GetByID("grid-gap-0"))
 	h.Flush()
 	h0 := boundsOf(t, h, "grid-stage").Size.Height
-	h.ClickByID("grid-gap-2")
+	h.User().Click(h.Screen().GetByID("grid-gap-2"))
 	h.Flush()
 	h2 := boundsOf(t, h, "grid-stage").Size.Height
 	if h2 <= h0 {
@@ -110,7 +110,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		ToContainText("PRESET 2/3").
 		ToContainText("(2,2)")
 
-	h.ClickByID("grid-preset-2")
+	h.User().Click(h.Screen().GetByID("grid-preset-2"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("PRESET 3/3").
@@ -160,7 +160,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		{"table-clip-border", true, true},
 	} {
 		if tc.id != "" {
-			h.ClickByID(tc.id)
+			h.User().Click(h.Screen().GetByID(tc.id))
 			h.Flush()
 		}
 		surface := h.Env.Backend.LastFrame().Surface
@@ -182,15 +182,15 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		}
 	}
 	collapsedH := table.Size.Height
-	h.ClickByID("table-separate")
+	h.User().Click(h.Screen().GetByID("table-separate"))
 	h.Flush()
 	separateH := boundsOf(t, h, "layout-table").Size.Height
 	if separateH <= collapsedH {
 		t.Fatalf("expected BorderSeparate height (%g) > BorderCollapse height (%g)", separateH, collapsedH)
 	}
-	h.ClickByID("table-collapse")
-	h.ClickByID("table-border-rounded")
-	h.ClickByID("table-border-double")
+	h.User().Click(h.Screen().GetByID("table-collapse"))
+	h.User().Click(h.Screen().GetByID("table-border-rounded"))
+	h.User().Click(h.Screen().GetByID("table-border-double"))
 	h.Flush()
 
 	// 4. List tab: marker selection and item add/remove.
@@ -201,15 +201,15 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		ToContainText("Dynamic List (3 items)").
 		ToContainText("Nested Step A")
 
-	h.ClickByID("list-square")
-	h.ClickByID("list-add")
+	h.User().Click(h.Screen().GetByID("list-square"))
+	h.User().Click(h.Screen().GetByID("list-add"))
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Dynamic List (4 items)").
 		ToContainText("Run line breaking and fragment placement")
 
-	h.ClickByID("list-remove")
-	h.ClickByID("list-remove")
+	h.User().Click(h.Screen().GetByID("list-remove"))
+	h.User().Click(h.Screen().GetByID("list-remove"))
 	h.Flush()
 	h.ExpectScreen().ToContainText("Dynamic List (2 items)")
 
@@ -220,7 +220,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 		ToContainText("Overflow & Interactive Scrollbars").
 		ToContainText("Two-Axis Scrolling with Corner Clearance")
 
-	h.ClickByID("sb-amber")
+	h.User().Click(h.Screen().GetByID("sb-amber"))
 	h.Flush()
 	sbBox := boundsOf(t, h, "scroll-box")
 	scrollEl := h.Env.Engine.Document().GetElementByID("scroll-box")

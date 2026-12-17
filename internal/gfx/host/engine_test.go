@@ -88,7 +88,7 @@ func TestDocumentBodyGeometry(t *testing.T) {
 			if !ok || len(frame.Rects) == 0 {
 				t.Fatal("missing canvas")
 			}
-			fill := frame.Rects[0]
+			fill := frame.RectFor(frame.Commands[0])
 			want := backend.RGBA8(20, 60, 80, 255)
 			if fill.Bounds.Size != frame.Viewport || fill.Background != want {
 				t.Errorf("canvas fill = %+v, viewport = %v", fill, frame.Viewport)

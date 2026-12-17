@@ -331,6 +331,9 @@ func (l *Loop[R]) turn() (time.Duration, error) {
 			l.Wake()
 		}
 	}
+	if a := l.observe(); a != nil && !due {
+		a.Rest(l.Idle)
+	}
 	return delay, nil
 }
 
@@ -401,6 +404,9 @@ func (l *Loop[R]) receivePending() bool {
 }
 
 func (l *Loop[R]) wait(ctx context.Context, input <-chan R, tick <-chan time.Time) (bool, error) {
+	if a := l.observe(); a != nil {
+		defer a.Busy()
+	}
 	select {
 	case <-ctx.Done():
 		return false, ctx.Err()
