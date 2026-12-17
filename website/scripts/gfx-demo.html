@@ -8,16 +8,16 @@
     :root { color-scheme: light dark; font: 1rem/1.4 system-ui, sans-serif; }
     body { margin: 0; background: Canvas; color: CanvasText; }
     #stage { position: relative; overflow: hidden; width: 100%; height: 100vh; }
+    #windows { position: absolute; inset: 0; display: flex; }
     canvas {
-      position: absolute;
-      inset: 0;
+      flex: 1 1 0;
+      min-width: 0;
       display: block;
-      width: 100%;
       height: 100%;
       visibility: hidden;
     }
     #stage[data-ready] canvas { visibility: visible; }
-    #snapshot { width: 100%; height: auto; }
+    #snapshot { width: 100%; height: auto; max-height: 100%; object-fit: contain; }
     .overlay { position: absolute; inset: auto 0 0; margin: 0; padding: .4rem .6rem; background: Canvas; color: CanvasText; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     #stage:focus-visible::after, #stage:focus-within::after, body:has(> textarea:focus-visible) #stage::after {
@@ -32,9 +32,16 @@
 </head>
 <body>
   <main id="stage" tabindex="-1" data-binary="{{binary}}" data-demo="{{demo}}" aria-label="{{title}} preview">
-    <canvas width="{{width}}" height="{{height}}" tabindex="0" aria-label="{{title}}" aria-describedby="description">
-      This Go example draws its interface on a canvas.
-    </canvas>
+    <div id="windows">
+      <canvas width="{{width}}" height="{{height}}" tabindex="0"
+              aria-label="{{title}}" aria-describedby="description">
+        This Go example draws its interface on a canvas.
+      </canvas>
+      {{#second}}
+      <canvas data-kite-window width="{{width}}" height="{{height}}" tabindex="0"
+              aria-label="{{title}} — second window" aria-describedby="description"></canvas>
+      {{/second}}
+    </div>
     <span id="description" class="sr-only">{{intro}} Press Escape to leave the preview.</span>
     <img id="snapshot" src="./{{id}}-preview.svg" width="{{width}}" height="{{height}}" alt="{{title}} preview" hidden>
     <p id="status" class="overlay" role="status">Loading preview…</p>
@@ -44,10 +51,9 @@
   <script>
     (() => {
       const stage = document.getElementById('stage');
-      const canvas = stage.querySelector('canvas');
+      const canvases = [...stage.querySelectorAll('canvas')];
       const status = document.getElementById('status');
-      const input = () => document.querySelector('body > textarea');
-      const isDashboardInput = (el) => el === canvas || el === input();
+      const isDashboardInput = (el) => canvases.includes(el) || el.matches('body > textarea');
       let failed = false;
       let running = false;
 
@@ -88,20 +94,26 @@
       }
       watchDensity();
 
-      canvas.addEventListener('webglcontextlost', () => showSnapshot('The WebGL 2 context was lost.'));
+      for (const canvas of canvases) {
+        canvas.addEventListener('webglcontextlost', () => {
+          showSnapshot('The WebGL 2 context was lost.');
+        });
+      }
       window.addEventListener('error', (event) => {
         if (running) showSnapshot('The example stopped unexpectedly.', event.error);
       });
 
       async function start() {
-        let gl;
+        let contexts;
         try {
-          gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
+          const opts = { alpha: false, antialias: false, depth: false, stencil: false };
+          contexts = canvases.map(canvas => canvas.getContext('webgl2', opts));
         } catch (error) {
-          showSnapshot('WebGL 2 is unavailable in this browser.', error);
-          return;
+          return showSnapshot('WebGL 2 is unavailable in this browser.', error);
         }
-        if (!gl) return showSnapshot('WebGL 2 is unavailable in this browser.');
+        if (contexts.includes(null)) {
+          return showSnapshot('WebGL 2 is unavailable in this browser.');
+        }
         if (typeof Go !== 'function' || typeof WebAssembly !== 'object') {
           return showSnapshot('The Go WebAssembly runtime is unavailable.');
         }
@@ -126,7 +138,10 @@
         const done = go.run(instance);
         requestAnimationFrame(() => requestAnimationFrame(() => {
           if (failed) return;
-          if (!input() || gl.isContextLost()) return showSnapshot('The example did not initialize.');
+          const inputs = document.querySelectorAll('body > textarea');
+          if (inputs.length < canvases.length || contexts.some(gl => gl.isContextLost())) {
+            return showSnapshot('The example did not initialize.');
+          }
           stage.setAttribute('data-ready', '');
           status.className = 'sr-only';
           status.textContent = 'Interactive preview ready.';

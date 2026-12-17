@@ -56,7 +56,21 @@ type Canvas struct {
 	// ID is the id of an existing canvas element.
 	ID string
 	// New always creates a canvas appended to the page body, ignoring ID.
-	New bool
+	New      bool
+	occupied []*Window
+}
+
+func (c Canvas) nextSlot(doc js.Value) js.Value {
+	slots := doc.Call("querySelectorAll", "canvas[data-kite-window]")
+	for i := range slots.Length() {
+		slot := slots.Index(i)
+		if !slices.ContainsFunc(c.occupied, func(w *Window) bool {
+			return w.canvas.Equal(slot)
+		}) {
+			return slot
+		}
+	}
+	return js.Undefined()
 }
 
 // CreateWindow creates a canvas window that is not attached to an app.
@@ -69,6 +83,8 @@ func CreateWindow(opts backend.WindowOptions, choice Canvas) (*Window, error) {
 	var canvas js.Value
 	switch {
 	case choice.New:
+	case len(choice.occupied) > 0:
+		canvas = choice.nextSlot(doc)
 	case choice.ID != "":
 		canvas = doc.Call("getElementById", choice.ID)
 		if !canvas.Truthy() {

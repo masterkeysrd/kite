@@ -70,6 +70,9 @@ func (w *Window) bindInput() {
 		}
 		w.textarea.Set("value", "")
 	})
+	w.listen(w.canvas, "contextmenu", func(e js.Value) {
+		e.Call("preventDefault")
+	})
 	for _, binding := range mouseBindings {
 		w.listen(w.canvas, binding.name, func(e js.Value) {
 			raw := &backend.RawMouseEvent{

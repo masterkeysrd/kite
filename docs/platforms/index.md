@@ -129,8 +129,14 @@ Wayland and X11 report application menu support only while a KDE global menu hos
 When the registrar starts or stops, the window resolves its menu presentation and reports
 one `ChangedAppMenu` state change without an app restart.
 
-App popups and managed menus can use overlays on every backend. In the browser,
-`PopupSurfaceAuto` uses the parent document rather than opening a second window.
+App popups and managed menus can use overlays on every backend. Browser popups
+always use overlays in the parent document, never a separate canvas.
+
+For the first browser window, set `web.Config.Canvas` to a canvas ID or leave it
+empty to use the first canvas on the page. Place `<canvas data-kite-window>`
+elements where you want additional windows. Each takes the first unused slot in
+document order. If no canvas is available, the backend appends one to `<body>`.
+Closing a window releases its slot and removes only a canvas the backend created.
 
 | Capability | macOS (Cocoa) | Windows (Win32) | Wayland | X11 | Browser (web) |
 | --- | --- | --- | --- | --- | --- |
@@ -140,7 +146,8 @@ App popups and managed menus can use overlays on every backend. In the browser,
 | Window system menu | — | Yes | Yes | — | — |
 | Panels (show/hide, anchor, pin) | Yes | Yes | Yes | Yes | — |
 | Client-to-screen coordinates | Yes | Yes | — | Yes | — |
-| Child popup windows (`WindowOptions.Parent`) | — | — | Yes | — | — |
+| Window placement | OS | OS | OS | OS | Canvas slots |
+| Child popup windows (`WindowOptions.Parent`) | — | — | Yes | — | Overlays only |
 | OS theme and color scheme | Yes | Yes | Yes | Yes | Yes |
 | Backdrop (`BackdropTransparent` and materials) | Yes | Yes | Yes | `BackdropTransparent` with an ARGB visual | `BackdropTransparent` when created with it |
 | Whole-window opacity | Yes | Yes | Yes | Yes | Yes |

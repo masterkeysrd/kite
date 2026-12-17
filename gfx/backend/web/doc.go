@@ -6,9 +6,14 @@
 //	b, err := web.New(web.Config{Canvas: "app"})
 //	app, err := gfx.New(b, gfx.AppConfig{})
 //
-// The first window draws into the canvas named by [Config.Canvas]; further
-// windows get canvases the backend creates. A browser has no system tray, so
-// the backend creates in-memory tray items.
+// The first window uses [Config.Canvas] or the page's first canvas. Place
+// additional <canvas data-kite-window> elements anywhere on the page. Each
+// further window takes the first unused slot in document order. If no canvas
+// is available, the backend appends one to the body. Closing a window frees
+// its slot and removes only canvases created by the backend.
+//
+// Popups are overlays in the owning window. A browser has no system tray,
+// so the backend creates in-memory tray items.
 //
 // The package has real code only on js/wasm; on every other target [New]
 // returns [ErrUnsupportedPlatform], which keeps programs that choose a

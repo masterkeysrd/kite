@@ -93,6 +93,7 @@ func installBrowser(t *testing.T) js.Value {
 			}
 
 			remove() {
+				this.connected = false;
 				removedElements++;
 			}
 
@@ -104,14 +105,24 @@ func installBrowser(t *testing.T) js.Value {
 			removeAttribute() {}
 		}
 
-		const canvas = new Element();
+		const canvases = [];
 		const document = Object.assign(new Element(), {
-			getElementById: id => id === 'app' ? canvas : null,
-			createElement: () => new Element(),
-			body: { appendChild() {} }
+			getElementById: id => canvases.find(c => c.id === id && c.connected) ?? null,
+			querySelector: selector => selector === 'canvas' && canvases.find(c => c.connected),
+			querySelectorAll: selector => selector === 'canvas[data-kite-window]'
+				? canvases.filter(c => c.connected && c.slot) : [],
+			createElement: tag => Object.assign(new Element(), { tag, ownerDocument: document }),
+			body: { appendChild(el) {
+				el.connected = true;
+				if (el.tag === 'canvas') canvases.push(el);
+			} }
 		});
-
-		canvas.ownerDocument = document;
+		for (const id of ['first', 'other', 'app', 'last']) {
+			const canvas = document.createElement('canvas');
+			canvas.id = id;
+			canvas.slot = id !== 'other';
+			document.body.appendChild(canvas);
+		}
 		let observerCallback = null;
 		let observedBox = null;
 		class ResizeObserverEntry {
@@ -200,6 +211,12 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 		t.Fatalf("key: %+v", lastInput)
 	}
 
+	menuEvent := js.Global().Get("Event").New("contextmenu", map[string]any{"cancelable": true})
+	window.canvas.Call("dispatchEvent", menuEvent)
+	if !menuEvent.Get("defaultPrevented").Bool() {
+		t.Error("the browser context menu was not suppressed")
+	}
+
 	window.Wake()
 	window.Close()
 	if active := browser.Call("listeners").Int(); active != 0 {
@@ -239,6 +256,59 @@ func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 	width, height, scale := window.Size()
 	if width != 87.5 || height != 60.5 || scale != 2 || resized != [3]float32{87.5, 60.5, 2} {
 		t.Fatalf("size %g × %g at scale %g, resize callback %v", width, height, scale, resized)
+	}
+}
+
+func TestBrowserCanvasSlots(t *testing.T) {
+	for _, tc := range []struct {
+		name, id string
+		want     []string
+	}{
+		{"configured", "app", []string{"app", "first", "last"}},
+		{"default", "", []string{"first", "app", "last"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := installBrowser(t).Get("document")
+			app, err := OpenApp(backend.StartOptions{}, tc.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(app.Close)
+			open := func() *Window {
+				t.Helper()
+				w, err := app.CreateWindow(backend.WindowOptions{}, &recordingInbox{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return w
+			}
+			var windows []*Window
+			for i, id := range tc.want {
+				w := open()
+				if !w.canvas.Equal(doc.Call("getElementById", id)) {
+					t.Fatalf("window %d: want canvas %s", i, id)
+				}
+				windows = append(windows, w)
+			}
+			fallback := open()
+			if fallback.canvas.Get("id").Truthy() || !fallback.canvas.Get("connected").Truthy() {
+				t.Fatal("expected an appended canvas after exhausting slots")
+			}
+			windows[1].Close()
+			if !open().canvas.Equal(windows[1].canvas) {
+				t.Fatal("closed slot was not reused")
+			}
+			fallback.Close()
+			if fallback.canvas.Get("connected").Truthy() {
+				t.Error("backend-created canvas still attached")
+			}
+			app.Close()
+			for _, w := range windows {
+				if !w.canvas.Get("connected").Truthy() {
+					t.Error("removed a host canvas")
+				}
+			}
+		})
 	}
 }
 

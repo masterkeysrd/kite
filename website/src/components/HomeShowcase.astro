@@ -157,7 +157,7 @@ const tracks = [
       {tracks.map(({ label, quickstart, lessons }) => (
         <TabItem label={label} icon={label === 'Terminal' ? 'window' : 'laptop'}>
           {lessons.map((lesson, i) => (
-            <section class="kh-exhibit" data-topic={exhibits[i][0]}>
+            <section class="kh-exhibit" data-topic={lesson.id}>
               <div class="kh-intro">
                 <small>Field guide / 0{i + 1} &nbsp; · &nbsp; {lesson.topic}</small>
                 <h2>{lesson.headline}</h2>

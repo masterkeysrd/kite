@@ -30,5 +30,13 @@
     "topic": "Rendering",
     "headline": "Update the rows, not the whole view",
     "intro": "Keep references to service rows and their latency labels. Filter the list or refresh the readings without rebuilding the interface."
+  },
+  {
+    "id": "windows",
+    "title": "Two counters",
+    "file": "windows.go",
+    "topic": "Windows",
+    "headline": "Give each window its own menu",
+    "intro": "Right-click either counter to add a point or reset it. The other score stays put."
   }
 ]

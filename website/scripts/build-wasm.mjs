@@ -30,7 +30,7 @@ for (const { dir, binary } of ports) build(dir, join(output, binary))
 const gfx = ports.find(({ port }) => port === 'gfx')
 const registered = new Map(
   JSON.parse(execFileSync('go', ['run', gfx.dir, '-list'], { cwd: root, encoding: 'utf8' }))
-    .map(({ name, width, height }) => [name, { width, height }]),
+    .map(entry => [entry.name, entry]),
 )
 const editorial = file => JSON.parse(readFileSync(join(root, 'src/lib', file), 'utf8'))
 const demos = [
@@ -57,14 +57,15 @@ for (const name of registered.keys()) {
 const template = readFileSync(join(root, 'scripts/gfx-demo.html'), 'utf8')
 const sizes = {}
 for (const demo of demos) {
-  const { width, height } = registered.get(demo.name)
-  sizes[demo.id] = { width, height }
+  const { width, height, second } = registered.get(demo.name)
+  sizes[demo.id] = { width: second ? 2 * width : width, height }
   execFileSync('go', ['run', gfx.dir, '-demo', demo.name, '-out', join(output, `${demo.id}-preview.svg`)], {
     cwd: root,
     stdio: 'inherit',
   })
   const values = { ...demo, width, height, binary: gfx.binary, demo: demo.name }
-  const html = template.replace(/{{(id|title|intro|width|height|binary|demo)}}/g, (_, key) => {
+  const page = template.replace(/{{#second}}([\s\S]*?){{\/second}}/, second ? '$1' : '')
+  const html = page.replace(/{{(id|title|intro|width|height|binary|demo)}}/g, (_, key) => {
     if (values[key] === undefined) throw new Error(`gfx-demo.html placeholder "${key}" has no value for "${demo.id}".`)
     return String(values[key])
       .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')

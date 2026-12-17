@@ -4,6 +4,7 @@ package web
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,8 +25,7 @@ type App struct {
 
 // OpenApp initializes a browser application lifecycle. The first window draws
 // into the canvas element with the given id, or the first canvas of the page
-// when canvas is empty; every further window gets a canvas the platform
-// creates.
+// when canvas is empty. Further windows prefer page-declared slots.
 func OpenApp(opts backend.StartOptions, canvas string) (*App, error) {
 	return &App{opts: opts, canvas: canvas, events: newEventSink()}, nil
 }
@@ -56,7 +56,7 @@ func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Windo
 		return nil, errors.New("web: app is closed")
 	}
 	a.mu.Lock()
-	choice := Canvas{ID: a.canvas, New: len(a.windows) > 0}
+	choice := Canvas{ID: a.canvas, occupied: slices.Clone(a.windows)}
 	a.mu.Unlock()
 	w, err := CreateWindow(opts, choice)
 	if err != nil {
@@ -74,6 +74,13 @@ func (a *App) CreateWindow(opts backend.WindowOptions, in backend.Inbox) (*Windo
 		w.Close()
 		return nil, errors.New("web: app is closed")
 	}
+	w.cleanup = append(w.cleanup, func() {
+		a.mu.Lock()
+		a.windows = slices.DeleteFunc(a.windows, func(other *Window) bool {
+			return other == w
+		})
+		a.mu.Unlock()
+	})
 	a.windows = append(a.windows, w)
 	a.mu.Unlock()
 

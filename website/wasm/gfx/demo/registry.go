@@ -28,6 +28,8 @@ type Spec struct {
 	Fonts   func(*gfx.FontRegistry) error
 	Element func() dom.Element // imperative element demos
 	Node    func() kitex.Node  // declarative Kitex demos (auto CreateRoot)
+	// Second optionally mounts a Kitex tree in another window of the same size.
+	Second func() kitex.Node
 }
 
 type registry struct {

@@ -28,6 +28,7 @@ type listing struct {
 	Name   string  `json:"name"`
 	Width  float32 `json:"width"`
 	Height float32 `json:"height"`
+	Second bool    `json:"second"`
 }
 
 func run(name, output string) error {
@@ -65,23 +66,30 @@ func runWindow(spec demo.Spec) error {
 		return err
 	}
 
-	win := app.CreateWindow(gfx.WindowConfig{
-		Title:  spec.Name,
-		Width:  spec.Width,
-		Height: spec.Height,
-	})
-	app.OnStart(func(ctx context.Context) error {
-		_, err := win.Open().Await(ctx)
-		return err
-	})
-
+	window := gfx.WindowConfig{Title: spec.Name, Width: spec.Width, Height: spec.Height}
+	first := app.CreateWindow(window)
 	if spec.Element != nil {
-		win.Post(func() {
-			demo.Mount(spec, win)
+		first.Post(func() {
+			demo.Mount(spec, first)
 		})
 	} else {
-		demo.Mount(spec, win)
+		demo.Mount(spec, first)
 	}
+	var second *gfx.WindowHandle
+	if spec.Second != nil {
+		second = app.CreateWindow(window)
+		demo.Mount(demo.Spec{Node: spec.Second}, second)
+	}
+	app.OnStart(func(ctx context.Context) error {
+		if _, err := first.Open().Await(ctx); err != nil {
+			return err
+		}
+		if second != nil {
+			_, err := second.Open().Await(ctx)
+			return err
+		}
+		return nil
+	})
 	return app.Run(ctx)
 }
 
@@ -120,7 +128,9 @@ func printList() error {
 	out := make([]listing, 0, len(names))
 	for _, name := range names {
 		spec, _ := demo.Lookup(name)
-		out = append(out, listing{Name: name, Width: spec.Width, Height: spec.Height})
+		out = append(out, listing{
+			Name: name, Width: spec.Width, Height: spec.Height, Second: spec.Second != nil,
+		})
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
 }

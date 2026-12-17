@@ -30,7 +30,9 @@ var ErrUnsupportedPlatform = errors.New("web: the browser backend needs js/wasm"
 type Config struct {
 	// Canvas is the id of the canvas element the first window draws into.
 	// The empty value uses the first canvas of the page, or creates one when
-	// the page has none. Further windows get canvases the backend creates
-	// and appends to the page.
+	// the page has none. Further windows take the first unused
+	// <canvas data-kite-window> in document order. If none is free, the
+	// backend appends a canvas to the body. Closing a window releases its
+	// slot and removes only a backend-created canvas.
 	Canvas string
 }

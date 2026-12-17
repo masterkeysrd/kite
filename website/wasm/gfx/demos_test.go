@@ -3,6 +3,7 @@ package main_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 
@@ -15,7 +16,38 @@ import (
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/tutorial"
 )
 
-const expectedDemoCount = 56
+const expectedDemoCount = 57
+
+func TestWindowMenus(t *testing.T) {
+	spec, ok := demo.Lookup("windows")
+	if !ok || spec.Node == nil || spec.Second == nil {
+		t.Fatal("expected two counter windows")
+	}
+	for _, tc := range []struct {
+		team string
+		view demo.Spec
+	}{
+		{"Home", spec},
+		{"Away", demo.Spec{Node: spec.Second}},
+	} {
+		t.Run(tc.team, func(t *testing.T) {
+			env := gfxtest.New(t, gfxtest.Config{
+				Headless: gfxtest.WindowConfig{Width: spec.Width, Height: spec.Height},
+			})
+			demo.Mount(tc.view, env.Window)
+			env.Flush()
+			screen, user := env.Screen(), env.User()
+			for _, step := range []struct{ item, score string }{
+				{"Add point", "1"},
+				{"Reset", "0"},
+			} {
+				user.ContextClick(screen.GetByText(tc.team))
+				user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, step.item))
+				screen.GetByText(step.score)
+			}
+		})
+	}
+}
 
 func TestAllDemosMountAndRender(t *testing.T) {
 	names := demo.List()
