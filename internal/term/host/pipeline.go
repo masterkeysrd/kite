@@ -107,6 +107,9 @@ func (f *terminalTarget) EndFrame() error {
 	e := f.host
 	e.updateHardwareCursor(e.resolveCursor())
 	err := e.backend.EndFrame()
+	if err == nil {
+		e.presentCount++
+	}
 	if e.paintEngine.HasActiveAnimation {
 		e.RequestFrame()
 	}

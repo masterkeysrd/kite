@@ -3,6 +3,7 @@
 package preview
 
 import (
+	"flag"
 	"log"
 
 	"github.com/masterkeysrd/kite/devtools"
@@ -18,9 +19,15 @@ const ribbonHeight float32 = 36
 
 func devToolsRibbonHeight() float32 { return ribbonHeight }
 
+var devtoolsAddr = flag.String("devtools", "", "require this loopback inspector address")
+
 func installDevTools(win *gfx.WindowHandle) (string, bool) {
-	insp, err := devtools.InstallWindow(win, devtools.Options{})
+	opts := devtools.Options{ServerAddr: *devtoolsAddr, ExactAddress: *devtoolsAddr != ""}
+	insp, err := devtools.InstallWindow(win, opts)
 	if err != nil {
+		if opts.ExactAddress {
+			log.Fatal(err)
+		}
 		log.Printf("devtools: %v", err)
 		return "", false
 	}

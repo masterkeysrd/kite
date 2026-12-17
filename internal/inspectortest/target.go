@@ -7,11 +7,26 @@ import (
 	"net/http"
 	"net/http/httptest"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
+// Target handles extension requests without a live port.
 type Target struct{}
+
+// Document supplies an empty logical document for extension tests.
+func (Target) Document() dom.Document { return internaldom.NewDocument() }
+
+// InspectWindow reports no native surface.
+func (Target) InspectWindow(done func(*inspector.Window)) { done(nil) }
+
+// InspectionFrame reports no presentation activity.
+func (Target) InspectionFrame() (uint64, bool) { return 0, true }
+
+// Repaint has no effect without a renderer.
+func (Target) Repaint() {}
 
 var _ inspector.Target = Target{}
 

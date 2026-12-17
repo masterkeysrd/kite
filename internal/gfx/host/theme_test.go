@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/theme"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
@@ -32,7 +33,8 @@ func (target *canvasTarget) EndFrame() (backend.FrameOutcome, error) {
 	return backend.FrameSubmitted, nil
 }
 
-func (target *canvasTarget) SetCanvasColor(c backend.Color) { target.canvas = c }
+func (*canvasTarget) MapPoint(p geom.Point, done func(geom.Point, bool)) { done(p, false) }
+func (target *canvasTarget) SetCanvasColor(c backend.Color)              { target.canvas = c }
 
 func TestNativeCanvasFollowsTheme(t *testing.T) {
 	e := New(Options{Width: 400, Height: 300, ScaleFactor: 1, ColorScheme: event.ColorSchemeDark})

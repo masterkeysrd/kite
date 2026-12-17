@@ -9,7 +9,25 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
+// Window describes a GFX content surface in logical points.
+type Window struct {
+	Origin  *geom.Point `json:"origin"`
+	Size    geom.Size   `json:"size"`
+	Scale   float32     `json:"scale"`
+	Focused bool        `json:"focused"`
+	Caps    uint64      `json:"caps"`
+}
+
+// Target supplies loop-owned inspection data.
 type Target interface {
+	// Document returns the inspected document on its loop.
+	Document() dom.Document
+	// InspectWindow starts on the loop and answers there, with nil for terminals.
+	InspectWindow(func(*Window))
+	// InspectionFrame returns the presentation count and idle state on the loop.
+	InspectionFrame() (uint64, bool)
+	// Repaint forces a fresh paint from the document loop.
+	Repaint()
 	InspectionSnapshot() *InspectorPayload
 	DebugXRay() bool
 	SetDebugXRay(bool)

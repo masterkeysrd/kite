@@ -577,6 +577,8 @@ func (t offscreenTarget) EndFrame() (backend.FrameOutcome, error) {
 // WindowTarget receives frames and the color of exposed native pixels.
 type WindowTarget interface {
 	frameTarget
+	// MapPoint maps content to screen points asynchronously from the document loop.
+	MapPoint(geom.Point, func(geom.Point, bool))
 	// SetCanvasColor forwards the host's current fill without blocking it.
 	SetCanvasColor(backend.Color)
 }
@@ -1046,6 +1048,38 @@ func (e *Window) InspectPopup(child *Window) {
 	if e.inspectPopup != nil {
 		e.inspectPopup(child)
 	}
+}
+
+// InspectionFrame reports presentation progress and immediate work on the loop.
+func (e *Window) InspectionFrame() (uint64, bool) {
+	return PresentCount(e), e.loop.Idle()
+}
+
+// InspectWindow maps the content origin, excluding any native title bar.
+func (e *Window) InspectWindow(done func(*inspector.Window)) {
+	answer := func(origin *geom.Point) {
+		w, h, scale := ViewportSize(e)
+		e.winCtrlMu.Lock()
+		focused := !e.winCtrl.Inactive
+		e.winCtrlMu.Unlock()
+		done(&inspector.Window{
+			Origin: origin, Size: geom.Size{Width: w, Height: h},
+			Scale: scale, Caps: uint64(e.Caps()), Focused: focused,
+		})
+	}
+	if e.canvas == nil || !e.Caps().Has(backend.CapScreenCoords) {
+		answer(nil)
+		return
+	}
+	e.canvas.MapPoint(geom.Point{}, func(p geom.Point, ok bool) {
+		e.PostMacro(func() {
+			if ok {
+				answer(&p)
+			} else {
+				answer(nil)
+			}
+		})
+	})
 }
 
 func (e *Window) InspectorTarget() inspector.Target {

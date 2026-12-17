@@ -380,6 +380,11 @@ func (d *windowEvents) frame() {
 	}
 }
 
+// MapPoint asks the backend for screen coordinates without blocking the host.
+func (d *windowEvents) MapPoint(p geom.Point, done func(geom.Point, bool)) {
+	d.win.MapPoint(p, done)
+}
+
 // SetCanvasColor matches exposed native pixels to the host canvas.
 func (d *windowEvents) SetCanvasColor(c backend.Color) {
 	d.win.SetCanvasColor(c)

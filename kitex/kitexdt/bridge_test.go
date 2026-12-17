@@ -9,6 +9,7 @@ import (
 
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
+	"github.com/masterkeysrd/kite/internal/inspectortest"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
@@ -125,18 +126,6 @@ func TestKitexDT_MiniPluginAndTypedHooks(t *testing.T) {
 	}
 }
 
-type inspectionTarget struct{}
+type inspectionTarget = inspectortest.Target
 
 var _ inspector.Target = (*inspectionTarget)(nil)
-
-func (*inspectionTarget) InspectionSnapshot() *inspector.InspectorPayload {
-	return new(inspector.InspectorPayload)
-}
-func (*inspectionTarget) DebugXRay() bool              { return false }
-func (*inspectionTarget) SetDebugXRay(bool)            {}
-func (*inspectionTarget) OnStop(func())                {}
-func (*inspectionTarget) OnFrameRendered(func())       {}
-func (*inspectionTarget) PostMacro(f func())           { f() }
-func (*inspectionTarget) RequestFrame()                {}
-func (*inspectionTarget) StartProfiling()              {}
-func (*inspectionTarget) WriteProfile(io.Writer) error { return nil }

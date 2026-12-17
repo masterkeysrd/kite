@@ -16,6 +16,14 @@ type preedit struct {
 	caretHidden   bool
 }
 
+// PreeditText returns provisional input on the document loop, before display mapping.
+func (b *Controller) PreeditText() string {
+	if p := b.preedit; p != nil {
+		return b.buf.Value()[p.start:p.end]
+	}
+	return ""
+}
+
 // PreeditCaretHidden reports whether the input method hid the caret.
 func (b *Controller) PreeditCaretHidden() bool {
 	return b.preedit != nil && b.preedit.caretHidden

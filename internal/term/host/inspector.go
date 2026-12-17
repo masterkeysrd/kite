@@ -314,6 +314,20 @@ func (e *Terminal) inspectionLayoutBounds() map[layout.Node]layout.Rect {
 	return bounds
 }
 
+// InspectWindow reports that terminals have no GFX surface on the loop.
+func (e *Terminal) InspectWindow(done func(*inspector.Window)) { done(nil) }
+
+// InspectionFrame reports presentation progress and immediate work on the loop.
+func (e *Terminal) InspectionFrame() (uint64, bool) {
+	return e.presentCount, e.loop.Idle()
+}
+
+// Repaint forces a full repaint from the document loop.
+func (e *Terminal) Repaint() {
+	e.renderView.MarkDirty(render.DirtyPaint)
+	e.RequestFrame()
+}
+
 func (e *Terminal) InspectionSnapshot() *inspector.InspectorPayload {
 	doc := e.Document()
 	rv := e.RenderView()

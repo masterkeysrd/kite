@@ -4,6 +4,8 @@ import "iter"
 
 // MarkedText describes provisional display ranges on the document loop.
 type MarkedText interface {
+	// PreeditText returns the provisional text on the owning document loop.
+	PreeditText() string
 	// Preedit returns the display byte range and selected target ranges.
 	// The iterator is nil outside composition; consume it on the document loop.
 	Preedit() (start, end int, targets iter.Seq2[int, int])

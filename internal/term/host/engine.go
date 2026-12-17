@@ -141,6 +141,7 @@ type Terminal struct {
 
 	// onFrameRenderedHooks are called after every frame is committed.
 	onFrameRenderedHooks []func()
+	presentCount         uint64
 
 	// onStopHooks are called when the engine is stopping.
 	stopHooksMu sync.Mutex

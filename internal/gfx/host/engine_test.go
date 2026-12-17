@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -126,7 +127,8 @@ type outcomeWindow struct {
 
 var _ host.WindowTarget = (*outcomeWindow)(nil)
 
-func (*outcomeWindow) SetCanvasColor(backend.Color) {}
+func (*outcomeWindow) MapPoint(p geom.Point, done func(geom.Point, bool)) { done(p, false) }
+func (*outcomeWindow) SetCanvasColor(backend.Color)                       {}
 
 func (w *outcomeWindow) EndFrame() (backend.FrameOutcome, error) {
 	return w.outcome, nil

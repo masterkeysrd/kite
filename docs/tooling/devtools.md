@@ -63,6 +63,37 @@ A closed GFX window keeps its document but is idle. Do not read it from an
 inspector goroutine. `win.Post` and `win.Update` queue work for the next successful
 `Open`; expired inspection requests do not apply changes when the window reopens.
 
+## Desktop automation
+
+Native preview examples accept `-devtools 127.0.0.1:9222`. An explicit address
+must bind successfully. Without it, an occupied default port falls back to a
+loopback port. Only loopback listeners are accepted. Keep the listener private:
+queries and event streams can reveal sensitive text.
+
+- `GET /debug/query?q=` returns a JSON array of public matches. URL-encode the
+  `domtest.Queries.QueryAll` expression: `role=textbox name="Interactive IME input"`,
+  `role=button`, `label="Full name"`, `text="Save"` or `id=ime-input`. Double-quote
+  spaces and escape quotes as in Go strings. Invalid syntax returns 400.
+  Rows contain `role`, `name`, `id`, `focused`, `disabled`, `rect` and `screen`.
+  Rectangles use `Origin.{X,Y}` and `Size.{Width,Height}` in logical points or
+  terminal cells. `screen` is null when screen mapping is unavailable.
+  Text controls add committed `value`, `selection` (a pair), `caret` and nullable
+  `preedit` with `text`, `start`, `end`, `targets` (range pairs) and `caretHidden`.
+  Offsets count UTF-8 bytes; marked ranges are in display text. `MarkedText.PreeditText`
+  returns the provisional text on the GFX document loop.
+- `GET /debug/window` returns `origin` (content origin or null), `size`, `scale`,
+  `focused` and numeric `caps` for GFX. Terminals return 404.
+- `GET /debug/idle?timeout=500ms` requests a repaint and returns `{"idle":true}`
+  after a new frame is committed and immediate document work is drained. The
+  positive Go duration defaults to one second and is capped there. Timeout is 408.
+- `GET /debug/events?types=keydown,input` streams SSE JSON with `type` and `target`
+  (ID, tag or document). Keys add `key` and `isComposing`, composition adds `data`,
+  `cursor`, `clauses` and `caretHidden`, and input adds `input`. Omit `types` for
+  key down/up, composition start/update/end, input and click. Slow readers can lose
+  events rather than blocking the document loop.
+
+See [Desktop end-to-end tests](./e2e.md) for permission setup and real input.
+
 ## Diagnose a frame
 
 1. Press **Ctrl+D** in the app (or click **X-Ray** in the inspector) to toggle X-Ray mode. Inspect margin, padding, border, and content bounds directly on top of the live UI.

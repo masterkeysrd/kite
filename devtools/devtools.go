@@ -42,7 +42,9 @@ type Options struct {
 
 	// ServerAddr defaults to DefaultServerAddr unless DisableServer is true.
 	// If the requested address is unavailable, a loopback port is chosen automatically.
-	ServerAddr    string
+	ServerAddr string
+	// ExactAddress makes a bind failure fatal instead of choosing another port.
+	ExactAddress  bool
 	DisableServer bool
 
 	// ToolsHotkey opens the tools dashboard. Defaults to "f12" if empty.
@@ -96,7 +98,14 @@ func listen(opts Options) (net.Listener, error) {
 	if opts.ServerAddr == "" {
 		opts.ServerAddr = DefaultServerAddr
 	}
+	host, _, splitErr := net.SplitHostPort(opts.ServerAddr)
+	if splitErr != nil || (host != "localhost" && host != "" && !net.ParseIP(host).IsLoopback()) {
+		return nil, fmt.Errorf("devtools: expected loopback address, got %q", opts.ServerAddr)
+	}
 	l, err := listenExclusiveLoopback(opts.ServerAddr)
+	if err != nil && opts.ExactAddress {
+		return nil, err
+	}
 	if err != nil {
 		kitelog.Warn("devtools: trying random port", "addr", opts.ServerAddr, "err", err)
 		l, err = net.Listen("tcp4", "127.0.0.1:0")
@@ -203,11 +212,7 @@ func installPicker(
 	notify func(),
 	ensureOpen func(),
 ) {
-	docHost, ok := eng.(interface{ Document() dom.Document })
-	if !ok {
-		return
-	}
-	doc := docHost.Document()
+	doc := eng.Document()
 	if doc == nil {
 		return
 	}
@@ -303,11 +308,7 @@ func installPicker(
 }
 
 func installHotkey(eng inspector.Target, hotkey string, action func()) {
-	docHost, ok := eng.(interface{ Document() dom.Document })
-	if !ok {
-		return
-	}
-	docHost.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke, ok := e.(*event.KeyEvent)
 		if !ok || !ke.MatchString(hotkey) {
 			return

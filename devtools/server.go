@@ -80,6 +80,7 @@ func (s *DevToolsServer) HasClients() bool {
 func (s *DevToolsServer) SetupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/stream", s.handleStream)
+	s.automationRoutes(mux)
 	onLoop := func(pattern string, handle http.HandlerFunc) {
 		mux.HandleFunc(pattern, s.inspect(handle))
 	}
