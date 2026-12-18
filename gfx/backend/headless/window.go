@@ -36,9 +36,21 @@ func (w *native) Facts() platform.Facts {
 	width, height, scale := w.Size()
 	pos, known := w.Position()
 	caps := w.Capabilities()
-	return platform.Facts{ID: w.id, Width: width, Height: height, Scale: scale, Position: pos,
-		PositionKnown: known, Caps: caps, Theme: w.Theme(), Visible: w.Visible(), Display: fakeDisplay,
-		DisplayKnown: caps.Has(backend.CapDisplay), AppMenu: caps.Has(backend.CapAppMenu)}
+
+	return platform.Facts{
+		ID:            w.id,
+		Width:         width,
+		Height:        height,
+		Scale:         scale,
+		Position:      pos,
+		PositionKnown: known,
+		Caps:          caps,
+		Theme:         w.Theme(),
+		Visible:       w.Visible(),
+		Display:       fakeDisplay,
+		DisplayKnown:  caps.Has(backend.CapDisplay),
+		AppMenu:       caps.Has(backend.CapAppMenu),
+	}
 }
 func (w *native) NativeSurface() handle.Surface              { return nil }
 func (w *native) Ticks() platform.TickSource                 { return &w.ticks }
@@ -130,6 +142,7 @@ func (w *native) SetIMECaretRect(c backend.IMECaret) {
 func (w *Window) IMECaret() backend.IMECaret {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.caret
 }
 
@@ -139,7 +152,9 @@ func (w *native) SetColorSchemePreference(theme.Preference) {}
 func (w *native) SetControlRegions([]backend.ControlRegion) {}
 func (w *native) StartResize(backend.ResizeEdge)            {}
 func (w *native) SetBackdrop(b theme.Backdrop, done func(bool)) {
-	w.enqueue(func() { done(b != theme.BackdropOpaque && w.Capabilities().Has(backend.CapBackdrop)) })
+	w.enqueue(func() {
+		done(b != theme.BackdropOpaque && w.Capabilities().Has(backend.CapBackdrop))
+	})
 }
 func (w *native) SetTransparency(t float32, done func(bool)) {
 	w.enqueue(func() {
@@ -213,6 +228,7 @@ func (w *Window) Select(n *NativeMenu, action func(), done func(bool)) {
 			if w.native != n {
 				w.mu.Unlock()
 				done(false)
+
 				return
 			}
 			w.native = nil
@@ -233,6 +249,7 @@ func (w *Window) ParentID() backend.WindowID {
 	if w.opts.Parent == nil {
 		return 0
 	}
+
 	return w.opts.Parent.ID()
 }
 
@@ -244,6 +261,7 @@ func (w *Window) NextFrame() <-chan struct{} {
 	if w.nextFrame == nil {
 		w.nextFrame = make(chan struct{})
 	}
+
 	return w.nextFrame
 }
 
@@ -255,6 +273,7 @@ func (d Driver) HoldPump(release <-chan struct{}) <-chan struct{} {
 		close(entered)
 		<-release
 	})
+
 	return entered
 }
 
@@ -263,6 +282,7 @@ func (w *Window) LastList() *backend.DisplayList {
 	w.framesMu.Lock()
 	defer w.framesMu.Unlock()
 	l, _ := w.frames.LastList()
+
 	return l
 }
 
@@ -311,6 +331,7 @@ func (d Driver) Now() time.Time {
 	if a.now.IsZero() {
 		return time.Now()
 	}
+
 	return a.now
 }
 

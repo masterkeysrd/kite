@@ -21,6 +21,7 @@ func (b *Controller) PreeditText() string {
 	if p := b.preedit; p != nil {
 		return b.buf.Value()[p.start:p.end]
 	}
+
 	return ""
 }
 
@@ -34,6 +35,7 @@ func (b *Controller) CommittedValue() string {
 	if p := b.preedit; p != nil {
 		return p.value
 	}
+
 	return b.buf.Value()
 }
 
@@ -44,6 +46,7 @@ func (b *Controller) Preedit() (int, int, iter.Seq2[int, int]) {
 	if p == nil || p.start == p.end {
 		return 0, 0, nil
 	}
+
 	return b.bufferToDisplayOffset(p.start), b.bufferToDisplayOffset(p.end),
 		func(yield func(int, int) bool) {
 			for _, c := range p.clauses {
@@ -69,6 +72,7 @@ func (b *Controller) composition(e *event.CompositionEvent) {
 		} else {
 			b.syncCallback()
 		}
+
 		return
 	}
 	if b.preedit == nil {
@@ -112,6 +116,7 @@ func (b *Controller) typedText(s string) string {
 	if b.isMultiline {
 		return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	}
+
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r", ""), "\n", "")
 }
 

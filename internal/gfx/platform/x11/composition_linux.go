@@ -33,6 +33,7 @@ func preeditStart(_ uintptr, w *Window, _ uintptr) uintptr {
 		w.ime.composing = true
 		w.emit(&backend.RawCompositionEvent{Phase: backend.CompositionStart})
 	}
+
 	return ^uintptr(0)
 }
 
@@ -89,6 +90,7 @@ func (t *ximText) runes() []rune {
 		out = append(out, r)
 		offset += size
 	}
+
 	return out
 }
 

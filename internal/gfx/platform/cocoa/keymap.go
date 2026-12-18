@@ -135,5 +135,6 @@ func classifyInsertedText(text string, ctx insertion) backend.RawEvent {
 			}
 		}
 	}
+
 	return &backend.RawKeyEvent{Key: key.Key{Text: text}}
 }

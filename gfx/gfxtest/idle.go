@@ -28,6 +28,7 @@ func (s *loopSet) Started(id backend.WindowID, w *host.Window) *engine.Activity 
 	s.mu.Lock()
 	s.documents[id] = w
 	s.mu.Unlock()
+
 	return nil
 }
 

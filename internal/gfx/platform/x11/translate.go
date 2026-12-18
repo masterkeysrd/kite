@@ -154,6 +154,7 @@ func translateButton(
 		}
 		m.Action = event.MouseWheel
 	}
+
 	return m
 }
 

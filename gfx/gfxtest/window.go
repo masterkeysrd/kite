@@ -59,6 +59,7 @@ func (in *windowInbox) Post(raw backend.RawEvent) {
 		in.eng.PostMacro(func() {
 			host.DispatchWindow(in.eng, raw)
 		})
+
 		return
 	}
 	select {
@@ -112,6 +113,7 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 	w := &Window{document: eng, Driver: d, tb: tb, be: b, target: target, native: d.Windows()[0],
 		frames: cfg.Frames, failure: in.failure}
 	tb.Cleanup(w.Close)
+
 	return w
 }
 
@@ -145,6 +147,7 @@ func (w *Window) StepFrame() bool {
 			w.tb.Fatal(err)
 		}
 	}
+
 	return ran
 }
 

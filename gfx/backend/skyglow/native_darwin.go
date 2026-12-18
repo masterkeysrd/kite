@@ -22,6 +22,7 @@ func traitsFor(backend.Environment) backend.Traits {
 	t := traitsForDarwin()
 	t.DoubleClickInterval = systemDoubleClickInterval()
 	t.ContextMenuTiming = backend.ContextMenuOnPress
+
 	return t
 }
 

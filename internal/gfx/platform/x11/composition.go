@@ -40,6 +40,7 @@ func (p preedit) draw(d preeditDraw) preedit {
 		p.feedback = slices.Concat(p.feedback[:start], insert, p.feedback[end:])
 	}
 	p.caret = min(max(d.caret, 0), len(p.text))
+
 	return p
 }
 
@@ -64,5 +65,6 @@ func (p preedit) update() *backend.RawCompositionEvent {
 			raw.Cursor = offset
 		}
 	}
+
 	return raw
 }

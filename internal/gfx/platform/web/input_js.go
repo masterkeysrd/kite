@@ -54,6 +54,7 @@ func (w *Window) bindInput() {
 					}
 					raw.IsComposing = true
 					w.emit(raw)
+
 					return
 				}
 				if raw == nil {

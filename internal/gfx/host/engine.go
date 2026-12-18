@@ -1069,6 +1069,7 @@ func (e *Window) InspectWindow(done func(*inspector.Window)) {
 	}
 	if e.canvas == nil || !e.Caps().Has(backend.CapScreenCoords) {
 		answer(nil)
+
 		return
 	}
 	e.canvas.MapPoint(geom.Point{}, func(p geom.Point, ok bool) {

@@ -30,6 +30,7 @@ func (a *Activity) Current() string {
 	if name := a.task.Load(); name != nil {
 		return *name
 	}
+
 	return "startup"
 }
 

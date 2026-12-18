@@ -52,5 +52,6 @@ func (r *Renderer) readback(list *backend.DisplayList, open OpenTarget) (*image.
 	if err := s.ReadRGBA(pixels.Pix); err != nil {
 		return nil, err
 	}
+
 	return pixels, nil
 }

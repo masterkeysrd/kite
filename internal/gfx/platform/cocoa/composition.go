@@ -15,6 +15,7 @@ func markedUpdate(text string, location, length uint64) *backend.RawCompositionE
 	}
 	if end == start {
 		raw.Clauses = []event.CompositionClause{{End: len(text), Kind: event.ClauseRaw}}
+
 		return raw
 	}
 	// A non-empty selection is the clause being converted, not an insertion
@@ -33,6 +34,7 @@ func markedUpdate(text string, location, length uint64) *backend.RawCompositionE
 			Start: end, End: len(text), Kind: event.ClauseConverted,
 		})
 	}
+
 	return raw
 }
 
@@ -44,5 +46,6 @@ func utf8Offset(text string, units uint64) int {
 		}
 		units -= n
 	}
+
 	return len(text)
 }

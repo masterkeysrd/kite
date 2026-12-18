@@ -31,13 +31,19 @@ func newLifecycleBackend(traits backend.Traits) *lifecycleBackend {
 	d := headless.NewDriver(headless.DriverConfig{})
 	m := tray.NewMemoryTray()
 	d.BindTray(m)
-	return &lifecycleBackend{Backend: headless.New(headless.Config{Driver: d, Traits: traits}), driver: d, tray: m}
+
+	return &lifecycleBackend{
+		Backend: headless.New(headless.Config{Driver: d, Traits: traits}),
+		driver:  d,
+		tray:    m,
+	}
 }
 
 func (b *lifecycleBackend) PollEvents(until time.Time, buf []backend.RawEvent) []backend.RawEvent {
 	if b.beforePoll != nil {
 		b.beforePoll()
 	}
+
 	return b.Backend.PollEvents(until, buf)
 }
 
@@ -440,7 +446,10 @@ func TestQuitPolicy(t *testing.T) {
 		{"tray", QuitAfterLastWindow, false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := newLifecycleBackend(backend.Traits{StayAfterLastWindow: tc.stay, QuitDeadline: time.Minute})
+			b := newLifecycleBackend(backend.Traits{
+				StayAfterLastWindow: tc.stay,
+				QuitDeadline:        time.Minute,
+			})
 
 			a, err := New(b, AppConfig{QuitPolicy: tc.policy})
 			if err != nil {
@@ -508,8 +517,15 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 			if source == "display lost" {
 				want = errDisplayLost
 			}
-			if err := a.Run(ctx); !errors.Is(err, want) || answers != 1 || len(b.driver.Windows()) != 0 {
-				t.Errorf("Run = %v, answers %d, created %d", err, answers, len(b.driver.Windows()))
+
+			runErr := a.Run(ctx)
+			if !errors.Is(runErr, want) || answers != 1 || len(b.driver.Windows()) != 0 {
+				t.Errorf(
+					"Run = %v, answers %d, created %d",
+					runErr,
+					answers,
+					len(b.driver.Windows()),
+				)
 			}
 		})
 	}

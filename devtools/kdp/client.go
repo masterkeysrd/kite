@@ -89,6 +89,7 @@ func (c *Client) receive() {
 		var reply response
 		if json.Unmarshal(data, &reply) != nil {
 			c.Close()
+
 			return
 		}
 
@@ -98,6 +99,7 @@ func (c *Client) receive() {
 				continue
 			default:
 				c.Close()
+
 				return
 			}
 		}
@@ -115,6 +117,7 @@ func (c *Client) takePending(id uint64) chan response {
 
 	waiter := c.pending[id]
 	delete(c.pending, id)
+
 	return waiter
 }
 
@@ -149,6 +152,7 @@ func (c *Client) call(ctx context.Context, method string, params, out any) error
 		if reply.Error != nil {
 			return reply.Error
 		}
+
 		return json.Unmarshal(reply.Result, out)
 	}
 }
@@ -185,5 +189,6 @@ func List(ctx context.Context, base string) ([]Target, error) {
 
 	var list []Target
 	err = json.NewDecoder(io.LimitReader(resp.Body, maxDiscoveryBytes)).Decode(&list)
+
 	return list, err
 }

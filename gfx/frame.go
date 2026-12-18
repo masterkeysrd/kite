@@ -25,6 +25,7 @@ func (f Frame) SVG() string {
 	if f.List == nil {
 		return ""
 	}
+
 	return paint.SVG(f.List, maps.Collect(f.List.Defines()))
 }
 
@@ -41,11 +42,13 @@ func (s *surface) Capture() *promise.Promise[Frame] {
 	}
 	if s.destroyed.Load() {
 		done(Frame{}, ErrDestroyed)
+
 		return result
 	}
 	session := owner.currentSession()
 	if session == nil || session.ctx.Err() != nil {
 		done(Frame{}, errNotRunning)
+
 		return result
 	}
 	stop := context.AfterFunc(session.ctx, func() { done(Frame{}, errNotRunning) })
@@ -55,11 +58,13 @@ func (s *surface) Capture() *promise.Promise[Frame] {
 		}
 		if s.destroyed.Load() {
 			done(Frame{}, ErrDestroyed)
+
 			return
 		}
 		win := session.win
 		if session.ctx.Err() != nil {
 			done(Frame{}, errNotRunning)
+
 			return
 		}
 		var root dom.Element
@@ -68,6 +73,7 @@ func (s *surface) Capture() *promise.Promise[Frame] {
 			p := s.popup
 			if !p.showing || p.overlay == nil || p.overlay.Root().Parent() == nil {
 				done(Frame{}, errNotRunning)
+
 				return
 			}
 			p.syncPopupSize()
@@ -76,10 +82,12 @@ func (s *surface) Capture() *promise.Promise[Frame] {
 		list := owner.host.Record(root, size)
 		if list == nil {
 			done(Frame{}, errNotRunning)
+
 			return
 		}
 		if !win.Capabilities().Has(backend.CapCapture) {
 			done(Frame{List: list}, nil)
+
 			return
 		}
 		s.app.be.Capture(backend.CaptureRequest{
@@ -89,5 +97,6 @@ func (s *surface) Capture() *promise.Promise[Frame] {
 			},
 		})
 	})
+
 	return result
 }

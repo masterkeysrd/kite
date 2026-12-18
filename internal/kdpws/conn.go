@@ -144,6 +144,7 @@ func (c *Conn) Send(data []byte) bool {
 	case c.abort <- struct{}{}:
 	default:
 	}
+
 	return false
 }
 
@@ -165,6 +166,7 @@ func (c *Conn) pump() {
 			if c.write(opClose, binary.BigEndian.AppendUint16(nil, closeNormal)) == nil {
 				<-c.done
 			}
+
 			return
 		}
 
@@ -197,6 +199,7 @@ func (c *Conn) write(op byte, data []byte) error {
 	_ = c.socket.SetWriteDeadline(time.Now().Add(writeTimeout))
 	buffers := net.Buffers{header, data}
 	_, err := buffers.WriteTo(c.socket)
+
 	return err
 }
 
@@ -222,6 +225,7 @@ func (c *Conn) Read() (message []byte, err error) {
 			if err := c.write(opPong, fragment.data); err != nil {
 				return nil, err
 			}
+
 			continue
 		case opPong:
 			continue
@@ -243,6 +247,7 @@ func (c *Conn) Read() (message []byte, err error) {
 		if !utf8.Valid(message) {
 			return nil, c.fail(closeInvalidText)
 		}
+
 		return message, nil
 	}
 }
@@ -284,6 +289,7 @@ func (c *Conn) frame(space int) (frame, error) {
 	if masked {
 		mask(fragment.data, key[:])
 	}
+
 	return fragment, nil
 }
 
@@ -300,6 +306,7 @@ func (c *Conn) frameSize(length byte) (uint64, error) {
 		if size < length16 {
 			return 0, c.fail(closeProtocol)
 		}
+
 		return uint64(size), nil
 
 	case length64:
@@ -312,8 +319,10 @@ func (c *Conn) frameSize(length byte) (uint64, error) {
 		if size <= math.MaxUint16 || size > math.MaxInt64 {
 			return 0, c.fail(closeProtocol)
 		}
+
 		return size, nil
 	}
+
 	return uint64(length), nil
 }
 
@@ -336,12 +345,14 @@ func (c *Conn) peerClose(payload []byte) error {
 	}
 
 	_ = c.write(opClose, payload)
+
 	return io.EOF
 }
 
 // fail sends the specific protocol failure before Read stops the socket.
 func (c *Conn) fail(code uint16) error {
 	_ = c.write(opClose, binary.BigEndian.AppendUint16(nil, code))
+
 	return errors.New("invalid websocket frame")
 }
 

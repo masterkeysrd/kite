@@ -17,9 +17,11 @@ func argument(s string) (string, string, bool) {
 			return "", "", false
 		}
 		v, err := strconv.Unquote(quoted)
+
 		return v, s[len(quoted):], err == nil && v != ""
 	}
 	v, rest, _ := strings.Cut(s, " ")
+
 	return v, " " + rest, v != "" && !strings.ContainsAny(v, "\"\n\t=")
 }
 
@@ -50,6 +52,7 @@ func parseSelector(s string) (selector, error) {
 	if !ok || strings.TrimSpace(rest) != "" {
 		return selector{}, invalid
 	}
+
 	return sel, nil
 }
 

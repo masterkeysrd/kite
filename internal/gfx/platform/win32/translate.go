@@ -407,6 +407,7 @@ func translateWheel(
 	} else {
 		m.DeltaY = -delta
 	}
+
 	return m
 }
 

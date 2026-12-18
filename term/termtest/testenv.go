@@ -96,6 +96,7 @@ func New(t testing.TB, cfg Config) *Environment {
 	if cfg.Height == 0 {
 		cfg.Height = 24
 	}
+
 	return Bind(t, nil, headless.NewWithCaps(cfg.Width, cfg.Height, cfg.Caps))
 }
 

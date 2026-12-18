@@ -25,6 +25,7 @@ func (p *Painter) underline(f *layout.Fragment, origin geom.Point, stroke preedi
 				d := point(child.Offset)
 				walk(child.Fragment, geom.Point{X: at.X + d.X, Y: at.Y + d.Y})
 			}
+
 			return
 		}
 		if run.Node == nil && run.ParentNode != nil {

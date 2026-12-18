@@ -91,6 +91,7 @@ func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
 	}
 
 	server.install(opts, open)
+
 	return server.insp, nil
 }
 
@@ -122,6 +123,7 @@ func listen(opts Options) (net.Listener, error) {
 	}
 
 	kitelog.Info("devtools: inspector listening", "addr", listener.Addr().String())
+
 	return listener, nil
 }
 

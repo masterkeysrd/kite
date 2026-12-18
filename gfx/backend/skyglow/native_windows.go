@@ -21,6 +21,7 @@ func traitsFor(backend.Environment) backend.Traits {
 	t := traitsForWindows()
 	t.DoubleClickInterval = systemDoubleClickInterval()
 	t.ContextMenuTiming = backend.ContextMenuOnRelease
+
 	return t
 }
 

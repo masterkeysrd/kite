@@ -223,7 +223,12 @@ func TestWindowFrameRestore(t *testing.T) {
 	}, "maximized")
 	before := f.count()
 	f.h.Restore()
-	checkIdle(t, f.driver, func() bool { return f.h.State().Display == gfx.DisplayStateNormal }, "restored")
+	checkIdle(
+		t,
+		f.driver,
+		func() bool { return f.h.State().Display == gfx.DisplayStateNormal },
+		"restored",
+	)
 	checkIdle(t, f.driver, func() bool { return f.count() > before }, "a state change")
 	if !f.last().changed.Has(gfx.ChangedDisplay) {
 		t.Errorf("Changed = %v, want Maximized", f.last().changed)
@@ -237,7 +242,12 @@ func TestWindowFrameFullscreenRoundTrip(t *testing.T) {
 		return f.h.State().Display == gfx.DisplayStateFullscreen
 	}, "fullscreen")
 	f.h.SetFullscreen(false)
-	checkIdle(t, f.driver, func() bool { return f.h.State().Display == gfx.DisplayStateNormal }, "windowed")
+	checkIdle(
+		t,
+		f.driver,
+		func() bool { return f.h.State().Display == gfx.DisplayStateNormal },
+		"windowed",
+	)
 	if got := f.h.State().Size; got != (gfx.Size{Width: 800, Height: 600}) {
 		t.Errorf("Size after leaving fullscreen = %v, want 800x600", got)
 	}

@@ -103,6 +103,7 @@ func setCaps(m map[string]backend.Caps, title string, c backend.Caps) map[string
 		m = make(map[string]backend.Caps)
 	}
 	m[title] |= c
+
 	return m
 }
 
@@ -126,6 +127,7 @@ func (d Driver) Running() <-chan struct{} { return d.app.running }
 func (d Driver) Windows() []*Window {
 	d.app.mu.Lock()
 	defer d.app.mu.Unlock()
+
 	return append([]*Window(nil), d.app.windows...)
 }
 
@@ -133,6 +135,7 @@ func (d Driver) Windows() []*Window {
 func (d Driver) ClosedWindows() []*Window {
 	d.app.mu.Lock()
 	defer d.app.mu.Unlock()
+
 	return append([]*Window(nil), d.app.closed...)
 }
 
@@ -140,6 +143,7 @@ func (d Driver) ClosedWindows() []*Window {
 func (d Driver) Trays() []tray.Tray {
 	d.app.mu.Lock()
 	defer d.app.mu.Unlock()
+
 	return append([]tray.Tray(nil), d.app.trays...)
 }
 
@@ -231,6 +235,7 @@ func (a *desktop) CreateWindow(
 			State: backend.DisplayStateNormal, Position: pos, PositionKnown: known,
 		})
 	}
+
 	return &native{w}, nil
 }
 
@@ -248,6 +253,7 @@ func (a *desktop) OpenTray() (tray.Tray, error) {
 		t = tray.NewMemoryTray()
 	}
 	a.trays = append(a.trays, t)
+
 	return t, nil
 }
 
@@ -287,6 +293,7 @@ func (a *desktop) PollEvents(until time.Time, buf []backend.RawEvent) []backend.
 	buf = append(buf, a.events...)
 	a.events = nil
 	a.mu.Unlock()
+
 	return buf
 }
 
@@ -341,6 +348,7 @@ type Window struct {
 func (w *Window) HiddenFrameCount() int {
 	w.framesMu.Lock()
 	defer w.framesMu.Unlock()
+
 	return w.hiddenDraws
 }
 
@@ -355,6 +363,7 @@ func (w *Window) Capabilities() backend.Caps {
 	if w.app.cfg.GPU == GPUOffscreen {
 		caps |= backend.CapCapture
 	}
+
 	return caps
 }
 
@@ -374,6 +383,7 @@ func (w *Window) PlaceChild(_ platform.Placement, done func(bool)) {
 func (w *Window) ContextMenuCount() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.contextMenus
 }
 
@@ -388,6 +398,7 @@ func (w *Window) ShowContextMenu(m menu.Menu, at geom.Point, done func(bool)) {
 	w.enqueue(func() {
 		if !w.Capabilities().Has(backend.CapContextMenu) || w.closed.Load() {
 			done(false)
+
 			return
 		}
 		w.mu.Lock()
@@ -405,6 +416,7 @@ func (w *Window) ShowContextMenu(m menu.Menu, at geom.Point, done func(bool)) {
 func (w *Window) FrameCount() int {
 	w.framesMu.Lock()
 	defer w.framesMu.Unlock()
+
 	return w.draws
 }
 
@@ -460,6 +472,7 @@ func (w *Window) SetResizable(resizable bool) {
 func (w *Window) Position() (geom.Point, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.pos, w.Capabilities().Has(backend.CapWindowPosition)
 }
 
@@ -503,6 +516,7 @@ func (w *Window) setFullscreen(fullscreen bool) {
 	w.mu.Lock()
 	if w.fullscreen == fullscreen {
 		w.mu.Unlock()
+
 		return
 	}
 	w.fullscreen = fullscreen
@@ -520,6 +534,7 @@ func (w *Window) setFullscreen(fullscreen bool) {
 func (w *Window) Fullscreen() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.fullscreen
 }
 
@@ -527,6 +542,7 @@ func (w *Window) displayCommand(capability backend.Caps, apply func(), done func
 	w.enqueue(func() {
 		if w.closed.Load() || !w.Capabilities().Has(capability) {
 			done(false)
+
 			return
 		}
 		apply()
@@ -579,6 +595,7 @@ func (w *Window) Restore(done func(bool)) {
 func (w *Window) Maximized() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.maximized
 }
 
@@ -586,6 +603,7 @@ func (w *Window) Maximized() bool {
 func (w *Window) Minimized() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.minimized
 }
 
@@ -607,6 +625,7 @@ func (w *Window) RequestAttention() {
 func (w *Window) FocusRequests() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.focusCalls
 }
 
@@ -614,6 +633,7 @@ func (w *Window) FocusRequests() int {
 func (w *Window) AttentionRequests() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.attentionCalls
 }
 
@@ -622,6 +642,7 @@ func (w *Window) AttentionRequests() int {
 func (w *Window) SizeLimits() (minWidth, minHeight, maxWidth, maxHeight float32) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.minW, w.minH, w.maxW, w.maxH
 }
 
@@ -629,6 +650,7 @@ func (w *Window) SizeLimits() (minWidth, minHeight, maxWidth, maxHeight float32)
 func (w *Window) AlwaysOnTop() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.onTop
 }
 
@@ -653,6 +675,7 @@ const frameCaps = backend.CapWindowSize | backend.CapWindowPosition | backend.Ca
 func (w *Window) Title() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.title
 }
 
@@ -666,6 +689,7 @@ func (w *Window) Frameless() bool { return w.opts.Frameless }
 func (w *Window) Resizable() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.resizable
 }
 
@@ -673,6 +697,7 @@ func (w *Window) Resizable() bool {
 func (w *Window) Dimensions() (width, height float32) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.width, w.height
 }
 
@@ -683,6 +708,7 @@ func (w *Window) Closed() bool { return w.closed.Load() }
 func (w *Window) Visible() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.visible
 }
 
@@ -690,6 +716,7 @@ func (w *Window) Visible() bool {
 func (w *Window) Pinned() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.pinned
 }
 
@@ -697,6 +724,7 @@ func (w *Window) Pinned() bool {
 func (w *Window) Anchor() (geom.Rect, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.anchor, w.hasAnchor
 }
 
@@ -705,6 +733,7 @@ func (w *Window) Anchor() (geom.Rect, bool) {
 func (w *Window) AppMenu() menu.Menu {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.appMenu
 }
 
@@ -720,6 +749,7 @@ func (w *Window) Resize(width, height, scale float32) {
 // current closed state. Check Closed after settling for the result of the vote.
 func (w *Window) RequestClose() bool {
 	w.emit(&backend.RawCloseRequestEvent{})
+
 	return w.closed.Load()
 }
 
@@ -727,6 +757,7 @@ func (w *Window) RequestClose() bool {
 func (w *Window) Size() (float32, float32, float32) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	return w.width, w.height, w.scale
 }
 
@@ -766,6 +797,7 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 func (d Driver) GlobalMenu() menu.Menu {
 	d.app.mu.Lock()
 	defer d.app.mu.Unlock()
+
 	return d.app.globalMenu.Clone()
 }
 

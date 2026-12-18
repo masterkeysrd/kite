@@ -585,6 +585,7 @@ func mountTitleBar(win *gfx.WindowHandle, fp *gfxtest.Driver) *gfxtest.Live {
 		bar := chrome.NewTitleBar(win, chrome.TitleBarOptions{Title: "T"})
 		win.Body().AppendChild(bar.Element())
 	})
+
 	return fp.Harness(fp.Windows()[0])
 }
 

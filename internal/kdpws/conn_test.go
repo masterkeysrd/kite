@@ -102,6 +102,7 @@ func pair(t *testing.T) (*Conn, net.Conn) {
 	})
 
 	_ = peer.SetDeadline(time.Now().Add(socketTimeout))
+
 	return conn, peer
 }
 

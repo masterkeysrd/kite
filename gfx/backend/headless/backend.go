@@ -25,6 +25,7 @@ type AtlasSlot struct {
 func (d Driver) Uploads() []AtlasSlot {
 	d.app.mu.Lock()
 	defer d.app.mu.Unlock()
+
 	return append([]AtlasSlot(nil), d.app.uploads...)
 }
 
@@ -41,6 +42,7 @@ func (r recordDevice) UploadAtlas(_ *gpu.DeviceAtlas, uploads []gpu.Upload) erro
 	for _, u := range uploads {
 		r.app.uploads = append(r.app.uploads, AtlasSlot{u.Format, u.Page, u.X, u.Y})
 	}
+
 	return nil
 }
 
@@ -97,6 +99,7 @@ func New(cfg Config) *Backend {
 	if cfg.Driver.app != nil {
 		r.Observe = func(fn func()) func() { return a.loops.wrap("renderer", fn) }
 	}
+
 	return &Backend{desktop: a, renderer: r}
 }
 
@@ -122,6 +125,7 @@ func (b *Backend) Start(opts backend.StartOptions) error {
 		return errors.New("headless: invalid GPU mode")
 	}
 	b.renderer.Bind(d, b.surface)
+
 	return b.desktop.Start(opts)
 }
 
@@ -137,8 +141,10 @@ func (b *Backend) surface(win backend.Window) (gpu.Surface, error) {
 				return &recording{window: w}, nil
 			}
 		}
+
 		return nil, errors.New("headless: missing window")
 	}
+
 	return gpu.NopSurface{}, nil
 }
 
@@ -163,6 +169,7 @@ func (s *recording) Draw(list *backend.DisplayList) (gpu.DrawnFrame, error) {
 		close(w.nextFrame)
 		w.nextFrame = nil
 	}
+
 	return frame, err
 }
 
@@ -181,6 +188,7 @@ func (b *Backend) WindowsClosed() bool { return b.renderer.WindowsClosed() }
 func (b *Backend) Capture(req backend.CaptureRequest) {
 	if b.open == nil {
 		backend.NoCapture{}.Capture(req)
+
 		return
 	}
 	b.renderer.Capture(req, b.open)
@@ -189,5 +197,6 @@ func (b *Backend) Capture(req backend.CaptureRequest) {
 // Close joins the renderer and releases display clocks once on the polling goroutine.
 func (b *Backend) Close() error {
 	b.once.Do(func() { b.err = b.renderer.Close(); b.desktop.Close() })
+
 	return b.err
 }

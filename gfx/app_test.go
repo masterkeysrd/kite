@@ -111,6 +111,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	mockPanelWin := d.Windows()[1]
 	rig.check(t, func() bool {
 		_, height := mockPanelWin.Dimensions()
+
 		return mockPanelWin.AnchorCount() == 1 && height == 100
 	}, "panel anchored and auto-sized to 100")
 	if got, ok := mockPanelWin.Anchor(); !ok || got != anchor {
@@ -436,7 +437,11 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	win.Post(func() {
 		mainWin.Inject(&backend.RawFocusEvent{Focused: true})
 	})
-	rig.check(t, func() bool { return !popupWin.Visible() }, "floating popup to close when parent regains focus")
+	rig.check(
+		t,
+		func() bool { return !popupWin.Visible() },
+		"floating popup to close when parent regains focus",
+	)
 
 	rig.stop(t)
 }
@@ -1007,6 +1012,7 @@ func (r *managedMenuRig) hiddenDraws() int {
 	for _, w := range r.driver.Windows() {
 		n += w.HiddenFrameCount()
 	}
+
 	return n
 }
 func (r *managedMenuRig) closeEvents() []string {
@@ -1020,6 +1026,7 @@ func (r *managedMenuRig) closeEvents() []string {
 		}
 		events = append(events, "window.Close:"+label)
 	}
+
 	return events
 }
 
@@ -1197,7 +1204,11 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 		m := menu.New(menu.Item{ID: "shared", Label: "SharedGlyphText"})
 		mainWin.ShowContextMenu(m, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
-	pApp.check(t, func() bool { return pApp.windowCount() == 3 && pApp.window(2).FrameCount() > 0 }, "popup window to draw")
+	pApp.check(
+		t,
+		func() bool { return pApp.windowCount() == 3 && pApp.window(2).FrameCount() > 0 },
+		"popup window to draw",
+	)
 
 	// With a single shared device atlas, every upload across all surfaces occupies a
 	// unique (Format, Page, X, Y) slot (separate atlases would collide at (0,0)).
@@ -1260,6 +1271,7 @@ func newRig(t *testing.T, cfg gfx.AppConfig, caps backend.Caps) *managedMenuRig 
 	b := headless.New(headless.Config{Driver: d, GPU: headless.GPURecord, Caps: caps})
 	app := newMockApp(t, cfg, b)
 	app.ObserveLoops(d.Observer(nil))
+
 	return &managedMenuRig{driver: d, app: app, done: make(chan error, 1)}
 }
 
@@ -1305,6 +1317,7 @@ func (r *managedMenuRig) hold(t *testing.T) func() {
 	case <-time.After(2 * time.Second):
 		t.Fatal("app thread did not pick up block")
 	}
+
 	return release
 }
 
@@ -1329,10 +1342,17 @@ func TestMenuKeysReachTheStackWithoutTheAppThread(t *testing.T) {
 		var result bool
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
-		_, err := win.Update(ctx, func() { got, open := host.MenuOwner(testHost(win)); result = open && got == any(owner) }).Await(ctx)
+		_, err := win.Update(
+			ctx,
+			func() {
+				got, open := host.MenuOwner(testHost(win))
+				result = open && got == any(owner)
+			},
+		).Await(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		return result
 	}
 	if !menuOpen() {
@@ -1475,11 +1495,21 @@ func TestClosingAWindowClosesItsPopupsFirst(t *testing.T) {
 	other := app.TestWindow(gfx.WindowConfig{Title: "Other", Width: 200, Height: 100})
 	otherHost := testHost(other)
 	base.start(t, 2)
-	win.Post(func() { win.ShowContextMenu(rigMenu(), gfx.Point{X: 50, Y: 50}, gfx.ContextMenuOptions{}) })
-	base.check(t, func() bool { return base.windowCount() == 3 && base.window(2).Visible() }, "popup to open")
+	win.Post(func() {
+		win.ShowContextMenu(rigMenu(), gfx.Point{X: 50, Y: 50}, gfx.ContextMenuOptions{})
+	})
+	base.check(
+		t,
+		func() bool { return base.windowCount() == 3 && base.window(2).Visible() },
+		"popup to open",
+	)
 
 	win.Close()
-	base.check(t, func() bool { return len(base.closeEvents()) >= 2 }, "the window and its popup to close")
+	base.check(
+		t,
+		func() bool { return len(base.closeEvents()) >= 2 },
+		"the window and its popup to close",
+	)
 	order := base.closeEvents()
 
 	if len(order) != 2 || order[0] != "window.Close:popup" || order[1] != "window.Close:main" {

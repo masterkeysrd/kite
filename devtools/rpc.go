@@ -101,6 +101,7 @@ func (session *rpcSession) readRequests(
 		data, err := session.conn.Read()
 		if err != nil {
 			cancel()
+
 			return
 		}
 
@@ -110,6 +111,7 @@ func (session *rpcSession) readRequests(
 			return
 		default:
 			cancel()
+
 			return
 		}
 	}
@@ -153,6 +155,7 @@ func (session *rpcSession) dispatch(
 		call.fail(notResponding, "not responding")
 	case response := <-call.reply:
 		session.conn.Send(response)
+
 		return
 	}
 
@@ -172,6 +175,7 @@ func (req request) timeout() time.Duration {
 	if int64(params.TimeoutMs) >= inspectionTimeout.Milliseconds() {
 		return inspectionTimeout
 	}
+
 	return time.Duration(params.TimeoutMs) * time.Millisecond
 }
 
@@ -194,6 +198,7 @@ func (call *rpcCall) answer(field string, value any) {
 	data, err := json.Marshal(map[string]any{"id": call.id, field: value})
 	if err != nil {
 		call.fail(internalError, "encoding failed")
+
 		return
 	}
 
@@ -217,6 +222,7 @@ func bind[P, R any](handler func(*rpcCall, P, func(R))) command {
 		var params P
 		if !decodeParams(raw, &params) {
 			call.invalid()
+
 			return
 		}
 		if call.ctx.Err() != nil {
@@ -235,5 +241,6 @@ func decodeParams(raw json.RawMessage, params any) bool {
 
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
+
 	return raw[0] == '{' && decoder.Decode(params) == nil
 }

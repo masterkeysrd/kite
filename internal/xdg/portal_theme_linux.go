@@ -43,6 +43,7 @@ func DoubleClickInterval() time.Duration {
 	if err != nil {
 		return 0
 	}
+
 	return time.Duration(ms) * time.Millisecond
 }
 

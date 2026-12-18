@@ -94,5 +94,6 @@ func liveFixture(t *testing.T) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle, *
 	}
 	waitCapsKnown(t, fp, win)
 	waitCapsKnown(t, fp, panel)
+
 	return app, win, panel, fp
 }

@@ -46,6 +46,7 @@ func (a *App) Query(ctx context.Context, q string) (Node, error) {
 	if len(nodes) != 1 {
 		return Node{}, fmt.Errorf("%q: expected one node, got %d", q, len(nodes))
 	}
+
 	return nodes[0], nil
 }
 
@@ -57,6 +58,7 @@ func (a *App) bounds(ctx context.Context, q string) (geom.Rect, error) {
 	if n.Screen == nil || n.Screen.Size.Width <= 0 || n.Screen.Size.Height <= 0 {
 		return geom.Rect{}, fmt.Errorf("%q: no screen bounds", q)
 	}
+
 	return *n.Screen, nil
 }
 
@@ -87,6 +89,7 @@ func (a *App) Screenshot(ctx context.Context, q string) (image.Image, error) {
 	if !front {
 		return nil, errors.New("target not frontmost")
 	}
+
 	return a.session.Screenshot(osdrive.Rect{
 		Origin: screenPoint(r.Origin),
 		Size:   osdrive.Size{Width: float64(r.Size.Width), Height: float64(r.Size.Height)},
@@ -104,6 +107,7 @@ func (a *App) Click(ctx context.Context, q string) error {
 		return err
 	}
 	p := geom.Point{X: r.Origin.X + r.Size.Width/2, Y: r.Origin.Y + r.Size.Height/2}
+
 	return a.deliver(ctx, "mouseup", 1, func() error {
 		return a.session.Mouse(osdrive.MouseEvent{Position: screenPoint(p)})
 	})
@@ -131,6 +135,7 @@ func (a *App) Key(ctx context.Context, name string, action osdrive.KeyAction) er
 	if action == osdrive.Up {
 		typ = "keyup"
 	}
+
 	return a.deliver(ctx, typ, 1, func() error {
 		return a.session.Key(k, action)
 	})
@@ -141,5 +146,6 @@ func (a *App) SelectInputSource(ctx context.Context, src osdrive.InputSource) er
 	if err := a.session.SelectInputSource(src); err != nil {
 		return err
 	}
+
 	return a.WaitIdle(ctx, 0)
 }

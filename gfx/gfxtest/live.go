@@ -143,6 +143,7 @@ func (l *Live) contextRoot() (dom.Element, domtest.Screen, geom.Point) {
 			l.context.build(n.Data, dom.RoleMenu)
 		}
 		root := l.context.root
+
 		return root, domtest.Within(root).Bind(l.loops.tb), n.Origin
 	}
 	s := l.loops

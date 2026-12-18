@@ -144,48 +144,7 @@ func checkRoundTrip(t *testing.T, kind string) {
 		t.Fatal(box)
 	}
 
-	keyEvents := kdp.EventsEnableParams{Types: []string{"keydown", "keyup"}}
-	invoke(f, client.EventsEnable, keyEvents, 0)
-
-	for i, phase := range []string{"down", "up"} {
-		stroke := kdp.InputDispatchKeyEventParams{Key: "a", Type: phase, Text: "a"}
-		invoke(f, client.InputDispatchKeyEvent, stroke, 0)
-
-		select {
-		case ev := <-client.Events():
-			if ev.Type != "key"+phase || ev.Target != id || ev.Seq != uint64(i+1) {
-				t.Fatal(ev)
-			}
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-	}
-
-	typingEvents := kdp.EventsEnableParams{Types: []string{"keydown", "paste"}}
-	invoke(f, client.EventsEnable, typingEvents, 0)
-	invoke(f, client.InputInsertText, kdp.InputInsertTextParams{Text: "bc"}, 0)
-
-	before, _ := target.InspectionFrame()
-	idle := invoke(f, client.DocumentWaitIdle, kdp.DocumentWaitIdleParams{}, 0)
-	if after, _ := target.InspectionFrame(); !idle.Idle || after <= before {
-		t.Fatal(idle, after, before)
-	}
-
-	var inserted []string
-	for drained := false; !drained; {
-		select {
-		case ev := <-client.Events():
-			inserted = append(inserted, ev.Type)
-		default:
-			drained = true
-		}
-	}
-
-	if !slices.Equal(inserted, []string{"keydown"}) {
-		t.Fatalf("insertText dispatched %v, want typing without paste", inserted)
-	}
-
-	invoke(f, client.EventsDisable, kdp.EventsDisableParams{}, 0)
+	checkTyping(f, client, target, id)
 
 	desc := kdp.DOMDescribeParams{Node: id}
 	info := invoke(f, client.DOMDescribe, desc, 0)
@@ -229,6 +188,54 @@ func checkRoundTrip(t *testing.T, kind string) {
 
 	field.Parent().RemoveChild(field)
 	invoke(f, client.DOMDescribe, desc, wantStaleNode)
+}
+
+func checkTyping(f fixture, client *kdp.Client, target inspector.Target, id uint64) {
+	t, ctx := f.t, f.ctx
+	t.Helper()
+
+	keyEvents := kdp.EventsEnableParams{Types: []string{"keydown", "keyup"}}
+	invoke(f, client.EventsEnable, keyEvents, 0)
+
+	for i, phase := range []string{"down", "up"} {
+		stroke := kdp.InputDispatchKeyEventParams{Key: "a", Type: phase, Text: "a"}
+		invoke(f, client.InputDispatchKeyEvent, stroke, 0)
+
+		select {
+		case ev := <-client.Events():
+			if ev.Type != "key"+phase || ev.Target != id || ev.Seq != uint64(i+1) {
+				t.Fatal(ev)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+
+	typingEvents := kdp.EventsEnableParams{Types: []string{"keydown", "paste"}}
+	invoke(f, client.EventsEnable, typingEvents, 0)
+	invoke(f, client.InputInsertText, kdp.InputInsertTextParams{Text: "bc"}, 0)
+
+	before, _ := target.InspectionFrame()
+	idle := invoke(f, client.DocumentWaitIdle, kdp.DocumentWaitIdleParams{}, 0)
+	if after, _ := target.InspectionFrame(); !idle.Idle || after <= before {
+		t.Fatal(idle, after, before)
+	}
+
+	var inserted []string
+	for drained := false; !drained; {
+		select {
+		case ev := <-client.Events():
+			inserted = append(inserted, ev.Type)
+		default:
+			drained = true
+		}
+	}
+
+	if !slices.Equal(inserted, []string{"keydown"}) {
+		t.Fatalf("insertText dispatched %v, want typing without paste", inserted)
+	}
+
+	invoke(f, client.EventsDisable, kdp.EventsDisableParams{}, 0)
 }
 
 // checkIME checks provisional and committed text across composition phases.

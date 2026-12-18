@@ -16,6 +16,7 @@ func (call *rpcCall) EventsEnable(
 ) {
 	if len(params.Types) == 0 || len(params.Types) > maxEventTypes {
 		call.invalid()
+
 		return
 	}
 
@@ -23,6 +24,7 @@ func (call *rpcCall) EventsEnable(
 	for _, name := range params.Types {
 		if strings.TrimSpace(name) == "" || len(name) > maxEventNameBytes {
 			call.invalid()
+
 			return
 		}
 		names[event.EventType(name)] = struct{}{}

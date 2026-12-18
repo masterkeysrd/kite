@@ -35,6 +35,7 @@ func (call *rpcCall) InputDispatchKeyEvent(
 	validType := params.Type == "down" || params.Type == "up"
 	if stroke.Code == 0 || stroke.Mod >= key.ModScrollLock<<1 || !validType {
 		call.invalid()
+
 		return
 	}
 
@@ -45,6 +46,7 @@ func (call *rpcCall) InputDispatchKeyEvent(
 		engine.ProcessRawEvent(&tb.RawKeyEvent{Key: stroke, Up: params.Type == "up"})
 	default:
 		call.unsupported()
+
 		return
 	}
 
@@ -58,6 +60,7 @@ func (call *rpcCall) InputInsertText(
 ) {
 	if params.Text == "" {
 		call.invalid()
+
 		return
 	}
 
@@ -70,6 +73,7 @@ func (call *rpcCall) InputInsertText(
 		engine.ProcessRawEvent(&tb.RawKeyEvent{Key: key.Key{Text: params.Text}})
 	default:
 		call.unsupported()
+
 		return
 	}
 
@@ -100,6 +104,7 @@ func (call *rpcCall) InputDispatchMouseEvent(
 	validCount := params.ClickCount >= 0 && params.ClickCount <= maxClickCount
 	if !valid || len(actions) == 0 || !validCount {
 		call.invalid()
+
 		return
 	}
 
@@ -131,12 +136,14 @@ func (call *rpcCall) InputSetComposition(
 	window, ok := call.eng.(*host.Window)
 	if !ok {
 		call.unsupported()
+
 		return
 	}
 
 	raw := compositionEvent(params)
 	if raw == nil {
 		call.invalid()
+
 		return
 	}
 
@@ -173,6 +180,7 @@ func (call *rpcCall) sendMouse(
 
 	default:
 		call.unsupported()
+
 		return false
 	}
 
@@ -192,6 +200,7 @@ func compositionEvent(params kdp.InputSetCompositionParams) *backend.RawComposit
 		if offset == len(text) {
 			return true
 		}
+
 		return offset >= 0 && offset < len(text) && utf8.RuneStart(text[offset])
 	}
 

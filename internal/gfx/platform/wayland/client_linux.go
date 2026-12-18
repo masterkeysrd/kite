@@ -3434,6 +3434,7 @@ func textInputWindow(data uintptr) *Window {
 	if w == nil || !w.textInputEntered || !w.ime.active {
 		return nil
 	}
+
 	return w
 }
 

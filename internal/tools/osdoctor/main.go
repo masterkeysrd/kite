@@ -66,6 +66,7 @@ func doctor(mode doctorMode) error {
 		return errors.New("desktop not ready")
 	}
 	fmt.Println("Desktop ready for e2e tests.")
+
 	return nil
 }
 
@@ -74,6 +75,7 @@ func report(p osdrive.Permissions) {
 		if ok {
 			return "ok"
 		}
+
 		return "missing"
 	}
 	fmt.Printf("Accessibility:    %s\n", mark(p.Accessibility))

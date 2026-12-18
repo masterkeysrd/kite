@@ -43,6 +43,7 @@ func ClickInterval(interval time.Duration) time.Duration {
 	if interval <= 0 {
 		return 500 * time.Millisecond
 	}
+
 	return interval
 }
 

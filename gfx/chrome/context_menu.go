@@ -71,5 +71,6 @@ func AttachContextMenu(el dom.Element, m menu.Menu, opts ContextMenuOptions) (de
 			}
 		})
 	})
+
 	return sub.Cancel
 }

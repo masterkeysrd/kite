@@ -12,6 +12,7 @@ func DoubleClickInterval() float64 {
 	if EnsureInitialized() != nil {
 		return 0
 	}
+
 	return msgInterval(clsNSEvent, selDoubleClickInterval)
 }
 

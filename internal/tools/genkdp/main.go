@@ -238,5 +238,6 @@ func exportedName(name string) string {
 	case "id", "url":
 		return strings.ToUpper(name)
 	}
+
 	return strings.ToUpper(name[:1]) + name[1:]
 }

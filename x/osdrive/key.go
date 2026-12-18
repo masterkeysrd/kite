@@ -122,5 +122,6 @@ func ParseKey(text string) (Key, error) {
 	if n == 0 || n != len(name) || !utf8.ValidString(name) || !unicode.IsPrint(r) {
 		return Key{}, fmt.Errorf("osdrive: invalid key %q", text)
 	}
+
 	return Key{Code: Code(r), Mod: mod}, nil
 }

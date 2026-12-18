@@ -257,7 +257,9 @@ func (a *mockPlatformApp) Close() error { return nil }
 func (a *mockPlatformApp) SupportsTray() bool { return true }
 
 func newMockPlatformApp() *mockPlatformApp {
-	return &mockPlatformApp{driver: headless.NewDriver(headless.DriverConfig{}), changed: make(chan struct{}, 1),
+	return &mockPlatformApp{
+		driver:  headless.NewDriver(headless.DriverConfig{}),
+		changed: make(chan struct{}, 1),
 		wakeCh:  make(chan struct{}, 16),
 		actions: make(chan func(), 64),
 		ready:   make(chan struct{}),
@@ -422,6 +424,7 @@ func onLoop[T any](t *testing.T, win *gfx.WindowHandle, fn func() T) T {
 
 func hasElement(t *testing.T, win *gfx.WindowHandle, id string) bool {
 	t.Helper()
+
 	return onLoop(t, win, func() bool {
 		return testHost(win).Document().GetElementByID(id) != nil
 	})
@@ -447,5 +450,6 @@ func osHostedWindow(t *testing.T, onClick func()) (
 
 	pApp.start(t, 1)
 	pApp.check(t, pApp.window(0).Visible, "OS-hosted window shown after first frame")
+
 	return pApp, app, win, pApp.window(0), func() { pApp.stop(t) }
 }

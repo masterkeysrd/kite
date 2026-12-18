@@ -28,6 +28,7 @@ func (s *DevToolsServer) events(w http.ResponseWriter, r *http.Request) {
 	names := eventNames(r.URL.Query().Get("types"))
 	if names == nil {
 		http.Error(w, "invalid event types", http.StatusBadRequest)
+
 		return
 	}
 
@@ -69,6 +70,7 @@ func (s *DevToolsServer) events(w http.ResponseWriter, r *http.Request) {
 		return
 	case <-timer.C:
 		http.Error(w, "not responding", http.StatusGatewayTimeout)
+
 		return
 	case <-ready:
 	}
@@ -114,11 +116,13 @@ func eventNames(types string) map[event.EventType]struct{} {
 		}
 		names[event.EventType(name)] = struct{}{}
 	}
+
 	return names
 }
 
 func eventJSON(e event.Event) []byte {
 	data, _ := json.Marshal(eventFields(e))
+
 	return data
 }
 

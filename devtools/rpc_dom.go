@@ -32,6 +32,7 @@ func (session *rpcSession) handle(el dom.Element) uint64 {
 	}
 
 	id, _ := strconv.ParseUint(strings.TrimPrefix(key, "n"), nodeIDBase, nodeIDBits)
+
 	return id
 }
 
@@ -39,6 +40,7 @@ func (session *rpcSession) handle(el dom.Element) uint64 {
 func (call *rpcCall) resolve(id uint64) dom.Element {
 	if id == 0 {
 		call.invalid()
+
 		return nil
 	}
 
@@ -54,8 +56,10 @@ func (call *rpcCall) resolve(id uint64) dom.Element {
 	el, ok := node.(dom.Element)
 	if !ok || !el.IsConnected() || el.OwnerDocument() != call.eng.Document() {
 		call.fail(staleNode, "stale node")
+
 		return nil
 	}
+
 	return el
 }
 
@@ -64,6 +68,7 @@ func (call *rpcCall) DOMQuery(params kdp.DOMQueryParams, done func(kdp.DOMQueryR
 	elements, err := domtest.ForDocument(call.eng.Document(), nil).QueryAll(params.Q)
 	if err != nil {
 		call.invalid()
+
 		return
 	}
 
@@ -139,6 +144,7 @@ func (call *rpcCall) WindowGet(_ kdp.WindowGetParams, done func(kdp.WindowGetRes
 		}
 		if win == nil {
 			call.unsupported()
+
 			return
 		}
 

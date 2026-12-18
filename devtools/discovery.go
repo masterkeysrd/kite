@@ -77,6 +77,7 @@ func (s *DevToolsServer) protocolRoutes(mux *http.ServeMux) {
 func (h *targetHub) snapshotRoutes() []targetRoute {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
+
 	return slices.Clone(h.routes)
 }
 
@@ -84,10 +85,12 @@ func (h *targetHub) snapshotRoutes() []targetRoute {
 func discover(w http.ResponseWriter, r *http.Request, port string, routes []targetRoute) {
 	if !kdpws.Allowed(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+
 		return
 	}
 	if r.Method != http.MethodGet {
 		http.Error(w, "expected GET", http.StatusMethodNotAllowed)
+
 		return
 	}
 
@@ -148,6 +151,7 @@ func targetKind(eng inspector.Target) string {
 	if gfx.WindowOf(doc) != nil {
 		return "window"
 	}
+
 	return "popup"
 }
 
@@ -163,5 +167,6 @@ func kiteVersion() string {
 			return module.Version
 		}
 	}
+
 	return "(devel)"
 }

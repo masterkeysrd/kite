@@ -46,6 +46,7 @@ func (f *Frames) Record(list *backend.DisplayList) error {
 	if err := f.atlas.Upload(f.driver); err != nil {
 		return err
 	}
+
 	return DrawAndPresent(f.surface, list)
 }
 

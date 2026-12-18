@@ -110,6 +110,7 @@ func (q *idleQueue) handle(w http.ResponseWriter, r *http.Request) {
 		duration, err := time.ParseDuration(raw)
 		if err != nil || duration <= 0 {
 			http.Error(w, "expected positive duration", http.StatusBadRequest)
+
 			return
 		}
 		timeout = min(duration, inspectionTimeout)
@@ -203,6 +204,7 @@ func buildSnapshot(doc dom.Document, win *inspector.Window, path, query string) 
 		if win == nil {
 			return encodeSnapshot(http.StatusNotFound, win)
 		}
+
 		return encodeSnapshot(http.StatusOK, win)
 	}
 
@@ -215,6 +217,7 @@ func buildSnapshot(doc dom.Document, win *inspector.Window, path, query string) 
 	for index, el := range nodes {
 		rows[index] = describe(el, win)
 	}
+
 	return encodeSnapshot(http.StatusOK, rows)
 }
 
@@ -249,6 +252,7 @@ func describe(el dom.Element, win *inspector.Window) nodeInfo {
 	}
 
 	info.textInfo = controlText(el)
+
 	return info
 }
 
@@ -262,6 +266,7 @@ func controlText(el dom.Element) *textInfo {
 			info.Value, _ = form.Value().(string)
 		}
 		info.markedText(control)
+
 		return info
 	case *term.InputElement:
 		return terminalText(&control.Controller)
@@ -281,5 +286,6 @@ func terminalText(controller *text.Controller) *textInfo {
 		Caret:     controller.Buffer().ByteOffset(),
 	}
 	info.markedText(controller)
+
 	return info
 }

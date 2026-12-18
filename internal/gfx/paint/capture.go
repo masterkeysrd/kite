@@ -20,6 +20,7 @@ func (p *Painter) Recorder(now time.Time) *Painter {
 	r.HoveredScrollbar = p.HoveredScrollbar
 	r.ActiveScrollbar = p.ActiveScrollbar
 	r.Now = now
+
 	return r
 }
 

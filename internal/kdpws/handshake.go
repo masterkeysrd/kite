@@ -50,6 +50,7 @@ func Dial(ctx context.Context, address string) (*Conn, error) {
 	err = handshake(conn, reader, endpoint)
 	if !stop() || err != nil {
 		_ = conn.Close()
+
 		return nil, errors.Join(err, ctx.Err())
 	}
 
@@ -60,6 +61,7 @@ func Dial(ctx context.Context, address string) (*Conn, error) {
 func Upgrade(w http.ResponseWriter, r *http.Request) *Conn {
 	if !Allowed(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+
 		return nil
 	}
 
@@ -73,12 +75,14 @@ func Upgrade(w http.ResponseWriter, r *http.Request) *Conn {
 	if !validHTTP || !upgrade(r.Header) || !validKey || !validVersion {
 		w.Header().Set("Sec-WebSocket-Version", websocketVersion)
 		http.Error(w, "invalid websocket upgrade", http.StatusBadRequest)
+
 		return nil
 	}
 
 	conn, rw, err := http.NewResponseController(w).Hijack()
 	if err != nil {
 		http.Error(w, "upgrade unavailable", http.StatusInternalServerError)
+
 		return nil
 	}
 
@@ -88,6 +92,7 @@ func Upgrade(w http.ResponseWriter, r *http.Request) *Conn {
 	_, err = rw.WriteString(reply)
 	if err != nil || rw.Flush() != nil {
 		_ = conn.Close()
+
 		return nil
 	}
 
@@ -113,6 +118,7 @@ func Allowed(r *http.Request) bool {
 
 	origins := r.Header.Values("Origin")
 	local := len(origins) == 1 && origins[0] == "http://"+r.Host
+
 	return Local(r.Host) && (len(origins) == 0 || local)
 }
 
@@ -148,12 +154,14 @@ func handshake(conn net.Conn, reader *bufio.Reader, endpoint *url.URL) error {
 		resp.Header.Get("Sec-WebSocket-Protocol") != "" {
 		return errors.New("invalid websocket handshake: " + resp.Status)
 	}
+
 	return nil
 }
 
 // accept computes the RFC 6455 response to the client's challenge.
 func accept(key string) string {
 	sum := sha1.Sum([]byte(key + websocketGUID))
+
 	return base64.StdEncoding.EncodeToString(sum[:])
 }
 
@@ -170,5 +178,6 @@ func upgrade(header http.Header) bool {
 			}
 		}
 	}
+
 	return false
 }

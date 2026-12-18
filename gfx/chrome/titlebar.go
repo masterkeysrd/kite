@@ -297,6 +297,7 @@ func (t *TitleBar) pressBar(ev event.Event) {
 				}
 			})
 		}
+
 		return
 	}
 	if me.Button == event.ButtonLeft && t.behavior.Press(me.Button, me.Screen.X, me.Screen.Y) {

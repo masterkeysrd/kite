@@ -27,6 +27,7 @@ func Request() (Permissions, error) {
 			return p, err
 		}
 	}
+
 	return p, nil
 }
 
@@ -47,5 +48,6 @@ func askAccessibility() bool {
 		return cg.trusted()
 	}
 	defer cf.release(options)
+
 	return cg.trustedAsking(options)
 }

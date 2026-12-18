@@ -94,6 +94,7 @@ func translatePointerAxis(
 	default:
 		return nil
 	}
+
 	return m
 }
 

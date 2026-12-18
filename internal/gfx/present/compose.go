@@ -77,6 +77,7 @@ func (in *capsInbox) Post(raw backend.RawEvent) {
 	defer in.mu.Unlock()
 	if in.win == nil {
 		in.pending = append(in.pending, change.Caps)
+
 		return
 	}
 	in.publish(change.Caps)

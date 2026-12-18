@@ -130,6 +130,15 @@ var _ internal.Clock = (*pressClock)(nil)
 
 func (c *pressClock) Now() time.Time { return c.now }
 
+type clickCase struct {
+	name   string
+	button event.MouseButton
+	x      float32
+	gap    time.Duration
+	count  int
+	click  event.EventType
+}
+
 func TestSynthesizerClicks(t *testing.T) {
 	for _, timing := range []event.MouseAction{event.MouseDown, event.MouseUp} {
 		clock := new(pressClock)
@@ -138,14 +147,7 @@ func TestSynthesizerClicks(t *testing.T) {
 			Clock: clock, ContextMenuAction: timing, DoubleClickInterval: 100 * time.Millisecond,
 		})
 		s.Process(&internal.RawMouse{Action: event.MouseMove})
-		for _, tc := range []struct {
-			name   string
-			button event.MouseButton
-			x      float32
-			gap    time.Duration
-			count  int
-			click  event.EventType
-		}{
+		for _, tc := range []clickCase{
 			{"first", event.ButtonLeft, 0, 0, 1, event.EventClick},
 			{"double", event.ButtonLeft, 2, 99, 2, event.EventClick},
 			{"triple", event.ButtonLeft, 4, 1, 3, event.EventClick},
@@ -156,38 +158,63 @@ func TestSynthesizerClicks(t *testing.T) {
 			{"right twice", event.ButtonRight, 9, 1, 2, event.EventAuxClick},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				clock.now = clock.now.Add(tc.gap * time.Millisecond)
-				var got, want []event.EventType
-				for _, action := range []event.MouseAction{event.MouseDown, event.MouseUp} {
-					raw := &internal.RawMouse{Button: tc.button, X: tc.x, Action: action}
-					for _, ev := range s.Process(raw) {
-						got = append(got, ev.Type())
-						m, ok := ev.(*event.MouseEvent)
-						if !ok || m.Target() != hit.result || m.Button != tc.button {
-							t.Fatalf("unexpected event: %+v", ev)
-						}
-						if ev.Type() != event.EventContextMenu && m.ClickCount != tc.count {
-							t.Errorf("%s count = %d, want %d", ev.Type(), m.ClickCount, tc.count)
-						}
-					}
-					if action == event.MouseDown {
-						want = append(want, event.EventMouseDown)
-					} else {
-						want = append(want, event.EventMouseUp)
-					}
-					if tc.button == event.ButtonRight && action == timing {
-						want = append(want, event.EventContextMenu)
-					}
-				}
-				want = append(want, tc.click)
-				if tc.name == "double" {
-					want = append(want, event.EventDblClick)
-				}
-				if !slices.Equal(got, want) {
-					t.Errorf("events = %v, want %v", got, want)
-				}
+				checkClickCase(t, s, hit, clock, timing, tc)
 			})
 		}
+	}
+}
+
+func checkClickCase(
+	t *testing.T,
+	s *internal.Synthesizer,
+	hit *stubHitTester,
+	clock *pressClock,
+	timing event.MouseAction,
+	tc clickCase,
+) {
+	clock.now = clock.now.Add(tc.gap * time.Millisecond)
+
+	var got, want []event.EventType
+	for _, action := range []event.MouseAction{event.MouseDown, event.MouseUp} {
+		raw := &internal.RawMouse{Button: tc.button, X: tc.x, Action: action}
+		for _, ev := range s.Process(raw) {
+			got = append(got, ev.Type())
+			checkClickEvent(t, ev, hit.result, tc.button, tc.count)
+		}
+		if action == event.MouseDown {
+			want = append(want, event.EventMouseDown)
+		} else {
+			want = append(want, event.EventMouseUp)
+		}
+		if tc.button == event.ButtonRight && action == timing {
+			want = append(want, event.EventContextMenu)
+		}
+	}
+
+	want = append(want, tc.click)
+	if tc.name == "double" {
+		want = append(want, event.EventDblClick)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+}
+
+func checkClickEvent(
+	t *testing.T,
+	ev event.Event,
+	target event.EventTarget,
+	button event.MouseButton,
+	count int,
+) {
+	t.Helper()
+
+	m, ok := ev.(*event.MouseEvent)
+	if !ok || m.Target() != target || m.Button != button {
+		t.Fatalf("unexpected event: %+v", ev)
+	}
+	if ev.Type() != event.EventContextMenu && m.ClickCount != count {
+		t.Errorf("%s count = %d, want %d", ev.Type(), m.ClickCount, count)
 	}
 }
 

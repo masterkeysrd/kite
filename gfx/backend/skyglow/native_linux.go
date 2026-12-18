@@ -52,6 +52,7 @@ func traitsFor(env backend.Environment) backend.Traits {
 	t := traitsForLinuxDesktop(env.XDGCurrentDesktop)
 	t.DoubleClickInterval = systemDoubleClickInterval()
 	t.ContextMenuTiming = backend.ContextMenuOnPress
+
 	return t
 }
 

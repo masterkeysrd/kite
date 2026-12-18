@@ -23,6 +23,7 @@ func composition(phase backend.CompositionPhase, text string) *backend.RawCompos
 	case backend.CompositionEnd:
 		raw.Commit = text
 	}
+
 	return raw
 }
 

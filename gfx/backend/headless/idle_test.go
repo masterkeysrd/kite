@@ -25,6 +25,7 @@ func startWindow(t *testing.T, cfg headless.DriverConfig) (headless.Driver, *gfx
 	win := app.CreateWindow(gfx.WindowConfig{Width: 80, Height: 60})
 	app.OnStart(func(ctx context.Context) error {
 		_, err := win.Open().Await(ctx)
+
 		return err
 	})
 	done := make(chan error, 1)
@@ -52,6 +53,7 @@ func startWindow(t *testing.T, cfg headless.DriverConfig) (headless.Driver, *gfx
 	if err := d.Settle(); err != nil {
 		t.Fatal(err)
 	}
+
 	return d, win
 }
 

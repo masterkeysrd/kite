@@ -1805,6 +1805,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 
 	case wmIMEComposition:
 		w.readIMEComposition(hwnd, lParam)
+
 		return 0
 
 	case wmIMEEndComposition:
@@ -2496,6 +2497,7 @@ func readIMEBuffer[T byte | uint16 | uint32](himc, index uintptr) []T {
 	if int32(got) <= 0 {
 		return nil
 	}
+
 	return buf[:min(int(int32(got))/size, count)]
 }
 

@@ -52,10 +52,16 @@ func imeClauseKind(attrs []byte, unit int) event.ClauseKind {
 			return event.ClauseConverted
 		}
 	}
+
 	return event.ClauseRaw
 }
 
-func imeUpdate(text string, cursor int, attrs []byte, bounds []uint32) *backend.RawCompositionEvent {
+func imeUpdate(
+	text string,
+	cursor int,
+	attrs []byte,
+	bounds []uint32,
+) *backend.RawCompositionEvent {
 	raw := &backend.RawCompositionEvent{
 		Phase: backend.CompositionUpdate, Preedit: text, Cursor: len(text),
 	}
@@ -81,5 +87,6 @@ func imeUpdate(text string, cursor int, attrs []byte, bounds []uint32) *backend.
 		}
 		unit += width
 	}
+
 	return raw
 }

@@ -88,6 +88,7 @@ func (w *Window) openInputMethod() {
 		if ic := w.createInputContext(style); ic != 0 && m.im != 0 {
 			m.ic = ic
 			m.available.Store(true)
+
 			return
 		}
 	}
@@ -113,6 +114,7 @@ func (w *Window) createInputContext(style uintptr) uintptr {
 		defer xlib.free(list)
 		name = unsafe.StringData("preeditAttributes\x00")
 	}
+
 	return xim.createIC(w.ime.im, "inputStyle", style,
 		"clientWindow", w.window, "focusWindow", w.window, name, list, 0)
 }

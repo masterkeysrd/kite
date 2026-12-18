@@ -40,9 +40,11 @@ func Check() Permissions {
 		}
 		defer cf.release(k)
 		v := cf.get(dict, k)
+
 		return v != 0 && cf.boolean(v)
 	}
 	p.Unlocked = flag("kCGSSessionOnConsoleKey") && !flag("CGSSessionScreenIsLocked")
+
 	return p
 }
 
@@ -56,6 +58,7 @@ func (g ProcessGuard) Frontmost() (bool, error) {
 	if tis.front(&serial) != 0 || tis.pid(&serial, &pid) != 0 {
 		return false, errors.New("osdrive: unknown frontmost process")
 	}
+
 	return pid > 0 && int(pid) == int(g), nil
 }
 
@@ -67,6 +70,7 @@ func open(g Guard) (*Session, error) {
 	if original == 0 {
 		return nil, errors.New("osdrive: missing current input source")
 	}
+
 	return &Session{guard: g, send: post, restore: func() error {
 		defer cf.release(original)
 		current := tis.current()
@@ -76,6 +80,7 @@ func open(g Guard) (*Session, error) {
 				return nil
 			}
 		}
+
 		return selectSource(original)
 	}}, nil
 }
@@ -84,6 +89,7 @@ func selectSource(ref uintptr) error {
 	if status := tis.choose(ref); status != 0 {
 		return fmt.Errorf("TISSelectInputSource: %d", status)
 	}
+
 	return nil
 }
 
@@ -121,6 +127,7 @@ func sources(want InputSource) ([]InputSource, error) {
 	if want != (InputSource{}) {
 		return nil, fmt.Errorf("osdrive: input source unavailable: %+v", want)
 	}
+
 	return result, nil
 }
 
@@ -154,6 +161,7 @@ func post(e event) error {
 	}
 	cg.flags(ref, flags)
 	cg.post(0, ref)
+
 	return nil
 }
 
@@ -192,5 +200,6 @@ func screenshot(r Rect) (image.Image, error) {
 			out[0], out[1], out[2], out[3] = row[i+2], row[i+1], row[i], 255
 		}
 	}
+
 	return dst, nil
 }

@@ -60,7 +60,8 @@ func (s *DevToolsServer) start(listener net.Listener) context.Context {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := s.httpServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		err := s.httpServer.Serve(listener)
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			kitelog.Error("devtools: server error", "err", err)
 		}
 	}()

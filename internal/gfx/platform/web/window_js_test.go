@@ -315,47 +315,57 @@ func TestBrowserCanvasSlots(t *testing.T) {
 		{"default", "", []string{"first", "app", "last"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			doc := installBrowser(t).Get("document")
-			app, err := OpenApp(backend.StartOptions{}, tc.id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(app.Close)
-			open := func() *Window {
-				t.Helper()
-				w, err := app.CreateWindow(backend.WindowOptions{}, &recordingInbox{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				return w
-			}
-			var windows []*Window
-			for i, id := range tc.want {
-				w := open()
-				if !w.canvas.Equal(doc.Call("getElementById", id)) {
-					t.Fatalf("window %d: want canvas %s", i, id)
-				}
-				windows = append(windows, w)
-			}
-			fallback := open()
-			if fallback.canvas.Get("id").Truthy() || !fallback.canvas.Get("connected").Truthy() {
-				t.Fatal("expected an appended canvas after exhausting slots")
-			}
-			windows[1].Close()
-			if !open().canvas.Equal(windows[1].canvas) {
-				t.Fatal("closed slot was not reused")
-			}
-			fallback.Close()
-			if fallback.canvas.Get("connected").Truthy() {
-				t.Error("backend-created canvas still attached")
-			}
-			app.Close()
-			for _, w := range windows {
-				if !w.canvas.Get("connected").Truthy() {
-					t.Error("removed a host canvas")
-				}
-			}
+			checkCanvasSlots(t, tc.id, tc.want)
 		})
+	}
+}
+
+func checkCanvasSlots(t *testing.T, id string, want []string) {
+	doc := installBrowser(t).Get("document")
+	app, err := OpenApp(backend.StartOptions{}, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+	open := func() *Window {
+		t.Helper()
+		w, err := app.CreateWindow(backend.WindowOptions{}, &recordingInbox{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return w
+	}
+
+	var windows []*Window
+	for i, id := range want {
+		w := open()
+		if !w.canvas.Equal(doc.Call("getElementById", id)) {
+			t.Fatalf("window %d: want canvas %s", i, id)
+		}
+		windows = append(windows, w)
+	}
+
+	fallback := open()
+	if fallback.canvas.Get("id").Truthy() || !fallback.canvas.Get("connected").Truthy() {
+		t.Fatal("expected an appended canvas after exhausting slots")
+	}
+
+	windows[1].Close()
+	if !open().canvas.Equal(windows[1].canvas) {
+		t.Fatal("closed slot was not reused")
+	}
+
+	fallback.Close()
+	if fallback.canvas.Get("connected").Truthy() {
+		t.Error("backend-created canvas still attached")
+	}
+
+	app.Close()
+	for _, w := range windows {
+		if !w.canvas.Get("connected").Truthy() {
+			t.Error("removed a host canvas")
+		}
 	}
 }
 

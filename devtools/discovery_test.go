@@ -122,5 +122,6 @@ func readReply(t *testing.T, c *kdpws.Conn) []byte {
 	case <-time.After(replyTimeout):
 		t.Fatal("blocked socket")
 	}
+
 	return nil
 }

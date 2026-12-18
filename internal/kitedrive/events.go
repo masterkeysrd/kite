@@ -50,14 +50,17 @@ func (a *App) subscribe(startup context.Context) error {
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
+
 		return fmt.Errorf("events: %s", resp.Status)
 	}
 	if !stop() {
 		resp.Body.Close()
+
 		return startup.Err()
 	}
 	a.log.changed = make(chan struct{})
 	go a.log.read(resp.Body)
+
 	return nil
 }
 
@@ -97,6 +100,7 @@ func (a *App) Events(since uint64) ([]Event, uint64) {
 	for i := range n {
 		out[i] = l.entries[(l.next-n+i)%uint64(len(l.entries))]
 	}
+
 	return out, l.next
 }
 
@@ -118,6 +122,7 @@ func (a *App) deliver(ctx context.Context, typ string, n int, send func() error)
 		l.mu.Lock()
 		if l.next-since > uint64(len(l.entries)) {
 			l.mu.Unlock()
+
 			return errors.New("event log overflow during delivery")
 		}
 		for since < l.next {
@@ -142,5 +147,6 @@ func (a *App) deliver(ctx context.Context, typ string, n int, send func() error)
 			return ctx.Err()
 		}
 	}
+
 	return a.WaitIdle(ctx, 0)
 }

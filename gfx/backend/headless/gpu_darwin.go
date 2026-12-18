@@ -13,6 +13,7 @@ func openGPU() (gpu.Driver, present.OpenTarget, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return d, func(w, h int, scale float32) (present.Readable, error) {
 		return d.NewOffscreenSurface(w, h, scale)
 	}, nil

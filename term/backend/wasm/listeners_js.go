@@ -93,6 +93,7 @@ func (b *Backend) handleEvent(name string, e js.Value) bool {
 		if !data.Truthy() {
 			return false
 		}
+
 		return b.post(&backend.RawPasteEvent{Text: data.Call("getData", "text/plain").String()})
 	}
 

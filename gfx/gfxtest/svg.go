@@ -33,6 +33,7 @@ var _ Frames = (*Recorder)(nil)
 // Record retains a presented list and its definitions on the test goroutine.
 func (r *Recorder) Record(list *backend.DisplayList) error {
 	_, err := r.Draw(list)
+
 	return err
 }
 
@@ -45,6 +46,7 @@ func (r *Recorder) LastScene() SceneSnapshot {
 // DumpSVG serializes the latest list on the test goroutine, including earlier textures.
 func (r *Recorder) DumpSVG() string {
 	list, _ := r.LastList()
+
 	return paint.SVG(list, r.Definitions())
 }
 

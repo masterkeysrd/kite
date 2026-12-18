@@ -254,6 +254,7 @@ func (d *windowEvents) handle(raw backend.RawEvent) {
 				d.app.focused.Store(w)
 				w.publishMenu()
 			}
+
 			break
 		}
 		if p := d.s.panel; p != nil {

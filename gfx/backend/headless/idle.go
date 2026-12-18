@@ -28,6 +28,7 @@ func (d Driver) Observer(next host.DocumentObserver) *host.LoopObserver {
 	s := &d.app.loops
 	s.driver = d
 	o := &observer{tracker: s, next: next}
+
 	return &host.LoopObserver{
 		Pump:             s.resource("app pump"),
 		Callbacks:        s.resource("app loop"),
@@ -52,6 +53,7 @@ func (o *observer) Started(id backend.WindowID, w *host.Window) *engine.Activity
 		o.next.Started(id, w)
 	}
 	host.SetFrameClock(w, o.driver)
+
 	return o.resource(fmt.Sprintf("window %v", id))
 }
 func (o *observer) Stopped(id backend.WindowID) {
@@ -88,6 +90,7 @@ func (s *tracker) resource(name string) *engine.Activity {
 	s.tasks[name] = a
 	s.mu.Unlock()
 	a.Busy()
+
 	return a
 }
 func (s *tracker) release(name string) {
@@ -122,18 +125,21 @@ func (w *Window) Idle() <-chan struct{} {
 	ch := make(chan struct{})
 	if s.busy[name] == 0 {
 		close(ch)
+
 		return ch
 	}
 	if s.waiters == nil {
 		s.waiters = make(map[string]chan struct{})
 	}
 	s.waiters[name] = ch
+
 	return ch
 }
 func (s *tracker) wrap(name string, fn func()) func() {
 	s.mu.Lock()
 	s.start(name)
 	s.mu.Unlock()
+
 	return func() { defer s.release(name); fn() }
 }
 
@@ -150,6 +156,7 @@ func (d Driver) WaitForIdle(limit time.Duration) error {
 		s.mu.Lock()
 		if len(s.busy) == 0 {
 			s.mu.Unlock()
+
 			return nil
 		}
 		idle := s.idle
@@ -172,6 +179,7 @@ func (d Driver) WaitForIdle(limit time.Duration) error {
 				return nil
 			}
 			slices.Sort(names)
+
 			return fmt.Errorf("headless: busy after %s: %v", limit, names)
 		}
 	}

@@ -128,7 +128,9 @@ func TestPopupHelp(t *testing.T) {
 	actions := hostActions{ShowPopup: func(anchor gfx.Rect) {
 		got = anchor
 	}}
-	cfg := gfxtest.Config{Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight}}
+	cfg := gfxtest.Config{
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
+	}
 	env := uitest.Render(t, App.Props(AppProps{Actions: actions}), cfg)
 	env.User().Click(env.Screen().GetByID("overview-popup"))
 	want, ok := env.GetNodeByID("overview-popup").GetBoundingClientRect()

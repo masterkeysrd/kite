@@ -86,8 +86,10 @@ func runWindow(spec demo.Spec) error {
 		}
 		if second != nil {
 			_, err := second.Open().Await(ctx)
+
 			return err
 		}
+
 		return nil
 	})
 	return app.Run(ctx)
@@ -118,8 +120,10 @@ func exportSVG(spec demo.Spec, output string) error {
 			return err
 		}
 		app.Quit()
+
 		return nil
 	})
+
 	return app.Run(context.Background())
 }
 

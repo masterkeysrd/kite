@@ -68,6 +68,7 @@ func Launch(ctx context.Context, app App) (*App, error) {
 	if err := app.start(ctx); err != nil {
 		return nil, errors.Join(err, app.Close())
 	}
+
 	return &app, nil
 }
 
@@ -160,6 +161,7 @@ func (a *App) Close() error {
 	if a.dir != "" {
 		err = errors.Join(err, os.RemoveAll(a.dir))
 	}
+
 	return err
 }
 
@@ -178,6 +180,7 @@ func (a *App) get(ctx context.Context, path string, out any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: %s", path, resp.Status)
 	}
+
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
@@ -194,5 +197,6 @@ func (a *App) WaitIdle(ctx context.Context, timeout time.Duration) error {
 	if !status.Idle {
 		return errors.New("not idle")
 	}
+
 	return nil
 }

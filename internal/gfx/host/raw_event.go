@@ -186,6 +186,7 @@ func convertRawInput(raw backend.RawEvent) input.RawInput {
 		case backend.CompositionEnd:
 			return &input.RawComposition{Type: event.EventCompositionEnd, Data: r.Commit}
 		}
+
 		return nil
 	case *backend.RawPasteEvent:
 		return (*input.RawPaste)(r)

@@ -25,6 +25,7 @@ import (
 func routes(target inspector.Target) *http.ServeMux {
 	mux := http.NewServeMux()
 	devtools.NewDevToolsServer(target, inspector.New(target)).SetupRoutes(mux)
+
 	return mux
 }
 
@@ -51,58 +52,67 @@ func fetch(t *testing.T, mux http.Handler, path string, flush func()) *httptest.
 func TestAutomation(t *testing.T) {
 	for _, port := range []string{"gfx", "term"} {
 		t.Run(port, func(t *testing.T) {
-			var target inspector.Target
-			var flush func()
-			windowStatus := http.StatusNotFound
-			if port == "gfx" {
-				env := gfxtest.New(t, gfxtest.Config{
-					Headless: gfxtest.WindowConfig{Caps: backend.CapScreenCoords},
-				})
-				field := element.TextInput("abc").WithAccessibleLabel("IME input")
-				env.Window.Body().AppendChild(field)
-				env.Flush()
-				field.Focus()
-				target, flush = env.Window.InspectorTarget(), env.Window.Flush
-				windowStatus = http.StatusOK
-			} else {
-				env := termtest.New(t, termtest.Config{})
-				env.Mount(term.Input("abc"))
-				env.Flush()
-				target, flush = env.Engine, env.Flush
-			}
-			mux := routes(target)
-			before, _ := target.InspectionFrame()
-			for _, tc := range []struct {
-				path     string
-				status   int
-				contains string
-			}{
-				{"idle", 200, `"idle":true`}, {"window", windowStatus, ""},
-				{"query?q=role=textbox", 200, `"value":"abc"`},
-				{"query?q=id=absent", 200, "[]"}, {"query?q=bad", 400, ""}, {"idle?timeout=-1s", 400, ""},
-			} {
-				w := fetch(t, mux, "/debug/"+tc.path, flush)
-				if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) {
-					t.Errorf("%s: %d %s", tc.path, w.Code, w.Body.String())
-				}
-				if port == "gfx" && tc.path == "query?q=role=textbox" &&
-					!strings.Contains(w.Body.String(), `"screen":{`) {
-					t.Errorf("missing mapped rectangle: %s", w.Body.String())
-				}
-				if tc.path == "idle" {
-					if after, _ := target.InspectionFrame(); after <= before {
-						t.Error("no presentation")
-					}
-				}
-			}
-			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/debug/idle?timeout=1ms", nil))
-			if w.Code != 408 {
-				t.Errorf("stopped loop: %d", w.Code)
-			}
-			flush()
+			checkAutomation(t, port)
 		})
 	}
+}
+
+func checkAutomation(t *testing.T, port string) {
+	var target inspector.Target
+	var flush func()
+	windowStatus := http.StatusNotFound
+	if port == "gfx" {
+		env := gfxtest.New(t, gfxtest.Config{
+			Headless: gfxtest.WindowConfig{Caps: backend.CapScreenCoords},
+		})
+		field := element.TextInput("abc").WithAccessibleLabel("IME input")
+		env.Window.Body().AppendChild(field)
+		env.Flush()
+		field.Focus()
+		target, flush = env.Window.InspectorTarget(), env.Window.Flush
+		windowStatus = http.StatusOK
+	} else {
+		env := termtest.New(t, termtest.Config{})
+		env.Mount(term.Input("abc"))
+		env.Flush()
+		target, flush = env.Engine, env.Flush
+	}
+
+	mux := routes(target)
+	before, _ := target.InspectionFrame()
+	for _, tc := range []struct {
+		path     string
+		status   int
+		contains string
+	}{
+		{"idle", 200, `"idle":true`},
+		{"window", windowStatus, ""},
+		{"query?q=role=textbox", 200, `"value":"abc"`},
+		{"query?q=id=absent", 200, "[]"},
+		{"query?q=bad", 400, ""},
+		{"idle?timeout=-1s", 400, ""},
+	} {
+		w := fetch(t, mux, "/debug/"+tc.path, flush)
+		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) {
+			t.Errorf("%s: %d %s", tc.path, w.Code, w.Body.String())
+		}
+		if port == "gfx" && tc.path == "query?q=role=textbox" &&
+			!strings.Contains(w.Body.String(), `"screen":{`) {
+			t.Errorf("missing mapped rectangle: %s", w.Body.String())
+		}
+		if tc.path == "idle" {
+			if after, _ := target.InspectionFrame(); after <= before {
+				t.Error("no presentation")
+			}
+		}
+	}
+
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/debug/idle?timeout=1ms", nil))
+	if w.Code != 408 {
+		t.Errorf("stopped loop: %d", w.Code)
+	}
+	flush()
 }
 
 func TestQueryComposition(t *testing.T) {

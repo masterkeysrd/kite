@@ -22,14 +22,17 @@ func (e *Window) Record(overlay dom.Element, size geom.Size) *backend.DisplayLis
 			if root.LogicalNode() == overlay && root.Fragment() != nil {
 				list.SetViewport(size, scale)
 				p.PaintOverlay(root, list)
+
 				return list
 			}
 		}
+
 		return nil
 	}
 	list.SetViewport(geom.Size{Width: w, Height: h}, scale)
 	p.Scene.Begin(list)
 	p.Paint(e.tree, e.resolveSelection(e.tree))
 	p.Scene.End()
+
 	return list
 }

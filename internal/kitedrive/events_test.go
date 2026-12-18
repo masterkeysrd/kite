@@ -33,6 +33,7 @@ func TestEvents(t *testing.T) {
 	}
 	if err := a.deliver(t.Context(), "keydown", 1, func() error {
 		t.Error("sent after stream closed")
+
 		return nil
 	}); err == nil {
 		t.Error("expected stream error")
@@ -45,6 +46,7 @@ var _ http.RoundTripper = (*idleTransport)(nil)
 
 func (tr *idleTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	tr.calls++
+
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Body:       io.NopCloser(strings.NewReader(`{"idle":true}`)),
@@ -73,6 +75,7 @@ func TestDelivery(t *testing.T) {
 			if tc.want != nil {
 				cancel()
 			}
+
 			return nil
 		})
 		cancel()

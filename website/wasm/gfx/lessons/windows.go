@@ -45,6 +45,7 @@ var counterWindow = kitex.FC("CounterWindow", func(p counterProps) kitex.Node {
 		menu.Item{ID: "add", Label: "Add point", OnClick: add},
 		menu.Item{ID: "reset", Label: "Reset", OnClick: reset},
 	)
+
 	return ui.ContextMenu.Props(ui.ContextMenuProps{Menu: actions, Style: p.Style},
 		kitex.Text(p.Team),
 		ui.Text.Style(s.Score,

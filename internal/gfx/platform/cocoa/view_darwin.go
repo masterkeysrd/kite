@@ -302,6 +302,7 @@ func registerView() error {
 				if wasMarked {
 					w.input(&backend.RawCompositionEvent{Phase: backend.CompositionEnd})
 				}
+
 				return
 			}
 			w.markedSelected = selectedRange

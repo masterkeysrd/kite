@@ -26,6 +26,7 @@ func TestActivity(t *testing.T) {
 		in.ObserveActivity(a)
 		a.Rest(func() bool {
 			in.BeginShutdown()
+
 			return true
 		})
 		a.Rest(func() bool { return true })

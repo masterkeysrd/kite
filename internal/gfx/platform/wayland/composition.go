@@ -73,5 +73,6 @@ func (b textInputBatch) clauses() []event.CompositionClause {
 			Start: b.end, End: n, Kind: event.ClauseRaw,
 		})
 	}
+
 	return clauses
 }

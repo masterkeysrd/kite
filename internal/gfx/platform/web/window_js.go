@@ -70,6 +70,7 @@ func (c Canvas) nextSlot(doc js.Value) js.Value {
 			return slot
 		}
 	}
+
 	return js.Undefined()
 }
 
@@ -511,6 +512,7 @@ func (w *Window) SetIMECaretRect(c backend.IMECaret) {
 	style := w.textarea.Get("style")
 	if !c.Active {
 		style.Set("left", "-10000px")
+
 		return
 	}
 	bounds := w.canvas.Call("getBoundingClientRect")

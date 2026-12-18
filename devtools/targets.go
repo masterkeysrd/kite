@@ -104,6 +104,7 @@ func (h *targetHub) register(name string, eng *host.Window, kind string) *inspec
 	server := newTarget(eng, h.listener)
 	if h.opts.DisableServer {
 		server.install(h.opts, nil)
+
 		return server.insp
 	}
 
@@ -137,6 +138,7 @@ func (h *targetHub) register(name string, eng *host.Window, kind string) *inspec
 		h.mu.Unlock()
 		close(removed)
 	})
+
 	return server.insp
 }
 
@@ -146,6 +148,7 @@ func (h *targetHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if strings.HasPrefix(r.URL.Path, "/json/") {
 		discover(w, r, "gfx", routes)
+
 		return
 	}
 	if r.URL.Path == "/targets" {

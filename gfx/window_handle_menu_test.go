@@ -100,7 +100,11 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	win.Post(func() {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
-	pApp.check(t, func() bool { return mw.ContextMenuCount() == 1 }, "native ContextMenuTarget invoked after switch")
+	pApp.check(
+		t,
+		func() bool { return mw.ContextMenuCount() == 1 },
+		"native ContextMenuTarget invoked after switch",
+	)
 
 	_, appMenuStillPopulated := mw.AppMenu().FindByID("copy")
 
@@ -225,6 +229,7 @@ func TestManagedAppMenuWithoutSlotWarnsOnce(t *testing.T) {
 		pApp.check(t, func() bool { return appMenuWarnings(app) == 1 }, "the missing slot warning")
 		onLoop(t, win, func() int {
 			win.CheckMenuSlot()
+
 			return appMenuWarnings(app)
 		})
 		if n := appMenuWarnings(app); n != 1 {

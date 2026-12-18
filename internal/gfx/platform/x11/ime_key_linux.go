@@ -36,6 +36,7 @@ func (w *Window) filterInput(ev *xEvent) bool {
 			w.emit(&backend.RawKeyEvent{Key: k, Up: ke.Type == evKeyRelease, IsComposing: true})
 		}
 	}
+
 	return true
 }
 
@@ -53,6 +54,7 @@ func (w *Window) handleKey(ke *xKeyEvent) {
 				w.emit(raw)
 			}
 			w.endPreedit(text)
+
 			return
 		}
 		if status == xLookupChars && text != "" {
@@ -84,5 +86,6 @@ func (w *Window) lookupText(ke *xKeyEvent) (string, int32) {
 	if unicode.IsControl(r) || !utf8.Valid(buf[:n]) {
 		return "", status
 	}
+
 	return string(buf[:n]), status
 }

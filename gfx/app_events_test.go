@@ -238,6 +238,7 @@ func sameRaw(a, b backend.RawEvent) bool {
 		return ok && x.Up == y.Up
 	case *backend.RawFocusEvent:
 		y, ok := b.(*backend.RawFocusEvent)
+
 		return ok && x.Focused == y.Focused
 	}
 	return false

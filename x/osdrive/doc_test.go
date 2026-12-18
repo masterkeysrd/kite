@@ -37,11 +37,13 @@ func Example() {
 	pid, err := strconv.Atoi(os.Getenv("TARGET_PID"))
 	if err != nil || pid <= 0 {
 		log.Print("set TARGET_PID to the foreground application's PID")
+
 		return
 	}
 	s, err := Open(Config{Guard: ProcessGuard(pid)})
 	if err != nil {
 		log.Print(err)
+
 		return
 	}
 	defer func() {
@@ -51,6 +53,7 @@ func Example() {
 	}()
 	if err := s.SelectInputSource(InputSource{Kind: Japanese}); err != nil {
 		log.Print(err)
+
 		return
 	}
 	if err := s.Type("nihongo", Keys); err != nil {

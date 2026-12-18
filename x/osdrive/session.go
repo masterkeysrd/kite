@@ -132,6 +132,7 @@ func source(id string) InputSource {
 	case "com.apple.inputmethod.Korean.2SetKorean":
 		s.Kind = Korean
 	}
+
 	return s
 }
 
@@ -139,6 +140,7 @@ func (s InputSource) matches(id string) bool {
 	if s.ID != "" {
 		return s.ID == id
 	}
+
 	return s.Kind != Current && source(id).Kind == s.Kind
 }
 
@@ -162,6 +164,7 @@ func Open(cfg Config) (*Session, error) {
 	if cfg.Guard == nil {
 		return nil, errors.New("osdrive: guard required")
 	}
+
 	return open(cfg.Guard)
 }
 
@@ -173,6 +176,7 @@ func (s *Session) Close() error {
 	restore := s.restore
 	s.restore = nil
 	s.send = nil
+
 	return restore()
 }
 
@@ -187,6 +191,7 @@ func (s *Session) emit(e event) error {
 	if !ok {
 		return errors.New("osdrive: target not frontmost")
 	}
+
 	return s.send(e)
 }
 
@@ -198,6 +203,7 @@ func (s *Session) keyboard(e event) error {
 		}
 		e.action = Up
 	}
+
 	return s.emit(e)
 }
 
@@ -207,6 +213,7 @@ func (s *Session) Key(k Key, a KeyAction) error {
 	if !ok || a > Up {
 		return fmt.Errorf("osdrive: unsupported key/action %v/%d", k, a)
 	}
+
 	return s.keyboard(event{code: code, mod: mod | k.Mod, action: a})
 }
 
@@ -226,6 +233,7 @@ func (s *Session) Type(text string, m TypeMode) error {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -242,6 +250,7 @@ func (s *Session) Mouse(e MouseEvent) error {
 		}
 		e.Action = MouseUp
 	}
+
 	return s.emit(event{mouse: &e, mod: e.Mod})
 }
 
@@ -261,6 +270,7 @@ func (s *Session) SelectInputSource(src InputSource) error {
 		return nil
 	}
 	_, err := sources(src)
+
 	return err
 }
 
@@ -292,5 +302,6 @@ func physical(r Code) (uint16, Mod, bool) {
 		F1: 122, F2: 120, F3: 99, F4: 118, F5: 96, F6: 97,
 		F7: 98, F8: 100, F9: 101, F10: 109, F11: 103, F12: 111,
 	}[r]
+
 	return code, 0, ok
 }

@@ -148,5 +148,6 @@ func render(cfg gfx.WindowConfig, component kitex.Node, path string) error {
 		app.Quit()
 		return nil
 	})
+
 	return app.Run(context.Background())
 }

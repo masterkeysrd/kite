@@ -41,6 +41,7 @@ func (call *rpcCall) DocumentWaitIdle(
 ) {
 	if params.TimeoutMs < 0 {
 		call.invalid()
+
 		return
 	}
 
@@ -71,6 +72,7 @@ func (call *rpcCall) DocumentCaptureScreenshot(
 		rectangle, ok := el.GetBoundingClientRect()
 		if !ok {
 			call.invalid()
+
 			return
 		}
 		crop = &rectangle
@@ -81,6 +83,7 @@ func (call *rpcCall) DocumentCaptureScreenshot(
 		data := cells(engine, crop)
 		if data == "" {
 			call.invalid()
+
 			return
 		}
 		done(kdp.DocumentCaptureScreenshotResult{Format: "text", Data: data})
@@ -99,6 +102,7 @@ func (call *rpcCall) captureWindow(
 ) {
 	if !window.Caps().Has(backend.CapCapture) {
 		call.unsupported()
+
 		return
 	}
 
@@ -124,12 +128,14 @@ func (call *rpcCall) replyPNG(
 	}
 	if frame.Image == nil || frame.List == nil {
 		call.unsupported()
+
 		return
 	}
 
 	data, err := encodePNG(frame, crop)
 	if err != nil {
 		call.fail(internalError, err.Error())
+
 		return
 	}
 
@@ -143,6 +149,7 @@ func bounds(crop *geom.Rect, scale float32, full image.Rectangle) image.Rectangl
 	}
 
 	x, y := crop.Origin.X, crop.Origin.Y
+
 	return image.Rect(
 		int(math.Floor(float64(x*scale))),
 		int(math.Floor(float64(y*scale))),
@@ -178,6 +185,7 @@ func cells(engine *term.Terminal, crop *geom.Rect) string {
 	painter.ResolveBorders(nil, &canvas)
 
 	area := bounds(crop, 1, image.Rect(0, 0, width, height))
+
 	return cellText(&canvas, area)
 }
 
@@ -208,5 +216,6 @@ func encodePNG(frame gfx.Frame, crop *geom.Rect) (string, error) {
 	if err := png.Encode(&buf, frame.Image.SubImage(area)); err != nil {
 		return "", err
 	}
+
 	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
