@@ -52,24 +52,7 @@ func (b *boxStyle) merge(other boxStyle) {
 		return
 	}
 	if s&boxSizeMask != 0 {
-		if s&boxWidth != 0 {
-			b.width = other.width
-		}
-		if s&boxHeight != 0 {
-			b.height = other.height
-		}
-		if s&boxMinWidth != 0 {
-			b.minWidth = other.minWidth
-		}
-		if s&boxMaxWidth != 0 {
-			b.maxWidth = other.maxWidth
-		}
-		if s&boxMinHeight != 0 {
-			b.minHeight = other.minHeight
-		}
-		if s&boxMaxHeight != 0 {
-			b.maxHeight = other.maxHeight
-		}
+		b.mergeSizes(other)
 	}
 	if s&boxPadding != 0 {
 		b.padding = other.padding
@@ -100,24 +83,7 @@ func (b *boxStyle) merge(other boxStyle) {
 func (b boxStyle) apply(base *Computed) {
 	s := b.set
 	if s&boxSizeMask != 0 {
-		if s&boxWidth != 0 {
-			base.Width = b.width
-		}
-		if s&boxHeight != 0 {
-			base.Height = b.height
-		}
-		if s&boxMinWidth != 0 {
-			base.MinWidth = b.minWidth
-		}
-		if s&boxMaxWidth != 0 {
-			base.MaxWidth = b.maxWidth
-		}
-		if s&boxMinHeight != 0 {
-			base.MinHeight = b.minHeight
-		}
-		if s&boxMaxHeight != 0 {
-			base.MaxHeight = b.maxHeight
-		}
+		b.applySizes(base)
 	}
 	if s&boxPadding != 0 {
 		base.Padding = b.padding
@@ -163,24 +129,7 @@ func (b boxStyle) marshalJSON(m map[string]any) {
 		m["ListStyleType"] = b.listStyleType
 	}
 	if s&boxSizeMask != 0 {
-		if s&boxWidth != 0 {
-			m["Width"] = b.width
-		}
-		if s&boxHeight != 0 {
-			m["Height"] = b.height
-		}
-		if s&boxMinWidth != 0 {
-			m["MinWidth"] = b.minWidth
-		}
-		if s&boxMaxWidth != 0 {
-			m["MaxWidth"] = b.maxWidth
-		}
-		if s&boxMinHeight != 0 {
-			m["MinHeight"] = b.minHeight
-		}
-		if s&boxMaxHeight != 0 {
-			m["MaxHeight"] = b.maxHeight
-		}
+		b.marshalSizes(m)
 	}
 	if s&boxPadding != 0 {
 		m["Padding"] = b.padding
@@ -244,24 +193,7 @@ func (f *flexStyle) merge(other flexStyle) {
 		f.order = other.order
 	}
 	if s&flexEnumMask != 0 {
-		if s&flexDirection != 0 {
-			f.direction = other.direction
-		}
-		if s&flexWrap != 0 {
-			f.wrap = other.wrap
-		}
-		if s&flexJustify != 0 {
-			f.justify = other.justify
-		}
-		if s&flexAlignItems != 0 {
-			f.alignItems = other.alignItems
-		}
-		if s&flexAlignContent != 0 {
-			f.alignContent = other.alignContent
-		}
-		if s&flexAlignSelf != 0 {
-			f.alignSelf = other.alignSelf
-		}
+		f.mergeEnums(other)
 	}
 	f.set |= s
 }
@@ -278,24 +210,7 @@ func (f flexStyle) apply(base *Computed) {
 		base.Order = f.order
 	}
 	if s&flexEnumMask != 0 {
-		if s&flexDirection != 0 {
-			base.FlexDirection = f.direction
-		}
-		if s&flexWrap != 0 {
-			base.FlexWrap = f.wrap
-		}
-		if s&flexJustify != 0 {
-			base.JustifyContent = f.justify
-		}
-		if s&flexAlignItems != 0 {
-			base.AlignItems = f.alignItems
-		}
-		if s&flexAlignContent != 0 {
-			base.AlignContent = f.alignContent
-		}
-		if s&flexAlignSelf != 0 {
-			base.AlignSelf = f.alignSelf
-		}
+		f.applyEnums(base)
 	}
 }
 
@@ -312,24 +227,7 @@ func (f flexStyle) equal(other flexStyle) bool {
 func (f flexStyle) marshalJSON(m map[string]any) {
 	s := f.set
 	if s&flexEnumMask != 0 {
-		if s&flexDirection != 0 {
-			m["FlexDirection"] = f.direction
-		}
-		if s&flexWrap != 0 {
-			m["FlexWrap"] = f.wrap
-		}
-		if s&flexJustify != 0 {
-			m["JustifyContent"] = f.justify
-		}
-		if s&flexAlignItems != 0 {
-			m["AlignItems"] = f.alignItems
-		}
-		if s&flexAlignContent != 0 {
-			m["AlignContent"] = f.alignContent
-		}
-		if s&flexAlignSelf != 0 {
-			m["AlignSelf"] = f.alignSelf
-		}
+		f.marshalEnums(m)
 	}
 	if s&flexGap != 0 {
 		m["Gap"] = f.gap
@@ -428,24 +326,7 @@ func (v *visualStyle) merge(other visualStyle) {
 		v.attrs = (v.attrs &^ attrMask) | (other.attrs & attrMask)
 	}
 	if s&visTextMask != 0 {
-		if s&visTextAlign != 0 {
-			v.textAlign = other.textAlign
-		}
-		if s&visTextWrap != 0 {
-			v.textWrap = other.textWrap
-		}
-		if s&visTextOverflow != 0 {
-			v.textOverflow = other.textOverflow
-		}
-		if s&visWhiteSpace != 0 {
-			v.whiteSpace = other.whiteSpace
-		}
-		if s&visWordBreak != 0 {
-			v.wordBreak = other.wordBreak
-		}
-		if s&visOverflowWrap != 0 {
-			v.overflowWrap = other.overflowWrap
-		}
+		v.mergeText(other)
 	}
 	v.set |= s
 }
@@ -482,24 +363,7 @@ func (v visualStyle) apply(base *Computed) {
 		}
 	}
 	if s&visTextMask != 0 {
-		if s&visTextAlign != 0 {
-			base.TextAlign = v.textAlign
-		}
-		if s&visTextWrap != 0 {
-			base.TextWrap = v.textWrap
-		}
-		if s&visTextOverflow != 0 {
-			base.TextOverflow = v.textOverflow
-		}
-		if s&visWhiteSpace != 0 {
-			base.WhiteSpace = v.whiteSpace
-		}
-		if s&visWordBreak != 0 {
-			base.WordBreak = v.wordBreak
-		}
-		if s&visOverflowWrap != 0 {
-			base.OverflowWrap = v.overflowWrap
-		}
+		v.applyText(base)
 	}
 }
 
@@ -571,24 +435,7 @@ func (v visualStyle) marshalJSON(m map[string]any) {
 		m["Opacity"] = v.opacity
 	}
 	if s&visTextMask != 0 {
-		if s&visTextAlign != 0 {
-			m["TextAlign"] = v.textAlign
-		}
-		if s&visTextWrap != 0 {
-			m["TextWrap"] = v.textWrap
-		}
-		if s&visTextOverflow != 0 {
-			m["TextOverflow"] = v.textOverflow
-		}
-		if s&visWhiteSpace != 0 {
-			m["WhiteSpace"] = v.whiteSpace
-		}
-		if s&visWordBreak != 0 {
-			m["WordBreak"] = v.wordBreak
-		}
-		if s&visOverflowWrap != 0 {
-			m["OverflowWrap"] = v.overflowWrap
-		}
+		v.marshalText(m)
 	}
 }
 
@@ -1083,4 +930,202 @@ func equalCursorPtr(a, b *Cursor) bool {
 		return false
 	}
 	return equalCursor(*a, *b)
+}
+
+func (b *boxStyle) mergeSizes(other boxStyle) {
+	s := other.set
+	if s&boxWidth != 0 {
+		b.width = other.width
+	}
+	if s&boxHeight != 0 {
+		b.height = other.height
+	}
+	if s&boxMinWidth != 0 {
+		b.minWidth = other.minWidth
+	}
+	if s&boxMaxWidth != 0 {
+		b.maxWidth = other.maxWidth
+	}
+	if s&boxMinHeight != 0 {
+		b.minHeight = other.minHeight
+	}
+	if s&boxMaxHeight != 0 {
+		b.maxHeight = other.maxHeight
+	}
+}
+
+func (b boxStyle) applySizes(base *Computed) {
+	s := b.set
+	if s&boxWidth != 0 {
+		base.Width = b.width
+	}
+	if s&boxHeight != 0 {
+		base.Height = b.height
+	}
+	if s&boxMinWidth != 0 {
+		base.MinWidth = b.minWidth
+	}
+	if s&boxMaxWidth != 0 {
+		base.MaxWidth = b.maxWidth
+	}
+	if s&boxMinHeight != 0 {
+		base.MinHeight = b.minHeight
+	}
+	if s&boxMaxHeight != 0 {
+		base.MaxHeight = b.maxHeight
+	}
+}
+
+func (b boxStyle) marshalSizes(m map[string]any) {
+	s := b.set
+	if s&boxWidth != 0 {
+		m["Width"] = b.width
+	}
+	if s&boxHeight != 0 {
+		m["Height"] = b.height
+	}
+	if s&boxMinWidth != 0 {
+		m["MinWidth"] = b.minWidth
+	}
+	if s&boxMaxWidth != 0 {
+		m["MaxWidth"] = b.maxWidth
+	}
+	if s&boxMinHeight != 0 {
+		m["MinHeight"] = b.minHeight
+	}
+	if s&boxMaxHeight != 0 {
+		m["MaxHeight"] = b.maxHeight
+	}
+}
+
+func (f *flexStyle) mergeEnums(other flexStyle) {
+	s := other.set
+	if s&flexDirection != 0 {
+		f.direction = other.direction
+	}
+	if s&flexWrap != 0 {
+		f.wrap = other.wrap
+	}
+	if s&flexJustify != 0 {
+		f.justify = other.justify
+	}
+	if s&flexAlignItems != 0 {
+		f.alignItems = other.alignItems
+	}
+	if s&flexAlignContent != 0 {
+		f.alignContent = other.alignContent
+	}
+	if s&flexAlignSelf != 0 {
+		f.alignSelf = other.alignSelf
+	}
+}
+
+func (f flexStyle) applyEnums(base *Computed) {
+	s := f.set
+	if s&flexDirection != 0 {
+		base.FlexDirection = f.direction
+	}
+	if s&flexWrap != 0 {
+		base.FlexWrap = f.wrap
+	}
+	if s&flexJustify != 0 {
+		base.JustifyContent = f.justify
+	}
+	if s&flexAlignItems != 0 {
+		base.AlignItems = f.alignItems
+	}
+	if s&flexAlignContent != 0 {
+		base.AlignContent = f.alignContent
+	}
+	if s&flexAlignSelf != 0 {
+		base.AlignSelf = f.alignSelf
+	}
+}
+
+func (f flexStyle) marshalEnums(m map[string]any) {
+	s := f.set
+	if s&flexDirection != 0 {
+		m["FlexDirection"] = f.direction
+	}
+	if s&flexWrap != 0 {
+		m["FlexWrap"] = f.wrap
+	}
+	if s&flexJustify != 0 {
+		m["JustifyContent"] = f.justify
+	}
+	if s&flexAlignItems != 0 {
+		m["AlignItems"] = f.alignItems
+	}
+	if s&flexAlignContent != 0 {
+		m["AlignContent"] = f.alignContent
+	}
+	if s&flexAlignSelf != 0 {
+		m["AlignSelf"] = f.alignSelf
+	}
+}
+
+func (v *visualStyle) mergeText(other visualStyle) {
+	s := other.set
+	if s&visTextAlign != 0 {
+		v.textAlign = other.textAlign
+	}
+	if s&visTextWrap != 0 {
+		v.textWrap = other.textWrap
+	}
+	if s&visTextOverflow != 0 {
+		v.textOverflow = other.textOverflow
+	}
+	if s&visWhiteSpace != 0 {
+		v.whiteSpace = other.whiteSpace
+	}
+	if s&visWordBreak != 0 {
+		v.wordBreak = other.wordBreak
+	}
+	if s&visOverflowWrap != 0 {
+		v.overflowWrap = other.overflowWrap
+	}
+}
+
+func (v visualStyle) applyText(base *Computed) {
+	s := v.set
+	if s&visTextAlign != 0 {
+		base.TextAlign = v.textAlign
+	}
+	if s&visTextWrap != 0 {
+		base.TextWrap = v.textWrap
+	}
+	if s&visTextOverflow != 0 {
+		base.TextOverflow = v.textOverflow
+	}
+	if s&visWhiteSpace != 0 {
+		base.WhiteSpace = v.whiteSpace
+	}
+	if s&visWordBreak != 0 {
+		base.WordBreak = v.wordBreak
+	}
+	if s&visOverflowWrap != 0 {
+		base.OverflowWrap = v.overflowWrap
+	}
+}
+
+func (v visualStyle) marshalText(m map[string]any) {
+	s := v.set
+	if s&visTextAlign != 0 {
+		m["TextAlign"] = v.textAlign
+	}
+	if s&visTextWrap != 0 {
+		m["TextWrap"] = v.textWrap
+	}
+	if s&visTextOverflow != 0 {
+		m["TextOverflow"] = v.textOverflow
+	}
+	if s&visWhiteSpace != 0 {
+		m["WhiteSpace"] = v.whiteSpace
+	}
+	if s&visWordBreak != 0 {
+		m["WordBreak"] = v.wordBreak
+	}
+	if s&visOverflowWrap != 0 {
+		m["OverflowWrap"] = v.overflowWrap
+	}
 }

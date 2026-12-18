@@ -74,6 +74,56 @@ func UseStream[K comparable, E, S any](key K, spec Stream[E, S]) StreamResult[S]
 	entry, closed := client.getOrCreateEntry(key)
 
 	// Stop gcTimer if it was running and register refetch/reconnect implementation
+	run := func(
+		ctx context.Context,
+		prev any,
+		hasPrev bool,
+		mode RefetchMode,
+		emit func(data any, err error) bool,
+	) {
+		acc := spec.Initial
+		if mode == RefetchAppend && hasPrev {
+			if typed, ok := prev.(S); ok {
+				acc = typed
+			}
+		}
+
+		if spec.Fetch != nil {
+			snap, err := spec.Fetch(ctx)
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				emit(acc, err)
+
+				return
+			}
+			acc = snap
+			if !emit(acc, nil) {
+				return
+			}
+		}
+
+		if spec.Source == nil {
+			return
+		}
+		seq := spec.Source(ctx, acc)
+		if seq != nil {
+			seq(func(ev E, err error) bool {
+				if err != nil {
+					return emit(acc, err)
+				}
+				if spec.Reduce != nil {
+					acc = spec.Reduce(acc, ev)
+				} else if typed, ok := any(ev).(S); ok {
+					acc = typed
+				}
+
+				return emit(acc, nil)
+			})
+		}
+	}
+
 	entry.mu.Lock()
 	if entry.gcTimer != nil {
 		entry.gcTimer.Stop()
@@ -84,46 +134,7 @@ func UseStream[K comparable, E, S any](key K, spec Stream[E, S]) StreamResult[S]
 			initial:     spec.Initial,
 			throttle:    throttle,
 			refetchMode: refetchMode,
-			run: func(ctx context.Context, prev any, hasPrev bool, mode RefetchMode, emit func(data any, err error) bool) {
-				acc := spec.Initial
-				if mode == RefetchAppend && hasPrev {
-					if typed, ok := prev.(S); ok {
-						acc = typed
-					}
-				}
-
-				if spec.Fetch != nil {
-					snap, err := spec.Fetch(ctx)
-					if ctx.Err() != nil {
-						return
-					}
-					if err != nil {
-						emit(acc, err)
-						return
-					}
-					acc = snap
-					if !emit(acc, nil) {
-						return
-					}
-				}
-
-				if spec.Source != nil {
-					seq := spec.Source(ctx, acc)
-					if seq != nil {
-						seq(func(ev E, err error) bool {
-							if err != nil {
-								return emit(acc, err)
-							}
-							if spec.Reduce != nil {
-								acc = spec.Reduce(acc, ev)
-							} else if typed, ok := any(ev).(S); ok {
-								acc = typed
-							}
-							return emit(acc, nil)
-						})
-					}
-				}
-			},
+			run:         run,
 		}
 		entry.refetch = func() {
 			client.executeStream(entry, cfg)

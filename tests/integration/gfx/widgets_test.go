@@ -310,7 +310,6 @@ func TestFocusDoesNotShiftLayout(t *testing.T) {
 		"input via keyboard":  func() { env.Play("<Tab>", "<Tab>") },
 		"input via pointer": func() {
 			env.User().Click(input)
-
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

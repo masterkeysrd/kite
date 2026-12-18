@@ -53,7 +53,6 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		win.SetMenu(menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"})))
 	})
 	pApp.check(t, func() bool {
-
 		_, ok := mw.AppMenu().FindByID("copy")
 		return ok
 	}, "native AppMenuTarget updated under a managed context menu")
@@ -132,7 +131,6 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	if win.State().AppMenu != gfx.PresentNative {
 		t.Fatal("expected the app menu to stay OS-hosted after switching back to PresentManaged")
 	}
-
 }
 
 func TestInWindowMenuBarDropdownsWorkUnderPresentAuto(t *testing.T) {
@@ -172,7 +170,6 @@ func TestInWindowMenuBarDropdownsWorkUnderPresentAuto(t *testing.T) {
 		testHost(win).SendMouse(cx, cy, event.ButtonLeft, event.MouseDown)
 	})
 	pApp.check(t, func() bool {
-
 		return pApp.windowCount() == 2 && pApp.window(1).Visible()
 	}, "in-window MenuBar floating dropdown to open under PresentAuto")
 
@@ -181,7 +178,6 @@ func TestInWindowMenuBarDropdownsWorkUnderPresentAuto(t *testing.T) {
 	if popupWin.Backdrop() != gfx.BackdropPanel {
 		t.Fatalf("floating MenuBar dropdown backdrop = %v, want BackdropPanel", popupWin.Backdrop())
 	}
-
 }
 
 func appMenuWarnings(app *gfx.App) int {
@@ -293,7 +289,6 @@ func TestNativeContextMenuFallsBackToManagedWithWarning(t *testing.T) {
 	})
 	pApp.check(t, func() bool {
 		return pApp.windowCount() == 2 && pApp.window(1).Visible()
-
 	}, "managed popup with a renderer")
 	if n := warned(); n != 1 {
 		t.Fatalf("opening with a renderer recorded %d ContextMenu warnings, want still 1", n)

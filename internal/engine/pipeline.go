@@ -282,24 +282,29 @@ func clampScrollOffsets(ro render.Object) {
 	if ro == nil {
 		return
 	}
-	if n := ro.LogicalNode(); n != nil {
-		if el, ok := n.(dom.Element); ok {
-			if owner, ok := el.(dom.CaretOwner); !ok || !owner.ProvidesCursor() {
-				currX, currY := el.Scroll()
-				if currX != 0 || currY != 0 {
-					maxSX, maxSY := ro.MaxScroll()
-					clampedX := max(0, min(currX, float32(maxSX)))
-					clampedY := max(0, min(currY, float32(maxSY)))
-					if clampedX != currX || clampedY != currY {
-						internaldom.ApplyLayoutScroll(el, clampedX, clampedY)
-					}
-				}
-			}
-		}
-	}
+	clampElementScroll(ro)
 	if ro.Flags()&(render.DirtyLayout|render.ChildNeedsLayout) != 0 {
 		for child := ro.FirstChild(); child != nil; child = child.NextSibling() {
 			clampScrollOffsets(child)
+		}
+	}
+}
+
+func clampElementScroll(ro render.Object) {
+	el, ok := ro.LogicalNode().(dom.Element)
+	if !ok {
+		return
+	}
+	if owner, ok := el.(dom.CaretOwner); ok && owner.ProvidesCursor() {
+		return
+	}
+	currX, currY := el.Scroll()
+	if currX != 0 || currY != 0 {
+		maxSX, maxSY := ro.MaxScroll()
+		clampedX := max(0, min(currX, float32(maxSX)))
+		clampedY := max(0, min(currY, float32(maxSY)))
+		if clampedX != currX || clampedY != currY {
+			internaldom.ApplyLayoutScroll(el, clampedX, clampedY)
 		}
 	}
 }

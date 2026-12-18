@@ -296,75 +296,13 @@ func (c *Client) executeStream(entry *queryEntry, cfg streamConfig) {
 			entry.state.updatedAt = time.Now()
 			entry.version++
 
-			if !entry.updatePending {
-				if throttle <= 0 {
-					entry.updatePending = true
-					entry.mu.Unlock()
-
-					c.notification().Then(func(any) {
-						entry.mu.Lock()
-						if ctx.Err() == nil && !entry.closed {
-							entry.updatePending = false
-						}
-						entry.mu.Unlock()
-						if c.isClosed() {
-							return
-						}
-						entry.notifySubscribers()
-					}, nil)
-				} else {
-					entry.updatePending = true
-					now := time.Now()
-					delay := throttle - now.Sub(entry.lastNotifyTime)
-					if delay <= 0 {
-						entry.lastNotifyTime = now
-						if entry.throttleTimer != nil {
-							entry.throttleTimer.Stop()
-							entry.throttleTimer = nil
-						}
-						entry.mu.Unlock()
-
-						c.notification().Then(func(any) {
-							entry.mu.Lock()
-							if ctx.Err() == nil && !entry.closed {
-								entry.updatePending = false
-							}
-							entry.mu.Unlock()
-							if c.isClosed() {
-								return
-							}
-							entry.notifySubscribers()
-						}, nil)
-					} else {
-						if entry.throttleTimer == nil {
-							entry.throttleTimer = time.AfterFunc(delay, func() {
-								if c.isClosed() {
-									return
-								}
-								entry.mu.Lock()
-								if ctx.Err() != nil || entry.closed {
-									entry.mu.Unlock()
-									return
-								}
-								entry.lastNotifyTime = time.Now()
-								entry.updatePending = false
-								entry.throttleTimer = nil
-								entry.mu.Unlock()
-
-								c.notification().Then(func(any) {
-									if c.isClosed() {
-										return
-									}
-									entry.notifySubscribers()
-								}, nil)
-							})
-						}
-						entry.mu.Unlock()
-					}
-				}
-			} else {
+			if entry.updatePending {
 				entry.mu.Unlock()
+
+				return true
 			}
+			entry.updatePending = true
+			c.scheduleStreamUpdate(ctx, entry, throttle)
 
 			return true
 		})
@@ -545,43 +483,47 @@ func (c *Client) InvalidateQueriesWhere(match func(key any) bool) {
 
 func (c *Client) invalidateEntries(entries []*queryEntry) {
 	for _, entry := range entries {
-		if entry != nil {
-			entry.mu.Lock()
-			if entry.closed {
-				entry.mu.Unlock()
-				continue
-			}
-			if entry.state.isFetching {
-				entry.invalidatedDuringFetch = true
-				entry.mu.Unlock()
-				continue
-			}
-			if entry.refetchPending {
-				entry.mu.Unlock()
-				continue
-			}
-			if entry.refetch != nil {
-				entry.refetchPending = true
+		if entry == nil {
+			continue
+		}
+		entry.mu.Lock()
+		if entry.closed {
+			entry.mu.Unlock()
+
+			continue
+		}
+		if entry.state.isFetching {
+			entry.invalidatedDuringFetch = true
+			entry.mu.Unlock()
+
+			continue
+		}
+		if entry.refetchPending {
+			entry.mu.Unlock()
+
+			continue
+		}
+		if entry.refetch != nil {
+			entry.refetchPending = true
+			entry.mu.Unlock()
+
+			c.notification().Then(func(any) {
+				if c.isClosed() {
+					return
+				}
+				entry.mu.Lock()
+				entry.refetchPending = false
+				refetch := entry.refetch
+				closed := entry.closed
 				entry.mu.Unlock()
 
-				c.notification().Then(func(any) {
-					if c.isClosed() {
-						return
-					}
-					entry.mu.Lock()
-					entry.refetchPending = false
-					refetch := entry.refetch
-					closed := entry.closed
-					entry.mu.Unlock()
-
-					if !closed && refetch != nil {
-						refetch()
-					}
-				}, nil)
-			} else {
-				entry.state.updatedAt = time.Time{}
-				entry.mu.Unlock()
-			}
+				if !closed && refetch != nil {
+					refetch()
+				}
+			}, nil)
+		} else {
+			entry.state.updatedAt = time.Time{}
+			entry.mu.Unlock()
 		}
 	}
 }
@@ -788,4 +730,70 @@ func (c *Client) notification() *promise.Promise[any] {
 	p, done := promise.Deferred[any](c.rootCtx)
 	done(nil, nil)
 	return p
+}
+
+func (c *Client) scheduleStreamUpdate(
+	ctx context.Context,
+	entry *queryEntry,
+	throttle time.Duration,
+) {
+	notify := func() {
+		c.notification().Then(func(any) {
+			entry.mu.Lock()
+			if ctx.Err() == nil && !entry.closed {
+				entry.updatePending = false
+			}
+			entry.mu.Unlock()
+			if c.isClosed() {
+				return
+			}
+			entry.notifySubscribers()
+		}, nil)
+	}
+
+	if throttle <= 0 {
+		entry.mu.Unlock()
+		notify()
+
+		return
+	}
+	now := time.Now()
+	delay := throttle - now.Sub(entry.lastNotifyTime)
+	if delay <= 0 {
+		entry.lastNotifyTime = now
+		if entry.throttleTimer != nil {
+			entry.throttleTimer.Stop()
+			entry.throttleTimer = nil
+		}
+		entry.mu.Unlock()
+		notify()
+
+		return
+	}
+
+	if entry.throttleTimer == nil {
+		entry.throttleTimer = time.AfterFunc(delay, func() {
+			if c.isClosed() {
+				return
+			}
+			entry.mu.Lock()
+			if ctx.Err() != nil || entry.closed {
+				entry.mu.Unlock()
+
+				return
+			}
+			entry.lastNotifyTime = time.Now()
+			entry.updatePending = false
+			entry.throttleTimer = nil
+			entry.mu.Unlock()
+
+			c.notification().Then(func(any) {
+				if c.isClosed() {
+					return
+				}
+				entry.notifySubscribers()
+			}, nil)
+		})
+	}
+	entry.mu.Unlock()
 }

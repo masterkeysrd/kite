@@ -645,7 +645,7 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 	svcAtom := internAtom(w.display, "_KDE_NET_WM_APPMENU_SERVICE_NAME", 0)
 	pathAtom := internAtom(w.display, "_KDE_NET_WM_APPMENU_OBJECT_PATH", 0)
 
-	if m.IsEmpty() {
+	clearAppMenu := func() {
 		if xlib.deleteProperty != nil {
 			if svcAtom != 0 {
 				xlib.deleteProperty(w.display, w.window, svcAtom)
@@ -664,10 +664,15 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 			}()
 		}
 		xlib.flush(w.display)
+	}
+
+	if m.IsEmpty() {
+		clearAppMenu()
 		return
 	}
 
-	if w.appMenu == nil {
+	switch w.appMenu {
+	case nil:
 		am, err := dbusmenu.NewAppMenu(xdgEnv(w.env))
 		if err != nil {
 			return
@@ -677,24 +682,48 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 		}
 		w.appMenu = am
 
-		svcBytes := []byte(am.ServiceName())
-		pathBytes := []byte(string(am.ObjectPath()))
-		if svcAtom != 0 && len(svcBytes) > 0 {
-			xlib.changeProperty(w.display, w.window, svcAtom, xaString, 8, propModeReplace, unsafe.Pointer(&svcBytes[0]), int32(len(svcBytes)))
-			runtime.KeepAlive(svcBytes)
+		publishAppMenu := func() {
+			svcBytes := []byte(am.ServiceName())
+			pathBytes := []byte(string(am.ObjectPath()))
+			if svcAtom != 0 && len(svcBytes) > 0 {
+				xlib.changeProperty(
+					w.display,
+					w.window,
+					svcAtom,
+					xaString,
+					8,
+					propModeReplace,
+					unsafe.Pointer(&svcBytes[0]),
+					int32(len(svcBytes)),
+				)
+				runtime.KeepAlive(svcBytes)
+			}
+			if pathAtom != 0 && len(pathBytes) > 0 {
+				xlib.changeProperty(
+					w.display,
+					w.window,
+					pathAtom,
+					xaString,
+					8,
+					propModeReplace,
+					unsafe.Pointer(&pathBytes[0]),
+					int32(len(pathBytes)),
+				)
+				runtime.KeepAlive(pathBytes)
+			}
+			xlib.flush(w.display)
+			w.menuRegistered = w.HasAppMenuHost()
+			go am.RegisterX11Window(uint32(w.window))
 		}
-		if pathAtom != 0 && len(pathBytes) > 0 {
-			xlib.changeProperty(w.display, w.window, pathAtom, xaString, 8, propModeReplace, unsafe.Pointer(&pathBytes[0]), int32(len(pathBytes)))
-			runtime.KeepAlive(pathBytes)
+
+		publishAppMenu()
+	default:
+		if present := w.HasAppMenuHost(); present && !w.menuRegistered {
+			w.menuRegistered = true
+			go w.appMenu.RegisterX11Window(uint32(w.window))
+		} else if !present {
+			w.menuRegistered = false
 		}
-		xlib.flush(w.display)
-		w.menuRegistered = w.HasAppMenuHost()
-		go am.RegisterX11Window(uint32(w.window))
-	} else if present := w.HasAppMenuHost(); present && !w.menuRegistered {
-		w.menuRegistered = true
-		go w.appMenu.RegisterX11Window(uint32(w.window))
-	} else if !present {
-		w.menuRegistered = false
 	}
 	w.appMenu.SetMenu(m)
 }
@@ -1016,28 +1045,29 @@ func (w *Window) workAreaPixels() (x, y, width, height int32) {
 	screen := xlib.defaultScreen(w.display)
 	screenW := xlib.displayWidth(w.display, screen)
 	screenH := xlib.displayHeight(w.display, screen)
-	if xlib.getWindowProperty != nil && xlib.free != nil {
-		root := xlib.rootWindow(w.display, screen)
-		propAtom := internAtom(w.display, "_NET_WORKAREA", 1)
-		if root != 0 && propAtom != 0 {
-			var actualType uintptr
-			var actualFormat int32
-			var nitems, bytesAfter uint64
-			var propPtr *uint64
-			status := xlib.getWindowProperty(
-				w.display, root, propAtom,
-				0, 4, 0, xaCardinal,
-				&actualType, &actualFormat, &nitems, &bytesAfter, &propPtr,
-			)
-			if propPtr != nil {
-				defer xlib.free(unsafe.Pointer(propPtr))
-			}
-			if status == 0 && actualFormat == 32 && nitems >= 4 && propPtr != nil {
-				vals := unsafe.Slice(propPtr, 4)
-				wx, wy, ww, wh := int32(vals[0]), int32(vals[1]), int32(vals[2]), int32(vals[3])
-				if ww > 0 && wh > 0 {
-					return wx, wy, ww, wh
-				}
+	if xlib.getWindowProperty == nil || xlib.free == nil {
+		return 0, 0, screenW, screenH
+	}
+	root := xlib.rootWindow(w.display, screen)
+	propAtom := internAtom(w.display, "_NET_WORKAREA", 1)
+	if root != 0 && propAtom != 0 {
+		var actualType uintptr
+		var actualFormat int32
+		var nitems, bytesAfter uint64
+		var propPtr *uint64
+		status := xlib.getWindowProperty(
+			w.display, root, propAtom,
+			0, 4, 0, xaCardinal,
+			&actualType, &actualFormat, &nitems, &bytesAfter, &propPtr,
+		)
+		if propPtr != nil {
+			defer xlib.free(unsafe.Pointer(propPtr))
+		}
+		if status == 0 && actualFormat == 32 && nitems >= 4 && propPtr != nil {
+			vals := unsafe.Slice(propPtr, 4)
+			wx, wy, ww, wh := int32(vals[0]), int32(vals[1]), int32(vals[2]), int32(vals[3])
+			if ww > 0 && wh > 0 {
+				return wx, wy, ww, wh
 			}
 		}
 	}
@@ -1158,12 +1188,8 @@ func (w *Window) ShowAtScreen(pos geom.Point) {
 		if py+w.physH > screenH {
 			py -= w.physH
 		}
-		if px < 0 {
-			px = 0
-		}
-		if py < 0 {
-			py = 0
-		}
+		px = max(0, px)
+		py = max(0, py)
 		if maxX := screenW - w.physW; maxX >= 0 && px > maxX {
 			px = maxX
 		}

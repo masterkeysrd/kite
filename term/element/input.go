@@ -349,19 +349,7 @@ func (inp *InputElement) syncText() {
 
 	// Update placeholder visibility.
 	if val == "" && inp.placeholder != "" {
-		if inp.uaPlaceholder == nil || inp.uaPlaceholder.TextContent() != inp.placeholder {
-			// Remove the old placeholder from the DOM before replacing it,
-			// otherwise both old and new elements remain in the tree and the
-			// placeholder text appears duplicated.
-			if inp.uaPlaceholder != nil && inp.uaPlaceholder.Parent() != nil {
-				inp.uaInputDivEl.RemoveChild(inp.uaPlaceholder)
-			}
-			doc := inp.OwnerDocument()
-			if doc == nil {
-				doc = orphanDocument
-			}
-			inp.uaPlaceholder = newPlaceholder(doc, inp.placeholder, inp.placeholderStyle)
-		}
+		inp.refreshPlaceholder()
 		if inp.uaPlaceholder.Parent() == nil {
 			inp.uaInputDivEl.InsertBefore(inp.uaPlaceholder, inp.uaText)
 		}
@@ -487,4 +475,20 @@ func displayToRealByteOffset(realText string, maskRune rune, dispOffset int) int
 		dispPos += maskLen
 	}
 	return len(realText)
+}
+
+func (inp *InputElement) refreshPlaceholder() {
+	if inp.uaPlaceholder == nil || inp.uaPlaceholder.TextContent() != inp.placeholder {
+		// Remove the old placeholder from the DOM before replacing it,
+		// otherwise both old and new elements remain in the tree and the
+		// placeholder text appears duplicated.
+		if inp.uaPlaceholder != nil && inp.uaPlaceholder.Parent() != nil {
+			inp.uaInputDivEl.RemoveChild(inp.uaPlaceholder)
+		}
+		doc := inp.OwnerDocument()
+		if doc == nil {
+			doc = orphanDocument
+		}
+		inp.uaPlaceholder = newPlaceholder(doc, inp.placeholder, inp.placeholderStyle)
+	}
 }

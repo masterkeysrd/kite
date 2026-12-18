@@ -691,7 +691,6 @@ func TestStream_BoundedWorkerPoolNonStarvation(t *testing.T) {
 	sched := newBoundedPoolScheduler(4)
 
 	defer func() {
-
 		sched.Close()
 	}()
 
@@ -854,7 +853,6 @@ func TestClient_Close(t *testing.T) {
 			<-ctx.Done()
 			close(cancelled)
 			return "", ctx.Err()
-
 		}
 
 		app := kitex.FC("UnflushedCloseApp", func(_ kitex.NoProps) kitex.Node {

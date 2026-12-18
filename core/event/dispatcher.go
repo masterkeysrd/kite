@@ -188,33 +188,35 @@ func (d *Dispatcher) computeRetargeting(path []EventTarget) []EventTarget {
 	for i := len(path) - 1; i >= 0; i-- {
 		d.targetsBuf[i] = currentTarget
 
-		if i > 0 {
-			parent := path[i-1]
-			child := path[i]
+		if i == 0 {
+			continue
+		}
 
-			isBoundary := false
+		parent := path[i-1]
+		child := path[i]
 
-			// 1. UA Shadow Boundary: The child's visible identity is the parent.
-			if et := child.EventTarget(); et != nil && et == parent {
+		isBoundary := false
+
+		// 1. UA Shadow Boundary: The child's visible identity is the parent.
+		if et := child.EventTarget(); et != nil && et == parent {
+			isBoundary = true
+		}
+
+		// 2. Overlay Boundary: The child is an overlay anchored to the parent.
+		if ov, ok := child.(interface{ Anchor() any }); ok {
+			if ov.Anchor() == parent {
 				isBoundary = true
 			}
+		}
 
-			// 2. Overlay Boundary: The child is an overlay anchored to the parent.
-			if ov, ok := child.(interface{ Anchor() any }); ok {
-				if ov.Anchor() == parent {
-					isBoundary = true
-				}
-			}
-
-			if isBoundary {
-				// Crossing a boundary outward. The new visible target for ancestors
-				// is the boundary node itself.
-				currentTarget = parent
-				// If the boundary node itself has a different user-visible identity
-				// (e.g., it's also a wrapper), we use that.
-				if et := parent.EventTarget(); et != nil {
-					currentTarget = et
-				}
+		if isBoundary {
+			// Crossing a boundary outward. The new visible target for ancestors
+			// is the boundary node itself.
+			currentTarget = parent
+			// If the boundary node itself has a different user-visible identity
+			// (e.g., it's also a wrapper), we use that.
+			if et := parent.EventTarget(); et != nil {
+				currentTarget = et
 			}
 		}
 	}

@@ -216,22 +216,23 @@ func CheckSlotStyle(checkable, checked, disabled bool, pal Palette) style.Style 
 		JustifyContent(style.JustifyCenter).
 		Width(style.Px(size)).
 		Height(style.Px(size))
-	if pal.CheckBox && checkable {
-		if checked {
-			borderCol := pal.CheckAccent
-			fillCol := style.RGBA(pal.CheckAccent.R, pal.CheckAccent.G, pal.CheckAccent.B, 64)
-			if disabled {
-				borderCol = pal.DisabledInk
-				fillCol = style.Transparent
-			}
-			s = s.Background(fillCol).Border(style.BorderRounded(1, borderCol, 4))
-		} else {
-			borderCol := pal.CheckEmptyBorder
-			if disabled {
-				borderCol = pal.DisabledInk
-			}
-			s = s.Border(style.BorderRounded(1, borderCol, 4))
+	if !pal.CheckBox || !checkable {
+		return s
+	}
+	if checked {
+		borderCol := pal.CheckAccent
+		fillCol := style.RGBA(pal.CheckAccent.R, pal.CheckAccent.G, pal.CheckAccent.B, 64)
+		if disabled {
+			borderCol = pal.DisabledInk
+			fillCol = style.Transparent
 		}
+		s = s.Background(fillCol).Border(style.BorderRounded(1, borderCol, 4))
+	} else {
+		borderCol := pal.CheckEmptyBorder
+		if disabled {
+			borderCol = pal.DisabledInk
+		}
+		s = s.Border(style.BorderRounded(1, borderCol, 4))
 	}
 	return s
 }

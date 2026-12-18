@@ -502,47 +502,51 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					}
 					goto lineEnded
 				}
-			} else {
-				if currentX > 0 {
-					goto lineEnded
-				} else {
-					// Even the first cluster doesn't fit in l.width.
-					// If OverflowWrap allows it, take one cluster anyway to ensure forward progress.
-					ow := OverflowWrapNormal
-					if item.Node.LayoutStyle() != nil {
-						ow = item.Node.LayoutStyle().OverflowWrap
-					}
 
-					if len(remainingClusters) > 0 && (ow == OverflowWrapBreakWord || ow == OverflowWrapAnywhere) {
-						cWidth := remainingClusters[0].Advance
-						l.lineItems = append(l.lineItems, item.textLine(remainingClusters[:1], cWidth))
-						currentX += cWidth
-						l.clusterIndex++
-						if l.clusterIndex >= len(item.Text) {
-							l.currentIndex++
-							l.clusterIndex = 0
-						}
-						goto lineEnded
-					}
+				continue
+			}
+			if currentX > 0 {
+				goto lineEnded
+			}
+			// Even the first cluster doesn't fit in l.width.
+			// If OverflowWrap allows it, take one cluster anyway to ensure forward progress.
+			ow := OverflowWrapNormal
+			if item.Node.LayoutStyle() != nil {
+				ow = item.Node.LayoutStyle().OverflowWrap
+			}
 
-					// OverflowWrapNormal or no clusters: take everything and overflow.
-					var tookWidth Unit
-					for _, c := range remainingClusters {
-						tookWidth += c.Advance
-					}
-					l.lineItems = append(l.lineItems, item.textLine(remainingClusters, tookWidth))
-					currentX += tookWidth
+			breakWord := ow == OverflowWrapBreakWord || ow == OverflowWrapAnywhere
+			if len(remainingClusters) > 0 && breakWord {
+				cWidth := remainingClusters[0].Advance
+				l.lineItems = append(l.lineItems, item.textLine(remainingClusters[:1], cWidth))
+				currentX += cWidth
+				l.clusterIndex++
+				if l.clusterIndex >= len(item.Text) {
 					l.currentIndex++
 					l.clusterIndex = 0
-					goto lineEnded
 				}
+
+				goto lineEnded
 			}
+
+			// OverflowWrapNormal or no clusters: take everything and overflow.
+			var remainingWidth Unit
+			for _, c := range remainingClusters {
+				remainingWidth += c.Advance
+			}
+			l.lineItems = append(l.lineItems, item.textLine(remainingClusters, remainingWidth))
+			currentX += remainingWidth
+			l.currentIndex++
+			l.clusterIndex = 0
+
+			goto lineEnded
 		}
 	}
 
 lineEnded:
 	// Apply text-overflow ellipsis if the line overflows and ellipsis is enabled.
-	if l.textOverflow == TextOverflowEllipsis && currentX > l.width && l.width > 0 {
+
+	applyEllipsis := func() {
 		last := l.lineItems[len(l.lineItems)-1]
 		run := shapeNode(ctx.shaper(), "…", last.node)
 		ellipsis := run.Clusters
@@ -557,24 +561,26 @@ lineEnded:
 		for i, li := range l.lineItems {
 			if accumulatedWidth+li.width <= targetWidth {
 				accumulatedWidth += li.width
-			} else {
-				truncatedIdx = i
-				if li.text != nil {
-					var itemClusters []ShapedCluster
-					var itemWidth Unit
-					for _, c := range li.text {
-						if accumulatedWidth+itemWidth+c.Advance <= targetWidth {
-							itemClusters = append(itemClusters, c)
-							itemWidth += c.Advance
-						} else {
-							break
-						}
-					}
-					truncatedText = itemClusters
-					truncatedWidth = itemWidth
-				}
-				break
+
+				continue
 			}
+			truncatedIdx = i
+			if li.text != nil {
+				var itemClusters []ShapedCluster
+				var itemWidth Unit
+				for _, c := range li.text {
+					if accumulatedWidth+itemWidth+c.Advance <= targetWidth {
+						itemClusters = append(itemClusters, c)
+						itemWidth += c.Advance
+					} else {
+						break
+					}
+				}
+				truncatedText = itemClusters
+				truncatedWidth = itemWidth
+			}
+
+			break
 		}
 
 		if truncatedIdx >= 0 {
@@ -600,6 +606,10 @@ lineEnded:
 		for _, li := range l.lineItems {
 			currentX += li.width
 		}
+	}
+
+	if l.textOverflow == TextOverflowEllipsis && currentX > l.width && l.width > 0 {
+		applyEllipsis()
 	}
 
 	var lineAscent, lineDescent Unit
@@ -697,59 +707,60 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []ShapedClus
 	lastBreakOp := -1
 	var lastBreakWidth Unit
 
-	if canWrap {
+	if !canWrap {
 		for i, c := range clusters {
-			if c.BreakClass == BreakSoft || c.BreakClass == BreakAnywhere {
-				lastBreakOp = i
-				lastBreakWidth = currentWidth
-			}
-
-			if currentWidth+c.Advance > availableWidth {
-				if lastBreakOp > 0 || (lastBreakOp == 0 && availableWidth < l.width) {
-					return lastBreakOp, lastBreakWidth, false
-				}
-
-				// No break opportunity found, check OverflowWrap.
-				ow := OverflowWrapNormal
-				if comp != nil {
-					ow = comp.OverflowWrap
-				}
-
-				if ow == OverflowWrapBreakWord || ow == OverflowWrapAnywhere {
-					// Emergency break: if we've already taken some clusters, break here.
-					if i > 0 {
-						return i, currentWidth, false
-					}
-
-					// Even the first cluster doesn't fit in availableWidth.
-					// If we are at the START of the line, we MUST take one cluster
-					// to make progress.
-					if availableWidth >= l.width {
-						return 1, c.Advance, false
-					}
-
-					// Not at start of line: return 0 to trigger line-end and retry
-					// at start of next line.
-					return 0, 0, false
-				}
-
-				// OverflowWrapNormal: never emergency-break. Continue until next
-				// break opportunity (mandatory or end of run).
-			}
-
 			currentWidth += c.Advance
 
 			if c.BreakClass == BreakMandatory {
 				return i + 1, currentWidth, true
 			}
 		}
-	} else {
-		for i, c := range clusters {
-			currentWidth += c.Advance
 
-			if c.BreakClass == BreakMandatory {
-				return i + 1, currentWidth, true
+		return len(clusters), currentWidth, false
+	}
+	for i, c := range clusters {
+		if c.BreakClass == BreakSoft || c.BreakClass == BreakAnywhere {
+			lastBreakOp = i
+			lastBreakWidth = currentWidth
+		}
+
+		ow := OverflowWrapNormal
+		if comp != nil {
+			ow = comp.OverflowWrap
+		}
+		if currentWidth+c.Advance > availableWidth {
+			if lastBreakOp > 0 || (lastBreakOp == 0 && availableWidth < l.width) {
+				return lastBreakOp, lastBreakWidth, false
 			}
+
+			// No break opportunity found, check OverflowWrap.
+
+			if ow == OverflowWrapBreakWord || ow == OverflowWrapAnywhere {
+				// Emergency break: if we've already taken some clusters, break here.
+				switch {
+				case i > 0:
+					return i, currentWidth, false
+
+					// Even the first cluster doesn't fit in availableWidth.
+					// If we are at the START of the line, we MUST take one cluster
+					// to make progress.
+				case availableWidth >= l.width:
+					return 1, c.Advance, false
+				}
+
+				// Not at start of line: return 0 to trigger line-end and retry
+				// at start of next line.
+				return 0, 0, false
+			}
+
+			// OverflowWrapNormal: never emergency-break. Continue until next
+			// break opportunity (mandatory or end of run).
+		}
+
+		currentWidth += c.Advance
+
+		if c.BreakClass == BreakMandatory {
+			return i + 1, currentWidth, true
 		}
 	}
 
@@ -773,36 +784,36 @@ func ComputeInlineMinMaxSizes(ctx *Context, items []InlineItem) MinMaxSizes {
 			// For max-content, we just sum everything up (ignoring soft wraps).
 			// For min-content, we find the longest unbreakable run.
 			var unbreakableRun Unit
-			if canWrap {
-				if comp != nil && comp.OverflowWrap == OverflowWrapAnywhere {
-					var maxAdvance Unit
-					for _, c := range item.Text {
-						maxAdvance = max(maxAdvance, c.Advance)
-						if c.BreakClass != BreakMandatory {
-							currentLineMax += c.Advance
-						} else {
-							result.Max = max(result.Max, currentLineMax)
-							currentLineMax = 0
-						}
+			switch {
+			case canWrap && comp != nil && comp.OverflowWrap == OverflowWrapAnywhere:
+				var maxAdvance Unit
+				for _, c := range item.Text {
+					maxAdvance = max(maxAdvance, c.Advance)
+					if c.BreakClass != BreakMandatory {
+						currentLineMax += c.Advance
+					} else {
+						result.Max = max(result.Max, currentLineMax)
+						currentLineMax = 0
 					}
-					result.Min = max(result.Min, maxAdvance)
-				} else {
-					for _, c := range item.Text {
-						if c.BreakClass == BreakSoft || c.BreakClass == BreakMandatory || c.BreakClass == BreakAnywhere {
-							result.Min = max(result.Min, unbreakableRun)
-							unbreakableRun = 0
-						}
-						if c.BreakClass != BreakMandatory {
-							unbreakableRun += c.Advance
-							currentLineMax += c.Advance
-						} else {
-							result.Max = max(result.Max, currentLineMax)
-							currentLineMax = 0
-						}
-					}
-					result.Min = max(result.Min, unbreakableRun)
 				}
-			} else {
+				result.Min = max(result.Min, maxAdvance)
+			case canWrap:
+				for _, c := range item.Text {
+					switch c.BreakClass {
+					case BreakSoft, BreakMandatory, BreakAnywhere:
+						result.Min = max(result.Min, unbreakableRun)
+						unbreakableRun = 0
+					}
+					if c.BreakClass != BreakMandatory {
+						unbreakableRun += c.Advance
+						currentLineMax += c.Advance
+					} else {
+						result.Max = max(result.Max, currentLineMax)
+						currentLineMax = 0
+					}
+				}
+				result.Min = max(result.Min, unbreakableRun)
+			default:
 				for _, c := range item.Text {
 					if c.BreakClass != BreakMandatory {
 						unbreakableRun += c.Advance

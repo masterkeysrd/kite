@@ -944,14 +944,8 @@ func (r *colrRenderer) fillRadialGradient(dst *image.RGBA, pxToLocal colrMatrix,
 
 			var t float64
 			var valid bool
-			if math.Abs(a) < 1e-9 {
-				if math.Abs(b) >= 1e-9 {
-					t = c / (2 * b)
-					if r0+t*dr >= -1e-6 {
-						valid = true
-					}
-				}
-			} else {
+
+			solveQuadratic := func() {
 				disc := b*b - a*c
 				if disc >= 0 {
 					sqrtD := math.Sqrt(disc)
@@ -968,6 +962,17 @@ func (r *colrRenderer) fillRadialGradient(dst *image.RGBA, pxToLocal colrMatrix,
 						valid = true
 					}
 				}
+			}
+
+			if math.Abs(a) < 1e-9 {
+				if math.Abs(b) >= 1e-9 {
+					t = c / (2 * b)
+					if r0+t*dr >= -1e-6 {
+						valid = true
+					}
+				}
+			} else {
+				solveQuadratic()
 			}
 			if !valid {
 				continue

@@ -237,7 +237,6 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 }
 
 func TestFormHook(t *testing.T) {
-
 	var formAPI form.API[TestData]
 	var onSubmitCalled bool
 	var submittedValues TestData
@@ -334,7 +333,6 @@ func TestFormHook(t *testing.T) {
 }
 
 func TestFormSubmitError(t *testing.T) {
-
 	var formAPI form.API[TestData]
 
 	myComp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {

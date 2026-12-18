@@ -400,18 +400,22 @@ func parseKDEPanelAppletsRC(content string) (kdePanelConfig, string) {
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			curID = ""
 			inApplet = false
-			if rest, ok := strings.CutPrefix(line, "[Containments]["); ok {
-				if end := strings.IndexByte(rest, ']'); end > 0 {
-					id := rest[:end]
-					tail := rest[end+1:]
-					if tail == "" {
-						curID = id
-						inApplet = false
-					} else if strings.HasPrefix(tail, "[Applets][") && strings.Count(tail, "[") == 2 {
-						curID = id
-						inApplet = true
-					}
-				}
+			rest, ok := strings.CutPrefix(line, "[Containments][")
+			if !ok {
+				continue
+			}
+			end := strings.IndexByte(rest, ']')
+			if end <= 0 {
+				continue
+			}
+			id := rest[:end]
+			tail := rest[end+1:]
+			if tail == "" {
+				curID = id
+				inApplet = false
+			} else if strings.HasPrefix(tail, "[Applets][") && strings.Count(tail, "[") == 2 {
+				curID = id
+				inApplet = true
 			}
 			continue
 		}

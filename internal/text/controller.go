@@ -725,7 +725,11 @@ func (b *Controller) resolveOffset(targetByteOffset int) (dom.Node, int) {
 				return t, runeOffset
 			}
 			currByte += byteLen
-		} else if el, ok := child.(dom.Element); ok && el.TagName() == "br" {
+			childIdx++
+
+			continue
+		}
+		if el, ok := child.(dom.Element); ok && el.TagName() == "br" {
 			// Content <br> represents exactly 1 byte (\n).
 			// Placeholder <br> is 0 bytes.
 			isPlaceholderBr := false
@@ -733,17 +737,11 @@ func (b *Controller) resolveOffset(targetByteOffset int) (dom.Node, int) {
 				isPlaceholderBr = p.IsPlaceholderBr()
 			}
 
+			if currByte == targetByteOffset {
+				return b.ContentElement, childIdx
+			}
 			if !isPlaceholderBr {
-				if currByte == targetByteOffset {
-					// Position before this \n.
-					return b.ContentElement, childIdx
-				}
-				currByte++ // \n
-			} else {
-				// Placeholder <br>.
-				if currByte == targetByteOffset {
-					return b.ContentElement, childIdx
-				}
+				currByte++
 			}
 		}
 		childIdx++

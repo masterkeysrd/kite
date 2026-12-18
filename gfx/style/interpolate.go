@@ -95,32 +95,32 @@ func Interpolate(from, to Style, t float64) Style {
 	if t >= 0.5 {
 		frame = to
 	}
-	if both := from.box.set & to.box.set; both != 0 {
-		if both&boxWidth != 0 {
-			frame.box.width = dimension(from.box.width, to.box.width, t)
-		}
-		if both&boxHeight != 0 {
-			frame.box.height = dimension(from.box.height, to.box.height, t)
-		}
-		if both&boxMinWidth != 0 {
-			frame.box.minWidth = dimension(from.box.minWidth, to.box.minWidth, t)
-		}
-		if both&boxMaxWidth != 0 {
-			frame.box.maxWidth = dimension(from.box.maxWidth, to.box.maxWidth, t)
-		}
-		if both&boxMinHeight != 0 {
-			frame.box.minHeight = dimension(from.box.minHeight, to.box.minHeight, t)
-		}
-		if both&boxMaxHeight != 0 {
-			frame.box.maxHeight = dimension(from.box.maxHeight, to.box.maxHeight, t)
-		}
-		if both&boxPadding != 0 {
-			frame.box.padding = edges(from.box.padding, to.box.padding, t)
-		}
-		if both&boxMargin != 0 {
-			frame.box.margin = edges(from.box.margin, to.box.margin, t)
-		}
+	boxFields := from.box.set & to.box.set
+	if boxFields&boxWidth != 0 {
+		frame.box.width = dimension(from.box.width, to.box.width, t)
 	}
+	if boxFields&boxHeight != 0 {
+		frame.box.height = dimension(from.box.height, to.box.height, t)
+	}
+	if boxFields&boxMinWidth != 0 {
+		frame.box.minWidth = dimension(from.box.minWidth, to.box.minWidth, t)
+	}
+	if boxFields&boxMaxWidth != 0 {
+		frame.box.maxWidth = dimension(from.box.maxWidth, to.box.maxWidth, t)
+	}
+	if boxFields&boxMinHeight != 0 {
+		frame.box.minHeight = dimension(from.box.minHeight, to.box.minHeight, t)
+	}
+	if boxFields&boxMaxHeight != 0 {
+		frame.box.maxHeight = dimension(from.box.maxHeight, to.box.maxHeight, t)
+	}
+	if boxFields&boxPadding != 0 {
+		frame.box.padding = edges(from.box.padding, to.box.padding, t)
+	}
+	if boxFields&boxMargin != 0 {
+		frame.box.margin = edges(from.box.margin, to.box.margin, t)
+	}
+
 	if both := from.visual.set & to.visual.set; both != 0 {
 		if both&visualColor != 0 {
 			frame.visual.color = tint(from.visual.color, to.visual.color, t)
@@ -139,23 +139,27 @@ func Interpolate(from, to Style, t float64) Style {
 		frame.text.fontSize = scalar(from.text.fontSize, to.text.fontSize, t)
 	}
 	if from.effects != nil && to.effects != nil {
-		const interpEffects = effectsBoxShadow | effectsOutline | effectsTransform
-		if both := from.effects.set & to.effects.set & interpEffects; both != 0 {
-			e := frame.cloneEffects()
-			if both&effectsBoxShadow != 0 {
-				e.boxShadow = shadow(from.effects.boxShadow, to.effects.boxShadow, t)
-				e.set |= effectsBoxShadow
-			}
-			if both&effectsOutline != 0 {
-				e.outline = outline(from.effects.outline, to.effects.outline, t)
-				e.set |= effectsOutline
-			}
-			if both&effectsTransform != 0 {
-				e.transform = transform(from.effects.transform, to.effects.transform, t)
-				e.set |= effectsTransform
-			}
-			frame.effects = &e
-		}
+		frame.interpolateEffects(from, to, t)
 	}
 	return frame
+}
+
+func (s *Style) interpolateEffects(from, to Style, t float64) {
+	const interpEffects = effectsBoxShadow | effectsOutline | effectsTransform
+	if both := from.effects.set & to.effects.set & interpEffects; both != 0 {
+		e := s.cloneEffects()
+		if both&effectsBoxShadow != 0 {
+			e.boxShadow = shadow(from.effects.boxShadow, to.effects.boxShadow, t)
+			e.set |= effectsBoxShadow
+		}
+		if both&effectsOutline != 0 {
+			e.outline = outline(from.effects.outline, to.effects.outline, t)
+			e.set |= effectsOutline
+		}
+		if both&effectsTransform != 0 {
+			e.transform = transform(from.effects.transform, to.effects.transform, t)
+			e.set |= effectsTransform
+		}
+		s.effects = &e
+	}
 }

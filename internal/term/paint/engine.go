@@ -137,24 +137,26 @@ func (p *PaintEngine) EffectiveTransform(ro render.Object, c *style.Computed) st
 	if c == nil {
 		return style.TransformNone
 	}
-	if c.Animation != nil {
-		if tr, ok := p.animTransforms[ro]; ok {
-			return tr
-		}
-		if c.Animation.AnimatesTransform() {
-			var elapsed time.Duration
-			if ep, ok := p.animEpochs[ro]; ok && ep.anim == c.Animation {
-				now := p.Now
-				if now.IsZero() {
-					now = time.Now()
-				}
-				if !now.Before(ep.start) {
-					elapsed = now.Sub(ep.start)
-				}
+	if c.Animation == nil {
+		return c.Transform
+	}
+	if tr, ok := p.animTransforms[ro]; ok {
+		return tr
+	}
+	if c.Animation.AnimatesTransform() {
+		var elapsed time.Duration
+		if ep, ok := p.animEpochs[ro]; ok && ep.anim == c.Animation {
+			now := p.Now
+			if now.IsZero() {
+				now = time.Now()
 			}
-			animated, _ := c.Animation.ApplyAt(*c, elapsed)
-			return animated.Transform
+			if !now.Before(ep.start) {
+				elapsed = now.Sub(ep.start)
+			}
 		}
+		animated, _ := c.Animation.ApplyAt(*c, elapsed)
+
+		return animated.Transform
 	}
 	return c.Transform
 }
@@ -474,7 +476,26 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 
 	alpha := parentAlpha
 	blendMode := style.BlendNormal
-	if isTextNode {
+
+	inheritBoxOpacity := func() {
+		alpha *= clamp01(s.Opacity)
+		blendMode = s.MixBlendMode
+		if ro != nil {
+			for cur := ro.Parent(); cur != nil; cur = cur.Parent() {
+				cs := computedStyle(cur)
+				if cs == nil || cs.Display != style.DisplayInline {
+					break
+				}
+				if cs.Animation != nil {
+					alpha *= p.evalInlineOpacity(cur, cs)
+				} else {
+					alpha *= clamp01(cs.Opacity)
+				}
+			}
+		}
+	}
+
+	inheritTextEffects := func() {
 		cur, _ := frag.ParentNode.(render.Object)
 		if cur == nil && ro != nil {
 			cur = ro.Parent()
@@ -509,35 +530,18 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 				}
 			}
 		}
+	}
+
+	if isTextNode {
+		inheritTextEffects()
 	} else if s != nil && !frag.IsLineBox {
-		alpha *= clamp01(s.Opacity)
-		blendMode = s.MixBlendMode
-		if ro != nil {
-			for cur := ro.Parent(); cur != nil; cur = cur.Parent() {
-				cs := computedStyle(cur)
-				if cs == nil || cs.Display != style.DisplayInline {
-					break
-				}
-				if cs.Animation != nil {
-					alpha *= p.evalInlineOpacity(cur, cs)
-				} else {
-					alpha *= clamp01(cs.Opacity)
-				}
-			}
-		}
+		inheritBoxOpacity()
 	}
 
 	// 0. Resolve paint-only Transform before visibility gating & frustum culling.
 	transformed := false
-	if !isTextNode && !frag.IsLineBox && s != nil && !s.Transform.IsZero() {
-		tx, ty := s.Transform.Resolve(size.Width, size.Height)
-		if tx != 0 || ty != 0 {
-			position.X += layout.Unit(tx)
-			position.Y += layout.Unit(ty)
-			origin.X += tx
-			origin.Y += ty
-			transformed = true
-		}
+
+	recordTransform := func() {
 		if ro != nil {
 			p.recordTransformSubtree(ro)
 			if origStyle.Animation != nil {
@@ -547,6 +551,18 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 				p.animTransforms[ro] = s.Transform
 			}
 		}
+	}
+
+	if !isTextNode && !frag.IsLineBox && s != nil && !s.Transform.IsZero() {
+		tx, ty := s.Transform.Resolve(size.Width, size.Height)
+		if tx != 0 || ty != 0 {
+			position.X += layout.Unit(tx)
+			position.Y += layout.Unit(ty)
+			origin.X += tx
+			origin.Y += ty
+			transformed = true
+		}
+		recordTransform()
 	} else if !isTextNode && !frag.IsLineBox && origStyle != nil && origStyle.Animation != nil && origStyle.Animation.AnimatesTransform() && ro != nil {
 		p.recordTransformSubtree(ro)
 	}
@@ -617,7 +633,8 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	}
 
 	// 1. Draw self (background and border).
-	if !isTextNode && s != nil {
+
+	paintBox := func() {
 		mode := blend.Mode(blendMode)
 		mask := frag.SuppressedBorders
 		border := s.Border
@@ -656,6 +673,10 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 			bounds := port.CanvasBounds(frag, origin)
 			p.paintBitmap(replaced, bounds, alpha, mode)
 		}
+	}
+
+	if !isTextNode && s != nil {
+		paintBox()
 	}
 
 	// 2. Render text clusters for THIS fragment.
@@ -807,26 +828,28 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, 
 			p.HoveredScrollbar.Axis == axis &&
 			p.HoveredScrollbar.Part == engine.ScrollbarPartThumb
 
+		scaleThumb := func(c color.Color) color.Color {
+			if alpha < 1 {
+				return p.rootSurface.scaledColor(c, alpha)
+			}
+
+			return c
+		}
+
 		if isActive {
 			if c, ok := sb.ThumbActiveColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
-				if alpha < 1 {
-					c = p.rootSurface.scaledColor(c, alpha)
-				}
+				c = scaleThumb(c)
 				return c, 0
 			}
 			if c, ok := sb.ThumbHoverColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
-				if alpha < 1 {
-					c = p.rootSurface.scaledColor(c, alpha)
-				}
+				c = scaleThumb(c)
 				return c, 0
 			}
 			return baseThumbFG, AttrBold
 		}
 		if isHovered {
 			if c, ok := sb.ThumbHoverColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
-				if alpha < 1 {
-					c = p.rootSurface.scaledColor(c, alpha)
-				}
+				c = scaleThumb(c)
 				return c, 0
 			}
 			return baseThumbFG, AttrBold

@@ -106,19 +106,20 @@ func typography(node layout.Node) *style.Computed {
 			return c
 		}
 	}
-	if node != nil {
-		if ro, ok := node.(interface{ Computed() any }); ok {
-			if c, ok := ro.Computed().(*style.Computed); ok && c != nil {
-				return c
-			}
+	if node == nil {
+		return nil
+	}
+	if ro, ok := node.(interface{ Computed() any }); ok {
+		if c, ok := ro.Computed().(*style.Computed); ok && c != nil {
+			return c
 		}
-		if n := node.LogicalNode(); n != nil {
-			if c, ok := style.ComputedFor(n); ok {
-				return &c
-			}
-			if c, ok := style.ComputedFor(n.Parent()); ok {
-				return &c
-			}
+	}
+	if n := node.LogicalNode(); n != nil {
+		if c, ok := style.ComputedFor(n); ok {
+			return &c
+		}
+		if c, ok := style.ComputedFor(n.Parent()); ok {
+			return &c
 		}
 	}
 	return nil

@@ -59,15 +59,8 @@ func anchorPanelTopLeft(anchor geom.Rect, hasAnchor bool, visibleFrame geom.Rect
 	visBottom := visibleFrame.Origin.Y + visibleFrame.Size.Height
 
 	var x, y float32
-	if !hasAnchor {
-		x = visRight - panelW - gap
-		y = visTop + gap
-	} else {
-		// Match macOS NSStatusItem menu alignment: align the panel's left edge
-		// to the status item's outer highlight pill (4pt left of button bounds)
-		// and clamp inward if near the screen edge.
-		x = anchor.Origin.X - panelAnchorLeftInset
 
+	chooseVerticalPosition := func() {
 		yBelow := max(anchor.Origin.Y+anchor.Size.Height, visTop) + gap
 		yAbove := anchor.Origin.Y - gap - panelH
 		if yBelow+panelH <= visBottom {
@@ -77,12 +70,23 @@ func anchorPanelTopLeft(anchor geom.Rect, hasAnchor bool, visibleFrame geom.Rect
 		} else {
 			overflowBelow := (yBelow + panelH) - visBottom
 			overflowAbove := visTop - yAbove
+			y = yBelow
 			if overflowAbove < overflowBelow {
 				y = yAbove
-			} else {
-				y = yBelow
 			}
 		}
+	}
+
+	if !hasAnchor {
+		x = visRight - panelW - gap
+		y = visTop + gap
+	} else {
+		// Match macOS NSStatusItem menu alignment: align the panel's left edge
+		// to the status item's outer highlight pill (4pt left of button bounds)
+		// and clamp inward if near the screen edge.
+		x = anchor.Origin.X - panelAnchorLeftInset
+
+		chooseVerticalPosition()
 	}
 
 	minX := visLeft

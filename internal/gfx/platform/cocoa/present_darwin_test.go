@@ -67,7 +67,8 @@ func TestResizePumpsPresentation(t *testing.T) {
 				if p.tries != 1 || p.regular != 0 {
 					t.Fatalf("tries %d, blocking presents %d", p.tries, p.regular)
 				}
-				if busy {
+
+				checkBusyFrame := func() {
 					if time.Since(start) != time.Second/120 || q.head != frame || p.completed != 0 {
 						t.Fatal("busy present did not survive the deadline")
 					}
@@ -90,6 +91,10 @@ func TestResizePumpsPresentation(t *testing.T) {
 					if p.tries != 3 || p.regular != 0 {
 						t.Fatal("normal presentation did not resume exactly once without waiting")
 					}
+				}
+
+				if busy {
+					checkBusyFrame()
 				} else if time.Since(start) != 0 {
 					t.Fatal("ready frame waited for timeout")
 				}

@@ -152,16 +152,8 @@ func (e *Window) IMECaretRect() (geom.Rect, bool) {
 				ink = cc
 			}
 		}
-		var ascent, fontAscent, descent float32
-		if shaper, ok := e.pipeline.Context.Shaper.(*text.Shaper); ok && shaper != nil {
-			line := shaper.ShapeGlyphs("", ink)
-			ascent = line.AscentPx
-			fontAscent = line.FontAscentPx
-			descent = line.DescentPx
-		} else {
-			ascent = ink.FontSize
-			fontAscent = ink.FontSize
-		}
+
+		ascent, fontAscent, descent := e.caretFontMetrics(ink)
 
 		hit := text.HitTester{}
 		x, y, _ := hit.PositionForOffset(link.Fragment, input.DisplayOffset(input.CaretOffset()))
@@ -207,4 +199,19 @@ func (e *Window) IMECaretRect() (geom.Rect, bool) {
 	)
 
 	return caretRect, true
+}
+
+func (e *Window) caretFontMetrics(ink *style.Computed) (float32, float32, float32) {
+	var ascent, fontAscent, descent float32
+	if shaper, ok := e.pipeline.Context.Shaper.(*text.Shaper); ok && shaper != nil {
+		line := shaper.ShapeGlyphs("", ink)
+		ascent = line.AscentPx
+		fontAscent = line.FontAscentPx
+		descent = line.DescentPx
+	} else {
+		ascent = ink.FontSize
+		fontAscent = ink.FontSize
+	}
+
+	return ascent, fontAscent, descent
 }

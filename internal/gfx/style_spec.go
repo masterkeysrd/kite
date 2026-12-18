@@ -88,19 +88,22 @@ func mediaContext(n dom.Node, state InteractionState) style.MediaContext {
 		return mp.MediaContext()
 	}
 	var ctx style.MediaContext
-	if n != nil {
-		if doc := n.OwnerDocument(); doc != nil {
-			if layout := doc.Layout(); layout != nil {
-				ctx.Viewport = layout.ViewportSize()
-				if provider, ok := layout.(interface{ ColorScheme() style.ColorScheme }); ok {
-					ctx.ColorScheme = provider.ColorScheme()
-				}
-			}
-			if ctx.ColorScheme == style.ColorSchemeUnknown {
-				if provider, ok := dom.HostAs[interface{ ColorScheme() style.ColorScheme }](doc); ok {
-					ctx.ColorScheme = provider.ColorScheme()
-				}
-			}
+	if n == nil {
+		return ctx
+	}
+	doc := n.OwnerDocument()
+	if doc == nil {
+		return ctx
+	}
+	if layout := doc.Layout(); layout != nil {
+		ctx.Viewport = layout.ViewportSize()
+		if provider, ok := layout.(interface{ ColorScheme() style.ColorScheme }); ok {
+			ctx.ColorScheme = provider.ColorScheme()
+		}
+	}
+	if ctx.ColorScheme == style.ColorSchemeUnknown {
+		if provider, ok := dom.HostAs[interface{ ColorScheme() style.ColorScheme }](doc); ok {
+			ctx.ColorScheme = provider.ColorScheme()
 		}
 	}
 	return ctx
@@ -125,7 +128,8 @@ func ResolvePseudoState(n dom.Node, state InteractionState) style.PseudoState {
 		return style.PseudoNone
 	}
 	var ps style.PseudoState
-	if state != nil {
+
+	applyInteractionState := func() {
 		if state.IsHovered(n) {
 			ps |= style.PseudoHover
 		}
@@ -144,6 +148,10 @@ func ResolvePseudoState(n dom.Node, state InteractionState) style.PseudoState {
 		if fp, ok := state.(ForcedPseudoProvider); ok {
 			ps |= fp.ForcedPseudo(n)
 		}
+	}
+
+	if state != nil {
+		applyInteractionState()
 	}
 
 	var outer dom.Node
@@ -252,7 +260,12 @@ func (m mediaScope) resolve(rule *style.Style) *style.Style {
 
 func resolve(n dom.Node, c style.Computed, state InteractionState) style.Computed {
 	outer := internalDOM.Outer(n)
-	if el := styled(n); el != nil {
+
+	applyElementStyle := func() {
+		el := styled(n)
+		if el == nil {
+			return
+		}
 		defaultStyle := el.DefaultStyle()
 		s := el.RawStyle()
 		defaultHasMedia := defaultStyle.HasMediaRules()
@@ -296,6 +309,8 @@ func resolve(n dom.Node, c style.Computed, state InteractionState) style.Compute
 		}
 		c = el.IntrinsicStyle().Apply(c)
 	}
+
+	applyElementStyle()
 	hidden, ok := n.(interface{ IsHidden() bool })
 	if !ok {
 		hidden, ok = outer.(interface{ IsHidden() bool })

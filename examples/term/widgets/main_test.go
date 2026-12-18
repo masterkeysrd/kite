@@ -53,7 +53,6 @@ func inView(t *testing.T, h *uitest.Harness, id string) dom.Element {
 				grid.ScrollBy(0, -3)
 			default:
 				return el
-
 			}
 			h.Flush()
 		}

@@ -247,13 +247,14 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 		defer stopResize()
 		go resizeLoop(resizeCtx, pty, *spec.term)
 	}
-	if scenario != "startup" {
+
+	measureSteadyState := func() error {
 		if err := liveUntil(ctx, done, stamp.Add(warmup)); err != nil {
-			return r, err
+			return err
 		}
 		start, err := read(cmd.Process.Pid)
 		if err != nil {
-			return r, err
+			return err
 		}
 		end := start
 		rss, foot := start.rss, start.footprint
@@ -264,11 +265,11 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 				next = stop
 			}
 			if err := liveUntil(ctx, done, next); err != nil {
-				return r, err
+				return err
 			}
 			end, err = read(cmd.Process.Pid)
 			if err != nil {
-				return r, err
+				return err
 			}
 			rss = max(rss, end.rss)
 			foot = max(foot, end.footprint)
@@ -277,13 +278,14 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 		}
 		select {
 		case <-done:
-			return r, errors.New("child exited before final sample")
+			return errors.New("child exited before final sample")
 		default:
 		}
 		r.Elapsed = end.at.Sub(start.at)
 		r.Window = []int64{start.at.UnixNano(), end.at.UnixNano()}
-		if drift := time.Duration(r.Window[1]-r.Window[0]) - r.Elapsed; drift.Abs() > 5*time.Millisecond || end.cpu < start.cpu {
-			return r, errors.New("sampling clocks changed during measurement")
+		drift := time.Duration(r.Window[1]-r.Window[0]) - r.Elapsed
+		if drift.Abs() > 5*time.Millisecond || end.cpu < start.cpu {
+			return errors.New("sampling clocks changed during measurement")
 		}
 		r.CPU = end.cpu - start.cpu
 		r.Metrics["cpu_pct"] = new(100 * float64(r.CPU) / float64(r.Elapsed))
@@ -294,10 +296,18 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 		if reportsHeap {
 			h, err := readHeap(ctx, cmd.Process, done, heaps, timeout)
 			if err != nil {
-				return r, err
+				return err
 			}
 			r.Metrics["heap_live_bytes"] = new(float64(h.live))
 			r.Metrics["heap_after_gc_bytes"] = new(float64(h.afterGC))
+		}
+
+		return nil
+	}
+
+	if scenario != "startup" {
+		if err := measureSteadyState(); err != nil {
+			return r, err
 		}
 	}
 	select {

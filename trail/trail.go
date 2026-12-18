@@ -325,26 +325,29 @@ func collectNodeLines(n dom.Node, lines *[]string, cur *strings.Builder, hasCur 
 		return
 	}
 	if n.Kind() == dom.KindText {
-		if tn, ok := n.(dom.TextNode); ok {
-			data := tn.Data()
-			if data == "" {
-				return
+		tn, ok := n.(dom.TextNode)
+		if !ok {
+			return
+		}
+		data := tn.Data()
+		if data == "" {
+			return
+		}
+		for {
+			idx := strings.IndexByte(data, '\n')
+			if idx < 0 {
+				cur.WriteString(strings.TrimRight(data, "\r"))
+				*hasCur = true
+
+				break
 			}
-			for {
-				idx := strings.IndexByte(data, '\n')
-				if idx < 0 {
-					cur.WriteString(strings.TrimRight(data, "\r"))
-					*hasCur = true
-					break
-				}
-				cur.WriteString(strings.TrimRight(data[:idx], "\r"))
-				*lines = append(*lines, cur.String())
-				cur.Reset()
-				*hasCur = false
-				data = data[idx+1:]
-				if data != "" {
-					*hasCur = true
-				}
+			cur.WriteString(strings.TrimRight(data[:idx], "\r"))
+			*lines = append(*lines, cur.String())
+			cur.Reset()
+			*hasCur = false
+			data = data[idx+1:]
+			if data != "" {
+				*hasCur = true
 			}
 		}
 		return
@@ -384,23 +387,26 @@ func countNodeLinesWalk(n dom.Node, count *int, hasCur *bool, inRow bool) {
 		return
 	}
 	if n.Kind() == dom.KindText {
-		if tn, ok := n.(dom.TextNode); ok {
-			data := tn.Data()
-			if data == "" {
-				return
+		tn, ok := n.(dom.TextNode)
+		if !ok {
+			return
+		}
+		data := tn.Data()
+		if data == "" {
+			return
+		}
+		for {
+			idx := strings.IndexByte(data, '\n')
+			if idx < 0 {
+				*hasCur = true
+
+				break
 			}
-			for {
-				idx := strings.IndexByte(data, '\n')
-				if idx < 0 {
-					*hasCur = true
-					break
-				}
-				*count++
-				*hasCur = false
-				data = data[idx+1:]
-				if data != "" {
-					*hasCur = true
-				}
+			*count++
+			*hasCur = false
+			data = data[idx+1:]
+			if data != "" {
+				*hasCur = true
 			}
 		}
 		return

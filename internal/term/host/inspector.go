@@ -359,17 +359,12 @@ func (e *Terminal) snapshotFragment(f *layout.Fragment, offset layout.Point) *in
 		return nil
 	}
 	name := "Anonymous"
-	if f.Node != nil {
-		if ro, ok := f.Node.(render.Object); ok {
-			if et := ro.EventTarget(); et != nil {
-				if n, ok := et.(dom.Node); ok {
-					name = n.NodeName()
-					if el, ok := n.(dom.Element); ok {
-						if id := el.ID(); id != "" {
-							name += "#" + id
-						}
-					}
-				}
+	ro, ok := f.Node.(render.Object)
+	if ok {
+		if n, ok := ro.EventTarget().(dom.Node); ok {
+			name = n.NodeName()
+			if el, ok := n.(dom.Element); ok {
+				name += elementID(el)
 			}
 		}
 	}
@@ -461,16 +456,14 @@ func (e *Terminal) snapshotNode(
 			IntrinsicStyle() style.Style
 		}
 
-		if sp, ok := n.(styleProvider); ok {
+		sp, ok := n.(styleProvider)
+		if !ok {
+			sp, ok = internaldom.Unwrap(n).(styleProvider)
+		}
+		if ok {
 			s.Default, _ = sp.DefaultStyle().MarshalJSON()
 			s.Raw, _ = sp.RawStyle().MarshalJSON()
 			s.Intrinsic, _ = sp.IntrinsicStyle().MarshalJSON()
-		} else if un := internaldom.Unwrap(n); un != nil {
-			if sp, ok := un.(styleProvider); ok {
-				s.Default, _ = sp.DefaultStyle().MarshalJSON()
-				s.Raw, _ = sp.RawStyle().MarshalJSON()
-				s.Intrinsic, _ = sp.IntrinsicStyle().MarshalJSON()
-			}
 		}
 		if rect, ok := boundsMap[ro]; ok {
 			s.Rect = geom.Rect{Origin: snapshotPoint(rect.Origin), Size: snapshotSize(rect.Size)}
@@ -522,4 +515,12 @@ func (e *Terminal) InspectionLookup() func(any) (string, any) {
 		}
 		return fmt.Sprintf("%s:%s:%s:%g,%g", n.Kind().String(), n.NodeName(), id, r.Origin.X, r.Origin.Y), r
 	}
+}
+
+func elementID(el dom.Element) string {
+	if id := el.ID(); id != "" {
+		return "#" + id
+	}
+
+	return ""
 }

@@ -266,7 +266,8 @@ func (f *Face) ensureFontLocked(ppem, opticalSize float32) uintptr {
 	var releaseDesc bool
 	applyWght := f.hasWght && f.weight > 0
 	applyOpsz := f.hasOpsz && opticalSize > 0
-	if applyWght || applyOpsz {
+
+	configureAxes := func() {
 		var keys [2]uintptr
 		var vals [2]uintptr
 		var created [4]uintptr
@@ -295,6 +296,43 @@ func (f *Face) ensureFontLocked(ppem, opticalSize float32) uintptr {
 			return true
 		}
 
+		applyVariations := func() {
+			varDict := cf.dictionaryCreate(
+				0,
+				&keys[0],
+				&vals[0],
+				n,
+				cf.kCFTypeDictionaryKeyCallBacks,
+				cf.kCFTypeDictionaryValueCallBacks,
+			)
+			runtime.KeepAlive(&keys)
+			runtime.KeepAlive(&vals)
+			if varDict == 0 {
+				return
+			}
+			attrKey := ct.kCTFontVariationAttribute
+			attrVal := varDict
+			attrs := cf.dictionaryCreate(
+				0,
+				&attrKey,
+				&attrVal,
+				1,
+				cf.kCFTypeDictionaryKeyCallBacks,
+				cf.kCFTypeDictionaryValueCallBacks,
+			)
+			runtime.KeepAlive(&attrKey)
+			runtime.KeepAlive(&attrVal)
+			if attrs != 0 {
+				varDesc := ct.fontDescriptorCreateCopyWithAttributes(f.baseDesc, attrs)
+				if varDesc != 0 {
+					desc = varDesc
+					releaseDesc = true
+				}
+				cf.release(attrs)
+			}
+			cf.release(varDict)
+		}
+
 		ok := true
 		if applyWght {
 			ok = addAxis(axisWghtTag, float64(f.weight))
@@ -303,28 +341,15 @@ func (f *Face) ensureFontLocked(ppem, opticalSize float32) uintptr {
 			ok = addAxis(axisOpszTag, float64(opticalSize))
 		}
 		if ok && n > 0 {
-			varDict := cf.dictionaryCreate(0, &keys[0], &vals[0], n, cf.kCFTypeDictionaryKeyCallBacks, cf.kCFTypeDictionaryValueCallBacks)
-			runtime.KeepAlive(&keys)
-			runtime.KeepAlive(&vals)
-			if varDict != 0 {
-				attrKey := ct.kCTFontVariationAttribute
-				attrVal := varDict
-				attrs := cf.dictionaryCreate(0, &attrKey, &attrVal, 1, cf.kCFTypeDictionaryKeyCallBacks, cf.kCFTypeDictionaryValueCallBacks)
-				runtime.KeepAlive(&attrKey)
-				runtime.KeepAlive(&attrVal)
-				if attrs != 0 {
-					if varDesc := ct.fontDescriptorCreateCopyWithAttributes(f.baseDesc, attrs); varDesc != 0 {
-						desc = varDesc
-						releaseDesc = true
-					}
-					cf.release(attrs)
-				}
-				cf.release(varDict)
-			}
+			applyVariations()
 		}
 		for i := range c {
 			cf.release(created[i])
 		}
+	}
+
+	if applyWght || applyOpsz {
+		configureAxes()
 	}
 
 	ctFont := ct.fontCreateWithFontDescriptor(desc, float64(ppem), 0)

@@ -29,7 +29,6 @@ func (e *Environment) settle() {
 		if time.Now().After(deadline) {
 			e.t.Fatalf("offscreen window document loop did not become idle")
 			return
-
 		}
 		e.Flush()
 	}

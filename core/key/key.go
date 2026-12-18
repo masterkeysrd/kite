@@ -85,7 +85,6 @@ func keyMatchString(k Key, s string) bool {
 					code = KeyExtended
 					text = part
 				}
-
 			}
 		}
 	}

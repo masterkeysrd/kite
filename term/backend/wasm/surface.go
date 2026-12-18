@@ -351,45 +351,48 @@ func (b *rowBatcher) diffRows(
 			hasDeco := textStyle&fgDecoMask != 0
 
 			// Empty cell or single space.
-			if cell.Content == "" || cell.Content == " " {
-				if hasOpenText && span == 1 && !hasDeco {
-					open := &b.fgRuns[openTextIdx]
-					if open.x+open.span+pendingSpaces == x &&
+			blank := cell.Content == "" || cell.Content == " "
+			if blank && hasOpenText && span == 1 && !hasDeco {
+				open := &b.fgRuns[openTextIdx]
+				if open.x+open.span+pendingSpaces == x &&
+					open.style == textStyle &&
+					sameResolvedColor(open.fg, fg) {
+					pendingSpaces++
+					x = end
+
+					continue
+				}
+			}
+
+			if blank && hasDeco {
+				hasOpenText = false
+				pendingSpaces = 0
+				if hasOpenDeco {
+					open := &b.fgRuns[openDecoIdx]
+					if open.x+open.span == x &&
 						open.style == textStyle &&
 						sameResolvedColor(open.fg, fg) {
-						pendingSpaces++
+						open.span += span
 						x = end
 						continue
 					}
 				}
+				openDecoIdx = len(b.fgRuns)
+				b.fgRuns = append(b.fgRuns, fgRun{
+					kind:  fgDecoration,
+					x:     x,
+					y:     y,
+					span:  span,
+					fg:    fg,
+					style: textStyle,
+				})
+				hasOpenDeco = true
+				x = end
 
-				if hasDeco {
-					hasOpenText = false
-					pendingSpaces = 0
-					if hasOpenDeco {
-						open := &b.fgRuns[openDecoIdx]
-						if open.x+open.span == x &&
-							open.style == textStyle &&
-							sameResolvedColor(open.fg, fg) {
-							open.span += span
-							x = end
-							continue
-						}
-					}
-					openDecoIdx = len(b.fgRuns)
-					b.fgRuns = append(b.fgRuns, fgRun{
-						kind:  fgDecoration,
-						x:     x,
-						y:     y,
-						span:  span,
-						fg:    fg,
-						style: textStyle,
-					})
-					hasOpenDeco = true
-					x = end
-					continue
-				}
+				continue
+			}
 
+			if blank {
 				closeOpen()
 				x = end
 				continue

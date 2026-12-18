@@ -198,7 +198,6 @@ func (a *Assertion) ToHaveTextContent(want string, msgs ...any) *Assertion {
 
 // ToHaveExactTextContent checks the entire subtree text.
 func (a *Assertion) ToHaveExactTextContent(want string, msgs ...any) *Assertion {
-
 	a.tb.Helper()
 	if got, ok := textMatches(a.node, want); !ok {
 		a.check("text content", got, want, msgs)

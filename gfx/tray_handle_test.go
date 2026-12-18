@@ -58,7 +58,6 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 		_, h, _ := pApp.window(0).Size()
 		return h == 140
 	}, "panel auto-height 140")
-
 }
 
 func TestNoPlatformTrayImportsInGFXPackages(t *testing.T) {

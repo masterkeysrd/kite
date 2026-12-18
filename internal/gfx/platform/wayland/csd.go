@@ -152,7 +152,7 @@ func csdHitTest(x, y, width, height float32, resizable, maximized bool) csdHitZo
 	cw := float32(csdCornerWidth)
 	tbH := float32(csdTitlebarHeight)
 
-	if resizable && !maximized {
+	resizeZone := func() csdHitZone {
 		onTop := y < bw
 		onBottom := height > tbH && y >= height-bw
 		onLeft := x < bw
@@ -188,29 +188,39 @@ func csdHitTest(x, y, width, height float32, resizable, maximized bool) csdHitZo
 			}
 			return csdHitResizeRight
 		}
+
+		return csdHitNone
 	}
 
-	if y < tbH {
-		minRect, maxRect, closeRect, _ := csdButtonLayout(int32(width), resizable)
-		if closeRect.contains(x, y) {
-			return csdHitClose
+	if resizable && !maximized {
+		if zone := resizeZone(); zone != csdHitNone {
+			return zone
 		}
-		if resizable && maxRect.contains(x, y) {
-			return csdHitMaximize
-		}
-		if minRect.contains(x, y) {
-			return csdHitMinimize
-		}
-		if resizable && !maximized && x < bw {
-			if y < cw {
-				return csdHitResizeTopLeft
-			}
-			return csdHitResizeLeft
-		}
-		return csdHitMove
 	}
 
-	return csdHitNone
+	if !(y < tbH) {
+		return csdHitNone
+	}
+
+	minRect, maxRect, closeRect, _ := csdButtonLayout(int32(width), resizable)
+	if closeRect.contains(x, y) {
+		return csdHitClose
+	}
+	if resizable && maxRect.contains(x, y) {
+		return csdHitMaximize
+	}
+	if minRect.contains(x, y) {
+		return csdHitMinimize
+	}
+	if resizable && !maximized && x < bw {
+		if y < cw {
+			return csdHitResizeTopLeft
+		}
+
+		return csdHitResizeLeft
+	}
+
+	return csdHitMove
 }
 
 // csdWindowGeometry returns (x, y, w, h) for xdg_surface::set_window_geometry.
@@ -524,10 +534,11 @@ func csdDrawTitleText(dst []byte, widthPx, bh, scale int, title string, buttonsL
 	useEllipsis := false
 
 	const ellipsis = '…'
-	if adv > availFixed {
+
+	fitEllipsis := func() bool {
 		ellipsisAdv, _ := face.GlyphAdvance(ellipsis)
 		if ellipsisAdv > availFixed {
-			return
+			return false
 		}
 		var prefixAdv fixed.Int26_6
 		prev := rune(-1)
@@ -558,6 +569,14 @@ func csdDrawTitleText(dst []byte, widthPx, bh, scale int, title string, buttonsL
 			adv = prefixAdv + face.Kern(lastR, ellipsis) + ellipsisAdv
 		}
 		useEllipsis = true
+
+		return true
+	}
+
+	if adv > availFixed {
+		if !fitEllipsis() {
+			return
+		}
 	}
 
 	textW := float64(adv) / 64.0

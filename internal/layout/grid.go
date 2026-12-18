@@ -174,47 +174,50 @@ func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template [
 	// 1. Measure Pass (Auto() AND Fr tracks)
 	for i, t := range tracks {
 		kind := t.Kind()
-		if kind == KindAuto || kind == KindFr {
-			var maxSize Unit
-			// Find items that span ONLY this track (simplified auto resolution)
-			for j := range items {
-				item := &items[j]
-				start, span := item.rowStart, item.rowSpan
-				if isCol {
-					start, span = item.colStart, item.colSpan
+		if kind != KindAuto && kind != KindFr {
+			continue
+		}
+		var maxSize Unit
+		// Find items that span ONLY this track (simplified auto resolution)
+		for j := range items {
+			item := &items[j]
+			start, span := item.rowStart, item.rowSpan
+			if isCol {
+				start, span = item.colStart, item.colSpan
+			}
+
+			if start != i || span != 1 {
+				continue
+			}
+			if isCol {
+				if kind == KindFr {
+					maxSize = max(maxSize, gridItemMinInlineSize(ctx, item.node))
+				} else {
+					maxSize = max(maxSize, IntrinsicMinMaxSizes(ctx, item.node).Min)
 				}
-
-				if start == i && span == 1 {
-					if isCol {
-						if kind == KindFr {
-							maxSize = max(maxSize, gridItemMinInlineSize(ctx, item.node))
-						} else {
-							maxSize = max(maxSize, IntrinsicMinMaxSizes(ctx, item.node).Min)
-						}
-					} else if colWidths != nil {
-						// For rows, we need the resolved width of the item to measure its height
-						var itemWidth Unit
-						for k := 0; k < item.colSpan; k++ {
-							c := item.colStart + k
-							if c < len(colWidths) {
-								itemWidth += colWidths[c]
-							}
-						}
-						itemWidth += gapExtent(gap, max(0, item.colSpan-1))
-
-						maxSize = max(maxSize, IntrinsicBlockSize(ctx, item.node, itemWidth))
-					} else {
-						// Fallback if colWidths not yet resolved
-						maxSize = max(maxSize, IntrinsicBlockSize(ctx, item.node, available))
+			} else if colWidths != nil {
+				// For rows, we need the resolved width of the item to measure its height
+				var itemWidth Unit
+				for k := 0; k < item.colSpan; k++ {
+					c := item.colStart + k
+					if c < len(colWidths) {
+						itemWidth += colWidths[c]
 					}
 				}
+				itemWidth += gapExtent(gap, max(0, item.colSpan-1))
+
+				maxSize = max(maxSize, IntrinsicBlockSize(ctx, item.node, itemWidth))
+			} else {
+				// Fallback if colWidths not yet resolved
+				maxSize = max(maxSize, IntrinsicBlockSize(ctx, item.node, available))
 			}
-			resolved[i] = maxSize
 		}
+		resolved[i] = maxSize
 	}
 
 	// 2. Fractional Pass (CSS Grid §11.7.1: freeze tracks whose base exceeds their fr share)
-	if available < InfiniteBlockSize {
+
+	distributeFractions := func() {
 		var frozenBuf [16]bool
 		var frozen []bool
 		if count <= 16 {
@@ -233,47 +236,53 @@ func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template [
 				nonFrSum += resolved[i]
 			}
 		}
-		if activeFr > 0 {
-			leftover := max(0, available-nonFrSum-totalGaps)
-			for {
-				var frSum float32
-				for i, t := range tracks {
-					if !frozen[i] && t.Kind() == KindFr {
-						frSum += t.FrValue()
-					}
-				}
-				if frSum <= 0 {
-					break
-				}
-				hypotheticalFr := float64(leftover) / float64(frSum)
-				anyFrozen := false
-				for i, t := range tracks {
-					if !frozen[i] && t.Kind() == KindFr {
-						if float64(resolved[i]) > hypotheticalFr*float64(t.FrValue()) {
-							frozen[i] = true
-							leftover = max(0, leftover-resolved[i])
-							anyFrozen = true
-						}
-					}
-				}
-				if !anyFrozen {
-					var distributed Unit
-					lastFrIdx := -1
-					for i, t := range tracks {
-						if !frozen[i] && t.Kind() == KindFr {
-							val := Unit(hypotheticalFr * float64(t.FrValue()))
-							resolved[i] = max(resolved[i], val)
-							distributed += resolved[i]
-							lastFrIdx = i
-						}
-					}
-					if lastFrIdx >= 0 && distributed < leftover {
-						resolved[lastFrIdx] += leftover - distributed
-					}
-					break
+		if activeFr <= 0 {
+			return
+		}
+		leftover := max(0, available-nonFrSum-totalGaps)
+		for {
+			var frSum float32
+			for i, t := range tracks {
+				if !frozen[i] && t.Kind() == KindFr {
+					frSum += t.FrValue()
 				}
 			}
+			if frSum <= 0 {
+				break
+			}
+			hypotheticalFr := float64(leftover) / float64(frSum)
+			anyFrozen := false
+			for i, t := range tracks {
+				if !frozen[i] && t.Kind() == KindFr {
+					if float64(resolved[i]) > hypotheticalFr*float64(t.FrValue()) {
+						frozen[i] = true
+						leftover = max(0, leftover-resolved[i])
+						anyFrozen = true
+					}
+				}
+			}
+			if !anyFrozen {
+				var distributed Unit
+				lastFrIdx := -1
+				for i, t := range tracks {
+					if !frozen[i] && t.Kind() == KindFr {
+						val := Unit(hypotheticalFr * float64(t.FrValue()))
+						resolved[i] = max(resolved[i], val)
+						distributed += resolved[i]
+						lastFrIdx = i
+					}
+				}
+				if lastFrIdx >= 0 && distributed < leftover {
+					resolved[lastFrIdx] += leftover - distributed
+				}
+
+				break
+			}
 		}
+	}
+
+	if available < InfiniteBlockSize {
+		distributeFractions()
 	}
 
 	return resolved

@@ -75,7 +75,6 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 }
 
 func TestCreateRoot_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
-
 	b := headless.New(80, 24)
 	e := term.New(b, term.WithOptions(term.Options{NumWorkers: 2}))
 	host := element.Box()

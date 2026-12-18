@@ -470,18 +470,11 @@ func calcCustomTitleBarClientRect(
 	sideY := max(frameY+padBorder, 0)
 	if maximized {
 		if workRight > workLeft && workBottom > workTop {
-			if over := workLeft - windowLeft; over > 0 {
-				left += over
-			}
-			if over := workTop - windowTop; over > 0 {
-				top += over
-			}
-			if over := windowRight - workRight; over > 0 {
-				right -= over
-			}
-			if over := windowBottom - workBottom; over > 0 {
-				bottom -= over
-			}
+			left += max(0, workLeft-windowLeft)
+			top += max(0, workTop-windowTop)
+			right -= max(0, windowRight-workRight)
+			bottom -= max(0, windowBottom-workBottom)
+
 			return left, top, right, bottom
 		}
 		return sideX, sideY, -sideX, -sideY

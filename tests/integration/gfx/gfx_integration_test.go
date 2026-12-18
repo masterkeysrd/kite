@@ -405,7 +405,6 @@ func TestGfxReactiveApp(t *testing.T) {
 		el := env.GetNodeByID(id)
 		domtest.Expect(t, el).ToHaveID(id)
 		env.User().Click(el)
-
 	}
 	domtest.Expect(t, env.GetNodeByID("count")).ToHaveExactTextContent("Count: 1")
 	env.Play("hello", "<Shift+Left>")

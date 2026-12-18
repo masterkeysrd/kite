@@ -20,7 +20,6 @@ import (
 )
 
 func TestUseKeyLifecycle(t *testing.T) {
-
 	doc := dom.NewDocument()
 	container := doc.CreateElement("container", nil)
 	root := ui.CreateRoot(container)
@@ -65,7 +64,6 @@ func TestUseKeyLifecycle(t *testing.T) {
 }
 
 func TestUseKeyFocusedInput(t *testing.T) {
-
 	env := termtest.New(t, termtest.Config{Width: 30, Height: 5})
 	defer env.Close()
 	container := element.Box()
@@ -94,7 +92,6 @@ func TestUseKeyFocusedInput(t *testing.T) {
 }
 
 func TestUseFocus(t *testing.T) {
-
 	doc := dom.NewDocument()
 
 	type State struct {
@@ -167,7 +164,6 @@ func TestUseFocus(t *testing.T) {
 }
 
 func TestUseKeyboard(t *testing.T) {
-
 	doc := dom.NewDocument()
 
 	type State struct {
@@ -215,7 +211,6 @@ func TestUseKeyboard(t *testing.T) {
 }
 
 func TestUseColorScheme(t *testing.T) {
-
 	env := termtest.New(t, termtest.Config{Width: 20, Height: 5})
 	defer env.Close()
 	container := element.Box()
@@ -248,7 +243,6 @@ func TestUseColorScheme(t *testing.T) {
 }
 
 func TestUseViewportSize_NilInitialRender(t *testing.T) {
-
 	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	container := element.NewBox(env.Document())
 	env.Mount(container)
@@ -306,7 +300,6 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 }
 
 func TestUseWindowFocus_NilInitialRender(t *testing.T) {
-
 	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	container := element.NewBox(env.Document())
 	env.Mount(container)
@@ -361,7 +354,6 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 }
 
 func TestUseDocument_NilInitialRenderNested(t *testing.T) {
-
 	doc := dom.NewDocument()
 	container := doc.Body()
 	root := ui.CreateRoot(container)

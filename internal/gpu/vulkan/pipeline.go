@@ -527,7 +527,6 @@ func (p *pipeline) getOrCreateGraphics(a *api, d *device, renderPass uintptr, fo
 }
 
 func (p *pipeline) buildGraphicsPipeline(a *api, d *device, renderPass uintptr, blendEnable bool) (uintptr, error) {
-
 	entryPoint := cString(shaderEntryPoint)
 	stages := [2]pipelineShaderStageCreateInfo{
 		{

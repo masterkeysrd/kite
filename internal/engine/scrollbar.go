@@ -151,18 +151,17 @@ func (c *ScrollbarController) SetHover(hit ScrollbarHit, ok bool, lookup func(do
 	if next == c.hover {
 		return false
 	}
-	if lookup != nil {
-		if c.hover.el != nil {
-			if ro := lookup(c.hover.el); ro != nil {
-				ro.MarkDirty(render.DirtyPaint)
-			}
+	markDirty := func(el dom.Element) {
+		if lookup == nil || el == nil {
+			return
 		}
-		if next.el != nil {
-			if ro := lookup(next.el); ro != nil {
-				ro.MarkDirty(render.DirtyPaint)
-			}
+		if ro := lookup(el); ro != nil {
+			ro.MarkDirty(render.DirtyPaint)
 		}
 	}
+
+	markDirty(c.hover.el)
+	markDirty(next.el)
 	c.hover = next
 	return true
 }
@@ -268,35 +267,38 @@ func (c *ScrollbarController) handleActiveDrag(
 		}
 		return true, true, true
 	}
-	if m.Action == event.MouseMove {
-		pointer := m.X
-		if c.drag.axis == ScrollbarAxisY {
-			pointer = m.Y
-		}
-		delta := pointer - c.drag.startPointer
-		scrolled := false
-		if c.drag.maxOffset > 0 && c.drag.maxScroll > 0 {
-			target := c.drag.startScroll + delta*(c.drag.maxScroll/c.drag.maxOffset)
-			if c.SnapScroll {
-				target = float32(math.Round(float64(target)))
-			}
-			target = min(max(0, target), c.drag.maxScroll)
-			sx, sy := c.drag.el.Scroll()
-			if c.drag.axis == ScrollbarAxisY {
-				if sy != target {
-					c.drag.el.ScrollTo(sx, target)
-					scrolled = true
-				}
-			} else {
-				if sx != target {
-					c.drag.el.ScrollTo(target, sy)
-					scrolled = true
-				}
-			}
-		}
-		return true, scrolled, true
+	if m.Action != event.MouseMove {
+		return false, false, false
 	}
-	return false, false, false
+
+	pointer := m.X
+	if c.drag.axis == ScrollbarAxisY {
+		pointer = m.Y
+	}
+	delta := pointer - c.drag.startPointer
+	scrolled := false
+	if !(c.drag.maxOffset > 0 && c.drag.maxScroll > 0) {
+		return true, false, true
+	}
+	target := c.drag.startScroll + delta*(c.drag.maxScroll/c.drag.maxOffset)
+	if c.SnapScroll {
+		target = float32(math.Round(float64(target)))
+	}
+	target = min(max(0, target), c.drag.maxScroll)
+	sx, sy := c.drag.el.Scroll()
+	if c.drag.axis == ScrollbarAxisY {
+		if sy != target {
+			c.drag.el.ScrollTo(sx, target)
+			scrolled = true
+		}
+	} else {
+		if sx != target {
+			c.drag.el.ScrollTo(target, sy)
+			scrolled = true
+		}
+	}
+
+	return true, scrolled, true
 }
 
 func (c *ScrollbarController) handleHit(
@@ -308,74 +310,76 @@ func (c *ScrollbarController) handleHit(
 ) (consumed bool, needsFrame bool) {
 	hoverChanged := c.SetHover(hit, ok, lookup)
 
-	if m.Action == event.MouseDown && m.Button == event.ButtonLeft && ok {
-		if hit.MaxScroll <= 0 {
-			return true, hoverChanged
+	if m.Action != event.MouseDown || m.Button != event.ButtonLeft || !ok {
+		return false, hoverChanged
+	}
+
+	if hit.MaxScroll <= 0 {
+		return true, hoverChanged
+	}
+	sx, sy := hit.Element.Scroll()
+	if hit.Part == ScrollbarPartThumb {
+		startScroll := sx
+		startPtr := m.X
+		if hit.Axis == ScrollbarAxisY {
+			startScroll = sy
+			startPtr = m.Y
 		}
-		sx, sy := hit.Element.Scroll()
-		if hit.Part == ScrollbarPartThumb {
-			startScroll := sx
-			startPtr := m.X
-			if hit.Axis == ScrollbarAxisY {
-				startScroll = sy
-				startPtr = m.Y
-			}
-			c.drag = &scrollbarDrag{
-				el:           hit.Element,
-				axis:         hit.Axis,
-				startPointer: startPtr,
-				startScroll:  startScroll,
-				maxOffset:    hit.MaxOffset,
-				maxScroll:    hit.MaxScroll,
-			}
-			if hit.Object != nil {
-				hit.Object.MarkDirty(render.DirtyPaint)
-			}
-			return true, true
+		c.drag = &scrollbarDrag{
+			el:           hit.Element,
+			axis:         hit.Axis,
+			startPointer: startPtr,
+			startScroll:  startScroll,
+			maxOffset:    hit.MaxOffset,
+			maxScroll:    hit.MaxScroll,
+		}
+		if hit.Object != nil {
+			hit.Object.MarkDirty(render.DirtyPaint)
 		}
 
-		if hit.Part == ScrollbarPartTrack {
-			page := hit.PageSize
-			if page <= 0 {
-				page = hit.TrackLength
-			}
-			if hit.Axis == ScrollbarAxisY {
-				nextY := sy
-				if m.Y < hit.ThumbStart {
-					nextY = max(0, sy-page)
-				} else if m.Y >= hit.ThumbEnd {
-					nextY = min(hit.MaxScroll, sy+page)
-				}
-				if c.SnapScroll {
-					nextY = float32(math.Round(float64(nextY)))
-				}
-				if nextY != sy {
-					hit.Element.ScrollTo(sx, nextY)
-				}
-			} else {
-				nextX := sx
-				if m.X < hit.ThumbStart {
-					nextX = max(0, sx-page)
-				} else if m.X >= hit.ThumbEnd {
-					nextX = min(hit.MaxScroll, sx+page)
-				}
-				if c.SnapScroll {
-					nextX = float32(math.Round(float64(nextX)))
-				}
-				if nextX != sx {
-					hit.Element.ScrollTo(nextX, sy)
-				}
-			}
-			if hit.Object != nil {
-				hit.Object.MarkDirty(render.DirtyPaint)
-			}
-			if rehit != nil {
-				afterHit, afterOK := rehit(m.X, m.Y)
-				c.SetHover(afterHit, afterOK, lookup)
-			}
-			return true, true
+		return true, true
+	}
+
+	if hit.Part == ScrollbarPartTrack {
+		c.pageTrack(m, hit, sx, sy)
+		if hit.Object != nil {
+			hit.Object.MarkDirty(render.DirtyPaint)
 		}
+		if rehit != nil {
+			afterHit, afterOK := rehit(m.X, m.Y)
+			c.SetHover(afterHit, afterOK, lookup)
+		}
+
+		return true, true
 	}
 
 	return false, hoverChanged
+}
+
+func (c *ScrollbarController) pageTrack(m *input.RawMouse, hit ScrollbarHit, sx, sy float32) {
+	page := hit.PageSize
+	if page <= 0 {
+		page = hit.TrackLength
+	}
+	pageOffset := func(pointer, current float32) float32 {
+		next := current
+		if pointer < hit.ThumbStart {
+			next = max(0, current-page)
+		} else if pointer >= hit.ThumbEnd {
+			next = min(hit.MaxScroll, current+page)
+		}
+		if c.SnapScroll {
+			next = float32(math.Round(float64(next)))
+		}
+
+		return next
+	}
+
+	if hit.Axis == ScrollbarAxisY {
+		if next := pageOffset(m.Y, sy); next != sy {
+			hit.Element.ScrollTo(sx, next)
+		}
+	} else if next := pageOffset(m.X, sx); next != sx {
+		hit.Element.ScrollTo(next, sy)
+	}
 }

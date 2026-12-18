@@ -111,43 +111,7 @@ func (b mediaBranch) equal(other mediaBranch) bool {
 
 func (b mediaBranch) and(other mediaBranch) mediaBranch {
 	if !b.negated && !other.negated && len(b.extraAnd) == 0 && len(other.extraAnd) == 0 {
-		merged := b
-		conflict := false
-		if other.minWidth > 0 {
-			if merged.minWidth == 0 || other.minWidth > merged.minWidth {
-				merged.minWidth = other.minWidth
-			}
-		}
-		if other.maxWidth > 0 {
-			if merged.maxWidth == 0 || other.maxWidth < merged.maxWidth {
-				merged.maxWidth = other.maxWidth
-			}
-		}
-		if other.minHeight > 0 {
-			if merged.minHeight == 0 || other.minHeight > merged.minHeight {
-				merged.minHeight = other.minHeight
-			}
-		}
-		if other.maxHeight > 0 {
-			if merged.maxHeight == 0 || other.maxHeight < merged.maxHeight {
-				merged.maxHeight = other.maxHeight
-			}
-		}
-		if other.colorScheme != ColorSchemeUnknown {
-			if merged.colorScheme == ColorSchemeUnknown || merged.colorScheme == other.colorScheme {
-				merged.colorScheme = other.colorScheme
-			} else {
-				conflict = true
-			}
-		}
-		if other.orientation != orientationAny {
-			if merged.orientation == orientationAny || merged.orientation == other.orientation {
-				merged.orientation = other.orientation
-			} else {
-				conflict = true
-			}
-		}
-		if !conflict {
+		if merged, ok := b.mergeSimple(other); ok {
 			return merged
 		}
 	}
@@ -472,4 +436,50 @@ func equalMediaRules(a, b []MediaRule) bool {
 		}
 	}
 	return true
+}
+
+func (b mediaBranch) mergeSimple(other mediaBranch) (mediaBranch, bool) {
+	merged := b
+	conflict := false
+	merged.intersectDimensions(other)
+
+	if other.colorScheme != ColorSchemeUnknown {
+		if merged.colorScheme == ColorSchemeUnknown || merged.colorScheme == other.colorScheme {
+			merged.colorScheme = other.colorScheme
+		} else {
+			conflict = true
+		}
+	}
+	if other.orientation != orientationAny {
+		if merged.orientation == orientationAny || merged.orientation == other.orientation {
+			merged.orientation = other.orientation
+		} else {
+			conflict = true
+		}
+	}
+
+	return merged, !conflict
+}
+
+func (b *mediaBranch) intersectDimensions(other mediaBranch) {
+	if other.minWidth > 0 {
+		if b.minWidth == 0 || other.minWidth > b.minWidth {
+			b.minWidth = other.minWidth
+		}
+	}
+	if other.maxWidth > 0 {
+		if b.maxWidth == 0 || other.maxWidth < b.maxWidth {
+			b.maxWidth = other.maxWidth
+		}
+	}
+	if other.minHeight > 0 {
+		if b.minHeight == 0 || other.minHeight > b.minHeight {
+			b.minHeight = other.minHeight
+		}
+	}
+	if other.maxHeight > 0 {
+		if b.maxHeight == 0 || other.maxHeight < b.maxHeight {
+			b.maxHeight = other.maxHeight
+		}
+	}
 }

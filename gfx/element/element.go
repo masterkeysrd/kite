@@ -167,26 +167,34 @@ func (b *elementBase[Self]) DispatchEvent(e event.Event) {
 	for cur := any(b.self).(dom.Node); cur != nil; {
 		path = append(path, cur)
 		parent := cur.Parent()
-		if parent == nil {
-			if et := cur.EventTarget(); et != nil {
-				if host, ok := et.(dom.Node); ok && host != cur {
-					cur = host
-					continue
-				}
-			}
-			if ov, ok := cur.(interface{ Anchor() dom.Node }); ok {
-				if anchor := ov.Anchor(); anchor != nil {
-					cur = anchor
-					continue
-				}
-			}
-			if doc := cur.OwnerDocument(); doc != nil && cur != doc {
-				cur = doc
+		if parent != nil {
+			cur = parent
+
+			continue
+		}
+
+		if et := cur.EventTarget(); et != nil {
+			if host, ok := et.(dom.Node); ok && host != cur {
+				cur = host
+
 				continue
 			}
-			break
 		}
-		cur = parent
+
+		if ov, ok := cur.(interface{ Anchor() dom.Node }); ok {
+			if anchor := ov.Anchor(); anchor != nil {
+				cur = anchor
+
+				continue
+			}
+		}
+		if doc := cur.OwnerDocument(); doc != nil && cur != doc {
+			cur = doc
+
+			continue
+		}
+
+		break
 	}
 	slices.Reverse(path)
 

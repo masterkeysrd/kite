@@ -344,7 +344,6 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Set Tray Badge"))
 	user.Click(env.ContextMenu().GetByRole(dom.RoleMenuItem, "Active"))
 	if env.QueryContextMenu() != nil {
-
 		t.Fatal("expected context menu closed after ctx-badge-active")
 	}
 	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).

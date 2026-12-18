@@ -97,7 +97,9 @@ func snapshotVDOMNode(
 	snap.Props = cleanProps(node.Props())
 	snap.DeclFile, snap.DeclLine, snap.InstFile, snap.InstLine = SourceOf(node)
 
-	if ci := m.component; ci != nil {
+	switch {
+	case m.component != nil:
+		ci := m.component
 		snap.Kind = "component"
 		hooks := ci.hooks
 		for idx, h := range hooks {
@@ -132,12 +134,11 @@ func snapshotVDOMNode(
 				snap.State = append(snap.State, val)
 			}
 		}
-
-	} else if m.entry != nil {
+	case m.entry != nil:
 		snap.Kind = "provider"
-	} else if m.boundary != nil {
+	case m.boundary != nil:
 		snap.Kind = "boundary"
-	} else {
+	default:
 		snap.Kind = "element"
 	}
 	for _, child := range m.children {

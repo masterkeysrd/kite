@@ -239,7 +239,6 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 100, Y: 100}, gfx.ContextMenuOptions{})
 	})
 	rig.check(t, func() bool {
-
 		return rig.windowCount() == 2 && rig.window(1).Visible()
 	}, "floating popup to open")
 
@@ -263,7 +262,6 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 		testHost(win).HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Code: key.KeyEnter}})
 	})
 	rig.check(t, func() bool {
-
 		return rig.windowCount() == 3 && rig.window(2).Visible()
 	}, "submenu popup to open via forwarded Enter")
 
@@ -302,7 +300,6 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 100, Y: 100}, gfx.ContextMenuOptions{})
 	})
 	rig.check(t, func() bool {
-
 		return rig.windowCount() == 2 && rig.window(1).Visible()
 	}, "floating popup to open")
 
@@ -322,7 +319,6 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 100, Y: 100}, gfx.ContextMenuOptions{})
 	})
 	rig.check(t, func() bool {
-
 		return rig.window(1).Visible()
 	}, "floating popup to reopen")
 
@@ -349,7 +345,6 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 		win.ShowContextMenu(firstMenu, gfx.Point{X: 350, Y: 260}, gfx.ContextMenuOptions{})
 	})
 	rig.check(t, func() bool {
-
 		return rig.windowCount() == 2 && rig.window(1).Visible()
 	}, "initial floating popup window to open")
 
@@ -411,7 +406,6 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 		t.Fatal("hover did not open a submenu")
 	}
 	rig.check(t, func() bool {
-
 		return rig.windowCount() == 3 && rig.window(2).Visible()
 	}, "nested submenu floating popup window to open")
 
@@ -1039,7 +1033,6 @@ func TestSubmenuLevelsAreNotPresentedBeforeTheyAreShown(t *testing.T) {
 	)
 	shown := func(i int) bool {
 		return pApp.windowCount() > i && pApp.window(i).Visible() && pApp.window(i).FrameCount() > 0
-
 	}
 
 	for _, tc := range []struct {
@@ -1191,7 +1184,6 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 	panel.Body().AppendChild(element.Box("SharedGlyphText"))
 	pApp.start(t, 2)
 	pApp.check(t, func() bool {
-
 		return pApp.window(0).FrameCount() > 0 && pApp.window(1).FrameCount() > 0
 	}, "main and panel windows to draw")
 
@@ -1216,10 +1208,8 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 	}
 	seenSlots := make(map[slotKey]bool)
 	for _, u := range pApp.driver.Uploads() {
-
 		k := slotKey{uint8(u.Format), u.Page, u.X, u.Y}
 		if seenSlots[k] {
-
 			t.Fatalf("duplicate atlas slot %+v across windows sharing one device", k)
 		}
 		seenSlots[k] = true
@@ -1499,7 +1489,6 @@ func TestClosingAWindowClosesItsPopupsFirst(t *testing.T) {
 		t.Fatal("closing one window closed another")
 	}
 	base.stop(t)
-
 }
 
 func TestNativeContextMenuIsSentWithoutWaitingForTheAppThread(t *testing.T) {
@@ -1533,7 +1522,6 @@ func TestNativeContextMenuIsSentWithoutWaitingForTheAppThread(t *testing.T) {
 	release()
 	base.check(t, func() bool { return native.ContextMenuCount() == 1 }, "the native menu call")
 	base.stop(t)
-
 }
 
 func TestSettersReportThroughStateEventsWhileTheAppThreadIsBlocked(t *testing.T) {
@@ -1574,7 +1562,6 @@ func TestSettersReportThroughStateEventsWhileTheAppThreadIsBlocked(t *testing.T)
 	}
 	release()
 	base.stop(t)
-
 }
 
 func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
@@ -1625,7 +1612,6 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 			})
 			base.check(t, func() bool { return hits.Load() > 0 },
 				"the click at y=400, outside the old 300 px window, to hit the target")
-
 		})
 	}
 }

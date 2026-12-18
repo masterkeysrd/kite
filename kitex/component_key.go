@@ -41,13 +41,17 @@ func findKeyOffset(t reflect.Type) (uintptr, bool) {
 		}
 	}
 
-	if ep, ok := t.FieldByName("ElementProps"); ok && ep.Type.Kind() == reflect.Struct {
-		if off, ok := fieldOffset(t, ep.Index, reflect.Struct); ok {
-			if k, ok := ep.Type.FieldByName("Key"); ok {
-				if key, ok := fieldOffset(ep.Type, k.Index, reflect.String); ok {
-					return off + key, true
-				}
-			}
+	ep, ok := t.FieldByName("ElementProps")
+	if !ok || ep.Type.Kind() != reflect.Struct {
+		return 0, false
+	}
+	off, ok := fieldOffset(t, ep.Index, reflect.Struct)
+	if !ok {
+		return 0, false
+	}
+	if k, ok := ep.Type.FieldByName("Key"); ok {
+		if key, ok := fieldOffset(ep.Type, k.Index, reflect.String); ok {
+			return off + key, true
 		}
 	}
 	return 0, false

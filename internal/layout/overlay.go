@@ -55,40 +55,45 @@ func (a *OverlayAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace
 func (a *OverlayAlgorithm) calculatePosition(anchor Rect, size Size, placement geom.Placement, flip bool, availableSize Size) (Unit, Unit) {
 	x, y := a.resolvePlacement(anchor, size, placement)
 
-	if flip {
-		// Check if it overflows viewport
-		overflows := x < 0 || y < 0 || x+size.Width > availableSize.Width || y+size.Height > availableSize.Height
+	if !flip {
+		return x, y
+	}
+	// Check if it overflows viewport
+	overflows := x < 0 || y < 0 || x+size.Width > availableSize.Width ||
+		y+size.Height > availableSize.Height
 
-		if overflows {
-			// Try opposite placement
-			opposite := a.oppositePlacement(placement)
-			nx, ny := a.resolvePlacement(anchor, size, opposite)
+	if overflows {
+		// Try opposite placement
+		opposite := a.oppositePlacement(placement)
+		nx, ny := a.resolvePlacement(anchor, size, opposite)
 
-			// Check if opposite also overflows
-			nOverflows := nx < 0 || ny < 0 || nx+size.Width > availableSize.Width || ny+size.Height > availableSize.Height
+		// Check if opposite also overflows
+		nOverflows := nx < 0 || ny < 0 || nx+size.Width > availableSize.Width ||
+			ny+size.Height > availableSize.Height
 
-			if !nOverflows {
-				return nx, ny
+		if !nOverflows {
+			return nx, ny
+		}
+
+		// If both overflow, we default to the side with the most available space.
+		topSpace := anchor.Origin.Y
+		bottomSpace := max(0, availableSize.Height-(anchor.Origin.Y+anchor.Size.Height))
+		leftSpace := anchor.Origin.X
+		rightSpace := max(0, availableSize.Width-(anchor.Origin.X+anchor.Size.Width))
+
+		switch placement {
+		case geom.PlacementTop, geom.PlacementBottom:
+			if topSpace >= bottomSpace {
+				return a.resolvePlacement(anchor, size, geom.PlacementTop)
 			}
 
-			// If both overflow, we default to the side with the most available space.
-			topSpace := anchor.Origin.Y
-			bottomSpace := max(0, availableSize.Height-(anchor.Origin.Y+anchor.Size.Height))
-			leftSpace := anchor.Origin.X
-			rightSpace := max(0, availableSize.Width-(anchor.Origin.X+anchor.Size.Width))
-
-			switch placement {
-			case geom.PlacementTop, geom.PlacementBottom:
-				if topSpace >= bottomSpace {
-					return a.resolvePlacement(anchor, size, geom.PlacementTop)
-				}
-				return a.resolvePlacement(anchor, size, geom.PlacementBottom)
-			case geom.PlacementLeft, geom.PlacementRight:
-				if leftSpace >= rightSpace {
-					return a.resolvePlacement(anchor, size, geom.PlacementLeft)
-				}
-				return a.resolvePlacement(anchor, size, geom.PlacementRight)
+			return a.resolvePlacement(anchor, size, geom.PlacementBottom)
+		case geom.PlacementLeft, geom.PlacementRight:
+			if leftSpace >= rightSpace {
+				return a.resolvePlacement(anchor, size, geom.PlacementLeft)
 			}
+
+			return a.resolvePlacement(anchor, size, geom.PlacementRight)
 		}
 	}
 

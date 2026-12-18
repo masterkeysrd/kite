@@ -280,22 +280,22 @@ func (i *Inspector) TakeSnapshot() *InspectorPayload {
 		payload.HasPseudo = true
 	}
 
-	if hlTarget, ok := i.target.(HighlightTarget); ok {
+	hlTarget, hasHighlight := i.target.(HighlightTarget)
+	if hasHighlight {
 		payload.HasHighlight = true
+		keyFor := func(node dom.Node) string {
+			if kp, ok := i.target.(nodeKeyProvider); ok {
+				return kp.KeyForNode(node)
+			}
+
+			return findKeyInPayload(payload, hlTarget, node)
+		}
 
 		if hl := hlTarget.HighlightedNode(); hl != nil && payload.HighlightedKey == "" {
-			if kp, ok := i.target.(nodeKeyProvider); ok {
-				payload.HighlightedKey = kp.KeyForNode(hl)
-			} else {
-				payload.HighlightedKey = findKeyInPayload(payload, hlTarget, hl)
-			}
+			payload.HighlightedKey = keyFor(hl)
 		}
 		if selectedKey == "" && selectedNode != nil {
-			if kp, ok := i.target.(nodeKeyProvider); ok {
-				selectedKey = kp.KeyForNode(selectedNode)
-			} else {
-				selectedKey = findKeyInPayload(payload, hlTarget, selectedNode)
-			}
+			selectedKey = keyFor(selectedNode)
 		}
 	}
 	if gridTarget, ok := i.target.(GridTarget); ok {

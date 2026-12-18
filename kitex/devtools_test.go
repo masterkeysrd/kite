@@ -149,7 +149,6 @@ func TestDevToolsSourceLines_FC_And_FCC(t *testing.T) {
 }
 
 func TestBuildDevToolsSnapshot(t *testing.T) {
-
 	kitex.EnableDevMode = true
 	defer func() { kitex.EnableDevMode = false }()
 

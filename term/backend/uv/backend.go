@@ -851,7 +851,6 @@ func (b *Backend) DumpState() {
 			} else {
 				sb.WriteString(c.Content)
 			}
-
 		}
 		sb.WriteString("\n")
 	}
@@ -1271,9 +1270,8 @@ func (b *Backend) paintScreen(buf *backend.Buffer, cursor cursorRecord) {
 	// If so, we may need to flush an additional time after updating the cursor
 	// to ensure it appears correctly.
 	cursorChanged := cursor != b.lastPaintedCursor
-	if cursorChanged {
-		b.lastPaintedCursor = cursor
 
+	paintCursor := func() {
 		if cursor.Visible {
 			uvShape, blink := translateCursorShape(cursor.Shape)
 			b.screen.SetCursorStyle(uvShape, blink)
@@ -1287,6 +1285,12 @@ func (b *Backend) paintScreen(buf *backend.Buffer, cursor cursorRecord) {
 		} else {
 			b.screen.HideCursor()
 		}
+	}
+
+	if cursorChanged {
+		b.lastPaintedCursor = cursor
+
+		paintCursor()
 	}
 
 	b.renderScreen()

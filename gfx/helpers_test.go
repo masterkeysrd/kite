@@ -407,7 +407,6 @@ func (a *mockPlatformApp) check(t *testing.T, cond func() bool, desc string) {
 }
 
 func onLoop[T any](t *testing.T, win *gfx.WindowHandle, fn func() T) T {
-
 	t.Helper()
 	res := make(chan T, 1)
 	win.Post(func() { res <- fn() })
@@ -449,5 +448,4 @@ func osHostedWindow(t *testing.T, onClick func()) (
 	pApp.start(t, 1)
 	pApp.check(t, pApp.window(0).Visible, "OS-hosted window shown after first frame")
 	return pApp, app, win, pApp.window(0), func() { pApp.stop(t) }
-
 }

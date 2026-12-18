@@ -107,7 +107,7 @@ func (tester HitTester) OffsetAtPoint(root *layout.Fragment, point layout.Point)
 		childY := lineLink.Offset.Y - scrollY
 		lineBottom := childY + lineBox.Size.Height
 
-		if root.IsLineBox || (targetY >= childY && targetY < lineBottom) {
+		lastOnLine := func() bool {
 			isLastOnLine := i+1 == len(root.Children) || !root.IsLineBox
 			if i+1 < len(root.Children) {
 				nextLink := root.Children[i+1]
@@ -120,6 +120,12 @@ func (tester HitTester) OffsetAtPoint(root *layout.Fragment, point layout.Point)
 					isLastOnLine = false
 				}
 			}
+
+			return isLastOnLine
+		}
+
+		if root.IsLineBox || (targetY >= childY && targetY < lineBottom) {
+			isLastOnLine := lastOnLine()
 
 			if targetX <= childX+lineBox.Size.Width || isLastOnLine {
 				childPoint := layout.Pt(targetX-childX, targetY-childY)

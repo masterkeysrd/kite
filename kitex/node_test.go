@@ -225,7 +225,8 @@ func (f *reuseFixture) check(t *testing.T, step, positions string) map[*reuseNod
 	if len(live) != wantRefs {
 		t.Errorf("%s: %d live refs, want %d", step, len(live), wantRefs)
 	}
-	if f.kind == "component" || f.kind == "provider" {
+
+	checkEffects := func() {
 		starts, stops := f.scenario.from, ""
 		if step == "change" || step == "unmount" {
 			stops = "L"
@@ -246,6 +247,10 @@ func (f *reuseFixture) check(t *testing.T, step, positions string) map[*reuseNod
 		if strings.Join(f.starts, "") != starts || strings.Join(f.stops, "") != stops {
 			t.Errorf("%s: effects %v/%v, want %q/%q", step, f.starts, f.stops, starts, stops)
 		}
+	}
+
+	if f.kind == "component" || f.kind == "provider" {
+		checkEffects()
 	}
 	fresh.root.Unmount()
 	return seen
@@ -455,5 +460,4 @@ func TestTextNodeFactory(t *testing.T) {
 	if len(textNode.Children()) != 0 {
 		t.Errorf("expected 0 children for text node, got %d", len(textNode.Children()))
 	}
-
 }

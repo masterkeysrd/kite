@@ -289,41 +289,44 @@ func (r *RadioElement) handleKeyDown(e event.Event) {
 		return
 	}
 
-	if ke.MatchString("up") || ke.MatchString("left") || ke.MatchString("down") || ke.MatchString("right") {
-		rg := r.findGroup()
-		if rg == nil {
-			return
-		}
-		radios := rg.radios()
-		if len(radios) <= 1 {
-			return
-		}
-
-		idx := -1
-		for i, item := range radios {
-			if item == r {
-				idx = i
-				break
-			}
-		}
-		if idx == -1 {
-			return
-		}
-
-		var nextIdx int
-		if ke.MatchString("down") || ke.MatchString("right") {
-			nextIdx = (idx + 1) % len(radios)
-		} else { // "up" or "left"
-			nextIdx = (idx - 1 + len(radios)) % len(radios)
-		}
-
-		nextRadio := radios[nextIdx]
-		nextRadio.selectSelf()
-		nextRadio.Focus()
-
-		e.PreventDefault()
-		e.StopPropagation()
+	backward := ke.MatchString("up") || ke.MatchString("left")
+	if !backward && !ke.MatchString("down") && !ke.MatchString("right") {
+		return
 	}
+	rg := r.findGroup()
+	if rg == nil {
+		return
+	}
+	radios := rg.radios()
+	if len(radios) <= 1 {
+		return
+	}
+
+	idx := -1
+	for i, item := range radios {
+		if item == r {
+			idx = i
+
+			break
+		}
+	}
+	if idx == -1 {
+		return
+	}
+
+	var nextIdx int
+	if ke.MatchString("down") || ke.MatchString("right") {
+		nextIdx = (idx + 1) % len(radios)
+	} else { // "up" or "left"
+		nextIdx = (idx - 1 + len(radios)) % len(radios)
+	}
+
+	nextRadio := radios[nextIdx]
+	nextRadio.selectSelf()
+	nextRadio.Focus()
+
+	e.PreventDefault()
+	e.StopPropagation()
 }
 
 func (r *RadioElement) selectSelf() {

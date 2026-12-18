@@ -260,39 +260,44 @@ func walkFragments(frag *layout.Fragment, origin layout.Point, clip layout.Rect,
 	}
 
 	// 2. Handle boundary markers and text accumulation.
+	recordText := func(base any) {
+		if sr, ok := calculateTextSelectionRect(frag, origin, clip, base, s); ok {
+			*s.rects = append(*s.rects, sr)
+		}
+
+		if frag.Node == nil || frag.Node.LogicalNode() == nil {
+			return
+		}
+		isStart := base == s.baseStart
+		isEnd := base == s.baseEnd
+		if !isStart && !isEnd {
+			return
+		}
+		count := 0
+		for _, c := range frag.Text {
+			count += utf8.RuneCount(c.Bytes)
+		}
+		if isStart {
+			s.startSeen += count
+		}
+		if isEnd {
+			s.endSeen += count
+		}
+	}
+
 	if ln != nil {
 		base := getBase(ln)
-		if order, hasOrder := s.nodeOrder[base]; hasOrder {
-			if order.First >= s.endIndex {
-				return true
-			}
-			if order.Last < s.startIndex {
-				return false
-			}
+		order, hasOrder := s.nodeOrder[base]
+		if hasOrder && order.First >= s.endIndex {
+			return true
+		}
+		if hasOrder && order.Last < s.startIndex {
+			return false
 		}
 
 		// B. Handle text fragments.
 		if len(frag.Text) > 0 {
-			if sr, ok := calculateTextSelectionRect(frag, origin, clip, base, s); ok {
-				*s.rects = append(*s.rects, sr)
-			}
-
-			if frag.Node != nil && frag.Node.LogicalNode() != nil {
-				isStart := base == s.baseStart
-				isEnd := base == s.baseEnd
-				if isStart || isEnd {
-					count := 0
-					for _, c := range frag.Text {
-						count += utf8.RuneCount(c.Bytes)
-					}
-					if isStart {
-						s.startSeen += count
-					}
-					if isEnd {
-						s.endSeen += count
-					}
-				}
-			}
+			recordText(base)
 		}
 	}
 
@@ -348,13 +353,8 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 	lastSelectedX := layout.Unit(-1)
 
 	// Fast path for fully selected nodes.
-	if startSel == -1 && endSel == 1000000000 {
-		firstSelectedX = 0
-		lastSelectedX = 0
-		for _, c := range frag.Text {
-			lastSelectedX += c.Advance
-		}
-	} else {
+
+	measureClusters := func() {
 		var x layout.Unit
 		runesSeen := 0
 
@@ -387,6 +387,16 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 			x += cWidth
 			runesSeen += cRunes
 		}
+	}
+
+	if startSel == -1 && endSel == 1000000000 {
+		firstSelectedX = 0
+		lastSelectedX = 0
+		for _, c := range frag.Text {
+			lastSelectedX += c.Advance
+		}
+	} else {
+		measureClusters()
 	}
 
 	if firstSelectedX == -1 {

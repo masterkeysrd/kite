@@ -602,7 +602,8 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 	}
 
 	d := s.driver.device
-	if s.surface.Handle != 0 {
+
+	renderSurface := func() error {
 		if s.swapchain == nil {
 			return errNoSwapchain
 		}
@@ -640,16 +641,33 @@ func (s *Surface) draw(scene *backend.DisplayList) error {
 		needsRebuild := state == swapchainSuboptimal
 
 		image := s.swapchain.images[s.swapchain.current]
-		if err := s.recordFrame(scene, s.swapchain.renderPass, image.framebuffer,
-			s.swapchain.width, s.swapchain.height); err != nil {
+		err = s.recordFrame(
+			scene,
+			s.swapchain.renderPass,
+			image.framebuffer,
+			s.swapchain.width,
+			s.swapchain.height,
+		)
+		if err != nil {
 			return err
 		}
-		if err := submitAsync(d, &s.api, s.commands, s.fence,
-			s.swapchain.acquired, s.swapchain.rendered); err != nil {
+		err = submitAsync(
+			d,
+			&s.api,
+			s.commands,
+			s.fence,
+			s.swapchain.acquired,
+			s.swapchain.rendered,
+		)
+		if err != nil {
 			return err
 		}
 		s.swapchainDirty = needsRebuild
 		return nil
+	}
+
+	if s.surface.Handle != 0 {
+		return renderSurface()
 	}
 
 	if s.target == nil {

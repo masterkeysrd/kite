@@ -422,20 +422,13 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 	})
 
 	// Handle initial navigation if opened via arrow keys
-	if trigger != nil {
-		if ke, ok := trigger.(*event.KeyEvent); ok {
-			if ke.MatchString("down") {
-				if s.value != "" {
-					doc.NextFocus()
-				}
-			} else if ke.MatchString("up") {
-				if s.value == "" {
-					// wrap to last
-					doc.PreviousFocus()
-				} else {
-					doc.PreviousFocus()
-				}
+	if ke, ok := trigger.(*event.KeyEvent); ok {
+		if ke.MatchString("down") {
+			if s.value != "" {
+				doc.NextFocus()
 			}
+		} else if ke.MatchString("up") {
+			doc.PreviousFocus()
 		}
 	}
 
@@ -445,19 +438,20 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 		if !ok {
 			return
 		}
-		if ke.MatchString("esc") {
+		switch {
+		case ke.MatchString("esc"):
 			s.closeDropdown()
 			e.PreventDefault()
 			e.StopPropagation()
-		} else if ke.MatchString("up") {
+		case ke.MatchString("up"):
 			doc.PreviousFocus()
 			e.PreventDefault()
 			e.StopPropagation()
-		} else if ke.MatchString("down") {
+		case ke.MatchString("down"):
 			doc.NextFocus()
 			e.PreventDefault()
 			e.StopPropagation()
-		} else if ke.MatchString("enter") || ke.MatchString(" ") {
+		case ke.MatchString("enter") || ke.MatchString(" "):
 			if focused := doc.CurrentFocus(); focused != nil {
 				if btn, ok := focused.(*ButtonElement); ok {
 					btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))

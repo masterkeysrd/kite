@@ -97,7 +97,8 @@ func generateABI(dir, headerDir string, emitC bool, layoutDump string, check boo
 		_, err = os.Stdout.Write(src)
 		return err
 	}
-	if layoutDump != "" {
+
+	writeLayoutTest := func() error {
 		dump, err := os.ReadFile(layoutDump)
 		if err != nil {
 			return err
@@ -121,6 +122,10 @@ func generateABI(dir, headerDir string, emitC bool, layoutDump string, check boo
 			fmt.Println("genvulkan abi: vk_abi_layout.go up to date")
 		}
 		return nil
+	}
+
+	if layoutDump != "" {
+		return writeLayoutTest()
 	}
 
 	abiBytes, err := h.EmitGo()

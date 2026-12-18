@@ -29,7 +29,7 @@ func TestHandshake(t *testing.T) {
 		{host: "other.invalid", origin: "", status: http.StatusForbidden},
 		{host: "localhost.other.invalid", origin: "", status: http.StatusForbidden},
 	} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.RemoteAddr = "127.0.0.1:9000"
 		r.Host = tc.host
 		if tc.origin != "" {

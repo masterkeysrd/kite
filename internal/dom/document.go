@@ -586,96 +586,10 @@ func FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {
 	}
 	if root == d {
 		if !d.textNodesValid {
-			// Build the cache
-			var records []TextNodeRecord
-			currOffset := 0
-			clear(d.visited)
-			var walkBuild func(dom.Node)
-			walkBuild = func(n dom.Node) {
-				if n == nil {
-					return
-				}
-				identity := n
-				curr := n
-				for {
-					if u := Unwrap(curr); u != nil && u != curr {
-						curr = u
-						identity = u
-						continue
-					}
-					break
-				}
-				if d.visited[identity] {
-					return
-				}
-				d.visited[identity] = true
-
-				if t, ok := n.(dom.TextNode); ok {
-					data := t.Data()
-					byteLen := len(data)
-					records = append(records, TextNodeRecord{
-						Node:      t,
-						StartByte: currOffset,
-						EndByte:   currOffset + byteLen,
-					})
-					currOffset += byteLen
-				}
-				for child := range LayoutChildren(n) {
-					walkBuild(child)
-				}
-				if n == d {
-					for el := range d.Overlays() {
-						walkBuild(el)
-					}
-				}
-			}
-			walkBuild(d)
-			d.cachedTextNodes = records
-			d.textNodesValid = true
+			d.rebuildTextNodes()
 		}
 
-		// Perform binary search on d.cachedTextNodes
-		n := len(d.cachedTextNodes)
-		if n > 0 {
-			low, high := 0, n-1
-			var foundRecord *TextNodeRecord
-			for low <= high {
-				mid := (low + high) / 2
-				rec := &d.cachedTextNodes[mid]
-				if targetOffset < rec.StartByte {
-					high = mid - 1
-				} else if targetOffset > rec.EndByte {
-					low = mid + 1
-				} else {
-					foundRecord = rec
-					break
-				}
-			}
-
-			if foundRecord != nil {
-				t := foundRecord.Node
-				data := t.Data()
-				remaining := targetOffset - foundRecord.StartByte
-				runeOffset := 0
-				byteCount := 0
-				for _, r := range data {
-					if byteCount >= remaining {
-						break
-					}
-					byteCount += utf8.RuneLen(r)
-					runeOffset++
-				}
-				return t, runeOffset
-			}
-		}
-
-		// Fallback to the end of the last TextNode in the subtree
-		if len(d.cachedTextNodes) > 0 {
-			lastRec := &d.cachedTextNodes[len(d.cachedTextNodes)-1]
-			t := lastRec.Node
-			return t, utf8.RuneCountInString(t.Data())
-		}
-		return nil, 0
+		return textAtOffset(d.cachedTextNodes, targetOffset)
 	}
 
 	// For sub-roots, cache the text node records of the most recently queried sub-root.
@@ -746,47 +660,7 @@ func FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {
 	}
 
 	// Perform binary search on the cached sub-root text nodes
-	n := len(d.lastQueryTextNodes)
-	if n > 0 {
-		low, high := 0, n-1
-		var foundRecord *TextNodeRecord
-		for low <= high {
-			mid := (low + high) / 2
-			rec := &d.lastQueryTextNodes[mid]
-			if targetOffset < rec.StartByte {
-				high = mid - 1
-			} else if targetOffset > rec.EndByte {
-				low = mid + 1
-			} else {
-				foundRecord = rec
-				break
-			}
-		}
-
-		if foundRecord != nil {
-			t := foundRecord.Node
-			data := t.Data()
-			remaining := targetOffset - foundRecord.StartByte
-			runeOffset := 0
-			byteCount := 0
-			for _, r := range data {
-				if byteCount >= remaining {
-					break
-				}
-				byteCount += utf8.RuneLen(r)
-				runeOffset++
-			}
-			return t, runeOffset
-		}
-	}
-
-	// Fallback to the end of the last TextNode in the subtree
-	if len(d.lastQueryTextNodes) > 0 {
-		lastRec := &d.lastQueryTextNodes[len(d.lastQueryTextNodes)-1]
-		t := lastRec.Node
-		return t, utf8.RuneCountInString(t.Data())
-	}
-	return nil, 0
+	return textAtOffset(d.lastQueryTextNodes, targetOffset)
 }
 
 func (d *Document) computePreorderIndices() {
@@ -963,19 +837,7 @@ func (d *Document) walkDetach(n dom.Node, parentConnected bool) {
 	if d.focusHandle != nil {
 		focused := d.focusHandle.Current()
 		if focused != nil && (focused == n || isDescendantOf(focused, n)) {
-			var fallback dom.Element
-			for cur := n.Parent(); cur != nil; cur = cur.Parent() {
-				if el, ok := cur.(dom.Element); ok && el.TabIndex() >= 0 {
-					if raw, ok := el.(*Element); ok && raw.outer != nil {
-						if outerEl, ok := raw.outer.(dom.Element); ok {
-							fallback = outerEl
-							break
-						}
-					}
-					fallback = el
-					break
-				}
-			}
+			fallback := focusFallback(n)
 			d.focusHandle.Focus(fallback)
 		}
 	}
@@ -1117,4 +979,117 @@ type FocusHandle interface {
 
 	NavigateFocus(dir dom.Direction) bool
 	MoveCaret(dir dom.Direction) bool
+}
+
+func (d *Document) rebuildTextNodes() {
+	// Build the cache
+	var records []TextNodeRecord
+	currOffset := 0
+	clear(d.visited)
+	var walkBuild func(dom.Node)
+	walkBuild = func(n dom.Node) {
+		if n == nil {
+			return
+		}
+		identity := n
+		curr := n
+		for {
+			if u := Unwrap(curr); u != nil && u != curr {
+				curr = u
+				identity = u
+
+				continue
+			}
+
+			break
+		}
+		if d.visited[identity] {
+			return
+		}
+		d.visited[identity] = true
+
+		if t, ok := n.(dom.TextNode); ok {
+			data := t.Data()
+			byteLen := len(data)
+			records = append(records, TextNodeRecord{
+				Node:      t,
+				StartByte: currOffset,
+				EndByte:   currOffset + byteLen,
+			})
+			currOffset += byteLen
+		}
+		for child := range LayoutChildren(n) {
+			walkBuild(child)
+		}
+		if n == d {
+			for el := range d.Overlays() {
+				walkBuild(el)
+			}
+		}
+	}
+	walkBuild(d)
+	d.cachedTextNodes = records
+	d.textNodesValid = true
+}
+
+func textAtOffset(records []TextNodeRecord, targetOffset int) (dom.Node, int) {
+	n := len(records)
+	low, high := 0, n-1
+	var foundRecord *TextNodeRecord
+	for low <= high {
+		mid := (low + high) / 2
+		rec := &records[mid]
+		if targetOffset < rec.StartByte {
+			high = mid - 1
+		} else if targetOffset > rec.EndByte {
+			low = mid + 1
+		} else {
+			foundRecord = rec
+
+			break
+		}
+	}
+
+	if foundRecord != nil {
+		t := foundRecord.Node
+		data := t.Data()
+		remaining := targetOffset - foundRecord.StartByte
+		runeOffset := 0
+		byteCount := 0
+		for _, r := range data {
+			if byteCount >= remaining {
+				break
+			}
+			byteCount += utf8.RuneLen(r)
+			runeOffset++
+		}
+
+		return t, runeOffset
+	}
+
+	// Fallback to the end of the last TextNode in the subtree
+	if len(records) > 0 {
+		lastRec := &records[len(records)-1]
+		t := lastRec.Node
+
+		return t, utf8.RuneCountInString(t.Data())
+	}
+
+	return nil, 0
+}
+
+func focusFallback(n dom.Node) dom.Element {
+	for cur := n.Parent(); cur != nil; cur = cur.Parent() {
+		if el, ok := cur.(dom.Element); ok && el.TabIndex() >= 0 {
+			if raw, ok := el.(*Element); ok && raw.outer != nil {
+				if outerEl, ok := raw.outer.(dom.Element); ok {
+					return outerEl
+				}
+			}
+
+			return el
+		}
+	}
+
+	return nil
 }

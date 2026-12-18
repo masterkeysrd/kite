@@ -487,13 +487,14 @@ func decodeStruct(rawData map[string]any, target reflect.Value) error {
 		}
 
 		if sf.Anonymous && sf.Type.Kind() == reflect.Struct {
-			if _, hasForm := sf.Tag.Lookup("form"); !hasForm {
-				if _, hasJSON := sf.Tag.Lookup("json"); !hasJSON {
-					if err := decodeStruct(rawData, target.Field(i)); err != nil {
-						return err
-					}
-					continue
+			_, hasForm := sf.Tag.Lookup("form")
+			_, hasJSON := sf.Tag.Lookup("json")
+			if !hasForm && !hasJSON {
+				if err := decodeStruct(rawData, target.Field(i)); err != nil {
+					return err
 				}
+
+				continue
 			}
 		}
 

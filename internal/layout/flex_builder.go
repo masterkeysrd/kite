@@ -310,7 +310,7 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 			}
 		}
 
-		if violationCount == 0 {
+		distributeRemainder := func() {
 			// If there's still some space left due to rounding and no violations,
 			// we just give it to the last unfrozen item, respecting its min/max bounds.
 			if remainingToDistribute != 0 {
@@ -328,6 +328,10 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 					}
 				}
 			}
+		}
+
+		if violationCount == 0 {
+			distributeRemainder()
 			break
 		}
 	}

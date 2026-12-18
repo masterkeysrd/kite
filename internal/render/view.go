@@ -503,40 +503,42 @@ func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 	LayoutSubtree(ctx, root, space)
 
 	// 3. Layout overlays.
-	if rv, ok := root.(*RenderView); ok {
-		for _, overlay := range rv.Overlays() {
-			comp := overlay.LayoutStyle()
-			avail := viewport
-			if comp != nil {
-				avail.Width = max(0, avail.Width-layout.Unit(comp.Margin.Left+comp.Margin.Right))
-				avail.Height = max(0, avail.Height-layout.Unit(comp.Margin.Top+comp.Margin.Bottom))
+	rv, ok := root.(*RenderView)
+	if !ok {
+		return
+	}
+	for _, overlay := range rv.Overlays() {
+		comp := overlay.LayoutStyle()
+		avail := viewport
+		if comp != nil {
+			avail.Width = max(0, avail.Width-layout.Unit(comp.Margin.Left+comp.Margin.Right))
+			avail.Height = max(0, avail.Height-layout.Unit(comp.Margin.Top+comp.Margin.Bottom))
+		}
+
+		osb := layout.NewConstraintSpaceBuilder(avail).
+			SetContainingSpace(viewport).
+			SetContainerSpace(viewport)
+
+		if comp != nil {
+			if comp.Width.Kind() == layout.KindPercent && comp.Width.PercentValue() == 100 {
+				osb.SetIsFixedInlineSize(true)
 			}
-
-			osb := layout.NewConstraintSpaceBuilder(avail).
-				SetContainingSpace(viewport).
-				SetContainerSpace(viewport)
-
-			if comp != nil {
-				if comp.Width.Kind() == layout.KindPercent && comp.Width.PercentValue() == 100 {
-					osb.SetIsFixedInlineSize(true)
-				}
-				if comp.Height.Kind() == layout.KindPercent && comp.Height.PercentValue() == 100 {
-					osb.SetIsFixedBlockSize(true)
-				}
+			if comp.Height.Kind() == layout.KindPercent && comp.Height.PercentValue() == 100 {
+				osb.SetIsFixedBlockSize(true)
 			}
-			overlaySpace := osb.ToConstraintSpace()
+		}
+		overlaySpace := osb.ToConstraintSpace()
 
-			frag := LayoutSubtree(ctx, overlay, overlaySpace)
-			overlay.SetCachedLayout(overlaySpace, frag)
+		frag := LayoutSubtree(ctx, overlay, overlaySpace)
+		overlay.SetCachedLayout(overlaySpace, frag)
 
-			// If the overlay doesn't have a custom positioner (like OverlayAlgorithm),
-			// we fallback to margin-based positioning relative to the viewport.
-			if _, ok := overlay.(layout.OverlayLever); !ok {
-				if cs := overlay.LayoutStyle(); cs != nil {
-					// Use margins for absolute positioning relative to viewport.
-					x, y := cs.Margin.Left, cs.Margin.Top
-					overlay.SetOffset(layout.Pt(layout.Unit(x), layout.Unit(y)))
-				}
+		// If the overlay doesn't have a custom positioner (like OverlayAlgorithm),
+		// we fallback to margin-based positioning relative to the viewport.
+		if _, ok := overlay.(layout.OverlayLever); !ok {
+			if cs := overlay.LayoutStyle(); cs != nil {
+				// Use margins for absolute positioning relative to viewport.
+				x, y := cs.Margin.Left, cs.Margin.Top
+				overlay.SetOffset(layout.Pt(layout.Unit(x), layout.Unit(y)))
 			}
 		}
 	}

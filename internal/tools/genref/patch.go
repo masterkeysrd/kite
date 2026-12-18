@@ -106,6 +106,17 @@ func PatchContent(docPath, content, repoRoot string, reg *Registry, loader *Pack
 		lineNum := i + 1
 		trimmed := strings.TrimSpace(line)
 
+		if !inBlock && trimmed == markerEndExact && fenceLen == 0 {
+			err := fmt.Errorf(
+				"%s:%d: unexpected %s without matching start marker",
+				docPath,
+				lineNum,
+				markerEndExact,
+			)
+
+			return "", blocks, err
+		}
+
 		if !inBlock {
 			if nextChar, nextLen, toggled := updateFence(trimmed, fenceChar, fenceLen); toggled {
 				fenceChar, fenceLen = nextChar, nextLen
@@ -117,9 +128,6 @@ func PatchContent(docPath, content, repoRoot string, reg *Registry, loader *Pack
 				continue
 			}
 
-			if trimmed == markerEndExact {
-				return "", blocks, fmt.Errorf("%s:%d: unexpected %s without matching start marker", docPath, lineNum, markerEndExact)
-			}
 			if strings.HasPrefix(trimmed, markerStartPrefix) && strings.HasSuffix(trimmed, markerSuffix) {
 				kind, args, err := parseStartDirective(trimmed)
 				if err != nil {

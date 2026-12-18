@@ -48,7 +48,6 @@ func inView(t *testing.T, env *gfxtest.Environment, id string) dom.Element {
 			env.Wheel(grid.Origin.X+20, grid.Origin.Y+20, 0, -120)
 		default:
 			return el
-
 		}
 	}
 	t.Fatalf("could not scroll %q into view", id)

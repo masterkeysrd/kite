@@ -261,7 +261,8 @@ func (b *GridBuilder) resolveAndPlaceImplicit(node Node, cursorCol, cursorRow *i
 
 	tmplCols := len(b.colTemplate)
 
-	if startCol >= 0 && startRow < 0 {
+	switch {
+	case startCol >= 0 && startRow < 0:
 		r := 0
 		for {
 			if b.fits(startCol, r, colSpan, rowSpan) {
@@ -270,7 +271,7 @@ func (b *GridBuilder) resolveAndPlaceImplicit(node Node, cursorCol, cursorRow *i
 			}
 			r++
 		}
-	} else if startRow >= 0 && startCol < 0 {
+	case startRow >= 0 && startCol < 0:
 		c := 0
 		for {
 			if b.fits(c, startRow, colSpan, rowSpan) {
@@ -279,7 +280,7 @@ func (b *GridBuilder) resolveAndPlaceImplicit(node Node, cursorCol, cursorRow *i
 			}
 			c++
 		}
-	} else {
+	default:
 		c, r := *cursorCol, *cursorRow
 		for {
 			if b.fits(c, r, colSpan, rowSpan) {

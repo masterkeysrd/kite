@@ -184,22 +184,20 @@ func (s *DevToolsServer) install(opts Options, openInspector func()) {
 		}
 	}
 
-	if hl, ok := eng.(inspector.HighlightTarget); ok {
-		if !opts.DisablePicker {
-			ensureInspectorOpen := func() {
-				if openInspector != nil && !s.HasClients() {
-					openInspector()
-				}
+	if hl, ok := eng.(inspector.HighlightTarget); ok && !opts.DisablePicker {
+		ensureInspectorOpen := func() {
+			if openInspector != nil && !s.HasClients() {
+				openInspector()
 			}
-			var pickerHotkeys []string
-			if opts.PickerHotkey != "none" {
-				pickerHotkeys = append(pickerHotkeys, opts.PickerHotkey)
-				if !customPickerHotkey {
-					pickerHotkeys = append(pickerHotkeys, "alt+p")
-				}
-			}
-			installPicker(eng, hl, insp, pickerHotkeys, notify, ensureInspectorOpen)
 		}
+		var pickerHotkeys []string
+		if opts.PickerHotkey != "none" {
+			pickerHotkeys = append(pickerHotkeys, opts.PickerHotkey)
+			if !customPickerHotkey {
+				pickerHotkeys = append(pickerHotkeys, "alt+p")
+			}
+		}
+		installPicker(eng, hl, insp, pickerHotkeys, notify, ensureInspectorOpen)
 	}
 }
 

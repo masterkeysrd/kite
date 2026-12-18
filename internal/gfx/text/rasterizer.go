@@ -365,11 +365,9 @@ func bitmapTargetMetrics(face *font.Face, gid font.GID, srcW, srcH int, ppem flo
 			height = max(1, int(math.Round(float64(-ext.Height*scale))))
 			bearingX = float32(math.Round(float64(ext.XBearing * scale)))
 			bearingY = float32(math.Round(float64(ext.YBearing * scale)))
+
 			if math.Abs(float64(ext.YBearing+ext.Height)) < 0.5 {
-				if fext, fok := face.FontHExtents(); fok && fext.Ascender > 0 && fext.Descender < 0 {
-					total := fext.Ascender - fext.Descender
-					bearingY = float32(math.Round(float64(height) * float64(fext.Ascender/total)))
-				}
+				bearingY = bitmapBaseline(face, height, bearingY)
 			}
 			return width, height, bearingX, bearingY
 		}
@@ -414,4 +412,14 @@ func premulToStraightRGBA(pix []byte) []byte {
 		}
 	}
 	return pix
+}
+
+func bitmapBaseline(face *font.Face, height int, fallback float32) float32 {
+	fext, ok := face.FontHExtents()
+	if !ok || !(fext.Ascender > 0 && fext.Descender < 0) {
+		return fallback
+	}
+	total := fext.Ascender - fext.Descender
+
+	return float32(math.Round(float64(height) * float64(fext.Ascender/total)))
 }

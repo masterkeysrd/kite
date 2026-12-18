@@ -150,13 +150,15 @@ func countPerCellCanvasCalls(frame, previous *Surface, damage []geom.CellPoint) 
 		}
 
 		glyph, n := utf8.DecodeRuneInString(c.Content)
-		if _, ok := boxDrawingSegments(glyph); ok && n == len(c.Content) {
+		_, boxGlyph := boxDrawingSegments(glyph)
+		switch {
+		case boxGlyph && n == len(c.Content):
 			if lastStroke != fg {
 				lastStroke = fg
 				calls++ // set strokeStyle
 			}
 			calls += 5 // lineWidth, beginPath, moveTo/lineTo, stroke
-		} else if c.Content != "" && c.Content != " " {
+		case c.Content != "" && c.Content != " ":
 			font := "14px monospace"
 			if c.Style&backend.CellBold != 0 {
 				font = "bold " + font

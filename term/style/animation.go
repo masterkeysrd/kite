@@ -150,50 +150,9 @@ func (a *Animation) Progress(elapsed time.Duration) (t float64, active bool) {
 			effective -= a.Delay
 		}
 		if a.Infinite {
-			active = true
-			switch a.Direction {
-			case AnimationAlternate, AnimationAlternateReverse:
-				cycle := 2 * a.Duration
-				pos := float64(effective%cycle) / float64(a.Duration)
-				if a.Direction == AnimationAlternate {
-					if pos > 1 {
-						pos = 2 - pos
-					}
-					raw = pos
-				} else {
-					if pos <= 1 {
-						raw = 1 - pos
-					} else {
-						raw = pos - 1
-					}
-				}
-			case AnimationReverse:
-				raw = 1 - float64(effective%a.Duration)/float64(a.Duration)
-			default:
-				raw = float64(effective%a.Duration) / float64(a.Duration)
-			}
+			raw, active = a.infiniteProgress(effective)
 		} else {
-			iters := a.Iterations
-			if iters <= 0 {
-				iters = 1
-			}
-			rawIter := float64(effective) / float64(a.Duration)
-			if rawIter >= iters {
-				active = false
-				whole := math.Floor(iters)
-				frac := iters - whole
-				if frac == 0 {
-					cycleIdx := max(0, int(whole)-1)
-					raw = a.directedProgress(cycleIdx, 1)
-				} else {
-					raw = a.directedProgress(int(whole), frac)
-				}
-			} else {
-				active = true
-				cycleIdx := int(math.Floor(rawIter))
-				frac := rawIter - float64(cycleIdx)
-				raw = a.directedProgress(cycleIdx, frac)
-			}
+			raw, active = a.finiteProgress(effective)
 		}
 	}
 
@@ -284,69 +243,10 @@ func (a *Animation) AnimatesTransform() bool {
 
 func applyPaintPair(base Computed, from, to Style, t float64) Computed {
 	if from.effects != nil || to.effects != nil {
-		fromTr, toTr := from.TransformOpt(), to.TransformOpt()
-		if fromTr.IsSet() || toTr.IsSet() {
-			base.Transform = interpolateTransformValue(fromTr.UnwrapOr(base.Transform), toTr.UnwrapOr(base.Transform), t)
-		}
-		fromBM, toBM := from.MixBlendModeOpt(), to.MixBlendModeOpt()
-		if fromBM.IsSet() || toBM.IsSet() {
-			if t < 0.5 {
-				base.MixBlendMode = fromBM.UnwrapOr(base.MixBlendMode)
-			} else {
-				base.MixBlendMode = toBM.UnwrapOr(base.MixBlendMode)
-			}
-		}
-		fromBF, toBF := from.BackdropFilterOpt(), to.BackdropFilterOpt()
-		if fromBF.IsSet() || toBF.IsSet() {
-			var chosen BackdropFilter
-			if t < 0.5 {
-				if fromBF.IsSet() {
-					chosen = fromBF.Value()
-				} else if f, ok := base.BackdropFilter.Get(); ok {
-					chosen = f
-				}
-			} else {
-				if toBF.IsSet() {
-					chosen = toBF.Value()
-				} else if f, ok := base.BackdropFilter.Get(); ok {
-					chosen = f
-				}
-			}
-			base.BackdropFilter = NewBackdropFilterRef(chosen)
-		}
+		base.applyPaintEffects(from, to, t)
 	}
 	if from.visual.set != 0 || to.visual.set != 0 {
-		fromOp, toOp := from.OpacityOpt(), to.OpacityOpt()
-		if fromOp.IsSet() || toOp.IsSet() {
-			fromO := fromOp.UnwrapOr(base.Opacity)
-			toO := toOp.UnwrapOr(base.Opacity)
-			base.Opacity = float32(interpolateFloat(float64(fromO), float64(toO), t))
-		}
-		fromFg, toFg := from.ForegroundOpt(), to.ForegroundOpt()
-		if fromFg.IsSet() || toFg.IsSet() {
-			base.Foreground = tintPaintColor(fromFg.UnwrapOr(base.Foreground), toFg.UnwrapOr(base.Foreground), t)
-		}
-		fromBg, toBg := from.BackgroundOpt(), to.BackgroundOpt()
-		if fromBg.IsSet() || toBg.IsSet() {
-			base.Background = tintPaintColor(fromBg.UnwrapOr(base.Background), toBg.UnwrapOr(base.Background), t)
-		}
-		if (from.visual.set|to.visual.set)&visAttrMask != 0 {
-			if fb, tb := from.BoldOpt(), to.BoldOpt(); fb.IsSet() || tb.IsSet() {
-				base.Bold = pickBool(fb.UnwrapOr(base.Bold), tb.UnwrapOr(base.Bold), t)
-			}
-			if fi, ti := from.ItalicOpt(), to.ItalicOpt(); fi.IsSet() || ti.IsSet() {
-				base.Italic = pickBool(fi.UnwrapOr(base.Italic), ti.UnwrapOr(base.Italic), t)
-			}
-			if fu, tu := from.UnderlineOpt(), to.UnderlineOpt(); fu.IsSet() || tu.IsSet() {
-				base.Underline = pickBool(fu.UnwrapOr(base.Underline), tu.UnwrapOr(base.Underline), t)
-			}
-			if fs, ts := from.StrikethroughOpt(), to.StrikethroughOpt(); fs.IsSet() || ts.IsSet() {
-				base.Strikethrough = pickBool(fs.UnwrapOr(base.Strikethrough), ts.UnwrapOr(base.Strikethrough), t)
-			}
-			if fr, tr := from.ReverseOpt(), to.ReverseOpt(); fr.IsSet() || tr.IsSet() {
-				base.Reverse = pickBool(fr.UnwrapOr(base.Reverse), tr.UnwrapOr(base.Reverse), t)
-			}
-		}
+		base.applyVisualPaint(from, to, t)
 	}
 	if from.border != nil || to.border != nil {
 		fromB := base.Border
@@ -386,4 +286,140 @@ func tintPaintColor(a, b color.Color, t float64) color.Color {
 		return b
 	}
 	return tint(a, b, t)
+}
+
+func (a *Animation) infiniteProgress(effective time.Duration) (float64, bool) {
+	var raw float64
+	var active bool
+	active = true
+	switch a.Direction {
+	case AnimationAlternate, AnimationAlternateReverse:
+		cycle := 2 * a.Duration
+		pos := float64(effective%cycle) / float64(a.Duration)
+		if a.Direction == AnimationAlternate {
+			if pos > 1 {
+				pos = 2 - pos
+			}
+			raw = pos
+		} else {
+			if pos <= 1 {
+				raw = 1 - pos
+			} else {
+				raw = pos - 1
+			}
+		}
+	case AnimationReverse:
+		raw = 1 - float64(effective%a.Duration)/float64(a.Duration)
+	default:
+		raw = float64(effective%a.Duration) / float64(a.Duration)
+	}
+
+	return raw, active
+}
+
+func (a *Animation) finiteProgress(effective time.Duration) (float64, bool) {
+	var raw float64
+	var active bool
+	iters := a.Iterations
+	if iters <= 0 {
+		iters = 1
+	}
+	rawIter := float64(effective) / float64(a.Duration)
+	if rawIter >= iters {
+		active = false
+		whole := math.Floor(iters)
+		frac := iters - whole
+		if frac == 0 {
+			cycleIdx := max(0, int(whole)-1)
+			raw = a.directedProgress(cycleIdx, 1)
+		} else {
+			raw = a.directedProgress(int(whole), frac)
+		}
+	} else {
+		active = true
+		cycleIdx := int(math.Floor(rawIter))
+		frac := rawIter - float64(cycleIdx)
+		raw = a.directedProgress(cycleIdx, frac)
+	}
+
+	return raw, active
+}
+
+func (c *Computed) applyPaintEffects(from, to Style, t float64) {
+	fromTr, toTr := from.TransformOpt(), to.TransformOpt()
+	if fromTr.IsSet() || toTr.IsSet() {
+		c.Transform = interpolateTransformValue(
+			fromTr.UnwrapOr(c.Transform),
+			toTr.UnwrapOr(c.Transform),
+			t,
+		)
+	}
+	fromBM, toBM := from.MixBlendModeOpt(), to.MixBlendModeOpt()
+	if fromBM.IsSet() || toBM.IsSet() {
+		if t < 0.5 {
+			c.MixBlendMode = fromBM.UnwrapOr(c.MixBlendMode)
+		} else {
+			c.MixBlendMode = toBM.UnwrapOr(c.MixBlendMode)
+		}
+	}
+	fromBF, toBF := from.BackdropFilterOpt(), to.BackdropFilterOpt()
+	if fromBF.IsSet() || toBF.IsSet() {
+		var chosen BackdropFilter
+		filter := fromBF
+		if !(t < 0.5) {
+			filter = toBF
+		}
+		if filter.IsSet() {
+			chosen = filter.Value()
+		} else if f, ok := c.BackdropFilter.Get(); ok {
+			chosen = f
+		}
+		c.BackdropFilter = NewBackdropFilterRef(chosen)
+	}
+}
+
+func (c *Computed) applyVisualPaint(from, to Style, t float64) {
+	fromOp, toOp := from.OpacityOpt(), to.OpacityOpt()
+	if fromOp.IsSet() || toOp.IsSet() {
+		fromO := fromOp.UnwrapOr(c.Opacity)
+		toO := toOp.UnwrapOr(c.Opacity)
+		c.Opacity = float32(interpolateFloat(float64(fromO), float64(toO), t))
+	}
+	fromFg, toFg := from.ForegroundOpt(), to.ForegroundOpt()
+	if fromFg.IsSet() || toFg.IsSet() {
+		c.Foreground = tintPaintColor(
+			fromFg.UnwrapOr(c.Foreground),
+			toFg.UnwrapOr(c.Foreground),
+			t,
+		)
+	}
+	fromBg, toBg := from.BackgroundOpt(), to.BackgroundOpt()
+	if fromBg.IsSet() || toBg.IsSet() {
+		c.Background = tintPaintColor(
+			fromBg.UnwrapOr(c.Background),
+			toBg.UnwrapOr(c.Background),
+			t,
+		)
+	}
+	if (from.visual.set|to.visual.set)&visAttrMask != 0 {
+		if fb, tb := from.BoldOpt(), to.BoldOpt(); fb.IsSet() || tb.IsSet() {
+			c.Bold = pickBool(fb.UnwrapOr(c.Bold), tb.UnwrapOr(c.Bold), t)
+		}
+		if fi, ti := from.ItalicOpt(), to.ItalicOpt(); fi.IsSet() || ti.IsSet() {
+			c.Italic = pickBool(fi.UnwrapOr(c.Italic), ti.UnwrapOr(c.Italic), t)
+		}
+		if fu, tu := from.UnderlineOpt(), to.UnderlineOpt(); fu.IsSet() || tu.IsSet() {
+			c.Underline = pickBool(fu.UnwrapOr(c.Underline), tu.UnwrapOr(c.Underline), t)
+		}
+		if fs, ts := from.StrikethroughOpt(), to.StrikethroughOpt(); fs.IsSet() || ts.IsSet() {
+			c.Strikethrough = pickBool(
+				fs.UnwrapOr(c.Strikethrough),
+				ts.UnwrapOr(c.Strikethrough),
+				t,
+			)
+		}
+		if fr, tr := from.ReverseOpt(), to.ReverseOpt(); fr.IsSet() || tr.IsSet() {
+			c.Reverse = pickBool(fr.UnwrapOr(c.Reverse), tr.UnwrapOr(c.Reverse), t)
+		}
+	}
 }

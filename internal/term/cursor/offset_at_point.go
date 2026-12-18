@@ -34,13 +34,12 @@ func (tester FragmentHitTester) OffsetAtPoint(root *layout.Fragment, point layou
 	if root.Node != nil && root.Node.LayoutStyle() != nil {
 		s := root.Node.LayoutStyle()
 		if s.OverflowX != layout.OverflowVisible || s.OverflowY != layout.OverflowVisible {
-			if ln := root.Node.LogicalNode(); ln != nil {
-				if el, ok := ln.(interface{ Scroll() (x, y float32) }); ok {
-					rawX, rawY := el.Scroll()
-					maxSX, maxSY := layout.MaxScroll(root)
-					scrollX = layout.Unit(max(0, min(rawX, float32(maxSX))))
-					scrollY = layout.Unit(max(0, min(rawY, float32(maxSY))))
-				}
+			ln := root.Node.LogicalNode()
+			if el, ok := ln.(interface{ Scroll() (x, y float32) }); ok {
+				rawX, rawY := el.Scroll()
+				maxSX, maxSY := layout.MaxScroll(root)
+				scrollX = layout.Unit(max(0, min(rawX, float32(maxSX))))
+				scrollY = layout.Unit(max(0, min(rawY, float32(maxSY))))
 			}
 		}
 	}
@@ -78,9 +77,6 @@ func (tester FragmentHitTester) OffsetAtPoint(root *layout.Fragment, point layou
 			// TargetX is past this child and there are more siblings on the same line.
 		} else if childY > targetY {
 			// If we passed targetY.
-			if runningBytes == 0 {
-				return 0
-			}
 			// Otherwise return end of previous line.
 			return runningBytes
 		}

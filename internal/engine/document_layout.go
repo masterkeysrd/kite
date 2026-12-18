@@ -265,37 +265,45 @@ func (dl *DocumentLayout[S, C, Surf]) findNearestTextFragment(
 	if frag == nil {
 		return
 	}
-	if len(frag.Text) > 0 && frag.Node != nil {
-		if tn, ok := frag.Node.LogicalNode().(dom.TextNode); ok && tn != nil {
-			vis := layout.Rect{Origin: pos, Size: frag.Size}.Intersect(activeClip)
-			if vis.Size.Width > 0 && vis.Size.Height > 0 {
-				var dy, dx int64
-				switch {
-				case point.Y < vis.Origin.Y:
-					dy = int64(vis.Origin.Y - point.Y)
-				case point.Y >= vis.Origin.Y+vis.Size.Height:
-					dy = int64(point.Y - (vis.Origin.Y + vis.Size.Height) + 1)
-				}
-				switch {
-				case point.X < vis.Origin.X:
-					dx = int64(vis.Origin.X - point.X)
-				case point.X >= vis.Origin.X+vis.Size.Width:
-					dx = int64(point.X - (vis.Origin.X + vis.Size.Width) + 1)
-				}
-				if !best.found || dy < best.dy || (dy == best.dy && dx < best.dx) {
-					*best = textPointHit{
-						point:  point,
-						node:   tn,
-						frag:   frag,
-						origin: pos,
-						dy:     dy,
-						dx:     dx,
-						found:  true,
-					}
+
+	considerText := func() {
+		if len(frag.Text) == 0 || frag.Node == nil {
+			return
+		}
+		tn, ok := frag.Node.LogicalNode().(dom.TextNode)
+		if !ok || tn == nil {
+			return
+		}
+		vis := layout.Rect{Origin: pos, Size: frag.Size}.Intersect(activeClip)
+		if vis.Size.Width > 0 && vis.Size.Height > 0 {
+			var dy, dx int64
+			switch {
+			case point.Y < vis.Origin.Y:
+				dy = int64(vis.Origin.Y - point.Y)
+			case point.Y >= vis.Origin.Y+vis.Size.Height:
+				dy = int64(point.Y - (vis.Origin.Y + vis.Size.Height) + 1)
+			}
+			switch {
+			case point.X < vis.Origin.X:
+				dx = int64(vis.Origin.X - point.X)
+			case point.X >= vis.Origin.X+vis.Size.Width:
+				dx = int64(point.X - (vis.Origin.X + vis.Size.Width) + 1)
+			}
+			if !best.found || dy < best.dy || (dy == best.dy && dx < best.dx) {
+				*best = textPointHit{
+					point:  point,
+					node:   tn,
+					frag:   frag,
+					origin: pos,
+					dy:     dy,
+					dx:     dx,
+					found:  true,
 				}
 			}
 		}
 	}
+
+	considerText()
 
 	childOrigin, newClip := frag.ChildViewportAtScale(pos, activeClip, dl.pipeline.QuantumScale)
 	if newClip.Size.Width <= 0 || newClip.Size.Height <= 0 {
@@ -597,50 +605,81 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 	childClip := activeClip
 	skipChildren := false
 
-	if clips || hasBar {
-		var el dom.Element
+	var el dom.Element
+	var sx, sy, maxX, maxY float32
+
+	resolveOffsets := func() {
 		if ro != nil {
 			el, _ = ro.LogicalNode().(dom.Element)
 		}
-		var sx, sy, maxX, maxY float32
 		port := &dl.pipeline.Port
 		if port.ScrollOffset != nil {
 			sx, sy, maxX, maxY = port.ScrollOffset(ro, el, frag)
-		} else if el != nil && ls != nil &&
-			(ls.OverflowX.IsScrollable() || ls.OverflowY.IsScrollable() || hasBar) {
-			rawX, rawY := el.Scroll()
-			if rawX != 0 || rawY != 0 || (hasBar && port.ScrollbarHitTest != nil) {
-				mx, my := layout.MaxScroll(frag)
-				maxX, maxY = float32(mx)*hctx.invScale, float32(my)*hctx.invScale
-				if ls.OverflowX.IsScrollable() || ls.OverflowY.IsScrollable() {
-					sx = min(max(0, rawX), maxX)
-					sy = min(max(0, rawY), maxY)
-				}
-			}
+
+			return
+		}
+		if el == nil || ls == nil {
+			return
+		}
+		scrollable := ls.OverflowX.IsScrollable() || ls.OverflowY.IsScrollable()
+		if !scrollable && !hasBar {
+			return
 		}
 
-		if port.ScrollbarHitTest != nil && el != nil && (hasBar || maxX > 0 || maxY > 0) {
-			bounds := layout.Rect{Origin: origin, Size: frag.Size}
-			if activeClip.Overlaps(bounds) {
-				query := ScrollbarQuery{
-					Object: ro, Element: el, Fragment: frag,
-					Bounds: dl.logicalRect(bounds), Clip: dl.logicalRect(activeClip),
-					Point: hctx.pt, Offset: geom.Point{X: sx, Y: sy},
-					Max: geom.Point{X: maxX, Y: maxY},
-				}
-				if sbHit, ok := port.ScrollbarHitTest(query); ok {
-					return PointHit{
-						Target: ro.EventTarget(), Scrollbar: sbHit, HasScrollbar: true,
-					}, true
-				}
-			}
+		rawX, rawY := el.Scroll()
+		if rawX == 0 && rawY == 0 && (!hasBar || port.ScrollbarHitTest == nil) {
+			return
+		}
+		mx, my := layout.MaxScroll(frag)
+		maxX, maxY = float32(mx)*hctx.invScale, float32(my)*hctx.invScale
+		if scrollable {
+			sx = min(max(0, rawX), maxX)
+			sy = min(max(0, rawY), maxY)
+		}
+	}
+
+	hitScrollbar := func() (PointHit, bool) {
+		port := &dl.pipeline.Port
+		if port.ScrollbarHitTest == nil || el == nil || !(hasBar || maxX > 0 || maxY > 0) {
+			return PointHit{}, false
+		}
+		bounds := layout.Rect{Origin: origin, Size: frag.Size}
+		if !activeClip.Overlaps(bounds) {
+			return PointHit{}, false
+		}
+
+		query := ScrollbarQuery{
+			Object:   ro,
+			Element:  el,
+			Fragment: frag,
+			Bounds:   dl.logicalRect(bounds),
+			Clip:     dl.logicalRect(activeClip),
+			Point:    hctx.pt,
+			Offset:   geom.Point{X: sx, Y: sy},
+			Max:      geom.Point{X: maxX, Y: maxY},
+		}
+		sbHit, ok := port.ScrollbarHitTest(query)
+		if !ok {
+			return PointHit{}, false
+		}
+
+		return PointHit{
+			Target:       ro.EventTarget(),
+			Scrollbar:    sbHit,
+			HasScrollbar: true,
+		}, true
+	}
+
+	if clips || hasBar {
+		resolveOffsets()
+		if hit, ok := hitScrollbar(); ok {
+			return hit, true
 		}
 
 		if clips {
 			childClip = frag.ChildClip(ls, origin, activeClip)
-			if childClip.Size.Width <= 0 || childClip.Size.Height <= 0 || !childClip.Contains(ptU) {
-				skipChildren = true
-			}
+			skipChildren = childClip.Size.Width <= 0 || childClip.Size.Height <= 0 ||
+				!childClip.Contains(ptU)
 		}
 		if sx != 0 {
 			childOrigin.X -= layout.Unit(math.Round(float64(sx * hctx.scale)))
@@ -650,7 +689,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 		}
 	}
 
-	if !skipChildren {
+	hitChildren := func() (PointHit, bool) {
 		for _, link := range slices.Backward(frag.Children) {
 			cf := link.Fragment
 			if cf == nil {
@@ -658,31 +697,35 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 			}
 			cx := childOrigin.X + link.Offset.X
 			cy := childOrigin.Y + link.Offset.Y
-			if !hctx.hasTransforms {
-				if ptU.X < cx || ptU.Y < cy ||
-					ptU.X >= cx+cf.Size.Width || ptU.Y >= cy+cf.Size.Height {
+			outside := ptU.X < cx || ptU.Y < cy ||
+				ptU.X >= cx+cf.Size.Width || ptU.Y >= cy+cf.Size.Height
+			if hctx.hasTransforms {
+				cro, ok := cf.Node.(render.Object)
+				if hctx.canPrune != nil && ok && hctx.canPrune(cro) && outside {
 					continue
 				}
-				if len(cf.Children) == 0 {
-					if !cf.IsLineBox {
-						if cro, ok := cf.Node.(render.Object); ok {
-							return PointHit{Target: cro.EventTarget()}, true
-						}
-					}
-					continue
+			} else if outside {
+				continue
+			} else if len(cf.Children) == 0 {
+				cro, ok := cf.Node.(render.Object)
+				if !cf.IsLineBox && ok {
+					return PointHit{Target: cro.EventTarget()}, true
 				}
-			} else if hctx.canPrune != nil {
-				if cro, ok := cf.Node.(render.Object); ok && hctx.canPrune(cro) {
-					if ptU.X < cx || ptU.Y < cy ||
-						ptU.X >= cx+cf.Size.Width || ptU.Y >= cy+cf.Size.Height {
-						continue
-					}
-				}
+
+				continue
 			}
 			hit, covered := dl.hitTestPointFragment(cf, layout.Pt(cx, cy), childClip, hctx)
 			if covered {
 				return hit, true
 			}
+		}
+
+		return PointHit{}, false
+	}
+
+	if !skipChildren {
+		if hit, ok := hitChildren(); ok {
+			return hit, true
 		}
 	}
 

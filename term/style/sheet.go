@@ -74,7 +74,7 @@ func (s *Sheet) Len() int { return len(s.entries) }
 // contains a value that is structurally invalid (e.g. a negative cell
 // width, an out-of-range enum). The zero Style is always valid.
 func validateStyle(s Style) error {
-	if s.box.set != 0 {
+	validateBox := func() error {
 		// Dimension fields: if set, the kind must be one of the known tags.
 		for _, pair := range []struct {
 			name string
@@ -104,6 +104,14 @@ func validateStyle(s Style) error {
 			if err := validateEdgeInt("Margin", s.box.margin); err != nil {
 				return err
 			}
+		}
+
+		return nil
+	}
+
+	if s.box.set != 0 {
+		if err := validateBox(); err != nil {
+			return err
 		}
 	}
 

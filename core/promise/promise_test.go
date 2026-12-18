@@ -177,13 +177,11 @@ func TestPromise_Await(t *testing.T) {
 	ctx := scheduler.WithScheduler(t.Context(), sched)
 
 	p := New(ctx, func(ctx context.Context) (string, error) {
-
 		return "awaited", nil
 	})
 
 	// Run background in another goroutine so we can Await here
 	go func() {
-
 		sched.flushBackground()
 	}()
 

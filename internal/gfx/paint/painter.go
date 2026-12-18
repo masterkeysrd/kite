@@ -900,7 +900,8 @@ func (p *Painter) box(
 	}
 
 	b := c.Border.Widths
-	if (!c.Background.IsTransparent() || b != (style.Edges{})) && activeClip.Overlaps(bounds) {
+
+	paintBox := func() {
 		q := backend.Rect{
 			Bounds:       bounds,
 			Background:   color(c.Background),
@@ -908,26 +909,7 @@ func (p *Painter) box(
 			BorderColor:  color(c.Border.Color),
 			CornerRadii:  radii,
 		}
-		if mask := f.SuppressedBorders; mask != 0 {
-			if mask&layout.EdgeTop != 0 {
-				q.Bounds.Origin.Y += b.Top
-				q.Bounds.Size.Height = max(0, q.Bounds.Size.Height-b.Top)
-				q.BorderWidths.Top = 0
-			}
-			if mask&layout.EdgeRight != 0 {
-				q.Bounds.Size.Width = max(0, q.Bounds.Size.Width-b.Right)
-				q.BorderWidths.Right = 0
-			}
-			if mask&layout.EdgeBottom != 0 {
-				q.Bounds.Size.Height = max(0, q.Bounds.Size.Height-b.Bottom)
-				q.BorderWidths.Bottom = 0
-			}
-			if mask&layout.EdgeLeft != 0 {
-				q.Bounds.Origin.X += b.Left
-				q.Bounds.Size.Width = max(0, q.Bounds.Size.Width-b.Left)
-				q.BorderWidths.Left = 0
-			}
-		}
+		suppressBorders(&q, b, f.SuppressedBorders)
 		if c.Display == style.DisplayTableCell && c.BorderCollapse == style.BorderCollapse {
 			q.CornerRadii = backend.CornerRadii{}
 		}
@@ -965,6 +947,10 @@ func (p *Painter) box(
 			}
 		}
 	}
+
+	if (!c.Background.IsTransparent() || b != (style.Edges{})) && activeClip.Overlaps(bounds) {
+		paintBox()
+	}
 	if grow := c.Outline.Offset + c.Outline.Width; c.Outline.Width > 0 && grow > 0 {
 		outlineBounds := rect(
 			bounds.Origin.X-grow,
@@ -985,7 +971,7 @@ func (p *Painter) box(
 		p.highlightFound = true
 	}
 
-	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
+	paintVisibleImage := func() {
 		if activeClip.Overlaps(bounds) {
 			if img, ok := ro.LogicalNode().(interface{ ImageSource() (uint64, image.Image) }); ok {
 				l, t, r, bt := b.Left+c.Padding.Left,
@@ -1005,6 +991,10 @@ func (p *Painter) box(
 				}
 			}
 		}
+	}
+
+	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
+		paintVisibleImage()
 		if layer.open {
 			p.cleanups = append(p.cleanups, boxCleanup{layer: layer})
 			return o, true, false
@@ -1306,4 +1296,25 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed) {
 		}
 	}
 	p.rememberClipped(key)
+}
+
+func suppressBorders(q *backend.Rect, b style.Edges, mask layout.EdgeMask) {
+	if mask&layout.EdgeTop != 0 {
+		q.Bounds.Origin.Y += b.Top
+		q.Bounds.Size.Height = max(0, q.Bounds.Size.Height-b.Top)
+		q.BorderWidths.Top = 0
+	}
+	if mask&layout.EdgeRight != 0 {
+		q.Bounds.Size.Width = max(0, q.Bounds.Size.Width-b.Right)
+		q.BorderWidths.Right = 0
+	}
+	if mask&layout.EdgeBottom != 0 {
+		q.Bounds.Size.Height = max(0, q.Bounds.Size.Height-b.Bottom)
+		q.BorderWidths.Bottom = 0
+	}
+	if mask&layout.EdgeLeft != 0 {
+		q.Bounds.Origin.X += b.Left
+		q.Bounds.Size.Width = max(0, q.Bounds.Size.Width-b.Left)
+		q.BorderWidths.Left = 0
+	}
 }

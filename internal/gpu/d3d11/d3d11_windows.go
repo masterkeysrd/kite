@@ -668,18 +668,15 @@ func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		return errors.New("d3d11: invalid target dimensions or scale")
 	}
 
-	if s.hwnd != 0 {
+	resizeWindow := func() error {
 		if s.chainErr != nil {
 			return s.chainErr
 		}
 		if s.swapChain != nil && s.width == widthPx && s.height == heightPx {
 			return nil
 		}
-		if s.swapChain == nil {
-			if err := s.createSwapChain(widthPx, heightPx); err != nil {
-				return s.classify(err)
-			}
-		} else {
+
+		resizeChain := func() error {
 			s.driver.ctx.omSetRenderTargets(0, nil)
 			releaseCOM(&s.rtv)
 			err := s.swapChain.resizeBuffers(
@@ -696,12 +693,28 @@ func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
 					return err
 				}
 			}
+
+			return nil
+		}
+
+		if s.swapChain == nil {
+			if err := s.createSwapChain(widthPx, heightPx); err != nil {
+				return s.classify(err)
+			}
+		} else {
+			if err := resizeChain(); err != nil {
+				return err
+			}
 		}
 		if s.width != widthPx || s.height != heightPx {
 			s.releaseEffectTargets()
 		}
 		s.width, s.height = widthPx, heightPx
 		return nil
+	}
+
+	if s.hwnd != 0 {
+		return resizeWindow()
 	}
 
 	if s.offscreenTex != nil && s.width == widthPx && s.height == heightPx {

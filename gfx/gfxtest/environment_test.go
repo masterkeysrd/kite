@@ -63,7 +63,6 @@ func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
 	}
 	if env.QueryContextMenu() != nil {
 		t.Fatal("expected menu to close")
-
 	}
 
 	// Visibility helpers.

@@ -69,7 +69,6 @@ func TestCloseActions(t *testing.T) {
 			if tc.wantClosed == false && testHost(win).IsClosed() {
 				t.Error("engine closed although the close request was refused")
 			}
-
 		})
 	}
 }

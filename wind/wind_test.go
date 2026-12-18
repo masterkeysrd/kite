@@ -1730,7 +1730,6 @@ func TestCancelQueries(t *testing.T) {
 				<-ctx.Done()
 				close(queryCancelled)
 				return "", ctx.Err()
-
 			})
 			queryRes.set(q)
 
@@ -1809,7 +1808,6 @@ func TestCancelQueries(t *testing.T) {
 				<-ctx.Done()
 				close(exactCancelled)
 				return "", ctx.Err()
-
 			})
 			exactRes.set(r)
 			return kitextest.Group(kitextest.Props{})

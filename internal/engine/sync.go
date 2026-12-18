@@ -37,34 +37,13 @@ func (p *Pipeline[S, C, Surf]) syncRenderTree(rootNode dom.Node, rootRO render.O
 
 		dn := internaldom.AsDirty(task.node)
 		if dn.NeedsSync() {
-			if de := internaldom.AsDirtyElement(task.node); de != nil {
-				de.MarkStyleDirty()
-			}
-			if _, ok := task.node.(dom.Document); ok {
-				task.ro.MarkDirty(render.DirtyPaint)
-			} else {
-				task.ro.MarkDirty(render.DirtyLayout | render.DirtyPaint)
-			}
-			p.diffChildren(task.node, task.ro)
+			p.syncDirtyNode(task)
 		} else {
 			if dn.NeedsScrollSync() {
 				task.ro.MarkDirty(render.DirtyScroll)
 			}
 			if dn.ChildNeedsSync() {
-				for child := task.node.FirstChild(); child != nil; child = child.NextSibling() {
-					if childRO := p.RenderObject(child); childRO != nil {
-						p.syncStack = append(p.syncStack, syncTask{node: child, ro: childRO})
-					}
-				}
-				if el, ok := task.node.(dom.Element); ok {
-					if uaRoot := internaldom.UARoot(el); uaRoot != nil {
-						for child := uaRoot.FirstChild(); child != nil; child = child.NextSibling() {
-							if childRO := p.RenderObject(child); childRO != nil {
-								p.syncStack = append(p.syncStack, syncTask{node: child, ro: childRO})
-							}
-						}
-					}
-				}
+				p.queueSyncChildren(task)
 			}
 		}
 		dn.ClearSyncFlags()
@@ -413,4 +392,33 @@ func clearOverlayStyleFlagsSlow(doc dom.Document) {
 			de.ClearStyleFlags()
 		}
 	}
+}
+
+func (p *Pipeline[S, C, Surf]) queueChildren(parent dom.Node) {
+	for child := parent.FirstChild(); child != nil; child = child.NextSibling() {
+		if childRO := p.RenderObject(child); childRO != nil {
+			p.syncStack = append(p.syncStack, syncTask{node: child, ro: childRO})
+		}
+	}
+}
+
+func (p *Pipeline[S, C, Surf]) queueSyncChildren(task syncTask) {
+	p.queueChildren(task.node)
+	if el, ok := task.node.(dom.Element); ok {
+		if uaRoot := internaldom.UARoot(el); uaRoot != nil {
+			p.queueChildren(uaRoot)
+		}
+	}
+}
+
+func (p *Pipeline[S, C, Surf]) syncDirtyNode(task syncTask) {
+	if de := internaldom.AsDirtyElement(task.node); de != nil {
+		de.MarkStyleDirty()
+	}
+	if _, ok := task.node.(dom.Document); ok {
+		task.ro.MarkDirty(render.DirtyPaint)
+	} else {
+		task.ro.MarkDirty(render.DirtyLayout | render.DirtyPaint)
+	}
+	p.diffChildren(task.node, task.ro)
 }

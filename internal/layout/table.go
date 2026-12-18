@@ -271,11 +271,12 @@ func computeCellHorizontalGeometry(
 		cellEdges = cell.Node.LayoutStyle().BorderWidth
 	}
 
-	if colStart == 0 {
+	switch {
+	case colStart == 0:
 		if leftEdgeOverlap > 0 && cellEdges.Left < leftEdgeOverlap {
 			xStart += leftEdgeOverlap - cellEdges.Left
 		}
-	} else if colStart-1 < len(overlap) && overlap[colStart-1] > 0 {
+	case colStart-1 < len(overlap) && overlap[colStart-1] > 0:
 		ov := overlap[colStart-1]
 		if cellEdges.Left == 0 {
 			xStart += ov
@@ -283,9 +284,7 @@ func computeCellHorizontalGeometry(
 			neighborRight := colRightEdges[colStart-1].width
 			if neighborRight > 0 {
 				rowOv := min(neighborRight, cellEdges.Left)
-				if rowOv < ov {
-					xStart += ov - rowOv
-				}
+				xStart += max(0, ov-rowOv)
 			}
 		}
 	}
@@ -452,7 +451,7 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 		var maxSingleCellHeight Unit
 		rowAvailHeight := max(0, availContentHeight-usedHeight)
 
-		if r < len(rowsData) {
+		measureRowCells := func() {
 			rowLeftEdges := rowsData[r].ColLeftEdges
 			rowRightEdges := rowsData[r].ColRightEdges
 			var mergedLeftBuf [16]borderEdge
@@ -529,6 +528,10 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 					frag:             cellFrag,
 				})
 			}
+		}
+
+		if r < len(rowsData) {
+			measureRowCells()
 		}
 		rowMeasureEnd[r] = len(measures)
 		rowHeights[r] = maxSingleCellHeight + rowPadBottom[r]
@@ -630,27 +633,36 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 		var shift Unit
 		var prevRow *tableRowGrid
 		var collapsedAgainstTableTop bool
-		if r == 0 {
+
+		collapseFirstRow := func() {
+			var botEdge borderEdge
+			if rowHeights[0] > 0 {
+				botEdge = rowBottomEdge[0]
+			}
+			wasAtTop := tableBuilder.atTableTop
+			shift = tableBuilder.AdjustRowOffset(rowTopEdge[0], botEdge)
+			if shift < 0 {
+				if wasAtTop {
+					collapsedAgainstTableTop = true
+				} else {
+					prevRow = tableBuilder.lastNonEmptyRow
+				}
+			}
+		}
+
+		positionFirstRow := func() {
 			if tableBuilder != nil && (rowHeights[0] > 0 || rowHasSpanTop[0]) {
 				if !tableBuilder.prevSectionHasBottomGap && border.Top == 0 && padding.Top == 0 {
-					var botEdge borderEdge
-					if rowHeights[0] > 0 {
-						botEdge = rowBottomEdge[0]
-					}
-					wasAtTop := tableBuilder.atTableTop
-					shift = tableBuilder.AdjustRowOffset(rowTopEdge[0], botEdge)
-					if shift < 0 {
-						if wasAtTop {
-							collapsedAgainstTableTop = true
-						} else {
-							prevRow = tableBuilder.lastNonEmptyRow
-						}
-					}
+					collapseFirstRow()
 				} else if rowHeights[0] > 0 {
 					tableBuilder.lastRowBottomEdge = rowBottomEdge[0]
 					tableBuilder.atTableTop = false
 				}
 			}
+		}
+
+		if r == 0 {
+			positionFirstRow()
 		} else {
 			shift = interRowShifts[r]
 			if shift < 0 && rowHeights[r-1] > 0 && r-1 < len(rowsData) {
@@ -788,39 +800,8 @@ func resolveRowSuppression(
 	gr := rowData.GlobalRow
 
 	// 1. Top seam of rowData: against table.Top or prevRow.Bottom.
-	if collapsedAgainstTableTop && tableComp.Padding.Top == 0 && tableComp.BorderWidth.Top > 0 {
-		tTop := borderEdgeOf(tableComp, EdgeTop)
-		allCovered := true
-		for c := range numCols {
-			ref := grid.CellAt[gr*numCols+c]
-			if ref.idx < 0 || ref.row != gr {
-				allCovered = false
-				continue
-			}
-			cTop := borderEdgeOf(grid.Rows[ref.row].Cells[ref.idx].Node.LayoutStyle(), EdgeTop)
-			if cTop.width == 0 || !borderWins(cTop, tTop) {
-				allCovered = false
-			}
-		}
-		if allCovered {
-			tb.tableSuppressed |= EdgeTop
-		} else if rowComp.BorderWidth.Top > 0 && borderWins(borderEdgeOf(rowComp, EdgeTop), tTop) &&
-			rowBottomOrTopCoversAll(rowComp, true) {
-			// A bordered row with no gaps beats table.Top when cells didn't cover it.
-			tb.tableSuppressed |= EdgeTop
-		} else {
-			for ci := range rowData.Cells {
-				cell := &rowData.Cells[ci]
-				cTop := borderEdgeOf(cell.Node.LayoutStyle(), EdgeTop)
-				if cTop.width > 0 && !borderWinsStrictly(cTop, tTop) {
-					cell.SuppressedBorders |= EdgeTop
-				}
-			}
-			if rowComp.BorderWidth.Top > 0 && !borderWinsStrictly(borderEdgeOf(rowComp, EdgeTop), tTop) {
-				rowData.SuppressedBorders |= EdgeTop
-			}
-		}
-	} else if prevRow != nil {
+
+	resolvePreviousRow := func() {
 		// Top neighbor is prevRow.
 		for ci := range rowData.Cells {
 			cell := &rowData.Cells[ci]
@@ -855,8 +836,51 @@ func resolveRowSuppression(
 		}
 	}
 
+	resolveTableTop := func() {
+		tTop := borderEdgeOf(tableComp, EdgeTop)
+		allCovered := true
+		for c := range numCols {
+			ref := grid.CellAt[gr*numCols+c]
+			if ref.idx < 0 || ref.row != gr {
+				allCovered = false
+
+				continue
+			}
+			cTop := borderEdgeOf(grid.Rows[ref.row].Cells[ref.idx].Node.LayoutStyle(), EdgeTop)
+			if cTop.width == 0 || !borderWins(cTop, tTop) {
+				allCovered = false
+			}
+		}
+		if allCovered {
+			tb.tableSuppressed |= EdgeTop
+		} else if rowComp.BorderWidth.Top > 0 && borderWins(borderEdgeOf(rowComp, EdgeTop), tTop) &&
+			rowBottomOrTopCoversAll(rowComp, true) {
+			// A bordered row with no gaps beats table.Top when cells didn't cover it.
+			tb.tableSuppressed |= EdgeTop
+		} else {
+			for ci := range rowData.Cells {
+				cell := &rowData.Cells[ci]
+				cTop := borderEdgeOf(cell.Node.LayoutStyle(), EdgeTop)
+				if cTop.width > 0 && !borderWinsStrictly(cTop, tTop) {
+					cell.SuppressedBorders |= EdgeTop
+				}
+			}
+			if rowComp.BorderWidth.Top > 0 &&
+				!borderWinsStrictly(borderEdgeOf(rowComp, EdgeTop), tTop) {
+				rowData.SuppressedBorders |= EdgeTop
+			}
+		}
+	}
+
+	if collapsedAgainstTableTop && tableComp.Padding.Top == 0 && tableComp.BorderWidth.Top > 0 {
+		resolveTableTop()
+	} else if prevRow != nil {
+		resolvePreviousRow()
+	}
+
 	// 2. Row (TR) vs its own cells (cell beats row on tie).
-	if rowComp.BorderWidth.Top > 0 {
+
+	resolveRowTop := func() {
 		rTop := borderEdgeOf(rowComp, EdgeTop)
 		allCovered := true
 		for c := range numCols {
@@ -883,7 +907,12 @@ func resolveRowSuppression(
 			}
 		}
 	}
-	if rowComp.BorderWidth.Bottom > 0 {
+
+	if rowComp.BorderWidth.Top > 0 {
+		resolveRowTop()
+	}
+
+	resolveRowBottom := func() {
 		rBot := borderEdgeOf(rowComp, EdgeBottom)
 		allCovered := true
 		for c := range numCols {
@@ -918,7 +947,12 @@ func resolveRowSuppression(
 			}
 		}
 	}
-	if rowComp.BorderWidth.Left > 0 {
+
+	if rowComp.BorderWidth.Bottom > 0 {
+		resolveRowBottom()
+	}
+
+	resolveRowLeft := func() {
 		rLeft := borderEdgeOf(rowComp, EdgeLeft)
 		ref := grid.CellAt[gr*numCols]
 		covered := false
@@ -943,7 +977,12 @@ func resolveRowSuppression(
 			}
 		}
 	}
-	if rowComp.BorderWidth.Right > 0 {
+
+	if rowComp.BorderWidth.Left > 0 {
+		resolveRowLeft()
+	}
+
+	resolveRowRight := func() {
 		rRight := borderEdgeOf(rowComp, EdgeRight)
 		ref := grid.CellAt[gr*numCols+numCols-1]
 		covered := false
@@ -969,6 +1008,10 @@ func resolveRowSuppression(
 		}
 	}
 
+	if rowComp.BorderWidth.Right > 0 {
+		resolveRowRight()
+	}
+
 	// 3. Bottom seam of cells ending in rowData (or spanned cells starting here) against next non-empty row or table.Bottom.
 	for ci := range rowData.Cells {
 		cell := &rowData.Cells[ci]
@@ -981,7 +1024,8 @@ func resolveRowSuppression(
 			endGlobalRow = numRows - 1
 		}
 		nextRow := findNextCollapsedRow(grid, endGlobalRow)
-		if nextRow != nil {
+
+		compareNextRow := func() {
 			allBeaten := true
 			for c := cell.ColStart; c < cell.ColStart+cell.ColSpan && c < numCols; c++ {
 				botRef := grid.CellAt[nextRow.GlobalRow*numCols+c]
@@ -1000,6 +1044,10 @@ func resolveRowSuppression(
 			if allBeaten {
 				cell.SuppressedBorders |= EdgeBottom
 			}
+		}
+
+		if nextRow != nil {
+			compareNextRow()
 		} else if rowHasHeight || cell.RowSpan > 1 {
 			if isLastNonEmptyTableRow(grid, endGlobalRow) && tableComp.Padding.Bottom == 0 && tableComp.BorderWidth.Bottom > 0 {
 				tBot := borderEdgeOf(tableComp, EdgeBottom)
@@ -1011,7 +1059,8 @@ func resolveRowSuppression(
 	}
 
 	// Bottom seam of rowData itself against nextRow or table.Bottom.
-	if rowHasHeight && rowComp.BorderWidth.Bottom > 0 && rowData.SuppressedBorders&EdgeBottom == 0 {
+
+	resolveBottomSeam := func() {
 		nextRow := findNextCollapsedRow(grid, gr)
 		if nextRow != nil {
 			if nextRow.TopEdge.width > 0 && !borderWins(borderEdgeOf(rowComp, EdgeBottom), nextRow.TopEdge) {
@@ -1023,6 +1072,10 @@ func resolveRowSuppression(
 				rowData.SuppressedBorders |= EdgeBottom
 			}
 		}
+	}
+
+	if rowHasHeight && rowComp.BorderWidth.Bottom > 0 && rowData.SuppressedBorders&EdgeBottom == 0 {
+		resolveBottomSeam()
 	}
 }
 
@@ -1110,7 +1163,7 @@ func (a *TableRowAlgorithm) LayoutWithData(ctx *Context, node Node, space Constr
 
 	var maxCellHeight Unit
 
-	if rowData != nil {
+	layoutCells := func() {
 		overlap, leftEdgeOverlap, rightEdgeOverlap := tableEdgeOverlaps(tableBuilder)
 		colLeftEdges := rowData.ColLeftEdges
 		colRightEdges := rowData.ColRightEdges
@@ -1181,6 +1234,10 @@ func (a *TableRowAlgorithm) LayoutWithData(ctx *Context, node Node, space Constr
 			}
 			builder.AddChild(cellFrag, Pt(cm.xOffset+rowInsets.Left, builder.CurrentBlockOffset()))
 		}
+	}
+
+	if rowData != nil {
+		layoutCells()
 	}
 
 	builder.AdvanceBlockOffset(maxCellHeight + rowInsets.Bottom)

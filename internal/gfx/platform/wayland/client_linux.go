@@ -777,7 +777,8 @@ func (w *Window) mapSurface() error {
 		mode = chooseDecorationMode(decorEnv, w.frameless, false, false, hasBuiltin)
 	}
 	w.decorMode = mode
-	if mode != decorationLibdecor {
+
+	mapToplevel := func() error {
 		// xdg_wm_base::get_xdg_surface (opcode 2)
 		w.xdgSurface = marshal(w.xdgWmBase, 2, &xdgSurfaceIface, 0, argPtr(0), argPtr(w.surface))
 		if w.xdgSurface == 0 {
@@ -793,7 +794,14 @@ func (w *Window) mapSurface() error {
 		wl.proxyAddListener(w.xdgToplevel, unsafe.Pointer(&xdgToplevelListener[0]), w.id)
 
 		if mode == decorationServerSide && w.decorManager != 0 {
-			w.decoration = marshal(w.decorManager, 1, &zxdgToplevelDecorationV1Iface, 0, argPtr(0), argPtr(w.xdgToplevel))
+			w.decoration = marshal(
+				w.decorManager,
+				1,
+				&zxdgToplevelDecorationV1Iface,
+				0,
+				argPtr(0),
+				argPtr(w.xdgToplevel),
+			)
 			if w.decoration != 0 {
 				wl.proxyAddListener(w.decoration, unsafe.Pointer(&decorationListener[0]), w.id)
 				marshal(w.decoration, 1, nil, 0, argUint(xdgDecorationModeServerSide))
@@ -824,6 +832,14 @@ func (w *Window) mapSurface() error {
 				minH += extraH
 			}
 			marshal(w.xdgToplevel, 8, nil, 0, argInt(int32(w.minW)), argInt(minH))
+		}
+
+		return nil
+	}
+
+	if mode != decorationLibdecor {
+		if err := mapToplevel(); err != nil {
+			return err
 		}
 
 		// Commit surface and roundtrip to receive initial configure & scale events.
@@ -1352,31 +1368,7 @@ func (w *Window) applyBackdrop(b theme.Backdrop) bool {
 	}
 	w.backdrop = b
 	if !materialBackdrop || b == theme.BackdropOpaque {
-		wasActive := w.backdropActive
-		if w.bgEffectSurface != 0 {
-			marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpSetBlurRegion, nil, 0, argPtr(0))
-			marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpDestroy, nil, wlMarshalFlagDestroy)
-			w.bgEffectSurface = 0
-		}
-		if w.kdeBlur != 0 {
-			marshal(w.kdeBlur, orgKdeKwinBlurOpRelease, nil, wlMarshalFlagDestroy)
-			w.kdeBlur = 0
-		}
-		if w.blurManager != 0 && w.surface != 0 && wasActive {
-			marshal(w.blurManager, orgKdeKwinBlurManagerOpUnset, nil, 0, argPtr(w.surface))
-		}
-		seeThrough := b == theme.BackdropTransparent && w.surface != 0
-		if seeThrough {
-			marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
-		}
-		if w.surface != 0 && (wasActive || seeThrough) {
-			marshal(w.surface, wlSurfaceOpCommit, nil, 0)
-		}
-		w.backdropActive = seeThrough
-		if w.display != 0 && (wasActive || seeThrough) {
-			wl.displayFlush(w.display)
-		}
-		return seeThrough
+		return w.clearBlur(b)
 	}
 	if w.surface == 0 {
 		w.backdropActive = false
@@ -1387,31 +1379,11 @@ func (w *Window) applyBackdrop(b theme.Backdrop) bool {
 	// KDE Plasma 6.7+ after org_kde_kwin_blur_manager removal).
 	if w.bgEffectManager != 0 {
 		if w.bgEffectCapsSeen && w.bgEffectCaps&extBackgroundEffectCapBlur == 0 {
-			if w.bgEffectSurface != 0 {
-				marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpSetBlurRegion, nil, 0, argPtr(0))
-				marshal(w.surface, wlSurfaceOpCommit, nil, 0)
-				if w.display != 0 {
-					wl.displayFlush(w.display)
-				}
-			}
-			w.backdropActive = false
+			w.disableExtBlur()
 			return false
 		}
-		if w.compositor != 0 {
-			if w.bgEffectSurface == 0 {
-				w.bgEffectSurface = marshal(w.bgEffectManager, extBackgroundEffectManagerV1OpGetBackgroundEffect, &extBackgroundEffectSurfaceV1Iface, 0, argPtr(0), argPtr(w.surface))
-			}
-			if w.bgEffectSurface != 0 {
-				if w.setExtBlurRegionLocked() {
-					marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
-					marshal(w.surface, wlSurfaceOpCommit, nil, 0)
-					w.backdropActive = true
-					if w.display != 0 {
-						wl.displayFlush(w.display)
-					}
-					return true
-				}
-			}
+		if w.enableExtBlur() {
+			return true
 		}
 	}
 
@@ -2458,27 +2430,7 @@ func (w *Window) dispose() {
 	if w.ownsDisplay && len(w.activePopups) > 0 {
 		w.dismissPopupsFrom(0)
 	} else if !w.ownsDisplay && w.rootOwner != nil {
-		if w.xdgPopup != 0 {
-			w.rootOwner.dismissPopupsAbove(w)
-		}
-		if w.popupLibdecorGrabbed && w.rootOwner.libdecorFrame != 0 && ld.framePopupUngrab != nil && w.rootOwner.seatName != "" {
-			sn := cString(w.rootOwner.seatName)
-			ld.framePopupUngrab(w.rootOwner.libdecorFrame, &sn[0])
-			runtime.KeepAlive(sn)
-		}
-		w.popupLibdecorGrabbed = false
-		w.rootOwner.removeActivePopup(w)
-		if w.surface != 0 && w.rootOwner.childSurfaces != nil {
-			delete(w.rootOwner.childSurfaces, w.surface)
-		}
-		if w.rootOwner.pointerTarget == w {
-			w.rootOwner.pointerTarget = nil
-			w.rootOwner.pointerSurface = 0
-		}
-		if w.rootOwner.keyboardTarget == w {
-			w.rootOwner.keyboardTarget = nil
-			w.rootOwner.keyboardSurface = 0
-		}
+		w.detachPopup()
 	}
 	w.displayClock.cancel()
 	if cb := w.pacer.reset(); cb != 0 {
@@ -3327,7 +3279,8 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 	if w == nil {
 		return
 	}
-	if arr != nil {
+
+	updateToplevelState := func() {
 		var maximized, activated, fullscreen bool
 		if arr.Data != nil && arr.Size >= 4 {
 			count := int(arr.Size / 4)
@@ -3360,6 +3313,10 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 				w.Hide()
 			}
 		}
+	}
+
+	if arr != nil {
+		updateToplevelState()
 	}
 	if width > 0 && height > 0 {
 		if w.decorMode == decorationBuiltinCSD {
@@ -3954,6 +3911,18 @@ func (c *builtinCSD) renderTitlebar(w *Window) {
 	wPx := cw * int32(scale)
 	hPx := csdTitlebarHeight * int32(scale)
 
+	swapTitleBuffers := func() {
+		if c.titleBackBuf == nil {
+			back, err := newShmBuffer(w.shm, xdgEnv(w.env).UserRuntimeDir(), wPx, hPx)
+			if err == nil {
+				c.titleBackBuf = back
+			}
+		}
+		if c.titleBackBuf != nil {
+			c.titleBuf, c.titleBackBuf = c.titleBackBuf, c.titleBuf
+		}
+	}
+
 	if c.titleBuf == nil || c.renderedW != cw || c.renderedScale != scale {
 		c.titleBuf.destroy()
 		c.titleBackBuf.destroy()
@@ -3965,14 +3934,7 @@ func (c *builtinCSD) renderTitlebar(w *Window) {
 		}
 		c.titleBuf = buf
 	} else {
-		if c.titleBackBuf == nil {
-			if back, err := newShmBuffer(w.shm, xdgEnv(w.env).UserRuntimeDir(), wPx, hPx); err == nil {
-				c.titleBackBuf = back
-			}
-		}
-		if c.titleBackBuf != nil {
-			c.titleBuf, c.titleBackBuf = c.titleBackBuf, c.titleBuf
-		}
+		swapTitleBuffers()
 	}
 
 	renderCSDTitlebar(c.titleBuf.data, int(wPx), int(hPx), scale, c.title, dark, c.hover, focused, c.resizable, maximized)
@@ -4495,7 +4457,8 @@ func (a *App) wait(windows []*Window, until time.Time) error {
 			continue
 		}
 		dispIdx := -1
-		if w.ownsDisplay {
+
+		pollDisplay := func() bool {
 			prepared, prepErr := prepareDisplayRead(
 				func() int32 { return wl.displayPrepareRead(w.display) },
 				func() int32 { return wl.displayDispatchPending(w.display) },
@@ -4509,15 +4472,17 @@ func (a *App) wait(windows []*Window, until time.Time) error {
 					wl.displayCancelRead(w.display)
 				}
 				ready = true
-				continue
+
+				return false
 			}
 			wantWrite := false
 			if wl.displayFlush(w.display) < 0 {
-				if err := w.displayErr("wl_display_flush"); err != nil {
+				if w.displayErr("wl_display_flush") != nil {
 					wl.displayCancelRead(w.display)
 					a.loseDisplay(w)
 					ready = true
-					continue
+
+					return false
 				}
 				wantWrite = true
 			}
@@ -4527,6 +4492,14 @@ func (a *App) wait(windows []*Window, until time.Time) error {
 			}
 			dispIdx = len(fds)
 			fds = append(fds, unix.PollFd{Fd: int32(w.displayFD), Events: wlEvents})
+
+			return true
+		}
+
+		if w.ownsDisplay {
+			if !pollDisplay() {
+				continue
+			}
 		}
 		if w.waker.Pending() {
 			w.waker.Drain()
@@ -4570,13 +4543,13 @@ func (a *App) wait(windows []*Window, until time.Time) error {
 	}
 	for _, pw := range polled {
 		w := pw.w
-		if pw.displayIdx >= 0 {
+
+		readDisplay := func() {
 			rev := fds[pw.displayIdx].Revents
 			if rev&unix.POLLIN != 0 {
-				if wl.displayReadEvents(w.display) < 0 {
-					if err := w.displayErr("wl_display_read_events"); err != nil {
-						a.loseDisplay(w)
-					}
+				if wl.displayReadEvents(w.display) < 0 &&
+					w.displayErr("wl_display_read_events") != nil {
+					a.loseDisplay(w)
 				}
 			} else {
 				wl.displayCancelRead(w.display)
@@ -4585,10 +4558,106 @@ func (a *App) wait(windows []*Window, until time.Time) error {
 				a.loseDisplay(w)
 			}
 		}
+
+		if pw.displayIdx >= 0 {
+			readDisplay()
+		}
 		if fds[pw.wakerIdx].Revents&unix.POLLIN != 0 {
 			w.waker.Drain()
 			w.needFrame = true
 		}
 	}
 	return nil
+}
+
+func (w *Window) clearBlur(b theme.Backdrop) bool {
+	wasActive := w.backdropActive
+	if w.bgEffectSurface != 0 {
+		marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpSetBlurRegion, nil, 0, argPtr(0))
+		marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpDestroy, nil, wlMarshalFlagDestroy)
+		w.bgEffectSurface = 0
+	}
+	if w.kdeBlur != 0 {
+		marshal(w.kdeBlur, orgKdeKwinBlurOpRelease, nil, wlMarshalFlagDestroy)
+		w.kdeBlur = 0
+	}
+	if w.blurManager != 0 && w.surface != 0 && wasActive {
+		marshal(w.blurManager, orgKdeKwinBlurManagerOpUnset, nil, 0, argPtr(w.surface))
+	}
+	seeThrough := b == theme.BackdropTransparent && w.surface != 0
+	if seeThrough {
+		marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+	}
+	if w.surface != 0 && (wasActive || seeThrough) {
+		marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+	}
+	w.backdropActive = seeThrough
+	if w.display != 0 && (wasActive || seeThrough) {
+		wl.displayFlush(w.display)
+	}
+
+	return seeThrough
+}
+
+func (w *Window) enableExtBlur() bool {
+	if w.compositor == 0 {
+		return false
+	}
+	if w.bgEffectSurface == 0 {
+		w.bgEffectSurface = marshal(
+			w.bgEffectManager,
+			extBackgroundEffectManagerV1OpGetBackgroundEffect,
+			&extBackgroundEffectSurfaceV1Iface,
+			0,
+			argPtr(0),
+			argPtr(w.surface),
+		)
+	}
+	if w.bgEffectSurface == 0 || !w.setExtBlurRegionLocked() {
+		return false
+	}
+	marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+	marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+	w.backdropActive = true
+	if w.display != 0 {
+		wl.displayFlush(w.display)
+	}
+
+	return true
+}
+
+func (w *Window) detachPopup() {
+	if w.xdgPopup != 0 {
+		w.rootOwner.dismissPopupsAbove(w)
+	}
+	canUngrab := w.popupLibdecorGrabbed && w.rootOwner.libdecorFrame != 0
+	if canUngrab && ld.framePopupUngrab != nil && w.rootOwner.seatName != "" {
+		sn := cString(w.rootOwner.seatName)
+		ld.framePopupUngrab(w.rootOwner.libdecorFrame, &sn[0])
+		runtime.KeepAlive(sn)
+	}
+	w.popupLibdecorGrabbed = false
+	w.rootOwner.removeActivePopup(w)
+	if w.surface != 0 && w.rootOwner.childSurfaces != nil {
+		delete(w.rootOwner.childSurfaces, w.surface)
+	}
+	if w.rootOwner.pointerTarget == w {
+		w.rootOwner.pointerTarget = nil
+		w.rootOwner.pointerSurface = 0
+	}
+	if w.rootOwner.keyboardTarget == w {
+		w.rootOwner.keyboardTarget = nil
+		w.rootOwner.keyboardSurface = 0
+	}
+}
+
+func (w *Window) disableExtBlur() {
+	if w.bgEffectSurface != 0 {
+		marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpSetBlurRegion, nil, 0, argPtr(0))
+		marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+		if w.display != 0 {
+			wl.displayFlush(w.display)
+		}
+	}
+	w.backdropActive = false
 }

@@ -1292,59 +1292,61 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent) {
 		}
 		return
 	}
-	if node, ok := target.(dom.Node); ok {
-		e.setLocalMouseCoords(ev, node)
+	node, ok := target.(dom.Node)
+	if !ok {
+		return
+	}
+	e.setLocalMouseCoords(ev, node)
 
-		switch ev.Type() {
-		case event.EventMouseEnter:
-			if de := internaldom.AsDirtyElement(node); de != nil {
-				de.SetHovered(true)
-			}
-		case event.EventMouseLeave:
-			if de := internaldom.AsDirtyElement(node); de != nil {
-				de.SetHovered(false)
-			}
-		case event.EventMouseDown:
-			if ev.Button == event.ButtonLeft {
-				e.clearActiveElements()
-				for cur := node; cur != nil; cur = cur.Parent() {
-					if dis, ok := internaldom.Outer(cur).(dom.Disableable); ok && dis.IsDisabled() {
-						continue
-					}
-					if de := internaldom.AsDirtyElement(cur); de != nil {
-						de.SetActive(true)
-						e.activeElements = append(e.activeElements, de)
-					}
+	switch ev.Type() {
+	case event.EventMouseEnter:
+		if de := internaldom.AsDirtyElement(node); de != nil {
+			de.SetHovered(true)
+		}
+	case event.EventMouseLeave:
+		if de := internaldom.AsDirtyElement(node); de != nil {
+			de.SetHovered(false)
+		}
+	case event.EventMouseDown:
+		if ev.Button == event.ButtonLeft {
+			e.clearActiveElements()
+			for cur := node; cur != nil; cur = cur.Parent() {
+				if dis, ok := internaldom.Outer(cur).(dom.Disableable); ok && dis.IsDisabled() {
+					continue
+				}
+				if de := internaldom.AsDirtyElement(cur); de != nil {
+					de.SetActive(true)
+					e.activeElements = append(e.activeElements, de)
 				}
 			}
 		}
+	}
 
-		var path []event.EventTarget
-		if ev.Type() == event.EventMouseEnter || ev.Type() == event.EventMouseLeave {
-			path = []event.EventTarget{node}
-		} else {
-			path = nodeAncestorPath(node)
+	var path []event.EventTarget
+	if ev.Type() == event.EventMouseEnter || ev.Type() == event.EventMouseLeave {
+		path = []event.EventTarget{node}
+	} else {
+		path = nodeAncestorPath(node)
+	}
+
+	e.dispatcher.Dispatch(ev, path)
+
+	// Move focus to the clicked node if it is focusable and the event
+	// was a mousedown that was not cancelled by a listener. Focus on
+	// mousedown (not click) matches browser behaviour: the element
+	// becomes focused as soon as the button is pressed, so that key
+	// events fired before the button is released already land on the
+	// right target. Listeners may call ev.PreventDefault() on the
+	// mousedown to opt out.
+	if ev.Type() == event.EventMouseDown && !ev.DefaultPrevented() {
+		focused := false
+		if el, ok := node.(dom.Element); ok {
+			if e.focusManager.SetFocus(el, focus.ReasonPointer) {
+				focused = true
+			}
 		}
-
-		e.dispatcher.Dispatch(ev, path)
-
-		// Move focus to the clicked node if it is focusable and the event
-		// was a mousedown that was not cancelled by a listener. Focus on
-		// mousedown (not click) matches browser behaviour: the element
-		// becomes focused as soon as the button is pressed, so that key
-		// events fired before the button is released already land on the
-		// right target. Listeners may call ev.PreventDefault() on the
-		// mousedown to opt out.
-		if ev.Type() == event.EventMouseDown && !ev.DefaultPrevented() {
-			focused := false
-			if el, ok := node.(dom.Element); ok {
-				if e.focusManager.SetFocus(el, focus.ReasonPointer) {
-					focused = true
-				}
-			}
-			if !focused {
-				e.focusManager.Blur()
-			}
+		if !focused {
+			e.focusManager.Blur()
 		}
 	}
 }
@@ -1366,34 +1368,40 @@ func nodeAncestorPathBuf(n dom.Node, buf []event.EventTarget) []event.EventTarge
 	for cur := n; cur != nil; {
 		buf = append(buf, cur)
 		parent := cur.Parent()
-		if parent == nil {
-			// 1. Cross UA shadow boundary: jump from UARoot to host element.
-			// EventTarget() on a UAT node returns its host (ADR-0036).
-			if et := cur.EventTarget(); et != nil {
-				if host, ok := et.(dom.Node); ok && host != cur {
-					cur = host
+		if parent != nil {
+			cur = parent
+
+			continue
+		}
+		// 1. Cross UA shadow boundary: jump from UARoot to host element.
+		// EventTarget() on a UAT node returns its host (ADR-0036).
+		if et := cur.EventTarget(); et != nil {
+			if host, ok := et.(dom.Node); ok && host != cur {
+				cur = host
+
+				continue
+			}
+		}
+
+		// 2. Cross Overlay boundary: jump from Overlay to Anchor.
+		if ov, ok := cur.(interface{ Anchor() dom.Element }); ok {
+			if anchor := ov.Anchor(); anchor != nil {
+				if aNode, ok := anchor.(dom.Node); ok {
+					cur = aNode
+
 					continue
 				}
 			}
-
-			// 2. Cross Overlay boundary: jump from Overlay to Anchor.
-			if ov, ok := cur.(interface{ Anchor() dom.Element }); ok {
-				if anchor := ov.Anchor(); anchor != nil {
-					if aNode, ok := anchor.(dom.Node); ok {
-						cur = aNode
-						continue
-					}
-				}
-			}
-
-			// check if it is the document
-			if doc := cur.OwnerDocument(); doc != nil && cur != doc {
-				cur = doc
-				continue
-			}
-			break
 		}
-		cur = parent
+
+		// check if it is the document
+		if doc := cur.OwnerDocument(); doc != nil && cur != doc {
+			cur = doc
+
+			continue
+		}
+
+		break
 	}
 	// Reverse to get root → n order.
 	for i, j := 0, len(buf)-1; i < j; i, j = i+1, j-1 {

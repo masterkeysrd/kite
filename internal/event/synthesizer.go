@@ -261,40 +261,16 @@ func (s *Synthesizer) processKey(raw *RawKey) []pub.Event {
 // synthesizeCopy creates a ClipboardEvent{Copy}.
 func (s *Synthesizer) synthesizeCopy(_ *pub.KeyEvent) *pub.ClipboardEvent {
 	ce := pub.NewClipboardEvent(pub.EventCopy, pub.ClipboardCopy)
-	if s.focus != nil {
-		focused := s.focus.FocusedTarget()
-		if focused != nil {
-			if ie, ok := any(ce).(pub.InternalEvent); ok {
-				ie.SetTarget(focused)
-			}
-			if sp, ok := focused.(pub.SelectionProvider); ok {
-				text := sp.SelectedText()
-				if text != "" {
-					ce.Items["text/plain"] = []byte(text)
-				}
-			}
-		}
-	}
+	s.populateClipboard(ce)
+
 	return ce
 }
 
 // synthesizeCut creates a ClipboardEvent{Cut}.
 func (s *Synthesizer) synthesizeCut(_ *pub.KeyEvent) *pub.ClipboardEvent {
 	ce := pub.NewClipboardEvent(pub.EventCut, pub.ClipboardCut)
-	if s.focus != nil {
-		focused := s.focus.FocusedTarget()
-		if focused != nil {
-			if ie, ok := any(ce).(pub.InternalEvent); ok {
-				ie.SetTarget(focused)
-			}
-			if sp, ok := focused.(pub.SelectionProvider); ok {
-				text := sp.SelectedText()
-				if text != "" {
-					ce.Items["text/plain"] = []byte(text)
-				}
-			}
-		}
-	}
+	s.populateClipboard(ce)
+
 	return ce
 }
 
@@ -566,7 +542,6 @@ func (s *Synthesizer) appendHoverTransition(
 	}
 	// Reverse so we dispatch from highest ancestor down to target
 	for _, n := range slices.Backward(enterNodes) {
-
 		me := pub.NewMouseEvent(pub.EventMouseEnter, pos, pub.ButtonNone, mods)
 		me.Hit = pub.HitResult{Target: n}
 		if ie, ok := any(me).(pub.InternalEvent); ok {
@@ -606,4 +581,22 @@ func NewWindowStateChange() *pub.BaseEvent {
 // typically implemented by the engine.
 type HitTester interface {
 	HitTest(x, y float32) pub.EventTarget
+}
+
+func (s *Synthesizer) populateClipboard(ce *pub.ClipboardEvent) {
+	if s.focus == nil {
+		return
+	}
+	focused := s.focus.FocusedTarget()
+	if focused != nil {
+		if ie, ok := any(ce).(pub.InternalEvent); ok {
+			ie.SetTarget(focused)
+		}
+		if sp, ok := focused.(pub.SelectionProvider); ok {
+			text := sp.SelectedText()
+			if text != "" {
+				ce.Items["text/plain"] = []byte(text)
+			}
+		}
+	}
 }

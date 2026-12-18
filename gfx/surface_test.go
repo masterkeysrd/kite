@@ -65,12 +65,10 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	}
 	mw2 := pAppHost.window(0)
 	pAppHost.check(t, func() bool {
-
 		_, ok := mw2.AppMenu().FindByID("new")
 		return ok
 	}, "AppMenuTarget populated when HasAppMenuHost() == true")
 	pAppHost.stop(t)
-
 }
 
 func TestAppMenuPresentationSwitching(t *testing.T) {
@@ -93,7 +91,6 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 	// Initial Auto on an OS-hosted window: the OS target receives the AppMenu,
 	// the presentation is Native, and the AppMenu slot renders nothing.
 	pApp.check(t, func() bool {
-
 		_, ok := mw.AppMenu().FindByID("reload")
 		return ok
 	}, "OS AppMenu target populated under Auto")
@@ -111,7 +108,6 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 		return hasElement(t, win, "kite-menubar")
 	}, "AppMenu slot to render a bar under Managed")
 	pApp.check(t, func() bool {
-
 		_, ok := mw.AppMenu().FindByID("reload")
 		return ok
 	}, "OS menu retained with explicit form")
@@ -131,7 +127,6 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 		win.SetAppMenuForm(gfx.AppMenuAuto)
 	})
 	pApp.check(t, func() bool {
-
 		_, ok := mw.AppMenu().FindByID("reload")
 		return ok
 	}, "OS AppMenu target restored under Auto")
@@ -189,7 +184,6 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 		return hasElement(t, win, "kite-menubutton") && !hasElement(t, win, "kite-menubar")
 	}, "only the titlebar slot to draw")
 	pApp.check(t, func() bool {
-
 		_, ok := mw.AppMenu().FindByID("reload")
 		return ok
 	}, "OS menu retained with explicit form")

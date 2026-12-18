@@ -96,7 +96,7 @@ func TestAutomation(t *testing.T) {
 				}
 			}
 			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, httptest.NewRequest("GET", "/debug/idle?timeout=1ms", nil))
+			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/debug/idle?timeout=1ms", nil))
 			if w.Code != 408 {
 				t.Errorf("stopped loop: %d", w.Code)
 			}

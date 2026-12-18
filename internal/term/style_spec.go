@@ -221,7 +221,11 @@ func computePseudoState(n dom.Node, de internaldom.DirtyElement, opts StyleSpecO
 	}
 
 	if doc := n.OwnerDocument(); doc != nil {
-		if cf := doc.CurrentFocus(); cf != nil && !internaldom.IsUANode(n) {
+		resolveFocus := func() {
+			cf := doc.CurrentFocus()
+			if cf == nil || internaldom.IsUANode(n) {
+				return
+			}
 			et := n.EventTarget()
 			isFocused := cf == n || (et != nil && (cf == et || cf.EventTarget() == et)) || cf == outer
 			if isFocused {
@@ -234,6 +238,8 @@ func computePseudoState(n dom.Node, de internaldom.DirtyElement, opts StyleSpecO
 				ps |= style.PseudoFocusWithin
 			}
 		}
+
+		resolveFocus()
 	}
 
 	if isDisabledNode(n) || (outer != nil && isDisabledNode(outer)) {

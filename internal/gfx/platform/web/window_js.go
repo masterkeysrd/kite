@@ -193,7 +193,8 @@ func CreateWindow(opts backend.WindowOptions, choice Canvas) (*Window, error) {
 			cb.Release()
 		})
 	}
-	if browser.Get("matchMedia").Type() == js.TypeFunction {
+
+	watchMedia := func() {
 		w.schemeQuery = browser.Call("matchMedia", "(prefers-color-scheme: dark)")
 		w.reducedMotionQuery = browser.Call("matchMedia", "(prefers-reduced-motion: reduce)")
 		w.highContrastQuery = browser.Call("matchMedia", "(prefers-contrast: more)")
@@ -239,6 +240,10 @@ func CreateWindow(opts backend.WindowOptions, choice Canvas) (*Window, error) {
 				w.emit(&backend.RawThemeEvent{Theme: t})
 			})
 		}
+	}
+
+	if browser.Get("matchMedia").Type() == js.TypeFunction {
+		watchMedia()
 	}
 	w.bindInput()
 	return w, nil

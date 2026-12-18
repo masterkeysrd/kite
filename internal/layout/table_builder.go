@@ -686,7 +686,8 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
 	}
 
 	// Horizontal internal junctions (col j | col j+1) and cell-vs-cell suppression.
-	if numCols > 1 {
+
+	resolveJunctions := func() {
 		grid.ColJunctionOverlap = reuseSlice(grid.ColJunctionOverlap, numCols-1)
 		for ri := range grid.Rows {
 			row := &grid.Rows[ri]
@@ -698,7 +699,7 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
 				rightCol := cell.ColStart + cell.ColSpan - 1
 				endR := min(ri+cell.RowSpan, numRows)
 
-				if cell.ColStart > 0 && lEdge.width > 0 {
+				compareLeft := func() {
 					allBeatenLeft := true
 					for r := ri; r < endR; r++ {
 						lRef := cellAt[r*numCols+cell.ColStart-1]
@@ -725,7 +726,11 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
 					}
 				}
 
-				if rightCol < numCols-1 && rEdge.width > 0 {
+				if cell.ColStart > 0 && lEdge.width > 0 {
+					compareLeft()
+				}
+
+				compareRight := func() {
 					allBeatenRight := true
 					for r := ri; r < endR; r++ {
 						rRef := cellAt[r*numCols+rightCol+1]
@@ -751,6 +756,10 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
 						cell.SuppressedBorders |= EdgeRight
 					}
 				}
+
+				if rightCol < numCols-1 && rEdge.width > 0 {
+					compareRight()
+				}
 			}
 		}
 
@@ -771,21 +780,28 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
 					if lEdge.width == 0 || rEdge.width == 0 {
 						continue
 					}
-					if leftCell.SuppressedBorders&EdgeRight == 0 && rightCell.SuppressedBorders&EdgeLeft == 0 {
-						if leftCell.RowSpan == 1 && !borderWinsStrictly(lEdge, rEdge) {
-							leftCell.SuppressedBorders |= EdgeRight
-						} else if rightCell.RowSpan == 1 && !borderWinsStrictly(rEdge, lEdge) {
-							rightCell.SuppressedBorders |= EdgeLeft
-						}
+					if leftCell.SuppressedBorders&EdgeRight != 0 ||
+						rightCell.SuppressedBorders&EdgeLeft != 0 {
+						continue
+					}
+					if leftCell.RowSpan == 1 && !borderWinsStrictly(lEdge, rEdge) {
+						leftCell.SuppressedBorders |= EdgeRight
+					} else if rightCell.RowSpan == 1 && !borderWinsStrictly(rEdge, lEdge) {
+						rightCell.SuppressedBorders |= EdgeLeft
 					}
 				}
 			}
 		}
 	}
 
+	if numCols > 1 {
+		resolveJunctions()
+	}
+
 	// Table outer left / right edges vs col 0 / col numCols-1 cells (only when table padding == 0).
 	tableComp := b.node.LayoutStyle()
-	if tableComp.Padding.Left == 0 && tableComp.BorderWidth.Left > 0 {
+
+	resolveLeftEdge := func() {
 		tLeft := borderEdgeOf(tableComp, EdgeLeft)
 		allCovered := true
 		anyNonEmpty := false
@@ -830,7 +846,11 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
 		}
 	}
 
-	if tableComp.Padding.Right == 0 && tableComp.BorderWidth.Right > 0 {
+	if tableComp.Padding.Left == 0 && tableComp.BorderWidth.Left > 0 {
+		resolveLeftEdge()
+	}
+
+	resolveRightEdge := func() {
 		tRight := borderEdgeOf(tableComp, EdgeRight)
 		allCovered := true
 		anyNonEmpty := false
@@ -875,6 +895,10 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
 		}
 	}
 
+	if tableComp.Padding.Right == 0 && tableComp.BorderWidth.Right > 0 {
+		resolveRightEdge()
+	}
+
 	// Pre-resolve vertical (top/bottom) and row-level SuppressedBorders before cell
 	// layout so cells receive their final EdgeMask via ConstraintSpace without copying
 	// fragments afterward.
@@ -914,18 +938,11 @@ func (b *TableFragmentBuilder) preResolveVerticalSuppression() {
 		var prevRow *tableRowGrid
 		var collapsedAgainstTableTop bool
 
-		if isFirstInSection {
-			if !prevSecBottomGap && !rowData.SectionHasTopGap {
-				if lastBottom.width > 0 && rowData.TopEdge.width > 0 {
-					if atTop {
-						collapsedAgainstTableTop = true
-					} else {
-						prevRow = lastNonEmpty
-					}
-				}
-			}
-		} else {
-			if lastBottom.width > 0 && rowData.TopEdge.width > 0 {
+		meetsPrevious := !isFirstInSection || (!prevSecBottomGap && !rowData.SectionHasTopGap)
+		if meetsPrevious && lastBottom.width > 0 && rowData.TopEdge.width > 0 {
+			if isFirstInSection && atTop {
+				collapsedAgainstTableTop = true
+			} else {
 				prevRow = lastNonEmpty
 			}
 		}

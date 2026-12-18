@@ -145,7 +145,6 @@ func TestComponentRegistry_GCCleanup(t *testing.T) {
 }
 
 func TestSimpleComponents(t *testing.T) {
-
 	t.Run("FC with NoProps", func(t *testing.T) {
 		simple := kitex.FC("Simple", func(_ kitex.NoProps) kitex.Node {
 			return boxWith(testProps{ID: "simple-box"})
@@ -174,7 +173,6 @@ func TestSimpleComponents(t *testing.T) {
 }
 
 func TestComponentAndContainerAPI(t *testing.T) {
-
 	t.Run("Component zero-props and explicit props", func(t *testing.T) {
 		type LabelProps struct {
 			Text string

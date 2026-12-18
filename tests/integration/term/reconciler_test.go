@@ -86,7 +86,6 @@ func TestReconciler_ComponentEventListenerUpdate(t *testing.T) {
 	if calledWithVal != 20 {
 		t.Errorf("expected calledWithVal to be updated to 20, got %d (closure was not updated)", calledWithVal)
 	}
-
 }
 
 func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
@@ -134,7 +133,6 @@ func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
 	if calledWithVal != 20 {
 		t.Errorf("expected calledWithVal to be updated to 20, got %d (closure was not updated)", calledWithVal)
 	}
-
 }
 
 func TestReconciler_ComponentStaleClosureValue(t *testing.T) {
@@ -192,7 +190,6 @@ func matchingComponents(name string) []*kitex.VDOMSnapshot {
 func hasComponent(name string) bool { return len(matchingComponents(name)) > 0 }
 
 func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
-
 	b := headless.New(80, 24)
 	eng := term.New(b)
 	doc := eng.Document()
@@ -240,7 +237,6 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 }
 
 func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
-
 	b := headless.New(80, 24)
 	eng := term.New(b)
 	doc := eng.Document()

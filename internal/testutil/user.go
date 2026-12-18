@@ -134,7 +134,6 @@ func (u *Driver) press(k key.Key) {
 	}
 	u.send(k)
 	u.settle()
-
 }
 
 // Type clicks the control and enters literal text.

@@ -8,7 +8,6 @@ import (
 
 // requireNode fails the test if got != want.
 func requireNode(t *testing.T, label string, got, want dom.Node) {
-
 	t.Helper()
 	if got != want {
 		t.Errorf("%s: got %v, want %v", label, got, want)
@@ -222,7 +221,6 @@ func TestElement_NeedsSync_OnMutation(t *testing.T) {
 	if !AsDirty(doc).ChildNeedsSync() {
 		t.Errorf("ChildNeedsSync should be true on document after child removal")
 	}
-
 }
 
 func TestElement_Attributes(t *testing.T) {

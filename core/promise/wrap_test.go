@@ -117,7 +117,6 @@ func TestWrap_Cancellation(t *testing.T) {
 func TestWrap_ExpiredDeadline(t *testing.T) {
 	for name, wrap := range contextWrappers() {
 		t.Run(name, func(t *testing.T) {
-
 			ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 			defer cancel()
 			p := wrap(ctx, func(context.Context) (int, error) {
@@ -134,7 +133,6 @@ func TestWrap_ExpiredDeadline(t *testing.T) {
 func TestWrap_CallerCancellationWithoutScheduler(t *testing.T) {
 	for name, wrap := range contextWrappers() {
 		t.Run(name, func(t *testing.T) {
-
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			p := wrap(ctx, func(ctx context.Context) (int, error) {
@@ -154,7 +152,6 @@ func TestWrap_CallerCancellationWithoutScheduler(t *testing.T) {
 }
 
 func TestWrap(t *testing.T) {
-
 	syncFn := func(ctx context.Context) (string, error) {
 		return "wrapped", nil
 	}
@@ -172,7 +169,6 @@ func TestWrap(t *testing.T) {
 }
 
 func TestWrapWithProps(t *testing.T) {
-
 	type Props struct {
 		ID int
 	}

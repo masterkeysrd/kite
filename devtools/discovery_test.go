@@ -42,7 +42,7 @@ func TestKDPDiscovery(t *testing.T) {
 		{path: "/json/version", want: []byte(`"protocolVersion":"0.1"`)},
 		{path: "/json/protocol", want: schema},
 	} {
-		r := httptest.NewRequest("GET", srv.URL+tc.path, nil)
+		r := httptest.NewRequest(http.MethodGet, srv.URL+tc.path, nil)
 		r.RemoteAddr = "127.0.0.1:8000"
 		w := httptest.NewRecorder()
 		hub.ServeHTTP(w, r)

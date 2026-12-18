@@ -271,15 +271,7 @@ func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 	}
 
 	if ref == nil {
-		// Link as last child.
-		newBase.prev = b.lastChild
-		newBase.next = nil
-		if b.lastChild != nil {
-			asBase(b.lastChild).next = newChild
-		} else {
-			b.firstChild = newChild
-		}
-		b.lastChild = newChild
+		b.linkLast(newChild, newBase)
 	} else {
 		// Link before ref.
 		if ref.Parent() != b.self {
@@ -429,4 +421,16 @@ func Unwrap(n dom.Node) dom.Node {
 		return w.Unwrap()
 	}
 	return nil
+}
+
+func (b *BaseNode) linkLast(newChild dom.Node, newBase *BaseNode) {
+	// Link as last child.
+	newBase.prev = b.lastChild
+	newBase.next = nil
+	if b.lastChild != nil {
+		asBase(b.lastChild).next = newChild
+	} else {
+		b.firstChild = newChild
+	}
+	b.lastChild = newChild
 }

@@ -258,22 +258,7 @@ func (m *Manager) PushScope(s *dom.FocusScope) {
 		if m.IsFocusable(s.Autofocus, s) {
 			m.setFocus(s.Autofocus, ReasonProgrammatic)
 		} else {
-			// If the autofocus target itself is not focusable, walk its descendants
-			// in pre-order to find the first focusable element.
-			var firstFocusable dom.Element
-			walkPreOrder(s.Autofocus, func(n dom.Node) {
-				if firstFocusable != nil {
-					return
-				}
-				if el, ok := n.(dom.Element); ok && el != s.Autofocus {
-					if m.IsFocusable(el, s) {
-						firstFocusable = el
-					}
-				}
-			})
-			if firstFocusable != nil {
-				m.setFocus(firstFocusable, ReasonProgrammatic)
-			}
+			m.focusDescendant(s)
 		}
 	}
 }
@@ -502,4 +487,23 @@ func (m *Manager) MoveCaret(dir dom.Direction) bool {
 		return true
 	}
 	return false
+}
+
+func (m *Manager) focusDescendant(s *dom.FocusScope) {
+	// If the autofocus target itself is not focusable, walk its descendants
+	// in pre-order to find the first focusable element.
+	var firstFocusable dom.Element
+	walkPreOrder(s.Autofocus, func(n dom.Node) {
+		if firstFocusable != nil {
+			return
+		}
+		if el, ok := n.(dom.Element); ok && el != s.Autofocus {
+			if m.IsFocusable(el, s) {
+				firstFocusable = el
+			}
+		}
+	})
+	if firstFocusable != nil {
+		m.setFocus(firstFocusable, ReasonProgrammatic)
+	}
 }

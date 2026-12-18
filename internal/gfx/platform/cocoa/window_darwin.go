@@ -219,26 +219,8 @@ func openWindow(opts backend.WindowOptions, appOwner *App, in backend.Inbox) (*W
 	w.view.SetWantsLayer(true)
 	panelRadius := float64(10)
 	resolved, hasBackdrop := resolveMacOSBackdropMaterial(opts.MacOS.BackdropMaterial, opts.Backdrop, opts.Role == backend.WindowRolePanel, appkit.GlassEffectAvailable())
-	if hasBackdrop && resolved.glass {
-		gv := appkit.NewGlassEffectView(frame)
-		if !gv.IsNil() {
-			panelRadius = 13
-			gv.SetStyle(resolved.style)
-			gv.SetCornerRadius(panelRadius)
-			gv.SetClipsToBounds(true)
-			gv.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
-			w.view.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
-			gv.SetContentView(w.view)
-			w.native.SetContentView(gv.View())
-			w.native.SetOpaque(false)
-			w.native.SetClearBackground()
-			w.glassView = gv
-			w.backdrop = opts.Backdrop
-			w.backdropActive = true
-		} else {
-			w.native.SetContentView(w.view)
-		}
-	} else if hasBackdrop {
+
+	installMaterial := func() {
 		material := resolved.material
 		ev := appkit.NewVisualEffectView(frame)
 		if !ev.IsNil() {
@@ -262,6 +244,33 @@ func openWindow(opts backend.WindowOptions, appOwner *App, in backend.Inbox) (*W
 		} else {
 			w.native.SetContentView(w.view)
 		}
+	}
+
+	installGlass := func() {
+		gv := appkit.NewGlassEffectView(frame)
+		if !gv.IsNil() {
+			panelRadius = 13
+			gv.SetStyle(resolved.style)
+			gv.SetCornerRadius(panelRadius)
+			gv.SetClipsToBounds(true)
+			gv.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+			w.view.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+			gv.SetContentView(w.view)
+			w.native.SetContentView(gv.View())
+			w.native.SetOpaque(false)
+			w.native.SetClearBackground()
+			w.glassView = gv
+			w.backdrop = opts.Backdrop
+			w.backdropActive = true
+		} else {
+			w.native.SetContentView(w.view)
+		}
+	}
+
+	if hasBackdrop && resolved.glass {
+		installGlass()
+	} else if hasBackdrop {
+		installMaterial()
 	} else {
 		w.native.SetContentView(w.view)
 		if w.transparent {
@@ -892,7 +901,8 @@ func (w *Window) SafeInset() geom.Edges {
 	}
 	top := customTitlebarTopInset
 	left := customTitlebarLeadingInset
-	if !w.closed.Load() && !w.native.IsNil() && foundation.IsMainThread() {
+
+	readNativeInsets := func() {
 		winFrame := w.native.Frame()
 		layoutRect := w.native.ContentLayoutRect()
 		if winFrame.Size.Height > 0 && layoutRect.Size.Height > 0 {
@@ -906,6 +916,10 @@ func (w *Window) SafeInset() geom.Edges {
 				left = right + customTitlebarLeadingPadding
 			}
 		}
+	}
+
+	if !w.closed.Load() && !w.native.IsNil() && foundation.IsMainThread() {
+		readNativeInsets()
 	}
 	return geom.Edges{
 		Top:  top,

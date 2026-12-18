@@ -134,27 +134,23 @@ func (r *Range) String() string {
 		if t, ok := r.startContainer.(dom.TextNode); ok {
 			runes := []rune(t.Data())
 			start, end := r.startOffset, r.endOffset
-			if start < 0 {
-				start = 0
-			}
-			if end > len(runes) {
-				end = len(runes)
-			}
+			start = max(start, 0)
+			end = min(end, len(runes))
 			if start >= end {
 				return ""
 			}
 			return string(runes[start:end])
-		} else {
-			// Element container.
-			idx := 0
-			for child := range LayoutChildren(r.startContainer) {
-				if idx >= r.startOffset && idx < r.endOffset {
-					writeText(child)
-				}
-				idx++
-			}
-			return sb.String()
 		}
+		// Element container.
+		idx := 0
+		for child := range LayoutChildren(r.startContainer) {
+			if idx >= r.startOffset && idx < r.endOffset {
+				writeText(child)
+			}
+			idx++
+		}
+
+		return sb.String()
 	}
 
 	// 2. Slow path: different containers.
@@ -166,6 +162,18 @@ func (r *Range) String() string {
 		isStart := n == r.startContainer
 		isEnd := n == r.endContainer
 
+		walkStartChildren := func() bool {
+			idx := 0
+			for child := range LayoutChildren(n) {
+				if idx >= r.startOffset && !walk(child) {
+					return false
+				}
+				idx++
+			}
+
+			return true // Done with this subtree.
+		}
+
 		// 2a. Handle Start Container.
 		if !started && isStart {
 			started = true
@@ -176,21 +184,11 @@ func (r *Range) String() string {
 				}
 				// Handled start; walk() will return true and continue.
 			} else {
-				idx := 0
-				for child := range LayoutChildren(n) {
-					if idx >= r.startOffset {
-						if !walk(child) {
-							return false
-						}
-					}
-					idx++
-				}
-				return true // Done with this subtree.
+				return walkStartChildren()
 			}
 		}
 
-		// 2b. Handle End Container.
-		if isEnd {
+		walkEnd := func() bool {
 			if t, ok := n.(dom.TextNode); ok {
 				if started {
 					runes := []rune(t.Data())
@@ -200,19 +198,24 @@ func (r *Range) String() string {
 					}
 				}
 				return false // Stop walking altogether.
-			} else {
-				idx := 0
-				for child := range LayoutChildren(n) {
-					if started && idx >= r.endOffset {
-						return false // Stop.
-					}
-					if !walk(child) {
-						return false
-					}
-					idx++
-				}
-				return false // Finished end container.
 			}
+			idx := 0
+			for child := range LayoutChildren(n) {
+				if started && idx >= r.endOffset {
+					return false // Stop.
+				}
+				if !walk(child) {
+					return false
+				}
+				idx++
+			}
+
+			return false // Finished end container.
+		}
+
+		// 2b. Handle End Container.
+		if isEnd {
+			return walkEnd()
 		}
 
 		// 2c. Contribution of nodes fully inside the range.
