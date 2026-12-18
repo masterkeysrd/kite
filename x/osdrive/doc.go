@@ -1,5 +1,6 @@
-//go:generate go run ../../internal/tools/gencabi -build darwin -out cabi_gen_darwin.go
-//go:generate go run ../../internal/tools/genobjc
+//go:generate -command gencabi go run ../../internal/tools/gencabi
+//go:generate gencabi -spec spec.go -build darwin -out cabi_gen_darwin.go
+//go:generate go run ../../internal/tools/genobjc -spec spec.go
 
 // Package osdrive observes the desktop and sends guarded input.
 //

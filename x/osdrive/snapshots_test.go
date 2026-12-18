@@ -5,29 +5,6 @@ import (
 	"testing"
 )
 
-func fakeNode(id uintptr, visit func(uintptr) bool) Node {
-	switch id {
-	case 1:
-		if visit(2) {
-			visit(4)
-		}
-
-		return Node{Role: "AXWindow"}
-	case 2:
-		visit(3)
-
-		return Node{Role: "AXGroup"}
-	case 3:
-		return Node{Role: "AXTextField", Subrole: "AXSecureTextField", Value: "secret"}
-	default:
-		return Node{
-			Role:   "AXButton",
-			Value:  "7",
-			Bounds: Rect{Origin: Point{X: -10, Y: 5}, Size: Size{Width: 6, Height: 9}},
-		}
-	}
-}
-
 func TestSnapshot(t *testing.T) {
 	for _, tc := range []struct {
 		opts      ReadOptions
@@ -60,16 +37,6 @@ func TestSnapshot(t *testing.T) {
 		if _, ok := tree.Find("e" + strconv.Itoa(len(tc.roles)+1)); ok {
 			t.Error("extra node")
 		}
-	}
-}
-
-func checkNode(t *testing.T, n *Node) {
-	t.Helper()
-	if n.Role == "textfield" && (n.Value != "" || n.Subrole != "securetextfield") {
-		t.Error("invalid secure field")
-	}
-	if n.Role == "button" && (n.Value != "7" || n.Center() != (Point{X: -7, Y: 9.5})) {
-		t.Errorf("bad button %+v", n)
 	}
 }
 
@@ -139,5 +106,61 @@ func TestMatchAX(t *testing.T) {
 				t.Errorf("matchAX = %d, want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestContainingDisplay(t *testing.T) {
+	size := Size{Width: 100, Height: 100}
+	displays := []Display{
+		{ID: 1, Main: true, Bounds: Rect{Size: size}},
+		{ID: 2, Bounds: Rect{Origin: Point{X: -100}, Size: size}},
+	}
+
+	for _, tc := range []struct {
+		x    float64
+		want DisplayID
+	}{
+		{x: -80, want: 2},
+		{x: -50, want: 1},
+		{x: -20, want: 1},
+		{x: 100, want: 0},
+	} {
+		r := Rect{Origin: Point{X: tc.x}, Size: size}
+		if got := r.display(displays); got != tc.want {
+			t.Errorf("%+v: display %d, want %d", r, got, tc.want)
+		}
+	}
+}
+
+func fakeNode(id uintptr, visit func(uintptr) bool) Node {
+	switch id {
+	case 1:
+		if visit(2) {
+			visit(4)
+		}
+
+		return Node{Role: "AXWindow"}
+	case 2:
+		visit(3)
+
+		return Node{Role: "AXGroup"}
+	case 3:
+		return Node{Role: "AXTextField", Subrole: "AXSecureTextField", Value: "secret"}
+	default:
+		return Node{
+			Role:   "AXButton",
+			Value:  "7",
+			Bounds: Rect{Origin: Point{X: -10, Y: 5}, Size: Size{Width: 6, Height: 9}},
+		}
+	}
+}
+
+func checkNode(t *testing.T, n *Node) {
+	t.Helper()
+	if n.Role == "textfield" && (n.Value != "" || n.Subrole != "securetextfield") {
+		t.Error("invalid secure field")
+	}
+	if n.Role == "button" && (n.Value != "7" || n.Center() != (Point{X: -7, Y: 9.5})) {
+		t.Errorf("bad button %+v", n)
 	}
 }

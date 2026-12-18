@@ -34,6 +34,73 @@ func (r *recorder) session() *Session {
 	}
 }
 
+func TestParseKey(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want Key
+	}{
+		{"cmd+a", Key{'a', Command}},
+		{"Super+Shift+Tab", Key{Tab, Command | Shift}},
+		{"ctrl+option+left", Key{ArrowLeft, Control | Alt}},
+		{"control+alt+ArrowDown", Key{ArrowDown, Control | Option}},
+		{"command+space", Key{Space, Super}},
+		{"alt++", Key{'+', Option}},
+		{"Enter", Key{Enter, 0}}, {"escape", Key{Escape, 0}},
+		{"F1", Key{F1, 0}}, {"shift+f12", Key{F12, Shift}},
+		{"RightCommand", Key{RightCommand, 0}}, {"shift", Key{LeftShift, 0}},
+		{"Z", Key{'Z', 0}}, {"日", Key{'日', 0}}, {"+", Key{'+', 0}},
+	} {
+		got, err := ParseKey(tc.text)
+		if err != nil || got != tc.want {
+			t.Errorf("ParseKey(%q) = %+v, %v; want %+v", tc.text, got, err, tc.want)
+		}
+	}
+	for _, text := range []string{
+		"", "cmd+", "+a", "shift++x", "alt+option+x", "x+y", "f13", "\n", "\xff", "ab",
+	} {
+		if got, err := ParseKey(text); err == nil {
+			t.Errorf("ParseKey(%q) accepted as %+v", text, got)
+		}
+	}
+}
+
+func TestPhysical(t *testing.T) {
+	for _, tc := range []struct {
+		r    Code
+		code uint16
+		mod  Mod
+		ok   bool
+	}{
+		{'a', 0, 0, true}, {'Z', 6, Shift, true}, {'!', 18, Shift, true},
+		{'i', 34, 0, true}, {'n', 45, 0, true}, {'m', 46, 0, true}, {'?', 44, Shift, true},
+		{' ', 49, 0, true}, {Enter, 36, 0, true}, {ArrowLeft, 123, 0, true}, {'日', 0, 0, false},
+	} {
+		c, m, ok := physical(tc.r)
+		if c != tc.code || m != tc.mod || ok != tc.ok {
+			t.Errorf("%q: got %d %v %v", tc.r, c, m, ok)
+		}
+	}
+}
+
+func TestSources(t *testing.T) {
+	for _, tc := range []struct {
+		want  InputSource
+		id    string
+		match bool
+	}{
+		{InputSource{Kind: Japanese}, "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese", true},
+		{InputSource{Kind: Japanese}, "com.apple.inputmethod.Kotoeri.RomajiTyping.Roman", false},
+		{InputSource{Kind: Default}, "com.apple.keylayout.ABC", true},
+		{InputSource{Kind: Pinyin}, "com.apple.inputmethod.SCIM.ITABC", true},
+		{InputSource{Kind: Korean}, "com.apple.inputmethod.Korean.2SetKorean", true},
+		{InputSource{ID: "x"}, "x", true}, {InputSource{}, "x", false},
+	} {
+		if tc.want.matches(tc.id) != tc.match {
+			t.Errorf("%+v vs %s", tc.want, tc.id)
+		}
+	}
+}
+
 func TestMouseCount(t *testing.T) {
 	for _, tc := range []struct {
 		action MouseAction

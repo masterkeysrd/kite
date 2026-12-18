@@ -7,6 +7,44 @@ import (
 	"time"
 )
 
+// MouseAction identifies a pointer transition.
+type MouseAction uint8
+
+const (
+	// Click sends both button transitions.
+	Click MouseAction = iota
+	// Move repositions the pointer.
+	Move
+	// MouseDown depresses the button.
+	MouseDown
+	// MouseUp releases the button.
+	MouseUp
+	// Drag moves with the button down.
+	Drag
+)
+
+// Button identifies a mouse button.
+type Button uint8
+
+const (
+	// Left is the primary button.
+	Left Button = iota
+	// Right is the secondary button.
+	Right
+	// Middle is the center button.
+	Middle
+)
+
+// MouseEvent uses global screen points, not backing pixels.
+type MouseEvent struct {
+	Position Point
+	Button   Button
+	Action   MouseAction
+	Mod      Mod
+	// Count is the click count for Click, MouseDown or MouseUp. Zero means one.
+	Count int
+}
+
 // ScrollUnit specifies how the system interprets wheel deltas.
 type ScrollUnit uint8
 
@@ -38,6 +76,31 @@ type DragOptions struct {
 	Steps    int
 	Pause    time.Duration
 	Mod      Mod
+}
+
+// Mouse sends one pointer action.
+func (s *Session) Mouse(e MouseEvent) error {
+	if e.Action > Drag || e.Button > Middle || e.Count < 0 {
+		return errors.New("osdrive: invalid mouse event")
+	}
+	if e.Count == 0 && e.Action != Move && e.Action != Drag {
+		e.Count = 1
+	}
+	if e.Action != Click {
+		return s.emit(event{mouse: &e, mod: e.Mod})
+	}
+
+	for i := range e.Count {
+		for _, action := range [...]MouseAction{MouseDown, MouseUp} {
+			part := e
+			part.Count, part.Action = i+1, action
+			if err := s.emit(event{mouse: &part, mod: e.Mod}); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 // Scroll positions the pointer before sending one guarded wheel event.
