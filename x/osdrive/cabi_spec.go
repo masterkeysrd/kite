@@ -2,6 +2,19 @@
 
 package osdrive
 
+import "github.com/ebitengine/purego/objc"
+
+//gencabi:lib /System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit
+type screenKit interface{}
+
+//gencabi:lib /usr/lib/libSystem.B.dylib
+type dispatch interface {
+	//gencabi:sym dispatch_get_global_queue
+	global(priority int, flags uintptr) uintptr
+	//gencabi:sym dispatch_async
+	async(queue uintptr, block objc.Block)
+}
+
 //gencabi:lib /System/Library/Frameworks/ApplicationServices.framework/ApplicationServices
 type graphics interface {
 	//gencabi:sym AXIsProcessTrusted
@@ -131,6 +144,8 @@ type foundation interface {
 	number(value uintptr, kind int, out *float64) bool
 	//gencabi:sym CFStringGetLength
 	chars(value uintptr) int
+	//gencabi:sym CFRetain
+	retain(object uintptr) uintptr
 	//gencabi:sym CFRelease
 	release(object uintptr)
 	//gencabi:sym CFArrayGetCount

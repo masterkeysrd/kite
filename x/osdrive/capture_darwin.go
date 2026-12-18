@@ -4,41 +4,108 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"math"
 	"unsafe"
 )
 
-func capture(p capturePlan) (Capture, error) {
-	if cg.screenshot == nil {
+type captureRuntime struct {
+	allowed func() bool
+	quartz  func(capturePlan, Rect) (Capture, error)
+	kit     func(capturePlan, Rect) (Capture, error)
+}
+
+func systemCapture() captureRuntime {
+	r := captureRuntime{allowed: cg.capture, kit: capturePlan.snapshotImage}
+	if cg.screenshot != nil {
+		r.quartz = capturePlan.windowListImage
+	}
+
+	return r
+}
+
+var errEmptyImage = fmt.Errorf("capture returned no image: %w", ErrNotFound)
+
+// selectCapture switches only when the symbol is absent or returns no image.
+func (r captureRuntime) selectCapture(p capturePlan) (Capture, error) {
+	if r.quartz != nil {
+		shot, err := r.coreGraphics(p)
+		if !errors.Is(err, errEmptyImage) {
+			return shot, err
+		}
+	}
+
+	return r.screenCaptureKit(p)
+}
+
+func (r captureRuntime) coreGraphics(p capturePlan) (Capture, error) {
+	shot, err := r.read(p, r.quartz)
+	if err == nil && shot.Image == nil {
+		return Capture{}, errEmptyImage
+	}
+
+	return shot, err
+}
+
+func (r captureRuntime) screenCaptureKit(p capturePlan) (Capture, error) {
+	return r.read(p, r.kit)
+}
+
+func (r captureRuntime) read(
+	p capturePlan,
+	take func(capturePlan, Rect) (Capture, error),
+) (Capture, error) {
+	if take == nil {
 		return Capture{}, ErrUnsupported
 	}
-	if !cg.capture() {
+	if !r.allowed() {
 		return Capture{}, fmt.Errorf("screen recording: %w", ErrPermission)
 	}
 
-	available := p.bounds
-	if p.options == singleWindow && p.flags&ignoreFrame == 0 {
-		frame, err := frameBounds(p)
-		if err != nil {
-			return Capture{}, err
-		}
-		available = frame
-	}
-	area, err := p.area(available)
+	area, err := p.area(p.available())
 	if err != nil {
 		return Capture{}, err
 	}
 
-	rect := cgRect{
-		X:      area.Origin.X,
-		Y:      area.Origin.Y,
-		Width:  area.Size.Width,
-		Height: area.Size.Height,
+	return take(p, area)
+}
+
+// ScreenCaptureKit exposes no shadow origin. Use the same transparent canvas
+// in both engines so negative regions address identical points.
+func (p capturePlan) available() Rect {
+	const margin = 128 // Points on each side to accommodate asymmetric window shadows.
+	r := p.bounds
+	if p.options == singleWindow && p.flags&ignoreFrame == 0 {
+		r.Origin.X -= margin
+		r.Origin.Y -= margin
+		r.Size.Width += 2 * margin
+		r.Size.Height += 2 * margin
 	}
-	ref := cg.screenshot(rect, p.options, uint32(p.window), p.flags)
+
+	return r
+}
+
+func (p capturePlan) windowListImage(area Rect) (Capture, error) {
+	ref := cg.screenshot(area.relativeTo(Point{}), p.options, uint32(p.window), p.flags)
 	if ref == 0 {
-		return Capture{}, fmt.Errorf("capture %+v: %w", area, ErrNotFound)
+		return Capture{}, nil
 	}
+
+	return consumeImage(ref, area)
+}
+
+func (r Rect) relativeTo(origin Point) cgRect {
+	return cgRect{
+		X:      r.Origin.X - origin.X,
+		Y:      r.Origin.Y - origin.Y,
+		Width:  r.Size.Width,
+		Height: r.Size.Height,
+	}
+}
+
+func capture(p capturePlan) (Capture, error) {
+	return systemCapture().selectCapture(p)
+}
+
+func consumeImage(ref uintptr, area Rect) (Capture, error) {
 	defer cf.release(ref)
 	img, err := copyImage(ref)
 	if err != nil {
@@ -46,38 +113,6 @@ func capture(p capturePlan) (Capture, error) {
 	}
 
 	return measured(img, area)
-}
-
-// CGRectNull measures the shadow but gives no origin. Reserve the full excess
-// on either side so even asymmetric shadows fit in a known global rectangle.
-func frameBounds(p capturePlan) (Rect, error) {
-	null := cgRect{X: math.Inf(1), Y: math.Inf(1)}
-	plain := cg.screenshot(null, p.options, uint32(p.window), p.flags|ignoreFrame)
-	if plain == 0 {
-		return Rect{}, fmt.Errorf("window pixels: %w", ErrNotFound)
-	}
-	width, height := cg.width(plain), cg.height(plain)
-	cf.release(plain)
-
-	framed := cg.screenshot(null, p.options, uint32(p.window), p.flags)
-	if framed == 0 {
-		return Rect{}, fmt.Errorf("frame pixels: %w", ErrNotFound)
-	}
-	defer cf.release(framed)
-
-	r := p.bounds
-	scale := float64(width) / r.Size.Width
-	if scale <= 0 {
-		return Rect{}, fmt.Errorf("empty window: %w", ErrNotFound)
-	}
-	dx := math.Ceil(float64(max(0, cg.width(framed)-width)) / scale)
-	dy := math.Ceil(float64(max(0, cg.height(framed)-height)) / scale)
-	r.Origin.X -= dx
-	r.Origin.Y -= dy
-	r.Size.Width += 2 * dx
-	r.Size.Height += 2 * dy
-
-	return r, nil
 }
 
 func copyImage(ref uintptr) (*image.RGBA, error) {

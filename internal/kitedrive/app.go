@@ -72,23 +72,32 @@ func Launch(ctx context.Context, app App) (*App, error) {
 	return &app, nil
 }
 
-func (a *App) start(ctx context.Context) error {
+func buildBinary(ctx context.Context, binary, pkg string) (string, error) {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
-		return errors.New("cannot locate Kite root")
+		return "", errors.New("cannot locate Kite root")
 	}
 	root := filepath.Dir(filepath.Dir(filepath.Dir(file)))
+	build := exec.CommandContext(ctx, "go", "build", "-o", binary, pkg)
+	build.Dir = root
+	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-modcacherw")
+	if out, err := build.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("build: %w\n%s", err, out)
+	}
+
+	return root, nil
+}
+
+func (a *App) start(ctx context.Context) error {
 	dir, err := os.MkdirTemp("", "kitedrive-")
 	if err != nil {
 		return err
 	}
 	a.dir = dir
 	binary := filepath.Join(dir, "example")
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, a.Example)
-	build.Dir = root
-	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-modcacherw")
-	if out, err := build.CombinedOutput(); err != nil {
-		return fmt.Errorf("build: %w\n%s", err, out)
+	root, err := buildBinary(ctx, binary, a.Example)
+	if err != nil {
+		return err
 	}
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

@@ -148,6 +148,7 @@ export default defineConfig({
             { label: 'DevTools', slug: 'tooling/devtools' },
             { label: 'Kite DevTools Protocol', slug: 'tooling/kdp' },
             { label: 'End-to-end tests', slug: 'tooling/e2e' },
+            { label: 'Desktop control (osdrive)', slug: 'tooling/osdrive' },
             { label: 'Performance', slug: 'tooling/performance' },
           ],
         },

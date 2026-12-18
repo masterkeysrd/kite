@@ -21,6 +21,9 @@ type CaptureOptions struct {
 	Mode   CaptureMode
 }
 
+// ErrTimeout indicates that a capture request exceeded its deadline.
+var ErrTimeout = errors.New("osdrive: capture timed out")
+
 // CaptureMode selects the layers included in a window capture.
 type CaptureMode uint8
 
@@ -42,6 +45,7 @@ const (
 )
 
 type capturePlan struct {
+	display DisplayID
 	bounds  Rect
 	options uint32
 	window  WindowID
@@ -66,12 +70,17 @@ func (d Display) Capture(opts CaptureOptions) (Capture, error) {
 		return Capture{}, err
 	}
 
-	return capture(capturePlan{
-		bounds:  live.Bounds,
+	return capture(live.plan(opts.Region))
+}
+
+func (d Display) plan(region Rect) capturePlan {
+	return capturePlan{
+		display: d.ID,
+		bounds:  d.Bounds,
 		options: composite,
 		flags:   bestResolution,
-		region:  opts.Region,
-	})
+		region:  region,
+	}
 }
 
 // Capture reads a visible window. Negative offsets can address its shadow
@@ -94,6 +103,7 @@ func (w Window) plan(opts CaptureOptions) (capturePlan, error) {
 		return capturePlan{}, fmt.Errorf("window %d: %w", w.ID, ErrNotFound)
 	}
 	p := capturePlan{
+		display: w.Display,
 		bounds:  w.Bounds,
 		options: singleWindow,
 		window:  w.ID,

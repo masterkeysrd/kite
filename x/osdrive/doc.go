@@ -1,4 +1,5 @@
 //go:generate go run ../../internal/tools/gencabi -build darwin -out cabi_gen_darwin.go
+//go:generate go run ../../internal/tools/genobjc
 
 // Package osdrive observes the desktop and sends guarded input.
 //
@@ -12,6 +13,12 @@
 // origin. Image dimensions are backing pixels; divide by Capture.Scale and add
 // Bounds.Origin for global points. WindowOnly excludes shadows and occlusion,
 // WithFrame includes the shadow, and OnScreen includes covering windows.
+//
+// macOS serves one capturing process at a time. While it lives, a second
+// capturer can stall about 30 seconds per call. Use one capturing process or
+// serialize short-lived processes, one per capture. See docs/tooling/osdrive.md.
+// Asynchronous requests have independent five-second deadlines and return
+// errors wrapping ErrTimeout without retrying.
 //
 // Check reports desktop readiness without prompting. On macOS, windows,
 // accessibility trees and input require Accessibility. Other apps' window

@@ -26,10 +26,11 @@ input source, including after an assertion failure.
    `go run ./internal/tools/osdoctor -check`.
 2. In **Keyboard → Text Input → Edit**, enable ABC or US and Japanese – Romaji.
    Select Hiragana for Japanese and disable Live Conversion for the unconverted test.
-3. Run the tagged suite, bypassing cached test results:
+3. Stop any capture service. Run one package at a time with `-p 1` so the
+   test processes do not compete for screen capture:
 
    ```sh
-   CGO_ENABLED=0 go test -tags e2e -count=1 -timeout 5m ./tests/e2e/...
+   CGO_ENABLED=0 go test -tags e2e -p 1 -count=1 -timeout 5m ./x/osdrive ./tests/e2e/...
    ```
 
 Missing permissions, a locked session or an unsupported platform skip the suite.
@@ -59,6 +60,16 @@ object's origin. The default window image excludes covers and shadows. Choose
 `WithFrame` for shadows or `OnScreen` for visible overlaps. Divide image pixel
 coordinates by `Capture.Scale` and add `Capture.Bounds.Origin` for screen points
 (right and down from the main display's top left).
+
+macOS capture uses the available system capture framework and requires Screen
+Recording (`ErrPermission`). Asynchronous discovery and screenshot requests each
+have a five-second deadline. Check `errors.Is(err, osdrive.ErrTimeout)`; capture
+does not retry on timeout. `WithFrame` reserves 128 points on each side for
+shadows and transparent padding. A negative region origin can select that margin.
+
+`tests/e2e` runs [osdcapture](./osdrive.md) once per screenshot. The `x/osdrive`
+engine tests call the capture APIs directly. Never run them concurrently with
+`tests/e2e` or another capturing process; use `-p 1` as shown above.
 
 `Window.Focus` raises a window without posting input. Use a session guarded by
 `ProcessGuard(window.Owner.PID)` for clicks, drags, scrolling and typing. If a

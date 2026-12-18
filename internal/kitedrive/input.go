@@ -102,7 +102,8 @@ func (a *App) Screenshot(ctx context.Context, q string) (image.Image, error) {
 		Origin: origin,
 		Size:   osdrive.Size{Width: float64(r.Size.Width), Height: float64(r.Size.Height)},
 	}
-	shot, err := target.Capture(osdrive.CaptureOptions{Mode: osdrive.OnScreen, Region: region})
+	opts := osdrive.CaptureOptions{Mode: osdrive.OnScreen, Region: region}
+	shot, err := CaptureWindow(ctx, target.ID, opts)
 
 	return shot.Image, err
 }

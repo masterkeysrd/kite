@@ -3,11 +3,13 @@
 package e2e
 
 import (
+	"context"
 	"image"
 	"image/color"
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/internal/kitedrive"
 	"github.com/masterkeysrd/kite/x/osdrive"
 )
 
@@ -16,6 +18,61 @@ const (
 	desktopWait  = 10 * time.Second      // Bound asynchronous desktop and AX updates.
 	pollInterval = 30 * time.Millisecond // Observe changes across display frames.
 )
+
+func TestMain(m *testing.M) {
+	m.Run()
+	_ = kitedrive.RemoveCaptureTool()
+}
+
+func TestCaptureToolSerializes(t *testing.T) {
+	client := Launch(t, App{Example: textExample})
+	opened, err := client.app.Window()
+	check(t, err)
+	w := settledWindow(t, opened)
+	opts := osdrive.CaptureOptions{}
+	warm, err := kitedrive.CaptureWindow(t.Context(), w.ID, opts)
+	check(t, err)
+	assertCapture(t, warm)
+
+	const rounds = 3 // Repeat after the tool build is cached.
+	for range rounds {
+		capturePair(t, w.ID)
+	}
+}
+
+func capturePair(t *testing.T, id osdrive.WindowID) {
+	t.Helper()
+	const (
+		workers = 2               // Independent children sharing the default lock file.
+		limit   = 5 * time.Second // A stalled native call takes about 30 seconds.
+	)
+	type result struct {
+		shot    osdrive.Capture
+		err     error
+		elapsed time.Duration
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	defer cancel()
+	start := make(chan struct{})
+	finished := make(chan result, workers)
+	for range workers {
+		go func() {
+			<-start
+			before := time.Now()
+			shot, err := kitedrive.CaptureWindow(ctx, id, osdrive.CaptureOptions{})
+			finished <- result{shot: shot, err: err, elapsed: time.Since(before)}
+		}()
+	}
+	close(start)
+	for range workers {
+		got := <-finished
+		check(t, got.err)
+		if got.elapsed >= limit {
+			t.Errorf("capture took %v", got.elapsed)
+		}
+		assertCapture(t, got.shot)
+	}
+}
 
 func TestDesktopCapture(t *testing.T) {
 	client := Launch(t, App{Example: textExample})
@@ -41,7 +98,7 @@ func TestDesktopCapture(t *testing.T) {
 
 	modes := []osdrive.CaptureMode{osdrive.WindowOnly, osdrive.OnScreen, osdrive.WithFrame}
 	for _, mode := range modes {
-		shot, err := w.Capture(osdrive.CaptureOptions{Mode: mode})
+		shot, err := kitedrive.CaptureWindow(t.Context(), w.ID, osdrive.CaptureOptions{Mode: mode})
 		check(t, err)
 		assertCapture(t, shot)
 		if mode == osdrive.WithFrame && shot.Bounds.Size.Width <= w.Bounds.Size.Width {
@@ -52,9 +109,25 @@ func TestDesktopCapture(t *testing.T) {
 		}
 	}
 
-	shot, err := d.Capture(osdrive.CaptureOptions{})
+	shot, err := kitedrive.CaptureDisplay(t.Context(), d.ID, osdrive.Rect{})
 	check(t, err)
 	assertCapture(t, shot)
+
+	region := osdrive.Rect{
+		Origin: osdrive.Point{X: 8, Y: 8},
+		Size:   osdrive.Size{Width: 80, Height: 40},
+	}
+	crop, err := kitedrive.CaptureWindow(t.Context(), w.ID, osdrive.CaptureOptions{Region: region})
+	check(t, err)
+	region.Origin.X += w.Bounds.Origin.X
+	region.Origin.Y += w.Bounds.Origin.Y
+	if crop.Bounds != region || crop.Scale <= 0 || crop.Image == nil {
+		t.Fatalf("bad crop %+v, want %+v", crop.Bounds, region)
+	}
+	size, s := crop.Image.Bounds().Size(), region.Size
+	if float64(size.X) != s.Width*crop.Scale || float64(size.Y) != s.Height*crop.Scale {
+		t.Errorf("crop pixels %v for %+v at %v", size, region, crop.Scale)
+	}
 }
 
 // settledWindow returns the window once its bounds stop changing, because a
@@ -119,12 +192,13 @@ func TestCoveredWindow(t *testing.T) {
 	check(t, err)
 
 	eventually(t, "composite shows covering window", func() bool {
-		own, err := w.Capture(osdrive.CaptureOptions{})
+		own, err := kitedrive.CaptureWindow(t.Context(), w.ID, osdrive.CaptureOptions{})
 		check(t, err)
 		assertCapture(t, own)
-		screen, err := w.Capture(osdrive.CaptureOptions{Mode: osdrive.OnScreen})
+		opts := osdrive.CaptureOptions{Mode: osdrive.OnScreen}
+		screen, err := kitedrive.CaptureWindow(t.Context(), w.ID, opts)
 		check(t, err)
-		overlay, err := top.Capture(osdrive.CaptureOptions{})
+		overlay, err := kitedrive.CaptureWindow(t.Context(), top.ID, osdrive.CaptureOptions{})
 		check(t, err)
 
 		return showsCover(own, screen, overlay)

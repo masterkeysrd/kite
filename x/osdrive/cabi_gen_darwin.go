@@ -9,7 +9,64 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	"github.com/ebitengine/purego/objc"
 )
+
+type screenKit struct {
+	handle uintptr
+}
+
+func (l *screenKit) load() error {
+	var handle uintptr
+	var err error
+	for _, name := range []string{"/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit"} {
+		handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("osdrive: dlopen failed: %w", err)
+	}
+	l.handle = handle
+	return nil
+}
+
+type dispatch struct {
+	handle uintptr
+	global func(priority int, flags uintptr) uintptr
+	async  func(queue uintptr, block objc.Block)
+}
+
+func (l *dispatch) load() error {
+	var handle uintptr
+	var err error
+	for _, name := range []string{"/usr/lib/libSystem.B.dylib"} {
+		handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("osdrive: dlopen failed: %w", err)
+	}
+	l.handle = handle
+	{
+		addr, err := purego.Dlsym(handle, "dispatch_get_global_queue")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol dispatch_get_global_queue unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.global, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "dispatch_async")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol dispatch_async unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.async, addr)
+	}
+	return nil
+}
 
 type graphics struct {
 	handle         uintptr
@@ -495,6 +552,7 @@ type foundation struct {
 	boolType       func() uintptr
 	number         func(value uintptr, kind int, out *float64) bool
 	chars          func(value uintptr) int
+	retain         func(object uintptr) uintptr
 	release        func(object uintptr)
 	count          func(array uintptr) int
 	at             func(array uintptr, index int) uintptr
@@ -571,6 +629,13 @@ func (l *foundation) load() error {
 			return fmt.Errorf("osdrive: symbol CFStringGetLength unavailable: %w", err)
 		}
 		purego.RegisterFunc(&l.chars, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CFRetain")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CFRetain unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.retain, addr)
 	}
 	{
 		addr, err := purego.Dlsym(handle, "CFRelease")
