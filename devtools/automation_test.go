@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -19,10 +20,7 @@ import (
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
-const (
-	wantNotResponding = -32000
-	automationTimeout = 2 * time.Second
-)
+const automationTimeout = 2 * time.Second
 
 func routes(target inspector.Target) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -73,7 +71,7 @@ func TestAutomation(t *testing.T) {
 func checkAutomation(t *testing.T, port string) {
 	var target inspector.Target
 	var flush func()
-	windowCode := wantUnsupportedPort
+	windowCode := protocol.UnsupportedPort
 	if port == "gfx" {
 		env := gfxtest.New(t, gfxtest.Config{
 			Headless: gfxtest.WindowConfig{Caps: backend.CapScreenCoords},
@@ -114,13 +112,13 @@ func checkAutomation(t *testing.T, port string) {
 	if absent.Nodes == nil || len(absent.Nodes) != 0 {
 		t.Errorf("expected empty array, got %#v", absent.Nodes)
 	}
-	invoke(f, client.DOMQuery, kdp.DOMQueryParams{Q: "bad"}, wantInvalidParams)
+	invoke(f, client.DOMQuery, kdp.DOMQueryParams{Q: "bad"}, protocol.InvalidParams)
 	invalid := kdp.DocumentWaitIdleParams{TimeoutMs: -1}
-	invoke(f, client.DocumentWaitIdle, invalid, wantInvalidParams)
+	invoke(f, client.DocumentWaitIdle, invalid, protocol.InvalidParams)
 
 	f.flush = func() {}
 	short := kdp.DocumentWaitIdleParams{TimeoutMs: 1}
-	invoke(f, client.DocumentWaitIdle, short, wantNotResponding)
+	invoke(f, client.DocumentWaitIdle, short, protocol.NotResponding)
 	flush()
 }
 

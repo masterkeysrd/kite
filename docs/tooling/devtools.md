@@ -21,6 +21,14 @@ kitexdt.Register(inspector)
 
 Leave `ServerAddr` unset for the default `localhost:8080`, or request a loopback ephemeral port as above. The inspector exposes live application state; keep it on loopback. Set `DisableServer: true` to use only X-Ray debugging, or `DisableXRay: true` to leave rendered visuals untouched.
 
+## Dashboard connection
+
+The dashboard opens a same-origin [KDP](kdp.md) WebSocket for the selected target and
+subscribes with `Inspector.enable`. It reconnects automatically. Pause freezes the view;
+Resume displays the latest snapshot. Mini-plugin scripts load over HTTP, while actions
+use `Extensions.action`. The profiler uses `Tracing.start` and `Tracing.stop`. If the
+recording exceeds the 16 MiB response limit, record a shorter interaction.
+
 ## Multiple windows
 
 Call `devtools.InstallWindows` during setup to share a listener across named GFX
@@ -99,7 +107,13 @@ See [Desktop end-to-end tests](./e2e.md) for permission setup and real input.
 2. Press **Ctrl+G** in GFX apps (or click **Grid** in the inspector) to cycle the translucent alignment grid overlay (`Off` → `8px` → `16px` → `Off`).
 3. Press **Ctrl+Shift+C** (or **Alt+P** in Terminal apps where terminals intercept `Ctrl+Shift+C` for copy), or click **Pick** in the inspector, to enter click-to-inspect mode on **both GFX and Terminal** apps: hover any element to highlight its box model live (with full-viewport edge guides in GFX and box-model cell tinting in Terminal, temporarily enabling mouse motion tracking while picking), click to select it in the Web Inspector without triggering controls, or press **Escape** to cancel. Hovering rows in the DOM tree highlights the matching element live in the app window.
 4. Press **F12** to open the Web Inspector. Compare the selected logical element with its layout fragments and style cascade (`Default`, `Raw`, `Intrinsic`, `Computed`): a missing node and an off-screen node need different fixes.
-5. In the **Styles** tab, inspect declared pseudo-rule blocks (`element:hover`, `default:focus-visible`, `element:checked`, `element::selection`, etc.) alongside live active state badges in the node header. Click **`:hov`** in the Styles filter bar to open the **Force element state** panel and toggle `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:disabled`, `:checked`, or `:indeterminate` live on both Terminal and GFX engines (`POST /debug/pseudo`). Disconnecting the last Web Inspector client automatically clears all forced states and debug overlays.
+5. In **Styles**, inspect pseudo-rule blocks (`element:hover`, `default:focus-visible`,
+   `element:checked`, `element::selection`) alongside state badges in the node header.
+   Click **`:hov`** in the Styles filter bar to open **Force element state**. Toggle
+   `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:disabled`,
+   `:checked`, or `:indeterminate` on Terminal and GFX with `Overlay.forcePseudo`.
+   Disabling or disconnecting the last `Inspector` subscriber clears all forced states and
+   debug overlays and restores terminal mouse tracking.
 6. For a slow interaction, record it in the Performance Profiler. Inspect the frame's flamechart to see which phase took time. Export a Chrome Trace to examine the recording outside the inspector.
 
 ## Mini-plugins

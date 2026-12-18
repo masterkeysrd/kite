@@ -82,7 +82,9 @@ Elements of the same type share one read-only default and intrinsic style; an el
 
 `style.Computed` is comparable in both ports, and the resolver interns it: nodes that resolve to the same values share one `*Computed`, text nodes reuse their parent's, and a node whose values didn't change keeps its pointer. Shared values are never modified — engine code copies before changing one — and the public readers `term/style.GetComputedStyle` and `gfx/style.ComputedFor` return copies. Grid track lists and backdrop filters are interned handles (`GridTracks`, `BackdropFilterRef`) so that equal content compares equal.
 
-Both ports serialize declared pseudo-rules under `"Pseudo"` in `Style.MarshalJSON()` and implement `inspector.PseudoTarget` on their engines, enabling DevTools to force `:hov` pseudo-states live while an SSE client is connected (and automatically clearing forced states when the last client disconnects).
+Both ports serialize declared pseudo-rules under `"Pseudo"` in `Style.MarshalJSON()` and
+implement `inspector.PseudoTarget` for `:hov` forcing. Forced states clear when the last
+KDP Inspector subscriber disables inspection or disconnects.
 
 ## Event Propagation, Focus, and Clipboard
 

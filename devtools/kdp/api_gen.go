@@ -2,7 +2,10 @@
 
 package kdp
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+)
 
 // ProtocolVersion identifies these bindings.
 const ProtocolVersion = "0.1"
@@ -190,6 +193,120 @@ type WindowGetResult struct {
 	ScreenOrigin *Point  `json:"screenOrigin"`
 }
 
+// OverlaySetXRayParams holds parameters for Overlay.setXRay.
+type OverlaySetXRayParams struct {
+	Enabled bool `json:"enabled"`
+}
+
+// OverlaySetXRayResult holds the result of Overlay.setXRay.
+type OverlaySetXRayResult struct {
+}
+
+// OverlaySetGridParams holds parameters for Overlay.setGrid.
+type OverlaySetGridParams struct {
+	Step float32 `json:"step"`
+}
+
+// OverlaySetGridResult holds the result of Overlay.setGrid.
+type OverlaySetGridResult struct {
+}
+
+// OverlaySetPickerParams holds parameters for Overlay.setPicker.
+type OverlaySetPickerParams struct {
+	Active bool `json:"active"`
+}
+
+// OverlaySetPickerResult holds the result of Overlay.setPicker.
+type OverlaySetPickerResult struct {
+}
+
+// OverlayHighlightParams holds parameters for Overlay.highlight.
+type OverlayHighlightParams struct {
+	Key string `json:"key"`
+}
+
+// OverlayHighlightResult holds the result of Overlay.highlight.
+type OverlayHighlightResult struct {
+}
+
+// OverlayForcePseudoParams holds parameters for Overlay.forcePseudo.
+type OverlayForcePseudoParams struct {
+	Key     string `json:"key"`
+	State   string `json:"state"`
+	Enabled bool   `json:"enabled"`
+}
+
+// OverlayForcePseudoResult holds the result of Overlay.forcePseudo.
+type OverlayForcePseudoResult struct {
+}
+
+// TracingStartParams holds parameters for Tracing.start.
+type TracingStartParams struct {
+}
+
+// TracingStartResult holds the result of Tracing.start.
+type TracingStartResult struct {
+	Status string `json:"status"`
+}
+
+// TracingStopParams holds parameters for Tracing.stop.
+type TracingStopParams struct {
+}
+
+// TracingStopResult holds the result of Tracing.stop.
+type TracingStopResult struct {
+	Trace json.RawMessage `json:"trace"`
+}
+
+// ExtensionsActionParams holds parameters for Extensions.action.
+type ExtensionsActionParams struct {
+	ID     string          `json:"id"`
+	Action string          `json:"action"`
+	Params json.RawMessage `json:"params"`
+}
+
+// ExtensionsActionResult holds the result of Extensions.action.
+type ExtensionsActionResult struct {
+	OK     bool `json:"ok"`
+	Result any  `json:"result"`
+}
+
+// InspectorEnableParams holds parameters for Inspector.enable.
+type InspectorEnableParams struct {
+}
+
+// InspectorEnableResult holds the result of Inspector.enable.
+type InspectorEnableResult struct {
+}
+
+// InspectorDisableParams holds parameters for Inspector.disable.
+type InspectorDisableParams struct {
+}
+
+// InspectorDisableResult holds the result of Inspector.disable.
+type InspectorDisableResult struct {
+}
+
+// InspectorSnapshot is a Inspector.snapshot notification.
+type InspectorSnapshot struct {
+	Status           string          `json:"status"`
+	DebugXRay        bool            `json:"debugXRay"`
+	HasOverlay       bool            `json:"hasOverlay"`
+	HasHighlight     bool            `json:"hasHighlight"`
+	HasGrid          bool            `json:"hasGrid"`
+	HasPseudo        bool            `json:"hasPseudo"`
+	DebugGrid        float32         `json:"debugGrid"`
+	PickerActive     bool            `json:"pickerActive"`
+	HighlightedKey   string          `json:"highlightedKey"`
+	SelectedKey      string          `json:"selectedKey"`
+	SelectionSeq     uint64          `json:"selectionSeq"`
+	DOM              json.RawMessage `json:"dom"`
+	Overlays         json.RawMessage `json:"overlays"`
+	Fragments        json.RawMessage `json:"fragments"`
+	OverlayFragments json.RawMessage `json:"overlayFragments"`
+	Extensions       json.RawMessage `json:"extensions"`
+}
+
 // EventsEnableParams holds parameters for Events.enable.
 type EventsEnableParams struct {
 	Types []string `json:"types"`
@@ -312,6 +429,106 @@ func (client *Client) WindowGet(
 ) (WindowGetResult, error) {
 	var result WindowGetResult
 	err := client.call(ctx, "Window.get", params, &result)
+	return result, err
+}
+
+// OverlaySetXRay invokes Overlay.setXRay.
+func (client *Client) OverlaySetXRay(
+	ctx context.Context,
+	params OverlaySetXRayParams,
+) (OverlaySetXRayResult, error) {
+	var result OverlaySetXRayResult
+	err := client.call(ctx, "Overlay.setXRay", params, &result)
+	return result, err
+}
+
+// OverlaySetGrid invokes Overlay.setGrid.
+func (client *Client) OverlaySetGrid(
+	ctx context.Context,
+	params OverlaySetGridParams,
+) (OverlaySetGridResult, error) {
+	var result OverlaySetGridResult
+	err := client.call(ctx, "Overlay.setGrid", params, &result)
+	return result, err
+}
+
+// OverlaySetPicker invokes Overlay.setPicker.
+func (client *Client) OverlaySetPicker(
+	ctx context.Context,
+	params OverlaySetPickerParams,
+) (OverlaySetPickerResult, error) {
+	var result OverlaySetPickerResult
+	err := client.call(ctx, "Overlay.setPicker", params, &result)
+	return result, err
+}
+
+// OverlayHighlight invokes Overlay.highlight.
+func (client *Client) OverlayHighlight(
+	ctx context.Context,
+	params OverlayHighlightParams,
+) (OverlayHighlightResult, error) {
+	var result OverlayHighlightResult
+	err := client.call(ctx, "Overlay.highlight", params, &result)
+	return result, err
+}
+
+// OverlayForcePseudo invokes Overlay.forcePseudo.
+func (client *Client) OverlayForcePseudo(
+	ctx context.Context,
+	params OverlayForcePseudoParams,
+) (OverlayForcePseudoResult, error) {
+	var result OverlayForcePseudoResult
+	err := client.call(ctx, "Overlay.forcePseudo", params, &result)
+	return result, err
+}
+
+// TracingStart invokes Tracing.start.
+func (client *Client) TracingStart(
+	ctx context.Context,
+	params TracingStartParams,
+) (TracingStartResult, error) {
+	var result TracingStartResult
+	err := client.call(ctx, "Tracing.start", params, &result)
+	return result, err
+}
+
+// TracingStop invokes Tracing.stop.
+func (client *Client) TracingStop(
+	ctx context.Context,
+	params TracingStopParams,
+) (TracingStopResult, error) {
+	var result TracingStopResult
+	err := client.call(ctx, "Tracing.stop", params, &result)
+	return result, err
+}
+
+// ExtensionsAction invokes Extensions.action.
+func (client *Client) ExtensionsAction(
+	ctx context.Context,
+	params ExtensionsActionParams,
+) (ExtensionsActionResult, error) {
+	var result ExtensionsActionResult
+	err := client.call(ctx, "Extensions.action", params, &result)
+	return result, err
+}
+
+// InspectorEnable invokes Inspector.enable.
+func (client *Client) InspectorEnable(
+	ctx context.Context,
+	params InspectorEnableParams,
+) (InspectorEnableResult, error) {
+	var result InspectorEnableResult
+	err := client.call(ctx, "Inspector.enable", params, &result)
+	return result, err
+}
+
+// InspectorDisable invokes Inspector.disable.
+func (client *Client) InspectorDisable(
+	ctx context.Context,
+	params InspectorDisableParams,
+) (InspectorDisableResult, error) {
+	var result InspectorDisableResult
+	err := client.call(ctx, "Inspector.disable", params, &result)
 	return result, err
 }
 

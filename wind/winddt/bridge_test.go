@@ -1,21 +1,19 @@
 package winddt_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"iter"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 	"unsafe"
 
+	"github.com/masterkeysrd/kite/devtools/devtoolstest"
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/internal/inspectortest"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 	"github.com/masterkeysrd/kite/wind"
@@ -40,24 +38,6 @@ type userPayload struct {
 	OnTap  func()
 	Stream chan int
 	Ptr    unsafe.Pointer
-}
-
-func postAction(t *testing.T, mux http.Handler, action string, params any) (*httptest.ResponseRecorder, map[string]any) {
-	t.Helper()
-	bodyBytes, err := json.Marshal(map[string]any{
-		"action": action,
-		"params": params,
-	})
-	if err != nil {
-		t.Fatalf("failed to marshal action body: %v", err)
-	}
-	resp := inspectortest.Request(mux, http.MethodPost, "/extensions/wind/action", bytes.NewReader(bodyBytes))
-
-	var decoded map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
-		t.Fatalf("failed to decode action response: %v", err)
-	}
-	return resp, decoded
 }
 
 func findWindSnapshot(t *testing.T, payload *inspector.InspectorPayload) []wind.QuerySnapshot {
@@ -112,7 +92,7 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 		t.Fatalf("timed out waiting for initial query to resolve, got %+v", latest)
 	}
 
-	insp := inspector.New(inspectortest.Target{})
+	insp := inspector.New(devtoolstest.Target{})
 	winddt.Register(insp, client)
 
 	ext := insp.GetExtension("wind")
@@ -182,9 +162,9 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 		t.Errorf("expected unsafe.Pointer field Ptr to be stripped from snapshot Data")
 	}
 
-	mux := inspectortest.Routes(insp)
+	mux := devtoolstest.Routes(insp)
 
-	resp := inspectortest.Request(mux, http.MethodGet, "/extensions/wind/plugin.js", nil)
+	resp := devtoolstest.Request(mux, http.MethodGet, "/extensions/wind/plugin.js", nil)
 
 	if resp.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", resp.Code)
@@ -199,10 +179,8 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 		}
 	}
 
-	actResp, actBody := postAction(t, mux, "invalidate", map[string]string{"key": "users"})
-	if actResp.Code != http.StatusOK || actBody["ok"] != true {
-		t.Fatalf("expected invalidate action to succeed, status=%d body=%+v", actResp.Code, actBody)
-	}
+	action := devtoolstest.Actions(t, mux, "wind")
+	action("invalidate", map[string]string{"key": "users"}, 0)
 
 	if !waitFor(t, func() bool {
 		h.Flush()
@@ -217,10 +195,7 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 		t.Errorf("expected snapshot Data FetchN=2 after invalidate, got %+v", snaps[0].Data)
 	}
 
-	actResp, actBody = postAction(t, mux, "refetch", map[string]string{"key": "users"})
-	if actResp.Code != http.StatusOK || actBody["ok"] != true {
-		t.Fatalf("expected refetch action to succeed, status=%d body=%+v", actResp.Code, actBody)
-	}
+	action("refetch", map[string]string{"key": "users"}, 0)
 
 	if !waitFor(t, func() bool {
 		h.Flush()
@@ -239,10 +214,7 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 		t.Fatalf("expected 1 cached entry with 0 subscribers after unmount, got %+v", snaps)
 	}
 
-	actResp, actBody = postAction(t, mux, "remove", map[string]string{"key": "users"})
-	if actResp.Code != http.StatusOK || actBody["ok"] != true {
-		t.Fatalf("expected remove action to succeed, status=%d body=%+v", actResp.Code, actBody)
-	}
+	action("remove", map[string]string{"key": "users"}, 0)
 
 	h.Flush()
 	snaps = findWindSnapshot(t, insp.TakeSnapshot())
@@ -258,10 +230,10 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 	client := wind.NewClient()
 	t.Cleanup(client.Close)
 
-	insp := inspector.New(inspectortest.Target{})
+	insp := inspector.New(devtoolstest.Target{})
 	winddt.Register(insp, client)
 
-	mux := inspectortest.Routes(insp)
+	mux := devtoolstest.Routes(insp)
 
 	// Seed deterministic sorting test entries and an error entry.
 	wind.SetQueryData(client, "zeta", map[string]any{"n": 2})
@@ -322,11 +294,8 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 		t.Errorf("expected mid-slow snapshot to have IsFetching=true")
 	}
 
-	// Cancel in-flight query via HTTP action.
-	actResp, actBody := postAction(t, mux, "cancel", map[string]string{"id": "mid-slow"})
-	if actResp.Code != http.StatusOK || actBody["ok"] != true {
-		t.Fatalf("expected cancel action to succeed, status=%d body=%+v", actResp.Code, actBody)
-	}
+	action := devtoolstest.Actions(t, mux, "wind")
+	action("cancel", map[string]string{"id": "mid-slow"}, 0)
 
 	select {
 	case <-cancelled:
@@ -339,16 +308,8 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 		t.Errorf("expected mid-slow IsFetching=false after cancel")
 	}
 
-	// Invalid / missing actions return 400 Bad Request.
-	badResp, badBody := postAction(t, mux, "unknown", map[string]string{"key": "alpha"})
-	if badResp.Code != http.StatusBadRequest || badBody["ok"] != false {
-		t.Errorf("expected 400 for unknown action, got status=%d body=%+v", badResp.Code, badBody)
-	}
-
-	missingResp, missingBody := postAction(t, mux, "invalidate", map[string]string{"key": "does-not-exist"})
-	if missingResp.Code != http.StatusBadRequest || missingBody["ok"] != false {
-		t.Errorf("expected 400 for missing key, got status=%d body=%+v", missingResp.Code, missingBody)
-	}
+	action("unknown", map[string]string{"key": "alpha"}, protocol.InvalidParams)
+	action("invalidate", map[string]string{"key": "does-not-exist"}, protocol.InvalidParams)
 }
 
 func TestWindDTStreamSnapshot(t *testing.T) {
@@ -356,7 +317,7 @@ func TestWindDTStreamSnapshot(t *testing.T) {
 	t.Cleanup(winddt.ResetRegistry)
 	client := wind.NewClient()
 	t.Cleanup(client.Close)
-	insp := inspector.New(inspectortest.Target{})
+	insp := inspector.New(devtoolstest.Target{})
 	winddt.Register(insp, client)
 	source := func(ctx context.Context, _ string) iter.Seq2[string, error] {
 		return func(yield func(string, error) bool) {

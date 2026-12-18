@@ -23,7 +23,8 @@ const (
 
 const (
 	// Bound memory and shutdown time even when a peer stops reading.
-	maxMessage   = 16 << 20
+	// MaxMessage bounds a complete UTF-8 KDP envelope in bytes.
+	MaxMessage   = 16 << 20
 	queueSize    = 64
 	writeTimeout = time.Second
 	closeTimeout = time.Second
@@ -71,6 +72,7 @@ type Conn struct {
 	reader  *bufio.Reader
 	side    side
 	queue   chan *outbound
+	latest  chan *outbound
 	done    chan struct{}
 	abort   chan struct{}
 	once    sync.Once
@@ -97,6 +99,7 @@ func start(socket net.Conn, reader *bufio.Reader, role side) *Conn {
 		reader: reader,
 		side:   role,
 		queue:  make(chan *outbound, queueSize),
+		latest: make(chan *outbound, 1),
 		done:   make(chan struct{}),
 		abort:  make(chan struct{}, 1),
 	}
@@ -130,7 +133,7 @@ func (c *Conn) stop() {
 
 // Send queues immutable UTF-8 without blocking. Overflow disconnects.
 func (c *Conn) Send(data []byte) bool {
-	if len(data) <= maxMessage && utf8.Valid(data) {
+	if len(data) <= MaxMessage && utf8.Valid(data) {
 		select {
 		case <-c.done:
 			return false
@@ -148,6 +151,19 @@ func (c *Conn) Send(data []byte) bool {
 	return false
 }
 
+// ReplaceLatest replaces unread state independently of ordered messages.
+// The publisher serializes calls. Nil discards any pending notification.
+func (c *Conn) ReplaceLatest(data []byte) {
+	select {
+	case <-c.latest:
+	default:
+	}
+
+	if data != nil && len(data) <= MaxMessage && utf8.Valid(data) {
+		c.latest <- &outbound{data: data}
+	}
+}
+
 // pump keeps socket writes off the document loop.
 func (c *Conn) pump() {
 	defer c.stop()
@@ -160,6 +176,7 @@ func (c *Conn) pump() {
 		case <-c.done:
 			return
 		case msg = <-c.queue:
+		case msg = <-c.latest:
 		}
 
 		if msg == nil {
@@ -213,7 +230,7 @@ func (c *Conn) Read() (message []byte, err error) {
 
 	started := false
 	for {
-		fragment, err := c.frame(maxMessage - len(message))
+		fragment, err := c.frame(MaxMessage - len(message))
 		if err != nil {
 			return nil, err
 		}

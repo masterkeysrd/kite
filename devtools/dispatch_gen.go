@@ -6,19 +6,19 @@ import "github.com/masterkeysrd/kite/devtools/kdp"
 
 // Inspect public elements.
 type domHandler interface {
-	// DOMQuery answers DOM.query on the document loop.
+	// DOMQuery answers DOM.query.
 	DOMQuery(
 		params kdp.DOMQueryParams,
 		done func(kdp.DOMQueryResult),
 	)
 
-	// DOMDescribe answers DOM.describe on the document loop.
+	// DOMDescribe answers DOM.describe.
 	DOMDescribe(
 		params kdp.DOMDescribeParams,
 		done func(kdp.DOMDescribeResult),
 	)
 
-	// DOMGetBoxModel answers DOM.getBoxModel on the document loop.
+	// DOMGetBoxModel answers DOM.getBoxModel.
 	DOMGetBoxModel(
 		params kdp.DOMGetBoxModelParams,
 		done func(kdp.DOMGetBoxModelResult),
@@ -27,25 +27,25 @@ type domHandler interface {
 
 // Inject raw input via the synthesizer.
 type inputHandler interface {
-	// InputDispatchKeyEvent answers Input.dispatchKeyEvent on the document loop.
+	// InputDispatchKeyEvent answers Input.dispatchKeyEvent.
 	InputDispatchKeyEvent(
 		params kdp.InputDispatchKeyEventParams,
 		done func(kdp.InputDispatchKeyEventResult),
 	)
 
-	// InputDispatchMouseEvent answers Input.dispatchMouseEvent on the document loop.
+	// InputDispatchMouseEvent answers Input.dispatchMouseEvent.
 	InputDispatchMouseEvent(
 		params kdp.InputDispatchMouseEventParams,
 		done func(kdp.InputDispatchMouseEventResult),
 	)
 
-	// InputInsertText answers Input.insertText on the document loop.
+	// InputInsertText answers Input.insertText.
 	InputInsertText(
 		params kdp.InputInsertTextParams,
 		done func(kdp.InputInsertTextResult),
 	)
 
-	// InputSetComposition answers Input.setComposition on the document loop.
+	// InputSetComposition answers Input.setComposition.
 	InputSetComposition(
 		params kdp.InputSetCompositionParams,
 		done func(kdp.InputSetCompositionResult),
@@ -54,13 +54,13 @@ type inputHandler interface {
 
 // Inspect the current document.
 type documentHandler interface {
-	// DocumentWaitIdle answers Document.waitIdle on the document loop.
+	// DocumentWaitIdle answers Document.waitIdle.
 	DocumentWaitIdle(
 		params kdp.DocumentWaitIdleParams,
 		done func(kdp.DocumentWaitIdleResult),
 	)
 
-	// DocumentCaptureScreenshot answers Document.captureScreenshot on the document loop.
+	// DocumentCaptureScreenshot answers Document.captureScreenshot.
 	DocumentCaptureScreenshot(
 		params kdp.DocumentCaptureScreenshotParams,
 		done func(kdp.DocumentCaptureScreenshotResult),
@@ -69,22 +69,94 @@ type documentHandler interface {
 
 // Inspect a GFX window, panel or popup.
 type windowHandler interface {
-	// WindowGet answers Window.get on the document loop.
+	// WindowGet answers Window.get.
 	WindowGet(
 		params kdp.WindowGetParams,
 		done func(kdp.WindowGetResult),
 	)
 }
 
+// Control visual inspection on the target.
+type overlayHandler interface {
+	// OverlaySetXRay answers Overlay.setXRay.
+	OverlaySetXRay(
+		params kdp.OverlaySetXRayParams,
+		done func(kdp.OverlaySetXRayResult),
+	)
+
+	// OverlaySetGrid answers Overlay.setGrid.
+	OverlaySetGrid(
+		params kdp.OverlaySetGridParams,
+		done func(kdp.OverlaySetGridResult),
+	)
+
+	// OverlaySetPicker answers Overlay.setPicker.
+	OverlaySetPicker(
+		params kdp.OverlaySetPickerParams,
+		done func(kdp.OverlaySetPickerResult),
+	)
+
+	// OverlayHighlight answers Overlay.highlight.
+	OverlayHighlight(
+		params kdp.OverlayHighlightParams,
+		done func(kdp.OverlayHighlightResult),
+	)
+
+	// OverlayForcePseudo answers Overlay.forcePseudo.
+	OverlayForcePseudo(
+		params kdp.OverlayForcePseudoParams,
+		done func(kdp.OverlayForcePseudoResult),
+	)
+}
+
+// Record Chrome Trace events.
+type tracingHandler interface {
+	// TracingStart answers Tracing.start.
+	TracingStart(
+		params kdp.TracingStartParams,
+		done func(kdp.TracingStartResult),
+	)
+
+	// TracingStop answers Tracing.stop.
+	TracingStop(
+		params kdp.TracingStopParams,
+		done func(kdp.TracingStopResult),
+	)
+}
+
+// Interact with registered mini-plugins.
+type extensionsHandler interface {
+	// ExtensionsAction answers Extensions.action.
+	ExtensionsAction(
+		params kdp.ExtensionsActionParams,
+		done func(kdp.ExtensionsActionResult),
+	)
+}
+
+// Subscribe to dashboard state on this connection.
+type inspectorHandler interface {
+	// InspectorEnable answers Inspector.enable.
+	InspectorEnable(
+		params kdp.InspectorEnableParams,
+		done func(kdp.InspectorEnableResult),
+	)
+
+	// InspectorDisable answers Inspector.disable.
+	InspectorDisable(
+		params kdp.InspectorDisableParams,
+		done func(kdp.InspectorDisableResult),
+	)
+}
+
 // Observe dispatch on this connection.
 type eventsHandler interface {
-	// EventsEnable answers Events.enable on the document loop.
+	// EventsEnable answers Events.enable.
 	EventsEnable(
 		params kdp.EventsEnableParams,
 		done func(kdp.EventsEnableResult),
 	)
 
-	// EventsDisable answers Events.disable on the document loop.
+	// EventsDisable answers Events.disable.
 	EventsDisable(
 		params kdp.EventsDisableParams,
 		done func(kdp.EventsDisableResult),
@@ -102,6 +174,16 @@ var commands = map[string]command{
 	"Document.waitIdle":          bind((*rpcCall).DocumentWaitIdle),
 	"Document.captureScreenshot": bind((*rpcCall).DocumentCaptureScreenshot),
 	"Window.get":                 bind((*rpcCall).WindowGet),
+	"Overlay.setXRay":            bind((*rpcCall).OverlaySetXRay),
+	"Overlay.setGrid":            bind((*rpcCall).OverlaySetGrid),
+	"Overlay.setPicker":          bind((*rpcCall).OverlaySetPicker),
+	"Overlay.highlight":          bind((*rpcCall).OverlayHighlight),
+	"Overlay.forcePseudo":        bind((*rpcCall).OverlayForcePseudo),
+	"Tracing.start":              bind((*rpcCall).TracingStart),
+	"Tracing.stop":               bind((*rpcCall).TracingStop),
+	"Extensions.action":          bind((*rpcCall).ExtensionsAction),
+	"Inspector.enable":           bind((*rpcCall).InspectorEnable),
+	"Inspector.disable":          bind((*rpcCall).InspectorDisable),
 	"Events.enable":              bind((*rpcCall).EventsEnable),
 	"Events.disable":             bind((*rpcCall).EventsDisable),
 }

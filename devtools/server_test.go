@@ -1,7 +1,6 @@
 package devtools_test
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +20,8 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
+	"github.com/masterkeysrd/kite/devtools/kdp"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
@@ -64,43 +65,23 @@ func TestDevToolsInstallServerLifecycle(t *testing.T) {
 			t.Fatalf("cycle %d: expected released port %s to be reused, got %s", cycle, requested, addr)
 		}
 
-		client := http.Client{Timeout: 3 * time.Second}
-		resp, err := client.Get("http://" + addr + "/stream")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			resp.Body.Close()
-		})
-
-		if got := resp.Header.Get("Content-Type"); got != "text/event-stream" {
-			t.Fatalf("expected text/event-stream, got %q", got)
-		}
-
+		f, client := dashboard(t, eng, "http://"+addr)
 		eng.SetDebugXRay(true)
 		eng.Frame()
-
-		reader := bufio.NewReader(resp.Body)
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		var snapshot inspector.InspectorPayload
-		payload := strings.TrimPrefix(line, "data: ")
-		if err := json.Unmarshal([]byte(payload), &snapshot); err != nil {
-			t.Fatalf("failed to decode SSE snapshot %q: %v", line, err)
-		}
-		if !snapshot.DebugXRay {
-			t.Fatalf("expected debugXRay=true in snapshot: %s", line)
+		invoke(f, client.InspectorEnable, kdp.InspectorEnableParams{}, 0)
+		if snap := nextSnapshot(f, client); !snap.DebugXRay {
+			t.Fatalf("expected debugXRay=true in snapshot: %+v", snap)
 		}
 
 		eng.Stop()
-
-		if _, err := io.Copy(io.Discard, reader); err != nil {
-			t.Fatalf("stream did not end cleanly after Stop: %v", err)
+		select {
+		case _, open := <-client.Snapshots():
+			if open {
+				t.Fatal("snapshot stream remained open after Stop")
+			}
+		case <-f.ctx.Done():
+			t.Fatal("stream did not close after Stop")
 		}
-		resp.Body.Close()
 
 		probe, err := net.Listen("tcp4", addr)
 		if err != nil {
@@ -116,8 +97,45 @@ func getOnLoop(eng *term.Engine, url string) (*http.Response, error) {
 	return requestOnLoop(eng, func() (*http.Response, error) { return http.Get(url) })
 }
 
-func postOnLoop(eng *term.Engine, url, mime string, body io.Reader) (*http.Response, error) {
-	return requestOnLoop(eng, func() (*http.Response, error) { return http.Post(url, mime, body) })
+func dashboard(t *testing.T, eng *term.Engine, base string) (fixture, *kdp.Client) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	t.Cleanup(cancel)
+	client, err := kdp.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+"/kdp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+
+	flush := func() {
+		if eng.HasPendingTasks() {
+			eng.Frame()
+		}
+	}
+
+	return fixture{t: t, ctx: ctx, flush: flush}, client
+}
+
+func nextSnapshot(f fixture, client *kdp.Client) kdp.InspectorSnapshot {
+	f.t.Helper()
+
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case snapshot, ok := <-client.Snapshots():
+			if !ok {
+				f.t.Fatal("inspector closed")
+			}
+
+			return snapshot
+		case <-deadline:
+			f.t.Fatal("missing Inspector.snapshot")
+		default:
+			f.flush()
+			runtime.Gosched()
+		}
+	}
 }
 
 func requestOnLoop(eng *term.Engine, send func() (*http.Response, error)) (*http.Response, error) {
@@ -162,55 +180,56 @@ func BenchmarkBroadcastIdle(b *testing.B) {
 }
 
 func TestBlockedInspector(t *testing.T) {
-	for _, path := range []string{"/debug/xray", "/debug/trace/start", "/extensions/x/action"} {
-		t.Run(path, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				eng := term.New(headless.New(10, 5))
-				defer eng.Stop()
-				mux := http.NewServeMux()
-				devtools.NewDevToolsServer(eng, inspector.New(eng)).SetupRoutes(mux)
-				reply := httptest.NewRecorder()
-				done := make(chan struct{})
-				go func() {
-					defer close(done)
-					body := strings.NewReader(`{"enabled":true}`)
-					mux.ServeHTTP(reply, httptest.NewRequest(http.MethodPost, path, body))
-				}()
-				synctest.Wait()
-				if !eng.HasPendingTasks() {
-					t.Error("inspection was not posted")
-				}
-				index := httptest.NewRecorder()
-				mux.ServeHTTP(index, httptest.NewRequest(http.MethodGet, "/", nil))
-				if index.Code != http.StatusOK || index.Body.Len() == 0 {
-					t.Error("dashboard unavailable")
-				}
-				other := term.New(headless.New(10, 5))
-				defer other.Stop()
-				peer := http.NewServeMux()
-				devtools.NewDevToolsServer(other, inspector.New(other)).SetupRoutes(peer)
-				ok := httptest.NewRecorder()
-				go func() {
-					body := strings.NewReader(`{"enabled":true}`)
-					peer.ServeHTTP(ok, httptest.NewRequest(http.MethodPost, "/debug/xray", body))
-				}()
-				synctest.Wait()
-				other.Frame()
-				synctest.Wait()
-				if ok.Code != http.StatusOK || !other.DebugXRay() {
-					t.Error("second inspector did not apply its request")
-				}
-				<-done
-				if reply.Code != http.StatusGatewayTimeout ||
-					strings.TrimSpace(reply.Body.String()) != "not responding" {
-					t.Errorf("inspection: %d %s", reply.Code, reply.Body)
-				}
-				eng.Frame()
-				if eng.DebugXRay() {
-					t.Error("expired request changed overlay")
-				}
-			})
+	for _, msg := range []string{
+		xrayRequest,
+		`{"id":1,"method":"Tracing.start"}`,
+		`{"id":1,"method":"Extensions.action","params":{"id":"x"}}`,
+	} {
+		t.Run(msg, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { blockedInspector(t, msg) })
 		})
+	}
+}
+
+const xrayRequest = `{"id":1,"method":"Overlay.setXRay","params":{"enabled":true}}`
+
+func blockedInspector(t *testing.T, msg string) {
+	eng := term.New(headless.New(10, 5))
+	defer eng.Stop()
+	mux := routes(eng)
+	start := time.Now()
+	reply := devtools.Command(t, mux, "/", msg)
+	synctest.Wait()
+	if !eng.HasPendingTasks() {
+		t.Error("inspection was not posted")
+	}
+
+	index := httptest.NewRecorder()
+	mux.ServeHTTP(index, httptest.NewRequest(http.MethodGet, "/", nil))
+	if index.Code != http.StatusOK || index.Body.Len() == 0 {
+		t.Error("dashboard unavailable")
+	}
+
+	other := term.New(headless.New(10, 5))
+	defer other.Stop()
+	peer := devtools.Command(t, routes(other), "/", xrayRequest)
+	synctest.Wait()
+	other.Frame()
+	synctest.Wait()
+	if len(peer) != 1 || <-peer != nil || !other.DebugXRay() {
+		t.Error("second inspector did not apply its request")
+	}
+
+	var failure *kdp.Error
+	err := <-reply
+	if !errors.As(err, &failure) || failure.Code != protocol.NotResponding ||
+		failure.Message != "not responding" || time.Since(start) != time.Second {
+		t.Errorf("inspection: %v after %v", err, time.Since(start))
+	}
+
+	eng.Frame()
+	if eng.DebugXRay() {
+		t.Error("expired request changed overlay")
 	}
 }
 
@@ -232,24 +251,10 @@ func TestDevToolsServer_Profiling(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	// 1. Start profiling.
-	respStart, err := postOnLoop(eng, ts.URL+"/debug/trace/start", "application/json", nil)
-	if err != nil {
-		t.Fatalf("failed to POST /debug/trace/start: %v", err)
-	}
-	defer respStart.Body.Close()
-
-	if respStart.StatusCode != http.StatusOK {
-		t.Errorf("expected status 200, got %d", respStart.StatusCode)
-	}
-
-	body, _ := io.ReadAll(respStart.Body)
-	var startStatus map[string]string
-	if err := json.Unmarshal(body, &startStatus); err != nil {
-		t.Fatalf("failed to parse start response: %v", err)
-	}
-	if startStatus["status"] != "started" {
-		t.Errorf("expected status 'started', got %s", startStatus["status"])
+	f, client := dashboard(t, eng, ts.URL)
+	started := invoke(f, client.TracingStart, kdp.TracingStartParams{}, 0)
+	if started.Status != "started" {
+		t.Fatalf("unexpected tracing status: %q", started.Status)
 	}
 
 	// 2. Submit a background task and run some frames.
@@ -272,19 +277,9 @@ func TestDevToolsServer_Profiling(t *testing.T) {
 	// Process job complete results on main thread.
 	eng.Frame()
 
-	// 3. Stop profiling and get trace events.
-	respStop, err := postOnLoop(eng, ts.URL+"/debug/trace/stop", "application/json", nil)
-	if err != nil {
-		t.Fatalf("failed to POST /debug/trace/stop: %v", err)
-	}
-	defer respStop.Body.Close()
-
-	if respStop.StatusCode != http.StatusOK {
-		t.Errorf("expected status 200, got %d", respStop.StatusCode)
-	}
-
+	stopped := invoke(f, client.TracingStop, kdp.TracingStopParams{}, 0)
 	var events []map[string]any
-	if err := json.NewDecoder(respStop.Body).Decode(&events); err != nil {
+	if err := json.Unmarshal(stopped.Trace, &events); err != nil {
 		t.Fatalf("failed to decode stop response trace: %v", err)
 	}
 
@@ -375,7 +370,6 @@ func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 		t.Fatal("expected HasClients to be false initially")
 	}
 
-	// Broadcast with no SSE clients must be a no-op and avoid TakeSnapshot.
 	srv.Broadcast()
 	if got := ext.calls.Load(); got != 0 {
 		t.Fatalf("expected 0 GetPayload calls when no clients connected, got %d", got)
@@ -398,73 +392,32 @@ func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 		t.Fatalf("unexpected extension payload: %#v", extSnap.Payload)
 	}
 
-	// Connect an SSE client and verify stream delivery + HasClients lifecycle.
 	mux := http.NewServeMux()
 	srv.SetupRoutes(mux)
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
-	if err != nil {
-		t.Fatalf("failed to create request: %v", err)
+	f, client := dashboard(t, eng, ts.URL)
+	if srv.HasClients() {
+		t.Fatal("unsubscribed socket counted as an inspector")
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("failed to connect to /stream: %v", err)
-	}
-	defer resp.Body.Close()
-
-	// Wait briefly for client registration, then drive a frame so macrotask Broadcast runs.
-	deadline := time.Now().Add(1 * time.Second)
-	for !srv.HasClients() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
+	invoke(f, client.InspectorEnable, kdp.InspectorEnableParams{}, 0)
 	if !srv.HasClients() {
-		t.Fatal("expected HasClients to become true while SSE client is connected")
+		t.Fatal("missing inspector subscription")
 	}
 
-	eng.Frame()
-
-	lineCh := make(chan string, 1)
-	errCh := make(chan error, 1)
-	go func() {
-		scanner := bufio.NewScanner(resp.Body)
-		for scanner.Scan() {
-			line := scanner.Text()
-			if after, ok0 := strings.CutPrefix(line, "data: "); ok0 {
-				lineCh <- after
-				return
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			errCh <- err
-		}
-	}()
-
-	select {
-	case err := <-errCh:
-		t.Fatalf("SSE scanner error: %v", err)
-	case rawJSON := <-lineCh:
-		var streamed inspector.InspectorPayload
-		if err := json.Unmarshal([]byte(rawJSON), &streamed); err != nil {
-			t.Fatalf("failed to decode streamed payload: %v", err)
-		}
-		if len(streamed.Extensions) != 1 || streamed.Extensions[0].ID != "custom" {
-			t.Fatalf("expected custom extension panel in streamed payload, got %+v", streamed.Extensions)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for SSE payload")
+	var panels []inspector.ExtensionSnapshot
+	if err := json.Unmarshal(nextSnapshot(f, client).Extensions, &panels); err != nil {
+		t.Fatal(err)
+	}
+	if len(panels) != 1 || panels[0].ID != "custom" || panels[0].Title != ext.Title() {
+		t.Fatalf("expected custom extension panel, got %+v", panels)
 	}
 
-	cancel()
-	resp.Body.Close()
-
-	deadline = time.Now().Add(1 * time.Second)
+	client.Close()
+	deadline := time.Now().Add(time.Second)
 	for srv.HasClients() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+		runtime.Gosched()
 	}
 	if srv.HasClients() {
 		t.Fatal("expected HasClients to become false after client disconnect")
@@ -653,68 +606,26 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 		t.Errorf("expected 404 for extension with empty UIScript, got %d", respPlainScript.StatusCode)
 	}
 
-	// 3. OPTIONS preflight on /extensions/{id}/action returns CORS headers.
-	optReq, err := http.NewRequest(http.MethodOptions, ts.URL+"/extensions/mini-plugin/action", nil)
-	if err != nil {
-		t.Fatalf("new OPTIONS request failed: %v", err)
+	f, client := dashboard(t, eng, ts.URL)
+	p := kdp.ExtensionsActionParams{
+		ID:     "mini-plugin",
+		Action: "reset",
+		Params: json.RawMessage(`{"value":42}`),
 	}
-	optResp, err := http.DefaultClient.Do(optReq)
-	if err != nil {
-		t.Fatalf("OPTIONS request failed: %v", err)
-	}
-	optResp.Body.Close()
-	if got := optResp.Header.Get("Access-Control-Allow-Origin"); got != "*" {
-		t.Errorf("expected Access-Control-Allow-Origin '*', got %q", got)
-	}
-	if got := optResp.Header.Get("Access-Control-Allow-Methods"); got != "POST, OPTIONS" {
-		t.Errorf("expected Access-Control-Allow-Methods 'POST, OPTIONS', got %q", got)
-	}
-	if got := optResp.Header.Get("Access-Control-Allow-Headers"); got != "Content-Type" {
-		t.Errorf("expected Access-Control-Allow-Headers 'Content-Type', got %q", got)
-	}
-
-	// 4. POST /extensions/{id}/action mutates state and returns result.
-	respAction, err := postOnLoop(eng,
-		ts.URL+"/extensions/mini-plugin/action",
-		"application/json",
-		strings.NewReader(`{"action":"reset","params":{"value":42}}`),
-	)
-	if err != nil {
-		t.Fatalf("POST action failed: %v", err)
-	}
-	defer respAction.Body.Close()
-	if respAction.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 for action, got %d", respAction.StatusCode)
-	}
-	var actionResult struct {
-		OK     bool           `json:"ok"`
-		Result map[string]any `json:"result"`
-	}
-	if err := json.NewDecoder(respAction.Body).Decode(&actionResult); err != nil {
-		t.Fatalf("failed to decode action response: %v", err)
-	}
-	if !actionResult.OK || actionResult.Result["value"] != float64(42) {
-		t.Errorf("unexpected action response: %+v", actionResult)
+	result := invoke(f, client.ExtensionsAction, p, 0)
+	data, ok := result.Result.(map[string]any)
+	if !result.OK || !ok || data["value"] != float64(42) {
+		t.Errorf("unexpected action response: %+v", result)
 	}
 	if got := miniExt.value.Load(); got != 42 {
 		t.Errorf("expected extension value to be mutated to 42, got %d", got)
 	}
 
-	// Non-ActionExtension returns 400.
-	respNoAction, err := postOnLoop(eng,
-		ts.URL+"/extensions/custom/action",
-		"application/json",
-		strings.NewReader(`{"action":"reset"}`),
-	)
-	if err != nil {
-		t.Fatalf("POST non-action failed: %v", err)
-	}
-	respNoAction.Body.Close()
-	if respNoAction.StatusCode != http.StatusBadRequest {
-		t.Errorf("expected 400 for non-ActionExtension, got %d", respNoAction.StatusCode)
-	}
+	p.ID = "custom"
+	invoke(f, client.ExtensionsAction, p, protocol.UnsupportedPort)
+	p.ID = "unknown"
+	invoke(f, client.ExtensionsAction, p, protocol.InvalidParams)
 
-	// 5. Unknown extension returns 404 for both plugin.js and action.
 	respUnknownScript, err := getOnLoop(eng, ts.URL+"/extensions/unknown/plugin.js")
 	if err != nil {
 		t.Fatalf("GET unknown plugin.js failed: %v", err)
@@ -722,19 +633,6 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	respUnknownScript.Body.Close()
 	if respUnknownScript.StatusCode != http.StatusNotFound {
 		t.Errorf("expected 404 for unknown plugin.js, got %d", respUnknownScript.StatusCode)
-	}
-
-	respUnknownAction, err := postOnLoop(eng,
-		ts.URL+"/extensions/unknown/action",
-		"application/json",
-		strings.NewReader(`{"action":"reset","params":{"value":42}}`),
-	)
-	if err != nil {
-		t.Fatalf("POST unknown action failed: %v", err)
-	}
-	respUnknownAction.Body.Close()
-	if respUnknownAction.StatusCode != http.StatusNotFound {
-		t.Errorf("expected 404 for unknown action, got %d", respUnknownAction.StatusCode)
 	}
 }
 
@@ -757,35 +655,15 @@ func TestDevToolsServer_DebugOverlayEndpoints(t *testing.T) {
 			snap.HasHighlight, snap.HasGrid, snap.HasOverlay)
 	}
 
-	// Endpoints supported by term.Engine (Target + HighlightTarget) return 200.
-	for _, tc := range []struct {
-		path string
-		body string
-	}{
-		{"/debug/xray", `{"enabled":true}`},
-		{"/debug/picker", `{"active":true}`},
-		{"/debug/highlight", `{"key":"n1"}`},
-	} {
-		r, err := postOnLoop(eng, ts.URL+tc.path, "application/json", strings.NewReader(tc.body))
-		if err != nil {
-			t.Fatalf("POST %s failed: %v", tc.path, err)
-		}
-		r.Body.Close()
-		if r.StatusCode != http.StatusOK {
-			t.Errorf("POST %s on term.Engine status = %d, want 200", tc.path, r.StatusCode)
-		}
+	f, client := dashboard(t, eng, ts.URL)
+	invoke(f, client.OverlaySetXRay, kdp.OverlaySetXRayParams{Enabled: true}, 0)
+	invoke(f, client.OverlaySetPicker, kdp.OverlaySetPickerParams{Active: true}, 0)
+	invoke(f, client.OverlayHighlight, kdp.OverlayHighlightParams{Key: "n1"}, 0)
+	if !eng.DebugXRay() || !insp.PickerActive() {
+		t.Fatal("overlay commands did not take effect")
 	}
 
-	// Grid-only endpoint returns 400 cleanly on targets without GridTarget.
-	r, err := postOnLoop(eng, ts.URL+"/debug/grid", "application/json",
-		strings.NewReader(`{"step":8}`))
-	if err != nil {
-		t.Fatalf("POST /debug/grid failed: %v", err)
-	}
-	r.Body.Close()
-	if r.StatusCode != http.StatusBadRequest {
-		t.Errorf("POST /debug/grid on non-GridTarget status = %d, want 400", r.StatusCode)
-	}
+	invoke(f, client.OverlaySetGrid, kdp.OverlaySetGridParams{Step: 8}, protocol.UnsupportedPort)
 }
 
 func TestDevToolsServer_ResetsOverlaysOnLastClientDisconnect(t *testing.T) {
@@ -800,36 +678,28 @@ func TestDevToolsServer_ResetsOverlaysOnLastClientDisconnect(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Enable X-Ray and picker while a client is connected.
-	eng.SetDebugXRay(true)
-	insp.SetPickerActive(true)
-	if !eng.DebugXRay() || !insp.PickerActive() {
-		t.Fatal("expected debug features to be active while client connected")
+	f, client := dashboard(t, eng, ts.URL)
+	_, peer := dashboard(t, eng, ts.URL)
+	invoke(f, client.InspectorEnable, kdp.InspectorEnableParams{}, 0)
+	invoke(f, peer.InspectorEnable, kdp.InspectorEnableParams{}, 0)
+	invoke(f, client.OverlaySetXRay, kdp.OverlaySetXRayParams{Enabled: true}, 0)
+	invoke(f, client.OverlaySetPicker, kdp.OverlaySetPickerParams{Active: true}, 0)
+	invoke(f, peer.InspectorDisable, kdp.InspectorDisableParams{}, 0)
+	eng.Frame()
+	if !srv.HasClients() || !eng.DebugXRay() || !insp.PickerActive() {
+		t.Fatal("non-final disable reset overlays")
 	}
 
-	// Disconnect the last SSE client; server must reset debug overlays.
-	cancel()
-	resp.Body.Close()
-
+	client.Close()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		eng.Frame()
-		if !eng.DebugXRay() && !insp.PickerActive() {
+		f.flush()
+		if !srv.HasClients() && !eng.DebugXRay() && !insp.PickerActive() {
 			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		runtime.Gosched()
 	}
-	t.Fatalf("overlays remained active after last client disconnect: xray=%v picker=%v", eng.DebugXRay(), insp.PickerActive())
+	t.Fatal("overlays remained active after last Inspector disconnect")
 }
 
 func TestDevToolsServer_BroadcastKeepsNewestSnapshot(t *testing.T) {
@@ -849,79 +719,42 @@ func TestDevToolsServer_BroadcastKeepsNewestSnapshot(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-
-	// Wait for client registration before flooding snapshots without reading.
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && !srv.HasClients() {
-		time.Sleep(5 * time.Millisecond)
-	}
+	f, client := dashboard(t, eng, ts.URL)
+	invoke(f, client.InspectorEnable, kdp.InspectorEnableParams{}, 0)
 	if !srv.HasClients() {
-		t.Fatal("SSE client never registered")
+		t.Fatal("Inspector client never registered")
 	}
 
-	// Simulate rapid hover frames filling the 2-slot buffer followed by a pick click.
+	const burst = 128
 	insp.SetPickerActive(true)
-	srv.Broadcast()
-	srv.Broadcast()
-	srv.Broadcast()
-	eng.Frame()
+	for range burst {
+		insp.SelectNode(box)
+		srv.Broadcast()
+		eng.Frame()
+	}
 
 	insp.SelectNode(box)
 	insp.SetPickerActive(false)
 	srv.Broadcast()
 	eng.Frame()
 
-	scanner := bufio.NewScanner(resp.Body)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	var last inspector.InspectorPayload
-	found := false
-	readDone := make(chan struct{})
-	go func() {
-		defer close(readDone)
-		for scanner.Scan() {
-			line := scanner.Text()
-			if !strings.HasPrefix(line, "data: ") {
-				continue
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case p, ok := <-client.Snapshots():
+			if !ok {
+				t.Fatal("snapshot burst disconnected client")
 			}
-			var p inspector.InspectorPayload
-			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &p); err == nil {
-				last = p
-				if p.SelectionSeq > 0 && !p.PickerActive {
-					found = true
-					return
-				}
+			if p.SelectionSeq == burst+1 && !p.PickerActive && eng.NodeByKey(p.SelectedKey) == box {
+				return
 			}
+		case <-deadline:
+			t.Fatal("latest pick snapshot dropped")
 		}
-	}()
-
-	select {
-	case <-readDone:
-	case <-time.After(2 * time.Second):
-		cancel()
-		<-readDone
-	}
-	if !found {
-		t.Fatalf("latest pick snapshot was dropped; last received = {seq:%d picker:%v selected:%q}",
-			last.SelectionSeq, last.PickerActive, last.SelectedKey)
 	}
 }
 
 func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
-	synctest.Test(t, testPseudoForcingTerm)
-}
-
-func testPseudoForcingTerm(t *testing.T) {
 	b := headless.New(80, 24)
 	eng := term.New(b)
 	defer eng.Stop()
@@ -941,21 +774,9 @@ func testPseudoForcingTerm(t *testing.T) {
 	srv := devtools.NewDevToolsServer(eng, insp)
 	mux := http.NewServeMux()
 	srv.SetupRoutes(mux)
-	post := func(body string) int {
-		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, "/debug/pseudo", strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		reply := httptest.NewRecorder()
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			mux.ServeHTTP(reply, req)
-		}()
-		synctest.Wait()
-		eng.Frame()
-		<-done
-		return reply.Code
-	}
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	f, client := dashboard(t, eng, ts.URL)
 
 	var findByID func(*inspector.NodeSnapshot, string) *inspector.NodeSnapshot
 	findByID = func(n *inspector.NodeSnapshot, id string) *inspector.NodeSnapshot {
@@ -983,39 +804,14 @@ func testPseudoForcingTerm(t *testing.T) {
 	}
 	baseBg := btnSnap.Computed["background"]
 
-	// Invalid / empty key returns 400.
-	for _, body := range []string{
-		`{"key":"","state":"hover","enabled":true}`,
-		`{"key":"missing","state":"hover","enabled":true}`,
-	} {
-		if status := post(body); status != http.StatusBadRequest {
-			t.Fatalf("POST /debug/pseudo %s status = %d, want 400", body, status)
-		}
+	for _, key := range []string{"", "missing"} {
+		p := kdp.OverlayForcePseudoParams{Key: key, State: "hover", Enabled: true}
+		invoke(f, client.OverlayForcePseudo, p, protocol.InvalidParams)
 	}
 
-	// Connect an SSE client so disconnect cleanup can be tested afterward.
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/stream", nil)
-	streamDone := make(chan struct{})
-	go func() {
-		defer close(streamDone)
-		mux.ServeHTTP(httptest.NewRecorder(), req)
-	}()
-	synctest.Wait()
+	invoke(f, client.InspectorEnable, kdp.InspectorEnableParams{}, 0)
 	if !srv.HasClients() {
-		t.Fatal("SSE client not registered")
-	}
-	eng.Frame()
-
-	postPseudo := func(state string, enabled bool) {
-		t.Helper()
-		payload, _ := json.Marshal(map[string]any{
-			"key": btnSnap.Key, "state": state, "enabled": enabled,
-		})
-		if status := post(string(payload)); status != http.StatusOK {
-			t.Fatalf("POST /debug/pseudo (%s=%v) status = %d, want 200", state, enabled, status)
-		}
+		t.Fatal("Inspector client not registered")
 	}
 
 	button := func() *inspector.NodeSnapshot {
@@ -1027,7 +823,8 @@ func testPseudoForcingTerm(t *testing.T) {
 		return cur
 	}
 	for _, st := range []string{"hover", "focus-visible", "active", "disabled"} {
-		postPseudo(st, true)
+		p := kdp.OverlayForcePseudoParams{Key: btnSnap.Key, State: st, Enabled: true}
+		invoke(f, client.OverlayForcePseudo, p, 0)
 		cur := button()
 		if !slices.Contains(cur.States, st) || !slices.Contains(cur.ForcedStates, st) {
 			t.Fatalf("state %q missing from States=%v ForcedStates=%v", st, cur.States, cur.ForcedStates)
@@ -1035,18 +832,25 @@ func testPseudoForcingTerm(t *testing.T) {
 		if cur.Computed["background"] == baseBg {
 			t.Fatalf("state %q did not update Computed background (still %q)", st, baseBg)
 		}
-		postPseudo(st, false)
+		p.Enabled = false
+		invoke(f, client.OverlayForcePseudo, p, 0)
 		cleared := button()
 		if slices.Contains(cleared.ForcedStates, st) {
 			t.Fatalf("state %q remained in ForcedStates=%v after disable", st, cleared.ForcedStates)
 		}
 	}
 
-	// Force :hover and disconnect the last SSE client -> must clear automatically.
-	postPseudo("hover", true)
-	cancel()
-	<-streamDone
-	eng.Frame()
+	p := kdp.OverlayForcePseudoParams{Key: btnSnap.Key, State: "hover", Enabled: true}
+	invoke(f, client.OverlayForcePseudo, p, 0)
+	client.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for srv.HasClients() || len(button().ForcedStates) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("last Inspector disconnect did not clear forced states")
+		}
+		f.flush()
+		runtime.Gosched()
+	}
 	cur := button()
 	if len(cur.ForcedStates) != 0 || cur.Computed["background"] != baseBg {
 		t.Fatalf("forced pseudo-states remained after disconnect: states=%v forced=%v bg=%q want=%q",
@@ -1227,52 +1031,32 @@ func TestDevToolsServer_TermPickerAndHighlight(t *testing.T) {
 		t.Fatalf("EffectiveMouseMode after Escape = %v, want MouseModeDrag", got)
 	}
 
-	// 6. HTTP /debug/picker + /debug/highlight + SSE disconnect cleanup.
-	ctx, cancel := context.WithCancel(context.Background())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/stream", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	streamResp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	post := func(path, body string) {
-		t.Helper()
-		r, err := postOnLoop(eng, baseURL+path, "application/json", strings.NewReader(body))
-		if err != nil {
-			t.Fatalf("POST %s: %v", path, err)
-		}
-		r.Body.Close()
-		if r.StatusCode != http.StatusOK {
-			t.Fatalf("POST %s status = %d, want 200", path, r.StatusCode)
-		}
-		env.Flush()
-	}
-
-	post("/debug/picker", `{"active":true}`)
+	f, client := dashboard(t, eng, baseURL)
+	invoke(f, client.InspectorEnable, kdp.InspectorEnableParams{}, 0)
+	invoke(f, client.OverlaySetPicker, kdp.OverlaySetPickerParams{Active: true}, 0)
+	env.Flush()
 	if !insp.PickerActive() || eng.EffectiveMouseMode() != term.MouseModeTrack {
-		t.Fatalf("POST /debug/picker did not activate picker/tracking: active=%v mode=%v", insp.PickerActive(), eng.EffectiveMouseMode())
+		t.Fatal("Overlay.setPicker did not activate picker and tracking")
 	}
-	post("/debug/highlight", `{"key":"`+pickedSnap.SelectedKey+`"}`)
+
+	invoke(f, client.OverlayHighlight, kdp.OverlayHighlightParams{Key: pickedSnap.SelectedKey}, 0)
+	env.Flush()
 	if eng.HighlightedNode() != btn {
-		t.Fatalf("POST /debug/highlight did not highlight pick-btn: got %v", eng.HighlightedNode())
+		t.Fatalf("Overlay.highlight did not highlight pick-btn: got %v", eng.HighlightedNode())
 	}
 	eng.SetDebugXRay(true)
+	client.Close()
 
-	// Disconnecting the last SSE client clears picker, highlight, X-Ray, and mouse tracking.
-	cancel()
-	streamResp.Body.Close()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		env.Flush()
-		if !insp.PickerActive() && eng.HighlightedNode() == nil && !eng.DebugXRay() && eng.EffectiveMouseMode() == term.MouseModeDrag {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	clean := func() bool {
+		return !insp.PickerActive() && eng.HighlightedNode() == nil &&
+			!eng.DebugXRay() && eng.EffectiveMouseMode() == term.MouseModeDrag
 	}
-	if insp.PickerActive() || eng.HighlightedNode() != nil || eng.DebugXRay() || eng.EffectiveMouseMode() != term.MouseModeDrag {
+	deadline := time.Now().Add(2 * time.Second)
+	for !clean() && time.Now().Before(deadline) {
+		env.Flush()
+		runtime.Gosched()
+	}
+	if !clean() {
 		t.Fatalf("disconnect cleanup incomplete: picker=%v hl=%v xray=%v mode=%v",
 			insp.PickerActive(), eng.HighlightedNode(), eng.DebugXRay(), eng.EffectiveMouseMode())
 	}

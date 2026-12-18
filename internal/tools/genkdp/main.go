@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"go/format"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/masterkeysrd/kite/devtools/protocol"
@@ -38,7 +40,7 @@ func (client *Client) %[1]s(
 `
 
 const handlerMethod = `
-	// %[1]s answers %[2]s on the document loop.
+	// %[1]s answers %[2]s.
 	%[1]s(
 		params kdp.%[1]sParams,
 		done func(kdp.%[1]sResult),
@@ -124,6 +126,7 @@ func generate(root string) (map[string][]byte, error) {
 	definition := map[string]any{
 		"version": protocol.Version,
 		"types":   types,
+		"errors":  protocol.Errors(),
 		"domains": domains,
 	}
 	schema, err := json.MarshalIndent(definition, "", "  ")
@@ -143,7 +146,10 @@ func generate(root string) (map[string][]byte, error) {
 func (out *output) writeHeaders(before string) {
 	out.client.WriteString(header + `kdp
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+)
 
 // ProtocolVersion identifies these bindings.
 `)
@@ -218,6 +224,12 @@ func (out *output) finish(types []protocol.Definition, after string) {
 	out.server.Write(out.table.Bytes())
 	out.server.WriteString("}\n")
 
+	out.docs.WriteString("\n### Error codes\n\n")
+	codes := protocol.Errors()
+	for _, code := range slices.Sorted(maps.Keys(codes)) {
+		fmt.Fprintf(&out.docs, "- `%d`: %s\n", code, codes[code])
+	}
+
 	out.docs.WriteString("\n### Records\n\n")
 	for _, record := range types {
 		fmt.Fprintf(
@@ -235,7 +247,7 @@ func (out *output) finish(types []protocol.Definition, after string) {
 // exportedName preserves common initialisms in generated Go names.
 func exportedName(name string) string {
 	switch name {
-	case "id", "url":
+	case "id", "url", "ok", "dom":
 		return strings.ToUpper(name)
 	}
 

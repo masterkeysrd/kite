@@ -3,6 +3,7 @@ package kdp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -34,20 +35,21 @@ var _ error = (*Error)(nil)
 
 // response carries either a command reply or an unsolicited event.
 type response struct {
-	ID     uint64           `json:"id"`
-	Error  *Error           `json:"error"`
-	Result json.RawMessage  `json:"result"`
-	Method string           `json:"method"`
-	Params EventsDispatched `json:"params"`
+	ID     uint64          `json:"id"`
+	Error  *Error          `json:"error"`
+	Result json.RawMessage `json:"result"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
 }
 
 // Client multiplexes commands for one target. Use Dial to create it.
 type Client struct {
-	conn    *kdpws.Conn
-	events  chan EventsDispatched
-	mu      sync.Mutex
-	next    uint64
-	pending map[uint64]chan response
+	conn      *kdpws.Conn
+	events    chan EventsDispatched
+	snapshots chan InspectorSnapshot
+	mu        sync.Mutex
+	next      uint64
+	pending   map[uint64]chan response
 }
 
 // Dial connects to the WebSocket URL from List.
@@ -58,9 +60,10 @@ func Dial(ctx context.Context, address string) (*Client, error) {
 	}
 
 	client := &Client{
-		conn:    conn,
-		events:  make(chan EventsDispatched, eventQueueSize),
-		pending: map[uint64]chan response{},
+		conn:      conn,
+		events:    make(chan EventsDispatched, eventQueueSize),
+		snapshots: make(chan InspectorSnapshot, 1),
+		pending:   map[uint64]chan response{},
 	}
 	go client.receive()
 
@@ -76,9 +79,13 @@ func (c *Client) Close() { c.conn.Close() }
 // Events returns ordered notifications. A full buffer disconnects the client.
 func (c *Client) Events() <-chan EventsDispatched { return c.events }
 
+// Snapshots delivers the newest unread Inspector state or stall notification.
+func (c *Client) Snapshots() <-chan InspectorSnapshot { return c.snapshots }
+
 // receive routes messages in wire order, ignoring replies to cancelled calls.
 func (c *Client) receive() {
 	defer close(c.events)
+	defer close(c.snapshots)
 
 	for {
 		data, err := c.conn.Read()
@@ -93,9 +100,30 @@ func (c *Client) receive() {
 			return
 		}
 
-		if reply.Method == "Events.dispatched" {
+		switch reply.Method {
+		case "Inspector.snapshot":
+			var snapshot InspectorSnapshot
+			if json.Unmarshal(reply.Params, &snapshot) != nil {
+				c.Close()
+
+				return
+			}
 			select {
-			case c.events <- reply.Params:
+			case <-c.snapshots:
+			default:
+			}
+			c.snapshots <- snapshot
+
+			continue
+		case "Events.dispatched":
+			var event EventsDispatched
+			if json.Unmarshal(reply.Params, &event) != nil {
+				c.Close()
+
+				return
+			}
+			select {
+			case c.events <- event:
 				continue
 			default:
 				c.Close()
@@ -155,6 +183,13 @@ func (c *Client) call(ctx context.Context, method string, params, out any) error
 
 		return json.Unmarshal(reply.Result, out)
 	}
+}
+
+// IsError reports whether err wraps a KDP failure with the given protocol code.
+func IsError(err error, code int) bool {
+	var failure *Error
+
+	return errors.As(err, &failure) && failure != nil && failure.Code == code
 }
 
 // List discovers targets at a loopback HTTP base URL.

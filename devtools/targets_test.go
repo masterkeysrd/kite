@@ -3,14 +3,15 @@ package devtools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/devtools/kdp"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 
@@ -103,27 +104,17 @@ func TestTargetHub(t *testing.T) {
 		if len(hub.routes) != 2 {
 			t.Fatalf("targets after popup close: %v", hub.routes)
 		}
-		request := func(path string) <-chan *httptest.ResponseRecorder {
-			reply := make(chan *httptest.ResponseRecorder, 1)
-			body := strings.NewReader(`{"enabled":true}`)
-			r := httptest.NewRequest(http.MethodPost, path+"debug/xray", body)
-			go func() {
-				w := httptest.NewRecorder()
-				hub.ServeHTTP(w, r)
-				reply <- w
-			}()
-			synctest.Wait()
-			return reply
-		}
-		pending := request(hub.routes[0].Path)
-		other := request(hub.routes[1].Path)
+		const message = `{"id":1,"method":"Overlay.setXRay","params":{"enabled":true}}`
+		pending := Command(t, hub, hub.routes[0].Path, message)
+		other := Command(t, hub, hub.routes[1].Path, message)
+		synctest.Wait()
 		second.Flush()
 		synctest.Wait()
 		if len(other) != 1 || len(pending) != 0 {
 			t.Fatal("second window did not respond independently")
 		}
-		if (<-other).Code != http.StatusOK || !second.Window.DebugXRay() {
-			t.Error("second window did not apply the request")
+		if err := <-other; err != nil || !second.Window.DebugXRay() {
+			t.Error("second window did not apply the request", err)
 		}
 		<-time.After(inspectionTimeout)
 		synctest.Wait()
@@ -131,9 +122,10 @@ func TestTargetHub(t *testing.T) {
 			t.Fatal("blocked window did not time out")
 		}
 		blocked := <-pending
-		if blocked.Code != http.StatusGatewayTimeout ||
-			strings.TrimSpace(blocked.Body.String()) != "not responding" {
-			t.Errorf("blocked: %d %s", blocked.Code, blocked.Body)
+		var failure *kdp.Error
+		if !errors.As(blocked, &failure) || failure.Code != protocol.NotResponding ||
+			failure.Message != "not responding" {
+			t.Errorf("blocked: %v", blocked)
 		}
 		first.Flush()
 		if first.Window.DebugXRay() {

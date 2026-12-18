@@ -31,7 +31,13 @@ Five focused packages build on `kitex` and `core/` without importing `term` or `
 
 Kite includes first-class runtime inspection and performance analysis without penalizing production frames (see [DevTools](../tooling/devtools.md) and [Performance](../tooling/performance.md)):
 
-- **Live SSE Inspector (`devtools/inspector`):** An embedded Preact/Vite web interface (ADR-020) streamed over HTTP and Server-Sent Events (SSE) that inspects the logical DOM, computed styles, and declared pseudo-rules. Engines opt into optional inspection capabilities through narrow interfaces: `PseudoTarget` forces `:hov` pseudo-states live; `HighlightTarget` highlights inspected elements and maps keys via `NodeByKey` (implemented by both `term.Engine` and `gfx.Engine`); `GridTarget` toggles GFX's alignment grid (`OverlayTarget` composes both); and `MouseModeTarget` lets Terminal's Picker mode (`Ctrl+Shift+C` / `Alt+P` or `POST /debug/picker`) temporarily enable `MouseModeTrack` for hover-to-highlight and restore the previous mouse mode on exit or SSE disconnect. Third-party and subsystem panels plug in via the `Extension` interface used by `kitex` (ADR-025) and `trail/traildt`.
+- **Live Inspector (`devtools/inspector`):** The embedded Preact dashboard uses KDP to
+  inspect the DOM, styles and pseudo-rules. `PseudoTarget` forces `:hov` states and
+  `HighlightTarget` resolves keys via `NodeByKey` on both ports. `GridTarget` adds the GFX
+  grid (`OverlayTarget` combines it with highlighting). `Overlay.setPicker`, `Ctrl+Shift+C`
+  or `Alt+P` enables picking. Terminal's `MouseModeTarget` restores the mode preceding
+  `MouseModeTrack` on exit or when the last Inspector subscription ends. Panels such as
+  `kitex/kitexdt` and `trail/traildt` implement `Extension`.
 - **Hybrid Profiler:** Wraps top-level pipeline phases in a decorator while threading an inlineable `TraceContext` through layout and paint with zero heap allocations when disabled (ADR-019). Captured frames render as interactive flamecharts inside DevTools and export directly to Chrome Trace Event JSON.
 - **X-Ray Mode:** Both `internal/term/paint` and `internal/gfx/paint` support an X-Ray overlay that visualizes margin, padding, and content boxes directly over the live UI.
 

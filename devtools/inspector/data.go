@@ -94,7 +94,7 @@ type Extension interface {
 }
 
 // ActionExtension is an optional interface for extensions that handle interactive
-// RPC actions dispatched from their mini-plugin UI (POST /extensions/{id}/action).
+// RPC actions dispatched from their mini-plugin UI via Extensions.action.
 type ActionExtension interface {
 	Extension
 	HandleAction(target Target, action string, params json.RawMessage) (any, error)

@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/devtools/devtoolstest"
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/internal/inspectortest"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
@@ -126,6 +126,6 @@ func TestKitexDT_MiniPluginAndTypedHooks(t *testing.T) {
 	}
 }
 
-type inspectionTarget = inspectortest.Target
+type inspectionTarget = devtoolstest.Target
 
 var _ inspector.Target = (*inspectionTarget)(nil)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
+	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 
@@ -351,43 +352,34 @@ func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 		t.Fatalf("expected Raw JSON to include Pseudo rules, got %s", btnSnap.Raw)
 	}
 
-	// Connect an SSE client so disconnect cleanup can be verified afterward.
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
+	client, err := kdp.Dial(ctx, "ws://"+ts.Listener.Addr().String()+"/kdp")
 	if err != nil {
 		t.Fatal(err)
 	}
-	streamResp, err := http.DefaultClient.Do(req)
-	if err != nil {
+	defer client.Close()
+	if _, err := client.InspectorEnable(ctx, kdp.InspectorEnableParams{}); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(time.Second)
-	for !srv.HasClients() && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+	if !srv.HasClients() {
+		t.Fatal("missing Inspector subscriber")
 	}
 
-	postPseudo := func(state string, enabled bool) {
+	postPseudo := func(p kdp.OverlayForcePseudoParams) {
 		t.Helper()
-		body, _ := json.Marshal(map[string]any{"key": btnSnap.Key, "state": state, "enabled": enabled})
-		var r *http.Response
+		p.Key = btnSnap.Key
 		done := make(chan error, 1)
 		go func() {
-			resp, err := http.Post(ts.URL+"/debug/pseudo", "application/json", bytes.NewReader(body))
-			r = resp
+			_, err := client.OverlayForcePseudo(ctx, p)
 			done <- err
 		}()
 		for len(done) == 0 {
 			env.Flush()
 			runtime.Gosched()
 		}
-		err := <-done
-		if err != nil {
-			t.Fatalf("POST /debug/pseudo (%s=%v): %v", state, enabled, err)
-		}
-		r.Body.Close()
-		if r.StatusCode != http.StatusOK {
-			t.Fatalf("POST /debug/pseudo (%s=%v) status = %d, want 200", state, enabled, r.StatusCode)
+		if err := <-done; err != nil {
+			t.Fatalf("Overlay.forcePseudo %+v: %v", p, err)
 		}
 		env.Flush()
 	}
@@ -402,7 +394,7 @@ func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 		{"disabled", "#555555"},
 	}
 	for _, tc := range cases {
-		postPseudo(tc.state, true)
+		postPseudo(kdp.OverlayForcePseudoParams{State: tc.state, Enabled: true})
 		cur := findSnapshotNode(insp.TakeSnapshot().DOM, "target-btn")
 		if cur.Computed["Background"] != tc.want {
 			t.Fatalf("forced %q Background = %q, want %q", tc.state, cur.Computed["Background"], tc.want)
@@ -410,24 +402,22 @@ func TestGFXDevToolsPseudoForcingAndDisconnectCleanup(t *testing.T) {
 		if !slices.Contains(cur.States, tc.state) || !slices.Contains(cur.ForcedStates, tc.state) {
 			t.Fatalf("forced %q missing from States=%v ForcedStates=%v", tc.state, cur.States, cur.ForcedStates)
 		}
-		postPseudo(tc.state, false)
+		postPseudo(kdp.OverlayForcePseudoParams{State: tc.state})
 	}
 
-	// Force :hover and disconnect the last SSE client -> must clear automatically.
-	postPseudo("hover", true)
-	cancel()
-	streamResp.Body.Close()
+	postPseudo(kdp.OverlayForcePseudoParams{State: "hover", Enabled: true})
+	client.Close()
 
-	deadline = time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		env.Flush()
 		cur := findSnapshotNode(insp.TakeSnapshot().DOM, "target-btn")
 		if len(cur.ForcedStates) == 0 && cur.Computed["Background"] == "#111111" {
 			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		runtime.Gosched()
 	}
 	cur := findSnapshotNode(insp.TakeSnapshot().DOM, "target-btn")
-	t.Fatalf("forced pseudo-states remained after last SSE client disconnect: states=%v forced=%v bg=%q",
+	t.Fatalf("disconnect: states=%v forced=%v bg=%q",
 		cur.States, cur.ForcedStates, cur.Computed["Background"])
 }

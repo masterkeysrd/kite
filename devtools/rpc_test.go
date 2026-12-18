@@ -2,7 +2,6 @@ package devtools_test
 
 import (
 	"context"
-	"errors"
 	"net/http/httptest"
 	"runtime"
 	"slices"
@@ -13,18 +12,12 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	term "github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
-)
-
-// Expected wire errors are independent of the server implementation.
-const (
-	wantInvalidParams   = -32602
-	wantUnsupportedPort = -32002
-	wantStaleNode       = -32003
 )
 
 // fixture pumps the headless document loop while the client awaits a reply.
@@ -56,8 +49,7 @@ func invoke[P, R any](
 		case <-f.ctx.Done():
 			f.t.Fatal(f.ctx.Err())
 		case <-finished:
-			var failure *kdp.Error
-			unexpected := !errors.As(err, &failure) || failure.Code != code
+			unexpected := !kdp.IsError(err, code)
 			if code == 0 && err != nil || code != 0 && unexpected {
 				f.t.Fatalf("%T: expected code %d, got %v", params, code, err)
 			}
@@ -137,7 +129,7 @@ func checkRoundTrip(t *testing.T, kind string) {
 		t.Fatal(again)
 	}
 
-	invoke(f, client.DOMQuery, kdp.DOMQueryParams{Q: "invalid"}, wantInvalidParams)
+	invoke(f, client.DOMQuery, kdp.DOMQueryParams{Q: "invalid"}, protocol.InvalidParams)
 
 	box := invoke(f, client.DOMGetBoxModel, kdp.DOMGetBoxModelParams{Node: id}, 0)
 	if box.Window.Size.Width <= 0 || kind == "terminal" && box.Screen != nil {
@@ -160,11 +152,11 @@ func checkRoundTrip(t *testing.T, kind string) {
 			t.Fatal(result)
 		}
 
-		invoke(f, client.WindowGet, kdp.WindowGetParams{}, wantUnsupportedPort)
+		invoke(f, client.WindowGet, kdp.WindowGetParams{}, protocol.UnsupportedPort)
 		start := kdp.InputSetCompositionParams{Phase: "start"}
-		invoke(f, client.InputSetComposition, start, wantUnsupportedPort)
+		invoke(f, client.InputSetComposition, start, protocol.UnsupportedPort)
 	} else {
-		invoke(f, client.DocumentCaptureScreenshot, shot, wantUnsupportedPort)
+		invoke(f, client.DocumentCaptureScreenshot, shot, protocol.UnsupportedPort)
 
 		win := invoke(f, client.WindowGet, kdp.WindowGetParams{}, 0)
 		if win.Size.Width <= 0 || win.Scale <= 0 || win.ScreenOrigin == nil {
@@ -187,7 +179,7 @@ func checkRoundTrip(t *testing.T, kind string) {
 	invoke(f, client.InputDispatchMouseEvent, click, 0)
 
 	field.Parent().RemoveChild(field)
-	invoke(f, client.DOMDescribe, desc, wantStaleNode)
+	invoke(f, client.DOMDescribe, desc, protocol.StaleNode)
 }
 
 func checkTyping(f fixture, client *kdp.Client, target inspector.Target, id uint64) {

@@ -19,9 +19,7 @@ promptly: overflowing a bounded queue disconnects the client. A popup's target U
 expires when its host stops. A handle belongs to one target and stops resolving when
 the element disconnects. Selectors use [domtest syntax](./devtools.md#desktop-automation).
 
-Errors: `-32700` parse error, `-32600` invalid request, `-32601` unknown method,
-`-32602` invalid parameters, `-32603` internal error, `-32000` not responding,
-`-32001` target gone, `-32002` unsupported, `-32003` stale node.
+See the [error codes](#error-codes) for command failures.
 
 Schema fields use `name:type` pairs. `*T` means nullable, `[]T` an array,
 `[2]int` a pair, and `map[string]T` a JSON object. Omitted parameters have their
@@ -44,6 +42,28 @@ sequence number, event type, target handle (zero for the document) and a `payloa
 - Input events include `input`, the control value.
 - Other events have an empty payload object.
 
+## Dashboard sessions
+
+`Inspector.enable` subscribes the connection to `Inspector.snapshot`. Its `params` are
+exactly the inspector payload: DOM, fragments, overlays, extensions, capability flags,
+selection keys and sequence, picker and debug state. Optional zero fields can be absent.
+The server replays cached state immediately and publishes changes. A stalled document
+produces `{"status":"not responding"}` at one-second intervals until it responds.
+Snapshots replace unread state in a separate slot; they cannot overflow the ordered
+queue. Read `client.Snapshots()` in Go. `Inspector.disable` or closing the socket
+ends the subscription. The last subscriber leaving resets overlays, forced states
+and picker mouse tracking. `Events.enable` subscriptions are independent.
+
+Overlay commands take snapshot keys, not `DOM.query` handles. Grid requires GFX.
+`Extensions.action` accepts plugin-defined JSON (`json.RawMessage`), returns `ok: true`
+and the plugin result, and reports missing plugins or action errors as `InvalidParams`.
+Plugins without actions report `UnsupportedPort`. Load UI code via the target-relative
+`GET extensions/{id}/plugin.js` script URL.
+
+`Tracing.start` returns `status: "started"`. `Tracing.stop` returns `trace`, a Chrome
+Trace JSON array. The complete reply including its ID must fit in 16 MiB. A larger
+recording returns `InternalError` without truncation or disconnection; record a shorter interval.
+
 ## Go client
 
 Import `github.com/masterkeysrd/kite/devtools/kdp`. Pass an HTTP base URL to
@@ -64,7 +84,9 @@ for _, node := range matches.Nodes {
 }
 ```
 
-Read `client.Events()` after enabling notifications. Cancellation stops waiting for
+Read `client.Snapshots()` for Inspector state and `client.Events()` for DOM events.
+Use `kdp.IsError(err, protocol.NotResponding)` with `devtools/protocol` to distinguish
+command errors from transport failures. Cancellation stops waiting for
 a response; it cannot retract input that has already reached the host.
 
 <!-- genkdp:start -->
@@ -101,6 +123,37 @@ Inspect a GFX window, panel or popup.
 
 - **Window.get** `{}` → `{size:Size scale:float32 focused:bool caps:uint64 screenOrigin:*Point}` (gfx). Read surface facts; screenOrigin is null without screen mapping.
 
+### Overlay
+
+Control visual inspection on the target.
+
+- **Overlay.setXRay** `{enabled:bool}` → `{}` (gfx, term). Toggle box outlines.
+- **Overlay.setGrid** `{step:float32}` → `{}` (gfx). Set grid spacing or zero to hide.
+- **Overlay.setPicker** `{active:bool}` → `{}` (gfx, term). Toggle click-to-inspect.
+- **Overlay.highlight** `{key:string}` → `{}` (gfx, term). Highlight a key or clear with an empty key.
+- **Overlay.forcePseudo** `{key:string state:string enabled:bool}` → `{}` (gfx, term). Force or release one pseudo-state.
+
+### Tracing
+
+Record Chrome Trace events.
+
+- **Tracing.start** `{}` → `{status:string}` (gfx, term). Begin recording.
+- **Tracing.stop** `{}` → `{trace:json.RawMessage}` (gfx, term). Return the recorded array.
+
+### Extensions
+
+Interact with registered mini-plugins.
+
+- **Extensions.action** `{id:string action:string params:json.RawMessage}` → `{ok:bool result:any}` (gfx, term). Run an action with plugin-defined JSON parameters.
+
+### Inspector
+
+Subscribe to dashboard state on this connection.
+
+- **Inspector.enable** `{}` → `{}` (gfx, term). Replay the latest snapshot and follow changes.
+- **Inspector.disable** `{}` → `{}` (gfx, term). Stop snapshot delivery.
+- **Inspector.snapshot** `{status:string debugXRay:bool hasOverlay:bool hasHighlight:bool hasGrid:bool hasPseudo:bool debugGrid:float32 pickerActive:bool highlightedKey:string selectedKey:string selectionSeq:uint64 dom:json.RawMessage overlays:json.RawMessage fragments:json.RawMessage overlayFragments:json.RawMessage extensions:json.RawMessage}`. Inspector payload or status only.
+
 ### Events
 
 Observe dispatch on this connection.
@@ -108,6 +161,18 @@ Observe dispatch on this connection.
 - **Events.enable** `{types:[]string}` → `{}` (gfx, term). Replace the capture filter.
 - **Events.disable** `{}` → `{}` (gfx, term). Stop notifications.
 - **Events.dispatched** `{seq:uint64 type:string target:uint64 payload:map[string]any}`. A captured event in sequence order; target zero means document.
+
+### Error codes
+
+- `-32700`: parse error
+- `-32603`: internal error
+- `-32602`: invalid parameters
+- `-32601`: unknown method
+- `-32600`: invalid request
+- `-32003`: stale node
+- `-32002`: unsupported
+- `-32001`: target gone
+- `-32000`: not responding
 
 ### Records
 

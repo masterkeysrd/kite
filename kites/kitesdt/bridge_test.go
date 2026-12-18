@@ -3,8 +3,9 @@ package kitesdt_test
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/masterkeysrd/kite/devtools/devtoolstest"
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/internal/inspectortest"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kites/kitesdt"
 	"net/http"
@@ -61,7 +62,7 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 	increment("step-2")
 	store.Update(kites.Bind((*CounterState).Increment, "step-3"))
 
-	insp := inspector.New(inspectortest.Target{})
+	insp := inspector.New(devtoolstest.Target{})
 	kitesdt.Register(insp)
 
 	ext := insp.GetExtension("kites")
@@ -158,9 +159,9 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		t.Fatalf("json.Marshal(payload) failed: %v", err)
 	}
 
-	mux := inspectortest.Routes(insp)
+	mux := devtoolstest.Routes(insp)
 
-	resp := inspectortest.Request(mux, http.MethodGet, "/extensions/kites/plugin.js", nil)
+	resp := devtoolstest.Request(mux, http.MethodGet, "/extensions/kites/plugin.js", nil)
 
 	if resp.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", resp.Code)
@@ -187,11 +188,8 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		}
 	}
 
-	revertBody := fmt.Sprintf(`{"action":"revert","params":{"storeId":%q,"seq":1}}`, snap.ID)
-	revertResp := inspectortest.Request(mux, http.MethodPost, "/extensions/kites/action", strings.NewReader(revertBody))
-	if revertResp.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK for revert, got %d", revertResp.Code)
-	}
+	action := devtoolstest.Actions(t, mux, "kites")
+	action("revert", map[string]any{"storeId": snap.ID, "seq": 1}, 0)
 
 	reverted := store.Get()
 	if reverted.Count != 1 || reverted.Label != "step-1" || len(reverted.Tags) != 2 || reverted.Tags[1] != "step-1" {
@@ -201,22 +199,14 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		t.Error("expected strongly-typed OnChange func to be preserved on revert")
 	}
 
-	resetBody := fmt.Sprintf(`{"action":"reset","params":{"storeId":%q}}`, snap.ID)
-	resetResp := inspectortest.Request(mux, http.MethodPost, "/extensions/kites/action", strings.NewReader(resetBody))
-	if resetResp.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK for reset, got %d", resetResp.Code)
-	}
+	action("reset", map[string]string{"storeId": snap.ID}, 0)
 
 	resetState := store.Get()
 	if resetState.Count != 0 || resetState.Label != "init" || len(resetState.Tags) != 1 || resetState.Tags[0] != "seed" {
 		t.Fatalf("expected store reset to initial state, got %+v", resetState)
 	}
 
-	clearBody := fmt.Sprintf(`{"action":"clear_history","params":{"storeId":%q}}`, snap.ID)
-	clearResp := inspectortest.Request(mux, http.MethodPost, "/extensions/kites/action", strings.NewReader(clearBody))
-	if clearResp.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK for clear_history, got %d", clearResp.Code)
-	}
+	action("clear_history", map[string]string{"storeId": snap.ID}, 0)
 
 	afterClear := insp.TakeSnapshot().Extensions[0].Payload.([]kites.StoreSnapshot)[0]
 	if len(afterClear.History) != 0 {
@@ -224,18 +214,15 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name string
-		body string
+		method string
+		params map[string]any
 	}{
-		{"unknown action", fmt.Sprintf(`{"action":"bogus","params":{"storeId":%q}}`, snap.ID)},
-		{"missing storeId", `{"action":"reset","params":{}}`},
-		{"unknown storeId", `{"action":"reset","params":{"storeId":"store-999"}}`},
-		{"unknown seq", fmt.Sprintf(`{"action":"revert","params":{"storeId":%q,"seq":9999}}`, snap.ID)},
+		{method: "bogus", params: map[string]any{"storeId": snap.ID}},
+		{method: "reset", params: map[string]any{}},
+		{method: "reset", params: map[string]any{"storeId": "store-999"}},
+		{method: "revert", params: map[string]any{"storeId": snap.ID, "seq": 9999}},
 	} {
-		errResp := inspectortest.Request(mux, http.MethodPost, "/extensions/kites/action", strings.NewReader(tc.body))
-		if errResp.Code != http.StatusBadRequest {
-			t.Errorf("%s: expected 400 Bad Request, got %d", tc.name, errResp.Code)
-		}
+		action(tc.method, tc.params, protocol.InvalidParams)
 	}
 }
 
@@ -250,7 +237,7 @@ func TestKitesDT_ActionNamesAndPrevState(t *testing.T) {
 	store.Update(kites.Bind((*BearState).UpdateBears, 10))
 	store.Reset()
 
-	insp := inspector.New(inspectortest.Target{})
+	insp := inspector.New(devtoolstest.Target{})
 	kitesdt.Register(insp)
 
 	snaps := insp.TakeSnapshot().Extensions[0].Payload.([]kites.StoreSnapshot)
@@ -290,7 +277,7 @@ func TestKitesDT_BoundedHistoryAndUntrack(t *testing.T) {
 		s.SetState(i)
 	}
 
-	insp := inspector.New(inspectortest.Target{})
+	insp := inspector.New(devtoolstest.Target{})
 	kitesdt.Register(insp)
 
 	payload := insp.TakeSnapshot()
@@ -328,7 +315,7 @@ func TestKitesDT_ConcurrentUpdatesAndSnapshots(t *testing.T) {
 	s := kites.Create(map[string]int{"n": 0})
 	kitesdt.Track("concurrent", s)
 
-	insp := inspector.New(inspectortest.Target{})
+	insp := inspector.New(devtoolstest.Target{})
 	kitesdt.Register(insp)
 
 	var wg sync.WaitGroup

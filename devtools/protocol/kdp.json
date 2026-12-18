@@ -153,6 +153,159 @@
       ]
     },
     {
+      "name": "Overlay",
+      "description": "Control visual inspection on the target.",
+      "experimental": false,
+      "deprecated": false,
+      "commands": [
+        {
+          "name": "setXRay",
+          "description": "Toggle box outlines.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "enabled:bool"
+        },
+        {
+          "name": "setGrid",
+          "description": "Set grid spacing or zero to hide.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx"
+          ],
+          "params": "step:float32"
+        },
+        {
+          "name": "setPicker",
+          "description": "Toggle click-to-inspect.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "active:bool"
+        },
+        {
+          "name": "highlight",
+          "description": "Highlight a key or clear with an empty key.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "key:string"
+        },
+        {
+          "name": "forcePseudo",
+          "description": "Force or release one pseudo-state.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "key:string state:string enabled:bool"
+        }
+      ]
+    },
+    {
+      "name": "Tracing",
+      "description": "Record Chrome Trace events.",
+      "experimental": false,
+      "deprecated": false,
+      "commands": [
+        {
+          "name": "start",
+          "description": "Begin recording.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "result": "status:string"
+        },
+        {
+          "name": "stop",
+          "description": "Return the recorded array.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "result": "trace:json.RawMessage"
+        }
+      ]
+    },
+    {
+      "name": "Extensions",
+      "description": "Interact with registered mini-plugins.",
+      "experimental": false,
+      "deprecated": false,
+      "commands": [
+        {
+          "name": "action",
+          "description": "Run an action with plugin-defined JSON parameters.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "id:string action:string params:json.RawMessage",
+          "result": "ok:bool result:any"
+        }
+      ]
+    },
+    {
+      "name": "Inspector",
+      "description": "Subscribe to dashboard state on this connection.",
+      "experimental": false,
+      "deprecated": false,
+      "commands": [
+        {
+          "name": "enable",
+          "description": "Replay the latest snapshot and follow changes.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ]
+        },
+        {
+          "name": "disable",
+          "description": "Stop snapshot delivery.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "name": "snapshot",
+          "description": "Inspector payload or status only.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "status:string debugXRay:bool hasOverlay:bool hasHighlight:bool hasGrid:bool hasPseudo:bool debugGrid:float32 pickerActive:bool highlightedKey:string selectedKey:string selectionSeq:uint64 dom:json.RawMessage overlays:json.RawMessage fragments:json.RawMessage overlayFragments:json.RawMessage extensions:json.RawMessage"
+        }
+      ]
+    },
+    {
       "name": "Events",
       "description": "Observe dispatch on this connection.",
       "experimental": false,
@@ -195,6 +348,17 @@
       ]
     }
   ],
+  "errors": {
+    "-32000": "not responding",
+    "-32001": "target gone",
+    "-32002": "unsupported",
+    "-32003": "stale node",
+    "-32600": "invalid request",
+    "-32601": "unknown method",
+    "-32602": "invalid parameters",
+    "-32603": "internal error",
+    "-32700": "parse error"
+  },
   "types": [
     {
       "name": "Version",

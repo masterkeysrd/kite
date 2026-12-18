@@ -106,6 +106,30 @@ func pair(t *testing.T) (*Conn, net.Conn) {
 	return conn, peer
 }
 
+func TestLatestWhileWriterBlocked(t *testing.T) {
+	conn, peer := pair(t)
+	conn.ReplaceLatest([]byte("first"))
+	if _, err := peer.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+
+	for range queueSize * 2 {
+		conn.ReplaceLatest([]byte("old"))
+	}
+	conn.ReplaceLatest([]byte("new"))
+
+	select {
+	case <-conn.Done():
+		t.Fatal("state overflow closed the connection")
+	case msg := <-conn.latest:
+		if string(msg.data) != "new" || len(conn.queue) != 0 {
+			t.Fatal("stale state retained or queued with ordered messages")
+		}
+	default:
+		t.Fatal("missing unread state")
+	}
+}
+
 func TestInvalidFrames(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -116,7 +140,7 @@ func TestInvalidFrames(t *testing.T) {
 		{name: "fragmented ping", wire: []byte{9, 128}, code: 1002},
 		{
 			name: "oversize",
-			wire: binary.BigEndian.AppendUint64([]byte{129, 255}, maxMessage+1),
+			wire: binary.BigEndian.AppendUint64([]byte{129, 255}, MaxMessage+1),
 			code: 1009,
 		},
 		{name: "continuation", wire: []byte{128, 128, 0, 0, 0, 0}, code: 1002},

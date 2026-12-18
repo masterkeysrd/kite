@@ -16,9 +16,9 @@ Background: `docs/tooling/devtools.md`.
 - Optional visual-debug capabilities are split into small interfaces: `HighlightTarget`
   (single-element highlight + `NodeByKey`, both engines), `GridTarget` (alignment grid, GFX),
   composed as `OverlayTarget`; `MouseModeTarget` (Term) and `PseudoTarget` (both).
-- `:hov` forcing (`POST /debug/pseudo`) and picker mode (`Ctrl+Shift+C` / `Alt+P` or
-  `POST /debug/picker`) are cleared or restored when the last SSE client disconnects. Term's
-  picker temporarily enables `MouseModeTrack` and restores the previous mouse mode on exit.
+- Coalesce KDP `Inspector.snapshot` separately from ordered traffic; newest state wins.
+- Clear `Overlay.forcePseudo` and exit `Overlay.setPicker` mode when the last Inspector
+  subscriber disables or disconnects. Term restores the mouse mode preceding `MouseModeTrack`.
 - Read `Document.Layout()` on the owning document loop. Geometry queries can refresh layout.
 - Post inspection work through `PostMacro` on both ports. Snapshot and encode on the
   document loop. Never perform network I/O on the loop or inspect nodes from HTTP handlers

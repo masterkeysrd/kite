@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
@@ -58,7 +59,7 @@ func (call *rpcCall) resolve(id uint64) dom.Element {
 
 	el, ok := node.(dom.Element)
 	if !ok || !el.IsConnected() || el.OwnerDocument() != call.eng.Document() {
-		call.fail(staleNode, "stale node")
+		call.fail(protocol.StaleNode, "stale node")
 
 		return nil
 	}

@@ -1,16 +1,15 @@
 package traildt_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/devtools/devtoolstest"
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/internal/inspectortest"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/style"
@@ -18,24 +17,6 @@ import (
 	"github.com/masterkeysrd/kite/trail"
 	"github.com/masterkeysrd/kite/trail/traildt"
 )
-
-func postAction(t *testing.T, mux http.Handler, action string, params any) (*httptest.ResponseRecorder, map[string]any) {
-	t.Helper()
-	bodyBytes, err := json.Marshal(map[string]any{
-		"action": action,
-		"params": params,
-	})
-	if err != nil {
-		t.Fatalf("failed to marshal action body: %v", err)
-	}
-	resp := inspectortest.Request(mux, http.MethodPost, "/extensions/trail/action", bytes.NewReader(bodyBytes))
-
-	var decoded map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
-		t.Fatalf("failed to decode action response: %v", err)
-	}
-	return resp, decoded
-}
 
 func findTrailSnapshot(t *testing.T, payload *inspector.InspectorPayload) traildt.Snapshot {
 	t.Helper()
@@ -160,10 +141,9 @@ func TestTrailDT_CapturePayloadActionsAndScript(t *testing.T) {
 		}
 	}
 
-	// Verify HTTP routes for plugin.js and actions.
-	mux := inspectortest.Routes(insp)
+	mux := devtoolstest.Routes(insp)
 
-	jsResp := inspectortest.Request(mux, http.MethodGet, "/extensions/trail/plugin.js", nil)
+	jsResp := devtoolstest.Request(mux, http.MethodGet, "/extensions/trail/plugin.js", nil)
 	if jsResp.Code != http.StatusOK {
 		t.Fatalf("expected status 200 for plugin.js, got %d", jsResp.Code)
 	}
@@ -174,27 +154,15 @@ func TestTrailDT_CapturePayloadActionsAndScript(t *testing.T) {
 		}
 	}
 
-	// Action: emit
-	emitResp, emitBody := postAction(t, mux, "emit", map[string]string{"text": "from devtools"})
-	if emitResp.Code != http.StatusOK || emitBody["ok"] != true {
-		t.Fatalf("expected emit action to succeed, status=%d body=%+v", emitResp.Code, emitBody)
-	}
+	action := devtoolstest.Actions(t, mux, "trail")
+	action("emit", map[string]string{"text": "from devtools"}, 0)
 	snap = findTrailSnapshot(t, insp.TakeSnapshot())
 	if len(snap.Entries) != 4 || snap.Entries[3].Source != "println" || snap.Entries[3].Lines[0] != "from devtools" {
 		t.Fatalf("expected emitted entry in snapshot, got %+v", snap.Entries)
 	}
 
-	// Action: emit with empty text returns 400
-	badEmitResp, badEmitBody := postAction(t, mux, "emit", map[string]string{"text": "   "})
-	if badEmitResp.Code != http.StatusBadRequest || badEmitBody["ok"] != false {
-		t.Errorf("expected 400 for empty emit text, got status=%d body=%+v", badEmitResp.Code, badEmitBody)
-	}
-
-	// Action: clear (clears DevTools buffer without touching terminal scrollback or session totals)
-	clearResp, clearBody := postAction(t, mux, "clear", nil)
-	if clearResp.Code != http.StatusOK || clearBody["ok"] != true {
-		t.Fatalf("expected clear action to succeed, status=%d body=%+v", clearResp.Code, clearBody)
-	}
+	action("emit", map[string]string{"text": "   "}, protocol.InvalidParams)
+	action("clear", nil, 0)
 	snap = findTrailSnapshot(t, insp.TakeSnapshot())
 	if len(snap.Entries) != 0 {
 		t.Errorf("expected 0 entries after clear, got %d", len(snap.Entries))
@@ -203,11 +171,7 @@ func TestTrailDT_CapturePayloadActionsAndScript(t *testing.T) {
 		t.Errorf("expected session TotalFlushes=4 preserved after clear, got %d", snap.TotalFlushes)
 	}
 
-	// Action: unknown returns 400
-	unkResp, unkBody := postAction(t, mux, "nope", nil)
-	if unkResp.Code != http.StatusBadRequest || unkBody["ok"] != false {
-		t.Errorf("expected 400 for unknown action, got status=%d body=%+v", unkResp.Code, unkBody)
-	}
+	action("nope", nil, protocol.InvalidParams)
 }
 
 func TestTrailDT_RingBufferBoundedAndUnsubscribesOnStop(t *testing.T) {

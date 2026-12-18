@@ -3,6 +3,42 @@ package protocol
 // Version identifies compatible bindings.
 const Version = "0.1"
 
+const (
+	// ParseError indicates malformed JSON.
+	ParseError = -32700
+	// InvalidRequest indicates an invalid request envelope.
+	InvalidRequest = -32600
+	// UnknownMethod indicates an unrecognized command.
+	UnknownMethod = -32601
+	// InvalidParams indicates invalid command arguments.
+	InvalidParams = -32602
+	// InternalError indicates a server-side failure.
+	InternalError = -32603
+	// NotResponding indicates that the inspection deadline expired.
+	NotResponding = -32000
+	// TargetGone indicates that the target stopped during a request.
+	TargetGone = -32001
+	// UnsupportedPort indicates a missing target capability.
+	UnsupportedPort = -32002
+	// StaleNode indicates that a handle no longer resolves.
+	StaleNode = -32003
+)
+
+// Errors lists wire errors and their meanings for discovery and documentation.
+func Errors() map[int]string {
+	return map[int]string{
+		ParseError:      "parse error",
+		InvalidRequest:  "invalid request",
+		UnknownMethod:   "unknown method",
+		InvalidParams:   "invalid parameters",
+		InternalError:   "internal error",
+		NotResponding:   "not responding",
+		TargetGone:      "target gone",
+		UnsupportedPort: "unsupported",
+		StaleNode:       "stale node",
+	}
+}
+
 // Definition describes a domain, record, command or notification.
 type Definition struct {
 	Name         string       `json:"name"`
@@ -68,6 +104,9 @@ func Domains() []Definition {
 		"size:Size scale:float32 focused:bool caps:uint64 screenOrigin:*Point",
 	)
 	window.Ports = []string{"gfx"}
+
+	grid := command("setGrid", "Set grid spacing or zero to hide.", "step:float32", "")
+	grid.Ports = []string{"gfx"}
 
 	return []Definition{
 		{
@@ -147,6 +186,67 @@ func Domains() []Definition {
 			Description: "Inspect a GFX window, panel or popup.",
 			Ports:       []string{"gfx"},
 			Commands:    []Definition{window},
+		},
+		{
+			Name:        "Overlay",
+			Description: "Control visual inspection on the target.",
+			Commands: []Definition{
+				command("setXRay", "Toggle box outlines.", "enabled:bool", ""),
+				grid,
+				command("setPicker", "Toggle click-to-inspect.", "active:bool", ""),
+				command(
+					"highlight",
+					"Highlight a key or clear with an empty key.",
+					"key:string",
+					"",
+				),
+				command(
+					"forcePseudo",
+					"Force or release one pseudo-state.",
+					"key:string state:string enabled:bool",
+					"",
+				),
+			},
+		},
+		{
+			Name:        "Tracing",
+			Description: "Record Chrome Trace events.",
+			Commands: []Definition{
+				command("start", "Begin recording.", "", "status:string"),
+				command("stop", "Return the recorded array.", "", "trace:json.RawMessage"),
+			},
+		},
+		{
+			Name:        "Extensions",
+			Description: "Interact with registered mini-plugins.",
+			Commands: []Definition{
+				command(
+					"action",
+					"Run an action with plugin-defined JSON parameters.",
+					"id:string action:string params:json.RawMessage",
+					"ok:bool result:any",
+				),
+			},
+		},
+		{
+			Name:        "Inspector",
+			Description: "Subscribe to dashboard state on this connection.",
+			Commands: []Definition{
+				command("enable", "Replay the latest snapshot and follow changes.", "", ""),
+				command("disable", "Stop snapshot delivery.", "", ""),
+			},
+			Events: []Definition{
+				command(
+					"snapshot",
+					"Inspector payload or status only.",
+					"status:string debugXRay:bool hasOverlay:bool hasHighlight:bool "+
+						"hasGrid:bool hasPseudo:bool debugGrid:float32 pickerActive:bool "+
+						"highlightedKey:string selectedKey:string selectionSeq:uint64 "+
+						"dom:json.RawMessage overlays:json.RawMessage fragments:json.RawMessage "+
+						"overlayFragments:json.RawMessage extensions:json.RawMessage",
+					"",
+				),
+			},
 		},
 		{
 			Name:        "Events",

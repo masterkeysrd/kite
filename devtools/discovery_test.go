@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/devtools/kdp"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/internal/kdpws"
 )
@@ -74,12 +75,12 @@ func TestKDPDiscovery(t *testing.T) {
 		msg  string
 		code int
 	}{
-		{msg: `{`, code: -32700},
-		{msg: `{}`, code: -32600},
-		{msg: `{"id":1,"method":"Other.call"}`, code: -32601},
+		{msg: `{`, code: protocol.ParseError},
+		{msg: `{}`, code: protocol.InvalidRequest},
+		{msg: `{"id":1,"method":"Other.call"}`, code: protocol.UnknownMethod},
 		{
 			msg:  `{"id":2,"method":"Document.waitIdle","params":{"timeoutMs":5}}`,
-			code: -32000,
+			code: protocol.NotResponding,
 		},
 	} {
 		if !conn.Send([]byte(tc.msg)) {

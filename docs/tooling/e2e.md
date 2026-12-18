@@ -44,6 +44,9 @@ The driver keeps one [KDP](./kdp.md) connection to the example window. Startup
 checks `Window.get` for focus and verifies the foreground process before enabling
 notifications. `Click` and `Query` require exactly one `DOM.query` match. The
 snapshot combines `DOM.describe` with `DOM.getBoxModel` for screen coordinates.
+For live debugging, open the dashboard on the same listener. Its independent KDP
+connection uses `Inspector.enable` and `Inspector.snapshot`. Snapshots coalesce;
+use ordered `Events.dispatched` notifications to verify individual inputs.
 
 `Type` uses physical keys, so the active input method sees them. The driver waits
 up to five seconds for matching `Events.dispatched` notifications (`keydown` for

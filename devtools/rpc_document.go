@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
@@ -148,7 +149,7 @@ func (call *rpcCall) captureWindow(
 			call.eng.PostMacro(func() { call.replyPNG(frame, crop, done) })
 		},
 		func(err error) {
-			call.eng.PostMacro(func() { call.fail(internalError, err.Error()) })
+			call.eng.PostMacro(func() { call.fail(protocol.InternalError, err.Error()) })
 		},
 	)
 }
@@ -170,7 +171,7 @@ func (call *rpcCall) replyPNG(
 
 	data, err := encodePNG(frame, crop)
 	if err != nil {
-		call.fail(internalError, err.Error())
+		call.fail(protocol.InternalError, err.Error())
 
 		return
 	}

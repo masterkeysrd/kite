@@ -2,12 +2,34 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"go/format"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/masterkeysrd/kite/devtools/protocol"
 )
+
+func TestDocumentedErrors(t *testing.T) {
+	guide, err := os.ReadFile(filepath.Join("..", "..", "..", page))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	codes := protocol.Errors()
+	for _, code := range []int{
+		protocol.ParseError, protocol.InvalidRequest, protocol.UnknownMethod,
+		protocol.InvalidParams, protocol.InternalError, protocol.NotResponding,
+		protocol.TargetGone, protocol.UnsupportedPort, protocol.StaleNode,
+	} {
+		entry := fmt.Sprintf("- `%d`: %s\n", code, codes[code])
+		if codes[code] == "" || bytes.Count(guide, []byte(entry)) != 1 {
+			t.Errorf("expected one reference entry for %s", entry)
+		}
+	}
+}
 
 func TestOutputs(t *testing.T) {
 	root := filepath.Join("..", "..", "..")

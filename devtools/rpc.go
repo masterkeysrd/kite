@@ -9,32 +9,21 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
+	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/internal/kdpws"
 )
 
 // Bound pipelined requests while an earlier command waits for the loop.
 const requestQueueSize = 16
 
-// The standard JSON-RPC errors are separate from target-specific failures.
-const (
-	parseError      = -32700
-	invalidRequest  = -32600
-	unknownMethod   = -32601
-	invalidParams   = -32602
-	internalError   = -32603
-	notResponding   = -32000
-	targetGone      = -32001
-	unsupportedPort = -32002
-	staleNode       = -32003
-)
-
 // rpcSession owns one connection and its loop-local subscriptions and sequence.
 type rpcSession struct {
-	eng  inspector.Target
-	conn *kdpws.Conn
-	idle *frameWaits
-	subs []event.Subscription
-	seq  uint64
+	server *DevToolsServer
+	eng    inspector.Target
+	conn   *kdpws.Conn
+	idle   *frameWaits
+	subs   []event.Subscription
+	seq    uint64
 }
 
 // received timestamps a message before it waits in the dispatch queue.
@@ -73,6 +62,7 @@ var (
 func (session *rpcSession) run(ctx context.Context, removed <-chan struct{}) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer session.conn.Close()
+	defer session.leaveInspector()
 	defer session.eng.PostMacro(session.unsubscribe)
 	defer cancel()
 
@@ -139,20 +129,22 @@ func (session *rpcSession) dispatch(
 	handler := commands[req.Method]
 	switch {
 	case !json.Valid(message.data):
-		call.fail(parseError, "parse error")
+		call.fail(protocol.ParseError, "parse error")
 	case err != nil || req.ID == nil || req.Method == "":
-		call.fail(invalidRequest, "invalid request")
+		call.fail(protocol.InvalidRequest, "invalid request")
 	case handler == nil:
-		call.fail(unknownMethod, "unknown method")
+		call.fail(protocol.UnknownMethod, "unknown method")
+	case req.Method == "Inspector.enable" || req.Method == "Inspector.disable":
+		handler(call, req.Params)
 	default:
 		call.post(handler, req.Params, removed)
 	}
 
 	select {
 	case <-removed:
-		call.fail(targetGone, "target gone")
+		call.fail(protocol.TargetGone, "target gone")
 	case <-ctx.Done():
-		call.fail(notResponding, "not responding")
+		call.fail(protocol.NotResponding, "not responding")
 	case response := <-call.reply:
 		session.conn.Send(response)
 
@@ -197,7 +189,13 @@ func (call *rpcCall) post(handler command, params json.RawMessage, removed <-cha
 func (call *rpcCall) answer(field string, value any) {
 	data, err := json.Marshal(map[string]any{"id": call.id, field: value})
 	if err != nil {
-		call.fail(internalError, "encoding failed")
+		call.fail(protocol.InternalError, "encoding failed")
+
+		return
+	}
+
+	if len(data) > kdpws.MaxMessage {
+		call.fail(protocol.InternalError, "response exceeds 16 MiB KDP message limit")
 
 		return
 	}
@@ -212,9 +210,11 @@ func (call *rpcCall) fail(code int, message string) {
 	call.answer("error", kdp.Error{Code: code, Message: message})
 }
 
-func (call *rpcCall) invalid() { call.fail(invalidParams, "invalid params") }
+func (call *rpcCall) invalid() { call.fail(protocol.InvalidParams, "invalid params") }
 
-func (call *rpcCall) unsupported() { call.fail(unsupportedPort, "unsupported on this target") }
+func (call *rpcCall) unsupported() {
+	call.fail(protocol.UnsupportedPort, "unsupported on this target")
+}
 
 // bind adapts a typed handler to the generated command table.
 func bind[P, R any](handler func(*rpcCall, P, func(R))) command {

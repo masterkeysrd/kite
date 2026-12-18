@@ -43,7 +43,7 @@ func (s *DevToolsServer) protocolRoutes(mux *http.ServeMux) {
 			return
 		}
 
-		session := &rpcSession{eng: s.eng, conn: conn, idle: idle}
+		session := &rpcSession{server: s, eng: s.eng, conn: conn, idle: idle}
 		session.run(r.Context(), s.removed)
 	})
 
