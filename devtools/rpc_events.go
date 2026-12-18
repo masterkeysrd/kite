@@ -9,6 +9,11 @@ import (
 	"github.com/masterkeysrd/kite/devtools/kdp"
 )
 
+const (
+	maxEventTypes     = 64
+	maxEventNameBytes = 128
+)
+
 // EventsEnable validates every name before replacing the filter.
 func (call *rpcCall) EventsEnable(
 	params kdp.EventsEnableParams,
@@ -55,12 +60,8 @@ func (session *rpcSession) unsubscribe() {
 
 // notify numbers events in capture order before queuing them.
 func (session *rpcSession) notify(e event.Event) {
-	payload := eventFields(e)
-	delete(payload, "type")
-	delete(payload, "target")
-
 	session.seq++
-	msg := kdp.EventsDispatched{Seq: session.seq, Type: string(e.Type()), Payload: payload}
+	msg := kdp.EventsDispatched{Seq: session.seq, Type: string(e.Type()), Payload: eventFields(e)}
 	if el, ok := e.Target().(dom.Element); ok {
 		msg.Target = session.handle(el)
 	}
@@ -69,4 +70,22 @@ func (session *rpcSession) notify(e event.Event) {
 	if err == nil {
 		session.conn.Send(data)
 	}
+}
+
+func eventFields(e event.Event) map[string]any {
+	row := map[string]any{}
+	switch value := e.(type) {
+	case *event.KeyEvent:
+		row["key"] = value.Key
+		row["isComposing"] = value.IsComposing
+	case *event.CompositionEvent:
+		row["data"] = value.Data
+		row["cursor"] = value.Cursor
+		row["clauses"] = value.Clauses
+		row["caretHidden"] = value.CursorHidden
+	case *event.InputEvent:
+		row["input"] = value.Value
+	}
+
+	return row
 }

@@ -35,6 +35,10 @@ Kite includes first-class runtime inspection and performance analysis without pe
 - **Hybrid Profiler:** Wraps top-level pipeline phases in a decorator while threading an inlineable `TraceContext` through layout and paint with zero heap allocations when disabled (ADR-019). Captured frames render as interactive flamecharts inside DevTools and export directly to Chrome Trace Event JSON.
 - **X-Ray Mode:** Both `internal/term/paint` and `internal/gfx/paint` support an X-Ray overlay that visualizes margin, padding, and content boxes directly over the live UI.
 
+[KDP](../tooling/kdp.md) provides a WebSocket per target for automation.
+`internal/kitedrive` sends physical input through `x/osdrive` and uses KDP to
+read node state, observe event delivery and wait for an idle frame commit.
+
 ## Headless Testing Pyramid
 
 Choose the smallest harness that exercises the behavior under test:

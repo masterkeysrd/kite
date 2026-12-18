@@ -1,25 +1,27 @@
 package devtools_test
 
 import (
-	"bufio"
-	"encoding/json"
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"runtime"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
+	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	term "github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
+)
+
+const (
+	wantNotResponding = -32000
+	automationTimeout = 2 * time.Second
 )
 
 func routes(target inspector.Target) *http.ServeMux {
@@ -29,24 +31,35 @@ func routes(target inspector.Target) *http.ServeMux {
 	return mux
 }
 
-func fetch(t *testing.T, mux http.Handler, path string, flush func()) *httptest.ResponseRecorder {
+func automation(t *testing.T, target inspector.Target, flush func()) (fixture, *kdp.Client) {
 	t.Helper()
-	w := httptest.NewRecorder()
-	done := make(chan struct{})
-	go func() { mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil)); close(done) }()
-	timeout := time.NewTimer(2 * time.Second)
-	defer timeout.Stop()
-	for {
-		select {
-		case <-timeout.C:
-			t.Fatal("blocked inspection")
-		case <-done:
-			return w
-		default:
-			flush()
-			runtime.Gosched()
-		}
+	ctx, cancel := context.WithTimeout(t.Context(), automationTimeout)
+	t.Cleanup(cancel)
+	server := httptest.NewServer(routes(target))
+	t.Cleanup(server.Close)
+
+	list, err := kdp.List(ctx, server.URL)
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
 	}
+
+	client, err := kdp.Dial(ctx, list[0].URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+
+	return fixture{t: t, ctx: ctx, flush: flush}, client
+}
+
+func singleMatch(f fixture, client *kdp.Client, selector string) uint64 {
+	f.t.Helper()
+	nodes := invoke(f, client.DOMQuery, kdp.DOMQueryParams{Q: selector}, 0).Nodes
+	if len(nodes) != 1 || nodes[0] == 0 {
+		f.t.Fatalf("%s: expected one handle, got %v", selector, nodes)
+	}
+
+	return nodes[0]
 }
 
 func TestAutomation(t *testing.T) {
@@ -60,7 +73,7 @@ func TestAutomation(t *testing.T) {
 func checkAutomation(t *testing.T, port string) {
 	var target inspector.Target
 	var flush func()
-	windowStatus := http.StatusNotFound
+	windowCode := wantUnsupportedPort
 	if port == "gfx" {
 		env := gfxtest.New(t, gfxtest.Config{
 			Headless: gfxtest.WindowConfig{Caps: backend.CapScreenCoords},
@@ -70,7 +83,7 @@ func checkAutomation(t *testing.T, port string) {
 		env.Flush()
 		field.Focus()
 		target, flush = env.Window.InspectorTarget(), env.Window.Flush
-		windowStatus = http.StatusOK
+		windowCode = 0
 	} else {
 		env := termtest.New(t, termtest.Config{})
 		env.Mount(term.Input("abc"))
@@ -78,40 +91,36 @@ func checkAutomation(t *testing.T, port string) {
 		target, flush = env.Engine, env.Flush
 	}
 
-	mux := routes(target)
+	f, client := automation(t, target, flush)
 	before, _ := target.InspectionFrame()
-	for _, tc := range []struct {
-		path     string
-		status   int
-		contains string
-	}{
-		{"idle", 200, `"idle":true`},
-		{"window", windowStatus, ""},
-		{"query?q=role=textbox", 200, `"value":"abc"`},
-		{"query?q=id=absent", 200, "[]"},
-		{"query?q=bad", 400, ""},
-		{"idle?timeout=-1s", 400, ""},
-	} {
-		w := fetch(t, mux, "/debug/"+tc.path, flush)
-		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) {
-			t.Errorf("%s: %d %s", tc.path, w.Code, w.Body.String())
-		}
-		if port == "gfx" && tc.path == "query?q=role=textbox" &&
-			!strings.Contains(w.Body.String(), `"screen":{`) {
-			t.Errorf("missing mapped rectangle: %s", w.Body.String())
-		}
-		if tc.path == "idle" {
-			if after, _ := target.InspectionFrame(); after <= before {
-				t.Error("no presentation")
-			}
-		}
+	idle := invoke(f, client.DocumentWaitIdle, kdp.DocumentWaitIdleParams{}, 0)
+	if after, _ := target.InspectionFrame(); !idle.Idle || after <= before {
+		t.Errorf("idle=%v, commits %d -> %d", idle, before, after)
 	}
 
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/debug/idle?timeout=1ms", nil))
-	if w.Code != 408 {
-		t.Errorf("stopped loop: %d", w.Code)
+	win := invoke(f, client.WindowGet, kdp.WindowGetParams{}, windowCode)
+	id := singleMatch(f, client, "role=textbox")
+	info := invoke(f, client.DOMDescribe, kdp.DOMDescribeParams{Node: id}, 0)
+	if info.Role != "textbox" || info.Text == nil || info.Text.Value != "abc" {
+		t.Errorf("textbox: %+v, text: %+v", info, info.Text)
 	}
+
+	box := invoke(f, client.DOMGetBoxModel, kdp.DOMGetBoxModelParams{Node: id}, 0)
+	if port == "gfx" && (win.ScreenOrigin == nil || box.Screen == nil) {
+		t.Errorf("missing mapped rectangle: %+v, window: %+v", box, win)
+	}
+
+	absent := invoke(f, client.DOMQuery, kdp.DOMQueryParams{Q: "id=absent"}, 0)
+	if absent.Nodes == nil || len(absent.Nodes) != 0 {
+		t.Errorf("expected empty array, got %#v", absent.Nodes)
+	}
+	invoke(f, client.DOMQuery, kdp.DOMQueryParams{Q: "bad"}, wantInvalidParams)
+	invalid := kdp.DocumentWaitIdleParams{TimeoutMs: -1}
+	invoke(f, client.DocumentWaitIdle, invalid, wantInvalidParams)
+
+	f.flush = func() {}
+	short := kdp.DocumentWaitIdleParams{TimeoutMs: 1}
+	invoke(f, client.DocumentWaitIdle, short, wantNotResponding)
 	flush()
 }
 
@@ -123,29 +132,26 @@ func TestQueryComposition(t *testing.T) {
 	field.Focus()
 	env.Window.HandleBackendInput(&backend.RawCompositionEvent{Phase: backend.CompositionStart})
 	env.Window.HandleBackendInput(&backend.RawCompositionEvent{
-		Phase: backend.CompositionUpdate, Preedit: "に", Cursor: 3, CursorHidden: true,
-		Clauses: []event.CompositionClause{{Start: 0, End: 3, Kind: event.ClauseTarget}},
+		Phase:        backend.CompositionUpdate,
+		Preedit:      "に",
+		Cursor:       len("に"),
+		CursorHidden: true,
+		Clauses: []event.CompositionClause{
+			{Start: 0, End: len("に"), Kind: event.ClauseTarget},
+		},
 	})
-	mux := routes(env.Window.InspectorTarget())
-	path := "/debug/query?q=" + url.QueryEscape(`role=textbox name="IME input"`)
-	w := fetch(t, mux, path, env.Window.Flush)
-	var rows []struct {
-		Focused bool
-		Value   string
-		Preedit struct {
-			Text        string
-			Start, End  int
-			Targets     [][2]int
-			CaretHidden bool
-		}
+
+	f, client := automation(t, env.Window.InspectorTarget(), env.Window.Flush)
+	id := singleMatch(f, client, `role=textbox name="IME input"`)
+	info := invoke(f, client.DOMDescribe, kdp.DOMDescribeParams{Node: id}, 0)
+	if !info.States.Focused || info.Text == nil || info.Text.Value != "" {
+		t.Fatalf("unexpected control: %+v, text: %+v", info, info.Text)
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil || len(rows) != 1 {
-		t.Fatalf("query: %s (%v)", w.Body.String(), err)
-	}
-	p := rows[0].Preedit
-	if !rows[0].Focused || rows[0].Value != "" || p.Text != "に" || p.Start != 0 || p.End != 3 ||
-		!p.CaretHidden || len(p.Targets) != 1 || p.Targets[0] != [2]int{0, 3} {
-		t.Error(w.Body.String())
+
+	p := info.Text.Preedit
+	if p == nil || p.Text != "に" || p.Start != 0 || p.End != len("に") || !p.CaretHidden ||
+		len(p.Targets) != 1 || p.Targets[0] != [2]int{0, len("に")} {
+		t.Errorf("unexpected preedit: %+v", p)
 	}
 }
 
@@ -154,20 +160,15 @@ func TestEventStream(t *testing.T) {
 	field := term.Input("")
 	env.Mount(field)
 	env.Flush()
-	srv := httptest.NewServer(routes(env.Engine))
-	defer srv.Close()
-	resp, err := getOnLoop(env.Engine, srv.URL+"/debug/events?types=input")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
+	f, client := automation(t, env.Engine, env.Flush)
+	id := singleMatch(f, client, "role=textbox")
+	invoke(f, client.EventsEnable, kdp.EventsEnableParams{Types: []string{"input"}}, 0)
 	env.User().Type(field, "z")
-	line := make(chan string, 1)
-	go func() { v, _ := bufio.NewReader(resp.Body).ReadString('\n'); line <- v }()
+
 	select {
-	case v := <-line:
-		if !strings.Contains(v, `"input":"z"`) || !strings.Contains(v, `"type":"input"`) {
-			t.Error(v)
+	case ev := <-client.Events():
+		if ev.Type != "input" || ev.Payload["input"] != "z" || ev.Target != id || ev.Seq != 1 {
+			t.Error(ev)
 		}
 	case <-time.After(time.Second):
 		t.Error("missing input event")

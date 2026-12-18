@@ -36,7 +36,7 @@ func (s *DevToolsServer) trackPopups(listener net.Listener, opts Options) {
 
 // protocolRoutes binds target sockets. Shared hubs own discovery.
 func (s *DevToolsServer) protocolRoutes(mux *http.ServeMux) {
-	idle := &idleQueue{target: s.eng}
+	idle := &frameWaits{target: s.eng}
 	mux.HandleFunc("GET /kdp", func(w http.ResponseWriter, r *http.Request) {
 		conn := kdpws.Upgrade(w, r)
 		if conn == nil {

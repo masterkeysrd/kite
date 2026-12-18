@@ -73,27 +73,23 @@ must bind successfully. Without it, an occupied default port falls back to a
 loopback port. Only loopback listeners are accepted. Keep the listener private:
 queries and event streams can reveal sensitive text.
 
-- `GET /debug/query?q=` returns a JSON array of public matches. URL-encode the
-  `domtest.Queries.QueryAll` expression: `role=textbox name="Interactive IME input"`,
+- `DOM.query` returns handles for public matches in document order. Pass a
+  `domtest.Queries.QueryAll` expression as `q`: `role=textbox name="Interactive IME input"`,
   `role=button`, `label="Full name"`, `text="Save"` or `id=ime-input`. Double-quote
-  spaces and escape quotes as in Go strings. Invalid syntax returns 400.
-  Rows contain `role`, `name`, `id`, `focused`, `disabled`, `rect` and `screen`.
-  Rectangles use `Origin.{X,Y}` and `Size.{Width,Height}` in logical points or
-  terminal cells. `screen` is null when screen mapping is unavailable.
-  Text controls add committed `value`, `selection` (a pair), `caret` and nullable
-  `preedit` with `text`, `start`, `end`, `targets` (range pairs) and `caretHidden`.
-  Offsets count UTF-8 bytes; marked ranges are in display text. `MarkedText.PreeditText`
-  returns the provisional text on the GFX document loop.
-- `GET /debug/window` returns `origin` (content origin or null), `size`, `scale`,
-  `focused` and numeric `caps` for GFX. Terminals return 404.
-- `GET /debug/idle?timeout=500ms` requests a repaint and returns `{"idle":true}`
-  after a new frame is committed and immediate document work is drained. The
-  positive Go duration defaults to one second and is capped there. Timeout is 408.
-- `GET /debug/events?types=keydown,input` streams SSE JSON with `type` and `target`
-  (ID, tag or document). Keys add `key` and `isComposing`, composition adds `data`,
-  `cursor`, `clauses` and `caretHidden`, and input adds `input`. Omit `types` for
-  key down/up, composition start/update/end, input and click. Slow readers can lose
-  events rather than blocking the document loop.
+  spaces and escape quotes as in Go strings. Invalid syntax returns `-32602`.
+- `DOM.describe` returns identity, attributes, focus and disabled states. For text
+  controls, `text` includes the committed `value`, `selection` pair, `caret` and
+  nullable `preedit` with `text`, `start`, `end`, `targets` and `caretHidden`.
+  Offsets count UTF-8 bytes; marked ranges refer to display text.
+- `DOM.getBoxModel` returns a `window` rectangle in logical points or terminal
+  cells and a `screen` rectangle when mapping is available, otherwise null.
+- `Window.get` returns `screenOrigin` (content origin or null), `size`, `scale`,
+  `focused` and numeric `caps` for GFX. Terminals return `-32002`.
+- `Document.waitIdle` requests a repaint and returns `{"idle":true}` after a
+  new frame commit and an idle loop, not necessarily on-screen presentation.
+  `timeoutMs` defaults to 1000 and is capped there. Timeout returns `-32000`.
+- `Events.enable` takes an explicit list of event names such as `keydown` and
+  `input`. Drain `Events.dispatched` notifications promptly to avoid disconnection.
 
 See [Desktop end-to-end tests](./e2e.md) for permission setup and real input.
 

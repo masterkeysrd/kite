@@ -29,4 +29,7 @@ This document outlines the major architectural features and subsystems of the Ki
     *   Custom I/O streams, per-session environments, and `NotifyResize` on `backend/uv` for SSH/`wish` embedding.
     *   `ExecProcess` (`backend.Suspender`) for cleanly handing off the terminal to `$EDITOR`, pagers, or subshells.
     *   Host `prefers-color-scheme` detection (`COLORFGBG`, OSC 11, browser `matchMedia`) exposed via `style.Q().Dark()` / `style.Q().Light()` and `ui.UseColorScheme()`.
-*   **Developer Tooling (`devtools`, `termtest`):** Floating Web Inspector (DOM/fragment trees, computed styles, frame profiler, plugin tabs for Kitex/Kites/Wind), terminal X-Ray mode, and headless/golden testing.
+*   **Developer Tooling (`devtools`, `termtest`):** Floating Web Inspector (DOM/fragment trees,
+    computed styles, frame profiler, plugin tabs for Kitex/Kites/Wind), terminal X-Ray mode,
+    headless/golden testing and [KDP](./tooling/kdp.md) automation for running apps and
+    [desktop tests](./tooling/e2e.md).

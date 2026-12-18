@@ -85,11 +85,10 @@ func (s *DevToolsServer) HasClients() bool {
 	return len(s.clients) > 0
 }
 
-// SetupRoutes registers the dashboard, HTTP automation and KDP endpoints.
+// SetupRoutes registers the dashboard and KDP endpoints.
 func (s *DevToolsServer) SetupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/stream", s.handleStream)
-	s.automationRoutes(mux)
 	s.protocolRoutes(mux)
 
 	onLoop := func(pattern string, handle http.HandlerFunc) {

@@ -32,7 +32,7 @@ const (
 type rpcSession struct {
 	eng  inspector.Target
 	conn *kdpws.Conn
-	idle *idleQueue
+	idle *frameWaits
 	subs []event.Subscription
 	seq  uint64
 }

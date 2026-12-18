@@ -11,8 +11,11 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	term "github.com/masterkeysrd/kite/internal/term/host"
+	"github.com/masterkeysrd/kite/internal/text"
+	terminal "github.com/masterkeysrd/kite/term/element"
 )
 
 // Inspector keys use a decimal suffix that fits a KDP node handle.
@@ -87,27 +90,7 @@ func (call *rpcCall) DOMDescribe(params kdp.DOMDescribeParams, done func(kdp.DOM
 		return
 	}
 
-	info := describe(el, nil)
-	attrs := maps.Collect(el.EachAttribute)
-	result := kdp.DOMDescribeResult{
-		Role:       string(info.Role),
-		Name:       info.Name,
-		ID:         info.ID,
-		Tag:        el.TagName(),
-		Attributes: attrs,
-		States:     kdp.States{Focused: info.Focused, Disabled: info.Disabled},
-	}
-
-	if info.textInfo != nil {
-		result.Text = &kdp.Text{
-			Value:     info.Value,
-			Selection: info.Selection,
-			Caret:     info.Caret,
-			Preedit:   (*kdp.Marked)(info.Preedit),
-		}
-	}
-
-	done(result)
+	done(describe(el))
 }
 
 // DOMGetBoxModel resolves the node after asynchronous screen mapping completes.
@@ -125,10 +108,12 @@ func (call *rpcCall) DOMGetBoxModel(
 			return
 		}
 
-		info := describe(el, win)
-		result := kdp.DOMGetBoxModelResult{Window: rect(info.Rect)}
-		if info.Screen != nil {
-			screen := rect(*info.Screen)
+		bounds, ok := el.GetBoundingClientRect()
+		result := kdp.DOMGetBoxModelResult{Window: rect(bounds)}
+		if ok && win != nil && win.Origin != nil {
+			bounds.Origin.X += win.Origin.X
+			bounds.Origin.Y += win.Origin.Y
+			screen := rect(bounds)
 			result.Screen = &screen
 		}
 
@@ -164,6 +149,77 @@ func (call *rpcCall) WindowGet(_ kdp.WindowGetParams, done func(kdp.WindowGetRes
 
 		done(result)
 	})
+}
+
+func describe(el dom.Element) kdp.DOMDescribeResult {
+	states := kdp.States{Focused: el.OwnerDocument().CurrentFocus() == el}
+	if state, ok := el.(dom.DisabledState); ok {
+		states.Disabled = state.IsDisabled()
+	}
+
+	return kdp.DOMDescribeResult{
+		Role:       string(dom.RoleOf(el)),
+		Name:       dom.AccessibleName(el),
+		ID:         el.ID(),
+		Tag:        el.TagName(),
+		Attributes: maps.Collect(el.EachAttribute),
+		States:     states,
+		Text:       controlText(el),
+	}
+}
+
+func controlText(el dom.Element) *kdp.Text {
+	switch control := el.(type) {
+	case element.TextControl:
+		start, end := control.SelectionRange()
+		info := &kdp.Text{
+			Selection: [2]int{start, end},
+			Caret:     control.CaretOffset(),
+			Preedit:   markedText(control),
+		}
+		if form, ok := el.(dom.FormControl); ok {
+			info.Value, _ = form.Value().(string)
+		}
+
+		return info
+	case *terminal.InputElement:
+		return terminalText(&control.Controller)
+	case *terminal.TextAreaElement:
+		return terminalText(&control.Controller)
+	default:
+		return nil
+	}
+}
+
+func terminalText(controller *text.Controller) *kdp.Text {
+	start, end := controller.SelectionRange()
+
+	return &kdp.Text{
+		Value:     controller.CommittedValue(),
+		Selection: [2]int{start, end},
+		Caret:     controller.Buffer().ByteOffset(),
+		Preedit:   markedText(controller),
+	}
+}
+
+func markedText(control element.MarkedText) *kdp.Marked {
+	start, end, targets := control.Preedit()
+	if targets == nil {
+		return nil
+	}
+
+	preedit := &kdp.Marked{
+		Text:        control.PreeditText(),
+		Start:       start,
+		End:         end,
+		CaretHidden: control.PreeditCaretHidden(),
+		Targets:     [][2]int{},
+	}
+	for from, to := range targets {
+		preedit.Targets = append(preedit.Targets, [2]int{from, to})
+	}
+
+	return preedit
 }
 
 func rect(bounds geom.Rect) kdp.Rect {

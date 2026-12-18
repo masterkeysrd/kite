@@ -36,7 +36,13 @@ text as typing, like an emoji picker or dictation: it fires `keydown` and `input
 never `paste`.
 For composition send `start`, `update` with preedit, then `end` with commit (empty to
 cancel). Clause kinds are 0 raw, 1 converted and 2 target. `Events.enable` takes 1–64
-DOM event names. Payloads use the event-specific fields from `/debug/events`.
+DOM event names. Each `Events.dispatched` notification includes a per-connection
+sequence number, event type, target handle (zero for the document) and a `payload`:
+
+- Key events include `key` and `isComposing`.
+- Composition events include `data`, `cursor`, `clauses` and `caretHidden`.
+- Input events include `input`, the control value.
+- Other events have an empty payload object.
 
 ## Go client
 

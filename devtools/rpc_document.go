@@ -11,6 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -20,6 +21,17 @@ import (
 	"github.com/masterkeysrd/kite/internal/term/paint"
 	tb "github.com/masterkeysrd/kite/term/backend"
 )
+
+type frameWaits struct {
+	target  inspector.Target
+	pending map[*rpcCall]frameWait
+}
+
+type frameWait struct {
+	before uint64
+	stop   func() bool
+	done   func(kdp.DocumentWaitIdleResult)
+}
 
 // gfxSurface is the recording contract shared by all three GFX surface roles.
 type gfxSurface interface {
@@ -45,16 +57,40 @@ func (call *rpcCall) DocumentWaitIdle(
 		return
 	}
 
-	token := make(chan struct{})
-	stop := context.AfterFunc(call.ctx, func() {
-		call.eng.PostMacro(func() { delete(call.idle.waiting, token) })
-	})
+	waits := call.idle
+	if waits.pending == nil {
+		waits.pending = make(map[*rpcCall]frameWait)
+		waits.target.OnFrameRendered(waits.afterFrame)
+	}
 
-	call.idle.wait(token, func() {
-		if stop() && call.ctx.Err() == nil {
-			done(kdp.DocumentWaitIdleResult{Idle: true})
-		}
+	before, _ := waits.target.InspectionFrame()
+	stop := context.AfterFunc(call.ctx, func() {
+		waits.target.PostMacro(func() { delete(waits.pending, call) })
 	})
+	waits.pending[call] = frameWait{before: before, stop: stop, done: done}
+	waits.target.Repaint()
+}
+
+func (waits *frameWaits) afterFrame() {
+	if len(waits.pending) == 0 {
+		return
+	}
+
+	count, idle := waits.target.InspectionFrame()
+	for call, wait := range waits.pending {
+		if !idle || count <= wait.before {
+			continue
+		}
+
+		delete(waits.pending, call)
+		if wait.stop() && call.ctx.Err() == nil {
+			wait.done(kdp.DocumentWaitIdleResult{Idle: true})
+		}
+	}
+
+	if len(waits.pending) > 0 {
+		waits.target.Repaint()
+	}
 }
 
 // DocumentCaptureScreenshot captures the viewport or one element.
