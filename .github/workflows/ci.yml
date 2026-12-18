@@ -91,9 +91,6 @@ jobs:
       - name: DevTools bundle is in sync
         run: scripts/check.sh devtools
 
-      - name: kitedrive module builds, is tidy and lint-clean
-        run: scripts/check.sh kitedrive
-
   # Linters only see files for the target OS, so each OS is linted
   # separately; one ubuntu pass never checks *_darwin.go or *_windows.go.
   lint:

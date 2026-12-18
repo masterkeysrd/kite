@@ -13,7 +13,7 @@ input source, including after an assertion failure.
 1. From the repository root, run the doctor:
 
    ```sh
-   go -C tools/kitedrive run . doctor
+   go run ./internal/tools/osdoctor
    ```
 
    It asks macOS for any missing **Accessibility** or **Screen & System Audio
@@ -22,8 +22,8 @@ input source, including after an assertion failure.
    permission to the app you ran the command from (your terminal or TaskSmith),
    shows each dialog only once per app, and applies it after that app restarts.
    Turn the permission on, restart the app, and run the doctor again until it
-   prints `Desktop ready for e2e tests.` Use `doctor -check` to report without
-   asking.
+   prints `Desktop ready for e2e tests.` To report without asking, run
+   `go run ./internal/tools/osdoctor -check`.
 2. In **Keyboard → Text Input → Edit**, enable ABC or US and Japanese – Romaji.
    Select Hiragana for Japanese and disable Live Conversion for the unconverted test.
 3. Run the tagged suite, bypassing cached test results:

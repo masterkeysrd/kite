@@ -6,34 +6,22 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/masterkeysrd/kite/internal/osdrive"
+	"github.com/masterkeysrd/kite/x/osdrive"
 )
 
-type readOnly struct{}
-
-var _ osdrive.Guard = readOnly{}
-
-func (readOnly) Frontmost() (bool, error) { return false, nil }
-
-// doctorMode selects whether doctor asks the OS for missing permissions.
 type doctorMode uint8
 
 const (
-	// askMissing shows the system dialogs and opens Settings.
 	askMissing doctorMode = iota
-	// checkOnly reports the state without prompting.
 	checkOnly
 )
 
 func main() {
-	if len(os.Args) < 2 || os.Args[1] != "doctor" {
-		usage()
-	}
-	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
-	check := fs.Bool("check", false, "report permissions without asking for them")
-	_ = fs.Parse(os.Args[2:])
-	if fs.NArg() != 0 {
-		usage()
+	check := flag.Bool("check", false, "report permissions without asking for them")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "usage: osdoctor [-check]")
+		os.Exit(2)
 	}
 	mode := askMissing
 	if *check {
@@ -43,11 +31,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-}
-
-func usage() {
-	fmt.Fprintln(os.Stderr, "usage: kitedrive doctor [-check]")
-	os.Exit(2)
 }
 
 func doctor(mode doctorMode) error {
@@ -61,8 +44,13 @@ func doctor(mode doctorMode) error {
 		p.Accessibility, p.ScreenRecording = asked.Accessibility, asked.ScreenRecording
 	}
 	report(p)
-	if err := listSources(); err != nil {
+	list, err := osdrive.InputSources()
+	if err != nil {
 		return err
+	}
+	fmt.Println("Input sources:")
+	for _, src := range list {
+		fmt.Println("  " + src.ID)
 	}
 	if !p.Unlocked {
 		fmt.Println("Unlock the desktop and switch to the active user session.")
@@ -91,23 +79,4 @@ func report(p osdrive.Permissions) {
 	fmt.Printf("Accessibility:    %s\n", mark(p.Accessibility))
 	fmt.Printf("Screen Recording: %s\n", mark(p.ScreenRecording))
 	fmt.Printf("Unlocked session: %s\n", mark(p.Unlocked))
-}
-
-func listSources() error {
-	s, err := osdrive.Open(osdrive.Config{Guard: readOnly{}})
-	if err != nil {
-		return err
-	}
-	list, err := s.InputSources()
-	if closeErr := s.Close(); closeErr != nil {
-		return closeErr
-	}
-	if err != nil {
-		return err
-	}
-	fmt.Println("Input sources:")
-	for _, src := range list {
-		fmt.Println("  " + src.ID)
-	}
-	return nil
 }

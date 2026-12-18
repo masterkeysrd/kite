@@ -10,8 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/internal/osdrive"
+	"github.com/masterkeysrd/kite/x/osdrive"
 )
 
 // Node is a detached snapshot. Selection and caret use UTF-8 byte offsets.
@@ -88,7 +87,14 @@ func (a *App) Screenshot(ctx context.Context, q string) (image.Image, error) {
 	if !front {
 		return nil, errors.New("target not frontmost")
 	}
-	return a.session.Screenshot(r)
+	return a.session.Screenshot(osdrive.Rect{
+		Origin: screenPoint(r.Origin),
+		Size:   osdrive.Size{Width: float64(r.Size.Width), Height: float64(r.Size.Height)},
+	})
+}
+
+func screenPoint(p geom.Point) osdrive.Point {
+	return osdrive.Point{X: float64(p.X), Y: float64(p.Y)}
 }
 
 // Click activates the center of the matching element.
@@ -99,7 +105,7 @@ func (a *App) Click(ctx context.Context, q string) error {
 	}
 	p := geom.Point{X: r.Origin.X + r.Size.Width/2, Y: r.Origin.Y + r.Size.Height/2}
 	return a.deliver(ctx, "mouseup", 1, func() error {
-		return a.session.Mouse(osdrive.MouseEvent{Position: p})
+		return a.session.Mouse(osdrive.MouseEvent{Position: screenPoint(p)})
 	})
 }
 
@@ -117,27 +123,9 @@ func (a *App) Press(ctx context.Context, name string) error {
 
 // Key sends a character or named key, optionally prefixed with cmd+.
 func (a *App) Key(ctx context.Context, name string, action osdrive.KeyAction) error {
-	var k key.Key
-	name, cmd := strings.CutPrefix(strings.ToLower(name), "cmd+")
-	if cmd {
-		k.Mod = key.ModSuper
-	}
-	switch name {
-	case "enter":
-		k.Code = key.KeyEnter
-	case "space":
-		k.Code = key.KeySpace
-	case "tab":
-		k.Code = key.KeyTab
-	case "escape":
-		k.Code = key.KeyEscape
-	case "backspace":
-		k.Code = key.KeyBackspace
-	default:
-		if len(name) != 1 {
-			return fmt.Errorf("unknown key %q", name)
-		}
-		k.Code = rune(name[0])
+	k, err := osdrive.ParseKey(strings.ToLower(name))
+	if err != nil {
+		return err
 	}
 	typ := "keydown"
 	if action == osdrive.Up {

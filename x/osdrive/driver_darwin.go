@@ -8,9 +8,6 @@ import (
 	"sync"
 	"unicode/utf16"
 	"unsafe"
-
-	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/core/key"
 )
 
 type cgPoint struct{ X, Y float64 }
@@ -91,6 +88,9 @@ func selectSource(ref uintptr) error {
 }
 
 func sources(want InputSource) ([]InputSource, error) {
+	if err := load(); err != nil {
+		return nil, err
+	}
 	list := tis.list(0, false)
 	if list == 0 {
 		return nil, errors.New("osdrive: cannot list input sources")
@@ -130,7 +130,7 @@ func post(e event) error {
 		kinds := [...][3]uint32{
 			Move: {5, 5, 5}, MouseDown: {1, 3, 25}, MouseUp: {2, 4, 26}, Drag: {6, 7, 27},
 		}
-		p := cgPoint{float64(m.Position.X), float64(m.Position.Y)}
+		p := cgPoint(m.Position)
 		ref = cg.mouse(0, kinds[m.Action][m.Button], p, uint32(m.Button))
 	} else {
 		ref = cg.keyboard(0, e.code, e.action == Down)
@@ -147,7 +147,7 @@ func post(e event) error {
 		cg.field(ref, 1, 1)
 	}
 	var flags uint64
-	for i, mod := range []key.Mod{key.ModShift, key.ModCtrl, key.ModAlt, key.ModSuper | key.ModMeta} {
+	for i, mod := range []Mod{Shift, Control, Option, Command} {
 		if e.mod&mod != 0 {
 			flags |= 1 << (17 + i)
 		}
@@ -157,17 +157,14 @@ func post(e event) error {
 	return nil
 }
 
-func screenshot(r geom.Rect) (image.Image, error) {
+func screenshot(r Rect) (image.Image, error) {
 	if cg.screenshot == nil {
 		return nil, ErrUnsupported
 	}
 	if !cg.capture() {
 		return nil, errors.New("osdrive: screen recording denied")
 	}
-	bounds := cgRect{
-		float64(r.Origin.X), float64(r.Origin.Y),
-		float64(r.Size.Width), float64(r.Size.Height),
-	}
+	bounds := cgRect{r.Origin.X, r.Origin.Y, r.Size.Width, r.Size.Height}
 	ref := cg.screenshot(bounds, 1, 0, 0)
 	if ref == 0 {
 		return nil, errors.New("osdrive: screen capture failed")

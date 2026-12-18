@@ -1,20 +1,17 @@
 package osdrive
 
-import (
-	"github.com/masterkeysrd/kite/core/key"
-	"testing"
-)
+import "testing"
 
 func TestPhysical(t *testing.T) {
 	for _, tc := range []struct {
-		r    rune
+		r    Code
 		code uint16
-		mod  key.Mod
+		mod  Mod
 		ok   bool
 	}{
-		{'a', 0, 0, true}, {'Z', 6, key.ModShift, true}, {'!', 18, key.ModShift, true},
-		{'i', 34, 0, true}, {'n', 45, 0, true}, {'m', 46, 0, true}, {'?', 44, key.ModShift, true},
-		{' ', 49, 0, true}, {key.KeyEnter, 36, 0, true}, {key.KeyLeft, 123, 0, true}, {'日', 0, 0, false},
+		{'a', 0, 0, true}, {'Z', 6, Shift, true}, {'!', 18, Shift, true},
+		{'i', 34, 0, true}, {'n', 45, 0, true}, {'m', 46, 0, true}, {'?', 44, Shift, true},
+		{' ', 49, 0, true}, {Enter, 36, 0, true}, {ArrowLeft, 123, 0, true}, {'日', 0, 0, false},
 	} {
 		c, m, ok := physical(tc.r)
 		if c != tc.code || m != tc.mod || ok != tc.ok {
@@ -56,7 +53,7 @@ func TestGuard(t *testing.T) {
 		limit int
 		run   func(*Session) error
 	}{
-		{0, func(s *Session) error { return s.Key(key.Key{Code: 'a'}, Press) }},
+		{0, func(s *Session) error { return s.Key(Key{Code: 'a'}, Press) }},
 		{1, func(s *Session) error { return s.Mouse(MouseEvent{}) }},
 		{2, func(s *Session) error { return s.Type("ab", Keys) }},
 		{3, func(s *Session) error { return s.Type("日本", Unicode) }},

@@ -15,6 +15,7 @@ and load automatically when you touch matching paths. Explanations live in `docs
 | `core/*` | Port-neutral contracts: DOM, events, geometry, animation, menu, tray, theme, … |
 | `kitex` | Reactive component model and reconciler (port-neutral) |
 | `kites`, `wind`, `flight`, `form`, `x/stage` | Port-neutral ecosystem packages |
+| `x/osdrive` | Generic real-OS input automation; imports no Kite package |
 | `term`, `gfx` | Ports: facade, typed props/tags, hooks, `element` and `style` packages |
 | `internal/` | Shared engine (`dom`, `styler`, `layout`, `render`, `engine`) and port internals |
 | `platform/*` | Port-independent OS services (`clipboard`, `open`, `tray`) |
@@ -22,7 +23,6 @@ and load automatically when you touch matching paths. Explanations live in `docs
 | `tests/` | Cross-package integration suites, `tests/regressions/`, and real-desktop `tests/e2e/` (`e2e` build tag) |
 | `docs/` | Canonical guides: `architecture/`, `adrs/`, `platforms/index.md`, per-port docs |
 | `website/` | Astro Starlight site and WASM demos (separate Go module) |
-| `tools/kitedrive` | Real-OS test driver command (separate Go module; owns its own dependencies) |
 
 Every package has a `doc.go` describing its responsibility — read it before working in a package.
 
@@ -33,7 +33,7 @@ Every package has a `doc.go` describing its responsibility — read it before wo
 ```sh
 scripts/check.sh                    # everything CI runs, in order
 scripts/check.sh -l                 # list steps: mod fmt vet cross wasm examples test
-                                    #   generate devtools lint kitedrive website
+                                    #   generate devtools lint website
 scripts/check.sh vet test lint      # selected steps
 scripts/check.sh cross linux/arm64  # one cross-build target (default: all six)
 go test -race -timeout 60s ./pkg/...  # when iterating: always pass -timeout, narrow the scope

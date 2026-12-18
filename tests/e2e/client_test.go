@@ -5,8 +5,8 @@ package e2e_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/osdrive"
 	"github.com/masterkeysrd/kite/tests/e2e"
+	"github.com/masterkeysrd/kite/x/osdrive"
 )
 
 // commitShown means the committed value must equal the preedit the input

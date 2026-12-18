@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/kitedrive"
-	"github.com/masterkeysrd/kite/internal/osdrive"
+	"github.com/masterkeysrd/kite/x/osdrive"
 )
 
 // App names a Go example relative to the Kite module root.

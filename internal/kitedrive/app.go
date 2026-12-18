@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/osdrive"
+	"github.com/masterkeysrd/kite/x/osdrive"
 )
 
 // ErrDesktopUnavailable distinguishes an unusable desktop from a broken example.

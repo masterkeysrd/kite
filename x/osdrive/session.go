@@ -5,10 +5,19 @@ import (
 	"fmt"
 	"image"
 	"strings"
-
-	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/core/key"
 )
+
+// Point is a position in global screen points.
+type Point struct{ X, Y float64 }
+
+// Size is an extent in screen points.
+type Size struct{ Width, Height float64 }
+
+// Rect describes a screen region in points, not backing pixels.
+type Rect struct {
+	Origin Point
+	Size   Size
+}
 
 // ErrUnsupported indicates that this platform lacks a desktop driver.
 var ErrUnsupported = errors.New("osdrive: unsupported platform")
@@ -82,10 +91,10 @@ const (
 
 // MouseEvent uses global screen points, not backing pixels.
 type MouseEvent struct {
-	Position geom.Point
+	Position Point
 	Button   Button
 	Action   MouseAction
-	Mod      key.Mod
+	Mod      Mod
 }
 
 // Kind identifies an input source family.
@@ -135,7 +144,7 @@ func (s InputSource) matches(id string) bool {
 
 type event struct {
 	code    uint16
-	mod     key.Mod
+	mod     Mod
 	action  KeyAction
 	literal string
 	mouse   *MouseEvent
@@ -193,7 +202,7 @@ func (s *Session) keyboard(e event) error {
 }
 
 // Key sends a physical key with its modifiers.
-func (s *Session) Key(k key.Key, a KeyAction) error {
+func (s *Session) Key(k Key, a KeyAction) error {
 	code, mod, ok := physical(k.Code)
 	if !ok || a > Up {
 		return fmt.Errorf("osdrive: unsupported key/action %v/%d", k, a)
@@ -207,7 +216,7 @@ func (s *Session) Type(text string, m TypeMode) error {
 		var err error
 		switch m {
 		case Keys:
-			err = s.Key(key.Key{Code: r}, Press)
+			err = s.Key(Key{Code: Code(r)}, Press)
 		case Unicode:
 			err = s.keyboard(event{literal: string(r)})
 		default:
@@ -236,8 +245,12 @@ func (s *Session) Mouse(e MouseEvent) error {
 	return s.emit(event{mouse: &e, mod: e.Mod})
 }
 
+// InputSources lists enabled, selectable keyboard sources without opening
+// a session, posting input or changing the active source.
+func InputSources() ([]InputSource, error) { return sources(InputSource{}) }
+
 // InputSources lists enabled, selectable keyboard sources.
-func (s *Session) InputSources() ([]InputSource, error) { return sources(InputSource{}) }
+func (s *Session) InputSources() ([]InputSource, error) { return InputSources() }
 
 // SelectInputSource selects an enabled keyboard source.
 func (s *Session) SelectInputSource(src InputSource) error {
@@ -252,33 +265,32 @@ func (s *Session) SelectInputSource(src InputSource) error {
 }
 
 // Screenshot captures a rectangle in screen points.
-func (s *Session) Screenshot(r geom.Rect) (image.Image, error) { return screenshot(r) }
+func (s *Session) Screenshot(r Rect) (image.Image, error) { return screenshot(r) }
 
-func physical(r rune) (uint16, key.Mod, bool) {
+func physical(r Code) (uint16, Mod, bool) {
 	const plain = "asdfhgzxcv\x00bqweryt123465=97-80]ou[ip\rlj'k;\\,/nm.\t `"
 	const shifted = "ASDFHGZXCV\x00BQWERYT!@#$^%+(&_*)}OU{IP\x00LJ\"K:|<?NM>\x00 ~"
 	if r == ' ' {
 		return 49, 0, true
 	}
 	if r == '\n' {
-		r = key.KeyEnter
+		r = Enter
 	}
 	if r > 0 {
-		if i := strings.IndexRune(plain, r); i >= 0 {
+		if i := strings.IndexRune(plain, rune(r)); i >= 0 {
 			return uint16(i), 0, true
 		}
-		if i := strings.IndexRune(shifted, r); i >= 0 {
-			return uint16(i), key.ModShift, true
+		if i := strings.IndexRune(shifted, rune(r)); i >= 0 {
+			return uint16(i), Shift, true
 		}
 	}
-	code, ok := map[rune]uint16{key.KeyBackspace: 51, key.KeyEscape: 53, key.KeyHome: 115,
-		key.KeyPgUp: 116, key.KeyDelete: 117, key.KeyEnd: 119, key.KeyPgDown: 121,
-		key.KeyLeft: 123, key.KeyRight: 124, key.KeyDown: 125, key.KeyUp: 126,
-		key.KeyLeftSuper: 55, key.KeyLeftShift: 56, key.KeyLeftAlt: 58, key.KeyLeftCtrl: 59,
-		key.KeyRightSuper: 54, key.KeyRightShift: 60, key.KeyRightAlt: 61, key.KeyRightCtrl: 62,
-		key.KeyF1: 122, key.KeyF2: 120, key.KeyF3: 99, key.KeyF4: 118, key.KeyF5: 96, key.KeyF6: 97,
-		key.KeyF7: 98, key.KeyF8: 100, key.KeyF9: 101,
-		key.KeyF10: 109, key.KeyF11: 103, key.KeyF12: 111,
+	code, ok := map[Code]uint16{
+		Backspace: 51, Escape: 53, Home: 115, PageUp: 116, Delete: 117, End: 119, PageDown: 121,
+		ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126,
+		LeftCommand: 55, LeftShift: 56, LeftOption: 58, LeftControl: 59,
+		RightCommand: 54, RightShift: 60, RightOption: 61, RightControl: 62,
+		F1: 122, F2: 120, F3: 99, F4: 118, F5: 96, F6: 97,
+		F7: 98, F8: 100, F9: 101, F10: 109, F11: 103, F12: 111,
 	}[r]
 	return code, 0, ok
 }
