@@ -77,20 +77,24 @@ func windowHost(win gfx.Window) (*host.Window, error) {
 
 // Install registers standard developer tools on the given engine.
 func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
-	l, err := listen(opts)
+	listener, err := listen(opts)
 	if err != nil {
 		return nil, err
 	}
-	s := newTarget(eng, l)
+
+	server := newTarget(eng, listener)
 	var open func()
-	if l != nil {
-		ctx := s.start(l)
-		open = func() { openDashboard(ctx, s.insp.ServerAddr()+"/") }
+	if listener != nil {
+		server.trackPopups(listener, opts)
+		ctx := server.start(listener)
+		open = func() { openDashboard(ctx, server.insp.ServerAddr()+"/") }
 	}
-	s.install(opts, open)
-	return s.insp, nil
+
+	server.install(opts, open)
+	return server.insp, nil
 }
 
+// listen falls back to a random loopback port unless the address is exact.
 func listen(opts Options) (net.Listener, error) {
 	if opts.DisableServer {
 		return nil, nil
@@ -98,30 +102,36 @@ func listen(opts Options) (net.Listener, error) {
 	if opts.ServerAddr == "" {
 		opts.ServerAddr = DefaultServerAddr
 	}
+
 	host, _, splitErr := net.SplitHostPort(opts.ServerAddr)
 	if splitErr != nil || (host != "localhost" && host != "" && !net.ParseIP(host).IsLoopback()) {
 		return nil, fmt.Errorf("devtools: expected loopback address, got %q", opts.ServerAddr)
 	}
-	l, err := listenExclusiveLoopback(opts.ServerAddr)
+
+	listener, err := listenExclusiveLoopback(opts.ServerAddr)
 	if err != nil && opts.ExactAddress {
 		return nil, err
 	}
+
 	if err != nil {
 		kitelog.Warn("devtools: trying random port", "addr", opts.ServerAddr, "err", err)
-		l, err = net.Listen("tcp4", "127.0.0.1:0")
+		listener, err = net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
 			return nil, fmt.Errorf("devtools: failed to find any available port: %w", err)
 		}
 	}
-	kitelog.Info("devtools: inspector listening", "addr", l.Addr().String())
-	return l, nil
+
+	kitelog.Info("devtools: inspector listening", "addr", listener.Addr().String())
+	return listener, nil
 }
 
-func newTarget(eng inspector.Target, l net.Listener) *DevToolsServer {
+// newTarget publishes the bound address only when a listener exists.
+func newTarget(eng inspector.Target, listener net.Listener) *DevToolsServer {
 	var addr string
-	if l != nil {
-		addr = l.Addr().String()
+	if listener != nil {
+		addr = listener.Addr().String()
 	}
+
 	return NewDevToolsServer(eng, inspector.NewWithServerAddr(eng, addr))
 }
 

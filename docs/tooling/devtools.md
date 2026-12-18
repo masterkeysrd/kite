@@ -65,6 +65,9 @@ inspector goroutine. `win.Post` and `win.Update` queue work for the next success
 
 ## Desktop automation
 
+Use the [Kite DevTools Protocol](./kdp.md) for target discovery, WebSocket commands,
+input injection and event notifications without OS automation permissions.
+
 Native preview examples accept `-devtools 127.0.0.1:9222`. An explicit address
 must bind successfully. Without it, an occupied default port falls back to a
 loopback port. Only loopback listeners are accepted. Keep the listener private:

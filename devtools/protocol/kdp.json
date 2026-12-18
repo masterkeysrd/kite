@@ -1,0 +1,264 @@
+{
+  "domains": [
+    {
+      "name": "DOM",
+      "description": "Inspect public elements.",
+      "experimental": false,
+      "deprecated": false,
+      "commands": [
+        {
+          "name": "query",
+          "description": "Match a domtest selector in document order.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "q:string",
+          "result": "nodes:[]uint64"
+        },
+        {
+          "name": "describe",
+          "description": "Read attributes, states and nullable text control data.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "node:uint64",
+          "result": "role:string name:string id:string tag:string attributes:map[string]string states:States text:*Text"
+        },
+        {
+          "name": "getBoxModel",
+          "description": "Read bounds; screen is null without mapping.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "node:uint64",
+          "result": "window:Rect screen:*Rect"
+        }
+      ]
+    },
+    {
+      "name": "Input",
+      "description": "Inject raw input via the synthesizer.",
+      "experimental": false,
+      "deprecated": false,
+      "commands": [
+        {
+          "name": "dispatchKeyEvent",
+          "description": "Send down or up with a key name and Kite modifier mask.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "type:string key:string text:string modifiers:uint16"
+        },
+        {
+          "name": "dispatchMouseEvent",
+          "description": "Send down, up, move, wheel or click in window units.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "type:string x:float32 y:float32 button:string clickCount:int deltaX:float32 deltaY:float32"
+        },
+        {
+          "name": "insertText",
+          "description": "Type text into the focused control; never a paste.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "text:string"
+        },
+        {
+          "name": "setComposition",
+          "description": "Start, update or end an IME session (lowercase phase).",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx"
+          ],
+          "params": "phase:string preedit:string cursor:int clauses:[]Clause commit:string"
+        }
+      ]
+    },
+    {
+      "name": "Document",
+      "description": "Inspect the current document.",
+      "experimental": false,
+      "deprecated": false,
+      "ports": [
+        "gfx",
+        "term"
+      ],
+      "commands": [
+        {
+          "name": "waitIdle",
+          "description": "Wait for an idle loop and a new committed frame (kept or submitted), not on-screen presentation. Default and maximum: 1000 ms.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "timeoutMs:int",
+          "result": "idle:bool"
+        },
+        {
+          "name": "captureScreenshot",
+          "description": "Capture a node or the viewport (node omitted or zero). Returns base64 PNG with GFX capture support, or plain terminal text.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "node:uint64",
+          "result": "format:string data:string"
+        }
+      ]
+    },
+    {
+      "name": "Window",
+      "description": "Inspect a GFX window, panel or popup.",
+      "experimental": false,
+      "deprecated": false,
+      "ports": [
+        "gfx"
+      ],
+      "commands": [
+        {
+          "name": "get",
+          "description": "Read surface facts; screenOrigin is null without screen mapping.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx"
+          ],
+          "result": "size:Size scale:float32 focused:bool caps:uint64 screenOrigin:*Point"
+        }
+      ]
+    },
+    {
+      "name": "Events",
+      "description": "Observe dispatch on this connection.",
+      "experimental": false,
+      "deprecated": false,
+      "commands": [
+        {
+          "name": "enable",
+          "description": "Replace the capture filter.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "types:[]string"
+        },
+        {
+          "name": "disable",
+          "description": "Stop notifications.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "name": "dispatched",
+          "description": "A captured event in sequence order; target zero means document.",
+          "experimental": false,
+          "deprecated": false,
+          "ports": [
+            "gfx",
+            "term"
+          ],
+          "params": "seq:uint64 type:string target:uint64 payload:map[string]any"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "Version",
+      "description": "Listener metadata.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "protocolVersion:string kite:string port:string"
+    },
+    {
+      "name": "Target",
+      "description": "Window, panel, popup or terminal.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "id:string type:string title:string url:string"
+    },
+    {
+      "name": "Point",
+      "description": "Logical coordinates.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "x:float32 y:float32"
+    },
+    {
+      "name": "Size",
+      "description": "Logical extent.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "width:float32 height:float32"
+    },
+    {
+      "name": "Rect",
+      "description": "Logical points or cells.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "origin:Point size:Size"
+    },
+    {
+      "name": "States",
+      "description": "Interaction state.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "focused:bool disabled:bool"
+    },
+    {
+      "name": "Clause",
+      "description": "UTF-8 byte range and numeric Kite clause kind.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "start:int end:int kind:uint8"
+    },
+    {
+      "name": "Marked",
+      "description": "Provisional display text and UTF-8 byte offsets.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "text:string start:int end:int targets:[][2]int caretHidden:bool"
+    },
+    {
+      "name": "Text",
+      "description": "Committed value and UTF-8 byte offsets.",
+      "experimental": false,
+      "deprecated": false,
+      "fields": "value:string selection:[2]int caret:int preedit:*Marked"
+    }
+  ],
+  "version": "0.1"
+}

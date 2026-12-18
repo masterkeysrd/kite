@@ -61,6 +61,7 @@ func InstallWindows(
 	return out, nil
 }
 
+// targetHub shares a listener across windows and their popup targets.
 type targetHub struct {
 	ctx      context.Context
 	listener net.Listener
@@ -71,10 +72,12 @@ type targetHub struct {
 	routes   []targetRoute
 }
 
+// targetRoute keeps routing details private in the dashboard listing.
 type targetRoute struct {
 	Name    string `json:"name"`
 	Path    string `json:"path"`
 	handler http.Handler
+	kind    string
 }
 
 var _ http.Handler = (*targetHub)(nil)
@@ -93,43 +96,58 @@ func (h *targetHub) start() {
 }
 
 func (h *targetHub) attach(name string, eng *host.Window) *inspector.Inspector {
-	srv := newTarget(eng, h.listener)
+	return h.register(name, eng, targetKind(eng))
+}
+
+// register publishes a route before the loop starts and retires it on host stop.
+func (h *targetHub) register(name string, eng *host.Window, kind string) *inspector.Inspector {
+	server := newTarget(eng, h.listener)
 	if h.opts.DisableServer {
-		srv.install(h.opts, nil)
-		return srv.insp
+		server.install(h.opts, nil)
+		return server.insp
 	}
+
 	path := fmt.Sprintf("/targets/%d/", h.next.Add(1))
 	removed := make(chan struct{})
-	srv.removed = removed
-	srv.install(h.opts, func() { h.open(h.ctx, srv.insp.ServerAddr()+path) })
+	server.removed = removed
+	server.install(h.opts, func() { h.open(h.ctx, server.insp.ServerAddr()+path) })
+
 	var popup int
 	eng.OnInspectPopup(func(child *host.Window) {
-		if h.ctx.Err() == nil {
-			popup++
-			h.attach(fmt.Sprintf("%s / Popup %d", name, popup), child)
+		if h.ctx.Err() != nil {
+			return
 		}
+
+		popup++
+		h.register(fmt.Sprintf("%s / Popup %d", name, popup), child, "popup")
 	})
+
 	mux := http.NewServeMux()
-	srv.SetupRoutes(mux)
+	server.SetupRoutes(mux)
 	handler := http.StripPrefix(strings.TrimSuffix(path, "/"), mux)
-	route := targetRoute{Name: name, Path: path, handler: handler}
+	route := targetRoute{Name: name, Path: path, handler: handler, kind: kind}
+
 	h.mu.Lock()
 	h.routes = append(h.routes, route)
 	h.mu.Unlock()
+
 	eng.OnStop(func() {
 		h.mu.Lock()
 		h.routes = slices.DeleteFunc(h.routes, func(r targetRoute) bool { return r.Path == path })
 		h.mu.Unlock()
 		close(removed)
 	})
-	return srv.insp
+	return server.insp
 }
 
-// ServeHTTP routes a dashboard request without holding the registry lock during inspection.
+// ServeHTTP releases the registry lock before inspecting a target.
 func (h *targetHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	h.mu.RLock()
-	routes := slices.Clone(h.routes)
-	h.mu.RUnlock()
+	routes := h.snapshotRoutes()
+
+	if strings.HasPrefix(r.URL.Path, "/json/") {
+		discover(w, r, "gfx", routes)
+		return
+	}
 	if r.URL.Path == "/targets" {
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSONResponse(w, http.StatusOK, routes)

@@ -24,6 +24,7 @@ import (
 //go:embed static/index.html
 var dashboardHTML []byte
 
+// DevToolsServer serves a document's dashboard, automation and KDP sessions.
 type DevToolsServer struct {
 	httpServer   *http.Server
 	eng          inspector.Target
@@ -32,14 +33,20 @@ type DevToolsServer struct {
 	clients      []chan []byte
 	lastSnapshot []byte
 	removed      <-chan struct{}
+	popups       *targetHub
 }
 
+// NewDevToolsServer binds a target and inspector without starting a listener.
 func NewDevToolsServer(eng inspector.Target, insp *inspector.Inspector) *DevToolsServer {
 	return &DevToolsServer{eng: eng, insp: insp}
 }
 
-func (s *DevToolsServer) start(l net.Listener) context.Context {
+// start ties the HTTP server and popup registry to the target lifetime.
+func (s *DevToolsServer) start(listener net.Listener) context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
+	if s.popups != nil {
+		s.popups.ctx = ctx
+	}
 
 	mux := http.NewServeMux()
 	s.SetupRoutes(mux)
@@ -53,7 +60,7 @@ func (s *DevToolsServer) start(l net.Listener) context.Context {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := s.httpServer.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := s.httpServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			kitelog.Error("devtools: server error", "err", err)
 		}
 	}()
@@ -77,10 +84,13 @@ func (s *DevToolsServer) HasClients() bool {
 	return len(s.clients) > 0
 }
 
+// SetupRoutes registers the dashboard, HTTP automation and KDP endpoints.
 func (s *DevToolsServer) SetupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/stream", s.handleStream)
 	s.automationRoutes(mux)
+	s.protocolRoutes(mux)
+
 	onLoop := func(pattern string, handle http.HandlerFunc) {
 		mux.HandleFunc(pattern, s.inspect(handle))
 	}

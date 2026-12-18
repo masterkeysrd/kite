@@ -146,6 +146,7 @@ export default defineConfig({
           label: 'Tooling',
           items: [
             { label: 'DevTools', slug: 'tooling/devtools' },
+            { label: 'Kite DevTools Protocol', slug: 'tooling/kdp' },
             { label: 'End-to-end tests', slug: 'tooling/e2e' },
             { label: 'Performance', slug: 'tooling/performance' },
           ],
