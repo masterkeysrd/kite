@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"image"
 	"sync"
 	"unicode/utf16"
-	"unsafe"
 )
 
 type cgPoint struct{ X, Y float64 }
@@ -50,16 +48,9 @@ func Check() Permissions {
 
 // Frontmost compares the foreground application PID with the launch PID.
 func (g ProcessGuard) Frontmost() (bool, error) {
-	if err := load(); err != nil {
-		return false, err
-	}
-	var serial uint64
-	var pid int32
-	if tis.front(&serial) != 0 || tis.pid(&serial, &pid) != 0 {
-		return false, errors.New("osdrive: unknown frontmost process")
-	}
+	app, err := Frontmost()
 
-	return pid > 0 && int(pid) == int(g), nil
+	return app.PID > 0 && app.PID == int(g), err
 }
 
 func open(g Guard) (*Session, error) {
@@ -133,7 +124,15 @@ func sources(want InputSource) ([]InputSource, error) {
 
 func post(e event) error {
 	var ref uintptr
-	if m := e.mouse; m != nil {
+	if wheel := e.scroll; wheel != nil {
+		const axes = 2     // Vertical and horizontal Quartz wheels.
+		const lineUnit = 1 // Quartz uses zero for pixels.
+		unit := uint32(lineUnit)
+		if wheel.Unit == Pixels {
+			unit = 0
+		}
+		ref = cg.wheel(0, unit, axes, int32(wheel.DeltaY), int32(wheel.DeltaX), 0)
+	} else if m := e.mouse; m != nil {
 		kinds := [...][3]uint32{
 			Move: {5, 5, 5}, MouseDown: {1, 3, 25}, MouseUp: {2, 4, 26}, Drag: {6, 7, 27},
 		}
@@ -151,7 +150,8 @@ func post(e event) error {
 		cg.unicode(ref, len(text), &text[0])
 	}
 	if e.mouse != nil && (e.mouse.Action == MouseDown || e.mouse.Action == MouseUp) {
-		cg.field(ref, 1, 1)
+		const clickState = 1 // kCGMouseEventClickState
+		cg.field(ref, clickState, int64(e.mouse.Count))
 	}
 	var flags uint64
 	for i, mod := range []Mod{Shift, Control, Option, Command} {
@@ -163,43 +163,4 @@ func post(e event) error {
 	cg.post(0, ref)
 
 	return nil
-}
-
-func screenshot(r Rect) (image.Image, error) {
-	if cg.screenshot == nil {
-		return nil, ErrUnsupported
-	}
-	if !cg.capture() {
-		return nil, errors.New("osdrive: screen recording denied")
-	}
-	bounds := cgRect{r.Origin.X, r.Origin.Y, r.Size.Width, r.Size.Height}
-	ref := cg.screenshot(bounds, 1, 0, 0)
-	if ref == 0 {
-		return nil, errors.New("osdrive: screen capture failed")
-	}
-	defer cf.release(ref)
-	w, h, stride := cg.width(ref), cg.height(ref), cg.stride(ref)
-	if cg.bits(ref) != 32 || cg.info(ref)&0x7000 != 0x2000 || stride < w*4 {
-		return nil, errors.New("osdrive: expected a 32-bit BGRA screen image")
-	}
-	data := cg.data(cg.provider(ref))
-	if data == 0 {
-		return nil, errors.New("osdrive: missing pixels")
-	}
-	defer cf.release(data)
-	if cf.length(data) < stride*h {
-		return nil, errors.New("osdrive: truncated image")
-	}
-	pixels := unsafe.Slice(cf.bytes(data), stride*h)
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := range h {
-		row := pixels[y*stride:]
-		for x := range w {
-			i := x * 4
-			out := dst.Pix[y*dst.Stride+i:]
-			out[0], out[1], out[2], out[3] = row[i+2], row[i+1], row[i], 255
-		}
-	}
-
-	return dst, nil
 }

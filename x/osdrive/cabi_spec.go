@@ -31,6 +31,44 @@ type graphics interface {
 	//gencabi:sym CGWindowListCreateImage
 	//gencabi:optional
 	screenshot(bounds cgRect, options, window, flags uint32) uintptr
+	//gencabi:sym CGGetActiveDisplayList
+	active(max uint32, ids *DisplayID, count *uint32) int32
+	//gencabi:sym CGDisplayBounds
+	bounds(id DisplayID) cgRect
+	//gencabi:sym CGDisplayIsMain
+	main(id DisplayID) uint32
+	//gencabi:sym CGDisplayIsBuiltin
+	builtin(id DisplayID) uint32
+	//gencabi:sym CGDisplayIsAsleep
+	asleep(id DisplayID) uint32
+	//gencabi:sym CGDisplayCopyDisplayMode
+	mode(id DisplayID) uintptr
+	//gencabi:sym CGDisplayModeGetPixelWidth
+	pixels(mode uintptr) int
+	//gencabi:sym CGWindowListCopyWindowInfo
+	windows(options uint32, id WindowID) uintptr
+	//gencabi:sym CGRectMakeWithDictionaryRepresentation
+	rect(dict uintptr, out *cgRect) bool
+	//gencabi:sym CGEventCreateScrollWheelEvent2
+	wheel(source uintptr, unit, axes uint32, y, x, z int32) uintptr
+	//gencabi:sym AXUIElementCreateApplication
+	app(pid int32) uintptr
+	//gencabi:sym AXUIElementCopyAttributeValue
+	attribute(element, key uintptr, out *uintptr) int32
+	//gencabi:sym AXUIElementCopyActionNames
+	actions(element uintptr, out *uintptr) int32
+	//gencabi:sym AXUIElementSetAttributeValue
+	set(element, key, value uintptr) int32
+	//gencabi:sym AXUIElementPerformAction
+	perform(element, action uintptr) int32
+	//gencabi:sym AXUIElementSetMessagingTimeout
+	timeout(element uintptr, seconds float32) int32
+	//gencabi:sym AXUIElementGetTypeID
+	elementType() uintptr
+	//gencabi:sym AXValueGetTypeID
+	valueType() uintptr
+	//gencabi:sym AXValueGetValue
+	value(value uintptr, kind uint32, out *cgPoint) bool
 	//gencabi:sym CGImageGetWidth
 	width(image uintptr) int
 	//gencabi:sym CGImageGetHeight
@@ -49,6 +87,10 @@ type graphics interface {
 
 //gencabi:lib /System/Library/Frameworks/Carbon.framework/Carbon
 type carbon interface {
+	//gencabi:sym GetProcessForPID
+	serial(pid int32, serial *uint64) int32
+	//gencabi:sym ProcessInformationCopyDictionary
+	metadata(serial *uint64, options uint32) uintptr
 	//gencabi:sym GetFrontProcess
 	front(serial *uint64) int32
 	//gencabi:sym GetProcessPID
@@ -75,6 +117,20 @@ type carbon interface {
 
 //gencabi:lib /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
 type foundation interface {
+	//gencabi:sym CFGetTypeID
+	typeID(value uintptr) uintptr
+	//gencabi:sym CFStringGetTypeID
+	stringType() uintptr
+	//gencabi:sym CFArrayGetTypeID
+	arrayType() uintptr
+	//gencabi:sym CFNumberGetTypeID
+	numberType() uintptr
+	//gencabi:sym CFBooleanGetTypeID
+	boolType() uintptr
+	//gencabi:sym CFNumberGetValue
+	number(value uintptr, kind int, out *float64) bool
+	//gencabi:sym CFStringGetLength
+	chars(value uintptr) int
 	//gencabi:sym CFRelease
 	release(object uintptr)
 	//gencabi:sym CFArrayGetCount

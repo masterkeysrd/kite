@@ -90,10 +90,34 @@ func (a *App) Screenshot(ctx context.Context, q string) (image.Image, error) {
 		return nil, errors.New("target not frontmost")
 	}
 
-	return a.session.Screenshot(osdrive.Rect{
-		Origin: screenPoint(r.Origin),
+	target, err := a.Window()
+	if err != nil {
+		return nil, err
+	}
+
+	origin := screenPoint(r.Origin)
+	origin.X -= target.Bounds.Origin.X
+	origin.Y -= target.Bounds.Origin.Y
+	region := osdrive.Rect{
+		Origin: origin,
 		Size:   osdrive.Size{Width: float64(r.Size.Width), Height: float64(r.Size.Height)},
-	})
+	}
+	shot, err := target.Capture(osdrive.CaptureOptions{Mode: osdrive.OnScreen, Region: region})
+
+	return shot.Image, err
+}
+
+// Window returns the launched process's frontmost visible application window.
+func (a *App) Window() (osdrive.Window, error) {
+	windows, err := osdrive.Windows(osdrive.WindowOptions{PID: int(a.guard)})
+	if err != nil {
+		return osdrive.Window{}, err
+	}
+	if len(windows) == 0 {
+		return osdrive.Window{}, fmt.Errorf("example window: %w", osdrive.ErrNotFound)
+	}
+
+	return windows[0], nil
 }
 
 func screenPoint(p geom.Point) osdrive.Point {

@@ -3,7 +3,6 @@ package osdrive
 import (
 	"errors"
 	"fmt"
-	"image"
 	"strings"
 )
 
@@ -95,6 +94,8 @@ type MouseEvent struct {
 	Button   Button
 	Action   MouseAction
 	Mod      Mod
+	// Count is the click count for Click, MouseDown or MouseUp. Zero means one.
+	Count int
 }
 
 // Kind identifies an input source family.
@@ -150,6 +151,7 @@ type event struct {
 	action  KeyAction
 	literal string
 	mouse   *MouseEvent
+	scroll  *ScrollEvent
 }
 
 // Session owns the original input source until Close.
@@ -239,19 +241,27 @@ func (s *Session) Type(text string, m TypeMode) error {
 
 // Mouse sends one pointer action.
 func (s *Session) Mouse(e MouseEvent) error {
-	if e.Action > Drag || e.Button > Middle {
+	if e.Action > Drag || e.Button > Middle || e.Count < 0 {
 		return errors.New("osdrive: invalid mouse event")
 	}
-	if e.Action == Click {
-		down := e
-		down.Action = MouseDown
-		if err := s.emit(event{mouse: &down, mod: e.Mod}); err != nil {
-			return err
-		}
-		e.Action = MouseUp
+	if e.Count == 0 && e.Action != Move && e.Action != Drag {
+		e.Count = 1
+	}
+	if e.Action != Click {
+		return s.emit(event{mouse: &e, mod: e.Mod})
 	}
 
-	return s.emit(event{mouse: &e, mod: e.Mod})
+	for i := range e.Count {
+		for _, action := range [...]MouseAction{MouseDown, MouseUp} {
+			part := e
+			part.Count, part.Action = i+1, action
+			if err := s.emit(event{mouse: &part, mod: e.Mod}); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 // InputSources lists enabled, selectable keyboard sources without opening
@@ -273,9 +283,6 @@ func (s *Session) SelectInputSource(src InputSource) error {
 
 	return err
 }
-
-// Screenshot captures a rectangle in screen points.
-func (s *Session) Screenshot(r Rect) (image.Image, error) { return screenshot(r) }
 
 func physical(r Code) (uint16, Mod, bool) {
 	const plain = "asdfhgzxcv\x00bqweryt123465=97-80]ou[ip\rlj'k;\\,/nm.\t `"

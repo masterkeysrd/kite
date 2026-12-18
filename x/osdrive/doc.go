@@ -1,10 +1,21 @@
 //go:generate go run ../../internal/tools/gencabi -build darwin -out cabi_gen_darwin.go
 
-// Package osdrive sends guarded keyboard and mouse input, switches input
-// methods and captures screen regions on a real desktop.
+// Package osdrive observes the desktop and sends guarded input.
 //
-// Check reports desktop readiness without prompting. On macOS, input needs
-// Accessibility and screenshots need Screen Recording. Request asks for
+// Observation is safe from any goroutine without a session. Displays, Windows
+// and Frontmost return snapshots. Refresh by ID; stale objects report
+// ErrNotFound. Window.Read copies a bounded accessibility tree with local refs.
+// Window.Focus activates and raises the target without a guard or input.
+//
+// Global points run right and down from the main display's top left. Both
+// Display.Capture and Window.Capture accept a Region relative to the object's
+// origin. Image dimensions are backing pixels; divide by Capture.Scale and add
+// Bounds.Origin for global points. WindowOnly excludes shadows and occlusion,
+// WithFrame includes the shadow, and OnScreen includes covering windows.
+//
+// Check reports desktop readiness without prompting. On macOS, windows,
+// accessibility trees and input require Accessibility. Other apps' window
+// titles and capture need Screen Recording. Request asks for
 // missing permissions and opens Settings. macOS grants access to the launching
 // app (often a terminal), shows each dialog at most once per app and requires
 // that app to restart after a grant. InputSources requires no session.

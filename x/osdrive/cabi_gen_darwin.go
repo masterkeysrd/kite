@@ -26,6 +26,25 @@ type graphics struct {
 	field          func(event uintptr, field uint32, value int64)
 	post           func(tap uint32, event uintptr)
 	screenshot     func(bounds cgRect, options uint32, window uint32, flags uint32) uintptr
+	active         func(max uint32, ids *DisplayID, count *uint32) int32
+	bounds         func(id DisplayID) cgRect
+	main           func(id DisplayID) uint32
+	builtin        func(id DisplayID) uint32
+	asleep         func(id DisplayID) uint32
+	mode           func(id DisplayID) uintptr
+	pixels         func(mode uintptr) int
+	windows        func(options uint32, id WindowID) uintptr
+	rect           func(dict uintptr, out *cgRect) bool
+	wheel          func(source uintptr, unit uint32, axes uint32, y int32, x int32, z int32) uintptr
+	app            func(pid int32) uintptr
+	attribute      func(element uintptr, key uintptr, out *uintptr) int32
+	actions        func(element uintptr, out *uintptr) int32
+	set            func(element uintptr, key uintptr, value uintptr) int32
+	perform        func(element uintptr, action uintptr) int32
+	timeout        func(element uintptr, seconds float32) int32
+	elementType    func() uintptr
+	valueType      func() uintptr
+	value          func(value uintptr, kind uint32, out *cgPoint) bool
 	width          func(image uintptr) int
 	height         func(image uintptr) int
 	stride         func(image uintptr) int
@@ -143,6 +162,139 @@ func (l *graphics) load() error {
 		}
 	}
 	{
+		addr, err := purego.Dlsym(handle, "CGGetActiveDisplayList")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGGetActiveDisplayList unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.active, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGDisplayBounds")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGDisplayBounds unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.bounds, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGDisplayIsMain")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGDisplayIsMain unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.main, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGDisplayIsBuiltin")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGDisplayIsBuiltin unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.builtin, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGDisplayIsAsleep")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGDisplayIsAsleep unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.asleep, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGDisplayCopyDisplayMode")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGDisplayCopyDisplayMode unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.mode, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGDisplayModeGetPixelWidth")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGDisplayModeGetPixelWidth unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.pixels, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGWindowListCopyWindowInfo")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGWindowListCopyWindowInfo unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.windows, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGRectMakeWithDictionaryRepresentation")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGRectMakeWithDictionaryRepresentation unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.rect, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CGEventCreateScrollWheelEvent2")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CGEventCreateScrollWheelEvent2 unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.wheel, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXUIElementCreateApplication")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXUIElementCreateApplication unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.app, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXUIElementCopyAttributeValue")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXUIElementCopyAttributeValue unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.attribute, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXUIElementCopyActionNames")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXUIElementCopyActionNames unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.actions, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXUIElementSetAttributeValue")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXUIElementSetAttributeValue unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.set, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXUIElementPerformAction")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXUIElementPerformAction unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.perform, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXUIElementSetMessagingTimeout")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXUIElementSetMessagingTimeout unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.timeout, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXUIElementGetTypeID")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXUIElementGetTypeID unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.elementType, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXValueGetTypeID")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXValueGetTypeID unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.valueType, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "AXValueGetValue")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol AXValueGetValue unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.value, addr)
+	}
+	{
 		addr, err := purego.Dlsym(handle, "CGImageGetWidth")
 		if err != nil || addr == 0 {
 			return fmt.Errorf("osdrive: symbol CGImageGetWidth unavailable: %w", err)
@@ -196,6 +348,8 @@ func (l *graphics) load() error {
 
 type carbon struct {
 	handle     uintptr
+	serial     func(pid int32, serial *uint64) int32
+	metadata   func(serial *uint64, options uint32) uintptr
 	front      func(serial *uint64) int32
 	pid        func(serial *uint64, pid *int32) int32
 	category   uintptr
@@ -222,6 +376,20 @@ func (l *carbon) load() error {
 		return fmt.Errorf("osdrive: dlopen failed: %w", err)
 	}
 	l.handle = handle
+	{
+		addr, err := purego.Dlsym(handle, "GetProcessForPID")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol GetProcessForPID unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.serial, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "ProcessInformationCopyDictionary")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol ProcessInformationCopyDictionary unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.metadata, addr)
+	}
 	{
 		addr, err := purego.Dlsym(handle, "GetFrontProcess")
 		if err != nil || addr == 0 {
@@ -320,6 +488,13 @@ func (l *carbon) load() error {
 
 type foundation struct {
 	handle         uintptr
+	typeID         func(value uintptr) uintptr
+	stringType     func() uintptr
+	arrayType      func() uintptr
+	numberType     func() uintptr
+	boolType       func() uintptr
+	number         func(value uintptr, kind int, out *float64) bool
+	chars          func(value uintptr) int
 	release        func(object uintptr)
 	count          func(array uintptr) int
 	at             func(array uintptr, index int) uintptr
@@ -348,6 +523,55 @@ func (l *foundation) load() error {
 		return fmt.Errorf("osdrive: dlopen failed: %w", err)
 	}
 	l.handle = handle
+	{
+		addr, err := purego.Dlsym(handle, "CFGetTypeID")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CFGetTypeID unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.typeID, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CFStringGetTypeID")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CFStringGetTypeID unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.stringType, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CFArrayGetTypeID")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CFArrayGetTypeID unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.arrayType, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CFNumberGetTypeID")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CFNumberGetTypeID unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.numberType, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CFBooleanGetTypeID")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CFBooleanGetTypeID unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.boolType, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CFNumberGetValue")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CFNumberGetValue unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.number, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "CFStringGetLength")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol CFStringGetLength unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.chars, addr)
+	}
 	{
 		addr, err := purego.Dlsym(handle, "CFRelease")
 		if err != nil || addr == 0 {
