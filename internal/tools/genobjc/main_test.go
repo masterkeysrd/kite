@@ -160,6 +160,54 @@ type Drawable interface {
 	}
 }
 
+func TestStandalone(t *testing.T) {
+	const src = `//genobjc:standalone
+package sample
+
+import "github.com/ebitengine/purego/objc"
+
+//genobjc:classes
+const clsWindow = "Window"
+
+type window interface {
+	//genobjc:sel attach:completion:
+	attach(child window, done objc.Block)
+	//genobjc:sel parent
+	parent() window
+	//genobjc:sel bounds
+	bounds() Rect
+}`
+	const mode = 0o600 // Only the generator reads the temporary spec.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "spec.go"), []byte(src), mode); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config{pkgDir: dir, specFile: "spec.go", outFile: "out.go"}
+	if _, err := run(cfg); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, cfg.outFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := string(raw)
+	if strings.Contains(got, "github.com/masterkeysrd/kite") {
+		t.Fatalf("not standalone: %s", got)
+	}
+	for _, want := range []string{
+		`objc.GetClass("Window")`,
+		`w.id.Send(selAttachCompletion, child.id, done)`,
+		`window{id: objc.Send[objc.ID](w.id, selParent)}`,
+		`objc.Send[Rect](w.id, selBounds)`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
+
 func TestGenObjCSelectorColonMismatchErrors(t *testing.T) {
 	tmp := t.TempDir()
 	specSrc := `//go:build ignore

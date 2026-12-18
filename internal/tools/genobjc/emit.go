@@ -131,6 +131,10 @@ func renderObjC(spec *parsedObjCSpec, buildTag, hint string) ([]byte, error) {
 		f.P()
 	}
 
+	if spec.Standalone {
+		return renderStandalone(f, spec)
+	}
+
 	// Emit msgSend trampolines + init() registration.
 	if len(trampolines) > 0 {
 		f.Import(objcImportPath)

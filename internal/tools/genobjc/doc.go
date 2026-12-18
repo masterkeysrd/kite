@@ -2,6 +2,10 @@
 // registries, objc_msgSend / objc_msgSend_stret trampolines, and typed wrapper
 // structs + methods from a declarative //go:build ignore spec (default: objc_spec.go).
 //
+// Place //genobjc:standalone directly above package to emit local wrappers
+// using purego/objc alone. Use native signatures and explicit selectors for
+// ownership; Foundation bridges and explicit trampolines are unavailable.
+//
 // Supported directives above a wrapper interface:
 //
 //	//genobjc:id          Emit ID() objc.ID

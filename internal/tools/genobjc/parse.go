@@ -62,6 +62,7 @@ type wrapperSpec struct {
 }
 
 type parsedObjCSpec struct {
+	Standalone     bool
 	PkgName        string
 	Imports        map[string]importSpec
 	ExtraSelectors []extraSelector
@@ -80,6 +81,7 @@ func parseSpecFile(pkgDir, specFile string) (*parsedObjCSpec, error) {
 	}
 
 	out := &parsedObjCSpec{
+		Standalone:   hasDirective(file.Doc, "genobjc:standalone"),
 		PkgName:      file.Name.Name,
 		Imports:      make(map[string]importSpec),
 		WrapperNames: make(map[string]bool),
