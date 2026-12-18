@@ -7,6 +7,48 @@ import (
 	"testing"
 )
 
+func TestSharedSpec(t *testing.T) {
+	const library = `package sample
+
+//gencabi:lib libsample.so
+type library interface {
+	//gencabi:sym sample_init
+	initLib() int32
+}
+`
+	const wrappers = `
+//genobjc:classes
+const (
+	clsWindow = "Window"
+)
+
+type window interface {
+	//genobjc:sel width
+	width() int
+}
+
+type unrelated interface{}
+`
+	cfg := config{pkgDir: t.TempDir(), specFile: "spec.go", outFile: "out.go"}
+	path := filepath.Join(cfg.pkgDir, cfg.specFile)
+	const mode = 0o600
+	if err := os.WriteFile(path, []byte(library), mode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	shared := "//genobjc:standalone\n" + library + wrappers
+	if err := os.WriteFile(path, []byte(shared), mode); err != nil {
+		t.Fatal(err)
+	}
+	cfg.check = true
+	if changed, err := run(cfg); err != nil || len(changed) != 0 {
+		t.Fatalf("shared spec changed %v: %v", changed, err)
+	}
+}
+
 func TestGenCABIEndToEnd(t *testing.T) {
 	tmp := t.TempDir()
 	specSrc := `//go:build ignore

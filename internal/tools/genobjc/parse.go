@@ -109,6 +109,7 @@ func parseSpecFile(pkgDir, specFile string) (*parsedObjCSpec, error) {
 		out.Imports[pkg] = importSpec{alias: alias, path: impPath, pkg: pkg}
 	}
 
+	referenced := selectorTypes(file)
 	for _, decl := range file.Decls {
 		gd, ok := decl.(*ast.GenDecl)
 		if !ok {
@@ -146,6 +147,11 @@ func parseSpecFile(pkgDir, specFile string) (*parsedObjCSpec, error) {
 				if rawDoc == nil && len(gd.Specs) == 1 {
 					rawDoc = gd.Doc
 				}
+				opaque := rawDoc == nil && len(it.Methods.List) == 0 && referenced[ts.Name.Name]
+				if !opaque && !hasObjCDirective(rawDoc, it) {
+					continue
+				}
+
 				if hasDirective(rawDoc, "genobjc:trampolines") {
 					tramps, err := parseTrampolines(fset, it)
 					if err != nil {
@@ -165,6 +171,54 @@ func parseSpecFile(pkgDir, specFile string) (*parsedObjCSpec, error) {
 	}
 
 	return out, nil
+}
+
+func selectorTypes(file *ast.File) map[string]bool {
+	types := make(map[string]bool)
+	for node := range ast.Preorder(file) {
+		field, ok := node.(*ast.Field)
+		if !ok || !hasObjCComment(field.Doc) {
+			continue
+		}
+		for member := range ast.Preorder(field.Type) {
+			arg, ok := member.(*ast.Field)
+			if !ok {
+				continue
+			}
+			if id, ok := arg.Type.(*ast.Ident); ok {
+				types[id.Name] = true
+			}
+		}
+	}
+
+	return types
+}
+
+func hasObjCComment(group *ast.CommentGroup) bool {
+	if group == nil {
+		return false
+	}
+	for _, c := range group.List {
+		text := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
+		if strings.HasPrefix(text, "genobjc:") {
+			return true
+		}
+	}
+
+	return false
+}
+
+func hasObjCDirective(doc *ast.CommentGroup, it *ast.InterfaceType) bool {
+	if hasObjCComment(doc) {
+		return true
+	}
+	for _, field := range it.Methods.List {
+		if hasObjCComment(field.Doc) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func hasDirective(cg *ast.CommentGroup, directive string) bool {

@@ -104,6 +104,10 @@ func parseSpecFile(pkgDir, specFile string) (*parsedCABISpec, error) {
 			if rawDoc == nil && len(gd.Specs) == 1 {
 				rawDoc = gd.Doc
 			}
+			if !hasLibraryDirective(rawDoc) {
+				continue
+			}
+
 			lib, err := parseLib(fset, ts.Name.Name, rawDoc, it)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", ts.Name.Name, err)
@@ -223,6 +227,20 @@ func parseSymbol(fset *token.FileSet, name string, doc *ast.CommentGroup, ft *as
 		sym.ReturnType = codegen.FormatExpr(fset, ft.Results.List[0].Type)
 	}
 	return sym, nil
+}
+
+func hasLibraryDirective(doc *ast.CommentGroup) bool {
+	if doc == nil {
+		return false
+	}
+	for _, c := range doc.List {
+		text := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
+		if strings.HasPrefix(text, "gencabi:") {
+			return true
+		}
+	}
+
+	return false
 }
 
 func splitQuoted(s string) ([]string, error) {
