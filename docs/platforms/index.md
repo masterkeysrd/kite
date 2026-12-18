@@ -27,7 +27,8 @@ Secondary-button menus open on release on Windows and on press elsewhere (Auto).
 
 `term/backend/headless` records terminal frames. `gfx/backend/headless` uses the
 same window and frame lifecycle as desktop GFX without an OS window. `GPUNone`
-needs no graphics device. `GPURecord` retains the latest submitted list for tests.
+needs no graphics device. `GPURecord` lends lists to `Config.OnFrame` during
+each draw. Set `Config.KeepLast` to retain a copy per window.
 `GPUOffscreen` uses Metal on macOS, Vulkan on Linux or Direct3D 11 on Windows.
 
 `Capture` records a fresh display list and supports SVG on every GFX backend.

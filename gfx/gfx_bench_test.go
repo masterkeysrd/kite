@@ -10,20 +10,21 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/tests/data"
 )
 
 type benchmarkDriver struct {
 	glyphs int
-	list   *backend.DisplayList
+	draws  int
 }
 
 var _ gfxtest.Frames = (*benchmarkDriver)(nil)
 
 func (d *benchmarkDriver) Record(list *backend.DisplayList) error {
-	d.list = list
+	d.draws++
 	d.glyphs = 0
-	for it := range d.list.Items() {
+	for it := range list.Items() {
 		if it.Kind() == backend.ItemGlyphs {
 			d.glyphs += len(it.Glyphs())
 		}
@@ -117,6 +118,30 @@ func BenchmarkEngine_TitleEditScaling(b *testing.B) {
 		eng, titles := mountDashboard(b, d)
 		return titles, eng.Flush
 	})
+}
+
+func TestDashboardUnchangedAllocations(t *testing.T) {
+	if internaldom.CheckPhases {
+		t.Skip("phase checks allocate")
+	}
+
+	driver := new(benchmarkDriver)
+	eng, _ := mountDashboardWithDriver(t, data.NewDashboard(), driver)
+	for range 2 {
+		eng.Flush()
+	}
+
+	const runs = 100
+	allocs := testing.AllocsPerRun(runs, func() {
+		before := driver.draws
+		eng.Flush()
+		if driver.draws != before+1 {
+			t.Fatalf("draws per flush = %d, want 1", driver.draws-before)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("allocations per unchanged flush = %v, want 0", allocs)
+	}
 }
 
 func TestDashboardVisibleRows(t *testing.T) {

@@ -17,18 +17,17 @@ import (
 type countingFrames struct {
 	definitions, renders atomic.Int32
 	w, h                 atomic.Int32
-	list                 *backend.DisplayList
 }
 
 var _ gfxtest.Frames = (*countingFrames)(nil)
 
 func (f *countingFrames) Record(list *backend.DisplayList) error {
-	f.list = list
-	for range f.list.Defines() {
+	for range list.Defines() {
 		f.definitions.Add(1)
 	}
 	f.renders.Add(1)
-	vp, scale := f.list.Viewport()
+
+	vp, scale := list.Viewport()
 	f.w.Store(int32(vp.Width * scale))
 	f.h.Store(int32(vp.Height * scale))
 	return nil
@@ -71,6 +70,47 @@ func TestClickIntervalFromTraits(t *testing.T) {
 		env.Click(5, 5)
 		if doubles != tc.want {
 			t.Errorf("interval %v: double clicks = %d, want %d", tc.interval, doubles, tc.want)
+		}
+	}
+}
+
+func TestSteppedRecording(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		frames gfxtest.Frames
+	}{
+		{name: "discard"},
+		{name: "borrow", frames: new(countingFrames)},
+		{name: "copy", frames: new(gfxtest.Recorder)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			win := gfxtest.NewWindow(t, gfxtest.WindowConfig{Frames: tc.frames})
+			native := win.Driver.Windows()[0]
+			for i, width := range []float32{100, 200, 300} {
+				native.Resize(width, 100, 1)
+				win.Flush()
+				if native.LastList() != nil || native.FrameCount() != i+1 {
+					t.Fatalf("step %d: expected one draw without backend retention", i)
+				}
+				checkObserver(t, tc.frames, i+1, width)
+			}
+		})
+	}
+}
+
+func checkObserver(t *testing.T, frames gfxtest.Frames, count int, width float32) {
+	t.Helper()
+	switch f := frames.(type) {
+	case *countingFrames:
+		if int(f.renders.Load()) != count || f.w.Load() != int32(width) {
+			t.Fatalf("draws = %d, width = %d", f.renders.Load(), f.w.Load())
+		}
+	case *gfxtest.Recorder:
+		if f.FrameCount() != count || f.LastScene().Viewport.Width != width {
+			t.Fatalf("draws = %d, viewport = %v", f.FrameCount(), f.LastScene().Viewport)
+		}
+		if first, _ := f.Lists()[0].Viewport(); first.Width != 100 {
+			t.Fatalf("first frame changed: %v", first)
 		}
 	}
 }

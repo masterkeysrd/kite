@@ -203,6 +203,9 @@ func (a *desktop) CreateWindow(
 		onTop:     opts.AlwaysOnTop,
 	}
 
+	if a.cfg.GPU == GPURecord && a.cfg.KeepLast {
+		w.frames = new(gputest.Recorder)
+	}
 	w.scale = a.cfg.ScaleFactor
 	if w.scale <= 0 {
 		w.scale = 1
@@ -337,7 +340,7 @@ type Window struct {
 	nextFrame    chan struct{}
 	draws        int
 	hiddenDraws  int
-	frames       gputest.Recorder
+	frames       *gputest.Recorder
 	caps         atomic.Uint64
 	scale        float32
 	ticks        platform.Refresh

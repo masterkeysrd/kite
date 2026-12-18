@@ -16,7 +16,7 @@ import (
 func startWindow(t *testing.T, cfg headless.DriverConfig) (headless.Driver, *gfx.WindowHandle) {
 	t.Helper()
 	d := headless.NewDriver(cfg)
-	b := headless.New(headless.Config{Driver: d, GPU: headless.GPURecord})
+	b := headless.New(headless.Config{Driver: d, GPU: headless.GPURecord, KeepLast: true})
 	app, err := gfx.New(b, gfx.AppConfig{Fonts: gfx.NewFontRegistry()})
 	if err != nil {
 		t.Fatal(err)

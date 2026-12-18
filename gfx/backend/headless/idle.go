@@ -17,7 +17,8 @@ type tracker struct {
 	mu      sync.Mutex
 	busy    map[string]int
 	tasks   map[string]*engine.Activity
-	idle    chan struct{}
+	idle    []*idleWait
+	free    *trackedJob
 	waiters map[string]chan struct{}
 	driver  Driver
 }
@@ -70,9 +71,6 @@ func (s *tracker) start(name string) {
 	if s.busy == nil {
 		s.busy = map[string]int{}
 	}
-	if len(s.busy) == 0 {
-		s.idle = make(chan struct{})
-	}
 	s.busy[name]++
 }
 func (s *tracker) resource(name string) *engine.Activity {
@@ -93,9 +91,14 @@ func (s *tracker) resource(name string) *engine.Activity {
 
 	return a
 }
+
 func (s *tracker) release(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.releaseLocked(name)
+}
+
+func (s *tracker) releaseLocked(name string) {
 	if s.busy[name] == 0 {
 		return
 	}
@@ -108,8 +111,47 @@ func (s *tracker) release(name string) {
 		}
 	}
 	if len(s.busy) == 0 {
-		close(s.idle)
+		for _, wait := range s.idle {
+			wait.notify()
+		}
 	}
+}
+
+type idleWait struct {
+	active bool
+	ready  chan struct{}
+	timer  *time.Timer
+}
+
+func (w *idleWait) notify() {
+	if !w.active {
+		return
+	}
+
+	select {
+	case w.ready <- struct{}{}:
+	default:
+	}
+}
+
+func (s *tracker) beginWait(limit time.Duration) *idleWait {
+	for _, w := range s.idle {
+		if !w.active {
+			w.active = true
+			w.timer.Reset(limit)
+
+			return w
+		}
+	}
+
+	w := &idleWait{
+		active: true,
+		ready:  make(chan struct{}, 1),
+		timer:  time.NewTimer(limit),
+	}
+	s.idle = append(s.idle, w)
+
+	return w
 }
 
 // Idle signals the next idle transition of this observed document alone.
@@ -135,12 +177,38 @@ func (w *Window) Idle() <-chan struct{} {
 
 	return ch
 }
+
+type trackedJob struct {
+	run  func()
+	name string
+	fn   func()
+}
+
 func (s *tracker) wrap(name string, fn func()) func() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.start(name)
-	s.mu.Unlock()
 
-	return func() { defer s.release(name); fn() }
+	job := s.free
+	s.free = nil
+	if job == nil {
+		job = new(trackedJob)
+		job.run = func() {
+			defer s.finish(job)
+			job.fn()
+		}
+	}
+	job.name, job.fn = name, fn
+
+	return job.run
+}
+
+func (s *tracker) finish(job *trackedJob) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	job.fn = nil
+	s.free = job
+	s.releaseLocked(job.name)
 }
 
 // Settle waits on the test goroutine for all observed loops and GPU work.
@@ -150,37 +218,47 @@ func (d Driver) Settle() error { return d.WaitForIdle(2 * time.Second) }
 // WaitForIdle bounds a test goroutine's wait for the current work to finish.
 func (d Driver) WaitForIdle(limit time.Duration) error {
 	s := &d.app.loops
-	timer := time.NewTimer(limit)
-	defer timer.Stop()
-	for {
-		s.mu.Lock()
-		if len(s.busy) == 0 {
-			s.mu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.busy) == 0 {
+		return nil
+	}
 
-			return nil
-		}
-		idle := s.idle
+	wait := s.beginWait(limit)
+	defer func() {
+		wait.timer.Stop()
+		wait.active = false
+	}()
+
+	for len(s.busy) != 0 {
 		s.mu.Unlock()
 		select {
-		case <-idle:
-			continue
-		case <-timer.C:
+		case <-wait.ready:
 			s.mu.Lock()
-			defer s.mu.Unlock()
-			var names []string
-			for key := range s.busy {
-				name := key
-				if task := s.tasks[key]; task != nil {
-					name += ": " + task.Current()
-				}
-				names = append(names, name)
-			}
-			if len(names) == 0 {
-				return nil
-			}
-			slices.Sort(names)
+		case <-wait.timer.C:
+			s.mu.Lock()
 
-			return fmt.Errorf("headless: busy after %s: %v", limit, names)
+			return s.timeout(limit)
 		}
 	}
+
+	return nil
+}
+
+func (s *tracker) timeout(limit time.Duration) error {
+	if len(s.busy) == 0 {
+		return nil
+	}
+
+	var names []string
+	for key := range s.busy {
+		name := key
+		if task := s.tasks[key]; task != nil {
+			name += ": " + task.Current()
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	return fmt.Errorf("headless: busy after %s: %v", limit, names)
 }

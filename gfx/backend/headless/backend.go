@@ -52,7 +52,8 @@ type GPU uint8
 const (
 	// GPUNone runs presentation without retaining commands or allocating a device.
 	GPUNone GPU = iota
-	// GPURecord saves presented display lists for inspection through the driver.
+	// GPURecord counts draws and records atlas uploads without retaining lists
+	// unless Config.KeepLast is set.
 	GPURecord
 	// GPUOffscreen draws into GPU textures and enables CapCapture.
 	GPUOffscreen
@@ -66,6 +67,12 @@ type Config struct {
 	Caps backend.Caps
 	// GPU selects the rendering mode.
 	GPU GPU
+	// OnFrame observes GPURecord draws on the renderer goroutine. The list
+	// and its contents are read-only and valid only during the call. Copy to
+	// keep them. Returning an error fails the draw.
+	OnFrame func(*Window, *backend.DisplayList) error
+	// KeepLast copies the latest GPURecord draw per window for Window.LastList.
+	KeepLast bool
 	// ScaleFactor is device pixels per logical pixel. Zero means one.
 	ScaleFactor float32
 	// Driver optionally provides test controls. Its zero value uses real time.
@@ -157,10 +164,21 @@ var _ gpu.Surface = (*recording)(nil)
 
 func (s *recording) Draw(list *backend.DisplayList) (gpu.DrawnFrame, error) {
 	w := s.window
+	if observe := w.app.cfg.OnFrame; observe != nil {
+		if err := observe(w, list); err != nil {
+			return nil, err
+		}
+	}
+
 	w.framesMu.Lock()
 	defer w.framesMu.Unlock()
-	w.frames.Reset()
-	frame, err := w.frames.Draw(list)
+	if w.frames != nil {
+		w.frames.Reset()
+		if _, err := w.frames.Draw(list); err != nil {
+			return nil, err
+		}
+	}
+
 	w.draws++
 	if !w.Visible() {
 		w.hiddenDraws++
@@ -170,7 +188,7 @@ func (s *recording) Draw(list *backend.DisplayList) (gpu.DrawnFrame, error) {
 		w.nextFrame = nil
 	}
 
-	return frame, err
+	return gpu.NopSurface{}, nil
 }
 
 // CreateWindow binds a hidden platform window and issues its first token on the pump.

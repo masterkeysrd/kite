@@ -265,8 +265,17 @@ waits for immediate work, not future timers. Wait on an event for future work.
 ## Capture without a test harness
 
 Pass `headless.New(headless.Config{})` to `gfx.New` to run without a display or GPU.
-`GPUNone` is the default. `GPURecord` retains the latest presented list per
-window for driver inspection. `GPUOffscreen` needs a GPU and enables pixel capture.
+`GPUNone` is the default. `GPURecord` counts draws and tracks atlas uploads.
+`headless.Config.OnFrame` receives a window and its borrowed, read-only list on
+the renderer goroutine during each draw. Copy anything you keep before returning.
+Set `KeepLast: true` to save a copy per window for `Window.LastList`; otherwise
+it returns nil. `GPUOffscreen` needs a GPU and enables pixel capture.
+
+`gfxtest.NewWindow` discards lists unless you supply `WindowConfig.Frames`.
+Its `Record` method runs on the renderer goroutine with the same borrowing rules.
+Do not access the document there. `StepFrame` waits for the renderer, so you can
+read observer results on the test goroutine after the step. `gfxtest.New` installs
+a copying `gfxtest.Recorder` by default for scene and SVG assertions.
 
 To control an app directly, pass `d := headless.NewDriver(headless.DriverConfig{})`
 in `headless.Config.Driver` and call `app.ObserveLoops(d.Observer(nil))` before

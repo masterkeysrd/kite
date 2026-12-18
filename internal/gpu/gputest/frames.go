@@ -40,7 +40,7 @@ func (f *Frames) EndFrame() error {
 	return f.Record(f.list)
 }
 
-// Record renders a presented headless list on the test goroutine.
+// Record renders the borrowed list synchronously on the caller's goroutine.
 func (f *Frames) Record(list *backend.DisplayList) error {
 	f.atlas.Apply(list)
 	if err := f.atlas.Upload(f.driver); err != nil {
@@ -50,7 +50,7 @@ func (f *Frames) Record(list *backend.DisplayList) error {
 	return DrawAndPresent(f.surface, list)
 }
 
-// DrawAndPresent completes both phases on the test thread.
+// DrawAndPresent completes both phases on the caller's goroutine.
 func DrawAndPresent(s gpu.Surface, list *backend.DisplayList) error {
 	f, err := s.Draw(list)
 	if err != nil {

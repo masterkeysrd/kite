@@ -277,10 +277,14 @@ func (d Driver) HoldPump(release <-chan struct{}) <-chan struct{} {
 	return entered
 }
 
-// LastList returns the latest immutable presented recording, or nil.
+// LastList returns the latest immutable GPURecord copy from any goroutine,
+// or nil before the first draw or when Config.KeepLast is false.
 func (w *Window) LastList() *backend.DisplayList {
 	w.framesMu.Lock()
 	defer w.framesMu.Unlock()
+	if w.frames == nil {
+		return nil
+	}
 	l, _ := w.frames.LastList()
 
 	return l
@@ -318,7 +322,11 @@ func (d Driver) Inject(raw backend.RawEvent) {
 
 // Tick offers one refresh to every interested surface without changing time.
 func (d Driver) Tick() {
-	for _, w := range d.Windows() {
+	d.app.mu.Lock()
+	windows := d.app.windows
+	d.app.mu.Unlock()
+
+	for _, w := range windows {
 		w.ticks.Fire()
 	}
 }

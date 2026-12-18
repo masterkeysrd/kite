@@ -30,7 +30,7 @@ type Recorder struct{ gputest.Recorder }
 
 var _ Frames = (*Recorder)(nil)
 
-// Record retains a presented list and its definitions on the test goroutine.
+// Record copies the borrowed list and definitions before returning to the renderer.
 func (r *Recorder) Record(list *backend.DisplayList) error {
 	_, err := r.Draw(list)
 

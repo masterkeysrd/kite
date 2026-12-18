@@ -14,7 +14,9 @@ import (
 
 // Frames observes presented frames in a stepped environment.
 type Frames interface {
-	// Record receives an independent display list on the test goroutine.
+	// Record runs on the renderer goroutine. The read-only list and its data
+	// are valid only during Record; copy to keep. StepFrame waits for Record
+	// and reports errors on the test goroutine.
 	Record(*backend.DisplayList) error
 }
 
@@ -28,9 +30,6 @@ type Window struct {
 	tb        testing.TB
 	be        *headless.Backend
 	target    backend.Window
-	native    *headless.Window
-	frames    Frames
-	last      *backend.DisplayList
 	closeOnce sync.Once
 	failure   chan error
 }
@@ -87,8 +86,20 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 		cfg.ScaleFactor = 1
 	}
 	d := headless.NewDriver(headless.DriverConfig{ManualTicks: true, Start: cfg.Start})
-	b := headless.New(headless.Config{Driver: d, GPU: headless.GPURecord,
-		ScaleFactor: cfg.ScaleFactor, Traits: cfg.Traits, Caps: cfg.Caps})
+	desktop := headless.Config{
+		Driver:      d,
+		GPU:         headless.GPURecord,
+		ScaleFactor: cfg.ScaleFactor,
+		Traits:      cfg.Traits,
+		Caps:        cfg.Caps,
+	}
+	if frames := cfg.Frames; frames != nil {
+		desktop.OnFrame = func(_ *headless.Window, list *backend.DisplayList) error {
+			return frames.Record(list)
+		}
+	}
+
+	b := headless.New(desktop)
 	if err := b.Start(backend.StartOptions{}); err != nil {
 		tb.Fatal(err)
 	}
@@ -110,8 +121,14 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 	eng.SetCaps(target.Capabilities())
 	host.BindWindow(eng, target)
 	host.OnReady(eng, target.Show)
-	w := &Window{document: eng, Driver: d, tb: tb, be: b, target: target, native: d.Windows()[0],
-		frames: cfg.Frames, failure: in.failure}
+	w := &Window{
+		document: eng,
+		Driver:   d,
+		tb:       tb,
+		be:       b,
+		target:   target,
+		failure:  in.failure,
+	}
 	tb.Cleanup(w.Close)
 
 	return w
@@ -140,12 +157,6 @@ func (w *Window) StepFrame() bool {
 	case err := <-w.failure:
 		w.tb.Fatal(err)
 	default:
-	}
-	if list := w.native.LastList(); list != nil && list != w.last && w.frames != nil {
-		w.last = list
-		if err := w.frames.Record(list); err != nil {
-			w.tb.Fatal(err)
-		}
 	}
 
 	return ran

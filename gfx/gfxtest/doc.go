@@ -1,5 +1,7 @@
 // Package gfxtest drives the GFX runtime without opening a native window.
-// Its recorder captures drawing commands rather than reading back pixels.
+// [New] installs a [Recorder] by default to copy drawing commands, not pixels.
+// [NewWindow] discards commands unless given a [Frames] observer. The renderer
+// lends it each list during Record. Read the results after StepFrame returns.
 // Configure the headless window through [Config]. Input helpers flush the
 // document loop before returning.
 //
