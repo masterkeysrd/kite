@@ -86,9 +86,8 @@ func TestScroll(t *testing.T) {
 
 func TestDragRejectsNegativeTiming(t *testing.T) {
 	for name, opts := range map[string]DragOptions{
-		"steps":  {Steps: -1},
-		"pause":  {Pause: -time.Millisecond},
-		"settle": {Settle: -time.Millisecond},
+		"steps": {Steps: -1},
+		"pause": {Pause: -time.Millisecond},
 	} {
 		var r recorder
 		if err := r.session().Drag(opts); err == nil || len(r.sent) != 0 {
@@ -106,7 +105,6 @@ func TestDrag(t *testing.T) {
 		Button: Middle,
 		Steps:  2,
 		Pause:  time.Nanosecond,
-		Settle: time.Nanosecond,
 		Mod:    Control,
 	}
 	mid := Point{X: -1.45, Y: 5}

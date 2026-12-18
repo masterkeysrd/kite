@@ -19,10 +19,6 @@ const (
 	DefaultDragSteps = 12
 	// DefaultDragPause spaces samples roughly one 120 Hz frame apart.
 	DefaultDragPause = 8 * time.Millisecond
-	// DefaultDragSettle lets the target process the pointer arriving at the
-	// start point before the button goes down, as a person's hover would.
-	// Applications that press immediately after a move can miss the drag.
-	DefaultDragSettle = 50 * time.Millisecond
 )
 
 // ScrollEvent moves content right and down for positive X and Y deltas.
@@ -34,15 +30,13 @@ type ScrollEvent struct {
 	Mod      Mod
 }
 
-// DragOptions describes a straight path. Zero Steps, Pause and Settle select
-// DefaultDragSteps, DefaultDragPause and DefaultDragSettle respectively.
-// Settle is the wait between moving to From and pressing the button.
+// DragOptions describes a straight path. Zero Steps and Pause select
+// DefaultDragSteps and DefaultDragPause respectively.
 type DragOptions struct {
 	From, To Point
 	Button   Button
 	Steps    int
 	Pause    time.Duration
-	Settle   time.Duration
 	Mod      Mod
 }
 
@@ -64,7 +58,7 @@ func (s *Session) Scroll(e ScrollEvent) error {
 // MouseDown, even on failure. If the guard denies release the button stays
 // down. Refocus the target and send MouseUp through Session.Mouse to recover.
 func (s *Session) Drag(opts DragOptions) error {
-	if opts.Steps < 0 || opts.Pause < 0 || opts.Settle < 0 {
+	if opts.Steps < 0 || opts.Pause < 0 {
 		return errors.New("osdrive: invalid drag timing")
 	}
 	if opts.Steps == 0 {
@@ -73,16 +67,11 @@ func (s *Session) Drag(opts DragOptions) error {
 	if opts.Pause == 0 {
 		opts.Pause = DefaultDragPause
 	}
-	if opts.Settle == 0 {
-		opts.Settle = DefaultDragSettle
-	}
 
 	e := MouseEvent{Position: opts.From, Button: opts.Button, Mod: opts.Mod, Action: Move}
 	if err := s.Mouse(e); err != nil {
 		return err
 	}
-
-	<-time.After(opts.Settle)
 	e.Action = MouseDown
 	if err := s.Mouse(e); err != nil {
 		return err
