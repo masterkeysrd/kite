@@ -121,6 +121,28 @@ required one, or `env.FindByText(ctx, text)` to flush and retry. The `ByTextMatc
 variants take a regular expression. `domtest.SpyEvents(t, target, kind)` records
 events until cleanup.
 
+## Check contrast
+
+Import `github.com/masterkeysrd/kite/core/color` for WCAG 2 thresholds. After a flush,
+`Contrast` compares the resolved text colour with the recorded background at the centre of
+the content box. `BackgroundColor` returns that same composite for comparing two states.
+Both account for borders, clips and group opacity. A shadow, image, backdrop filter,
+non-normal blend or incomplete opacity at the sample point makes the result unknown.
+
+```go
+func TestLabelContrast(t *testing.T) {
+    env := gfxtest.New(t, gfxtest.Config{})
+    label := element.Box("Ready").Style(style.S().Color(style.Black).Background(style.White))
+    env.Window.Body().AppendChild(label)
+    env.Flush()
+
+    ratio, ok := env.Contrast(label)
+    if !ok || ratio < color.LevelAA.Min(color.TextNormal) {
+        t.Errorf("label contrast = %g, known = %t", ratio, ok)
+    }
+}
+```
+
 ## Inspect what was drawn
 
 Use `env.PaintOf(el).Background` to read the element's painted fill before layer

@@ -31,6 +31,27 @@ Use `domtest.Within(label)` to search just that subtree. `domtest.Expect` stops
 immediately on a nil node and reports mismatches without stopping the chain.
 Use `termtest.Expect` for terminal layout and `termtest.ExpectCursor` for a local caret.
 
+## Check contrast
+
+Import `github.com/masterkeysrd/kite/core/color` for WCAG 2 thresholds. `Contrast` reads the
+first nonblank cell in the content box. Both colours must be explicit: terminal defaults and
+named or indexed ANSI colours depend on the user's palette. Missing text also returns `false`.
+
+```go
+func TestLabelContrast(t *testing.T) {
+    env := termtest.New(t, termtest.Config{})
+    ink := style.S().Foreground(style.RGB(0, 0, 0)).Background(style.RGB(255, 255, 255))
+    label := element.Box("Ready").Style(ink)
+    env.Mount(label)
+    env.Flush()
+
+    ratio, ok := env.Contrast(label)
+    if !ok || ratio < color.LevelAA.Min(color.TextNormal) {
+        t.Errorf("label contrast = %g, known = %t", ratio, ok)
+    }
+}
+```
+
 ## Drive input
 
 Use `screen, user := env.Screen(), env.User()` in either harness. Prefer

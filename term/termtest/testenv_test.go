@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	stdcolor "image/color"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term/backend"
@@ -19,6 +22,45 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestEnvironmentContrast(t *testing.T) {
+	black := style.RGB(0, 0, 0)
+	white := style.RGB(255, 255, 255)
+
+	for _, tc := range []struct {
+		name   string
+		fg, bg stdcolor.Color
+		want   float64
+	}{
+		{name: "truecolor", fg: black, bg: white, want: 21},
+		{name: "equal", fg: white, bg: white, want: 1},
+		{name: "named", fg: ansi.Red, bg: white},
+		{name: "indexed", fg: white, bg: ansi.IndexedColor(42)},
+		{name: "default background", fg: black, bg: style.TerminalDefault},
+		{name: "default foreground", fg: style.TerminalDefault, bg: white},
+	} {
+		env := termtest.New(t, termtest.Config{})
+		label := element.Box("Ready").Style(style.S().Foreground(tc.fg).Background(tc.bg))
+		env.Mount(label)
+		env.Flush()
+
+		if style.IsTerminalDefault(tc.fg) {
+			frame := env.Backend.LastFrame().Surface
+			if frame == nil {
+				t.Fatal("missing terminal frame")
+			}
+
+			cell := frame.CellAt(0, 0)
+			cell.Fg = tc.fg
+			frame.Set(0, 0, cell)
+		}
+
+		got, ok := env.Contrast(label)
+		if got != tc.want || ok != (tc.want != 0) {
+			t.Errorf("%s: Contrast = (%g, %t), want %g", tc.name, got, ok, tc.want)
+		}
+	}
+}
 
 func TestEnvironment_Type(t *testing.T) {
 	// 1. Setup environment.

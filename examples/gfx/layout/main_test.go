@@ -2,18 +2,14 @@ package main
 
 import (
 	"math"
-	"slices"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/color"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
-
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
@@ -88,49 +84,6 @@ func TestTableHeaderClip(t *testing.T) {
 	}
 }
 
-func luminance(c style.Color) float64 {
-	channel := func(v uint8) float64 {
-		f := float64(v) / 255
-		if f <= 0.03928 {
-			return f / 12.92
-		}
-		return math.Pow((f+0.055)/1.055, 2.4)
-	}
-	return 0.2126*channel(c.R) + 0.7152*channel(c.G) + 0.0722*channel(c.B)
-}
-
-func contrast(a, b style.Color) float64 {
-	la, lb := luminance(a), luminance(b)
-	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-}
-
-func blend(top, under style.Color) style.Color {
-	mix := func(f, b uint8) uint8 {
-		return uint8((int(f)*int(top.A) + int(b)*(255-int(top.A)) + 127) / 255)
-	}
-	return style.RGBA(mix(top.R, under.R), mix(top.G, under.G), mix(top.B, under.B), 255)
-}
-
-func visibleBackground(t *testing.T, el dom.Element) style.Color {
-	t.Helper()
-	var layers []style.Color
-	for ; el != nil; el = el.ParentElement() {
-		c, ok := style.ComputedFor(el)
-		if !ok {
-			continue
-		}
-		layers = append(layers, c.Background)
-		if c.Background.A == 255 {
-			break
-		}
-	}
-	out := demoutil.White
-	for _, layer := range slices.Backward(layers) {
-		out = blend(layer, out)
-	}
-	return out
-}
-
 func TestThemeHoverContrast(t *testing.T) {
 	for _, scheme := range []gfx.ColorScheme{gfx.ColorSchemeLight, gfx.ColorSchemeDark} {
 		env := gfxtest.New(t, gfxtest.Config{
@@ -147,17 +100,28 @@ func TestThemeHoverContrast(t *testing.T) {
 			el := env.GetNodeByID(id)
 			env.MoveTo(1, 1)
 			env.Flush()
-			idle := visibleBackground(t, el)
+			idle, ok := env.BackgroundColor(el)
+			if !ok {
+				t.Fatalf("%v %s: unknown idle background", scheme, id)
+			}
+
 			r := boundsOf(t, env, id)
 			env.MoveTo(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 			env.Flush()
-			hover := visibleBackground(t, el)
-			c, _ := style.ComputedFor(el)
-			if got := contrast(c.Color, hover); got < 4.5 {
-				t.Errorf("%v %s: hover text contrast %.2f, want >= 4.5", scheme, id, got)
+
+			hover, ok := env.BackgroundColor(el)
+			if !ok {
+				t.Fatalf("%v %s: unknown hover background", scheme, id)
 			}
-			if got := contrast(idle, hover); got < 1.25 {
-				t.Errorf("%v %s: hover background change %.2f, want >= 1.25", scheme, id, got)
+
+			minimum := color.LevelAA.Min(color.TextNormal)
+			if got, known := env.Contrast(el); !known || got < minimum {
+				t.Errorf("%v %s: hover text contrast %.2f, want >= %g", scheme, id, got, minimum)
+			}
+
+			const kiteHoverChange = 1.25 // Kite visibility guideline, not WCAG.
+			if got := color.Ratio(idle, hover); got < kiteHoverChange {
+				t.Errorf("%v %s: hover change %.2f, want >= %g", scheme, id, got, kiteHoverChange)
 			}
 		}
 	}
@@ -178,14 +142,28 @@ func TestTableLinesVisible(t *testing.T) {
 		for _, theme := range []string{"table-solid", "table-rgba", "table-mixed"} {
 			env.User().Click(env.Screen().GetByID(theme))
 			cell := env.GetNodeByID("table-head-Group")
-			c, _ := style.ComputedFor(cell)
-			bg := visibleBackground(t, cell)
-			line := blend(c.Border.Color, bg)
+			c, ok := style.ComputedFor(cell)
+			if !ok {
+				t.Fatalf("%v %s: missing header style", scheme, theme)
+			}
+
+			bg, ok := env.BackgroundColor(cell)
+			if !ok {
+				t.Fatalf("%v %s: unknown header background", scheme, theme)
+			}
+
+			minimum := color.LevelAA.Min(color.TextNormal)
+			if got, known := env.Contrast(cell); !known || got < minimum {
+				t.Errorf("%v %s: header contrast %.2f, want >= %g", scheme, theme, got, minimum)
+			}
+
 			if theme == "table-solid" && c.Border.Color.A != 255 {
 				t.Errorf("%v %s: line %v is translucent", scheme, theme, c.Border.Color)
 			}
-			if got := contrast(line, bg); got < 1.2 {
-				t.Errorf("%v %s: line contrast %.2f, want >= 1.2", scheme, theme, got)
+
+			const minLineContrast = 1.2
+			if got := color.Ratio(c.Border.Color, bg); got < minLineContrast {
+				t.Errorf("%v %s: line ratio %.2f, want >= %g", scheme, theme, got, minLineContrast)
 			}
 		}
 	}
