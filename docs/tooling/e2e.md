@@ -44,3 +44,23 @@ switch to a running app asynchronously, so the first keys could miss it.
 input methods are asynchronous, so each action waits until the app has dispatched
 the matching `keydown` or `mouseup`, then for a new frame and an idle document,
 instead of sleeping.
+
+## Observing the desktop
+
+Use `osdrive.Displays()`, `osdrive.Frontmost()` and `osdrive.Windows` without
+opening a session. Filter windows by PID. Accessibility permits listing, focusing
+and reading windows; Screen Recording reveals other apps' titles and permits
+capture. `Window.Read` returns a detached tree. Use `Tree.Find` only with refs
+from that snapshot. Kite GFX windows expose their frame through accessibility;
+query content through DevTools.
+
+`Display.Capture` and `Window.Capture` take a region in points relative to the
+object's origin. The default window image excludes covers and shadows. Choose
+`WithFrame` for shadows or `OnScreen` for visible overlaps. Divide image pixel
+coordinates by `Capture.Scale` and add `Capture.Bounds.Origin` for screen points
+(right and down from the main display's top left).
+
+`Window.Focus` raises a window without posting input. Use a session guarded by
+`ProcessGuard(window.Owner.PID)` for clicks, drags, scrolling and typing. If a
+drag release is denied, refocus the intended window and send `MouseUp` through
+`Session.Mouse`.
