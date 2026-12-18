@@ -1,3 +1,4 @@
+import { call } from './kdp';
 import { h, render, Fragment } from 'preact';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'preact/hooks';
 import { CollapsibleValue, PrettyJSON } from './components/Details';
@@ -112,25 +113,7 @@ export function getPlugin(id: string): MiniPluginDefinition | undefined {
 }
 
 export async function dispatchExtensionAction(extId: string, action: string, params?: any): Promise<any> {
-  const res = await fetch(`extensions/${encodeURIComponent(extId)}/action`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, params }),
-  });
-
-  let body: any = null;
-  try {
-    body = await res.json();
-  } catch {
-    // ignore JSON parse failure if server returned non-JSON error body
-  }
-
-  if (!res.ok) {
-    const errMsg = (body && body.error) || `Action "${action}" failed with status ${res.status}`;
-    throw new Error(errMsg);
-  }
-
-  return body;
+  return call('Extensions.action', { id: extId, action, params });
 }
 
 export function ensurePluginScriptLoaded(extId: string): Promise<void> {

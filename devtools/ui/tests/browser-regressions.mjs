@@ -22,16 +22,30 @@ function installFixtures() {
       children: [{ name: 'box', kind: 'host', uniqueId: 'box' }] }] }],
     fragments: { name: 'View', size, children: [{ name: 'Text', size }] },
   };
-  window.EventSource = class {
-    constructor() { this.timer = setTimeout(() => this.onmessage({ data: JSON.stringify(payload) }), 0); }
-    close() { clearTimeout(this.timer); }
-  };
-  const events = [['Frame', 'B', 1000], ['Phase:Layout', 'B', 2000], ['Phase:Layout', 'E', 5000], ['Frame', 'E', 9000]]
-    .map(([name, ph, ts]) => ({ name, ph, ts, tid: 1, pid: 1 }));
-  window.fetch = async (url, options) => {
-    if (options?.method === 'POST' && url === '/debug/trace/start') return Response.json({});
-    if (options?.method === 'POST' && url === '/debug/trace/stop') return Response.json(events);
-    throw Error(`Unexpected request: ${url}`);
+  const events = [
+    ['Frame', 'B', 1000], ['Phase:Layout', 'B', 2000],
+    ['Phase:Layout', 'E', 5000], ['Frame', 'E', 9000],
+  ].map(([name, ph, ts]) => ({ name, ph, ts, tid: 1, pid: 1 }));
+  window.WebSocket = class {
+    static OPEN = 1;
+    readyState = 1;
+    constructor(url) {
+      if (String(url) !== `ws://${location.host}/kdp`) throw Error(`Unexpected URL: ${url}`);
+      queueMicrotask(() => this.onopen());
+    }
+    send(data) {
+      const { id, method } = JSON.parse(data);
+      const emit = msg => queueMicrotask(() => this.onmessage({ data: JSON.stringify(msg) }));
+      if (method === 'Inspector.enable') {
+        emit({ id, result: {} });
+        emit({ method: 'Inspector.snapshot', params: payload });
+      } else if (method === 'Tracing.start') {
+        emit({ id, result: { status: 'started' } });
+      } else if (method === 'Tracing.stop') {
+        emit({ id, result: { trace: events } });
+      } else throw Error(`Unexpected method: ${method}`);
+    }
+    close() { this.onclose(); }
   };
 }
 
@@ -99,7 +113,9 @@ async function checkTheme(send, theme) {
     await waitFor("document.querySelector('.node-header')");
     assert.ok(await evaluate(`matchMedia('(prefers-color-scheme: ${theme})').matches`));
     await checkWidth('DOM');
-    for (const [selector, count] of [['.status-pill', 1], ['.topbar-tabs button', 4], ['.topbar-btn:not(.export-btn)', 1],
+    for (const [selector, count] of [['.status-pill', 1], ['.topbar-tabs button', 4],
+      ['.topbar-btn[title^="Toggle X-Ray"]', 1], ['.topbar-btn[title^="Pause"]', 1],
+      ['.topbar-btn:not(.export-btn)', 2],
       ['.export-btn', 1], ['.tree-search-input', 1], ['.tree-ctrl-btn', 1]]) {
       const heights = await evaluate(`Array.from(document.querySelectorAll('${selector}'), e => e.getBoundingClientRect().height)`);
       assert.deepEqual(heights, Array(count).fill(28), `${theme}: ${selector} heights: ${heights}`);
@@ -189,7 +205,8 @@ async function checkTheme(send, theme) {
   }
 }
 
-const [html, plugin] = await Promise.all([asset, new URL('../../../extras/kitex/kitexdt/plugin.js', import.meta.url)].map(url => readFile(url)));
+const pluginURL = new URL('../../../kitex/kitexdt/plugin.js', import.meta.url);
+const [html, plugin] = await Promise.all([asset, pluginURL].map(url => readFile(url)));
 const server = createServer(({ url }, res) => {
   if (url === '/') res.writeHead(200, { 'Content-Type': 'text/html' }).end(html);
   else if (url === '/extensions/kitex/plugin.js') res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(plugin);

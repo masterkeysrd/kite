@@ -1,3 +1,4 @@
+import { call } from '../kdp';
 import { useState, useRef, useEffect } from 'preact/hooks';
 
 function fallbackPhaseColor(name: string) {
@@ -71,8 +72,7 @@ export function ProfilerSidebar({
   const startProfiling = async () => {
     try {
       setErrorMsg(null);
-      const res = await fetch('debug/trace/start', { method: 'POST' });
-      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+      await call('Tracing.start');
       setIsProfiling(true);
       setTraceEvents(null);
       setSelectedSpan(null);
@@ -84,10 +84,8 @@ export function ProfilerSidebar({
   const stopProfiling = async () => {
     try {
       setErrorMsg(null);
-      const res = await fetch('debug/trace/stop', { method: 'POST' });
-      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-      const data = await res.json();
-      setTraceEvents(data);
+      const { trace } = await call<{ trace: TraceEvent[] }>('Tracing.stop');
+      setTraceEvents(trace);
       setIsProfiling(false);
     } catch (err: any) {
       setErrorMsg(`Failed to stop profiling: ${err.message}`);

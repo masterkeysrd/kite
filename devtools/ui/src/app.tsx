@@ -27,6 +27,7 @@ import {
   parseTraceSpans,
 } from './components/Profiler';
 import type { Span } from './components/Profiler';
+import { call, connect } from './kdp';
 import './app.css';
 
 interface Payload {
@@ -218,27 +219,10 @@ export function App() {
   }, [isResizing]);
 
   useEffect(() => {
-    const evtSource = new EventSource('stream');
-    evtSource.onopen = () => {
-      setConnStatus('connected');
-    };
-    evtSource.onerror = () => {
-      setConnStatus('reconnecting');
-    };
-    evtSource.onmessage = (event) => {
-      const message = JSON.parse(event.data);
-      if (message.status === 'not responding') {
-        setConnStatus('not responding');
-        return;
-      }
-      setConnStatus('connected');
-      const data: Payload = message;
+    return connect<Payload>(setConnStatus, data => {
       latestPayloadRef.current = data;
-      if (!isPausedRef.current) {
-        setPayload(data);
-      }
-    };
-    return () => evtSource.close();
+      if (!isPausedRef.current) setPayload(data);
+    });
   }, []);
 
   useEffect(() => {
@@ -258,27 +242,23 @@ export function App() {
     }
   }, [payload]);
 
-  const postDebug = useCallback((path: string, body: unknown) => {
-    fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }).catch(() => {});
+  const overlay = useCallback((method: string, params: unknown) => {
+    call(`Overlay.${method}`, params).catch(() => {});
   }, []);
 
   const togglePicker = useCallback(() => {
-    postDebug('debug/picker', { active: !(payload?.pickerActive ?? false) });
-  }, [payload?.pickerActive, postDebug]);
+    overlay('setPicker', { active: !payload?.pickerActive });
+  }, [payload?.pickerActive, overlay]);
 
   const cycleGrid = useCallback(() => {
     const cur = payload?.debugGrid ?? 0;
     const next = cur <= 0 ? 8 : cur < 16 ? 16 : 0;
-    postDebug('debug/grid', { step: next });
-  }, [payload?.debugGrid, postDebug]);
+    overlay('setGrid', { step: next });
+  }, [payload?.debugGrid, overlay]);
 
   const toggleXRay = useCallback(() => {
-    postDebug('debug/xray', { enabled: !(payload?.debugXRay ?? false) });
-  }, [payload?.debugXRay, postDebug]);
+    overlay('setXRay', { enabled: !payload?.debugXRay });
+  }, [payload?.debugXRay, overlay]);
 
   const canHighlight = Boolean(payload?.hasHighlight || payload?.hasOverlay);
   const canGrid = Boolean(payload?.hasGrid);
@@ -288,12 +268,12 @@ export function App() {
     const next = nodeKey ?? '';
     if (lastHighlightKeyRef.current === next) return;
     lastHighlightKeyRef.current = next;
-    postDebug('debug/highlight', { key: next });
-  }, [canHighlight, postDebug]);
+    overlay('highlight', { key: next });
+  }, [canHighlight, overlay]);
 
   const handleTogglePseudo = useCallback((nodeKey: string, state: string, enabled: boolean) => {
-    postDebug('debug/pseudo', { key: nodeKey, state, enabled });
-  }, [postDebug]);
+    overlay('forcePseudo', { key: nodeKey, state, enabled });
+  }, [overlay]);
 
   const togglePause = () => {
     setIsPaused((prev) => {
@@ -493,8 +473,8 @@ export function App() {
             class={`status-pill ${connStatus === 'connected' ? 'status-connected' : 'status-reconnecting'}`}
             title={
               connStatus === 'connected'
-                ? 'Connected to Kite SSE stream'
-                : 'Reconnecting to Kite SSE stream'
+                ? 'Connected to Kite KDP stream'
+                : 'Reconnecting to Kite KDP stream'
             }
           >
             <span class="status-dot" />
@@ -504,7 +484,7 @@ export function App() {
           <button
             class={`topbar-btn ${isPaused ? 'topbar-btn-paused' : ''}`}
             onClick={togglePause}
-            title={isPaused ? 'Resume live SSE snapshot updates' : 'Pause live SSE snapshot updates'}
+            title={isPaused ? 'Resume live KDP snapshot updates' : 'Pause live KDP snapshot updates'}
           >
             <ToolbarIcon name={isPaused ? 'resume' : 'pause'} />
             {isPaused ? 'Resume' : 'Pause'}
