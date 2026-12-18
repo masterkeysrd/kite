@@ -94,7 +94,9 @@ func (l *Loop[R]) ResetInput() {
 	l.mu.Lock()
 	l.token = Discrete
 	l.discrete, l.Inbox.continuous, l.batch = nil, nil, nil
-	l.head = 0
+	l.motion, l.motionBatch = nil, nil
+	l.freeMotion, l.returnedMotion = nil, nil
+	l.head, l.pendingButtons = 0, 0
 	l.mu.Unlock()
 	l.hasToken = false
 }
@@ -194,11 +196,15 @@ func (l *Loop[R]) continuous(key InputKey, raw []R) {
 func (l *Loop[R]) task() {
 	activity := l.observe()
 	activity.Task("macrotask")
-	if raw, ok := l.next(); ok {
+	if task, ok := l.next(); ok {
 		activity.Task("input dispatch")
-		l.Dispatch(raw)
+		for _, group := range task.before {
+			l.continuous(group.key, group.raw)
+		}
+		l.recycleMotion(task.before)
+		l.Dispatch(task.raw)
 		if l.Release != nil {
-			l.Release(raw)
+			l.Release(task.raw)
 		}
 	} else {
 		l.Scheduler.drainMacrotasks(1, l)

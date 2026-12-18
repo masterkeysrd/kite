@@ -16,6 +16,9 @@ func classify(raw backend.RawEvent) engine.InputKey {
 	case *backend.RawResizeEvent:
 		return engine.InputKey{Kind: engine.Resize}
 	case *backend.RawMouseEvent:
+		if r.Action == event.MouseDown || r.Action == event.MouseUp {
+			return engine.InputKey{Kind: engine.ButtonChange}
+		}
 		if r.Action == event.MouseWheel {
 			return engine.InputKey{Kind: engine.Wheel, Mod: r.Mod}
 		}

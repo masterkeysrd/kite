@@ -275,6 +275,55 @@ func TestLoopBufferedInput(t *testing.T) {
 	}
 }
 
+func TestLoopMouseButtonOrder(t *testing.T) {
+	classify := func(raw string) InputKey {
+		switch raw {
+		case "down", "up":
+			return InputKey{Kind: ButtonChange}
+		case "drag1", "drag2":
+			return InputKey{Kind: Motion, Button: event.ButtonLeft}
+		case "key":
+			return InputKey{}
+		}
+
+		return InputKey{Kind: Motion}
+	}
+
+	for _, mode := range []string{"single", "batch"} {
+		t.Run(mode, func(t *testing.T) {
+			var got, released []string
+			loop := Loop[string]{
+				Inbox:     NewInbox(classify),
+				Scheduler: &Scheduler{},
+				Runner:    &delegatedPort{},
+				Requested: func() bool { return false },
+				Dispatch:  func(raw string) { got = append(got, raw) },
+				Release:   func(raw string) { released = append(released, raw) },
+			}
+
+			batch := []string{"key", "hover", "down", "drag1", "drag2", "up", "move"}
+			if mode == "batch" {
+				loop.PostBatch(batch)
+			} else {
+				for _, raw := range batch {
+					loop.Post(raw)
+				}
+			}
+
+			for range 3 {
+				if _, err := loop.turn(); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			want := []string{"key", "hover", "down", "drag2", "up", "move"}
+			if !slices.Equal(got, want) || !slices.Equal(released, batch) {
+				t.Fatalf("dispatch %v, release %v; want %v, %v", got, released, want, batch)
+			}
+		})
+	}
+}
+
 func TestLoopTurnOrder(t *testing.T) {
 	for _, kind := range []string{"motion", "resize"} {
 		t.Run(kind, func(t *testing.T) {
