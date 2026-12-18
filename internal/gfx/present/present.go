@@ -109,21 +109,26 @@ func (r *Renderer) wakeLoop() {
 
 func (r *Renderer) run() {
 	defer close(r.done)
+
+	var batch []func()
 	for !r.quit {
 		r.qmu.Lock()
-		batch := r.queue
-		r.queue = nil
-		r.qmu.Unlock()
-		if len(batch) == 0 {
+		if len(r.queue) == 0 {
+			r.qmu.Unlock()
 			<-r.signal
+
 			continue
 		}
+		batch, r.queue = r.queue, batch[:0]
+		r.qmu.Unlock()
+
 		for _, fn := range batch {
 			fn()
 			if r.quit {
 				break
 			}
 		}
+		clear(batch)
 	}
 }
 
@@ -194,8 +199,12 @@ type Swapchain struct {
 	r   *Renderer
 	win presentingWindow
 	lifecycle
-	done      func(error)
-	presented func()
+	frameToken   *backend.RawBeginFrameEvent
+	repaintToken *backend.RawBeginFrameEvent
+	drawJob      func()
+	drawing      *backend.DisplayList
+	done         func(error)
+	presented    func()
 
 	mu       sync.Mutex
 	answers  []*answerSlot
@@ -225,7 +234,20 @@ var _ platform.ResizeTarget = (*Swapchain)(nil)
 
 // NewSwapchain returns the swapchain of one window. Call [Swapchain.Attach]
 // before the first frame.
-func (r *Renderer) NewSwapchain() *Swapchain { return &Swapchain{r: r} }
+func (r *Renderer) NewSwapchain() *Swapchain {
+	c := &Swapchain{
+		r:            r,
+		frameToken:   &backend.RawBeginFrameEvent{},
+		repaintToken: &backend.RawBeginFrameEvent{Repaint: true},
+	}
+	c.drawJob = func() {
+		list := c.drawing
+		c.drawing = nil
+		c.renderJob(list)
+	}
+
+	return c
+}
 
 // WindowsClosed reports on the app thread whether all native closes have run.
 func (r *Renderer) WindowsClosed() bool { return r.windows == 0 }

@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -1118,6 +1120,95 @@ func TestHiddenWindowNeverStallsTheGPUGoroutine(t *testing.T) {
 	}
 	if got := hiddenPopup.pendingDone(); len(got) != 0 || hiddenPopup.kept == nil {
 		t.Errorf("expected retained popup without more tokens, got %v", got)
+	}
+}
+
+func TestRendererBatches(t *testing.T) {
+	for _, sizes := range [][4]int{{2, 3, 2, 3}, {5, 4, 1, 2}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := NewRenderer()
+			defer r.Close()
+			var buffers [2][]func()
+			var order []int
+			var submitted int
+
+			for i, size := range sizes {
+				batch := pushBatch(r, &order, size)
+				submitted += size
+				synctest.Wait()
+				if len(order) != submitted {
+					t.Fatalf("batch %d: completed %d of %d jobs", i, len(order), submitted)
+				}
+				checkBatch(t, batch, buffers[i%2])
+				buffers[i%2] = batch
+			}
+
+			for i, got := range order {
+				if got != i {
+					t.Fatalf("batches %v: order = %v", sizes, order)
+				}
+			}
+		})
+	}
+}
+
+func pushBatch(r *Renderer, order *[]int, size int) []func() {
+	r.qmu.Lock()
+	defer r.qmu.Unlock()
+	for i := range size {
+		id := len(*order) + i
+		r.push(func() { *order = append(*order, id) })
+	}
+	r.wakeLoop()
+
+	return r.queue
+}
+
+func checkBatch(t *testing.T, batch, previous []func()) {
+	t.Helper()
+	if len(batch) == 0 {
+		t.Fatal("empty renderer batch")
+	}
+	if previous != nil && &batch[0] != &previous[0] {
+		t.Fatal("renderer did not reuse the idle buffer")
+	}
+	for i, fn := range batch[:cap(batch)] {
+		if fn != nil {
+			t.Fatalf("processed batch retained job %d", i)
+		}
+	}
+}
+
+func TestFrameAllocations(t *testing.T) {
+	r := NewRenderer()
+	defer r.Close()
+	r.Bind(gpu.NopDriver{}, func(backend.Window) (gpu.Surface, error) {
+		return gpu.NopSurface{}, nil
+	})
+	w := newWrapped(r, &sizedWindow{})
+	w.frame(t, 8, 8, 1)
+
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	frame := func() {
+		if w.BeginFrame() == nil {
+			t.Fatal("missing frame token")
+		}
+		if outcome, err := w.EndFrame(); err != nil || outcome != backend.FrameSubmitted {
+			t.Fatalf("EndFrame = %v, %v", outcome, err)
+		}
+		w.Tick()
+		select {
+		case <-w.done:
+		case <-deadline.C:
+			t.Fatal("presentation stalled")
+		}
+	}
+	frame()
+	frame()
+
+	if got := testing.AllocsPerRun(100, frame); got != 0 {
+		t.Fatalf("allocations per draw = %v, want 0", got)
 	}
 }
 

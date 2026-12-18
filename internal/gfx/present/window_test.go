@@ -25,6 +25,79 @@ func (f *displayFake) fire(w *wrappedWindow) bool {
 	return true
 }
 
+func TestRetainedFrameHints(t *testing.T) {
+	for _, tc := range []struct {
+		hints [3]bool
+		want  bool
+	}{
+		{hints: [3]bool{false, false, false}, want: false},
+		{hints: [3]bool{true, false, false}, want: true},
+		{hints: [3]bool{false, true, false}, want: true},
+		{hints: [3]bool{false, false, true}, want: true},
+		{hints: [3]bool{true, true, true}, want: true},
+	} {
+		hints := tc.hints
+		w := NewRenderer().NewSwapchain()
+		w.ticks = new(fakeTicks)
+		in := new(recordingInbox)
+		w.inbox = in
+
+		for _, hint := range hints {
+			w.state, w.ticked, w.repaint = stateReady, true, hint
+			w.sendTokenIfDue()
+		}
+		if len(in.posted) != len(hints) {
+			t.Fatalf("hints %v: got %d tokens", hints, len(in.posted))
+		}
+
+		var repaint bool
+		for i, raw := range in.posted {
+			token, ok := raw.(*backend.RawBeginFrameEvent)
+			if !ok || token == nil || token.Repaint != hints[i] {
+				t.Fatalf("hints %v: token %d = %+v", hints, i, raw)
+			}
+			repaint = repaint || token.Repaint
+		}
+		if repaint != tc.want {
+			t.Errorf("hints %v: merged repaint = %t", hints, repaint)
+		}
+	}
+}
+
+func TestDrawAfterRendererClose(t *testing.T) {
+	for _, name := range []string{"kept", "submitted"} {
+		t.Run(name, func(t *testing.T) {
+			r := newTestRenderer(new(gputest.Recorder))
+			defer r.Close()
+			w := newHidden(r, &sizedWindow{})
+			if name == "kept" {
+				w.end(t)
+			} else {
+				w.first = false
+				w.begin(t, 8, 8, 1)
+			}
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			if name == "kept" {
+				w.Request(Show, testChange{w: w.Swapchain, kind: Show})
+				if !errors.Is(w.err, errRendererClosed) {
+					t.Fatalf("show error = %v", w.err)
+				}
+			} else {
+				outcome, err := w.EndFrame()
+				if outcome != backend.FrameDiscarded || !errors.Is(err, errRendererClosed) {
+					t.Fatalf("EndFrame = %v, %v", outcome, err)
+				}
+			}
+			if w.state != stateHidden || w.busy[w.slot] || w.drawing != nil {
+				t.Fatal("failed enqueue retained the draw")
+			}
+		})
+	}
+}
+
 func TestDisplayPacing(t *testing.T) {
 	for _, name := range []string{"wayland", "macOS"} {
 		t.Run(name, func(t *testing.T) {

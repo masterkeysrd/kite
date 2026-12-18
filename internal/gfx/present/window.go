@@ -140,7 +140,11 @@ func (w *Window) sendTokenIfDue() {
 		return
 	}
 	w.state, w.ticked = stateTokenOut, false
-	w.inbox.Post(&backend.RawBeginFrameEvent{Repaint: w.repaint})
+	token := w.frameToken
+	if w.repaint {
+		token = w.repaintToken
+	}
+	w.inbox.Post(token)
 	w.repaint = false
 	w.ticks.Pause()
 }
@@ -276,7 +280,9 @@ func (w *Window) nextChange() {
 func (w *Window) draw(list *backend.DisplayList) {
 	w.state = stateDrawing
 	w.ticks.Resume()
-	if !w.r.enqueue(func() { w.renderJob(list) }) {
+	w.drawing = list
+	if !w.r.enqueue(w.drawJob) {
+		w.drawing = nil
 		w.err = errRendererClosed
 		w.busy[w.slot] = false
 		w.state = stateHidden
