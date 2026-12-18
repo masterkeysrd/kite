@@ -1,0 +1,157 @@
+package kitedrive
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"net/url"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/internal/osdrive"
+)
+
+// Node is a detached snapshot. Selection and caret use UTF-8 byte offsets.
+type Node struct {
+	Role      string     `json:"role"`
+	Name      string     `json:"name"`
+	ID        string     `json:"id"`
+	Rect      geom.Rect  `json:"rect"`
+	Screen    *geom.Rect `json:"screen"`
+	Focused   bool       `json:"focused"`
+	Disabled  bool       `json:"disabled"`
+	Value     string     `json:"value"`
+	Selection [2]int     `json:"selection"`
+	Caret     int        `json:"caret"`
+	Preedit   *Preedit   `json:"preedit"`
+}
+
+// Preedit describes the provisional text and conversion targets in display bytes.
+type Preedit struct {
+	Text        string   `json:"text"`
+	Start       int      `json:"start"`
+	End         int      `json:"end"`
+	Targets     [][2]int `json:"targets"`
+	CaretHidden bool     `json:"caretHidden"`
+}
+
+// Query requires exactly one public element matching a domtest query.
+func (a *App) Query(ctx context.Context, q string) (Node, error) {
+	var nodes []Node
+	if err := a.get(ctx, "query?q="+url.QueryEscape(q), &nodes); err != nil {
+		return Node{}, err
+	}
+	if len(nodes) != 1 {
+		return Node{}, fmt.Errorf("%q: expected one node, got %d", q, len(nodes))
+	}
+	return nodes[0], nil
+}
+
+func (a *App) bounds(ctx context.Context, q string) (geom.Rect, error) {
+	n, err := a.Query(ctx, q)
+	if err != nil {
+		return geom.Rect{}, err
+	}
+	if n.Screen == nil || n.Screen.Size.Width <= 0 || n.Screen.Size.Height <= 0 {
+		return geom.Rect{}, fmt.Errorf("%q: no screen bounds", q)
+	}
+	return *n.Screen, nil
+}
+
+// Screenshot captures the visible element, or the content window for an empty query.
+func (a *App) Screenshot(ctx context.Context, q string) (image.Image, error) {
+	var win window
+	if err := a.get(ctx, "window", &win); err != nil {
+		return nil, err
+	}
+	if win.Origin == nil || !win.Focused {
+		return nil, errors.New("no focused window with screen coordinates")
+	}
+	r := geom.Rect{Origin: *win.Origin, Size: win.Size}
+	if q != "" {
+		bounds, err := a.bounds(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		r = r.Intersect(bounds)
+	}
+	if r.Size.Width <= 0 || r.Size.Height <= 0 {
+		return nil, errors.New("empty capture area")
+	}
+	front, err := a.guard.Frontmost()
+	if err != nil {
+		return nil, err
+	}
+	if !front {
+		return nil, errors.New("target not frontmost")
+	}
+	return a.session.Screenshot(r)
+}
+
+// Click activates the center of the matching element.
+func (a *App) Click(ctx context.Context, q string) error {
+	r, err := a.bounds(ctx, q)
+	if err != nil {
+		return err
+	}
+	p := geom.Point{X: r.Origin.X + r.Size.Width/2, Y: r.Origin.Y + r.Size.Height/2}
+	return a.deliver(ctx, "mouseup", 1, func() error {
+		return a.session.Mouse(osdrive.MouseEvent{Position: p})
+	})
+}
+
+// Type sends physical keystrokes through the selected input source.
+func (a *App) Type(ctx context.Context, s string) error {
+	return a.deliver(ctx, "keydown", utf8.RuneCountInString(s), func() error {
+		return a.session.Type(s, osdrive.Keys)
+	})
+}
+
+// Press sends both transitions of a key.
+func (a *App) Press(ctx context.Context, name string) error {
+	return a.Key(ctx, name, osdrive.Press)
+}
+
+// Key sends a character or named key, optionally prefixed with cmd+.
+func (a *App) Key(ctx context.Context, name string, action osdrive.KeyAction) error {
+	var k key.Key
+	name, cmd := strings.CutPrefix(strings.ToLower(name), "cmd+")
+	if cmd {
+		k.Mod = key.ModSuper
+	}
+	switch name {
+	case "enter":
+		k.Code = key.KeyEnter
+	case "space":
+		k.Code = key.KeySpace
+	case "tab":
+		k.Code = key.KeyTab
+	case "escape":
+		k.Code = key.KeyEscape
+	case "backspace":
+		k.Code = key.KeyBackspace
+	default:
+		if len(name) != 1 {
+			return fmt.Errorf("unknown key %q", name)
+		}
+		k.Code = rune(name[0])
+	}
+	typ := "keydown"
+	if action == osdrive.Up {
+		typ = "keyup"
+	}
+	return a.deliver(ctx, typ, 1, func() error {
+		return a.session.Key(k, action)
+	})
+}
+
+// SelectInputSource switches the live keyboard layout or IME.
+func (a *App) SelectInputSource(ctx context.Context, src osdrive.InputSource) error {
+	if err := a.session.SelectInputSource(src); err != nil {
+		return err
+	}
+	return a.WaitIdle(ctx, 0)
+}
