@@ -2,19 +2,23 @@ package kitedrive
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/x/osdrive"
+)
+
+const (
+	startupTimeout = 15 * time.Second
+	requestTimeout = 2 * time.Second
+	quitTimeout    = 3 * time.Second
 )
 
 // ErrDesktopUnavailable distinguishes an unusable desktop from a broken example.
@@ -36,16 +40,8 @@ type desktop struct {
 	process *os.Process
 	exited  chan struct{}
 	exitErr error
-	base    string
-	client  http.Client
-	cancel  context.CancelFunc
+	client  *kdp.Client
 	log     eventLog
-}
-
-type window struct {
-	Origin  *geom.Point
-	Size    geom.Size
-	Focused bool
 }
 
 // Launch builds the example and waits for a focused idle window and active
@@ -55,6 +51,7 @@ func Launch(ctx context.Context, app App) (*App, error) {
 	if !p.Accessibility || !p.ScreenRecording || !p.Unlocked {
 		return nil, fmt.Errorf("%w: %+v", ErrDesktopUnavailable, p)
 	}
+
 	d := &desktop{exited: make(chan struct{})}
 	app.desktop = d
 	session, err := osdrive.Open(osdrive.Config{Guard: &d.guard})
@@ -64,28 +61,13 @@ func Launch(ctx context.Context, app App) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	d.session = session
 	if err := app.start(ctx); err != nil {
 		return nil, errors.Join(err, app.Close())
 	}
 
 	return &app, nil
-}
-
-func buildBinary(ctx context.Context, binary, pkg string) (string, error) {
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		return "", errors.New("cannot locate Kite root")
-	}
-	root := filepath.Dir(filepath.Dir(filepath.Dir(file)))
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, pkg)
-	build.Dir = root
-	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-modcacherw")
-	if out, err := build.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build: %w\n%s", err, out)
-	}
-
-	return root, nil
 }
 
 func (a *App) start(ctx context.Context) error {
@@ -99,6 +81,7 @@ func (a *App) start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -110,6 +93,7 @@ func (a *App) start(ctx context.Context) error {
 	if err := a.session.SelectInputSource(a.InputSource); err != nil {
 		return err
 	}
+
 	cmd := exec.Command(binary, "-devtools", addr)
 	cmd.Dir, cmd.Stderr = root, os.Stderr
 	if err := cmd.Start(); err != nil {
@@ -117,14 +101,18 @@ func (a *App) start(ctx context.Context) error {
 	}
 	a.process = cmd.Process
 	a.guard = osdrive.ProcessGuard(cmd.Process.Pid)
-	go func() { a.exitErr = cmd.Wait(); close(a.exited) }()
-	a.base = "http://" + addr + "/debug/"
-	a.client.Transport = &http.Transport{ResponseHeaderTimeout: 2 * time.Second}
-	a.client.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	go func() {
+		a.exitErr = cmd.Wait()
+		close(a.exited)
+	}()
+
+	return a.waitFocused(ctx, "http://"+addr)
+}
+
+func (a *App) waitFocused(ctx context.Context, base string) error {
+	ctx, cancel := context.WithTimeout(ctx, startupTimeout)
 	defer cancel()
+
 	for {
 		select {
 		case <-a.exited:
@@ -133,10 +121,27 @@ func (a *App) start(ctx context.Context) error {
 			return fmt.Errorf("waiting for focused example: %w", ctx.Err())
 		default:
 		}
-		var win window
-		if a.WaitIdle(ctx, 0) != nil || a.get(ctx, "window", &win) != nil || !win.Focused {
+
+		if a.client == nil {
+			client, err := connect(ctx, base)
+			if err != nil {
+				continue
+			}
+			a.client = client
+		}
+
+		if err := a.WaitIdle(ctx, 0); err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return err
+			}
+
 			continue
 		}
+		win, err := a.window(ctx)
+		if err != nil || !win.Focused {
+			continue
+		}
+
 		front, err := a.guard.Frontmost()
 		if err != nil {
 			return err
@@ -152,16 +157,16 @@ func (a *App) Close() error {
 	if a.desktop == nil || a.session == nil {
 		return nil
 	}
-	if a.cancel != nil {
-		a.cancel()
+	if a.client != nil {
+		a.client.Close()
 	}
+
 	var err error
 	if a.process != nil {
-		a.client.CloseIdleConnections()
 		_ = a.process.Signal(os.Interrupt)
 		select {
 		case <-a.exited:
-		case <-time.After(3 * time.Second):
+		case <-time.After(quitTimeout):
 			err = errors.Join(errors.New("example failed to quit"), a.process.Kill())
 		}
 	}
@@ -174,33 +179,28 @@ func (a *App) Close() error {
 	return err
 }
 
-func (a *App) get(ctx context.Context, path string, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+func (a *App) window(ctx context.Context) (kdp.WindowGetResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.base+path, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := a.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", path, resp.Status)
-	}
 
-	return json.NewDecoder(resp.Body).Decode(out)
+	return a.client.WindowGet(ctx, kdp.WindowGetParams{})
 }
 
-// WaitIdle waits for a presented idle frame. Zero uses the DevTools default.
+// WaitIdle waits for an idle document and a new committed frame.
+// Zero uses the DevTools default.
 func (a *App) WaitIdle(ctx context.Context, timeout time.Duration) error {
-	path := "idle"
-	if timeout != 0 {
-		path += "?timeout=" + timeout.String()
+	if timeout < 0 {
+		return errors.New("expected positive duration")
 	}
-	var status struct{ Idle bool }
-	if err := a.get(ctx, path, &status); err != nil {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	var params kdp.DocumentWaitIdleParams
+	if timeout > 0 {
+		params.TimeoutMs = int((min(timeout, time.Second)-1)/time.Millisecond) + 1
+	}
+	status, err := a.client.DocumentWaitIdle(ctx, params)
+	if err != nil {
 		return err
 	}
 	if !status.Idle {
@@ -208,4 +208,38 @@ func (a *App) WaitIdle(ctx context.Context, timeout time.Duration) error {
 	}
 
 	return nil
+}
+
+func connect(ctx context.Context, base string) (*kdp.Client, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	targets, err := kdp.List(ctx, base)
+	if err != nil {
+		return nil, err
+	}
+	for _, target := range targets {
+		if target.Type == "window" {
+			return kdp.Dial(ctx, target.URL)
+		}
+	}
+
+	return nil, errors.New("no example window")
+}
+
+func buildBinary(ctx context.Context, binary, pkg string) (string, error) {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		return "", errors.New("cannot locate Kite root")
+	}
+
+	root := filepath.Dir(filepath.Dir(filepath.Dir(file)))
+	build := exec.CommandContext(ctx, "go", "build", "-o", binary, pkg)
+	build.Dir = root
+	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-modcacherw")
+	if out, err := build.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("build: %w\n%s", err, out)
+	}
+
+	return root, nil
 }

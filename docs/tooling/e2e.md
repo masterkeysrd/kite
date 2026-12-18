@@ -40,11 +40,15 @@ Normal builds and untagged tests do not run desktop automation.
 Use `e2e.Launch` with an `e2e.App` naming a repository-relative GFX example.
 Set `App.InputSource` to start the example on an input method: macOS applies a
 switch to a running app asynchronously, so the first keys could miss it.
-`Click` and `Query` require exactly one [DevTools](./devtools.md) match.
-`Type` uses physical keys, so the active input method sees them. Posted input and
-input methods are asynchronous, so each action waits until the app has dispatched
-the matching `keydown` or `mouseup`, then for a new frame and an idle document,
-instead of sleeping.
+The driver keeps one [KDP](./kdp.md) connection to the example window. Startup
+checks `Window.get` for focus and verifies the foreground process before enabling
+notifications. `Click` and `Query` require exactly one `DOM.query` match. The
+snapshot combines `DOM.describe` with `DOM.getBoxModel` for screen coordinates.
+
+`Type` uses physical keys, so the active input method sees them. The driver waits
+up to five seconds for matching `Events.dispatched` notifications (`keydown` for
+typing or `mouseup` for a click), then calls `Document.waitIdle` for a new frame
+commit and an idle document. A frame commit alone cannot confirm input delivery.
 
 ## Observing the desktop
 

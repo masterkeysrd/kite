@@ -1,20 +1,23 @@
 package kitedrive
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"strings"
+	"net"
 	"sync"
 	"time"
+
+	"github.com/masterkeysrd/kite/devtools/kdp"
 )
 
-const eventTypes = "keydown,keyup,mousedown,mouseup,click,input," +
-	"compositionstart,compositionupdate,compositionend"
+const (
+	eventCapacity   = 256
+	deliveryTimeout = 5 * time.Second
+)
+
+var errStreamClosed = errors.New("events stream closed")
 
 // Event preserves the DevTools payload alongside its one-based sequence number.
 type Event struct {
@@ -22,72 +25,34 @@ type Event struct {
 	Seq uint64 `json:"seq"`
 	// Type names the dispatched DOM event.
 	Type string `json:"type"`
-	// Data contains the original JSON, including the target and event-specific fields.
+	// Data contains the type, KDP target handle and event-specific fields.
 	Data json.RawMessage `json:"data"`
 }
 
 type eventLog struct {
 	mu      sync.Mutex
-	entries [256]Event
+	entries [eventCapacity]Event
 	next    uint64
 	changed chan struct{}
 	err     error
 }
 
-func (a *App) subscribe(startup context.Context) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	a.cancel = cancel
-	stop := context.AfterFunc(startup, cancel)
-	defer stop()
-	endpoint := a.base + "events?types=" + eventTypes
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
+func (a *App) subscribe(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	types := []string{
+		"keydown", "keyup", "mousedown", "mouseup", "click", "input",
+		"compositionstart", "compositionupdate", "compositionend",
+	}
+	if _, err := a.client.EventsEnable(ctx, kdp.EventsEnableParams{Types: types}); err != nil {
 		return err
 	}
-	resp, err := a.client.Do(req)
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
 
-		return fmt.Errorf("events: %s", resp.Status)
-	}
-	if !stop() {
-		resp.Body.Close()
-
-		return startup.Err()
-	}
 	a.log.changed = make(chan struct{})
-	go a.log.read(resp.Body)
+	go a.log.read(a.client.Events())
 
 	return nil
-}
-
-func (l *eventLog) read(body io.ReadCloser) {
-	defer body.Close()
-	lines := bufio.NewScanner(body)
-	lines.Buffer(nil, 4<<20)
-	for lines.Scan() {
-		data, ok := strings.CutPrefix(lines.Text(), "data: ")
-		if !ok {
-			continue
-		}
-		var header struct{ Type string }
-		if json.Unmarshal([]byte(data), &header) != nil {
-			continue
-		}
-		l.mu.Lock()
-		l.entries[l.next%uint64(len(l.entries))] = Event{l.next + 1, header.Type, []byte(data)}
-		l.next++
-		close(l.changed)
-		l.changed = make(chan struct{})
-		l.mu.Unlock()
-	}
-	l.mu.Lock()
-	l.err = errors.Join(errors.New("events stream closed"), lines.Err())
-	close(l.changed)
-	l.mu.Unlock()
 }
 
 // Events returns retained events after since and the cursor for the next read.
@@ -95,6 +60,7 @@ func (a *App) Events(since uint64) ([]Event, uint64) {
 	l := &a.log
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
 	n := min(l.next-min(since, l.next), uint64(len(l.entries)))
 	out := make([]Event, n)
 	for i := range n {
@@ -116,7 +82,8 @@ func (a *App) deliver(ctx context.Context, typ string, n int, send func() error)
 	if err := send(); err != nil {
 		return err
 	}
-	timer := time.NewTimer(5 * time.Second)
+
+	timer := time.NewTimer(deliveryTimeout)
 	defer timer.Stop()
 	for n > 0 {
 		l.mu.Lock()
@@ -139,6 +106,7 @@ func (a *App) deliver(ctx context.Context, typ string, n int, send func() error)
 		if n <= 0 {
 			break
 		}
+
 		select {
 		case <-changed:
 		case <-timer.C:
@@ -148,5 +116,37 @@ func (a *App) deliver(ctx context.Context, typ string, n int, send func() error)
 		}
 	}
 
-	return a.WaitIdle(ctx, 0)
+	err = a.WaitIdle(ctx, 0)
+	if errors.Is(err, net.ErrClosed) {
+		return errStreamClosed
+	}
+
+	return err
+}
+
+func (l *eventLog) read(events <-chan kdp.EventsDispatched) {
+	for ev := range events {
+		row := ev.Payload
+		if row == nil {
+			row = make(map[string]any)
+		}
+		row["type"] = ev.Type
+		row["target"] = ev.Target
+		data, err := json.Marshal(row)
+		if err != nil {
+			break
+		}
+
+		l.mu.Lock()
+		l.entries[l.next%eventCapacity] = Event{Seq: l.next + 1, Type: ev.Type, Data: data}
+		l.next++
+		close(l.changed)
+		l.changed = make(chan struct{})
+		l.mu.Unlock()
+	}
+
+	l.mu.Lock()
+	l.err = errStreamClosed
+	close(l.changed)
+	l.mu.Unlock()
 }

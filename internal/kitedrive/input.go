@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"net/url"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/x/osdrive"
 )
 
@@ -39,15 +39,47 @@ type Preedit struct {
 
 // Query requires exactly one public element matching a domtest query.
 func (a *App) Query(ctx context.Context, q string) (Node, error) {
-	var nodes []Node
-	if err := a.get(ctx, "query?q="+url.QueryEscape(q), &nodes); err != nil {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	matches, err := a.client.DOMQuery(ctx, kdp.DOMQueryParams{Q: q})
+	if err != nil {
 		return Node{}, err
 	}
-	if len(nodes) != 1 {
-		return Node{}, fmt.Errorf("%q: expected one node, got %d", q, len(nodes))
+	if count := len(matches.Nodes); count != 1 {
+		return Node{}, fmt.Errorf("%q: expected one node, got %d", q, count)
 	}
 
-	return nodes[0], nil
+	id := matches.Nodes[0]
+	info, err := a.client.DOMDescribe(ctx, kdp.DOMDescribeParams{Node: id})
+	if err != nil {
+		return Node{}, err
+	}
+	box, err := a.client.DOMGetBoxModel(ctx, kdp.DOMGetBoxModelParams{Node: id})
+	if err != nil {
+		return Node{}, err
+	}
+
+	n := Node{
+		Role:     info.Role,
+		Name:     info.Name,
+		ID:       info.ID,
+		Focused:  info.States.Focused,
+		Disabled: info.States.Disabled,
+		Rect:     boundsRect(box.Window),
+	}
+	if box.Screen != nil {
+		screen := boundsRect(*box.Screen)
+		n.Screen = &screen
+	}
+	if text := info.Text; text != nil {
+		n.Value = text.Value
+		n.Selection = text.Selection
+		n.Caret = text.Caret
+		n.Preedit = (*Preedit)(text.Preedit)
+	}
+
+	return n, nil
 }
 
 func (a *App) bounds(ctx context.Context, q string) (geom.Rect, error) {
@@ -64,14 +96,15 @@ func (a *App) bounds(ctx context.Context, q string) (geom.Rect, error) {
 
 // Screenshot captures the visible element, or the content window for an empty query.
 func (a *App) Screenshot(ctx context.Context, q string) (image.Image, error) {
-	var win window
-	if err := a.get(ctx, "window", &win); err != nil {
+	win, err := a.window(ctx)
+	if err != nil {
 		return nil, err
 	}
-	if win.Origin == nil || !win.Focused {
+	if win.ScreenOrigin == nil || !win.Focused {
 		return nil, errors.New("no focused window with screen coordinates")
 	}
-	r := geom.Rect{Origin: *win.Origin, Size: win.Size}
+
+	r := boundsRect(kdp.Rect{Origin: *win.ScreenOrigin, Size: win.Size})
 	if q != "" {
 		bounds, err := a.bounds(ctx, q)
 		if err != nil {
@@ -119,10 +152,6 @@ func (a *App) Window() (osdrive.Window, error) {
 	}
 
 	return windows[0], nil
-}
-
-func screenPoint(p geom.Point) osdrive.Point {
-	return osdrive.Point{X: float64(p.X), Y: float64(p.Y)}
 }
 
 // Click activates the center of the matching element.
@@ -173,4 +202,12 @@ func (a *App) SelectInputSource(ctx context.Context, src osdrive.InputSource) er
 	}
 
 	return a.WaitIdle(ctx, 0)
+}
+
+func boundsRect(r kdp.Rect) geom.Rect {
+	return geom.Rect{Origin: geom.Point(r.Origin), Size: geom.Size(r.Size)}
+}
+
+func screenPoint(p geom.Point) osdrive.Point {
+	return osdrive.Point{X: float64(p.X), Y: float64(p.Y)}
 }
