@@ -72,6 +72,7 @@ These packages never import a port, so the same code runs on every port.
 - **State and data:** `kites` for application state, `wind` for queries and mutations, `flight` for stack navigation, `form` for validation.
 - **Event model:** capture, target, and bubble through `core/event`, with the same key and mouse event types.
 - **Logical DOM:** `core/dom` nodes, identity, traversal, scrolling, and selection.
+- **Colour maths:** `core/color` provides WCAG 2 contrast and source-over compositing.
 - **Core services:** `core/promise`, `core/scheduler`, `core/animation`, `core/clipboard`, `core/menu`, `core/theme`, and `core/tray` contracts.
 
 ## What belongs to a port
