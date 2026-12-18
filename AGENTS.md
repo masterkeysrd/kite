@@ -87,6 +87,8 @@ Each line is a hard rule. Where a test enforces it, the test is named.
 
 - Readable code: lines at most ~100 columns (tab = 4), doc comments wrapped at ~80. Break long
   signatures, calls and literals one item per line; split long conditions with named locals.
+  Layout details (blank lines between steps, nesting depth, keyed literals, file order) are
+  in the `go-style` rule, which loads for every Go file.
 - Every concrete type implementing a public interface has a package-level
   `var _ Interface = (*Type)(nil)` guard. Internal implementations are unexported structs.
 - Small, composable interfaces. Iterators (`iter.Seq[T]`) for traversing collections.
