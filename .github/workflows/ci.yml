@@ -110,6 +110,8 @@ jobs:
       GOARCH: ${{ matrix.goarch }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup
 
       # The website's example packages are generated and git-ignored, so the
@@ -127,3 +129,23 @@ jobs:
         with:
           version: latest
           working-directory: ${{ matrix.dir }}
+
+      # Pull requests compare with their base; pushes with the previous push,
+      # because on main the merge base with origin/main is HEAD itself. A new
+      # branch has no previous push (all-zero SHA) and falls back to main.
+      - name: Lint changed lines
+        uses: golangci/golangci-lint-action@v9
+        env:
+          LINT_BASE: >-
+            ${{ vars.KITE_LINT_BASE
+            || github.event.pull_request.base.sha
+            || (github.event.before != '0000000000000000000000000000000000000000'
+                && github.event.before)
+            || 'origin/main' }}
+        with:
+          version: latest
+          working-directory: ${{ matrix.dir }}
+          skip-cache: true
+          args: >-
+            --enable-only lll,gocognit,nlreturn
+            --new-from-merge-base=${{ env.LINT_BASE }}

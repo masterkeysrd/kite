@@ -198,3 +198,31 @@ On Windows PowerShell, quote `-run` and `-bench` flags:
 ```powershell
 go test -timeout 60s '-run=^$' '-bench=BenchmarkRasterizeGlyph' -benchmem .\internal\gfx\text
 ```
+
+## Linting Go code and benchmarks
+
+Both passes read `.golangci.yml`. Its enabled list applies repo-wide;
+`lint-new` overrides only that list with `--enable-only`.
+
+Run `scripts/check.sh lint lint-new` to check Darwin, Linux, Windows, JS/WASM
+and the website module. Append a target to either step, for example
+`scripts/check.sh lint-new linux`, to check one OS and the website.
+
+- `lint` runs `govet`, `staticcheck`, `modernize`, `ineffassign`, `unused`,
+  `usestdlibvars` (including HTTP methods and status codes), `whitespace`
+  (block edges) and `nestif` (conditional complexity of 6 or more).
+- `lint-new` checks changed lines against the merge base with `origin/main`.
+  Set `KITE_LINT_BASE` to another local ref when comparing branches. `lll`
+  limits lines to 100 columns with four-column tabs, `nlreturn` checks spacing
+  before returns and branches, and `gocognit` reports scores above 25 on
+  changed function declarations. Generated output is skipped, not templates.
+
+For a single package, replace `./pkg/...` with its path:
+
+```sh
+golangci-lint run ./pkg/...
+GOOS=linux GOARCH=amd64 golangci-lint run ./pkg/...
+GOOS=js GOARCH=wasm golangci-lint run ./pkg/...
+golangci-lint run --enable-only lll,gocognit,nlreturn \
+  --new-from-merge-base "${KITE_LINT_BASE:-origin/main}" ./pkg/...
+```

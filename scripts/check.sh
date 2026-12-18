@@ -117,20 +117,30 @@ LINT_GOOS=(darwin linux windows js)
 
 # step_lint lints every LINT_GOOS entry, or only the GOOS passed as $1.
 step_lint() {
+	run_lint "${1:-}"
+}
+
+step_lint-new() {
+	run_lint "${1:-}" --enable-only lll,gocognit,nlreturn \
+		--new-from-merge-base "${KITE_LINT_BASE:-origin/main}"
+}
+
+run_lint() {
 	local targets=("${LINT_GOOS[@]}")
-	if [ $# -gt 0 ]; then
+	if [ -n "$1" ]; then
 		targets=("$1")
 	fi
+	shift
 	for goos in "${targets[@]}"; do
 		local goarch=amd64
 		if [ "$goos" = js ]; then
 			goarch=wasm
 		fi
 		echo "-- $goos"
-		GOOS=$goos GOARCH=$goarch golangci-lint run
+		GOOS=$goos GOARCH=$goarch golangci-lint run "$@"
 	done
 	# The website's example packages are generated and git-ignored.
-	(cd website && go run ./wasm/cmd/genexamples && golangci-lint run)
+	(cd website && go run ./wasm/cmd/genexamples && golangci-lint run "$@")
 }
 
 step_website() {
@@ -151,7 +161,7 @@ step_website() {
 	)
 }
 
-ALL_STEPS=(mod fmt vet cross wasm examples test generate devtools lint website)
+ALL_STEPS=(mod fmt vet cross wasm examples test generate devtools lint lint-new website)
 
 if [ "${1:-}" = "-l" ]; then
 	printf '%s\n' "${ALL_STEPS[@]}"
@@ -174,8 +184,9 @@ while [ $# -gt 0 ]; do
 	if [ "$step" = cross ] && [ $# -gt 0 ] && [[ $1 == */* ]]; then
 		step_cross "$1"
 		shift
-	elif [ "$step" = lint ] && [ $# -gt 0 ] && [[ " ${LINT_GOOS[*]} " == *" $1 "* ]]; then
-		step_lint "$1"
+	elif [[ $step == lint || $step == lint-new ]] && [ $# -gt 0 ] &&
+		[[ " ${LINT_GOOS[*]} " == *" $1 "* ]]; then
+		"step_$step" "$1"
 		shift
 	else
 		"step_$step"

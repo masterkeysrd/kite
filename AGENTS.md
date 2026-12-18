@@ -33,7 +33,9 @@ Every package has a `doc.go` describing its responsibility — read it before wo
 ```sh
 scripts/check.sh                    # everything CI runs, in order
 scripts/check.sh -l                 # list steps: mod fmt vet cross wasm examples test
-                                    #   generate devtools lint website
+                                    #   generate devtools lint lint-new website
+                                    #   (lint-new: lll, gocognit, nlreturn on lines changed
+                                    #   since KITE_LINT_BASE, default origin/main)
 scripts/check.sh vet test lint      # selected steps
 scripts/check.sh cross linux/arm64  # one cross-build target (default: all six)
 go test -race -timeout 60s ./pkg/...  # when iterating: always pass -timeout, narrow the scope

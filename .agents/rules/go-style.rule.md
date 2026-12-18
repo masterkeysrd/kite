@@ -60,3 +60,12 @@ written; optimise for a reader who skims top-down.
 **Generators**
 - Generators (`internal/tools/gen*`) emit code that follows this rule; fix the
   template, never the generated file.
+
+**Lint coverage**
+- Repo-wide: `usestdlibvars` checks HTTP methods and status codes, `whitespace`
+  checks block edges, and `nestif` flags conditional complexity of 6 or more.
+- Changed lines outside generated output: `lll` checks 100 columns (tab = 4),
+  `gocognit` flags function declarations scoring above 25, and `nlreturn`
+  checks spacing before returns and branches.
+- Review-only: exact nesting depth, logical step boundaries, list wrapping,
+  keyed literals, bare numbers, naming, comments and file order.

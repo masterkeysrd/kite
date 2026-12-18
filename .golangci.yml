@@ -8,7 +8,25 @@ linters:
     - modernize
     - ineffassign
     - unused
+    - usestdlibvars
+    - whitespace
+    - nestif
+  exclusions:
+    # Check generator templates rather than their machine-written output.
+    generated: strict
   settings:
+    lll:
+      line-length: 100
+      tab-width: 4
+    gocognit:
+      min-complexity: 25
+    nlreturn:
+      block-size: 1
+    nestif:
+      min-complexity: 6
+    usestdlibvars:
+      http-method: true
+      http-status-code: true
     staticcheck:
       checks:
         - "all"
