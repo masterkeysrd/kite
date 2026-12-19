@@ -1,5 +1,6 @@
 //go:generate -command gencabi go run ../../internal/tools/gencabi
 //go:generate gencabi -spec spec.go -build darwin -out cabi_gen_darwin.go
+//go:generate gencabi -spec spec.go -build linux -out cabi_gen_linux.go
 //go:generate go run ../../internal/tools/genobjc -spec spec.go
 
 // Package osdrive observes the desktop and sends guarded input.
@@ -13,7 +14,7 @@
 // Display.Capture and Window.Capture accept a Region relative to the object's
 // origin. Image dimensions are backing pixels; divide by Capture.Scale and add
 // Bounds.Origin for global points. WindowOnly excludes shadows and occlusion,
-// WithFrame includes the shadow, and OnScreen includes covering windows.
+// WithFrame includes available frame margins, and OnScreen includes covers.
 //
 // macOS serves one capturing process at a time. While it lives, a second
 // capturer can stall about 30 seconds per call. Use one capturing process or
@@ -33,6 +34,10 @@
 // releases. Use a session from one goroutine and always call Close to
 // restore the original input source.
 //
-// Only macOS is supported. Windows and X11 are planned, followed by Wayland.
-// This package is experimental: the API may change until Windows and X11 land.
+// The desktop drivers support macOS, Windows and Linux X11. Window.Read
+// returns ErrUnsupported on Windows and X11. Windows requires an unlocked
+// interactive desktop and cannot inject into higher-integrity apps. X11 input
+// requires XTEST. InputSources and IME selection are unsupported on X11, as
+// is isolated covered-window capture without a redirected Composite pixmap.
+// Wayland and systems without a driver report ErrUnsupported.
 package osdrive

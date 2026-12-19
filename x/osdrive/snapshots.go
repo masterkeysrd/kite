@@ -67,7 +67,7 @@ type Rect struct {
 // ErrNotFound indicates a missing desktop object.
 var ErrNotFound = errors.New("osdrive: not found")
 
-// DisplayID identifies a Quartz display.
+// DisplayID identifies an active desktop monitor.
 type DisplayID uint32
 
 // Display describes an active display in global points and pixels per point.

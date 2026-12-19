@@ -5,9 +5,109 @@ package osdrive
 
 import "github.com/ebitengine/purego/objc"
 
+//gencabi:build linux
+//gencabi:lib libX11.so.6
+type xLibrary interface {
+	//gencabi:sym XInitThreads
+	threads() int32
+	//gencabi:sym XOpenDisplay
+	open(name *byte) uintptr
+	//gencabi:sym XCloseDisplay
+	close(d uintptr) int32
+	//gencabi:sym XDefaultRootWindow
+	root(d uintptr) uintptr
+	//gencabi:sym XSetErrorHandler
+	handler(callback uintptr) uintptr
+	//gencabi:sym XSync
+	sync(d uintptr, discard int32) int32
+	//gencabi:sym XFree
+	free(data *byte) int32
+	//gencabi:sym XInternAtom
+	atom(d uintptr, name string, existing int32) uintptr
+	//gencabi:sym XGetWindowProperty
+	//gencabi:wrap
+	property(
+		d, w, atom, offset, length uintptr,
+		remove int32,
+		want uintptr,
+		actual *uintptr,
+		format *int32,
+		count, after *uintptr,
+		data **byte,
+	) int32
+	//gencabi:sym XGetWindowAttributes
+	attributes(d, w uintptr, out *xAttributes) int32
+	//gencabi:sym XTranslateCoordinates
+	//gencabi:wrap
+	translate(d, w, root uintptr, x, y int32, dx, dy *int32, child *uintptr) int32
+	//gencabi:sym XQueryTree
+	//gencabi:wrap
+	tree(d, w uintptr, root, parent *uintptr, children **uintptr, count *uint32) int32
+	//gencabi:sym XSendEvent
+	send(d, w uintptr, propagate int32, mask uintptr, message *xMessage) int32
+	//gencabi:sym XResourceManagerString
+	resources(d uintptr) string
+	//gencabi:sym XGetImage
+	//gencabi:wrap
+	image(d, w uintptr, x, y int32, width, height uint32, planes uintptr, format int32) *xImage
+	//gencabi:sym XDestroyImage
+	destroy(img *xImage) int32
+	//gencabi:sym XFreePixmap
+	freePixmap(d, pixmap uintptr) int32
+	//gencabi:sym XkbGetMap
+	keymap(d uintptr, which, device uint32) *xKeyboard
+	//gencabi:sym XkbGetNames
+	names(d uintptr, which uint32, keyboard *xKeyboard) int32
+	//gencabi:sym XkbFreeKeyboard
+	freeKeyboard(keyboard *xKeyboard, which uint32, all int32)
+	//gencabi:sym XkbGetState
+	state(d uintptr, device uint32, out *xState) int32
+	//gencabi:sym XkbKeycodeToKeysym
+	symbol(d uintptr, key uint8, group, level int32) uintptr
+	//gencabi:sym XGetKeyboardMapping
+	mapping(d uintptr, key uint8, count int32, width *int32) *uintptr
+	//gencabi:sym XChangeKeyboardMapping
+	change(d uintptr, key, width int32, symbols *uintptr, count int32) int32
+}
+
+//gencabi:build linux
+//gencabi:lib libXtst.so.6
+type xTestLibrary interface {
+	//gencabi:sym XTestQueryExtension
+	query(d uintptr, event, failure, major, minor *int32) int32
+	//gencabi:sym XTestFakeKeyEvent
+	key(d uintptr, code uint32, press int32, delay uintptr) int32
+	//gencabi:sym XTestFakeButtonEvent
+	button(d uintptr, button uint32, press int32, delay uintptr) int32
+	//gencabi:sym XTestFakeMotionEvent
+	move(d uintptr, screen, x, y int32, delay uintptr) int32
+}
+
+//gencabi:build linux
+//gencabi:lib libXrandr.so.2
+type randrLibrary interface {
+	//gencabi:sym XRRQueryVersion
+	version(d uintptr, major, minor *int32) int32
+	//gencabi:sym XRRGetMonitors
+	monitors(d, root uintptr, active int32, count *int32) *xMonitor
+	//gencabi:sym XRRFreeMonitors
+	free(monitors *xMonitor)
+}
+
+//gencabi:build linux
+//gencabi:lib libXcomposite.so.1
+type compositeLibrary interface {
+	//gencabi:sym XCompositeQueryVersion
+	version(d uintptr, major, minor *int32) int32
+	//gencabi:sym XCompositeNameWindowPixmap
+	pixmap(d, window uintptr) uintptr
+}
+
+//gencabi:build darwin
 //gencabi:lib /System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit
 type screenKit interface{}
 
+//gencabi:build darwin
 //gencabi:lib /usr/lib/libSystem.B.dylib
 type dispatch interface {
 	//gencabi:sym dispatch_get_global_queue
@@ -16,6 +116,7 @@ type dispatch interface {
 	async(queue uintptr, block objc.Block)
 }
 
+//gencabi:build darwin
 //gencabi:lib /System/Library/Frameworks/ApplicationServices.framework/ApplicationServices
 type graphics interface {
 	//gencabi:sym AXIsProcessTrusted
@@ -99,6 +200,7 @@ type graphics interface {
 	data(provider uintptr) uintptr
 }
 
+//gencabi:build darwin
 //gencabi:lib /System/Library/Frameworks/Carbon.framework/Carbon
 type carbon interface {
 	//gencabi:sym GetProcessForPID
@@ -129,6 +231,7 @@ type carbon interface {
 	selectable() uintptr
 }
 
+//gencabi:build darwin
 //gencabi:lib /System/Library/Frameworks/CoreFoundation.framework/CoreFoundation
 type foundation interface {
 	//gencabi:sym CFGetTypeID

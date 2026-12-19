@@ -1,6 +1,6 @@
 ---
 title: Desktop automation and screenshots
-description: Observe and control the macOS desktop and coordinate screenshot processes.
+description: Observe and control macOS, Windows and X11 desktops.
 platforms: [GFX]
 ---
 
@@ -15,7 +15,43 @@ Recording permits screenshots and reveals other apps' window titles. Use
 Permissions belong to the launching app, such as a terminal or TaskSmith.
 Restart that app after granting access, then start its children again.
 
-## Coordinate capture across processes
+On **Windows**, `Check` reports both permissions granted and tests whether the
+interactive input desktop is available. `Request` reports a locked or secure
+input desktop. UIPI can still block `SendInput` to elevated apps. Use a target
+at the same integrity level. Select an installed keyboard layout by the hex HKL
+ID from `InputSources` or by language family. Selection targets the foreground
+window thread. Keep the target open through `Close` for restoration. A language
+choice does not configure the IME's conversion mode.
+
+Windows uses effective monitor DPI divided by 96, falling back to 1. Global
+pixel coordinates are divided by the window's dominant monitor scale. When
+logical monitors overlap, pointer input prefers the foreground monitor.
+`WindowOnly` crops `PrintWindow` to DWM's visible frame. `WithFrame` keeps
+the full window rectangle including resize margins, not a compositor shadow.
+Some GPU or protected surfaces can return blank pixels. `OnScreen` and display
+capture use the desktop composite instead. Foreground policy may refuse focus.
+
+On **Linux**, use a local X11 session with `DISPLAY`, XKB, XTEST, RandR 1.5
+and an EWMH window manager. `Check` tests the display and XTEST, not a screen
+locker. `Request` names missing dependencies. Wayland is unsupported. The guard
+uses `_NET_ACTIVE_WINDOW` and the client's `_NET_WM_PID`; a missing PID denies
+input. These properties are not security credentials. Use a trusted desktop.
+`Focus` requests activation asynchronously. `InputSources` and source selection
+return `ErrUnsupported`. Physical typing uses the active keyboard. Unicode may
+borrow unused keycodes until `Close`; it needs clients that process mapping
+changes and can fail if no slots remain. Wheel pixels approximate discrete steps.
+
+X11 uses RandR geometry relative to the main monitor. Scale comes from positive
+`GDK_SCALE`, then `QT_SCALE_FACTOR`, then `Xft.dpi` divided by 96, otherwise 1.
+`WindowOnly` selects the client, `WithFrame` its window-manager frame. Both
+use the redirected Composite pixmap if available. Without it a covered region
+returns `ErrUnsupported` instead of unrelated pixels. `OnScreen` reads the root.
+The image reader expects little-endian 32-bit BGRX pixels.
+
+`Window.Read` returns `ErrUnsupported` on Windows and X11. Native image reads
+have a five-second deadline; a timeout does not cancel a blocked OS call.
+
+## Coordinate capture across processes on macOS
 
 macOS serves screen capture to one process at a time. On macOS 27.0.1, if a
 process has captured and is still alive, even idle, another process's first
@@ -47,7 +83,7 @@ go build -o ./osdcapture ./internal/tools/osdcapture
 
 Choose `-display ID` or `-window ID`; omit both for the main display. For windows,
 `-mode window` (default) excludes shadows and covering windows, `frame` includes
-shadows, and `screen` includes overlaps. The optional region is `x,y,width,height`
+native frame margins, and `screen` includes overlaps. The optional region is `x,y,width,height`
 in points relative to the target origin. Omit it for the whole target.
 
 The tool writes one JSON line to stdout. Exit 0 means `-out` contains the PNG:

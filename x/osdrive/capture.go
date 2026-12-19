@@ -30,7 +30,7 @@ type CaptureMode uint8
 const (
 	// WindowOnly excludes shadows and covering windows.
 	WindowOnly CaptureMode = iota
-	// WithFrame includes shadows and transparent margins.
+	// WithFrame includes native frame margins and macOS shadows.
 	WithFrame
 	// OnScreen includes overlapping windows as displayed.
 	OnScreen

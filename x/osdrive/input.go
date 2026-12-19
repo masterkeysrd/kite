@@ -156,6 +156,7 @@ type Session struct {
 	guard   Guard
 	send    func(event) error
 	restore func() error
+	choose  func(InputSource) error
 }
 
 // Open captures the original source without posting any events.
@@ -246,6 +247,9 @@ func (s *Session) SelectInputSource(src InputSource) error {
 	}
 	if src == (InputSource{}) {
 		return nil
+	}
+	if s.choose != nil {
+		return s.choose(src)
 	}
 	_, err := sources(src)
 
