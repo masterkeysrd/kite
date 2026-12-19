@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 // Command osdcapture takes one screenshot and exits. macOS can stall a second
 // process even while the first capturer is idle. Serialize through process exit,
@@ -17,7 +17,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"syscall"
 	"time"
 
 	"github.com/masterkeysrd/kite/x/osdrive"
@@ -28,7 +27,7 @@ func init() {
 }
 
 func lockFile(path string, wait time.Duration) (*os.File, error) {
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	file, err := openLock(path)
 	if err != nil {
 		return nil, err
 	}
@@ -40,11 +39,11 @@ func lockFile(path string, wait time.Duration) (*os.File, error) {
 	defer timer.Stop()
 
 	for {
-		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
+		locked, err := tryLock(file)
+		if locked {
 			return file, nil
 		}
-		if err != syscall.EWOULDBLOCK && err != syscall.EINTR {
+		if err != nil {
 			file.Close()
 
 			return nil, err

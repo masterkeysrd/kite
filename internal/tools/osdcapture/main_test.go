@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package main
 
@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -150,7 +151,11 @@ func TestProcessLock(t *testing.T) {
 		t.Fatalf("first invocation: %s", &out)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	mode := os.FileMode(0o600)
+	if runtime.GOOS == "windows" {
+		mode = 0o666 // Windows reports writable files without POSIX permission bits.
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != mode {
 		t.Fatalf("lock file: %v, %v", info, err)
 	}
 
@@ -191,6 +196,9 @@ func TestLockRejectsSymlink(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "link")
 	if err := os.Symlink(filepath.Join(dir, "target"), path); err != nil {
+		if runtime.GOOS == "windows" && errors.Is(err, os.ErrPermission) {
+			t.Skipf("symlink creation requires Developer Mode: %v", err)
+		}
 		t.Fatal(err)
 	}
 	if f, err := acquire(path, time.Second); err == nil {
