@@ -1,6 +1,7 @@
 package event
 
 import (
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/internal/event/interest"
@@ -636,9 +637,9 @@ type ClipboardEvent struct {
 	// ClipType identifies whether this is a copy, cut, or paste.
 	ClipType ClipboardType
 
-	// Items stores payloads keyed by their MIME type.
-	// Common keys include "text/plain".
-	Items map[string][]byte
+	// Item holds the clipboard item: one piece of content in several formats,
+	// keyed by MIME type.
+	Item clipboard.Item
 }
 
 // NewClipboardEvent creates a ClipboardEvent.
@@ -646,18 +647,18 @@ func NewClipboardEvent(typ EventType, ct ClipboardType) *ClipboardEvent {
 	return &ClipboardEvent{
 		BaseEvent: BaseEvent{typ: typ, bubbles: true},
 		ClipType:  ct,
-		Items:     make(map[string][]byte),
+		Item:      make(clipboard.Item),
 	}
 }
 
-// SetText sets the "text/plain" item.
+// SetText sets the text/plain format.
 func (c *ClipboardEvent) SetText(text string) {
-	c.Items[MimeTextPlain] = []byte(text)
+	c.Item[MimeTextPlain] = []byte(text)
 }
 
-// Text returns the "text/plain" item as a string, or an empty string if not present.
+// Text returns the text/plain format as a string, or an empty string if not present.
 func (c *ClipboardEvent) Text() string {
-	if data, ok := c.Items[MimeTextPlain]; ok {
+	if data, ok := c.Item[MimeTextPlain]; ok {
 		return string(data)
 	}
 	return ""

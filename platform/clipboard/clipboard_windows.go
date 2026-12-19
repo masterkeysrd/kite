@@ -8,6 +8,8 @@ import (
 	"errors"
 	"strings"
 
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
+
 	"github.com/masterkeysrd/kite/internal/win32"
 )
 
@@ -91,11 +93,17 @@ func (*windowsBackend) read(ctx context.Context, mime string) ([]byte, error) {
 	return raw, nil
 }
 
-func (*windowsBackend) write(ctx context.Context, mime string, data []byte) error {
-	id, err := windowsFormat(mime)
-	if err != nil {
-		return err
+func (*windowsBackend) write(ctx context.Context, item coreclip.Item) ([]string, error) {
+	r := replacement{
+		open:    func(commit func() error) error { return win32.WithClipboard(true, commit) },
+		empty:   win32.EmptyClipboard,
+		prepare: prepareWindowsFormat,
 	}
+
+	return r.write(ctx, item)
+}
+
+func prepareWindowsFormat(mime string, data []byte) (func() error, error) {
 	switch mime {
 	case "text/plain":
 		data = win32.EncodeUTF16LE(string(data))
@@ -103,19 +111,16 @@ func (*windowsBackend) write(ctx context.Context, mime string, data []byte) erro
 		data = win32.EncodeCFHTML(string(data))
 	case "image/png":
 		if len(data) == 0 {
-			return errors.New("clipboard: empty PNG")
+			return nil, errors.New("clipboard: empty PNG")
 		}
 	default:
-		return ErrUnsupported
+		return nil, ErrUnsupported
 	}
 
-	return win32.WithClipboard(true, func() error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err := win32.EmptyClipboard(); err != nil {
-			return err
-		}
-		return win32.SetClipboardBytes(id, data)
-	})
+	id, err := windowsFormat(mime)
+	if err != nil {
+		return nil, err
+	}
+
+	return func() error { return win32.SetClipboardBytes(id, data) }, nil
 }

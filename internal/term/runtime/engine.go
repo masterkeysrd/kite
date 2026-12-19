@@ -1158,7 +1158,7 @@ func (e *Terminal) dispatchClipboardEvent(ce *event.ClipboardEvent) {
 
 		var missing []string
 		for _, mime := range formats {
-			if _, ok := ce.Items[mime]; !ok {
+			if _, ok := ce.Item[mime]; !ok {
 				missing = append(missing, mime)
 			}
 		}
@@ -1172,7 +1172,7 @@ func (e *Terminal) dispatchClipboardEvent(ce *event.ClipboardEvent) {
 		for _, mime := range missing {
 			onEngineResult(e, cb.Read(ctx, mime), func(data []byte, err error) {
 				if err == nil && len(data) > 0 {
-					ce.Items[mime] = data
+					ce.Item[mime] = data
 				}
 
 				remaining--
@@ -1228,7 +1228,7 @@ func (e *Terminal) processRawEvent(raw backend.RawEvent) {
 		}
 		if ce, ok := ev.(*event.ClipboardEvent); ok {
 			if isAsyncClipResp && ce.Type() == event.EventPaste {
-				if e.clipboard.resolvePending(ce.Items) {
+				if e.clipboard.resolvePending(ce.Item) {
 					continue
 				}
 			}

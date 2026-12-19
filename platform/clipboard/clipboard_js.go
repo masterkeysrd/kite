@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"syscall/js"
+
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 )
 
 type browserBackend struct{}
@@ -165,31 +167,58 @@ func (browserBackend) read(ctx context.Context, mime string) (data []byte, err e
 	return nil, ErrUnsupported
 }
 
-func (browserBackend) write(ctx context.Context, mime string, data []byte) (err error) {
+func (browserBackend) write(ctx context.Context, item coreclip.Item) (kept []string, err error) {
 	defer catchException(&err)
-	clipboard, err := browserClipboard(ctx)
+	board, err := browserClipboard(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	if mime == "text/plain" && clipboard.Get("writeText").Type() == js.TypeFunction {
-		_, err := await(ctx, clipboard.Call("writeText", string(data)))
-		return err
+	ctor := js.Global().Get("ClipboardItem")
+	blob := js.Global().Get("Blob")
+	constructors := ctor.Type() == js.TypeFunction && blob.Type() == js.TypeFunction
+	rich := constructors && board.Get("write").Type() == js.TypeFunction
+	plain := board.Get("writeText").Type() == js.TypeFunction
+	if text, ok := item["text/plain"]; ok && (!rich || len(item) == 1) && plain {
+		if _, err := await(ctx, board.Call("writeText", string(text))); err != nil {
+			return nil, err
+		}
+
+		return []string{"text/plain"}, nil
+	}
+	if !rich {
+		return nil, ErrUnsupported
 	}
 
-	itemConstructor := js.Global().Get("ClipboardItem")
-	blobConstructor := js.Global().Get("Blob")
-	if itemConstructor.Type() != js.TypeFunction || blobConstructor.Type() != js.TypeFunction {
-		return ErrUnsupported
+	payloads := js.Global().Get("Object").New()
+	var formats []string
+	for _, mime := range item.Formats() {
+		if !browserSupports(ctor, mime) {
+			continue
+		}
+
+		data := item[mime]
+		bytes := js.Global().Get("Uint8Array").New(len(data))
+		js.CopyBytesToJS(bytes, data)
+		payloads.Set(mime, blob.New([]any{bytes}, map[string]any{"type": mime}))
+		formats = append(formats, mime)
 	}
-	if clipboard.Get("write").Type() != js.TypeFunction {
-		return ErrUnsupported
+	if len(formats) == 0 {
+		return nil, ErrUnsupported
 	}
 
-	bytes := js.Global().Get("Uint8Array").New(len(data))
-	js.CopyBytesToJS(bytes, data)
-	blob := blobConstructor.New([]any{bytes}, map[string]any{"type": mime})
-	item := itemConstructor.New(map[string]any{mime: blob})
-	_, err = await(ctx, clipboard.Call("write", []any{item}))
-	return err
+	entry := ctor.New(payloads)
+	if _, err := await(ctx, board.Call("write", []any{entry})); err != nil {
+		return nil, err
+	}
+
+	return formats, nil
+}
+
+func browserSupports(ctor js.Value, mime string) bool {
+	if ctor.Get("supports").Type() == js.TypeFunction {
+		return ctor.Call("supports", mime).Bool()
+	}
+
+	return mime == "text/plain" || mime == "text/html" || mime == "image/png"
 }

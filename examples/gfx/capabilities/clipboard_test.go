@@ -5,8 +5,11 @@ import (
 	"errors"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
+
+	"github.com/masterkeysrd/kite/core/clipboard"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
@@ -44,19 +47,14 @@ func (f *fakeClipboard) ListFormats(_ context.Context) *promise.Promise[[]string
 	return clipboardResult([]string{"text/plain", "text/html"}, f.err)
 }
 
-func (f *fakeClipboard) Write(
-	_ context.Context,
-	mime string,
-	data []byte,
-) *promise.Void {
-	f.calls = append(f.calls, "write:"+mime)
+func (f *fakeClipboard) Write(_ context.Context, item clipboard.Item) *promise.Promise[[]string] {
+	formats := item.Formats()
+	f.calls = append(f.calls, "write:"+strings.Join(formats, ","))
 	if f.err == nil {
-		if f.mimes == nil {
-			f.mimes = make(map[string][]byte)
-		}
-		f.mimes[mime] = slices.Clone(data)
+		f.mimes = item.Clone()
 	}
-	return clipboardResult(promise.None{}, f.err)
+
+	return clipboardResult(formats, f.err)
 }
 
 func (f *fakeClipboard) Read(_ context.Context, mime string) *promise.Promise[[]byte] {
@@ -147,7 +145,7 @@ func TestClipboardActionFailures(t *testing.T) {
 		{"clip-copy", "copy", "Copy"},
 		{"clip-paste", "paste", "Paste"},
 		{"clip-list", "list", "List formats"},
-		{"clip-write-mime", "write:text/html", "Write MIME"},
+		{"clip-write-mime", "write:text/html,text/plain", "Write MIME"},
 		{"clip-read-mime", "read:text/html", "Read MIME"},
 	} {
 		run := func(t *testing.T) {
@@ -228,6 +226,11 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 	domtest.Expect(t, env.Screen().GetByID("clip-mime-output")).
 		ToHaveTextContent(`{"framework":"kite","port":"gfx"}`)
 
+	if _, ok := fake.mimes["image/png"]; ok {
+		t.Fatal("write retained the last item's image")
+	}
+	fake.mimes = clipboard.Item{"image/png": {0x89, 0x50, 0x4e, 0x47}}
+
 	// Binary MIME read formats byte count and hex preview.
 	env.User().Click(env.Screen().GetByID("clip-preset-png"))
 	env.User().Click(env.Screen().GetByID("clip-read-mime"))
@@ -252,7 +255,7 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 
 	// Multi-MIME ClipboardEvent inspection.
 	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	pasteEv.Items["text/html"] = []byte("<b>Rich</b>")
+	pasteEv.Item["text/html"] = []byte("<b>Rich</b>")
 	pasteEv.SetText("Rich")
 	internaldom.NewDispatcher().Dispatch(pasteEv, []event.EventTarget{
 		env.Window.Document(),

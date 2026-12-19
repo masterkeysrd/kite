@@ -377,8 +377,12 @@ copyText := kitex.UseAsync(func(ctx context.Context) {
 })
 ```
 
-Besides `ReadText` and `WriteText`, `ListFormats(ctx)`, `Read(ctx, mime)`, and
-`Write(ctx, mime, data)` handle other types such as `image/png` and `text/html`. Which formats exist depends on the platform, and a read can fail, so always handle the rejection. See the [Clipboard guide](../platforms/clipboard.md) for paste events and format preference, and run `go run ./examples/gfx/capabilities` (open the **Clipboard** tab) for a working workbench.
+Use `ListFormats(ctx)` and `Read(ctx, mime)` for rich data. `Write(ctx, item)`
+replaces the clipboard with one `core/clipboard.Item` and resolves with the
+sorted MIME types kept. Include `text/plain` with HTML for text-only providers.
+Handle read and write rejections. See the [Clipboard guide](../platforms/clipboard.md)
+for platform support. To try a combined write, run `go run ./examples/gfx/capabilities`,
+open **Clipboard**, select the HTML preset and choose **Write MIME**.
 
 ## Open links and files
 

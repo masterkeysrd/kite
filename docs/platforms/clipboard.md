@@ -30,7 +30,7 @@ The native provider reads the clipboard of the machine running the app. Formats 
 
 ## Handle paste, not the shortcut
 
-Listen for `event.EventPaste` on the editing target. The engine loads available formats into `Items` before dispatch. Pick in an explicit order: a clipboard can contain both HTML and plain text, and Go map iteration doesn't express a preference.
+Listen for `event.EventPaste` on the editing target. The event's `Item` holds the available formats of one piece of content. Pick in an explicit order: a clipboard can contain both HTML and plain text, and Go map iteration doesn't express a preference.
 
 ```go
 func handlePaste(e event.Event, attach func(string, []byte)) {
@@ -39,7 +39,7 @@ func handlePaste(e event.Event, attach func(string, []byte)) {
 		return
 	}
 	for _, mime := range []string{"image/png", "text/html"} {
-		if data, ok := paste.Items[mime]; ok {
+		if data, ok := paste.Item[mime]; ok {
 			attach(mime, data)
 			paste.PreventDefault()
 			return
@@ -52,8 +52,39 @@ Register it with `editor.AddEventListener(event.EventPaste, func(e event.Event) 
 
 ## Read or write explicitly
 
-For a Copy button use `WriteText(ctx, text)`. For an attachment workflow use
-`ListFormats(ctx)`, `Read(ctx, mime)` and `Write(ctx, mime, data)`. Each operation
-returns a promise bound to the caller's loop. Writes resolve with `promise.None`.
-Handle failures separately from a successful empty text result. If rich content is
-optional, keep plain text as the fallback rather than failing the whole edit.
+For plain text use `WriteText(ctx, text)`. It replaces the entire clipboard with
+text alone and resolves with `promise.None`. To offer multiple representations
+of the same content, import `github.com/masterkeysrd/kite/core/clipboard` as
+`coreclip` and submit them together from an asynchronous handler:
+
+```go
+item := coreclip.Item{
+    "text/plain": []byte("Kite"),
+    "text/html":  []byte("<strong>Kite</strong>"),
+}
+kept, err := cb.Write(ctx, item).Await(ctx)
+if err != nil {
+    logClipboardError(err)
+    return
+}
+showFormats(kept)
+```
+
+`Write` snapshots the bytes and returns a promise on the caller's loop. It
+replaces the previous item, never appends to it. The result lists the formats
+kept in lexical order, not preference order. If none can be stored, the promise
+rejects. An empty item is not a clear command; an empty plain string is valid.
+Use `ListFormats(ctx)` and `Read(ctx, mime)` to inspect the current item.
+
+| Provider | What one write keeps |
+| --- | --- |
+| macOS | Plain text, HTML, PNG, JPEG, GIF, WebP, TIFF, file URLs and custom pasteboard types accepted by AppKit |
+| Windows | Plain text, HTML and PNG; file lists are read-only |
+| Browser | One `ClipboardItem` with the supported types, or plain text with `writeText` on text-only implementations |
+| Linux | `wl-copy` or `xclip` stores plain text if supplied, otherwise the lexically first MIME type. `xsel` accepts only plain text. |
+| Terminal proxy | Only `text/plain`; success means submitted, not confirmed by the remote terminal |
+
+Windows and macOS prepare the supported formats before clearing once. If every
+set fails after clearing, the clipboard can be empty. A partial success reports
+only the formats stored. The browser and Linux tools control their own replacement;
+Kite never issues a separate clear there.

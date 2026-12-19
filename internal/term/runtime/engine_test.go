@@ -2,6 +2,7 @@ package runtime_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
 	goruntime "runtime"
@@ -13,6 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 	"weak"
+
+	"github.com/masterkeysrd/kite/core/clipboard"
 
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/internal/term"
@@ -110,6 +113,52 @@ func newTestEngineWithCaps(
 // Phase-gate tests
 // ---------------------------------------------------------------------------
 
+type recordingClipboardBackend struct {
+	*headless.Backend
+	sets []string
+	text string
+}
+
+var _ backend.Backend = (*recordingClipboardBackend)(nil)
+var _ backend.Clipboard = (*recordingClipboardBackend)(nil)
+
+func (b *recordingClipboardBackend) Clipboard() backend.Clipboard { return b }
+func (b *recordingClipboardBackend) Request(string)               {}
+func (b *recordingClipboardBackend) Set(mime string, data []byte) {
+	b.sets = append(b.sets, mime)
+	b.text = string(data)
+}
+
+func TestClipboardProxyItem(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		item clipboard.Item
+		want []string
+	}{
+		{
+			name: "plain only",
+			item: clipboard.Item{"text/html": []byte("<i>a</i>"), "text/plain": []byte("a")},
+			want: []string{"text/plain"},
+		},
+		{name: "unsupported", item: clipboard.Item{"text/html": []byte("<i>a</i>")}},
+		{name: "empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &recordingClipboardBackend{Backend: headless.New(80, 24)}
+			app := runtime.New(b, runtime.Options{})
+			defer app.Stop()
+
+			got, err := app.Clipboard().Write(t.Context(), tc.item).Await(t.Context())
+			if (err != nil) != (len(tc.want) == 0) || !slices.Equal(got, tc.want) {
+				t.Fatalf("write = %v, %v; want %v", got, err, tc.want)
+			}
+			if !slices.Equal(b.sets, tc.want) || b.text != string(tc.item["text/plain"]) {
+				t.Fatalf("Set = %v, %q; want %v", b.sets, b.text, tc.want)
+			}
+		})
+	}
+}
+
 type fakeMultiMIMEClipboard struct {
 	items map[string][]byte
 }
@@ -121,25 +170,28 @@ func (f *fakeMultiMIMEClipboard) ReadText(_ context.Context) *promise.Promise[st
 }
 
 func (f *fakeMultiMIMEClipboard) WriteText(_ context.Context, text string) *promise.Void {
-	f.items["text/plain"] = []byte(text)
+	f.items = clipboard.Item{"text/plain": []byte(text)}
 	return promise.Resolved(promise.None{})
 }
 
 func (f *fakeMultiMIMEClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
-	var out []string
-	for k := range f.items {
-		out = append(out, k)
-	}
-	return promise.Resolved(out)
+	return promise.Resolved(clipboard.Item(f.items).Formats())
 }
 
 func (f *fakeMultiMIMEClipboard) Read(_ context.Context, mime string) *promise.Promise[[]byte] {
 	return promise.Resolved(f.items[mime])
 }
 
-func (f *fakeMultiMIMEClipboard) Write(_ context.Context, mime string, data []byte) *promise.Void {
-	f.items[mime] = append([]byte(nil), data...)
-	return promise.Resolved(promise.None{})
+func (f *fakeMultiMIMEClipboard) Write(
+	_ context.Context,
+	item clipboard.Item,
+) *promise.Promise[[]string] {
+	if len(item) == 0 {
+		return promise.RejectedPromise[[]string](errors.ErrUnsupported)
+	}
+	f.items = item.Clone()
+
+	return promise.Resolved(item.Formats())
 }
 
 func newTestPasteEngine(
@@ -225,7 +277,7 @@ func TestEngine_CtrlV_PreloadsMultiMIME_AndPreventDefaultCancelsText(t *testing.
 		if !ok {
 			return
 		}
-		gotImage = ce.Items["image/png"]
+		gotImage = ce.Item["image/png"]
 		gotText = ce.Text()
 		if len(gotImage) > 0 {
 			ce.PreventDefault()
@@ -262,7 +314,7 @@ func TestEngine_BracketedPaste_EnrichesMultiMIME_AndPreventDefaultCancelsText(t 
 		if !ok {
 			return
 		}
-		gotImage = ce.Items["image/png"]
+		gotImage = ce.Item["image/png"]
 		gotText = ce.Text()
 		if len(gotImage) > 0 {
 			ce.PreventDefault()

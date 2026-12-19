@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"golang.org/x/image/tiff"
@@ -53,8 +54,9 @@ func TestDarwinClipboard(t *testing.T) {
 			pb := appkit.NewUniquePasteboard()
 			defer pb.ReleaseGlobally()
 			backend := darwinBackend{pasteboard: func() appkit.Pasteboard { return pb }}
-			if err := backend.write(t.Context(), tc.mime, tc.data); err != nil {
-				t.Fatal(err)
+			kept, err := backend.write(t.Context(), coreclip.Item{tc.mime: tc.data})
+			if err != nil || !slices.Equal(kept, []string{tc.mime}) {
+				t.Fatalf("write = %v, %v; want %s", kept, err, tc.mime)
 			}
 			formats, err := backend.listFormats(t.Context())
 			if err != nil || !slices.Contains(formats, tc.mime) {
@@ -84,6 +86,32 @@ func TestDarwinClipboard(t *testing.T) {
 	}
 }
 
+func TestDarwinItemReplacement(t *testing.T) {
+	defer foundation.LockThreadWithPool()()
+	pb := appkit.NewUniquePasteboard()
+	defer pb.ReleaseGlobally()
+	backend := darwinBackend{pasteboard: func() appkit.Pasteboard { return pb }}
+
+	for _, item := range []coreclip.Item{
+		{"text/html": []byte("<b>Hello</b>"), "text/plain": []byte("Hello")},
+		{"text/plain": []byte("Next")},
+	} {
+		kept, err := backend.write(t.Context(), item)
+		if err != nil || !slices.Equal(kept, item.Formats()) {
+			t.Fatalf("write = %v, %v; want %v", kept, err, item.Formats())
+		}
+		for _, mime := range item.Formats() {
+			got, err := backend.read(t.Context(), mime)
+			if err != nil || !bytes.Equal(got, item[mime]) {
+				t.Fatalf("read %s = %q, %v; want %q", mime, got, err, item[mime])
+			}
+		}
+	}
+	if _, ok := pb.DataForType("public.html"); ok {
+		t.Fatal("text-only write retained HTML")
+	}
+}
+
 func BenchmarkDarwinClipboardTextRoundTrip(b *testing.B) {
 	defer foundation.LockThreadWithPool()()
 	pb := appkit.NewUniquePasteboard()
@@ -91,7 +119,7 @@ func BenchmarkDarwinClipboardTextRoundTrip(b *testing.B) {
 	backend := darwinBackend{pasteboard: func() appkit.Pasteboard { return pb }}
 	text := []byte("héllo 🪁")
 	for b.Loop() {
-		if err := backend.write(b.Context(), "text/plain", text); err != nil {
+		if _, err := backend.write(b.Context(), coreclip.Item{"text/plain": text}); err != nil {
 			b.Fatal(err)
 		}
 		got, err := backend.read(b.Context(), "text/plain")

@@ -58,7 +58,7 @@ Run any of them with `go run ./examples/gfx/<name>`. Start with `App` in each de
 
 The **Clipboard** workbench and **Resource launcher** live inside [Desktop capabilities](gfx/capabilities/):
 
-- **Clipboard tab**: copy the editable draft, paste text into a separate preview, list MIME formats, read and write custom MIME payloads, and inspect `ClipboardEvent` paste items.
+- **Clipboard tab**: copy the editable draft, paste text into a separate preview, list MIME formats, write an item with several formats, read custom MIME payloads, and inspect the formats in a pasted `ClipboardEvent.Item`.
 - **Launcher tab**: open URLs (`open.URL`), open local files and folders (`open.Path`), or reveal items in the file manager (`open.Reveal`) with editable targets and presets.
 
 Opening the showcase does not read or write the system clipboard, open a browser, or launch a file handler until you click an action.

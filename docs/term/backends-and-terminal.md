@@ -133,6 +133,12 @@ Use `term.TerminalFrom(doc)` rather than writing terminal escapes into standard 
 | `ExecProcess(ctx, cmd)` | Suspend the backend, run an interactive subprocess, and resume rendering |
 | `OnClose(fn)` / `IsClosed()` | Register a host shutdown callback and query shutdown state |
 
+The default `Clipboard()` proxy submits `text/plain` once through the backend's
+`Set`. `Write(ctx, item)` resolves with just `text/plain` or rejects if the item
+lacks it. The result confirms submission, not delivery. UV sends OSC 52, WASM
+stores text in memory, and the headless backend discards it. For multi-format
+writes, install a [local clipboard provider](../platforms/clipboard.md).
+
 ## Running an interactive command
 
 `ExecProcess` lends the terminal to a child and waits for it to exit. Call it from an event handler or a background goroutine. For example, to edit a file with an editor executable selected by the user:

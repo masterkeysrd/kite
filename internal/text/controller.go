@@ -577,7 +577,7 @@ func (b *Controller) handleCopy(ev event.Event) {
 		return
 	}
 	if b.isMasked() {
-		delete(ce.Items, event.MimeTextPlain)
+		delete(ce.Item, event.MimeTextPlain)
 		ev.PreventDefault()
 		ev.StopPropagation()
 		return
@@ -599,7 +599,7 @@ func (b *Controller) handleCut(ev event.Event) {
 		return
 	}
 	if b.isMasked() {
-		delete(ce.Items, event.MimeTextPlain)
+		delete(ce.Item, event.MimeTextPlain)
 		ev.PreventDefault()
 		ev.StopPropagation()
 		return

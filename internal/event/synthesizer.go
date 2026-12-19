@@ -244,7 +244,7 @@ func (s *Synthesizer) processKey(raw *RawKey) []pub.Event {
 		}
 	case raw.MatchString("ctrl+v", "cmd+v", "alt+v"):
 		// Emit a paste event. The engine or document will handle fetching
-		// data from providers if the Items map is empty.
+		// data from providers if the item has no formats.
 		ce := pub.NewClipboardEvent(pub.EventPaste, pub.ClipboardPaste)
 		if s.focus != nil {
 			if ie, ok := any(ce).(pub.InternalEvent); ok {
@@ -444,7 +444,7 @@ func (s *Synthesizer) processBracketedPaste(raw *RawPaste) []pub.Event {
 			ie.SetTarget(s.focus.FocusedTarget())
 		}
 	}
-	ce.Items["text/plain"] = []byte(raw.Text)
+	ce.Item["text/plain"] = []byte(raw.Text)
 	s.outBuf = append(s.outBuf, pe, ce)
 	return s.outBuf
 }
@@ -460,7 +460,7 @@ func (s *Synthesizer) processClipboard(raw *RawClipboard) []pub.Event {
 		}
 	}
 	// We use the raw content to preserve any newlines or other whitespace.
-	ce.Items["text/plain"] = []byte(raw.Content)
+	ce.Item["text/plain"] = []byte(raw.Content)
 	s.outBuf = append(s.outBuf, ce)
 	return s.outBuf
 }
@@ -594,7 +594,7 @@ func (s *Synthesizer) populateClipboard(ce *pub.ClipboardEvent) {
 		if sp, ok := focused.(pub.SelectionProvider); ok {
 			text := sp.SelectedText()
 			if text != "" {
-				ce.Items["text/plain"] = []byte(text)
+				ce.Item["text/plain"] = []byte(text)
 			}
 		}
 	}

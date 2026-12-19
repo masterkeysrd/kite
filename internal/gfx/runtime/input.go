@@ -196,12 +196,12 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		}
 		clip, isClipboard := ev.(*event.ClipboardEvent)
 		if isClipboard && clip.Type() == event.EventPaste &&
-			len(clip.Items) == 0 && e.Platform().Clipboard() != nil {
+			len(clip.Item) == 0 && e.Platform().Clipboard() != nil {
 			ctx := scheduler.WithTask(context.Background(), e.Scheduler())
 			e.Platform().Clipboard().ReadText(ctx).Then(func(s string) {
 				e.PostMacro(func() {
 					if n.IsConnected() {
-						clip.Items["text/plain"] = []byte(s)
+						clip.Item["text/plain"] = []byte(s)
 						e.deliver(n, clip)
 					}
 				})

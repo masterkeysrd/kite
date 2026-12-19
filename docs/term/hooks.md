@@ -244,6 +244,11 @@ var SessionShell = kitex.FC("SessionShell", func(p SessionProps) kitex.Node {
 
 `ui.UseTerminal()` gives access to the full [`term.Terminal`](backends-and-terminal.md#services-on-the-document) service surface — including `Clipboard()`, `Cursor()`, `Window()`, `Scheduler()`, `SetProgramStatus(...)`, and `ExecProcess(...)`.
 
+Use `host.Clipboard().WriteText(ctx, text)` for plain text. For rich content,
+pass a single `core/clipboard.Item` to `Write(ctx, item)` and check the returned
+MIME types. Include `text/plain` for the default terminal proxy. Each call
+replaces the whole item; see the [clipboard guide](../platforms/clipboard.md).
+
 ```go
 var LogActions = kitex.FC("LogActions", func(kitex.NoProps) kitex.Node {
 	getTerm := ui.UseTerminal()

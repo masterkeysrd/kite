@@ -209,11 +209,22 @@ cb := clipboard.New()
 
 </kite-platforms>
 
-Use the handler's `ctx` on either port to route the result to the caller's loop:
+`event.ClipboardEvent.Item` is a `core/clipboard.Item`. To copy several
+representations explicitly, send one item rather than separate writes. Import
+`core/clipboard` as `coreclip` and use the asynchronous handler's `ctx`:
 
 ```go
-cb.WriteText(ctx, doc.Selection().String()).Catch(logClipboardError)
-cb.Write(ctx, "text/markdown", []byte("**selected**")).Catch(logClipboardError)
+item := coreclip.Item{
+	"text/plain": []byte("selected"),
+	"text/html":  []byte("<strong>selected</strong>"),
+}
+
+kept, err := cb.Write(ctx, item).Await(ctx)
+if err != nil {
+	logClipboardError(err)
+	return
+}
+showFormats(kept)
 
 formats, err := cb.ListFormats(ctx).Await(ctx)
 if err != nil {
@@ -228,5 +239,5 @@ if slices.Contains(formats, "image/png") {
 ```
 
 Handle errors explicitly rather than assuming every platform or terminal supports every
-MIME format. For `Write(ctx, mime, data)` and custom paste handling, see
+MIME format. For `Write(ctx, item)` and custom paste handling, see
 [Clipboard](../platforms/clipboard.md).

@@ -9,6 +9,9 @@ import (
 	"image/png"
 	"slices"
 	"strings"
+	"sync"
+
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
@@ -62,6 +65,8 @@ func (b *darwinBackend) listFormats(ctx context.Context) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	pasteboardAccess.RLock()
+	defer pasteboardAccess.RUnlock()
 	defer foundation.LockThreadWithPool()()
 	return mapDarwinUTIs(b.board().Types()), nil
 }
@@ -85,6 +90,8 @@ func (b *darwinBackend) read(ctx context.Context, mime string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	pasteboardAccess.RLock()
+	defer pasteboardAccess.RUnlock()
 	defer foundation.LockThreadWithPool()()
 	pb := b.board()
 	uti := darwinType(mime)
@@ -114,12 +121,38 @@ func (b *darwinBackend) read(ctx context.Context, mime string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func (b *darwinBackend) write(ctx context.Context, mime string, data []byte) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
+var pasteboardAccess sync.RWMutex
+
+func (b *darwinBackend) write(ctx context.Context, item coreclip.Item) ([]string, error) {
+	pasteboardAccess.Lock()
+	defer pasteboardAccess.Unlock()
 	defer foundation.LockThreadWithPool()()
-	pb := b.board()
+
+	var pb appkit.Pasteboard
+	r := replacement{
+		open: func(commit func() error) error {
+			pb = b.board()
+
+			return commit()
+		},
+		empty: func() error {
+			pb.ClearContents()
+
+			return nil
+		},
+		prepare: func(mime string, data []byte) (func() error, error) {
+			if !strings.Contains(mime, "/") {
+				return nil, ErrUnsupported
+			}
+
+			return func() error { return setDarwinFormat(pb, mime, data) }, nil
+		},
+	}
+
+	return r.write(ctx, item)
+}
+
+func setDarwinFormat(pb appkit.Pasteboard, mime string, data []byte) error {
 	uti := darwinType(mime)
 	var ok bool
 	if mime == "text/plain" {
@@ -130,5 +163,6 @@ func (b *darwinBackend) write(ctx context.Context, mime string, data []byte) err
 	if !ok {
 		return fmt.Errorf("clipboard: failed to write %s", mime)
 	}
+
 	return nil
 }

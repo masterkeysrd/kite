@@ -1,8 +1,8 @@
 # `platform/clipboard`
 
-Optional OS-native [`clipboard.Clipboard`](../../core/clipboard/clipboard.go) provider for Kite with multi-MIME support (`text/plain`, `text/html`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, and `text/uri-list`).
+Optional OS-native [`clipboard.Clipboard`](../../core/clipboard/clipboard.go) provider for Kite. The clipboard holds one item, and an item carries one piece of content in several formats (`text/plain`, `text/html`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, and `text/uri-list`).
 
-The package is port-neutral. On the GFX port, windows and panels use this provider by default (`AppConfig.Clipboard` nil installs the operating system's clipboard), and `AppConfig.Clipboard` replaces it for every surface. On the Terminal port, Kite uses terminal OSC 52 via [`runtime.ClipboardProxy`](../../internal/term/runtime/terminal.go) by default, which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `term.WithClipboard(clipboard.New())` when constructing the engine.
+The package is port-neutral. On the GFX port, windows and panels use this provider by default (`AppConfig.Clipboard` nil installs the operating system's clipboard), and `AppConfig.Clipboard` replaces it for every surface. On the Terminal port, Kite uses terminal OSC 52 via [`runtime.ClipboardProxy`](../../internal/term/runtime/terminal.go) by default, which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `term.WithClipboard(clipboard.New())` when constructing the app.
 
 ## Usage
 
@@ -16,7 +16,7 @@ func setup(el dom.Element, attachImage func(string, []byte)) {
 			return
 		}
 
-		if data, ok := ce.Items["image/png"]; ok {
+		if data, ok := ce.Item["image/png"]; ok {
 			ce.PreventDefault() // skips the field's default text insertion
 			attachImage("image/png", data)
 		}
@@ -34,7 +34,7 @@ See also the [clipboard guide](../../docs/platforms/clipboard.md).
 ## How It Works with Kite's Paste Pipeline
 
 1. **`KeyDown` cancellation:** Calling `PreventDefault()` on a `Ctrl+V` / `Cmd+V` `KeyDown` event aborts `EventPaste`.
-2. **Pre-dispatch multi-MIME loading:** Before dispatching `EventPaste` to the focused element, the engine calls `ListFormats()` and `Read(mime)` to populate `ce.Items` (and enriches `RawPasteEvent` with any non-`text/plain` formats available).
+2. **Pre-dispatch multi-MIME loading:** Before dispatching `EventPaste` to the focused element, the app calls `ListFormats()` and `Read(mime)` to populate `ce.Item` (and enriches `RawPasteEvent` with any non-`text/plain` formats available).
 3. **Cancelable default action:** `<input>` and `<textarea>` insert `ce.Text()` as a post-dispatch default action only when `!ce.DefaultPrevented()`.
 
 ## Platform Support
@@ -51,12 +51,23 @@ Browsers normally require a secure context (HTTPS or localhost) and may require 
 
 Other platforms compile cleanly and return `clipboard.ErrUnsupported`.
 
+The table lists what can be read. A write replaces the clipboard with one item:
+
+| OS | Formats a write keeps |
+|---|---|
+| **macOS** | Every supported format of the item |
+| **Windows** | `text/plain`, `text/html` and `image/png` |
+| **Browser (js/wasm)** | Every format the browser's `ClipboardItem` accepts |
+| **Linux** | One format: `text/plain` when the item has it, otherwise the first by sorted MIME type (`xsel` writes plain text only) |
+
+A terminal over OSC 52 keeps `text/plain` only.
+
 ## Direct API
 
 `SystemClipboard` implements `clipboard.Clipboard` (also exposed as `term.Clipboard` and `gfx.Clipboard`):
 
-- `ListFormats() *promise.Promise[[]string]`
-- `Read(mime string) *promise.Promise[[]byte]`
-- `ReadText() *promise.Promise[string]`
-- `Write(mime string, data []byte) *promise.Promise[struct{}]`
-- `WriteText(text string) *promise.Promise[struct{}]`
+- `ListFormats(ctx) *promise.Promise[[]string]`
+- `Read(ctx, mime string) *promise.Promise[[]byte]`
+- `ReadText(ctx) *promise.Promise[string]`
+- `Write(ctx, item clipboard.Item) *promise.Promise[[]string]` replaces the clipboard with one item and resolves with the formats it kept. It rejects when nothing could be stored.
+- `WriteText(ctx, text string) *promise.Void` writes an item with `text/plain` alone.

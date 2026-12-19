@@ -2,12 +2,15 @@ package gfx_test
 
 import (
 	"context"
+	"errors"
 	"image"
 	"os"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/masterkeysrd/kite/core/clipboard"
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -51,8 +54,14 @@ func (c *textClipboard) Read(context.Context, string) *promise.Promise[[]byte] {
 	return promise.Resolved([]byte(c.text))
 }
 
-func (c *textClipboard) Write(ctx context.Context, _ string, data []byte) *promise.Void {
-	return c.WriteText(ctx, string(data))
+func (c *textClipboard) Write(_ context.Context, item clipboard.Item) *promise.Promise[[]string] {
+	text, ok := item["text/plain"]
+	if !ok {
+		return promise.RejectedPromise[[]string](errors.ErrUnsupported)
+	}
+	c.text = string(text)
+
+	return promise.Resolved([]string{"text/plain"})
 }
 
 func TestClipboardRoundTrip(t *testing.T) {

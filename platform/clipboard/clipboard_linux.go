@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 )
 
 type linuxBackend struct{}
@@ -80,7 +82,13 @@ func (b *linuxBackend) read(ctx context.Context, mime string) ([]byte, error) {
 	return nil, ErrUnsupported
 }
 
-func (b *linuxBackend) write(ctx context.Context, mime string, data []byte) error {
+func (b *linuxBackend) write(ctx context.Context, item coreclip.Item) ([]string, error) {
+	return writeOne(item, func(mime string, data []byte) error {
+		return setLinuxFormat(ctx, mime, data)
+	})
+}
+
+func setLinuxFormat(ctx context.Context, mime string, data []byte) error {
 	if isWayland() {
 		if path, err := exec.LookPath("wl-copy"); err == nil {
 			cmd := exec.CommandContext(ctx, path, "--type", mime)

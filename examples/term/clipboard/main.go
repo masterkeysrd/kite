@@ -136,7 +136,8 @@ func App() dom.Element {
 }
 
 func pasteStatus(e *event.ClipboardEvent) string {
-	for mime, data := range e.Items {
+	for _, mime := range e.Item.Formats() {
+		data := e.Item[mime]
 		if strings.HasPrefix(mime, "image/") {
 			return fmt.Sprintf("IMAGE DATA RECEIVED (%s): %d bytes", mime, len(data))
 		}

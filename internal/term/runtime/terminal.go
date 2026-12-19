@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"sync"
 	"time"
+
+	"github.com/masterkeysrd/kite/core/clipboard"
 
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/promise"
@@ -186,7 +189,11 @@ func (c *ClipboardProxy) WriteText(
 	ctx context.Context,
 	text string,
 ) *promise.Void {
-	return c.Write(ctx, "text/plain", []byte(text))
+	p, done := promise.Deferred[promise.None](ctx)
+	_, err := c.submit(ctx, clipboard.Item{"text/plain": []byte(text)})
+	done(promise.None{}, err)
+
+	return p
 }
 
 // ListFormats reports terminal text support.
@@ -238,14 +245,27 @@ func (c *ClipboardProxy) read(ctx context.Context, mime string) ([]byte, error) 
 	return nil, ctx.Err()
 }
 
-// Write submits a MIME payload and acknowledges submission on the caller's loop.
+// Write submits only text/plain. Set acknowledges submission, not OS storage.
 func (c *ClipboardProxy) Write(
 	ctx context.Context,
-	mime string,
-	data []byte,
-) *promise.Void {
-	p, done := promise.Deferred[promise.None](ctx)
-	c.e.backend.Clipboard().Set(mime, data)
-	done(promise.None{}, nil)
+	item clipboard.Item,
+) *promise.Promise[[]string] {
+	p, done := promise.Deferred[[]string](ctx)
+	done(c.submit(ctx, item))
+
 	return p
+}
+
+func (c *ClipboardProxy) submit(ctx context.Context, item clipboard.Item) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	text, ok := item["text/plain"]
+	if !ok {
+		return nil, errors.ErrUnsupported
+	}
+
+	c.e.backend.Clipboard().Set("text/plain", slices.Clone(text))
+
+	return []string{"text/plain"}, nil
 }

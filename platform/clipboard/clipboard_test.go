@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"testing"
+
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 )
 
 type fakePlatformBackend struct {
@@ -29,15 +31,13 @@ func (f *fakePlatformBackend) read(_ context.Context, mime string) ([]byte, erro
 	return f.items[mime], nil
 }
 
-func (f *fakePlatformBackend) write(_ context.Context, mime string, data []byte) error {
+func (f *fakePlatformBackend) write(_ context.Context, item coreclip.Item) ([]string, error) {
 	if f.err != nil {
-		return f.err
+		return nil, f.err
 	}
-	if f.items == nil {
-		f.items = make(map[string][]byte)
-	}
-	f.items[mime] = append([]byte(nil), data...)
-	return nil
+	f.items = item
+
+	return item.Formats(), nil
 }
 
 func TestSystemClipboard_MultiMIME(t *testing.T) {

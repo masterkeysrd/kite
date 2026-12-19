@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/masterkeysrd/kite/core/clipboard"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
@@ -20,7 +21,7 @@ const (
 	clipboardNoText       = "Pasted text will appear here."
 	clipboardNoFormats    = "Select List formats to inspect the clipboard."
 	clipboardNoMIMEData   = "Read MIME payload will appear here."
-	clipboardNoPasteEvent = "Paste into any input (Ctrl+V / Cmd+V) to inspect MIME items."
+	clipboardNoPasteEvent = "Paste into any input (Ctrl+V / Cmd+V) to inspect MIME formats."
 	initialMIMEType       = "text/html"
 	initialMIMEData       = "<b>Hello</b> from <i>Kite</i>!"
 )
@@ -197,7 +198,7 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 		if !ops.Begin("Listing formats") {
 			return
 		}
-		items, err := ops.Service.ListFormats(ctx).Await(ctx)
+		formats, err := ops.Service.ListFormats(ctx).Await(ctx)
 		if err != nil {
 			ops.Fail("List formats")(err)
 			return
@@ -205,14 +206,14 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 		if ctx.Err() != nil {
 			return
 		}
-		result := strings.Join(items, "\n")
-		if len(items) == 0 {
+		result := strings.Join(formats, "\n")
+		if len(formats) == 0 {
 			result = "No formats available."
 		}
 		setFormats(result)
 		ops.Done(
 			"Updated the clipboard format list.",
-			fmt.Sprintf("listed %d format(s)", len(items)),
+			fmt.Sprintf("listed %d format(s)", len(formats)),
 		)
 	})
 
@@ -311,6 +312,7 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 
 	mimeType, setMIMEType := kitex.UseState(initialMIMEType)
 	mimeData, setMIMEData := kitex.UseState(initialMIMEData)
+	plain, setPlain := kitex.UseState("Hello from Kite!")
 	mimeOutput, setMIMEOutput := kitex.UseState(clipboardNoMIMEData)
 
 	applyPreset := func(preset mimePreset) {
@@ -329,8 +331,11 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 		if !ops.Begin("Writing " + mime) {
 			return
 		}
-		payload := []byte(mimeData())
-		_, err := ops.Service.Write(ctx, mime, payload).Await(ctx)
+		item := clipboard.Item{mime: []byte(mimeData())}
+		if mime == "text/html" {
+			item["text/plain"] = []byte(plain())
+		}
+		kept, err := ops.Service.Write(ctx, item).Await(ctx)
 		if err != nil {
 			ops.Fail("Write MIME")(err)
 			return
@@ -339,8 +344,8 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 			return
 		}
 		ops.Done(
-			fmt.Sprintf("Wrote %s to the clipboard.", mime),
-			fmt.Sprintf("wrote %s (%d bytes)", mime, len(payload)),
+			fmt.Sprintf("Wrote %s to the clipboard.", strings.Join(kept, ", ")),
+			"wrote "+strings.Join(kept, ", "),
 		)
 	})
 
@@ -393,6 +398,16 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 			AccessibleLabel: "MIME payload",
 			Style:           s.Field,
 			OnChange:        setMIMEData,
+		}),
+		kitex.If(strings.TrimSpace(mimeType()) == "text/html", func() kitex.Node {
+			return ui.TextInput(ui.TextInputProps{
+				ID:              "clip-plain-fallback",
+				Value:           plain(),
+				Placeholder:     "Plain text fallback",
+				AccessibleLabel: "Plain text fallback",
+				Style:           s.Field,
+				OnChange:        setPlain,
+			})
 		}),
 		ButtonRow(
 			Action.Props(ActionProps{
@@ -494,20 +509,16 @@ func formatMIMEPayload(mime string, data []byte) string {
 }
 
 func formatPasteEvent(ce *gfx.ClipboardEvent) string {
-	if ce == nil || len(ce.Items) == 0 {
-		return "Paste event received with 0 items."
+	if ce == nil || len(ce.Item) == 0 {
+		return "Paste event received with 0 formats."
 	}
-	keys := make([]string, 0, len(ce.Items))
-	for k := range ce.Items {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
+	keys := ce.Item.Formats()
 
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s (%d B)", k, len(ce.Items[k])))
+		parts = append(parts, fmt.Sprintf("%s (%d B)", k, len(ce.Item[k])))
 	}
-	summary := "Items: " + strings.Join(parts, ", ")
+	summary := "Formats: " + strings.Join(parts, ", ")
 	if txt := ce.Text(); txt != "" {
 		summary += "\nText: " + txt
 	}

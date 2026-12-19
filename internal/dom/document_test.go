@@ -2,6 +2,7 @@ package dom
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
@@ -123,7 +124,7 @@ func TestDocumentWithoutTerminal(t *testing.T) {
 
 	paste := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	doc.handlePaste(paste)
-	if len(paste.Items) != 0 {
+	if len(paste.Item) != 0 {
 		t.Fatal("paste without a terminal should leave the clipboard event empty")
 	}
 }
@@ -158,11 +159,14 @@ func (m *mockClipboard) Read(_ context.Context, mime string) *promise.Promise[[]
 	return promise.Resolved([]byte(nil))
 }
 
-func (m *mockClipboard) Write(_ context.Context, mime string, data []byte) *promise.Void {
-	if mime == event.MimeTextPlain {
-		m.data = string(data)
+func (m *mockClipboard) Write(_ context.Context, item clipboard.Item) *promise.Promise[[]string] {
+	text, ok := item["text/plain"]
+	if !ok {
+		return promise.RejectedPromise[[]string](errors.ErrUnsupported)
 	}
-	return promise.Resolved(promise.None{})
+	m.data = string(text)
+
+	return promise.Resolved([]string{"text/plain"})
 }
 
 func TestDocument_ClipboardCopy(t *testing.T) {
@@ -201,15 +205,15 @@ func TestDocument_ClipboardPasteFallback(t *testing.T) {
 	BindHost(doc, cb, &cb.HostLoop)
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 
-	// Initially event should have no items
-	if len(ce.Items) != 0 {
-		t.Fatal("expected new event to have no items")
+	// Initially the event has no formats.
+	if len(ce.Item) != 0 {
+		t.Fatal("expected new event to have no formats")
 	}
 
 	// Manually dispatch to document handler
 	doc.handlePaste(ce)
 
-	// RequestClipboard is async, it doesn't populate ce.Items immediately.
+	// RequestClipboard is async, it doesn't populate ce.Item immediately.
 	// We just verify that Document called RequestClipboard (which in our mock is a no-op but we can add a flag).
 }
 
@@ -230,7 +234,7 @@ func TestDocument_ClipboardCopy_PrioritizesExistingData(t *testing.T) {
 	BindHost(doc, cb, &cb.HostLoop)
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	// Simulate a focused element already populating the event
-	ce.Items[event.MimeTextPlain] = []byte("Local Selection")
+	ce.Item[event.MimeTextPlain] = []byte("Local Selection")
 
 	doc.handleCopy(ce)
 

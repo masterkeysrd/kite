@@ -2,11 +2,14 @@ package ui_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"sync/atomic"
 	"testing"
+
+	"github.com/masterkeysrd/kite/core/clipboard"
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -341,8 +344,12 @@ func (hookFakeClipboard) ListFormats(_ context.Context) *promise.Promise[[]strin
 func (hookFakeClipboard) Read(context.Context, string) *promise.Promise[[]byte] {
 	return promise.Resolved([]byte("ok"))
 }
-func (hookFakeClipboard) Write(context.Context, string, []byte) *promise.Void {
-	return promise.Resolved(promise.None{})
+func (hookFakeClipboard) Write(_ context.Context, item clipboard.Item) *promise.Promise[[]string] {
+	if len(item) == 0 {
+		return promise.RejectedPromise[[]string](errors.ErrUnsupported)
+	}
+
+	return promise.Resolved(item.Formats())
 }
 
 func TestUseClipboardResolvesHostProvider(t *testing.T) {

@@ -894,9 +894,9 @@ func (d *Document) handleCopy(ev event.Event) {
 
 	// If the event doesn't already have text (e.g. from a focused element's
 	// local selection), use the global document selection.
-	if _, hasText := ce.Items[event.MimeTextPlain]; !hasText {
+	if _, hasText := ce.Item[event.MimeTextPlain]; !hasText {
 		if text := d.selection.String(); text != "" {
-			ce.Items[event.MimeTextPlain] = []byte(text)
+			ce.Item[event.MimeTextPlain] = []byte(text)
 		}
 	}
 
@@ -917,9 +917,9 @@ func (d *Document) handlePaste(ev event.Event) {
 		return
 	}
 
-	// If the items map is empty (e.g. a raw Ctrl+V that hasn't been handled
+	// If the item has no formats (e.g. a raw Ctrl+V that hasn't been handled
 	// by a terminal extension), populate from system clipboard provider.
-	if len(ce.Items) != 0 {
+	if len(ce.Item) != 0 {
 		return
 	}
 

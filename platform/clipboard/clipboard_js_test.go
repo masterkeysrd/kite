@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall/js"
 	"testing"
+
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 )
 
 func installClipboard(t *testing.T) js.Value {
@@ -30,9 +32,12 @@ func installClipboard(t *testing.T) js.Value {
 		const clipboard = {
 			text: '',
 			items: [],
+			writes: 0,
 
 			async writeText(text) {
+				this.writes++;
 				this.text = text;
+				this.items = [new ClipboardItem({'text/plain': new Blob([text])})];
 			},
 
 			async readText() {
@@ -40,7 +45,10 @@ func installClipboard(t *testing.T) js.Value {
 			},
 
 			async write(items) {
+				this.writes++;
 				this.items = items;
+				const plain = items[0].payloads['text/plain'];
+				this.text = plain ? await plain.text() : '';
 			},
 
 			async read() {
@@ -93,8 +101,9 @@ func TestBrowserClipboardRoundTrip(t *testing.T) {
 	}
 
 	payload := []byte{0x89, 'P', 'N', 'G', 0, 0xff}
-	if _, err := clipboard.Write(ctx, "image/png", payload).Await(ctx); err != nil {
-		t.Fatal(err)
+	kept, err := clipboard.Write(ctx, coreclip.Item{"image/png": payload}).Await(ctx)
+	if err != nil || !slices.Equal(kept, []string{"image/png"}) {
+		t.Fatalf("Write = %v, %v; want image/png", kept, err)
 	}
 	formats, err := clipboard.ListFormats(ctx).Await(ctx)
 	if err != nil || !slices.Equal(formats, []string{"image/png"}) {
@@ -103,6 +112,47 @@ func TestBrowserClipboardRoundTrip(t *testing.T) {
 	data, err := clipboard.Read(ctx, "image/png").Await(ctx)
 	if err != nil || !bytes.Equal(data, payload) {
 		t.Fatalf("Read(image/png): %x, %v", data, err)
+	}
+}
+
+func TestBrowserItemReplacement(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want []string
+	}{
+		{name: "rich", want: []string{"text/html", "text/plain"}},
+		{name: "text only", want: []string{"text/plain"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := installClipboard(t)
+			if tc.name == "text only" {
+				mock.Delete("write")
+			}
+			ctx := t.Context()
+			item := coreclip.Item{
+				"text/plain": []byte("Hello"),
+				"text/html":  []byte("<b>Hello</b>"),
+				"x/unknown":  {1},
+			}
+			cb := New()
+			kept, err := cb.Write(ctx, item).Await(ctx)
+			if err != nil || !slices.Equal(kept, tc.want) || mock.Get("writes").Int() != 1 {
+				t.Fatalf("write = %v, %v; want one write of %v", kept, err, tc.want)
+			}
+			formats, err := cb.ListFormats(ctx).Await(ctx)
+			if err != nil || !slices.Equal(formats, tc.want) {
+				t.Fatalf("stored formats = %v, %v; want %v", formats, err, tc.want)
+			}
+			if mock.Get("items").Length() != 1 {
+				t.Fatal("expected one ClipboardItem")
+			}
+			for _, mime := range tc.want {
+				got, err := cb.Read(ctx, mime).Await(ctx)
+				if err != nil || !bytes.Equal(got, item[mime]) {
+					t.Fatalf("read %s = %q, %v; want %q", mime, got, err, item[mime])
+				}
+			}
+		})
 	}
 }
 

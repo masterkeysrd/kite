@@ -42,6 +42,11 @@ func (p Pasteboard) DataForType(uti string) ([]byte, bool) {
 	return data.Bytes(), !data.IsNil()
 }
 
+// ClearContents starts a new item before setting its representations.
+func (p Pasteboard) ClearContents() {
+	foundation.Send0(p.id, selClearContents)
+}
+
 func (p Pasteboard) SetStringForType(text, uti string) bool {
 	value := foundation.NewString(text)
 	if value.ID() == 0 {
@@ -51,7 +56,6 @@ func (p Pasteboard) SetStringForType(text, uti string) bool {
 	if kind.ID() == 0 {
 		return false
 	}
-	foundation.Send0(p.id, selClearContents)
 	return uint8(foundation.Send2(p.id, selSetStringForType, uintptr(value.ID()), uintptr(kind.ID()))) != 0
 }
 
@@ -61,7 +65,6 @@ func (p Pasteboard) SetDataForType(data []byte, uti string) bool {
 	if value.IsNil() || kind.ID() == 0 {
 		return false
 	}
-	foundation.Send0(p.id, selClearContents)
 	return uint8(foundation.Send2(p.id, selSetDataForType, uintptr(value.ID()), uintptr(kind.ID()))) != 0
 }
 

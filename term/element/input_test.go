@@ -160,7 +160,7 @@ func TestInput_HandlePaste(t *testing.T) {
 
 	// Manually dispatch a paste event.
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	ce.Items["text/plain"] = []byte("world")
+	ce.Item["text/plain"] = []byte("world")
 
 	// Build path for dispatcher.
 	path := []event.EventTarget{doc, inp}
@@ -181,7 +181,7 @@ func TestInput_HandlePaste_PreventDefault(t *testing.T) {
 	})
 
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	ce.Items["text/plain"] = []byte("world")
+	ce.Item["text/plain"] = []byte("world")
 
 	d := internaldom.NewDispatcher()
 	d.Dispatch(ce, []event.EventTarget{inp})

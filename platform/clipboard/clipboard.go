@@ -16,9 +16,13 @@ var ErrUnsupported = errors.New("clipboard: unsupported platform or format")
 type Clipboard = coreclip.Clipboard
 
 type platformBackend interface {
+	// listFormats queries available types on a worker and returns them or an error.
 	listFormats(ctx context.Context) ([]string, error)
+	// read retrieves one representation on a worker or returns a read error.
 	read(ctx context.Context, mime string) ([]byte, error)
-	write(ctx context.Context, mime string, data []byte) error
+	// write replaces the item on a worker and reports the sorted MIME types
+	// stored, or an error if the provider accepted none.
+	write(ctx context.Context, item coreclip.Item) ([]string, error)
 }
 
 // SystemClipboard implements [Clipboard] using the host OS
@@ -49,7 +53,11 @@ func (c *SystemClipboard) ReadText(ctx context.Context) *promise.Promise[string]
 
 // WriteText stores plain text into the OS clipboard.
 func (c *SystemClipboard) WriteText(ctx context.Context, text string) *promise.Void {
-	return c.Write(ctx, "text/plain", []byte(text))
+	return promise.New(ctx, func(ctx context.Context) (promise.None, error) {
+		_, err := c.backend.write(ctx, coreclip.Item{"text/plain": []byte(text)})
+
+		return promise.None{}, err
+	})
 }
 
 // ListFormats returns the deduplicated list of MIME types currently available
@@ -71,10 +79,15 @@ func (c *SystemClipboard) Read(ctx context.Context, mime string) *promise.Promis
 	})
 }
 
-// Write stores data for the given MIME type into the OS clipboard.
-func (c *SystemClipboard) Write(ctx context.Context, mime string, data []byte) *promise.Void {
-	return promise.New(ctx, func(ctx context.Context) (promise.None, error) {
-		return promise.None{}, c.backend.write(ctx, mime, data)
+// Write replaces the OS clipboard with one item and reports its kept formats.
+func (c *SystemClipboard) Write(
+	ctx context.Context,
+	item coreclip.Item,
+) *promise.Promise[[]string] {
+	snapshot := item.Clone()
+
+	return promise.New(ctx, func(ctx context.Context) ([]string, error) {
+		return c.backend.write(ctx, snapshot)
 	})
 }
 
