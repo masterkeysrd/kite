@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -32,8 +33,6 @@ func (f *countingFrames) Record(list *backend.DisplayList) error {
 	f.h.Store(int32(vp.Height * scale))
 	return nil
 }
-
-type fakeClipboard struct{ gfx.Clipboard }
 
 func runAsync(app *gfx.App, ctx context.Context) <-chan error {
 	done := make(chan error, 1)
@@ -254,14 +253,15 @@ func TestRunAfterCloseReturnsImmediately(t *testing.T) {
 func TestOffscreenDefaults(t *testing.T) {
 	headless := gfxtest.NewWindow(t, gfxtest.WindowConfig{})
 	defer headless.Close()
-	if headless.Platform().Clipboard() != nil {
-		t.Fatal("headless engine has a clipboard by default")
+	board := headless.Clipboard()
+	if board == nil || headless.Platform().Clipboard() != board {
+		t.Fatal("expected the default memory clipboard")
 	}
 	if headless.ScaleFactor() != 1 {
 		t.Fatalf("headless scale = %v, want 1", headless.ScaleFactor())
 	}
 
-	clip := fakeClipboard{}
+	clip := new(clipboard.Memory)
 	custom := gfxtest.NewWindow(t, gfxtest.WindowConfig{
 		Width:       10,
 		Height:      10,
@@ -269,7 +269,7 @@ func TestOffscreenDefaults(t *testing.T) {
 		ScaleFactor: 3,
 	})
 	defer custom.Close()
-	if custom.Platform().Clipboard() != gfx.Clipboard(clip) {
+	if custom.Clipboard() != nil || custom.Platform().Clipboard() != clip {
 		t.Fatal("Config.Clipboard was not applied")
 	}
 	if custom.ScaleFactor() != 3 {

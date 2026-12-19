@@ -60,9 +60,26 @@ For imperative elements use `env := gfxtest.New(t, gfxtest.Config{})` without Ki
 The test goroutine owns this document. Read and change the DOM directly, then
 step the loop with `env.Flush()` or a user action. This creates an 800×600 [`gfx/backend/headless`](services.md#where-a-gfx-app-runs) window
 with an in-memory recorder. Set `cfg.Headless.ScaleFactor = 2` for twice the density
-or `cfg.Headless.Clipboard = fake` to supply a clipboard. To mount Kitex after
+or `cfg.Headless.Clipboard` to supply your own clipboard. To mount Kitex after
 configuring a live environment, use `h := uitest.Mount(t, env, node)` once and
 `h.Rerender(next)` for subsequent updates.
+
+## Test clipboard access
+
+`gfxtest.NewWindow` and `gfxtest.New` install a private [memory clipboard](../platforms/clipboard.md).
+Use `win.Clipboard()` or `env.Window.Clipboard()` to seed it and inspect writes:
+
+```go
+board := env.Window.Clipboard()
+board.Seed(clipboard.Item{"text/plain": []byte("notes")})
+```
+
+With `gfxtest.NewApp`, use `driver.Clipboard()` after creating the app. All
+windows and panels on that simulated desktop share it, not the OS clipboard.
+The accessors return nil if you supplied `WindowConfig.Clipboard` or
+`gfx.AppConfig.Clipboard`, even when your provider is itself a `*clipboard.Memory`.
+To test a stepped host without clipboard support, set `WindowConfig.NoClipboard`
+and leave `Clipboard` nil. The window accessor then returns nil too.
 
 ## Send input
 

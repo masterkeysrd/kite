@@ -2,7 +2,6 @@ package ui_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -10,10 +9,8 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
-
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/menu"
-	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -330,30 +327,8 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	}
 }
 
-type hookFakeClipboard struct{}
-
-func (hookFakeClipboard) ReadText(_ context.Context) *promise.Promise[string] {
-	return promise.Resolved("ok")
-}
-func (hookFakeClipboard) WriteText(context.Context, string) *promise.Void {
-	return promise.Resolved(promise.None{})
-}
-func (hookFakeClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
-	return promise.Resolved([]string{"text/plain"})
-}
-func (hookFakeClipboard) Read(context.Context, string) *promise.Promise[[]byte] {
-	return promise.Resolved([]byte("ok"))
-}
-func (hookFakeClipboard) Write(_ context.Context, item clipboard.Item) *promise.Promise[[]string] {
-	if len(item) == 0 {
-		return promise.RejectedPromise[[]string](errors.ErrUnsupported)
-	}
-
-	return promise.Resolved(item.Formats())
-}
-
 func TestUseClipboardResolvesHostProvider(t *testing.T) {
-	var gotNil, gotBound gfx.Clipboard
+	var gotDefault, gotBound gfx.Clipboard
 
 	Probe := func(dst *gfx.Clipboard) kitex.Node {
 		C := kitex.FC("ClipboardProbe", func(kitex.NoProps) kitex.Node {
@@ -363,15 +338,15 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 		return C()
 	}
 
-	envNil := gfxtest.New(t, gfxtest.Config{
+	env := gfxtest.New(t, gfxtest.Config{
 		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
-	uitest.Mount(t, envNil, Probe(&gotNil))
-	if gotNil != nil {
-		t.Fatalf("expected nil clipboard without WithClipboard, got %v", gotNil)
+	uitest.Mount(t, env, Probe(&gotDefault))
+	if board := env.Window.Clipboard(); board == nil || gotDefault != board {
+		t.Fatalf("UseClipboard() = %v, want harness clipboard %v", gotDefault, board)
 	}
 
-	fake := hookFakeClipboard{}
+	fake := new(clipboard.Memory)
 	envBound := gfxtest.New(t, gfxtest.Config{
 		Headless: gfxtest.WindowConfig{
 			Width:     200,

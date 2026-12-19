@@ -3,6 +3,10 @@
 // before checking layout or cells. Keyboard dispatch uses the host
 // loop's listener checkpoints.
 //
+// [New] and [Bind] with a nil app install a single-format memory clipboard
+// unless given a provider. [Environment.MemoryClipboard] returns it for
+// assertions and seeding. Binding an existing app preserves its provider.
+//
 // Use core/dom/domtest for shared queries, state checks and event spies.
 // Use term/ui/uitest to render Kitex components.
 //

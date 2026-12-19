@@ -21,7 +21,7 @@ import (
 )
 
 // WindowConfig describes a manually stepped document. The zero value is a valid 800×600
-// headless engine with embedded fonts, no clipboard and the default theme.
+// headless engine with embedded fonts, a memory clipboard and the default theme.
 type WindowConfig struct {
 	// Width and Height are the viewport size in logical pixels. Zero means
 	// 800 and 600.
@@ -35,8 +35,10 @@ type WindowConfig struct {
 	App gfx.AppConfig
 	// Caps selects the simulated window capabilities.
 	Caps backend.Caps
-	// Clipboard is the clipboard provider. Nil means no clipboard.
+	// Clipboard overrides the default in-memory clipboard.
 	Clipboard gfx.Clipboard
+	// NoClipboard simulates an unavailable provider when Clipboard is nil.
+	NoClipboard bool
 	// ColorScheme is the operating system's preferred scheme.
 	ColorScheme gfx.ColorScheme
 	// Theme is the initial theme snapshot.

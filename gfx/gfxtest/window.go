@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
@@ -35,8 +36,13 @@ type Window struct {
 	be        *headless.Backend
 	target    backend.Window
 	closeOnce sync.Once
+	memory    *clipboard.Memory
 	failure   chan error
 }
+
+// Clipboard returns the memory clipboard installed for this window, or nil
+// when the test supplied its own provider or disabled the default.
+func (w *Window) Clipboard() *clipboard.Memory { return w.memory }
 
 // SteppedApp runs application events on the test goroutine.
 type SteppedApp struct {
@@ -142,6 +148,10 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 	}
 	var supported atomic.Bool
 	supported.Store(b.SupportsTray())
+	var memory *clipboard.Memory
+	if !cfg.NoClipboard {
+		memory = installClipboard(&cfg.Clipboard)
+	}
 	eng := runtime.NewForHandle(runtime.Options{
 		Width: cfg.Width, Height: cfg.Height, ScaleFactor: cfg.ScaleFactor,
 		Fonts: cfg.App.Fonts, ColorScheme: cfg.ColorScheme,
@@ -163,6 +173,7 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 	runtime.OnReady(eng, target.Show)
 	w := &Window{
 		document: eng,
+		memory:   memory,
 		Driver:   d,
 		tb:       tb,
 		be:       b,

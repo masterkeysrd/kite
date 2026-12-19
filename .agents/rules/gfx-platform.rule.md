@@ -120,6 +120,8 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   conventions) or `backend.Caps` (feature support, via `Window.Capabilities`) instead of
   type-asserting optional interfaces.
 - `internal/gfx/runtime` imports the `gfx/backend` contract but never a backend implementation.
+- Test harnesses never fall through to the OS clipboard: `gfxtest` and `termtest` install a
+  `clipboard.Memory` when none is supplied (`TestEnvironmentClipboard`, `TestNewAppClipboard`).
 - Test backends passed to `gfx.New` implement the same contract as native backends.
   `CreateWindow` returns a hidden `backend.Window`. Reads (`ID`, `Size`, `ColorScheme`,
   `Capabilities`) return cached values without a native call; `ID` and `Capabilities` are

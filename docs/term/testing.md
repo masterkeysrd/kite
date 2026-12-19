@@ -34,6 +34,21 @@ Use `domtest.Within(label)` to search just that subtree. `domtest.Expect` stops
 immediately on a nil node and reports mismatches without stopping the chain.
 Use `termtest.Expect` for terminal layout and `termtest.ExpectCursor` for a local caret.
 
+## Test clipboard access
+
+`termtest.New` and `termtest.Bind(t, nil, backend)` install a private
+[memory clipboard](../platforms/clipboard.md). Like a terminal, it keeps one
+format per write: `text/plain` if present, otherwise the first sorted MIME type.
+
+```go
+board := env.MemoryClipboard()
+board.Seed(clipboard.Item{"text/plain": []byte("notes")})
+```
+
+Set `Config.Clipboard` to supply your own provider. Binding an existing app
+keeps its provider. In both cases `env.MemoryClipboard()` returns nil;
+`env.Clipboard()` still returns the app's actual provider.
+
 ## Check contrast
 
 Import `github.com/masterkeysrd/kite/core/color` for WCAG 2 thresholds. `Contrast` reads the

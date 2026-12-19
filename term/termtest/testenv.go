@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
@@ -40,7 +41,12 @@ type Environment struct {
 	pressedButton mouse.Button
 	tb            testing.TB
 	user          domtest.User
+	memory        *clipboard.Memory
 }
+
+// MemoryClipboard returns the single-format clipboard installed by the
+// harness, or nil for a supplied provider or an existing app.
+func (e *Environment) MemoryClipboard() *clipboard.Memory { return e.memory }
 
 // Screen searches the terminal document and its overlays.
 func (e *Environment) Screen() domtest.Screen { return e.Queries.Bind(e.tb) }
@@ -87,6 +93,8 @@ type Config struct {
 	Height int
 	// Caps describes the simulated terminal.
 	Caps backend.Caps
+	// Clipboard overrides the single-format in-memory clipboard.
+	Clipboard term.Clipboard
 }
 
 // New creates a headless terminal. Without a test, the caller must call Close.
@@ -98,15 +106,28 @@ func New(t testing.TB, cfg Config) *Environment {
 		cfg.Height = 24
 	}
 
-	return Bind(t, nil, headless.NewWithCaps(cfg.Width, cfg.Height, cfg.Caps))
+	b := headless.NewWithCaps(cfg.Width, cfg.Height, cfg.Caps)
+
+	return bind(t, nil, b, cfg.Clipboard)
 }
 
-// Bind drives an existing app and its recording backend. A nil app
-// creates one with unlimited task duration. Test cleanup stops the app.
+// Bind drives an existing app without changing its clipboard. A nil app
+// creates one with unlimited task duration and a single-format memory
+// clipboard. Test cleanup stops the app.
 func Bind(t testing.TB, app *term.App, b *headless.Backend) *Environment {
+	return bind(t, app, b, nil)
+}
+
+func bind(t testing.TB, app *term.App, b *headless.Backend, board term.Clipboard) *Environment {
+	var memory *clipboard.Memory
 	if app == nil {
+		if board == nil {
+			memory = clipboard.NewMemory(clipboard.SingleFormat)
+			board = memory
+		}
 		app = term.New(b, term.WithOptions(term.Options{
 			MacroTaskDuration: term.UnlimitedMacroTaskDuration,
+			Clipboard:         board,
 		}))
 	}
 
@@ -114,6 +135,7 @@ func Bind(t testing.TB, app *term.App, b *headless.Backend) *Environment {
 		App:     app,
 		Backend: b,
 		tb:      t,
+		memory:  memory,
 	}
 
 	env.Queries = domtest.ForDocument(env.Document(), env.Flush)

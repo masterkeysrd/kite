@@ -1,8 +1,6 @@
 package gfx_test
 
 import (
-	"context"
-	"errors"
 	"image"
 	"os"
 	"runtime"
@@ -10,11 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/clipboard"
-
 	"github.com/masterkeysrd/kite/core/dom/domtest"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/form"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -33,60 +29,25 @@ import (
 	"golang.org/x/image/font/gofont/gomono"
 )
 
-type textClipboard struct{ text string }
-
-var _ gfx.Clipboard = (*textClipboard)(nil)
-
-func (c *textClipboard) ReadText(ctx context.Context) *promise.Promise[string] {
-	return promise.Resolved(c.text)
-}
-
-func (c *textClipboard) WriteText(ctx context.Context, s string) *promise.Void {
-	c.text = s
-	return promise.Resolved(promise.None{})
-}
-
-func (c *textClipboard) ListFormats(ctx context.Context) *promise.Promise[[]string] {
-	return promise.Resolved([]string{"text/plain"})
-}
-
-func (c *textClipboard) Read(context.Context, string) *promise.Promise[[]byte] {
-	return promise.Resolved([]byte(c.text))
-}
-
-func (c *textClipboard) Write(_ context.Context, item clipboard.Item) *promise.Promise[[]string] {
-	text, ok := item["text/plain"]
-	if !ok {
-		return promise.RejectedPromise[[]string](errors.ErrUnsupported)
-	}
-	c.text = string(text)
-
-	return promise.Resolved([]string{"text/plain"})
-}
-
 func TestClipboardRoundTrip(t *testing.T) {
-	clip := new(textClipboard)
 	env := gfxtest.New(t, gfxtest.Config{
-		Headless: gfxtest.WindowConfig{
-			Width:     200,
-			Height:    60,
-			Clipboard: clip,
-		},
+		Headless: gfxtest.WindowConfig{Width: 200, Height: 60},
 	})
+	clip := env.Window.Clipboard()
 	field := element.TextInput("blue sky")
 	env.Window.Body().AppendChild(field)
 	env.Flush()
 	field.Focus()
 	field.SetSelectionRange(0, 4)
 	env.Play("<Cmd+c>")
-	if clip.text != "blue" {
-		t.Fatalf("copy = %q, want blue", clip.text)
+	if got := string(clip.Item()[event.MimeTextPlain]); got != "blue" {
+		t.Fatalf("copy = %q, want blue", got)
 	}
 	domtest.Expect(t, field).ToHaveValue("blue sky")
 	field.SetSelectionRange(5, 8)
 	env.Play("<Cmd+x>")
-	if clip.text != "sky" {
-		t.Fatalf("cut = %q, want sky", clip.text)
+	if got := string(clip.Item()[event.MimeTextPlain]); got != "sky" {
+		t.Fatalf("cut = %q, want sky", got)
 	}
 	domtest.Expect(t, field).ToHaveValue("blue ")
 	env.Play("<Cmd+v>")

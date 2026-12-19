@@ -5,6 +5,11 @@
 // Configure the headless window through [Config]. Input helpers flush the
 // document loop before returning.
 //
+// The harness installs an in-memory clipboard unless given a provider or
+// a stepped window configured with [WindowConfig.NoClipboard].
+// Use [Window.Clipboard] for a stepped window or [Driver.Clipboard] for
+// the shared clipboard of a live app. Both return nil for supplied providers.
+//
 //	env := gfxtest.New(t, gfxtest.Config{})
 //	field := element.TextInput("")
 //	env.Window.Body().AppendChild(field)

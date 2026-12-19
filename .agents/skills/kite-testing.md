@@ -75,6 +75,9 @@ For live GFX tests call `fp.EnablePopupWindows()` before opening and use
 `fp.Harness(win)` for queries and actions on the owning loop. `fp.WaitForIdle()`
 settles immediate work after external changes. Production loops never wait.
 
+`termtest.New` and `Bind` with a nil app install a single-format memory clipboard. Seed
+and inspect it with `env.MemoryClipboard()`; `Config.Clipboard` or an existing app wins.
+
 Flush after setup before inspecting output. Use `termtest.Expect` for layout and scroll,
 `termtest.ExpectCursor` for a local caret, `env.DumpText()` for diagnostics and
 `env.MatchGolden(t, name)` for stable snapshots. Review golden diffs before accepting.
@@ -94,11 +97,17 @@ env.Play("notes", "<Backspace>")
 domtest.Expect(t, field).ToHaveValue("note").ToBeFocused()
 ```
 
+Stepped GFX windows install an all-format memory clipboard. Seed and inspect it with
+`env.Window.Clipboard()` (a `*clipboard.Memory`: `Seed`, `Item`, `Calls`, `Fail`);
+supply `WindowConfig.Clipboard` to override it or `NoClipboard` to simulate an
+unavailable provider.
+
 GFX input helpers flush automatically. Inspect `env.LastScene()` for drawing commands,
 `env.Definitions()` for texture data, and `env.DumpSVG()` for visual diagnostics.
 Use `gfxtest.NewTrayPanel(t, cfg)` for a hidden panel or `gfxtest.NewDriver()` and
-`gfxtest.NewApp` for multiple surfaces. In live apps, direct DOM access requires a
-posted task on the owning loop.
+`gfxtest.NewApp` for multiple surfaces; `NewApp` shares one memory clipboard across
+them (`driver.Clipboard()`) unless `AppConfig.Clipboard` is set. In live apps, direct
+DOM access requires a posted task on the owning loop.
 
 ## Kitex
 

@@ -2,7 +2,6 @@ package integration_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"maps"
 	"slices"
@@ -12,7 +11,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/core/promise"
 	gfxbackend "github.com/masterkeysrd/kite/gfx/backend"
 	gfxelement "github.com/masterkeysrd/kite/gfx/element"
 	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
@@ -23,51 +21,39 @@ import (
 	termelement "github.com/masterkeysrd/kite/term/element"
 )
 
-type countingBoard struct {
-	item                      clipboard.Item
+type clipboardCounts struct {
 	lists, writes, textWrites int
 	reads                     map[string]int
-	fail                      string
 }
 
-var _ clipboard.Clipboard = (*countingBoard)(nil)
-
-func (b *countingBoard) ReadText(context.Context) *promise.Promise[string] {
-	b.reads[event.MimeTextPlain]++
-
-	return promise.Resolved(string(b.item[event.MimeTextPlain]))
-}
-
-func (b *countingBoard) WriteText(_ context.Context, text string) *promise.Void {
-	b.textWrites++
-	b.item = clipboard.Item{event.MimeTextPlain: []byte(text)}
-
-	return promise.Resolved(promise.None{})
-}
-
-func (b *countingBoard) ListFormats(context.Context) *promise.Promise[[]string] {
-	b.lists++
-	if b.fail == "list" {
-		return promise.RejectedPromise[[]string](errors.ErrUnsupported)
+func countCalls(board *clipboard.Memory) clipboardCounts {
+	counts := clipboardCounts{reads: make(map[string]int)}
+	for _, call := range board.Calls() {
+		switch call.Op {
+		case clipboard.OpReadText, clipboard.OpRead:
+			counts.reads[call.MIME]++
+		case clipboard.OpListFormats:
+			counts.lists++
+		case clipboard.OpWrite:
+			counts.writes++
+		case clipboard.OpWriteText:
+			counts.textWrites++
+		}
 	}
 
-	return promise.Resolved(b.item.Formats())
+	return counts
 }
 
-func (b *countingBoard) Read(_ context.Context, mime string) *promise.Promise[[]byte] {
-	b.reads[mime]++
-	if b.fail == mime {
-		return promise.RejectedPromise[[]byte](errors.ErrUnsupported)
+func pasteBoard(item clipboard.Item, fail string) *clipboard.Memory {
+	board := new(clipboard.Memory)
+	board.Seed(item)
+	if fail == "list" {
+		board.Fail(clipboard.OpListFormats, "", errors.ErrUnsupported)
+	} else if fail != "" {
+		board.Fail(clipboard.OpRead, fail, errors.ErrUnsupported)
 	}
 
-	return promise.Resolved(b.item[mime])
-}
-
-func (b *countingBoard) Write(_ context.Context, item clipboard.Item) *promise.Promise[[]string] {
-	b.writes++
-	b.item = item.Clone()
-
-	return promise.Resolved(item.Formats())
+	return board
 }
 
 type clipboardHost struct {
@@ -159,7 +145,7 @@ func TestHostCopyCut(t *testing.T) {
 }
 
 func checkCopy(t *testing.T, port string, action event.EventType, tc copyCase) {
-	board := new(countingBoard)
+	board := new(clipboard.Memory)
 	h := newClipboardHost(t, port, board, "Local Selection!")
 	if tc.selection {
 		text := h.doc.CreateTextNode("Hello Clipboard")
@@ -178,7 +164,8 @@ func checkCopy(t *testing.T, port string, action event.EventType, tc copyCase) {
 
 	var seen *event.ClipboardEvent
 	h.doc.AddEventListener(action, func(ev event.Event) {
-		if board.writes+board.textWrites != 0 {
+		counts := countCalls(board)
+		if counts.writes+counts.textWrites != 0 {
 			t.Error("write before dispatch finished")
 		}
 		seen, _ = ev.(*event.ClipboardEvent)
@@ -204,11 +191,17 @@ func checkCopy(t *testing.T, port string, action event.EventType, tc copyCase) {
 			t.Errorf("event = %v, want %q", seen, tc.want)
 		}
 	}
-	if board.writes != wantWrites || board.textWrites != 0 {
-		t.Errorf("Write=%d WriteText=%d; want %d and 0", board.writes, board.textWrites, wantWrites)
+	counts := countCalls(board)
+	if counts.writes != wantWrites || counts.textWrites != 0 {
+		t.Errorf(
+			"Write=%d WriteText=%d; want %d and 0",
+			counts.writes,
+			counts.textWrites,
+			wantWrites,
+		)
 	}
-	if !maps.EqualFunc(board.item, tc.want, bytes.Equal) {
-		t.Errorf("clipboard = %q, want %q", board.item, tc.want)
+	if item := board.Item(); !maps.EqualFunc(item, tc.want, bytes.Equal) {
+		t.Errorf("clipboard = %q, want %q", item, tc.want)
 	}
 	wantValue := "Local Selection!"
 	if tc.control && action == event.EventCut {
@@ -257,7 +250,7 @@ func TestHostPaste(t *testing.T) {
 }
 
 func checkPaste(t *testing.T, port string, tc pasteCase) {
-	board := &countingBoard{item: tc.item, fail: tc.fail, reads: make(map[string]int)}
+	board := pasteBoard(tc.item, tc.fail)
 	h := newClipboardHost(t, port, board, "")
 	lists := 1
 	if tc.disabled {
@@ -301,8 +294,9 @@ func checkPaste(t *testing.T, port string, tc pasteCase) {
 	if tc.reads > 0 {
 		reads[event.MimeTextPlain] = tc.reads
 	}
-	if board.lists != lists || !maps.Equal(board.reads, reads) {
-		t.Errorf("lists=%d reads=%v; want %d and %v", board.lists, board.reads, lists, reads)
+	counts := countCalls(board)
+	if counts.lists != lists || !maps.Equal(counts.reads, reads) {
+		t.Errorf("lists=%d reads=%v; want %d and %v", counts.lists, counts.reads, lists, reads)
 	}
 	value := tc.text
 	if tc.prevent {
@@ -331,18 +325,16 @@ func TestHostPasteRead(t *testing.T) {
 }
 
 func checkImagePaste(t *testing.T, port string, tc imageCase) {
-	board := &countingBoard{
-		item:  clipboard.Item{"text/plain": []byte("system"), "image/png": []byte("PNG")},
-		reads: make(map[string]int),
-		fail:  tc.fail,
-	}
+	item := clipboard.Item{"text/plain": []byte("system"), "image/png": []byte("PNG")}
+	board := pasteBoard(item, tc.fail)
 	h := newClipboardHost(t, port, board, "")
 	var image []byte
 	var failure error
 	bubbled := false
 	h.field.AddEventListener(event.EventPaste, func(ev event.Event) {
 		ce := ev.(*event.ClipboardEvent)
-		if !slices.Contains(ce.Formats(), "image/png") || board.reads["image/png"] != 0 {
+		counts := countCalls(board)
+		if !slices.Contains(ce.Formats(), "image/png") || counts.reads["image/png"] != 0 {
 			t.Fatal("expected an offered, unread image")
 		}
 		if tc.fail != "image/png" {
@@ -368,8 +360,9 @@ func checkImagePaste(t *testing.T, port string, tc imageCase) {
 	if !bubbled || h.value() != tc.inserted {
 		t.Errorf("bubble=%v value=%q want %q", bubbled, h.value(), tc.inserted)
 	}
-	if board.lists != 1 || !maps.Equal(board.reads, reads) {
-		t.Errorf("list=%d reads=%v want %v", board.lists, board.reads, reads)
+	counts := countCalls(board)
+	if counts.lists != 1 || !maps.Equal(counts.reads, reads) {
+		t.Errorf("list=%d reads=%v want %v", counts.lists, counts.reads, reads)
 	}
 	if tc.fail == "image/png" {
 		if !errors.Is(failure, errors.ErrUnsupported) || image != nil {
@@ -383,10 +376,7 @@ func checkImagePaste(t *testing.T, port string, tc imageCase) {
 func TestHostReadAfterPaste(t *testing.T) {
 	for _, port := range []string{"gfx", "term"} {
 		t.Run(port, func(t *testing.T) {
-			board := &countingBoard{
-				item:  clipboard.Item{"image/png": []byte("old")},
-				reads: make(map[string]int),
-			}
+			board := pasteBoard(clipboard.Item{"image/png": []byte("old")}, "")
 			h := newClipboardHost(t, port, board, "")
 			var paste *event.ClipboardEvent
 			h.field.AddEventListener(event.EventPaste, func(ev event.Event) {
@@ -398,7 +388,7 @@ func TestHostReadAfterPaste(t *testing.T) {
 				t.Fatal("missing paste")
 			}
 
-			board.item["image/png"] = []byte("new")
+			board.Seed(clipboard.Item{"image/png": []byte("new")})
 			var text, image string
 			paste.Read("text/plain").Then(func(b []byte) { text = string(b) }, nil)
 			paste.Read("image/png").Then(func(b []byte) { image = string(b) }, nil)
@@ -407,8 +397,9 @@ func TestHostReadAfterPaste(t *testing.T) {
 			}
 			h.flush()
 			reads := map[string]int{"image/png": 1}
-			if text != "raw" || image != "new" || !maps.Equal(board.reads, reads) {
-				t.Fatalf("text=%q image=%q reads=%v", text, image, board.reads)
+			counts := countCalls(board)
+			if text != "raw" || image != "new" || !maps.Equal(counts.reads, reads) {
+				t.Fatalf("text=%q image=%q reads=%v", text, image, counts.reads)
 			}
 		})
 	}

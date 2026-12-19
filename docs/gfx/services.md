@@ -360,7 +360,7 @@ Then select the family in a style: `style.S().FontFamily("Inter")`. Call `Regist
 `SupportsTray()` reads native tray availability published by the polling thread.
 The app owns the tray registrations, independently of that capability.
 
-An `App` installs `platform/clipboard`, the operating system's clipboard, so clipboard access works with no setup. Stepped test windows have no clipboard. Supply your own `core/clipboard.Clipboard` with `AppConfig.Clipboard` (or `gfxtest.WindowConfig.Clipboard`) when you want a fake in tests or a different provider.
+An `App` installs `platform/clipboard`, the operating system's clipboard, so clipboard access works with no setup. The [GFX test harness](testing.md) installs a private memory clipboard instead, both for stepped windows and for live test apps. Supply your own `core/clipboard.Clipboard` with `AppConfig.Clipboard` or `gfxtest.WindowConfig.Clipboard` to override the default.
 
 Before `event.EventPaste` bubbles, the host lists the provider's formats and loads
 only missing plain text. Canvas input carries text but no image data. `Formats()` also

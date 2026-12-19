@@ -2,7 +2,6 @@ package runtime_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"image/color"
 	goruntime "runtime"
@@ -24,7 +23,6 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/mouse"
-	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/theme"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -160,41 +158,6 @@ func TestClipboardProxyItem(t *testing.T) {
 	}
 }
 
-type fakeMultiMIMEClipboard struct {
-	items map[string][]byte
-}
-
-var _ terminal.Clipboard = (*fakeMultiMIMEClipboard)(nil)
-
-func (f *fakeMultiMIMEClipboard) ReadText(_ context.Context) *promise.Promise[string] {
-	return promise.Resolved(string(f.items["text/plain"]))
-}
-
-func (f *fakeMultiMIMEClipboard) WriteText(_ context.Context, text string) *promise.Void {
-	f.items = clipboard.Item{"text/plain": []byte(text)}
-	return promise.Resolved(promise.None{})
-}
-
-func (f *fakeMultiMIMEClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
-	return promise.Resolved(clipboard.Item(f.items).Formats())
-}
-
-func (f *fakeMultiMIMEClipboard) Read(_ context.Context, mime string) *promise.Promise[[]byte] {
-	return promise.Resolved(f.items[mime])
-}
-
-func (f *fakeMultiMIMEClipboard) Write(
-	_ context.Context,
-	item clipboard.Item,
-) *promise.Promise[[]string] {
-	if len(item) == 0 {
-		return promise.RejectedPromise[[]string](errors.ErrUnsupported)
-	}
-	f.items = item.Clone()
-
-	return promise.Resolved(item.Formats())
-}
-
 func newTestPasteEngine(
 	t *testing.T,
 	cb terminal.Clipboard,
@@ -216,9 +179,8 @@ func newTestPasteEngine(
 }
 
 func TestTextAreaPasteAndCopyUseConfiguredClipboard(t *testing.T) {
-	cb := &fakeMultiMIMEClipboard{
-		items: map[string][]byte{"text/plain": []byte("clipboard text")},
-	}
+	cb := new(clipboard.Memory)
+	cb.Seed(clipboard.Item{"text/plain": []byte("clipboard text")})
 	eng, ta := newTestPasteEngine(t, cb)
 
 	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
@@ -232,15 +194,14 @@ func TestTextAreaPasteAndCopyUseConfiguredClipboard(t *testing.T) {
 	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'c', Mod: key.ModCtrl}})
 	eng.Frame()
 
-	if got := string(cb.items["text/plain"]); got != "clip" {
+	if got := string(cb.Item()[event.MimeTextPlain]); got != "clip" {
 		t.Fatalf("clipboard after copy = %q, want selected text %q", got, "clip")
 	}
 }
 
 func TestEngine_KeyDownPreventDefaultCancelsPaste(t *testing.T) {
-	cb := &fakeMultiMIMEClipboard{
-		items: map[string][]byte{"text/plain": []byte("should not paste")},
-	}
+	cb := new(clipboard.Memory)
+	cb.Seed(clipboard.Item{"text/plain": []byte("should not paste")})
 	eng, ta := newTestPasteEngine(t, cb)
 
 	pasteCount := 0
@@ -263,12 +224,11 @@ func TestEngine_KeyDownPreventDefaultCancelsPaste(t *testing.T) {
 }
 
 func TestEngine_CtrlV_ReadsImageOnDemandAndHonorsPreventDefault(t *testing.T) {
-	cb := &fakeMultiMIMEClipboard{
-		items: map[string][]byte{
-			"image/png":  {0x89, 'P', 'N', 'G'},
-			"text/plain": []byte("screenshot.png"),
-		},
-	}
+	cb := new(clipboard.Memory)
+	cb.Seed(clipboard.Item{
+		"image/png":  {0x89, 'P', 'N', 'G'},
+		"text/plain": []byte("screenshot.png"),
+	})
 	eng, ta := newTestPasteEngine(t, cb)
 
 	var gotImage []byte
@@ -300,12 +260,11 @@ func TestEngine_CtrlV_ReadsImageOnDemandAndHonorsPreventDefault(t *testing.T) {
 }
 
 func TestEngine_BracketedPaste_UsesRawTextAndHonorsPreventDefault(t *testing.T) {
-	cb := &fakeMultiMIMEClipboard{
-		items: map[string][]byte{
-			"image/png":  {0x89, 'P', 'N', 'G'},
-			"text/plain": []byte("screenshot.png"),
-		},
-	}
+	cb := new(clipboard.Memory)
+	cb.Seed(clipboard.Item{
+		"image/png":  {0x89, 'P', 'N', 'G'},
+		"text/plain": []byte("screenshot.png"),
+	})
 	eng, ta := newTestPasteEngine(t, cb)
 
 	var gotImage []byte

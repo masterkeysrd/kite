@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/color"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -14,6 +15,19 @@ import (
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
+
+func TestEnvironmentClipboard(t *testing.T) {
+	env := gfxtest.New(t, gfxtest.Config{})
+	if board := env.Window.Clipboard(); board == nil || env.Window.Platform().Clipboard() != board {
+		t.Fatal("environment did not install a memory clipboard")
+	}
+
+	custom := new(clipboard.Memory)
+	env = gfxtest.New(t, gfxtest.Config{Headless: gfxtest.WindowConfig{Clipboard: custom}})
+	if env.Window.Clipboard() != nil || env.Window.Platform().Clipboard() != custom {
+		t.Fatal("environment replaced supplied clipboard")
+	}
+}
 
 func TestEnvironmentContrast(t *testing.T) {
 	const half = 0.5

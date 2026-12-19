@@ -16,17 +16,34 @@ app := term.New(b, term.WithClipboard(clipboard.New()))
 
 <kite-platform label="GFX"></kite-platform>
 
-A GFX window already uses the OS clipboard: a `gfx.App` installs `platform/clipboard`, so images and formatted text work with no setup. Test windows from `gfxtest.NewWindow` have no clipboard. Pass a provider when you want one there, such as a fake in tests:
-
-```go
-eng := gfxtest.NewWindow(t, gfxtest.WindowConfig{Width: 400, Height: 300, Clipboard: fake})
-```
-
-Here `fake` is any `core/clipboard.Clipboard`. See [Windows, fonts, and services](../gfx/services.md#clipboard) for details.
+A GFX window already uses the OS clipboard: a `gfx.App` installs `platform/clipboard`, so images and formatted text work with no setup. See [Windows, fonts, and services](../gfx/services.md#clipboard) for details.
 
 </kite-platforms>
 
 The native provider reads the clipboard of the machine running the app. Formats vary by platform and available tools. On Linux, for example, Wayland needs `wl-paste`/`wl-copy`; X11 can use `xclip`, whereas `xsel` is text-only. Don't assume that a listed rich format is always present.
+
+## Test without touching the system clipboard
+
+The [GFX harness](../gfx/testing.md) installs a private `core/clipboard.Memory`
+that keeps all formats, just like the zero value. The [terminal harness](../term/testing.md)
+uses `clipboard.NewMemory(clipboard.SingleFormat)`: writes keep `text/plain` if
+present, otherwise the first MIME type in lexical order. A supplied provider wins.
+
+Use `Seed(item)` to simulate another program copying an entire item without
+logging a call. `Item()` and `Calls()` return snapshots. For example, to test
+an unavailable image while plain text still works:
+
+```go
+board := env.Window.Clipboard()
+board.Seed(clipboard.Item{"text/plain": []byte("photo"), "image/png": png})
+board.Fail(clipboard.OpRead, "image/png", errors.ErrUnsupported)
+```
+
+Pass `nil` as the error to clear that failure. Use an empty MIME type to fail
+an entire operation. Failed calls appear in order in `Calls()`; calls with an
+already cancelled context do not. Callbacks run on the caller's context loop.
+`Write` reports sorted formats and rejects an empty item with `clipboard.ErrEmptyItem`
+without replacing the previous item. `WriteText(ctx, "")` is valid.
 
 ## Customize copy and cut
 

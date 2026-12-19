@@ -121,13 +121,8 @@ func TestGfxInputDragSelection(t *testing.T) {
 }
 
 func TestGfxInputCopyDragSelection(t *testing.T) {
-	clip := new(textClipboard)
 	env := gfxtest.New(t, gfxtest.Config{
-		Headless: gfxtest.WindowConfig{
-			Width:     400,
-			Height:    120,
-			Clipboard: clip,
-		},
+		Headless: gfxtest.WindowConfig{Width: 400, Height: 120},
 	})
 	field := element.TextInput("blue sky")
 	env.Window.Body().AppendChild(element.Box(field))
@@ -135,7 +130,7 @@ func TestGfxInputCopyDragSelection(t *testing.T) {
 
 	env.DragAndDrop(8, 10, 24, 10)
 	env.Play("<Cmd+c>")
-	if clip.text == "" {
+	if len(env.Window.Clipboard().Item()["text/plain"]) == 0 {
 		t.Fatal("copy after drag selection wrote nothing to the clipboard")
 	}
 }

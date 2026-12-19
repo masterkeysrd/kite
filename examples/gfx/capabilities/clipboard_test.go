@@ -22,59 +22,19 @@ import (
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
 
-type fakeClipboard struct {
-	calls   []string
-	written string
-	mimes   map[string][]byte
-	err     error
+type checkedWrite struct {
+	*clipboard.Memory
+	t *testing.T
 }
 
-var _ gfx.Clipboard = (*fakeClipboard)(nil)
+var _ gfx.Clipboard = (*checkedWrite)(nil)
 
-func (f *fakeClipboard) WriteText(_ context.Context, text string) *promise.Void {
-	f.calls = append(f.calls, "copy")
-	f.written = text
-	return clipboardResult(promise.None{}, f.err)
-}
-
-func (f *fakeClipboard) ReadText(_ context.Context) *promise.Promise[string] {
-	f.calls = append(f.calls, "paste")
-	return clipboardResult("From another app\nSecond line", f.err)
-}
-
-func (f *fakeClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
-	f.calls = append(f.calls, "list")
-	if f.mimes != nil {
-		return clipboardResult(clipboard.Item(f.mimes).Formats(), f.err)
+func (w *checkedWrite) Write(ctx context.Context, item clipboard.Item) *promise.Promise[[]string] {
+	if got := strings.Join(item.Formats(), ","); got != "text/html,text/plain" {
+		w.t.Errorf("write formats = %q, want text/html,text/plain", got)
 	}
 
-	return clipboardResult([]string{"text/plain", "text/html"}, f.err)
-}
-
-func (f *fakeClipboard) Write(_ context.Context, item clipboard.Item) *promise.Promise[[]string] {
-	formats := item.Formats()
-	f.calls = append(f.calls, "write:"+strings.Join(formats, ","))
-	if f.err == nil {
-		f.mimes = item.Clone()
-	}
-
-	return clipboardResult(formats, f.err)
-}
-
-func (f *fakeClipboard) Read(_ context.Context, mime string) *promise.Promise[[]byte] {
-	f.calls = append(f.calls, "read:"+mime)
-	var data []byte
-	if f.mimes != nil {
-		data = slices.Clone(f.mimes[mime])
-	}
-	return clipboardResult(data, f.err)
-}
-
-func clipboardResult[T any](value T, err error) *promise.Promise[T] {
-	if err != nil {
-		return promise.RejectedPromise[T](err)
-	}
-	return promise.Resolved(value)
+	return w.Memory.Write(ctx, item)
 }
 
 type rectNode interface{ GetBoundingClientRect() (gfx.Rect, bool) }
@@ -84,14 +44,10 @@ func TestClipboardActions(t *testing.T) {
 }
 
 func exerciseClipboardActions(t *testing.T) {
-	fake := &fakeClipboard{}
 	env := gfxtest.New(t, gfxtest.Config{
-		Headless: gfxtest.WindowConfig{
-			Width:     mainWindowWidth,
-			Height:    mainWindowHeight,
-			Clipboard: fake,
-		},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
+	board := env.Window.Clipboard()
 	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
 
 	if env.GetNodeByID("overview-clipboard") == nil {
@@ -106,25 +62,30 @@ func exerciseClipboardActions(t *testing.T) {
 	}
 
 	status(clipboardReady)
-	if len(fake.calls) != 0 {
-		t.Fatalf("clipboard accessed at startup: %v", fake.calls)
+	if len(board.Calls()) != 0 {
+		t.Fatalf("clipboard accessed at startup: %v", board.Calls())
 	}
 	env.User().Click(env.Screen().GetByID("clip-draft"))
 	env.Play("<End>", " Edited.")
-	if len(fake.calls) != 0 {
-		t.Fatalf("editing accessed the clipboard: %v", fake.calls)
+	if len(board.Calls()) != 0 {
+		t.Fatalf("editing accessed the clipboard: %v", board.Calls())
 	}
 
 	env.User().Click(env.Screen().GetByID("clip-copy"))
 	synctest.Wait()
 	env.Flush()
 	status("Copied text to the clipboard.")
-	if want := initialClipboardDraft + " Edited."; fake.written != want {
-		t.Errorf("copied %q, want %q", fake.written, want)
+	written := string(board.Item()[event.MimeTextPlain])
+	if want := initialClipboardDraft + " Edited."; written != want {
+		t.Errorf("copied %q, want %q", written, want)
 	}
 	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
 		ToHaveTextContent("Clipboard: copied text")
 
+	board.Seed(clipboard.Item{
+		"text/plain": []byte("From another app\nSecond line"),
+		"text/html":  []byte("<b>From another app</b>"),
+	})
 	env.User().Click(env.Screen().GetByID("clip-paste"))
 	synctest.Wait()
 	env.Flush()
@@ -138,27 +99,37 @@ func exerciseClipboardActions(t *testing.T) {
 	env.Flush()
 	status("Updated the clipboard format list.")
 	domtest.Expect(t, env.GetNodeByID("clip-formats")).
-		ToHaveExactTextContent("text/plain\ntext/html")
-	if want := []string{"copy", "paste", "list"}; !slices.Equal(fake.calls, want) {
-		t.Errorf("clipboard calls = %v, want %v", fake.calls, want)
+		ToHaveExactTextContent("text/html\ntext/plain")
+	want := []clipboard.Call{
+		{Op: clipboard.OpWriteText},
+		{Op: clipboard.OpReadText, MIME: event.MimeTextPlain},
+		{Op: clipboard.OpListFormats},
+	}
+	if calls := board.Calls(); !slices.Equal(calls, want) {
+		t.Errorf("clipboard calls = %v, want %v", calls, want)
 	}
 }
 
 func TestClipboardActionFailures(t *testing.T) {
-	for _, tc := range []struct{ id, call, action string }{
-		{"clip-copy", "copy", "Copy"},
-		{"clip-paste", "paste", "Paste"},
-		{"clip-list", "list", "List formats"},
-		{"clip-write-mime", "write:text/html,text/plain", "Write MIME"},
-		{"clip-read-mime", "read:text/html", "Read MIME"},
+	for _, tc := range []struct {
+		id, action string
+		op         clipboard.Operation
+		mime       string
+	}{
+		{id: "clip-copy", action: "Copy", op: clipboard.OpWriteText},
+		{id: "clip-paste", action: "Paste", op: clipboard.OpReadText, mime: event.MimeTextPlain},
+		{id: "clip-list", action: "List formats", op: clipboard.OpListFormats},
+		{id: "clip-write-mime", action: "Write MIME", op: clipboard.OpWrite},
+		{id: "clip-read-mime", action: "Read MIME", op: clipboard.OpRead, mime: "text/html"},
 	} {
 		run := func(t *testing.T) {
-			fake := &fakeClipboard{err: errors.New("access denied")}
+			board := new(clipboard.Memory)
+			board.Fail(tc.op, "", errors.New("access denied"))
 			env := gfxtest.New(t, gfxtest.Config{
 				Headless: gfxtest.WindowConfig{
 					Width:     mainWindowWidth,
 					Height:    mainWindowHeight,
-					Clipboard: fake,
+					Clipboard: &checkedWrite{Memory: board, t: t},
 				},
 			})
 			uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
@@ -176,8 +147,9 @@ func TestClipboardActionFailures(t *testing.T) {
 			domtest.Expect(t, env.GetNodeByID("clip-mime-output")).
 				ToHaveExactTextContent(clipboardNoMIMEData)
 			domtest.Expect(t, env.GetNodeByID(tc.id)).ToBeDisabled(false)
-			if !slices.Equal(fake.calls, []string{tc.call}) {
-				t.Errorf("clipboard calls = %v, want [%s]", fake.calls, tc.call)
+			want := []clipboard.Call{{Op: tc.op, MIME: tc.mime}}
+			if calls := board.Calls(); !slices.Equal(calls, want) {
+				t.Errorf("clipboard calls = %v, want %v", calls, want)
 			}
 			domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
 				ToHaveTextContent(tc.action + " failed: access denied")
@@ -191,26 +163,20 @@ func TestClipboardMIMEAndPasteInspection(t *testing.T) {
 }
 
 func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
-	fake := &fakeClipboard{
-		mimes: map[string][]byte{
-			"image/png": {0x89, 0x50, 0x4e, 0x47},
-		},
-	}
 	env := gfxtest.New(t, gfxtest.Config{
-		Headless: gfxtest.WindowConfig{
-			Width:     mainWindowWidth,
-			Height:    mainWindowHeight,
-			Clipboard: fake,
-		},
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
+	board := env.Window.Clipboard()
+	png := clipboard.Item{"image/png": {0x89, 0x50, 0x4e, 0x47}}
+	board.Seed(png)
 	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
 	env.User().Click(env.Screen().GetByID("nav-clipboard"))
 
 	// Select JSON preset -> updates fields without touching clipboard.
 	env.User().Click(env.Screen().GetByID("clip-preset-json"))
 	domtest.Expect(t, env.GetNodeByID("clip-mime")).ToHaveValue("application/json")
-	if len(fake.calls) != 0 {
-		t.Fatalf("preset selection accessed clipboard: %v", fake.calls)
+	if len(board.Calls()) != 0 {
+		t.Fatalf("preset selection accessed clipboard: %v", board.Calls())
 	}
 
 	env.User().Click(env.Screen().GetByID("clip-write-mime"))
@@ -218,7 +184,8 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 	env.Flush()
 	domtest.Expect(t, env.GetNodeByID("clip-status")).
 		ToHaveExactTextContent("Wrote application/json to the clipboard.")
-	if got := string(fake.mimes["application/json"]); got != `{"framework":"kite","port":"gfx"}` {
+	got := string(board.Item()["application/json"])
+	if got != `{"framework":"kite","port":"gfx"}` {
 		t.Fatalf("written MIME payload = %q", got)
 	}
 
@@ -230,10 +197,10 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 	domtest.Expect(t, env.Screen().GetByID("clip-mime-output")).
 		ToHaveTextContent(`{"framework":"kite","port":"gfx"}`)
 
-	if _, ok := fake.mimes["image/png"]; ok {
+	if _, ok := board.Item()["image/png"]; ok {
 		t.Fatal("write retained the last item's image")
 	}
-	fake.mimes = clipboard.Item{"image/png": {0x89, 0x50, 0x4e, 0x47}}
+	board.Seed(png)
 
 	// Binary MIME read formats byte count and hex preview.
 	env.User().Click(env.Screen().GetByID("clip-preset-png"))
@@ -244,10 +211,10 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 		ToHaveTextContent("image/png (4 binary bytes): 89504e47")
 
 	// Interactive paste shortcut into paste inspector input.
-	fake.mimes = clipboard.Item{
+	board.Seed(clipboard.Item{
 		"text/plain": []byte("From another app\nSecond line"),
 		"text/html":  []byte("<b>From another app</b>"),
-	}
+	})
 	env.User().Click(env.Screen().GetByID("clip-paste-target"))
 	pasteKey := "<Ctrl+v>"
 	if runtime.GOOS == "darwin" {
@@ -262,7 +229,7 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
 		ToHaveTextContent("Clipboard: paste event")
 
-	fake.mimes = clipboard.Item{"image/png": {0x89, 0x50, 0x4e, 0x47}}
+	board.Seed(png)
 	env.Play(pasteKey)
 	env.Flush()
 	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).
@@ -289,7 +256,11 @@ func TestClipboardUnavailableHost(t *testing.T) {
 
 func exerciseClipboardUnavailableHost(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
+		Headless: gfxtest.WindowConfig{
+			Width:       mainWindowWidth,
+			Height:      mainWindowHeight,
+			NoClipboard: true,
+		},
 	})
 	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
 	env.User().Click(env.Screen().GetByID("nav-clipboard"))

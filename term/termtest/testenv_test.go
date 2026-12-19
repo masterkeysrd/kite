@@ -15,13 +15,51 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
+	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
+
+func TestEnvironmentClipboard(t *testing.T) {
+	ctx := t.Context()
+	for _, env := range []*termtest.Environment{
+		termtest.New(t, termtest.Config{}),
+		termtest.Bind(t, nil, headless.New(80, 24)),
+	} {
+		memory := env.MemoryClipboard()
+		if memory == nil || env.Clipboard() != memory {
+			t.Fatal("expected harness clipboard")
+		}
+		item := clipboard.Item{"image/png": {1}, event.MimeTextPlain: []byte("notes")}
+		kept, err := env.Clipboard().Write(ctx, item).Await(ctx)
+		if err != nil || len(kept) != 1 || kept[0] != event.MimeTextPlain {
+			t.Fatalf("kept = %v, error = %v", kept, err)
+		}
+		if got := memory.Item(); len(got) != 1 || string(got[event.MimeTextPlain]) != "notes" {
+			t.Fatalf("item = %v", got)
+		}
+	}
+}
+
+func TestEnvironmentSuppliedClipboard(t *testing.T) {
+	custom := new(clipboard.Memory)
+	b := headless.New(80, 24)
+	app := term.New(b, term.WithClipboard(custom))
+	for _, env := range []*termtest.Environment{
+		termtest.New(t, termtest.Config{Clipboard: custom}),
+		termtest.Bind(t, app, b),
+	} {
+		if env.MemoryClipboard() != nil || env.Clipboard() != custom {
+			t.Fatal("harness replaced the supplied provider")
+		}
+	}
+}
 
 func TestEnvironmentContrast(t *testing.T) {
 	black := style.RGB(0, 0, 0)

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -20,6 +21,40 @@ func testWindow(a *gfx.App, cfg gfx.WindowConfig) *gfx.WindowHandle {
 		return err
 	})
 	return w
+}
+
+func TestNewAppClipboard(t *testing.T) {
+	for _, supplied := range []bool{false, true} {
+		driver := gfxtest.NewDriver()
+		var cfg gfx.AppConfig
+		var want *clipboard.Memory
+		if supplied {
+			want = new(clipboard.Memory)
+			cfg.Clipboard = want
+		}
+		app := gfxtest.NewApp(t, cfg, driver)
+		if supplied && driver.Clipboard() != nil {
+			t.Fatal("driver claimed a supplied provider")
+		}
+		if !supplied {
+			want = driver.Clipboard()
+		}
+		win := app.CreateWindow(gfx.WindowConfig{})
+		defer win.Destroy()
+		panel := app.CreatePanel(gfx.PanelConfig{})
+		defer panel.Destroy()
+		board := win.Platform().Clipboard()
+		if want == nil || board != want || panel.Platform().Clipboard() != want {
+			t.Fatal("window and panel must share the expected test clipboard")
+		}
+		ctx := t.Context()
+		if _, err := board.WriteText(ctx, "notes").Await(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(want.Item()[event.MimeTextPlain]); got != "notes" {
+			t.Fatalf("clipboard = %q", got)
+		}
+	}
 }
 
 func TestNewAppRunsOnHeadless(t *testing.T) {
