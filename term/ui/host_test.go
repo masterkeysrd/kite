@@ -89,17 +89,17 @@ func TestRootDocumentLoop(t *testing.T) {
 func TestTerminalOnStop(t *testing.T) {
 	for _, when := range []string{"during shutdown", "during stop event", "after shutdown"} {
 		t.Run(when, func(t *testing.T) {
-			eng := termtest.New(t, termtest.Config{Width: 40, Height: 10}).Engine
-			loop := internaldom.LoopFor(eng.Document())
+			app := termtest.New(t, termtest.Config{Width: 40, Height: 10}).App
+			loop := internaldom.LoopFor(app.Document())
 			calls := 0
 			register := func() { loop.OnStop(func() { calls++ }) }
 			switch when {
 			case "during shutdown":
 				loop.OnStop(register)
 			case "during stop event":
-				eng.OnStop(register)
+				app.OnStop(register)
 			}
-			eng.Stop()
+			app.Stop()
 			if when == "after shutdown" {
 				register()
 			}
@@ -128,8 +128,8 @@ func TestBodyRootStop(t *testing.T) {
 	for _, mode := range []string{"stop", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
-			eng := env.Engine
-			body := eng.Document().Body()
+			app := env.App
+			body := app.Document().Body()
 			cleanups := 0
 			content := kitex.FC("Content", func(kitex.NoProps) kitex.Node {
 				kitex.UseEffectCleanup(func() func() {
@@ -143,10 +143,10 @@ func TestBodyRootStop(t *testing.T) {
 			root.Render(content())
 			env.Flush()
 			termtest.ExpectScreen(t, env).ToContainText("mounted")
-			if eng.Document().Body() != body || body.FirstChild() == nil || cleanups != 0 {
+			if app.Document().Body() != body || body.FirstChild() == nil || cleanups != 0 {
 				t.Fatal("expected live content in the original body")
 			}
-			eng.AddEventListener(event.EventStop, func(event.Event) {
+			app.AddEventListener(event.EventStop, func(event.Event) {
 				if body.FirstChild() != nil {
 					t.Error("body still has children after root cleanup")
 				}
@@ -154,12 +154,12 @@ func TestBodyRootStop(t *testing.T) {
 			if mode == "cancel" {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
-				eng.PostMacro(cancel)
-				if err := eng.Run(ctx); !errors.Is(err, context.Canceled) {
+				app.PostMacro(cancel)
+				if err := app.Run(ctx); !errors.Is(err, context.Canceled) {
 					t.Fatalf("Run returned %v, want context cancellation", err)
 				}
 			} else {
-				eng.Stop()
+				app.Stop()
 			}
 			if cleanups != 1 {
 				t.Errorf("effect cleanups = %d, want 1", cleanups)
@@ -177,9 +177,9 @@ func TestAppRootSurvivesStop(t *testing.T) {
 	env.Flush()
 	termtest.ExpectScreen(t, env).ToContainText("owned")
 	child := pane.FirstChild()
-	env.Engine.Stop()
+	env.App.Stop()
 	if child == nil || pane.FirstChild() != child || !pane.IsConnected() {
-		t.Fatal("engine stop removed app-owned content")
+		t.Fatal("app stop removed app-owned content")
 	}
 	root.Unmount()
 	if pane.FirstChild() != nil || !pane.IsConnected() {

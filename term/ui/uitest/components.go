@@ -48,7 +48,7 @@ func (h *Harness) Unmount() {
 	h.Env.Flush()
 }
 
-// Flush processes pending engine frames and tasks.
+// Flush processes pending app frames and tasks.
 func (h *Harness) Flush() {
 	h.Env.Flush()
 }

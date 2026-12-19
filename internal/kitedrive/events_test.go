@@ -78,7 +78,7 @@ func TestEvents(t *testing.T) {
 
 func TestDelivery(t *testing.T) {
 	env := termtest.New(t, termtest.Config{})
-	target := &idleTarget{Target: env.Engine}
+	target := &idleTarget{Target: env.App}
 	insp, err := devtools.Install(target, devtools.Options{ServerAddr: "127.0.0.1:0"})
 	if err != nil {
 		t.Fatal(err)

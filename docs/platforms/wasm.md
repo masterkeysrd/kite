@@ -79,4 +79,4 @@ Serve the files over HTTP. Load the runtime from the **same Go installation** th
 
 ## Unmount without leaving listeners behind
 
-For an embedded view, retain a stop function in the host integration. On unmount, stop the engine with `app.Stop()` and let `Run` finish before discarding the canvas. Engine shutdown calls the backend's `Restore()`; it removes browser event listeners, releases their Go callbacks, and closes input exactly once. If managing the backend directly, call `b.Restore()` yourself. Removing the canvas alone does not stop a running Go app. Mount a fresh backend for a new canvas.
+For an embedded view, retain a stop function in the host integration. On unmount, stop the app with `app.Stop()` and let `Run` finish before discarding the canvas. App shutdown calls the backend's `Restore()`; it removes browser event listeners, releases their Go callbacks, and closes input exactly once. If managing the backend directly, call `b.Restore()` yourself. Removing the canvas alone does not stop a running Go app. Mount a fresh backend for a new canvas.

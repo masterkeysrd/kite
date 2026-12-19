@@ -27,10 +27,10 @@ Interpolators define how to calculate a value between two points given a progres
 
 For style changes, call `el.Animate(from, to, animation.Options{Duration: time.Second})` on an element; each port animates its own `Style` (terminal cells or GFX logical pixels). See the [animation example](../../examples/term/animation/).
 
-For other values, schedule an `Animator` on a frame clock. Both ports' engines satisfy `animation.FrameScheduler` (the terminal engine is `*term.Engine`; a GFX window's is `w.Engine()`):
+For other values, schedule an `Animator` on a frame clock. Both ports' hosts satisfy `animation.FrameScheduler`: the terminal app (`*term.App`) and a GFX window, panel or popup handle:
 
 ```go
-// countUp runs on any port: both engines satisfy animation.FrameScheduler.
+// countUp runs on any port: both hosts satisfy animation.FrameScheduler.
 func countUp(win animation.FrameScheduler, update func(int)) *animation.Playback {
     return animation.Play(win, animation.Int(0, 100, time.Second, update))
 }

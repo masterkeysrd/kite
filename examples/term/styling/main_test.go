@@ -15,7 +15,7 @@ func mountStyling(t *testing.T, w, h int) *uitest.Harness {
 
 func boundsOf(t *testing.T, h *uitest.Harness, id string) geom.Rect {
 	t.Helper()
-	el := h.Env.Engine.Document().GetElementByID(id)
+	el := h.Env.App.Document().GetElementByID(id)
 	if el == nil {
 		t.Fatalf("missing element %q", id)
 	}

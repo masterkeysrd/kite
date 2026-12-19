@@ -506,7 +506,7 @@ func TestTextArea_WrapConsistency(t *testing.T) {
 // TestTextArea_CursorVisibilityAtBoundary verifies that the hardware cursor
 // remains visible when it sits exactly at the right boundary of the textarea.
 func TestTextArea_CursorVisibilityAtBoundary(t *testing.T) {
-	// We need a real engine and backend to check the final hardware cursor state.
+	// We need a real app and backend to check the final hardware cursor state.
 	be := headless.New(20, 10)
 	eng := term.New(be)
 	defer eng.Stop()
@@ -543,7 +543,7 @@ func TestTextAreaZeroPadding(t *testing.T) {
 	}
 }
 
-func setupBenchTextArea(lines int) (*term.Engine, *element.TextAreaElement) {
+func setupBenchTextArea(lines int) (*term.App, *element.TextAreaElement) {
 	be := headless.New(80, 24)
 	eng := term.New(be)
 

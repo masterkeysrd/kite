@@ -193,7 +193,7 @@ Both ports expose the clipboard through the same `core/clipboard.Clipboard` inte
 
 <kite-platform label="Terminal"></kite-platform>
 
-The terminal defaults to the OSC 52 clipboard. To use the host OS clipboard instead, configure the engine with `term.WithClipboard(clipboard.New())` from `platform/clipboard`, then read the provider from the document:
+The terminal defaults to the OSC 52 clipboard. To use the host OS clipboard instead, configure the app with `term.WithClipboard(clipboard.New())` from `platform/clipboard`, then read the provider from the document:
 
 ```go
 cb := term.TerminalFrom(doc).Clipboard()

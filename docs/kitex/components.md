@@ -196,7 +196,7 @@ Wrap a subtree that should fail independently. Crash the preview below to see `O
 
 ## Root ownership
 
-To start the `CardDemo` component above, create an engine for your port, mount a root on it, and pass a context whose cancellation ends the event loop:
+To start the `CardDemo` component above, create an app for your port, mount a root on it, and pass a context whose cancellation ends the event loop:
 
 <kite-platforms>
 

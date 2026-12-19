@@ -68,13 +68,13 @@ func TestScrolledPublicSelection(t *testing.T) {
 	r.Collapse(true)
 	doc.Selection().RemoveAllRanges()
 	doc.Selection().AddRange(r)
-	env.Engine.Frame()
+	env.App.Frame()
 	if env.Backend.CursorState().Visible {
 		t.Fatal("unscrolled caret should be outside the clip")
 	}
 
 	box.ScrollTo(2, 0)
-	env.Engine.Frame()
+	env.App.Frame()
 	got := env.Backend.CursorState()
 	if !got.Visible {
 		t.Fatal("scrolling the caret into view should show it")
@@ -117,30 +117,30 @@ func TestCursorPrecedence(t *testing.T) {
 		cursor.SetPosition(15, 2)
 		cursor.SetShape(style.CursorUnderline)
 	})
-	env.Engine.Frame()
+	env.App.Frame()
 	check(15, 2, backend.CursorUnderline)
 
-	env.Engine.Frame()
+	env.App.Frame()
 	check(3, 0, backend.CursorBar)
 
 	cursor.Hide()
-	env.Engine.Frame()
+	env.App.Frame()
 	if env.Backend.CursorState().Visible {
 		t.Fatal("Hide did not override the focused input")
 	}
 
-	env.Engine.Frame()
+	env.App.Frame()
 	check(3, 0, backend.CursorBar)
 
 	input.SetSelectionRange(0, 2)
-	env.Engine.Frame()
+	env.App.Frame()
 	if env.Backend.CursorState().Visible {
 		t.Fatal("range selection should hide the cursor")
 	}
 
 	input.SetSelectionRange(1, 1)
 	input.Blur()
-	env.Engine.Frame()
+	env.App.Frame()
 	if env.Backend.CursorState().Visible {
 		t.Fatal("unfocused selection should hide the cursor")
 	}

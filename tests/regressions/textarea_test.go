@@ -362,7 +362,7 @@ func TestTextArea_CrashOverflow(t *testing.T) {
 	termtest.Expect(t, txa).ToHaveFragmentHeight(3)
 
 	fb := paint.NewFrameBuffer(0, 0, 80, 20)
-	e.Engine.PaintEngine().Paint(nil, e.Engine.RenderView().Fragment(), fb)
+	e.App.PaintEngine().Paint(nil, e.App.RenderView().Fragment(), fb)
 }
 
 func TestTextArea_IsFocusable(t *testing.T) {
@@ -389,7 +389,10 @@ func TestTextArea_AutoFocus_And_Sync(t *testing.T) {
 	e.RenderFrame()
 
 	if !e.HasFocus(txa) {
-		t.Errorf("TextArea should be auto-focused after key press, got %v", e.Engine.Document().CurrentFocus())
+		t.Errorf(
+			"TextArea should be auto-focused after key press, got %v",
+			e.App.Document().CurrentFocus(),
+		)
 	}
 
 	if txa.Value() != "x" {
@@ -423,7 +426,7 @@ func TestTextArea_Regression_ScrollCursorPos(t *testing.T) {
 	e.Mount(root)
 
 	// Focus the textarea so the engine tracks its cursor.
-	e.Engine.Document().Focus(txa)
+	e.App.Document().Focus(txa)
 	e.RenderFrame()
 
 	// Place cursor at "Line 3" (offset 14)

@@ -13,7 +13,7 @@ func TestUnmountFocusReset(t *testing.T) {
 	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
-	doc := env.Engine.Document()
+	doc := env.App.Document()
 	container := element.Box()
 	btn := element.Button("Click Me")
 	container.AppendChild(btn)
@@ -42,7 +42,7 @@ func TestUnmountFocusResetsToNilIfNoFocusableAncestor(t *testing.T) {
 	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
-	doc := env.Engine.Document()
+	doc := env.App.Document()
 	rootBox := element.Box()
 	subContainer := element.Box()
 	btn := element.Button("Click Me")
@@ -75,7 +75,7 @@ func TestUnmountFocusFallbackToFocusableAncestor(t *testing.T) {
 	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})
 	defer env.Close()
 
-	doc := env.Engine.Document()
+	doc := env.App.Document()
 	rootBox := element.Box()
 
 	// Create an ancestor container that is focusable (TabIndex = 0)

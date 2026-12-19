@@ -1,4 +1,6 @@
-// Regression tests for Engine, Kitex, Trail, and TestEnv — covers GitHub issue #17 (stopped-scheduler deadlocks, unmount global-scheduler clobbers, and flaky Flush() dropping passive UseKeyboard effects).
+// Regression tests for App, Kitex, Trail, and TestEnv — covers GitHub issue #17
+// (stopped-scheduler deadlocks, unmount global-scheduler clobbers, and flaky
+// Flush() dropping passive UseKeyboard effects).
 package regressions
 
 import (
@@ -27,7 +29,7 @@ func TestIssue17_SequentialTeardownDoesNotDeadlockPromises(t *testing.T) {
 	}
 	inst.Frame()
 	inst.Unmount()
-	inst.Engine().Stop()
+	inst.App().Stop()
 
 	for i := range 32 {
 		p := promise.New(t.Context(), func(ctx context.Context) (int, error) {
@@ -42,7 +44,7 @@ func TestIssue17_SequentialTeardownDoesNotDeadlockPromises(t *testing.T) {
 	}
 }
 
-func TestIssue17_OverlappingEngineTeardownDoesNotClobberNewerEngine(t *testing.T) {
+func TestIssue17_OverlappingAppTeardownDoesNotClobberNewerApp(t *testing.T) {
 	b1 := headless.New(80, 10)
 	inst1, err := trail.New(kitex.Text("first"), trail.WithBackend(b1))
 	if err != nil {
@@ -55,14 +57,14 @@ func TestIssue17_OverlappingEngineTeardownDoesNotClobberNewerEngine(t *testing.T
 	if err != nil {
 		t.Fatalf("trail.New(2) failed: %v", err)
 	}
-	defer inst2.Engine().Stop()
+	defer inst2.App().Stop()
 	inst2.Frame()
 
 	// Stop the older instance after the newer one initialized.
-	inst1.Engine().Stop()
+	inst1.App().Stop()
 
 	for i := range 32 {
-		ctx := scheduler.WithScheduler(t.Context(), inst2.Engine().Scheduler())
+		ctx := scheduler.WithScheduler(t.Context(), inst2.App().Scheduler())
 		p := promise.New(ctx, func(ctx context.Context) (int, error) {
 			return i, nil
 		})
@@ -70,13 +72,13 @@ func TestIssue17_OverlappingEngineTeardownDoesNotClobberNewerEngine(t *testing.T
 		got, err := p.Await(ctx)
 		cancel()
 		if err != nil || got != i {
-			t.Fatalf("promise %d failed after overlapping engine stop: (%d, %v)", i, got, err)
+			t.Fatalf("promise %d failed after overlapping app stop: (%d, %v)", i, got, err)
 		}
 	}
 }
 
 func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *testing.T) {
-	// Use a custom engine with a 1ns MacroTaskDuration to deterministically
+	// Use a custom app with a 1ns MacroTaskDuration to deterministically
 	// reproduce wall-clock expiry between Macrotask 1 (flushDirtyComponents)
 	// and Macrotask 2 (flushPendingEffects attaching UseKeyboard).
 	b := headless.New(80, 10)

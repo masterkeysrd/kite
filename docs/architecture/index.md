@@ -148,7 +148,7 @@ Everything from DOM mutation through LayoutNG runs on the exact same shared engi
 | **Output & hosts** | `internal/engine` frame loop & `core/scheduler` | `term/backend/{uv,wasm,headless}`; alternate screen or inline mode | Native windows (Cocoa, Wayland/X11, Win32) & browser canvas → **Metal**, **Vulkan**, **Direct3D 11**, **WebGL2**; `gfx/backend/headless` |
 | **Animations** | `core/animation` tweens, easings, `RequestAnimationFrame`, `el.Animate` (ADR-021) | Imperative `el.Animate` (cells, colors, grid tracks) + `OnConnect` replay | Imperative `el.Animate` **plus** declarative paint-only `gfx/style.Animation` & `Transform` (layout-free, pauses when clipped offscreen) |
 | **Port hooks** | Core hooks in `kitex` (`UseState`, `UseEffect`, `UseContext`, …) | 13 hooks in [Terminal hooks](../term/hooks.md) (`UseKey`, `UseKeyboard`, `UseFocus`, `UseViewportSize`, `UseColorScheme`, `UseTitle`, …) | [GFX hooks](../gfx/hooks.md): `UseColorScheme` (`event.EventColorSchemeChange`) and `UseDocument` |
-| **Inline CLI & scrollback** | — | `term.Options{Inline: true}`, `Engine.InsertAbove`, and `trail` (`<Static>`) | — |
+| **Inline CLI & scrollback** | — | `term.Options{Inline: true}`, `term.App.InsertAbove`, and `trail` (`<Static>`) | — |
 | **Clipboard** | `core/clipboard` & multi-MIME `event.ClipboardEvent` | OSC 52 by default; optional OS clipboard via `platform/clipboard` | OS clipboard by default (`platform/clipboard`); overridable via `AppConfig.Clipboard` |
 | **Headless testing** | `kitex/kitextest` (port-free component tests) | `term/termtest` over `term/backend/headless` (ANSI/HTML snapshots) | `gfx/gfxtest` over `internal/gpu/gputest` (scene queries & SVG dumps) |
 
@@ -162,7 +162,7 @@ compatible cardinal neighbors (`┼`, `├`, `┬`) only when both cells were pa
 translating a collapsed `dom.Selection` into physical cell coordinates with the focused element's
 cursor shape and blink style.
 
-In **inline mode** (`term.Options{Inline: true}`), the viewport grows vertically to fit content without claiming the alternate screen. `Engine.InsertAbove(node)` lays out and commits detached subtrees permanently into terminal scrollback above the live region — the primitive powering `trail` and its Ink-compatible `<Static>` component (ADR-034; see [Inline CLI (Trail)](../term/trail.md)).
+In **inline mode** (`term.Options{Inline: true}`), the viewport grows vertically to fit content without claiming the alternate screen. `term.App.InsertAbove(node)` lays out and commits detached subtrees permanently into terminal scrollback above the live region — the primitive powering `trail` and its Ink-compatible `<Static>` component (ADR-034; see [Inline CLI (Trail)](../term/trail.md)).
 
 ### GFX Port Highlights
 

@@ -446,7 +446,7 @@ func TestTrail_UseInput_And_Println(t *testing.T) {
 	inst.Frame()
 
 	// Send key 'p'
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{
 		Key: key.Key{Text: "p", Code: 'p'},
 	})
 
@@ -501,8 +501,8 @@ func TestTrail_Exit_FlushesFinalStateAndStatic(t *testing.T) {
 	ctx := t.Context()
 
 	ready := make(chan struct{}, 1)
-	inst.Engine().OnFrameRendered(func() {
-		if !inst.Engine().HasPendingTasks() {
+	inst.App().OnFrameRendered(func() {
+		if !inst.App().HasPendingTasks() {
 			select {
 			case ready <- struct{}{}:
 			default:
@@ -649,7 +649,7 @@ func TestTrail_Clear(t *testing.T) {
 		t.Fatalf("failed to create trail instance: %v", err)
 	}
 	defer inst.Unmount()
-	defer inst.Engine().Stop()
+	defer inst.App().Stop()
 	inst.Frame()
 	setCount(7)
 	inst.Frame()
@@ -669,7 +669,7 @@ func TestTrail_Clear(t *testing.T) {
 	}
 
 	setHeader(true)
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "x", Code: 'x'}})
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "x", Code: 'x'}})
 	for range 3 {
 		inst.Frame()
 	}
@@ -704,7 +704,7 @@ func TestTrail_Clear_Running(t *testing.T) {
 	inst.Frame()
 	repainted := false
 	mountedAtRepaint := false
-	inst.Engine().OnFrameRendered(func() {
+	inst.App().OnFrameRendered(func() {
 		if b.ClearCalls > 0 && !repainted {
 			repainted = b.LastFrame().Surface.CellAt(0, 0).Content == "C"
 			mountedAtRepaint = cleanups == 0
@@ -789,7 +789,7 @@ func TestTrail_UseInput_IsActive(t *testing.T) {
 	inst.Frame()
 
 	// Post key 'a' while inactive
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{
 		Key: key.Key{Text: "a", Code: 'a'},
 	})
 
@@ -802,7 +802,7 @@ func TestTrail_UseInput_IsActive(t *testing.T) {
 	inst.Frame()
 
 	// Post key 'b' while active
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{
 		Key: key.Key{Text: "b", Code: 'b'},
 	})
 
@@ -839,7 +839,7 @@ func TestTrail_UseFocus_And_FocusManager(t *testing.T) {
 	if btnRef.Current == nil {
 		t.Fatalf("expected btnRef.Current to be non-nil")
 	}
-	if !inst.Engine().Document().IsFocused(btnRef.Current) {
+	if !inst.App().Document().IsFocused(btnRef.Current) {
 		t.Errorf("expected btnRef to be focused via AutoFocus")
 	}
 
@@ -848,19 +848,19 @@ func TestTrail_UseFocus_And_FocusManager(t *testing.T) {
 	if !focused {
 		t.Errorf("expected fm.Focus(inp-1) to succeed")
 	}
-	if !inst.Engine().Document().IsFocused(inpRef.Current) {
+	if !inst.App().Document().IsFocused(inpRef.Current) {
 		t.Errorf("expected inpRef to be focused")
 	}
 
 	// Test Blur
 	fm.Blur()
-	if inst.Engine().Document().CurrentFocus() != nil {
-		t.Errorf("expected no focus after Blur, got %v", inst.Engine().Document().CurrentFocus())
+	if inst.App().Document().CurrentFocus() != nil {
+		t.Errorf("expected no focus after Blur, got %v", inst.App().Document().CurrentFocus())
 	}
 
 	// Test FocusNext
 	fm.FocusNext()
-	if inst.Engine().Document().CurrentFocus() == nil {
+	if inst.App().Document().CurrentFocus() == nil {
 		t.Errorf("expected element to be focused after FocusNext")
 	}
 	inst.Frame()

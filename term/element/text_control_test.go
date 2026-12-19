@@ -705,7 +705,7 @@ func TestTextControl_UnpressedMouseMoveStopsDragging(t *testing.T) {
 	env.Flush()
 
 	// Unpressed mousemove (missed off-canvas mouseup) must stop drag selection.
-	env.Engine.ProcessRawEvent(&backend.RawMouseEvent{
+	env.App.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      origin.X + 6,
 		Y:      origin.Y,
 		Button: event.ButtonNone,

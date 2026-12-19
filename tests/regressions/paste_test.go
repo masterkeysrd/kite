@@ -22,7 +22,7 @@ func TestPaste_CtrlV(t *testing.T) {
 	env.Flush()
 
 	// Focus the input.
-	env.Engine.Document().Focus(input)
+	env.App.Document().Focus(input)
 	env.Flush()
 
 	// Simulate Ctrl+V (using 0x16 as code).
@@ -35,7 +35,7 @@ func TestPaste_CtrlV(t *testing.T) {
 	}
 
 	// Simulate the terminal's OSC 52 response arriving as RawPasteEvent.
-	env.Engine.ProcessRawEvent(&backend.RawPasteEvent{Text: "pasted text"})
+	env.App.ProcessRawEvent(&backend.RawPasteEvent{Text: "pasted text"})
 	env.Flush()
 
 	if got := input.Value(); got != "pasted text" {
@@ -55,7 +55,7 @@ func TestPaste_CtrlV(t *testing.T) {
 	}
 
 	// Simulate the terminal's OSC 52 response.
-	env.Engine.ProcessRawEvent(&backend.RawPasteEvent{Text: "alt+v text"})
+	env.App.ProcessRawEvent(&backend.RawPasteEvent{Text: "alt+v text"})
 	env.Flush()
 
 	if got := input.Value(); got != "alt+v text" {
@@ -66,7 +66,7 @@ func TestPaste_CtrlV(t *testing.T) {
 	input.SetValue("")
 	env.Flush()
 	// This simulates what uv.Backend sends when it receives a uv.ClipboardEvent from the terminal.
-	env.Engine.ProcessRawEvent(&backend.RawPasteEvent{Text: "direct clipboard event"})
+	env.App.ProcessRawEvent(&backend.RawPasteEvent{Text: "direct clipboard event"})
 	env.Flush()
 
 	if got := input.Value(); got != "direct clipboard event" {

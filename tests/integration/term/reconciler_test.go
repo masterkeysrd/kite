@@ -189,7 +189,7 @@ func matchingComponents(name string) []*kitex.VDOMSnapshot {
 
 func hasComponent(name string) bool { return len(matchingComponents(name)) > 0 }
 
-func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
+func TestReconciler_AutoUnmountOnAppStop(t *testing.T) {
 	b := headless.New(80, 24)
 	eng := term.New(b)
 	doc := eng.Document()
@@ -222,17 +222,17 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 		t.Fatal("expected container to be in the DevTools snapshot")
 	}
 
-	// Stop engine -> must trigger auto-unmount of Kitex tree
+	// Stop app -> must trigger auto-unmount of Kitex tree
 	eng.Stop()
 
 	if !cleanedUp {
-		t.Errorf("expected effect cleanup to run on engine stop")
+		t.Errorf("expected effect cleanup to run on app stop")
 	}
 	if hasComponent("LifecycleComp") {
-		t.Errorf("expected container to be removed from the DevTools snapshot on engine stop")
+		t.Errorf("expected container to be removed from the DevTools snapshot on app stop")
 	}
 	if container.FirstChild() != nil {
-		t.Errorf("expected DOM nodes to be unmounted from container on engine stop")
+		t.Errorf("expected DOM nodes to be unmounted from container on app stop")
 	}
 }
 
@@ -263,7 +263,7 @@ func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 	eng.Stop()
 
 	if !cleanedUp {
-		t.Errorf("expected async effect cleanup to run on engine stop")
+		t.Errorf("expected async effect cleanup to run on app stop")
 	}
 }
 

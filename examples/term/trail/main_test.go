@@ -58,17 +58,17 @@ func TestTrailDemo_InteractiveControlsAndDevTools(t *testing.T) {
 		t.Fatalf("trail.New failed: %v", err)
 	}
 	t.Cleanup(func() {
-		inst.Engine().Stop()
+		inst.App().Stop()
 	})
 
-	insp := inspector.New(inst.Engine())
+	insp := inspector.New(inst.App())
 	kitexdt.Register(insp)
 	traildt.Register(insp, inst)
 
 	inst.Frame()
 
 	// Semantic IDs exist in the live DOM tree.
-	doc := inst.Engine().Document()
+	doc := inst.App().Document()
 	for _, id := range []string{"trail-live", "trail-header", "trail-tasks", "trail-controls"} {
 		if doc.GetElementByID(id) == nil {
 			t.Errorf("expected DOM element with id=%q", id)
@@ -89,9 +89,9 @@ func TestTrailDemo_InteractiveControlsAndDevTools(t *testing.T) {
 	}
 
 	// Press 'n' twice to emit two <Static> items immediately into scrollback.
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "n", Code: 'n'}})
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "n", Code: 'n'}})
 	inst.Frame()
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "n", Code: 'n'}})
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "n", Code: 'n'}})
 	inst.Frame()
 
 	snap := findTrailSnap(t, insp)
@@ -109,7 +109,7 @@ func TestTrailDemo_InteractiveControlsAndDevTools(t *testing.T) {
 	}
 
 	// Press 'e' to expand live detail rows and confirm inline height grows.
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "e", Code: 'e'}})
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "e", Code: 'e'}})
 	inst.Frame()
 
 	if doc.GetElementByID("trail-details") == nil {
@@ -121,7 +121,7 @@ func TestTrailDemo_InteractiveControlsAndDevTools(t *testing.T) {
 	}
 
 	// Press 'e' again to collapse back to compact height.
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "e", Code: 'e'}})
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: "e", Code: 'e'}})
 	inst.Frame()
 
 	if doc.GetElementByID("trail-details") != nil {
@@ -133,7 +133,7 @@ func TestTrailDemo_InteractiveControlsAndDevTools(t *testing.T) {
 	}
 
 	// Press Space to toggle pause and confirm [PAUSED] badge appears.
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: " ", Code: ' '}})
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: " ", Code: ' '}})
 	inst.Frame()
 
 	pausedText := renderText(b)
@@ -142,7 +142,7 @@ func TestTrailDemo_InteractiveControlsAndDevTools(t *testing.T) {
 	}
 
 	// Press Space again to resume.
-	inst.Engine().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: " ", Code: ' '}})
+	inst.App().ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Text: " ", Code: ' '}})
 	inst.Frame()
 
 	resumedText := renderText(b)

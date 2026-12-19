@@ -23,7 +23,7 @@ import (
 
 type options struct {
 	backend      backend.Backend
-	engineOpts   term.Options
+	appOpts      term.Options
 	ctrlCExit    bool
 	interceptLog bool
 }
@@ -38,10 +38,10 @@ func WithBackend(b backend.Backend) Option {
 	}
 }
 
-// WithEngineOptions supplies custom term.Options.
-func WithEngineOptions(opts term.Options) Option {
+// WithAppOptions supplies custom term.Options for the terminal app.
+func WithAppOptions(opts term.Options) Option {
 	return func(o *options) {
-		o.engineOpts = opts
+		o.appOpts = opts
 	}
 }
 
@@ -86,7 +86,7 @@ type scrollbackSub struct {
 
 // Instance manages the lifecycle of an inline trail application.
 type Instance struct {
-	eng          *term.Engine
+	app          *term.App
 	container    dom.Element
 	root         *kitex.Root
 	doneCh       chan struct{}
@@ -113,9 +113,9 @@ type Instance struct {
 // Compile-time check that Instance implements AppHandle.
 var _ AppHandle = (*Instance)(nil)
 
-// Engine returns the underlying Kite Engine.
-func (inst *Instance) Engine() *term.Engine {
-	return inst.eng
+// App returns the underlying terminal app.
+func (inst *Instance) App() *term.App {
+	return inst.app
 }
 
 // Container returns the root DOM element that hosts the live inline frame.
@@ -172,10 +172,10 @@ func (inst *Instance) OnScrollback(fn func(ScrollbackEntry)) func() {
 }
 
 func (inst *Instance) updateMetrics(measureContainer bool) {
-	if inst.eng == nil {
+	if inst.app == nil {
 		return
 	}
-	doc := inst.eng.Document()
+	doc := inst.app.Document()
 	if doc == nil {
 		return
 	}
@@ -273,7 +273,7 @@ func (inst *Instance) insertAboveDOM(node dom.Node, source string) {
 	if node == nil {
 		return
 	}
-	inst.eng.InsertAbove(node)
+	inst.app.InsertAbove(node)
 	inst.emitScrollbackDOM(source, node)
 }
 
@@ -444,7 +444,7 @@ func (inst *Instance) Exit(err error) {
 		}
 	}
 	inst.exitMu.Unlock()
-	inst.eng.RequestFrame()
+	inst.app.RequestFrame()
 }
 
 type logWriter struct {
@@ -497,7 +497,7 @@ func (inst *Instance) Run(ctx context.Context) error {
 			}
 		}()
 
-		err := inst.eng.Run(ctx)
+		err := inst.app.Run(ctx)
 		inst.exitMu.Lock()
 		if inst.exitErr != nil {
 			inst.runErr = inst.exitErr
@@ -526,14 +526,14 @@ func (inst *Instance) WaitUntilExit() error {
 func (inst *Instance) Rerender(app kitex.Node) {
 	wrapped := appContext.Provider(inst, app)
 	if inst.running.Load() {
-		inst.eng.Post(func() {
+		inst.app.Post(func() {
 			inst.root.Render(wrapped)
-			inst.eng.RequestFrame()
+			inst.app.RequestFrame()
 		})
-		inst.eng.RequestFrame()
+		inst.app.RequestFrame()
 	} else {
 		inst.root.Render(wrapped)
-		inst.eng.RequestFrame()
+		inst.app.RequestFrame()
 	}
 }
 
@@ -541,21 +541,21 @@ func (inst *Instance) Rerender(app kitex.Node) {
 // from the top of the terminal without resetting component state.
 func (inst *Instance) Clear() {
 	if inst.running.Load() {
-		inst.eng.Post(inst.eng.Clear)
-		inst.eng.RequestFrame()
+		inst.app.Post(inst.app.Clear)
+		inst.app.RequestFrame()
 	} else {
-		inst.eng.Clear()
+		inst.app.Clear()
 	}
 }
 
 // Unmount unmounts the root VDOM tree (running effect cleanups) and exits the application.
 func (inst *Instance) Unmount() {
 	if inst.running.Load() {
-		inst.eng.Post(func() {
+		inst.app.Post(func() {
 			inst.root.Unmount()
 			inst.Exit(nil)
 		})
-		inst.eng.RequestFrame()
+		inst.app.RequestFrame()
 	} else {
 		inst.root.Unmount()
 		inst.Exit(nil)
@@ -566,17 +566,17 @@ func (inst *Instance) Unmount() {
 // (such as passive effects queued during reconciliation), useful in headless tests.
 func (inst *Instance) Frame() {
 	const maxFramePasses = 16
-	inst.eng.Frame()
+	inst.app.Frame()
 	for range maxFramePasses - 1 {
 		select {
-		case <-inst.eng.Done():
+		case <-inst.app.Done():
 			return
 		default:
 		}
-		if !inst.eng.HasPendingTasks() {
+		if !inst.app.HasPendingTasks() {
 			break
 		}
-		inst.eng.Frame()
+		inst.app.Frame()
 	}
 }
 
@@ -601,8 +601,8 @@ func (inst *Instance) insertAboveKitex(node kitex.Node, source string) {
 	}
 
 	if inst.running.Load() || kitex.UseHost() != nil {
-		inst.eng.Post(renderNode)
-		inst.eng.RequestFrame()
+		inst.app.Post(renderNode)
+		inst.app.RequestFrame()
 	} else {
 		renderNode()
 	}
@@ -617,13 +617,13 @@ func (inst *Instance) insertAboveText(text, source string) {
 		root := ui.CreateRoot(container)
 		defer root.Unmount()
 		root.Render(wrapped)
-		inst.eng.InsertAbove(container)
+		inst.app.InsertAbove(container)
 		inst.emitScrollbackText(source, text)
 	}
 
 	if inst.running.Load() || kitex.UseHost() != nil {
-		inst.eng.Post(renderNode)
-		inst.eng.RequestFrame()
+		inst.app.Post(renderNode)
+		inst.app.RequestFrame()
 	} else {
 		renderNode()
 	}
@@ -636,10 +636,10 @@ func (inst *Instance) Println(text string) {
 
 func (inst *Instance) Root(app kitex.Node) kitex.Node { return appContext.Provider(inst, app) }
 
-func Attach(eng *term.Engine, container dom.Element) *Instance {
-	inst := newInstance(eng, container)
+func Attach(app *term.App, container dom.Element) *Instance {
+	inst := newInstance(app, container)
 	inst.running.Store(true)
-	eng.AddEventListener(event.EventStop, func(event.Event) {
+	app.AddEventListener(event.EventStop, func(event.Event) {
 		inst.exitMu.Lock()
 		defer inst.exitMu.Unlock()
 		inst.running.Store(false)
@@ -652,21 +652,21 @@ func Attach(eng *term.Engine, container dom.Element) *Instance {
 	return inst
 }
 
-func newInstance(eng *term.Engine, container dom.Element) *Instance {
+func newInstance(app *term.App, container dom.Element) *Instance {
 	inst := &Instance{
-		eng:       eng,
+		app:       app,
 		container: container,
 		root:      ui.CreateRoot(container),
 		doneCh:    make(chan struct{}),
 	}
 
 	inst.updateMetrics(false)
-	if container != eng.Document().Body() {
-		eng.AddEventListener(event.EventStop, func(event.Event) { inst.root.Unmount() })
+	if container != app.Document().Body() {
+		app.AddEventListener(event.EventStop, func(event.Event) { inst.root.Unmount() })
 	}
 
 	exitDrainFrames := 0
-	eng.OnFrameRendered(func() {
+	app.OnFrameRendered(func() {
 		inst.updateMetrics(true)
 		inst.exitMu.Lock()
 		exiting := inst.exiting
@@ -675,19 +675,19 @@ func newInstance(eng *term.Engine, container dom.Element) *Instance {
 			return
 		}
 		const maxExitDrainFrames = 16
-		if eng.HasPendingTasks() && exitDrainFrames < maxExitDrainFrames {
+		if app.HasPendingTasks() && exitDrainFrames < maxExitDrainFrames {
 			exitDrainFrames++
-			eng.RequestFrame()
+			app.RequestFrame()
 			return
 		}
-		eng.Stop()
+		app.Stop()
 	})
 
 	return inst
 }
 
 // New initializes an inline trail Instance for the given root app component.
-func New(app kitex.Node, opts ...Option) (*Instance, error) {
+func New(node kitex.Node, opts ...Option) (*Instance, error) {
 	cfg := options{
 		ctrlCExit: true,
 	}
@@ -704,24 +704,24 @@ func New(app kitex.Node, opts ...Option) (*Instance, error) {
 		}
 	}
 
-	engOpts := cfg.engineOpts
-	engOpts.Inline = true
+	appOpts := cfg.appOpts
+	appOpts.Inline = true
 
-	eng := term.New(b, term.WithOptions(engOpts))
+	app := term.New(b, term.WithOptions(appOpts))
 	// The live frame tracks its content height rather than the viewport height.
 	container := element.Box()
-	eng.Mount(container)
-	inst := newInstance(eng, container)
+	app.Mount(container)
+	inst := newInstance(app, container)
 	inst.interceptLog = cfg.interceptLog
-	inst.root.Render(inst.Root(app))
+	inst.root.Render(inst.Root(node))
 
 	// Drain the scheduled mount so Static reaches scrollback before New
-	// returns. Keep the first live frame pending for the engine loop.
+	// returns. Keep the first live frame pending for the event loop.
 	inst.Frame()
-	eng.RequestFrame()
+	app.RequestFrame()
 
 	if cfg.ctrlCExit {
-		eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+		app.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 			if ke, ok := e.(*event.KeyEvent); ok {
 				if ke.MatchString("ctrl+c") {
 					inst.Exit(nil)

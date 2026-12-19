@@ -128,14 +128,14 @@ func SetupLogging() func() {
 // is pressed.
 func ExitContext(
 	parent context.Context,
-	eng *term.Engine,
+	app *term.App,
 	keys ...string,
 ) (context.Context, context.CancelFunc) {
 	if len(keys) == 0 {
 		keys = []string{"ctrl+c"}
 	}
 	ctx, cancel := context.WithCancel(parent)
-	sub := eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+	sub := app.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		if ke, ok := e.(*event.KeyEvent); ok && ke.MatchString(keys...) {
 			cancel()
 		}

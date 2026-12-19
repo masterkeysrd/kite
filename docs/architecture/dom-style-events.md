@@ -23,7 +23,7 @@ scheduling link while the document is idle. Reading a node's `OwnerDocument()` r
 DOM access.
 
 Schedule document work with `Post` or `Update` on GFX handles, or `Scheduler()` or
-`PostMacro` on the terminal engine. Register `stop` or `close` listeners before shutdown;
+`PostMacro` on the terminal app. Register `stop` or `close` listeners before shutdown;
 these events are not replayed for late listeners.
 
 Every `dom.Element` retains a stable `outer` back-pointer (ADR-0036). When a high-level widget wraps a lower-level element, adoption ensures `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost user-visible wrapper. That pointer is never reset to `nil` on detach, keeping element identity stable even after removal from the document.

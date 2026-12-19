@@ -244,7 +244,7 @@ func TestSelect_KeyboardNavigation(t *testing.T) {
 	env.Flush()
 
 	// 1. Press Down on closed select -> opens and focuses Option 1
-	doc := env.Engine.Document()
+	doc := env.App.Document()
 	doc.Focus(s)
 	env.Flush()
 

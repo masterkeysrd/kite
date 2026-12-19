@@ -8,7 +8,7 @@ platforms: [Terminal]
 
 Start with `style.S()` from `github.com/masterkeysrd/kite/term/style`. Every builder returns a **new value**; assign the result or pass it directly to an element. Properties use `Optional[T]` internally, so missing and explicitly set zero values are different: setting `Bold(false)` overrides inherited boldness, while omitting `Bold` leaves it inherited.
 
-On the document loop, call `engine.GetComputedStyle(n)` to read a copy of the
+On the document loop, call `app.GetComputedStyle(n)` to read a copy of the
 resolved `style.Computed` value. From a terminal document, use
 `term.TerminalFrom(doc).GetComputedStyle(n)`. The query may refresh pending style
 and layout. The second result is false if the node has no resolved style.

@@ -41,7 +41,7 @@ Constructors take variadic `...any` children. Strings become text elements, and 
 
 ## Implicit adoption
 
-Elements created via functional constructors are initially owned by a global "orphan" document. Mounting the root with `eng.Mount(root)` recursively adopts the whole tree into the engine's document, so no document reference is passed through constructors.
+Elements created via functional constructors are initially owned by a global "orphan" document. Mounting the root with `app.Mount(root)` recursively adopts the whole tree into the app's document, so no document reference is passed through constructors.
 
 ## Examples
 

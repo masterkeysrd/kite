@@ -24,7 +24,7 @@ type RawOscEvent struct {
 
 func (RawOscEvent) isRawEvent() {}
 
-// RawUnknownEvent is a catch-all for backend event that the engine does not
+// RawUnknownEvent is a catch-all for backend event that the app does not
 // recognize or handle explicitly.
 type RawUnknownEvent struct {
 	Payload any

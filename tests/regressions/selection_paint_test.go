@@ -547,13 +547,17 @@ func (b *recordingMouseBackend) SetMouseMode(mode backend.MouseSupport) {
 	b.mode = mode
 }
 
-func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
+func TestSelection_DefaultAppEnablesDragAndSelectsList(t *testing.T) {
 	mb := &recordingMouseBackend{Backend: headless.New(80, 24)}
 	eng := term.New(mb)
 	defer eng.Stop()
 
 	if mb.mode < backend.MouseSupportDrag {
-		t.Fatalf("default engine mouse mode = %v, want at least %v so drag text selection works", mb.mode, backend.MouseSupportDrag)
+		t.Fatalf(
+			"default app mouse mode = %v, want at least %v so drag text selection works",
+			mb.mode,
+			backend.MouseSupportDrag,
+		)
 	}
 
 	env := termtest.New(t, termtest.Config{Width: 80, Height: 24})

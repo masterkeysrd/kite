@@ -24,8 +24,8 @@ func BenchmarkCaretMovement(b *testing.B) {
 
 	for b.Loop() {
 		// Move caret right
-		env.Engine.MoveCaret(dom.DirectionRight)
+		env.App.MoveCaret(dom.DirectionRight)
 		// Move caret left
-		env.Engine.MoveCaret(dom.DirectionLeft)
+		env.App.MoveCaret(dom.DirectionLeft)
 	}
 }

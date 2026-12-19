@@ -2,13 +2,13 @@
 
 Package `term` is the Terminal port of Kite, and it is terminal-only by design: it builds terminal user interfaces around a logical DOM, laid out and painted in terminal cells. For GPU-drawn windows and browser canvases use the sibling [`gfx`](../gfx/) port; Kitex components, hooks and state packages are shared by both.
 
-Input events travel through the DOM in capture, target and bubble phases. Each frame, the engine resolves styles, lays out elements in cells and paints the result to the backend you chose. Applications choose their own exit keys, or cancel the context to stop `Run`.
+Input events travel through the DOM in capture, target and bubble phases. Each frame, the app resolves styles, lays out elements in cells and paints the result to the backend you chose. Applications choose their own exit keys, or cancel the context to stop `Run`.
 
 ## Package layout
 
 | Package | What lives there |
 | --- | --- |
-| `term` | The engine (`term.New`) and terminal services such as the cursor and clipboard. |
+| `term` | The app (`term.New`) and terminal services such as the cursor and clipboard. |
 | [`term/ui`](ui/) | Kitex tags, typed props, hooks and `CreateRoot`. |
 | [`term/element`](element/) | Imperative widgets built on `core/dom`: `Box`, `Input`, `Table` and the rest. |
 | [`term/style`](style/) | The sparse `Style` value, colors, cell units and media queries. |
@@ -17,7 +17,7 @@ Input events travel through the DOM in capture, target and bubble phases. Each f
 
 ## Running an app
 
-Mount a Kitex component with `ui.CreateRoot`, or a plain element tree with `Engine.Mount`:
+Mount a Kitex component with `ui.CreateRoot`, or a plain element tree with `App.Mount`:
 
 ```go
 func run(ctx context.Context, node kitex.Node) error {
@@ -33,9 +33,9 @@ func run(ctx context.Context, node kitex.Node) error {
 }
 ```
 
-The body fills the viewport by default. The engine unmounts its body root on stop.
+The body fills the viewport by default. The app unmounts its body root on stop.
 For a styled pane, call `ui.CreateRoot(pane)` and unmount the root before removing the pane.
-`Engine.Mount` replaces the body with an imperative tree and resets the focus scope.
+`App.Mount` replaces the body with an imperative tree and resets the focus scope.
 `term.TerminalFrom(doc)` returns the host services of a document, such as `Clipboard()`.
 
 ## Examples

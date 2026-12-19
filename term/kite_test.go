@@ -8,20 +8,20 @@ import (
 	"github.com/masterkeysrd/kite/term/backend/headless"
 )
 
-func TestEngineHidesLoop(t *testing.T) {
-	if _, ok := reflect.TypeFor[*Engine]().MethodByName("Loop"); ok {
-		t.Error("Engine exposes Loop")
+func TestAppHidesLoop(t *testing.T) {
+	if _, ok := reflect.TypeFor[*App]().MethodByName("Loop"); ok {
+		t.Error("App exposes Loop")
 	}
 }
 
-func TestEngineOptions(t *testing.T) {
+func TestAppOptions(t *testing.T) {
 	provider := New(headless.New(80, 24))
 	t.Cleanup(provider.Stop)
 
 	cb := TerminalFrom(provider.Document()).Clipboard()
 	clk := RealClock()
 	base := Options{MacroTaskBudget: 13, NumWorkers: 7}
-	opts := []EngineOption{
+	opts := []AppOption{
 		WithOptions(base),
 		WithClipboard(cb),
 		WithInline(true),
@@ -46,6 +46,6 @@ func TestEngineOptions(t *testing.T) {
 		NumWorkers:      2,
 	}
 	if cfg.opts != want {
-		t.Errorf("engine options = %+v, want %+v", cfg.opts, want)
+		t.Errorf("app options = %+v, want %+v", cfg.opts, want)
 	}
 }

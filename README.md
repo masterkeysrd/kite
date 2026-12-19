@@ -147,7 +147,7 @@ See [`examples/`](examples/) for the full list and the [docs site](https://maste
 | Area | Packages |
 | --- | --- |
 | Components | [`kitex`](kitex/) (reactive components and hooks), [`kitex/kitextest`](kitex/kitextest/) |
-| Terminal port | [`term`](term/) (engine), [`term/ui`](term/ui/) (Kitex tags and hooks), [`term/element`](term/element/), [`term/style`](term/style/), [`term/termtest`](term/termtest/) and [`term/ui/uitest`](term/ui/uitest/) (testing), [`trail`](trail/) (inline CLIs) |
+| Terminal port | [`term`](term/) (app and terminal services), [`term/ui`](term/ui/) (Kitex tags and hooks), [`term/element`](term/element/), [`term/style`](term/style/), [`term/termtest`](term/termtest/) and [`term/ui/uitest`](term/ui/uitest/) (testing), [`trail`](trail/) (inline CLIs) |
 | GFX port | [`gfx`](gfx/) (app and windows), [`gfx/ui`](gfx/ui/) (Kitex tags and hooks), [`gfx/element`](gfx/element/), [`gfx/style`](gfx/style/), [`gfx/chrome`](gfx/chrome/) (menus, titlebar), [`gfx/backend/headless`](gfx/backend/headless/) (no display: tests, previews, capture), [`gfx/gfxtest`](gfx/gfxtest/) and [`gfx/ui/uitest`](gfx/ui/uitest/) (testing) |
 | Shared contracts | [`core/dom`](core/dom/), [`core/dom/domtest`](core/dom/domtest/) (DOM queries and assertions for tests), [`core/event`](core/event/), [`core/animation`](core/animation/), [`core/promise`](core/promise/), and the rest of [`core/`](core/) |
 | Ecosystem | [`kites`](kites/) (state), [`wind`](wind/) (async data), [`flight`](flight/) (navigation), [`form`](form/) (forms) |

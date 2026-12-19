@@ -15,7 +15,7 @@ func mountLayout(t *testing.T, w, h int) *uitest.Harness {
 
 func boundsOf(t *testing.T, h *uitest.Harness, id string) geom.Rect {
 	t.Helper()
-	el := h.Env.Engine.Document().GetElementByID(id)
+	el := h.Env.App.Document().GetElementByID(id)
 	if el == nil {
 		t.Fatalf("missing element %q", id)
 	}
@@ -44,7 +44,7 @@ func TestLayoutShowcase_TwoAxisScrollOnWideTerminals(t *testing.T) {
 				t.Fatalf("wide canvas row wraps: height %g, want 1", row.Size.Height)
 			}
 			box := boundsOf(t, h, "scroll-both")
-			el := h.Env.Engine.Document().GetElementByID("scroll-both")
+			el := h.Env.App.Document().GetElementByID("scroll-both")
 			trackY := int(box.Origin.Y + box.Size.Height - 2)
 			h.Env.DragAndDrop(int(box.Origin.X+2), trackY,
 				int(box.Origin.X+box.Size.Width-4), trackY)
@@ -223,7 +223,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	h.User().Click(h.Screen().GetByID("sb-amber"))
 	h.Flush()
 	sbBox := boundsOf(t, h, "scroll-box")
-	scrollEl := h.Env.Engine.Document().GetElementByID("scroll-box")
+	scrollEl := h.Env.App.Document().GetElementByID("scroll-box")
 	trackX := int(sbBox.Origin.X + sbBox.Size.Width - 2)
 	startY := int(sbBox.Origin.Y + 2)
 	endY := int(sbBox.Origin.Y + sbBox.Size.Height - 2)
@@ -234,7 +234,7 @@ func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	}
 
 	bothBox := boundsOf(t, h, "scroll-both")
-	bothEl := h.Env.Engine.Document().GetElementByID("scroll-both")
+	bothEl := h.Env.App.Document().GetElementByID("scroll-both")
 	hTrackY := int(bothBox.Origin.Y + bothBox.Size.Height - 2)
 	hStartX := int(bothBox.Origin.X + 2)
 	hEndX := int(bothBox.Origin.X + bothBox.Size.Width - 4)

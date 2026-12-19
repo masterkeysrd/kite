@@ -67,7 +67,7 @@ func TestTrailDT_CapturePayloadActionsAndScript(t *testing.T) {
 		t.Fatalf("trail.New failed: %v", err)
 	}
 
-	insp := inspector.New(inst.Engine())
+	insp := inspector.New(inst.App())
 	traildt.Register(insp, inst)
 	// Calling Register a second time must be a safe no-op.
 	traildt.Register(insp, inst)
@@ -105,10 +105,10 @@ func TestTrailDT_CapturePayloadActionsAndScript(t *testing.T) {
 		t.Errorf("expected InterceptLog=true")
 	}
 	if snap.ContainerKey == "" {
-		t.Errorf("expected non-empty ContainerKey from term.Engine")
+		t.Errorf("expected non-empty ContainerKey from term.App")
 	}
 	if snap.ContainerDomID == "" {
-		t.Errorf("expected non-empty ContainerDomID from term.Engine")
+		t.Errorf("expected non-empty ContainerDomID from term.App")
 	}
 	if snap.TotalFlushes != 3 || snap.TotalLines != 4 {
 		t.Errorf("expected TotalFlushes=3 TotalLines=4, got flushes=%d lines=%d", snap.TotalFlushes, snap.TotalLines)
@@ -185,7 +185,7 @@ func TestTrailDT_RingBufferBoundedAndUnsubscribesOnStop(t *testing.T) {
 		t.Fatalf("trail.New failed: %v", err)
 	}
 
-	insp := inspector.New(inst.Engine())
+	insp := inspector.New(inst.App())
 	traildt.Register(insp, inst)
 	inst.Frame()
 
@@ -208,8 +208,8 @@ func TestTrailDT_RingBufferBoundedAndUnsubscribesOnStop(t *testing.T) {
 		t.Errorf("expected newest retained entry #250, got %+v", snap.Entries[199])
 	}
 
-	// Stop the engine; OnStop should cleanly unsubscribe the observer.
-	inst.Engine().Stop()
+	// Stop the app; OnStop should cleanly unsubscribe the observer.
+	inst.App().Stop()
 	inst.Println("after-stop")
 
 	snapAfterStop := findTrailSnapshot(t, insp.TakeSnapshot())
@@ -217,6 +217,9 @@ func TestTrailDT_RingBufferBoundedAndUnsubscribesOnStop(t *testing.T) {
 		t.Fatalf("expected 200 entries after stop, got %d", len(snapAfterStop.Entries))
 	}
 	if snapAfterStop.Entries[199].Seq != 250 {
-		t.Errorf("expected no new entries captured after engine stop, got last seq %d", snapAfterStop.Entries[199].Seq)
+		t.Errorf(
+			"expected no new entries captured after app stop, got last seq %d",
+			snapAfterStop.Entries[199].Seq,
+		)
 	}
 }

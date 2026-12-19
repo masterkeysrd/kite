@@ -93,11 +93,11 @@ func TestDevToolsInstallServerLifecycle(t *testing.T) {
 	}
 }
 
-func getOnLoop(eng *term.Engine, url string) (*http.Response, error) {
+func getOnLoop(eng *term.App, url string) (*http.Response, error) {
 	return requestOnLoop(eng, func() (*http.Response, error) { return http.Get(url) })
 }
 
-func dashboard(t *testing.T, eng *term.Engine, base string) (fixture, *kdp.Client) {
+func dashboard(t *testing.T, eng *term.App, base string) (fixture, *kdp.Client) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -138,7 +138,7 @@ func nextSnapshot(f fixture, client *kdp.Client) kdp.InspectorSnapshot {
 	}
 }
 
-func requestOnLoop(eng *term.Engine, send func() (*http.Response, error)) (*http.Response, error) {
+func requestOnLoop(eng *term.App, send func() (*http.Response, error)) (*http.Response, error) {
 	done := make(chan struct{})
 	var resp *http.Response
 	var err error
@@ -648,7 +648,7 @@ func TestDevToolsServer_DebugOverlayEndpoints(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	// term.Engine implements HighlightTarget (not GridTarget).
+	// term.App implements HighlightTarget (not GridTarget).
 	snap := insp.TakeSnapshot()
 	if !snap.HasHighlight || snap.HasGrid || snap.HasOverlay {
 		t.Fatalf("term snapshot flags = (hasHighlight=%v, hasGrid=%v, hasOverlay=%v), want (true, false, false)",
@@ -796,7 +796,7 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 
 	snap := insp.TakeSnapshot()
 	if !snap.HasPseudo {
-		t.Fatal("expected HasPseudo=true on term.Engine snapshot")
+		t.Fatal("expected HasPseudo=true on term.App snapshot")
 	}
 	btnSnap := findByID(snap.DOM, "btn")
 	if btnSnap == nil || btnSnap.Key == "" {

@@ -103,7 +103,7 @@ type Backend struct {
 	eventsClosing chan struct{}
 
 	// caps holds the simulated terminal capabilities for this backend.
-	// Tests may set fields on caps before passing the backend to an engine.
+	// Tests may set fields on caps before passing the backend to an app.
 	caps backend.Caps
 
 	// BeginFrameCalls counts both full-screen and inline frame requests.

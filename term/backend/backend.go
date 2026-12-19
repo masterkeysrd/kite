@@ -22,7 +22,7 @@ import (
 //	if err := backend.EndFrame(); err != nil { … }
 type Backend interface {
 	// Start initializes the terminal (e.g., enters alt-screen, enables raw mode).
-	// The engine calls Start after configuring the backend and before painting.
+	// The app calls Start after configuring the backend and before painting.
 	Start() error
 
 	// BeginFrame returns a blank surface for a full-screen frame. The mode is
@@ -306,7 +306,7 @@ const (
 
 // Caps is a snapshot of the terminal capabilities detected at startup by the
 // backend. Consumers (paint engine, widget implementations) should treat Caps
-// as read-only after the engine starts.
+// as read-only after the app starts.
 type Caps struct {
 	ColorScheme style.ColorScheme
 	// TrueColor reports whether the terminal supports 24-bit RGB color. When
@@ -317,7 +317,7 @@ type Caps struct {
 	// sequences. Anchor widgets suppress link rendering when this is false.
 	OSC8Hyperlinks bool
 
-	// Mouse is the highest mouse-tracking mode available. The engine never
+	// Mouse is the highest mouse-tracking mode available. The app never
 	// enables a mode higher than MouseMode config allows; Caps.Mouse reflects
 	// what the terminal can do, not what is currently enabled.
 	Mouse MouseSupport
@@ -334,11 +334,11 @@ type Caps struct {
 	KittyGraphics bool
 
 	// Title reports whether the terminal accepts window-title escape sequences
-	// (OSC 0 / OSC 2). engine.SetTitle is a no-op when this is false.
+	// (OSC 0 / OSC 2). app.SetTitle is a no-op when this is false.
 	Title bool
 
 	// Bell reports whether the terminal should respond to the BEL character.
-	// engine.Bell is a no-op when this is false.
+	// app.Bell is a no-op when this is false.
 	Bell bool
 
 	// ProgressBar reports whether the terminal supports native progress bar escape sequences.

@@ -23,13 +23,25 @@ func (b *mouseBackend) SetMouseMode(mode backend.MouseSupport) {
 func TestNewMouseMode(t *testing.T) {
 	tests := []struct {
 		name string
-		opts []term.EngineOption
+		opts []term.AppOption
 		want backend.MouseSupport
 	}{
 		{name: "default", want: backend.MouseSupportDrag},
-		{name: "off", opts: []term.EngineOption{term.WithMouseMode(term.MouseModeOff)}, want: backend.MouseSupportNone},
-		{name: "click", opts: []term.EngineOption{term.WithMouseMode(term.MouseModeClick)}, want: backend.MouseSupportClick},
-		{name: "track", opts: []term.EngineOption{term.WithMouseMode(term.MouseModeTrack), nil}, want: backend.MouseSupportTrack},
+		{
+			name: "off",
+			opts: []term.AppOption{term.WithMouseMode(term.MouseModeOff)},
+			want: backend.MouseSupportNone,
+		},
+		{
+			name: "click",
+			opts: []term.AppOption{term.WithMouseMode(term.MouseModeClick)},
+			want: backend.MouseSupportClick,
+		},
+		{
+			name: "track",
+			opts: []term.AppOption{term.WithMouseMode(term.MouseModeTrack), nil},
+			want: backend.MouseSupportTrack,
+		},
 	}
 
 	for _, tc := range tests {
@@ -45,14 +57,14 @@ func TestNewMouseMode(t *testing.T) {
 	}
 }
 
-func TestEngineOptionsReachEngine(t *testing.T) {
+func TestAppOptionsReachApp(t *testing.T) {
 	provider := term.New(headless.New(80, 24))
 	t.Cleanup(provider.Stop)
 
 	cb := term.TerminalFrom(provider.Document()).Clipboard()
 	clk := term.RealClock()
 	base := term.Options{MacroTaskBudget: 13, NumWorkers: 7}
-	opts := []term.EngineOption{
+	opts := []term.AppOption{
 		term.WithOptions(base),
 		term.WithClipboard(cb),
 		term.WithInline(true),
@@ -66,14 +78,14 @@ func TestEngineOptionsReachEngine(t *testing.T) {
 	t.Cleanup(app.Stop)
 
 	if !app.IsInline() {
-		t.Error("engine did not enable inline mode")
+		t.Error("app did not enable inline mode")
 	}
 
 	if app.Tracer() == nil {
-		t.Error("engine did not enable profiling")
+		t.Error("app did not enable profiling")
 	}
 
 	if term.TerminalFrom(app.Document()).Clipboard() != cb {
-		t.Error("engine did not use the configured clipboard")
+		t.Error("app did not use the configured clipboard")
 	}
 }

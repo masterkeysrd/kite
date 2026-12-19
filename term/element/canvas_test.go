@@ -112,7 +112,7 @@ func TestCanvasIntrinsicSize(t *testing.T) {
 			for _, size := range []geom.CellSize{{Width: 5, Height: 9}, {Width: 8, Height: 12}} {
 				canvas.Resize(size.Width, size.Height, m.mode)
 				env.Flush()
-				ro := env.Engine.RenderObject(canvas)
+				ro := env.App.RenderObject(canvas)
 				if ro == nil || ro.Fragment() == nil {
 					t.Fatal("expected a laid-out canvas")
 				}
@@ -143,7 +143,7 @@ func TestCanvasCoordinatesAndResize(t *testing.T) {
 			env.Flush()
 			c := canvas.Context()
 			c.Set(0, 0)
-			ro := env.Engine.RenderObject(canvas)
+			ro := env.App.RenderObject(canvas)
 			if ro == nil || !ro.IsDirtyPaint() || ro.IsDirtyLayout() {
 				t.Fatal("drawing should invalidate paint only")
 			}

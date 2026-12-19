@@ -382,7 +382,7 @@ func TestFindByText(t *testing.T) {
 
 		go func() {
 			time.Sleep(15 * time.Millisecond)
-			env.Engine.Scheduler().QueueMacrotask(func() {
+			env.App.Scheduler().QueueMacrotask(func() {
 				root.AddChild(element.Span("Ready!").WithID("ready"))
 			})
 		}()

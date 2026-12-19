@@ -29,7 +29,7 @@ func TestDevToolsXRayWithoutServer(t *testing.T) {
 			env.Mount(box)
 			env.Flush()
 
-			eng := env.Engine
+			eng := env.App
 			insp, err := devtools.Install(eng, devtools.Options{
 				DisableServer: true,
 				DisableXRay:   tc.disabled,

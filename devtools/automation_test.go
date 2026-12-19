@@ -86,7 +86,7 @@ func checkAutomation(t *testing.T, port string) {
 		env := termtest.New(t, termtest.Config{})
 		env.Mount(term.Input("abc"))
 		env.Flush()
-		target, flush = env.Engine, env.Flush
+		target, flush = env.App, env.Flush
 	}
 
 	f, client := automation(t, target, flush)
@@ -158,7 +158,7 @@ func TestEventStream(t *testing.T) {
 	field := term.Input("")
 	env.Mount(field)
 	env.Flush()
-	f, client := automation(t, env.Engine, env.Flush)
+	f, client := automation(t, env.App, env.Flush)
 	id := singleMatch(f, client, "role=textbox")
 	invoke(f, client.EventsEnable, kdp.EventsEnableParams{Types: []string{"input"}}, 0)
 	env.User().Type(field, "z")
@@ -182,7 +182,7 @@ func TestExactAddress(t *testing.T) {
 	for _, addr := range []string{l.Addr().String(), "0.0.0.0:0"} {
 		env := termtest.New(t, termtest.Config{})
 		opts := devtools.Options{ServerAddr: addr, ExactAddress: true}
-		if _, err := devtools.Install(env.Engine, opts); err == nil {
+		if _, err := devtools.Install(env.App, opts); err == nil {
 			t.Errorf("accepted %s", addr)
 		}
 	}

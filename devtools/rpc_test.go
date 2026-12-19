@@ -97,7 +97,7 @@ func checkRoundTrip(t *testing.T, kind string) {
 		env.Mount(input)
 		env.Flush()
 		input.Focus()
-		target, f.flush, field = env.Engine, env.Flush, input
+		target, f.flush, field = env.App, env.Flush, input
 	}
 
 	field.SetID("name")

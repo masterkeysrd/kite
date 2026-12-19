@@ -1,6 +1,6 @@
 # Kite Devtools
 
-The `devtools` package provides essential debugging and inspection tools for Kite applications. It bridges the gap between UI rendering and standard web-inspired development workflows, and works with both the Terminal and GFX ports: `devtools.Install` accepts any `inspector.Target`, including `*term.Engine` and a GFX window's `w.Engine()`.
+The `devtools` package provides essential debugging and inspection tools for Kite applications. It bridges the gap between UI rendering and standard web-inspired development workflows, and works with both the Terminal and GFX ports: `devtools.Install` takes a terminal app (`*term.App`), and `devtools.InstallWindow` takes a GFX window.
 
 ## Features
 
@@ -13,7 +13,7 @@ The `devtools` package provides essential debugging and inspection tools for Kit
 To enable devtools in your Kite application, use the `devtools.Install` function during your application setup:
 
 ```go
-// Works with any engine: pass app (term) or w.Engine() (GFX window).
+// Pass the terminal app. For a GFX window call devtools.InstallWindow(win, opts).
 func install(app inspector.Target) error {
     _, err := devtools.Install(app, devtools.Options{
         ServerAddr: "127.0.0.1:8080",

@@ -57,7 +57,7 @@ func TestCreateRootLifecycle(t *testing.T) {
 	termtest.ExpectScreen(t, env).ToContainText("updated tree").ToNotContainText("initial tree")
 	app.Stop()
 	if root.Container().(dom.Element).FirstChild() != nil {
-		t.Fatal("stopping the engine left the tree mounted")
+		t.Fatal("stopping the app left the tree mounted")
 	}
 
 	root.Unmount()

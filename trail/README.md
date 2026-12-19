@@ -35,7 +35,7 @@ func main() {
 - **`inst.WaitUntilExit() error`**: blocks until the app exits and returns the recorded exit error.
 - **`inst.Rerender(newApp kitex.Node)`**: replaces the root component tree.
 - **`inst.Clear()` / `app.Clear()`**: clears the terminal and scrollback and repaints from row 0 without resetting component state.
-- **`inst.Unmount()`**: runs all effect cleanups and halts the engine.
+- **`inst.Unmount()`**: runs all effect cleanups and stops the app.
 - **`inst.LogWriter() io.Writer`**: writes log messages into scrollback above the live frame.
 
 ## Examples

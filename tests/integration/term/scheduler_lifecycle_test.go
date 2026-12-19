@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/term/ui"
 )
 
-func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
+func TestRender_UnmountDoesNotClobberNewerAppScheduler(t *testing.T) {
 	var first, second scheduler.Scheduler
 
 	b1 := headless.New(80, 24)
@@ -74,7 +74,7 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	}
 }
 
-func TestCreateRoot_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
+func TestCreateRoot_ClearsInternalSchedulerOnAppStop(t *testing.T) {
 	b := headless.New(80, 24)
 	e := term.New(b, term.WithOptions(term.Options{NumWorkers: 2}))
 	host := element.Box()
@@ -86,10 +86,10 @@ func TestCreateRoot_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
 	e.Frame()
 
 	if embedded != e.Scheduler() {
-		t.Fatal("expected CreateRoot.Render to bind internalScheduler to engine scheduler")
+		t.Fatal("expected CreateRoot.Render to bind internalScheduler to app scheduler")
 	}
 
-	// Unmount while the engine is still running, then stop the engine later.
+	// Unmount while the app is still running, then stop the app later.
 	root.Unmount()
 	e.Stop()
 

@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
-// Backend renders a Kite engine into one focusable HTML canvas.
+// Backend renders a Kite terminal app into one focusable HTML canvas.
 type Backend struct {
 	canvas                 js.Value
 	renderer               *renderer
@@ -213,7 +213,7 @@ func (b *Backend) reset(size geom.CellSize) {
 	b.fullRedraw = true
 }
 
-// Resize replaces the grid and notifies the engine when the size changes.
+// Resize replaces the grid and notifies the app when the size changes.
 func (b *Backend) Resize(size geom.CellSize) {
 	if size.Width <= 0 || size.Height <= 0 || size == b.Size() {
 		return

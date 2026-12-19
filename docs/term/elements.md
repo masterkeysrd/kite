@@ -21,7 +21,7 @@ for roles such as buttons. These are DOM semantics for [testing](testing.md),
 not a platform accessibility bridge.
 
 The terminal body fills the viewport by default. Use `ui.CreateRoot(eng.Document().Body())`
-for a root the engine unmounts on stop. `Engine.Mount` replaces the body with an imperative
+for a root the app unmounts on stop. `term.App.Mount` replaces the body with an imperative
 tree and resets the focus scope. To keep the body, append children to it instead.
 
 For a Kitex subtree inside an imperative element, keep `root := ui.CreateRoot(container)`.

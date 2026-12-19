@@ -26,8 +26,8 @@ type AppHandle interface {
 	// Clear clears the terminal and scrollback and repaints the mounted app.
 	Clear()
 
-	// Engine returns the underlying Kite Engine.
-	Engine() *term.Engine
+	// App returns the underlying terminal app.
+	App() *term.App
 }
 
 // appContext is the kitex context key used to provide the AppHandle to child components.

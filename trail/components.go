@@ -37,7 +37,7 @@ type staticProps[T any] struct {
 var staticComponents sync.Map
 
 func renderStatic[T any](props staticProps[T]) kitex.Node {
-	app := UseApp()
+	handle := UseApp()
 	emitted, setEmitted := kitex.UseState(0)
 	boxRef := kitex.UseRef[dom.Element](nil)
 
@@ -45,14 +45,14 @@ func renderStatic[T any](props staticProps[T]) kitex.Node {
 	total := len(props.items)
 
 	kitex.UseLayoutEffect(func() {
-		if app != nil && start < total {
+		if handle != nil && start < total {
 			if box := boxRef.Current; box != nil {
-				inst, isInst := app.(*Instance)
+				inst, isInst := handle.(*Instance)
 				for child := box.FirstChild(); child != nil; child = child.NextSibling() {
 					if isInst {
 						inst.insertAboveDOM(child, "static")
 					} else {
-						app.Engine().InsertAbove(child)
+						handle.App().InsertAbove(child)
 					}
 				}
 			}

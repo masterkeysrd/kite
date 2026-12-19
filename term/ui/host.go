@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/term/element"
 )
 
-// CreateRoot renders into container without replacing it. The engine owns a
+// CreateRoot renders into container without replacing it. The app owns a
 // root on its body until Stop. Callers unmount roots on their own elements.
 // Without a document loop, callers also unmount body roots. A nil container
 // yields an inert root.

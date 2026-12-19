@@ -1,14 +1,14 @@
 ---
 title: Backends and terminal
-description: Configure an engine, choose a backend, and access host services.
+description: Configure a terminal app, choose a backend, and access host services.
 platforms: [Terminal]
 ---
 
 > Looking for the GFX window and renderer? See [Windows, fonts, and services](../gfx/services.md).
 
-`term.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/headless` or the [test environment](testing.md) for deterministic headless interaction.
+`term.New(b, opts...)` takes a `backend.Backend` and returns a `*term.App`. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/headless` or the [test environment](testing.md) for deterministic headless interaction.
 
-Choose full-screen or inline mode during backend setup, before `Start`. The engine calls
+Choose full-screen or inline mode during backend setup, before `Start`. The app calls
 `SetInline` at creation using `term.Options.Inline`. `BeginFrame()` starts a full-screen
 frame and `BeginInlineFrame(size geom.CellSize)` requests an inline frame without resizing
 the terminal. Neither method changes the mode or panics. Both lend a blank `backend.Surface`
@@ -50,7 +50,7 @@ app := term.New(b,
 )
 ```
 
-Options apply in order. Pass `term.WithOptions` first when using a `term.Options` struct as a baseline (for example, to set `MacroTaskBudget` or `MacroTaskDuration`).
+`term.New` applies `term.AppOption` values in order. Pass `term.WithOptions` first when using a `term.Options` struct as a baseline (for example, to set `MacroTaskBudget` or `MacroTaskDuration`).
 
 | Option (`kite`) | Purpose |
 | --- | --- |
@@ -114,7 +114,7 @@ For a pipe, pass its read end to `WithInput`. If a non-file reader can block ind
 ## Services on the document
 
 Use `Scheduler()` to queue work from another goroutine or `PostMacro` on the
-concrete engine to post a task. Register `OnStop` or `OnClose` on the engine
+concrete app to post a task. Register `OnStop` or `OnClose` on the app
 before shutdown. With a `term.Terminal`, use `AddEventListener` for `stop` or `close`.
 
 Use `term.TerminalFrom(doc)` rather than writing terminal escapes into standard output. Do not rely on host integration as the only way to show an important message, as terminals vary in which protocols they support.
@@ -151,4 +151,4 @@ Kite restores cooked input and the normal screen for the child, then resumes the
 
 ## Shutdown
 
-Pass a cancellable context to `app.Run(ctx)` so the engine can stop and restore the terminal. A frame-loop panic is logged, the terminal is restored, and the panic propagates: restoration is not error suppression. Avoid exiting the process directly from an event callback, which bypasses deferred cleanup.
+Pass a cancellable context to `app.Run(ctx)` so the app can stop and restore the terminal. A frame-loop panic is logged, the terminal is restored, and the panic propagates: restoration is not error suppression. Avoid exiting the process directly from an event callback, which bypasses deferred cleanup.

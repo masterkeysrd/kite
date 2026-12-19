@@ -33,7 +33,7 @@ var (
 // Environment provides ergonomic tools for testing Kite components headless.
 type Environment struct {
 	domtest.Queries
-	*term.Engine
+	*term.App
 	Backend       *headless.Backend
 	cleanups      []func()
 	pressedButton event.MouseButton
@@ -46,7 +46,7 @@ func (e *Environment) Screen() domtest.Screen { return e.Queries.Bind(e.tb) }
 
 // SetColorScheme changes the simulated terminal scheme.
 func (e *Environment) SetColorScheme(scheme style.ColorScheme) {
-	e.Engine.ProcessRawEvent(&backend.RawColorSchemeEvent{Scheme: scheme})
+	e.App.ProcessRawEvent(&backend.RawColorSchemeEvent{Scheme: scheme})
 }
 
 // DispatchKey sends a key down event to the target EventTarget by building
@@ -100,17 +100,17 @@ func New(t testing.TB, cfg Config) *Environment {
 	return Bind(t, nil, headless.NewWithCaps(cfg.Width, cfg.Height, cfg.Caps))
 }
 
-// Bind drives an existing engine and its recording backend. A nil engine
-// creates one with unlimited task duration. Test cleanup stops the engine.
-func Bind(t testing.TB, eng *term.Engine, b *headless.Backend) *Environment {
-	if eng == nil {
-		eng = term.New(b, term.WithOptions(term.Options{
+// Bind drives an existing app and its recording backend. A nil app
+// creates one with unlimited task duration. Test cleanup stops the app.
+func Bind(t testing.TB, app *term.App, b *headless.Backend) *Environment {
+	if app == nil {
+		app = term.New(b, term.WithOptions(term.Options{
 			MacroTaskDuration: term.UnlimitedMacroTaskDuration,
 		}))
 	}
 
 	env := &Environment{
-		Engine:  eng,
+		App:     app,
 		Backend: b,
 		tb:      t,
 	}
@@ -130,7 +130,7 @@ func (e *Environment) Cleanup(fn func()) {
 	}
 }
 
-// Teardown gracefully stops the engine and runs all registered cleanups.
+// Teardown gracefully stops the app and runs all registered cleanups.
 func (e *Environment) Teardown() {
 	for _, v := range slices.Backward(e.cleanups) {
 		v()
@@ -146,13 +146,13 @@ func (e *Environment) Close() {
 
 // Document returns the logical document root.
 func (e *Environment) Document() dom.Document {
-	return e.Engine.Document()
+	return e.App.Document()
 }
 
 // Mount appends n as the body of the document.
 func (e *Environment) Mount(n dom.Node) {
 	if el, ok := n.(dom.Element); ok {
-		e.Engine.Mount(el)
+		e.App.Mount(el)
 	}
 }
 
@@ -166,7 +166,7 @@ func (e *Environment) Resize(width, height int) {
 
 const maxFlushPasses = 16
 
-// Flush blocks until the engine completes a frame and drains any follow-up
+// Flush blocks until the app completes a frame and drains any follow-up
 // pending tasks (such as passive effects queued during reconciliation),
 // bounded by maxFlushPasses to prevent infinite loops.
 func (e *Environment) Flush() {
@@ -192,7 +192,7 @@ func (e *Environment) RenderFrame() {
 // QuerySelector returns the first element matching the selector.
 // Supports simple tag name ("div"), ID ("#id"), and class (".class") matching.
 func (e *Environment) QuerySelector(selector string) dom.Element {
-	return e.Engine.Document().QuerySelector(selector)
+	return e.App.Document().QuerySelector(selector)
 }
 
 // SendKey simulates a key event.
@@ -209,16 +209,17 @@ func (e *Environment) Press(keyOrChar string, mods ...key.Mod) {
 
 // HasFocus reports whether the given logical node currently has focus.
 func (e *Environment) HasFocus(n dom.Node) bool {
-	return e.Engine.FocusManager().Current() == n
+	return e.App.FocusManager().Current() == n
 }
 
 // CurrentFocus returns the logical node that currently holds focus, or nil
 // if no node is focused.
 func (e *Environment) CurrentFocus() dom.Node {
-	if e == nil || e.Engine == nil {
+	if e == nil || e.App == nil {
 		return nil
 	}
-	return e.Engine.FocusManager().Current()
+
+	return e.App.FocusManager().Current()
 }
 
 // Type simulates typing the given text.
@@ -283,22 +284,22 @@ func (e *Environment) ScrollTo(el dom.Element, x, y float32) {
 
 // ShowOverlay adds el to the top layer at the specified z-index.
 func (e *Environment) ShowOverlay(el dom.Element, zIndex int) {
-	e.Engine.Document().ShowOverlay(el, zIndex)
+	e.App.Document().ShowOverlay(el, zIndex)
 }
 
 // HideOverlay removes el from the top layer.
 func (e *Environment) HideOverlay(el dom.Element) {
-	e.Engine.Document().HideOverlay(el)
+	e.App.Document().HideOverlay(el)
 }
 
 // Overlays returns an iterator over all active overlays.
 func (e *Environment) Overlays() iter.Seq[dom.Element] {
-	return e.Engine.Document().Overlays()
+	return e.App.Document().Overlays()
 }
 
 // QueryOverlay returns the first element matching the selector in any active overlay.
 func (e *Environment) QueryOverlay(selector string) dom.Element {
-	for overlay := range e.Engine.Document().Overlays() {
+	for overlay := range e.App.Document().Overlays() {
 		if found := overlay.QuerySelector(selector); found != nil {
 			return found
 		}

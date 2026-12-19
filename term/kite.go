@@ -13,16 +13,17 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 )
 
-// Engine runs the event loop and renders the mounted document.
-type Engine = runtime.Terminal
+// App runs the event loop and renders the mounted document;
+// it is the terminal's application and host.
+type App = runtime.Terminal
 
-// Options holds the underlying engine configuration.
+// Options holds the underlying app configuration.
 type Options = runtime.Options
 
 // MouseMode selects the level of mouse reporting.
 type MouseMode = runtime.MouseMode
 
-// Timer is a scheduled engine timer.
+// Timer is a scheduled app timer.
 type Timer = runtime.Timer
 
 // Scheduler queues background and main-thread work.
@@ -65,11 +66,11 @@ type config struct {
 	hasMouseMode bool
 }
 
-// EngineOption configures an engine before it starts.
-type EngineOption func(*config)
+// AppOption configures an app before it starts.
+type AppOption func(*config)
 
-// New constructs an engine for b. Options apply in order; nil options are ignored.
-func New(b Backend, opts ...EngineOption) *Engine {
+// New constructs an app for b. Options apply in order; nil options are ignored.
+func New(b Backend, opts ...AppOption) *App {
 	var cfg config
 	for _, opt := range opts {
 		if opt != nil {
@@ -77,24 +78,24 @@ func New(b Backend, opts ...EngineOption) *Engine {
 		}
 	}
 
-	eng := runtime.New(b, cfg.opts)
+	app := runtime.New(b, cfg.opts)
 	if cfg.hasMouseMode {
-		eng.SetMouseMode(cfg.mouseMode)
+		app.SetMouseMode(cfg.mouseMode)
 	}
 
-	return eng
+	return app
 }
 
-// WithOptions replaces the engine options without changing the mouse mode.
+// WithOptions replaces the app options without changing the mouse mode.
 // Pass it first to use opts as a base for subsequent options.
-func WithOptions(opts Options) EngineOption {
+func WithOptions(opts Options) AppOption {
 	return func(cfg *config) {
 		cfg.opts = opts
 	}
 }
 
 // WithMouseMode selects which mouse events the terminal reports.
-func WithMouseMode(mode MouseMode) EngineOption {
+func WithMouseMode(mode MouseMode) AppOption {
 	return func(cfg *config) {
 		cfg.mouseMode = mode
 		cfg.hasMouseMode = true
@@ -102,42 +103,42 @@ func WithMouseMode(mode MouseMode) EngineOption {
 }
 
 // WithClipboard selects the clipboard provider used by the document.
-func WithClipboard(cb Clipboard) EngineOption {
+func WithClipboard(cb Clipboard) AppOption {
 	return func(cfg *config) {
 		cfg.opts.Clipboard = cb
 	}
 }
 
 // WithInline selects inline rendering instead of the alternate screen.
-func WithInline(enabled bool) EngineOption {
+func WithInline(enabled bool) AppOption {
 	return func(cfg *config) {
 		cfg.opts.Inline = enabled
 	}
 }
 
 // WithProfiler enables or disables frame profiling at startup.
-func WithProfiler(enabled bool) EngineOption {
+func WithProfiler(enabled bool) AppOption {
 	return func(cfg *config) {
 		cfg.opts.Profiler = enabled
 	}
 }
 
 // WithClock selects the time source for frame scheduling.
-func WithClock(clk Clock) EngineOption {
+func WithClock(clk Clock) AppOption {
 	return func(cfg *config) {
 		cfg.opts.Clock = clk
 	}
 }
 
 // WithShutdownTimeout sets the shutdown timeout for pending work.
-func WithShutdownTimeout(d time.Duration) EngineOption {
+func WithShutdownTimeout(d time.Duration) AppOption {
 	return func(cfg *config) {
 		cfg.opts.ShutdownTimeout = d
 	}
 }
 
 // WithWorkers sets the size of the background worker pool.
-func WithWorkers(n int) EngineOption {
+func WithWorkers(n int) AppOption {
 	return func(cfg *config) {
 		cfg.opts.NumWorkers = n
 	}

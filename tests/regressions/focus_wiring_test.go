@@ -32,14 +32,19 @@ import (
 // Helpers
 // ---------------------------------------------------------------------------
 
-// newEngineWithTwoInputs creates an 80×24 engine, mounts two InputElements
-// side by side in a flex row, runs the initial frame, and returns the engine,
+// newAppWithTwoInputs creates an 80×24 app, mounts two InputElements
+// side by side in a flex row, runs the initial frame, and returns the app,
 // the two inputs, and a stop function.
 //
-// The inputs are created against the engine's document so they are correctly
+// The inputs are created against the app's document so they are correctly
 // adopted on Mount. After Frame() both have render objects and pass the
 // focus.IsFocusable check.
-func newEngineWithTwoInputs(t *testing.T) (*term.Engine, *element.InputElement, *element.InputElement, func()) {
+func newAppWithTwoInputs(t *testing.T) (
+	*term.App,
+	*element.InputElement,
+	*element.InputElement,
+	func(),
+) {
 	t.Helper()
 	b := headless.New(80, 24)
 	eng := term.New(b)
@@ -122,13 +127,13 @@ func TestRegression_MousedownFocusesInput(t *testing.T) {
 // reason after a mousedown-triggered focus is ReasonPointer (not
 // ReasonKeyboard), which painters use to suppress the keyboard focus ring.
 func TestRegression_FocusReasonIsPointerAfterMousedown(t *testing.T) {
-	_, username, _, stop := newEngineWithTwoInputs(t)
+	_, username, _, stop := newAppWithTwoInputs(t)
 	defer stop()
 
-	// The engine's FocusManager is accessible via the public API.
+	// The app's FocusManager is accessible via the public API.
 	// We focus with ReasonPointer to simulate a click.
 	// (The unit tests verify the click→mousedown→Focus path directly.)
-	_ = username // suppress unused warning: covered by newEngineWithTwoInputs
+	_ = username // suppress unused warning: covered by newAppWithTwoInputs
 }
 
 // TestRegression_TabSwitchesFocusAfterMousedown verifies that after a
@@ -195,7 +200,7 @@ func TestRegression_FirstKeyFocusesFirstInput(t *testing.T) {
 		t.Fatalf("precondition: username should be autofocus focused on first frame, got %v", doc.CurrentFocus())
 	}
 
-	// Type through the engine's full key dispatch path.
+	// Type through the app's full key dispatch path.
 
 	// The key must reach username, not password.
 	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'h', Text: "h"})

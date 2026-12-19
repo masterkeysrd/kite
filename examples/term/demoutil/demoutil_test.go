@@ -31,7 +31,7 @@ func TestExitContext(t *testing.T) {
 			env := termtest.New(t, termtest.Config{Width: 60, Height: 3})
 			defer env.Close()
 			env.Mount(element.Box("demo"))
-			ctx, cancel := ExitContext(t.Context(), env.Engine, tc.keys...)
+			ctx, cancel := ExitContext(t.Context(), env.App, tc.keys...)
 			defer cancel()
 			env.Play(tc.ignored)
 			env.Flush()

@@ -155,10 +155,10 @@ func TestExampleInputGolden(t *testing.T) {
 
 	echoText := element.Text("(empty)")
 
-	usernameInp := element.NewInput(env.Engine.Document(), "")
+	usernameInp := element.NewInput(env.App.Document(), "")
 	usernameInp.Style(style.S().Width(style.Cells(fieldWidth)).Background(colInputBG).Foreground(color.RGBA{R: 220, G: 225, B: 255, A: 255}).Border(style.SingleBorder().Color(colBorder)).Padding(0, 1))
 
-	passwordInp := element.NewInput(env.Engine.Document(), "")
+	passwordInp := element.NewInput(env.App.Document(), "")
 	passwordInp.Style(style.S().Width(style.Cells(fieldWidth)).Background(colInputBG).Foreground(color.RGBA{R: 220, G: 225, B: 255, A: 255}).Border(style.SingleBorder().Color(colBorder)).Padding(0, 1))
 
 	usernameInp.AddEventListener(event.EventKeyDown, func(e event.Event) {
@@ -168,7 +168,7 @@ func TestExampleInputGolden(t *testing.T) {
 		} else {
 			echoText.SetData(v)
 		}
-		env.Engine.RequestFrame()
+		env.App.RequestFrame()
 	})
 
 	root := element.Box(
@@ -210,7 +210,7 @@ func TestExampleInputGolden(t *testing.T) {
 	env.MatchGolden(t, "example_input_default")
 
 	// 1. Focus username and type
-	env.Engine.Document().Focus(usernameInp)
+	env.App.Document().Focus(usernameInp)
 	env.Type("KiteUser")
 	env.Flush()
 
@@ -303,7 +303,7 @@ func TestExampleOverlayGolden(t *testing.T) {
 		element.Box("Press 'o' to close me.").Style(style.S().Margin(1, 0, 0, 0).TextAlign(style.TextAlignCenter).Foreground(color.RGBA{R: 200, G: 200, B: 200, A: 255})),
 	).Style(style.S().Width(style.Cells(40)).Height(style.Cells(10)).Background(color.RGBA{R: 80, G: 40, B: 40, A: 255}).Border(style.DoubleBorder().Color(color.RGBA{R: 255, G: 100, B: 100, A: 255})).Padding(1, 2).Margin(6, 20))
 
-	env.Engine.Document().ShowOverlay(overlayDialog, 100)
+	env.App.Document().ShowOverlay(overlayDialog, 100)
 	env.Flush()
 
 	env.MatchGolden(t, "example_overlay_opened")
@@ -407,14 +407,14 @@ func TestExampleTextAreaGolden(t *testing.T) {
 		" • Automatic soft-wrap\n" +
 		" • LongUnbreakableRunsThatEmergencyWrap"
 
-	txa := element.NewTextArea(env.Engine.Document(), initialText)
+	txa := element.NewTextArea(env.App.Document(), initialText)
 	txa.Style(style.S().Width(style.Cells(50)).Height(style.Cells(10)).Background(colCard).Foreground(color.RGBA{R: 220, G: 225, B: 255, A: 255}).Border(style.SingleBorder().Color(colBorder)).Padding(0, 1))
 
 	statusText := element.Text("Pos: (0, 0)")
 	updateStatus := func() {
 		state := txa.CaretPosition()
 		statusText.SetData(fmt.Sprintf("Pos: (%v, %v)", state.X, state.Y))
-		env.Engine.RequestFrame()
+		env.App.RequestFrame()
 	}
 
 	txa.AddEventListener(event.EventKeyDown, func(e event.Event) {
@@ -454,7 +454,7 @@ func TestExampleTextAreaGolden(t *testing.T) {
 	env.MatchGolden(t, "example_textarea_default")
 
 	// 1. Type at the end
-	env.Engine.Document().Focus(txa)
+	env.App.Document().Focus(txa)
 	env.Type("\nAdding some new content here.")
 	env.Flush()
 	env.MatchGolden(t, "example_textarea_typed")

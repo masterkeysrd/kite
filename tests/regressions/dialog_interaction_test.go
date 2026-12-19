@@ -17,12 +17,12 @@ func TestDialogInteraction(t *testing.T) {
 	var activeDialog *element.DialogElement
 
 	// Setup a simple app that opens a dialog on 'd'
-	env.Engine.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+	env.App.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke := e.(*event.KeyEvent)
 
 		if activeDialog != nil {
 			if ke.MatchString("enter") || ke.MatchString("escape") {
-				env.Engine.Document().RemoveChild(activeDialog)
+				env.App.Document().RemoveChild(activeDialog)
 				activeDialog = nil
 				e.StopPropagation()
 				return
@@ -31,7 +31,7 @@ func TestDialogInteraction(t *testing.T) {
 
 		if ke.MatchString("d") && activeDialog == nil {
 			activeDialog = element.Dialog(element.Box("Modal Content")).ZIndex(100)
-			env.Engine.Document().AppendChild(activeDialog)
+			env.App.Document().AppendChild(activeDialog)
 		}
 	})
 
@@ -51,7 +51,7 @@ func TestDialogInteraction(t *testing.T) {
 	}
 
 	// 3. Verify dialog is focused (because we added IsFocusable and Autofocus)
-	focused := env.Engine.Document().CurrentFocus()
+	focused := env.App.Document().CurrentFocus()
 	if focused != activeDialog {
 		t.Errorf("expected dialog to be focused, got %T", focused)
 	}

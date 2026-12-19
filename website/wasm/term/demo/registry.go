@@ -100,11 +100,11 @@ func List() []string {
 	return defaultRegistry.list()
 }
 
-// Mount mounts spec onto eng using either spec.Element or ui.CreateRoot.
-func Mount(spec Spec, eng *term.Engine) {
+// Mount mounts spec onto app using either spec.Element or ui.CreateRoot.
+func Mount(spec Spec, app *term.App) {
 	if spec.Element != nil {
-		eng.Mount(spec.Element())
+		app.Mount(spec.Element())
 		return
 	}
-	ui.CreateRoot(eng.Document().Body()).Render(spec.Node())
+	ui.CreateRoot(app.Document().Body()).Render(spec.Node())
 }

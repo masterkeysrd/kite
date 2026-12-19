@@ -75,8 +75,8 @@ Input events follow the standard web propagation model: **Capture** (Document �
 
 ## Choose the level of control
 
-- Use **`element` + `term.New`** when you want to keep direct element references and mutate them in place.
+- Use **`element` + `term.New`** when you want to keep direct element references and mutate them in place. `term.New` returns a `*term.App` that hosts the document and runs the event loop.
 - Use **`kitex`** when UI should be derived declaratively from state via components and hooks.
 - Use **`trail`** when building an inline CLI tool that writes completed items permanently into terminal scrollback above a live status bar.
 
-Application code imports public packages (`kite`, `dom`, `element`, `style`, `event`, `engine`, `backend`, `terminal`, `extras/*`). Packages under `internal/` are implementation details—see [Architecture](../architecture/index.md) for internal design details.
+Application code imports public packages such as `term`, `term/element`, `term/style`, `term/ui`, `core/dom` and `core/event`. Packages under `internal/` are implementation details—see [Architecture](../architecture/index.md) for internal design details.

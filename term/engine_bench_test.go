@@ -61,7 +61,7 @@ func mountBenchmarkDashboard(b *testing.B, d data.Dashboard) ([]dom.TextNode, fu
 	return mountDashboardRows(e, d), e.Frame
 }
 
-func mountDashboardRows(e *term.Engine, d data.Dashboard) []dom.TextNode {
+func mountDashboardRows(e *term.App, d data.Dashboard) []dom.TextNode {
 	header := element.Box(d.Header).Style(style.S().
 		Width(style.Pct(100)).
 		Height(style.Cells(3)).

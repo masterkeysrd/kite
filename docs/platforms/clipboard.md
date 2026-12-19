@@ -8,7 +8,7 @@ Where the clipboard comes from depends on the port. Both ports share the same `c
 
 <kite-platform label="Terminal"></kite-platform>
 
-A terminal app normally uses OSC 52 for plain text. That's a useful default over SSH: the terminal and the Go process may be on different machines. For a **local** app that accepts images or formatted text, install the optional `platform/clipboard` provider on the engine:
+A terminal app normally uses OSC 52 for plain text. That's a useful default over SSH: the terminal and the Go process may be on different machines. For a **local** app that accepts images or formatted text, install the optional `platform/clipboard` provider on the app:
 
 ```go
 app := term.New(b, term.WithClipboard(clipboard.New()))

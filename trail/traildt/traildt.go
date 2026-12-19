@@ -44,7 +44,7 @@ type Snapshot struct {
 
 // Register attaches the trail DevTools extension onto insp and observes
 // permanent scrollback flushes emitted by inst. The observer subscription is
-// automatically cleaned up when the underlying engine stops.
+// automatically cleaned up when the underlying app stops.
 func Register(insp *inspector.Inspector, inst *trail.Instance) {
 	if insp == nil || inst == nil {
 		return
@@ -55,8 +55,8 @@ func Register(insp *inspector.Inspector, inst *trail.Instance) {
 
 	ext := newExtension(inst, maxHistoryEntries)
 	ext.unsub = inst.OnScrollback(ext.record)
-	if eng := inst.Engine(); eng != nil {
-		eng.OnStop(ext.close)
+	if app := inst.App(); app != nil {
+		app.OnStop(ext.close)
 	}
 	insp.RegisterExtension(ext)
 }

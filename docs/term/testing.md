@@ -9,6 +9,9 @@ platforms: [Terminal]
 Use `term/termtest` for imperative elements. It runs on `term/backend/headless`,
 which records frames and accepts synthetic input. The default viewport is 80×24 cells.
 Set `Width`, `Height` and `Caps` in `termtest.Config` to model another terminal.
+`env.App` is the embedded `*term.App`. To drive an existing app, use
+`termtest.Bind(t, app, backend)` with its headless backend.
+
 Mount the tree and flush before reading geometry or screen contents. A value can
 exist in the DOM yet be clipped off screen, so check the two separately:
 

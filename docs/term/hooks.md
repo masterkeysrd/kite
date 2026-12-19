@@ -64,10 +64,10 @@ var CommandPalette = kitex.FC("CommandPalette", func(p PaletteProps) kitex.Node 
 
 - `ui.UseFocus(ref)` tracks whether a specific DOM element holds keyboard focus (`event.EventFocus` / `event.EventBlur`). Allocate the ref as `kitex.UseRef[dom.Element](nil)` so it matches the `kitex.Ref[dom.Element]` parameter type.
 - `ui.UseWindowFocus()` starts at `true` and tracks `event.EventActivate` and
-  `event.EventDeactivate` on `term.TerminalFrom(doc)`. This is the engine returned
+  `event.EventDeactivate` on `term.TerminalFrom(doc)`. This is the `*term.App` returned
   by `term.New`. It is both the application and the host of one document. Shutdown
-  dispatches `stop` and then `close` on that engine, without a quit vote. The concrete
-  engine's `OnStop` and `OnClose` register listeners for those events. Through
+  dispatches `stop` and then `close` on that app, without a quit vote. The concrete
+  app's `OnStop` and `OnClose` register listeners for those events. Through
   `term.Terminal`, use `AddEventListener`.
 
 ```go

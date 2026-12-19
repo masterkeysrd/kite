@@ -120,7 +120,7 @@ func (e *Terminal) ExecProcess(ctx context.Context, cmd *exec.Cmd) (err error) {
 	return err
 }
 
-// Clipboard returns the provider selected during engine construction.
+// Clipboard returns the provider selected during terminal construction.
 func (e *Terminal) Clipboard() terminal.Clipboard {
 	return e.clipboard.provider
 }

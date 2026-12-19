@@ -30,7 +30,7 @@ A canvas has no terminal scrollback, so this simulation mirrors `trail.Static` a
 
 ## Interact with the host
 
-- `UseApp()` returns the running app handle: call `Println` for a permanent line or `Exit(err)` to end the command.
+- `handle := UseApp()` gives you the running command's handle. Call `handle.Println` for a permanent line, `handle.Exit(err)` to end the command, or `handle.App()` to access the underlying `*term.App`.
 - `UseInput` receives printable input and the underlying `event.KeyEvent`. Use the event for control keys, whose input string may be empty.
 - `UseStdout()` exposes `Write` and `Size`; `UseStderr()` exposes `Write`. Prefer these handles over printing through the live frame.
 - `MeasureElement(ref)` returns the mounted element's size. Read it after layout, not while constructing the node. `UseFocus(ref)` tracks whether a referenced control has focus.

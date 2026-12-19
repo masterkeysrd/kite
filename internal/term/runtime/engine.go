@@ -147,7 +147,7 @@ type Terminal struct {
 	onFrameRenderedHooks []func()
 	presentCount         uint64
 
-	// onStopHooks are called when the engine is stopping.
+	// onStopHooks are called when the terminal is stopping.
 	stopHooksMu sync.Mutex
 	onStopHooks []func()
 
@@ -183,7 +183,7 @@ type Terminal struct {
 	pickerMouseTrack bool
 }
 
-// Options configures an Engine.
+// Options configures a Terminal.
 type Options struct {
 	// Clipboard overrides the backend's default OSC 52 clipboard when non-nil.
 	Clipboard terminal.Clipboard
@@ -209,9 +209,9 @@ type documentLoop struct{ *Terminal }
 
 var _ internaldom.Loop = (*documentLoop)(nil)
 
-// New creates an Engine configured with the given backend and options.
+// New creates a Terminal configured with the given backend and options.
 //
-// Call Engine.Run to start the event loop (blocking), or call Engine.Frame
+// Call Terminal.Run to start the event loop (blocking), or call Terminal.Frame
 // directly for testing.
 func New(b backend.Backend, opts Options) *Terminal {
 	numWorkers := opts.NumWorkers
@@ -344,7 +344,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 	return e
 }
 
-// RenderView returns the root render object owned by this engine.
+// RenderView returns the root render object owned by this terminal.
 func (e *Terminal) RenderView() *render.RenderView { return e.renderView }
 
 // Layout returns geometry queries on the terminal loop.
@@ -384,12 +384,12 @@ func (e *Terminal) FocusedTarget() event.EventTarget {
 	return e.focusManager.Current()
 }
 
-// Tracer returns the engine's active tracer, or nil if profiling is disabled.
+// Tracer returns the terminal's active tracer, or nil if profiling is disabled.
 func (e *Terminal) Tracer() *trace.Tracer {
 	return e.pipeline.Tracer.Load()
 }
 
-// WithProfiler enables or disables the engine's built-in profiler.
+// WithProfiler enables or disables the terminal's built-in profiler.
 func WithProfiler(enabled bool) func(*Options) {
 	return func(o *Options) {
 		o.Profiler = enabled
@@ -424,7 +424,7 @@ func (e *Terminal) StopProfiling() *trace.Tracer {
 	return e.pipeline.Tracer.Swap(nil)
 }
 
-// FocusManager returns the engine's focus.Manager so that tests and
+// FocusManager returns the terminal's focus.Manager so that tests and
 // application code can drive focus programmatically (e.g. simulate a
 // mousedown-to-focus or query the currently focused node).
 func (e *Terminal) FocusManager() *focus.Manager { return e.focusManager }
@@ -453,7 +453,7 @@ func (e *Terminal) HitTest(x, y int) event.EventTarget {
 // Caps returns the terminal capability snapshot probed at startup.
 func (e *Terminal) Caps() backend.Caps { return e.caps }
 
-// Scheduler returns the engine's task scheduler.
+// Scheduler returns the terminal's task scheduler.
 func (e *Terminal) Scheduler() terminal.Scheduler { return e.scheduler }
 
 // Cursor returns the CursorController that widgets use to drive cursor state.
@@ -462,7 +462,7 @@ func (e *Terminal) Cursor() terminal.Cursor {
 }
 
 // SetMouseMode configures the mouse-event level. The backend toggles the
-// relevant terminal protocol; the engine carries the policy.
+// relevant terminal protocol; the app carries the policy.
 //
 // SetMouseMode must be called from the main goroutine.
 func (e *Terminal) SetMouseMode(mode MouseMode) {
@@ -723,7 +723,7 @@ func (e *Terminal) AfterFrame() {
 	}
 }
 
-// cursorRecord duplicates the backend-internal state for tracking changes in the engine.
+// cursorRecord duplicates the backend-internal state for tracking changes in the terminal.
 type cursorRecord struct {
 	Visible bool
 	X, Y    int
@@ -989,7 +989,7 @@ func (e *Terminal) Done() <-chan struct{} {
 	return e.closeCh
 }
 
-// HasPendingTasks reports whether the engine's scheduler has any queued
+// HasPendingTasks reports whether the terminal's scheduler has any queued
 // microtasks or macrotasks waiting to be drained.
 func (e *Terminal) HasPendingTasks() bool {
 	return e.scheduler.HasPendingTasks()
@@ -1066,9 +1066,9 @@ func (e *Terminal) startBackend() (bool, error) {
 	return true, nil
 }
 
-// Run starts the engine's main event loop. It blocks until Stop is called,
+// Run starts the terminal's main event loop. It blocks until Stop is called,
 // ctx is canceled, or the backend signals exit. A callback panic propagates
-// after the engine stops and restores the terminal.
+// after the app stops and restores the terminal.
 func (e *Terminal) Run(ctx context.Context) error {
 	started, err := e.startBackend()
 	if !started {

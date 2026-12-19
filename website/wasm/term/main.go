@@ -93,7 +93,7 @@ func demoMeta(_ js.Value, args []js.Value) any {
 	}
 }
 
-func startCursorBlink(app *term.Engine, canvas js.Value) {
+func startCursorBlink(app *term.App, canvas js.Value) {
 	visible := true
 	timer := app.SetInterval(func() {
 		doc := js.Global().Get("document")
