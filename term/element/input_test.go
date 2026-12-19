@@ -164,8 +164,7 @@ func TestInput_HandlePaste(t *testing.T) {
 
 	// Build path for dispatcher.
 	path := []event.EventTarget{doc, inp}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ce, path)
+	internaldom.Dispatch(nil, ce, path)
 
 	if got := inp.Value(); got != "hello world" {
 		t.Errorf("Value() after paste = %q, want %q", got, "hello world")
@@ -183,8 +182,7 @@ func TestInput_HandlePaste_PreventDefault(t *testing.T) {
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	ce.Item["text/plain"] = []byte("world")
 
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ce, []event.EventTarget{inp})
+	internaldom.Dispatch(nil, ce, []event.EventTarget{inp})
 
 	if got := inp.Value(); got != "hello " {
 		t.Errorf("Value() after prevented paste = %q, want %q", got, "hello ")
@@ -220,7 +218,7 @@ func TestInput_Focus_SkipsUANodes(t *testing.T) {
 	eng.Mount(root)
 	eng.Frame() // run a frame so the render object is created
 
-	fm := focus.NewManager(eng.Document(), internaldom.NewDispatcher())
+	fm := focus.NewManager(eng.Document())
 	if moved := fm.Next(); !moved {
 		t.Fatal("focus.Next() must return true when a focusable input exists")
 	}
@@ -243,16 +241,14 @@ func dispatchKeyDown(inp *element.InputElement, k key.Key) {
 	ev := event.NewKeyEvent(event.EventKeyDown, k)
 	// Build a single-element path and dispatch to the input element.
 	path := []event.EventTarget{inp}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 }
 
 func dispatchMouseDownInput(target event.EventTarget, x, y int) {
 	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: float32(x), Y: float32(y)}, event.ButtonLeft, 0)
 	ev.Local = geom.Point{X: float32(x), Y: float32(y)}
 	path := []event.EventTarget{target}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 }
 
 // TestInput_MouseDown_SetsCursor verifies that clicking on the input updates
@@ -889,11 +885,10 @@ func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
 	inp.SetSelectionRange(0, 6)
 	env.Flush()
 
-	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{env.Document(), inp}
 
 	copyEv := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
-	d.Dispatch(copyEv, path)
+	internaldom.Dispatch(nil, copyEv, path)
 	if copyEv.Text() != "" {
 		t.Errorf("expected Copy on masked input to yield empty text, got %q", copyEv.Text())
 	}
@@ -902,7 +897,7 @@ func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
 	}
 
 	cutEv := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
-	d.Dispatch(cutEv, path)
+	internaldom.Dispatch(nil, cutEv, path)
 	if cutEv.Text() != "" {
 		t.Errorf("expected Cut on masked input to yield empty text, got %q", cutEv.Text())
 	}
@@ -912,7 +907,7 @@ func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
 
 	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	pasteEv.SetText("123")
-	d.Dispatch(pasteEv, path)
+	internaldom.Dispatch(nil, pasteEv, path)
 	inp.HandleDefaultAction(pasteEv)
 	env.Flush()
 

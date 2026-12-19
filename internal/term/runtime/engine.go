@@ -91,9 +91,6 @@ type Terminal struct {
 	paintEngine *paint.PaintEngine
 	frames      terminalTarget
 
-	services   internaldom.HostLoop
-	dispatcher *internaldom.Dispatcher
-
 	// synthesizer converts raw backend input into structured events.
 	synthesizer *internalevent.Synthesizer
 
@@ -206,9 +203,21 @@ type Options struct {
 	Inline bool
 }
 
-type documentLoop struct{ *Terminal }
+type documentLoop struct {
+	*Terminal
+	internaldom.Changes
+}
 
 var _ internaldom.Loop = (*documentLoop)(nil)
+var _ internaldom.Runtime = (*documentLoop)(nil)
+
+func (e *documentLoop) Host() dom.Host                       { return e.Terminal }
+func (e *documentLoop) Loop() internaldom.Loop               { return e }
+func (e *documentLoop) AssertInTask()                        { e.loop.AssertInTask() }
+func (e *documentLoop) FocusHandle() internaldom.FocusHandle { return e.focusManager }
+func (e *documentLoop) DispatchState() internaldom.DispatchState {
+	return e.loop.DispatchState()
+}
 
 // New creates a Terminal configured with the given backend and options.
 //
@@ -269,18 +278,13 @@ func New(b backend.Backend, opts Options) *Terminal {
 	storage := new(internaldom.Target)
 	internaldom.BindOwner(storage, e.loop.AssertInTask)
 	e.listeners = storage
-	e.dispatcher = &internaldom.Dispatcher{
-		Host:    e,
-		Scope:   &e.loop,
-		Context: scheduler.WithTask(e.scheduler.Context(), e.scheduler),
-	}
 	e.renderView.MediaDependent = term.HasMediaRules
 	e.renderView.SetViewportSize(geom.SizeAs[float32](b.Size()))
 
 	if d := internaldom.AsDirty(e.document); d != nil {
 		d.MarkNeedsSync()
 	}
-	e.focusManager = focus.NewManager(e.document, e.dispatcher)
+	e.focusManager = focus.NewManager(e.document)
 
 	e.frames.host = e
 	strategies := engine.Port[style.Style, style.Computed, *paint.Canvas]{
@@ -310,24 +314,18 @@ func New(b backend.Backend, opts Options) *Terminal {
 		Clock:           e,
 		Pacer:           e,
 		Preparation:     e,
+		TaskContext:     scheduler.WithTask(e.scheduler.Context(), e.scheduler),
 		Scheduler:       e.scheduler,
 		MacroTaskBudget: macroTaskBudget,
 	}
 	e.loop.SetDone(e.closeCh)
-	internaldom.SetFocusHandle(e.document, e.focusManager)
 	provider := opts.Clipboard
 	if provider == nil {
 		provider = &ClipboardProxy{e: e}
 	}
 
 	e.clipboard.provider = provider
-	e.services = internaldom.HostLoop{
-		Changes:    &e.loop,
-		Loop:       &documentLoop{Terminal: e},
-		Dispatcher: e.dispatcher,
-		Layout:     &domLayoutProxy{DocumentLayout: e.layout, e: e},
-	}
-	terminal.SetOnDocument(doc, e, &e.services)
+	internaldom.BindHost(doc, &documentLoop{Terminal: e, Changes: &e.loop})
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
 	size := b.Size()
@@ -358,8 +356,11 @@ func (e *Terminal) RenderView() *render.RenderView { return e.renderView }
 // Layout returns geometry queries on the terminal loop.
 func (e *Terminal) Layout() dom.Layout {
 	e.loop.AssertInTask()
+	if e.layout == nil {
+		return nil
+	}
 
-	return e.services.Layout
+	return e.layout
 }
 
 // Document returns the logical document root.
@@ -382,7 +383,7 @@ var _ dom.Host = (*Terminal)(nil)
 
 func (e *Terminal) DispatchEvent(ev event.Event) bool {
 	e.loop.AssertInTask()
-	e.dispatcher.DispatchLocal(ev, e)
+	internaldom.DispatchLocal(e.loop.DispatchState(), ev, e)
 
 	return !ev.DefaultPrevented()
 }
@@ -1048,8 +1049,8 @@ func (e *Terminal) shutdownLocked() {
 			fn()
 		}
 
-		e.loop.DispatchHost(e.dispatcher, event.New(event.EventStop, event.Init{}))
-		e.loop.DispatchHost(e.dispatcher, event.New(event.EventClose, event.Init{}))
+		e.loop.DispatchHost(e, event.New(event.EventStop, event.Init{}))
+		e.loop.DispatchHost(e, event.New(event.EventClose, event.Init{}))
 	})
 	e.loop.ClearRAF()
 	e.scheduler.Stop(e.shutdownTimeout)
@@ -1133,10 +1134,10 @@ func (e *Terminal) dispatchEvent(result internalevent.Result) {
 	case *event.ResizeEvent:
 		e.handleResize(evt)
 	case *event.WindowFocusEvent:
-		e.loop.DispatchHost(e.dispatcher, evt)
+		e.loop.DispatchHost(e, evt)
 	case *terminal.ProgramStatusSupportEvent:
 		e.caps.ProgramStatus = true
-		e.loop.DispatchHost(e.dispatcher, evt)
+		e.loop.DispatchHost(e, evt)
 	case *event.ClipboardEvent:
 		engine.DispatchClipboard(e.document, e.Clipboard(), e.scheduler, target, evt)
 	default:
@@ -1180,7 +1181,7 @@ func (e *Terminal) dispatchWheelEvent(ev *event.WheelEvent, target event.EventTa
 		e.setLocalWheelCoords(ev, node)
 		e.dispatchPathBuf = nodeAncestorPathBuf(node, e.dispatchPathBuf)
 		e.scrollablesBuf = e.resolveScrollablesBuf(e.dispatchPathBuf, e.scrollablesBuf)
-		engine.DispatchWheel(e.dispatcher, ev, e.dispatchPathBuf, e.scrollablesBuf)
+		engine.DispatchWheel(e.document, ev, e.dispatchPathBuf, e.scrollablesBuf)
 		e.scrollbars.RefreshHover(
 			ev.Screen.X, ev.Screen.Y, e.layout.HitTestScrollbar, e.RenderObject,
 		)
@@ -1250,7 +1251,7 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent, target event.EventTa
 
 	if target == nil {
 		if ev.Type() == event.EventMouseUp && e.document != nil {
-			e.dispatcher.Dispatch(ev, nodeAncestorPath(e.document))
+			internaldom.Dispatch(e.document, ev, nodeAncestorPath(e.document))
 			e.selectionDrag.Handle(e.document, e.layout, nil, ev)
 		}
 		return
@@ -1283,7 +1284,7 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent, target event.EventTa
 		path = nodeAncestorPath(node)
 	}
 
-	e.dispatcher.Dispatch(ev, path)
+	internaldom.Dispatch(e.document, ev, path)
 	e.selectionDrag.Handle(e.document, e.layout, node, ev)
 
 	// Move focus to the clicked node if it is focusable and the event
@@ -1349,7 +1350,7 @@ func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget
 		}
 	}
 
-	e.dispatcher.Dispatch(ev, path)
+	internaldom.Dispatch(e.document, ev, path)
 	if !ev.DefaultPrevented() {
 		e.handleDefaultKeyAction(ev)
 	}
@@ -1380,7 +1381,7 @@ func (e *Terminal) resolveColorScheme() {
 	e.colorScheme = next
 	e.renderView.MarkDirty(render.DirtyPaint)
 	e.renderView.InvalidateMediaStyles()
-	e.loop.DispatchHost(e.dispatcher, event.NewColorSchemeEvent(next))
+	e.loop.DispatchHost(e, event.NewColorSchemeEvent(next))
 	e.RequestFrame()
 }
 
@@ -1390,7 +1391,7 @@ func (e *Terminal) handleResize(ev *event.ResizeEvent) {
 	e.backend.Resize(cells)
 	e.renderView.SetViewportSize(viewport)
 	if e.document != nil {
-		e.loop.DispatchHost(e.dispatcher, ev)
+		e.loop.DispatchHost(e, ev)
 	}
 	e.RequestFrame()
 }

@@ -16,8 +16,7 @@ func TestTextControl_Copy(t *testing.T) {
 
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	path := []event.EventTarget{inp}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ce, path)
+	internaldom.Dispatch(nil, ce, path)
 
 	if got := ce.Text(); got != "hello" {
 		t.Errorf("Copy text = %q, want %q", got, "hello")
@@ -42,8 +41,7 @@ func TestTextControl_Cut(t *testing.T) {
 
 	ce := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
 	path := []event.EventTarget{inp}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ce, path)
+	internaldom.Dispatch(nil, ce, path)
 
 	if got := ce.Text(); got != "hello " {
 		t.Errorf("Cut text = %q, want %q", got, "hello ")
@@ -75,8 +73,7 @@ func TestTextControl_Paste(t *testing.T) {
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	ce.SetText("world")
 	path := []event.EventTarget{inp}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ce, path)
+	internaldom.Dispatch(nil, ce, path)
 
 	if got := inp.Value(); got != "hello world" {
 		t.Errorf("Value after Paste = %q, want %q", got, "hello world")
@@ -96,8 +93,7 @@ func TestTextArea_Cut(t *testing.T) {
 
 	ce := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
 	path := []event.EventTarget{txa}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ce, path)
+	internaldom.Dispatch(nil, ce, path)
 
 	if got := ce.Text(); got != "line 1\n" {
 		t.Errorf("Cut text = %q, want %q", got, "line 1\n")

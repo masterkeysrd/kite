@@ -34,9 +34,7 @@ type Document struct {
 	overlays  []OverlayRecord
 	nextOrder int
 
-	focusHandle FocusHandle
-	host        dom.Host
-	services    *HostLoop
+	runtime Runtime
 
 	selection *Selection
 
@@ -233,37 +231,37 @@ func IsOverlay(el dom.Element) bool {
 
 func (d *Document) Focus(el dom.Element) {
 	d.assertMutable()
-	if d.focusHandle != nil {
-		d.focusHandle.Focus(el)
+	if focus := d.focus(); focus != nil {
+		focus.Focus(el)
 	}
 }
 
 func (d *Document) IsFocused(el dom.Element) bool {
 	d.assertInTask()
-	if d.focusHandle != nil {
-		return d.focusHandle.IsFocused(el)
+	if focus := d.focus(); focus != nil {
+		return focus.IsFocused(el)
 	}
 	return false
 }
 
 func (d *Document) PushScope(scope *dom.FocusScope) {
 	d.assertMutable()
-	if d.focusHandle != nil {
-		d.focusHandle.PushScope(scope)
+	if focus := d.focus(); focus != nil {
+		focus.PushScope(scope)
 	}
 }
 
 func (d *Document) PopScope() {
 	d.assertMutable()
-	if d.focusHandle != nil {
-		d.focusHandle.PopScope()
+	if focus := d.focus(); focus != nil {
+		focus.PopScope()
 	}
 }
 
 func (d *Document) ActiveScope() *dom.FocusScope {
 	d.assertInTask()
-	if d.focusHandle != nil {
-		return d.focusHandle.ActiveScope()
+	if focus := d.focus(); focus != nil {
+		return focus.ActiveScope()
 	}
 	return nil
 }
@@ -275,48 +273,50 @@ func (d *Document) Mutating() bool {
 
 func (d *Document) CurrentFocus() dom.Element {
 	d.assertInTask()
-	if d.focusHandle != nil {
-		return d.focusHandle.Current()
+	if focus := d.focus(); focus != nil {
+		return focus.Current()
 	}
 	return nil
 }
 
 func (d *Document) NextFocus() bool {
 	d.assertMutable()
-	if d.focusHandle != nil {
-		return d.focusHandle.Next()
+	if focus := d.focus(); focus != nil {
+		return focus.Next()
 	}
 	return false
 }
 
 func (d *Document) PreviousFocus() bool {
 	d.assertMutable()
-	if d.focusHandle != nil {
-		return d.focusHandle.Previous()
+	if focus := d.focus(); focus != nil {
+		return focus.Previous()
 	}
 	return false
 }
 
 func (d *Document) NavigateFocus(dir dom.Direction) bool {
 	d.assertMutable()
-	if d.focusHandle != nil {
-		return d.focusHandle.NavigateFocus(dir)
+	if focus := d.focus(); focus != nil {
+		return focus.NavigateFocus(dir)
 	}
 	return false
 }
 
 func (d *Document) MoveCaret(dir dom.Direction) bool {
 	d.assertMutable()
-	if d.focusHandle != nil {
-		return d.focusHandle.MoveCaret(dir)
+	if focus := d.focus(); focus != nil {
+		return focus.MoveCaret(dir)
 	}
 	return false
 }
 
-func SetFocusHandle(doc dom.Document, handle FocusHandle) {
-	if d, ok := doc.(*Document); ok {
-		d.focusHandle = handle
+func (d *Document) focus() FocusHandle {
+	if d.runtime == nil {
+		return nil
 	}
+
+	return d.runtime.FocusHandle()
 }
 
 func (d *Document) Selection() dom.Selection {
@@ -328,22 +328,26 @@ func (d *Document) Selection() dom.Selection {
 func (d *Document) Host() dom.Host {
 	d.assertInTask()
 
-	return d.host
+	if d.runtime == nil {
+		return nil
+	}
+
+	return d.runtime.Host()
 }
 
-// BindHost binds the host and its services before publication. Binding the
-// same host again does nothing; replacing or clearing it is a programming error.
-func BindHost(doc dom.Document, host dom.Host, services *HostLoop) {
+// BindHost binds the runtime once before publication. Replacing or clearing
+// a binding is a programming error.
+func BindHost(doc dom.Document, runtime Runtime) {
 	d := doc.(*Document)
-	if d.host == host {
+	if d.runtime == runtime {
 		return
 	}
-	if d.host != nil {
+	if d.runtime != nil {
 		panic("dom: document already has a host")
 	}
 
 	d.assertMutable()
-	d.host, d.services = host, services
+	d.runtime = runtime
 }
 
 func (d *Document) CreateRange() dom.Range {
@@ -615,11 +619,11 @@ func (d *Document) walkDetach(n dom.Node, parentConnected bool) {
 	// If this node is (or contains) the currently focused element, automatically
 	// traverse up the parent tree to find the nearest focusable ancestor that is NOT
 	// being unmounted. If none exists, clear focus (which falls back to root element).
-	if d.focusHandle != nil {
-		focused := d.focusHandle.Current()
+	if focus := d.focus(); focus != nil {
+		focused := focus.Current()
 		if focused != nil && (focused == n || isDescendantOf(focused, n)) {
 			fallback := focusFallback(n)
-			d.focusHandle.Focus(fallback)
+			focus.Focus(fallback)
 		}
 	}
 

@@ -163,9 +163,8 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 
 	// Set a mock layout so computeOrdinal can check styles.
 	queries := &mockListLayout{}
-	host := internaldom.NewStandaloneHost(doc, nil, nil)
-	host.HostLoop.Layout = queries
-	internaldom.BindHost(doc, host, &host.HostLoop)
+	ctx := testCellContext()
+	ctx.Styles = queries
 
 	createItem := func(isListItem bool) (dom.Node, layout.Node) {
 		el := doc.CreateElement("li")
@@ -191,7 +190,7 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 
 	check := func(node layout.Node, expected string) {
 		algo := &layout.ListAlgorithm{}
-		frag := algo.Layout(testCellContext(), node, space)
+		frag := algo.Layout(ctx, node, space)
 		markerFrag := frag.Children[0].Fragment
 		got := ""
 		for _, cluster := range markerFrag.Text {

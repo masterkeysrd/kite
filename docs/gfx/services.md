@@ -190,6 +190,10 @@ err = app.Run(ctx)
 - **`event.EventStateChange`** carries a `*gfx.WindowStateEvent` on the handle with the
   `State` snapshot and a `Changed` mask. Test flags with `Changed.Has(gfx.ChangedOpacity)`.
 - **`gfx.HostOf(n)`** returns the `gfx.Host` presenting a node's document. This GFX form of `dom.Host` works across windows, panels and popups. Use **`gfx.WindowOf(n)`** for window-only features and **`gfx.PanelOf(n)`** for panel-only features.
+- **`doc.Host().RequestAnimationFrame(fn)`** schedules one callback on the document loop.
+  Look up the host during setup or on that loop. A standalone document has no host.
+  With a handle, request or cancel from any goroutine. Use the handle's `Post` or `Update`
+  for ordinary tasks.
 - **`win.Layout()`** returns `dom.Layout` for geometry queries on the host loop.
   `dom.LayoutOf(n)` looks up the provider from a node or document.
   Use `win.Layout().BoundingClientRect(n)` for the scrolled border box in logical pixels.

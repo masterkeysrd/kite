@@ -97,8 +97,7 @@ func TestRegression_MousedownFocusesInput(t *testing.T) {
 	// Type a character into the focused input.
 	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'u', Text: "u"})
 	path := []event.EventTarget{doc, username}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 
 	if username.Value() != "u" {
 		t.Errorf("username value = %q, want %q", username.Value(), "u")
@@ -112,8 +111,7 @@ func TestRegression_MousedownFocusesInput(t *testing.T) {
 
 	ev2 := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'p', Text: "p"})
 	path2 := []event.EventTarget{doc, password}
-	d2 := internaldom.NewDispatcher()
-	d2.Dispatch(ev2, path2)
+	internaldom.Dispatch(nil, ev2, path2)
 
 	if password.Value() != "p" {
 		t.Errorf("password value = %q, want %q", password.Value(), "p")
@@ -165,8 +163,7 @@ func TestRegression_TabSwitchesFocusAfterMousedown(t *testing.T) {
 	// Keystroke must land on password.
 	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'x', Text: "x"})
 	path := []event.EventTarget{doc, password}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 
 	if password.Value() != "x" {
 		t.Errorf("password value = %q after Tab+type, want %q", password.Value(), "x")
@@ -205,8 +202,7 @@ func TestRegression_FirstKeyFocusesFirstInput(t *testing.T) {
 	// The key must reach username, not password.
 	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'h', Text: "h"})
 	path := []event.EventTarget{doc, username}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 
 	if username.Value() != "h" {
 		t.Errorf("username value = %q, want %q", username.Value(), "h")
@@ -266,8 +262,7 @@ func TestRegression_SecondKeyStillGoesToSameInput(t *testing.T) {
 	dispatch := func(ch rune) {
 		ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: ch, Text: string(ch)})
 		path := []event.EventTarget{doc, username}
-		d := internaldom.NewDispatcher()
-		d.Dispatch(ev, path)
+		internaldom.Dispatch(nil, ev, path)
 	}
 
 	dispatch('a')
@@ -303,8 +298,7 @@ func TestRegression_NoFocusable_KeyGoesToDocument(t *testing.T) {
 	// Trigger the auto-focus path with a printable key dispatched to the document.
 	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'q', Text: "q"})
 	path := []event.EventTarget{doc}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 
 	if !docReceived {
 		t.Error("no-focusable fallback: document listener was not called")

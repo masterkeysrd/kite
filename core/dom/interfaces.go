@@ -2,6 +2,7 @@ package dom
 
 import (
 	"iter"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
 )
@@ -54,6 +55,10 @@ type Host interface {
 
 	// Layout returns geometry queries on the host loop, or nil without a provider.
 	Layout() Layout
+
+	// RequestAnimationFrame runs fn once on the document loop with the frame's
+	// shared timestamp. Registration and cancellation are safe from any goroutine.
+	RequestAnimationFrame(fn func(now time.Time)) (cancel func())
 }
 
 // Node is a document, element or text leaf. Use nodes on the document loop.

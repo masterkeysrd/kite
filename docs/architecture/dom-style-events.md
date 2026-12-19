@@ -16,12 +16,14 @@ layout or render packages. `Host.Layout()` returns the engine's `dom.Layout`. `d
 accepts a node or document and returns nil without a host or provider. Like browser layout
 queries, `GetBoundingClientRect` can refresh pending layout. Read geometry on the host loop.
 
-The host binds its document once before publication and owns the dispatcher, listener scope,
-scheduler and geometry provider. `Document.Host()` reads that permanent `dom.Host` link.
-A standalone document without a host returns nil.
-The host binds its runtime services alongside the document. Internal code can read the
-scheduling link while the document is idle. Reading a node's `OwnerDocument()` requires
-DOM access.
+The host binds one immutable `internal/dom.Runtime` to the document before publication.
+`Document.Host()` returns the public event target, or nil on an unhosted document. The
+runtime owns the geometry provider. Its loop lends dispatch the path and listener buffers,
+callback scope and task context. Nested dispatch reserves separate buffer suffixes. Unhosted
+trees borrow buffers from a bounded pool, never from a shared document.
+
+`LoopFor` can read the scheduling link while the document is idle. Reading a node's
+`OwnerDocument()` requires DOM access, so adoption refreshes the loop cached by a Kitex root.
 
 Schedule document work with `Post` or `Update` on GFX handles, or `Scheduler()` or
 `PostMacro` on the terminal app. Register `stop` or `close` listeners before shutdown;
@@ -115,7 +117,7 @@ KDP Inspector subscriber disables inspection or disconnects.
 
 Raw host events arriving between frames are buffered and coalesced in Stage 1 (ADR-015) so bursty pointer moves and scroll wheels do not trigger redundant work. Each port's `Synthesizer` converts coalesced input — terminal sequences via `ultraviolet` on Terminal, or OS/canvas events from a `gfx/backend` implementation on GFX — into typed `core/event` structs paired with their destinations. Dispatch sets the target and context, not synthesis.
 
-`core/dom` defines the event and listener contracts that applications use as `event.Event`, `event.EventTarget` and `event.Listener`. `core/event` builds UI and custom events on the base in `internal/dom`, which stores listeners and walks paths without importing UI events. The host routes wheel scrolling between propagation steps, queues scroll notifications and dispatches selection changes immediately. A detached document reports neither change. The runtime dispatches `load` locally on the document.
+`core/dom` defines the event and listener contracts that applications use as `event.Event`, `event.EventTarget` and `event.Listener`. `core/event` builds UI and custom events on the base in `internal/dom`, which stores listeners and walks paths without importing UI events. The host routes wheel scrolling between propagation steps and delivers scroll notifications after resize steps. Selection changes immediately, but the loop queues one `selectionchange` task per document until delivery starts. The pending flag clears before dispatch so a listener can queue the next task. An unhosted document reports neither change. The runtime dispatches `load` locally on the document.
 
 Capture starts at the `dom.Host` handle and passes through its document to the target.
 Bubbling goes back through the document to the handle, never to the application or an

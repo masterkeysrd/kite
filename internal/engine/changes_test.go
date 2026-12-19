@@ -6,14 +6,15 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 )
 
 func changeDocument() (dom.Document, *Loop[any]) {
 	doc := internaldom.NewDocument()
 	loop := &Loop[any]{Inbox: NewInbox[any](nil), Scheduler: &Scheduler{}}
-	host := internaldom.NewStandaloneHost(doc, nil, loop)
+	host := domtest.NewStandaloneHost(doc, nil, loop)
 	host.Changes = loop
-	internaldom.BindHost(doc, host, &host.HostLoop)
+	internaldom.BindHost(doc, host)
 
 	return doc, loop
 }
@@ -49,24 +50,87 @@ func TestElement_ScrollEvent(t *testing.T) {
 }
 
 func TestSelection_Events(t *testing.T) {
-	doc, _ := changeDocument()
+	doc, loop := changeDocument()
 	fired := 0
-	doc.AddEventListener(event.EventSelectionChange, func(event.Event) { fired++ })
+	doc.AddEventListener(event.EventSelectionChange, func(e event.Event) {
+		if e.Target() != doc {
+			t.Error("selectionchange did not target the document")
+		}
+		fired++
+	})
 	sel := doc.Selection()
 	r := doc.CreateRange()
 	for _, tc := range []struct {
-		name string
-		run  func()
+		name   string
+		run    func()
+		ranges int
 	}{
 		{name: "SetStart", run: func() { r.SetStart(doc, 0) }},
-		{name: "AddRange", run: func() { sel.AddRange(r) }},
+		{name: "AddRange", run: func() { sel.AddRange(r) }, ranges: 1},
 		{name: "RemoveAllRanges", run: sel.RemoveAllRanges},
 	} {
 		fired = 0
 		tc.run()
-		if fired == 0 {
-			t.Errorf("expected selectionchange event to fire on %s", tc.name)
+		if fired != 0 || sel.RangeCount() != tc.ranges {
+			t.Fatalf("%s: immediate events=%d ranges=%d", tc.name, fired, sel.RangeCount())
 		}
+		loop.Scheduler.drainMacrotasks(1, loop)
+		if fired != 1 {
+			t.Errorf("%s: got %d events after task, want 1", tc.name, fired)
+		}
+	}
+}
+
+func TestSelectionCoalescing(t *testing.T) {
+	doc, loop := changeDocument()
+	fired := 0
+	doc.AddEventListener(event.EventSelectionChange, func(event.Event) { fired++ })
+	sel := doc.Selection()
+	for want := 1; want <= 2; want++ {
+		sel.AddRange(doc.CreateRange())
+		sel.RemoveAllRanges()
+		if fired != want-1 {
+			t.Fatal("notification was synchronous")
+		}
+		loop.Scheduler.drainMacrotasks(3, loop)
+		if fired != want {
+			t.Fatalf("got %d notifications, want %d", fired, want)
+		}
+	}
+}
+
+func TestSelectionChangeDuringDelivery(t *testing.T) {
+	doc, loop := changeDocument()
+	fired := 0
+	doc.AddEventListener(event.EventSelectionChange, func(event.Event) {
+		fired++
+		if fired == 1 {
+			doc.Selection().RemoveAllRanges()
+		}
+	})
+	doc.Selection().AddRange(doc.CreateRange())
+	loop.Scheduler.drainMacrotasks(1, loop)
+	if fired != 1 || doc.Selection().RangeCount() != 0 {
+		t.Fatal("listener mutation must take effect now but notify later")
+	}
+	loop.Scheduler.drainMacrotasks(2, loop)
+	if fired != 2 {
+		t.Fatalf("got %d events, want 2", fired)
+	}
+}
+
+func TestExplicitSelectionChange(t *testing.T) {
+	doc, loop := changeDocument()
+	fired := 0
+	doc.AddEventListener(event.EventSelectionChange, func(event.Event) { fired++ })
+	doc.Selection().AddRange(doc.CreateRange())
+	doc.DispatchEvent(event.NewSelectionChange(0, 0))
+	if fired != 1 {
+		t.Fatal("explicit dispatch was not immediate")
+	}
+	loop.Scheduler.drainMacrotasks(1, loop)
+	if fired != 2 {
+		t.Fatal("explicit dispatch consumed the pending event")
 	}
 }
 

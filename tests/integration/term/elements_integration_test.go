@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/form"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	domfixture "github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
@@ -625,8 +626,10 @@ func BenchmarkVDOMConstruction(b *testing.B) {
 
 func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	doc := term.NewDocument()
-	fm := focus.NewManager(doc, internaldom.NewDispatcher())
-	internaldom.SetFocusHandle(doc, fm)
+	fm := focus.NewManager(doc)
+	host := domfixture.NewStandaloneHost(doc, nil, nil)
+	host.Focus = fm
+	internaldom.BindHost(doc, host)
 
 	type State struct {
 		value string

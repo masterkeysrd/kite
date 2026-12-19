@@ -247,7 +247,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 			}
 		}
 	}
-	e.dispatch.Dispatch(ev, path)
+	internaldom.Dispatch(e.doc, ev, path)
 	if mouse, ok := ev.(*event.MouseEvent); ok {
 		e.selectionDrag.Handle(e.doc, e.layout, n, mouse)
 	}

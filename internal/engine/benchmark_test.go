@@ -80,7 +80,7 @@ func newBenchPipeline(rows, cols int) (*benchPipeline, dom.Element, []dom.Elemen
 		Painter:  benchPort{},
 		Target:   benchPort{},
 	}
-	p := NewPipeline(doc, view, focus.NewManager(doc, internaldom.NewDispatcher()), port)
+	p := NewPipeline(doc, view, focus.NewManager(doc), port)
 	_ = p.Render(nil)
 	return p, root, leaves
 }

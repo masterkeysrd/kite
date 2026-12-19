@@ -8,12 +8,17 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 )
 
-// Dispatcher routes events on one loop. Nested calls reserve disjoint regions
-// of the path, retargeting and registration buffers until listeners return.
-type Dispatcher struct {
-	Host      dom.Host
-	Scope     callbackScope
-	Context   context.Context
+// DispatchState borrows one loop's buffers, callback scope and task context
+// for a synchronous dispatch. Its zero value selects detached dispatch.
+type DispatchState struct {
+	*DispatchScratch
+	Scope   CallbackScope
+	Context context.Context
+}
+
+// DispatchScratch holds reusable path and listener buffers for one loop.
+// Nested dispatches reserve disjoint suffixes until their listeners return.
+type DispatchScratch struct {
 	entries   []dispatchEntry
 	listeners []*registration
 }
@@ -25,47 +30,28 @@ type dispatchEntry struct {
 	node    *BaseNode
 }
 
-var detachedDispatchers struct {
+var detachedBuffers struct {
 	sync.Mutex
-	free []*Dispatcher
-}
-
-// NewDispatcher creates a dispatcher for one loop.
-func NewDispatcher() *Dispatcher { return &Dispatcher{} }
-
-// DispatcherFor returns the owning dispatcher or an independent one for an orphan.
-func DispatcherFor(doc dom.Document) *Dispatcher {
-	if d := dispatcherOf(doc); d != nil {
-		return d
-	}
-
-	return NewDispatcher()
+	free []*DispatchScratch
 }
 
 // DispatchEvent routes e through the logical ancestry of target on its owning loop.
 func DispatchEvent(target dom.Node, e dom.Event) {
-	doc := target.OwnerDocument()
-	if d := dispatcherOf(doc); d != nil {
-		d.dispatchFrom(target, e)
-
-		return
+	d, host := dispatchInputs(target.OwnerDocument())
+	if d.DispatchScratch == nil {
+		d.DispatchScratch = acquireDetached()
+		defer releaseDetached(d.DispatchScratch)
 	}
-
-	d := acquireDetached()
-	defer releaseDetached(d)
-	if doc != nil {
-		d.Host = doc.Host()
-	}
-	d.dispatchFrom(target, e)
+	d.dispatchFrom(target, e, host)
 }
 
-func acquireDetached() *Dispatcher {
-	pool := &detachedDispatchers
+func acquireDetached() *DispatchScratch {
+	pool := &detachedBuffers
 	pool.Lock()
 	defer pool.Unlock()
 
 	if len(pool.free) == 0 {
-		return NewDispatcher()
+		return new(DispatchScratch)
 	}
 
 	last := len(pool.free) - 1
@@ -76,18 +62,17 @@ func acquireDetached() *Dispatcher {
 	return d
 }
 
-func releaseDetached(d *Dispatcher) {
-	const retainedDispatchers = 8
-	d.Host = nil
-	pool := &detachedDispatchers
+func releaseDetached(d *DispatchScratch) {
+	const retainedBuffers = 8
+	pool := &detachedBuffers
 	pool.Lock()
-	if len(pool.free) < retainedDispatchers {
+	if len(pool.free) < retainedBuffers {
 		pool.free = append(pool.free, d)
 	}
 	pool.Unlock()
 }
 
-func (d *Dispatcher) dispatchFrom(target dom.Node, e dom.Event) {
+func (d *DispatchState) dispatchFrom(target dom.Node, e dom.Event, host dom.Host) {
 	start := len(d.entries)
 	defer d.releaseEntries(start)
 
@@ -97,10 +82,10 @@ func (d *Dispatcher) dispatchFrom(target dom.Node, e dom.Event) {
 		target = eventParent(target, node)
 	}
 
-	d.dispatch(e, d.entries[start:], d.Host)
+	d.dispatch(e, d.entries[start:], host)
 }
 
-func (d *Dispatcher) appendEntry(current dom.EventTarget, node *BaseNode) {
+func (d *DispatchState) appendEntry(current dom.EventTarget, node *BaseNode) {
 	var storage *Target
 	if node != nil {
 		storage = &node.Target
@@ -111,7 +96,7 @@ func (d *Dispatcher) appendEntry(current dom.EventTarget, node *BaseNode) {
 	d.entries = append(d.entries, dispatchEntry{current: current, storage: storage, node: node})
 }
 
-func (d *Dispatcher) resolve(path []dom.EventTarget) []dispatchEntry {
+func (d *DispatchState) resolve(path []dom.EventTarget) []dispatchEntry {
 	start := len(d.entries)
 	for _, current := range slices.Backward(path) {
 		d.appendEntry(current, asBase(current))
@@ -120,7 +105,7 @@ func (d *Dispatcher) resolve(path []dom.EventTarget) []dispatchEntry {
 	return d.entries[start:]
 }
 
-func (d *Dispatcher) releaseEntries(start int) {
+func (d *DispatchState) releaseEntries(start int) {
 	clear(d.entries[start:])
 	d.entries = d.entries[:start]
 }
@@ -167,19 +152,35 @@ func eventParent(node dom.Node, base *BaseNode) dom.Node {
 	return nil
 }
 
+func dispatchInputs(doc dom.Document) (DispatchState, dom.Host) {
+	if r := runtimeFor(doc); r != nil {
+		return r.DispatchState(), r.Host()
+	}
+
+	return DispatchState{}, nil
+}
+
 // Dispatch routes e along a root-to-target path on the owning loop.
-func (d *Dispatcher) Dispatch(e dom.Event, path []dom.EventTarget) {
-	defer d.releaseEntries(len(d.entries))
-	d.dispatch(e, d.resolve(path), d.Host)
+func Dispatch(doc dom.Document, e dom.Event, path []dom.EventTarget) {
+	d, host := dispatchInputs(doc)
+	d.dispatchPath(host, e, path)
 }
 
 // DispatchLocal delivers only to target, without visiting the document's host.
-func (d *Dispatcher) DispatchLocal(e dom.Event, target dom.EventTarget) {
-	defer d.releaseEntries(len(d.entries))
-	d.dispatch(e, d.resolve([]dom.EventTarget{target}), nil)
+func DispatchLocal(d DispatchState, e dom.Event, target dom.EventTarget) {
+	d.dispatchPath(nil, e, []dom.EventTarget{target})
 }
 
-func (d *Dispatcher) dispatch(e dom.Event, path []dispatchEntry, host dom.Host) {
+func (d DispatchState) dispatchPath(host dom.Host, e dom.Event, path []dom.EventTarget) {
+	if d.DispatchScratch == nil {
+		d.DispatchScratch = acquireDetached()
+		defer releaseDetached(d.DispatchScratch)
+	}
+	defer d.releaseEntries(len(d.entries))
+	d.dispatch(e, d.resolve(path), host)
+}
+
+func (d *DispatchState) dispatch(e dom.Event, path []dispatchEntry, host dom.Host) {
 	ev, ok := e.(dispatchable)
 	if !ok || len(path) == 0 {
 		return
@@ -212,14 +213,19 @@ type route[S steps] struct {
 
 // DispatchSteps invokes hook after target delivery and before each bubbling
 // ancestor. A true result replaces that ancestor's listeners.
-func DispatchSteps[S steps](d *Dispatcher, e dom.Event, path []dom.EventTarget, hook S) {
+func DispatchSteps[S steps](doc dom.Document, e dom.Event, path []dom.EventTarget, hook S) {
 	if ev, ok := e.(dispatchable); ok && len(path) != 0 {
+		d, host := dispatchInputs(doc)
+		if d.DispatchScratch == nil {
+			d.DispatchScratch = acquireDetached()
+			defer releaseDetached(d.DispatchScratch)
+		}
 		defer d.releaseEntries(len(d.entries))
-		propagate(d, ev, d.resolve(path), route[S]{host: d.Host, hook: hook})
+		propagate(&d, ev, d.resolve(path), route[S]{host: host, hook: hook})
 	}
 }
 
-func propagate[S steps](d *Dispatcher, e dispatchable, path []dispatchEntry, r route[S]) {
+func propagate[S steps](d *DispatchState, e dispatchable, path []dispatchEntry, r route[S]) {
 	retarget(path)
 	last := len(path) - 1
 	base := e.eventBase()
@@ -271,7 +277,7 @@ func propagate[S steps](d *Dispatcher, e dispatchable, path []dispatchEntry, r r
 	}
 }
 
-func (d *Dispatcher) invoke(e dom.Event, base *BaseEvent, storage *Target, node *BaseNode) {
+func (d *DispatchState) invoke(e dom.Event, base *BaseEvent, storage *Target, node *BaseNode) {
 	if storage == nil || len(storage.listeners) == 0 {
 		return
 	}
@@ -300,7 +306,7 @@ func (d *Dispatcher) invoke(e dom.Event, base *BaseEvent, storage *Target, node 
 	}
 }
 
-func (d *Dispatcher) invokeGroup(
+func (d *DispatchState) invokeGroup(
 	e dom.Event,
 	base *BaseEvent,
 	snapshot []*registration,
@@ -321,7 +327,7 @@ func (d *Dispatcher) invokeGroup(
 	}
 }
 
-func (d *Dispatcher) invokeListener(e dom.Event, base *BaseEvent, reg *registration) {
+func (d *DispatchState) invokeListener(e dom.Event, base *BaseEvent, reg *registration) {
 	previous := base.passive
 	base.passive = reg.options.Passive
 	defer func() { base.passive = previous }()

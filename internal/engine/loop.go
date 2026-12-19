@@ -68,6 +68,10 @@ type Loop[R any] struct {
 	rafBatch     []*rafEntry
 	depth        int
 	checking     bool
+
+	selectionPending bool
+	scratch          internaldom.DispatchScratch
+	TaskContext      context.Context
 }
 
 var _ taskInvoker = (*Loop[any])(nil)
@@ -141,14 +145,19 @@ func (l *Loop[R]) Invoke(fn func()) {
 	fn()
 }
 
+// DispatchState lends the loop's scratch and callback scope to one dispatch.
+func (l *Loop[R]) DispatchState() internaldom.DispatchState {
+	return internaldom.DispatchState{DispatchScratch: &l.scratch, Scope: l, Context: l.TaskContext}
+}
+
 // DispatchHost treats an engine-posted notification as a top-level event,
 // even when the engine uses a macrotask to deliver it.
-func (l *Loop[R]) DispatchHost(d *internaldom.Dispatcher, ev event.Event) {
+func (l *Loop[R]) DispatchHost(host event.EventTarget, ev event.Event) {
 	outer := l.depth
 	l.depth = 0
 	defer func() { l.depth = outer }()
 
-	d.Dispatch(ev, []event.EventTarget{d.Host})
+	internaldom.DispatchLocal(l.DispatchState(), ev, host)
 }
 
 // InvokeListener runs a listener in the loop's callback scope.

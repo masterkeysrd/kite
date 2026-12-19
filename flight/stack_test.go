@@ -78,7 +78,8 @@ func TestStackNavigation(t *testing.T) {
 		nav.Push("first")
 		nav.Push("second")
 	})
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.New(event.EventClick, event.Init{Bubbles: true}),
 		[]event.EventTarget{button},
 	)

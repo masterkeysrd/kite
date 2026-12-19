@@ -113,7 +113,12 @@ For a pipe, pass its read end to `WithInput`. If a non-file reader can block ind
 
 ## Services on the document
 
-Use `Scheduler()` to queue work from another goroutine or `PostMacro` on the
+Look up `doc.Host()` during setup or on the document loop. It returns nil for a standalone
+document. With the host in hand, request or cancel a frame from any goroutine using
+`RequestAnimationFrame`. Its one-shot callback runs on the document loop.
+
+Obtain `term.TerminalFrom(doc)` on the document loop. From another goroutine use the
+terminal's `Scheduler()` to queue work or `PostMacro` on the
 concrete app to post a task. Register `OnStop` or `OnClose` on the app
 before shutdown. With a `term.Terminal`, use `AddEventListener` for `stop` or `close`.
 
@@ -123,7 +128,9 @@ Use `term.TerminalFrom(doc)` rather than writing terminal escapes into standard 
 | --- | --- |
 | `Cursor()` | Per-frame hardware cursor control (`SetPosition`, `SetShape`, `Hide`) |
 | `Clipboard()` | Asynchronous plain-text and MIME-typed clipboard (`ReadText`, `WriteText`, `ListFormats`, `Read`, `Write`) |
-| `Window()` | Host color scheme (`ColorScheme()`), repaint requests (`RequestFrame()`), and one-shot frame callbacks (`RequestAnimationFrame()`) |
+| `ColorScheme()` | Effective terminal color scheme |
+| `RequestFrame()` | Request a repaint |
+| `RequestAnimationFrame(fn)` | Schedule a one-shot callback on the document loop |
 | `Scheduler()` | Worker pool and main-thread queues (`RunBackground`, `Spawn`, `QueueMicrotask`, `QueueMacrotask`) |
 | `SetTitle(title)` | Change the terminal window title (no-op if unsupported) |
 | `Bell()` | Ring the terminal bell (no-op if unsupported) |

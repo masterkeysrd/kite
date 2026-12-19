@@ -302,14 +302,7 @@ var _ MediaContextProvider = mediaInteraction{}
 
 func (m mediaInteraction) MediaContext() style.MediaContext { return m.media }
 
-type fakeMediaLayout struct {
-	dom.Layout
-	size   geom.Size
-	scheme style.ColorScheme
-}
-
-func (v *fakeMediaLayout) ViewportSize() geom.Size        { return v.size }
-func (v *fakeMediaLayout) ColorScheme() style.ColorScheme { return v.scheme }
+func (interaction) MediaContext() style.MediaContext { return style.MediaContext{} }
 
 func TestMediaQueriesResolutionAndCascade(t *testing.T) {
 	lightHover := style.S().Background(style.Hex("#e0e0e0"))
@@ -424,15 +417,11 @@ func TestMediaQueriesResolutionAndCascade(t *testing.T) {
 		})
 	}
 
-	// Verify Layout fallback when InteractionState does not implement MediaContextProvider.
 	doc := internaldom.NewDocument()
-	layout := &fakeMediaLayout{
-		size:   geom.Size{Width: 700, Height: 500},
-		scheme: style.ColorSchemeDark,
-	}
-	services := internaldom.NewStandaloneHost(doc, nil, nil)
-	services.HostLoop.Layout = layout
-	internaldom.BindHost(doc, services, &services.HostLoop)
+	provider := mediaInteraction{media: style.MediaContext{
+		Viewport:    geom.Size{Width: 700, Height: 500},
+		ColorScheme: style.ColorSchemeDark,
+	}}
 	fallbackBox := &styledBox{
 		author: style.S().
 			Background(style.White).
@@ -440,10 +429,10 @@ func TestMediaQueriesResolutionAndCascade(t *testing.T) {
 	}
 	fallbackBox.Element = internaldom.NewElement(doc, "fallback", fallbackBox)
 	ro := render.NewBox(fallbackBox, fallbackBox)
-	resolver := styler.NewResolver(NewStyleSpec(nil))
+	resolver := styler.NewResolver(NewStyleSpec(provider))
 	got := resolver.Resolve(ro, nil)
 	if got.Background != style.Hex("#123456") {
-		t.Fatalf("Layout fallback Background = %v, want #123456", got.Background)
+		t.Fatalf("Injected media Background = %v, want #123456", got.Background)
 	}
 }
 

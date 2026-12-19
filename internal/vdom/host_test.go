@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
@@ -54,8 +55,8 @@ func TestHostScheduleWithoutDOMAccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			loop := new(switchableLoop)
 			doc := internaldom.NewDocument()
-			fixture := internaldom.NewStandaloneHost(doc, loop, loop)
-			internaldom.BindHost(doc, fixture, &fixture.HostLoop)
+			fixture := domtest.NewStandaloneHost(doc, loop, loop)
+			internaldom.BindHost(doc, fixture)
 			container := doc.Body()
 			if tt.adopt {
 				container = internaldom.NewDocument().CreateElement("box")

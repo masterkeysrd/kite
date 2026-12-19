@@ -52,10 +52,14 @@ exhaustion.
 For native input, microtasks run between listeners, even on the same target. A direct
 `DispatchEvent` outside a callback, including a call from a test, behaves the same way.
 A `DispatchEvent` inside a listener or posted task runs its listeners without intervening
-checkpoints. Their microtasks run after the outer callback returns. The DOM dispatcher
-builds the event path and enters the host loop's callback scope for each node or host
-listener. The app loop supplies the same checkpoint for application listeners. Neither
-loop runs listeners on the OS pump.
+checkpoints. Their microtasks run after the outer callback returns. Dispatch borrows
+buffers, callback scope and context from the owning loop. A document's immutable runtime
+link provides that state for node events. The application uses its own loop. Neither loop
+runs listeners on the OS pump.
+
+Selection changes take effect immediately. The document loop queues one `selectionchange`
+task while a notification is pending and clears the flag before invoking listeners. Scroll
+notifications run after resize steps instead.
 
 `Loop.frameDue` requires work and permission from the port. The terminal supplies its own
 minimum frame interval. GFX keeps one backend token until work arrives. Token hints merge in

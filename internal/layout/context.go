@@ -4,6 +4,7 @@ import "github.com/masterkeysrd/kite/internal/trace"
 
 // Context carries state and utilities through the layout tree.
 type Context struct {
+	Styles       StyleSource
 	Shaper       TextShaper
 	Metrics      *LayoutMetrics
 	Tracer       *trace.Tracer

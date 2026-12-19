@@ -56,19 +56,15 @@ func (m *mockLayout) LayoutVersion() uint64               { return 0 }
 func TestLayoutOf(t *testing.T) {
 	bare := NewDocument()
 	withoutLayout := NewDocument()
-	fixture := NewStandaloneHost(withoutLayout, nil, nil)
-	BindHost(withoutLayout, fixture, &fixture.HostLoop)
+	BindHost(withoutLayout, &testHost{doc: withoutLayout})
 
 	doc := NewDocument()
-	host := NewStandaloneHost(doc, nil, nil)
-	host.HostLoop.Layout = &mockLayout{}
-	BindHost(doc, host, &host.HostLoop)
+	host := &testHost{doc: doc, geometry: &mockLayout{}}
+	BindHost(doc, host)
 
 	unbound := NewDocument()
-	previous := NewStandaloneHost(unbound, nil, nil)
-	previous.HostLoop.Layout = &mockLayout{}
-	BindHost(unbound, previous, &previous.HostLoop)
-	ResetHostForTest(unbound)
+	BindHost(unbound, &testHost{doc: unbound, geometry: &mockLayout{}})
+	resetHostForTest(unbound)
 
 	for _, tc := range []struct {
 		name string
@@ -100,9 +96,9 @@ func TestGetBoundingClientRect(t *testing.T) {
 		Size:   geom.Size{Width: 10, Height: 5},
 	}
 
-	host := NewStandaloneHost(doc, nil, nil)
-	host.HostLoop.Layout = &mockLayout{rects: map[dom.Node]geom.Rect{div: expected}}
-	BindHost(doc, host, &host.HostLoop)
+	host := &testHost{doc: doc}
+	host.geometry = &mockLayout{rects: map[dom.Node]geom.Rect{div: expected}}
+	BindHost(doc, host)
 
 	rect, ok := div.GetBoundingClientRect()
 	if !ok {
@@ -185,9 +181,9 @@ func TestElement_ScrollClamping(t *testing.T) {
 	doc := NewDocument()
 	el := doc.CreateElement("div")
 
-	host := NewStandaloneHost(doc, nil, nil)
-	host.HostLoop.Layout = &mockScrollClampingLayout{maxSX: 50, maxSY: 100}
-	BindHost(doc, host, &host.HostLoop)
+	host := &testHost{doc: doc}
+	host.geometry = &mockScrollClampingLayout{maxSX: 50, maxSY: 100}
+	BindHost(doc, host)
 
 	// Programmatic ScrollTo exceeding boundaries
 	el.ScrollTo(9999, 9999)

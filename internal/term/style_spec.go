@@ -10,6 +10,7 @@ import (
 
 // StyleSpecOptions configures optional engine hooks for terminal style resolution.
 type StyleSpecOptions struct {
+	ColorScheme    func() style.ColorScheme
 	ForcedPseudo   func(dom.Node) style.PseudoState
 	IsFocusVisible func(dom.Node) bool
 }
@@ -131,12 +132,12 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecO
 		de.SetConditionalStyle(conditionalDefaults || authorStyle.HasPseudoRules() || authorStyle.HasMediaRules())
 	}
 	if authorStyle.HasMediaRules() {
-		authorStyle = authorStyle.EvaluateMediaContext(mediaContext(n))
+		authorStyle = authorStyle.EvaluateMediaContext(mediaContext(n, opts))
 	}
 	if authorStyle.HasPseudoRules() {
 		authorStyle = authorStyle.EvaluatePseudo(computePseudoState(n, de, opts))
 		if authorStyle.HasMediaRules() {
-			authorStyle = authorStyle.EvaluateMediaContext(mediaContext(n))
+			authorStyle = authorStyle.EvaluateMediaContext(mediaContext(n, opts))
 		}
 	}
 	c = authorStyle.Apply(c)
@@ -168,20 +169,15 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecO
 	return c
 }
 
-func mediaContext(n dom.Node) style.MediaContext {
+func mediaContext(n dom.Node, opts StyleSpecOptions) style.MediaContext {
 	var ctx style.MediaContext
-	doc := n.OwnerDocument()
-	if doc == nil {
-		return ctx
+	if layout := dom.LayoutOf(n); layout != nil {
+		ctx.Viewport = layout.ViewportSize()
 	}
-	layout := dom.LayoutOf(doc)
-	if layout == nil {
-		return ctx
+	if opts.ColorScheme != nil {
+		ctx.ColorScheme = opts.ColorScheme()
 	}
-	ctx.Viewport = layout.ViewportSize()
-	if provider, ok := layout.(interface{ ColorScheme() style.ColorScheme }); ok {
-		ctx.ColorScheme = provider.ColorScheme()
-	}
+
 	return ctx
 }
 

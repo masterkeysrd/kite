@@ -11,7 +11,9 @@
 // overlays. Tree traversal visits application children, not the private nodes
 // that implement built-in controls. [Lifecycle] provides callbacks for nodes
 // entering or leaving a connected tree. A host binds its document once and
-// owns scheduling, dispatch and layout. [LayoutOf] looks up host geometry.
+// provides geometry and one-shot animation frames. [LayoutOf] looks up host
+// geometry. Selection changes immediately; the host queues one selectionchange
+// task for changes made before delivery.
 // [RoleOf] and [AccessibleName] describe public elements for accessibility
 // and testing.
 package dom

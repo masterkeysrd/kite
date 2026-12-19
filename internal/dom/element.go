@@ -402,8 +402,8 @@ func (e *Element) scrollTo(x, y float32) {
 	e.scroll.Y = y
 	e.MarkNeedsScrollSync()
 
-	if h := servicesFor(e.ownerDocument); h != nil && h.Changes != nil {
-		h.Changes.Scrolled(e.self, geom.Point{X: x, Y: y}, geom.Point{X: dx, Y: dy})
+	if r := runtimeFor(e.ownerDocument); r != nil {
+		r.Scrolled(e.self, geom.Point{X: x, Y: y}, geom.Point{X: dx, Y: dy})
 	}
 }
 

@@ -11,7 +11,7 @@ styles, lays out fragments and paints the terminal surface. The target updates t
 cursor and calls `EndFrame`.
 
 `Frame` steps the host explicitly for headless use. Input goes through the port synthesizer
-and the document dispatcher. Pointer hit tests use layout fragments; keyboard events target
+and the shared event dispatch algorithm, using the host loop's callback scope and scratch buffers. Pointer hit tests use layout fragments; keyboard events target
 the focused node. `MoveCaret` and `NavigateFocus` support spatial navigation.
 
 With `Options.Inline`, the root uses the natural content height within the terminal viewport.

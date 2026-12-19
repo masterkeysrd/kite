@@ -7,7 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
@@ -55,10 +55,6 @@ var eventStyles = struct {
 	Input:   demo.Default.Input,
 }
 
-type schedulerHost interface {
-	Scheduler() scheduler.Scheduler
-}
-
 func ClickPropagation() dom.Element {
 	var (
 		mu     sync.Mutex
@@ -82,15 +78,12 @@ func ClickPropagation() dom.Element {
 		if root != nil {
 			doc = root.OwnerDocument()
 		}
-		var sched scheduler.Scheduler
-		if host, ok := dom.HostAs[schedulerHost](doc); ok {
-			sched = host.Scheduler()
+		win := gfx.WindowOf(doc)
+		if win == nil {
+			return
 		}
 		t := time.AfterFunc(d, func() {
-			if sched == nil {
-				return
-			}
-			sched.QueueMacrotask(func() {
+			win.Post(func() {
 				if root != nil && root.IsConnected() {
 					fn()
 				}

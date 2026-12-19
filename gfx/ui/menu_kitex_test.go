@@ -23,6 +23,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	domfixture "github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -72,8 +73,11 @@ func TestMenuRootDisconnect(t *testing.T) {
 			env := gfxtest.New(t, gfxtest.Config{
 				Headless: gfxtest.WindowConfig{Width: 100, Height: 80},
 			})
-			body := env.Window.Body()
-			doc := body.OwnerDocument()
+			doc := gfx.NewDocument()
+			loop := internaldom.LoopFor(env.Window.Document())
+			host := domfixture.NewStandaloneHost(doc, loop, nil)
+			internaldom.BindHost(doc, host)
+			body := doc.Body()
 			props := chrome.MenuFaceProps{Env: chrome.MenuEnv{Document: doc}}
 			face := ui.KitexMenu(&testMenuFace{}).CreateFace(props)
 			body.AppendChild(face)
@@ -81,13 +85,15 @@ func TestMenuRootDisconnect(t *testing.T) {
 			if face.FirstChild() == nil {
 				t.Fatal("menu did not mount")
 			}
-			host := doc.Host()
-			services := internaldom.ResetHostForTest(doc)
+			host.Unavailable = true
+			if doc.Host() != nil || internaldom.LoopFor(doc) != nil {
+				t.Fatal("host and loop must be unavailable during disconnect")
+			}
 			body.RemoveChild(face)
 			if action == "move" {
 				body.AppendChild(face)
 			}
-			internaldom.BindHost(doc, host, services)
+			host.Unavailable = false
 			env.Flush()
 			if face.HasChildNodes() != (action == "move") {
 				t.Errorf("unexpected menu content after %s: %q", action, face.TextContent())

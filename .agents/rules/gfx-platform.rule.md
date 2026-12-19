@@ -74,7 +74,8 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   Web reports browser fullscreen but answers false to all four commands.
 - Use `gfx.HostOf` for windows, panels and popups, `gfx.WindowOf` or `gfx.PanelOf`
   for role-specific features. Hooks wrap these lookups and `statechange`.
-  `gfx.Host` identifies the owner. Hosts own their dispatcher and geometry provider.
+  `gfx.Host` identifies the owner. Hosts own their geometry provider; their loop owns
+  dispatch scratch and callback scope.
   Read geometry through `Host.Layout()` on the host loop. Handles must not expose the
   loop. Event shortcuts belong only on concrete types.
 - Setters return nothing and are safe from any goroutine. Native effects run on the main

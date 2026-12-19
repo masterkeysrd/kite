@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 	"github.com/masterkeysrd/kite/term"
@@ -34,9 +35,9 @@ func TestUseViewportSize(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := term.NewDocument()
 	window := &mockTerminal{doc: doc, scheduler: scheduler}
-	internaldom.BindHost(doc, window, &window.services)
+	window.bind()
 	layout := &mockViewportLayout{size: geom.Size{Width: 80, Height: 24}}
-	window.services.Layout = layout
+	window.geometry = layout
 
 	container := doc.Body()
 
@@ -60,7 +61,8 @@ func TestUseViewportSize(t *testing.T) {
 
 	// 2. Change viewport size and dispatch EventResize
 	layout.size = geom.Size{Width: 100, Height: 40}
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.NewResizeEvent(100, 40),
 		[]event.EventTarget{window},
 	)
@@ -81,14 +83,20 @@ type mockServices struct{ term.Terminal }
 type mockTerminal struct {
 	mockServices
 	internaldom.Target
-	services  internaldom.HostLoop
+	geometry  dom.Layout
 	doc       dom.Document
 	scheduler term.Scheduler
 	title     string
 	resume    *term.ProgramResume
 }
 
-func (m *mockTerminal) Layout() dom.Layout { return m.services.Layout }
+func (m *mockTerminal) bind() {
+	host := domtest.NewStandaloneHost(m.doc, nil, nil)
+	host.Public = m
+	internaldom.BindHost(m.doc, host)
+}
+
+func (m *mockTerminal) Layout() dom.Layout { return m.geometry }
 
 func (m *mockTerminal) SetTitle(title string) { m.title = title }
 
@@ -114,7 +122,7 @@ func TestUseTerminal(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := term.NewDocument()
 	mockTerm := &mockTerminal{doc: doc, scheduler: scheduler}
-	internaldom.BindHost(doc, mockTerm, &mockTerm.services)
+	mockTerm.bind()
 	if doc.Host() != mockTerm || mockTerm.Document() != doc {
 		t.Fatal("terminal and document do not refer to each other")
 	}
@@ -183,7 +191,9 @@ func TestUseTitleAndUseBell(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := term.NewDocument()
 	mockTerm := &mockTitleBellTerminal{scheduler: scheduler}
-	internaldom.BindHost(doc, mockTerm, &internaldom.HostLoop{})
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	host.Public = mockTerm
+	internaldom.BindHost(doc, host)
 
 	container := doc.Body()
 
@@ -262,7 +272,7 @@ func TestUseWindowFocus(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := term.NewDocument()
 	window := &mockTerminal{doc: doc, scheduler: scheduler}
-	internaldom.BindHost(doc, window, &window.services)
+	window.bind()
 	container := doc.Body()
 
 	var isFocused bool
@@ -284,7 +294,8 @@ func TestUseWindowFocus(t *testing.T) {
 	}
 
 	// 2. Dispatch blur event
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.NewWindowFocusEvent(event.EventDeactivate),
 		[]event.EventTarget{window},
 	)
@@ -296,7 +307,8 @@ func TestUseWindowFocus(t *testing.T) {
 	}
 
 	// 3. Dispatch focus event
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.NewWindowFocusEvent(event.EventActivate),
 		[]event.EventTarget{window},
 	)
@@ -316,7 +328,7 @@ func TestUseProgramResume(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := term.NewDocument()
 	mockTerm := &mockTerminal{doc: doc, scheduler: scheduler}
-	internaldom.BindHost(doc, mockTerm, &mockTerm.services)
+	mockTerm.bind()
 
 	container := doc.Body()
 	root := ui.CreateRoot(container)

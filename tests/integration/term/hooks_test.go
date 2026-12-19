@@ -46,7 +46,8 @@ func TestUseKeyLifecycle(t *testing.T) {
 		if prevented {
 			ke.PreventDefault()
 		}
-		internaldom.NewDispatcher().Dispatch(
+		internaldom.Dispatch(
+			nil,
 			ke,
 			[]event.EventTarget{doc},
 		)
@@ -132,7 +133,8 @@ func TestUseFocus(t *testing.T) {
 
 	// TestUseFocus_TrueOnFocus
 	focusEv := event.NewFocusEvent(event.EventFocus, nil)
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		focusEv,
 		[]event.EventTarget{boxEl},
 	)
@@ -147,7 +149,8 @@ func TestUseFocus(t *testing.T) {
 
 	// TestUseFocus_FalseOnBlur
 	blurEv := event.NewFocusEvent(event.EventBlur, nil)
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		blurEv,
 		[]event.EventTarget{boxEl},
 	)
@@ -201,7 +204,8 @@ func TestUseKeyboard(t *testing.T) {
 
 	// Dispatch key press to document
 	keyEv := event.NewKeyEvent(event.EventKeyDown, key.Key{Text: "A", Code: 'A'})
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		keyEv,
 		[]event.EventTarget{doc},
 	)
@@ -216,7 +220,8 @@ func TestUseKeyboard(t *testing.T) {
 
 	// Dispatch another key press
 	keyEv2 := event.NewKeyEvent(event.EventKeyDown, key.Key{Text: "B", Code: 'B'})
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		keyEv2,
 		[]event.EventTarget{doc},
 	)
@@ -355,7 +360,8 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 	}
 
 	// 3. Dispatch blur and focus events and verify reactive updates.
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.NewWindowFocusEvent(event.EventDeactivate),
 		[]event.EventTarget{term.TerminalFrom(env.Document())},
 	)
@@ -365,7 +371,8 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 		t.Fatalf("expected window focus to update to false on EventDeactivate")
 	}
 
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.NewWindowFocusEvent(event.EventActivate),
 		[]event.EventTarget{term.TerminalFrom(env.Document())},
 	)

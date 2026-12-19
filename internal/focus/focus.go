@@ -35,26 +35,14 @@ type Manager struct {
 	current          dom.Element
 	reason           Reason
 	scopes           []*dom.FocusScope
-	dispatcher       *internaldom.Dispatcher
 	initialFocusDone bool
 }
 
 var _ internaldom.FocusHandle = (*Manager)(nil)
 
-// NewManager creates a Manager backed by dispatcher.
-// A default root scope covering the entire tree (with root as Root) is
-// established automatically via PushScope; this mirrors the engine startup
-// contract.
-//
-// dispatcher routes focus / blur event through the logical tree.
-func NewManager(
-	root dom.Document,
-	dispatcher *internaldom.Dispatcher,
-) *Manager {
-	m := &Manager{
-		doc:        root,
-		dispatcher: dispatcher,
-	}
+// NewManager creates a manager with a root scope covering the document.
+func NewManager(root dom.Document) *Manager {
+	m := &Manager{doc: root}
 	m.PushScope(&dom.FocusScope{Root: root})
 	return m
 }
@@ -179,8 +167,8 @@ func (m *Manager) setFocus(next dom.Element, reason Reason) {
 		if next != nil {
 			etNext = next
 		}
-		m.dispatcher.Dispatch(event.NewFocusEvent(event.EventBlur, etNext), path)
-		m.dispatcher.Dispatch(event.NewFocusEvent(event.EventFocusOut, etNext), path)
+		internaldom.Dispatch(m.doc, event.NewFocusEvent(event.EventBlur, etNext), path)
+		internaldom.Dispatch(m.doc, event.NewFocusEvent(event.EventFocusOut, etNext), path)
 	}
 
 	// Dispatch gain-focus event on new node.
@@ -198,8 +186,8 @@ func (m *Manager) setFocus(next dom.Element, reason Reason) {
 		if old != nil {
 			etOld = old
 		}
-		m.dispatcher.Dispatch(event.NewFocusEvent(event.EventFocus, etOld), path)
-		m.dispatcher.Dispatch(event.NewFocusEvent(event.EventFocusIn, etOld), path)
+		internaldom.Dispatch(m.doc, event.NewFocusEvent(event.EventFocus, etOld), path)
+		internaldom.Dispatch(m.doc, event.NewFocusEvent(event.EventFocusIn, etOld), path)
 	}
 }
 

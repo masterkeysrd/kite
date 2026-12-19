@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
@@ -47,9 +48,9 @@ func TestPipelinePhaseHooks(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			p, root, _ := newBenchPipeline(0, 0)
 			doc := p.Document.(*internaldom.Document)
-			host := internaldom.NewStandaloneHost(doc, nil, &Loop[int]{Scheduler: &Scheduler{}})
-			host.HostLoop.Layout = p.DocumentLayout()
-			internaldom.BindHost(doc, host, &host.HostLoop)
+			host := domtest.NewStandaloneHost(doc, nil, &Loop[int]{Scheduler: &Scheduler{}})
+			host.Geometry = p.DocumentLayout()
+			internaldom.BindHost(doc, host)
 			other := internaldom.NewDocument()
 			probe := &phaseProbe{}
 			probe.ElementStorage = internaldom.NewElement(doc, "probe", probe)

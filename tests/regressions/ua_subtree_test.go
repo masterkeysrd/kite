@@ -143,9 +143,8 @@ func TestUASubtree_EventDispatch_TargetIsHost(t *testing.T) {
 
 	// Build a path as the dispatcher would: ancestors of host from root → host.
 	path := []event.EventTarget{doc, h}
-	d := internaldom.NewDispatcher()
 	ev := event.NewMouseEvent(event.EventClick, geom.Point{}, 0, 0)
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 
 	if captured == nil {
 		t.Fatal("listener was not called")
@@ -183,7 +182,7 @@ func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {
 	// The focus manager walks the public children via ChildNodes/FirstChild.
 	// Since host has no public focusable children and the UA root is invisible,
 	// focus.Next() must return false.
-	fm := focus.NewManager(doc, internaldom.NewDispatcher())
+	fm := focus.NewManager(doc)
 	moved := fm.Next()
 	if moved {
 		t.Error("focus.Next() returned true — UA node leaked into focus traversal")

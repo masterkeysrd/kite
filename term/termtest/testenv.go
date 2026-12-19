@@ -82,7 +82,7 @@ func (e *Environment) DispatchKey(target event.EventTarget, k key.Key) {
 		path[i], path[j] = path[j], path[i]
 	}
 
-	internaldom.DispatcherFor(e.Document()).Dispatch(ev, path)
+	internaldom.Dispatch(e.Document(), ev, path)
 }
 
 // Config sets the mock viewport and capabilities. Zero dimensions use 80×24.

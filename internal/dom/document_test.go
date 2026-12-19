@@ -95,18 +95,18 @@ func TestDocument_UpdateOverlayZIndex(t *testing.T) {
 
 func TestBindHost(t *testing.T) {
 	doc := NewDocument()
-	host := NewStandaloneHost(doc, nil, nil)
-	BindHost(doc, host, &host.HostLoop)
-	BindHost(doc, host, &host.HostLoop)
+	host := &testHost{doc: doc}
+	BindHost(doc, host)
+	BindHost(doc, host)
 	if doc.Host() != host || host.Document() != doc {
 		t.Fatal("repeated binding changed the host or its document")
 	}
 
 	for _, tc := range []struct {
 		name string
-		next dom.Host
+		next Runtime
 	}{
-		{name: "replace", next: NewStandaloneHost(doc, nil, nil)},
+		{name: "replace", next: &testHost{doc: doc}},
 		{name: "clear"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -118,27 +118,20 @@ func TestBindHost(t *testing.T) {
 					t.Error("conflicting binding changed the host")
 				}
 			}()
-			BindHost(doc, tc.next, &HostLoop{})
+			BindHost(doc, tc.next)
 		})
 	}
 }
 
-func TestHostAs(t *testing.T) {
-	if _, ok := dom.HostAs[*StandaloneHost](nil); ok {
-		t.Fatal("nil document reported a host")
-	}
+func TestDocumentHost(t *testing.T) {
 	doc := NewDocument()
-	if _, ok := dom.HostAs[*StandaloneHost](doc); ok {
+	if doc.Host() != nil {
 		t.Fatal("empty document reported a host")
 	}
-	cb := NewStandaloneHost(doc, nil, nil)
-
-	BindHost(doc, cb, &cb.HostLoop)
-	if got, ok := dom.HostAs[*StandaloneHost](doc); !ok || got != cb {
-		t.Fatal("typed lookup did not return the attached host")
-	}
-	if _, ok := dom.HostAs[string](doc); ok {
-		t.Fatal("typed lookup accepted an incompatible host")
+	host := &testHost{doc: doc}
+	BindHost(doc, host)
+	if doc.Host() != host {
+		t.Fatal("lookup did not return the attached host")
 	}
 }
 

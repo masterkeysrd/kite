@@ -43,8 +43,8 @@ func gridLayout() dom.Element {
 	var play *animation.Playback
 	animateTracks := func(target float64) {
 		play.Cancel()
-		host, ok := dom.HostAs[animation.FrameScheduler](grid.OwnerDocument())
-		if !ok {
+		host := grid.OwnerDocument().Host()
+		if host == nil {
 			setTracks(target)
 			return
 		}

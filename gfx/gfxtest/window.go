@@ -56,8 +56,7 @@ type listeners interface{ internaldom.ListenerStorage }
 var _ event.EventTarget = (*SteppedApp)(nil)
 
 func (a *SteppedApp) DispatchEvent(ev event.Event) bool {
-	var dispatcher internaldom.Dispatcher
-	dispatcher.DispatchLocal(ev, a)
+	internaldom.DispatchLocal(internaldom.DispatchState{}, ev, a)
 
 	return !ev.DefaultPrevented()
 }
@@ -180,7 +179,7 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 		target:   target,
 		failure:  in.failure,
 	}
-	runtime.BindHost(eng, w)
+	runtime.BindSteppedHost(eng, w, w.SteppedApplication())
 	w.application.listeners = new(internaldom.Target)
 	w.application.TrayHandle = w.application.RegisterTray(cfg.Tray)
 	tb.Cleanup(w.Close)

@@ -44,9 +44,7 @@ func (t *Target) listenerStorage() *Target { return t }
 
 // DispatchEvent dispatches at a standalone target without a loop.
 func (t *Target) DispatchEvent(ev dom.Event) bool {
-	d := acquireDetached()
-	defer releaseDetached(d)
-	d.Dispatch(ev, []dom.EventTarget{t})
+	DispatchLocal(DispatchState{}, ev, t)
 
 	return !ev.DefaultPrevented()
 }

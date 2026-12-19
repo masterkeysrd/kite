@@ -42,7 +42,7 @@ func TestListenerRemoval(t *testing.T) {
 				wantCalls = 0
 			case "once":
 				path := []dom.EventTarget{target, new(Target)}
-				NewDispatcher().Dispatch(testEvent("sample"), path)
+				Dispatch(nil, testEvent("sample"), path)
 			case "once at target":
 				target.DispatchEvent(testEvent("sample"))
 			}

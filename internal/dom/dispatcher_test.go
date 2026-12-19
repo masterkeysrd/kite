@@ -24,20 +24,20 @@ func TestPassiveListener(t *testing.T) {
 	target.AddEventListener("test", prevent)
 	target.AddEventListener("test", prevent, dom.Passive())
 
-	NewDispatcher().Dispatch(testEvent("test"), []dom.EventTarget{target})
+	Dispatch(nil, testEvent("test"), []dom.EventTarget{target})
 	if want := []bool{false, true, true}; !slices.Equal(prevented, want) {
 		t.Errorf("prevention after each listener = %v, want %v", prevented, want)
 	}
 }
 
 func TestPassiveDispatchAllocations(t *testing.T) {
-	d := NewDispatcher()
+	d := DispatchState{DispatchScratch: new(DispatchScratch)}
 	target := new(Target)
 	target.AddEventListener("test", func(e dom.Event) { e.PreventDefault() }, dom.Passive())
 	path := []dom.EventTarget{target}
 	e := testEvent("test")
 
-	allocs := testing.AllocsPerRun(100, func() { d.Dispatch(e, path) })
+	allocs := testing.AllocsPerRun(100, func() { d.dispatchPath(nil, e, path) })
 	if allocs != 0 || e.DefaultPrevented() {
 		t.Errorf("passive dispatch: %v allocations, prevented = %v", allocs, e.DefaultPrevented())
 	}
@@ -62,35 +62,35 @@ func TestPassiveListenerCheckpoint(t *testing.T) {
 	}, dom.Passive())
 
 	target.AddEventListener("ordinary", func(dom.Event) {})
-	d := NewDispatcher()
+	d := DispatchState{DispatchScratch: new(DispatchScratch)}
 	d.Scope = checkpointScope{}
 	path := []dom.EventTarget{target}
 	e := testEvent("test")
-	d.Dispatch(e, path)
+	d.dispatchPath(nil, e, path)
 	if e.DefaultPrevented() {
 		t.Error("passive listener's checkpoint prevented the default")
 	}
 
 	ordinary := testEvent("ordinary")
-	d.Dispatch(ordinary, path)
+	d.dispatchPath(nil, ordinary, path)
 	if !ordinary.DefaultPrevented() {
 		t.Error("ordinary listener's checkpoint did not prevent the default")
 	}
 }
 
 func TestPassiveListenerNestedDispatch(t *testing.T) {
-	d := NewDispatcher()
+	d := DispatchState{DispatchScratch: new(DispatchScratch)}
 	target := new(Target)
 	path := []dom.EventTarget{target}
 	inner := testEvent("inner")
 	outer := testEvent("outer")
 	target.AddEventListener("inner", func(e dom.Event) { e.PreventDefault() })
 	target.AddEventListener("outer", func(e dom.Event) {
-		d.Dispatch(inner, path)
+		d.dispatchPath(nil, inner, path)
 		e.PreventDefault()
 	}, dom.Passive())
 
-	d.Dispatch(outer, path)
+	d.dispatchPath(nil, outer, path)
 	if !inner.DefaultPrevented() || outer.DefaultPrevented() {
 		t.Errorf(
 			"prevented: inner = %v, outer = %v",
@@ -118,14 +118,14 @@ func TestPassiveListenerPanic(t *testing.T) {
 		}
 	}()
 
-	NewDispatcher().Dispatch(e, []dom.EventTarget{target})
+	Dispatch(nil, e, []dom.EventTarget{target})
 }
 
 func TestDispatchListenerSnapshot(t *testing.T) {
 	for _, typ := range []dom.EventType{"first", "second"} {
 		t.Run(string(typ), func(t *testing.T) {
 			target := new(Target)
-			d := NewDispatcher()
+			d := DispatchState{DispatchScratch: new(DispatchScratch)}
 			path := []dom.EventTarget{target}
 			var calls []string
 			record := func(name string) dom.Listener {
@@ -137,11 +137,11 @@ func TestDispatchListenerSnapshot(t *testing.T) {
 				calls = append(calls, "once")
 				removed.Cancel()
 				target.AddEventListener(typ, record("new"))
-				d.Dispatch(testEvent(typ), path)
+				d.dispatchPath(nil, testEvent(typ), path)
 			}, dom.Once(), dom.Capture())
 			target.AddEventListener(typ, record("existing"))
 
-			d.Dispatch(testEvent(typ), path)
+			d.dispatchPath(nil, testEvent(typ), path)
 			want := []string{"once", "existing", "new", "existing"}
 			if !slices.Equal(calls, want) {
 				t.Errorf("calls = %v, want %v", calls, want)
@@ -156,7 +156,7 @@ func TestDispatcher_CaptureTargetBubble_Order(t *testing.T) {
 	root := new(Target)
 	mid := new(Target)
 	target := new(Target)
-	d := NewDispatcher()
+	d := DispatchState{DispatchScratch: new(DispatchScratch)}
 
 	var order []string
 	root.AddEventListener("sample", func(dom.Event) {
@@ -179,7 +179,7 @@ func TestDispatcher_CaptureTargetBubble_Order(t *testing.T) {
 	})
 
 	path := []dom.EventTarget{root, mid, target}
-	d.Dispatch(testEvent("sample"), path)
+	d.dispatchPath(nil, testEvent("sample"), path)
 
 	want := []string{
 		"root-capture",
@@ -204,7 +204,7 @@ func TestDispatcher_StopPropagation_HaltsBubble(t *testing.T) {
 
 	root := new(Target)
 	target := new(Target)
-	d := NewDispatcher()
+	d := DispatchState{DispatchScratch: new(DispatchScratch)}
 
 	reached := false
 	target.AddEventListener("sample", func(e dom.Event) {
@@ -215,7 +215,7 @@ func TestDispatcher_StopPropagation_HaltsBubble(t *testing.T) {
 	})
 
 	path := []dom.EventTarget{root, target}
-	d.Dispatch(testEvent("sample"), path)
+	d.dispatchPath(nil, testEvent("sample"), path)
 
 	if reached {
 		t.Error("root bubble listener should not have been reached after StopPropagation")
@@ -227,7 +227,7 @@ func TestDispatcher_PreventDefault_FlagOnly(t *testing.T) {
 
 	root := new(Target)
 	target := new(Target)
-	d := NewDispatcher()
+	d := DispatchState{DispatchScratch: new(DispatchScratch)}
 
 	target.AddEventListener("sample", func(e dom.Event) {
 		e.PreventDefault()
@@ -240,7 +240,7 @@ func TestDispatcher_PreventDefault_FlagOnly(t *testing.T) {
 
 	path := []dom.EventTarget{root, target}
 	e := testEvent("sample")
-	d.Dispatch(e, path)
+	d.dispatchPath(nil, e, path)
 
 	if !e.DefaultPrevented() {
 		t.Error("expected DefaultPrevented to be true")
@@ -259,13 +259,13 @@ func BenchmarkDispatcher_3Phase_DepthN(b *testing.B) {
 		path[i] = new(Target)
 	}
 
-	d := NewDispatcher()
+	d := DispatchState{DispatchScratch: new(DispatchScratch)}
 	path[0].AddEventListener("sample", func(dom.Event) {}, dom.Capture())
 	path[0].AddEventListener("sample", func(dom.Event) {})
 	path[depth-1].AddEventListener("sample", func(dom.Event) {})
 
 	for b.Loop() {
 		e := testEvent("sample")
-		d.Dispatch(e, path)
+		d.dispatchPath(nil, e, path)
 	}
 }

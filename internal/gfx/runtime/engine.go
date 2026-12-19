@@ -97,7 +97,8 @@ func (e *Window) beginSession(done <-chan struct{}) {
 	e.loop.SetDone(done)
 	e.sched.Activate()
 	e.loop.DrainSetup(e.sched.PendingMacrotasks())
-	e.dispatch.DispatchLocal(event.New(event.EventLoad, event.Init{}), e.doc)
+	load := event.New(event.EventLoad, event.Init{})
+	internaldom.DispatchLocal(e.loop.DispatchState(), load, e.doc)
 }
 
 func (e *Window) endSession() {
@@ -176,14 +177,14 @@ type Window struct {
 
 	// Document and rendering pipeline.
 	doc           *internaldom.Document
-	layout        *domLayoutProxy
+	layout        *windowLayout
 	tree          *render.RenderView
 	pipeline      *pipeline
 	loop          engine.Loop[backend.RawEvent]
 	sched         *engine.Scheduler
 	focus         *focus.Manager
-	services      internaldom.HostLoop
-	dispatch      *internaldom.Dispatcher
+	eventHost     dom.Host
+	steppedApp    event.EventTarget
 	synth         *input.Synthesizer
 	painter       *paint.Painter
 	selectionDrag engine.SelectionDrag
@@ -292,14 +293,7 @@ func (r *fontFrameRunner) Render(t *trace.Tracer) error {
 	return r.pipeline.Render(t)
 }
 
-type domLayoutProxy struct {
-	*engine.DocumentLayout[style.Style, style.Computed, backend.Surface]
-	e *Window
-}
-
-func (v *domLayoutProxy) ColorScheme() style.ColorScheme {
-	return v.e.ColorScheme()
-}
+type windowLayout = engine.DocumentLayout[style.Style, style.Computed, backend.Surface]
 
 // GetComputedStyle returns a copy of n's resolved style, or false if absent.
 // Call on the document loop. It may refresh pending style and layout.
@@ -340,9 +334,9 @@ func newLayoutShaper(fonts *text.FontRegistry, p *pipeline) *text.Shaper {
 }
 
 var _ animation.FrameScheduler = (*Window)(nil)
-var _ engine.InputLayout = (*domLayoutProxy)(nil)
+var _ engine.InputLayout = (*windowLayout)(nil)
 var _ internaldom.Loop = (*Window)(nil)
-var _ dom.Layout = (*domLayoutProxy)(nil)
+var _ dom.Layout = (*windowLayout)(nil)
 var _ engine.Painter[backend.Surface] = frames{}
 var _ engine.Target[backend.Surface] = frames{}
 var _ port.InteractionState = (*Window)(nil)
@@ -441,8 +435,11 @@ func FromDocument(doc dom.Document) (*Window, bool) {
 // Layout returns geometry queries on the window loop.
 func (e *Window) Layout() dom.Layout {
 	e.loop.AssertInTask()
+	if e.layout == nil {
+		return nil
+	}
 
-	return e.services.Layout
+	return e.layout
 }
 
 func (e *Window) initDocument() {
@@ -451,18 +448,7 @@ func (e *Window) initDocument() {
 	e.sched = engine.NewScheduler(2, clk, 0, e.RequestFrame)
 	e.listeners = new(internaldom.Target)
 	internaldom.BindOwner(e, e.loop.AssertInTask)
-	e.dispatch = &internaldom.Dispatcher{
-		Scope:   &e.loop,
-		Host:    e,
-		Context: scheduler.WithTask(e.sched.Context(), e.sched),
-	}
-	e.services = internaldom.HostLoop{
-		Changes:    &e.loop,
-		Loop:       e,
-		Dispatcher: e.dispatch,
-	}
-	e.focus = focus.NewManager(e.doc, e.dispatch)
-	internaldom.SetFocusHandle(e.doc, e.focus)
+	e.focus = focus.NewManager(e.doc)
 	if e.options.Dormant {
 		e.sched.Suspend()
 	}
@@ -488,8 +474,7 @@ func (e *Window) initPipeline() uint64 {
 		ScrollbarHitTest: scrollbarHitTest,
 	}
 	e.pipeline = engine.NewPipeline(e.doc, e.tree, e.focus, strategies)
-	e.layout = &domLayoutProxy{DocumentLayout: e.pipeline.DocumentLayout(), e: e}
-	e.services.Layout = e.layout
+	e.layout = e.pipeline.DocumentLayout()
 	if opts.Fonts == nil {
 		return 0
 	}
@@ -510,6 +495,7 @@ func (e *Window) initLoop(version uint64) {
 		Preparation:     e,
 		Driver:          e,
 		Handler:         e,
+		TaskContext:     scheduler.WithTask(e.sched.Context(), e.sched),
 		Scheduler:       e.sched,
 		Inbox:           engine.NewInbox(e.Classify),
 		MacroTaskBudget: math.MaxInt,

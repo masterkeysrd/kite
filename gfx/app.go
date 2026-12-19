@@ -349,7 +349,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	a.traySupported.Store(a.be.SupportsTray())
 	a.life.ctx, a.life.cancel = context.WithCancel(scheduler.WithScheduler(ctx, &a.callbacks))
-	a.callbacks.dispatch.Context = scheduler.WithTask(a.life.ctx, &a.callbacks)
+	a.callbacks.taskCtx = scheduler.WithTask(a.life.ctx, &a.callbacks)
 	defer a.life.cancel()
 
 	woken := make(chan struct{})

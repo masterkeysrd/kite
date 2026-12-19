@@ -20,7 +20,7 @@ Extends `Node` with identity attributes like `TagName` and `ID`.
 ### Selection & Range (ADR-022)
 Represents text selection state within the document.
 - **Range:** Defines a segment of text between a start and end point.
-- **Selection:** Managed by the `Document`, holds the active ranges and dispatches `selectionchange` events.
+- **Selection:** Managed by the `Document`, holds the active ranges. Its host queues one `selectionchange` task while a notification is pending, as in HTML.
 
 ### SpatialCaret & Direction (ADR-045)
 Governs hybrid caret-level navigation and boundary-crossing focus transitions.

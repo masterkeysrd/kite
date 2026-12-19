@@ -351,30 +351,35 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 
 	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	pasteEv.SetText("pasted")
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		pasteEv,
 		[]event.EventTarget{box},
 	)
 
 	copyEv := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	copyEv.SetText("copied")
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		copyEv,
 		[]event.EventTarget{box},
 	)
 
 	cutEv := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
 	cutEv.SetText("cut")
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		cutEv,
 		[]event.EventTarget{box},
 	)
 
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.NewFocusEvent(event.EventFocusIn, nil),
 		[]event.EventTarget{box},
 	)
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.NewFocusEvent(event.EventFocusOut, nil),
 		[]event.EventTarget{box},
 	)
@@ -388,7 +393,8 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 
 	// Clearing listeners unsubscribes cleanly.
 	root.Render(ui.Box(ui.BoxProps{}))
-	internaldom.NewDispatcher().Dispatch(
+	internaldom.Dispatch(
+		nil,
 		event.NewFocusEvent(event.EventFocusIn, nil),
 		[]event.EventTarget{box},
 	)

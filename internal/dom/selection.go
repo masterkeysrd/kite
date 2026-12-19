@@ -300,8 +300,8 @@ func (s *Selection) changed() {
 		d.MarkNeedsSync()
 	}
 
-	if h := servicesFor(s.doc); h != nil && h.Changes != nil {
-		h.Changes.SelectionChanged(s.doc)
+	if r := runtimeFor(s.doc); r != nil {
+		r.SelectionChanged(s.doc)
 	}
 }
 

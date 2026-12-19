@@ -121,12 +121,11 @@ func TestForm_ImplicitSubmit_EnterOnInput(t *testing.T) {
 	})
 
 	// Dispatch KeyDown Enter on the input element.
-	d := internaldom.NewDispatcher()
 	// Capture -> Target -> Bubble sequence
 	path := []event.EventTarget{form, inp}
 
 	ke := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter})
-	d.Dispatch(ke, path)
+	internaldom.Dispatch(nil, ke, path)
 
 	if !submitted {
 		t.Error("Enter key on InputElement did not trigger form submission")
@@ -148,11 +147,10 @@ func TestForm_ImplicitSubmit_ClickOnSubmitButton(t *testing.T) {
 	})
 
 	// Dispatch Click on the button element.
-	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{form, btn}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
-	d.Dispatch(ce, path)
+	internaldom.Dispatch(nil, ce, path)
 
 	if !submitted {
 		t.Error("Click on submit button did not trigger form submission")
@@ -174,11 +172,10 @@ func TestForm_ImplicitSubmit_ClickOnNormalButton_NoSubmit(t *testing.T) {
 	})
 
 	// Dispatch Click on the button element.
-	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{form, btn}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
-	d.Dispatch(ce, path)
+	internaldom.Dispatch(nil, ce, path)
 
 	if submitted {
 		t.Error("Click on non-submit button triggered form submission")
@@ -204,11 +201,10 @@ func TestForm_ImplicitSubmit_ClickOnSubmitButtonTextChild(t *testing.T) {
 		t.Fatal("expected button to have a text child")
 	}
 
-	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{form, btn, textChild}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
-	d.Dispatch(ce, path)
+	internaldom.Dispatch(nil, ce, path)
 
 	if !submitted {
 		t.Error("click targeting text child inside submit button did not trigger form submission")

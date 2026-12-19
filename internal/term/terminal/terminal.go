@@ -3,7 +3,6 @@ package terminal
 import (
 	"context"
 	"os/exec"
-	"time"
 
 	"github.com/masterkeysrd/kite/term/backend"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/theme"
-	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -38,9 +36,6 @@ type Terminal interface {
 	SetColorSchemePreference(theme.Preference)
 	// RequestFrame schedules a frame as soon as the rendering loop allows.
 	RequestFrame()
-	// RequestAnimationFrame schedules a one-shot callback for the next frame.
-	// The returned function cancels a pending callback from any goroutine.
-	RequestAnimationFrame(fn func(now time.Time)) (cancel func())
 	// ExecProcess suspends the terminal, runs cmd to completion, and resumes rendering.
 	ExecProcess(context.Context, *exec.Cmd) error
 	// Cursor provides hardware cursor control for the current frame.
@@ -86,11 +81,10 @@ func NewProgramStatusSupportEvent() *ProgramStatusSupportEvent {
 var _ event.Event = (*ProgramStatusSupportEvent)(nil)
 
 func FromDocument(doc dom.Document) Terminal {
-	t, _ := dom.HostAs[Terminal](doc)
-	return t
-}
+	if doc == nil {
+		return nil
+	}
+	t, _ := doc.Host().(Terminal)
 
-// SetOnDocument binds the terminal to its document once during setup.
-func SetOnDocument(doc dom.Document, t Terminal, services *internaldom.HostLoop) {
-	internaldom.BindHost(doc, t, services)
+	return t
 }

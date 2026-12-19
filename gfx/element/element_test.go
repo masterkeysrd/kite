@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 )
 
 func TestConcurrentDetachedDispatch(t *testing.T) {
@@ -208,13 +209,13 @@ func TestElementListenerStore(t *testing.T) {
 				OnMouseLeave(nil).OnKeyDown(nil).OnKeyUp(nil).OnFocus(nil).OnBlur(nil).
 				OnWheelEvent(nil).OnSelectionChange(nil)
 
-			host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
-			internaldom.BindHost(doc, host, &host.HostLoop)
+			host := domtest.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
+			internaldom.BindHost(doc, host)
 			box.DispatchEvent(event.New(typ, event.Init{Bubbles: true}))
 			for _, ev := range typedEvents() {
 				box.DispatchEvent(ev)
 			}
-			host.Dispatcher.Scope = nil
+			host.Scope = nil
 
 			calls := 0
 			box.OnEvent(typ, func(event.Event) { calls++ })

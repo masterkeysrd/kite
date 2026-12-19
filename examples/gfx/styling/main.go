@@ -1126,10 +1126,6 @@ var osThemeCardStyle = OSThemeCardStyle{
 	Accessible: style.S().FontSize(12).Opacity(0.8),
 }
 
-type themePrefHost interface {
-	SetColorSchemePreference(gfx.Preference)
-}
-
 // OSThemeCard shows the OS theme and lets you override the color scheme.
 var OSThemeCard = kitex.FC("OSThemeCard", func(kitex.NoProps) kitex.Node {
 	s := osThemeCardStyle
@@ -1145,7 +1141,7 @@ var OSThemeCard = kitex.FC("OSThemeCard", func(kitex.NoProps) kitex.Node {
 	}
 
 	setPref := func(pref gfx.Preference) {
-		if h, ok := dom.HostAs[themePrefHost](getDoc()); ok {
+		if h := gfx.WindowOf(getDoc()); h != nil {
 			h.SetColorSchemePreference(pref)
 		}
 	}

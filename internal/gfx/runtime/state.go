@@ -82,21 +82,47 @@ func DeliverToHost(e *Window, ev event.Event) {
 }
 
 func (e *Window) emit(ev event.Event) {
-	e.loop.DispatchHost(e.dispatch, ev)
+	e.loop.DispatchHost(e.eventHost, ev)
 }
 
 func (e *Window) DispatchEvent(ev event.Event) bool {
 	e.loop.AssertInTask()
-	e.dispatch.DispatchLocal(ev, e.dispatch.Host)
+	internaldom.DispatchLocal(e.loop.DispatchState(), ev, e.eventHost)
 
 	return !ev.DefaultPrevented()
 }
 
 // Target returns the handle on the window loop.
-func Target(e *Window) dom.Host { return e.dispatch.Host }
+func Target(e *Window) dom.Host { return e.eventHost }
+
+type documentRuntime struct {
+	internaldom.Changes
+	window *Window
+	target dom.Host
+}
+
+var _ internaldom.Runtime = documentRuntime{}
+
+func (r documentRuntime) Host() dom.Host                       { return r.target }
+func (r documentRuntime) Loop() internaldom.Loop               { return r.window }
+func (r documentRuntime) AssertInTask()                        { r.window.loop.AssertInTask() }
+func (r documentRuntime) FocusHandle() internaldom.FocusHandle { return r.window.focus }
+func (r documentRuntime) DispatchState() internaldom.DispatchState {
+	return r.window.loop.DispatchState()
+}
 
 // BindHost assigns the public event target before the first loop turn.
 func BindHost(e *Window, target dom.Host) {
-	internaldom.BindHost(e.doc, target, &e.services)
-	e.dispatch.Host = target
+	r := documentRuntime{Changes: &e.loop, window: e, target: target}
+	internaldom.BindHost(e.doc, r)
+	e.eventHost = target
 }
+
+// BindSteppedHost connects a stepped test window to its application before use.
+func BindSteppedHost(e *Window, target dom.Host, app event.EventTarget) {
+	BindHost(e, target)
+	e.steppedApp = app
+}
+
+// SteppedApplication returns the application target for a stepped window only.
+func SteppedApplication(e *Window) event.EventTarget { return e.steppedApp }

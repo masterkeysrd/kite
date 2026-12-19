@@ -15,7 +15,15 @@ func (l *Loop[R]) Scrolled(node dom.Node, offset, delta geom.Point) {
 	l.QueueScroll(func() { internaldom.DispatchEvent(node, ev) })
 }
 
-// SelectionChanged delivers the notification in the mutation's task.
+// SelectionChanged queues one notification until delivery starts.
 func (l *Loop[R]) SelectionChanged(doc dom.Document) {
-	doc.DispatchEvent(event.NewSelectionChange(0, 0))
+	if l.selectionPending {
+		return
+	}
+
+	l.selectionPending = true
+	l.PostMacro(func() {
+		l.selectionPending = false
+		doc.DispatchEvent(event.NewSelectionChange(0, 0))
+	})
 }

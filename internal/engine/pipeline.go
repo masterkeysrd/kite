@@ -73,6 +73,9 @@ func NewPipeline[S any, C comparable, Surf comparable](
 	}
 	p := &Pipeline[S, C, Surf]{Document: doc, View: tree, Focus: manager, Port: port}
 	p.layout.pipeline = p
+	if p.Context != nil {
+		p.Context.Styles = &p.layout
+	}
 	tree.SetLogicalNode(doc)
 	p.SetRenderObject(doc, tree)
 	return p

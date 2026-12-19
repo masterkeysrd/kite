@@ -21,8 +21,8 @@ Events flow through three distinct phases:
 Do not use or introduce "IntentEvents" (e.g., `IntentClick`). This was a v1 layering mistake. Instead, use the `event.Synthesizer` to convert raw terminal inputs (from the backend) into native, semantic DOM events like `click` or `focus`.
 
 ## 3. Subscriptions & Cancellation
-When attaching an event listener, the method returns a cancel `Subscription` function. You do not need to pass the explicit callback function to a removal method.
-* **Example**: `cancel := dispatcher.AddListener(target, event.TypeClick, handler)`
+When attaching an event listener, the method returns a `Subscription`. Call `Cancel()` to remove that registration; you do not pass the callback to a removal method.
+* **Example**: `sub := target.AddEventListener(event.EventClick, handler)`, then `sub.Cancel()`
 
 ## 4. Keystrokes & Hit-Testing
 * Key-related events must leverage the `/key` package for exact code matching and modifiers.

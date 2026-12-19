@@ -13,6 +13,10 @@ and a parentless overlay to its anchor. A detached tree does not bubble to
 its owner document. The DOM invokes each listener in the current document's
 callback scope, including when the element moves between documents.
 
+`DispatchEvent` is synchronous. For document selection, read `doc.Selection()` immediately
+or listen on `doc` for `event.EventSelectionChange`. The terminal queues one task for all
+changes before delivery. `input.OnSelectionChange` still reports byte offsets synchronously.
+
 `dom.RoleOf` uses the explicit `role` when present. Buttons, inputs, selects,
 options, checkboxes and progress controls default to `button`, `textbox`, `combobox`,
 `option`, `checkbox` and `progressbar`. `dom.AccessibleName` prefers `aria-label`

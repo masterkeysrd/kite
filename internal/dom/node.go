@@ -307,10 +307,8 @@ func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 
 	// Trigger attach walk if connected.
 	if b.connected {
-		if w, ok := b.ownerDocument.(interface {
-			attachWalk(parent dom.Node, child dom.Node)
-		}); ok {
-			w.attachWalk(b.self, newChild)
+		if d, ok := b.ownerDocument.(*Document); ok {
+			d.attachWalk(b.self, newChild)
 		}
 	}
 
@@ -335,10 +333,8 @@ func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
 
 	// Trigger detach walk if connected.
 	if b.connected {
-		if w, ok := b.ownerDocument.(interface {
-			detachWalk(parent dom.Node, child dom.Node)
-		}); ok {
-			w.detachWalk(b.self, child)
+		if d, ok := b.ownerDocument.(*Document); ok {
+			d.detachWalk(b.self, child)
 		}
 	}
 

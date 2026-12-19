@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/trace"
 )
 
@@ -158,8 +159,8 @@ func TestDocumentTaskScope(t *testing.T) {
 			Driver:    testFrames{},
 		}
 		loop.SetDone(done)
-		fixture := internaldom.NewStandaloneHost(doc, nil, &loop)
-		internaldom.BindHost(doc, fixture, &fixture.HostLoop)
+		fixture := domtest.NewStandaloneHost(doc, nil, &loop)
+		internaldom.BindHost(doc, fixture)
 		body := doc.Body()
 		checkIdle := func(phase string) {
 			t.Helper()
@@ -217,8 +218,8 @@ func TestLoopWritableCallbacks(t *testing.T) {
 					Driver:    testFrames{},
 				}
 				doc := internaldom.NewDocument()
-				fixture := internaldom.NewStandaloneHost(doc, nil, loop)
-				internaldom.BindHost(doc, fixture, &fixture.HostLoop)
+				fixture := domtest.NewStandaloneHost(doc, nil, loop)
+				internaldom.BindHost(doc, fixture)
 				body := doc.Body()
 				body.SetID("setup")
 				called := false
@@ -232,7 +233,7 @@ func TestLoopWritableCallbacks(t *testing.T) {
 				body.AddEventListener(event.EventClick, func(event.Event) { mutate() })
 				loop.Handler = testInput[int]{dispatch: func(int) {
 					ev := event.New(event.EventClick, event.Init{Bubbles: true})
-					internaldom.DispatcherFor(doc).Dispatch(ev, []event.EventTarget{body})
+					internaldom.Dispatch(doc, ev, []event.EventTarget{body})
 				}}
 				loop.taskScope.leave()
 				switch name {
@@ -499,9 +500,8 @@ func TestLoopListenerCheckpoint(t *testing.T) {
 			queue := &Scheduler{}
 			loop := &Loop[any]{Scheduler: queue}
 			doc := internaldom.NewDocument()
-			fixture := internaldom.NewStandaloneHost(doc, nil, loop)
-			internaldom.BindHost(doc, fixture, &fixture.HostLoop)
-			d := internaldom.DispatcherFor(doc)
+			fixture := domtest.NewStandaloneHost(doc, nil, loop)
+			internaldom.BindHost(doc, fixture)
 			parent := internaldom.NewElement(doc, "parent", nil)
 			target := internaldom.NewElement(doc, "target", nil)
 			parent.AppendChild(target)
@@ -520,7 +520,8 @@ func TestLoopListenerCheckpoint(t *testing.T) {
 			})
 			loop.Inbox = NewInbox(func(any) InputKey { return InputKey{} })
 			loop.Handler = testInput[any]{dispatch: func(any) {
-				d.Dispatch(event.New(event.EventClick, event.Init{Bubbles: true}), path)
+				ev := event.New(event.EventClick, event.Init{Bubbles: true})
+				internaldom.Dispatch(doc, ev, path)
 			}}
 			loop.Post(event.EventClick)
 			loop.task()
@@ -610,24 +611,23 @@ func (benchScheduler) drainMicrotasks(taskInvoker)      {}
 func BenchmarkLoopNativeDispatchThreeListeners(b *testing.B) {
 	doc := internaldom.NewDocument()
 	loop := &Loop[any]{Scheduler: &Scheduler{}}
-	fixture := internaldom.NewStandaloneHost(doc, nil, loop)
-	internaldom.BindHost(doc, fixture, &fixture.HostLoop)
+	fixture := domtest.NewStandaloneHost(doc, nil, loop)
+	internaldom.BindHost(doc, fixture)
 	parent := internaldom.NewElement(doc, "parent", nil)
 	target := internaldom.NewElement(doc, "target", nil)
 	parent.AppendChild(target)
 	path := []event.EventTarget{parent, target}
-	d := internaldom.DispatcherFor(doc)
 	calls := 0
 	listener := func(event.Event) { calls++ }
 	parent.AddEventListener(event.EventClick, listener, event.Capture())
 	target.AddEventListener(event.EventClick, listener)
 	parent.AddEventListener(event.EventClick, listener)
 	e := event.New(event.EventClick, event.Init{Bubbles: true})
-	d.Dispatch(e, path)
+	internaldom.Dispatch(doc, e, path)
 	calls = 0
 	b.ReportAllocs()
 	for b.Loop() {
-		d.Dispatch(e, path)
+		internaldom.Dispatch(doc, e, path)
 	}
 	if calls != 3*b.N {
 		b.Fatalf("got %d listener calls, want %d", calls, 3*b.N)

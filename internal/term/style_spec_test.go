@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
 	"github.com/masterkeysrd/kite/internal/term"
@@ -93,8 +94,8 @@ type fakeDocument struct {
 
 func newFakeDocument(layout dom.Layout) *fakeDocument {
 	d := &fakeDocument{}
-	h := internaldom.NewStandaloneHost(d, nil, nil)
-	h.HostLoop.Layout = layout
+	h := domtest.NewStandaloneHost(d, nil, nil)
+	h.Geometry = layout
 	d.host = h
 
 	return d

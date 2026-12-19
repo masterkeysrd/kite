@@ -81,6 +81,7 @@ func (e *Terminal) EffectiveMouseMode() MouseMode {
 
 func (e *Terminal) styleSpecOptions() term.StyleSpecOptions {
 	return term.StyleSpecOptions{
+		ColorScheme:    e.ColorScheme,
 		ForcedPseudo:   e.ForcedPseudo,
 		IsFocusVisible: e.isFocusVisible,
 	}

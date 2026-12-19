@@ -172,8 +172,8 @@ func GridTrackTween() dom.Element {
 
 	toggleBtn.OnPress(func() {
 		play.Cancel()
-		host, ok := dom.HostAs[animation.FrameScheduler](grid.OwnerDocument())
-		if !ok {
+		host := grid.OwnerDocument().Host()
+		if host == nil {
 			setWidth(to)
 		} else {
 			tween := animation.Float(width, to, time.Second, func(px float64) {

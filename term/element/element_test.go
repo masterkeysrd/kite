@@ -7,6 +7,7 @@ import (
 	"time"
 
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/render"
 	tuicore "github.com/masterkeysrd/kite/internal/term"
 
@@ -455,14 +456,14 @@ func TestElementTypedEventHelpers(t *testing.T) {
 		OnBlur(nil).
 		OnWheelEvent(nil)
 
-	host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
-	internaldom.BindHost(doc, host, &host.HostLoop)
+	host := domtest.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
+	internaldom.BindHost(doc, host)
 	for _, ev := range typedEvents() {
 		box.DispatchEvent(ev)
 	}
 	box.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
 	box.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 's', Mod: key.ModCtrl}))
-	host.Dispatcher.Scope = nil
+	host.Scope = nil
 
 	box.OnClick(func(e *event.MouseEvent) { clicked++ }).
 		OnPress(func() { pressed++ }).
@@ -924,13 +925,13 @@ func TestElementListenerStore(t *testing.T) {
 				OnMouseLeave(nil).OnKeyDown(nil).OnKeyUp(nil).OnFocus(nil).OnBlur(nil).
 				OnWheelEvent(nil).OnSelectionChange(nil)
 
-			host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
-			internaldom.BindHost(doc, host, &host.HostLoop)
+			host := domtest.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
+			internaldom.BindHost(doc, host)
 			box.DispatchEvent(event.New(typ, event.Init{Bubbles: true}))
 			for _, ev := range typedEvents() {
 				box.DispatchEvent(ev)
 			}
-			host.Dispatcher.Scope = nil
+			host.Scope = nil
 
 			calls := 0
 			box.OnEvent(typ, func(event.Event) { calls++ })

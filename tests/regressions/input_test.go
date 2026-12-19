@@ -27,8 +27,7 @@ import (
 func inputDispatch(inp *element.InputElement, k key.Key) {
 	ev := event.NewKeyEvent(event.EventKeyDown, k)
 	path := []event.EventTarget{inp}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 }
 
 // --- TSK-024: UA subtree invisibility ----------------------------------------
@@ -123,7 +122,7 @@ func TestInput_Regression_FocusLandsOnHost(t *testing.T) {
 	eng.Mount(root)
 	eng.Frame() // build render objects so IsFocusable check passes
 
-	fm := focus.NewManager(eng.Document(), internaldom.NewDispatcher())
+	fm := focus.NewManager(eng.Document())
 	if !fm.Next() {
 		t.Fatal("focus.Next() returned false — no focusable element found")
 	}

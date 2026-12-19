@@ -18,24 +18,22 @@ func TestButton_Click_Mouse(t *testing.T) {
 		clicked = true
 	})
 
-	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{btn}
 
 	// MouseDown
 	down := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: 0, Y: 0}, event.ButtonLeft, 0)
-	d.Dispatch(down, path)
+	internaldom.Dispatch(nil, down, path)
 	if clicked {
 		t.Error("clicked fired prematurely on MouseDown")
 	}
 
 	// MouseUp
 	up := event.NewMouseEvent(event.EventMouseUp, geom.Point{X: 0, Y: 0}, event.ButtonLeft, 0)
-	d.Dispatch(up, path)
+	internaldom.Dispatch(nil, up, path)
 
 	// In Kite, EventClick is synthesized by the engine's Synthesizer.
-	// Since we are using a raw Dispatcher here, we must dispatch it manually.
 	click := event.NewMouseEvent(event.EventClick, geom.Point{X: 0, Y: 0}, event.ButtonLeft, 0)
-	d.Dispatch(click, path)
+	internaldom.Dispatch(nil, click, path)
 
 	if !clicked {
 		t.Error("clicked did not fire")
@@ -59,12 +57,11 @@ func TestButton_Click_Keyboard(t *testing.T) {
 				clicked = true
 			})
 
-			d := internaldom.NewDispatcher()
 			path := []event.EventTarget{btn}
 
 			// KeyDown
 			kd := event.NewKeyEvent(event.EventKeyDown, tt.key)
-			d.Dispatch(kd, path)
+			internaldom.Dispatch(nil, kd, path)
 			if !clicked {
 				t.Errorf("clicked did not fire on KeyDown(%s)", tt.name)
 			}
@@ -86,12 +83,11 @@ func TestButton_ActiveStyle(t *testing.T) {
 		t.Error("button should not be reversed by default")
 	}
 
-	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{btn}
 
 	// MouseDown
 	down := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: 0, Y: 0}, event.ButtonLeft, 0)
-	d.Dispatch(down, path)
+	internaldom.Dispatch(nil, down, path)
 
 	ds = btn.DefaultStyle()
 	if !ds.ReverseOpt().UnwrapOr(false) {
@@ -100,7 +96,7 @@ func TestButton_ActiveStyle(t *testing.T) {
 
 	// MouseUp
 	up := event.NewMouseEvent(event.EventMouseUp, geom.Point{X: 0, Y: 0}, event.ButtonLeft, 0)
-	d.Dispatch(up, path)
+	internaldom.Dispatch(nil, up, path)
 
 	ds = btn.DefaultStyle()
 	if ds.ReverseOpt().UnwrapOr(false) {
@@ -115,12 +111,11 @@ func TestButton_Disabled_Click(t *testing.T) {
 		clicked = true
 	})
 
-	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{btn}
 
 	// 1. Mouse Click attempt
 	click := event.NewMouseEvent(event.EventClick, geom.Point{X: 0, Y: 0}, event.ButtonLeft, 0)
-	d.Dispatch(click, path)
+	internaldom.Dispatch(nil, click, path)
 	if clicked {
 		t.Error("clicked fired on disabled button for Mouse EventClick")
 	}
@@ -128,7 +123,7 @@ func TestButton_Disabled_Click(t *testing.T) {
 	// 2. Keyboard Space attempt
 	clicked = false
 	kd := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: ' ', Text: " "})
-	d.Dispatch(kd, path)
+	internaldom.Dispatch(nil, kd, path)
 	if clicked {
 		t.Error("clicked fired on disabled button for KeyDown Space")
 	}

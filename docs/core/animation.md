@@ -83,11 +83,15 @@ The two previews below show a color tween and animated grid tracks. On GFX, `sty
 
 ## Drive a custom value or schedule a single frame
 
-For a counter or scroll position, look up the host's `animation.FrameScheduler` from the document and pass a tween to `animation.Play`. Its first tick has zero elapsed time; subsequent ticks use the host's frame timestamps. A custom `animation.Animator` can return `true` from `Tick` to finish. This works identically on both Terminal and GFX:
+For a counter or scroll position, pass the document's host directly to `animation.Play`.
+Look it up during setup or on the document loop. With the host in hand, you can request
+or cancel a frame from any goroutine. The callback runs on the document loop.
+The first tick has zero elapsed time; subsequent ticks use the host's frame timestamps.
+A custom `animation.Animator` can return `true` from `Tick` to finish. This works on both ports:
 
 ```go
-win, ok := dom.HostAs[animation.FrameScheduler](panel.OwnerDocument())
-if !ok {
+win := panel.OwnerDocument().Host()
+if win == nil {
     return
 }
 tween := animation.Float(0, 100, time.Second, func(y float64) {

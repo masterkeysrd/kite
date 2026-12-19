@@ -9,6 +9,7 @@ import (
 )
 
 type InteractionState interface {
+	MediaContextProvider
 	IsFocused(dom.Node) bool
 	IsFocusVisible(dom.Node) bool
 	IsFocusWithin(dom.Node) bool
@@ -22,9 +23,7 @@ type ForcedPseudoProvider interface {
 	ForcedPseudo(dom.Node) style.PseudoState
 }
 
-// MediaContextProvider is an optional interface implemented by an
-// InteractionState to supply the host viewport and color scheme for @media
-// rule evaluation.
+// MediaContextProvider supplies live viewport and color preferences.
 type MediaContextProvider interface {
 	MediaContext() style.MediaContext
 }
@@ -84,29 +83,14 @@ func HasMediaRules(n dom.Node) bool {
 }
 
 func mediaContext(n dom.Node, state InteractionState) style.MediaContext {
-	if mp, ok := state.(MediaContextProvider); ok {
-		return mp.MediaContext()
+	if state != nil {
+		return state.MediaContext()
 	}
-	var ctx style.MediaContext
-	if n == nil {
-		return ctx
+	if layout := dom.LayoutOf(n); layout != nil {
+		return style.MediaContext{Viewport: layout.ViewportSize()}
 	}
-	doc := n.OwnerDocument()
-	if doc == nil {
-		return ctx
-	}
-	if layout := dom.LayoutOf(doc); layout != nil {
-		ctx.Viewport = layout.ViewportSize()
-		if provider, ok := layout.(interface{ ColorScheme() style.ColorScheme }); ok {
-			ctx.ColorScheme = provider.ColorScheme()
-		}
-	}
-	if ctx.ColorScheme == style.ColorSchemeUnknown {
-		if provider, ok := dom.HostAs[interface{ ColorScheme() style.ColorScheme }](doc); ok {
-			ctx.ColorScheme = provider.ColorScheme()
-		}
-	}
-	return ctx
+
+	return style.MediaContext{}
 }
 
 func hasPseudoRules(s style.Style) bool {

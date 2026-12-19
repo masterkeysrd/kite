@@ -1,9 +1,9 @@
 // Package engine runs the host loop and rendering pipeline for both ports.
-// The loop supplies the host dispatcher's listener scope and runs one task at
-// a time. Its outermost callback returns to a guarded
-// microtask checkpoint. A due frame delivers continuous input from reusable
-// sample buffers and runs resize and scroll notifications, advances animations and
-// runs a snapshot of animation callbacks before rendering.
+// The loop owns dispatch buffers, listener scope and task context. It coalesces
+// document selection changes into a queued task. Its outermost callback
+// returns to a guarded microtask checkpoint. A due frame delivers continuous
+// input from reusable sample buffers, runs resize and scroll notifications,
+// advances animations and runs a snapshot of frame callbacks before rendering.
 //
 // [DispatchClipboard] lists paste formats, loads only missing plain text and
 // writes copy and cut results on the host loop. [SelectionDrag] uses the host

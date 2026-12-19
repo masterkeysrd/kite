@@ -8,12 +8,13 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 )
 
 type testOwner struct{ internaldom.ElementStorage }
 
 func (h *testOwner) DispatchEvent(ev event.Event) bool {
-	internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{h})
+	internaldom.Dispatch(nil, ev, []event.EventTarget{h})
 
 	return !ev.DefaultPrevented()
 }
@@ -105,9 +106,9 @@ func TestCaretLineAffinity(t *testing.T) {
 func TestCaretScrollIntoPadding(t *testing.T) {
 	for _, padding := range []float32{1, 2, 3} {
 		editor, owner, doc := newTestEditor("abcdef")
-		services := internaldom.NewStandaloneHost(doc, nil, nil)
-		services.HostLoop.Layout = singleLineLayout{padding: padding}
-		internaldom.BindHost(doc, services, &services.HostLoop)
+		services := domtest.NewStandaloneHost(doc, nil, nil)
+		services.Geometry = singleLineLayout{padding: padding}
+		internaldom.BindHost(doc, services)
 		editor.RequestCaretScroll()
 		editor.ScrollCursorIntoView()
 		if x, y := owner.Scroll(); x != 3-padding || y != 0 {
@@ -129,9 +130,9 @@ func (singleLineLayout) MaxScroll(dom.Node) (float32, float32) { return 10, 0 }
 
 func TestCaretScrollKeepsTheInsertionPointVisible(t *testing.T) {
 	editor, owner, doc := newTestEditor("abcdef")
-	services := internaldom.NewStandaloneHost(doc, nil, nil)
-	services.HostLoop.Layout = singleLineLayout{}
-	internaldom.BindHost(doc, services, &services.HostLoop)
+	services := domtest.NewStandaloneHost(doc, nil, nil)
+	services.Geometry = singleLineLayout{}
+	internaldom.BindHost(doc, services)
 	editor.RequestCaretScroll()
 	editor.ScrollCursorIntoView()
 	if x, y := owner.Scroll(); x != 3 || y != 0 {

@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -54,8 +55,7 @@ func TestRootDocumentLoop(t *testing.T) {
 			loop := &fakeLoop{hooks: []func(){}}
 			doc := internaldom.NewDocument()
 			if tc.name != "standalone" {
-				fixture := internaldom.NewStandaloneHost(doc, loop, nil)
-				internaldom.BindHost(doc, fixture, &fixture.HostLoop)
+				internaldom.BindHost(doc, domtest.NewStandaloneHost(doc, loop, nil))
 			}
 			container := doc.Body()
 			if tc.name == "pane" {

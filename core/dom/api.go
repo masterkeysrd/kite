@@ -22,14 +22,3 @@ func LayoutOf(n Node) Layout {
 
 	return host.Layout()
 }
-
-// HostAs returns the document's host as T on the document loop and reports
-// whether the host implements T.
-func HostAs[T any](doc Document) (T, bool) {
-	if doc == nil {
-		var zero T
-		return zero, false
-	}
-	h, ok := doc.Host().(T)
-	return h, ok
-}

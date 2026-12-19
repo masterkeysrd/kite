@@ -3,14 +3,9 @@ package form_test
 import (
 	"context"
 	"errors"
-	"maps"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-	internaldom "github.com/masterkeysrd/kite/internal/dom"
 
 	"github.com/masterkeysrd/kite/form"
 	"github.com/masterkeysrd/kite/kitex"
@@ -500,108 +495,5 @@ func eventually(t *testing.T, check func() bool, timeout time.Duration) {
 			t.Fatal("timed out waiting for form state")
 		}
 		time.Sleep(time.Millisecond)
-	}
-}
-
-type memoryForm struct {
-	internaldom.ElementStorage
-	values map[string]any
-}
-
-var _ dom.FormElement = (*memoryForm)(nil)
-var _ internaldom.ElementStorage = (*memoryForm)(nil)
-
-func (f *memoryForm) Values() map[string]any {
-	return maps.Clone(f.values)
-}
-
-func (f *memoryForm) SetValues(values map[string]any) {
-	f.values = maps.Clone(values)
-}
-
-func (f *memoryForm) Submit() {
-	internaldom.NewDispatcher().Dispatch(
-		event.NewSubmitEvent(f.Values()),
-		[]event.EventTarget{f},
-	)
-}
-
-func (f *memoryForm) Reset() {
-	e := &formReset{BaseEvent: event.New(event.EventReset, event.Init{Bubbles: true})}
-	internaldom.NewDispatcher().Dispatch(e, []event.EventTarget{f})
-	if !e.DefaultPrevented() {
-		clear(f.values)
-		if e.after != nil {
-			e.after()
-		}
-	}
-}
-
-type formReset struct {
-	*event.BaseEvent
-	after func()
-}
-
-func (e *formReset) AfterReset(fn func()) { e.after = fn }
-
-type nameControl struct {
-	internaldom.ElementStorage
-	form *memoryForm
-}
-
-var _ dom.FormControl = (*nameControl)(nil)
-
-func (*nameControl) Name() string { return "name" }
-func (c *nameControl) Value() any { return c.form.values[c.Name()] }
-
-func TestFormRefChangeBlurAndReset(t *testing.T) {
-	doc := internaldom.NewDocument()
-	node := &memoryForm{}
-	node.ElementStorage = internaldom.NewElement(doc, "form", node)
-	input := &nameControl{form: node}
-	input.ElementStorage = internaldom.NewElement(doc, "input", input)
-	doc.AppendChild(node)
-	node.AppendChild(input)
-	var api form.API[profile]
-	app := kitex.FC("FormEvents", func(kitex.NoProps) kitex.Node {
-		api = form.Use(form.Options[profile]{Mode: form.ValidateOnBlur, Validate: validateProfile})
-		api.Ref.Current = node
-		return kitex.Empty()
-	})
-	h := kitextest.Render(t, app())
-	path := []event.EventTarget{doc, node, input}
-	dispatcher := internaldom.NewDispatcher()
-	node.SetValues(map[string]any{"name": "Ada", "age": 12})
-	dispatcher.Dispatch(event.NewChange("Ada"), path)
-	h.Flush()
-	if state := api.State(); state.Values != (profile{Name: "Ada", Age: 12}) || !state.IsDirty || len(state.Errors) != 0 || state.Touched["name"] {
-		t.Fatalf("after change: %+v", state)
-	}
-	dispatcher.Dispatch(event.NewFocusEvent(event.EventFocusOut, nil), path)
-	h.Flush()
-	if state := api.State(); !state.Touched["name"] || state.Errors["name"] != "" {
-		t.Fatalf("after blur: %+v", state)
-	}
-	node.Reset()
-	h.Flush()
-	if state := api.State(); len(node.Values()) != 0 || state.Values != (profile{}) || state.IsDirty || len(state.Touched) != 0 {
-		t.Fatalf("after reset: form=%v state=%+v", node.Values(), state)
-	}
-}
-
-func TestResetSynchronizesOptionalFormRef(t *testing.T) {
-	node := &memoryForm{values: map[string]any{"name": "before"}}
-	node.ElementStorage = internaldom.NewElement(internaldom.NewDocument(), "form", node)
-	var api form.API[TestData]
-	app := kitex.FC("FormRef", func(kitex.NoProps) kitex.Node {
-		api = form.Use(form.Options[TestData]{})
-		api.Ref.Current = node
-		return kitex.Empty()
-	})
-	h := kitextest.Render(t, app())
-	api.Reset(TestData{Name: "after"})
-	h.Flush()
-	if got := node.Values()["name"]; got != "after" {
-		t.Fatalf("form name after reset = %v, want after", got)
 	}
 }

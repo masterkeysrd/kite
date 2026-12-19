@@ -1,11 +1,16 @@
 package layout
 
-import "github.com/masterkeysrd/kite/core/dom"
-
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/masterkeysrd/kite/core/dom"
 )
+
+// StyleSource supplies sibling styles from the current pipeline.
+type StyleSource interface {
+	GetLayoutStyle(dom.Node) *Style
+}
 
 var decimalMarkerCache [101]string
 
@@ -63,7 +68,7 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	contentWidth := max(0, resolvedInlineSize-parentDecorX)
 
 	// 3. Synthesize Marker
-	markerText := a.getMarkerText(node)
+	markerText := a.getMarkerText(ctx, node)
 	var markerFrag *Fragment
 	var markerWidth Unit
 	if markerText != "" {
@@ -203,7 +208,7 @@ func (a *ListAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	border := comp.BorderWidth
 	parentDecorX := border.Left + border.Right + comp.Padding.Left + comp.Padding.Right
 
-	markerText := a.getMarkerText(node)
+	markerText := a.getMarkerText(ctx, node)
 	var markerWidth Unit
 	if markerText != "" {
 		_, markerWidth = shapeMarker(ctx, node, markerText)
@@ -227,7 +232,7 @@ func (a *ListAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	return sizes
 }
 
-func (a *ListAlgorithm) getMarkerText(node Node) string {
+func (a *ListAlgorithm) getMarkerText(ctx *Context, node Node) string {
 	comp := node.LayoutStyle()
 	switch comp.ListStyleType {
 	case ListStyleNone:
@@ -239,7 +244,7 @@ func (a *ListAlgorithm) getMarkerText(node Node) string {
 	case ListStyleSquare:
 		return "■ "
 	case ListStyleDecimal:
-		ordinal := a.computeOrdinal(node)
+		ordinal := a.computeOrdinal(ctx, node)
 		if ordinal >= 1 && ordinal <= 100 {
 			return decimalMarkerCache[ordinal]
 		}
@@ -249,18 +254,17 @@ func (a *ListAlgorithm) getMarkerText(node Node) string {
 	}
 }
 
-func (a *ListAlgorithm) computeOrdinal(node Node) int {
+func (a *ListAlgorithm) computeOrdinal(ctx *Context, node Node) int {
 	ordinal := 1
-	var logical = node.LogicalNode()
-	if logical == nil {
-		return 1
+	logical := node.LogicalNode()
+	if logical == nil || logical.OwnerDocument() == nil {
+		return ordinal
 	}
 
-	doc := logical.OwnerDocument()
-	if doc == nil {
-		return 1
+	var layout StyleSource
+	if ctx != nil {
+		layout = ctx.Styles
 	}
-	layout, _ := dom.LayoutOf(doc).(interface{ GetLayoutStyle(dom.Node) *Style })
 
 	curr := logical
 	for {

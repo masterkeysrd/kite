@@ -14,9 +14,11 @@ func (b *elementBase[Self]) Animate(
 	from, to style.Style,
 	opts animation.Options,
 ) *animation.Playback {
-	doc := b.OwnerDocument()
-	win, ok := dom.HostAs[animation.FrameScheduler](doc)
-	if !b.IsConnected() || !ok {
+	var win dom.Host
+	if doc := b.OwnerDocument(); doc != nil {
+		win = doc.Host()
+	}
+	if !b.IsConnected() || win == nil {
 		return animation.Play(nil, nil)
 	}
 

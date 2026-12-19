@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/focus/spatial"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -361,15 +362,14 @@ var _ render.Object = (*spatialRender)(nil)
 // Manager factory
 // ---------------------------------------------------------------------------
 
-// makeManager returns a focus.Manager with a no-op event dispatcher.
 func makeManager(root *spatialObj) *focus.Manager {
 	doc := &testDocument{spatialObj: root}
 	root.document = doc
-	host := internaldom.NewStandaloneHost(doc, nil, nil)
-	host.HostLoop.Layout = &testLayout{}
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	host.Geometry = &testLayout{}
 	doc.host = host
-	d := internaldom.NewDispatcher()
-	return focus.NewManager(doc, d)
+
+	return focus.NewManager(doc)
 }
 
 // rect is a convenience constructor for geom.Rect.

@@ -10,12 +10,14 @@ import (
 	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 type listeners interface{ internaldom.ListenerStorage }
 
 type appLoop struct {
-	dispatch internaldom.Dispatcher
+	scratch  internaldom.DispatchScratch
+	taskCtx  context.Context
 	depth    int
 	checking bool
 	active   atomic.Bool
@@ -43,7 +45,12 @@ func (a *App) emit(typ event.EventType) event.Event {
 
 func (a *App) DispatchEvent(ev event.Event) bool {
 	a.checkRegistration()
-	a.callbacks.dispatch.DispatchLocal(ev, a)
+	l := &a.callbacks
+	state := internaldom.DispatchState{DispatchScratch: &l.scratch, Context: l.taskCtx}
+	if l.taskCtx != nil {
+		state.Scope = l
+	}
+	internaldom.DispatchLocal(state, ev, a)
 
 	return !ev.DefaultPrevented()
 }
@@ -84,7 +91,6 @@ func (l *appLoop) leaveListener() {
 func (l *appLoop) start() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.dispatch.Scope = l
 	l.wake = make(chan struct{}, 1)
 	l.done = make(chan struct{})
 	l.pool = engine.NewScheduler(2, engine.RealClock(), 0, nil)
@@ -270,10 +276,6 @@ func updateTask(ctx context.Context, fn func(), done func(promise.None, error)) 
 	}
 }
 
-type steppedWindow interface {
-	SteppedApplication() event.EventTarget
-}
-
 // AppBridge posts app actions and routes answers to one window's loop.
 type AppBridge struct {
 	stepped event.EventTarget
@@ -342,11 +344,7 @@ func (b AppBridge) OnTrayChange(fn func()) func() {
 func (s *surface) App() AppBridge {
 	ctx := scheduler.WithTask(context.Background(), s.host.Scheduler())
 	bridge := AppBridge{app: s.app, ctx: ctx}
-	if s.app == nil {
-		if w, ok := s.host.Document().Host().(steppedWindow); ok {
-			bridge.stepped = w.SteppedApplication()
-		}
-	}
+	bridge.stepped = runtime.SteppedApplication(s.host)
 
 	return bridge
 }

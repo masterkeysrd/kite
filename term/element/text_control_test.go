@@ -131,9 +131,8 @@ func TestTextControlBase_ScrollCursorIntoView_InputIgnoresYScroll(t *testing.T) 
 
 	// Type more characters than the visible width to trigger X-scrolling.
 	for _, ch := range "123456789012345" {
-		d := internaldom.NewDispatcher()
 		ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: ch, Text: string(ch)})
-		d.Dispatch(ev, []event.EventTarget{inp})
+		internaldom.Dispatch(nil, ev, []event.EventTarget{inp})
 	}
 	eng.Frame()
 
@@ -188,8 +187,7 @@ func TestTextControlBase_MouseDown_HitTest_AfterScroll(t *testing.T) {
 	// buffer row 3, column 0, i.e. the start of "line3" at byte offset 18.
 	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: 0, Y: 0}, mouse.ButtonLeft, 0)
 	ev.Local = geom.Point{X: 0, Y: 0}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, []event.EventTarget{txa})
+	internaldom.Dispatch(nil, ev, []event.EventTarget{txa})
 
 	// "line0\n" = 6, "line1\n" = 6, "line2\n" = 6 → line3 starts at offset 18.
 	wantOffset := 18

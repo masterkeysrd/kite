@@ -10,7 +10,7 @@ var _ event.Scrollable = (*defaultScroller)(nil)
 
 // DispatchWheel offers each scrollable ancestor the event during propagation.
 func DispatchWheel(
-	d *internaldom.Dispatcher,
+	d dom.Document,
 	ev *event.WheelEvent,
 	path []event.EventTarget,
 	scrollables []event.Scrollable,

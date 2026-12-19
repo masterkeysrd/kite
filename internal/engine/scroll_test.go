@@ -21,14 +21,12 @@ func TestWheel_RoutesToFirstScrollableAncestor(t *testing.T) {
 	mid := new(internaldom.Target)
 	target := new(internaldom.Target)
 
-	d := internaldom.NewDispatcher()
-
 	sc := &stubScrollable{}
 	scrollables := []event.Scrollable{nil, sc, nil} // root, mid, target
 
 	path := []event.EventTarget{root, mid, target}
 	e := event.NewWheelEvent(geom.Point{}, 0, 3, 0)
-	DispatchWheel(d, e, path, scrollables)
+	DispatchWheel(nil, e, path, scrollables)
 
 	if len(sc.calls) != 1 {
 		t.Errorf("expected 1 wheel call on mid scrollable, got %d", len(sc.calls))
@@ -51,15 +49,13 @@ func TestWheel_ScrollChaining(t *testing.T) {
 	mid := new(internaldom.Target)
 	target := new(internaldom.Target)
 
-	d := internaldom.NewDispatcher()
-
 	scMid := &stubScrollable{}
 	scRoot := &stubScrollable{}
 	scrollables := []event.Scrollable{scRoot, scMid, nil} // root, mid, target
 
 	path := []event.EventTarget{root, mid, target}
 	e := event.NewWheelEvent(geom.Point{}, 0, 3, 0)
-	DispatchWheel(d, e, path, scrollables)
+	DispatchWheel(nil, e, path, scrollables)
 
 	// Since mid did not call StopPropagation(), the event should bubble to root.
 	if len(scMid.calls) != 1 {
@@ -80,15 +76,13 @@ func TestWheel_ScrollChaining_Stopped(t *testing.T) {
 	mid := new(internaldom.Target)
 	target := new(internaldom.Target)
 
-	d := internaldom.NewDispatcher()
-
 	scMid := &stubScrollableStopping{}
 	scRoot := &stubScrollable{}
 	scrollables := []event.Scrollable{scRoot, scMid, nil} // root, mid, target
 
 	path := []event.EventTarget{root, mid, target}
 	e := event.NewWheelEvent(geom.Point{}, 0, 3, 0)
-	DispatchWheel(d, e, path, scrollables)
+	DispatchWheel(nil, e, path, scrollables)
 
 	// Since mid stopped propagation, the event should NOT bubble to root.
 	if len(scMid.calls) != 1 {
@@ -105,8 +99,6 @@ func TestWheel_NoScrollable_NoOp(t *testing.T) {
 	root := new(internaldom.Target)
 	target := new(internaldom.Target)
 
-	d := internaldom.NewDispatcher()
-
 	rootCalled := false
 	root.AddEventListener(event.EventWheel, func(_ event.Event) {
 		rootCalled = true
@@ -114,7 +106,7 @@ func TestWheel_NoScrollable_NoOp(t *testing.T) {
 
 	path := []event.EventTarget{root, target}
 	e := event.NewWheelEvent(geom.Point{}, 0, 1, 0)
-	DispatchWheel(d, e, path, nil)
+	DispatchWheel(nil, e, path, nil)
 
 	// Without a Scrollable, the event still bubbles normally.
 	if !rootCalled {

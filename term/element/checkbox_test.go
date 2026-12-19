@@ -29,12 +29,11 @@ func TestCheckbox_Toggle(t *testing.T) {
 		changed = true
 	})
 
-	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{cb}
 
 	// Click
 	click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
-	d.Dispatch(click, path)
+	internaldom.Dispatch(nil, click, path)
 
 	if !cb.Checked() {
 		t.Error("expected checked after click")
@@ -49,7 +48,7 @@ func TestCheckbox_Toggle(t *testing.T) {
 	changed = false
 	// Space key
 	kd := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: ' ', Text: " "})
-	d.Dispatch(kd, path)
+	internaldom.Dispatch(nil, kd, path)
 
 	if cb.Checked() {
 		t.Error("expected unchecked after space")

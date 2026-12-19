@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -327,11 +328,10 @@ var _ render.Object = (*testRender)(nil)
 func makeManager(root *testObject) (*focus.Manager, *[]event.EventType) {
 	doc := &testDocument{testObject: root}
 	root.document = doc
-	host := internaldom.NewStandaloneHost(doc, nil, nil)
-	host.HostLoop.Layout = &testLayout{}
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	host.Geometry = &testLayout{}
 	doc.host = host
-	dispatcher := internaldom.NewDispatcher()
-	m := focus.NewManager(doc, dispatcher)
+	m := focus.NewManager(doc)
 
 	var captured []event.EventType
 	for _, typ := range []event.EventType{
@@ -365,13 +365,12 @@ func TestManager_SetFocus_EmitsFocusevent(t *testing.T) {
 	link(root, a)
 	link(root, b)
 
-	d := internaldom.NewDispatcher()
 	doc := &testDocument{testObject: root}
 	root.document = doc
-	host := internaldom.NewStandaloneHost(doc, nil, nil)
-	host.HostLoop.Layout = &testLayout{}
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	host.Geometry = &testLayout{}
 	doc.host = host
-	m := focus.NewManager(doc, d)
+	m := focus.NewManager(doc)
 
 	var fired []event.EventType
 	for _, typ := range []event.EventType{event.EventFocusIn, event.EventFocusOut} {
@@ -733,16 +732,14 @@ func TestScope_PrunesDisconnectedScopes(t *testing.T) {
 	}
 }
 
-// newBenchManager returns a Manager with a simple no-op dispatcher/resolver,
-// suitable for benchmarks that don't care about event dispatch.
 func newBenchManager(root *testObject) *focus.Manager {
-	d := internaldom.NewDispatcher()
 	doc := &testDocument{testObject: root}
 	root.document = doc
-	host := internaldom.NewStandaloneHost(doc, nil, nil)
-	host.HostLoop.Layout = &testLayout{}
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	host.Geometry = &testLayout{}
 	doc.host = host
-	return focus.NewManager(doc, d)
+
+	return focus.NewManager(doc)
 }
 
 // BenchmarkManager_Next_LargeTree measures Next() over a flat tree with many

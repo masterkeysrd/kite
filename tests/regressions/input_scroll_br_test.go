@@ -174,8 +174,7 @@ func TestTextArea_Regression_PublicChildrenHideUA(t *testing.T) {
 func dispatchKeyToInput(inp *element.InputElement, k key.Key) {
 	ev := event.NewKeyEvent(event.EventKeyDown, k)
 	path := []event.EventTarget{inp}
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 }
 
 // dispatchKeyToTarget sends a key down event to an arbitrary EventTarget by
@@ -205,6 +204,5 @@ func dispatchKeyToTarget(target event.EventTarget, k key.Key) {
 		path[i], path[j] = path[j], path[i]
 	}
 
-	d := internaldom.NewDispatcher()
-	d.Dispatch(ev, path)
+	internaldom.Dispatch(nil, ev, path)
 }

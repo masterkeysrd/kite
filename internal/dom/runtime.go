@@ -6,16 +6,31 @@ import (
 	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
+// Runtime is the document's immutable link to its host. Only Loop may be
+// called outside the document task or setup.
+type Runtime interface {
+	// Host returns the public event target presenting this document.
+	Host() dom.Host
+	// Loop returns the scheduling and shutdown link from any goroutine.
+	Loop() Loop
+	Changes
+	// AssertInTask checks document access in strict builds.
+	AssertInTask()
+	// DispatchState supplies the owning loop's event working state.
+	DispatchState() DispatchState
+	// FocusHandle supplies the host's focus operations.
+	FocusHandle() FocusHandle
+}
+
 // Changes reports document mutations to the host on the owning loop.
 type Changes interface {
 	Scrolled(dom.Node, geom.Point, geom.Point)
 	SelectionChanged(dom.Document)
 }
 
-type callbackScope interface {
-	// AssertInTask rejects calls from any goroutine during idle periods in kitestrict builds.
+// CallbackScope checks access and runs listeners with loop checkpoints.
+type CallbackScope interface {
 	AssertInTask()
-	// InvokeListener runs a listener on the owning loop and checkpoints its microtasks.
 	InvokeListener(dom.Listener, dom.Event)
 }
 
@@ -32,76 +47,18 @@ type Loop interface {
 	OnStop(fn func())
 }
 
-// HostLoop binds the host's task queue to its event and layout services.
-type HostLoop struct {
-	Loop
-	Dispatcher *Dispatcher
-	Changes    Changes
-	Layout     dom.Layout
-}
-
-// StandaloneHost supplies services for documents without a port runtime.
-type StandaloneHost struct {
-	Target
-	HostLoop
-	doc dom.Document
-}
-
-var _ Loop = (*HostLoop)(nil)
-var _ dom.Host = (*StandaloneHost)(nil)
-
-// NewStandaloneHost binds an optional queue and listener scope to a document.
-func NewStandaloneHost(doc dom.Document, loop Loop, scope callbackScope) *StandaloneHost {
-	h := &StandaloneHost{doc: doc}
-	h.HostLoop = HostLoop{Loop: loop, Dispatcher: &Dispatcher{Scope: scope, Host: h}}
-
-	return h
-}
-
-func (h *StandaloneHost) DispatchEvent(ev dom.Event) bool {
-	h.Dispatcher.DispatchLocal(ev, h)
-
-	return !ev.DefaultPrevented()
-}
-
-// Document returns the standalone tree.
-func (h *StandaloneHost) Document() dom.Document { return h.doc }
-
-// Layout returns the fixture's geometry provider.
-func (h *StandaloneHost) Layout() dom.Layout { return h.HostLoop.Layout }
-
-// ResetHostForTest detaches the host and returns its services for rebinding.
-// The test must have exclusive access to the document and its loop.
-func ResetHostForTest(doc dom.Document) *HostLoop {
-	d := doc.(*Document)
-	d.assertMutable()
-	services := d.services
-	d.host, d.services = nil, nil
-
-	return services
-}
-
-// LoopFor reads the host's immutable scheduling link without entering the DOM.
+// LoopFor reads the immutable scheduling link without entering the DOM.
 func LoopFor(doc dom.Document) Loop {
-	if services := servicesFor(doc); services != nil {
-		return services.Loop
+	if r := runtimeFor(doc); r != nil {
+		return r.Loop()
 	}
 
 	return nil
 }
 
-func servicesFor(doc dom.Document) *HostLoop {
-	d, ok := doc.(*Document)
-	if !ok || d == nil {
-		return nil
-	}
-
-	return d.services
-}
-
-func dispatcherOf(doc dom.Document) *Dispatcher {
-	if loop := servicesFor(doc); loop != nil {
-		return loop.Dispatcher
+func runtimeFor(doc dom.Document) Runtime {
+	if d, ok := doc.(*Document); ok && d != nil {
+		return d.runtime
 	}
 
 	return nil

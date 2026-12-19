@@ -221,7 +221,11 @@ Paste listeners see `Formats()` and `Text()` before the focused control inserts 
 `Item` holds loaded data, not every offer. Call `PreventDefault()` during dispatch
 to take the paste, then use `Read(mime).Then` to receive that format on the same loop.
 
-Focus identifies a control; selection identifies a range of text. Read `doc.Selection()` or subscribe to `event.EventSelectionChange` rather than inferring selected text from the focused control. Note that `EventSelectionChange` does not bubble: listen on `doc` for document selection range updates. In the terminal port, `input.OnSelectionChange(...)` also reports caret and selection byte offsets inside a text control.
+Focus identifies a control; selection identifies a range of text. `doc.Selection()` changes
+immediately. On a hosted document, the first change queues a `selectionchange` task.
+Further changes before delivery share that notification. A change inside a listener queues
+another task. Listen on `doc` because the event does not bubble. Explicit `DispatchEvent`
+calls and text control selection events remain synchronous.
 
 ```go
 doc.AddEventListener(event.EventSelectionChange, func(event.Event) {

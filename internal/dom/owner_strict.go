@@ -43,7 +43,7 @@ func (b *BaseNode) assertMutable() {
 }
 
 func (b *BaseNode) assertInTask() {
-	if d := dispatcherOf(b.ownerDocument); d != nil && d.Scope != nil {
-		d.Scope.AssertInTask()
+	if r := runtimeFor(b.ownerDocument); r != nil {
+		r.AssertInTask()
 	}
 }

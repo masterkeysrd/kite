@@ -321,7 +321,7 @@ func (m *mockFocusHandle) MoveCaret(dir dom.Direction) bool     { return false }
 func TestDocument_UnmountFocusReset(t *testing.T) {
 	doc := NewDocument()
 	focusHandle := &mockFocusHandle{}
-	SetFocusHandle(doc, focusHandle)
+	BindHost(doc, &testHost{doc: doc, focus: focusHandle})
 
 	container := doc.CreateElement("div")
 	btn := doc.CreateElement("button")
@@ -343,7 +343,7 @@ func TestDocument_UnmountFocusReset(t *testing.T) {
 func TestDocument_UnmountFocusFallbackToAncestor(t *testing.T) {
 	doc := NewDocument()
 	focusHandle := &mockFocusHandle{}
-	SetFocusHandle(doc, focusHandle)
+	BindHost(doc, &testHost{doc: doc, focus: focusHandle})
 
 	rootBox := doc.CreateElement("div")
 
@@ -374,7 +374,7 @@ func TestDocument_UnmountFocusFallbackToAncestor(t *testing.T) {
 func TestDocument_CurrentFocusFallbackToRoot(t *testing.T) {
 	doc := NewDocument()
 	focusHandle := &mockFocusHandle{}
-	SetFocusHandle(doc, focusHandle)
+	BindHost(doc, &testHost{doc: doc, focus: focusHandle})
 
 	rootBox := doc.CreateElement("div")
 	doc.AppendChild(rootBox)
