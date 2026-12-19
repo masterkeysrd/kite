@@ -6,6 +6,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"runtime"
 	"testing"
 	"time"
 
@@ -101,8 +102,8 @@ func TestDesktopCapture(t *testing.T) {
 		shot, err := kitedrive.CaptureWindow(t.Context(), w.ID, osdrive.CaptureOptions{Mode: mode})
 		check(t, err)
 		assertCapture(t, shot)
-		if mode == osdrive.WithFrame && shot.Bounds.Size.Width <= w.Bounds.Size.Width {
-			t.Errorf("missing frame: %+v", shot.Bounds)
+		if mode == osdrive.WithFrame {
+			assertFrame(t, w.Bounds, shot.Bounds)
 		}
 		if mode != osdrive.WithFrame && shot.Bounds != w.Bounds {
 			t.Errorf("bad bounds %+v", shot.Bounds)
@@ -151,6 +152,18 @@ func settledWindow(t *testing.T, w osdrive.Window) osdrive.Window {
 	})
 
 	return last
+}
+
+func assertFrame(t *testing.T, window, frame osdrive.Rect) {
+	t.Helper()
+	if runtime.GOOS == "darwin" && frame.Size.Width <= window.Size.Width {
+		t.Errorf("missing frame: %+v", frame)
+	}
+	if frame.Origin.X > window.Origin.X || frame.Origin.Y > window.Origin.Y ||
+		frame.Origin.X+frame.Size.Width < window.Origin.X+window.Size.Width ||
+		frame.Origin.Y+frame.Size.Height < window.Origin.Y+window.Size.Height {
+		t.Errorf("frame %+v does not contain window %+v", frame, window)
+	}
 }
 
 func assertCapture(t *testing.T, c osdrive.Capture) {
@@ -204,6 +217,13 @@ func TestCoveredWindow(t *testing.T) {
 		return showsCover(own, screen, overlay)
 	})
 	check(t, w.Focus())
+	if runtime.GOOS == "linux" {
+		eventually(t, "foreground after focus", func() bool {
+			front, err := osdrive.Frontmost()
+
+			return err == nil && front.PID == w.Owner.PID
+		})
+	}
 	front, err := osdrive.Frontmost()
 	check(t, err)
 	if front.PID != w.Owner.PID {

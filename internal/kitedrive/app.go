@@ -76,7 +76,7 @@ func (a *App) start(ctx context.Context) error {
 		return err
 	}
 	a.dir = dir
-	binary := filepath.Join(dir, "example")
+	binary := executable(dir, "example")
 	root, err := buildBinary(ctx, binary, a.Example)
 	if err != nil {
 		return err
@@ -90,8 +90,10 @@ func (a *App) start(ctx context.Context) error {
 	if err := l.Close(); err != nil {
 		return err
 	}
-	if err := a.session.SelectInputSource(a.InputSource); err != nil {
-		return err
+	if runtime.GOOS != "windows" {
+		if err := a.session.SelectInputSource(a.InputSource); err != nil {
+			return err
+		}
 	}
 
 	cmd := exec.Command(binary, "-devtools", addr)
@@ -147,9 +149,37 @@ func (a *App) waitFocused(ctx context.Context, base string) error {
 			return err
 		}
 		if front {
-			return a.subscribe(ctx)
+			return a.attach(ctx)
 		}
 	}
+}
+
+// Windows layouts belong to the receiving window's thread, not the launcher.
+func (a *App) attach(ctx context.Context) error {
+	if runtime.GOOS == "windows" {
+		if err := a.session.Close(); err != nil {
+			return err
+		}
+		session, err := osdrive.Open(osdrive.Config{Guard: &a.guard})
+		if err != nil {
+			return err
+		}
+		a.session = session
+		if err := session.SelectInputSource(a.InputSource); err != nil {
+			return err
+		}
+	}
+
+	return a.subscribe(ctx)
+}
+
+func terminate(p *os.Process) error {
+	err := p.Kill()
+	if errors.Is(err, os.ErrProcessDone) {
+		return nil
+	}
+
+	return err
 }
 
 // Close quits the example and restores the original input source once.
@@ -163,7 +193,11 @@ func (a *App) Close() error {
 
 	var err error
 	if a.process != nil {
-		_ = a.process.Signal(os.Interrupt)
+		if runtime.GOOS == "windows" {
+			err = errors.Join(a.session.Close(), terminate(a.process))
+		} else {
+			_ = a.process.Signal(os.Interrupt)
+		}
 		select {
 		case <-a.exited:
 		case <-time.After(quitTimeout):
@@ -225,6 +259,14 @@ func connect(ctx context.Context, base string) (*kdp.Client, error) {
 	}
 
 	return nil, errors.New("no example window")
+}
+
+func executable(dir, name string) string {
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+
+	return filepath.Join(dir, name)
 }
 
 func buildBinary(ctx context.Context, binary, pkg string) (string, error) {

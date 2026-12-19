@@ -42,6 +42,7 @@ func Launch(t testing.TB, app App) *Client {
 			t.Error(err)
 		}
 	})
+
 	return &Client{app: a}
 }
 
@@ -57,6 +58,7 @@ func (c *Client) Query(t testing.TB, q string) Node {
 	t.Helper()
 	n, err := c.app.Query(t.Context(), q)
 	check(t, err)
+
 	return n
 }
 

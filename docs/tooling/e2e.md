@@ -1,14 +1,43 @@
 ---
 title: Desktop end-to-end tests
-description: Test a real GFX window with macOS input methods.
+description: Test real GFX windows on macOS, Windows and Linux X11.
 platforms: [GFX]
 ---
 
 These tests build and launch a native example, post real keyboard and mouse input,
 and inspect its public document through loopback DevTools. Run them serially on a
-private, unlocked Mac. Do not use the desktop during a run. Input stops if the
+private, unlocked desktop. Do not use the desktop during a run. Input stops if the
 example loses foreground ownership. Cleanup quits the app and restores the original
 input source, including after an assertion failure.
+
+## Windows (PowerShell)
+
+Use an interactive session with the US keyboard installed and selected. Keep
+both terminal and examples at the same integrity level. From the repository root:
+
+```powershell
+$env:CGO_ENABLED = "0"
+$env:GOFLAGS = "-modcacherw"
+go test -v -tags e2e -p 1 -count=1 -timeout 5m ./x/osdrive ./tests/e2e/...
+```
+
+## Ubuntu (X11)
+
+Log in to an Xorg session, not Wayland. Use the US layout, an EWMH window
+manager with compositing enabled, XTEST, XKB, RandR 1.5 and the runtime
+libraries libX11, libXtst, libXrandr and libXcomposite. Use a single primary
+monitor for the desktop tests. From the repository root:
+
+```sh
+CGO_ENABLED=0 GOFLAGS=-modcacherw KITE_GFX_BACKEND=x11 \
+  go test -v -tags e2e -p 1 -count=1 -timeout 5m ./x/osdrive ./tests/e2e/...
+```
+
+Plain typing, pointer selection, scrolling, captures, covering windows and
+capture-tool serialization run on all three systems. Hiragana composition and
+Calculator accessibility require macOS. See [desktop limitations](./osdrive.md).
+
+## macOS
 
 1. From the repository root, run the doctor:
 
@@ -56,7 +85,7 @@ commit and an idle document. A frame commit alone cannot confirm input delivery.
 ## Observing the desktop
 
 Use `osdrive.Displays()`, `osdrive.Frontmost()` and `osdrive.Windows` without
-opening a session. Filter windows by PID. Accessibility permits listing, focusing
+opening a session. Filter windows by PID. On macOS, Accessibility permits listing, focusing
 and reading windows; Screen Recording reveals other apps' titles and permits
 capture. `Window.Read` returns a detached tree. Use `Tree.Find` only with refs
 from that snapshot. Kite GFX windows expose their frame through accessibility;
@@ -64,7 +93,7 @@ query content through DevTools.
 
 `Display.Capture` and `Window.Capture` take a region in points relative to the
 object's origin. The default window image excludes covers and shadows. Choose
-`WithFrame` for shadows or `OnScreen` for visible overlaps. Divide image pixel
+`WithFrame` for native margins or `OnScreen` for visible overlaps. Divide image pixel
 coordinates by `Capture.Scale` and add `Capture.Bounds.Origin` for screen points
 (right and down from the main display's top left).
 
@@ -74,7 +103,7 @@ have a five-second deadline. Check `errors.Is(err, osdrive.ErrTimeout)`; capture
 does not retry on timeout. `WithFrame` reserves 128 points on each side for
 shadows and transparent padding. A negative region origin can select that margin.
 
-`tests/e2e` runs [osdcapture](./osdrive.md) once per screenshot. The `x/osdrive`
+`tests/e2e` runs [osdcapture](./osdrive.md) once per screenshot. On macOS the `x/osdrive`
 engine tests call the capture APIs directly. Never run them concurrently with
 `tests/e2e` or another capturing process; use `-p 1` as shown above.
 

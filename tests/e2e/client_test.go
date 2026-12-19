@@ -3,6 +3,7 @@
 package e2e_test
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/masterkeysrd/kite/tests/e2e"
@@ -13,6 +14,26 @@ import (
 // method showed before Enter. Settings such as Live Conversion change that
 // text, so the test checks the commit rather than one spelling.
 const commitShown = ""
+
+func typingSource(t *testing.T, kind osdrive.Kind) osdrive.InputSource {
+	t.Helper()
+	if kind == osdrive.Japanese && runtime.GOOS != "darwin" {
+		t.Skip("requires the macOS Hiragana input method")
+	}
+	if runtime.GOOS == "linux" {
+		return osdrive.InputSource{}
+	}
+
+	return osdrive.InputSource{Kind: kind}
+}
+
+func selectAll() string {
+	if runtime.GOOS == "darwin" {
+		return "cmd+a"
+	}
+
+	return "ctrl+a"
+}
 
 func TestTyping(t *testing.T) {
 	const field = `role=textbox name="Interactive IME input"`
@@ -27,10 +48,10 @@ func TestTyping(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := e2e.Launch(t, e2e.App{
 				Example:     "./examples/gfx/text",
-				InputSource: osdrive.InputSource{Kind: tc.kind},
+				InputSource: typingSource(t, tc.kind),
 			})
 			app.Click(t, field)
-			app.Press(t, "cmd+a")
+			app.Press(t, selectAll())
 			app.Type(t, tc.keys)
 			composing := app.Query(t, field).Preedit
 			want := tc.want
@@ -62,10 +83,10 @@ func TestConvertThenCommit(t *testing.T) {
 	const field = `role=textbox name="Interactive IME input"`
 	app := e2e.Launch(t, e2e.App{
 		Example:     "./examples/gfx/text",
-		InputSource: osdrive.InputSource{Kind: osdrive.Japanese},
+		InputSource: typingSource(t, osdrive.Japanese),
 	})
 	app.Click(t, field)
-	app.Press(t, "cmd+a")
+	app.Press(t, selectAll())
 	app.Type(t, "nihongo")
 	app.Press(t, "space")
 	converted := app.Query(t, field).Preedit

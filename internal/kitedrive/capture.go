@@ -77,7 +77,7 @@ func (c *captureTool) build(ctx context.Context) error {
 
 			return
 		}
-		c.binary = filepath.Join(dir, "osdcapture")
+		c.binary = executable(dir, "osdcapture")
 		_, c.err = buildBinary(ctx, c.binary, "./internal/tools/osdcapture")
 		if c.err != nil {
 			os.RemoveAll(dir)
