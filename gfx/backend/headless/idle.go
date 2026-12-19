@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 type tracker struct {
@@ -25,12 +25,12 @@ type tracker struct {
 
 // Observer binds the driver to an app before Run. The optional observer receives
 // document notifications on their owning threads without participating in waits.
-func (d Driver) Observer(next host.DocumentObserver) *host.LoopObserver {
+func (d Driver) Observer(next runtime.DocumentObserver) *runtime.LoopObserver {
 	s := &d.app.loops
 	s.driver = d
 	o := &observer{tracker: s, next: next}
 
-	return &host.LoopObserver{
+	return &runtime.LoopObserver{
 		Pump:             s.resource("app pump"),
 		Callbacks:        s.resource("app loop"),
 		DocumentObserver: o,
@@ -39,21 +39,21 @@ func (d Driver) Observer(next host.DocumentObserver) *host.LoopObserver {
 
 type observer struct {
 	*tracker
-	next host.DocumentObserver
+	next runtime.DocumentObserver
 }
 
-var _ host.DocumentObserver = (*observer)(nil)
+var _ runtime.DocumentObserver = (*observer)(nil)
 
-func (o *observer) ManagedMenu(w *host.Window, m menu.Menu, p geom.Point) {
+func (o *observer) ManagedMenu(w *runtime.Window, m menu.Menu, p geom.Point) {
 	if o.next != nil {
 		o.next.ManagedMenu(w, m, p)
 	}
 }
-func (o *observer) Started(id backend.WindowID, w *host.Window) *engine.Activity {
+func (o *observer) Started(id backend.WindowID, w *runtime.Window) *engine.Activity {
 	if o.next != nil {
 		o.next.Started(id, w)
 	}
-	host.SetFrameClock(w, o.driver)
+	runtime.SetFrameClock(w, o.driver)
 
 	return o.resource(fmt.Sprintf("window %v", id))
 }

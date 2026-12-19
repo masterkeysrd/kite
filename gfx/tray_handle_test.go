@@ -64,7 +64,7 @@ func TestNoPlatformTrayImportsInGFXPackages(t *testing.T) {
 	dirs := []string{
 		".",
 		"gfxtest",
-		filepath.Join("..", "internal", "gfx", "host"),
+		filepath.Join("..", "internal", "gfx", "runtime"),
 	}
 	fset := token.NewFileSet()
 	for _, dir := range dirs {

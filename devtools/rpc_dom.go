@@ -13,8 +13,8 @@ import (
 	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
-	term "github.com/masterkeysrd/kite/internal/term/host"
+	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
+	termruntime "github.com/masterkeysrd/kite/internal/term/runtime"
 	"github.com/masterkeysrd/kite/internal/text"
 	terminal "github.com/masterkeysrd/kite/term/element"
 )
@@ -29,9 +29,9 @@ const (
 func (session *rpcSession) handle(el dom.Element) uint64 {
 	var key string
 	switch engine := session.eng.(type) {
-	case *host.Window:
+	case *gfxruntime.Window:
 		key = engine.KeyForNode(el)
-	case *term.Terminal:
+	case *termruntime.Terminal:
 		key = engine.KeyForNode(el)
 	}
 
@@ -51,9 +51,9 @@ func (call *rpcCall) resolve(id uint64) dom.Element {
 	key := "n" + strconv.FormatUint(id, nodeIDBase)
 	var node dom.Node
 	switch engine := call.eng.(type) {
-	case *host.Window:
+	case *gfxruntime.Window:
 		node = engine.NodeByKey(key)
-	case *term.Terminal:
+	case *termruntime.Terminal:
 		node = engine.NodeByKey(key)
 	}
 
@@ -134,8 +134,8 @@ func (call *rpcCall) WindowGet(_ kdp.WindowGetParams, done func(kdp.WindowGetRes
 			return
 		}
 
-		if view := gfx.ViewOf(call.eng.Document()); view != nil {
-			win.Focused = view.State().Focused
+		if host := gfx.HostOf(call.eng.Document()); host != nil {
+			win.Focused = host.State().Focused
 		}
 
 		result := kdp.WindowGetResult{

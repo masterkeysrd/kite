@@ -4,6 +4,7 @@
 //
 // Tags such as [Box] and [Button] take typed props and child nodes. Use
 // [UseWindow] for local controls and [UseWindowState] for reactive state.
+// Pass a tray handle through props or context to [UseTray] and [UseTrayMenu].
 // [KitexMenu] and [KitexTitleBar] adapt component renderers to the imperative
 // interfaces in [github.com/masterkeysrd/kite/gfx/chrome].
 package ui

@@ -11,7 +11,7 @@ import (
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 const (
@@ -53,14 +53,14 @@ type Options struct {
 
 // InstallWindow attaches developer tools during setup or on the GFX window loop.
 func InstallWindow(win gfx.Window, opts Options) (*inspector.Inspector, error) {
-	window, err := windowHost(win)
+	window, err := windowEngine(win)
 	if err != nil {
 		return nil, err
 	}
 	return Install(window.InspectorTarget(), opts)
 }
 
-func windowHost(win gfx.Window) (*host.Window, error) {
+func windowEngine(win gfx.Window) (*runtime.Window, error) {
 	if win == nil {
 		return nil, fmt.Errorf("devtools: missing window")
 	}
@@ -68,7 +68,7 @@ func windowHost(win gfx.Window) (*host.Window, error) {
 	if body == nil {
 		return nil, gfx.ErrDestroyed
 	}
-	window, ok := host.FromDocument(body.OwnerDocument())
+	window, ok := runtime.FromDocument(body.OwnerDocument())
 	if !ok || window == nil {
 		return nil, fmt.Errorf("devtools: missing GFX document host")
 	}

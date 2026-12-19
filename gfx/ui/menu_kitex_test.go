@@ -48,12 +48,12 @@ func TestMenuRootDisconnect(t *testing.T) {
 				t.Fatal("menu did not mount")
 			}
 			host := doc.Host()
-			internaldom.ResetHostForTest(doc)
+			services := internaldom.ResetHostForTest(doc)
 			body.RemoveChild(face)
 			if action == "move" {
 				body.AppendChild(face)
 			}
-			internaldom.BindHost(doc, host)
+			internaldom.BindHost(doc, host, services)
 			env.Flush()
 			if face.HasChildNodes() != (action == "move") {
 				t.Errorf("unexpected menu content after %s: %q", action, face.TextContent())

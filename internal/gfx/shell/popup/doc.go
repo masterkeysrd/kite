@@ -2,8 +2,8 @@
 // port. Popup document loops schedule native window closes in depth order,
 // with the owning window closing last.
 //
-// Every window owns one [Host], the way a browser page owns its dropdowns and
-// context menus. The host runs the menu stack on the loop of its window: open
+// Every window owns one [Manager], the way a browser page owns its dropdowns and
+// context menus. The manager runs the stack on the window loop: open
 // levels, keyboard navigation and dismissal are plain logic there. Each level
 // that needs a native popup is an ordinary child window with a loop of its
 // own, opened the way every window opens, so it keeps drawing while an OS

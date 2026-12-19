@@ -4,7 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/chrome"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -13,7 +13,7 @@ const contextMenuBaseZIndex = 3000
 // AttachContextMenuFallback registers Kite's built-in overlay menu as the
 // context menu fallback handler on eng. The menu is drawn by the renderer the
 // opener passed, or by [chrome.DefaultMenuRenderer].
-func AttachContextMenuFallback(eng *host.Window) {
+func AttachContextMenuFallback(eng *runtime.Window) {
 	if eng == nil {
 		return
 	}
@@ -23,12 +23,12 @@ func AttachContextMenuFallback(eng *host.Window) {
 			return overlayEnv(eng)
 		},
 		func(s string, size float32) float32 {
-			return host.MeasureText(eng, s, size)
+			return runtime.MeasureText(eng, s, size)
 		},
 		contextMenuBaseZIndex,
 		eng.PostMacro,
 	)
-	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
+	runtime.ConfigureMenuDriver(eng, func(h *runtime.MenuDriver) {
 		h.OnContextMenuFallback = func(m menu.Menu, x, y float32, opts shell.Options) {
 			if active != nil {
 				active.CloseSilently()
@@ -66,11 +66,11 @@ func AttachContextMenuFallback(eng *host.Window) {
 	})
 }
 
-func overlayEnv(eng *host.Window) shell.Env {
-	w, h, _ := host.ViewportSize(eng)
+func overlayEnv(eng *runtime.Window) shell.Env {
+	w, h, _ := runtime.ViewportSize(eng)
 	return shell.Env{
 		Document:       eng.Document(),
-		Traits:         eng.Traits(),
+		Traits:         eng.Platform().Traits(),
 		Theme:          eng.Theme(),
 		MaterialActive: eng.MaterialActive(),
 		Viewport:       geom.Size{Width: w, Height: h},

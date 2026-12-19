@@ -30,7 +30,7 @@ func (*Window) PlacePopup(platform.Placement) bool { return false }
 // NeedsAlphaSurface leaves alpha selection to the active backdrop.
 func (*Window) NeedsAlphaSurface() bool { return false }
 
-var _ platform.Platform = (*System)(nil)
+var _ platform.WindowSystem = (*System)(nil)
 var _ platform.Window = (*window)(nil)
 
 // Start opens the display and eventfd.

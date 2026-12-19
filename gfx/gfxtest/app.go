@@ -6,7 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // Driver binds a simulated desktop to the live test harness.
@@ -34,7 +34,7 @@ func NewApp(tb testing.TB, cfg gfx.AppConfig, p *Driver) *gfx.App {
 	}
 	p.loops.tb = tb
 	p.loops.driver = p.Driver
-	p.loops.documents = make(map[backend.WindowID]*host.Window)
+	p.loops.documents = make(map[backend.WindowID]*runtime.Window)
 	app.ObserveLoops(p.Observer(&p.loops))
 	return app
 }

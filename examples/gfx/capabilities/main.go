@@ -37,6 +37,7 @@ var popupHelp = kitex.FC("PopupHelp", func(kitex.NoProps) kitex.Node {
 
 // AppProps configures App.
 type AppProps struct {
+	Tray      *gfx.TrayHandle
 	Store     *capabilitiesStore
 	Actions   hostActions
 	Clipboard gfx.Clipboard
@@ -103,7 +104,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	}
 	snap := useCapabilitiesStore(store)
 
-	tr := ui.UseTray()
+	tr := ui.UseTray(p.Tray)
 	getDoc := ui.UseDocument()
 	appMenuHosted := ui.UseWindowState(selectAppMenuHosted)
 	th := ui.UseTheme()
@@ -122,14 +123,9 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 
 	ui.UseAppMenu(buildMainMenuBar(store, snap, p.Actions))
 
-	// Push tray metadata when mounted directly on a single engine (gfxtest).
-	kitex.UseEffect(func() {
-		if tr != nil {
-			tr.SetIcon(snap.TrayIcon())
-			tr.SetTitle(snap.TrayTitle())
-			tr.SetTooltip(snap.TrayTooltip())
-		}
-	}, tr, snap.Badge, snap.TitleIdx, snap.TooltipIdx)
+	ui.UseTrayIcon(p.Tray, snap.TrayIcon())
+	ui.UseTrayTitle(p.Tray, snap.TrayTitle())
+	ui.UseTrayTooltip(p.Tray, snap.TrayTooltip())
 
 	showContextMenu := func(x, y float32) {
 		if win := gfx.WindowOf(getDoc()); win != nil {
@@ -394,6 +390,7 @@ func runTrayOnly(store *capabilitiesStore) error {
 	ui.CreateRoot(panel.Body()).Render(TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
 		Actions:  actions,
+		Tray:     item,
 		TrayOnly: true,
 	}))
 
@@ -578,6 +575,7 @@ func runMultiSurface(
 
 	ui.CreateRoot(mainWin.Body()).
 		Render(App.Props(AppProps{
+			Tray:    trayHandle,
 			Store:   store,
 			Actions: actions,
 		}))
@@ -592,6 +590,7 @@ func runMultiSurface(
 		Render(TrayPanelView.Props(TrayPanelProps{
 			Store:    store,
 			Actions:  actions,
+			Tray:     trayHandle,
 			TrayOnly: false,
 		}))
 

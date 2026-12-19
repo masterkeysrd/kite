@@ -56,17 +56,18 @@ func (m *mockLayout) LayoutVersion() uint64                  { return 0 }
 func TestLayoutOf(t *testing.T) {
 	bare := NewDocument()
 	withoutLayout := NewDocument()
-	BindHost(withoutLayout, NewStandaloneHost(withoutLayout, nil, nil))
+	fixture := NewStandaloneHost(withoutLayout, nil, nil)
+	BindHost(withoutLayout, fixture, &fixture.HostLoop)
 
 	doc := NewDocument()
 	host := NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = &mockLayout{}
-	BindHost(doc, host)
+	BindHost(doc, host, &host.HostLoop)
 
 	unbound := NewDocument()
 	previous := NewStandaloneHost(unbound, nil, nil)
 	previous.HostLoop.Layout = &mockLayout{}
-	BindHost(unbound, previous)
+	BindHost(unbound, previous, &previous.HostLoop)
 	ResetHostForTest(unbound)
 
 	for _, tc := range []struct {
@@ -101,7 +102,7 @@ func TestGetBoundingClientRect(t *testing.T) {
 
 	host := NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = &mockLayout{rects: map[dom.Node]geom.Rect{div: expected}}
-	BindHost(doc, host)
+	BindHost(doc, host, &host.HostLoop)
 
 	rect, ok := div.GetBoundingClientRect()
 	if !ok {

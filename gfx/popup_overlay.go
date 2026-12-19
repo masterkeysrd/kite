@@ -1,10 +1,9 @@
 package gfx
 
 import (
-	"slices"
-
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
+	"slices"
 )
 
 func (p *PopupHandle) bindOverlay() {
@@ -18,11 +17,11 @@ func (p *PopupHandle) bindOverlay() {
 	const popupLayer = 3000
 	p.overlay = shell.NewPopupOverlay(owner.Document(), body, popupLayer)
 	if owner.overlays == nil {
-		host.SetPopupLayout(owner.host, owner.layoutOverlays)
+		runtime.SetPopupLayout(owner.host, owner.layoutOverlays)
 		owner.host.OnStop(owner.disposeOverlays)
 	}
 	owner.overlays = append(owner.overlays, p)
-	host.BindOverlay(p.host, owner.host)
+	runtime.BindOverlay(p.host, owner.host)
 }
 
 func (s *surface) layoutOverlays() {
@@ -77,9 +76,9 @@ func (p *PopupHandle) syncPopupSize() {
 		return
 	}
 	size := p.Config().Size
-	w, h, _ := host.ViewportSize(p.parent.host)
+	w, h, _ := runtime.ViewportSize(p.parent.host)
 	if owner := p.owner.Load(); owner != nil {
-		w, h, _ = host.ViewportSize(owner.host)
+		w, h, _ = runtime.ViewportSize(owner.host)
 	} else if area := p.parent.State().Monitor.WorkArea; area.Size.Width > 0 {
 		w, h = area.Size.Width, area.Size.Height
 	}
@@ -106,7 +105,7 @@ func (p *PopupHandle) syncPopupSize() {
 		p.bounds = Rect{Origin: shell.PlacePopup(c, Rect{Size: limit}), Size: size}
 		p.overlay.Show(p.bounds)
 	}
-	width, height, _ := host.ViewportSize(p.host)
+	width, height, _ := runtime.ViewportSize(p.host)
 	if width != size.Width || height != size.Height {
 		p.resizeContent(size)
 		if p.overlay == nil && p.host.Visible() {

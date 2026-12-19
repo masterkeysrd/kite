@@ -8,28 +8,28 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/scheduler"
-	"github.com/masterkeysrd/kite/internal/term/host"
+	"github.com/masterkeysrd/kite/internal/term/runtime"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
 	"github.com/masterkeysrd/kite/term/backend"
 )
 
 // Engine runs the event loop and renders the mounted document.
-type Engine = host.Terminal
+type Engine = runtime.Terminal
 
 // Options holds the underlying engine configuration.
-type Options = host.Options
+type Options = runtime.Options
 
 // MouseMode selects the level of mouse reporting.
-type MouseMode = host.MouseMode
+type MouseMode = runtime.MouseMode
 
 // Timer is a scheduled engine timer.
-type Timer = host.Timer
+type Timer = runtime.Timer
 
 // Scheduler queues background and main-thread work.
 type Scheduler = scheduler.Scheduler
 
 // Clock supplies time for frame scheduling.
-type Clock = host.Clock
+type Clock = runtime.Clock
 
 // Backend supplies terminal input and receives rendered frames.
 type Backend = backend.Backend
@@ -45,18 +45,18 @@ type Clipboard = terminal.Clipboard
 
 const (
 	// MouseModeOff disables mouse reporting.
-	MouseModeOff = host.MouseModeOff
+	MouseModeOff = runtime.MouseModeOff
 	// MouseModeClick reports clicks only.
-	MouseModeClick = host.MouseModeClick
+	MouseModeClick = runtime.MouseModeClick
 	// MouseModeDrag reports clicks and motion while a button is held (default).
-	MouseModeDrag = host.MouseModeDrag
+	MouseModeDrag = runtime.MouseModeDrag
 	// MouseModeTrack reports all mouse motion, including hover.
-	MouseModeTrack = host.MouseModeTrack
+	MouseModeTrack = runtime.MouseModeTrack
 )
 
 // RealClock returns a clock backed by the standard library.
 func RealClock() Clock {
-	return host.RealClock()
+	return runtime.RealClock()
 }
 
 type config struct {
@@ -77,7 +77,7 @@ func New(b Backend, opts ...EngineOption) *Engine {
 		}
 	}
 
-	eng := host.New(b, cfg.opts)
+	eng := runtime.New(b, cfg.opts)
 	if cfg.hasMouseMode {
 		eng.SetMouseMode(cfg.mouseMode)
 	}
@@ -149,14 +149,14 @@ type Rect = geom.Rect
 type Key = key.Key
 
 const (
-	DefaultWorkers             = host.DefaultWorkers
-	DefaultMacroTaskBudget     = host.DefaultMacroTaskBudget
-	DefaultMacroTaskDuration   = host.DefaultMacroTaskDuration
-	UnlimitedMacroTaskDuration = host.UnlimitedMacroTaskDuration
-	MinFrameInterval           = host.MinFrameInterval
+	DefaultWorkers             = runtime.DefaultWorkers
+	DefaultMacroTaskBudget     = runtime.DefaultMacroTaskBudget
+	DefaultMacroTaskDuration   = runtime.DefaultMacroTaskDuration
+	UnlimitedMacroTaskDuration = runtime.UnlimitedMacroTaskDuration
+	MinFrameInterval           = runtime.MinFrameInterval
 )
 
 var (
-	ErrExecUnsupported = host.ErrExecUnsupported
-	ErrExecBusy        = host.ErrExecBusy
+	ErrExecUnsupported = runtime.ErrExecUnsupported
+	ErrExecBusy        = runtime.ErrExecBusy
 )

@@ -92,4 +92,6 @@ func FromDocument(doc dom.Document) Terminal {
 }
 
 // SetOnDocument binds the terminal to its document once during setup.
-func SetOnDocument(doc dom.Document, t Terminal) { internaldom.BindHost(doc, t) }
+func SetOnDocument(doc dom.Document, t Terminal, services *internaldom.HostLoop) {
+	internaldom.BindHost(doc, t, services)
+}

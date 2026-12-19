@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 func TestHandleAppEventsRecordsTraySupport(t *testing.T) {
@@ -51,7 +51,7 @@ func TestHandleAppEventsQuits(t *testing.T) {
 }
 
 type quitProbe struct {
-	*host.Window
+	*runtime.Window
 	requests int
 	reason   event.CloseReason
 }
@@ -68,14 +68,14 @@ func (p *quitProbe) HandleDefaultAction(ev event.Event) {
 func TestQuitAsksHostsWithoutListeners(t *testing.T) {
 	for _, name := range []string{"empty", "cancelled", "once fired"} {
 		t.Run(name, func(t *testing.T) {
-			eng := host.NewForHandle(host.Options{
+			eng := runtime.NewForHandle(runtime.Options{
 				Width:  20,
 				Height: 20,
 			})
 			t.Cleanup(eng.Close)
 
 			probe := &quitProbe{Window: eng}
-			host.BindHost(eng, probe)
+			runtime.BindHost(eng, probe)
 			w := &windowEvents{eng: eng}
 			a := &App{
 				cfg:   AppConfig{QuitDeadline: time.Hour},
@@ -91,7 +91,7 @@ func TestQuitAsksHostsWithoutListeners(t *testing.T) {
 				probe.AddEventListener(event.EventCloseRequest, fn).Cancel()
 			case "once fired":
 				probe.AddEventListener(event.EventCloseRequest, fn, event.Once())
-				if host.RequestQuit(eng) {
+				if runtime.RequestQuit(eng) {
 					t.Fatal("once listener did not refuse the first request")
 				}
 			}
@@ -102,7 +102,7 @@ func TestQuitAsksHostsWithoutListeners(t *testing.T) {
 			if a.life.phase != askingWindows || vote == nil || len(vote.waiting) != 1 {
 				t.Fatal("quit skipped the listener-free host")
 			}
-			if err := host.Loop(eng).Frame(nil); err != nil {
+			if err := runtime.Loop(eng).Frame(nil); err != nil {
 				t.Fatal(err)
 			}
 			if probe.requests != 1 || probe.reason != event.CloseReasonQuit {
@@ -135,7 +135,7 @@ func TestWindowEventsFrameSnapshot(t *testing.T) {
 		}, ChangedPosition},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			eng := host.New(host.Options{Width: 20, Height: 20})
+			eng := runtime.New(runtime.Options{Width: 20, Height: 20})
 			t.Cleanup(eng.Close)
 			s := surfaceOf(eng.Document())
 			if s == nil {
@@ -146,7 +146,7 @@ func TestWindowEventsFrameSnapshot(t *testing.T) {
 				d.handle(&backend.RawWindowStateEvent{State: DisplayStateNormal})
 			}
 			var count int
-			host.Target(eng).AddEventListener(event.EventStateChange, func(ev event.Event) {
+			runtime.Target(eng).AddEventListener(event.EventStateChange, func(ev event.Event) {
 				count++
 				change, ok := ev.(*WindowStateEvent)
 				if !ok || change.Changed != tc.changed || change.State != s.State() {
@@ -226,12 +226,12 @@ func TestHostInboxMergesEvents(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			win := host.New(host.Options{Width: 20, Height: 20})
+			win := runtime.New(runtime.Options{Width: 20, Height: 20})
 			t.Cleanup(win.Close)
-			in := host.Loop(win)
+			in := runtime.Loop(win)
 			var got []backend.RawEvent
 			var samples []backend.RawEvent
-			host.SetSessionInput(win, func(raw backend.RawEvent) {
+			runtime.SetSessionInput(win, func(raw backend.RawEvent) {
 				got = append(got, raw)
 				if batch := in.Coalesced(); len(batch) > 0 {
 					samples = append(samples, batch...)

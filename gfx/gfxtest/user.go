@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	input "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
@@ -25,7 +25,7 @@ func (e *Environment) settle() {
 	e.t.Helper()
 	deadline := time.Now().Add(idleTimeout)
 	e.Flush()
-	for !host.FrameSettled(e.eng) {
+	for !runtime.FrameSettled(e.eng) {
 		if time.Now().After(deadline) {
 			e.t.Fatalf("offscreen window document loop did not become idle")
 			return
@@ -50,7 +50,7 @@ func (e *Environment) pointer(
 }
 
 func pointAt(
-	eng *host.Window,
+	eng *runtime.Window,
 	el dom.Element,
 	button event.MouseButton,
 	mod key.Mod,

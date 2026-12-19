@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -88,8 +88,8 @@ var _ backend.Window = plainWindow{}
 func (plainWindow) Capabilities() backend.Caps { return 0 }
 
 type popupRig struct {
-	host   *Host
-	parent *host.Window
+	host   *Manager
+	parent *runtime.Window
 	reqs   []OpenRequest
 	main   []func()
 }
@@ -101,17 +101,21 @@ func newPopupRig(
 	window backend.Window,
 ) *popupRig {
 	t.Helper()
-	parent := host.New(host.Options{Width: 300, Height: 300, ScaleFactor: 1, Traits: traits})
+	parent := runtime.New(runtime.Options{
+		Width:       300,
+		Height:      300,
+		ScaleFactor: 1,
+		Platform:    runtime.NewPlatformServices(nil, traits, nil),
+	})
 	t.Cleanup(parent.Close)
 	parent.SetCaps(caps)
 	r := &popupRig{parent: parent}
 	r.host = New(Parent{
 		Engine: parent,
 		Window: window,
-		Traits: traits,
 		Main:   func(fn func()) { r.main = append(r.main, fn) },
 		Open: func(req OpenRequest) {
-			host.BindHost(req.Engine, req.Engine)
+			runtime.BindHost(req.Engine, req.Engine)
 			req.Bind(func(m MenuPlacement) {
 				m.Screen(m.Child.Anchor.Origin)
 			}, window.Hide, func(done func()) {
@@ -313,7 +317,7 @@ func TestPopupTransparencyIsDecidedFromTheWindowCaps(t *testing.T) {
 			}
 			req := r.reqs[0]
 			spy := &backdropSpy{}
-			host.ConfigureBackdropHost(r.host.levelAt(popupScreen, 0).eng, spy)
+			runtime.ConfigureBackdropDriver(r.host.levelAt(popupScreen, 0).eng, spy)
 			req.Ready(tc.window, nil)
 			req.Engine.StepFrame()
 			if got := len(spy.calls); got != tc.wantBackdrop {
@@ -432,12 +436,12 @@ func TestShadowLevelRootStaysTransparent(t *testing.T) {
 			"plain level on an opaque window",
 			false,
 			func(lvl *menuLevel) style.Color {
-				return shell.PaletteFor(lvl.eng.Traits(), lvl.eng.Theme(), false).PopupBg
+				return shell.PaletteFor(lvl.eng.Platform().Traits(), lvl.eng.Theme(), false).PopupBg
 			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			eng := host.New(host.Options{Width: 100, Height: 100, ScaleFactor: 1})
+			eng := runtime.New(runtime.Options{Width: 100, Height: 100, ScaleFactor: 1})
 			defer eng.Close()
 			lvl := &menuLevel{eng: eng, shadow: tc.shadow}
 			if got, want := popupRootBackground(lvl), tc.want(lvl); got != want {
@@ -450,30 +454,30 @@ func TestShadowLevelRootStaysTransparent(t *testing.T) {
 func TestPopupRootBackground(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts host.Options
+		opts runtime.Options
 		want func(lvl *menuLevel) style.Color
 	}{
 		{
 			"opaque popup paints the palette color on its root",
-			host.Options{},
+			runtime.Options{},
 			func(lvl *menuLevel) style.Color {
-				return shell.PaletteFor(lvl.eng.Traits(), lvl.eng.Theme(), false).PopupBg
+				return shell.PaletteFor(lvl.eng.Platform().Traits(), lvl.eng.Theme(), false).PopupBg
 			},
 		},
 		{
 			"see-through popup leaves its root transparent",
-			host.Options{Backdrop: theme.BackdropTransparent, BackdropActive: true},
+			runtime.Options{Backdrop: theme.BackdropTransparent, BackdropActive: true},
 			func(*menuLevel) style.Color { return style.Transparent },
 		},
 		{
 			"material popup leaves its root transparent",
-			host.Options{Backdrop: theme.BackdropPanel, BackdropActive: true},
+			runtime.Options{Backdrop: theme.BackdropPanel, BackdropActive: true},
 			func(*menuLevel) style.Color { return style.Transparent },
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.opts.Width, tc.opts.Height, tc.opts.ScaleFactor = 100, 100, 1
-			eng := host.New(tc.opts)
+			eng := runtime.New(tc.opts)
 			defer eng.Close()
 			lvl := &menuLevel{eng: eng}
 			if got, want := popupRootBackground(lvl), tc.want(lvl); got != want {
@@ -505,7 +509,7 @@ func TestMaterialBackdropIgnoresPlainTransparency(t *testing.T) {
 		{"panel is a material", theme.BackdropPanel, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			eng := host.New(host.Options{
+			eng := runtime.New(runtime.Options{
 				Width: 100, Height: 100, ScaleFactor: 1,
 				Backdrop: tc.b, BackdropActive: true,
 			})

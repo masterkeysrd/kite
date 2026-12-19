@@ -18,11 +18,13 @@ queries, `GetBoundingClientRect` can refresh pending layout. Read geometry on th
 The host binds its document once before publication and owns the dispatcher, listener scope,
 scheduler and geometry provider. `Document.Host()` reads that permanent `dom.Host` link.
 A standalone document without a host returns nil.
-Concrete GFX handles and terminal engines expose `Loop()`. Its `Scheduler()`, `IsClosed()`
-and `OnStop(fn)` infrastructure methods are safe from any goroutine,
-including while the document is idle. Reading a node's `OwnerDocument()` requires DOM access.
-At permanent shutdown the loop goroutine runs stop callbacks in task scope. After shutdown,
-`OnStop` calls `fn` immediately on the caller's goroutine without granting DOM access.
+The host binds its runtime services alongside the document. Internal code can read the
+scheduling link while the document is idle. Reading a node's `OwnerDocument()` requires
+DOM access.
+
+Schedule document work with `Post` or `Update` on GFX handles, or `Scheduler()` or
+`PostMacro` on the terminal engine. Register `stop` or `close` listeners before shutdown;
+these events are not replayed for late listeners.
 
 Every `dom.Element` retains a stable `outer` back-pointer (ADR-0036). When a high-level widget wraps a lower-level element, adoption ensures `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost user-visible wrapper. That pointer is never reset to `nil` on detach, keeping element identity stable even after removal from the document.
 
@@ -91,7 +93,7 @@ so that equal content compares equal.
 
 On the document loop, call `host.GetComputedStyle(n)` for a copy of the port's resolved
 style. It may refresh pending style and layout and returns `false` when no style exists.
-With only a node, use `gfx.ViewOf(n)` or `term.TerminalFrom(n.OwnerDocument())` to
+With only a node, use `gfx.HostOf(n)` or `term.TerminalFrom(n.OwnerDocument())` to
 find its host. Neither the logical document nor `dom.Layout` exposes computed style.
 
 Both ports serialize declared pseudo-rules under `"Pseudo"` in `Style.MarshalJSON()` and

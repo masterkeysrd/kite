@@ -18,9 +18,9 @@ func TestTextNodeSharesParentComputedStyle(t *testing.T) {
 	env.Window.Body().AppendChild(box)
 	env.Flush()
 
-	view := gfx.ViewOf(text)
-	if view == nil {
-		t.Fatal("missing GFX view")
+	host := gfx.HostOf(text)
+	if host == nil {
+		t.Fatal("missing GFX host")
 	}
 
 	want := style.RGB(200, 10, 10)
@@ -42,8 +42,8 @@ func TestTextNodeSharesParentComputedStyle(t *testing.T) {
 				tc.edit()
 			}
 
-			parent, parentOK := view.GetComputedStyle(box)
-			child, childOK := view.GetComputedStyle(text)
+			parent, parentOK := host.GetComputedStyle(box)
+			child, childOK := host.GetComputedStyle(text)
 			if parentOK != tc.connected || childOK != tc.connected || parent != child {
 				t.Fatalf("parent ok=%v, child ok=%v, equal=%v", parentOK, childOK, parent == child)
 			}

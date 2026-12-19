@@ -30,14 +30,14 @@ type Element struct {
 
 // LoopCache tracks a container's queue independently of DOM reads.
 type LoopCache interface {
-	dom.Loop
+	Loop
 	// SetLoop publishes the new owner during setup or adoption on the DOM loop.
-	SetLoop(dom.Loop)
+	SetLoop(Loop)
 }
 
 // TrackLoop installs a cache during setup or on the document loop. Roots on
 // the same container share the cache so adoption updates every reader.
-func TrackLoop(container dom.Element, cache LoopCache) dom.Loop {
+func TrackLoop(container dom.Element, cache LoopCache) Loop {
 	doc := container.OwnerDocument()
 	el, _ := AsDirtyElement(container).(*Element)
 	if el != nil && el.loopCache != nil {

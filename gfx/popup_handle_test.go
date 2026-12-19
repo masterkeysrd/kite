@@ -17,7 +17,8 @@ func TestPopupHandleRoles(t *testing.T) {
 	t.Cleanup(w.Destroy)
 	p := app.CreatePopup(w, gfx.PopupConfig{})
 	t.Cleanup(p.Destroy)
-	if gfx.ViewOf(p.Body()) == nil || gfx.WindowOf(p.Body()) != nil || gfx.PanelOf(p.Body()) != nil {
+	body := p.Body()
+	if gfx.HostOf(body) != p || gfx.WindowOf(body) != nil || gfx.PanelOf(body) != nil {
 		t.Fatal("incorrect popup document owner")
 	}
 	for _, name := range []string{"Maximize", "Minimize", "SetFullscreen", "SetTitleBar", "Focus"} {

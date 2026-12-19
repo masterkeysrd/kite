@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	gfxelement "github.com/masterkeysrd/kite/gfx/element"
-	gfx "github.com/masterkeysrd/kite/internal/gfx/host"
+	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
-	term "github.com/masterkeysrd/kite/internal/term/host"
+	termruntime "github.com/masterkeysrd/kite/internal/term/runtime"
 	"github.com/masterkeysrd/kite/internal/trace"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	termelement "github.com/masterkeysrd/kite/term/element"
@@ -53,7 +53,7 @@ func TestPipelineTrace(t *testing.T) {
 func recordTermFrame(t *testing.T) *trace.Tracer {
 	t.Helper()
 	b := headless.New(80, 24)
-	e := term.New(b, term.Options{})
+	e := termruntime.New(b, termruntime.Options{})
 	t.Cleanup(e.Stop)
 	e.Mount(termelement.Box())
 	e.StartProfiling()
@@ -67,13 +67,13 @@ func recordTermFrame(t *testing.T) *trace.Tracer {
 func recordGFXFrame(t *testing.T) *trace.Tracer {
 	t.Helper()
 	b := new(gputest.Recorder)
-	e := gfx.New(gfx.Options{Width: 300, Height: 150, ScaleFactor: 1})
+	e := gfxruntime.New(gfxruntime.Options{Width: 300, Height: 150, ScaleFactor: 1})
 	t.Cleanup(e.Close)
 	e.Bind(b)
 	e.Mount(gfxelement.Box())
 	e.StartProfiling()
 	e.Flush()
-	if got := gfx.PresentCount(e); got != 1 {
+	if got := gfxruntime.PresentCount(e); got != 1 {
 		t.Fatalf("gfx commits = %d, want 1: %v", got, e.Err())
 	}
 	return e.StopProfiling()

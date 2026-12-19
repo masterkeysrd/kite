@@ -4,7 +4,7 @@ description: Read the host viewport size, color scheme, window visibility, docum
 platforms: [GFX]
 ---
 
-The `gfx/ui` package exposes GFX-specific hooks for Kitex components covering viewport size, color scheme, document access, window/panel visibility, menu bars, and bound system trays. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
+The `gfx/ui` package exposes GFX-specific hooks for Kitex components covering viewport size, color scheme, document access, window/panel visibility, menu bars, and app-owned system trays. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
 
 Effect setups run children before parents, in sibling order. Removed components clean up
 synchronously, parent first, before any setup. Layout updates run all cleanups and then all
@@ -193,18 +193,24 @@ Components running inside a `gfx.App` window or panel can react to host visibili
 - **`ui.UseWindowState(sel)`** returns what `sel` picks from the owning window or panel's `gfx.WindowState` and re-renders only when that value changes. `s.Visible` is useful for pausing background polling or resetting transient panel UI while hidden; `s.AppMenu` is the application menu presentation in effect: `PresentNative` when an external OS shell (such as macOS global `NSMenu` or KDE Global Menu) shows the menu, `PresentManaged` otherwise. `s.AppMenuForm` reports what the app-placed slot draws. Auto leaves it empty with native hosting.
 - **`ui.UseAppMenu(m)`** overrides the window menu while mounted. An empty menu or unmounting
   restores inheritance from the app. It diffs menu structure (`Menu.EqualStructure`) and routes clicks through a live callback ref so re-rendering with fresh closures never tears down or flickers native OS menus unless labels, shortcuts, icons, or checked/disabled states change.
-- **`ui.UseTray()`** returns the bound `core/tray.Tray` (or `nil` when none is attached) and re-renders if a tray is attached later.
-- **`ui.UseTrayIcon(icon)`**, **`ui.UseTrayTitle(title)`**, **`ui.UseTrayTooltip(tip)`**, and **`ui.UseTrayMenu(m)`** declaratively synchronize tray metadata whenever their inputs change (`UseTrayMenu` uses the same structural diffing and live callback indirection as `UseAppMenu`). All four safely no-op when no tray is bound.
+- **`ui.UseTray(h)`** reads `h.Tray()` and re-renders on app `traychange`. It returns `nil` for a nil handle or an item the backend has not opened yet.
+- **`ui.UseTrayIcon(h, icon)`**, **`ui.UseTrayTitle(h, title)`**, **`ui.UseTrayTooltip(h, tip)`**, and **`ui.UseTrayMenu(h, m)`** call the handle's setters even before the backend starts. All four ignore nil handles. `UseTrayMenu` uses the same structural comparison and live callbacks as `UseAppMenu`.
+
+Pass the handle returned by `app.CreateTray` through props or Kitex context:
 
 ```go
-var statusPanel = kitex.FC("StatusPanel", func(kitex.NoProps) kitex.Node {
+type statusProps struct {
+	Tray *gfx.TrayHandle
+}
+
+var statusPanel = kitex.FC("StatusPanel", func(p statusProps) kitex.Node {
 	visible := ui.UseWindowState(func(s gfx.WindowState) bool {
 		return s.Visible
 	})
 	count, setCount := kitex.UseState(0)
 
-	ui.UseTrayTitle(fmt.Sprintf("%d", count()))
-	ui.UseTrayMenu(menu.New(
+	ui.UseTrayTitle(p.Tray, fmt.Sprintf("%d", count()))
+	ui.UseTrayMenu(p.Tray, menu.New(
 		menu.Item{ID: "reset", Label: "Reset", OnClick: func() { setCount(0) }},
 	))
 
@@ -227,11 +233,11 @@ For multi-surface and tray-panel `gfx.App`s, `AppMenu`, and `ContextMenu` config
 | `ui.UseWindow` | `func() *gfx.WindowHandle` | Returns the handle of the window the component is rendered into (`gfx.WindowOf` of its document), or `nil` inside a panel. Its `StartDrag`, `StartResize`, `Minimize`, `ToggleMaximize`, `RequestClose`, `Close` and `ShowWindowMenu` methods are the low-level window actions for custom titlebars. |
 | `ui.UsePanel` | `func() *gfx.PanelHandle` | Returns the handle of the panel the component is rendered into (`gfx.PanelOf` of its document), or `nil` inside a window. |
 | `ui.UseWindowState` | `func[T comparable](sel func(gfx.WindowState) T) T` | Returns the selected part of the window or panel `WindowState` (size, visibility, opacity, backdrop, maximized, safe inset, app menu hosting, ...) and re-renders only when it changes. |
-| `ui.UseClipboard` | `func() gfx.Clipboard` | Returns the host engine's `core/clipboard.Clipboard` provider (or `nil` when none is configured). |
+| `ui.UseClipboard` | `func() gfx.Clipboard` | Returns the app platform's `core/clipboard.Clipboard` provider (or `nil` when none is configured). |
 | `ui.UseDocument` | `func() func() dom.Document` | Returns a lazy resolver for the owning `dom.Document`; call inside effects or event handlers and guard against `nil`. |
 | `ui.UseAppMenu` | `func(menu.Menu)` | Binds a window override while mounted and restores app inheritance on unmount. |
-| `ui.UseTray` | `func() tray.Tray` | Returns the bound `tray.Tray` (or `nil`) and re-renders if a tray is attached or replaced. |
-| `ui.UseTrayIcon` | `func(tray.Icon)` | Declaratively updates the bound tray's icon (no-op when unbound). |
-| `ui.UseTrayTitle` | `func(string)` | Declaratively updates the bound tray's title (no-op when unbound). |
-| `ui.UseTrayTooltip` | `func(string)` | Declaratively updates the bound tray's tooltip (no-op when unbound). |
-| `ui.UseTrayMenu` | `func(menu.Menu)` | Declaratively updates the bound tray's context menu, skipping OS rebuilds when structure is unchanged (no-op when unbound). |
+| `ui.UseTray` | `func(*gfx.TrayHandle) tray.Tray` | Reads the underlying item and refreshes on `traychange`. |
+| `ui.UseTrayIcon` | `func(*gfx.TrayHandle, tray.Icon)` | Updates the handle's icon. |
+| `ui.UseTrayTitle` | `func(*gfx.TrayHandle, string)` | Updates the handle's title. |
+| `ui.UseTrayTooltip` | `func(*gfx.TrayHandle, string)` | Updates the handle's tooltip. |
+| `ui.UseTrayMenu` | `func(*gfx.TrayHandle, menu.Menu)` | Updates the menu, skipping OS rebuilds when structure is unchanged. |

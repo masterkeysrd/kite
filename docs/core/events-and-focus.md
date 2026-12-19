@@ -95,7 +95,7 @@ To see all three phases in order, click the button inside this panel:
 Built-in default behavior runs through three distinct mechanisms:
 
 - **`event.DefaultActionHandler`**: runs post-dispatch when `!e.DefaultPrevented()` (used by text controls for `EventPaste`).
-- **Engine-level post-dispatch key actions**: `Tab`/`Shift+Tab` focus traversal and arrow-key navigation also run after dispatch. The terminal engine skips them when `PreventDefault()` was called; the GFX engine skips them when `StopPropagation()` was called.
+- **Post-dispatch key actions**: `Tab`/`Shift+Tab` focus traversal and arrow-key navigation also run after dispatch. The terminal runtime skips them when `PreventDefault()` was called; the GFX runtime skips them when `StopPropagation()` was called.
 - **Built-in control listeners**: behaviors such as text-control keydown editing and checkbox click/`Space` toggling (terminal port) are registered on the control at construction. Intercept them in the **capture** phase (`event.Capture()`) with `PreventDefault()` (for text-control keydown) and/or `StopPropagation()` (required for checkboxes).
 
 | Method | Stops current target listeners? | Stops ancestor phases? | Suppresses built-in default action? |

@@ -21,12 +21,12 @@ func TestKDPDiscovery(t *testing.T) {
 	parent := gfxtest.New(t, gfxtest.Config{})
 	child := gfxtest.New(t, gfxtest.Config{})
 
-	root, err := windowHost(parent.Window)
+	root, err := windowEngine(parent.Window)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	popup, err := windowHost(child.Window)
+	popup, err := windowEngine(child.Window)
 	if err != nil {
 		t.Fatal(err)
 	}

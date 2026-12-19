@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // Menu scopes queries to one menu and exposes its requested origin.
@@ -89,7 +89,7 @@ func (p *menuProjection) action(el dom.Element, button event.MouseButton) (func(
 
 // QueryContextMenu returns the deepest open overlay menu or nil.
 func (e *Environment) QueryContextMenu() dom.Element {
-	if _, _, open := host.ContextMenu(e.eng); !open {
+	if _, _, open := runtime.ContextMenu(e.eng); !open {
 		return nil
 	}
 	return lastMenu(e.Screen())
@@ -107,7 +107,7 @@ func lastMenu(screen domtest.Screen) dom.Element {
 func (e *Environment) ContextMenu() Menu {
 	e.t.Helper()
 	m := requiredMenu(e.t, e.Screen(), e.QueryContextMenu())
-	_, m.Origin, _ = host.ContextMenu(e.eng)
+	_, m.Origin, _ = runtime.ContextMenu(e.eng)
 	return m
 }
 

@@ -29,7 +29,7 @@ func TestPopupOverlay(t *testing.T) {
 			p := app.CreatePopup(w, gfx.PopupConfig{Width: 120, Height: 60, PopupSurface: tc.surface})
 			manual := app.CreatePopup(w, gfx.PopupConfig{Dismiss: gfx.DismissManual})
 			body := p.Body()
-			view := gfx.ViewOf(body)
+			host := gfx.HostOf(body)
 			body.AppendChild(element.Box().WithID("popup-content"))
 			base.start(t, 1)
 			defer base.stop(t)
@@ -44,10 +44,10 @@ func TestPopupOverlay(t *testing.T) {
 				}, "overlay size")
 				result := make(chan gfx.Rect, 1)
 				w.Post(func() {
-					if p.Body() != body || gfx.ViewOf(body) != view ||
+					if p.Body() != body || gfx.HostOf(body) != host ||
 						body.OwnerDocument() != w.Document() ||
 						w.Document().GetElementByID("popup-content") == nil {
-						t.Error("popup body, view or content missing in parent")
+						t.Error("popup body, host or content missing in parent")
 					}
 					if _, ok := p.GetComputedStyle(body); !ok {
 						t.Error("popup cannot read adopted body style")

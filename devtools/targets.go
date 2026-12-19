@@ -15,7 +15,7 @@ import (
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // InstallWindows attaches named GFX windows and panels to one dashboard during
@@ -32,9 +32,9 @@ func InstallWindows(
 	if len(windows) == 0 {
 		return nil, errors.New("devtools: no windows")
 	}
-	hosts := make(map[*host.Window]string, len(windows))
+	hosts := make(map[*runtime.Window]string, len(windows))
 	for name, win := range windows {
-		eng, err := windowHost(win)
+		eng, err := windowEngine(win)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
@@ -49,7 +49,7 @@ func InstallWindows(
 	}
 	hub := &targetHub{ctx: ctx, listener: l, opts: opts, open: openDashboard}
 	out := make(map[string]*inspector.Inspector, len(windows))
-	for _, eng := range slices.SortedFunc(maps.Keys(hosts), func(a, b *host.Window) int {
+	for _, eng := range slices.SortedFunc(maps.Keys(hosts), func(a, b *runtime.Window) int {
 		return strings.Compare(hosts[a], hosts[b])
 	}) {
 		name := hosts[eng]
@@ -95,12 +95,16 @@ func (h *targetHub) start() {
 	}()
 }
 
-func (h *targetHub) attach(name string, eng *host.Window) *inspector.Inspector {
+func (h *targetHub) attach(name string, eng *runtime.Window) *inspector.Inspector {
 	return h.register(name, eng, targetKind(eng))
 }
 
 // register publishes a route before the loop starts and retires it on host stop.
-func (h *targetHub) register(name string, eng *host.Window, kind string) *inspector.Inspector {
+func (h *targetHub) register(
+	name string,
+	eng *runtime.Window,
+	kind string,
+) *inspector.Inspector {
 	server := newTarget(eng, h.listener)
 	if h.opts.DisableServer {
 		server.install(h.opts, nil)
@@ -114,7 +118,7 @@ func (h *targetHub) register(name string, eng *host.Window, kind string) *inspec
 	server.install(h.opts, func() { h.open(h.ctx, server.insp.ServerAddr()+path) })
 
 	var popup int
-	eng.OnInspectPopup(func(child *host.Window) {
+	eng.OnInspectPopup(func(child *runtime.Window) {
 		if h.ctx.Err() != nil {
 			return
 		}

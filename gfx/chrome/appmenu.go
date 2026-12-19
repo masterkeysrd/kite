@@ -6,8 +6,8 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // AppMenuForm is the closed set of shapes the application menu slot can take:
@@ -121,8 +121,8 @@ func (a *AppMenu) Attach() {
 		return
 	}
 	a.attached = true
-	a.cancel = host.ObserveMenu(eng, a.sync)
-	a.release = host.RegisterAppMenuSlot(eng, a.opts.hasRenderer())
+	a.cancel = runtime.ObserveMenu(eng, a.sync)
+	a.release = runtime.RegisterAppMenuSlot(eng, a.opts.hasRenderer())
 	a.sync()
 }
 
@@ -172,9 +172,9 @@ func (a *AppMenu) sync() {
 	}
 	m := eng.AppMenu()
 	barForm, btnForm := a.looks()
-	form := host.AppMenuForm(eng)
+	form := runtime.AppMenuForm(eng)
 	if form == resolve.AppMenuAuto {
-		form = resolve.New(eng.Traits()).ResolveAppMenu(form, eng.Caps())
+		form = resolve.New(eng.Platform().Traits()).ResolveAppMenu(form, eng.Caps())
 	}
 	kind := appMenuNone
 	switch form {

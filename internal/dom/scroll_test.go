@@ -77,7 +77,7 @@ func TestElement_ScrollClamping(t *testing.T) {
 
 	host := NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = &mockScrollClampingLayout{maxSX: 50, maxSY: 100}
-	BindHost(doc, host)
+	BindHost(doc, host, &host.HostLoop)
 
 	// Programmatic ScrollTo exceeding boundaries
 	el.ScrollTo(9999, 9999)

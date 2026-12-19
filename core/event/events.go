@@ -116,7 +116,7 @@ const (
 	// EventStop precedes the shutdown of remaining hosts.
 	EventStop EventType = "stop"
 
-	// EventTrayChange reports a change in application tray support.
+	// EventTrayChange reports changes in app tray registrations or OS support.
 	EventTrayChange EventType = "traychange"
 
 	// EventAppMenuChange reports a change to the default application menu.

@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/testutil"
@@ -161,6 +162,52 @@ func TestWindowAppBridge(t *testing.T) {
 	})
 	if err := app.Run(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAppBridgeTrayChange(t *testing.T) {
+	driver := headless.NewDriver(headless.DriverConfig{})
+	mem := tray.NewMemoryTray()
+	driver.BindTray(mem)
+	app, err := New(headless.New(headless.Config{Driver: driver}), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	win := app.TestWindow(WindowConfig{})
+	item := app.CreateTray(TrayConfig{})
+	var calls int
+	var cancel func()
+	bridge := win.App()
+	notify := func() {
+		calls++
+		if win.Body() == nil || item.Tray() != mem {
+			t.Error("tray notification lost the document or registered item")
+		}
+		if calls == 1 {
+			if !win.Platform().SupportsTray() {
+				t.Error("missing initial backend tray availability")
+			}
+			bridge.Post(func() {
+				app.handleAppEvents([]backend.RawEvent{&backend.RawTraySupportEvent{}})
+			})
+
+			return
+		}
+
+		if win.Platform().SupportsTray() {
+			t.Error("tray support did not refresh")
+		}
+		cancel()
+		bridge.Post(func() {
+			app.emit(event.EventTrayChange)
+			win.Post(app.Quit)
+		})
+	}
+	win.Post(func() { cancel = bridge.OnTrayChange(notify) })
+
+	if err := app.Run(t.Context()); err != nil || calls != 2 {
+		t.Fatalf("Run = %v, tray notifications = %d, want 2", err, calls)
 	}
 }
 

@@ -306,7 +306,7 @@ func TestSelectionDrag_ClampsStaleOffsetsAndDetachedAnchor(t *testing.T) {
 	var hitNode coredom.Node = txt
 	var hitOffset = 63
 	host := NewStandaloneHost(doc, nil, nil)
-	BindHost(doc, host)
+	BindHost(doc, host, &host.HostLoop)
 	host.HostLoop.Layout = &stubHitTestLayout{
 		hit: func(x, y float32) (coredom.Node, int) {
 			return hitNode, hitOffset

@@ -12,19 +12,18 @@ import (
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
 func TestWindowOnStop(t *testing.T) {
 	for _, when := range []string{"during shutdown", "after shutdown"} {
 		t.Run(when, func(t *testing.T) {
-			eng := host.New(host.Options{Dormant: true})
-			loop := eng.Loop()
+			eng := runtime.New(runtime.Options{Dormant: true})
 			calls := 0
-			register := func() { loop.OnStop(func() { calls++ }) }
+			register := func() { eng.OnStop(func() { calls++ }) }
 			if when == "during shutdown" {
-				loop.OnStop(register)
+				eng.OnStop(register)
 			}
 			eng.Close()
 			if when == "after shutdown" {
@@ -155,7 +154,7 @@ func TestCreateRootLifetime(t *testing.T) {
 		{"close and reopen", 2, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			eng := host.New(host.Options{Dormant: true, Hidden: true})
+			eng := runtime.New(runtime.Options{Dormant: true, Hidden: true})
 			defer eng.Close()
 			body := eng.Document().Body()
 			mounted, cleaned := 0, 0
@@ -175,12 +174,12 @@ func TestCreateRootLifetime(t *testing.T) {
 			fonts := gfx.NewFontRegistry()
 			for range tc.opens {
 				done := make(chan struct{})
-				host.Loop(eng).RunLifecycle(func() { host.Activate(eng, fonts) })
+				runtime.Loop(eng).RunLifecycle(func() { runtime.Activate(eng, fonts) })
 				eng.PostMacro(func() { close(done) })
-				if err := host.RunSession(eng, done); err != nil {
+				if err := runtime.RunSession(eng, done); err != nil {
 					t.Fatal(err)
 				}
-				host.Loop(eng).RunLifecycle(func() {
+				runtime.Loop(eng).RunLifecycle(func() {
 					if child == nil {
 						child = body.FirstChild()
 					}
@@ -190,7 +189,7 @@ func TestCreateRootLifetime(t *testing.T) {
 				})
 			}
 			eng.Close()
-			host.Loop(eng).RunLifecycle(func() {
+			runtime.Loop(eng).RunLifecycle(func() {
 				if body.FirstChild() != nil || cleaned != tc.want {
 					t.Errorf("destroy left children or ran %d cleanups, want %d", cleaned, tc.want)
 				}
@@ -202,7 +201,7 @@ func TestCreateRootLifetime(t *testing.T) {
 func TestCreateRootContainer(t *testing.T) {
 	for _, name := range []string{"body", "imperative subtree"} {
 		t.Run(name, func(t *testing.T) {
-			eng := host.New(host.Options{Width: 100, Height: 80})
+			eng := runtime.New(runtime.Options{Width: 100, Height: 80})
 			defer eng.Close()
 			doc := eng.Document()
 			body := doc.Body()

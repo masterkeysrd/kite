@@ -6,7 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -142,7 +142,7 @@ func (t *MenuTrigger) IsOpen() bool {
 	if eng == nil {
 		return false
 	}
-	owner, open := host.MenuOwner(eng)
+	owner, open := runtime.MenuOwner(eng)
 	return open && owner == any(t.el)
 }
 
@@ -155,7 +155,7 @@ func (t *MenuTrigger) Detach() {
 }
 
 // closeOSPopups dismisses a menu showing in OS popup windows, which
-// [engine.Window.CloseContextMenu] does not reach.
-func closeOSPopups(eng *host.Window) {
-	host.CloseManagedMenu(eng)
+// [runtime.Window.CloseContextMenu] does not reach.
+func closeOSPopups(eng *runtime.Window) {
+	runtime.CloseManagedMenu(eng)
 }

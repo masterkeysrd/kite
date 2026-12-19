@@ -42,7 +42,7 @@ var (
 	_ dom.Disableable            = (*TextInputElement)(nil)
 	_ dom.FormControl            = (*TextInputElement)(nil)
 	_ dom.CaretOwner             = (*TextInputElement)(nil)
-	_ text.Host                  = (*TextInputElement)(nil)
+	_ text.Owner                 = (*TextInputElement)(nil)
 )
 
 // passwordMask is the placeholder text laid out for each grapheme cluster of a

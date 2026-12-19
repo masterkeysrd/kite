@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform/win32"
 )
 
-func openApp(opts appOptions) (platform.Platform, error) {
+func openApp(opts appOptions) (platform.WindowSystem, error) {
 	s := new(win32.System)
 	return s, s.Start(opts.StartOptions)
 }

@@ -45,7 +45,7 @@ var _ chrome.MenuRenderer = (*kitexMenuAdapter)(nil)
 type adapterBox struct {
 	*element.BoxElement
 	root  *kitex.Root
-	owner dom.Loop
+	owner internaldom.Loop
 }
 
 var _ dom.Element = (*adapterBox)(nil)
@@ -328,12 +328,12 @@ func renderContextMenu(p ContextMenuProps, children ...kitex.Node) kitex.Node {
 // window or panel the component is rendered into, at the given position in
 // window coordinates. Use it for custom triggers; [ContextMenu] covers the
 // usual ones. It is [chrome.ContextMenuOptions] applied by
-// [gfx.View.ShowContextMenu].
+// [gfx.Host.ShowContextMenu].
 func UseContextMenu(m menu.Menu, opts gfx.ContextMenuOptions) func(at gfx.Point) {
 	getDoc := UseDocument()
 	return func(at gfx.Point) {
-		if view := gfx.ViewOf(getDoc()); view != nil {
-			view.ShowContextMenu(m, at, opts)
+		if host := gfx.HostOf(getDoc()); host != nil {
+			host.ShowContextMenu(m, at, opts)
 		}
 	}
 }

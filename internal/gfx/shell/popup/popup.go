@@ -16,8 +16,8 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 )
@@ -30,16 +30,14 @@ const (
 	blurCheckDelay               = 25 * time.Millisecond
 )
 
-// Parent is what a [Host] takes from the window that owns it: the engine whose
+// Parent is what a [Manager] takes from the window that owns it: the engine whose
 // loop runs the menu stack, the native window, and the shared resources new
 // popup engines are built from.
 type Parent struct {
-	// Engine is the engine of the owning window. Its loop runs the host.
-	Engine *host.Window
+	// Engine is the engine of the owning window. Its loop runs the manager.
+	Engine *runtime.Window
 	// Window is the native window of the owning window.
 	Window backend.Window
-	// Traits are the platform conventions popup engines render with.
-	Traits backend.Traits
 	// Fonts is the registry shared by every engine of the app.
 	Fonts *text.FontRegistry
 	// Rasters shares immutable pixels across windows.
@@ -57,13 +55,13 @@ type OpenRequest struct {
 	// Options are the native window options.
 	Options backend.WindowOptions
 	// Engine is the popup's engine; its loop is the window's loop.
-	Engine *host.Window
+	Engine *runtime.Window
 	// Handle handles one event of the window on the window's loop.
 	Handle func(backend.RawEvent)
 	// Tray identifies a level anchored by the operating system tray.
 	Tray bool
 	// ParentEngine identifies the preceding level, or nil for a root.
-	ParentEngine *host.Window
+	ParentEngine *runtime.Window
 	// Bind supplies native placement and lifecycle messages before opening.
 	Bind func(func(MenuPlacement), func(), func(func()))
 	// Dismiss closes the menu from this level on the owning loop.
@@ -87,7 +85,7 @@ type menuLevel struct {
 	depth  int
 	kind   popupKind
 	shadow bool
-	eng    *host.Window
+	eng    *runtime.Window
 
 	reveal  func()
 	cursor  func(backend.Cursor)
@@ -143,10 +141,10 @@ func (l *menuLevel) markReady() {
 	}
 }
 
-// Host owns the popup windows and the menu stack of one window, the way a
+// Manager owns the popup windows and the menu stack of one window, the way a
 // browser page owns its dropdowns. The stack runs on the loop of the owning
 // window; every popup level is a child window with a loop of its own.
-type Host struct {
+type Manager struct {
 	p Parent
 
 	replacing *menuLevel
@@ -159,12 +157,12 @@ type Host struct {
 	bridge    *parentBridge
 }
 
-// New returns a Host for the window described by p.
-func New(p Parent) *Host { return &Host{p: p} }
+// New returns a Manager for the window described by p.
+func New(p Parent) *Manager { return &Manager{p: p} }
 
 // Show opens m as a context menu of the window at (x, y) and reports whether
 // it was handed to popup windows. It must run on the window's loop.
-func (h *Host) Show(m menu.Menu, x, y float32, opts shell.Options) bool {
+func (h *Manager) Show(m menu.Menu, x, y float32, opts shell.Options) bool {
 	if h == nil || m.IsEmpty() {
 		return false
 	}
@@ -188,7 +186,7 @@ func (h *Host) Show(m menu.Menu, x, y float32, opts shell.Options) bool {
 
 // ShowTrayMenu opens m as the menu of a tray item, anchored at anchor when
 // hasAnchor is true. It must run on the window's loop.
-func (h *Host) ShowTrayMenu(m menu.Menu, anchor geom.Rect, hasAnchor bool) bool {
+func (h *Manager) ShowTrayMenu(m menu.Menu, anchor geom.Rect, hasAnchor bool) bool {
 	if h == nil || m.IsEmpty() {
 		return false
 	}
@@ -201,7 +199,7 @@ func (h *Host) ShowTrayMenu(m menu.Menu, anchor geom.Rect, hasAnchor bool) bool 
 	return h.open(pres, m, anchor, shell.Options{})
 }
 
-func (h *Host) open(
+func (h *Manager) open(
 	pres *popupPresenter,
 	m menu.Menu,
 	anchor geom.Rect,
@@ -245,7 +243,7 @@ func (h *Host) open(
 	return true
 }
 
-func (h *Host) stackClosed(st *shell.Stack) {
+func (h *Manager) stackClosed(st *shell.Stack) {
 	h.mu.Lock()
 	if h.stack != st {
 		h.mu.Unlock()
@@ -261,7 +259,7 @@ func (h *Host) stackClosed(st *shell.Stack) {
 	}
 }
 
-func (h *Host) currentStack() *shell.Stack {
+func (h *Manager) currentStack() *shell.Stack {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.stack
@@ -269,7 +267,7 @@ func (h *Host) currentStack() *shell.Stack {
 
 // CloseAll closes the open menu stack, if any. It must run on the window's
 // loop.
-func (h *Host) CloseAll() {
+func (h *Manager) CloseAll() {
 	if h == nil {
 		return
 	}
@@ -281,7 +279,7 @@ func (h *Host) CloseAll() {
 // WindowFocusChanged closes parent-bridged menus on blur, including menus
 // without a native grab. The platform filters keyboard transfers to a grabbed
 // child. Run on the owning document loop.
-func (h *Host) WindowFocusChanged(focused bool) {
+func (h *Manager) WindowFocusChanged(focused bool) {
 	if h == nil {
 		return
 	}
@@ -297,13 +295,13 @@ func (h *Host) WindowFocusChanged(focused bool) {
 	}
 }
 
-func (h *Host) dismissLevel(depth int) {
+func (h *Manager) dismissLevel(depth int) {
 	if st := h.currentStack(); st != nil {
 		st.CloseFrom(depth)
 	}
 }
 
-func (h *Host) fail(lvl *menuLevel) {
+func (h *Manager) fail(lvl *menuLevel) {
 	lvl.open.Store(false)
 	lvl.focused.Store(false)
 	lvl.post(func() { lvl.awaiting, lvl.mapped = nil, false })
@@ -312,7 +310,7 @@ func (h *Host) fail(lvl *menuLevel) {
 
 // popupPresenter provides the OS popup windows of one open menu stack.
 type popupPresenter struct {
-	h             *Host
+	h             *Manager
 	kind          popupKind
 	trayAnchor    geom.Rect
 	hasTrayAnchor bool
@@ -377,16 +375,16 @@ var (
 // MeasureText implements [shell.TextMeasurer] with the popup engine's fonts.
 // It must run on the popup's loop, inside [popupSurface.Async].
 func (s *popupSurface) MeasureText(text string, fontSize float32) float32 {
-	return host.MeasureText(s.lvl.eng, text, fontSize)
+	return runtime.MeasureText(s.lvl.eng, text, fontSize)
 }
 
 // Env describes the popup's engine. It must run on the popup's loop.
 func (s *popupSurface) Env() shell.Env {
 	eng := s.lvl.eng
-	w, h, _ := host.ViewportSize(eng)
+	w, h, _ := runtime.ViewportSize(eng)
 	return shell.Env{
 		Document:       eng.Document(),
-		Traits:         eng.Traits(),
+		Traits:         eng.Platform().Traits(),
 		Theme:          eng.Theme(),
 		MaterialActive: materialBackdrop(eng),
 		Viewport:       geom.Size{Width: w, Height: h},
@@ -421,12 +419,12 @@ type popupGeometry struct {
 }
 
 // Show mounts face and sizes the popup's engine to it on the popup's loop. The
-// window is positioned and shown by [Host.frameDone], once a frame with the
+// window is positioned and shown by [Manager.frameDone], once a frame with the
 // mounted content ended.
 func (s *popupSurface) Show(face dom.Element, anchor geom.Rect, pl shell.Placement) bool {
 	lvl := s.lvl
 	h := s.p.h
-	_, _, scale := host.ViewportSize(h.p.Engine)
+	_, _, scale := runtime.ViewportSize(h.p.Engine)
 	h.syncLevelTheme(lvl)
 	g := lvl.mount(face, scale)
 	lvl.open.Store(true)
@@ -456,8 +454,8 @@ func (l *menuLevel) mount(face dom.Element, scale float32) popupGeometry {
 	wrap.AppendChild(face)
 	eng.Mount(wrap)
 
-	pal := shell.PaletteFor(eng.Traits(), eng.Theme(), materialBackdrop(eng))
-	sz := host.MeasureContentSize(eng, popupMeasureMaxWidth)
+	pal := shell.PaletteFor(eng.Platform().Traits(), eng.Theme(), materialBackdrop(eng))
+	sz := runtime.MeasureContentSize(eng, popupMeasureMaxWidth)
 	var insetW, insetH, insetL, insetT float32
 	if l.shadow {
 		insetW = winPopupShadowLeft + winPopupShadowRight
@@ -551,22 +549,22 @@ func (s *popupSurface) Hide() {
 	})
 }
 
-var errPopupHostClosed = errors.New("gfx: popup host closed")
+var errPopupManagerClosed = errors.New("gfx: popup manager closed")
 
-func (h *Host) levelAt(kind popupKind, depth int) *menuLevel {
+func (h *Manager) levelAt(kind popupKind, depth int) *menuLevel {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.cachedLevel(kind, depth)
 }
 
-func (h *Host) cachedLevel(kind popupKind, depth int) *menuLevel {
+func (h *Manager) cachedLevel(kind popupKind, depth int) *menuLevel {
 	if pool := h.pools[kind]; depth < len(pool) {
 		return pool[depth]
 	}
 	return nil
 }
 
-func (h *Host) storeLevel(kind popupKind, depth int, lvl *menuLevel) {
+func (h *Manager) storeLevel(kind popupKind, depth int, lvl *menuLevel) {
 	pool := h.pools[kind]
 	for len(pool) <= depth {
 		pool = append(pool, nil)
@@ -575,11 +573,12 @@ func (h *Host) storeLevel(kind popupKind, depth int, lvl *menuLevel) {
 	h.pools[kind] = pool
 }
 
-func (h *Host) ensureLevel(kind popupKind, depth int) (*menuLevel, error) {
+func (h *Manager) ensureLevel(kind popupKind, depth int) (*menuLevel, error) {
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
-		return nil, errPopupHostClosed
+
+		return nil, errPopupManagerClosed
 	}
 	if lvl := h.cachedLevel(kind, depth); lvl != nil {
 		h.mu.Unlock()
@@ -592,7 +591,8 @@ func (h *Host) ensureLevel(kind popupKind, depth int) (*menuLevel, error) {
 	if h.closed {
 		h.mu.Unlock()
 		h.release(lvl)
-		return nil, errPopupHostClosed
+
+		return nil, errPopupManagerClosed
 	}
 	h.storeLevel(kind, depth, lvl)
 	h.mu.Unlock()
@@ -601,16 +601,16 @@ func (h *Host) ensureLevel(kind popupKind, depth int) (*menuLevel, error) {
 
 // newLevel starts a popup level: its engine and loop run at once and its
 // native window is created on the app thread without waiting for it.
-func (h *Host) newLevel(kind popupKind, depth int) *menuLevel {
+func (h *Manager) newLevel(kind popupKind, depth int) *menuLevel {
 	parentEng := h.p.Engine
 	pref := parentEng.Theme().Preference
-	shadow := drawsClientShadow(kind, h.p.Traits)
+	shadow := drawsClientShadow(kind, h.p.Engine.Platform().Traits())
 	backdrop := popupBackdrop(shadow)
-	eng := host.NewForHandle(host.Options{
+	eng := runtime.NewForHandle(runtime.Options{
 		Width:                 popupDefaultWidth,
 		Height:                popupDefaultHeight,
 		ScaleFactor:           1,
-		Traits:                h.p.Traits,
+		Platform:              h.p.Engine.Platform(),
 		Fonts:                 h.p.Fonts,
 		Rasters:               h.p.Rasters,
 		ColorScheme:           parentEng.ColorScheme(),
@@ -641,7 +641,7 @@ func (h *Host) newLevel(kind popupKind, depth int) *menuLevel {
 		kind:      kind,
 		shadow:    shadow,
 		eng:       eng,
-		presented: func() uint64 { return host.PresentCount(eng) },
+		presented: func() uint64 { return runtime.PresentCount(eng) },
 	}
 	req := OpenRequest{
 		Tray:    kind == popupTray,
@@ -669,7 +669,7 @@ func (h *Host) newLevel(kind popupKind, depth int) *menuLevel {
 // level. Whether the level draws its own shadow was decided before the window
 // existed; the window is only asked to be see-through when it must be, and
 // whether it can be comes from its capabilities, never from its surface.
-func (h *Host) ready(lvl *menuLevel, win backend.Window, err error) {
+func (h *Manager) ready(lvl *menuLevel, win backend.Window, err error) {
 	if err == nil && lvl.kind == popupChild {
 		if !win.Capabilities().Has(backend.CapChildPopupWindow) {
 			err = errors.New("gfx: parent window does not support child popups")
@@ -696,7 +696,7 @@ func (h *Host) ready(lvl *menuLevel, win backend.Window, err error) {
 	})
 }
 
-func (h *Host) handle(lvl *menuLevel, raw backend.RawEvent) {
+func (h *Manager) handle(lvl *menuLevel, raw backend.RawEvent) {
 	eng := lvl.eng
 	switch r := raw.(type) {
 	case *backend.RawBeginFrameEvent:
@@ -724,7 +724,7 @@ func (h *Host) handle(lvl *menuLevel, raw backend.RawEvent) {
 // the previous menu's content. Submitted, not drawn: a backend holds the frame
 // until the window can take a buffer (a Wayland popup only after showing gave
 // it a role), and draws it as the window maps.
-func (h *Host) frameSubmitted(lvl *menuLevel) {
+func (h *Manager) frameSubmitted(lvl *menuLevel) {
 	p := lvl.awaiting
 	if p == nil || lvl.presented() <= p.presented {
 		return
@@ -734,7 +734,7 @@ func (h *Host) frameSubmitted(lvl *menuLevel) {
 	h.p.Main(func() { p.surface.place(p.anchor, p.geometry, p.placement) })
 }
 
-func (h *Host) visibilityChanged(lvl *menuLevel, visible bool) {
+func (h *Manager) visibilityChanged(lvl *menuLevel, visible bool) {
 	if !visible && lvl.hides.Load() > 0 {
 		lvl.hides.Add(-1)
 		return
@@ -750,7 +750,7 @@ func (h *Host) visibilityChanged(lvl *menuLevel, visible bool) {
 	}
 }
 
-func (h *Host) frame(lvl *menuLevel) {
+func (h *Manager) frame(lvl *menuLevel) {
 	eng := lvl.eng
 	h.frameSubmitted(lvl)
 	if cursor := eng.HoveredCursor(); cursor != lvl.lastCursor {
@@ -763,7 +763,7 @@ func (h *Host) frame(lvl *menuLevel) {
 	}
 }
 
-func (h *Host) scheduleBlurCheck() {
+func (h *Manager) scheduleBlurCheck() {
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
@@ -798,19 +798,19 @@ func (h *Host) scheduleBlurCheck() {
 }
 
 // release stops a level's loop and closes its engine and window.
-func (h *Host) release(lvl *menuLevel) {
+func (h *Manager) release(lvl *menuLevel) {
 	lvl.release(func() {})
 }
 
 // Cleanup closes the open menu stack and every popup window, deepest level
-// first, before the owning window closes. The host cannot be used afterwards.
+// first, before the owning window closes. The manager cannot be used afterwards.
 // It runs on the window's loop, or on the app thread once that loop stopped.
-func (h *Host) Cleanup() {
+func (h *Manager) Cleanup() {
 	h.CleanupThen(func() {})
 }
 
 // CleanupThen schedules done after all native close calls have been scheduled.
-func (h *Host) CleanupThen(done func()) {
+func (h *Manager) CleanupThen(done func()) {
 	if h == nil {
 		done()
 		return
@@ -851,7 +851,7 @@ const (
 	winPopupShadowLeft   float32 = 14
 )
 
-func materialBackdrop(eng *host.Window) bool { return eng.MaterialActive() }
+func materialBackdrop(eng *runtime.Window) bool { return eng.MaterialActive() }
 
 // drawsClientShadow reports whether popups of kind draw their own drop shadow.
 // The platform decides through its traits: where it draws popup shadows in the
@@ -875,12 +875,13 @@ func popupRootBackground(lvl *menuLevel) style.Color {
 	if lvl.shadow || lvl.eng.EffectiveBackdrop() != theme.BackdropOpaque {
 		return style.Transparent
 	}
-	return shell.PaletteFor(lvl.eng.Traits(), lvl.eng.Theme(), false).PopupBg
+
+	return shell.PaletteFor(lvl.eng.Platform().Traits(), lvl.eng.Theme(), false).PopupBg
 }
 
 // syncLevelTheme brings a popup engine's theme in line with the owning
 // window's. It runs on the popup's loop.
-func (h *Host) syncLevelTheme(lvl *menuLevel) {
+func (h *Manager) syncLevelTheme(lvl *menuLevel) {
 	parentTheme := h.p.Engine.Theme()
 	if lvl.eng.Theme().Preference != parentTheme.Preference {
 		lvl.eng.SetColorSchemePreference(parentTheme.Preference)

@@ -92,6 +92,14 @@ Windows and panels start closed. `Open` shows them at readiness unless `Hidden` 
 
 ## Tray-panel apps
 
+Register trays before `Run` and keep the `*gfx.TrayHandle` returned by `app.CreateTray`.
+Pass each handle through props or Kitex context to the components that manage that item.
+Its setters are safe from any goroutine, including before the backend opens the item.
+`ui.UseTray(handle)` reads the underlying tray, which is `nil` until it opens.
+`host.App().OnTrayChange(fn)` queues an initial refresh and forwards app `traychange`
+events to the document loop. Call the returned cancellation function there. A panel has no
+implicit tray: link it explicitly with `item.OnClick(item.TogglePanel(panel))`.
+
 For menu-bar / system-tray utilities with no main window, create the app in accessory mode, add one panel and one tray item, and bind them so a left click toggles the panel:
 
 ```go

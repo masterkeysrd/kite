@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/vdom"
 	domhost "github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
@@ -127,7 +127,7 @@ func (p TableRowProps) withStyle(s style.Style) TableRowProps { p.Style = s; ret
 // yields an inert root.
 func CreateRoot(container dom.Element) *kitex.Root {
 	root := domhost.CreateRoot(container, domhost.Config{})
-	if popup := host.OverlayHost(container); popup != nil {
+	if popup := runtime.OverlayHost(container); popup != nil {
 		popup.OnStop(root.Unmount)
 	}
 	return root

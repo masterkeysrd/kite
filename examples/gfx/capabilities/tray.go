@@ -363,6 +363,7 @@ func newPanelStyle() PanelStyle {
 
 // TrayPanelProps configures TrayPanelView.
 type TrayPanelProps struct {
+	Tray     *gfx.TrayHandle
 	Store    *capabilitiesStore
 	Actions  hostActions
 	TrayOnly bool
@@ -384,10 +385,10 @@ var TrayPanelView = kitex.FC("TrayPanelView", func(p TrayPanelProps) kitex.Node 
 	}, visible)
 
 	// Declaratively bind tray metadata and context menu from the panel.
-	ui.UseTrayIcon(snap.TrayIcon())
-	ui.UseTrayTitle(snap.TrayTitle())
-	ui.UseTrayTooltip(snap.TrayTooltip())
-	ui.UseTrayMenu(buildTrayMenu(store, snap, p.Actions, p.TrayOnly))
+	ui.UseTrayIcon(p.Tray, snap.TrayIcon())
+	ui.UseTrayTitle(p.Tray, snap.TrayTitle())
+	ui.UseTrayTooltip(p.Tray, snap.TrayTooltip())
+	ui.UseTrayMenu(p.Tray, buildTrayMenu(store, snap, p.Actions, p.TrayOnly))
 
 	setBadge := func(b trayBadgeState) {
 		store.setBadge(b, "TrayPanel")

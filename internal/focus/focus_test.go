@@ -321,8 +321,6 @@ func (v *testLayout) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	return geom.Rect{}, false
 }
 
-func (*testDocument) Loop() dom.Loop { return nil }
-
 var _ dom.Element = (*testObject)(nil)
 var _ dom.Document = (*testDocument)(nil)
 var _ render.Object = (*testRender)(nil)

@@ -7,7 +7,7 @@ const DefaultQuitDeadline = 5 * time.Second
 
 // Traits describes OS-level behavioural conventions that shared UI code needs
 // but must not derive from the OS name itself. A backend reports its Traits
-// through [Backend.Traits]; the app carries them on the engine options so
+// through [Backend.Traits]; the app shares them through its platform so
 // windows, panels, popups, and menus render with a single consistent
 // convention set.
 type Traits struct {

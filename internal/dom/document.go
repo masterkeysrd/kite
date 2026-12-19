@@ -40,6 +40,7 @@ type Document struct {
 
 	focusHandle FocusHandle
 	host        dom.Host
+	services    *HostLoop
 
 	selection *Selection
 
@@ -341,17 +342,15 @@ func (d *Document) Selection() dom.Selection {
 
 func (d *Document) clipboard() (context.Context, clipboard.Clipboard) {
 	ctx := context.Background()
-	if host, ok := dom.HostAs[interface {
-		// Clipboard returns the document loop's clipboard provider.
-		Clipboard() clipboard.Clipboard
-	}](d); ok {
-		if loop := LoopFor(d); loop != nil {
-			ctx = scheduler.WithTask(ctx, loop.Scheduler())
-		}
-
-		return ctx, host.Clipboard()
+	services := servicesFor(d)
+	if services == nil {
+		return ctx, nil
 	}
-	return ctx, nil
+	if services.Loop != nil {
+		ctx = scheduler.WithTask(ctx, services.Scheduler())
+	}
+
+	return ctx, services.Clipboard
 }
 
 // Host returns the target presenting this document, or nil for an unhosted tree.
@@ -361,9 +360,9 @@ func (d *Document) Host() dom.Host {
 	return d.host
 }
 
-// BindHost attaches a host before the document is published. Repeating the
-// same binding is harmless; replacing or clearing it is a programming error.
-func BindHost(doc dom.Document, host dom.Host) {
+// BindHost binds the host and its services before publication. Binding the
+// same host again does nothing; replacing or clearing it is a programming error.
+func BindHost(doc dom.Document, host dom.Host, services *HostLoop) {
 	d := doc.(*Document)
 	if d.host == host {
 		return
@@ -373,7 +372,7 @@ func BindHost(doc dom.Document, host dom.Host) {
 	}
 
 	d.assertMutable()
-	d.host = host
+	d.host, d.services = host, services
 }
 
 func (d *Document) CreateRange() dom.Range {

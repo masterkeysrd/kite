@@ -279,7 +279,7 @@ type queuePlatform struct {
 	last *seeThroughNative
 }
 
-var _ platform.Platform = (*queuePlatform)(nil)
+var _ platform.WindowSystem = (*queuePlatform)(nil)
 
 func (*queuePlatform) SupportsTray() bool               { return false }
 func (*queuePlatform) OpenTray() (tray.Tray, error)     { return tray.NewMemoryTray(), nil }

@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
@@ -48,7 +48,7 @@ type WindowConfig struct {
 	BackdropActive bool
 	// AppMenu is the initial application menu.
 	AppMenu menu.Menu
-	// Tray is the system tray bound to the engine.
+	// Tray supplies the backend for the stepped application's TrayHandle.
 	Tray tray.Tray
 	// Hidden starts the engine hidden (not visible).
 	Hidden bool
@@ -117,20 +117,23 @@ func (e *Environment) PaintOf(el dom.Element) Paint {
 		e.t.Fatal("PaintOf: missing element")
 		return Paint{}
 	}
-	return Paint{Background: host.Background(e.eng, el)}
+
+	return Paint{Background: runtime.Background(e.eng, el)}
 }
 
 // Canvas returns the recorded viewport fill on the test goroutine.
 func (e *Environment) Canvas() Paint { return Paint{Background: e.LastScene().CanvasColor()} }
 
-// Environment drives a GFX engine with an in-memory recording driver.
+// Environment drives a GFX runtime with an in-memory recording driver.
 type Environment struct {
 	domtest.Queries
 	// Window is the headless window under test.
 	Window *Window
+	// App manages the stepped application's tray registrations.
+	App *SteppedApp
 	// Driver provides simulated OS and display controls to the test goroutine.
 	Driver headless.Driver
-	eng    *host.Window
+	eng    *runtime.Window
 	// recorder captures frames and texture definitions from Window.
 	recorder *Recorder
 	// t receives parser and engine errors.
@@ -140,7 +143,7 @@ type Environment struct {
 	// winCtrl simulates native window-control state (maximize, minimize).
 	winCtrl *simulatedWindowControls
 	// opacity simulates a native whole-window opacity target.
-	opacity *simulatedOpacityHost
+	opacity *simulatedOpacityDriver
 }
 
 type simulatedWindowControls struct {
@@ -158,11 +161,11 @@ type simulatedWindowControls struct {
 }
 
 // syncState mirrors the simulated state into the engine's cached
-// WindowControlsHost snapshot and reports a window state change so
+// WindowControlsDriver snapshot and reports a window state change so
 // ui.UseWindowState consumers re-render.
-func (s *simulatedWindowControls) syncState(eng *host.Window) {
+func (s *simulatedWindowControls) syncState(eng *runtime.Window) {
 	s.mu.Lock()
-	state := host.WindowControlsState{
+	state := runtime.WindowControlsState{
 		Maximized:        s.maximized,
 		ControlsOnLeft:   s.controlsOnLeft,
 		SafeInset:        s.safeInset,
@@ -170,33 +173,33 @@ func (s *simulatedWindowControls) syncState(eng *host.Window) {
 		TitleBarControls: s.titleBar.Controls,
 	}
 	s.mu.Unlock()
-	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
+	runtime.ConfigureWindowControls(eng, func(h *runtime.WindowControlsDriver) {
 		h.Maximized = state.Maximized
 		h.ControlsOnLeft = state.ControlsOnLeft
 		h.SafeInset = state.SafeInset
 	})
-	host.SetTitleBarResolution(eng, state.TitleBarArea, state.TitleBarControls)
-	host.NotifyStateChange(eng)
+	runtime.SetTitleBarResolution(eng, state.TitleBarArea, state.TitleBarControls)
+	runtime.NotifyStateChange(eng)
 }
 
-type simulatedBackdropHost struct{ eng *host.Window }
+type simulatedBackdropDriver struct{ eng *runtime.Window }
 
-func (h simulatedBackdropHost) SetBackdrop(b gfx.Backdrop) {
+func (h simulatedBackdropDriver) SetBackdrop(b gfx.Backdrop) {
 	h.eng.SetBackdropActive(b != gfx.BackdropOpaque)
 }
 
-// simulatedOpacityHost simulates a native whole-window fade target
+// simulatedOpacityDriver simulates a native whole-window fade target
 // (NSWindow.setAlphaValue:, WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY,
 // canvas.style.opacity) for headless opacity tests. It speaks transparency,
 // like [backend.OpacityTarget].
-type simulatedOpacityHost struct {
+type simulatedOpacityDriver struct {
 	mu           sync.Mutex
 	transparency float32
 	supported    bool
 	calls        []float32
 }
 
-func (s *simulatedOpacityHost) setTransparency(transparency float32, applied func(native bool)) {
+func (s *simulatedOpacityDriver) setTransparency(transparency float32, applied func(native bool)) {
 	s.mu.Lock()
 	s.calls = append(s.calls, transparency)
 	native := s.supported
@@ -207,7 +210,7 @@ func (s *simulatedOpacityHost) setTransparency(transparency float32, applied fun
 	applied(native)
 }
 
-func (s *simulatedOpacityHost) current() float32 {
+func (s *simulatedOpacityDriver) current() float32 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.transparency
@@ -226,24 +229,25 @@ func New(t testing.TB, config Config) *Environment {
 		cfg.Tray = tray.NewMemoryTray()
 	}
 	win := NewWindow(t, cfg)
-	eng, _ := host.FromDocument(win.Document())
-	host.TrackBackgrounds(eng)
-	host.ConfigureBackdropHost(eng, simulatedBackdropHost{eng: eng})
+	eng, _ := runtime.FromDocument(win.Document())
+	runtime.TrackBackgrounds(eng)
+	runtime.ConfigureBackdropDriver(eng, simulatedBackdropDriver{eng: eng})
 	gfx.AttachContextMenuFallback(win)
 	e := &Environment{
+		App:    &win.application,
 		Window: win, Driver: win.Driver,
 		eng:      eng,
 		recorder: recorder,
 		t:        t,
 		winCtrl:  new(simulatedWindowControls),
-		opacity:  new(simulatedOpacityHost),
+		opacity:  new(simulatedOpacityDriver),
 	}
 	e.Queries = domtest.ForDocument(win.Document(), e.Flush)
-	host.ConfigureOpacityHost(eng, &host.OpacityHost{
+	runtime.ConfigureOpacityDriver(eng, &runtime.OpacityDriver{
 		OnSetTransparency: e.opacity.setTransparency,
 	})
 	sim := e.winCtrl
-	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
+	runtime.ConfigureWindowControls(eng, func(h *runtime.WindowControlsDriver) {
 		h.OnStartDrag = func() {
 			sim.mu.Lock()
 			sim.dragCount++
@@ -258,7 +262,7 @@ func New(t testing.TB, config Config) *Environment {
 			sim.mu.Lock()
 			sim.minimized = true
 			sim.mu.Unlock()
-			host.NotifyStateChange(eng)
+			runtime.NotifyStateChange(eng)
 		}
 		h.OnToggleMaximize = func() {
 			sim.mu.Lock()
@@ -306,13 +310,12 @@ func New(t testing.TB, config Config) *Environment {
 }
 
 // NewTrayPanel creates a tray-panel test environment that starts hidden and
-// wires its [tray.MemoryTray] so left-clicking the tray toggles panel
-// visibility automatically.
+// toggles panel visibility on a left click of the configured tray.
 func NewTrayPanel(t testing.TB, cfg Config) *Environment {
 	cfg.Headless.Hidden = true
 	e := New(t, cfg)
-	if mt := e.Tray(); mt != nil {
-		mt.OnClick(func(ev tray.ClickEvent) {
+	if h := e.App.TrayHandle; h != nil {
+		h.OnClick(func(ev tray.ClickEvent) {
 			if ev.Button == tray.ButtonLeft {
 				e.eng.SetVisible(!e.eng.Visible())
 			}
@@ -391,7 +394,7 @@ func (e *Environment) Screen() domtest.Screen { return e.Queries.Bind(e.t) }
 
 // FrameCount includes frames kept or submitted before the frame callback runs.
 func (e *Environment) FrameCount() int {
-	return int(host.PresentCount(e.eng))
+	return int(runtime.PresentCount(e.eng))
 }
 
 // AtlasUploadCount returns the number of distinct recorded texture definitions.
@@ -415,10 +418,14 @@ func (e *Environment) LastDisplayList() (*backend.DisplayList, bool) {
 	return e.recorder.LastList()
 }
 
-// Tray returns the engine's [tray.MemoryTray], or nil if overridden with a
-// non-MemoryTray backend.
+// Tray returns the configured [tray.MemoryTray], or nil for a different backend or no tray.
 func (e *Environment) Tray() *tray.MemoryTray {
-	mt, _ := e.eng.Tray().(*tray.MemoryTray)
+	if e.App.TrayHandle == nil {
+		return nil
+	}
+
+	mt, _ := e.App.TrayHandle.Tray().(*tray.MemoryTray)
+
 	return mt
 }
 
@@ -446,19 +453,19 @@ func (e *Environment) SetAppMenuHosted(hosted bool) {
 // AppMenuHosted reports whether the simulated OS menu bar shows the
 // application menu.
 func (e *Environment) AppMenuHosted() bool {
-	return host.AppMenuHosted(e.eng)
+	return runtime.AppMenuHosted(e.eng)
 }
 
 // SetAutoHeight marks whether the headless test engine behaves like an
 // auto-height panel during layout and ui.CreateRoot.
 func (e *Environment) SetAutoHeight(v bool) {
-	host.SetAutoHeight(e.eng, v)
+	runtime.SetAutoHeight(e.eng, v)
 }
 
 // MeasureContentHeight measures the laid-out content height of the mounted root
 // at width in logical pixels.
 func (e *Environment) MeasureContentHeight(width float32) float32 {
-	return host.MeasureContentHeight(e.eng, width)
+	return runtime.MeasureContentHeight(e.eng, width)
 }
 
 // ClickTray simulates a tray click on the bound [tray.MemoryTray] and flushes.
@@ -540,7 +547,7 @@ func (e *Environment) BackdropActive() bool {
 
 // Opacity returns the headless engine's current whole-window opacity in [0, 1].
 func (e *Environment) Opacity() float32 {
-	return host.Opacity(e.eng)
+	return runtime.Opacity(e.eng)
 }
 
 // SetOpacity updates the headless engine's whole-window opacity (clamped to
@@ -550,7 +557,7 @@ func (e *Environment) Opacity() float32 {
 // through a root layer.
 func (e *Environment) SetOpacity(opacity float32) {
 	e.t.Helper()
-	host.SetOpacity(e.eng, opacity)
+	runtime.SetOpacity(e.eng, opacity)
 	e.Flush()
 }
 
@@ -558,7 +565,7 @@ func (e *Environment) SetOpacity(opacity float32) {
 // client-side (through a root layer) because the native opacity target
 // declined to handle it.
 func (e *Environment) ClientOpacityActive() bool {
-	return host.ClientOpacityActive(e.eng)
+	return runtime.ClientOpacityActive(e.eng)
 }
 
 // SetNativeOpacitySupported toggles whether the simulated native window
@@ -709,9 +716,9 @@ func (e *Environment) ControlRegions() []backend.ControlRegion {
 // reports it, and flushes so titlebars dim or restore.
 func (e *Environment) SetActive(active bool) {
 	e.t.Helper()
-	host.SetWindowFocused(e.eng, active)
-	ev := event.NewBaseEvent(event.EventStateChange, host.Target(e.eng), false)
-	host.DeliverToHost(e.eng, ev)
+	runtime.SetWindowFocused(e.eng, active)
+	ev := event.NewBaseEvent(event.EventStateChange, runtime.Target(e.eng), false)
+	runtime.DeliverToHost(e.eng, ev)
 	e.Flush()
 }
 

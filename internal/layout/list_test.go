@@ -165,7 +165,7 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 	queries := &mockListLayout{}
 	host := internaldom.NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = queries
-	internaldom.BindHost(doc, host)
+	internaldom.BindHost(doc, host, &host.HostLoop)
 
 	createItem := func(isListItem bool) (dom.Node, layout.Node) {
 		el := doc.CreateElement("li", nil)

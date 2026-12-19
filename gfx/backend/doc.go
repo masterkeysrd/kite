@@ -1,4 +1,4 @@
-// Package backend defines the contracts between the GFX engine and a native
+// Package backend defines the contracts between the GFX runtime and a native
 // windowing backend: the [Backend] and [Window] interfaces a backend
 // implements, the [RawEvent] stream it feeds, creation options
 // ([StartOptions], [WindowOptions]) and the capability set each window reports

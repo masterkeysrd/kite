@@ -49,6 +49,10 @@ produce resolver warnings, not window failures.
 
 ## Loop ownership
 
+Use the window, panel or popup handle to schedule document work. `Post` queues a
+callback, `Update` lets the caller await the result, and `Pause` suspends tasks and
+frames until `Resume`. Listen for `close` on the handle and `stop` on the app.
+
 Setup before the first `Open` permits direct DOM access. `Close` retains the document,
 not setup access. While closed, queue work with `win.Post` or `win.Update`. The next
 successful `Open` runs queued tasks in order before `load`. Start reopening before
@@ -185,7 +189,7 @@ err = app.Run(ctx)
 - **`State() gfx.WindowState`** holds the actual values after fallbacks. **`Config() gfx.SurfaceConfig`** holds what the app asked for. Both are safe to call from any goroutine.
 - **`event.EventStateChange`** carries a `*gfx.WindowStateEvent` on the handle with the
   `State` snapshot and a `Changed` mask. Test flags with `Changed.Has(gfx.ChangedOpacity)`.
-- **`gfx.ViewOf(n)`** returns the `gfx.View` that owns a node, like the browser's `document.defaultView`. Use it for code that runs in both windows and panels. Use **`gfx.WindowOf(n)`** for window-only features and **`gfx.PanelOf(n)`** for panel-only features.
+- **`gfx.HostOf(n)`** returns the `gfx.Host` presenting a node's document. This GFX form of `dom.Host` works across windows, panels and popups. Use **`gfx.WindowOf(n)`** for window-only features and **`gfx.PanelOf(n)`** for panel-only features.
 - **`win.Layout()`** returns `dom.Layout` for geometry queries on the host loop.
   `dom.LayoutOf(n)` looks up the provider from a node or document.
   Use `GetBoundingClientRect(n)` for the scrolled border box in logical pixels.
@@ -350,6 +354,11 @@ func main() {
 Then select the family in a style: `style.S().FontFamily("Inter")`. Call `RegisterTTF` once per weight and italic combination, or `RegisterTTC` for a collection file. Embed font data rather than reading from disk if the same program also builds for the browser.
 
 ## Clipboard
+
+`host.Platform()` returns the same `gfx.Platform` for every host of the app.
+`Clipboard()` supplies the provider, `Traits()` supplies OS conventions, and
+`SupportsTray()` reads native tray availability published by the polling thread.
+The app owns the tray registrations, independently of that capability.
 
 An `App` installs `platform/clipboard`, the operating system's clipboard, so clipboard access works with no setup. Stepped test windows have no clipboard. Supply your own `core/clipboard.Clipboard` with `AppConfig.Clipboard` (or `gfxtest.WindowConfig.Clipboard`) when you want a fake in tests or a different provider.
 

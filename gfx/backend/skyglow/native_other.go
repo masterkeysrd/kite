@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-func openApp(appOptions) (platform.Platform, error) {
+func openApp(appOptions) (platform.WindowSystem, error) {
 	return nil, ErrUnsupportedPlatform
 }
 

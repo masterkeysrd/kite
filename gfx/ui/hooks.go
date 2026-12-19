@@ -13,7 +13,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 	domhost "github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -32,7 +31,7 @@ func currentScheme(doc dom.Document) gfx.ColorScheme {
 	if doc == nil {
 		return gfx.ColorSchemeUnknown
 	}
-	if h := gfx.ViewOf(doc); h != nil {
+	if h := gfx.HostOf(doc); h != nil {
 		return h.ColorScheme()
 	}
 	return gfx.ColorSchemeUnknown
@@ -53,7 +52,7 @@ func UseColorScheme() gfx.ColorScheme {
 		if doc == nil {
 			return nil
 		}
-		host := gfx.ViewOf(doc)
+		host := gfx.HostOf(doc)
 		if host == nil {
 			return nil
 		}
@@ -94,7 +93,7 @@ func UseViewport() gfx.Size {
 		if doc == nil {
 			return nil
 		}
-		host := gfx.ViewOf(doc)
+		host := gfx.HostOf(doc)
 		if host == nil {
 			return nil
 		}
@@ -123,7 +122,7 @@ func currentTheme(doc dom.Document) gfx.Theme {
 	if doc == nil {
 		return gfx.Theme{}
 	}
-	if h := gfx.ViewOf(doc); h != nil {
+	if h := gfx.HostOf(doc); h != nil {
 		return h.Theme()
 	}
 	return gfx.Theme{SystemScheme: currentScheme(doc)}.Normalized()
@@ -140,7 +139,7 @@ func UseTheme() gfx.Theme {
 		if doc == nil {
 			return nil
 		}
-		host := gfx.ViewOf(doc)
+		host := gfx.HostOf(doc)
 		if host == nil {
 			return nil
 		}
@@ -161,13 +160,13 @@ func currentClipboard(doc dom.Document) gfx.Clipboard {
 	if doc == nil {
 		return nil
 	}
-	if h := gfx.ViewOf(doc); h != nil {
-		return h.Clipboard()
+	if h := gfx.HostOf(doc); h != nil {
+		return h.Platform().Clipboard()
 	}
 	return nil
 }
 
-// UseClipboard returns the [Clipboard] provider installed on the host engine,
+// UseClipboard returns the [Clipboard] provider provided by the app platform,
 // or nil when none is configured.
 func UseClipboard() gfx.Clipboard {
 	getDoc := UseDocument()
@@ -184,23 +183,23 @@ func UseClipboard() gfx.Clipboard {
 
 func currentTraits(doc dom.Document) backend.Traits {
 	if doc != nil {
-		if h := gfx.ViewOf(doc); h != nil {
-			return h.Traits()
+		if h := gfx.HostOf(doc); h != nil {
+			return h.Platform().Traits()
 		}
 	}
 	return backend.Traits{ShortcutOS: "unknown"}
 }
 
-// UseTraits returns the host engine's [backend.Traits] conventions (shortcut
+// UseTraits returns the platform's [backend.Traits] conventions (shortcut
 // style, titlebar chrome, menu overlay look, and OS shell behaviours). Traits
-// are fixed per engine, so the value never changes across re-renders.
+// are fixed per app, so the value never changes across re-renders.
 func UseTraits() backend.Traits {
 	return currentTraits(UseDocument()())
 }
 
 // UseApp binds app actions to the current document's loop.
 func UseApp() gfx.AppBridge {
-	if s := gfx.ViewOf(UseDocument()()); s != nil {
+	if s := gfx.HostOf(UseDocument()()); s != nil {
 		return s.App()
 	}
 	return gfx.AppBridge{}
@@ -258,13 +257,13 @@ func UsePanel() *gfx.PanelHandle {
 //		return s.Display == gfx.DisplayStateMaximized
 //	})
 //
-// It uses [gfx.View.State] and [event.EventStateChange] behind a
+// It uses [gfx.Host.State] and [event.EventStateChange] behind a
 // selector. Outside a window or panel it selects from the zero state.
 func UseWindowState[T comparable](sel func(gfx.WindowState) T) T {
 	getDoc := UseDocument()
 	cur, setCur := kitex.UseState(selectState(getDoc(), sel))
 	kitex.UseEffectCleanup(func() func() {
-		s := gfx.ViewOf(getDoc())
+		s := gfx.HostOf(getDoc())
 		if s == nil {
 			return nil
 		}
@@ -283,7 +282,7 @@ func UseWindowState[T comparable](sel func(gfx.WindowState) T) T {
 }
 
 func selectState[T comparable](doc dom.Document, sel func(gfx.WindowState) T) T {
-	if s := gfx.ViewOf(doc); s != nil {
+	if s := gfx.HostOf(doc); s != nil {
 		return sel(s.State())
 	}
 	return sel(gfx.WindowState{})
@@ -368,16 +367,6 @@ func equalMenuCallbacksPresence(a, b menu.Menu) bool {
 	return true
 }
 
-func resolveTray(doc dom.Document) tray.Tray {
-	if doc == nil {
-		return nil
-	}
-	if h := gfx.ViewOf(doc); h != nil {
-		return h.Tray()
-	}
-	return nil
-}
-
 // UseAppMenu sets the window menu override while the
 // component is mounted, rebuilding the OS menu only when its structure or
 // visual metadata changes while always invoking the latest OnClick closures.
@@ -421,89 +410,69 @@ func UseAppMenu(m menu.Menu) {
 	})
 }
 
-// UseTray returns the [Tray] bound to the host engine, or nil if none is bound.
-// If a tray is attached after initial render, the component re-renders.
-func UseTray() tray.Tray {
-	getDoc := UseDocument()
-	bound, setBound := kitex.UseState(resolveTray(getDoc()))
+// UseTray returns the handle's underlying tray, or nil for a nil or unopened
+// handle. It refreshes the component on app traychange notifications.
+func UseTray(h *gfx.TrayHandle) tray.Tray {
+	app := UseApp()
+	version, setVersion := kitex.UseState(0)
 	kitex.UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
+		if h == nil {
 			return nil
 		}
-		eng, ok := host.FromDocument(doc)
-		if !ok {
-			return nil
-		}
-		cancel := host.ObserveTray(eng, func() {
-			setBound(resolveTray(doc))
-		})
-		if cur := resolveTray(doc); cur != bound() {
-			setBound(cur)
-		}
 
-		return cancel
-	})
-	return bound()
+		return app.OnTrayChange(func() { setVersion(version() + 1) })
+	}, h)
+	if h == nil {
+		return nil
+	}
+
+	return h.Tray()
 }
 
-// UseTrayIcon declaratively updates the bound tray's icon. No-op when no tray
-// is bound.
-func UseTrayIcon(icon tray.Icon) {
-	tr := UseTray()
+// UseTrayIcon sets the icon on h unless h is nil.
+func UseTrayIcon(h *gfx.TrayHandle, icon tray.Icon) {
 	kitex.UseEffect(func() {
-		if tr != nil {
-			tr.SetIcon(icon)
+		if h != nil {
+			h.SetIcon(icon)
 		}
-	}, tr, icon)
+	}, h, icon)
 }
 
-// UseTrayTitle declaratively updates the bound tray's title. No-op when no tray
-// is bound.
-func UseTrayTitle(title string) {
-	tr := UseTray()
+// UseTrayTitle sets the title on h unless h is nil.
+func UseTrayTitle(h *gfx.TrayHandle, title string) {
 	kitex.UseEffect(func() {
-		if tr != nil {
-			tr.SetTitle(title)
+		if h != nil {
+			h.SetTitle(title)
 		}
-	}, tr, title)
+	}, h, title)
 }
 
-// UseTrayTooltip declaratively updates the bound tray's tooltip. No-op when no
-// tray is bound.
-func UseTrayTooltip(tip string) {
-	tr := UseTray()
+// UseTrayTooltip sets the tooltip on h unless h is nil.
+func UseTrayTooltip(h *gfx.TrayHandle, tip string) {
 	kitex.UseEffect(func() {
-		if tr != nil {
-			tr.SetTooltip(tip)
+		if h != nil {
+			h.SetTooltip(tip)
 		}
-	}, tr, tip)
+	}, h, tip)
 }
 
-// UseTrayMenu declaratively updates the bound tray's menu, rebuilding the OS
+// UseTrayMenu declaratively updates the selected tray's menu, rebuilding the OS
 // tray menu only when its structure or visual metadata changes while always
-// invoking the latest OnClick closures. No-op when no tray is bound.
-func UseTrayMenu(m menu.Menu) {
-	tr := UseTray()
+// invoking the latest OnClick closures. No-op when absent.
+func UseTrayMenu(h *gfx.TrayHandle, m menu.Menu) {
+	st := kitex.UseMemo(func() *menuHookState { return &menuHookState{} }, h)
 	snapshot := m.Clone()
-	stateRef := kitex.UseRef(&menuHookState{})
 	kitex.UseEffectEveryRender(func() {
-		st := stateRef.Current
-		if tr == nil {
-			st.clearCallbacks()
-			st.bound = false
-			st.lastHost = nil
-			st.lastMenu = menu.Menu{}
+		if h == nil {
 			return
 		}
+
 		st.updateCallbacks(snapshot)
-		if !st.bound || st.lastHost != any(tr) ||
-			!st.lastMenu.EqualStructure(snapshot) ||
+		if !st.bound || !st.lastMenu.EqualStructure(snapshot) ||
 			!equalMenuCallbacksPresence(st.lastMenu, snapshot) {
 			st.bound = true
-			st.lastHost = any(tr)
 			st.lastMenu = snapshot
-			tr.SetMenu(wrapLiveMenu(snapshot, st))
+			h.SetMenu(wrapLiveMenu(snapshot, st))
 		}
 	})
 }

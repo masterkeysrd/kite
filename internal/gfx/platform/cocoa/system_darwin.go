@@ -22,7 +22,7 @@ func (*Window) PlacePopup(platform.Placement) bool { return false }
 
 var commands platform.Queue
 var commandSelector = objc.RegisterName("kiteCommands:")
-var _ platform.Platform = (*System)(nil)
+var _ platform.WindowSystem = (*System)(nil)
 var _ platform.Window = (*window)(nil)
 var _ platform.Waker = commandWake{}
 

@@ -1,8 +1,10 @@
 package dom
 
 import (
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
 // ScrollSteps queues scroll notifications for a rendering update.
@@ -17,25 +19,39 @@ type callbackScope interface {
 	InvokeListener(event.Listener, event.Event)
 }
 
-// HostLoop binds the host's task queue to its event and layout services.
-type HostLoop struct {
-	dom.Loop
-	Dispatcher *Dispatcher
-	Layout     dom.Layout
+// Loop exposes document scheduling and teardown independently of DOM task scope.
+type Loop interface {
+	// Scheduler returns the document queue to callers on any goroutine.
+	Scheduler() scheduler.Scheduler
+	// IsClosed reports from any goroutine whether the loop rejects work.
+	IsClosed() bool
+	// OnStop registers fn from any goroutine for permanent shutdown.
+	// The loop goroutine runs fn once in task scope so cleanup can mutate
+	// the DOM. If already stopped, OnStop runs fn immediately on the
+	// calling goroutine, without granting DOM access.
+	OnStop(fn func())
 }
 
-// StandaloneHost supplies services for documents without a port engine.
+// HostLoop binds the host's task queue to its event and layout services.
+type HostLoop struct {
+	Loop
+	Dispatcher *Dispatcher
+	Layout     dom.Layout
+	Clipboard  clipboard.Clipboard
+}
+
+// StandaloneHost supplies services for documents without a port runtime.
 type StandaloneHost struct {
 	event.Target
 	HostLoop
 	doc dom.Document
 }
 
-var _ dom.Loop = (*HostLoop)(nil)
+var _ Loop = (*HostLoop)(nil)
 var _ dom.Host = (*StandaloneHost)(nil)
 
 // NewStandaloneHost binds an optional queue and listener scope to a document.
-func NewStandaloneHost(doc dom.Document, loop dom.Loop, scope callbackScope) *StandaloneHost {
+func NewStandaloneHost(doc dom.Document, loop Loop, scope callbackScope) *StandaloneHost {
 	h := &StandaloneHost{doc: doc}
 	h.HostLoop = HostLoop{Loop: loop, Dispatcher: &Dispatcher{Scope: scope, Host: h}}
 
@@ -48,19 +64,19 @@ func (h *StandaloneHost) Document() dom.Document { return h.doc }
 // Layout returns the fixture's geometry provider.
 func (h *StandaloneHost) Layout() dom.Layout { return h.HostLoop.Layout }
 
-// Loop returns the standalone host's services.
-func (h *StandaloneHost) Loop() dom.Loop { return &h.HostLoop }
-
-// ResetHostForTest clears the host link only for fixtures simulating host
-// loss. The test must have exclusive access to the document and its loop.
-func ResetHostForTest(doc dom.Document) {
+// ResetHostForTest detaches the host and returns its services for rebinding.
+// The test must have exclusive access to the document and its loop.
+func ResetHostForTest(doc dom.Document) *HostLoop {
 	d := doc.(*Document)
 	d.assertMutable()
-	d.host = nil
+	services := d.services
+	d.host, d.services = nil, nil
+
+	return services
 }
 
 // LoopFor reads the host's immutable scheduling link without entering the DOM.
-func LoopFor(doc dom.Document) dom.Loop {
+func LoopFor(doc dom.Document) Loop {
 	if services := servicesFor(doc); services != nil {
 		return services.Loop
 	}
@@ -74,13 +90,7 @@ func servicesFor(doc dom.Document) *HostLoop {
 		return nil
 	}
 
-	if host, ok := d.host.(interface{ Loop() dom.Loop }); ok {
-		loop, _ := host.Loop().(*HostLoop)
-
-		return loop
-	}
-
-	return nil
+	return d.services
 }
 
 func dispatcherOf(doc dom.Document) *Dispatcher {

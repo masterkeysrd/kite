@@ -14,8 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 func TestInstallWindows(t *testing.T) {
@@ -80,9 +79,9 @@ func TestTargetHub(t *testing.T) {
 		popup := gfxtest.New(t, gfxtest.Config{
 			Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 		})
-		resolve := func(env *gfxtest.Environment) *host.Window {
+		resolve := func(env *gfxtest.Environment) *runtime.Window {
 			t.Helper()
-			eng, err := windowHost(env.Window)
+			eng, err := windowEngine(env.Window)
 			if err != nil {
 				t.Fatal(err)
 			}

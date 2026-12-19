@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/internal/dom"
 )
 
 func TestWaitForIdle(t *testing.T) {
@@ -34,7 +35,8 @@ func TestWaitForIdle(t *testing.T) {
 	win.Post(func() {
 		panel.Post(func() {
 			win.Post(func() {
-				win.Loop().Scheduler().QueueMicrotask(func() { calls.Add(1) })
+				queue := dom.LoopFor(win.Document()).Scheduler()
+				queue.QueueMicrotask(func() { calls.Add(1) })
 			})
 		})
 	})

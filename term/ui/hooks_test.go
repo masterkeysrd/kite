@@ -34,7 +34,7 @@ func TestUseViewportSize(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	window := &mockTerminal{doc: doc, scheduler: scheduler}
-	internaldom.BindHost(doc, window)
+	internaldom.BindHost(doc, window, &window.services)
 	layout := &mockViewportLayout{size: geom.Size{Width: 80, Height: 24}}
 	window.services.Layout = layout
 
@@ -88,8 +88,6 @@ type mockTerminal struct {
 	resume    *term.ProgramResume
 }
 
-func (m *mockTerminal) Loop() dom.Loop { return &m.services }
-
 func (m *mockTerminal) Layout() dom.Layout { return m.services.Layout }
 
 func (m *mockTerminal) SetTitle(title string) { m.title = title }
@@ -116,7 +114,7 @@ func TestUseTerminal(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	mockTerm := &mockTerminal{doc: doc, scheduler: scheduler}
-	internaldom.BindHost(doc, mockTerm)
+	internaldom.BindHost(doc, mockTerm, &mockTerm.services)
 	if doc.Host() != mockTerm || mockTerm.Document() != doc {
 		t.Fatal("terminal and document do not refer to each other")
 	}
@@ -185,7 +183,7 @@ func TestUseTitleAndUseBell(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	mockTerm := &mockTitleBellTerminal{scheduler: scheduler}
-	internaldom.BindHost(doc, mockTerm)
+	internaldom.BindHost(doc, mockTerm, &internaldom.HostLoop{})
 
 	container := doc.Body()
 
@@ -264,7 +262,7 @@ func TestUseWindowFocus(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	window := &mockTerminal{doc: doc, scheduler: scheduler}
-	internaldom.BindHost(doc, window)
+	internaldom.BindHost(doc, window, &window.services)
 	container := doc.Body()
 
 	var isFocused bool
@@ -318,7 +316,7 @@ func TestUseProgramResume(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	mockTerm := &mockTerminal{doc: doc, scheduler: scheduler}
-	internaldom.BindHost(doc, mockTerm)
+	internaldom.BindHost(doc, mockTerm, &mockTerm.services)
 
 	container := doc.Body()
 	root := ui.CreateRoot(container)

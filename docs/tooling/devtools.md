@@ -5,7 +5,7 @@ platforms: [Terminal, GFX]
 ---
 
 
-For GFX, install DevTools on the window before `Open`. For a terminal engine, use
+For GFX, install DevTools on the window before `Open`. For a terminal runtime, use
 `devtools.Install(eng, opts)` before entering its loop.
 
 ```go

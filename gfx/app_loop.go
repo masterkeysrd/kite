@@ -261,10 +261,15 @@ func updateTask(ctx context.Context, fn func(), done func(promise.None, error)) 
 	}
 }
 
+type steppedWindow interface {
+	SteppedApplication() event.EventTarget
+}
+
 // AppBridge posts app actions and routes answers to one window's loop.
 type AppBridge struct {
-	app *App
-	ctx context.Context
+	stepped event.EventTarget
+	app     *App
+	ctx     context.Context
 }
 
 // Invoke runs fn as an app task. Its window-owned result follows the promise
@@ -286,8 +291,53 @@ func (b AppBridge) Post(fn func()) {
 	}
 }
 
+// OnTrayChange posts fn to the document loop after subscription and on each
+// app traychange. Call and cancel on the document loop. Neither waits for the app.
+func (b AppBridge) OnTrayChange(fn func()) func() {
+	if fn == nil || b.ctx == nil {
+		return func() {}
+	}
+
+	loop := scheduler.FromContext(b.ctx)
+	var cancelled atomic.Bool
+	notify := func(event.Event) {
+		loop.QueueMacrotask(func() {
+			if !cancelled.Load() {
+				fn()
+			}
+		})
+	}
+	if b.stepped != nil {
+		sub := b.stepped.AddEventListener(event.EventTrayChange, notify)
+		notify(nil)
+
+		return func() {
+			cancelled.Store(true)
+			sub.Cancel()
+		}
+	}
+
+	var sub event.Subscription
+	b.Post(func() {
+		sub = b.app.AddEventListener(event.EventTrayChange, notify)
+		notify(nil)
+	})
+
+	return func() {
+		cancelled.Store(true)
+		b.Post(func() { sub.Cancel() })
+	}
+}
+
 // App returns the bridge for callbacks on this window or panel's loop.
 func (s *surface) App() AppBridge {
 	ctx := scheduler.WithTask(context.Background(), s.host.Scheduler())
-	return AppBridge{app: s.app, ctx: ctx}
+	bridge := AppBridge{app: s.app, ctx: ctx}
+	if s.app == nil {
+		if w, ok := s.host.Document().Host().(steppedWindow); ok {
+			bridge.stepped = w.SteppedApplication()
+		}
+	}
+
+	return bridge
 }

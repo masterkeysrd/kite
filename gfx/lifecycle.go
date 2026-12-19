@@ -6,7 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // QuitPolicy selects the response to closing the last window without a tray.
@@ -107,7 +107,7 @@ func (a *App) requestWindowVote(w *windowEvents, v *quitVote) {
 	if !time.Now().Before(v.until) {
 		return
 	}
-	allow := host.RequestQuit(w.eng)
+	allow := runtime.RequestQuit(w.eng)
 	answered := time.Now()
 	a.schedule(func() {
 		if a.life.vote == v && answered.Before(v.until) {

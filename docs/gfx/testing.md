@@ -4,7 +4,7 @@ description: Drive a GFX app without a window using gfxtest, send clicks and key
 platforms: [GFX]
 ---
 
-`gfx/gfxtest` runs the GFX engine with an in-memory driver. It records what the engine asks the GPU to draw instead of opening a window or reading pixels, so tests are fast and run on every operating system.
+`gfx/gfxtest` runs the GFX runtime with an in-memory driver. It records what the runtime asks the GPU to draw instead of opening a window or reading pixels, so tests are fast and run on every operating system.
 
 ## A first test
 
@@ -207,6 +207,9 @@ production loops do not wait for one another or change their scheduling.
 
 `gfxtest.New` attaches the overlay context menu fallback and supplies a memory tray.
 Use `cfg.Headless.Tray` for a custom tray or `cfg.NoTray = true` to omit the default.
+Pass `env.App.TrayHandle` to components as a prop. For more items, keep the handle
+returned by `env.App.RegisterTray(mem)` for each memory tray. Registration dispatches
+`traychange` without replacing the configured handle.
 `gfxtest.NewTrayPanel(t, cfg)` starts hidden.
 
 | Method | Use it to |

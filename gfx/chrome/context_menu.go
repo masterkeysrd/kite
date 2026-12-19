@@ -4,7 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -24,7 +24,7 @@ func (o ContextMenuOptions) shell() shell.Options {
 	return shell.Options{Renderer: o.Renderer, Placement: o.Placement}
 }
 
-func engineOf(el dom.Element) *host.Window {
+func engineOf(el dom.Element) *runtime.Window {
 	if el == nil {
 		return nil
 	}
@@ -32,7 +32,7 @@ func engineOf(el dom.Element) *host.Window {
 	if doc == nil {
 		return nil
 	}
-	eng, _ := host.FromDocument(doc)
+	eng, _ := runtime.FromDocument(doc)
 	return eng
 }
 

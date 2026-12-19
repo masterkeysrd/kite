@@ -254,7 +254,7 @@ func TestRunAfterCloseReturnsImmediately(t *testing.T) {
 func TestOffscreenDefaults(t *testing.T) {
 	headless := gfxtest.NewWindow(t, gfxtest.WindowConfig{})
 	defer headless.Close()
-	if headless.Clipboard() != nil {
+	if headless.Platform().Clipboard() != nil {
 		t.Fatal("headless engine has a clipboard by default")
 	}
 	if headless.ScaleFactor() != 1 {
@@ -269,7 +269,7 @@ func TestOffscreenDefaults(t *testing.T) {
 		ScaleFactor: 3,
 	})
 	defer custom.Close()
-	if custom.Clipboard() != gfx.Clipboard(clip) {
+	if custom.Platform().Clipboard() != gfx.Clipboard(clip) {
 		t.Fatal("Config.Clipboard was not applied")
 	}
 	if custom.ScaleFactor() != 3 {

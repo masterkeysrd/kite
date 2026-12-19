@@ -113,6 +113,10 @@ For a pipe, pass its read end to `WithInput`. If a non-file reader can block ind
 
 ## Services on the document
 
+Use `Scheduler()` to queue work from another goroutine or `PostMacro` on the
+concrete engine to post a task. Register `OnStop` or `OnClose` on the engine
+before shutdown. With a `term.Terminal`, use `AddEventListener` for `stop` or `close`.
+
 Use `term.TerminalFrom(doc)` rather than writing terminal escapes into standard output. Do not rely on host integration as the only way to show an important message, as terminals vary in which protocols they support.
 
 | Method (`term.Terminal`) | Service |

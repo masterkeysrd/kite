@@ -66,9 +66,12 @@
 // goroutine and are applied on the platform thread. Listen for event.EventStateChange
 // on the handle. Register during setup, on the host loop while open, or via
 // [App.Update] while closed. Registrations survive reopening.
-// [ViewOf] finds the window, panel or popup that owns a node, like the browser's
-// document.defaultView. Use [WindowOf] or [PanelOf] for role-specific features.
-// On the document loop, ViewOf(n).GetComputedStyle(n) returns a copy of the
+// [HostOf] finds the [Host] presenting a node's document. Use [WindowOf] or
+// [PanelOf] for role-specific features. Host.Platform provides the app-wide
+// clipboard, platform conventions and native tray availability. Trays belong
+// to the application. Pass the [TrayHandle] returned by [App.CreateTray]
+// to components that manage that item.
+// On the document loop, HostOf(n).GetComputedStyle(n) returns a copy of the
 // resolved style and may refresh pending style and layout.
 //
 // [App.CreatePopup] creates a child document with a fixed parent. Mount content

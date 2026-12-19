@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 const idleWait = 24 * time.Hour
@@ -20,7 +20,7 @@ type mainRunner func(fn func())
 func runInline(fn func()) { fn() }
 
 var _ backend.Inbox = (*engine.Loop[backend.RawEvent])(nil)
-var _ host.WindowTarget = (*windowEvents)(nil)
+var _ runtime.WindowTarget = (*windowEvents)(nil)
 
 // eventPoller is the part of a backend the app loop drives.
 type eventPoller interface {
@@ -189,7 +189,7 @@ type windowEvents struct {
 	// Native and document bindings.
 	app     *App
 	s       *surface
-	eng     *host.Window
+	eng     *runtime.Window
 	win     backend.Window
 	id      backend.WindowID
 	onClose func() bool
@@ -266,17 +266,17 @@ func (d *windowEvents) handle(raw backend.RawEvent) {
 			d.app.focused.CompareAndSwap(w, nil)
 		}
 	}
-	d.syncShell(host.DispatchWindow(d.eng, raw))
+	d.syncShell(runtime.DispatchWindow(d.eng, raw))
 }
 
-func (d *windowEvents) syncShell(update host.WindowUpdate) {
+func (d *windowEvents) syncShell(update runtime.WindowUpdate) {
 	switch {
 	case update.Frame != nil:
 		d.s.applyFrame(update)
 	case update.CapsChanged:
 		d.s.syncAppMenu()
-	case update.Focus != host.FocusUnchanged:
-		focused := update.Focus == host.FocusGained
+	case update.Focus != runtime.FocusUnchanged:
+		focused := update.Focus == runtime.FocusGained
 		d.eng.CloseContextMenu()
 		d.s.menus().WindowFocusChanged(focused)
 		d.refreshState()
@@ -306,7 +306,7 @@ func (d *windowEvents) closeWindow() {
 		return
 	}
 	d.stop.Do(func() {
-		host.Loop(d.eng).BeginShutdown()
+		runtime.Loop(d.eng).BeginShutdown()
 		d.disconnect()
 		d.cancel()
 	})
@@ -314,7 +314,7 @@ func (d *windowEvents) closeWindow() {
 
 func (d *windowEvents) stopped() {
 	if o := d.app.observer; o != nil {
-		host.Loop(d.eng).ObserveActivity(nil)
+		runtime.Loop(d.eng).ObserveActivity(nil)
 		defer o.Stopped(d.id)
 	}
 	for _, p := range slices.Backward(d.s.overlays) {
@@ -322,7 +322,7 @@ func (d *windowEvents) stopped() {
 		p.app.schedule(p.forget)
 	}
 	if d.ctx == nil {
-		host.NotifyClose(d.eng)
+		runtime.NotifyClose(d.eng)
 	}
 	d.disconnect()
 	d.app.detachEngine(d.eng)
@@ -368,10 +368,10 @@ func (d *windowEvents) releaseSession() {
 
 func (d *windowEvents) frame() {
 	eng := d.eng
-	if w := d.s.window; w != nil && host.Ready(eng) && w.showPending.Swap(false) {
+	if w := d.s.window; w != nil && runtime.Ready(eng) && w.showPending.Swap(false) {
 		d.win.Show()
 	}
-	if p := d.s.panel; p != nil && p.pendingShow && host.Ready(eng) {
+	if p := d.s.panel; p != nil && p.pendingShow && runtime.Ready(eng) {
 		p.mapWindow()
 	}
 	d.s.checkAppMenuSlot()

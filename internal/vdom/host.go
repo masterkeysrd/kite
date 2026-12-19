@@ -33,7 +33,7 @@ func DocumentOf(h kitex.Host) dom.Document {
 type domHost struct {
 	container dom.Element
 	text      TextFactory
-	loop      dom.Loop
+	loop      internaldom.Loop
 }
 
 var _ kitex.Host = (*domHost)(nil)
@@ -72,15 +72,15 @@ type loopRef struct {
 
 // loopState pairs an immutable scheduler with its live close signal.
 type loopState struct {
-	owner dom.Loop
+	owner internaldom.Loop
 	queue scheduler.Scheduler
 }
 
 var _ internaldom.LoopCache = (*loopRef)(nil)
-var _ dom.Loop = (*loopRef)(nil)
+var _ internaldom.Loop = (*loopRef)(nil)
 
 // SetLoop replaces the cached queue on adoption, including into an orphan.
-func (r *loopRef) SetLoop(loop dom.Loop) {
+func (r *loopRef) SetLoop(loop internaldom.Loop) {
 	if loop == nil {
 		r.current.Store(nil)
 		return

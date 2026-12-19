@@ -5,7 +5,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -21,7 +20,7 @@ type switchableLoop struct {
 	hooks  []func()
 }
 
-var _ dom.Loop = (*switchableLoop)(nil)
+var _ internaldom.Loop = (*switchableLoop)(nil)
 
 func (l *switchableLoop) AssertInTask() {
 	if l.idle.Load() {
@@ -55,7 +54,8 @@ func TestHostScheduleWithoutDOMAccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			loop := new(switchableLoop)
 			doc := internaldom.NewDocument()
-			internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, loop, loop))
+			fixture := internaldom.NewStandaloneHost(doc, loop, loop)
+			internaldom.BindHost(doc, fixture, &fixture.HostLoop)
 			container := doc.Body()
 			if tt.adopt {
 				container = internaldom.NewDocument().CreateElement("box", nil)

@@ -8,13 +8,15 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
-type Host interface {
+// Owner is the editable element that receives the controller's events.
+type Owner interface {
 	dom.Element
+	// DispatchEvent delivers an editing event on the document loop.
 	DispatchEvent(event.Event)
 }
 
 type Controller struct {
-	host           Host
+	owner          Owner
 	ContentElement dom.Element
 	buf            *Buffer
 	preedit        *preedit
@@ -41,7 +43,7 @@ type Controller struct {
 	selectionEnd   int
 
 	// lastNotifiedSelStart and lastNotifiedSelEnd track the last (selectionStart,
-	// selectionEnd) offsets dispatched via EventSelectionChange on b.host.
+	// selectionEnd) offsets dispatched via EventSelectionChange on b.owner.
 	lastNotifiedSelStart int
 	lastNotifiedSelEnd   int
 
@@ -92,23 +94,23 @@ func (b *Controller) emitInput() {
 	if b.onChange != nil {
 		b.onChange(val)
 	}
-	b.host.DispatchEvent(event.NewInput(val))
+	b.owner.DispatchEvent(event.NewInput(val))
 }
 
 // Init initialises the base with its dependencies.
-// host is the outer dom.Element (the shadow host for the control).
+// owner is the outer dom.Element (the shadow host for the control).
 // ContentElement is the inner block element whose IFC children form the text layout.
 // buf is the editor buffer.
 // isMultiline distinguishes textarea (true) from input (false).
 // sync is the concrete element's sync callback.
 func (b *Controller) Init(
-	host Host,
+	owner Owner,
 	content dom.Element,
 	buf *Buffer,
 	isMultiline bool,
 	sync func(),
 ) {
-	b.host = host
+	b.owner = owner
 	b.ContentElement = content
 	b.buf = buf
 	b.isMultiline = isMultiline
@@ -123,16 +125,16 @@ func (b *Controller) Init(
 
 // WireTextControlEvents wires up default key bindings and mouse events.
 func (b *Controller) WireTextControlEvents() {
-	b.host.AddEventListener(event.EventFocus, func(event.Event) {
+	b.owner.AddEventListener(event.EventFocus, func(event.Event) {
 		b.needsScrollIntoView = true
 		b.UpdateSelectionRange()
 	})
 
-	b.host.AddEventListener(event.EventBlur, func(event.Event) { b.cancelComposition() })
-	b.host.AddEventListener(event.EventMouseDown, b.handleMouseDown)
-	b.host.AddEventListener(event.EventKeyDown, b.handleKeyDown)
-	b.host.AddEventListener(event.EventCopy, b.handleCopy)
-	b.host.AddEventListener(event.EventCut, b.handleCut)
+	b.owner.AddEventListener(event.EventBlur, func(event.Event) { b.cancelComposition() })
+	b.owner.AddEventListener(event.EventMouseDown, b.handleMouseDown)
+	b.owner.AddEventListener(event.EventKeyDown, b.handleKeyDown)
+	b.owner.AddEventListener(event.EventCopy, b.handleCopy)
+	b.owner.AddEventListener(event.EventCut, b.handleCut)
 }
 
 // HandleDefaultAction performs post-dispatch default actions for the text
@@ -171,7 +173,7 @@ func (b *Controller) setLineAffinity(x float32) {
 // It moves the cursor to end and triggers a sync.
 func (b *Controller) SetSelectionRange(start, end int) {
 	if internaldom.CheckPhases {
-		internaldom.AssertMutable(b.host)
+		internaldom.AssertMutable(b.owner)
 	}
 	maxLen := len(b.buf.Value())
 	if start < 0 {
@@ -224,9 +226,9 @@ func (b *Controller) CaretPosition() geom.Point {
 	if layout == nil {
 		return geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
 	}
-	border, ok := layout.GetBoundingClientRect(b.host)
+	border, ok := layout.GetBoundingClientRect(b.owner)
 	b.updateCaret(layout, ok && border.Size != b.lastKnownBounds.Size)
-	content, hasContent := layout.GetContentRect(b.host)
+	content, hasContent := layout.GetContentRect(b.owner)
 	caret := geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
 	if ok && hasContent {
 		caret.X += content.Origin.X - border.Origin.X
@@ -236,7 +238,7 @@ func (b *Controller) CaretPosition() geom.Point {
 }
 
 func (b *Controller) caretLayout() CaretLayout {
-	return CaretLayoutOf(dom.LayoutOf(b.host.OwnerDocument()))
+	return CaretLayoutOf(dom.LayoutOf(b.owner.OwnerDocument()))
 }
 
 func (b *Controller) updateCaret(layout CaretLayout, resized bool) {
@@ -279,14 +281,14 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 		return
 	}
 
-	border, hasBorder := v.GetBoundingClientRect(b.host)
-	content, hasContent := v.GetContentRect(b.host)
+	border, hasBorder := v.GetBoundingClientRect(b.owner)
+	content, hasContent := v.GetContentRect(b.owner)
 	if !hasBorder || !hasContent {
 		return
 	}
 	inset := geom.Point{X: content.Origin.X - border.Origin.X, Y: content.Origin.Y - border.Origin.Y}
 
-	scrollX, scrollY := b.host.Scroll()
+	scrollX, scrollY := b.owner.Scroll()
 
 	targetX := me.Local.X - inset.X + scrollX
 	targetY := me.Local.Y - inset.Y + scrollY
@@ -307,7 +309,7 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 	b.isDragging = true
 
 	// Register global document listeners for dragging.
-	doc := b.host.OwnerDocument()
+	doc := b.owner.OwnerDocument()
 	b.clearDragSubscriptions()
 	b.mouseMoveSub = doc.AddEventListener(event.EventMouseMove, b.handleMouseMove)
 	b.mouseUpSub = doc.AddEventListener(event.EventMouseUp, b.handleMouseUp)
@@ -334,8 +336,8 @@ func (b *Controller) handleMouseMove(ev event.Event) {
 		return
 	}
 
-	scrollX, scrollY := b.host.Scroll()
-	content, ok := v.GetContentRect(b.host)
+	scrollX, scrollY := b.owner.Scroll()
+	content, ok := v.GetContentRect(b.owner)
 	if !ok {
 		return
 	}
@@ -384,7 +386,7 @@ func (b *Controller) ScrollCursorIntoView() {
 	if layout == nil {
 		return
 	}
-	bounds, clip, hasClip := layout.GetScrolledAbsoluteBounds(b.host)
+	bounds, clip, hasClip := layout.GetScrolledAbsoluteBounds(b.owner)
 	previous := b.lastKnownBounds
 	if hasClip {
 		b.lastKnownBounds = bounds
@@ -394,7 +396,7 @@ func (b *Controller) ScrollCursorIntoView() {
 		return
 	}
 	b.needsScrollIntoView = false
-	content, ok := layout.GetContentRect(b.host)
+	content, ok := layout.GetContentRect(b.owner)
 	if !ok {
 		return
 	}
@@ -410,7 +412,7 @@ func (b *Controller) ScrollCursorIntoView() {
 			visible = visible.Intersect(geom.Rect{Size: viewport})
 		}
 	}
-	x, y := b.host.Scroll()
+	x, y := b.owner.Scroll()
 	nextX, nextY := x, y
 	if visible.Size.Width > 0 && visible.Size.Height > 0 {
 		nextX = scrollToReveal(x, content.Origin.X+b.lastKnownCX-visible.Origin.X, visible.Size.Width)
@@ -419,11 +421,11 @@ func (b *Controller) ScrollCursorIntoView() {
 			nextX = 0
 		}
 	}
-	maxX, maxY := layout.GetMaxScroll(b.host)
+	maxX, maxY := layout.GetMaxScroll(b.owner)
 	nextX = max(0, min(nextX, maxX+max(0, content.Size.Width-visible.Size.Width)))
 	nextY = max(0, min(nextY, maxY+max(0, content.Size.Height-visible.Size.Height)))
 	if x != nextX || y != nextY {
-		internaldom.ApplyLayoutScroll(b.host, nextX, nextY)
+		internaldom.ApplyLayoutScroll(b.owner, nextX, nextY)
 	}
 }
 
@@ -634,7 +636,7 @@ func (b *Controller) notifySelectionChange() {
 	}
 	b.lastNotifiedSelStart = b.selectionStart
 	b.lastNotifiedSelEnd = b.selectionEnd
-	b.host.DispatchEvent(event.NewSelectionChange(b.selectionStart, b.selectionEnd))
+	b.owner.DispatchEvent(event.NewSelectionChange(b.selectionStart, b.selectionEnd))
 }
 
 // UpdateSelectionRange programmatically updates the document's selection
@@ -660,7 +662,7 @@ func (b *Controller) UpdateSelectionRange() {
 		b.selectionEnd = b.buf.ByteOffset()
 	}
 
-	if doc := b.host.OwnerDocument(); doc != nil && doc.IsFocused(b.host) {
+	if doc := b.owner.OwnerDocument(); doc != nil && doc.IsFocused(b.owner) {
 		sel := doc.Selection()
 		startOffset := b.selectionStart
 		endOffset := b.selectionEnd
@@ -779,7 +781,7 @@ func (b *Controller) InvalidateCaret() {
 func (b *Controller) RequestCaretScroll() { b.needsScrollIntoView = true }
 func (b *Controller) ResetBuffer(value string) {
 	if internaldom.CheckPhases {
-		internaldom.AssertMutable(b.host)
+		internaldom.AssertMutable(b.owner)
 	}
 	b.preedit = nil
 	b.buf = NewBuffer(value)

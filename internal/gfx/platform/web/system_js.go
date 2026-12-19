@@ -57,7 +57,7 @@ type System struct {
 }
 type window struct{ *platform.Commands }
 
-var _ platform.Platform = (*System)(nil)
+var _ platform.WindowSystem = (*System)(nil)
 var _ platform.Window = (*window)(nil)
 
 // Start initializes the browser event sink.

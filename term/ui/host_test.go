@@ -20,7 +20,7 @@ type fakeLoop struct {
 	hooks []func()
 }
 
-var _ dom.Loop = (*fakeLoop)(nil)
+var _ internaldom.Loop = (*fakeLoop)(nil)
 
 func (*fakeLoop) Scheduler() scheduler.Scheduler { return nil }
 func (l *fakeLoop) IsClosed() bool               { return l.hooks == nil }
@@ -54,7 +54,8 @@ func TestRootDocumentLoop(t *testing.T) {
 			loop := &fakeLoop{hooks: []func(){}}
 			doc := internaldom.NewDocument()
 			if tc.name != "standalone" {
-				internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, loop, nil))
+				fixture := internaldom.NewStandaloneHost(doc, loop, nil)
+				internaldom.BindHost(doc, fixture, &fixture.HostLoop)
 			}
 			container := doc.Body()
 			if tc.name == "pane" {
@@ -86,14 +87,17 @@ func TestRootDocumentLoop(t *testing.T) {
 }
 
 func TestTerminalOnStop(t *testing.T) {
-	for _, when := range []string{"during shutdown", "after shutdown"} {
+	for _, when := range []string{"during shutdown", "during stop event", "after shutdown"} {
 		t.Run(when, func(t *testing.T) {
 			eng := termtest.New(t, termtest.Config{Width: 40, Height: 10}).Engine
-			loop := eng.Loop()
+			loop := internaldom.LoopFor(eng.Document())
 			calls := 0
 			register := func() { loop.OnStop(func() { calls++ }) }
-			if when == "during shutdown" {
+			switch when {
+			case "during shutdown":
 				loop.OnStop(register)
+			case "during stop event":
+				eng.OnStop(register)
 			}
 			eng.Stop()
 			if when == "after shutdown" {

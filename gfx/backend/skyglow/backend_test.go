@@ -118,7 +118,7 @@ func (p trayPlatform) SupportsTray() bool { return p.supported }
 func TestSupportsTrayAsksThePlatform(t *testing.T) {
 	tests := []struct {
 		name string
-		app  platform.Platform
+		app  platform.WindowSystem
 		want bool
 	}{
 		{"not started", nil, false},

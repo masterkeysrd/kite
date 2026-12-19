@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
@@ -311,15 +311,15 @@ func (a *mockPlatformApp) Wake() {
 	}
 }
 
-func testHost(w gfx.Window) *host.Window {
+func testHost(w gfx.Window) *runtime.Window {
 	if h := gfx.FixtureHost(w); h != nil {
 		return h
 	}
-	h, _ := host.FromDocument(w.Body().OwnerDocument())
+	h, _ := runtime.FromDocument(w.Body().OwnerDocument())
 	return h
 }
 
-func (a *mockPlatformApp) hostOn(eng *host.Window) {
+func (a *mockPlatformApp) hostOn(eng *runtime.Window) {
 	a.mu.Lock()
 	a.runner = eng.PostMacro
 	a.mu.Unlock()

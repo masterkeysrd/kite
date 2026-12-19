@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
-func openApp(opts appOptions) (platform.Platform, error) {
+func openApp(opts appOptions) (platform.WindowSystem, error) {
 	wl := &wayland.System{Env: opts.Env}
 	x := &x11.System{Env: opts.Env}
 	switch opts.DisplayBackend {

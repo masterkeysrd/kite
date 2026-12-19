@@ -19,6 +19,8 @@ Background: `docs/tooling/devtools.md`.
 - Coalesce KDP `Inspector.snapshot` separately from ordered traffic; newest state wins.
 - Clear `Overlay.forcePseudo` and exit `Overlay.setPicker` mode when the last Inspector
   subscriber disables or disconnects. Term restores the mouse mode preceding `MouseModeTrack`.
+- Resolve GFX handles with `gfx.HostOf(node)`. Inspector implementations live in
+  `internal/gfx/runtime` and `internal/term/runtime`.
 - Read `dom.LayoutOf(node)` on the host loop. Geometry queries can refresh layout.
 - Post inspection work through `PostMacro` on both ports. Snapshot and encode on the
   document loop. Never perform network I/O on the loop or inspect nodes from HTTP handlers

@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 const idleTimeout = 2 * time.Second
@@ -17,14 +17,14 @@ type loopSet struct {
 	tb        testing.TB
 	mu        sync.Mutex
 	driver    headless.Driver
-	documents map[backend.WindowID]*host.Window
-	menus     map[*host.Window]managedMenu
+	documents map[backend.WindowID]*runtime.Window
+	menus     map[*runtime.Window]managedMenu
 }
 
-var _ host.DocumentObserver = (*loopSet)(nil)
+var _ runtime.DocumentObserver = (*loopSet)(nil)
 
 // Started registers a document on the backend thread before its first turn.
-func (s *loopSet) Started(id backend.WindowID, w *host.Window) *engine.Activity {
+func (s *loopSet) Started(id backend.WindowID, w *runtime.Window) *engine.Activity {
 	s.mu.Lock()
 	s.documents[id] = w
 	s.mu.Unlock()

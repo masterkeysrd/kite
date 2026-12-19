@@ -90,9 +90,9 @@ type Backend struct {
 }
 
 var (
-	_ backend.Backend   = (*Backend)(nil)
-	_ platform.Platform = (*desktop)(nil)
-	_ platform.Window   = (*native)(nil)
+	_ backend.Backend       = (*Backend)(nil)
+	_ platform.WindowSystem = (*desktop)(nil)
+	_ platform.Window       = (*native)(nil)
 )
 
 // New prepares a backend without allocating a GPU or starting a goroutine.

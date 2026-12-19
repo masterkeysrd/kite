@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -21,7 +21,7 @@ type shownLevel struct {
 }
 
 type fakeSurface struct {
-	eng      *host.Window
+	eng      *runtime.Window
 	failShow bool
 	loop     []func()
 	shows    []shownLevel
@@ -48,7 +48,7 @@ func (s *fakeSurface) Show(face dom.Element, anchor geom.Rect, p shell.Placement
 	}
 	s.face = face
 	s.eng.Mount(face)
-	host.MeasureContentSize(s.eng, 400)
+	runtime.MeasureContentSize(s.eng, 400)
 	s.shows = append(s.shows, shownLevel{anchor: anchor, place: p})
 	return true
 }
@@ -78,7 +78,7 @@ func (p *fakePresenter) Surface(depth int) (shell.Surface, bool) {
 	if s, ok := p.surfaces[depth]; ok {
 		return s, true
 	}
-	eng := host.New(host.Options{Width: 400, Height: 400, ScaleFactor: 1})
+	eng := runtime.New(runtime.Options{Width: 400, Height: 400, ScaleFactor: 1})
 	p.t.Cleanup(eng.Close)
 	s := &fakeSurface{eng: eng, failShow: p.failShow}
 	p.surfaces[depth] = s
@@ -124,7 +124,7 @@ func newFakeRig(t *testing.T, failShow bool) (*rig, *fakePresenter) {
 
 func newOverlayRig(t *testing.T) *rig {
 	t.Helper()
-	eng := host.New(host.Options{Width: 400, Height: 400, ScaleFactor: 1})
+	eng := runtime.New(runtime.Options{Width: 400, Height: 400, ScaleFactor: 1})
 	t.Cleanup(eng.Close)
 	var stackQ []func()
 	ov := shell.NewOverlay(

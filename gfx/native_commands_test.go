@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // backdropWindow answers SetBackdrop on its backend's PollEvents thread with
@@ -45,7 +45,7 @@ func TestBusyRendererBackdrop(t *testing.T) {
 				caps:          backend.CapBackdrop,
 				answer:        tc.answer,
 			}
-			e := host.New(host.Options{Width: 20, Height: 20, ScaleFactor: 1,
+			e := runtime.New(runtime.Options{Width: 20, Height: 20, ScaleFactor: 1,
 				Backdrop: theme.BackdropTransparent})
 			defer e.Close()
 			e.SetCaps(w.Capabilities())
@@ -69,7 +69,7 @@ func TestBusyRendererBackdrop(t *testing.T) {
 			}
 			w.caps = 0
 			change := &backend.RawCapsChangeEvent{Caps: w.caps}
-			if !host.DispatchWindow(e, change).CapsChanged {
+			if !runtime.DispatchWindow(e, change).CapsChanged {
 				t.Fatal("expected a capability change")
 			}
 			if e.BackdropActive() || e.Caps().Has(backend.CapBackdrop) ||

@@ -15,8 +15,9 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/handle"
 )
 
-// Platform owns a window system. Only Wake may run off the app thread.
-type Platform interface {
+// WindowSystem drives native windows and polling on the app thread.
+// Only Wake may run on another goroutine.
+type WindowSystem interface {
 	// SupportsTray reports native tray availability on the polling thread.
 	SupportsTray() bool
 	// OpenTray creates an item on the polling thread or returns an error.

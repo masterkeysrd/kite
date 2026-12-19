@@ -34,7 +34,7 @@ var (
 
 // Compose creates a hidden platform window and binds its renderer and first token.
 func (r *Renderer) Compose(
-	p platform.Platform, options backend.WindowOptions, inbox backend.Inbox,
+	p platform.WindowSystem, options backend.WindowOptions, inbox backend.Inbox,
 ) (backend.Window, error) {
 	sc := r.NewSwapchain()
 	caps := &capsInbox{Inbox: inbox}

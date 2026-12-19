@@ -36,7 +36,7 @@ var (
 	_ dom.Disableable            = (*TextAreaElement)(nil)
 	_ dom.FormControl            = (*TextAreaElement)(nil)
 	_ dom.CaretOwner             = (*TextAreaElement)(nil)
-	_ text.Host                  = (*TextAreaElement)(nil)
+	_ text.Owner                 = (*TextAreaElement)(nil)
 )
 
 var textAreaStyles = struct {

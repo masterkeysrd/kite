@@ -13,8 +13,8 @@ spec:
       - "internal/render/**"
       - "internal/engine/**"
       - "internal/focus/**"
-      - "internal/term/engine/**"
-      - "internal/gfx/engine/**"
+      - "internal/term/runtime/**"
+      - "internal/gfx/runtime/**"
       - "*/element/**"
     useWhen: Changing DOM nodes, the frame loop, focus, scrolling, overlays or element widgets
 ---
@@ -22,16 +22,18 @@ Background: `docs/architecture/dom-style-events.md`, `docs/core/animation.md`. F
 load the `dom-operations` skill.
 
 **Event boundaries**
+- `dom.Host` presents a document. Resolve the GFX host with `gfx.HostOf(node)` and the
+  terminal with `term.TerminalFrom(doc)`. Keep OS services out of the document.
 - Host handles start capture and finish bubbling. Only document `load` omits the host.
 - Host and application events target only their owner. Keep node event names distinct.
 - The owning loop supplies callback scope and checkpoints, never a listener wrapper.
 
 **Document task scope**
 - Hosts own the loop, dispatcher, callback scope and geometry provider. Each host calls
-  `internaldom.BindHost(doc, host)` once before publishing its document. `Document.Host()`
-  is read-only. Use `Host.Layout()` or `dom.LayoutOf(node)` for geometry.
-- Use the concrete handle's `Loop()` or `internaldom.LoopFor(doc)` for scheduling even
-  while idle. `OwnerDocument()` and geometry queries still require DOM access.
+  `internaldom.BindHost(doc, host, services)` once before publishing its document.
+  `Document.Host()` is read-only. Use `Host.Layout()` or `dom.LayoutOf(node)` for geometry.
+- Keep the loop internal. `internaldom.LoopFor(doc)` must not require DOM access or probe
+  the host. `OwnerDocument()` and geometry queries still require DOM access.
 - With `kitestrict`, DOM entry points call `assertInTask` against the loop's private
   `taskScope`. Permit initial setup, loop turns and host lifecycle tasks only. Leave the
   document idle after the loop stops. Use `-race` for overlap, never goroutine IDs or stacks.

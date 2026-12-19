@@ -18,7 +18,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -450,42 +450,150 @@ func TestUseTrayHooksAndNilSafety(t *testing.T) {
 		NoTray: true, Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
-	TrayConsumer := kitex.FC("TrayConsumer", func(p struct{ Title string }) kitex.Node {
-		tr := ui.UseTray()
-		ui.UseTrayIcon(tray.Icon{Image: img, Template: true})
-		ui.UseTrayTitle(p.Title)
-		ui.UseTrayTooltip("Tip: " + p.Title)
-		ui.UseTrayMenu(menu.New(menu.Item{ID: "q", Label: "Quit"}))
+	type props struct {
+		Tray  *gfx.TrayHandle
+		Title string
+	}
+	renders := 0
+	var observed tray.Tray
+	TrayConsumer := kitex.FC("TrayConsumer", func(p props) kitex.Node {
+		renders++
+		tr := ui.UseTray(p.Tray)
+		observed = tr
+		ui.UseTrayIcon(p.Tray, tray.Icon{Image: img, Template: true})
+		ui.UseTrayTitle(p.Tray, p.Title)
+		ui.UseTrayTooltip(p.Tray, "Tip: "+p.Title)
+		ui.UseTrayMenu(p.Tray, menu.New(menu.Item{ID: "q", Label: "Quit"}))
 		label := "none"
 		if tr != nil {
 			label = "bound"
 		}
+
 		return ui.Box(ui.BoxProps{ID: "tray-status"}, kitex.Text(label))
 	})
 
-	uitest.Mount(t, envNil, TrayConsumer.Props(struct{ Title string }{Title: "0"}))
+	mounted := uitest.Mount(t, envNil, TrayConsumer.Props(props{Title: "0"}))
 	domtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveExactTextContent("none")
 
-	// Attaching a tray after mount notifies UseTray* hooks.
 	lateTray := tray.NewMemoryTray()
-	envNil.Window.SetTray(lateTray)
-	envNil.Flush()
+	handle := envNil.App.RegisterTray(lateTray)
+	mounted.Rerender(TrayConsumer.Props(props{Tray: handle, Title: "0"}))
 	domtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveExactTextContent("bound")
 	if lateTray.Title() != "0" || lateTray.Tooltip() != "Tip: 0" || lateTray.Icon().Image != img {
-		t.Fatalf("late-bound tray mismatch: title=%q tooltip=%q icon=%v", lateTray.Title(), lateTray.Tooltip(), lateTray.Icon())
+		t.Fatalf(
+			"late-bound tray mismatch: title=%q tooltip=%q icon=%v",
+			lateTray.Title(),
+			lateTray.Tooltip(),
+			lateTray.Icon(),
+		)
 	}
 	if _, ok := lateTray.Menu().FindByID("q"); !ok {
 		t.Fatal("expected late-bound tray menu item 'q'")
 	}
 
-	// Normal MemoryTray auto-wired by gfxtest.New.
+	envNil.Flush()
+	before := renders
+	envNil.App.RegisterTray(tray.NewMemoryTray())
+	envNil.Flush()
+	if renders <= before || observed != lateTray {
+		t.Fatal("traychange must refresh the component without changing its tray")
+	}
+
 	env := gfxtest.New(t, gfxtest.Config{
 		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
-	uitest.Mount(t, env, TrayConsumer.Props(struct{ Title string }{Title: "42"}))
+	uitest.Mount(t, env, TrayConsumer.Props(props{Tray: env.App.TrayHandle, Title: "42"}))
 	mt := env.Tray()
 	if mt.Title() != "42" || mt.Tooltip() != "Tip: 42" {
 		t.Fatalf("tray mismatch: title=%q tooltip=%q", mt.Title(), mt.Tooltip())
+	}
+}
+
+func TestTrayHooksFollowHandlesBeforeStartup(t *testing.T) {
+	type props struct {
+		Primary, Secondary *gfx.TrayHandle
+		Title              string
+	}
+	Status := kitex.FC("TrayStatus", func(p props) kitex.Node {
+		ui.UseTrayTitle(p.Primary, p.Title)
+		ui.UseTrayTooltip(p.Primary, "primary tip")
+		ui.UseTrayMenu(p.Primary, menu.New(menu.Item{ID: "open", Label: "Open"}))
+		ui.UseTrayTitle(p.Secondary, "secondary")
+		ui.UseTrayTooltip(p.Secondary, "secondary tip")
+		ui.UseTrayMenu(p.Secondary, menu.New(menu.Item{ID: "stop", Label: "Stop"}))
+
+		return nil
+	})
+
+	for _, first := range []string{"primary", "secondary"} {
+		t.Run(first+" first", func(t *testing.T) {
+			driver := gfxtest.NewDriver()
+			app := gfxtest.NewApp(t, gfx.AppConfig{}, driver)
+			p := props{Title: "initial"}
+			if first == "primary" {
+				p.Primary = app.CreateTray(gfx.TrayConfig{})
+				p.Secondary = app.CreateTray(gfx.TrayConfig{})
+			} else {
+				p.Secondary = app.CreateTray(gfx.TrayConfig{})
+				p.Primary = app.CreateTray(gfx.TrayConfig{})
+			}
+
+			mounted := uitest.Render(t, Status.Props(p), gfxtest.Config{NoTray: true})
+			p.Title = "updated"
+			mounted.Rerender(Status.Props(p))
+			app.OnStart(func(context.Context) error {
+				app.Quit()
+
+				return nil
+			})
+			if err := app.Run(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			checkTrayMetadata(t, p.Primary, "updated", "primary tip", "open")
+			checkTrayMetadata(t, p.Secondary, "secondary", "secondary tip", "stop")
+		})
+	}
+}
+
+func checkTrayMetadata(t *testing.T, h *gfx.TrayHandle, title, tip, id string) {
+	t.Helper()
+	mem, ok := h.Tray().(*tray.MemoryTray)
+	if !ok {
+		t.Fatalf("expected memory tray, got %T", h.Tray())
+	}
+	if mem.Title() != title || mem.Tooltip() != tip {
+		t.Errorf("got %q / %q, want %q / %q", mem.Title(), mem.Tooltip(), title, tip)
+	}
+	if _, ok := mem.Menu().FindByID(id); !ok {
+		t.Errorf("missing menu item %q", id)
+	}
+}
+
+func TestTrayMenuCallbacksStayWithTheirHandle(t *testing.T) {
+	env := gfxtest.New(t, gfxtest.Config{})
+	other := tray.NewMemoryTray()
+	second := env.App.RegisterTray(other)
+	var clicked *gfx.TrayHandle
+	Actions := kitex.FC("TrayActions", func(h *gfx.TrayHandle) kitex.Node {
+		ui.UseTrayMenu(h, menu.New(menu.Item{
+			ID:    "action",
+			Label: "Action",
+			OnClick: func() {
+				clicked = h
+			},
+		}))
+
+		return nil
+	})
+
+	mounted := uitest.Mount(t, env, Actions.Props(env.App.TrayHandle))
+	mounted.Rerender(Actions.Props(second))
+	if !env.Tray().TriggerMenu("action") || clicked != env.App.TrayHandle {
+		t.Fatal("first tray lost its callback when the handle changed")
+	}
+	if !other.TriggerMenu("action") || clicked != second {
+		t.Fatal("second tray did not receive its own callback")
 	}
 }
 
@@ -510,8 +618,8 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	})
 
 	var barRebuildCount atomic.Int32
-	eng, _ := host.FromDocument(env.Window.Body().OwnerDocument())
-	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
+	eng, _ := runtime.FromDocument(env.Window.Body().OwnerDocument())
+	runtime.ConfigureMenuDriver(eng, func(h *runtime.MenuDriver) {
 		h.OnAppMenu = func(m menu.Menu) {
 			if !m.IsEmpty() {
 				barRebuildCount.Add(1)
@@ -526,7 +634,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	var setChecked func(bool)
 	var lastBarTick, lastTrayTick int
 
-	App := kitex.FC("MenuRebuildTest", func(kitex.NoProps) kitex.Node {
+	App := kitex.FC("MenuRebuildTest", func(h *gfx.TrayHandle) kitex.Node {
 		tick, st := kitex.UseState(1)
 		checked, sc := kitex.UseState(false)
 		setTick = st
@@ -544,7 +652,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 				},
 			),
 		))
-		ui.UseTrayMenu(menu.New(
+		ui.UseTrayMenu(h, menu.New(
 			menu.Item{
 				ID:      "tact",
 				Label:   "Tray Run",
@@ -555,7 +663,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 		return ui.Box(ui.BoxProps{ID: "tick"})
 	})
 
-	uitest.Mount(t, env, App())
+	uitest.Mount(t, env, App.Props(env.App.TrayHandle))
 	if barRebuildCount.Load() != 1 || ct.setMenuCalls.Load() != 1 {
 		t.Fatalf("initial rebuilds = bar:%d tray:%d, want 1/1", barRebuildCount.Load(), ct.setMenuCalls.Load())
 	}

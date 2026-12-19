@@ -10,44 +10,47 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
-type editorHost struct{ dom.Element }
+type testOwner struct{ dom.Element }
 
-func (h editorHost) DispatchEvent(ev event.Event) {
+func (h testOwner) DispatchEvent(ev event.Event) {
 	internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{h.Element})
 }
 
-func newTestEditor(value string) (*Controller, editorHost, *internaldom.Document) {
+func newTestEditor(value string) (*Controller, testOwner, *internaldom.Document) {
 	doc := internaldom.NewDocument()
-	host := editorHost{doc.CreateElement("editor", nil)}
+	owner := testOwner{Element: doc.CreateElement("editor", nil)}
 	content := doc.CreateElement("content", nil)
+
 	editor := &Controller{}
-	editor.Init(host, content, NewBuffer(value), false, editor.UpdateSelectionRange)
+	editor.Init(owner, content, NewBuffer(value), false, editor.UpdateSelectionRange)
 	editor.WireTextControlEvents()
-	return editor, host, doc
+
+	return editor, owner, doc
 }
 
 func TestTypingReplacesShiftArrowSelection(t *testing.T) {
-	editor, host, _ := newTestEditor("a🌲")
-	host.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyLeft, Mod: key.ModShift}))
+	editor, owner, _ := newTestEditor("a🌲")
+	left := key.Key{Code: key.KeyLeft, Mod: key.ModShift}
+	owner.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, left))
 	if got := editor.SelectedText(); got != "🌲" {
 		t.Fatalf("selected %q, want tree emoji", got)
 	}
-	host.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'b', Text: "b"}))
+	owner.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'b', Text: "b"}))
 	if got := editor.Buffer().Value(); got != "ab" {
 		t.Errorf("buffer = %q, want ab", got)
 	}
 }
 
 func TestClipboardEventsUseTheLocalSelection(t *testing.T) {
-	editor, host, _ := newTestEditor("blue sky")
+	editor, owner, _ := newTestEditor("blue sky")
 	editor.SetSelectionRange(0, 4)
 	copied := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
-	host.DispatchEvent(copied)
+	owner.DispatchEvent(copied)
 	if copied.Text() != "blue" || editor.Buffer().Value() != "blue sky" {
 		t.Fatal("copy must preserve the selected text and buffer")
 	}
 	cut := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
-	host.DispatchEvent(cut)
+	owner.DispatchEvent(cut)
 	if cut.Text() != "blue" || editor.Buffer().Value() != " sky" {
 		t.Fatal("cut must transfer and remove the selected text")
 	}
@@ -82,9 +85,9 @@ func TestCaretLineAffinity(t *testing.T) {
 		{"界b", true},
 		{"a\nb", false},
 	} {
-		editor, host, _ := newTestEditor(tc.value)
+		editor, owner, _ := newTestEditor(tc.value)
 		editor.isMultiline = true
-		host.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyLeft}))
+		owner.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyLeft}))
 		offset := len(tc.value) - 1
 		if PrefersLineEnd(editor, offset) != tc.end || PrefersLineEnd(editor, 0) {
 			t.Errorf("wrong affinity after moving left in %q", tc.value)
@@ -98,13 +101,13 @@ func TestCaretLineAffinity(t *testing.T) {
 
 func TestCaretScrollIntoPadding(t *testing.T) {
 	for _, padding := range []float32{1, 2, 3} {
-		editor, host, doc := newTestEditor("abcdef")
+		editor, owner, doc := newTestEditor("abcdef")
 		services := internaldom.NewStandaloneHost(doc, nil, nil)
 		services.HostLoop.Layout = singleLineLayout{padding: padding}
-		internaldom.BindHost(doc, services)
+		internaldom.BindHost(doc, services, &services.HostLoop)
 		editor.RequestCaretScroll()
 		editor.ScrollCursorIntoView()
-		if x, y := host.Scroll(); x != 3-padding || y != 0 {
+		if x, y := owner.Scroll(); x != 3-padding || y != 0 {
 			t.Errorf("padding %g: scroll (%g,%g), want (%g,0)", padding, x, y, 3-padding)
 		}
 	}
@@ -122,13 +125,13 @@ func (singleLineLayout) GetCaretPosition(_ dom.Node, offset int) (geom.Point, bo
 func (singleLineLayout) GetMaxScroll(dom.Node) (float32, float32) { return 10, 0 }
 
 func TestCaretScrollKeepsTheInsertionPointVisible(t *testing.T) {
-	editor, host, doc := newTestEditor("abcdef")
+	editor, owner, doc := newTestEditor("abcdef")
 	services := internaldom.NewStandaloneHost(doc, nil, nil)
 	services.HostLoop.Layout = singleLineLayout{}
-	internaldom.BindHost(doc, services)
+	internaldom.BindHost(doc, services, &services.HostLoop)
 	editor.RequestCaretScroll()
 	editor.ScrollCursorIntoView()
-	if x, y := host.Scroll(); x != 3 || y != 0 {
+	if x, y := owner.Scroll(); x != 3 || y != 0 {
 		t.Errorf("scroll = (%v,%v), want (3,0)", x, y)
 	}
 }

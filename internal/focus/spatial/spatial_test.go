@@ -367,8 +367,6 @@ func (v *testLayout) IsRendered(n dom.Node) bool {
 	return false
 }
 
-func (*testDocument) Loop() dom.Loop { return nil }
-
 var _ dom.Element = (*spatialObj)(nil)
 var _ dom.Document = (*testDocument)(nil)
 var _ render.Object = (*spatialRender)(nil)

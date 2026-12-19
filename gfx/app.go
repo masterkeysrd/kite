@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
-	"runtime"
+	goruntime "runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -16,9 +16,9 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/event/interest"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
@@ -46,7 +46,7 @@ type App struct {
 	// App lifecycle and cross-loop signals.
 	life      lifecycle
 	callbacks appLoop
-	observer  *host.LoopObserver
+	observer  *runtime.LoopObserver
 	jobs      sync.WaitGroup
 	joining   bool
 	running   atomic.Bool
@@ -62,6 +62,7 @@ type App struct {
 	evMu          sync.Mutex
 	openWins      map[backend.WindowID]struct{}
 	trayCount     int
+	platform      *runtime.PlatformServices
 	traySupported atomic.Bool
 
 	// Work queued for the app thread.
@@ -100,13 +101,12 @@ func (a *App) clipboard() Clipboard {
 	return clipboard.New()
 }
 
-// popupParent describes surface s to its popup host: what the host builds
+// popupParent describes surface s to its popup manager: what the host builds
 // popup engines from, and the two calls it makes to the app thread.
 func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
 	return popupmenu.Parent{
 		Engine:  s.host,
 		Window:  win,
-		Traits:  a.traits(),
 		Fonts:   a.sharedFonts(),
 		Rasters: &a.rasters,
 		Main:    a.schedule,
@@ -119,7 +119,7 @@ func (a *App) popupParent(s *surface, win backend.Window) popupmenu.Parent {
 
 // ObserveLoops binds a headless harness observer before Run. Notifications
 // describe queue state only and never transfer ownership of a document.
-func (a *App) ObserveLoops(observer *host.LoopObserver) {
+func (a *App) ObserveLoops(observer *runtime.LoopObserver) {
 	a.observer = observer
 	a.callbacks.activity = observer.Callbacks
 }
@@ -127,7 +127,7 @@ func (a *App) ObserveLoops(observer *host.LoopObserver) {
 func (a *App) startPopup(req popupmenu.OpenRequest, owner Window) {
 	parent := popupParentSurface(owner)
 	if req.ParentEngine != nil {
-		parent, _ = host.Owner(req.ParentEngine).(*surface)
+		parent, _ = runtime.Owner(req.ParentEngine).(*surface)
 	}
 	p := a.attachPopup(parent, req.Engine, req.Options, DismissLight)
 	p.menu = &req
@@ -184,6 +184,7 @@ func New(b backend.Backend, cfg AppConfig) (*App, error) {
 		res:      res,
 		resolved: resolved,
 	}
+	a.platform = runtime.NewPlatformServices(a.clipboard(), a.traits(), &a.traySupported)
 	interest.BindOwner(&a.Target, a.checkRegistration)
 
 	return a, nil
@@ -217,7 +218,7 @@ func defaultTraits() backend.Traits {
 func (a *App) CreateWindow(cfg WindowConfig) *WindowHandle {
 	spec := cfg.spec()
 	spec.inheritPreference(a.cfg.ColorSchemePreference)
-	eng := a.newWindowHost(spec)
+	eng := a.newWindowEngine(spec)
 	s := newSurface(a, eng, spec.options(), cfg)
 	s.popupPolicy = popupPolicy{
 		window:  cfg.PopupSurface,
@@ -233,7 +234,7 @@ func (a *App) CreateWindow(cfg WindowConfig) *WindowHandle {
 	}
 	eng.OnFrameRendered(h.frameRendered)
 	s.window = h
-	host.BindHost(s.host, h)
+	runtime.BindHost(s.host, h)
 	a.mu.Lock()
 	a.windows = append(a.windows, h)
 	if spec.appMenu == nil && !a.menu.IsEmpty() {
@@ -243,8 +244,8 @@ func (a *App) CreateWindow(cfg WindowConfig) *WindowHandle {
 	return h
 }
 
-func (a *App) newWindowHost(spec surfaceSpec) *host.Window {
-	engOpts := host.Options{
+func (a *App) newWindowEngine(spec surfaceSpec) *runtime.Window {
+	engOpts := runtime.Options{
 		Width:                 spec.width,
 		Height:                spec.height,
 		ScaleFactor:           1,
@@ -252,14 +253,13 @@ func (a *App) newWindowHost(spec surfaceSpec) *host.Window {
 		ColorSchemePreference: spec.colorSchemePreference,
 		Dormant:               true,
 		Rasters:               &a.rasters,
-		Clipboard:             a.clipboard(),
+		Platform:              a.platform,
 		Hidden:                true,
-		Traits:                a.traits(),
 	}
 	if spec.appMenu != nil {
 		engOpts.AppMenu = spec.appMenu.Clone()
 	}
-	eng := host.NewForHandle(engOpts)
+	eng := runtime.NewForHandle(engOpts)
 	popupmenu.AttachContextMenuFallback(eng)
 	return eng
 }
@@ -275,12 +275,12 @@ func (s *surface) frameRendered() {
 func (a *App) CreatePanel(config PanelConfig) *PanelHandle {
 	cfg := resolvePanelConfig(config)
 	cfg.spec.inheritPreference(a.cfg.ColorSchemePreference)
-	eng := a.newWindowHost(cfg.spec)
-	host.SetAutoHeight(eng, cfg.autoHeight)
+	eng := a.newWindowEngine(cfg.spec)
+	runtime.SetAutoHeight(eng, cfg.autoHeight)
 	s := newSurface(a, eng, cfg.spec.options(), WindowConfig{})
 	p := &PanelHandle{managedSurface: managedSurface{s}, cfg: cfg}
 	s.panel = p
-	host.BindHost(s.host, p)
+	runtime.BindHost(s.host, p)
 	p.pinned.Store(cfg.pinned)
 	s.last = s.State()
 	p.wireEscapeHide()
@@ -307,6 +307,10 @@ func (a *App) CreateTray(cfg TrayConfig) *TrayHandle {
 	a.mu.Lock()
 	a.trays = append(a.trays, th)
 	a.mu.Unlock()
+	if a.running.Load() {
+		a.callbacks.post(func() { a.emit(event.EventTrayChange) })
+	}
+
 	return th
 }
 
@@ -336,14 +340,15 @@ func (a *App) Run(ctx context.Context) error {
 		return nil
 	}
 
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	goruntime.LockOSThread()
+	defer goruntime.UnlockOSThread()
 
 	if err := a.be.Start(backend.StartOptions{Accessory: a.cfg.Accessory}); err != nil {
 		_ = a.be.Close()
 		return &backend.BackendError{Err: err}
 	}
 
+	a.traySupported.Store(a.be.SupportsTray())
 	a.life.ctx, a.life.cancel = context.WithCancel(scheduler.WithScheduler(ctx, &a.callbacks))
 	defer a.life.cancel()
 
@@ -484,14 +489,14 @@ func (s *surface) nativeOptions() backend.WindowOptions {
 }
 
 func (d *windowEvents) createNative(app backend.Backend, opts backend.WindowOptions) error {
-	loop := host.Loop(d.eng)
-	host.SetSessionInput(d.eng, d.handle)
+	loop := runtime.Loop(d.eng)
+	runtime.SetSessionInput(d.eng, d.handle)
 	d.input = loop
 	win, err := app.CreateWindow(opts, d)
 	if err != nil {
 		d.disconnect()
 		loop.ResetInput()
-		host.SetSessionInput(d.eng, nil)
+		runtime.SetSessionInput(d.eng, nil)
 		return err
 	}
 	d.win, d.id = win, win.ID()
@@ -516,7 +521,7 @@ func (d *windowEvents) attachSession() error {
 
 func (d *windowEvents) startWindow() {
 	if o := d.app.observer; o != nil {
-		host.Loop(d.eng).ObserveActivity(o.Started(d.id, d.eng))
+		runtime.Loop(d.eng).ObserveActivity(o.Started(d.id, d.eng))
 	}
 	d.app.hosts = append(d.app.hosts, d)
 	d.app.active.Add(1)
@@ -528,9 +533,9 @@ func (d *windowEvents) startWindow() {
 }
 
 func (d *windowEvents) runWindow(appearance windowTheme, width, height, scale float32) {
-	host.Loop(d.eng).RunLifecycle(func() {
-		host.Activate(d.eng, d.app.sharedFonts())
-		host.BindWindow(d.eng, d)
+	runtime.Loop(d.eng).RunLifecycle(func() {
+		runtime.Activate(d.eng, d.app.sharedFonts())
+		runtime.BindWindow(d.eng, d)
 		appearance.bind(d.eng, d.main)
 		wireWindowOpacityTarget(d.win, d.eng)
 		d.eng.Resize(width, height, scale)
@@ -541,14 +546,14 @@ func (d *windowEvents) runWindow(appearance windowTheme, width, height, scale fl
 		d.main(d.s.flushPending)
 		d.eng.PostMacro(d.s.notify)
 		if d.s.window != nil && !d.s.window.hidden {
-			host.OnReady(d.eng, d.showReadyWindow)
+			runtime.OnReady(d.eng, d.showReadyWindow)
 		}
 	})
-	if err := host.RunSession(d.eng, d.ctx.Done()); err != nil {
+	if err := runtime.RunSession(d.eng, d.ctx.Done()); err != nil {
 		d.app.reportFailure(d.s.ownerWindow(), err)
 	}
 	d.cancel()
-	host.Loop(d.eng).RunLifecycle(d.stopped)
+	runtime.Loop(d.eng).RunLifecycle(d.stopped)
 }
 
 func (d *windowEvents) showReadyWindow() {
@@ -588,10 +593,10 @@ func (a *App) reportFailure(owner Window, err error) {
 }
 
 // detachEngine unbinds the native window on its host loop.
-func (a *App) detachEngine(eng *host.Window) {
+func (a *App) detachEngine(eng *runtime.Window) {
 	eng.SetWaker(nil)
-	host.ConfigureThemeHost(eng, nil)
-	host.ConfigureBackdropHost(eng, nil)
+	runtime.ConfigureThemeDriver(eng, nil)
+	runtime.ConfigureBackdropDriver(eng, nil)
 	clearWindowMenuTargets(eng)
 	clearWindowControlsTargets(eng)
 	clearWindowOpacityTarget(eng)
@@ -618,18 +623,18 @@ func (a *App) warnContextMenuFallback(s *surface) {
 	}
 }
 
-// wireSurfaceMenuTargets binds the menu host of eng to the native menu targets
-// of win and to the popup host of s, which shows managed menus in popup
+// wireSurfaceMenuTargets binds the engine's menu driver to native menu targets
+// and the surface's popup manager, which shows managed menus in popup
 // windows when the window can place them. It runs on the app thread; the
 // bindings run on eng's loop.
-func (a *App) wireSurfaceMenuTargets(s *surface, win backend.Window, eng *host.Window) {
+func (a *App) wireSurfaceMenuTargets(s *surface, win backend.Window, eng *runtime.Window) {
 	wireWindowMenuTargets(win, eng, s.menuWiring())
 	popup := s.menus()
 	if popup == nil {
 		return
 	}
 	policy := s.popupPolicy.resolve(a, eng.Caps())
-	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
+	runtime.ConfigureMenuDriver(eng, func(h *runtime.MenuDriver) {
 		if a.observer != nil {
 			h.Observer = a.observer.DocumentObserver
 		}

@@ -48,7 +48,7 @@ type window struct {
 	system *System
 }
 
-var _ platform.Platform = (*System)(nil)
+var _ platform.WindowSystem = (*System)(nil)
 var _ platform.Window = (*window)(nil)
 
 // Start opens the display and eventfd.

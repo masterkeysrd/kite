@@ -20,6 +20,12 @@ type TrayHandle struct {
 	menu           menu.Menu
 }
 
+// NewHeadlessTray wraps an already open tray for a stepped headless environment.
+// Its callbacks run on the test goroutine. In an app, use [App.CreateTray].
+func NewHeadlessTray(t tray.Tray) *TrayHandle {
+	return &TrayHandle{tray: t}
+}
+
 func (th *TrayHandle) open(b backend.Backend) error {
 	t, err := b.CreateTray(backend.TrayOptions{})
 	if err != nil {
@@ -90,13 +96,6 @@ func (th *TrayHandle) Tray() tray.Tray {
 	return th.tray
 }
 
-type trayService struct{ *TrayHandle }
-
-var _ tray.Tray = trayService{}
-
-func (s trayService) Close() error        { return s.Tray().Close() }
-func (th *TrayHandle) service() tray.Tray { return trayService{th} }
-
 // SetIcon updates the tray icon.
 func (th *TrayHandle) SetIcon(ic tray.Icon) {
 	th.mu.Lock()
@@ -130,7 +129,9 @@ func (th *TrayHandle) SetTooltip(tip string) {
 // SetMenu replaces the context menu. Actions run on the app loop.
 func (th *TrayHandle) SetMenu(m menu.Menu) {
 	value := m.Clone()
-	wrapMenuItems(th.app.callbacks.post, value.Items)
+	if th.app != nil {
+		wrapMenuItems(th.app.callbacks.post, value.Items)
+	}
 	th.mu.Lock()
 	defer th.mu.Unlock()
 	th.menu = value
@@ -142,6 +143,14 @@ func (th *TrayHandle) SetMenu(m menu.Menu) {
 // OnClick replaces the click handler. It runs on the app loop, not the OS
 // thread or a document loop. Pass nil to remove the handler.
 func (th *TrayHandle) OnClick(fn func(tray.ClickEvent)) {
+	if th.app == nil {
+		if t := th.Tray(); t != nil {
+			t.OnClick(fn)
+		}
+
+		return
+	}
+
 	th.mu.Lock()
 	th.onClick = fn
 	th.mu.Unlock()

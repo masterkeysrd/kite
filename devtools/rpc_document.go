@@ -16,10 +16,10 @@ import (
 	"github.com/masterkeysrd/kite/devtools/protocol"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/layout"
-	term "github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/internal/term/paint"
+	termruntime "github.com/masterkeysrd/kite/internal/term/runtime"
 	tb "github.com/masterkeysrd/kite/term/backend"
 )
 
@@ -36,7 +36,7 @@ type frameWait struct {
 
 // gfxSurface is the recording contract shared by all three GFX surface roles.
 type gfxSurface interface {
-	gfx.View
+	gfx.Host
 	// Capture records the surface asynchronously from any goroutine.
 	Capture() *promise.Promise[gfx.Frame]
 }
@@ -116,7 +116,7 @@ func (call *rpcCall) DocumentCaptureScreenshot(
 	}
 
 	switch engine := call.eng.(type) {
-	case *term.Terminal:
+	case *termruntime.Terminal:
 		data := cells(engine, crop)
 		if data == "" {
 			call.invalid()
@@ -124,7 +124,7 @@ func (call *rpcCall) DocumentCaptureScreenshot(
 			return
 		}
 		done(kdp.DocumentCaptureScreenshotResult{Format: "text", Data: data})
-	case *host.Window:
+	case *gfxruntime.Window:
 		call.captureWindow(engine, crop, done)
 	default:
 		call.unsupported()
@@ -133,7 +133,7 @@ func (call *rpcCall) DocumentCaptureScreenshot(
 
 // captureWindow posts both completion paths to the document loop.
 func (call *rpcCall) captureWindow(
-	window *host.Window,
+	window *gfxruntime.Window,
 	crop *geom.Rect,
 	done func(kdp.DocumentCaptureScreenshotResult),
 ) {
@@ -143,7 +143,7 @@ func (call *rpcCall) captureWindow(
 		return
 	}
 
-	surface := gfx.ViewOf(window.Document()).(gfxSurface)
+	surface := gfx.HostOf(window.Document()).(gfxSurface)
 	surface.Capture().Then(
 		func(frame gfx.Frame) {
 			call.eng.PostMacro(func() { call.replyPNG(frame, crop, done) })
@@ -196,7 +196,7 @@ func bounds(crop *geom.Rect, scale float32, full image.Rectangle) image.Rectangl
 }
 
 // cells repaints on a private canvas without acquiring a backend frame.
-func cells(engine *term.Terminal, crop *geom.Rect) string {
+func cells(engine *termruntime.Terminal, crop *geom.Rect) string {
 	engine.EnsureFreshLayout()
 	root := engine.RenderView()
 	size := root.ViewportSize()

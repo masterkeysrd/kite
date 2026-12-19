@@ -13,7 +13,7 @@ Kite is organized into five layers where dependencies flow downward: shared laye
 
 - **1. Your Application:** Composes port-neutral components, state, and host services with whichever port (`term`, `gfx`, or a future port) it mounts on.
 - **2a. Reactive, Ecosystem & Platform:** `kitex`, the optional ecosystem libraries (`kites`, `wind`, `flight`, `form`, `x/stage`), and `platform/*` services (`platform/clipboard`, `platform/open`). Everything here depends only downward on `core/*` and `kitex`, so application logic runs unchanged across ports.
-- **2b. Ports (independent siblings):** Each port (`term`, `gfx`, and future `web`/`native`) registers typed `kitex` tags in its `ui` subpackage, defines its own units and public `<port>/element` and `<port>/style` packages, and wires an engine host. Public element and style packages stay above engine internals — they speak `core/dom` and `core/event`, never importing `internal/layout`, `internal/render`, or GPU drivers.
+- **2b. Ports (independent siblings):** Each port (`term`, `gfx`, and future `web`/`native`) registers typed `kitex` tags in its `ui` subpackage, defines its own units and public `<port>/element` and `<port>/style` packages, and connects the document host to its engine. Public element and style packages stay above engine internals — they speak `core/dom` and `core/event`, never importing `internal/layout`, `internal/render`, or GPU drivers.
 - **3. Core Contracts (`core/*`):** Interfaces, values and portable maths (`core/dom`, `core/event`,
   `core/geom`, `core/color`, `core/scheduler`, `core/animation`, `core/clipboard`) with no dependency
   on ports or engine internals.
@@ -22,7 +22,10 @@ Kite is organized into five layers where dependencies flow downward: shared laye
 
 ## The document event loop
 
-`host.Terminal` and `host.Window` each own an `internal/engine.Loop` and a rendering pipeline.
+`internal/term/runtime.Terminal` and `internal/gfx/runtime.Window` each own an
+`internal/engine.Loop` and a rendering pipeline. The loop calls its `FrameDriver`
+to run a frame. The terminal presents its document directly; GFX presents it
+through a window, panel or popup handle.
 Each native window, including each popup, runs its own loop. The app thread pumps OS events
 and executes scheduled native calls. Offscreen windows can also step the loop explicitly.
 
@@ -99,7 +102,7 @@ background on the platform thread. Offscreen targets only record frames.
 
 ## GFX window commands
 
-`platform.Platform` starts, creates windows and polls synchronously on the app thread.
+`platform.WindowSystem` starts, creates windows and polls synchronously on the app thread.
 Each `platform.Window` queues native commands in call order, returning answers through
 callbacks or events. Cocoa uses a common-mode selector, Windows a private message on
 the hidden window, X11 and Wayland an eventfd, and web the browser event loop.

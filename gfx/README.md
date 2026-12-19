@@ -17,7 +17,7 @@ It runs on macOS (Metal, or Vulkan with `skyglow.Config.Driver` or `KITE_GFX_DRI
 | [`gfx/backend/headless`](backend/headless/) | Runs windows without a display server, with optional GPU readback. |
 | [`gfx/gfxtest`](gfxtest/) | A headless test harness with stepped documents and live apps. |
 
-Behaviour such as popups, menus and window state lives in `internal/gfx/shell`; the OS windowing code lives under `internal/gfx/platform` and sits behind the `gfx/backend` contract. Use `gfx.ViewOf(node)` on the document loop for services shared by windows and panels.
+Behaviour such as popups, menus and window state lives in `internal/gfx/shell`; the OS windowing code lives under `internal/gfx/platform` and sits behind the `gfx/backend` contract. Use `gfx.HostOf(node)` on the document loop for services shared by windows, panels and popups.
 
 ## Opening windows
 

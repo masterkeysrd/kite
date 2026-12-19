@@ -20,9 +20,9 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
@@ -381,7 +381,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	// Engine's in-DOM overlay should NOT be opened when the floating popup window handles it.
 	opened := make(chan bool, 1)
 	win.Post(func() {
-		_, _, open := host.ContextMenu(testHost(win))
+		_, _, open := runtime.ContextMenu(testHost(win))
 		opened <- open
 	})
 	if <-opened {
@@ -870,7 +870,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	}, "MenuBar dropdown to open as Wayland child popup on mouse down")
 	baseApp.check(t, func() bool {
 		return onLoop(t, win, func() bool {
-			owner, open := host.MenuOwner(testHost(win))
+			owner, open := runtime.MenuOwner(testHost(win))
 			return open && owner != nil
 		})
 	}, "the popup menu to be tracked as open")
@@ -1345,7 +1345,7 @@ func TestMenuKeysReachTheStackWithoutTheAppThread(t *testing.T) {
 		_, err := win.Update(
 			ctx,
 			func() {
-				got, open := host.MenuOwner(testHost(win))
+				got, open := runtime.MenuOwner(testHost(win))
 				result = open && got == any(owner)
 			},
 		).Await(ctx)
@@ -1622,7 +1622,7 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 			win.Body().AppendChild(element.Box(style.S().Width(style.Pct(100)).Height(style.Pct(100)),
 				element.Box(half), element.Box(half).WithID("target"),
 			))
-			windowHost := testHost(win)
+			windowEngine := testHost(win)
 			base.start(t, 1)
 			defer base.stop(t)
 			mw := base.window(0)
@@ -1639,11 +1639,11 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 			})
 			base.check(t, bound.Load, "listener on the target")
 
-			before := host.PresentCount(windowHost)
+			before := runtime.PresentCount(windowEngine)
 			mw.Resize(400, 600, 1)
 			if tc.waitForFrame {
 				base.check(t, func() bool {
-					return host.PresentCount(windowHost) > before
+					return runtime.PresentCount(windowEngine) > before
 				}, "a frame at the new size")
 			}
 			mw.Inject(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft})

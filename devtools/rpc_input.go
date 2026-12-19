@@ -9,8 +9,8 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
-	term "github.com/masterkeysrd/kite/internal/term/host"
+	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
+	termruntime "github.com/masterkeysrd/kite/internal/term/runtime"
 	tb "github.com/masterkeysrd/kite/term/backend"
 )
 
@@ -40,9 +40,9 @@ func (call *rpcCall) InputDispatchKeyEvent(
 	}
 
 	switch engine := call.eng.(type) {
-	case *host.Window:
+	case *gfxruntime.Window:
 		engine.HandleBackendInput(&backend.RawKeyEvent{Key: stroke, Up: params.Type == "up"})
-	case *term.Terminal:
+	case *termruntime.Terminal:
 		engine.ProcessRawEvent(&tb.RawKeyEvent{Key: stroke, Up: params.Type == "up"})
 	default:
 		call.unsupported()
@@ -67,9 +67,9 @@ func (call *rpcCall) InputInsertText(
 	// Inserted text is typing (emoji picker, dictation), never a paste: paste
 	// listeners must not run, matching how platforms report such insertions.
 	switch engine := call.eng.(type) {
-	case *host.Window:
+	case *gfxruntime.Window:
 		engine.HandleBackendInput(&backend.RawKeyEvent{Key: key.Key{Text: params.Text}})
-	case *term.Terminal:
+	case *termruntime.Terminal:
 		engine.ProcessRawEvent(&tb.RawKeyEvent{Key: key.Key{Text: params.Text}})
 	default:
 		call.unsupported()
@@ -133,7 +133,7 @@ func (call *rpcCall) InputSetComposition(
 	params kdp.InputSetCompositionParams,
 	done func(kdp.InputSetCompositionResult),
 ) {
-	window, ok := call.eng.(*host.Window)
+	window, ok := call.eng.(*gfxruntime.Window)
 	if !ok {
 		call.unsupported()
 
@@ -158,7 +158,7 @@ func (call *rpcCall) sendMouse(
 	action event.MouseAction,
 ) bool {
 	switch engine := call.eng.(type) {
-	case *host.Window:
+	case *gfxruntime.Window:
 		engine.HandleBackendInput(&backend.RawMouseEvent{
 			X:      params.X,
 			Y:      params.Y,
@@ -168,7 +168,7 @@ func (call *rpcCall) sendMouse(
 			DeltaY: params.DeltaY,
 		})
 
-	case *term.Terminal:
+	case *termruntime.Terminal:
 		engine.ProcessRawEvent(&tb.RawMouseEvent{
 			X:      int(params.X),
 			Y:      int(params.Y),

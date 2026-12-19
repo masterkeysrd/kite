@@ -1,7 +1,7 @@
 package gfx_test
 
 import (
-	"runtime"
+	goruntime "runtime"
 	"sync/atomic"
 	"testing"
 
@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
@@ -31,7 +31,8 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 
 	pAppNoHost.start(t, 1)
 
-	if winNoHost.State().AppMenu == gfx.PresentNative || host.AppMenuHosted(testHost(winNoHost)) {
+	hosted := runtime.AppMenuHosted(testHost(winNoHost))
+	if winNoHost.State().AppMenu == gfx.PresentNative || hosted {
 		t.Fatal("expected AppMenuHosted() == false when HasAppMenuHost() == false")
 	}
 	mw1 := pAppNoHost.window(0)
@@ -60,7 +61,8 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 
 	pAppHost.check(t, func() bool { return winHost.State().Visible }, "host window visible")
 
-	if winHost.State().AppMenu != gfx.PresentNative || !host.AppMenuHosted(testHost(winHost)) {
+	if winHost.State().AppMenu != gfx.PresentNative ||
+		!runtime.AppMenuHosted(testHost(winHost)) {
 		t.Fatal("expected AppMenuHosted() == true when HasAppMenuHost() == true")
 	}
 	mw2 := pAppHost.window(0)
@@ -84,7 +86,7 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 	})
 
 	primaryMod := key.ModCtrl
-	if runtime.GOOS == "darwin" {
+	if goruntime.GOOS == "darwin" {
 		primaryMod = key.ModSuper
 	}
 
@@ -111,7 +113,7 @@ func TestAppMenuPresentationSwitching(t *testing.T) {
 		_, ok := mw.AppMenu().FindByID("reload")
 		return ok
 	}, "OS menu retained with explicit form")
-	if !onLoop(t, win, func() bool { return host.AppMenuHosted(testHost(win)) }) {
+	if !onLoop(t, win, func() bool { return runtime.AppMenuHosted(testHost(win)) }) {
 		t.Fatal("expected engine AppMenuHosted() == true with an explicit form")
 	}
 	win.Post(func() {
@@ -162,7 +164,7 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 	pApp.check(t, mounted.Load, "slots to mount")
 
 	primaryMod := key.ModCtrl
-	if runtime.GOOS == "darwin" {
+	if goruntime.GOOS == "darwin" {
 		primaryMod = key.ModSuper
 	}
 
@@ -172,7 +174,8 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 
 	_, osHasMenu := mw.AppMenu().FindByID("reload")
 
-	if !osHasMenu || !onLoop(t, win, func() bool { return host.AppMenuHosted(testHost(win)) }) {
+	hostedByOS := onLoop(t, win, func() bool { return runtime.AppMenuHosted(testHost(win)) })
+	if !osHasMenu || !hostedByOS {
 		t.Fatal("mounting AppMenu slots changed OS menu hosting")
 	}
 	if hasElement(t, win, "kite-menubutton") || hasElement(t, win, "kite-menubar") {

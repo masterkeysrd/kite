@@ -432,7 +432,7 @@ func TestMediaQueriesResolutionAndCascade(t *testing.T) {
 	}
 	services := internaldom.NewStandaloneHost(doc, nil, nil)
 	services.HostLoop.Layout = layout
-	internaldom.BindHost(doc, services)
+	internaldom.BindHost(doc, services, &services.HostLoop)
 	fallbackBox := &styledBox{
 		author: style.S().
 			Background(style.White).

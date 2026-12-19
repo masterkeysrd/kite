@@ -3,6 +3,7 @@ package gfx
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,10 +16,10 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/platformtest"
 	"github.com/masterkeysrd/kite/internal/gfx/present"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
@@ -32,7 +33,7 @@ func newRunFakeApp() *runFakeApp {
 }
 
 // FixtureHost returns a fixture's immutable host reference without touching its DOM.
-func FixtureHost(w Window) *host.Window {
+func FixtureHost(w Window) *runtime.Window {
 	switch h := w.(type) {
 	case *WindowHandle:
 		return h.host
@@ -112,8 +113,54 @@ func TestCreateWindowHasClipboard(t *testing.T) {
 	}
 	win := app.CreateWindow(WindowConfig{})
 	defer win.Destroy()
-	if win.host.Clipboard() == nil {
+	if win.Platform().Clipboard() == nil {
 		t.Fatal("window engine has no clipboard by default")
+	}
+}
+
+func TestHostsSharePlatform(t *testing.T) {
+	be := headless.New(headless.Config{})
+	app, err := New(be, AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	win := app.CreateWindow(WindowConfig{})
+	defer win.Destroy()
+	panel := app.CreatePanel(PanelConfig{})
+	defer panel.Destroy()
+	popup := app.CreatePopup(win, PopupConfig{})
+	defer popup.Destroy()
+
+	first := app.CreateTray(TrayConfig{})
+	second := app.CreateTray(TrayConfig{})
+	for _, tc := range []struct {
+		name string
+		host Host
+	}{
+		{name: "window", host: win},
+		{name: "panel", host: panel},
+		{name: "popup", host: popup},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := tc.host.Platform()
+			want := win.Platform()
+			if p != want || p.Clipboard() != want.Clipboard() || p.Traits() != be.Traits() {
+				t.Fatal("host does not share the app platform, clipboard and traits")
+			}
+			owner := tc.host.App().app
+			if owner != app || first == nil || second == nil || first == second {
+				t.Fatal("expected distinct tray handles on the shared app")
+			}
+			trays := owner.trays
+			registered := slices.Contains(trays, first) && slices.Contains(trays, second)
+			if !registered || first.app != owner || second.app != owner || len(trays) != 2 {
+				t.Fatal("handles do not belong to the host's app")
+			}
+			if first.Tray() != nil || second.Tray() != nil {
+				t.Fatal("unopened handles must not resolve to a backend tray")
+			}
+		})
 	}
 }
 
@@ -295,7 +342,7 @@ type stopBackend struct {
 }
 
 var _ backend.Inbox = (*stopBackend)(nil)
-var _ platform.Platform = stopPlatform{}
+var _ platform.WindowSystem = stopPlatform{}
 var _ platform.Native = stopNative{}
 
 func (*stopBackend) Post(backend.RawEvent) {}
@@ -324,7 +371,7 @@ func (n stopNative) DisplayTicks(t platform.TickTarget) platform.TickSource {
 func (n stopNative) Close() { n.w.app.closed++ }
 
 type stopPlatform struct {
-	platform.Platform
+	platform.WindowSystem
 	w *stopWindow
 }
 

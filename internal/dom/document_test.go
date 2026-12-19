@@ -135,8 +135,6 @@ type mockClipboard struct {
 
 var _ clipboard.Clipboard = (*mockClipboard)(nil)
 
-func (m *mockClipboard) Clipboard() clipboard.Clipboard { return m }
-
 func (m *mockClipboard) ReadText(_ context.Context) *promise.Promise[string] {
 	return promise.Resolved(m.data)
 }
@@ -180,7 +178,8 @@ func TestDocument_ClipboardCopy(t *testing.T) {
 
 	cb := &mockClipboard{}
 	cb.StandaloneHost = NewStandaloneHost(doc, nil, nil)
-	BindHost(doc, cb)
+	cb.HostLoop.Clipboard = cb
+	BindHost(doc, cb, &cb.HostLoop)
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 
 	// Manually dispatch to document handler
@@ -198,7 +197,8 @@ func TestDocument_ClipboardPasteFallback(t *testing.T) {
 	doc := NewDocument()
 	cb := &mockClipboard{data: "pasted from system"}
 	cb.StandaloneHost = NewStandaloneHost(doc, nil, nil)
-	BindHost(doc, cb)
+	cb.HostLoop.Clipboard = cb
+	BindHost(doc, cb, &cb.HostLoop)
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 
 	// Initially event should have no items
@@ -226,7 +226,8 @@ func TestDocument_ClipboardCopy_PrioritizesExistingData(t *testing.T) {
 
 	cb := &mockClipboard{}
 	cb.StandaloneHost = NewStandaloneHost(doc, nil, nil)
-	BindHost(doc, cb)
+	cb.HostLoop.Clipboard = cb
+	BindHost(doc, cb, &cb.HostLoop)
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	// Simulate a focused element already populating the event
 	ce.Items[event.MimeTextPlain] = []byte("Local Selection")
@@ -245,8 +246,8 @@ func TestDocument_ClipboardCopy_PrioritizesExistingData(t *testing.T) {
 func TestBindHost(t *testing.T) {
 	doc := NewDocument()
 	host := NewStandaloneHost(doc, nil, nil)
-	BindHost(doc, host)
-	BindHost(doc, host)
+	BindHost(doc, host, &host.HostLoop)
+	BindHost(doc, host, &host.HostLoop)
 	if doc.Host() != host || host.Document() != doc {
 		t.Fatal("repeated binding changed the host or its document")
 	}
@@ -267,7 +268,7 @@ func TestBindHost(t *testing.T) {
 					t.Error("conflicting binding changed the host")
 				}
 			}()
-			BindHost(doc, tc.next)
+			BindHost(doc, tc.next, &HostLoop{})
 		})
 	}
 }
@@ -282,7 +283,8 @@ func TestHostAs(t *testing.T) {
 	}
 	cb := &mockClipboard{}
 	cb.StandaloneHost = NewStandaloneHost(doc, nil, nil)
-	BindHost(doc, cb)
+	cb.HostLoop.Clipboard = cb
+	BindHost(doc, cb, &cb.HostLoop)
 	if got, ok := dom.HostAs[*mockClipboard](doc); !ok || got != cb {
 		t.Fatal("typed lookup did not return the attached host")
 	}

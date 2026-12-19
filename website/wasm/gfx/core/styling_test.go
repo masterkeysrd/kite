@@ -56,7 +56,7 @@ func findStylingPair(name string) elementDemoPair {
 
 func computedStyleOf(t *testing.T, el dom.Element) style.Computed {
 	t.Helper()
-	cs, ok := gfx.ViewOf(el).GetComputedStyle(el)
+	cs, ok := gfx.HostOf(el).GetComputedStyle(el)
 	if !ok {
 		t.Fatalf("missing computed style for %v", el.TagName())
 	}

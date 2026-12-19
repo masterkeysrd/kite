@@ -81,7 +81,7 @@ Each line is a hard rule. Where a test enforces it, the test is named.
 - GFX: each entry point reads only its own environment variables, and only `gfx/backend/skyglow`
   and `gfx/config.go` read them (`TestOnlyAllowlistedFilesReadProcessEnvironment`); shared GFX
   code never branches on `runtime.GOOS` (`TestSharedGfxCodeAvoidsRuntimeGOOS`);
-  `internal/gfx/engine` imports the `gfx/backend` contract but no backend implementation.
+  `internal/gfx/runtime` imports the `gfx/backend` contract but no backend implementation.
 - Hot structs have size budgets (`TestHotStructSizeBudgets` in `term/style`, `gfx/style`,
   `term/backend`, `gfx/backend`).
 

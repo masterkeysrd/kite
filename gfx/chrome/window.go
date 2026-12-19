@@ -4,7 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // TitleBarClass is the class of a titlebar's root element. A slot that finds
@@ -56,11 +56,11 @@ func InTitleBar(el dom.Node) bool {
 	return false
 }
 
-func engineOfDoc(doc dom.Document) *host.Window {
+func engineOfDoc(doc dom.Document) *runtime.Window {
 	if doc == nil {
 		return nil
 	}
-	eng, _ := host.FromDocument(doc)
+	eng, _ := runtime.FromDocument(doc)
 	return eng
 }
 
@@ -72,8 +72,8 @@ func envOf(doc dom.Document) MenuEnv {
 	if eng == nil {
 		return env
 	}
-	w, h, _ := host.ViewportSize(eng)
-	env.Traits = eng.Traits()
+	w, h, _ := runtime.ViewportSize(eng)
+	env.Traits = eng.Platform().Traits()
 	env.Theme = eng.Theme()
 	env.MaterialActive = eng.MaterialActive()
 	env.Viewport = geom.Size{Width: w, Height: h}

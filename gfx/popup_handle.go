@@ -11,8 +11,8 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
@@ -99,7 +99,9 @@ func (p popupPolicy) resolve(a *App, caps backend.Caps) popupPolicy {
 	return p
 }
 
-func (p popupPolicy) presenter(h *popupmenu.Host) func(Menu, float32, float32, shell.Options) bool {
+func (p popupPolicy) presenter(
+	h *popupmenu.Manager,
+) func(Menu, float32, float32, shell.Options) bool {
 	return func(m Menu, x, y float32, opts shell.Options) bool {
 		where := p.context
 		if opts.OnSibling != nil {
@@ -135,7 +137,6 @@ type PopupHandle struct {
 }
 
 var _ Window = (*PopupHandle)(nil)
-var _ View = (*PopupHandle)(nil)
 
 // CreatePopup creates a closed popup document on the caller's goroutine.
 // Its parent must be a handle from this app and stays fixed across openings.
@@ -155,12 +156,12 @@ func (a *App) CreatePopup(parent Window, cfg PopupConfig) *PopupHandle {
 	opts := spec.options()
 	opts.Role = backend.WindowRolePanel
 	opts.Frameless, opts.AlwaysOnTop, opts.SkipTaskbar, opts.NonActivating = true, true, true, true
-	p := a.attachPopup(s, a.newWindowHost(spec), opts, cfg.Dismiss)
+	p := a.attachPopup(s, a.newWindowEngine(spec), opts, cfg.Dismiss)
 	p.preference, p.sizing = cfg.PopupSurface, cfg.Sizing
 	if s != nil {
 		p.popupPolicy.window = s.popupPolicy.window
 	}
-	host.SetAutoHeight(p.host, p.sizing == PopupSizingContent)
+	runtime.SetAutoHeight(p.host, p.sizing == PopupSizingContent)
 	p.host.OnBeforePresent(p.syncPopupSize)
 	p.host.OnFrameRendered(p.surface.frameRendered)
 	p.host.OnFrameRendered(p.frameRendered)
@@ -187,14 +188,14 @@ func popupParentSurface(parent Window) *surface {
 
 func (a *App) attachPopup(
 	parent *surface,
-	eng *host.Window,
+	eng *runtime.Window,
 	opts backend.WindowOptions,
 	mode Dismiss,
 ) *PopupHandle {
 	s := newSurface(a, eng, opts, WindowConfig{})
 	p := &PopupHandle{surface: s, parent: parent, dismiss: mode}
 	s.popup = p
-	host.BindHost(s.host, p)
+	runtime.BindHost(s.host, p)
 	if mode == DismissManual {
 		p.grab = backend.GrabNone
 	} else if parent != nil && parent.popup != nil && parent.popup.grab == backend.GrabNone {
@@ -275,19 +276,19 @@ func (p *PopupHandle) show() {
 		return
 	}
 	p.pendingShow = true
-	if host.Ready(p.host) {
+	if runtime.Ready(p.host) {
 		p.syncPopupSize()
 		p.frameRendered()
 	}
 }
 
 func (p *PopupHandle) frameRendered() {
-	if !p.pendingShow || !host.Ready(p.host) {
+	if !p.pendingShow || !runtime.Ready(p.host) {
 		return
 	}
 	p.pendingShow = false
 	c := p.lastAt
-	c.Size.Width, c.Size.Height, _ = host.ViewportSize(p.host)
+	c.Size.Width, c.Size.Height, _ = runtime.ViewportSize(p.host)
 	p.app.schedule(func() {
 		if win := p.nativeWindow(); win != nil {
 			p.placePopup(popupmenu.MenuPlacement{
@@ -321,7 +322,7 @@ func (p *PopupHandle) Close() {
 			if p.closeRequested() {
 				p.hideOverlay()
 				p.app.schedule(p.forget)
-				host.NotifyClose(p.host)
+				runtime.NotifyClose(p.host)
 			}
 		})
 		return
@@ -337,7 +338,7 @@ func (p *PopupHandle) Close() {
 
 func (p *PopupHandle) closeRequested() bool {
 	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
-	host.DeliverToHost(p.host, ev)
+	runtime.DeliverToHost(p.host, ev)
 	return !ev.DefaultPrevented()
 }
 

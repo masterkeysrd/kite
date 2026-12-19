@@ -5,7 +5,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
 // Kind identifies the type of a Node. It is used by Node.Kind() to allow callers to determine
@@ -305,19 +304,6 @@ type Focusable interface {
 	IsFocusable() bool
 	Focus()
 	Blur()
-}
-
-// Loop exposes document scheduling and teardown independently of DOM task scope.
-type Loop interface {
-	// Scheduler returns the document queue to callers on any goroutine.
-	Scheduler() scheduler.Scheduler
-	// IsClosed reports from any goroutine whether the loop rejects work.
-	IsClosed() bool
-	// OnStop registers fn from any goroutine for permanent shutdown.
-	// The loop goroutine runs fn once in task scope so cleanup can mutate
-	// the DOM. If already stopped, OnStop runs fn immediately on the
-	// calling goroutine, without granting DOM access.
-	OnStop(fn func())
 }
 
 // Document is the root of a DOM tree and the factory for all new nodes.

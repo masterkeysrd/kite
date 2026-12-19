@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
 
@@ -440,10 +440,11 @@ func TestWindowQuitVotes(t *testing.T) {
 			for i := range 2 {
 				eng := a.TestWindow(WindowConfig{}).host
 				checkpoint := false
-				host.Target(eng).AddEventListener(event.EventCloseRequest, func(event.Event) {
+				target := runtime.Target(eng)
+				target.AddEventListener(event.EventCloseRequest, func(event.Event) {
 					eng.Scheduler().QueueMicrotask(func() { checkpoint = true })
 				})
-				host.Target(eng).AddEventListener(event.EventCloseRequest, func(e event.Event) {
+				target.AddEventListener(event.EventCloseRequest, func(e event.Event) {
 					if !checkpoint {
 						t.Error("missing checkpoint between host listeners")
 					}
@@ -540,7 +541,7 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			eng := host.NewForHandle(host.Options{Width: 50, Height: 50, Hidden: true})
+			eng := runtime.NewForHandle(runtime.Options{Width: 50, Height: 50, Hidden: true})
 			answers := 0
 			open := func() {
 				a.startPopup(popup.OpenRequest{

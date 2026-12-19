@@ -73,7 +73,7 @@ type testFrames struct {
 	after     func()
 }
 
-var _ FrameHost = testFrames{}
+var _ FrameDriver = testFrames{}
 
 func (f testFrames) FrameState() FrameState {
 	return FrameState{Requested: f.requested != nil && f.requested()}
@@ -113,7 +113,7 @@ func TestFrameDuringAwait(t *testing.T) {
 		Runner:          port,
 		Scheduler:       queue,
 		Clock:           frameClock{},
-		Host:            testFrames{},
+		Driver:          testFrames{},
 	}
 	ctx := scheduler.WithScheduler(t.Context(), queue)
 	p, finish := promise.Deferred[int](ctx)
@@ -155,10 +155,11 @@ func TestDocumentTaskScope(t *testing.T) {
 			Runner:    &delegatedPort{},
 			Scheduler: &Scheduler{},
 			Clock:     frameClock{},
-			Host:      testFrames{},
+			Driver:    testFrames{},
 		}
 		loop.SetDone(done)
-		internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, nil, &loop))
+		fixture := internaldom.NewStandaloneHost(doc, nil, &loop)
+		internaldom.BindHost(doc, fixture, &fixture.HostLoop)
 		body := doc.Body()
 		checkIdle := func(phase string) {
 			t.Helper()
@@ -213,10 +214,11 @@ func TestLoopWritableCallbacks(t *testing.T) {
 					Scheduler: queue,
 					Runner:    &delegatedPort{},
 					Clock:     frameClock{},
-					Host:      testFrames{},
+					Driver:    testFrames{},
 				}
 				doc := internaldom.NewDocument()
-				internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, nil, loop))
+				fixture := internaldom.NewStandaloneHost(doc, nil, loop)
+				internaldom.BindHost(doc, fixture, &fixture.HostLoop)
 				body := doc.Body()
 				body.SetID("setup")
 				called := false
@@ -263,7 +265,7 @@ func TestLoopPostMacroBeforeRun(t *testing.T) {
 			Runner:    &delegatedPort{},
 			Scheduler: &Scheduler{},
 			Clock:     frameClock{},
-			Host:      testFrames{},
+			Driver:    testFrames{},
 			Handler:   testInput[int]{dispatch: func(i int) { got = append(got, i) }},
 		}
 		loop.SetDone(done)
@@ -306,7 +308,7 @@ func TestLoopBufferedInput(t *testing.T) {
 			Scheduler: &Scheduler{},
 			Runner:    &delegatedPort{},
 			Clock:     frameClock{},
-			Host:      testFrames{},
+			Driver:    testFrames{},
 		}
 		loop.Handler = testInput[int]{dispatch: func(raw int) {
 			if raw < 0 {
@@ -350,7 +352,7 @@ func TestLoopMouseButtonOrder(t *testing.T) {
 				Inbox:     NewInbox(classify),
 				Scheduler: &Scheduler{},
 				Runner:    &delegatedPort{},
-				Host:      testFrames{},
+				Driver:    testFrames{},
 				Clock:     frameClock{},
 				Handler: testInput[string]{
 					dispatch: func(raw string) { got = append(got, raw) },
@@ -401,7 +403,7 @@ func TestLoopTurnOrder(t *testing.T) {
 				Runner:      port,
 				Clock:       frameClock{},
 				Preparation: frameClock{advance: func() { record("advance") }},
-				Host:        testFrames{after: func() { record("after") }},
+				Driver:      testFrames{after: func() { record("after") }},
 				Handler: testInput[string]{dispatch: func(raw string) {
 					record(raw)
 					if raw == "key" {
@@ -497,7 +499,8 @@ func TestLoopListenerCheckpoint(t *testing.T) {
 			queue := &Scheduler{}
 			loop := &Loop[any]{Scheduler: queue}
 			doc := internaldom.NewDocument()
-			internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, nil, loop))
+			fixture := internaldom.NewStandaloneHost(doc, nil, loop)
+			internaldom.BindHost(doc, fixture, &fixture.HostLoop)
 			d := internaldom.DispatcherFor(doc)
 			parent := internaldom.NewElement(doc, "parent", nil)
 			target := internaldom.NewElement(doc, "target", nil)
@@ -538,7 +541,7 @@ func TestFrameLoopDrivesDelegatedPort(t *testing.T) {
 		Runner:    port,
 		Scheduler: queue,
 		Clock:     clock,
-		Host: testFrames{
+		Driver: testFrames{
 			requested: func() bool { return requested },
 			after: func() {
 				port.events = append(port.events, "after")
@@ -587,7 +590,7 @@ func (r *benchRunner) Render(*trace.Tracer) error {
 
 type benchFrames struct{}
 
-var _ FrameHost = benchFrames{}
+var _ FrameDriver = benchFrames{}
 
 func (benchFrames) FrameState() FrameState { return FrameState{} }
 func (benchFrames) Repaint()               {}
@@ -607,7 +610,8 @@ func (benchScheduler) drainMicrotasks(taskInvoker)      {}
 func BenchmarkLoopNativeDispatchThreeListeners(b *testing.B) {
 	doc := internaldom.NewDocument()
 	loop := &Loop[any]{Scheduler: &Scheduler{}}
-	internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, nil, loop))
+	fixture := internaldom.NewStandaloneHost(doc, nil, loop)
+	internaldom.BindHost(doc, fixture, &fixture.HostLoop)
 	parent := internaldom.NewElement(doc, "parent", nil)
 	target := internaldom.NewElement(doc, "target", nil)
 	parent.AppendChild(target)
@@ -635,7 +639,7 @@ func BenchmarkFrameLoop_Idle(b *testing.B) {
 		Runner:    &benchRunner{},
 		Scheduler: benchScheduler{},
 		Clock:     frameClock{now: time.Unix(10, 0)},
-		Host:      benchFrames{},
+		Driver:    benchFrames{},
 	}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -649,7 +653,7 @@ func BenchmarkFrameLoop_DirtyCommit(b *testing.B) {
 		Runner:    runner,
 		Scheduler: benchScheduler{},
 		Clock:     frameClock{now: time.Unix(10, 0)},
-		Host:      benchFrames{},
+		Driver:    benchFrames{},
 	}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -663,7 +667,7 @@ func BenchmarkFrameLoop_RAF(b *testing.B) {
 		Runner:    &benchRunner{},
 		Scheduler: benchScheduler{},
 		Clock:     frameClock{now: time.Unix(10, 0)},
-		Host:      benchFrames{},
+		Driver:    benchFrames{},
 	}
 	var ticks int
 	cb := func(time.Time) { ticks++ }

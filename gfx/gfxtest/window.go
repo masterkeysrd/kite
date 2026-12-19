@@ -2,14 +2,17 @@ package gfxtest
 
 import (
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // Frames observes presented frames in a stepped environment.
@@ -20,10 +23,11 @@ type Frames interface {
 	Record(*backend.DisplayList) error
 }
 
-type document = host.Window
+type document = runtime.Window
 
 // Window is driven exclusively by the test goroutine, including DOM access.
 type Window struct {
+	application SteppedApp
 	*document
 	// Driver controls the clock, display ticks and simulated window.
 	Driver    headless.Driver
@@ -34,12 +38,38 @@ type Window struct {
 	failure   chan error
 }
 
+// SteppedApp runs application events on the test goroutine.
+type SteppedApp struct {
+	event.Target
+	// TrayHandle is the tray configured by WindowConfig, if any.
+	TrayHandle *gfx.TrayHandle
+}
+
+var _ event.EventTarget = (*SteppedApp)(nil)
+
+// RegisterTray returns a handle for t and dispatches traychange on the test goroutine.
+func (a *SteppedApp) RegisterTray(t gfx.Tray) *gfx.TrayHandle {
+	if t == nil {
+		return nil
+	}
+
+	h := gfx.NewHeadlessTray(t)
+	ev := event.NewBaseEvent(event.EventTrayChange, a, false)
+	var dispatcher internaldom.Dispatcher
+	dispatcher.Dispatch(ev, []event.EventTarget{a})
+
+	return h
+}
+
+// SteppedApplication returns the application target for the test document.
+func (w *Window) SteppedApplication() event.EventTarget { return &w.application }
+
 var _ gfx.Window = (*Window)(nil)
 var _ backend.Inbox = (*windowInbox)(nil)
 
 type windowInbox struct {
 	failure chan error
-	eng     *host.Window
+	eng     *runtime.Window
 }
 
 // Post queues input for the test goroutine without blocking the renderer.
@@ -56,7 +86,7 @@ func (in *windowInbox) Post(raw backend.RawEvent) {
 		return
 	default:
 		in.eng.PostMacro(func() {
-			host.DispatchWindow(in.eng, raw)
+			runtime.DispatchWindow(in.eng, raw)
 		})
 
 		return
@@ -103,14 +133,17 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 	if err := b.Start(backend.StartOptions{}); err != nil {
 		tb.Fatal(err)
 	}
-	eng := host.NewForHandle(host.Options{
+	var supported atomic.Bool
+	supported.Store(b.SupportsTray())
+	eng := runtime.NewForHandle(runtime.Options{
 		Width: cfg.Width, Height: cfg.Height, ScaleFactor: cfg.ScaleFactor,
-		Fonts: cfg.App.Fonts, Clipboard: cfg.Clipboard, ColorScheme: cfg.ColorScheme,
-		Theme: cfg.Theme, ColorSchemePreference: cfg.ColorSchemePreference,
+		Fonts: cfg.App.Fonts, ColorScheme: cfg.ColorScheme,
+		Platform: runtime.NewPlatformServices(cfg.Clipboard, cfg.Traits, &supported),
+		Theme:    cfg.Theme, ColorSchemePreference: cfg.ColorSchemePreference,
 		Backdrop: cfg.Backdrop, BackdropActive: cfg.BackdropActive, AppMenu: cfg.AppMenu.Clone(),
-		Tray: cfg.Tray, Hidden: cfg.Hidden, Traits: cfg.Traits,
+		Hidden: cfg.Hidden,
 	})
-	host.SetFrameClock(eng, d)
+	runtime.SetFrameClock(eng, d)
 	in := &windowInbox{failure: make(chan error, 1), eng: eng}
 	target, err := b.CreateWindow(backend.WindowOptions{Width: cfg.Width, Height: cfg.Height}, in)
 	if err != nil {
@@ -119,8 +152,8 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 		tb.Fatal(err)
 	}
 	eng.SetCaps(target.Capabilities())
-	host.BindWindow(eng, target)
-	host.OnReady(eng, target.Show)
+	runtime.BindWindow(eng, target)
+	runtime.OnReady(eng, target.Show)
 	w := &Window{
 		document: eng,
 		Driver:   d,
@@ -129,7 +162,8 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 		target:   target,
 		failure:  in.failure,
 	}
-	host.BindHost(eng, w)
+	runtime.BindHost(eng, w)
+	w.application.TrayHandle = w.application.RegisterTray(cfg.Tray)
 	tb.Cleanup(w.Close)
 
 	return w

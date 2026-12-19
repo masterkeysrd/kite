@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/kdpws"
 )
 
@@ -20,14 +20,14 @@ var schema []byte
 
 // trackPopups gives a standalone GFX listener a registry for transient targets.
 func (s *DevToolsServer) trackPopups(listener net.Listener, opts Options) {
-	window, ok := s.eng.(*host.Window)
+	window, ok := s.eng.(*runtime.Window)
 	if !ok {
 		return
 	}
 
 	hub := &targetHub{listener: listener, opts: opts, open: openDashboard}
 	s.popups = hub
-	window.OnInspectPopup(func(child *host.Window) {
+	window.OnInspectPopup(func(child *runtime.Window) {
 		if hub.ctx.Err() == nil {
 			hub.register("Popup", child, "popup")
 		}
@@ -55,7 +55,7 @@ func (s *DevToolsServer) protocolRoutes(mux *http.ServeMux) {
 	port, title := "term", "Terminal"
 	if kind != "terminal" {
 		port = "gfx"
-		title = gfx.ViewOf(s.eng.Document()).State().Title
+		title = gfx.HostOf(s.eng.Document()).State().Title
 	}
 
 	root := targetRoute{Name: title, Path: "/", kind: kind}
@@ -139,7 +139,7 @@ func targetList(authority string, routes []targetRoute) []kdp.Target {
 
 // targetKind identifies the owning surface during setup on the document loop.
 func targetKind(eng inspector.Target) string {
-	window, ok := eng.(*host.Window)
+	window, ok := eng.(*runtime.Window)
 	if !ok {
 		return "terminal"
 	}

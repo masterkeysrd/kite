@@ -42,7 +42,7 @@ type Backend struct {
 	traits backend.Traits
 
 	mu   sync.Mutex
-	app  platform.Platform
+	app  platform.WindowSystem
 	r    *present.Renderer
 	once sync.Once
 	err  error
@@ -88,7 +88,7 @@ func (b *Backend) Warnings() []string {
 	return out
 }
 
-func (b *Backend) started() platform.Platform {
+func (b *Backend) started() platform.WindowSystem {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.app

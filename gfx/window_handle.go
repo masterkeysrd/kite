@@ -14,8 +14,8 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
@@ -131,7 +131,7 @@ func (r *openRequest) create() {
 }
 
 func (r *openRequest) fail(err error) {
-	host.OpenError(r.window.host)
+	runtime.OpenError(r.window.host)
 	r.complete(promise.None{}, err)
 }
 
@@ -176,7 +176,7 @@ func (w *WindowHandle) showWhenReady() {
 	if d == nil {
 		return
 	}
-	if host.Ready(w.host) {
+	if runtime.Ready(w.host) {
 		d.win.Show()
 	} else {
 		w.showPending.Store(true)
@@ -194,7 +194,7 @@ func (w *WindowHandle) Hide() {
 
 func (w *WindowHandle) hideNative() {
 	w.showPending.Store(false)
-	host.OnReady(w.host, nil)
+	runtime.OnReady(w.host, nil)
 	if d := w.currentSession(); d != nil {
 		d.win.Hide()
 	}
@@ -363,7 +363,7 @@ func (c *titleBarChange) record() bool {
 func (c *titleBarChange) apply() {
 	w := c.window
 	style, _ := c.cfg.Area.WindowChrome()
-	if !host.SetTitleBarStyle(w.host, uint8(style), c.refused) && w.isOpen() {
+	if !runtime.SetTitleBarStyle(w.host, uint8(style), c.refused) && w.isOpen() {
 		c.restore()
 		return
 	}
@@ -391,27 +391,27 @@ func (c *titleBarChange) restore() {
 // titlebar. Call it from a press handler. Backends without window management
 // ignore it.
 func (w *WindowHandle) StartDrag() {
-	host.StartWindowDrag(w.host)
+	runtime.StartWindowDrag(w.host)
 }
 
 // StartResize begins an OS-driven resize along edge. Call it from a press
 // handler on a custom resize strip. Backends without window management ignore
 // it.
 func (w *WindowHandle) StartResize(edge ResizeEdge) {
-	host.StartWindowResize(w.host, uint8(edge))
+	runtime.StartWindowResize(w.host, uint8(edge))
 }
 
 // RequestClose requests the same cancellable close as the OS close button.
 func (w *WindowHandle) RequestClose() {
 	if w.app == nil {
-		host.CloseWindow(w.host)
+		runtime.CloseWindow(w.host)
 		return
 	}
 	w.Close()
 }
 
 // ShowWindowMenu requests the system menu at window coordinates.
-func (w *WindowHandle) ShowWindowMenu(x, y float32) { host.ShowWindowMenuAt(w.host, x, y) }
+func (w *WindowHandle) ShowWindowMenu(x, y float32) { runtime.ShowWindowMenuAt(w.host, x, y) }
 
 // SetMenu replaces the application menu from any goroutine. Windows with
 // their own override keep it. Each document updates on its own loop.
@@ -556,7 +556,7 @@ func AttachContextMenuFallback(w Window) {
 	if w == nil || w.Body() == nil {
 		return
 	}
-	if eng, ok := host.FromDocument(w.Body().OwnerDocument()); ok {
+	if eng, ok := runtime.FromDocument(w.Body().OwnerDocument()); ok {
 		popupmenu.AttachContextMenuFallback(eng)
 	}
 }
@@ -577,7 +577,7 @@ func (s *surface) ShowContextMenu(m menu.Menu, at Point, opts ContextMenuOptions
 
 func (w *WindowHandle) closeRequested() bool {
 	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
-	host.DeliverToHost(w.host, ev)
+	runtime.DeliverToHost(w.host, ev)
 	if ev.DefaultPrevented() || w.destroyed.Load() {
 		return false
 	}
@@ -668,12 +668,12 @@ func (s *surface) menuWiring() menuWiring {
 	}
 }
 
-// wireWindowMenuTargets binds eng's menu host to the native menu targets of
+// wireWindowMenuTargets binds eng's menu driver to the native menu targets of
 // win. It runs on the app thread; the bindings run later on the engine's host
 // loop and hand their native calls to main without waiting.
 func wireWindowMenuTargets(
 	win backend.Window,
-	eng *host.Window,
+	eng *runtime.Window,
 	wiring menuWiring,
 ) {
 	caps := win.Capabilities()
@@ -681,23 +681,23 @@ func wireWindowMenuTargets(
 	popupmenu.AttachContextMenuFallback(eng)
 
 	bindings := nativeMenus{win: win, eng: eng, window: wiring.window}
-	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
+	runtime.ConfigureMenuDriver(eng, func(h *runtime.MenuDriver) {
 		bindings.install(h, wiring, caps)
 	})
 	wiring.syncAppMenu()
 
-	if wiring.window != nil && host.AppMenuHosted(eng) {
+	if wiring.window != nil && runtime.AppMenuHosted(eng) {
 		wiring.window.publishMenu()
 	}
 }
 
 type nativeMenus struct {
 	win    backend.Window
-	eng    *host.Window
+	eng    *runtime.Window
 	window *WindowHandle
 }
 
-func (m nativeMenus) install(h *host.MenuHost, wiring menuWiring, caps backend.Caps) {
+func (m nativeMenus) install(h *runtime.MenuDriver, wiring menuWiring, caps backend.Caps) {
 	h.OnAppMenu = nil
 	if m.window != nil {
 		h.OnAppMenu = m.setAppMenu
@@ -726,8 +726,8 @@ func (m nativeMenus) showWindowMenu(x, y float32) {
 	m.win.ShowWindowMenu(geom.Point{X: x, Y: y}, ignoreAnswer)
 }
 
-func clearWindowMenuTargets(eng *host.Window) {
-	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
+func clearWindowMenuTargets(eng *runtime.Window) {
+	runtime.ConfigureMenuDriver(eng, func(h *runtime.MenuDriver) {
 		h.OnAppMenu = nil
 		h.OnAppMenuSlots = nil
 		h.OnContextMenu = nil
@@ -738,7 +738,7 @@ func clearWindowMenuTargets(eng *host.Window) {
 	})
 }
 
-func wrapMenuCallbacks(eng *host.Window, m menu.Menu) menu.Menu {
+func wrapMenuCallbacks(eng *runtime.Window, m menu.Menu) menu.Menu {
 	out := m.Clone()
 	wrapMenuItems(eng.PostMacro, out.Items)
 	return out
@@ -760,18 +760,18 @@ func wrapMenuItems(post func(func()), items []menu.Item) {
 
 func wireWindowControlsTargets(d *windowEvents, resolveTitleBar func()) {
 	wireTitleBarCaps(d.win, d.eng)
-	host.ConfigureWindowControls(d.eng, func(h *host.WindowControlsHost) {
+	runtime.ConfigureWindowControls(d.eng, func(h *runtime.WindowControlsDriver) {
 		h.OnTitleBarSlots = resolveTitleBar
 		d.bindDragControls(h)
 		d.bindWindowActions(h)
 		d.bindTitleBar(h)
 	})
-	host.RefreshWindowControls(d.eng)
+	runtime.RefreshWindowControls(d.eng)
 	resolveTitleBar()
-	host.NotifyStateChange(d.eng)
+	runtime.NotifyStateChange(d.eng)
 }
 
-func (d *windowEvents) bindDragControls(h *host.WindowControlsHost) {
+func (d *windowEvents) bindDragControls(h *runtime.WindowControlsDriver) {
 	h.OnSetControlRegions = nil
 	if target, ok := d.win.(backend.ControlRegionSetter); ok {
 		h.OnSetControlRegions = func(regions []backend.ControlRegion) {
@@ -796,7 +796,7 @@ func (d *windowEvents) startResize(drag backend.Dragger, edge uint8) {
 	d.main(func() { drag.StartResize(backend.ResizeEdge(edge)) })
 }
 
-func (d *windowEvents) bindWindowActions(h *host.WindowControlsHost) {
+func (d *windowEvents) bindWindowActions(h *runtime.WindowControlsDriver) {
 	h.OnClose = d.request
 	if d.win.Capabilities().Has(backend.CapWindowState) {
 		h.OnMinimize = func() { d.win.Minimize(ignoreAnswer) }
@@ -810,14 +810,14 @@ func (d *windowEvents) bindWindowActions(h *host.WindowControlsHost) {
 }
 
 func (d *windowEvents) toggleMaximize() {
-	if host.ReadWindowControls(d.eng).Maximized {
+	if runtime.ReadWindowControls(d.eng).Maximized {
 		d.win.Restore(ignoreAnswer)
 	} else {
 		d.win.Maximize(ignoreAnswer)
 	}
 }
 
-func (d *windowEvents) bindTitleBar(h *host.WindowControlsHost) {
+func (d *windowEvents) bindTitleBar(h *runtime.WindowControlsDriver) {
 	if rp, ok := d.win.(backend.Reporter); ok {
 		h.SafeInset = rp.SafeInset()
 		h.ControlsOnLeft = rp.ControlsOnLeft()
@@ -837,7 +837,7 @@ func (d *windowEvents) setTitleBarStyle(style uint8, refused func()) {
 
 // wireTitleBarCaps drops the overlay-controls capability from windows that
 // implement it but have no native controls to keep, such as frameless ones.
-func wireTitleBarCaps(win backend.Window, eng *host.Window) {
+func wireTitleBarCaps(win backend.Window, eng *runtime.Window) {
 	oc, ok := win.(backend.Reporter)
 	if !ok || oc.HasOverlayControls() {
 		return
@@ -846,8 +846,8 @@ func wireTitleBarCaps(win backend.Window, eng *host.Window) {
 }
 
 // clearWindowControlsTargets detaches e's window-control host bindings.
-func clearWindowControlsTargets(eng *host.Window) {
-	host.ConfigureWindowControls(eng, func(h *host.WindowControlsHost) {
+func clearWindowControlsTargets(eng *runtime.Window) {
+	runtime.ConfigureWindowControls(eng, func(h *runtime.WindowControlsDriver) {
 		h.OnStartDrag = nil
 		h.OnStartResize = nil
 		h.OnMinimize = nil
@@ -869,7 +869,7 @@ func ignoreAnswer(bool) {}
 
 type nativeBackdrop struct {
 	window backend.Window
-	eng    *host.Window
+	eng    *runtime.Window
 }
 
 func (h nativeBackdrop) SetBackdrop(b theme.Backdrop) {
@@ -914,12 +914,12 @@ func readWindowTheme(win backend.Window) windowTheme {
 	return st
 }
 
-func (st windowTheme) bind(eng *host.Window, main mainRunner) {
+func (st windowTheme) bind(eng *runtime.Window, main mainRunner) {
 	if st.themer != nil {
-		host.ConfigureThemeHost(eng, mainThemer{target: st.themer, main: main})
+		runtime.ConfigureThemeDriver(eng, mainThemer{target: st.themer, main: main})
 	}
-	host.ConfigureBackdropHost(eng, nativeBackdrop{window: st.win, eng: eng})
+	runtime.ConfigureBackdropDriver(eng, nativeBackdrop{window: st.win, eng: eng})
 	active := eng.Backdrop() != theme.BackdropOpaque &&
 		st.win.Capabilities().Has(backend.CapBackdrop)
-	host.SyncInitialTheme(eng, st.theme, active)
+	runtime.SyncInitialTheme(eng, st.theme, active)
 }

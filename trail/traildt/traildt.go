@@ -56,7 +56,7 @@ func Register(insp *inspector.Inspector, inst *trail.Instance) {
 	ext := newExtension(inst, maxHistoryEntries)
 	ext.unsub = inst.OnScrollback(ext.record)
 	if eng := inst.Engine(); eng != nil {
-		eng.Loop().OnStop(ext.close)
+		eng.OnStop(ext.close)
 	}
 	insp.RegisterExtension(ext)
 }

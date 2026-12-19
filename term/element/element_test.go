@@ -456,7 +456,7 @@ func TestElementTypedEventHelpers(t *testing.T) {
 		OnWheelEvent(nil)
 
 	host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
-	internaldom.BindHost(doc, host)
+	internaldom.BindHost(doc, host, &host.HostLoop)
 	for _, ev := range typedEvents() {
 		box.DispatchEvent(ev)
 	}
@@ -926,7 +926,7 @@ func TestElementListenerStore(t *testing.T) {
 				OnWheelEvent(nil).OnSelectionChange(nil)
 
 			host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
-			internaldom.BindHost(doc, host)
+			internaldom.BindHost(doc, host, &host.HostLoop)
 			box.DispatchEvent(event.NewBaseEvent(typ, box, true))
 			for _, ev := range typedEvents() {
 				box.DispatchEvent(ev)

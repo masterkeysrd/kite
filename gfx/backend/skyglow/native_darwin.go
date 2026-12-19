@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform/cocoa"
 )
 
-func openApp(opts appOptions) (platform.Platform, error) {
+func openApp(opts appOptions) (platform.WindowSystem, error) {
 	s := new(cocoa.System)
 	return s, s.Start(opts.StartOptions)
 }

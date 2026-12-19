@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 // PanelHandle controls a persistent floating panel registered with
@@ -61,7 +61,7 @@ func (s *surface) measureHeight(width, low, high float32, apply func(float32)) {
 		return
 	}
 	defer s.syncingAutoHeight.Store(false)
-	height := max(low, host.MeasureContentHeight(s.host, width))
+	height := max(low, runtime.MeasureContentHeight(s.host, width))
 	if high > 0 {
 		height = min(height, high)
 	}
@@ -88,7 +88,7 @@ func (p *PanelHandle) Open() *promise.Void { return p.open() }
 
 func (p *PanelHandle) closeRequested() bool {
 	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
-	host.DeliverToHost(p.host, ev)
+	runtime.DeliverToHost(p.host, ev)
 	return !ev.DefaultPrevented()
 }
 
@@ -98,16 +98,7 @@ func (p *PanelHandle) startSession(win backend.Window) {
 	p.lastBlurHide = time.Time{}
 	win.SetPinned(p.pinned.Load())
 	if !p.cfg.spec.hidden {
-		host.OnReady(p.host, p.mapWindow)
-	}
-	p.app.mu.Lock()
-	var item *TrayHandle
-	if len(p.app.trays) == 1 {
-		item = p.app.trays[0]
-	}
-	p.app.mu.Unlock()
-	if item != nil {
-		p.host.SetTray(item.service())
+		runtime.OnReady(p.host, p.mapWindow)
 	}
 }
 
@@ -116,7 +107,7 @@ func (p *PanelHandle) Show() { p.Post(p.showNow) }
 
 func (p *PanelHandle) showNow() {
 	p.pendingShow = true
-	if host.Ready(p.host) {
+	if runtime.Ready(p.host) {
 		p.mapWindow()
 	}
 }
@@ -135,7 +126,7 @@ func (p *PanelHandle) Hide() { p.Post(p.hideNow) }
 
 func (p *PanelHandle) hideNow() {
 	p.pendingShow = false
-	host.OnReady(p.host, nil)
+	runtime.OnReady(p.host, nil)
 	if win := p.nativeWindow(); win != nil {
 		win.Hide()
 	}

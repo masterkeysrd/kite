@@ -72,11 +72,11 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   `ChangedDisplay` reflect `RawWindowStateEvent`. `Maximize`, `Minimize`, `Restore` and
   `SetFullscreen` are mandatory async commands gated by `CapWindowState` and `CapFullscreen`.
   Web reports browser fullscreen but answers false to all four commands.
-- Use `gfx.ViewOf` for code shared by windows and panels, `gfx.WindowOf` or `gfx.PanelOf`
+- Use `gfx.HostOf` for windows, panels and popups, `gfx.WindowOf` or `gfx.PanelOf`
   for role-specific features. Hooks wrap these lookups and `statechange`.
-  `gfx.View` identifies the owner. Hosts own their dispatcher and geometry provider.
-  Read geometry through `Host.Layout()` on the host loop. Use the concrete handle's
-  `Loop()` for scheduling. Event shortcuts belong only on concrete types.
+  `gfx.Host` identifies the owner. Hosts own their dispatcher and geometry provider.
+  Read geometry through `Host.Layout()` on the host loop. Handles must not expose the
+  loop. Event shortcuts belong only on concrete types.
 - Setters return nothing and are safe from any goroutine. Native effects run on the main
   thread through the platform command queue; document changes go through `eng.PostMacro` on the
   host goroutine. The outcome shows in `State()` (actual) and `statechange`; `Config()` holds
@@ -91,6 +91,10 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   window publishes its effective menu for `CapAppMenu`. Auto leaves the app-placed slot
   empty with native hosting, draws a button on GNOME and a bar otherwise. TitleBar draws
   only inside a managed title bar. `AppMenuConfig.PopupSurface` selects dropdown placement.
+- `Host.Platform()` shares the clipboard, traits and native tray availability across the app.
+  Only the polling thread reads backend tray support. Trays belong to the app; pass
+  `*gfx.TrayHandle` through props or context, never by registration order.
+  `AppBridge.OnTrayChange` forwards app events to the document loop without waiting.
 - `CreatePanel` creates a closed document. For tray panels set `Hidden`, call `Open` and
   install `tray.OnClick(tray.TogglePanel(panel))`. Click handlers run on the app loop.
   Blur hides the panel unless `KeepOpenOnBlur` or runtime pinning prevents it.
@@ -115,7 +119,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - Shared code never branches on `runtime.GOOS`; it reads `backend.Traits` (behaviour
   conventions) or `backend.Caps` (feature support, via `Window.Capabilities`) instead of
   type-asserting optional interfaces.
-- `internal/gfx/engine` imports the `gfx/backend` contract but never a backend implementation.
+- `internal/gfx/runtime` imports the `gfx/backend` contract but never a backend implementation.
 - Test backends passed to `gfx.New` implement the same contract as native backends.
   `CreateWindow` returns a hidden `backend.Window`. Reads (`ID`, `Size`, `ColorScheme`,
   `Capabilities`) return cached values without a native call; `ID` and `Capabilities` are
@@ -157,7 +161,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   Close only that window and run `OnError` on the app loop. `backend.BackendError` and
   display loss force shutdown and reach `Run`. Preserve causes for `errors.Is`/`errors.As`.
   Capability fallbacks and invalid live values remain resolver warnings.
-- `platform.Platform` starts, polls and creates windows on the app thread. Native commands
+- `platform.WindowSystem` starts, polls and creates windows on the app thread. Native commands
   dispatch themselves through a private FIFO. No exported arbitrary main-thread dispatch.
   Answers arrive by callback or event. Present bypasses commands: Cocoa uses a separate
   common-mode selector and never waits for a queue lock; other systems present on the renderer.
@@ -176,7 +180,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   share the menu overlay holder. Content sizing measures height at the requested width before
   showing and on updates. `DismissLight` keeps in-app dismissal even without a grab. A manual
   ancestor or refused compositor grab records a resolver warning. Manual popups never grab.
-- Each window owns its popups, like a browser page owns its dropdowns: one `popup.Host` per
+- Each window owns its popups, like a browser page owns its dropdowns: one `popup.Manager` per
   surface, set in `surface.popups` before its host loop starts. The menu stack runs on that
   window's host loop; every popup level is an ordinary child window (`WindowOptions.Parent`
   where the backend needs one) with a host loop of its own, created through `App.startPopup`

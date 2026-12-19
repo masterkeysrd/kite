@@ -47,7 +47,7 @@ type Loop[R any] struct {
 	*Inbox[R]
 	Runner FrameRunner
 	Clock  FrameTime
-	Host   FrameHost
+	Driver FrameDriver
 	// Pacer is nil when neither deadlines nor frame throttling apply.
 	Pacer FramePacer
 	// Preparation is nil for hosts without resize or animation steps.
@@ -101,7 +101,7 @@ func (l *Loop[R]) ResetInput() {
 // DrainSetup runs the opening snapshot on the loop before load or input.
 func (l *Loop[R]) DrainSetup(n int) {
 	for {
-		if l.Host.FrameState().Paused {
+		if l.Driver.FrameState().Paused {
 			select {
 			case <-l.doneChan():
 				return
@@ -218,7 +218,7 @@ func (l *Loop[R]) task() {
 // frameDue returns the rendering decision and the next timer delay. A zero
 // delay without a frame means only a task or an external wake can make progress.
 func (l *Loop[R]) frameDue() (bool, time.Duration) {
-	state := l.Host.FrameState()
+	state := l.Driver.FrameState()
 	if state.Hidden || state.Paused {
 		return false, 0
 	}
@@ -228,7 +228,7 @@ func (l *Loop[R]) frameDue() (bool, time.Duration) {
 		l.token = Discrete
 		l.mu.Unlock()
 		if token == RepaintToken {
-			l.Host.Repaint()
+			l.Driver.Repaint()
 			state.Requested = true
 		}
 		l.hasToken = l.hasToken || token != Discrete
@@ -290,7 +290,7 @@ func (l *Loop[R]) render(tracer *trace.Tracer) error {
 		l.runAnimationFrames(tracer)
 	}
 	err := l.Runner.Render(tracer)
-	l.Host.AfterFrame()
+	l.Driver.AfterFrame()
 	return err
 }
 
@@ -330,7 +330,7 @@ func (l *Loop[R]) turn() (time.Duration, error) {
 		l.taskScope.enter()
 		defer l.taskScope.leave()
 	}
-	tracer := l.Host.Tracer()
+	tracer := l.Driver.Tracer()
 	defer tracer.BeginThread("Frame", 1)()
 	end := tracer.Begin("Phase:Tasks")
 	l.task()
@@ -387,7 +387,7 @@ func (l *Loop[R]) Run(ctx context.Context) error {
 }
 
 func (l *Loop[R]) runTurn(ctx context.Context, timer *time.Timer) (bool, error) {
-	if l.Host.FrameState().Paused {
+	if l.Driver.FrameState().Paused {
 		return l.wait(ctx, nil, nil)
 	}
 	if !l.receivePending() {

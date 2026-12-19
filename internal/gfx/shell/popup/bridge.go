@@ -34,7 +34,7 @@ var popupNavKeys = map[rune]bool{
 // owning window's document while a screen-coordinate popup stack is open. Mouse
 // presses inside the window dismiss the stack (click-outside). It must run on
 // the window's loop.
-func (h *Host) attachParentBridge() {
+func (h *Manager) attachParentBridge() {
 	h.mu.Lock()
 	if h.closed || h.bridge != nil {
 		h.mu.Unlock()
@@ -91,7 +91,7 @@ func menuKeyForwarded(ke *event.KeyEvent) bool {
 // owning window should dismiss the popup stack. MenuBar top-level buttons are
 // exempt: pressing a menu button while its floating dropdown is open must not
 // immediately close the popup (the button's own toggle logic decides).
-func (h *Host) parentMouseDownDismisses(ev event.Event) bool {
+func (h *Manager) parentMouseDownDismisses(ev event.Event) bool {
 	h.mu.Lock()
 	current := !h.closed && h.bridge != nil
 	h.mu.Unlock()
@@ -118,7 +118,7 @@ func nodeRole(n dom.Node) string {
 	return ""
 }
 
-func (h *Host) detachParentBridge() {
+func (h *Manager) detachParentBridge() {
 	h.mu.Lock()
 	bridge := h.bridge
 	h.bridge = nil

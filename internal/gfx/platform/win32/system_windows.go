@@ -10,7 +10,7 @@ import (
 type System struct{ *App }
 type window struct{ *platform.Commands }
 
-var _ platform.Platform = (*System)(nil)
+var _ platform.WindowSystem = (*System)(nil)
 var _ platform.Window = (*window)(nil)
 
 // ShowContextMenu leaves context menus to the application.

@@ -99,7 +99,7 @@ func (l *Loop[R]) FrameClean() bool {
 	if l.Scheduler.HasPendingTasks() {
 		return false
 	}
-	visible := !l.Host.FrameState().Hidden
+	visible := !l.Driver.FrameState().Hidden
 	if l.Inbox != nil {
 		tasks, samples := l.pending()
 		if tasks || visible && samples {
@@ -118,7 +118,7 @@ func (l *Loop[R]) Idle() bool {
 	if !l.FrameClean() {
 		return false
 	}
-	state := l.Host.FrameState()
+	state := l.Driver.FrameState()
 
 	return state.Hidden || !state.Requested && !l.HasPendingRAF()
 }

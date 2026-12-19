@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
@@ -39,12 +39,12 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	if !openedWithAppMenu {
 		t.Fatal("expected a managed context menu to still pass WindowOptions.AppMenu to native window")
 	}
-	inspect := func(check func(*host.Window) bool) bool {
+	inspect := func(check func(*runtime.Window) bool) bool {
 		answer := make(chan bool, 1)
 		win.Post(func() { answer <- check(testHost(win)) })
 		return <-answer
 	}
-	if win.State().AppMenu != gfx.PresentNative || !inspect(host.AppMenuHosted) {
+	if win.State().AppMenu != gfx.PresentNative || !inspect(runtime.AppMenuHosted) {
 		t.Fatal("expected the app menu to stay OS-hosted under a managed context menu")
 	}
 
@@ -56,7 +56,7 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		_, ok := mw.AppMenu().FindByID("copy")
 		return ok
 	}, "native AppMenuTarget updated under a managed context menu")
-	if !inspect(func(e *host.Window) bool {
+	if !inspect(func(e *runtime.Window) bool {
 		_, ok := e.AppMenu().FindByID("copy")
 		return ok
 	}) {
@@ -70,8 +70,8 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
 	pApp.check(t, func() bool {
-		return inspect(func(e *host.Window) bool {
-			_, _, open := host.ContextMenu(e)
+		return inspect(func(e *runtime.Window) bool {
+			_, _, open := runtime.ContextMenu(e)
 			return open
 		})
 	}, "Kite overlay context menu to open")
@@ -124,8 +124,8 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 		win.ShowContextMenu(ctxMenu, gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
 	pApp.check(t, func() bool {
-		return inspect(func(e *host.Window) bool {
-			_, _, open := host.ContextMenu(e)
+		return inspect(func(e *runtime.Window) bool {
+			_, _, open := runtime.ContextMenu(e)
 			return open
 		})
 	}, "overlay context menu reopened after switching back to Custom")

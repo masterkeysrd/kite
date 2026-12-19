@@ -1,11 +1,18 @@
 package term
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/masterkeysrd/kite/term/backend/headless"
 )
+
+func TestEngineHidesLoop(t *testing.T) {
+	if _, ok := reflect.TypeFor[*Engine]().MethodByName("Loop"); ok {
+		t.Error("Engine exposes Loop")
+	}
+}
 
 func TestEngineOptions(t *testing.T) {
 	provider := New(headless.New(80, 24))

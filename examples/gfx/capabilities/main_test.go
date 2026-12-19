@@ -322,7 +322,7 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
-	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
+	uitest.Mount(t, env, App.Props(AppProps{Store: store, Tray: env.App.TrayHandle}))
 	env.User().Click(env.Screen().GetByID("nav-menus"))
 
 	// Open via button click.
@@ -362,7 +362,7 @@ func TestDynamicTrayUpdates(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
-	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
+	uitest.Mount(t, env, App.Props(AppProps{Store: store, Tray: env.App.TrayHandle}))
 	env.User().Click(env.Screen().GetByID("nav-tray"))
 
 	mt := env.Tray()
@@ -415,7 +415,7 @@ func TestTrayBadgeIsSharedAcrossSurfaces(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
 	})
-	uitest.Mount(t, env, App.Props(AppProps{Store: store}))
+	uitest.Mount(t, env, App.Props(AppProps{Store: store, Tray: env.App.TrayHandle}))
 	env.User().Click(env.Screen().GetByID("nav-tray"))
 
 	domtest.Expect(t, env.Screen().GetByID("tray-badge-also-in")).ToHaveTextContent("Also in:")
@@ -493,6 +493,7 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	})
 	env.SetAutoHeight(true)
 	uitest.Mount(t, env, TrayPanelView.Props(TrayPanelProps{
+		Tray:  env.App.TrayHandle,
 		Store: store,
 		Actions: hostActions{
 			ShowMainWindow: func() { showMainCalls++ },
@@ -584,6 +585,7 @@ func TestTrayOnlyOmitsShowMainWindow(t *testing.T) {
 		Headless: gfxtest.WindowConfig{Width: trayPanelWidth, Height: trayPanelHeight},
 	})
 	uitest.Mount(t, env, TrayPanelView.Props(TrayPanelProps{
+		Tray:     env.App.TrayHandle,
 		Store:    store,
 		TrayOnly: true,
 	}))

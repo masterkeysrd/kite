@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
-	"github.com/masterkeysrd/kite/internal/gfx/host"
+	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
@@ -21,11 +21,11 @@ type managedMenu struct {
 }
 
 // ManagedMenu retains the requested menu on the owning document loop.
-func (s *loopSet) ManagedMenu(w *host.Window, m menu.Menu, at geom.Point) {
+func (s *loopSet) ManagedMenu(w *runtime.Window, m menu.Menu, at geom.Point) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.menus == nil {
-		s.menus = make(map[*host.Window]managedMenu)
+		s.menus = make(map[*runtime.Window]managedMenu)
 	}
 	s.menus[w] = managedMenu{m, at}
 }
@@ -51,7 +51,7 @@ func (p *Driver) Harness(w *headless.Window) *Live {
 // User returns this session's input driver.
 func (l *Live) User() domtest.User { return l.user }
 
-func (l *Live) on(w *headless.Window, fn func(*host.Window)) {
+func (l *Live) on(w *headless.Window, fn func(*runtime.Window)) {
 	s := l.loops
 	s.tb.Helper()
 	s.mu.Lock()
@@ -73,10 +73,10 @@ func (l *Live) on(w *headless.Window, fn func(*host.Window)) {
 
 func (l *Live) screen(w *headless.Window) domtest.Screen {
 	var doc dom.Document
-	l.on(w, func(eng *host.Window) { doc = eng.Document() })
+	l.on(w, func(eng *runtime.Window) { doc = eng.Document() })
 	run := func(read func() []dom.Element) []dom.Element {
 		var matches []dom.Element
-		l.on(w, func(*host.Window) { matches = read() })
+		l.on(w, func(*runtime.Window) { matches = read() })
 		for _, el := range matches {
 			l.owners[el] = w
 		}
@@ -89,13 +89,13 @@ func (l *Live) screen(w *headless.Window) domtest.Screen {
 // access still requires a document task.
 func (l *Live) Screen() domtest.Screen { return l.screen(l.win) }
 
-func (l *Live) send(k key.Key) { l.on(l.win, func(eng *host.Window) { eng.SendKey(k) }) }
+func (l *Live) send(k key.Key) { l.on(l.win, func(eng *runtime.Window) { eng.SendKey(k) }) }
 
 func (l *Live) pointer(el dom.Element, b event.MouseButton, mod key.Mod) (geom.Point, error) {
 	var p geom.Point
 	var err error
 	if w := l.owners[el]; w != nil {
-		l.on(w, func(eng *host.Window) { p, err = pointAt(eng, el, b, mod) })
+		l.on(w, func(eng *runtime.Window) { p, err = pointAt(eng, el, b, mod) })
 		return p, err
 	}
 	projection := &l.bar
