@@ -40,7 +40,7 @@ func TestCustomPropagation(t *testing.T) {
 			var got []dom.EventPhase
 			record := func(e event.Event) {
 				got = append(got, e.Phase())
-				if e != tc.ev || e.Target() != child || e.OriginalTarget() != child {
+				if e != tc.ev || e.Target() != child {
 					t.Errorf("wrong event or target at %v", e.Phase())
 				}
 				switch ev := e.(type) {
@@ -64,18 +64,18 @@ func TestCustomPropagation(t *testing.T) {
 	}
 }
 
-func TestShadowOriginalTarget(t *testing.T) {
+func TestClosedSubtreeTarget(t *testing.T) {
 	doc := internaldom.NewDocument()
-	host := doc.CreateElement("input", nil).(*internaldom.Element)
+	host := doc.CreateElement("input", nil)
 	doc.AppendChild(host)
-	inner := doc.CreateElement("inner", nil).(*internaldom.Element)
-	host.AttachUARoot(inner)
+	inner := doc.CreateElement("inner", nil)
+	internaldom.AttachUARoot(host, inner)
 
 	var got []dom.EventPhase
 	record := func(e event.Event) {
 		got = append(got, e.Phase())
-		if e.OriginalTarget() != inner || e.Target() != host {
-			t.Errorf("wrong original or visible target in phase %v", e.Phase())
+		if e.Target() != host {
+			t.Errorf("wrong visible target in phase %v", e.Phase())
 		}
 	}
 	doc.AddEventListener("probe", record, event.Capture())

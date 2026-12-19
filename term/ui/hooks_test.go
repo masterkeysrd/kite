@@ -32,7 +32,7 @@ func (v *mockViewportLayout) ViewportSize() geom.Size { return v.size }
 
 func TestUseViewportSize(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	window := &mockTerminal{doc: doc, scheduler: scheduler}
 	internaldom.BindHost(doc, window, &window.services)
 	layout := &mockViewportLayout{size: geom.Size{Width: 80, Height: 24}}
@@ -112,7 +112,7 @@ func (m *mockTerminal) Document() dom.Document { return m.doc }
 
 func TestUseTerminal(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	mockTerm := &mockTerminal{doc: doc, scheduler: scheduler}
 	internaldom.BindHost(doc, mockTerm, &mockTerm.services)
 	if doc.Host() != mockTerm || mockTerm.Document() != doc {
@@ -181,7 +181,7 @@ func (m *mockTitleBellTerminal) IsClosed() bool { return false }
 
 func TestUseTitleAndUseBell(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	mockTerm := &mockTitleBellTerminal{scheduler: scheduler}
 	internaldom.BindHost(doc, mockTerm, &internaldom.HostLoop{})
 
@@ -260,7 +260,7 @@ func TestUseTitleAndUseBell(t *testing.T) {
 
 func TestUseWindowFocus(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	window := &mockTerminal{doc: doc, scheduler: scheduler}
 	internaldom.BindHost(doc, window, &window.services)
 	container := doc.Body()
@@ -314,7 +314,7 @@ func TestUseWindowFocus(t *testing.T) {
 
 func TestUseProgramResume(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	mockTerm := &mockTerminal{doc: doc, scheduler: scheduler}
 	internaldom.BindHost(doc, mockTerm, &mockTerm.services)
 

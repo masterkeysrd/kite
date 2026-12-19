@@ -394,7 +394,7 @@ func TestQuerySelectorSkipsClosedSubtree(t *testing.T) {
 	doc.AppendChild(host)
 	root := doc.CreateElement("shadow", nil)
 	root.AppendChild(doc.CreateElement("private", nil))
-	host.AttachUARoot(root)
+	AttachUARoot(host, root)
 	public := doc.CreateElement("public", nil)
 	host.AppendChild(public)
 	for _, query := range []func(string) dom.Element{doc.QuerySelector, host.QuerySelector} {

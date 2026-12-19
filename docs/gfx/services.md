@@ -192,7 +192,7 @@ err = app.Run(ctx)
 - **`gfx.HostOf(n)`** returns the `gfx.Host` presenting a node's document. This GFX form of `dom.Host` works across windows, panels and popups. Use **`gfx.WindowOf(n)`** for window-only features and **`gfx.PanelOf(n)`** for panel-only features.
 - **`win.Layout()`** returns `dom.Layout` for geometry queries on the host loop.
   `dom.LayoutOf(n)` looks up the provider from a node or document.
-  Use `GetBoundingClientRect(n)` for the scrolled border box in logical pixels.
+  Use `win.Layout().BoundingClientRect(n)` for the scrolled border box in logical pixels.
 
 ```go
 win := gfx.WindowOf(button)

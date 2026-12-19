@@ -149,7 +149,7 @@ func TestDashboardVisibleRows(t *testing.T) {
 	win, titles := mountDashboard(t, data.NewDashboard())
 	win.Flush()
 	layout := win.Layout()
-	content, ok := layout.GetBoundingClientRect(titles[0].Parent().Parent().Parent())
+	content, ok := layout.BoundingClientRect(titles[0].Parent().Parent().Parent())
 	if !ok {
 		t.Fatal("content has no bounds")
 	}
@@ -157,7 +157,7 @@ func TestDashboardVisibleRows(t *testing.T) {
 	viewport := gfx.Rect{Size: gfx.Size{Width: dashboardWidth, Height: dashboardHeight}}
 	clip := viewport.Intersect(content)
 	for i, title := range titles {
-		r, ok := layout.GetBoundingClientRect(title.Parent().Parent())
+		r, ok := layout.BoundingClientRect(title.Parent().Parent())
 		if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 {
 			t.Fatalf("row %d has no area: %+v", i, r)
 		}

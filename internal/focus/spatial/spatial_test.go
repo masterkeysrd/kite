@@ -331,7 +331,7 @@ type testLayout struct {
 	dom.Layout // stub
 }
 
-func (v *testLayout) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+func (v *testLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	curr := n
 	for {
 		if u := internaldom.Unwrap(curr); u != nil && u != curr {

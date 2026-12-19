@@ -167,10 +167,10 @@ func TestDocumentLayoutScrollbar(t *testing.T) {
 				return ScrollbarHit{Element: n, Part: ScrollbarPartThumb}, q.Point.X == 9
 			}
 			v := p.DocumentLayout()
-			if size, ok := v.GetSize(n); !ok || size != (geom.Size{Width: 10, Height: 8}) {
+			if size, ok := v.Size(n); !ok || size != (geom.Size{Width: 10, Height: 8}) {
 				t.Errorf("size = %v, %v", size, ok)
 			}
-			if x, y := v.GetMaxScroll(n); x != 0 || y != 12 || v.ScrollbarSize(n).Width != 1 {
+			if x, y := v.MaxScroll(n); x != 0 || y != 12 || v.ScrollbarSize(n).Width != 1 {
 				t.Errorf("scroll limits = %v, %v, bars = %v", x, y, v.ScrollbarSize(n))
 			}
 			hit, ok := v.HitTestScrollbar(tc.x, 2)
@@ -225,14 +225,14 @@ func TestDocumentLayoutLogicalGeometry(t *testing.T) {
 			wantBorder := geom.Rect{
 				Origin: geom.Point{X: port.left}, Size: geom.Size{Width: width, Height: height},
 			}
-			if got, ok := dl.GetBoundingClientRect(front); !ok || got != wantBorder {
+			if got, ok := dl.BoundingClientRect(front); !ok || got != wantBorder {
 				t.Errorf("border box = %v, %v; want %v", got, ok, wantBorder)
 			}
 			wantContent := geom.Rect{
 				Origin: geom.Point{X: port.left + 1, Y: 1},
 				Size:   geom.Size{Width: width - 3, Height: height - 3},
 			}
-			if got, ok := dl.GetContentRect(front); !ok || got != wantContent {
+			if got, ok := dl.ContentRect(front); !ok || got != wantContent {
 				t.Errorf("content box = %v, %v; want %v", got, ok, wantContent)
 			}
 			if got := dl.HitTest(port.left, 0); got != front {

@@ -241,7 +241,7 @@ func BenchmarkRange_String_UAContent(b *testing.B) {
 		uaRoot.AppendChild(doc.CreateTextNode(text, nil))
 		sb.WriteString(text)
 	}
-	host.AttachUARoot(uaRoot)
+	AttachUARoot(host, uaRoot)
 	doc.AppendChild(host)
 
 	r := doc.CreateRange()

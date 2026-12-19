@@ -115,16 +115,16 @@ func TestCaretScrollIntoPadding(t *testing.T) {
 	}
 }
 
-func (singleLineLayout) GetContentRect(dom.Node) (geom.Rect, bool) {
+func (singleLineLayout) ContentRect(dom.Node) (geom.Rect, bool) {
 	return geom.Rect{Size: geom.Size{Width: 4, Height: 1}}, true
 }
-func (v singleLineLayout) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
-	return v.GetContentRect(n)
+func (v singleLineLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
+	return v.ContentRect(n)
 }
 func (singleLineLayout) GetCaretPosition(_ dom.Node, offset int) (geom.Point, bool) {
 	return geom.Point{X: float32(offset)}, true
 }
-func (singleLineLayout) GetMaxScroll(dom.Node) (float32, float32) { return 10, 0 }
+func (singleLineLayout) MaxScroll(dom.Node) (float32, float32) { return 10, 0 }
 
 func TestCaretScrollKeepsTheInsertionPointVisible(t *testing.T) {
 	editor, owner, doc := newTestEditor("abcdef")

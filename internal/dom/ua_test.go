@@ -40,7 +40,7 @@ func TestAttachUARoot_SetsOuterOnRoot(t *testing.T) {
 	host := doc.CreateElement("input", nil).(*Element)
 	uaBox := doc.CreateElement("div", nil).(*Element)
 
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 
 	if uaBox.outer != host {
 		t.Errorf("uaRoot.self = %v, want host (%v)", uaBox.outer, host)
@@ -59,7 +59,7 @@ func TestAttachUARoot_SetsOuterRecursively(t *testing.T) {
 	uaBox.AppendChild(inner)
 	inner.AppendChild(text)
 
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 
 	// uaBox, inner, and text must all have their outer == host.
 	if uaBox.outer != host {
@@ -84,7 +84,7 @@ func TestAttachUARoot_ChildrenHidesUARoot(t *testing.T) {
 	uaBox.AppendChild(inner)
 	host.AppendChild(pub1)
 
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 
 	got := collectPublicChildren(host)
 	if len(got) != 1 || got[0] != pub1 {
@@ -107,7 +107,7 @@ func TestAttachUARoot_LayoutChildrenUnion(t *testing.T) {
 
 	host.AppendChild(pub1)
 	host.AppendChild(pub2)
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 
 	got := collectLayoutChildren(host)
 	want := []dom.Node{pub1, pub2, uaChild1, uaChild2}
@@ -143,7 +143,7 @@ func TestGetElementByID_DoesNotFindUANodes(t *testing.T) {
 	uaInner.SetID("ua-secret")
 	uaBox.AppendChild(uaInner)
 
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 	doc.AppendChild(host)
 
 	if found := doc.GetElementByID("ua-secret"); found != nil {
@@ -160,7 +160,7 @@ func TestIsUANode_TrueForUADescendant(t *testing.T) {
 	uaInner := doc.CreateElement("span", nil)
 	uaBox.AppendChild(uaInner)
 
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 
 	// uaBox is the ua root itself — it is a child of uaRoot? Actually uaRoot
 	// IS uaBox. IsUANode checks parent links, so uaBox's parent is nil
@@ -213,7 +213,7 @@ func TestAttachUARoot_MarksNeedsSync(t *testing.T) {
 	AsDirty(host).ClearSyncFlags()
 
 	uaBox := doc.CreateElement("div", nil)
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 
 	if !AsDirty(host).NeedsSync() {
 		t.Error("host.NeedsSync() should be true after AttachUARoot")
@@ -226,14 +226,14 @@ func TestAttachUARoot_PanicsOnDouble(t *testing.T) {
 	host := doc.CreateElement("input", nil)
 	uaBox1 := doc.CreateElement("div", nil)
 	uaBox2 := doc.CreateElement("div", nil)
-	host.AttachUARoot(uaBox1)
+	AttachUARoot(host, uaBox1)
 
 	defer func() {
 		if r := recover(); r == nil {
 			t.Error("expected panic on double AttachUARoot")
 		}
 	}()
-	host.AttachUARoot(uaBox2)
+	AttachUARoot(host, uaBox2)
 }
 
 // TestAttachUARoot_DetachPreservesUARoot verifies that detaching the host from
@@ -242,7 +242,7 @@ func TestAttachUARoot_DetachPreservesUARoot(t *testing.T) {
 	doc := NewDocument()
 	host := doc.CreateElement("input", nil)
 	uaBox := doc.CreateElement("div", nil)
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 
 	doc.AppendChild(host)
 	doc.RemoveChild(host)
@@ -261,7 +261,7 @@ func TestLayoutChildren_EmptyUA(t *testing.T) {
 	pub := doc.CreateElement("label", nil)
 	uaBox := doc.CreateElement("div", nil) // empty UA subtree
 	host.AppendChild(pub)
-	host.AttachUARoot(uaBox)
+	AttachUARoot(host, uaBox)
 
 	got := collectLayoutChildren(host)
 	want := []dom.Node{pub}
@@ -302,7 +302,7 @@ func BenchmarkLayoutChildren_WithUA(b *testing.B) {
 	for range 3 {
 		uaRoot.AppendChild(doc.CreateElement("span", nil))
 	}
-	parent.AttachUARoot(uaRoot)
+	AttachUARoot(parent, uaRoot)
 
 	b.ReportAllocs()
 	for b.Loop() {

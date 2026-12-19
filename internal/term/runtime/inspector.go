@@ -87,7 +87,7 @@ func (e *Terminal) styleSpecOptions() term.StyleSpecOptions {
 }
 
 func (e *Terminal) isFocusVisible(n dom.Node) bool {
-	if e.focusManager == nil || n == nil || dom.IsUANode(n) {
+	if e.focusManager == nil || n == nil || internaldom.IsUANode(n) {
 		return false
 	}
 	cf := e.focusManager.Current()
@@ -130,7 +130,7 @@ func (e *Terminal) NodeByKey(key string) dom.Node {
 	if n == nil {
 		return nil
 	}
-	if n != e.document && !n.IsConnected() && !dom.IsUANode(n) {
+	if n != e.document && !n.IsConnected() && !internaldom.IsUANode(n) {
 		return nil
 	}
 	return n
@@ -164,7 +164,7 @@ func (e *Terminal) ForcedPseudo(n dom.Node) style.PseudoState {
 	}
 	e.debugMu.RLock()
 	ps := e.forcedPseudo[n]
-	if ps == style.PseudoNone && !dom.IsUANode(n) {
+	if ps == style.PseudoNone && !internaldom.IsUANode(n) {
 		if outer := internaldom.Outer(n); outer != nil && outer != n {
 			ps = e.forcedPseudo[outer]
 		}
@@ -429,7 +429,7 @@ func (e *Terminal) snapshotNode(
 		Key:         e.KeyForNode(n),
 		Kind:        n.Kind().String(),
 		Name:        n.NodeName(),
-		IsUA:        dom.IsUANode(n),
+		IsUA:        internaldom.IsUANode(n),
 		TextContent: n.TextContent(),
 	}
 	if el, ok := n.(dom.Element); ok {

@@ -48,7 +48,7 @@ func (s *defaultScroller) OnWheel(e *event.WheelEvent) {
 		return
 	}
 
-	maxSX, maxSY := layout.GetMaxScroll(s.host)
+	maxSX, maxSY := layout.MaxScroll(s.host)
 	oldX, oldY := s.host.Scroll()
 	oldX = max(0, min(oldX, maxSX))
 	oldY = max(0, min(oldY, maxSY))

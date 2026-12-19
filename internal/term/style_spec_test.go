@@ -72,7 +72,6 @@ func (n *fakeNode) HasAttribute(string) bool                 { return false }
 func (n *fakeNode) EachAttribute(func(string, string) bool)  {}
 func (n *fakeNode) QuerySelector(string) dom.Element         { return nil }
 func (n *fakeNode) ReplaceWith(...dom.Node) dom.Element      { return nil }
-func (n *fakeNode) AttachUARoot(dom.Node)                    {}
 func (n *fakeNode) Scroll() (float32, float32)               { return 0, 0 }
 func (n *fakeNode) ScrollTo(float32, float32)                {}
 func (n *fakeNode) ScrollBy(float32, float32)                {}
@@ -759,13 +758,13 @@ func BenchmarkResolver_FullResolve(b *testing.B) {
 
 func BenchmarkResolver_FullResolve_RealElements(b *testing.B) {
 	r := styler.NewResolver(term.StyleSpec())
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 
 	// build a 1000-node linear tree of real elements
 	nodes := make([]dom.Element, 1000)
 	ros := make([]render.Object, 1000)
 	for i := range 1000 {
-		nodes[i] = dom.NewElement(doc, "div", nil)
+		nodes[i] = doc.CreateElement("div", nil)
 		ros[i] = render.NewBox(nodes[i], nil)
 		if i > 0 {
 			ros[i-1].InsertChild(ros[i], nil)

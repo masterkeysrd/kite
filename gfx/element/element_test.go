@@ -171,7 +171,7 @@ func TestDispatchEventPath(t *testing.T) {
 			case "private":
 				root := element.NewBox(doc)
 				root.AppendChild(leaf)
-				host.AttachUARoot(root)
+				internaldom.AttachUARoot(host, root)
 				watch(root, "root")
 				if host.FirstChild() != nil || len(slices.Collect(host.ChildNodes())) != 0 {
 					t.Fatal("private children exposed")

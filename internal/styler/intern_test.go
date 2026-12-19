@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
@@ -24,7 +25,7 @@ func computedString(t *testing.T, ro render.Object) *string {
 
 func TestResolver_InternsEqualSiblings(t *testing.T) {
 	r := newColorResolver()
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	parent := colorBox(doc, "blue")
 	a, b := colorBox(doc, ""), colorBox(doc, "")
 	parent.InsertChild(a, nil)
@@ -69,7 +70,7 @@ func TestResolver_ParentChangeReresolvesChildren(t *testing.T) {
 		AffectsLayout: func(_, _ *string) bool { return false },
 		AffectsPaint:  func(old, next *string) bool { return *old != *next },
 	})
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	parent, child := colorBox(doc, "blue"), colorBox(doc, "")
 	parent.InsertChild(child, nil)
 	r.ResolveTree(parent, nil, false)
@@ -92,7 +93,7 @@ func TestResolver_ParentChangeReresolvesChildren(t *testing.T) {
 }
 
 func newSharedStyleTree(nodes, variants int) (*render.Box, []render.Object) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	parent := render.NewBox(doc.CreateElement("parent", nil), nil)
 	children := make([]render.Object, nodes)
 	for i := range children {
@@ -178,7 +179,7 @@ func TestResolver_InternTableStaysBoundedUnderChurn(t *testing.T) {
 		AffectsLayout: func(_, _ *int) bool { return false },
 		AffectsPaint:  func(old, next *int) bool { return *old != *next },
 	})
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	parent := render.NewBox(doc.CreateElement("parent", nil), nil)
 	animatedNode := doc.CreateElement("animated", nil)
 	animatedNode.SetAttribute("animated", "yes")

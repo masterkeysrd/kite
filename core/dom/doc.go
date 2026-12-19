@@ -1,6 +1,10 @@
 // Package dom defines Kite's logical tree and its [Host] event boundary.
 // [EventTarget] registers [Listener] callbacks and dispatches an [Event]
 // synchronously through capture, target and bubble on the owning loop.
+// Obtain a document from a host or create a standalone tree with
+// term.NewDocument or gfx.NewDocument. Use document operations during setup
+// or on the owning loop. Keep an unhosted tree on one goroutine. Read the
+// tree during rendering, but make changes only outside rendering.
 // A [Document] owns [Element] and [TextNode] nodes and tracks selection and
 // overlays. Tree traversal visits application children, not the private nodes
 // that implement built-in controls. [Lifecycle] provides callbacks for nodes

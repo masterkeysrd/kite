@@ -27,6 +27,7 @@ import (
 	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/theme"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/term/runtime"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
@@ -1109,7 +1110,7 @@ func TestEngine_CustomRenderObject(t *testing.T) {
 
 	doc := e.Document()
 	cn := &customNode{}
-	cn.Element = dom.NewElement(doc, "custom", cn)
+	cn.Element = internaldom.NewElement(doc, "custom", cn)
 	doc.AppendChild(cn)
 
 	e.Frame()
@@ -1138,10 +1139,10 @@ func TestEngine_CustomRenderObject_Wrapped(t *testing.T) {
 
 	doc := e.Document()
 	cn := &customNode{}
-	cn.Element = dom.NewElement(doc, "inner", cn)
+	cn.Element = internaldom.NewElement(doc, "inner", cn)
 
 	wn := &wrappedNode{inner: cn}
-	wn.Element = dom.NewElement(doc, "wrapper", wn)
+	wn.Element = internaldom.NewElement(doc, "wrapper", wn)
 
 	doc.AppendChild(wn)
 
@@ -1655,7 +1656,7 @@ func TestEngine_InsertAbove(t *testing.T) {
 	e := runtime.New(b, runtime.Options{Inline: true})
 	defer e.Stop()
 
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	el := element.NewBox(doc)
 	el.Style(style.S().Width(style.Cells(10)).Height(style.Cells(3)).Border(style.SingleBorder()))
 	txt := doc.CreateTextNode("Hi", nil)
@@ -1728,7 +1729,7 @@ func TestEngine_InsertAbove_RepaintsInlineActiveFrameEvenWhenDOMUnchanged(t *tes
 	}
 
 	// Insert static content above using a detached DOM node.
-	staticDoc := dom.NewDocument()
+	staticDoc := internaldom.NewDocument()
 	staticEl := element.NewBox(staticDoc)
 	staticEl.Style(style.S().Width(style.Cells(20)).Height(style.Cells(1)))
 	staticEl.AppendChild(staticDoc.CreateTextNode("Static item", nil))

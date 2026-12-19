@@ -3,19 +3,19 @@ package element_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestSelect_OpenDropdown(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	fm := focus.NewManager(doc, internaldom.NewDispatcher())
 	internaldom.SetFocusHandle(doc, fm)
 
@@ -59,7 +59,7 @@ func TestSelect_OpenDropdown(t *testing.T) {
 
 func TestSelect_KeyboardSelection(t *testing.T) {
 	t.Skip("Skping until we can simulate focus changes in tests. See")
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	fm := focus.NewManager(doc, internaldom.NewDispatcher())
 	internaldom.SetFocusHandle(doc, fm)
 
@@ -106,7 +106,7 @@ func TestSelect_KeyboardSelection(t *testing.T) {
 }
 
 func TestSelect_PlaceholderOption(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	s := element.NewSelect(doc,
 		element.Option("Choose a language...", ""),
 		element.Option("Go", "go"),

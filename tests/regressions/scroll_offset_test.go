@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -25,7 +26,7 @@ func TestScrolledPaddingHit(t *testing.T) {
 	env.Mount(box)
 	env.Flush()
 	layout := dom.LayoutOf(env.Document())
-	if x, y := layout.GetMaxScroll(box); x != 4 || y != 4 {
+	if x, y := layout.MaxScroll(box); x != 4 || y != 4 {
 		t.Errorf("maximum scroll = (%g,%g), want (4,4)", x, y)
 	}
 	clicked := false
@@ -47,7 +48,7 @@ func TestScrolledPaddingHit(t *testing.T) {
 }
 
 func TestScroll_PreservedAcrossMoves(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	parent1 := doc.CreateElement("div", nil)
 	parent2 := doc.CreateElement("div", nil)
 	el := doc.CreateElement("div", nil)
@@ -63,7 +64,7 @@ func TestScroll_PreservedAcrossMoves(t *testing.T) {
 }
 
 func TestScroll_PreservedAcrossOverflowToggle(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	// Using element package for easier style setting
 	el := element.Box().Style(style.S().Overflow(style.OverflowScroll))
 	doc.AppendChild(el.Unwrap().(dom.Element))

@@ -197,7 +197,7 @@ func TestStageApp_NestedSections(t *testing.T) {
 	stg.Register("Suite/Button", []stage.Scene{{Name: "Scene3", Render: empty}})
 	stg.Register("Category/Subcat/Comp", []stage.Scene{{Name: "Scene2", Render: empty}})
 
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	// Render the stage UI
@@ -347,7 +347,7 @@ func TestStageApp_ReflectionAndRegistry(t *testing.T) {
 	stg := stage.New()
 	stg.Merge("NestedFolder", reg)
 
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	// Render the stage UI

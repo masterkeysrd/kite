@@ -88,7 +88,7 @@ func TestListLayout_MarkerSynthesis(t *testing.T) {
 }
 
 func TestListLayout_OrdinalCalculation(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 
 	// Create a list of 5 items
 	var nodes []layout.Node
@@ -157,7 +157,7 @@ func (v *mockListLayout) GetLayoutStyle(n dom.Node) *layout.Style {
 }
 
 func TestListLayout_InterruptedOrdinal(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	parent := doc.CreateElement("ul", nil)
 	doc.AppendChild(parent)
 

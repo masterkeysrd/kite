@@ -41,7 +41,7 @@ func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 	c.uaText = doc.CreateTextNode(c.currentGlyph(), nil)
 	uaBox := doc.CreateElement("ua-checkbox-box", nil)
 	uaBox.AppendChild(c.uaText)
-	el.AttachUARoot(uaBox)
+	internaldom.AttachUARoot(el, uaBox)
 
 	c.wireEvents()
 

@@ -2,10 +2,10 @@ package dom
 
 import "context"
 
-// EventType identifies an event by name.
+// EventType identifies an event by name and can be used on any loop.
 type EventType string
 
-// EventPhase identifies the current step in a dispatch.
+// EventPhase identifies a dispatch step. Phase values are independent of any loop.
 type EventPhase uint8
 
 const (
@@ -22,32 +22,33 @@ const (
 // Event is a notification delivered synchronously on the target's owning loop.
 // Access the event on that loop. The context itself is safe across goroutines.
 type Event interface {
-	// Type returns the name used to select listeners.
+	// Type returns the name used to select listeners on the dispatch loop.
 	Type() EventType
 	// Context returns the dispatching loop's task context, cancelled when the
 	// host or application stops. Without a loop it returns context.Background().
 	Context() context.Context
-	// Target returns the target visible at this step, retargeted across boundaries.
+	// Target returns the visible target on the dispatch loop. A private control
+	// subtree reports its host to outside listeners. Overlays keep their target.
 	Target() EventTarget
-	// OriginalTarget returns the innermost dispatch target throughout propagation.
-	OriginalTarget() EventTarget
-	// CurrentTarget returns the target whose listener is running.
+	// CurrentTarget identifies whose listener is running on the dispatch loop.
 	CurrentTarget() EventTarget
-	// Phase returns the current dispatch phase.
+	// Phase returns the current phase on the dispatch loop.
 	Phase() EventPhase
-	// Bubbles reports whether ancestors receive the event after the target.
+	// Bubbles reports whether the dispatch loop visits ancestors after the target.
 	Bubbles() bool
-	// StopPropagation stops delivery to subsequent listeners.
+	// StopPropagation stops subsequent listeners on the dispatch loop.
 	StopPropagation()
-	// PropagationStopped reports whether a listener stopped delivery.
+	// PropagationStopped reports whether delivery stopped on the dispatch loop.
 	PropagationStopped() bool
-	// PreventDefault suppresses the default action without stopping propagation.
+	// PreventDefault suppresses the default action on the dispatch loop without
+	// stopping propagation. It has no effect in a passive listener or in
+	// microtasks run at that listener's checkpoint.
 	PreventDefault()
-	// DefaultPrevented reports whether PreventDefault was called.
+	// DefaultPrevented reports whether the dispatch loop will skip the default.
 	DefaultPrevented() bool
 }
 
-// EventTarget receives events. Other packages may implement this interface.
+// EventTarget receives events on its owning loop. Other packages may implement it.
 // Only Kite's nodes, hosts and application have Kite's internal listener storage.
 // The dispatch walk treats targets without that storage as having no listeners.
 type EventTarget interface {
@@ -65,26 +66,27 @@ type EventTarget interface {
 // Listener handles an event on the target's owning loop.
 type Listener func(Event)
 
-// Subscription represents one listener registration.
+// Subscription represents one registration on the target's owning loop.
 type Subscription interface {
 	// Cancel removes the listener on its owning loop. Repeated calls have no effect.
 	Cancel()
 }
 
-// DefaultActionHandler performs a target's default action after propagation.
+// DefaultActionHandler runs the target's default on its loop after propagation.
 type DefaultActionHandler interface {
 	// HandleDefaultAction runs on the owning loop unless the default was prevented.
 	HandleDefaultAction(e Event)
 }
 
-// ListenerOptions configures a registration. By default a listener runs on
-// every matching event, outside capture, and may prevent the default.
+// ListenerOptions configures a registration on the target's owning loop.
+// By default a listener runs on every matching event outside capture and may
+// prevent the default.
 type ListenerOptions struct {
 	// Capture selects capture instead of bubble listeners.
 	Capture bool
 	// Once removes the listener before its first invocation.
 	Once bool
-	// Passive hints that the listener will not prevent the default.
+	// Passive makes PreventDefault a no-op through the listener's microtask checkpoint.
 	Passive bool
 }
 
@@ -103,7 +105,7 @@ func Once() ListenerOption {
 	}
 }
 
-// Passive hints that the listener will not call PreventDefault.
+// Passive disables PreventDefault in the listener and its checkpoint microtasks.
 func Passive() ListenerOption {
 	return func(o *ListenerOptions) { o.Passive = true }
 }

@@ -224,9 +224,9 @@ func (b *Controller) CaretPosition() geom.Point {
 	if layout == nil {
 		return geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
 	}
-	border, ok := layout.GetBoundingClientRect(b.owner)
+	border, ok := layout.BoundingClientRect(b.owner)
 	b.updateCaret(layout, ok && border.Size != b.lastKnownBounds.Size)
-	content, hasContent := layout.GetContentRect(b.owner)
+	content, hasContent := layout.ContentRect(b.owner)
 	caret := geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
 	if ok && hasContent {
 		caret.X += content.Origin.X - border.Origin.X
@@ -277,8 +277,8 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 		return
 	}
 
-	border, hasBorder := v.GetBoundingClientRect(b.owner)
-	content, hasContent := v.GetContentRect(b.owner)
+	border, hasBorder := v.BoundingClientRect(b.owner)
+	content, hasContent := v.ContentRect(b.owner)
 	if !hasBorder || !hasContent {
 		return
 	}
@@ -333,7 +333,7 @@ func (b *Controller) handleMouseMove(ev event.Event) {
 	}
 
 	scrollX, scrollY := b.owner.Scroll()
-	content, ok := v.GetContentRect(b.owner)
+	content, ok := v.ContentRect(b.owner)
 	if !ok {
 		return
 	}
@@ -392,7 +392,7 @@ func (b *Controller) ScrollCursorIntoView() {
 		return
 	}
 	b.needsScrollIntoView = false
-	content, ok := layout.GetContentRect(b.owner)
+	content, ok := layout.ContentRect(b.owner)
 	if !ok {
 		return
 	}
@@ -417,7 +417,7 @@ func (b *Controller) ScrollCursorIntoView() {
 			nextX = 0
 		}
 	}
-	maxX, maxY := layout.GetMaxScroll(b.owner)
+	maxX, maxY := layout.MaxScroll(b.owner)
 	nextX = max(0, min(nextX, maxX+max(0, content.Size.Width-visible.Size.Width)))
 	nextY = max(0, min(nextY, maxY+max(0, content.Size.Height-visible.Size.Height)))
 	if x != nextX || y != nextY {

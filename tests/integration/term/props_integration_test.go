@@ -3,11 +3,11 @@ package term_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -325,7 +325,7 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 }
 
 func TestElementProps_NewEventListeners(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	var (
@@ -398,7 +398,7 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 }
 
 func TestTagStyle(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	s := style.S().Padding(1, 2).Bold(true)
 
 	t.Run("ContainerTag.Style", func(t *testing.T) {

@@ -19,6 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
@@ -361,7 +362,7 @@ func TestTrail_UseApp_Exit(t *testing.T) {
 }
 
 func TestTrail_Spacer_And_Newline(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	container := element.NewBox(doc)
 	root := ui.CreateRoot(container)
@@ -980,7 +981,7 @@ func TestTrail_Transform(t *testing.T) {
 		return fmt.Sprintf("[%d] %s", idx, strings.ToUpper(line))
 	}, "first\nsecond")
 
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 	root := ui.CreateRoot(container)
 	defer root.Unmount()

@@ -45,7 +45,7 @@ func newScene(scenario string) (dom.Element, func(time.Duration)) {
 			if layout == nil {
 				return
 			}
-			_, end := layout.GetMaxScroll(list)
+			_, end := layout.MaxScroll(list)
 			if end > 0 {
 				list.ScrollTo(0, float32(math.Mod(elapsed.Seconds()*float64(frames.ScrollSpeed), float64(end)+1)))
 			}

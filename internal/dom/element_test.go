@@ -28,7 +28,7 @@ type mockLayout struct {
 	rects map[dom.Node]geom.Rect
 }
 
-func (m *mockLayout) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+func (m *mockLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	r, ok := m.rects[n]
 	return r, ok
 }
@@ -36,8 +36,8 @@ func (m *mockLayout) IsRendered(n dom.Node) bool {
 	_, ok := m.rects[n]
 	return ok
 }
-func (m *mockLayout) GetContentRect(n dom.Node) (geom.Rect, bool) {
-	return m.GetBoundingClientRect(n)
+func (m *mockLayout) ContentRect(n dom.Node) (geom.Rect, bool) {
+	return m.BoundingClientRect(n)
 }
 func (m *mockLayout) NodeAtPoint(x, y float32) (dom.Node, int)       { return nil, 0 }
 func (m *mockLayout) ByteOffsetAtPoint(n dom.Node, x, y float32) int { return 0 }
@@ -47,11 +47,11 @@ func (m *mockLayout) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool)
 func (m *mockLayout) MoveCursorVertically(_ dom.Node, offset, _ int, _ geom.Point) int {
 	return offset
 }
-func (m *mockLayout) ScrollbarSize(dom.Node) geom.Size       { return geom.Size{} }
-func (m *mockLayout) GetSize(n dom.Node) (geom.Size, bool)   { return geom.Size{}, false }
-func (m *mockLayout) GetMaxScroll(n dom.Node) (x, y float32) { return 0, 0 }
-func (m *mockLayout) ViewportSize() geom.Size                { return geom.Size{} }
-func (m *mockLayout) LayoutVersion() uint64                  { return 0 }
+func (m *mockLayout) ScrollbarSize(dom.Node) geom.Size    { return geom.Size{} }
+func (m *mockLayout) Size(n dom.Node) (geom.Size, bool)   { return geom.Size{}, false }
+func (m *mockLayout) MaxScroll(n dom.Node) (x, y float32) { return 0, 0 }
+func (m *mockLayout) ViewportSize() geom.Size             { return geom.Size{} }
+func (m *mockLayout) LayoutVersion() uint64               { return 0 }
 
 func TestLayoutOf(t *testing.T) {
 	bare := NewDocument()
@@ -177,7 +177,7 @@ type mockScrollClampingLayout struct {
 	maxSX, maxSY float32
 }
 
-func (m *mockScrollClampingLayout) GetMaxScroll(n dom.Node) (x, y float32) {
+func (m *mockScrollClampingLayout) MaxScroll(n dom.Node) (x, y float32) {
 	return m.maxSX, m.maxSY
 }
 

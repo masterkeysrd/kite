@@ -7,24 +7,14 @@ import (
 )
 
 func TestDocumentBody(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		new  func() dom.Document
-	}{
-		{"public", dom.NewDocument},
-		{"internal", func() dom.Document { return NewDocument() }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := tc.new()
-			body := doc.Body()
-			if body == nil || body.OwnerDocument() != doc || !body.IsConnected() {
-				t.Fatal("missing connected document body")
-			}
-			doc.InsertBefore(doc.CreateElement("other", nil), body)
-			if doc.Body() != body || body.Parent() != doc || body.TagName() != "body" {
-				t.Error("document body changed when a sibling was inserted")
-			}
-		})
+	doc := NewDocument()
+	body := doc.Body()
+	if body == nil || body.OwnerDocument() != doc || !body.IsConnected() {
+		t.Fatal("missing connected document body")
+	}
+	doc.InsertBefore(doc.CreateElement("other", nil), body)
+	if doc.Body() != body || body.Parent() != doc || body.TagName() != "body" {
+		t.Error("document body changed when a sibling was inserted")
 	}
 }
 

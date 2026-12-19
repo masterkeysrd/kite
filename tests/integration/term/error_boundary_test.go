@@ -3,7 +3,6 @@ package term_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
@@ -12,7 +11,7 @@ import (
 )
 
 func TestErrorBoundary_ResetInDOMOnlyTree(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 	doc.AppendChild(container)
 

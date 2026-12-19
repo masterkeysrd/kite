@@ -17,6 +17,7 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/ui/uitest"
 
 	"github.com/masterkeysrd/kite/term/element"
@@ -94,7 +95,7 @@ func TestElementFactories(t *testing.T) {
 }
 
 func TestInstantiateAndUpdate(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	t.Run("Button instantiation and update", func(t *testing.T) {
 		btnProps := ui.ButtonProps{
@@ -467,7 +468,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 }
 
 func TestEventListenersUpdate(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	var clickCount1, clickCount2 int
 	fn1 := func(e *event.MouseEvent) { clickCount1++ }
@@ -517,7 +518,7 @@ func TestEventListenersUpdate(t *testing.T) {
 }
 
 func TestEventListenersClosureUpdate(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	var calledWithVal int
 	makeBtn := func(val int) kitex.Node {
@@ -553,7 +554,7 @@ func TestEventListenersClosureUpdate(t *testing.T) {
 }
 
 func TestElementRefWiring(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	// 1. Test Ref with Box (uses BoxProps = ElementProps)
 	boxRef := kitex.CreateRef[dom.Element]()
@@ -623,7 +624,7 @@ func BenchmarkVDOMConstruction(b *testing.B) {
 }
 
 func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	fm := focus.NewManager(doc, internaldom.NewDispatcher())
 	internaldom.SetFocusHandle(doc, fm)
 
@@ -664,7 +665,7 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 }
 
 func TestVDOMAttributes(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	// Initial render with attributes
 	boxNode := ui.Box(ui.BoxProps{
@@ -720,7 +721,7 @@ func TestVDOMAttributes(t *testing.T) {
 }
 
 func TestInputAndTextAreaCursorPreservation(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	// 1. Input Cursor Preservation Test
 	inpProps := ui.InputProps{
@@ -784,7 +785,7 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 }
 
 func TestAttributesForwardingOnAllProps(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	attrs := map[string]string{"data-test": "ok", "aria-label": "lbl"}
 
 	nodes := []kitex.Node{
@@ -814,7 +815,7 @@ func TestAttributesForwardingOnAllProps(t *testing.T) {
 }
 
 func TestControlledPropParity_AndTypedEvents(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	t.Run("Button OnPress and OnClick coexist", func(t *testing.T) {
 		clicks := 0
@@ -916,7 +917,7 @@ func BenchmarkBox_Style(b *testing.B) {
 }
 
 func TestInputProps_MaskAndPassword(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	getUAText := func(inp *element.InputElement) string {
@@ -1196,7 +1197,7 @@ func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
 }
 
 func TestHeaderCellUsesTableCellLayout(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	nodes := mountedChildren(t, ui.TH(ui.THProps{ColSpan: 2}, kitex.Text("Heading")), doc)
 	if len(nodes) != 1 {
 		t.Fatalf("header produced %d nodes", len(nodes))

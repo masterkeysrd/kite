@@ -3,6 +3,7 @@ package vdom_test
 import (
 	"testing"
 
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/term/ui"
 
@@ -12,7 +13,7 @@ import (
 )
 
 func TestReconciler_ClearAllSubscriptionsRecursive(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	container := doc.Body()
 
 	innerRef := kitex.CreateRef[dom.Node]()

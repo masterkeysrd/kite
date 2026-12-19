@@ -65,13 +65,14 @@ load the `dom-operations` skill.
 - Never reset `outer` to nil on detach; identity must stay stable.
 
 **UA shadow subtree**
-- Hosts attach a closed subtree with `Element.AttachUARoot(root)` in their constructor.
+- Hosts attach a closed subtree with `internaldom.AttachUARoot(host, root)` in their
+  constructor. Programs cannot attach one.
 - `ChildNodes()`, `FirstChild()`, `LastChild()`, `Children()` and `GetElementByID()` never
   expose UA nodes.
 - Engine phases (Sync, Style, Layout, Paint) walk `internaldom.LayoutChildren(n)`, never
   `n.ChildNodes()`. Never use `LayoutChildren` in author-facing code.
 - UA nodes point `outer` at the host (`setOuterRecursive`) and never implement `dom.Focusable`.
-  `dom.IsUANode(n)` is O(1) via the `inUASubtree` flag.
+  `internaldom.IsUANode(n)` is O(1) via the `inUASubtree` flag.
 
 **Focus**
 - Focus state and navigation operate on the logical `dom.Node` tree, using `dom.Focusable` and

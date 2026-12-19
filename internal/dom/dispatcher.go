@@ -183,7 +183,6 @@ func propagate[S steps](d *Dispatcher, e dispatchable, path []dom.EventTarget, r
 	last := len(path) - 1
 	base := e.eventBase()
 	base.ctx = d.Context
-	base.original = path[last]
 	if _, documentRoot := path[0].(*Document); !documentRoot {
 		r.host = nil
 	}
@@ -250,14 +249,19 @@ func (d *Dispatcher) invoke(e dom.Event, base *BaseEvent) {
 
 	snapshot := d.listeners[start:]
 	if base.phase != dom.PhaseBubble {
-		d.invokeGroup(e, snapshot, dom.PhaseCapture)
+		d.invokeGroup(e, base, snapshot, dom.PhaseCapture)
 	}
 	if base.phase == dom.PhaseBubble || (base.phase == dom.PhaseTarget && !base.propagationStop) {
-		d.invokeGroup(e, snapshot, dom.PhaseBubble)
+		d.invokeGroup(e, base, snapshot, dom.PhaseBubble)
 	}
 }
 
-func (d *Dispatcher) invokeGroup(e dom.Event, snapshot []*registration, phase dom.EventPhase) {
+func (d *Dispatcher) invokeGroup(
+	e dom.Event,
+	base *BaseEvent,
+	snapshot []*registration,
+	phase dom.EventPhase,
+) {
 	for _, reg := range snapshot {
 		if reg.options.Capture != (phase == dom.PhaseCapture) || reg.cancelled.Load() {
 			continue
@@ -265,15 +269,24 @@ func (d *Dispatcher) invokeGroup(e dom.Event, snapshot []*registration, phase do
 		if reg.options.Once {
 			reg.Cancel()
 		}
-		if d.Scope != nil {
-			d.Scope.AssertInTask()
-			d.Scope.InvokeListener(reg.listener, e)
-		} else {
-			reg.listener(e)
-		}
+
+		d.invokeListener(e, base, reg)
 		if e.PropagationStopped() {
 			return
 		}
+	}
+}
+
+func (d *Dispatcher) invokeListener(e dom.Event, base *BaseEvent, reg *registration) {
+	previous := base.passive
+	base.passive = reg.options.Passive
+	defer func() { base.passive = previous }()
+
+	if d.Scope != nil {
+		d.Scope.AssertInTask()
+		d.Scope.InvokeListener(reg.listener, e)
+	} else {
+		reg.listener(e)
 	}
 }
 
@@ -285,9 +298,7 @@ func (d *Dispatcher) retarget(path []dom.EventTarget) []dom.EventTarget {
 	for i := len(path) - 1; i > 0; i-- {
 		targets[i] = current
 		parent := path[i-1]
-		visible := path[i].EventTarget()
-		overlay, anchored := visible.(dom.AnchoredOverlay)
-		if visible == parent || (anchored && overlay.Anchor() == parent) {
+		if path[i].EventTarget() == parent {
 			current = parent
 			if outer := parent.EventTarget(); outer != nil {
 				current = outer

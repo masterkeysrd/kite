@@ -180,7 +180,7 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	uaRootEl := doc.CreateElement("ua-select-root", uaRoot)
 	uaRoot.Element = uaRootEl
 	uaRoot.AppendChild(s.uaButton)
-	el.AttachUARoot(uaRoot)
+	internaldom.AttachUARoot(el, uaRoot)
 
 	s.processSelectChildren(children)
 
@@ -374,7 +374,7 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 	width := style.Cells(25)
 	if d := s.OwnerDocument(); d != nil {
 		if v := dom.LayoutOf(d); v != nil {
-			if rect, ok := v.GetBoundingClientRect(s); ok {
+			if rect, ok := v.BoundingClientRect(s); ok {
 				width = style.Cells(int(max(25, rect.Size.Width)))
 			}
 		}

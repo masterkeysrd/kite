@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
@@ -203,11 +202,11 @@ func TestTextControlBase_MouseDown_HitTest_AfterScroll(t *testing.T) {
 // new document does not cause a panic during selection updates due to
 // mismatched owner documents on UA nodes.
 func TestTextArea_Panic_DocumentMismatch(t *testing.T) {
-	doc1 := dom.NewDocument()
+	doc1 := term.NewDocument()
 	txa := element.NewTextArea(doc1, "Hello")
 
 	// Move to doc2.
-	doc2 := dom.NewDocument()
+	doc2 := term.NewDocument()
 	doc2.AppendChild(txa)
 
 	// Mutate buffer to trigger rebuild of UA subtree in doc2.
@@ -224,7 +223,7 @@ func TestTextArea_Panic_DocumentMismatch(t *testing.T) {
 // <br> element does not use an invalid offset (1), which would exceed the
 // child count (0) of the void <br> element and cause a panic.
 func TestTextArea_Panic_InvalidBROffset(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	txa := element.NewTextArea(doc, "Line One\nLine Two")
 	root := element.Box(txa)
 	doc.AppendChild(root)
@@ -448,7 +447,7 @@ func TestTextArea_SelectAllBugReproduction(t *testing.T) {
 }
 
 func BenchmarkTextArea_UpdateSelectionRange(b *testing.B) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	// Large textarea content to make mapping expensive.
 	var lines []string
 	for range 50 {

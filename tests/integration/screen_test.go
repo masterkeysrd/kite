@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 )
 
@@ -19,7 +20,7 @@ func (r *reports) Fatalf(string, ...any) { r.fatals++ }
 func (r *reports) Errorf(string, ...any) { r.failures++ }
 
 func TestAccessibleAssertions(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := gfx.NewDocument()
 	b := element.Button("Save draft")
 	doc.Body().AppendChild(b)
 	domtest.Expect(t, b).ToBeInTheDocument().ToHaveAccessibleName("Save draft").
@@ -34,7 +35,7 @@ func TestAccessibleAssertions(t *testing.T) {
 }
 
 func TestScreen(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := gfx.NewDocument()
 	button := element.Button("Submit").WithAccessibleLabel("Save")
 	button.SetID("save")
 	doc.Body().AppendChild(button)

@@ -82,7 +82,7 @@ func (l *LabelElement) Control() Element {
 }
 
 func (l *LabelElement) controlForEvent(e event.Event) Element {
-	n, _ := e.OriginalTarget().(dom.Node)
+	n, _ := e.Target().(dom.Node)
 	for ; n != nil && n.EventTarget() != l; n = n.Parent() {
 		if labelable(n) != nil {
 			return nil

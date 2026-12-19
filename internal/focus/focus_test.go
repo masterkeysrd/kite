@@ -312,7 +312,7 @@ func (v *testLayout) IsRendered(n dom.Node) bool {
 	return false
 }
 
-func (v *testLayout) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+func (v *testLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	return geom.Rect{}, false
 }
 

@@ -4,7 +4,6 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
@@ -17,7 +16,7 @@ import (
 )
 
 func TestReconciler_ComponentStyleUpdate(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	var setStyleFn func(style.Style)
@@ -50,7 +49,7 @@ func TestReconciler_ComponentStyleUpdate(t *testing.T) {
 }
 
 func TestReconciler_ComponentEventListenerUpdate(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	var setValFn func(int)
@@ -89,7 +88,7 @@ func TestReconciler_ComponentEventListenerUpdate(t *testing.T) {
 }
 
 func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	var setValFn func(int)
@@ -136,7 +135,7 @@ func TestReconciler_ComponentNestedEventListenerUpdate(t *testing.T) {
 }
 
 func TestReconciler_ComponentStaleClosureValue(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	var setValFn func(int)
@@ -268,7 +267,7 @@ func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 }
 
 func TestUnmount_Helper(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 
 	root := ui.CreateRoot(container)
@@ -285,7 +284,7 @@ func TestUnmount_Helper(t *testing.T) {
 }
 
 func TestReconciler_CustomElementSetStyleAndSetHidden(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := element.NewBox(doc)
 	container.SetID("container")
 	doc.AppendChild(container)

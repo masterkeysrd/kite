@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/gfx"
 	g "github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/term"
 	s "github.com/masterkeysrd/kite/term/element"
 )
 
@@ -61,16 +63,29 @@ func TestImplicitRoles(t *testing.T) {
 
 func TestAccessibleName(t *testing.T) {
 	for _, tc := range []struct {
+		doc    dom.Document
 		button dom.Element
 		field  dom.Element
 		label  dom.Element
 		wrap   dom.Element
 		option dom.Element
 	}{
-		{s.Button("Save"), s.Input("private"), s.Label("Confirm").For("ok"),
-			s.Label("User  name"), s.Option("Red", "r")},
-		{g.Button("Save"), g.TextInput("private"), g.Label("Confirm").For("ok"),
-			g.Label("User  name"), g.Option("r", "Red")},
+		{
+			doc:    term.NewDocument(),
+			button: s.Button("Save"),
+			field:  s.Input("private"),
+			label:  s.Label("Confirm").For("ok"),
+			wrap:   s.Label("User  name"),
+			option: s.Option("Red", "r"),
+		},
+		{
+			doc:    gfx.NewDocument(),
+			button: g.Button("Save"),
+			field:  g.TextInput("private"),
+			label:  g.Label("Confirm").For("ok"),
+			wrap:   g.Label("User  name"),
+			option: g.Option("r", "Red"),
+		},
 	} {
 		check := func(el dom.Element, want string) {
 			t.Helper()
@@ -81,7 +96,7 @@ func TestAccessibleName(t *testing.T) {
 		check(tc.button, "Save")
 		check(tc.field, "")
 		check(tc.option, "Red")
-		doc := dom.NewDocument()
+		doc := tc.doc
 		tc.button.SetID("ok")
 		tc.wrap.AppendChild(tc.field)
 		for _, el := range []dom.Element{tc.label, tc.button, tc.wrap} {

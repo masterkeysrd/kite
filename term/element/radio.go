@@ -158,7 +158,7 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 	r.uaText = doc.CreateTextNode("", nil)
 	uaBox := doc.CreateElement("ua-radio-box", nil)
 	uaBox.AppendChild(r.uaText)
-	el.AttachUARoot(uaBox)
+	internaldom.AttachUARoot(el, uaBox)
 
 	r.wireEvents()
 	r.updateVisual()

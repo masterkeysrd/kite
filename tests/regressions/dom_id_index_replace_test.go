@@ -4,19 +4,19 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
 	termui "github.com/masterkeysrd/kite/term/ui"
 )
 
 func TestDocumentIDIndex_ImperativeReplaceKeepsNewElement(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	root := doc.CreateElement("div", nil)
 	doc.AppendChild(root)
 
@@ -40,7 +40,7 @@ func TestDocumentIDIndex_ImperativeReplaceKeepsNewElement(t *testing.T) {
 }
 
 func TestDocumentIDIndex_SetIDOnReplacedElementKeepsNewElement(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	root := doc.CreateElement("div", nil)
 	doc.AppendChild(root)
 

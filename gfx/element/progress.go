@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 const indeterminateSpan = 40 // percent of the track the moving segment covers
@@ -61,7 +62,7 @@ func NewProgress(doc dom.Document, value float32) *ProgressElement {
 	p.fill = newUABox(doc, "ua-progress-fill", progressFill)
 	root := doc.CreateElement("ua-progress-root", nil)
 	root.AppendChild(p.fill)
-	p.AttachUARoot(root)
+	internaldom.AttachUARoot(p, root)
 	p.SetRole("progressbar")
 	p.SetAttribute("aria-valuemin", "0")
 	p.sync()

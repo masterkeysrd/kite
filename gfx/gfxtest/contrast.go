@@ -52,7 +52,7 @@ func (e *Environment) BackgroundColor(el dom.Element) (style.Color, bool) {
 		return style.Color{}, false
 	}
 
-	box, ok := dom.LayoutOf(doc).GetContentRect(el)
+	box, ok := dom.LayoutOf(doc).ContentRect(el)
 	if !ok || box.Size.Width <= 0 || box.Size.Height <= 0 {
 		return style.Color{}, false
 	}

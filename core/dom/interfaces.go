@@ -6,18 +6,19 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
-// Kind identifies the type of a Node. It is used by Node.Kind() to allow callers to determine
-// the concrete type of a Node without relying on Go's type system or incurring the cost of
-// a type assertion. The set of possible values is fixed by the current DOM implementation
-// and may not be extended by user code.
+// Kind identifies a node category. Values are independent of any loop.
 type Kind int
 
 const (
+	// KindDocument identifies the root of a document.
 	KindDocument Kind = iota
+	// KindElement identifies an element with a tag name.
 	KindElement
+	// KindText identifies a text leaf.
 	KindText
 )
 
+// String returns the category name or "Unknown" on any goroutine.
 func (k Kind) String() string {
 	switch k {
 	case KindDocument:
@@ -31,16 +32,20 @@ func (k Kind) String() string {
 	}
 }
 
-// AnchoredOverlay describes an overlay's positioning intent without layout state.
+// AnchoredOverlay describes placement relative to a node on the document loop.
 type AnchoredOverlay interface {
 	Node
+	// Anchor returns the reference node, or nil, on the document loop.
 	Anchor() Node
+	// Placement returns the preferred position on the document loop.
 	Placement() geom.Placement
+	// Flip reports whether placement may change sides on the document loop.
 	Flip() bool
+	// ZIndex returns the stacking order on the document loop.
 	ZIndex() int
 }
 
-// Host is the event target that presents one document outside its node tree.
+// Host presents one document and receives its events on the host loop.
 type Host interface {
 	EventTarget
 
@@ -51,355 +56,310 @@ type Host interface {
 	Layout() Layout
 }
 
-// Node is the base interface for every node in the logical DOM tree.
-// It carries parent/sibling links and owner-document reference.
-// DOM nodes do not own dirty flags, layout state, or computed style — those
-// live on render.Object.
+// Node is a document, element or text leaf. Use nodes on the document loop.
 type Node interface {
 	EventTarget
 
-	// Kind returns the kind of this node (Document, Element, or Text).
+	// Kind returns the node category on the document loop.
 	Kind() Kind
 
-	// NodeName returns the name of this node. For Element nodes it is the tag
-	// name; for Text nodes it is "#text"; for Document it is "#document".
+	// NodeName returns the tag, "#text" or "#document" on the document loop.
 	NodeName() string
 
-	// Parent returns the parent Node, or nil if this node is the Document root.
+	// Parent returns the parent or nil on the document loop.
 	Parent() Node
 
-	// ParentElement returns the parent Node if it is an Element, or nil if
-	// this node has no parent or its parent is not an Element.
+	// ParentElement returns the parent on the document loop, or nil if it
+	// is absent or not an element.
 	ParentElement() Element
 
-	// NextSibling returns the next sibling Node, or nil if there is none.
+	// NextSibling returns the following sibling or nil on the document loop.
 	NextSibling() Node
 
-	// PreviousSibling returns the previous sibling Node, or nil if there is none.
+	// PreviousSibling returns the preceding sibling or nil on the document loop.
 	PreviousSibling() Node
 
-	// OwnerDocument returns the Document that owns this node.
+	// OwnerDocument returns the owning document on its loop.
 	OwnerDocument() Document
 
-	// IsConnected reports whether this node is reachable from the Document
-	// root. The document itself is always connected. The value is toggled by
-	// the attach/detach walks run inside AppendChild, InsertBefore,
-	// RemoveChild, and ReplaceChild.
+	// IsConnected reports reachability from the root on the document loop.
 	IsConnected() bool
 
-	// AppendChild adds child as the last child of this node and returns child.
+	// AppendChild appends and returns child on the document loop.
 	AppendChild(child Node) Node
 
-	// InsertBefore inserts newChild immediately before ref and returns newChild.
-	// If ref is nil the call is equivalent to AppendChild.
+	// InsertBefore inserts and returns newChild on the document loop.
+	// A nil ref appends it after the last child.
 	InsertBefore(newChild, ref Node) Node
 
-	// RemoveChild removes child from this node and returns child.
+	// RemoveChild detaches and returns child on the document loop.
 	RemoveChild(child Node) Node
 
-	// ReplaceChild inserts newChild in the position occupied by oldChild,
-	// removes oldChild from the tree, and returns oldChild.
+	// ReplaceChild substitutes newChild for oldChild on the document loop
+	// and returns oldChild.
 	ReplaceChild(newChild, oldChild Node) Node
 
-	// FirstChild returns the first child Node, or nil if the node has no children.
+	// FirstChild returns the first child or nil on the document loop.
 	FirstChild() Node
 
-	// LastChild returns the last child Node, or nil if the node has no children.
+	// LastChild returns the last child or nil on the document loop.
 	LastChild() Node
 
-	// HasChildNodes reports whether this node has any children.
+	// HasChildNodes reports whether there are children on the document loop.
 	HasChildNodes() bool
 
-	// Contains reports whether this node is an ancestor of descendant.
+	// Contains reports on the document loop whether descendant is this node
+	// or one of its descendants.
 	Contains(descendant Node) bool
 
-	// ChildNodes returns an iterator over direct children in document order.
+	// ChildNodes iterates direct children in tree order on the document loop.
 	ChildNodes() iter.Seq[Node]
 
-	// TextContent returns the concatenation of all text content in this node's subtree. For Text
-	// nodes it is the same as Data(). For Element and Document nodes it is the concatenation of
-	// the TextContent of all descendant Text nodes in document order.
+	// TextContent returns the text of this subtree in order on the document loop.
 	TextContent() string
 
-	// EventTarget returns the user-visible event target for this node. For
-	// nodes in a UA shadow subtree, this returns the host element; otherwise
-	// it returns the node itself (ADR-0036).
+	// EventTarget returns the visible target on the document loop. Private
+	// nodes of a control report the control itself.
 	EventTarget() EventTarget
 }
 
-type Wrapper interface{ Unwrap() Node }
+// Wrapper represents a node backed by another node on the document loop.
+type Wrapper interface {
+	// Unwrap returns the underlying node on the document loop.
+	Unwrap() Node
+}
 
+// CaretOwner manages the visible text cursor on the document loop.
 type CaretOwner interface {
+	// ProvidesCursor reports whether the element supplies a cursor on the document loop.
 	ProvidesCursor() bool
+	// ScrollCursorIntoView reveals the cursor on the document loop.
 	ScrollCursorIntoView()
 }
 
-// Element extends Node with identity (tag name, id).
+// Element is a tagged node with attributes, geometry and focus on the document loop.
 type Element interface {
 	Node
 
-	// TagName returns the tag name used to create this element.
+	// TagName returns the element's tag on the document loop.
 	TagName() string
 
-	// ID returns the element's identifier attribute value.
+	// ID returns the identifier on the document loop.
 	ID() string
 
-	// SetID sets the element's identifier attribute value.
+	// SetID changes the identifier on the document loop.
 	SetID(id string)
 
-	// Class returns the element's classification tag.
+	// Class returns the classification on the document loop.
 	Class() string
 
-	// SetClass sets the element's classification tag.
+	// SetClass changes the classification on the document loop.
 	SetClass(class string)
 
-	// Attribute returns the value of the attribute with the given name,
-	// and a boolean indicating if the attribute is present.
+	// Attribute returns the value and presence of name on the document loop.
 	Attribute(name string) (string, bool)
 
-	// SetAttribute sets the attribute with the given name to value.
+	// SetAttribute writes a named value on the document loop.
 	SetAttribute(name, value string)
 
-	// RemoveAttribute removes the attribute with the given name.
+	// RemoveAttribute removes a named value on the document loop.
 	RemoveAttribute(name string)
 
-	// HasAttribute reports whether the element has the attribute with the given name.
+	// HasAttribute reports whether name is present on the document loop.
 	HasAttribute(name string) bool
 
-	// EachAttribute calls fn for each attribute set on the element.
-	// If fn returns false, iteration stops immediately.
+	// EachAttribute visits attributes on the document loop until fn returns false.
 	EachAttribute(fn func(name, value string) bool)
 
-	// QuerySelector returns the first element matching the selector in this element's subtree.
-	// It searches public children only.
+	// QuerySelector returns the first matching public descendant or nil on
+	// the document loop.
 	QuerySelector(selector string) Element
 
-	// ReplaceWith replaces this element with the given nodes and returns this
-	// element. The new nodes are appended in the order they are given. If this
-	// element has no parent, the call is a no-op and this element is returned.
+	// ReplaceWith substitutes nodes in order on the document loop and returns
+	// the replaced element. With no parent it does nothing.
 	ReplaceWith(nodes ...Node) Element
 
-	// AttachUARoot attaches root as the host element's closed UA shadow subtree.
-	// The UA subtree is invisible to all public traversal APIs (Children(),
-	// FirstChild(), LastChild(), ChildNodes(), GetElementByID()) but is walked
-	// by the engine during Sync, Style, Layout, and Paint phases via
-	// internal traversal.
-	//
-	// AttachUARoot recursively sets the outer back-pointer on every node in
-	// root's subtree to this host element, so event.Target() and similar
-	// identity queries collapse to the host (ADR-0036). It also marks the host
-	// as NeedsSync so the engine picks up the new subtree on the next Sync pass.
-	//
-	// AttachUARoot must be called eagerly in the host's constructor, before the
-	// host is connected to a document. The ua root must be created against the
-	// same Document as the host. Calling AttachUARoot more than once panics.
-	AttachUARoot(root Node)
-
-	// Scroll returns the current raw scroll offset (x, y) in logical port units (TUI cells or GUI pixels).
+	// Scroll returns the offset in cells or pixels on the document loop.
 	Scroll() (x, y float32)
 
-	// ScrollTo sets the raw scroll offset to (x, y) and marks the element
-	// for a paint update (DirtyScroll). A host queues the change for notification.
+	// ScrollTo sets the offset on the document loop. A host queues a scroll
+	// notification when the offset changes.
 	ScrollTo(x, y float32)
 
-	// ScrollBy shifts the raw scroll offset by (dx, dy).
+	// ScrollBy shifts the offset by the given delta on the document loop.
 	ScrollBy(dx, dy float32)
 
-	// GetBoundingClientRect returns this element's scrolled border box
-	// in logical port units. It returns (rect, true) if the element is connected
-	// and has been laid out; otherwise it returns (Rect{}, false).
+	// GetBoundingClientRect returns the scrolled border box on the document
+	// loop and reports whether geometry is available.
 	GetBoundingClientRect() (geom.Rect, bool)
 
-	// TabIndex returns the tab index of the element.
+	// TabIndex returns the keyboard navigation index on the document loop.
 	TabIndex() int
-	// SetTabIndex sets the tab index of the element.
+	// SetTabIndex updates the keyboard navigation index on the document loop.
 	SetTabIndex(index int)
-	// Focus attempts to move focus to this element.
+	// Focus requests focus on the document loop.
 	Focus()
-	// Blur removes focus from this element.
+	// Blur releases focus on the document loop.
 	Blur()
-	// IsFocusable reports whether this element is currently focusable.
+	// IsFocusable reports whether focus is allowed on the document loop.
 	IsFocusable() bool
 }
 
-// TextNode is a leaf node that carries character data. It has no children.
+// TextNode is a leaf containing character data on the document loop.
 type TextNode interface {
 	Node
 
-	// Data returns the current text content.
+	// Data returns the current text on the document loop.
 	Data() string
 
-	// SetData replaces the text content and notifies the parent's render object.
+	// SetData replaces the text on the document loop.
 	SetData(data string)
 }
 
-// Lifecycle is an optional interface that DOM nodes may implement to receive
-// notifications when they enter or leave the live tree (i.e. when they become
-// connected to or disconnected from the Document root).
-//
-// The attach walk fires OnConnected in pre-order (parent before children).
-// The detach walk fires OnDisconnected in post-order (children before parent).
-// Both callbacks run synchronously inside the mutation call that triggered the
-// walk, before the mutation returns to the caller.
-//
-// Self- and descendant-mutations are permitted inside either callback.
-// Ancestor-mutations are forbidden and panic in development builds.
+// Lifecycle receives synchronous notifications on the document loop before
+// the tree mutation returns. Callbacks may change the node and its descendants,
+// but must not mutate ancestors.
 type Lifecycle interface {
-	// OnConnected is called when the node becomes reachable from the Document
-	// root. The node's IsConnected predicate is already true when this fires.
+	// OnConnected runs on the document loop after connection, before children.
 	OnConnected()
 
-	// OnDisconnected is called when the node is about to leave the live tree.
-	// The node's IsConnected predicate is still true when this fires; it
-	// becomes false after the callback returns.
+	// OnDisconnected runs on the document loop after children disconnect,
+	// while this node is still connected.
 	OnDisconnected()
 }
 
-// Checkable identifies a node with a checked state independent of its value.
+// Checkable exposes a checked state independent of value on the document loop.
 type Checkable interface {
 	Node
 	// Checked reports the current selection on the document loop.
 	Checked() bool
 }
 
-// DisabledState exposes the read-only state of a possibly disabled node.
+// DisabledState exposes a node's disabled state on the document loop.
 type DisabledState interface {
 	// IsDisabled reports the current disabled state on the document loop.
 	IsDisabled() bool
 }
 
-// Disableable indicates that an element can be semantically disabled.
+// Disableable supports changing a node's disabled state on the document loop.
 type Disableable interface {
 	DisabledState
 	// SetDisabled updates the disabled state on the document loop.
 	SetDisabled(bool)
 }
 
-// FocusScope is a focus containment region. While a FocusScope is active, tab navigation
-// and focusable-filter queries are restricted to the subtree rooted at Root.
-//
-// Lifecycle:
-//   - PushScope captures the current focus into PreviousFocus.
-//   - PopScope restores PreviousFocus with ReasonRestore, or blurs if the
-//     previous node is no longer focusable.
+// FocusScope confines navigation to a subtree on the document loop.
 type FocusScope struct {
-	// Root is the logical node that acts as the boundary for tab navigation
-	// and focus queries while this scope is active. Must not be nil.
+	// Root bounds the scope and must not be nil.
 	Root Node
 
-	// Autofocus is the initial focus target when the scope is pushed.
-	// If nil no autofocus is applied; focus stays on the previous element
-	// until a navigation or programmatic Focus call.
+	// Autofocus is the optional initial focus target.
 	Autofocus Element
 
-	// PreviousFocus is captured automatically on PushScope. It is restored
-	// with ReasonRestore when PopScope is called. Do not set this field
-	// manually; Manager writes it on PushScope.
+	// PreviousFocus is captured by PushScope for restoration by PopScope.
 	PreviousFocus Element
 }
 
-// Focusable indicates that an element can be focused.
+// Focusable supports focus requests on the document loop.
 type Focusable interface {
+	// IsFocusable reports whether focus is allowed on the document loop.
 	IsFocusable() bool
+	// Focus requests focus on the document loop.
 	Focus()
+	// Blur releases focus on the document loop.
 	Blur()
 }
 
-// Document is the root of a DOM tree and the factory for all new nodes.
+// Document owns a tree and creates nodes during setup or on its owning loop.
 type Document interface {
 	Node
 
-	// CreateElement returns a new Element with the given tag name, owned by
-	// this document. If self is nil, the element's identity is itself;
-	// if self is not nil, it is set as the element's identity (Task 02).
-	// The returned node is detached (no parent).
+	// CreateElement makes a detached element on the document loop. A non-nil
+	// self supplies its identity; otherwise the element represents itself.
 	CreateElement(tag string, self Node) Element
 
-	// CreateTextNode returns a new TextNode with the given data, owned by
-	// this document. If self is nil, the node's identity is itself.
-	// The returned node is detached (no parent).
+	// CreateTextNode makes a detached text leaf on the document loop. A non-nil
+	// self supplies its identity; otherwise the leaf represents itself.
 	CreateTextNode(data string, self Node) TextNode
 
-	// GetElementByID returns the Element whose ID equals id, or nil if no
-	// such element exists in this document. The lookup is O(1); the registry
-	// is maintained by SetID and RemoveChild.
+	// GetElementByID returns the connected public element with id or nil on
+	// the document loop.
 	GetElementByID(id string) Element
 
-	// Body returns the document's body on its owning loop or during setup.
-	// Every document starts with a body; the result is never nil.
+	// Body returns the document's non-nil body on its loop or during setup.
 	Body() Element
 
-	// Focus acquisition and state.
+	// Focus requests focus for el on the document loop. Nil clears focus.
 	Focus(el Element)
+	// IsFocused reports whether el has focus on the document loop.
 	IsFocused(el Element) bool
 
-	// Focus scoping.
+	// PushScope restricts navigation and saves focus on the document loop.
 	PushScope(scope *FocusScope)
+	// PopScope leaves the current scope and restores focus on the document loop.
 	PopScope()
+	// ActiveScope returns the current focus scope or nil on the document loop.
 	ActiveScope() *FocusScope
 
-	// Focus navigation.
+	// CurrentFocus returns the focused element or nil on the document loop.
 	CurrentFocus() Element
+	// NextFocus attempts forward navigation on the document loop and reports success.
 	NextFocus() bool
+	// PreviousFocus attempts backward navigation on the document loop and reports success.
 	PreviousFocus() bool
+	// NavigateFocus attempts directional navigation on the document loop and reports success.
 	NavigateFocus(dir Direction) bool
+	// MoveCaret requests directional caret movement on the document loop.
 	MoveCaret(dir Direction) bool
 
-	// QuerySelector returns the first element matching the selector in this document's subtree.
-	// It searches public children only.
+	// QuerySelector returns the first matching public element or nil on the document loop.
 	QuerySelector(selector string) Element
 
-	// ShowOverlay adds el to the top layer at the specified z-index.
-	// Elements in the top layer are rendered above the document body and
-	// ignore the normal layout flow. If el is already an overlay, its
-	// z-index is updated.
+	// ShowOverlay adds el to the top layer or changes its stacking order on
+	// the document loop.
 	ShowOverlay(el Element, zIndex int)
 
-	// HideOverlay removes el from the top layer. If el is not an overlay,
-	// the call is a no-op.
+	// HideOverlay removes el from the top layer on the document loop.
 	HideOverlay(el Element)
 
-	// Overlays returns an iterator over all elements currently in the top
-	// layer, sorted by z-index (ascending) and then by insertion order.
+	// Overlays iterates the top layer by increasing z-index, then insertion
+	// order, on the document loop.
 	Overlays() iter.Seq[Element]
 
-	// Selection returns the selection object for this document, which
-	// represents the range of text selected by the user or current caret
-	// position.
+	// Selection returns the current text selection or caret on the document loop.
 	Selection() Selection
 
-	// CreateRange creates a new Range for this document.
+	// CreateRange makes a new range on the document loop.
 	CreateRange() Range
 
-	// Host returns the document's permanent host, or nil for an unhosted tree.
+	// Host returns the permanent host or nil for an unhosted tree on the document loop.
 	Host() Host
 }
 
-// Layout reads geometry from the engine, like a browser's layout queries.
-// Call its methods on the document loop. Measurements use logical port units
-// (terminal cells or GFX pixels). Queries may refresh pending layout.
+// Layout provides geometry queries on the document loop. Measurements use
+// terminal cells or GFX pixels. Queries may refresh pending layout.
 type Layout interface {
-	// GetContentRect returns the scrolled content box, excluding reserved scrollbars.
-	GetContentRect(n Node) (geom.Rect, bool)
+	// ContentRect returns the scrolled content box without reserved scrollbars
+	// on the document loop.
+	ContentRect(n Node) (geom.Rect, bool)
 
-	// GetBoundingClientRect returns the scrolled border box in logical port units.
-	GetBoundingClientRect(n Node) (geom.Rect, bool)
+	// BoundingClientRect returns the scrolled border box on the document loop.
+	BoundingClientRect(n Node) (geom.Rect, bool)
 
-	// GetSize returns the logical size of the node's layout fragment.
-	GetSize(n Node) (geom.Size, bool)
+	// Size returns the node's logical dimensions on the document loop.
+	Size(n Node) (geom.Size, bool)
 
-	// ScrollbarSize returns the space reserved for scrollbars.
+	// ScrollbarSize returns the space reserved for scrollbars on the document loop.
 	ScrollbarSize(n Node) geom.Size
 
-	// GetMaxScroll returns the maximum horizontal and vertical scroll offsets
-	// for the node.
-	GetMaxScroll(n Node) (x, y float32)
+	// MaxScroll returns the maximum horizontal and vertical offsets on the document loop.
+	MaxScroll(n Node) (x, y float32)
 
-	// ViewportSize returns the current viewport size in logical port units.
+	// ViewportSize returns the viewport dimensions on the document loop.
 	ViewportSize() geom.Size
 }
 
-// Direction represents the four cardinal directions for spatial navigation.
+// Direction identifies a navigation direction independently of any loop.
 type Direction uint8
 
 const (
@@ -413,74 +373,74 @@ const (
 	DirectionRight
 )
 
-// SpatialCaret is implemented by elements that manage an internal text cursor.
-// It allows the engine's default spatial focus handler to seamlessly coordinate
-// internal caret movements and global element-level focus jumps.
+// SpatialCaret coordinates text cursor movement and focus on the document loop.
 type SpatialCaret interface {
-	// MoveCaret moves the internal caret in the specified direction.
-	// Returns boundaryReached=true if the cursor hits the edge and focus should jump.
+	// MoveCaret moves the cursor on the document loop and reports whether
+	// it reached a boundary where focus can leave the element.
 	MoveCaret(dir Direction) (boundaryReached bool)
 
-	// ResetCaret positions the caret at the entry boundary when focus shifts in.
+	// ResetCaret positions the cursor on focus entry on the document loop.
 	ResetCaret(dir Direction)
 }
 
-// Range represents a fragment of a document that can contain nodes and parts
-// of text nodes.
+// Range identifies an interval in a document on its owning loop.
 type Range interface {
-	// StartContainer returns the Node within which the Range starts.
+	// StartContainer returns the starting node on the document loop.
 	StartContainer() Node
-	// StartOffset returns a number representing where in the StartContainer
-	// the Range starts. For Text nodes, this is the number of runes from
-	// the start of the data.
+	// StartOffset returns the starting offset on the document loop, in runes
+	// for text or child positions for other nodes.
 	StartOffset() int
-	// EndContainer returns the Node within which the Range ends.
+	// EndContainer returns the ending node on the document loop.
 	EndContainer() Node
-	// EndOffset returns a number representing where in the EndContainer the
-	// Range ends.
+	// EndOffset returns the ending offset on the document loop.
 	EndOffset() int
 
-	// SetStart sets the start position of a Range.
+	// SetStart moves the start boundary on the document loop.
 	SetStart(node Node, offset int)
-	// SetEnd sets the end position of a Range.
+	// SetEnd moves the end boundary on the document loop.
 	SetEnd(node Node, offset int)
-	// Collapse collapses the Range to one of its boundary points.
+	// Collapse moves both boundaries to the start if toStart is true, or to
+	// the end otherwise, on the document loop.
 	Collapse(toStart bool)
-	// IsCollapsed reports whether the Range's start and end points are the same.
+	// IsCollapsed reports whether the boundaries coincide on the document loop.
 	IsCollapsed() bool
 
-	// String returns the text content of the Range.
+	// String returns the text in the range on the document loop.
 	String() string
 }
 
-// Selection represents the range of text selected by the user or the current
-// caret position.
+// Selection holds the selected ranges or caret on the document loop.
 type Selection interface {
-	// RangeCount returns the number of ranges in the selection.
+	// RangeCount returns the number of ranges on the document loop.
 	RangeCount() int
-	// GetRangeAt returns the range at the specified index.
+	// GetRangeAt returns the indexed range on the document loop.
 	GetRangeAt(index int) Range
-	// AddRange adds a Range to a Selection.
+	// AddRange adds a range on the document loop.
 	AddRange(r Range)
-	// RemoveAllRanges removes all ranges from the selection.
+	// RemoveAllRanges clears the selection on the document loop.
 	RemoveAllRanges()
-	// String returns a string currently being represented by the selection
-	// (the combined text of all its ranges).
+	// String returns the combined selected text on the document loop.
 	String() string
 }
 
-// FormControl represents a DOM element that carries a name and a value
-// for form submission.
+// FormControl supplies a submission name and value on the document loop.
 type FormControl interface {
 	Node
+	// Name returns the submission key on the document loop.
 	Name() string
+	// Value returns the current field value on the document loop.
 	Value() any
 }
 
+// FormElement groups controls for submission on the document loop.
 type FormElement interface {
 	Element
+	// Submit requests submission on the document loop.
 	Submit()
+	// Values collects the current named values on the document loop.
 	Values() map[string]any
+	// SetValues updates named controls on the document loop.
 	SetValues(map[string]any)
+	// Reset restores the initial values on the document loop.
 	Reset()
 }

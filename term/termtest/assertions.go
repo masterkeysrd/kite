@@ -60,7 +60,7 @@ func (a *ElementAssertion) layout() dom.Layout {
 // that elements respect their configured height and do not overflow.
 func (a *ElementAssertion) ToHaveFragmentHeight(expected int, msgs ...any) *ElementAssertion {
 	a.t.Helper()
-	size, ok := a.layout().GetSize(a.node)
+	size, ok := a.layout().Size(a.node)
 	if !ok {
 		a.t.Fatalf("layout fragment is nil for node")
 	}
@@ -122,7 +122,7 @@ func (a *ElementAssertion) ToHaveTableStructure(expected []string, msgs ...any) 
 	host := term.TerminalFrom(a.node.OwnerDocument())
 	var sections []section
 	for child := range a.node.ChildNodes() {
-		bounds, ok := layout.GetBoundingClientRect(child)
+		bounds, ok := layout.BoundingClientRect(child)
 		if !ok {
 			continue
 		}
@@ -162,7 +162,7 @@ func (a *ElementAssertion) CellsInColumn(col int) *ColumnAssertion {
 		for row := range section.ChildNodes() {
 			index := 0
 			for cell := range row.ChildNodes() {
-				size, ok := layout.GetSize(cell)
+				size, ok := layout.Size(cell)
 				if !ok {
 					continue
 				}

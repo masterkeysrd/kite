@@ -4,14 +4,14 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	_ "github.com/masterkeysrd/kite/internal/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 )
 
 func TestResolverFlushCacheSizes(t *testing.T) {
 	for _, name := range []string{"empty", "live"} {
 		t.Run(name, func(t *testing.T) {
-			doc := dom.NewDocument()
+			doc := internaldom.NewDocument()
 			r := NewResolver(Spec[int, int]{
 				ResolveNode: func(_ render.Object, _ dom.Node, base int) int {
 					return base + 1

@@ -65,8 +65,8 @@ func (dl *DocumentLayout[S, C, Surf]) rootOffset() layout.Point {
 	return layout.Point{}
 }
 
-// GetBoundingClientRect returns the scrolled border box in logical units.
-func (dl *DocumentLayout[S, C, Surf]) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+// BoundingClientRect returns the scrolled border box in logical units.
+func (dl *DocumentLayout[S, C, Surf]) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	rect, ok := dl.LayoutBounds(n)
 	return dl.logicalRect(rect), ok
 }
@@ -85,8 +85,8 @@ func (dl *DocumentLayout[S, C, Surf]) GetLayoutStyle(n dom.Node) *layout.Style {
 	return nil
 }
 
-// GetSize returns the fragment size in logical units.
-func (dl *DocumentLayout[S, C, Surf]) GetSize(n dom.Node) (geom.Size, bool) {
+// Size returns the fragment size in logical units.
+func (dl *DocumentLayout[S, C, Surf]) Size(n dom.Node) (geom.Size, bool) {
 	frag := dl.GetFragment(n)
 	if frag == nil {
 		return geom.Size{}, false
@@ -113,8 +113,8 @@ func (dl *DocumentLayout[S, C, Surf]) ScrollbarSize(n dom.Node) geom.Size {
 	return geom.Size{}
 }
 
-// GetMaxScroll returns horizontal and vertical scroll limits in logical units.
-func (dl *DocumentLayout[S, C, Surf]) GetMaxScroll(n dom.Node) (x, y float32) {
+// MaxScroll returns horizontal and vertical scroll limits in logical units.
+func (dl *DocumentLayout[S, C, Surf]) MaxScroll(n dom.Node) (x, y float32) {
 	dl.EnsureFreshLayout()
 	ro := dl.pipeline.RenderObject(n)
 	if ro == nil {
@@ -425,8 +425,8 @@ func (dl *DocumentLayout[S, C, Surf]) IsRendered(n dom.Node) bool {
 	return ro != nil && ro.LayoutStyle().Display != layout.DisplayNone
 }
 
-// GetContentRect excludes borders, padding, and reserved scrollbar space.
-func (dl *DocumentLayout[S, C, Surf]) GetContentRect(n dom.Node) (geom.Rect, bool) {
+// ContentRect excludes borders, padding, and reserved scrollbar space.
+func (dl *DocumentLayout[S, C, Surf]) ContentRect(n dom.Node) (geom.Rect, bool) {
 	rect, ok := dl.LayoutBounds(n)
 	if !ok {
 		return geom.Rect{}, false

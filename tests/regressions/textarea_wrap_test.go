@@ -63,7 +63,7 @@ func TestTextAreaControlledWrap(t *testing.T) {
 			for i, ch := range input {
 				h.Type(string(ch))
 				n := i + 1
-				box, ok := dom.LayoutOf(h.Document()).GetContentRect(area)
+				box, ok := dom.LayoutOf(h.Document()).ContentRect(area)
 				if !ok || box.Size.Width <= 0 || int(box.Origin.X) != tc.inset {
 					t.Fatalf("after %d keys: unexpected content box %+v", n, box)
 				}

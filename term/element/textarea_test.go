@@ -593,7 +593,7 @@ func TestTextArea_NoHorizontalScrollIfFits(t *testing.T) {
 
 	// Get computed max scroll.
 	v := dom.LayoutOf(doc)
-	maxSX, maxSY := v.GetMaxScroll(txa)
+	maxSX, maxSY := v.MaxScroll(txa)
 
 	if maxSX != 0 {
 		t.Errorf("expected max horizontal scroll to be 0 since text fits, got %v", maxSX)
@@ -623,7 +623,7 @@ func TestTextArea_NoHorizontalScrollIfFits_WithVerticalScrollbar(t *testing.T) {
 
 	// Get computed max scroll.
 	v := dom.LayoutOf(doc)
-	maxSX, maxSY := v.GetMaxScroll(txa)
+	maxSX, maxSY := v.MaxScroll(txa)
 
 	if maxSX != 0 {
 		t.Errorf("expected max horizontal scroll to be 0 since text fits horizontally, got %v", maxSX)
@@ -652,7 +652,7 @@ func TestTextArea_NoHorizontalScrollIfWrapped(t *testing.T) {
 	eng.Frame()
 
 	v := dom.LayoutOf(doc)
-	maxSX, _ := v.GetMaxScroll(txa)
+	maxSX, _ := v.MaxScroll(txa)
 
 	if maxSX != 0 {
 		t.Errorf("expected max horizontal scroll to be 0 for wrapped line, got %v", maxSX)

@@ -146,7 +146,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 
 	uaRoot := &uaTextAreaRoot{doc.CreateElement("ua-textarea-root", nil)}
 	uaRoot.AppendChild(uaDiv)
-	el.AttachUARoot(uaRoot)
+	internaldom.AttachUARoot(el, uaRoot)
 
 	// Populate the UA subtree with the initial value.
 	txa.rebuildUASubtree()
@@ -434,7 +434,7 @@ func (txa *TextAreaElement) OnWheel(e *event.WheelEvent) {
 	hasLayout := false
 	if doc := txa.OwnerDocument(); doc != nil {
 		if layout := dom.LayoutOf(doc); layout != nil {
-			maxSX, maxSY = layout.GetMaxScroll(txa)
+			maxSX, maxSY = layout.MaxScroll(txa)
 			hasLayout = true
 		}
 	}

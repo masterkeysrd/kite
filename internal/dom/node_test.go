@@ -75,7 +75,7 @@ func TestNode_EventTarget(t *testing.T) {
 		uaChild := doc.CreateElement("ua-child", nil)
 		uaRoot.AppendChild(uaChild)
 
-		host.AttachUARoot(uaRoot)
+		AttachUARoot(host, uaRoot)
 
 		if target := uaRoot.EventTarget(); target != host {
 			t.Errorf("UA root: want target %p (host), got %p", host, target)
@@ -90,7 +90,7 @@ func TestNode_EventTarget(t *testing.T) {
 		host := doc.CreateElement("host", nil)
 		uaText := doc.CreateTextNode("hello", nil)
 
-		host.AttachUARoot(uaText)
+		AttachUARoot(host, uaText)
 
 		if target := uaText.EventTarget(); target != host {
 			t.Errorf("UA text node: want target %p (host), got %p", host, target)
@@ -100,7 +100,7 @@ func TestNode_EventTarget(t *testing.T) {
 	t.Run("DeeplyNestedUAInsertion", func(t *testing.T) {
 		host := doc.CreateElement("host", nil)
 		uaRoot := doc.CreateElement("ua-root", nil)
-		host.AttachUARoot(uaRoot)
+		AttachUARoot(host, uaRoot)
 
 		// Insert node after AttachUARoot
 		nested := doc.CreateElement("nested", nil)

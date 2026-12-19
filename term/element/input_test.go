@@ -150,7 +150,7 @@ func TestInput_AuthorStyle_OverridesDefault(t *testing.T) {
 // TestInput_HandlePaste verifies that dispatching a paste event inserts text
 // into the buffer.
 func TestInput_HandlePaste(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	if term.TerminalFrom(doc) != nil {
 		t.Fatal("standalone input test requires a document without a host")
 	}

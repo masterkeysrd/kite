@@ -22,7 +22,7 @@ import (
 )
 
 func TestUseKeyLifecycle(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := doc.CreateElement("container", nil)
 	root := ui.CreateRoot(container)
 	defer root.Unmount()
@@ -97,7 +97,7 @@ func TestUseKeyFocusedInput(t *testing.T) {
 }
 
 func TestUseFocus(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	type State struct {
 		isFocused bool
@@ -175,7 +175,7 @@ func TestUseFocus(t *testing.T) {
 }
 
 func TestUseKeyboard(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 
 	type State struct {
 		lastPressed string
@@ -377,7 +377,7 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 }
 
 func TestUseDocument_NilInitialRenderNested(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	container := doc.Body()
 	root := ui.CreateRoot(container)
 	defer root.Unmount()

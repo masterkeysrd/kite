@@ -3,12 +3,12 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/term"
 )
 
 func TestAdoption_GetElementByID(t *testing.T) {
-	doc1 := dom.NewDocument()
-	doc2 := dom.NewDocument()
+	doc1 := term.NewDocument()
+	doc2 := term.NewDocument()
 
 	// Create a detached subtree in doc2.
 	root := doc2.CreateElement("div", nil)

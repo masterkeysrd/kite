@@ -122,7 +122,7 @@ func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 	c.mark = choiceMark(doc, "ua-checkbox-mark", 2)
 	root := doc.CreateElement("ua-checkbox-root", nil)
 	root.AppendChild(c.mark)
-	c.AttachUARoot(root)
+	internaldom.AttachUARoot(c, root)
 	c.SetRole("checkbox")
 	c.SetTabIndex(0)
 	c.OnEvent(event.EventMouseDown, func(e event.Event) {
@@ -380,7 +380,7 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 	r.mark = choiceMark(doc, "ua-radio-mark", 4)
 	root := doc.CreateElement("ua-radio-root", nil)
 	root.AppendChild(r.mark)
-	r.AttachUARoot(root)
+	internaldom.AttachUARoot(r, root)
 	r.SetRole("radio")
 	r.SetTabIndex(0)
 	r.OnEvent(event.EventMouseDown, func(e event.Event) {

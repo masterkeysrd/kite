@@ -187,7 +187,7 @@ func (inst *Instance) updateMetrics(measureContainer bool) {
 		inst.viewportWidth.Store(int64(vp.Width))
 	}
 	if measureContainer && inst.container != nil {
-		if rect, ok := layout.GetBoundingClientRect(inst.container); ok {
+		if rect, ok := layout.BoundingClientRect(inst.container); ok {
 			inst.liveHeight.Store(int64(rect.Size.Height))
 		}
 	}
@@ -591,7 +591,7 @@ func (inst *Instance) insertAboveKitex(node kitex.Node, source string) {
 		return
 	}
 	renderNode := func() {
-		doc := dom.NewDocument()
+		doc := term.NewDocument()
 		container := element.NewBox(doc)
 		wrapped := appContext.Provider(inst, node)
 		root := ui.CreateRoot(container)
@@ -611,7 +611,7 @@ func (inst *Instance) insertAboveKitex(node kitex.Node, source string) {
 func (inst *Instance) insertAboveText(text, source string) {
 	node := ui.Box(ui.BoxProps{}, kitex.Text(text))
 	renderNode := func() {
-		doc := dom.NewDocument()
+		doc := term.NewDocument()
 		container := element.NewBox(doc)
 		wrapped := appContext.Provider(inst, node)
 		root := ui.CreateRoot(container)

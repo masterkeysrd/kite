@@ -52,7 +52,7 @@ func (d *uaInputDiv) IsDirtyStyle() bool {
 //
 // Architecture summary:
 //   - The host gets a plain render.Box; the standard IFC shapes the text.
-//   - A UA shadow subtree is attached via AttachUARoot(): the structure is
+//   - The control's private subtree has the structure
 //     ua-input-root → ua-input-div → TextNode. The div is an unconstrained
 //     block that grows as the user types; the host clips it via overflow:clip
 //     and translates it via ScrollTo/ScrollBy.
@@ -175,7 +175,7 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 	// and uses its scroll offset to pan the content.
 	uaRoot := doc.CreateElement("ua-input-root", nil)
 	uaRoot.AppendChild(uaInnerDiv) // the *uaInputDiv is the DOM tree node
-	el.AttachUARoot(uaRoot)
+	internaldom.AttachUARoot(el, uaRoot)
 
 	// Wire up default key bindings and mouse events (via TextControlBase).
 	inp.WireTextControlEvents()

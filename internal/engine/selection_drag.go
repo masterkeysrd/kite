@@ -18,6 +18,7 @@ type SelectionDrag struct {
 func (d *SelectionDrag) Handle(
 	doc dom.Document,
 	layout InputLayout,
+	hit dom.Node,
 	ev *event.MouseEvent,
 ) {
 	switch ev.Type() {
@@ -30,8 +31,7 @@ func (d *SelectionDrag) Handle(
 		if ev.DefaultPrevented() || localSelection {
 			return
 		}
-		target, _ := ev.OriginalTarget().(dom.Node)
-		if hasDisabledAncestor(target) {
+		if hasDisabledAncestor(hit) {
 			doc.Selection().RemoveAllRanges()
 
 			return

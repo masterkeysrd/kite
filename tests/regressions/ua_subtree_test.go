@@ -38,7 +38,7 @@ func newTestHost(doc dom.Document) *testHost {
 
 	h.Element = el
 	h.uaInner = inner
-	el.AttachUARoot(inner)
+	internaldom.AttachUARoot(el, inner)
 	return h
 }
 
@@ -47,7 +47,7 @@ func newTestHost(doc dom.Document) *testHost {
 // TestUASubtree_PublicTraversal_InvisibleToChildNodes verifies that public
 // ChildNodes() does not yield UA-subtree nodes.
 func TestUASubtree_PublicTraversal_InvisibleToChildNodes(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	h := newTestHost(doc)
 
 	// Add a public child to the host.
@@ -69,7 +69,7 @@ func TestUASubtree_PublicTraversal_InvisibleToChildNodes(t *testing.T) {
 // TestUASubtree_GetElementByID_InvisibleToAuthor verifies that GetElementByID
 // cannot reach an element placed inside the UA subtree.
 func TestUASubtree_GetElementByID_InvisibleToAuthor(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	h := newTestHost(doc)
 	h.uaInner.SetID("ua-inner-id")
 	doc.AppendChild(h)
@@ -136,7 +136,7 @@ func TestUASubtree_Engine_HostStyleApplied(t *testing.T) {
 // builds a path from the host's ancestors, the UA nodes do not appear.
 // We synthetically dispatch on the host and verify target == host.
 func TestUASubtree_EventDispatch_TargetIsHost(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	h := newTestHost(doc)
 	doc.AppendChild(h)
 
@@ -165,12 +165,12 @@ func TestUASubtree_EventDispatch_TargetIsHost(t *testing.T) {
 // TestUASubtree_Focus_SkipsUANodes verifies that a focusable element inside a
 // UA subtree is NOT discovered by focus.Manager.Next().
 func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 
 	// Create a host with a UA subtree.
 	uaInner := doc.CreateElement("div", nil)
 	host := doc.CreateElement("x-host", nil)
-	host.AttachUARoot(uaInner)
+	internaldom.AttachUARoot(host, uaInner)
 
 	// Append the host to the document.
 	doc.AppendChild(host)
@@ -194,21 +194,19 @@ func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {
 	}
 }
 
-// ---- dom.IsUANode public API ------------------------------------------------
-
 // TestUASubtree_IsUANode_Integration verifies IsUANode works in an end-to-end
 // scenario where the host is connected to a real document.
 func TestUASubtree_IsUANode_Integration(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	h := newTestHost(doc)
 	pub := doc.CreateElement("span", nil)
 	h.AppendChild(pub)
 	doc.AppendChild(h)
 
-	if dom.IsUANode(pub) {
+	if internaldom.IsUANode(pub) {
 		t.Error("public child should not be a UA node")
 	}
-	if dom.IsUANode(h) {
+	if internaldom.IsUANode(h) {
 		t.Error("host element should not be a UA node")
 	}
 	// The UA inner element's first child (the text node).
@@ -216,10 +214,10 @@ func TestUASubtree_IsUANode_Integration(t *testing.T) {
 	if text == nil {
 		t.Fatal("uaInner has no children")
 	}
-	if !dom.IsUANode(h.uaInner) {
+	if !internaldom.IsUANode(h.uaInner) {
 		t.Error("uaInner should be a UA node")
 	}
-	if !dom.IsUANode(text) {
+	if !internaldom.IsUANode(text) {
 		t.Error("text inside uaInner should be a UA node")
 	}
 }

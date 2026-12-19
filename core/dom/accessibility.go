@@ -2,7 +2,8 @@ package dom
 
 import "strings"
 
-// Role describes the semantics of an element. The zero value means no role.
+// Role describes an element's semantics. The zero value means no role.
+// Role values may be used on any loop.
 type Role string
 
 const (
@@ -66,21 +67,21 @@ const (
 	RolePresentation Role = "presentation"
 )
 
-// Label associates a caption with a control independently of its port.
+// Label associates a caption with a control on the document loop.
 type Label interface {
 	Element
 	// LabeledControl returns the associated control or nil on the document loop.
 	LabeledControl() Element
 }
 
-// Option exposes the caption of a metadata-only choice without revealing UA nodes.
+// Option exposes a choice's caption on the document loop, not its private nodes.
 type Option interface {
 	Element
 	// Label returns the displayed option text on the document loop.
 	Label() string
 }
 
-// RoleOf returns the explicit role or the built-in tag's implicit role.
+// RoleOf reads the explicit or implicit role on the element's document loop.
 func RoleOf(el Element) Role {
 	if el == nil {
 		return ""
@@ -127,7 +128,7 @@ var implicitRoles = map[string]Role{
 
 func normalized(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// LabelText returns the explicit accessible label or the associated captions.
+// LabelText reads the explicit label or associated captions on the document loop.
 func LabelText(el Element) string {
 	if el == nil {
 		return ""
@@ -167,7 +168,8 @@ func captionText(out *strings.Builder, n Node, control Element) {
 	}
 }
 
-// AccessibleName resolves aria-label, associated labels, then role-specific content.
+// AccessibleName resolves aria-label, associated labels, then role-specific
+// content on the element's document loop.
 func AccessibleName(el Element) string {
 	if name := LabelText(el); name != "" {
 		return name

@@ -17,12 +17,12 @@ type BaseEvent struct {
 	typ              dom.EventType
 	ctx              context.Context
 	target           dom.EventTarget
-	original         dom.EventTarget
 	currentTarget    dom.EventTarget
 	pending          func()
 	phase            dom.EventPhase
 	propagationStop  bool
 	defaultPrevented bool
+	passive          bool
 	init             EventInit
 }
 
@@ -64,9 +64,6 @@ func (b *BaseEvent) Context() context.Context {
 // Target returns the target visible at this step.
 func (b *BaseEvent) Target() dom.EventTarget { return b.target }
 
-// OriginalTarget returns the innermost dispatch target.
-func (b *BaseEvent) OriginalTarget() dom.EventTarget { return b.original }
-
 // CurrentTarget returns the target whose listener is running.
 func (b *BaseEvent) CurrentTarget() dom.EventTarget { return b.currentTarget }
 
@@ -83,7 +80,11 @@ func (b *BaseEvent) StopPropagation() { b.propagationStop = true }
 func (b *BaseEvent) PropagationStopped() bool { return b.propagationStop }
 
 // PreventDefault suppresses the event's default action.
-func (b *BaseEvent) PreventDefault() { b.defaultPrevented = true }
+func (b *BaseEvent) PreventDefault() {
+	if !b.passive {
+		b.defaultPrevented = true
+	}
+}
 
 // DefaultPrevented reports whether the default was prevented.
 func (b *BaseEvent) DefaultPrevented() bool { return b.defaultPrevented }

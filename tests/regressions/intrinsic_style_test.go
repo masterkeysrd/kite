@@ -31,7 +31,7 @@ type intrinsicClipElement struct {
 
 func newIntrinsicClipElement(doc dom.Document, rawStyle style.Style) *intrinsicClipElement {
 	e := &intrinsicClipElement{
-		Element:  dom.NewElement(doc, "clip-input", nil),
+		Element:  doc.CreateElement("clip-input", nil),
 		rawStyle: rawStyle,
 	}
 	return e
@@ -65,7 +65,7 @@ func TestIntrinsicStyle_OverflowClipResistsAuthorOverride(t *testing.T) {
 	defer eng.Stop()
 
 	// Author tries to set OverflowX:Visible — intrinsic layer must override.
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	clipEl := newIntrinsicClipElement(doc, style.S().Width(style.Cells(10)).Height(style.Cells(1)).OverflowX(style.OverflowVisible))
 
 	// Child: 30-cell wide red box — would spill without clipping.
@@ -75,7 +75,7 @@ func TestIntrinsicStyle_OverflowClipResistsAuthorOverride(t *testing.T) {
 	clipEl.AppendChild(child)
 
 	// Wrap in a root box.
-	root := dom.NewElement(doc, "root", nil)
+	root := doc.CreateElement("root", nil)
 	root.AppendChild(clipEl)
 	eng.Mount(root)
 

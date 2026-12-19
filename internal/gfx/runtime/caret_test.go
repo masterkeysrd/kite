@@ -261,7 +261,7 @@ func TestIMECaretRectTextInputAndStates(t *testing.T) {
 	if !active {
 		t.Fatal("expected active IME caret after StepFrame")
 	}
-	bounds, ok := e.layout.GetBoundingClientRect(input)
+	bounds, ok := e.layout.BoundingClientRect(input)
 	if !ok {
 		t.Fatal("expected bounding rect for TextInput")
 	}
@@ -330,7 +330,7 @@ func TestIMECaretRectTextArea(t *testing.T) {
 	if !active {
 		t.Fatal("expected active IME caret for focused TextArea")
 	}
-	bounds, ok := e.layout.GetBoundingClientRect(area)
+	bounds, ok := e.layout.BoundingClientRect(area)
 	if !ok {
 		t.Fatal("expected bounding rect for TextArea")
 	}

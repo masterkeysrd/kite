@@ -97,7 +97,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 	el.content = newUABox(doc, "ua-textarea-div", textAreaStyles.content)
 	root := doc.CreateElement("ua-textarea-root", nil)
 	root.AppendChild(el.content)
-	el.AttachUARoot(root)
+	internaldom.AttachUARoot(el, root)
 	el.inputEditing = &el.editor
 	el.editor.Init(el, el.content, text.NewBuffer(initialValue), true, el.syncText)
 	el.rebuild()

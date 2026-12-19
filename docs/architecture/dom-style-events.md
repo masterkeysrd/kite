@@ -9,9 +9,10 @@ To keep author APIs ergonomic without coupling application state to layout geome
 
 ## Logical DOM, Identity, and UA Shadow Subtrees
 
-The logical tree in `core/dom` holds `Document`, `Element`, and `TextNode` values,
-interactivity state, event listeners and selection ranges. It never imports style, layout or
-render packages. `Host.Layout()` returns the engine's `dom.Layout`. `dom.LayoutOf(node)`
+`core/dom` defines the contracts for documents, elements, text, listeners and selection.
+`internal/dom` implements the logical tree. The ports construct documents with their own
+body elements, without registering an implementation. Neither DOM package imports style,
+layout or render packages. `Host.Layout()` returns the engine's `dom.Layout`. `dom.LayoutOf(node)`
 accepts a node or document and returns nil without a host or provider. Like browser layout
 queries, `GetBoundingClientRect` can refresh pending layout. Read geometry on the host loop.
 
@@ -28,7 +29,7 @@ these events are not replayed for late listeners.
 
 Every `dom.Element` retains a stable `outer` back-pointer (ADR-0036). When a high-level widget wraps a lower-level element, adoption ensures `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost user-visible wrapper. That pointer is never reset to `nil` on detach, keeping element identity stable even after removal from the document.
 
-Compound and replaced controls — `<input>`, `<textarea>`, `<select>`, `<checkbox>`, `<radio>`, and GFX `<progress>` — construct their internal presentation inside a closed **UA Shadow Subtree** attached via `Element.AttachUARoot` (ADR-009). Author-facing traversal methods (`ChildNodes()`, `FirstChild()`, `LastChild()`, `Children()`, and `GetElementByID()`) never expose UA nodes, and `dom.IsUANode(n)` answers membership in $O(1)$ via a flag on `baseNode`. Every node inside the UA subtree has its `outer` pointer retargeted to the host control so user events collapse cleanly to the control itself, and UA nodes never implement `dom.Focusable`. Engine phases (Sync, Style, Layout, and Paint) walk `internaldom.LayoutChildren(n)` to visit public children and UA internals uniformly, while text inputs across both ports share Unicode editing, selection, and caret scrolling through `internal/text` (ADR-013).
+Compound and replaced controls — `<input>`, `<textarea>`, `<select>`, `<checkbox>`, `<radio>`, and GFX `<progress>` — construct their internal presentation inside a closed **UA Shadow Subtree** attached via `internaldom.AttachUARoot(control, root)`. Author-facing traversal methods (`ChildNodes()`, `FirstChild()`, `LastChild()`, `Children()`, and `GetElementByID()`) never expose UA nodes, and `internaldom.IsUANode(n)` answers membership in $O(1)$ via a flag on `baseNode`. Every node inside the UA subtree has its `outer` pointer retargeted to the host control so user events collapse cleanly to the control itself, and UA nodes never implement `dom.Focusable`. Engine phases (Sync, Style, Layout, and Paint) walk `internaldom.LayoutChildren(n)` to visit public children and UA internals uniformly, while text inputs across both ports share Unicode editing, selection, and caret scrolling through `internal/text` (ADR-013).
 
 ## Document task scope
 
@@ -110,14 +111,18 @@ Capture starts at the `dom.Host` handle and passes through its document to the t
 Bubbling goes back through the document to the handle, never to the application or an
 opener. Document `load` stops at the document. Host events, including `resize`, `activate`,
 `deactivate` and `closerequest`, target the handle alone. Application events target the
-application alone. `StopPropagation()` stops propagation and `PreventDefault()` cancels
-an event's default action (see [Events and focus](../core/events-and-focus.md)).
+application alone. A parentless overlay continues through its anchor without changing
+`Target()`. Only a closed control subtree retargets events to its host. `StopPropagation()`
+stops propagation. `PreventDefault()` cancels the default action except in a passive
+listener. Passive mode lasts through the listener's microtask checkpoint
+(see [Events and focus](../core/events-and-focus.md)).
 
 Keyboard focus in `internal/focus` operates strictly on the logical DOM using `dom.Focusable` and `dom.Disableable`. Because `focus.Manager` traverses public `Children()`, closed UA shadow subtrees are invisible to tab order automatically without special cases. When directional spatial navigation runs, `focus.Manager` reads candidate geometry from `RenderObject().Fragment()` rather than treating the render tree as a source of truth.
 
 Both runtimes use `internal/engine` for clipboard and drag defaults. The document stores
-selection ranges. The host owns the drag anchor and hit-tests its layout after mouse dispatch.
-Canceling the press prevents a drag; release ends it even outside the document.
+selection ranges. The host passes the hit node to the drag handler to check for disabled
+controls, then uses layout to find the text offset after dispatch. Canceling the press
+prevents a drag; release ends it even outside the document.
 
 The host lists clipboard formats before dispatching paste. It reads only offered plain
 text, and only if the input contains no data. `Formats()` includes the input formats;

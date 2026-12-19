@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	_ "github.com/masterkeysrd/kite/internal/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
@@ -21,7 +21,7 @@ func TestResolveTreeReusesRootAndElementStyles(t *testing.T) {
 	}
 	resolver := styler.NewResolver(spec)
 	view := render.NewRenderView()
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	node := doc.CreateElement("child", nil)
 	child := render.NewBox(node, nil)
 	view.InsertChild(child, nil)
@@ -76,7 +76,7 @@ func requireColor(t *testing.T, box render.Object, want string) {
 
 func TestResolver_FullTreeWalk(t *testing.T) {
 	r := newColorResolver()
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	parent, child, leaf := colorBox(doc, "red"), colorBox(doc, ""), colorBox(doc, "")
 	parent.InsertChild(child, nil)
 	child.InsertChild(leaf, nil)
@@ -88,7 +88,7 @@ func TestResolver_FullTreeWalk(t *testing.T) {
 
 func TestResolver_DynamicStyleUpdate(t *testing.T) {
 	r := newColorResolver()
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	parent, child := colorBox(doc, "blue"), colorBox(doc, "")
 	parent.InsertChild(child, nil)
 	r.ResolveTree(parent, nil, false)
@@ -104,7 +104,7 @@ func TestResolver_DynamicStyleUpdate(t *testing.T) {
 
 func TestResolver_ChildStyleUpdate(t *testing.T) {
 	r := newColorResolver()
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	parent, child, sibling := colorBox(doc, "blue"), colorBox(doc, ""), colorBox(doc, "")
 	parent.InsertChild(child, nil)
 	parent.InsertChild(sibling, nil)
@@ -127,7 +127,7 @@ func TestResolver_ChildStyleUpdate(t *testing.T) {
 
 func benchmarkWarmCache(b *testing.B) {
 	r := newColorResolver()
-	box := colorBox(dom.NewDocument(), "")
+	box := colorBox(internaldom.NewDocument(), "")
 	box.ClearDirty(render.DirtyStyle)
 	parent := "blue"
 	cached := r.Resolve(box, &parent)
@@ -167,7 +167,7 @@ func findLeaf(root render.Object) render.Object {
 
 func BenchmarkResolver_LargeTree_PartialDirty(b *testing.B) {
 	r := newColorResolver()
-	doc := dom.NewDocument()
+	doc := internaldom.NewDocument()
 	root := colorBox(doc, "blue")
 	buildTree(doc, root, 3, 10)
 	r.ResolveTree(root, nil, false)

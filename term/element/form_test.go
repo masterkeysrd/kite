@@ -4,11 +4,11 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 )
 
@@ -62,7 +62,7 @@ func TestFormReset(t *testing.T) {
 }
 
 func TestForm_Submit_DataGathering(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	form := element.NewForm(doc)
 
 	username := element.NewInput(doc, "john_doe").WithName("username")
@@ -110,7 +110,7 @@ func TestForm_Submit_DataGathering(t *testing.T) {
 }
 
 func TestForm_ImplicitSubmit_EnterOnInput(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	form := element.NewForm(doc)
 	inp := element.NewInput(doc, "test").WithName("q")
 	form.AppendChild(inp)
@@ -137,7 +137,7 @@ func TestForm_ImplicitSubmit_EnterOnInput(t *testing.T) {
 }
 
 func TestForm_ImplicitSubmit_ClickOnSubmitButton(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	form := element.NewForm(doc)
 	btn := element.NewButton(doc, "Submit").Type("submit")
 	form.AppendChild(btn)
@@ -163,7 +163,7 @@ func TestForm_ImplicitSubmit_ClickOnSubmitButton(t *testing.T) {
 }
 
 func TestForm_ImplicitSubmit_ClickOnNormalButton_NoSubmit(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	form := element.NewForm(doc)
 	btn := element.NewButton(doc, "Button").Type("button")
 	form.AppendChild(btn)
@@ -189,7 +189,7 @@ func TestForm_ImplicitSubmit_ClickOnNormalButton_NoSubmit(t *testing.T) {
 }
 
 func TestForm_ImplicitSubmit_ClickOnSubmitButtonTextChild(t *testing.T) {
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	form := element.NewForm(doc)
 	btn := element.NewButton(doc, "Join")
 	form.AppendChild(btn)

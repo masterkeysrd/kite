@@ -178,7 +178,7 @@ func TestElementInterface_SetStyleAndSetHidden(t *testing.T) {
 }
 
 func TestElementLifecycle(t *testing.T) {
-	root := dom.NewDocument()
+	root := term.NewDocument()
 	box := element.Box()
 	var calls []string
 	record := func(name string) {
@@ -219,7 +219,7 @@ func TestLifecycleChildMutations(t *testing.T) {
 		child := element.Box().OnConnect(func() { connects++ })
 		parent := element.Box()
 		parent.OnConnect(func() { parent.AppendChild(child) })
-		dom.NewDocument().AppendChild(parent)
+		term.NewDocument().AppendChild(parent)
 		if connects != 1 || !child.IsConnected() {
 			t.Fatalf("connects = %d, connected = %t; want 1, true", connects, child.IsConnected())
 		}
@@ -230,14 +230,14 @@ func TestLifecycleChildMutations(t *testing.T) {
 		child := element.Box().OnDisconnect(func() { disconnects++ })
 		parent := element.Box(child)
 		parent.OnConnect(func() { parent.RemoveChild(child) })
-		dom.NewDocument().AppendChild(parent)
+		term.NewDocument().AppendChild(parent)
 		if disconnects != 0 || child.IsConnected() {
 			t.Fatalf("disconnects = %d, connected = %t; want 0, false", disconnects, child.IsConnected())
 		}
 	})
 
 	t.Run("disconnect self during connect", func(t *testing.T) {
-		body := dom.NewDocument()
+		body := term.NewDocument()
 		child := element.Box().OnConnect(func() { t.Error("child connected under detached parent") })
 		parent := element.Box(child)
 		parent.OnConnect(func() { body.RemoveChild(parent) })
@@ -258,7 +258,7 @@ func TestLifecycleChildMutations(t *testing.T) {
 		})
 		parent := element.Box(child)
 		parent.OnDisconnect(func() { parent.RemoveChild(child) })
-		body := dom.NewDocument()
+		body := term.NewDocument()
 		body.AppendChild(parent)
 		body.RemoveChild(parent)
 		if disconnects != 1 || child.IsConnected() {
@@ -267,7 +267,7 @@ func TestLifecycleChildMutations(t *testing.T) {
 	})
 
 	t.Run("append during disconnect", func(t *testing.T) {
-		doc := dom.NewDocument()
+		doc := term.NewDocument()
 		parent := element.Box()
 		child := element.Overlay(parent).WithID("late-overlay")
 		parent.OnDisconnect(func() {
@@ -791,7 +791,7 @@ type intrinsicElement struct {
 
 func newIntrinsicElement(doc dom.Document) *intrinsicElement {
 	e := &intrinsicElement{
-		Element:        dom.NewElement(doc, "test-input", nil),
+		Element:        doc.CreateElement("test-input", nil),
 		intrinsicStyle: style.S().Display(style.DisplayInlineBlock).OverflowX(style.OverflowClip),
 	}
 	// Register self as outer so the engine recognises it.
@@ -825,14 +825,14 @@ func TestIntrinsicStyle_Integration_InlineBlockForced(t *testing.T) {
 	eng := term.New(b)
 	defer eng.Stop()
 
-	doc := dom.NewDocument()
+	doc := term.NewDocument()
 	el := newIntrinsicElement(doc)
 
 	// Author tries to override Display to Block.
 	el.rawStyle = style.S().Display(style.DisplayBlock)
 
 	// Mount via a wrapper box so the engine sees it.
-	box := dom.NewElement(doc, "box", nil)
+	box := doc.CreateElement("box", nil)
 	box.AppendChild(el)
 	eng.Mount(box)
 	eng.Frame()
@@ -888,7 +888,7 @@ func TestDispatchEventPath(t *testing.T) {
 			case "private":
 				root := element.NewBox(doc)
 				root.AppendChild(leaf)
-				host.AttachUARoot(root)
+				internaldom.AttachUARoot(host, root)
 				watch(root, "root")
 				if host.FirstChild() != nil || len(slices.Collect(host.ChildNodes())) != 0 {
 					t.Fatal("private children exposed")

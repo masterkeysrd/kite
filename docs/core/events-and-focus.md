@@ -12,11 +12,17 @@ Input travels through the logical DOM tree in three phases: **capture** walks fr
 `core/event` re-exports the event and listener contracts from `core/dom`, mouse
 buttons from `core/mouse` and common keyboard modifiers from `core/key`.
 
+For a standalone tree, `term.NewDocument()` and `gfx.NewDocument()` each return a
+fresh document with the port's body and no host. Build, query and dispatch on one
+goroutine. Use a hosted document for layout and input.
+
 Nodes, hosts and the application implement `event.EventTarget`. Register, cancel and
 call `DispatchEvent` on the owning loop. Dispatch runs synchronously and returns
-`false` when a listener prevents the default. `Target()` is retargeted across a
-UA shadow boundary; `OriginalTarget()` remains the innermost target. `CurrentTarget()`
-is the object whose listener is running. The application is not a document ancestor.
+`false` when a listener prevents the default. `Target()` reports the control for
+an event from its private subtree. Events from a parentless overlay travel through
+its anchor without changing the target: a click still identifies the clicked element.
+`CurrentTarget()` is the object whose listener is running. The application is not
+a document ancestor.
 
 ```go
 button.AddEventListener("saved", func(e event.Event) {
@@ -68,7 +74,11 @@ with `event.EventContextMenu` and call `PreventDefault()` to suppress Kite's men
 
 ## Capture, target, and bubble
 
-Pass `event.Capture()` to `AddEventListener` to intercept events before a focused descendant handles them. Register `event.Once()` for one-shot listeners or `event.Passive()` as a hint that the listener will not call `PreventDefault()`, and call `sub.Cancel()` to unsubscribe.
+Pass `event.Capture()` to `AddEventListener` to intercept events before a focused
+descendant handles them. Register `event.Once()` for one-shot listeners.
+`PreventDefault()` has no effect in an `event.Passive()` listener or in microtasks
+run at its checkpoint. It does not undo an earlier listener's prevention.
+Call `sub.Cancel()` to unsubscribe.
 
 ```go
 doc := eng.Document()

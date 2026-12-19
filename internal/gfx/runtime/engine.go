@@ -403,11 +403,16 @@ func (opts Options) initialTheme() theme.Theme {
 	return initialTheme.Normalized()
 }
 
-func newDocumentWindow(opts Options, initialTheme theme.Theme) *Window {
-	body := &documentBody{BoxElement: element.Box()}
+// NewDocument creates a GFX document. A nil window gives it a standalone body.
+func NewDocument(window *Window) *internaldom.Document {
+	body := &documentBody{BoxElement: element.Box(), window: window}
 	body.Element = body.OwnerDocument().CreateElement("body", body)
+
+	return internaldom.NewDocumentWithBody(body)
+}
+
+func newDocumentWindow(opts Options, initialTheme theme.Theme) *Window {
 	e := &Window{
-		doc:            internaldom.NewDocumentWithBody(body),
 		tree:           render.NewRenderView(),
 		options:        opts,
 		done:           make(chan struct{}),
@@ -419,7 +424,7 @@ func newDocumentWindow(opts Options, initialTheme theme.Theme) *Window {
 		opacity:        1,
 		opacitySet:     true,
 	}
-	body.window = e
+	e.doc = NewDocument(e)
 	e.menuShortcuts = compileMenuShortcuts(e.appMenu, opts.Platform.Traits().ShortcutOS)
 	e.visible.Store(!opts.Hidden)
 	e.autoHeight.Store(opts.AutoHeight)
@@ -593,7 +598,7 @@ var _ element.Element = (*documentBody)(nil)
 // OverlayHost returns an adopted popup body's original host on its owning
 // document loop, or nil for ordinary elements and unadopted bodies.
 func OverlayHost(n dom.Node) *Window {
-	if b, ok := n.(*documentBody); ok && b.OwnerDocument() != b.window.doc {
+	if b, ok := n.(*documentBody); ok && b.window != nil && b.OwnerDocument() != b.window.doc {
 		return b.window
 	}
 	return nil
@@ -601,6 +606,9 @@ func OverlayHost(n dom.Node) *Window {
 
 func (b *documentBody) DefaultStyle() style.Style {
 	s := style.S().Width(style.Pct(100))
+	if b.window == nil {
+		return s.Height(style.Pct(100))
+	}
 	if AutoHeight(b.window) {
 		return s
 	}

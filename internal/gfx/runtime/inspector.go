@@ -96,7 +96,7 @@ func (e *Window) NodeByKey(key string) dom.Node {
 	if n == nil {
 		return nil
 	}
-	if n != e.doc && !n.IsConnected() && !dom.IsUANode(n) {
+	if n != e.doc && !n.IsConnected() && !internaldom.IsUANode(n) {
 		return nil
 	}
 	return n
@@ -130,7 +130,7 @@ func (e *Window) ForcedPseudo(n dom.Node) style.PseudoState {
 	}
 	e.debugMu.RLock()
 	ps := e.forcedPseudo[n]
-	if ps == style.PseudoNone && !dom.IsUANode(n) {
+	if ps == style.PseudoNone && !internaldom.IsUANode(n) {
 		if outer := internaldom.Outer(n); outer != nil && outer != n {
 			ps = e.forcedPseudo[outer]
 		}
@@ -390,7 +390,7 @@ func (e *Window) snapshotNode(
 		Key:         e.KeyForNode(n),
 		Kind:        n.Kind().String(),
 		Name:        n.NodeName(),
-		IsUA:        dom.IsUANode(n),
+		IsUA:        internaldom.IsUANode(n),
 		TextContent: n.TextContent(),
 	}
 	if el, ok := n.(dom.Element); ok {
@@ -415,7 +415,7 @@ func (e *Window) snapshotNode(
 			s.Default, _ = sp.DefaultStyle().MarshalJSON()
 			s.Raw, _ = sp.RawStyle().MarshalJSON()
 			s.Intrinsic, _ = sp.IntrinsicStyle().MarshalJSON()
-		} else if outer, ok := internaldom.Outer(n).(style.StyledElement); ok && !dom.IsUANode(n) {
+		} else if outer, ok := internaldom.Outer(n).(style.StyledElement); ok && !s.IsUA {
 			s.Default, _ = outer.DefaultStyle().MarshalJSON()
 			s.Raw, _ = outer.RawStyle().MarshalJSON()
 			s.Intrinsic, _ = outer.IntrinsicStyle().MarshalJSON()

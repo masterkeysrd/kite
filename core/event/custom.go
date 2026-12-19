@@ -2,7 +2,7 @@ package event
 
 import internaldom "github.com/masterkeysrd/kite/internal/dom"
 
-// BaseEvent provides Type, Context, Target, OriginalTarget, CurrentTarget,
+// BaseEvent provides Type, Context, Target, CurrentTarget,
 // Phase, Bubbles, StopPropagation, PropagationStopped, PreventDefault and
 // DefaultPrevented. Embed it in a typed event and initialize it with *New.
 type BaseEvent = internaldom.BaseEvent

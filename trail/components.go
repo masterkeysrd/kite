@@ -102,7 +102,7 @@ func MeasureElement(ref kitex.Ref[dom.Element]) geom.Size {
 		return geom.Size{}
 	}
 	if layout := dom.LayoutOf(ref.Current); layout != nil {
-		if rect, ok := layout.GetBoundingClientRect(ref.Current); ok {
+		if rect, ok := layout.BoundingClientRect(ref.Current); ok {
 			return rect.Size
 		}
 	}

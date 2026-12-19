@@ -174,7 +174,7 @@ func scrollTick(list *element.BoxElement) func(time.Duration) {
 		if layout == nil {
 			return
 		}
-		_, end := layout.GetMaxScroll(list)
+		_, end := layout.MaxScroll(list)
 		if end > 0 {
 			frame++
 			list.ScrollTo(0, float32(frame%(int(end)+1)))

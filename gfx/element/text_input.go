@@ -112,7 +112,7 @@ func NewTextInput(doc dom.Document, initialValue string) *TextInputElement {
 	content.AppendChild(el.valueNode)
 	root := doc.CreateElement("ua-input-root", nil)
 	root.AppendChild(content)
-	el.AttachUARoot(root)
+	internaldom.AttachUARoot(el, root)
 	el.inputEditing = &el.editor
 	el.editor.Init(el, content, text.NewBuffer(initialValue), false, el.syncText)
 	el.editor.SetDisplayMapping(el.DisplayOffset, el.bufferOffset, func() bool {

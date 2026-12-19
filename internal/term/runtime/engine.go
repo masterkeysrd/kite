@@ -34,7 +34,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/term/terminal"
 	"github.com/masterkeysrd/kite/internal/trace"
 	"github.com/masterkeysrd/kite/term/backend"
-	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -239,7 +238,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		shutdownTimeout = 5 * time.Second
 	}
 
-	doc := internaldom.NewDocumentWithBody(element.NewBody())
+	doc := NewDocument()
 	e := &Terminal{
 		inline:          opts.Inline,
 		renderView:      render.NewRenderView(),
@@ -1196,7 +1195,7 @@ func (e *Terminal) setLocalWheelCoords(ev *event.WheelEvent, target dom.Node) {
 	if v == nil {
 		return
 	}
-	if bounds, found := v.GetBoundingClientRect(target); found {
+	if bounds, found := v.BoundingClientRect(target); found {
 		ev.Local = e.localPoint(target, geom.Point{
 			X: ev.Screen.X - bounds.Origin.X,
 			Y: ev.Screen.Y - bounds.Origin.Y,
@@ -1255,7 +1254,7 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent, target event.EventTa
 	if target == nil {
 		if ev.Type() == event.EventMouseUp && e.document != nil {
 			e.dispatcher.Dispatch(ev, nodeAncestorPath(e.document))
-			e.selectionDrag.Handle(e.document, e.layout, ev)
+			e.selectionDrag.Handle(e.document, e.layout, nil, ev)
 		}
 		return
 	}
@@ -1288,7 +1287,7 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent, target event.EventTa
 	}
 
 	e.dispatcher.Dispatch(ev, path)
-	e.selectionDrag.Handle(e.document, e.layout, ev)
+	e.selectionDrag.Handle(e.document, e.layout, node, ev)
 
 	// Move focus to the clicked node if it is focusable and the event
 	// was a mousedown that was not cancelled by a listener. Focus on
@@ -1470,7 +1469,7 @@ func (e *Terminal) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 	if v == nil {
 		return
 	}
-	if bounds, found := v.GetBoundingClientRect(target); found {
+	if bounds, found := v.BoundingClientRect(target); found {
 		ev.Local = e.localPoint(target, geom.Point{
 			X: ev.Screen.X - bounds.Origin.X,
 			Y: ev.Screen.Y - bounds.Origin.Y,

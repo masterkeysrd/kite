@@ -20,7 +20,7 @@ func (e *Environment) Contrast(el dom.Element) (float64, bool) {
 		return 0, false
 	}
 
-	box, ok := dom.LayoutOf(e.Document()).GetContentRect(el)
+	box, ok := dom.LayoutOf(e.Document()).ContentRect(el)
 	if !ok {
 		return 0, false
 	}

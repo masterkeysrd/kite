@@ -228,7 +228,7 @@ func (e *Window) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 	if target == nil {
 		return
 	}
-	if bounds, found := e.layout.GetBoundingClientRect(target); found {
+	if bounds, found := e.layout.BoundingClientRect(target); found {
 		ev.Local = geom.Point{
 			X: ev.Screen.X - bounds.Origin.X,
 			Y: ev.Screen.Y - bounds.Origin.Y,
@@ -249,7 +249,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 	}
 	e.dispatch.Dispatch(ev, path)
 	if mouse, ok := ev.(*event.MouseEvent); ok {
-		e.selectionDrag.Handle(e.doc, e.layout, mouse)
+		e.selectionDrag.Handle(e.doc, e.layout, n, mouse)
 	}
 	if ev.DefaultPrevented() {
 		return
@@ -319,7 +319,7 @@ func (e *Window) scroll(n dom.Node, w *event.WheelEvent) {
 			continue
 		}
 		x, y := el.Scroll()
-		mx, my := e.layout.GetMaxScroll(el)
+		mx, my := e.layout.MaxScroll(el)
 		nx, ny := x, y
 		if c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll {
 			nx = max(0, min(mx, x+w.DeltaX))

@@ -5,6 +5,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 const (
@@ -172,7 +173,7 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	root := doc.CreateElement("ua-select-root", nil)
 	root.AppendChild(s.label)
 	root.AppendChild(chevron)
-	s.AttachUARoot(root)
+	internaldom.AttachUARoot(s, root)
 
 	s.SetRole("combobox")
 	s.SetAttribute("aria-haspopup", "listbox")

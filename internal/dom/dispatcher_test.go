@@ -13,6 +13,114 @@ func testEvent(typ dom.EventType) *BaseEvent {
 	return &ev
 }
 
+func TestPassiveListener(t *testing.T) {
+	target := new(Target)
+	var prevented []bool
+	prevent := func(e dom.Event) {
+		e.PreventDefault()
+		prevented = append(prevented, e.DefaultPrevented())
+	}
+	target.AddEventListener("test", prevent, dom.Capture(), dom.Passive())
+	target.AddEventListener("test", prevent)
+	target.AddEventListener("test", prevent, dom.Passive())
+
+	NewDispatcher().Dispatch(testEvent("test"), []dom.EventTarget{target})
+	if want := []bool{false, true, true}; !slices.Equal(prevented, want) {
+		t.Errorf("prevention after each listener = %v, want %v", prevented, want)
+	}
+}
+
+func TestPassiveDispatchAllocations(t *testing.T) {
+	d := NewDispatcher()
+	target := new(Target)
+	target.AddEventListener("test", func(e dom.Event) { e.PreventDefault() }, dom.Passive())
+	path := []dom.EventTarget{target}
+	e := testEvent("test")
+
+	allocs := testing.AllocsPerRun(100, func() { d.Dispatch(e, path) })
+	if allocs != 0 || e.DefaultPrevented() {
+		t.Errorf("passive dispatch: %v allocations, prevented = %v", allocs, e.DefaultPrevented())
+	}
+}
+
+type checkpointScope struct{}
+
+func (checkpointScope) AssertInTask() {}
+
+func (checkpointScope) InvokeListener(fn dom.Listener, e dom.Event) {
+	fn(e)
+	e.PreventDefault()
+}
+
+func TestPassiveListenerCheckpoint(t *testing.T) {
+	target := new(Target)
+	target.AddEventListener("test", func(e dom.Event) {
+		e.PreventDefault()
+		if e.DefaultPrevented() {
+			t.Error("passive listener prevented the default")
+		}
+	}, dom.Passive())
+
+	target.AddEventListener("ordinary", func(dom.Event) {})
+	d := NewDispatcher()
+	d.Scope = checkpointScope{}
+	path := []dom.EventTarget{target}
+	e := testEvent("test")
+	d.Dispatch(e, path)
+	if e.DefaultPrevented() {
+		t.Error("passive listener's checkpoint prevented the default")
+	}
+
+	ordinary := testEvent("ordinary")
+	d.Dispatch(ordinary, path)
+	if !ordinary.DefaultPrevented() {
+		t.Error("ordinary listener's checkpoint did not prevent the default")
+	}
+}
+
+func TestPassiveListenerNestedDispatch(t *testing.T) {
+	d := NewDispatcher()
+	target := new(Target)
+	path := []dom.EventTarget{target}
+	inner := testEvent("inner")
+	outer := testEvent("outer")
+	target.AddEventListener("inner", func(e dom.Event) { e.PreventDefault() })
+	target.AddEventListener("outer", func(e dom.Event) {
+		d.Dispatch(inner, path)
+		e.PreventDefault()
+	}, dom.Passive())
+
+	d.Dispatch(outer, path)
+	if !inner.DefaultPrevented() || outer.DefaultPrevented() {
+		t.Errorf(
+			"prevented: inner = %v, outer = %v",
+			inner.DefaultPrevented(),
+			outer.DefaultPrevented(),
+		)
+	}
+	outer.PreventDefault()
+	if !outer.DefaultPrevented() {
+		t.Error("passive mode persisted after dispatch")
+	}
+}
+
+func TestPassiveListenerPanic(t *testing.T) {
+	target := new(Target)
+	target.AddEventListener("test", func(dom.Event) { panic("listener") }, dom.Passive())
+	e := testEvent("test")
+	defer func() {
+		if got := recover(); got != "listener" {
+			t.Errorf("recovered %v, want listener panic", got)
+		}
+		e.PreventDefault()
+		if !e.DefaultPrevented() {
+			t.Error("passive mode persisted after panic")
+		}
+	}()
+
+	NewDispatcher().Dispatch(e, []dom.EventTarget{target})
+}
+
 func TestDispatchListenerSnapshot(t *testing.T) {
 	for _, typ := range []dom.EventType{"first", "second"} {
 		t.Run(string(typ), func(t *testing.T) {

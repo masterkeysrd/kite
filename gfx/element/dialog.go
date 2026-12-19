@@ -81,7 +81,7 @@ func (d *DialogElement) handleClick(e event.Event) {
 	if d.onCancel == nil {
 		return
 	}
-	if target, ok := e.OriginalTarget().(dom.Node); ok && target.EventTarget() == d {
+	if target, ok := e.Target().(dom.Node); ok && target.EventTarget() == d {
 		d.onCancel()
 	}
 }

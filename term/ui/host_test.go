@@ -117,7 +117,7 @@ func TestDefaultBodyFillsViewport(t *testing.T) {
 	for _, size := range []geom.Size{{Width: 80, Height: 24}, {Width: 42, Height: 9}} {
 		env.Resize(int(size.Width), int(size.Height))
 		env.Flush()
-		rect, ok := dom.LayoutOf(doc).GetBoundingClientRect(body)
+		rect, ok := dom.LayoutOf(doc).BoundingClientRect(body)
 		if !ok || rect != (geom.Rect{Size: size}) {
 			t.Errorf("body bounds = %v, found = %v, want viewport %v", rect, ok, size)
 		}

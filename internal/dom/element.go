@@ -320,9 +320,10 @@ func (e *Element) SetActive(v bool) {
 	}
 }
 
-// AttachUARoot attaches root as the closed UA shadow subtree for this host.
-// See dom.Element.AttachUARoot for the full contract.
-func (e *Element) AttachUARoot(root dom.Node) {
+// AttachUARoot installs a control's closed subtree during construction.
+// The root belongs to the same document. A second attachment panics.
+func AttachUARoot(control dom.Element, root dom.Node) {
+	e := asBase(control).self.(*Element)
 	e.assertMutable()
 	if e.uaRoot != nil {
 		panic("dom: AttachUARoot called more than once on the same element")
@@ -375,7 +376,7 @@ func (e *Element) scrollTo(x, y float32) {
 	}
 
 	if layout := dom.LayoutOf(e); layout != nil {
-		maxSX, maxSY := layout.GetMaxScroll(e.self)
+		maxSX, maxSY := layout.MaxScroll(e.self)
 		owner, hasCaret := e.outer.(dom.CaretOwner)
 		isCursorProvider := !e.inUASubtree && hasCaret && owner.ProvidesCursor()
 		if !isCursorProvider {
@@ -407,7 +408,7 @@ func (e *Element) ScrollBy(dx, dy float32) {
 func (e *Element) GetBoundingClientRect() (geom.Rect, bool) {
 	e.assertInTask()
 	if layout := dom.LayoutOf(e); layout != nil {
-		return layout.GetBoundingClientRect(e.self)
+		return layout.BoundingClientRect(e.self)
 	}
 	return geom.Rect{}, false
 }

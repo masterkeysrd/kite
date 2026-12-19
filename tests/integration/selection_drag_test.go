@@ -120,26 +120,26 @@ func checkStaleOffsets(t *testing.T, doc dom.Document) {
 	var drag engine.SelectionDrag
 	down := event.NewMouseEvent(event.EventMouseDown, geom.Point{}, mouse.ButtonLeft, 0)
 	move := event.NewMouseEvent(event.EventMouseMove, geom.Point{}, mouse.ButtonLeft, 0)
-	drag.Handle(doc, layout, down)
+	drag.Handle(doc, layout, layout.node, down)
 	text.SetData(strings.Repeat("b", 33))
 	layout.offset = 40
-	drag.Handle(doc, layout, move)
+	drag.Handle(doc, layout, layout.node, move)
 	checkOffsets(t, doc.Selection(), 33, 33)
 	layout.offset = 10
-	drag.Handle(doc, layout, move)
+	drag.Handle(doc, layout, layout.node, move)
 	checkOffsets(t, doc.Selection(), 10, 33)
 
 	body.RemoveChild(text)
-	drag.Handle(doc, layout, move)
+	drag.Handle(doc, layout, layout.node, move)
 	body.AppendChild(text)
 	layout.offset = 2
-	drag.Handle(doc, layout, move)
+	drag.Handle(doc, layout, layout.node, move)
 	checkOffsets(t, doc.Selection(), 10, 33)
 
 	short := doc.CreateTextNode("short", nil)
 	body.AppendChild(short)
 	layout.node, layout.offset = short, 99
-	drag.Handle(doc, layout, down)
+	drag.Handle(doc, layout, layout.node, down)
 	checkOffsets(t, doc.Selection(), 5, 5)
 }
 
