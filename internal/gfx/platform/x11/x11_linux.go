@@ -481,6 +481,19 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		w.xkb = xkbState
 	}
 
+	const cardinalBits = 32 // EWMH PID is one CARDINAL stored in an Xlib long.
+	pid := uintptr(unix.Getpid())
+	xlib.changeProperty(
+		dpy,
+		win,
+		internAtom(dpy, "_NET_WM_PID", 0),
+		xaCardinal,
+		cardinalBits,
+		propModeReplace,
+		unsafe.Pointer(&pid),
+		1,
+	)
+
 	w.wmDelete = internAtom(dpy, "WM_DELETE_WINDOW", 0)
 	w.netWMName = internAtom(dpy, "_NET_WM_NAME", 0)
 	w.utf8String = internAtom(dpy, "UTF8_STRING", 0)
