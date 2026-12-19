@@ -49,8 +49,6 @@ type listeners interface{ internaldom.ListenerStorage }
 
 var _ event.EventTarget = (*SteppedApp)(nil)
 
-func (a *SteppedApp) EventTarget() event.EventTarget { return a }
-
 func (a *SteppedApp) DispatchEvent(ev event.Event) bool {
 	var dispatcher internaldom.Dispatcher
 	dispatcher.DispatchLocal(ev, a)

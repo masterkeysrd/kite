@@ -409,8 +409,7 @@ type stubSelectionProvider struct {
 	selected string
 }
 
-func (s *stubSelectionProvider) EventTarget() event.EventTarget { return s }
-func (s *stubSelectionProvider) SelectedText() string           { return s.selected }
+func (s *stubSelectionProvider) SelectedText() string { return s.selected }
 
 func TestClipboard_CopyCut_FromSelectionProvider(t *testing.T) {
 	t.Parallel()
@@ -582,10 +581,6 @@ type mockDomNode struct {
 
 func (m *mockDomNode) Parent() dom.Node {
 	return m.parent
-}
-
-func (m *mockDomNode) EventTarget() event.EventTarget {
-	return m
 }
 
 func (m *mockDomNode) AddEventListener(

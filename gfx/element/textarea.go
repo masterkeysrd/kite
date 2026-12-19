@@ -86,7 +86,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 	el := &TextAreaElement{synced: -1}
 	focus := textInputFocus
 	el.initBase(
-		doc.CreateElement("textarea", el),
+		newStorage(doc, "textarea", el),
 		el,
 		elementStyles{
 			Default:   new(textAreaStyles.base.Focus(&focus)),
@@ -95,7 +95,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 	)
 	el.SetTabIndex(0)
 	el.content = newUABox(doc, "ua-textarea-div", textAreaStyles.content)
-	root := doc.CreateElement("ua-textarea-root", nil)
+	root := doc.CreateElement("ua-textarea-root")
 	root.AppendChild(el.content)
 	internaldom.AttachUARoot(el, root)
 	el.inputEditing = &el.editor
@@ -171,7 +171,7 @@ func (el *TextAreaElement) IsDisabled() bool { return el.disabled }
 func (el *TextAreaElement) SetDisabled(v bool) {
 	el.assertMutable()
 	el.disabled = v
-	markDirty(el.Element)
+	markDirty(el)
 }
 
 // Disabled sets the disabled state and returns the field.
@@ -254,15 +254,15 @@ func (el *TextAreaElement) build(doc dom.Document, part uaPart) dom.Node {
 	case uaPlaceholderText:
 		p := &placeholderElement{}
 		p.initBase(
-			doc.CreateElement("ua-placeholder", p),
+			newStorage(doc, "ua-placeholder", p),
 			p,
 			elementStyles{Default: &displayInlineStyle},
 		)
 		p.Style(textAreaStyles.placeholder)
-		p.AppendChild(doc.CreateTextNode(part.text, nil))
+		p.AppendChild(doc.CreateTextNode(part.text))
 		return p
 	default:
-		return doc.CreateTextNode(part.text, nil)
+		return doc.CreateTextNode(part.text)
 	}
 }
 

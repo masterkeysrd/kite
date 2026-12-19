@@ -237,7 +237,7 @@ var Select = newTag("select", func(doc dom.Document, props *SelectProps) dom.Nod
 	// Synchronize options slice from DOM children list
 	var opts []*element.OptionElement
 	for child := range s.ChildNodes() {
-		if opt, ok := child.EventTarget().(*element.OptionElement); ok {
+		if opt, ok := child.(*element.OptionElement); ok {
 			opts = append(opts, opt)
 		}
 	}

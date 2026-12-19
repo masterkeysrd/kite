@@ -784,24 +784,23 @@ func TestElementRef(t *testing.T) {
 // intrinsicElement mimics a replaced element (e.g. <input>) that UA-mandates
 // Display:InlineBlock and OverflowX:Clip regardless of what the author sets.
 type intrinsicElement struct {
-	dom.Element
+	internaldom.ElementStorage
 	rawStyle       style.Style
 	intrinsicStyle style.Style
 }
 
 func newIntrinsicElement(doc dom.Document) *intrinsicElement {
 	e := &intrinsicElement{
-		Element:        doc.CreateElement("test-input", nil),
 		intrinsicStyle: style.S().Display(style.DisplayInlineBlock).OverflowX(style.OverflowClip),
 	}
-	// Register self as outer so the engine recognises it.
+	e.ElementStorage = internaldom.NewElement(doc, "test-input", e)
+
 	return e
 }
 
 func (e *intrinsicElement) RawStyle() style.Style       { return e.rawStyle }
 func (e *intrinsicElement) DefaultStyle() style.Style   { return style.S() }
 func (e *intrinsicElement) IntrinsicStyle() style.Style { return e.intrinsicStyle }
-func (e *intrinsicElement) Unwrap() dom.Node            { return e.Element }
 func (e *intrinsicElement) IsDirtyStyle() bool          { return false }
 
 var _ render.CustomObjectProvider = (*intrinsicElement)(nil)
@@ -832,7 +831,7 @@ func TestIntrinsicStyle_Integration_InlineBlockForced(t *testing.T) {
 	el.rawStyle = style.S().Display(style.DisplayBlock)
 
 	// Mount via a wrapper box so the engine sees it.
-	box := doc.CreateElement("box", nil)
+	box := doc.CreateElement("box")
 	box.AppendChild(el)
 	eng.Mount(box)
 	eng.Frame()

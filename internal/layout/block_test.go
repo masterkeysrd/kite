@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
@@ -135,13 +134,11 @@ func (m *mockNode) ChildNodes() iter.Seq[dom.Node] {
 		}
 	}
 }
-func (m *mockNode) Unwrap() dom.Node               { return nil }
-func (m *mockNode) TextContent() string            { return "" }
-func (m *mockNode) NeedsSync() bool                { return false }
-func (m *mockNode) ChildNeedsSync() bool           { return false }
-func (m *mockNode) MarkNeedsSync()                 {}
-func (m *mockNode) ClearSyncFlags()                {}
-func (m *mockNode) EventTarget() event.EventTarget { return nil }
+func (m *mockNode) TextContent() string  { return "" }
+func (m *mockNode) NeedsSync() bool      { return false }
+func (m *mockNode) ChildNeedsSync() bool { return false }
+func (m *mockNode) MarkNeedsSync()       {}
+func (m *mockNode) ClearSyncFlags()      {}
 
 type mockTextNode struct {
 	heading bool

@@ -49,9 +49,9 @@ func TestScrolledPaddingHit(t *testing.T) {
 
 func TestScroll_PreservedAcrossMoves(t *testing.T) {
 	doc := term.NewDocument()
-	parent1 := doc.CreateElement("div", nil)
-	parent2 := doc.CreateElement("div", nil)
-	el := doc.CreateElement("div", nil)
+	parent1 := doc.CreateElement("div")
+	parent2 := doc.CreateElement("div")
+	el := doc.CreateElement("div")
 
 	parent1.AppendChild(el)
 	el.ScrollTo(10, 20)
@@ -67,14 +67,14 @@ func TestScroll_PreservedAcrossOverflowToggle(t *testing.T) {
 	doc := term.NewDocument()
 	// Using element package for easier style setting
 	el := element.Box().Style(style.S().Overflow(style.OverflowScroll))
-	doc.AppendChild(el.Unwrap().(dom.Element))
+	doc.AppendChild(el)
 
-	el.Unwrap().(dom.Element).ScrollTo(10, 20)
+	el.ScrollTo(10, 20)
 
 	// Toggle overflow to visible (non-container)
 	el.Style(style.S().Overflow(style.OverflowVisible))
 
-	termtest.Expect(t, el.Unwrap().(dom.Element)).ToHaveScroll(10, 20)
+	termtest.Expect(t, el).ToHaveScroll(10, 20)
 }
 
 func TestScroll_EventBubbling(t *testing.T) {

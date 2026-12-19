@@ -104,16 +104,14 @@ func NewDocumentWithBody(body dom.Element) *Document {
 
 // CreateElement returns a new, detached Element with the given tag name owned
 // by this document.
-func (d *Document) CreateElement(tag string, self dom.Node) dom.Element {
-	d.assertMutable()
-	return newElement(tag, d, self)
+func (d *Document) CreateElement(tag string) dom.Element {
+	return NewElement(d, tag, nil)
 }
 
 // CreateTextNode returns a new, detached TextNode with the given data owned
 // by this document.
-func (d *Document) CreateTextNode(data string, self dom.Node) dom.TextNode {
-	d.assertMutable()
-	return newTextNode(data, d, self)
+func (d *Document) CreateTextNode(data string) dom.TextNode {
+	return NewTextNode(d, data, nil)
 }
 
 // GetElementByID returns the Element whose ID equals id, or nil.
@@ -135,7 +133,7 @@ func SetBody(doc dom.Document, body dom.Element) {
 		d.RemoveChild(d.body)
 	}
 	if body == nil {
-		body = d.CreateElement("body", nil)
+		body = d.CreateElement("body")
 	}
 	d.body = body
 	d.InsertBefore(body, d.FirstChild())
@@ -416,20 +414,10 @@ func FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {
 				continue
 			}
 
-			identity := n
-			curr := n
-			for {
-				if u := Unwrap(curr); u != nil && u != curr {
-					curr = u
-					identity = u
-					continue
-				}
-				break
-			}
-			if d.visited[identity] {
+			if d.visited[n] {
 				continue
 			}
-			d.visited[identity] = true
+			d.visited[n] = true
 
 			if t, ok := n.(dom.TextNode); ok {
 				data := t.Data()
@@ -478,17 +466,7 @@ func (d *Document) computePreorderIndices() {
 		if n == nil {
 			return count
 		}
-		// Unwrap node to canonical base to support wrapping
 		identity := n
-		curr := n
-		for {
-			if u := Unwrap(curr); u != nil && u != curr {
-				curr = u
-				identity = u
-				continue
-			}
-			break
-		}
 
 		if d.visited[identity] {
 			return count
@@ -528,14 +506,13 @@ func (d *Document) PreorderOrders() map[any]NodeOrder {
 	return d.preorderOrders
 }
 
-func rangeNode(n dom.Node) dom.Node {
-	for {
-		next := Unwrap(n)
-		if next == nil || next == n {
-			return n
-		}
-		n = next
+// Identity returns the created node, even within a control's private tree.
+func Identity(n dom.Node) dom.Node {
+	if b := asBase(n); b != nil {
+		return b.self
 	}
+
+	return n
 }
 
 // ComparePositions orders two range endpoints on the document loop.
@@ -544,8 +521,8 @@ func (d *Document) ComparePositions(nodeA dom.Node, offsetA int, nodeB dom.Node,
 		return offsetA - offsetB
 	}
 
-	uA := rangeNode(nodeA)
-	uB := rangeNode(nodeB)
+	uA := Identity(nodeA)
+	uB := Identity(nodeB)
 	if uA == uB {
 		return offsetA - offsetB
 	}
@@ -564,12 +541,12 @@ func (d *Document) ComparePositions(nodeA dom.Node, offsetA int, nodeB dom.Node,
 	var first dom.Node
 	var walk func(dom.Node) bool
 	walk = func(n dom.Node) bool {
-		unwrapped := rangeNode(n)
-		if unwrapped == uA {
+		identity := Identity(n)
+		if identity == uA {
 			first = nodeA
 			return false
 		}
-		if unwrapped == uB {
+		if identity == uB {
 			first = nodeB
 			return false
 		}
@@ -741,22 +718,10 @@ func (d *Document) rebuildTextNodes() {
 		if n == nil {
 			return
 		}
-		identity := n
-		curr := n
-		for {
-			if u := Unwrap(curr); u != nil && u != curr {
-				curr = u
-				identity = u
-
-				continue
-			}
-
-			break
-		}
-		if d.visited[identity] {
+		if d.visited[n] {
 			return
 		}
-		d.visited[identity] = true
+		d.visited[n] = true
 
 		if t, ok := n.(dom.TextNode); ok {
 			data := t.Data()
@@ -831,13 +796,7 @@ func textAtOffset(records []TextNodeRecord, targetOffset int) (dom.Node, int) {
 func focusFallback(n dom.Node) dom.Element {
 	for cur := n.Parent(); cur != nil; cur = cur.Parent() {
 		if el, ok := cur.(dom.Element); ok && el.TabIndex() >= 0 {
-			if raw, ok := el.(*Element); ok && raw.outer != nil {
-				if outerEl, ok := raw.outer.(dom.Element); ok {
-					return outerEl
-				}
-			}
-
-			return el
+			return Outer(el).(dom.Element)
 		}
 	}
 

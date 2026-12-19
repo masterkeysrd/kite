@@ -21,24 +21,20 @@ import (
 // testHost is a minimal custom element that attaches a UA shadow subtree in
 // its constructor. It mirrors the pattern that <input> and <textarea> will use.
 type testHost struct {
-	dom.Element
+	internaldom.ElementStorage
 	uaInner dom.Element // accessible for test inspection
 }
 
-// Unwrap returns the underlying dom.Element so that dom.asBase can reach the
-// inner baseNode through the interface chain.
-func (h *testHost) Unwrap() dom.Node { return h.Element }
-
 func newTestHost(doc dom.Document) *testHost {
 	h := &testHost{}
-	el := doc.CreateElement("x-host", h)
-	inner := doc.CreateElement("div", nil)
-	text := doc.CreateTextNode("hi", nil)
+	h.ElementStorage = internaldom.NewElement(doc, "x-host", h)
+	inner := doc.CreateElement("div")
+	text := doc.CreateTextNode("hi")
 	inner.AppendChild(text)
 
-	h.Element = el
 	h.uaInner = inner
-	internaldom.AttachUARoot(el, inner)
+	internaldom.AttachUARoot(h, inner)
+
 	return h
 }
 
@@ -51,7 +47,7 @@ func TestUASubtree_PublicTraversal_InvisibleToChildNodes(t *testing.T) {
 	h := newTestHost(doc)
 
 	// Add a public child to the host.
-	pub := doc.CreateElement("span", nil)
+	pub := doc.CreateElement("span")
 	h.AppendChild(pub)
 
 	count := 0
@@ -168,8 +164,8 @@ func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {
 	doc := internaldom.NewDocument()
 
 	// Create a host with a UA subtree.
-	uaInner := doc.CreateElement("div", nil)
-	host := doc.CreateElement("x-host", nil)
+	uaInner := doc.CreateElement("div")
+	host := doc.CreateElement("x-host")
 	internaldom.AttachUARoot(host, uaInner)
 
 	// Append the host to the document.
@@ -199,7 +195,7 @@ func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {
 func TestUASubtree_IsUANode_Integration(t *testing.T) {
 	doc := internaldom.NewDocument()
 	h := newTestHost(doc)
-	pub := doc.CreateElement("span", nil)
+	pub := doc.CreateElement("span")
 	h.AppendChild(pub)
 	doc.AppendChild(h)
 

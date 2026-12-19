@@ -61,7 +61,7 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 		)
 	})
 
-	container := e.Document().CreateElement("div", nil)
+	container := e.Document().CreateElement("div")
 	e.Document().Body().AppendChild(container)
 
 	root := ui.CreateRoot(container)

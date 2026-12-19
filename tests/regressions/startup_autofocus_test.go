@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/flight"
-	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -70,19 +69,9 @@ func TestRegression_StackNavigation_FocusTransition(t *testing.T) {
 	container.AppendChild(screen2)
 
 	// Mimic flight.Stack pushing the new route's scope
-	var rawEl dom.Node = screen2
-	for {
-		if unwrapped := internaldom.Unwrap(rawEl); unwrapped != nil {
-			rawEl = unwrapped
-		} else {
-			break
-		}
-	}
-	domEl := rawEl.(dom.Element)
-
 	scope := &dom.FocusScope{
-		Root:      domEl,
-		Autofocus: domEl,
+		Root:      screen2,
+		Autofocus: screen2,
 	}
 	env.Document().PushScope(scope)
 

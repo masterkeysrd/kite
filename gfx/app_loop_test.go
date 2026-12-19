@@ -85,7 +85,9 @@ func TestTargetRegistrationAllocations(t *testing.T) {
 
 	want := allocations(new(internaldom.Target))
 	for _, target := range []event.EventTarget{app, win} {
-		if target.EventTarget() != target {
+		ev := event.New("identity", event.Init{})
+		target.DispatchEvent(ev)
+		if ev.Target() != target || ev.CurrentTarget() != target {
 			t.Errorf("%T returned a different event target", target)
 		}
 		if got := allocations(target); got != want {

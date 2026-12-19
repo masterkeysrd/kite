@@ -20,7 +20,7 @@ func BenchmarkPipeline_SyncAndLayout_100Nodes(b *testing.B) {
 	// Add 100 child elements to the document
 	doc := e.Document()
 	for range 100 {
-		child := doc.CreateElement("div", nil)
+		child := doc.CreateElement("div")
 		doc.AppendChild(child)
 	}
 

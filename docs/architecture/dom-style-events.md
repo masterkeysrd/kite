@@ -27,9 +27,19 @@ Schedule document work with `Post` or `Update` on GFX handles, or `Scheduler()` 
 `PostMacro` on the terminal app. Register `stop` or `close` listeners before shutdown;
 these events are not replayed for late listeners.
 
-Every `dom.Element` retains a stable `outer` back-pointer (ADR-0036). When a high-level widget wraps a lower-level element, adoption ensures `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost user-visible wrapper. That pointer is never reset to `nil` on detach, keeping element identity stable even after removal from the document.
+Kite binds a node's identity once, at creation. A plain node represents itself.
+For a built-in element or a type embedding `element.Custom`, tree links, queries,
+render objects and events use the created element. Adoption changes its owner,
+not its identity. Ports embed `internaldom.ElementStorage` or `internaldom.TextStorage`
+under a private name so only the public contract's methods are promoted.
 
-Compound and replaced controls — `<input>`, `<textarea>`, `<select>`, `<checkbox>`, `<radio>`, and GFX `<progress>` — construct their internal presentation inside a closed **UA Shadow Subtree** attached via `internaldom.AttachUARoot(control, root)`. Author-facing traversal methods (`ChildNodes()`, `FirstChild()`, `LastChild()`, `Children()`, and `GetElementByID()`) never expose UA nodes, and `internaldom.IsUANode(n)` answers membership in $O(1)$ via a flag on `baseNode`. Every node inside the UA subtree has its `outer` pointer retargeted to the host control so user events collapse cleanly to the control itself, and UA nodes never implement `dom.Focusable`. Engine phases (Sync, Style, Layout, and Paint) walk `internaldom.LayoutChildren(n)` to visit public children and UA internals uniformly, while text inputs across both ports share Unicode editing, selection, and caret scrolling through `internal/text` (ADR-013).
+Built-in controls attach a closed **UA shadow subtree** with
+`internaldom.AttachUARoot(control, root)`. Public traversal and ID lookup skip
+its nodes. Inside, each node retains its own identity and real parent.
+`internaldom.Outer` resolves the visible control for hit testing and dispatch
+outside the subtree. `internaldom.IsUANode` checks membership in constant time.
+Sync, Style, Layout and Paint use `internaldom.LayoutChildren` to include private
+children. Text inputs share editing, selection and caret scrolling via `internal/text`.
 
 ## Document task scope
 

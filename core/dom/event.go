@@ -58,9 +58,6 @@ type EventTarget interface {
 	// DispatchEvent walks the target's path synchronously in the calling task on
 	// the owning loop. It returns false if the default was prevented.
 	DispatchEvent(ev Event) bool
-	// EventTarget returns the visible target on the owning loop: the host for
-	// a UA shadow node, otherwise the object itself.
-	EventTarget() EventTarget
 }
 
 // Listener handles an event on the target's owning loop.

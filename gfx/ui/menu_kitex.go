@@ -43,11 +43,12 @@ type kitexMenuAdapter struct {
 var _ chrome.MenuRenderer = (*kitexMenuAdapter)(nil)
 
 type adapterBox struct {
-	*element.BoxElement
+	element.Custom[adapterBox]
 	root  *kitex.Root
 	owner internaldom.Loop
 }
 
+var _ element.Element = (*adapterBox)(nil)
 var _ dom.Element = (*adapterBox)(nil)
 var _ dom.Lifecycle = (*adapterBox)(nil)
 
@@ -78,7 +79,8 @@ func (v *adapterBox) OnDisconnected() {
 }
 
 func adapterHost(doc dom.Document) *adapterBox {
-	host := &adapterBox{BoxElement: element.NewBox(doc)}
+	host := &adapterBox{}
+	host.InitIn(doc, host, "box")
 	host.root = CreateRoot(host)
 	host.SetStyle(style.S().Display(style.DisplayBlock))
 	return host

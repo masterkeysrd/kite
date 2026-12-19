@@ -1,6 +1,7 @@
 package element_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -294,6 +295,29 @@ func TestSelect_KeyboardNavigation(t *testing.T) {
 	}
 }
 
+func TestSelectOptionRemoval(t *testing.T) {
+	s := element.Select()
+	first := element.Option("First", "a")
+	second := element.Option("Second", "b")
+	s.AppendChild(first)
+	s.AppendChild(second)
+	s.SetValue("a")
+	button := findUAButton(s)
+	if button == nil || !strings.Contains(button.TextContent(), "First") {
+		t.Fatal("selected option missing from trigger")
+	}
+	if first.ReplaceWith() != first || s.FirstChild() != second || second.Parent() != s {
+		t.Fatal("wrong option removed")
+	}
+	if strings.Contains(button.TextContent(), "First") {
+		t.Error("select retained the removed option")
+	}
+	s.SetValue("b")
+	if !strings.Contains(button.TextContent(), "Second") {
+		t.Error("select lost the remaining option")
+	}
+}
+
 func findUAButton(el element.Element) *element.ButtonElement {
 	uaRoot := internaldom.UARoot(el)
 	if uaRoot == nil {
@@ -302,12 +326,6 @@ func findUAButton(el element.Element) *element.ButtonElement {
 	for child := range uaRoot.ChildNodes() {
 		if b, ok := child.(*element.ButtonElement); ok {
 			return b
-		}
-		// Also check unwrapped
-		for cur := child; cur != nil; cur = internaldom.Unwrap(cur) {
-			if b, ok := cur.(*element.ButtonElement); ok {
-				return b
-			}
 		}
 	}
 	return nil

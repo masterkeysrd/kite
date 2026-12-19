@@ -35,7 +35,7 @@ var defaultDialogStyle = style.S().
 // NewDialog creates a detached dialog in doc with the given children.
 func NewDialog(doc dom.Document, children ...any) *DialogElement {
 	d := &DialogElement{zIndex: 1000}
-	d.initBase(doc.CreateElement("dialog", d), d, elementStyles{Default: &defaultDialogStyle})
+	d.initBase(newStorage(doc, "dialog", d), d, elementStyles{Default: &defaultDialogStyle})
 	d.SetRole("dialog")
 	processChildren(d, children)
 	d.OnEvent(event.EventKeyDown, d.handleKeyDown)
@@ -81,7 +81,7 @@ func (d *DialogElement) handleClick(e event.Event) {
 	if d.onCancel == nil {
 		return
 	}
-	if target, ok := e.Target().(dom.Node); ok && target.EventTarget() == d {
+	if e.Target() == d {
 		d.onCancel()
 	}
 }

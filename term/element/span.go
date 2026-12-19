@@ -14,7 +14,7 @@ var _ Element = (*SpanElement)(nil)
 // NewSpan creates a new inline span container.
 func NewSpan(doc dom.Document) *SpanElement {
 	s := &SpanElement{}
-	s.initBase(doc.CreateElement("span", s), s, elementStyles{Default: &displayInlineStyle})
+	s.initBase(newStorage(doc, "span", s), s, elementStyles{Default: &displayInlineStyle})
 	return s
 }
 

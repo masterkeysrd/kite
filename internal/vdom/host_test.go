@@ -58,7 +58,7 @@ func TestHostScheduleWithoutDOMAccess(t *testing.T) {
 			internaldom.BindHost(doc, fixture, &fixture.HostLoop)
 			container := doc.Body()
 			if tt.adopt {
-				container = internaldom.NewDocument().CreateElement("box", nil)
+				container = internaldom.NewDocument().CreateElement("box")
 			}
 			host := vdom.NewHost(container, vdom.Config{})
 			if tt.adopt {

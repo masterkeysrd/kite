@@ -58,9 +58,9 @@ var (
 // from 0 to the maximum, which is 1 unless [ProgressElement.SetMax] changes it.
 func NewProgress(doc dom.Document, value float32) *ProgressElement {
 	p := &ProgressElement{value: value, max: 1}
-	p.initBase(doc.CreateElement("progress", p), p, elementStyles{Default: &progressTrack})
+	p.initBase(newStorage(doc, "progress", p), p, elementStyles{Default: &progressTrack})
 	p.fill = newUABox(doc, "ua-progress-fill", progressFill)
-	root := doc.CreateElement("ua-progress-root", nil)
+	root := doc.CreateElement("ua-progress-root")
 	root.AppendChild(p.fill)
 	internaldom.AttachUARoot(p, root)
 	p.SetRole("progressbar")

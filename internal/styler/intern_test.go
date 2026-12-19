@@ -94,10 +94,10 @@ func TestResolver_ParentChangeReresolvesChildren(t *testing.T) {
 
 func newSharedStyleTree(nodes, variants int) (*render.Box, []render.Object) {
 	doc := internaldom.NewDocument()
-	parent := render.NewBox(doc.CreateElement("parent", nil), nil)
+	parent := render.NewBox(doc.CreateElement("parent"), nil)
 	children := make([]render.Object, nodes)
 	for i := range children {
-		node := doc.CreateElement("box", nil)
+		node := doc.CreateElement("box")
 		node.SetAttribute("variant", strconv.Itoa(i%variants))
 		children[i] = render.NewBox(node, nil)
 		parent.InsertChild(children[i], nil)
@@ -180,11 +180,11 @@ func TestResolver_InternTableStaysBoundedUnderChurn(t *testing.T) {
 		AffectsPaint:  func(old, next *int) bool { return *old != *next },
 	})
 	doc := internaldom.NewDocument()
-	parent := render.NewBox(doc.CreateElement("parent", nil), nil)
-	animatedNode := doc.CreateElement("animated", nil)
+	parent := render.NewBox(doc.CreateElement("parent"), nil)
+	animatedNode := doc.CreateElement("animated")
 	animatedNode.SetAttribute("animated", "yes")
 	animated := render.NewBox(animatedNode, nil)
-	idle := render.NewBox(doc.CreateElement("idle", nil), nil)
+	idle := render.NewBox(doc.CreateElement("idle"), nil)
 	parent.InsertChild(animated, nil)
 	parent.InsertChild(idle, nil)
 	r.ResolveTree(parent, nil, false)

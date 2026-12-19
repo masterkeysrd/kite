@@ -26,8 +26,8 @@ func BenchmarkPaintCanvasScreen(b *testing.B) {
 				Glyph: "⡷", Ink: color.NRGBA{R: 255, G: uint8(j), A: 255},
 			}
 		}
-		n := doc.CreateElement("canvas", nil)
-		r := render.NewReplaced(n, &internaldom.Replaced{Element: n, Content: grid}, nil)
+		n := internaldom.NewElement(doc, "canvas", nil)
+		r := render.NewReplaced(n, &internaldom.Replaced{ElementStorage: n, Content: grid}, nil)
 		r.SetComputed(&style.Computed{Opacity: 1})
 		root.Children = append(root.Children, layout.FragmentLink{
 			Offset:   layout.Pt(layout.Unit(i%6*20), layout.Unit(i/6*10)),

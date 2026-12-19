@@ -32,7 +32,7 @@ var (
 // NewOption creates a detached option in doc.
 func NewOption(doc dom.Document, value, label string) *OptionElement {
 	o := &OptionElement{value: value, label: label}
-	o.initBase(doc.CreateElement("option", o), o, elementStyles{Intrinsic: &displayNoneStyle})
+	o.initBase(newStorage(doc, "option", o), o, elementStyles{Intrinsic: &displayNoneStyle})
 	o.SetRole("option")
 	return o
 }
@@ -92,7 +92,7 @@ func (o *OptionElement) changed() {
 
 func (o *OptionElement) selectParent() *SelectElement {
 	if p := o.Parent(); p != nil {
-		s, _ := p.EventTarget().(*SelectElement)
+		s, _ := p.(*SelectElement)
 		return s
 	}
 	return nil
@@ -160,7 +160,7 @@ func selectStyle() style.Style {
 // NewSelect creates a detached select in doc. Children are [OptionElement]s.
 func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	s := &SelectElement{}
-	s.initBase(doc.CreateElement("select", s), s, elementStyles{Default: new(selectStyle())})
+	s.initBase(newStorage(doc, "select", s), s, elementStyles{Default: new(selectStyle())})
 
 	s.label = newUABox(doc, "ua-select-label", style.S().
 		Flex(1))
@@ -170,7 +170,7 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 		FontSize(10).
 		MarginLeft(8))
 	chevron.AppendChild(NewTextNode(doc, "▼"))
-	root := doc.CreateElement("ua-select-root", nil)
+	root := doc.CreateElement("ua-select-root")
 	root.AppendChild(s.label)
 	root.AppendChild(chevron)
 	internaldom.AttachUARoot(s, root)
@@ -221,21 +221,21 @@ func (s *SelectElement) wireEvents() {
 
 // AppendChild adds a child and refreshes the trigger when it is an option.
 func (s *SelectElement) AppendChild(child dom.Node) dom.Node {
-	res := s.Element.AppendChild(child)
+	res := s.elementStorage.AppendChild(child)
 	s.syncLabel()
 	return res
 }
 
 // InsertBefore inserts a child and refreshes the trigger when it is an option.
 func (s *SelectElement) InsertBefore(newChild, ref dom.Node) dom.Node {
-	res := s.Element.InsertBefore(newChild, ref)
+	res := s.elementStorage.InsertBefore(newChild, ref)
 	s.syncLabel()
 	return res
 }
 
 // RemoveChild removes a child and refreshes the trigger when it is an option.
 func (s *SelectElement) RemoveChild(child dom.Node) dom.Node {
-	res := s.Element.RemoveChild(child)
+	res := s.elementStorage.RemoveChild(child)
 	s.syncLabel()
 	return res
 }
@@ -243,7 +243,7 @@ func (s *SelectElement) RemoveChild(child dom.Node) dom.Node {
 func (s *SelectElement) currentOptions() []*OptionElement {
 	s.options = s.options[:0]
 	for c := range s.ChildNodes() {
-		if o, ok := c.EventTarget().(*OptionElement); ok {
+		if o, ok := c.(*OptionElement); ok {
 			s.options = append(s.options, o)
 		}
 	}
@@ -272,7 +272,7 @@ func (s *SelectElement) syncLabel() {
 	} else {
 		s.label.SetStyle(style.S())
 	}
-	markDirty(s.Element)
+	markDirty(s)
 }
 
 // Value returns the selected option's value, or "" when none is selected, for
@@ -342,7 +342,7 @@ func (s *SelectElement) SetDisabled(v bool) {
 	if v {
 		s.close(false)
 	}
-	markDirty(s.Element)
+	markDirty(s)
 }
 
 // Disabled sets the disabled state and returns the select.

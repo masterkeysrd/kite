@@ -22,6 +22,7 @@ import (
 type testObject struct {
 	dom.Element // stub
 	internaldom.Target
+	document     *testDocument
 	parent       *testObject
 	children     []*testObject
 	focusable    bool
@@ -65,6 +66,10 @@ func (o *testObject) Parent() dom.Node {
 	if o.parent == nil {
 		return nil
 	}
+	if o.parent.document != nil {
+		return o.parent.document
+	}
+
 	return o.parent
 }
 func (o *testObject) ParentElement() dom.Element { return nil }
@@ -97,23 +102,23 @@ func (o *testObject) AppendChild(n dom.Node) dom.Node {
 	n.(*testObject).parent = o
 	return n
 }
-func (o *testObject) CreateElement(tag string, self dom.Node) dom.Element    { return nil }
-func (o *testObject) CreateTextNode(data string, self dom.Node) dom.TextNode { return nil }
-func (o *testObject) GetElementByID(id string) dom.Element                   { return nil }
-func (o *testObject) Body() dom.Element                                      { return nil }
-func (o *testObject) IsFocused(el dom.Element) bool                          { return false }
-func (o *testObject) PushScope(scope *dom.FocusScope)                        {}
-func (o *testObject) PopScope()                                              {}
-func (o *testObject) ActiveScope() *dom.FocusScope                           { return nil }
-func (o *testObject) CurrentFocus() dom.Element                              { return nil }
-func (o *testObject) NextFocus() bool                                        { return false }
-func (o *testObject) PreviousFocus() bool                                    { return false }
-func (o *testObject) QuerySelector(selector string) dom.Element              { return nil }
-func (o *testObject) ShowOverlay(el dom.Element, zIndex int)                 {}
-func (o *testObject) HideOverlay(el dom.Element)                             {}
-func (o *testObject) Overlays() iter.Seq[dom.Element]                        { return nil }
-func (o *testObject) Selection() dom.Selection                               { return nil }
-func (o *testObject) CreateRange() dom.Range                                 { return nil }
+func (o *testObject) CreateElement(tag string) dom.Element      { return nil }
+func (o *testObject) CreateTextNode(data string) dom.TextNode   { return nil }
+func (o *testObject) GetElementByID(id string) dom.Element      { return nil }
+func (o *testObject) Body() dom.Element                         { return nil }
+func (o *testObject) IsFocused(el dom.Element) bool             { return false }
+func (o *testObject) PushScope(scope *dom.FocusScope)           {}
+func (o *testObject) PopScope()                                 {}
+func (o *testObject) ActiveScope() *dom.FocusScope              { return nil }
+func (o *testObject) CurrentFocus() dom.Element                 { return nil }
+func (o *testObject) NextFocus() bool                           { return false }
+func (o *testObject) PreviousFocus() bool                       { return false }
+func (o *testObject) QuerySelector(selector string) dom.Element { return nil }
+func (o *testObject) ShowOverlay(el dom.Element, zIndex int)    {}
+func (o *testObject) HideOverlay(el dom.Element)                {}
+func (o *testObject) Overlays() iter.Seq[dom.Element]           { return nil }
+func (o *testObject) Selection() dom.Selection                  { return nil }
+func (o *testObject) CreateRange() dom.Range                    { return nil }
 
 func (o *testObject) InsertBefore(n, ref dom.Node) dom.Node             { return nil }
 func (o *testObject) RemoveChild(n dom.Node) dom.Node                   { return nil }
@@ -149,7 +154,6 @@ func (o *testObject) ChildNodes() iter.Seq[dom.Node] {
 	}
 }
 
-func (o *testObject) Unwrap() dom.Node     { return nil }
 func (o *testObject) TextContent() string  { return "" }
 func (o *testObject) NeedsSync() bool      { return false }
 func (o *testObject) ChildNeedsSync() bool { return false }
@@ -165,7 +169,6 @@ func (o *testObject) AddEventListener(
 }
 
 func (o *testObject) DispatchEvent(ev event.Event) bool { return o.Target.DispatchEvent(ev) }
-func (o *testObject) EventTarget() event.EventTarget    { return o }
 
 // --- dom.Focusable and dom.Disableable ---------------------------------------
 
@@ -288,7 +291,6 @@ func (d *testDocument) Focus(el dom.Element) {}
 func (d *testDocument) IsFocused(el dom.Element) bool {
 	return false
 }
-func (d *testDocument) Unwrap() dom.Node                     { return d.testObject }
 func (d *testDocument) Host() dom.Host                       { return d.host }
 func (d *testDocument) NavigateFocus(dir dom.Direction) bool { return false }
 func (d *testDocument) MoveCaret(dir dom.Direction) bool     { return false }
@@ -298,15 +300,10 @@ type testLayout struct {
 }
 
 func (v *testLayout) IsRendered(n dom.Node) bool {
-	curr := n
-	for {
-		if u := internaldom.Unwrap(curr); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
+	if doc, ok := n.(*testDocument); ok {
+		n = doc.testObject
 	}
-	if to, ok := curr.(*testObject); ok {
+	if to, ok := n.(*testObject); ok {
 		return to.render != nil && to.render.LayoutStyle().Display != layout.DisplayNone
 	}
 	return false
@@ -329,6 +326,7 @@ var _ render.Object = (*testRender)(nil)
 // event types in order.
 func makeManager(root *testObject) (*focus.Manager, *[]event.EventType) {
 	doc := &testDocument{testObject: root}
+	root.document = doc
 	host := internaldom.NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = &testLayout{}
 	doc.host = host
@@ -369,6 +367,7 @@ func TestManager_SetFocus_EmitsFocusevent(t *testing.T) {
 
 	d := internaldom.NewDispatcher()
 	doc := &testDocument{testObject: root}
+	root.document = doc
 	host := internaldom.NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = &testLayout{}
 	doc.host = host
@@ -739,6 +738,7 @@ func TestScope_PrunesDisconnectedScopes(t *testing.T) {
 func newBenchManager(root *testObject) *focus.Manager {
 	d := internaldom.NewDispatcher()
 	doc := &testDocument{testObject: root}
+	root.document = doc
 	host := internaldom.NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = &testLayout{}
 	doc.host = host

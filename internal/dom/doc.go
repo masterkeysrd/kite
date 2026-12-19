@@ -1,6 +1,8 @@
 // Package dom implements Kite's public DOM interfaces. It manages the logical
 // tree, document adoption, connection callbacks, and element identity. Public
 // traversal excludes the private subtrees used to implement built-in controls.
+// [Identity] is fixed at creation. Tree links retain that value. [Outer]
+// resolves a closed subtree's visible host without changing those links.
 // [Dispatcher] walks the event path, reading private registrations from
 // [Target] and updating [BaseEvent]. Hosts supply listener checkpoints,
 // document change notifications, scrolling and geometry through

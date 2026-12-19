@@ -12,7 +12,6 @@ import (
 // Element is a GFX DOM element with styling, events, and accessibility attributes.
 type Element interface {
 	dom.Element
-	dom.Wrapper
 	style.StyledElement
 
 	// SetStyle replaces the element's author style.
@@ -32,9 +31,12 @@ type Element interface {
 	SetAccessibleLabel(string)
 }
 
+// elementStorage keeps the embedded field private so programs cannot read or replace it.
+type elementStorage = internaldom.ElementStorage
+
 type elementBase[Self any] struct {
 	self *Self
-	dom.Element
+	elementStorage
 
 	rawStyle style.Style
 
@@ -52,14 +54,9 @@ type elementStyles struct {
 	Intrinsic *style.Style
 }
 
-// Unwrap returns the underlying DOM element.
-func (b *elementBase[Self]) Unwrap() dom.Node {
-	return b.Element
-}
-
 func (b *elementBase[Self]) assertMutable() {
 	if internaldom.CheckPhases {
-		internaldom.AssertMutable(b.Element)
+		internaldom.AssertMutable(b.elementStorage)
 	}
 }
 
@@ -86,7 +83,7 @@ func (b *elementBase[Self]) IntrinsicStyle() style.Style {
 
 // IsDirtyStyle reports whether the underlying element needs style resolution.
 func (b *elementBase[Self]) IsDirtyStyle() bool {
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
+	if d := internaldom.AsDirtyElement(b.elementStorage); d != nil {
 		return d.IsDirtyStyle()
 	}
 	return false
@@ -101,7 +98,7 @@ func (b *elementBase[Self]) IsHidden() bool {
 func (b *elementBase[Self]) Style(s style.Style) *Self {
 	b.assertMutable()
 	b.rawStyle = s
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
+	if d := internaldom.AsDirtyElement(b.elementStorage); d != nil {
 		d.MarkStyleDirty()
 	}
 	return b.self
@@ -134,7 +131,7 @@ func (b *elementBase[Self]) WithTabIndex(index int) *Self {
 func (b *elementBase[Self]) Hidden(v bool) *Self {
 	b.assertMutable()
 	b.hidden = v
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
+	if d := internaldom.AsDirtyElement(b.elementStorage); d != nil {
 		d.MarkStyleDirty()
 	}
 	return b.self
@@ -303,8 +300,12 @@ var (
 	displayNoneStyle        = style.S().Display(style.DisplayNone)
 )
 
-func (b *elementBase[Self]) initBase(el dom.Element, self *Self, styles elementStyles) {
-	b.Element = el
+func newStorage(doc dom.Document, tag string, self dom.Element) elementStorage {
+	return internaldom.NewElement(doc, tag, self)
+}
+
+func (b *elementBase[Self]) initBase(el elementStorage, self *Self, styles elementStyles) {
+	b.elementStorage = el
 	b.self = self
 	b.defaultStyle = styles.Default
 	b.intrinsicStyle = styles.Intrinsic
@@ -380,5 +381,5 @@ func (b *elementBase[Self]) WithAccessibleLabel(v string) *Self {
 
 // NewTextNode creates a text node containing s in doc.
 func NewTextNode(doc dom.Document, s string) dom.TextNode {
-	return doc.CreateTextNode(s, nil)
+	return doc.CreateTextNode(s)
 }

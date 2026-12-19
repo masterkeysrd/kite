@@ -22,7 +22,7 @@ func (l *LabelElement) LabeledControl() dom.Element { return l.Control() }
 // NewLabel creates a new LabelElement owned by doc.
 func NewLabel(doc dom.Document, children ...any) *LabelElement {
 	l := &LabelElement{}
-	l.initBase(doc.CreateElement("label", l), l, elementStyles{Default: &displayInlineStyle})
+	l.initBase(newStorage(doc, "label", l), l, elementStyles{Default: &displayInlineStyle})
 	processChildren(l, children)
 	l.OnEvent(event.EventMouseDown, l.handleMouseDown)
 	l.OnEvent(event.EventClick, l.handleClick)
@@ -49,7 +49,7 @@ func (l *LabelElement) ForID() string { return l.forID }
 
 func labelable(n dom.Node) Element {
 	if n != nil {
-		el, _ := n.EventTarget().(Element)
+		el, _ := n.(Element)
 		switch el.(type) {
 		case *ButtonElement, *CheckboxElement, *InputElement, *RadioElement, *SelectElement, *TextAreaElement:
 			return el
@@ -83,11 +83,11 @@ func (l *LabelElement) Control() Element {
 
 func (l *LabelElement) controlForEvent(e event.Event) Element {
 	n, _ := e.Target().(dom.Node)
-	for ; n != nil && n.EventTarget() != l; n = n.Parent() {
+	for ; n != nil && n != l; n = n.Parent() {
 		if labelable(n) != nil {
 			return nil
 		}
-		if _, nested := n.EventTarget().(*LabelElement); nested {
+		if _, nested := n.(*LabelElement); nested {
 			return nil
 		}
 	}

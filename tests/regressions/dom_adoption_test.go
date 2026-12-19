@@ -11,8 +11,8 @@ func TestAdoption_GetElementByID(t *testing.T) {
 	doc2 := term.NewDocument()
 
 	// Create a detached subtree in doc2.
-	root := doc2.CreateElement("div", nil)
-	child := doc2.CreateElement("span", nil)
+	root := doc2.CreateElement("div")
+	child := doc2.CreateElement("span")
 	child.SetID("adopted-node")
 	root.AppendChild(child)
 

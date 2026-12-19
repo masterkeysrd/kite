@@ -65,7 +65,7 @@ func checkOverlayEvents(
 		t.Errorf("direct dialog click: cancellations %d, want 1", *cancels)
 	}
 
-	text := doc.CreateTextNode("selectable", nil)
+	text := doc.CreateTextNode("selectable")
 	doc.Body().AppendChild(text)
 	layout := &staleLayout{node: text}
 	button.SetDisabled(true)

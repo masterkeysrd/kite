@@ -10,18 +10,19 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
-type testOwner struct{ dom.Element }
+type testOwner struct{ internaldom.ElementStorage }
 
-func (h testOwner) DispatchEvent(ev event.Event) bool {
-	internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{h.Element})
+func (h *testOwner) DispatchEvent(ev event.Event) bool {
+	internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{h})
 
 	return !ev.DefaultPrevented()
 }
 
-func newTestEditor(value string) (*Controller, testOwner, *internaldom.Document) {
+func newTestEditor(value string) (*Controller, *testOwner, *internaldom.Document) {
 	doc := internaldom.NewDocument()
-	owner := testOwner{Element: doc.CreateElement("editor", nil)}
-	content := doc.CreateElement("content", nil)
+	owner := &testOwner{}
+	owner.ElementStorage = internaldom.NewElement(doc, "editor", owner)
+	content := doc.CreateElement("content")
 
 	editor := &Controller{}
 	editor.Init(owner, content, NewBuffer(value), false, editor.UpdateSelectionRange)

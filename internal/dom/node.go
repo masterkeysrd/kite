@@ -15,7 +15,7 @@ type BaseNode struct {
 	name            string
 	kind            dom.Kind
 	self            dom.Node
-	outer           dom.Node // identity wrapper set by setOuterRecursive for UA subtrees (ADR-0036)
+	outer           dom.Node
 	parent          dom.Node
 	next            dom.Node
 	prev            dom.Node
@@ -30,21 +30,36 @@ type BaseNode struct {
 	inUASubtree     bool // true when this node is part of a UA shadow subtree (ADR-009)
 }
 
-// asBase returns the underlying *BaseNode for any dom.Node produced by this package.
-func asBase(n dom.Node) *BaseNode {
-	if n == nil {
-		return nil
+// ElementStorage gives ports private node access but promotes only dom.Element publicly.
+type ElementStorage interface {
+	dom.Element
+	backedTarget
+	asBase() *BaseNode
+	inner() dom.Node
+}
+
+// TextStorage gives ports private text access but promotes only dom.TextNode publicly.
+type TextStorage interface {
+	dom.TextNode
+	backedTarget
+	asBase() *BaseNode
+}
+
+func treeNode(n dom.Node) *BaseNode {
+	base := asBase(n)
+	if base == nil {
+		panic("dom: not a Kite node; embed element.Custom to define an element")
 	}
 
-	// If the node provides the BaseNode directly, we are done.
+	return base
+}
+
+// asBase returns the underlying *BaseNode for any dom.Node produced by this package.
+func asBase(n any) *BaseNode {
 	if b, ok := n.(interface{ asBase() *BaseNode }); ok {
 		return b.asBase()
 	}
 
-	// Otherwise, it's a wrapper, so unwrap it and try again.
-	if unwrapped := Unwrap(n); unwrapped != nil {
-		return asBase(unwrapped)
-	}
 	return nil
 }
 
@@ -55,7 +70,7 @@ func (b *BaseNode) AddEventListener(
 	opts ...dom.ListenerOption,
 ) dom.Subscription {
 	b.assertMutable()
-	if b.Target.verify == nil {
+	if b.verify == nil {
 		BindOwner(&b.Target, b.assertMutable)
 	}
 
@@ -65,11 +80,7 @@ func (b *BaseNode) AddEventListener(
 // DispatchEvent runs the event synchronously on the owning document loop.
 func (b *BaseNode) DispatchEvent(ev dom.Event) bool {
 	b.assertMutable()
-	target := b.self
-	if b.outer != nil && !b.inUASubtree {
-		target = b.outer
-	}
-	DispatchEvent(target, ev)
+	DispatchEvent(b.self, ev)
 
 	return !ev.DefaultPrevented()
 }
@@ -209,14 +220,6 @@ func (b *BaseNode) ClearSyncFlags() {
 	b.childNeedsSync = false
 }
 
-func (b *BaseNode) EventTarget() dom.EventTarget {
-	b.assertInTask()
-	if b.outer != nil {
-		return b.outer
-	}
-	return b.self
-}
-
 func (b *BaseNode) FirstChild() dom.Node {
 	b.assertInTask()
 	return b.firstChild
@@ -246,7 +249,8 @@ func (b *BaseNode) ChildNodes() iter.Seq[dom.Node] {
 
 func (b *BaseNode) AppendChild(child dom.Node) dom.Node {
 	b.assertMutable()
-	return b.self.InsertBefore(child, nil)
+
+	return b.InsertBefore(child, nil)
 }
 
 func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
@@ -255,26 +259,35 @@ func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 		panic("dom: text node does not support children")
 	}
 
-	if newChild == b.self {
+	newBase := treeNode(newChild)
+	if newBase == b {
 		panic("dom: cannot insert a node into itself")
 	}
 
-	// Cross-document check.
+	var refBase *BaseNode
+	if ref != nil {
+		refBase = treeNode(ref)
+		if asBase(refBase.parent) != b {
+			panic("dom: reference node is not a child of this node")
+		}
+		if refBase == newBase {
+			return newBase.self
+		}
+		ref = refBase.self
+	}
+
+	newChild = newBase.self
 	if newChild.OwnerDocument() != b.ownerDocument {
 		if newChild.IsConnected() {
 			panic("dom: cross-document insertion of connected nodes is forbidden")
 		}
-		asBase(newChild).adopt(b.ownerDocument)
+		newBase.adopt(b.ownerDocument)
 	}
 
-	// Remove from old parent if any.
-	if p := newChild.Parent(); p != nil {
-		p.RemoveChild(newChild)
+	if p := newBase.parent; p != nil {
+		asBase(p).RemoveChild(newChild)
 	}
-
-	newBase := asBase(newChild)
 	newBase.parent = b.self
-
 	if b.inUASubtree {
 		setOuterRecursive(newChild, b.outer)
 	}
@@ -282,11 +295,6 @@ func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 	if ref == nil {
 		b.linkLast(newChild, newBase)
 	} else {
-		// Link before ref.
-		if ref.Parent() != b.self {
-			panic("dom: reference node is not a child of this node")
-		}
-		refBase := asBase(ref)
 		newBase.prev = refBase.prev
 		newBase.next = ref
 		if refBase.prev != nil {
@@ -319,11 +327,11 @@ func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 
 func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
 	b.assertMutable()
-	if child.Parent() != b.self {
+	cBase := treeNode(child)
+	if asBase(cBase.parent) != b {
 		panic("dom: node to be removed is not a child of this node")
 	}
-
-	cBase := asBase(child)
+	child = cBase.self
 
 	// Trigger detach walk if connected.
 	if b.connected {
@@ -357,10 +365,12 @@ func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
 
 func (b *BaseNode) ReplaceChild(newChild, oldChild dom.Node) dom.Node {
 	b.assertMutable()
+	treeNode(newChild)
 	ref := oldChild.NextSibling()
-	b.RemoveChild(oldChild)
+	removed := b.RemoveChild(oldChild)
 	b.InsertBefore(newChild, ref)
-	return oldChild
+
+	return removed
 }
 
 func (b *BaseNode) Contains(descendant dom.Node) bool {
@@ -410,26 +420,33 @@ func (b *BaseNode) adopt(newDoc dom.Document) {
 		return
 	}
 	b.ownerDocument = newDoc
-	if el, ok := b.self.(*Element); ok && el.loopCache != nil {
+	el, _ := AsDirtyElement(b.self).(*Element)
+	if el != nil && el.loopCache != nil {
 		el.loopCache.SetLoop(LoopFor(newDoc))
 	}
 
-	// Standard children.
 	for n := b.firstChild; n != nil; n = n.NextSibling() {
 		asBase(n).adopt(newDoc)
 	}
-
-	// ADR-009: If this is an element with a UA shadow subtree, adopt it too.
-	if el, ok := b.self.(*Element); ok && el.uaRoot != nil {
+	if el != nil && el.uaRoot != nil {
 		asBase(el.uaRoot).adopt(newDoc)
 	}
 }
 
-func Unwrap(n dom.Node) dom.Node {
-	if w, ok := n.(dom.Wrapper); ok {
-		return w.Unwrap()
+func Outer(n dom.Node) dom.Node {
+	if b := asBase(n); b != nil {
+		return b.visible()
 	}
-	return nil
+
+	return n
+}
+
+func (b *BaseNode) visible() dom.Node {
+	if b.outer != nil {
+		return b.outer
+	}
+
+	return b.self
 }
 
 func (b *BaseNode) linkLast(newChild dom.Node, newBase *BaseNode) {

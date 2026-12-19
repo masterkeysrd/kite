@@ -16,10 +16,10 @@ func requireNode(t *testing.T, label string, got, want dom.Node) {
 
 func TestElement_AppendChild_LinksSiblings(t *testing.T) {
 	doc := NewDocument()
-	parent := doc.CreateElement("div", nil)
-	a := doc.CreateElement("a", nil)
-	b := doc.CreateElement("b", nil)
-	c := doc.CreateElement("c", nil)
+	parent := doc.CreateElement("div")
+	a := doc.CreateElement("a")
+	b := doc.CreateElement("b")
+	c := doc.CreateElement("c")
 
 	parent.AppendChild(a)
 	parent.AppendChild(b)
@@ -54,10 +54,10 @@ func TestElement_InsertBefore_HeadAndMiddle(t *testing.T) {
 	doc := NewDocument()
 
 	t.Run("InsertAtHead", func(t *testing.T) {
-		parent := doc.CreateElement("div", nil)
-		a := doc.CreateElement("a", nil)
-		b := doc.CreateElement("b", nil)
-		x := doc.CreateElement("x", nil)
+		parent := doc.CreateElement("div")
+		a := doc.CreateElement("a")
+		b := doc.CreateElement("b")
+		x := doc.CreateElement("x")
 
 		parent.AppendChild(a)
 		parent.AppendChild(b)
@@ -71,11 +71,11 @@ func TestElement_InsertBefore_HeadAndMiddle(t *testing.T) {
 	})
 
 	t.Run("InsertInMiddle", func(t *testing.T) {
-		parent := doc.CreateElement("div", nil)
-		a := doc.CreateElement("a", nil)
-		b := doc.CreateElement("b", nil)
-		c := doc.CreateElement("c", nil)
-		x := doc.CreateElement("x", nil)
+		parent := doc.CreateElement("div")
+		a := doc.CreateElement("a")
+		b := doc.CreateElement("b")
+		c := doc.CreateElement("c")
+		x := doc.CreateElement("x")
 
 		parent.AppendChild(a)
 		parent.AppendChild(b)
@@ -94,10 +94,10 @@ func TestElement_InsertBefore_HeadAndMiddle(t *testing.T) {
 
 func TestElement_RemoveChild_Unlinks(t *testing.T) {
 	doc := NewDocument()
-	parent := doc.CreateElement("div", nil)
-	a := doc.CreateElement("a", nil)
-	b := doc.CreateElement("b", nil)
-	c := doc.CreateElement("c", nil)
+	parent := doc.CreateElement("div")
+	a := doc.CreateElement("a")
+	b := doc.CreateElement("b")
+	c := doc.CreateElement("c")
 
 	parent.AppendChild(a)
 	parent.AppendChild(b)
@@ -124,11 +124,11 @@ func TestElement_RemoveChild_Unlinks(t *testing.T) {
 
 func TestElement_ReplaceChild_PreservesSiblings(t *testing.T) {
 	doc := NewDocument()
-	parent := doc.CreateElement("div", nil)
-	a := doc.CreateElement("a", nil)
-	b := doc.CreateElement("b", nil)
-	c := doc.CreateElement("c", nil)
-	x := doc.CreateElement("x", nil) // replaces b
+	parent := doc.CreateElement("div")
+	a := doc.CreateElement("a")
+	b := doc.CreateElement("b")
+	c := doc.CreateElement("c")
+	x := doc.CreateElement("x") // replaces b
 
 	parent.AppendChild(a)
 	parent.AppendChild(b)
@@ -151,10 +151,10 @@ func TestElement_ReplaceChild_PreservesSiblings(t *testing.T) {
 
 func TestElement_ChildNodes_Iterator(t *testing.T) {
 	doc := NewDocument()
-	parent := doc.CreateElement("div", nil)
-	a := doc.CreateElement("a", nil)
-	b := doc.CreateElement("b", nil)
-	c := doc.CreateElement("c", nil)
+	parent := doc.CreateElement("div")
+	a := doc.CreateElement("a")
+	b := doc.CreateElement("b")
+	c := doc.CreateElement("c")
 
 	parent.AppendChild(a)
 	parent.AppendChild(b)
@@ -178,11 +178,11 @@ func TestElement_ChildNodes_Iterator(t *testing.T) {
 
 func TestElement_TextContent(t *testing.T) {
 	doc := NewDocument()
-	root := doc.CreateElement("div", nil)
-	a := doc.CreateElement("span", nil)
-	a.AppendChild(doc.CreateTextNode("Hello ", nil))
-	b := doc.CreateElement("span", nil)
-	b.AppendChild(doc.CreateTextNode("World!", nil))
+	root := doc.CreateElement("div")
+	a := doc.CreateElement("span")
+	a.AppendChild(doc.CreateTextNode("Hello "))
+	b := doc.CreateElement("span")
+	b.AppendChild(doc.CreateTextNode("World!"))
 
 	root.AppendChild(a)
 	root.AppendChild(b)
@@ -195,12 +195,12 @@ func TestElement_TextContent(t *testing.T) {
 
 func TestElement_NeedsSync_OnMutation(t *testing.T) {
 	doc := NewDocument()
-	parent := doc.CreateElement("div", nil)
+	parent := doc.CreateElement("div")
 	doc.AppendChild(parent)
 	AsDirty(parent).ClearSyncFlags()
 	AsDirty(doc).ClearSyncFlags()
 
-	child := doc.CreateElement("span", nil)
+	child := doc.CreateElement("span")
 	parent.AppendChild(child)
 
 	if !AsDirty(parent).NeedsSync() {
@@ -225,7 +225,7 @@ func TestElement_NeedsSync_OnMutation(t *testing.T) {
 
 func TestElement_Attributes(t *testing.T) {
 	doc := NewDocument()
-	el := doc.CreateElement("div", nil)
+	el := doc.CreateElement("div")
 
 	// Initially empty attributes
 	if _, ok := el.Attribute("name"); ok {
@@ -323,8 +323,8 @@ func TestDocument_UnmountFocusReset(t *testing.T) {
 	focusHandle := &mockFocusHandle{}
 	SetFocusHandle(doc, focusHandle)
 
-	container := doc.CreateElement("div", nil)
-	btn := doc.CreateElement("button", nil)
+	container := doc.CreateElement("div")
+	btn := doc.CreateElement("button")
 	container.AppendChild(btn)
 	doc.AppendChild(container)
 
@@ -345,14 +345,14 @@ func TestDocument_UnmountFocusFallbackToAncestor(t *testing.T) {
 	focusHandle := &mockFocusHandle{}
 	SetFocusHandle(doc, focusHandle)
 
-	rootBox := doc.CreateElement("div", nil)
+	rootBox := doc.CreateElement("div")
 
 	// Create an ancestor container that is focusable (TabIndex = 0)
-	focusableAncestor := doc.CreateElement("div", nil)
+	focusableAncestor := doc.CreateElement("div")
 	focusableAncestor.SetTabIndex(0)
 
-	subContainer := doc.CreateElement("div", nil)
-	btn := doc.CreateElement("button", nil)
+	subContainer := doc.CreateElement("div")
+	btn := doc.CreateElement("button")
 
 	subContainer.AppendChild(btn)
 	focusableAncestor.AppendChild(subContainer)
@@ -376,7 +376,7 @@ func TestDocument_CurrentFocusFallbackToRoot(t *testing.T) {
 	focusHandle := &mockFocusHandle{}
 	SetFocusHandle(doc, focusHandle)
 
-	rootBox := doc.CreateElement("div", nil)
+	rootBox := doc.CreateElement("div")
 	doc.AppendChild(rootBox)
 
 	// Set focus to nil
@@ -390,12 +390,12 @@ func TestDocument_CurrentFocusFallbackToRoot(t *testing.T) {
 
 func TestQuerySelectorSkipsClosedSubtree(t *testing.T) {
 	doc := NewDocument()
-	host := doc.CreateElement("input", nil)
+	host := doc.CreateElement("input")
 	doc.AppendChild(host)
-	root := doc.CreateElement("shadow", nil)
-	root.AppendChild(doc.CreateElement("private", nil))
+	root := doc.CreateElement("shadow")
+	root.AppendChild(doc.CreateElement("private"))
 	AttachUARoot(host, root)
-	public := doc.CreateElement("public", nil)
+	public := doc.CreateElement("public")
 	host.AppendChild(public)
 	for _, query := range []func(string) dom.Element{doc.QuerySelector, host.QuerySelector} {
 		if query("private") != nil || query("public") != public {

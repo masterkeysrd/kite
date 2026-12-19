@@ -16,6 +16,10 @@ var _ dom.TextNode = (*TextNode)(nil)
 // NewTextNode allocates a TextNode with the given data and owner document.
 // If self is nil, the node's identity is itself.
 func NewTextNode(doc dom.Document, data string, self dom.Node) *TextNode {
+	if d, ok := doc.(*Document); ok {
+		d.assertMutable()
+	}
+
 	return newTextNode(data, doc, self)
 }
 

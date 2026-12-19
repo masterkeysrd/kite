@@ -12,7 +12,7 @@ func TestDocumentBody(t *testing.T) {
 	if body == nil || body.OwnerDocument() != doc || !body.IsConnected() {
 		t.Fatal("missing connected document body")
 	}
-	doc.InsertBefore(doc.CreateElement("other", nil), body)
+	doc.InsertBefore(doc.CreateElement("other"), body)
 	if doc.Body() != body || body.Parent() != doc || body.TagName() != "body" {
 		t.Error("document body changed when a sibling was inserted")
 	}
@@ -20,10 +20,10 @@ func TestDocumentBody(t *testing.T) {
 
 func TestDocument_Overlays_Sorting(t *testing.T) {
 	doc := NewDocument()
-	a := doc.CreateElement("a", nil)
-	b := doc.CreateElement("b", nil)
-	c := doc.CreateElement("c", nil)
-	d := doc.CreateElement("d", nil)
+	a := doc.CreateElement("a")
+	b := doc.CreateElement("b")
+	c := doc.CreateElement("c")
+	d := doc.CreateElement("d")
 
 	// Add in non-sorted order.
 	doc.ShowOverlay(b, 10)
@@ -52,8 +52,8 @@ func TestDocument_Overlays_Sorting(t *testing.T) {
 
 func TestDocument_HideOverlay(t *testing.T) {
 	doc := NewDocument()
-	a := doc.CreateElement("a", nil)
-	b := doc.CreateElement("b", nil)
+	a := doc.CreateElement("a")
+	b := doc.CreateElement("b")
 
 	doc.ShowOverlay(a, 1)
 	doc.ShowOverlay(b, 2)
@@ -74,8 +74,8 @@ func TestDocument_HideOverlay(t *testing.T) {
 
 func TestDocument_UpdateOverlayZIndex(t *testing.T) {
 	doc := NewDocument()
-	a := doc.CreateElement("a", nil)
-	b := doc.CreateElement("b", nil)
+	a := doc.CreateElement("a")
+	b := doc.CreateElement("b")
 
 	doc.ShowOverlay(a, 1)
 	doc.ShowOverlay(b, 2)
@@ -196,9 +196,9 @@ func TestElement_Lifecycle_OnConnected_FiresPreOrder(t *testing.T) {
 
 	// Share the events slice so we can observe all callbacks in order.
 	makeLC := func(tag string) *lifecycleNode {
-		inner := newElement(tag, doc, nil)
-		ln := &lifecycleNode{Element: inner, events: events}
-		inner.self = ln
+		ln := &lifecycleNode{events: events}
+		ln.Element = newElement(tag, doc, ln)
+
 		return ln
 	}
 
@@ -223,9 +223,9 @@ func TestElement_Lifecycle_OnDisconnected_FiresPostOrder(t *testing.T) {
 	events := &[]string{}
 
 	makeLC := func(tag string) *lifecycleNode {
-		inner := newElement(tag, doc, nil)
-		ln := &lifecycleNode{Element: inner, events: events}
-		inner.self = ln
+		ln := &lifecycleNode{events: events}
+		ln.Element = newElement(tag, doc, ln)
+
 		return ln
 	}
 
@@ -273,9 +273,8 @@ func TestElement_Move_ObservesDisconnectThenConnect(t *testing.T) {
 	srcParent := newElement("src", doc, nil)
 	dstParent := newElement("dst", doc, nil)
 
-	inner := newElement("mover", doc, nil)
-	lc := &lifecycleNode{Element: inner, events: events}
-	inner.self = lc
+	lc := &lifecycleNode{events: events}
+	lc.Element = newElement("mover", doc, lc)
 
 	doc.AppendChild(srcParent)
 	doc.AppendChild(dstParent)

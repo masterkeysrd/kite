@@ -18,12 +18,12 @@ func TestResolverFlushCacheSizes(t *testing.T) {
 				},
 			})
 			if name == "live" {
-				r.Resolve(render.NewBox(doc.CreateElement("live", nil), nil), nil)
+				r.Resolve(render.NewBox(doc.CreateElement("live"), nil), nil)
 			}
 			baseline := len(r.cache)
 			flush := func(count int) {
 				for range count {
-					node := doc.CreateElement("row", nil)
+					node := doc.CreateElement("row")
 					r.Resolve(render.NewBox(node, nil), nil)
 					if len(r.cache) != baseline+1 {
 						t.Fatal("expected one temporary cache entry")

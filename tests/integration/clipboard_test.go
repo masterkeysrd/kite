@@ -162,7 +162,7 @@ func checkCopy(t *testing.T, port string, action event.EventType, tc copyCase) {
 	board := new(countingBoard)
 	h := newClipboardHost(t, port, board, "Local Selection!")
 	if tc.selection {
-		text := h.doc.CreateTextNode("Hello Clipboard", nil)
+		text := h.doc.CreateTextNode("Hello Clipboard")
 		h.doc.Body().AppendChild(text)
 		r := h.doc.CreateRange()
 		r.SetStart(text, 6)

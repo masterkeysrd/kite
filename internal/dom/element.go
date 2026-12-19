@@ -10,6 +10,7 @@ import (
 // Element is the concrete, exported implementation of Element.
 type Element struct {
 	conditionalStyle bool
+	custom           bool
 	BaseNode
 	tagName    string
 	id         string
@@ -61,19 +62,36 @@ var _ dom.Element = (*Element)(nil)
 // NewElement allocates an element with the given tag name and owner document.
 // If self is nil, the element's self pointer defaults to itself.
 func NewElement(doc dom.Document, tag string, self dom.Node) *Element {
+	if d, ok := doc.(*Document); ok {
+		d.assertMutable()
+	}
+
 	return newElement(tag, doc, self)
+}
+
+// NewCustomElement creates storage for an author-defined port element.
+func NewCustomElement(doc dom.Document, tag string, self dom.Element) ElementStorage {
+	el := NewElement(doc, tag, self)
+	el.custom = true
+
+	return el
+}
+
+// IsCustom reports whether the element must skip the control-only intrinsic layer.
+func IsCustom(n dom.Node) bool {
+	el, ok := AsDirtyElement(n).(*Element)
+
+	return ok && el.custom
 }
 
 // newElement allocates an element with the given tag name and owner document.
 func newElement(tag string, doc dom.Document, self dom.Node) *Element {
 	e := &Element{tagName: tag}
 	e.ownerDocument = doc
-	e.self = e // self is always the raw *Element for DOM dispatch
-	if self != nil {
-		e.outer = self // outer is the user-visible wrapper (for identity resolution)
-	} else {
-		e.outer = e // outer defaults to self when no wrapper
+	if self == nil {
+		self = e
 	}
+	e.self = self
 	e.kind = dom.KindElement
 	e.name = tag
 	return e
@@ -81,6 +99,8 @@ func newElement(tag string, doc dom.Document, self dom.Node) *Element {
 
 // asBase returns the underlying *BaseNode.
 func (e *Element) asBase() *BaseNode { return &e.BaseNode }
+
+func (e *Element) inner() dom.Node { return e }
 
 // TagName returns the tag name.
 func (e *Element) TagName() string {
@@ -106,7 +126,7 @@ func (e *Element) SetClass(class string) {
 	e.class = class
 }
 
-// SetID indexes connected public elements by their outer identity. Kitex
+// SetID indexes connected public elements by their created identity. Kitex
 // applies IDs after attachment, so lookup must agree with a DOM walk.
 func (e *Element) SetID(id string) {
 	e.assertMutable()
@@ -122,10 +142,7 @@ func (e *Element) SetID(id string) {
 	if !ok {
 		return
 	}
-	outer, ok := e.outer.(dom.Element)
-	if !ok {
-		outer = e
-	}
+	outer := e.self.(dom.Element)
 	if old != "" {
 		r.unregisterID(old, outer)
 	}
@@ -229,16 +246,16 @@ func (e *Element) EachAttribute(fn func(name, value string) bool) {
 // ReplaceWith replaces this element with the given nodes.
 func (e *Element) ReplaceWith(nodes ...dom.Node) dom.Element {
 	e.assertMutable()
-	parent := e.parent
-	if parent == nil {
-		return e
+	self := e.self.(dom.Element)
+	if parent := e.parent; parent != nil {
+		ref := e.next
+		parent.RemoveChild(self)
+		for _, n := range nodes {
+			parent.InsertBefore(n, ref)
+		}
 	}
-	ref := e.next
-	parent.RemoveChild(e.self)
-	for _, n := range nodes {
-		parent.InsertBefore(n, ref)
-	}
-	return e
+
+	return self
 }
 
 // ChildNodes (from dom.Node) is implemented by BaseNode.
@@ -323,7 +340,7 @@ func (e *Element) SetActive(v bool) {
 // AttachUARoot installs a control's closed subtree during construction.
 // The root belongs to the same document. A second attachment panics.
 func AttachUARoot(control dom.Element, root dom.Node) {
-	e := asBase(control).self.(*Element)
+	e := AsDirtyElement(control).(*Element)
 	e.assertMutable()
 	if e.uaRoot != nil {
 		panic("dom: AttachUARoot called more than once on the same element")
@@ -332,11 +349,7 @@ func AttachUARoot(control dom.Element, root dom.Node) {
 		return
 	}
 	e.uaRoot = root
-	// Propagate the host's outer pointer (user-visible wrapper) onto every
-	// node in the UA subtree. This ensures event.Target() and identity
-	// queries collapse to the host (ADR-0036).
-	host := e.outer
-	setOuterRecursive(root, host)
+	setOuterRecursive(root, e.self)
 	if d, ok := e.ownerDocument.(*Document); ok && d != nil {
 		d.InvalidatePreorderCache()
 	}
@@ -360,12 +373,7 @@ func (e *Element) ScrollTo(x, y float32) {
 // ApplyLayoutScroll corrects offsets after reflow or caret movement without
 // calling an author override while the fragment tree is being updated.
 func ApplyLayoutScroll(el dom.Element, x, y float32) {
-	base := asBase(el)
-	if base == nil {
-		// Hosts embedding only dom.Element delegate identity to the raw node.
-		base = asBase(el.EventTarget().(dom.Node))
-	}
-	e := base.self.(*Element)
+	e := AsDirtyElement(el).(*Element)
 	e.assertInTask()
 	e.scrollTo(x, y)
 }
@@ -377,7 +385,7 @@ func (e *Element) scrollTo(x, y float32) {
 
 	if layout := dom.LayoutOf(e); layout != nil {
 		maxSX, maxSY := layout.MaxScroll(e.self)
-		owner, hasCaret := e.outer.(dom.CaretOwner)
+		owner, hasCaret := e.self.(dom.CaretOwner)
 		isCursorProvider := !e.inUASubtree && hasCaret && owner.ProvidesCursor()
 		if !isCursorProvider {
 			x = max(0, min(x, maxSX))
@@ -413,9 +421,7 @@ func (e *Element) GetBoundingClientRect() (geom.Rect, bool) {
 	return geom.Rect{}, false
 }
 
-// setOuterRecursive walks the subtree rooted at n and sets the self/outer
-// back-pointer of every node to outer. This implements the ADR-0036 identity
-// propagation required for UA shadow subtrees (ADR-009).
+// setOuterRecursive records the visible control without changing node identity.
 func setOuterRecursive(n dom.Node, outer dom.Node) {
 	if n == nil {
 		return
@@ -461,26 +467,14 @@ func (e *Element) SetTabIndex(index int) {
 func (e *Element) Focus() {
 	e.assertMutable()
 	if doc := e.ownerDocument; doc != nil {
-		if e.outer != nil {
-			if el, ok := e.outer.(dom.Element); ok {
-				doc.Focus(el)
-				return
-			}
-		}
-		doc.Focus(e)
+		doc.Focus(e.visible().(dom.Element))
 	}
 }
 
 func (e *Element) Blur() {
 	e.assertMutable()
 	if doc := e.ownerDocument; doc != nil {
-		target := dom.Element(e)
-		if e.outer != nil {
-			if el, ok := e.outer.(dom.Element); ok {
-				target = el
-			}
-		}
-		if doc.IsFocused(target) {
+		if doc.IsFocused(e.visible().(dom.Element)) {
 			doc.Focus(nil)
 		}
 	}

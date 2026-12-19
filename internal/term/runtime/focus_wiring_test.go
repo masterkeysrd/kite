@@ -37,14 +37,13 @@ import (
 // focusableWiringElement is the minimal focusable DOM element stub reused
 // across all focus-wiring unit tests.
 type focusableWiringElement struct {
-	dom.Element
+	internaldom.ElementStorage
 }
 
 func (f *focusableWiringElement) IsFocusable() bool { return true }
 func (f *focusableWiringElement) Focus()            {}
 func (f *focusableWiringElement) Blur()             {}
 func (f *focusableWiringElement) TabIndex() int     { return 0 }
-func (f *focusableWiringElement) Unwrap() dom.Node  { return f.Element }
 
 // plantFocusable creates a focusable element owned by the engine's document,
 // gives it a render object with a valid ComputedStyle and fragment, and
@@ -56,8 +55,7 @@ func (f *focusableWiringElement) Unwrap() dom.Node  { return f.Element }
 // the dom.Focusable check passes.
 func plantFocusable(eng *Terminal, tag string, yOffset int) (*focusableWiringElement, *render.Box) {
 	fe := &focusableWiringElement{}
-	el := eng.document.CreateElement(tag, fe)
-	fe.Element = el
+	fe.ElementStorage = internaldom.NewElement(eng.document, tag, fe)
 
 	ro := render.NewBox(fe, fe)
 	term.SetComputedStyle(ro, &style.Computed{Display: style.DisplayBlock})
@@ -150,7 +148,7 @@ func TestDispatchMouseEvent_NonFocusable_BlursExistingFocus(t *testing.T) {
 	feInput, _ := plantFocusable(eng, "input", 0)
 
 	// Plain non-focusable element at y=2.
-	plainEl := eng.document.CreateElement("div", nil)
+	plainEl := eng.document.CreateElement("div")
 	plainRO := render.NewBox(plainEl, plainEl)
 	term.SetComputedStyle(plainRO, &style.Computed{Display: style.DisplayBlock})
 	plainFrag := &layout.Fragment{Node: plainRO, Size: layout.Sz(10, 1)}

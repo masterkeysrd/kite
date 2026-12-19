@@ -22,6 +22,7 @@ import (
 type spatialObj struct {
 	dom.Element // stub
 	internaldom.Target
+	document      *testDocument
 	parent        *spatialObj
 	children      []*spatialObj
 	focusable     bool
@@ -69,6 +70,10 @@ func (o *spatialObj) Parent() dom.Node {
 	if o.parent == nil {
 		return nil
 	}
+	if o.parent.document != nil {
+		return o.parent.document
+	}
+
 	return o.parent
 }
 func (o *spatialObj) ParentElement() dom.Element { return nil }
@@ -101,23 +106,23 @@ func (o *spatialObj) AppendChild(n dom.Node) dom.Node {
 	n.(*spatialObj).parent = o
 	return n
 }
-func (o *spatialObj) CreateElement(tag string, self dom.Node) dom.Element    { return nil }
-func (o *spatialObj) CreateTextNode(data string, self dom.Node) dom.TextNode { return nil }
-func (o *spatialObj) GetElementByID(id string) dom.Element                   { return nil }
-func (o *spatialObj) Body() dom.Element                                      { return nil }
-func (o *spatialObj) IsFocused(el dom.Element) bool                          { return false }
-func (o *spatialObj) PushScope(scope *dom.FocusScope)                        {}
-func (o *spatialObj) PopScope()                                              {}
-func (o *spatialObj) ActiveScope() *dom.FocusScope                           { return nil }
-func (o *spatialObj) CurrentFocus() dom.Element                              { return nil }
-func (o *spatialObj) NextFocus() bool                                        { return false }
-func (o *spatialObj) PreviousFocus() bool                                    { return false }
-func (o *spatialObj) QuerySelector(selector string) dom.Element              { return nil }
-func (o *spatialObj) ShowOverlay(el dom.Element, zIndex int)                 {}
-func (o *spatialObj) HideOverlay(el dom.Element)                             {}
-func (o *spatialObj) Overlays() iter.Seq[dom.Element]                        { return nil }
-func (o *spatialObj) Selection() dom.Selection                               { return nil }
-func (o *spatialObj) CreateRange() dom.Range                                 { return nil }
+func (o *spatialObj) CreateElement(tag string) dom.Element      { return nil }
+func (o *spatialObj) CreateTextNode(data string) dom.TextNode   { return nil }
+func (o *spatialObj) GetElementByID(id string) dom.Element      { return nil }
+func (o *spatialObj) Body() dom.Element                         { return nil }
+func (o *spatialObj) IsFocused(el dom.Element) bool             { return false }
+func (o *spatialObj) PushScope(scope *dom.FocusScope)           {}
+func (o *spatialObj) PopScope()                                 {}
+func (o *spatialObj) ActiveScope() *dom.FocusScope              { return nil }
+func (o *spatialObj) CurrentFocus() dom.Element                 { return nil }
+func (o *spatialObj) NextFocus() bool                           { return false }
+func (o *spatialObj) PreviousFocus() bool                       { return false }
+func (o *spatialObj) QuerySelector(selector string) dom.Element { return nil }
+func (o *spatialObj) ShowOverlay(el dom.Element, zIndex int)    {}
+func (o *spatialObj) HideOverlay(el dom.Element)                {}
+func (o *spatialObj) Overlays() iter.Seq[dom.Element]           { return nil }
+func (o *spatialObj) Selection() dom.Selection                  { return nil }
+func (o *spatialObj) CreateRange() dom.Range                    { return nil }
 
 func (o *spatialObj) InsertBefore(n, ref dom.Node) dom.Node             { return nil }
 func (o *spatialObj) RemoveChild(n dom.Node) dom.Node                   { return nil }
@@ -153,7 +158,6 @@ func (o *spatialObj) ChildNodes() iter.Seq[dom.Node] {
 	}
 }
 
-func (o *spatialObj) Unwrap() dom.Node     { return nil }
 func (o *spatialObj) TextContent() string  { return "" }
 func (o *spatialObj) NeedsSync() bool      { return false }
 func (o *spatialObj) ChildNeedsSync() bool { return false }
@@ -169,7 +173,6 @@ func (o *spatialObj) AddEventListener(
 }
 
 func (o *spatialObj) DispatchEvent(ev event.Event) bool { return o.Target.DispatchEvent(ev) }
-func (o *spatialObj) EventTarget() event.EventTarget    { return o }
 
 // --- dom.Focusable and dom.Disableable ---
 
@@ -322,7 +325,6 @@ func (d *testDocument) Focus(el dom.Element) {}
 func (d *testDocument) IsFocused(el dom.Element) bool {
 	return false
 }
-func (d *testDocument) Unwrap() dom.Node                     { return d.spatialObj }
 func (d *testDocument) Host() dom.Host                       { return d.host }
 func (d *testDocument) NavigateFocus(dir dom.Direction) bool { return false }
 func (d *testDocument) MoveCaret(dir dom.Direction) bool     { return false }
@@ -332,30 +334,20 @@ type testLayout struct {
 }
 
 func (v *testLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
-	curr := n
-	for {
-		if u := internaldom.Unwrap(curr); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
+	if doc, ok := n.(*testDocument); ok {
+		n = doc.spatialObj
 	}
-	if to, ok := curr.(*spatialObj); ok {
+	if to, ok := n.(*spatialObj); ok {
 		return to.bounds, true
 	}
 	return geom.Rect{}, false
 }
 
 func (v *testLayout) IsRendered(n dom.Node) bool {
-	curr := n
-	for {
-		if u := internaldom.Unwrap(curr); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
+	if doc, ok := n.(*testDocument); ok {
+		n = doc.spatialObj
 	}
-	if to, ok := curr.(*spatialObj); ok {
+	if to, ok := n.(*spatialObj); ok {
 		return to.render != nil && to.render.LayoutStyle().Display != layout.DisplayNone
 	}
 	return false
@@ -372,6 +364,7 @@ var _ render.Object = (*spatialRender)(nil)
 // makeManager returns a focus.Manager with a no-op event dispatcher.
 func makeManager(root *spatialObj) *focus.Manager {
 	doc := &testDocument{spatialObj: root}
+	root.document = doc
 	host := internaldom.NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = &testLayout{}
 	doc.host = host

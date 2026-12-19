@@ -215,7 +215,7 @@ func App() dom.Element {
 		}
 
 		focusSub = doc.AddEventListener(event.EventFocus, func(e event.Event) {
-			if target, ok := e.Target().EventTarget().(dom.Element); ok {
+			if target, ok := e.Target().(dom.Element); ok {
 				focusLog.SetText(formatFocus(doc, target))
 			}
 		}, event.Capture())

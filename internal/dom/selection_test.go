@@ -8,11 +8,11 @@ import (
 
 func TestRange_String(t *testing.T) {
 	doc := NewDocument()
-	div := doc.CreateElement("div", nil)
+	div := doc.CreateElement("div")
 	doc.AppendChild(div)
 
-	t1 := doc.CreateTextNode("Hello ", nil)
-	t2 := doc.CreateTextNode("World", nil)
+	t1 := doc.CreateTextNode("Hello ")
+	t2 := doc.CreateTextNode("World")
 	div.AppendChild(t1)
 	div.AppendChild(t2)
 
@@ -47,13 +47,13 @@ func TestRange_String_Elements(t *testing.T) {
 	//   <span>B</span>
 	//   <span>C</span>
 	// </div>
-	div := doc.CreateElement("div", nil)
-	s1 := doc.CreateElement("span", nil)
-	s1.AppendChild(doc.CreateTextNode("A", nil))
-	s2 := doc.CreateElement("span", nil)
-	s2.AppendChild(doc.CreateTextNode("B", nil))
-	s3 := doc.CreateElement("span", nil)
-	s3.AppendChild(doc.CreateTextNode("C", nil))
+	div := doc.CreateElement("div")
+	s1 := doc.CreateElement("span")
+	s1.AppendChild(doc.CreateTextNode("A"))
+	s2 := doc.CreateElement("span")
+	s2.AppendChild(doc.CreateTextNode("B"))
+	s3 := doc.CreateElement("span")
+	s3.AppendChild(doc.CreateTextNode("C"))
 	div.AppendChild(s1)
 	div.AppendChild(s2)
 	div.AppendChild(s3)
@@ -72,10 +72,10 @@ func TestRange_String_Elements(t *testing.T) {
 
 func TestRange_String_AncestorStart(t *testing.T) {
 	doc := NewDocument()
-	div := doc.CreateElement("div", nil)
-	t1 := doc.CreateTextNode("Line 1", nil)
-	br := doc.CreateElement("br", nil)
-	t2 := doc.CreateTextNode("Line 2", nil)
+	div := doc.CreateElement("div")
+	t1 := doc.CreateTextNode("Line 1")
+	br := doc.CreateElement("br")
+	t2 := doc.CreateTextNode("Line 2")
 	div.AppendChild(t1)
 	div.AppendChild(br)
 	div.AppendChild(t2)
@@ -96,9 +96,9 @@ func TestRange_String_AncestorStart(t *testing.T) {
 
 func TestComparePositions(t *testing.T) {
 	doc := NewDocument()
-	div := doc.CreateElement("div", nil)
-	t1 := doc.CreateTextNode("Hello", nil)
-	t2 := doc.CreateTextNode("World", nil)
+	div := doc.CreateElement("div")
+	t1 := doc.CreateTextNode("Hello")
+	t2 := doc.CreateTextNode("World")
 	div.AppendChild(t1)
 	div.AppendChild(t2)
 	doc.AppendChild(div)
@@ -126,7 +126,7 @@ func TestComparePositions(t *testing.T) {
 
 	// Test 4: Invalidation test
 	doc.InvalidateTextNodeCache()
-	t3 := doc.CreateTextNode("!", nil)
+	t3 := doc.CreateTextNode("!")
 	div.AppendChild(t3)
 
 	if cmp := doc.ComparePositions(t2, 0, t3, 0); cmp >= 0 {
@@ -134,7 +134,7 @@ func TestComparePositions(t *testing.T) {
 	}
 
 	// Test 5: Detached node fallback (a node not connected to the document)
-	detached := doc.CreateTextNode("detached", nil)
+	detached := doc.CreateTextNode("detached")
 	if cmp := doc.ComparePositions(t1, 0, detached, 0); cmp >= 0 {
 		// Should fall back gracefully and order them (usually detached is not found in walk, so it's placed after/before depending on search)
 		t.Logf("Comparison with detached node: %d", cmp)
@@ -143,13 +143,13 @@ func TestComparePositions(t *testing.T) {
 
 func TestFindNodeAtByteOffset_Overlays(t *testing.T) {
 	doc := NewDocument()
-	body := doc.CreateElement("div", nil)
-	t1 := doc.CreateTextNode("Hello", nil) // 5 bytes: 0-5
+	body := doc.CreateElement("div")
+	t1 := doc.CreateTextNode("Hello") // 5 bytes: 0-5
 	body.AppendChild(t1)
 	doc.AppendChild(body)
 
-	overlay := doc.CreateElement("div", nil)
-	t2 := doc.CreateTextNode("World", nil) // 5 bytes: 5-10
+	overlay := doc.CreateElement("div")
+	t2 := doc.CreateTextNode("World") // 5 bytes: 5-10
 	overlay.AppendChild(t2)
 	doc.ShowOverlay(overlay, 1)
 
@@ -176,11 +176,11 @@ func TestFindNodeAtByteOffset_Overlays(t *testing.T) {
 
 func TestTextNodeCacheInvalidation(t *testing.T) {
 	doc := NewDocument()
-	body := doc.CreateElement("div", nil)
+	body := doc.CreateElement("div")
 	doc.AppendChild(body)
 
 	// Step 1: Initial state with one text node
-	t1 := doc.CreateTextNode("Hello", nil) // 5 bytes: 0-5
+	t1 := doc.CreateTextNode("Hello") // 5 bytes: 0-5
 	body.AppendChild(t1)
 
 	// Trigger cache build
@@ -190,7 +190,7 @@ func TestTextNodeCacheInvalidation(t *testing.T) {
 	}
 
 	// Step 2: Structural change - Insert a new text node BEFORE t1
-	t0 := doc.CreateTextNode("AB", nil) // 2 bytes: 0-2
+	t0 := doc.CreateTextNode("AB") // 2 bytes: 0-2
 	body.InsertBefore(t0, t1)
 
 	// Cache should be automatically invalidated by InsertBefore.
@@ -216,8 +216,8 @@ func TestTextNodeCacheInvalidation(t *testing.T) {
 	}
 
 	// Step 4: Structural change - Overlay
-	overlay := doc.CreateElement("div", nil)
-	to := doc.CreateTextNode("World", nil) // 5 bytes
+	overlay := doc.CreateElement("div")
+	to := doc.CreateTextNode("World") // 5 bytes
 	overlay.AppendChild(to)
 	doc.ShowOverlay(overlay, 1)
 
@@ -231,14 +231,14 @@ func TestTextNodeCacheInvalidation(t *testing.T) {
 
 func BenchmarkRange_String_UAContent(b *testing.B) {
 	doc := NewDocument()
-	host := doc.CreateElement("div", nil)
-	uaRoot := doc.CreateElement("ua-root", nil)
+	host := doc.CreateElement("div")
+	uaRoot := doc.CreateElement("ua-root")
 
 	// Create a large amount of content in the UA subtree.
 	var sb strings.Builder
 	for i := range 100 {
 		text := fmt.Sprintf("Line %d: This is some sample text for benchmarking selection stringification.\n", i)
-		uaRoot.AppendChild(doc.CreateTextNode(text, nil))
+		uaRoot.AppendChild(doc.CreateTextNode(text))
 		sb.WriteString(text)
 	}
 	AttachUARoot(host, uaRoot)

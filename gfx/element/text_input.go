@@ -93,7 +93,7 @@ func NewTextInput(doc dom.Document, initialValue string) *TextInputElement {
 	focus := textInputStyles.focus
 	defaults := textInputStyles.base.Focus(&focus)
 	el.initBase(
-		doc.CreateElement("text-input", el),
+		newStorage(doc, "text-input", el),
 		el,
 		elementStyles{
 			Default:   new(defaults),
@@ -104,13 +104,13 @@ func NewTextInput(doc dom.Document, initialValue string) *TextInputElement {
 	content := &BoxElement{}
 	el.content = content
 	content.initBase(
-		doc.CreateElement("ua-input-div", content),
+		newStorage(doc, "ua-input-div", content),
 		content,
 		elementStyles{Default: &textInputStyles.content},
 	)
 	el.valueNode = NewTextNode(doc, initialValue)
 	content.AppendChild(el.valueNode)
-	root := doc.CreateElement("ua-input-root", nil)
+	root := doc.CreateElement("ua-input-root")
 	root.AppendChild(content)
 	internaldom.AttachUARoot(el, root)
 	el.inputEditing = &el.editor
@@ -221,7 +221,7 @@ func (el *TextInputElement) IsDisabled() bool {
 func (el *TextInputElement) SetDisabled(v bool) {
 	el.assertMutable()
 	el.disabled = v
-	internaldom.AsDirtyElement(el.Element).MarkStyleDirty()
+	internaldom.AsDirtyElement(el).MarkStyleDirty()
 }
 
 // Disabled sets the disabled state and returns the input.

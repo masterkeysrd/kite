@@ -21,11 +21,12 @@ The DOM manages structural lifecycle signals. Do not manually create or swap `re
 * If you call `AppendChild()` or `RemoveChild()`, the DOM element must flag itself as `NeedsSync = true` and bubble `ChildNeedsSync = true` up to the root.
 * The engine will pull this flag during the `Sync Phase` to create, prune, and rewire the render objects automatically.
 
-## 2. Adoption and Element Identity (ADR-0036)
-When a widget embeds a raw `*dom.element`, it must be properly "adopted".
-* Every element carries an `outer` back-pointer. 
-* This ensures that `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` return the outermost user-visible wrapper, rather than the internal embedded element.
-* **Never reset the `outer` pointer to `nil` on detach.** The element's identity remains stable even when disconnected.
+## 2. Element Identity
+An element is one object. Its identity is bound once, when it is created.
+* `Parent()`, `GetElementByID()`, selectors, `e.Target()` and `e.CurrentTarget()` return the element the program created. There is no `Unwrap()` and no `EventTarget()` conversion.
+* Appending adopts an element into the document without changing its identity; detaching keeps it too.
+* Define a new element by embedding `element.Custom` from the port and calling one initializer once: `Init(self, tag)` for a detached element that is adopted on append, or `InitIn(doc, self, tag)` when the element needs its document before it is attached. A struct that only embeds `dom.Element` is not a tree node and is rejected by `AppendChild`, `InsertBefore` and `ReplaceChild`.
+* Inside a control's closed subtree, nodes keep their own identity and real parent; listeners outside the control see the control as the target.
 
 ## 3. Node Lifecycle Hooks
 Types implementing the `Lifecycle` interface receive `OnConnected` and `OnDisconnected` callbacks.
@@ -34,17 +35,20 @@ Types implementing the `Lifecycle` interface receive `OnConnected` and `OnDiscon
 * **Constraint**: You may perform self- and descendant-mutations inside these callbacks. Ancestor-mutations will panic.
 
 ## Code Snippet Example
-When creating a custom widget:
+When creating a custom element (`element` is `term/element` or `gfx/element`):
 ```go
 type MyWidget struct {
-    dom.Element
+    element.Custom[MyWidget]
 }
 
-func NewMyWidget(doc dom.Document) *MyWidget {
-    w := &MyWidget{
-        Element: doc.CreateElement("my-widget"),
-    }
-    // The DOM engine will set 'outer' during the attach walk.
+func NewMyWidget() *MyWidget {
+    w := &MyWidget{}
+    w.Init(w, "my-widget") // binds the identity; call once
     return w
 }
+
+// Optional: default styles and lifecycle.
+func (w *MyWidget) DefaultStyle() style.Style { return style.S().Display(style.DisplayBlock) }
+func (w *MyWidget) OnConnected()              {}
+func (w *MyWidget) OnDisconnected()           {}
 ```

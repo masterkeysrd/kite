@@ -19,14 +19,9 @@ import (
 // a plain ChildNodes() walk with no additional overhead beyond the public
 // iterator.
 func LayoutChildren(n dom.Node) iter.Seq[dom.Node] {
-	// Check whether n hosts a UA subtree by resolving through wrappers.
-	// We must unwrap to reach the concrete *Element if n is a wrapper type.
 	var uaRoot dom.Node
-	for cur := n; cur != nil; cur = Unwrap(cur) {
-		if e, ok := cur.(*Element); ok {
-			uaRoot = e.uaRoot
-			break
-		}
+	if e, ok := AsDirtyElement(n).(*Element); ok {
+		uaRoot = e.uaRoot
 	}
 
 	if uaRoot == nil {
@@ -68,10 +63,9 @@ func IsUANode(n dom.Node) bool {
 // not have one. This is an engine-internal accessor used by the Sync phase.
 // It must not be called from author code.
 func UARoot(el dom.Element) dom.Node {
-	for cur := dom.Node(el); cur != nil; cur = Unwrap(cur) {
-		if e, ok := cur.(*Element); ok {
-			return e.uaRoot
-		}
+	if e, ok := AsDirtyElement(el).(*Element); ok {
+		return e.uaRoot
 	}
+
 	return nil
 }

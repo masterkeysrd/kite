@@ -58,8 +58,6 @@ func NewStandaloneHost(doc dom.Document, loop Loop, scope callbackScope) *Standa
 	return h
 }
 
-func (h *StandaloneHost) EventTarget() dom.EventTarget { return h }
-
 func (h *StandaloneHost) DispatchEvent(ev dom.Event) bool {
 	h.Dispatcher.DispatchLocal(ev, h)
 

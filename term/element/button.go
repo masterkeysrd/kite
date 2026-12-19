@@ -27,7 +27,7 @@ func NewButton(doc dom.Document, children ...any) *ButtonElement {
 		btnType: "submit", // default button type
 	}
 	// Buttons use Flex by default to center their content.
-	b.initBase(doc.CreateElement("button", b), b, elementStyles{Default: &defaultButtonStyle})
+	b.initBase(newStorage(doc, "button", b), b, elementStyles{Default: &defaultButtonStyle})
 	processChildren(b, children)
 	b.wireEvents()
 	return b
@@ -167,7 +167,7 @@ func (b *ButtonElement) SetActive(active bool) {
 		return
 	}
 	b.active = active
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
+	if d := internaldom.AsDirtyElement(b); d != nil {
 		d.MarkStyleDirty()
 	}
 	if d := internaldom.AsDirty(b); d != nil {
@@ -182,7 +182,7 @@ func (b *ButtonElement) SetDisabled(v bool) {
 		return
 	}
 	b.disabled = v
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
+	if d := internaldom.AsDirtyElement(b); d != nil {
 		d.MarkStyleDirty()
 	}
 }

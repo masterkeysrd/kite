@@ -46,7 +46,7 @@ func lastFrame(p *Painter) gputest.FrameSnapshot {
 // list several boxes side by side put it first so none of them is the root
 // whose background spreads over the canvas.
 func emptyRootLink(doc *internaldom.Document) layout.FragmentLink {
-	el := doc.CreateElement("root", nil)
+	el := doc.CreateElement("root")
 	ro := render.NewBox(el, el)
 	c := style.S().Apply(style.DefaultStyle())
 	ro.SetComputed(&c)
@@ -84,11 +84,11 @@ func buildBenchPaintTree(t testing.TB, count int, clipped bool, offscreen bool) 
 	clusters := []layout.ShapedCluster{{Bytes: []byte(sample), Advance: port.PxToUnit(240)}}
 
 	for i := range count {
-		el := doc.CreateElement("card", nil)
+		el := doc.CreateElement("card")
 		box := render.NewBox(el, el)
 		box.SetComputed(&cardStyle)
 
-		txt := doc.CreateTextNode(sample, nil)
+		txt := doc.CreateTextNode(sample)
 		txtRO := render.NewText(txt, nil)
 		txtFrag := &layout.Fragment{
 			Node:       txtRO,
@@ -218,10 +218,10 @@ func TestPainterScrollbarHoverAndActiveColors(t *testing.T) {
 		}).
 		Apply(style.DefaultStyle())
 
-	el := doc.CreateElement("box", nil)
+	el := doc.CreateElement("box")
 	ro := render.NewBox(el, el)
 	ro.SetComputed(&boxStyle)
-	childEl := doc.CreateElement("child", nil)
+	childEl := doc.CreateElement("child")
 	childRO := render.NewBox(childEl, childEl)
 	childStyle := style.DefaultStyle()
 	childRO.SetComputed(&childStyle)
@@ -285,10 +285,10 @@ func BenchmarkPainter_Scrollbars(b *testing.B) {
 		OverflowY(style.OverflowScroll).
 		Apply(style.DefaultStyle())
 
-	el := doc.CreateElement("box", nil)
+	el := doc.CreateElement("box")
 	ro := render.NewBox(el, el)
 	ro.SetComputed(&boxStyle)
-	childEl := doc.CreateElement("child", nil)
+	childEl := doc.CreateElement("child")
 	childRO := render.NewBox(childEl, childEl)
 	childStyle := style.DefaultStyle()
 	childRO.SetComputed(&childStyle)
@@ -395,7 +395,7 @@ func TestPainterSuppressedBorders(t *testing.T) {
 		}).
 		Apply(style.DefaultStyle())
 
-	el := doc.CreateElement("td", nil)
+	el := doc.CreateElement("td")
 	ro := render.NewBox(el, el)
 	ro.SetComputed(&cellStyle)
 
@@ -592,7 +592,7 @@ func BenchmarkPainter_CollapsedTable(b *testing.B) {
 	var tableChildren []layout.FragmentLink
 	for r := range rows {
 		for c := range cols {
-			el := doc.CreateElement("td", nil)
+			el := doc.CreateElement("td")
 			ro := render.NewBox(el, el)
 			ro.SetComputed(&cellStyle)
 			var mask layout.EdgeMask
@@ -645,11 +645,11 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 		MixBlendMode(style.BlendMultiply).
 		Apply(style.DefaultStyle())
 
-	el1 := doc.CreateElement("panel", nil)
+	el1 := doc.CreateElement("panel")
 	ro1 := render.NewBox(el1, el1)
 	ro1.SetComputed(&s1)
 
-	childEl := doc.CreateElement("child", nil)
+	childEl := doc.CreateElement("child")
 	childRO := render.NewBox(childEl, childEl)
 	childStyle := style.S().Background(style.Hex("#ff0000")).Apply(style.DefaultStyle())
 	childRO.SetComputed(&childStyle)
@@ -671,7 +671,7 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 		Border(style.BorderAll(1, style.Black)).
 		MixBlendMode(style.BlendScreen).
 		Apply(style.DefaultStyle())
-	el2 := doc.CreateElement("clipped", nil)
+	el2 := doc.CreateElement("clipped")
 	ro2 := render.NewBox(el2, el2)
 	ro2.SetComputed(&s2)
 	frag2 := &layout.Fragment{
@@ -735,7 +735,7 @@ type paintBox struct {
 }
 
 func (b paintBox) fragment(doc *internaldom.Document) *layout.Fragment {
-	el := doc.CreateElement("box", nil)
+	el := doc.CreateElement("box")
 	ro := render.NewBox(el, el)
 	computed := b.style
 	ro.SetComputed(&computed)
@@ -1076,10 +1076,10 @@ func TestPainterSharedAtlasReusesGlyphs(t *testing.T) {
 	sample := "Shared atlas text with spaces"
 	line := shaper.ShapeGlyphs(sample, &cardStyle)
 
-	el := doc.CreateElement("box", nil)
+	el := doc.CreateElement("box")
 	box := render.NewBox(el, el)
 	box.SetComputed(&cardStyle)
-	txt := doc.CreateTextNode(sample, nil)
+	txt := doc.CreateTextNode(sample)
 	txtRO := render.NewText(txt, nil)
 	txtFrag := &layout.Fragment{
 		Node:       txtRO,
@@ -1211,10 +1211,10 @@ func benchmarkText(b *testing.B, repeats int) {
 	sample := strings.Repeat("Kite GFX shared atlas benchmark", repeats)
 	line := shaper.ShapeGlyphs(sample, &cardStyle)
 
-	el := doc.CreateElement("box", nil)
+	el := doc.CreateElement("box")
 	box := render.NewBox(el, el)
 	box.SetComputed(&cardStyle)
-	txt := doc.CreateTextNode(sample, nil)
+	txt := doc.CreateTextNode(sample)
 	txtRO := render.NewText(txt, nil)
 	txtFrag := &layout.Fragment{
 		Node:       txtRO,

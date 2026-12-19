@@ -29,7 +29,7 @@ func (o *OptionElement) Label() string { return o.text }
 // NewOption creates a new OptionElement owned by doc.
 func NewOption(doc dom.Document, text, value string) *OptionElement {
 	o := &OptionElement{value: value, text: text}
-	o.initBase(doc.CreateElement("option", o), o, elementStyles{})
+	o.initBase(newStorage(doc, "option", o), o, elementStyles{})
 	return o
 }
 
@@ -67,7 +67,7 @@ func (o *OptionElement) SetDisabled(v bool) {
 		return
 	}
 	o.disabled = v
-	if d := internaldom.AsDirtyElement(o.Element); d != nil {
+	if d := internaldom.AsDirtyElement(o); d != nil {
 		d.MarkStyleDirty()
 	}
 }
@@ -76,11 +76,7 @@ func (o *OptionElement) Disabled(v bool) *OptionElement {
 	return o
 }
 
-type uaSelectRoot struct {
-	dom.Element
-}
-
-func (r *uaSelectRoot) Unwrap() dom.Node { return r.Element }
+type uaSelectRoot struct{ elementStorage }
 
 var defaultSelectStyle = style.S().
 	Width(style.Cells(20)).
@@ -155,7 +151,7 @@ var (
 // NewSelect creates a new SelectElement owned by doc.
 func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	s := &SelectElement{}
-	el := doc.CreateElement("select", s)
+	el := newStorage(doc, "select", s)
 	s.initBase(
 		el,
 		s,
@@ -177,8 +173,7 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 
 	s.uaButton = NewButton(doc, textContainer, chevron).Style(selectButtonStyle)
 	uaRoot := &uaSelectRoot{}
-	uaRootEl := doc.CreateElement("ua-select-root", uaRoot)
-	uaRoot.Element = uaRootEl
+	uaRoot.elementStorage = internaldom.NewElement(doc, "ua-select-root", uaRoot)
 	uaRoot.AppendChild(s.uaButton)
 	internaldom.AttachUARoot(el, uaRoot)
 
@@ -192,8 +187,8 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 
 // AppendChild overrides dom.Element.AppendChild to sync select options.
 func (s *SelectElement) AppendChild(child dom.Node) dom.Node {
-	res := s.Element.AppendChild(child)
-	if opt, ok := child.EventTarget().(*OptionElement); ok {
+	res := s.elementStorage.AppendChild(child)
+	if opt, ok := child.(*OptionElement); ok {
 		s.options = append(s.options, opt)
 		s.syncValue()
 	}
@@ -202,8 +197,8 @@ func (s *SelectElement) AppendChild(child dom.Node) dom.Node {
 
 // RemoveChild overrides dom.Element.RemoveChild to sync select options.
 func (s *SelectElement) RemoveChild(child dom.Node) dom.Node {
-	res := s.Element.RemoveChild(child)
-	if opt, ok := child.EventTarget().(*OptionElement); ok {
+	res := s.elementStorage.RemoveChild(child)
+	if opt, ok := child.(*OptionElement); ok {
 		for i, o := range s.options {
 			if o == opt {
 				s.options = collections.DeleteAt(s.options, i)
@@ -235,7 +230,7 @@ func (s *SelectElement) processSelectChildren(children []any) {
 			//
 			// We do NOT add options to the public children list to avoid
 			// rendering them in the main flow.
-			if opt, ok := v.EventTarget().(*OptionElement); ok {
+			if opt, ok := v.(*OptionElement); ok {
 				s.options = append(s.options, opt)
 			}
 		default:
@@ -529,7 +524,7 @@ func (s *SelectElement) SetDisabled(v bool) {
 		return
 	}
 	s.disabled = v
-	if d := internaldom.AsDirtyElement(s.Element); d != nil {
+	if d := internaldom.AsDirtyElement(s.elementStorage); d != nil {
 		d.MarkStyleDirty()
 	}
 }

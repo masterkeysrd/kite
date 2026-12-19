@@ -192,9 +192,6 @@ func New(b backend.Backend, cfg AppConfig) (*App, error) {
 	return a, nil
 }
 
-// EventTarget returns the application itself.
-func (a *App) EventTarget() event.EventTarget { return a }
-
 func (a *App) checkRegistration() {
 	if a.running.Load() {
 		a.callbacks.AssertInTask()

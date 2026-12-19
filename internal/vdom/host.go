@@ -157,19 +157,8 @@ func (*domHost) ParentOf(n kitex.HostNode) kitex.HostNode { return n.(dom.Node).
 // NextSiblingOf returns the next logical sibling or nil.
 func (*domHost) NextSiblingOf(n kitex.HostNode) kitex.HostNode { return n.(dom.Node).NextSibling() }
 
-// SameNode compares underlying identities, including nil.
-func (*domHost) SameNode(a, b kitex.HostNode) bool { return base(a) == base(b) }
-
-func base(node kitex.HostNode) dom.Node {
-	n, _ := node.(dom.Node)
-	for {
-		u := internaldom.Unwrap(n)
-		if u == nil || u == n {
-			return n
-		}
-		n = u
-	}
-}
+// SameNode compares logical identities, including nil.
+func (*domHost) SameNode(a, b kitex.HostNode) bool { return a == b }
 
 // ReleaseNode cancels subscriptions throughout a detached subtree.
 func (*domHost) ReleaseNode(n kitex.HostNode) { ClearAllSubscriptions(n.(dom.Node)) }
@@ -179,7 +168,8 @@ func (h *domHost) NewText(s string) kitex.HostNode {
 	if h.text != nil {
 		return h.text.NewText(h.Document(), s)
 	}
-	return h.Document().CreateTextNode(s, nil)
+
+	return h.Document().CreateTextNode(s)
 }
 
 // SetText updates both wrapped and bare text nodes.

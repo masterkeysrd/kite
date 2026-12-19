@@ -35,7 +35,7 @@ func TestCustomPropagation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := internaldom.NewDocument()
-			child := doc.CreateElement("child", nil)
+			child := doc.CreateElement("child")
 			doc.AppendChild(child)
 			var got []dom.EventPhase
 			record := func(e event.Event) {
@@ -66,9 +66,9 @@ func TestCustomPropagation(t *testing.T) {
 
 func TestClosedSubtreeTarget(t *testing.T) {
 	doc := internaldom.NewDocument()
-	host := doc.CreateElement("input", nil)
+	host := doc.CreateElement("input")
 	doc.AppendChild(host)
-	inner := doc.CreateElement("inner", nil)
+	inner := doc.CreateElement("inner")
 	internaldom.AttachUARoot(host, inner)
 
 	var got []dom.EventPhase

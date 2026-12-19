@@ -20,7 +20,6 @@ import (
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/internal/term"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
@@ -454,10 +453,10 @@ func TestEngineColorSchemeEvents(t *testing.T) {
 	}
 
 	var changes int
-	if window.EventTarget() != window {
-		t.Error("terminal window returned a different event target")
-	}
 	window.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+		if ev.CurrentTarget() != window {
+			t.Error("terminal window returned a different event target")
+		}
 		changes++
 		change, ok := ev.(*event.ColorSchemeEvent)
 		if !ok || change.Scheme != window.ColorScheme() || ev.Bubbles() || ev.Target() != window {
@@ -1091,7 +1090,7 @@ func TestEngine_ChildDirtyLayout_TriggersParentRelayout(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 type customNode struct {
-	dom.Element
+	internaldom.ElementStorage
 	created bool
 }
 
@@ -1100,17 +1099,13 @@ func (c *customNode) CreateRenderObject() render.Object {
 	return render.NewBox(c, c)
 }
 
-func (c *customNode) Unwrap() dom.Node {
-	return c.Element
-}
-
 func TestEngine_CustomRenderObject(t *testing.T) {
 	e, _ := newTestEngine(t)
 	defer e.Stop()
 
 	doc := e.Document()
 	cn := &customNode{}
-	cn.Element = internaldom.NewElement(doc, "custom", cn)
+	cn.ElementStorage = internaldom.NewElement(doc, "custom", cn)
 	doc.AppendChild(cn)
 
 	e.Frame()
@@ -1124,14 +1119,7 @@ func TestEngine_CustomRenderObject(t *testing.T) {
 	}
 }
 
-type wrappedNode struct {
-	dom.Element
-	inner dom.Node
-}
-
-func (w *wrappedNode) Unwrap() dom.Node {
-	return w.inner
-}
+type wrappedNode struct{ *customNode }
 
 func TestEngine_CustomRenderObject_Wrapped(t *testing.T) {
 	e, _ := newTestEngine(t)
@@ -1139,10 +1127,8 @@ func TestEngine_CustomRenderObject_Wrapped(t *testing.T) {
 
 	doc := e.Document()
 	cn := &customNode{}
-	cn.Element = internaldom.NewElement(doc, "inner", cn)
-
-	wn := &wrappedNode{inner: cn}
-	wn.Element = internaldom.NewElement(doc, "wrapper", wn)
+	wn := &wrappedNode{customNode: cn}
+	cn.ElementStorage = internaldom.NewElement(doc, "wrapper", wn)
 
 	doc.AppendChild(wn)
 
@@ -1622,7 +1608,7 @@ func TestEngine_Clear_RepaintsMountedUI(t *testing.T) {
 			doc := e.Document()
 			box := element.NewBox(doc)
 			box.Style(style.S().Height(style.Cells(2)))
-			box.AppendChild(doc.CreateTextNode("Composer", nil))
+			box.AppendChild(doc.CreateTextNode("Composer"))
 			e.Mount(box)
 			e.Frame()
 			initial := b.LastFrame().Surface
@@ -1659,7 +1645,7 @@ func TestEngine_InsertAbove(t *testing.T) {
 	doc := internaldom.NewDocument()
 	el := element.NewBox(doc)
 	el.Style(style.S().Width(style.Cells(10)).Height(style.Cells(3)).Border(style.SingleBorder()))
-	txt := doc.CreateTextNode("Hi", nil)
+	txt := doc.CreateTextNode("Hi")
 	el.AppendChild(txt)
 
 	e.InsertAbove(el)
@@ -1700,7 +1686,7 @@ func TestEngine_InsertAbove_RepaintsInlineActiveFrameEvenWhenDOMUnchanged(t *tes
 	doc := e.Document()
 	box := element.NewBox(doc)
 	box.Style(style.S().Width(style.Cells(30)).Height(style.Cells(2)))
-	txt := doc.CreateTextNode("Active inline UI", nil)
+	txt := doc.CreateTextNode("Active inline UI")
 	box.AppendChild(txt)
 	e.Mount(box)
 
@@ -1732,7 +1718,7 @@ func TestEngine_InsertAbove_RepaintsInlineActiveFrameEvenWhenDOMUnchanged(t *tes
 	staticDoc := internaldom.NewDocument()
 	staticEl := element.NewBox(staticDoc)
 	staticEl.Style(style.S().Width(style.Cells(20)).Height(style.Cells(1)))
-	staticEl.AppendChild(staticDoc.CreateTextNode("Static item", nil))
+	staticEl.AppendChild(staticDoc.CreateTextNode("Static item"))
 
 	e.InsertAbove(staticEl)
 
@@ -1776,7 +1762,7 @@ func TestEngine_InlineMode_OverflowClampsAndBottomAnchors(t *testing.T) {
 	for i := range 50 {
 		line := element.NewBox(doc)
 		line.Style(style.S().Height(style.Cells(1)))
-		line.AppendChild(doc.CreateTextNode(fmt.Sprintf("streaming line %02d", i), nil))
+		line.AppendChild(doc.CreateTextNode(fmt.Sprintf("streaming line %02d", i)))
 		container.AppendChild(line)
 	}
 
@@ -1788,7 +1774,7 @@ func TestEngine_InlineMode_OverflowClampsAndBottomAnchors(t *testing.T) {
 	// Bottom status bar (height 1)
 	statusBar := element.NewBox(doc)
 	statusBar.Style(style.S().Height(style.Cells(1)))
-	statusBar.AppendChild(doc.CreateTextNode("Status: Running", nil))
+	statusBar.AppendChild(doc.CreateTextNode("Status: Running"))
 	container.AppendChild(statusBar)
 
 	e.Mount(container)
@@ -1879,14 +1865,14 @@ func BenchmarkEngine_ScrollOnly_1000Nodes(b *testing.B) {
 
 		titleBox := element.NewBox(doc)
 		titleBox.Style(style.S().Width(style.Pct(50)))
-		txt := doc.CreateTextNode(fmt.Sprintf("Item Title #%d", i), nil)
+		txt := doc.CreateTextNode(fmt.Sprintf("Item Title #%d", i))
 		titleBox.AppendChild(txt)
 
 		badge := element.NewBox(doc)
 		badge.Style(style.S().
 			Background(color.RGBA{R: 100, G: 200, B: 100, A: 255}).
 			Padding(0, 1))
-		badge.AppendChild(doc.CreateTextNode("ACTIVE", nil))
+		badge.AppendChild(doc.CreateTextNode("ACTIVE"))
 
 		row.AppendChild(titleBox)
 		row.AppendChild(badge)

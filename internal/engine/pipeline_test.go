@@ -13,16 +13,15 @@ import (
 )
 
 type phaseProbe struct {
-	dom.Element
+	internaldom.ElementStorage
 	check func(string)
 }
 
-var _ dom.Wrapper = (*phaseProbe)(nil)
+var _ internaldom.ElementStorage = (*phaseProbe)(nil)
 var _ render.RenderObjectHook = (*phaseProbe)(nil)
 var _ layout.TextShaper = (*phaseProbe)(nil)
 var _ Painter[int] = (*phaseProbe)(nil)
 
-func (p *phaseProbe) Unwrap() dom.Node                    { return p.Element }
 func (p *phaseProbe) OnRenderObjectCreated(render.Object) { p.check("Sync") }
 func (p *phaseProbe) Paint(*render.RenderView, int)       { p.check("Paint") }
 
@@ -53,8 +52,8 @@ func TestPipelinePhaseHooks(t *testing.T) {
 			internaldom.BindHost(doc, host, &host.HostLoop)
 			other := internaldom.NewDocument()
 			probe := &phaseProbe{}
-			probe.Element = doc.CreateElement("probe", probe)
-			text := doc.CreateTextNode("x", nil)
+			probe.ElementStorage = internaldom.NewElement(doc, "probe", probe)
+			text := doc.CreateTextNode("x")
 			probe.AppendChild(text)
 			root.AppendChild(probe)
 			seen := make(map[string]bool)

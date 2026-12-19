@@ -73,7 +73,7 @@ func TestStackNavigation(t *testing.T) {
 	nav.Reset("home")
 	assertScreen("home", 1)
 
-	button := internaldom.NewDocument().CreateElement("button", nil)
+	button := internaldom.NewDocument().CreateElement("button")
 	button.AddEventListener(event.EventClick, func(event.Event) {
 		nav.Push("first")
 		nav.Push("second")

@@ -92,7 +92,7 @@ func TestLayoutOf(t *testing.T) {
 
 func TestGetBoundingClientRect(t *testing.T) {
 	doc := NewDocument()
-	div := doc.CreateElement("div", nil)
+	div := doc.CreateElement("div")
 	doc.AppendChild(div)
 
 	expected := geom.Rect{
@@ -149,7 +149,7 @@ func TestElement_SetID_AfterDetach_NoOpOnRegistry(t *testing.T) {
 
 func TestElement_Scroll(t *testing.T) {
 	doc := NewDocument()
-	el := doc.CreateElement("div", nil)
+	el := doc.CreateElement("div")
 
 	// Initial state
 	x, y := el.Scroll()
@@ -183,7 +183,7 @@ func (m *mockScrollClampingLayout) MaxScroll(n dom.Node) (x, y float32) {
 
 func TestElement_ScrollClamping(t *testing.T) {
 	doc := NewDocument()
-	el := doc.CreateElement("div", nil)
+	el := doc.CreateElement("div")
 
 	host := NewStandaloneHost(doc, nil, nil)
 	host.HostLoop.Layout = &mockScrollClampingLayout{maxSX: 50, maxSY: 100}

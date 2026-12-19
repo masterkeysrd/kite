@@ -35,7 +35,7 @@ func TestRadioArrowNavigationFocus(t *testing.T) {
 	var blurHistory []string
 
 	env.App.Document().AddEventListener(event.EventFocus, func(e event.Event) {
-		if et := e.Target().EventTarget(); et != nil {
+		if et := e.Target(); et != nil {
 			switch el := et.(type) {
 			case *element.CheckboxElement:
 				s := el.RawStyle()
@@ -52,7 +52,7 @@ func TestRadioArrowNavigationFocus(t *testing.T) {
 	}, event.Capture())
 
 	env.App.Document().AddEventListener(event.EventBlur, func(e event.Event) {
-		if et := e.Target().EventTarget(); et != nil {
+		if et := e.Target(); et != nil {
 			switch el := et.(type) {
 			case *element.CheckboxElement:
 				s := el.RawStyle()

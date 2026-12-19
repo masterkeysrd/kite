@@ -32,6 +32,40 @@ var _ ui.KitexMenuRenderer = &testMenuFace{}
 
 func (testMenuFace) Face(chrome.MenuFaceProps) kitex.Node { return kitex.Text("menu") }
 
+type queuedMenuFace struct {
+	ui.DefaultKitexMenuRenderer
+	content kitex.Node
+}
+
+var _ ui.KitexMenuRenderer = (*queuedMenuFace)(nil)
+
+func (f *queuedMenuFace) Face(chrome.MenuFaceProps) kitex.Node { return f.content }
+
+func TestDetachedMenuRootQueuesFirstRender(t *testing.T) {
+	env := gfxtest.New(t, gfxtest.Config{})
+	doc := env.Window.Body().OwnerDocument()
+	props := chrome.MenuFaceProps{Env: chrome.MenuEnv{Document: doc}}
+	renders := 0
+	Content := kitex.FC("MenuContent", func(kitex.NoProps) kitex.Node {
+		renders++
+
+		return kitex.Text("menu")
+	})
+
+	face := ui.KitexMenu(&queuedMenuFace{content: Content()}).CreateFace(props)
+	if face.IsConnected() || face.OwnerDocument() != doc {
+		t.Fatal("expected a detached menu host owned by the window document")
+	}
+	if renders != 0 || face.HasChildNodes() {
+		t.Fatal("first render ran inline")
+	}
+
+	env.Flush()
+	if renders != 1 || face.IsConnected() || face.TextContent() != "menu" {
+		t.Fatalf("next turn: renders = %d, content = %q", renders, face.TextContent())
+	}
+}
+
 func TestMenuRootDisconnect(t *testing.T) {
 	for _, action := range []string{"move", "remove"} {
 		t.Run(action, func(t *testing.T) {

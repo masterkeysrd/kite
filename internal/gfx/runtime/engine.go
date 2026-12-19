@@ -405,8 +405,8 @@ func (opts Options) initialTheme() theme.Theme {
 
 // NewDocument creates a GFX document. A nil window gives it a standalone body.
 func NewDocument(window *Window) *internaldom.Document {
-	body := &documentBody{BoxElement: element.Box(), window: window}
-	body.Element = body.OwnerDocument().CreateElement("body", body)
+	body := &documentBody{window: window}
+	body.Init(body, "body")
 
 	return internaldom.NewDocumentWithBody(body)
 }
@@ -589,7 +589,7 @@ func (e *Window) initInput() {
 }
 
 type documentBody struct {
-	*element.BoxElement
+	element.Custom[documentBody]
 	window *Window
 }
 

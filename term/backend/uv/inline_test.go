@@ -1102,14 +1102,14 @@ func TestInlineTail_EngineCommitsStaticWithFreshFrame(t *testing.T) {
 	for i := range 4 {
 		row := element.NewBox(doc)
 		row.Style(style.S().Height(style.Cells(1)))
-		row.AppendChild(doc.CreateTextNode(fmt.Sprintf("stream%d", i), nil))
+		row.AppendChild(doc.CreateTextNode(fmt.Sprintf("stream%d", i)))
 		root.AppendChild(row)
 		streaming = append(streaming, row)
 	}
 	for _, text := range []string{"Composer", "Status"} {
 		row := element.NewBox(doc)
 		row.Style(style.S().Height(style.Cells(1)))
-		row.AppendChild(doc.CreateTextNode(text, nil))
+		row.AppendChild(doc.CreateTextNode(text))
 		root.AppendChild(row)
 	}
 	e.Mount(root)
@@ -1122,7 +1122,7 @@ func TestInlineTail_EngineCommitsStaticWithFreshFrame(t *testing.T) {
 		for i := range 4 {
 			row := element.NewBox(doc)
 			row.Style(style.S().Height(style.Cells(1)))
-			row.AppendChild(doc.CreateTextNode(fmt.Sprintf("static%d", i), nil))
+			row.AppendChild(doc.CreateTextNode(fmt.Sprintf("static%d", i)))
 			e.InsertAbove(row)
 		}
 	})
@@ -1157,7 +1157,7 @@ func TestInlineRegion_EngineMenuGrowthAndShrink(t *testing.T) {
 		lines[i] = fmt.Sprintf("live%02d", i)
 		rows[i] = element.NewBox(doc)
 		rows[i].Style(style.S().Height(style.Cells(1)))
-		rows[i].AppendChild(doc.CreateTextNode(lines[i], nil))
+		rows[i].AppendChild(doc.CreateTextNode(lines[i]))
 		if i < 10 {
 			root.AppendChild(rows[i])
 		}
@@ -1168,7 +1168,7 @@ func TestInlineRegion_EngineMenuGrowthAndShrink(t *testing.T) {
 		for i := range logs {
 			logs[i] = fmt.Sprintf("log%02d", i)
 			row := element.NewBox(doc)
-			row.AppendChild(doc.CreateTextNode(logs[i], nil))
+			row.AppendChild(doc.CreateTextNode(logs[i]))
 			e.InsertAbove(row)
 		}
 	})

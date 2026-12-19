@@ -20,7 +20,7 @@ func changeDocument() (dom.Document, *Loop[any]) {
 
 func TestElement_ScrollEvent(t *testing.T) {
 	doc, loop := changeDocument()
-	el := doc.CreateElement("div", nil)
+	el := doc.CreateElement("div")
 	var received *event.ScrollEvent
 	el.AddEventListener(event.EventScroll, func(e event.Event) {
 		received = e.(*event.ScrollEvent)

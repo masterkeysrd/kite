@@ -22,7 +22,7 @@ func TestResolveTreeReusesRootAndElementStyles(t *testing.T) {
 	resolver := styler.NewResolver(spec)
 	view := render.NewRenderView()
 	doc := internaldom.NewDocument()
-	node := doc.CreateElement("child", nil)
+	node := doc.CreateElement("child")
 	child := render.NewBox(node, nil)
 	view.InsertChild(child, nil)
 	resolver.ResolveTree(view, nil, true)
@@ -56,7 +56,7 @@ func newColorResolver() *styler.Resolver[string, string] {
 }
 
 func colorBox(doc dom.Document, color string) render.Object {
-	node := doc.CreateElement("box", nil)
+	node := doc.CreateElement("box")
 	if color != "" {
 		node.SetAttribute("color", color)
 	}

@@ -19,7 +19,7 @@ var _ Element = (*FormElement)(nil)
 // NewForm creates a new FormElement owned by doc.
 func NewForm(doc dom.Document, children ...any) *FormElement {
 	f := &FormElement{}
-	el := doc.CreateElement("form", f)
+	el := newStorage(doc, "form", f)
 	f.initBase(el, f, elementStyles{Default: &displayBlockStyle})
 	processChildren(f, children)
 	f.wireEvents()
@@ -31,7 +31,7 @@ func Form(children ...any) *FormElement { return NewForm(orphanDocument, childre
 
 func walkControls(n dom.Node, visit func(dom.FormControl)) {
 	for child := range n.ChildNodes() {
-		if c, ok := child.EventTarget().(dom.FormControl); ok {
+		if c, ok := child.(dom.FormControl); ok {
 			visit(c)
 		}
 		walkControls(child, visit)
@@ -162,7 +162,7 @@ func (f *FormElement) wireEvents() {
 	f.AddEventListener(event.EventClick, func(e event.Event) {
 		n, _ := e.Target().(dom.Node)
 		for ; n != nil && n != f; n = n.Parent() {
-			if btn, ok := n.EventTarget().(*ButtonElement); ok {
+			if btn, ok := n.(*ButtonElement); ok {
 				if btn.IsDisabled() {
 					return
 				}

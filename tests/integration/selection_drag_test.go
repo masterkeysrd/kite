@@ -114,7 +114,7 @@ func TestHostSelectionDrag(t *testing.T) {
 
 func checkStaleOffsets(t *testing.T, doc dom.Document) {
 	body := doc.Body()
-	text := doc.CreateTextNode(strings.Repeat("a", 63), nil)
+	text := doc.CreateTextNode(strings.Repeat("a", 63))
 	body.AppendChild(text)
 	layout := &staleLayout{node: text, offset: 63}
 	var drag engine.SelectionDrag
@@ -136,7 +136,7 @@ func checkStaleOffsets(t *testing.T, doc dom.Document) {
 	drag.Handle(doc, layout, layout.node, move)
 	checkOffsets(t, doc.Selection(), 10, 33)
 
-	short := doc.CreateTextNode("short", nil)
+	short := doc.CreateTextNode("short")
 	body.AppendChild(short)
 	layout.node, layout.offset = short, 99
 	drag.Handle(doc, layout, layout.node, down)

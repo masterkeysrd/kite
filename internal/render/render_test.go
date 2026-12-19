@@ -3,15 +3,12 @@ package render
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
 type mockTarget struct{ internaldom.Target }
-
-func (m *mockTarget) EventTarget() event.EventTarget { return m }
 
 // probeFragment returns the cached probe fragment, or nil when the layout
 // caches were never allocated.

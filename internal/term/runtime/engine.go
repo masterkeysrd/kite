@@ -380,9 +380,6 @@ func (e *Terminal) Mount(root dom.Element) {
 
 var _ dom.Host = (*Terminal)(nil)
 
-// EventTarget returns the terminal itself.
-func (e *Terminal) EventTarget() event.EventTarget { return e }
-
 func (e *Terminal) DispatchEvent(ev event.Event) bool {
 	e.loop.AssertInTask()
 	e.dispatcher.DispatchLocal(ev, e)

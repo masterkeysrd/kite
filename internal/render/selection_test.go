@@ -34,22 +34,22 @@ func makeTextRunFragment(ro *Text, text string) *layout.Fragment {
 
 func TestResolveSelection_OutOfDOMOrderFragments(t *testing.T) {
 	doc := internaldom.NewDocument()
-	tbody := doc.CreateElement("tbody", nil)
-	tr1 := doc.CreateElement("tr", nil)
-	tdRelease := doc.CreateElement("td", nil)
-	txtRelease := doc.CreateTextNode("Release", nil)
+	tbody := doc.CreateElement("tbody")
+	tr1 := doc.CreateElement("tr")
+	tdRelease := doc.CreateElement("td")
+	txtRelease := doc.CreateTextNode("Release")
 	tdRelease.AppendChild(txtRelease)
 
-	tdBuild := doc.CreateElement("td", nil)
-	txtBuild := doc.CreateTextNode("Build", nil)
+	tdBuild := doc.CreateElement("td")
+	txtBuild := doc.CreateTextNode("Build")
 	tdBuild.AppendChild(txtBuild)
 
 	tr1.AppendChild(tdRelease)
 	tr1.AppendChild(tdBuild)
 
-	tr2 := doc.CreateElement("tr", nil)
-	tdPublish := doc.CreateElement("td", nil)
-	txtPublish := doc.CreateTextNode("Publish", nil)
+	tr2 := doc.CreateElement("tr")
+	tdPublish := doc.CreateElement("td")
+	txtPublish := doc.CreateTextNode("Publish")
 	tdPublish.AppendChild(txtPublish)
 	tr2.AppendChild(tdPublish)
 
@@ -171,7 +171,7 @@ func TestResolveSelection_OutOfDOMOrderFragments(t *testing.T) {
 
 func BenchmarkResolveSelection_1000Rows(b *testing.B) {
 	doc := internaldom.NewDocument()
-	list := doc.CreateElement("div", nil)
+	list := doc.CreateElement("div")
 	doc.AppendChild(list)
 
 	selColors := &stubSelectionComputed{
@@ -183,8 +183,8 @@ func BenchmarkResolveSelection_1000Rows(b *testing.B) {
 	children := make([]layout.FragmentLink, 0, 1000)
 	texts := make([]dom.TextNode, 0, 1000)
 	for i := range 1000 {
-		row := doc.CreateElement("div", nil)
-		txt := doc.CreateTextNode("Row text", nil)
+		row := doc.CreateElement("div")
+		txt := doc.CreateTextNode("Row text")
 		row.AppendChild(txt)
 		list.AppendChild(row)
 		texts = append(texts, txt)

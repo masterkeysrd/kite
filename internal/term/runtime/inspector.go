@@ -94,8 +94,8 @@ func (e *Terminal) isFocusVisible(n dom.Node) bool {
 	if cf == nil || e.focusManager.Reason() != focus.ReasonKeyboard {
 		return false
 	}
-	et := n.EventTarget()
-	return cf == n || (et != nil && (cf == et || cf.EventTarget() == et)) || cf == internaldom.Outer(n)
+
+	return internaldom.Outer(cf) == internaldom.Outer(n)
 }
 
 // KeyForNode returns a stable session key for n, creating one on first sight.
@@ -456,11 +456,7 @@ func (e *Terminal) snapshotNode(
 			IntrinsicStyle() style.Style
 		}
 
-		sp, ok := n.(styleProvider)
-		if !ok {
-			sp, ok = internaldom.Unwrap(n).(styleProvider)
-		}
-		if ok {
+		if sp, ok := n.(styleProvider); ok {
 			s.Default, _ = sp.DefaultStyle().MarshalJSON()
 			s.Raw, _ = sp.RawStyle().MarshalJSON()
 			s.Intrinsic, _ = sp.IntrinsicStyle().MarshalJSON()

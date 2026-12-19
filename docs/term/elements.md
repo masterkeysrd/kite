@@ -418,6 +418,46 @@ func pinNotice(doc dom.Document, notice dom.Element) func() {
 }
 ```
 
+## Define an element
+
+Embed `term/element.Custom` and choose one initializer per card:
+
+- `c.Init(c, "x-card")` starts detached like `element.Box()` for later adoption.
+- `c.InitIn(doc, c, "x-card")` starts detached like `element.NewBox(doc)`, with `doc` and its loop available immediately.
+
+Appending the card preserves its identity. Embedding `dom.Element` alone does not create a node.
+
+```go
+type CardElement struct{
+    element.Custom[CardElement]
+}
+
+func (*CardElement) DefaultStyle() style.Style {
+    return style.S().Width(style.Cells(24))
+}
+
+func NewCard() *CardElement {
+    c := &CardElement{}
+    c.Init(c, "x-card")
+    return c
+}
+
+func mountCard(doc dom.Document) {
+    c := NewCard()
+    c.OnClick(func(e *event.MouseEvent) {
+        if e.Target() == c {
+            c.SetStyle(style.S().Width(style.Cells(32)))
+        }
+    })
+    doc.Body().AppendChild(c)
+}
+```
+
+A click directly on the card overrides its default width. Its children are
+ordinary nodes: a click on a child bubbles with that child as `Target()` and
+`c` as `CurrentTarget()`. Implement `OnConnected()` and `OnDisconnected()`
+on `*CardElement` to start and clean up work each time it enters or leaves the tree.
+
 ## Available elements
 
 <!-- genref:start elements port=term -->

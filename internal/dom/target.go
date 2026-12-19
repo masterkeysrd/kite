@@ -19,6 +19,7 @@ type backedTarget interface {
 	listenerStorage() *Target
 }
 
+// ListenerStorage gives hosts private listener access but promotes only dom.EventTarget publicly.
 type ListenerStorage interface {
 	dom.EventTarget
 	backedTarget
@@ -40,9 +41,6 @@ var _ dom.Subscription = (*registration)(nil)
 func BindOwner(t ListenerStorage, verify func()) { t.listenerStorage().verify = verify }
 
 func (t *Target) listenerStorage() *Target { return t }
-
-// EventTarget returns the standalone target when not overridden by a host.
-func (t *Target) EventTarget() dom.EventTarget { return t }
 
 // DispatchEvent dispatches at a standalone target without a loop.
 func (t *Target) DispatchEvent(ev dom.Event) bool {
@@ -95,11 +93,6 @@ func (r *registration) Cancel() {
 func storageOf(target dom.EventTarget) *Target {
 	if backed, ok := target.(backedTarget); ok {
 		return backed.listenerStorage()
-	}
-	if node, ok := target.(dom.Node); ok {
-		if base := asBase(node); base != nil {
-			return &base.Target
-		}
 	}
 
 	return nil

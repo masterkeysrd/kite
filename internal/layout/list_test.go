@@ -95,7 +95,7 @@ func TestListLayout_OrdinalCalculation(t *testing.T) {
 	var domNodes []dom.Node
 
 	for i := range 5 {
-		el := doc.CreateElement("li", nil)
+		el := doc.CreateElement("li")
 		ro := &mockNode{self: el, style: &layout.Style{
 			Display:       layout.DisplayListItem,
 			ListStyleType: layout.ListStyleDecimal,
@@ -104,7 +104,7 @@ func TestListLayout_OrdinalCalculation(t *testing.T) {
 		if i > 0 {
 			domNodes[i-1].Parent().AppendChild(el)
 		} else {
-			parent := doc.CreateElement("ul", nil)
+			parent := doc.CreateElement("ul")
 			parent.AppendChild(el)
 		}
 
@@ -158,7 +158,7 @@ func (v *mockListLayout) GetLayoutStyle(n dom.Node) *layout.Style {
 
 func TestListLayout_InterruptedOrdinal(t *testing.T) {
 	doc := internaldom.NewDocument()
-	parent := doc.CreateElement("ul", nil)
+	parent := doc.CreateElement("ul")
 	doc.AppendChild(parent)
 
 	// Set a mock layout so computeOrdinal can check styles.
@@ -168,7 +168,7 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 	internaldom.BindHost(doc, host, &host.HostLoop)
 
 	createItem := func(isListItem bool) (dom.Node, layout.Node) {
-		el := doc.CreateElement("li", nil)
+		el := doc.CreateElement("li")
 		display := layout.DisplayBlock
 		if isListItem {
 			display = layout.DisplayListItem

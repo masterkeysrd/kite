@@ -261,11 +261,6 @@ func installPicker(
 		for n != nil && n.Kind() == dom.KindText {
 			n = n.Parent()
 		}
-		if n != nil {
-			if outer, ok := n.EventTarget().(dom.Node); ok && outer != nil {
-				n = outer
-			}
-		}
 		if n == doc {
 			return nil
 		}

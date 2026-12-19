@@ -318,20 +318,10 @@ func walkFragments(frag *layout.Fragment, origin layout.Point, clip layout.Rect,
 }
 
 func getBase(n any) any {
-	if n == nil {
-		return nil
-	}
 	if dn, ok := n.(dom.Node); ok {
-		curr := dn
-		for {
-			if u := internaldom.Unwrap(curr); u != nil && u != curr {
-				curr = u
-			} else {
-				break
-			}
-		}
-		return curr
+		return internaldom.Identity(dn)
 	}
+
 	return n
 }
 

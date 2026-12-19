@@ -33,16 +33,16 @@ type benchPipeline = Pipeline[benchComputed, benchComputed, int]
 
 func newBenchPipeline(rows, cols int) (*benchPipeline, dom.Element, []dom.Element) {
 	doc := internaldom.NewDocument()
-	root := doc.CreateElement("root", nil)
+	root := doc.CreateElement("root")
 	doc.AppendChild(root)
 
 	leaves := make([]dom.Element, 0, rows*cols)
 	for r := range rows {
-		row := doc.CreateElement("row", nil)
+		row := doc.CreateElement("row")
 		root.AppendChild(row)
 		for c := range cols {
-			cell := doc.CreateElement("cell", nil)
-			cell.AppendChild(doc.CreateTextNode(fmt.Sprintf("item-%d-%d", r, c), nil))
+			cell := doc.CreateElement("cell")
+			cell.AppendChild(doc.CreateTextNode(fmt.Sprintf("item-%d-%d", r, c)))
 			row.AppendChild(cell)
 			leaves = append(leaves, cell)
 		}
@@ -108,7 +108,7 @@ func BenchmarkPipelineRunFrame_Clean(b *testing.B) {
 func BenchmarkPipelineSync_DiffChild(b *testing.B) {
 	p, root, _ := newBenchPipeline(1, 100)
 	container := root.FirstChild().(dom.Element)
-	extra := p.Document.CreateElement("extra", nil)
+	extra := p.Document.CreateElement("extra")
 	b.ReportAllocs()
 	for b.Loop() {
 		container.AppendChild(extra)
@@ -173,7 +173,7 @@ func BenchmarkDocumentLayout_NodeAtPoint(b *testing.B) {
 		})
 	}
 	for i := range lines {
-		txt := doc.CreateTextNode(sample, nil)
+		txt := doc.CreateTextNode(sample)
 		ro := render.NewText(txt, nil)
 		rootFrag.Children = append(rootFrag.Children, layout.FragmentLink{
 			Offset: layout.Pt(0, layout.Unit(i)),

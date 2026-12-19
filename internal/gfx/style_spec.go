@@ -307,7 +307,9 @@ func resolve(n dom.Node, c style.Computed, state InteractionState) style.Compute
 				c.SelectionBackground = bg.Value()
 			}
 		}
-		c = el.IntrinsicStyle().Apply(c)
+		if !internalDOM.IsCustom(n) {
+			c = el.IntrinsicStyle().Apply(c)
+		}
 	}
 
 	applyElementStyle()

@@ -27,8 +27,9 @@ Search public nodes, never private UA children. Use `domtest.Within(node)` for a
 - `domtest.Expect(t, node)` stops on nil. Other mismatches report errors and continue.
   Check ID, class, text content, child count, children text, checked or disabled state,
   value, and focus (`ToBeFocused`, `ToNotBeFocused`). Use `ToHaveValueContaining` for
-  a substring instead of exact `ToHaveValue` equality. State checks prefer the public
-  element before unwrapping. Use an explicit fatal check before dependent operations.
+  a substring instead of exact `ToHaveValue` equality. State checks read the
+  capabilities of the node given to the assertion. Use an explicit fatal check before
+  dependent operations.
 
 Attach listeners before the action. Use `domtest.ExpectEvent(t, target, kind).ToFireWhen(action)`
 for one action or record a sequence until cleanup:

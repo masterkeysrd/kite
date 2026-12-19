@@ -14,9 +14,15 @@ type Dispatcher struct {
 	Host      dom.Host
 	Scope     callbackScope
 	Context   context.Context
-	paths     []dom.EventTarget
-	targets   []dom.EventTarget
+	entries   []dispatchEntry
 	listeners []*registration
+}
+
+type dispatchEntry struct {
+	current dom.EventTarget
+	visible dom.EventTarget
+	storage *Target
+	node    *BaseNode
 }
 
 var detachedDispatchers struct {
@@ -82,21 +88,48 @@ func releaseDetached(d *Dispatcher) {
 }
 
 func (d *Dispatcher) dispatchFrom(target dom.Node, e dom.Event) {
-	start := len(d.paths)
-	d.paths = AppendEventPath(d.paths, target)
-	defer func() {
-		clear(d.paths[start:])
-		d.paths = d.paths[:start]
-	}()
+	start := len(d.entries)
+	defer d.releaseEntries(start)
 
-	d.Dispatch(e, d.paths[start:])
+	for target != nil {
+		node := asBase(target)
+		d.appendEntry(target, node)
+		target = eventParent(target, node)
+	}
+
+	d.dispatch(e, d.entries[start:], d.Host)
+}
+
+func (d *Dispatcher) appendEntry(current dom.EventTarget, node *BaseNode) {
+	var storage *Target
+	if node != nil {
+		storage = &node.Target
+	} else {
+		storage = storageOf(current)
+	}
+
+	d.entries = append(d.entries, dispatchEntry{current: current, storage: storage, node: node})
+}
+
+func (d *Dispatcher) resolve(path []dom.EventTarget) []dispatchEntry {
+	start := len(d.entries)
+	for _, current := range slices.Backward(path) {
+		d.appendEntry(current, asBase(current))
+	}
+
+	return d.entries[start:]
+}
+
+func (d *Dispatcher) releaseEntries(start int) {
+	clear(d.entries[start:])
+	d.entries = d.entries[:start]
 }
 
 // AppendEventPath appends the root-to-target nodes on the owning loop.
 // Overlays continue at the anchor instead of a layout parent.
 func AppendEventPath(path []dom.EventTarget, target dom.Node) []dom.EventTarget {
 	start := len(path)
-	for node := target; node != nil; node = eventParent(node) {
+	for node := target; node != nil; node = eventParent(node, asBase(node)) {
 		path = append(path, node)
 	}
 	slices.Reverse(path[start:])
@@ -104,19 +137,30 @@ func AppendEventPath(path []dom.EventTarget, target dom.Node) []dom.EventTarget 
 	return path
 }
 
-func eventParent(node dom.Node) dom.Node {
-	if parent := node.Parent(); parent != nil {
+func eventParent(node dom.Node, base *BaseNode) dom.Node {
+	if base != nil {
+		base.assertInTask()
+		if base.parent != nil {
+			return base.parent
+		}
+		if base.inUASubtree {
+			return base.outer
+		}
+		node = base.self
+	} else if parent := node.Parent(); parent != nil {
 		return parent
 	}
-	if IsUANode(node) {
-		return Outer(node)
-	}
-	if overlay, ok := Outer(node).(dom.AnchoredOverlay); ok {
+
+	if overlay, ok := node.(dom.AnchoredOverlay); ok {
 		if anchor := overlay.Anchor(); anchor != nil {
 			return anchor
 		}
 	}
-	if node.IsConnected() && node.Kind() != dom.KindDocument {
+	if base != nil {
+		if base.connected && base.kind != dom.KindDocument {
+			return base.ownerDocument
+		}
+	} else if node.IsConnected() && node.Kind() != dom.KindDocument {
 		return node.OwnerDocument()
 	}
 
@@ -125,15 +169,17 @@ func eventParent(node dom.Node) dom.Node {
 
 // Dispatch routes e along a root-to-target path on the owning loop.
 func (d *Dispatcher) Dispatch(e dom.Event, path []dom.EventTarget) {
-	d.dispatch(e, path, d.Host)
+	defer d.releaseEntries(len(d.entries))
+	d.dispatch(e, d.resolve(path), d.Host)
 }
 
 // DispatchLocal delivers only to target, without visiting the document's host.
 func (d *Dispatcher) DispatchLocal(e dom.Event, target dom.EventTarget) {
-	d.dispatch(e, []dom.EventTarget{target}, nil)
+	defer d.releaseEntries(len(d.entries))
+	d.dispatch(e, d.resolve([]dom.EventTarget{target}), nil)
 }
 
-func (d *Dispatcher) dispatch(e dom.Event, path []dom.EventTarget, host dom.Host) {
+func (d *Dispatcher) dispatch(e dom.Event, path []dispatchEntry, host dom.Host) {
 	ev, ok := e.(dispatchable)
 	if !ok || len(path) == 0 {
 		return
@@ -147,7 +193,7 @@ func (d *Dispatcher) dispatch(e dom.Event, path []dom.EventTarget, host dom.Host
 		action()
 	}
 	if !e.DefaultPrevented() {
-		if handler, ok := path[len(path)-1].(dom.DefaultActionHandler); ok {
+		if handler, ok := path[0].current.(dom.DefaultActionHandler); ok {
 			handler.HandleDefaultAction(e)
 		}
 	}
@@ -168,80 +214,78 @@ type route[S steps] struct {
 // ancestor. A true result replaces that ancestor's listeners.
 func DispatchSteps[S steps](d *Dispatcher, e dom.Event, path []dom.EventTarget, hook S) {
 	if ev, ok := e.(dispatchable); ok && len(path) != 0 {
-		propagate(d, ev, path, route[S]{host: d.Host, hook: hook})
+		defer d.releaseEntries(len(d.entries))
+		propagate(d, ev, d.resolve(path), route[S]{host: d.Host, hook: hook})
 	}
 }
 
-func propagate[S steps](d *Dispatcher, e dispatchable, path []dom.EventTarget, r route[S]) {
-	start := len(d.targets)
-	targets := d.retarget(path)
-	defer func() {
-		clear(d.targets[start:])
-		d.targets = d.targets[:start]
-	}()
-
+func propagate[S steps](d *Dispatcher, e dispatchable, path []dispatchEntry, r route[S]) {
+	retarget(path)
 	last := len(path) - 1
 	base := e.eventBase()
 	base.ctx = d.Context
-	if _, documentRoot := path[0].(*Document); !documentRoot {
+	base.phase = dom.PhaseCapture
+
+	var host *Target
+	if _, documentRoot := path[last].current.(*Document); documentRoot && r.host != nil {
+		host = storageOf(r.host)
+		base.target, base.currentTarget = path[last].visible, r.host
+		d.invoke(e, base, host, nil)
+	} else {
 		r.host = nil
 	}
-
-	base.phase = dom.PhaseCapture
-	if r.host != nil {
-		base.target, base.currentTarget = targets[0], r.host
-		d.invoke(e, base)
-	}
-	for i, node := range path[:last] {
+	for i := last; i > 0; i-- {
 		if base.propagationStop {
 			return
 		}
-		base.target, base.currentTarget = targets[i], node
-		d.invoke(e, base)
+		entry := &path[i]
+		base.target, base.currentTarget = entry.visible, entry.current
+		d.invoke(e, base, entry.storage, entry.node)
 	}
 	if base.propagationStop {
 		return
 	}
 
 	base.phase = dom.PhaseTarget
-	base.target, base.currentTarget = path[last], path[last]
-	d.invoke(e, base)
+	base.target, base.currentTarget = path[0].current, path[0].current
+	d.invoke(e, base, path[0].storage, path[0].node)
 	r.hook.Step(last)
 	if base.propagationStop || !base.init.Bubbles {
 		return
 	}
 
 	base.phase = dom.PhaseBubble
-	for i := last - 1; i >= 0; i-- {
+	for i := 1; i <= last; i++ {
 		if base.propagationStop {
 			return
 		}
-		base.target, base.currentTarget = targets[i], path[i]
-		if !r.hook.Step(i) {
-			d.invoke(e, base)
+		entry := &path[i]
+		base.target, base.currentTarget = entry.visible, entry.current
+		if !r.hook.Step(last - i) {
+			d.invoke(e, base, entry.storage, entry.node)
 		}
 	}
 	if r.host != nil && !base.propagationStop {
-		base.target, base.currentTarget = targets[0], r.host
-		d.invoke(e, base)
+		base.target, base.currentTarget = path[last].visible, r.host
+		d.invoke(e, base, host, nil)
 	}
 }
 
-func (d *Dispatcher) invoke(e dom.Event, base *BaseEvent) {
-	target := base.currentTarget
-	if base.init.Interaction && isDisabled(target) {
+func (d *Dispatcher) invoke(e dom.Event, base *BaseEvent, storage *Target, node *BaseNode) {
+	if storage == nil || len(storage.listeners) == 0 {
 		return
 	}
-	storage := storageOf(target)
-	if storage == nil {
+	if base.init.Interaction && isDisabled(base.currentTarget, node) {
+		return
+	}
+
+	group := storage.listeners[base.typ]
+	if len(group) == 0 {
 		return
 	}
 
 	start := len(d.listeners)
-	d.listeners = append(d.listeners, storage.listeners[base.typ]...)
-	if start == len(d.listeners) {
-		return
-	}
+	d.listeners = append(d.listeners, group...)
 	defer func() {
 		clear(d.listeners[start:])
 		d.listeners = d.listeners[:start]
@@ -290,29 +334,23 @@ func (d *Dispatcher) invokeListener(e dom.Event, base *BaseEvent, reg *registrat
 	}
 }
 
-func (d *Dispatcher) retarget(path []dom.EventTarget) []dom.EventTarget {
-	start := len(d.targets)
-	d.targets = slices.Grow(d.targets, len(path))[:start+len(path)]
-	targets := d.targets[start:]
-	current := path[len(path)-1]
-	for i := len(path) - 1; i > 0; i-- {
-		targets[i] = current
-		parent := path[i-1]
-		if path[i].EventTarget() == parent {
-			current = parent
-			if outer := parent.EventTarget(); outer != nil {
-				current = outer
-			}
+func retarget(path []dispatchEntry) {
+	visible := path[0].current
+	path[0].visible = visible
+	for i := 1; i < len(path); i++ {
+		child := path[i-1].node
+		if child != nil && child.inUASubtree && child.outer == path[i].current {
+			visible = path[i].current
 		}
+		path[i].visible = visible
 	}
-	targets[0] = current
-
-	return targets
 }
 
-func isDisabled(target dom.EventTarget) bool {
-	if visible, ok := target.EventTarget().(dom.DisabledState); ok && visible.IsDisabled() {
-		return true
+func isDisabled(target dom.EventTarget, node *BaseNode) bool {
+	if node != nil && node.inUASubtree {
+		if visible, ok := node.outer.(dom.DisabledState); ok && visible.IsDisabled() {
+			return true
+		}
 	}
 	disabled, ok := target.(dom.DisabledState)
 

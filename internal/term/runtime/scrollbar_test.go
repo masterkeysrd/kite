@@ -35,13 +35,13 @@ func BenchmarkHitTestScrollbar_1000Nodes(b *testing.B) {
 
 		titleBox := element.NewBox(doc)
 		titleBox.Style(style.S().Width(style.Pct(50)))
-		titleBox.AppendChild(doc.CreateTextNode(fmt.Sprintf("Item Title #%d", i), nil))
+		titleBox.AppendChild(doc.CreateTextNode(fmt.Sprintf("Item Title #%d", i)))
 
 		badge := element.NewBox(doc)
 		badge.Style(style.S().
 			Background(color.RGBA{R: 100, G: 200, B: 100, A: 255}).
 			Padding(0, 1))
-		badge.AppendChild(doc.CreateTextNode("ACTIVE", nil))
+		badge.AppendChild(doc.CreateTextNode("ACTIVE"))
 
 		row.AppendChild(titleBox)
 		row.AppendChild(badge)

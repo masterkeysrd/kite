@@ -163,7 +163,7 @@ func (b *elementBase[Self]) CursorNavigable(v bool) *Self {
 	b.assertMutable()
 	b.cursorNavigable = v
 	if v && b.caret == nil {
-		b.caret = &CaretController{Element: b.Element}
+		b.caret = &CaretController{Element: any(b.self).(dom.Element)}
 	}
 	return b.self
 }
@@ -184,7 +184,7 @@ func (b *elementBase[Self]) MoveCaret(dir dom.Direction) (boundaryReached bool) 
 	if !b.cursorNavigable || b.caret == nil {
 		return true // Default: boundary reached immediately (jump focus)
 	}
-	layout := dom.LayoutOf(b.Element)
+	layout := dom.LayoutOf(any(b.self).(dom.Element))
 	_, boundaryReached = b.caret.Move(dir, layout)
 	if !boundaryReached {
 		b.updateSelection()

@@ -504,14 +504,12 @@ func eventually(t *testing.T, check func() bool, timeout time.Duration) {
 }
 
 type memoryForm struct {
-	dom.Element
+	internaldom.ElementStorage
 	values map[string]any
 }
 
 var _ dom.FormElement = (*memoryForm)(nil)
-var _ dom.Wrapper = (*memoryForm)(nil)
-
-func (f *memoryForm) Unwrap() dom.Node { return f.Element }
+var _ internaldom.ElementStorage = (*memoryForm)(nil)
 
 func (f *memoryForm) Values() map[string]any {
 	return maps.Clone(f.values)
@@ -547,7 +545,7 @@ type formReset struct {
 func (e *formReset) AfterReset(fn func()) { e.after = fn }
 
 type nameControl struct {
-	dom.Element
+	internaldom.ElementStorage
 	form *memoryForm
 }
 
@@ -559,11 +557,11 @@ func (c *nameControl) Value() any { return c.form.values[c.Name()] }
 func TestFormRefChangeBlurAndReset(t *testing.T) {
 	doc := internaldom.NewDocument()
 	node := &memoryForm{}
-	node.Element = doc.CreateElement("form", node)
+	node.ElementStorage = internaldom.NewElement(doc, "form", node)
 	input := &nameControl{form: node}
-	input.Element = doc.CreateElement("input", input)
-	doc.AppendChild(node.Element)
-	node.AppendChild(input.Element)
+	input.ElementStorage = internaldom.NewElement(doc, "input", input)
+	doc.AppendChild(node)
+	node.AppendChild(input)
 	var api form.API[profile]
 	app := kitex.FC("FormEvents", func(kitex.NoProps) kitex.Node {
 		api = form.Use(form.Options[profile]{Mode: form.ValidateOnBlur, Validate: validateProfile})
@@ -593,7 +591,7 @@ func TestFormRefChangeBlurAndReset(t *testing.T) {
 
 func TestResetSynchronizesOptionalFormRef(t *testing.T) {
 	node := &memoryForm{values: map[string]any{"name": "before"}}
-	node.Element = internaldom.NewDocument().CreateElement("form", node)
+	node.ElementStorage = internaldom.NewElement(internaldom.NewDocument(), "form", node)
 	var api form.API[TestData]
 	app := kitex.FC("FormRef", func(kitex.NoProps) kitex.Node {
 		api = form.Use(form.Options[TestData]{})

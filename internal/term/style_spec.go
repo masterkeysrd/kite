@@ -145,7 +145,7 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecO
 	// override. Only applied when the element has intrinsic properties set
 	// (sparse: most elements return an empty style.S() and Apply is a no-op).
 	var intrinsic style.Style
-	if sp != nil {
+	if sp != nil && !internaldom.IsCustom(n) {
 		intrinsic = sp.IntrinsicStyle()
 	}
 	c = intrinsic.Apply(c)
@@ -226,8 +226,7 @@ func computePseudoState(n dom.Node, de internaldom.DirtyElement, opts StyleSpecO
 			if cf == nil || internaldom.IsUANode(n) {
 				return
 			}
-			et := n.EventTarget()
-			isFocused := cf == n || (et != nil && (cf == et || cf.EventTarget() == et)) || cf == outer
+			isFocused := internaldom.Outer(cf) == internaldom.Outer(n)
 			if isFocused {
 				ps |= style.PseudoFocus
 				ps |= style.PseudoFocusWithin

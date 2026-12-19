@@ -80,7 +80,7 @@ func TestScrollbarThumbMetrics(t *testing.T) {
 
 func TestScrollbarController_DragAndPage(t *testing.T) {
 	doc := internaldom.NewDocument()
-	el := doc.CreateElement("box", nil)
+	el := doc.CreateElement("box")
 	doc.AppendChild(el)
 	ro := render.NewBox(el, el)
 
@@ -179,7 +179,7 @@ func TestScrollbarController_DragAndPage(t *testing.T) {
 
 func TestScrollbarController_SnapScroll(t *testing.T) {
 	doc := internaldom.NewDocument()
-	el := doc.CreateElement("box", nil)
+	el := doc.CreateElement("box")
 	doc.AppendChild(el)
 	ro := render.NewBox(el, el)
 
@@ -209,7 +209,7 @@ func TestScrollbarController_SnapScroll(t *testing.T) {
 
 func BenchmarkScrollbarController_DragMove(b *testing.B) {
 	doc := internaldom.NewDocument()
-	el := doc.CreateElement("box", nil)
+	el := doc.CreateElement("box")
 	doc.AppendChild(el)
 	ro := render.NewBox(el, el)
 	lookup := func(dom.Node) render.Object { return ro }

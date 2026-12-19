@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
@@ -25,15 +26,14 @@ import (
 // IntrinsicStyle(), modelling a replaced element like <input>. It also serves
 // as a render.CustomObjectProvider to get its own render.Box.
 type intrinsicClipElement struct {
-	dom.Element
+	internaldom.ElementStorage
 	rawStyle style.Style
 }
 
 func newIntrinsicClipElement(doc dom.Document, rawStyle style.Style) *intrinsicClipElement {
-	e := &intrinsicClipElement{
-		Element:  doc.CreateElement("clip-input", nil),
-		rawStyle: rawStyle,
-	}
+	e := &intrinsicClipElement{rawStyle: rawStyle}
+	e.ElementStorage = internaldom.NewElement(doc, "clip-input", e)
+
 	return e
 }
 
@@ -42,7 +42,6 @@ func (e *intrinsicClipElement) DefaultStyle() style.Style { return style.S() }
 func (e *intrinsicClipElement) IntrinsicStyle() style.Style {
 	return style.S().OverflowX(style.OverflowClip)
 }
-func (e *intrinsicClipElement) Unwrap() dom.Node   { return e.Element }
 func (e *intrinsicClipElement) IsDirtyStyle() bool { return false }
 
 var _ render.CustomObjectProvider = (*intrinsicClipElement)(nil)
@@ -75,7 +74,7 @@ func TestIntrinsicStyle_OverflowClipResistsAuthorOverride(t *testing.T) {
 	clipEl.AppendChild(child)
 
 	// Wrap in a root box.
-	root := doc.CreateElement("root", nil)
+	root := doc.CreateElement("root")
 	root.AppendChild(clipEl)
 	eng.Mount(root)
 

@@ -23,7 +23,7 @@ import (
 
 func TestUseKeyLifecycle(t *testing.T) {
 	doc := term.NewDocument()
-	container := doc.CreateElement("container", nil)
+	container := doc.CreateElement("container")
 	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
@@ -116,7 +116,7 @@ func TestUseFocus(t *testing.T) {
 		}, kitex.Text("Focus me!"))
 	})
 
-	container := doc.CreateElement("container", nil)
+	container := doc.CreateElement("container")
 	root := ui.CreateRoot(container)
 	defer root.Unmount()
 
@@ -193,7 +193,7 @@ func TestUseKeyboard(t *testing.T) {
 
 	// TestUseKeyboard_HandlerCalled
 	// We need to simulate the macro/micro loop to flush the UseEffect
-	container := doc.CreateElement("container", nil)
+	container := doc.CreateElement("container")
 	root := ui.CreateRoot(container)
 	defer root.Unmount()
 

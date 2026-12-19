@@ -4,17 +4,27 @@ import "github.com/masterkeysrd/kite/core/dom"
 
 // Replaced wraps a logical leaf with port-owned content instead of children.
 type Replaced struct {
-	dom.Element
+	ElementStorage
 	// Content holds the port's retained data, not a render object.
 	Content    any
 	invalidate func()
 }
 
 var _ dom.Element = (*Replaced)(nil)
-var _ dom.Wrapper = (*Replaced)(nil)
+var _ ElementStorage = (*Replaced)(nil)
 
-// Unwrap returns the underlying logical element.
-func (r *Replaced) Unwrap() dom.Node { return r.Element }
+func (r *Replaced) inner() dom.Node { return r }
+
+// ReplacedContent returns the retained source of a replaced element, if present.
+func ReplacedContent(n dom.Node) *Replaced {
+	if el, ok := n.(ElementStorage); ok {
+		source, _ := el.inner().(*Replaced)
+
+		return source
+	}
+
+	return nil
+}
 
 // Bind attaches the loop's paint invalidator, or detaches it with nil.
 func (r *Replaced) Bind(invalidate func()) { r.invalidate = invalidate }

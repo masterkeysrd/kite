@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -56,9 +55,7 @@ func (n *fakeNode) Contains(target dom.Node) bool {
 	return n.containsNode != nil && n.containsNode == target
 }
 func (n *fakeNode) ChildNodes() iter.Seq[dom.Node] { return nil }
-func (n *fakeNode) Unwrap() dom.Node               { return nil }
 func (n *fakeNode) TextContent() string            { return "" }
-func (n *fakeNode) EventTarget() event.EventTarget { return nil }
 
 func (n *fakeNode) TagName() string                          { return "fake" }
 func (n *fakeNode) ID() string                               { return "" }
@@ -764,7 +761,7 @@ func BenchmarkResolver_FullResolve_RealElements(b *testing.B) {
 	nodes := make([]dom.Element, 1000)
 	ros := make([]render.Object, 1000)
 	for i := range 1000 {
-		nodes[i] = doc.CreateElement("div", nil)
+		nodes[i] = doc.CreateElement("div")
 		ros[i] = render.NewBox(nodes[i], nil)
 		if i > 0 {
 			ros[i-1].InsertChild(ros[i], nil)

@@ -26,7 +26,7 @@ func Expect(tb testing.TB, node dom.Node) *Assertion {
 
 func state[T any](a *Assertion) (T, bool) {
 	a.tb.Helper()
-	value, ok := trait[T](a.node, unwrapFallback)
+	value, ok := a.node.(T)
 	if !ok {
 		a.tb.Errorf("%T does not implement %T", a.node, new(T))
 	}
@@ -55,7 +55,7 @@ func (a *Assertion) check(name string, got, want any, msgs []any) {
 // ToHaveID checks the element ID.
 func (a *Assertion) ToHaveID(want string, msgs ...any) *Assertion {
 	a.tb.Helper()
-	if id, ok := unwrapFallback.ID(a.node); !ok || id != want {
+	if id, ok := readState.ID(a.node); !ok || id != want {
 		a.tb.Errorf("ID = %q (element: %t), want %q%s", id, ok, want, suffix(msgs))
 	}
 	return a
@@ -74,7 +74,7 @@ func (a *Assertion) ToHaveClass(want string, msgs ...any) *Assertion {
 // cannot be compared are reported as errors.
 func (a *Assertion) ToHaveValue(want any, msgs ...any) *Assertion {
 	a.tb.Helper()
-	if v, ok := unwrapFallback.Value(a.node); ok {
+	if v, ok := readState.Value(a.node); ok {
 		a.check("value", v, want, msgs)
 	} else {
 		a.tb.Errorf("%T is not a form control%s", a.node, suffix(msgs))
@@ -85,7 +85,7 @@ func (a *Assertion) ToHaveValue(want any, msgs ...any) *Assertion {
 // ToHaveValueContaining checks a substring of a string-valued form control.
 func (a *Assertion) ToHaveValueContaining(want string, msgs ...any) *Assertion {
 	a.tb.Helper()
-	v, ok := unwrapFallback.Value(a.node)
+	v, ok := readState.Value(a.node)
 	if !ok {
 		a.tb.Errorf("%T is not a form control%s", a.node, suffix(msgs))
 		return a
@@ -113,7 +113,7 @@ func (a *Assertion) aria(name string, want bool, msgs []any) {
 // ToBeChecked checks the checked state, not the submission value.
 func (a *Assertion) ToBeChecked(want bool, msgs ...any) *Assertion {
 	a.tb.Helper()
-	if c, ok := trait[dom.Checkable](a.node, unwrapFallback); ok {
+	if c, ok := a.node.(dom.Checkable); ok {
 		a.check("checked", c.Checked(), want, msgs)
 	} else {
 		a.aria("checked", want, msgs)
@@ -124,7 +124,7 @@ func (a *Assertion) ToBeChecked(want bool, msgs ...any) *Assertion {
 // ToBeDisabled checks whether the control is disabled.
 func (a *Assertion) ToBeDisabled(want bool, msgs ...any) *Assertion {
 	a.tb.Helper()
-	if v, ok := unwrapFallback.Disabled(a.node); ok {
+	if v, ok := readState.Disabled(a.node); ok {
 		a.check("disabled", v, want, msgs)
 	} else {
 		a.aria("disabled", want, msgs)

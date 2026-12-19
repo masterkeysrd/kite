@@ -34,12 +34,12 @@ func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 		checkedGlyph:   "[X]",
 	}
 
-	el := doc.CreateElement("checkbox", c)
+	el := newStorage(doc, "checkbox", c)
 	c.initBase(el, c, elementStyles{Intrinsic: &displayInlineBlockStyle})
 
 	// UA Shadow Subtree: a box containing the glyph text.
-	c.uaText = doc.CreateTextNode(c.currentGlyph(), nil)
-	uaBox := doc.CreateElement("ua-checkbox-box", nil)
+	c.uaText = doc.CreateTextNode(c.currentGlyph())
+	uaBox := doc.CreateElement("ua-checkbox-box")
 	uaBox.AppendChild(c.uaText)
 	internaldom.AttachUARoot(el, uaBox)
 
@@ -180,7 +180,7 @@ func (c *CheckboxElement) SetDisabled(v bool) {
 		return
 	}
 	c.disabled = v
-	if d := internaldom.AsDirtyElement(c.Element); d != nil {
+	if d := internaldom.AsDirtyElement(c); d != nil {
 		d.MarkStyleDirty()
 	}
 }

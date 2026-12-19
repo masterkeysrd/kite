@@ -38,7 +38,7 @@ type menuProjection struct {
 func (p *menuProjection) build(m menu.Menu, role dom.Role) dom.Element {
 	p.items = make(map[dom.Element]menu.Item)
 	doc := internaldom.NewDocument()
-	p.root = doc.CreateElement(string(role), nil)
+	p.root = doc.CreateElement(string(role))
 	p.root.SetAttribute("role", string(role))
 	doc.Body().AppendChild(p.root)
 	p.appendItems(p.root, m)
@@ -52,7 +52,7 @@ func (p *menuProjection) appendItems(parent dom.Element, m menu.Menu) {
 		if it.Kind == menu.KindSeparator {
 			continue
 		}
-		el := doc.CreateElement("menuitem", nil)
+		el := doc.CreateElement("menuitem")
 		label, _, _ := chrome.ParseAccessKey(it.Label)
 		el.SetID(it.ID)
 		el.SetAttribute("role", "menuitem")
@@ -61,11 +61,11 @@ func (p *menuProjection) appendItems(parent dom.Element, m menu.Menu) {
 		if it.IsCheckable() {
 			el.SetAttribute("aria-checked", strconv.FormatBool(it.Checked))
 		}
-		el.AppendChild(doc.CreateTextNode(label, nil))
+		el.AppendChild(doc.CreateTextNode(label))
 		parent.AppendChild(el)
 		p.items[el] = it
 		if it.Kind == menu.KindSubmenu {
-			sub := doc.CreateElement("menu", nil)
+			sub := doc.CreateElement("menu")
 			sub.SetAttribute("role", "menu")
 			sub.SetAttribute("aria-label", label)
 			el.AppendChild(sub)

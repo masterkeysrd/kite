@@ -60,9 +60,15 @@ load the `dom-operations` skill.
   `render.Overlay` from `dom.AnchoredOverlay` and resolves anchor bounds.
 
 **Identity and adoption**
-- Every `dom.Element` has an `outer` back-pointer so `event.Target()`, `GetElementByID()` and
-  `RenderObject.Node()` return the outermost user-visible wrapper.
-- Never reset `outer` to nil on detach; identity must stay stable.
+- Bind an element's identity once, at creation. Never re-point it, including on adoption and
+  detach. The tree, queries and events always return that element (`TestParentIdentity`).
+- Never export a field or method that reaches the storage behind an element. Embed
+  `internaldom.ElementStorage` / `TextStorage` only through an unexported alias; engine code
+  reaches storage through `internal/dom`, never through the public tree.
+- Never wrap an existing element to add behaviour; embed `element.Custom`. Only nodes Kite
+  created enter the tree (`TestRejectEmbeddedElement`).
+- Dispatch resolves each path element's storage once; never call tree methods on created
+  elements inside the walk (`BenchmarkDispatchEventDepth10`, 0 allocs).
 
 **UA shadow subtree**
 - Hosts attach a closed subtree with `internaldom.AttachUARoot(host, root)` in their
@@ -71,8 +77,10 @@ load the `dom-operations` skill.
   expose UA nodes.
 - Engine phases (Sync, Style, Layout, Paint) walk `internaldom.LayoutChildren(n)`, never
   `n.ChildNodes()`. Never use `LayoutChildren` in author-facing code.
-- UA nodes point `outer` at the host (`setOuterRecursive`) and never implement `dom.Focusable`.
-  `internaldom.IsUANode(n)` is O(1) via the `inUASubtree` flag.
+- Never set a UA node's identity or parent to its host. Use `internaldom.Outer(n)` only for
+  what is visible outside the subtree (event targets, focus, inspection).
+- UA nodes never implement `dom.Focusable`. `internaldom.IsUANode(n)` is O(1) via the
+  `inUASubtree` flag.
 
 **Focus**
 - Focus state and navigation operate on the logical `dom.Node` tree, using `dom.Focusable` and
@@ -92,8 +100,7 @@ load the `dom-operations` skill.
   `GetBoundingClientRect`, flipping sides on overflow and using best fit when both overflow.
 - Overlays default to `Display: InlineBlock` so they shrink-wrap. Overlays without a custom
   positioner fall back to margin-based absolute positioning relative to the viewport.
-- `element.Dialog` traps focus with `dom.FocusScope`. Use public wrappers as scope roots
-  and autofocus targets; unwrapping can lose focusability and identity.
+- `element.Dialog` traps focus with `dom.FocusScope`.
 
 **Animation**
 - `RequestAnimationFrame` callbacks are cancellable one-shots; the engine snapshots the queue

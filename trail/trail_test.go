@@ -91,7 +91,7 @@ func TestTrailStaticReleasesBox(t *testing.T) {
 						return
 					}
 					if parent := ref.Current.Parent().Parent(); parent != nil {
-						outer, _ := parent.EventTarget().(*element.BoxElement)
+						outer, _ := parent.(*element.BoxElement)
 						box = weak.Make(outer)
 					}
 				})

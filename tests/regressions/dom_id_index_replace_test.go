@@ -17,14 +17,14 @@ import (
 
 func TestDocumentIDIndex_ImperativeReplaceKeepsNewElement(t *testing.T) {
 	doc := term.NewDocument()
-	root := doc.CreateElement("div", nil)
+	root := doc.CreateElement("div")
 	doc.AppendChild(root)
 
-	oldEl := doc.CreateElement("span", nil)
+	oldEl := doc.CreateElement("span")
 	oldEl.SetID("stage")
 	root.AppendChild(oldEl)
 
-	newEl := doc.CreateElement("p", nil)
+	newEl := doc.CreateElement("p")
 	newEl.SetID("stage")
 	root.AppendChild(newEl)
 	root.RemoveChild(oldEl)
@@ -41,14 +41,14 @@ func TestDocumentIDIndex_ImperativeReplaceKeepsNewElement(t *testing.T) {
 
 func TestDocumentIDIndex_SetIDOnReplacedElementKeepsNewElement(t *testing.T) {
 	doc := term.NewDocument()
-	root := doc.CreateElement("div", nil)
+	root := doc.CreateElement("div")
 	doc.AppendChild(root)
 
-	oldEl := doc.CreateElement("span", nil)
+	oldEl := doc.CreateElement("span")
 	oldEl.SetID("stage")
 	root.AppendChild(oldEl)
 
-	newEl := doc.CreateElement("p", nil)
+	newEl := doc.CreateElement("p")
 	root.AppendChild(newEl)
 	newEl.SetID("stage")
 

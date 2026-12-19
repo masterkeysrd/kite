@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -37,13 +36,11 @@ func (m *mockTextSource) LastChild() dom.Node                      { return nil 
 func (m *mockTextSource) HasChildNodes() bool                      { return false }
 func (m *mockTextSource) Contains(dom.Node) bool                   { return false }
 func (m *mockTextSource) ChildNodes() iter.Seq[dom.Node]           { return nil }
-func (m *mockTextSource) Unwrap() dom.Node                         { return nil }
 func (m *mockTextSource) TextContent() string                      { return m.data }
 func (m *mockTextSource) NeedsSync() bool                          { return false }
 func (m *mockTextSource) ChildNeedsSync() bool                     { return false }
 func (m *mockTextSource) MarkNeedsSync()                           {}
 func (m *mockTextSource) ClearSyncFlags()                          {}
-func (m *mockTextSource) EventTarget() event.EventTarget           { return nil }
 
 func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 	// Container: Width 34, Padding 2. Available content width = 30.

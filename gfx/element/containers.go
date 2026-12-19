@@ -14,7 +14,7 @@ var _ Element = (*BoxElement)(nil)
 // NewBox creates a detached box in doc with the given children.
 func NewBox(doc dom.Document, children ...any) *BoxElement {
 	el := &BoxElement{}
-	el.initBase(doc.CreateElement("box", el), el, elementStyles{})
+	el.initBase(newStorage(doc, "box", el), el, elementStyles{})
 	return el.AddChild(children...)
 }
 
@@ -33,7 +33,7 @@ var _ Element = (*TextElement)(nil)
 // NewText creates a detached text container in doc with the given children.
 func NewText(doc dom.Document, children ...any) *TextElement {
 	el := &TextElement{}
-	el.initBase(doc.CreateElement("text", el), el, elementStyles{Default: &displayInlineStyle})
+	el.initBase(newStorage(doc, "text", el), el, elementStyles{Default: &displayInlineStyle})
 	return el.AddChild(children...)
 }
 

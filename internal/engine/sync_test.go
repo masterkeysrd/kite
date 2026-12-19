@@ -16,9 +16,9 @@ func TestFlushSubtreeCacheSizes(t *testing.T) {
 			liveObject := p.renderMap[live[0]]
 			flush := func(count int) {
 				for range count {
-					row := p.Document.CreateElement("row", nil)
-					span := p.Document.CreateElement("span", nil)
-					span.AppendChild(p.Document.CreateTextNode("log", nil))
+					row := p.Document.CreateElement("row")
+					span := p.Document.CreateElement("span")
+					span.AppendChild(p.Document.CreateTextNode("log"))
 					row.AppendChild(span)
 					if name == "mounted" {
 						root.AppendChild(row)
@@ -58,14 +58,14 @@ func TestSyncReleasesRemovedNode(t *testing.T) {
 	for _, name := range []string{"leaf", "subtree", "siblings", "standalone"} {
 		t.Run(name, func(t *testing.T) {
 			p, root, _ := newBenchPipeline(0, 0)
-			n, ok := p.Document.CreateElement("child", nil).(*internaldom.Element)
+			n, ok := p.Document.CreateElement("child").(*internaldom.Element)
 			if !ok {
 				t.Fatal("unexpected element type")
 			}
 			ptr := weak.Make(n)
 			if name == "standalone" {
-				child := p.Document.CreateElement("child", nil)
-				child.AppendChild(p.Document.CreateTextNode("row", nil))
+				child := p.Document.CreateElement("child")
+				child.AppendChild(p.Document.CreateTextNode("row"))
 				n.AppendChild(child)
 				ro := p.CreateSubtree(n)
 				if p.renderMap[n] != ro {
@@ -74,7 +74,7 @@ func TestSyncReleasesRemovedNode(t *testing.T) {
 				p.ForgetSubtree(ro)
 			} else {
 				if name == "siblings" {
-					root.AppendChild(p.Document.CreateElement("sibling", nil))
+					root.AppendChild(p.Document.CreateElement("sibling"))
 				}
 				root.AppendChild(n)
 				p.EnsureFreshLayout()
@@ -82,7 +82,7 @@ func TestSyncReleasesRemovedNode(t *testing.T) {
 					t.Fatal("child not mapped")
 				}
 				if name == "subtree" {
-					n.AppendChild(p.Document.CreateElement("leaf", nil))
+					n.AppendChild(p.Document.CreateElement("leaf"))
 					p.EnsureFreshLayout()
 				}
 				root.RemoveChild(n)

@@ -3,6 +3,9 @@
 // rebuilding the view that contains it. Widget listeners run in the callback
 // scope of the owning document.
 //
+// Embed [Custom] to define an element. Parents, queries and events return
+// the same element you created, even after adoption into another document.
+//
 // For example, this button clears a text field when activated:
 //
 //	func run(ctx context.Context, b backend.Backend) error {

@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 // Driver keeps input state on the test goroutine.
@@ -57,7 +58,7 @@ func Center(el dom.Element) (geom.Point, error) {
 // CheckHit accepts the target, its public descendants and retargeted UA hits.
 func CheckHit(el dom.Element, p geom.Point, target event.EventTarget) error {
 	if n, ok := target.(dom.Node); ok {
-		if outer, ok := n.EventTarget().(dom.Node); ok && (el == outer || el.Contains(outer)) {
+		if outer := internaldom.Outer(n); el == outer || el.Contains(outer) {
 			return nil
 		}
 	}

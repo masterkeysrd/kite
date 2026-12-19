@@ -12,7 +12,7 @@ import (
 // exposed through the public traversal APIs.
 func newUABox(doc dom.Document, tag string, s style.Style) *BoxElement {
 	v := &BoxElement{}
-	v.initBase(doc.CreateElement(tag, v), v, elementStyles{Default: new(s)})
+	v.initBase(newStorage(doc, tag, v), v, elementStyles{Default: new(s)})
 	return v
 }
 
@@ -115,12 +115,12 @@ var (
 func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 	c := &CheckboxElement{checked: checked}
 	c.initBase(
-		doc.CreateElement("checkbox", c),
+		newStorage(doc, "checkbox", c),
 		c,
 		elementStyles{Default: new(choiceStyle(checked, 5))},
 	)
 	c.mark = choiceMark(doc, "ua-checkbox-mark", 2)
-	root := doc.CreateElement("ua-checkbox-root", nil)
+	root := doc.CreateElement("ua-checkbox-root")
 	root.AppendChild(c.mark)
 	internaldom.AttachUARoot(c, root)
 	c.SetRole("checkbox")
@@ -157,7 +157,7 @@ func (c *CheckboxElement) sync() {
 	} else {
 		c.SetAttribute("aria-checked", "false")
 	}
-	markDirty(c.Element)
+	markDirty(c)
 }
 
 // Checked reports whether the checkbox is on.
@@ -226,7 +226,7 @@ func (c *CheckboxElement) SetDisabled(v bool) {
 		return
 	}
 	c.disabled = v
-	markDirty(c.Element)
+	markDirty(c)
 }
 
 // Disabled sets the disabled state and returns the checkbox.
@@ -252,7 +252,7 @@ var (
 // NewRadioGroup creates a detached radio group in doc with the given children.
 func NewRadioGroup(doc dom.Document, children ...any) *RadioGroupElement {
 	g := &RadioGroupElement{}
-	g.initBase(doc.CreateElement("radiogroup", g), g, elementStyles{})
+	g.initBase(newStorage(doc, "radiogroup", g), g, elementStyles{})
 	g.SetRole("radiogroup")
 	processChildren(g, children)
 	g.syncRadios()
@@ -298,7 +298,7 @@ func (g *RadioGroupElement) OnChange(fn func(string)) *RadioGroupElement {
 
 func (g *RadioGroupElement) walkRadios(n dom.Node, fn func(*RadioElement)) {
 	for child := range n.ChildNodes() {
-		if r, ok := child.EventTarget().(*RadioElement); ok {
+		if r, ok := child.(*RadioElement); ok {
 			fn(r)
 		}
 		g.walkRadios(child, fn)
@@ -342,7 +342,7 @@ func (g *RadioGroupElement) SetDisabled(v bool) {
 		return
 	}
 	g.disabled = v
-	markDirty(g.Element)
+	markDirty(g)
 }
 
 // Disabled sets the disabled state and returns the group.
@@ -373,12 +373,12 @@ var (
 func NewRadio(doc dom.Document, value string) *RadioElement {
 	r := &RadioElement{value: value}
 	r.initBase(
-		doc.CreateElement("radio", r),
+		newStorage(doc, "radio", r),
 		r,
 		elementStyles{Default: new(choiceStyle(false, choiceSize/2))},
 	)
 	r.mark = choiceMark(doc, "ua-radio-mark", 4)
-	root := doc.CreateElement("ua-radio-root", nil)
+	root := doc.CreateElement("ua-radio-root")
 	root.AppendChild(r.mark)
 	internaldom.AttachUARoot(r, root)
 	r.SetRole("radio")
@@ -405,7 +405,7 @@ func Radio(value string) *RadioElement {
 
 func (r *RadioElement) findGroup() *RadioGroupElement {
 	for p := r.Parent(); p != nil; p = p.Parent() {
-		if g, ok := p.EventTarget().(*RadioGroupElement); ok {
+		if g, ok := p.(*RadioGroupElement); ok {
 			return g
 		}
 	}
@@ -434,7 +434,7 @@ func (r *RadioElement) updateVisual() {
 	} else {
 		r.SetAttribute("aria-checked", "false")
 	}
-	markDirty(r.Element)
+	markDirty(r)
 }
 
 func (r *RadioElement) selectSelf() {
@@ -529,7 +529,7 @@ func (r *RadioElement) SetDisabled(v bool) {
 		return
 	}
 	r.disabled = v
-	markDirty(r.Element)
+	markDirty(r)
 }
 
 // Disabled sets the disabled state and returns the radio.

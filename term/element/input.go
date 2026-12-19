@@ -20,13 +20,7 @@ const DefaultPasswordMask = '•'
 // subtree. It has Width:MaxContent so the block algorithm does not constrain
 // it to the available width; the host's overflow:clip boundary and scroll
 // offset control what is visible.
-type uaInputDiv struct {
-	dom.Element
-}
-
-// Unwrap returns the underlying DOM element so that the DOM tree internals
-// (asBase, InsertBefore, etc.) can navigate to the concrete baseNode.
-func (d *uaInputDiv) Unwrap() dom.Node { return d.Element }
+type uaInputDiv struct{ elementStorage }
 
 var defaultUAInputDivStyle = style.S().
 	MinWidth(style.Cells(1)).
@@ -41,7 +35,7 @@ func (d *uaInputDiv) DefaultStyle() style.Style {
 func (d *uaInputDiv) RawStyle() style.Style       { return style.S() }
 func (d *uaInputDiv) IntrinsicStyle() style.Style { return style.S() }
 func (d *uaInputDiv) IsDirtyStyle() bool {
-	if de := internaldom.AsDirtyElement(d.Element); de != nil {
+	if de := internaldom.AsDirtyElement(d); de != nil {
 		return de.IsDirtyStyle()
 	}
 	return false
@@ -126,7 +120,7 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 	buf := text.NewBuffer(initialValue)
 
 	// Create the UA text node with the initial buffer value.
-	uaText := doc.CreateTextNode(buf.Value(), nil)
+	uaText := doc.CreateTextNode(buf.Value())
 
 	// Create the inner UA div that wraps the text node. This div is an
 	// unconstrained block container: it grows as the user types while the
@@ -139,9 +133,8 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 	// logicalNode = *uaInputDiv, enabling BaseRender.DefaultStyle() to pick
 	// up the Width:MaxContent override via duck-typing.
 	uaInnerDiv := &uaInputDiv{}
-	uaInnerDivEl := doc.CreateElement("ua-input-div", uaInnerDiv)
-	uaInnerDiv.Element = uaInnerDivEl
-	uaInnerDiv.AppendChild(uaText) // appends to uaInnerDivEl via embedding
+	uaInnerDiv.elementStorage = internaldom.NewElement(doc, "ua-input-div", uaInnerDiv)
+	uaInnerDiv.AppendChild(uaText)
 
 	inp := &InputElement{
 		initialValue:     initialValue,
@@ -150,9 +143,7 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 		placeholderStyle: style.S().Foreground(DefaultPlaceholderGray),
 	}
 
-	// Create the host DOM element. The self-pointer is the InputElement so
-	// that ADR-0036 identity resolution collapses to the outermost wrapper.
-	el := doc.CreateElement("input", inp)
+	el := newStorage(doc, "input", inp)
 
 	inp.initBase(
 		el,
@@ -173,7 +164,7 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 	// The ua-input-div then contains the TextNode, which the IFC shapes into
 	// line-boxes. The host clips the ua-input-div at its border+padding boundary
 	// and uses its scroll offset to pan the content.
-	uaRoot := doc.CreateElement("ua-input-root", nil)
+	uaRoot := doc.CreateElement("ua-input-root")
 	uaRoot.AppendChild(uaInnerDiv) // the *uaInputDiv is the DOM tree node
 	internaldom.AttachUARoot(el, uaRoot)
 
@@ -315,12 +306,12 @@ func (inp *InputElement) IsFocusable() bool { return true }
 func (inp *InputElement) Focus() {
 	inp.assertMutable()
 	inp.RequestCaretScroll()
-	inp.Element.Focus()
+	inp.elementStorage.Focus()
 }
 
 // Blur programmatically removes focus from the input element.
 func (inp *InputElement) Blur() {
-	inp.Element.Blur()
+	inp.elementStorage.Blur()
 }
 
 // syncText updates the UA text node to mirror the current buffer value and
@@ -374,7 +365,7 @@ func (inp *InputElement) SetDisabled(v bool) {
 		return
 	}
 	inp.disabled = v
-	if d := internaldom.AsDirtyElement(inp.Element); d != nil {
+	if d := internaldom.AsDirtyElement(inp.elementStorage); d != nil {
 		d.MarkStyleDirty()
 	}
 }

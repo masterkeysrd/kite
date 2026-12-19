@@ -35,17 +35,9 @@ func (c control) SetDisabled(bool) {}
 
 type wrapper struct{ dom.Node }
 
-func (w wrapper) Unwrap() dom.Node {
-	return w.Node
-}
-
 type outerControl struct {
 	control
 	inner dom.Node
-}
-
-func (o outerControl) Unwrap() dom.Node {
-	return o.inner
 }
 
 type readOnly struct{ dom.Node }
@@ -57,8 +49,8 @@ func (readOnly) IsDisabled() bool {
 var (
 	_ dom.FormControl = control{}
 	_ dom.Disableable = control{}
-	_ dom.Wrapper     = wrapper{}
-	_ dom.Wrapper     = outerControl{}
+	_ dom.Node        = wrapper{}
+	_ dom.FormControl = outerControl{}
 )
 
 type reports struct {
@@ -74,7 +66,7 @@ func TestLookup(t *testing.T) {
 	outer := outerControl{control{label: "outermost"}, inner}
 	t.Run("assertion chain", func(t *testing.T) {
 		Expect(t, outer).ToHaveID("outermost").ToHaveValue(9)
-		Expect(t, wrapper{inner}).ToHaveID("inner").ToHaveValue(5).ToBeDisabled(true)
+		Expect(t, outer.inner).ToHaveID("inner").ToHaveValue(5).ToBeDisabled(true)
 		r := &reports{TB: t}
 		Expect(r, outer).ToHaveID("inner").ToHaveValue(5).ToBeDisabled(false)
 		if r.errors != 3 || r.fatals != 0 {
@@ -94,11 +86,12 @@ func TestLookup(t *testing.T) {
 	}{
 		{"direct", direct, inner, "inner", true},
 		{"wrapper not followed", direct, wrapper{inner}, "", false},
-		{"wrapper fallback", unwrapFallback, wrapper{inner}, "inner", true},
-		{"outer wins", unwrapFallback, outer, "outermost", true},
-		{"unwrap once", unwrapFallback, wrapper{wrapper{inner}}, "", false},
-		{"nil inner", unwrapFallback, wrapper{}, "", false},
-		{"nil node", unwrapFallback, nil, "", false},
+		{"inner control", readState, outer.inner, "inner", true},
+		{"opaque node", readState, wrapper{inner}, "", false},
+		{"outer wins", readState, outer, "outermost", true},
+		{"nested opaque node", readState, wrapper{wrapper{inner}}, "", false},
+		{"nil inner", readState, wrapper{}, "", false},
+		{"nil node", readState, nil, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, ok := tc.lookup.ID(tc.node); ok != tc.ok || got != tc.id {
@@ -122,7 +115,7 @@ func TestReadOnlyDisabled(t *testing.T) {
 	if _, ok := direct.Disabled(readOnly{}); ok {
 		t.Error("direct assertion accepted a node without SetDisabled")
 	}
-	if disabled, ok := unwrapFallback.Disabled(readOnly{}); !ok || disabled {
+	if disabled, ok := readState.Disabled(readOnly{}); !ok || disabled {
 		t.Errorf("Disabled = (%t, %t), want (false, true)", disabled, ok)
 	}
 }

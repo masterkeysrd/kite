@@ -241,11 +241,6 @@ func (a *ElementAssertion) ToHaveScroll(x, y float32, msgs ...any) *ElementAsser
 
 	el, ok := a.node.(dom.Element)
 	if !ok {
-		if w, wrapped := a.node.(dom.Wrapper); wrapped {
-			el, ok = w.Unwrap().(dom.Element)
-		}
-	}
-	if !ok {
 		a.t.Errorf("node does not implement dom.Element (cannot check scroll)")
 		return a
 	}

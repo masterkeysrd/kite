@@ -27,7 +27,7 @@ func TestDocumentLayoutPipeline(t *testing.T) {
 			}
 			probe := &frameProbe{surface: tc.surface}
 			p.Target, p.Painter = probe, probe
-			n := p.Document.CreateElement("added", nil)
+			n := p.Document.CreateElement("added")
 			root.AppendChild(n)
 			frag := v.GetFragment(n)
 			ro := p.RenderObject(n)
@@ -89,7 +89,7 @@ func TestDocumentLayoutText(t *testing.T) {
 			if tc.origin != (layout.Point{}) {
 				p.RootOffset = func() layout.Point { return tc.origin }
 			}
-			n := doc.CreateTextNode("abcdefgh", nil)
+			n := doc.CreateTextNode("abcdefgh")
 			ro := render.NewText(n, nil)
 			p.SetRenderObject(n, ro)
 			frag := &layout.Fragment{Node: ro, Size: layout.Size{Width: 4 * s, Height: 2 * s}}
@@ -142,7 +142,7 @@ func TestDocumentLayoutScrollbar(t *testing.T) {
 			doc := internaldom.NewDocument()
 			tree := render.NewRenderView()
 			p := testLayoutPipeline(doc, tree)
-			n := doc.CreateElement("scroll", nil)
+			n := doc.CreateElement("scroll")
 			box := render.NewBox(n, n)
 			box.SetLayoutStyle(layout.Style{OverflowY: layout.OverflowScroll})
 			p.SetRenderObject(n, box)
@@ -198,7 +198,7 @@ func TestDocumentLayoutLogicalGeometry(t *testing.T) {
 			p.QuantumScale = float32(port.scale)
 			p.SetRenderObject(doc, nil)
 			addOverlay := func(name string) dom.Element {
-				node := doc.CreateElement(name, nil)
+				node := doc.CreateElement(name)
 				box := render.NewBox(node, node)
 				box.SetOffset(layout.Pt(layout.Unit(port.left*float32(port.scale)), 0))
 				box.SetLayoutStyle(layout.Style{
@@ -257,13 +257,13 @@ func TestHitTest_OverlayBeforeDocument(t *testing.T) {
 	t.Parallel()
 
 	doc := internaldom.NewDocument()
-	child := doc.CreateElement("child", nil)
+	child := doc.CreateElement("child")
 	childBox := render.NewBox(child, child)
 	dl := hitTestLayout([]layout.FragmentLink{{
 		Fragment: &layout.Fragment{Node: childBox, Size: layout.Size{Width: 20, Height: 10}},
 	}})
 
-	overlay := doc.CreateElement("overlay", nil)
+	overlay := doc.CreateElement("overlay")
 	overlayBox := render.NewBox(overlay, overlay)
 	overlayBox.SetOffset(layout.Pt(5, 5))
 	overlayBox.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
@@ -284,8 +284,8 @@ func TestHitTest_TopmostObject(t *testing.T) {
 	t.Parallel()
 
 	doc := internaldom.NewDocument()
-	back := doc.CreateElement("back", nil)
-	front := doc.CreateElement("front", nil)
+	back := doc.CreateElement("back")
+	front := doc.CreateElement("front")
 	size := layout.Size{Width: 40, Height: 10}
 	dl := hitTestLayout([]layout.FragmentLink{
 		{Fragment: &layout.Fragment{Node: render.NewBox(back, back), Size: size}},
@@ -333,7 +333,7 @@ func BenchmarkHitTest_FullScreenTree(b *testing.B) {
 	root.Children = make([]layout.FragmentLink, 0, cols*rows)
 	for y := range rows {
 		for x := range cols {
-			node := doc.CreateElement("cell", nil)
+			node := doc.CreateElement("cell")
 			box := render.NewBox(node, node)
 			root.Children = append(root.Children, layout.FragmentLink{
 				Offset: layout.Pt(layout.Unit(x), layout.Unit(y)),
@@ -360,8 +360,8 @@ func BenchmarkHitTest_FullScreenTree(b *testing.B) {
 
 func TestDocumentLayout_HitTargetCache(t *testing.T) {
 	doc := internaldom.NewDocument()
-	a := doc.CreateElement("a", nil)
-	b := doc.CreateElement("b", nil)
+	a := doc.CreateElement("a")
+	b := doc.CreateElement("b")
 	boxA := render.NewBox(a, a)
 	boxB := render.NewBox(b, b)
 

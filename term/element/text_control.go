@@ -35,7 +35,7 @@ var (
 
 func newPlaceholder(doc dom.Document, text string, s style.Style) *uaPlaceholderElement {
 	p := &uaPlaceholderElement{}
-	el := doc.CreateElement("ua-placeholder", p)
+	el := newStorage(doc, "ua-placeholder", p)
 	p.initBase(
 		el,
 		p,
@@ -45,6 +45,6 @@ func newPlaceholder(doc dom.Document, text string, s style.Style) *uaPlaceholder
 		},
 	)
 	p.Style(s)
-	el.AppendChild(doc.CreateTextNode(text, nil))
+	el.AppendChild(doc.CreateTextNode(text))
 	return p
 }

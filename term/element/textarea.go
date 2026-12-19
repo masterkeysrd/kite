@@ -49,11 +49,7 @@ type TextAreaElement struct {
 
 // uaTextAreaRoot is the outer UA shadow root element.
 // It has Width:Content so it does not stretch to the host's width.
-type uaTextAreaRoot struct {
-	dom.Element
-}
-
-func (r *uaTextAreaRoot) Unwrap() dom.Node { return r.Element }
+type uaTextAreaRoot struct{ elementStorage }
 
 var defaultUATextAreaRootStyle = style.S().Width(style.Content)
 
@@ -63,19 +59,12 @@ func (r *uaTextAreaRoot) DefaultStyle() style.Style {
 func (r *uaTextAreaRoot) RawStyle() style.Style       { return style.S() }
 func (r *uaTextAreaRoot) IntrinsicStyle() style.Style { return style.S() }
 func (r *uaTextAreaRoot) IsDirtyStyle() bool {
-	if de := internaldom.AsDirtyElement(r.Element); de != nil {
-		return de.IsDirtyStyle()
-	}
-	return false
+	return internaldom.AsDirtyElement(r).IsDirtyStyle()
 }
 
 // uaTextAreaDiv is the inner UA block element that wraps the text content.
 // It has Width:Content so it doesn't stretch to the host's width.
-type uaTextAreaDiv struct {
-	dom.Element
-}
-
-func (d *uaTextAreaDiv) Unwrap() dom.Node { return d.Element }
+type uaTextAreaDiv struct{ elementStorage }
 
 var defaultUATextAreaDivStyle = style.S().Width(style.Content)
 
@@ -85,7 +74,7 @@ func (d *uaTextAreaDiv) DefaultStyle() style.Style {
 func (d *uaTextAreaDiv) RawStyle() style.Style       { return style.S() }
 func (d *uaTextAreaDiv) IntrinsicStyle() style.Style { return style.S() }
 func (d *uaTextAreaDiv) IsDirtyStyle() bool {
-	if de := internaldom.AsDirtyElement(d.Element); de != nil {
+	if de := internaldom.AsDirtyElement(d); de != nil {
 		return de.IsDirtyStyle()
 	}
 	return false
@@ -124,7 +113,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 	}
 
 	// Create the host DOM element.
-	el := doc.CreateElement("textarea", txa)
+	el := newStorage(doc, "textarea", txa)
 	txa.initBase(
 		el,
 		txa,
@@ -139,12 +128,14 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 	//
 	// The ua-div is an unconstrained block that grows to fit content. The host
 	// clips vertically (overflow-y: scroll) and the scroll offset pans content.
-	uaDiv := &uaTextAreaDiv{doc.CreateElement("ua-textarea-div", nil)}
+	uaDiv := &uaTextAreaDiv{}
+	uaDiv.elementStorage = internaldom.NewElement(doc, "ua-textarea-div", uaDiv)
 
 	// Initialise the shared text-control base with the ua-div and buffer.
 	txa.InitTextControlBase(txa, uaDiv, buf, true /* multi-line */, txa.syncText)
 
-	uaRoot := &uaTextAreaRoot{doc.CreateElement("ua-textarea-root", nil)}
+	uaRoot := &uaTextAreaRoot{}
+	uaRoot.elementStorage = internaldom.NewElement(doc, "ua-textarea-root", uaRoot)
 	uaRoot.AppendChild(uaDiv)
 	internaldom.AttachUARoot(el, uaRoot)
 
@@ -239,10 +230,10 @@ func (txa *TextAreaElement) IsFocusable() bool { return true }
 func (txa *TextAreaElement) Focus() {
 	txa.assertMutable()
 	txa.RequestCaretScroll()
-	txa.Element.Focus()
+	txa.elementStorage.Focus()
 }
 func (txa *TextAreaElement) Blur() {
-	txa.Element.Blur()
+	txa.elementStorage.Blur()
 }
 
 // --- Style resolution overrides ----------------------------------------------
@@ -328,7 +319,7 @@ func (txa *TextAreaElement) rebuildUASubtree() {
 
 	for i, line := range lines {
 		if line != "" {
-			newChildren = append(newChildren, doc.CreateTextNode(line, nil))
+			newChildren = append(newChildren, doc.CreateTextNode(line))
 		}
 
 		isLastSegment := i == len(lines)-1
@@ -386,7 +377,7 @@ func (txa *TextAreaElement) tryUpdateNode(existing, newNode dom.Node) bool {
 			if first := e.FirstChild(); first != nil {
 				e.RemoveChild(first)
 			}
-			e.AppendChild(e.OwnerDocument().CreateTextNode(n.TextContent(), nil))
+			e.AppendChild(e.OwnerDocument().CreateTextNode(n.TextContent()))
 		}
 		return true
 	}
@@ -472,7 +463,7 @@ func (txa *TextAreaElement) SetDisabled(v bool) {
 		return
 	}
 	txa.disabled = v
-	if d := internaldom.AsDirtyElement(txa.Element); d != nil {
+	if d := internaldom.AsDirtyElement(txa.elementStorage); d != nil {
 		d.MarkStyleDirty()
 	}
 }

@@ -7,7 +7,7 @@ Package `dom` implements the logical node tree for Kite. It is responsible for m
 The `dom` package is strictly separated from layout and rendering logic:
 1. **Logical Tree Only:** `dom` nodes model the hierarchy and semantic state (`Focusable()`, `Disabled()`). They do **not** contain layout algorithms or drawing logic.
 2. **Synchronization Flags:** Changes to the DOM structure trigger synchronization flags (`NeedsSync`, `ChildNeedsSync`) that the engine uses to update the render tree during the Sync Phase.
-3. **Element Identity (ADR-0036):** Every element carries an `outer` back-pointer (exposed as `self` in some implementations) to ensure that identity remains stable even when elements are wrapped by widgets.
+3. **Element Identity:** An element is one object. Its identity is bound once, when it is created; tree traversal, queries and events return that element, and adoption or detachment keeps it.
 
 ## 🔑 Key Interfaces
 
@@ -45,7 +45,7 @@ Nodes can implement the `Lifecycle` interface to receive notifications when they
 ## 🔗 Connection and Adoption
 
 * **Connected State:** A node is "connected" when it is reachable from the `Document` root.
-* **Adoption:** When a widget embeds an element, it must respect the adoption registry to ensure that event targets and lookups return the user-visible wrapper.
+* **Adoption:** Appending an element created for another document moves it into the new one without changing its identity. Programs define their own elements by embedding `element.Custom` from a port.
 
 ## Examples
 

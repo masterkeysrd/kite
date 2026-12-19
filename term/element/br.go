@@ -39,7 +39,7 @@ var intrinsicBrStyle = style.S().Display(style.DisplayInline)
 // It represents a '\n' character in the buffer.
 func NewBr(doc dom.Document) *BrElement {
 	br := &BrElement{}
-	el := doc.CreateElement("br", br)
+	el := newStorage(doc, "br", br)
 	br.initBase(el, br, elementStyles{Intrinsic: &intrinsicBrStyle})
 	return br
 }
@@ -49,7 +49,7 @@ func NewBr(doc dom.Document) *BrElement {
 // cursor byte-offset model — it is never backed by a '\n' in the buffer.
 func NewPlaceholderBr(doc dom.Document) *BrElement {
 	br := &BrElement{placeholder: true}
-	el := doc.CreateElement("br", br)
+	el := newStorage(doc, "br", br)
 	br.initBase(el, br, elementStyles{Intrinsic: &intrinsicBrStyle})
 	return br
 }

@@ -208,16 +208,16 @@ func (p *Pipeline[S, C, Surf]) createSubtree(n dom.Node) render.Object {
 	var ro render.Object
 
 	if n.Kind() == dom.KindText {
-		ro = render.NewText(n, n.EventTarget())
-	} else if source, ok := internaldom.Unwrap(n).(*internaldom.Replaced); ok {
+		ro = render.NewText(n, internaldom.Outer(n))
+	} else if source := internaldom.ReplacedContent(n); source != nil {
 		ro = render.NewReplaced(n, source, p.wakePaint)
-	} else if cp := unwrapProvider(n); cp != nil {
+	} else if cp, ok := n.(render.CustomObjectProvider); ok {
 		ro = cp.CreateRenderObject()
 	} else if overlay, ok := n.(dom.AnchoredOverlay); ok {
 		ro = render.NewOverlay(overlay, p.layout.LayoutBounds)
 	} else {
 		// Fallback for nodes that don't implement CustomObjectProvider.
-		ro = render.NewBox(n, n.EventTarget())
+		ro = render.NewBox(n, internaldom.Outer(n))
 	}
 
 	p.SetRenderObject(n, ro)
@@ -239,31 +239,20 @@ func (p *Pipeline[S, C, Surf]) createSubtree(n dom.Node) render.Object {
 	return ro
 }
 
-func unwrapProvider(n dom.Node) render.CustomObjectProvider {
-	if n == nil {
-		return nil
-	}
-	if cp, ok := n.(render.CustomObjectProvider); ok {
-		return cp
-	}
-	return unwrapProvider(internaldom.Unwrap(n))
-}
-
 // RenderObject looks up the render object associated with n.
 func (p *Pipeline[S, C, Surf]) RenderObject(n dom.Node) render.Object {
 	if n == nil {
 		return nil
 	}
 
-	curr := n
-	for {
-		if u := internaldom.Unwrap(curr); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
+	if ro := p.renderMap[n]; ro != nil {
+		return ro
 	}
-	return p.renderMap[curr]
+	if identity := internaldom.Identity(n); identity != n {
+		return p.renderMap[identity]
+	}
+
+	return nil
 }
 
 // SetRenderObject associates n with ro or clears the association for nil ro.
@@ -272,14 +261,7 @@ func (p *Pipeline[S, C, Surf]) SetRenderObject(n dom.Node, ro render.Object) {
 		return
 	}
 
-	curr := n
-	for {
-		if u := internaldom.Unwrap(curr); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
-	}
+	curr := internaldom.Identity(n)
 
 	if ro == nil {
 		delete(p.renderMap, curr)

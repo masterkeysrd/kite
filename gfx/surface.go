@@ -209,9 +209,6 @@ var _ dom.Host = (*PopupHandle)(nil)
 var _ Window = (*WindowHandle)(nil)
 var _ Window = (*PanelHandle)(nil)
 
-// EventTarget returns the handle that owns the document.
-func (s *surface) EventTarget() event.EventTarget { return s.ownerWindow() }
-
 func (s *surface) ownerWindow() Window {
 	if s.window != nil {
 		return s.window

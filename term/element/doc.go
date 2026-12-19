@@ -5,6 +5,9 @@
 // as full blocks, half blocks or Braille dots. Use [CanvasElement.Context]
 // on the window loop to change cells without changing layout.
 //
+// Embed [Custom] to define an element. Parents, queries and events return
+// the same element you created, even after adoption into another document.
+//
 // [TextAreaElement] defaults to one cell of right padding for the caret at
 // the end of a full row. Author styles can override the padding.
 //

@@ -1,17 +1,106 @@
 package dom
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
 )
+
+type countingParent struct {
+	ElementStorage
+	removals int
+}
+
+var _ dom.Element = (*countingParent)(nil)
+
+func (p *countingParent) RemoveChild(child dom.Node) dom.Node {
+	p.removals++
+
+	return p.ElementStorage.RemoveChild(child)
+}
+
+func TestRemovalBookkeeping(t *testing.T) {
+	doc := NewDocument()
+	parent := &countingParent{}
+	parent.ElementStorage = NewElement(doc, "select", parent)
+	child := doc.CreateElement("option")
+	parent.AppendChild(child)
+	child.ReplaceWith()
+	if parent.removals != 1 || child.Parent() != nil {
+		t.Fatalf("explicit removal: calls = %d, parent = %v", parent.removals, child.Parent())
+	}
+
+	parent.AppendChild(child)
+	doc.Body().AppendChild(child)
+	if parent.removals != 1 || child.Parent() != doc.Body() || parent.FirstChild() != nil {
+		t.Fatalf("engine unlink: calls = %d, parent = %v", parent.removals, child.Parent())
+	}
+}
+
+func TestRejectEmbeddedElement(t *testing.T) {
+	for _, method := range []string{"AppendChild", "InsertBefore", "ReplaceChild"} {
+		t.Run(method, func(t *testing.T) {
+			doc := NewDocument()
+			parent := doc.Body()
+			child := doc.CreateElement("child")
+			parent.AppendChild(child)
+			foreign := &struct{ dom.Element }{Element: doc.CreateElement("foreign")}
+
+			defer func() {
+				if got := recover(); !strings.Contains(fmt.Sprint(got), "element.Custom") {
+					t.Errorf("panic = %v, want element.Custom guidance", got)
+				}
+				intact := parent.FirstChild() == child && parent.LastChild() == child
+				if !intact || child.Parent() != parent {
+					t.Error("rejected insertion changed the tree")
+				}
+			}()
+
+			switch method {
+			case "AppendChild":
+				parent.AppendChild(foreign)
+			case "InsertBefore":
+				parent.InsertBefore(foreign, child)
+			case "ReplaceChild":
+				parent.ReplaceChild(foreign, child)
+			}
+		})
+	}
+}
+
+func TestClosedPlacement(t *testing.T) {
+	doc := NewDocument()
+	host := doc.Body()
+	root, _ := newLifecycleNode(doc, "root")
+	child, _ := newLifecycleNode(doc, "child")
+	root.AppendChild(child)
+	AttachUARoot(host, root)
+
+	if child.Parent() != root || child.ParentElement() != root || Outer(child) != host {
+		t.Fatal("private placement lost when attaching closed subtree")
+	}
+
+	var inside, outside bool
+	root.AddEventListener("press", func(e dom.Event) {
+		inside = e.Target() == child && e.CurrentTarget() == root
+	})
+	host.AddEventListener("press", func(e dom.Event) {
+		outside = e.Target() == host && e.CurrentTarget() == host
+	})
+	child.DispatchEvent(testEvent("press"))
+	if !inside || !outside {
+		t.Errorf("press identity: inside = %v, outside = %v", inside, outside)
+	}
+}
 
 func TestNestedDispatchBuffers(t *testing.T) {
 	for _, typ := range []dom.EventType{"first", "second"} {
 		t.Run(string(typ), func(t *testing.T) {
 			doc := NewDocument()
 			outer := doc.Body()
-			inner := doc.CreateElement("nested", nil)
+			inner := doc.CreateElement("nested")
 			outer.AppendChild(inner)
 			first := testEvent(typ)
 			second := testEvent("nested")
@@ -44,7 +133,7 @@ func BenchmarkListenerRegistration(b *testing.B) {
 
 func TestListenerRegistrationAllocations(t *testing.T) {
 	doc := NewDocument()
-	for _, node := range []dom.Node{doc, doc.Body(), doc.CreateTextNode("", nil)} {
+	for _, node := range []dom.Node{doc, doc.Body(), doc.CreateTextNode("")} {
 		t.Run(node.NodeName(), func(t *testing.T) {
 			measure := func(target dom.EventTarget) float64 {
 				return testing.AllocsPerRun(100, func() {
@@ -59,54 +148,54 @@ func TestListenerRegistrationAllocations(t *testing.T) {
 	}
 }
 
-func TestNode_EventTarget(t *testing.T) {
+func TestNode_VisibleTarget(t *testing.T) {
 	doc := NewDocument()
 
 	t.Run("StandardNode", func(t *testing.T) {
-		el := doc.CreateElement("div", nil)
-		if target := el.EventTarget(); target != el {
+		el := doc.CreateElement("div")
+		if target := Outer(el); target != el {
 			t.Errorf("Standard node: want target %p, got %p", el, target)
 		}
 	})
 
 	t.Run("UASubtreeNode", func(t *testing.T) {
-		host := doc.CreateElement("host", nil)
-		uaRoot := doc.CreateElement("ua-root", nil)
-		uaChild := doc.CreateElement("ua-child", nil)
+		host := doc.CreateElement("host")
+		uaRoot := doc.CreateElement("ua-root")
+		uaChild := doc.CreateElement("ua-child")
 		uaRoot.AppendChild(uaChild)
 
 		AttachUARoot(host, uaRoot)
 
-		if target := uaRoot.EventTarget(); target != host {
+		if target := Outer(uaRoot); target != host {
 			t.Errorf("UA root: want target %p (host), got %p", host, target)
 		}
 
-		if target := uaChild.EventTarget(); target != host {
+		if target := Outer(uaChild); target != host {
 			t.Errorf("UA child: want target %p (host), got %p", host, target)
 		}
 	})
 
 	t.Run("TextNodeInUASubtree", func(t *testing.T) {
-		host := doc.CreateElement("host", nil)
-		uaText := doc.CreateTextNode("hello", nil)
+		host := doc.CreateElement("host")
+		uaText := doc.CreateTextNode("hello")
 
 		AttachUARoot(host, uaText)
 
-		if target := uaText.EventTarget(); target != host {
+		if target := Outer(uaText); target != host {
 			t.Errorf("UA text node: want target %p (host), got %p", host, target)
 		}
 	})
 
 	t.Run("DeeplyNestedUAInsertion", func(t *testing.T) {
-		host := doc.CreateElement("host", nil)
-		uaRoot := doc.CreateElement("ua-root", nil)
+		host := doc.CreateElement("host")
+		uaRoot := doc.CreateElement("ua-root")
 		AttachUARoot(host, uaRoot)
 
 		// Insert node after AttachUARoot
-		nested := doc.CreateElement("nested", nil)
+		nested := doc.CreateElement("nested")
 		uaRoot.AppendChild(nested)
 
-		if target := nested.EventTarget(); target != host {
+		if target := Outer(nested); target != host {
 			t.Errorf("Newly inserted UA child: want target %p (host), got %p", host, target)
 		}
 	})
@@ -133,10 +222,9 @@ func (l *lifecycleNode) OnDisconnected() {
 // newLifecycleNode creates a lifecycleNode with its own events slice.
 func newLifecycleNode(doc dom.Document, tag string) (*lifecycleNode, *[]string) {
 	events := &[]string{}
-	inner := newElement(tag, doc, nil)
-	ln := &lifecycleNode{Element: inner, events: events}
-	// Set the self pointer to the wrapper so adoption works correctly.
-	inner.self = ln
+	ln := &lifecycleNode{events: events}
+	ln.Element = newElement(tag, doc, ln)
+
 	return ln, events
 }
 
@@ -178,7 +266,6 @@ func TestElement_RemoveChild_ClearsConnected(t *testing.T) {
 }
 
 func TestElement_AppendChild_DetachedTree_StillAdopts(t *testing.T) {
-	// Adoption (outer back-pointer) runs even when the parent is not connected.
 	doc := NewDocument()
 	root := newElement("div", doc, nil)
 	lc, events := newLifecycleNode(doc, "span")
@@ -196,8 +283,7 @@ func TestElement_AppendChild_DetachedTree_StillAdopts(t *testing.T) {
 	}
 }
 
-func TestElement_RemoveChild_PreservesOuter(t *testing.T) {
-	// Detaching a node must not reset its outer back-pointer.
+func TestElement_RemoveChild_PreservesIdentity(t *testing.T) {
 	doc := NewDocument()
 	lc, _ := newLifecycleNode(doc, "div")
 
@@ -216,8 +302,8 @@ func TestElement_RemoveChild_PreservesOuter(t *testing.T) {
 func TestElement_CrossDocumentAppend_SucceedsForDetached(t *testing.T) {
 	doc1 := NewDocument()
 	doc2 := NewDocument()
-	foreign := doc2.CreateElement("div", nil)
-	child := doc2.CreateElement("span", nil)
+	foreign := doc2.CreateElement("div")
+	child := doc2.CreateElement("span")
 	foreign.AppendChild(child)
 
 	if foreign.OwnerDocument() != doc2 || child.OwnerDocument() != doc2 {
@@ -237,7 +323,7 @@ func TestElement_CrossDocumentAppend_SucceedsForDetached(t *testing.T) {
 func TestElement_CrossDocumentAppend_PanicsForConnected(t *testing.T) {
 	doc1 := NewDocument()
 	doc2 := NewDocument()
-	foreign := doc2.CreateElement("div", nil)
+	foreign := doc2.CreateElement("div")
 	doc2.AppendChild(foreign)
 
 	defer func() {
@@ -255,11 +341,11 @@ func BenchmarkElement_AppendChild(b *testing.B) {
 	doc := NewDocument()
 	children := make([]dom.Node, n)
 	for i := range children {
-		children[i] = doc.CreateElement("span", nil)
+		children[i] = doc.CreateElement("span")
 	}
 
 	for b.Loop() {
-		parent := doc.CreateElement("div", nil)
+		parent := doc.CreateElement("div")
 		for _, child := range children {
 			parent.AppendChild(child)
 		}
@@ -275,9 +361,9 @@ func BenchmarkElement_AppendChild(b *testing.B) {
 func BenchmarkElement_RemoveChild_Middle(b *testing.B) {
 	const n = 1000
 	doc := NewDocument()
-	parent := doc.CreateElement("div", nil)
+	parent := doc.CreateElement("div")
 	for range n {
-		parent.AppendChild(doc.CreateElement("span", nil))
+		parent.AppendChild(doc.CreateElement("span"))
 	}
 
 	// Collect children to find middle and its next sibling.

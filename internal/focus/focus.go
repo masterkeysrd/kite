@@ -358,25 +358,8 @@ func isDescendantOrEqual(n, root dom.Node) bool {
 		return true
 	}
 
-	rootBase := root
-	for {
-		if u := internaldom.Unwrap(rootBase); u != nil {
-			rootBase = u
-		} else {
-			break
-		}
-	}
-
 	for cur := n; cur != nil; cur = cur.Parent() {
-		curBase := cur
-		for {
-			if u := internaldom.Unwrap(curBase); u != nil {
-				curBase = u
-			} else {
-				break
-			}
-		}
-		if curBase == rootBase {
+		if cur == root {
 			return true
 		}
 	}

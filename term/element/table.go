@@ -26,7 +26,7 @@ var _ Element = (*TableElement)(nil)
 // NewTable creates a new table element.
 func NewTable(doc dom.Document) *TableElement {
 	t := &TableElement{}
-	t.initBase(doc.CreateElement("table", t), t, elementStyles{Default: &displayTableStyle})
+	t.initBase(newStorage(doc, "table", t), t, elementStyles{Default: &displayTableStyle})
 	return t
 }
 
@@ -48,7 +48,7 @@ var _ Element = (*TableHeaderElement)(nil)
 func NewTableHeader(doc dom.Document) *TableHeaderElement {
 	th := &TableHeaderElement{}
 	th.initBase(
-		doc.CreateElement("thead", th),
+		newStorage(doc, "thead", th),
 		th,
 		elementStyles{Default: &displayTableHeaderGroupStyle},
 	)
@@ -78,7 +78,7 @@ var _ Element = (*TableBodyElement)(nil)
 func NewTableBody(doc dom.Document) *TableBodyElement {
 	tb := &TableBodyElement{}
 	tb.initBase(
-		doc.CreateElement("tbody", tb),
+		newStorage(doc, "tbody", tb),
 		tb,
 		elementStyles{Default: &displayTableRowGroupStyle},
 	)
@@ -108,7 +108,7 @@ var _ Element = (*TableFooterElement)(nil)
 func NewTableFooter(doc dom.Document) *TableFooterElement {
 	tf := &TableFooterElement{}
 	tf.initBase(
-		doc.CreateElement("tfoot", tf),
+		newStorage(doc, "tfoot", tf),
 		tf,
 		elementStyles{Default: &displayTableFooterGroupStyle},
 	)
@@ -137,7 +137,7 @@ var _ Element = (*TableRowElement)(nil)
 // NewTableRow creates a new table row element.
 func NewTableRow(doc dom.Document) *TableRowElement {
 	tr := &TableRowElement{}
-	tr.initBase(doc.CreateElement("tr", tr), tr, elementStyles{Default: &displayTableRowStyle})
+	tr.initBase(newStorage(doc, "tr", tr), tr, elementStyles{Default: &displayTableRowStyle})
 	return tr
 }
 
@@ -173,7 +173,7 @@ func newTableCell(doc dom.Document, tag string) *TableCellElement {
 		colSpan: 1,
 		rowSpan: 1,
 	}
-	td.initBase(doc.CreateElement(tag, td), td, elementStyles{Default: &displayTableCellStyle})
+	td.initBase(newStorage(doc, tag, td), td, elementStyles{Default: &displayTableCellStyle})
 	return td
 }
 

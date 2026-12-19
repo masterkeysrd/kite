@@ -117,16 +117,6 @@ type Node interface {
 
 	// TextContent returns the text of this subtree in order on the document loop.
 	TextContent() string
-
-	// EventTarget returns the visible target on the document loop. Private
-	// nodes of a control report the control itself.
-	EventTarget() EventTarget
-}
-
-// Wrapper represents a node backed by another node on the document loop.
-type Wrapper interface {
-	// Unwrap returns the underlying node on the document loop.
-	Unwrap() Node
 }
 
 // CaretOwner manages the visible text cursor on the document loop.
@@ -274,13 +264,11 @@ type Focusable interface {
 type Document interface {
 	Node
 
-	// CreateElement makes a detached element on the document loop. A non-nil
-	// self supplies its identity; otherwise the element represents itself.
-	CreateElement(tag string, self Node) Element
+	// CreateElement makes a detached plain element on the document loop.
+	CreateElement(tag string) Element
 
-	// CreateTextNode makes a detached text leaf on the document loop. A non-nil
-	// self supplies its identity; otherwise the leaf represents itself.
-	CreateTextNode(data string, self Node) TextNode
+	// CreateTextNode makes a detached text leaf on the document loop.
+	CreateTextNode(data string) TextNode
 
 	// GetElementByID returns the connected public element with id or nil on
 	// the document loop.

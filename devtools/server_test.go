@@ -913,7 +913,7 @@ func TestDevToolsServer_TermPickerAndHighlight(t *testing.T) {
 		Width(style.Cells(10)).
 		Height(style.Cells(2)).
 		Background(style.Hex("#223344")))
-	other.AppendChild(eng.Document().CreateTextNode("Other", nil))
+	other.AppendChild(eng.Document().CreateTextNode("Other"))
 
 	root := element.NewBox(eng.Document())
 	root.SetStyle(style.S().

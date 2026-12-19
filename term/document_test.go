@@ -16,7 +16,7 @@ func TestNewDocument(t *testing.T) {
 	if doc.Host() != nil || term.NewDocument().Body() == body {
 		t.Fatal("expected an independent document without a host")
 	}
-	doc.InsertBefore(doc.CreateElement("other", nil), body)
+	doc.InsertBefore(doc.CreateElement("other"), body)
 	if doc.Body() != body || body.Parent() != doc || body.TagName() != "body" {
 		t.Error("document body changed when a sibling was inserted")
 	}

@@ -59,7 +59,7 @@ func TestRootDocumentLoop(t *testing.T) {
 			}
 			container := doc.Body()
 			if tc.name == "pane" {
-				container = doc.CreateElement("pane", nil)
+				container = doc.CreateElement("pane")
 				doc.Body().AppendChild(container)
 			}
 			cleanups := 0

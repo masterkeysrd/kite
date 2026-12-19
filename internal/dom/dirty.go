@@ -41,16 +41,10 @@ type DirtyElement interface {
 
 // AsDirty returns the internal DirtyNode interface for the given node.
 func AsDirty(n dom.Node) DirtyNode {
-	if n == nil {
-		return nil
+	if b := asBase(n); b != nil {
+		return b
 	}
-	if b, ok := n.(interface{ asBase() *BaseNode }); ok {
-		return b.asBase()
-	}
-	// Fallback for wrappers.
-	if unwrapped := Unwrap(n); unwrapped != nil {
-		return AsDirty(unwrapped)
-	}
+
 	return nil
 }
 
@@ -59,13 +53,15 @@ func AsDirtyElement(n dom.Node) DirtyElement {
 	if n == nil {
 		return nil
 	}
-	// Check for Element specifically.
+	if r, ok := n.(*Replaced); ok {
+		return AsDirtyElement(r.ElementStorage)
+	}
 	if el, ok := n.(*Element); ok {
 		return el
 	}
-	// Check for wrappers that wrap an *Element.
-	if unwrapped := Unwrap(n); unwrapped != nil {
-		return AsDirtyElement(unwrapped)
+	if el, ok := n.(ElementStorage); ok {
+		return AsDirtyElement(el.inner())
 	}
+
 	return nil
 }

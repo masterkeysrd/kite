@@ -21,7 +21,7 @@ func TestListenerSlots(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			doc := internaldom.NewDocument()
 			parent := doc.Body()
-			child := doc.CreateElement("button", nil)
+			child := doc.CreateElement("button")
 			parent.AppendChild(child)
 			t.Cleanup(func() { vdom.ClearAllSubscriptions(parent) })
 			var got string

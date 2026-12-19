@@ -10,7 +10,7 @@ func TestEngine_SyncOverlays(t *testing.T) {
 	defer e.Stop()
 
 	doc := e.Document()
-	overlayEl := doc.CreateElement("dialog", nil)
+	overlayEl := doc.CreateElement("dialog")
 	doc.ShowOverlay(overlayEl, 100)
 
 	// Trigger sync phase.
@@ -47,8 +47,8 @@ func TestEngine_SyncOverlaySubtree(t *testing.T) {
 	defer e.Stop()
 
 	doc := e.Document()
-	overlayEl := doc.CreateElement("dialog", nil)
-	childEl := doc.CreateElement("span", nil)
+	overlayEl := doc.CreateElement("dialog")
+	childEl := doc.CreateElement("span")
 	overlayEl.AppendChild(childEl)
 
 	doc.ShowOverlay(overlayEl, 100)
@@ -83,8 +83,8 @@ func TestEngine_OverlayNotRenderedInFlow(t *testing.T) {
 	defer e.Stop()
 
 	doc := e.Document()
-	parentEl := doc.CreateElement("box", nil)
-	overlayEl := doc.CreateElement("dialog", nil)
+	parentEl := doc.CreateElement("box")
+	overlayEl := doc.CreateElement("dialog")
 	parentEl.AppendChild(overlayEl)
 	doc.AppendChild(parentEl)
 	doc.ShowOverlay(overlayEl, 100)
@@ -126,8 +126,8 @@ func TestEngine_SyncUnparentedOverlayTextMutation(t *testing.T) {
 	defer e.Stop()
 
 	doc := e.Document()
-	overlayEl := doc.CreateElement("box", nil)
-	textNode := doc.CreateTextNode("Alpha: 128", nil)
+	overlayEl := doc.CreateElement("box")
+	textNode := doc.CreateTextNode("Alpha: 128")
 	overlayEl.AppendChild(textNode)
 	doc.ShowOverlay(overlayEl, 100)
 

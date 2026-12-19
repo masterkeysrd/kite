@@ -23,7 +23,7 @@ var (
 // NewRadioGroup creates a new RadioGroupElement owned by doc.
 func NewRadioGroup(doc dom.Document, children ...any) *RadioGroupElement {
 	rg := &RadioGroupElement{}
-	el := doc.CreateElement("radiogroup", rg)
+	el := newStorage(doc, "radiogroup", rg)
 	rg.initBase(el, rg, elementStyles{})
 	processChildren(rg, children)
 	rg.syncRadios()
@@ -71,7 +71,7 @@ func (rg *RadioGroupElement) syncRadios() {
 
 func (rg *RadioGroupElement) walkRadios(n dom.Node, fn func(*RadioElement)) {
 	for child := range n.ChildNodes() {
-		if r, ok := child.EventTarget().(*RadioElement); ok {
+		if r, ok := child.(*RadioElement); ok {
 			fn(r)
 		}
 		rg.walkRadios(child, fn)
@@ -106,7 +106,7 @@ func (rg *RadioGroupElement) AddChild(child dom.Node) *RadioGroupElement {
 
 // AppendChild overrides dom.Element.AppendChild to sync new radio children.
 func (rg *RadioGroupElement) AppendChild(child dom.Node) dom.Node {
-	res := rg.Element.AppendChild(child)
+	res := rg.elementStorage.AppendChild(child)
 	rg.syncRadios()
 	return res
 }
@@ -118,7 +118,7 @@ func (rg *RadioGroupElement) SetDisabled(v bool) {
 		return
 	}
 	rg.disabled = v
-	if d := internaldom.AsDirtyElement(rg.Element); d != nil {
+	if d := internaldom.AsDirtyElement(rg.elementStorage); d != nil {
 		d.MarkStyleDirty()
 	}
 }
@@ -151,12 +151,12 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 		checkedGlyph:   "(•)",
 	}
 
-	el := doc.CreateElement("radio", r)
+	el := newStorage(doc, "radio", r)
 	r.initBase(el, r, elementStyles{Intrinsic: &displayInlineBlockStyle})
 
 	// UA Shadow Subtree: a box containing the glyph text.
-	r.uaText = doc.CreateTextNode("", nil)
-	uaBox := doc.CreateElement("ua-radio-box", nil)
+	r.uaText = doc.CreateTextNode("")
+	uaBox := doc.CreateElement("ua-radio-box")
 	uaBox.AppendChild(r.uaText)
 	internaldom.AttachUARoot(el, uaBox)
 
@@ -230,7 +230,7 @@ func (r *RadioElement) updateVisual() {
 
 func (r *RadioElement) findGroup() *RadioGroupElement {
 	for p := r.Parent(); p != nil; p = p.Parent() {
-		if rg, ok := p.EventTarget().(*RadioGroupElement); ok {
+		if rg, ok := p.(*RadioGroupElement); ok {
 			return rg
 		}
 	}
@@ -342,7 +342,7 @@ func (r *RadioElement) SetDisabled(v bool) {
 		return
 	}
 	r.disabled = v
-	if d := internaldom.AsDirtyElement(r.Element); d != nil {
+	if d := internaldom.AsDirtyElement(r); d != nil {
 		d.MarkStyleDirty()
 	}
 }

@@ -281,7 +281,7 @@ func TestStageApp_NestedSections(t *testing.T) {
 	}
 
 	// Click to expand Default (level 1)
-	el, ok := defaultBox.EventTarget().(element.Element)
+	el, ok := defaultBox.(element.Element)
 	if !ok {
 		t.Fatal("expected defaultBox to be an element.Element")
 	}
@@ -425,7 +425,7 @@ func TestStageApp_ReflectionAndRegistry(t *testing.T) {
 	}
 
 	// Click the variation scene
-	el, ok := variation1Item.EventTarget().(element.Element)
+	el, ok := variation1Item.(element.Element)
 	if !ok {
 		t.Fatal("expected variation1Item to be an element.Element")
 	}

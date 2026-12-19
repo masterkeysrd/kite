@@ -31,7 +31,7 @@ func mountElement(t *testing.T, n kitex.Node, doc dom.Document) dom.Node {
 	return node
 }
 func mountRoot(t *testing.T, n kitex.Node, doc dom.Document) (dom.Node, *kitex.Root) {
-	container := doc.CreateElement("box", nil)
+	container := doc.CreateElement("box")
 	root := ui.CreateRoot(container)
 	t.Cleanup(root.Unmount)
 	root.Render(n)
@@ -39,7 +39,7 @@ func mountRoot(t *testing.T, n kitex.Node, doc dom.Document) (dom.Node, *kitex.R
 }
 
 func mountedChildren(t *testing.T, n kitex.Node, doc dom.Document) []dom.Node {
-	container := doc.CreateElement("box", nil)
+	container := doc.CreateElement("box")
 	root := ui.CreateRoot(container)
 	t.Cleanup(root.Unmount)
 	root.Render(n)
@@ -640,7 +640,7 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 		})
 	})
 
-	container := doc.CreateElement("container", nil)
+	container := doc.CreateElement("container")
 	doc.AppendChild(container)
 	mounted := ui.CreateRoot(container)
 	defer mounted.Unmount()
@@ -1069,7 +1069,7 @@ func TestFormModesAndReset(t *testing.T) {
 		})
 		h := uitest.Render(t, comp(), termtest.Config{})
 		f := api.Ref.Current
-		inp := f.FirstChild().EventTarget().(*element.InputElement)
+		inp := f.FirstChild().(*element.InputElement)
 		inp.SetValue("edited")
 		inp.DispatchEvent(event.NewChange("edited"))
 		s := api.State()
@@ -1136,7 +1136,7 @@ func TestAsyncSubmitReset_MainThreadSafe(t *testing.T) {
 	defer h.Unmount()
 
 	f := api.Ref.Current
-	inp := f.FirstChild().EventTarget().(*element.InputElement)
+	inp := f.FirstChild().(*element.InputElement)
 	inp.SetValue("typed")
 	f.Submit()
 
@@ -1179,8 +1179,8 @@ func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
 	defer h.Unmount()
 
 	f := api.Ref.Current
-	rg := f.FirstChild().EventTarget().(*element.RadioGroupElement)
-	cb := f.LastChild().EventTarget().(*element.CheckboxElement)
+	rg := f.FirstChild().(*element.RadioGroupElement)
+	cb := f.LastChild().(*element.CheckboxElement)
 	if rg.Value() != "" || !cb.Checked() {
 		t.Fatalf("unexpected initial state: rg=%q cb=%v", rg.Value(), cb.Checked())
 	}

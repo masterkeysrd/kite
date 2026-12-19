@@ -32,6 +32,9 @@ type Element interface {
 	IsCursorNavigable() bool
 }
 
+// elementStorage keeps the embedded field private so programs cannot read or replace it.
+type elementStorage = internaldom.ElementStorage
+
 // elementBase is the shared data and method set embedded by every concrete
 // native element type. The type parameter Self is the concrete element type,
 // which allows modifier methods to return *Self for type-precise chaining.
@@ -46,10 +49,7 @@ type elementBase[Self any] struct {
 	// the constructor; must not be changed after construction.
 	self *Self
 
-	// el is the underlying DOM element. It is created once at construction
-	// time by calling Document.CreateElement or, when no document is
-	// available, by using the orphan document.
-	dom.Element
+	elementStorage
 
 	// rawStyle holds the author-set sparse style. Replaced wholesale by
 	// Style();
@@ -81,12 +81,9 @@ type elementStyles struct {
 
 // --- Element interface implementation ----------------------------------------
 
-// Unwrap returns the underlying [dom.Node].
-func (b *elementBase[Self]) Unwrap() dom.Node { return b.Element }
-
 func (b *elementBase[Self]) assertMutable() {
 	if internaldom.CheckPhases {
-		internaldom.AssertMutable(b.Element)
+		internaldom.AssertMutable(b.elementStorage)
 	}
 }
 
@@ -115,7 +112,7 @@ func (b *elementBase[Self]) IntrinsicStyle() style.Style {
 
 // IsDirtyStyle reports whether this element's style needs re-resolution.
 func (b *elementBase[Self]) IsDirtyStyle() bool {
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
+	if d := internaldom.AsDirtyElement(b.elementStorage); d != nil {
 		return d.IsDirtyStyle()
 	}
 	return false
@@ -132,9 +129,7 @@ func (b *elementBase[Self]) IsHidden() bool { return b.hidden }
 func (b *elementBase[Self]) Style(s style.Style) *Self {
 	b.assertMutable()
 	b.rawStyle = s
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
-		d.MarkStyleDirty()
-	}
+	b.markDirtyStyle()
 	return b.self
 }
 
@@ -165,9 +160,7 @@ func (b *elementBase[Self]) WithTabIndex(index int) *Self {
 func (b *elementBase[Self]) Hidden(v bool) *Self {
 	b.assertMutable()
 	b.hidden = v
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
-		d.MarkStyleDirty()
-	}
+	b.markDirtyStyle()
 	return b.self
 }
 
@@ -180,9 +173,7 @@ func (b *elementBase[Self]) SetHidden(v bool) {
 func (b *elementBase[Self]) ScrollbarX(v bool) *Self {
 	b.assertMutable()
 	b.rawStyle = b.rawStyle.ScrollbarX(v)
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
-		d.MarkStyleDirty()
-	}
+	b.markDirtyStyle()
 	return b.self
 }
 
@@ -190,9 +181,7 @@ func (b *elementBase[Self]) ScrollbarX(v bool) *Self {
 func (b *elementBase[Self]) ScrollbarY(v bool) *Self {
 	b.assertMutable()
 	b.rawStyle = b.rawStyle.ScrollbarY(v)
-	if d := internaldom.AsDirtyElement(b.Element); d != nil {
-		d.MarkStyleDirty()
-	}
+	b.markDirtyStyle()
 	return b.self
 }
 
@@ -385,11 +374,21 @@ func (b *elementBase[Self]) Ref(dst **Self) *Self {
 
 // --- Internal helpers --------------------------------------------------------
 
-func (b *elementBase[Self]) initBase(el dom.Element, self *Self, styles elementStyles) {
-	b.Element = el
+func newStorage(doc dom.Document, tag string, self dom.Element) elementStorage {
+	return internaldom.NewElement(doc, tag, self)
+}
+
+func (b *elementBase[Self]) initBase(el elementStorage, self *Self, styles elementStyles) {
+	b.elementStorage = el
 	b.self = self
 	b.defaultStyle = styles.Default
 	b.intrinsicStyle = styles.Intrinsic
+}
+
+func (b *elementBase[Self]) markDirtyStyle() {
+	if d := internaldom.AsDirtyElement(b.elementStorage); d != nil {
+		d.MarkStyleDirty()
+	}
 }
 
 // Shared single-property default and intrinsic styles. They are read-only.

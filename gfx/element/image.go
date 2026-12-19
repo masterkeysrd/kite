@@ -23,7 +23,7 @@ var _ Element = (*ImageElement)(nil)
 func NewImage(doc dom.Document, img image.Image) *ImageElement {
 	el := &ImageElement{}
 	el.initBase(
-		doc.CreateElement("image", el),
+		newStorage(doc, "image", el),
 		el,
 		elementStyles{Intrinsic: &displayInlineBlockStyle},
 	)
@@ -49,7 +49,7 @@ func (el *ImageElement) SetImage(img image.Image) {
 			Width(style.Px(float32(size.X))).
 			Height(style.Px(float32(size.Y))))
 	}
-	internaldom.AsDirtyElement(el.Element).MarkStyleDirty()
+	internaldom.AsDirtyElement(el).MarkStyleDirty()
 }
 
 // ImageID returns the source ID, which changes on every call to SetImage.
