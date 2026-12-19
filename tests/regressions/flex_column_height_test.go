@@ -6,7 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/internal/event/interest"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/term"
@@ -14,6 +14,7 @@ import (
 )
 
 type mockTextSource struct {
+	internaldom.Target
 	data string
 }
 
@@ -43,16 +44,6 @@ func (m *mockTextSource) ChildNeedsSync() bool                     { return fals
 func (m *mockTextSource) MarkNeedsSync()                           {}
 func (m *mockTextSource) ClearSyncFlags()                          {}
 func (m *mockTextSource) EventTarget() event.EventTarget           { return nil }
-func (m *mockTextSource) AddEventListener(event.EventType, event.Listener, ...event.Option) event.Subscription {
-	return nil
-}
-func (m *mockTextSource) ListenerSnapshot(
-	typ event.EventType,
-) interest.Snapshot[event.Listener] {
-	return event.NewTarget().ListenerSnapshot(typ)
-}
-
-func (m *mockTextSource) RemoveRegistration(uint64) {}
 
 func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 	// Container: Width 34, Padding 2. Available content width = 30.

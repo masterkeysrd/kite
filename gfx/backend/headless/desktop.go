@@ -5,7 +5,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -774,7 +773,7 @@ func (w *Window) SetTitle(s string) {
 }
 
 // ColorScheme returns the simulated light scheme from any goroutine.
-func (*Window) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
+func (*Window) ColorScheme() theme.Scheme { return theme.SchemeLight }
 func (w *Window) show() {
 	w.mu.Lock()
 	w.shows++

@@ -80,7 +80,7 @@ type mockServices struct{ term.Terminal }
 
 type mockTerminal struct {
 	mockServices
-	event.Target
+	internaldom.Target
 	services  internaldom.HostLoop
 	doc       dom.Document
 	scheduler term.Scheduler

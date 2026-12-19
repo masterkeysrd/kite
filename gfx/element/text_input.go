@@ -35,14 +35,14 @@ type TextInputElement struct {
 }
 
 var (
-	_ event.SelectionProvider    = (*TextInputElement)(nil)
-	_ event.DefaultActionHandler = (*TextInputElement)(nil)
-	_ Element                    = (*TextInputElement)(nil)
-	_ dom.Focusable              = (*TextInputElement)(nil)
-	_ dom.Disableable            = (*TextInputElement)(nil)
-	_ dom.FormControl            = (*TextInputElement)(nil)
-	_ dom.CaretOwner             = (*TextInputElement)(nil)
-	_ text.Owner                 = (*TextInputElement)(nil)
+	_ event.SelectionProvider  = (*TextInputElement)(nil)
+	_ dom.DefaultActionHandler = (*TextInputElement)(nil)
+	_ Element                  = (*TextInputElement)(nil)
+	_ dom.Focusable            = (*TextInputElement)(nil)
+	_ dom.Disableable          = (*TextInputElement)(nil)
+	_ dom.FormControl          = (*TextInputElement)(nil)
+	_ dom.CaretOwner           = (*TextInputElement)(nil)
+	_ text.Owner               = (*TextInputElement)(nil)
 )
 
 // passwordMask is the placeholder text laid out for each grapheme cluster of a

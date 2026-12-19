@@ -1,17 +1,17 @@
 package runtime
 
 import (
-	"context"
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/engine"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/focus"
 	_ "github.com/masterkeysrd/kite/internal/focus/spatial"
@@ -96,8 +96,9 @@ func change(target *dom.Node, n dom.Node) {
 }
 
 func (e *Window) deliverFacts(raw input.RawInput) {
-	var batch [2]event.Event
-	for _, ev := range append(batch[:0], e.synth.Process(raw)...) {
+	var batch [2]input.Result
+	for _, result := range append(batch[:0], e.synth.Process(raw)...) {
+		ev := result.Event
 		if v, ok := ev.(*event.VisibilityEvent); ok {
 			e.publishVisibility(v)
 		} else {
@@ -130,10 +131,10 @@ func (e *Window) HandleInput(raw input.RawInput) {
 	case *input.RawKey, *input.RawPaste, *input.RawComposition:
 		e.restartCaretBlink()
 	case *input.RawMouse:
-		if raw.Button != event.ButtonNone {
-			e.blink.pressed.Store(raw.Action != event.MouseUp)
+		if raw.Button != mouse.ButtonNone {
+			e.blink.pressed.Store(raw.Action != mouse.ActionUp)
 			e.restartCaretBlink()
-		} else if raw.Action == event.MouseMove {
+		} else if raw.Action == mouse.ActionMove {
 			e.blink.pressed.Store(false)
 		}
 		if consumed, needsFrame := e.scrollbars.HandleActiveDrag(
@@ -144,7 +145,7 @@ func (e *Window) HandleInput(raw input.RawInput) {
 			}
 			return
 		}
-		if raw.Action != event.MouseWheel {
+		if raw.Action != mouse.ActionWheel {
 			ptHit := e.layout.HitTestPoint(raw.X, raw.Y)
 			if consumed, needsFrame := e.scrollbars.HandleMouseWithHit(
 				raw, ptHit.Scrollbar, ptHit.HasScrollbar,
@@ -167,18 +168,19 @@ func (e *Window) HandleInput(raw input.RawInput) {
 	}
 	previousHover := e.hover
 	var keyDown *event.KeyEvent
-	for _, ev := range slices.Clone(e.synth.Process(raw)) {
+	for _, result := range slices.Clone(e.synth.Process(raw)) {
+		ev := result.Event
 		if ev.Type() == event.EventContextMenu && keyDown != nil && keyDown.DefaultPrevented() {
 			continue
 		}
 		if ke, ok := ev.(*event.KeyEvent); ok && ke.Type() == event.EventKeyDown {
 			keyDown = ke
 		}
-		n, _ := ev.Target().(dom.Node)
+		n, _ := result.Destination.(dom.Node)
 		switch ev.Type() {
 		case event.EventMouseDown:
 			change(&e.hover, n)
-			if m, ok := ev.(*event.MouseEvent); ok && m.Button == event.ButtonLeft {
+			if m, ok := ev.(*event.MouseEvent); ok && m.Button == mouse.ButtonLeft {
 				e.setLocalMouseCoords(m, n)
 				change(&e.active, n)
 			}
@@ -194,20 +196,12 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		if n == nil {
 			n = e.doc
 		}
-		clip, isClipboard := ev.(*event.ClipboardEvent)
-		if isClipboard && clip.Type() == event.EventPaste &&
-			len(clip.Item) == 0 && e.Platform().Clipboard() != nil {
-			ctx := scheduler.WithTask(context.Background(), e.Scheduler())
-			e.Platform().Clipboard().ReadText(ctx).Then(func(s string) {
-				e.PostMacro(func() {
-					if n.IsConnected() {
-						clip.Item["text/plain"] = []byte(s)
-						e.deliver(n, clip)
-					}
-				})
-			}, nil)
+		if clip, ok := ev.(*event.ClipboardEvent); ok {
+			engine.DispatchClipboard(e.doc, e.Platform().Clipboard(), e.sched, n, clip)
+
 			continue
 		}
+
 		e.deliver(n, ev)
 		if _, isWheel := ev.(*event.WheelEvent); isWheel {
 			if m, ok := raw.(*input.RawMouse); ok {
@@ -218,8 +212,8 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		}
 	}
 	if m, ok := raw.(*input.RawMouse); ok && previousHover == e.hover {
-		motion := m.Action == event.MouseMove && m.Button == event.ButtonNone
-		wheel := m.Action == event.MouseWheel
+		motion := m.Action == mouse.ActionMove && m.Button == mouse.ButtonNone
+		wheel := m.Action == mouse.ActionWheel
 		if (motion || wheel) && !e.pipeline.NeedsFrame() {
 			return
 		}
@@ -248,19 +242,21 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 		if d, ok := cur.(dom.Disableable); ok && d.IsDisabled() {
 			switch ev.Type() {
 			case event.EventClick, event.EventAuxClick, event.EventDblClick,
-				event.EventContextMenu, event.EventMouseDown, event.EventKeyDown,
-				event.EventPaste, event.EventCut:
+				event.EventContextMenu, event.EventMouseDown, event.EventKeyDown:
 				return
 			}
 		}
 	}
 	e.dispatch.Dispatch(ev, path)
+	if mouse, ok := ev.(*event.MouseEvent); ok {
+		e.selectionDrag.Handle(e.doc, e.layout, mouse)
+	}
 	if ev.DefaultPrevented() {
 		return
 	}
 	switch v := ev.(type) {
 	case *event.MouseEvent:
-		if v.Type() == event.EventMouseDown && v.Button == event.ButtonLeft {
+		if v.Type() == event.EventMouseDown && v.Button == mouse.ButtonLeft {
 			focused := false
 			for cur := n; cur != nil && !focused; cur = cur.Parent() {
 				if el, ok := cur.(dom.Element); ok {
@@ -271,42 +267,38 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 				e.focus.Blur()
 			}
 		}
-	case *event.ClipboardEvent:
-		board := e.Platform().Clipboard()
-		if (v.Type() == event.EventCopy || v.Type() == event.EventCut) && board != nil {
-			if text := v.Text(); text != "" {
-				ctx := scheduler.WithTask(context.Background(), e.Scheduler())
-				board.WriteText(ctx, text)
-			}
-		}
+
 	case *event.WheelEvent:
 		e.scroll(n, v)
 	case *event.KeyEvent:
-		if !v.IsComposing && v.Type() == event.EventKeyDown {
-			if !v.PropagationStopped() {
-				if fn, ok := e.matchMenuShortcut(v.Key); ok {
-					fn()
-					v.PreventDefault()
-					return
-				}
-			}
-			if !v.PropagationStopped() {
-				switch {
-				case v.MatchString("tab"):
-					e.doc.NextFocus()
-				case v.MatchString("shift+tab"):
-					e.doc.PreviousFocus()
-				case v.MatchString("up"):
-					e.doc.NavigateFocus(dom.DirectionUp)
-				case v.MatchString("down"):
-					e.doc.NavigateFocus(dom.DirectionDown)
-				case v.MatchString("left"):
-					e.doc.NavigateFocus(dom.DirectionLeft)
-				case v.MatchString("right"):
-					e.doc.NavigateFocus(dom.DirectionRight)
-				}
-			}
-		}
+		e.defaultKeyAction(v)
+	}
+}
+
+func (e *Window) defaultKeyAction(v *event.KeyEvent) {
+	if v.IsComposing || v.Type() != event.EventKeyDown || v.PropagationStopped() {
+		return
+	}
+	if fn, ok := e.matchMenuShortcut(v.Key); ok {
+		fn()
+		v.PreventDefault()
+
+		return
+	}
+
+	switch {
+	case v.MatchString("tab"):
+		e.doc.NextFocus()
+	case v.MatchString("shift+tab"):
+		e.doc.PreviousFocus()
+	case v.MatchString("up"):
+		e.doc.NavigateFocus(dom.DirectionUp)
+	case v.MatchString("down"):
+		e.doc.NavigateFocus(dom.DirectionDown)
+	case v.MatchString("left"):
+		e.doc.NavigateFocus(dom.DirectionLeft)
+	case v.MatchString("right"):
+		e.doc.NavigateFocus(dom.DirectionRight)
 	}
 }
 
@@ -348,13 +340,13 @@ func (e *Window) HitTest(at geom.Point) event.EventTarget {
 }
 
 // SendMouse delivers a button or motion sample on the document loop.
-func (e *Window) SendMouse(x, y float32, button event.MouseButton, action event.MouseAction) {
+func (e *Window) SendMouse(x, y float32, button mouse.Button, action mouse.Action) {
 	e.HandleInput(&input.RawMouse{X: x, Y: y, Button: button, Action: action})
 }
 
 // SendWheel delivers a scroll sample on the document loop.
 func (e *Window) SendWheel(x, y, dx, dy float32) {
-	e.HandleInput(&input.RawMouse{X: x, Y: y, Action: event.MouseWheel, DeltaX: dx, DeltaY: dy})
+	e.HandleInput(&input.RawMouse{X: x, Y: y, Action: mouse.ActionWheel, DeltaX: dx, DeltaY: dy})
 }
 
 func (e *Window) SendKey(k key.Key) {

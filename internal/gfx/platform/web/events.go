@@ -7,8 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -96,24 +96,24 @@ func modifiers(shift, ctrl, alt, meta bool) key.Mod {
 
 var mouseBindings = [...]struct {
 	name   string
-	action event.MouseAction
+	action mouse.Action
 }{
-	{"mousedown", event.MouseDown},
-	{"mouseup", event.MouseUp},
-	{"mousemove", event.MouseMove},
-	{"wheel", event.MouseWheel},
+	{"mousedown", mouse.ActionDown},
+	{"mouseup", mouse.ActionUp},
+	{"mousemove", mouse.ActionMove},
+	{"wheel", mouse.ActionWheel},
 }
 
-func mouseButton(button int) event.MouseButton {
+func mouseButton(button int) mouse.Button {
 	switch button {
 	case 0:
-		return event.ButtonLeft
+		return mouse.ButtonLeft
 	case 1:
-		return event.ButtonMiddle
+		return mouse.ButtonMiddle
 	case 2:
-		return event.ButtonRight
+		return mouse.ButtonRight
 	default:
-		return event.ButtonNone
+		return mouse.ButtonNone
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 )
@@ -333,7 +334,7 @@ func TestStatusItemLifecycleAndRouting(t *testing.T) {
 			t.Fatal("StatusItem button is nil")
 		}
 		foundation.Send1(menuTargetInst, selStatusItemClicked, uintptr(btn.ID()))
-		if len(got) != 1 || got[0].Button != tray.ButtonLeft {
+		if len(got) != 1 || got[0].Button != mouse.ButtonLeft {
 			t.Fatalf("click events = %+v, want 1 left click", got)
 		}
 

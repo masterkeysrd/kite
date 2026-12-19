@@ -3,6 +3,7 @@ package gfx
 import (
 	"sync"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -57,7 +58,7 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 	if click != nil {
 		click(ev)
 	}
-	show := ev.Button == tray.ButtonRight || (click == nil && ev.Button == tray.ButtonLeft)
+	show := ev.Button == event.ButtonRight || (click == nil && ev.Button == event.ButtonLeft)
 	if !show || m.IsEmpty() || !th.app.traits().RendersTrayMenusInApp {
 		return
 	}
@@ -164,9 +165,9 @@ func (th *TrayHandle) TogglePanel(p *PanelHandle) func(tray.ClickEvent) {
 			return
 		}
 		switch ev.Button {
-		case tray.ButtonLeft:
+		case event.ButtonLeft:
 			p.Post(func() { p.toggle(ev) })
-		case tray.ButtonRight:
+		case event.ButtonRight:
 			th.mu.Lock()
 			hasMenu := !th.menu.IsEmpty()
 			th.mu.Unlock()

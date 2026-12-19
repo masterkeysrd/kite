@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -133,7 +132,7 @@ type Native interface {
 	// Visible reports the current mapping state.
 	Visible() bool
 	// ColorScheme reads the current system scheme.
-	ColorScheme() event.ColorScheme
+	ColorScheme() theme.Scheme
 	// NeedsAlphaSurface reports alpha requirements beyond the backdrop.
 	NeedsAlphaSurface() bool
 	// SetCanvasColor updates exposed native pixels where applicable.

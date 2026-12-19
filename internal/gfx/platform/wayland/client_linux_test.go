@@ -8,7 +8,6 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
@@ -245,7 +244,7 @@ func TestWindowThemeAndBackdropFallback(t *testing.T) {
 			Scheme:       theme.SchemeDark,
 			HighContrast: true,
 		},
-		colorScheme: event.ColorSchemeDark,
+		colorScheme: theme.SchemeDark,
 	}
 
 	if got := w.Theme(); got.Scheme != theme.SchemeDark || !got.HighContrast {
@@ -255,7 +254,7 @@ func TestWindowThemeAndBackdropFallback(t *testing.T) {
 	if got := w.Theme(); got.Preference != theme.PreferenceLight || got.Scheme != theme.SchemeLight || got.SystemScheme != theme.SchemeDark {
 		t.Fatalf("after PreferenceLight: %+v", got)
 	}
-	if got := w.ColorScheme(); got != event.ColorSchemeLight {
+	if got := w.ColorScheme(); got != theme.SchemeLight {
 		t.Fatalf("ColorScheme() = %v, want light", got)
 	}
 	w.SetColorSchemePreference(theme.PreferenceSystem)

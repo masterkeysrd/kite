@@ -221,7 +221,7 @@ func (*runFakeWindow) Size() (float32, float32, float32) { return 100, 100, 1 }
 func (*runFakeWindow) SetTitle(string)                   {}
 func (*runFakeWindow) SetIMECaretRect(backend.IMECaret)  {}
 func (*runFakeWindow) SetCursor(backend.Cursor)          {}
-func (*runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
+func (*runFakeWindow) ColorScheme() theme.Scheme         { return theme.SchemeLight }
 func (*runFakeWindow) Close()                            {}
 func (w *runFakeWindow) BeginFrame() backend.Surface {
 	w.list.Reset()
@@ -557,7 +557,7 @@ func TestTrayPanelToggleHandler(t *testing.T) {
 			}
 		})
 	})
-	memory.Click(tray.ClickEvent{Button: tray.ButtonLeft})
+	memory.Click(tray.ClickEvent{Button: event.ButtonLeft})
 	select {
 	case <-shown:
 	case <-time.After(2 * time.Second):

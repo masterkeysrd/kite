@@ -141,14 +141,14 @@ func TestUASubtree_EventDispatch_TargetIsHost(t *testing.T) {
 	doc.AppendChild(h)
 
 	var captured event.EventTarget
-	h.AddEventListener(event.EventType("click"), func(e event.Event) {
+	h.AddEventListener(event.EventClick, func(e event.Event) {
 		captured = e.Target()
 	})
 
 	// Build a path as the dispatcher would: ancestors of host from root → host.
 	path := []event.EventTarget{doc, h}
 	d := internaldom.NewDispatcher()
-	ev := event.NewMouseEvent(event.EventType("click"), geom.Point{}, 0, 0)
+	ev := event.NewMouseEvent(event.EventClick, geom.Point{}, 0, 0)
 	d.Dispatch(ev, path)
 
 	if captured == nil {

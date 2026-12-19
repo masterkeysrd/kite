@@ -10,14 +10,18 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/mouse"
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
 
 func TestHandleAppEventsRecordsTraySupport(t *testing.T) {
-	a := &App{}
+	a := &App{listeners: new(internaldom.Target)}
 	a.handleAppEvents([]backend.RawEvent{&backend.RawTraySupportEvent{Supported: true}})
 	if !a.traySupported.Load() {
 		t.Fatal("tray support = false after a Supported event")
@@ -41,7 +45,7 @@ func TestHandleAppEventsQuits(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			a := &App{}
+			a := &App{listeners: new(internaldom.Target)}
 			a.handleAppEvents([]backend.RawEvent{tc.ev})
 			if got := a.quit.Load(); got != tc.want {
 				t.Fatalf("quit = %v, want %v", got, tc.want)
@@ -56,7 +60,7 @@ type quitProbe struct {
 	reason   event.CloseReason
 }
 
-var _ event.DefaultActionHandler = (*quitProbe)(nil)
+var _ dom.DefaultActionHandler = (*quitProbe)(nil)
 
 func (p *quitProbe) HandleDefaultAction(ev event.Event) {
 	if request, ok := ev.(*event.CloseRequestEvent); ok && request.Target() == p {
@@ -78,8 +82,9 @@ func TestQuitAsksHostsWithoutListeners(t *testing.T) {
 			runtime.BindHost(eng, probe)
 			w := &windowEvents{eng: eng}
 			a := &App{
-				cfg:   AppConfig{QuitDeadline: time.Hour},
-				hosts: []*windowEvents{w},
+				listeners: new(internaldom.Target),
+				cfg:       AppConfig{QuitDeadline: time.Hour},
+				hosts:     []*windowEvents{w},
 			}
 			a.AddEventListener(event.EventQuitRequest, func(event.Event) {})
 			fn := func(ev event.Event) {
@@ -167,8 +172,8 @@ func TestWindowEventsFrameSnapshot(t *testing.T) {
 }
 
 func TestHostInboxMergesEvents(t *testing.T) {
-	move := func(x float32, btn event.MouseButton) *backend.RawMouseEvent {
-		return &backend.RawMouseEvent{X: x, Action: event.MouseMove, Button: btn}
+	move := func(x float32, btn mouse.Button) *backend.RawMouseEvent {
+		return &backend.RawMouseEvent{X: x, Action: mouse.ActionMove, Button: btn}
 	}
 	resize := func(w float32) *backend.RawResizeEvent { return &backend.RawResizeEvent{Width: w} }
 	focus := &backend.RawFocusEvent{Focused: true}
@@ -189,8 +194,8 @@ func TestHostInboxMergesEvents(t *testing.T) {
 		},
 		{
 			"pointer moves with different buttons",
-			[]backend.RawEvent{move(1, event.ButtonLeft), move(2, 0)},
-			[]backend.RawEvent{move(1, event.ButtonLeft), move(2, 0)},
+			[]backend.RawEvent{move(1, mouse.ButtonLeft), move(2, 0)},
+			[]backend.RawEvent{move(1, mouse.ButtonLeft), move(2, 0)},
 		},
 		{
 			"focus precedes the merged resize",
@@ -205,18 +210,18 @@ func TestHostInboxMergesEvents(t *testing.T) {
 		{
 			"wheel samples retain both deltas",
 			[]backend.RawEvent{
-				&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: 1},
-				&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: 1},
+				&backend.RawMouseEvent{Action: mouse.ActionWheel, DeltaY: 1},
+				&backend.RawMouseEvent{Action: mouse.ActionWheel, DeltaY: 1},
 			},
-			[]backend.RawEvent{&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: 2}},
+			[]backend.RawEvent{&backend.RawMouseEvent{Action: mouse.ActionWheel, DeltaY: 2}},
 		},
 		{
 			"opposing wheel samples remain wheel input",
 			[]backend.RawEvent{
-				&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: 1},
-				&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: -1},
+				&backend.RawMouseEvent{Action: mouse.ActionWheel, DeltaY: 1},
+				&backend.RawMouseEvent{Action: mouse.ActionWheel, DeltaY: -1},
 			},
-			[]backend.RawEvent{&backend.RawMouseEvent{Action: event.MouseWheel}},
+			[]backend.RawEvent{&backend.RawMouseEvent{Action: mouse.ActionWheel}},
 		},
 		{
 			"key events are never merged",
@@ -342,7 +347,7 @@ func waitDone(t *testing.T, done <-chan struct{}, what string) {
 }
 
 func TestLoopRunsScheduledActionsOnTheLoop(t *testing.T) {
-	a := &App{}
+	a := &App{listeners: new(internaldom.Target)}
 	p := newLoopPoller()
 	done := runLoop(a, p)
 	const n = 20
@@ -385,7 +390,7 @@ func TestDeadline(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			a := &App{}
+			a := &App{listeners: new(internaldom.Target)}
 			tc.setup(a)
 			got := a.deadline()
 			if got.IsZero() != tc.zero {
@@ -399,7 +404,7 @@ func TestDeadline(t *testing.T) {
 }
 
 func TestLoopHandlesAppEventsInOrder(t *testing.T) {
-	a := &App{}
+	a := &App{listeners: new(internaldom.Target)}
 	p := newLoopPoller()
 	p.pending = []backend.RawEvent{
 		&backend.RawTraySupportEvent{Supported: true},
@@ -633,7 +638,7 @@ func TestRunEndsOnQuitAndOnContextCancel(t *testing.T) {
 }
 
 func TestScheduleNeverWaitsForTheLoop(t *testing.T) {
-	a := &App{}
+	a := &App{listeners: new(internaldom.Target)}
 	var ran atomic.Int32
 	returned := make(chan struct{})
 	go func() {
@@ -651,5 +656,62 @@ func TestScheduleNeverWaitsForTheLoop(t *testing.T) {
 	a.runScheduled()
 	if got := ran.Load(); got != 1 {
 		t.Fatalf("scheduled work ran %d times, want 1", got)
+	}
+}
+
+func TestExplicitDispatch(t *testing.T) {
+	app, err := New(newLifecycleBackend(backend.Traits{}), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := app.CreateWindow(WindowConfig{})
+	t.Cleanup(win.Destroy)
+
+	for _, target := range []event.EventTarget{win.Body(), win, app} {
+		var cancel event.Subscription
+		calls := 0
+		target.AddEventListener("probe", func(e event.Event) {
+			calls++
+			if e.Target() != target || e.CurrentTarget() != target {
+				t.Errorf("wrong target on %T", target)
+			}
+			cancel.Cancel()
+			e.PreventDefault()
+		}, event.Once())
+		cancel = target.AddEventListener("probe", func(event.Event) {
+			t.Errorf("cancelled listener ran on %T", target)
+		})
+
+		if target.DispatchEvent(event.New("probe", event.Init{})) {
+			t.Errorf("%T accepted prevented event", target)
+		}
+		if !target.DispatchEvent(event.New("probe", event.Init{})) || calls != 1 {
+			t.Errorf("%T once listener ran %d times", target, calls)
+		}
+	}
+}
+
+func TestEventTaskContext(t *testing.T) {
+	app, err := New(newLifecycleBackend(backend.Traits{}), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := app.CreateWindow(WindowConfig{})
+	t.Cleanup(win.Destroy)
+	body := win.Body()
+	var order string
+	body.AddEventListener("probe", func(e event.Event) {
+		p, resolve := promise.Deferred[string](e.Context())
+		p.Then(func(value string) { order += value }, nil)
+		resolve("b", nil)
+		if _, err := p.Await(e.Context()); err != promise.ErrAwaitOnLoop {
+			t.Errorf("Await = %v", err)
+		}
+		order += "a"
+	})
+	body.AddEventListener("probe", func(event.Event) { order += "c" })
+	body.DispatchEvent(event.New("probe", event.Init{}))
+	if order != "abc" {
+		t.Errorf("listener checkpoint order = %q, want abc", order)
 	}
 }

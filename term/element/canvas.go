@@ -61,7 +61,7 @@ func (c *CanvasElement) Resize(width, height int, mode CanvasMode) {
 		c.ctx.source.Invalidate()
 		s := c.ctx.size
 		c.DispatchEvent(&event.ResizeEvent{
-			BaseEvent: *event.NewBaseEvent(event.EventCanvasResize, c, false),
+			BaseEvent: *event.New(event.EventCanvasResize, event.Init{}),
 			Width:     float32(s.Width),
 			Height:    float32(s.Height),
 		})

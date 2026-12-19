@@ -17,7 +17,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	kitelog "github.com/masterkeysrd/kite/core/log"
-	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/theme"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -74,6 +73,8 @@ const (
 	MouseModeTrack
 )
 
+type listeners interface{ internaldom.ListenerStorage }
+
 // Terminal orchestrates the five-phase frame pipeline (Tasks → Style → Layout →
 // Paint → Sync), the worker pool, and the macrotask / microtask queues.
 //
@@ -81,10 +82,11 @@ const (
 // operations; the worker pool runs concurrent goroutines for user-submitted
 // task only.
 type Terminal struct {
-	event.Target
-	layout     *engine.DocumentLayout[style.Style, style.Computed, *paint.Canvas]
-	document   dom.Document
-	renderView *render.RenderView
+	listeners
+	layout        *engine.DocumentLayout[style.Style, style.Computed, *paint.Canvas]
+	document      dom.Document
+	selectionDrag engine.SelectionDrag
+	renderView    *render.RenderView
 
 	// paintEngine drives the Paint pipeline.
 	paintEngine *paint.PaintEngine
@@ -265,7 +267,14 @@ func New(b backend.Backend, opts Options) *Terminal {
 	e.scheduler = engine.NewScheduler(numWorkers, clk, macroTaskDuration, e.RequestFrame)
 	e.installProfilerHooks()
 
-	e.dispatcher = &internaldom.Dispatcher{Host: e, Scope: &e.loop}
+	storage := new(internaldom.Target)
+	internaldom.BindOwner(storage, e.loop.AssertInTask)
+	e.listeners = storage
+	e.dispatcher = &internaldom.Dispatcher{
+		Host:    e,
+		Scope:   &e.loop,
+		Context: scheduler.WithTask(e.scheduler.Context(), e.scheduler),
+	}
 	e.renderView.MediaDependent = term.HasMediaRules
 	e.renderView.SetViewportSize(geom.SizeAs[float32](b.Size()))
 
@@ -314,7 +323,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 
 	e.clipboard.provider = provider
 	e.services = internaldom.HostLoop{
-		Clipboard:  provider,
+		Changes:    &e.loop,
 		Loop:       &documentLoop{Terminal: e},
 		Dispatcher: e.dispatcher,
 		Layout:     &domLayoutProxy{DocumentLayout: e.layout, e: e},
@@ -374,6 +383,13 @@ var _ dom.Host = (*Terminal)(nil)
 
 // EventTarget returns the terminal itself.
 func (e *Terminal) EventTarget() event.EventTarget { return e }
+
+func (e *Terminal) DispatchEvent(ev event.Event) bool {
+	e.loop.AssertInTask()
+	e.dispatcher.DispatchLocal(ev, e)
+
+	return !ev.DefaultPrevented()
+}
 
 // FocusedTarget returns the currently focused event target, or nil.
 // It satisfies the event.FocusReader interface.
@@ -1036,8 +1052,8 @@ func (e *Terminal) shutdownLocked() {
 			fn()
 		}
 
-		e.loop.DispatchHost(e.dispatcher, event.NewBaseEvent(event.EventStop, e, false))
-		e.loop.DispatchHost(e.dispatcher, event.NewBaseEvent(event.EventClose, e, false))
+		e.loop.DispatchHost(e.dispatcher, event.New(event.EventStop, event.Init{}))
+		e.loop.DispatchHost(e.dispatcher, event.New(event.EventClose, event.Init{}))
 	})
 	e.loop.ClearRAF()
 	e.scheduler.Stop(e.shutdownTimeout)
@@ -1107,14 +1123,15 @@ func (e *Terminal) ProcessRawEvent(raw backend.RawEvent) {
 	e.processRawEvent(raw)
 }
 
-func (e *Terminal) dispatchEvent(ev event.Event) {
-	switch evt := ev.(type) {
+func (e *Terminal) dispatchEvent(result internalevent.Result) {
+	target := result.Destination
+	switch evt := result.Event.(type) {
 	case *event.MouseEvent:
-		e.dispatchMouseEvent(evt)
+		e.dispatchMouseEvent(evt, target)
 	case *event.WheelEvent:
-		e.dispatchWheelEvent(evt)
+		e.dispatchWheelEvent(evt, target)
 	case *event.KeyEvent:
-		e.dispatchKeyEvent(evt)
+		e.dispatchKeyEvent(evt, target)
 	case *event.ColorSchemeEvent:
 		e.handleColorScheme(evt)
 	case *event.ResizeEvent:
@@ -1125,89 +1142,12 @@ func (e *Terminal) dispatchEvent(ev event.Event) {
 		e.caps.ProgramStatus = true
 		e.loop.DispatchHost(e.dispatcher, evt)
 	case *event.ClipboardEvent:
-		e.dispatchClipboardEvent(evt)
+		engine.DispatchClipboard(e.document, e.Clipboard(), e.scheduler, target, evt)
 	default:
-		e.dispatchGenericEvent(ev)
-	}
-}
-
-func (e *Terminal) dispatchClipboardEvent(ce *event.ClipboardEvent) {
-	if ce.Type() != event.EventPaste {
-		e.dispatchGenericEvent(ce)
-		return
-	}
-
-	host := terminal.FromDocument(e.document)
-	if host == nil {
-		e.dispatchGenericEvent(ce)
-		return
-	}
-
-	cb := host.Clipboard()
-	if cb == nil {
-		e.dispatchGenericEvent(ce)
-		return
-	}
-
-	ctx := scheduler.WithTask(context.Background(), e.scheduler)
-	onEngineResult(e, cb.ListFormats(ctx), func(formats []string, err error) {
-		if err != nil {
-			e.dispatchGenericEvent(ce)
-			return
+		if target == nil {
+			target = e.document
 		}
-
-		var missing []string
-		for _, mime := range formats {
-			if _, ok := ce.Item[mime]; !ok {
-				missing = append(missing, mime)
-			}
-		}
-
-		remaining := len(missing)
-		if remaining == 0 {
-			e.dispatchGenericEvent(ce)
-			return
-		}
-
-		for _, mime := range missing {
-			onEngineResult(e, cb.Read(ctx, mime), func(data []byte, err error) {
-				if err == nil && len(data) > 0 {
-					ce.Item[mime] = data
-				}
-
-				remaining--
-				if remaining == 0 {
-					e.dispatchGenericEvent(ce)
-				}
-			})
-		}
-	})
-}
-
-func onEngineResult[T any](e *Terminal, result *promise.Promise[T], fn func(T, error)) {
-	result.Then(func(value T) {
-		e.scheduler.QueueMicrotask(func() {
-			fn(value, nil)
-		})
-	}, func(err error) {
-		e.scheduler.QueueMicrotask(func() {
-			var zero T
-			fn(zero, err)
-		})
-	})
-}
-
-func (e *Terminal) dispatchGenericEvent(ev event.Event) {
-	// For generic events (paste, etc), dispatch to focused element.
-	var target dom.Node = e.focusManager.Current()
-	if target == nil {
-		// Fallback to document for global events.
-		target = e.document
-	}
-
-	if target != nil {
-		path := nodeAncestorPath(target)
-		e.dispatcher.Dispatch(ev, path)
+		target.DispatchEvent(evt)
 	}
 }
 
@@ -1219,26 +1159,24 @@ func (e *Terminal) processRawEvent(raw backend.RawEvent) {
 	}
 
 	var lastKeyDown *event.KeyEvent
-	for _, ev := range evts {
+	for _, result := range evts {
+		ev := result.Event
 		if ke, ok := ev.(*event.KeyEvent); ok && ke.Type() == event.EventKeyDown {
 			lastKeyDown = ke
 		}
 		if lastKeyDown != nil && lastKeyDown.DefaultPrevented() {
 			continue
 		}
-		if ce, ok := ev.(*event.ClipboardEvent); ok {
-			if isAsyncClipResp && ce.Type() == event.EventPaste {
-				if e.clipboard.resolvePending(ce.Item) {
-					continue
-				}
+		if ce, ok := ev.(*event.ClipboardEvent); ok && isAsyncClipResp {
+			if ce.Type() == event.EventPaste && e.clipboard.resolvePending(ce.Item) {
+				continue
 			}
 		}
-		e.dispatchEvent(ev)
+		e.dispatchEvent(result)
 	}
 }
 
-func (e *Terminal) dispatchWheelEvent(ev *event.WheelEvent) {
-	target := ev.OriginalTarget()
+func (e *Terminal) dispatchWheelEvent(ev *event.WheelEvent, target event.EventTarget) {
 	if target == nil {
 		return
 	}
@@ -1246,7 +1184,7 @@ func (e *Terminal) dispatchWheelEvent(ev *event.WheelEvent) {
 		e.setLocalWheelCoords(ev, node)
 		e.dispatchPathBuf = nodeAncestorPathBuf(node, e.dispatchPathBuf)
 		e.scrollablesBuf = e.resolveScrollablesBuf(e.dispatchPathBuf, e.scrollablesBuf)
-		e.dispatcher.DispatchWheel(ev, e.dispatchPathBuf, e.scrollablesBuf)
+		engine.DispatchWheel(e.dispatcher, ev, e.dispatchPathBuf, e.scrollablesBuf)
 		e.scrollbars.RefreshHover(
 			ev.Screen.X, ev.Screen.Y, e.layout.HitTestScrollbar, e.RenderObject,
 		)
@@ -1295,7 +1233,7 @@ func (e *Terminal) resolveScrollable(target event.EventTarget) event.Scrollable 
 	}
 
 	if term.IsScrollContainer(cs) {
-		return dom.DefaultScroller(el)
+		return engine.DefaultScroller(el)
 	}
 
 	return nil
@@ -1309,15 +1247,15 @@ func (e *Terminal) clearActiveElements() {
 	e.activeElements = e.activeElements[:0]
 }
 
-func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent) {
+func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent, target event.EventTarget) {
 	if ev.Type() == event.EventMouseUp && ev.Button == event.ButtonLeft {
 		e.clearActiveElements()
 	}
 
-	target := ev.OriginalTarget()
 	if target == nil {
 		if ev.Type() == event.EventMouseUp && e.document != nil {
-			e.dispatcher.Dispatch(ev, []event.EventTarget{e.document})
+			e.dispatcher.Dispatch(ev, nodeAncestorPath(e.document))
+			e.selectionDrag.Handle(e.document, e.layout, ev)
 		}
 		return
 	}
@@ -1338,16 +1276,7 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent) {
 		}
 	case event.EventMouseDown:
 		if ev.Button == event.ButtonLeft {
-			e.clearActiveElements()
-			for cur := node; cur != nil; cur = cur.Parent() {
-				if dis, ok := internaldom.Outer(cur).(dom.Disableable); ok && dis.IsDisabled() {
-					continue
-				}
-				if de := internaldom.AsDirtyElement(cur); de != nil {
-					de.SetActive(true)
-					e.activeElements = append(e.activeElements, de)
-				}
-			}
+			e.activatePath(node)
 		}
 	}
 
@@ -1359,6 +1288,7 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent) {
 	}
 
 	e.dispatcher.Dispatch(ev, path)
+	e.selectionDrag.Handle(e.document, e.layout, ev)
 
 	// Move focus to the clicked node if it is focusable and the event
 	// was a mousedown that was not cancelled by a listener. Focus on
@@ -1368,19 +1298,30 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent) {
 	// right target. Listeners may call ev.PreventDefault() on the
 	// mousedown to opt out.
 	if ev.Type() == event.EventMouseDown && !ev.DefaultPrevented() {
-		focused := false
-		if el, ok := node.(dom.Element); ok {
-			if e.focusManager.SetFocus(el, focus.ReasonPointer) {
-				focused = true
-			}
-		}
-		if !focused {
+		el, ok := node.(dom.Element)
+		if !ok || !e.focusManager.SetFocus(el, focus.ReasonPointer) {
 			e.focusManager.Blur()
 		}
 	}
 }
 
-func (e *Terminal) resolveScrollablesBuf(path []event.EventTarget, buf []event.Scrollable) []event.Scrollable {
+func (e *Terminal) activatePath(node dom.Node) {
+	e.clearActiveElements()
+	for cur := node; cur != nil; cur = cur.Parent() {
+		if dis, ok := internaldom.Outer(cur).(dom.Disableable); ok && dis.IsDisabled() {
+			continue
+		}
+		if de := internaldom.AsDirtyElement(cur); de != nil {
+			de.SetActive(true)
+			e.activeElements = append(e.activeElements, de)
+		}
+	}
+}
+
+func (e *Terminal) resolveScrollablesBuf(
+	path []event.EventTarget,
+	buf []event.Scrollable,
+) []event.Scrollable {
 	buf = buf[:0]
 	for _, t := range path {
 		buf = append(buf, e.resolveScrollable(t))
@@ -1396,9 +1337,9 @@ func nodeAncestorPathBuf(n dom.Node, buf []event.EventTarget) []event.EventTarge
 	return internaldom.AppendEventPath(buf[:0], n)
 }
 
-func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent) {
+func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget) {
 	var path []event.EventTarget
-	if focused := e.focusManager.Current(); focused != nil {
+	if focused, ok := target.(dom.Node); ok {
 		path = nodeAncestorPath(focused)
 	} else {
 		// Nothing is focused yet. Auto-focus the first focusable element in
@@ -1473,6 +1414,7 @@ func (e *Terminal) resolveSelection() []paint.SelectionRect {
 		return nil
 	}
 	nodeOrder := doc.PreorderOrders()
+
 	source := render.NewSelectionSource(sel, nodeOrder)
 
 	overlays := e.renderView.Overlays()

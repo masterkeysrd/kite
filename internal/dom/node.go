@@ -5,13 +5,12 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 )
 
 var _ dom.Node = (*BaseNode)(nil)
 
 type BaseNode struct {
-	event.Target
+	Target
 
 	name            string
 	kind            dom.Kind
@@ -51,13 +50,28 @@ func asBase(n dom.Node) *BaseNode {
 
 // AddEventListener registers a listener while the node is mutable.
 func (b *BaseNode) AddEventListener(
-	typ event.EventType,
-	fn event.Listener,
-	opts ...event.Option,
-) event.Subscription {
+	typ dom.EventType,
+	fn dom.Listener,
+	opts ...dom.ListenerOption,
+) dom.Subscription {
 	b.assertMutable()
+	if b.Target.verify == nil {
+		BindOwner(&b.Target, b.assertMutable)
+	}
 
 	return b.Target.AddEventListener(typ, fn, opts...)
+}
+
+// DispatchEvent runs the event synchronously on the owning document loop.
+func (b *BaseNode) DispatchEvent(ev dom.Event) bool {
+	b.assertMutable()
+	target := b.self
+	if b.outer != nil && !b.inUASubtree {
+		target = b.outer
+	}
+	DispatchEvent(target, ev)
+
+	return !ev.DefaultPrevented()
 }
 
 func (b *BaseNode) MarkStyleChildDirty() {
@@ -195,7 +209,7 @@ func (b *BaseNode) ClearSyncFlags() {
 	b.childNeedsSync = false
 }
 
-func (b *BaseNode) EventTarget() event.EventTarget {
+func (b *BaseNode) EventTarget() dom.EventTarget {
 	b.assertInTask()
 	if b.outer != nil {
 		return b.outer

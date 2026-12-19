@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
-	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/termtest"
 	"github.com/masterkeysrd/kite/term/ui"
@@ -77,7 +77,7 @@ func (h *Harness) GetAllByText(text string) []dom.Element {
 }
 
 // Press simulates a key press and flushes.
-func (h *Harness) Press(keyOrChar string, mods ...key.Mod) {
+func (h *Harness) Press(keyOrChar string, mods ...event.Modifiers) {
 	h.Env.Press(keyOrChar, mods...)
 	h.Env.Flush()
 }

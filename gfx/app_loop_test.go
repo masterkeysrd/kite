@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/testutil"
 )
 
@@ -82,7 +83,7 @@ func TestTargetRegistrationAllocations(t *testing.T) {
 		})
 	}
 
-	want := allocations(event.NewTarget())
+	want := allocations(new(internaldom.Target))
 	for _, target := range []event.EventTarget{app, win} {
 		if target.EventTarget() != target {
 			t.Errorf("%T returned a different event target", target)

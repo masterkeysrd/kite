@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
@@ -17,40 +17,40 @@ func TestIMEUpdate(t *testing.T) {
 		attrs      []byte
 		bounds     []uint32
 		wantCursor int
-		want       []event.CompositionClause
+		want       []composition.Clause
 	}{
 		{
 			name: "UTF-16 clauses", text: "a😀漢字", cursor: 3,
 			attrs: []byte{0, 1, 1, 2, 3}, bounds: []uint32{0, 1, 3, 4, 5},
 			wantCursor: 5,
-			want: []event.CompositionClause{
-				{End: 1}, {Start: 1, End: 5, Kind: event.ClauseTarget},
-				{Start: 5, End: 8, Kind: event.ClauseConverted},
-				{Start: 8, End: 11, Kind: event.ClauseTarget},
+			want: []composition.Clause{
+				{End: 1}, {Start: 1, End: 5, Kind: composition.ClauseTarget},
+				{Start: 5, End: 8, Kind: composition.ClauseConverted},
+				{Start: 8, End: 11, Kind: composition.ClauseTarget},
 			},
 		},
 		{
 			name: "same attribute across clauses", text: "日本語", cursor: 0,
 			attrs: []byte{2, 2, 2}, bounds: []uint32{0, 2, 3},
-			want: []event.CompositionClause{
-				{End: 6, Kind: event.ClauseConverted},
-				{Start: 6, End: 9, Kind: event.ClauseConverted},
+			want: []composition.Clause{
+				{End: 6, Kind: composition.ClauseConverted},
+				{Start: 6, End: 9, Kind: composition.ClauseConverted},
 			},
 		},
 		{
 			name: "attribute runs", text: "abc", cursor: 3, attrs: []byte{3, 3},
 			wantCursor: 3,
-			want: []event.CompositionClause{
-				{End: 2, Kind: event.ClauseTarget}, {Start: 2, End: 3},
+			want: []composition.Clause{
+				{End: 2, Kind: composition.ClauseTarget}, {Start: 2, End: 3},
 			},
 		},
 		{
 			name: "inside surrogate", text: "a😀", cursor: 2, bounds: []uint32{0, 2, 9},
-			wantCursor: 1, want: []event.CompositionClause{{End: 5}},
+			wantCursor: 1, want: []composition.Clause{{End: 5}},
 		},
 		{
 			name: "missing metadata", text: "あ", cursor: -1,
-			wantCursor: 3, want: []event.CompositionClause{{End: 3}},
+			wantCursor: 3, want: []composition.Clause{{End: 3}},
 		},
 		{name: "cleared"},
 	} {

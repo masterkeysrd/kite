@@ -5,9 +5,10 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	pub "github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 )
 
@@ -15,7 +16,7 @@ import (
 // uses it to route key events and paste events.
 type FocusReader interface {
 	// FocusedObject returns the currently focused render object, or nil.
-	FocusedTarget() pub.EventTarget
+	FocusedTarget() event.EventTarget
 }
 
 // HitTolerance measures pointer travel in the port's logical units.
@@ -57,8 +58,8 @@ type SynthesizerOptions struct {
 	Clock Clock
 	// DoubleClickInterval overrides the default interval between presses.
 	DoubleClickInterval time.Duration
-	// ContextMenuAction selects MouseDown (default) or MouseUp.
-	ContextMenuAction pub.MouseAction
+	// ContextMenuAction selects mouse.ActionDown (default) or mouse.ActionUp.
+	ContextMenuAction mouse.Action
 	// ClickRadius defaults to PixelTolerance.
 	ClickRadius HitTolerance
 	// Initial contains the facts known when the document opens.
@@ -74,26 +75,26 @@ type Synthesizer struct {
 	hit         HitTester
 	focus       FocusReader
 	clickRadius float32
-	lastHovered pub.EventTarget
-	composing   pub.EventTarget
+	lastHovered event.EventTarget
+	composing   event.EventTarget
 
 	clock          Clock
 	interval       time.Duration
-	menuAction     pub.MouseAction
+	menuAction     mouse.Action
 	pressTime      time.Time
-	pressButton    pub.MouseButton
+	pressButton    mouse.Button
 	pressCount     int
 	pending        bool
-	pendingDown    pub.EventTarget
+	pendingDown    event.EventTarget
 	pendingDownPos geom.Point
 
 	// outBuf is a reused buffer for returned events.
-	outBuf      []pub.Event
+	outBuf      []Result
 	facts       DocumentFacts
 	frame       RawWindowState
 	occluded    bool
-	windowFocus pub.EventType
-	scheme      pub.ColorScheme
+	windowFocus event.EventType
+	scheme      theme.Scheme
 }
 
 // NewSynthesizer creates a Synthesizer with the given HitTester, FocusReader,
@@ -115,28 +116,25 @@ func NewSynthesizer(hit HitTester, focus FocusReader, opts SynthesizerOptions) *
 	}
 }
 
-// Process converts a raw backend event into zero or more high-level events.
-func (s *Synthesizer) Process(raw RawInput) []pub.Event {
+// Result pairs an event with its dispatch target. A nil destination uses
+// the host's fallback for that input type.
+type Result struct {
+	event.Event
+	Destination event.EventTarget
+}
+
+func (s *Synthesizer) emit(ev event.Event, target event.EventTarget) {
+	s.outBuf = append(s.outBuf, Result{Event: ev, Destination: target})
+}
+
+// Process returns events and targets until the next call on this loop.
+func (s *Synthesizer) Process(raw RawInput) []Result {
 	s.outBuf = s.outBuf[:0]
 	switch e := raw.(type) {
 	case *RawMouse:
 		return s.processMouse(e)
 	case *RawComposition:
-		if e.Type == pub.EventCompositionEnd {
-			s.composing = nil
-		}
-		if s.focus != nil {
-			if target := s.focus.FocusedTarget(); target != nil {
-				if e.Type != pub.EventCompositionEnd {
-					s.composing = target
-				}
-				ce := pub.NewCompositionEvent(e.Type, e.Data)
-				ce.Cursor, ce.Clauses = e.Cursor, e.Clauses
-				ce.CursorHidden = e.CursorHidden
-				ce.SetTarget(target)
-				s.outBuf = append(s.outBuf, ce)
-			}
-		}
+		s.processComposition(e)
 	case *RawKey:
 		return s.processKey(e)
 	case *RawColorScheme:
@@ -145,7 +143,7 @@ func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 		s.colorScheme(e.Theme.Scheme)
 		if !s.facts.Theme.Equal(e.Theme) {
 			s.facts.Theme = e.Theme
-			s.outBuf = append(s.outBuf, theme.NewChangeEvent(e.Theme))
+			s.emit(event.NewThemeEvent(e.Theme), nil)
 		}
 	case *RawBackdropActive:
 		s.backdrop(RawBackdrop{Active: e.Active})
@@ -165,115 +163,104 @@ func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 		s.frame = *e
 		s.visibilityChange(was)
 		if prev != s.frame {
-			s.outBuf = append(s.outBuf, NewWindowStateChange())
+			s.emit(NewWindowStateChange(), nil)
 		}
 	case *RawResize:
 		if s.facts.Viewport != *e {
 			s.facts.Viewport = *e
-			s.outBuf = append(s.outBuf, pub.NewResizeEvent(e.Width, e.Height))
+			s.emit(event.NewResizeEvent(e.Width, e.Height), nil)
 		}
 	case *RawFocus:
 		if e.Focused {
-			s.focusChange(pub.EventActivate)
+			s.focusChange(event.EventActivate)
 		} else {
-			s.focusChange(pub.EventDeactivate)
+			s.focusChange(event.EventDeactivate)
 			if s.composing != nil {
-				end := pub.NewCompositionEvent(pub.EventCompositionEnd, "")
-				end.SetTarget(s.composing)
+				end := event.NewCompositionEvent(event.EventCompositionEnd, "")
+				s.emit(end, s.composing)
 				s.composing = nil
-				s.outBuf = append(s.outBuf, end)
 			}
 		}
 	case *RawPaste:
-		return s.processBracketedPaste(e)
+		return s.paste(e.Text)
 	case *RawClipboard:
-		return s.processClipboard(e)
+		return s.paste(e.Content)
 	}
 	return s.outBuf
 }
 
-// processKey converts a RawKey into a KeyEvent, and optionally a
-// ClipboardEvent when Ctrl+C / Ctrl+X / Ctrl+V is pressed.
-func (s *Synthesizer) processKey(raw *RawKey) []pub.Event {
-	typ := pub.EventKeyDown
+func (s *Synthesizer) focused() event.EventTarget {
+	if s.focus == nil {
+		return nil
+	}
+
+	return s.focus.FocusedTarget()
+}
+
+func (s *Synthesizer) processComposition(raw *RawComposition) {
+	if raw.Type == event.EventCompositionEnd {
+		s.composing = nil
+	}
+	target := s.focused()
+	if target == nil {
+		return
+	}
+	if raw.Type != event.EventCompositionEnd {
+		s.composing = target
+	}
+
+	ce := event.NewCompositionEvent(raw.Type, raw.Data)
+	ce.Cursor, ce.Clauses = raw.Cursor, raw.Clauses
+	ce.CursorHidden = raw.CursorHidden
+	s.emit(ce, target)
+}
+
+func (s *Synthesizer) processKey(raw *RawKey) []Result {
+	typ := event.EventKeyDown
 	if raw.Up {
-		typ = pub.EventKeyUp
+		typ = event.EventKeyUp
 	}
-	ke := pub.NewKeyEvent(typ, raw.Key)
-
-	// Route to the focused element.
-	if s.focus != nil {
-		if ie, ok := any(ke).(pub.InternalEvent); ok {
-			ie.SetTarget(s.focus.FocusedTarget())
-		}
-	}
-
-	// Clipboard synthesis.
-	if ke.Target() != s.composing {
+	ke := event.NewKeyEvent(typ, raw.Key)
+	target := s.focused()
+	if target != s.composing {
 		s.composing = nil
 	}
 	ke.IsComposing = raw.IsComposing || s.composing != nil
-	s.outBuf = append(s.outBuf, ke)
-
+	s.emit(ke, target)
 	if raw.Up || ke.IsComposing {
 		return s.outBuf
 	}
 
 	switch {
 	case raw.Code == key.KeyMenu || raw.MatchString("shift+f10"):
-		if target := ke.Target(); target != nil {
-			var pos geom.Point
-			if el, ok := target.(dom.Element); ok {
-				if rect, found := el.GetBoundingClientRect(); found {
-					pos = rect.Origin
-					pos.Y += rect.Size.Height
-				}
-			}
-			menu := pub.NewMouseEvent(pub.EventContextMenu, pos, pub.ButtonNone, raw.Mod)
-			menu.SetTarget(target)
-			menu.Hit.Target = target
-			s.outBuf = append(s.outBuf, menu)
+		if target != nil {
+			s.emitMenu(target, raw.Mod)
 		}
 	case raw.MatchString("ctrl+c", "cmd+c", "alt+c"):
-		if ce := s.synthesizeCopy(ke); ce != nil {
-			s.outBuf = append(s.outBuf, ce)
-		}
+		s.emitClipboard(target, event.EventCopy, event.ClipboardCopy)
 	case raw.MatchString("ctrl+x", "cmd+x", "alt+x"):
-		if ce := s.synthesizeCut(ke); ce != nil {
-			s.outBuf = append(s.outBuf, ce)
-		}
+		s.emitClipboard(target, event.EventCut, event.ClipboardCut)
 	case raw.MatchString("ctrl+v", "cmd+v", "alt+v"):
-		// Emit a paste event. The engine or document will handle fetching
-		// data from providers if the item has no formats.
-		ce := pub.NewClipboardEvent(pub.EventPaste, pub.ClipboardPaste)
-		if s.focus != nil {
-			if ie, ok := any(ce).(pub.InternalEvent); ok {
-				ie.SetTarget(s.focus.FocusedTarget())
-			}
-		}
-		s.outBuf = append(s.outBuf, ce)
+		s.emit(event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste), target)
 	}
 
 	return s.outBuf
 }
 
-// synthesizeCopy creates a ClipboardEvent{Copy}.
-func (s *Synthesizer) synthesizeCopy(_ *pub.KeyEvent) *pub.ClipboardEvent {
-	ce := pub.NewClipboardEvent(pub.EventCopy, pub.ClipboardCopy)
-	s.populateClipboard(ce)
-
-	return ce
+func (s *Synthesizer) emitMenu(target event.EventTarget, mods key.Mod) {
+	var pos geom.Point
+	if el, ok := target.(dom.Element); ok {
+		if rect, found := el.GetBoundingClientRect(); found {
+			pos = rect.Origin
+			pos.Y += rect.Size.Height
+		}
+	}
+	menu := event.NewMouseEvent(event.EventContextMenu, pos, mouse.ButtonNone, mods)
+	menu.Hit.Target = target
+	s.emit(menu, target)
 }
 
-// synthesizeCut creates a ClipboardEvent{Cut}.
-func (s *Synthesizer) synthesizeCut(_ *pub.KeyEvent) *pub.ClipboardEvent {
-	ce := pub.NewClipboardEvent(pub.EventCut, pub.ClipboardCut)
-	s.populateClipboard(ce)
-
-	return ce
-}
-
-func (s *Synthesizer) recordPress(button pub.MouseButton, pos geom.Point) {
+func (s *Synthesizer) recordPress(button mouse.Button, pos geom.Point) {
 	count := 1
 	if s.clock != nil {
 		now := s.clock.Now()
@@ -289,21 +276,22 @@ func (s *Synthesizer) recordPress(button pub.MouseButton, pos geom.Point) {
 
 // processMouse converts a RawMouse into mouse events, synthesizing click
 // and drag as appropriate.
-func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
+func (s *Synthesizer) processMouse(raw *RawMouse) []Result {
 	pos := geom.Point{X: raw.X, Y: raw.Y}
 	hitTarget := s.hitTest(pos)
 
-	// Pre-calculate count of hover events to make a single slice allocation
+	s.prepareHover(hitTarget, pos, raw.Mod)
+
+	return s.mouseActions(raw, pos, hitTarget)
+}
+
+func (s *Synthesizer) prepareHover(hitTarget event.EventTarget, pos geom.Point, mod key.Mod) {
 	hoverCount := 0
 	var oldNode, newNode dom.Node
 	var commonAncestor dom.Node
 	if hitTarget != s.lastHovered {
-		if s.lastHovered != nil {
-			oldNode, _ = s.lastHovered.(dom.Node)
-		}
-		if hitTarget != nil {
-			newNode, _ = hitTarget.(dom.Node)
-		}
+		oldNode, _ = s.lastHovered.(dom.Node)
+		newNode, _ = hitTarget.(dom.Node)
 
 		// Zero-allocation Lowest Common Ancestor (LCA)
 		depthA := 0
@@ -349,124 +337,108 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
 	// Ensure capacity in s.outBuf
 	requiredCap := hoverCount + 3
 	if cap(s.outBuf) < requiredCap {
-		s.outBuf = make([]pub.Event, 0, requiredCap)
+		s.outBuf = make([]Result, 0, requiredCap)
 	} else {
 		s.outBuf = s.outBuf[:0]
 	}
 
 	if hitTarget != s.lastHovered {
-		s.outBuf = s.appendHoverTransition(s.outBuf, s.lastHovered, hitTarget, pos, raw.Mod, oldNode, newNode, commonAncestor)
+		s.outBuf = s.appendHoverTransition(
+			s.outBuf,
+			s.lastHovered,
+			hitTarget,
+			pos,
+			mod,
+			oldNode,
+			newNode,
+			commonAncestor,
+		)
 		s.lastHovered = hitTarget
 	}
+}
 
-	if raw.Action == pub.MouseWheel {
+func (s *Synthesizer) mouseActions(
+	raw *RawMouse,
+	pos geom.Point,
+	hitTarget event.EventTarget,
+) []Result {
+	if raw.Action == mouse.ActionWheel {
 		// Wheel event.
-		we := pub.NewWheelEvent(pos, raw.DeltaX, raw.DeltaY, raw.Mod)
-		if ie, ok := any(we).(pub.InternalEvent); ok {
-			ie.SetTarget(hitTarget)
-		}
-		s.outBuf = append(s.outBuf, we)
+		we := event.NewWheelEvent(pos, raw.DeltaX, raw.DeltaY, raw.Mod)
+		s.emit(we, hitTarget)
+
 		return s.outBuf
 	}
 
-	emit := func(kind pub.EventType, count int) {
-		me := pub.NewMouseEvent(kind, pos, raw.Button, raw.Mod)
+	emit := func(kind event.EventType, count int) {
+		me := event.NewMouseEvent(kind, pos, raw.Button, raw.Mod)
 		me.Hit.Target = hitTarget
-		me.SetTarget(hitTarget)
 		me.ClickCount = count
-		s.outBuf = append(s.outBuf, me)
+		s.emit(me, hitTarget)
 	}
 	switch raw.Action {
-	case pub.MouseMove:
-		emit(pub.EventMouseMove, 0)
+	case mouse.ActionMove:
+		emit(event.EventMouseMove, 0)
 		if s.pending && s.beyondTolerance(s.pendingDownPos, pos) {
-			emit(pub.EventDrag, 0)
+			emit(event.EventDrag, 0)
 			s.pending, s.pendingDown = false, nil
 		}
-	case pub.MouseDown:
+	case mouse.ActionDown:
 		s.recordPress(raw.Button, pos)
 		s.pending, s.pendingDown = true, hitTarget
-		emit(pub.EventMouseDown, s.pressCount)
-		if raw.Button == pub.ButtonRight && s.menuAction == pub.MouseDown {
-			emit(pub.EventContextMenu, 0)
+		emit(event.EventMouseDown, s.pressCount)
+		if raw.Button == mouse.ButtonRight && s.menuAction == mouse.ActionDown {
+			emit(event.EventContextMenu, 0)
 		}
-	case pub.MouseUp:
+	case mouse.ActionUp:
 		count := 0
 		if raw.Button == s.pressButton {
 			count = s.pressCount
 		}
-		emit(pub.EventMouseUp, count)
-		if raw.Button == pub.ButtonRight && s.menuAction == pub.MouseUp {
-			emit(pub.EventContextMenu, 0)
+		emit(event.EventMouseUp, count)
+		if raw.Button == mouse.ButtonRight && s.menuAction == mouse.ActionUp {
+			emit(event.EventContextMenu, 0)
 		}
 		click := s.pending && count > 0 && s.pendingDown == hitTarget &&
 			!s.beyondTolerance(s.pendingDownPos, pos)
 		s.pending, s.pendingDown = false, nil
-		if click && raw.Button == pub.ButtonLeft {
-			emit(pub.EventClick, count)
+		if click && raw.Button == mouse.ButtonLeft {
+			emit(event.EventClick, count)
 			if count == 2 {
-				emit(pub.EventDblClick, count)
+				emit(event.EventDblClick, count)
 			}
-		} else if click && raw.Button != pub.ButtonNone {
-			emit(pub.EventAuxClick, count)
+		} else if click && raw.Button != mouse.ButtonNone {
+			emit(event.EventAuxClick, count)
 		}
 	}
 
 	return s.outBuf
 }
 
-func (s *Synthesizer) colorScheme(next pub.ColorScheme) {
+func (s *Synthesizer) colorScheme(next theme.Scheme) {
 	if next != s.scheme {
 		s.scheme = next
-		s.outBuf = append(s.outBuf, pub.NewColorSchemeEvent(next))
+		s.emit(event.NewColorSchemeEvent(next), nil)
 	}
 }
 
 func (s *Synthesizer) backdrop(next RawBackdrop) {
 	if s.facts.Backdrop != next {
 		s.facts.Backdrop = next
-		s.outBuf = append(s.outBuf, theme.NewBackdropEvent(next.Active, next.Material))
+		s.emit(event.NewBackdropEvent(next.Active, next.Material), nil)
 	}
 }
 
-// processBracketedPaste converts a RawPaste into a PasteEvent and
-// a ClipboardEvent.
-func (s *Synthesizer) processBracketedPaste(raw *RawPaste) []pub.Event {
-	pe := pub.NewPasteEvent(raw.Text)
-	if s.focus != nil {
-		if ie, ok := any(pe).(pub.InternalEvent); ok {
-			ie.SetTarget(s.focus.FocusedTarget())
-		}
-	}
-	ce := pub.NewClipboardEvent(pub.EventPaste, pub.ClipboardPaste)
-	if s.focus != nil {
-		if ie, ok := any(ce).(pub.InternalEvent); ok {
-			ie.SetTarget(s.focus.FocusedTarget())
-		}
-	}
-	ce.Item["text/plain"] = []byte(raw.Text)
-	s.outBuf = append(s.outBuf, pe, ce)
-	return s.outBuf
-}
+func (s *Synthesizer) paste(text string) []Result {
+	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
+	ce.SetText(text)
+	s.emit(ce, s.focused())
 
-// processClipboard converts a RawClipboard into a ClipboardEvent.
-//
-// Hosts decode their clipboard protocols before calling the synthesizer.
-func (s *Synthesizer) processClipboard(raw *RawClipboard) []pub.Event {
-	ce := pub.NewClipboardEvent(pub.EventPaste, pub.ClipboardPaste)
-	if s.focus != nil {
-		if ie, ok := any(ce).(pub.InternalEvent); ok {
-			ie.SetTarget(s.focus.FocusedTarget())
-		}
-	}
-	// We use the raw content to preserve any newlines or other whitespace.
-	ce.Item["text/plain"] = []byte(raw.Content)
-	s.outBuf = append(s.outBuf, ce)
 	return s.outBuf
 }
 
 // hitTest resolves the target at p, or nil if the hit tester is unset.
-func (s *Synthesizer) hitTest(p geom.Point) pub.EventTarget {
+func (s *Synthesizer) hitTest(p geom.Point) event.EventTarget {
 	if s.hit == nil {
 		return nil
 	}
@@ -487,40 +459,31 @@ func (s *Synthesizer) beyondTolerance(a, b geom.Point) bool {
 }
 
 func (s *Synthesizer) appendHoverTransition(
-	events []pub.Event,
-	oldTarget, newTarget pub.EventTarget,
+	events []Result,
+	oldTarget, newTarget event.EventTarget,
 	pos geom.Point,
-	mods pub.Modifiers,
+	mods key.Mod,
 	oldNode, newNode, commonAncestor dom.Node,
-) []pub.Event {
+) []Result {
 	// 1. Dispatch mouseout on oldTarget (bubbles)
 	if oldTarget != nil {
-		mo := pub.NewMouseEvent(pub.EventMouseOut, pos, pub.ButtonNone, mods)
-		mo.Hit = pub.HitResult{Target: oldTarget}
-		if ie, ok := any(mo).(pub.InternalEvent); ok {
-			ie.SetTarget(oldTarget)
-		}
-		events = append(events, mo)
+		mo := event.NewMouseEvent(event.EventMouseOut, pos, mouse.ButtonNone, mods)
+		mo.Hit = event.HitResult{Target: oldTarget}
+		events = append(events, Result{Event: mo, Destination: oldTarget})
 	}
 
 	// 2. Dispatch mouseleave on oldNode and its ancestors up to commonAncestor (does not bubble)
 	for n := oldNode; n != nil && n != commonAncestor; n = n.Parent() {
-		ml := pub.NewMouseEvent(pub.EventMouseLeave, pos, pub.ButtonNone, mods)
-		ml.Hit = pub.HitResult{Target: n}
-		if ie, ok := any(ml).(pub.InternalEvent); ok {
-			ie.SetTarget(n)
-		}
-		events = append(events, ml)
+		ml := event.NewMouseEvent(event.EventMouseLeave, pos, mouse.ButtonNone, mods)
+		ml.Hit = event.HitResult{Target: n}
+		events = append(events, Result{Event: ml, Destination: n})
 	}
 
 	// 3. Dispatch mouseover on newTarget (bubbles)
 	if newTarget != nil {
-		mo := pub.NewMouseEvent(pub.EventMouseOver, pos, pub.ButtonNone, mods)
-		mo.Hit = pub.HitResult{Target: newTarget}
-		if ie, ok := any(mo).(pub.InternalEvent); ok {
-			ie.SetTarget(newTarget)
-		}
-		events = append(events, mo)
+		mo := event.NewMouseEvent(event.EventMouseOver, pos, mouse.ButtonNone, mods)
+		mo.Hit = event.HitResult{Target: newTarget}
+		events = append(events, Result{Event: mo, Destination: newTarget})
 	}
 
 	// 4. Dispatch mouseenter on newNode and its ancestors up to commonAncestor (does not bubble)
@@ -541,21 +504,18 @@ func (s *Synthesizer) appendHoverTransition(
 	}
 	// Reverse so we dispatch from highest ancestor down to target
 	for _, n := range slices.Backward(enterNodes) {
-		me := pub.NewMouseEvent(pub.EventMouseEnter, pos, pub.ButtonNone, mods)
-		me.Hit = pub.HitResult{Target: n}
-		if ie, ok := any(me).(pub.InternalEvent); ok {
-			ie.SetTarget(n)
-		}
-		events = append(events, me)
+		me := event.NewMouseEvent(event.EventMouseEnter, pos, mouse.ButtonNone, mods)
+		me.Hit = event.HitResult{Target: n}
+		events = append(events, Result{Event: me, Destination: n})
 	}
 
 	return events
 }
 
-func (s *Synthesizer) focusChange(next pub.EventType) {
+func (s *Synthesizer) focusChange(next event.EventType) {
 	if s.windowFocus != next {
 		s.windowFocus = next
-		s.outBuf = append(s.outBuf, pub.NewWindowFocusEvent(next))
+		s.emit(event.NewWindowFocusEvent(next), nil)
 	}
 }
 
@@ -567,35 +527,31 @@ func (s *Synthesizer) visible() visibility {
 
 func (s *Synthesizer) visibilityChange(previous visibility) {
 	if next := s.visible(); previous != next {
-		s.outBuf = append(s.outBuf, pub.NewVisibilityEvent(bool(next)))
+		s.emit(event.NewVisibilityEvent(bool(next)), nil)
 	}
 }
 
 // NewWindowStateChange creates the base event for a changed window snapshot.
-func NewWindowStateChange() *pub.BaseEvent {
-	return pub.NewBaseEvent(pub.EventStateChange, nil, false)
+func NewWindowStateChange() *event.BaseEvent {
+	return event.New(event.EventStateChange, event.Init{})
 }
 
 // HitTester resolves the event target at a screen-space point. This is
 // typically implemented by the engine.
 type HitTester interface {
-	HitTest(x, y float32) pub.EventTarget
+	HitTest(x, y float32) event.EventTarget
 }
 
-func (s *Synthesizer) populateClipboard(ce *pub.ClipboardEvent) {
-	if s.focus == nil {
-		return
-	}
-	focused := s.focus.FocusedTarget()
-	if focused != nil {
-		if ie, ok := any(ce).(pub.InternalEvent); ok {
-			ie.SetTarget(focused)
-		}
-		if sp, ok := focused.(pub.SelectionProvider); ok {
-			text := sp.SelectedText()
-			if text != "" {
-				ce.Item["text/plain"] = []byte(text)
-			}
+func (s *Synthesizer) emitClipboard(
+	target event.EventTarget,
+	typ event.EventType,
+	ct event.ClipboardType,
+) {
+	ce := event.NewClipboardEvent(typ, ct)
+	if sp, ok := target.(event.SelectionProvider); ok {
+		if text := sp.SelectedText(); text != "" {
+			ce.SetText(text)
 		}
 	}
+	s.emit(ce, target)
 }

@@ -102,7 +102,9 @@ KDP Inspector subscriber disables inspection or disconnects.
 
 ## Event Propagation, Focus, and Clipboard
 
-Raw host events arriving between frames are buffered and coalesced in Stage 1 (ADR-015) so bursty pointer moves and scroll wheels do not trigger redundant work. Each port's `Synthesizer` converts coalesced input — terminal sequences via `ultraviolet` on Terminal, or OS/canvas events from a `gfx/backend` implementation on GFX — into typed `core/event` structs.
+Raw host events arriving between frames are buffered and coalesced in Stage 1 (ADR-015) so bursty pointer moves and scroll wheels do not trigger redundant work. Each port's `Synthesizer` converts coalesced input — terminal sequences via `ultraviolet` on Terminal, or OS/canvas events from a `gfx/backend` implementation on GFX — into typed `core/event` structs paired with their destinations. Dispatch sets the target and context, not synthesis.
+
+`core/dom` defines the event and listener contracts that applications use as `event.Event`, `event.EventTarget` and `event.Listener`. `core/event` builds UI and custom events on the base in `internal/dom`, which stores listeners and walks paths without importing UI events. The host routes wheel scrolling between propagation steps, queues scroll notifications and dispatches selection changes immediately. A detached document reports neither change. The runtime dispatches `load` locally on the document.
 
 Capture starts at the `dom.Host` handle and passes through its document to the target.
 Bubbling goes back through the document to the handle, never to the application or an
@@ -111,6 +113,17 @@ opener. Document `load` stops at the document. Host events, including `resize`, 
 application alone. `StopPropagation()` stops propagation and `PreventDefault()` cancels
 an event's default action (see [Events and focus](../core/events-and-focus.md)).
 
-Keyboard focus in `internal/focus` operates strictly on the logical DOM using `dom.Focusable` and `dom.Disableable`. Because `focus.Manager` traverses public `Children()`, closed UA shadow subtrees are invisible to tab order automatically without special cases. When directional spatial navigation runs, `focus.Manager` reads candidate geometry from `RenderObject().Fragment()` rather than treating the render tree as a source of truth. Copy and paste flow through multi-MIME `event.ClipboardEvent` payloads backed by `core/clipboard`: if the focused control does not consume the event, `Document` falls back to the active `dom.Selection` and synchronizes with the host clipboard (OSC 52 or `platform/clipboard` on Terminal; OS clipboard by default on GFX).
+Keyboard focus in `internal/focus` operates strictly on the logical DOM using `dom.Focusable` and `dom.Disableable`. Because `focus.Manager` traverses public `Children()`, closed UA shadow subtrees are invisible to tab order automatically without special cases. When directional spatial navigation runs, `focus.Manager` reads candidate geometry from `RenderObject().Fragment()` rather than treating the render tree as a source of truth.
+
+Both runtimes use `internal/engine` for clipboard and drag defaults. The document stores
+selection ranges. The host owns the drag anchor and hit-tests its layout after mouse dispatch.
+Canceling the press prevents a drag; release ends it even outside the document.
+
+The host lists clipboard formats before dispatching paste. It reads only offered plain
+text, and only if the input contains no data. `Formats()` includes the input formats;
+`Read(mime).Then` delivers other data on the dispatching loop when requested.
+After copy or cut dispatch, the host writes the listener's item if
+prevented, otherwise the document selection as plain text. The focused editable owns cut
+deletion and inserts unprevented paste text. See [Clipboard](../platforms/clipboard.md).
 
 Continue to [Layout Engine (LayoutNG)](./layout.md) to see how `render.Box` objects turn `style.Computed` into immutable geometry, or jump back to [Overview & Pipeline](./index.md).

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/internal/linux/dbus"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
@@ -277,7 +278,11 @@ func TestItemWireProtocolOverPipe(t *testing.T) {
 	}
 
 	mu.Lock()
-	if len(clicks) != 1 || clicks[0].Button != tray.ButtonLeft || !clicks[0].HasAnchor || clicks[0].Anchor.Origin.X != 120 || clicks[0].Anchor.Origin.Y != 24 {
+	if len(clicks) != 1 ||
+		clicks[0].Button != mouse.ButtonLeft ||
+		!clicks[0].HasAnchor ||
+		clicks[0].Anchor.Origin.X != 120 ||
+		clicks[0].Anchor.Origin.Y != 24 {
 		t.Fatalf("unexpected clicks: %+v", clicks)
 	}
 	if menuClicks != 1 {

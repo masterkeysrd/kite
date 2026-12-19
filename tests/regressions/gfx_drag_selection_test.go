@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -37,19 +38,19 @@ func TestGFXDragImmediatelyAfterMove(t *testing.T) {
 		}
 
 		const start, end, y = 24, 52, 12
-		send := func(x float32, action event.MouseAction, button event.MouseButton) {
+		send := func(x float32, action mouse.Action, button mouse.Button) {
 			windows[0].Inject(&backend.RawMouseEvent{X: x, Y: y, Action: action, Button: button})
 		}
 		release := func(time.Time) {
-			send(end, event.MouseUp, event.ButtonLeft)
+			send(end, mouse.ActionUp, mouse.ButtonLeft)
 		}
 		drag := func(time.Time) {
-			send(end, event.MouseMove, event.ButtonLeft)
+			send(end, mouse.ActionMove, mouse.ButtonLeft)
 			win.RequestAnimationFrame(release)
 		}
 		press := func(time.Time) {
-			send(start, event.MouseMove, event.ButtonNone)
-			send(start, event.MouseDown, event.ButtonLeft)
+			send(start, mouse.ActionMove, mouse.ButtonNone)
+			send(start, mouse.ActionDown, mouse.ButtonLeft)
 			win.RequestAnimationFrame(drag)
 		}
 		win.Post(func() {

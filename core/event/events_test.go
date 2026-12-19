@@ -1,6 +1,7 @@
 package event_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -87,5 +88,41 @@ func TestNewVisibilityEvent(t *testing.T) {
 		if ev.Bubbles() {
 			t.Errorf("Bubbles() = true, want false")
 		}
+	}
+}
+
+func TestClipboardEventWithoutProvider(t *testing.T) {
+	for _, tc := range []struct {
+		typ  event.EventType
+		clip event.ClipboardType
+	}{
+		{typ: event.EventPaste, clip: event.ClipboardPaste},
+		{typ: event.EventCopy, clip: event.ClipboardCopy},
+		{typ: event.EventCut, clip: event.ClipboardCut},
+	} {
+		t.Run(string(tc.typ), func(t *testing.T) {
+			e := event.NewClipboardEvent(tc.typ, tc.clip)
+			e.SetText("original")
+			e.Item["image/png"] = []byte("PNG")
+			if got := e.Formats(); !slices.Equal(got, []string{"image/png", "text/plain"}) {
+				t.Fatalf("formats = %v", got)
+			}
+
+			var data []byte
+			e.Read("image/png").Then(func(b []byte) { data = b }, nil)
+			if string(data) != "PNG" {
+				t.Fatalf("read = %q", data)
+			}
+			data[0] = 'X'
+			if string(e.Item["image/png"]) != "PNG" {
+				t.Error("read returned a shared slice")
+			}
+
+			var failure error
+			e.Read("text/html").Catch(func(err error) { failure = err })
+			if failure == nil {
+				t.Error("missing format should reject")
+			}
+		})
 	}
 }

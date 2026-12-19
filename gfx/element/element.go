@@ -22,9 +22,6 @@ type Element interface {
 	// SetHidden sets the element's hidden flag.
 	SetHidden(v bool)
 
-	// DispatchEvent dispatches e with the element as its target.
-	DispatchEvent(e event.Event)
-
 	// Role returns the role attribute, or an empty string if unset.
 	Role() string
 	// SetRole sets the role attribute.
@@ -146,12 +143,6 @@ func (b *elementBase[Self]) Hidden(v bool) *Self {
 // SetHidden sets the element's hidden flag.
 func (b *elementBase[Self]) SetHidden(v bool) {
 	b.Hidden(v)
-}
-
-// DispatchEvent dispatches e along the element's event path, following
-// host and overlay anchor links when a node has no parent.
-func (b *elementBase[Self]) DispatchEvent(e event.Event) {
-	internaldom.DispatchEvent(any(b.self).(dom.Node), e)
 }
 
 // OnEvent registers a non-nil listener directly on the DOM target.

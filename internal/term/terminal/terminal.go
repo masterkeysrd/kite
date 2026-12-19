@@ -79,12 +79,11 @@ type ProgramStatusSupportEvent struct {
 // NewProgramStatusSupportEvent creates a new ProgramStatusSupportEvent.
 func NewProgramStatusSupportEvent() *ProgramStatusSupportEvent {
 	return &ProgramStatusSupportEvent{
-		BaseEvent: *event.NewBaseEvent(EventProgramStatusSupport, nil, false),
+		BaseEvent: *event.New(EventProgramStatusSupport, event.Init{}),
 	}
 }
 
 var _ event.Event = (*ProgramStatusSupportEvent)(nil)
-var _ event.InternalEvent = (*ProgramStatusSupportEvent)(nil)
 
 func FromDocument(doc dom.Document) Terminal {
 	t, _ := dom.HostAs[Terminal](doc)

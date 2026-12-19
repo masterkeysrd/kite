@@ -3,6 +3,7 @@ package runtime
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/engine"
 	input "github.com/masterkeysrd/kite/internal/event"
@@ -34,13 +35,13 @@ func (*Window) Classify(raw backend.RawEvent) engine.InputKey {
 	case *backend.RawResizeEvent:
 		return engine.InputKey{Kind: engine.Resize}
 	case *backend.RawMouseEvent:
-		if r.Action == event.MouseDown || r.Action == event.MouseUp {
+		if r.Action == mouse.ActionDown || r.Action == mouse.ActionUp {
 			return engine.InputKey{Kind: engine.ButtonChange}
 		}
-		if r.Action == event.MouseWheel {
+		if r.Action == mouse.ActionWheel {
 			return engine.InputKey{Kind: engine.Wheel, Mod: r.Mod}
 		}
-		if r.Action == event.MouseMove {
+		if r.Action == mouse.ActionMove {
 			return engine.InputKey{Kind: engine.Motion, Button: r.Button, Mod: r.Mod}
 		}
 	}
@@ -128,7 +129,7 @@ func (e *Window) windowState(r *backend.RawWindowStateEvent) WindowUpdate {
 	update := WindowUpdate{Frame: r}
 	frame := windowSnapshot(r)
 	for _, ev := range e.synth.Process(&frame) {
-		switch v := ev.(type) {
+		switch v := ev.Event.(type) {
 		case *event.VisibilityEvent:
 			update.Visibility = v
 		case *event.BaseEvent:
@@ -150,11 +151,11 @@ func (e *Window) applyWindowFocus(raw input.RawInput) FocusChange {
 	var ev event.Event
 	for _, item := range events {
 		if item.Type() == event.EventCompositionEnd {
-			if n, ok := item.Target().(dom.Node); ok {
-				e.deliver(n, item)
+			if n, ok := item.Destination.(dom.Node); ok {
+				e.deliver(n, item.Event)
 			}
 		} else {
-			ev = item
+			ev = item.Event
 		}
 	}
 	if ev == nil {

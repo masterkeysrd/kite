@@ -4,7 +4,6 @@ import (
 	"iter"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
@@ -394,19 +393,9 @@ func (e *Element) scrollTo(x, y float32) {
 	e.scroll.Y = y
 	e.MarkNeedsScrollSync()
 
-	ev := event.NewScrollEvent(x, y, dx, dy)
-	if d := dispatcherOf(e.OwnerDocument()); d != nil {
-		if steps, ok := d.Scope.(ScrollSteps); ok {
-			steps.QueueScroll(func() { e.dispatchScroll(ev) })
-
-			return
-		}
+	if h := servicesFor(e.ownerDocument); h != nil && h.Changes != nil {
+		h.Changes.Scrolled(e.self, geom.Point{X: x, Y: y}, geom.Point{X: dx, Y: dy})
 	}
-	e.dispatchScroll(ev)
-}
-
-func (e *Element) dispatchScroll(ev event.Event) {
-	DispatchEvent(e.self, ev)
 }
 
 func (e *Element) ScrollBy(dx, dy float32) {

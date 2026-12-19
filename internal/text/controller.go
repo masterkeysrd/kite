@@ -11,8 +11,6 @@ import (
 // Owner is the editable element that receives the controller's events.
 type Owner interface {
 	dom.Element
-	// DispatchEvent delivers an editing event on the document loop.
-	DispatchEvent(event.Event)
 }
 
 type Controller struct {
@@ -272,8 +270,6 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 	}
 	b.cancelComposition()
 
-	// Stop propagation to prevent the Document from starting its own generic
-	// selection drag.
 	ev.StopPropagation()
 
 	v := b.caretLayout()

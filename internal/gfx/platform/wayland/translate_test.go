@@ -5,9 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -59,11 +60,11 @@ func TestPointerTranslation(t *testing.T) {
 		want          backend.RawMouseEvent
 	}{
 		{btnLeft, pointerButtonPressed, key.ModShift,
-			backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonLeft, Mod: key.ModShift}},
+			backend.RawMouseEvent{X: 10, Y: 20, Button: mouse.ButtonLeft, Mod: key.ModShift}},
 		{btnRight, pointerButtonReleased, 0,
-			backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonRight, Action: event.MouseUp}},
+			backend.RawMouseEvent{X: 10, Y: 20, Button: mouse.ButtonRight, Action: mouse.ActionUp}},
 		{btnMiddle, pointerButtonPressed, key.ModCtrl,
-			backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonMiddle, Mod: key.ModCtrl}},
+			backend.RawMouseEvent{X: 10, Y: 20, Button: mouse.ButtonMiddle, Mod: key.ModCtrl}},
 	} {
 		got := translatePointerButton(geom.Point{X: 10, Y: 20}, tc.button, tc.state, tc.mod)
 		if got == nil || *got != tc.want {
@@ -84,7 +85,7 @@ func TestPointerTranslation(t *testing.T) {
 	} {
 		got := translatePointerAxis(geom.Point{X: 5, Y: 6}, tc.axis, tc.value, 0)
 		want := backend.RawMouseEvent{
-			X: 5, Y: 6, Action: event.MouseWheel, DeltaX: tc.dx, DeltaY: tc.dy,
+			X: 5, Y: 6, Action: mouse.ActionWheel, DeltaX: tc.dx, DeltaY: tc.dy,
 		}
 		if got == nil || *got != want {
 			t.Errorf("axis %d = %+v, want %+v", tc.axis, got, want)
@@ -246,16 +247,34 @@ func TestParseColorSchemeOutput(t *testing.T) {
 		gsettings string
 		gtk       string
 		xdg       string
-		want      event.ColorScheme
+		want      theme.Scheme
 	}{
-		{"gsettings prefer-dark", "'prefer-dark'\n", "", "ubuntu:GNOME", event.ColorSchemeDark},
-		{"gsettings prefer-light", "'prefer-light'\n", "", "ubuntu:GNOME", event.ColorSchemeLight},
-		{"gsettings default", "'default'\n", "", "ubuntu:GNOME", event.ColorSchemeLight},
-		{"gtk dark overrides prefer-light", "'prefer-light'\n", "Adwaita:dark", "GNOME", event.ColorSchemeDark},
-		{"gtk light overrides prefer-dark", "'prefer-dark'\n", "Yaru-light", "ubuntu:GNOME", event.ColorSchemeLight},
-		{"gtk neutral honors gsettings prefer-dark", "'prefer-dark'\n", "Adwaita", "GNOME", event.ColorSchemeDark},
-		{"empty fallback light", "", "", "", event.ColorSchemeLight},
-		{"empty fallback xdg dark", "", "", "Custom-Dark", event.ColorSchemeDark},
+		{"gsettings prefer-dark", "'prefer-dark'\n", "", "ubuntu:GNOME", theme.SchemeDark},
+		{"gsettings prefer-light", "'prefer-light'\n", "", "ubuntu:GNOME", theme.SchemeLight},
+		{"gsettings default", "'default'\n", "", "ubuntu:GNOME", theme.SchemeLight},
+		{
+			name:      "gtk dark overrides prefer-light",
+			gsettings: "'prefer-light'\n",
+			gtk:       "Adwaita:dark",
+			xdg:       "GNOME",
+			want:      theme.SchemeDark,
+		},
+		{
+			name:      "gtk light overrides prefer-dark",
+			gsettings: "'prefer-dark'\n",
+			gtk:       "Yaru-light",
+			xdg:       "ubuntu:GNOME",
+			want:      theme.SchemeLight,
+		},
+		{
+			name:      "gtk neutral honors gsettings prefer-dark",
+			gsettings: "'prefer-dark'\n",
+			gtk:       "Adwaita",
+			xdg:       "GNOME",
+			want:      theme.SchemeDark,
+		},
+		{"empty fallback light", "", "", "", theme.SchemeLight},
+		{"empty fallback xdg dark", "", "", "Custom-Dark", theme.SchemeDark},
 	}
 
 	for _, tc := range tests {

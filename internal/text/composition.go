@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/event"
 )
 
@@ -12,7 +13,7 @@ type preedit struct {
 	value         string
 	anchor, focus int
 	start, end    int
-	clauses       []event.CompositionClause
+	clauses       []composition.Clause
 	caretHidden   bool
 }
 
@@ -51,7 +52,7 @@ func (b *Controller) Preedit() (int, int, iter.Seq2[int, int]) {
 		func(yield func(int, int) bool) {
 			for _, c := range p.clauses {
 				invalid := c.Start < 0 || c.End > p.end-p.start || c.Start >= c.End
-				if c.Kind != event.ClauseTarget || invalid {
+				if c.Kind != composition.ClauseTarget || invalid {
 					continue
 				}
 				a := b.bufferToDisplayOffset(p.start + c.Start)

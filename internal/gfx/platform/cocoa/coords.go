@@ -4,7 +4,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -141,11 +140,12 @@ func scrollDelta(delta float64, precise bool) float32 {
 	return float32(delta * 16)
 }
 
-func appearance(name string) event.ColorScheme {
+func appearance(name string) theme.Scheme {
 	if strings.Contains(name, "Dark") {
-		return event.ColorSchemeDark
+		return theme.SchemeDark
 	}
-	return event.ColorSchemeLight
+
+	return theme.SchemeLight
 }
 
 const (

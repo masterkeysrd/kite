@@ -8,12 +8,14 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
-	"github.com/masterkeysrd/kite/internal/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 )
 
+type listeners interface{ internaldom.ListenerStorage }
+
 type appLoop struct {
-	dispatch dom.Dispatcher
+	dispatch internaldom.Dispatcher
 	depth    int
 	checking bool
 	active   atomic.Bool
@@ -33,10 +35,17 @@ var _ scheduler.Scheduler = (*appLoop)(nil)
 var _ event.EventTarget = (*App)(nil)
 
 func (a *App) emit(typ event.EventType) event.Event {
-	ev := event.NewBaseEvent(typ, a, false)
-	a.callbacks.dispatch.Dispatch(ev, []event.EventTarget{a})
+	ev := event.New(typ, event.Init{})
+	a.DispatchEvent(ev)
 
 	return ev
+}
+
+func (a *App) DispatchEvent(ev event.Event) bool {
+	a.checkRegistration()
+	a.callbacks.dispatch.DispatchLocal(ev, a)
+
+	return !ev.DefaultPrevented()
 }
 
 func (l *appLoop) AssertInTask() {

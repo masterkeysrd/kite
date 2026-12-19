@@ -4,9 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 )
@@ -64,24 +65,33 @@ func TestCursorNames(t *testing.T) {
 func TestTranslateButtonAndMotion(t *testing.T) {
 	for _, tc := range []struct {
 		in     buttonSample
-		action event.MouseAction
+		action mouse.Action
 		scale  float32
 		want   backend.RawMouseEvent
 	}{
-		{buttonSample{200, 100, x11ButtonLeft, xkb.X11ShiftMask}, event.MouseDown, 2,
-			backend.RawMouseEvent{X: 100, Y: 50, Button: event.ButtonLeft, Mod: key.ModShift}},
-		{buttonSample{200, 100, x11ButtonRight, 0}, event.MouseUp, 2,
-			backend.RawMouseEvent{X: 100, Y: 50, Button: event.ButtonRight, Action: event.MouseUp}},
-		{buttonSample{100, 100, x11ButtonMiddle, xkb.X11ControlMask}, event.MouseDown, 1,
-			backend.RawMouseEvent{X: 100, Y: 100, Button: event.ButtonMiddle, Mod: key.ModCtrl}},
-		{buttonSample{100, 100, x11ButtonWheelUp, 0}, event.MouseDown, 1,
-			backend.RawMouseEvent{X: 100, Y: 100, Action: event.MouseWheel, DeltaY: -16}},
-		{buttonSample{100, 100, x11ButtonWheelDn, 0}, event.MouseDown, 1,
-			backend.RawMouseEvent{X: 100, Y: 100, Action: event.MouseWheel, DeltaY: 16}},
-		{buttonSample{100, 100, x11ButtonWheelLt, 0}, event.MouseDown, 1,
-			backend.RawMouseEvent{X: 100, Y: 100, Action: event.MouseWheel, DeltaX: -16}},
-		{buttonSample{100, 100, x11ButtonWheelRt, 0}, event.MouseDown, 1,
-			backend.RawMouseEvent{X: 100, Y: 100, Action: event.MouseWheel, DeltaX: 16}},
+		{buttonSample{200, 100, x11ButtonLeft, xkb.X11ShiftMask}, mouse.ActionDown, 2,
+			backend.RawMouseEvent{X: 100, Y: 50, Button: mouse.ButtonLeft, Mod: key.ModShift}},
+		{
+			buttonSample{200, 100, x11ButtonRight, 0},
+			mouse.ActionUp,
+			2,
+			backend.RawMouseEvent{
+				X:      100,
+				Y:      50,
+				Button: mouse.ButtonRight,
+				Action: mouse.ActionUp,
+			},
+		},
+		{buttonSample{100, 100, x11ButtonMiddle, xkb.X11ControlMask}, mouse.ActionDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Button: mouse.ButtonMiddle, Mod: key.ModCtrl}},
+		{buttonSample{100, 100, x11ButtonWheelUp, 0}, mouse.ActionDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Action: mouse.ActionWheel, DeltaY: -16}},
+		{buttonSample{100, 100, x11ButtonWheelDn, 0}, mouse.ActionDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Action: mouse.ActionWheel, DeltaY: 16}},
+		{buttonSample{100, 100, x11ButtonWheelLt, 0}, mouse.ActionDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Action: mouse.ActionWheel, DeltaX: -16}},
+		{buttonSample{100, 100, x11ButtonWheelRt, 0}, mouse.ActionDown, 1,
+			backend.RawMouseEvent{X: 100, Y: 100, Action: mouse.ActionWheel, DeltaX: 16}},
 	} {
 		got := translateButton(tc.in, tc.action, tc.scale)
 		if got == nil || *got != tc.want {
@@ -89,11 +99,11 @@ func TestTranslateButtonAndMotion(t *testing.T) {
 		}
 	}
 	up := buttonSample{100, 100, x11ButtonWheelUp, 0}
-	if got := translateButton(up, event.MouseUp, 1); got != nil {
+	if got := translateButton(up, mouse.ActionUp, 1); got != nil {
 		t.Errorf("wheel up release = %+v, want nil", got)
 	}
-	want := backend.RawMouseEvent{X: 200, Y: 100, Button: event.ButtonLeft,
-		Action: event.MouseMove, Mod: key.ModAlt}
+	want := backend.RawMouseEvent{X: 200, Y: 100, Button: mouse.ButtonLeft,
+		Action: mouse.ActionMove, Mod: key.ModAlt}
 	got := translateMotion(300, 150, x11Button1Mask|xkb.X11Mod1Mask, 1.5)
 	if got == nil || *got != want {
 		t.Errorf("motion = %+v", got)
@@ -103,12 +113,12 @@ func TestTranslateButtonAndMotion(t *testing.T) {
 func TestParseColorScheme(t *testing.T) {
 	for _, tc := range []struct {
 		gtk, xdg string
-		want     event.ColorScheme
+		want     theme.Scheme
 	}{
-		{"Adwaita:dark", "GNOME", event.ColorSchemeDark},
-		{"Yaru-dark", "ubuntu:GNOME", event.ColorSchemeDark},
-		{"Adwaita", "GNOME", event.ColorSchemeLight},
-		{"", "", event.ColorSchemeLight},
+		{"Adwaita:dark", "GNOME", theme.SchemeDark},
+		{"Yaru-dark", "ubuntu:GNOME", theme.SchemeDark},
+		{"Adwaita", "GNOME", theme.SchemeLight},
+		{"", "", theme.SchemeLight},
 	} {
 		if got := parseColorScheme(tc.gtk, tc.xdg); got != tc.want {
 			t.Errorf("parseColorScheme(%q, %q) = %v, want %v", tc.gtk, tc.xdg, got, tc.want)
@@ -141,15 +151,33 @@ func TestParseColorSchemeOutput(t *testing.T) {
 		gsettings string
 		gtk       string
 		xdg       string
-		want      event.ColorScheme
+		want      theme.Scheme
 	}{
-		{"gsettings prefer-dark", "'prefer-dark'\n", "", "ubuntu:GNOME", event.ColorSchemeDark},
-		{"gsettings prefer-light", "'prefer-light'\n", "", "ubuntu:GNOME", event.ColorSchemeLight},
-		{"gsettings default", "'default'\n", "", "ubuntu:GNOME", event.ColorSchemeLight},
-		{"gtk dark overrides prefer-light", "'prefer-light'\n", "Adwaita:dark", "GNOME", event.ColorSchemeDark},
-		{"gtk light overrides prefer-dark", "'prefer-dark'\n", "Yaru-light", "ubuntu:GNOME", event.ColorSchemeLight},
-		{"gtk neutral honors gsettings prefer-dark", "'prefer-dark'\n", "Adwaita", "GNOME", event.ColorSchemeDark},
-		{"empty fallback light", "", "", "", event.ColorSchemeLight},
+		{"gsettings prefer-dark", "'prefer-dark'\n", "", "ubuntu:GNOME", theme.SchemeDark},
+		{"gsettings prefer-light", "'prefer-light'\n", "", "ubuntu:GNOME", theme.SchemeLight},
+		{"gsettings default", "'default'\n", "", "ubuntu:GNOME", theme.SchemeLight},
+		{
+			name:      "gtk dark overrides prefer-light",
+			gsettings: "'prefer-light'\n",
+			gtk:       "Adwaita:dark",
+			xdg:       "GNOME",
+			want:      theme.SchemeDark,
+		},
+		{
+			name:      "gtk light overrides prefer-dark",
+			gsettings: "'prefer-dark'\n",
+			gtk:       "Yaru-light",
+			xdg:       "ubuntu:GNOME",
+			want:      theme.SchemeLight,
+		},
+		{
+			name:      "gtk neutral honors gsettings prefer-dark",
+			gsettings: "'prefer-dark'\n",
+			gtk:       "Adwaita",
+			xdg:       "GNOME",
+			want:      theme.SchemeDark,
+		},
+		{"empty fallback light", "", "", "", theme.SchemeLight},
 	}
 
 	for _, tc := range tests {
@@ -176,7 +204,7 @@ func BenchmarkTranslateButton(b *testing.B) {
 	var sink *backend.RawMouseEvent
 	for b.Loop() {
 		in := buttonSample{200, 100, x11ButtonLeft, xkb.X11ShiftMask}
-		sink = translateButton(in, event.MouseDown, 2)
+		sink = translateButton(in, mouse.ActionDown, 2)
 	}
 	_ = sink
 }

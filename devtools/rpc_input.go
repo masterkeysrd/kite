@@ -5,8 +5,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/devtools/kdp"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
@@ -85,20 +86,20 @@ func (call *rpcCall) InputDispatchMouseEvent(
 	params kdp.InputDispatchMouseEventParams,
 	done func(kdp.InputDispatchMouseEventResult),
 ) {
-	button, valid := map[string]event.MouseButton{
-		"":       event.ButtonNone,
-		"none":   event.ButtonNone,
-		"left":   event.ButtonLeft,
-		"middle": event.ButtonMiddle,
-		"right":  event.ButtonRight,
+	button, valid := map[string]mouse.Button{
+		"":       mouse.ButtonNone,
+		"none":   mouse.ButtonNone,
+		"left":   mouse.ButtonLeft,
+		"middle": mouse.ButtonMiddle,
+		"right":  mouse.ButtonRight,
 	}[params.Button]
 
-	actions := map[string][]event.MouseAction{
-		"down":  {event.MouseDown},
-		"up":    {event.MouseUp},
-		"move":  {event.MouseMove},
-		"wheel": {event.MouseWheel},
-		"click": {event.MouseDown, event.MouseUp},
+	actions := map[string][]mouse.Action{
+		"down":  {mouse.ActionDown},
+		"up":    {mouse.ActionUp},
+		"move":  {mouse.ActionMove},
+		"wheel": {mouse.ActionWheel},
+		"click": {mouse.ActionDown, mouse.ActionUp},
 	}[params.Type]
 
 	validCount := params.ClickCount >= 0 && params.ClickCount <= maxClickCount
@@ -109,7 +110,7 @@ func (call *rpcCall) InputDispatchMouseEvent(
 	}
 
 	if params.Button == "" && params.Type != "move" && params.Type != "wheel" {
-		button = event.ButtonLeft
+		button = mouse.ButtonLeft
 	}
 
 	count := 1
@@ -154,8 +155,8 @@ func (call *rpcCall) InputSetComposition(
 // sendMouse preserves logical points on GFX and uses whole cells on terminals.
 func (call *rpcCall) sendMouse(
 	params kdp.InputDispatchMouseEventParams,
-	button event.MouseButton,
-	action event.MouseAction,
+	button mouse.Button,
+	action mouse.Action,
 ) bool {
 	switch engine := call.eng.(type) {
 	case *gfxruntime.Window:
@@ -216,13 +217,13 @@ func compositionEvent(params kdp.InputSetCompositionParams) *backend.RawComposit
 	}
 
 	for _, clause := range params.Clauses {
-		kind := event.ClauseKind(clause.Kind)
+		kind := composition.ClauseKind(clause.Kind)
 		validRange := boundary(clause.Start) && boundary(clause.End) && clause.Start <= clause.End
-		if !validRange || kind > event.ClauseTarget {
+		if !validRange || kind > composition.ClauseTarget {
 			return nil
 		}
 
-		segment := event.CompositionClause{
+		segment := composition.Clause{
 			Start: clause.Start,
 			End:   clause.End,
 			Kind:  kind,

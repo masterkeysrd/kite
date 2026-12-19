@@ -1,14 +1,16 @@
 package event
 
 import (
+	"errors"
+	"slices"
+
 	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/internal/event/interest"
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/theme"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
-
-// EventType is a typed string identifier for event.
-type EventType string
 
 // Standard event type constants.
 const (
@@ -129,7 +131,7 @@ const (
 	// EventInput bubbles when the user edits a control's value.
 	EventInput EventType = "input"
 
-	// EventPaste reports pasted input to the focused node without bubbling.
+	// EventPaste bubbles from the focused node with one clipboard item.
 	EventPaste EventType = "paste"
 
 	// EventCopy bubbles when the user requests a copy of the selection.
@@ -154,167 +156,6 @@ const (
 	EventSubmit EventType = "submit"
 )
 
-// EventPhase represents the current dispatch phase.
-type EventPhase uint8
-
-const (
-	// PhaseNone is the default phase (not dispatching).
-	PhaseNone EventPhase = iota
-	// PhaseCapture is the top-down capture phase.
-	PhaseCapture
-	// PhaseTarget is the target phase.
-	PhaseTarget
-	// PhaseBubble is the bottom-up bubble phase.
-	PhaseBubble
-)
-
-// Event is the interface implemented by all event types. Concrete event
-// embed BaseEvent which provides default implementations.
-type Event interface {
-	// Type returns the event type identifier.
-	Type() EventType
-
-	// Target returns the element that originally received the event.
-	// During dispatch, this may be retargeted as the event crosses
-	// shadow boundaries.
-	Target() EventTarget
-
-	// OriginalTarget returns the raw target that originally received the
-	// event, without retargeting. This is an engine-internal accessor used to
-	// build the dispatch path.
-	OriginalTarget() EventTarget
-
-	// CurrentTarget returns the element whose listener is currently
-	// being invoked.
-	CurrentTarget() EventTarget
-
-	// Phase returns the current dispatch phase.
-	Phase() EventPhase
-
-	// Bubbles reports whether the event bubbles through the ancestor chain.
-	Bubbles() bool
-
-	// StopPropagation prevent the event from reaching further listeners
-	// in subsequent phases.
-	StopPropagation()
-
-	// PropagationStopped reports whether StopPropagation was called.
-	PropagationStopped() bool
-
-	// PreventDefault signals that the default action should be suppressed.
-	PreventDefault()
-
-	// DefaultPrevented reports whether PreventDefault was called.
-	DefaultPrevented() bool
-}
-
-// InternalEvent is the interface implemented by event types that can be
-// updated during the dispatch process. The DOM and input synthesizer update this state.
-type InternalEvent interface {
-	Event
-	// SetTarget sets the event target. Used by DOM dispatch.
-	SetTarget(EventTarget)
-
-	// SetCurrentTarget sets the current target. Used by DOM dispatch.
-	SetCurrentTarget(EventTarget)
-
-	// SetPhase sets the dispatch phase. Used by DOM dispatch.
-	SetPhase(EventPhase)
-}
-
-// BaseEvent holds common dispatch state shared by all event types.
-// Concrete event types embed BaseEvent.
-type BaseEvent struct {
-	typ              EventType
-	target           EventTarget
-	currentTarget    EventTarget
-	phase            EventPhase
-	propagationStop  bool
-	defaultPrevented bool
-	bubbles          bool
-}
-
-// Type returns the event type identifier.
-func (b *BaseEvent) Type() EventType { return b.typ }
-
-// Target returns the element that originally received the event.
-func (b *BaseEvent) Target() EventTarget { return b.target }
-
-// OriginalTarget returns the raw target that originally received the event.
-func (b *BaseEvent) OriginalTarget() EventTarget { return b.target }
-
-// CurrentTarget returns the element whose listener is currently being invoked.
-func (b *BaseEvent) CurrentTarget() EventTarget { return b.currentTarget }
-
-// Phase returns the current dispatch phase.
-func (b *BaseEvent) Phase() EventPhase { return b.phase }
-
-// Bubbles reports whether the event bubbles.
-func (b *BaseEvent) Bubbles() bool { return b.bubbles }
-
-// StopPropagation prevent the event from reaching further listeners.
-func (b *BaseEvent) StopPropagation() { b.propagationStop = true }
-
-// PropagationStopped reports whether StopPropagation was called.
-func (b *BaseEvent) PropagationStopped() bool { return b.propagationStop }
-
-// PreventDefault signals that the default action should be suppressed.
-func (b *BaseEvent) PreventDefault() { b.defaultPrevented = true }
-
-// DefaultPrevented reports whether PreventDefault was called.
-func (b *BaseEvent) DefaultPrevented() bool { return b.defaultPrevented }
-
-func (b *BaseEvent) SetTarget(o EventTarget)        { b.target = o }
-func (b *BaseEvent) SetCurrentTarget(o EventTarget) { b.currentTarget = o }
-func (b *BaseEvent) SetPhase(p EventPhase)          { b.phase = p }
-
-// --- Key types ---------------------------------------------------------------
-
-// Modifiers is a bitmask of keyboard modifier keys.
-type Modifiers = key.Mod
-
-const (
-	// ModCtrl is the Ctrl modifier.
-	ModCtrl = key.ModCtrl
-	// ModAlt is the Alt modifier.
-	ModAlt = key.ModAlt
-	// ModShift is the Shift modifier.
-	ModShift = key.ModShift
-	// ModMeta is the Meta (Cmd/Win) modifier.
-	ModMeta = key.ModMeta
-)
-
-// MouseAction distinguishes button changes from motion and scrolling.
-// Its zero value is a press, including in button-only input samples.
-type MouseAction uint8
-
-const (
-	// MouseDown reports a button press.
-	MouseDown MouseAction = iota
-	// MouseUp reports a button release.
-	MouseUp
-	// MouseMove reports motion, including a drag with a held button.
-	MouseMove
-	// MouseWheel reports scrolling, even when accumulated deltas cancel.
-	MouseWheel
-)
-
-// MouseButton identifies which mouse button was involved in the event.
-type MouseButton uint8
-
-const (
-	// ButtonNone indicates no button (e.g. mouse move).
-	ButtonNone MouseButton = iota
-	// ButtonLeft is the primary mouse button.
-	ButtonLeft
-	// ButtonMiddle is the middle mouse button.
-	ButtonMiddle
-	// ButtonRight is the right mouse button.
-	ButtonRight
-)
-
-// --- Concrete event types ----------------------------------------------------
-
 // KeyEvent is dispatched on keydown and keyup.
 type KeyEvent struct {
 	BaseEvent
@@ -323,12 +164,11 @@ type KeyEvent struct {
 	IsComposing bool
 }
 
+var _ Event = (*KeyEvent)(nil)
+
 // NewKeyEvent creates a KeyEvent of the given type.
 func NewKeyEvent(typ EventType, k key.Key) *KeyEvent {
-	return &KeyEvent{
-		BaseEvent: BaseEvent{typ: typ, bubbles: true},
-		Key:       k,
-	}
+	return &KeyEvent{BaseEvent: newBase(typ, Init{Bubbles: true}), Key: k}
 }
 
 // HitResult caches the hit-test result computed when a MouseEvent is
@@ -338,13 +178,10 @@ type HitResult struct {
 	Target EventTarget
 }
 
-type contextMenu = interest.Menu
-
-// MouseEvent is dispatched for mouse-button, move, and click event.
-// MouseEvent bubbles.
+// MouseEvent is dispatched for mouse-button, move, and click events.
+// Mouse events bubble except for mouseenter and mouseleave.
 type MouseEvent struct {
 	BaseEvent
-	contextMenu
 
 	// Screen holds the absolute screen-space coordinates.
 	Screen geom.Point
@@ -361,19 +198,27 @@ type MouseEvent struct {
 	Mods Modifiers
 }
 
+var _ Event = (*MouseEvent)(nil)
+
 // SetContextMenuDefault marks the first menu offered during contextmenu dispatch
 // as the default. It opens after bubbling unless a listener calls PreventDefault.
 func (m *MouseEvent) SetContextMenuDefault(open func()) {
 	if m.Type() == EventContextMenu {
-		interest.Offer(&m.contextMenu, open)
+		internaldom.OfferDefault(&m.BaseEvent, open)
 	}
 }
 
 // NewMouseEvent creates a MouseEvent of the given type.
-func NewMouseEvent(typ EventType, screen geom.Point, button MouseButton, mods Modifiers) *MouseEvent {
+func NewMouseEvent(
+	typ EventType,
+	screen geom.Point,
+	button MouseButton,
+	mods Modifiers,
+) *MouseEvent {
 	bubbles := typ != EventMouseEnter && typ != EventMouseLeave
+
 	return &MouseEvent{
-		BaseEvent: BaseEvent{typ: typ, bubbles: bubbles},
+		BaseEvent: newBase(typ, Init{Bubbles: bubbles}),
 		Screen:    screen,
 		Button:    button,
 		Mods:      mods,
@@ -396,10 +241,12 @@ type WheelEvent struct {
 	Mods Modifiers
 }
 
+var _ Event = (*WheelEvent)(nil)
+
 // NewWheelEvent creates a WheelEvent.
 func NewWheelEvent(screen geom.Point, dx, dy float32, mods Modifiers) *WheelEvent {
 	return &WheelEvent{
-		BaseEvent: BaseEvent{typ: EventWheel, bubbles: true},
+		BaseEvent: newBase(EventWheel, Init{Bubbles: true}),
 		Screen:    screen,
 		DeltaX:    dx,
 		DeltaY:    dy,
@@ -417,11 +264,14 @@ type FocusEvent struct {
 	RelatedTarget EventTarget
 }
 
+var _ Event = (*FocusEvent)(nil)
+
 // NewFocusEvent creates a FocusEvent of the given type.
 func NewFocusEvent(typ EventType, related EventTarget) *FocusEvent {
 	bubbles := typ == EventFocusIn || typ == EventFocusOut
+
 	return &FocusEvent{
-		BaseEvent:     BaseEvent{typ: typ, bubbles: bubbles},
+		BaseEvent:     newBase(typ, Init{Bubbles: bubbles}),
 		RelatedTarget: related,
 	}
 }
@@ -431,49 +281,25 @@ type WindowFocusEvent struct {
 	BaseEvent
 }
 
+var _ Event = (*WindowFocusEvent)(nil)
+
 // NewWindowFocusEvent creates a new WindowFocusEvent.
 func NewWindowFocusEvent(typ EventType) *WindowFocusEvent {
-	return &WindowFocusEvent{
-		BaseEvent: BaseEvent{typ: typ, bubbles: false},
-	}
+	return &WindowFocusEvent{BaseEvent: newBase(typ, Init{})}
 }
 
-// ColorScheme represents the host terminal or browser's preferred background
-// appearance (analogous to CSS prefers-color-scheme).
-type ColorScheme uint8
-
-const (
-	// ColorSchemeUnknown indicates the host did not report a preference.
-	ColorSchemeUnknown ColorScheme = iota
-	// ColorSchemeDark indicates a dark host background preference.
-	ColorSchemeDark
-	// ColorSchemeLight indicates a light host background preference.
-	ColorSchemeLight
-)
-
-// String returns "dark", "light", or "unknown".
-func (s ColorScheme) String() string {
-	switch s {
-	case ColorSchemeDark:
-		return "dark"
-	case ColorSchemeLight:
-		return "light"
-	default:
-		return "unknown"
-	}
-}
-
+// ColorSchemeEvent reports a change in the host's preferred appearance.
 type ColorSchemeEvent struct {
 	BaseEvent
-	Scheme ColorScheme
+	Scheme theme.Scheme
 }
 
 var _ Event = (*ColorSchemeEvent)(nil)
-var _ InternalEvent = (*ColorSchemeEvent)(nil)
 
-func NewColorSchemeEvent(scheme ColorScheme) *ColorSchemeEvent {
+// NewColorSchemeEvent constructs a color scheme change event.
+func NewColorSchemeEvent(scheme theme.Scheme) *ColorSchemeEvent {
 	return &ColorSchemeEvent{
-		BaseEvent: BaseEvent{typ: EventColorSchemeChange},
+		BaseEvent: newBase(EventColorSchemeChange, Init{}),
 		Scheme:    scheme,
 	}
 }
@@ -485,12 +311,11 @@ type VisibilityEvent struct {
 }
 
 var _ Event = (*VisibilityEvent)(nil)
-var _ InternalEvent = (*VisibilityEvent)(nil)
 
 // NewVisibilityEvent creates a VisibilityEvent.
 func NewVisibilityEvent(visible bool) *VisibilityEvent {
 	return &VisibilityEvent{
-		BaseEvent: BaseEvent{typ: EventVisibilityChange},
+		BaseEvent: newBase(EventVisibilityChange, Init{}),
 		Visible:   visible,
 	}
 }
@@ -528,12 +353,11 @@ type CloseRequestEvent struct {
 }
 
 var _ Event = (*CloseRequestEvent)(nil)
-var _ InternalEvent = (*CloseRequestEvent)(nil)
 
 // NewCloseRequestEvent creates a CloseRequestEvent for reason.
 func NewCloseRequestEvent(reason CloseReason) *CloseRequestEvent {
 	return &CloseRequestEvent{
-		BaseEvent: BaseEvent{typ: EventCloseRequest},
+		BaseEvent: newBase(EventCloseRequest, Init{}),
 		Reason:    reason,
 	}
 }
@@ -549,38 +373,14 @@ type ResizeEvent struct {
 	Height float32
 }
 
+var _ Event = (*ResizeEvent)(nil)
+
 // NewResizeEvent creates a ResizeEvent.
 func NewResizeEvent(width, height float32) *ResizeEvent {
 	return &ResizeEvent{
-		BaseEvent: BaseEvent{typ: EventResize, bubbles: false},
+		BaseEvent: newBase(EventResize, Init{}),
 		Width:     width,
 		Height:    height,
-	}
-}
-
-// NewBaseEvent creates a BaseEvent with the given type and target.
-func NewBaseEvent(typ EventType, target EventTarget, bubbles bool) *BaseEvent {
-	return &BaseEvent{
-		typ:     typ,
-		target:  target,
-		bubbles: bubbles,
-	}
-}
-
-// PasteEvent is dispatched when the user pastes text (bracketed paste or
-// Ctrl+V). PasteEvent does not bubble past the focused element.
-type PasteEvent struct {
-	BaseEvent
-
-	// Text is the pasted text content.
-	Text string
-}
-
-// NewPasteEvent creates a PasteEvent.
-func NewPasteEvent(text string) *PasteEvent {
-	return &PasteEvent{
-		BaseEvent: BaseEvent{typ: EventPaste, bubbles: false},
-		Text:      text,
 	}
 }
 
@@ -590,10 +390,12 @@ type ChangeEvent struct {
 	Value string
 }
 
+var _ Event = (*ChangeEvent)(nil)
+
 // NewChange creates a ChangeEvent.
 func NewChange(value string) *ChangeEvent {
 	return &ChangeEvent{
-		BaseEvent: BaseEvent{typ: EventChange, bubbles: true},
+		BaseEvent: newBase(EventChange, Init{Bubbles: true}),
 		Value:     value,
 	}
 }
@@ -604,10 +406,12 @@ type InputEvent struct {
 	Value string
 }
 
+var _ Event = (*InputEvent)(nil)
+
 // NewInput creates an InputEvent.
 func NewInput(value string) *InputEvent {
 	return &InputEvent{
-		BaseEvent: BaseEvent{typ: EventInput, bubbles: true},
+		BaseEvent: newBase(EventInput, Init{Bubbles: true}),
 		Value:     value,
 	}
 }
@@ -633,57 +437,98 @@ const (
 // ClipboardEvent bubbles.
 type ClipboardEvent struct {
 	BaseEvent
+	board   clipboard.Clipboard
+	offered []string
 
 	// ClipType identifies whether this is a copy, cut, or paste.
 	ClipType ClipboardType
 
-	// Item holds the clipboard item: one piece of content in several formats,
-	// keyed by MIME type.
+	// Item holds loaded data keyed by MIME type. On paste this is the text
+	// and any data supplied by the input. Use Formats and Read for other data.
 	Item clipboard.Item
 }
 
-// NewClipboardEvent creates a ClipboardEvent.
+var _ Event = (*ClipboardEvent)(nil)
+
+// NewClipboardEvent creates a ClipboardEvent without a clipboard provider.
 func NewClipboardEvent(typ EventType, ct ClipboardType) *ClipboardEvent {
 	return &ClipboardEvent{
-		BaseEvent: BaseEvent{typ: typ, bubbles: true},
+		BaseEvent: newBase(typ, Init{Bubbles: true}),
 		ClipType:  ct,
 		Item:      make(clipboard.Item),
 	}
 }
 
+// NewPaste constructs a paste with a fixed provider and a snapshot of the
+// offered formats. The supplied item becomes the event's mutable Item.
+func NewPaste(board clipboard.Clipboard, formats []string, item clipboard.Item) *ClipboardEvent {
+	return &ClipboardEvent{
+		BaseEvent: newBase(EventPaste, Init{Bubbles: true}),
+		board:     board,
+		offered:   slices.Clone(formats),
+		ClipType:  ClipboardPaste,
+		Item:      item,
+	}
+}
+
+// Formats returns the sorted MIME types in Item. On paste it also includes
+// the formats offered by the clipboard at dispatch, without reading them.
+func (c *ClipboardEvent) Formats() []string {
+	formats := c.Item.Formats()
+	if c.ClipType != ClipboardPaste || len(c.offered) == 0 {
+		return formats
+	}
+
+	formats = append(formats, c.offered...)
+	slices.Sort(formats)
+
+	return slices.Compact(formats)
+}
+
+// Read resolves immediately with a copy of Item[mime] if present. Otherwise
+// it reads just that format from the host clipboard. Read may be called after
+// dispatch and then reads the clipboard as it is at that time. The promise
+// settles on the dispatching loop, where Then runs. Without a clipboard, a
+// missing format rejects the promise, including for program-made events.
+func (c *ClipboardEvent) Read(mime string) *promise.Promise[[]byte] {
+	ctx := c.Context()
+	result, settle := promise.Deferred[[]byte](ctx)
+	if data, ok := c.Item[mime]; ok {
+		settle(slices.Clone(data), nil)
+	} else if c.board == nil {
+		settle(nil, errors.ErrUnsupported)
+	} else {
+		c.board.Read(ctx, mime).Then(
+			func(data []byte) { settle(data, nil) },
+			func(err error) { settle(nil, err) },
+		)
+	}
+
+	return result
+}
+
 // SetText sets the text/plain format.
 func (c *ClipboardEvent) SetText(text string) {
+	if c.Item == nil {
+		c.Item = make(clipboard.Item)
+	}
 	c.Item[MimeTextPlain] = []byte(text)
 }
 
 // Text returns the text/plain format as a string, or an empty string if not present.
 func (c *ClipboardEvent) Text() string {
-	if data, ok := c.Item[MimeTextPlain]; ok {
-		return string(data)
-	}
-	return ""
+	return string(c.Item[MimeTextPlain])
 }
 
-// DefaultActionHandler is implemented by event targets that perform a
-// post-dispatch default action (e.g., <input> or <textarea> inserting pasted
-// text) after capture, target, and bubble phases complete, unless a listener
-// called PreventDefault().
-type DefaultActionHandler interface {
-	HandleDefaultAction(e Event)
-}
-
-// Scrollable is implemented by render objects that handle wheel event.
-// The DOM offers the event to scrollable ancestors until one consumes it.
+// Scrollable is implemented by render objects that handle wheel events.
+// The host offers the event to scrollable ancestors until one consumes it.
 type Scrollable interface {
 	OnWheel(e *WheelEvent)
 }
 
-// SelectionProvider is implemented by elements that can report an active text
-// selection. The Synthesizer uses it to decide whether to emit Copy/Cut
-// Clipboardevent.
+// SelectionProvider is implemented by elements that report an active text selection.
 type SelectionProvider interface {
-	// SelectedText returns the currently selected text, or "" if nothing is
-	// selected.
+	// SelectedText returns the currently selected text, or "" if nothing is selected.
 	SelectedText() string
 }
 
@@ -695,10 +540,12 @@ type ScrollEvent struct {
 	DeltaX, DeltaY float32 // Change from previous offset
 }
 
+var _ Event = (*ScrollEvent)(nil)
+
 // NewScrollEvent creates a ScrollEvent with the given offset and delta.
 func NewScrollEvent(x, y, dx, dy float32) *ScrollEvent {
 	return &ScrollEvent{
-		BaseEvent: BaseEvent{typ: EventScroll, bubbles: true},
+		BaseEvent: newBase(EventScroll, Init{Bubbles: true}),
 		X:         x,
 		Y:         y,
 		DeltaX:    dx,
@@ -712,10 +559,12 @@ type SubmitEvent struct {
 	FormData map[string]any
 }
 
+var _ Event = (*SubmitEvent)(nil)
+
 // NewSubmitEvent creates a SubmitEvent.
 func NewSubmitEvent(formData map[string]any) *SubmitEvent {
 	return &SubmitEvent{
-		BaseEvent: BaseEvent{typ: EventSubmit, bubbles: true},
+		BaseEvent: newBase(EventSubmit, Init{Bubbles: true}),
 		FormData:  formData,
 	}
 }
@@ -728,89 +577,13 @@ type SelectionChangeEvent struct {
 	End   int
 }
 
+var _ Event = (*SelectionChangeEvent)(nil)
+
 // NewSelectionChange creates a SelectionChangeEvent with the given byte offsets.
 func NewSelectionChange(start, end int) *SelectionChangeEvent {
 	return &SelectionChangeEvent{
-		BaseEvent: BaseEvent{typ: EventSelectionChange, bubbles: false},
+		BaseEvent: newBase(EventSelectionChange, Init{}),
 		Start:     start,
 		End:       end,
-	}
-}
-
-// --- Interfaces and Target --------------------------------------------------
-
-// Subscription is a cancellable event listener registration. Call Cancel to
-// remove the listener from its target. Subscription values are safe to cancel
-// from any goroutine; the actual removal is deferred to the next listener
-// invocation to avoid map mutation under iteration.
-type Subscription interface {
-	// Cancel removes this listener registration. It is idempotent: calling
-	// Cancel more than once is safe and has no additional effect.
-	Cancel()
-}
-
-// Listener is a function that handles an Event.
-type Listener func(Event)
-
-// EventTarget is the interface implemented by objects that can receive events
-// and have listeners registered on them.
-type EventTarget interface {
-	// AddEventListener registers fn as a listener for event of type typ on this
-	// target. Options control the phase (capture vs bubble), auto-cancellation
-	// (once), and the passive hint. The returned Subscription can be used to
-	// remove the listener without pointer comparison.
-	AddEventListener(typ EventType, fn Listener, opts ...Option) Subscription
-
-	// ListenerSnapshot borrows the current registrations on the owning loop.
-	// The view is valid until the next change to those registrations.
-	ListenerSnapshot(typ EventType) interest.Snapshot[Listener]
-
-	// RemoveRegistration removes the registration with the given id.
-	RemoveRegistration(id uint64)
-
-	// EventTarget returns the user-visible event target for this object.
-	// For logical nodes in a UA shadow subtree, this returns the host element;
-	// otherwise it returns the object itself.
-	EventTarget() EventTarget
-}
-
-// Option configures how a listener is registered.
-type Option func(any)
-
-// OptionSetter is the interface implemented by internal registration objects
-// to allow public options to configure them.
-type OptionSetter interface {
-	SetCapture(bool)
-	SetOnce(bool)
-	SetPassive(bool)
-}
-
-// Capture returns an Option that registers the listener for the capture phase
-// (default is bubble phase).
-func Capture() Option {
-	return func(r any) {
-		if s, ok := r.(OptionSetter); ok {
-			s.SetCapture(true)
-		}
-	}
-}
-
-// Once returns an Option that causes the listener to auto-cancel after its
-// first invocation.
-func Once() Option {
-	return func(r any) {
-		if s, ok := r.(OptionSetter); ok {
-			s.SetOnce(true)
-		}
-	}
-}
-
-// Passive returns an Option that hints the engine that the handler will never
-// call PreventDefault (used for performance; not enforced).
-func Passive() Option {
-	return func(r any) {
-		if s, ok := r.(OptionSetter); ok {
-			s.SetPassive(true)
-		}
 	}
 }

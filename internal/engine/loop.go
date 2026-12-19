@@ -71,7 +71,6 @@ type Loop[R any] struct {
 }
 
 var _ taskInvoker = (*Loop[any])(nil)
-var _ internaldom.ScrollSteps = (*Loop[any])(nil)
 
 // SetDone publishes the stop signal before or between runs. Other goroutines
 // can still post tasks and request frames while the host changes sessions.

@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 )
 
 type Range struct {
@@ -301,8 +300,9 @@ func (s *Selection) changed() {
 		d.MarkNeedsSync()
 	}
 
-	ev := event.NewSelectionChange(0, 0)
-	DispatcherFor(s.doc).Dispatch(ev, []event.EventTarget{s.doc})
+	if h := servicesFor(s.doc); h != nil && h.Changes != nil {
+		h.Changes.SelectionChanged(s.doc)
+	}
 }
 
 func (s *Selection) NewRange() *Range {

@@ -3,7 +3,7 @@ package cocoa
 import (
 	"unicode/utf16"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -14,7 +14,7 @@ func markedUpdate(text string, location, length uint64) *backend.RawCompositionE
 		Phase: backend.CompositionUpdate, Preedit: text, Cursor: start,
 	}
 	if end == start {
-		raw.Clauses = []event.CompositionClause{{End: len(text), Kind: event.ClauseRaw}}
+		raw.Clauses = []composition.Clause{{End: len(text), Kind: composition.ClauseRaw}}
 
 		return raw
 	}
@@ -22,16 +22,16 @@ func markedUpdate(text string, location, length uint64) *backend.RawCompositionE
 	// point; native fields show no caret while a clause is selected.
 	raw.Cursor, raw.CursorHidden = end, true
 	if start > 0 {
-		raw.Clauses = append(raw.Clauses, event.CompositionClause{
-			End: start, Kind: event.ClauseConverted,
+		raw.Clauses = append(raw.Clauses, composition.Clause{
+			End: start, Kind: composition.ClauseConverted,
 		})
 	}
-	raw.Clauses = append(raw.Clauses, event.CompositionClause{
-		Start: start, End: end, Kind: event.ClauseTarget,
+	raw.Clauses = append(raw.Clauses, composition.Clause{
+		Start: start, End: end, Kind: composition.ClauseTarget,
 	})
 	if end < len(text) {
-		raw.Clauses = append(raw.Clauses, event.CompositionClause{
-			Start: end, End: len(text), Kind: event.ClauseConverted,
+		raw.Clauses = append(raw.Clauses, composition.Clause{
+			Start: end, End: len(text), Kind: composition.ClauseConverted,
 		})
 	}
 

@@ -40,12 +40,23 @@ type Window struct {
 
 // SteppedApp runs application events on the test goroutine.
 type SteppedApp struct {
-	event.Target
+	listeners
 	// TrayHandle is the tray configured by WindowConfig, if any.
 	TrayHandle *gfx.TrayHandle
 }
 
+type listeners interface{ internaldom.ListenerStorage }
+
 var _ event.EventTarget = (*SteppedApp)(nil)
+
+func (a *SteppedApp) EventTarget() event.EventTarget { return a }
+
+func (a *SteppedApp) DispatchEvent(ev event.Event) bool {
+	var dispatcher internaldom.Dispatcher
+	dispatcher.DispatchLocal(ev, a)
+
+	return !ev.DefaultPrevented()
+}
 
 // RegisterTray returns a handle for t and dispatches traychange on the test goroutine.
 func (a *SteppedApp) RegisterTray(t gfx.Tray) *gfx.TrayHandle {
@@ -54,9 +65,7 @@ func (a *SteppedApp) RegisterTray(t gfx.Tray) *gfx.TrayHandle {
 	}
 
 	h := gfx.NewHeadlessTray(t)
-	ev := event.NewBaseEvent(event.EventTrayChange, a, false)
-	var dispatcher internaldom.Dispatcher
-	dispatcher.Dispatch(ev, []event.EventTarget{a})
+	a.DispatchEvent(event.New(event.EventTrayChange, event.Init{}))
 
 	return h
 }
@@ -163,6 +172,7 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 		failure:  in.failure,
 	}
 	runtime.BindHost(eng, w)
+	w.application.listeners = new(internaldom.Target)
 	w.application.TrayHandle = w.application.RegisterTray(cfg.Tray)
 	tb.Cleanup(w.Close)
 

@@ -1076,7 +1076,7 @@ func TestFormModesAndReset(t *testing.T) {
 		if !s.IsDirty || s.Values.Name != "edited" || s.IsValid != wantValid {
 			t.Fatalf("mode %d after edit: %+v", mode, s)
 		}
-		inp.DispatchEvent(event.NewBaseEvent(event.EventFocusOut, inp, true))
+		inp.DispatchEvent(event.New(event.EventFocusOut, event.Init{Bubbles: true}))
 		s = api.State()
 		if !s.Touched["name"] || s.IsValid != (mode == form.ValidateOnSubmit) {
 			t.Fatalf("mode %d after blur: %+v", mode, s)

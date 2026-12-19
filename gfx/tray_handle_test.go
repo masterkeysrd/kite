@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
@@ -49,7 +50,7 @@ func TestTrayPanelLifecycleOnApp(t *testing.T) {
 	}
 
 	// Left click opens the panel and auto-sizes it to 140.
-	memTray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
+	memTray.Click(tray.ClickEvent{Button: event.ButtonLeft})
 	pApp.check(t, eng.Visible, "tray handler to show panel")
 	if !eng.Visible() {
 		t.Fatal("expected panel engine to become visible on left-click")

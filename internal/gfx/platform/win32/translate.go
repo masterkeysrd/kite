@@ -5,9 +5,9 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
@@ -143,16 +143,16 @@ func modifiersFromState(shift, ctrl, alt, meta bool) key.Mod {
 }
 
 // activeButtonFromWParam reports the primary mouse button held in a Win32 mouse wParam.
-func activeButtonFromWParam(wParam uintptr) event.MouseButton {
+func activeButtonFromWParam(wParam uintptr) mouse.Button {
 	switch {
 	case wParam&mkLButton != 0:
-		return event.ButtonLeft
+		return mouse.ButtonLeft
 	case wParam&mkMButton != 0:
-		return event.ButtonMiddle
+		return mouse.ButtonMiddle
 	case wParam&mkRButton != 0:
-		return event.ButtonRight
+		return mouse.ButtonRight
 	default:
-		return event.ButtonNone
+		return mouse.ButtonNone
 	}
 }
 
@@ -401,7 +401,7 @@ func translateWheel(
 		return nil
 	}
 	delta := float32(notch) / wheelDeltaNotch * wheelNotchPixels
-	m := &backend.RawMouseEvent{X: at.X, Y: at.Y, Action: event.MouseWheel, Mod: mod}
+	m := &backend.RawMouseEvent{X: at.X, Y: at.Y, Action: mouse.ActionWheel, Mod: mod}
 	if axis == wheelHorizontal {
 		m.DeltaX = delta
 	} else {
@@ -802,14 +802,15 @@ func cursorResourceID(shape backend.Cursor) uintptr {
 
 // parseAppsUseLightTheme translates the Windows AppsUseLightTheme registry DWORD
 // into a Kite ColorScheme. Missing values default to light mode.
-func parseAppsUseLightTheme(val uint32, ok bool) event.ColorScheme {
+func parseAppsUseLightTheme(val uint32, ok bool) theme.Scheme {
 	if !ok {
-		return event.ColorSchemeLight
+		return theme.SchemeLight
 	}
 	if val == 0 {
-		return event.ColorSchemeDark
+		return theme.SchemeDark
 	}
-	return event.ColorSchemeLight
+
+	return theme.SchemeLight
 }
 
 type taskbarEdge uint8

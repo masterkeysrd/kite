@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
@@ -15,7 +15,7 @@ func TestComposition(t *testing.T) {
 	commit := &backend.RawCompositionEvent{Phase: backend.CompositionEnd, Commit: "字"}
 	update := &backend.RawCompositionEvent{
 		Phase: backend.CompositionUpdate, Preedit: "じ", Cursor: 3,
-		Clauses: []event.CompositionClause{{End: 3, Kind: event.ClauseRaw}},
+		Clauses: []composition.Clause{{End: 3, Kind: composition.ClauseRaw}},
 	}
 	for _, tc := range []struct {
 		name       string
@@ -35,10 +35,10 @@ func TestComposition(t *testing.T) {
 			batch: textInputBatch{hasPreedit: true, preedit: "あ字い", begin: 3, end: 6},
 			want: []backend.RawEvent{&backend.RawCompositionEvent{
 				Phase: backend.CompositionUpdate, Preedit: "あ字い", Cursor: 3,
-				Clauses: []event.CompositionClause{
-					{End: 3, Kind: event.ClauseRaw},
-					{Start: 3, End: 6, Kind: event.ClauseTarget},
-					{Start: 6, End: 9, Kind: event.ClauseRaw},
+				Clauses: []composition.Clause{
+					{End: 3, Kind: composition.ClauseRaw},
+					{Start: 3, End: 6, Kind: composition.ClauseTarget},
+					{Start: 6, End: 9, Kind: composition.ClauseRaw},
 				},
 			}}, wantActive: true,
 		},
@@ -47,7 +47,7 @@ func TestComposition(t *testing.T) {
 			batch: textInputBatch{hasPreedit: true, preedit: "じ", begin: -1, end: -1},
 			want: []backend.RawEvent{&backend.RawCompositionEvent{
 				Phase: backend.CompositionUpdate, Preedit: "じ", Cursor: 3,
-				Clauses:      []event.CompositionClause{{End: 3, Kind: event.ClauseRaw}},
+				Clauses:      []composition.Clause{{End: 3, Kind: composition.ClauseRaw}},
 				CursorHidden: true,
 			}}, wantActive: true,
 		},
@@ -83,7 +83,7 @@ func TestComposition(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []backend.RawEvent
 			emit := func(raw backend.RawEvent) { got = append(got, raw) }
-			c := composition{active: tc.active}
+			c := compositionState{active: tc.active}
 			if tc.batch.hasPreedit {
 				c.pending.setPreedit("stale", 0, 5)
 				c.pending.setPreedit(tc.batch.preedit, tc.batch.begin, tc.batch.end)
@@ -97,7 +97,7 @@ func TestComposition(t *testing.T) {
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("events: %+v, want %+v", got, tc.want)
 			}
-			if c != (composition{active: tc.wantActive}) {
+			if c != (compositionState{active: tc.wantActive}) {
 				t.Errorf("state: %+v, want active=%t and empty batch", c, tc.wantActive)
 			}
 		})

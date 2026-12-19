@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -316,7 +317,7 @@ func NewTrayPanel(t testing.TB, cfg Config) *Environment {
 	e := New(t, cfg)
 	if h := e.App.TrayHandle; h != nil {
 		h.OnClick(func(ev tray.ClickEvent) {
-			if ev.Button == tray.ButtonLeft {
+			if ev.Button == mouse.ButtonLeft {
 				e.eng.SetVisible(!e.eng.Visible())
 			}
 		})
@@ -346,8 +347,8 @@ func (e *Environment) Resize(w, h, s float32) {
 
 // Click presses and releases the left mouse button at (x, y), then flushes.
 func (e *Environment) Click(x, y float32) {
-	e.eng.SendMouse(x, y, event.ButtonLeft, event.MouseDown)
-	e.eng.SendMouse(x, y, event.ButtonLeft, event.MouseUp)
+	e.eng.SendMouse(x, y, mouse.ButtonLeft, mouse.ActionDown)
+	e.eng.SendMouse(x, y, mouse.ButtonLeft, mouse.ActionUp)
 	e.Flush()
 }
 
@@ -359,15 +360,15 @@ func (e *Environment) DoubleClick(x, y float32) {
 
 // MoveTo moves the pointer to (x, y) without pressing a button, then flushes.
 func (e *Environment) MoveTo(x, y float32) {
-	e.eng.SendMouse(x, y, event.ButtonNone, event.MouseMove)
+	e.eng.SendMouse(x, y, mouse.ButtonNone, mouse.ActionMove)
 	e.Flush()
 }
 
 // DragAndDrop drags the left mouse button from (x, y) to (x2, y2), releases it, and flushes.
 func (e *Environment) DragAndDrop(x, y, x2, y2 float32) {
-	e.eng.SendMouse(x, y, event.ButtonLeft, event.MouseDown)
-	e.eng.SendMouse(x2, y2, event.ButtonLeft, event.MouseMove)
-	e.eng.SendMouse(x2, y2, event.ButtonLeft, event.MouseUp)
+	e.eng.SendMouse(x, y, mouse.ButtonLeft, mouse.ActionDown)
+	e.eng.SendMouse(x2, y2, mouse.ButtonLeft, mouse.ActionMove)
+	e.eng.SendMouse(x2, y2, mouse.ButtonLeft, mouse.ActionUp)
 	e.Flush()
 }
 
@@ -717,7 +718,7 @@ func (e *Environment) ControlRegions() []backend.ControlRegion {
 func (e *Environment) SetActive(active bool) {
 	e.t.Helper()
 	runtime.SetWindowFocused(e.eng, active)
-	ev := event.NewBaseEvent(event.EventStateChange, runtime.Target(e.eng), false)
+	ev := event.New(event.EventStateChange, event.Init{})
 	runtime.DeliverToHost(e.eng, ev)
 	e.Flush()
 }

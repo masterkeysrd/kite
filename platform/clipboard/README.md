@@ -16,13 +16,19 @@ func setup(el dom.Element, attachImage func(string, []byte)) {
 			return
 		}
 
-		if data, ok := ce.Item["image/png"]; ok {
-			ce.PreventDefault() // skips the field's default text insertion
-			attachImage("image/png", data)
+		if !slices.Contains(ce.Formats(), "image/png") {
+			return
 		}
+
+		ce.PreventDefault() // skips the field's default text insertion
+		ce.Read("image/png").Then(func(data []byte) {
+			attachImage("image/png", data)
+		}, nil)
 	})
 }
 ```
+
+A paste event lists the formats on offer and carries the text. Any other format is read when the listener asks for it, and `Then` runs on the listener's loop.
 
 ## Examples
 
@@ -33,8 +39,8 @@ See also the [clipboard guide](../../docs/platforms/clipboard.md).
 
 ## How It Works with Kite's Paste Pipeline
 
-1. **`KeyDown` cancellation:** Calling `PreventDefault()` on a `Ctrl+V` / `Cmd+V` `KeyDown` event aborts `EventPaste`.
-2. **Pre-dispatch multi-MIME loading:** Before dispatching `EventPaste` to the focused element, the app calls `ListFormats()` and `Read(mime)` to populate `ce.Item` (and enriches `RawPasteEvent` with any non-`text/plain` formats available).
+1. **`KeyDown` cancellation:** On the Terminal port, calling `PreventDefault()` on a `Ctrl+V` / `Cmd+V` `KeyDown` event aborts `EventPaste`.
+2. **Formats first, data on request:** Before dispatching `EventPaste` to the focused element, the host lists the clipboard's formats once and loads `text/plain` when the paste does not already carry text. A paste that arrives with content, such as a terminal bracketed paste, keeps it. No other format is read until a listener calls `ce.Read(mime)`.
 3. **Cancelable default action:** `<input>` and `<textarea>` insert `ce.Text()` as a post-dispatch default action only when `!ce.DefaultPrevented()`.
 
 ## Platform Support

@@ -1,7 +1,6 @@
 package platformtest
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -36,7 +35,7 @@ func (Window) ID() backend.WindowID { return 0 }
 func (Window) Size() (float32, float32, float32) { return 1, 1, 1 }
 
 // ColorScheme reports the light scheme.
-func (Window) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
+func (Window) ColorScheme() theme.Scheme { return theme.SchemeLight }
 
 // Capabilities reports none.
 func (Window) Capabilities() backend.Caps { return 0 }

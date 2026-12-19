@@ -18,9 +18,9 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -33,19 +33,19 @@ func TestTranslateRawInput(t *testing.T) {
 	}{
 		{
 			uv.MouseClickEvent{Button: uv.MouseLeft},
-			&backend.RawMouseEvent{Button: event.ButtonLeft},
+			&backend.RawMouseEvent{Button: mouse.ButtonLeft},
 		},
 		{
 			uv.MouseReleaseEvent{Button: uv.MouseLeft},
-			&backend.RawMouseEvent{Button: event.ButtonLeft, Action: event.MouseUp},
+			&backend.RawMouseEvent{Button: mouse.ButtonLeft, Action: mouse.ActionUp},
 		},
 		{
 			uv.MouseMotionEvent{X: 4},
-			&backend.RawMouseEvent{X: 4, Action: event.MouseMove},
+			&backend.RawMouseEvent{X: 4, Action: mouse.ActionMove},
 		},
 		{
 			uv.MouseWheelEvent{Button: uv.MouseWheelUp},
-			&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: -1},
+			&backend.RawMouseEvent{Action: mouse.ActionWheel, DeltaY: -1},
 		},
 		{uv.FocusEvent{}, &backend.RawFocusEvent{Focused: true}},
 		{&uv.FocusEvent{}, &backend.RawFocusEvent{Focused: true}},

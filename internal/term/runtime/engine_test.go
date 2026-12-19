@@ -24,6 +24,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -261,7 +262,7 @@ func TestEngine_KeyDownPreventDefaultCancelsPaste(t *testing.T) {
 	}
 }
 
-func TestEngine_CtrlV_PreloadsMultiMIME_AndPreventDefaultCancelsText(t *testing.T) {
+func TestEngine_CtrlV_ReadsImageOnDemandAndHonorsPreventDefault(t *testing.T) {
 	cb := &fakeMultiMIMEClipboard{
 		items: map[string][]byte{
 			"image/png":  {0x89, 'P', 'N', 'G'},
@@ -277,10 +278,10 @@ func TestEngine_CtrlV_PreloadsMultiMIME_AndPreventDefaultCancelsText(t *testing.
 		if !ok {
 			return
 		}
-		gotImage = ce.Item["image/png"]
 		gotText = ce.Text()
-		if len(gotImage) > 0 {
+		if slices.Contains(ce.Formats(), "image/png") {
 			ce.PreventDefault()
+			ce.Read("image/png").Then(func(data []byte) { gotImage = data }, nil)
 		}
 	})
 
@@ -298,7 +299,7 @@ func TestEngine_CtrlV_PreloadsMultiMIME_AndPreventDefaultCancelsText(t *testing.
 	}
 }
 
-func TestEngine_BracketedPaste_EnrichesMultiMIME_AndPreventDefaultCancelsText(t *testing.T) {
+func TestEngine_BracketedPaste_UsesRawTextAndHonorsPreventDefault(t *testing.T) {
 	cb := &fakeMultiMIMEClipboard{
 		items: map[string][]byte{
 			"image/png":  {0x89, 'P', 'N', 'G'},
@@ -314,10 +315,10 @@ func TestEngine_BracketedPaste_EnrichesMultiMIME_AndPreventDefaultCancelsText(t 
 		if !ok {
 			return
 		}
-		gotImage = ce.Item["image/png"]
 		gotText = ce.Text()
-		if len(gotImage) > 0 {
+		if slices.Contains(ce.Formats(), "image/png") {
 			ce.PreventDefault()
+			ce.Read("image/png").Then(func(data []byte) { gotImage = data }, nil)
 		}
 	})
 
@@ -327,6 +328,7 @@ func TestEngine_BracketedPaste_EnrichesMultiMIME_AndPreventDefaultCancelsText(t 
 	if string(gotImage) != "\x89PNG" {
 		t.Fatalf("got image/png = %q, want PNG header", gotImage)
 	}
+
 	if gotText != "screenshot.png" {
 		t.Fatalf("got text/plain = %q, want %q", gotText, "screenshot.png")
 	}
@@ -353,9 +355,9 @@ func TestEngine_EventCoalescing_MouseMove(t *testing.T) {
 
 	// Push multiple mouse moves into the buffer.
 	for _, raw := range []backend.RawEvent{
-		&backend.RawMouseEvent{X: 1, Y: 1, Action: event.MouseMove},
-		&backend.RawMouseEvent{X: 2, Y: 2, Action: event.MouseMove},
-		&backend.RawMouseEvent{X: 3, Y: 3, Action: event.MouseMove},
+		&backend.RawMouseEvent{X: 1, Y: 1, Action: mouse.ActionMove},
+		&backend.RawMouseEvent{X: 2, Y: 2, Action: mouse.ActionMove},
+		&backend.RawMouseEvent{X: 3, Y: 3, Action: mouse.ActionMove},
 	} {
 		b.PostEvent(raw)
 	}
@@ -388,9 +390,9 @@ func TestEngine_EventCoalescing_WheelEvents(t *testing.T) {
 
 	// Push multiple wheel events.
 	for _, raw := range []backend.RawEvent{
-		&backend.RawMouseEvent{X: 1, Y: 1, Action: event.MouseWheel, DeltaY: 1},
-		&backend.RawMouseEvent{X: 1, Y: 1, Action: event.MouseWheel, DeltaY: 2},
-		&backend.RawMouseEvent{X: 1, Y: 1, Action: event.MouseWheel, DeltaY: 3},
+		&backend.RawMouseEvent{X: 1, Y: 1, Action: mouse.ActionWheel, DeltaY: 1},
+		&backend.RawMouseEvent{X: 1, Y: 1, Action: mouse.ActionWheel, DeltaY: 2},
+		&backend.RawMouseEvent{X: 1, Y: 1, Action: mouse.ActionWheel, DeltaY: 3},
 	} {
 		b.PostEvent(raw)
 	}
@@ -883,7 +885,7 @@ func TestDispatchEventCallbackScope(t *testing.T) {
 			})
 			box.AddEventListener(event.EventClick, func(event.Event) { record("B") })
 			dispatch := func() {
-				box.DispatchEvent(event.NewBaseEvent(event.EventClick, box, true))
+				box.DispatchEvent(event.New(event.EventClick, event.Init{Bubbles: true}))
 				record("return")
 			}
 			switch tc.name {
@@ -892,7 +894,7 @@ func TestDispatchEventCallbackScope(t *testing.T) {
 			case "listener":
 				box.AddEventListener(event.EventChange, func(event.Event) { dispatch() })
 				box.AddEventListener(event.EventChange, func(event.Event) { record("outer B") })
-				box.DispatchEvent(event.NewBaseEvent(event.EventChange, box, true))
+				box.DispatchEvent(event.New(event.EventChange, event.Init{Bubbles: true}))
 			case "PostMacro":
 				e.PostMacro(dispatch)
 				e.PostMacro(func() { record("next") })
@@ -1943,7 +1945,7 @@ func BenchmarkEngine_ScrollBurst_Coalesced(b *testing.B) {
 			me := backend.AcquireRawMouseEvent()
 			me.X = 10
 			me.Y = 10
-			me.Action = event.MouseWheel
+			me.Action = mouse.ActionWheel
 			me.DeltaY = 1
 			batch[i] = me
 		}
@@ -1971,7 +1973,7 @@ func BenchmarkEngine_ScrollBurst_NonCoalesced(b *testing.B) {
 			me := backend.AcquireRawMouseEvent()
 			me.X = 10
 			me.Y = 10
-			me.Action = event.MouseWheel
+			me.Action = mouse.ActionWheel
 			me.DeltaY = 1
 			e.PostBatchForTest([]backend.RawEvent{me})
 			e.Frame()

@@ -4,7 +4,7 @@ import (
 	"math"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/mouse"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -196,7 +196,7 @@ func (c *ScrollbarController) HandleMouse(
 	if consumed, needsFrame, handled := c.handleActiveDrag(m, hitTest, lookup); handled {
 		return consumed, needsFrame
 	}
-	if m.Action == event.MouseWheel {
+	if m.Action == mouse.ActionWheel {
 		return false, false
 	}
 	hit, ok := hitTest(m.X, m.Y)
@@ -221,7 +221,7 @@ func (c *ScrollbarController) HandleMouseWithHit(
 	if consumed, needsFrame, handled := c.handleActiveDrag(m, rehit, lookup); handled {
 		return consumed, needsFrame
 	}
-	if m.Action == event.MouseWheel {
+	if m.Action == mouse.ActionWheel {
 		return false, false
 	}
 	return c.handleHit(m, hit, ok, rehit, lookup)
@@ -253,7 +253,7 @@ func (c *ScrollbarController) handleActiveDrag(
 		c.drag = nil
 		return false, false, false
 	}
-	if m.Action == event.MouseUp && m.Button == event.ButtonLeft {
+	if m.Action == mouse.ActionUp && m.Button == mouse.ButtonLeft {
 		dragEl := c.drag.el
 		c.drag = nil
 		if lookup != nil {
@@ -267,7 +267,7 @@ func (c *ScrollbarController) handleActiveDrag(
 		}
 		return true, true, true
 	}
-	if m.Action != event.MouseMove {
+	if m.Action != mouse.ActionMove {
 		return false, false, false
 	}
 
@@ -310,7 +310,7 @@ func (c *ScrollbarController) handleHit(
 ) (consumed bool, needsFrame bool) {
 	hoverChanged := c.SetHover(hit, ok, lookup)
 
-	if m.Action != event.MouseDown || m.Button != event.ButtonLeft || !ok {
+	if m.Action != mouse.ActionDown || m.Button != mouse.ButtonLeft || !ok {
 		return false, hoverChanged
 	}
 

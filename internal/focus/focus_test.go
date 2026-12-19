@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -21,8 +20,8 @@ import (
 
 // testObject is a lightweight dom.Node for focus tests.
 type testObject struct {
-	dom.Element  // stub
-	target       event.EventTarget
+	dom.Element // stub
+	internaldom.Target
 	parent       *testObject
 	children     []*testObject
 	focusable    bool
@@ -40,14 +39,14 @@ type testRender struct {
 
 // newFocusable returns a testObject that can receive focus (display=Block).
 func newFocusable() *testObject {
-	obj := &testObject{focusable: true, display: layout.DisplayBlock, target: event.NewTarget()}
+	obj := &testObject{focusable: true, display: layout.DisplayBlock}
 	obj.render = &testRender{node: obj}
 	return obj
 }
 
 // newNonFocusable returns a testObject that cannot receive focus.
 func newNonFocusable() *testObject {
-	obj := &testObject{focusable: false, display: layout.DisplayBlock, target: event.NewTarget()}
+	obj := &testObject{focusable: false, display: layout.DisplayBlock}
 	obj.render = &testRender{node: obj}
 	return obj
 }
@@ -156,21 +155,17 @@ func (o *testObject) NeedsSync() bool      { return false }
 func (o *testObject) ChildNeedsSync() bool { return false }
 func (o *testObject) MarkNeedsSync()       {}
 func (o *testObject) ClearSyncFlags()      {}
-func (o *testObject) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
-	return o.target.AddEventListener(typ, fn, opts...)
-}
 
-func (o *testObject) ListenerSnapshot(
+func (o *testObject) AddEventListener(
 	typ event.EventType,
-) interest.Snapshot[event.Listener] {
-	return o.target.ListenerSnapshot(typ)
+	fn event.Listener,
+	opts ...event.ListenerOption,
+) event.Subscription {
+	return o.Target.AddEventListener(typ, fn, opts...)
 }
 
-func (o *testObject) RemoveRegistration(id uint64) {
-	o.target.RemoveRegistration(id)
-}
-
-func (o *testObject) EventTarget() event.EventTarget { return o }
+func (o *testObject) DispatchEvent(ev event.Event) bool { return o.Target.DispatchEvent(ev) }
+func (o *testObject) EventTarget() event.EventTarget    { return o }
 
 // --- dom.Focusable and dom.Disableable ---------------------------------------
 

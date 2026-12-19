@@ -82,6 +82,10 @@ Also accepts all shared `ElementProps` fields.
 </details>
 <!-- genref:end -->
 
+`TextInput` and `TextArea` insert plain text after `event.EventPaste` bubbles.
+A listener on the field or an ancestor can check `Formats()`, call `PreventDefault()`
+and use `Read(mime).Then` to [handle a richer format](../platforms/clipboard.md).
+
 To focus or select text from code in a reactive component, keep a ref to the element:
 
 ```go

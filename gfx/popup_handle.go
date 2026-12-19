@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
@@ -520,7 +521,7 @@ func (d *windowEvents) observePopupInput(raw backend.RawEvent) {
 			return
 		}
 	case *backend.RawMouseEvent:
-		if r.Action != event.MouseDown || r.Button == event.ButtonNone {
+		if r.Action != mouse.ActionDown || r.Button == mouse.ButtonNone {
 			return
 		}
 	case *backend.RawFocusEvent:

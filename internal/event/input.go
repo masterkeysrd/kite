@@ -1,9 +1,11 @@
 package event
 
 import (
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 )
 
@@ -13,9 +15,9 @@ type RawInput interface{ rawInput() }
 // RawMouse describes motion, a button transition, or wheel movement in logical port units.
 type RawMouse struct {
 	X, Y, DeltaX, DeltaY float32
-	Button               event.MouseButton
-	Action               event.MouseAction
-	Mod                  event.Modifiers
+	Button               mouse.Button
+	Action               mouse.Action
+	Mod                  key.Mod
 }
 
 func (*RawMouse) rawInput() {}
@@ -34,7 +36,7 @@ type RawComposition struct {
 	Type         event.EventType
 	Data         string
 	Cursor       int
-	Clauses      []event.CompositionClause
+	Clauses      []composition.Clause
 	CursorHidden bool
 }
 
@@ -91,7 +93,7 @@ type RawResize struct{ Width, Height, Scale float32 }
 func (*RawResize) rawInput() {}
 
 // RawColorScheme reports a change to the host color preference.
-type RawColorScheme struct{ Scheme event.ColorScheme }
+type RawColorScheme struct{ Scheme theme.Scheme }
 
 func (*RawColorScheme) rawInput() {}
 

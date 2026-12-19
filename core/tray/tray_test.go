@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/tray"
 )
 
@@ -44,7 +45,7 @@ func TestMemoryTrayLifecycleAndGetters(t *testing.T) {
 	})
 
 	wantEvent := tray.ClickEvent{
-		Button:    tray.ButtonLeft,
+		Button:    mouse.ButtonLeft,
 		Anchor:    geom.Rect{Origin: geom.Point{X: 100, Y: 0}, Size: geom.Size{Width: 24, Height: 22}},
 		HasAnchor: true,
 	}
@@ -162,7 +163,7 @@ func TestMemoryTrayConcurrency(t *testing.T) {
 				_ = tr.Icon()
 				_ = tr.Menu()
 				_ = tr.Closed()
-				tr.Click(tray.ClickEvent{Button: tray.ButtonRight})
+				tr.Click(tray.ClickEvent{Button: mouse.ButtonRight})
 				_ = tr.TriggerMenu("ping")
 			}
 		}(i)

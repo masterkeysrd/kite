@@ -4,7 +4,7 @@ package cocoa
 
 import (
 	"github.com/ebitengine/purego/objc"
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
@@ -56,24 +56,24 @@ var (
 
 var mouseBindings = []struct {
 	selector objc.SEL
-	button   event.MouseButton
-	action   event.MouseAction
+	button   mouse.Button
+	action   mouse.Action
 }{
-	{selMouseDown, event.ButtonLeft, event.MouseDown},
-	{selMouseUp, event.ButtonLeft, event.MouseUp},
-	{selMouseDragged, event.ButtonLeft, event.MouseMove},
+	{selMouseDown, mouse.ButtonLeft, mouse.ActionDown},
+	{selMouseUp, mouse.ButtonLeft, mouse.ActionUp},
+	{selMouseDragged, mouse.ButtonLeft, mouse.ActionMove},
 
-	{selRightMouseDown, event.ButtonRight, event.MouseDown},
-	{selRightMouseUp, event.ButtonRight, event.MouseUp},
-	{selRightMouseDragged, event.ButtonRight, event.MouseMove},
+	{selRightMouseDown, mouse.ButtonRight, mouse.ActionDown},
+	{selRightMouseUp, mouse.ButtonRight, mouse.ActionUp},
+	{selRightMouseDragged, mouse.ButtonRight, mouse.ActionMove},
 
-	{selOtherMouseDown, event.ButtonMiddle, event.MouseDown},
-	{selOtherMouseUp, event.ButtonMiddle, event.MouseUp},
-	{selOtherMouseDragged, event.ButtonMiddle, event.MouseMove},
+	{selOtherMouseDown, mouse.ButtonMiddle, mouse.ActionDown},
+	{selOtherMouseUp, mouse.ButtonMiddle, mouse.ActionUp},
+	{selOtherMouseDragged, mouse.ButtonMiddle, mouse.ActionMove},
 
-	{selMouseMoved, event.ButtonNone, event.MouseMove},
-	{selMouseEntered, event.ButtonNone, event.MouseMove},
-	{selMouseExited, event.ButtonNone, event.MouseMove},
+	{selMouseMoved, mouse.ButtonNone, mouse.ActionMove},
+	{selMouseEntered, mouse.ButtonNone, mouse.ActionMove},
+	{selMouseExited, mouse.ButtonNone, mouse.ActionMove},
 }
 
 func registerView() error {
@@ -202,7 +202,7 @@ func registerView() error {
 				w.native.PerformWindowDrag(e)
 				return
 			}
-			if binding.action == event.MouseUp ||
+			if binding.action == mouse.ActionUp ||
 				binding.selector == selRightMouseDown || binding.selector == selOtherMouseDown {
 				w.pendingDrag = false
 			}
@@ -217,7 +217,7 @@ func registerView() error {
 		m.DeltaX = -scrollDelta(e.ScrollingDeltaX(), precise)
 		m.DeltaY = -scrollDelta(e.ScrollingDeltaY(), precise)
 		if m.DeltaX != 0 || m.DeltaY != 0 {
-			m.Action = event.MouseWheel
+			m.Action = mouse.ActionWheel
 			w.input(m)
 		}
 	})

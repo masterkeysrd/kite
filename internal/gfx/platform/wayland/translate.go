@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/xdg"
@@ -54,20 +54,20 @@ func integerScale(factor int32) float32 {
 func translatePointerButton(
 	at geom.Point, button, state uint32, mod key.Mod,
 ) *backend.RawMouseEvent {
-	var b event.MouseButton
+	var b mouse.Button
 	switch button {
 	case btnLeft:
-		b = event.ButtonLeft
+		b = mouse.ButtonLeft
 	case btnRight:
-		b = event.ButtonRight
+		b = mouse.ButtonRight
 	case btnMiddle:
-		b = event.ButtonMiddle
+		b = mouse.ButtonMiddle
 	default:
 		return nil
 	}
-	action := event.MouseDown
+	action := mouse.ActionDown
 	if state == pointerButtonReleased {
-		action = event.MouseUp
+		action = mouse.ActionUp
 	}
 	return &backend.RawMouseEvent{
 		X: at.X, Y: at.Y,
@@ -85,7 +85,7 @@ func translatePointerAxis(
 	if delta == 0 {
 		return nil
 	}
-	m := &backend.RawMouseEvent{X: at.X, Y: at.Y, Action: event.MouseWheel, Mod: mod}
+	m := &backend.RawMouseEvent{X: at.X, Y: at.Y, Action: mouse.ActionWheel, Mod: mod}
 	switch axis {
 	case pointerAxisVertical:
 		m.DeltaY = delta
@@ -120,7 +120,7 @@ func cursorNames(shape backend.Cursor) []string {
 
 // parseColorSchemeOutput infers dark/light preference from GTK_THEME, gsettings
 // org.gnome.desktop.interface color-scheme output, and XDG_CURRENT_DESKTOP.
-func parseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) event.ColorScheme {
+func parseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) theme.Scheme {
 	return xdg.ParseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop)
 }
 

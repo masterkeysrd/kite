@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/internal/term/paint"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
@@ -223,7 +223,7 @@ func TestListItemClickSelection(t *testing.T) {
 	// Click on 't' in "Item" which is at index 1.
 	// X=4 is 'I', X=5 is 't'.
 
-	env.MouseDown(5, 0, event.ButtonLeft)
+	env.MouseDown(5, 0, mouse.ButtonLeft)
 	env.Flush()
 
 	sel := doc.Selection()
@@ -311,7 +311,7 @@ func TestSelectLastCharOfLine(t *testing.T) {
 	// "ABCDE" at 0,0.
 	// E is at X=4.
 	// Click on 'E' (X=4) and drag right to X=5.
-	env.MouseDown(4, 0, event.ButtonLeft)
+	env.MouseDown(4, 0, mouse.ButtonLeft)
 	env.MouseMove(5, 0)
 	env.Flush()
 
@@ -337,7 +337,7 @@ func TestSelectLastCharOfWrappedLine(t *testing.T) {
 	// 'C' is at X=2, Y=0.
 	// 'D' is at X=0, Y=1.
 
-	env.MouseDown(2, 0, event.ButtonLeft)
+	env.MouseDown(2, 0, mouse.ButtonLeft)
 	env.MouseMove(1, 1) // Drag to 'E' (X=1, Y=1) to include 'D'
 	env.Flush()
 
@@ -365,7 +365,7 @@ func TestListItemDragDownSelection(t *testing.T) {
 	// LI 2 at Y=1. "Item Two" at X=4...
 
 	// Drag from 'n' in "One" (X=10, Y=0) down to 'm' in "Item" (X=7, Y=1)
-	env.MouseDown(10, 0, event.ButtonLeft)
+	env.MouseDown(10, 0, mouse.ButtonLeft)
 	env.MouseMove(7, 1)
 	env.Flush()
 
@@ -394,7 +394,7 @@ func TestListItemReverseSelection(t *testing.T) {
 	// Text "Reverse" starts at X=4 (Marker "• " at X=2, 3)
 	// Drag from 'e' (index 6, X=10) back to 'v' (index 2, X=6)
 
-	env.MouseDown(10, 0, event.ButtonLeft)
+	env.MouseDown(10, 0, mouse.ButtonLeft)
 	env.MouseMove(6, 0)
 	env.Flush()
 
@@ -425,7 +425,7 @@ func TestSelectionOverPaddingArea(t *testing.T) {
 
 	// 1. MouseDown on "Target" (Y=3, X=2... because of padding-left default is usually 0 if not set,
 	// but let's assume it's at X=2 due to our Padding: Edges(2,2))
-	env.MouseDown(2, 3, event.ButtonLeft)
+	env.MouseDown(2, 3, mouse.ButtonLeft)
 	env.Flush()
 
 	// 2. MouseMove to Y=0 (still X=2)
@@ -627,14 +627,14 @@ func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
 	env.Flush()
 
 	// Start dragging on text, then release outside the viewport where HitTest is nil.
-	env.MouseDown(0, 0, event.ButtonLeft)
+	env.MouseDown(0, 0, mouse.ButtonLeft)
 	env.Flush()
 
 	env.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      -1,
 		Y:      -1,
-		Button: event.ButtonLeft,
-		Action: event.MouseUp,
+		Button: mouse.ButtonLeft,
+		Action: mouse.ActionUp,
 	})
 	env.Flush()
 
@@ -642,8 +642,8 @@ func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
 	env.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      5,
 		Y:      0,
-		Button: event.ButtonNone,
-		Action: event.MouseMove,
+		Button: mouse.ButtonNone,
+		Action: mouse.ActionMove,
 	})
 	env.Flush()
 
@@ -660,14 +660,14 @@ func TestSelection_UnpressedMouseMoveStopsDragging(t *testing.T) {
 	env.Flush()
 
 	// Simulate mousedown followed by an unpressed mousemove (missed mouseup off-canvas).
-	env.MouseDown(0, 0, event.ButtonLeft)
+	env.MouseDown(0, 0, mouse.ButtonLeft)
 	env.Flush()
 
 	env.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      6,
 		Y:      0,
-		Button: event.ButtonNone,
-		Action: event.MouseMove,
+		Button: mouse.ButtonNone,
+		Action: mouse.ActionMove,
 	})
 	env.Flush()
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -47,8 +47,8 @@ func TestInputMethodCallbacks(t *testing.T) {
 			w.endPreedit("")
 			update := backend.RawCompositionEvent{
 				Phase: backend.CompositionUpdate, Preedit: "日本", Cursor: 6,
-				Clauses: []event.CompositionClause{{End: 3},
-					{Start: 3, End: 6, Kind: event.ClauseTarget}},
+				Clauses: []composition.Clause{{End: 3},
+					{Start: 3, End: 6, Kind: composition.ClauseTarget}},
 			}
 			moved := update
 			moved.Cursor = 3

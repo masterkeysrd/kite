@@ -5,21 +5,54 @@ description: Handle activation, key combinations, focus movement, and clipboard 
 
 The event model is shared by the terminal and GFX ports: both dispatch the same `core/event` types through the same logical DOM. Sections and live previews that use port elements show **Terminal** and **GFX** tabs.
 
-Input travels through the logical DOM tree in three phases: **capture** walks ancestors from the `dom.Document` down to the target's parent, **target** runs capture and then bubble listeners on the target itself, and **bubble** walks back up to the document for bubbling events.
+Input travels through the logical DOM tree in three phases: **capture** walks from the host through the document to the target's parent, **target** runs capture and then bubble listeners on the target itself, and **bubble** walks back up to the host for bubbling events.
+
+## Dispatching events
+
+`core/event` re-exports the event and listener contracts from `core/dom`, mouse
+buttons from `core/mouse` and common keyboard modifiers from `core/key`.
+
+Nodes, hosts and the application implement `event.EventTarget`. Register, cancel and
+call `DispatchEvent` on the owning loop. Dispatch runs synchronously and returns
+`false` when a listener prevents the default. `Target()` is retargeted across a
+UA shadow boundary; `OriginalTarget()` remains the innermost target. `CurrentTarget()`
+is the object whose listener is running. The application is not a document ancestor.
+
+```go
+button.AddEventListener("saved", func(e event.Event) {
+    display(e.(*event.CustomEvent).Detail)
+})
+button.DispatchEvent(event.NewCustom("saved", filename, event.Init{Bubbles: true}))
+```
+
+Use `event.New("saved", event.Init{})` for a name alone. The zero `Init` does not
+bubble. For a typed payload, embed `event.BaseEvent` and initialize the embedded
+value with `*event.New(typ, init)`. Dispatch supplies the target.
+
+`e.Context()` remains available after dispatch. Promises created with it run their
+continuations on the dispatching loop; use `Then`, not `Await`, which returns
+`promise.ErrAwaitOnLoop` for this task context. The context is cancelled when the
+host or application stops. Without a loop it is `context.Background()`.
 
 ## Input methods
 
 GFX dispatches bubbling `compositionstart`, `compositionupdate` and `compositionend`
 to the focused element. `event.CompositionEvent.Data` holds the complete preedit on
 update and the committed text on end. An empty end cancels the edit. `Cursor` and
-`Clauses` use UTF-8 byte offsets into the preedit. Each `[Start, End)` clause is
-raw, converted or selected for conversion (`event.ClauseTarget`).
+`Clauses` use UTF-8 byte offsets into the preedit. Each `composition.Clause` from
+`core/composition` covers `[Start, End)` and is raw (`composition.ClauseRaw`), converted
+(`composition.ClauseConverted`) or selected for conversion (`composition.ClauseTarget`).
 
 `KeyEvent.IsComposing` identifies keys owned by the input method. Ignore them in
 shortcut handlers. A commit produces `input`, not `paste`. Terminal emulators draw
 preedit at the hardware cursor and send text without composition events.
 
 ## Mouse and keyboard events
+
+`event.MouseEvent.Button` is an `event.MouseButton`. Compare it with
+`event.ButtonLeft`, `event.ButtonMiddle`, `event.ButtonRight` or `event.ButtonNone`.
+Raw input uses `mouse.Action` for button transitions, motion and scrolling;
+listeners subscribe to event types such as `event.EventMouseDown`.
 
 `mousedown` and `mouseup` on the same target within the click radius produce
 `click` for the primary button or `auxclick` for another button. Keyboard activation
@@ -94,7 +127,7 @@ To see all three phases in order, click the button inside this panel:
 
 Built-in default behavior runs through three distinct mechanisms:
 
-- **`event.DefaultActionHandler`**: runs post-dispatch when `!e.DefaultPrevented()` (used by text controls for `EventPaste`).
+- **`dom.DefaultActionHandler`**: runs post-dispatch when `!e.DefaultPrevented()` (used by text controls for `EventPaste`).
 - **Post-dispatch key actions**: `Tab`/`Shift+Tab` focus traversal and arrow-key navigation also run after dispatch. The terminal runtime skips them when `PreventDefault()` was called; the GFX runtime skips them when `StopPropagation()` was called.
 - **Built-in control listeners**: behaviors such as text-control keydown editing and checkbox click/`Space` toggling (terminal port) are registered on the control at construction. Intercept them in the **capture** phase (`event.Capture()`) with `PreventDefault()` (for text-control keydown) and/or `StopPropagation()` (required for checkboxes).
 
@@ -103,7 +136,7 @@ Built-in default behavior runs through three distinct mechanisms:
 | `e.PreventDefault()` | No | No | Yes (`e.DefaultPrevented()` becomes `true`) |
 | `e.StopPropagation()` | Yes (skips remaining listeners on current target) | Yes (skips remaining capture/bubble steps) | No for post-dispatch actions (call `PreventDefault()` too; capture-phase `StopPropagation()` skips target listeners) |
 
-Some events do not bubble (`e.Bubbles()` is `false`): for example, `EventFocus`, `EventBlur`, `EventMouseEnter`, `EventMouseLeave`, `EventPaste`, and `EventSelectionChange`. Listen for `EventFocusIn` and `EventFocusOut` when a parent needs to observe descendant focus changes.
+Some events do not bubble (`e.Bubbles()` is `false`): for example, `EventFocus`, `EventBlur`, `EventMouseEnter`, `EventMouseLeave`, and `EventSelectionChange`. Listen for `EventFocusIn` and `EventFocusOut` when a parent needs to observe descendant focus changes.
 
 ## Typed listeners
 
@@ -169,6 +202,14 @@ Use `dom.FocusScope` to trap focus within a modal or drawer subtree:
 `scope.Root` must be connected to `doc` before calling `doc.PushScope(scope)` (otherwise the focus manager discards the detached scope). Both the terminal and GFX ports provide `element.Dialog`, which automatically registers an overlay and pushes/pops a `dom.FocusScope` on connect and disconnect. For custom panels or drawers, call `doc.PushScope` when opening and `doc.PopScope` when closing; `PopScope` restores the previous focus. The scope works the same on both ports.
 
 ## Selection and clipboard
+
+The host updates the document selection after mouse dispatch. Prevent `mousedown`
+to suppress drag selection. `EventCopy`, `EventCut`, and `EventPaste` all bubble
+as `*event.ClipboardEvent`. To provide your own copy or cut data, set `Item` and
+call `PreventDefault()`; otherwise the host copies the document selection as text.
+Paste listeners see `Formats()` and `Text()` before the focused control inserts text.
+`Item` holds loaded data, not every offer. Call `PreventDefault()` during dispatch
+to take the paste, then use `Read(mime).Then` to receive that format on the same loop.
 
 Focus identifies a control; selection identifies a range of text. Read `doc.Selection()` or subscribe to `event.EventSelectionChange` rather than inferring selected text from the focused control. Note that `EventSelectionChange` does not bubble: listen on `doc` for document selection range updates. In the terminal port, `input.OnSelectionChange(...)` also reports caret and selection byte offsets inside a text control.
 

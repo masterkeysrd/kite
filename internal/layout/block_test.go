@@ -6,11 +6,12 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/internal/event/interest"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
 type mockNode struct {
+	internaldom.Target
 	style             *layout.Style
 	firstChild        layout.Node
 	nextSibling       layout.Node
@@ -141,16 +142,6 @@ func (m *mockNode) ChildNeedsSync() bool           { return false }
 func (m *mockNode) MarkNeedsSync()                 {}
 func (m *mockNode) ClearSyncFlags()                {}
 func (m *mockNode) EventTarget() event.EventTarget { return nil }
-func (m *mockNode) AddEventListener(event.EventType, event.Listener, ...event.Option) event.Subscription {
-	return nil
-}
-func (m *mockNode) ListenerSnapshot(
-	typ event.EventType,
-) interest.Snapshot[event.Listener] {
-	return event.NewTarget().ListenerSnapshot(typ)
-}
-
-func (m *mockNode) RemoveRegistration(uint64) {}
 
 type mockTextNode struct {
 	heading bool

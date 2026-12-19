@@ -6,19 +6,12 @@ import (
 	coretray "github.com/masterkeysrd/kite/core/tray"
 )
 
-// Re-exported core/tray contracts so standalone callers only need to import platform/tray.
+// Re-exported core/tray contracts for standalone callers.
 type (
 	Tray       = coretray.Tray
 	Config     = coretray.Config
 	Icon       = coretray.Icon
-	Button     = coretray.Button
 	ClickEvent = coretray.ClickEvent
-)
-
-const (
-	ButtonLeft   = coretray.ButtonLeft
-	ButtonRight  = coretray.ButtonRight
-	ButtonMiddle = coretray.ButtonMiddle
 )
 
 // ErrUnsupportedPlatform is returned when creating a native system tray on an

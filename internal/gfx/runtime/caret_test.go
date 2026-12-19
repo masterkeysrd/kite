@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx/element"
 	inputevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
@@ -149,11 +149,11 @@ func TestCaretStaysSolidWhileInteracting(t *testing.T) {
 			e.SendKey(key.Key{Code: key.KeyRight})
 		}},
 		{"click inside focused input", func(e *Window) {
-			e.SendMouse(20, 15, event.ButtonLeft, event.MouseDown)
-			e.SendMouse(20, 15, event.ButtonLeft, event.MouseUp)
+			e.SendMouse(20, 15, mouse.ButtonLeft, mouse.ActionDown)
+			e.SendMouse(20, 15, mouse.ButtonLeft, mouse.ActionUp)
 		}},
 		{"mouse release", func(e *Window) {
-			e.SendMouse(20, 15, event.ButtonLeft, event.MouseUp)
+			e.SendMouse(20, 15, mouse.ButtonLeft, mouse.ActionUp)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,7 +208,7 @@ func TestCaretHiddenForSelectionAndBlurredWindow(t *testing.T) {
 
 func TestCaretDoesNotBlinkWhileMouseIsDown(t *testing.T) {
 	e, _, clock, carets := newBlinkEngine(t)
-	e.SendMouse(20, 15, event.ButtonLeft, event.MouseDown)
+	e.SendMouse(20, 15, mouse.ButtonLeft, mouse.ActionDown)
 	e.StepFrame()
 	for i := range 4 {
 		clock.advance(caretBlinkPeriod)
@@ -219,7 +219,7 @@ func TestCaretDoesNotBlinkWhileMouseIsDown(t *testing.T) {
 			t.Fatalf("frame %d while pressed: carets=%d timer=%v", i, carets(), e.blink.timer)
 		}
 	}
-	e.SendMouse(20, 15, event.ButtonLeft, event.MouseUp)
+	e.SendMouse(20, 15, mouse.ButtonLeft, mouse.ActionUp)
 	e.StepFrame()
 	if carets() != 1 || e.blink.timer == nil {
 		t.Fatal("releasing the button must restart a solid blink cycle")

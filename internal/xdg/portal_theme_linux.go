@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/linux/dbus"
 )
@@ -73,21 +72,23 @@ func DetectTheme(env Env) theme.Theme {
 // DetectColorScheme resolves the desktop's preferred light/dark scheme by
 // querying the Freedesktop XDG Desktop Portal (org.freedesktop.portal.Settings)
 // first, then falling back to GTK_THEME, gsettings, and XDG_CURRENT_DESKTOP.
-func DetectColorScheme(env Env) event.ColorScheme {
+func DetectColorScheme(env Env) theme.Scheme {
 	if conn, err := dbus.DialSession(); err == nil {
 		dark, ok := QueryPortalColorScheme(conn)
 		_ = conn.Close()
 		if ok {
 			if dark {
-				return event.ColorSchemeDark
+				return theme.SchemeDark
 			}
-			return event.ColorSchemeLight
+
+			return theme.SchemeLight
 		}
 	}
 	if DetectDarkSchemeFallback(env.GTKTheme, env.CurrentDesktop) {
-		return event.ColorSchemeDark
+		return theme.SchemeDark
 	}
-	return event.ColorSchemeLight
+
+	return theme.SchemeLight
 }
 
 // DetectDarkSchemeFallback detects dark mode from gtkTheme (GTK_THEME),

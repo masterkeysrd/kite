@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -223,7 +222,7 @@ type Window interface {
 	// Hosts track subsequent changes through [RawResizeEvent].
 	Size() (width, height, scaleFactor float32)
 	// ColorScheme reads the initial system preference on the app thread.
-	ColorScheme() event.ColorScheme
+	ColorScheme() theme.Scheme
 	// Capabilities returns the latest published capability snapshot. It is
 	// safe from any goroutine, never waits and makes no native call. The
 	// backend publishes a new snapshot before it posts [RawCapsChangeEvent],

@@ -1,7 +1,6 @@
 package platformtest
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -67,7 +66,7 @@ func (*Native) Size() (float32, float32, float32) { return 1, 1, 1 }
 func (n *Native) Visible() bool { return n.visible }
 
 // ColorScheme reports the light scheme.
-func (*Native) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
+func (*Native) ColorScheme() theme.Scheme { return theme.SchemeLight }
 
 // NeedsAlphaSurface reports that the window has no alpha requirement.
 func (*Native) NeedsAlphaSurface() bool { return false }

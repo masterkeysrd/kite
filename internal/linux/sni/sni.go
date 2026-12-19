@@ -11,6 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/internal/linux/dbus"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
@@ -342,21 +343,21 @@ func (it *Item) handleSNICall(msg dbus.Message) (dbus.Signature, []byte, string,
 		if err != nil {
 			return "", nil, dbus.ErrInvalidArgs, err.Error()
 		}
-		it.triggerClick(tray.ButtonLeft, x, y)
+		it.triggerClick(mouse.ButtonLeft, x, y)
 		return "", nil, "", ""
 	case "SecondaryActivate":
 		x, y, err := readXY(msg.Body)
 		if err != nil {
 			return "", nil, dbus.ErrInvalidArgs, err.Error()
 		}
-		it.triggerClick(tray.ButtonMiddle, x, y)
+		it.triggerClick(mouse.ButtonMiddle, x, y)
 		return "", nil, "", ""
 	case "ContextMenu":
 		x, y, err := readXY(msg.Body)
 		if err != nil {
 			return "", nil, dbus.ErrInvalidArgs, err.Error()
 		}
-		it.triggerClick(tray.ButtonRight, x, y)
+		it.triggerClick(mouse.ButtonRight, x, y)
 		return "", nil, "", ""
 	case "Scroll":
 		d := dbus.NewDecoder(msg.Body)
@@ -385,7 +386,7 @@ func readXY(body []byte) (int32, int32, error) {
 	return x, y, nil
 }
 
-func (it *Item) triggerClick(btn tray.Button, x, y int32) {
+func (it *Item) triggerClick(btn mouse.Button, x, y int32) {
 	it.stateMu.RLock()
 	fn := it.onClick
 	it.stateMu.RUnlock()

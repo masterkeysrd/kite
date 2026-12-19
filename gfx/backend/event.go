@@ -1,9 +1,10 @@
 package backend
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 )
 
@@ -26,13 +27,13 @@ type Inbox interface {
 }
 
 // RawMouseEvent describes motion, a button transition, or wheel movement in
-// logical window units. Action defaults to [event.MouseDown]. Only
-// [event.MouseWheel] uses DeltaX and DeltaY.
+// logical window units. Action defaults to [mouse.ActionDown]. Only
+// [mouse.ActionWheel] uses DeltaX and DeltaY.
 type RawMouseEvent struct {
 	X, Y, DeltaX, DeltaY float32
-	Button               event.MouseButton
-	Action               event.MouseAction
-	Mod                  event.Modifiers
+	Button               mouse.Button
+	Action               mouse.Action
+	Mod                  key.Mod
 }
 
 func (*RawMouseEvent) rawEvent() {}
@@ -66,7 +67,7 @@ type RawCompositionEvent struct {
 	Phase        CompositionPhase
 	Preedit      string
 	Cursor       int
-	Clauses      []event.CompositionClause
+	Clauses      []composition.Clause
 	Commit       string
 	CursorHidden bool
 }

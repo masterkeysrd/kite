@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/linux/dbus"
 )
@@ -297,10 +296,11 @@ func DetectDarkScheme(gsettingsOut, gtkTheme, xdgDesktop string) bool {
 }
 
 // ParseColorSchemeOutput maps gsettings, GTK_THEME, and XDG_CURRENT_DESKTOP
-// hints into an [event.ColorScheme].
-func ParseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) event.ColorScheme {
+// hints into a [theme.Scheme].
+func ParseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) theme.Scheme {
 	if DetectDarkScheme(gsettingsOut, gtkTheme, xdgDesktop) {
-		return event.ColorSchemeDark
+		return theme.SchemeDark
 	}
-	return event.ColorSchemeLight
+
+	return theme.SchemeLight
 }

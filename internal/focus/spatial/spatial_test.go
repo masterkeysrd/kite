@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/focus/spatial"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -21,8 +20,8 @@ import (
 
 // spatialObj is a lightweight dom.Node for spatial tests.
 type spatialObj struct {
-	dom.Element   // stub
-	target        event.EventTarget
+	dom.Element // stub
+	internaldom.Target
 	parent        *spatialObj
 	children      []*spatialObj
 	focusable     bool
@@ -44,7 +43,6 @@ func newFocusable(b geom.Rect) *spatialObj {
 		focusable: true,
 		display:   layout.DisplayBlock,
 		bounds:    b,
-		target:    event.NewTarget(),
 	}
 	obj.render = &spatialRender{node: obj}
 	return obj
@@ -52,7 +50,7 @@ func newFocusable(b geom.Rect) *spatialObj {
 
 // newContainer creates a non-focusable spatialObj (container / root).
 func newContainer() *spatialObj {
-	obj := &spatialObj{display: layout.DisplayBlock, target: event.NewTarget()}
+	obj := &spatialObj{display: layout.DisplayBlock}
 	obj.render = &spatialRender{node: obj}
 	return obj
 }
@@ -161,21 +159,17 @@ func (o *spatialObj) NeedsSync() bool      { return false }
 func (o *spatialObj) ChildNeedsSync() bool { return false }
 func (o *spatialObj) MarkNeedsSync()       {}
 func (o *spatialObj) ClearSyncFlags()      {}
-func (o *spatialObj) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
-	return o.target.AddEventListener(typ, fn, opts...)
-}
 
-func (o *spatialObj) ListenerSnapshot(
+func (o *spatialObj) AddEventListener(
 	typ event.EventType,
-) interest.Snapshot[event.Listener] {
-	return o.target.ListenerSnapshot(typ)
+	fn event.Listener,
+	opts ...event.ListenerOption,
+) event.Subscription {
+	return o.Target.AddEventListener(typ, fn, opts...)
 }
 
-func (o *spatialObj) RemoveRegistration(id uint64) {
-	o.target.RemoveRegistration(id)
-}
-
-func (o *spatialObj) EventTarget() event.EventTarget { return o }
+func (o *spatialObj) DispatchEvent(ev event.Event) bool { return o.Target.DispatchEvent(ev) }
+func (o *spatialObj) EventTarget() event.EventTarget    { return o }
 
 // --- dom.Focusable and dom.Disableable ---
 

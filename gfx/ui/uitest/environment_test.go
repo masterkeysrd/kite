@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
@@ -28,7 +29,7 @@ func TestNewTrayPanelHarness(t *testing.T) {
 	}
 
 	// Left-clicking tray toggles visibility and triggers a render.
-	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
+	env.ClickTray(tray.ClickEvent{Button: event.ButtonLeft})
 	if !env.Visible() {
 		t.Fatal("expected panel to become visible on left-click")
 	}
@@ -38,7 +39,7 @@ func TestNewTrayPanelHarness(t *testing.T) {
 
 	// Second left-click hides again.
 	before := env.FrameCount()
-	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
+	env.ClickTray(tray.ClickEvent{Button: event.ButtonLeft})
 	if env.Visible() {
 		t.Fatal("expected panel to hide on second left-click")
 	}

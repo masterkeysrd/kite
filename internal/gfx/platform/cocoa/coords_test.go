@@ -5,7 +5,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -260,11 +259,11 @@ func TestScrollDelta(t *testing.T) {
 func TestAppearance(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		want event.ColorScheme
+		want theme.Scheme
 	}{
-		{"NSAppearanceNameDarkAqua", event.ColorSchemeDark},
-		{"NSAppearanceNameAqua", event.ColorSchemeLight},
-		{"NSAppearanceNameAccessibilityHighContrastDarkAqua", event.ColorSchemeDark},
+		{"NSAppearanceNameDarkAqua", theme.SchemeDark},
+		{"NSAppearanceNameAqua", theme.SchemeLight},
+		{"NSAppearanceNameAccessibilityHighContrastDarkAqua", theme.SchemeDark},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := appearance(tc.name); got != tc.want {

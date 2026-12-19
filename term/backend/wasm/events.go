@@ -6,8 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/term/backend"
 )
 
@@ -95,23 +95,23 @@ func TranslateMouseEvent(in DOMMouseInput, m CellMetrics, mode backend.MouseSupp
 			return nil, false
 		}
 
-		out.Action = event.MouseMove
+		out.Action = mouse.ActionMove
 		if !inside || in.Type == "mouseleave" {
 			out.X, out.Y = -1, -1
 		}
 		switch {
 		case in.Buttons&1 != 0:
-			out.Button = event.ButtonLeft
+			out.Button = mouse.ButtonLeft
 		case in.Buttons&2 != 0:
-			out.Button = event.ButtonRight
+			out.Button = mouse.ButtonRight
 		case in.Buttons&4 != 0:
-			out.Button = event.ButtonMiddle
+			out.Button = mouse.ButtonMiddle
 		}
 	case "mousedown", "mouseup":
 		if in.Type == "mousedown" && !inside {
 			return nil, false
 		}
-		buttons := [...]event.MouseButton{event.ButtonLeft, event.ButtonMiddle, event.ButtonRight}
+		buttons := [...]mouse.Button{mouse.ButtonLeft, mouse.ButtonMiddle, mouse.ButtonRight}
 		if in.Button < 0 || in.Button >= len(buttons) {
 			return nil, false
 		}
@@ -121,7 +121,7 @@ func TranslateMouseEvent(in DOMMouseInput, m CellMetrics, mode backend.MouseSupp
 		}
 		out.Button = buttons[in.Button]
 		if in.Type == "mouseup" {
-			out.Action = event.MouseUp
+			out.Action = mouse.ActionUp
 		}
 	default:
 		return nil, false
@@ -150,7 +150,7 @@ func TranslateWheelEvent(in DOMWheelInput, m CellMetrics, mode backend.MouseSupp
 	}
 
 	return &backend.RawMouseEvent{
-		X: x, Y: y, Mod: in.Mod, Action: event.MouseWheel,
+		X: x, Y: y, Mod: in.Mod, Action: mouse.ActionWheel,
 		DeltaX: tick(in.DeltaX), DeltaY: tick(in.DeltaY),
 	}, true
 }

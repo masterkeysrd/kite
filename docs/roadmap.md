@@ -20,7 +20,7 @@ This document outlines the major architectural features and subsystems of the Ki
 
 ## Completed Subsystems
 
-*   **Core DOM, Styling & Layout Pipeline (`dom`, `element`, `style`, `internal/layout`, `internal/paint`):** Declarative elements, Flexbox, CSS Grid, implicit border-collapse Tables, virtual list markers, UA shadow subtrees, overflow clipping, scroll containers, overlays/dialogs, and imperative animations.
+*   **Core DOM, Styling & Layout Pipeline (`dom`, `element`, `style`):** Declarative elements, Flexbox, CSS Grid, implicit border-collapse Tables, virtual list markers, UA shadow subtrees, overflow clipping, scroll containers, overlays/dialogs, and imperative animations.
 *   **Caret, Text Selection & Multi-MIME Clipboard (`cursor`, `platform/clipboard`):** Grapheme-aware selection, spatial focus navigation, hybrid hardware cursor resolution, OSC 52 clipboard, and optional OS-native multi-MIME clipboard.
 *   **Reactive Mini-Framework (`kitex`):** Functional components (`FC`/`FCC`), hooks, context, refs, automatic memoization, `CreateRoot` lifecycle, and `kitextest` harness.
 *   **Ecosystem Packages (`kites`, `wind`, `flight`, `form`, `x/stage`, `trail`):** Global state stores, async queries/streams/mutations, stack routing with focus containment, typed form validation, interactive component playground, and inline CLI rendering with `<Static>` scrollback.

@@ -3,7 +3,7 @@ package cocoa
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -22,7 +22,7 @@ func TestMarkedUpdate(t *testing.T) {
 			t.Fatalf("%+v: got %+v", tc, got)
 		}
 		if tc.count == 3 {
-			want := event.CompositionClause{Start: 3, End: 7, Kind: event.ClauseTarget}
+			want := composition.Clause{Start: 3, End: 7, Kind: composition.ClauseTarget}
 			if got.Clauses[1] != want {
 				t.Errorf("target %+v, want %+v", got.Clauses[1], want)
 			}

@@ -406,7 +406,7 @@ func (e *Window) applyVisibility(raw input.RawInput) {
 	if len(events) == 0 {
 		return
 	}
-	e.publishVisibility(events[0].(*event.VisibilityEvent))
+	e.publishVisibility(events[0].Event.(*event.VisibilityEvent))
 	e.notifyState()
 }
 

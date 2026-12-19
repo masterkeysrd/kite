@@ -10,6 +10,7 @@ import (
 	"github.com/ebitengine/purego/objc"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 )
@@ -264,13 +265,13 @@ func (s *StatusItem) handleClick() {
 		return
 	}
 
-	btn := tray.ButtonLeft
+	btn := mouse.ButtonLeft
 	if ev := SharedApplication().CurrentEvent(); !ev.IsNil() {
 		switch ev.Type() {
 		case EventTypeRightMouseDown, EventTypeRightMouseUp:
-			btn = tray.ButtonRight
+			btn = mouse.ButtonRight
 		case EventTypeOtherMouseDown, EventTypeOtherMouseUp:
-			btn = tray.ButtonMiddle
+			btn = mouse.ButtonMiddle
 		}
 	}
 
@@ -281,7 +282,7 @@ func (s *StatusItem) handleClick() {
 
 	if onClick != nil {
 		anchor, hasAnchor := s.anchorRect()
-		if btn == tray.ButtonRight && !m.IsEmpty() {
+		if btn == mouse.ButtonRight && !m.IsEmpty() {
 			onClick(tray.ClickEvent{
 				Button:    btn,
 				Anchor:    anchor,

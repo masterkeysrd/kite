@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/ebitengine/purego/objc"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
@@ -15,21 +15,21 @@ import (
 
 func TestMouseBindings(t *testing.T) {
 	want := map[objc.SEL]struct {
-		button event.MouseButton
-		action event.MouseAction
+		button mouse.Button
+		action mouse.Action
 	}{
-		selMouseDown:         {event.ButtonLeft, event.MouseDown},
-		selMouseUp:           {event.ButtonLeft, event.MouseUp},
-		selMouseDragged:      {event.ButtonLeft, event.MouseMove},
-		selRightMouseDown:    {event.ButtonRight, event.MouseDown},
-		selRightMouseUp:      {event.ButtonRight, event.MouseUp},
-		selRightMouseDragged: {event.ButtonRight, event.MouseMove},
-		selOtherMouseDown:    {event.ButtonMiddle, event.MouseDown},
-		selOtherMouseUp:      {event.ButtonMiddle, event.MouseUp},
-		selOtherMouseDragged: {event.ButtonMiddle, event.MouseMove},
-		selMouseMoved:        {event.ButtonNone, event.MouseMove},
-		selMouseEntered:      {event.ButtonNone, event.MouseMove},
-		selMouseExited:       {event.ButtonNone, event.MouseMove},
+		selMouseDown:         {mouse.ButtonLeft, mouse.ActionDown},
+		selMouseUp:           {mouse.ButtonLeft, mouse.ActionUp},
+		selMouseDragged:      {mouse.ButtonLeft, mouse.ActionMove},
+		selRightMouseDown:    {mouse.ButtonRight, mouse.ActionDown},
+		selRightMouseUp:      {mouse.ButtonRight, mouse.ActionUp},
+		selRightMouseDragged: {mouse.ButtonRight, mouse.ActionMove},
+		selOtherMouseDown:    {mouse.ButtonMiddle, mouse.ActionDown},
+		selOtherMouseUp:      {mouse.ButtonMiddle, mouse.ActionUp},
+		selOtherMouseDragged: {mouse.ButtonMiddle, mouse.ActionMove},
+		selMouseMoved:        {mouse.ButtonNone, mouse.ActionMove},
+		selMouseEntered:      {mouse.ButtonNone, mouse.ActionMove},
+		selMouseExited:       {mouse.ButtonNone, mouse.ActionMove},
 	}
 	for _, got := range mouseBindings {
 		tc, ok := want[got.selector]

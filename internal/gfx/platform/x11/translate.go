@@ -6,8 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/mouse"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 	"github.com/masterkeysrd/kite/internal/xdg"
@@ -123,7 +124,7 @@ type buttonSample struct {
 
 func translateButton(
 	in buttonSample,
-	action event.MouseAction,
+	action mouse.Action,
 	scale float32,
 ) *backend.RawMouseEvent {
 	m := &backend.RawMouseEvent{
@@ -132,11 +133,11 @@ func translateButton(
 	}
 	switch in.button {
 	case x11ButtonLeft:
-		m.Button = event.ButtonLeft
+		m.Button = mouse.ButtonLeft
 	case x11ButtonMiddle:
-		m.Button = event.ButtonMiddle
+		m.Button = mouse.ButtonMiddle
 	case x11ButtonRight:
-		m.Button = event.ButtonRight
+		m.Button = mouse.ButtonRight
 	case x11ButtonWheelUp:
 		m.DeltaY = -wheelStepLogical
 	case x11ButtonWheelDn:
@@ -148,11 +149,11 @@ func translateButton(
 	default:
 		return nil
 	}
-	if m.Button == event.ButtonNone {
-		if action == event.MouseUp {
+	if m.Button == mouse.ButtonNone {
+		if action == mouse.ActionUp {
 			return nil
 		}
-		m.Action = event.MouseWheel
+		m.Action = mouse.ActionWheel
 	}
 
 	return m
@@ -164,7 +165,7 @@ func translateMotion(x, y int32, state uint32, scale float32) *backend.RawMouseE
 		X:      scaleToLogical(x, scale),
 		Y:      scaleToLogical(y, scale),
 		Button: activeMouseButton(state),
-		Action: event.MouseMove,
+		Action: mouse.ActionMove,
 		Mod:    xkb.ModifiersFromX11State(state),
 	}
 }
@@ -175,21 +176,21 @@ const (
 	x11Button3Mask uint32 = 1 << 10
 )
 
-func activeMouseButton(state uint32) event.MouseButton {
+func activeMouseButton(state uint32) mouse.Button {
 	switch {
 	case state&x11Button1Mask != 0:
-		return event.ButtonLeft
+		return mouse.ButtonLeft
 	case state&x11Button2Mask != 0:
-		return event.ButtonMiddle
+		return mouse.ButtonMiddle
 	case state&x11Button3Mask != 0:
-		return event.ButtonRight
+		return mouse.ButtonRight
 	default:
-		return event.ButtonNone
+		return mouse.ButtonNone
 	}
 }
 
 // parseColorScheme infers dark/light preference from Linux desktop environment hints.
-func parseColorScheme(gtkTheme, xdgDesktop string) event.ColorScheme {
+func parseColorScheme(gtkTheme, xdgDesktop string) theme.Scheme {
 	return parseColorSchemeOutput("", gtkTheme, xdgDesktop)
 }
 
@@ -202,7 +203,7 @@ func opacityToX11Cardinal(opacity float32) uint32 {
 
 // parseColorSchemeOutput infers dark/light preference from GTK_THEME, gsettings
 // org.gnome.desktop.interface color-scheme output, and XDG_CURRENT_DESKTOP.
-func parseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) event.ColorScheme {
+func parseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) theme.Scheme {
 	return xdg.ParseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop)
 }
 

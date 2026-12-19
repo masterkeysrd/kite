@@ -16,10 +16,10 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -477,7 +477,7 @@ type Window struct {
 	textInput            uintptr
 	textInputEntered     bool
 	ime                  imeTracker
-	composition          composition
+	composition          compositionState
 	layerShell           uintptr
 	layerSurface         uintptr
 	xdgActivation        uintptr
@@ -558,7 +558,7 @@ type Window struct {
 	pointerSerial      uint32
 	lastInputSerial    uint32
 	seatName           string
-	activeButton       event.MouseButton
+	activeButton       mouse.Button
 
 	ownsDisplay   bool
 	rootOwner     *Window
@@ -569,7 +569,7 @@ type Window struct {
 	cursor      backend.Cursor
 	cursorSet   bool
 	theme       theme.Theme
-	colorScheme event.ColorScheme
+	colorScheme theme.Scheme
 
 	closed   atomic.Bool
 	mu       sync.Mutex
@@ -1256,11 +1256,11 @@ func (w *Window) applyCursorFromNames(names []string) {
 }
 
 // ColorScheme reports the preferred light or dark color scheme from desktop hints.
-func (w *Window) ColorScheme() event.ColorScheme {
+func (w *Window) ColorScheme() theme.Scheme {
 	w.mu.Lock()
 	s := w.colorScheme
 	w.mu.Unlock()
-	if s != event.ColorSchemeUnknown {
+	if s != theme.SchemeUnknown {
 		return s
 	}
 	return parseColorSchemeOutput("", w.env.GTKTheme, w.env.XDGCurrentDesktop)
@@ -2676,16 +2676,16 @@ func (w *Window) emit(raw backend.RawEvent) {
 // after xdg_toplevel::move/resize (or libdecor_frame_move/resize), so without
 // this the engine would stay stuck in text-selection mode.
 func (w *Window) releaseActiveButton() {
-	if w.activeButton == event.ButtonNone {
+	if w.activeButton == mouse.ButtonNone {
 		return
 	}
 	btn := w.activeButton
-	w.activeButton = event.ButtonNone
+	w.activeButton = mouse.ButtonNone
 	w.emit(&backend.RawMouseEvent{
 		X:      w.pointerX,
 		Y:      w.pointerY,
 		Button: btn,
-		Action: event.MouseUp,
+		Action: mouse.ActionUp,
 		Mod:    w.currentMods(),
 	})
 }
@@ -2988,7 +2988,7 @@ func onPointerEnter(data, _ uintptr, serial uint32, surface uintptr, sx, sy int3
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
-		Action: event.MouseMove,
+		Action: mouse.ActionMove,
 		Mod:    w.currentMods(),
 	})
 }
@@ -3010,14 +3010,14 @@ func onPointerLeave(data, _ uintptr, _ uint32, surface uintptr) {
 	if target == nil {
 		return
 	}
-	if target.activeButton != event.ButtonNone {
+	if target.activeButton != mouse.ButtonNone {
 		target.releaseActiveButton()
 	}
 	target.emit(&backend.RawMouseEvent{
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
-		Action: event.MouseMove,
+		Action: mouse.ActionMove,
 		Mod:    w.currentMods(),
 	})
 }
@@ -3041,7 +3041,7 @@ func onPointerMotion(data, _ uintptr, _ uint32, sx, sy int32) {
 		X:      target.pointerX,
 		Y:      target.pointerY,
 		Button: target.activeButton,
-		Action: event.MouseMove,
+		Action: mouse.ActionMove,
 		Mod:    w.currentMods(),
 	})
 }
@@ -3076,10 +3076,10 @@ func onPointerButton(data, _ uintptr, serial, _, button, state uint32) {
 	if raw == nil {
 		return
 	}
-	if raw.Action == event.MouseDown {
+	if raw.Action == mouse.ActionDown {
 		target.activeButton = raw.Button
 	} else if target.activeButton == raw.Button {
-		target.activeButton = event.ButtonNone
+		target.activeButton = mouse.ButtonNone
 	}
 	target.emit(raw)
 }
@@ -3893,7 +3893,7 @@ func (c *builtinCSD) renderTitlebar(w *Window) {
 	if wl.proxyGetVersion(c.titleSurface) < 3 {
 		scale = 1
 	}
-	dark := w.ColorScheme() == event.ColorSchemeDark
+	dark := w.ColorScheme() == theme.SchemeDark
 	focused := w.activated
 	maximized := w.maximized
 

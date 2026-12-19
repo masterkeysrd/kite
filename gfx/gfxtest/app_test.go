@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
@@ -185,7 +186,7 @@ func TestTrayPanelClicksAndBlur(t *testing.T) {
 				Origin: geom.Point{X: 45, Y: 12},
 				Size:   geom.Size{Width: 20, Height: 16},
 			}
-			click := tray.ClickEvent{Button: tray.ButtonLeft, Anchor: anchor, HasAnchor: true}
+			click := tray.ClickEvent{Button: event.ButtonLeft, Anchor: anchor, HasAnchor: true}
 			mem.Click(click)
 			checkIdle(t, fp, win.Visible, "first click")
 			if got, ok := win.Anchor(); !ok || got != anchor {

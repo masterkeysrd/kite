@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -61,7 +60,7 @@ func (w nativeLayerWindow) NativeSurface() handle.Surface { return w.native.Nati
 
 func (nativeLayerWindow) ID() backend.WindowID              { return 0 }
 func (nativeLayerWindow) Size() (float32, float32, float32) { return 128, 128, 1 }
-func (nativeLayerWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
+func (nativeLayerWindow) ColorScheme() theme.Scheme         { return theme.SchemeLight }
 func (nativeLayerWindow) Capabilities() backend.Caps        { return 0 }
 func (nativeLayerWindow) SetTitle(string)                   {}
 func (nativeLayerWindow) SetIMECaretRect(backend.IMECaret)  {}

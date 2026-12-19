@@ -117,6 +117,9 @@ func App() dom.Element {
 		doc := root.OwnerDocument()
 		copySub = doc.AddEventListener(event.EventCopy, func(e event.Event) {
 			text := e.(*event.ClipboardEvent).Text()
+			if text == "" && !e.DefaultPrevented() {
+				text = doc.Selection().String()
+			}
 			if text == "" {
 				status.SetText("Copy failed: nothing selected")
 				return
@@ -124,7 +127,7 @@ func App() dom.Element {
 			status.SetTextf("Copied: %q", truncate(text, 30))
 		})
 		pasteSub = doc.AddEventListener(event.EventPaste, func(e event.Event) {
-			status.SetText(pasteStatus(e.(*event.ClipboardEvent)))
+			handlePaste(e.(*event.ClipboardEvent), status)
 		})
 	})
 	root.OnDisconnect(func() {
@@ -135,15 +138,24 @@ func App() dom.Element {
 	return root
 }
 
-func pasteStatus(e *event.ClipboardEvent) string {
-	for _, mime := range e.Item.Formats() {
-		data := e.Item[mime]
-		if strings.HasPrefix(mime, "image/") {
-			return fmt.Sprintf("IMAGE DATA RECEIVED (%s): %d bytes", mime, len(data))
+func handlePaste(e *event.ClipboardEvent, status *el.SpanElement) {
+	for _, mime := range e.Formats() {
+		if !strings.HasPrefix(mime, "image/") {
+			continue
 		}
-	}
+		e.PreventDefault()
+		e.Read(mime).Then(func(data []byte) {
+			status.SetTextf("IMAGE DATA RECEIVED (%s): %d bytes", mime, len(data))
+		}, func(err error) {
+			status.SetTextf("Image read failed: %v", err)
+		})
 
-	text := e.Text()
+		return
+	}
+	status.SetText(pasteStatus(e.Text()))
+}
+
+func pasteStatus(text string) string {
 	lower := strings.ToLower(text)
 	for _, ext := range []string{".png", ".jpg", ".jpeg", ".gif"} {
 		if strings.HasSuffix(lower, ext) {

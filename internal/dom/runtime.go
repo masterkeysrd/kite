@@ -1,22 +1,22 @@
 package dom
 
 import (
-	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
-// ScrollSteps queues scroll notifications for a rendering update.
-type ScrollSteps interface {
-	QueueScroll(func())
+// Changes reports document mutations to the host on the owning loop.
+type Changes interface {
+	Scrolled(dom.Node, geom.Point, geom.Point)
+	SelectionChanged(dom.Document)
 }
 
 type callbackScope interface {
 	// AssertInTask rejects calls from any goroutine during idle periods in kitestrict builds.
 	AssertInTask()
 	// InvokeListener runs a listener on the owning loop and checkpoints its microtasks.
-	InvokeListener(event.Listener, event.Event)
+	InvokeListener(dom.Listener, dom.Event)
 }
 
 // Loop exposes document scheduling and teardown independently of DOM task scope.
@@ -36,13 +36,13 @@ type Loop interface {
 type HostLoop struct {
 	Loop
 	Dispatcher *Dispatcher
+	Changes    Changes
 	Layout     dom.Layout
-	Clipboard  clipboard.Clipboard
 }
 
 // StandaloneHost supplies services for documents without a port runtime.
 type StandaloneHost struct {
-	event.Target
+	Target
 	HostLoop
 	doc dom.Document
 }
@@ -56,6 +56,14 @@ func NewStandaloneHost(doc dom.Document, loop Loop, scope callbackScope) *Standa
 	h.HostLoop = HostLoop{Loop: loop, Dispatcher: &Dispatcher{Scope: scope, Host: h}}
 
 	return h
+}
+
+func (h *StandaloneHost) EventTarget() dom.EventTarget { return h }
+
+func (h *StandaloneHost) DispatchEvent(ev dom.Event) bool {
+	h.Dispatcher.DispatchLocal(ev, h)
+
+	return !ev.DefaultPrevented()
 }
 
 // Document returns the standalone tree.

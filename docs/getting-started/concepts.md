@@ -40,10 +40,10 @@ The diagram shows the terminal port, which paints to cells through a backend. Th
 </figure>
 
 1. **Logical DOM (`dom`, `element`):** Holds nodes, text, focusable controls, and listeners. A button remains the same button when the terminal resizes.
-2. **Sync (`internal/render`):** Projects structural DOM changes into render objects (`render.Box`, `render.Text`) carrying granular dirty flags.
-3. **Style (`style`, `internal/styler`):** Resolves four cascade layers in order: inherited values → element defaults → author styles (including media queries & `:hover`/`:focus`/`:active`/`:disabled`) → UA intrinsic styles.
-4. **Layout (`internal/layout`):** Computes immutable fragment geometry in terminal cells (Block, Inline/IFC, Flexbox, CSS Grid, Tables with implicit border-collapse, Virtual-marker Lists).
-5. **Paint & Commit (`internal/paint`, `backend`):** Draws backgrounds, borders (resolving intersections cleanly), clipped scrolled subtrees, text selection, and hardware cursor onto the active `backend.Backend`.
+2. **Sync:** Projects structural DOM changes into a render tree of boxes and text runs carrying granular dirty flags.
+3. **Style (`style`):** Resolves four cascade layers in order: inherited values → element defaults → author styles (including media queries & `:hover`/`:focus`/`:active`/`:disabled`) → UA intrinsic styles.
+4. **Layout:** Computes immutable fragment geometry in terminal cells (Block, Inline/IFC, Flexbox, CSS Grid, Tables with implicit border-collapse, Virtual-marker Lists).
+5. **Paint & Commit (`backend`):** Draws backgrounds, borders (resolving intersections cleanly), clipped scrolled subtrees, text selection, and hardware cursor onto the active `backend.Backend`.
 
 ## Three-phase event propagation
 
@@ -79,4 +79,4 @@ Input events follow the standard web propagation model: **Capture** (Document �
 - Use **`kitex`** when UI should be derived declaratively from state via components and hooks.
 - Use **`trail`** when building an inline CLI tool that writes completed items permanently into terminal scrollback above a live status bar.
 
-Application code imports public packages such as `term`, `term/element`, `term/style`, `term/ui`, `core/dom` and `core/event`. Packages under `internal/` are implementation details—see [Architecture](../architecture/index.md) for internal design details.
+Application code imports public packages such as `term`, `term/element`, `term/style`, `term/ui`, `core/dom` and `core/event`. A listener takes an `event.Event`; see [Events and focus](../core/events-and-focus.md). How the engine implements each stage is covered in [Architecture](../architecture/index.md).

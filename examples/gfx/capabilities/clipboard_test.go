@@ -44,6 +44,10 @@ func (f *fakeClipboard) ReadText(_ context.Context) *promise.Promise[string] {
 
 func (f *fakeClipboard) ListFormats(_ context.Context) *promise.Promise[[]string] {
 	f.calls = append(f.calls, "list")
+	if f.mimes != nil {
+		return clipboardResult(clipboard.Item(f.mimes).Formats(), f.err)
+	}
+
 	return clipboardResult([]string{"text/plain", "text/html"}, f.err)
 }
 
@@ -240,6 +244,10 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 		ToHaveTextContent("image/png (4 binary bytes): 89504e47")
 
 	// Interactive paste shortcut into paste inspector input.
+	fake.mimes = clipboard.Item{
+		"text/plain": []byte("From another app\nSecond line"),
+		"text/html":  []byte("<b>From another app</b>"),
+	}
 	env.User().Click(env.Screen().GetByID("clip-paste-target"))
 	pasteKey := "<Ctrl+v>"
 	if runtime.GOOS == "darwin" {
@@ -248,10 +256,17 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 	env.Play(pasteKey)
 	env.Flush()
 	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).ToHaveTextContent("text/plain")
+	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).ToHaveTextContent("text/html")
 	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).
 		ToHaveTextContent("From another app")
 	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
 		ToHaveTextContent("Clipboard: paste event")
+
+	fake.mimes = clipboard.Item{"image/png": {0x89, 0x50, 0x4e, 0x47}}
+	env.Play(pasteKey)
+	env.Flush()
+	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).
+		ToHaveTextContent("image/png (4 binary bytes): 89504e47")
 
 	// Multi-MIME ClipboardEvent inspection.
 	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)

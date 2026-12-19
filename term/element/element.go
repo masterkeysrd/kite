@@ -26,9 +26,6 @@ type Element interface {
 	// SetHidden sets or clears the element's hidden state and marks style dirty.
 	SetHidden(v bool)
 
-	// DispatchEvent fires an event that propagates through the DOM tree.
-	DispatchEvent(e event.Event)
-
 	// SetCursorNavigable sets whether the element is cursor-navigable.
 	SetCursorNavigable(bool)
 	// IsCursorNavigable reports whether the element is cursor-navigable.
@@ -197,11 +194,6 @@ func (b *elementBase[Self]) ScrollbarY(v bool) *Self {
 		d.MarkStyleDirty()
 	}
 	return b.self
-}
-
-// DispatchEvent fires an event that propagates through the DOM tree.
-func (b *elementBase[Self]) DispatchEvent(e event.Event) {
-	internaldom.DispatchEvent(any(b.self).(dom.Node), e)
 }
 
 // OnEvent registers a non-nil listener directly on the DOM target.

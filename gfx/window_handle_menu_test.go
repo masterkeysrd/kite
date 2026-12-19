@@ -6,10 +6,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
@@ -171,7 +171,7 @@ func TestInWindowMenuBarDropdownsWorkUnderPresentAuto(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		testHost(win).SendMouse(cx, cy, event.ButtonLeft, event.MouseDown)
+		testHost(win).SendMouse(cx, cy, mouse.ButtonLeft, mouse.ActionDown)
 	})
 	pApp.check(t, func() bool {
 		return pApp.windowCount() == 2 && pApp.window(1).Visible()

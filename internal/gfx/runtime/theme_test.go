@@ -37,7 +37,7 @@ func (*canvasTarget) MapPoint(p geom.Point, done func(geom.Point, bool)) { done(
 func (target *canvasTarget) SetCanvasColor(c backend.Color)              { target.canvas = c }
 
 func TestNativeCanvasFollowsTheme(t *testing.T) {
-	e := New(Options{Width: 400, Height: 300, ScaleFactor: 1, ColorScheme: event.ColorSchemeDark})
+	e := New(Options{Width: 400, Height: 300, ScaleFactor: 1, ColorScheme: theme.SchemeDark})
 	defer e.Close()
 	target := new(canvasTarget)
 	BindWindow(e, target)
@@ -57,7 +57,7 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 		Width:       400,
 		Height:      300,
 		ScaleFactor: 1,
-		ColorScheme: event.ColorSchemeDark,
+		ColorScheme: theme.SchemeDark,
 	})
 	e.Bind(rec)
 	defer e.Close()
@@ -66,9 +66,9 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 	ConfigureThemeDriver(e, host)
 
 	var themeEvents []theme.Theme
-	var schemeEvents []event.ColorScheme
+	var schemeEvents []theme.Scheme
 	e.AddEventListener(event.EventThemeChange, func(ev event.Event) {
-		if te, ok := ev.(*theme.ChangeEvent); ok {
+		if te, ok := ev.(*event.ThemeEvent); ok {
 			themeEvents = append(themeEvents, te.Theme)
 		}
 	})
@@ -90,7 +90,7 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 	if len(host.prefs) != 1 || host.prefs[0] != theme.PreferenceLight {
 		t.Fatalf("host prefs = %v, want [light]", host.prefs)
 	}
-	if len(themeEvents) != 1 || len(schemeEvents) != 1 || schemeEvents[0] != event.ColorSchemeLight {
+	if len(themeEvents) != 1 || len(schemeEvents) != 1 || schemeEvents[0] != theme.SchemeLight {
 		t.Fatalf("events: theme=%d scheme=%v", len(themeEvents), schemeEvents)
 	}
 
@@ -111,17 +111,17 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 	}
 
 	// OS switches back to dark while PreferenceLight is active: effective Scheme remains light.
-	e.SetColorScheme(event.ColorSchemeDark)
-	if e.ColorScheme() != event.ColorSchemeLight || e.Theme().SystemScheme != theme.SchemeDark {
+	e.SetColorScheme(theme.SchemeDark)
+	if e.ColorScheme() != theme.SchemeLight || e.Theme().SystemScheme != theme.SchemeDark {
 		t.Fatalf("PreferenceLight should hold over OS dark: %+v", e.Theme())
 	}
 
 	// Switching preference back to System resolves to live SystemScheme (dark).
 	e.SetColorSchemePreference(theme.PreferenceSystem)
-	if e.ColorScheme() != event.ColorSchemeDark {
+	if e.ColorScheme() != theme.SchemeDark {
 		t.Fatalf("PreferenceSystem should restore dark, got %v", e.ColorScheme())
 	}
-	if len(schemeEvents) != 2 || schemeEvents[1] != event.ColorSchemeDark {
+	if len(schemeEvents) != 2 || schemeEvents[1] != theme.SchemeDark {
 		t.Fatalf("schemeEvents = %v, want [light dark]", schemeEvents)
 	}
 }
@@ -132,7 +132,7 @@ func TestEngineBackdropDrivesCanvas(t *testing.T) {
 		Width:          320,
 		Height:         240,
 		ScaleFactor:    1,
-		ColorScheme:    event.ColorSchemeDark,
+		ColorScheme:    theme.SchemeDark,
 		Backdrop:       theme.BackdropPanel,
 		BackdropActive: true,
 	})
@@ -141,7 +141,7 @@ func TestEngineBackdropDrivesCanvas(t *testing.T) {
 
 	var backdropEvents []bool
 	e.AddEventListener(event.EventBackdropChange, func(ev event.Event) {
-		if be, ok := ev.(*theme.BackdropEvent); ok {
+		if be, ok := ev.(*event.BackdropEvent); ok {
 			backdropEvents = append(backdropEvents, be.Active)
 		}
 	})
@@ -175,17 +175,17 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,
-		ColorScheme: event.ColorSchemeLight,
+		ColorScheme: theme.SchemeLight,
 		Backdrop:    theme.BackdropWindow,
 	})
 	e.Bind(rec)
 	defer e.Close()
 
 	var gotThemes []theme.Theme
-	var gotSchemes []event.ColorScheme
+	var gotSchemes []theme.Scheme
 	var gotBackdrops []bool
 	e.AddEventListener(event.EventThemeChange, func(ev event.Event) {
-		if te, ok := ev.(*theme.ChangeEvent); ok {
+		if te, ok := ev.(*event.ThemeEvent); ok {
 			gotThemes = append(gotThemes, te.Theme)
 		}
 	})
@@ -195,7 +195,7 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 		}
 	})
 	e.AddEventListener(event.EventBackdropChange, func(ev event.Event) {
-		if be, ok := ev.(*theme.BackdropEvent); ok {
+		if be, ok := ev.(*event.BackdropEvent); ok {
 			gotBackdrops = append(gotBackdrops, be.Active)
 		}
 	})
@@ -209,7 +209,7 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 	if len(gotThemes) != 1 || gotThemes[0].Scheme != theme.SchemeDark || gotThemes[0].Accent != accent {
 		t.Fatalf("gotThemes = %+v, want dark with accent", gotThemes)
 	}
-	if len(gotSchemes) != 1 || gotSchemes[0] != event.ColorSchemeDark {
+	if len(gotSchemes) != 1 || gotSchemes[0] != theme.SchemeDark {
 		t.Fatalf("gotSchemes = %v, want [dark]", gotSchemes)
 	}
 	if len(gotBackdrops) != 1 || !gotBackdrops[0] {
@@ -246,7 +246,7 @@ func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,
-		ColorScheme: event.ColorSchemeDark,
+		ColorScheme: theme.SchemeDark,
 	})
 	e.Bind(rec)
 	defer e.Close()
@@ -256,7 +256,7 @@ func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
 
 	var events []theme.Backdrop
 	e.AddEventListener(event.EventBackdropChange, func(ev event.Event) {
-		if be, ok := ev.(*theme.BackdropEvent); ok {
+		if be, ok := ev.(*event.BackdropEvent); ok {
 			events = append(events, be.Backdrop)
 		}
 	})

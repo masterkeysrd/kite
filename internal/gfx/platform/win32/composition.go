@@ -3,7 +3,7 @@ package win32
 import (
 	"unicode/utf16"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
@@ -43,17 +43,17 @@ const (
 	attrTargetNotConverted = 3
 )
 
-func imeClauseKind(attrs []byte, unit int) event.ClauseKind {
+func imeClauseKind(attrs []byte, unit int) composition.ClauseKind {
 	if unit < len(attrs) {
 		switch attrs[unit] {
 		case attrTargetConverted, attrTargetNotConverted:
-			return event.ClauseTarget
+			return composition.ClauseTarget
 		case attrConverted:
-			return event.ClauseConverted
+			return composition.ClauseConverted
 		}
 	}
 
-	return event.ClauseRaw
+	return composition.ClauseRaw
 }
 
 func imeUpdate(
@@ -81,7 +81,7 @@ func imeUpdate(
 			if last >= 0 {
 				raw.Clauses[last].End = offset
 			}
-			raw.Clauses = append(raw.Clauses, event.CompositionClause{
+			raw.Clauses = append(raw.Clauses, composition.Clause{
 				Start: offset, End: len(text), Kind: kind,
 			})
 		}

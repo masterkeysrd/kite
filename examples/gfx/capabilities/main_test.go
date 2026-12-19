@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -510,7 +511,7 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveExactTextContent("Opens: 0")
 
 	// Left-click tray opens panel and increments the panel open counter.
-	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
+	env.ClickTray(tray.ClickEvent{Button: event.ButtonLeft})
 	if !env.Visible() {
 		t.Fatal("expected panel visible after left-click on tray")
 	}
@@ -518,11 +519,11 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveExactTextContent("Opens: 1")
 
 	// Second left-click hides panel; third re-opens and increments count.
-	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
+	env.ClickTray(tray.ClickEvent{Button: event.ButtonLeft})
 	if env.Visible() {
 		t.Fatal("expected panel hidden after second left-click")
 	}
-	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
+	env.ClickTray(tray.ClickEvent{Button: event.ButtonLeft})
 	domtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveExactTextContent("Opens: 2")
 
 	// Adding and removing rows changes measured height for auto-height panels.

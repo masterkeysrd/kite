@@ -35,16 +35,16 @@ type Edges = geom.Edges
 type Clipboard = clipboard.Clipboard
 
 // ColorScheme is the host's preferred background appearance.
-type ColorScheme = event.ColorScheme
+type ColorScheme = theme.Scheme
 
 // The color schemes a host can report.
 const (
 	// ColorSchemeUnknown means the host did not report a preference.
-	ColorSchemeUnknown = event.ColorSchemeUnknown
+	ColorSchemeUnknown = theme.SchemeUnknown
 	// ColorSchemeDark means the host prefers a dark appearance.
-	ColorSchemeDark = event.ColorSchemeDark
+	ColorSchemeDark = theme.SchemeDark
 	// ColorSchemeLight means the host prefers a light appearance.
-	ColorSchemeLight = event.ColorSchemeLight
+	ColorSchemeLight = theme.SchemeLight
 )
 
 // Theme captures the host's OS appearance, app-level color-scheme override,
@@ -81,10 +81,10 @@ const (
 )
 
 // ThemeEvent reports a change to the resolved [Theme].
-type ThemeEvent = theme.ChangeEvent
+type ThemeEvent = event.ThemeEvent
 
 // BackdropEvent reports a change in whether a native translucent backdrop is active.
-type BackdropEvent = theme.BackdropEvent
+type BackdropEvent = event.BackdropEvent
 
 // KeyEvent reports a key press, key down, or key up.
 type KeyEvent = event.KeyEvent

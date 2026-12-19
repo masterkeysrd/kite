@@ -77,12 +77,18 @@ func TestScroll_PreservedAcrossOverflowToggle(t *testing.T) {
 }
 
 func TestScroll_EventBubbling(t *testing.T) {
-	doc := dom.NewDocument()
-	parent := doc.CreateElement("div", nil)
-	child := doc.CreateElement("div", nil)
-	parent.AppendChild(child)
+	env := termtest.New(t, termtest.Config{Width: 16, Height: 8})
+	defer env.Close()
+	content := element.Box().Style(style.S().Width(style.Cells(10)).Height(style.Cells(8)))
+	child := element.Box(content).Style(
+		style.S().Width(style.Cells(6)).Height(style.Cells(4)).Overflow(style.OverflowAuto),
+	)
+	parent := element.Box(child)
+	env.Mount(parent)
+	env.Flush()
 
 	domtest.ExpectEvent(t, parent, event.EventScroll).ToFireWhen(func() {
 		child.ScrollTo(1, 1)
+		env.Flush()
 	})
 }

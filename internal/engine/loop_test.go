@@ -231,7 +231,7 @@ func TestLoopWritableCallbacks(t *testing.T) {
 				}
 				body.AddEventListener(event.EventClick, func(event.Event) { mutate() })
 				loop.Handler = testInput[int]{dispatch: func(int) {
-					ev := event.NewBaseEvent(event.EventClick, body, true)
+					ev := event.New(event.EventClick, event.Init{Bubbles: true})
 					internaldom.DispatcherFor(doc).Dispatch(ev, []event.EventTarget{body})
 				}}
 				loop.taskScope.leave()
@@ -520,7 +520,7 @@ func TestLoopListenerCheckpoint(t *testing.T) {
 			})
 			loop.Inbox = NewInbox(func(any) InputKey { return InputKey{} })
 			loop.Handler = testInput[any]{dispatch: func(any) {
-				d.Dispatch(event.NewBaseEvent(event.EventClick, path[1], true), path)
+				d.Dispatch(event.New(event.EventClick, event.Init{Bubbles: true}), path)
 			}}
 			loop.Post(event.EventClick)
 			loop.task()
@@ -622,7 +622,7 @@ func BenchmarkLoopNativeDispatchThreeListeners(b *testing.B) {
 	parent.AddEventListener(event.EventClick, listener, event.Capture())
 	target.AddEventListener(event.EventClick, listener)
 	parent.AddEventListener(event.EventClick, listener)
-	e := event.NewBaseEvent(event.EventClick, target, true)
+	e := event.New(event.EventClick, event.Init{Bubbles: true})
 	d.Dispatch(e, path)
 	calls = 0
 	b.ReportAllocs()

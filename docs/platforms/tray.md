@@ -83,7 +83,7 @@ Use `menu.ParseShortcut(s, targetOS)`, `menu.FormatShortcut(s, targetOS)`, `menu
 
 ## Standalone system tray (`platform/tray`)
 
-For CLI daemons, background utilities, or Terminal apps that need a system tray icon without opening a GFX window, call `platform/tray.New`. `platform/tray` re-exports `Config`, `Tray`, `Icon`, `Button`, `ClickEvent`, and `ButtonLeft`/`ButtonRight`/`ButtonMiddle` from `core/tray` so callers only need one tray import:
+For CLI daemons, background utilities, or Terminal apps that need a system tray icon without opening a GFX window, call `platform/tray.New`. `platform/tray` re-exports `Config`, `Tray`, `Icon` and `ClickEvent` from `core/tray`. Import `core/mouse` to compare the click's `mouse.Button`:
 
 ```go
 tr, err := tray.New(tray.Config{
@@ -96,7 +96,7 @@ tr, err := tray.New(tray.Config{
 		menu.Item{Role: menu.RoleQuit, OnClick: shutdown},
 	),
 	OnClick: func(ev tray.ClickEvent) {
-		if ev.Button == tray.ButtonLeft {
+		if ev.Button == mouse.ButtonLeft {
 			triggerSync()
 		}
 	},
@@ -131,6 +131,6 @@ Use `core/tray.NewMemoryTray()` in unit tests to inspect icon/title/tooltip/menu
 
 ```go
 mt := tray.NewMemoryTray()
-mt.Click(tray.ClickEvent{Button: tray.ButtonLeft})
+mt.Click(tray.ClickEvent{Button: mouse.ButtonLeft})
 mt.TriggerMenu("sync")
 ```

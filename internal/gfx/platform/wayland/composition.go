@@ -1,12 +1,12 @@
 package wayland
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
-type composition struct {
+type compositionState struct {
 	active  bool
 	pending textInputBatch
 }
@@ -22,14 +22,14 @@ func (b *textInputBatch) setPreedit(text string, begin, end int) {
 	b.hasPreedit = true
 }
 
-func (c *composition) reset(emit func(backend.RawEvent)) {
+func (c *compositionState) reset(emit func(backend.RawEvent)) {
 	if c.active {
 		emit(&backend.RawCompositionEvent{Phase: backend.CompositionEnd})
 	}
-	*c = composition{}
+	*c = compositionState{}
 }
 
-func (c *composition) done(emit func(backend.RawEvent)) {
+func (c *compositionState) done(emit func(backend.RawEvent)) {
 	b := c.pending
 	c.pending = textInputBatch{}
 	switch {
@@ -56,21 +56,21 @@ func (c *composition) done(emit func(backend.RawEvent)) {
 	emit(update)
 }
 
-func (b textInputBatch) clauses() []event.CompositionClause {
+func (b textInputBatch) clauses() []composition.Clause {
 	n := len(b.preedit)
 	if b.begin < 0 || b.begin >= b.end || b.end > n {
-		return []event.CompositionClause{{End: n, Kind: event.ClauseRaw}}
+		return []composition.Clause{{End: n, Kind: composition.ClauseRaw}}
 	}
-	clauses := make([]event.CompositionClause, 0, 3)
+	clauses := make([]composition.Clause, 0, 3)
 	if b.begin > 0 {
-		clauses = append(clauses, event.CompositionClause{End: b.begin, Kind: event.ClauseRaw})
+		clauses = append(clauses, composition.Clause{End: b.begin, Kind: composition.ClauseRaw})
 	}
-	clauses = append(clauses, event.CompositionClause{
-		Start: b.begin, End: b.end, Kind: event.ClauseTarget,
+	clauses = append(clauses, composition.Clause{
+		Start: b.begin, End: b.end, Kind: composition.ClauseTarget,
 	})
 	if b.end < n {
-		clauses = append(clauses, event.CompositionClause{
-			Start: b.end, End: n, Kind: event.ClauseRaw,
+		clauses = append(clauses, composition.Clause{
+			Start: b.end, End: n, Kind: composition.ClauseRaw,
 		})
 	}
 

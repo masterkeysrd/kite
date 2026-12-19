@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
-
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/ui"
@@ -66,6 +65,19 @@ var ClipboardTab = kitex.FC("ClipboardTab", func(p ClipboardTabProps) kitex.Node
 			}
 			summary := formatPasteEvent(ce)
 			setPasteInfo(summary)
+			for _, mime := range ce.Formats() {
+				if !strings.HasPrefix(mime, "image/") {
+					continue
+				}
+				ce.PreventDefault()
+				ce.Read(mime).Then(func(data []byte) {
+					setPasteInfo(summary + "\n" + formatMIMEPayload(mime, data))
+				}, func(err error) {
+					setPasteInfo(summary + "\n" + err.Error())
+				})
+
+				break
+			}
 			if p.Store != nil {
 				p.Store.log("Clipboard: paste event -> " + summary)
 			}
@@ -509,14 +521,18 @@ func formatMIMEPayload(mime string, data []byte) string {
 }
 
 func formatPasteEvent(ce *gfx.ClipboardEvent) string {
-	if ce == nil || len(ce.Item) == 0 {
+	keys := ce.Formats()
+	if len(keys) == 0 {
 		return "Paste event received with 0 formats."
 	}
-	keys := ce.Item.Formats()
 
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s (%d B)", k, len(ce.Item[k])))
+		if data, loaded := ce.Item[k]; loaded {
+			parts = append(parts, fmt.Sprintf("%s (%d B)", k, len(data)))
+		} else {
+			parts = append(parts, k)
+		}
 	}
 	summary := "Formats: " + strings.Join(parts, ", ")
 	if txt := ce.Text(); txt != "" {

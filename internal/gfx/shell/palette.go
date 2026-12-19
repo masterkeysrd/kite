@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -55,7 +54,7 @@ func PaletteForLook(
 	th theme.Theme,
 	materialActive bool,
 ) Palette {
-	dark := th.Scheme == event.ColorSchemeDark
+	dark := th.Scheme == theme.SchemeDark
 	isMacOS := look == backend.MenuOverlayMacOS
 	isWindows := look == backend.MenuOverlayWindows
 	isKDE := look == backend.MenuOverlayKDE

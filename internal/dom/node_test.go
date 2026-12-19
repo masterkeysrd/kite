@@ -4,21 +4,20 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 )
 
 func TestNestedDispatchBuffers(t *testing.T) {
-	for _, typ := range []event.EventType{event.EventChange, event.EventClick} {
+	for _, typ := range []dom.EventType{"first", "second"} {
 		t.Run(string(typ), func(t *testing.T) {
 			doc := NewDocument()
 			outer := doc.Body()
 			inner := doc.CreateElement("nested", nil)
 			outer.AppendChild(inner)
-			first := event.NewBaseEvent(typ, outer, true)
-			second := event.NewBaseEvent(event.EventInput, inner, true)
+			first := testEvent(typ)
+			second := testEvent("nested")
 			calls := 0
-			outer.AddEventListener(typ, func(event.Event) { DispatchEvent(inner, second) })
-			doc.AddEventListener(typ, func(e event.Event) {
+			outer.AddEventListener(typ, func(dom.Event) { DispatchEvent(inner, second) })
+			doc.AddEventListener(typ, func(e dom.Event) {
 				if e.Target() != outer {
 					t.Error("nested dispatch changed outer target")
 				}
@@ -34,17 +33,26 @@ func TestNestedDispatchBuffers(t *testing.T) {
 	}
 }
 
+func BenchmarkListenerRegistration(b *testing.B) {
+	target := NewDocument().Body()
+	fn := func(dom.Event) {}
+	b.ReportAllocs()
+	for b.Loop() {
+		target.AddEventListener("sample", fn).Cancel()
+	}
+}
+
 func TestListenerRegistrationAllocations(t *testing.T) {
 	doc := NewDocument()
 	for _, node := range []dom.Node{doc, doc.Body(), doc.CreateTextNode("", nil)} {
 		t.Run(node.NodeName(), func(t *testing.T) {
-			measure := func(target event.EventTarget) float64 {
+			measure := func(target dom.EventTarget) float64 {
 				return testing.AllocsPerRun(100, func() {
-					target.AddEventListener(event.EventClick, func(event.Event) {}).Cancel()
+					target.AddEventListener("sample", func(dom.Event) {}).Cancel()
 				})
 			}
 
-			if got, want := measure(node), measure(event.NewTarget()); got != want {
+			if got, want := measure(node), measure(new(Target)); got != want {
 				t.Errorf("allocations per registration = %v, bare target = %v", got, want)
 			}
 		})

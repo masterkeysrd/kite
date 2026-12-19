@@ -10,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	coretray "github.com/masterkeysrd/kite/core/tray"
 )
 
@@ -59,7 +60,7 @@ func TestApplyConfig(t *testing.T) {
 	}
 
 	wantEv := ClickEvent{
-		Button:    ButtonLeft,
+		Button:    mouse.ButtonLeft,
 		Anchor:    geom.Rect{Origin: geom.Point{X: 10, Y: 20}, Size: geom.Size{Width: 16, Height: 16}},
 		HasAnchor: true,
 	}

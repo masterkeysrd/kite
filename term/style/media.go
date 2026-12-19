@@ -6,17 +6,17 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/theme"
 )
 
 // ColorScheme is the host's preferred background appearance.
-type ColorScheme = event.ColorScheme
+type ColorScheme = theme.Scheme
 
 const (
-	ColorSchemeUnknown = event.ColorSchemeUnknown
-	ColorSchemeDark    = event.ColorSchemeDark
-	ColorSchemeLight   = event.ColorSchemeLight
+	ColorSchemeUnknown = theme.SchemeUnknown
+	ColorSchemeDark    = theme.SchemeDark
+	ColorSchemeLight   = theme.SchemeLight
 )
 
 type mediaOrientation uint8

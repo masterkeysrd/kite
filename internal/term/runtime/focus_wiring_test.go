@@ -266,7 +266,10 @@ func TestDispatchKeyEvent_AutoFocusFirst_WhenNothingFocused(t *testing.T) {
 		t.Fatal("precondition: nothing should be focused")
 	}
 
-	eng.dispatchKeyEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
+	eng.dispatchKeyEvent(
+		event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}),
+		eng.FocusedTarget(),
+	)
 
 	if eng.focusManager.Current() != fe {
 		t.Errorf("after key with no focus: focused = %v, want first focusable element",
@@ -285,7 +288,10 @@ func TestDispatchKeyEvent_AutoFocusFirst_OrderIsDOM(t *testing.T) {
 	first, _ := plantFocusable(eng, "input-first", 0)
 	_, _ = plantFocusable(eng, "input-second", 2)
 
-	eng.dispatchKeyEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
+	eng.dispatchKeyEvent(
+		event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}),
+		eng.FocusedTarget(),
+	)
 
 	if eng.focusManager.Current() != first {
 		t.Errorf("auto-focus DOM order: focused = %v, want first element", eng.focusManager.Current())
@@ -306,7 +312,10 @@ func TestDispatchKeyEvent_NoAutoFocus_WhenAlreadyFocused(t *testing.T) {
 		t.Fatal("precondition: could not focus second element")
 	}
 
-	eng.dispatchKeyEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
+	eng.dispatchKeyEvent(
+		event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}),
+		eng.FocusedTarget(),
+	)
 
 	if eng.focusManager.Current() != second {
 		t.Errorf("keydown with existing focus: focused = %v, want second (unchanged)",
@@ -329,7 +338,10 @@ func TestDispatchKeyEvent_KeyDeliveredToAutoFocusedElement(t *testing.T) {
 		received = e.Type()
 	})
 
-	eng.dispatchKeyEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
+	eng.dispatchKeyEvent(
+		event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}),
+		eng.FocusedTarget(),
+	)
 
 	if received != event.EventKeyDown {
 		t.Errorf("auto-focused element did not receive the keydown: got %q", received)
@@ -349,7 +361,10 @@ func TestDispatchKeyEvent_NoFocusable_FallsBackToDocument(t *testing.T) {
 		docReceived = true
 	})
 
-	eng.dispatchKeyEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
+	eng.dispatchKeyEvent(
+		event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}),
+		eng.FocusedTarget(),
+	)
 
 	if !docReceived {
 		t.Error("with no focusable elements: document listener was not invoked")

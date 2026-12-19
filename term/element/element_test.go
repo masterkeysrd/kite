@@ -390,7 +390,7 @@ func TestConcurrentDetachedDispatch(t *testing.T) {
 			box := element.Box().OnEvent(typ, func(event.Event) { calls++ })
 			const runs = 100
 			for range runs {
-				box.DispatchEvent(event.NewBaseEvent(typ, box, true))
+				box.DispatchEvent(event.New(typ, event.Init{Bubbles: true}))
 			}
 			if calls != runs {
 				t.Errorf("calls = %d, want %d", calls, runs)
@@ -898,7 +898,7 @@ func TestDispatchEventPath(t *testing.T) {
 				watch(overlay, "overlay")
 			}
 
-			leaf.DispatchEvent(event.NewBaseEvent(event.EventChange, leaf, true))
+			leaf.DispatchEvent(event.New(event.EventChange, event.Init{Bubbles: true}))
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("path = %v, want %v", got, tc.want)
 			}
@@ -927,7 +927,7 @@ func TestElementListenerStore(t *testing.T) {
 
 			host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
 			internaldom.BindHost(doc, host, &host.HostLoop)
-			box.DispatchEvent(event.NewBaseEvent(typ, box, true))
+			box.DispatchEvent(event.New(typ, event.Init{Bubbles: true}))
 			for _, ev := range typedEvents() {
 				box.DispatchEvent(ev)
 			}
@@ -936,7 +936,7 @@ func TestElementListenerStore(t *testing.T) {
 			calls := 0
 			box.OnEvent(typ, func(event.Event) { calls++ })
 			for want := 1; want <= 2; want++ {
-				box.DispatchEvent(event.NewBaseEvent(typ, box, true))
+				box.DispatchEvent(event.New(typ, event.Init{Bubbles: true}))
 				if calls != want {
 					t.Fatalf("calls = %d, want %d", calls, want)
 				}
@@ -987,7 +987,7 @@ func TestTypedListenerRouting(t *testing.T) {
 					record(event.EventSelectionChange)
 				})
 
-			box.DispatchEvent(event.NewBaseEvent(ev.Type(), box, true))
+			box.DispatchEvent(event.New(ev.Type(), event.Init{Bubbles: true}))
 			if len(got) != 0 {
 				t.Fatalf("untyped event reached %v", got)
 			}

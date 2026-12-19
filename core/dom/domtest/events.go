@@ -6,18 +6,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // EventAssertion observes an event during one action.
 type EventAssertion struct {
 	tb     testing.TB
-	target event.EventTarget
-	kind   event.EventType
+	target dom.EventTarget
+	kind   dom.EventType
 }
 
 // ExpectEvent scopes an event expectation to a target.
-func ExpectEvent(tb testing.TB, target event.EventTarget, kind event.EventType) *EventAssertion {
+func ExpectEvent(tb testing.TB, target dom.EventTarget, kind dom.EventType) *EventAssertion {
 	tb.Helper()
 	if target == nil {
 		tb.Fatalf("missing target for %q", kind)
@@ -38,12 +38,12 @@ func (a *EventAssertion) ToFireWhen(action func()) {
 type EventSpy struct {
 	tb     testing.TB
 	mu     sync.Mutex
-	events []event.Event
+	events []dom.Event
 }
 
 func (a *EventAssertion) listen() (*EventSpy, func()) {
 	s := &EventSpy{tb: a.tb}
-	sub := a.target.AddEventListener(a.kind, func(e event.Event) {
+	sub := a.target.AddEventListener(a.kind, func(e dom.Event) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.events = append(s.events, e)
@@ -56,7 +56,7 @@ func (a *EventAssertion) listen() (*EventSpy, func()) {
 }
 
 // SpyEvents starts recording events on target.
-func SpyEvents(tb testing.TB, target event.EventTarget, kind event.EventType) *EventSpy {
+func SpyEvents(tb testing.TB, target dom.EventTarget, kind dom.EventType) *EventSpy {
 	tb.Helper()
 	spy, cancel := ExpectEvent(tb, target, kind).listen()
 	tb.Cleanup(cancel)
@@ -71,7 +71,7 @@ func (s *EventSpy) Count() int {
 }
 
 // Events returns a snapshot in delivery order.
-func (s *EventSpy) Events() []event.Event {
+func (s *EventSpy) Events() []dom.Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.events)

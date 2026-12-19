@@ -7,7 +7,6 @@ import (
 	"math"
 	"sync/atomic"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -619,7 +618,7 @@ func (w *Window) visualEffectState() int {
 	return appkit.VisualEffectStateFollowsWindowActiveState
 }
 
-func (w *Window) ColorScheme() event.ColorScheme {
+func (w *Window) ColorScheme() theme.Scheme {
 	if w.pref != theme.PreferenceSystem {
 		return w.pref.Resolve(theme.SchemeUnknown)
 	}

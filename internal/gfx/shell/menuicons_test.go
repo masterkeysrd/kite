@@ -5,14 +5,13 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
-func macPalette(scheme event.ColorScheme) shell.Palette {
+func macPalette(scheme theme.Scheme) shell.Palette {
 	tr := backend.Traits{ShortcutOS: "darwin", MenuOverlay: backend.MenuOverlayMacOS}
 	th := theme.Theme{SystemScheme: scheme, Scheme: scheme}.Normalized()
 	return shell.PaletteFor(tr, th, false)
@@ -23,8 +22,8 @@ func TestResolveMenuIconImageTemplateTinting(t *testing.T) {
 	src.SetNRGBA(0, 0, color.NRGBA{R: 0, G: 0, B: 0, A: 255}) // solid black silhouette
 	src.SetNRGBA(1, 0, color.NRGBA{R: 0, G: 0, B: 0, A: 0})   // transparent pixel
 
-	darkPal := macPalette(event.ColorSchemeDark)
-	lightPal := macPalette(event.ColorSchemeLight)
+	darkPal := macPalette(theme.SchemeDark)
+	lightPal := macPalette(theme.SchemeLight)
 
 	// Non-template image must be returned untouched.
 	rawIcon := menu.ImageIcon(src)
@@ -65,8 +64,8 @@ func TestResolveMenuIconImageTemplateTinting(t *testing.T) {
 }
 
 func TestMenuVectorChevronAndCheckTemplates(t *testing.T) {
-	darkPal := macPalette(event.ColorSchemeDark)
-	lightPal := macPalette(event.ColorSchemeLight)
+	darkPal := macPalette(theme.SchemeDark)
+	lightPal := macPalette(theme.SchemeLight)
 
 	chev := shell.ChevronIcon(false, darkPal).(*image.NRGBA)
 	if chev.Bounds().Dx() != 24 || chev.Bounds().Dy() != 24 {
@@ -95,8 +94,8 @@ func TestMenuVectorChevronAndCheckTemplates(t *testing.T) {
 
 func TestMenuOverlayThemeForOS(t *testing.T) {
 	dark := theme.Theme{
-		SystemScheme: event.ColorSchemeDark,
-		Scheme:       event.ColorSchemeDark,
+		SystemScheme: theme.SchemeDark,
+		Scheme:       theme.SchemeDark,
 	}.Normalized()
 
 	// Windows 11 (materialActive == true): transparent client surface over DWM Acrylic,

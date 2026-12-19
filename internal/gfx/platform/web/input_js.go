@@ -5,8 +5,8 @@ package web
 import (
 	"syscall/js"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -115,27 +115,27 @@ func (w *Window) bindInput() {
 				Mod:    eventModifiers(e),
 			}
 			switch raw.Action {
-			case event.MouseWheel:
+			case mouse.ActionWheel:
 				raw.DeltaX = float32(e.Get("deltaX").Float())
 				raw.DeltaY = float32(e.Get("deltaY").Float())
 				e.Call("preventDefault")
-			case event.MouseMove:
+			case mouse.ActionMove:
 				buttons := e.Get("buttons").Int()
 				switch {
 				case buttons&1 != 0:
-					raw.Button = event.ButtonLeft
+					raw.Button = mouse.ButtonLeft
 				case buttons&2 != 0:
-					raw.Button = event.ButtonRight
+					raw.Button = mouse.ButtonRight
 				case buttons&4 != 0:
-					raw.Button = event.ButtonMiddle
+					raw.Button = mouse.ButtonMiddle
 				}
 			default:
 				raw.Button = mouseButton(e.Get("button").Int())
-				if raw.Button == event.ButtonNone {
+				if raw.Button == mouse.ButtonNone {
 					return
 				}
 
-				if raw.Action == event.MouseDown {
+				if raw.Action == mouse.ActionDown {
 					e.Call("preventDefault")
 					focus()
 				}

@@ -4,7 +4,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -80,8 +79,8 @@ func (*controlsTestWindow) Restore(done func(bool))               { done(false) 
 func (*controlsTestWindow) SetFullscreen(_ bool, done func(bool)) { done(false) }
 func (*controlsTestWindow) SetIMECaretRect(backend.IMECaret)      {}
 func (w *controlsTestWindow) SetCursor(backend.Cursor)            {}
-func (w *controlsTestWindow) ColorScheme() event.ColorScheme {
-	return event.ColorSchemeLight
+func (w *controlsTestWindow) ColorScheme() theme.Scheme {
+	return theme.SchemeLight
 }
 func (w *controlsTestWindow) Close() {
 	w.closed.Store(true)

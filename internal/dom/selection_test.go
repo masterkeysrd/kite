@@ -4,10 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	coredom "github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 )
 
 func TestRange_String(t *testing.T) {
@@ -74,34 +70,6 @@ func TestRange_String_Elements(t *testing.T) {
 	}
 }
 
-func TestSelection_Events(t *testing.T) {
-	doc := NewDocument()
-	fired := 0
-	doc.AddEventListener(event.EventSelectionChange, func(e event.Event) {
-		fired++
-	})
-
-	sel := doc.Selection()
-	r := &Range{doc: doc}
-	r.SetStart(doc, 0) // Should trigger change via notifyChange -> sel.changed
-
-	if fired == 0 {
-		t.Error("expected selectionchange event to fire on SetStart")
-	}
-
-	fired = 0
-	sel.AddRange(r)
-	if fired == 0 {
-		t.Error("expected selectionchange event to fire on AddRange")
-	}
-
-	fired = 0
-	sel.RemoveAllRanges()
-	if fired == 0 {
-		t.Error("expected selectionchange event to fire on RemoveAllRanges")
-	}
-}
-
 func TestRange_String_AncestorStart(t *testing.T) {
 	doc := NewDocument()
 	div := doc.CreateElement("div", nil)
@@ -136,23 +104,23 @@ func TestComparePositions(t *testing.T) {
 	doc.AppendChild(div)
 
 	// Test 1: Compare within same node
-	if cmp := doc.comparePositions(t1, 0, t1, 3); cmp >= 0 {
+	if cmp := doc.ComparePositions(t1, 0, t1, 3); cmp >= 0 {
 		t.Errorf("expected negative comparison, got %d", cmp)
 	}
-	if cmp := doc.comparePositions(t1, 3, t1, 0); cmp <= 0 {
+	if cmp := doc.ComparePositions(t1, 3, t1, 0); cmp <= 0 {
 		t.Errorf("expected positive comparison, got %d", cmp)
 	}
 
 	// Test 2: Compare across different nodes (t1 before t2 in preorder)
-	if cmp := doc.comparePositions(t1, 0, t2, 0); cmp >= 0 {
+	if cmp := doc.ComparePositions(t1, 0, t2, 0); cmp >= 0 {
 		t.Errorf("expected negative comparison for t1 before t2, got %d", cmp)
 	}
-	if cmp := doc.comparePositions(t2, 0, t1, 0); cmp <= 0 {
+	if cmp := doc.ComparePositions(t2, 0, t1, 0); cmp <= 0 {
 		t.Errorf("expected positive comparison for t2 after t1, got %d", cmp)
 	}
 
 	// Test 3: Element child comparisons (div before t2 in preorder)
-	if cmp := doc.comparePositions(div, 0, t2, 0); cmp >= 0 {
+	if cmp := doc.ComparePositions(div, 0, t2, 0); cmp >= 0 {
 		t.Errorf("expected negative comparison for parent div before child t2, got %d", cmp)
 	}
 
@@ -161,13 +129,13 @@ func TestComparePositions(t *testing.T) {
 	t3 := doc.CreateTextNode("!", nil)
 	div.AppendChild(t3)
 
-	if cmp := doc.comparePositions(t2, 0, t3, 0); cmp >= 0 {
+	if cmp := doc.ComparePositions(t2, 0, t3, 0); cmp >= 0 {
 		t.Errorf("expected negative comparison for t2 before new child t3, got %d", cmp)
 	}
 
 	// Test 5: Detached node fallback (a node not connected to the document)
 	detached := doc.CreateTextNode("detached", nil)
-	if cmp := doc.comparePositions(t1, 0, detached, 0); cmp >= 0 {
+	if cmp := doc.ComparePositions(t1, 0, detached, 0); cmp >= 0 {
 		// Should fall back gracefully and order them (usually detached is not found in walk, so it's placed after/before depending on search)
 		t.Logf("Comparison with detached node: %d", cmp)
 	}
@@ -201,7 +169,7 @@ func TestFindNodeAtByteOffset_Overlays(t *testing.T) {
 	}
 
 	// Compare t1 and t2 (t2 is in overlay, so should be after t1)
-	if cmp := doc.comparePositions(t1, 0, t2, 0); cmp >= 0 {
+	if cmp := doc.ComparePositions(t1, 0, t2, 0); cmp >= 0 {
 		t.Errorf("expected t1 in body before t2 in overlay, got %d", cmp)
 	}
 }
@@ -282,78 +250,5 @@ func BenchmarkRange_String_UAContent(b *testing.B) {
 
 	for b.Loop() {
 		_ = r.String()
-	}
-}
-
-type stubHitTestLayout struct {
-	coredom.Layout
-	hit func(x, y float32) (coredom.Node, int)
-}
-
-func (v *stubHitTestLayout) NodeAtPoint(x, y float32) (coredom.Node, int) {
-	return v.hit(x, y)
-}
-
-func TestSelectionDrag_ClampsStaleOffsetsAndDetachedAnchor(t *testing.T) {
-	doc := NewDocument()
-	div := doc.CreateElement("div", nil)
-	doc.AppendChild(div)
-
-	longText := strings.Repeat("a", 63)
-	txt := doc.CreateTextNode(longText, nil)
-	div.AppendChild(txt)
-
-	var hitNode coredom.Node = txt
-	var hitOffset = 63
-	host := NewStandaloneHost(doc, nil, nil)
-	BindHost(doc, host, &host.HostLoop)
-	host.HostLoop.Layout = &stubHitTestLayout{
-		hit: func(x, y float32) (coredom.Node, int) {
-			return hitNode, hitOffset
-		},
-	}
-
-	// Start drag at offset 63.
-	down := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: 10, Y: 10}, event.ButtonLeft, 0)
-	doc.handleMouseDown(down)
-
-	// Shrink text node in-place to 33 runes while drag is active (simulating a
-	// reactive re-render mutating status text during pointer drag).
-	txt.SetData(strings.Repeat("b", 33))
-	hitOffset = 40 // also stale relative to the new 33-rune length
-
-	move := event.NewMouseEvent(event.EventMouseMove, geom.Point{X: 20, Y: 10}, event.ButtonLeft, 0)
-	doc.handleMouseMove(move)
-
-	if doc.selection.RangeCount() != 1 {
-		t.Fatalf("RangeCount = %d, want 1", doc.selection.RangeCount())
-	}
-	rng := doc.selection.GetRangeAt(0)
-	if rng.StartOffset() != 33 || rng.EndOffset() != 33 {
-		t.Fatalf("clamped offsets = (%d, %d), want (33, 33)", rng.StartOffset(), rng.EndOffset())
-	}
-
-	// Dragging backward after shrink should clamp anchor cleanly and select [10, 33].
-	hitOffset = 10
-	doc.handleMouseMove(move)
-	if rng.StartOffset() != 10 || rng.EndOffset() != 33 {
-		t.Fatalf("backward drag offsets = (%d, %d), want (10, 33)", rng.StartOffset(), rng.EndOffset())
-	}
-
-	// Disconnecting the anchor node mid-drag must finish drag gracefully without panicking.
-	div.RemoveChild(txt)
-	doc.handleMouseMove(move)
-	if doc.selectionDragging {
-		t.Fatal("expected selectionDragging to clear when anchorNode is detached")
-	}
-
-	// Stale offset on mouse down must clamp instead of panicking.
-	txt2 := doc.CreateTextNode("short", nil)
-	div.AppendChild(txt2)
-	hitNode = txt2
-	hitOffset = 99
-	doc.handleMouseDown(down)
-	if got := doc.selection.GetRangeAt(0).StartOffset(); got != 5 {
-		t.Fatalf("clamped mouseDown offset = %d, want 5", got)
 	}
 }

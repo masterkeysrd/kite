@@ -362,6 +362,12 @@ The app owns the tray registrations, independently of that capability.
 
 An `App` installs `platform/clipboard`, the operating system's clipboard, so clipboard access works with no setup. Stepped test windows have no clipboard. Supply your own `core/clipboard.Clipboard` with `AppConfig.Clipboard` (or `gfxtest.WindowConfig.Clipboard`) when you want a fake in tests or a different provider.
 
+Before `event.EventPaste` bubbles, the host lists the provider's formats and loads
+only missing plain text. Canvas input carries text but no image data. `Formats()` also
+includes provider offers; use `Read(mime).Then` to receive an image on the window loop.
+For user copy and cut, call `PreventDefault()`
+to substitute the event's `Item` for the document selection. The host writes once.
+
 For explicit copy and paste buttons, pass the handler context to the provider. A shared
 clipboard routes each result to the loop carried by that invocation's context.
 

@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
-	"github.com/masterkeysrd/kite/internal/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
@@ -70,7 +70,7 @@ func TestHostPath(t *testing.T) {
 				target.AddEventListener(kind, record)
 			}
 			body.AddEventListener(kind, record)
-			dom.DispatchEvent(body, event.NewBaseEvent(kind, body, true))
+			body.DispatchEvent(event.New(kind, event.Init{Bubbles: true}))
 			want := []event.EventTarget{win, doc, body, doc, win}
 			if !slices.Equal(calls, want) {
 				t.Errorf("path = %v, want %v", calls, want)
@@ -375,7 +375,7 @@ func TestQuitSources(t *testing.T) {
 				case "start error":
 					startErr = errors.New("startup")
 				case "tray":
-					b.tray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
+					b.tray.Click(tray.ClickEvent{Button: event.ButtonLeft})
 				}
 				return startErr
 			})
@@ -591,7 +591,7 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 func TestActionSnapshot(t *testing.T) {
 	for _, name := range []string{"action", "after poll"} {
 		t.Run(name, func(t *testing.T) {
-			a, p := &App{}, newLoopPoller()
+			a, p := &App{listeners: new(internaldom.Target)}, newLoopPoller()
 			post := a.schedule
 			if name == "after poll" {
 				post = a.afterNextPoll

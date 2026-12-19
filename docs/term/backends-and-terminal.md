@@ -139,6 +139,14 @@ lacks it. The result confirms submission, not delivery. UV sends OSC 52, WASM
 stores text in memory, and the headless backend discards it. For multi-format
 writes, install a [local clipboard provider](../platforms/clipboard.md).
 
+Bracketed paste keeps its own text. The host lists formats once; with OSC 52 this
+is a local text-only list, so no terminal request is made. A shortcut loads only
+plain text if offered. A native provider can also offer images in `Formats()`;
+`Read(mime).Then` fetches one on demand. `OnPasteCapture` or `OnPaste` can prevent
+insertion before the read completes.
+For copy and cut the host writes the selection once, or the event's entire `Item`
+when a listener calls `PreventDefault()`.
+
 ## Running an interactive command
 
 `ExecProcess` lends the terminal to a child and waits for it to exit. Call it from an event handler or a background goroutine. For example, to edit a file with an editor executable selected by the user:

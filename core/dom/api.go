@@ -1,18 +1,13 @@
 package dom
 
-import (
-	"github.com/masterkeysrd/kite/core/event"
-)
-
 // Implementation defines the set of factory functions and utilities provided
 // by the internal/dom package.
 type Implementation struct {
-	NewDocument     func() Document
-	NewElement      func(doc Document, tag string, self Node) Element
-	NewTextNode     func(doc Document, data string, self Node) TextNode
-	Outer           func(n Node) Node
-	IsUANode        func(n Node) bool
-	DefaultScroller func(host Element) event.Scrollable
+	NewDocument func() Document
+	NewElement  func(doc Document, tag string, self Node) Element
+	NewTextNode func(doc Document, data string, self Node) TextNode
+	Outer       func(n Node) Node
+	IsUANode    func(n Node) bool
 }
 
 var impl Implementation
@@ -49,11 +44,6 @@ func Outer(n Node) Node {
 // IsUANode reports whether n is part of a UA shadow subtree.
 func IsUANode(n Node) bool {
 	return impl.IsUANode(n)
-}
-
-// DefaultScroller returns a new Scrollable implementation for the given host.
-func DefaultScroller(host Element) event.Scrollable {
-	return impl.DefaultScroller(host)
 }
 
 // LayoutOf returns the geometry provider for a node or document, or nil without a host.

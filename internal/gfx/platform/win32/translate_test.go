@@ -3,9 +3,9 @@ package win32
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
@@ -292,7 +292,7 @@ func TestTranslateWheel(t *testing.T) {
 			lx:    100,
 			ly:    200,
 			delta: 120,
-			want:  &backend.RawMouseEvent{X: 100, Y: 200, Action: event.MouseWheel, DeltaY: -48},
+			want:  &backend.RawMouseEvent{X: 100, Y: 200, Action: mouse.ActionWheel, DeltaY: -48},
 		},
 		{
 			name:  "vertical scroll down (-120 -> positive DeltaY)",
@@ -301,7 +301,7 @@ func TestTranslateWheel(t *testing.T) {
 			delta: -120,
 			mod:   key.ModCtrl,
 			want: &backend.RawMouseEvent{
-				X: 100, Y: 200, Action: event.MouseWheel, DeltaY: 48, Mod: key.ModCtrl,
+				X: 100, Y: 200, Action: mouse.ActionWheel, DeltaY: 48, Mod: key.ModCtrl,
 			},
 		},
 		{
@@ -310,7 +310,7 @@ func TestTranslateWheel(t *testing.T) {
 			ly:    75,
 			delta: 120,
 			axis:  wheelHorizontal,
-			want:  &backend.RawMouseEvent{X: 50, Y: 75, Action: event.MouseWheel, DeltaX: 48},
+			want:  &backend.RawMouseEvent{X: 50, Y: 75, Action: mouse.ActionWheel, DeltaX: 48},
 		},
 		{
 			name:  "horizontal scroll left (-120 -> negative DeltaX)",
@@ -320,7 +320,7 @@ func TestTranslateWheel(t *testing.T) {
 			axis:  wheelHorizontal,
 			mod:   key.ModShift,
 			want: &backend.RawMouseEvent{
-				X: 50, Y: 75, Action: event.MouseWheel, DeltaX: -48, Mod: key.ModShift,
+				X: 50, Y: 75, Action: mouse.ActionWheel, DeltaX: -48, Mod: key.ModShift,
 			},
 		},
 		{
@@ -328,7 +328,7 @@ func TestTranslateWheel(t *testing.T) {
 			lx:    10,
 			ly:    20,
 			delta: -30,
-			want:  &backend.RawMouseEvent{X: 10, Y: 20, Action: event.MouseWheel, DeltaY: 12},
+			want:  &backend.RawMouseEvent{X: 10, Y: 20, Action: mouse.ActionWheel, DeltaY: 12},
 		},
 		{
 			name:  "zero delta ignored",
@@ -369,16 +369,16 @@ func TestTranslateWheel(t *testing.T) {
 }
 
 func TestActiveButtonAndKeyRepeat(t *testing.T) {
-	if got := activeButtonFromWParam(mkLButton); got != event.ButtonLeft {
+	if got := activeButtonFromWParam(mkLButton); got != mouse.ButtonLeft {
 		t.Errorf("left = %v, want ButtonLeft", got)
 	}
-	if got := activeButtonFromWParam(mkMButton); got != event.ButtonMiddle {
+	if got := activeButtonFromWParam(mkMButton); got != mouse.ButtonMiddle {
 		t.Errorf("middle = %v, want ButtonMiddle", got)
 	}
-	if got := activeButtonFromWParam(mkRButton); got != event.ButtonRight {
+	if got := activeButtonFromWParam(mkRButton); got != mouse.ButtonRight {
 		t.Errorf("right = %v, want ButtonRight", got)
 	}
-	if got := activeButtonFromWParam(mkShift | mkControl); got != event.ButtonNone {
+	if got := activeButtonFromWParam(mkShift | mkControl); got != mouse.ButtonNone {
 		t.Errorf("none = %v, want ButtonNone", got)
 	}
 	if isKeyRepeat(0) {
@@ -473,12 +473,12 @@ func TestParseAppsUseLightTheme(t *testing.T) {
 		name string
 		val  uint32
 		ok   bool
-		want event.ColorScheme
+		want theme.Scheme
 	}{
-		{"dark mode", 0, true, event.ColorSchemeDark},
-		{"light mode", 1, true, event.ColorSchemeLight},
-		{"non-zero light", 2, true, event.ColorSchemeLight},
-		{"missing defaults to light", 0, false, event.ColorSchemeLight},
+		{"dark mode", 0, true, theme.SchemeDark},
+		{"light mode", 1, true, theme.SchemeLight},
+		{"non-zero light", 2, true, theme.SchemeLight},
+		{"missing defaults to light", 0, false, theme.SchemeLight},
 	}
 
 	for _, tc := range tests {

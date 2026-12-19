@@ -1,27 +1,18 @@
 package tray
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 )
 
 // Icon is an alias for [menu.Icon] used by tray items.
 type Icon = menu.Icon
 
-// Button identifies the mouse button involved in a tray click event.
-type Button = event.MouseButton
-
-const (
-	ButtonLeft   = event.ButtonLeft
-	ButtonRight  = event.ButtonRight
-	ButtonMiddle = event.ButtonMiddle
-)
-
 // ClickEvent describes a user click on a system tray icon.
 // When HasAnchor is true, Anchor carries the screen-space bounds of the tray icon.
 type ClickEvent struct {
-	Button    Button
+	Button    mouse.Button
 	Anchor    geom.Rect
 	HasAnchor bool
 }

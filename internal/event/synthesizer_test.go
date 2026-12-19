@@ -5,13 +5,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	internal "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/event/interest"
 )
 
 func TestSynthesizerDocumentFacts(t *testing.T) {
@@ -99,7 +101,7 @@ func TestSynthesizerVisibility(t *testing.T) {
 				t.Fatalf("got %v, expected change: %v", got, tc.changed)
 			}
 			if tc.changed {
-				v, ok := got[0].(*event.VisibilityEvent)
+				v, ok := got[0].Event.(*event.VisibilityEvent)
 				if !ok || v.Type() != event.EventVisibilityChange || v.Visible != tc.visible {
 					t.Errorf("got %v, want visibility %v", got, tc.visible)
 				}
@@ -133,7 +135,7 @@ func (c *pressClock) Now() time.Time { return c.now }
 
 type clickCase struct {
 	name   string
-	button event.MouseButton
+	button mouse.Button
 	x      float32
 	gap    time.Duration
 	count  int
@@ -141,22 +143,22 @@ type clickCase struct {
 }
 
 func TestSynthesizerClicks(t *testing.T) {
-	for _, timing := range []event.MouseAction{event.MouseDown, event.MouseUp} {
+	for _, timing := range []mouse.Action{mouse.ActionDown, mouse.ActionUp} {
 		clock := new(pressClock)
-		hit := &stubHitTester{result: event.NewTarget()}
+		hit := &stubHitTester{result: new(internaldom.Target)}
 		s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{
 			Clock: clock, ContextMenuAction: timing, DoubleClickInterval: 100 * time.Millisecond,
 		})
-		s.Process(&internal.RawMouse{Action: event.MouseMove})
+		s.Process(&internal.RawMouse{Action: mouse.ActionMove})
 		for _, tc := range []clickCase{
-			{"first", event.ButtonLeft, 0, 0, 1, event.EventClick},
-			{"double", event.ButtonLeft, 2, 99, 2, event.EventClick},
-			{"triple", event.ButtonLeft, 4, 1, 3, event.EventClick},
-			{"distance", event.ButtonLeft, 9, 1, 1, event.EventClick},
-			{"timeout", event.ButtonLeft, 9, 101, 1, event.EventClick},
-			{"middle", event.ButtonMiddle, 9, 1, 1, event.EventAuxClick},
-			{"right", event.ButtonRight, 9, 1, 1, event.EventAuxClick},
-			{"right twice", event.ButtonRight, 9, 1, 2, event.EventAuxClick},
+			{"first", mouse.ButtonLeft, 0, 0, 1, event.EventClick},
+			{"double", mouse.ButtonLeft, 2, 99, 2, event.EventClick},
+			{"triple", mouse.ButtonLeft, 4, 1, 3, event.EventClick},
+			{"distance", mouse.ButtonLeft, 9, 1, 1, event.EventClick},
+			{"timeout", mouse.ButtonLeft, 9, 101, 1, event.EventClick},
+			{"middle", mouse.ButtonMiddle, 9, 1, 1, event.EventAuxClick},
+			{"right", mouse.ButtonRight, 9, 1, 1, event.EventAuxClick},
+			{"right twice", mouse.ButtonRight, 9, 1, 2, event.EventAuxClick},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				checkClickCase(t, s, hit, clock, timing, tc)
@@ -170,24 +172,24 @@ func checkClickCase(
 	s *internal.Synthesizer,
 	hit *stubHitTester,
 	clock *pressClock,
-	timing event.MouseAction,
+	timing mouse.Action,
 	tc clickCase,
 ) {
 	clock.now = clock.now.Add(tc.gap * time.Millisecond)
 
 	var got, want []event.EventType
-	for _, action := range []event.MouseAction{event.MouseDown, event.MouseUp} {
+	for _, action := range []mouse.Action{mouse.ActionDown, mouse.ActionUp} {
 		raw := &internal.RawMouse{Button: tc.button, X: tc.x, Action: action}
 		for _, ev := range s.Process(raw) {
 			got = append(got, ev.Type())
 			checkClickEvent(t, ev, hit.result, tc.button, tc.count)
 		}
-		if action == event.MouseDown {
+		if action == mouse.ActionDown {
 			want = append(want, event.EventMouseDown)
 		} else {
 			want = append(want, event.EventMouseUp)
 		}
-		if tc.button == event.ButtonRight && action == timing {
+		if tc.button == mouse.ButtonRight && action == timing {
 			want = append(want, event.EventContextMenu)
 		}
 	}
@@ -203,15 +205,15 @@ func checkClickCase(
 
 func checkClickEvent(
 	t *testing.T,
-	ev event.Event,
+	ev internal.Result,
 	target event.EventTarget,
-	button event.MouseButton,
+	button mouse.Button,
 	count int,
 ) {
 	t.Helper()
 
-	m, ok := ev.(*event.MouseEvent)
-	if !ok || m.Target() != target || m.Button != button {
+	m, ok := ev.Event.(*event.MouseEvent)
+	if !ok || ev.Destination != target || m.Target() != nil || m.Button != button {
 		t.Fatalf("unexpected event: %+v", ev)
 	}
 	if ev.Type() != event.EventContextMenu && m.ClickCount != count {
@@ -220,12 +222,12 @@ func checkClickEvent(
 }
 
 func TestClickRequiresSameTarget(t *testing.T) {
-	for _, button := range []event.MouseButton{event.ButtonLeft, event.ButtonRight} {
-		hit := &stubHitTester{result: event.NewTarget()}
+	for _, button := range []mouse.Button{mouse.ButtonLeft, mouse.ButtonRight} {
+		hit := &stubHitTester{result: new(internaldom.Target)}
 		s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
 		s.Process(&internal.RawMouse{Button: button})
-		hit.result = event.NewTarget()
-		up := s.Process(&internal.RawMouse{Button: button, Action: event.MouseUp})
+		hit.result = new(internaldom.Target)
+		up := s.Process(&internal.RawMouse{Button: button, Action: mouse.ActionUp})
 		if containsType(up, event.EventClick) || containsType(up, event.EventAuxClick) {
 			t.Errorf("button %v clicked a different target", button)
 		}
@@ -233,21 +235,22 @@ func TestClickRequiresSameTarget(t *testing.T) {
 }
 
 func TestComposition(t *testing.T) {
-	target := event.NewTarget()
+	target := new(internaldom.Target)
 	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
 	for _, raw := range []internal.RawComposition{
 		{Type: event.EventCompositionStart},
 		{Type: event.EventCompositionUpdate, Data: "日本", Cursor: 3,
-			Clauses: []event.CompositionClause{{End: 3, Kind: event.ClauseTarget}}},
+			Clauses: []composition.Clause{{End: 3, Kind: composition.ClauseTarget}}},
 		{Type: event.EventCompositionEnd, Data: "日本"},
 	} {
 		out := s.Process(&raw)
 		if len(out) != 1 {
 			t.Fatalf("%s: got %d events", raw.Type, len(out))
 		}
-		ce, ok := out[0].(*event.CompositionEvent)
+		ce, ok := out[0].Event.(*event.CompositionEvent)
 		if !ok || ce.Type() != raw.Type || ce.Data != raw.Data || ce.Cursor != raw.Cursor ||
-			!slices.Equal(ce.Clauses, raw.Clauses) || ce.Target() != target || !ce.Bubbles() {
+			!slices.Equal(ce.Clauses, raw.Clauses) ||
+			out[0].Destination != target || !ce.Bubbles() {
 			t.Errorf("%s: got %#v", raw.Type, out[0])
 		}
 		out = s.Process(&internal.RawKey{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
@@ -255,19 +258,19 @@ func TestComposition(t *testing.T) {
 		if len(out) == 0 || (len(out) == 1) != active {
 			t.Fatalf("%s: paste synthesis %v", raw.Type, out)
 		}
-		if ke, ok := out[0].(*event.KeyEvent); !ok || ke.IsComposing != active {
+		if ke, ok := out[0].Event.(*event.KeyEvent); !ok || ke.IsComposing != active {
 			t.Errorf("%s: got %#v", raw.Type, out[0])
 		}
 	}
 }
 
 func TestKeyboardContextMenu(t *testing.T) {
-	target := event.NewTarget()
+	target := new(internaldom.Target)
 	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
 	for _, k := range []key.Key{{Code: key.KeyMenu}, {Code: key.KeyF10, Mod: key.ModShift}} {
 		evs := s.Process(&internal.RawKey{Key: k})
 		if len(evs) != 2 || evs[0].Type() != event.EventKeyDown ||
-			evs[1].Type() != event.EventContextMenu || evs[1].Target() != target {
+			evs[1].Type() != event.EventContextMenu || evs[1].Destination != target {
 			t.Errorf("%v: want keydown then contextmenu at focus, got %v", k, evs)
 		}
 		if up := s.Process(&internal.RawKey{Key: k, Up: true}); len(up) != 1 {
@@ -286,11 +289,11 @@ func TestSynthesizerHitTolerance(t *testing.T) {
 		{"pixels", internal.PixelTolerance, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			hit := &stubHitTester{result: event.NewTarget()}
+			hit := &stubHitTester{result: new(internaldom.Target)}
 			opts := internal.SynthesizerOptions{ClickRadius: tc.radius}
 			s := internal.NewSynthesizer(hit, nil, opts)
-			s.Process(&internal.RawMouse{Button: event.ButtonLeft})
-			up := &internal.RawMouse{X: 2, Button: event.ButtonLeft, Action: event.MouseUp}
+			s.Process(&internal.RawMouse{Button: mouse.ButtonLeft})
+			up := &internal.RawMouse{X: 2, Button: mouse.ButtonLeft, Action: mouse.ActionUp}
 			clicked := false
 			for _, ev := range s.Process(up) {
 				clicked = clicked || ev.Type() == event.EventClick
@@ -305,18 +308,18 @@ func TestSynthesizerHitTolerance(t *testing.T) {
 func TestSynthesizer_ClickWithinTolerance(t *testing.T) {
 	t.Parallel()
 
-	target := event.NewTarget()
+	target := new(internaldom.Target)
 	hit := &stubHitTester{result: target}
 	focus := &stubFocus{target: target}
 	s := internal.NewSynthesizer(hit, focus, internal.SynthesizerOptions{ClickRadius: 3})
 
 	// Mouse down at (5,5).
-	evts := s.Process(&internal.RawMouse{X: 5, Y: 5, Button: event.ButtonLeft})
+	evts := s.Process(&internal.RawMouse{X: 5, Y: 5, Button: mouse.ButtonLeft})
 	hasType(t, evts, event.EventMouseDown)
 
 	// Mouse up at (6,5) — within 3-cell tolerance → click synthesized.
 	evts = s.Process(&internal.RawMouse{
-		X: 6, Y: 5, Button: event.ButtonLeft, Action: event.MouseUp,
+		X: 6, Y: 5, Button: mouse.ButtonLeft, Action: mouse.ActionUp,
 	})
 	hasType(t, evts, event.EventMouseUp)
 	hasType(t, evts, event.EventClick)
@@ -325,24 +328,24 @@ func TestSynthesizer_ClickWithinTolerance(t *testing.T) {
 func TestSynthesizer_DragBeyondTolerance(t *testing.T) {
 	t.Parallel()
 
-	target := event.NewTarget()
+	target := new(internaldom.Target)
 	hit := &stubHitTester{result: target}
 	focus := &stubFocus{target: target}
 	s := internal.NewSynthesizer(hit, focus, internal.SynthesizerOptions{ClickRadius: 3})
 
 	// Mouse down.
-	s.Process(&internal.RawMouse{X: 0, Y: 0, Button: event.ButtonLeft})
+	s.Process(&internal.RawMouse{X: 0, Y: 0, Button: mouse.ButtonLeft})
 
 	// Move beyond tolerance (>3 cells).
 	evts := s.Process(&internal.RawMouse{
-		X: 10, Y: 0, Button: event.ButtonLeft, Action: event.MouseMove,
+		X: 10, Y: 0, Button: mouse.ButtonLeft, Action: mouse.ActionMove,
 	})
 	hasType(t, evts, event.EventMouseMove)
 	hasType(t, evts, event.EventDrag)
 
 	// Mouse up — no click because drag cancelled it.
 	evts = s.Process(&internal.RawMouse{
-		X: 10, Y: 0, Button: event.ButtonLeft, Action: event.MouseUp,
+		X: 10, Y: 0, Button: mouse.ButtonLeft, Action: mouse.ActionUp,
 	})
 	hasType(t, evts, event.EventMouseUp)
 	if containsType(evts, event.EventClick) {
@@ -353,7 +356,7 @@ func TestSynthesizer_DragBeyondTolerance(t *testing.T) {
 func TestSynthesizer_ResolvesHitTarget(t *testing.T) {
 	t.Parallel()
 
-	target := event.NewTarget()
+	target := new(internaldom.Target)
 	hit := &stubHitTester{result: target}
 	focus := &stubFocus{}
 	s := internal.NewSynthesizer(hit, focus, internal.SynthesizerOptions{})
@@ -362,7 +365,7 @@ func TestSynthesizer_ResolvesHitTarget(t *testing.T) {
 	if len(evts) == 0 {
 		t.Fatal("expected event from synthesizer")
 	}
-	me, ok := evts[0].(*event.MouseEvent)
+	me, ok := evts[0].Event.(*event.MouseEvent)
 	if !ok {
 		t.Fatal("expected *MouseEvent")
 	}
@@ -381,31 +384,28 @@ func (c *stubClipboard) GetClipboard() string     { return c.data }
 func (c *stubClipboard) SetClipboard(text string) { c.data = text }
 func (c *stubClipboard) RequestClipboard()        { c.requested = true }
 
-func TestPaste_BracketedSequence_BecomesSinglePasteEvent(t *testing.T) {
+func TestPaste_BracketedSequence_BecomesSingleClipboardEvent(t *testing.T) {
 	t.Parallel()
 
 	s := internal.NewSynthesizer(nil, nil, internal.SynthesizerOptions{})
 
 	evts := s.Process(&internal.RawPaste{Text: "hello"})
 
-	var pasteEvt *event.PasteEvent
-	for _, ev := range evts {
-		if pe, ok := ev.(*event.PasteEvent); ok {
-			pasteEvt = pe
-			break
-		}
+	if len(evts) != 1 {
+		t.Fatalf("bracketed paste produced %d events, want 1", len(evts))
 	}
-	if pasteEvt == nil {
-		t.Fatal("expected a PasteEvent from bracketed paste sequence")
+	paste, ok := evts[0].Event.(*event.ClipboardEvent)
+	if !ok || paste.Type() != event.EventPaste || !paste.Bubbles() {
+		t.Fatalf("expected a bubbling clipboard paste, got %v", evts[0])
 	}
-	if pasteEvt.Text != "hello" {
-		t.Errorf("PasteEvent.Text = %q, want %q", pasteEvt.Text, "hello")
+	if paste.Text() != "hello" {
+		t.Errorf("paste text = %q, want hello", paste.Text())
 	}
 }
 
 // stubSelectionProvider is an in-memory SelectionProvider.
 type stubSelectionProvider struct {
-	*event.Target
+	*internaldom.Target
 	selected string
 }
 
@@ -416,7 +416,7 @@ func TestClipboard_CopyCut_FromSelectionProvider(t *testing.T) {
 	t.Parallel()
 
 	focusedObj := &stubSelectionProvider{
-		Target:   event.NewTarget(),
+		Target:   new(internaldom.Target),
 		selected: "selected text",
 	}
 	focus := &stubFocus{target: focusedObj}
@@ -427,7 +427,7 @@ func TestClipboard_CopyCut_FromSelectionProvider(t *testing.T) {
 	evts := s.Process(&internal.RawKey{Key: key.Key{Code: 'c', Mod: key.ModCtrl}})
 	var copyEvt *event.ClipboardEvent
 	for _, ev := range evts {
-		if ce, ok := ev.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardCopy {
+		if ce, ok := ev.Event.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardCopy {
 			copyEvt = ce
 			break
 		}
@@ -441,7 +441,7 @@ func TestClipboard_CopyCut_FromSelectionProvider(t *testing.T) {
 	if got := copyEvt.Text(); got != "selected text" {
 		t.Errorf("copy text = %q, want %q", got, "selected text")
 	}
-	// Note: Synthesizer no longer calls SetClipboard; Document handler does.
+
 	if cb.data != "" {
 		t.Errorf("synthesizer should not write to clipboard directly; got %q", cb.data)
 	}
@@ -450,7 +450,7 @@ func TestClipboard_CopyCut_FromSelectionProvider(t *testing.T) {
 	evts = s.Process(&internal.RawKey{Key: key.Key{Code: 'x', Mod: key.ModCtrl}})
 	var cutEvt *event.ClipboardEvent
 	for _, ev := range evts {
-		if ce, ok := ev.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardCut {
+		if ce, ok := ev.Event.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardCut {
 			cutEvt = ce
 			break
 		}
@@ -482,7 +482,7 @@ func TestClipboard_Synthesizer_PlatformShortcuts(t *testing.T) {
 			evts := s.Process(&internal.RawKey{Key: tt.key})
 			var ce *event.ClipboardEvent
 			for _, e := range evts {
-				if c, ok := e.(*event.ClipboardEvent); ok && c.ClipType == tt.want {
+				if c, ok := e.Event.(*event.ClipboardEvent); ok && c.ClipType == tt.want {
 					ce = c
 					break
 				}
@@ -503,8 +503,12 @@ func TestClipboard_Paste_FromCtrlV_AndBracketedPaste(t *testing.T) {
 	evts := s.Process(&internal.RawKey{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
 	var foundPaste bool
 	for _, ev := range evts {
-		if ce, ok := ev.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardPaste {
+		if ce, ok := ev.Event.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardPaste {
+			if len(ce.Item) != 0 {
+				t.Fatalf("expected Ctrl+V to request formats, got %q", ce.Item)
+			}
 			foundPaste = true
+
 			break
 		}
 	}
@@ -516,7 +520,7 @@ func TestClipboard_Paste_FromCtrlV_AndBracketedPaste(t *testing.T) {
 	evts = s.Process(&internal.RawPaste{Text: "pasted"})
 	var pasteEvt *event.ClipboardEvent
 	for _, ev := range evts {
-		if ce, ok := ev.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardPaste {
+		if ce, ok := ev.Event.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardPaste {
 			pasteEvt = ce
 			break
 		}
@@ -537,7 +541,7 @@ func TestEngine_DispatchesResizeOnViewportChange(t *testing.T) {
 	if len(evts) != 1 {
 		t.Fatalf("expected 1 event for resize, got %d", len(evts))
 	}
-	re, ok := evts[0].(*event.ResizeEvent)
+	re, ok := evts[0].Event.(*event.ResizeEvent)
 	if !ok {
 		t.Fatalf("expected *ResizeEvent, got %T", evts[0])
 	}
@@ -546,14 +550,14 @@ func TestEngine_DispatchesResizeOnViewportChange(t *testing.T) {
 	}
 }
 
-func hasType(t *testing.T, evts []event.Event, typ event.EventType) {
+func hasType(t *testing.T, evts []internal.Result, typ event.EventType) {
 	t.Helper()
 	if !containsType(evts, typ) {
 		t.Errorf("expected event type %q in %v", typ, typeNames(evts))
 	}
 }
 
-func containsType(evts []event.Event, typ event.EventType) bool {
+func containsType(evts []internal.Result, typ event.EventType) bool {
 	for _, e := range evts {
 		if e.Type() == typ {
 			return true
@@ -562,7 +566,7 @@ func containsType(evts []event.Event, typ event.EventType) bool {
 	return false
 }
 
-func typeNames(evts []event.Event) []event.EventType {
+func typeNames(evts []internal.Result) []event.EventType {
 	names := make([]event.EventType, len(evts))
 	for i, e := range evts {
 		names[i] = e.Type()
@@ -584,30 +588,24 @@ func (m *mockDomNode) EventTarget() event.EventTarget {
 	return m
 }
 
-func (m *mockDomNode) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
-	return m.target.AddEventListener(typ, fn, opts...)
-}
-
-func (m *mockDomNode) ListenerSnapshot(
+func (m *mockDomNode) AddEventListener(
 	typ event.EventType,
-) interest.Snapshot[event.Listener] {
-	return m.target.ListenerSnapshot(typ)
-}
-
-func (m *mockDomNode) RemoveRegistration(id uint64) {
-	m.target.RemoveRegistration(id)
+	fn event.Listener,
+	opts ...event.ListenerOption,
+) event.Subscription {
+	return m.target.AddEventListener(typ, fn, opts...)
 }
 
 func TestSynthesizer_HoverTransitions(t *testing.T) {
 	t.Parallel()
 
 	// Create three nodes: root -> parent -> child
-	root := &mockDomNode{target: event.NewTarget()}
-	parent := &mockDomNode{target: event.NewTarget(), parent: root}
-	child := &mockDomNode{target: event.NewTarget(), parent: parent}
+	root := &mockDomNode{target: new(internaldom.Target)}
+	parent := &mockDomNode{target: new(internaldom.Target), parent: root}
+	child := &mockDomNode{target: new(internaldom.Target), parent: parent}
 
 	// Another branch: root -> sibling
-	sibling := &mockDomNode{target: event.NewTarget(), parent: root}
+	sibling := &mockDomNode{target: new(internaldom.Target), parent: root}
 
 	hit := &stubHitTester{}
 	focus := &stubFocus{}
@@ -615,7 +613,7 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 
 	// 1. Initial move to parent: should enter root and parent
 	hit.result = parent
-	evts := s.Process(&internal.RawMouse{X: 1, Y: 1, Action: event.MouseMove})
+	evts := s.Process(&internal.RawMouse{X: 1, Y: 1, Action: mouse.ActionMove})
 
 	// Expecting:
 	// - mouseover on parent (bubbles)
@@ -639,7 +637,7 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 
 	// 2. Move from parent to child: should enter child only
 	hit.result = child
-	evts = s.Process(&internal.RawMouse{X: 1, Y: 2, Action: event.MouseMove})
+	evts = s.Process(&internal.RawMouse{X: 1, Y: 2, Action: mouse.ActionMove})
 
 	// Expecting:
 	// - mouseout on parent
@@ -663,7 +661,7 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 
 	// 3. Move from child to sibling: should leave child and parent, enter sibling
 	hit.result = sibling
-	evts = s.Process(&internal.RawMouse{X: 2, Y: 1, Action: event.MouseMove})
+	evts = s.Process(&internal.RawMouse{X: 2, Y: 1, Action: mouse.ActionMove})
 
 	// Expecting:
 	// - mouseout on child
@@ -693,15 +691,15 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 // BenchmarkSynthesizer_ClickStream_1k measures the cost of processing 1000
 // mousedown+mouseup pairs through the synthesizer.
 func BenchmarkSynthesizer_ClickStream_1k(b *testing.B) {
-	target := event.NewTarget()
+	target := new(internaldom.Target)
 	hit := &stubHitTester{result: target}
 	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
 
 	for b.Loop() {
 		for range 1000 {
-			s.Process(&internal.RawMouse{X: 5, Y: 5, Button: event.ButtonLeft})
+			s.Process(&internal.RawMouse{X: 5, Y: 5, Button: mouse.ButtonLeft})
 			s.Process(&internal.RawMouse{
-				X: 5, Y: 5, Button: event.ButtonLeft, Action: event.MouseUp,
+				X: 5, Y: 5, Button: mouse.ButtonLeft, Action: mouse.ActionUp,
 			})
 		}
 	}
@@ -710,11 +708,11 @@ func BenchmarkSynthesizer_ClickStream_1k(b *testing.B) {
 // BenchmarkSynthesizer_HoverTransition_Sibling measures the cost of transitioning
 // the mouse between siblings (where the common ancestor is their direct parent).
 func BenchmarkSynthesizer_HoverTransition_Sibling(b *testing.B) {
-	root := &mockDomNode{target: event.NewTarget()}
-	parent := &mockDomNode{target: event.NewTarget(), parent: root}
+	root := &mockDomNode{target: new(internaldom.Target)}
+	parent := &mockDomNode{target: new(internaldom.Target), parent: root}
 
-	siblingA := &mockDomNode{target: event.NewTarget(), parent: parent}
-	siblingB := &mockDomNode{target: event.NewTarget(), parent: parent}
+	siblingA := &mockDomNode{target: new(internaldom.Target), parent: parent}
+	siblingB := &mockDomNode{target: new(internaldom.Target), parent: parent}
 
 	hit := &stubHitTester{}
 	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
@@ -726,7 +724,7 @@ func BenchmarkSynthesizer_HoverTransition_Sibling(b *testing.B) {
 		} else {
 			hit.result = siblingB
 		}
-		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Action: event.MouseMove})
+		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Action: mouse.ActionMove})
 	}
 }
 
@@ -734,19 +732,19 @@ func BenchmarkSynthesizer_HoverTransition_Sibling(b *testing.B) {
 // the mouse between two elements in different deep subtrees (where the common ancestor is the root).
 func BenchmarkSynthesizer_HoverTransition_DeepTree(b *testing.B) {
 	const depth = 16
-	root := &mockDomNode{target: event.NewTarget()}
+	root := &mockDomNode{target: new(internaldom.Target)}
 
 	// Branch A
 	var lastA dom.Node = root
 	for range depth {
-		node := &mockDomNode{target: event.NewTarget(), parent: lastA}
+		node := &mockDomNode{target: new(internaldom.Target), parent: lastA}
 		lastA = node
 	}
 
 	// Branch B
 	var lastB dom.Node = root
 	for range depth {
-		node := &mockDomNode{target: event.NewTarget(), parent: lastB}
+		node := &mockDomNode{target: new(internaldom.Target), parent: lastB}
 		lastB = node
 	}
 
@@ -760,6 +758,6 @@ func BenchmarkSynthesizer_HoverTransition_DeepTree(b *testing.B) {
 		} else {
 			hit.result = lastB
 		}
-		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Action: event.MouseMove})
+		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Action: mouse.ActionMove})
 	}
 }

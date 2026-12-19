@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/event/interest"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/runtime"
@@ -27,7 +27,7 @@ import (
 // tray items on one shared OS event loop. It is the only way to run a GFX
 // application; build one with [New] and a backend.
 type App struct {
-	event.Target
+	listeners
 	// Configuration and backend shared by all windows.
 	cfg      AppConfig
 	menu     menu.Menu
@@ -185,7 +185,9 @@ func New(b backend.Backend, cfg AppConfig) (*App, error) {
 		resolved: resolved,
 	}
 	a.platform = runtime.NewPlatformServices(a.clipboard(), a.traits(), &a.traySupported)
-	interest.BindOwner(&a.Target, a.checkRegistration)
+	storage := new(internaldom.Target)
+	internaldom.BindOwner(storage, a.checkRegistration)
+	a.listeners = storage
 
 	return a, nil
 }
@@ -350,6 +352,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	a.traySupported.Store(a.be.SupportsTray())
 	a.life.ctx, a.life.cancel = context.WithCancel(scheduler.WithScheduler(ctx, &a.callbacks))
+	a.callbacks.dispatch.Context = scheduler.WithTask(a.life.ctx, &a.callbacks)
 	defer a.life.cancel()
 
 	woken := make(chan struct{})

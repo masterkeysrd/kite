@@ -29,14 +29,14 @@ type TextAreaElement struct {
 }
 
 var (
-	_ event.SelectionProvider    = (*TextAreaElement)(nil)
-	_ event.DefaultActionHandler = (*TextAreaElement)(nil)
-	_ Element                    = (*TextAreaElement)(nil)
-	_ dom.Focusable              = (*TextAreaElement)(nil)
-	_ dom.Disableable            = (*TextAreaElement)(nil)
-	_ dom.FormControl            = (*TextAreaElement)(nil)
-	_ dom.CaretOwner             = (*TextAreaElement)(nil)
-	_ text.Owner                 = (*TextAreaElement)(nil)
+	_ event.SelectionProvider  = (*TextAreaElement)(nil)
+	_ dom.DefaultActionHandler = (*TextAreaElement)(nil)
+	_ Element                  = (*TextAreaElement)(nil)
+	_ dom.Focusable            = (*TextAreaElement)(nil)
+	_ dom.Disableable          = (*TextAreaElement)(nil)
+	_ dom.FormControl          = (*TextAreaElement)(nil)
+	_ dom.CaretOwner           = (*TextAreaElement)(nil)
+	_ text.Owner               = (*TextAreaElement)(nil)
 )
 
 var textAreaStyles = struct {

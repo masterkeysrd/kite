@@ -3,8 +3,6 @@ package theme
 import (
 	"image/color"
 	"testing"
-
-	"github.com/masterkeysrd/kite/core/event"
 )
 
 func TestPreferenceResolveAndWithSystem(t *testing.T) {
@@ -91,7 +89,7 @@ func TestReducedTransparency(t *testing.T) {
 	}
 }
 
-func TestStringsAndEvents(t *testing.T) {
+func TestStrings(t *testing.T) {
 	if PreferenceSystem.String() != "system" || PreferenceLight.String() != "light" || PreferenceDark.String() != "dark" {
 		t.Fatal("unexpected Preference.String() output")
 	}
@@ -104,18 +102,5 @@ func TestStringsAndEvents(t *testing.T) {
 	}
 	if (Theme{}).HasAccent() {
 		t.Fatal("zero Theme must report HasAccent() == false")
-	}
-
-	ce := NewChangeEvent(Theme{SystemScheme: SchemeDark, Scheme: SchemeDark})
-	if ce.Type() != event.EventThemeChange || ce.Theme.Scheme != SchemeDark {
-		t.Fatalf("unexpected ChangeEvent: %+v", ce)
-	}
-	be := NewBackdropEvent(true, BackdropWindow)
-	if be.Type() != event.EventBackdropChange || !be.Active || be.Backdrop != BackdropWindow {
-		t.Fatalf("unexpected BackdropEvent: %+v", be)
-	}
-	beOff := NewBackdropEvent(false, BackdropWindow)
-	if beOff.Active || beOff.Backdrop != BackdropOpaque {
-		t.Fatalf("expected inactive BackdropEvent to report BackdropOpaque, got %+v", beOff)
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/tray"
 	"golang.org/x/sys/windows"
 )
@@ -557,26 +558,26 @@ func (t *Tray) handleCallback(lParam uintptr) {
 	if t.version4 {
 		switch ev {
 		case ninSelect, ninKeySelect:
-			t.triggerClick(tray.ButtonLeft)
+			t.triggerClick(mouse.ButtonLeft)
 		case wmContextMenu:
 			t.handleRightClick()
 		case wmMButtonUp:
-			t.triggerClick(tray.ButtonMiddle)
+			t.triggerClick(mouse.ButtonMiddle)
 		}
 		return
 	}
 
 	switch ev {
 	case wmLButtonUp:
-		t.triggerClick(tray.ButtonLeft)
+		t.triggerClick(mouse.ButtonLeft)
 	case wmRButtonUp:
 		t.handleRightClick()
 	case wmMButtonUp:
-		t.triggerClick(tray.ButtonMiddle)
+		t.triggerClick(mouse.ButtonMiddle)
 	}
 }
 
-func (t *Tray) triggerClick(btn tray.Button) {
+func (t *Tray) triggerClick(btn mouse.Button) {
 	t.mu.Lock()
 	cb := t.onClick
 	hasMenu := !t.menu.IsEmpty()
@@ -591,7 +592,7 @@ func (t *Tray) triggerClick(btn tray.Button) {
 		})
 		return
 	}
-	if btn == tray.ButtonLeft && hasMenu {
+	if btn == mouse.ButtonLeft && hasMenu {
 		t.showContextMenu()
 	}
 }
@@ -609,7 +610,7 @@ func (t *Tray) handleRightClick() {
 	if cb != nil {
 		anchor, hasAnchor := t.anchorRect()
 		cb(tray.ClickEvent{
-			Button:    tray.ButtonRight,
+			Button:    mouse.ButtonRight,
 			Anchor:    anchor,
 			HasAnchor: hasAnchor,
 		})

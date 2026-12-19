@@ -5,22 +5,12 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/internal/event/interest"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
-type mockTarget struct{}
+type mockTarget struct{ internaldom.Target }
 
-func (m *mockTarget) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
-	return nil
-}
-func (m *mockTarget) ListenerSnapshot(
-	typ event.EventType,
-) interest.Snapshot[event.Listener] {
-	return event.NewTarget().ListenerSnapshot(typ)
-}
-
-func (m *mockTarget) RemoveRegistration(id uint64)   {}
 func (m *mockTarget) EventTarget() event.EventTarget { return m }
 
 // probeFragment returns the cached probe fragment, or nil when the layout

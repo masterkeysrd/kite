@@ -509,6 +509,9 @@ type memoryForm struct {
 }
 
 var _ dom.FormElement = (*memoryForm)(nil)
+var _ dom.Wrapper = (*memoryForm)(nil)
+
+func (f *memoryForm) Unwrap() dom.Node { return f.Element }
 
 func (f *memoryForm) Values() map[string]any {
 	return maps.Clone(f.values)
@@ -526,7 +529,7 @@ func (f *memoryForm) Submit() {
 }
 
 func (f *memoryForm) Reset() {
-	e := &formReset{BaseEvent: event.NewBaseEvent(event.EventReset, f, true)}
+	e := &formReset{BaseEvent: event.New(event.EventReset, event.Init{Bubbles: true})}
 	internaldom.NewDispatcher().Dispatch(e, []event.EventTarget{f})
 	if !e.DefaultPrevented() {
 		clear(f.values)

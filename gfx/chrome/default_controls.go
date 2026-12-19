@@ -4,7 +4,7 @@ import (
 	"image"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -55,7 +55,9 @@ func controlLookFor(chrome backend.TitleBarChrome, dark bool) controlLook {
 	}
 }
 
-func isDark(env MenuEnv) bool { return env.Theme.Scheme == event.ColorSchemeDark }
+func isDark(env MenuEnv) bool {
+	return env.Theme.Scheme == theme.SchemeDark
+}
 
 // trafficLight is the dot colour of a control in the circles look.
 func trafficLight(kind ControlKind, focused bool) style.Color {

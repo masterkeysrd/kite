@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -267,8 +267,8 @@ func TestBackend_Mock_OutputBuffer(t *testing.T) {
 func TestRawInputDelivery(t *testing.T) {
 	b := headless.New(80, 24)
 	for _, want := range []backend.RawEvent{
-		&backend.RawMouseEvent{Action: event.MouseMove, X: 2},
-		&backend.RawMouseEvent{Action: event.MouseWheel, DeltaY: -1},
+		&backend.RawMouseEvent{Action: mouse.ActionMove, X: 2},
+		&backend.RawMouseEvent{Action: mouse.ActionWheel, DeltaY: -1},
 		&backend.RawFocusEvent{Focused: true},
 		&backend.RawPasteEvent{Text: "pasted"},
 		&backend.RawFocusEvent{Focused: false},

@@ -444,6 +444,11 @@ func pinNotice(doc dom.Document, notice dom.Element) func() {
 
 ## Props shared by every element
 
+`OnPasteCapture` and `OnPaste` receive the same `*event.ClipboardEvent`, including
+for bracketed paste. Check `Formats()` and prevent default in either listener to block
+insertion into `Input` or `TextArea` before requesting a format with `Read(mime).Then`.
+See [Clipboard](../platforms/clipboard.md).
+
 `ElementProps` holds the common attributes and typed event listeners accepted by every `term.*` tag:
 
 <!-- genref:start props pkg=term/ui type=ElementProps omit_suffix=Capture details="Shared props (`ui.ElementProps`)" -->

@@ -3,7 +3,6 @@ package dom
 import (
 	"iter"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
@@ -43,7 +42,7 @@ type AnchoredOverlay interface {
 
 // Host is the event target that presents one document outside its node tree.
 type Host interface {
-	event.EventTarget
+	EventTarget
 
 	// Document returns the hosted tree during setup or on the host loop.
 	Document() Document
@@ -57,7 +56,7 @@ type Host interface {
 // DOM nodes do not own dirty flags, layout state, or computed style — those
 // live on render.Object.
 type Node interface {
-	event.EventTarget
+	EventTarget
 
 	// Kind returns the kind of this node (Document, Element, or Text).
 	Kind() Kind
@@ -125,7 +124,7 @@ type Node interface {
 	// EventTarget returns the user-visible event target for this node. For
 	// nodes in a UA shadow subtree, this returns the host element; otherwise
 	// it returns the node itself (ADR-0036).
-	EventTarget() event.EventTarget
+	EventTarget() EventTarget
 }
 
 type Wrapper interface{ Unwrap() Node }
@@ -200,7 +199,7 @@ type Element interface {
 	Scroll() (x, y float32)
 
 	// ScrollTo sets the raw scroll offset to (x, y) and marks the element
-	// for a paint update (DirtyScroll). Dispatches event.EventScroll.
+	// for a paint update (DirtyScroll). A host queues the change for notification.
 	ScrollTo(x, y float32)
 
 	// ScrollBy shifts the raw scroll offset by (dx, dy).

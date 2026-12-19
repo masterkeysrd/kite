@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/mouse"
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -83,7 +84,7 @@ func TestPointerInputFrameRequests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			before, beforeWake := env.FrameCount(), wakes
 			if tc.dy == 0 {
-				eng.SendMouse(tc.x, 10, 0, event.MouseMove)
+				eng.SendMouse(tc.x, 10, 0, mouse.ActionMove)
 			} else {
 				eng.SendWheel(tc.x, 10, 0, tc.dy)
 			}
@@ -111,7 +112,7 @@ func TestPointerListenersAndPendingFrames(t *testing.T) {
 	})
 	env.Window.Body().AppendChild(box)
 	env.Flush()
-	move := func() { eng.SendMouse(10, 10, event.ButtonNone, event.MouseMove) }
+	move := func() { eng.SendMouse(10, 10, mouse.ButtonNone, mouse.ActionMove) }
 	move()
 	if !eng.StepFrame() {
 		t.Fatal("missing hover frame")
@@ -177,8 +178,8 @@ func TestScrollbarRange(t *testing.T) {
 			}
 			if tc.draws > 0 {
 				env.Click(95, 80)
-				env.Window.SendMouse(95, 15, event.ButtonNone, event.MouseMove)
-				env.Window.SendMouse(95, 15, event.ButtonLeft, event.MouseDown)
+				env.Window.SendMouse(95, 15, mouse.ButtonNone, mouse.ActionMove)
+				env.Window.SendMouse(95, 15, mouse.ButtonLeft, mouse.ActionDown)
 				env.Flush()
 			}
 			var bars []backend.Rect
@@ -203,8 +204,8 @@ func TestScrollbarRange(t *testing.T) {
 				bars[0].BorderColor.A != 0.5 || bars[1].Background.A != wantAlpha {
 				t.Errorf("unexpected inset tracks: %+v", bars)
 			}
-			env.Window.SendMouse(95, 80, event.ButtonLeft, event.MouseMove)
-			env.Window.SendMouse(95, 80, event.ButtonLeft, event.MouseUp)
+			env.Window.SendMouse(95, 80, mouse.ButtonLeft, mouse.ActionMove)
+			env.Window.SendMouse(95, 80, mouse.ButtonLeft, mouse.ActionUp)
 			env.Flush()
 			if sx, sy := box.Scroll(); sx != 0 || sy != 0 || downs != 0 {
 				t.Errorf("disabled track: scroll=(%g,%g), downs=%d", sx, sy, downs)
@@ -431,7 +432,7 @@ func TestScrollbarThumbDragToScroll(t *testing.T) {
 
 	// Y track length = 90, thumb length = 20, maxOffset = 70, maxScroll = 500 - 90 = 410.
 	// Y thumb at scroll=0 spans X=[92, 98), Y=[0, 20).
-	eng.SendMouse(95, 10, event.ButtonLeft, event.MouseDown) // mousedown on Y thumb
+	eng.SendMouse(95, 10, mouse.ButtonLeft, mouse.ActionDown) // mousedown on Y thumb
 	eng.StepFrame()
 	if clicks != 0 || downs != 0 || eng.FocusedTarget() != other {
 		t.Fatalf("scrollbar thumb mousedown leaked DOM events/focus: clicks=%d downs=%d focused=%v", clicks, downs, eng.FocusedTarget())
@@ -441,7 +442,7 @@ func TestScrollbarThumbDragToScroll(t *testing.T) {
 	}
 
 	// Drag outside container bounds (X=150) by +35px (half of maxOffset=70).
-	eng.SendMouse(150, 45, event.ButtonLeft, event.MouseMove)
+	eng.SendMouse(150, 45, mouse.ButtonLeft, mouse.ActionMove)
 	eng.StepFrame()
 	_, sy := box.Scroll()
 	wantMid := float32(410) / 2
@@ -450,7 +451,7 @@ func TestScrollbarThumbDragToScroll(t *testing.T) {
 	}
 
 	// Drag past bottom -> clamps to maxScroll=410.
-	eng.SendMouse(150, 150, event.ButtonLeft, event.MouseMove)
+	eng.SendMouse(150, 150, mouse.ButtonLeft, mouse.ActionMove)
 	eng.StepFrame()
 	_, sy = box.Scroll()
 	if sy != 410 {
@@ -458,9 +459,9 @@ func TestScrollbarThumbDragToScroll(t *testing.T) {
 	}
 
 	// Release pointer capture; subsequent move must not change scroll.
-	eng.SendMouse(150, 150, event.ButtonLeft, event.MouseUp)
+	eng.SendMouse(150, 150, mouse.ButtonLeft, mouse.ActionUp)
 	eng.StepFrame()
-	eng.SendMouse(150, 10, event.ButtonNone, event.MouseMove)
+	eng.SendMouse(150, 10, mouse.ButtonNone, mouse.ActionMove)
 	eng.StepFrame()
 	_, sy = box.Scroll()
 	if sy != 410 {
@@ -468,14 +469,14 @@ func TestScrollbarThumbDragToScroll(t *testing.T) {
 	}
 
 	// Horizontal thumb drag: X thumb at scroll=0 spans X=[0, 20), Y=[92, 98).
-	eng.SendMouse(10, 95, event.ButtonLeft, event.MouseDown)
-	eng.SendMouse(45, 140, event.ButtonLeft, event.MouseMove)
+	eng.SendMouse(10, 95, mouse.ButtonLeft, mouse.ActionDown)
+	eng.SendMouse(45, 140, mouse.ButtonLeft, mouse.ActionMove)
 	eng.StepFrame()
 	sx, _ := box.Scroll()
 	if sx != wantMid {
 		t.Fatalf("midpoint drag scrollX = %g, want %g", sx, wantMid)
 	}
-	eng.SendMouse(45, 140, event.ButtonLeft, event.MouseUp)
+	eng.SendMouse(45, 140, mouse.ButtonLeft, mouse.ActionUp)
 	eng.StepFrame()
 }
 
@@ -502,9 +503,9 @@ func TestScrollbarTrackClickToPage(t *testing.T) {
 	env.Flush()
 
 	// Viewport is 90x90. Y thumb at scroll=0 is at Y=[0, 22.5]. Click track below at Y=60.
-	eng.SendMouse(95, 60, event.ButtonLeft, event.MouseDown)
+	eng.SendMouse(95, 60, mouse.ButtonLeft, mouse.ActionDown)
 	eng.StepFrame()
-	eng.SendMouse(95, 60, event.ButtonLeft, event.MouseUp)
+	eng.SendMouse(95, 60, mouse.ButtonLeft, mouse.ActionUp)
 	eng.StepFrame()
 	if clicks != 0 || downs != 0 || eng.FocusedTarget() != other {
 		t.Fatalf("track click leaked DOM events/focus: clicks=%d downs=%d", clicks, downs)
@@ -515,9 +516,9 @@ func TestScrollbarTrackClickToPage(t *testing.T) {
 	}
 
 	// Page down again -> 180.
-	eng.SendMouse(95, 70, event.ButtonLeft, event.MouseDown)
+	eng.SendMouse(95, 70, mouse.ButtonLeft, mouse.ActionDown)
 	eng.StepFrame()
-	eng.SendMouse(95, 70, event.ButtonLeft, event.MouseUp)
+	eng.SendMouse(95, 70, mouse.ButtonLeft, mouse.ActionUp)
 	eng.StepFrame()
 	_, sy = box.Scroll()
 	if sy != 180 {
@@ -525,7 +526,7 @@ func TestScrollbarTrackClickToPage(t *testing.T) {
 	}
 
 	// Click above thumb at Y=5 -> pages up by 90 back to 90.
-	eng.SendMouse(95, 5, event.ButtonLeft, event.MouseDown)
+	eng.SendMouse(95, 5, mouse.ButtonLeft, mouse.ActionDown)
 	eng.StepFrame()
 	_, sy = box.Scroll()
 	if sy != 90 {
@@ -533,7 +534,7 @@ func TestScrollbarTrackClickToPage(t *testing.T) {
 	}
 
 	// Horizontal track click right of thumb at X=60 -> pages right by 90.
-	eng.SendMouse(60, 95, event.ButtonLeft, event.MouseDown)
+	eng.SendMouse(60, 95, mouse.ButtonLeft, mouse.ActionDown)
 	eng.StepFrame()
 	sx, _ := box.Scroll()
 	if sx != 90 {
@@ -570,7 +571,7 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 	eng.SetWaker(func() { wakes++ })
 
 	// Hover content -> CursorText.
-	eng.SendMouse(20, 20, event.ButtonNone, event.MouseMove)
+	eng.SendMouse(20, 20, mouse.ButtonNone, mouse.ActionMove)
 	eng.StepFrame()
 	if got := eng.HoveredCursor(); got != backend.CursorText {
 		t.Fatalf("content cursor = %v, want CursorText", got)
@@ -578,7 +579,7 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 
 	// Move onto Y thumb -> 1 frame, CursorDefault, ThumbHoverColor.
 	beforeWake := wakes
-	eng.SendMouse(95, 10, event.ButtonNone, event.MouseMove)
+	eng.SendMouse(95, 10, mouse.ButtonNone, mouse.ActionMove)
 	if wakes-beforeWake != 1 || !eng.StepFrame() {
 		t.Fatalf("expected 1 hover frame entering thumb, wakes=%d", wakes-beforeWake)
 	}
@@ -592,13 +593,13 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 
 	// Move within thumb -> 0 frames.
 	beforeWake = wakes
-	eng.SendMouse(95, 12, event.ButtonNone, event.MouseMove)
+	eng.SendMouse(95, 12, mouse.ButtonNone, mouse.ActionMove)
 	if wakes-beforeWake != 0 || eng.StepFrame() {
 		t.Fatalf("expected 0 frames moving within thumb, wakes=%d", wakes-beforeWake)
 	}
 
 	// Mousedown on thumb -> ThumbActiveColor.
-	eng.SendMouse(95, 12, event.ButtonLeft, event.MouseDown)
+	eng.SendMouse(95, 12, mouse.ButtonLeft, mouse.ActionDown)
 	eng.StepFrame()
 	quads = env.LastScene().Rects
 	if got := quads[len(quads)-1].Background; got != backend.RGBA8(active.R, active.G, active.B, active.A) {
@@ -606,7 +607,7 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 	}
 
 	// Mouseup outside -> back to resting ThumbColor.
-	eng.SendMouse(20, 20, event.ButtonLeft, event.MouseUp)
+	eng.SendMouse(20, 20, mouse.ButtonLeft, mouse.ActionUp)
 	eng.StepFrame()
 	quads = env.LastScene().Rects
 	if got := quads[len(quads)-1].Background; got != backend.RGBA8(thumb.R, thumb.G, thumb.B, thumb.A) {
@@ -638,14 +639,14 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 
 		// Inner shifted by (20+15, 10+5) = (35, 15).
 		// Untransformed track at (95, 60) must miss.
-		eng.SendMouse(95, 60, event.ButtonLeft, event.MouseDown)
+		eng.SendMouse(95, 60, mouse.ButtonLeft, mouse.ActionDown)
 		eng.StepFrame()
 		if _, sy := inner.Scroll(); sy != 0 {
 			t.Fatalf("untransformed hit should miss, got scrollY=%g", sy)
 		}
 
 		// Transformed track sits at X=[35+90, 35+100)=[125, 135), Y=[15, 115).
-		eng.SendMouse(130, 80, event.ButtonLeft, event.MouseDown)
+		eng.SendMouse(130, 80, mouse.ButtonLeft, mouse.ActionDown)
 		eng.StepFrame()
 		if _, sy := inner.Scroll(); sy != 100 {
 			t.Fatalf("transformed track click scrollY = %g, want 100", sy)
@@ -676,7 +677,7 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 
 		// Inner's Y scrollbar sits at X=[80, 90), Y=[-20, 100], visible at Y=[0, 100].
 		// Click visible bottom track at (85, 80) -> pages inner.
-		eng.SendMouse(85, 80, event.ButtonLeft, event.MouseDown)
+		eng.SendMouse(85, 80, mouse.ButtonLeft, mouse.ActionDown)
 		eng.StepFrame()
 		if _, sy := inner.Scroll(); sy != 120 {
 			t.Fatalf("clipped visible inner track scrollY = %g, want 120", sy)
@@ -706,14 +707,14 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 		env.Flush()
 
 		// Click covered region at (95, 70) -> blocked by overlay, box must not scroll.
-		eng.SendMouse(95, 70, event.ButtonLeft, event.MouseDown)
+		eng.SendMouse(95, 70, mouse.ButtonLeft, mouse.ActionDown)
 		eng.StepFrame()
 		if _, sy := box.Scroll(); sy != 0 {
 			t.Fatalf("overlay-covered scrollbar should not scroll, got %g", sy)
 		}
 
 		// Click uncovered track region at (95, 38) -> pages box.
-		eng.SendMouse(95, 38, event.ButtonLeft, event.MouseDown)
+		eng.SendMouse(95, 38, mouse.ButtonLeft, mouse.ActionDown)
 		eng.StepFrame()
 		if _, sy := box.Scroll(); sy != 100 {
 			t.Fatalf("uncovered scrollbar track click scrollY = %g, want 100", sy)
@@ -775,16 +776,16 @@ func TestUnifiedHitTest_TransformedAndClippedDOMTargets(t *testing.T) {
 		env.Flush()
 
 		// Untransformed origin (10, 10) must NOT click the button.
-		eng.SendMouse(10, 10, event.ButtonLeft, event.MouseDown)
-		eng.SendMouse(10, 10, event.ButtonLeft, event.MouseUp)
+		eng.SendMouse(10, 10, mouse.ButtonLeft, mouse.ActionDown)
+		eng.SendMouse(10, 10, mouse.ButtonLeft, mouse.ActionUp)
 		env.Flush()
 		if clicks != 0 {
 			t.Fatalf("untransformed click hit button (%d clicks), want 0", clicks)
 		}
 
 		// Transformed position (130, 30) outside parent's 60x60 box MUST click the button.
-		eng.SendMouse(130, 30, event.ButtonLeft, event.MouseDown)
-		eng.SendMouse(130, 30, event.ButtonLeft, event.MouseUp)
+		eng.SendMouse(130, 30, mouse.ButtonLeft, mouse.ActionDown)
+		eng.SendMouse(130, 30, mouse.ButtonLeft, mouse.ActionUp)
 		env.Flush()
 		if clicks != 1 {
 			t.Fatalf("transformed click count = %d, want 1", clicks)
@@ -818,8 +819,8 @@ func TestUnifiedHitTest_TransformedAndClippedDOMTargets(t *testing.T) {
 			{55, 1},
 			{25, 2},
 		} {
-			eng.SendMouse(tc.x, 25, event.ButtonLeft, event.MouseDown)
-			eng.SendMouse(tc.x, 25, event.ButtonLeft, event.MouseUp)
+			eng.SendMouse(tc.x, 25, mouse.ButtonLeft, mouse.ActionDown)
+			eng.SendMouse(tc.x, 25, mouse.ButtonLeft, mouse.ActionUp)
 			env.Flush()
 			if clicks != tc.want {
 				t.Fatalf("after click at x=%g: count = %d, want %d", tc.x, clicks, tc.want)

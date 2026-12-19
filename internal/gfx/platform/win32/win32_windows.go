@@ -12,9 +12,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -490,7 +490,7 @@ type Window struct {
 	needFrame      bool
 	trackingMouse  bool
 	pressedButtons uint8
-	activeButton   event.MouseButton
+	activeButton   mouse.Button
 	lastPointerX   float32
 	lastPointerY   float32
 	ime            imeSession
@@ -689,7 +689,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 	w.curTheme = initialTheme
 	w.themeMu.Unlock()
 	w.scheme.Store(uint32(initialTheme.Scheme))
-	applyDarkTitleBar(hwnd, initialTheme.Scheme == event.ColorSchemeDark)
+	applyDarkTitleBar(hwnd, initialTheme.Scheme == theme.SchemeDark)
 	if opts.ColorSchemePreference != theme.PreferenceSystem {
 		w.SetColorSchemePreference(opts.ColorSchemePreference)
 	}
@@ -847,8 +847,8 @@ func (w *Window) SetCursor(shape backend.Cursor) {
 	}
 }
 
-func (w *Window) ColorScheme() event.ColorScheme {
-	return event.ColorScheme(w.scheme.Load())
+func (w *Window) ColorScheme() theme.Scheme {
+	return theme.Scheme(w.scheme.Load())
 }
 
 func (w *Window) Theme() theme.Theme {
@@ -870,7 +870,7 @@ func (w *Window) SetColorSchemePreference(pref theme.Preference) {
 		return
 	}
 	if next.Scheme != prev.Scheme {
-		dark := next.Scheme == event.ColorSchemeDark
+		dark := next.Scheme == theme.SchemeDark
 		applyDarkTitleBar(w.hwnd, dark)
 		w.needFrame = true
 	}
@@ -1611,7 +1611,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.themeMu.Unlock()
 		if changed {
 			if next.Scheme != prev.Scheme {
-				dark := next.Scheme == event.ColorSchemeDark
+				dark := next.Scheme == theme.SchemeDark
 				applyDarkTitleBar(hwnd, dark)
 			}
 			w.emit(&backend.RawThemeEvent{Theme: next})
@@ -1699,7 +1699,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			X:      w.lastPointerX,
 			Y:      w.lastPointerY,
 			Button: activeButtonFromWParam(wParam),
-			Action: event.MouseMove,
+			Action: mouse.ActionMove,
 			Mod:    currentKeyModifiers(),
 		})
 		return 0
@@ -1709,28 +1709,28 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.emit(&backend.RawMouseEvent{
 			X:      -1,
 			Y:      -1,
-			Action: event.MouseMove,
+			Action: mouse.ActionMove,
 			Mod:    currentKeyModifiers(),
 		})
 		return 0
 
 	case wmLButtonDown:
-		w.handleMouseButton(hwnd, event.ButtonLeft, event.MouseDown, lParam)
+		w.handleMouseButton(hwnd, mouse.ButtonLeft, mouse.ActionDown, lParam)
 		return 0
 	case wmLButtonUp:
-		w.handleMouseButton(hwnd, event.ButtonLeft, event.MouseUp, lParam)
+		w.handleMouseButton(hwnd, mouse.ButtonLeft, mouse.ActionUp, lParam)
 		return 0
 	case wmRButtonDown:
-		w.handleMouseButton(hwnd, event.ButtonRight, event.MouseDown, lParam)
+		w.handleMouseButton(hwnd, mouse.ButtonRight, mouse.ActionDown, lParam)
 		return 0
 	case wmRButtonUp:
-		w.handleMouseButton(hwnd, event.ButtonRight, event.MouseUp, lParam)
+		w.handleMouseButton(hwnd, mouse.ButtonRight, mouse.ActionUp, lParam)
 		return 0
 	case wmMButtonDown:
-		w.handleMouseButton(hwnd, event.ButtonMiddle, event.MouseDown, lParam)
+		w.handleMouseButton(hwnd, mouse.ButtonMiddle, mouse.ActionDown, lParam)
 		return 0
 	case wmMButtonUp:
-		w.handleMouseButton(hwnd, event.ButtonMiddle, event.MouseUp, lParam)
+		w.handleMouseButton(hwnd, mouse.ButtonMiddle, mouse.ActionUp, lParam)
 		return 0
 
 	case wmCaptureChanged:
@@ -1838,20 +1838,20 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 }
 
 func (w *Window) handleMouseButton(
-	hwnd uintptr, button event.MouseButton, action event.MouseAction, lParam uintptr,
+	hwnd uintptr, button mouse.Button, action mouse.Action, lParam uintptr,
 ) {
 	var bit uint8
 	switch button {
-	case event.ButtonLeft:
+	case mouse.ButtonLeft:
 		bit = mouseBitLeft
-	case event.ButtonRight:
+	case mouse.ButtonRight:
 		bit = mouseBitRight
-	case event.ButtonMiddle:
+	case mouse.ButtonMiddle:
 		bit = mouseBitMiddle
 	default:
 		return
 	}
-	if action == event.MouseDown {
+	if action == mouse.ActionDown {
 		if w.pressedButtons == 0 {
 			_, _, _ = procSetCapture.Call(hwnd)
 		}
@@ -1866,10 +1866,10 @@ func (w *Window) handleMouseButton(
 	scale := w.currentScale()
 	w.lastPointerX = physicalToLogical(px, scale)
 	w.lastPointerY = physicalToLogical(py, scale)
-	if action == event.MouseDown {
+	if action == mouse.ActionDown {
 		w.activeButton = button
 	} else if w.activeButton == button {
-		w.activeButton = event.ButtonNone
+		w.activeButton = mouse.ButtonNone
 	}
 	w.emit(&backend.RawMouseEvent{
 		X:      w.lastPointerX,
@@ -2042,7 +2042,7 @@ func (w *Window) hoverControl(hwnd, code, lParam uintptr) {
 	w.emit(&backend.RawMouseEvent{
 		X:      w.lastPointerX,
 		Y:      w.lastPointerY,
-		Action: event.MouseMove,
+		Action: mouse.ActionMove,
 		Mod:    currentKeyModifiers(),
 	})
 }
@@ -2066,7 +2066,7 @@ func (w *Window) leaveControl() {
 	w.emit(&backend.RawMouseEvent{
 		X:      -1,
 		Y:      -1,
-		Action: event.MouseMove,
+		Action: mouse.ActionMove,
 		Mod:    currentKeyModifiers(),
 	})
 }
@@ -2102,16 +2102,16 @@ func (w *Window) monitorWorkRect(hwnd uintptr) *rect {
 // loop, which never delivers the matching button-up message, so without this
 // the engine would stay stuck in text-selection mode.
 func (w *Window) releaseActiveButton() {
-	if w.activeButton == event.ButtonNone {
+	if w.activeButton == mouse.ButtonNone {
 		return
 	}
 	btn := w.activeButton
-	w.activeButton = event.ButtonNone
+	w.activeButton = mouse.ButtonNone
 	w.emit(&backend.RawMouseEvent{
 		X:      w.lastPointerX,
 		Y:      w.lastPointerY,
 		Button: btn,
-		Action: event.MouseUp,
+		Action: mouse.ActionUp,
 	})
 }
 
@@ -2334,7 +2334,7 @@ func readSystemTheme() theme.Theme {
 	}
 }
 
-func readColorScheme() event.ColorScheme {
+func readColorScheme() theme.Scheme {
 	k, err := registry.OpenKey(
 		registry.CURRENT_USER,
 		`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`,

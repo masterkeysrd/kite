@@ -85,6 +85,15 @@ func (e *Window) emit(ev event.Event) {
 	e.loop.DispatchHost(e.dispatch, ev)
 }
 
+func (e *Window) EventTarget() event.EventTarget { return e.dispatch.Host }
+
+func (e *Window) DispatchEvent(ev event.Event) bool {
+	e.loop.AssertInTask()
+	e.dispatch.DispatchLocal(ev, e.dispatch.Host)
+
+	return !ev.DefaultPrevented()
+}
+
 // Target returns the handle on the window loop.
 func Target(e *Window) dom.Host { return e.dispatch.Host }
 

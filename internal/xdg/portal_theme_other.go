@@ -3,7 +3,6 @@
 package xdg
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 )
 
@@ -14,11 +13,12 @@ func DetectTheme(Env) theme.Theme {
 
 // DetectColorScheme infers light/dark color scheme from GTK_THEME and
 // XDG_CURRENT_DESKTOP on non-Linux hosts.
-func DetectColorScheme(env Env) event.ColorScheme {
+func DetectColorScheme(env Env) theme.Scheme {
 	if DetectDarkSchemeFallback(env.GTKTheme, env.CurrentDesktop) {
-		return event.ColorSchemeDark
+		return theme.SchemeDark
 	}
-	return event.ColorSchemeLight
+
+	return theme.SchemeLight
 }
 
 // DetectDarkSchemeFallback checks gtkTheme and xdgDesktop on non-Linux hosts.

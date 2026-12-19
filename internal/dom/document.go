@@ -1,15 +1,11 @@
 package dom
 
 import (
-	"context"
 	"iter"
 	"slices"
 	"unicode/utf8"
 
-	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/internal/collections"
 )
 
@@ -43,10 +39,6 @@ type Document struct {
 	services    *HostLoop
 
 	selection *Selection
-
-	selectionDragging bool
-	anchorNode        dom.Node
-	anchorOffset      int
 
 	// mutating is the reentrancy guard. It is true while an attach or detach
 	// walk is executing. Ancestor-mutation inside a lifecycle callback is
@@ -106,12 +98,6 @@ func NewDocumentWithBody(body dom.Element) *Document {
 	d.needsSync = true
 	d.selection = newSelection(d)
 	SetBody(d, body)
-
-	d.AddEventListener(event.EventMouseDown, d.handleMouseDown)
-	d.AddEventListener(event.EventMouseMove, d.handleMouseMove)
-	d.AddEventListener(event.EventMouseUp, d.handleMouseUp)
-	d.AddEventListener(event.EventCopy, d.handleCopy)
-	d.AddEventListener(event.EventCut, d.handleCopy) // Cut also copies to clipboard
 
 	return d
 }
@@ -340,19 +326,6 @@ func (d *Document) Selection() dom.Selection {
 	return d.selection
 }
 
-func (d *Document) clipboard() (context.Context, clipboard.Clipboard) {
-	ctx := context.Background()
-	services := servicesFor(d)
-	if services == nil {
-		return ctx, nil
-	}
-	if services.Loop != nil {
-		ctx = scheduler.WithTask(ctx, services.Scheduler())
-	}
-
-	return ctx, services.Clipboard
-}
-
 // Host returns the target presenting this document, or nil for an unhosted tree.
 func (d *Document) Host() dom.Host {
 	d.assertInTask()
@@ -387,147 +360,6 @@ func (d *Document) sortOverlays() {
 		}
 		return a.order - b.order
 	})
-}
-
-// --- Mouse Handlers ---------------------------------------------------------
-
-func hasDisabledAncestor(target event.EventTarget) bool {
-	node, ok := target.(dom.Node)
-	if !ok {
-		return false
-	}
-
-	for cur := node; cur != nil; cur = cur.Parent() {
-		if dis, ok := Outer(cur).(dom.Disableable); ok && dis.IsDisabled() {
-			return true
-		}
-	}
-	return false
-}
-
-func (d *Document) finishSelectionDrag() {
-	d.selectionDragging = false
-
-	if d.selection.RangeCount() > 0 {
-		rng := d.selection.GetRangeAt(0)
-		if rng.IsCollapsed() {
-			d.selection.RemoveAllRanges()
-		}
-	}
-}
-
-func clampRangeOffset(n dom.Node, offset int) int {
-	if offset < 0 {
-		return 0
-	}
-	if t, ok := n.(dom.TextNode); ok {
-		return min(offset, utf8.RuneCountInString(t.Data()))
-	}
-	count := 0
-	for range LayoutChildren(n) {
-		count++
-	}
-	return min(offset, count)
-}
-
-func (d *Document) handleMouseDown(ev event.Event) {
-	if ev.DefaultPrevented() {
-		d.selectionDragging = false
-		return
-	}
-
-	mev, ok := ev.(*event.MouseEvent)
-	if !ok || mev.Button != event.ButtonLeft {
-		return
-	}
-
-	if hasDisabledAncestor(ev.OriginalTarget()) {
-		d.selectionDragging = false
-		d.selection.RemoveAllRanges()
-		return
-	}
-
-	hitTest, ok := dom.LayoutOf(d).(interface {
-		NodeAtPoint(x, y float32) (dom.Node, int)
-	})
-	if !ok {
-		return
-	}
-
-	node, runeOffset := hitTest.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
-	if node == nil || node.OwnerDocument() != d || !node.IsConnected() {
-		d.selectionDragging = false
-		d.selection.RemoveAllRanges()
-		return
-	}
-	runeOffset = clampRangeOffset(node, runeOffset)
-
-	d.anchorNode = node
-	d.anchorOffset = runeOffset
-	d.selectionDragging = true
-
-	// Clear existing selection and create a new collapsed range.
-	d.selection.RemoveAllRanges()
-	rng := d.CreateRange()
-	rng.SetStart(node, runeOffset)
-	rng.Collapse(true)
-	d.selection.AddRange(rng)
-}
-
-func (d *Document) handleMouseMove(ev event.Event) {
-	if !d.selectionDragging {
-		return
-	}
-
-	mev, ok := ev.(*event.MouseEvent)
-	if !ok {
-		return
-	}
-
-	if mev.Button != event.ButtonLeft {
-		d.finishSelectionDrag()
-		return
-	}
-
-	if d.anchorNode == nil || d.anchorNode.OwnerDocument() != d || !d.anchorNode.IsConnected() {
-		d.finishSelectionDrag()
-		return
-	}
-
-	hitTest, ok := dom.LayoutOf(d).(interface {
-		NodeAtPoint(x, y float32) (dom.Node, int)
-	})
-	if !ok {
-		return
-	}
-
-	currNode, currRuneOffset := hitTest.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
-	if currNode == nil || currNode.OwnerDocument() != d || !currNode.IsConnected() {
-		return
-	}
-
-	d.anchorOffset = clampRangeOffset(d.anchorNode, d.anchorOffset)
-	currRuneOffset = clampRangeOffset(currNode, currRuneOffset)
-
-	// Update the selection range.
-	if d.selection.RangeCount() > 0 {
-		rng := d.selection.GetRangeAt(0)
-		cmp := d.comparePositions(d.anchorNode, d.anchorOffset, currNode, currRuneOffset)
-		if cmp <= 0 {
-			rng.SetStart(d.anchorNode, d.anchorOffset)
-			rng.SetEnd(currNode, currRuneOffset)
-		} else {
-			rng.SetStart(currNode, currRuneOffset)
-			rng.SetEnd(d.anchorNode, d.anchorOffset)
-		}
-	}
-}
-
-func (d *Document) handleMouseUp(ev event.Event) {
-	if !d.selectionDragging {
-		return
-	}
-	d.finishSelectionDrag()
 }
 
 func (d *Document) InvalidateTextNodeCache() {
@@ -696,25 +528,24 @@ func (d *Document) PreorderOrders() map[any]NodeOrder {
 	return d.preorderOrders
 }
 
-func (d *Document) comparePositions(nodeA dom.Node, offsetA int, nodeB dom.Node, offsetB int) int {
+func rangeNode(n dom.Node) dom.Node {
+	for {
+		next := Unwrap(n)
+		if next == nil || next == n {
+			return n
+		}
+		n = next
+	}
+}
+
+// ComparePositions orders two range endpoints on the document loop.
+func (d *Document) ComparePositions(nodeA dom.Node, offsetA int, nodeB dom.Node, offsetB int) int {
 	if nodeA == nodeB {
 		return offsetA - offsetB
 	}
 
-	// Unwrap nodes to get canonical pointers for comparison.
-	unwrap := func(n dom.Node) dom.Node {
-		curr := n
-		for {
-			if u := Unwrap(curr); u != nil && u != curr {
-				curr = u
-				continue
-			}
-			break
-		}
-		return curr
-	}
-	uA := unwrap(nodeA)
-	uB := unwrap(nodeB)
+	uA := rangeNode(nodeA)
+	uB := rangeNode(nodeB)
 	if uA == uB {
 		return offsetA - offsetB
 	}
@@ -733,7 +564,7 @@ func (d *Document) comparePositions(nodeA dom.Node, offsetA int, nodeB dom.Node,
 	var first dom.Node
 	var walk func(dom.Node) bool
 	walk = func(n dom.Node) bool {
-		unwrapped := unwrap(n)
+		unwrapped := rangeNode(n)
 		if unwrapped == uA {
 			first = nodeA
 			return false
@@ -883,60 +714,6 @@ func (d *Document) unregisterID(id string, el dom.Element) {
 }
 
 func (d *Document) asBase() *BaseNode { return &d.BaseNode }
-
-// --- Clipboard Handlers -----------------------------------------------------
-
-func (d *Document) handleCopy(ev event.Event) {
-	ce, ok := ev.(*event.ClipboardEvent)
-	if !ok {
-		return
-	}
-
-	// If the event doesn't already have text (e.g. from a focused element's
-	// local selection), use the global document selection.
-	if _, hasText := ce.Item[event.MimeTextPlain]; !hasText {
-		if text := d.selection.String(); text != "" {
-			ce.Item[event.MimeTextPlain] = []byte(text)
-		}
-	}
-
-	// Synchronize to the system clipboard if a provider is available.
-	if ctx, cb := d.clipboard(); cb != nil {
-		if text := ce.Text(); text != "" {
-			cb.WriteText(ctx, text)
-		}
-	}
-}
-
-func (d *Document) handlePaste(ev event.Event) {
-	if ev.DefaultPrevented() {
-		return
-	}
-	ce, ok := ev.(*event.ClipboardEvent)
-	if !ok {
-		return
-	}
-
-	// If the item has no formats (e.g. a raw Ctrl+V that hasn't been handled
-	// by a terminal extension), populate from system clipboard provider.
-	if len(ce.Item) != 0 {
-		return
-	}
-
-	if ctx, cb := d.clipboard(); cb != nil {
-		cb.ReadText(ctx).Then(func(text string) {
-			if text != "" {
-				// Re-dispatch a new paste event with the retrieved text.
-				// This ensures that listeners get the data they were expecting.
-				newEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-				newEv.SetText(text)
-				DispatcherFor(d).Dispatch(newEv, []event.EventTarget{d})
-			}
-		}, func(err error) {
-			// Ignore errors for now.
-		})
-	}
-}
 
 // FocusHandle is the interface for the focus management implementation injected
 // by the engine. It decouples the logical DOM from the focus package.

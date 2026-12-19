@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/devtools/kdp"
@@ -134,8 +134,8 @@ func TestQueryComposition(t *testing.T) {
 		Preedit:      "に",
 		Cursor:       len("に"),
 		CursorHidden: true,
-		Clauses: []event.CompositionClause{
-			{Start: 0, End: len("に"), Kind: event.ClauseTarget},
+		Clauses: []composition.Clause{
+			{Start: 0, End: len("に"), Kind: composition.ClauseTarget},
 		},
 	})
 

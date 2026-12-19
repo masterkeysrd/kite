@@ -79,7 +79,7 @@ func TestStackNavigation(t *testing.T) {
 		nav.Push("second")
 	})
 	internaldom.NewDispatcher().Dispatch(
-		event.NewBaseEvent(event.EventClick, button, true),
+		event.New(event.EventClick, event.Init{Bubbles: true}),
 		[]event.EventTarget{button},
 	)
 	assertScreen("second", 3)

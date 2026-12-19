@@ -149,7 +149,7 @@ func (p *PanelHandle) toggle(ev tray.ClickEvent) {
 		return
 	}
 	// A tray press can blur the panel before its click reaches the app loop.
-	if ev.Button == tray.ButtonLeft && time.Since(p.lastBlurHide) < 250*time.Millisecond {
+	if ev.Button == event.ButtonLeft && time.Since(p.lastBlurHide) < 250*time.Millisecond {
 		return
 	}
 	if ev.HasAnchor {

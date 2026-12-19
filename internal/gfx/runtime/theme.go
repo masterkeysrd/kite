@@ -172,7 +172,7 @@ func (e *Window) MaterialActive() bool {
 // ([theme.BackdropTransparent] for a see-through one, or [theme.BackdropOpaque]
 // to return to an opaque surface), updates the canvas and
 // backdrop-dependent @media rules, and dispatches
-// [theme.BackdropEvent] when the effective backdrop changes.
+// [event.BackdropEvent] when the effective backdrop changes.
 //
 // The native window applies the material without the engine waiting for it.
 // Whether a translucent backdrop became active is [Window.BackdropActive],
@@ -207,7 +207,7 @@ func (e *Window) SetBackdrop(b theme.Backdrop) {
 
 // SetTheme replaces the engine's theme snapshot (recomputing effective Scheme
 // from Preference and SystemScheme), invalidates media rules if the effective
-// scheme changed, and dispatches [theme.ChangeEvent] (plus
+// scheme changed, and dispatches [event.ThemeEvent] (plus
 // [event.ColorSchemeEvent] on scheme change).
 func (e *Window) SetTheme(t theme.Theme) {
 	next := t.Normalized()
@@ -240,7 +240,7 @@ func (e *Window) SetColorSchemePreference(pref theme.Preference) {
 
 // SetBackdropActive updates whether a native translucent backdrop is currently
 // active, updates the canvas, invalidates backdrop-dependent @media styles, and
-// dispatches [theme.BackdropEvent] when the state changes.
+// dispatches [event.BackdropEvent] when the state changes.
 func (e *Window) SetBackdropActive(active bool) {
 	e.themeMu.Lock()
 	if e.backdropActive == active {

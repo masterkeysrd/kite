@@ -1,22 +1,30 @@
 package theme
 
-import (
-	"image/color"
-
-	"github.com/masterkeysrd/kite/core/event"
-)
+import "image/color"
 
 // Scheme represents a resolved light or dark appearance preference.
-type Scheme = event.ColorScheme
+type Scheme uint8
 
 const (
 	// SchemeUnknown indicates that no color scheme preference was reported.
-	SchemeUnknown = event.ColorSchemeUnknown
+	SchemeUnknown Scheme = iota
 	// SchemeDark indicates a dark appearance.
-	SchemeDark = event.ColorSchemeDark
+	SchemeDark
 	// SchemeLight indicates a light appearance.
-	SchemeLight = event.ColorSchemeLight
+	SchemeLight
 )
+
+// String returns "dark", "light", or "unknown".
+func (s Scheme) String() string {
+	switch s {
+	case SchemeDark:
+		return "dark"
+	case SchemeLight:
+		return "light"
+	default:
+		return "unknown"
+	}
+}
 
 // Preference selects whether an application follows the OS appearance or
 // explicitly forces light or dark mode.
@@ -162,47 +170,4 @@ func (t Theme) WithSystem(sys Theme) Theme {
 // Equal reports whether t and other have identical theme fields.
 func (t Theme) Equal(other Theme) bool {
 	return t == other
-}
-
-// ChangeEvent is dispatched on the host whenever the resolved [Theme] changes.
-type ChangeEvent struct {
-	event.BaseEvent
-	Theme Theme
-}
-
-var _ event.Event = (*ChangeEvent)(nil)
-var _ event.InternalEvent = (*ChangeEvent)(nil)
-
-// NewChangeEvent constructs a [ChangeEvent] carrying snapshot t.
-func NewChangeEvent(t Theme) *ChangeEvent {
-	return &ChangeEvent{
-		BaseEvent: *event.NewBaseEvent(event.EventThemeChange, nil, false),
-		Theme:     t,
-	}
-}
-
-// BackdropEvent is dispatched on the host whenever native backdrop
-// activation or effective material changes on a window or panel.
-type BackdropEvent struct {
-	event.BaseEvent
-	Active   bool
-	Backdrop Backdrop
-}
-
-var _ event.Event = (*BackdropEvent)(nil)
-var _ event.InternalEvent = (*BackdropEvent)(nil)
-
-// NewBackdropEvent constructs a [BackdropEvent] reporting active and the
-// optional effective backdrop material. When active is false, Backdrop is
-// always [BackdropOpaque].
-func NewBackdropEvent(active bool, backdrop ...Backdrop) *BackdropEvent {
-	var b Backdrop
-	if active && len(backdrop) > 0 {
-		b = backdrop[0]
-	}
-	return &BackdropEvent{
-		BaseEvent: *event.NewBaseEvent(event.EventBackdropChange, nil, false),
-		Active:    active,
-		Backdrop:  b,
-	}
 }

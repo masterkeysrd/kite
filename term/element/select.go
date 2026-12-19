@@ -400,27 +400,17 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 	s.isOpen = true
 	doc.AppendChild(s.overlay)
 
-	// Determine initial focus
-	var autofocus dom.Node
+	autofocus := content.FirstChild()
 	if s.value != "" {
-		// Find the button corresponding to the current value
-		for i, opt := range s.options {
-			if opt.value == s.value {
-				// The content Box has buttons as children in the same order as s.options
-				childIdx := 0
-				for child := range content.ChildNodes() {
-					if childIdx == i {
-						autofocus = child
-						break
-					}
-					childIdx++
-				}
+		i := 0
+		for child := range content.ChildNodes() {
+			if s.options[i].value == s.value {
+				autofocus = child
+
 				break
 			}
+			i++
 		}
-	}
-	if autofocus == nil {
-		autofocus = content.FirstChild()
 	}
 
 	doc.PushScope(&dom.FocusScope{
@@ -439,6 +429,10 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 		}
 	}
 
+	s.watchDropdown(doc)
+}
+
+func (s *SelectElement) watchDropdown(doc dom.Document) {
 	// Add global escape listener to close dropdown
 	s.escSub = doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke, ok := e.(*event.KeyEvent)

@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/devtools/inspector"
@@ -88,7 +89,7 @@ func RunSession(e *Window, done <-chan struct{}) error {
 // OpenError dispatches a single failure on the dormant document's loop.
 func OpenError(e *Window) {
 	e.loop.RunLifecycle(func() {
-		e.emit(event.NewBaseEvent(event.EventOpenError, e.dispatch.Host, false))
+		e.emit(event.New(event.EventOpenError, event.Init{}))
 	})
 }
 
@@ -96,7 +97,7 @@ func (e *Window) beginSession(done <-chan struct{}) {
 	e.loop.SetDone(done)
 	e.sched.Activate()
 	e.loop.DrainSetup(e.sched.PendingMacrotasks())
-	e.deliver(e.doc, event.NewBaseEvent(event.EventLoad, e.doc, false))
+	e.dispatch.DispatchLocal(event.New(event.EventLoad, event.Init{}), e.doc)
 }
 
 func (e *Window) endSession() {
@@ -153,7 +154,7 @@ type Options struct {
 	Platform                   *PlatformServices
 
 	// Initial appearance.
-	ColorScheme           event.ColorScheme
+	ColorScheme           theme.Scheme
 	Theme                 theme.Theme
 	ColorSchemePreference theme.Preference
 	Backdrop              theme.Backdrop
@@ -168,21 +169,24 @@ type Options struct {
 	AutoHeight bool
 }
 
+type listeners interface{ internaldom.ListenerStorage }
+
 type Window struct {
-	event.Target
+	listeners
 
 	// Document and rendering pipeline.
-	doc      *internaldom.Document
-	layout   *domLayoutProxy
-	tree     *render.RenderView
-	pipeline *pipeline
-	loop     engine.Loop[backend.RawEvent]
-	sched    *engine.Scheduler
-	focus    *focus.Manager
-	services internaldom.HostLoop
-	dispatch *internaldom.Dispatcher
-	synth    *input.Synthesizer
-	painter  *paint.Painter
+	doc           *internaldom.Document
+	layout        *domLayoutProxy
+	tree          *render.RenderView
+	pipeline      *pipeline
+	loop          engine.Loop[backend.RawEvent]
+	sched         *engine.Scheduler
+	focus         *focus.Manager
+	services      internaldom.HostLoop
+	dispatch      *internaldom.Dispatcher
+	synth         *input.Synthesizer
+	painter       *paint.Painter
+	selectionDrag engine.SelectionDrag
 
 	// Native frame binding for the active session.
 	target        frameTarget
@@ -390,7 +394,7 @@ func (opts Options) initialTheme() theme.Theme {
 	initialTheme := opts.Theme
 	unknown := initialTheme.SystemScheme == theme.SchemeUnknown &&
 		initialTheme.Scheme == theme.SchemeUnknown
-	if opts.ColorScheme != event.ColorSchemeUnknown && unknown {
+	if opts.ColorScheme != theme.SchemeUnknown && unknown {
 		initialTheme.SystemScheme = opts.ColorScheme
 	}
 	if opts.ColorSchemePreference != theme.PreferenceSystem {
@@ -440,11 +444,17 @@ func (e *Window) initDocument() {
 	clk := engine.RealClock()
 	e.clock = clk
 	e.sched = engine.NewScheduler(2, clk, 0, e.RequestFrame)
-	e.dispatch = &internaldom.Dispatcher{Scope: &e.loop, Host: e}
+	e.listeners = new(internaldom.Target)
+	internaldom.BindOwner(e, e.loop.AssertInTask)
+	e.dispatch = &internaldom.Dispatcher{
+		Scope:   &e.loop,
+		Host:    e,
+		Context: scheduler.WithTask(e.sched.Context(), e.sched),
+	}
 	e.services = internaldom.HostLoop{
+		Changes:    &e.loop,
 		Loop:       e,
 		Dispatcher: e.dispatch,
-		Clipboard:  e.Platform().Clipboard(),
 	}
 	e.focus = focus.NewManager(e.doc, e.dispatch)
 	internaldom.SetFocusHandle(e.doc, e.focus)
@@ -547,9 +557,9 @@ func (e *Window) Now() time.Time { return e.clock.Now() }
 
 func (e *Window) initInput() {
 	opts := e.options
-	menuAction := event.MouseDown
+	menuAction := mouse.ActionDown
 	if opts.Platform.Traits().ContextMenuTiming == backend.ContextMenuOnRelease {
-		menuAction = event.MouseUp
+		menuAction = mouse.ActionUp
 	}
 	e.synth = input.NewSynthesizer(e.layout, e, input.SynthesizerOptions{
 		Clock:               e,
@@ -619,7 +629,7 @@ func (e *Window) Resize(w, h, s float32) {
 	}
 	size := input.RawResize{Width: w, Height: h, Scale: e.options.ScaleFactor}
 	if events := e.synth.Process(&size); len(events) != 0 {
-		e.emit(events[0])
+		e.emit(events[0].Event)
 		e.notifyState()
 	}
 	e.RequestFrame()
@@ -716,7 +726,7 @@ func (e *Window) Bind(target engine.Target[backend.Surface]) {
 
 // SetColorScheme updates the host's preferred color scheme and restyles the
 // document when it changes.
-func (e *Window) SetColorScheme(s event.ColorScheme) {
+func (e *Window) SetColorScheme(s theme.Scheme) {
 	snapshot := e.Theme()
 	snapshot.SystemScheme, snapshot.Scheme = s, s
 	e.HandleInput(&input.RawTheme{Theme: snapshot})
@@ -736,7 +746,7 @@ func RequestQuit(e *Window) bool {
 
 // NotifyClose fires the final host event on the window loop.
 func NotifyClose(e *Window) {
-	e.emit(event.NewBaseEvent(event.EventClose, e.dispatch.Host, false))
+	e.emit(event.New(event.EventClose, event.Init{}))
 }
 
 func (e *Window) Document() dom.Document {
@@ -775,7 +785,7 @@ func (e *Window) Platform() *PlatformServices {
 	return e.options.Platform
 }
 
-func (e *Window) ColorScheme() event.ColorScheme {
+func (e *Window) ColorScheme() theme.Scheme {
 	e.themeMu.RLock()
 	defer e.themeMu.RUnlock()
 	return e.theme.Scheme
@@ -1093,7 +1103,7 @@ func (f frames) EndFrame() error {
 	if outcome == backend.FrameKept && !e.ready {
 		e.ready = true
 		e.initialFrame = false
-		ev := event.NewBaseEvent(event.EventReadyToShow, e.dispatch.Host, false)
+		ev := event.New(event.EventReadyToShow, event.Init{})
 		e.emit(ev)
 		if !ev.DefaultPrevented() && e.show != nil && !e.IsClosed() {
 			e.show()

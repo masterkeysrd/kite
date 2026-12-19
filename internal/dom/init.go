@@ -1,9 +1,6 @@
 package dom
 
-import (
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-)
+import "github.com/masterkeysrd/kite/core/dom"
 
 func init() {
 	dom.RegisterImplementation(dom.Implementation{
@@ -19,9 +16,5 @@ func init() {
 
 		Outer:    Outer,
 		IsUANode: IsUANode,
-
-		DefaultScroller: func(host dom.Element) event.Scrollable {
-			return DefaultScroller(host)
-		},
 	})
 }

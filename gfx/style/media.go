@@ -6,21 +6,20 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/theme"
 )
 
 // ColorScheme is the host's preferred background appearance.
-type ColorScheme = event.ColorScheme
+type ColorScheme = theme.Scheme
 
 const (
 	// ColorSchemeUnknown means the host did not report a preference.
-	ColorSchemeUnknown = event.ColorSchemeUnknown
+	ColorSchemeUnknown = theme.SchemeUnknown
 	// ColorSchemeDark means the host prefers a dark appearance.
-	ColorSchemeDark = event.ColorSchemeDark
+	ColorSchemeDark = theme.SchemeDark
 	// ColorSchemeLight means the host prefers a light appearance.
-	ColorSchemeLight = event.ColorSchemeLight
+	ColorSchemeLight = theme.SchemeLight
 )
 
 // Backdrop identifies the host window or panel's active native backdrop

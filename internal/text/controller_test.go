@@ -12,8 +12,10 @@ import (
 
 type testOwner struct{ dom.Element }
 
-func (h testOwner) DispatchEvent(ev event.Event) {
+func (h testOwner) DispatchEvent(ev event.Event) bool {
 	internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{h.Element})
+
+	return !ev.DefaultPrevented()
 }
 
 func newTestEditor(value string) (*Controller, testOwner, *internaldom.Document) {

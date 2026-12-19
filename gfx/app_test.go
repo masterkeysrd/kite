@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
@@ -72,7 +73,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	toggle := tr.TogglePanel(panel)
 	tr.OnClick(func(ev tray.ClickEvent) {
 		toggle(ev)
-		if ev.Button == tray.ButtonRight && rightHits.Add(1) == 1 {
+		if ev.Button == mouse.ButtonRight && rightHits.Add(1) == 1 {
 			close(rightDelivered)
 		}
 	})
@@ -101,7 +102,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	anchor := geom.Rect{Origin: geom.Point{X: 800, Y: 0}, Size: geom.Size{Width: 24, Height: 22}}
 	synced := make(chan struct{})
 	panel.Post(func() {
-		memTray.Click(tray.ClickEvent{Button: tray.ButtonLeft, Anchor: anchor, HasAnchor: true})
+		memTray.Click(tray.ClickEvent{Button: mouse.ButtonLeft, Anchor: anchor, HasAnchor: true})
 		close(synced)
 	})
 	<-synced
@@ -183,7 +184,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	}
 
 	// Right-click forwards to user click handler when no tray menu is set.
-	memTray.Click(tray.ClickEvent{Button: tray.ButtonRight})
+	memTray.Click(tray.ClickEvent{Button: mouse.ButtonRight})
 	<-rightDelivered
 	if rightHits.Load() != 1 {
 		t.Fatalf("rightHits = %d, want 1", rightHits.Load())
@@ -310,7 +311,7 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 	// Clicking inside the parent window dismisses the popup stack.
 	win.Post(func() {
 		testHost(win).HandleBackendInput(&backend.RawMouseEvent{
-			X: 50, Y: 50, Button: event.ButtonLeft,
+			X: 50, Y: 50, Button: mouse.ButtonLeft,
 		})
 	})
 	rig.check(t, func() bool { return !popupWin.Visible() }, "popup to dismiss on parent click")
@@ -399,7 +400,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 		t.Fatal("missing first popup")
 	}
 	popupWin.Inject(&backend.RawMouseEvent{
-		X: 40, Y: 52, Button: event.ButtonNone, Action: event.MouseMove,
+		X: 40, Y: 52, Button: mouse.ButtonNone, Action: mouse.ActionMove,
 	})
 	select {
 	case <-rig.driver.Opened():
@@ -495,7 +496,7 @@ func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.S
 func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle(t) }
 func (*mockWaylandWindow) SetIMECaretRect(backend.IMECaret)    {}
 func (w *mockWaylandWindow) SetCursor(c backend.Cursor)        { w.base.SetCursor(c) }
-func (w *mockWaylandWindow) ColorScheme() event.ColorScheme    { return w.base.ColorScheme() }
+func (w *mockWaylandWindow) ColorScheme() theme.Scheme         { return w.base.ColorScheme() }
 func (w *mockWaylandWindow) BeginFrame() backend.Surface       { return w.base.BeginFrame() }
 func (w *mockWaylandWindow) EndFrame() (backend.FrameOutcome, error) {
 	return w.base.EndFrame()
@@ -805,7 +806,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	// Hover the "More" submenu row on level 0 to open level 1 child popup parented to lvl0.
 	pApp.post(func() {
 		lvl0.emit(&backend.RawMouseEvent{
-			X: 40, Y: 52, Button: event.ButtonNone, Action: event.MouseMove,
+			X: 40, Y: 52, Button: mouse.ButtonNone, Action: mouse.ActionMove,
 		})
 	})
 
@@ -860,9 +861,9 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 			return
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
-		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: event.ButtonLeft})
+		mw.base.emit(&backend.RawMouseEvent{X: cx, Y: cy, Button: mouse.ButtonLeft})
 		mw.base.emit(&backend.RawMouseEvent{
-			X: cx, Y: cy, Button: event.ButtonLeft, Action: event.MouseUp,
+			X: cx, Y: cy, Button: mouse.ButtonLeft, Action: mouse.ActionUp,
 		})
 	})
 	baseApp.check(t, func() bool {
@@ -889,7 +890,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 		}
 		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
 		mw.base.emit(&backend.RawMouseEvent{
-			X: cx, Y: cy, Button: event.ButtonNone, Action: event.MouseMove,
+			X: cx, Y: cy, Button: mouse.ButtonNone, Action: mouse.ActionMove,
 		})
 	})
 	baseApp.check(t, func() bool {
@@ -900,7 +901,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 
 	// Clicking outside the MenuBar on the parent window must dismiss the floating popup.
 	pApp.post(func() {
-		mw.base.emit(&backend.RawMouseEvent{X: 300, Y: 220, Button: event.ButtonLeft})
+		mw.base.emit(&backend.RawMouseEvent{X: 300, Y: 220, Button: mouse.ButtonLeft})
 	})
 	baseApp.check(t, func() bool {
 		return !lvl0.Visible()
@@ -976,7 +977,7 @@ func TestWaylandPopupsNeverDrawBeforeTheyHaveARole(t *testing.T) {
 			func() {
 				pApp.post(func() {
 					popup(0).emit(&backend.RawMouseEvent{
-						X: 40, Y: 52, Button: event.ButtonNone, Action: event.MouseMove,
+						X: 40, Y: 52, Button: mouse.ButtonNone, Action: mouse.ActionMove,
 					})
 				})
 			},
@@ -1071,7 +1072,7 @@ func TestSubmenuLevelsAreNotPresentedBeforeTheyAreShown(t *testing.T) {
 			func() {
 				win.Post(func() {
 					pApp.window(1).Inject(&backend.RawMouseEvent{
-						X: 40, Y: 52, Button: event.ButtonNone, Action: event.MouseMove,
+						X: 40, Y: 52, Button: mouse.ButtonNone, Action: mouse.ActionMove,
 					})
 				})
 				select {
@@ -1126,7 +1127,7 @@ func TestHiddenWindowsRedrawWhenShownAgain(t *testing.T) {
 			func() {
 				win.Post(func() {
 					memTray.Click(tray.ClickEvent{
-						Button: tray.ButtonLeft, Anchor: anchor, HasAnchor: true,
+						Button: mouse.ButtonLeft, Anchor: anchor, HasAnchor: true,
 					})
 				})
 			},
@@ -1646,9 +1647,9 @@ func TestClickHitsTheNewLayoutAfterAResize(t *testing.T) {
 					return runtime.PresentCount(windowEngine) > before
 				}, "a frame at the new size")
 			}
-			mw.Inject(&backend.RawMouseEvent{X: 200, Y: 400, Button: event.ButtonLeft})
+			mw.Inject(&backend.RawMouseEvent{X: 200, Y: 400, Button: mouse.ButtonLeft})
 			mw.Inject(&backend.RawMouseEvent{
-				X: 200, Y: 400, Button: event.ButtonLeft, Action: event.MouseUp,
+				X: 200, Y: 400, Button: mouse.ButtonLeft, Action: mouse.ActionUp,
 			})
 			base.check(t, func() bool { return hits.Load() > 0 },
 				"the click at y=400, outside the old 300 px window, to hit the target")

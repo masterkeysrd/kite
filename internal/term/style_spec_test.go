@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
 	"github.com/masterkeysrd/kite/internal/term"
@@ -17,6 +16,7 @@ import (
 )
 
 type fakeNode struct {
+	internaldom.Target
 	rawStyle            style.Style
 	elementDefaultStyle style.Style // optional per-element-type default
 	intrinsicStyle      style.Style // optional UA-forced intrinsic style
@@ -59,16 +59,6 @@ func (n *fakeNode) ChildNodes() iter.Seq[dom.Node] { return nil }
 func (n *fakeNode) Unwrap() dom.Node               { return nil }
 func (n *fakeNode) TextContent() string            { return "" }
 func (n *fakeNode) EventTarget() event.EventTarget { return nil }
-func (n *fakeNode) AddEventListener(event.EventType, event.Listener, ...event.Option) event.Subscription {
-	return nil
-}
-func (n *fakeNode) ListenerSnapshot(
-	typ event.EventType,
-) interest.Snapshot[event.Listener] {
-	return event.NewTarget().ListenerSnapshot(typ)
-}
-
-func (n *fakeNode) RemoveRegistration(uint64) {}
 
 func (n *fakeNode) TagName() string                          { return "fake" }
 func (n *fakeNode) ID() string                               { return "" }

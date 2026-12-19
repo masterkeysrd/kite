@@ -12,9 +12,7 @@ import (
 
 // TestKitexImports rejects direct engine and port imports. The only allowed
 // direct internal import is internal/equal, the value-comparison rules kitex
-// shares with the Kitex DOM host and kites. The only allowed transitive
-// internal dependency is internal/event/interest through kitexdt →
-// devtools/inspector → core/dom → core/event.
+// shares with the Kitex DOM host and kites.
 func TestKitexImports(t *testing.T) {
 	allowed := map[string]bool{"internal/equal": true}
 	const module = "github.com/masterkeysrd/kite/"

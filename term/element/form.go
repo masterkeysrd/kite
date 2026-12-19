@@ -124,7 +124,7 @@ func (f *FormElement) Reset() {
 	}
 	f.resetting = true
 	defer func() { f.resetting = false }()
-	e := &FormResetEvent{BaseEvent: event.NewBaseEvent(event.EventReset, f, true)}
+	e := &FormResetEvent{BaseEvent: event.New(event.EventReset, event.Init{Bubbles: true})}
 	f.DispatchEvent(e)
 	if e.DefaultPrevented() {
 		return

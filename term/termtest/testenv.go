@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/term"
@@ -36,7 +37,7 @@ type Environment struct {
 	*term.App
 	Backend       *headless.Backend
 	cleanups      []func()
-	pressedButton event.MouseButton
+	pressedButton mouse.Button
 	tb            testing.TB
 	user          domtest.User
 }
@@ -229,12 +230,12 @@ func (e *Environment) Type(text string) {
 
 // Click simulates a mouse click at (x, y).
 func (e *Environment) Click(x, y int) {
-	e.MouseDown(x, y, event.ButtonLeft)
-	e.MouseUp(x, y, event.ButtonLeft)
+	e.MouseDown(x, y, mouse.ButtonLeft)
+	e.MouseUp(x, y, mouse.ButtonLeft)
 }
 
 // MouseDown simulates a mouse button press at (x, y).
-func (e *Environment) MouseDown(x, y int, button event.MouseButton) {
+func (e *Environment) MouseDown(x, y int, button mouse.Button) {
 	e.pressedButton = button
 	e.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      x,
@@ -249,20 +250,20 @@ func (e *Environment) MouseMove(x, y int) {
 		X:      x,
 		Y:      y,
 		Button: e.pressedButton,
-		Action: event.MouseMove,
+		Action: mouse.ActionMove,
 	})
 }
 
 // MouseUp simulates a mouse button release at (x, y).
-func (e *Environment) MouseUp(x, y int, button event.MouseButton) {
+func (e *Environment) MouseUp(x, y int, button mouse.Button) {
 	if e.pressedButton == button {
-		e.pressedButton = event.ButtonNone
+		e.pressedButton = mouse.ButtonNone
 	}
 	e.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      x,
 		Y:      y,
 		Button: button,
-		Action: event.MouseUp,
+		Action: mouse.ActionUp,
 	})
 }
 
@@ -271,7 +272,7 @@ func (e *Environment) Wheel(x, y, dx, dy int) {
 	e.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      x,
 		Y:      y,
-		Action: event.MouseWheel,
+		Action: mouse.ActionWheel,
 		DeltaX: dx,
 		DeltaY: dy,
 	})
@@ -589,13 +590,13 @@ func (e *Environment) DoubleClick(x, y int) {
 
 // DragAndDrop simulates dragging from (startX, startY) to (endX, endY).
 func (e *Environment) DragAndDrop(startX, startY, endX, endY int) {
-	e.MouseDown(startX, startY, event.ButtonLeft)
+	e.MouseDown(startX, startY, mouse.ButtonLeft)
 	// Simulate intermediate move to make it realistic
 	midX := (startX + endX) / 2
 	midY := (startY + endY) / 2
 	e.MouseMove(midX, midY)
 	e.MouseMove(endX, endY)
-	e.MouseUp(endX, endY, event.ButtonLeft)
+	e.MouseUp(endX, endY, mouse.ButtonLeft)
 }
 
 func renderSideBySide(expectedJSON, actualJSON []byte) string {

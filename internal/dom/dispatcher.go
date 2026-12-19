@@ -1,24 +1,22 @@
 package dom
 
 import (
+	"context"
 	"slices"
 	"sync"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/internal/event/interest"
 )
 
-// Dispatcher routes events on one document loop. Nested calls reserve disjoint
-// regions of the path and retargeting buffers until their listeners return.
+// Dispatcher routes events on one loop. Nested calls reserve disjoint regions
+// of the path, retargeting and registration buffers until listeners return.
 type Dispatcher struct {
-	// Host is the document's event parent, fixed before the loop starts.
-	Host dom.Host
-	// Scope belongs to the loop, including loops without a document.
+	Host      dom.Host
 	Scope     callbackScope
-	paths     []event.EventTarget
-	targets   []event.EventTarget
-	listeners []*interest.Registration[event.Listener]
+	Context   context.Context
+	paths     []dom.EventTarget
+	targets   []dom.EventTarget
+	listeners []*registration
 }
 
 var detachedDispatchers struct {
@@ -39,7 +37,7 @@ func DispatcherFor(doc dom.Document) *Dispatcher {
 }
 
 // DispatchEvent routes e through the logical ancestry of target on its owning loop.
-func DispatchEvent(target dom.Node, e event.Event) {
+func DispatchEvent(target dom.Node, e dom.Event) {
 	doc := target.OwnerDocument()
 	if d := dispatcherOf(doc); d != nil {
 		d.dispatchFrom(target, e)
@@ -83,7 +81,7 @@ func releaseDetached(d *Dispatcher) {
 	pool.Unlock()
 }
 
-func (d *Dispatcher) dispatchFrom(target dom.Node, e event.Event) {
+func (d *Dispatcher) dispatchFrom(target dom.Node, e dom.Event) {
 	start := len(d.paths)
 	d.paths = AppendEventPath(d.paths, target)
 	defer func() {
@@ -96,7 +94,7 @@ func (d *Dispatcher) dispatchFrom(target dom.Node, e event.Event) {
 
 // AppendEventPath appends the root-to-target nodes on the owning loop.
 // Overlays continue at the anchor instead of a layout parent.
-func AppendEventPath(path []event.EventTarget, target dom.Node) []event.EventTarget {
+func AppendEventPath(path []dom.EventTarget, target dom.Node) []dom.EventTarget {
 	start := len(path)
 	for node := target; node != nil; node = eventParent(node) {
 		path = append(path, node)
@@ -125,53 +123,56 @@ func eventParent(node dom.Node) dom.Node {
 	return nil
 }
 
-// Dispatch routes e along a root-to-target path on the document loop.
-func (d *Dispatcher) Dispatch(e event.Event, path []event.EventTarget) {
-	ie, ok := e.(event.InternalEvent)
+// Dispatch routes e along a root-to-target path on the owning loop.
+func (d *Dispatcher) Dispatch(e dom.Event, path []dom.EventTarget) {
+	d.dispatch(e, path, d.Host)
+}
+
+// DispatchLocal delivers only to target, without visiting the document's host.
+func (d *Dispatcher) DispatchLocal(e dom.Event, target dom.EventTarget) {
+	d.dispatch(e, []dom.EventTarget{target}, nil)
+}
+
+func (d *Dispatcher) dispatch(e dom.Event, path []dom.EventTarget, host dom.Host) {
+	ev, ok := e.(dispatchable)
 	if !ok || len(path) == 0 {
 		return
 	}
 
-	d.propagate(ie, path, nil)
-	if mouse, ok := e.(*event.MouseEvent); ok && mouse.Type() == event.EventContextMenu {
-		if open := interest.TakeMenu(mouse); open != nil && !e.DefaultPrevented() {
-			open()
-		}
+	propagate(d, ev, path, route[ordinary]{host: host})
+	base := ev.eventBase()
+	action := base.pending
+	base.pending = nil
+	if action != nil && !e.DefaultPrevented() {
+		action()
 	}
 	if !e.DefaultPrevented() {
-		if handler, ok := path[len(path)-1].(event.DefaultActionHandler); ok {
+		if handler, ok := path[len(path)-1].(dom.DefaultActionHandler); ok {
 			handler.HandleDefaultAction(e)
 		}
 	}
 }
 
-// DispatchWheel routes a wheel event along a root-to-target path on the owning
-// loop. Scrollable ancestors handle bubbling until one consumes the event.
-func (d *Dispatcher) DispatchWheel(
-	e *event.WheelEvent,
-	path []event.EventTarget,
-	scrollables []event.Scrollable,
-) {
-	if len(path) != 0 {
-		d.propagate(e, path, &wheelRoute{wheel: e, scrollables: scrollables})
+type steps interface{ Step(int) bool }
+
+type ordinary struct{}
+
+func (ordinary) Step(int) bool { return false }
+
+type route[S steps] struct {
+	host dom.Host
+	hook S
+}
+
+// DispatchSteps invokes hook after target delivery and before each bubbling
+// ancestor. A true result replaces that ancestor's listeners.
+func DispatchSteps[S steps](d *Dispatcher, e dom.Event, path []dom.EventTarget, hook S) {
+	if ev, ok := e.(dispatchable); ok && len(path) != 0 {
+		propagate(d, ev, path, route[S]{host: d.Host, hook: hook})
 	}
 }
 
-type wheelRoute struct {
-	wheel       *event.WheelEvent
-	scrollables []event.Scrollable
-}
-
-func (w *wheelRoute) scroll(i int) bool {
-	if w == nil || i >= len(w.scrollables) || w.scrollables[i] == nil {
-		return false
-	}
-	w.scrollables[i].OnWheel(w.wheel)
-
-	return true
-}
-
-func (d *Dispatcher) propagate(e event.InternalEvent, path []event.EventTarget, wheel *wheelRoute) {
+func propagate[S steps](d *Dispatcher, e dispatchable, path []dom.EventTarget, r route[S]) {
 	start := len(d.targets)
 	targets := d.retarget(path)
 	defer func() {
@@ -180,65 +181,65 @@ func (d *Dispatcher) propagate(e event.InternalEvent, path []event.EventTarget, 
 	}()
 
 	last := len(path) - 1
-	host := d.Host
-	_, documentRoot := path[0].(*Document)
-	if !documentRoot || e.Type() == event.EventLoad {
-		host = nil
+	base := e.eventBase()
+	base.ctx = d.Context
+	base.original = path[last]
+	if _, documentRoot := path[0].(*Document); !documentRoot {
+		r.host = nil
 	}
 
-	e.SetPhase(event.PhaseCapture)
-	if host != nil {
-		e.SetTarget(targets[0])
-		e.SetCurrentTarget(host)
-		d.invoke(host, e, event.PhaseCapture)
+	base.phase = dom.PhaseCapture
+	if r.host != nil {
+		base.target, base.currentTarget = targets[0], r.host
+		d.invoke(e, base)
 	}
 	for i, node := range path[:last] {
-		if e.PropagationStopped() {
+		if base.propagationStop {
 			return
 		}
-		e.SetTarget(targets[i])
-		e.SetCurrentTarget(node)
-		d.invoke(node, e, event.PhaseCapture)
+		base.target, base.currentTarget = targets[i], node
+		d.invoke(e, base)
 	}
-	if e.PropagationStopped() {
+	if base.propagationStop {
 		return
 	}
 
-	e.SetPhase(event.PhaseTarget)
-	e.SetTarget(path[last])
-	e.SetCurrentTarget(path[last])
-	d.invoke(path[last], e, event.PhaseTarget)
-	wheel.scroll(last)
-	if e.PropagationStopped() || (wheel == nil && !e.Bubbles()) {
+	base.phase = dom.PhaseTarget
+	base.target, base.currentTarget = path[last], path[last]
+	d.invoke(e, base)
+	r.hook.Step(last)
+	if base.propagationStop || !base.init.Bubbles {
 		return
 	}
 
-	e.SetPhase(event.PhaseBubble)
+	base.phase = dom.PhaseBubble
 	for i := last - 1; i >= 0; i-- {
-		if e.PropagationStopped() {
+		if base.propagationStop {
 			return
 		}
-		e.SetTarget(targets[i])
-		e.SetCurrentTarget(path[i])
-		if !wheel.scroll(i) {
-			d.invoke(path[i], e, event.PhaseBubble)
+		base.target, base.currentTarget = targets[i], path[i]
+		if !r.hook.Step(i) {
+			d.invoke(e, base)
 		}
 	}
-	if host != nil && !e.PropagationStopped() {
-		e.SetTarget(targets[0])
-		e.SetCurrentTarget(host)
-		d.invoke(host, e, event.PhaseBubble)
+	if r.host != nil && !base.propagationStop {
+		base.target, base.currentTarget = targets[0], r.host
+		d.invoke(e, base)
 	}
 }
 
-func (d *Dispatcher) invoke(target event.EventTarget, e event.Event, phase event.EventPhase) {
-	typ := e.Type()
-	if isInteractionEvent(typ) && isDisabled(target) {
+func (d *Dispatcher) invoke(e dom.Event, base *BaseEvent) {
+	target := base.currentTarget
+	if base.init.Interaction && isDisabled(target) {
+		return
+	}
+	storage := storageOf(target)
+	if storage == nil {
 		return
 	}
 
 	start := len(d.listeners)
-	d.listeners = interest.Append(d.listeners, target.ListenerSnapshot(typ))
+	d.listeners = append(d.listeners, storage.listeners[base.typ]...)
 	if start == len(d.listeners) {
 		return
 	}
@@ -248,32 +249,27 @@ func (d *Dispatcher) invoke(target event.EventTarget, e event.Event, phase event
 	}()
 
 	snapshot := d.listeners[start:]
-	if phase != event.PhaseBubble {
-		d.invokeGroup(target, e, snapshot, event.PhaseCapture)
+	if base.phase != dom.PhaseBubble {
+		d.invokeGroup(e, snapshot, dom.PhaseCapture)
 	}
-	if phase == event.PhaseBubble || (phase == event.PhaseTarget && !e.PropagationStopped()) {
-		d.invokeGroup(target, e, snapshot, event.PhaseBubble)
+	if base.phase == dom.PhaseBubble || (base.phase == dom.PhaseTarget && !base.propagationStop) {
+		d.invokeGroup(e, snapshot, dom.PhaseBubble)
 	}
 }
 
-func (d *Dispatcher) invokeGroup(
-	target event.EventTarget,
-	e event.Event,
-	snapshot []*interest.Registration[event.Listener],
-	phase event.EventPhase,
-) {
+func (d *Dispatcher) invokeGroup(e dom.Event, snapshot []*registration, phase dom.EventPhase) {
 	for _, reg := range snapshot {
-		if reg.Capture != (phase == event.PhaseCapture) || reg.Cancelled.Load() {
+		if reg.options.Capture != (phase == dom.PhaseCapture) || reg.cancelled.Load() {
 			continue
 		}
-		if reg.Once {
-			target.RemoveRegistration(reg.ID)
+		if reg.options.Once {
+			reg.Cancel()
 		}
 		if d.Scope != nil {
 			d.Scope.AssertInTask()
-			d.Scope.InvokeListener(reg.Listener, e)
+			d.Scope.InvokeListener(reg.listener, e)
 		} else {
-			reg.Listener(e)
+			reg.listener(e)
 		}
 		if e.PropagationStopped() {
 			return
@@ -281,7 +277,7 @@ func (d *Dispatcher) invokeGroup(
 	}
 }
 
-func (d *Dispatcher) retarget(path []event.EventTarget) []event.EventTarget {
+func (d *Dispatcher) retarget(path []dom.EventTarget) []dom.EventTarget {
 	start := len(d.targets)
 	d.targets = slices.Grow(d.targets, len(path))[:start+len(path)]
 	targets := d.targets[start:]
@@ -303,30 +299,11 @@ func (d *Dispatcher) retarget(path []event.EventTarget) []event.EventTarget {
 	return targets
 }
 
-func isDisabled(target event.EventTarget) bool {
+func isDisabled(target dom.EventTarget) bool {
 	if visible, ok := target.EventTarget().(dom.DisabledState); ok && visible.IsDisabled() {
 		return true
 	}
 	disabled, ok := target.(dom.DisabledState)
 
 	return ok && disabled.IsDisabled()
-}
-
-func isInteractionEvent(typ event.EventType) bool {
-	switch typ {
-	case event.EventClick,
-		event.EventMouseDown,
-		event.EventMouseUp,
-		event.EventMouseMove,
-		event.EventDrag,
-		event.EventWheel,
-		event.EventKeyDown,
-		event.EventKeyUp,
-		event.EventDblClick,
-		event.EventAuxClick,
-		event.EventContextMenu:
-		return true
-	default:
-		return false
-	}
 }

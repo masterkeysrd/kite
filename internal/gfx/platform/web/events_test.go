@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 )
 
 func TestNamedKeys(t *testing.T) {
@@ -49,9 +49,9 @@ func TestModifiers(t *testing.T) {
 }
 
 func TestMouseActions(t *testing.T) {
-	want := map[string]event.MouseAction{
-		"mousedown": event.MouseDown, "mouseup": event.MouseUp,
-		"mousemove": event.MouseMove, "wheel": event.MouseWheel,
+	want := map[string]mouse.Action{
+		"mousedown": mouse.ActionDown, "mouseup": mouse.ActionUp,
+		"mousemove": mouse.ActionMove, "wheel": mouse.ActionWheel,
 	}
 	for _, binding := range mouseBindings {
 		if action, ok := want[binding.name]; !ok || binding.action != action {
@@ -65,11 +65,11 @@ func TestMouseActions(t *testing.T) {
 }
 
 func TestMouseButtons(t *testing.T) {
-	wantButtons := []event.MouseButton{
-		event.ButtonLeft,
-		event.ButtonMiddle,
-		event.ButtonRight,
-		event.ButtonNone,
+	wantButtons := []mouse.Button{
+		mouse.ButtonLeft,
+		mouse.ButtonMiddle,
+		mouse.ButtonRight,
+		mouse.ButtonNone,
 	}
 
 	for browserButton, want := range wantButtons {

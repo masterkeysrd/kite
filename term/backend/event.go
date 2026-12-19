@@ -3,8 +3,8 @@ package backend
 import (
 	"sync"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -49,14 +49,14 @@ type RawEvent interface {
 }
 
 // RawMouseEvent reports cell coordinates and an action. The zero action is
-// [event.MouseDown]. Only [event.MouseWheel] uses the wheel deltas.
+// [mouse.ActionDown]. Only [mouse.ActionWheel] uses the wheel deltas.
 type RawMouseEvent struct {
 	X, Y   int
-	Button event.MouseButton
-	Action event.MouseAction
+	Button mouse.Button
+	Action mouse.Action
 	DeltaX int // wheel
 	DeltaY int // wheel
-	Mod    event.Modifiers
+	Mod    key.Mod
 }
 
 func (*RawMouseEvent) isRawEvent() {}

@@ -223,10 +223,7 @@ type WindowStateEvent struct {
 	Changed Changed
 }
 
-var (
-	_ event.Event         = (*WindowStateEvent)(nil)
-	_ event.InternalEvent = (*WindowStateEvent)(nil)
-)
+var _ event.Event = (*WindowStateEvent)(nil)
 
 func newWindowStateEvent(
 	s WindowState,

@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/text"
 	"github.com/masterkeysrd/kite/term"
@@ -186,7 +187,7 @@ func TestTextControlBase_MouseDown_HitTest_AfterScroll(t *testing.T) {
 
 	// Click at local (0, 0) — which, after applying scrollY=3, maps to
 	// buffer row 3, column 0, i.e. the start of "line3" at byte offset 18.
-	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: 0, Y: 0}, event.ButtonLeft, 0)
+	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: 0, Y: 0}, mouse.ButtonLeft, 0)
 	ev.Local = geom.Point{X: 0, Y: 0}
 	d := internaldom.NewDispatcher()
 	d.Dispatch(ev, []event.EventTarget{txa})
@@ -357,7 +358,7 @@ func TestInput_MouseSelection(t *testing.T) {
 	// MouseDown on 'e' (offset 1)
 	// Local coordinates for "Hello World":
 	// H: 0, e: 1, l: 2, l: 3, o: 4,  : 5, W: 6, o: 7, r: 8, l: 9, d: 10
-	env.MouseDown(1, 0, event.ButtonLeft)
+	env.MouseDown(1, 0, mouse.ButtonLeft)
 	env.Flush()
 
 	// Drag to 'o' (offset 7, after 'W')
@@ -368,7 +369,7 @@ func TestInput_MouseSelection(t *testing.T) {
 	// Current implementation seems to give offset 8 for cell 7?
 	// Let's see what we get.
 
-	env.MouseUp(7, 0, event.ButtonLeft)
+	env.MouseUp(7, 0, mouse.ButtonLeft)
 	env.Flush()
 
 	// Backspace to delete selection
@@ -701,15 +702,15 @@ func TestTextControl_UnpressedMouseMoveStopsDragging(t *testing.T) {
 	}
 
 	origin := geom.PointAs[int](rect.Origin)
-	env.MouseDown(origin.X+1, origin.Y, event.ButtonLeft)
+	env.MouseDown(origin.X+1, origin.Y, mouse.ButtonLeft)
 	env.Flush()
 
 	// Unpressed mousemove (missed off-canvas mouseup) must stop drag selection.
 	env.App.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      origin.X + 6,
 		Y:      origin.Y,
-		Button: event.ButtonNone,
-		Action: event.MouseMove,
+		Button: mouse.ButtonNone,
+		Action: mouse.ActionMove,
 	})
 	env.Flush()
 

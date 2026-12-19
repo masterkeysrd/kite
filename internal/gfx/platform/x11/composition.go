@@ -4,7 +4,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -51,13 +51,13 @@ func (p preedit) update() *backend.RawCompositionEvent {
 	}
 	offset := 0
 	for i, r := range p.text {
-		kind := event.ClauseRaw
+		kind := composition.ClauseRaw
 		if p.feedback[i]&(ximReverse|ximHighlight) != 0 {
-			kind = event.ClauseTarget
+			kind = composition.ClauseTarget
 		}
 		n := len(raw.Clauses)
 		if n == 0 || raw.Clauses[n-1].Kind != kind {
-			raw.Clauses = append(raw.Clauses, event.CompositionClause{Start: offset, Kind: kind})
+			raw.Clauses = append(raw.Clauses, composition.Clause{Start: offset, Kind: kind})
 		}
 		offset += utf8.RuneLen(r)
 		raw.Clauses[len(raw.Clauses)-1].End = offset

@@ -3,6 +3,7 @@ package runtime
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -66,7 +67,7 @@ func checkCompositionCase(t *testing.T, tc compositionCase) {
 	before, active := e.IMECaretRect()
 	e.HandleBackendInput(&backend.RawCompositionEvent{
 		Phase: backend.CompositionUpdate, Preedit: "nihon", Cursor: 2,
-		Clauses: []event.CompositionClause{{Start: 2, End: 5, Kind: event.ClauseTarget}},
+		Clauses: []composition.Clause{{Start: 2, End: 5, Kind: composition.ClauseTarget}},
 	})
 	e.StepFrame()
 
@@ -181,7 +182,7 @@ func BenchmarkPreeditPaint(b *testing.B) {
 	field.Focus()
 	e.HandleBackendInput(&backend.RawCompositionEvent{
 		Phase: backend.CompositionUpdate, Preedit: "nihon", Cursor: 2,
-		Clauses: []event.CompositionClause{{Start: 2, End: 5, Kind: event.ClauseTarget}},
+		Clauses: []composition.Clause{{Start: 2, End: 5, Kind: composition.ClauseTarget}},
 	})
 	e.StepFrame()
 	for b.Loop() {

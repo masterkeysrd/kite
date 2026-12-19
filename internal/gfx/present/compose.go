@@ -3,7 +3,6 @@ package present
 import (
 	"sync"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -100,18 +99,32 @@ func (in *capsInbox) bind(win *composed) {
 	in.pending = nil
 }
 
-func (w *composed) DisplayTicks(platform.TickTarget) platform.TickSource { return w.Ticks() }
-func (w *composed) ID() backend.WindowID                                 { return w.Facts().ID }
+func (w *composed) DisplayTicks(platform.TickTarget) platform.TickSource {
+	return w.Ticks()
+}
+
+func (w *composed) ID() backend.WindowID {
+	return w.Facts().ID
+}
+
 func (w *composed) Size() (float32, float32, float32) {
 	f := w.Facts()
 	return f.Width, f.Height, f.Scale
 }
-func (w *composed) ColorScheme() event.ColorScheme { return w.Theme().SystemScheme }
-func (w *composed) Theme() theme.Theme             { return w.Facts().Theme }
+
+func (w *composed) ColorScheme() theme.Scheme {
+	return w.Theme().SystemScheme
+}
+
+func (w *composed) Theme() theme.Theme {
+	return w.Facts().Theme
+}
+
 func (w *composed) Display() (backend.DisplayInfo, bool) {
 	f := w.Facts()
 	return f.Display, f.DisplayKnown
 }
+
 func (w *composed) Position() (geom.Point, bool) {
 	f := w.Facts()
 	return f.Position, f.PositionKnown
@@ -181,7 +194,7 @@ func (w *composed) correctBackdrop(done func(bool)) {
 func (w *composed) SetBackdrop(b theme.Backdrop, done func(bool)) {
 	done = w.ordered(done)
 	if !w.Capabilities().Has(backend.CapBackdrop) {
-		w.Window.Sync(func() { done(false) })
+		w.Sync(func() { done(false) })
 		return
 	}
 	w.Window.SetBackdrop(b, func(active bool) {
@@ -194,13 +207,13 @@ func (w *composed) SetBackdrop(b theme.Backdrop, done func(bool)) {
 				w.correctBackdrop(done)
 				return
 			}
-			w.Window.Sync(func() { done(active && ok) })
+			w.Sync(func() { done(active && ok) })
 		}})
 	})
 }
 
 func (w *composed) SetCanvasColor(c backend.Color) {
-	w.Swapchain.SetFrameCanvas(c)
+	w.SetFrameCanvas(c)
 	w.Window.SetCanvasColor(c)
 }
 
@@ -277,14 +290,23 @@ func (w *composed) shown() {
 }
 
 func (w *composed) Show() {
-	w.Request(Show, operation(func() { w.Window.Show(w.shown) }))
+	w.Request(Show, operation(func() {
+		w.Window.Show(w.shown)
+	}))
 }
+
 func (w *composed) Hide() {
-	w.Request(Hide, operation(func() { w.Window.Hide(func() { w.Changed(Hide) }) }))
+	w.Request(Hide, operation(func() {
+		w.Window.Hide(func() { w.Changed(Hide) })
+	}))
 }
+
 func (w *composed) Close() {
-	w.Request(Close, operation(func() { w.Window.Close(func() { w.r.windows-- }) }))
+	w.Request(Close, operation(func() {
+		w.Window.Close(func() { w.r.windows-- })
+	}))
 }
+
 func (w *composed) ShowAtScreen(p geom.Point) {
 	if !w.Capabilities().Has(backend.CapScreenCoords) {
 		return
@@ -325,6 +347,6 @@ func (w *composed) PlaceChild(child backend.ChildPlacement, done func(bool)) {
 		})
 	})
 	w.request(request{kind: Show, op: place, cancel: func() {
-		w.Window.Sync(func() { done(false) })
+		w.Sync(func() { done(false) })
 	}})
 }

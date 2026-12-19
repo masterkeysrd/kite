@@ -1,4 +1,6 @@
 // Package dom defines Kite's logical tree and its [Host] event boundary.
+// [EventTarget] registers [Listener] callbacks and dispatches an [Event]
+// synchronously through capture, target and bubble on the owning loop.
 // A [Document] owns [Element] and [TextNode] nodes and tracks selection and
 // overlays. Tree traversal visits application children, not the private nodes
 // that implement built-in controls. [Lifecycle] provides callbacks for nodes

@@ -12,10 +12,10 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -313,7 +313,7 @@ type Window struct {
 	lastRootX          int32
 	lastRootY          int32
 	lastX, lastY       float32
-	activeButton       event.MouseButton
+	activeButton       mouse.Button
 	waker              *wake.Waker
 	xkb                *xkb.State
 	app                *App
@@ -341,7 +341,7 @@ type Window struct {
 	cursorSet          bool
 	cursors            map[backend.Cursor]uintptr
 	theme              theme.Theme
-	colorScheme        event.ColorScheme
+	colorScheme        theme.Scheme
 	appMenuRegistrar   *dbusmenu.RegistrarWatcher
 	// menuRegistered reports that the exported menu is registered with the
 	// current Global Menu registrar. Only the window's thread touches it.
@@ -775,11 +775,11 @@ func (w *Window) SetCursor(shape backend.Cursor) {
 }
 
 // ColorScheme reports the preferred light or dark color scheme from desktop hints.
-func (w *Window) ColorScheme() event.ColorScheme {
+func (w *Window) ColorScheme() theme.Scheme {
 	w.mu.Lock()
 	s := w.colorScheme
 	w.mu.Unlock()
-	if s != event.ColorSchemeUnknown {
+	if s != theme.SchemeUnknown {
 		return s
 	}
 	return parseColorScheme(w.env.GTKTheme, w.env.XDGCurrentDesktop)
@@ -1344,8 +1344,8 @@ func (w *Window) handleEvent(ev *xEvent) {
 		w.lastRootX, w.lastRootY = be.XRoot, be.YRoot
 		w.lastX, w.lastY = scaleToLogical(be.X, w.scale), scaleToLogical(be.Y, w.scale)
 		sample := buttonSample{be.X, be.Y, be.Button, be.State}
-		if raw := translateButton(sample, event.MouseDown, w.scale); raw != nil {
-			if raw.Action == event.MouseDown {
+		if raw := translateButton(sample, mouse.ActionDown, w.scale); raw != nil {
+			if raw.Action == mouse.ActionDown {
 				w.activeButton = raw.Button
 			}
 			w.emit(raw)
@@ -1355,9 +1355,9 @@ func (w *Window) handleEvent(ev *xEvent) {
 		w.lastRootX, w.lastRootY = be.XRoot, be.YRoot
 		w.lastX, w.lastY = scaleToLogical(be.X, w.scale), scaleToLogical(be.Y, w.scale)
 		sample := buttonSample{be.X, be.Y, be.Button, be.State}
-		if raw := translateButton(sample, event.MouseUp, w.scale); raw != nil {
-			if raw.Button != event.ButtonNone && w.activeButton == raw.Button {
-				w.activeButton = event.ButtonNone
+		if raw := translateButton(sample, mouse.ActionUp, w.scale); raw != nil {
+			if raw.Button != mouse.ButtonNone && w.activeButton == raw.Button {
+				w.activeButton = mouse.ButtonNone
 			}
 			w.emit(raw)
 		}
@@ -1404,16 +1404,16 @@ func (w *Window) emit(raw backend.RawEvent) {
 // interactions and may never deliver the matching ButtonRelease, which would
 // otherwise leave the engine stuck in text-selection mode.
 func (w *Window) releaseActiveButton() {
-	if w.activeButton == event.ButtonNone {
+	if w.activeButton == mouse.ButtonNone {
 		return
 	}
 	btn := w.activeButton
-	w.activeButton = event.ButtonNone
+	w.activeButton = mouse.ButtonNone
 	w.emit(&backend.RawMouseEvent{
 		X:      w.lastX,
 		Y:      w.lastY,
 		Button: btn,
-		Action: event.MouseUp,
+		Action: mouse.ActionUp,
 	})
 }
 

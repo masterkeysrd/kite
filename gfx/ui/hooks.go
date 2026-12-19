@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/promise"
-	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -144,7 +143,7 @@ func UseTheme() gfx.Theme {
 			return nil
 		}
 		sub := host.AddEventListener(event.EventThemeChange, func(ev event.Event) {
-			if change, ok := ev.(*theme.ChangeEvent); ok {
+			if change, ok := ev.(*event.ThemeEvent); ok {
 				setCur(change.Theme)
 			}
 		})

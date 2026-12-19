@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/event/interest"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
@@ -17,7 +17,7 @@ import (
 
 // surface exposes the services shared by window, panel and popup handles.
 type surface struct {
-	*event.Target
+	listeners
 	app *App
 	// Retained document and owning application.
 	host *runtime.Window
@@ -77,7 +77,7 @@ func newSurface(
 	cfg WindowConfig,
 ) *surface {
 	s := &surface{
-		Target:     &eng.Target,
+		listeners:  eng,
 		app:        app,
 		host:       eng,
 		opts:       opts,
@@ -86,7 +86,7 @@ func newSurface(
 		tbControls: cfg.TitleBar.Controls,
 		tbArea:     backend.TitleBarAreaOf(opts),
 	}
-	interest.BindOwner(s.Target, s.checkRegistration)
+	internaldom.BindOwner(eng, s.checkRegistration)
 	runtime.ConfigureStateNotifier(eng, s.notify)
 	runtime.SetOwner(eng, s)
 	s.last = s.State()
@@ -709,7 +709,7 @@ func surfaceOf(n dom.Node) *surface {
 		}
 		return s
 	}
-	bare := &surface{Target: &eng.Target, host: eng}
+	bare := &surface{listeners: eng, host: eng}
 	bare.opts.Resizable = true
 	bare.window = &WindowHandle{managedSurface: managedSurface{bare}}
 	got, _ := runtime.ClaimOwner(eng, bare).(*surface)

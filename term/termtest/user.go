@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/term/backend"
 )
@@ -37,8 +37,8 @@ func (e *Environment) settle() {
 
 func (e *Environment) pointer(
 	el dom.Element,
-	button event.MouseButton,
-	mod key.Mod,
+	button mouse.Button,
+	mod event.Modifiers,
 ) (geom.Point, error) {
 	p, err := testutil.Center(el)
 	if err != nil {
@@ -49,13 +49,13 @@ func (e *Environment) pointer(
 		return p, err
 	}
 	raw := backend.RawMouseEvent{X: x, Y: y, Button: button, Mod: mod}
-	if button == event.ButtonNone {
-		raw.Action = event.MouseMove
+	if button == mouse.ButtonNone {
+		raw.Action = mouse.ActionMove
 	}
 	e.ProcessRawEvent(&raw)
-	if raw.Action == event.MouseDown {
+	if raw.Action == mouse.ActionDown {
 		up := raw
-		up.Action = event.MouseUp
+		up.Action = mouse.ActionUp
 		e.ProcessRawEvent(&up)
 	}
 	return p, nil

@@ -8,9 +8,9 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	kitelog "github.com/masterkeysrd/kite/core/log"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -31,7 +31,7 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		me.X = e.X
 		me.Y = e.Y
 		me.Button = translateMouseButton(e.Button)
-		me.Action = event.MouseDown
+		me.Action = mouse.ActionDown
 		me.Mod = translateModifiers(e.Mod)
 		return me
 	case uv.MouseReleaseEvent:
@@ -39,7 +39,7 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		me.X = e.X
 		me.Y = e.Y
 		me.Button = translateMouseButton(e.Button)
-		me.Action = event.MouseUp
+		me.Action = mouse.ActionUp
 		me.Mod = translateModifiers(e.Mod)
 		return me
 	case uv.MouseMotionEvent:
@@ -47,7 +47,7 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		me.X = e.X
 		me.Y = e.Y
 		me.Button = translateMouseButton(e.Button)
-		me.Action = event.MouseMove
+		me.Action = mouse.ActionMove
 		me.Mod = translateModifiers(e.Mod)
 		return me
 	case uv.MouseWheelEvent:
@@ -66,7 +66,7 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		me := backend.AcquireRawMouseEvent()
 		me.X = m.X
 		me.Y = m.Y
-		me.Action = event.MouseWheel
+		me.Action = mouse.ActionWheel
 		me.DeltaX = deltaX
 		me.DeltaY = deltaY
 		me.Mod = translateModifiers(m.Mod)
@@ -227,16 +227,16 @@ func translateModifiers(mod uv.KeyMod) key.Mod {
 	return m
 }
 
-func translateMouseButton(button uv.MouseButton) event.MouseButton {
+func translateMouseButton(button uv.MouseButton) mouse.Button {
 	switch button {
 	case uv.MouseLeft:
-		return event.ButtonLeft
+		return mouse.ButtonLeft
 	case uv.MouseMiddle:
-		return event.ButtonMiddle
+		return mouse.ButtonMiddle
 	case uv.MouseRight:
-		return event.ButtonRight
+		return mouse.ButtonRight
 	default:
-		return event.ButtonNone
+		return mouse.ButtonNone
 	}
 }
 

@@ -13,10 +13,11 @@ Kite is organized into five layers where dependencies flow downward: shared laye
 
 - **1. Your Application:** Composes port-neutral components, state, and host services with whichever port (`term`, `gfx`, or a future port) it mounts on.
 - **2a. Reactive, Ecosystem & Platform:** `kitex`, the optional ecosystem libraries (`kites`, `wind`, `flight`, `form`, `x/stage`), and `platform/*` services (`platform/clipboard`, `platform/open`). Everything here depends only downward on `core/*` and `kitex`, so application logic runs unchanged across ports.
-- **2b. Ports (independent siblings):** Each port (`term`, `gfx`, and future `web`/`native`) registers typed `kitex` tags in its `ui` subpackage, defines its own units and public `<port>/element` and `<port>/style` packages, and connects the document host to its engine. Public element and style packages stay above engine internals — they speak `core/dom` and `core/event`, never importing `internal/layout`, `internal/render`, or GPU drivers.
-- **3. Core Contracts (`core/*`):** Interfaces, values and portable maths (`core/dom`, `core/event`,
-  `core/geom`, `core/color`, `core/scheduler`, `core/animation`, `core/clipboard`) with no dependency
-  on ports or engine internals.
+- **2b. Ports (independent siblings):** Each port (`term`, `gfx`, and future `web`/`native`) registers typed `kitex` tags in its `ui` subpackage, defines its own units and public `<port>/element` and `<port>/style` packages, and connects the document host to its engine. Public elements use `core/dom` and `core/event`; styles use neither. Neither package imports `internal/layout`, `internal/render`, or GPU drivers.
+- **3. Core Contracts (`core/*`):** Interfaces, values and portable maths (`core/dom`,
+  `core/mouse`, `core/composition`, `core/geom`, `core/color`, `core/scheduler`, `core/animation`,
+  `core/clipboard`) have no port dependencies. `core/event` uses the event base from
+  `internal/dom`, which depends on `core/dom`, not on `core/event`.
 - **4. Shared Engine (`internal/*`):** Implements the `core/*` contracts with a unit-agnostic frame loop (`internal/engine`), logical DOM implementation (`internal/dom`), 4-layer style cascade (`internal/styler`), and LayoutNG algorithms (`internal/layout`, `internal/text`).
 - **5. Port Output:** Translates finished layout fragments into each target's native medium — a cell `FrameBuffer` and `term/backend/{uv,wasm,headless}` on Terminal, or an ordered `backend.Surface` frame, OS-native glyph rasterizers, and `Metal`/`Vulkan`/`Direct3D 11`/`WebGL2` drivers on GFX.
 
@@ -34,8 +35,9 @@ execution. Buffered terminal input enters the same inbox in bounded batches. The
 one discrete input in FIFO order, or one timer or message if no input is waiting. Each task
 ends with a microtask checkpoint.
 
-Both ports report `RawMouseEvent.Action` using `event.MouseAction`: `MouseDown` (zero),
-`MouseUp`, `MouseMove` or `MouseWheel`. The action distinguishes dragging from a press and
+Both ports use `core/mouse` for `RawMouseEvent.Button` and `RawMouseEvent.Action`.
+The `mouse.Action` values are `mouse.ActionDown` (zero), `mouse.ActionUp`, `mouse.ActionMove`
+and `mouse.ActionWheel`. The action distinguishes dragging from a press and
 identifies wheel input even when opposite deltas cancel. Both ports report focus through
 `RawFocusEvent.Focused`, paste through `RawPasteEvent.Text` and key release through
 `RawKeyEvent.Up`. GFX reports the color scheme in `RawThemeEvent.Theme`; terminals report

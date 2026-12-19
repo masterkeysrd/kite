@@ -8,7 +8,6 @@ import (
 	"slices"
 	"syscall/js"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
@@ -340,17 +339,18 @@ func queryMatches(query js.Value) bool {
 	return query.Truthy() && query.Get("matches").Truthy()
 }
 
-func browserScheme(query js.Value) event.ColorScheme {
+func browserScheme(query js.Value) theme.Scheme {
 	if !query.Truthy() {
-		return event.ColorSchemeUnknown
+		return theme.SchemeUnknown
 	}
 	if query.Get("matches").Truthy() {
-		return event.ColorSchemeDark
+		return theme.SchemeDark
 	}
-	return event.ColorSchemeLight
+
+	return theme.SchemeLight
 }
 
-func (w *Window) ColorScheme() event.ColorScheme {
+func (w *Window) ColorScheme() theme.Scheme {
 	return w.Theme().Scheme
 }
 

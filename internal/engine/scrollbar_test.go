@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/mouse"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -117,19 +117,23 @@ func TestScrollbarController_DragAndPage(t *testing.T) {
 
 	// Hover thumb.
 	consumed, frame := ctrl.HandleMouse(&input.RawMouse{
-		X: 95, Y: 10, Action: event.MouseMove,
+		X: 95, Y: 10, Action: mouse.ActionMove,
 	}, hitTest, lookup)
 	if consumed || !frame || !ctrl.IsHovered() {
 		t.Fatalf("hover: consumed=%v frame=%v hovered=%v", consumed, frame, ctrl.IsHovered())
 	}
 
 	// Drag thumb down by 25px (half of maxOffset 50 -> scroll 50).
-	consumed, frame = ctrl.HandleMouse(&input.RawMouse{X: 95, Y: 10, Button: event.ButtonLeft}, hitTest, lookup)
+	consumed, frame = ctrl.HandleMouse(
+		&input.RawMouse{X: 95, Y: 10, Button: mouse.ButtonLeft},
+		hitTest,
+		lookup,
+	)
 	if !consumed || !frame || !ctrl.IsDragging() {
 		t.Fatalf("drag start: consumed=%v frame=%v dragging=%v", consumed, frame, ctrl.IsDragging())
 	}
 	consumed, frame = ctrl.HandleMouse(&input.RawMouse{
-		X: 0, Y: 35, Action: event.MouseMove,
+		X: 0, Y: 35, Action: mouse.ActionMove,
 	}, hitTest, lookup)
 	if !consumed || !frame {
 		t.Fatalf("drag move: consumed=%v frame=%v", consumed, frame)
@@ -140,14 +144,18 @@ func TestScrollbarController_DragAndPage(t *testing.T) {
 
 	// Release drag.
 	consumed, frame = ctrl.HandleMouse(&input.RawMouse{
-		X: 0, Y: 35, Button: event.ButtonLeft, Action: event.MouseUp,
+		X: 0, Y: 35, Button: mouse.ButtonLeft, Action: mouse.ActionUp,
 	}, hitTest, lookup)
 	if !consumed || !frame || ctrl.IsDragging() {
 		t.Fatalf("drag end: consumed=%v frame=%v dragging=%v", consumed, frame, ctrl.IsDragging())
 	}
 
 	// Click track below thumb (thumb is at [25, 75)) -> page down by 40 to 90.
-	consumed, frame = ctrl.HandleMouse(&input.RawMouse{X: 95, Y: 90, Button: event.ButtonLeft}, hitTest, lookup)
+	consumed, frame = ctrl.HandleMouse(
+		&input.RawMouse{X: 95, Y: 90, Button: mouse.ButtonLeft},
+		hitTest,
+		lookup,
+	)
 	if !consumed || !frame {
 		t.Fatalf("track click: consumed=%v frame=%v", consumed, frame)
 	}
@@ -156,7 +164,11 @@ func TestScrollbarController_DragAndPage(t *testing.T) {
 	}
 
 	// Click track above thumb -> page up by 40 to 50.
-	consumed, frame = ctrl.HandleMouse(&input.RawMouse{X: 95, Y: 5, Button: event.ButtonLeft}, hitTest, lookup)
+	consumed, frame = ctrl.HandleMouse(
+		&input.RawMouse{X: 95, Y: 5, Button: mouse.ButtonLeft},
+		hitTest,
+		lookup,
+	)
 	if !consumed || !frame {
 		t.Fatalf("track click up: consumed=%v frame=%v", consumed, frame)
 	}
@@ -188,8 +200,8 @@ func TestScrollbarController_SnapScroll(t *testing.T) {
 	}
 	lookup := func(dom.Node) render.Object { return ro }
 
-	ctrl.HandleMouse(&input.RawMouse{X: 9, Y: 0, Button: event.ButtonLeft}, hitTest, lookup)
-	ctrl.HandleMouse(&input.RawMouse{X: 9, Y: 1, Action: event.MouseMove}, hitTest, lookup)
+	ctrl.HandleMouse(&input.RawMouse{X: 9, Y: 0, Button: mouse.ButtonLeft}, hitTest, lookup)
+	ctrl.HandleMouse(&input.RawMouse{X: 9, Y: 1, Action: mouse.ActionMove}, hitTest, lookup)
 	if _, sy := el.Scroll(); sy != 3 {
 		t.Fatalf("snapped scroll = %v, want 3 (round(10/3))", sy)
 	}
@@ -216,8 +228,8 @@ func BenchmarkScrollbarController_DragMove(b *testing.B) {
 		}, true
 	}
 	var ctrl ScrollbarController
-	ctrl.HandleMouse(&input.RawMouse{X: 95, Y: 5, Button: event.ButtonLeft}, hitTest, lookup)
-	move := &input.RawMouse{X: 95, Y: 25, Action: event.MouseMove}
+	ctrl.HandleMouse(&input.RawMouse{X: 95, Y: 5, Button: mouse.ButtonLeft}, hitTest, lookup)
+	move := &input.RawMouse{X: 95, Y: 25, Action: mouse.ActionMove}
 
 	b.ReportAllocs()
 

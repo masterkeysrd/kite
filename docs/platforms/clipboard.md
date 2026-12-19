@@ -28,27 +28,56 @@ Here `fake` is any `core/clipboard.Clipboard`. See [Windows, fonts, and services
 
 The native provider reads the clipboard of the machine running the app. Formats vary by platform and available tools. On Linux, for example, Wayland needs `wl-paste`/`wl-copy`; X11 can use `xclip`, whereas `xsel` is text-only. Don't assume that a listed rich format is always present.
 
-## Handle paste, not the shortcut
+## Customize copy and cut
 
-Listen for `event.EventPaste` on the editing target. The event's `Item` holds the available formats of one piece of content. Pick in an explicit order: a clipboard can contain both HTML and plain text, and Go map iteration doesn't express a preference.
+`copy`, `cut`, and `paste` bubble as `*event.ClipboardEvent`. After a user copy or cut,
+the host writes once. If a listener called `PreventDefault()`, the host writes all formats
+in `Item` together. Otherwise it ignores listener data and writes the document selection as
+`text/plain`. An empty item or empty default selection leaves the clipboard alone. The
+focused editable handles deleting cut text. Do not also call `Write` from the listener.
 
 ```go
-func handlePaste(e event.Event, attach func(string, []byte)) {
-	paste, ok := e.(*event.ClipboardEvent)
-	if !ok {
-		return
-	}
-	for _, mime := range []string{"image/png", "text/html"} {
-		if data, ok := paste.Item[mime]; ok {
-			attach(mime, data)
-			paste.PreventDefault()
-			return
-		}
-	}
-}
+editor.AddEventListener(event.EventCopy, func(e event.Event) {
+    copyEvent := e.(*event.ClipboardEvent)
+    copyEvent.SetText("Hello")
+    copyEvent.Item["text/html"] = []byte("<b>Hello</b>")
+    copyEvent.PreventDefault()
+})
 ```
 
-Register it with `editor.AddEventListener(event.EventPaste, func(e event.Event) { handlePaste(e, attach) })`. Here `attach` is your application's attachment handler. Treat HTML as untrusted data; don't execute it. Only call `PreventDefault()` when taking responsibility for the paste. Otherwise a focused text control (`<input>` or `<textarea>` in the terminal port, `TextInput` in GFX) inserts `text/plain` via `paste.Text()` as its normal default action. Canceling the earlier paste keydown instead can prevent the paste event entirely.
+## Handle paste, not the shortcut
+
+The host lists the clipboard formats once before dispatch. For a shortcut it loads
+only `text/plain`, if offered. Terminal bracketed paste and GFX raw paste keep their
+own text without reading it again. `Formats()` returns the sorted union of the
+advertised formats and the data already in `Item`. `Text()` returns the loaded text.
+
+Decide during dispatch whether to take the paste. For example, use `slices.Contains`
+to check for a PNG, prevent text insertion, then read the image on demand:
+
+```go
+editor.AddEventListener(event.EventPaste, func(e event.Event) {
+    paste := e.(*event.ClipboardEvent)
+    if !slices.Contains(paste.Formats(), "image/png") {
+        return
+    }
+
+    paste.PreventDefault()
+    paste.Read("image/png").Then(func(data []byte) {
+        attach("image/png", data)
+    }, nil)
+})
+```
+
+`Then` runs on the dispatching loop. Without `PreventDefault()`, the focused text
+control inserts `Text()` after bubbling. `Read` returns a copy of data already in
+`Item`. Otherwise it reads that one format from the current clipboard, which may
+have changed if you call it after dispatch. A missing format on an event made
+without a provider rejects the promise.
+
+With no input data, an empty or failed listing produces no event. If listing fails
+with input data, the event still offers that data. A failed text read leaves text
+absent but other formats readable. A failed listener read rejects only that promise.
 
 ## Read or write explicitly
 

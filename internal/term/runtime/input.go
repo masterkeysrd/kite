@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"strings"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/internal/engine"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
@@ -20,13 +20,13 @@ func (*Terminal) Classify(raw backend.RawEvent) engine.InputKey {
 	case *backend.RawResizeEvent:
 		return engine.InputKey{Kind: engine.Resize}
 	case *backend.RawMouseEvent:
-		if r.Action == event.MouseDown || r.Action == event.MouseUp {
+		if r.Action == mouse.ActionDown || r.Action == mouse.ActionUp {
 			return engine.InputKey{Kind: engine.ButtonChange}
 		}
-		if r.Action == event.MouseWheel {
+		if r.Action == mouse.ActionWheel {
 			return engine.InputKey{Kind: engine.Wheel, Mod: r.Mod}
 		}
-		if r.Action == event.MouseMove {
+		if r.Action == mouse.ActionMove {
 			return engine.InputKey{Kind: engine.Motion, Button: r.Button, Mod: r.Mod}
 		}
 	}
@@ -54,7 +54,7 @@ func (e *Terminal) Coalesce(_ engine.InputKey, raw []backend.RawEvent) backend.R
 	return last
 }
 
-func (e *Terminal) processInput(raw backend.RawEvent) []event.Event {
+func (e *Terminal) processInput(raw backend.RawEvent) []input.Result {
 	switch r := raw.(type) {
 	case *backend.RawMouseEvent:
 		m := &input.RawMouse{
@@ -67,7 +67,7 @@ func (e *Terminal) processInput(raw backend.RawEvent) []event.Event {
 		); consumed {
 			return nil
 		}
-		if m.Action != event.MouseWheel {
+		if m.Action != mouse.ActionWheel {
 			ptHit := e.layout.HitTestPoint(m.X, m.Y)
 			if consumed, _ := e.scrollbars.HandleMouseWithHit(
 				m, ptHit.Scrollbar, ptHit.HasScrollbar, e.layout.HitTestScrollbar, e.RenderObject,
@@ -89,7 +89,7 @@ func (e *Terminal) processInput(raw backend.RawEvent) []event.Event {
 	case *backend.RawColorSchemeEvent:
 		return e.synthesizer.Process((*input.RawColorScheme)(r))
 	case *backend.RawProgramStatusSupportEvent:
-		return []event.Event{terminal.NewProgramStatusSupportEvent()}
+		return []input.Result{{Event: terminal.NewProgramStatusSupportEvent()}}
 	case *backend.RawClipboardEvent:
 		if (r.Selection == backend.SystemClipboard || r.Selection == backend.UnknownClipboard) && strings.TrimSpace(r.Content) != "" {
 			return e.synthesizer.Process(&input.RawClipboard{Content: r.Content})

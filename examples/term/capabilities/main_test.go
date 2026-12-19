@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -145,7 +145,7 @@ func TestCapabilitiesShowcase_AllTabs(t *testing.T) {
 		ToContainText("Interactive Mouse Target").
 		ToContainText("Target Clicks: 0")
 
-	h.Press("k", key.ModCtrl)
+	h.Press("k", event.ModCtrl)
 	h.Flush()
 	h.ExpectScreen().
 		ToContainText("Key: k").

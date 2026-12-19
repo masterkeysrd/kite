@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	input "github.com/masterkeysrd/kite/internal/event"
@@ -22,13 +23,13 @@ func TestConvertRawInput(t *testing.T) {
 			name: "mouse",
 			in: &backend.RawMouseEvent{
 				X: 1, Y: 2, DeltaX: 3, DeltaY: 4,
-				Button: event.ButtonRight, Action: event.MouseWheel,
-				Mod: event.ModShift,
+				Button: mouse.ButtonRight, Action: mouse.ActionWheel,
+				Mod: key.ModShift,
 			},
 			want: &input.RawMouse{
 				X: 1, Y: 2, DeltaX: 3, DeltaY: 4,
-				Button: event.ButtonRight, Action: event.MouseWheel,
-				Mod: event.ModShift,
+				Button: mouse.ButtonRight, Action: mouse.ActionWheel,
+				Mod: key.ModShift,
 			},
 		},
 		{
@@ -73,8 +74,8 @@ func TestConvertRawInput(t *testing.T) {
 		},
 		{
 			name: "color scheme",
-			in:   &backend.RawThemeEvent{Theme: theme.Theme{Scheme: event.ColorSchemeDark}},
-			want: &input.RawTheme{Theme: theme.Theme{Scheme: event.ColorSchemeDark}},
+			in:   &backend.RawThemeEvent{Theme: theme.Theme{Scheme: theme.SchemeDark}},
+			want: &input.RawTheme{Theme: theme.Theme{Scheme: theme.SchemeDark}},
 		},
 		{
 			name: "theme",
@@ -217,7 +218,7 @@ func BenchmarkConvertRawInput(b *testing.B) {
 		name string
 		in   backend.RawEvent
 	}{
-		{"mouse", &backend.RawMouseEvent{X: 10, Y: 20, Button: event.ButtonLeft}},
+		{"mouse", &backend.RawMouseEvent{X: 10, Y: 20, Button: mouse.ButtonLeft}},
 		{"key", &backend.RawKeyEvent{Key: key.Key{Code: 'a', Text: "a"}}},
 		{"paste", &backend.RawPasteEvent{Text: "text"}},
 	}
@@ -236,10 +237,10 @@ func BenchmarkHandleInput(b *testing.B) {
 	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
 	e.Bind(rec)
 	b.Cleanup(e.Close)
-	move := &backend.RawMouseEvent{X: 10, Y: 20, Action: event.MouseMove}
+	move := &backend.RawMouseEvent{X: 10, Y: 20, Action: mouse.ActionMove}
 
 	b.Run("engine", func(b *testing.B) {
-		in := &input.RawMouse{X: 10, Y: 20, Action: event.MouseMove}
+		in := &input.RawMouse{X: 10, Y: 20, Action: mouse.ActionMove}
 		b.ReportAllocs()
 		for b.Loop() {
 			e.HandleInput(in)

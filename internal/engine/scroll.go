@@ -1,9 +1,36 @@
-package dom
+package engine
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
+
+var _ event.Scrollable = (*defaultScroller)(nil)
+
+// DispatchWheel offers each scrollable ancestor the event during propagation.
+func DispatchWheel(
+	d *internaldom.Dispatcher,
+	ev *event.WheelEvent,
+	path []event.EventTarget,
+	scrollables []event.Scrollable,
+) {
+	internaldom.DispatchSteps(d, ev, path, wheelRoute{wheel: ev, scrollables: scrollables})
+}
+
+type wheelRoute struct {
+	wheel       *event.WheelEvent
+	scrollables []event.Scrollable
+}
+
+func (w wheelRoute) Step(i int) bool {
+	if i >= len(w.scrollables) || w.scrollables[i] == nil {
+		return false
+	}
+	w.scrollables[i].OnWheel(w.wheel)
+
+	return true
+}
 
 // defaultScroller is the framework's internal WheelEvent handler for elements
 // that indicate scroll containerness via their computed style.
@@ -17,6 +44,7 @@ func (s *defaultScroller) OnWheel(e *event.WheelEvent) {
 	if layout == nil {
 		s.host.ScrollBy(e.DeltaX, e.DeltaY)
 		e.StopPropagation()
+
 		return
 	}
 
