@@ -11,12 +11,15 @@ To keep author APIs ergonomic without coupling application state to layout geome
 
 The logical tree in `core/dom` holds `Document`, `Element`, and `TextNode` values,
 interactivity state, event listeners and selection ranges. It never imports style, layout or
-render packages. `Document.Layout()` returns the engine's `dom.Layout`, or nil without
-an attached layout provider. Like browser layout queries, `GetBoundingClientRect` can
-refresh pending layout. Read geometry on the document loop. In GFX, `gfx.ViewOf(node)`
-returns the owning window or panel, not its geometry.
-`Document.Loop()` returns the owning `dom.Loop`, or nil for standalone documents. It and
-the loop's `Scheduler()`, `IsClosed()` and `OnStop(fn)` methods are safe from any goroutine,
+render packages. `Host.Layout()` returns the engine's `dom.Layout`. `dom.LayoutOf(node)`
+accepts a node or document and returns nil without a host or provider. Like browser layout
+queries, `GetBoundingClientRect` can refresh pending layout. Read geometry on the host loop.
+
+The host binds its document once before publication and owns the dispatcher, listener scope,
+scheduler and geometry provider. `Document.Host()` reads that permanent `dom.Host` link.
+A standalone document without a host returns nil.
+Concrete GFX handles and terminal engines expose `Loop()`. Its `Scheduler()`, `IsClosed()`
+and `OnStop(fn)` infrastructure methods are safe from any goroutine,
 including while the document is idle. Reading a node's `OwnerDocument()` requires DOM access.
 At permanent shutdown the loop goroutine runs stop callbacks in task scope. After shutdown,
 `OnStop` calls `fn` immediately on the caller's goroutine without granting DOM access.
@@ -80,7 +83,16 @@ Both `term/style` and `gfx/style` express author declarations using a sparse `Op
 
 Elements of the same type share one read-only default and intrinsic style; an element whose defaults depend on its own state (a checkbox's checked mark, an image's size) replaces the pointer with its own copy rather than writing through it.
 
-`style.Computed` is comparable in both ports, and the resolver interns it: nodes that resolve to the same values share one `*Computed`, text nodes reuse their parent's, and a node whose values didn't change keeps its pointer. Shared values are never modified — engine code copies before changing one — and the public readers `term/style.GetComputedStyle` and `gfx/style.ComputedFor` return copies. Grid track lists and backdrop filters are interned handles (`GridTracks`, `BackdropFilterRef`) so that equal content compares equal.
+`style.Computed` is comparable in both ports. The resolver interns it: nodes with equal
+values share one `*Computed`, text nodes reuse their parent's, and a node whose values
+stay the same keeps its pointer. Engine code copies shared values before changing them.
+Grid track lists and backdrop filters use interned handles (`GridTracks`, `BackdropFilterRef`)
+so that equal content compares equal.
+
+On the document loop, call `host.GetComputedStyle(n)` for a copy of the port's resolved
+style. It may refresh pending style and layout and returns `false` when no style exists.
+With only a node, use `gfx.ViewOf(n)` or `term.TerminalFrom(n.OwnerDocument())` to
+find its host. Neither the logical document nor `dom.Layout` exposes computed style.
 
 Both ports serialize declared pseudo-rules under `"Pseudo"` in `Style.MarshalJSON()` and
 implement `inspector.PseudoTarget` for `:hov` forcing. Forced states clear when the last
@@ -90,7 +102,12 @@ KDP Inspector subscriber disables inspection or disconnects.
 
 Raw host events arriving between frames are buffered and coalesced in Stage 1 (ADR-015) so bursty pointer moves and scroll wheels do not trigger redundant work. Each port's `Synthesizer` converts coalesced input — terminal sequences via `ultraviolet` on Terminal, or OS/canvas events from a `gfx/backend` implementation on GFX — into typed `core/event` structs.
 
-Dispatched events follow the standard three-phase DOM path: **Capture** (root down to target for opt-in listeners), **Target**, and **Bubble** (target back up to root). Listeners can call `StopPropagation()` to halt remaining propagation along the path, or `PreventDefault()` to cancel built-in UA behavior such as form submission or wheel scrolling (see [Events and focus](../core/events-and-focus.md)).
+Capture starts at the `dom.Host` handle and passes through its document to the target.
+Bubbling goes back through the document to the handle, never to the application or an
+opener. Document `load` stops at the document. Host events, including `resize`, `activate`,
+`deactivate` and `closerequest`, target the handle alone. Application events target the
+application alone. `StopPropagation()` stops propagation and `PreventDefault()` cancels
+an event's default action (see [Events and focus](../core/events-and-focus.md)).
 
 Keyboard focus in `internal/focus` operates strictly on the logical DOM using `dom.Focusable` and `dom.Disableable`. Because `focus.Manager` traverses public `Children()`, closed UA shadow subtrees are invisible to tab order automatically without special cases. When directional spatial navigation runs, `focus.Manager` reads candidate geometry from `RenderObject().Fragment()` rather than treating the render tree as a source of truth. Copy and paste flow through multi-MIME `event.ClipboardEvent` payloads backed by `core/clipboard`: if the focused control does not consume the event, `Document` falls back to the active `dom.Selection` and synchronizes with the host clipboard (OSC 52 or `platform/clipboard` on Terminal; OS clipboard by default on GFX).
 

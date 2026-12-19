@@ -33,10 +33,10 @@ func (v *mockViewportLayout) ViewportSize() geom.Size { return v.size }
 func TestUseViewportSize(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
+	window := &mockTerminal{doc: doc, scheduler: scheduler}
+	internaldom.BindHost(doc, window)
 	layout := &mockViewportLayout{size: geom.Size{Width: 80, Height: 24}}
-	if setter, ok := doc.(interface{ SetLayout(dom.Layout) }); ok {
-		setter.SetLayout(layout)
-	}
+	window.services.Layout = layout
 
 	container := doc.Body()
 
@@ -62,7 +62,7 @@ func TestUseViewportSize(t *testing.T) {
 	layout.size = geom.Size{Width: 100, Height: 40}
 	internaldom.NewDispatcher().Dispatch(
 		event.NewResizeEvent(100, 40),
-		[]event.EventTarget{doc},
+		[]event.EventTarget{window},
 	)
 	scheduler.Flush() // Run resize listener which calls setSize
 	scheduler.Flush() // Run re-render with the new size
@@ -76,20 +76,27 @@ func TestUseViewportSize(t *testing.T) {
 	scheduler.Flush()
 }
 
+type mockServices struct{ term.Terminal }
+
 type mockTerminal struct {
+	mockServices
+	event.Target
+	services  internaldom.HostLoop
+	doc       dom.Document
 	scheduler term.Scheduler
-	term.Terminal
-	title  string
-	resume *term.ProgramResume
+	title     string
+	resume    *term.ProgramResume
 }
+
+func (m *mockTerminal) Loop() dom.Loop { return &m.services }
+
+func (m *mockTerminal) Layout() dom.Layout { return m.services.Layout }
 
 func (m *mockTerminal) SetTitle(title string) { m.title = title }
 
 func (m *mockTerminal) SetProgramResume(resume *term.ProgramResume) { m.resume = resume }
 
 func (m *mockTerminal) Scheduler() term.Scheduler { return m.scheduler }
-
-func (m *mockTerminal) OnClose(fn func()) {}
 
 func (m *mockTerminal) IsClosed() bool { return false }
 
@@ -103,19 +110,15 @@ func (m *mockTerminal) Cursor() term.Cursor {
 	return nil
 }
 
-// Window returns nil because this test host does not render frames.
-
-func (m *mockTerminal) Window() term.Window {
-	return nil
-}
+func (m *mockTerminal) Document() dom.Document { return m.doc }
 
 func TestUseTerminal(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
-	mockTerm := &mockTerminal{scheduler: scheduler}
-	doc.SetHost(mockTerm)
-	if doc.Host() != mockTerm {
-		t.Fatal("SetOnDocument did not store the terminal directly")
+	mockTerm := &mockTerminal{doc: doc, scheduler: scheduler}
+	internaldom.BindHost(doc, mockTerm)
+	if doc.Host() != mockTerm || mockTerm.Document() != doc {
+		t.Fatal("terminal and document do not refer to each other")
 	}
 
 	container := doc.Body()
@@ -163,12 +166,6 @@ func (m *mockTitleBellTerminal) Cursor() term.Cursor {
 	return nil
 }
 
-// Window returns nil because this test host does not render frames.
-
-func (m *mockTitleBellTerminal) Window() term.Window {
-	return nil
-}
-
 func (m *mockTitleBellTerminal) SetTitle(title string) { m.title = title }
 
 func (m *mockTitleBellTerminal) Bell() { m.bell++ }
@@ -182,15 +179,13 @@ func (m *mockTitleBellTerminal) SetProgramResume(resume *term.ProgramResume) { m
 
 func (m *mockTitleBellTerminal) Scheduler() term.Scheduler { return m.scheduler }
 
-func (m *mockTitleBellTerminal) OnClose(fn func()) {}
-
 func (m *mockTitleBellTerminal) IsClosed() bool { return false }
 
 func TestUseTitleAndUseBell(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
 	mockTerm := &mockTitleBellTerminal{scheduler: scheduler}
-	doc.SetHost(mockTerm)
+	internaldom.BindHost(doc, mockTerm)
 
 	container := doc.Body()
 
@@ -268,6 +263,8 @@ func TestUseTitleAndUseBell(t *testing.T) {
 func TestUseWindowFocus(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
+	window := &mockTerminal{doc: doc, scheduler: scheduler}
+	internaldom.BindHost(doc, window)
 	container := doc.Body()
 
 	var isFocused bool
@@ -290,26 +287,26 @@ func TestUseWindowFocus(t *testing.T) {
 
 	// 2. Dispatch blur event
 	internaldom.NewDispatcher().Dispatch(
-		event.NewWindowFocusEvent(event.EventWindowBlur),
-		[]event.EventTarget{doc},
+		event.NewWindowFocusEvent(event.EventDeactivate),
+		[]event.EventTarget{window},
 	)
 	scheduler.Flush() // runs setFocused(false)
 	scheduler.Flush() // runs the re-render
 
 	if isFocused {
-		t.Errorf("expected window focus to update to false on EventWindowBlur")
+		t.Errorf("expected window focus to update to false on EventDeactivate")
 	}
 
 	// 3. Dispatch focus event
 	internaldom.NewDispatcher().Dispatch(
-		event.NewWindowFocusEvent(event.EventWindowFocus),
-		[]event.EventTarget{doc},
+		event.NewWindowFocusEvent(event.EventActivate),
+		[]event.EventTarget{window},
 	)
 	scheduler.Flush() // runs setFocused(true)
 	scheduler.Flush() // runs the re-render
 
 	if !isFocused {
-		t.Errorf("expected window focus to update to true on EventWindowFocus")
+		t.Errorf("expected window focus to update to true on EventActivate")
 	}
 
 	// Unmount
@@ -320,8 +317,8 @@ func TestUseWindowFocus(t *testing.T) {
 func TestUseProgramResume(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := dom.NewDocument()
-	mockTerm := &mockTerminal{scheduler: scheduler}
-	doc.SetHost(mockTerm)
+	mockTerm := &mockTerminal{doc: doc, scheduler: scheduler}
+	internaldom.BindHost(doc, mockTerm)
 
 	container := doc.Body()
 	root := ui.CreateRoot(container)

@@ -67,12 +67,12 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 
 	var themeEvents []theme.Theme
 	var schemeEvents []event.ColorScheme
-	e.Document().AddEventListener(event.EventThemeChange, func(ev event.Event) {
+	e.AddEventListener(event.EventThemeChange, func(ev event.Event) {
 		if te, ok := ev.(*theme.ChangeEvent); ok {
 			themeEvents = append(themeEvents, te.Theme)
 		}
 	})
-	e.Document().AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+	e.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
 		if se, ok := ev.(*event.ColorSchemeEvent); ok {
 			schemeEvents = append(schemeEvents, se.Scheme)
 		}
@@ -140,7 +140,7 @@ func TestEngineBackdropDrivesCanvas(t *testing.T) {
 	defer e.Close()
 
 	var backdropEvents []bool
-	e.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
+	e.AddEventListener(event.EventBackdropChange, func(ev event.Event) {
 		if be, ok := ev.(*theme.BackdropEvent); ok {
 			backdropEvents = append(backdropEvents, be.Active)
 		}
@@ -184,17 +184,17 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 	var gotThemes []theme.Theme
 	var gotSchemes []event.ColorScheme
 	var gotBackdrops []bool
-	e.Document().AddEventListener(event.EventThemeChange, func(ev event.Event) {
+	e.AddEventListener(event.EventThemeChange, func(ev event.Event) {
 		if te, ok := ev.(*theme.ChangeEvent); ok {
 			gotThemes = append(gotThemes, te.Theme)
 		}
 	})
-	e.Document().AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+	e.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
 		if se, ok := ev.(*event.ColorSchemeEvent); ok {
 			gotSchemes = append(gotSchemes, se.Scheme)
 		}
 	})
-	e.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
+	e.AddEventListener(event.EventBackdropChange, func(ev event.Event) {
 		if be, ok := ev.(*theme.BackdropEvent); ok {
 			gotBackdrops = append(gotBackdrops, be.Active)
 		}
@@ -255,7 +255,7 @@ func TestEngineSetBackdropAndCanvasReset(t *testing.T) {
 	ConfigureBackdropHost(e, host)
 
 	var events []theme.Backdrop
-	e.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
+	e.AddEventListener(event.EventBackdropChange, func(ev event.Event) {
 		if be, ok := ev.(*theme.BackdropEvent); ok {
 			events = append(events, be.Backdrop)
 		}

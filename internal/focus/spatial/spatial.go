@@ -114,7 +114,7 @@ func bestCandidate(m *focus.Manager, scope *dom.FocusScope, current dom.Element,
 		return nil
 	}
 
-	layout := m.Document().Layout()
+	layout := dom.LayoutOf(m.Document())
 	if layout == nil {
 		return nil
 	}
@@ -165,7 +165,7 @@ func rankedCandidates(m *focus.Manager, scope *dom.FocusScope, current dom.Eleme
 		return nil
 	}
 
-	layout := m.Document().Layout()
+	layout := dom.LayoutOf(m.Document())
 	if layout == nil {
 		return nil
 	}

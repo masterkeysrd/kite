@@ -5,8 +5,6 @@ import (
 	"image/color"
 	"slices"
 	"strings"
-
-	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // Style is a sparse set of visual and layout properties for a kitex element.
@@ -1742,24 +1740,6 @@ type StyledElement interface {
 	RawStyle() Style
 	DefaultStyle() Style
 	IntrinsicStyle() Style
-}
-
-// GetComputedStyle returns a copy of the node's resolved terminal style, like
-// the browser's getComputedStyle. It returns the zero value and false when
-// layout doesn't resolve styles or n has no computed style yet.
-//
-// The engine shares one computed value between nodes that resolve to the same
-// style, so it hands out a copy: changing it never affects any node.
-func GetComputedStyle(layout dom.Layout, n dom.Node) (Computed, bool) {
-	provider, ok := layout.(interface{ GetComputedStyle(dom.Node) *Computed })
-	if !ok {
-		return Computed{}, false
-	}
-	c := provider.GetComputedStyle(n)
-	if c == nil {
-		return Computed{}, false
-	}
-	return *c, true
 }
 
 func (s Style) EqualValue(other any) bool {

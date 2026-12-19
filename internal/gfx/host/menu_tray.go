@@ -61,13 +61,31 @@ func (e *Window) matchMenuShortcut(k key.Key) (func(), bool) {
 	return nil, false
 }
 
-// EventTrayChange is dispatched on the document when the engine's bound tray
-// changes.
-const EventTrayChange event.EventType = "traychange"
+type bindingObservers map[*func()]struct{}
 
-// EventAppMenuChange is dispatched on the document when the engine's bound
-// application menu changes, so in-window menu components re-render.
-const EventAppMenuChange event.EventType = "appmenuchange"
+func (b *bindingObservers) subscribe(fn func()) func() {
+	if *b == nil {
+		*b = make(bindingObservers)
+	}
+	(*b)[&fn] = struct{}{}
+
+	return func() { delete(*b, &fn) }
+}
+
+func (b bindingObservers) notify() {
+	for fn := range b {
+		(*fn)()
+	}
+}
+
+// ObserveMenu refreshes local chrome on the window loop until cancelled there.
+func ObserveMenu(e *Window, fn func()) func() { return e.menuSlots.subscribe(fn) }
+
+// RefreshMenu updates mounted slots on the window loop.
+func RefreshMenu(e *Window) { e.menuSlots.notify() }
+
+// ObserveTray watches the local tray binding on the window loop until cancelled there.
+func ObserveTray(e *Window, fn func()) func() { return e.trayBindings.subscribe(fn) }
 
 // AppMenuHosted reports whether an external OS shell (such as macOS global
 // NSMenu or KDE Global Menu) is currently hosting e's AppMenu.
@@ -129,7 +147,7 @@ func SetAppMenuForm(e *Window, form resolve.AppMenuForm) {
 	e.appMenuForm = form
 	e.menuMu.Unlock()
 	if previous != form && !e.IsClosed() {
-		e.deliver(e.doc, event.NewBaseEvent(EventAppMenuChange, e.doc, false))
+		RefreshMenu(e)
 		e.notifyState()
 		e.RequestFrame()
 	}
@@ -170,7 +188,7 @@ func SetAppMenuPresentation(e *Window, p backend.Presentation) {
 		}
 	}
 	if prevPres != p && !e.IsClosed() {
-		e.deliver(e.doc, event.NewBaseEvent(EventAppMenuChange, e.doc, false))
+		RefreshMenu(e)
 		e.notifyState()
 		e.RequestFrame()
 	}
@@ -239,7 +257,7 @@ func (e *Window) SetAppMenu(m menu.Menu) {
 		handler(cloned.Clone())
 	}
 	if !e.IsClosed() {
-		e.deliver(e.doc, event.NewBaseEvent(EventAppMenuChange, e.doc, false))
+		RefreshMenu(e)
 		e.RequestFrame()
 	}
 }
@@ -387,7 +405,7 @@ func (e *Window) SetTray(t tray.Tray) {
 	e.tray = t
 	e.menuMu.Unlock()
 	if changed && !e.IsClosed() {
-		e.deliver(e.doc, event.NewBaseEvent(EventTrayChange, e.doc, false))
+		e.trayBindings.notify()
 		e.RequestFrame()
 	}
 }
@@ -421,7 +439,7 @@ func (e *Window) publishVisibility(ev *event.VisibilityEvent) {
 	if ev.Visible {
 		e.initialFrame = false
 	}
-	e.deliver(e.doc, ev)
+	e.emit(ev)
 	if ev.Visible {
 		e.tree.MarkDirty(render.DirtyPaint)
 		e.RequestFrame()

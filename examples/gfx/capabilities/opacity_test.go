@@ -242,7 +242,7 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 		if page == nil {
 			t.Fatal("missing root #page element")
 		}
-		c, ok := style.ComputedFor(page)
+		c, ok := env.GetComputedStyle(page)
 		if !ok {
 			t.Fatal("no computed style for root #page element")
 		}
@@ -302,7 +302,7 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 		if page == nil {
 			t.Fatal("missing root #page element")
 		}
-		c, ok := style.ComputedFor(page)
+		c, ok := env.GetComputedStyle(page)
 		if !ok {
 			t.Fatal("no computed style for root #page element")
 		}

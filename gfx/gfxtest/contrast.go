@@ -19,6 +19,12 @@ type sampleLayer struct {
 	opaque bool
 }
 
+// GetComputedStyle returns a copy of n's resolved style, or false if absent.
+// The test goroutine steps the document loop and may refresh style and layout.
+func (e *Environment) GetComputedStyle(n dom.Node) (style.Computed, bool) {
+	return e.Window.GetComputedStyle(n)
+}
+
 // Contrast returns the WCAG 2 ratio of el's resolved text colour against
 // its recorded background. Call it on the test goroutine after Flush.
 // It returns false when either colour is unknown.
@@ -28,7 +34,7 @@ func (e *Environment) Contrast(el dom.Element) (float64, bool) {
 		return 0, false
 	}
 
-	computed, ok := style.ComputedFor(el)
+	computed, ok := e.GetComputedStyle(el)
 	if !ok {
 		return 0, false
 	}
@@ -46,7 +52,7 @@ func (e *Environment) BackgroundColor(el dom.Element) (style.Color, bool) {
 		return style.Color{}, false
 	}
 
-	box, ok := doc.Layout().GetContentRect(el)
+	box, ok := dom.LayoutOf(doc).GetContentRect(el)
 	if !ok || box.Size.Width <= 0 || box.Size.Height <= 0 {
 		return style.Color{}, false
 	}

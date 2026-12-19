@@ -8,7 +8,7 @@ Use `wind` for three different jobs: **query** a snapshot, **stream** a changing
 
 ```go
 client := wind.NewClient()
-app.OnStop(client.Close)
+app.AddEventListener(event.EventStop, func(event.Event) { client.Close() })
 root.Render(wind.Provider(wind.ProviderProps{Client: client}, view))
 ```
 

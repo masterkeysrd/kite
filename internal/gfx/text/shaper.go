@@ -12,6 +12,7 @@ import (
 	"github.com/go-text/typesetting/di"
 	"github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/shaping"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -53,18 +54,20 @@ type cachedShape struct {
 }
 
 type Shaper struct {
-	mu        sync.Mutex
-	registry  *FontRegistry
-	hb        map[FontID]*shaping.HarfbuzzShaper
-	segmenter shaping.Segmenter
-	wrapper   shaping.LineWrapper
-	faceSizes map[FontID]float32
-	faces     map[FontID]*font.Face
-	faceIDs   map[*font.Face]FontID
-	fontmap   fallbackFontmap
-	cache     map[shapeKey]cachedShape
-	keys      [256]shapeKey
-	next      int
+	// LookupStyle reads the pipeline's shared style without forcing layout.
+	LookupStyle func(dom.Node) *style.Computed
+	mu          sync.Mutex
+	registry    *FontRegistry
+	hb          map[FontID]*shaping.HarfbuzzShaper
+	segmenter   shaping.Segmenter
+	wrapper     shaping.LineWrapper
+	faceSizes   map[FontID]float32
+	faces       map[FontID]*font.Face
+	faceIDs     map[*font.Face]FontID
+	fontmap     fallbackFontmap
+	cache       map[shapeKey]cachedShape
+	keys        [256]shapeKey
+	next        int
 }
 
 var _ layout.TextShaper = (*Shaper)(nil)
@@ -85,7 +88,7 @@ func NewShaper(reg *FontRegistry) *Shaper {
 }
 
 func (s *Shaper) ShapeRun(text string, node layout.Node) layout.ShapedRun {
-	return s.shape(text, typography(node)).run
+	return s.shape(text, s.typography(node)).run
 }
 
 func (s *Shaper) ShapeFragment(clusters []layout.ShapedCluster, node layout.Node) any {
@@ -97,32 +100,34 @@ func (s *Shaper) ShapeFragment(clusters []layout.ShapedCluster, node layout.Node
 		}
 		text.Write(bytes.Trim(b, "\r\n"))
 	}
-	return s.shape(text.String(), typography(node)).line
+
+	return s.shape(text.String(), s.typography(node)).line
 }
 
-func typography(node layout.Node) *style.Computed {
+func (s *Shaper) typography(node layout.Node) *style.Computed {
+	if node == nil {
+		return nil
+	}
 	if text, ok := node.(*render.Text); ok && text.Parent() != nil {
 		if c, ok := text.Parent().Computed().(*style.Computed); ok && c != nil {
 			return c
 		}
 	}
-	if node == nil {
-		return nil
-	}
-	if ro, ok := node.(interface{ Computed() any }); ok {
+	if ro, ok := node.(render.Object); ok {
 		if c, ok := ro.Computed().(*style.Computed); ok && c != nil {
 			return c
 		}
 	}
-	if n := node.LogicalNode(); n != nil {
-		if c, ok := style.ComputedFor(n); ok {
-			return &c
-		}
-		if c, ok := style.ComputedFor(n.Parent()); ok {
-			return &c
-		}
+
+	n := node.LogicalNode()
+	if n == nil || s.LookupStyle == nil {
+		return nil
 	}
-	return nil
+	if c := s.LookupStyle(n); c != nil {
+		return c
+	}
+
+	return s.LookupStyle(n.Parent())
 }
 
 func (s *Shaper) ShapeGlyphs(text string, c *style.Computed) ShapedLine {

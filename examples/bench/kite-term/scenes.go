@@ -170,7 +170,7 @@ func listScene(count int) *element.BoxElement {
 func scrollTick(list *element.BoxElement) func(time.Duration) {
 	var frame int
 	return func(time.Duration) {
-		layout := list.OwnerDocument().Layout()
+		layout := dom.LayoutOf(list)
 		if layout == nil {
 			return
 		}

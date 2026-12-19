@@ -95,7 +95,7 @@ func mediaContext(n dom.Node, state InteractionState) style.MediaContext {
 	if doc == nil {
 		return ctx
 	}
-	if layout := doc.Layout(); layout != nil {
+	if layout := dom.LayoutOf(doc); layout != nil {
 		ctx.Viewport = layout.ViewportSize()
 		if provider, ok := layout.(interface{ ColorScheme() style.ColorScheme }); ok {
 			ctx.ColorScheme = provider.ColorScheme()

@@ -8,6 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -46,10 +47,12 @@ func ExpectCursor(tb testing.TB, control Caret, x, y float32) {
 
 func (a *ElementAssertion) layout() dom.Layout {
 	a.t.Helper()
-	if a.node == nil || a.node.OwnerDocument() == nil || a.node.OwnerDocument().Layout() == nil {
-		a.t.Fatal("node has no document layout")
+	layout := dom.LayoutOf(a.node)
+	if layout == nil {
+		a.t.Fatal("node has no host layout")
 	}
-	return a.node.OwnerDocument().Layout()
+
+	return layout
 }
 
 // ToHaveFragmentHeight asserts that the node's render fragment has the
@@ -116,13 +119,14 @@ func (a *ElementAssertion) ToHaveTableStructure(expected []string, msgs ...any) 
 		display style.Display
 		y       float32
 	}
+	host := term.TerminalFrom(a.node.OwnerDocument())
 	var sections []section
 	for child := range a.node.ChildNodes() {
 		bounds, ok := layout.GetBoundingClientRect(child)
 		if !ok {
 			continue
 		}
-		if cs, ok := style.GetComputedStyle(layout, child); ok {
+		if cs, ok := host.GetComputedStyle(child); ok {
 			sections = append(sections, section{cs.Display, bounds.Origin.Y})
 		}
 	}

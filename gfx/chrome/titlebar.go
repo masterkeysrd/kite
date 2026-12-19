@@ -129,7 +129,10 @@ func (t *TitleBar) Attach() {
 		Traits:  eng.Traits(),
 	}
 	t.subs = []event.Subscription{
-		doc.AddEventListener(host.EventWindowStateChange, func(event.Event) { t.sync() }),
+		host.Target(eng).AddEventListener(event.EventStateChange, func(event.Event) {
+			t.sync()
+		}),
+
 		doc.AddEventListener(event.EventMouseDown, t.pressEdge, event.Capture()),
 		t.host.AddEventListener(event.EventMouseDown, t.pressBar),
 		t.host.AddEventListener(event.EventContextMenu, t.pressBar),
@@ -203,9 +206,8 @@ func (t *TitleBar) sync() {
 // announceFace tells the slots inside the bar that it is now part of the
 // document, so an [AutoForm] app menu re-reads whether it sits in a titlebar.
 func (t *TitleBar) announceFace(eng *host.Window) {
-	doc := t.win.Document()
 	eng.PostMacro(func() {
-		host.DeliverToDocument(eng, event.NewBaseEvent(host.EventAppMenuChange, doc, false))
+		host.RefreshMenu(eng)
 	})
 }
 

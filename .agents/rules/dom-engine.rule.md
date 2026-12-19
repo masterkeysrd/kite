@@ -21,11 +21,17 @@ spec:
 Background: `docs/architecture/dom-style-events.md`, `docs/core/animation.md`. For DOM work also
 load the `dom-operations` skill.
 
+**Event boundaries**
+- Host handles start capture and finish bubbling. Only document `load` omits the host.
+- Host and application events target only their owner. Keep node event names distinct.
+- The owning loop supplies callback scope and checkpoints, never a listener wrapper.
+
 **Document task scope**
-- `Document.Layout()` returns the host's `dom.Layout`, or nil without a provider. Only
-  hosts and test fixtures install it with `SetLayout` on the internal document.
-- Set `OwnerLoop` before publishing an engine document. `Document.Loop()` is safe from
-  any goroutine, including while idle. `OwnerDocument()` still requires DOM access.
+- Hosts own the loop, dispatcher, callback scope and geometry provider. Each host calls
+  `internaldom.BindHost(doc, host)` once before publishing its document. `Document.Host()`
+  is read-only. Use `Host.Layout()` or `dom.LayoutOf(node)` for geometry.
+- Use the concrete handle's `Loop()` or `internaldom.LoopFor(doc)` for scheduling even
+  while idle. `OwnerDocument()` and geometry queries still require DOM access.
 - With `kitestrict`, DOM entry points call `assertInTask` against the loop's private
   `taskScope`. Permit initial setup, loop turns and host lifecycle tasks only. Leave the
   document idle after the loop stops. Use `-race` for overlap, never goroutine IDs or stacks.

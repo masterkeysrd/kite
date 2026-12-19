@@ -226,7 +226,7 @@ func New(t testing.TB, config Config) *Environment {
 		cfg.Tray = tray.NewMemoryTray()
 	}
 	win := NewWindow(t, cfg)
-	eng, _ := dom.HostAs[*host.Window](win.Document())
+	eng, _ := host.FromDocument(win.Document())
 	host.TrackBackgrounds(eng)
 	host.ConfigureBackdropHost(eng, simulatedBackdropHost{eng: eng})
 	gfx.AttachContextMenuFallback(win)
@@ -710,9 +710,8 @@ func (e *Environment) ControlRegions() []backend.ControlRegion {
 func (e *Environment) SetActive(active bool) {
 	e.t.Helper()
 	host.SetWindowFocused(e.eng, active)
-	doc := e.eng.Document()
-	ev := event.NewBaseEvent(host.EventWindowStateChange, doc, false)
-	host.DeliverToDocument(e.eng, ev)
+	ev := event.NewBaseEvent(event.EventStateChange, host.Target(e.eng), false)
+	host.DeliverToHost(e.eng, ev)
 	e.Flush()
 }
 

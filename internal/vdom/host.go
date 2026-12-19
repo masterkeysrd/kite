@@ -47,7 +47,7 @@ func CreateRoot(container dom.Element, cfg Config) *kitex.Root {
 	}
 	doc := container.OwnerDocument()
 	if doc != nil && doc.Body() == container {
-		if loop := doc.Loop(); loop != nil {
+		if loop := internaldom.LoopFor(doc); loop != nil {
 			loop.OnStop(root.Unmount)
 		}
 	}

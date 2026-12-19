@@ -236,11 +236,7 @@ func (b *Controller) CaretPosition() geom.Point {
 }
 
 func (b *Controller) caretLayout() CaretLayout {
-	doc := b.host.OwnerDocument()
-	if doc == nil {
-		return nil
-	}
-	return CaretLayoutOf(doc.Layout())
+	return CaretLayoutOf(dom.LayoutOf(b.host.OwnerDocument()))
 }
 
 func (b *Controller) updateCaret(layout CaretLayout, resized bool) {

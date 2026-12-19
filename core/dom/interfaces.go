@@ -42,6 +42,17 @@ type AnchoredOverlay interface {
 	ZIndex() int
 }
 
+// Host is the event target that presents one document outside its node tree.
+type Host interface {
+	event.EventTarget
+
+	// Document returns the hosted tree during setup or on the host loop.
+	Document() Document
+
+	// Layout returns geometry queries on the host loop, or nil without a provider.
+	Layout() Layout
+}
+
 // Node is the base interface for every node in the logical DOM tree.
 // It carries parent/sibling links and owner-document reference.
 // DOM nodes do not own dirty flags, layout state, or computed style — those
@@ -313,10 +324,6 @@ type Loop interface {
 type Document interface {
 	Node
 
-	// Loop returns the owning loop from any goroutine, including while idle.
-	// Standalone and orphan documents return nil.
-	Loop() Loop
-
 	// CreateElement returns a new Element with the given tag name, owned by
 	// this document. If self is nil, the element's identity is itself;
 	// if self is not nil, it is set as the element's identity (Task 02).
@@ -379,12 +386,8 @@ type Document interface {
 	// CreateRange creates a new Range for this document.
 	CreateRange() Range
 
-	Host() any
-	SetHost(any)
-
-	// Layout returns the engine's geometry queries on the document loop,
-	// or nil if no engine has supplied them.
-	Layout() Layout
+	// Host returns the document's permanent host, or nil for an unhosted tree.
+	Host() Host
 }
 
 // Layout reads geometry from the engine, like a browser's layout queries.
@@ -488,6 +491,7 @@ type FormControl interface {
 	Name() string
 	Value() any
 }
+
 type FormElement interface {
 	Element
 	Submit()

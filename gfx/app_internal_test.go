@@ -493,13 +493,22 @@ func TestTrayPanelToggleHandler(t *testing.T) {
 		t.Error("tray panel must start hidden")
 	}
 	shown := make(chan struct{}, 1)
-	panel.OnStateChange(func(s WindowState, c Changed) {
-		if s.Visible {
+	panel.Post(func() {
+		panel.AddEventListener(event.EventStateChange, func(ev event.Event) {
+			change, ok := ev.(*WindowStateEvent)
+			if !ok {
+				t.Errorf("unexpected state event %T", ev)
+
+				return
+			}
+			if !change.State.Visible {
+				return
+			}
 			select {
 			case shown <- struct{}{}:
 			default:
 			}
-		}
+		})
 	})
 	memory.Click(tray.ClickEvent{Button: tray.ButtonLeft})
 	select {

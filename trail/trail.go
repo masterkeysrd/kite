@@ -179,7 +179,7 @@ func (inst *Instance) updateMetrics(measureContainer bool) {
 	if doc == nil {
 		return
 	}
-	layout := doc.Layout()
+	layout := dom.LayoutOf(doc)
 	if layout == nil {
 		return
 	}
@@ -639,7 +639,7 @@ func (inst *Instance) Root(app kitex.Node) kitex.Node { return appContext.Provid
 func Attach(eng *term.Engine, container dom.Element) *Instance {
 	inst := newInstance(eng, container)
 	inst.running.Store(true)
-	eng.OnStop(func() {
+	eng.AddEventListener(event.EventStop, func(event.Event) {
 		inst.exitMu.Lock()
 		defer inst.exitMu.Unlock()
 		inst.running.Store(false)
@@ -662,7 +662,7 @@ func newInstance(eng *term.Engine, container dom.Element) *Instance {
 
 	inst.updateMetrics(false)
 	if container != eng.Document().Body() {
-		eng.OnStop(inst.root.Unmount)
+		eng.AddEventListener(event.EventStop, func(event.Event) { inst.root.Unmount() })
 	}
 
 	exitDrainFrames := 0

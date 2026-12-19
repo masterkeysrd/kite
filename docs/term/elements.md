@@ -57,8 +57,8 @@ includes both `geom.CellPoint` endpoints. `Rect(r)` and `FillRect(r)` take a `ge
 clusters only in Block mode. `Clear()` erases the bitmap. Drawing requests paint, not layout.
 
 `Resize(width, height, mode)` or a change to the corresponding Kitex props clears the bitmap
-and dispatches a non-bubbling `resize` event with the new drawing dimensions. Register a
-listener with `OnEvent(event.EventResize, handler)`. Identical settings preserve the contents.
+and dispatches a non-bubbling `canvasresize` with the new drawing dimensions. Listen with
+`OnEvent(event.EventCanvasResize, handler)`. Identical settings preserve the contents.
 Mouse and wheel `Local` coordinates identify the top-left drawing unit of the terminal cell
 relative to the content box. Hit testing is cell-accurate in every mode. `Screen` stays in cells.
 

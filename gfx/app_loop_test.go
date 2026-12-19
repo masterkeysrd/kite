@@ -31,6 +31,67 @@ func (b *failingOpenBackend) CreateWindow(
 	return nil, b.failure
 }
 
+func TestAppListenerCheckpoint(t *testing.T) {
+	for _, kind := range []event.EventType{
+		event.EventQuitRequest,
+		event.EventStop,
+		event.EventTrayChange,
+		event.EventAppMenuChange,
+	} {
+		t.Run(string(kind), func(t *testing.T) {
+			app, err := New(newLifecycleBackend(backend.Traits{}), AppConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var order string
+			app.AddEventListener(kind, func(ev event.Event) {
+				if ev.Bubbles() || ev.Target() != app || ev.CurrentTarget() != app {
+					t.Errorf("unexpected app event: %v", ev)
+				}
+				order += "a"
+				app.callbacks.QueueMicrotask(func() { order += "micro" })
+			})
+			app.AddEventListener(kind, func(event.Event) { order += "b" })
+			app.SetMenu(Menu{})
+			app.handleAppEvents([]backend.RawEvent{&backend.RawTraySupportEvent{Supported: true}})
+			app.Quit()
+			if err := app.Run(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if order != "amicrob" {
+				t.Errorf("callback order = %q, want amicrob", order)
+			}
+		})
+	}
+}
+
+func TestTargetRegistrationAllocations(t *testing.T) {
+	app, err := New(newLifecycleBackend(backend.Traits{}), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := app.CreateWindow(WindowConfig{})
+	t.Cleanup(win.Destroy)
+	allocations := func(target event.EventTarget) float64 {
+		const runs = 100
+
+		return testing.AllocsPerRun(runs, func() {
+			target.AddEventListener(event.EventCloseRequest, func(event.Event) {}).Cancel()
+		})
+	}
+
+	want := allocations(event.NewTarget())
+	for _, target := range []event.EventTarget{app, win} {
+		if target.EventTarget() != target {
+			t.Errorf("%T returned a different event target", target)
+		}
+		if got := allocations(target); got != want {
+			t.Errorf("%T registration allocations = %v, bare target = %v", target, got, want)
+		}
+	}
+}
+
 func TestStartOpenFailure(t *testing.T) {
 	native := errors.New("creation failed")
 	for _, tc := range []struct {
@@ -48,7 +109,12 @@ func TestStartOpenFailure(t *testing.T) {
 			}
 			w := app.TestWindow(WindowConfig{})
 			events := 0
-			w.Document().AddEventListener(event.EventOpenError, func(event.Event) { events++ })
+			w.AddEventListener(event.EventOpenError, func(event.Event) { events++ })
+			w.AddEventListener(event.EventOpenError, func(ev event.Event) {
+				if ev.Target() != w || events != 1 {
+					t.Errorf("unexpected openerror: %v, count %d", ev, events)
+				}
+			}, event.Once())
 			if tc.want == ErrDestroyed {
 				w.Destroy()
 			}

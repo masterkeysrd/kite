@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
@@ -63,11 +64,20 @@ func openFrame(t *testing.T, cfg gfx.WindowConfig, fp *gfxtest.Driver) *frameFix
 		t.Fatal("app did not reach its event loop")
 	}
 	fp.WaitForIdle()
-	f.h.OnStateChange(func(s gfx.WindowState, c gfx.Changed) {
-		f.mu.Lock()
-		f.events = append(f.events, stateEvent{s, c})
-		f.mu.Unlock()
+	f.h.Post(func() {
+		f.h.AddEventListener(event.EventStateChange, func(ev event.Event) {
+			change, ok := ev.(*gfx.WindowStateEvent)
+			if !ok {
+				t.Errorf("unexpected state event %T", ev)
+
+				return
+			}
+			f.mu.Lock()
+			f.events = append(f.events, stateEvent{state: change.State, changed: change.Changed})
+			f.mu.Unlock()
+		})
 	})
+	fp.WaitForIdle()
 	t.Cleanup(func() { _ = f.stop() })
 	return f
 }

@@ -430,7 +430,9 @@ func TestMediaQueriesResolutionAndCascade(t *testing.T) {
 		size:   geom.Size{Width: 700, Height: 500},
 		scheme: style.ColorSchemeDark,
 	}
-	doc.SetLayout(layout)
+	services := internaldom.NewStandaloneHost(doc, nil, nil)
+	services.HostLoop.Layout = layout
+	internaldom.BindHost(doc, services)
 	fallbackBox := &styledBox{
 		author: style.S().
 			Background(style.White).

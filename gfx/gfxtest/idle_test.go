@@ -34,7 +34,7 @@ func TestWaitForIdle(t *testing.T) {
 	win.Post(func() {
 		panel.Post(func() {
 			win.Post(func() {
-				win.Document().Loop().Scheduler().QueueMicrotask(func() { calls.Add(1) })
+				win.Loop().Scheduler().QueueMicrotask(func() { calls.Add(1) })
 			})
 		})
 	})

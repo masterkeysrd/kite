@@ -2,6 +2,7 @@ package core
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
@@ -240,19 +241,9 @@ func BorderPresetsElement() dom.Element {
 
 //snippet:end
 
-func simulateColorScheme(doc dom.Document, scheme style.ColorScheme) {
-	if doc == nil {
-		return
-	}
-	t := term.TerminalFrom(doc)
-	if t == nil {
-		return
-	}
-	type schemeSetter interface {
-		SetColorScheme(style.ColorScheme)
-	}
-	if s, ok := t.Window().(schemeSetter); ok {
-		s.SetColorScheme(scheme)
+func simulateColorScheme(doc dom.Document, pref theme.Preference) {
+	if host := term.TerminalFrom(doc); host != nil {
+		host.SetColorSchemePreference(pref)
 	}
 }
 
@@ -272,11 +263,11 @@ var ColorSchemePanel = kitex.FC("ColorSchemePanel", func(_ kitex.NoProps) kitex.
 	panelStyle := dark.Padding(0, 2).Media(preferLight, light)
 
 	handleDark := func() {
-		simulateColorScheme(getDoc(), style.ColorSchemeDark)
+		simulateColorScheme(getDoc(), theme.PreferenceDark)
 		setLabel("Dark panel")
 	}
 	handleLight := func() {
-		simulateColorScheme(getDoc(), style.ColorSchemeLight)
+		simulateColorScheme(getDoc(), theme.PreferenceLight)
 		setLabel("Light panel")
 	}
 
@@ -327,12 +318,12 @@ func ColorSchemePanelElement() dom.Element {
 	)
 
 	darkBtn.OnPress(func() {
-		simulateColorScheme(panel.OwnerDocument(), style.ColorSchemeDark)
+		simulateColorScheme(panel.OwnerDocument(), theme.PreferenceDark)
 		panel.SetText("Dark panel")
 	})
 
 	lightBtn.OnPress(func() {
-		simulateColorScheme(panel.OwnerDocument(), style.ColorSchemeLight)
+		simulateColorScheme(panel.OwnerDocument(), theme.PreferenceLight)
 		panel.SetText("Light panel")
 	})
 

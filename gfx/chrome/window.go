@@ -60,7 +60,7 @@ func engineOfDoc(doc dom.Document) *host.Window {
 	if doc == nil {
 		return nil
 	}
-	eng, _ := dom.HostAs[*host.Window](doc)
+	eng, _ := host.FromDocument(doc)
 	return eng
 }
 

@@ -701,7 +701,7 @@ func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 			{"TextArea", area},
 			{"Select", sel},
 		} {
-			comp, ok := style.ComputedFor(tc.el)
+			comp, ok := env.GetComputedStyle(tc.el)
 			if !ok {
 				t.Fatalf("%s: missing computed style for %s", mode, tc.name)
 			}
@@ -718,12 +718,12 @@ func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 	}
 
 	checkContrast("light")
-	inLight, _ := style.ComputedFor(input)
+	inLight, _ := env.GetComputedStyle(input)
 
 	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
 	checkContrast("dark")
-	inDark, _ := style.ComputedFor(input)
+	inDark, _ := env.GetComputedStyle(input)
 
 	if inDark.Background == inLight.Background {
 		t.Fatalf("TextInput background did not adapt to ColorSchemeDark: %v", inDark.Background)

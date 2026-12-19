@@ -15,13 +15,22 @@ type domLayoutProxy struct {
 	e *Terminal
 }
 
-func (p *domLayoutProxy) GetComputedStyle(n dom.Node) *style.Computed {
-	p.e.EnsureFreshLayout()
-	ro := p.e.RenderObject(n)
-	if ro == nil {
-		return nil
+// GetComputedStyle returns a copy of n's resolved style, or false if absent.
+// Call on the document loop. It may refresh pending style and layout.
+func (e *Terminal) GetComputedStyle(n dom.Node) (style.Computed, bool) {
+	e.loop.AssertInTask()
+	if n == nil || !n.IsConnected() {
+		return style.Computed{}, false
 	}
-	return term.ComputedStyle(ro)
+
+	e.pipeline.EnsureFreshLayout()
+	if ro := e.pipeline.RenderObject(n); ro != nil {
+		if c := term.ComputedStyle(ro); c != nil {
+			return *c, true
+		}
+	}
+
+	return style.Computed{}, false
 }
 
 func (p *domLayoutProxy) ColorScheme() style.ColorScheme { return p.e.ColorScheme() }

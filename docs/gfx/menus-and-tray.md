@@ -127,7 +127,7 @@ err = app.Run(ctx)
 A tray keeps the app alive without windows. Tray click hooks run on the app goroutine.
 Call `app.Quit()` to [request a quit](services.md#app-lifecycle) without blocking.
 
-While the panel is hidden, its engine skips GPU presentation and pauses `RequestAnimationFrame` while continuing to drain scheduled callbacks (`PostMacro` / tray menu clicks). Components can react to open/hide transitions with [`ui.UseWindowState`](hooks.md#visibility-and-declarative-menu--tray-hooks) (`s.Visible`), and imperative code with `panel.OnStateChange`.
+While the panel is hidden, its engine skips GPU presentation and pauses `RequestAnimationFrame` while continuing to drain scheduled callbacks (`PostMacro` / tray menu clicks). Components can react to open/hide transitions with [`ui.UseWindowState`](hooks.md#visibility-and-declarative-menu--tray-hooks) (`s.Visible`), and imperative code with `panel.AddEventListener(event.EventStateChange, handler)`.
 
 ## Application menus (`AppMenu`) vs. Context menus (`ContextMenu`)
 

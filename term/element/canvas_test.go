@@ -155,7 +155,7 @@ func TestCanvasCoordinatesAndResize(t *testing.T) {
 				t.Errorf("local=%v want %v screen=%v", local, want, screen)
 			}
 			var calls int
-			canvas.OnEvent(event.EventResize, func(ev event.Event) {
+			canvas.OnEvent(event.EventCanvasResize, func(ev event.Event) {
 				calls++
 				e, ok := ev.(*event.ResizeEvent)
 				if !ok || e.Width != 16 || e.Height != 24 || e.Target() != canvas {

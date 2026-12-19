@@ -10,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
@@ -643,7 +644,14 @@ func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
 		mu      sync.Mutex
 		changes []gfx.Changed
 	)
-	win.OnStateChange(func(_ gfx.WindowState, c gfx.Changed) {
+	win.AddEventListener(event.EventStateChange, func(ev event.Event) {
+		change, ok := ev.(*gfx.WindowStateEvent)
+		if !ok {
+			t.Errorf("unexpected state event %T", ev)
+
+			return
+		}
+		c := change.Changed
 		mu.Lock()
 		changes = append(changes, c)
 		mu.Unlock()

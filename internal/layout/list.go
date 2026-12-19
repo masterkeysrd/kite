@@ -260,7 +260,7 @@ func (a *ListAlgorithm) computeOrdinal(node Node) int {
 	if doc == nil {
 		return 1
 	}
-	layout, _ := doc.Layout().(interface{ GetLayoutStyle(dom.Node) *Style })
+	layout, _ := dom.LayoutOf(doc).(interface{ GetLayoutStyle(dom.Node) *Style })
 
 	curr := logical
 	for {

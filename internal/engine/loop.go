@@ -142,7 +142,17 @@ func (l *Loop[R]) Invoke(fn func()) {
 	fn()
 }
 
-// InvokeListener runs a document listener in the loop's callback scope.
+// DispatchHost treats an engine-posted notification as a top-level event,
+// even when the engine uses a macrotask to deliver it.
+func (l *Loop[R]) DispatchHost(d *internaldom.Dispatcher, ev event.Event) {
+	outer := l.depth
+	l.depth = 0
+	defer func() { l.depth = outer }()
+
+	d.Dispatch(ev, []event.EventTarget{d.Host})
+}
+
+// InvokeListener runs a listener in the loop's callback scope.
 func (l *Loop[R]) InvokeListener(fn event.Listener, e event.Event) {
 	l.depth++
 	defer l.leave()

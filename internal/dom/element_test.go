@@ -53,6 +53,42 @@ func (m *mockLayout) GetMaxScroll(n dom.Node) (x, y float32) { return 0, 0 }
 func (m *mockLayout) ViewportSize() geom.Size                { return geom.Size{} }
 func (m *mockLayout) LayoutVersion() uint64                  { return 0 }
 
+func TestLayoutOf(t *testing.T) {
+	bare := NewDocument()
+	withoutLayout := NewDocument()
+	BindHost(withoutLayout, NewStandaloneHost(withoutLayout, nil, nil))
+
+	doc := NewDocument()
+	host := NewStandaloneHost(doc, nil, nil)
+	host.HostLoop.Layout = &mockLayout{}
+	BindHost(doc, host)
+
+	unbound := NewDocument()
+	previous := NewStandaloneHost(unbound, nil, nil)
+	previous.HostLoop.Layout = &mockLayout{}
+	BindHost(unbound, previous)
+	ResetHostForTest(unbound)
+
+	for _, tc := range []struct {
+		name string
+		node dom.Node
+		want dom.Layout
+	}{
+		{name: "nil"},
+		{name: "unhosted", node: bare.Body()},
+		{name: "no provider", node: withoutLayout},
+		{name: "document", node: doc, want: host.Layout()},
+		{name: "element", node: doc.Body(), want: host.Layout()},
+		{name: "unbound", node: unbound.Body()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := dom.LayoutOf(tc.node); got != tc.want {
+				t.Errorf("LayoutOf = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGetBoundingClientRect(t *testing.T) {
 	doc := NewDocument()
 	div := doc.CreateElement("div", nil)
@@ -63,11 +99,9 @@ func TestGetBoundingClientRect(t *testing.T) {
 		Size:   geom.Size{Width: 10, Height: 5},
 	}
 
-	doc.SetLayout(&mockLayout{
-		rects: map[dom.Node]geom.Rect{
-			div: expected,
-		},
-	})
+	host := NewStandaloneHost(doc, nil, nil)
+	host.HostLoop.Layout = &mockLayout{rects: map[dom.Node]geom.Rect{div: expected}}
+	BindHost(doc, host)
 
 	rect, ok := div.GetBoundingClientRect()
 	if !ok {

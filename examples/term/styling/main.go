@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/term/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
@@ -1582,11 +1583,11 @@ var ColorSchemeCard = kx.FC("ColorSchemeCard", func(_ kx.NoProps) kx.Node {
 	getDoc := ui.UseDocument()
 
 	simulateDark := func() {
-		setHostColorScheme(getDoc(), st.ColorSchemeDark)
+		setHostColorScheme(getDoc(), theme.PreferenceDark)
 	}
 
 	simulateLight := func() {
-		setHostColorScheme(getDoc(), st.ColorSchemeLight)
+		setHostColorScheme(getDoc(), theme.PreferenceLight)
 	}
 
 	return demoutil.SectionCard(
@@ -2556,22 +2557,9 @@ func colorSchemeLabel(s st.ColorScheme) string {
 	}
 }
 
-func setHostColorScheme(doc dom.Document, scheme st.ColorScheme) {
-	if doc == nil {
-		return
-	}
-
-	t := term.TerminalFrom(doc)
-	if t == nil {
-		return
-	}
-
-	type schemeSetter interface {
-		SetColorScheme(st.ColorScheme)
-	}
-
-	if s, ok := t.Window().(schemeSetter); ok {
-		s.SetColorScheme(scheme)
+func setHostColorScheme(doc dom.Document, pref theme.Preference) {
+	if host := term.TerminalFrom(doc); host != nil {
+		host.SetColorSchemePreference(pref)
 	}
 }
 

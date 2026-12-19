@@ -3,47 +3,59 @@ package element_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-
 	"github.com/masterkeysrd/kite/gfx/style"
 )
-
-type computedProvider interface {
-	GetComputedStyle(dom.Node) *style.Computed
-}
 
 func TestTextNodeSharesParentComputedStyle(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
 		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	text := element.NewTextNode(env.Window.Document(), "hello")
-	view := element.Box(text)
-	env.Window.Body().AppendChild(view)
+	box := element.Box(text)
+	env.Window.Body().AppendChild(box)
 	env.Flush()
 
-	provider, ok := view.OwnerDocument().Layout().(computedProvider)
-	if !ok {
-		t.Fatal("document layout does not expose computed styles")
-	}
-	parent := provider.GetComputedStyle(view)
-	child := provider.GetComputedStyle(text)
-	if parent == nil || child == nil {
-		t.Fatalf("missing computed style: parent=%v child=%v", parent, child)
-	}
-	if parent != child {
-		t.Fatal("text node allocated its own computed style")
+	view := gfx.ViewOf(text)
+	if view == nil {
+		t.Fatal("missing GFX view")
 	}
 
 	want := style.RGB(200, 10, 10)
-	view.SetStyle(style.S().Color(want))
-	env.Flush()
+	for _, tc := range []struct {
+		name      string
+		edit      func()
+		connected bool
+	}{
+		{name: "initial", connected: true},
+		{name: "restyled", connected: true, edit: func() {
+			box.SetStyle(style.S().Color(want))
+		}},
+		{name: "detached", edit: func() {
+			env.Window.Body().RemoveChild(box)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.edit != nil {
+				tc.edit()
+			}
 
-	parent = provider.GetComputedStyle(view)
-	child = provider.GetComputedStyle(text)
-	if parent.Color != want || child != parent {
-		t.Fatalf("restyling parent did not reach text: parent=%v shared=%v",
-			parent.Color, child == parent)
+			parent, parentOK := view.GetComputedStyle(box)
+			child, childOK := view.GetComputedStyle(text)
+			if parentOK != tc.connected || childOK != tc.connected || parent != child {
+				t.Fatalf("parent ok=%v, child ok=%v, equal=%v", parentOK, childOK, parent == child)
+			}
+			if tc.name == "restyled" && parent.Color != want {
+				t.Fatalf("parent color = %v, want %v", parent.Color, want)
+			}
+
+			child.Color.R ^= 1
+			again, ok := env.GetComputedStyle(text)
+			if ok != childOK || again != parent || again == child {
+				t.Fatal("changing the copy affected the text style")
+			}
+		})
 	}
 }

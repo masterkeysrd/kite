@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -25,7 +24,7 @@ import (
 // configuration, theme and change notifications are shared with [PanelHandle]
 // and documented on the methods below. Every setter may be called from any
 // goroutine and takes effect on the platform thread; read the outcome with
-// State or OnStateChange.
+// State or [event.EventStateChange].
 type WindowHandle struct {
 	managedSurface
 
@@ -125,7 +124,7 @@ func (r *openRequest) create() {
 	}
 	err := w.openNative()
 	if err != nil && err != ErrDestroyed && err != errNotRunning {
-		a.jobs.Go(func() { r.fail(err) })
+		a.callbacks.post(func() { r.fail(err) })
 		return
 	}
 	r.complete(promise.None{}, err)
@@ -318,15 +317,6 @@ func (s *surface) Resume() {
 	}
 }
 
-// OnReadyToShow adds a listener for the first retained frame of each Open.
-func (s *surface) OnReadyToShow(fn event.Listener) {
-	if fn != nil {
-		s.post(func() {
-			s.host.Document().AddEventListener(event.EventReadyToShow, fn)
-		})
-	}
-}
-
 // SetTitleBar changes who owns the titlebar area and who draws the window
 // controls. It goes through the same validation and fallbacks as
 // [WindowConfig.TitleBar]: where the backend keeps no native controls,
@@ -431,6 +421,7 @@ func (a *App) SetMenu(m menu.Menu) {
 	a.menu = value
 	windows := slices.Clone(a.windows)
 	a.mu.Unlock()
+	a.callbacks.post(func() { a.emit(event.EventAppMenuChange) })
 	for _, w := range windows {
 		w.mu.Lock()
 		inherits := w.opts.AppMenu == nil
@@ -565,7 +556,7 @@ func AttachContextMenuFallback(w Window) {
 	if w == nil || w.Body() == nil {
 		return
 	}
-	if eng, ok := dom.HostAs[*host.Window](w.Body().OwnerDocument()); ok {
+	if eng, ok := host.FromDocument(w.Body().OwnerDocument()); ok {
 		popupmenu.AttachContextMenuFallback(eng)
 	}
 }
@@ -584,19 +575,9 @@ func (s *surface) ShowContextMenu(m menu.Menu, at Point, opts ContextMenuOptions
 	})
 }
 
-// OnCloseRequested adds a document listener for user and quit requests.
-// Call PreventDefault on the event to refuse the request.
-func (s *surface) OnCloseRequested(fn event.Listener) {
-	if fn != nil {
-		s.post(func() {
-			s.host.Document().AddEventListener(event.EventCloseRequest, fn)
-		})
-	}
-}
-
 func (w *WindowHandle) closeRequested() bool {
 	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
-	host.DeliverToDocument(w.host, ev)
+	host.DeliverToHost(w.host, ev)
 	if ev.DefaultPrevented() || w.destroyed.Load() {
 		return false
 	}
@@ -671,10 +652,6 @@ type TitleBarConfig struct {
 // receives it for OS hit testing, in logical points from the window's
 // top-left corner. See [chrome.TitleBarRegions.BindControl].
 type ControlRegion = backend.ControlRegion
-
-// EventWindowStateChange is dispatched on the window's document, as a
-// [*WindowStateEvent], each time [WindowState] changes.
-const EventWindowStateChange = host.EventWindowStateChange
 
 // menuWiring is what a surface hands the window menu wiring: how to resolve
 // the context menu presentation for each menu, and how to resolve the app menu

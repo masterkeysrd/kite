@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/engine"
@@ -96,7 +97,9 @@ func (a *App) handleAppEvents(evs []backend.RawEvent) {
 	for _, ev := range evs {
 		switch r := ev.(type) {
 		case *backend.RawTraySupportEvent:
-			a.traySupported.Store(r.Supported)
+			if a.traySupported.Swap(r.Supported) != r.Supported {
+				a.callbacks.post(func() { a.emit(event.EventTrayChange) })
+			}
 		case *backend.BackendError:
 			a.setErr(r)
 			a.forceStop()
@@ -189,7 +192,6 @@ type windowEvents struct {
 	eng     *host.Window
 	win     backend.Window
 	id      backend.WindowID
-	listens func() bool
 	onClose func() bool
 	main    mainRunner
 

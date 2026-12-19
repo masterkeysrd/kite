@@ -49,6 +49,9 @@ func TestPopupOverlay(t *testing.T) {
 						w.Document().GetElementByID("popup-content") == nil {
 						t.Error("popup body, view or content missing in parent")
 					}
+					if _, ok := p.GetComputedStyle(body); !ok {
+						t.Error("popup cannot read adopted body style")
+					}
 					r, _ := body.GetBoundingClientRect()
 					result <- r
 				})
@@ -116,7 +119,14 @@ func TestPopupContentSizing(t *testing.T) {
 				p.Post(func() { content.SetStyle(style.S().Height(style.Px(h))) })
 			}
 			first := make(chan gfx.Size, 1)
-			p.OnStateChange(func(state gfx.WindowState, _ gfx.Changed) {
+			p.AddEventListener(event.EventStateChange, func(ev event.Event) {
+				change, ok := ev.(*gfx.WindowStateEvent)
+				if !ok {
+					t.Errorf("unexpected state event %T", ev)
+
+					return
+				}
+				state := change.State
 				if state.Visible {
 					select {
 					case first <- state.Size:

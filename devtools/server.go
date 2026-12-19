@@ -13,6 +13,7 @@ import (
 
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/devtools/inspector"
+	"github.com/masterkeysrd/kite/internal/dom"
 )
 
 //go:embed static/index.html
@@ -63,7 +64,7 @@ func (s *DevToolsServer) start(listener net.Listener) context.Context {
 		}
 	}()
 
-	s.eng.OnStop(func() {
+	dom.LoopFor(s.eng.Document()).OnStop(func() {
 		cancel()
 		shutdownCtx, stop := context.WithTimeout(context.Background(), time.Second)
 		defer stop()

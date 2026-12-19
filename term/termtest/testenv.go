@@ -46,7 +46,7 @@ func (e *Environment) Screen() domtest.Screen { return e.Queries.Bind(e.tb) }
 
 // SetColorScheme changes the simulated terminal scheme.
 func (e *Environment) SetColorScheme(scheme style.ColorScheme) {
-	e.Engine.SetColorScheme(scheme)
+	e.Engine.ProcessRawEvent(&backend.RawColorSchemeEvent{Scheme: scheme})
 }
 
 // DispatchKey sends a key down event to the target EventTarget by building

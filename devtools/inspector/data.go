@@ -31,7 +31,6 @@ type Target interface {
 	InspectionSnapshot() *InspectorPayload
 	DebugXRay() bool
 	SetDebugXRay(bool)
-	OnStop(func())
 	OnFrameRendered(func())
 	PostMacro(func())
 	RequestFrame()

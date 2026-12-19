@@ -68,7 +68,7 @@ func windowHost(win gfx.Window) (*host.Window, error) {
 	if body == nil {
 		return nil, gfx.ErrDestroyed
 	}
-	window, ok := dom.HostAs[*host.Window](body.OwnerDocument())
+	window, ok := host.FromDocument(body.OwnerDocument())
 	if !ok || window == nil {
 		return nil, fmt.Errorf("devtools: missing GFX document host")
 	}

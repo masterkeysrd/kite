@@ -75,9 +75,9 @@ func TestElement_ScrollClamping(t *testing.T) {
 	doc := NewDocument()
 	el := doc.CreateElement("div", nil)
 
-	// Set a mock layout on the document with max scroll limits
-	layout := &mockScrollClampingLayout{maxSX: 50, maxSY: 100}
-	doc.SetLayout(layout)
+	host := NewStandaloneHost(doc, nil, nil)
+	host.HostLoop.Layout = &mockScrollClampingLayout{maxSX: 50, maxSY: 100}
+	BindHost(doc, host)
 
 	// Programmatic ScrollTo exceeding boundaries
 	el.ScrollTo(9999, 9999)

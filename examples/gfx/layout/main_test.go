@@ -58,7 +58,7 @@ func TestTableHeaderClip(t *testing.T) {
 		if tc.id != "" {
 			env.User().Click(env.Screen().GetByID(tc.id))
 		}
-		c, ok := style.ComputedFor(env.GetNodeByID("table-head-Group"))
+		c, ok := env.GetComputedStyle(env.GetNodeByID("table-head-Group"))
 		if !ok || c.BackgroundClip != tc.clip {
 			t.Fatalf("%q: expected header clip %s", tc.id, tc.clip)
 		}
@@ -142,7 +142,7 @@ func TestTableLinesVisible(t *testing.T) {
 		for _, theme := range []string{"table-solid", "table-rgba", "table-mixed"} {
 			env.User().Click(env.Screen().GetByID(theme))
 			cell := env.GetNodeByID("table-head-Group")
-			c, ok := style.ComputedFor(cell)
+			c, ok := env.GetComputedStyle(cell)
 			if !ok {
 				t.Fatalf("%v %s: missing header style", scheme, theme)
 			}
@@ -270,11 +270,11 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 		ToHaveExactTextContent("Medium (760–1039px)")
 
 	ws := env.GetNodeByID("responsive-workspace")
-	wsStyle, ok := style.ComputedFor(ws)
+	wsStyle, ok := env.GetComputedStyle(ws)
 	if !ok || wsStyle.FlexDirection != style.FlexRow {
 		t.Fatalf("at 960px expected row workspace, got ok=%v dir=%v", ok, wsStyle.FlexDirection)
 	}
-	sideStyle, _ := style.ComputedFor(env.GetNodeByID("responsive-sidebar"))
+	sideStyle, _ := env.GetComputedStyle(env.GetNodeByID("responsive-sidebar"))
 	if sideStyle.Display != style.DisplayFlex {
 		t.Fatalf("at 960px expected sidebar DisplayFlex, got %v", sideStyle.Display)
 	}
@@ -290,11 +290,11 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	domtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).
 		ToHaveExactTextContent("Compact (< 760px)")
 
-	wsStyle, _ = style.ComputedFor(ws)
+	wsStyle, _ = env.GetComputedStyle(ws)
 	if wsStyle.FlexDirection != style.FlexColumn {
 		t.Fatalf("at 600px expected column workspace, got %v", wsStyle.FlexDirection)
 	}
-	sideStyle, _ = style.ComputedFor(env.GetNodeByID("responsive-sidebar"))
+	sideStyle, _ = env.GetComputedStyle(env.GetNodeByID("responsive-sidebar"))
 	if sideStyle.Display != style.DisplayNone {
 		t.Fatalf("at 600px expected sidebar hidden, got %v", sideStyle.Display)
 	}
@@ -327,7 +327,7 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
 	domtest.Expect(t, env.GetNodeByID("responsive-scheme")).ToHaveExactTextContent("Scheme: dark")
-	wsStyle, _ = style.ComputedFor(ws)
+	wsStyle, _ = env.GetComputedStyle(ws)
 	if wsStyle.Background != style.Hex("#161d2b") {
 		t.Fatalf("dark mode workspace background = %v, want #161d2b", wsStyle.Background)
 	}

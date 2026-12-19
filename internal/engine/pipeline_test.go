@@ -48,8 +48,9 @@ func TestPipelinePhaseHooks(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			p, root, _ := newBenchPipeline(0, 0)
 			doc := p.Document.(*internaldom.Document)
-			doc.Callbacks = &Loop[int]{Scheduler: &Scheduler{}}
-			doc.SetLayout(p.DocumentLayout())
+			host := internaldom.NewStandaloneHost(doc, nil, &Loop[int]{Scheduler: &Scheduler{}})
+			host.HostLoop.Layout = p.DocumentLayout()
+			internaldom.BindHost(doc, host)
 			other := internaldom.NewDocument()
 			probe := &phaseProbe{}
 			probe.Element = doc.CreateElement("probe", probe)

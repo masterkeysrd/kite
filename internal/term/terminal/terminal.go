@@ -11,20 +11,10 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/core/theme"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/style"
 )
-
-// Window provides frame-scheduling access to the host rendering loop.
-type Window interface {
-	// ColorScheme returns the detected colorschema.
-	ColorScheme() style.ColorScheme
-	// RequestFrame schedules a frame as soon as the rendering loop allows.
-	RequestFrame()
-	// RequestAnimationFrame schedules fn to run once at the start of the next frame,
-	// receiving the host frame timestamp. Calling the returned cancel function prevents
-	// fn from running if it has not executed yet. Safe to call from any goroutine.
-	RequestAnimationFrame(fn func(now time.Time)) (cancel func())
-}
 
 // Cursor provides imperative per-frame control over the terminal's hardware cursor.
 type Cursor interface {
@@ -38,14 +28,25 @@ type Cursor interface {
 
 // Terminal exposes the host environment attached to a document.
 type Terminal interface {
+	dom.Host
+	// GetComputedStyle returns a copy of n's resolved style, or false if absent.
+	// Call on the document loop. It may refresh pending style and layout.
+	GetComputedStyle(n dom.Node) (style.Computed, bool)
+	// ColorScheme returns the effective scheme after applying the preference.
+	ColorScheme() style.ColorScheme
+	// SetColorSchemePreference overrides detection until theme.PreferenceSystem is set.
+	SetColorSchemePreference(theme.Preference)
+	// RequestFrame schedules a frame as soon as the rendering loop allows.
+	RequestFrame()
+	// RequestAnimationFrame schedules a one-shot callback for the next frame.
+	// The returned function cancels a pending callback from any goroutine.
+	RequestAnimationFrame(fn func(now time.Time)) (cancel func())
 	// ExecProcess suspends the terminal, runs cmd to completion, and resumes rendering.
 	ExecProcess(context.Context, *exec.Cmd) error
 	// Cursor provides hardware cursor control for the current frame.
 	Cursor() Cursor
 	// Clipboard returns the host clipboard provider.
 	Clipboard() Clipboard
-	// Window provides access to the rendering loop.
-	Window() Window
 	// Scheduler provides access to the host's task queues.
 	Scheduler() Scheduler
 	// SetTitle changes the terminal window title.
@@ -58,8 +59,6 @@ type Terminal interface {
 	SetProgramStatus(status *backend.ProgramStatus)
 	// SetProgramResume configures how the terminal can resume the program.
 	SetProgramResume(resume *backend.ProgramResume)
-	// OnClose registers a callback for host shutdown.
-	OnClose(fn func())
 	// IsClosed reports whether the host has shut down.
 	IsClosed() bool
 }
@@ -92,4 +91,5 @@ func FromDocument(doc dom.Document) Terminal {
 	return t
 }
 
-func SetOnDocument(doc dom.Document, t Terminal) { doc.SetHost(t) }
+// SetOnDocument binds the terminal to its document once during setup.
+func SetOnDocument(doc dom.Document, t Terminal) { internaldom.BindHost(doc, t) }

@@ -41,7 +41,7 @@ func newScene(scenario string) (dom.Element, func(time.Duration)) {
 			return list, nil
 		}
 		return list, func(elapsed time.Duration) {
-			layout := list.OwnerDocument().Layout()
+			layout := dom.LayoutOf(list)
 			if layout == nil {
 				return
 			}

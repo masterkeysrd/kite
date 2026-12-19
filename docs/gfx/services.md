@@ -16,16 +16,25 @@ macOS stays open, Linux and Windows request a quit. `gfx.QuitAfterLastWindow` re
 quit on every platform; `gfx.QuitExplicitly` keeps the app running. A tray suppresses
 last-window quits under every policy.
 
-`app.Quit()` never waits. It, an OS quit and the last-window policy ask listening documents
-for permission. A listener for `event.EventCloseRequest` receives `*event.CloseRequestEvent`
-with `Reason == event.CloseReasonQuit`. Calling `PreventDefault` cancels the quit. Silence
-counts as consent at `AppConfig.QuitDeadline` (zero uses the backend default of five seconds).
-The deadline limits voting, not cleanup. `app.OnQuitRequested(func() gfx.QuitAction)` then
-returns `gfx.QuitAllow` (zero) or `gfx.QuitRefuse`. Cancellation and display loss skip voting.
+`app.Quit()` never waits. It, an OS quit and the last-window policy send `closerequest`
+to every open host. Each host dispatches a `*event.CloseRequestEvent` with
+`Reason == event.CloseReasonQuit`. Calling `PreventDefault` cancels the quit. A host
+without listeners allows as soon as it dispatches the event. A host that does not answer
+allows at `AppConfig.QuitDeadline` (zero uses the backend's `Traits.QuitDeadline`,
+which defaults to five seconds).
+The deadline limits host voting, not cleanup. Only if no host refuses does the app receive
+`event.EventQuitRequest`. Prevent its default action to keep running. Cancellation and display
+loss skip voting. `OnStart` receives a context and returns an error, so it is a hook, not an event.
 
-Tray clicks, the final vote and `app.OnStop(func())` run serially on the app goroutine.
-After `OnStop`, each remaining window delivers `event.EventClose` on its own loop. The main
+Register app listeners before `Run` or on the app loop via `app.Update`. Tray clicks, the
+final vote, `event.EventTrayChange` (support), `event.EventAppMenuChange` (default menu)
+and `event.EventStop` run there. After `stop`, remaining hosts receive `event.EventClose`. The main
 thread keeps pumping until native teardown completes, then closes the backend.
+
+`App.OnQuitRequested` and `App.OnStop` register ordinary event listeners. Concrete
+handles also offer `OnReadyToShow`, `OnCloseRequested` and `OnStateChange`. The last
+passes `(WindowState, Changed)` and returns a cancellation function. Use `AddEventListener`
+through interfaces. These shortcuts use the same registration and loop rules.
 
 ## Failures
 
@@ -34,7 +43,7 @@ swapchain or document host failure closes that window, dispatches `event.EventCl
 and posts a `*backend.WindowError` to the handler on the app loop. The usual last-window
 policy applies. Use `errors.As` for the category and `errors.Is` for the cause.
 
-Device or display loss stops the app without a quit vote. `OnStop` runs and `Run` returns
+Device or display loss stops the app without a quit vote. `stop` fires and `Run` returns
 an error containing `*backend.BackendError`. Invalid live settings and supported fallbacks
 produce resolver warnings, not window failures.
 
@@ -108,8 +117,14 @@ mounted instances. Reusing one Kitex node across windows does not share hook sta
 `win.Open()` returns a promise without waiting. An open window returns success immediately.
 Invalid configuration, a stopped app or a destroyed window rejects immediately. Native
 creation failure rejects the promise and dispatches `openerror`. Stop rejects pending opens.
-The document loop dispatches `load`, then `readytoshow` after the first kept frame.
-`win.OnReadyToShow` adds a listener. `PreventDefault()` or `WindowConfig.Hidden` suppresses
+Only `load` targets the document. Listen on the handle for `openerror`, `readytoshow`,
+`visibilitychange`, `statechange`, `resize`, `activate`, `deactivate`, `themechange`,
+`colorschemechange`, `backdropchange`, `closerequest` and `close`. Listeners survive reopen.
+Register or cancel during setup, on the host loop when open, or via `app.Update` while closed.
+
+`readytoshow` follows the first kept frame. Register with
+`win.AddEventListener(event.EventReadyToShow, handler)`. Preventing the default or setting
+`WindowConfig.Hidden` suppresses
 automatic showing. An early `Show` waits for the kept frame. Showing or hiding fires
 `visibilitychange`. Hidden windows process tasks but do not draw. `Pause` suspends tasks
 and frames; `Resume` wakes the loop. Use `win.Post(fn)` for document work from another
@@ -130,7 +145,7 @@ when no window has focus.
 | `AppMenu` | In-window form: Auto, None, Bar, Button or TitleBar |
 | `AppMenuConfig` | Dropdown surface preference |
 | `ContextMenu` | Context-menu presentation and popup surface |
-| `CloseAction` | What the close button does: `CloseAllow` (default, closes the window), `CloseHide` (hides it and keeps the app running) or `ClosePrevent`. `WindowHandle.OnCloseRequested` listeners can prevent the action |
+| `CloseAction` | What the close button does: `CloseAllow` (default, closes the window), `CloseHide` (hides it and keeps the app running) or `ClosePrevent`. `closerequest` listeners can prevent the action |
 
 `PanelConfig` and `TrayConfig` follow the same rules. `WindowConfig` and `PanelConfig` share `Width`, `Height`, `Backdrop`, `ColorSchemePreference`, `MacOS`, `Windows` and `Linux` with identical meaning. Whole-window opacity is live state, not configuration: call `SetOpacity` on the handle.
 
@@ -168,20 +183,23 @@ err = app.Run(ctx)
 
 - **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBar`, `SetMenu`, `SetAppMenuForm`, `SetContextMenuPresentation`, `Show`, `Hide`, `Maximize`, `ToggleMaximize`, `Minimize`, `Restore`, `SetSize`, `SetMinSize`, `SetMaxSize`, `SetResizable`, `SetPosition`, `Center`, `SetAlwaysOnTop`, `SetFullscreen`, `Focus`, `RequestAttention`) return nothing. They may be called from any goroutine. Native effects run on the main thread, which owns the OS windows; what they change in the document runs on the window's host goroutine, where the document lives. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
 - **`State() gfx.WindowState`** holds the actual values after fallbacks. **`Config() gfx.SurfaceConfig`** holds what the app asked for. Both are safe to call from any goroutine.
-- **`OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`** runs after every change with the new snapshot and a `Changed` bit mask (`ChangedTitle`, `ChangedSize`, `ChangedOpacity`, ...; test a flag with `c.Has(gfx.ChangedOpacity)`). The same change is dispatched on the window's document as `gfx.EventWindowStateChange` with a `*gfx.WindowStateEvent`.
+- **`event.EventStateChange`** carries a `*gfx.WindowStateEvent` on the handle with the
+  `State` snapshot and a `Changed` mask. Test flags with `Changed.Has(gfx.ChangedOpacity)`.
 - **`gfx.ViewOf(n)`** returns the `gfx.View` that owns a node, like the browser's `document.defaultView`. Use it for code that runs in both windows and panels. Use **`gfx.WindowOf(n)`** for window-only features and **`gfx.PanelOf(n)`** for panel-only features.
-- **`doc.Layout()`** returns `dom.Layout` for geometry queries on the document loop.
+- **`win.Layout()`** returns `dom.Layout` for geometry queries on the host loop.
+  `dom.LayoutOf(n)` looks up the provider from a node or document.
   Use `GetBoundingClientRect(n)` for the scrolled border box in logical pixels.
 
 ```go
 win := gfx.WindowOf(button)
 win.SetOpacity(0.8)
-cancel := win.OnStateChange(func(s gfx.WindowState, c gfx.Changed) {
-	if c.Has(gfx.ChangedDisplay) {
-		log.Printf("display state = %v", s.Display)
+sub := win.AddEventListener(event.EventStateChange, func(ev event.Event) {
+	change := ev.(*gfx.WindowStateEvent)
+	if change.Changed.Has(gfx.ChangedDisplay) {
+		log.Printf("display state = %v", change.State.Display)
 	}
 })
-defer cancel()
+defer sub.Cancel()
 ```
 
 Values a backend cannot read have a false `...Known` flag. `PositionKnown` is false
@@ -197,13 +215,13 @@ because the OS applies them. `MinSize` and `MaxSize` use a zero axis for "no lim
 a minimum larger than the maximum is ignored with a warning.
 
 The close button, Alt+F4 and `win.Close()` dispatch `closerequest` with `CloseReasonUser`.
-Quit votes use `CloseReasonQuit`. Register a listener with `win.OnCloseRequested` and call
+Quit votes use `CloseReasonQuit`. Use `win.AddEventListener(event.EventCloseRequest, fn)` and call
 `e.PreventDefault()` to refuse. Otherwise a user request follows `CloseAction`.
 Closing dispatches `close`, stops the loop and releases the native window. `Open` reuses
 its document and configuration. `Destroy` skips the vote, closes an open window and
 unmounts the body root. Afterwards `Body` returns nil and `Open` returns `gfx.ErrDestroyed`.
 
-In Kitex components, `ui.UseWindow()` returns the same handle and `ui.UseWindowState(sel)` re-renders only when the selected part of `State()` changes. Both are thin wrappers: `gfx.WindowOf(document)` plus `OnStateChange`.
+In Kitex components, `ui.UseWindow()` returns the same handle and `ui.UseWindowState(sel)` re-renders only when the selected part of `State()` changes. Both are thin wrappers: `gfx.WindowOf(document)` plus `event.EventStateChange`.
 
 ## Where a GFX app runs
 
@@ -437,7 +455,7 @@ func (*BrandControls) Control(p chrome.WindowControlProps) kitex.Node {
 ui.TitleBar.Props(ui.TitleBarProps{Controls: ui.KitexWindowControls(&BrandControls{})})
 ```
 
-A renderer that builds its own regions marks them with `p.Regions` (`MarkDrag`, `MarkNoDrag`, `BindControl(el, kind)`); in Kitex, `ui.NewTitleBarCtl(p)` returns the `DragRegionProps()`, `NoDragProps()` and `ControlProps(kind)` props for a `Box`. `ControlsVisibility: ControlsHidden` hides the controls Kite draws. Low-level actions are handle methods: `WindowHandle.StartDrag`, `StartResize(edge)`, `ShowWindowMenu(x, y)`, `RequestClose` and the shared `Minimize`, `Maximize`, `ToggleMaximize` and `Restore`, plus `Close`; The titlebar buttons use the same handle methods, so on a backend without window management they record a warning and leave the window unchanged, and the close button follows `CloseAction` and `OnCloseRequested`, as does `Close`. In Kitex, reach the actions through `ui.UseWindow()`, and read the layout hints (`Display`, `ControlsSide`, `SafeInset`, `TitleBar`) with `ui.UseWindowState`.
+A renderer that builds its own regions marks them with `p.Regions` (`MarkDrag`, `MarkNoDrag`, `BindControl(el, kind)`); in Kitex, `ui.NewTitleBarCtl(p)` returns the `DragRegionProps()`, `NoDragProps()` and `ControlProps(kind)` props for a `Box`. `ControlsVisibility: ControlsHidden` hides the controls Kite draws. Low-level actions are handle methods: `WindowHandle.StartDrag`, `StartResize(edge)`, `ShowWindowMenu(x, y)`, `RequestClose` and the shared `Minimize`, `Maximize`, `ToggleMaximize` and `Restore`, plus `Close`; The titlebar buttons use the same handle methods, so on a backend without window management they record a warning and leave the window unchanged, and the close button follows `CloseAction` and `closerequest`, as does `Close`. In Kitex, reach the actions through `ui.UseWindow()`, and read the layout hints (`Display`, `ControlsSide`, `SafeInset`, `TitleBar`) with `ui.UseWindowState`.
 
 ## Window background
 

@@ -164,7 +164,7 @@ func (t Theme) Equal(other Theme) bool {
 	return t == other
 }
 
-// ChangeEvent is dispatched on the document whenever the resolved [Theme] changes.
+// ChangeEvent is dispatched on the host whenever the resolved [Theme] changes.
 type ChangeEvent struct {
 	event.BaseEvent
 	Theme Theme
@@ -181,7 +181,7 @@ func NewChangeEvent(t Theme) *ChangeEvent {
 	}
 }
 
-// BackdropEvent is dispatched on the document whenever native backdrop
+// BackdropEvent is dispatched on the host whenever native backdrop
 // activation or effective material changes on a window or panel.
 type BackdropEvent struct {
 	event.BaseEvent

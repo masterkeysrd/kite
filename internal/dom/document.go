@@ -27,18 +27,6 @@ type OverlayRecord struct {
 	order  int
 }
 
-// ScrollSteps queues scroll notifications for a rendering update.
-type ScrollSteps interface {
-	QueueScroll(func())
-}
-
-type callbackScope interface {
-	// AssertInTask rejects calls from any goroutine during idle periods in kitestrict builds.
-	AssertInTask()
-	// InvokeListener runs a listener on the document loop and checkpoints its microtasks.
-	InvokeListener(event.Listener, event.Event)
-}
-
 // Document is the concrete, exported implementation of Document.
 type Document struct {
 	lifecycle
@@ -51,18 +39,7 @@ type Document struct {
 	nextOrder int
 
 	focusHandle FocusHandle
-	host        any
-	layout      dom.Layout
-
-	// ScrollSteps queues notifications for the document's next rendering update.
-	ScrollSteps ScrollSteps
-	// Callbacks invokes listeners in the owning document's callback scope.
-	Callbacks callbackScope
-	// OwnerLoop is fixed before publication. Cross-window setters need the
-	// queue even when this document is idle and DOM reads are forbidden.
-	OwnerLoop dom.Loop
-	// Dispatcher routes events along paths in this document.
-	Dispatcher *Dispatcher
+	host        dom.Host
 
 	selection *Selection
 
@@ -107,10 +84,7 @@ func NewDocument() *Document {
 // NewOrphanDocument creates a shared owner for detached elements. It has no
 // owning loop, so dispatch must not reuse document-local scratch space.
 func NewOrphanDocument() dom.Document {
-	doc := NewDocument()
-	doc.Dispatcher = nil
-
-	return doc
+	return NewDocument()
 }
 
 // Freeze seals a standalone snapshot before publication on the building
@@ -120,9 +94,7 @@ func (d *Document) Freeze() { d.readOnly = true }
 // NewDocumentWithBody adopts a detached port element as the document's body.
 func NewDocumentWithBody(body dom.Element) *Document {
 	d := &Document{
-		byID:       make(map[string]dom.Element),
-		Dispatcher: NewDispatcher(),
-
+		byID:    make(map[string]dom.Element),
 		visited: make(map[any]bool),
 	}
 	d.self = d
@@ -372,36 +344,36 @@ func (d *Document) clipboard() (context.Context, clipboard.Clipboard) {
 	if host, ok := dom.HostAs[interface {
 		// Clipboard returns the document loop's clipboard provider.
 		Clipboard() clipboard.Clipboard
-		// Scheduler returns the loop for clipboard notifications.
-		Scheduler() scheduler.Scheduler
 	}](d); ok {
-		return scheduler.WithTask(ctx, host.Scheduler()), host.Clipboard()
+		if loop := LoopFor(d); loop != nil {
+			ctx = scheduler.WithTask(ctx, loop.Scheduler())
+		}
+
+		return ctx, host.Clipboard()
 	}
 	return ctx, nil
 }
 
-// Loop returns the immutable scheduling link without entering DOM task scope.
-func (d *Document) Loop() dom.Loop { return d.OwnerLoop }
-
-func (d *Document) Host() any {
+// Host returns the target presenting this document, or nil for an unhosted tree.
+func (d *Document) Host() dom.Host {
 	d.assertInTask()
+
 	return d.host
 }
-func (d *Document) SetHost(host any) {
+
+// BindHost attaches a host before the document is published. Repeating the
+// same binding is harmless; replacing or clearing it is a programming error.
+func BindHost(doc dom.Document, host dom.Host) {
+	d := doc.(*Document)
+	if d.host == host {
+		return
+	}
+	if d.host != nil {
+		panic("dom: document already has a host")
+	}
+
 	d.assertMutable()
 	d.host = host
-}
-
-// Layout returns the engine's geometry queries on the document loop.
-func (d *Document) Layout() dom.Layout {
-	d.assertInTask()
-	return d.layout
-}
-
-// SetLayout installs the host's geometry provider during document setup.
-func (d *Document) SetLayout(layout dom.Layout) {
-	d.assertMutable()
-	d.layout = layout
 }
 
 func (d *Document) CreateRange() dom.Range {
@@ -476,7 +448,7 @@ func (d *Document) handleMouseDown(ev event.Event) {
 		return
 	}
 
-	hitTest, ok := d.layout.(interface {
+	hitTest, ok := dom.LayoutOf(d).(interface {
 		NodeAtPoint(x, y float32) (dom.Node, int)
 	})
 	if !ok {
@@ -523,7 +495,7 @@ func (d *Document) handleMouseMove(ev event.Event) {
 		return
 	}
 
-	hitTest, ok := d.layout.(interface {
+	hitTest, ok := dom.LayoutOf(d).(interface {
 		NodeAtPoint(x, y float32) (dom.Node, int)
 	})
 	if !ok {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -173,9 +174,7 @@ func ServiceTable() dom.Element {
 		updateSummary()
 		if doc := root.OwnerDocument(); doc != nil {
 			if term := term.TerminalFrom(doc); term != nil {
-				if win := term.Window(); win != nil {
-					win.RequestFrame()
-				}
+				term.RequestFrame()
 			}
 		}
 	}
@@ -229,7 +228,6 @@ func ServiceTable() dom.Element {
 			return
 		}
 		sched := term.Scheduler()
-		win := term.Window()
 
 		mu.Lock()
 		t := time.NewTicker(2 * time.Second)
@@ -239,7 +237,7 @@ func ServiceTable() dom.Element {
 		mu.Unlock()
 
 		closeOnce.Do(func() {
-			term.OnClose(stopTicker)
+			term.AddEventListener(event.EventStop, func(event.Event) { stopTicker() })
 		})
 
 		go func() {
@@ -259,9 +257,7 @@ func ServiceTable() dom.Element {
 							latency.SetData(fmt.Sprintf("%d ms", ms))
 						}
 						updateSummary()
-						if win != nil {
-							win.RequestFrame()
-						}
+						term.RequestFrame()
 					}
 					if sched != nil {
 						sched.QueueMacrotask(tick)

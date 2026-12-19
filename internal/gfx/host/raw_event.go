@@ -158,11 +158,11 @@ func (e *Window) applyWindowFocus(raw input.RawInput) FocusChange {
 	if ev == nil {
 		return FocusUnchanged
 	}
-	focused := ev.Type() == event.EventWindowFocus
+	focused := ev.Type() == event.EventActivate
 	e.blink.windowBlurred.Store(!focused)
 	e.restartCaretBlink()
 	SetWindowFocused(e, focused)
-	e.deliver(e.doc, ev)
+	e.emit(ev)
 	e.RequestFrame()
 	if focused {
 		return FocusGained

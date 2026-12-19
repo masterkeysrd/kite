@@ -208,12 +208,13 @@ func TestElementListenerStore(t *testing.T) {
 				OnMouseLeave(nil).OnKeyDown(nil).OnKeyUp(nil).OnFocus(nil).OnBlur(nil).
 				OnWheelEvent(nil).OnSelectionChange(nil)
 
-			doc.Callbacks = unexpectedListener{t: t}
+			host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
+			internaldom.BindHost(doc, host)
 			box.DispatchEvent(event.NewBaseEvent(typ, box, true))
 			for _, ev := range typedEvents() {
 				box.DispatchEvent(ev)
 			}
-			doc.Callbacks = nil
+			host.Dispatcher.Scope = nil
 
 			calls := 0
 			box.OnEvent(typ, func(event.Event) { calls++ })

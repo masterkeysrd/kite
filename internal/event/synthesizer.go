@@ -26,8 +26,6 @@ const (
 	CellTolerance HitTolerance = 1
 	// PixelTolerance allows three logical pixels of travel.
 	PixelTolerance HitTolerance = 3
-	// EventWindowStateChange identifies changes to the window snapshot.
-	EventWindowStateChange pub.EventType = "windowstatechange"
 )
 
 // DocumentFacts initializes the document without firing events.
@@ -176,9 +174,9 @@ func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 		}
 	case *RawFocus:
 		if e.Focused {
-			s.focusChange(pub.EventWindowFocus)
+			s.focusChange(pub.EventActivate)
 		} else {
-			s.focusChange(pub.EventWindowBlur)
+			s.focusChange(pub.EventDeactivate)
 			if s.composing != nil {
 				end := pub.NewCompositionEvent(pub.EventCompositionEnd, "")
 				end.SetTarget(s.composing)
@@ -575,7 +573,7 @@ func (s *Synthesizer) visibilityChange(previous visibility) {
 
 // NewWindowStateChange creates the base event for a changed window snapshot.
 func NewWindowStateChange() *pub.BaseEvent {
-	return pub.NewBaseEvent(EventWindowStateChange, nil, false)
+	return pub.NewBaseEvent(pub.EventStateChange, nil, false)
 }
 
 // HitTester resolves the event target at a screen-space point. This is

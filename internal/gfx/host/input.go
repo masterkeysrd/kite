@@ -46,7 +46,7 @@ func (e *Window) HoveredCursor() backend.Cursor {
 		return backend.CursorDefault
 	}
 	if e.hover != nil {
-		if c := e.layout.GetComputedStyle(e.hover); c != nil {
+		if c := e.computedStyle(e.hover); c != nil {
 			return cursorOf(c.Cursor)
 		}
 	}
@@ -101,7 +101,7 @@ func (e *Window) deliverFacts(raw input.RawInput) {
 		if v, ok := ev.(*event.VisibilityEvent); ok {
 			e.publishVisibility(v)
 		} else {
-			e.deliver(e.doc, ev)
+			e.emit(ev)
 		}
 	}
 }
@@ -243,8 +243,8 @@ func (e *Window) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 }
 
 func (e *Window) deliver(n dom.Node, ev event.Event) {
-	var path []event.EventTarget
-	for cur := n; cur != nil; cur = cur.Parent() {
+	path := internaldom.AppendEventPath(nil, n)
+	for _, cur := range path {
 		if d, ok := cur.(dom.Disableable); ok && d.IsDisabled() {
 			switch ev.Type() {
 			case event.EventClick, event.EventAuxClick, event.EventDblClick,
@@ -253,9 +253,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 				return
 			}
 		}
-		path = append(path, cur)
 	}
-	slices.Reverse(path)
 	e.dispatch.Dispatch(ev, path)
 	if ev.DefaultPrevented() {
 		return
@@ -323,7 +321,7 @@ func (e *Window) scroll(n dom.Node, w *event.WheelEvent) {
 			s.OnWheel(w)
 			return
 		}
-		c := e.layout.GetComputedStyle(n)
+		c := e.computedStyle(n)
 		if c == nil {
 			continue
 		}

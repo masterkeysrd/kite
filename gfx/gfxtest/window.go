@@ -103,7 +103,7 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 	if err := b.Start(backend.StartOptions{}); err != nil {
 		tb.Fatal(err)
 	}
-	eng := host.New(host.Options{
+	eng := host.NewForHandle(host.Options{
 		Width: cfg.Width, Height: cfg.Height, ScaleFactor: cfg.ScaleFactor,
 		Fonts: cfg.App.Fonts, Clipboard: cfg.Clipboard, ColorScheme: cfg.ColorScheme,
 		Theme: cfg.Theme, ColorSchemePreference: cfg.ColorSchemePreference,
@@ -129,6 +129,7 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 		target:   target,
 		failure:  in.failure,
 	}
+	host.BindHost(eng, w)
 	tb.Cleanup(w.Close)
 
 	return w

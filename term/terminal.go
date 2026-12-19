@@ -30,7 +30,6 @@ const (
 )
 
 type Cursor = terminal.Cursor
-type Window = terminal.Window
 type ProgramStatusSupportEvent = terminal.ProgramStatusSupportEvent
 
 const EventProgramStatusSupport = terminal.EventProgramStatusSupport
@@ -38,4 +37,6 @@ const EventProgramStatusSupport = terminal.EventProgramStatusSupport
 func NewProgramStatusSupportEvent() *ProgramStatusSupportEvent {
 	return terminal.NewProgramStatusSupportEvent()
 }
-func TerminalFrom(doc dom.Document) Terminal { return terminal.FromDocument(doc) }
+func TerminalFrom(doc dom.Document) Terminal {
+	return terminal.FromDocument(doc)
+}

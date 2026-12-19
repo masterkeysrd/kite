@@ -1,3 +1,3 @@
-// Package event synthesizes document events from input and window facts.
-// Each document tracks its own focus, visibility, viewport and appearance.
+// Package event synthesizes node and host events from input and surface facts.
+// Each host tracks its own activation, visibility, viewport and appearance.
 package event

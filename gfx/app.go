@@ -10,10 +10,12 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
@@ -25,6 +27,7 @@ import (
 // tray items on one shared OS event loop. It is the only way to run a GFX
 // application; build one with [New] and a backend.
 type App struct {
+	event.Target
 	// Configuration and backend shared by all windows.
 	cfg      AppConfig
 	menu     menu.Menu
@@ -174,13 +177,25 @@ func New(b backend.Backend, cfg AppConfig) (*App, error) {
 		_, _ = io.WriteString(os.Stderr, resolved.String())
 		res.SetDebugOutput(os.Stderr)
 	}
-	return &App{
+	a := &App{
 		menu:     cfg.Menu.Clone(),
 		cfg:      cfg,
 		be:       b,
 		res:      res,
 		resolved: resolved,
-	}, nil
+	}
+	interest.BindOwner(&a.Target, a.checkRegistration)
+
+	return a, nil
+}
+
+// EventTarget returns the application itself.
+func (a *App) EventTarget() event.EventTarget { return a }
+
+func (a *App) checkRegistration() {
+	if a.running.Load() {
+		a.callbacks.AssertInTask()
+	}
 }
 
 // traits returns the platform conventions of the app's backend.
@@ -218,6 +233,7 @@ func (a *App) CreateWindow(cfg WindowConfig) *WindowHandle {
 	}
 	eng.OnFrameRendered(h.frameRendered)
 	s.window = h
+	host.BindHost(s.host, h)
 	a.mu.Lock()
 	a.windows = append(a.windows, h)
 	if spec.appMenu == nil && !a.menu.IsEmpty() {
@@ -243,7 +259,7 @@ func (a *App) newWindowHost(spec surfaceSpec) *host.Window {
 	if spec.appMenu != nil {
 		engOpts.AppMenu = spec.appMenu.Clone()
 	}
-	eng := host.New(engOpts)
+	eng := host.NewForHandle(engOpts)
 	popupmenu.AttachContextMenuFallback(eng)
 	return eng
 }
@@ -264,6 +280,7 @@ func (a *App) CreatePanel(config PanelConfig) *PanelHandle {
 	s := newSurface(a, eng, cfg.spec.options(), WindowConfig{})
 	p := &PanelHandle{managedSurface: managedSurface{s}, cfg: cfg}
 	s.panel = p
+	host.BindHost(s.host, p)
 	p.pinned.Store(cfg.pinned)
 	s.last = s.State()
 	p.wireEscapeHide()
@@ -478,7 +495,7 @@ func (d *windowEvents) createNative(app backend.Backend, opts backend.WindowOpti
 		return err
 	}
 	d.win, d.id = win, win.ID()
-	d.listens = host.CloseInterest(d.eng)
+
 	return d.attachSession()
 }
 

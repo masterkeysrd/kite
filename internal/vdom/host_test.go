@@ -55,8 +55,7 @@ func TestHostScheduleWithoutDOMAccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			loop := new(switchableLoop)
 			doc := internaldom.NewDocument()
-			doc.Callbacks = loop
-			doc.OwnerLoop = loop
+			internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, loop, loop))
 			container := doc.Body()
 			if tt.adopt {
 				container = internaldom.NewDocument().CreateElement("box", nil)
@@ -82,7 +81,7 @@ func TestHostScheduleWithoutDOMAccess(t *testing.T) {
 			}
 			loop.closed.Store(true)
 			if err := catch(func() {
-				if doc.Loop() != loop || !host.IsClosed() {
+				if internaldom.LoopFor(doc) != loop || !host.IsClosed() {
 					t.Error("missing closed loop")
 				}
 			}); err != nil {

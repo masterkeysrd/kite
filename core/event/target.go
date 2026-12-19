@@ -7,7 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/event/interest"
 )
 
-type closeInterest = interest.State
+type mutationScope = interest.MutationScope
 type registration = interest.Registration[Listener]
 type settings registration
 
@@ -26,8 +26,13 @@ var _ Subscription = (*subscription)(nil)
 
 // Cancel removes the listener. Idempotent.
 func (s *subscription) Cancel() {
+	if s.reg.Cancelled.Load() {
+		return
+	}
+
+	s.target.assertOwner()
 	if s.reg.Cancelled.CompareAndSwap(false, true) {
-		s.target.RemoveRegistration(s.reg.ID)
+		s.target.removeRegistration(s.reg.ID)
 	}
 }
 
@@ -37,7 +42,7 @@ var regIDGen atomic.Uint64
 // Embed it in objects that receive events. Its zero value is ready for use.
 type Target struct {
 	listeners map[EventType][]*registration
-	closeInterest
+	mutationScope
 }
 
 var _ EventTarget = (*Target)(nil)
@@ -51,6 +56,7 @@ func (t *Target) EventTarget() EventTarget { return nil }
 // AddEventListener registers fn on the owning loop with the given options.
 // The returned subscription removes the registration without comparing functions.
 func (t *Target) AddEventListener(typ EventType, fn Listener, opts ...Option) Subscription {
+	t.assertOwner()
 	reg := &registration{ID: regIDGen.Add(1), Listener: fn}
 	for _, option := range opts {
 		option((*settings)(reg))
@@ -59,7 +65,6 @@ func (t *Target) AddEventListener(typ EventType, fn Listener, opts ...Option) Su
 		t.listeners = make(map[EventType][]*registration)
 	}
 	t.listeners[typ] = append(t.listeners[typ], reg)
-	t.publishInterest(typ)
 
 	return &subscription{reg: reg, target: t}
 }
@@ -72,6 +77,11 @@ func (t *Target) ListenerSnapshot(typ EventType) interest.Snapshot[Listener] {
 
 // RemoveRegistration removes the registration with the given id on the owning loop.
 func (t *Target) RemoveRegistration(id uint64) {
+	t.assertOwner()
+	t.removeRegistration(id)
+}
+
+func (t *Target) removeRegistration(id uint64) {
 	for typ, regs := range t.listeners {
 		for i, reg := range regs {
 			if reg.ID != id {
@@ -79,15 +89,14 @@ func (t *Target) RemoveRegistration(id uint64) {
 			}
 			reg.Cancelled.Store(true)
 			t.listeners[typ] = slices.Delete(regs, i, i+1)
-			t.publishInterest(typ)
 
 			return
 		}
 	}
 }
 
-func (t *Target) publishInterest(typ EventType) {
-	if typ == EventCloseRequest {
-		interest.Publish(&t.closeInterest, len(t.listeners[typ]))
+func (t *Target) assertOwner() {
+	if t.mutationScope != nil {
+		t.mutationScope()
 	}
 }

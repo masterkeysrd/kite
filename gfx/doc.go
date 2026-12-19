@@ -50,9 +50,11 @@
 // The OS bar follows focus. [AppMenuForm] selects the in-window slot's look.
 // [App.Run] starts the backend and starts [App.OnStart] asynchronously.
 // A tray suppresses the last-window [QuitPolicy]. [App.Quit]
-// and OS quit requests ask listening documents, then [App.OnQuitRequested].
+// and OS quit requests send closerequest to every open host. A host with no
+// listeners allows immediately on dispatch. A silent host allows at the quit
+// deadline. Only if no host refuses does the app receive quitrequest.
 // Context cancellation and display loss bypass voting. The app loop runs tray
-// clicks, the final vote and [App.OnStop]. Run keeps polling until all windows
+// clicks, the final vote and stop listeners. Run keeps polling until all windows
 // close, closes the backend and cannot run again. On macOS, call it on
 // the main OS thread. Append imperative elements to the window body.
 //
@@ -61,10 +63,13 @@
 // [WindowHandle] and [PanelHandle] share one set of methods. State returns the
 // [WindowState] in effect after capability fallbacks and Config returns the
 // values that were requested. Setters return nothing, may be called from any
-// goroutine and are applied on the platform thread; [WindowHandle.OnStateChange]
-// reports every change, also as [EventWindowStateChange] on the document.
+// goroutine and are applied on the platform thread. Listen for event.EventStateChange
+// on the handle. Register during setup, on the host loop while open, or via
+// [App.Update] while closed. Registrations survive reopening.
 // [ViewOf] finds the window, panel or popup that owns a node, like the browser's
 // document.defaultView. Use [WindowOf] or [PanelOf] for role-specific features.
+// On the document loop, ViewOf(n).GetComputedStyle(n) returns a copy of the
+// resolved style and may refresh pending style and layout.
 //
 // [App.CreatePopup] creates a child document with a fixed parent. Mount content
 // on [PopupHandle.Body] during setup. [PopupHandle.ShowAt] takes a parent-local

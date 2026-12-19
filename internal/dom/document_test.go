@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
-	"github.com/masterkeysrd/kite/core/scheduler"
 )
 
 func TestDocumentBody(t *testing.T) {
@@ -130,12 +129,12 @@ func TestDocumentWithoutTerminal(t *testing.T) {
 }
 
 type mockClipboard struct {
+	*StandaloneHost
 	data string
 }
 
 var _ clipboard.Clipboard = (*mockClipboard)(nil)
 
-func (*mockClipboard) Scheduler() scheduler.Scheduler   { return nil }
 func (m *mockClipboard) Clipboard() clipboard.Clipboard { return m }
 
 func (m *mockClipboard) ReadText(_ context.Context) *promise.Promise[string] {
@@ -180,7 +179,8 @@ func TestDocument_ClipboardCopy(t *testing.T) {
 	doc.Selection().AddRange(rng)
 
 	cb := &mockClipboard{}
-	doc.SetHost(cb)
+	cb.StandaloneHost = NewStandaloneHost(doc, nil, nil)
+	BindHost(doc, cb)
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 
 	// Manually dispatch to document handler
@@ -197,7 +197,8 @@ func TestDocument_ClipboardCopy(t *testing.T) {
 func TestDocument_ClipboardPasteFallback(t *testing.T) {
 	doc := NewDocument()
 	cb := &mockClipboard{data: "pasted from system"}
-	doc.SetHost(cb)
+	cb.StandaloneHost = NewStandaloneHost(doc, nil, nil)
+	BindHost(doc, cb)
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 
 	// Initially event should have no items
@@ -224,7 +225,8 @@ func TestDocument_ClipboardCopy_PrioritizesExistingData(t *testing.T) {
 	doc.Selection().AddRange(rng)
 
 	cb := &mockClipboard{}
-	doc.SetHost(cb)
+	cb.StandaloneHost = NewStandaloneHost(doc, nil, nil)
+	BindHost(doc, cb)
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	// Simulate a focused element already populating the event
 	ce.Items[event.MimeTextPlain] = []byte("Local Selection")
@@ -240,6 +242,36 @@ func TestDocument_ClipboardCopy_PrioritizesExistingData(t *testing.T) {
 	}
 }
 
+func TestBindHost(t *testing.T) {
+	doc := NewDocument()
+	host := NewStandaloneHost(doc, nil, nil)
+	BindHost(doc, host)
+	BindHost(doc, host)
+	if doc.Host() != host || host.Document() != doc {
+		t.Fatal("repeated binding changed the host or its document")
+	}
+
+	for _, tc := range []struct {
+		name string
+		next dom.Host
+	}{
+		{name: "replace", next: NewStandaloneHost(doc, nil, nil)},
+		{name: "clear"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("expected a conflicting binding to panic")
+				}
+				if doc.Host() != host {
+					t.Error("conflicting binding changed the host")
+				}
+			}()
+			BindHost(doc, tc.next)
+		})
+	}
+}
+
 func TestHostAs(t *testing.T) {
 	if _, ok := dom.HostAs[*mockClipboard](nil); ok {
 		t.Fatal("nil document reported a host")
@@ -249,7 +281,8 @@ func TestHostAs(t *testing.T) {
 		t.Fatal("empty document reported a host")
 	}
 	cb := &mockClipboard{}
-	doc.SetHost(cb)
+	cb.StandaloneHost = NewStandaloneHost(doc, nil, nil)
+	BindHost(doc, cb)
 	if got, ok := dom.HostAs[*mockClipboard](doc); !ok || got != cb {
 		t.Fatal("typed lookup did not return the attached host")
 	}

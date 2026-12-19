@@ -149,7 +149,7 @@ func TestReadyAfterRevocation(t *testing.T) {
 			e.Mount(element.Box())
 			w := new(outcomeWindow)
 			ready, shown := 0, 0
-			e.Document().AddEventListener(event.EventReadyToShow, func(ev event.Event) {
+			e.AddEventListener(event.EventReadyToShow, func(ev event.Event) {
 				ready++
 				if tc.prevent {
 					ev.PreventDefault()

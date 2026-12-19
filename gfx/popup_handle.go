@@ -194,6 +194,7 @@ func (a *App) attachPopup(
 	s := newSurface(a, eng, opts, WindowConfig{})
 	p := &PopupHandle{surface: s, parent: parent, dismiss: mode}
 	s.popup = p
+	host.BindHost(s.host, p)
 	if mode == DismissManual {
 		p.grab = backend.GrabNone
 	} else if parent != nil && parent.popup != nil && parent.popup.grab == backend.GrabNone {
@@ -336,7 +337,7 @@ func (p *PopupHandle) Close() {
 
 func (p *PopupHandle) closeRequested() bool {
 	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
-	host.DeliverToDocument(p.host, ev)
+	host.DeliverToHost(p.host, ev)
 	return !ev.DefaultPrevented()
 }
 

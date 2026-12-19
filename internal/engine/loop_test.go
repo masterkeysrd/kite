@@ -158,7 +158,7 @@ func TestDocumentTaskScope(t *testing.T) {
 			Host:      testFrames{},
 		}
 		loop.SetDone(done)
-		doc.Callbacks = &loop
+		internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, nil, &loop))
 		body := doc.Body()
 		checkIdle := func(phase string) {
 			t.Helper()
@@ -216,7 +216,7 @@ func TestLoopWritableCallbacks(t *testing.T) {
 					Host:      testFrames{},
 				}
 				doc := internaldom.NewDocument()
-				doc.Callbacks = loop
+				internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, nil, loop))
 				body := doc.Body()
 				body.SetID("setup")
 				called := false
@@ -230,7 +230,7 @@ func TestLoopWritableCallbacks(t *testing.T) {
 				body.AddEventListener(event.EventClick, func(event.Event) { mutate() })
 				loop.Handler = testInput[int]{dispatch: func(int) {
 					ev := event.NewBaseEvent(event.EventClick, body, true)
-					internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{body})
+					internaldom.DispatcherFor(doc).Dispatch(ev, []event.EventTarget{body})
 				}}
 				loop.taskScope.leave()
 				switch name {
@@ -497,8 +497,8 @@ func TestLoopListenerCheckpoint(t *testing.T) {
 			queue := &Scheduler{}
 			loop := &Loop[any]{Scheduler: queue}
 			doc := internaldom.NewDocument()
-			doc.Callbacks = loop
-			d := internaldom.NewDispatcher()
+			internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, nil, loop))
+			d := internaldom.DispatcherFor(doc)
 			parent := internaldom.NewElement(doc, "parent", nil)
 			target := internaldom.NewElement(doc, "target", nil)
 			parent.AppendChild(target)
@@ -607,12 +607,12 @@ func (benchScheduler) drainMicrotasks(taskInvoker)      {}
 func BenchmarkLoopNativeDispatchThreeListeners(b *testing.B) {
 	doc := internaldom.NewDocument()
 	loop := &Loop[any]{Scheduler: &Scheduler{}}
-	doc.Callbacks = loop
+	internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, nil, loop))
 	parent := internaldom.NewElement(doc, "parent", nil)
 	target := internaldom.NewElement(doc, "target", nil)
 	parent.AppendChild(target)
 	path := []event.EventTarget{parent, target}
-	d := internaldom.NewDispatcher()
+	d := internaldom.DispatcherFor(doc)
 	calls := 0
 	listener := func(event.Event) { calls++ }
 	parent.AddEventListener(event.EventClick, listener, event.Capture())

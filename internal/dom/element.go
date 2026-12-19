@@ -44,7 +44,7 @@ func TrackLoop(container dom.Element, cache LoopCache) dom.Loop {
 		return el.loopCache
 	}
 	if doc != nil {
-		cache.SetLoop(doc.Loop())
+		cache.SetLoop(LoopFor(doc))
 	}
 	if el != nil {
 		el.loopCache = cache
@@ -375,15 +375,13 @@ func (e *Element) scrollTo(x, y float32) {
 		e.scroll = &ScrollState{}
 	}
 
-	if doc := e.OwnerDocument(); doc != nil {
-		if layout := doc.Layout(); layout != nil {
-			maxSX, maxSY := layout.GetMaxScroll(e.self)
-			owner, hasCaret := e.outer.(dom.CaretOwner)
-			isCursorProvider := !e.inUASubtree && hasCaret && owner.ProvidesCursor()
-			if !isCursorProvider {
-				x = max(0, min(x, maxSX))
-				y = max(0, min(y, maxSY))
-			}
+	if layout := dom.LayoutOf(e); layout != nil {
+		maxSX, maxSY := layout.GetMaxScroll(e.self)
+		owner, hasCaret := e.outer.(dom.CaretOwner)
+		isCursorProvider := !e.inUASubtree && hasCaret && owner.ProvidesCursor()
+		if !isCursorProvider {
+			x = max(0, min(x, maxSX))
+			y = max(0, min(y, maxSY))
 		}
 	}
 
@@ -397,25 +395,18 @@ func (e *Element) scrollTo(x, y float32) {
 	e.MarkNeedsScrollSync()
 
 	ev := event.NewScrollEvent(x, y, dx, dy)
-	if doc, ok := e.OwnerDocument().(*Document); ok && doc.ScrollSteps != nil {
-		doc.ScrollSteps.QueueScroll(func() { e.dispatchScroll(ev) })
-		return
+	if d := dispatcherOf(e.OwnerDocument()); d != nil {
+		if steps, ok := d.Scope.(ScrollSteps); ok {
+			steps.QueueScroll(func() { e.dispatchScroll(ev) })
+
+			return
+		}
 	}
 	e.dispatchScroll(ev)
 }
 
 func (e *Element) dispatchScroll(ev event.Event) {
-	// Build the ancestor path for dispatch (root -> target).
-	var path []event.EventTarget
-	for p := e.self; p != nil; p = p.Parent() {
-		path = append(path, p)
-	}
-	// Reverse the path.
-	for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
-		path[i], path[j] = path[j], path[i]
-	}
-
-	DispatcherFor(e.OwnerDocument()).Dispatch(ev, path)
+	DispatchEvent(e.self, ev)
 }
 
 func (e *Element) ScrollBy(dx, dy float32) {
@@ -426,10 +417,8 @@ func (e *Element) ScrollBy(dx, dy float32) {
 
 func (e *Element) GetBoundingClientRect() (geom.Rect, bool) {
 	e.assertInTask()
-	if doc := e.OwnerDocument(); doc != nil {
-		if layout := doc.Layout(); layout != nil {
-			return layout.GetBoundingClientRect(e.self)
-		}
+	if layout := dom.LayoutOf(e); layout != nil {
+		return layout.GetBoundingClientRect(e.self)
 	}
 	return geom.Rect{}, false
 }

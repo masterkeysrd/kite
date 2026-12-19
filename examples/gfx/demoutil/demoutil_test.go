@@ -7,8 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/kitex"
@@ -65,14 +63,14 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 	domtest.Expect(t, env.GetNodeByID("section-title")).ToHaveExactTextContent("Section One")
 
 	card := env.GetNodeByID("card-1")
-	cLight, _ := style.ComputedFor(card)
+	cLight, _ := env.GetComputedStyle(card)
 	if cLight.Background != demoutil.SurfaceBg {
 		t.Fatalf("light card background = %v, want %v", cLight.Background, demoutil.SurfaceBg)
 	}
 
 	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
-	cDark, _ := style.ComputedFor(card)
+	cDark, _ := env.GetComputedStyle(card)
 	if cDark.Background != demoutil.DarkSurfaceBg {
 		t.Fatalf("dark card background = %v, want %v", cDark.Background, demoutil.DarkSurfaceBg)
 	}

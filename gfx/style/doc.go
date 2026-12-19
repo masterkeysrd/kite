@@ -7,6 +7,8 @@
 //
 // A Style contains only the properties that were explicitly set. For example,
 // card.OpacityOpt().IsSet() is false, but card.Opacity(0).OpacityOpt().IsSet()
-// is true. [Style.Merge] overlays one set of declarations on another;
-// [ComputedFor] looks up the resolved values for a node.
+// is true. [Style.Merge] overlays one set of declarations on another.
+// On the document loop, gfx.ViewOf(n).GetComputedStyle(n) returns a copy
+// of the resolved [Computed] value or false if absent. This query may
+// refresh pending style and layout.
 package style

@@ -22,6 +22,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/term/host"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
@@ -343,26 +344,66 @@ func TestEngine_EventCoalescing_WheelEvents(t *testing.T) {
 	}
 }
 
+func TestTerminalColorSchemePreference(t *testing.T) {
+	for _, tc := range []struct {
+		pref     theme.Preference
+		forced   theme.Scheme
+		detected theme.Scheme
+	}{
+		{pref: theme.PreferenceLight, forced: theme.SchemeLight, detected: theme.SchemeDark},
+		{pref: theme.PreferenceDark, forced: theme.SchemeDark, detected: theme.SchemeLight},
+	} {
+		t.Run(tc.pref.String(), func(t *testing.T) {
+			e, b := newTestEngineWithCaps(t, backend.Caps{})
+			t.Cleanup(e.Stop)
+			terminalHost := terminal.FromDocument(e.Document())
+			var changes []theme.Scheme
+			terminalHost.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+				if change, ok := ev.(*event.ColorSchemeEvent); ok && ev.Target() == e {
+					changes = append(changes, change.Scheme)
+				}
+			})
+
+			terminalHost.SetColorSchemePreference(tc.pref)
+			terminalHost.SetColorSchemePreference(tc.pref)
+			b.SetColorScheme(tc.detected)
+			e.ProcessRawEvent(<-b.Events())
+			if e.Caps().ColorScheme != tc.detected || e.ColorScheme() != tc.forced {
+				t.Fatal("detection and preference did not stay independent")
+			}
+
+			terminalHost.SetColorSchemePreference(theme.PreferenceSystem)
+			want := []theme.Scheme{tc.forced, tc.detected}
+			if e.ColorScheme() != tc.detected || !slices.Equal(changes, want) {
+				t.Errorf("effective = %v, changes = %v; want %v", e.ColorScheme(), changes, want)
+			}
+		})
+	}
+}
+
 func TestEngineColorSchemeEvents(t *testing.T) {
 	e, b := newTestEngineWithCaps(t, backend.Caps{ColorScheme: style.ColorSchemeDark})
 	defer e.Stop()
-	window := terminal.FromDocument(e.Document()).Window()
+	window := terminal.FromDocument(e.Document())
 	if window.ColorScheme() != style.ColorSchemeDark {
 		t.Fatalf("initial scheme: %s", window.ColorScheme())
 	}
 
 	var changes int
-	e.Document().AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+	if window.EventTarget() != window {
+		t.Error("terminal window returned a different event target")
+	}
+	window.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
 		changes++
 		change, ok := ev.(*event.ColorSchemeEvent)
-		if !ok || change.Scheme != window.ColorScheme() || ev.Bubbles() || ev.Target() != e.Document() {
+		if !ok || change.Scheme != window.ColorScheme() || ev.Bubbles() || ev.Target() != window {
 			t.Errorf("unexpected scheme event: %+v", ev)
 		}
 	})
 	for _, next := range []style.ColorScheme{style.ColorSchemeLight, style.ColorSchemeDark} {
 		b.SetColorScheme(next)
 		e.ProcessRawEvent(<-b.Events())
-		e.SetColorScheme(next)
+		e.ProcessRawEvent(&backend.RawColorSchemeEvent{Scheme: next})
 		if b.Caps().ColorScheme != next || e.ColorScheme() != next {
 			t.Fatalf("scheme not updated to %s", next)
 		}
@@ -639,7 +680,7 @@ func TestEngine_Run_RestoresAfterPanic(t *testing.T) {
 	<-started
 
 	stopped := false
-	eng.OnStop(func() {
+	eng.AddEventListener(event.EventStop, func(event.Event) {
 		stopped = true
 		if b.RestoreCalls != 0 {
 			t.Error("terminal was restored before stop hooks ran")
@@ -698,7 +739,7 @@ func TestEngine_Run_StopHooksMayTouchTheDOM(t *testing.T) {
 			box := element.NewBox(e.Document())
 			e.Mount(box)
 			touched := false
-			e.OnStop(func() {
+			e.AddEventListener(event.EventStop, func(event.Event) {
 				box.AppendChild(element.NewBox(e.Document()))
 				touched = box.FirstChild() != nil
 			})
@@ -1172,13 +1213,60 @@ func TestEngine_DynamicStyleChange(t *testing.T) {
 	}
 }
 
-func TestTerminalWindowRequestsEngineFrame(t *testing.T) {
+func TestTerminalShortcuts(t *testing.T) {
+	for _, kind := range []event.EventType{event.EventStop, event.EventClose} {
+		t.Run(string(kind), func(t *testing.T) {
+			e, _ := newTestEngine(t)
+			order := ""
+			register := e.OnStop
+			if kind == event.EventClose {
+				register = e.OnClose
+			}
+
+			e.AddEventListener(kind, func(event.Event) { order += "a" })
+			register(func() { order += "b" })
+			e.AddEventListener(kind, func(event.Event) { order += "c" })
+			e.Stop()
+			if order != "abc" {
+				t.Errorf("order = %q, want abc", order)
+			}
+		})
+	}
+}
+
+func TestTerminalShutdownEvents(t *testing.T) {
+	e, b := newTestEngine(t)
+	attached := terminal.FromDocument(e.Document())
+	var got []string
+	for _, typ := range []event.EventType{event.EventStop, event.EventClose} {
+		attached.AddEventListener(typ, func(ev event.Event) {
+			if ev.Target() != e || ev.CurrentTarget() != e || b.RestoreCalls != 0 {
+				t.Errorf("%s did not reach the engine before restoration", typ)
+			}
+
+			got = append(got, string(ev.Type()))
+			ev.PreventDefault()
+			e.Post(func() { got = append(got, "microtask") })
+		})
+		e.AddEventListener(typ, func(event.Event) { got = append(got, "second") })
+	}
+
+	e.Stop()
+	e.Stop()
+
+	want := []string{"stop", "microtask", "second", "close", "microtask", "second"}
+	if !slices.Equal(got, want) || b.RestoreCalls != 1 {
+		t.Fatalf("shutdown = %v, restores = %d; want %v and one restore", got, b.RestoreCalls, want)
+	}
+}
+
+func TestTerminalRequestsEngineFrame(t *testing.T) {
 	e, _ := newTestEngineWithCaps(t, backend.Caps{})
 	t.Cleanup(e.Stop)
 
 	attached := terminal.FromDocument(e.Document())
-	if attached == nil {
-		t.Fatal("engine did not attach a terminal to the document")
+	if attached != e || attached.Document() != e.Document() {
+		t.Fatal("document and terminal do not share the engine")
 	}
 
 	if _, ok := attached.Clipboard().(*host.ClipboardProxy); !ok {
@@ -1192,7 +1280,7 @@ func TestTerminalWindowRequestsEngineFrame(t *testing.T) {
 		frames++
 	})
 
-	attached.Window().RequestFrame()
+	attached.RequestFrame()
 	e.Frame()
 
 	if frames != 1 {
@@ -1200,7 +1288,7 @@ func TestTerminalWindowRequestsEngineFrame(t *testing.T) {
 	}
 }
 
-func TestTerminalProxy_SetTitleAndBell(t *testing.T) {
+func TestTerminal_SetTitleAndBell(t *testing.T) {
 	e, b := newTestEngineWithCaps(t, backend.Caps{Title: true, Bell: true, ProgressBar: true})
 	defer e.Stop()
 
@@ -1255,23 +1343,21 @@ func TestEngine_ProgramStatusSupportEvent(t *testing.T) {
 	}
 
 	received := false
-	e.Document().AddEventListener(terminal.EventProgramStatusSupport, func(ev event.Event) {
-		if ev.Type() == terminal.EventProgramStatusSupport {
-			received = true
-		}
+	e.AddEventListener(terminal.EventProgramStatusSupport, func(ev event.Event) {
+		received = ev.Type() == terminal.EventProgramStatusSupport && ev.Target() == e
 	})
 
 	e.ProcessRawEvent(&backend.RawProgramStatusSupportEvent{})
 
 	if !received {
-		t.Errorf("expected EventProgramStatusSupport to be dispatched to document")
+		t.Errorf("expected EventProgramStatusSupport to be dispatched to host")
 	}
 
 	if !e.Caps().ProgramStatus {
 		t.Errorf("expected Caps.ProgramStatus to be true after support event")
 	}
 
-	// Now SetProgramStatus should work through TerminalProxy
+	// Now SetProgramStatus should work through Terminal
 	term := terminal.FromDocument(e.Document())
 	term.SetProgramStatus(&backend.ProgramStatus{
 		State: backend.ProgramStateWorking,
@@ -1307,7 +1393,7 @@ func TestEngine_ProgramResume_CapabilityAndLifecycle(t *testing.T) {
 		}
 	})
 
-	t.Run("forwards through TerminalProxy and clears on normal Stop", func(t *testing.T) {
+	t.Run("forwards through Terminal and clears on normal Stop", func(t *testing.T) {
 		b := headless.NewWithCaps(80, 24, backend.Caps{ProgramResume: true})
 		e := host.New(b, host.Options{})
 

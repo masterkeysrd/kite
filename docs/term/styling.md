@@ -8,6 +8,11 @@ platforms: [Terminal]
 
 Start with `style.S()` from `github.com/masterkeysrd/kite/term/style`. Every builder returns a **new value**; assign the result or pass it directly to an element. Properties use `Optional[T]` internally, so missing and explicitly set zero values are different: setting `Bold(false)` overrides inherited boldness, while omitting `Bold` leaves it inherited.
 
+On the document loop, call `engine.GetComputedStyle(n)` to read a copy of the
+resolved `style.Computed` value. From a terminal document, use
+`term.TerminalFrom(doc).GetComputedStyle(n)`. The query may refresh pending style
+and layout. The second result is false if the node has no resolved style.
+
 <kite-example name="doc-styling" reactive="doc-styling-reactive" imperative="doc-styling-imperative" title="Save button" hint="Hover or focus Save to compare its interaction styles."></kite-example>
 
 The input previews use a tinted fill instead of an outline. With no top or bottom border and no vertical padding, focus changes the colors without changing the field's one-row height:
@@ -160,7 +165,13 @@ func accentStyle(hex string) (style.Style, error) {
 
 The terminal backend reads `COLORFGBG` as an initial hint (`15;0` means dark; `0;15` means light). On interactive terminals it also queries the background with OSC 11 at startup and on resume; a reply can update the hint. In a browser, Kite uses `matchMedia("(prefers-color-scheme: dark)")` and listens for changes. If detection is unavailable, the scheme stays `style.ColorSchemeUnknown`; Kite does not guess a theme. `NO_COLOR` affects terminal color output independently of this preference.
 
-Media styles update automatically. For component logic, `ui.UseColorScheme()` returns the current scheme and re-renders on changes. Imperative code can read `term.TerminalFrom(doc).Window().ColorScheme()` and listen for `event.EventColorSchemeChange` on the document. In headless tests, use `env.SetColorScheme(...)` followed by `env.Flush()`.
+Media styles update automatically. For component logic, `ui.UseColorScheme()` returns the current scheme and re-renders on changes. Imperative code can read `term.TerminalFrom(doc).ColorScheme()` and listen for `event.EventColorSchemeChange` on the terminal. In headless tests, use `env.SetColorScheme(...)` followed by `env.Flush()`.
+
+Call `term.TerminalFrom(doc).SetColorSchemePreference(theme.PreferenceDark)` or
+use `theme.PreferenceLight` to override detection during setup or on the terminal loop.
+`theme.PreferenceSystem` follows the latest detected scheme, including changes received
+while an override was active. `ColorScheme()` and media queries use the effective scheme.
+The terminal emits `colorschemechange` only when that effective value changes.
 
 ## Respond to viewport size
 

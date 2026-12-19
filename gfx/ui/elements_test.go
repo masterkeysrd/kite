@@ -20,7 +20,7 @@ func TestWindowOnStop(t *testing.T) {
 	for _, when := range []string{"during shutdown", "after shutdown"} {
 		t.Run(when, func(t *testing.T) {
 			eng := host.New(host.Options{Dormant: true})
-			loop := eng.Document().Loop()
+			loop := eng.Loop()
 			calls := 0
 			register := func() { loop.OnStop(func() { calls++ }) }
 			if when == "during shutdown" {
@@ -60,7 +60,14 @@ func TestPopupBodyRoot(t *testing.T) {
 			if when == "setup" {
 				render(44)
 			}
-			p.OnStateChange(func(state gfx.WindowState, _ gfx.Changed) {
+			p.AddEventListener(event.EventStateChange, func(ev event.Event) {
+				change, ok := ev.(*gfx.WindowStateEvent)
+				if !ok {
+					t.Errorf("unexpected state event %T", ev)
+
+					return
+				}
+				state := change.State
 				if !state.Visible {
 					return
 				}
@@ -78,7 +85,7 @@ func TestPopupBodyRoot(t *testing.T) {
 					cancel()
 				}
 			})
-			w.OnReadyToShow(func(event.Event) { p.Show() })
+			w.AddEventListener(event.EventReadyToShow, func(event.Event) { p.Show() })
 			app.OnStart(func(ctx context.Context) error {
 				_, err := w.Open().Await(ctx)
 				return err
@@ -115,7 +122,7 @@ func TestCreateRootSetup(t *testing.T) {
 			win.Document().AddEventListener(event.EventLoad, func(event.Event) {
 				order = append(order, "load")
 			})
-			win.OnReadyToShow(func(event.Event) {
+			win.AddEventListener(event.EventReadyToShow, func(event.Event) {
 				order = append(order, "readytoshow")
 				cancel()
 			})

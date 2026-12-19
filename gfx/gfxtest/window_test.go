@@ -115,6 +115,31 @@ func checkObserver(t *testing.T, frames gfxtest.Frames, count int, width float32
 	}
 }
 
+func TestSteppedHostBinding(t *testing.T) {
+	win := gfxtest.NewWindow(t, gfxtest.WindowConfig{})
+	doc := win.Document()
+	if doc.Host() != win {
+		t.Fatal("stepped window does not host its document")
+	}
+
+	handle := gfx.WindowOf(doc)
+	if handle == nil || doc.Host() != win {
+		t.Fatal("looking up a window handle changed its host")
+	}
+
+	var calls int
+	handle.OnReadyToShow(func(ev event.Event) {
+		calls++
+		if ev.Target() != win || ev.CurrentTarget() != win {
+			t.Error("ready event did not reach the bound host")
+		}
+	})
+	win.Flush()
+	if calls != 1 {
+		t.Errorf("ready calls = %d, want one", calls)
+	}
+}
+
 func TestSteppedDriver(t *testing.T) {
 	start := time.Unix(1000, 0)
 	frames := new(countingFrames)

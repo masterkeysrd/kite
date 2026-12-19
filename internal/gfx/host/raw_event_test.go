@@ -135,7 +135,7 @@ func TestLoopResizeFacts(t *testing.T) {
 			e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
 			t.Cleanup(e.Close)
 			count := 0
-			e.Document().AddEventListener(event.EventResize, func(ev event.Event) {
+			e.AddEventListener(event.EventResize, func(ev event.Event) {
 				count++
 				r, ok := ev.(*event.ResizeEvent)
 				if !ok || r.Width != tc.width || r.Height != 150 || e.ScaleFactor() != tc.scale {

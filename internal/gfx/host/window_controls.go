@@ -3,16 +3,9 @@ package host
 import (
 	"sync"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	input "github.com/masterkeysrd/kite/internal/event"
 )
-
-// EventWindowStateChange is dispatched on a window's document each time its
-// window state changes. Titlebar slots listen for it to follow focus,
-// maximize state and the resolved titlebar.
-const EventWindowStateChange event.EventType = input.EventWindowStateChange
 
 // WindowControlsHost holds the internal host-side callbacks and cached state
 // that wire an [Window] to native window-management targets for custom
@@ -241,7 +234,7 @@ func SetWindowFocused(e *Window, focused bool) {
 // controls presentation of e. The caller resolves them from the window's
 // config, the mounted slots and the backend capabilities. The change is
 // reported through the state notifier, which dispatches
-// [EventWindowStateChange] so mounted titlebars update.
+// statechange so mounted titlebars update.
 func SetTitleBarResolution(
 	e *Window,
 	area backend.TitleBarArea,

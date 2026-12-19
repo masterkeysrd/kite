@@ -24,7 +24,7 @@ both mount and updates. `Render(nil)` clears the output; `Unmount()` closes the 
 without removing its container. DevTools enumerates mounted roots for inspection, not for mounting.
 
 In `term/ui` and `gfx/ui`, `ui.CreateRoot(el)` renders into an existing element.
-For a document body, `internal/vdom` registers `root.Unmount` with `doc.Loop().OnStop`.
+For a document body, `internal/vdom` registers `root.Unmount` with the host loop's `OnStop`.
 The callback runs in task scope on the document loop so cleanup can remove nodes and
 release subscriptions. Terminal `Stop` and GFX `Destroy` end the loop; closing a GFX
 window retains the root for reopening. Without a loop there is no registration. Callers
@@ -38,7 +38,7 @@ implement release as a no-op. Element descriptors supply typed factories and pro
 
 ## Kite DOM host
 
-`internal/vdom` implements `Host` for both ports. Each engine sets `Document.Loop()` before
+`internal/vdom` implements `Host` for both ports. Each engine binds its host loop before
 publishing its document. The loop supplies `Scheduler()` and `IsClosed()` on any goroutine,
 including during idle waits. Standalone documents have no loop and run scheduled work inline.
 

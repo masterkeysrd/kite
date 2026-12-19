@@ -8,41 +8,59 @@ import (
 	"github.com/masterkeysrd/kite/internal/event/interest"
 )
 
-func TestCloseInterest(t *testing.T) {
+func TestListenerRemoval(t *testing.T) {
 	for _, name := range []string{"subscription", "once", "once at target"} {
 		t.Run(name, func(t *testing.T) {
-			doc := dom.NewDocument()
-			listens := interest.Watch(&doc.Target)
-			fn := func(event.Event) {}
-			doc.AddEventListener(event.EventClose, fn)
-			if listens() {
-				t.Fatal("unrelated listener published")
+			target := event.NewTarget()
+			changes := 0
+			interest.BindOwner(target, func() { changes++ })
+			count := func() int {
+				return len(interest.Append(nil, target.ListenerSnapshot(event.EventClick)))
 			}
-			first := doc.AddEventListener(event.EventCloseRequest, fn)
-			if !listens() {
-				t.Fatal("new listener not published")
+			calls := 0
+			fn := func(event.Event) { calls++ }
+			target.AddEventListener(event.EventChange, fn)
+			if count() != 0 {
+				t.Fatal("unrelated listener in snapshot")
+			}
+
+			first := target.AddEventListener(event.EventClick, fn)
+			if count() != 1 {
+				t.Fatal("missing first listener")
 			}
 			opts := []event.Option{event.Once()}
 			if name == "once" {
 				opts = append(opts, event.Capture())
 			}
-			sub := doc.AddEventListener(event.EventCloseRequest, fn, opts...)
+			sub := target.AddEventListener(event.EventClick, fn, opts...)
 			first.Cancel()
 			first.Cancel()
-			if !listens() {
+			if count() != 1 {
 				t.Fatal("remaining listener lost")
 			}
-			ev := event.NewCloseRequestEvent(event.CloseReasonQuit)
+
+			wantCalls := 1
 			switch name {
 			case "subscription":
 				sub.Cancel()
+				wantCalls = 0
 			case "once":
-				dom.NewDispatcher().Dispatch(ev, []event.EventTarget{doc, doc.Body()})
+				child := event.NewTarget()
+				ev := event.NewBaseEvent(event.EventClick, child, true)
+				dom.NewDispatcher().Dispatch(ev, []event.EventTarget{target, child})
 			case "once at target":
-				dom.NewDispatcher().Dispatch(ev, []event.EventTarget{doc})
+				ev := event.NewBaseEvent(event.EventClick, target, true)
+				dom.NewDispatcher().Dispatch(ev, []event.EventTarget{target})
 			}
-			if listens() {
-				t.Error("removed listener still published")
+
+			const mutations = 3 + 2
+			if count() != 0 || calls != wantCalls || changes != mutations {
+				t.Errorf(
+					"listeners = %d, calls = %d, ownership checks = %d",
+					count(),
+					calls,
+					changes,
+				)
 			}
 		})
 	}

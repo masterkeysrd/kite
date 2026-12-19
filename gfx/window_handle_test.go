@@ -1,11 +1,51 @@
 package gfx_test
 
 import (
+	"sync/atomic"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 )
+
+func TestWindowListenerShortcuts(t *testing.T) {
+	rig := newRig(t, gfx.AppConfig{QuitPolicy: gfx.QuitExplicitly}, 0)
+	win := rig.app.TestWindow(gfx.WindowConfig{Title: "initial"})
+	if win.Document().Host() != win || win.Document().Host().Layout() != win.Layout() {
+		t.Fatal("document host does not match the window and its geometry provider")
+	}
+
+	var ready, changes atomic.Int32
+	win.OnReadyToShow(func(ev event.Event) {
+		if ev.Target() != win {
+			t.Error("ready event targeted a different host")
+		}
+		ready.Add(1)
+	})
+
+	var cancel func()
+	cancel = win.OnStateChange(func(state gfx.WindowState, changed gfx.Changed) {
+		if changed&gfx.ChangedTitle == 0 || state.Title == "initial" {
+			return
+		}
+		if state.Title != "first" {
+			t.Errorf("title = %q, want first", state.Title)
+		}
+		changes.Add(1)
+		cancel()
+	})
+
+	rig.start(t, 1)
+	defer rig.stop(t)
+	rig.check(t, func() bool { return ready.Load() == 1 }, "one ready event")
+	for _, title := range []string{"first", "second"} {
+		win.SetTitle(title)
+		rig.check(t, func() bool { return win.State().Title == title }, "title change")
+		if changes.Load() != 1 || ready.Load() != 1 {
+			t.Fatalf("ready = %d, changes = %d", ready.Load(), changes.Load())
+		}
+	}
+}
 
 func TestCloseActions(t *testing.T) {
 	refuse := func(ev event.Event) {
@@ -38,14 +78,19 @@ func TestCloseActions(t *testing.T) {
 				CloseAction: tc.cfg,
 			})
 
+			var requests atomic.Int32
 			handled := make(chan struct{}, 1)
 			win.OnCloseRequested(func(ev event.Event) {
-				if req, ok := ev.(*event.CloseRequestEvent); ok && req.Reason == event.CloseReasonUser {
-					if tc.handler != nil {
-						tc.handler(ev)
-					}
-					handled <- struct{}{}
+				req, ok := ev.(*event.CloseRequestEvent)
+				if !ok || req.Reason != event.CloseReasonUser {
+					return
 				}
+
+				requests.Add(1)
+				if tc.handler != nil {
+					tc.handler(ev)
+				}
+				handled <- struct{}{}
 			})
 
 			pApp.start(t, 1)
@@ -66,7 +111,10 @@ func TestCloseActions(t *testing.T) {
 				return w.Closed() == tc.wantClosed && w.Visible() == tc.wantVisible
 			}, "window to settle after the close request")
 
-			if tc.wantClosed == false && testHost(win).IsClosed() {
+			if got := requests.Load(); got != 1 {
+				t.Errorf("close requests = %d, want one", got)
+			}
+			if !tc.wantClosed && testHost(win).IsClosed() {
 				t.Error("engine closed although the close request was refused")
 			}
 		})

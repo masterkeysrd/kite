@@ -32,7 +32,7 @@ func engineOf(el dom.Element) *host.Window {
 	if doc == nil {
 		return nil
 	}
-	eng, _ := dom.HostAs[*host.Window](doc)
+	eng, _ := host.FromDocument(doc)
 	return eng
 }
 

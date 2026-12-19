@@ -8,6 +8,11 @@ platforms: [GFX]
 
 Start with `style.S()` from `github.com/masterkeysrd/kite/gfx/style` and chain one builder per property. Every builder returns a **new value**, leaving unset fields inherited or default, and `Merge` overlays only the fields explicitly set on its argument. Declare reusable styles at package level rather than rebuilding them on every render.
 
+On the document loop, call `view.GetComputedStyle(n)` on a window, panel or popup.
+If you only have a GFX node, use `gfx.ViewOf(n).GetComputedStyle(n)`. The result is
+a copy of `style.Computed` and a boolean that is false if the node has no resolved
+style. The query may refresh pending style and layout.
+
 <kite-example port="gfx" name="doc-styling" reactive="doc-styling-reactive" imperative="doc-styling-imperative" title="Save button" hint="Hover, press, Tab-focus, or disable Save to compare its interaction styles."></kite-example>
 
 ## Combine styles for application state

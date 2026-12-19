@@ -63,7 +63,12 @@ var CommandPalette = kitex.FC("CommandPalette", func(p PaletteProps) kitex.Node 
 ### Element and window focus
 
 - `ui.UseFocus(ref)` tracks whether a specific DOM element holds keyboard focus (`event.EventFocus` / `event.EventBlur`). Allocate the ref as `kitex.UseRef[dom.Element](nil)` so it matches the `kitex.Ref[dom.Element]` parameter type.
-- `ui.UseWindowFocus()` returns a reactive `bool` (initially `true`) that updates on terminal `event.EventWindowFocus` and `event.EventWindowBlur` events.
+- `ui.UseWindowFocus()` starts at `true` and tracks `event.EventActivate` and
+  `event.EventDeactivate` on `term.TerminalFrom(doc)`. This is the engine returned
+  by `term.New`. It is both the application and the host of one document. Shutdown
+  dispatches `stop` and then `close` on that engine, without a quit vote. The concrete
+  engine's `OnStop` and `OnClose` register listeners for those events. Through
+  `term.Terminal`, use `AddEventListener`.
 
 ```go
 var SearchField = kitex.FC("SearchField", func(kitex.NoProps) kitex.Node {
@@ -95,7 +100,7 @@ var SearchField = kitex.FC("SearchField", func(kitex.NoProps) kitex.Node {
 
 ### Viewport size and color scheme
 
-For a one-time measurement on the document loop, `doc.Layout()` returns the terminal's
+For a one-time measurement on the host loop, `dom.LayoutOf(doc)` returns the terminal's
 `dom.Layout`. Its `ViewportSize()` reports dimensions in cells without subscribing to resize events.
 
 - `ui.UseViewportSize()` returns the terminal's current cell dimensions as a `geom.Size` (`Width` and `Height` are `float32`) and re-renders on `event.EventResize`. When only styling changes with width or height, prefer [media queries](styling.md#respond-to-viewport-size).

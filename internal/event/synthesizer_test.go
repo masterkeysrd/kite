@@ -15,7 +15,7 @@ import (
 )
 
 func TestSynthesizerDocumentFacts(t *testing.T) {
-	state := internal.EventWindowStateChange
+	state := event.EventStateChange
 	color := event.EventColorSchemeChange
 	dark := theme.Theme{SystemScheme: theme.SchemeDark, Scheme: theme.SchemeDark}
 	for _, tc := range []struct {
@@ -23,8 +23,8 @@ func TestSynthesizerDocumentFacts(t *testing.T) {
 		raw  internal.RawInput
 		want []event.EventType
 	}{
-		{"focus", &internal.RawFocus{Focused: true}, []event.EventType{event.EventWindowFocus}},
-		{"blur", &internal.RawFocus{Focused: false}, []event.EventType{event.EventWindowBlur}},
+		{"focus", &internal.RawFocus{Focused: true}, []event.EventType{event.EventActivate}},
+		{"blur", &internal.RawFocus{Focused: false}, []event.EventType{event.EventDeactivate}},
 		{"maximize", &internal.RawWindowState{State: internal.DisplayMaximized},
 			[]event.EventType{state}},
 		{"fullscreen", &internal.RawWindowState{State: internal.DisplayFullscreen},
@@ -90,7 +90,7 @@ func TestSynthesizerVisibility(t *testing.T) {
 		got := s.Process(tc.raw)
 		t.Run(tc.name, func(t *testing.T) {
 			if _, frame := tc.raw.(*internal.RawWindowState); frame {
-				if len(got) == 0 || got[len(got)-1].Type() != internal.EventWindowStateChange {
+				if len(got) == 0 || got[len(got)-1].Type() != event.EventStateChange {
 					t.Fatalf("missing state change: %v", got)
 				}
 				got = got[:len(got)-1]

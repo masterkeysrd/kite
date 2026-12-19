@@ -120,10 +120,6 @@ func (o *spatialObj) HideOverlay(el dom.Element)                             {}
 func (o *spatialObj) Overlays() iter.Seq[dom.Element]                        { return nil }
 func (o *spatialObj) Selection() dom.Selection                               { return nil }
 func (o *spatialObj) CreateRange() dom.Range                                 { return nil }
-func (o *spatialObj) Host() any                                              { return nil }
-func (o *spatialObj) SetHost(any)                                            {}
-func (o *spatialObj) Layout() dom.Layout                                     { return nil }
-func (o *spatialObj) SetLayout(v dom.Layout)                                 {}
 
 func (o *spatialObj) InsertBefore(n, ref dom.Node) dom.Node             { return nil }
 func (o *spatialObj) RemoveChild(n dom.Node) dom.Node                   { return nil }
@@ -324,6 +320,7 @@ func (r *spatialRender) IsAnonymous() bool                     { return false }
 func (r *spatialRender) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
 
 type testDocument struct {
+	host dom.Host
 	*spatialObj
 }
 
@@ -332,7 +329,7 @@ func (d *testDocument) IsFocused(el dom.Element) bool {
 	return false
 }
 func (d *testDocument) Unwrap() dom.Node                     { return d.spatialObj }
-func (d *testDocument) Layout() dom.Layout                   { return &testLayout{} }
+func (d *testDocument) Host() dom.Host                       { return d.host }
 func (d *testDocument) NavigateFocus(dir dom.Direction) bool { return false }
 func (d *testDocument) MoveCaret(dir dom.Direction) bool     { return false }
 
@@ -383,6 +380,9 @@ var _ render.Object = (*spatialRender)(nil)
 // makeManager returns a focus.Manager with a no-op event dispatcher.
 func makeManager(root *spatialObj) *focus.Manager {
 	doc := &testDocument{spatialObj: root}
+	host := internaldom.NewStandaloneHost(doc, nil, nil)
+	host.HostLoop.Layout = &testLayout{}
+	doc.host = host
 	d := internaldom.NewDispatcher()
 	return focus.NewManager(doc, d)
 }

@@ -56,6 +56,29 @@ func DefaultScroller(host Element) event.Scrollable {
 	return impl.DefaultScroller(host)
 }
 
+// LayoutOf returns the geometry provider for a node or document, or nil without a host.
+func LayoutOf(n Node) Layout {
+	if n == nil {
+		return nil
+	}
+
+	doc, ok := n.(Document)
+	if !ok {
+		doc = n.OwnerDocument()
+	}
+	if doc == nil {
+		return nil
+	}
+
+	host := doc.Host()
+	if host == nil {
+		return nil
+	}
+
+	return host.Layout()
+}
+
+// HostAs reports whether the document's host implements T.
 func HostAs[T any](doc Document) (T, bool) {
 	if doc == nil {
 		var zero T

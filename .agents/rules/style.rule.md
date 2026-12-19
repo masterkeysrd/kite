@@ -25,8 +25,8 @@ Style-resolution changes need a `testing.B` benchmark.
   paint. It stays comparable (checked by `computed_comparable_test.go`): use interned handles
   (`GridTracks`, `BackdropFilterRef`) instead of slices, maps or content pointers.
 - The resolver interns computed values, so a `*Computed` is shared between nodes. Never write
-  through one; copy, change, then let the resolver intern the result. Public readers
-  (`GetComputedStyle`, `ComputedFor`) return copies.
+  through one; copy, change, then let the resolver intern the result. Call the port host's
+  `GetComputedStyle` on the document loop for a copy, never probe `dom.Layout` for style.
 - Element default and intrinsic styles are shared read-only pointers per element type. Replace
   the pointer with an element-owned copy; never mutate the shared value.
 - The resolver applies four layers, weakest first: inherited, `DefaultStyle()`, `RawStyle()`,

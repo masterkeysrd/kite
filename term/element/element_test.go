@@ -455,13 +455,14 @@ func TestElementTypedEventHelpers(t *testing.T) {
 		OnBlur(nil).
 		OnWheelEvent(nil)
 
-	doc.Callbacks = unexpectedListener{t: t}
+	host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
+	internaldom.BindHost(doc, host)
 	for _, ev := range typedEvents() {
 		box.DispatchEvent(ev)
 	}
 	box.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
 	box.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 's', Mod: key.ModCtrl}))
-	doc.Callbacks = nil
+	host.Dispatcher.Scope = nil
 
 	box.OnClick(func(e *event.MouseEvent) { clicked++ }).
 		OnPress(func() { pressed++ }).
@@ -924,12 +925,13 @@ func TestElementListenerStore(t *testing.T) {
 				OnMouseLeave(nil).OnKeyDown(nil).OnKeyUp(nil).OnFocus(nil).OnBlur(nil).
 				OnWheelEvent(nil).OnSelectionChange(nil)
 
-			doc.Callbacks = unexpectedListener{t: t}
+			host := internaldom.NewStandaloneHost(doc, nil, unexpectedListener{t: t})
+			internaldom.BindHost(doc, host)
 			box.DispatchEvent(event.NewBaseEvent(typ, box, true))
 			for _, ev := range typedEvents() {
 				box.DispatchEvent(ev)
 			}
-			doc.Callbacks = nil
+			host.Dispatcher.Scope = nil
 
 			calls := 0
 			box.OnEvent(typ, func(event.Event) { calls++ })

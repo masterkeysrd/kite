@@ -12,8 +12,10 @@ func TestRemoveRegistrationByID(t *testing.T) {
 			target := NewTarget()
 			calls := 0
 			target.AddEventListener(typ, func(Event) { calls++ })
-			listens := interest.Watch(target)
-			if listens() != (typ == EventCloseRequest) {
+			requests := func() int {
+				return len(interest.Append(nil, target.ListenerSnapshot(EventCloseRequest)))
+			}
+			if (requests() == 1) != (typ == EventCloseRequest) {
 				t.Fatal("wrong initial listener state")
 			}
 			regs := target.listeners[typ]
@@ -24,8 +26,8 @@ func TestRemoveRegistrationByID(t *testing.T) {
 			for _, reg := range interest.Append(nil, target.ListenerSnapshot(typ)) {
 				reg.Listener(NewBaseEvent(typ, target, false))
 			}
-			if listens() || calls != 0 {
-				t.Errorf("after removal: listening = %v, calls = %d", listens(), calls)
+			if requests() != 0 || calls != 0 || len(target.listeners[typ]) != 0 {
+				t.Errorf("after removal: requests = %d, calls = %d", requests(), calls)
 			}
 		})
 	}

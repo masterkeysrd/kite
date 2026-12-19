@@ -209,7 +209,7 @@ func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 	})
 
 	root := ui.CreateRoot(container)
-	eng.OnStop(root.Unmount)
+	eng.AddEventListener(event.EventStop, func(event.Event) { root.Unmount() })
 	root.Render(comp())
 	eng.Frame()
 
@@ -255,7 +255,7 @@ func TestReconciler_AutoUnmount_AsyncEffectCleanup(t *testing.T) {
 	})
 
 	root := ui.CreateRoot(container)
-	eng.OnStop(root.Unmount)
+	eng.AddEventListener(event.EventStop, func(event.Event) { root.Unmount() })
 	root.Render(comp())
 	eng.Frame()
 	eng.Frame() // Flushes macrotasks, running effect setup

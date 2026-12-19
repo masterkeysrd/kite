@@ -4,7 +4,6 @@ import (
 	"image"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
@@ -89,7 +88,7 @@ type AppMenu struct {
 	bar      *MenuBar
 	button   *MenuButton
 	release  func()
-	sub      event.Subscription
+	cancel   func()
 	attached bool
 }
 
@@ -122,9 +121,7 @@ func (a *AppMenu) Attach() {
 		return
 	}
 	a.attached = true
-	a.sub = a.win.Document().AddEventListener(host.EventAppMenuChange, func(event.Event) {
-		a.sync()
-	})
+	a.cancel = host.ObserveMenu(eng, a.sync)
 	a.release = host.RegisterAppMenuSlot(eng, a.opts.hasRenderer())
 	a.sync()
 }
@@ -135,7 +132,7 @@ func (a *AppMenu) Detach() {
 		return
 	}
 	a.attached = false
-	a.sub.Cancel()
+	a.cancel()
 	a.release()
 	a.clear()
 	a.host.SetHidden(true)

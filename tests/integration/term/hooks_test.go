@@ -13,6 +13,7 @@ import (
 
 	"github.com/masterkeysrd/kite/kitex"
 
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/ui"
@@ -355,23 +356,23 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 
 	// 3. Dispatch blur and focus events and verify reactive updates.
 	internaldom.NewDispatcher().Dispatch(
-		event.NewWindowFocusEvent(event.EventWindowBlur),
-		[]event.EventTarget{env.Document()},
+		event.NewWindowFocusEvent(event.EventDeactivate),
+		[]event.EventTarget{term.TerminalFrom(env.Document())},
 	)
 	env.Flush()
 
 	if focused {
-		t.Fatalf("expected window focus to update to false on EventWindowBlur")
+		t.Fatalf("expected window focus to update to false on EventDeactivate")
 	}
 
 	internaldom.NewDispatcher().Dispatch(
-		event.NewWindowFocusEvent(event.EventWindowFocus),
-		[]event.EventTarget{env.Document()},
+		event.NewWindowFocusEvent(event.EventActivate),
+		[]event.EventTarget{term.TerminalFrom(env.Document())},
 	)
 	env.Flush()
 
 	if !focused {
-		t.Fatalf("expected window focus to update to true on EventWindowFocus")
+		t.Fatalf("expected window focus to update to true on EventActivate")
 	}
 }
 

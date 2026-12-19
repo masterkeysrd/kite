@@ -174,7 +174,7 @@ func (m *Manager) setFocus(next dom.Element, reason Reason) {
 				de.MarkStyleDirty()
 			}
 		}
-		path := ancestorPath(old)
+		path := internaldom.AppendEventPath(nil, old)
 		etNext := event.EventTarget(nil)
 		if next != nil {
 			etNext = next
@@ -193,7 +193,7 @@ func (m *Manager) setFocus(next dom.Element, reason Reason) {
 				de.MarkStyleDirty()
 			}
 		}
-		path := ancestorPath(next)
+		path := internaldom.AppendEventPath(nil, next)
 		etOld := event.EventTarget(nil)
 		if old != nil {
 			etOld = old
@@ -339,11 +339,9 @@ func (m *Manager) IsFocusable(el dom.Element, scope *dom.FocusScope) bool {
 	}
 
 	// Without a layout provider, only logical focus state is available.
-	if m.doc != nil && m.doc.Layout() != nil {
-		layout, ok := m.doc.Layout().(interface{ IsRendered(dom.Node) bool })
-		if ok && !layout.IsRendered(el) {
-			return false
-		}
+	layout, ok := dom.LayoutOf(m.doc).(interface{ IsRendered(dom.Node) bool })
+	if ok && !layout.IsRendered(el) {
+		return false
 	}
 
 	if scope == nil {
@@ -443,21 +441,6 @@ func findPrev(candidates []dom.Element, current dom.Element) dom.Element {
 	}
 	// current not in candidates — start from the end.
 	return candidates[len(candidates)-1]
-}
-
-// ancestorPath returns the ancestor chain from the tree root down to n
-// (inclusive), ordered root → n. This is the path format required by
-// *internaldom.Dispatcher.Dispatch.
-func ancestorPath(n dom.Node) []event.EventTarget {
-	var chain []event.EventTarget
-	for cur := n; cur != nil; cur = cur.Parent() {
-		chain = append(chain, cur)
-	}
-	// Reverse to get root → n order.
-	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
-		chain[i], chain[j] = chain[j], chain[i]
-	}
-	return chain
 }
 
 // NavigateFocus implements internaldom.FocusHandle.

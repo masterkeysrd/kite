@@ -3,9 +3,6 @@ package style
 import (
 	"slices"
 	"strings"
-
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/internal/render"
 )
 
 // StyledElement supplies the element-specific layers of the GFX style cascade.
@@ -16,30 +13,6 @@ type StyledElement interface {
 	DefaultStyle() Style
 	// IntrinsicStyle returns element-mandated properties that override author styles.
 	IntrinsicStyle() Style
-}
-
-// ComputedFor returns the node's resolved GFX style. It looks first on the
-// render object, then in the owning document's layout provider. If neither
-// provides a computed style, it returns the zero value and false.
-func ComputedFor(n dom.Node) (Computed, bool) {
-	if holder, ok := n.(interface{ RenderObject() render.Object }); ok {
-		if ro := holder.RenderObject(); ro != nil {
-			if c, ok := ro.Computed().(*Computed); ok && c != nil {
-				return *c, true
-			}
-		}
-	}
-	if n != nil && n.OwnerDocument() != nil {
-		layout, ok := n.OwnerDocument().Layout().(interface {
-			GetComputedStyle(dom.Node) *Computed
-		})
-		if ok {
-			if c := layout.GetComputedStyle(n); c != nil {
-				return *c, true
-			}
-		}
-	}
-	return Computed{}, false
 }
 
 // Style is a sparse set of GFX style declarations. Its zero value leaves

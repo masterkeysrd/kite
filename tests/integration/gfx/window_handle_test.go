@@ -51,10 +51,23 @@ func (r *stateRecorder) seen(flag gfx.Changed, match func(gfx.WindowState) bool)
 	return false
 }
 
-func TestOnStateChangeReportsEachChange(t *testing.T) {
+func TestStateChangeReportsEachChange(t *testing.T) {
 	_, win, _, fp := liveFixture(t)
 	var rec stateRecorder
-	cancel := win.OnStateChange(rec.record)
+	var sub event.Subscription
+	win.Post(func() {
+		sub = win.AddEventListener(event.EventStateChange, func(ev event.Event) {
+			change, ok := ev.(*gfx.WindowStateEvent)
+			if !ok || ev.Target() != win {
+				t.Errorf("unexpected state event %T on %T", ev, ev.Target())
+
+				return
+			}
+			rec.record(change.State, change.Changed)
+		})
+	})
+	fp.WaitForIdle()
+	cancel := func() { win.Post(sub.Cancel) }
 
 	tests := []struct {
 		name  string
@@ -104,11 +117,11 @@ func TestOnStateChangeReportsEachChange(t *testing.T) {
 	}
 }
 
-func TestStateChangeIsDispatchedOnTheDocument(t *testing.T) {
+func TestStateChangeIsDispatchedOnTheHandle(t *testing.T) {
 	_, win, _, fp := liveFixture(t)
 	var rec stateRecorder
 	win.Post(func() {
-		win.Document().AddEventListener(gfx.EventWindowStateChange, func(ev event.Event) {
+		win.AddEventListener(event.EventStateChange, func(ev event.Event) {
 			if se, ok := ev.(*gfx.WindowStateEvent); ok {
 				rec.record(se.State, se.Changed)
 			}
@@ -209,16 +222,20 @@ func TestWindowOfFindsTheHandle(t *testing.T) {
 }
 
 // useOpacityFromPublicAPI is ui.UseWindowState rebuilt from WindowOf and
-// OnStateChange only, to show the hook adds nothing the imperative API lacks.
+// AddEventListener only, to show the hook adds nothing the imperative API lacks.
 func useOpacityFromPublicAPI() float32 {
 	getDoc := ui.UseDocument()
 	opacity, setOpacity := kitex.UseState(gfx.WindowOf(getDoc()).State().Opacity)
 	kitex.UseEffectCleanup(func() func() {
-		return gfx.WindowOf(getDoc()).OnStateChange(func(s gfx.WindowState, _ gfx.Changed) {
+		win := gfx.WindowOf(getDoc())
+		sub := win.AddEventListener(event.EventStateChange, func(event.Event) {
+			s := win.State()
 			if s.Opacity != opacity() {
 				setOpacity(s.Opacity)
 			}
 		})
+
+		return sub.Cancel
 	})
 	return opacity()
 }
@@ -238,7 +255,20 @@ func TestAppMenuPresentationChangeIsReported(t *testing.T) {
 	waitCapsKnown(t, fp, win)
 
 	var rec stateRecorder
-	cancel := win.OnStateChange(rec.record)
+	var sub event.Subscription
+	win.Post(func() {
+		sub = win.AddEventListener(event.EventStateChange, func(ev event.Event) {
+			change, ok := ev.(*gfx.WindowStateEvent)
+			if !ok || ev.Target() != win {
+				t.Errorf("unexpected state event %T on %T", ev, ev.Target())
+
+				return
+			}
+			rec.record(change.State, change.Changed)
+		})
+	})
+	fp.WaitForIdle()
+	cancel := func() { win.Post(sub.Cancel) }
 	defer cancel()
 	if got := win.State().AppMenu; got != gfx.PresentNative {
 		t.Fatalf("State().AppMenu = %v, want Native on an OS-hosted window", got)

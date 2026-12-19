@@ -116,9 +116,9 @@ func UseColorScheme() style.ColorScheme {
 	getDoc := UseDocument()
 	doc := getDoc()
 	current := func(d dom.Document) style.ColorScheme {
-		if d != nil && term.TerminalFrom(d) != nil {
-			if w := term.TerminalFrom(d).Window(); w != nil {
-				return w.ColorScheme()
+		if d != nil {
+			if host := term.TerminalFrom(d); host != nil {
+				return host.ColorScheme()
 			}
 		}
 		return style.ColorSchemeUnknown
@@ -129,7 +129,8 @@ func UseColorScheme() style.ColorScheme {
 		if target == nil {
 			return nil
 		}
-		sub := target.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+		host := term.TerminalFrom(target)
+		sub := host.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
 			if change, ok := ev.(*event.ColorSchemeEvent); ok {
 				setScheme(change.Scheme)
 			}
@@ -151,7 +152,7 @@ func UseViewportSize() geom.Size {
 
 	var initialSize geom.Size
 	if doc != nil {
-		if layout := doc.Layout(); layout != nil {
+		if layout := dom.LayoutOf(doc); layout != nil {
 			initialSize = layout.ViewportSize()
 		}
 	}
@@ -168,16 +169,16 @@ func UseViewportSize() geom.Size {
 		}
 
 		// Initial sync
-		if layout := targetDoc.Layout(); layout != nil {
+		if layout := dom.LayoutOf(targetDoc); layout != nil {
 			currSize := layout.ViewportSize()
 			if currSize != size() {
 				setSize(currSize)
 			}
 		}
 
-		// Listen to resize events on the document
-		sub := targetDoc.AddEventListener(event.EventResize, func(ev event.Event) {
-			if layout := targetDoc.Layout(); layout != nil {
+		host := term.TerminalFrom(targetDoc)
+		sub := host.AddEventListener(event.EventResize, func(ev event.Event) {
+			if layout := dom.LayoutOf(targetDoc); layout != nil {
 				setSize(layout.ViewportSize())
 			}
 		})
@@ -232,11 +233,12 @@ func UseWindowFocus() bool {
 			return nil
 		}
 
-		subFocus := targetDoc.AddEventListener(event.EventWindowFocus, func(ev event.Event) {
+		host := term.TerminalFrom(targetDoc)
+		subFocus := host.AddEventListener(event.EventActivate, func(ev event.Event) {
 			setFocused(true)
 		})
 
-		subBlur := targetDoc.AddEventListener(event.EventWindowBlur, func(ev event.Event) {
+		subBlur := host.AddEventListener(event.EventDeactivate, func(ev event.Event) {
 			setFocused(false)
 		})
 

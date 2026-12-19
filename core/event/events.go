@@ -11,54 +11,146 @@ type EventType string
 
 // Standard event type constants.
 const (
-	EventKeyDown    EventType = "keydown"
-	EventKeyUp      EventType = "keyup"
-	EventMouseDown  EventType = "mousedown"
-	EventMouseUp    EventType = "mouseup"
-	EventMouseMove  EventType = "mousemove"
+	// EventKeyDown bubbles from the focused node when a key is pressed.
+	EventKeyDown EventType = "keydown"
+
+	// EventKeyUp bubbles from the focused node when a key is released.
+	EventKeyUp EventType = "keyup"
+
+	// EventMouseDown bubbles from the node under a mouse button press.
+	EventMouseDown EventType = "mousedown"
+
+	// EventMouseUp bubbles when a mouse button is released.
+	EventMouseUp EventType = "mouseup"
+
+	// EventMouseMove bubbles when the pointer moves over a node.
+	EventMouseMove EventType = "mousemove"
+
+	// EventMouseEnter fires without bubbling when the pointer enters a subtree.
 	EventMouseEnter EventType = "mouseenter"
+
+	// EventMouseLeave fires without bubbling when the pointer leaves a subtree.
 	EventMouseLeave EventType = "mouseleave"
-	EventMouseOver  EventType = "mouseover"
-	EventMouseOut   EventType = "mouseout"
+
+	// EventMouseOver bubbles from the node the pointer moves onto.
+	EventMouseOver EventType = "mouseover"
+
+	// EventMouseOut bubbles from the node the pointer moves off.
+	EventMouseOut EventType = "mouseout"
+
 	// EventClick reports primary activation, including keyboard activation.
 	EventClick EventType = "click"
+
 	// EventDblClick follows the second primary click in a sequence.
 	EventDblClick EventType = "dblclick"
+
 	// EventAuxClick reports a click with a non-primary mouse button.
 	EventAuxClick EventType = "auxclick"
+
 	// EventContextMenu requests a context menu. PreventDefault suppresses it.
-	EventContextMenu       EventType = "contextmenu"
-	EventDrag              EventType = "drag"
-	EventWheel             EventType = "wheel"
-	EventFocus             EventType = "focus"
-	EventBlur              EventType = "blur"
-	EventFocusIn           EventType = "focusin"
-	EventFocusOut          EventType = "focusout"
+	EventContextMenu EventType = "contextmenu"
+
+	// EventDrag bubbles during pointer movement with a button held down.
+	EventDrag EventType = "drag"
+
+	// EventWheel bubbles on wheel input. PreventDefault suppresses scrolling.
+	EventWheel EventType = "wheel"
+
+	// EventFocus fires without bubbling when a node gains focus.
+	EventFocus EventType = "focus"
+
+	// EventBlur fires without bubbling when a node loses focus.
+	EventBlur EventType = "blur"
+
+	// EventFocusIn bubbles from a node gaining focus.
+	EventFocusIn EventType = "focusin"
+
+	// EventFocusOut bubbles from a node losing focus.
+	EventFocusOut EventType = "focusout"
+
+	// EventColorSchemeChange fires when the host's color scheme changes.
 	EventColorSchemeChange EventType = "colorschemechange"
-	EventThemeChange       EventType = "themechange"
-	EventBackdropChange    EventType = "backdropchange"
-	EventVisibilityChange  EventType = "visibilitychange"
+
+	// EventThemeChange fires when the host's theme changes.
+	EventThemeChange EventType = "themechange"
+
+	// EventBackdropChange fires when the host's effective backdrop changes.
+	EventBackdropChange EventType = "backdropchange"
+
+	// EventVisibilityChange fires when the host becomes visible or hidden.
+	EventVisibilityChange EventType = "visibilitychange"
+
+	// EventStateChange fires when the host's state snapshot changes.
+	EventStateChange EventType = "statechange"
+
 	// EventOpenError reports native window creation failure.
 	EventOpenError EventType = "openerror"
-	// EventLoad marks the start of a window's document loop.
+
+	// EventLoad fires on the document when its host opens and stops there.
 	EventLoad EventType = "load"
+
 	// EventReadyToShow permits cancellation of the initial show after painting.
-	EventReadyToShow     EventType = "readytoshow"
-	EventCloseRequest    EventType = "closerequest"
-	EventClose           EventType = "close"
-	EventResize          EventType = "resize"
-	EventWindowFocus     EventType = "windowfocus"
-	EventWindowBlur      EventType = "windowblur"
-	EventChange          EventType = "change"
-	EventInput           EventType = "input"
-	EventPaste           EventType = "paste"
-	EventCopy            EventType = "copy"
-	EventCut             EventType = "cut"
-	EventClipboard       EventType = "clipboard"
-	EventScroll          EventType = "scroll"
+	EventReadyToShow EventType = "readytoshow"
+
+	// EventCloseRequest asks the host to close. PreventDefault vetoes it.
+	EventCloseRequest EventType = "closerequest"
+
+	// EventClose fires when the host closes.
+	EventClose EventType = "close"
+
+	// EventResize reports host size or scale changes once per frame.
+	EventResize EventType = "resize"
+
+	// EventActivate reports that a host gained activation.
+	EventActivate EventType = "activate"
+
+	// EventDeactivate reports that a host lost activation.
+	EventDeactivate EventType = "deactivate"
+
+	// EventCanvasResize reports a change in a canvas bitmap's dimensions or mode.
+	EventCanvasResize EventType = "canvasresize"
+
+	// EventQuitRequest asks the application for its final quit vote. PreventDefault vetoes it.
+	EventQuitRequest EventType = "quitrequest"
+
+	// EventStop precedes the shutdown of remaining hosts.
+	EventStop EventType = "stop"
+
+	// EventTrayChange reports a change in application tray support.
+	EventTrayChange EventType = "traychange"
+
+	// EventAppMenuChange reports a change to the default application menu.
+	EventAppMenuChange EventType = "appmenuchange"
+
+	// EventChange bubbles when a control commits a value change.
+	EventChange EventType = "change"
+
+	// EventInput bubbles when the user edits a control's value.
+	EventInput EventType = "input"
+
+	// EventPaste reports pasted input to the focused node without bubbling.
+	EventPaste EventType = "paste"
+
+	// EventCopy bubbles when the user requests a copy of the selection.
+	EventCopy EventType = "copy"
+
+	// EventCut bubbles when the user requests a cut of the selection.
+	EventCut EventType = "cut"
+
+	// EventClipboard identifies delivery of clipboard data.
+	EventClipboard EventType = "clipboard"
+
+	// EventScroll bubbles from a node when its scroll offset changes.
+	EventScroll EventType = "scroll"
+
+	// EventSelectionChange reports a selection change without bubbling.
 	EventSelectionChange EventType = "selectionchange"
-	EventReset           EventType = "reset"
-	EventSubmit          EventType = "submit"
+
+	// EventReset bubbles before a form resets. PreventDefault cancels the reset.
+	EventReset EventType = "reset"
+
+	// EventSubmit bubbles when a form requests submission.
+	EventSubmit EventType = "submit"
 )
 
 // EventPhase represents the current dispatch phase.
@@ -425,7 +517,7 @@ func (r CloseReason) String() string {
 	}
 }
 
-// CloseRequestEvent is dispatched on a window's document before the window
+// CloseRequestEvent is dispatched at a host before it
 // closes, like the browser's beforeunload. A listener refuses the close with
 // PreventDefault. It does not bubble.
 type CloseRequestEvent struct {

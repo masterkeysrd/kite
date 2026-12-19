@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/promise"
@@ -158,7 +157,7 @@ func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
 
 	// Narrow light: column layout, sidebar hidden, white background.
 	shell := env.GetNodeByID("shell")
-	cs, ok := style.ComputedFor(shell)
+	cs, ok := env.GetComputedStyle(shell)
 	if !ok {
 		t.Fatal("missing computed style for shell")
 	}
@@ -170,18 +169,18 @@ func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
 	if bRect.Origin.Y <= aRect.Origin.Y {
 		t.Fatalf("narrow column layout expected b below a: a=%+v b=%+v", aRect, bRect)
 	}
-	sideCS, _ := style.ComputedFor(env.GetNodeByID("side"))
+	sideCS, _ := env.GetComputedStyle(env.GetNodeByID("side"))
 	if sideCS.Display != style.DisplayNone {
 		t.Fatalf("narrow sidebar display = %v, want none", sideCS.Display)
 	}
 
 	// Resize to wide: row layout, sidebar visible — without re-rendering component!
 	env.Resize(900, 500, 1)
-	cs, _ = style.ComputedFor(shell)
+	cs, _ = env.GetComputedStyle(shell)
 	if cs.FlexDirection != style.FlexRow {
 		t.Fatalf("wide FlexDirection = %v, want row", cs.FlexDirection)
 	}
-	sideCS, _ = style.ComputedFor(env.GetNodeByID("side"))
+	sideCS, _ = env.GetComputedStyle(env.GetNodeByID("side"))
 	if sideCS.Display != style.DisplayBlock {
 		t.Fatalf("wide sidebar display = %v, want block", sideCS.Display)
 	}
@@ -194,7 +193,7 @@ func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
 	// Switch to dark scheme: background updates declaratively via @media.
 	env.Window.SetColorScheme(gfx.ColorSchemeDark)
 	env.Flush()
-	cs, _ = style.ComputedFor(shell)
+	cs, _ = env.GetComputedStyle(shell)
 	if cs.Background != style.Hex("#111827") {
 		t.Fatalf("dark Background = %v, want #111827", cs.Background)
 	}
@@ -511,7 +510,7 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	})
 
 	var barRebuildCount atomic.Int32
-	eng, _ := dom.HostAs[*host.Window](env.Window.Body().OwnerDocument())
+	eng, _ := host.FromDocument(env.Window.Body().OwnerDocument())
 	host.ConfigureMenuHost(eng, func(h *host.MenuHost) {
 		h.OnAppMenu = func(m menu.Menu) {
 			if !m.IsEmpty() {

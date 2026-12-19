@@ -7,6 +7,7 @@ import (
 	"syscall/js"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/wasm"
 	_ "github.com/masterkeysrd/kite/website/wasm/term/core"
@@ -106,5 +107,5 @@ func startCursorBlink(app *term.Engine, canvas js.Value) {
 			app.Cursor().Hide()
 		}
 	}, 550*time.Millisecond)
-	app.OnStop(timer.Stop)
+	app.AddEventListener(event.EventStop, func(event.Event) { timer.Stop() })
 }

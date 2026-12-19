@@ -19,6 +19,7 @@ import (
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/core/theme"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -80,6 +81,7 @@ const (
 // operations; the worker pool runs concurrent goroutines for user-submitted
 // task only.
 type Terminal struct {
+	event.Target
 	layout     *engine.DocumentLayout[style.Style, style.Computed, *paint.Canvas]
 	document   dom.Document
 	renderView *render.RenderView
@@ -88,7 +90,7 @@ type Terminal struct {
 	paintEngine *paint.PaintEngine
 	frames      terminalTarget
 
-	// dispatcher performs 3-phase event dispatch.
+	services   internaldom.HostLoop
 	dispatcher *internaldom.Dispatcher
 
 	// synthesizer converts raw backend input into structured events.
@@ -122,6 +124,7 @@ type Terminal struct {
 
 	// colorScheme is the terminal color scheme snapshot.
 	colorScheme style.ColorScheme
+	preference  theme.Preference
 
 	// frameRequested is set when RequestFrame / RequestFrameAt has been
 	// called since the last frame was committed.
@@ -202,7 +205,9 @@ type Options struct {
 	Inline bool
 }
 
-var _ dom.Loop = (*TerminalProxy)(nil)
+type documentLoop struct{ *Terminal }
+
+var _ dom.Loop = (*documentLoop)(nil)
 
 // New creates an Engine configured with the given backend and options.
 //
@@ -260,7 +265,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 	e.scheduler = engine.NewScheduler(numWorkers, clk, macroTaskDuration, e.RequestFrame)
 	e.installProfilerHooks()
 
-	e.dispatcher = internaldom.NewDispatcher()
+	e.dispatcher = &internaldom.Dispatcher{Host: e, Scope: &e.loop}
 	e.renderView.MediaDependent = term.HasMediaRules
 	e.renderView.SetViewportSize(geom.SizeAs[float32](b.Size()))
 
@@ -307,13 +312,13 @@ func New(b backend.Backend, opts Options) *Terminal {
 		provider = &ClipboardProxy{e: e}
 	}
 
-	proxy := &TerminalProxy{e: e, clipboard: provider}
-	terminal.SetOnDocument(doc, proxy)
-	doc.OwnerLoop = proxy
-	doc.Dispatcher = e.dispatcher
-	doc.Callbacks = &e.loop
-	doc.ScrollSteps = &e.loop
-	doc.SetLayout(&domLayoutProxy{DocumentLayout: e.layout, e: e})
+	e.clipboard.provider = provider
+	e.services = internaldom.HostLoop{
+		Loop:       &documentLoop{Terminal: e},
+		Dispatcher: e.dispatcher,
+		Layout:     &domLayoutProxy{DocumentLayout: e.layout, e: e},
+	}
+	terminal.SetOnDocument(doc, e)
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
 	size := b.Size()
@@ -341,6 +346,16 @@ func New(b backend.Backend, opts Options) *Terminal {
 // RenderView returns the root render object owned by this engine.
 func (e *Terminal) RenderView() *render.RenderView { return e.renderView }
 
+// Layout returns geometry queries on the terminal loop.
+func (e *Terminal) Layout() dom.Layout {
+	e.loop.AssertInTask()
+
+	return e.services.Layout
+}
+
+// Loop returns the host's scheduling and teardown services.
+func (e *Terminal) Loop() dom.Loop { return &e.services }
+
 // Document returns the logical document root.
 func (e *Terminal) Document() dom.Document { return e.document }
 
@@ -350,30 +365,17 @@ func (e *Terminal) PaintEngine() *paint.PaintEngine { return e.paintEngine }
 // IsInline reports whether inline mode is enabled.
 func (e *Terminal) IsInline() bool { return e.inline }
 
-// AddEventListener registers fn as a listener for event of type typ on target.
-// It returns a Subscription that can be used to remove the listener.
-func (e *Terminal) AddEventListener(target any, typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
-	var et event.EventTarget
-	switch t := target.(type) {
-	case event.EventTarget:
-		et = t
-	case render.Object:
-		et = t.EventTarget()
-	}
-
-	if et == nil {
-		return nil
-	}
-
-	return et.AddEventListener(typ, fn, opts...)
-}
-
 // Mount replaces the document body with an imperative tree and resets the
 // focus scope. Appending to the existing body does neither.
 func (e *Terminal) Mount(root dom.Element) {
 	internaldom.SetBody(e.document, root)
 	e.focusManager.ResetScope()
 }
+
+var _ dom.Host = (*Terminal)(nil)
+
+// EventTarget returns the terminal itself.
+func (e *Terminal) EventTarget() event.EventTarget { return e }
 
 // FocusedTarget returns the currently focused event target, or nil.
 // It satisfies the event.FocusReader interface.
@@ -457,7 +459,7 @@ func (e *Terminal) Caps() backend.Caps { return e.caps }
 func (e *Terminal) Scheduler() terminal.Scheduler { return e.scheduler }
 
 // Cursor returns the CursorController that widgets use to drive cursor state.
-func (e *Terminal) Cursor() *CursorController {
+func (e *Terminal) Cursor() terminal.Cursor {
 	return &CursorController{host: e}
 }
 
@@ -606,9 +608,19 @@ const (
 	terminalStopped
 )
 
+// OnStop is shorthand for AddEventListener(event.EventStop, ...).
+func (e *Terminal) OnStop(fn func()) {
+	e.AddEventListener(event.EventStop, func(event.Event) { fn() })
+}
+
+// OnClose is shorthand for AddEventListener(event.EventClose, ...).
+func (e *Terminal) OnClose(fn func()) {
+	e.AddEventListener(event.EventClose, func(event.Event) { fn() })
+}
+
 // OnStop registers cleanup from any goroutine. The loop runs hooks in task
 // scope so they can mutate the DOM. After shutdown the caller runs fn inline.
-func (e *Terminal) OnStop(fn func()) {
+func (e *documentLoop) OnStop(fn func()) {
 	if fn == nil {
 		return
 	}
@@ -1025,6 +1037,9 @@ func (e *Terminal) shutdownLocked() {
 		for _, fn := range hooks {
 			fn()
 		}
+
+		e.loop.DispatchHost(e.dispatcher, event.NewBaseEvent(event.EventStop, e, false))
+		e.loop.DispatchHost(e.dispatcher, event.NewBaseEvent(event.EventClose, e, false))
 	})
 	e.loop.ClearRAF()
 	e.scheduler.Stop(e.shutdownTimeout)
@@ -1107,14 +1122,10 @@ func (e *Terminal) dispatchEvent(ev event.Event) {
 	case *event.ResizeEvent:
 		e.handleResize(evt)
 	case *event.WindowFocusEvent:
-		if e.document != nil {
-			e.dispatcher.Dispatch(evt, []event.EventTarget{e.document})
-		}
+		e.loop.DispatchHost(e.dispatcher, evt)
 	case *terminal.ProgramStatusSupportEvent:
 		e.caps.ProgramStatus = true
-		if e.document != nil {
-			e.dispatcher.Dispatch(evt, []event.EventTarget{e.document})
-		}
+		e.loop.DispatchHost(e.dispatcher, evt)
 	case *event.ClipboardEvent:
 		e.dispatchClipboardEvent(evt)
 	default:
@@ -1245,7 +1256,7 @@ func (e *Terminal) dispatchWheelEvent(ev *event.WheelEvent) {
 }
 
 func (e *Terminal) setLocalWheelCoords(ev *event.WheelEvent, target dom.Node) {
-	v := e.document.Layout()
+	v := e.Layout()
 	if v == nil {
 		return
 	}
@@ -1384,50 +1395,7 @@ func nodeAncestorPath(n dom.Node) []event.EventTarget {
 }
 
 func nodeAncestorPathBuf(n dom.Node, buf []event.EventTarget) []event.EventTarget {
-	buf = buf[:0]
-	for cur := n; cur != nil; {
-		buf = append(buf, cur)
-		parent := cur.Parent()
-		if parent != nil {
-			cur = parent
-
-			continue
-		}
-		// 1. Cross UA shadow boundary: jump from UARoot to host element.
-		// EventTarget() on a UAT node returns its host (ADR-0036).
-		if et := cur.EventTarget(); et != nil {
-			if host, ok := et.(dom.Node); ok && host != cur {
-				cur = host
-
-				continue
-			}
-		}
-
-		// 2. Cross Overlay boundary: jump from Overlay to Anchor.
-		if ov, ok := cur.(interface{ Anchor() dom.Element }); ok {
-			if anchor := ov.Anchor(); anchor != nil {
-				if aNode, ok := anchor.(dom.Node); ok {
-					cur = aNode
-
-					continue
-				}
-			}
-		}
-
-		// check if it is the document
-		if doc := cur.OwnerDocument(); doc != nil && cur != doc {
-			cur = doc
-
-			continue
-		}
-
-		break
-	}
-	// Reverse to get root → n order.
-	for i, j := 0, len(buf)-1; i < j; i, j = i+1, j-1 {
-		buf[i], buf[j] = buf[j], buf[i]
-	}
-	return buf
+	return internaldom.AppendEventPath(buf[:0], n)
 }
 
 func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent) {
@@ -1452,26 +1420,32 @@ func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent) {
 	}
 }
 
+// ColorScheme returns the effective scheme used for media queries and painting.
 func (e *Terminal) ColorScheme() style.ColorScheme { return e.colorScheme }
 
-func (e *Terminal) SetColorScheme(scheme style.ColorScheme) {
-	for _, ev := range e.synthesizer.Process(&internalevent.RawColorScheme{Scheme: scheme}) {
-		e.dispatchEvent(ev)
-	}
+// SetColorSchemePreference overrides detection during setup or on the host loop.
+// PreferenceSystem restores the most recently detected terminal scheme.
+func (e *Terminal) SetColorSchemePreference(pref theme.Preference) {
+	e.loop.AssertInTask()
+	e.preference = pref
+	e.resolveColorScheme()
 }
 
 func (e *Terminal) handleColorScheme(ev *event.ColorSchemeEvent) {
-	if ev.Scheme == e.colorScheme {
+	e.caps.ColorScheme = ev.Scheme
+	e.resolveColorScheme()
+}
+
+func (e *Terminal) resolveColorScheme() {
+	next := e.preference.Resolve(e.caps.ColorScheme)
+	if next == e.colorScheme {
 		return
 	}
-	e.colorScheme = ev.Scheme
-	if e.renderView != nil {
-		e.renderView.MarkDirty(render.DirtyPaint)
-	}
+
+	e.colorScheme = next
+	e.renderView.MarkDirty(render.DirtyPaint)
 	e.renderView.InvalidateMediaStyles()
-	if e.document != nil {
-		e.dispatcher.Dispatch(ev, []event.EventTarget{e.document})
-	}
+	e.loop.DispatchHost(e.dispatcher, event.NewColorSchemeEvent(next))
 	e.RequestFrame()
 }
 
@@ -1481,7 +1455,7 @@ func (e *Terminal) handleResize(ev *event.ResizeEvent) {
 	e.backend.Resize(cells)
 	e.renderView.SetViewportSize(viewport)
 	if e.document != nil {
-		e.dispatcher.Dispatch(ev, []event.EventTarget{e.document})
+		e.loop.DispatchHost(e.dispatcher, ev)
 	}
 	e.RequestFrame()
 }
@@ -1552,7 +1526,7 @@ func (e *Terminal) handleDefaultKeyAction(ev *event.KeyEvent) {
 }
 
 func (e *Terminal) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
-	v := e.document.Layout()
+	v := e.Layout()
 	if v == nil {
 		return
 	}

@@ -6,19 +6,18 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
 
-type stateListener struct {
-	id int
-	fn func(WindowState, Changed)
-}
-
 // surface exposes the services shared by window, panel and popup handles.
 type surface struct {
+	*event.Target
 	app *App
 	// Retained document and owning application.
 	host *host.Window
@@ -51,10 +50,7 @@ type surface struct {
 	tbArea     TitleBarArea
 	opacity    float32
 	opacitySet bool
-	listeners  []stateListener
-	// State listeners and their previous snapshot.
-	nextID int
-	last   WindowState
+	last       WindowState
 
 	// maxW and maxH are the requested maximum content size; zero is no limit.
 	maxW, maxH float32
@@ -81,6 +77,7 @@ func newSurface(
 	cfg WindowConfig,
 ) *surface {
 	s := &surface{
+		Target:     &eng.Target,
 		app:        app,
 		host:       eng,
 		opts:       opts,
@@ -89,10 +86,24 @@ func newSurface(
 		tbControls: cfg.TitleBar.Controls,
 		tbArea:     backend.TitleBarAreaOf(opts),
 	}
+	interest.BindOwner(s.Target, s.checkRegistration)
 	host.ConfigureStateNotifier(eng, s.notify)
 	host.SetOwner(eng, s)
 	s.last = s.State()
 	return s
+}
+
+func (s *surface) checkRegistration() {
+	if s.app == nil || !s.app.running.Load() {
+		return
+	}
+	if s.isOpen() {
+		host.Loop(s.host).AssertInTask()
+
+		return
+	}
+
+	s.app.checkRegistration()
 }
 
 // SurfaceConfig holds the live settings an app last asked a window, panel or popup
@@ -184,6 +195,7 @@ func (s *surface) Document() dom.Document {
 
 // Window is a document-owning GFX surface.
 type Window interface {
+	dom.Host
 	// Body returns the document body during setup or on the window loop.
 	// Close keeps the body and its children. Destroy makes Body return nil.
 	Body() dom.Element
@@ -191,8 +203,14 @@ type Window interface {
 	Capabilities() backend.Caps
 }
 
+var _ dom.Host = (*WindowHandle)(nil)
+var _ dom.Host = (*PanelHandle)(nil)
+var _ dom.Host = (*PopupHandle)(nil)
 var _ Window = (*WindowHandle)(nil)
 var _ Window = (*PanelHandle)(nil)
+
+// EventTarget returns the handle that owns the document.
+func (s *surface) EventTarget() event.EventTarget { return s.ownerWindow() }
 
 func (s *surface) ownerWindow() Window {
 	if s.window != nil {
@@ -204,6 +222,31 @@ func (s *surface) ownerWindow() Window {
 	return s.panel
 }
 
+// Layout returns geometry queries on the host loop, or nil after destruction.
+func (s *surface) Layout() dom.Layout {
+	if s.destroyed.Load() {
+		return nil
+	}
+
+	return s.host.Layout()
+}
+
+// GetComputedStyle returns a copy of n's resolved style, or false if absent.
+// Call on the document loop. It may refresh pending style and layout.
+func (s *surface) GetComputedStyle(n dom.Node) (style.Computed, bool) {
+	if s.destroyed.Load() {
+		return style.Computed{}, false
+	}
+	if s.popup != nil && s.popup.overlay != nil {
+		return s.popup.owner.Load().host.GetComputedStyle(n)
+	}
+
+	return s.host.GetComputedStyle(n)
+}
+
+// Loop returns the host's scheduling and teardown services.
+func (s *surface) Loop() dom.Loop { return s.host.Loop() }
+
 // Body returns the document body during setup and on the window loop.
 // It survives Close and returns nil after Destroy.
 func (s *surface) Body() dom.Element {
@@ -211,6 +254,27 @@ func (s *surface) Body() dom.Element {
 		return doc.Body()
 	}
 	return nil
+}
+
+// OnReadyToShow is shorthand for AddEventListener(event.EventReadyToShow, ...).
+// It fires for the first retained frame of each Open.
+func (s *surface) OnReadyToShow(fn event.Listener) {
+	s.AddEventListener(event.EventReadyToShow, fn)
+}
+
+// OnCloseRequested is shorthand for AddEventListener(event.EventCloseRequest, ...).
+// Call PreventDefault to refuse a user or quit request.
+func (s *surface) OnCloseRequested(fn event.Listener) {
+	s.AddEventListener(event.EventCloseRequest, fn)
+}
+
+// OnStateChange is shorthand for AddEventListener(event.EventStateChange, ...).
+// The returned function removes the listener.
+func (s *surface) OnStateChange(fn func(WindowState, Changed)) (cancel func()) {
+	return s.AddEventListener(event.EventStateChange, func(ev event.Event) {
+		change := ev.(*WindowStateEvent)
+		fn(change.State, change.Changed)
+	}).Cancel
 }
 
 // OnFrameRendered registers a callback on the document loop after each frame.
@@ -289,33 +353,6 @@ func (s *surface) titleBarState(
 	return TitleBarConfig{Area: ctrl.TitleBarArea, Controls: ctrl.TitleBarControls}
 }
 
-// OnStateChange registers fn to run after every change to [WindowState], with
-// the new snapshot and the fields that changed. fn runs on the goroutine that
-// caused the change, usually the platform thread, and must not block. The
-// returned function removes the listener.
-//
-// The same change is dispatched as [EventWindowStateChange] on the document.
-func (s *surface) OnStateChange(fn func(WindowState, Changed)) (cancel func()) {
-	if fn == nil || s.destroyed.Load() {
-		return func() {}
-	}
-	s.mu.Lock()
-	s.nextID++
-	id := s.nextID
-	s.listeners = append(s.listeners, stateListener{id: id, fn: fn})
-	s.mu.Unlock()
-	return func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		for i, l := range s.listeners {
-			if l.id == id {
-				s.listeners = append(s.listeners[:i:i], s.listeners[i+1:]...)
-				return
-			}
-		}
-	}
-}
-
 func (s *surface) applyFrame(update host.WindowUpdate) {
 	f := update.Frame
 	host.ConfigureWindowControls(s.host, func(h *host.WindowControlsHost) {
@@ -334,7 +371,7 @@ func (s *surface) notify() {
 }
 
 func (s *surface) publish(update host.WindowUpdate) {
-	if s.destroyed.Load() || s.window != nil && s.app != nil && !s.isOpen() {
+	if s.destroyed.Load() || s.app != nil && !s.isOpen() {
 		return
 	}
 	next := s.State()
@@ -345,12 +382,9 @@ func (s *surface) publish(update host.WindowUpdate) {
 		return
 	}
 	s.last = next
-	listeners := append([]stateListener(nil), s.listeners...)
 	s.mu.Unlock()
-	for _, l := range listeners {
-		l.fn(next, changed)
-	}
-	host.DeliverToDocument(s.host, newWindowStateEvent(next, changed, update))
+
+	host.DeliverToHost(s.host, newWindowStateEvent(next, changed, update))
 }
 
 // menus returns the surface's menu host, which owns its popup windows, or nil
@@ -367,20 +401,6 @@ func (s *surface) nativeWindow() backend.Window {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.win
-}
-
-// post runs fn on the surface's host loop, where its document lives, once the
-// surface is open, and immediately before that, when there is no loop yet. fn
-// must not touch the native window: use [surface.native] for that.
-func (s *surface) post(fn func()) {
-	if s.destroyed.Load() {
-		return
-	}
-	if s.isOpen() {
-		s.host.PostMacro(fn)
-		return
-	}
-	fn()
 }
 
 // mainDo runs fn on the app thread, which owns the native windows. A surface
@@ -611,12 +631,14 @@ func (s *surface) resolveLive(field string, spec resolve.SurfaceSpec) (resolve.S
 // window-only features and [PanelOf] for panel-only features. Call during
 // setup or on the owning document loop.
 type View interface {
+	dom.Host
+	// GetComputedStyle returns a copy of n's resolved style, or false if absent.
+	// Call on the document loop. It may refresh pending style and layout.
+	GetComputedStyle(n dom.Node) (style.Computed, bool)
 	// App binds app actions to this document loop.
 	App() AppBridge
 	// State returns the latest snapshot from any goroutine.
 	State() WindowState
-	// OnStateChange subscribes on the document loop and returns a cancellation.
-	OnStateChange(func(WindowState, Changed)) func()
 	// Theme returns the resolved theme on the document loop.
 	Theme() Theme
 	// ColorScheme returns the effective scheme on the document loop.
@@ -631,15 +653,25 @@ type View interface {
 	ShowContextMenu(Menu, Point, ContextMenuOptions)
 }
 
-var _ View = (*surface)(nil)
+var _ View = (*WindowHandle)(nil)
+var _ View = (*PanelHandle)(nil)
+var _ View = (*PopupHandle)(nil)
 
 // ViewOf returns the window, panel or popup that owns n, or nil outside GFX.
 // Call during setup or on the document loop. Use [WindowOf] or [PanelOf]
 // when the feature requires a specific kind of handle.
 func ViewOf(n dom.Node) View {
 	if s := surfaceOf(n); s != nil {
-		return s
+		if s.window != nil {
+			return s.window
+		}
+		if s.panel != nil {
+			return s.panel
+		}
+
+		return s.popup
 	}
+
 	return nil
 }
 
@@ -655,9 +687,6 @@ func (s *surface) Traits() backend.Traits { return s.host.Traits() }
 // Tray returns the tray attached to the surface or nil.
 func (s *surface) Tray() Tray { return s.host.Tray() }
 
-// EventTrayChange signals a change to the document's tray binding.
-const EventTrayChange = host.EventTrayChange
-
 func surfaceOf(n dom.Node) *surface {
 	if n == nil {
 		return nil
@@ -669,7 +698,7 @@ func surfaceOf(n dom.Node) *surface {
 	if doc == nil {
 		return nil
 	}
-	eng, ok := dom.HostAs[*host.Window](doc)
+	eng, ok := host.FromDocument(doc)
 	if !ok || eng == nil {
 		return nil
 	}
@@ -683,7 +712,7 @@ func surfaceOf(n dom.Node) *surface {
 		}
 		return s
 	}
-	bare := &surface{app: nil, host: eng}
+	bare := &surface{Target: &eng.Target, host: eng}
 	bare.opts.Resizable = true
 	bare.window = &WindowHandle{managedSurface: managedSurface{bare}}
 	got, _ := host.ClaimOwner(eng, bare).(*surface)

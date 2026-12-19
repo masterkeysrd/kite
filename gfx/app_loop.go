@@ -3,13 +3,20 @@ package gfx
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 )
 
 type appLoop struct {
+	dispatch dom.Dispatcher
+	depth    int
+	checking bool
+	active   atomic.Bool
 	mu       sync.Mutex
 	wake     chan struct{}
 	macro    []func()
@@ -23,10 +30,52 @@ type appLoop struct {
 }
 
 var _ scheduler.Scheduler = (*appLoop)(nil)
+var _ event.EventTarget = (*App)(nil)
+
+func (a *App) emit(typ event.EventType) event.Event {
+	ev := event.NewBaseEvent(typ, a, false)
+	a.callbacks.dispatch.Dispatch(ev, []event.EventTarget{a})
+
+	return ev
+}
+
+func (l *appLoop) AssertInTask() {
+	if !l.active.Load() {
+		panic("application listener outside app task")
+	}
+}
+
+func (l *appLoop) InvokeListener(fn event.Listener, ev event.Event) {
+	l.depth++
+	defer l.leaveListener()
+	fn(ev)
+}
+
+func (l *appLoop) leaveListener() {
+	l.depth--
+	if l.depth != 0 || l.checking {
+		return
+	}
+
+	l.checking = true
+	defer func() { l.checking = false }()
+	for {
+		l.mu.Lock()
+		if len(l.micro) == 0 {
+			l.mu.Unlock()
+
+			return
+		}
+		fn := popTask(&l.micro)
+		l.mu.Unlock()
+		fn()
+	}
+}
 
 func (l *appLoop) start() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.dispatch.Scope = l
 	l.wake = make(chan struct{}, 1)
 	l.done = make(chan struct{})
 	l.pool = engine.NewScheduler(2, engine.RealClock(), 0, nil)
@@ -101,7 +150,9 @@ func (l *appLoop) run() {
 				break
 			}
 			l.activity.Task("app callback")
+			l.active.Store(true)
 			fn()
+			l.active.Store(false)
 		}
 	}
 }

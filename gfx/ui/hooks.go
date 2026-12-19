@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/host"
 	domhost "github.com/masterkeysrd/kite/internal/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -52,7 +53,11 @@ func UseColorScheme() gfx.ColorScheme {
 		if doc == nil {
 			return nil
 		}
-		sub := doc.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+		host := gfx.ViewOf(doc)
+		if host == nil {
+			return nil
+		}
+		sub := host.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
 			if change, ok := ev.(*event.ColorSchemeEvent); ok {
 				setScheme(change.Scheme)
 			}
@@ -69,7 +74,7 @@ func currentViewport(doc dom.Document) gfx.Size {
 	if doc == nil {
 		return gfx.Size{}
 	}
-	if layout := doc.Layout(); layout != nil {
+	if layout := dom.LayoutOf(doc); layout != nil {
 		return layout.ViewportSize()
 	}
 	return gfx.Size{}
@@ -89,9 +94,13 @@ func UseViewport() gfx.Size {
 		if doc == nil {
 			return nil
 		}
-		sub := doc.AddEventListener(event.EventResize, func(ev event.Event) {
+		host := gfx.ViewOf(doc)
+		if host == nil {
+			return nil
+		}
+		sub := host.AddEventListener(event.EventResize, func(ev event.Event) {
 			var next gfx.Size
-			if layout := doc.Layout(); layout != nil {
+			if layout := dom.LayoutOf(doc); layout != nil {
 				next = layout.ViewportSize()
 			} else if resize, ok := ev.(*event.ResizeEvent); ok {
 				next = gfx.Size{Width: resize.Width, Height: resize.Height}
@@ -131,7 +140,11 @@ func UseTheme() gfx.Theme {
 		if doc == nil {
 			return nil
 		}
-		sub := doc.AddEventListener(event.EventThemeChange, func(ev event.Event) {
+		host := gfx.ViewOf(doc)
+		if host == nil {
+			return nil
+		}
+		sub := host.AddEventListener(event.EventThemeChange, func(ev event.Event) {
 			if change, ok := ev.(*theme.ChangeEvent); ok {
 				setCur(change.Theme)
 			}
@@ -245,7 +258,7 @@ func UsePanel() *gfx.PanelHandle {
 //		return s.Display == gfx.DisplayStateMaximized
 //	})
 //
-// It uses [gfx.View.State] and [gfx.View.OnStateChange] behind a
+// It uses [gfx.View.State] and [event.EventStateChange] behind a
 // selector. Outside a window or panel it selects from the zero state.
 func UseWindowState[T comparable](sel func(gfx.WindowState) T) T {
 	getDoc := UseDocument()
@@ -255,15 +268,16 @@ func UseWindowState[T comparable](sel func(gfx.WindowState) T) T {
 		if s == nil {
 			return nil
 		}
-		cancel := s.OnStateChange(func(next gfx.WindowState, _ gfx.Changed) {
-			if v := sel(next); v != cur() {
+		sub := s.AddEventListener(event.EventStateChange, func(event.Event) {
+			if v := sel(s.State()); v != cur() {
 				setCur(v)
 			}
 		})
 		if next := sel(s.State()); next != cur() {
 			setCur(next)
 		}
-		return cancel
+
+		return sub.Cancel
 	})
 	return cur()
 }
@@ -417,13 +431,18 @@ func UseTray() tray.Tray {
 		if doc == nil {
 			return nil
 		}
-		sub := doc.AddEventListener(gfx.EventTrayChange, func(event.Event) {
+		eng, ok := host.FromDocument(doc)
+		if !ok {
+			return nil
+		}
+		cancel := host.ObserveTray(eng, func() {
 			setBound(resolveTray(doc))
 		})
 		if cur := resolveTray(doc); cur != bound() {
 			setBound(cur)
 		}
-		return sub.Cancel
+
+		return cancel
 	})
 	return bound()
 }

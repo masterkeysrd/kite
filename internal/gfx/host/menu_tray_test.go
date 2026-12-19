@@ -306,7 +306,7 @@ func TestVisibilityPausesRenderAndRAFWhileDrainingTasks(t *testing.T) {
 	defer eng.Close()
 
 	var visEvents []bool
-	eng.Document().AddEventListener(event.EventVisibilityChange, func(ev event.Event) {
+	eng.AddEventListener(event.EventVisibilityChange, func(ev event.Event) {
 		if ve, ok := ev.(*event.VisibilityEvent); ok {
 			visEvents = append(visEvents, ve.Visible)
 		}

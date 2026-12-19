@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
@@ -100,11 +101,19 @@ func (n *fakeNode) IntrinsicStyle() style.Style { return n.intrinsicStyle }
 
 type fakeDocument struct {
 	dom.Document
-	layout  dom.Layout
+	host    dom.Host
 	focused dom.Element
 }
 
-func (d *fakeDocument) Layout() dom.Layout        { return d.layout }
+func newFakeDocument(layout dom.Layout) *fakeDocument {
+	d := &fakeDocument{}
+	h := internaldom.NewStandaloneHost(d, nil, nil)
+	h.HostLoop.Layout = layout
+	d.host = h
+
+	return d
+}
+func (d *fakeDocument) Host() dom.Host            { return d.host }
 func (d *fakeDocument) CurrentFocus() dom.Element { return d.focused }
 
 type fakeLayout struct {
@@ -436,7 +445,7 @@ func TestResolver_MediaQueries(t *testing.T) {
 	r := styler.NewResolver(term.StyleSpec())
 
 	layout := &fakeLayout{size: geom.Size{Width: 40, Height: 20}}
-	doc := &fakeDocument{layout: layout}
+	doc := newFakeDocument(layout)
 
 	red := color.RGBA{R: 255, G: 0, B: 0, A: 255}
 	blue := color.RGBA{R: 0, G: 0, B: 255, A: 255}
@@ -473,7 +482,7 @@ func TestResolver_MediaQueries(t *testing.T) {
 func TestResolver_PseudoStates(t *testing.T) {
 	r := styler.NewResolver(term.StyleSpec())
 	layout := &fakeLayout{size: geom.Size{Width: 80, Height: 24}}
-	doc := &fakeDocument{layout: layout}
+	doc := newFakeDocument(layout)
 
 	cBase := style.Hex("#111111")
 	cHover := style.Hex("#222222")
@@ -544,7 +553,7 @@ func TestResolver_PseudoStates(t *testing.T) {
 
 func TestResolver_ExtendedPseudoStatesAndDefaultPseudo(t *testing.T) {
 	layout := &fakeLayout{size: geom.Size{Width: 80, Height: 24}}
-	doc := &fakeDocument{layout: layout}
+	doc := newFakeDocument(layout)
 
 	cDefHover := style.Hex("#101010")
 	cFW := style.Hex("#202020")
@@ -836,7 +845,7 @@ func TestResolver_PseudoRuleMediaRules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := styler.NewResolver(term.StyleSpec())
-			doc := &fakeDocument{layout: &fakeLayout{size: geom.Size{Width: tc.width, Height: 20}}}
+			doc := newFakeDocument(&fakeLayout{size: geom.Size{Width: tc.width, Height: 20}})
 			node := &fakeNode{
 				kind:     dom.KindElement,
 				doc:      doc,

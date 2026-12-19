@@ -169,7 +169,7 @@ func visible(el dom.Element) bool {
 	if !ok || r.Size.Width <= 0 || r.Size.Height <= 0 {
 		return false
 	}
-	layout := el.OwnerDocument().Layout()
+	layout := dom.LayoutOf(el)
 	if layout == nil {
 		return false
 	}

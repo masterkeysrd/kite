@@ -13,21 +13,14 @@ type defaultScroller struct {
 
 // OnWheel implements event.Scrollable.
 func (s *defaultScroller) OnWheel(e *event.WheelEvent) {
-	var maxSX, maxSY float32
-	hasView := false
-	if doc := s.host.OwnerDocument(); doc != nil {
-		if layout := doc.Layout(); layout != nil {
-			maxSX, maxSY = layout.GetMaxScroll(s.host)
-			hasView = true
-		}
-	}
-
-	if !hasView {
+	layout := dom.LayoutOf(s.host)
+	if layout == nil {
 		s.host.ScrollBy(e.DeltaX, e.DeltaY)
 		e.StopPropagation()
 		return
 	}
 
+	maxSX, maxSY := layout.GetMaxScroll(s.host)
 	oldX, oldY := s.host.Scroll()
 	oldX = max(0, min(oldX, maxSX))
 	oldY = max(0, min(oldY, maxSY))

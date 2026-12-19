@@ -93,7 +93,7 @@ func TestTitleBarKeepsItsBackgroundWithoutMaterial(t *testing.T) {
 			if bar == nil {
 				t.Fatal("title bar not rendered")
 			}
-			c, ok := style.ComputedFor(bar)
+			c, ok := env.GetComputedStyle(bar)
 			if !ok {
 				t.Fatal("title bar has no computed style")
 			}

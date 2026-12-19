@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 
@@ -55,7 +56,7 @@ func findStylingPair(name string) elementDemoPair {
 
 func computedStyleOf(t *testing.T, el dom.Element) style.Computed {
 	t.Helper()
-	cs, ok := style.ComputedFor(el)
+	cs, ok := gfx.ViewOf(el).GetComputedStyle(el)
 	if !ok {
 		t.Fatalf("missing computed style for %v", el.TagName())
 	}

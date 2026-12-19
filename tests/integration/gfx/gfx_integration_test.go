@@ -469,12 +469,12 @@ func TestGfxScaleAndInteraction(t *testing.T) {
 		t.Errorf("button x = %g, want 7.5", r.Origin.X)
 	}
 	env.MoveTo(10, 2)
-	if c, _ := style.ComputedFor(btn); c.Background != hover {
+	if c, _ := env.GetComputedStyle(btn); c.Background != hover {
 		t.Errorf("hover background = %v", c.Background)
 	}
 	btn.Focus()
 	env.Flush()
-	if c, _ := style.ComputedFor(btn); c.Color != style.RGB(10, 20, 30) {
+	if c, _ := env.GetComputedStyle(btn); c.Color != style.RGB(10, 20, 30) {
 		t.Errorf("focus text color = %v", c.Color)
 	}
 	base := env.LastScene()

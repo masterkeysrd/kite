@@ -50,27 +50,69 @@ func TestHandleAppEventsQuits(t *testing.T) {
 	}
 }
 
-func TestQuitSkipsUninterestedWindow(t *testing.T) {
+type quitProbe struct {
+	*host.Window
+	requests int
+	reason   event.CloseReason
+}
+
+var _ event.DefaultActionHandler = (*quitProbe)(nil)
+
+func (p *quitProbe) HandleDefaultAction(ev event.Event) {
+	if request, ok := ev.(*event.CloseRequestEvent); ok && request.Target() == p {
+		p.requests++
+		p.reason = request.Reason
+	}
+}
+
+func TestQuitAsksHostsWithoutListeners(t *testing.T) {
 	for _, name := range []string{"empty", "cancelled", "once fired"} {
 		t.Run(name, func(t *testing.T) {
-			eng := host.New(host.Options{Width: 20, Height: 20})
+			eng := host.NewForHandle(host.Options{
+				Width:  20,
+				Height: 20,
+			})
 			t.Cleanup(eng.Close)
-			w := &windowEvents{eng: eng, listens: host.CloseInterest(eng)}
-			a := &App{cfg: AppConfig{QuitDeadline: time.Hour}, hosts: []*windowEvents{w}}
-			a.OnQuitRequested(func() QuitAction { return QuitAllow })
-			doc := eng.Document()
-			fn := func(event.Event) {}
+
+			probe := &quitProbe{Window: eng}
+			host.BindHost(eng, probe)
+			w := &windowEvents{eng: eng}
+			a := &App{
+				cfg:   AppConfig{QuitDeadline: time.Hour},
+				hosts: []*windowEvents{w},
+			}
+			a.AddEventListener(event.EventQuitRequest, func(event.Event) {})
+			fn := func(ev event.Event) {
+				ev.PreventDefault()
+			}
+
 			switch name {
 			case "cancelled":
-				doc.AddEventListener(event.EventCloseRequest, fn).Cancel()
+				probe.AddEventListener(event.EventCloseRequest, fn).Cancel()
 			case "once fired":
-				doc.AddEventListener(event.EventCloseRequest, fn, event.Once())
-				host.RequestQuit(eng)
+				probe.AddEventListener(event.EventCloseRequest, fn, event.Once())
+				if host.RequestQuit(eng) {
+					t.Fatal("once listener did not refuse the first request")
+				}
 			}
+
 			a.Quit()
 			a.advance()
+			vote := a.life.vote
+			if a.life.phase != askingWindows || vote == nil || len(vote.waiting) != 1 {
+				t.Fatal("quit skipped the listener-free host")
+			}
+			if err := host.Loop(eng).Frame(nil); err != nil {
+				t.Fatal(err)
+			}
+			if probe.requests != 1 || probe.reason != event.CloseReasonQuit {
+				t.Fatalf("requests = %d, reason = %v", probe.requests, probe.reason)
+			}
+
+			a.runScheduled()
+			a.advance()
 			if a.life.phase != askingApp || a.life.vote != nil {
-				t.Errorf("quit did not reach the app vote in one turn: phase %d", a.life.phase)
+				t.Errorf("host did not allow on dispatch: phase %d", a.life.phase)
 			}
 		})
 	}
@@ -104,7 +146,7 @@ func TestWindowEventsFrameSnapshot(t *testing.T) {
 				d.handle(&backend.RawWindowStateEvent{State: DisplayStateNormal})
 			}
 			var count int
-			eng.Document().AddEventListener(EventWindowStateChange, func(ev event.Event) {
+			host.Target(eng).AddEventListener(event.EventStateChange, func(ev event.Event) {
 				count++
 				change, ok := ev.(*WindowStateEvent)
 				if !ok || change.Changed != tc.changed || change.State != s.State() {
@@ -390,7 +432,7 @@ func TestWindowFailureScope(t *testing.T) {
 			first := a.CreateWindow(WindowConfig{CloseAction: ClosePrevent})
 			other := a.CreateWindow(WindowConfig{})
 			var reports, closes, responses atomic.Int32
-			first.Document().AddEventListener(event.EventClose, func(event.Event) {
+			first.AddEventListener(event.EventClose, func(event.Event) {
 				closes.Add(1)
 			})
 			a.OnError(func(w Window, err error) {

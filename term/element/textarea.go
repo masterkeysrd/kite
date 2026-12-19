@@ -433,7 +433,7 @@ func (txa *TextAreaElement) OnWheel(e *event.WheelEvent) {
 	var maxSX, maxSY float32
 	hasLayout := false
 	if doc := txa.OwnerDocument(); doc != nil {
-		if layout := doc.Layout(); layout != nil {
+		if layout := dom.LayoutOf(doc); layout != nil {
 			maxSX, maxSY = layout.GetMaxScroll(txa)
 			hasLayout = true
 		}

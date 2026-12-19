@@ -22,6 +22,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -47,12 +48,12 @@ func TestMenuRootDisconnect(t *testing.T) {
 				t.Fatal("menu did not mount")
 			}
 			host := doc.Host()
-			doc.SetHost(nil)
+			internaldom.ResetHostForTest(doc)
 			body.RemoveChild(face)
 			if action == "move" {
 				body.AppendChild(face)
 			}
-			doc.SetHost(host)
+			internaldom.BindHost(doc, host)
 			env.Flush()
 			if face.HasChildNodes() != (action == "move") {
 				t.Errorf("unexpected menu content after %s: %q", action, face.TextContent())

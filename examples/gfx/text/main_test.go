@@ -92,7 +92,7 @@ func TestTextColorsFollowColorScheme(t *testing.T) {
 						if !ok {
 							continue
 						}
-						c, ok := style.ComputedFor(el)
+						c, ok := env.GetComputedStyle(el)
 						if !ok {
 							continue
 						}

@@ -174,7 +174,7 @@ func mediaContext(n dom.Node) style.MediaContext {
 	if doc == nil {
 		return ctx
 	}
-	layout := doc.Layout()
+	layout := dom.LayoutOf(doc)
 	if layout == nil {
 		return ctx
 	}

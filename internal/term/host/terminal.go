@@ -15,18 +15,8 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 )
 
-// TerminalProxy exposes the engine's host services to its document.
-type TerminalProxy struct {
-	e         *Terminal
-	clipboard terminal.Clipboard
-}
-
-var _ terminal.Terminal = (*TerminalProxy)(nil)
-var _ animation.FrameScheduler = (*TerminalProxy)(nil)
-
-// OnStop registers cleanup from any goroutine. The terminal loop runs it in
-// task scope for DOM access, or the caller runs it inline after shutdown.
-func (tp *TerminalProxy) OnStop(fn func()) { tp.e.OnStop(fn) }
+var _ terminal.Terminal = (*Terminal)(nil)
+var _ animation.FrameScheduler = (*Terminal)(nil)
 
 // ErrExecUnsupported is returned by ExecProcess when the active backend does
 // not implement backend.Suspender.
@@ -35,11 +25,6 @@ var ErrExecUnsupported = errors.New("terminal backend does not support process s
 // ErrExecBusy is returned by ExecProcess when another subprocess already owns
 // the terminal.
 var ErrExecBusy = errors.New("terminal already has an active subprocess")
-
-// ExecProcess hands off the terminal to cmd until it exits, then resumes rendering.
-func (tp *TerminalProxy) ExecProcess(ctx context.Context, cmd *exec.Cmd) error {
-	return tp.e.ExecProcess(ctx, cmd)
-}
 
 // ExecProcess suspends the terminal backend, runs cmd to completion (inheriting
 // unset stdio streams from the backend), and resumes rendering with a full
@@ -135,54 +120,15 @@ func (e *Terminal) ExecProcess(ctx context.Context, cmd *exec.Cmd) (err error) {
 	return err
 }
 
-var _ terminal.Window = (*Terminal)(nil)
-
-// Cursor returns the engine's per-frame hardware cursor controller.
-func (tp *TerminalProxy) Cursor() terminal.Cursor {
-	return tp.e.Cursor()
-}
-
 // Clipboard returns the provider selected during engine construction.
-func (tp *TerminalProxy) Clipboard() terminal.Clipboard {
-	return tp.clipboard
+func (e *Terminal) Clipboard() terminal.Clipboard {
+	return e.clipboard.provider
 }
 
-// Window provides frame scheduling on the engine's rendering loop.
-func (tp *TerminalProxy) Window() terminal.Window {
-	return tp.e
-}
-
-func (tp *TerminalProxy) Scheduler() terminal.Scheduler {
-	return tp.e.scheduler
-}
-
-func (tp *TerminalProxy) SetTitle(title string) {
-	tp.e.SetTitle(title)
-}
-
-func (tp *TerminalProxy) Bell() {
-	tp.e.Bell()
-}
-
-func (tp *TerminalProxy) SetProgressBar(state backend.ProgressBarState, percentage int) {
-	tp.e.SetProgressBar(state, percentage)
-}
-
-func (tp *TerminalProxy) SetProgramStatus(status *backend.ProgramStatus) {
-	tp.e.SetProgramStatus(status)
-}
-
-func (tp *TerminalProxy) SetProgramResume(resume *backend.ProgramResume) {
-	tp.e.SetProgramResume(resume)
-}
-
-func (tp *TerminalProxy) OnClose(fn func()) {
-	tp.e.OnStop(fn)
-}
-
-func (tp *TerminalProxy) IsClosed() bool {
+// IsClosed reports whether shutdown has been requested.
+func (e *Terminal) IsClosed() bool {
 	select {
-	case <-tp.e.Done():
+	case <-e.Done():
 		return true
 	default:
 		return false
@@ -195,8 +141,9 @@ type pendingRead struct {
 }
 
 type clipboardState struct {
-	mu      sync.Mutex
-	pending []pendingRead
+	provider terminal.Clipboard
+	mu       sync.Mutex
+	pending  []pendingRead
 }
 
 func (s *clipboardState) resolvePending(items map[string][]byte) bool {
@@ -301,8 +248,4 @@ func (c *ClipboardProxy) Write(
 	c.e.backend.Clipboard().Set(mime, data)
 	done(promise.None{}, nil)
 	return p
-}
-
-func (tp *TerminalProxy) RequestAnimationFrame(fn func(time.Time)) func() {
-	return tp.Window().RequestAnimationFrame(fn)
 }

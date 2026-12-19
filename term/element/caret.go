@@ -184,7 +184,7 @@ func (b *elementBase[Self]) MoveCaret(dir dom.Direction) (boundaryReached bool) 
 	if !b.cursorNavigable || b.caret == nil {
 		return true // Default: boundary reached immediately (jump focus)
 	}
-	layout := b.Element.OwnerDocument().Layout()
+	layout := dom.LayoutOf(b.Element)
 	_, boundaryReached = b.caret.Move(dir, layout)
 	if !boundaryReached {
 		b.updateSelection()
@@ -213,7 +213,7 @@ func (b *elementBase[Self]) updateSelection() {
 	if doc == nil || b.caret == nil {
 		return
 	}
-	layout := text.CaretLayoutOf(doc.Layout())
+	layout := text.CaretLayoutOf(dom.LayoutOf(doc))
 	if layout == nil {
 		return
 	}

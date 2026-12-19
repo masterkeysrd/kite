@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -53,7 +54,7 @@ func TestRootDocumentLoop(t *testing.T) {
 			loop := &fakeLoop{hooks: []func(){}}
 			doc := internaldom.NewDocument()
 			if tc.name != "standalone" {
-				doc.OwnerLoop = loop
+				internaldom.BindHost(doc, internaldom.NewStandaloneHost(doc, loop, nil))
 			}
 			container := doc.Body()
 			if tc.name == "pane" {
@@ -88,7 +89,7 @@ func TestTerminalOnStop(t *testing.T) {
 	for _, when := range []string{"during shutdown", "after shutdown"} {
 		t.Run(when, func(t *testing.T) {
 			eng := termtest.New(t, termtest.Config{Width: 40, Height: 10}).Engine
-			loop := eng.Document().Loop()
+			loop := eng.Loop()
 			calls := 0
 			register := func() { loop.OnStop(func() { calls++ }) }
 			if when == "during shutdown" {
@@ -112,7 +113,7 @@ func TestDefaultBodyFillsViewport(t *testing.T) {
 	for _, size := range []geom.Size{{Width: 80, Height: 24}, {Width: 42, Height: 9}} {
 		env.Resize(int(size.Width), int(size.Height))
 		env.Flush()
-		rect, ok := doc.Layout().GetBoundingClientRect(body)
+		rect, ok := dom.LayoutOf(doc).GetBoundingClientRect(body)
 		if !ok || rect != (geom.Rect{Size: size}) {
 			t.Errorf("body bounds = %v, found = %v, want viewport %v", rect, ok, size)
 		}
@@ -141,7 +142,7 @@ func TestBodyRootStop(t *testing.T) {
 			if eng.Document().Body() != body || body.FirstChild() == nil || cleanups != 0 {
 				t.Fatal("expected live content in the original body")
 			}
-			eng.OnStop(func() {
+			eng.AddEventListener(event.EventStop, func(event.Event) {
 				if body.FirstChild() != nil {
 					t.Error("body still has children after root cleanup")
 				}

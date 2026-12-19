@@ -606,7 +606,7 @@ func (h *Host) newLevel(kind popupKind, depth int) *menuLevel {
 	pref := parentEng.Theme().Preference
 	shadow := drawsClientShadow(kind, h.p.Traits)
 	backdrop := popupBackdrop(shadow)
-	eng := host.New(host.Options{
+	eng := host.NewForHandle(host.Options{
 		Width:                 popupDefaultWidth,
 		Height:                popupDefaultHeight,
 		ScaleFactor:           1,

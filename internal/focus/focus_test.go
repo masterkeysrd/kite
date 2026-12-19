@@ -115,10 +115,6 @@ func (o *testObject) HideOverlay(el dom.Element)                             {}
 func (o *testObject) Overlays() iter.Seq[dom.Element]                        { return nil }
 func (o *testObject) Selection() dom.Selection                               { return nil }
 func (o *testObject) CreateRange() dom.Range                                 { return nil }
-func (o *testObject) Host() any                                              { return nil }
-func (o *testObject) SetHost(any)                                            {}
-func (o *testObject) Layout() dom.Layout                                     { return nil }
-func (o *testObject) SetLayout(v dom.Layout)                                 {}
 
 func (o *testObject) InsertBefore(n, ref dom.Node) dom.Node             { return nil }
 func (o *testObject) RemoveChild(n dom.Node) dom.Node                   { return nil }
@@ -289,6 +285,7 @@ func (r *testRender) IsAnonymous() bool                     { return false }
 func (r *testRender) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
 
 type testDocument struct {
+	host dom.Host
 	*testObject
 }
 
@@ -297,7 +294,7 @@ func (d *testDocument) IsFocused(el dom.Element) bool {
 	return false
 }
 func (d *testDocument) Unwrap() dom.Node                     { return d.testObject }
-func (d *testDocument) Layout() dom.Layout                   { return &testLayout{} }
+func (d *testDocument) Host() dom.Host                       { return d.host }
 func (d *testDocument) NavigateFocus(dir dom.Direction) bool { return false }
 func (d *testDocument) MoveCaret(dir dom.Direction) bool     { return false }
 
@@ -339,6 +336,9 @@ var _ render.Object = (*testRender)(nil)
 // event types in order.
 func makeManager(root *testObject) (*focus.Manager, *[]event.EventType) {
 	doc := &testDocument{testObject: root}
+	host := internaldom.NewStandaloneHost(doc, nil, nil)
+	host.HostLoop.Layout = &testLayout{}
+	doc.host = host
 	dispatcher := internaldom.NewDispatcher()
 	m := focus.NewManager(doc, dispatcher)
 
@@ -376,6 +376,9 @@ func TestManager_SetFocus_EmitsFocusevent(t *testing.T) {
 
 	d := internaldom.NewDispatcher()
 	doc := &testDocument{testObject: root}
+	host := internaldom.NewStandaloneHost(doc, nil, nil)
+	host.HostLoop.Layout = &testLayout{}
+	doc.host = host
 	m := focus.NewManager(doc, d)
 
 	var fired []event.EventType
@@ -743,6 +746,9 @@ func TestScope_PrunesDisconnectedScopes(t *testing.T) {
 func newBenchManager(root *testObject) *focus.Manager {
 	d := internaldom.NewDispatcher()
 	doc := &testDocument{testObject: root}
+	host := internaldom.NewStandaloneHost(doc, nil, nil)
+	host.HostLoop.Layout = &testLayout{}
+	doc.host = host
 	return focus.NewManager(doc, d)
 }
 

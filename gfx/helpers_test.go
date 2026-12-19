@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -316,7 +315,7 @@ func testHost(w gfx.Window) *host.Window {
 	if h := gfx.FixtureHost(w); h != nil {
 		return h
 	}
-	h, _ := dom.HostAs[*host.Window](w.Body().OwnerDocument())
+	h, _ := host.FromDocument(w.Body().OwnerDocument())
 	return h
 }
 

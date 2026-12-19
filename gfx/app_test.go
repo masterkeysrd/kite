@@ -45,7 +45,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	doc := mainWin.Document()
 	body := mainWin.Body()
 	var retained bool
-	doc.AddEventListener(event.EventClose, func(event.Event) {
+	mainWin.AddEventListener(event.EventClose, func(event.Event) {
 		retained = body != nil && mainWin.Body() == body
 	})
 	panel := app.TestPanel(gfx.PanelConfig{
@@ -1562,7 +1562,17 @@ func TestSettersReportThroughStateEventsWhileTheAppThreadIsBlocked(t *testing.T)
 	base.start(t, 1)
 
 	var changed atomic.Uint64
-	win.OnStateChange(func(_ gfx.WindowState, c gfx.Changed) { changed.Store(uint64(c)) })
+	win.Post(func() {
+		win.AddEventListener(event.EventStateChange, func(ev event.Event) {
+			change, ok := ev.(*gfx.WindowStateEvent)
+			if !ok {
+				t.Errorf("unexpected state event %T", ev)
+
+				return
+			}
+			changed.Store(uint64(change.Changed))
+		})
+	})
 	release := base.hold(t)
 	for _, tc := range []struct {
 		name string

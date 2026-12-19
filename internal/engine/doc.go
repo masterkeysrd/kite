@@ -1,5 +1,6 @@
-// Package engine runs the document loop and rendering pipeline for both ports.
-// Loop runs one task at a time. Its outermost callback returns to a guarded
+// Package engine runs the host loop and rendering pipeline for both ports.
+// The loop supplies the host dispatcher's listener scope and runs one task at
+// a time. Its outermost callback returns to a guarded
 // microtask checkpoint. A due frame delivers continuous input from reusable
 // sample buffers and runs resize and scroll notifications, advances animations and
 // runs a snapshot of animation callbacks before rendering.

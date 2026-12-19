@@ -24,7 +24,6 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 	input "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
@@ -66,7 +65,7 @@ func Activate(e *Window, fonts *text.FontRegistry) {
 	if runner.fonts != fonts {
 		runner.fonts = fonts
 		runner.version = text.RegistryVersion(fonts)
-		runner.Context.Shaper = text.NewShaper(fonts)
+		runner.Context.Shaper = newLayoutShaper(fonts, e.pipeline)
 		e.tree.MarkDirty(render.DirtyLayout)
 	}
 	*e.painter = *paint.NewShared(fonts, e.options.Rasters)
@@ -90,9 +89,7 @@ func RunSession(e *Window, done <-chan struct{}) error {
 // OpenError dispatches a single failure on the dormant document's loop.
 func OpenError(e *Window) {
 	e.loop.RunLifecycle(func() {
-		e.loop.Invoke(func() {
-			e.deliver(e.doc, event.NewBaseEvent(event.EventOpenError, e.doc, false))
-		})
+		e.emit(event.NewBaseEvent(event.EventOpenError, e.dispatch.Host, false))
 	})
 }
 
@@ -100,9 +97,7 @@ func (e *Window) beginSession(done <-chan struct{}) {
 	e.loop.SetDone(done)
 	e.sched.Activate()
 	e.loop.DrainSetup(e.sched.PendingMacrotasks())
-	e.loop.Invoke(func() {
-		e.deliver(e.doc, event.NewBaseEvent(event.EventLoad, e.doc, false))
-	})
+	e.deliver(e.doc, event.NewBaseEvent(event.EventLoad, e.doc, false))
 }
 
 func (e *Window) endSession() {
@@ -153,6 +148,7 @@ type Options struct {
 }
 
 type Window struct {
+	event.Target
 
 	// Document and rendering pipeline.
 	doc      *internaldom.Document
@@ -162,6 +158,7 @@ type Window struct {
 	loop     engine.Loop[backend.RawEvent]
 	sched    *engine.Scheduler
 	focus    *focus.Manager
+	services internaldom.HostLoop
 	dispatch *internaldom.Dispatcher
 	synth    *input.Synthesizer
 	painter  *paint.Painter
@@ -206,6 +203,8 @@ type Window struct {
 	blink         caretBlink
 
 	// Menus and tray bindings.
+	menuSlots            bindingObservers
+	trayBindings         bindingObservers
 	menuMu               sync.RWMutex
 	appMenu              menu.Menu
 	menuShortcuts        []menuShortcutBinding
@@ -264,7 +263,7 @@ var _ engine.FrameRunner = (*fontFrameRunner)(nil)
 func (r *fontFrameRunner) Render(t *trace.Tracer) error {
 	if version := text.RegistryVersion(r.fonts); version != r.version {
 		r.version = version
-		r.Context.Shaper = text.NewShaper(r.fonts)
+		r.Context.Shaper = newLayoutShaper(r.fonts, r.pipeline)
 		r.View.MarkDirty(render.DirtyLayout)
 	}
 	return r.pipeline.Render(t)
@@ -279,13 +278,42 @@ func (v *domLayoutProxy) ColorScheme() style.ColorScheme {
 	return v.e.ColorScheme()
 }
 
-func (v *domLayoutProxy) GetComputedStyle(n dom.Node) *style.Computed {
-	v.EnsureFreshLayout()
-	if ro := v.e.pipeline.RenderObject(n); ro != nil {
+// GetComputedStyle returns a copy of n's resolved style, or false if absent.
+// Call on the document loop. It may refresh pending style and layout.
+func (e *Window) GetComputedStyle(n dom.Node) (style.Computed, bool) {
+	e.loop.AssertInTask()
+	if n != nil && n.IsConnected() {
+		if c := e.computedStyle(n); c != nil {
+			return *c, true
+		}
+	}
+
+	return style.Computed{}, false
+}
+
+func (e *Window) computedStyle(n dom.Node) *style.Computed {
+	e.pipeline.EnsureFreshLayout()
+
+	return pipelineStyle(e.pipeline, n)
+}
+
+func pipelineStyle(p *pipeline, n dom.Node) *style.Computed {
+	if ro := p.RenderObject(n); ro != nil {
 		c, _ := ro.Computed().(*style.Computed)
+
 		return c
 	}
+
 	return nil
+}
+
+func newLayoutShaper(fonts *text.FontRegistry, p *pipeline) *text.Shaper {
+	shaper := text.NewShaper(fonts)
+	shaper.LookupStyle = func(n dom.Node) *style.Computed {
+		return pipelineStyle(p, n)
+	}
+
+	return shaper
 }
 
 var _ animation.FrameScheduler = (*Window)(nil)
@@ -305,8 +333,16 @@ type viewportSetter interface {
 	SetViewport(size geom.Size, scale float32)
 }
 
-// New constructs a document host on the caller goroutine, without starting its loop.
+// New constructs a standalone window that hosts its own document.
 func New(opts Options) *Window {
+	e := NewForHandle(opts)
+	internaldom.BindHost(e.doc, e)
+
+	return e
+}
+
+// NewForHandle builds an engine for a handle that calls BindHost before publication.
+func NewForHandle(opts Options) *Window {
 	if opts.Fonts == nil && !opts.Dormant {
 		opts.Fonts = text.NewFontRegistry()
 	}
@@ -364,18 +400,31 @@ func newDocumentWindow(opts Options, initialTheme theme.Theme) *Window {
 	return e
 }
 
+// FromDocument returns the GFX engine driving the document's host loop.
+func FromDocument(doc dom.Document) (*Window, bool) {
+	w, ok := internaldom.LoopFor(doc).(*Window)
+
+	return w, ok
+}
+
+// Layout returns geometry queries on the window loop.
+func (e *Window) Layout() dom.Layout {
+	e.loop.AssertInTask()
+
+	return e.services.Layout
+}
+
+// Loop returns the host's scheduling and teardown services.
+func (e *Window) Loop() dom.Loop { return &e.services }
+
 func (e *Window) initDocument() {
 	clk := engine.RealClock()
 	e.clock = clk
 	e.sched = engine.NewScheduler(2, clk, 0, e.RequestFrame)
-	e.dispatch = internaldom.NewDispatcher()
-	e.doc.OwnerLoop = e
-	e.doc.Callbacks = &e.loop
-	e.doc.Dispatcher = e.dispatch
-	e.doc.ScrollSteps = &e.loop
+	e.dispatch = &internaldom.Dispatcher{Scope: &e.loop, Host: e}
+	e.services = internaldom.HostLoop{Loop: e, Dispatcher: e.dispatch}
 	e.focus = focus.NewManager(e.doc, e.dispatch)
 	internaldom.SetFocusHandle(e.doc, e.focus)
-	e.doc.SetHost(e)
 	if e.options.Dormant {
 		e.sched.Suspend()
 	}
@@ -383,19 +432,13 @@ func (e *Window) initDocument() {
 
 func (e *Window) initPipeline() uint64 {
 	opts := e.options
-	var shaper layout.TextShaper
-	var version uint64
-	if opts.Fonts != nil {
-		shaper = text.NewShaper(opts.Fonts)
-		version = text.RegistryVersion(opts.Fonts)
-	}
 	e.painter = paint.NewShared(opts.Fonts, opts.Rasters)
 	e.syncCanvas()
 	metrics := port.DefaultLayoutMetrics()
 	e.tree.MediaDependent = port.HasMediaRules
 	strategies := engine.Port[style.Style, style.Computed, backend.Surface]{
 		Resolver:         styler.NewResolver(port.NewStyleSpec(e)),
-		Context:          &layout.Context{Metrics: &metrics, Shaper: shaper},
+		Context:          &layout.Context{Metrics: &metrics},
 		Painter:          frames{e},
 		Target:           frames{e},
 		QuantumScale:     port.QuantumPerPixel,
@@ -408,8 +451,14 @@ func (e *Window) initPipeline() uint64 {
 	}
 	e.pipeline = engine.NewPipeline(e.doc, e.tree, e.focus, strategies)
 	e.layout = &domLayoutProxy{DocumentLayout: e.pipeline.DocumentLayout(), e: e}
-	e.doc.SetLayout(e.layout)
-	return version
+	e.services.Layout = e.layout
+	if opts.Fonts == nil {
+		return 0
+	}
+
+	e.pipeline.Context.Shaper = newLayoutShaper(opts.Fonts, e.pipeline)
+
+	return text.RegistryVersion(opts.Fonts)
 }
 
 func (e *Window) initLoop(version uint64) {
@@ -547,7 +596,7 @@ func (e *Window) Resize(w, h, s float32) {
 	}
 	size := input.RawResize{Width: w, Height: h, Scale: e.options.ScaleFactor}
 	if events := e.synth.Process(&size); len(events) != 0 {
-		e.deliver(e.doc, events[0])
+		e.emit(events[0])
 		e.notifyState()
 	}
 	e.RequestFrame()
@@ -655,21 +704,16 @@ func (e *Window) Flush() {
 	e.StepFrame()
 }
 
-// CloseInterest returns a thread-safe reader of close request interest.
-func CloseInterest(e *Window) func() bool {
-	return interest.Watch(&e.doc.Target)
-}
-
-// RequestQuit asks the document for permission on the window loop.
+// RequestQuit asks the host for permission on its loop.
 func RequestQuit(e *Window) bool {
 	ev := event.NewCloseRequestEvent(event.CloseReasonQuit)
-	e.deliver(e.doc, ev)
+	e.emit(ev)
 	return !ev.DefaultPrevented()
 }
 
-// NotifyClose fires the final document event on the window loop.
+// NotifyClose fires the final host event on the window loop.
 func NotifyClose(e *Window) {
-	e.deliver(e.doc, event.NewBaseEvent(event.EventClose, e.doc, false))
+	e.emit(event.NewBaseEvent(event.EventClose, e.dispatch.Host, false))
 }
 
 func (e *Window) Document() dom.Document {
@@ -1030,8 +1074,8 @@ func (f frames) EndFrame() error {
 	if outcome == backend.FrameKept && !e.ready {
 		e.ready = true
 		e.initialFrame = false
-		ev := event.NewBaseEvent(event.EventReadyToShow, e.doc, false)
-		e.deliver(e.doc, ev)
+		ev := event.NewBaseEvent(event.EventReadyToShow, e.dispatch.Host, false)
+		e.emit(ev)
 		if !ev.DefaultPrevented() && e.show != nil && !e.IsClosed() {
 			e.show()
 		}

@@ -88,7 +88,7 @@ func (p *PanelHandle) Open() *promise.Void { return p.open() }
 
 func (p *PanelHandle) closeRequested() bool {
 	ev := event.NewCloseRequestEvent(event.CloseReasonUser)
-	host.DeliverToDocument(p.host, ev)
+	host.DeliverToHost(p.host, ev)
 	return !ev.DefaultPrevented()
 }
 

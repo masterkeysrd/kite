@@ -128,7 +128,7 @@ func TestWrappedDashboardTitleRepositionsCachedRow(t *testing.T) {
 		t.Fatal("missing second row fragment")
 	}
 	fragment := ro.Fragment()
-	layout := e.Document().Layout()
+	layout := dom.LayoutOf(e.Document())
 	before, ok := layout.GetBoundingClientRect(sibling)
 	if !ok {
 		t.Fatal("missing initial row bounds")

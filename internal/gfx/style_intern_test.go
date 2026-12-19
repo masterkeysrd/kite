@@ -78,6 +78,20 @@ func requireGfxSiblingUntouched(t *testing.T, p gfxPair, shared *style.Computed)
 	}
 }
 
+func TestInternTextSharesParentComputed(t *testing.T) {
+	p := newGfxPair(style.S(), style.S())
+	text := render.NewText(internaldom.NewTextNode(nil, "hello", nil), nil)
+	p.roA.InsertChild(text, nil)
+
+	for _, author := range []style.Style{style.S(), style.S().Color(style.RGB(200, 10, 10))} {
+		p.a.author = author
+		p.restyle(p.roA)
+		if gfxComputed(t, text) != gfxComputed(t, p.roA) {
+			t.Fatal("text node allocated its own computed style")
+		}
+	}
+}
+
 func TestInternSiblingsShareComputed(t *testing.T) {
 	s := style.S().Padding(4).FontSize(16).Color(style.Hex("#112233"))
 	p := newGfxPair(s, s)

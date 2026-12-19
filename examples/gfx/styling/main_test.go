@@ -125,7 +125,7 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	for _, id := range []string{
 		"shadow-low", "shadow-medium", "shadow-high", "outline-card", "outline-neighbor",
 	} {
-		cs, ok := style.ComputedFor(env.GetNodeByID(id))
+		cs, ok := env.GetComputedStyle(env.GetNodeByID(id))
 		if !ok {
 			t.Fatalf("missing computed style for %s", id)
 		}
@@ -152,7 +152,7 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	env.User().Click(env.Screen().GetByID("os-pref-dark"))
 	domtest.Expect(t, env.GetNodeByID("os-theme-summary")).
 		ToHaveExactTextContent("Effective: dark · Preference: dark · OS: light")
-	if cs, ok := style.ComputedFor(env.GetNodeByID("os-theme-adaptive")); !ok ||
+	if cs, ok := env.GetComputedStyle(env.GetNodeByID("os-theme-adaptive")); !ok ||
 		cs.Background != style.Hex("#161d2b") {
 		t.Fatalf("expected dark @media background #161d2b, got %+v (ok=%v)", cs.Background, ok)
 	}

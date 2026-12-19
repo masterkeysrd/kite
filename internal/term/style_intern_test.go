@@ -61,6 +61,20 @@ func requireSiblingUntouched(t *testing.T, p internPair, shared *style.Computed)
 	}
 }
 
+func TestInternTextSharesParentComputed(t *testing.T) {
+	p := newInternPair(&fakeNode{kind: dom.KindElement}, &fakeNode{kind: dom.KindElement})
+	text := render.NewText(&fakeNode{kind: dom.KindText}, nil)
+	p.roA.InsertChild(text, nil)
+
+	for _, author := range []style.Style{style.S(), style.S().Bold(true)} {
+		p.a.rawStyle = author
+		p.restyle(p.roA)
+		if computedOf(t, text) != computedOf(t, p.roA) {
+			t.Fatal("text node allocated its own computed style")
+		}
+	}
+}
+
 func TestInternSiblingsShareComputed(t *testing.T) {
 	s := style.S().Foreground(internRed).Padding(0, 1)
 	p := newInternPair(
@@ -124,7 +138,7 @@ func TestInternHover(t *testing.T) {
 
 func TestInternMedia(t *testing.T) {
 	layout := &fakeLayout{size: geom.Size{Width: 40, Height: 20}}
-	doc := &fakeDocument{layout: layout}
+	doc := newFakeDocument(layout)
 	wide := style.S().Foreground(internRed).Media(style.Q().MinWidth(80), style.S().Foreground(internBlue))
 	p := newInternPair(
 		&fakeNode{kind: dom.KindElement, rawStyle: wide, doc: doc},

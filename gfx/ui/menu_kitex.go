@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -43,19 +44,24 @@ var _ chrome.MenuRenderer = (*kitexMenuAdapter)(nil)
 
 type adapterBox struct {
 	*element.BoxElement
-	root *kitex.Root
+	root  *kitex.Root
+	owner dom.Loop
 }
 
 var _ dom.Element = (*adapterBox)(nil)
 var _ dom.Lifecycle = (*adapterBox)(nil)
 
 // OnConnected preserves the existing root across moves.
-func (v *adapterBox) OnConnected() {}
+func (v *adapterBox) OnConnected() {
+	if loop := internaldom.LoopFor(v.OwnerDocument()); loop != nil {
+		v.owner = loop
+	}
+}
 
 // OnDisconnected runs before IsConnected changes. Defer the check until the
 // move finishes and the enclosing commit releases the reconciler lock.
 func (v *adapterBox) OnDisconnected() {
-	if loop := v.OwnerDocument().Loop(); loop != nil {
+	if loop := v.owner; loop != nil {
 		if loop.IsClosed() {
 			return
 		}

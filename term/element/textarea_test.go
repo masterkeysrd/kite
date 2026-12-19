@@ -3,6 +3,8 @@ package element_test
 // Unit tests for TSK-025: TextAreaElement on UA Shadow Subtree.
 
 import (
+	"github.com/masterkeysrd/kite/core/dom"
+
 	"fmt"
 	"strings"
 	"testing"
@@ -590,7 +592,7 @@ func TestTextArea_NoHorizontalScrollIfFits(t *testing.T) {
 	eng.Frame()
 
 	// Get computed max scroll.
-	v := doc.Layout()
+	v := dom.LayoutOf(doc)
 	maxSX, maxSY := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {
@@ -620,7 +622,7 @@ func TestTextArea_NoHorizontalScrollIfFits_WithVerticalScrollbar(t *testing.T) {
 	eng.Frame()
 
 	// Get computed max scroll.
-	v := doc.Layout()
+	v := dom.LayoutOf(doc)
 	maxSX, maxSY := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {
@@ -649,7 +651,7 @@ func TestTextArea_NoHorizontalScrollIfWrapped(t *testing.T) {
 	eng.Mount(txa)
 	eng.Frame()
 
-	v := doc.Layout()
+	v := dom.LayoutOf(doc)
 	maxSX, _ := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {

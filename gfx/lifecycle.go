@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 )
@@ -20,16 +21,6 @@ const (
 	QuitExplicitly
 )
 
-// QuitAction is the app's final decision on a refusable quit.
-type QuitAction uint8
-
-const (
-	// QuitAllow accepts the request.
-	QuitAllow QuitAction = iota
-	// QuitRefuse keeps the app running.
-	QuitRefuse
-)
-
 type appPhase uint8
 
 const (
@@ -41,11 +32,7 @@ const (
 )
 
 type lifecycle struct {
-
-	// Hooks registered before Run.
-	start   func(context.Context) error
-	request func() QuitAction
-	stop    func()
+	start func(context.Context) error
 
 	// App thread state and cancellation.
 	ctx        context.Context
@@ -56,7 +43,7 @@ type lifecycle struct {
 
 	// Outstanding quit votes and shutdown acknowledgement.
 	vote     *quitVote
-	decision QuitAction
+	refused  bool
 	answered bool
 	stopDone bool
 }
@@ -72,13 +59,16 @@ type quitVote struct {
 // ends at Stop. An error ends Run.
 func (a *App) OnStart(fn func(context.Context) error) { a.life.start = fn }
 
-// OnQuitRequested registers the app loop's final vote before Run. Cancellation
-// and display loss bypass both window and app votes.
-func (a *App) OnQuitRequested(fn func() QuitAction) { a.life.request = fn }
+// OnStop is shorthand for AddEventListener(event.EventStop, ...).
+func (a *App) OnStop(fn func()) {
+	a.AddEventListener(event.EventStop, func(event.Event) { fn() })
+}
 
-// OnStop registers cleanup before Run. It runs once on the app loop before
-// the remaining windows close.
-func (a *App) OnStop(fn func()) { a.life.stop = fn }
+// OnQuitRequested is shorthand for AddEventListener(event.EventQuitRequest, ...).
+// Call PreventDefault to cancel the application's final quit vote.
+func (a *App) OnQuitRequested(fn event.Listener) {
+	a.AddEventListener(event.EventQuitRequest, fn)
+}
 
 func (a *App) quitTimeout() time.Duration {
 	if d := a.cfg.QuitDeadline; d > 0 {
@@ -103,7 +93,7 @@ func (a *App) askWindows() {
 	a.life.phase = askingWindows
 	a.life.vote = v
 	for _, w := range a.hosts {
-		if w.eng.IsClosed() || !w.listens() {
+		if w.eng.IsClosed() {
 			continue
 		}
 		v.waiting[w.id] = struct{}{}
@@ -148,7 +138,7 @@ func (a *App) advance() {
 	}
 	if l.phase == askingApp && l.answered {
 		l.answered = false
-		if l.decision == QuitRefuse {
+		if l.refused {
 			l.phase = running
 			return
 		}
@@ -179,24 +169,18 @@ func (a *App) finishWindowVote() {
 		return
 	}
 	l.vote = nil
-	if l.request == nil {
-		a.beginStop()
-		return
-	}
 	l.phase = askingApp
 	a.callbacks.post(a.requestAppVote)
 }
 
 func (a *App) requestAppVote() {
-	answer := a.life.request()
-	a.callbacks.checkpoint(func() {
-		a.postAppVote(answer)
-	})
-}
+	if a.life.ctx != nil && a.life.ctx.Err() != nil {
+		return
+	}
 
-func (a *App) postAppVote(answer QuitAction) {
+	refused := a.emit(event.EventQuitRequest).DefaultPrevented()
 	a.schedule(func() {
-		a.life.decision, a.life.answered = answer, true
+		a.life.refused, a.life.answered = refused, true
 	})
 }
 
@@ -218,9 +202,7 @@ func (a *App) beginStop() {
 }
 
 func (a *App) runStopHook() {
-	if a.life.stop != nil {
-		a.life.stop()
-	}
+	a.emit(event.EventStop)
 	a.callbacks.checkpoint(a.postStopDone)
 }
 

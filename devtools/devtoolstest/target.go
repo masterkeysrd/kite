@@ -33,7 +33,6 @@ var _ inspector.Target = Target{}
 func (Target) InspectionSnapshot() *inspector.InspectorPayload { return &inspector.InspectorPayload{} }
 func (Target) DebugXRay() bool                                 { return false }
 func (Target) SetDebugXRay(bool)                               {}
-func (Target) OnStop(func())                                   {}
 func (Target) OnFrameRendered(func())                          {}
 func (Target) PostMacro(fn func())                             { fn() }
 func (Target) RequestFrame()                                   {}

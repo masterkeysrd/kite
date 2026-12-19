@@ -39,17 +39,17 @@ const (
 	dashboardHeight = data.Lines * cellHeight
 )
 
-func BenchmarkEngine_RepaintScaling(b *testing.B) {
+func BenchmarkWindow_RepaintScaling(b *testing.B) {
 	for _, rows := range []int{200, 2_000, 10_000} {
 		b.Run(fmt.Sprintf("rows=%d", rows), func(b *testing.B) {
 			driver := &benchmarkDriver{}
-			eng, _ := mountDashboardWithDriver(b, data.NewDashboardRows(rows), driver)
+			win, _ := mountDashboardWithDriver(b, data.NewDashboardRows(rows), driver)
 			for range 2 {
-				eng.Flush()
+				win.Flush()
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				eng.Flush()
+				win.Flush()
 			}
 			b.ReportMetric(float64(driver.glyphs), "glyphs/frame")
 		})
@@ -65,12 +65,12 @@ func mountDashboardWithDriver(
 	d data.Dashboard,
 	driver *benchmarkDriver,
 ) (*gfxtest.Window, []dom.TextNode) {
-	eng := gfxtest.NewWindow(tb, gfxtest.WindowConfig{
+	win := gfxtest.NewWindow(tb, gfxtest.WindowConfig{
 		Width:  dashboardWidth,
 		Height: dashboardHeight,
 		Frames: driver,
 	})
-	tb.Cleanup(eng.Close)
+	tb.Cleanup(win.Close)
 
 	full := style.Pct(100)
 	border := style.Border{Widths: style.EdgesXY(cellWidth, cellHeight), Color: style.RGB(200, 200, 200)}
@@ -92,7 +92,7 @@ func mountDashboardWithDriver(
 	badgeStyle := style.S().Background(style.RGB(100, 200, 100)).Padding(0, cellWidth)
 	titles := make([]dom.TextNode, len(d.Rows))
 	for i, row := range d.Rows {
-		titles[i] = element.NewTextNode(eng.Document(), row.Title)
+		titles[i] = element.NewTextNode(win.Document(), row.Title)
 		content.AddChild(element.Box(
 			element.Box(titles[i]).Style(titleStyle),
 			element.Box(row.Badge).Style(badgeStyle),
@@ -102,8 +102,9 @@ func mountDashboardWithDriver(
 	main := element.Box(sidebar, content).Style(style.S().Width(full).Height(full).
 		Display(style.DisplayFlex).FlexDirection(style.FlexRow))
 	rootStyle := columns.Width(full).Height(full).LineHeight(cellHeight)
-	eng.Body().AppendChild(element.Box(header, main).Style(rootStyle))
-	return eng, titles
+	win.Body().AppendChild(element.Box(header, main).Style(rootStyle))
+
+	return win, titles
 }
 
 func BenchmarkEngine_RealisticApp(b *testing.B) {
@@ -126,15 +127,15 @@ func TestDashboardUnchangedAllocations(t *testing.T) {
 	}
 
 	driver := new(benchmarkDriver)
-	eng, _ := mountDashboardWithDriver(t, data.NewDashboard(), driver)
+	win, _ := mountDashboardWithDriver(t, data.NewDashboard(), driver)
 	for range 2 {
-		eng.Flush()
+		win.Flush()
 	}
 
 	const runs = 100
 	allocs := testing.AllocsPerRun(runs, func() {
 		before := driver.draws
-		eng.Flush()
+		win.Flush()
 		if driver.draws != before+1 {
 			t.Fatalf("draws per flush = %d, want 1", driver.draws-before)
 		}
@@ -145,13 +146,14 @@ func TestDashboardUnchangedAllocations(t *testing.T) {
 }
 
 func TestDashboardVisibleRows(t *testing.T) {
-	eng, titles := mountDashboard(t, data.NewDashboard())
-	eng.Flush()
-	layout := eng.Document().Layout()
+	win, titles := mountDashboard(t, data.NewDashboard())
+	win.Flush()
+	layout := win.Layout()
 	content, ok := layout.GetBoundingClientRect(titles[0].Parent().Parent().Parent())
 	if !ok {
 		t.Fatal("content has no bounds")
 	}
+
 	viewport := gfx.Rect{Size: gfx.Size{Width: dashboardWidth, Height: dashboardHeight}}
 	clip := viewport.Intersect(content)
 	for i, title := range titles {

@@ -54,13 +54,17 @@ func NewCanvas(doc dom.Document, width, height int, mode CanvasMode) *CanvasElem
 // Context returns the stable drawing context for use on the window loop.
 func (c *CanvasElement) Context() *CanvasContext { return &c.ctx }
 
-// Resize clears the bitmap and dispatches resize when size or mode changes.
+// Resize clears the bitmap and dispatches canvasresize when size or mode changes.
 func (c *CanvasElement) Resize(width, height int, mode CanvasMode) {
 	if c.resize(width, height, mode) {
 		internaldom.AsDirtyElement(c).MarkStyleDirty()
 		c.ctx.source.Invalidate()
 		s := c.ctx.size
-		c.DispatchEvent(event.NewResizeEvent(float32(s.Width), float32(s.Height)))
+		c.DispatchEvent(&event.ResizeEvent{
+			BaseEvent: *event.NewBaseEvent(event.EventCanvasResize, c, false),
+			Width:     float32(s.Width),
+			Height:    float32(s.Height),
+		})
 	}
 }
 

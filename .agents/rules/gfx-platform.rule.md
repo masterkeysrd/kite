@@ -51,6 +51,8 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   `KITE_GFX_RASTERIZER` and `KITE_GFX_DEBUG` (`AppConfig`).
 
 **Handles and state**
+- The handle is the host event target. Change listeners during setup, on its loop while
+  open, or through `App.Update` while closed. Keep registrations across reopen.
 - `CreateWindow` builds a closed document without native resources, tasks or effects.
   Use `ui.CreateRoot(win.Body())` from `gfx/ui` or an app-owned element, not an engine accessor.
   `Root.Render` queues work through `Host.Schedule`. Drain setup tasks, including the
@@ -71,13 +73,15 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   `SetFullscreen` are mandatory async commands gated by `CapWindowState` and `CapFullscreen`.
   Web reports browser fullscreen but answers false to all four commands.
 - Use `gfx.ViewOf` for code shared by windows and panels, `gfx.WindowOf` or `gfx.PanelOf`
-  for role-specific features. Hooks wrap these lookups and `OnStateChange`.
-  `gfx.View` identifies the owner. Read geometry through `Document.Layout()`.
+  for role-specific features. Hooks wrap these lookups and `statechange`.
+  `gfx.View` identifies the owner. Hosts own their dispatcher and geometry provider.
+  Read geometry through `Host.Layout()` on the host loop. Use the concrete handle's
+  `Loop()` for scheduling. Event shortcuts belong only on concrete types.
 - Setters return nothing and are safe from any goroutine. Native effects run on the main
   thread through the platform command queue; document changes go through `eng.PostMacro` on the
-  host goroutine. The outcome shows in `State()` (actual) and `OnStateChange`; `Config()` holds
+  host goroutine. The outcome shows in `State()` (actual) and `statechange`; `Config()` holds
   requested values.
-- One change event (`EventWindowStateChange` with a `Changed` mask), never one per property.
+- One change event (`EventStateChange` with a `Changed` mask), never one per property.
   Values a backend can't read are zero with a `…Known` flag, never a magic number.
 
 **Window chrome (menus, titlebar, controls)**
@@ -194,12 +198,13 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
 - `Run(ctx)` owns the main thread once. Poll, handle app events,
   execute one snapshot of actions, then advance the lifecycle. Never dispatch document
   events on the pump. `TestEveryWindowDrawsWhileMainBlocked` guards window independence.
-- `Quit` never waits. OS quit, `Quit` and last-window policy ask listening windows by
-  message, then `OnQuitRequested`. `QuitAuto` follows `Traits.StayAfterLastWindow`;
+- `Quit` never waits. OS quit, `Quit` and last-window policy send `closerequest` to
+  every open host before `quitrequest`. Never inspect listeners across loops.
+  `QuitAuto` follows `Traits.StayAfterLastWindow`;
   a tray suppresses automatic quit. A silent window allows at `Traits.QuitDeadline`
   unless `AppConfig.QuitDeadline` overrides it. Cancellation and display loss skip votes.
-- One app goroutine runs tray clicks, `OnQuitRequested` and `OnStop`. Cancel the startup
-  context and run `OnStop` before closing windows. Poll through `WindowsClosed` before
+- One app goroutine runs tray clicks, `quitrequest` and `stop`. Cancel the startup
+  context and run `stop` before closing windows. Poll through `WindowsClosed` before
   `Backend.Close` joins the renderer (`TestRunClosesWindowsBeforeBackend`). Only the
   program installs signal handlers, with `signal.NotifyContext`.
 

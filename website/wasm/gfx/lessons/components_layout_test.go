@@ -93,10 +93,8 @@ func TestNarrowLessonToolbars(t *testing.T) {
 
 func TestGfxGuideGridPresets(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{
-		Headless: gfxtest.WindowConfig{Width: 520, Height: 300},
+		Headless: gfxtest.WindowConfig{Width: 520, Height: 300, Start: time.Unix(0, 0)},
 	})
-	clock := &gfxGuideGridClock{Window: env.Window}
-	env.Window.Document().SetHost(clock)
 	env.Window.Body().AppendChild(gridLayout())
 	env.Flush()
 
@@ -121,7 +119,7 @@ func TestGfxGuideGridPresets(t *testing.T) {
 		t.Helper()
 		for _, id := range []string{"grid-compact", "grid-split", "grid-wide"} {
 			gfxGuideLessonBounds(t, env, id)
-			computed, ok := style.ComputedFor(env.GetNodeByID(id))
+			computed, ok := env.GetComputedStyle(env.GetNodeByID(id))
 			selected := computed.Background == gridLayoutActiveButton.BackgroundOpt().Value()
 			if !ok || selected != (id == want) {
 				t.Errorf("button %s: selected=%t, want %t", id, selected, id == want)
@@ -129,7 +127,7 @@ func TestGfxGuideGridPresets(t *testing.T) {
 		}
 	}
 	advance := func(dt time.Duration) {
-		clock.elapsed += dt
+		env.Window.Driver.Advance(dt)
 		env.Flush()
 	}
 
@@ -169,17 +167,6 @@ func TestGfxGuideGridPresets(t *testing.T) {
 	advance(gridLayoutDuration)
 	assertActive("grid-split")
 	assertFraction(cpuFraction(), split)
-}
-
-type gfxGuideGridClock struct {
-	*gfxtest.Window
-	elapsed time.Duration
-}
-
-func (c *gfxGuideGridClock) RequestAnimationFrame(frame func(time.Time)) func() {
-	return c.Window.RequestAnimationFrame(func(time.Time) {
-		frame(time.Unix(0, int64(c.elapsed)))
-	})
 }
 
 func gfxGuideLessonBounds(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {

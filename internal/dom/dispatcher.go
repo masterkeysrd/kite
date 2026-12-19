@@ -12,20 +12,27 @@ import (
 // Dispatcher routes events on one document loop. Nested calls reserve disjoint
 // regions of the path and retargeting buffers until their listeners return.
 type Dispatcher struct {
+	// Host is the document's event parent, fixed before the loop starts.
+	Host dom.Host
+	// Scope belongs to the loop, including loops without a document.
+	Scope     callbackScope
 	paths     []event.EventTarget
 	targets   []event.EventTarget
 	listeners []*interest.Registration[event.Listener]
 }
 
-var detachedDispatchers = sync.Pool{New: func() any { return NewDispatcher() }}
+var detachedDispatchers struct {
+	sync.Mutex
+	free []*Dispatcher
+}
 
 // NewDispatcher creates a dispatcher for one loop.
 func NewDispatcher() *Dispatcher { return &Dispatcher{} }
 
 // DispatcherFor returns the owning dispatcher or an independent one for an orphan.
 func DispatcherFor(doc dom.Document) *Dispatcher {
-	if d, ok := doc.(*Document); ok && d != nil && d.Dispatcher != nil {
-		return d.Dispatcher
+	if d := dispatcherOf(doc); d != nil {
+		return d
 	}
 
 	return NewDispatcher()
@@ -33,21 +40,52 @@ func DispatcherFor(doc dom.Document) *Dispatcher {
 
 // DispatchEvent routes e through the logical ancestry of target on its owning loop.
 func DispatchEvent(target dom.Node, e event.Event) {
-	doc, _ := target.OwnerDocument().(*Document)
-	if doc != nil && doc.Dispatcher != nil && target.IsConnected() {
-		doc.Dispatcher.dispatchFrom(target, e)
+	doc := target.OwnerDocument()
+	if d := dispatcherOf(doc); d != nil {
+		d.dispatchFrom(target, e)
 
 		return
 	}
 
-	d := detachedDispatchers.Get().(*Dispatcher)
-	defer detachedDispatchers.Put(d)
+	d := acquireDetached()
+	defer releaseDetached(d)
+	if doc != nil {
+		d.Host = doc.Host()
+	}
 	d.dispatchFrom(target, e)
+}
+
+func acquireDetached() *Dispatcher {
+	pool := &detachedDispatchers
+	pool.Lock()
+	defer pool.Unlock()
+
+	if len(pool.free) == 0 {
+		return NewDispatcher()
+	}
+
+	last := len(pool.free) - 1
+	d := pool.free[last]
+	pool.free[last] = nil
+	pool.free = pool.free[:last]
+
+	return d
+}
+
+func releaseDetached(d *Dispatcher) {
+	const retainedDispatchers = 8
+	d.Host = nil
+	pool := &detachedDispatchers
+	pool.Lock()
+	if len(pool.free) < retainedDispatchers {
+		pool.free = append(pool.free, d)
+	}
+	pool.Unlock()
 }
 
 func (d *Dispatcher) dispatchFrom(target dom.Node, e event.Event) {
 	start := len(d.paths)
-	d.paths = appendEventPath(d.paths, target)
+	d.paths = AppendEventPath(d.paths, target)
 	defer func() {
 		clear(d.paths[start:])
 		d.paths = d.paths[:start]
@@ -56,9 +94,9 @@ func (d *Dispatcher) dispatchFrom(target dom.Node, e event.Event) {
 	d.Dispatch(e, d.paths[start:])
 }
 
-// Overlays stay parentless to avoid normal-flow layout, so their event paths
-// continue at the anchor instead of a layout parent.
-func appendEventPath(path []event.EventTarget, target dom.Node) []event.EventTarget {
+// AppendEventPath appends the root-to-target nodes on the owning loop.
+// Overlays continue at the anchor instead of a layout parent.
+func AppendEventPath(path []event.EventTarget, target dom.Node) []event.EventTarget {
 	start := len(path)
 	for node := target; node != nil; node = eventParent(node) {
 		path = append(path, node)
@@ -142,7 +180,18 @@ func (d *Dispatcher) propagate(e event.InternalEvent, path []event.EventTarget, 
 	}()
 
 	last := len(path) - 1
+	host := d.Host
+	_, documentRoot := path[0].(*Document)
+	if !documentRoot || e.Type() == event.EventLoad {
+		host = nil
+	}
+
 	e.SetPhase(event.PhaseCapture)
+	if host != nil {
+		e.SetTarget(targets[0])
+		e.SetCurrentTarget(host)
+		d.invoke(host, e, event.PhaseCapture)
+	}
 	for i, node := range path[:last] {
 		if e.PropagationStopped() {
 			return
@@ -175,6 +224,11 @@ func (d *Dispatcher) propagate(e event.InternalEvent, path []event.EventTarget, 
 			d.invoke(path[i], e, event.PhaseBubble)
 		}
 	}
+	if host != nil && !e.PropagationStopped() {
+		e.SetTarget(targets[0])
+		e.SetCurrentTarget(host)
+		d.invoke(host, e, event.PhaseBubble)
+	}
 }
 
 func (d *Dispatcher) invoke(target event.EventTarget, e event.Event, phase event.EventPhase) {
@@ -195,14 +249,14 @@ func (d *Dispatcher) invoke(target event.EventTarget, e event.Event, phase event
 
 	snapshot := d.listeners[start:]
 	if phase != event.PhaseBubble {
-		invokeGroup(target, e, snapshot, event.PhaseCapture)
+		d.invokeGroup(target, e, snapshot, event.PhaseCapture)
 	}
 	if phase == event.PhaseBubble || (phase == event.PhaseTarget && !e.PropagationStopped()) {
-		invokeGroup(target, e, snapshot, event.PhaseBubble)
+		d.invokeGroup(target, e, snapshot, event.PhaseBubble)
 	}
 }
 
-func invokeGroup(
+func (d *Dispatcher) invokeGroup(
 	target event.EventTarget,
 	e event.Event,
 	snapshot []*interest.Registration[event.Listener],
@@ -215,22 +269,16 @@ func invokeGroup(
 		if reg.Once {
 			target.RemoveRegistration(reg.ID)
 		}
-		invokeListener(target, reg.Listener, e)
+		if d.Scope != nil {
+			d.Scope.AssertInTask()
+			d.Scope.InvokeListener(reg.Listener, e)
+		} else {
+			reg.Listener(e)
+		}
 		if e.PropagationStopped() {
 			return
 		}
 	}
-}
-
-func invokeListener(target event.EventTarget, fn event.Listener, e event.Event) {
-	if node, ok := target.(dom.Node); ok {
-		if doc, ok := node.OwnerDocument().(*Document); ok && doc != nil && doc.Callbacks != nil {
-			doc.Callbacks.InvokeListener(fn, e)
-
-			return
-		}
-	}
-	fn(e)
 }
 
 func (d *Dispatcher) retarget(path []event.EventTarget) []event.EventTarget {

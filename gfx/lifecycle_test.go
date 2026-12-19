@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
+	"github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 )
@@ -47,6 +48,37 @@ func (b *lifecycleBackend) PollEvents(until time.Time, buf []backend.RawEvent) [
 	return b.Backend.PollEvents(until, buf)
 }
 
+func TestHostPath(t *testing.T) {
+	for _, kind := range []event.EventType{event.EventKeyDown, event.EventClick} {
+		t.Run(string(kind), func(t *testing.T) {
+			app, err := New(newLifecycleBackend(backend.Traits{}), AppConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			win := app.CreateWindow(WindowConfig{})
+			t.Cleanup(win.Destroy)
+			doc, body := win.Document(), win.Body()
+			var calls []event.EventTarget
+			record := func(e event.Event) {
+				calls = append(calls, e.CurrentTarget())
+				if e.Target() != body {
+					t.Errorf("target = %T, want body", e.Target())
+				}
+			}
+			for _, target := range []event.EventTarget{app, win, doc} {
+				target.AddEventListener(kind, record, event.Capture())
+				target.AddEventListener(kind, record)
+			}
+			body.AddEventListener(kind, record)
+			dom.DispatchEvent(body, event.NewBaseEvent(kind, body, true))
+			want := []event.EventTarget{win, doc, body, doc, win}
+			if !slices.Equal(calls, want) {
+				t.Errorf("path = %v, want %v", calls, want)
+			}
+		})
+	}
+}
+
 func TestWindowLifecycle(t *testing.T) {
 	for _, mode := range []string{"default", "hidden", "prevented"} {
 		t.Run(mode, func(t *testing.T) {
@@ -65,14 +97,18 @@ func TestWindowLifecycle(t *testing.T) {
 			}
 			var got []event.EventType
 			log := func(e event.Event) { got = append(got, e.Type()) }
+			unexpected := func(e event.Event) { t.Errorf("unexpected capture of %s", e.Type()) }
+
+			w.AddEventListener(event.EventLoad, unexpected, event.Capture())
+			w.Document().AddEventListener(event.EventReadyToShow, unexpected, event.Capture())
 			w.Document().AddEventListener(event.EventLoad, func(e event.Event) {
 				if len(got) > 0 && body.ID() != "updated" {
 					t.Error("load ran before the queued update")
 				}
 				log(e)
 			})
-			w.Document().AddEventListener(event.EventClose, log)
-			w.OnReadyToShow(func(e event.Event) {
+			w.AddEventListener(event.EventClose, log)
+			w.AddEventListener(event.EventReadyToShow, func(e event.Event) {
 				log(e)
 				if mode == "prevented" {
 					e.PreventDefault()
@@ -87,7 +123,7 @@ func TestWindowLifecycle(t *testing.T) {
 				}
 			})
 			votes := 0
-			w.OnCloseRequested(func(e event.Event) {
+			w.AddEventListener(event.EventCloseRequest, func(e event.Event) {
 				log(e)
 				votes++
 				if votes == 1 {
@@ -95,7 +131,7 @@ func TestWindowLifecycle(t *testing.T) {
 					w.Close()
 				}
 			})
-			w.Document().AddEventListener(event.EventVisibilityChange, func(e event.Event) {
+			w.AddEventListener(event.EventVisibilityChange, func(e event.Event) {
 				log(e)
 				if votes == 0 {
 					w.Close()
@@ -131,7 +167,13 @@ func TestWindowLifecycle(t *testing.T) {
 						}
 						body.SetID("updated")
 					})
-					w.Open().Catch(func(err error) { t.Error(err); cancel() })
+					a.Update(ctx, func() {
+						w.AddEventListener(event.EventReadyToShow, unexpected).Cancel()
+						w.Open().Catch(func(err error) {
+							t.Error(err)
+							cancel()
+						})
+					})
 					return
 				}
 				cancel()
@@ -199,13 +241,13 @@ func TestWindowFocusAndPause(t *testing.T) {
 				}
 				b.driver.Windows()[0].Inject(&backend.RawFocusEvent{Focused: true})
 			})
-			w.Document().AddEventListener(event.EventWindowFocus, func(event.Event) {
+			w.AddEventListener(event.EventActivate, func(event.Event) {
 				if !w.Focused() || a.FocusedWindow() != w {
 					t.Error("focus missing during focus event")
 				}
 				b.driver.Windows()[0].Inject(&backend.RawFocusEvent{Focused: false})
 			})
-			w.Document().AddEventListener(event.EventWindowBlur, func(event.Event) {
+			w.AddEventListener(event.EventDeactivate, func(event.Event) {
 				if w.Focused() || a.FocusedWindow() != nil {
 					t.Error("focus retained during blur event")
 				}
@@ -294,8 +336,7 @@ func TestQuitSources(t *testing.T) {
 			var started context.Context
 			var startErr error
 			w := a.CreateWindow(WindowConfig{})
-			doc := w.Document()
-			doc.AddEventListener(event.EventCloseRequest, func(e event.Event) {
+			w.AddEventListener(event.EventCloseRequest, func(e event.Event) {
 				ev, ok := e.(*event.CloseRequestEvent)
 				want := event.CloseReasonQuit
 				if tc.name == "policy" {
@@ -306,7 +347,7 @@ func TestQuitSources(t *testing.T) {
 				}
 				votes.Add(1)
 			})
-			doc.AddEventListener(event.EventClose, func(event.Event) {
+			w.AddEventListener(event.EventClose, func(event.Event) {
 				if tc.name != "policy" && stops.Load() != 1 {
 					t.Error("close before OnStop")
 				}
@@ -338,12 +379,12 @@ func TestQuitSources(t *testing.T) {
 				}
 				return startErr
 			})
-			a.OnQuitRequested(func() QuitAction {
+			a.OnQuitRequested(func(e event.Event) {
 				if votes.Load() != tc.votes {
 					t.Error("app voted before windows")
 				}
 				hooks.Add(1)
-				return QuitRefuse
+				e.PreventDefault()
 			})
 			b.beforePoll = func() {
 				if hooks.Load() > 0 && a.life.phase == running {
@@ -395,9 +436,17 @@ func TestWindowQuitVotes(t *testing.T) {
 			defer cancel()
 			var refused atomic.Bool
 			var hooks atomic.Int32
+			var frozenAt atomic.Pointer[time.Time]
 			for i := range 2 {
 				eng := a.TestWindow(WindowConfig{}).host
-				eng.Document().AddEventListener(event.EventCloseRequest, func(e event.Event) {
+				checkpoint := false
+				host.Target(eng).AddEventListener(event.EventCloseRequest, func(event.Event) {
+					eng.Scheduler().QueueMicrotask(func() { checkpoint = true })
+				})
+				host.Target(eng).AddEventListener(event.EventCloseRequest, func(e event.Event) {
+					if !checkpoint {
+						t.Error("missing checkpoint between host listeners")
+					}
 					if i == 1 && tc.name == "one refusal" {
 						e.PreventDefault()
 						refused.Store(true)
@@ -408,6 +457,8 @@ func TestWindowQuitVotes(t *testing.T) {
 				}
 				if i == 1 && tc.name == "silent" {
 					eng.PostMacro(func() {
+						now := time.Now()
+						frozenAt.Store(&now)
 						a.Quit()
 						<-ctx.Done()
 					})
@@ -418,11 +469,16 @@ func TestWindowQuitVotes(t *testing.T) {
 					cancel()
 				}
 			}
-			a.OnQuitRequested(func() QuitAction {
+			a.AddEventListener(event.EventQuitRequest, func(event.Event) {
+				if tc.name == "silent" {
+					start := frozenAt.Load()
+					if start == nil || time.Since(*start) < tc.deadline {
+						t.Error("application voted before the silent host deadline")
+					}
+				}
 				hooks.Add(1)
-				return QuitAllow
 			})
-			a.OnStop(cancel)
+			a.AddEventListener(event.EventStop, func(event.Event) { cancel() })
 			if err := a.Run(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -484,7 +540,7 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			eng := host.New(host.Options{Width: 50, Height: 50, Hidden: true})
+			eng := host.NewForHandle(host.Options{Width: 50, Height: 50, Hidden: true})
 			answers := 0
 			open := func() {
 				a.startPopup(popup.OpenRequest{
@@ -499,7 +555,7 @@ func TestStopRejectsPendingOpen(t *testing.T) {
 				}, nil)
 			}
 			if source == "stop hook" {
-				a.OnStop(open)
+				a.AddEventListener(event.EventStop, func(event.Event) { open() })
 				a.Quit()
 			} else {
 				a.OnStart(func(ctx context.Context) error {

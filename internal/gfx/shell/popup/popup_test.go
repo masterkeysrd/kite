@@ -111,6 +111,7 @@ func newPopupRig(
 		Traits: traits,
 		Main:   func(fn func()) { r.main = append(r.main, fn) },
 		Open: func(req OpenRequest) {
+			host.BindHost(req.Engine, req.Engine)
 			req.Bind(func(m MenuPlacement) {
 				m.Screen(m.Child.Anchor.Origin)
 			}, window.Hide, func(done func()) {

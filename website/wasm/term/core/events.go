@@ -161,7 +161,7 @@ func ClickPropagation() dom.Element {
 				sched = term.Scheduler()
 				mu.Unlock()
 				closeOnce.Do(func() {
-					term.OnClose(shutdown)
+					term.AddEventListener(event.EventStop, func(event.Event) { shutdown() })
 				})
 				return
 			}

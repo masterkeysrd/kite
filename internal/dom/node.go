@@ -397,7 +397,7 @@ func (b *BaseNode) adopt(newDoc dom.Document) {
 	}
 	b.ownerDocument = newDoc
 	if el, ok := b.self.(*Element); ok && el.loopCache != nil {
-		el.loopCache.SetLoop(newDoc.Loop())
+		el.loopCache.SetLoop(LoopFor(newDoc))
 	}
 
 	// Standard children.

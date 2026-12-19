@@ -1,6 +1,10 @@
 package host
 
-import "github.com/masterkeysrd/kite/core/event"
+import (
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+)
 
 type ownerBox struct{ v any }
 
@@ -69,11 +73,23 @@ func ClaimOwner(e *Window, v any) any {
 	return e.owner.Load().v
 }
 
-// DeliverToDocument dispatches ev on e's document through the normal
-// capture, target and bubble phases.
-func DeliverToDocument(e *Window, ev event.Event) {
+// DeliverToHost dispatches ev to the handle on its loop.
+func DeliverToHost(e *Window, ev event.Event) {
 	if e == nil || e.IsClosed() {
 		return
 	}
-	e.deliver(e.doc, ev)
+	e.emit(ev)
+}
+
+func (e *Window) emit(ev event.Event) {
+	e.loop.DispatchHost(e.dispatch, ev)
+}
+
+// Target returns the handle on the window loop.
+func Target(e *Window) dom.Host { return e.dispatch.Host }
+
+// BindHost assigns the public event target before the first loop turn.
+func BindHost(e *Window, target dom.Host) {
+	internaldom.BindHost(e.doc, target)
+	e.dispatch.Host = target
 }

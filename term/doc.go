@@ -1,6 +1,11 @@
 // Package term builds terminal user interfaces around a logical DOM. Input events
-// travel through that tree in capture, target, and bubble phases. Each frame,
-// the engine resolves styles, lays out elements in terminal cells, and paints
+// travel from the [Engine] host through its document to the target and bubble
+// back to the host. The engine is both the host and the application for one
+// screen and one document. [TerminalFrom] returns that same engine. It receives
+// resize and activation events, then stop and close on unconditional shutdown.
+// There is no quit vote. On the document loop, TerminalFrom(doc).GetComputedStyle(n)
+// returns a copy of the resolved style and may refresh pending style and layout.
+// Each frame the engine resolves styles, lays out elements in cells, and paints
 // the result to the application's chosen backend. The document loop delivers
 // discrete input as tasks and combines motion, wheel and resize per frame.
 //
