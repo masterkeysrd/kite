@@ -4,6 +4,8 @@
 //
 // Supported directives above a library interface:
 //
+//	//gencabi:build linux               Include only for this exact -build value
+//
 //	//gencabi:lib path1 [fallback2...]   Shared library / framework candidate paths for purego.Dlopen
 //	//gencabi:flags RTLD_LAZY|RTLD_LOCAL Optional dlopen flags (default: RTLD_LAZY|RTLD_LOCAL)
 //	//gencabi:struct myLib               Override generated struct type name (defaults to interface name)
@@ -14,6 +16,7 @@
 //	//gencabi:syscall c_func_name        Bind raw address + emit Rule-4 purego.SyscallN wrapper method
 //	//gencabi:addr c_symbol_name         Bind raw dlsym uintptr field on struct
 //	//gencabi:deref c_global_ptr_name    Bind and dereference *(**uintptr) global pointer symbol
+//	//gencabi:wrap                       Emit one parameter per line for a long typed binding
 //	//gencabi:optional                   Allow missing symbol (leaves field zero instead of failing load)
 //
 // Usage:

@@ -45,6 +45,17 @@ func run(cfg config) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	selected := spec.Libs[:0]
+	for _, lib := range spec.Libs {
+		if lib.Build == "" || lib.Build == cfg.buildTag {
+			selected = append(selected, lib)
+		}
+	}
+	if len(selected) == 0 {
+		return nil, fmt.Errorf("no library matches -build %q", cfg.buildTag)
+	}
+	spec.Libs = selected
+
 	hint := cfg.hint
 	if hint == "" {
 		hint = "internal/tools/gencabi"

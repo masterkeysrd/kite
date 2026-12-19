@@ -26,6 +26,7 @@ type symbolSpec struct {
 	CName      string
 	Kind       bindKind
 	Optional   bool
+	Wrap       bool
 	Params     []codegen.Param
 	ReturnType string
 	Doc        string
@@ -35,6 +36,7 @@ type libSpec struct {
 	Name       string // interface name
 	StructName string // generated Go struct name
 	Candidates []string
+	Build      string
 	Flags      string // e.g. "RTLD_LAZY|RTLD_LOCAL"
 	Symbols    []symbolSpec
 }
@@ -138,6 +140,8 @@ func parseLib(fset *token.FileSet, name string, doc *ast.CommentGroup, it *ast.I
 					return lib, err
 				}
 				lib.Candidates = append(lib.Candidates, tokens...)
+			case strings.HasPrefix(text, "gencabi:build "):
+				lib.Build = strings.TrimSpace(strings.TrimPrefix(text, "gencabi:build "))
 			case strings.HasPrefix(text, "gencabi:flags "):
 				lib.Flags = strings.TrimSpace(strings.TrimPrefix(text, "gencabi:flags "))
 			case strings.HasPrefix(text, "gencabi:struct "):
@@ -193,6 +197,8 @@ func parseSymbol(fset *token.FileSet, name string, doc *ast.CommentGroup, ft *as
 				sym.Kind = bindDeref
 				sym.CName = strings.TrimSpace(strings.TrimPrefix(text, "gencabi:deref "))
 				hasKind = true
+			case text == "gencabi:wrap":
+				sym.Wrap = true
 			case text == "gencabi:optional":
 				sym.Optional = true
 			default:

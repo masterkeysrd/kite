@@ -28,6 +28,14 @@ type window interface {
 }
 
 type unrelated interface{}
+
+//gencabi:build linux
+//gencabi:lib libother.so
+type linuxOnly interface {
+	//gencabi:sym lookup
+	//gencabi:wrap
+	lookup(id uintptr, out *byte) int32
+}
 `
 	cfg := config{pkgDir: t.TempDir(), specFile: "spec.go", outFile: "out.go"}
 	path := filepath.Join(cfg.pkgDir, cfg.specFile)
@@ -46,6 +54,16 @@ type unrelated interface{}
 	cfg.check = true
 	if changed, err := run(cfg); err != nil || len(changed) != 0 {
 		t.Fatalf("shared spec changed %v: %v", changed, err)
+	}
+
+	cfg.buildTag = "linux"
+	cfg.check = false
+	if _, err := run(cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(cfg.pkgDir, cfg.outFile))
+	if err != nil || !strings.Contains(string(data), "func(\n\t\tid uintptr,\n\t\tout *byte,") {
+		t.Fatalf("missing wrapped Linux signature: %s, %v", data, err)
 	}
 }
 

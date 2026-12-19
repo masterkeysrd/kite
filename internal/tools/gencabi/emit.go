@@ -47,7 +47,7 @@ func renderCABI(spec *parsedCABISpec, buildTag, hint string) ([]byte, error) {
 			for _, sym := range lib.Symbols {
 				switch sym.Kind {
 				case bindFunc:
-					s.Field(sym.GoName, formatFuncType(sym.Params, sym.ReturnType))
+					s.Field(sym.GoName, formatFuncType(sym))
 				case bindSyscall:
 					s.Field(syscallFieldName(sym.GoName), "uintptr")
 				case bindAddr, bindDeref:
@@ -170,11 +170,13 @@ func formatFlagsExpr(raw string) string {
 	return strings.Join(parts, "|")
 }
 
-func formatFuncType(params []codegen.Param, ret string) string {
+func formatFuncType(sym symbolSpec) string {
 	var b strings.Builder
 	b.WriteString("func(")
-	for i, p := range params {
-		if i > 0 {
+	for i, p := range sym.Params {
+		if sym.Wrap {
+			b.WriteByte('\n')
+		} else if i > 0 {
 			b.WriteString(", ")
 		}
 		if p.Name != "" {
@@ -182,12 +184,19 @@ func formatFuncType(params []codegen.Param, ret string) string {
 			b.WriteByte(' ')
 		}
 		_, _ = fmt.Fprint(&b, p.Type)
+		if sym.Wrap {
+			b.WriteByte(',')
+		}
+	}
+	if sym.Wrap {
+		b.WriteByte('\n')
 	}
 	b.WriteByte(')')
-	if ret != "" {
+	if sym.ReturnType != "" {
 		b.WriteByte(' ')
-		b.WriteString(ret)
+		b.WriteString(sym.ReturnType)
 	}
+
 	return b.String()
 }
 
