@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -163,12 +164,10 @@ func (o *testObject) AddEventListener(typ event.EventType, fn event.Listener, op
 	return o.target.AddEventListener(typ, fn, opts...)
 }
 
-func (o *testObject) DispatchTo(e event.Event) {
-	o.target.DispatchTo(e)
-}
-
-func (o *testObject) DispatchToTarget(e event.Event) {
-	o.target.DispatchToTarget(e)
+func (o *testObject) ListenerSnapshot(
+	typ event.EventType,
+) interest.Snapshot[event.Listener] {
+	return o.target.ListenerSnapshot(typ)
 }
 
 func (o *testObject) RemoveRegistration(id uint64) {
@@ -340,7 +339,7 @@ var _ render.Object = (*testRender)(nil)
 // event types in order.
 func makeManager(root *testObject) (*focus.Manager, *[]event.EventType) {
 	doc := &testDocument{testObject: root}
-	dispatcher := event.NewDispatcher()
+	dispatcher := internaldom.NewDispatcher()
 	m := focus.NewManager(doc, dispatcher)
 
 	var captured []event.EventType
@@ -375,7 +374,7 @@ func TestManager_SetFocus_EmitsFocusevent(t *testing.T) {
 	link(root, a)
 	link(root, b)
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	doc := &testDocument{testObject: root}
 	m := focus.NewManager(doc, d)
 
@@ -742,7 +741,7 @@ func TestScope_PrunesDisconnectedScopes(t *testing.T) {
 // newBenchManager returns a Manager with a simple no-op dispatcher/resolver,
 // suitable for benchmarks that don't care about event dispatch.
 func newBenchManager(root *testObject) *focus.Manager {
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	doc := &testDocument{testObject: root}
 	return focus.NewManager(doc, d)
 }

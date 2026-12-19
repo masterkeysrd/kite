@@ -4,7 +4,52 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 )
+
+func TestNestedDispatchBuffers(t *testing.T) {
+	for _, typ := range []event.EventType{event.EventChange, event.EventClick} {
+		t.Run(string(typ), func(t *testing.T) {
+			doc := NewDocument()
+			outer := doc.Body()
+			inner := doc.CreateElement("nested", nil)
+			outer.AppendChild(inner)
+			first := event.NewBaseEvent(typ, outer, true)
+			second := event.NewBaseEvent(event.EventInput, inner, true)
+			calls := 0
+			outer.AddEventListener(typ, func(event.Event) { DispatchEvent(inner, second) })
+			doc.AddEventListener(typ, func(e event.Event) {
+				if e.Target() != outer {
+					t.Error("nested dispatch changed outer target")
+				}
+				calls++
+			})
+
+			const runs = 100
+			allocs := testing.AllocsPerRun(runs, func() { DispatchEvent(outer, first) })
+			if allocs != 0 || calls != runs+1 {
+				t.Errorf("allocations = %v, outer calls including warmup = %d", allocs, calls)
+			}
+		})
+	}
+}
+
+func TestListenerRegistrationAllocations(t *testing.T) {
+	doc := NewDocument()
+	for _, node := range []dom.Node{doc, doc.Body(), doc.CreateTextNode("", nil)} {
+		t.Run(node.NodeName(), func(t *testing.T) {
+			measure := func(target event.EventTarget) float64 {
+				return testing.AllocsPerRun(100, func() {
+					target.AddEventListener(event.EventClick, func(event.Event) {}).Cancel()
+				})
+			}
+
+			if got, want := measure(node), measure(event.NewTarget()); got != want {
+				t.Errorf("allocations per registration = %v, bare target = %v", got, want)
+			}
+		})
+	}
+}
 
 func TestNode_EventTarget(t *testing.T) {
 	doc := NewDocument()

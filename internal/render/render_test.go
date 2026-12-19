@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
@@ -13,8 +14,12 @@ type mockTarget struct{}
 func (m *mockTarget) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
 	return nil
 }
-func (m *mockTarget) DispatchTo(e event.Event)       {}
-func (m *mockTarget) DispatchToTarget(e event.Event) {}
+func (m *mockTarget) ListenerSnapshot(
+	typ event.EventType,
+) interest.Snapshot[event.Listener] {
+	return event.NewTarget().ListenerSnapshot(typ)
+}
+
 func (m *mockTarget) RemoveRegistration(id uint64)   {}
 func (m *mockTarget) EventTarget() event.EventTarget { return m }
 

@@ -624,7 +624,7 @@ func BenchmarkVDOMConstruction(b *testing.B) {
 
 func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	doc := dom.NewDocument()
-	fm := focus.NewManager(doc, event.NewDispatcher())
+	fm := focus.NewManager(doc, internaldom.NewDispatcher())
 	internaldom.SetFocusHandle(doc, fm)
 
 	type State struct {

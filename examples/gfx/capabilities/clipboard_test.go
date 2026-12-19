@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
@@ -253,7 +254,7 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	pasteEv.Items["text/html"] = []byte("<b>Rich</b>")
 	pasteEv.SetText("Rich")
-	event.NewDispatcher().Dispatch(pasteEv, []event.EventTarget{
+	internaldom.NewDispatcher().Dispatch(pasteEv, []event.EventTarget{
 		env.Window.Document(),
 		env.GetNodeByID("clip-paste-target"),
 	})

@@ -3,6 +3,7 @@ package event
 import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 )
 
 // EventType is a typed string identifier for event.
@@ -115,17 +116,16 @@ type Event interface {
 }
 
 // InternalEvent is the interface implemented by event types that can be
-// updated during the dispatch process. It is used by the Dispatcher and
-// Synthesizer in internal/event.
+// updated during the dispatch process. The DOM and input synthesizer update this state.
 type InternalEvent interface {
 	Event
-	// SetTarget sets the event target. Used internally by Dispatcher.
+	// SetTarget sets the event target. Used by DOM dispatch.
 	SetTarget(EventTarget)
 
-	// SetCurrentTarget sets the current target. Used internally by Dispatcher.
+	// SetCurrentTarget sets the current target. Used by DOM dispatch.
 	SetCurrentTarget(EventTarget)
 
-	// SetPhase sets the dispatch phase. Used internally by Dispatcher.
+	// SetPhase sets the dispatch phase. Used by DOM dispatch.
 	SetPhase(EventPhase)
 }
 
@@ -245,11 +245,13 @@ type HitResult struct {
 	Target EventTarget
 }
 
+type contextMenu = interest.Menu
+
 // MouseEvent is dispatched for mouse-button, move, and click event.
 // MouseEvent bubbles.
 type MouseEvent struct {
 	BaseEvent
-	contextMenu func()
+	contextMenu
 
 	// Screen holds the absolute screen-space coordinates.
 	Screen geom.Point
@@ -269,8 +271,8 @@ type MouseEvent struct {
 // SetContextMenuDefault marks the first menu offered during contextmenu dispatch
 // as the default. It opens after bubbling unless a listener calls PreventDefault.
 func (m *MouseEvent) SetContextMenuDefault(open func()) {
-	if m.Type() == EventContextMenu && m.contextMenu == nil {
-		m.contextMenu = open
+	if m.Type() == EventContextMenu {
+		interest.Offer(&m.contextMenu, open)
 	}
 }
 
@@ -578,8 +580,7 @@ type DefaultActionHandler interface {
 }
 
 // Scrollable is implemented by render objects that handle wheel event.
-// The Dispatcher stops wheel-event bubbling at the first ancestor that
-// implements Scrollable and calls OnWheel.
+// The DOM offers the event to scrollable ancestors until one consumes it.
 type Scrollable interface {
 	OnWheel(e *WheelEvent)
 }
@@ -667,13 +668,9 @@ type EventTarget interface {
 	// remove the listener without pointer comparison.
 	AddEventListener(typ EventType, fn Listener, opts ...Option) Subscription
 
-	// DispatchTo fires listeners on this target for the given event. It
-	// respects the phase and the once flag.
-	DispatchTo(e Event)
-
-	// DispatchToTarget invokes capture-registered listeners followed by
-	// bubble-registered listeners for the target phase.
-	DispatchToTarget(e Event)
+	// ListenerSnapshot borrows the current registrations on the owning loop.
+	// The view is valid until the next change to those registrations.
+	ListenerSnapshot(typ EventType) interest.Snapshot[Listener]
 
 	// RemoveRegistration removes the registration with the given id.
 	RemoveRegistration(id uint64)

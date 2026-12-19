@@ -35,7 +35,7 @@ type Manager struct {
 	current          dom.Element
 	reason           Reason
 	scopes           []*dom.FocusScope
-	dispatcher       *event.Dispatcher
+	dispatcher       *internaldom.Dispatcher
 	initialFocusDone bool
 }
 
@@ -49,7 +49,7 @@ var _ internaldom.FocusHandle = (*Manager)(nil)
 // dispatcher routes focus / blur event through the logical tree.
 func NewManager(
 	root dom.Document,
-	dispatcher *event.Dispatcher,
+	dispatcher *internaldom.Dispatcher,
 ) *Manager {
 	m := &Manager{
 		doc:        root,
@@ -447,7 +447,7 @@ func findPrev(candidates []dom.Element, current dom.Element) dom.Element {
 
 // ancestorPath returns the ancestor chain from the tree root down to n
 // (inclusive), ordered root → n. This is the path format required by
-// *event.Dispatcher.Dispatch.
+// *internaldom.Dispatcher.Dispatch.
 func ancestorPath(n dom.Node) []event.EventTarget {
 	var chain []event.EventTarget
 	for cur := n; cur != nil; cur = cur.Parent() {

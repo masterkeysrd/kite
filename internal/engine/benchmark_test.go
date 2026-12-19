@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
@@ -81,7 +80,7 @@ func newBenchPipeline(rows, cols int) (*benchPipeline, dom.Element, []dom.Elemen
 		Painter:  benchPort{},
 		Target:   benchPort{},
 	}
-	p := NewPipeline(doc, view, focus.NewManager(doc, event.NewDispatcher()), port)
+	p := NewPipeline(doc, view, focus.NewManager(doc, internaldom.NewDispatcher()), port)
 	_ = p.Render(nil)
 	return p, root, leaves
 }

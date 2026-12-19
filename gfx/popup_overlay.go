@@ -18,12 +18,7 @@ func (p *PopupHandle) bindOverlay() {
 	const popupLayer = 3000
 	p.overlay = shell.NewPopupOverlay(owner.Document(), body, popupLayer)
 	if owner.overlays == nil {
-		loop := host.Loop(owner.host)
-		before := loop.BeforeFrame
-		loop.BeforeFrame = func() {
-			before()
-			owner.layoutOverlays()
-		}
+		host.SetPopupLayout(owner.host, owner.layoutOverlays)
 		owner.host.OnStop(owner.disposeOverlays)
 	}
 	owner.overlays = append(owner.overlays, p)

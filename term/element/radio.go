@@ -24,7 +24,7 @@ var (
 func NewRadioGroup(doc dom.Document, children ...any) *RadioGroupElement {
 	rg := &RadioGroupElement{}
 	el := doc.CreateElement("radiogroup", rg)
-	rg.initBase(el, rg, nil)
+	rg.initBase(el, rg, elementStyles{})
 	processChildren(rg, children)
 	rg.syncRadios()
 	return rg
@@ -152,7 +152,7 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 	}
 
 	el := doc.CreateElement("radio", r)
-	r.initBase(el, r, nil, &displayInlineBlockStyle)
+	r.initBase(el, r, elementStyles{Intrinsic: &displayInlineBlockStyle})
 
 	// UA Shadow Subtree: a box containing the glyph text.
 	r.uaText = doc.CreateTextNode("", nil)

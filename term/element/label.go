@@ -22,7 +22,7 @@ func (l *LabelElement) LabeledControl() dom.Element { return l.Control() }
 // NewLabel creates a new LabelElement owned by doc.
 func NewLabel(doc dom.Document, children ...any) *LabelElement {
 	l := &LabelElement{}
-	l.initBase(doc.CreateElement("label", l), l, &displayInlineStyle)
+	l.initBase(doc.CreateElement("label", l), l, elementStyles{Default: &displayInlineStyle})
 	processChildren(l, children)
 	l.OnEvent(event.EventMouseDown, l.handleMouseDown)
 	l.OnEvent(event.EventClick, l.handleClick)

@@ -164,7 +164,7 @@ func TestInput_HandlePaste(t *testing.T) {
 
 	// Build path for dispatcher.
 	path := []event.EventTarget{doc, inp}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ce, path)
 
 	if got := inp.Value(); got != "hello world" {
@@ -183,7 +183,7 @@ func TestInput_HandlePaste_PreventDefault(t *testing.T) {
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	ce.Items["text/plain"] = []byte("world")
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ce, []event.EventTarget{inp})
 
 	if got := inp.Value(); got != "hello " {
@@ -220,7 +220,7 @@ func TestInput_Focus_SkipsUANodes(t *testing.T) {
 	eng.Mount(root)
 	eng.Frame() // run a frame so the render object is created
 
-	fm := focus.NewManager(eng.Document(), event.NewDispatcher())
+	fm := focus.NewManager(eng.Document(), internaldom.NewDispatcher())
 	if moved := fm.Next(); !moved {
 		t.Fatal("focus.Next() must return true when a focusable input exists")
 	}
@@ -243,7 +243,7 @@ func dispatchKeyDown(inp *element.InputElement, k key.Key) {
 	ev := event.NewKeyEvent(event.EventKeyDown, k)
 	// Build a single-element path and dispatch to the input element.
 	path := []event.EventTarget{inp}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ev, path)
 }
 
@@ -251,7 +251,7 @@ func dispatchMouseDownInput(target event.EventTarget, x, y int) {
 	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: float32(x), Y: float32(y)}, event.ButtonLeft, 0)
 	ev.Local = geom.Point{X: float32(x), Y: float32(y)}
 	path := []event.EventTarget{target}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ev, path)
 }
 
@@ -889,7 +889,7 @@ func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
 	inp.SetSelectionRange(0, 6)
 	env.Flush()
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{env.Document(), inp}
 
 	copyEv := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)

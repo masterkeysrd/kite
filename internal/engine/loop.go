@@ -13,15 +13,21 @@ import (
 
 // FrameRunner renders a document when it has pending work or a frame request.
 type FrameRunner interface {
+	// NeedsFrame reports pending pipeline work on the loop.
 	NeedsFrame() bool
+	// Render submits one frame on the loop and reports any failure.
 	Render(*trace.Tracer) error
 }
 
 // TaskQueue owns the document's foreground work.
 type TaskQueue interface {
+	// QueueMacrotask queues foreground work from any goroutine.
 	QueueMacrotask(func())
+	// HasPendingTasks reports queued work to the owning loop.
 	HasPendingTasks() bool
+	// drainMacrotasks runs up to the given budget on the owning loop.
 	drainMacrotasks(int, taskInvoker)
+	// drainMicrotasks runs queued microtasks to exhaustion on the loop.
 	drainMicrotasks(taskInvoker)
 }
 
@@ -39,27 +45,18 @@ type Loop[R any] struct {
 
 	// Document work and frame scheduling.
 	*Inbox[R]
-	Runner          FrameRunner
-	Clock           interface{ Now() time.Time }
+	Runner FrameRunner
+	Clock  FrameTime
+	Host   FrameHost
+	// Pacer is nil when neither deadlines nor frame throttling apply.
+	Pacer FramePacer
+	// Preparation is nil for hosts without resize or animation steps.
+	Preparation     FramePreparation
 	Scheduler       TaskQueue
 	MacroTaskBudget int
-	Requested       func() bool
-	BeforeFrame     func()
-	AfterFrame      func()
 	done            atomic.Pointer[<-chan struct{}]
-	Pacer           interface{ FrameDelay() time.Duration }
-	Tokens          interface{ Repaint() }
-	Tracer          func() *trace.Tracer
-	Visible         func() bool
-	Paused          func() bool
-
-	// Native input and event dispatch.
-	Input    <-chan R
-	Dispatch func(R)
-	Coalesce func(InputKey, []R) R
-	Release  func(R)
-	Advance  func()
-	Deadline func() time.Time
+	Input           <-chan R
+	Handler         InputHandler[R]
 
 	// Pending frame and callback state.
 	hasToken     bool
@@ -104,7 +101,7 @@ func (l *Loop[R]) ResetInput() {
 // DrainSetup runs the opening snapshot on the loop before load or input.
 func (l *Loop[R]) DrainSetup(n int) {
 	for {
-		if l.Paused != nil && l.Paused() {
+		if l.Host.FrameState().Paused {
 			select {
 			case <-l.doneChan():
 				return
@@ -179,17 +176,15 @@ func (l *Loop[R]) Coalesced() []R { return l.coalesced }
 func (l *Loop[R]) continuous(key InputKey, raw []R) {
 	merged := raw[len(raw)-1]
 	if key.Kind == Wheel && len(raw) > 1 {
-		merged = l.Coalesce(key, raw)
+		merged = l.Handler.Coalesce(key, raw)
 	}
-	if key.Kind != Wheel || len(raw) == 1 || l.Classify(merged).Kind == Wheel {
+	if key.Kind != Wheel || len(raw) == 1 || l.Handler.Classify(merged).Kind == Wheel {
 		l.coalesced = raw
-		l.Dispatch(merged)
+		l.Handler.Dispatch(merged)
 		l.coalesced = nil
 	}
-	if l.Release != nil {
-		for _, r := range raw {
-			l.Release(r)
-		}
+	for _, r := range raw {
+		l.Handler.Release(r)
 	}
 }
 
@@ -202,10 +197,8 @@ func (l *Loop[R]) task() {
 			l.continuous(group.key, group.raw)
 		}
 		l.recycleMotion(task.before)
-		l.Dispatch(task.raw)
-		if l.Release != nil {
-			l.Release(task.raw)
-		}
+		l.Handler.Dispatch(task.raw)
+		l.Handler.Release(task.raw)
 	} else {
 		l.Scheduler.drainMacrotasks(1, l)
 	}
@@ -215,42 +208,58 @@ func (l *Loop[R]) task() {
 // frameDue returns the rendering decision and the next timer delay. A zero
 // delay without a frame means only a task or an external wake can make progress.
 func (l *Loop[R]) frameDue() (bool, time.Duration) {
-	if l.Visible != nil && !l.Visible() || l.Paused != nil && l.Paused() {
+	state := l.Host.FrameState()
+	if state.Hidden || state.Paused {
 		return false, 0
 	}
-	if l.Tokens != nil {
+	if state.TokenRequired {
 		l.mu.Lock()
 		token := l.token
 		l.token = Discrete
 		l.mu.Unlock()
 		if token == RepaintToken {
-			l.Tokens.Repaint()
+			l.Host.Repaint()
+			state.Requested = true
 		}
 		l.hasToken = l.hasToken || token != Discrete
 		if !l.hasToken {
 			return false, 0
 		}
 	}
-	wanted := l.Requested() || l.Runner.NeedsFrame() || len(l.scroll) != 0 || l.HasPendingRAF()
+	wanted := state.Requested || l.Runner.NeedsFrame() || len(l.scroll) != 0 || l.HasPendingRAF()
 	if !wanted && l.Inbox != nil {
 		_, wanted = l.pending()
 	}
-	var delay time.Duration
-	if !wanted && l.Deadline != nil {
-		if at := l.Deadline(); !at.IsZero() {
-			delay = at.Sub(l.Clock.Now())
-			wanted = delay <= 0
-		}
+	if l.Pacer == nil {
+		return wanted, 0
 	}
+
 	if !wanted {
-		return false, delay
-	}
-	if l.Pacer != nil {
-		if wait := l.Pacer.FrameDelay(); wait > 0 {
-			return false, wait
+		at := l.Pacer.Deadline()
+		if at.IsZero() {
+			return false, 0
+		}
+		if delay := at.Sub(l.Clock.Now()); delay > 0 {
+			return false, delay
 		}
 	}
+	if wait := l.Pacer.FrameDelay(); wait > 0 {
+		return false, wait
+	}
+
 	return true, 0
+}
+
+func (l *Loop[R]) notifyScroll() {
+	if len(l.scroll) == 0 {
+		return
+	}
+
+	scroll := l.scroll
+	l.scroll = nil
+	for _, notify := range scroll {
+		notify()
+	}
 }
 
 func (l *Loop[R]) render(tracer *trace.Tracer) error {
@@ -260,24 +269,18 @@ func (l *Loop[R]) render(tracer *trace.Tracer) error {
 		}
 	}
 	l.hasToken = false
-	if l.BeforeFrame != nil {
-		l.BeforeFrame()
-	}
-	if len(l.scroll) != 0 {
-		scroll := l.scroll
-		l.scroll = nil
-		for _, notify := range scroll {
-			notify()
-		}
-	}
-	if l.Advance != nil {
-		l.Advance()
+	if prep := l.Preparation; prep != nil {
+		prep.BeforeFrame()
+		l.notifyScroll()
+		prep.Advance()
+	} else if len(l.scroll) != 0 {
+		l.notifyScroll()
 	}
 	if l.rafPending.Load() != nil {
 		l.runAnimationFrames(tracer)
 	}
 	err := l.Runner.Render(tracer)
-	l.AfterFrame()
+	l.Host.AfterFrame()
 	return err
 }
 
@@ -317,10 +320,7 @@ func (l *Loop[R]) turn() (time.Duration, error) {
 		l.taskScope.enter()
 		defer l.taskScope.leave()
 	}
-	var tracer *trace.Tracer
-	if l.Tracer != nil {
-		tracer = l.Tracer()
-	}
+	tracer := l.Host.Tracer()
 	defer tracer.BeginThread("Frame", 1)()
 	end := tracer.Begin("Phase:Tasks")
 	l.task()
@@ -377,7 +377,7 @@ func (l *Loop[R]) Run(ctx context.Context) error {
 }
 
 func (l *Loop[R]) runTurn(ctx context.Context, timer *time.Timer) (bool, error) {
-	if l.Paused != nil && l.Paused() {
+	if l.Host.FrameState().Paused {
 		return l.wait(ctx, nil, nil)
 	}
 	if !l.receivePending() {

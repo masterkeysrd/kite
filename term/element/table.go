@@ -26,7 +26,7 @@ var _ Element = (*TableElement)(nil)
 // NewTable creates a new table element.
 func NewTable(doc dom.Document) *TableElement {
 	t := &TableElement{}
-	t.initBase(doc.CreateElement("table", t), t, &displayTableStyle)
+	t.initBase(doc.CreateElement("table", t), t, elementStyles{Default: &displayTableStyle})
 	return t
 }
 
@@ -47,7 +47,11 @@ var _ Element = (*TableHeaderElement)(nil)
 // NewTableHeader creates a new table header group element.
 func NewTableHeader(doc dom.Document) *TableHeaderElement {
 	th := &TableHeaderElement{}
-	th.initBase(doc.CreateElement("thead", th), th, &displayTableHeaderGroupStyle)
+	th.initBase(
+		doc.CreateElement("thead", th),
+		th,
+		elementStyles{Default: &displayTableHeaderGroupStyle},
+	)
 	return th
 }
 
@@ -73,7 +77,11 @@ var _ Element = (*TableBodyElement)(nil)
 // NewTableBody creates a new table body group element.
 func NewTableBody(doc dom.Document) *TableBodyElement {
 	tb := &TableBodyElement{}
-	tb.initBase(doc.CreateElement("tbody", tb), tb, &displayTableRowGroupStyle)
+	tb.initBase(
+		doc.CreateElement("tbody", tb),
+		tb,
+		elementStyles{Default: &displayTableRowGroupStyle},
+	)
 	return tb
 }
 
@@ -99,7 +107,11 @@ var _ Element = (*TableFooterElement)(nil)
 // NewTableFooter creates a new table footer group element.
 func NewTableFooter(doc dom.Document) *TableFooterElement {
 	tf := &TableFooterElement{}
-	tf.initBase(doc.CreateElement("tfoot", tf), tf, &displayTableFooterGroupStyle)
+	tf.initBase(
+		doc.CreateElement("tfoot", tf),
+		tf,
+		elementStyles{Default: &displayTableFooterGroupStyle},
+	)
 	return tf
 }
 
@@ -125,7 +137,7 @@ var _ Element = (*TableRowElement)(nil)
 // NewTableRow creates a new table row element.
 func NewTableRow(doc dom.Document) *TableRowElement {
 	tr := &TableRowElement{}
-	tr.initBase(doc.CreateElement("tr", tr), tr, &displayTableRowStyle)
+	tr.initBase(doc.CreateElement("tr", tr), tr, elementStyles{Default: &displayTableRowStyle})
 	return tr
 }
 
@@ -161,7 +173,7 @@ func newTableCell(doc dom.Document, tag string) *TableCellElement {
 		colSpan: 1,
 		rowSpan: 1,
 	}
-	td.initBase(doc.CreateElement(tag, td), td, &displayTableCellStyle)
+	td.initBase(doc.CreateElement(tag, td), td, elementStyles{Default: &displayTableCellStyle})
 	return td
 }
 

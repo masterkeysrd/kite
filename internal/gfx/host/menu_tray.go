@@ -418,8 +418,8 @@ func (e *Window) applyVisibility(raw input.RawInput) {
 
 func (e *Window) publishVisibility(ev *event.VisibilityEvent) {
 	e.visible.Store(ev.Visible)
-	if ev.Visible && e.loop.Visible == nil {
-		e.loop.Visible = e.Visible
+	if ev.Visible {
+		e.initialFrame = false
 	}
 	e.deliver(e.doc, ev)
 	if ev.Visible {

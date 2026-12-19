@@ -22,7 +22,11 @@ func TestCloseInterest(t *testing.T) {
 			if !listens() {
 				t.Fatal("new listener not published")
 			}
-			sub := doc.AddEventListener(event.EventCloseRequest, fn, event.Once())
+			opts := []event.Option{event.Once()}
+			if name == "once" {
+				opts = append(opts, event.Capture())
+			}
+			sub := doc.AddEventListener(event.EventCloseRequest, fn, opts...)
 			first.Cancel()
 			first.Cancel()
 			if !listens() {
@@ -33,9 +37,9 @@ func TestCloseInterest(t *testing.T) {
 			case "subscription":
 				sub.Cancel()
 			case "once":
-				doc.DispatchTo(ev)
+				dom.NewDispatcher().Dispatch(ev, []event.EventTarget{doc, doc.Body()})
 			case "once at target":
-				doc.DispatchToTarget(ev)
+				dom.NewDispatcher().Dispatch(ev, []event.EventTarget{doc})
 			}
 			if listens() {
 				t.Error("removed listener still published")

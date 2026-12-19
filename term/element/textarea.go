@@ -125,7 +125,14 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 
 	// Create the host DOM element.
 	el := doc.CreateElement("textarea", txa)
-	txa.initBase(el, txa, &defaultTextAreaStyle, &intrinsicTextAreaStyle)
+	txa.initBase(
+		el,
+		txa,
+		elementStyles{
+			Default:   &defaultTextAreaStyle,
+			Intrinsic: &intrinsicTextAreaStyle,
+		},
+	)
 
 	// Build the UA shadow subtree following the HTML model:
 	//   ua-textarea-root → ua-div → [text1, <br>, text2, ..., <br>(trailing)]

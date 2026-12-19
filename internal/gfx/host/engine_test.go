@@ -235,7 +235,7 @@ func TestRevokedFrameKeepsPaintDirty(t *testing.T) {
 			e.Bind(win)
 			e.Flush()
 			loop := host.Loop(e)
-			loop.Tokens = e
+			host.RequireFrameTokens(e)
 			before := win.renders
 			loop.Post(&backend.RawBeginFrameEvent{})
 			if err := loop.Frame(nil); err != nil || win.renders != before {
@@ -263,7 +263,7 @@ func TestMergedFrameTokens(t *testing.T) {
 		e.Bind(win)
 		e.Flush()
 		loop := host.Loop(e)
-		loop.Tokens = e
+		host.RequireFrameTokens(e)
 		before := win.renders
 		for _, hint := range hints {
 			loop.Post(&backend.RawBeginFrameEvent{Repaint: hint})

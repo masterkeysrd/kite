@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
@@ -146,7 +147,7 @@ func TestUASubtree_EventDispatch_TargetIsHost(t *testing.T) {
 
 	// Build a path as the dispatcher would: ancestors of host from root → host.
 	path := []event.EventTarget{doc, h}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	ev := event.NewMouseEvent(event.EventType("click"), geom.Point{}, 0, 0)
 	d.Dispatch(ev, path)
 
@@ -186,7 +187,7 @@ func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {
 	// The focus manager walks the public children via ChildNodes/FirstChild.
 	// Since host has no public focusable children and the UA root is invisible,
 	// focus.Next() must return false.
-	fm := focus.NewManager(doc, event.NewDispatcher())
+	fm := focus.NewManager(doc, internaldom.NewDispatcher())
 	moved := fm.Next()
 	if moved {
 		t.Error("focus.Next() returned true — UA node leaked into focus traversal")

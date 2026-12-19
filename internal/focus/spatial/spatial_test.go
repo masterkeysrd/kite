@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/focus/spatial"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -168,12 +169,10 @@ func (o *spatialObj) AddEventListener(typ event.EventType, fn event.Listener, op
 	return o.target.AddEventListener(typ, fn, opts...)
 }
 
-func (o *spatialObj) DispatchTo(e event.Event) {
-	o.target.DispatchTo(e)
-}
-
-func (o *spatialObj) DispatchToTarget(e event.Event) {
-	o.target.DispatchToTarget(e)
+func (o *spatialObj) ListenerSnapshot(
+	typ event.EventType,
+) interest.Snapshot[event.Listener] {
+	return o.target.ListenerSnapshot(typ)
 }
 
 func (o *spatialObj) RemoveRegistration(id uint64) {
@@ -384,7 +383,7 @@ var _ render.Object = (*spatialRender)(nil)
 // makeManager returns a focus.Manager with a no-op event dispatcher.
 func makeManager(root *spatialObj) *focus.Manager {
 	doc := &testDocument{spatialObj: root}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	return focus.NewManager(doc, d)
 }
 

@@ -10,7 +10,7 @@ var bodyStyle = style.S().Width(style.Pct(100)).Height(style.Pct(100))
 // NewBody creates a detached terminal body with overridable viewport dimensions.
 func NewBody() *BoxElement {
 	b := &BoxElement{}
-	b.initBase(orphanDocument.CreateElement("body", b), b, &bodyStyle)
+	b.initBase(orphanDocument.CreateElement("body", b), b, elementStyles{Default: &bodyStyle})
 	return b
 }
 
@@ -24,7 +24,7 @@ var _ Element = (*BoxElement)(nil)
 // NewBox creates a new generic box container.
 func NewBox(doc dom.Document) *BoxElement {
 	b := &BoxElement{}
-	b.initBase(doc.CreateElement("box", b), b, nil)
+	b.initBase(doc.CreateElement("box", b), b, elementStyles{})
 	return b
 }
 

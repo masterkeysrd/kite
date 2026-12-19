@@ -32,8 +32,9 @@ var _ dom.Lifecycle = (*OverlayElement)(nil)
 func NewOverlay(doc dom.Document, children ...any) *OverlayElement {
 	o := &OverlayElement{}
 	o.initBase(
-		doc.CreateElement("overlay", o), o,
-		&displayInlineBlockStyle,
+		doc.CreateElement("overlay", o),
+		o,
+		elementStyles{Default: &displayInlineBlockStyle},
 	)
 	processChildren(o, children)
 	return o

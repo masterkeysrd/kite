@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/element"
 )
 
@@ -120,7 +121,7 @@ func TestForm_ImplicitSubmit_EnterOnInput(t *testing.T) {
 	})
 
 	// Dispatch KeyDown Enter on the input element.
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	// Capture -> Target -> Bubble sequence
 	path := []event.EventTarget{form, inp}
 
@@ -147,7 +148,7 @@ func TestForm_ImplicitSubmit_ClickOnSubmitButton(t *testing.T) {
 	})
 
 	// Dispatch Click on the button element.
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{form, btn}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
@@ -173,7 +174,7 @@ func TestForm_ImplicitSubmit_ClickOnNormalButton_NoSubmit(t *testing.T) {
 	})
 
 	// Dispatch Click on the button element.
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{form, btn}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
@@ -203,7 +204,7 @@ func TestForm_ImplicitSubmit_ClickOnSubmitButtonTextChild(t *testing.T) {
 		t.Fatal("expected button to have a text child")
 	}
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{form, btn, textChild}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)

@@ -23,8 +23,9 @@ var _ Element = (*ImageElement)(nil)
 func NewImage(doc dom.Document, img image.Image) *ImageElement {
 	el := &ImageElement{}
 	el.initBase(
-		doc.CreateElement("image", el), el,
-		nil, &displayInlineBlockStyle,
+		doc.CreateElement("image", el),
+		el,
+		elementStyles{Intrinsic: &displayInlineBlockStyle},
 	)
 	el.SetImage(img)
 	return el

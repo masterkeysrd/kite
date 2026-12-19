@@ -31,7 +31,7 @@ func TestRadioGroup(t *testing.T) {
 		changed = true
 	})
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	// Click r2
 	click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
@@ -101,7 +101,7 @@ func TestRadioGroup_ArrowNavigation(t *testing.T) {
 	r3 := element.Radio("3")
 	rg := element.RadioGroup(r1, r2, r3)
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	// Start with r1 selected
 	rg.SetValue("1")

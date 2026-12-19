@@ -31,7 +31,7 @@ var (
 // NewOption creates a detached option in doc.
 func NewOption(doc dom.Document, value, label string) *OptionElement {
 	o := &OptionElement{value: value, label: label}
-	o.initBase(doc.CreateElement("option", o), o, nil, &displayNoneStyle)
+	o.initBase(doc.CreateElement("option", o), o, elementStyles{Intrinsic: &displayNoneStyle})
 	o.SetRole("option")
 	return o
 }
@@ -159,7 +159,7 @@ func selectStyle() style.Style {
 // NewSelect creates a detached select in doc. Children are [OptionElement]s.
 func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	s := &SelectElement{}
-	s.initBase(doc.CreateElement("select", s), s, new(selectStyle()))
+	s.initBase(doc.CreateElement("select", s), s, elementStyles{Default: new(selectStyle())})
 
 	s.label = newUABox(doc, "ua-select-label", style.S().
 		Flex(1))

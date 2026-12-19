@@ -1,9 +1,11 @@
 package event_test
 
 import (
+	"testing"
+
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"testing"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 func TestDispatcher_CaptureTargetBubble_Order(t *testing.T) {
@@ -13,7 +15,7 @@ func TestDispatcher_CaptureTargetBubble_Order(t *testing.T) {
 	mid := event.NewTarget()
 	target := event.NewTarget()
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	var order []string
 
@@ -64,7 +66,7 @@ func TestDispatcher_StopPropagation_HaltsBubble(t *testing.T) {
 	root := event.NewTarget()
 	target := event.NewTarget()
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	reached := false
 	target.AddEventListener(event.EventClick, func(e event.Event) {
@@ -89,7 +91,7 @@ func TestDispatcher_PreventDefault_FlagOnly(t *testing.T) {
 	root := event.NewTarget()
 	target := event.NewTarget()
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	target.AddEventListener(event.EventClick, func(e event.Event) {
 		e.PreventDefault()
@@ -116,7 +118,7 @@ func TestSubscription_Cancel_RemovesListener(t *testing.T) {
 	t.Parallel()
 
 	obj := event.NewTarget()
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	calls := 0
 	sub := obj.AddEventListener(event.EventClick, func(_ event.Event) {
@@ -146,7 +148,7 @@ func TestWheel_RoutesToFirstScrollableAncestor(t *testing.T) {
 	mid := event.NewTarget()
 	target := event.NewTarget()
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	sc := &stubScrollable{}
 	scrollables := []event.Scrollable{nil, sc, nil} // root, mid, target
@@ -176,7 +178,7 @@ func TestWheel_ScrollChaining(t *testing.T) {
 	mid := event.NewTarget()
 	target := event.NewTarget()
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	scMid := &stubScrollable{}
 	scRoot := &stubScrollable{}
@@ -202,7 +204,7 @@ func TestWheel_ScrollChaining_Stopped(t *testing.T) {
 	mid := event.NewTarget()
 	target := event.NewTarget()
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	scMid := &stubScrollableStopping{}
 	scRoot := &stubScrollable{}
@@ -227,7 +229,7 @@ func TestWheel_NoScrollable_NoOp(t *testing.T) {
 	root := event.NewTarget()
 	target := event.NewTarget()
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 
 	rootCalled := false
 	root.AddEventListener(event.EventWheel, func(_ event.Event) {
@@ -253,7 +255,7 @@ func BenchmarkDispatcher_3Phase_DepthN(b *testing.B) {
 		path[i] = event.NewTarget()
 	}
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path[0].AddEventListener(event.EventClick, func(_ event.Event) {}, event.Capture())
 	path[0].AddEventListener(event.EventClick, func(_ event.Event) {})
 	path[depth-1].AddEventListener(event.EventClick, func(_ event.Event) {})

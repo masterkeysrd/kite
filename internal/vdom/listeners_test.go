@@ -34,7 +34,7 @@ func TestListenerSlots(t *testing.T) {
 			bind(vdom.Bubble, "b")
 			vdom.Bind(parent, event.EventClick, tt.slot, nil)
 			ev := event.NewBaseEvent(event.EventClick, child, true)
-			event.NewDispatcher().Dispatch(ev, []event.EventTarget{parent, child})
+			internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{parent, child})
 			if got != tt.want {
 				t.Errorf("remaining handlers = %q, want %q", got, tt.want)
 			}

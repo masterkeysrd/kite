@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/element"
@@ -350,18 +351,33 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 
 	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	pasteEv.SetText("pasted")
-	box.DispatchToTarget(pasteEv)
+	internaldom.NewDispatcher().Dispatch(
+		pasteEv,
+		[]event.EventTarget{box},
+	)
 
 	copyEv := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	copyEv.SetText("copied")
-	box.DispatchToTarget(copyEv)
+	internaldom.NewDispatcher().Dispatch(
+		copyEv,
+		[]event.EventTarget{box},
+	)
 
 	cutEv := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
 	cutEv.SetText("cut")
-	box.DispatchToTarget(cutEv)
+	internaldom.NewDispatcher().Dispatch(
+		cutEv,
+		[]event.EventTarget{box},
+	)
 
-	box.DispatchToTarget(event.NewFocusEvent(event.EventFocusIn, nil))
-	box.DispatchToTarget(event.NewFocusEvent(event.EventFocusOut, nil))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewFocusEvent(event.EventFocusIn, nil),
+		[]event.EventTarget{box},
+	)
+	internaldom.NewDispatcher().Dispatch(
+		event.NewFocusEvent(event.EventFocusOut, nil),
+		[]event.EventTarget{box},
+	)
 
 	if pastedText != "pasted" || copiedText != "copied" || cutText != "cut" {
 		t.Errorf("clipboard events mismatch: paste=%q copy=%q cut=%q", pastedText, copiedText, cutText)
@@ -372,7 +388,10 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 
 	// Clearing listeners unsubscribes cleanly.
 	root.Render(ui.Box(ui.BoxProps{}))
-	box.DispatchToTarget(event.NewFocusEvent(event.EventFocusIn, nil))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewFocusEvent(event.EventFocusIn, nil),
+		[]event.EventTarget{box},
+	)
 	if focusIn != 1 {
 		t.Errorf("expected OnFocusIn to be unsubscribed after clearing, got %d", focusIn)
 	}

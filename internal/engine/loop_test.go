@@ -52,7 +52,55 @@ func (q *taskQueue) drainMicrotasks(loop taskInvoker) {
 	}
 }
 
-type frameClock struct{ now time.Time }
+type frameClock struct {
+	now     time.Time
+	advance func()
+}
+
+var _ FrameTime = frameClock{}
+
+var _ FramePreparation = frameClock{}
+
+func (frameClock) BeforeFrame() {}
+func (c frameClock) Advance() {
+	if c.advance != nil {
+		c.advance()
+	}
+}
+
+type testFrames struct {
+	requested func() bool
+	after     func()
+}
+
+var _ FrameHost = testFrames{}
+
+func (f testFrames) FrameState() FrameState {
+	return FrameState{Requested: f.requested != nil && f.requested()}
+}
+func (testFrames) Repaint()              {}
+func (testFrames) Tracer() *trace.Tracer { return nil }
+func (f testFrames) AfterFrame() {
+	if f.after != nil {
+		f.after()
+	}
+}
+
+type testInput[R any] struct {
+	dispatch func(R)
+	release  func(R)
+}
+
+var _ InputHandler[int] = testInput[int]{}
+
+func (testInput[R]) Classify(R) InputKey              { return InputKey{} }
+func (testInput[R]) Coalesce(_ InputKey, group []R) R { return group[len(group)-1] }
+func (i testInput[R]) Dispatch(raw R)                 { i.dispatch(raw) }
+func (i testInput[R]) Release(raw R) {
+	if i.release != nil {
+		i.release(raw)
+	}
+}
 
 func (c frameClock) Now() time.Time { return c.now }
 
@@ -64,9 +112,8 @@ func TestFrameDuringAwait(t *testing.T) {
 		MacroTaskBudget: 1,
 		Runner:          port,
 		Scheduler:       queue,
-		Clock:           clock,
-		Requested:       func() bool { return false },
-		AfterFrame:      func() {},
+		Clock:           frameClock{},
+		Host:            testFrames{},
 	}
 	ctx := scheduler.WithScheduler(t.Context(), queue)
 	p, finish := promise.Deferred[int](ctx)
@@ -107,7 +154,8 @@ func TestDocumentTaskScope(t *testing.T) {
 			Inbox:     NewInbox(func(int) InputKey { return InputKey{} }),
 			Runner:    &delegatedPort{},
 			Scheduler: &Scheduler{},
-			Requested: func() bool { return false },
+			Clock:     frameClock{},
+			Host:      testFrames{},
 		}
 		loop.SetDone(done)
 		doc.Callbacks = &loop
@@ -162,8 +210,10 @@ func TestLoopWritableCallbacks(t *testing.T) {
 				queue := &Scheduler{}
 				loop := &Loop[int]{
 					Inbox:     NewInbox(func(int) InputKey { return InputKey{} }),
-					Scheduler: queue, Runner: &delegatedPort{}, Clock: RealClock(),
-					Requested: func() bool { return false }, AfterFrame: func() {},
+					Scheduler: queue,
+					Runner:    &delegatedPort{},
+					Clock:     frameClock{},
+					Host:      testFrames{},
 				}
 				doc := internaldom.NewDocument()
 				doc.Callbacks = loop
@@ -178,10 +228,10 @@ func TestLoopWritableCallbacks(t *testing.T) {
 					called = doc.GetElementByID(name) == body
 				}
 				body.AddEventListener(event.EventClick, func(event.Event) { mutate() })
-				loop.Dispatch = func(int) {
+				loop.Handler = testInput[int]{dispatch: func(int) {
 					ev := event.NewBaseEvent(event.EventClick, body, true)
-					event.NewDispatcher().Dispatch(ev, []event.EventTarget{body})
-				}
+					internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{body})
+				}}
 				loop.taskScope.leave()
 				switch name {
 				case "event":
@@ -212,8 +262,9 @@ func TestLoopPostMacroBeforeRun(t *testing.T) {
 			Inbox:     NewInbox(func(int) InputKey { return InputKey{} }),
 			Runner:    &delegatedPort{},
 			Scheduler: &Scheduler{},
-			Requested: func() bool { return false },
-			Dispatch:  func(i int) { got = append(got, i) },
+			Clock:     frameClock{},
+			Host:      testFrames{},
+			Handler:   testInput[int]{dispatch: func(i int) { got = append(got, i) }},
 		}
 		loop.SetDone(done)
 		for i := range count {
@@ -251,16 +302,19 @@ func TestLoopBufferedInput(t *testing.T) {
 				}
 				return InputKey{}
 			}),
-			Input: input, Scheduler: &Scheduler{}, Runner: &delegatedPort{},
-			Requested: func() bool { return false },
+			Input:     input,
+			Scheduler: &Scheduler{},
+			Runner:    &delegatedPort{},
+			Clock:     frameClock{},
+			Host:      testFrames{},
 		}
-		loop.Dispatch = func(raw int) {
+		loop.Handler = testInput[int]{dispatch: func(raw int) {
 			if raw < 0 {
 				samples = append(samples, loop.Coalesced()...)
 			} else {
 				discrete = append(discrete, raw)
 			}
-		}
+		}}
 		if err := loop.Run(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -296,9 +350,12 @@ func TestLoopMouseButtonOrder(t *testing.T) {
 				Inbox:     NewInbox(classify),
 				Scheduler: &Scheduler{},
 				Runner:    &delegatedPort{},
-				Requested: func() bool { return false },
-				Dispatch:  func(raw string) { got = append(got, raw) },
-				Release:   func(raw string) { released = append(released, raw) },
+				Host:      testFrames{},
+				Clock:     frameClock{},
+				Handler: testInput[string]{
+					dispatch: func(raw string) { got = append(got, raw) },
+					release:  func(raw string) { released = append(released, raw) },
+				},
 			}
 
 			batch := []string{"key", "hover", "down", "drag1", "drag2", "up", "move"}
@@ -340,16 +397,17 @@ func TestLoopTurnOrder(t *testing.T) {
 					}
 					return InputKey{}
 				}),
-				Scheduler: queue, Runner: port, Clock: frameClock{},
-				Requested: func() bool { return false },
-				Dispatch: func(raw string) {
+				Scheduler:   queue,
+				Runner:      port,
+				Clock:       frameClock{},
+				Preparation: frameClock{advance: func() { record("advance") }},
+				Host:        testFrames{after: func() { record("after") }},
+				Handler: testInput[string]{dispatch: func(raw string) {
 					record(raw)
 					if raw == "key" {
 						queue.QueueMicrotask(func() { record("micro") })
 					}
-				},
-				Advance:    func() { record("advance") },
-				AfterFrame: func() { record("after") },
+				}},
 			}
 			loop.PostMacro(func() { record("macro") })
 			loop.Post(kind)
@@ -440,7 +498,7 @@ func TestLoopListenerCheckpoint(t *testing.T) {
 			loop := &Loop[any]{Scheduler: queue}
 			doc := internaldom.NewDocument()
 			doc.Callbacks = loop
-			d := event.NewDispatcher()
+			d := internaldom.NewDispatcher()
 			parent := internaldom.NewElement(doc, "parent", nil)
 			target := internaldom.NewElement(doc, "target", nil)
 			parent.AppendChild(target)
@@ -458,9 +516,9 @@ func TestLoopListenerCheckpoint(t *testing.T) {
 				got = append(got, "second")
 			})
 			loop.Inbox = NewInbox(func(any) InputKey { return InputKey{} })
-			loop.Dispatch = func(any) {
+			loop.Handler = testInput[any]{dispatch: func(any) {
 				d.Dispatch(event.NewBaseEvent(event.EventClick, path[1], true), path)
-			}
+			}}
 			loop.Post(event.EventClick)
 			loop.task()
 			want := []string{"first", "micro", "nested", "second"}
@@ -480,10 +538,12 @@ func TestFrameLoopDrivesDelegatedPort(t *testing.T) {
 		Runner:    port,
 		Scheduler: queue,
 		Clock:     clock,
-		Requested: func() bool { return requested },
-		AfterFrame: func() {
-			port.events = append(port.events, "after")
-			requested = false
+		Host: testFrames{
+			requested: func() bool { return requested },
+			after: func() {
+				port.events = append(port.events, "after")
+				requested = false
+			},
 		},
 	}
 	queue.macro = func() {
@@ -525,6 +585,15 @@ func (r *benchRunner) Render(*trace.Tracer) error {
 	return nil
 }
 
+type benchFrames struct{}
+
+var _ FrameHost = benchFrames{}
+
+func (benchFrames) FrameState() FrameState { return FrameState{} }
+func (benchFrames) Repaint()               {}
+func (benchFrames) AfterFrame()            {}
+func (benchFrames) Tracer() *trace.Tracer  { return nil }
+
 type benchScheduler struct{}
 
 var _ TaskQueue = benchScheduler{}
@@ -543,7 +612,7 @@ func BenchmarkLoopNativeDispatchThreeListeners(b *testing.B) {
 	target := internaldom.NewElement(doc, "target", nil)
 	parent.AppendChild(target)
 	path := []event.EventTarget{parent, target}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	calls := 0
 	listener := func(event.Event) { calls++ }
 	parent.AddEventListener(event.EventClick, listener, event.Capture())
@@ -563,11 +632,10 @@ func BenchmarkLoopNativeDispatchThreeListeners(b *testing.B) {
 
 func BenchmarkFrameLoop_Idle(b *testing.B) {
 	loop := Loop[any]{
-		Runner:     &benchRunner{},
-		Scheduler:  benchScheduler{},
-		Clock:      frameClock{now: time.Unix(10, 0)},
-		Requested:  func() bool { return false },
-		AfterFrame: func() {},
+		Runner:    &benchRunner{},
+		Scheduler: benchScheduler{},
+		Clock:     frameClock{now: time.Unix(10, 0)},
+		Host:      benchFrames{},
 	}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -578,11 +646,10 @@ func BenchmarkFrameLoop_Idle(b *testing.B) {
 func BenchmarkFrameLoop_DirtyCommit(b *testing.B) {
 	runner := &benchRunner{}
 	loop := Loop[any]{
-		Runner:     runner,
-		Scheduler:  benchScheduler{},
-		Clock:      frameClock{now: time.Unix(10, 0)},
-		Requested:  func() bool { return false },
-		AfterFrame: func() {},
+		Runner:    runner,
+		Scheduler: benchScheduler{},
+		Clock:     frameClock{now: time.Unix(10, 0)},
+		Host:      benchFrames{},
 	}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -593,11 +660,10 @@ func BenchmarkFrameLoop_DirtyCommit(b *testing.B) {
 
 func BenchmarkFrameLoop_RAF(b *testing.B) {
 	loop := Loop[any]{
-		Runner:     &benchRunner{},
-		Scheduler:  benchScheduler{},
-		Clock:      frameClock{now: time.Unix(10, 0)},
-		Requested:  func() bool { return false },
-		AfterFrame: func() {},
+		Runner:    &benchRunner{},
+		Scheduler: benchScheduler{},
+		Clock:     frameClock{now: time.Unix(10, 0)},
+		Host:      benchFrames{},
 	}
 	var ticks int
 	cb := func(time.Time) { ticks++ }

@@ -26,9 +26,6 @@ type Element interface {
 	// SetHidden sets or clears the element's hidden state and marks style dirty.
 	SetHidden(v bool)
 
-	// Listeners returns the set of event listeners registered on this element.
-	Listeners() []PendingListener
-
 	// DispatchEvent fires an event that propagates through the DOM tree.
 	DispatchEvent(e event.Event)
 
@@ -73,9 +70,6 @@ type elementBase[Self any] struct {
 	// hidden is an intrinsic boolean state flag.
 	hidden bool
 
-	// listeners holds event registrations made via OnEvent.
-	listeners []PendingListener
-
 	onConnect    []func()
 	onDisconnect []func()
 
@@ -83,14 +77,9 @@ type elementBase[Self any] struct {
 	caret           *CaretController
 }
 
-// PendingListener records an event registration from OnEvent().
-// It is exported so that the engine's event-target resolver and tests can
-// inspect registered listeners without accessing unexported fields.
-type PendingListener struct {
-	// Typ is the event type this listener is registered for.
-	Typ event.EventType
-	// Fn is the listener function.
-	Fn event.Listener
+type elementStyles struct {
+	Default   *style.Style
+	Intrinsic *style.Style
 }
 
 // --- Element interface implementation ----------------------------------------
@@ -210,67 +199,16 @@ func (b *elementBase[Self]) ScrollbarY(v bool) *Self {
 	return b.self
 }
 
-// Listeners returns the set of event listeners registered on this element.
-func (b *elementBase[Self]) Listeners() []PendingListener {
-	return b.listeners
-}
-
 // DispatchEvent fires an event that propagates through the DOM tree.
 func (b *elementBase[Self]) DispatchEvent(e event.Event) {
-	// Build the ancestor path for dispatch (root -> target).
-	var path []event.EventTarget
-	for cur := any(b.self).(dom.Node); cur != nil; {
-		path = append(path, cur)
-		parent := cur.Parent()
-		if parent != nil {
-			cur = parent
-
-			continue
-		}
-		// 1. Cross UA shadow boundary: jump from UARoot to host element.
-		if et := cur.EventTarget(); et != nil {
-			if host, ok := et.(dom.Node); ok && host != cur {
-				cur = host
-
-				continue
-			}
-		}
-		// 2. Cross Overlay boundary: jump from Overlay to Anchor.
-		if ov, ok := cur.(interface{ Anchor() dom.Element }); ok {
-			if anchor := ov.Anchor(); anchor != nil {
-				if aNode, ok := anchor.(dom.Node); ok {
-					cur = aNode
-
-					continue
-				}
-			}
-		}
-		// 3. Link to document.
-		if doc := cur.OwnerDocument(); doc != nil && cur != doc {
-			cur = doc
-
-			continue
-		}
-
-		break
-	}
-	// Reverse the path.
-	for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
-		path[i], path[j] = path[j], path[i]
-	}
-
-	dispatcher := event.NewDispatcher()
-	dispatcher.Dispatch(e, path)
+	internaldom.DispatchEvent(any(b.self).(dom.Node), e)
 }
 
-// OnEvent registers fn as a listener for event of type typ and returns *Self.
-// Listeners are stored on the element and retrieved by the engine's
-// event-target resolver during dispatch setup. Nil handlers are ignored.
+// OnEvent registers a non-nil listener directly on the DOM target.
 func (b *elementBase[Self]) OnEvent(typ event.EventType, fn event.Listener) *Self {
 	if fn == nil {
 		return b.self
 	}
-	b.listeners = append(b.listeners, PendingListener{Typ: typ, Fn: fn})
 	b.AddEventListener(typ, fn)
 	return b.self
 }
@@ -305,16 +243,21 @@ func (b *elementBase[Self]) OnDisconnected() {
 	}
 }
 
-// OnClick registers a typed click listener and returns *Self.
-func (b *elementBase[Self]) OnClick(fn func(*event.MouseEvent)) *Self {
+func on[E event.Event, Self any](b *elementBase[Self], typ event.EventType, fn func(E)) *Self {
 	if fn == nil {
 		return b.self
 	}
-	return b.OnEvent(event.EventClick, func(e event.Event) {
-		if me, ok := e.(*event.MouseEvent); ok {
-			fn(me)
+
+	return b.OnEvent(typ, func(e event.Event) {
+		if typed, ok := e.(E); ok {
+			fn(typed)
 		}
 	})
+}
+
+// OnClick registers a typed click listener and returns *Self.
+func (b *elementBase[Self]) OnClick(fn func(*event.MouseEvent)) *Self {
+	return on(b, event.EventClick, fn)
 }
 
 // OnPress registers a zero-argument activation listener on click (including
@@ -323,7 +266,8 @@ func (b *elementBase[Self]) OnPress(fn func()) *Self {
 	if fn == nil {
 		return b.self
 	}
-	return b.OnEvent(event.EventClick, func(e event.Event) {
+
+	return on(b, event.EventClick, func(e event.Event) {
 		if me, ok := e.(*event.MouseEvent); ok {
 			if me.Button == event.ButtonLeft || me.Button == event.ButtonNone {
 				fn()
@@ -336,86 +280,37 @@ func (b *elementBase[Self]) OnPress(fn func()) *Self {
 
 // OnMouseDown registers a typed mousedown listener and returns *Self.
 func (b *elementBase[Self]) OnMouseDown(fn func(*event.MouseEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventMouseDown, func(e event.Event) {
-		if me, ok := e.(*event.MouseEvent); ok {
-			fn(me)
-		}
-	})
+	return on(b, event.EventMouseDown, fn)
 }
 
 // OnMouseUp registers a typed mouseup listener and returns *Self.
 func (b *elementBase[Self]) OnMouseUp(fn func(*event.MouseEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventMouseUp, func(e event.Event) {
-		if me, ok := e.(*event.MouseEvent); ok {
-			fn(me)
-		}
-	})
+	return on(b, event.EventMouseUp, fn)
 }
 
 // OnMouseMove registers a typed mousemove listener and returns *Self.
 func (b *elementBase[Self]) OnMouseMove(fn func(*event.MouseEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventMouseMove, func(e event.Event) {
-		if me, ok := e.(*event.MouseEvent); ok {
-			fn(me)
-		}
-	})
+	return on(b, event.EventMouseMove, fn)
 }
 
 // OnMouseEnter registers a typed mouseenter listener and returns *Self.
 func (b *elementBase[Self]) OnMouseEnter(fn func(*event.MouseEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventMouseEnter, func(e event.Event) {
-		if me, ok := e.(*event.MouseEvent); ok {
-			fn(me)
-		}
-	})
+	return on(b, event.EventMouseEnter, fn)
 }
 
 // OnMouseLeave registers a typed mouseleave listener and returns *Self.
 func (b *elementBase[Self]) OnMouseLeave(fn func(*event.MouseEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventMouseLeave, func(e event.Event) {
-		if me, ok := e.(*event.MouseEvent); ok {
-			fn(me)
-		}
-	})
+	return on(b, event.EventMouseLeave, fn)
 }
 
 // OnKeyDown registers a typed keydown listener and returns *Self.
 func (b *elementBase[Self]) OnKeyDown(fn func(*event.KeyEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok {
-			fn(ke)
-		}
-	})
+	return on(b, event.EventKeyDown, fn)
 }
 
 // OnKeyUp registers a typed keyup listener and returns *Self.
 func (b *elementBase[Self]) OnKeyUp(fn func(*event.KeyEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventKeyUp, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok {
-			fn(ke)
-		}
-	})
+	return on(b, event.EventKeyUp, fn)
 }
 
 // OnKey registers a keydown listener filtered by combo via [event.KeyEvent.MatchString]
@@ -424,8 +319,9 @@ func (b *elementBase[Self]) OnKey(combo string, fn func(*event.KeyEvent)) *Self 
 	if fn == nil {
 		return b.self
 	}
-	return b.OnEvent(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok && ke.MatchString(combo) {
+
+	return on(b, event.EventKeyDown, func(ke *event.KeyEvent) {
+		if ke.MatchString(combo) {
 			fn(ke)
 		}
 	})
@@ -433,56 +329,24 @@ func (b *elementBase[Self]) OnKey(combo string, fn func(*event.KeyEvent)) *Self 
 
 // OnFocus registers a typed focus listener and returns *Self.
 func (b *elementBase[Self]) OnFocus(fn func(*event.FocusEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventFocus, func(e event.Event) {
-		if fe, ok := e.(*event.FocusEvent); ok {
-			fn(fe)
-		}
-	})
+	return on(b, event.EventFocus, fn)
 }
 
 // OnBlur registers a typed blur listener and returns *Self.
 func (b *elementBase[Self]) OnBlur(fn func(*event.FocusEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventBlur, func(e event.Event) {
-		if fe, ok := e.(*event.FocusEvent); ok {
-			fn(fe)
-		}
-	})
+	return on(b, event.EventBlur, fn)
 }
 
 // OnWheelEvent registers a typed wheel listener and returns *Self.
 // Named OnWheelEvent to avoid colliding with [event.Scrollable]'s OnWheel method.
 func (b *elementBase[Self]) OnWheelEvent(fn func(*event.WheelEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventWheel, func(e event.Event) {
-		if we, ok := e.(*event.WheelEvent); ok {
-			fn(we)
-		}
-	})
+	return on(b, event.EventWheel, fn)
 }
 
 // OnSelectionChange registers a typed selectionchange listener and returns *Self.
 func (b *elementBase[Self]) OnSelectionChange(fn func(*event.SelectionChangeEvent)) *Self {
-	if fn == nil {
-		return b.self
-	}
-	return b.OnEvent(event.EventSelectionChange, func(e event.Event) {
-		if se, ok := e.(*event.SelectionChangeEvent); ok {
-			fn(se)
-		}
-	})
+	return on(b, event.EventSelectionChange, fn)
 }
-
-// EventListeners returns the event listener registrations for this element.
-// Used by the engine's event-target resolver to wire up dispatch.
-func (b *elementBase[Self]) EventListeners() []PendingListener { return b.listeners }
 
 // AddChild adds child as the last child of this element and returns the element itself
 // for fluent chaining.
@@ -529,24 +393,11 @@ func (b *elementBase[Self]) Ref(dst **Self) *Self {
 
 // --- Internal helpers --------------------------------------------------------
 
-// initBase initialises b with the given DOM element, self-pointer and default style.
-// Must be called exactly once, at the end of each element's constructor,
-// before any modifier methods run. defaultStyle and the optional
-// intrinsicStyle are shared by every element of the type and must point at
-// package-level values that are never mutated; nil means an empty style.
-// intrinsicStyle sets the UA-mandated forced style.
-func (b *elementBase[Self]) initBase(
-	el dom.Element,
-	self *Self,
-	defaultStyle *style.Style,
-	intrinsicStyle ...*style.Style,
-) {
+func (b *elementBase[Self]) initBase(el dom.Element, self *Self, styles elementStyles) {
 	b.Element = el
 	b.self = self
-	b.defaultStyle = defaultStyle
-	if len(intrinsicStyle) > 0 {
-		b.intrinsicStyle = intrinsicStyle[0]
-	}
+	b.defaultStyle = styles.Default
+	b.intrinsicStyle = styles.Intrinsic
 }
 
 // Shared single-property default and intrinsic styles. They are read-only.
@@ -556,7 +407,7 @@ var (
 	displayInlineBlockStyle = style.S().Display(style.DisplayInlineBlock)
 )
 
-var orphanDocument = dom.NewDocument()
+var orphanDocument = internaldom.NewOrphanDocument()
 
 func processChildren(parent dom.Element, children []any) {
 	for _, child := range children {

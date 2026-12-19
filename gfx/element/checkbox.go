@@ -12,7 +12,7 @@ import (
 // exposed through the public traversal APIs.
 func newUABox(doc dom.Document, tag string, s style.Style) *BoxElement {
 	v := &BoxElement{}
-	v.initBase(doc.CreateElement(tag, v), v, new(s))
+	v.initBase(doc.CreateElement(tag, v), v, elementStyles{Default: new(s)})
 	return v
 }
 
@@ -114,7 +114,11 @@ var (
 // NewCheckbox creates a detached checkbox in doc with the given initial state.
 func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 	c := &CheckboxElement{checked: checked}
-	c.initBase(doc.CreateElement("checkbox", c), c, new(choiceStyle(checked, 5)))
+	c.initBase(
+		doc.CreateElement("checkbox", c),
+		c,
+		elementStyles{Default: new(choiceStyle(checked, 5))},
+	)
 	c.mark = choiceMark(doc, "ua-checkbox-mark", 2)
 	root := doc.CreateElement("ua-checkbox-root", nil)
 	root.AppendChild(c.mark)
@@ -248,7 +252,7 @@ var (
 // NewRadioGroup creates a detached radio group in doc with the given children.
 func NewRadioGroup(doc dom.Document, children ...any) *RadioGroupElement {
 	g := &RadioGroupElement{}
-	g.initBase(doc.CreateElement("radiogroup", g), g, nil)
+	g.initBase(doc.CreateElement("radiogroup", g), g, elementStyles{})
 	g.SetRole("radiogroup")
 	processChildren(g, children)
 	g.syncRadios()
@@ -368,7 +372,11 @@ var (
 // NewRadio creates a detached radio with the given value in doc.
 func NewRadio(doc dom.Document, value string) *RadioElement {
 	r := &RadioElement{value: value}
-	r.initBase(doc.CreateElement("radio", r), r, new(choiceStyle(false, choiceSize/2)))
+	r.initBase(
+		doc.CreateElement("radio", r),
+		r,
+		elementStyles{Default: new(choiceStyle(false, choiceSize/2))},
+	)
 	r.mark = choiceMark(doc, "ua-radio-mark", 4)
 	root := doc.CreateElement("ua-radio-root", nil)
 	root.AppendChild(r.mark)

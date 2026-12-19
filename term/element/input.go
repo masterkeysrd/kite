@@ -154,7 +154,11 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 	// that ADR-0036 identity resolution collapses to the outermost wrapper.
 	el := doc.CreateElement("input", inp)
 
-	inp.initBase(el, inp, &defaultInputStyle, &intrinsicInputStyle)
+	inp.initBase(
+		el,
+		inp,
+		elementStyles{Default: &defaultInputStyle, Intrinsic: &intrinsicInputStyle},
+	)
 
 	// Initialise the shared text-control base.
 	inp.InitTextControlBase(inp, uaInnerDiv, buf, false /* single-line */, inp.syncText)

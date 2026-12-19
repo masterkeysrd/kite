@@ -20,8 +20,10 @@ func TestRemoveRegistrationByID(t *testing.T) {
 			if len(regs) != 1 {
 				t.Fatalf("registrations = %d, want 1", len(regs))
 			}
-			target.RemoveRegistration(regs[0].id)
-			target.DispatchToTarget(NewBaseEvent(typ, target, false))
+			target.RemoveRegistration(regs[0].ID)
+			for _, reg := range interest.Append(nil, target.ListenerSnapshot(typ)) {
+				reg.Listener(NewBaseEvent(typ, target, false))
+			}
 			if listens() || calls != 0 {
 				t.Errorf("after removal: listening = %v, calls = %d", listens(), calls)
 			}

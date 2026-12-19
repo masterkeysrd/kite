@@ -20,7 +20,7 @@ var _ Element = (*FormElement)(nil)
 func NewForm(doc dom.Document, children ...any) *FormElement {
 	f := &FormElement{}
 	el := doc.CreateElement("form", f)
-	f.initBase(el, f, &displayBlockStyle)
+	f.initBase(el, f, elementStyles{Default: &displayBlockStyle})
 	processChildren(f, children)
 	f.wireEvents()
 	return f

@@ -44,7 +44,7 @@ func Canvas(width, height int, mode CanvasMode) *CanvasElement {
 func NewCanvas(doc dom.Document, width, height int, mode CanvasMode) *CanvasElement {
 	c := &CanvasElement{}
 	r := &internaldom.Replaced{Element: doc.CreateElement("canvas", c), Content: &c.ctx.grid}
-	c.initBase(r, c, nil)
+	c.initBase(r, c, elementStyles{})
 	c.ctx.source = r
 	c.ctx.Color = color.NRGBA{R: 255, G: 255, B: 255, A: 255}
 	c.resize(width, height, mode)

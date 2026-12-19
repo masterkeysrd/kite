@@ -86,8 +86,12 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 	el := &TextAreaElement{synced: -1}
 	focus := textInputFocus
 	el.initBase(
-		doc.CreateElement("textarea", el), el,
-		new(textAreaStyles.base.Focus(&focus)), &textAreaStyles.intrinsic,
+		doc.CreateElement("textarea", el),
+		el,
+		elementStyles{
+			Default:   new(textAreaStyles.base.Focus(&focus)),
+			Intrinsic: &textAreaStyles.intrinsic,
+		},
 	)
 	el.SetTabIndex(0)
 	el.content = newUABox(doc, "ua-textarea-div", textAreaStyles.content)
@@ -249,7 +253,11 @@ func (el *TextAreaElement) build(doc dom.Document, part uaPart) dom.Node {
 		return NewPlaceholderBr(doc)
 	case uaPlaceholderText:
 		p := &placeholderElement{}
-		p.initBase(doc.CreateElement("ua-placeholder", p), p, &displayInlineStyle)
+		p.initBase(
+			doc.CreateElement("ua-placeholder", p),
+			p,
+			elementStyles{Default: &displayInlineStyle},
+		)
 		p.Style(textAreaStyles.placeholder)
 		p.AppendChild(doc.CreateTextNode(part.text, nil))
 		return p

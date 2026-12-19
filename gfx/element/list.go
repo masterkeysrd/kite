@@ -46,7 +46,11 @@ var (
 // NewUnorderedList creates a detached bulleted list in doc with the given children.
 func NewUnorderedList(doc dom.Document, children ...any) *UnorderedListElement {
 	el := &UnorderedListElement{}
-	el.initBase(doc.CreateElement("ul", el), el, &defaultUnorderedListStyle)
+	el.initBase(
+		doc.CreateElement("ul", el),
+		el,
+		elementStyles{Default: &defaultUnorderedListStyle},
+	)
 	return el.AddChild(children...)
 }
 
@@ -58,7 +62,11 @@ func UL(children ...any) *UnorderedListElement {
 // NewOrderedList creates a detached numbered list in doc with the given children.
 func NewOrderedList(doc dom.Document, children ...any) *OrderedListElement {
 	el := &OrderedListElement{}
-	el.initBase(doc.CreateElement("ol", el), el, &defaultOrderedListStyle)
+	el.initBase(
+		doc.CreateElement("ol", el),
+		el,
+		elementStyles{Default: &defaultOrderedListStyle},
+	)
 	return el.AddChild(children...)
 }
 
@@ -70,7 +78,7 @@ func OL(children ...any) *OrderedListElement {
 // NewListItem creates a detached list item in doc with the given children.
 func NewListItem(doc dom.Document, children ...any) *ListItemElement {
 	el := &ListItemElement{}
-	el.initBase(doc.CreateElement("li", el), el, &defaultListItemStyle)
+	el.initBase(doc.CreateElement("li", el), el, elementStyles{Default: &defaultListItemStyle})
 	return el.AddChild(children...)
 }
 

@@ -40,7 +40,7 @@ var (
 // NewTable creates a detached table in doc with the given children.
 func NewTable(doc dom.Document, children ...any) *TableElement {
 	el := &TableElement{}
-	el.initBase(doc.CreateElement("table", el), el, &displayTableStyle)
+	el.initBase(doc.CreateElement("table", el), el, elementStyles{Default: &displayTableStyle})
 	return el.AddChild(children...)
 }
 
@@ -70,7 +70,7 @@ func newSection(
 	children []any,
 ) *TableSectionElement {
 	el := &TableSectionElement{}
-	el.initBase(doc.CreateElement(tag, el), el, def)
+	el.initBase(doc.CreateElement(tag, el), el, elementStyles{Default: def})
 	return el.AddChild(children...)
 }
 
@@ -107,7 +107,7 @@ func TFoot(children ...any) *TableSectionElement {
 // NewTableRow creates a detached row in doc with the given cells.
 func NewTableRow(doc dom.Document, children ...any) *TableRowElement {
 	el := &TableRowElement{}
-	el.initBase(doc.CreateElement("tr", el), el, &displayTableRowStyle)
+	el.initBase(doc.CreateElement("tr", el), el, elementStyles{Default: &displayTableRowStyle})
 	return el.AddChild(children...)
 }
 
@@ -123,7 +123,7 @@ func newCell(
 	children []any,
 ) *TableCellElement {
 	el := &TableCellElement{colSpan: 1, rowSpan: 1}
-	el.initBase(doc.CreateElement(tag, el), el, def)
+	el.initBase(doc.CreateElement(tag, el), el, elementStyles{Default: def})
 	return el.AddChild(children...)
 }
 

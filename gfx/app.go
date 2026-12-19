@@ -468,13 +468,13 @@ func (s *surface) nativeOptions() backend.WindowOptions {
 
 func (d *windowEvents) createNative(app backend.Backend, opts backend.WindowOptions) error {
 	loop := host.Loop(d.eng)
-	loop.Dispatch = d.handle
+	host.SetSessionInput(d.eng, d.handle)
 	d.input = loop
 	win, err := app.CreateWindow(opts, d)
 	if err != nil {
 		d.disconnect()
 		loop.ResetInput()
-		loop.Dispatch = d.eng.HandleBackendInput
+		host.SetSessionInput(d.eng, nil)
 		return err
 	}
 	d.win, d.id = win, win.ID()

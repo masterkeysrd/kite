@@ -47,8 +47,9 @@ exhaustion.
 For native input, microtasks run between listeners, even on the same target. A direct
 `DispatchEvent` outside a callback, including a call from a test, behaves the same way.
 A `DispatchEvent` inside a listener or posted task runs its listeners without intervening
-checkpoints. Their microtasks run after the outer callback returns. The loop owns this rule;
-`event.NewDispatcher()` only routes events.
+checkpoints. Their microtasks run after the outer callback returns. The DOM dispatcher
+builds the event path and enters the current document's callback scope for each listener.
+The loop decides when to run the checkpoint.
 
 `Loop.frameDue` requires work and permission from the port. The terminal supplies its own
 minimum frame interval. GFX keeps one backend token until work arrives. Token hints merge in

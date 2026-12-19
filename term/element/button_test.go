@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
@@ -17,7 +18,7 @@ func TestButton_Click_Mouse(t *testing.T) {
 		clicked = true
 	})
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{btn}
 
 	// MouseDown
@@ -58,7 +59,7 @@ func TestButton_Click_Keyboard(t *testing.T) {
 				clicked = true
 			})
 
-			d := event.NewDispatcher()
+			d := internaldom.NewDispatcher()
 			path := []event.EventTarget{btn}
 
 			// KeyDown
@@ -85,7 +86,7 @@ func TestButton_ActiveStyle(t *testing.T) {
 		t.Error("button should not be reversed by default")
 	}
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{btn}
 
 	// MouseDown
@@ -114,7 +115,7 @@ func TestButton_Disabled_Click(t *testing.T) {
 		clicked = true
 	})
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{btn}
 
 	// 1. Mouse Click attempt

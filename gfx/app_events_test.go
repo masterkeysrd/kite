@@ -189,14 +189,14 @@ func TestHostInboxMergesEvents(t *testing.T) {
 			in := host.Loop(win)
 			var got []backend.RawEvent
 			var samples []backend.RawEvent
-			in.Dispatch = func(raw backend.RawEvent) {
+			host.SetSessionInput(win, func(raw backend.RawEvent) {
 				got = append(got, raw)
 				if batch := in.Coalesced(); len(batch) > 0 {
 					samples = append(samples, batch...)
 				} else {
 					samples = append(samples, raw)
 				}
-			}
+			})
 			for _, ev := range tc.in {
 				in.Post(ev)
 			}

@@ -54,7 +54,7 @@ type inputTask[R any] struct {
 // sample buffers handed out with a button task are reused once the loop has
 // dispatched and released them.
 type Inbox[R any] struct {
-	Classify       func(R) InputKey
+	classify       func(R) InputKey
 	mu             sync.Mutex
 	token          InputKind
 	discrete       []inputTask[R]
@@ -72,7 +72,7 @@ type Inbox[R any] struct {
 
 // NewInbox allocates a single wake slot for concurrent producers.
 func NewInbox[R any](classify func(R) InputKey) *Inbox[R] {
-	return &Inbox[R]{Classify: classify, signal: make(chan struct{}, 1)}
+	return &Inbox[R]{classify: classify, signal: make(chan struct{}, 1)}
 }
 
 // Wake notifies a sleeping loop without waiting for it.
@@ -86,7 +86,7 @@ func (in *Inbox[R]) Wake() {
 
 // Post queues input from any goroutine without waiting for dispatch.
 func (in *Inbox[R]) Post(raw R) {
-	key := in.Classify(raw)
+	key := in.classify(raw)
 	in.mu.Lock()
 	var wake bool
 	switch key.Kind {
@@ -115,7 +115,7 @@ func (in *Inbox[R]) PostBatch(batch []R) {
 	}
 	in.mu.Lock()
 	for len(batch) != 0 {
-		key := in.Classify(batch[0])
+		key := in.classify(batch[0])
 		if key.Kind == FrameToken || key.Kind == RepaintToken {
 			in.token = max(in.token, key.Kind)
 			batch = batch[1:]
@@ -127,7 +127,7 @@ func (in *Inbox[R]) PostBatch(batch []R) {
 			continue
 		}
 		n := 1
-		for n < len(batch) && in.Classify(batch[n]) == key {
+		for n < len(batch) && in.classify(batch[n]) == key {
 			n++
 		}
 		s := in.stream(key)

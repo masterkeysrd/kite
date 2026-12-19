@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	gfx "github.com/masterkeysrd/kite/gfx/element"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
@@ -22,7 +21,7 @@ func TestHostWrappedFocusScope(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			doc := internaldom.NewDocument()
-			internaldom.SetFocusHandle(doc, focus.NewManager(doc, event.NewDispatcher()))
+			internaldom.SetFocusHandle(doc, focus.NewManager(doc, internaldom.NewDispatcher()))
 			outside, root, child := tt.button(doc), tt.button(doc), tt.button(doc)
 			doc.Body().AppendChild(outside)
 			doc.Body().AppendChild(root)

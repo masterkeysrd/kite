@@ -382,8 +382,45 @@ func TestCheckboxDocumentEvents(t *testing.T) {
 	}
 }
 
+func TestConcurrentDetachedDispatch(t *testing.T) {
+	for _, typ := range []event.EventType{event.EventChange, event.EventInput} {
+		t.Run(string(typ), func(t *testing.T) {
+			t.Parallel()
+			calls := 0
+			box := element.Box().OnEvent(typ, func(event.Event) { calls++ })
+			const runs = 100
+			for range runs {
+				box.DispatchEvent(event.NewBaseEvent(typ, box, true))
+			}
+			if calls != runs {
+				t.Errorf("calls = %d, want %d", calls, runs)
+			}
+		})
+	}
+}
+
+func BenchmarkDispatchEventDepth10(b *testing.B) {
+	doc := internaldom.NewDocument()
+	leaf := element.NewBox(doc)
+	root := leaf
+	for range 9 {
+		parent := element.NewBox(doc)
+		parent.AppendChild(root)
+		root = parent
+	}
+	doc.Body().AppendChild(root)
+	e := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
+	leaf.DispatchEvent(e)
+	b.ReportAllocs()
+
+	for b.Loop() {
+		leaf.DispatchEvent(e)
+	}
+}
+
 func TestElementTypedEventHelpers(t *testing.T) {
-	box := element.Box()
+	doc := internaldom.NewDocument()
+	box := element.NewBox(doc)
 
 	var (
 		clicked    int
@@ -418,9 +455,13 @@ func TestElementTypedEventHelpers(t *testing.T) {
 		OnBlur(nil).
 		OnWheelEvent(nil)
 
-	if len(box.Listeners()) != 0 {
-		t.Fatalf("expected 0 listeners after nil registrations, got %d", len(box.Listeners()))
+	doc.Callbacks = unexpectedListener{t: t}
+	for _, ev := range typedEvents() {
+		box.DispatchEvent(ev)
 	}
+	box.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'a', Text: "a"}))
+	box.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 's', Mod: key.ModCtrl}))
+	doc.Callbacks = nil
 
 	box.OnClick(func(e *event.MouseEvent) { clicked++ }).
 		OnPress(func() { pressed++ }).
@@ -810,5 +851,148 @@ func TestIntrinsicStyle_Integration_InlineBlockForced(t *testing.T) {
 	}
 	if cs.OverflowX != style.OverflowClip {
 		t.Errorf("OverflowX = %v, want OverflowClip (intrinsic must win)", cs.OverflowX)
+	}
+}
+
+func TestDispatchEventPath(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want []string
+	}{
+		{name: "plain", want: []string{"leaf", "host", "body", "document"}},
+		{name: "private", want: []string{"leaf", "root", "host", "body", "document"}},
+		{name: "overlay", want: []string{"leaf", "overlay", "host", "body", "document"}},
+		{name: "detached", want: []string{"leaf"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := internaldom.NewDocument()
+			host, leaf := element.NewBox(doc), element.NewBox(doc)
+			doc.Body().AppendChild(host)
+			var got []string
+			watch := func(node event.EventTarget, name string) {
+				node.AddEventListener(event.EventChange, func(e event.Event) {
+					got = append(got, name)
+					if tc.name == "private" && name == "host" && e.Target() != host {
+						t.Error("private target exposed to host")
+					}
+				})
+			}
+			watch(doc, "document")
+			watch(doc.Body(), "body")
+			watch(host, "host")
+			watch(leaf, "leaf")
+			switch tc.name {
+			case "plain":
+				host.AppendChild(leaf)
+			case "private":
+				root := element.NewBox(doc)
+				root.AppendChild(leaf)
+				host.AttachUARoot(root)
+				watch(root, "root")
+				if host.FirstChild() != nil || len(slices.Collect(host.ChildNodes())) != 0 {
+					t.Fatal("private children exposed")
+				}
+			case "overlay":
+				overlay := element.NewOverlay(doc, host, leaf)
+				watch(overlay, "overlay")
+			}
+
+			leaf.DispatchEvent(event.NewBaseEvent(event.EventChange, leaf, true))
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("path = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+type unexpectedListener struct{ t *testing.T }
+
+func (unexpectedListener) AssertInTask() {}
+
+func (s unexpectedListener) InvokeListener(fn event.Listener, ev event.Event) {
+	s.t.Errorf("nil registration invoked a listener for %s", ev.Type())
+	fn(ev)
+}
+
+func TestElementListenerStore(t *testing.T) {
+	for _, typ := range []event.EventType{event.EventChange, event.EventClick} {
+		t.Run(string(typ), func(t *testing.T) {
+			doc := internaldom.NewDocument()
+			box := element.NewBox(doc)
+			box.OnEvent(typ, nil).OnClick(nil).OnPress(nil).OnKey("enter", nil).
+				OnMouseDown(nil).OnMouseUp(nil).OnMouseMove(nil).OnMouseEnter(nil).
+				OnMouseLeave(nil).OnKeyDown(nil).OnKeyUp(nil).OnFocus(nil).OnBlur(nil).
+				OnWheelEvent(nil).OnSelectionChange(nil)
+
+			doc.Callbacks = unexpectedListener{t: t}
+			box.DispatchEvent(event.NewBaseEvent(typ, box, true))
+			for _, ev := range typedEvents() {
+				box.DispatchEvent(ev)
+			}
+			doc.Callbacks = nil
+
+			calls := 0
+			box.OnEvent(typ, func(event.Event) { calls++ })
+			for want := 1; want <= 2; want++ {
+				box.DispatchEvent(event.NewBaseEvent(typ, box, true))
+				if calls != want {
+					t.Fatalf("calls = %d, want %d", calls, want)
+				}
+			}
+		})
+	}
+}
+
+func typedEvents() []event.Event {
+	mouse := func(typ event.EventType) event.Event {
+		return event.NewMouseEvent(typ, geom.Point{}, event.ButtonLeft, 0)
+	}
+
+	return []event.Event{
+		mouse(event.EventClick),
+		mouse(event.EventMouseDown),
+		mouse(event.EventMouseUp),
+		mouse(event.EventMouseMove),
+		mouse(event.EventMouseEnter),
+		mouse(event.EventMouseLeave),
+		event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter}),
+		event.NewKeyEvent(event.EventKeyUp, key.Key{Code: key.KeyEnter}),
+		event.NewFocusEvent(event.EventFocus, nil),
+		event.NewFocusEvent(event.EventBlur, nil),
+		event.NewWheelEvent(geom.Point{}, 0, 1, 0),
+		event.NewSelectionChange(0, 1),
+	}
+}
+
+func TestTypedListenerRouting(t *testing.T) {
+	for _, ev := range typedEvents() {
+		t.Run(string(ev.Type()), func(t *testing.T) {
+			box := element.Box()
+			var got []event.EventType
+			record := func(typ event.EventType) { got = append(got, typ) }
+			box.OnClick(func(*event.MouseEvent) { record(event.EventClick) }).
+				OnMouseDown(func(*event.MouseEvent) { record(event.EventMouseDown) }).
+				OnMouseUp(func(*event.MouseEvent) { record(event.EventMouseUp) }).
+				OnMouseMove(func(*event.MouseEvent) { record(event.EventMouseMove) }).
+				OnMouseEnter(func(*event.MouseEvent) { record(event.EventMouseEnter) }).
+				OnMouseLeave(func(*event.MouseEvent) { record(event.EventMouseLeave) }).
+				OnKeyDown(func(*event.KeyEvent) { record(event.EventKeyDown) }).
+				OnKeyUp(func(*event.KeyEvent) { record(event.EventKeyUp) }).
+				OnFocus(func(*event.FocusEvent) { record(event.EventFocus) }).
+				OnBlur(func(*event.FocusEvent) { record(event.EventBlur) }).
+				OnWheelEvent(func(*event.WheelEvent) { record(event.EventWheel) }).
+				OnSelectionChange(func(*event.SelectionChangeEvent) {
+					record(event.EventSelectionChange)
+				})
+
+			box.DispatchEvent(event.NewBaseEvent(ev.Type(), box, true))
+			if len(got) != 0 {
+				t.Fatalf("untyped event reached %v", got)
+			}
+			box.DispatchEvent(ev)
+			if !slices.Equal(got, []event.EventType{ev.Type()}) {
+				t.Errorf("handlers = %v, want only %s", got, ev.Type())
+			}
+		})
 	}
 }

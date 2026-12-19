@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/term"
@@ -45,9 +46,13 @@ func (m *mockTextSource) EventTarget() event.EventTarget           { return nil 
 func (m *mockTextSource) AddEventListener(event.EventType, event.Listener, ...event.Option) event.Subscription {
 	return nil
 }
-func (m *mockTextSource) DispatchTo(event.Event)       {}
-func (m *mockTextSource) DispatchToTarget(event.Event) {}
-func (m *mockTextSource) RemoveRegistration(uint64)    {}
+func (m *mockTextSource) ListenerSnapshot(
+	typ event.EventType,
+) interest.Snapshot[event.Listener] {
+	return event.NewTarget().ListenerSnapshot(typ)
+}
+
+func (m *mockTextSource) RemoveRegistration(uint64) {}
 
 func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 	// Container: Width 34, Padding 2. Available content width = 30.

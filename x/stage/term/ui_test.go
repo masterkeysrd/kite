@@ -429,7 +429,7 @@ func TestStageApp_ReflectionAndRegistry(t *testing.T) {
 	if !ok {
 		t.Fatal("expected variation1Item to be an element.Element")
 	}
-	t.Logf("variation1Item type: %T, tag: %s, Listeners: %v", el, el.TagName(), el.Listeners())
+	t.Logf("variation: %T, tag: %s", el, el.TagName())
 	el.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
 
 	// Re-collect texts

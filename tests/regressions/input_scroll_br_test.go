@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
@@ -173,7 +174,7 @@ func TestTextArea_Regression_PublicChildrenHideUA(t *testing.T) {
 func dispatchKeyToInput(inp *element.InputElement, k key.Key) {
 	ev := event.NewKeyEvent(event.EventKeyDown, k)
 	path := []event.EventTarget{inp}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ev, path)
 }
 
@@ -204,6 +205,6 @@ func dispatchKeyToTarget(target event.EventTarget, k key.Key) {
 		path[i], path[j] = path[j], path[i]
 	}
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ev, path)
 }

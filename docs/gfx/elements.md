@@ -6,6 +6,13 @@ platforms: [GFX]
 
 Kite offers two authoring layers for the GFX port: **Reactive (Kitex)** uses tags from `gfx/ui` inside `kitex.FC` components with `kitex.UseState` (the default for most apps), while **Imperative (DOM)** constructs retained `gfx/element` trees directly with `.Ref(&x)`, `.SetText(...)`, `.OnPress(...)`, and `.OnChange(...)` when you want zero-VDOM trees, typed element refs, or custom widgets. Building a terminal app instead? See [Terminal elements](../term/elements.md).
 
+`OnEvent` and typed helpers such as `OnClick` register on the DOM target and
+ignore nil handlers. Use `AddEventListener` when you need a subscription to
+cancel. `DispatchEvent` follows parents, crossing a private root to its host
+and a parentless overlay to its anchor. A detached tree does not bubble to
+its owner document. The DOM invokes each listener in the current document's
+callback scope, including when the element moves between documents.
+
 `dom.RoleOf` uses the explicit `role` when present. Buttons, text inputs and areas,
 selects, options, checkboxes and progress controls default to `button`, `textbox`,
 `combobox`, `option`, `checkbox` and `progressbar`. `dom.AccessibleName` prefers

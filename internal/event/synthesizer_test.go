@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
 	internal "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 )
 
 func TestSynthesizerDocumentFacts(t *testing.T) {
@@ -587,12 +588,10 @@ func (m *mockDomNode) AddEventListener(typ event.EventType, fn event.Listener, o
 	return m.target.AddEventListener(typ, fn, opts...)
 }
 
-func (m *mockDomNode) DispatchTo(e event.Event) {
-	m.target.DispatchTo(e)
-}
-
-func (m *mockDomNode) DispatchToTarget(e event.Event) {
-	m.target.DispatchToTarget(e)
+func (m *mockDomNode) ListenerSnapshot(
+	typ event.EventType,
+) interest.Snapshot[event.Listener] {
+	return m.target.ListenerSnapshot(typ)
 }
 
 func (m *mockDomNode) RemoveRegistration(id uint64) {

@@ -363,7 +363,7 @@ func TestTextArea_CursorState_AfterEnter(t *testing.T) {
 func dispatchKeyDownTextArea(txa *element.TextAreaElement, k key.Key) {
 	ev := event.NewKeyEvent(event.EventKeyDown, k)
 	path := []event.EventTarget{txa}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ev, path)
 }
 
@@ -371,7 +371,7 @@ func dispatchMouseDownTextArea(target event.EventTarget, x, y int) {
 	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: float32(x), Y: float32(y)}, event.ButtonLeft, 0)
 	ev.Local = geom.Point{X: float32(x), Y: float32(y)}
 	path := []event.EventTarget{target}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ev, path)
 }
 
@@ -433,7 +433,7 @@ func TestTextArea_WheelScroll_DoesNotSnapBack(t *testing.T) {
 	}
 
 	// Focus the textarea
-	fm := focus.NewManager(eng.Document(), event.NewDispatcher())
+	fm := focus.NewManager(eng.Document(), internaldom.NewDispatcher())
 	fm.SetFocus(txa, 0)
 	eng.Frame()
 

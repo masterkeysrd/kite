@@ -89,7 +89,7 @@ type Terminal struct {
 	frames      terminalTarget
 
 	// dispatcher performs 3-phase event dispatch.
-	dispatcher *event.Dispatcher
+	dispatcher *internaldom.Dispatcher
 
 	// synthesizer converts raw backend input into structured events.
 	synthesizer *internalevent.Synthesizer
@@ -105,6 +105,7 @@ type Terminal struct {
 
 	// clock provides injectable time.
 	clock Clock
+	paced bool
 
 	cursor          cursorState
 	pendingCursor   cursorState
@@ -259,7 +260,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 	e.scheduler = engine.NewScheduler(numWorkers, clk, macroTaskDuration, e.RequestFrame)
 	e.installProfilerHooks()
 
-	e.dispatcher = event.NewDispatcher()
+	e.dispatcher = internaldom.NewDispatcher()
 	e.renderView.MediaDependent = term.HasMediaRules
 	e.renderView.SetViewportSize(geom.SizeAs[float32](b.Size()))
 
@@ -289,23 +290,15 @@ func New(b backend.Backend, opts Options) *Terminal {
 		e.StartProfiling()
 	}
 	e.loop = engine.Loop[backend.RawEvent]{
-		Inbox:       engine.NewInbox(classify),
-		Dispatch:    e.processRawEvent,
-		Coalesce:    e.wheel,
-		Release:     release,
-		Tracer:      e.Tracer,
-		Paused:      e.executing.Load,
-		Deadline:    func() time.Time { return e.nextFrameAt },
-		Advance:     e.advanceAnimations,
-		BeforeFrame: e.beforeFrame,
-		Runner:      e.pipeline,
-		Clock:       clk,
-		Requested: func() bool {
-			return e.frameRequested.Load() || e.cursorWasOverridden
-		},
+		Inbox:           engine.NewInbox(e.Classify),
+		Handler:         e,
+		Host:            e,
+		Runner:          e.pipeline,
+		Clock:           e,
+		Pacer:           e,
+		Preparation:     e,
 		Scheduler:       e.scheduler,
 		MacroTaskBudget: macroTaskBudget,
-		AfterFrame:      e.afterFrame,
 	}
 	e.loop.SetDone(e.closeCh)
 	internaldom.SetFocusHandle(e.document, e.focusManager)
@@ -573,7 +566,28 @@ func (e *Terminal) RequestAnimationFrame(fn func(time.Time)) func() {
 	return e.loop.RequestAnimationFrame(fn)
 }
 
-func (e *Terminal) advanceAnimations() {
+var _ engine.InputHandler[backend.RawEvent] = (*Terminal)(nil)
+var _ engine.FrameHost = (*Terminal)(nil)
+var _ engine.FrameTime = (*Terminal)(nil)
+var _ engine.FramePacer = (*Terminal)(nil)
+var _ engine.FramePreparation = (*Terminal)(nil)
+
+// FrameState samples terminal ownership and pending cursor updates on the loop.
+func (e *Terminal) FrameState() engine.FrameState {
+	return engine.FrameState{
+		Paused:    e.executing.Load(),
+		Requested: e.frameRequested.Load() || e.cursorWasOverridden,
+	}
+}
+
+// Now samples the terminal clock for animation callbacks.
+func (e *Terminal) Now() time.Time { return e.clock.Now() }
+
+// Deadline returns the next timed frame request on the terminal loop.
+func (e *Terminal) Deadline() time.Time { return e.nextFrameAt }
+
+// Advance updates active terminal animations on the loop.
+func (e *Terminal) Advance() {
 	if e.paintEngine.HasActiveAnimation && e.renderView != nil {
 		e.renderView.MarkDirty(render.DirtyPaint)
 	}
@@ -667,11 +681,16 @@ func (e *Terminal) Idle() bool {
 
 // FrameDelay reports the time until the terminal can start another frame.
 func (e *Terminal) FrameDelay() time.Duration {
+	if !e.paced {
+		return 0
+	}
+
 	return e.pacingUntil.Sub(e.clock.Now())
 }
 
-func (e *Terminal) beforeFrame() {
-	if e.loop.Pacer != nil {
+// BeforeFrame starts pacing and prepares cursor state on the terminal loop.
+func (e *Terminal) BeforeFrame() {
+	if e.paced {
 		e.pacingUntil = e.clock.Now().Add(MinFrameInterval)
 	}
 	e.frameRequested.Store(false)
@@ -684,7 +703,8 @@ func (e *Terminal) beforeFrame() {
 	e.frameCursorLive = true
 }
 
-func (e *Terminal) afterFrame() {
+// AfterFrame publishes cursor state and invokes frame observers on the loop.
+func (e *Terminal) AfterFrame() {
 	e.cursorWasOverridden = e.cursor.active
 	e.frameCursorLive = false
 
@@ -1056,7 +1076,7 @@ func (e *Terminal) Run(ctx context.Context) error {
 
 	defer e.frames.release()
 	e.loop.Input = e.backend.Events()
-	e.loop.Pacer = e
+	e.paced = true
 	err = e.loop.Run(ctx)
 	select {
 	case <-e.closeCh:

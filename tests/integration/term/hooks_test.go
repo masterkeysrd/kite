@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 
 	"github.com/masterkeysrd/kite/kitex"
 
@@ -44,7 +45,10 @@ func TestUseKeyLifecycle(t *testing.T) {
 		if prevented {
 			ke.PreventDefault()
 		}
-		doc.DispatchToTarget(ke)
+		internaldom.NewDispatcher().Dispatch(
+			ke,
+			[]event.EventTarget{doc},
+		)
 	}
 	for _, p := range []props{{"q", 1, false}, {"q", 2, false}, {"x", 2, false}, {"x", 2, true}, {"", 2, false}} {
 		root.Render(app.Props(p))
@@ -127,7 +131,10 @@ func TestUseFocus(t *testing.T) {
 
 	// TestUseFocus_TrueOnFocus
 	focusEv := event.NewFocusEvent(event.EventFocus, nil)
-	boxEl.DispatchToTarget(focusEv)
+	internaldom.NewDispatcher().Dispatch(
+		focusEv,
+		[]event.EventTarget{boxEl},
+	)
 
 	// Since we are mocking render loop, the state update schedules a re-render.
 	// We need to re-render to see the new state.
@@ -139,7 +146,10 @@ func TestUseFocus(t *testing.T) {
 
 	// TestUseFocus_FalseOnBlur
 	blurEv := event.NewFocusEvent(event.EventBlur, nil)
-	boxEl.DispatchToTarget(blurEv)
+	internaldom.NewDispatcher().Dispatch(
+		blurEv,
+		[]event.EventTarget{boxEl},
+	)
 
 	root.Render(FocusApp())
 
@@ -190,7 +200,10 @@ func TestUseKeyboard(t *testing.T) {
 
 	// Dispatch key press to document
 	keyEv := event.NewKeyEvent(event.EventKeyDown, key.Key{Text: "A", Code: 'A'})
-	doc.DispatchToTarget(keyEv)
+	internaldom.NewDispatcher().Dispatch(
+		keyEv,
+		[]event.EventTarget{doc},
+	)
 
 	if state.lastPressed != "A" {
 		t.Errorf("Expected lastPressed to be 'A', got %q", state.lastPressed)
@@ -202,7 +215,10 @@ func TestUseKeyboard(t *testing.T) {
 
 	// Dispatch another key press
 	keyEv2 := event.NewKeyEvent(event.EventKeyDown, key.Key{Text: "B", Code: 'B'})
-	doc.DispatchToTarget(keyEv2)
+	internaldom.NewDispatcher().Dispatch(
+		keyEv2,
+		[]event.EventTarget{doc},
+	)
 
 	// Since the component is unmounted and listener removed, state should not update
 	if state.lastPressed == "B" {
@@ -338,14 +354,20 @@ func TestUseWindowFocus_NilInitialRender(t *testing.T) {
 	}
 
 	// 3. Dispatch blur and focus events and verify reactive updates.
-	env.Document().DispatchTo(event.NewWindowFocusEvent(event.EventWindowBlur))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewWindowFocusEvent(event.EventWindowBlur),
+		[]event.EventTarget{env.Document()},
+	)
 	env.Flush()
 
 	if focused {
 		t.Fatalf("expected window focus to update to false on EventWindowBlur")
 	}
 
-	env.Document().DispatchTo(event.NewWindowFocusEvent(event.EventWindowFocus))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewWindowFocusEvent(event.EventWindowFocus),
+		[]event.EventTarget{env.Document()},
+	)
 	env.Flush()
 
 	if !focused {

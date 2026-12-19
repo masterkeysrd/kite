@@ -519,12 +519,15 @@ func (f *memoryForm) SetValues(values map[string]any) {
 }
 
 func (f *memoryForm) Submit() {
-	f.DispatchToTarget(event.NewSubmitEvent(f.Values()))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewSubmitEvent(f.Values()),
+		[]event.EventTarget{f},
+	)
 }
 
 func (f *memoryForm) Reset() {
 	e := &formReset{BaseEvent: event.NewBaseEvent(event.EventReset, f, true)}
-	event.NewDispatcher().Dispatch(e, []event.EventTarget{f})
+	internaldom.NewDispatcher().Dispatch(e, []event.EventTarget{f})
 	if !e.DefaultPrevented() {
 		clear(f.values)
 		if e.after != nil {
@@ -566,7 +569,7 @@ func TestFormRefChangeBlurAndReset(t *testing.T) {
 	})
 	h := kitextest.Render(t, app())
 	path := []event.EventTarget{doc, node, input}
-	dispatcher := event.NewDispatcher()
+	dispatcher := internaldom.NewDispatcher()
 	node.SetValues(map[string]any{"name": "Ada", "age": 12})
 	dispatcher.Dispatch(event.NewChange("Ada"), path)
 	h.Flush()

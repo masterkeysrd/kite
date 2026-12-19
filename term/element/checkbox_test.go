@@ -29,7 +29,7 @@ func TestCheckbox_Toggle(t *testing.T) {
 		changed = true
 	})
 
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	path := []event.EventTarget{cb}
 
 	// Click

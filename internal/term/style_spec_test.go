@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
 	"github.com/masterkeysrd/kite/internal/term"
@@ -60,9 +61,13 @@ func (n *fakeNode) EventTarget() event.EventTarget { return nil }
 func (n *fakeNode) AddEventListener(event.EventType, event.Listener, ...event.Option) event.Subscription {
 	return nil
 }
-func (n *fakeNode) DispatchTo(event.Event)       {}
-func (n *fakeNode) DispatchToTarget(event.Event) {}
-func (n *fakeNode) RemoveRegistration(uint64)    {}
+func (n *fakeNode) ListenerSnapshot(
+	typ event.EventType,
+) interest.Snapshot[event.Listener] {
+	return event.NewTarget().ListenerSnapshot(typ)
+}
+
+func (n *fakeNode) RemoveRegistration(uint64) {}
 
 func (n *fakeNode) TagName() string                          { return "fake" }
 func (n *fakeNode) ID() string                               { return "" }

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/element"
 )
 
@@ -15,7 +16,7 @@ func TestTextControl_Copy(t *testing.T) {
 
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	path := []event.EventTarget{inp}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ce, path)
 
 	if got := ce.Text(); got != "hello" {
@@ -41,7 +42,7 @@ func TestTextControl_Cut(t *testing.T) {
 
 	ce := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
 	path := []event.EventTarget{inp}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ce, path)
 
 	if got := ce.Text(); got != "hello " {
@@ -74,7 +75,7 @@ func TestTextControl_Paste(t *testing.T) {
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	ce.SetText("world")
 	path := []event.EventTarget{inp}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ce, path)
 
 	if got := inp.Value(); got != "hello world" {
@@ -95,7 +96,7 @@ func TestTextArea_Cut(t *testing.T) {
 
 	ce := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
 	path := []event.EventTarget{txa}
-	d := event.NewDispatcher()
+	d := internaldom.NewDispatcher()
 	d.Dispatch(ce, path)
 
 	if got := ce.Text(); got != "line 1\n" {

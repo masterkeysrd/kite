@@ -49,20 +49,15 @@ func asBase(n dom.Node) *BaseNode {
 	return nil
 }
 
-// AddEventListener binds a listener to the node's current document at invocation.
+// AddEventListener registers a listener while the node is mutable.
 func (b *BaseNode) AddEventListener(
 	typ event.EventType,
 	fn event.Listener,
 	opts ...event.Option,
 ) event.Subscription {
 	b.assertMutable()
-	return b.Target.AddEventListener(typ, func(e event.Event) {
-		if d, ok := b.ownerDocument.(*Document); ok && d != nil && d.Callbacks != nil {
-			d.Callbacks.InvokeListener(fn, e)
-			return
-		}
-		fn(e)
-	}, opts...)
+
+	return b.Target.AddEventListener(typ, fn, opts...)
 }
 
 func (b *BaseNode) MarkStyleChildDirty() {

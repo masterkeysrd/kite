@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 	"github.com/masterkeysrd/kite/term"
@@ -59,7 +60,10 @@ func TestUseViewportSize(t *testing.T) {
 
 	// 2. Change viewport size and dispatch EventResize
 	layout.size = geom.Size{Width: 100, Height: 40}
-	doc.DispatchTo(event.NewResizeEvent(100, 40))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewResizeEvent(100, 40),
+		[]event.EventTarget{doc},
+	)
 	scheduler.Flush() // Run resize listener which calls setSize
 	scheduler.Flush() // Run re-render with the new size
 
@@ -285,7 +289,10 @@ func TestUseWindowFocus(t *testing.T) {
 	}
 
 	// 2. Dispatch blur event
-	doc.DispatchTo(event.NewWindowFocusEvent(event.EventWindowBlur))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewWindowFocusEvent(event.EventWindowBlur),
+		[]event.EventTarget{doc},
+	)
 	scheduler.Flush() // runs setFocused(false)
 	scheduler.Flush() // runs the re-render
 
@@ -294,7 +301,10 @@ func TestUseWindowFocus(t *testing.T) {
 	}
 
 	// 3. Dispatch focus event
-	doc.DispatchTo(event.NewWindowFocusEvent(event.EventWindowFocus))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewWindowFocusEvent(event.EventWindowFocus),
+		[]event.EventTarget{doc},
+	)
 	scheduler.Flush() // runs setFocused(true)
 	scheduler.Flush() // runs the re-render
 

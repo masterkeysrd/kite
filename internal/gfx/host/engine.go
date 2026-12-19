@@ -42,15 +42,14 @@ func Loop(e *Window) *engine.Loop[backend.RawEvent] { return &e.loop }
 // SetFrameClock binds animation, paint and caret samples before the loop starts.
 func SetFrameClock(e *Window, clock interface{ Now() time.Time }) {
 	e.clock = clock
-	e.loop.Clock = clock
 }
 
 // Start transfers the document to its own goroutine until Close requests shutdown.
 func Start(e *Window, stopped func(error)) {
 	e.running.Store(true)
-	e.loop.Tokens = e
+	e.tokenRequired = true
 	if e.target != nil && !e.Visible() {
-		e.loop.Visible = nil
+		e.initialFrame = true
 	}
 	go func() {
 		err := e.loop.Run(context.Background())
@@ -74,8 +73,8 @@ func Activate(e *Window, fonts *text.FontRegistry) {
 	w, h, scale := ViewportSize(e)
 	e.resize(w, h, scale)
 	e.syncCanvas()
-	e.loop.Visible = nil
-	e.loop.Tokens = e
+	e.initialFrame = true
+	e.tokenRequired = true
 	e.Repaint()
 }
 
@@ -110,7 +109,7 @@ func (e *Window) endSession() {
 	NotifyClose(e)
 	e.sched.Suspend()
 	e.loop.ResetInput()
-	e.loop.Dispatch = e.HandleBackendInput
+	e.sessionInput = nil
 	e.loop.SetDone(e.stopReq)
 	e.target, e.canvas, e.show = nil, nil, nil
 	e.visible.Store(false)
@@ -163,15 +162,20 @@ type Window struct {
 	loop     engine.Loop[backend.RawEvent]
 	sched    *engine.Scheduler
 	focus    *focus.Manager
-	dispatch *event.Dispatcher
+	dispatch *internaldom.Dispatcher
 	synth    *input.Synthesizer
 	painter  *paint.Painter
 
 	// Native frame binding for the active session.
-	target frameTarget
-	canvas WindowTarget
-	ready  bool
-	show   func()
+	target        frameTarget
+	canvas        WindowTarget
+	ready         bool
+	show          func()
+	sessionInput  func(backend.RawEvent)
+	layoutPopups  func()
+	initialFrame  bool
+	tokenRequired bool
+	overlayLoop   bool
 
 	// Configuration and cross-goroutine snapshots.
 	options                            Options
@@ -364,7 +368,7 @@ func (e *Window) initDocument() {
 	clk := engine.RealClock()
 	e.clock = clk
 	e.sched = engine.NewScheduler(2, clk, 0, e.RequestFrame)
-	e.dispatch = event.NewDispatcher()
+	e.dispatch = internaldom.NewDispatcher()
 	e.doc.OwnerLoop = e
 	e.doc.Callbacks = &e.loop
 	e.doc.Dispatcher = e.dispatch
@@ -415,22 +419,54 @@ func (e *Window) initLoop(version uint64) {
 			fonts:    e.options.Fonts,
 			version:  version,
 		},
-		Clock:           e.clock,
+		Clock:           e,
+		Preparation:     e,
+		Host:            e,
+		Handler:         e,
 		Scheduler:       e.sched,
-		Inbox:           engine.NewInbox(classify),
-		Dispatch:        e.HandleBackendInput,
-		Coalesce:        wheel,
-		Tracer:          e.pipeline.Tracer.Load,
-		Requested:       e.FrameRequested,
-		Paused:          e.paused.Load,
-		Visible:         e.Visible,
-		Advance:         e.advanceAnimations,
-		BeforeFrame:     func() { e.requested.Store(false) },
-		AfterFrame:      e.afterFrame,
+		Inbox:           engine.NewInbox(e.Classify),
 		MacroTaskBudget: math.MaxInt,
 	}
 	e.loop.SetDone(e.stopReq)
 }
+
+var _ engine.InputHandler[backend.RawEvent] = (*Window)(nil)
+var _ engine.FrameHost = (*Window)(nil)
+var _ engine.FrameTime = (*Window)(nil)
+
+// SetSessionInput binds native input before a session starts. Nil restores direct input.
+func SetSessionInput(e *Window, dispatch func(backend.RawEvent)) {
+	e.sessionInput = dispatch
+}
+
+// RequireFrameTokens gates native frames on backend tokens before the loop starts.
+func RequireFrameTokens(e *Window) { e.tokenRequired = true }
+
+// FrameState permits the initial frame before a native window becomes visible.
+func (e *Window) FrameState() engine.FrameState {
+	return engine.FrameState{
+		Hidden:        !e.initialFrame && !e.Visible(),
+		Paused:        !e.overlayLoop && e.paused.Load(),
+		Requested:     e.FrameRequested(),
+		TokenRequired: e.tokenRequired,
+	}
+}
+
+// SetPopupLayout installs the overlay sizing step on the owning window loop.
+func SetPopupLayout(e *Window, layout func()) { e.layoutPopups = layout }
+
+// BeforeFrame consumes the outstanding request before sizing overlay popups.
+func (e *Window) BeforeFrame() {
+	e.requested.Store(false)
+	if e.layoutPopups != nil {
+		e.layoutPopups()
+	}
+}
+
+// Tracer returns the active pipeline tracer on the window loop.
+func (e *Window) Tracer() *trace.Tracer { return e.pipeline.Tracer.Load() }
+
+var _ engine.FramePreparation = (*Window)(nil)
 
 var _ input.Clock = (*Window)(nil)
 
@@ -796,7 +832,7 @@ func (e *Window) Run(ctx context.Context) error {
 // BindOverlay runs a dormant popup's queued setup and subsequent posts on
 // the adopting document loop. Call once on that loop, after moving the body.
 func BindOverlay(e, owner *Window) {
-	e.loop.Paused = nil
+	e.overlayLoop = true
 	e.sched.Activate()
 	drain := func() {
 		e.requested.Store(false)
@@ -993,9 +1029,7 @@ func (f frames) EndFrame() error {
 	}
 	if outcome == backend.FrameKept && !e.ready {
 		e.ready = true
-		if e.loop.Visible == nil {
-			e.loop.Visible = e.Visible
-		}
+		e.initialFrame = false
 		ev := event.NewBaseEvent(event.EventReadyToShow, e.doc, false)
 		e.deliver(e.doc, ev)
 		if !ev.DefaultPrevented() && e.show != nil && !e.IsClosed() {
@@ -1008,7 +1042,8 @@ func (f frames) EndFrame() error {
 	return endErr
 }
 
-func (e *Window) advanceAnimations() {
+// Advance invalidates paint for active window animations on the loop.
+func (e *Window) Advance() {
 	if e.painter.HasActiveAnimation {
 		e.tree.MarkDirty(render.DirtyPaint)
 	}
@@ -1031,7 +1066,8 @@ func PresentCount(e *Window) uint64 {
 	return e.presentCount.Load()
 }
 
-func (e *Window) afterFrame() {
+// AfterFrame invokes window frame observers on the loop.
+func (e *Window) AfterFrame() {
 	e.mu.Lock()
 	callbacks := append([]func(){}, e.frames...)
 	e.mu.Unlock()

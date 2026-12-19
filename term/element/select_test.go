@@ -16,7 +16,7 @@ import (
 
 func TestSelect_OpenDropdown(t *testing.T) {
 	doc := dom.NewDocument()
-	fm := focus.NewManager(doc, event.NewDispatcher())
+	fm := focus.NewManager(doc, internaldom.NewDispatcher())
 	internaldom.SetFocusHandle(doc, fm)
 
 	s := element.NewSelect(doc,
@@ -60,7 +60,7 @@ func TestSelect_OpenDropdown(t *testing.T) {
 func TestSelect_KeyboardSelection(t *testing.T) {
 	t.Skip("Skping until we can simulate focus changes in tests. See")
 	doc := dom.NewDocument()
-	fm := focus.NewManager(doc, event.NewDispatcher())
+	fm := focus.NewManager(doc, internaldom.NewDispatcher())
 	internaldom.SetFocusHandle(doc, fm)
 
 	s := element.NewSelect(doc,

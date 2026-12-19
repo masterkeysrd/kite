@@ -13,7 +13,7 @@ import (
 type editorHost struct{ dom.Element }
 
 func (h editorHost) DispatchEvent(ev event.Event) {
-	event.NewDispatcher().Dispatch(ev, []event.EventTarget{h.Element})
+	internaldom.NewDispatcher().Dispatch(ev, []event.EventTarget{h.Element})
 }
 
 func newTestEditor(value string) (*Controller, editorHost, *internaldom.Document) {

@@ -11,7 +11,11 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 )
 
-func classify(raw backend.RawEvent) engine.InputKey {
+// Dispatch translates a terminal sample on the document loop.
+func (e *Terminal) Dispatch(raw backend.RawEvent) { e.processRawEvent(raw) }
+
+// Classify identifies a terminal sample stream on any goroutine.
+func (*Terminal) Classify(raw backend.RawEvent) engine.InputKey {
 	switch r := raw.(type) {
 	case *backend.RawResizeEvent:
 		return engine.InputKey{Kind: engine.Resize}
@@ -29,13 +33,15 @@ func classify(raw backend.RawEvent) engine.InputKey {
 	return engine.InputKey{}
 }
 
-func release(raw backend.RawEvent) {
+// Release returns a dispatched mouse sample to its pool.
+func (*Terminal) Release(raw backend.RawEvent) {
 	if m, ok := raw.(*backend.RawMouseEvent); ok {
 		backend.ReleaseRawMouseEvent(m)
 	}
 }
 
-func (e *Terminal) wheel(_ engine.InputKey, raw []backend.RawEvent) backend.RawEvent {
+// Coalesce sums wheel deltas without changing the original samples.
+func (e *Terminal) Coalesce(_ engine.InputKey, raw []backend.RawEvent) backend.RawEvent {
 	last := &e.wheelSum
 	*last = *raw[len(raw)-1].(*backend.RawMouseEvent)
 	last.DeltaX, last.DeltaY = 0, 0

@@ -8,7 +8,22 @@ import (
 	input "github.com/masterkeysrd/kite/internal/event"
 )
 
-func classify(raw backend.RawEvent) engine.InputKey {
+// Dispatch routes input through the active native session on the loop.
+func (e *Window) Dispatch(raw backend.RawEvent) {
+	if e.sessionInput != nil {
+		e.sessionInput(raw)
+
+		return
+	}
+
+	e.HandleBackendInput(raw)
+}
+
+// Release is a no-op because the backend owns its samples.
+func (*Window) Release(backend.RawEvent) {}
+
+// Classify identifies a native sample stream on any goroutine.
+func (*Window) Classify(raw backend.RawEvent) engine.InputKey {
 	switch r := raw.(type) {
 	case *backend.RawBeginFrameEvent:
 		if r.Repaint {
@@ -31,7 +46,8 @@ func classify(raw backend.RawEvent) engine.InputKey {
 	return engine.InputKey{}
 }
 
-func wheel(_ engine.InputKey, raw []backend.RawEvent) backend.RawEvent {
+// Coalesce sums wheel deltas without changing the original samples.
+func (*Window) Coalesce(_ engine.InputKey, raw []backend.RawEvent) backend.RawEvent {
 	last := *raw[len(raw)-1].(*backend.RawMouseEvent)
 	last.DeltaX, last.DeltaY = 0, 0
 	for _, sample := range raw {

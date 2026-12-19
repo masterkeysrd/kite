@@ -78,7 +78,10 @@ func TestStackNavigation(t *testing.T) {
 		nav.Push("first")
 		nav.Push("second")
 	})
-	button.DispatchToTarget(event.NewBaseEvent(event.EventClick, button, true))
+	internaldom.NewDispatcher().Dispatch(
+		event.NewBaseEvent(event.EventClick, button, true),
+		[]event.EventTarget{button},
+	)
 	assertScreen("second", 3)
 
 	nav.Replace("replacement")

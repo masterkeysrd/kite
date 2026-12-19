@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/internal/event/interest"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
@@ -143,9 +144,13 @@ func (m *mockNode) EventTarget() event.EventTarget { return nil }
 func (m *mockNode) AddEventListener(event.EventType, event.Listener, ...event.Option) event.Subscription {
 	return nil
 }
-func (m *mockNode) DispatchTo(event.Event)       {}
-func (m *mockNode) DispatchToTarget(event.Event) {}
-func (m *mockNode) RemoveRegistration(uint64)    {}
+func (m *mockNode) ListenerSnapshot(
+	typ event.EventType,
+) interest.Snapshot[event.Listener] {
+	return event.NewTarget().ListenerSnapshot(typ)
+}
+
+func (m *mockNode) RemoveRegistration(uint64) {}
 
 type mockTextNode struct {
 	heading bool

@@ -39,14 +39,6 @@ type callbackScope interface {
 	InvokeListener(event.Listener, event.Event)
 }
 
-// DispatcherFor returns the owning dispatcher or a standalone dispatcher.
-func DispatcherFor(doc dom.Document) *event.Dispatcher {
-	if d, ok := doc.(*Document); ok && d != nil && d.Dispatcher != nil {
-		return d.Dispatcher
-	}
-	return event.NewDispatcher()
-}
-
 // Document is the concrete, exported implementation of Document.
 type Document struct {
 	lifecycle
@@ -70,7 +62,7 @@ type Document struct {
 	// queue even when this document is idle and DOM reads are forbidden.
 	OwnerLoop dom.Loop
 	// Dispatcher routes events along paths in this document.
-	Dispatcher *event.Dispatcher
+	Dispatcher *Dispatcher
 
 	selection *Selection
 
@@ -112,6 +104,15 @@ func NewDocument() *Document {
 	return NewDocumentWithBody(nil)
 }
 
+// NewOrphanDocument creates a shared owner for detached elements. It has no
+// owning loop, so dispatch must not reuse document-local scratch space.
+func NewOrphanDocument() dom.Document {
+	doc := NewDocument()
+	doc.Dispatcher = nil
+
+	return doc
+}
+
 // Freeze seals a standalone snapshot before publication on the building
 // goroutine. Subsequent DOM writes are programming errors.
 func (d *Document) Freeze() { d.readOnly = true }
@@ -119,7 +120,8 @@ func (d *Document) Freeze() { d.readOnly = true }
 // NewDocumentWithBody adopts a detached port element as the document's body.
 func NewDocumentWithBody(body dom.Element) *Document {
 	d := &Document{
-		byID: make(map[string]dom.Element),
+		byID:       make(map[string]dom.Element),
+		Dispatcher: NewDispatcher(),
 
 		visited: make(map[any]bool),
 	}
