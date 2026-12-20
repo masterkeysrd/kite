@@ -232,17 +232,18 @@ func (e *Environment) Press(keyOrChar string, mods ...key.Mod) {
 
 // HasFocus reports whether the given logical node currently has focus.
 func (e *Environment) HasFocus(n dom.Node) bool {
-	return e.App.FocusManager().Current() == n
+	el, ok := n.(dom.Element)
+
+	return ok && e != nil && e.App != nil && e.Document().IsElementFocused(el)
 }
 
-// CurrentFocus returns the logical node that currently holds focus, or nil
-// if no node is focused.
-func (e *Environment) CurrentFocus() dom.Node {
+// ActiveElement returns the focused element or the document body when unfocused.
+func (e *Environment) ActiveElement() dom.Element {
 	if e == nil || e.App == nil {
 		return nil
 	}
 
-	return e.App.FocusManager().Current()
+	return e.App.Document().ActiveElement()
 }
 
 // Type simulates typing the given text.

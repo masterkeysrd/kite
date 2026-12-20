@@ -448,7 +448,10 @@ func (e *Window) initDocument() {
 	e.sched = engine.NewScheduler(2, clk, 0, e.RequestFrame)
 	e.listeners = new(internaldom.Target)
 	internaldom.BindOwner(e, e.loop.AssertInTask)
-	e.focus = focus.NewManager(e.doc)
+	e.focus = focus.NewManager(
+		e.doc,
+		func(n dom.Node) bool { return e.layout.IsRendered(n) },
+	)
 	if e.options.Dormant {
 		e.sched.Suspend()
 	}
@@ -751,12 +754,12 @@ func (e *Window) Scheduler() scheduler.Scheduler {
 	return e.sched
 }
 
-func (e *Window) FocusManager() *focus.Manager {
-	return e.focus
-}
-
 func (e *Window) FocusedTarget() event.EventTarget {
-	return e.focus.Current()
+	if el := e.doc.ActiveElement(); e.doc.IsElementFocused(el) {
+		return el
+	}
+
+	return nil
 }
 
 func (e *Window) ScaleFactor() float32 {

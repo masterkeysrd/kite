@@ -51,7 +51,7 @@ func TestDialogInteraction(t *testing.T) {
 	}
 
 	// 3. Verify dialog is focused (because we added IsFocusable and Autofocus)
-	focused := env.App.Document().CurrentFocus()
+	focused := env.App.Document().ActiveElement()
 	if focused != activeDialog {
 		t.Errorf("expected dialog to be focused, got %T", focused)
 	}

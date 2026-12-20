@@ -313,7 +313,7 @@ func UseTabKeys(count int, setActive func(int)) {
 			return
 		}
 		if doc := getDoc(); doc != nil {
-			if focused := doc.CurrentFocus(); focused != nil {
+			if focused := doc.ActiveElement(); doc.IsElementFocused(focused) {
 				tag := focused.TagName()
 				if strings.EqualFold(tag, "input") || strings.EqualFold(tag, "textarea") {
 					return

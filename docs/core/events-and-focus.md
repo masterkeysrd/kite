@@ -191,9 +191,35 @@ Select the minimum terminal mouse reporting your UI needs with `term.WithMouseMo
 
 ## Focus and FocusScope
 
-Controls can be focused or blurred programmatically (`el.Focus()`, `el.Blur()`), or queried on the document (`doc.CurrentFocus()`, `doc.IsFocused(el)`). Sequential `Tab` and `Shift+Tab` navigation visits eligible controls with `TabIndex() >= 0` in DOM tree order; set `WithTabIndex(-1)` on an element to keep it programmatically focusable while excluding it from `Tab` (GFX tags have no tab-index prop, so call it on an element reached through a `Ref`), and disable a control (`Disabled(true)`, or the `Disabled` prop on GFX tags) rather than styling it gray so focus and interaction skip it.
+`doc.ActiveElement()` returns the focused control. Focus inside a control's private subtree
+appears as focus on the control. When nothing is focused, the result is `doc.Body()`, or nil
+if there is no body. `doc.IsElementActive(el)` checks that `el` is non-nil and equals that
+result, including the body fallback. It corresponds to `el === document.activeElement`.
+`doc.IsElementFocused(el)` checks whether the element actually has focus, like
+`el.matches(':focus')`. It returns false for nil and for the fallback body.
 
-Arrow keys trigger spatial navigation (`doc.NavigateFocus(dir)` with `dom.DirectionUp`, `dom.DirectionDown`, `dom.DirectionLeft`, `dom.DirectionRight`) on both ports. In the terminal port, text controls implement `dom.SpatialCaret`, so `doc.MoveCaret(dir)` moves the caret inside the control first and only shifts focus spatially once the caret hits an edge.
+The fallback fires no focus events. The body follows the same focus rules as any other
+element. If you mount an input as the terminal body, `ActiveElement()` returns that input
+both before and after it receives focus. `IsElementActive(input)` is true in both cases;
+`IsElementFocused(input)` becomes true only when focus lands and false again after blur.
+When no control takes focus, key events still target the document, not the fallback body.
+Clipboard events use the active element as their destination, including the body fallback.
+
+`el.Focus()` asks the host to focus an eligible control. Hidden, disabled, detached and
+unrendered elements leave focus unchanged. `el.Blur()` clears focus only when that element
+has focus. Listeners see the new active element throughout
+`blur`, `focusout`, `focus` and `focusin`.
+
+`doc.FocusNext()` and `doc.FocusPrev()` ask the host to move forward or backward like `Tab`
+and `Shift+Tab`. They wrap in tree order and return false if no candidate exists. Use
+`WithTabIndex(-1)` to allow programmatic focus but skip Tab (on GFX tags, use a `Ref`).
+Disable a control with `Disabled(true)` or the GFX `Disabled` prop rather than styling it gray.
+
+`doc.NavigateFocus(dir)` asks the host to move focus up, down, left or right and reports
+whether focus moved. Use `dom.DirectionUp`, `dom.DirectionDown`, `dom.DirectionLeft` or
+`dom.DirectionRight`. The terminal handles arrows in `dom.SpatialCaret` controls by moving
+the caret first and trying spatial navigation only at an edge. Without a host, navigation
+returns false and focus and scope requests do nothing.
 
 Use `dom.FocusScope` to trap focus within a modal or drawer subtree:
 
@@ -209,7 +235,11 @@ Use `dom.FocusScope` to trap focus within a modal or drawer subtree:
 
 </kite-platforms>
 
-`scope.Root` must be connected to `doc` before calling `doc.PushScope(scope)` (otherwise the focus manager discards the detached scope). Both the terminal and GFX ports provide `element.Dialog`, which automatically registers an overlay and pushes/pops a `dom.FocusScope` on connect and disconnect. For custom panels or drawers, call `doc.PushScope` when opening and `doc.PopScope` when closing; `PopScope` restores the previous focus. The scope works the same on both ports.
+Connect `scope.Root` before calling `doc.PushScope(scope)`. It asks the host to save focus
+and restrict navigation to the subtree. `doc.ActiveScope()` asks the host for the current
+scope and returns nil without a host. `doc.PopScope()` asks the host to leave the scope
+and restore the saved element if still eligible, otherwise clear focus. Both ports' `element.Dialog`
+manage their overlay and scope automatically on connection and disconnection.
 
 ## Selection and clipboard
 

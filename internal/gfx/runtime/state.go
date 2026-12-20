@@ -4,6 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/focus"
 )
 
 type ownerBox struct{ v any }
@@ -97,24 +98,30 @@ func Target(e *Window) dom.Host { return e.eventHost }
 
 type documentRuntime struct {
 	internaldom.Changes
+	*focus.Manager
 	window *Window
 	target dom.Host
 }
 
 var _ internaldom.Runtime = documentRuntime{}
 
-func (r documentRuntime) Host() dom.Host                       { return r.target }
-func (r documentRuntime) Loop() internaldom.Loop               { return r.window }
-func (r documentRuntime) AssertInTask()                        { r.window.loop.AssertInTask() }
-func (r documentRuntime) FocusHandle() internaldom.FocusHandle { return r.window.focus }
+func (r documentRuntime) Host() dom.Host         { return r.target }
+func (r documentRuntime) Loop() internaldom.Loop { return r.window }
+func (r documentRuntime) AssertInTask()          { r.window.loop.AssertInTask() }
+
 func (r documentRuntime) DispatchState() internaldom.DispatchState {
 	return r.window.loop.DispatchState()
 }
 
 // BindHost assigns the public event target before the first loop turn.
 func BindHost(e *Window, target dom.Host) {
-	r := documentRuntime{Changes: &e.loop, window: e, target: target}
-	internaldom.BindHost(e.doc, r)
+	r := documentRuntime{
+		Changes: &e.loop,
+		Manager: e.focus,
+		window:  e,
+		target:  target,
+	}
+	e.focus.BindHost(r)
 	e.eventHost = target
 }
 

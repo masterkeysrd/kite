@@ -239,7 +239,7 @@ func App() dom.Element {
 				arrowRight.Style(s.ArrowActive)
 			}
 
-			if target := doc.CurrentFocus(); target != nil {
+			if target := doc.ActiveElement(); target != nil {
 				focusLog.SetText(formatFocus(doc, target))
 			}
 		})

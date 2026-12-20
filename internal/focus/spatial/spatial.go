@@ -38,8 +38,9 @@ func Navigate(m *focus.Manager, dir Direction) bool {
 
 	// Determine the anchor: current focus, or fall back to autofocus /
 	// first focusable in DOM order.
-	current := m.Current()
-	if current == nil {
+	doc := m.Document()
+	current := doc.ActiveElement()
+	if !doc.IsElementFocused(current) {
 		if scope.Autofocus != nil && m.IsFocusable(scope.Autofocus, scope) {
 			current = scope.Autofocus
 		} else {
@@ -66,8 +67,9 @@ func Candidates(m *focus.Manager, dir Direction) []dom.Element {
 		return nil
 	}
 
-	current := m.Current()
-	if current == nil {
+	doc := m.Document()
+	current := doc.ActiveElement()
+	if !doc.IsElementFocused(current) {
 		if scope.Autofocus != nil && m.IsFocusable(scope.Autofocus, scope) {
 			current = scope.Autofocus
 		} else {

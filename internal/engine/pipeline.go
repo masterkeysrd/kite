@@ -141,7 +141,8 @@ func (p *Pipeline[S, C, Surf]) Sync() {
 
 	// Focus reconciliation dispatches author listeners. Run them in the
 	// surrounding task, after projection has stopped walking the tree.
-	if focused := p.Focus.Current(); focused != nil && !focused.IsConnected() {
+	focused := p.Document.ActiveElement()
+	if p.Document.IsElementFocused(focused) && !focused.IsConnected() {
 		p.Focus.Blur()
 	}
 	p.Focus.SetInitialFocus()
@@ -262,8 +263,8 @@ func (p *Pipeline[S, C, Surf]) Layout(tracer *trace.Tracer) bool {
 		}
 	}
 
-	focused := p.Focus.Current()
-	if focused != nil {
+	focused := p.Document.ActiveElement()
+	if p.Document.IsElementFocused(focused) {
 		if el, ok := focused.(dom.CaretOwner); ok {
 			el.ScrollCursorIntoView()
 		}

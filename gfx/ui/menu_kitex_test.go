@@ -401,7 +401,7 @@ func sendKey(env *gfxtest.Environment, k key.Key) {
 }
 
 func focusedID(env *gfxtest.Environment) string {
-	if el := env.Window.Document().CurrentFocus(); el != nil {
+	if el := env.Window.Document().ActiveElement(); el != nil {
 		return el.ID()
 	}
 	return ""

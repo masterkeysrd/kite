@@ -69,7 +69,7 @@ func TestRadioArrowNavigationFocus(t *testing.T) {
 	}, event.Capture())
 
 	// Step 0: Check initial autofocus. The Checkbox (first focusable) should be focused.
-	focused := env.App.Document().CurrentFocus()
+	focused := env.App.Document().ActiveElement()
 	if focused != cb {
 		t.Errorf("Step 0: Expected checkbox focused initially, got %T (%v)", focused, focused)
 	}
@@ -78,7 +78,7 @@ func TestRadioArrowNavigationFocus(t *testing.T) {
 	env.SendKey(key.Key{Code: key.KeyTab})
 	env.Flush()
 
-	focused = env.App.Document().CurrentFocus()
+	focused = env.App.Document().ActiveElement()
 	if focused != r1 {
 		t.Errorf("Step 1: Expected r1 focused, got %T (%v)", focused, focused)
 	}
@@ -87,7 +87,7 @@ func TestRadioArrowNavigationFocus(t *testing.T) {
 	env.SendKey(key.Key{Code: key.KeyDown})
 	env.Flush()
 
-	focused = env.App.Document().CurrentFocus()
+	focused = env.App.Document().ActiveElement()
 	if focused != r2 {
 		t.Errorf("Step 2: Expected r2 focused, got %T (%v)", focused, focused)
 	}
@@ -105,7 +105,7 @@ func TestRadioArrowNavigationFocus(t *testing.T) {
 	env.SendKey(key.Key{Code: key.KeyDown})
 	env.Flush()
 
-	focused = env.App.Document().CurrentFocus()
+	focused = env.App.Document().ActiveElement()
 	if focused != r3 {
 		t.Errorf("Step 3: Expected r3 focused, got %T (%v)", focused, focused)
 	}
@@ -114,7 +114,7 @@ func TestRadioArrowNavigationFocus(t *testing.T) {
 	env.SendKey(key.Key{Code: key.KeyDown})
 	env.Flush()
 
-	focused = env.App.Document().CurrentFocus()
+	focused = env.App.Document().ActiveElement()
 	if focused != r1 {
 		t.Errorf("Step 4: Expected r1 focused after wrapping down, got %T (%v)", focused, focused)
 	}
@@ -123,7 +123,7 @@ func TestRadioArrowNavigationFocus(t *testing.T) {
 	env.SendKey(key.Key{Code: key.KeyUp})
 	env.Flush()
 
-	focused = env.App.Document().CurrentFocus()
+	focused = env.App.Document().ActiveElement()
 	if focused != r3 {
 		t.Errorf("Step 5: Expected r3 focused after wrapping up, got %T (%v)", focused, focused)
 	}

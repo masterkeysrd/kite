@@ -90,6 +90,11 @@ Also accepts all shared `ElementProps` fields.
 A listener on the field or an ancestor can check `Formats()`, call `PreventDefault()`
 and use `Read(mime).Then` to [handle a richer format](../platforms/clipboard.md).
 
+`el.Focus()` asks the window to focus a control. `el.Blur()` clears focus only when
+that control has focus. `doc.ActiveElement()` returns the focused control or, without focus,
+the body. `doc.IsElementActive(el)` includes this fallback. Use `doc.IsElementFocused(el)`
+to check whether the control actually has focus.
+
 To focus or select text from code in a reactive component, keep a ref to the element:
 
 ```go

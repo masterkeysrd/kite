@@ -279,31 +279,39 @@ type Document interface {
 	// the document loop.
 	GetElementByID(id string) Element
 
-	// Body returns the document's non-nil body on its loop or during setup.
+	// Body returns the document's body on its loop or during setup.
 	Body() Element
 
-	// Focus requests focus for el on the document loop. Nil clears focus.
-	Focus(el Element)
-	// IsFocused reports whether el has focus on the document loop.
-	IsFocused(el Element) bool
+	// ActiveElement returns the visible focused element on the document loop.
+	// With no focus it returns Body(), or nil if there is no body.
+	ActiveElement() Element
+	// IsElementActive is the counterpart of el === document.activeElement.
+	// On the document loop it matches a non-nil el including the body fallback.
+	IsElementActive(el Element) bool
+	// IsElementFocused is the counterpart of el.matches(':focus'). On the
+	// document loop it reports actual focus, never nil or the body fallback.
+	// Among focusable elements it differs from IsElementActive only when
+	// the body itself is focusable, for example a mounted input.
+	IsElementFocused(el Element) bool
 
-	// PushScope restricts navigation and saves focus on the document loop.
-	PushScope(scope *FocusScope)
-	// PopScope leaves the current scope and restores focus on the document loop.
-	PopScope()
-	// ActiveScope returns the current focus scope or nil on the document loop.
-	ActiveScope() *FocusScope
-
-	// CurrentFocus returns the focused element or nil on the document loop.
-	CurrentFocus() Element
-	// NextFocus attempts forward navigation on the document loop and reports success.
-	NextFocus() bool
-	// PreviousFocus attempts backward navigation on the document loop and reports success.
-	PreviousFocus() bool
-	// NavigateFocus attempts directional navigation on the document loop and reports success.
+	// FocusNext asks the host to advance focus on the document loop, wrapping
+	// to the first candidate. It reports whether a candidate was found.
+	FocusNext() bool
+	// FocusPrev asks the host to move focus backward on the document loop,
+	// wrapping to the last candidate. It reports whether a candidate was found.
+	FocusPrev() bool
+	// NavigateFocus asks the host to move focus in dir on the document loop
+	// and reports whether focus moved.
 	NavigateFocus(dir Direction) bool
-	// MoveCaret requests directional caret movement on the document loop.
-	MoveCaret(dir Direction) bool
+	// PushScope asks the host to save focus and restrict navigation to scope
+	// on the document loop.
+	PushScope(scope *FocusScope)
+	// PopScope asks the host to leave the current scope and restore the saved
+	// focus if possible on the document loop.
+	PopScope()
+	// ActiveScope asks the host for its current focus scope on the document
+	// loop. It returns nil without a host.
+	ActiveScope() *FocusScope
 
 	// QuerySelector returns the first matching public element or nil on the document loop.
 	QuerySelector(selector string) Element

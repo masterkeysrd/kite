@@ -18,19 +18,25 @@ import (
 )
 
 func (e *Window) IsFocused(n dom.Node) bool {
-	return e.focus.Current() == n || e.ForcedPseudo(n)&style.PseudoFocus != 0
+	el, _ := n.(dom.Element)
+
+	return e.doc.IsElementFocused(el) || e.ForcedPseudo(n)&style.PseudoFocus != 0
 }
 
 func (e *Window) IsFocusVisible(n dom.Node) bool {
-	return (e.focus.Current() == n && e.focus.Reason() == focus.ReasonKeyboard) || e.ForcedPseudo(n)&style.PseudoFocusVisible != 0
+	el, _ := n.(dom.Element)
+	keyboard := e.doc.IsElementFocused(el) && e.focus.Reason() == focus.ReasonKeyboard
+
+	return keyboard || e.ForcedPseudo(n)&style.PseudoFocusVisible != 0
 }
 
 func (e *Window) IsFocusWithin(n dom.Node) bool {
 	if e.ForcedPseudo(n)&style.PseudoFocusWithin != 0 {
 		return true
 	}
-	cur := e.focus.Current()
-	return cur != nil && (cur == n || n.Contains(cur))
+	cur := e.doc.ActiveElement()
+
+	return e.doc.IsElementFocused(cur) && (cur == n || n.Contains(cur))
 }
 
 func (e *Window) IsHovered(n dom.Node) bool {
@@ -288,17 +294,17 @@ func (e *Window) defaultKeyAction(v *event.KeyEvent) {
 
 	switch {
 	case v.MatchString("tab"):
-		e.doc.NextFocus()
+		e.focus.FocusNext()
 	case v.MatchString("shift+tab"):
-		e.doc.PreviousFocus()
+		e.focus.FocusPrev()
 	case v.MatchString("up"):
-		e.doc.NavigateFocus(dom.DirectionUp)
+		e.focus.NavigateFocus(dom.DirectionUp)
 	case v.MatchString("down"):
-		e.doc.NavigateFocus(dom.DirectionDown)
+		e.focus.NavigateFocus(dom.DirectionDown)
 	case v.MatchString("left"):
-		e.doc.NavigateFocus(dom.DirectionLeft)
+		e.focus.NavigateFocus(dom.DirectionLeft)
 	case v.MatchString("right"):
-		e.doc.NavigateFocus(dom.DirectionRight)
+		e.focus.NavigateFocus(dom.DirectionRight)
 	}
 }
 

@@ -21,8 +21,8 @@ func DispatchClipboard(
 	ev *event.ClipboardEvent,
 ) {
 	target, ok := destination.(dom.Node)
-	if !ok {
-		target = doc
+	if !ok || target == doc {
+		target = clipboardTarget(doc)
 	}
 	if hasDisabledAncestor(target) {
 		return
@@ -58,8 +58,8 @@ func DispatchClipboard(
 }
 
 func clipboardTarget(doc dom.Document) dom.Node {
-	if focused := doc.CurrentFocus(); focused != nil {
-		return focused
+	if active := doc.ActiveElement(); active != nil {
+		return active
 	}
 
 	return doc

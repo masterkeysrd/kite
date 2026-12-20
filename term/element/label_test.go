@@ -67,7 +67,7 @@ func TestLabelExplicitControls(t *testing.T) {
 				if len(slices.Collect(env.Document().Overlays())) != 1 {
 					t.Fatal("select did not open")
 				}
-			} else if !env.Document().IsFocused(ctrl) {
+			} else if !env.Document().IsElementFocused(ctrl) {
 				t.Fatal("control did not receive focus")
 			}
 			switch ctrl.(type) {
@@ -104,7 +104,8 @@ func TestLabelDisabledControls(t *testing.T) {
 			env.DragAndDrop(1, 0, 3, 0)
 			env.Flush()
 			spy.AssertFiredCount(0)
-			if env.Document().IsFocused(tc.ctrl) || env.Document().Selection().RangeCount() != 0 {
+			doc := env.Document()
+			if doc.IsElementFocused(tc.ctrl) || doc.Selection().RangeCount() != 0 {
 				t.Fatal("disabled label focused control or selected text")
 			}
 		})

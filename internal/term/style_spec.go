@@ -218,8 +218,8 @@ func computePseudoState(n dom.Node, de internaldom.DirtyElement, opts StyleSpecO
 
 	if doc := n.OwnerDocument(); doc != nil {
 		resolveFocus := func() {
-			cf := doc.CurrentFocus()
-			if cf == nil || internaldom.IsUANode(n) {
+			cf := doc.ActiveElement()
+			if !doc.IsElementFocused(cf) || internaldom.IsUANode(n) {
 				return
 			}
 			isFocused := internaldom.Outer(cf) == internaldom.Outer(n)

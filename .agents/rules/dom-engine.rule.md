@@ -87,6 +87,13 @@ load the `dom-operations` skill.
 - Focus state and navigation operate on the logical `dom.Node` tree, using `dom.Focusable` and
   `dom.Disableable`. Spatial navigation reads geometry from `RenderObject().Fragment()`; the
   render tree is never the source of truth for focus.
+- Never write the stored focus outside the host's focus manager, which gets private
+  callbacks at binding. The document's focus methods only forward to the host and hold no
+  policy (`TestHostFocusTransition`).
+- Never let focus land on an element that is disabled, detached, unrendered or outside the
+  active scope (`TestHostFocusEligibility`). `ActiveElement()` is the visible element or the
+  body fallback, never a node inside a control's closed subtree.
+- Ask `IsElementFocused(el)` for real focus; `IsElementActive` includes the body fallback.
 
 **Scroll**
 - Every element has `Scroll()`, `ScrollTo(x, y)`, `ScrollBy(dx, dy)`; state is a lazy

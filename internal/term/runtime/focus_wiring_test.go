@@ -122,15 +122,15 @@ func TestDispatchMouseEvent_Mousedown_FocusesHitTarget(t *testing.T) {
 
 	fe, _ := plantFocusable(eng, "input", 0)
 
-	if eng.focusManager.Current() != nil {
+	if eng.FocusedTarget() != nil {
 		t.Fatal("precondition: nothing should be focused before the mousedown")
 	}
 
 	// Mousedown on the planted element at (0,0).
 	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft})
 
-	if eng.focusManager.Current() != fe {
-		t.Errorf("after mousedown: focused = %v, want the pressed element", eng.focusManager.Current())
+	if got := eng.Document().ActiveElement(); got != fe {
+		t.Errorf("after mousedown: focused = %v, want the pressed element", got)
 	}
 	if eng.focusManager.Reason() != focus.ReasonPointer {
 		t.Errorf("after mousedown: Reason() = %v, want ReasonPointer", eng.focusManager.Reason())
@@ -181,17 +181,17 @@ func TestDispatchMouseEvent_NonFocusable_BlursExistingFocus(t *testing.T) {
 	// Mousedown on the plain div at y=2.
 	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 2, Button: event.ButtonLeft})
 
-	if eng.focusManager.Current() != nil {
+	if eng.FocusedTarget() != nil {
 		t.Errorf("after mousedown on non-focusable: focused = %v, want nil (focus cleared)",
-			eng.focusManager.Current())
+			eng.Document().ActiveElement())
 	}
 
 	// Trigger the rendering pipeline sync phase and verify focus remains nil.
 	eng.Frame()
 
-	if eng.focusManager.Current() != nil {
+	if eng.FocusedTarget() != nil {
 		t.Errorf("after Frame sync: focused = %v, want nil (focus should remain cleared)",
-			eng.focusManager.Current())
+			eng.Document().ActiveElement())
 	}
 }
 
@@ -212,9 +212,9 @@ func TestDispatchMouseEvent_PreventDefault_DoesNotFocus(t *testing.T) {
 
 	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft})
 
-	if eng.focusManager.Current() != nil {
+	if eng.FocusedTarget() != nil {
 		t.Errorf("PreventDefault on mousedown: focused = %v, want nil (opt-out honoured)",
-			eng.focusManager.Current())
+			eng.Document().ActiveElement())
 	}
 }
 
@@ -230,8 +230,8 @@ func TestDispatchMouseEvent_SwitchesFocus_BetweenTwoInputs(t *testing.T) {
 
 	// Focus the first element.
 	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 0, Button: event.ButtonLeft})
-	if eng.focusManager.Current() != first {
-		t.Fatalf("precondition: could not focus first element, got %v", eng.focusManager.Current())
+	if eng.Document().ActiveElement() != first {
+		t.Fatalf("first click: got %v, want first element", eng.Document().ActiveElement())
 	}
 	// Clear flags after focus change.
 	eng.renderView.ClearDirtyRecursive(render.DirtyLayout | render.ChildNeedsLayout | render.DirtyStyle | render.ChildNeedsStyle | render.DirtyPaint | render.ChildNeedsPaint)
@@ -240,9 +240,9 @@ func TestDispatchMouseEvent_SwitchesFocus_BetweenTwoInputs(t *testing.T) {
 	// Now press the second element (at y=2).
 	eng.processRawEvent(&backend.RawMouseEvent{X: 0, Y: 2, Button: event.ButtonLeft})
 
-	if eng.focusManager.Current() != second {
+	if eng.Document().ActiveElement() != second {
 		t.Errorf("after pressing second element: focused = %p (%v), want %p (%v)",
-			eng.focusManager.Current(), eng.focusManager.Current(), second, second)
+			eng.Document().ActiveElement(), eng.Document().ActiveElement(), second, second)
 	}
 }
 
@@ -260,7 +260,7 @@ func TestDispatchKeyEvent_AutoFocusFirst_WhenNothingFocused(t *testing.T) {
 
 	fe, _ := plantFocusable(eng, "input", 0)
 
-	if eng.focusManager.Current() != nil {
+	if eng.FocusedTarget() != nil {
 		t.Fatal("precondition: nothing should be focused")
 	}
 
@@ -269,9 +269,9 @@ func TestDispatchKeyEvent_AutoFocusFirst_WhenNothingFocused(t *testing.T) {
 		eng.FocusedTarget(),
 	)
 
-	if eng.focusManager.Current() != fe {
+	if eng.Document().ActiveElement() != fe {
 		t.Errorf("after key with no focus: focused = %v, want first focusable element",
-			eng.focusManager.Current())
+			eng.Document().ActiveElement())
 	}
 }
 
@@ -291,8 +291,8 @@ func TestDispatchKeyEvent_AutoFocusFirst_OrderIsDOM(t *testing.T) {
 		eng.FocusedTarget(),
 	)
 
-	if eng.focusManager.Current() != first {
-		t.Errorf("auto-focus DOM order: focused = %v, want first element", eng.focusManager.Current())
+	if eng.Document().ActiveElement() != first {
+		t.Errorf("auto-focus: got %v, want first element", eng.Document().ActiveElement())
 	}
 }
 
@@ -315,9 +315,9 @@ func TestDispatchKeyEvent_NoAutoFocus_WhenAlreadyFocused(t *testing.T) {
 		eng.FocusedTarget(),
 	)
 
-	if eng.focusManager.Current() != second {
+	if eng.Document().ActiveElement() != second {
 		t.Errorf("keydown with existing focus: focused = %v, want second (unchanged)",
-			eng.focusManager.Current())
+			eng.Document().ActiveElement())
 	}
 }
 
@@ -367,7 +367,7 @@ func TestDispatchKeyEvent_NoFocusable_FallsBackToDocument(t *testing.T) {
 	if !docReceived {
 		t.Error("with no focusable elements: document listener was not invoked")
 	}
-	if eng.focusManager.Current() != nil {
-		t.Errorf("with no focusable elements: focused = %v, want nil", eng.focusManager.Current())
+	if eng.FocusedTarget() != nil {
+		t.Errorf("no focusable elements: got %v, want nil", eng.Document().ActiveElement())
 	}
 }

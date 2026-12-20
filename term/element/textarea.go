@@ -229,8 +229,11 @@ func (txa *TextAreaElement) SyncBuffer() {
 func (txa *TextAreaElement) IsFocusable() bool { return true }
 func (txa *TextAreaElement) Focus() {
 	txa.assertMutable()
-	txa.RequestCaretScroll()
 	txa.elementStorage.Focus()
+	doc := txa.OwnerDocument()
+	if doc != nil && doc.IsElementFocused(txa) {
+		txa.RequestCaretScroll()
+	}
 }
 func (txa *TextAreaElement) Blur() {
 	txa.elementStorage.Blur()

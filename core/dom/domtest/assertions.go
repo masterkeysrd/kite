@@ -230,8 +230,13 @@ func (a *Assertion) ToHaveChildrenText(want []string, msgs ...any) *Assertion {
 }
 
 func (a *Assertion) focused() bool {
-	doc := a.node.OwnerDocument()
-	return doc != nil && doc.CurrentFocus() == a.node
+	el, ok := a.node.(dom.Element)
+	if !ok {
+		return false
+	}
+	doc := el.OwnerDocument()
+
+	return doc != nil && doc.IsElementFocused(el)
 }
 
 // ToBeFocused checks that the owning document gives this node focus.

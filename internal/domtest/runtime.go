@@ -7,18 +7,21 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/focus"
 )
 
 // StandaloneHost provides a runtime binding with optional test dependencies.
+// Its focus manager treats every element as rendered; replace Manager before
+// BindFocus to supply a rendered check. Focus works only after BindFocus.
 type StandaloneHost struct {
 	internaldom.Target
+	*focus.Manager
 	doc         dom.Document
 	owner       internaldom.Loop
 	scratch     internaldom.DispatchScratch
 	Scope       internaldom.CallbackScope
 	Geometry    dom.Layout
 	Changes     internaldom.Changes
-	Focus       internaldom.FocusHandle
 	Public      dom.Host
 	Unavailable bool
 }
@@ -32,7 +35,12 @@ func NewStandaloneHost(
 	owner internaldom.Loop,
 	scope internaldom.CallbackScope,
 ) *StandaloneHost {
-	return &StandaloneHost{doc: doc, owner: owner, Scope: scope}
+	return &StandaloneHost{
+		Manager: focus.NewManager(doc, nil),
+		doc:     doc,
+		owner:   owner,
+		Scope:   scope,
+	}
 }
 
 func (h *StandaloneHost) Host() dom.Host {
@@ -54,9 +62,15 @@ func (h *StandaloneHost) Loop() internaldom.Loop {
 	return h.owner
 }
 
-func (h *StandaloneHost) Document() dom.Document               { return h.doc }
-func (h *StandaloneHost) Layout() dom.Layout                   { return h.Geometry }
-func (h *StandaloneHost) FocusHandle() internaldom.FocusHandle { return h.Focus }
+func (h *StandaloneHost) Document() dom.Document { return h.doc }
+func (h *StandaloneHost) Layout() dom.Layout     { return h.Geometry }
+
+// BindFocus installs the host on its document through the focus manager.
+func (h *StandaloneHost) BindFocus() *focus.Manager {
+	h.Manager.BindHost(h)
+
+	return h.Manager
+}
 
 func (h *StandaloneHost) RequestAnimationFrame(func(time.Time)) func() {
 	return func() {}

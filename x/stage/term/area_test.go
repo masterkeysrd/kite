@@ -369,10 +369,10 @@ func TestControlTabScroll(t *testing.T) {
 	h.User().Click(h.Screen().GetByText("Emit"))
 	for i := range 12 {
 		h.Press("tab")
-		input, ok := h.Env.CurrentFocus().(*element.InputElement)
+		input, ok := h.Env.ActiveElement().(*element.InputElement)
 		want := fmt.Sprintf("value %02d", i+1)
 		if !ok || input.Value() != want || !strings.Contains(h.DumpText(), want) {
-			t.Fatalf("expected visible focused %s, focus %T", want, h.Env.CurrentFocus())
+			t.Fatalf("expected visible focused %s, focus %T", want, h.Env.ActiveElement())
 		}
 	}
 }

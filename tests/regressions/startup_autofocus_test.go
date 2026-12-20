@@ -24,9 +24,9 @@ func TestRegression_StartupAutofocus(t *testing.T) {
 	inp := element.NewInput(env.Document(), "initial")
 	env.Mount(inp)
 
-	// Before any frame, focus should be nil (no focused node).
-	if env.CurrentFocus() != nil {
-		t.Fatal("pre-frame focus should be nil")
+	domtest.Expect(t, inp).ToNotBeFocused()
+	if env.Document().Body() != inp || env.ActiveElement() != inp || env.HasFocus(inp) {
+		t.Fatal("expected only the mounted body fallback before the first frame")
 	}
 
 	// Trigger the first frame.
@@ -57,8 +57,8 @@ func TestRegression_StackNavigation_FocusTransition(t *testing.T) {
 	env.Flush()
 
 	// Initial autofocus should focus btn1
-	if env.CurrentFocus() != btn1 {
-		t.Fatalf("expected btn1 to be focused initially, got %v", env.CurrentFocus())
+	if env.ActiveElement() != btn1 {
+		t.Fatalf("expected btn1 to be focused initially, got %v", env.ActiveElement())
 	}
 
 	// 2. Navigate: unmount screen1, mount screen2
@@ -78,8 +78,8 @@ func TestRegression_StackNavigation_FocusTransition(t *testing.T) {
 	env.Flush()
 
 	// Focus should have transitioned to btn2
-	if env.CurrentFocus() != btn2 {
-		t.Fatalf("expected focus to transition to btn2, got %v", env.CurrentFocus())
+	if env.ActiveElement() != btn2 {
+		t.Fatalf("expected focus to transition to btn2, got %v", env.ActiveElement())
 	}
 }
 
@@ -162,8 +162,8 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 	if btn1 == nil {
 		t.Fatal("expected btn1 to be rendered")
 	}
-	if env.CurrentFocus() != btn1 {
-		t.Fatalf("expected btn1 to be focused, got %v", env.CurrentFocus())
+	if env.ActiveElement() != btn1 {
+		t.Fatalf("expected btn1 to be focused, got %v", env.ActiveElement())
 	}
 
 	// Press Enter to push Route2
@@ -175,8 +175,8 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 	if btn2 == nil {
 		t.Fatal("expected btn2 to be rendered")
 	}
-	if env.CurrentFocus() != btn2 {
-		t.Fatalf("expected btn2 to be focused after push, got %v", env.CurrentFocus())
+	if env.ActiveElement() != btn2 {
+		t.Fatalf("expected btn2 to be focused after push, got %v", env.ActiveElement())
 	}
 
 	// Press Esc to pop back to Route1
@@ -188,7 +188,7 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 	if btn1AfterPop == nil {
 		t.Fatal("expected btn1 to be rendered after pop")
 	}
-	if env.CurrentFocus() != btn1AfterPop {
-		t.Fatalf("expected focus to return to btn1 after escape, got %v", env.CurrentFocus())
+	if env.ActiveElement() != btn1AfterPop {
+		t.Fatalf("expected focus to return to btn1 after escape, got %v", env.ActiveElement())
 	}
 }

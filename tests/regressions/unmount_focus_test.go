@@ -22,17 +22,16 @@ func TestUnmountFocusReset(t *testing.T) {
 
 	// 1. Focus the button
 	btn.Focus()
-	if doc.CurrentFocus() != btn {
-		t.Fatalf("expected button to be focused, got %v", doc.CurrentFocus())
+	if doc.ActiveElement() != btn {
+		t.Fatalf("expected button to be focused, got %v", doc.ActiveElement())
 	}
 
 	// 2. Remove the container (which contains the focused button)
 	doc.RemoveChild(container)
 	env.Flush()
 
-	// 3. Verify that focus is cleared/reset to nil because no root element exists
-	if doc.CurrentFocus() != nil {
-		t.Fatalf("expected focus to be cleared/reset to nil after unmounting focused element with no root remaining, got %v", doc.CurrentFocus())
+	if doc.ActiveElement() != doc.Body() || env.HasFocus(doc.Body()) {
+		t.Fatalf("expected body fallback after unmount, got %v", doc.ActiveElement())
 	}
 }
 
@@ -54,17 +53,16 @@ func TestUnmountFocusResetsToNilIfNoFocusableAncestor(t *testing.T) {
 
 	// 1. Focus the button
 	btn.Focus()
-	if doc.CurrentFocus() != btn {
-		t.Fatalf("expected button to be focused, got %v", doc.CurrentFocus())
+	if doc.ActiveElement() != btn {
+		t.Fatalf("expected button to be focused, got %v", doc.ActiveElement())
 	}
 
 	// 2. Remove the subContainer containing the button (rootBox remains connected but is not focusable)
 	rootBox.RemoveChild(subContainer)
 	env.Flush()
 
-	// 3. Verify that focus is cleared/reset to nil
-	if doc.CurrentFocus() != nil {
-		t.Fatalf("expected focus to be cleared/reset to nil, got %v", doc.CurrentFocus())
+	if doc.ActiveElement() != doc.Body() || env.HasFocus(doc.Body()) {
+		t.Fatalf("expected body fallback without a focusable ancestor, got %v", doc.ActiveElement())
 	}
 }
 
@@ -93,8 +91,8 @@ func TestUnmountFocusFallbackToFocusableAncestor(t *testing.T) {
 
 	// 1. Focus the button
 	btn.Focus()
-	if doc.CurrentFocus() != btn {
-		t.Fatalf("expected button to be focused, got %v", doc.CurrentFocus())
+	if doc.ActiveElement() != btn {
+		t.Fatalf("expected button to be focused, got %v", doc.ActiveElement())
 	}
 
 	// 2. Remove the subContainer containing the button (focusableAncestor remains connected)
@@ -102,8 +100,7 @@ func TestUnmountFocusFallbackToFocusableAncestor(t *testing.T) {
 	env.Flush()
 
 	// 3. Verify that focus falls back to the nearest focusable ancestor (focusableAncestor)
-	t.Logf("rootBox: %p, focusableAncestor: %p, got: %p", rootBox, focusableAncestor, doc.CurrentFocus())
-	if doc.CurrentFocus() != focusableAncestor {
-		t.Fatalf("expected focus to fall back to the focusable ancestor, got %v", doc.CurrentFocus())
+	if got := doc.ActiveElement(); got != focusableAncestor {
+		t.Fatalf("focus = %p, want ancestor %p under %p", got, focusableAncestor, rootBox)
 	}
 }

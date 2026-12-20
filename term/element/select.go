@@ -417,10 +417,10 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 	if ke, ok := trigger.(*event.KeyEvent); ok {
 		if ke.MatchString("down") {
 			if s.value != "" {
-				doc.NextFocus()
+				doc.FocusNext()
 			}
 		} else if ke.MatchString("up") {
-			doc.PreviousFocus()
+			doc.FocusPrev()
 		}
 	}
 
@@ -440,20 +440,20 @@ func (s *SelectElement) watchDropdown(doc dom.Document) {
 			e.PreventDefault()
 			e.StopPropagation()
 		case ke.MatchString("up"):
-			doc.PreviousFocus()
+			doc.FocusPrev()
 			e.PreventDefault()
 			e.StopPropagation()
 		case ke.MatchString("down"):
-			doc.NextFocus()
+			doc.FocusNext()
 			e.PreventDefault()
 			e.StopPropagation()
 		case ke.MatchString("enter") || ke.MatchString(" "):
-			if focused := doc.CurrentFocus(); focused != nil {
-				if btn, ok := focused.(*ButtonElement); ok {
-					btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
-					e.PreventDefault()
-					e.StopPropagation()
-				}
+			btn, ok := doc.ActiveElement().(*ButtonElement)
+			if ok && doc.IsElementFocused(btn) {
+				click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
+				btn.DispatchEvent(click)
+				e.PreventDefault()
+				e.StopPropagation()
 			}
 		}
 	}, event.Capture())

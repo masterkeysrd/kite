@@ -303,89 +303,58 @@ func TestElement_Attributes(t *testing.T) {
 	}
 }
 
-type mockFocusHandle struct {
-	current dom.Element
-}
+func TestDocument_ActiveElement(t *testing.T) {
+	var empty Document
+	if empty.ActiveElement() != nil || empty.IsElementActive(nil) {
+		t.Fatal("document without a body has an active element")
+	}
 
-func (m *mockFocusHandle) Focus(el dom.Element)                 { m.current = el }
-func (m *mockFocusHandle) IsFocused(el dom.Element) bool        { return m.current == el }
-func (m *mockFocusHandle) PushScope(scope *dom.FocusScope)      {}
-func (m *mockFocusHandle) PopScope()                            {}
-func (m *mockFocusHandle) ActiveScope() *dom.FocusScope         { return nil }
-func (m *mockFocusHandle) Current() dom.Element                 { return m.current }
-func (m *mockFocusHandle) Next() bool                           { return false }
-func (m *mockFocusHandle) Previous() bool                       { return false }
-func (m *mockFocusHandle) NavigateFocus(dir dom.Direction) bool { return false }
-func (m *mockFocusHandle) MoveCaret(dir dom.Direction) bool     { return false }
-
-func TestDocument_UnmountFocusReset(t *testing.T) {
 	doc := NewDocument()
-	focusHandle := &mockFocusHandle{}
-	BindHost(doc, &testHost{doc: doc, focus: focusHandle})
+	host := &testHost{doc: doc}
+	host.record, _ = BindHost(doc, host)
+	body := doc.Body()
+	if doc.IsElementFocused(nil) || doc.IsElementFocused(body) {
+		t.Fatal("neither nil nor the fallback body has focus")
+	}
+	if body == nil || doc.ActiveElement() != body || !doc.IsElementActive(body) {
+		t.Fatal("expected body before focus")
+	}
 
-	container := doc.CreateElement("div")
-	btn := doc.CreateElement("button")
-	container.AppendChild(btn)
-	doc.AppendChild(container)
-
-	// Focus the button
-	focusHandle.current = btn
-
-	// Remove the container (which contains the focused button)
-	doc.RemoveChild(container)
-
-	// Since container was removed, doc has no children, and focus should be cleared to nil
-	if focusHandle.current != nil {
-		t.Fatalf("expected focus to be cleared to nil, got %v", focusHandle.current)
+	root := doc.CreateElement("div")
+	body.AppendChild(root)
+	root.Focus()
+	if !doc.IsElementFocused(root) || doc.IsElementFocused(nil) {
+		t.Fatal("only the requested element should have focus")
+	}
+	if !doc.IsElementActive(root) || doc.ActiveElement() != root || doc.IsElementActive(body) {
+		t.Fatal("focus request did not record the element")
+	}
+	root.Blur()
+	if doc.IsElementFocused(body) || doc.ActiveElement() != body || doc.IsElementActive(nil) {
+		t.Fatalf("expected body fallback after blur, got %v", doc.ActiveElement())
 	}
 }
 
-func TestDocument_UnmountFocusFallbackToAncestor(t *testing.T) {
+func TestDocument_UnhostedFocus(t *testing.T) {
 	doc := NewDocument()
-	focusHandle := &mockFocusHandle{}
-	BindHost(doc, &testHost{doc: doc, focus: focusHandle})
-
-	rootBox := doc.CreateElement("div")
-
-	// Create an ancestor container that is focusable (TabIndex = 0)
-	focusableAncestor := doc.CreateElement("div")
-	focusableAncestor.SetTabIndex(0)
-
-	subContainer := doc.CreateElement("div")
-	btn := doc.CreateElement("button")
-
-	subContainer.AppendChild(btn)
-	focusableAncestor.AppendChild(subContainer)
-	rootBox.AppendChild(focusableAncestor)
-	doc.AppendChild(rootBox)
-
-	// Focus the button
-	focusHandle.current = btn
-
-	// Remove the subContainer containing the button (focusableAncestor remains connected)
-	focusableAncestor.RemoveChild(subContainer)
-
-	// Focus should fall back to focusableAncestor (the nearest focusable ancestor)
-	if focusHandle.current != focusableAncestor {
-		t.Fatalf("expected focus to fall back to focusableAncestor, got %v", focusHandle.current)
+	button := doc.CreateElement("button")
+	doc.AppendChild(button)
+	button.Focus()
+	doc.PushScope(&dom.FocusScope{Root: button, Autofocus: button})
+	if doc.IsElementFocused(button) || doc.IsElementFocused(doc.Body()) {
+		t.Fatal("unhosted element received focus")
 	}
-}
-
-func TestDocument_CurrentFocusFallbackToRoot(t *testing.T) {
-	doc := NewDocument()
-	focusHandle := &mockFocusHandle{}
-	BindHost(doc, &testHost{doc: doc, focus: focusHandle})
-
-	rootBox := doc.CreateElement("div")
-	doc.AppendChild(rootBox)
-
-	// Set focus to nil
-	focusHandle.current = nil
-
-	// CurrentFocus() should return nil
-	if doc.CurrentFocus() != nil {
-		t.Fatalf("expected CurrentFocus to be nil, got %v", doc.CurrentFocus())
+	if doc.ActiveElement() != doc.Body() || doc.IsElementActive(button) {
+		t.Fatal("unhosted document lost its body fallback")
 	}
+	if doc.ActiveScope() != nil {
+		t.Fatal("unhosted document acquired a scope")
+	}
+	if doc.FocusNext() || doc.FocusPrev() || doc.NavigateFocus(dom.DirectionUp) {
+		t.Fatal("unhosted navigation succeeded")
+	}
+	doc.PopScope()
+	button.Blur()
 }
 
 func TestQuerySelectorSkipsClosedSubtree(t *testing.T) {

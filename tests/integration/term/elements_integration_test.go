@@ -16,7 +16,6 @@ import (
 	"github.com/masterkeysrd/kite/form"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	domfixture "github.com/masterkeysrd/kite/internal/domtest"
-	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/ui/uitest"
@@ -626,10 +625,7 @@ func BenchmarkVDOMConstruction(b *testing.B) {
 
 func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	doc := term.NewDocument()
-	fm := focus.NewManager(doc)
-	host := domfixture.NewStandaloneHost(doc, nil, nil)
-	host.Focus = fm
-	internaldom.BindHost(doc, host)
+	domfixture.NewStandaloneHost(doc, nil, nil).BindFocus()
 
 	type State struct {
 		value string
@@ -652,9 +648,9 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	realInp := container.FirstChild().(*element.InputElement)
 
 	// Focus the input
-	fm.Focus(realInp)
-	if fm.Current() != realInp {
-		t.Fatalf("expected input to be focused, got %v", fm.Current())
+	realInp.Focus()
+	if doc.ActiveElement() != realInp {
+		t.Fatalf("expected input to be focused, got %v", doc.ActiveElement())
 	}
 
 	// Change state value to empty (clear programmatically) and re-render
@@ -662,8 +658,8 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	mounted.Render(App())
 
 	// Verify it remains focused
-	if fm.Current() != realInp {
-		t.Errorf("after programmatic VDOM clear: focused element = %v, want input", fm.Current())
+	if doc.ActiveElement() != realInp {
+		t.Errorf("after VDOM clear: focus = %v, want input", doc.ActiveElement())
 	}
 }
 

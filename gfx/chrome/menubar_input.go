@@ -173,7 +173,11 @@ func (b *MenuBar) toggleFocus() {
 		b.restoreFocus()
 		return
 	}
-	b.prevFocus = b.doc().CurrentFocus()
+	doc := b.doc()
+	b.prevFocus = doc.ActiveElement()
+	if !doc.IsElementFocused(b.prevFocus) {
+		b.prevFocus = nil
+	}
 	b.focusEntry(b.nextEnabled(-1, 1))
 }
 
@@ -182,7 +186,8 @@ func (b *MenuBar) restoreFocus() {
 	prev := b.prevFocus
 	b.prevFocus = nil
 	if prev != nil && prev.IsConnected() {
-		b.doc().Focus(prev)
+		prev.Focus()
+
 		return
 	}
 	if cur >= 0 && b.entries[cur] != nil {

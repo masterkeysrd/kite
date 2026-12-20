@@ -91,8 +91,8 @@ func (e *Terminal) isFocusVisible(n dom.Node) bool {
 	if e.focusManager == nil || n == nil || internaldom.IsUANode(n) {
 		return false
 	}
-	cf := e.focusManager.Current()
-	if cf == nil || e.focusManager.Reason() != focus.ReasonKeyboard {
+	cf := e.document.ActiveElement()
+	if !e.document.IsElementFocused(cf) || e.focusManager.Reason() != focus.ReasonKeyboard {
 		return false
 	}
 

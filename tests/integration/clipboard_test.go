@@ -341,7 +341,7 @@ func checkImagePaste(t *testing.T, port string, tc imageCase) {
 			ce.PreventDefault()
 		}
 		ce.Read("image/png").Then(func(data []byte) {
-			if !bubbled || h.doc.CurrentFocus() != h.field {
+			if !bubbled || h.doc.ActiveElement() != h.field {
 				t.Error("read did not run on the host loop after propagation")
 			}
 			image = data

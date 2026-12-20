@@ -71,8 +71,8 @@ func (e *Terminal) resolveCursor() cursorRecord {
 		return cursorRecord{Visible: true, X: override.pos.X, Y: override.pos.Y, Shape: mapCursorShape(override.shape)}
 	}
 
-	focused := e.focusManager.Current()
-	if focused == nil {
+	focused := e.document.ActiveElement()
+	if !e.document.IsElementFocused(focused) {
 		return cursorRecord{}
 	}
 

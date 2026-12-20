@@ -87,21 +87,19 @@ func (n *fakeNode) DefaultStyle() style.Style   { return n.elementDefaultStyle }
 func (n *fakeNode) IntrinsicStyle() style.Style { return n.intrinsicStyle }
 
 type fakeDocument struct {
-	dom.Document
-	host    dom.Host
-	focused dom.Element
+	*internaldom.Document
+	record func(dom.Element)
 }
 
 func newFakeDocument(layout dom.Layout) *fakeDocument {
-	d := &fakeDocument{}
+	d := internaldom.NewDocument()
 	h := domtest.NewStandaloneHost(d, nil, nil)
 	h.Geometry = layout
-	d.host = h
 
-	return d
+	record, _ := internaldom.BindHost(d, h)
+
+	return &fakeDocument{Document: d, record: record}
 }
-func (d *fakeDocument) Host() dom.Host            { return d.host }
-func (d *fakeDocument) CurrentFocus() dom.Element { return d.focused }
 
 type fakeLayout struct {
 	dom.Layout
@@ -503,7 +501,7 @@ func TestResolver_PseudoStates(t *testing.T) {
 	}
 
 	// Focus (overrides hover due to declaration order)
-	doc.focused = node
+	doc.record(node)
 	ro.MarkDirty(render.DirtyStyle)
 	r.ResolveTree(ro, nil, false)
 	if term.ComputedStyle(ro).Background != cFocus {
@@ -530,7 +528,7 @@ func TestResolver_PseudoStates(t *testing.T) {
 	node.hovered = false
 	node.active = false
 	node.disabled = false
-	doc.focused = nil
+	doc.record(nil)
 	ro.MarkDirty(render.DirtyStyle)
 	r.ResolveTree(ro, nil, false)
 	if term.ComputedStyle(ro).Background != cBase {
@@ -573,13 +571,13 @@ func TestResolver_ExtendedPseudoStatesAndDefaultPseudo(t *testing.T) {
 	node.hovered = false
 
 	// :focus-within when a contained child has focus
-	doc.focused = child
+	doc.record(child)
 	ro.MarkDirty(render.DirtyStyle)
 	r.ResolveTree(ro, nil, false)
 	if term.ComputedStyle(ro).Background != cFW {
 		t.Fatalf(":focus-within Background = %v, want %v", term.ComputedStyle(ro).Background, cFW)
 	}
-	doc.focused = nil
+	doc.record(nil)
 
 	// :checked
 	node.checked = true

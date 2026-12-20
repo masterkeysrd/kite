@@ -233,7 +233,7 @@ func TestTextFieldsEchoWhatYouType(t *testing.T) {
 func TestLabelFocusesItsField(t *testing.T) {
 	h := mount(t)
 	h.User().Click(inView(t, h, "demo-label-input-label"))
-	if got := h.Env.CurrentFocus(); got == nil || got.(dom.Element).ID() != "demo-label-input" {
+	if got := h.Env.ActiveElement(); got == nil || got.ID() != "demo-label-input" {
 		t.Fatalf("focus = %v, want the labelled input", got)
 	}
 }

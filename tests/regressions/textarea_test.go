@@ -391,7 +391,7 @@ func TestTextArea_AutoFocus_And_Sync(t *testing.T) {
 	if !e.HasFocus(txa) {
 		t.Errorf(
 			"TextArea should be auto-focused after key press, got %v",
-			e.App.Document().CurrentFocus(),
+			e.App.Document().ActiveElement(),
 		)
 	}
 
@@ -426,7 +426,7 @@ func TestTextArea_Regression_ScrollCursorPos(t *testing.T) {
 	e.Mount(root)
 
 	// Focus the textarea so the engine tracks its cursor.
-	e.App.Document().Focus(txa)
+	txa.Focus()
 	e.RenderFrame()
 
 	// Place cursor at "Line 3" (offset 14)

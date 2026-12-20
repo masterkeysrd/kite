@@ -33,6 +33,8 @@ Indicates that an element can be semantically disabled (`IsDisabled`, `SetDisabl
 ### Focusable
 Indicates that an element can receive keyboard focus (`IsFocusable`, `Focus`, `Blur`).
 
+`Document.ActiveElement()` returns the visible focused element or, when nothing is focused, the body (nil only when there is no body). `IsElementActive(el)` includes that fallback; `IsElementFocused(el)` reports actual focus. Both return false for nil. Request changes through `el.Focus()` and `el.Blur()`. The document asks its host to move focus and manage scopes.
+
 ### FormControl
 Indicates that an element acts as a form control exposing a `Name()` and `Value()` for form collection.
 

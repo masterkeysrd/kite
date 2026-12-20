@@ -422,7 +422,16 @@ func (dl *DocumentLayout[S, C, Surf]) logicalRect(rect layout.Rect) geom.Rect {
 func (dl *DocumentLayout[S, C, Surf]) IsRendered(n dom.Node) bool {
 	dl.EnsureFreshLayout()
 	ro := dl.pipeline.RenderObject(n)
-	return ro != nil && ro.LayoutStyle().Display != layout.DisplayNone
+	if ro == nil {
+		return false
+	}
+	for cur := ro; cur != nil; cur = cur.Parent() {
+		if cur.LayoutStyle().Display == layout.DisplayNone {
+			return false
+		}
+	}
+
+	return true
 }
 
 // ContentRect excludes borders, padding, and reserved scrollbar space.

@@ -23,7 +23,6 @@ import (
 type testObject struct {
 	dom.Element // stub
 	internaldom.Target
-	document     *testDocument
 	parent       *testObject
 	children     []*testObject
 	focusable    bool
@@ -67,9 +66,6 @@ func (o *testObject) Parent() dom.Node {
 	if o.parent == nil {
 		return nil
 	}
-	if o.parent.document != nil {
-		return o.parent.document
-	}
 
 	return o.parent
 }
@@ -107,13 +103,11 @@ func (o *testObject) CreateElement(tag string) dom.Element      { return nil }
 func (o *testObject) CreateTextNode(data string) dom.TextNode   { return nil }
 func (o *testObject) GetElementByID(id string) dom.Element      { return nil }
 func (o *testObject) Body() dom.Element                         { return nil }
-func (o *testObject) IsFocused(el dom.Element) bool             { return false }
 func (o *testObject) PushScope(scope *dom.FocusScope)           {}
 func (o *testObject) PopScope()                                 {}
 func (o *testObject) ActiveScope() *dom.FocusScope              { return nil }
-func (o *testObject) CurrentFocus() dom.Element                 { return nil }
-func (o *testObject) NextFocus() bool                           { return false }
-func (o *testObject) PreviousFocus() bool                       { return false }
+func (o *testObject) FocusNext() bool                           { return false }
+func (o *testObject) FocusPrev() bool                           { return false }
 func (o *testObject) QuerySelector(selector string) dom.Element { return nil }
 func (o *testObject) ShowOverlay(el dom.Element, zIndex int)    {}
 func (o *testObject) HideOverlay(el dom.Element)                {}
@@ -283,27 +277,11 @@ func (r *testRender) SetOffset(layout.Point)                {}
 func (r *testRender) IsAnonymous() bool                     { return false }
 func (r *testRender) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
 
-type testDocument struct {
-	host dom.Host
-	*testObject
-}
-
-func (d *testDocument) Focus(el dom.Element) {}
-func (d *testDocument) IsFocused(el dom.Element) bool {
-	return false
-}
-func (d *testDocument) Host() dom.Host                       { return d.host }
-func (d *testDocument) NavigateFocus(dir dom.Direction) bool { return false }
-func (d *testDocument) MoveCaret(dir dom.Direction) bool     { return false }
-
 type testLayout struct {
 	dom.Layout // stub
 }
 
 func (v *testLayout) IsRendered(n dom.Node) bool {
-	if doc, ok := n.(*testDocument); ok {
-		n = doc.testObject
-	}
 	if to, ok := n.(*testObject); ok {
 		return to.render != nil && to.render.LayoutStyle().Display != layout.DisplayNone
 	}
@@ -315,7 +293,6 @@ func (v *testLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
 }
 
 var _ dom.Element = (*testObject)(nil)
-var _ dom.Document = (*testDocument)(nil)
 var _ render.Object = (*testRender)(nil)
 
 // ---------------------------------------------------------------------------
@@ -326,12 +303,7 @@ var _ render.Object = (*testRender)(nil)
 // root is the default scope root. captured accumulates dispatched focus
 // event types in order.
 func makeManager(root *testObject) (*focus.Manager, *[]event.EventType) {
-	doc := &testDocument{testObject: root}
-	root.document = doc
-	host := domtest.NewStandaloneHost(doc, nil, nil)
-	host.Geometry = &testLayout{}
-	doc.host = host
-	m := focus.NewManager(doc)
+	m := newBenchManager(root)
 
 	var captured []event.EventType
 	for _, typ := range []event.EventType{
@@ -365,12 +337,7 @@ func TestManager_SetFocus_EmitsFocusevent(t *testing.T) {
 	link(root, a)
 	link(root, b)
 
-	doc := &testDocument{testObject: root}
-	root.document = doc
-	host := domtest.NewStandaloneHost(doc, nil, nil)
-	host.Geometry = &testLayout{}
-	doc.host = host
-	m := focus.NewManager(doc)
+	m := newBenchManager(root)
 
 	var fired []event.EventType
 	for _, typ := range []event.EventType{event.EventFocusIn, event.EventFocusOut} {
@@ -419,21 +386,21 @@ func TestManager_Next_DOMOrderWithinScope(t *testing.T) {
 
 	m, _ := makeManager(root)
 
-	m.Next() // nil → a
-	if m.Current() != a {
-		t.Errorf("after 1st Next: got %v, want a", m.Current())
+	m.FocusNext() // nil → a
+	if m.Document().ActiveElement() != a {
+		t.Errorf("after 1st Next: got %v, want a", m.Document().ActiveElement())
 	}
-	m.Next() // a → b
-	if m.Current() != b {
-		t.Errorf("after 2nd Next: got %v, want b", m.Current())
+	m.FocusNext() // a → b
+	if m.Document().ActiveElement() != b {
+		t.Errorf("after 2nd Next: got %v, want b", m.Document().ActiveElement())
 	}
-	m.Next() // b → c
-	if m.Current() != c {
-		t.Errorf("after 3rd Next: got %v, want c", m.Current())
+	m.FocusNext() // b → c
+	if m.Document().ActiveElement() != c {
+		t.Errorf("after 3rd Next: got %v, want c", m.Document().ActiveElement())
 	}
-	m.Next() // c → a (wrap)
-	if m.Current() != a {
-		t.Errorf("after wrap Next: got %v, want a", m.Current())
+	m.FocusNext() // c → a (wrap)
+	if m.Document().ActiveElement() != a {
+		t.Errorf("after wrap Next: got %v, want a", m.Document().ActiveElement())
 	}
 }
 
@@ -452,21 +419,21 @@ func TestManager_Previous_ReverseOrder(t *testing.T) {
 
 	m, _ := makeManager(root)
 
-	m.Previous() // nil → c (last)
-	if m.Current() != c {
-		t.Errorf("after 1st Previous: got %v, want c", m.Current())
+	m.FocusPrev() // nil → c (last)
+	if m.Document().ActiveElement() != c {
+		t.Errorf("after 1st Previous: got %v, want c", m.Document().ActiveElement())
 	}
-	m.Previous() // c → b
-	if m.Current() != b {
-		t.Errorf("after 2nd Previous: got %v, want b", m.Current())
+	m.FocusPrev() // c → b
+	if m.Document().ActiveElement() != b {
+		t.Errorf("after 2nd Previous: got %v, want b", m.Document().ActiveElement())
 	}
-	m.Previous() // b → a
-	if m.Current() != a {
-		t.Errorf("after 3rd Previous: got %v, want a", m.Current())
+	m.FocusPrev() // b → a
+	if m.Document().ActiveElement() != a {
+		t.Errorf("after 3rd Previous: got %v, want a", m.Document().ActiveElement())
 	}
-	m.Previous() // a → c (wrap)
-	if m.Current() != c {
-		t.Errorf("after wrap Previous: got %v, want c", m.Current())
+	m.FocusPrev() // a → c (wrap)
+	if m.Document().ActiveElement() != c {
+		t.Errorf("after wrap Previous: got %v, want c", m.Document().ActiveElement())
 	}
 }
 
@@ -485,10 +452,10 @@ func TestManager_SkipsNonFocusable(t *testing.T) {
 
 	m, _ := makeManager(root)
 	m.SetFocus(a, focus.ReasonProgrammatic)
-	m.Next()
+	m.FocusNext()
 
-	if m.Current() != b {
-		t.Errorf("Next should skip non-focusable; got %v, want b", m.Current())
+	if m.Document().ActiveElement() != b {
+		t.Errorf("Next should skip non-focusable; got %v, want b", m.Document().ActiveElement())
 	}
 }
 
@@ -508,10 +475,10 @@ func TestManager_SkipsDisabled(t *testing.T) {
 
 	m, _ := makeManager(root)
 	m.SetFocus(a, focus.ReasonProgrammatic)
-	m.Next()
+	m.FocusNext()
 
-	if m.Current() != b {
-		t.Errorf("Next should skip disabled node; got %v, want b", m.Current())
+	if m.Document().ActiveElement() != b {
+		t.Errorf("Next should skip disabled node; got %v, want b", m.Document().ActiveElement())
 	}
 }
 
@@ -531,10 +498,10 @@ func TestManager_SkipsDisplayNone(t *testing.T) {
 
 	m, _ := makeManager(root)
 	m.SetFocus(a, focus.ReasonProgrammatic)
-	m.Next()
+	m.FocusNext()
 
-	if m.Current() != b {
-		t.Errorf("Next should skip display:none node; got %v, want b", m.Current())
+	if m.Document().ActiveElement() != b {
+		t.Errorf("Next should skip display:none node; got %v, want b", m.Document().ActiveElement())
 	}
 }
 
@@ -584,8 +551,8 @@ func TestScope_PopRestoresFocus_ReasonRestore(t *testing.T) {
 
 	m.PopScope()
 
-	if m.Current() != a {
-		t.Errorf("PopScope should restore previous focus; got %v, want a", m.Current())
+	if m.Document().ActiveElement() != a {
+		t.Errorf("PopScope: got %v, want previous focus a", m.Document().ActiveElement())
 	}
 	if m.Reason() != focus.ReasonRestore {
 		t.Errorf("PopScope should use ReasonRestore; got %v", m.Reason())
@@ -652,9 +619,9 @@ func TestFocusFilter_RespectsScopeBoundary(t *testing.T) {
 	}
 
 	// Next should only reach inside (the only focusable in the inner scope).
-	m.Next()
-	if m.Current() != inside {
-		t.Errorf("Next within inner scope: got %v, want inside", m.Current())
+	m.FocusNext()
+	if m.Document().ActiveElement() != inside {
+		t.Errorf("Next within inner scope: got %v, want inside", m.Document().ActiveElement())
 	}
 }
 
@@ -673,8 +640,8 @@ func TestManager_SetFocus_NilClearsFocus(t *testing.T) {
 	if !ok {
 		t.Fatal("failed to focus a")
 	}
-	if m.Current() != a {
-		t.Errorf("expected current focus to be a, got %v", m.Current())
+	if m.Document().ActiveElement() != a {
+		t.Errorf("expected current focus to be a, got %v", m.Document().ActiveElement())
 	}
 
 	// Clear focus using SetFocus(nil).
@@ -683,8 +650,9 @@ func TestManager_SetFocus_NilClearsFocus(t *testing.T) {
 	if !ok {
 		t.Error("SetFocus(nil) should return true")
 	}
-	if m.Current() != nil {
-		t.Errorf("expected current focus to be nil, got %v", m.Current())
+	doc := m.Document()
+	if got := doc.ActiveElement(); got != doc.Body() || doc.IsElementFocused(got) {
+		t.Errorf("expected body without focus, got %v", got)
 	}
 
 	// Verify blur events were fired.
@@ -732,17 +700,70 @@ func TestScope_PrunesDisconnectedScopes(t *testing.T) {
 	}
 }
 
-func newBenchManager(root *testObject) *focus.Manager {
-	doc := &testDocument{testObject: root}
-	root.document = doc
+func TestManager_IsElementFocused(t *testing.T) {
+	doc := internaldom.NewDocument()
 	host := domtest.NewStandaloneHost(doc, nil, nil)
-	host.Geometry = &testLayout{}
-	doc.host = host
+	host.BindFocus()
+	body := doc.Body()
+	body.SetTabIndex(0)
+	child := doc.CreateElement("button")
+	body.AppendChild(child)
 
-	return focus.NewManager(doc)
+	if !doc.IsElementActive(body) || doc.IsElementFocused(body) || doc.IsElementActive(child) {
+		t.Fatal("only the unfocused body is a fallback")
+	}
+	body.Focus()
+	if !doc.IsElementActive(body) || !doc.IsElementFocused(body) {
+		t.Fatal("a focused body is not a fallback")
+	}
+	child.Focus()
+	if !doc.IsElementActive(child) || !doc.IsElementFocused(child) || doc.IsElementFocused(body) {
+		t.Fatal("child focus must suppress body fallback")
+	}
+	child.Blur()
+	if !doc.IsElementActive(body) || doc.IsElementFocused(body) || doc.IsElementFocused(child) {
+		t.Fatal("blur must restore the fallback")
+	}
 }
 
-// BenchmarkManager_Next_LargeTree measures Next() over a flat tree with many
+func TestManagerWithoutRenderedCheck(t *testing.T) {
+	root, scope := newNonFocusable(), newNonFocusable()
+	inside, outside, disabled := newFocusable(), newFocusable(), newFocusable()
+	inside.render = nil
+	disabled.disabled = true
+	link(root, scope)
+	link(root, outside)
+	link(scope, inside)
+	link(scope, disabled)
+
+	doc := internaldom.NewDocument()
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	m := host.BindFocus()
+	m.ActiveScope().Root = root
+	m.PushScope(&dom.FocusScope{Root: scope})
+	if !m.SetFocus(inside, focus.ReasonProgrammatic) || doc.ActiveElement() != inside {
+		t.Fatal("missing rendered check blocked eligible element")
+	}
+	for _, el := range []dom.Element{disabled, outside, scope} {
+		if m.SetFocus(el, focus.ReasonProgrammatic) || doc.ActiveElement() != inside {
+			t.Fatal("missing rendered check bypassed logical eligibility")
+		}
+	}
+}
+
+func newBenchManager(root *testObject) *focus.Manager {
+	doc := internaldom.NewDocument()
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	geometry := &testLayout{}
+	host.Geometry = geometry
+	host.Manager = focus.NewManager(doc, geometry.IsRendered)
+	m := host.BindFocus()
+	m.ActiveScope().Root = root
+
+	return m
+}
+
+// BenchmarkManager_Next_LargeTree measures FocusNext() over a flat tree with many
 // focusable siblings, approximating a toolbar or menu bar scenario.
 func BenchmarkManager_Next_LargeTree(b *testing.B) {
 	const n = 256
@@ -752,10 +773,10 @@ func BenchmarkManager_Next_LargeTree(b *testing.B) {
 	}
 
 	m := newBenchManager(root)
-	m.Next() // land on first element
+	m.FocusNext() // land on first element
 
 	for b.Loop() {
-		m.Next()
+		m.FocusNext()
 	}
 }
 

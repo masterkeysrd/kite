@@ -22,7 +22,7 @@ func TestPaste_CtrlV(t *testing.T) {
 	env.Flush()
 
 	// Focus the input.
-	env.App.Document().Focus(input)
+	input.Focus()
 	env.Flush()
 
 	// Simulate Ctrl+V (using 0x16 as code).

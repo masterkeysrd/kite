@@ -306,7 +306,7 @@ var Viewer = kitex.FC("Viewer", func(p ViewerProps) kitex.Node {
 	kitex.UseLayoutEffectEveryRender(func() {
 		doc, fallback := getDoc(), closeButton.Current
 		for _, el := range []*element.ButtonElement{zoomIn.Current, zoomOut.Current} {
-			stuck := el != nil && el.IsDisabled() && doc != nil && doc.IsFocused(el)
+			stuck := el != nil && el.IsDisabled() && doc != nil && doc.IsElementFocused(el)
 			if stuck && fallback != nil {
 				fallback.Focus()
 			}

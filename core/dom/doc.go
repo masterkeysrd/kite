@@ -7,8 +7,11 @@
 // tree during rendering, but make changes only outside rendering.
 // Parents, queries and event targets use the element you created, even
 // after detachment or adoption. Use the port's element.Custom to define one.
-// A [Document] owns [Element] and [TextNode] nodes and tracks selection and
-// overlays. Tree traversal visits application children, not the private nodes
+// A [Document] owns [Element] and [TextNode] nodes and records selection,
+// overlays and the visible focused element. With no focus, ActiveElement
+// returns the body. IsElementActive includes this fallback; IsElementFocused
+// checks actual focus. The document asks the host to move focus and manage
+// scopes. Tree traversal visits application children, not the private nodes
 // that implement built-in controls. [Lifecycle] provides callbacks for nodes
 // entering or leaving a connected tree. A host binds its document once and
 // provides geometry and one-shot animation frames. [LayoutOf] looks up host

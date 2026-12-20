@@ -12,7 +12,7 @@ cursor and calls `EndFrame`.
 
 `Frame` steps the host explicitly for headless use. Input goes through the port synthesizer
 and the shared event dispatch algorithm, using the host loop's callback scope and scratch buffers. Pointer hit tests use layout fragments; keyboard events target
-the focused node. `MoveCaret` and `NavigateFocus` support spatial navigation.
+the document's active element. The terminal owns sequential navigation, spatial navigation, caret movement and focus scopes.
 
 With `Options.Inline`, the root uses the natural content height within the terminal viewport.
 `InsertAbove` renders a separate node into scrollback above the active inline frame.

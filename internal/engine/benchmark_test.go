@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/focus"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
@@ -80,7 +80,8 @@ func newBenchPipeline(rows, cols int) (*benchPipeline, dom.Element, []dom.Elemen
 		Painter:  benchPort{},
 		Target:   benchPort{},
 	}
-	p := NewPipeline(doc, view, focus.NewManager(doc), port)
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	p := NewPipeline(doc, view, host.BindFocus(), port)
 	_ = p.Render(nil)
 	return p, root, leaves
 }

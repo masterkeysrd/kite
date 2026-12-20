@@ -510,15 +510,13 @@ var FocusRefCard = kx.FC("FocusRefCard", func(kx.NoProps) kx.Node {
 			return
 		}
 
-		if doc := inputRef.Current.OwnerDocument(); doc != nil {
-			doc.Focus(inputRef.Current)
-		}
+		inputRef.Current.Focus()
 	}
 
 	return demoutil.SectionCard(
 		"kitex-refs-dom",
 		"DOM Element Ref Wiring & Programmatic Focus",
-		"Ref · doc.Focus",
+		"Ref · input.Focus",
 		ui.Box.Style(s.Hint,
 			kx.Text("Focus the input field programmatically using its Ref pointer:"),
 		),

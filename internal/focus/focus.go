@@ -26,31 +26,34 @@ const (
 // SpatialNavigateFunc is registered by the spatial focus package to avoid circular package dependencies.
 var SpatialNavigateFunc func(m *Manager, dir dom.Direction) bool
 
-// Manager owns focus state, the scope stack, and tab-navigation for a single
-// logical tree. All methods must be called from the single main-loop goroutine.
-//
-// A Manager must be constructed with NewManager; the zero value is invalid.
+// Manager directs focus transitions and navigation on the owning document loop.
 type Manager struct {
 	doc              dom.Document
-	current          dom.Element
+	recordActive     func(dom.Element)
+	readFocus        func() dom.Element
+	isRendered       func(dom.Node) bool
 	reason           Reason
 	scopes           []*dom.FocusScope
 	initialFocusDone bool
 }
 
-var _ internaldom.FocusHandle = (*Manager)(nil)
+var _ internaldom.Focus = (*Manager)(nil)
 
-// NewManager creates a manager with a root scope covering the document.
-func NewManager(root dom.Document) *Manager {
-	m := &Manager{doc: root}
-	m.PushScope(&dom.FocusScope{Root: root})
-	return m
+// NewManager uses a live rendered check. A nil check treats every element as
+// rendered, but still checks logical focusability, disabled state and scope
+// membership. Bind the host before operating on focus.
+func NewManager(doc dom.Document, isRendered func(dom.Node) bool) *Manager {
+	return &Manager{
+		doc:        doc,
+		isRendered: isRendered,
+		scopes:     []*dom.FocusScope{{Root: doc}},
+	}
 }
 
-// --- Read accessors -----------------------------------------------------------
-
-// Current returns the currently focused logical element, or nil.
-func (m *Manager) Current() dom.Element { return m.current }
+// BindHost binds the runtime and keeps both focus callbacks private to the manager.
+func (m *Manager) BindHost(runtime internaldom.Runtime) {
+	m.recordActive, m.readFocus = internaldom.BindHost(m.doc, runtime)
+}
 
 // Document returns the logical document root.
 func (m *Manager) Document() dom.Document { return m.doc }
@@ -58,14 +61,11 @@ func (m *Manager) Document() dom.Document { return m.doc }
 // Reason returns the reason the current focus was acquired.
 func (m *Manager) Reason() Reason { return m.reason }
 
-// IsFocused reports whether el is the currently focused element.
-func (m *Manager) IsFocused(el dom.Element) bool { return el != nil && m.current == el }
-
 // IsFocusVisible reports whether el is focused AND focus was acquired via the
 // keyboard. Painters consult this to decide whether to draw a focus ring,
 // matching the web :focus-visible heuristic.
 func (m *Manager) IsFocusVisible(el dom.Element) bool {
-	return m.IsFocused(el) && m.reason == ReasonKeyboard
+	return el != nil && m.readFocus() == el && m.reason == ReasonKeyboard
 }
 
 // ActiveScopeInternal returns the top of the scope stack, or nil if the stack is
@@ -85,7 +85,7 @@ func (m *Manager) ActiveScopeInternal() *dom.FocusScope {
 	return m.scopes[len(m.scopes)-1]
 }
 
-// ActiveScope implements internaldom.FocusHandle.
+// ActiveScope returns the innermost connected focus scope.
 func (m *Manager) ActiveScope() *dom.FocusScope {
 	return m.ActiveScopeInternal()
 }
@@ -97,7 +97,7 @@ func (m *Manager) ActiveScope() *dom.FocusScope {
 //
 //   - el's IsFocusable() must be true
 //   - if el implements dom.Disableable, IsDisabled() must be false
-//   - its render object's ComputedStyle().Display must not be DisplayNone
+//   - the host's rendered check must accept el when supplied
 //   - el must be a descendant of (or equal to) the active scope's Root
 //
 // When the focus changes, blur/focusout are dispatched on the previous
@@ -115,15 +115,32 @@ func (m *Manager) SetFocus(el dom.Element, reason Reason) bool {
 	return true
 }
 
-// Focus implements internaldom.FocusHandle.
-func (m *Manager) Focus(el dom.Element) {
+// RequestFocus applies a programmatic focus request, with nil clearing focus.
+func (m *Manager) RequestFocus(el dom.Element) {
+	if el == nil {
+		m.Blur()
+
+		return
+	}
 	m.SetFocus(el, ReasonProgrammatic)
+}
+
+// FocusLeaving restores focus to the nearest eligible ancestor before unlinking.
+func (m *Manager) FocusLeaving(subtree dom.Node) {
+	for n := subtree.Parent(); n != nil; n = n.Parent() {
+		el, ok := n.(dom.Element)
+		if ok && el.TabIndex() >= 0 && m.SetFocus(el, ReasonProgrammatic) {
+			return
+		}
+	}
+
+	m.Blur()
 }
 
 // Blur clears the current focus without moving it to another element.
 // blur/focusout event are dispatched on the previously focused node.
 func (m *Manager) Blur() {
-	if m.current == nil {
+	if m.readFocus() == nil {
 		return
 	}
 	m.setFocus(nil, ReasonProgrammatic)
@@ -132,7 +149,11 @@ func (m *Manager) Blur() {
 // setFocus is the single point through which all focus state changes flow.
 // It emits focus event and marks paint-dirty on the affected nodes.
 func (m *Manager) setFocus(next dom.Element, reason Reason) {
-	if m.current == next {
+	if next != nil {
+		next = internaldom.Outer(next).(dom.Element)
+	}
+	old := m.readFocus()
+	if old == next {
 		// Re-focusing the same element still updates the reason. Styles
 		// keyed on the reason (focus-visible) must be re-resolved.
 		if m.reason != reason && next != nil {
@@ -148,8 +169,7 @@ func (m *Manager) setFocus(next dom.Element, reason Reason) {
 		m.initialFocusDone = true
 	}
 
-	old := m.current
-	m.current = next
+	m.recordActive(next)
 	m.reason = reason
 
 	// Dispatch lose-focus event on old node.
@@ -193,10 +213,10 @@ func (m *Manager) setFocus(next dom.Element, reason Reason) {
 
 // --- Tab navigation -----------------------------------------------------------
 
-// Next moves focus to the next focusable node in DOM tree order (depth-first,
-// left-to-right) within the active scope, wrapping to the first focusable if
-// at the end. Returns false if no focusable candidate exists.
-func (m *Manager) Next() bool {
+// FocusNext moves focus to the next focusable node in DOM tree order
+// (depth-first, left-to-right) within the active scope, wrapping to the first
+// focusable if at the end. Returns false if no focusable candidate exists.
+func (m *Manager) FocusNext() bool {
 	return m.advance(ReasonKeyboard)
 }
 
@@ -209,15 +229,15 @@ func (m *Manager) advance(reason Reason) bool {
 	if len(candidates) == 0 {
 		return false
 	}
-	next := findNext(candidates, m.current)
+	next := findNext(candidates, m.readFocus())
 	m.setFocus(next, reason)
 	return true
 }
 
-// Previous moves focus to the previous focusable node in DOM tree order within
+// FocusPrev moves focus to the previous focusable node in DOM tree order within
 // the active scope, wrapping to the last focusable if at the beginning. Returns
 // false if no focusable candidate exists.
-func (m *Manager) Previous() bool {
+func (m *Manager) FocusPrev() bool {
 	scope := m.ActiveScopeInternal()
 	if scope == nil {
 		return false
@@ -226,21 +246,16 @@ func (m *Manager) Previous() bool {
 	if len(candidates) == 0 {
 		return false
 	}
-	prev := findPrev(candidates, m.current)
+	prev := findPrev(candidates, m.readFocus())
 	m.setFocus(prev, ReasonKeyboard)
 	return true
 }
 
 // --- Scope stack -------------------------------------------------------------
 
-// PushScope pushes s onto the scope stack. The current focus is captured into
-// s.PreviousFocus. If s.Autofocus is set and passes the focusable filter,
-// focus is moved to it with ReasonProgrammatic.
-// PushScope pushes s onto the scope stack. The current focus is captured into
-// s.PreviousFocus. If s.Autofocus is set and passes the focusable filter,
-// focus is moved to it with ReasonProgrammatic.
+// PushScope saves focus and confines navigation to s, trying its autofocus target.
 func (m *Manager) PushScope(s *dom.FocusScope) {
-	s.PreviousFocus = m.current
+	s.PreviousFocus = m.readFocus()
 	m.scopes = append(m.scopes, s)
 	if s.Autofocus != nil {
 		if m.IsFocusable(s.Autofocus, s) {
@@ -294,7 +309,7 @@ func (m *Manager) SetInitialFocus() {
 		return
 	}
 	m.initialFocusDone = true
-	if m.current == nil {
+	if m.readFocus() == nil {
 		m.advance(ReasonProgrammatic)
 	}
 }
@@ -306,7 +321,7 @@ func (m *Manager) SetInitialFocus() {
 //
 //  1. el's IsFocusable() returns true.
 //  2. If the element implements dom.Disableable, IsDisabled() must be false.
-//  3. el's render object must exist and ComputedStyle().Display must not be DisplayNone.
+//  3. The host's rendered check, if supplied, accepts el.
 //  4. el is a descendant of (or equal to) scope.Root
 //
 // IsFocusable is the single source of truth; all callers (Focus, Next,
@@ -326,9 +341,7 @@ func (m *Manager) IsFocusable(el dom.Element, scope *dom.FocusScope) bool {
 		return false
 	}
 
-	// Without a layout provider, only logical focus state is available.
-	layout, ok := dom.LayoutOf(m.doc).(interface{ IsRendered(dom.Node) bool })
-	if ok && !layout.IsRendered(el) {
+	if m.isRendered != nil && !m.isRendered(el) {
 		return false
 	}
 
@@ -414,31 +427,10 @@ func findPrev(candidates []dom.Element, current dom.Element) dom.Element {
 	return candidates[len(candidates)-1]
 }
 
-// NavigateFocus implements internaldom.FocusHandle.
+// NavigateFocus moves focus to a candidate in dir within the active scope.
 func (m *Manager) NavigateFocus(dir dom.Direction) bool {
 	if SpatialNavigateFunc != nil {
 		return SpatialNavigateFunc(m, dir)
-	}
-	return false
-}
-
-// MoveCaret implements internaldom.FocusHandle.
-func (m *Manager) MoveCaret(dir dom.Direction) bool {
-	if cur := m.Current(); cur != nil {
-		if sc, ok := cur.(dom.SpatialCaret); ok {
-			if boundaryReached := sc.MoveCaret(dir); !boundaryReached {
-				return false
-			}
-		}
-	}
-
-	if m.NavigateFocus(dir) {
-		if next := m.Current(); next != nil {
-			if sc, ok := next.(dom.SpatialCaret); ok {
-				sc.ResetCaret(dir)
-			}
-		}
-		return true
 	}
 	return false
 }

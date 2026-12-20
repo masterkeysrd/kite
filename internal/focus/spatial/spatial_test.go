@@ -23,7 +23,6 @@ import (
 type spatialObj struct {
 	dom.Element // stub
 	internaldom.Target
-	document      *testDocument
 	parent        *spatialObj
 	children      []*spatialObj
 	focusable     bool
@@ -71,9 +70,6 @@ func (o *spatialObj) Parent() dom.Node {
 	if o.parent == nil {
 		return nil
 	}
-	if o.parent.document != nil {
-		return o.parent.document
-	}
 
 	return o.parent
 }
@@ -111,13 +107,11 @@ func (o *spatialObj) CreateElement(tag string) dom.Element      { return nil }
 func (o *spatialObj) CreateTextNode(data string) dom.TextNode   { return nil }
 func (o *spatialObj) GetElementByID(id string) dom.Element      { return nil }
 func (o *spatialObj) Body() dom.Element                         { return nil }
-func (o *spatialObj) IsFocused(el dom.Element) bool             { return false }
 func (o *spatialObj) PushScope(scope *dom.FocusScope)           {}
 func (o *spatialObj) PopScope()                                 {}
 func (o *spatialObj) ActiveScope() *dom.FocusScope              { return nil }
-func (o *spatialObj) CurrentFocus() dom.Element                 { return nil }
-func (o *spatialObj) NextFocus() bool                           { return false }
-func (o *spatialObj) PreviousFocus() bool                       { return false }
+func (o *spatialObj) FocusNext() bool                           { return false }
+func (o *spatialObj) FocusPrev() bool                           { return false }
 func (o *spatialObj) QuerySelector(selector string) dom.Element { return nil }
 func (o *spatialObj) ShowOverlay(el dom.Element, zIndex int)    {}
 func (o *spatialObj) HideOverlay(el dom.Element)                {}
@@ -317,27 +311,11 @@ func (r *spatialRender) SetOffset(layout.Point)                {}
 func (r *spatialRender) IsAnonymous() bool                     { return false }
 func (r *spatialRender) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
 
-type testDocument struct {
-	host dom.Host
-	*spatialObj
-}
-
-func (d *testDocument) Focus(el dom.Element) {}
-func (d *testDocument) IsFocused(el dom.Element) bool {
-	return false
-}
-func (d *testDocument) Host() dom.Host                       { return d.host }
-func (d *testDocument) NavigateFocus(dir dom.Direction) bool { return false }
-func (d *testDocument) MoveCaret(dir dom.Direction) bool     { return false }
-
 type testLayout struct {
 	dom.Layout // stub
 }
 
 func (v *testLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
-	if doc, ok := n.(*testDocument); ok {
-		n = doc.spatialObj
-	}
 	if to, ok := n.(*spatialObj); ok {
 		return to.bounds, true
 	}
@@ -345,9 +323,6 @@ func (v *testLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
 }
 
 func (v *testLayout) IsRendered(n dom.Node) bool {
-	if doc, ok := n.(*testDocument); ok {
-		n = doc.spatialObj
-	}
 	if to, ok := n.(*spatialObj); ok {
 		return to.render != nil && to.render.LayoutStyle().Display != layout.DisplayNone
 	}
@@ -355,7 +330,6 @@ func (v *testLayout) IsRendered(n dom.Node) bool {
 }
 
 var _ dom.Element = (*spatialObj)(nil)
-var _ dom.Document = (*testDocument)(nil)
 var _ render.Object = (*spatialRender)(nil)
 
 // ---------------------------------------------------------------------------
@@ -363,13 +337,15 @@ var _ render.Object = (*spatialRender)(nil)
 // ---------------------------------------------------------------------------
 
 func makeManager(root *spatialObj) *focus.Manager {
-	doc := &testDocument{spatialObj: root}
-	root.document = doc
+	doc := internaldom.NewDocument()
 	host := domtest.NewStandaloneHost(doc, nil, nil)
-	host.Geometry = &testLayout{}
-	doc.host = host
+	geometry := &testLayout{}
+	host.Geometry = geometry
+	host.Manager = focus.NewManager(doc, geometry.IsRendered)
+	m := host.BindFocus()
+	m.ActiveScope().Root = root
 
-	return focus.NewManager(doc)
+	return m
 }
 
 // rect is a convenience constructor for geom.Rect.
@@ -412,8 +388,8 @@ func TestNavigate_PicksClosestInDirection(t *testing.T) {
 	if !spatial.Navigate(m, spatial.DirectionUp) {
 		t.Fatal("Navigate returned false; expected true")
 	}
-	if m.Current() != dom.Node(b) {
-		t.Errorf("Navigate Up: got %v, want b (directly above)", m.Current())
+	if m.Document().ActiveElement() != dom.Node(b) {
+		t.Errorf("Navigate Up: got %v, want b (directly above)", m.Document().ActiveElement())
 	}
 }
 
@@ -446,8 +422,8 @@ func TestNavigate_OffAxisPenaltyAffectsTiebreaker(t *testing.T) {
 	if !spatial.Navigate(m, spatial.DirectionUp) {
 		t.Fatal("Navigate returned false; expected true")
 	}
-	if m.Current() != dom.Node(right) {
-		t.Errorf("off-axis penalty: got %v, want right (on-axis above)", m.Current())
+	if m.Document().ActiveElement() != dom.Node(right) {
+		t.Errorf("off-axis penalty: got %v, want right", m.Document().ActiveElement())
 	}
 }
 
@@ -474,8 +450,8 @@ func TestNavigate_RejectsCandidatesBehind(t *testing.T) {
 	if spatial.Navigate(m, spatial.DirectionUp) {
 		t.Error("Navigate Up returned true; expected false (all candidates behind)")
 	}
-	if m.Current() != dom.Node(cur) {
-		t.Errorf("focus should stay on cur; got %v", m.Current())
+	if m.Document().ActiveElement() != dom.Node(cur) {
+		t.Errorf("focus should stay on cur; got %v", m.Document().ActiveElement())
 	}
 }
 
@@ -504,8 +480,8 @@ func TestNavigate_NoCandidate_ReturnsFalse(t *testing.T) {
 		if moved {
 			t.Errorf("Navigate(%v) returned true with a single focusable; expected false", dir)
 		}
-		if m.Current() != dom.Node(cur) {
-			t.Errorf("focus changed unexpectedly; got %v, want cur", m.Current())
+		if m.Document().ActiveElement() != dom.Node(cur) {
+			t.Errorf("focus changed unexpectedly; got %v, want cur", m.Document().ActiveElement())
 		}
 	}
 }
@@ -538,8 +514,8 @@ func TestNavigate_RespectsActiveScope(t *testing.T) {
 	if !spatial.Navigate(m, spatial.DirectionUp) {
 		t.Fatal("Navigate returned false; expected true (inside is above cur)")
 	}
-	if m.Current() != dom.Node(inside) {
-		t.Errorf("Navigate Up: got %v, want inside (outside scope should be ignored)", m.Current())
+	if m.Document().ActiveElement() != dom.Node(inside) {
+		t.Errorf("Navigate Up: got %v, want inside scope", m.Document().ActiveElement())
 	}
 }
 
@@ -587,8 +563,8 @@ func TestNavigate_AllFourDirections(t *testing.T) {
 			if !spatial.Navigate(m, tc.dir) {
 				t.Fatalf("Navigate(%s) returned false; expected true", tc.name)
 			}
-			if m.Current() != dom.Node(tc.want) {
-				t.Errorf("Navigate(%s): got %v, want %v", tc.name, m.Current(), tc.want)
+			if got := m.Document().ActiveElement(); got != dom.Node(tc.want) {
+				t.Errorf("Navigate(%s): got %v, want %v", tc.name, got, tc.want)
 			}
 		})
 	}

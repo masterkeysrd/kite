@@ -35,6 +35,9 @@ func TestDispatchClipboardWithoutProvider(t *testing.T) {
 			calls := 0
 			doc.AddEventListener(tc.typ, func(e event.Event) {
 				calls++
+				if e.Target() != doc.ActiveElement() {
+					t.Errorf("clipboard target = %T, want active element", e.Target())
+				}
 				clip, ok := e.(*event.ClipboardEvent)
 				if !ok || string(clip.Item[event.MimeTextPlain]) != tc.text {
 					t.Fatalf("unexpected clipboard event: %v", e)

@@ -13,7 +13,6 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/focus"
 	tuicore "github.com/masterkeysrd/kite/internal/term"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
@@ -433,8 +432,7 @@ func TestTextArea_WheelScroll_DoesNotSnapBack(t *testing.T) {
 	}
 
 	// Focus the textarea
-	fm := focus.NewManager(eng.Document())
-	fm.SetFocus(txa, 0)
+	txa.Focus()
 	eng.Frame()
 
 	// Simulate wheel scroll down (deltaY > 0)
@@ -703,19 +701,19 @@ func TestTextArea_ProgrammaticFocusBlur(t *testing.T) {
 	eng.Frame()
 
 	// Initial state: automatically focused by SetInitialFocus during Frame()
-	if !eng.Document().IsFocused(txa) {
+	if !eng.Document().IsElementFocused(txa) {
 		t.Error("expected textarea to be focused initially due to SetInitialFocus")
 	}
 
 	// Programmatic Blur
 	txa.Blur()
-	if eng.Document().IsFocused(txa) {
+	if eng.Document().IsElementFocused(txa) {
 		t.Error("expected textarea to be unfocused after txa.Blur()")
 	}
 
 	// Programmatic Focus
 	txa.Focus()
-	if !eng.Document().IsFocused(txa) {
+	if !eng.Document().IsElementFocused(txa) {
 		t.Error("expected textarea to be focused after txa.Focus()")
 	}
 }

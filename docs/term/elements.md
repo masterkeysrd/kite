@@ -26,7 +26,14 @@ not a platform accessibility bridge.
 
 The terminal body fills the viewport by default. Use `ui.CreateRoot(eng.Document().Body())`
 for a root the app unmounts on stop. `term.App.Mount` replaces the body with an imperative
-tree and resets the focus scope. To keep the body, append children to it instead.
+tree and resets the terminal's focus scope. To keep the body, append children to it instead.
+
+`el.Focus()` asks the terminal to focus a control. `el.Blur()` clears focus only when
+that control has focus. `doc.ActiveElement()` returns the focused control or, without focus,
+the body. `doc.IsElementActive(el)` includes this fallback. If you mount a control as the
+body, it remains the active element even after blur. Use `doc.IsElementFocused(el)` or,
+in tests, `env.HasFocus(el)` to check actual focus. Inputs and text areas request
+caret scrolling only if they hold focus after the request.
 
 For a Kitex subtree inside an imperative element, keep `root := ui.CreateRoot(container)`.
 Call `root.Render(node)` for the first render and subsequent updates. Call `root.Unmount()`

@@ -153,7 +153,7 @@ func (call *rpcCall) WindowGet(_ kdp.WindowGetParams, done func(kdp.WindowGetRes
 }
 
 func describe(el dom.Element) kdp.DOMDescribeResult {
-	states := kdp.States{Focused: el.OwnerDocument().CurrentFocus() == el}
+	states := kdp.States{Focused: el.OwnerDocument().IsElementFocused(el)}
 	if state, ok := el.(dom.DisabledState); ok {
 		states.Disabled = state.IsDisabled()
 	}

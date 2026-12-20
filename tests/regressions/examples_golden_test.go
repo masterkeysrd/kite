@@ -168,7 +168,7 @@ func TestExampleInputGolden(t *testing.T) {
 		} else {
 			echoText.SetData(v)
 		}
-		env.App.RequestFrame()
+		env.RequestFrame()
 	})
 
 	root := element.Box(
@@ -210,7 +210,7 @@ func TestExampleInputGolden(t *testing.T) {
 	env.MatchGolden(t, "example_input_default")
 
 	// 1. Focus username and type
-	env.App.Document().Focus(usernameInp)
+	usernameInp.Focus()
 	env.Type("KiteUser")
 	env.Flush()
 
@@ -414,7 +414,7 @@ func TestExampleTextAreaGolden(t *testing.T) {
 	updateStatus := func() {
 		state := txa.CaretPosition()
 		statusText.SetData(fmt.Sprintf("Pos: (%v, %v)", state.X, state.Y))
-		env.App.RequestFrame()
+		env.RequestFrame()
 	}
 
 	txa.AddEventListener(event.EventKeyDown, func(e event.Event) {
@@ -454,7 +454,7 @@ func TestExampleTextAreaGolden(t *testing.T) {
 	env.MatchGolden(t, "example_textarea_default")
 
 	// 1. Type at the end
-	env.App.Document().Focus(txa)
+	txa.Focus()
 	env.Type("\nAdding some new content here.")
 	env.Flush()
 	env.MatchGolden(t, "example_textarea_typed")

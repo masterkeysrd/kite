@@ -74,7 +74,8 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 			return false
 		}
 		doc := inputRef.Current.OwnerDocument()
-		return doc != nil && doc.CurrentFocus() == inputRef.Current
+
+		return doc != nil && doc.IsElementFocused(inputRef.Current)
 	}
 
 	applySuggestion := func(item suggestion) {
@@ -82,17 +83,13 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		setSelectedIndex(0)
 		setQuery(item.Label)
 		if inputRef.Current != nil {
-			if doc := inputRef.Current.OwnerDocument(); doc != nil {
-				doc.Focus(inputRef.Current)
-			}
+			inputRef.Current.Focus()
 		}
 	}
 
 	kx.UseLayoutEffect(func() {
 		if inputRef.Current != nil {
-			if doc := inputRef.Current.OwnerDocument(); doc != nil {
-				doc.Focus(inputRef.Current)
-			}
+			inputRef.Current.Focus()
 		}
 	})
 

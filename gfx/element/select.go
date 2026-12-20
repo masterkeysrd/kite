@@ -510,7 +510,7 @@ func (s *SelectElement) focusedIndex() int {
 	if doc == nil {
 		return -1
 	}
-	current := doc.CurrentFocus()
+	current := doc.ActiveElement()
 	for i, item := range s.items {
 		if dom.Element(item) == current {
 			return i

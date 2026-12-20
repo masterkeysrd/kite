@@ -840,7 +840,7 @@ func TestTrail_UseFocus_And_FocusManager(t *testing.T) {
 	if btnRef.Current == nil {
 		t.Fatalf("expected btnRef.Current to be non-nil")
 	}
-	if !inst.App().Document().IsFocused(btnRef.Current) {
+	if !inst.App().Document().IsElementFocused(btnRef.Current) {
 		t.Errorf("expected btnRef to be focused via AutoFocus")
 	}
 
@@ -849,19 +849,19 @@ func TestTrail_UseFocus_And_FocusManager(t *testing.T) {
 	if !focused {
 		t.Errorf("expected fm.Focus(inp-1) to succeed")
 	}
-	if !inst.App().Document().IsFocused(inpRef.Current) {
+	if !inst.App().Document().IsElementFocused(inpRef.Current) {
 		t.Errorf("expected inpRef to be focused")
 	}
 
 	// Test Blur
 	fm.Blur()
-	if inst.App().Document().CurrentFocus() != nil {
-		t.Errorf("expected no focus after Blur, got %v", inst.App().Document().CurrentFocus())
+	if inst.App().FocusedTarget() != nil {
+		t.Errorf("expected no focus after Blur, got %v", inst.App().FocusedTarget())
 	}
 
 	// Test FocusNext
 	fm.FocusNext()
-	if inst.App().Document().CurrentFocus() == nil {
+	if inst.App().FocusedTarget() == nil {
 		t.Errorf("expected element to be focused after FocusNext")
 	}
 	inst.Frame()

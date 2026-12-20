@@ -148,7 +148,7 @@ func TestKitexDemosInteractions(t *testing.T) {
 
 		input := findByTag(t, env, "text-input")
 		env.User().Click(findButton(t, env, "Focus input"))
-		focused := env.Window.Document().CurrentFocus()
+		focused := env.Window.Document().ActiveElement()
 		if focused != input {
 			t.Fatalf("expected input focused, got %v", focused)
 		}

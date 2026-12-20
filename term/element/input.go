@@ -305,8 +305,11 @@ func (inp *InputElement) IsFocusable() bool { return true }
 // Focus programmatically moves focus to the input element.
 func (inp *InputElement) Focus() {
 	inp.assertMutable()
-	inp.RequestCaretScroll()
 	inp.elementStorage.Focus()
+	doc := inp.OwnerDocument()
+	if doc != nil && doc.IsElementFocused(inp) {
+		inp.RequestCaretScroll()
+	}
 }
 
 // Blur programmatically removes focus from the input element.

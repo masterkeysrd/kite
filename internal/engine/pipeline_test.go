@@ -48,9 +48,9 @@ func TestPipelinePhaseHooks(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			p, root, _ := newBenchPipeline(0, 0)
 			doc := p.Document.(*internaldom.Document)
-			host := domtest.NewStandaloneHost(doc, nil, &Loop[int]{Scheduler: &Scheduler{}})
+			host := doc.Host().(*domtest.StandaloneHost)
+			host.Scope = &Loop[int]{Scheduler: &Scheduler{}}
 			host.Geometry = p.DocumentLayout()
-			internaldom.BindHost(doc, host)
 			other := internaldom.NewDocument()
 			probe := &phaseProbe{}
 			probe.ElementStorage = internaldom.NewElement(doc, "probe", probe)
@@ -71,7 +71,13 @@ func TestPipelinePhaseHooks(t *testing.T) {
 					{"structure", func() { probe.RemoveChild(text) }},
 					{"attribute", func() { root.SetID("bad") }},
 					{"text", func() { text.SetData("bad") }},
-					{"focus", func() { doc.Focus(root) }},
+					{"focus", root.Focus},
+					{"blur", root.Blur},
+					{"next", func() { doc.FocusNext() }},
+					{"prev", func() { doc.FocusPrev() }},
+					{"navigate", func() { doc.NavigateFocus(dom.DirectionUp) }},
+					{"push", func() { doc.PushScope(&dom.FocusScope{Root: root}) }},
+					{"pop", doc.PopScope},
 					{"scroll", func() { root.ScrollTo(0, 0) }},
 					{"overlay", func() { doc.ShowOverlay(root, 1) }},
 					{"selection", func() { doc.Selection().RemoveAllRanges() }},

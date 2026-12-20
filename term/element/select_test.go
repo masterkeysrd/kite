@@ -18,10 +18,7 @@ import (
 
 func TestSelect_OpenDropdown(t *testing.T) {
 	doc := term.NewDocument()
-	fm := focus.NewManager(doc)
-	host := domtest.NewStandaloneHost(doc, nil, nil)
-	host.Focus = fm
-	internaldom.BindHost(doc, host)
+	domtest.NewStandaloneHost(doc, nil, nil).BindFocus()
 
 	s := element.NewSelect(doc,
 		element.Option("Option 1", "opt1"),
@@ -62,12 +59,8 @@ func TestSelect_OpenDropdown(t *testing.T) {
 }
 
 func TestSelect_KeyboardSelection(t *testing.T) {
-	t.Skip("Skping until we can simulate focus changes in tests. See")
 	doc := term.NewDocument()
-	fm := focus.NewManager(doc)
-	host := domtest.NewStandaloneHost(doc, nil, nil)
-	host.Focus = fm
-	internaldom.BindHost(doc, host)
+	fm := domtest.NewStandaloneHost(doc, nil, nil).BindFocus()
 
 	s := element.NewSelect(doc,
 		element.Option("Option 1", "opt1"),
@@ -80,7 +73,7 @@ func TestSelect_KeyboardSelection(t *testing.T) {
 	s.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyDown}))
 
 	// NewSelect calls fm.PushScope which should have updated focus to autofocus
-	current := fm.Current()
+	current := doc.ActiveElement()
 	if current == s {
 		scope := doc.ActiveScope()
 		if scope == nil || scope.Autofocus == nil {
@@ -90,7 +83,7 @@ func TestSelect_KeyboardSelection(t *testing.T) {
 	}
 
 	// Focus should be on the first button in the overlay
-	current = fm.Current()
+	current = doc.ActiveElement()
 	if current == nil {
 		t.Fatal("expected focused element")
 	}
@@ -251,19 +244,19 @@ func TestSelect_KeyboardNavigation(t *testing.T) {
 
 	// 1. Press Down on closed select -> opens and focuses Option 1
 	doc := env.App.Document()
-	doc.Focus(s)
+	s.Focus()
 	env.Flush()
 
 	env.SendKey(key.Key{Code: key.KeyDown})
 	env.Flush()
 
-	current := doc.CurrentFocus()
+	current := doc.ActiveElement()
 	if current == nil {
 		t.Fatal("expected focused element")
 	}
 
 	// The select element remains focused because the overlay is just a child of the document
-	// but fm.Current() should return the focused node in the active scope.
+	// but doc.ActiveElement() should return the focused node in the active scope.
 	// Wait, if PushScope happened, the focus manager's current node should have changed.
 
 	t.Logf("Focused node type: %T", current)
@@ -279,7 +272,7 @@ func TestSelect_KeyboardNavigation(t *testing.T) {
 	// 2. Press Down again -> focuses Option 2
 	env.SendKey(key.Key{Code: key.KeyDown})
 	env.Flush()
-	current = doc.CurrentFocus()
+	current = doc.ActiveElement()
 	if current.(*element.ButtonElement).TextContent() != " Option 2" {
 		t.Errorf("expected focused Option 2, got %q", current.(*element.ButtonElement).TextContent())
 	}
@@ -287,7 +280,7 @@ func TestSelect_KeyboardNavigation(t *testing.T) {
 	// 3. Press Up -> focuses Option 1
 	env.SendKey(key.Key{Code: key.KeyUp})
 	env.Flush()
-	current = doc.CurrentFocus()
+	current = doc.ActiveElement()
 	if current.(*element.ButtonElement).TextContent() != " Option 1" {
 		t.Errorf("expected focused Option 1, got %q", current.(*element.ButtonElement).TextContent())
 	}

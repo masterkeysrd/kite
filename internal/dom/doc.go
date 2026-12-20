@@ -8,5 +8,7 @@
 // [Runtime] before publication. [LoopFor] reads its scheduling link without
 // entering the DOM. Dispatch borrows [DispatchState] from the loop or uses
 // detached buffers. The document stores selection ranges; the host handles
-// pointer selection and clipboard I/O.
+// pointer selection and clipboard I/O. [BindHost] gives the focus manager
+// private callbacks to write and read stored focus. Focus and scope requests go to
+// the host through [Runtime].
 package dom

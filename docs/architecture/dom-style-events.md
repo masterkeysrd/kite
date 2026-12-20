@@ -129,7 +129,15 @@ stops propagation. `PreventDefault()` cancels the default action except in a pas
 listener. Passive mode lasts through the listener's microtask checkpoint
 (see [Events and focus](../core/events-and-focus.md)).
 
-Keyboard focus in `internal/focus` operates strictly on the logical DOM using `dom.Focusable` and `dom.Disableable`. Because `focus.Manager` traverses public `Children()`, closed UA shadow subtrees are invisible to tab order automatically without special cases. When directional spatial navigation runs, `focus.Manager` reads candidate geometry from `RenderObject().Fragment()` rather than treating the render tree as a source of truth.
+The document records the visible focused element or nil. `ActiveElement()` falls back to the
+body. `IsElementActive` includes this fallback; `IsElementFocused` checks actual focus.
+At binding the document gives the host's `focus.Manager` private callbacks to read and write
+stored focus. The manager checks `dom.Focusable`, `dom.Disableable`,
+scope membership and a live rendered predicate supplied by the runtime. Tab visits public
+children only. Spatial navigation reads bounds through `dom.LayoutOf(doc).BoundingClientRect`.
+Before unlinking a focused subtree the document notifies the manager, which focuses the
+nearest eligible ancestor or clears focus. Each transition records the new element before
+`blur`, `focusout`, `focus` and `focusin`. The terminal handles caret movement itself.
 
 Both runtimes use `internal/engine` for clipboard and drag defaults. The document stores
 selection ranges. The host passes the hit node to the drag handler to check for disabled

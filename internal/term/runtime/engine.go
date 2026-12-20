@@ -94,7 +94,6 @@ type Terminal struct {
 	// synthesizer converts raw backend input into structured events.
 	synthesizer *internalevent.Synthesizer
 
-	// focusManager owns focus state and scope stack.
 	focusManager *focus.Manager
 
 	// backend is the output target.
@@ -206,15 +205,16 @@ type Options struct {
 type documentLoop struct {
 	*Terminal
 	internaldom.Changes
+	*focus.Manager
 }
 
 var _ internaldom.Loop = (*documentLoop)(nil)
 var _ internaldom.Runtime = (*documentLoop)(nil)
 
-func (e *documentLoop) Host() dom.Host                       { return e.Terminal }
-func (e *documentLoop) Loop() internaldom.Loop               { return e }
-func (e *documentLoop) AssertInTask()                        { e.loop.AssertInTask() }
-func (e *documentLoop) FocusHandle() internaldom.FocusHandle { return e.focusManager }
+func (e *documentLoop) Host() dom.Host         { return e.Terminal }
+func (e *documentLoop) Loop() internaldom.Loop { return e }
+func (e *documentLoop) AssertInTask()          { e.loop.AssertInTask() }
+
 func (e *documentLoop) DispatchState() internaldom.DispatchState {
 	return e.loop.DispatchState()
 }
@@ -284,7 +284,10 @@ func New(b backend.Backend, opts Options) *Terminal {
 	if d := internaldom.AsDirty(e.document); d != nil {
 		d.MarkNeedsSync()
 	}
-	e.focusManager = focus.NewManager(e.document)
+	e.focusManager = focus.NewManager(
+		e.document,
+		func(n dom.Node) bool { return e.layout.IsRendered(n) },
+	)
 
 	e.frames.host = e
 	strategies := engine.Port[style.Style, style.Computed, *paint.Canvas]{
@@ -325,7 +328,11 @@ func New(b backend.Backend, opts Options) *Terminal {
 	}
 
 	e.clipboard.provider = provider
-	internaldom.BindHost(doc, &documentLoop{Terminal: e, Changes: &e.loop})
+	e.focusManager.BindHost(&documentLoop{
+		Terminal: e,
+		Changes:  &e.loop,
+		Manager:  e.focusManager,
+	})
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
 	size := b.Size()
@@ -394,7 +401,12 @@ func (e *Terminal) FocusedTarget() event.EventTarget {
 	if e.focusManager == nil {
 		return nil
 	}
-	return e.focusManager.Current()
+
+	if el := e.document.ActiveElement(); e.document.IsElementFocused(el) {
+		return el
+	}
+
+	return nil
 }
 
 // Tracer returns the terminal's active tracer, or nil if profiling is disabled.
@@ -437,26 +449,23 @@ func (e *Terminal) StopProfiling() *trace.Tracer {
 	return e.pipeline.Tracer.Swap(nil)
 }
 
-// FocusManager returns the terminal's focus.Manager so that tests and
-// application code can drive focus programmatically (e.g. simulate a
-// mousedown-to-focus or query the currently focused node).
-func (e *Terminal) FocusManager() *focus.Manager { return e.focusManager }
-
-// MoveCaret moves the global selection caret in the specified direction.
-// If the caret hits the edge of the focused element, it shifts focus spatially.
-// It returns true if a transition occurred.
+// MoveCaret moves the caret, shifting focus spatially at a boundary.
+// It returns true if focus moved.
 func (e *Terminal) MoveCaret(dir dom.Direction) bool {
-	res := e.focusManager.MoveCaret(dir)
-	e.RequestFrame()
-	return res
-}
+	defer e.RequestFrame()
 
-// NavigateFocus shifts DOM focus in the specified direction within the active focus scope.
-// It returns true if focus successfully shifted to a new element.
-func (e *Terminal) NavigateFocus(dir dom.Direction) bool {
-	res := e.focusManager.NavigateFocus(dir)
-	e.RequestFrame()
-	return res
+	current := e.FocusedTarget()
+	if caret, ok := current.(dom.SpatialCaret); ok && !caret.MoveCaret(dir) {
+		return false
+	}
+	if !e.focusManager.NavigateFocus(dir) {
+		return false
+	}
+	if caret, ok := e.FocusedTarget().(dom.SpatialCaret); ok {
+		caret.ResetCaret(dir)
+	}
+
+	return true
 }
 
 func (e *Terminal) HitTest(x, y int) event.EventTarget {
@@ -1335,19 +1344,16 @@ func nodeAncestorPathBuf(n dom.Node, buf []event.EventTarget) []event.EventTarge
 }
 
 func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget) {
+	focused, ok := target.(dom.Node)
+	if !ok && e.focusManager.FocusNext() {
+		focused, _ = e.FocusedTarget().(dom.Node)
+	}
+
 	var path []event.EventTarget
-	if focused, ok := target.(dom.Node); ok {
+	if focused != nil {
 		path = nodeAncestorPath(focused)
 	} else {
-		// Nothing is focused yet. Auto-focus the first focusable element in
-		// DOM tree order so the very first keystroke lands somewhere useful
-		// (mirrors browser behaviour). If no candidate exists, fall back to
-		// dispatching on the document.
-		if e.focusManager.Next() {
-			path = nodeAncestorPath(e.focusManager.Current())
-		} else {
-			path = []event.EventTarget{e.document}
-		}
+		path = []event.EventTarget{e.document}
 	}
 
 	internaldom.Dispatch(e.document, ev, path)
@@ -1445,9 +1451,9 @@ func (e *Terminal) handleDefaultKeyAction(ev *event.KeyEvent) {
 	// Tab navigation, etc.
 	switch {
 	case ev.MatchString("tab"):
-		e.focusManager.Next()
+		e.focusManager.FocusNext()
 	case ev.MatchString("shift+tab"):
-		e.focusManager.Previous()
+		e.focusManager.FocusPrev()
 	case ev.MatchString("up"), ev.MatchString("down"), ev.MatchString("left"), ev.MatchString("right"):
 		dir := spatial.DirectionDown
 		switch {

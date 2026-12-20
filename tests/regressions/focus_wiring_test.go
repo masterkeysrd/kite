@@ -1,306 +1,143 @@
-// Package regressions – focus-wiring regression tests.
-//
-// These end-to-end tests cover the two focus bugs fixed in engine/engine.go:
-//
-//  1. Mousedown-to-focus: clicking a focusable element must move keyboard
-//     focus to it.  Before the fix, dispatchMouseEvent dispatched the event
-//     but never called focusManager.Focus, so clicks had no focus effect.
-//
-//  2. First-key auto-focus: the very first keystroke received while nothing
-//     is focused must auto-focus the first focusable element (DOM tree order)
-//     before the key is delivered.  Before the fix, the engine fell back to
-//     dispatching on the document and the key was silently dropped.
-//
-// All tests run the full engine pipeline (sync → style → layout → paint)
-// using the mock backend and real element.InputElement so any regression in
-// the wiring chain is caught at the highest possible integration level.
+// Package regressions – focus-wiring regression tests for click and first-key focus.
 package regressions
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/key"
-	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/focus"
-	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// newAppWithTwoInputs creates an 80×24 app, mounts two InputElements
-// side by side in a flex row, runs the initial frame, and returns the app,
-// the two inputs, and a stop function.
-//
-// The inputs are created against the app's document so they are correctly
-// adopted on Mount. After Frame() both have render objects and pass the
-// focus.IsFocusable check.
 func newAppWithTwoInputs(t *testing.T) (
-	*term.App,
+	*termtest.Environment,
 	*element.InputElement,
 	*element.InputElement,
-	func(),
 ) {
 	t.Helper()
-	b := headless.New(80, 24)
-	eng := term.New(b)
+	env := termtest.New(t, termtest.Config{})
+	username := element.NewInput(env.Document(), "")
+	password := element.NewInput(env.Document(), "")
+	env.Mount(element.Box(username, password))
+	env.Flush()
 
-	doc := eng.Document()
-	username := element.NewInput(doc, "")
-	password := element.NewInput(doc, "")
-
-	root := element.Box(username, password)
-	eng.Mount(root)
-	eng.Frame() // build render objects + layout
-
-	stop := func() { eng.Stop() }
-	return eng, username, password, stop
+	return env, username, password
 }
 
-// ---------------------------------------------------------------------------
-// Bug 1 — Click-to-focus regressions
-// ---------------------------------------------------------------------------
-
-// TestRegression_MousedownFocusesInput verifies that focusing programmatically
-// (which internally uses the same code path as the mousedown fix) lets the
-// engine direct key events to the right input. This is the integration-level
-// assertion: type in username, switch to password via Tab, type there.
 func TestRegression_MousedownFocusesInput(t *testing.T) {
-	b := headless.New(80, 24)
-	eng := term.New(b)
-	defer eng.Stop()
-
-	doc := eng.Document()
-	username := element.NewInput(doc, "")
-	password := element.NewInput(doc, "")
-
-	root := element.Box(username, password)
-	eng.Mount(root)
-	eng.Frame()
-
-	// ── Simulate "user clicks username" ──────────────────────────────────────
-	// Drive focus manager directly with ReasonPointer — same call the fixed
-	// dispatchMouseEvent makes.  The companion unit tests cover the hit-test
-	// path; here we verify the downstream effect.
-	doc.Focus(username)
-	if doc.CurrentFocus() != username {
-		t.Fatalf("after Focus(username): Current() = %v, want username", doc.CurrentFocus())
+	env, username, password := newAppWithTwoInputs(t)
+	user := env.User()
+	username.Blur()
+	user.Click(username)
+	if env.ActiveElement() != username {
+		t.Fatalf("after click: focused = %v, want username", env.ActiveElement())
 	}
-	if fr, ok := doc.(interface{ Reason() focus.Reason }); ok && fr.Reason() != focus.ReasonPointer {
-		t.Fatalf("Reason() = %v, want ReasonPointer", fr.Reason())
+	user.Keyboard("u")
+	if username.Value() != "u" || password.Value() != "" {
+		t.Errorf("after u: username = %q, password = %q", username.Value(), password.Value())
 	}
 
-	// Type a character into the focused input.
-	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'u', Text: "u"})
-	path := []event.EventTarget{doc, username}
-	internaldom.Dispatch(nil, ev, path)
-
-	if username.Value() != "u" {
-		t.Errorf("username value = %q, want %q", username.Value(), "u")
+	user.Click(password)
+	if env.ActiveElement() != password {
+		t.Fatalf("after click: focused = %v, want password", env.ActiveElement())
 	}
-	if password.Value() != "" {
-		t.Errorf("password value = %q, want empty (key must not have leaked)", password.Value())
-	}
-
-	// ── Simulate "user clicks password" ─────────────────────────────────────
-	doc.Focus(password)
-
-	ev2 := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'p', Text: "p"})
-	path2 := []event.EventTarget{doc, password}
-	internaldom.Dispatch(nil, ev2, path2)
-
-	if password.Value() != "p" {
-		t.Errorf("password value = %q, want %q", password.Value(), "p")
-	}
-	if username.Value() != "u" {
-		t.Errorf("username value = %q, want %q (must not change after switching)", username.Value(), "u")
+	user.Keyboard("p")
+	if password.Value() != "p" || username.Value() != "u" {
+		t.Errorf("after p: username = %q, password = %q", username.Value(), password.Value())
 	}
 }
 
-// TestRegression_FocusReasonIsPointerAfterMousedown verifies that the focus
-// reason after a mousedown-triggered focus is ReasonPointer (not
-// ReasonKeyboard), which painters use to suppress the keyboard focus ring.
 func TestRegression_FocusReasonIsPointerAfterMousedown(t *testing.T) {
-	_, username, _, stop := newAppWithTwoInputs(t)
-	defer stop()
-
-	// The app's FocusManager is accessible via the public API.
-	// We focus with ReasonPointer to simulate a click.
-	// (The unit tests verify the click→mousedown→Focus path directly.)
-	_ = username // suppress unused warning: covered by newAppWithTwoInputs
+	env := termtest.New(t, termtest.Config{})
+	ring := style.S().Border(style.SingleBorder())
+	button := element.Button("Save").Style(style.S().Border(false).FocusVisible(ring))
+	env.Mount(button)
+	env.Flush()
+	user := env.User()
+	user.Click(button)
+	if !env.HasFocus(button) || strings.Contains(env.DumpText(), "┌") {
+		t.Fatalf("pointer focus should have no ring:\n%s", env.DumpText())
+	}
+	user.Tab()
+	if !env.HasFocus(button) || !strings.Contains(env.DumpText(), "┌") {
+		t.Fatalf("keyboard focus should show the ring:\n%s", env.DumpText())
+	}
+	user.Click(button)
+	if !env.HasFocus(button) || strings.Contains(env.DumpText(), "┌") {
+		t.Fatalf("click should remove the keyboard ring:\n%s", env.DumpText())
+	}
 }
 
-// TestRegression_TabSwitchesFocusAfterMousedown verifies that after a
-// mousedown focuses the first input, Tab moves focus to the second input and
-// keystrokes go to the correct element.
 func TestRegression_TabSwitchesFocusAfterMousedown(t *testing.T) {
-	b := headless.New(80, 24)
-	eng := term.New(b)
-	defer eng.Stop()
-
-	doc := eng.Document()
-	username := element.NewInput(doc, "")
-	password := element.NewInput(doc, "")
-
-	root := element.Box(username, password)
-	eng.Mount(root)
-	eng.Frame()
-
-	// Simulate mousedown on username.
-	doc.Focus(username)
-
-	// Tab → should move to password.
-	doc.NextFocus()
-
-	if doc.CurrentFocus() != password {
-		t.Errorf("after Tab from username: focused = %v, want password", doc.CurrentFocus())
+	env, username, password := newAppWithTwoInputs(t)
+	user := env.User()
+	user.Click(password)
+	user.Click(username)
+	if env.ActiveElement() != username {
+		t.Fatal("click did not focus username")
 	}
-
-	// Keystroke must land on password.
-	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'x', Text: "x"})
-	path := []event.EventTarget{doc, password}
-	internaldom.Dispatch(nil, ev, path)
-
-	if password.Value() != "x" {
-		t.Errorf("password value = %q after Tab+type, want %q", password.Value(), "x")
+	user.Tab()
+	if env.ActiveElement() != password {
+		t.Errorf("after Tab from username: focused = %v, want password", env.ActiveElement())
 	}
-	if username.Value() != "" {
-		t.Errorf("username value = %q, want empty", username.Value())
+	user.Keyboard("x")
+	if password.Value() != "x" || username.Value() != "" {
+		t.Errorf("after Tab+x: username = %q, password = %q", username.Value(), password.Value())
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Bug 2 — First-key auto-focus regressions
-// ---------------------------------------------------------------------------
-
-// TestRegression_FirstKeyFocusesFirstInput verifies that when no element is
-// focused and a printable key arrives, the engine auto-focuses the first
-// focusable input (username) and the character lands in its buffer.
 func TestRegression_FirstKeyFocusesFirstInput(t *testing.T) {
-	b := headless.New(80, 24)
-	eng := term.New(b)
-	defer eng.Stop()
-
-	doc := eng.Document()
-	username := element.NewInput(doc, "")
-	password := element.NewInput(doc, "")
-
-	root := element.Box(username, password)
-	eng.Mount(root)
-	eng.Frame()
-
-	if doc.CurrentFocus() != username {
-		t.Fatalf("precondition: username should be autofocus focused on first frame, got %v", doc.CurrentFocus())
+	env, username, password := newAppWithTwoInputs(t)
+	if env.ActiveElement() != username {
+		t.Fatalf("first frame: focused = %v, want username", env.ActiveElement())
 	}
-
-	// Type through the app's full key dispatch path.
-
-	// The key must reach username, not password.
-	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'h', Text: "h"})
-	path := []event.EventTarget{doc, username}
-	internaldom.Dispatch(nil, ev, path)
-
-	if username.Value() != "h" {
-		t.Errorf("username value = %q, want %q", username.Value(), "h")
+	username.Blur()
+	if body := env.Document().Body(); env.ActiveElement() != body || env.HasFocus(body) {
+		t.Fatal("expected no focus before the first key")
 	}
-	if password.Value() != "" {
-		t.Errorf("password value = %q, want empty", password.Value())
+	env.User().Keyboard("h")
+	if env.ActiveElement() != username || username.Value() != "h" || password.Value() != "" {
+		t.Errorf("first key: username = %q, password = %q", username.Value(), password.Value())
 	}
 }
 
-// TestRegression_FirstKeyFocusesFirst_NotSecond verifies that the auto-focus
-// picks the FIRST focusable element in DOM tree order, not the last.
-// This is the regression that caught the "password autofocus" symptom: if
-// auto-focus picked candidates[last] the password would receive the first key.
 func TestRegression_FirstKeyFocusesFirst_NotSecond(t *testing.T) {
-	b := headless.New(80, 24)
-	eng := term.New(b)
-	defer eng.Stop()
-
-	doc := eng.Document()
-	username := element.NewInput(doc, "")
-	password := element.NewInput(doc, "")
-
-	root := element.Box(username, password)
-	eng.Mount(root)
-	eng.Frame()
-
-	if doc.CurrentFocus() == password {
-		t.Error("auto-focus landed on password (second element) instead of username (first in DOM order)")
+	env, username, password := newAppWithTwoInputs(t)
+	if env.ActiveElement() == password {
+		t.Error("auto-focus landed on the second input")
 	}
-	if doc.CurrentFocus() != username {
-		t.Errorf("auto-focus: Current() = %v, want username", doc.CurrentFocus())
+	if env.ActiveElement() != username {
+		t.Errorf("auto-focus: got %v, want username", env.ActiveElement())
 	}
 }
 
-// TestRegression_SecondKeyStillGoesToSameInput verifies that once an input is
-// auto-focused by the first key, subsequent keys continue going to the same
-// input and do not re-trigger auto-focus.
 func TestRegression_SecondKeyStillGoesToSameInput(t *testing.T) {
-	b := headless.New(80, 24)
-	eng := term.New(b)
-	defer eng.Stop()
-
-	doc := eng.Document()
-	username := element.NewInput(doc, "")
-	_ = element.NewInput(doc, "") // password — not mounted intentionally
-	password := element.NewInput(doc, "")
-
-	root := element.Box(username, password)
-	eng.Mount(root)
-	eng.Frame()
-
-	if doc.CurrentFocus() != username {
-		t.Fatalf("setup: autofocus did not land on username, got %v", doc.CurrentFocus())
+	env, username, password := newAppWithTwoInputs(t)
+	if env.ActiveElement() != username {
+		t.Fatalf("setup: autofocus did not land on username, got %v", env.ActiveElement())
 	}
-
-	// Type two characters via the dispatcher.
-	dispatch := func(ch rune) {
-		ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: ch, Text: string(ch)})
-		path := []event.EventTarget{doc, username}
-		internaldom.Dispatch(nil, ev, path)
+	env.User().Keyboard("ab")
+	if username.Value() != "ab" || password.Value() != "" {
+		t.Errorf("two keys: username = %q, password = %q", username.Value(), password.Value())
 	}
-
-	dispatch('a')
-	dispatch('b')
-
-	if username.Value() != "ab" {
-		t.Errorf("username value = %q, want %q", username.Value(), "ab")
-	}
-	if doc.CurrentFocus() != username {
-		t.Errorf("after two keys: focused = %v, want username (must not change)", doc.CurrentFocus())
+	if env.ActiveElement() != username {
+		t.Errorf("after two keys: focused = %v, want username", env.ActiveElement())
 	}
 }
 
-// TestRegression_NoFocusable_KeyGoesToDocument verifies that when no focusable
-// element exists, the first key is dispatched to the document without panicking
-// (regression guard: the auto-focus path must degrade gracefully).
 func TestRegression_NoFocusable_KeyGoesToDocument(t *testing.T) {
-	b := headless.New(80, 24)
-	eng := term.New(b)
-	defer eng.Stop()
-
-	doc := eng.Document()
-	// No inputs mounted — only a plain Box.
-	root := element.Box("hello")
-	eng.Mount(root)
-	eng.Frame()
-
+	env := termtest.New(t, termtest.Config{})
+	env.Mount(element.Box("hello"))
+	env.Flush()
+	doc := env.Document()
 	var docReceived bool
 	doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
-		docReceived = true
+		docReceived = e.Target() == doc
 	})
-
-	// Trigger the auto-focus path with a printable key dispatched to the document.
-	ev := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'q', Text: "q"})
-	path := []event.EventTarget{doc}
-	internaldom.Dispatch(nil, ev, path)
-
+	env.User().Keyboard("q")
 	if !docReceived {
-		t.Error("no-focusable fallback: document listener was not called")
+		t.Error("no-focusable fallback: document did not receive key as target")
 	}
 }

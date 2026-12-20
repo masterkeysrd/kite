@@ -18,8 +18,27 @@ type Runtime interface {
 	AssertInTask()
 	// DispatchState supplies the owning loop's event working state.
 	DispatchState() DispatchState
-	// FocusHandle supplies the host's focus operations.
-	FocusHandle() FocusHandle
+	Focus
+}
+
+// Focus moves focus on the owning loop. The host's focus manager implements
+// it, so hosts embed the manager instead of forwarding each method.
+type Focus interface {
+	// RequestFocus asks for programmatic focus; nil clears it.
+	RequestFocus(el dom.Element)
+	// FocusLeaving reports removal of a focused subtree before unlinking.
+	FocusLeaving(subtree dom.Node)
+	// FocusNext and FocusPrev report whether traversal found a candidate.
+	FocusNext() bool
+	FocusPrev() bool
+	// NavigateFocus reports whether directional navigation moved focus.
+	NavigateFocus(dir dom.Direction) bool
+	// PushScope saves focus and confines navigation to scope.
+	PushScope(scope *dom.FocusScope)
+	// PopScope leaves the active scope and attempts to restore focus.
+	PopScope()
+	// ActiveScope returns the host's current focus scope.
+	ActiveScope() *dom.FocusScope
 }
 
 // Changes reports document mutations to the host on the owning loop.

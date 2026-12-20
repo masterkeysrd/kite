@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/focus"
+	"github.com/masterkeysrd/kite/internal/domtest"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
@@ -158,7 +158,7 @@ func TestUASubtree_EventDispatch_TargetIsHost(t *testing.T) {
 // ---- focus navigation: UA nodes are not focusable --------------------------
 
 // TestUASubtree_Focus_SkipsUANodes verifies that a focusable element inside a
-// UA subtree is NOT discovered by focus.Manager.Next().
+// UA subtree is NOT discovered by Document.FocusNext().
 func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {
 	doc := internaldom.NewDocument()
 
@@ -181,11 +181,11 @@ func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {
 
 	// The focus manager walks the public children via ChildNodes/FirstChild.
 	// Since host has no public focusable children and the UA root is invisible,
-	// focus.Next() must return false.
-	fm := focus.NewManager(doc)
-	moved := fm.Next()
+	// FocusNext() must return false.
+	domtest.NewStandaloneHost(doc, nil, nil).BindFocus()
+	moved := doc.FocusNext()
 	if moved {
-		t.Error("focus.Next() returned true — UA node leaked into focus traversal")
+		t.Error("FocusNext() returned true — UA node leaked into focus traversal")
 	}
 }
 

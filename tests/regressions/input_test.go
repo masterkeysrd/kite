@@ -14,7 +14,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
@@ -122,11 +121,11 @@ func TestInput_Regression_FocusLandsOnHost(t *testing.T) {
 	eng.Mount(root)
 	eng.Frame() // build render objects so IsFocusable check passes
 
-	fm := focus.NewManager(eng.Document())
-	if !fm.Next() {
-		t.Fatal("focus.Next() returned false — no focusable element found")
+	doc := eng.Document()
+	if !doc.FocusNext() {
+		t.Fatal("FocusNext() returned false — no focusable element found")
 	}
-	focused := fm.Current()
+	focused := doc.ActiveElement()
 	if focused == nil {
 		t.Fatal("Current() is nil after Next()")
 	}
@@ -385,7 +384,7 @@ func TestInput_Regression_ScrollBackOnBackspace(t *testing.T) {
 	eng.Frame()
 
 	// Focus the input.
-	eng.Document().Focus(inp)
+	inp.Focus()
 
 	// Type 15 characters into a 10-cell box.
 	// scrollX should end at 6.
@@ -421,9 +420,9 @@ func TestInput_Regression_ProgrammaticClearKeepFocus(t *testing.T) {
 	eng.Frame()
 
 	// Focus the input
-	eng.Document().Focus(inp)
-	if eng.Document().CurrentFocus() != inp {
-		t.Fatalf("expected input to be focused, got %v", eng.Document().CurrentFocus())
+	inp.Focus()
+	if eng.Document().ActiveElement() != inp {
+		t.Fatalf("expected input to be focused, got %v", eng.Document().ActiveElement())
 	}
 
 	// Programmatically clear the value
@@ -431,8 +430,8 @@ func TestInput_Regression_ProgrammaticClearKeepFocus(t *testing.T) {
 	eng.Frame()
 
 	// Verify it is still focused
-	if eng.Document().CurrentFocus() != inp {
-		t.Errorf("after programmatic clear: focused element = %v, want input", eng.Document().CurrentFocus())
+	if eng.Document().ActiveElement() != inp {
+		t.Errorf("after clear: focus = %v, want input", eng.Document().ActiveElement())
 	}
 }
 

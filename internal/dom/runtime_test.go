@@ -11,7 +11,7 @@ type testHost struct {
 	Target
 	doc      dom.Document
 	geometry dom.Layout
-	focus    FocusHandle
+	record   func(dom.Element)
 	scratch  DispatchScratch
 }
 
@@ -21,7 +21,14 @@ var _ dom.Host = (*testHost)(nil)
 func (h *testHost) Host() dom.Host                             { return h }
 func (h *testHost) Document() dom.Document                     { return h.doc }
 func (h *testHost) Layout() dom.Layout                         { return h.geometry }
-func (h *testHost) FocusHandle() FocusHandle                   { return h.focus }
+func (h *testHost) RequestFocus(el dom.Element)                { h.record(el) }
+func (h *testHost) FocusLeaving(dom.Node)                      { h.record(nil) }
+func (*testHost) FocusNext() bool                              { return false }
+func (*testHost) FocusPrev() bool                              { return false }
+func (*testHost) NavigateFocus(dom.Direction) bool             { return false }
+func (*testHost) PushScope(*dom.FocusScope)                    {}
+func (*testHost) PopScope()                                    {}
+func (*testHost) ActiveScope() *dom.FocusScope                 { return nil }
 func (*testHost) Loop() Loop                                   { return nil }
 func (*testHost) AssertInTask()                                {}
 func (*testHost) Scrolled(dom.Node, geom.Point, geom.Point)    {}

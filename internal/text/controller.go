@@ -658,7 +658,8 @@ func (b *Controller) UpdateSelectionRange() {
 		b.selectionEnd = b.buf.ByteOffset()
 	}
 
-	if doc := b.owner.OwnerDocument(); doc != nil && doc.IsFocused(b.owner) {
+	doc := b.owner.OwnerDocument()
+	if doc != nil && doc.IsElementFocused(b.owner) {
 		sel := doc.Selection()
 		startOffset := b.selectionStart
 		endOffset := b.selectionEnd

@@ -102,7 +102,7 @@ type FocusManager struct {
 // FocusNext moves focus to the next focusable element in the document.
 func (fm FocusManager) FocusNext() bool {
 	if doc := fm.getDoc(); doc != nil {
-		return doc.NextFocus()
+		return doc.FocusNext()
 	}
 	return false
 }
@@ -110,7 +110,7 @@ func (fm FocusManager) FocusNext() bool {
 // FocusPrevious moves focus to the previous focusable element in the document.
 func (fm FocusManager) FocusPrevious() bool {
 	if doc := fm.getDoc(); doc != nil {
-		return doc.PreviousFocus()
+		return doc.FocusPrev()
 	}
 	return false
 }
@@ -129,10 +129,8 @@ func (fm FocusManager) Focus(id string) bool {
 // Blur clears the current document focus.
 func (fm FocusManager) Blur() {
 	if doc := fm.getDoc(); doc != nil {
-		if cur := doc.CurrentFocus(); cur != nil {
+		if cur := doc.ActiveElement(); doc.IsElementFocused(cur) {
 			cur.Blur()
-		} else {
-			doc.Focus(nil)
 		}
 	}
 }

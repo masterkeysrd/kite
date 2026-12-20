@@ -466,16 +466,15 @@ func (e *Element) SetTabIndex(index int) {
 
 func (e *Element) Focus() {
 	e.assertMutable()
-	if doc := e.ownerDocument; doc != nil {
-		doc.Focus(e.visible().(dom.Element))
+	if r := runtimeFor(e.ownerDocument); r != nil {
+		r.RequestFocus(e.visible().(dom.Element))
 	}
 }
 
 func (e *Element) Blur() {
 	e.assertMutable()
-	if doc := e.ownerDocument; doc != nil {
-		if doc.IsFocused(e.visible().(dom.Element)) {
-			doc.Focus(nil)
-		}
+	r := runtimeFor(e.ownerDocument)
+	if r != nil && e.ownerDocument.IsElementFocused(e.visible().(dom.Element)) {
+		r.RequestFocus(nil)
 	}
 }

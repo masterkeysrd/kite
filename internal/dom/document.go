@@ -34,9 +34,9 @@ type Document struct {
 	overlays  []OverlayRecord
 	nextOrder int
 
-	runtime Runtime
-
-	selection *Selection
+	runtime       Runtime
+	activeElement dom.Element
+	selection     *Selection
 
 	// mutating is the reentrancy guard. It is true while an attach or detach
 	// walk is executing. Ancestor-mutation inside a lifecycle callback is
@@ -229,41 +229,60 @@ func IsOverlay(el dom.Element) bool {
 	return false
 }
 
-func (d *Document) Focus(el dom.Element) {
-	d.assertMutable()
-	if focus := d.focus(); focus != nil {
-		focus.Focus(el)
+func (d *Document) ActiveElement() dom.Element {
+	d.assertInTask()
+
+	if d.activeElement != nil {
+		return d.activeElement
 	}
+
+	return d.body
 }
 
-func (d *Document) IsFocused(el dom.Element) bool {
+func (d *Document) IsElementActive(el dom.Element) bool {
+	active := d.ActiveElement()
+
+	return el != nil && el == active
+}
+
+func (d *Document) IsElementFocused(el dom.Element) bool {
+	focused := d.readFocus()
+
+	return el != nil && el == focused
+}
+
+func (d *Document) readFocus() dom.Element {
 	d.assertInTask()
-	if focus := d.focus(); focus != nil {
-		return focus.IsFocused(el)
-	}
-	return false
+
+	return d.activeElement
+}
+
+func (d *Document) recordActive(el dom.Element) {
+	d.assertMutable()
+	d.activeElement = el
 }
 
 func (d *Document) PushScope(scope *dom.FocusScope) {
 	d.assertMutable()
-	if focus := d.focus(); focus != nil {
-		focus.PushScope(scope)
+	if d.runtime != nil {
+		d.runtime.PushScope(scope)
 	}
 }
 
 func (d *Document) PopScope() {
 	d.assertMutable()
-	if focus := d.focus(); focus != nil {
-		focus.PopScope()
+	if d.runtime != nil {
+		d.runtime.PopScope()
 	}
 }
 
 func (d *Document) ActiveScope() *dom.FocusScope {
 	d.assertInTask()
-	if focus := d.focus(); focus != nil {
-		return focus.ActiveScope()
+	if d.runtime == nil {
+		return nil
 	}
-	return nil
+
+	return d.runtime.ActiveScope()
 }
 
 func (d *Document) Mutating() bool {
@@ -271,52 +290,22 @@ func (d *Document) Mutating() bool {
 	return d.mutating
 }
 
-func (d *Document) CurrentFocus() dom.Element {
-	d.assertInTask()
-	if focus := d.focus(); focus != nil {
-		return focus.Current()
-	}
-	return nil
+func (d *Document) FocusNext() bool {
+	d.assertMutable()
+
+	return d.runtime != nil && d.runtime.FocusNext()
 }
 
-func (d *Document) NextFocus() bool {
+func (d *Document) FocusPrev() bool {
 	d.assertMutable()
-	if focus := d.focus(); focus != nil {
-		return focus.Next()
-	}
-	return false
-}
 
-func (d *Document) PreviousFocus() bool {
-	d.assertMutable()
-	if focus := d.focus(); focus != nil {
-		return focus.Previous()
-	}
-	return false
+	return d.runtime != nil && d.runtime.FocusPrev()
 }
 
 func (d *Document) NavigateFocus(dir dom.Direction) bool {
 	d.assertMutable()
-	if focus := d.focus(); focus != nil {
-		return focus.NavigateFocus(dir)
-	}
-	return false
-}
 
-func (d *Document) MoveCaret(dir dom.Direction) bool {
-	d.assertMutable()
-	if focus := d.focus(); focus != nil {
-		return focus.MoveCaret(dir)
-	}
-	return false
-}
-
-func (d *Document) focus() FocusHandle {
-	if d.runtime == nil {
-		return nil
-	}
-
-	return d.runtime.FocusHandle()
+	return d.runtime != nil && d.runtime.NavigateFocus(dir)
 }
 
 func (d *Document) Selection() dom.Selection {
@@ -335,19 +324,20 @@ func (d *Document) Host() dom.Host {
 	return d.runtime.Host()
 }
 
-// BindHost binds the runtime once before publication. Replacing or clearing
-// a binding is a programming error.
-func BindHost(doc dom.Document, runtime Runtime) {
+// BindHost binds the runtime once before publication and gives its focus
+// manager the private writer and reader for stored focus.
+func BindHost(doc dom.Document, runtime Runtime) (func(dom.Element), func() dom.Element) {
 	d := doc.(*Document)
-	if d.runtime == runtime {
-		return
-	}
-	if d.runtime != nil {
-		panic("dom: document already has a host")
+	if d.runtime != runtime {
+		if d.runtime != nil {
+			panic("dom: document already has a host")
+		}
+
+		d.assertMutable()
+		d.runtime = runtime
 	}
 
-	d.assertMutable()
-	d.runtime = runtime
+	return d.recordActive, d.readFocus
 }
 
 func (d *Document) CreateRange() dom.Range {
@@ -616,15 +606,8 @@ func (d *Document) walkDetach(n dom.Node, parentConnected bool) {
 		d.walkDetach(child, true)
 	}
 
-	// If this node is (or contains) the currently focused element, automatically
-	// traverse up the parent tree to find the nearest focusable ancestor that is NOT
-	// being unmounted. If none exists, clear focus (which falls back to root element).
-	if focus := d.focus(); focus != nil {
-		focused := focus.Current()
-		if focused != nil && (focused == n || isDescendantOf(focused, n)) {
-			fallback := focusFallback(n)
-			focus.Focus(fallback)
-		}
+	if active := d.activeElement; active != nil && (active == n || isDescendantOf(active, n)) {
+		d.runtime.FocusLeaving(n)
 	}
 
 	// Step 1: lifecycle callback fires while IsConnected() is still true.
@@ -695,22 +678,6 @@ func (d *Document) unregisterID(id string, el dom.Element) {
 }
 
 func (d *Document) asBase() *BaseNode { return &d.BaseNode }
-
-// FocusHandle is the interface for the focus management implementation injected
-// by the engine. It decouples the logical DOM from the focus package.
-type FocusHandle interface {
-	Focus(el dom.Element)
-	IsFocused(el dom.Element) bool
-	PushScope(scope *dom.FocusScope)
-	PopScope()
-	ActiveScope() *dom.FocusScope
-	Current() dom.Element
-	Next() bool
-	Previous() bool
-
-	NavigateFocus(dir dom.Direction) bool
-	MoveCaret(dir dom.Direction) bool
-}
 
 func (d *Document) rebuildTextNodes() {
 	// Build the cache
@@ -795,14 +762,4 @@ func textAtOffset(records []TextNodeRecord, targetOffset int) (dom.Node, int) {
 	}
 
 	return nil, 0
-}
-
-func focusFallback(n dom.Node) dom.Element {
-	for cur := n.Parent(); cur != nil; cur = cur.Parent() {
-		if el, ok := cur.(dom.Element); ok && el.TabIndex() >= 0 {
-			return Outer(el).(dom.Element)
-		}
-	}
-
-	return nil
 }

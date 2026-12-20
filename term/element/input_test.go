@@ -19,7 +19,6 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/focus"
 	tuicore "github.com/masterkeysrd/kite/internal/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
@@ -117,18 +116,18 @@ func TestInput_IntrinsicStyle_Properties(t *testing.T) {
 // frame, the resolved computed style reflects the author's DisplayBlock override.
 func TestInput_AuthorStyle_OverridesDefault(t *testing.T) {
 	b := headless.New(80, 5)
-	eng := term.New(b)
-	defer eng.Stop()
+	app := term.New(b)
+	defer app.Stop()
 
 	inp := element.Input("")
 	// Author attempts to set Display:Block — should win over default InlineBlock.
 	inp.Style(style.S().Display(style.DisplayBlock))
 
 	root := element.Box(inp)
-	eng.Mount(root)
-	eng.Frame()
+	app.Mount(root)
+	app.Frame()
 
-	ro := eng.RenderObject(inp)
+	ro := app.RenderObject(inp)
 	if ro == nil {
 		t.Fatal("InputElement has no render object after Frame")
 	}
@@ -218,11 +217,11 @@ func TestInput_Focus_SkipsUANodes(t *testing.T) {
 	eng.Mount(root)
 	eng.Frame() // run a frame so the render object is created
 
-	fm := focus.NewManager(eng.Document())
-	if moved := fm.Next(); !moved {
-		t.Fatal("focus.Next() must return true when a focusable input exists")
+	doc := eng.Document()
+	if !doc.FocusNext() {
+		t.Fatal("FocusNext() must return true when a focusable input exists")
 	}
-	focused := fm.Current()
+	focused := doc.ActiveElement()
 	if focused == nil {
 		t.Fatal("Current() is nil after Next()")
 	}
@@ -390,19 +389,19 @@ func TestInput_ProgrammaticFocusBlur(t *testing.T) {
 	eng.Frame()
 
 	// Initial state: automatically focused by SetInitialFocus during Frame()
-	if !eng.Document().IsFocused(inp) {
+	if !eng.Document().IsElementFocused(inp) {
 		t.Error("expected input to be focused initially due to SetInitialFocus")
 	}
 
 	// Programmatic Blur
 	inp.Blur()
-	if eng.Document().IsFocused(inp) {
+	if eng.Document().IsElementFocused(inp) {
 		t.Error("expected input to be unfocused after inp.Blur()")
 	}
 
 	// Programmatic Focus
 	inp.Focus()
-	if !eng.Document().IsFocused(inp) {
+	if !eng.Document().IsElementFocused(inp) {
 		t.Error("expected input to be focused after inp.Focus()")
 	}
 }
