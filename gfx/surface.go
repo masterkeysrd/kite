@@ -642,8 +642,12 @@ func (s *surface) resolveLive(field string, spec resolve.SurfaceSpec) (resolve.S
 
 // Platform provides app-wide OS services. Its methods are safe on any goroutine.
 type Platform interface {
-	// Clipboard returns the app's configured provider, or nil without one.
+	// Clipboard returns the W3C clipboard bound to this surface's host, or
+	// nil without a provider.
 	Clipboard() Clipboard
+	// ClipboardProvider returns the raw clipboard the app shares across its
+	// surfaces, or nil without one.
+	ClipboardProvider() ClipboardProvider
 	// Traits returns the backend's operating system conventions.
 	Traits() backend.Traits
 	// SupportsTray reports the latest native tray availability after startup.

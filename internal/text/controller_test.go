@@ -46,24 +46,120 @@ func TestTypingReplacesShiftArrowSelection(t *testing.T) {
 	}
 }
 
-func TestClipboardEventsUseTheLocalSelection(t *testing.T) {
+func TestEditableClipboardUsesTheLocalSelection(t *testing.T) {
 	editor, owner, _ := newTestEditor("blue sky")
 	editor.SetSelectionRange(0, 4)
-	copied := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
-	owner.DispatchEvent(copied)
-	if copied.Text() != "blue" || editor.Buffer().Value() != "blue sky" {
-		t.Fatal("copy must preserve the selected text and buffer")
+	hooks := internaldom.EditableClipboardOf(owner)
+	if hooks == nil {
+		t.Fatal("controller did not register editable clipboard hooks")
 	}
-	cut := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
-	owner.DispatchEvent(cut)
-	if cut.Text() != "blue" || editor.Buffer().Value() != " sky" {
-		t.Fatal("cut must transfer and remove the selected text")
+
+	if !hooks.CanEdit() || !hooks.CanCopy() || hooks.SelectedText() != "blue" {
+		t.Fatalf(
+			"hooks = edit %v copy %v text %q",
+			hooks.CanEdit(), hooks.CanCopy(), hooks.SelectedText(),
+		)
 	}
-	pasted := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	pasted.SetText("night")
-	HandleDefaultAction(editor, pasted)
+	if editor.Buffer().Value() != "blue sky" {
+		t.Fatal("reading the selection must preserve the buffer")
+	}
+
+	if got := hooks.CutSelection(); got != "blue" || editor.Buffer().Value() != " sky" {
+		t.Fatalf("cut = %q, buffer %q; want blue removed", got, editor.Buffer().Value())
+	}
+
+	hooks.PasteText("night")
 	if got := editor.Buffer().Value(); got != "night sky" {
 		t.Errorf("after paste: got %q, want night sky", got)
+	}
+}
+
+func TestClipboardEventsNeverEditTheControl(t *testing.T) {
+	for _, typ := range []event.EventType{event.EventCopy, event.EventCut, event.EventPaste} {
+		t.Run(string(typ), func(t *testing.T) {
+			editor, owner, _ := newTestEditor("blue sky")
+			editor.SetSelectionRange(0, 4)
+
+			ev := event.NewClipboardEvent(typ, event.ClipboardEventInit{Cancelable: true})
+			ev.ClipboardData().SetData("text/plain", "kept")
+			owner.DispatchEvent(ev)
+			HandleDefaultAction(editor, ev)
+
+			if ev.DefaultPrevented() {
+				t.Error("the control must never prevent a clipboard event")
+			}
+			if got := ev.ClipboardData().GetData("text/plain"); got != "kept" {
+				t.Errorf("clipboardData = %q, want it untouched", got)
+			}
+			if got := editor.Buffer().Value(); got != "blue sky" {
+				t.Errorf("buffer = %q, want it untouched", got)
+			}
+		})
+	}
+}
+
+func TestEditableClipboardMaskedAndCanceled(t *testing.T) {
+	t.Run("masked", func(t *testing.T) {
+		editor, owner, _ := newTestEditor("secret")
+		editor.isMaskedFn = func() bool { return true }
+		editor.SetSelectionRange(0, 6)
+		hooks := internaldom.EditableClipboardOf(owner)
+
+		if hooks.CanCopy() || hooks.SelectedText() != "" || hooks.CutSelection() != "" {
+			t.Error("a masked control must not reveal or cut its text")
+		}
+		if got := editor.Buffer().Value(); got != "secret" {
+			t.Errorf("buffer = %q, want it untouched", got)
+		}
+
+		hooks.PasteText("123")
+		if got := editor.Buffer().Value(); got != "123" {
+			t.Errorf("paste into masked control = %q, want 123", got)
+		}
+	})
+
+	t.Run("canceled beforeinput", func(t *testing.T) {
+		editor, owner, _ := newTestEditor("blue sky")
+		editor.SetSelectionRange(0, 4)
+		owner.AddEventListener(event.EventBeforeInput, func(e event.Event) { e.PreventDefault() })
+		hooks := internaldom.EditableClipboardOf(owner)
+
+		if got := hooks.CutSelection(); got != "" {
+			t.Errorf("CutSelection() = %q, want empty when canceled", got)
+		}
+
+		hooks.PasteText("night")
+		if got := editor.Buffer().Value(); got != "blue sky" {
+			t.Errorf("buffer = %q, want it untouched", got)
+		}
+	})
+}
+
+func TestEditableClipboardPasteLineBreaks(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		multiline bool
+		paste     string
+		want      string
+	}{
+		{name: "single line drops breaks", paste: "a\r\nb\nc\rd", want: "abcd"},
+		{
+			name:      "multi line keeps lines",
+			multiline: true,
+			paste:     "a\r\nb\rc\nd",
+			want:      "a\nb\nc\nd",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			editor, owner, _ := newTestEditor("")
+			editor.isMultiline = tc.multiline
+
+			internaldom.EditableClipboardOf(owner).PasteText(tc.paste)
+
+			if got := editor.Buffer().Value(); got != tc.want {
+				t.Errorf("value = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -268,10 +364,8 @@ func inputEditCases() []inputEditCase {
 			name:      "insertFromPaste",
 			value:     "blue sky",
 			selection: [2]int{0, 4},
-			act: func(c *Controller, _ *testOwner) {
-				paste := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-				paste.SetText("night")
-				HandleDefaultAction(c, paste)
+			act: func(_ *Controller, o *testOwner) {
+				internaldom.EditableClipboardOf(o).PasteText("night")
 			},
 			inputType: event.InputInsertFromPaste,
 			data:      "night",
@@ -282,7 +376,7 @@ func inputEditCases() []inputEditCase {
 			value:     "blue sky",
 			selection: [2]int{0, 4},
 			act: func(_ *Controller, o *testOwner) {
-				o.DispatchEvent(event.NewClipboardEvent(event.EventCut, event.ClipboardCut))
+				internaldom.EditableClipboardOf(o).CutSelection()
 			},
 			inputType: event.InputDeleteByCut,
 			want:      " sky",
@@ -666,10 +760,8 @@ func TestCompositionAbort(t *testing.T) {
 		},
 		{
 			name: "paste",
-			interrupt: func(c *Controller, _ *testOwner) {
-				paste := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-				paste.SetText("X")
-				HandleDefaultAction(c, paste)
+			interrupt: func(_ *Controller, o *testOwner) {
+				internaldom.EditableClipboardOf(o).PasteText("X")
 			},
 			wantTail:  []event.EventType{event.EventBeforeInput, event.EventInput},
 			wantValue: "aXc",

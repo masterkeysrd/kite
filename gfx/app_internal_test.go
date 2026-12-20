@@ -145,8 +145,11 @@ func TestHostsSharePlatform(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := tc.host.Platform()
 			want := win.Platform()
-			if p != want || p.Clipboard() != want.Clipboard() || p.Traits() != be.Traits() {
-				t.Fatal("host does not share the app platform, clipboard and traits")
+			if p.ClipboardProvider() != want.ClipboardProvider() || p.Traits() != be.Traits() {
+				t.Fatal("host does not share the app clipboard provider and traits")
+			}
+			if p.Clipboard() == nil || (tc.host != win && p.Clipboard() == want.Clipboard()) {
+				t.Fatal("host does not own its W3C clipboard")
 			}
 			owner := tc.host.App().app
 			if owner != app || first == nil || second == nil || first == second {

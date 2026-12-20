@@ -3,12 +3,14 @@ package gfxtest_test
 import (
 	"image"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/color"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -18,14 +20,50 @@ import (
 
 func TestEnvironmentClipboard(t *testing.T) {
 	env := gfxtest.New(t, gfxtest.Config{})
-	if board := env.Window.Clipboard(); board == nil || env.Window.Platform().Clipboard() != board {
+	board := env.Window.Clipboard()
+	if board == nil || env.Window.Platform().ClipboardProvider() != board {
 		t.Fatal("environment did not install a memory clipboard")
+	}
+	if env.Window.Platform().Clipboard() == nil {
+		t.Fatal("environment window has no W3C clipboard")
 	}
 
 	custom := new(clipboard.Memory)
 	env = gfxtest.New(t, gfxtest.Config{Headless: gfxtest.WindowConfig{Clipboard: custom}})
-	if env.Window.Clipboard() != nil || env.Window.Platform().Clipboard() != custom {
+	if env.Window.Clipboard() != nil || env.Window.Platform().ClipboardProvider() != custom {
 		t.Fatal("environment replaced supplied clipboard")
+	}
+
+	env = gfxtest.New(t, gfxtest.Config{Headless: gfxtest.WindowConfig{NoClipboard: true}})
+	platform := env.Window.Platform()
+	if platform.Clipboard() != nil || platform.ClipboardProvider() != nil {
+		t.Fatal("NoClipboard still installed a clipboard")
+	}
+}
+
+func TestEnvironmentW3CClipboard(t *testing.T) {
+	env := gfxtest.New(t, gfxtest.Config{})
+	memory := env.Window.Clipboard()
+	board := env.Window.Platform().Clipboard()
+
+	written := false
+	board.WriteText("notes").Then(func(promise.None) { written = true }, nil)
+
+	for range 200 {
+		if written {
+			break
+		}
+
+		env.Flush()
+		time.Sleep(time.Millisecond)
+	}
+
+	if !written {
+		t.Fatal("WriteText did not settle on the window loop")
+	}
+
+	if got := string(memory.RawItems()[0]["text/plain"]); got != "notes" {
+		t.Fatalf("clipboard = %q, want notes", got)
 	}
 }
 

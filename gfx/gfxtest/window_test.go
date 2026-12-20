@@ -254,7 +254,7 @@ func TestOffscreenDefaults(t *testing.T) {
 	headless := gfxtest.NewWindow(t, gfxtest.WindowConfig{})
 	defer headless.Close()
 	board := headless.Clipboard()
-	if board == nil || headless.Platform().Clipboard() != board {
+	if board == nil || headless.Platform().ClipboardProvider() != board {
 		t.Fatal("expected the default memory clipboard")
 	}
 	if headless.ScaleFactor() != 1 {
@@ -269,7 +269,7 @@ func TestOffscreenDefaults(t *testing.T) {
 		ScaleFactor: 3,
 	})
 	defer custom.Close()
-	if custom.Clipboard() != nil || custom.Platform().Clipboard() != clip {
+	if custom.Clipboard() != nil || custom.Platform().ClipboardProvider() != clip {
 		t.Fatal("Config.Clipboard was not applied")
 	}
 	if custom.ScaleFactor() != 3 {

@@ -255,7 +255,12 @@ func TestMenuContextFirstAndAppMenu(t *testing.T) {
 }
 
 func TestShortcutDispatchInHandleInput(t *testing.T) {
-	eng := runtime.New(runtime.Options{Width: 200, Height: 100})
+	traits := backend.Traits{ShortcutOS: goruntime.GOOS}
+	eng := runtime.New(runtime.Options{
+		Width:    200,
+		Height:   100,
+		Platform: runtime.NewPlatformServices(nil, traits, nil),
+	})
 	defer eng.Close()
 
 	var saveCount, disabledCount int

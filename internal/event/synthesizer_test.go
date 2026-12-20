@@ -255,8 +255,8 @@ func TestComposition(t *testing.T) {
 		}
 		out = s.Process(&internal.RawKey{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
 		active := raw.Type != event.EventCompositionEnd
-		if len(out) == 0 || (len(out) == 1) != active {
-			t.Fatalf("%s: paste synthesis %v", raw.Type, out)
+		if len(out) != 1 {
+			t.Fatalf("%s: shortcut keydown produced %v, want one keydown", raw.Type, out)
 		}
 		if ke, ok := out[0].Event.(*event.KeyEvent); !ok || ke.IsComposing != active {
 			t.Errorf("%s: got %#v", raw.Type, out[0])
@@ -604,32 +604,13 @@ func TestSynthesizer_ResolvesHitTarget(t *testing.T) {
 	}
 }
 
-// stubClipboard is a simple in-memory clipboard bridge.
-type stubClipboard struct {
-	data      string
-	requested bool
-}
-
-func (c *stubClipboard) GetClipboard() string     { return c.data }
-func (c *stubClipboard) SetClipboard(text string) { c.data = text }
-func (c *stubClipboard) RequestClipboard()        { c.requested = true }
-
-func TestPaste_BracketedSequence_BecomesSingleClipboardEvent(t *testing.T) {
+func TestSynthesizerIgnoresRawPaste(t *testing.T) {
 	t.Parallel()
 
 	s := internal.NewSynthesizer(nil, nil, internal.SynthesizerOptions{})
 
-	evts := s.Process(&internal.RawPaste{Text: "hello"})
-
-	if len(evts) != 1 {
-		t.Fatalf("bracketed paste produced %d events, want 1", len(evts))
-	}
-	paste, ok := evts[0].Event.(*event.ClipboardEvent)
-	if !ok || paste.Type() != event.EventPaste || !paste.Bubbles() {
-		t.Fatalf("expected a bubbling clipboard paste, got %v", evts[0])
-	}
-	if paste.Text() != "hello" {
-		t.Errorf("paste text = %q, want hello", paste.Text())
+	if evts := s.Process(&internal.RawPaste{Text: "hello"}); len(evts) != 0 {
+		t.Fatalf("raw paste produced %d events, want 0: the host runs the paste action", len(evts))
 	}
 }
 
@@ -641,124 +622,38 @@ type stubSelectionProvider struct {
 
 func (s *stubSelectionProvider) SelectedText() string { return s.selected }
 
-func TestClipboard_CopyCut_FromSelectionProvider(t *testing.T) {
+func TestSynthesizerClipboardShortcutsOnlyEmitKeyDown(t *testing.T) {
 	t.Parallel()
 
-	focusedObj := &stubSelectionProvider{
-		Target:   new(internaldom.Target),
-		selected: "selected text",
-	}
-	focus := &stubFocus{target: focusedObj}
-	cb := &stubClipboard{}
-	s := internal.NewSynthesizer(nil, focus, internal.SynthesizerOptions{})
+	focused := &stubSelectionProvider{Target: new(internaldom.Target), selected: "selected text"}
+	s := internal.NewSynthesizer(nil, &stubFocus{target: focused}, internal.SynthesizerOptions{})
 
-	// Ctrl+C.
-	evts := s.Process(&internal.RawKey{Key: key.Key{Code: 'c', Mod: key.ModCtrl}})
-	var copyEvt *event.ClipboardEvent
-	for _, ev := range evts {
-		if ce, ok := ev.Event.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardCopy {
-			copyEvt = ce
-			break
-		}
-	}
-	if copyEvt == nil {
-		t.Fatal("expected ClipboardEvent{Copy} on Ctrl+C")
-	}
-	if !copyEvt.Bubbles() {
-		t.Error("ClipboardEvent should bubble")
-	}
-	if got := copyEvt.Text(); got != "selected text" {
-		t.Errorf("copy text = %q, want %q", got, "selected text")
-	}
-
-	if cb.data != "" {
-		t.Errorf("synthesizer should not write to clipboard directly; got %q", cb.data)
-	}
-
-	// Ctrl+X.
-	evts = s.Process(&internal.RawKey{Key: key.Key{Code: 'x', Mod: key.ModCtrl}})
-	var cutEvt *event.ClipboardEvent
-	for _, ev := range evts {
-		if ce, ok := ev.Event.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardCut {
-			cutEvt = ce
-			break
-		}
-	}
-	if cutEvt == nil {
-		t.Fatal("expected ClipboardEvent{Cut} on Ctrl+X")
-	}
-}
-
-func TestClipboard_Synthesizer_PlatformShortcuts(t *testing.T) {
-	t.Parallel()
-
-	focus := &stubFocus{}
-	s := internal.NewSynthesizer(nil, focus, internal.SynthesizerOptions{})
-
-	tests := []struct {
+	for _, tc := range []struct {
 		name string
 		key  key.Key
-		want event.ClipboardType
 	}{
-		{"Cmd+C", key.Key{Code: 'c', Mod: key.ModSuper}, event.ClipboardCopy},
-		{"Cmd+V", key.Key{Code: 'v', Mod: key.ModSuper}, event.ClipboardPaste},
-		{"Alt+C", key.Key{Code: 'c', Mod: key.ModAlt}, event.ClipboardCopy},
-		{"Alt+V", key.Key{Code: 'v', Mod: key.ModAlt}, event.ClipboardPaste},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			evts := s.Process(&internal.RawKey{Key: tt.key})
-			var ce *event.ClipboardEvent
-			for _, e := range evts {
-				if c, ok := e.Event.(*event.ClipboardEvent); ok && c.ClipType == tt.want {
-					ce = c
-					break
-				}
+		{"Ctrl+C", key.Key{Code: 'c', Mod: key.ModCtrl}},
+		{"Ctrl+X", key.Key{Code: 'x', Mod: key.ModCtrl}},
+		{"Ctrl+V", key.Key{Code: 'v', Mod: key.ModCtrl}},
+		{"Cmd+C", key.Key{Code: 'c', Mod: key.ModSuper}},
+		{"Cmd+V", key.Key{Code: 'v', Mod: key.ModSuper}},
+		{"Alt+C", key.Key{Code: 'c', Mod: key.ModAlt}},
+		{"Alt+X", key.Key{Code: 'x', Mod: key.ModAlt}},
+		{"Alt+V", key.Key{Code: 'v', Mod: key.ModAlt}},
+		{"Ctrl+Insert", key.Key{Code: key.KeyInsert, Mod: key.ModCtrl}},
+		{"Shift+Delete", key.Key{Code: key.KeyDelete, Mod: key.ModShift}},
+		{"Shift+Insert", key.Key{Code: key.KeyInsert, Mod: key.ModShift}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			evts := s.Process(&internal.RawKey{Key: tc.key})
+			if len(evts) != 1 {
+				t.Fatalf("shortcut produced %d events, want only the keydown", len(evts))
 			}
-			if ce == nil {
-				t.Fatalf("expected ClipboardEvent{%v} for %s", tt.want, tt.name)
+			_, isKey := evts[0].Event.(*event.KeyEvent)
+			if !isKey || evts[0].Type() != event.EventKeyDown {
+				t.Fatalf("event = %T %q, want keydown", evts[0].Event, evts[0].Type())
 			}
 		})
-	}
-}
-
-func TestClipboard_Paste_FromCtrlV_AndBracketedPaste(t *testing.T) {
-	t.Parallel()
-
-	s := internal.NewSynthesizer(nil, nil, internal.SynthesizerOptions{})
-
-	// Ctrl+V → emits ClipboardEvent immediately.
-	evts := s.Process(&internal.RawKey{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
-	var foundPaste bool
-	for _, ev := range evts {
-		if ce, ok := ev.Event.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardPaste {
-			if len(ce.Item) != 0 {
-				t.Fatalf("expected Ctrl+V to request formats, got %q", ce.Item)
-			}
-			foundPaste = true
-
-			break
-		}
-	}
-	if !foundPaste {
-		t.Fatal("expected ClipboardEvent{Paste} on Ctrl+V")
-	}
-
-	// Bracketed paste → ClipboardEvent{Paste}.
-	evts = s.Process(&internal.RawPaste{Text: "pasted"})
-	var pasteEvt *event.ClipboardEvent
-	for _, ev := range evts {
-		if ce, ok := ev.Event.(*event.ClipboardEvent); ok && ce.ClipType == event.ClipboardPaste {
-			pasteEvt = ce
-			break
-		}
-	}
-	if pasteEvt == nil {
-		t.Fatal("expected ClipboardEvent{Paste} from bracketed paste")
-	}
-	if got := pasteEvt.Text(); got != "pasted" {
-		t.Errorf("paste text = %q, want %q", got, "pasted")
 	}
 }
 

@@ -2,13 +2,9 @@
 
 package clipboard
 
-import (
-	"context"
+import "context"
 
-	coreclip "github.com/masterkeysrd/kite/core/clipboard"
-)
-
-type otherBackend struct{}
+type otherBackend struct{ changeCounter }
 
 func newPlatformBackend() platformBackend {
 	return &otherBackend{}
@@ -22,6 +18,10 @@ func (b *otherBackend) read(_ context.Context, _ string) ([]byte, error) {
 	return nil, ErrUnsupported
 }
 
-func (b *otherBackend) write(context.Context, coreclip.Item) ([]string, error) {
+func (b *otherBackend) write(context.Context, payloads) ([]string, error) {
 	return nil, ErrUnsupported
+}
+
+func (b *otherBackend) clear(context.Context) error {
+	return ErrUnsupported
 }

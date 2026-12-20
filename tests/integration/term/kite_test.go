@@ -1,6 +1,7 @@
 package term_test
 
 import (
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"testing"
 	"time"
 
@@ -61,7 +62,7 @@ func TestAppOptionsReachApp(t *testing.T) {
 	provider := term.New(headless.New(80, 24))
 	t.Cleanup(provider.Stop)
 
-	cb := term.TerminalFrom(provider.Document()).Clipboard()
+	cb := new(clipboard.Memory)
 	clk := term.RealClock()
 	base := term.Options{MacroTaskBudget: 13, NumWorkers: 7}
 	opts := []term.AppOption{
@@ -85,7 +86,19 @@ func TestAppOptionsReachApp(t *testing.T) {
 		t.Error("app did not enable profiling")
 	}
 
-	if term.TerminalFrom(app.Document()).Clipboard() != cb {
-		t.Error("app did not use the configured clipboard")
+	term.TerminalFrom(app.Document()).Clipboard().WriteText("hi")
+
+	for range 200 {
+		app.Frame()
+
+		if len(cb.RawItems()) == 1 {
+			break
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	if got := cb.RawItems(); len(got) != 1 || string(got[0]["text/plain"]) != "hi" {
+		t.Errorf("configured clipboard holds %v, want the written text", got)
 	}
 }

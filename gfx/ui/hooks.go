@@ -165,8 +165,8 @@ func currentClipboard(doc dom.Document) gfx.Clipboard {
 	return nil
 }
 
-// UseClipboard returns the [Clipboard] provider provided by the app platform,
-// or nil when none is configured.
+// UseClipboard returns the W3C [Clipboard] of the current window or panel,
+// or nil when the app has no clipboard provider.
 func UseClipboard() gfx.Clipboard {
 	getDoc := UseDocument()
 	cur, setCur := kitex.UseState(currentClipboard(getDoc()))

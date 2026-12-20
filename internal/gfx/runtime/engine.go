@@ -120,24 +120,53 @@ type Driver interface {
 	Run(ctx context.Context, e *Window) error
 }
 
-// PlatformServices shares immutable conventions and the app's live tray capability.
+// PlatformServices shares immutable conventions, the app's clipboard provider
+// and its live tray capability. Each window binds its own view of them with
+// its host-bound [clipboard.Clipboard].
 type PlatformServices struct {
+	provider  clipboard.Provider
 	clipboard clipboard.Clipboard
 	traits    backend.Traits
 	supported *atomic.Bool
 }
 
 // NewPlatformServices captures app resources before any document loop starts.
+// A nil provider means the app has no clipboard.
 func NewPlatformServices(
-	provider clipboard.Clipboard,
+	provider clipboard.Provider,
 	traits backend.Traits,
 	supported *atomic.Bool,
 ) *PlatformServices {
-	return &PlatformServices{clipboard: provider, traits: traits, supported: supported}
+	return &PlatformServices{provider: provider, traits: traits, supported: supported}
 }
 
-// Clipboard returns the app's clipboard provider from any goroutine.
+// ClipboardProvider returns the app's shared clipboard provider, or nil
+// without one, from any goroutine.
+func (p *PlatformServices) ClipboardProvider() clipboard.Provider { return p.provider }
+
+// Clipboard returns the W3C clipboard of the window that owns p, or nil when
+// the app has no clipboard provider or p belongs to no window.
 func (p *PlatformServices) Clipboard() clipboard.Clipboard { return p.clipboard }
+
+// bindClipboard returns a copy of p whose clipboard belongs to one host. The
+// copy shares the provider, traits and tray capability.
+func (p *PlatformServices) bindClipboard(
+	loop scheduler.Scheduler,
+	target dom.EventTarget,
+) *PlatformServices {
+	bound := *p
+	bound.clipboard = nil
+
+	if p.provider != nil {
+		bound.clipboard = clipboard.NewHost(clipboard.HostConfig{
+			Provider: p.provider,
+			Loop:     loop,
+			Target:   target,
+		})
+	}
+
+	return &bound
+}
 
 // Traits returns the app's platform conventions from any goroutine.
 func (p *PlatformServices) Traits() backend.Traits { return p.traits }
@@ -186,6 +215,7 @@ type Window struct {
 	pipeline      *pipeline
 	loop          engine.Loop[backend.RawEvent]
 	sched         *engine.Scheduler
+	clipQueue     engine.ClipboardQueue
 	focus         *focus.Manager
 	eventHost     dom.Host
 	steppedApp    event.EventTarget
@@ -509,6 +539,7 @@ func (e *Window) initLoop(version uint64) {
 	}
 	e.loop.SetDone(e.stopReq)
 	e.realm = internaldom.HostRealm(e, e.loop.DispatchState, e.loop.ScheduleTimeout)
+	e.options.Platform = e.options.Platform.bindClipboard(e.sched, e.NewEventTarget())
 }
 
 var _ engine.InputHandler[backend.RawEvent] = (*Window)(nil)

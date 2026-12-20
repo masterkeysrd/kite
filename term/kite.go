@@ -41,8 +41,12 @@ type Document = dom.Document
 // Terminal exposes host services to a document.
 type Terminal = terminal.Terminal
 
-// Clipboard provides asynchronous access to text and MIME-typed data.
+// Clipboard is the W3C asynchronous clipboard of the terminal host.
 type Clipboard = terminal.Clipboard
+
+// ClipboardProvider is the raw clipboard behind a [Clipboard]. The default
+// is the terminal's OSC 52 link, which keeps text/plain only.
+type ClipboardProvider = terminal.ClipboardProvider
 
 const (
 	// MouseModeOff disables mouse reporting.
@@ -102,8 +106,9 @@ func WithMouseMode(mode MouseMode) AppOption {
 	}
 }
 
-// WithClipboard selects the clipboard provider used by the document.
-func WithClipboard(cb Clipboard) AppOption {
+// WithClipboard selects the clipboard provider behind the terminal's
+// [Clipboard].
+func WithClipboard(cb ClipboardProvider) AppOption {
 	return func(cfg *config) {
 		cfg.opts.Clipboard = cb
 	}

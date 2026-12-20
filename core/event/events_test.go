@@ -1,9 +1,9 @@
 package event_test
 
 import (
-	"slices"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/datatransfer"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -154,39 +154,91 @@ func TestNewVisibilityEvent(t *testing.T) {
 	}
 }
 
-func TestClipboardEventWithoutProvider(t *testing.T) {
+func TestNewClipboardEvent(t *testing.T) {
+	t.Parallel()
+
+	supplied, _ := datatransfer.NewStore(datatransfer.ModeReadOnly)
+
 	for _, tc := range []struct {
-		typ  event.EventType
-		clip event.ClipboardType
+		name       string
+		typ        event.EventType
+		init       event.ClipboardEventInit
+		bubbles    bool
+		cancelable bool
+		composed   bool
+		wantData   *datatransfer.DataTransfer
 	}{
-		{typ: event.EventPaste, clip: event.ClipboardPaste},
-		{typ: event.EventCopy, clip: event.ClipboardCopy},
-		{typ: event.EventCut, clip: event.ClipboardCut},
+		{name: "zero init paste", typ: event.EventPaste},
+		{name: "zero init copy", typ: event.EventCopy},
+		{
+			name:       "all flags cut",
+			typ:        event.EventCut,
+			init:       event.ClipboardEventInit{Bubbles: true, Cancelable: true, Composed: true},
+			bubbles:    true,
+			cancelable: true,
+			composed:   true,
+		},
+		{
+			name:     "supplied data",
+			typ:      event.EventPaste,
+			init:     event.ClipboardEventInit{ClipboardData: supplied},
+			wantData: supplied,
+		},
 	} {
-		t.Run(string(tc.typ), func(t *testing.T) {
-			e := event.NewClipboardEvent(tc.typ, tc.clip)
-			e.SetText("original")
-			e.Item["image/png"] = []byte("PNG")
-			if got := e.Formats(); !slices.Equal(got, []string{"image/png", "text/plain"}) {
-				t.Fatalf("formats = %v", got)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ev := event.NewClipboardEvent(tc.typ, tc.init)
+			if ev.Type() != tc.typ {
+				t.Errorf("Type() = %q, want %q", ev.Type(), tc.typ)
+			}
+			if ev.Bubbles() != tc.bubbles || ev.Cancelable() != tc.cancelable ||
+				ev.Composed() != tc.composed {
+				t.Errorf(
+					"flags = %v/%v/%v, want %v/%v/%v",
+					ev.Bubbles(), ev.Cancelable(), ev.Composed(),
+					tc.bubbles, tc.cancelable, tc.composed,
+				)
+			}
+			if ev.IsTrusted() {
+				t.Error("constructed event is trusted")
 			}
 
-			var data []byte
-			e.Read("image/png").Then(func(b []byte) { data = b }, nil)
-			if string(data) != "PNG" {
-				t.Fatalf("read = %q", data)
+			data := ev.ClipboardData()
+			if data == nil {
+				t.Fatal("ClipboardData() = nil")
 			}
-			data[0] = 'X'
-			if string(e.Item["image/png"]) != "PNG" {
-				t.Error("read returned a shared slice")
+			if tc.wantData != nil {
+				if data != tc.wantData {
+					t.Error("ClipboardData() is not the supplied DataTransfer")
+				}
+
+				return
 			}
 
-			var failure error
-			e.Read("text/html").Catch(func(err error) { failure = err })
-			if failure == nil {
-				t.Error("missing format should reject")
+			data.SetData("text/plain", "synthetic")
+			if got := data.GetData("text/plain"); got != "synthetic" {
+				t.Errorf("fresh data GetData = %q, want %q", got, "synthetic")
 			}
 		})
+	}
+}
+
+func TestClipboardEventPreventDefault(t *testing.T) {
+	t.Parallel()
+
+	for _, cancelable := range []bool{false, true} {
+		ev := event.NewClipboardEvent(
+			event.EventCopy,
+			event.ClipboardEventInit{Bubbles: true, Cancelable: cancelable},
+		)
+		target := new(internaldom.Target)
+		target.AddEventListener(event.EventCopy, func(e event.Event) { e.PreventDefault() })
+		target.DispatchEvent(ev)
+
+		if ev.DefaultPrevented() != cancelable {
+			t.Errorf("cancelable=%v: DefaultPrevented() = %v", cancelable, ev.DefaultPrevented())
+		}
 	}
 }
 

@@ -3,102 +3,496 @@ package engine
 import (
 	"context"
 	"slices"
+	"sync"
 
+	"github.com/masterkeysrd/kite/core/blob"
 	"github.com/masterkeysrd/kite/core/clipboard"
+	"github.com/masterkeysrd/kite/core/datatransfer"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
-// DispatchClipboard runs on the host loop. It loads a requested paste before
-// dispatch and commits a copy or cut only after all listeners have returned.
-func DispatchClipboard(
-	doc dom.Document,
-	board clipboard.Clipboard,
-	loop scheduler.Scheduler,
-	destination event.EventTarget,
-	ev *event.ClipboardEvent,
-) {
-	target, ok := destination.(dom.Node)
-	if !ok || target == doc {
-		target = clipboardTarget(doc)
+const (
+	mimePlain   = "text/plain"
+	mimeHTML    = "text/html"
+	mimeURIList = "text/uri-list"
+	mimePNG     = "image/png"
+
+	// pastedImageName names the file a pasted image becomes, since the system
+	// clipboard carries no file name.
+	pastedImageName = "image.png"
+)
+
+// pasteStringTypes lists the clipboard formats a paste exposes as strings.
+var pasteStringTypes = []string{mimePlain, mimeHTML, mimeURIList}
+
+// ClipboardQueue runs provider calls one at a time in submission order, so a
+// paste started after a copy reads what the copy wrote. Its zero value is
+// ready for use.
+type ClipboardQueue struct {
+	mu      sync.Mutex
+	jobs    []func(context.Context)
+	running bool
+}
+
+// ClipboardAction is one trusted copy, cut or paste for a host loop. It is
+// the user agent side of the W3C clipboard actions: it fires the clipboard
+// event, then runs the default action unless a listener prevented it.
+type ClipboardAction struct {
+	// Document is the host document.
+	Document dom.Document
+	// Provider is the system clipboard, or nil when the host has none.
+	Provider clipboard.Provider
+	// Loop is the host loop that owns Document.
+	Loop scheduler.Scheduler
+	// Queue orders the provider calls of the host's actions. A nil queue
+	// gives the action an order of its own.
+	Queue *ClipboardQueue
+	// Type is [event.EventCopy], [event.EventCut] or [event.EventPaste].
+	Type event.EventType
+	// RawText is text the host received with the paste, such as a bracketed
+	// paste. It replaces the system clipboard when HasRawText is set.
+	RawText string
+	// HasRawText reports that RawText carries the pasted data.
+	HasRawText bool
+}
+
+// RunClipboardAction runs a on the host loop. A paste that must read the
+// system clipboard completes later on the same loop.
+func RunClipboardAction(a ClipboardAction) {
+	switch a.Type {
+	case event.EventCopy:
+		a.copy()
+	case event.EventCut:
+		a.cut()
+	case event.EventPaste:
+		a.paste()
 	}
+}
+
+// copy runs the copy action: fire the event, then write the selection the
+// listeners left behind, or the data they set when they prevented it.
+func (a ClipboardAction) copy() {
+	target := clipboardTarget(a.Document)
 	if hasDisabledAncestor(target) {
 		return
 	}
 
-	if ev.Type() == event.EventPaste {
-		readPaste(board, ev.Item, loop, func(paste *event.ClipboardEvent) {
-			stale := target != clipboardTarget(doc) || !target.IsConnected()
-			if !stale && !hasDisabledAncestor(target) {
-				internaldom.Fire(target, paste)
-			}
-		})
-
-		return
-	}
+	data, store := datatransfer.NewStore(datatransfer.ModeReadWrite)
+	ev := newTrustedClipboardEvent(event.EventCopy, data)
 
 	internaldom.Fire(target, ev)
-	if board == nil || (ev.Type() != event.EventCopy && ev.Type() != event.EventCut) {
+	store.SetMode(datatransfer.ModeDisabled)
+
+	if ev.DefaultPrevented() {
+		a.writeStore(store)
+
 		return
 	}
 
-	if !ev.DefaultPrevented() {
-		text := doc.Selection().String()
-		if text == "" {
-			return
-		}
+	a.writeText(selectedClipboardText(a.Document, target))
+}
 
-		ev.Item = clipboard.Item{event.MimeTextPlain: []byte(text)}
+// cut runs the cut action. Only an unprevented cut on an enabled editable
+// control with a selection changes the control.
+func (a ClipboardAction) cut() {
+	target := clipboardTarget(a.Document)
+	if hasDisabledAncestor(target) {
+		return
 	}
-	if len(ev.Item) != 0 {
-		board.Write(ev.Context(), ev.Item)
+
+	data, store := datatransfer.NewStore(datatransfer.ModeReadWrite)
+	ev := newTrustedClipboardEvent(event.EventCut, data)
+
+	internaldom.Fire(target, ev)
+	store.SetMode(datatransfer.ModeDisabled)
+
+	if ev.DefaultPrevented() {
+		a.writeStore(store)
+
+		return
+	}
+
+	editable := internaldom.EditableClipboardOf(target)
+	if editable == nil || !editable.CanEdit() || !editable.CanCopy() {
+		return
+	}
+
+	a.writeText(editable.CutSelection())
+}
+
+// paste runs the paste action. It reads the system clipboard on a worker and
+// fires the event on the host loop, even when nothing is on the clipboard.
+func (a ClipboardAction) paste() {
+	switch {
+	case a.HasRawText:
+		a.deliverPaste(a.rawSnapshot())
+	case a.Provider == nil:
+		a.deliverPaste(pasteSnapshot{})
+	default:
+		a.submit(func(ctx context.Context) {
+			snapshot := readClipboard(ctx, a.Provider)
+
+			a.onLoop(func() { a.deliverPaste(snapshot) })
+		})
 	}
 }
 
+// rawSnapshot wraps the text a host received as the whole clipboard.
+func (a ClipboardAction) rawSnapshot() pasteSnapshot {
+	snapshot := pasteSnapshot{}
+	if a.Provider != nil {
+		snapshot.changeCount = a.Provider.ChangeCount()
+	}
+	if a.RawText != "" {
+		snapshot.strings = []pasteString{{mime: mimePlain, text: a.RawText}}
+	}
+
+	return snapshot
+}
+
+// deliverPaste fires paste with a read-only store, then inserts the plain
+// text into an enabled editable target unless a listener prevented it.
+func (a ClipboardAction) deliverPaste(snapshot pasteSnapshot) {
+	target := clipboardTarget(a.Document)
+	if hasDisabledAncestor(target) {
+		return
+	}
+
+	data, store := datatransfer.NewStore(datatransfer.ModeReadOnly)
+	snapshot.fill(store)
+
+	if a.Provider != nil {
+		store.SetSequenceGuard(snapshot.changeCount, a.Provider.ChangeCount)
+	}
+
+	ev := newTrustedClipboardEvent(event.EventPaste, data)
+
+	internaldom.Fire(target, ev)
+
+	plain := plainEntry(store.Snapshot())
+	store.SetMode(datatransfer.ModeDisabled)
+
+	if ev.DefaultPrevented() || plain == "" {
+		return
+	}
+
+	editable := internaldom.EditableClipboardOf(target)
+	if editable != nil && editable.CanEdit() {
+		editable.PasteText(plain)
+	}
+}
+
+// writeText replaces the clipboard with plain text. Empty text changes
+// nothing.
+func (a ClipboardAction) writeText(text string) {
+	if a.Provider == nil || text == "" {
+		return
+	}
+
+	item := clipboard.WriteItem{
+		Representations: []clipboard.WriteRepresentation{
+			{MIME: mimePlain, Data: []byte(text)},
+		},
+	}
+
+	a.submit(func(ctx context.Context) {
+		_ = a.Provider.Write(ctx, []clipboard.WriteItem{item})
+	})
+}
+
+// writeStore runs the "write content to the clipboard" algorithm for the data
+// a listener set on a prevented copy or cut. A store with items replaces the
+// clipboard, a store cleared as a whole empties it, and anything else leaves
+// it unchanged.
+func (a ClipboardAction) writeStore(store *datatransfer.Store) {
+	if a.Provider == nil {
+		return
+	}
+
+	entries := store.Snapshot()
+	cleared, typesToClear := store.ClearState()
+
+	if len(entries) == 0 {
+		if cleared && len(typesToClear) == 0 {
+			a.submit(func(ctx context.Context) { _ = a.Provider.Clear(ctx) })
+		}
+
+		return
+	}
+
+	a.submit(func(ctx context.Context) {
+		item := writeItemOf(entries)
+		if len(item.Representations) == 0 {
+			return
+		}
+
+		_ = a.Provider.Write(ctx, []clipboard.WriteItem{item})
+	})
+}
+
+// submit queues a provider call behind the host's earlier ones.
+func (a ClipboardAction) submit(job func(context.Context)) {
+	a.Queue.submit(a.Loop, job)
+}
+
+// onLoop runs fn on the host loop, or in place when the host has no loop.
+func (a ClipboardAction) onLoop(fn func()) {
+	if a.Loop == nil {
+		fn()
+
+		return
+	}
+
+	a.Loop.QueueMacrotask(fn)
+}
+
+// submit queues job on a worker of loop. Jobs run in submission order. Without
+// a loop the job runs in place.
+func (q *ClipboardQueue) submit(loop scheduler.Scheduler, job func(context.Context)) {
+	if loop == nil {
+		job(context.Background())
+
+		return
+	}
+	if q == nil {
+		q = new(ClipboardQueue)
+	}
+
+	q.mu.Lock()
+	q.jobs = append(q.jobs, job)
+	start := !q.running
+	q.running = true
+	q.mu.Unlock()
+
+	if start && !loop.RunBackground(q.drain) {
+		q.mu.Lock()
+		q.jobs, q.running = nil, false
+		q.mu.Unlock()
+	}
+}
+
+// drain runs queued jobs until none are left.
+func (q *ClipboardQueue) drain(ctx context.Context) {
+	for {
+		q.mu.Lock()
+		if len(q.jobs) == 0 {
+			q.running = false
+			q.mu.Unlock()
+
+			return
+		}
+
+		job := q.jobs[0]
+		q.jobs = q.jobs[1:]
+		q.mu.Unlock()
+
+		job(ctx)
+	}
+}
+
+// pasteString is one string format of a clipboard read.
+type pasteString struct {
+	mime string
+	text string
+}
+
+// pasteSnapshot is what a paste read from the system clipboard.
+type pasteSnapshot struct {
+	changeCount uint64
+	strings     []pasteString
+	files       []*blob.File
+}
+
+// fill copies the snapshot into store as the user agent's own setup.
+func (s pasteSnapshot) fill(store *datatransfer.Store) {
+	for _, entry := range s.strings {
+		store.PopulateString(entry.mime, entry.text)
+	}
+	for _, file := range s.files {
+		store.PopulateFile(file)
+	}
+}
+
+// has reports whether the snapshot already holds a string of mime.
+func (s pasteSnapshot) has(mime string) bool {
+	return slices.ContainsFunc(s.strings, func(entry pasteString) bool {
+		return entry.mime == mime
+	})
+}
+
+// readClipboard reads the paste formats of every provider item. The first
+// item that offers a format supplies it, and a payload that fails to read is
+// left out.
+func readClipboard(ctx context.Context, board clipboard.Provider) pasteSnapshot {
+	changeCount, items, err := board.Snapshot(ctx)
+	snapshot := pasteSnapshot{changeCount: changeCount}
+	if err != nil {
+		return snapshot
+	}
+
+	for index, item := range items {
+		for _, rep := range item.Types {
+			if !rep.IsCustom {
+				snapshot.read(ctx, board, index, rep.MIME)
+			}
+		}
+	}
+
+	return snapshot
+}
+
+// read adds the payload of mime from the item at index, if the format is one
+// a paste exposes and no earlier item supplied it.
+func (s *pasteSnapshot) read(
+	ctx context.Context,
+	board clipboard.Provider,
+	index int,
+	mime string,
+) {
+	isString := slices.Contains(pasteStringTypes, mime)
+	if !isString && mime != mimePNG {
+		return
+	}
+	if isString && s.has(mime) {
+		return
+	}
+
+	data, err := board.ReadRepresentation(ctx, index, mime, false)
+	if err != nil {
+		return
+	}
+
+	if isString {
+		s.strings = append(s.strings, pasteString{mime: mime, text: string(data)})
+
+		return
+	}
+
+	file := blob.NewFile(data, pastedImageName, blob.FileOptions{Type: mime})
+	s.files = append(s.files, file)
+}
+
+// plainEntry returns the text/plain string among entries.
+func plainEntry(entries []datatransfer.Entry) string {
+	for _, entry := range entries {
+		if entry.Kind == datatransfer.KindString && entry.Type == mimePlain {
+			return entry.Data
+		}
+	}
+
+	return ""
+}
+
+// writeItemOf builds the one clipboard item a store's entries describe. A
+// file whose bytes cannot be read is left out.
+func writeItemOf(entries []datatransfer.Entry) clipboard.WriteItem {
+	var item clipboard.WriteItem
+
+	for _, entry := range entries {
+		data := []byte(entry.Data)
+		if entry.Kind == datatransfer.KindFile {
+			bytes, err := entry.File.Bytes()
+			if err != nil {
+				continue
+			}
+
+			data = bytes
+		}
+
+		item.Representations = append(item.Representations, clipboard.WriteRepresentation{
+			MIME: entry.Type,
+			Data: data,
+		})
+	}
+
+	return item
+}
+
+// newTrustedClipboardEvent creates the event of a host clipboard action. All
+// three actions bubble, can be canceled and cross control boundaries.
+func newTrustedClipboardEvent(
+	typ event.EventType,
+	data *datatransfer.DataTransfer,
+) *event.ClipboardEvent {
+	return event.NewClipboardEvent(typ, event.ClipboardEventInit{
+		Bubbles:       true,
+		Cancelable:    true,
+		Composed:      true,
+		ClipboardData: data,
+	})
+}
+
+// selectedClipboardText returns the text a default copy writes: the selection
+// of an enabled editable target, or the document selection otherwise.
+func selectedClipboardText(doc dom.Document, target dom.Node) string {
+	if editable := internaldom.EditableClipboardOf(target); editable != nil {
+		if !editable.CanCopy() {
+			return ""
+		}
+
+		return editable.SelectedText()
+	}
+
+	return doc.Selection().String()
+}
+
+// clipboardTarget picks where a clipboard event fires: the focused editable
+// control, else the element holding the document selection, else the active
+// element, the body, and finally the document.
 func clipboardTarget(doc dom.Document) dom.Node {
-	if active := doc.ActiveElement(); active != nil {
+	active := doc.ActiveElement()
+	if active != nil && isEnabledEditable(active) {
 		return active
+	}
+	if owner := selectionOwner(doc); owner != nil {
+		return owner
+	}
+	if active != nil {
+		return active
+	}
+	if body := doc.Body(); body != nil {
+		return body
 	}
 
 	return doc
 }
 
-func readPaste(
-	board clipboard.Clipboard,
-	item clipboard.Item,
-	loop scheduler.Scheduler,
-	deliver func(*event.ClipboardEvent),
-) {
-	if board == nil {
-		if len(item) != 0 {
-			deliver(event.NewPaste(nil, nil, item))
+// isEnabledEditable reports whether node is an editable control that accepts
+// edits.
+func isEnabledEditable(node dom.Node) bool {
+	editable := internaldom.EditableClipboardOf(node)
+
+	return editable != nil && editable.CanEdit() && !hasDisabledAncestor(node)
+}
+
+// selectionOwner returns the element that contains the start of a non-empty
+// document selection, or the body when the start has no element.
+func selectionOwner(doc dom.Document) dom.Node {
+	selection := doc.Selection()
+	if selection == nil || selection.IsCollapsed() || selection.RangeCount() == 0 {
+		return nil
+	}
+
+	var start dom.Node
+	if selected := selection.GetRangeAt(0); selected != nil {
+		start = selected.StartContainer()
+	}
+	if start != nil {
+		for node := internaldom.Outer(start); node != nil; node = node.Parent() {
+			if element, ok := node.(dom.Element); ok {
+				return element
+			}
 		}
-
-		return
 	}
 
-	ctx := scheduler.WithTask(context.Background(), loop)
-	listed := func(formats []string) {
-		loop.QueueMicrotask(func() {
-			if len(item) == 0 && len(formats) == 0 {
-				return
-			}
-			paste := event.NewPaste(board, formats, item)
-			if len(item) != 0 || !slices.Contains(formats, event.MimeTextPlain) {
-				deliver(paste)
-
-				return
-			}
-
-			board.Read(ctx, event.MimeTextPlain).Then(func(data []byte) {
-				paste.Item[event.MimeTextPlain] = data
-				deliver(paste)
-			}, func(error) { deliver(paste) })
-		})
+	if body := doc.Body(); body != nil {
+		return body
 	}
-	board.ListFormats(ctx).Then(listed, func(error) { listed(nil) })
+
+	return nil
 }
 
 func hasDisabledAncestor(node dom.Node) bool {

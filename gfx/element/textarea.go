@@ -184,9 +184,6 @@ func (el *TextAreaElement) handleDefaultAction(ev event.Event) {
 	if el.disabled {
 		return
 	}
-	if paste, ok := ev.(*event.ClipboardEvent); ok && ev.Type() == event.EventPaste {
-		paste.SetText(normalizeNewlines(paste.Text()))
-	}
 	text.HandleDefaultAction(&el.editor, ev)
 }
 

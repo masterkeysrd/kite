@@ -1,6 +1,8 @@
 package text
 
 import (
+	"strings"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -144,6 +146,7 @@ func (b *Controller) Init(
 	b.syncCallback = sync
 	if ls, ok := owner.(internaldom.ListenerStorage); ok {
 		internaldom.SetCompositionFinisher(ls, b.finishComposition)
+		internaldom.SetEditableClipboard(ls, &clipboardHooks{control: b})
 	}
 	b.lastRenderedVersion = -1 // force first paint
 	b.lastSyncedOffset = -1    // force first cursor calc
@@ -163,8 +166,6 @@ func (b *Controller) WireTextControlEvents() {
 	b.owner.AddEventListener(event.EventBlur, func(event.Event) { b.abortComposition() })
 	b.owner.AddEventListener(event.EventMouseDown, b.handleMouseDown)
 	b.owner.AddEventListener(event.EventKeyDown, b.handleKeyDown)
-	b.owner.AddEventListener(event.EventCopy, b.handleCopy)
-	b.owner.AddEventListener(event.EventCut, b.handleCut)
 }
 
 // HandleDefaultAction performs post-dispatch default actions for the text
@@ -177,10 +178,6 @@ func HandleDefaultAction(b *Controller, ev event.Event) {
 	}
 	if ce, ok := ev.(*event.CompositionEvent); ok {
 		b.composition(ce)
-	}
-	if ev.Type() == event.EventPaste {
-		b.abortComposition()
-		b.handlePaste(ev)
 	}
 }
 
@@ -600,77 +597,85 @@ func (b *Controller) deleteText(
 	})
 }
 
-func (b *Controller) handlePaste(ev event.Event) {
-	if ev.DefaultPrevented() {
-		return
-	}
-	ce, ok := ev.(*event.ClipboardEvent)
-	if !ok {
-		return
-	}
-
-	text := ce.Text()
-	if text == "" {
-		return
-	}
-
-	b.insertEdit(event.InputInsertFromPaste, text, text)
-
-	ev.PreventDefault()
+// clipboardHooks adapts a Controller to the host's copy, cut and paste default
+// actions. It keeps those entry points off the public widget types.
+type clipboardHooks struct {
+	control *Controller
 }
 
-func (b *Controller) handleCopy(ev event.Event) {
-	if ev.DefaultPrevented() {
-		return
-	}
-	ce, ok := ev.(*event.ClipboardEvent)
-	if !ok {
-		return
-	}
-	if b.isMasked() {
-		delete(ce.Item, event.MimeTextPlain)
-		ev.PreventDefault()
-		ev.StopPropagation()
-		return
-	}
+var _ internaldom.EditableClipboard = (*clipboardHooks)(nil)
 
-	text := b.SelectedText()
-	if text != "" {
-		ce.SetText(text)
-		ev.PreventDefault()
-	}
+// CanEdit reports whether the control is enabled.
+func (h *clipboardHooks) CanEdit() bool {
+	disableable, ok := h.control.owner.(dom.Disableable)
+
+	return !ok || !disableable.IsDisabled()
 }
 
-func (b *Controller) handleCut(ev event.Event) {
-	if ev.DefaultPrevented() {
-		return
-	}
-	ce, ok := ev.(*event.ClipboardEvent)
-	if !ok {
-		return
-	}
-	if b.isMasked() {
-		delete(ce.Item, event.MimeTextPlain)
-		ev.PreventDefault()
-		ev.StopPropagation()
-		return
+// CanCopy reports whether an unmasked, non-empty selection exists.
+func (h *clipboardHooks) CanCopy() bool {
+	return h.control.SelectedText() != ""
+}
+
+// SelectedText returns the selected text, or "" for a masked control.
+func (h *clipboardHooks) SelectedText() string {
+	return h.control.SelectedText()
+}
+
+// CutSelection removes the selection through a cancelable edit and returns
+// the removed text. A canceled beforeinput leaves the buffer untouched.
+func (h *clipboardHooks) CutSelection() string {
+	b := h.control
+	if !h.CanEdit() || !h.CanCopy() {
+		return ""
 	}
 
-	text := b.SelectedText()
-	if text == "" {
-		return
-	}
-
-	ce.SetText(text)
-	b.edit(event.InputDeleteByCut, "", func() {
+	cut := b.SelectedText()
+	edited := b.edit(event.InputDeleteByCut, "", func() {
 		b.buf.DeleteRange(b.selectionStart, b.selectionEnd)
 		b.selectionStart = b.buf.ByteOffset()
 		b.selectionEnd = b.buf.ByteOffset()
 		b.syncCallback()
 	})
+	if !edited {
+		return ""
+	}
 
-	ev.PreventDefault()
+	return cut
 }
+
+// PasteText ends any composition and inserts text through a cancelable edit.
+// Line breaks follow the control: a single-line control drops them and a
+// multi-line control converts every line ending to "\n".
+func (h *clipboardHooks) PasteText(text string) {
+	b := h.control
+	if !h.CanEdit() {
+		return
+	}
+
+	b.abortComposition()
+
+	text = b.normalizePaste(text)
+	if text == "" {
+		return
+	}
+
+	b.insertEdit(event.InputInsertFromPaste, text, text)
+}
+
+// normalizePaste applies the control's line break rules to pasted text.
+func (b *Controller) normalizePaste(text string) string {
+	if !b.isMultiline {
+		return singleLineBreaks.Replace(text)
+	}
+
+	return multiLineBreaks.Replace(text)
+}
+
+var (
+	singleLineBreaks = strings.NewReplacer("\r", "", "\n", "")
+	multiLineBreaks  = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+)
 
 func (b *Controller) deleteSelection() bool {
 	if b.selectionStart == b.selectionEnd {

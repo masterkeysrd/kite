@@ -8,11 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-
-	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 )
 
-type linuxBackend struct{}
+type linuxBackend struct{ changeCounter }
 
 func newPlatformBackend() platformBackend {
 	return &linuxBackend{}
@@ -82,10 +80,18 @@ func (b *linuxBackend) read(ctx context.Context, mime string) ([]byte, error) {
 	return nil, ErrUnsupported
 }
 
-func (b *linuxBackend) write(ctx context.Context, item coreclip.Item) ([]string, error) {
+func (b *linuxBackend) write(ctx context.Context, item payloads) ([]string, error) {
+	defer b.bump()
+
 	return writeOne(item, func(mime string, data []byte) error {
 		return setLinuxFormat(ctx, mime, data)
 	})
+}
+
+func (b *linuxBackend) clear(ctx context.Context) error {
+	defer b.bump()
+
+	return setLinuxFormat(ctx, "text/plain", nil)
 }
 
 func setLinuxFormat(ctx context.Context, mime string, data []byte) error {

@@ -40,7 +40,7 @@ type Terminal interface {
 	ExecProcess(context.Context, *exec.Cmd) error
 	// Cursor provides hardware cursor control for the current frame.
 	Cursor() Cursor
-	// Clipboard returns the host clipboard provider.
+	// Clipboard returns the W3C clipboard bound to the host loop.
 	Clipboard() Clipboard
 	// Scheduler provides access to the host's task queues.
 	Scheduler() Scheduler
@@ -61,7 +61,11 @@ type Terminal interface {
 // Scheduler is the port-neutral task scheduler.
 type Scheduler = scheduler.Scheduler
 
+// Clipboard is the W3C asynchronous clipboard of the terminal host.
 type Clipboard = clipboard.Clipboard
+
+// ClipboardProvider is the raw clipboard behind a [Clipboard].
+type ClipboardProvider = clipboard.Provider
 
 const EventProgramStatusSupport event.EventType = "programstatussupport"
 

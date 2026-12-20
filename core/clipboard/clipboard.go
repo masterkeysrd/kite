@@ -1,49 +1,37 @@
 package clipboard
 
 import (
-	"context"
-	"maps"
-	"slices"
-
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/promise"
 )
 
-// Item holds representations of one piece of content, keyed by MIME type.
-type Item map[string][]byte
-
-// Formats returns the MIME types in lexical order.
-func (item Item) Formats() []string {
-	return slices.Sorted(maps.Keys(item))
+// ReadOptions configures [Clipboard.ReadWith], like ClipboardUnsanitizedFormats.
+// The zero value reads sanitized data only.
+type ReadOptions struct {
+	// Unsanitized lists formats to read without sanitizing. Only "text/html"
+	// is allowed; any other entry rejects the read with
+	// [dom.NotAllowedError].
+	Unsanitized []string
 }
 
-// Clone copies the map and each payload for independent use.
-func (item Item) Clone() Item {
-	clone := make(Item, len(item))
-	for mime, data := range item {
-		clone[mime] = slices.Clone(data)
-	}
-
-	return clone
-}
-
-// Clipboard routes results to the loop carried by each call's context.
+// Clipboard is the W3C asynchronous clipboard of one host, like
+// navigator.clipboard. Call its methods on the host loop; promises run their
+// continuations on that loop.
 type Clipboard interface {
-	// ReadText may be called from any goroutine. It resolves with the plain
-	// text or rejects on a read error.
-	ReadText(ctx context.Context) *promise.Promise[string]
-	// WriteText may be called from any goroutine. It replaces the item with
-	// text/plain alone and resolves on acceptance or rejects on failure.
-	WriteText(ctx context.Context, text string) *promise.Void
-	// ListFormats may be called from any goroutine. It resolves with the
-	// available MIME types or rejects on a query error.
-	ListFormats(ctx context.Context) *promise.Promise[[]string]
-	// Read may be called from any goroutine. It resolves with the requested
-	// representation or rejects on a read error.
-	Read(ctx context.Context, mime string) *promise.Promise[[]byte]
-	// Write may be called from any goroutine. It snapshots item and replaces
-	// the clipboard once, keeping all supported formats. A single-format
-	// provider prefers text/plain, then the first supported MIME type in
-	// lexical order. It resolves with the sorted types kept and rejects if
-	// nothing was accepted.
-	Write(ctx context.Context, item Item) *promise.Promise[[]string]
+	dom.EventTarget
+
+	// Read resolves with the sanitized system clipboard items. The items
+	// are lazy: no payload is read until [Item.GetType].
+	Read() *promise.Promise[[]*Item]
+	// ReadWith is [Clipboard.Read] configured by opts.
+	ReadWith(opts ReadOptions) *promise.Promise[[]*Item]
+	// ReadText resolves with the first text/plain representation and
+	// rejects with [dom.NotFoundError] when there is none.
+	ReadText() *promise.Promise[string]
+	// Write replaces the clipboard with items. It rejects with
+	// [dom.NotAllowedError] when a representation is unsupported or an
+	// item's data promise rejects, leaving the clipboard untouched.
+	Write(items ...*Item) *promise.Void
+	// WriteText replaces the clipboard with one text/plain item.
+	WriteText(text string) *promise.Void
 }

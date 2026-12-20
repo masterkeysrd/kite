@@ -8,8 +8,6 @@ import (
 	"errors"
 	"strings"
 
-	coreclip "github.com/masterkeysrd/kite/core/clipboard"
-
 	"github.com/masterkeysrd/kite/internal/win32"
 )
 
@@ -34,6 +32,20 @@ func windowsFormat(mime string) (uint32, error) {
 	default:
 		return 0, ErrUnsupported
 	}
+}
+
+func (*windowsBackend) changeCount() uint64 {
+	return uint64(win32.GetClipboardSequenceNumber())
+}
+
+func (*windowsBackend) clear(ctx context.Context) error {
+	return win32.WithClipboard(true, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		return win32.EmptyClipboard()
+	})
 }
 
 func (*windowsBackend) listFormats(ctx context.Context) ([]string, error) {
@@ -67,7 +79,7 @@ func (*windowsBackend) read(ctx context.Context, mime string) ([]byte, error) {
 			return err
 		}
 		if !win32.IsClipboardFormatAvailable(id) {
-			return ErrUnsupported
+			return errNotPresent
 		}
 		var err error
 		raw, err = win32.GetClipboardBytes(id)
@@ -93,7 +105,7 @@ func (*windowsBackend) read(ctx context.Context, mime string) ([]byte, error) {
 	return raw, nil
 }
 
-func (*windowsBackend) write(ctx context.Context, item coreclip.Item) ([]string, error) {
+func (*windowsBackend) write(ctx context.Context, item payloads) ([]string, error) {
 	r := replacement{
 		open:    func(commit func() error) error { return win32.WithClipboard(true, commit) },
 		empty:   win32.EmptyClipboard,

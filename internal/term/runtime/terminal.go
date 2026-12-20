@@ -3,17 +3,19 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/clipboard"
-
 	"github.com/masterkeysrd/kite/core/animation"
-	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/clipboard"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/collections"
+	"github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
 	"github.com/masterkeysrd/kite/term/backend"
 )
@@ -123,8 +125,15 @@ func (e *Terminal) ExecProcess(ctx context.Context, cmd *exec.Cmd) (err error) {
 	return err
 }
 
-// Clipboard returns the provider selected during terminal construction.
+// Clipboard returns the W3C clipboard bound to the terminal's loop. It wraps
+// the provider selected during terminal construction.
 func (e *Terminal) Clipboard() terminal.Clipboard {
+	return e.clipboard.host
+}
+
+// ClipboardProvider returns the raw provider selected during terminal
+// construction.
+func (e *Terminal) ClipboardProvider() clipboard.Provider {
 	return e.clipboard.provider
 }
 
@@ -144,10 +153,16 @@ type pendingRead struct {
 }
 
 type clipboardState struct {
-	provider terminal.Clipboard
+	provider clipboard.Provider
+	host     *clipboard.HostClipboard
+	changes  atomic.Uint64
 	mu       sync.Mutex
 	pending  []pendingRead
+	queue    engine.ClipboardQueue
 }
+
+// received counts a clipboard change this terminal did not make.
+func (s *clipboardState) received() { s.changes.Add(1) }
 
 func (s *clipboardState) resolvePending(items map[string][]byte) bool {
 	s.mu.Lock()
@@ -170,44 +185,49 @@ func (s *clipboardState) resolvePending(items map[string][]byte) bool {
 	return resolved
 }
 
+// ClipboardProxy is the terminal's OSC 52 [clipboard.Provider]. It holds one
+// text/plain item, rejects every other format with [dom.NotAllowedError] and
+// counts a change for each write and each clipboard report the terminal
+// pushes unasked.
 type ClipboardProxy struct {
 	e *Terminal
 }
 
-var _ terminal.Clipboard = (*ClipboardProxy)(nil)
+var _ clipboard.Provider = (*ClipboardProxy)(nil)
 
-// ReadText requests plain text from the terminal.
-func (c *ClipboardProxy) ReadText(ctx context.Context) *promise.Promise[string] {
-	return promise.New(ctx, func(ctx context.Context) (string, error) {
-		data, err := c.read(ctx, "text/plain")
-		return string(data), err
-	})
-}
+// ChangeCount returns the number of clipboard changes seen so far.
+func (c *ClipboardProxy) ChangeCount() uint64 { return c.e.clipboard.changes.Load() }
 
-// WriteText submits plain text to the terminal.
-func (c *ClipboardProxy) WriteText(
+// Snapshot reports the one text/plain item the terminal can offer. The
+// terminal cannot say whether its clipboard is empty.
+func (c *ClipboardProxy) Snapshot(
 	ctx context.Context,
-	text string,
-) *promise.Void {
-	p, done := promise.Deferred[promise.None](ctx)
-	_, err := c.submit(ctx, clipboard.Item{"text/plain": []byte(text)})
-	done(promise.None{}, err)
+) (uint64, []clipboard.ProviderItem, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, nil, err
+	}
 
-	return p
+	item := clipboard.ProviderItem{
+		Types: []clipboard.Representation{{MIME: "text/plain"}},
+	}
+
+	return c.ChangeCount(), []clipboard.ProviderItem{item}, nil
 }
 
-// ListFormats reports terminal text support.
-func (c *ClipboardProxy) ListFormats(ctx context.Context) *promise.Promise[[]string] {
-	p, done := promise.Deferred[[]string](ctx)
-	done([]string{"text/plain"}, nil)
-	return p
-}
+// ReadRepresentation requests the text/plain payload from the terminal and
+// returns the result to the caller. It fails with [dom.NotFoundError] for
+// any other format.
+func (c *ClipboardProxy) ReadRepresentation(
+	ctx context.Context,
+	itemIndex int,
+	mime string,
+	isCustom bool,
+) ([]byte, error) {
+	if itemIndex != 0 || isCustom || mime != "text/plain" {
+		return nil, fmt.Errorf("%w: the terminal clipboard has no %q", dom.NotFoundError, mime)
+	}
 
-// Read requests the MIME payload and returns the result to the caller's loop.
-func (c *ClipboardProxy) Read(ctx context.Context, mime string) *promise.Promise[[]byte] {
-	return promise.New(ctx, func(ctx context.Context) ([]byte, error) {
-		return c.read(ctx, mime)
-	})
+	return c.read(ctx, mime)
 }
 
 func (c *ClipboardProxy) read(ctx context.Context, mime string) ([]byte, error) {
@@ -245,27 +265,54 @@ func (c *ClipboardProxy) read(ctx context.Context, mime string) ([]byte, error) 
 	return nil, ctx.Err()
 }
 
-// Write submits only text/plain. Set acknowledges submission, not OS storage.
-func (c *ClipboardProxy) Write(
-	ctx context.Context,
-	item clipboard.Item,
-) *promise.Promise[[]string] {
-	p, done := promise.Deferred[[]string](ctx)
-	done(c.submit(ctx, item))
-
-	return p
-}
-
-func (c *ClipboardProxy) submit(ctx context.Context, item clipboard.Item) ([]string, error) {
+// Write submits the text/plain payload of the first item that has one. It
+// rejects any other representation with [dom.NotAllowedError]. The result
+// acknowledges submission because the backend cannot report delivery.
+func (c *ClipboardProxy) Write(ctx context.Context, items []clipboard.WriteItem) error {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return err
 	}
-	text, ok := item["text/plain"]
-	if !ok {
-		return nil, errors.ErrUnsupported
+
+	if len(items) == 0 {
+		return c.Clear(ctx)
+	}
+
+	var text []byte
+	found := false
+
+	for _, item := range items {
+		for _, rep := range item.Representations {
+			if rep.IsCustom || rep.MIME != "text/plain" {
+				return fmt.Errorf(
+					"%w: the terminal clipboard keeps text/plain only",
+					dom.NotAllowedError,
+				)
+			}
+
+			if !found {
+				text, found = rep.Data, true
+			}
+		}
+	}
+
+	if !found {
+		return fmt.Errorf("%w: nothing to write", dom.NotAllowedError)
 	}
 
 	c.e.backend.Clipboard().Set("text/plain", slices.Clone(text))
+	c.e.clipboard.changes.Add(1)
 
-	return []string{"text/plain"}, nil
+	return nil
+}
+
+// Clear asks the terminal to empty its clipboard.
+func (c *ClipboardProxy) Clear(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	c.e.backend.Clipboard().Set("text/plain", nil)
+	c.e.clipboard.changes.Add(1)
+
+	return nil
 }

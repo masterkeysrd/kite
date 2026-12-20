@@ -87,31 +87,45 @@ func installClipboard(t *testing.T) js.Value {
 	return mock.Get("clipboard")
 }
 
+func writeOneItem(mime string, data []byte) []coreclip.WriteItem {
+	return []coreclip.WriteItem{{
+		Representations: []coreclip.WriteRepresentation{{MIME: mime, Data: data}},
+	}}
+}
+
 func TestBrowserClipboardRoundTrip(t *testing.T) {
 	installClipboard(t)
-	clipboard := New()
+	provider := New()
 	ctx := t.Context()
 
-	if _, err := clipboard.WriteText(ctx, "雪").Await(ctx); err != nil {
+	if err := provider.Write(ctx, writeOneItem("text/plain", []byte("雪"))); err != nil {
 		t.Fatal(err)
 	}
-	text, err := clipboard.ReadText(ctx).Await(ctx)
-	if err != nil || text != "雪" {
-		t.Fatalf("ReadText: %q, %v", text, err)
+	text, err := provider.ReadRepresentation(ctx, 0, "text/plain", false)
+	if err != nil || string(text) != "雪" {
+		t.Fatalf("read text/plain: %q, %v", text, err)
 	}
 
 	payload := []byte{0x89, 'P', 'N', 'G', 0, 0xff}
-	kept, err := clipboard.Write(ctx, coreclip.Item{"image/png": payload}).Await(ctx)
-	if err != nil || !slices.Equal(kept, []string{"image/png"}) {
-		t.Fatalf("Write = %v, %v; want image/png", kept, err)
+	before := provider.ChangeCount()
+	if err := provider.Write(ctx, writeOneItem("image/png", payload)); err != nil {
+		t.Fatalf("Write: %v", err)
 	}
-	formats, err := clipboard.ListFormats(ctx).Await(ctx)
-	if err != nil || !slices.Equal(formats, []string{"image/png"}) {
-		t.Fatalf("ListFormats: %v, %v", formats, err)
+	if provider.ChangeCount() == before {
+		t.Fatal("Write did not advance the change count")
 	}
-	data, err := clipboard.Read(ctx, "image/png").Await(ctx)
+	_, items, err := provider.Snapshot(ctx)
+	want := []coreclip.Representation{{MIME: "image/png"}}
+	if err != nil || len(items) != 1 || !slices.Equal(items[0].Types, want) {
+		t.Fatalf("Snapshot: %v, %v; want %v", items, err, want)
+	}
+	data, err := provider.ReadRepresentation(ctx, 0, "image/png", false)
 	if err != nil || !bytes.Equal(data, payload) {
-		t.Fatalf("Read(image/png): %x, %v", data, err)
+		t.Fatalf("read image/png: %x, %v", data, err)
+	}
+	_, err = provider.ReadRepresentation(ctx, 0, "text/html", false)
+	if !errors.Is(err, errNotPresent) {
+		t.Fatalf("read text/html error = %v, want errNotPresent", err)
 	}
 }
 
@@ -129,17 +143,17 @@ func TestBrowserItemReplacement(t *testing.T) {
 				mock.Delete("write")
 			}
 			ctx := t.Context()
-			item := coreclip.Item{
+			item := payloads{
 				"text/plain": []byte("Hello"),
 				"text/html":  []byte("<b>Hello</b>"),
 				"x/unknown":  {1},
 			}
-			cb := New()
-			kept, err := cb.Write(ctx, item).Await(ctx)
+			backend := newPlatformBackend()
+			kept, err := backend.write(ctx, item)
 			if err != nil || !slices.Equal(kept, tc.want) || mock.Get("writes").Int() != 1 {
 				t.Fatalf("write = %v, %v; want one write of %v", kept, err, tc.want)
 			}
-			formats, err := cb.ListFormats(ctx).Await(ctx)
+			formats, err := backend.listFormats(ctx)
 			if err != nil || !slices.Equal(formats, tc.want) {
 				t.Fatalf("stored formats = %v, %v; want %v", formats, err, tc.want)
 			}
@@ -147,12 +161,32 @@ func TestBrowserItemReplacement(t *testing.T) {
 				t.Fatal("expected one ClipboardItem")
 			}
 			for _, mime := range tc.want {
-				got, err := cb.Read(ctx, mime).Await(ctx)
+				got, err := backend.read(ctx, mime)
 				if err != nil || !bytes.Equal(got, item[mime]) {
 					t.Fatalf("read %s = %q, %v; want %q", mime, got, err, item[mime])
 				}
 			}
 		})
+	}
+}
+
+func TestBrowserClear(t *testing.T) {
+	mock := installClipboard(t)
+	provider := New()
+	ctx := t.Context()
+
+	if err := provider.Write(ctx, writeOneItem("text/plain", []byte("x"))); err != nil {
+		t.Fatal(err)
+	}
+	before := provider.ChangeCount()
+	if err := provider.Clear(ctx); err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+	if provider.ChangeCount() == before || mock.Get("text").String() != "" {
+		t.Fatalf(
+			"Clear left text %q at count %d",
+			mock.Get("text").String(), provider.ChangeCount(),
+		)
 	}
 }
 
@@ -162,7 +196,7 @@ func TestBrowserClipboardPermissionDenied(t *testing.T) {
 		return Promise.reject(new Error('permission denied'));
 	`))
 
-	_, err := New().ReadText(t.Context()).Await(t.Context())
+	_, err := New().ReadRepresentation(t.Context(), 0, "text/plain", false)
 	if err == nil || !strings.Contains(err.Error(), "permission denied") {
 		t.Fatalf("ReadText: %v", err)
 	}

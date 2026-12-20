@@ -2,7 +2,9 @@ package runtime_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"github.com/masterkeysrd/kite/core/dom"
 	"image/color"
 	goruntime "runtime"
 	"slices"
@@ -195,39 +197,84 @@ func TestCanceledInputDefaults(t *testing.T) {
 	}
 }
 
-func TestClipboardProxyItem(t *testing.T) {
+func TestClipboardProxyWrite(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		item clipboard.Item
-		want []string
+		name  string
+		items []clipboard.WriteItem
+		want  []string
+		fail  error
 	}{
 		{
 			name: "plain only",
-			item: clipboard.Item{"text/html": []byte("<i>a</i>"), "text/plain": []byte("a")},
+			items: []clipboard.WriteItem{{Representations: []clipboard.WriteRepresentation{
+				{MIME: "text/plain", Data: []byte("a")},
+			}}},
 			want: []string{"text/plain"},
 		},
-		{name: "unsupported", item: clipboard.Item{"text/html": []byte("<i>a</i>")}},
-		{name: "empty"},
+		{
+			name: "html rejected",
+			items: []clipboard.WriteItem{{Representations: []clipboard.WriteRepresentation{
+				{MIME: "text/html", Data: []byte("<i>a</i>")},
+				{MIME: "text/plain", Data: []byte("a")},
+			}}},
+			fail: dom.NotAllowedError,
+		},
+		{
+			name: "custom rejected",
+			items: []clipboard.WriteItem{{Representations: []clipboard.WriteRepresentation{
+				{MIME: "text/plain", IsCustom: true, Data: []byte("a")},
+			}}},
+			fail: dom.NotAllowedError,
+		},
+		{name: "no text", items: []clipboard.WriteItem{{}}, fail: dom.NotAllowedError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := &recordingClipboardBackend{Backend: headless.New(80, 24)}
 			app := runtime.New(b, runtime.Options{})
 			defer app.Stop()
 
-			got, err := app.Clipboard().Write(t.Context(), tc.item).Await(t.Context())
-			if (err != nil) != (len(tc.want) == 0) || !slices.Equal(got, tc.want) {
-				t.Fatalf("write = %v, %v; want %v", got, err, tc.want)
+			provider := app.ClipboardProvider()
+			before := provider.ChangeCount()
+
+			err := provider.Write(t.Context(), tc.items)
+			if !errors.Is(err, tc.fail) {
+				t.Fatalf("Write() error = %v, want %v", err, tc.fail)
 			}
-			if !slices.Equal(b.sets, tc.want) || b.text != string(tc.item["text/plain"]) {
-				t.Fatalf("Set = %v, %q; want %v", b.sets, b.text, tc.want)
+			if !slices.Equal(b.sets, tc.want) {
+				t.Fatalf("Set = %v; want %v", b.sets, tc.want)
+			}
+			if changed := provider.ChangeCount() != before; changed != (tc.fail == nil) {
+				t.Fatalf("change count advanced = %v, want %v", changed, tc.fail == nil)
 			}
 		})
 	}
 }
 
+func TestClipboardProxyReadRejectsOtherFormats(t *testing.T) {
+	b := &recordingClipboardBackend{Backend: headless.New(80, 24)}
+	app := runtime.New(b, runtime.Options{})
+	defer app.Stop()
+
+	_, err := app.ClipboardProvider().ReadRepresentation(t.Context(), 0, "image/png", false)
+	if !errors.Is(err, dom.NotFoundError) {
+		t.Fatalf("ReadRepresentation() error = %v, want NotFoundError", err)
+	}
+}
+
+// settleFrames steps the terminal several times so that provider work done on
+// a worker can settle on the loop.
+func settleFrames(eng *runtime.Terminal) {
+	const frames = 20
+
+	for range frames {
+		eng.Frame()
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func newTestPasteEngine(
 	t *testing.T,
-	cb terminal.Clipboard,
+	cb clipboard.Provider,
 ) (*runtime.Terminal, *element.TextAreaElement) {
 	t.Helper()
 	b := headless.New(80, 24)
@@ -235,8 +282,8 @@ func newTestPasteEngine(
 	t.Cleanup(eng.Stop)
 
 	doc := eng.Document()
-	if got := terminal.FromDocument(doc).Clipboard(); got != cb {
-		t.Fatalf("document clipboard = %T, want configured provider %T", got, cb)
+	if got := eng.ClipboardProvider(); got != cb {
+		t.Fatalf("terminal provider = %T, want configured provider %T", got, cb)
 	}
 
 	ta := element.TextArea("")
@@ -247,11 +294,11 @@ func newTestPasteEngine(
 
 func TestTextAreaPasteAndCopyUseConfiguredClipboard(t *testing.T) {
 	cb := new(clipboard.Memory)
-	cb.Seed(clipboard.Item{"text/plain": []byte("clipboard text")})
+	cb.Seed(map[string][]byte{"text/plain": []byte("clipboard text")})
 	eng, ta := newTestPasteEngine(t, cb)
 
 	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
-	eng.Frame()
+	settleFrames(eng)
 
 	if got := ta.Value(); got != "clipboard text" {
 		t.Fatalf("textarea after paste = %q, want clipboard text", got)
@@ -259,16 +306,16 @@ func TestTextAreaPasteAndCopyUseConfiguredClipboard(t *testing.T) {
 
 	ta.SetSelectionRange(0, len("clip"))
 	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'c', Mod: key.ModCtrl}})
-	eng.Frame()
+	settleFrames(eng)
 
-	if got := string(cb.Item()[event.MimeTextPlain]); got != "clip" {
+	if got := string(cb.RawItems()[0]["text/plain"]); got != "clip" {
 		t.Fatalf("clipboard after copy = %q, want selected text %q", got, "clip")
 	}
 }
 
 func TestEngine_KeyDownPreventDefaultCancelsPaste(t *testing.T) {
 	cb := new(clipboard.Memory)
-	cb.Seed(clipboard.Item{"text/plain": []byte("should not paste")})
+	cb.Seed(map[string][]byte{"text/plain": []byte("should not paste")})
 	eng, ta := newTestPasteEngine(t, cb)
 
 	pasteCount := 0
@@ -293,9 +340,9 @@ func TestEngine_KeyDownPreventDefaultCancelsPaste(t *testing.T) {
 	}
 }
 
-func TestEngine_CtrlV_ReadsImageOnDemandAndHonorsPreventDefault(t *testing.T) {
+func TestEngine_CtrlV_ExposesImageFileAndHonorsPreventDefault(t *testing.T) {
 	cb := new(clipboard.Memory)
-	cb.Seed(clipboard.Item{
+	cb.Seed(map[string][]byte{
 		"image/png":  {0x89, 'P', 'N', 'G'},
 		"text/plain": []byte("screenshot.png"),
 	})
@@ -304,19 +351,20 @@ func TestEngine_CtrlV_ReadsImageOnDemandAndHonorsPreventDefault(t *testing.T) {
 	var gotImage []byte
 	var gotText string
 	ta.AddEventListener(event.EventPaste, func(e event.Event) {
-		ce, ok := e.(*event.ClipboardEvent)
-		if !ok {
-			return
-		}
-		gotText = ce.Text()
-		if slices.Contains(ce.Formats(), "image/png") {
-			ce.PreventDefault()
-			ce.Read("image/png").Then(func(data []byte) { gotImage = data }, nil)
+		data := e.(*event.ClipboardEvent).ClipboardData()
+		gotText = data.GetData("text/plain")
+		for _, file := range data.Files() {
+			if file.Type() != "image/png" {
+				continue
+			}
+
+			e.PreventDefault()
+			gotImage, _ = file.Bytes()
 		}
 	})
 
 	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
-	eng.Frame()
+	settleFrames(eng)
 
 	if string(gotImage) != "\x89PNG" {
 		t.Fatalf("got image/png = %q, want PNG header", gotImage)
@@ -330,39 +378,38 @@ func TestEngine_CtrlV_ReadsImageOnDemandAndHonorsPreventDefault(t *testing.T) {
 }
 
 func TestEngine_BracketedPaste_UsesRawTextAndHonorsPreventDefault(t *testing.T) {
-	cb := new(clipboard.Memory)
-	cb.Seed(clipboard.Item{
-		"image/png":  {0x89, 'P', 'N', 'G'},
-		"text/plain": []byte("screenshot.png"),
-	})
-	eng, ta := newTestPasteEngine(t, cb)
+	for _, tc := range []struct {
+		name    string
+		prevent bool
+		want    string
+	}{
+		{name: "inserted", want: "screenshot.png"},
+		{name: "prevented", prevent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cb := new(clipboard.Memory)
+			cb.Seed(map[string][]byte{"text/plain": []byte("system clipboard")})
+			eng, ta := newTestPasteEngine(t, cb)
 
-	var gotImage []byte
-	var gotText string
-	ta.AddEventListener(event.EventPaste, func(e event.Event) {
-		ce, ok := e.(*event.ClipboardEvent)
-		if !ok {
-			return
-		}
-		gotText = ce.Text()
-		if slices.Contains(ce.Formats(), "image/png") {
-			ce.PreventDefault()
-			ce.Read("image/png").Then(func(data []byte) { gotImage = data }, nil)
-		}
-	})
+			var types []string
+			var gotText string
+			ta.AddEventListener(event.EventPaste, func(e event.Event) {
+				data := e.(*event.ClipboardEvent).ClipboardData()
+				types, gotText = data.Types(), data.GetData("text/plain")
+				if tc.prevent {
+					e.PreventDefault()
+				}
+			})
 
-	eng.ProcessRawEvent(&backend.RawPasteEvent{Text: "screenshot.png"})
-	eng.Frame()
+			eng.ProcessRawEvent(&backend.RawPasteEvent{Text: "screenshot.png"})
 
-	if string(gotImage) != "\x89PNG" {
-		t.Fatalf("got image/png = %q, want PNG header", gotImage)
-	}
-
-	if gotText != "screenshot.png" {
-		t.Fatalf("got text/plain = %q, want %q", gotText, "screenshot.png")
-	}
-	if got := ta.Value(); got != "" {
-		t.Fatalf("textarea Value() = %q, want empty because PreventDefault was called", got)
+			if gotText != "screenshot.png" || !slices.Equal(types, []string{"text/plain"}) {
+				t.Fatalf("paste data = %q %v, want only the bracketed text", gotText, types)
+			}
+			if got := ta.Value(); got != tc.want {
+				t.Fatalf("textarea Value() = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1366,8 +1413,11 @@ func TestTerminalRequestsEngineFrame(t *testing.T) {
 		t.Fatal("document and terminal do not share the engine")
 	}
 
-	if _, ok := attached.Clipboard().(*runtime.ClipboardProxy); !ok {
-		t.Fatalf("default clipboard = %T, want backend proxy", attached.Clipboard())
+	if _, ok := e.ClipboardProvider().(*runtime.ClipboardProxy); !ok {
+		t.Fatalf("default provider = %T, want backend proxy", e.ClipboardProvider())
+	}
+	if attached.Clipboard() == nil {
+		t.Fatal("terminal has no W3C clipboard")
 	}
 
 	e.Mount(element.Box("frame"))

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/form"
 	"github.com/masterkeysrd/kite/gfx"
@@ -38,20 +37,34 @@ func TestClipboardRoundTrip(t *testing.T) {
 	env.Window.Body().AppendChild(field)
 	env.Flush()
 	field.Focus()
+
+	copied := func(want string) {
+		t.Helper()
+
+		domtest.Eventually(t, func() bool {
+			env.Flush()
+			items := clip.RawItems()
+
+			return len(items) != 0 && string(items[0]["text/plain"]) == want
+		}, time.Second)
+	}
+
 	field.SetSelectionRange(0, 4)
-	env.Play("<Cmd+c>")
-	if got := string(clip.Item()[event.MimeTextPlain]); got != "blue" {
-		t.Fatalf("copy = %q, want blue", got)
-	}
+	env.Play("<Ctrl+c>")
+	copied("blue")
 	domtest.Expect(t, field).ToHaveValue("blue sky")
+
 	field.SetSelectionRange(5, 8)
-	env.Play("<Cmd+x>")
-	if got := string(clip.Item()[event.MimeTextPlain]); got != "sky" {
-		t.Fatalf("cut = %q, want sky", got)
-	}
+	env.Play("<Ctrl+x>")
+	copied("sky")
 	domtest.Expect(t, field).ToHaveValue("blue ")
-	env.Play("<Cmd+v>")
-	domtest.Expect(t, field).ToHaveValue("blue sky")
+
+	env.Play("<Ctrl+v>")
+	domtest.Eventually(t, func() bool {
+		env.Flush()
+
+		return field.Value() == "blue sky"
+	}, time.Second)
 }
 
 func recordGlyphScene(

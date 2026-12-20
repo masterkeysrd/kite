@@ -134,7 +134,13 @@ func (e *Window) HandleInput(raw input.RawInput) {
 	case *input.RawBackdropActive:
 		e.SetBackdropActive(raw.Active)
 		return
-	case *input.RawKey, *input.RawPaste, *input.RawComposition:
+	case *input.RawPaste:
+		e.restartCaretBlink()
+		e.runClipboardAction(event.EventPaste, raw.Text, true)
+		e.RequestFrame()
+
+		return
+	case *input.RawKey, *input.RawComposition:
 		e.restartCaretBlink()
 	case *input.RawMouse:
 		if raw.Button != mouse.ButtonNone {
@@ -196,11 +202,6 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		}
 		if n == nil {
 			n = e.doc
-		}
-		if clip, ok := ev.(*event.ClipboardEvent); ok {
-			engine.DispatchClipboard(e.doc, e.Platform().Clipboard(), e.sched, n, clip)
-
-			continue
 		}
 		if _, ok := ev.(*event.CompositionEvent); ok {
 			e.deliverComposition(n, result)
@@ -295,10 +296,51 @@ func (e *Window) deliver(n dom.Node, ev event.Event) (keyConsumed bool) {
 	case *event.WheelEvent:
 		e.scroll(n, v)
 	case *event.KeyEvent:
-		return v.Type() == event.EventKeyDown && (v.IsComposing || e.defaultKeyAction(v))
+		return e.keyDownDefault(v)
 	}
 
 	return false
+}
+
+// shortcutOSDarwin is the Traits.ShortcutOS value whose primary modifier is
+// Cmd.
+const shortcutOSDarwin = "darwin"
+
+// keyDownDefault runs the default action of an unprevented keydown and
+// reports whether the key was consumed. A clipboard shortcut runs its action
+// now, before the keyup, unless an input method owns the key or a menu
+// shortcut consumed it.
+func (e *Window) keyDownDefault(v *event.KeyEvent) bool {
+	if v.Type() != event.EventKeyDown {
+		return false
+	}
+	if v.IsComposing {
+		return true
+	}
+	if e.defaultKeyAction(v) {
+		return true
+	}
+
+	primaryMeta := e.Platform().Traits().ShortcutOS == shortcutOSDarwin
+	if action, ok := input.ClipboardActionForKey(v.Key, primaryMeta); ok {
+		e.runClipboardAction(action, "", false)
+	}
+
+	return false
+}
+
+// runClipboardAction runs a trusted copy, cut or paste on the window loop.
+// hasRaw marks text the host received with the paste as the clipboard.
+func (e *Window) runClipboardAction(action event.EventType, raw string, hasRaw bool) {
+	engine.RunClipboardAction(engine.ClipboardAction{
+		Document:   e.doc,
+		Provider:   e.Platform().ClipboardProvider(),
+		Loop:       e.sched,
+		Queue:      &e.clipQueue,
+		Type:       action,
+		RawText:    raw,
+		HasRawText: hasRaw,
+	})
 }
 
 func (e *Window) defaultKeyAction(v *event.KeyEvent) (keyConsumed bool) {

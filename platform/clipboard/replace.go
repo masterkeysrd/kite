@@ -1,10 +1,6 @@
 package clipboard
 
-import (
-	"context"
-
-	coreclip "github.com/masterkeysrd/kite/core/clipboard"
-)
+import "context"
 
 // replacement prepares supported formats before opening a destructive write.
 type replacement struct {
@@ -13,7 +9,7 @@ type replacement struct {
 	empty   func() error
 }
 
-func (r replacement) write(ctx context.Context, item coreclip.Item) ([]string, error) {
+func (r replacement) write(ctx context.Context, item payloads) ([]string, error) {
 	type format struct {
 		mime string
 		set  func() error
@@ -21,7 +17,7 @@ func (r replacement) write(ctx context.Context, item coreclip.Item) ([]string, e
 
 	var ready []format
 	failure := ErrUnsupported
-	for _, mime := range item.Formats() {
+	for _, mime := range item.formats() {
 		set, err := r.prepare(mime, item[mime])
 		if err != nil {
 			failure = err
@@ -64,10 +60,10 @@ func (r replacement) write(ctx context.Context, item coreclip.Item) ([]string, e
 }
 
 // writeOne selects the representation before starting a single-format tool.
-func writeOne(item coreclip.Item, set func(string, []byte) error) ([]string, error) {
+func writeOne(item payloads, set func(string, []byte) error) ([]string, error) {
 	mime := "text/plain"
 	if _, ok := item[mime]; !ok {
-		formats := item.Formats()
+		formats := item.formats()
 		if len(formats) == 0 {
 			return nil, ErrUnsupported
 		}

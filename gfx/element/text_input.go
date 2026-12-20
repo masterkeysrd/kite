@@ -270,8 +270,5 @@ func (el *TextInputElement) handleDefaultAction(ev event.Event) {
 	if el.disabled {
 		return
 	}
-	if paste, ok := ev.(*event.ClipboardEvent); ok && ev.Type() == event.EventPaste {
-		paste.SetText(singleLine(paste.Text()))
-	}
 	text.HandleDefaultAction(&el.editor, ev)
 }

@@ -116,8 +116,8 @@ func App() dom.Element {
 	root.OnConnect(func() {
 		doc := root.OwnerDocument()
 		copySub = doc.AddEventListener(event.EventCopy, func(e event.Event) {
-			text := e.(*event.ClipboardEvent).Text()
-			if text == "" && !e.DefaultPrevented() {
+			text := e.(*event.ClipboardEvent).ClipboardData().GetData("text/plain")
+			if text == "" {
 				text = doc.Selection().String()
 			}
 			if text == "" {
@@ -139,20 +139,19 @@ func App() dom.Element {
 }
 
 func handlePaste(e *event.ClipboardEvent, status *el.SpanElement) {
-	for _, mime := range e.Formats() {
-		if !strings.HasPrefix(mime, "image/") {
+	data := e.ClipboardData()
+	for _, file := range data.Files() {
+		if !strings.HasPrefix(file.Type(), "image/") {
 			continue
 		}
+
 		e.PreventDefault()
-		e.Read(mime).Then(func(data []byte) {
-			status.SetTextf("IMAGE DATA RECEIVED (%s): %d bytes", mime, len(data))
-		}, func(err error) {
-			status.SetTextf("Image read failed: %v", err)
-		})
+		status.SetTextf("IMAGE DATA RECEIVED (%s): %d bytes", file.Type(), file.Size())
 
 		return
 	}
-	status.SetText(pasteStatus(e.Text()))
+
+	status.SetText(pasteStatus(data.GetData("text/plain")))
 }
 
 func pasteStatus(text string) string {

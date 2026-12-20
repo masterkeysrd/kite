@@ -1,14 +1,12 @@
 package event
 
 import (
-	"errors"
 	"slices"
 
-	"github.com/masterkeysrd/kite/core/clipboard"
+	"github.com/masterkeysrd/kite/core/datatransfer"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/theme"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
@@ -136,7 +134,7 @@ const (
 	// cancelable unless it reports IsComposing.
 	EventBeforeInput EventType = "beforeinput"
 
-	// EventPaste bubbles from the focused node with one clipboard item.
+	// EventPaste bubbles from the paste target with read-only clipboardData.
 	EventPaste EventType = "paste"
 
 	// EventCopy bubbles when the user requests a copy of the selection.
@@ -144,9 +142,6 @@ const (
 
 	// EventCut bubbles when the user requests a cut of the selection.
 	EventCut EventType = "cut"
-
-	// EventClipboard identifies delivery of clipboard data.
-	EventClipboard EventType = "clipboard"
 
 	// EventScroll reports a scroll offset change and bubbles only on a document.
 	EventScroll EventType = "scroll"
@@ -664,116 +659,54 @@ func (e *InputEvent) GetTargetRanges() []dom.StaticRange {
 	return slices.Clone(e.targetRanges)
 }
 
-// ClipboardType identifies the clipboard operation.
-type ClipboardType uint8
+// ClipboardEventInit configures [NewClipboardEvent]. The zero value is a
+// non-bubbling, non-cancelable, non-composed event with an empty
+// DataTransfer, like the W3C constructor defaults.
+type ClipboardEventInit struct {
+	// Bubbles reports whether the event bubbles.
+	Bubbles bool
+	// Cancelable reports whether PreventDefault has an effect.
+	Cancelable bool
+	// Composed reports whether the event crosses a control's closed subtree.
+	Composed bool
+	// ClipboardData is the event's data. A nil value becomes a new empty
+	// read-write DataTransfer.
+	ClipboardData *datatransfer.DataTransfer
+}
 
-const (
-	// ClipboardCopy is a copy operation (Ctrl+C with active selection).
-	ClipboardCopy ClipboardType = iota
-	// ClipboardCut is a cut operation (Ctrl+X with active selection).
-	ClipboardCut
-	// ClipboardPaste is a paste operation (Ctrl+V or bracketed paste).
-	ClipboardPaste
-)
-
-const (
-	// MimeTextPlain is the standard MIME type for plain text.
-	MimeTextPlain = "text/plain"
-)
-
-// ClipboardEvent is dispatched for copy, cut, and paste clipboard operations.
-// ClipboardEvent bubbles.
+// ClipboardEvent is the W3C ClipboardEvent for copy, cut and paste. Events
+// that author code constructs are untrusted: dispatching them never reads or
+// writes the system clipboard and never edits a control.
 type ClipboardEvent struct {
 	BaseEvent
-	board   clipboard.Clipboard
-	offered []string
-
-	// ClipType identifies whether this is a copy, cut, or paste.
-	ClipType ClipboardType
-
-	// Item holds loaded data keyed by MIME type. On paste this is the text
-	// and any data supplied by the input. Use Formats and Read for other data.
-	Item clipboard.Item
+	clipboardData *datatransfer.DataTransfer
 }
 
 var _ Event = (*ClipboardEvent)(nil)
 
-// NewClipboardEvent creates a ClipboardEvent without a clipboard provider.
-func NewClipboardEvent(typ EventType, ct ClipboardType) *ClipboardEvent {
+// NewClipboardEvent creates an untrusted ClipboardEvent of type typ. A nil
+// init.ClipboardData becomes a new empty read-write DataTransfer.
+func NewClipboardEvent(typ EventType, init ClipboardEventInit) *ClipboardEvent {
+	data := init.ClipboardData
+	if data == nil {
+		data = datatransfer.New()
+	}
+
 	return &ClipboardEvent{
-		ClipType: ct,
-		Item:     make(clipboard.Item),
+		clipboardData: data,
 		BaseEvent: newBase(typ, Init{
-			Bubbles:    true,
-			Cancelable: true,
-			Composed:   true,
+			Bubbles:    init.Bubbles,
+			Cancelable: init.Cancelable,
+			Composed:   init.Composed,
 		}),
 	}
 }
 
-// NewPaste constructs a paste with a fixed provider and a snapshot of the
-// offered formats. The supplied item becomes the event's mutable Item.
-func NewPaste(board clipboard.Clipboard, formats []string, item clipboard.Item) *ClipboardEvent {
-	return &ClipboardEvent{
-		board:    board,
-		offered:  slices.Clone(formats),
-		ClipType: ClipboardPaste,
-		Item:     item,
-		BaseEvent: newBase(EventPaste, Init{
-			Bubbles:    true,
-			Cancelable: true,
-			Composed:   true,
-		}),
-	}
-}
-
-// Formats returns the sorted MIME types in Item. On paste it also includes
-// the formats offered by the clipboard at dispatch, without reading them.
-func (c *ClipboardEvent) Formats() []string {
-	formats := c.Item.Formats()
-	if c.ClipType != ClipboardPaste || len(c.offered) == 0 {
-		return formats
-	}
-
-	formats = append(formats, c.offered...)
-	slices.Sort(formats)
-
-	return slices.Compact(formats)
-}
-
-// Read resolves immediately with a copy of Item[mime] if present. Otherwise
-// it reads just that format from the host clipboard. Read may be called after
-// dispatch and then reads the clipboard as it is at that time. The promise
-// settles on the dispatching loop, where Then runs. Without a clipboard, a
-// missing format rejects the promise, including for program-made events.
-func (c *ClipboardEvent) Read(mime string) *promise.Promise[[]byte] {
-	ctx := c.Context()
-	result, settle := promise.Deferred[[]byte](ctx)
-	if data, ok := c.Item[mime]; ok {
-		settle(slices.Clone(data), nil)
-	} else if c.board == nil {
-		settle(nil, errors.ErrUnsupported)
-	} else {
-		c.board.Read(ctx, mime).Then(
-			func(data []byte) { settle(data, nil) },
-			func(err error) { settle(nil, err) },
-		)
-	}
-
-	return result
-}
-
-// SetText sets the text/plain format.
-func (c *ClipboardEvent) SetText(text string) {
-	if c.Item == nil {
-		c.Item = make(clipboard.Item)
-	}
-	c.Item[MimeTextPlain] = []byte(text)
-}
-
-// Text returns the text/plain format as a string, or an empty string if not present.
-func (c *ClipboardEvent) Text() string {
-	return string(c.Item[MimeTextPlain])
+// ClipboardData returns the event's DataTransfer. Its mode follows the
+// WHATWG drag data store: read-write for copy and cut, read-only for paste,
+// and disabled once dispatch has finished.
+func (e *ClipboardEvent) ClipboardData() *datatransfer.DataTransfer {
+	return e.clipboardData
 }
 
 // Scrollable is implemented by render objects that handle wheel events.

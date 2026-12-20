@@ -4,13 +4,13 @@ package clipboard
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
 	"slices"
 	"testing"
 
-	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"golang.org/x/image/tiff"
@@ -54,7 +54,7 @@ func TestDarwinClipboard(t *testing.T) {
 			pb := appkit.NewUniquePasteboard()
 			defer pb.ReleaseGlobally()
 			backend := darwinBackend{pasteboard: func() appkit.Pasteboard { return pb }}
-			kept, err := backend.write(t.Context(), coreclip.Item{tc.mime: tc.data})
+			kept, err := backend.write(t.Context(), payloads{tc.mime: tc.data})
 			if err != nil || !slices.Equal(kept, []string{tc.mime}) {
 				t.Fatalf("write = %v, %v; want %s", kept, err, tc.mime)
 			}
@@ -92,15 +92,15 @@ func TestDarwinItemReplacement(t *testing.T) {
 	defer pb.ReleaseGlobally()
 	backend := darwinBackend{pasteboard: func() appkit.Pasteboard { return pb }}
 
-	for _, item := range []coreclip.Item{
+	for _, item := range []payloads{
 		{"text/html": []byte("<b>Hello</b>"), "text/plain": []byte("Hello")},
 		{"text/plain": []byte("Next")},
 	} {
 		kept, err := backend.write(t.Context(), item)
-		if err != nil || !slices.Equal(kept, item.Formats()) {
-			t.Fatalf("write = %v, %v; want %v", kept, err, item.Formats())
+		if err != nil || !slices.Equal(kept, item.formats()) {
+			t.Fatalf("write = %v, %v; want %v", kept, err, item.formats())
 		}
-		for _, mime := range item.Formats() {
+		for _, mime := range item.formats() {
 			got, err := backend.read(t.Context(), mime)
 			if err != nil || !bytes.Equal(got, item[mime]) {
 				t.Fatalf("read %s = %q, %v; want %q", mime, got, err, item[mime])
@@ -119,12 +119,44 @@ func BenchmarkDarwinClipboardTextRoundTrip(b *testing.B) {
 	backend := darwinBackend{pasteboard: func() appkit.Pasteboard { return pb }}
 	text := []byte("héllo 🪁")
 	for b.Loop() {
-		if _, err := backend.write(b.Context(), coreclip.Item{"text/plain": text}); err != nil {
+		if _, err := backend.write(b.Context(), payloads{"text/plain": text}); err != nil {
 			b.Fatal(err)
 		}
 		got, err := backend.read(b.Context(), "text/plain")
 		if err != nil || !bytes.Equal(got, text) {
 			b.Fatalf("read = %q, %v", got, err)
 		}
+	}
+}
+
+func TestDarwinChangeCount(t *testing.T) {
+	defer foundation.LockThreadWithPool()()
+	pb := appkit.NewUniquePasteboard()
+	defer pb.ReleaseGlobally()
+	backend := darwinBackend{pasteboard: func() appkit.Pasteboard { return pb }}
+
+	start := backend.changeCount()
+	if _, err := backend.write(t.Context(), payloads{"text/plain": []byte("a")}); err != nil {
+		t.Fatal(err)
+	}
+	written := backend.changeCount()
+	if written <= start {
+		t.Fatalf("change count %d after write, want more than %d", written, start)
+	}
+	if again := backend.changeCount(); again != written {
+		t.Fatalf("reading advanced the change count: %d then %d", written, again)
+	}
+	if err := backend.clear(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if cleared := backend.changeCount(); cleared <= written {
+		t.Fatalf("change count %d after clear, want more than %d", cleared, written)
+	}
+	formats, err := backend.listFormats(t.Context())
+	if err != nil || len(formats) != 0 {
+		t.Fatalf("listFormats after clear = %v, %v", formats, err)
+	}
+	if _, err := backend.read(t.Context(), "text/plain"); !errors.Is(err, errNotPresent) {
+		t.Fatalf("read after clear error = %v, want errNotPresent", err)
 	}
 }

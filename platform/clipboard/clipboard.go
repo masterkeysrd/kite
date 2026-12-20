@@ -4,92 +4,160 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
+	"sync/atomic"
 
 	coreclip "github.com/masterkeysrd/kite/core/clipboard"
-	"github.com/masterkeysrd/kite/core/promise"
 )
 
 // ErrUnsupported is returned when the current platform or clipboard tool does
 // not support the requested operation or MIME type.
 var ErrUnsupported = errors.New("clipboard: unsupported platform or format")
 
-type Clipboard = coreclip.Clipboard
+// errNotPresent reports a format the clipboard does not hold.
+var errNotPresent = errors.New("clipboard: format not present")
+
+// payloads holds the representations of one item keyed by MIME type.
+type payloads map[string][]byte
+
+// formats returns the MIME types in lexical order.
+func (p payloads) formats() []string {
+	types := make([]string, 0, len(p))
+	for mime := range p {
+		types = append(types, mime)
+	}
+
+	slices.Sort(types)
+
+	return types
+}
+
+// clone copies the map and each payload.
+func (p payloads) clone() payloads {
+	out := make(payloads, len(p))
+	for mime, data := range p {
+		out[mime] = slices.Clone(data)
+	}
+
+	return out
+}
 
 type platformBackend interface {
+	// changeCount returns the operating system's clipboard change counter
+	// without reading any payload.
+	changeCount() uint64
 	// listFormats queries available types on a worker and returns them or an error.
 	listFormats(ctx context.Context) ([]string, error)
 	// read retrieves one representation on a worker or returns a read error.
+	// It wraps errNotPresent when the clipboard lacks the format.
 	read(ctx context.Context, mime string) ([]byte, error)
 	// write replaces the item on a worker and reports the sorted MIME types
 	// stored, or an error if the provider accepted none.
-	write(ctx context.Context, item coreclip.Item) ([]string, error)
+	write(ctx context.Context, item payloads) ([]string, error)
+	// clear empties the clipboard on a worker.
+	clear(ctx context.Context) error
 }
 
-// SystemClipboard implements [Clipboard] using the host OS
-// clipboard, supporting multiple MIME types (e.g. "text/plain", "text/html",
-// "image/png", "text/uri-list").
-type SystemClipboard struct {
+// SystemProvider is the host operating system clipboard as a raw
+// [coreclip.Provider]. It holds one item with several MIME types where the
+// system allows, and has no "web " custom formats yet.
+type SystemProvider struct {
 	backend platformBackend
 }
 
-var _ Clipboard = (*SystemClipboard)(nil)
+var _ coreclip.Provider = (*SystemProvider)(nil)
 
-// New creates a new [SystemClipboard] backed by the current operating system's
+// New creates a [SystemProvider] backed by the current operating system's
 // native clipboard utilities.
-func New() *SystemClipboard {
-	return &SystemClipboard{backend: newPlatformBackend()}
+func New() *SystemProvider {
+	return &SystemProvider{backend: newPlatformBackend()}
 }
 
-// ReadText returns the current "text/plain" content from the OS clipboard.
-func (c *SystemClipboard) ReadText(ctx context.Context) *promise.Promise[string] {
-	return promise.New(ctx, func(ctx context.Context) (string, error) {
-		data, err := c.backend.read(ctx, "text/plain")
-		if err != nil {
-			return "", err
-		}
-		return string(data), nil
-	})
-}
+// ChangeCount returns the clipboard change counter. It reads no payload.
+func (p *SystemProvider) ChangeCount() uint64 { return p.backend.changeCount() }
 
-// WriteText stores plain text into the OS clipboard.
-func (c *SystemClipboard) WriteText(ctx context.Context, text string) *promise.Void {
-	return promise.New(ctx, func(ctx context.Context) (promise.None, error) {
-		_, err := c.backend.write(ctx, coreclip.Item{"text/plain": []byte(text)})
-
-		return promise.None{}, err
-	})
-}
-
-// ListFormats returns the deduplicated list of MIME types currently available
-// on the OS clipboard.
-func (c *SystemClipboard) ListFormats(ctx context.Context) *promise.Promise[[]string] {
-	return promise.New(ctx, func(ctx context.Context) ([]string, error) {
-		formats, err := c.backend.listFormats(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return dedupeStrings(formats), nil
-	})
-}
-
-// Read retrieves the payload for the given MIME type from the OS clipboard.
-func (c *SystemClipboard) Read(ctx context.Context, mime string) *promise.Promise[[]byte] {
-	return promise.New(ctx, func(ctx context.Context) ([]byte, error) {
-		return c.backend.read(ctx, mime)
-	})
-}
-
-// Write replaces the OS clipboard with one item and reports its kept formats.
-func (c *SystemClipboard) Write(
+// Snapshot lists the formats of the system item without reading payloads.
+// The clipboard holds at most one item.
+func (p *SystemProvider) Snapshot(
 	ctx context.Context,
-	item coreclip.Item,
-) *promise.Promise[[]string] {
-	snapshot := item.Clone()
+) (uint64, []coreclip.ProviderItem, error) {
+	count := p.backend.changeCount()
 
-	return promise.New(ctx, func(ctx context.Context) ([]string, error) {
-		return c.backend.write(ctx, snapshot)
-	})
+	formats, err := p.backend.listFormats(ctx)
+	if err != nil {
+		return 0, nil, err
+	}
+
+	var item coreclip.ProviderItem
+	for _, mime := range dedupeStrings(formats) {
+		mime = strings.ToLower(mime)
+		if !slices.Contains(item.Types, coreclip.Representation{MIME: mime}) {
+			item.Types = append(item.Types, coreclip.Representation{MIME: mime})
+		}
+	}
+
+	if len(item.Types) == 0 {
+		return count, nil, nil
+	}
+
+	return count, []coreclip.ProviderItem{item}, nil
 }
+
+// ReadRepresentation reads one payload of the system item. Only item 0 and
+// well-known formats exist.
+func (p *SystemProvider) ReadRepresentation(
+	ctx context.Context,
+	itemIndex int,
+	mime string,
+	isCustom bool,
+) ([]byte, error) {
+	if itemIndex != 0 || isCustom {
+		return nil, errNotPresent
+	}
+
+	return p.backend.read(ctx, mime)
+}
+
+// Write replaces the clipboard with the first item. The system clipboard
+// holds one item, so later items are dropped. A "web " custom format fails
+// with [ErrUnsupported].
+func (p *SystemProvider) Write(ctx context.Context, items []coreclip.WriteItem) error {
+	if len(items) == 0 {
+		return p.backend.clear(ctx)
+	}
+
+	set := make(payloads, len(items[0].Representations))
+	for _, rep := range items[0].Representations {
+		if rep.IsCustom {
+			return ErrUnsupported
+		}
+
+		set[rep.MIME] = slices.Clone(rep.Data)
+	}
+
+	if len(set) == 0 {
+		return ErrUnsupported
+	}
+
+	_, err := p.backend.write(ctx, set)
+
+	return err
+}
+
+// Clear empties the system clipboard.
+func (p *SystemProvider) Clear(ctx context.Context) error { return p.backend.clear(ctx) }
+
+// changeCounter is a process-local change counter for systems without a
+// native one. It advances on every write and clear this process makes.
+type changeCounter struct {
+	count atomic.Uint64
+}
+
+// changeCount returns the number of local changes.
+func (c *changeCounter) changeCount() uint64 { return c.count.Load() }
+
+// bump records one local change.
+func (c *changeCounter) bump() { c.count.Add(1) }
 
 func dedupeStrings(in []string) []string {
 	var out []string

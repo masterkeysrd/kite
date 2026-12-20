@@ -21,7 +21,7 @@ type Driver struct {
 // panels, or nil before NewApp or when the test supplied its own provider.
 func (p *Driver) Clipboard() *clipboard.Memory { return p.memory }
 
-func installClipboard(provider *gfx.Clipboard) *clipboard.Memory {
+func installClipboard(provider *gfx.ClipboardProvider) *clipboard.Memory {
 	if *provider != nil {
 		return nil
 	}

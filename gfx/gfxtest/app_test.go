@@ -44,14 +44,16 @@ func TestNewAppClipboard(t *testing.T) {
 		panel := app.CreatePanel(gfx.PanelConfig{})
 		defer panel.Destroy()
 		board := win.Platform().Clipboard()
-		if want == nil || board != want || panel.Platform().Clipboard() != want {
-			t.Fatal("window and panel must share the expected test clipboard")
+		if want == nil || win.Platform().ClipboardProvider() != want ||
+			panel.Platform().ClipboardProvider() != want {
+			t.Fatal("window and panel must share the expected test provider")
 		}
-		ctx := t.Context()
-		if _, err := board.WriteText(ctx, "notes").Await(ctx); err != nil {
-			t.Fatal(err)
+		panelBoard := panel.Platform().Clipboard()
+		if board == nil || panelBoard == nil || panelBoard == board {
+			t.Fatal("window and panel must each own a W3C clipboard")
 		}
-		if got := string(want.Item()[event.MimeTextPlain]); got != "notes" {
+		want.SeedText("notes")
+		if got := string(want.RawItems()[0]["text/plain"]); got != "notes" {
 			t.Fatalf("clipboard = %q", got)
 		}
 	}

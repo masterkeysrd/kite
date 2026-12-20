@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"strings"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/mouse"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
@@ -81,8 +82,6 @@ func (e *Terminal) processInput(raw backend.RawEvent) []input.Result {
 		return e.synthesizer.Process(m)
 	case *backend.RawKeyEvent:
 		return e.synthesizer.Process(&input.RawKey{Key: r.Key, Up: r.Up})
-	case *backend.RawPasteEvent:
-		return e.synthesizer.Process((*input.RawPaste)(r))
 	case *backend.RawResizeEvent:
 		return e.synthesizer.Process(&input.RawResize{Width: float32(r.Width), Height: float32(r.Height)})
 	case *backend.RawFocusEvent:
@@ -92,24 +91,80 @@ func (e *Terminal) processInput(raw backend.RawEvent) []input.Result {
 		return e.synthesizer.Process((*input.RawColorScheme)(r))
 	case *backend.RawProgramStatusSupportEvent:
 		return []input.Result{{Event: terminal.NewProgramStatusSupportEvent()}}
+	}
+
+	return nil
+}
+
+// handleClipboardInput runs the paste a terminal clipboard sample asks for
+// and reports whether raw was such a sample. A bracketed paste is the whole
+// clipboard. A clipboard report answers a pending read when one waits and is
+// a paste otherwise.
+func (e *Terminal) handleClipboardInput(raw backend.RawEvent) bool {
+	switch r := raw.(type) {
+	case *backend.RawPasteEvent:
+		e.runClipboardAction(event.EventPaste, r.Text, true)
 	case *backend.RawClipboardEvent:
-		if (r.Selection == backend.SystemClipboard || r.Selection == backend.UnknownClipboard) && strings.TrimSpace(r.Content) != "" {
-			return e.synthesizer.Process(&input.RawClipboard{Content: r.Content})
+		fromSystem := r.Selection == backend.SystemClipboard ||
+			r.Selection == backend.UnknownClipboard
+		if fromSystem && strings.TrimSpace(r.Content) != "" {
+			e.clipboardReport(r.Content)
 		}
 	case *backend.RawOscEvent:
-		const clipboardOSC = 52
 		if r.Code != clipboardOSC {
-			return nil
+			return false
 		}
-		_, encoded, ok := strings.Cut(r.Data, ";")
-		if !ok {
-			return nil
+		if text, ok := decodeClipboardOSC(r.Data); ok {
+			e.clipboardReport(text)
 		}
-		decoded, err := base64.StdEncoding.DecodeString(encoded)
-		if err != nil {
-			return nil
-		}
-		return e.synthesizer.Process(&input.RawClipboard{Content: string(decoded)})
+	default:
+		return false
 	}
-	return nil
+
+	return true
+}
+
+// clipboardOSC is the OSC code of terminal clipboard reports.
+const clipboardOSC = 52
+
+// decodeClipboardOSC returns the text of an OSC 52 payload of the form
+// "selection;base64".
+func decodeClipboardOSC(data string) (string, bool) {
+	_, encoded, ok := strings.Cut(data, ";")
+	if !ok {
+		return "", false
+	}
+
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return "", false
+	}
+
+	return string(decoded), true
+}
+
+// clipboardReport handles clipboard text the terminal sent. A pending read
+// takes it; otherwise it counts as a clipboard change and a paste.
+func (e *Terminal) clipboardReport(text string) {
+	items := map[string][]byte{"text/plain": []byte(text)}
+	if e.clipboard.resolvePending(items) {
+		return
+	}
+
+	e.clipboard.received()
+	e.runClipboardAction(event.EventPaste, text, true)
+}
+
+// runClipboardAction runs a trusted copy, cut or paste on the terminal loop.
+// hasRaw marks text the terminal delivered as the clipboard.
+func (e *Terminal) runClipboardAction(action event.EventType, raw string, hasRaw bool) {
+	engine.RunClipboardAction(engine.ClipboardAction{
+		Document:   e.document,
+		Provider:   e.clipboard.provider,
+		Loop:       e.scheduler,
+		Queue:      &e.clipboard.queue,
+		Type:       action,
+		RawText:    raw,
+		HasRawText: hasRaw,
+	})
 }

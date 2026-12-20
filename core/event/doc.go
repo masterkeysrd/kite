@@ -14,10 +14,11 @@
 // compositionstart is cancelable and holds the selected text in Data; the
 // commit reports a non-cancelable insertCompositionText edit before
 // compositionend, which already sees the final value.
-// Copy, cut and paste bubble as [ClipboardEvent] with one core/clipboard.Item
-// keyed by MIME type. Preventing copy or cut selects that item for the host's
-// write. On paste, [ClipboardEvent.Formats] lists available formats and
-// [ClipboardEvent.Read] loads one on demand. Preventing paste suppresses
-// text insertion.
+// [ClipboardEvent] carries a [datatransfer.DataTransfer] through
+// ClipboardData. Author-made events are untrusted and never reach the system
+// clipboard or a control. The host's copy, cut and paste carry a read-write
+// store for copy and cut and a read-only one for paste, then disable it once
+// dispatch ends. Preventing the event suppresses the host's default action;
+// a prevented copy or cut writes the store instead of the selection.
 // The DOM builds the event path and invokes each listener on its owning loop.
 package event

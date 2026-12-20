@@ -186,10 +186,6 @@ func (s *Synthesizer) Process(raw RawInput) []Result {
 				s.composing = nil
 			}
 		}
-	case *RawPaste:
-		return s.paste(e.Text)
-	case *RawClipboard:
-		return s.paste(e.Content)
 	}
 	return s.outBuf
 }
@@ -344,12 +340,6 @@ func (s *Synthesizer) processKey(raw *RawKey) []Result {
 		if target != nil {
 			s.emitMenu(target, raw.Mod)
 		}
-	case raw.MatchString("ctrl+c", "cmd+c", "alt+c"):
-		s.emitClipboard(target, event.EventCopy, event.ClipboardCopy)
-	case raw.MatchString("ctrl+x", "cmd+x", "alt+x"):
-		s.emitClipboard(target, event.EventCut, event.ClipboardCut)
-	case raw.MatchString("ctrl+v", "cmd+v", "alt+v"):
-		s.emit(event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste), target)
 	}
 
 	return s.outBuf
@@ -560,14 +550,6 @@ func (s *Synthesizer) backdrop(next RawBackdrop) {
 	}
 }
 
-func (s *Synthesizer) paste(text string) []Result {
-	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	ce.SetText(text)
-	s.emit(ce, s.focused())
-
-	return s.outBuf
-}
-
 // hitTest resolves the target at p, or nil if the hit tester is unset.
 func (s *Synthesizer) hitTest(p geom.Point) event.EventTarget {
 	if s.hit == nil {
@@ -665,18 +647,4 @@ func NewWindowStateChange() *event.BaseEvent {
 // typically implemented by the engine.
 type HitTester interface {
 	HitTest(x, y float32) event.EventTarget
-}
-
-func (s *Synthesizer) emitClipboard(
-	target event.EventTarget,
-	typ event.EventType,
-	ct event.ClipboardType,
-) {
-	ce := event.NewClipboardEvent(typ, ct)
-	if sp, ok := target.(event.SelectionProvider); ok {
-		if text := sp.SelectedText(); text != "" {
-			ce.SetText(text)
-		}
-	}
-	s.emit(ce, target)
 }

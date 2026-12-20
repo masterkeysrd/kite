@@ -3,7 +3,9 @@ package gfx_test
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/gfx/backend"
 
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -129,10 +131,13 @@ func TestGfxInputCopyDragSelection(t *testing.T) {
 	env.Flush()
 
 	env.DragAndDrop(8, 10, 24, 10)
-	env.Play("<Cmd+c>")
-	if len(env.Window.Clipboard().Item()["text/plain"]) == 0 {
-		t.Fatal("copy after drag selection wrote nothing to the clipboard")
-	}
+	env.Play("<Ctrl+c>")
+	domtest.Eventually(t, func() bool {
+		env.Flush()
+		items := env.Window.Clipboard().RawItems()
+
+		return len(items) != 0 && len(items[0]["text/plain"]) != 0
+	}, time.Second)
 }
 
 func TestGfxScrolledSelectionFollowsScroll(t *testing.T) {

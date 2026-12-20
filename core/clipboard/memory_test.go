@@ -1,4 +1,4 @@
-package clipboard
+package clipboard_test
 
 import (
 	"context"
@@ -7,194 +7,342 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/core/clipboard"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
-type mockScheduler struct {
-	scheduler.Scheduler
-	microtasks []func()
+// writeItem builds an unstyled write item.
+func writeItem(reps []clipboard.WriteRepresentation) clipboard.WriteItem {
+	return clipboard.WriteItem{Representations: reps}
 }
 
-var _ scheduler.Scheduler = (*mockScheduler)(nil)
-
-func (*mockScheduler) IsStopped() bool { return false }
-
-func (s *mockScheduler) QueueMicrotask(fn func()) {
-	s.microtasks = append(s.microtasks, fn)
+func rep(mime string, custom bool, data string) clipboard.WriteRepresentation {
+	return clipboard.WriteRepresentation{MIME: mime, IsCustom: custom, Data: []byte(data)}
 }
 
-func TestMemoryFormats(t *testing.T) {
-	ctx := t.Context()
-	for _, tc := range []struct {
-		name string
-		mode FormatMode
-		text bool
-		want []string
+func TestMemoryWriteModes(t *testing.T) {
+	multi := []clipboard.WriteItem{
+		writeItem([]clipboard.WriteRepresentation{
+			rep("text/html", false, "<b>x</b>"),
+			rep("text/plain", false, "x"),
+		}),
+		writeItem([]clipboard.WriteRepresentation{rep("image/png", false, "png")}),
+	}
+	noPlain := []clipboard.WriteItem{
+		writeItem([]clipboard.WriteRepresentation{
+			rep("text/html", false, "h"),
+			rep("image/png", false, "p"),
+		}),
+	}
+
+	tests := []struct {
+		name  string
+		mode  clipboard.FormatMode
+		items []clipboard.WriteItem
+		want  []map[string][]byte
 	}{
-		{name: "all", text: true, want: []string{"image/png", "text/html", plain}},
-		{name: "prefer text", mode: SingleFormat, text: true, want: []string{plain}},
-		{name: "lexical", mode: SingleFormat, want: []string{"image/png"}},
-	} {
+		{
+			name:  "all formats keeps every item",
+			mode:  clipboard.AllFormats,
+			items: multi,
+			want: []map[string][]byte{
+				{"text/html": []byte("<b>x</b>"), "text/plain": []byte("x")},
+				{"image/png": []byte("png")},
+			},
+		},
+		{
+			name:  "single format prefers plain text",
+			mode:  clipboard.SingleFormat,
+			items: multi,
+			want:  []map[string][]byte{{"text/plain": []byte("x")}},
+		},
+		{
+			name:  "single format falls back to first type",
+			mode:  clipboard.SingleFormat,
+			items: noPlain,
+			want:  []map[string][]byte{{"image/png": []byte("p")}},
+		},
+		{name: "single format with nothing", mode: clipboard.SingleFormat},
+		{
+			name: "custom formats stay apart",
+			mode: clipboard.AllFormats,
+			items: []clipboard.WriteItem{
+				writeItem([]clipboard.WriteRepresentation{
+					rep("text/html", false, "a"),
+					rep("text/html", true, "b"),
+				}),
+			},
+			want: []map[string][]byte{
+				{"text/html": []byte("a"), "web text/html": []byte("b")},
+			},
+		},
+	}
+
+	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := NewMemory(tc.mode)
-			m.Seed(Item{"old": nil})
-			item := Item{"text/html": {1}, "image/png": {2}}
-			if tc.text {
-				item[plain] = []byte("text")
+			memory := clipboard.NewMemory(tc.mode)
+			if err := memory.Write(context.Background(), tc.items); err != nil {
+				t.Fatalf("Write() error = %v", err)
 			}
-			kept, err := m.Write(ctx, item).Await(ctx)
-			if err != nil || !slices.Equal(kept, tc.want) {
-				t.Fatalf("write = %v, %v; want %v", kept, err, tc.want)
+
+			got := memory.RawItems()
+			if len(got) != len(tc.want) {
+				t.Fatalf("RawItems() = %v, want %v", got, tc.want)
 			}
-			kept[0] = "changed"
-			formats, err := m.ListFormats(ctx).Await(ctx)
-			if err != nil || !slices.Equal(formats, tc.want) {
-				t.Fatalf("formats = %v, %v; want %v", formats, err, tc.want)
-			}
-			formats[0] = "changed"
-			if _, err := m.Write(ctx, nil).Await(ctx); !errors.Is(err, ErrEmptyItem) {
-				t.Fatalf("empty write = %v", err)
-			}
-			if !slices.Equal(m.Item().Formats(), tc.want) {
-				t.Fatal("empty write or returned slice changed item")
-			}
-			if _, err := m.WriteText(ctx, "").Await(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if got := m.Item(); len(got) != 1 || got[plain] == nil || len(got[plain]) != 0 {
-				t.Fatalf("empty text = %v", got)
+
+			for i := range got {
+				if !equalRaw(got[i], tc.want[i]) {
+					t.Errorf("RawItems()[%d] = %v, want %v", i, got[i], tc.want[i])
+				}
 			}
 		})
 	}
 }
 
-func TestMemorySnapshots(t *testing.T) {
-	ctx := t.Context()
-	for _, seed := range []bool{true, false} {
-		var m Memory
-		item := Item{"data": {1}}
-		if seed {
-			m.Fail(OpWrite, "", errors.New("blocked"))
-			m.Seed(item)
-			if len(m.Calls()) != 0 {
-				t.Fatal("seed was logged")
+func equalRaw(a, b map[string][]byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+
+	for k, v := range a {
+		if w, ok := b[k]; !ok || !slices.Equal(v, w) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func TestMemoryChangeCount(t *testing.T) {
+	ctx := context.Background()
+	memory := new(clipboard.Memory)
+
+	steps := []struct {
+		name string
+		do   func()
+		bump bool
+	}{
+		{name: "write", do: func() { _ = memory.Write(ctx, nil) }, bump: true},
+		{name: "clear", do: func() { _ = memory.Clear(ctx) }, bump: true},
+		{
+			name: "seed",
+			do:   func() { memory.Seed(map[string][]byte{"text/plain": nil}) },
+			bump: true,
+		},
+		{name: "seed text", do: func() { memory.SeedText("x") }, bump: true},
+		{name: "snapshot", do: func() { _, _, _ = memory.Snapshot(ctx) }},
+		{
+			name: "read",
+			do:   func() { _, _ = memory.ReadRepresentation(ctx, 0, "text/plain", false) },
+		},
+	}
+
+	for _, step := range steps {
+		before := memory.ChangeCount()
+		step.do()
+
+		changed := memory.ChangeCount() > before
+		if changed != step.bump {
+			after := memory.ChangeCount()
+			t.Errorf("%s: count %d -> %d, bump = %v", step.name, before, after, step.bump)
+		}
+	}
+}
+
+func TestMemorySnapshotMatchesCount(t *testing.T) {
+	memory := new(clipboard.Memory)
+	memory.Seed(map[string][]byte{"text/plain": []byte("a"), "web text/x-a": []byte("b")})
+
+	count, items, err := memory.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+
+	want := []clipboard.Representation{
+		{MIME: "text/plain"},
+		{MIME: "text/x-a", IsCustom: true},
+	}
+	if count != memory.ChangeCount() || len(items) != 1 || !slices.Equal(items[0].Types, want) {
+		t.Errorf("Snapshot() = %d, %v; want %d, %v", count, items, memory.ChangeCount(), want)
+	}
+}
+
+func TestMemoryReadRepresentation(t *testing.T) {
+	memory := new(clipboard.Memory)
+	memory.Seed(map[string][]byte{"text/html": []byte("a"), "web text/html": []byte("b")})
+
+	tests := []struct {
+		name   string
+		index  int
+		mime   string
+		custom bool
+		want   string
+		wantE  error
+	}{
+		{name: "well known", mime: "text/html", want: "a"},
+		{name: "custom", mime: "text/html", custom: true, want: "b"},
+		{name: "missing type", mime: "text/plain", wantE: dom.NotFoundError},
+		{name: "missing item", index: 3, mime: "text/html", wantE: dom.NotFoundError},
+		{name: "negative item", index: -1, mime: "text/html", wantE: dom.NotFoundError},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			got, err := memory.ReadRepresentation(ctx, tc.index, tc.mime, tc.custom)
+			if !errors.Is(err, tc.wantE) || string(got) != tc.want {
+				t.Errorf("ReadRepresentation() = %q, %v; want %q, %v", got, err, tc.want, tc.wantE)
 			}
-		} else if _, err := m.Write(ctx, item).Await(ctx); err != nil {
-			t.Fatal(err)
-		}
-		item["data"][0]++
-		delete(item, "data")
-		data, err := m.Read(ctx, "data").Await(ctx)
-		if err != nil || !slices.Equal(data, []byte{1}) {
-			t.Fatalf("read = %v, %v", data, err)
-		}
-		data[0]++
-		copy := m.Item()
-		if !slices.Equal(copy["data"], []byte{1}) {
-			t.Fatal("read aliases storage")
-		}
-		copy["data"][0]++
-		delete(copy, "data")
-		if !slices.Equal(m.Item()["data"], []byte{1}) {
-			t.Fatal("item aliases storage")
-		}
-		if got, err := m.Read(ctx, plain).Await(ctx); got != nil || err != nil {
-			t.Fatalf("missing data = %v, %v", got, err)
-		}
-		if got, err := m.ReadText(ctx).Await(ctx); got != "" || err != nil {
-			t.Fatalf("missing text = %q, %v", got, err)
-		}
+		})
+	}
+}
+
+func TestMemoryReadRepresentationReturnsACopy(t *testing.T) {
+	memory := new(clipboard.Memory)
+	memory.SeedText("abc")
+
+	got, _ := memory.ReadRepresentation(context.Background(), 0, "text/plain", false)
+	got[0] = 'z'
+
+	again, _ := memory.ReadRepresentation(context.Background(), 0, "text/plain", false)
+	if string(again) != "abc" {
+		t.Errorf("stored data = %q after mutating a result", again)
+	}
+}
+
+func TestMemoryWriteSnapshotsInput(t *testing.T) {
+	memory := new(clipboard.Memory)
+	data := []byte("abc")
+
+	err := memory.Write(context.Background(), []clipboard.WriteItem{
+		{Representations: []clipboard.WriteRepresentation{{MIME: "text/plain", Data: data}}},
+	})
+	if err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+
+	data[0] = 'z'
+
+	if got := string(memory.RawItems()[0]["text/plain"]); got != "abc" {
+		t.Errorf("stored data = %q after mutating the input", got)
 	}
 }
 
 func TestMemoryFailures(t *testing.T) {
-	ctx := t.Context()
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	var m Memory
-	m.Seed(Item{plain: []byte("original")})
-	failure := errors.New("failure")
-	want := []Call{
-		{Op: OpWrite}, {Op: OpWriteText}, {Op: OpListFormats},
-		{Op: OpReadText, MIME: plain}, {Op: OpRead, MIME: "data"},
+	ctx := context.Background()
+	general := errors.New("general")
+	specific := errors.New("specific")
+
+	memory := new(clipboard.Memory)
+	memory.Seed(map[string][]byte{"text/plain": []byte("a"), "image/png": {1}})
+	memory.Fail(clipboard.OpReadRepresentation, "", general)
+	memory.Fail(clipboard.OpReadRepresentation, "image/png", specific)
+	memory.Fail(clipboard.OpWrite, "ignored", general)
+
+	if _, err := memory.ReadRepresentation(ctx, 0, "text/plain", false); !errors.Is(err, general) {
+		t.Errorf("general read failure = %v", err)
 	}
-	for _, call := range want {
-		m.Fail(call.Op, "", failure)
+
+	if _, err := memory.ReadRepresentation(ctx, 0, "image/png", false); !errors.Is(err, specific) {
+		t.Errorf("specific read failure = %v", err)
 	}
-	for _, c := range []context.Context{cancelled, ctx} {
-		_, write := m.Write(c, Item{"new": nil}).Await(ctx)
-		_, text := m.WriteText(c, "new").Await(ctx)
-		_, list := m.ListFormats(c).Await(ctx)
-		_, paste := m.ReadText(c).Await(ctx)
-		_, read := m.Read(c, "data").Await(ctx)
-		expected := failure
-		if c.Err() != nil {
-			expected = c.Err()
-		}
-		for i, err := range []error{write, text, list, paste, read} {
-			if !errors.Is(err, expected) {
-				t.Errorf("%v = %v, want %v", want[i], err, expected)
-			}
-		}
+
+	before := memory.ChangeCount()
+	if err := memory.Write(ctx, nil); !errors.Is(err, general) {
+		t.Errorf("write failure = %v", err)
 	}
-	calls := m.Calls()
-	if !slices.Equal(calls, want) || string(m.Item()[plain]) != "original" {
-		t.Fatalf("calls = %v, item = %v", calls, m.Item())
+
+	if memory.ChangeCount() != before {
+		t.Error("failed Write() advanced the change count")
 	}
-	calls[0] = Call{}
-	if !slices.Equal(m.Calls(), want) {
-		t.Fatal("log aliases storage")
+
+	memory.Fail(clipboard.OpReadRepresentation, "image/png", nil)
+	memory.Fail(clipboard.OpReadRepresentation, "", nil)
+	memory.Fail(clipboard.OpWrite, "", nil)
+
+	if _, err := memory.ReadRepresentation(ctx, 0, "image/png", false); err != nil {
+		t.Errorf("cleared read failure = %v", err)
 	}
-	for _, call := range want {
-		m.Fail(call.Op, "", nil)
-	}
-	m.Fail(OpRead, "data", failure)
-	if _, err := m.Read(ctx, "data").Await(ctx); !errors.Is(err, failure) {
-		t.Fatal("missing MIME failure")
-	}
-	if got, err := m.Read(ctx, plain).Await(ctx); err != nil || string(got) != "original" {
-		t.Fatalf("unrelated read = %q, %v", got, err)
-	}
-	m.Fail(OpRead, "data", nil)
-	if _, err := m.Read(ctx, "data").Await(ctx); err != nil {
-		t.Fatal(err)
+
+	if err := memory.Write(ctx, nil); err != nil {
+		t.Errorf("cleared write failure = %v", err)
 	}
 }
 
-func TestMemoryLoop(t *testing.T) {
-	var m Memory
-	loop := &mockScheduler{}
-	ctx := scheduler.WithScheduler(t.Context(), loop)
-	m.WriteText(ctx, "hello")
-	var got string
-	m.ReadText(ctx).Then(func(text string) { got = text }, nil)
-	if got != "" || len(loop.microtasks) != 1 {
-		t.Fatal("continuation did not wait for the loop")
+func TestMemoryCallLog(t *testing.T) {
+	ctx := context.Background()
+	memory := new(clipboard.Memory)
+	memory.SeedText("a")
+
+	_, _, _ = memory.Snapshot(ctx)
+	_, _ = memory.ReadRepresentation(ctx, 0, "text/plain", false)
+	_, _ = memory.ReadRepresentation(ctx, 0, "text/plain", true)
+	_ = memory.Write(ctx, nil)
+	_ = memory.Clear(ctx)
+
+	want := []clipboard.Call{
+		{Op: clipboard.OpSnapshot},
+		{Op: clipboard.OpReadRepresentation, MIME: "text/plain"},
+		{Op: clipboard.OpReadRepresentation, MIME: "web text/plain"},
+		{Op: clipboard.OpWrite},
+		{Op: clipboard.OpClear},
 	}
-	loop.microtasks[0]()
-	if got != "hello" {
-		t.Fatalf("text = %q", got)
+	if got := memory.Calls(); !slices.Equal(got, want) {
+		t.Errorf("Calls() = %v, want %v", got, want)
+	}
+
+	memory.ResetCalls()
+
+	if got := memory.Calls(); len(got) != 0 {
+		t.Errorf("Calls() = %v after ResetCalls()", got)
+	}
+}
+
+func TestMemoryCanceledContextIsNotLogged(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	memory := new(clipboard.Memory)
+	memory.SeedText("a")
+
+	before := memory.ChangeCount()
+
+	if _, _, err := memory.Snapshot(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("Snapshot() error = %v", err)
+	}
+
+	if err := memory.Write(ctx, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("Write() error = %v", err)
+	}
+
+	if len(memory.Calls()) != 0 || memory.ChangeCount() != before {
+		t.Errorf("canceled calls were logged or applied: %v", memory.Calls())
 	}
 }
 
 func TestMemoryConcurrent(t *testing.T) {
-	var m Memory
+	ctx := context.Background()
+	memory := new(clipboard.Memory)
+
 	var wg sync.WaitGroup
-	ctx := t.Context()
-	const workers = 32
-	for range workers {
+
+	for range 16 {
 		wg.Go(func() {
-			m.Seed(Item{plain: {1}})
-			m.Fail(OpRead, plain, nil)
-			m.WriteText(ctx, "hello")
-			m.Read(ctx, plain)
-			m.ListFormats(ctx)
-			m.Item()
-			m.Calls()
+			memory.SeedText("a")
+
+			_ = memory.Write(ctx, []clipboard.WriteItem{
+				writeItem([]clipboard.WriteRepresentation{rep("text/plain", false, "b")}),
+			})
+			_, _, _ = memory.Snapshot(ctx)
+			_, _ = memory.ReadRepresentation(ctx, 0, "text/plain", false)
+			_ = memory.RawItems()
+			_ = memory.Calls()
 		})
 	}
+
 	wg.Wait()
-	if len(m.Calls()) != workers*3 {
-		t.Fatal("lost concurrent calls")
+
+	if got := memory.ChangeCount(); got != 32 {
+		t.Errorf("ChangeCount() = %d, want 32", got)
 	}
 }

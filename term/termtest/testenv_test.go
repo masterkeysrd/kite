@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/masterkeysrd/kite/core/promise"
 	stdcolor "image/color"
 	"os"
 	"path/filepath"
@@ -27,21 +28,39 @@ import (
 )
 
 func TestEnvironmentClipboard(t *testing.T) {
-	ctx := t.Context()
 	for _, env := range []*termtest.Environment{
 		termtest.New(t, termtest.Config{}),
 		termtest.Bind(t, nil, headless.New(80, 24)),
 	} {
 		memory := env.MemoryClipboard()
-		if memory == nil || env.Clipboard() != memory {
+		if memory == nil || env.Clipboard() == nil {
 			t.Fatal("expected harness clipboard")
 		}
-		item := clipboard.Item{"image/png": {1}, event.MimeTextPlain: []byte("notes")}
-		kept, err := env.Clipboard().Write(ctx, item).Await(ctx)
-		if err != nil || len(kept) != 1 || kept[0] != event.MimeTextPlain {
-			t.Fatalf("kept = %v, error = %v", kept, err)
+		item, err := clipboard.NewItem(map[string]clipboard.ItemData{
+			"image/png":  clipboard.StringData("x"),
+			"text/plain": clipboard.StringData("notes"),
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got := memory.Item(); len(got) != 1 || string(got[event.MimeTextPlain]) != "notes" {
+		done := false
+		var failure error
+		env.Clipboard().Write(item).Then(
+			func(promise.None) { done = true },
+			func(err error) { done, failure = true, err },
+		)
+		for range 200 {
+			if done {
+				break
+			}
+			env.Flush()
+			time.Sleep(time.Millisecond)
+		}
+		if !done || failure != nil {
+			t.Fatalf("Write() done = %v, error = %v", done, failure)
+		}
+		got := memory.RawItems()
+		if len(got) != 1 || len(got[0]) != 1 || string(got[0]["text/plain"]) != "notes" {
 			t.Fatalf("item = %v", got)
 		}
 	}
@@ -55,7 +74,7 @@ func TestEnvironmentSuppliedClipboard(t *testing.T) {
 		termtest.New(t, termtest.Config{Clipboard: custom}),
 		termtest.Bind(t, app, b),
 	} {
-		if env.MemoryClipboard() != nil || env.Clipboard() != custom {
+		if env.MemoryClipboard() != nil || env.Clipboard() == nil {
 			t.Fatal("harness replaced the supplied provider")
 		}
 	}

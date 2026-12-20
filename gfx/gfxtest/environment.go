@@ -35,8 +35,8 @@ type WindowConfig struct {
 	App gfx.AppConfig
 	// Caps selects the simulated window capabilities.
 	Caps backend.Caps
-	// Clipboard overrides the default in-memory clipboard.
-	Clipboard gfx.Clipboard
+	// Clipboard overrides the default in-memory clipboard provider.
+	Clipboard gfx.ClipboardProvider
 	// NoClipboard simulates an unavailable provider when Clipboard is nil.
 	NoClipboard bool
 	// ColorScheme is the operating system's preferred scheme.

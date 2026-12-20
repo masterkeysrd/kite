@@ -20,6 +20,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	tuicore "github.com/masterkeysrd/kite/internal/term"
+	termbackend "github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
 
@@ -146,42 +147,51 @@ func TestInput_AuthorStyle_OverridesDefault(t *testing.T) {
 	}
 }
 
-// TestInput_HandlePaste verifies that dispatching a paste event inserts text
-// into the buffer.
+// newFocusedInput mounts an input holding value on a focused terminal.
+func newFocusedInput(t *testing.T, value string) (*termtest.Environment, *element.InputElement) {
+	t.Helper()
+
+	env := termtest.New(t, termtest.Config{Width: 40, Height: 5})
+	inp := element.Input(value)
+	env.Mount(inp)
+	inp.Focus()
+	env.Flush()
+
+	return env, inp
+}
+
+// TestInput_HandlePaste verifies that a host paste inserts the pasted text,
+// without line breaks, into the buffer.
 func TestInput_HandlePaste(t *testing.T) {
-	doc := term.NewDocument()
-	if term.TerminalFrom(doc) != nil {
-		t.Fatal("standalone input test requires a document without a host")
-	}
+	for _, tc := range []struct {
+		name  string
+		paste string
+		want  string
+	}{
+		{name: "text", paste: "world", want: "hello world"},
+		{name: "line breaks are dropped", paste: "a\r\nb\nc", want: "hello abc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, inp := newFocusedInput(t, "hello ")
 
-	inp := element.Input("hello ")
-	doc.AppendChild(inp)
+			env.ProcessRawEvent(&termbackend.RawPasteEvent{Text: tc.paste})
 
-	// Manually dispatch a paste event.
-	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	ce.Item["text/plain"] = []byte("world")
-
-	// Build path for dispatcher.
-	path := []event.EventTarget{doc, inp}
-	internaldom.Dispatch(nil, ce, path)
-
-	if got := inp.Value(); got != "hello world" {
-		t.Errorf("Value() after paste = %q, want %q", got, "hello world")
+			if got := inp.Value(); got != tc.want {
+				t.Errorf("Value() after paste = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
 // TestInput_HandlePaste_PreventDefault verifies that calling PreventDefault()
 // in a paste listener registered on the input cancels the default text insertion.
 func TestInput_HandlePaste_PreventDefault(t *testing.T) {
-	inp := element.Input("hello ")
+	env, inp := newFocusedInput(t, "hello ")
 	inp.AddEventListener(event.EventPaste, func(e event.Event) {
 		e.PreventDefault()
 	})
 
-	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	ce.Item["text/plain"] = []byte("world")
-
-	internaldom.Dispatch(nil, ce, []event.EventTarget{inp})
+	env.ProcessRawEvent(&termbackend.RawPasteEvent{Text: "world"})
 
 	if got := inp.Value(); got != "hello " {
 		t.Errorf("Value() after prevented paste = %q, want %q", got, "hello ")
@@ -879,41 +889,38 @@ func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
 
 	inp := element.Input("secret").WithID("pwd").WithPassword(true)
 	env.Mount(inp)
-	env.Flush()
-
+	inp.Focus()
 	inp.SetSelectionRange(0, 6)
 	env.Flush()
 
-	path := []event.EventTarget{env.Document(), inp}
-
-	env.Document().AddEventListener(event.EventCopy, func(event.Event) {
-		t.Error("masked copy propagated to document")
-	})
-	copyEv := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
-	internaldom.Dispatch(nil, copyEv, path)
-	if copyEv.Text() != "" {
-		t.Errorf("expected Copy on masked input to yield empty text, got %q", copyEv.Text())
-	}
-	if !copyEv.DefaultPrevented() || copyEv.PropagationStopped() {
-		t.Error("expected cancellation to persist but propagation flags to reset")
+	fired := map[event.EventType]int{}
+	for _, typ := range []event.EventType{event.EventCopy, event.EventCut} {
+		env.Document().AddEventListener(typ, func(e event.Event) {
+			fired[e.Type()]++
+			if e.DefaultPrevented() {
+				t.Errorf("%s was prevented by the control", e.Type())
+			}
+		})
 	}
 
-	cutEv := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
-	internaldom.Dispatch(nil, cutEv, path)
-	if cutEv.Text() != "" {
-		t.Errorf("expected Cut on masked input to yield empty text, got %q", cutEv.Text())
+	env.Press("c", key.ModCtrl)
+	env.Press("x", key.ModCtrl)
+
+	if fired[event.EventCopy] != 1 || fired[event.EventCut] != 1 {
+		t.Errorf("fired = %v, want one copy and one cut", fired)
 	}
 	if inp.Value() != "secret" {
-		t.Errorf("expected Cut on masked input not to delete value, got %v", inp.Value())
+		t.Errorf("expected cut on masked input not to delete value, got %v", inp.Value())
+	}
+	if calls := env.MemoryClipboard().Calls(); len(calls) != 0 {
+		t.Errorf("masked copy and cut touched the clipboard: %v", calls)
 	}
 
-	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	pasteEv.SetText("123")
-	internaldom.Fire(inp, pasteEv)
+	env.ProcessRawEvent(&termbackend.RawPasteEvent{Text: "123"})
 	env.Flush()
 
 	if inp.Value() != "123" {
-		t.Errorf("expected Paste to replace selection with %q, got %v", "123", inp.Value())
+		t.Errorf("expected paste to replace selection with %q, got %v", "123", inp.Value())
 	}
 	termtest.ExpectScreen(t, env).
 		ToContainText("•••").

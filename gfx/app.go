@@ -93,8 +93,9 @@ func (a *App) sharedFonts() *FontRegistry {
 	return a.fonts
 }
 
-// clipboard returns the app's clipboard, defaulting to the OS clipboard.
-func (a *App) clipboard() Clipboard {
+// clipboard returns the app's clipboard provider, defaulting to the OS
+// clipboard.
+func (a *App) clipboard() ClipboardProvider {
 	if a.cfg.Clipboard != nil {
 		return a.cfg.Clipboard
 	}

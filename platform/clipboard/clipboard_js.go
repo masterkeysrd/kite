@@ -6,16 +6,14 @@ import (
 	"context"
 	"errors"
 	"syscall/js"
-
-	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 )
 
-type browserBackend struct{}
+type browserBackend struct{ *changeCounter }
 
 var _ platformBackend = browserBackend{}
 
 func newPlatformBackend() platformBackend {
-	return browserBackend{}
+	return browserBackend{changeCounter: new(changeCounter)}
 }
 
 func browserClipboard(ctx context.Context) (js.Value, error) {
@@ -162,13 +160,40 @@ func (browserBackend) read(ctx context.Context, mime string) (data []byte, err e
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		data = make([]byte, bytes.Length())
 		js.CopyBytesToGo(data, bytes)
+
 		return data, nil
 	}
-	return nil, ErrUnsupported
+
+	return nil, errNotPresent
 }
 
-func (browserBackend) write(ctx context.Context, item coreclip.Item) (kept []string, err error) {
+func (b browserBackend) clear(ctx context.Context) (err error) {
 	defer catchException(&err)
+	board, err := browserClipboard(ctx)
+	if err != nil {
+		return err
+	}
+
+	if board.Get("writeText").Type() != js.TypeFunction {
+		return ErrUnsupported
+	}
+
+	if _, err := await(ctx, board.Call("writeText", "")); err != nil {
+		return err
+	}
+
+	b.bump()
+
+	return nil
+}
+
+func (b browserBackend) write(ctx context.Context, item payloads) (kept []string, err error) {
+	defer catchException(&err)
+	defer func() {
+		if err == nil {
+			b.bump()
+		}
+	}()
 	board, err := browserClipboard(ctx)
 	if err != nil {
 		return nil, err
@@ -192,7 +217,7 @@ func (browserBackend) write(ctx context.Context, item coreclip.Item) (kept []str
 
 	payloads := js.Global().Get("Object").New()
 	var formats []string
-	for _, mime := range item.Formats() {
+	for _, mime := range item.formats() {
 		if !browserSupports(ctor, mime) {
 			continue
 		}

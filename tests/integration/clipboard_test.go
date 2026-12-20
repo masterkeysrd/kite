@@ -6,9 +6,11 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	gfxbackend "github.com/masterkeysrd/kite/gfx/backend"
@@ -21,36 +23,61 @@ import (
 	termelement "github.com/masterkeysrd/kite/term/element"
 )
 
+const clipboardWait = 2 * time.Second
+
 type clipboardCounts struct {
-	lists, writes, textWrites int
-	reads                     map[string]int
+	lists, writes, clears int
+	reads                 map[string]int
 }
 
 func countCalls(board *clipboard.Memory) clipboardCounts {
 	counts := clipboardCounts{reads: make(map[string]int)}
 	for _, call := range board.Calls() {
 		switch call.Op {
-		case clipboard.OpReadText, clipboard.OpRead:
+		case clipboard.OpReadRepresentation:
 			counts.reads[call.MIME]++
-		case clipboard.OpListFormats:
+		case clipboard.OpSnapshot:
 			counts.lists++
 		case clipboard.OpWrite:
 			counts.writes++
-		case clipboard.OpWriteText:
-			counts.textWrites++
+		case clipboard.OpClear:
+			counts.clears++
 		}
 	}
 
 	return counts
 }
 
-func pasteBoard(item clipboard.Item, fail string) *clipboard.Memory {
+// firstItem returns the first stored item of board, or an empty one.
+func firstItem(board *clipboard.Memory) map[string][]byte {
+	items := board.RawItems()
+	if len(items) == 0 {
+		return map[string][]byte{}
+	}
+
+	return items[0]
+}
+
+// settleFrames steps the loop several times so that provider work done on a
+// worker can settle on the loop.
+func settleFrames(step func()) {
+	const frames = 20
+
+	for range frames {
+		step()
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func pasteBoard(item map[string][]byte, fail string) *clipboard.Memory {
 	board := new(clipboard.Memory)
-	board.Seed(item)
+	if len(item) != 0 {
+		board.Seed(item)
+	}
 	if fail == "list" {
-		board.Fail(clipboard.OpListFormats, "", errors.ErrUnsupported)
+		board.Fail(clipboard.OpSnapshot, "", errors.ErrUnsupported)
 	} else if fail != "" {
-		board.Fail(clipboard.OpRead, fail, errors.ErrUnsupported)
+		board.Fail(clipboard.OpReadRepresentation, fail, errors.ErrUnsupported)
 	}
 
 	return board
@@ -70,7 +97,7 @@ type clipboardHost struct {
 func newClipboardHost(
 	t *testing.T,
 	port string,
-	board clipboard.Clipboard,
+	board clipboard.Provider,
 	text string,
 ) clipboardHost {
 	if port == "term" {
@@ -86,7 +113,7 @@ func newClipboardHost(
 			disable:    func() { field.SetDisabled(true) },
 			press:      func(k key.Key) { app.ProcessRawEvent(&termbackend.RawKeyEvent{Key: k}) },
 			raw:        func(s string) { app.ProcessRawEvent(&termbackend.RawPasteEvent{Text: s}) },
-			flush:      app.Frame,
+			flush:      func() { settleFrames(app.Frame) },
 		}
 	}
 
@@ -106,36 +133,64 @@ func newClipboardHost(
 		disable:    func() { field.SetDisabled(true) },
 		press:      func(k key.Key) { win.HandleBackendInput(&gfxbackend.RawKeyEvent{Key: k}) },
 		raw:        func(s string) { win.HandleBackendInput(&gfxbackend.RawPasteEvent{Text: s}) },
-		flush:      func() { win.StepFrame() },
+		flush:      func() { settleFrames(func() { win.StepFrame() }) },
 	}
 }
+
+// waitFor steps the host until cond holds.
+func (h clipboardHost) waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+
+	domtest.Eventually(t, func() bool {
+		h.flush()
+
+		return cond()
+	}, clipboardWait)
+}
+
+var clipboardEventTypes = []event.EventType{event.EventCopy, event.EventCut, event.EventPaste}
+
+func ctrl(code rune) key.Key { return key.Key{Code: code, Mod: key.ModCtrl} }
 
 type copyCase struct {
 	name      string
 	selection bool
 	control   bool
-	disabled  bool
 	prevent   bool
-	data      clipboard.Item
-	want      clipboard.Item
+	clear     bool
+	gfxOnly   bool
+	data      map[string][]byte
+	want      map[string][]byte
+	wantClear bool
 }
 
 func TestHostCopyCut(t *testing.T) {
-	plain := clipboard.Item{"text/plain": []byte("Clipboard")}
-	local := clipboard.Item{"text/plain": []byte("Local Selection")}
-	rich := clipboard.Item{"text/plain": []byte("x"), "text/html": []byte("<b>x</b>")}
+	plain := map[string][]byte{"text/plain": []byte("Clipboard")}
+	local := map[string][]byte{"text/plain": []byte("Local Selection")}
+	rich := map[string][]byte{"text/plain": []byte("x"), "text/html": []byte("<b>x</b>")}
+
 	for _, port := range []string{"gfx", "term"} {
 		for _, action := range []event.EventType{event.EventCopy, event.EventCut} {
+			copying := action == event.EventCopy
+			documentWant := plain
+			if !copying {
+				documentWant = nil
+			}
+
 			for _, tc := range []copyCase{
-				{name: "document", selection: true, want: plain},
+				{name: "document", selection: true, gfxOnly: true, want: documentWant},
 				{name: "editable", control: true, selection: true, want: local},
 				{name: "custom", selection: true, prevent: true, data: local, want: local},
 				{name: "formats", selection: true, prevent: true, data: rich, want: rich},
-				{name: "ignored", selection: true, data: rich, want: plain},
+				{name: "ignored", selection: true, gfxOnly: true, data: rich, want: documentWant},
 				{name: "cancel", selection: true, prevent: true},
+				{name: "clear", selection: true, prevent: true, clear: true, wantClear: true},
 				{name: "empty"},
-				{name: "disabled", selection: true, disabled: true},
 			} {
+				if tc.gfxOnly && port == "term" {
+					continue
+				}
+
 				t.Run(port+"/"+string(action)+"/"+tc.name, func(t *testing.T) {
 					checkCopy(t, port, action, tc)
 				})
@@ -146,6 +201,8 @@ func TestHostCopyCut(t *testing.T) {
 
 func checkCopy(t *testing.T, port string, action event.EventType, tc copyCase) {
 	board := new(clipboard.Memory)
+	board.SeedText("previous")
+
 	h := newClipboardHost(t, port, board, "Local Selection!")
 	if tc.selection {
 		text := h.doc.CreateTextNode("Hello Clipboard")
@@ -156,54 +213,69 @@ func checkCopy(t *testing.T, port string, action event.EventType, tc copyCase) {
 	}
 	if tc.control {
 		h.selectText(0, 15)
-	}
-	if tc.disabled {
-		h.disable()
+	} else {
+		h.field.Blur()
 	}
 
 	var seen *event.ClipboardEvent
+	board.ResetCalls()
 	h.doc.AddEventListener(action, func(ev event.Event) {
-		counts := countCalls(board)
-		if counts.writes+counts.textWrites != 0 {
+		if counts := countCalls(board); counts.writes+counts.clears != 0 {
 			t.Error("write before dispatch finished")
 		}
+
 		seen, _ = ev.(*event.ClipboardEvent)
 		if seen == nil {
 			t.Fatalf("unexpected %T", ev)
 		}
-		maps.Copy(seen.Item, tc.data)
+		if got := seen.ClipboardData().Types(); len(got) != 0 {
+			t.Errorf("clipboardData starts with %v, want empty", got)
+		}
+		for mime, payload := range tc.data {
+			seen.ClipboardData().SetData(mime, string(payload))
+		}
+		if tc.clear {
+			seen.ClipboardData().ClearData("")
+		}
 		if tc.prevent {
 			seen.PreventDefault()
 		}
 	})
+
 	code := 'c'
 	if action == event.EventCut {
 		code = 'x'
 	}
-	h.press(key.Key{Code: code, Mod: key.ModCtrl})
-	h.flush()
+	h.press(ctrl(code))
 
-	wantWrites := 0
-	if len(tc.want) > 0 {
-		wantWrites = 1
-		if seen == nil || !maps.EqualFunc(seen.Item, tc.want, bytes.Equal) {
-			t.Errorf("event = %v, want %q", seen, tc.want)
+	if tc.want != nil || tc.wantClear {
+		h.waitFor(t, func() bool {
+			item := firstItem(board)
+			if tc.wantClear {
+				return len(board.RawItems()) == 0
+			}
+
+			return maps.EqualFunc(item, tc.want, bytes.Equal)
+		})
+	} else {
+		h.flush()
+		if counts := countCalls(board); counts.writes+counts.clears != 0 {
+			t.Errorf("unexpected clipboard changes: %v", board.Calls())
+		}
+		if got := firstItem(board)["text/plain"]; string(got) != "previous" {
+			t.Errorf("clipboard = %q, want it unchanged", got)
 		}
 	}
-	counts := countCalls(board)
-	if counts.writes != wantWrites || counts.textWrites != 0 {
-		t.Errorf(
-			"Write=%d WriteText=%d; want %d and 0",
-			counts.writes,
-			counts.textWrites,
-			wantWrites,
-		)
+
+	if seen == nil {
+		t.Fatal("clipboard event did not fire")
 	}
-	if item := board.Item(); !maps.EqualFunc(item, tc.want, bytes.Equal) {
-		t.Errorf("clipboard = %q, want %q", item, tc.want)
+	if seen.DefaultPrevented() != tc.prevent {
+		t.Errorf("DefaultPrevented() = %v, want %v", seen.DefaultPrevented(), tc.prevent)
 	}
+
 	wantValue := "Local Selection!"
-	if tc.control && action == event.EventCut {
+	if tc.control && action == event.EventCut && !tc.prevent {
 		wantValue = "!"
 	}
 	if h.value() != wantValue {
@@ -213,35 +285,40 @@ func checkCopy(t *testing.T, port string, action event.EventType, tc copyCase) {
 
 type pasteCase struct {
 	name, fail, raw, text string
-	item                  clipboard.Item
-	formats               []string
-	disabled, prevent     bool
-	reads                 int
+	item                  map[string][]byte
+	types                 []string
+	files                 int
+	prevent               bool
+	lists                 int
 }
 
 func TestHostPaste(t *testing.T) {
-	both := clipboard.Item{"text/plain": []byte("system"), "image/png": []byte("PNG")}
-	image := clipboard.Item{"image/png": []byte("PNG")}
-	all := []string{"image/png", "text/plain"}
+	both := map[string][]byte{"text/plain": []byte("system"), "image/png": []byte("PNG")}
+	image := map[string][]byte{"image/png": []byte("PNG")}
+	html := map[string][]byte{"text/plain": []byte("t"), "text/html": []byte("<b>t</b>")}
+	all := []string{"text/plain", "Files"}
+
 	for _, port := range []string{"gfx", "term"} {
 		for _, tc := range []pasteCase{
-			{name: "insert", item: both, formats: all, text: "system", reads: 1},
-			{name: "prevent", item: both, formats: all, text: "system", reads: 1, prevent: true},
-			{name: "raw", item: both, formats: all, raw: "raw", text: "raw"},
-			{name: "union", item: image, formats: all, raw: "raw", text: "raw"},
-			{name: "image only", item: image, formats: []string{"image/png"}},
-			{name: "disabled", item: both, disabled: true},
-			{name: "empty"},
-			{name: "list error", item: both, fail: "list"},
-			{name: "text error", item: both, formats: all, fail: "text/plain", reads: 1},
+			{name: "insert", item: both, types: all, files: 1, text: "system", lists: 1},
 			{
-				name:    "raw list error",
-				item:    both,
-				formats: []string{"text/plain"},
-				fail:    "list",
-				raw:     "raw",
-				text:    "raw",
+				name: "prevent", item: both, types: all, files: 1,
+				text: "system", lists: 1, prevent: true,
 			},
+			{
+				name: "html", item: html, text: "t", lists: 1,
+				types: []string{"text/html", "text/plain"},
+			},
+			{name: "raw", item: both, raw: "raw", types: []string{"text/plain"}, text: "raw"},
+			{name: "image only", item: image, types: []string{"Files"}, files: 1, lists: 1},
+			{name: "empty", lists: 1},
+			{name: "list error", item: both, fail: "list", lists: 1},
+			{
+				name: "text error", item: both, fail: "text/plain",
+				types: []string{"Files"}, files: 1, lists: 1,
+			},
+			{name: "raw ignores a failing list", item: both, fail: "list", raw: "raw",
+				types: []string{"text/plain"}, text: "raw"},
 		} {
 			t.Run(port+"/"+tc.name, func(t *testing.T) { checkPaste(t, port, tc) })
 		}
@@ -251,154 +328,135 @@ func TestHostPaste(t *testing.T) {
 func checkPaste(t *testing.T, port string, tc pasteCase) {
 	board := pasteBoard(tc.item, tc.fail)
 	h := newClipboardHost(t, port, board, "")
-	lists := 1
-	if tc.disabled {
-		h.disable()
-		lists = 0
-	}
-	want := clipboard.Item{}
-	if tc.text != "" {
-		want[event.MimeTextPlain] = []byte(tc.text)
-	}
 
-	captures, bubbles := 0, 0
+	fired := 0
+	var capture, bubble []string
 	h.doc.AddEventListener(event.EventPaste, func(ev event.Event) {
-		captures++
-		ce, ok := ev.(*event.ClipboardEvent)
-		if !ok || !maps.EqualFunc(ce.Item, want, bytes.Equal) || ev.Target() != h.field {
-			t.Fatalf("first listener got %v, want %q on field", ev, want)
+		fired++
+		ce := ev.(*event.ClipboardEvent)
+		data := ce.ClipboardData()
+		capture = data.Types()
+		if got := data.GetData("text/plain"); got != tc.text {
+			t.Errorf("GetData(text/plain) = %q, want %q", got, tc.text)
 		}
-		if !slices.Equal(ce.Formats(), tc.formats) || ce.Text() != tc.text {
-			t.Errorf("formats=%v text=%q", ce.Formats(), ce.Text())
+		if len(data.Files()) != tc.files {
+			t.Errorf("Files() = %d, want %d", len(data.Files()), tc.files)
+		}
+		if ev.Target() != h.field {
+			t.Errorf("target = %v, want the field", ev.Target())
+		}
+
+		data.SetData("text/plain", "mutated")
+		if got := data.GetData("text/plain"); got != tc.text {
+			t.Errorf("SetData changed read-only data to %q", got)
 		}
 	}, event.Capture())
 	h.doc.AddEventListener(event.EventPaste, func(ev event.Event) {
-		bubbles++
+		bubble = ev.(*event.ClipboardEvent).ClipboardData().Types()
 		if tc.prevent {
 			ev.PreventDefault()
 		}
 	})
+
 	if tc.raw != "" {
 		h.raw(tc.raw)
 	} else {
-		h.press(key.Key{Code: 'v', Mod: key.ModCtrl})
+		h.press(ctrl('v'))
 	}
-	h.flush()
 
-	wantCount := min(1, len(tc.formats))
-	if captures != wantCount || bubbles != wantCount {
-		t.Errorf("capture=%d bubble=%d want %d each", captures, bubbles, wantCount)
-	}
-	reads := make(map[string]int)
-	if tc.reads > 0 {
-		reads[event.MimeTextPlain] = tc.reads
-	}
-	counts := countCalls(board)
-	if counts.lists != lists || !maps.Equal(counts.reads, reads) {
-		t.Errorf("lists=%d reads=%v; want %d and %v", counts.lists, counts.reads, lists, reads)
-	}
 	value := tc.text
 	if tc.prevent {
 		value = ""
 	}
-	if h.value() != value {
-		t.Errorf("value=%q want %q", h.value(), value)
+	h.waitFor(t, func() bool { return fired == 1 && h.value() == value })
+
+	if !slices.Equal(capture, tc.types) || !slices.Equal(bubble, tc.types) {
+		t.Errorf("types = %v / %v, want %v", capture, bubble, tc.types)
+	}
+	if counts := countCalls(board); counts.lists != tc.lists {
+		t.Errorf("snapshots = %d, want %d", counts.lists, tc.lists)
 	}
 }
 
-type imageCase struct {
-	name, fail, raw, inserted string
-}
-
-func TestHostPasteRead(t *testing.T) {
-	for _, port := range []string{"gfx", "term"} {
-		for _, tc := range []imageCase{
-			{name: "image"},
-			{name: "raw image", raw: "raw"},
-			{name: "text failed", fail: "text/plain"},
-			{name: "image failed", fail: "image/png", inserted: "system"},
-		} {
-			t.Run(port+"/"+tc.name, func(t *testing.T) { checkImagePaste(t, port, tc) })
-		}
-	}
-}
-
-func checkImagePaste(t *testing.T, port string, tc imageCase) {
-	item := clipboard.Item{"text/plain": []byte("system"), "image/png": []byte("PNG")}
-	board := pasteBoard(item, tc.fail)
-	h := newClipboardHost(t, port, board, "")
-	var image []byte
-	var failure error
-	bubbled := false
-	h.field.AddEventListener(event.EventPaste, func(ev event.Event) {
-		ce := ev.(*event.ClipboardEvent)
-		counts := countCalls(board)
-		if !slices.Contains(ce.Formats(), "image/png") || counts.reads["image/png"] != 0 {
-			t.Fatal("expected an offered, unread image")
-		}
-		if tc.fail != "image/png" {
-			ce.PreventDefault()
-		}
-		ce.Read("image/png").Then(func(data []byte) {
-			if !bubbled || h.doc.ActiveElement() != h.field {
-				t.Error("read did not run on the host loop after propagation")
-			}
-			image = data
-		}, func(err error) { failure = err })
-	})
-	h.doc.AddEventListener(event.EventPaste, func(event.Event) { bubbled = true })
-	reads := map[string]int{"image/png": 1}
-	if tc.raw != "" {
-		h.raw(tc.raw)
-	} else {
-		reads["text/plain"] = 1
-		h.press(key.Key{Code: 'v', Mod: key.ModCtrl})
-	}
-	h.flush()
-
-	if !bubbled || h.value() != tc.inserted {
-		t.Errorf("bubble=%v value=%q want %q", bubbled, h.value(), tc.inserted)
-	}
-	counts := countCalls(board)
-	if counts.lists != 1 || !maps.Equal(counts.reads, reads) {
-		t.Errorf("list=%d reads=%v want %v", counts.lists, counts.reads, reads)
-	}
-	if tc.fail == "image/png" {
-		if !errors.Is(failure, errors.ErrUnsupported) || image != nil {
-			t.Errorf("expected only image rejection, got %q %v", image, failure)
-		}
-	} else if string(image) != "PNG" || failure != nil {
-		t.Errorf("image=%q failure=%v", image, failure)
-	}
-}
-
-func TestHostReadAfterPaste(t *testing.T) {
+func TestHostPasteOnDisabledField(t *testing.T) {
 	for _, port := range []string{"gfx", "term"} {
 		t.Run(port, func(t *testing.T) {
-			board := pasteBoard(clipboard.Item{"image/png": []byte("old")}, "")
+			board := pasteBoard(map[string][]byte{"text/plain": []byte("system")}, "")
 			h := newClipboardHost(t, port, board, "")
-			var paste *event.ClipboardEvent
-			h.field.AddEventListener(event.EventPaste, func(ev event.Event) {
-				paste, _ = ev.(*event.ClipboardEvent)
-			})
-			h.raw("raw")
+			h.disable()
+
+			h.press(ctrl('v'))
 			h.flush()
-			if paste == nil {
-				t.Fatal("missing paste")
+
+			if got := h.value(); got != "" {
+				t.Errorf("a disabled field accepted %q", got)
+			}
+		})
+	}
+}
+
+func TestHostCopyThenPasteKeepsOrder(t *testing.T) {
+	for _, port := range []string{"gfx", "term"} {
+		t.Run(port, func(t *testing.T) {
+			board := new(clipboard.Memory)
+			h := newClipboardHost(t, port, board, "abc")
+			h.selectText(0, 3)
+
+			h.press(ctrl('c'))
+			h.selectText(3, 3)
+			h.press(ctrl('v'))
+
+			h.waitFor(t, func() bool { return h.value() == "abcabc" })
+		})
+	}
+}
+
+func TestHostKeydownPreventDefaultSuppressesShortcuts(t *testing.T) {
+	for _, port := range []string{"gfx", "term"} {
+		t.Run(port, func(t *testing.T) {
+			board := pasteBoard(map[string][]byte{"text/plain": []byte("system")}, "")
+			h := newClipboardHost(t, port, board, "abc")
+			h.selectText(0, 3)
+			board.ResetCalls()
+
+			fired := 0
+			h.doc.AddEventListener(event.EventKeyDown, func(ev event.Event) { ev.PreventDefault() })
+			for _, typ := range clipboardEventTypes {
+				h.doc.AddEventListener(typ, func(event.Event) { fired++ })
 			}
 
-			board.Seed(clipboard.Item{"image/png": []byte("new")})
-			var text, image string
-			paste.Read("text/plain").Then(func(b []byte) { text = string(b) }, nil)
-			paste.Read("image/png").Then(func(b []byte) { image = string(b) }, nil)
-			if text != "" || image != "" {
-				t.Fatal("callback ran outside the host loop")
+			for _, code := range []rune{'c', 'x', 'v'} {
+				h.press(ctrl(code))
 			}
 			h.flush()
-			reads := map[string]int{"image/png": 1}
-			counts := countCalls(board)
-			if text != "raw" || image != "new" || !maps.Equal(counts.reads, reads) {
-				t.Fatalf("text=%q image=%q reads=%v", text, image, counts.reads)
+
+			if calls := board.Calls(); fired != 0 || len(calls) != 0 || h.value() != "abc" {
+				t.Errorf("fired=%d calls=%v value=%q; want no effect", fired, calls, h.value())
+			}
+		})
+	}
+}
+
+func TestHostSyntheticClipboardEventsAreInert(t *testing.T) {
+	for _, port := range []string{"gfx", "term"} {
+		t.Run(port, func(t *testing.T) {
+			board := pasteBoard(map[string][]byte{"text/plain": []byte("system")}, "")
+			h := newClipboardHost(t, port, board, "abc")
+			h.selectText(0, 3)
+			board.ResetCalls()
+
+			for _, typ := range clipboardEventTypes {
+				ev := event.NewClipboardEvent(typ, event.ClipboardEventInit{
+					Bubbles:    true,
+					Cancelable: true,
+				})
+				ev.ClipboardData().SetData("text/plain", "synthetic")
+				h.field.DispatchEvent(ev)
+			}
+			h.flush()
+
+			if calls := board.Calls(); len(calls) != 0 || h.value() != "abc" {
+				t.Errorf("calls=%v value=%q; want synthetic events to be inert", calls, h.value())
 			}
 		})
 	}

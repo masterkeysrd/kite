@@ -100,7 +100,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 			Value: "prefix:",
 			OnPasteCapture: func(ev *event.ClipboardEvent) {
 				order = append(order, "capture")
-				captured = ev.Text()
+				captured = ev.ClipboardData().GetData("text/plain")
 				ev.PreventDefault()
 			},
 			OnPaste: func(ev *event.ClipboardEvent) {
@@ -130,7 +130,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 			ID:    "inp",
 			Value: "init",
 			OnPasteCapture: func(ev *event.ClipboardEvent) {
-				captured = ev.Text()
+				captured = ev.ClipboardData().GetData("text/plain")
 				ev.PreventDefault()
 			},
 		}), termtest.Config{})
@@ -324,6 +324,18 @@ func TestTextArea_And_Input_OnSelectionChange(t *testing.T) {
 	})
 }
 
+// newClipboardEvent returns an untrusted bubbling clipboard event carrying text.
+func newClipboardEvent(typ event.EventType, text string) *event.ClipboardEvent {
+	ev := event.NewClipboardEvent(typ, event.ClipboardEventInit{Bubbles: true})
+	ev.ClipboardData().SetData("text/plain", text)
+
+	return ev
+}
+
+func clipboardText(e *event.ClipboardEvent) string {
+	return e.ClipboardData().GetData("text/plain")
+}
+
 func TestElementProps_NewEventListeners(t *testing.T) {
 	doc := term.NewDocument()
 	container := element.NewBox(doc)
@@ -340,33 +352,30 @@ func TestElementProps_NewEventListeners(t *testing.T) {
 	defer root.Unmount()
 
 	root.Render(ui.Box(ui.BoxProps{
-		OnPaste:    func(e *event.ClipboardEvent) { pastedText = e.Text() },
-		OnCopy:     func(e *event.ClipboardEvent) { copiedText = e.Text() },
-		OnCut:      func(e *event.ClipboardEvent) { cutText = e.Text() },
+		OnPaste:    func(e *event.ClipboardEvent) { pastedText = clipboardText(e) },
+		OnCopy:     func(e *event.ClipboardEvent) { copiedText = clipboardText(e) },
+		OnCut:      func(e *event.ClipboardEvent) { cutText = clipboardText(e) },
 		OnFocusIn:  func(e *event.FocusEvent) { focusIn++ },
 		OnFocusOut: func(e *event.FocusEvent) { focusOut++ },
 	}))
 
 	box := container.FirstChild().(element.Element)
 
-	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
-	pasteEv.SetText("pasted")
+	pasteEv := newClipboardEvent(event.EventPaste, "pasted")
 	internaldom.Dispatch(
 		nil,
 		pasteEv,
 		[]event.EventTarget{box},
 	)
 
-	copyEv := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
-	copyEv.SetText("copied")
+	copyEv := newClipboardEvent(event.EventCopy, "copied")
 	internaldom.Dispatch(
 		nil,
 		copyEv,
 		[]event.EventTarget{box},
 	)
 
-	cutEv := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
-	cutEv.SetText("cut")
+	cutEv := newClipboardEvent(event.EventCut, "cut")
 	internaldom.Dispatch(
 		nil,
 		cutEv,

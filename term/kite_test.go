@@ -1,6 +1,7 @@
 package term
 
 import (
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"reflect"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ func TestAppOptions(t *testing.T) {
 	provider := New(headless.New(80, 24))
 	t.Cleanup(provider.Stop)
 
-	cb := TerminalFrom(provider.Document()).Clipboard()
+	cb := new(clipboard.Memory)
 	clk := RealClock()
 	base := Options{MacroTaskBudget: 13, NumWorkers: 7}
 	opts := []AppOption{

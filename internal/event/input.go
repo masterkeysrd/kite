@@ -42,7 +42,8 @@ type RawComposition struct {
 
 func (*RawComposition) rawInput() {}
 
-// RawPaste delivers text pasted by the host.
+// RawPaste delivers text pasted by the host. The Synthesizer ignores it: the
+// host runs the paste action itself with this text as the clipboard.
 type RawPaste struct{ Text string }
 
 func (*RawPaste) rawInput() {}
@@ -116,8 +117,3 @@ type RawBackdrop struct {
 }
 
 func (*RawBackdrop) rawInput() {}
-
-// RawClipboard delivers clipboard text to the focused target.
-type RawClipboard struct{ Content string }
-
-func (*RawClipboard) rawInput() {}

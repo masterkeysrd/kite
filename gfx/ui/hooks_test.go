@@ -342,8 +342,8 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 		Headless: gfxtest.WindowConfig{Width: 200, Height: 100},
 	})
 	uitest.Mount(t, env, Probe(&gotDefault))
-	if board := env.Window.Clipboard(); board == nil || gotDefault != board {
-		t.Fatalf("UseClipboard() = %v, want harness clipboard %v", gotDefault, board)
+	if want := env.Window.Platform().Clipboard(); want == nil || gotDefault != want {
+		t.Fatalf("UseClipboard() = %v, want window clipboard %v", gotDefault, want)
 	}
 
 	fake := new(clipboard.Memory)
@@ -355,8 +355,11 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 		},
 	})
 	uitest.Mount(t, envBound, Probe(&gotBound))
-	if gotBound != gfx.Clipboard(fake) {
-		t.Fatalf("UseClipboard() = %v, want %v", gotBound, fake)
+	if want := envBound.Window.Platform().Clipboard(); want == nil || gotBound != want {
+		t.Fatalf("UseClipboard() = %v, want window clipboard %v", gotBound, want)
+	}
+	if envBound.Window.Platform().ClipboardProvider() != fake {
+		t.Fatal("window clipboard does not wrap the supplied provider")
 	}
 }
 

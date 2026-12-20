@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 
-	coreclip "github.com/masterkeysrd/kite/core/clipboard"
-
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"golang.org/x/image/tiff"
@@ -61,6 +59,24 @@ func darwinType(mime string) string {
 	return mime
 }
 
+func (b *darwinBackend) changeCount() uint64 {
+	defer foundation.LockThreadWithPool()()
+
+	return uint64(b.board().ChangeCount())
+}
+
+func (b *darwinBackend) clear(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	pasteboardAccess.Lock()
+	defer pasteboardAccess.Unlock()
+	defer foundation.LockThreadWithPool()()
+	b.board().ClearContents()
+
+	return nil
+}
+
 func (b *darwinBackend) listFormats(ctx context.Context) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -104,11 +120,11 @@ func (b *darwinBackend) read(ctx context.Context, mime string) ([]byte, error) {
 		return data, nil
 	}
 	if mime != "image/png" {
-		return nil, nil
+		return nil, errNotPresent
 	}
 	data, ok := pb.DataForType("public.tiff")
 	if !ok {
-		return nil, nil
+		return nil, errNotPresent
 	}
 	img, err := tiff.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -123,7 +139,7 @@ func (b *darwinBackend) read(ctx context.Context, mime string) ([]byte, error) {
 
 var pasteboardAccess sync.RWMutex
 
-func (b *darwinBackend) write(ctx context.Context, item coreclip.Item) ([]string, error) {
+func (b *darwinBackend) write(ctx context.Context, item payloads) ([]string, error) {
 	pasteboardAccess.Lock()
 	defer pasteboardAccess.Unlock()
 	defer foundation.LockThreadWithPool()()

@@ -5,9 +5,11 @@
 // input from reusable sample buffers, runs resize and scroll notifications,
 // advances animations and runs a snapshot of frame callbacks before rendering.
 //
-// [DispatchClipboard] lists paste formats, loads only missing plain text and
-// writes copy and cut results on the host loop. [SelectionDrag] uses the host
-// layout after mouse dispatch to update the document's selection.
+// [RunClipboardAction] runs the W3C copy, cut and paste actions after a
+// shortcut keydown goes unprevented: it fires the trusted clipboard event on
+// the host loop, then writes the clipboard or edits the target control unless
+// a listener prevented it. [SelectionDrag] uses the host layout after mouse
+// dispatch to update the document's selection.
 //
 // Sync projects the DOM
 // into a render tree, Style resolves computed styles, and Layout builds fragments.

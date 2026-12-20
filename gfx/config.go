@@ -33,8 +33,9 @@ type AppConfig struct {
 	// system registry is created lazily and shared by all surfaces.
 	Fonts *FontRegistry
 	// Clipboard is the clipboard provider shared by every window and panel.
-	// Nil installs the operating system's clipboard (platform/clipboard).
-	Clipboard Clipboard
+	// Each surface wraps it in its own [Clipboard]. Nil installs the
+	// operating system's clipboard (platform/clipboard).
+	Clipboard ClipboardProvider
 	// ColorSchemePreference sets the default app-level color-scheme override
 	// inherited by windows and panels that do not specify their own preference.
 	ColorSchemePreference Preference

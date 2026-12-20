@@ -44,9 +44,14 @@ type Environment struct {
 	memory        *clipboard.Memory
 }
 
-// MemoryClipboard returns the single-format clipboard installed by the
-// harness, or nil for a supplied provider or an existing app.
+// MemoryClipboard returns the single-format clipboard provider installed by
+// the harness, or nil for a supplied provider or an existing app.
 func (e *Environment) MemoryClipboard() *clipboard.Memory { return e.memory }
+
+// Clipboard returns the W3C clipboard the terminal exposes to documents.
+func (e *Environment) Clipboard() clipboard.Clipboard {
+	return term.TerminalFrom(e.Document()).Clipboard()
+}
 
 // Screen searches the terminal document and its overlays.
 func (e *Environment) Screen() domtest.Screen { return e.Queries.Bind(e.tb) }
@@ -95,8 +100,8 @@ type Config struct {
 	Caps backend.Caps
 	// Clock optionally controls host deadlines and frame timestamps.
 	Clock term.Clock
-	// Clipboard overrides the single-format in-memory clipboard.
-	Clipboard term.Clipboard
+	// Clipboard overrides the single-format in-memory clipboard provider.
+	Clipboard term.ClipboardProvider
 }
 
 // New creates a headless terminal. Without a test, the caller must call Close.
@@ -124,7 +129,7 @@ func bind(
 	t testing.TB,
 	app *term.App,
 	b *headless.Backend,
-	board term.Clipboard,
+	board term.ClipboardProvider,
 	clock term.Clock,
 ) *Environment {
 	var memory *clipboard.Memory

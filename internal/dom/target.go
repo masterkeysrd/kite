@@ -13,6 +13,24 @@ type Target struct {
 	defaultAction     func(dom.Event)
 	activation        func(dom.Event)
 	finishComposition func(string)
+	editableClipboard EditableClipboard
+}
+
+// EditableClipboard is the private contract an editable control offers the
+// host for the default actions of copy, cut and paste. Controls never call
+// PreventDefault during those events, and never change the event's data.
+type EditableClipboard interface {
+	// CanEdit reports whether the control accepts edits.
+	CanEdit() bool
+	// CanCopy reports whether the control has a selection it may reveal.
+	CanCopy() bool
+	// SelectedText returns the text of the control's current selection.
+	SelectedText() string
+	// CutSelection deletes the selection as one cancelable edit and returns
+	// the removed text, or "" when nothing changed.
+	CutSelection() string
+	// PasteText inserts text at the selection as one cancelable edit.
+	PasteText(text string)
 }
 
 func SetDefaultAction(target ListenerStorage, fn func(dom.Event)) {
@@ -31,6 +49,25 @@ func SetCompositionFinisher(target ListenerStorage, fn func(string)) {
 		t.verify()
 	}
 	t.finishComposition = fn
+}
+
+// SetEditableClipboard registers the clipboard hooks of an editable control.
+func SetEditableClipboard(target ListenerStorage, clip EditableClipboard) {
+	t := target.listenerStorage()
+	if t.verify != nil {
+		t.verify()
+	}
+	t.editableClipboard = clip
+}
+
+// EditableClipboardOf returns the clipboard hooks registered on target, or
+// nil when target is not an editable control.
+func EditableClipboardOf(target dom.EventTarget) EditableClipboard {
+	if t := storageOf(target); t != nil {
+		return t.editableClipboard
+	}
+
+	return nil
 }
 
 // FinishComposition invokes target's registered composition finisher, if any.

@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -184,8 +185,9 @@ type Terminal struct {
 
 // Options configures a Terminal.
 type Options struct {
-	// Clipboard overrides the backend's default OSC 52 clipboard when non-nil.
-	Clipboard terminal.Clipboard
+	// Clipboard overrides the backend's default OSC 52 clipboard provider
+	// when non-nil. The terminal wraps it in its own W3C clipboard.
+	Clipboard clipboard.Provider
 	// NumWorkers is the size of the worker pool (default DefaultWorkers).
 	NumWorkers int
 	// MacroTaskBudget caps macrotasks per frame by count (default DefaultMacroTaskBudget).
@@ -347,6 +349,11 @@ func New(b backend.Backend, opts Options) *Terminal {
 	}
 
 	e.clipboard.provider = provider
+	e.clipboard.host = clipboard.NewHost(clipboard.HostConfig{
+		Provider: provider,
+		Loop:     e.scheduler,
+		Target:   e.NewEventTarget(),
+	})
 	e.focusManager.BindHost(&documentLoop{
 		Terminal: e,
 		Changes:  &e.loop,
@@ -1170,8 +1177,6 @@ func (e *Terminal) dispatchEvent(result internalevent.Result) {
 	case *terminal.ProgramStatusSupportEvent:
 		e.caps.ProgramStatus = true
 		e.loop.DispatchHost(e, evt)
-	case *event.ClipboardEvent:
-		engine.DispatchClipboard(e.document, e.Clipboard(), e.scheduler, target, evt)
 	case *event.CompositionEvent:
 		e.dispatchCompositionEvent(result, evt)
 	default:
@@ -1208,25 +1213,18 @@ func (e *Terminal) dispatchCompositionEvent(
 }
 
 func (e *Terminal) processRawEvent(raw backend.RawEvent) {
-	evts := e.processInput(raw)
-	_, isAsyncClipResp := raw.(*backend.RawClipboardEvent)
-	if osc, ok := raw.(*backend.RawOscEvent); ok && osc.Code == 52 {
-		isAsyncClipResp = true
+	if e.handleClipboardInput(raw) {
+		return
 	}
 
 	var lastKeyDown *event.KeyEvent
-	for _, result := range evts {
+	for _, result := range e.processInput(raw) {
 		ev := result.Event
 		if ke, ok := ev.(*event.KeyEvent); ok && ke.Type() == event.EventKeyDown {
 			lastKeyDown = ke
 		}
 		if lastKeyDown != nil && lastKeyDown.DefaultPrevented() {
 			continue
-		}
-		if ce, ok := ev.(*event.ClipboardEvent); ok && isAsyncClipResp {
-			if ce.Type() == event.EventPaste && e.clipboard.resolvePending(ce.Item) {
-				continue
-			}
 		}
 		e.dispatchEvent(result)
 	}
@@ -1401,6 +1399,10 @@ func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget
 	internaldom.Dispatch(e.document, ev, path)
 	if ev.Type() == event.EventKeyDown && !ev.IsComposing && !ev.DefaultPrevented() {
 		e.handleDefaultKeyAction(ev)
+
+		if action, ok := internalevent.ClipboardActionForKey(ev.Key, false); ok {
+			e.runClipboardAction(action, "", false)
+		}
 	}
 }
 

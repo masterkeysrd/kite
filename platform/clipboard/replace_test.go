@@ -17,7 +17,7 @@ type countingBoard struct {
 	fail           string
 }
 
-func (b *countingBoard) write(ctx context.Context, item coreclip.Item) ([]string, error) {
+func (b *countingBoard) write(ctx context.Context, item payloads) ([]string, error) {
 	r := replacement{
 		open: func(commit func() error) error {
 			b.opens++
@@ -26,7 +26,7 @@ func (b *countingBoard) write(ctx context.Context, item coreclip.Item) ([]string
 		},
 		empty: func() error {
 			b.empties++
-			b.items = make(coreclip.Item)
+			b.items = make(payloads)
 
 			return nil
 		},
@@ -53,18 +53,18 @@ func (b *countingBoard) prepare(mime string, data []byte) (func() error, error) 
 }
 
 func TestItemReplacement(t *testing.T) {
-	both := coreclip.Item{"text/plain": []byte("a"), "text/html": []byte("<b>a</b>")}
-	plain := coreclip.Item{"text/plain": []byte("a")}
-	prior := coreclip.Item{"image/png": {1}}
+	both := payloads{"text/plain": []byte("a"), "text/html": []byte("<b>a</b>")}
+	plain := payloads{"text/plain": []byte("a")}
+	prior := payloads{"image/png": {1}}
 	formats := []string{"text/html", "text/plain"}
 	for _, tc := range []struct {
 		name, fail string
-		item, want coreclip.Item
+		item, want payloads
 		sets, kept []string
 		opens      int
 	}{
 		{name: "both", item: both, want: both, sets: formats, kept: formats, opens: 1},
-		{name: "unsupported", item: coreclip.Item{"x/y": {2}}, want: prior},
+		{name: "unsupported", item: payloads{"x/y": {2}}, want: prior},
 		{name: "empty", want: prior},
 		{
 			name:  "partial",
@@ -85,18 +85,10 @@ func TestItemReplacement(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			board := &countingBoard{fail: tc.fail}
-			board.items = prior.Clone()
-			cb := &SystemClipboard{backend: board}
-			item := tc.item.Clone()
-			pending := cb.Write(t.Context(), item)
-			for _, data := range item {
-				clear(data)
-			}
-			clear(item)
-
-			got, err := pending.Await(t.Context())
+			board.items = prior.clone()
+			got, err := board.write(t.Context(), tc.item.clone())
 			if !slices.Equal(got, tc.kept) || (err != nil) != (len(tc.kept) == 0) {
-				t.Fatalf("Write = %v, %v; want %v", got, err, tc.kept)
+				t.Fatalf("write = %v, %v; want %v", got, err, tc.kept)
 			}
 			if board.opens != tc.opens || board.empties != tc.opens {
 				t.Errorf("opens/clears %d/%d, want %d", board.opens, board.empties, tc.opens)
@@ -114,17 +106,17 @@ func TestItemReplacement(t *testing.T) {
 func TestWriteOne(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		item coreclip.Item
+		item payloads
 		want string
 	}{
 		{
 			name: "plain preferred",
-			item: coreclip.Item{"text/html": {1}, "text/plain": {2}},
+			item: payloads{"text/html": {1}, "text/plain": {2}},
 			want: "text/plain",
 		},
 		{
 			name: "lexical fallback",
-			item: coreclip.Item{"text/html": {1}, "image/png": {2}},
+			item: payloads{"text/html": {1}, "image/png": {2}},
 			want: "image/png",
 		},
 	} {
@@ -145,23 +137,27 @@ func TestWriteOne(t *testing.T) {
 	}
 }
 
-func TestWriteTextReplacement(t *testing.T) {
+func TestTextWriteReplacement(t *testing.T) {
 	for _, text := range []string{"", "雪"} {
 		t.Run("text="+text, func(t *testing.T) {
 			board := &countingBoard{}
-			cb := &SystemClipboard{backend: board}
+			provider := &SystemProvider{backend: board}
 			ctx := t.Context()
-			item := coreclip.Item{"text/plain": []byte(text)}
-			if _, err := cb.Write(ctx, item).Await(ctx); err != nil {
+			item := coreclip.WriteItem{
+				Representations: []coreclip.WriteRepresentation{
+					{MIME: "text/plain", Data: []byte(text)},
+				},
+			}
+			if err := provider.Write(ctx, []coreclip.WriteItem{item}); err != nil {
 				t.Fatal(err)
 			}
 			first := board.items
-			board.items = coreclip.Item{"text/html": {1}}
-			if _, err := cb.WriteText(ctx, text).Await(ctx); err != nil {
+			board.items = payloads{"text/html": {1}}
+			if err := provider.Write(ctx, []coreclip.WriteItem{item}); err != nil {
 				t.Fatal(err)
 			}
 			if !maps.EqualFunc(first, board.items, bytes.Equal) || board.empties != 2 {
-				t.Fatalf("Write: %v, WriteText: %v, clears: %d", first, board.items, board.empties)
+				t.Fatalf("first: %v, second: %v, clears: %d", first, board.items, board.empties)
 			}
 		})
 	}

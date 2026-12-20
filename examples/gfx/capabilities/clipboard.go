@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/masterkeysrd/kite/core/blob"
 	"github.com/masterkeysrd/kite/core/clipboard"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/ui"
@@ -65,18 +69,14 @@ var ClipboardTab = kitex.FC("ClipboardTab", func(p ClipboardTabProps) kitex.Node
 			}
 			summary := formatPasteEvent(ce)
 			setPasteInfo(summary)
-			for _, mime := range ce.Formats() {
-				if !strings.HasPrefix(mime, "image/") {
-					continue
-				}
+			if image := pastedImage(ce); image != nil {
 				ce.PreventDefault()
-				ce.Read(mime).Then(func(data []byte) {
-					setPasteInfo(summary + "\n" + formatMIMEPayload(mime, data))
-				}, func(err error) {
+				data, err := image.Bytes()
+				if err != nil {
 					setPasteInfo(summary + "\n" + err.Error())
-				})
-
-				break
+				} else {
+					setPasteInfo(summary + "\n" + formatMIMEPayload(image.Type(), data))
+				}
 			}
 			if p.Store != nil {
 				p.Store.log("Clipboard: paste event -> " + summary)
@@ -170,8 +170,7 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 			return
 		}
 		text := draft()
-		_, err := ops.Service.WriteText(ctx, text).Await(ctx)
-		if err != nil {
+		if err := ops.Service.WriteText(text).Wait(ctx); err != nil {
 			ops.Fail("Copy")(err)
 			return
 		}
@@ -188,8 +187,8 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 		if !ops.Begin("Reading text") {
 			return
 		}
-		text, err := ops.Service.ReadText(ctx).Await(ctx)
-		if err != nil {
+		text, err := ops.Service.ReadText().Await(ctx)
+		if err != nil && !errors.Is(err, dom.NotFoundError) {
 			ops.Fail("Paste")(err)
 			return
 		}
@@ -210,11 +209,12 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 		if !ops.Begin("Listing formats") {
 			return
 		}
-		formats, err := ops.Service.ListFormats(ctx).Await(ctx)
+		items, err := ops.Service.Read().Await(ctx)
 		if err != nil {
 			ops.Fail("List formats")(err)
 			return
 		}
+		formats := clipboardFormats(items)
 		if ctx.Err() != nil {
 			return
 		}
@@ -343,13 +343,23 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 		if !ops.Begin("Writing " + mime) {
 			return
 		}
-		item := clipboard.Item{mime: []byte(mimeData())}
-		if mime == "text/html" {
-			item["text/plain"] = []byte(plain())
+		kept := []string{mime}
+		data := map[string]clipboard.ItemData{
+			clipboardType(mime): clipboard.StringData(mimeData()),
 		}
-		kept, err := ops.Service.Write(ctx, item).Await(ctx)
+		if mime == "text/html" {
+			data["text/plain"] = clipboard.StringData(plain())
+			kept = append(kept, "text/plain")
+		}
+		item, err := clipboard.NewItem(data)
 		if err != nil {
 			ops.Fail("Write MIME")(err)
+
+			return
+		}
+		if err := ops.Service.Write(item).Wait(ctx); err != nil {
+			ops.Fail("Write MIME")(err)
+
 			return
 		}
 		if ctx.Err() != nil {
@@ -370,7 +380,7 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 		if !ops.Begin("Reading " + mime) {
 			return
 		}
-		data, err := ops.Service.Read(ctx, mime).Await(ctx)
+		data, err := readClipboardType(ctx, ops.Service, mime)
 		if err != nil {
 			ops.Fail("Read MIME")(err)
 			return
@@ -505,6 +515,61 @@ func mimePresetChips(current string, apply func(mimePreset)) []chipSpec {
 	return chips
 }
 
+// clipboardType names mime as a clipboard item type. The clipboard only
+// carries a few well-known types, so any other MIME type travels as a
+// "web " custom format.
+func clipboardType(mime string) string {
+	if clipboard.Supports(mime) {
+		return mime
+	}
+
+	return clipboard.CustomType(mime)
+}
+
+// clipboardFormats lists the distinct types of items in clipboard order,
+// without the "web " prefix.
+func clipboardFormats(items []*clipboard.Item) []string {
+	var formats []string
+	for _, item := range items {
+		for _, typ := range item.Types() {
+			typ, _ = clipboard.ParseCustomType(typ)
+			if !slices.Contains(formats, typ) {
+				formats = append(formats, typ)
+			}
+		}
+	}
+
+	return formats
+}
+
+// readClipboardType reads the payload of mime from the first item holding it.
+func readClipboardType(
+	ctx context.Context,
+	board gfx.Clipboard,
+	mime string,
+) ([]byte, error) {
+	items, err := board.Read().Await(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	name := clipboardType(mime)
+	for _, item := range items {
+		if !item.HasType(name) {
+			continue
+		}
+
+		blob, err := item.GetType(name).Await(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return blob.Bytes()
+	}
+
+	return nil, fmt.Errorf("%w: the clipboard has no %s", dom.NotFoundError, mime)
+}
+
 func formatMIMEPayload(mime string, data []byte) string {
 	if len(data) == 0 {
 		return "Empty payload (0 bytes)."
@@ -521,23 +586,38 @@ func formatMIMEPayload(mime string, data []byte) string {
 }
 
 func formatPasteEvent(ce *gfx.ClipboardEvent) string {
-	keys := ce.Formats()
-	if len(keys) == 0 {
+	data := ce.ClipboardData()
+	types := data.Types()
+	if len(types) == 0 {
 		return "Paste event received with 0 formats."
 	}
 
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		if data, loaded := ce.Item[k]; loaded {
-			parts = append(parts, fmt.Sprintf("%s (%d B)", k, len(data)))
-		} else {
-			parts = append(parts, k)
+	parts := make([]string, 0, len(types))
+	for _, typ := range types {
+		if typ == "Files" {
+			parts = append(parts, fmt.Sprintf("Files (%d)", len(data.Files())))
+
+			continue
 		}
+
+		parts = append(parts, fmt.Sprintf("%s (%d B)", typ, len(data.GetData(typ))))
 	}
+
 	summary := "Formats: " + strings.Join(parts, ", ")
-	if txt := ce.Text(); txt != "" {
+	if txt := data.GetData("text/plain"); txt != "" {
 		summary += "\nText: " + txt
 	}
 
 	return summary
+}
+
+// pastedImage returns the first image file of a paste, or nil.
+func pastedImage(ce *gfx.ClipboardEvent) *blob.File {
+	for _, file := range ce.ClipboardData().Files() {
+		if strings.HasPrefix(file.Type(), "image/") {
+			return file
+		}
+	}
+
+	return nil
 }

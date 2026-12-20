@@ -31,8 +31,12 @@ type Rect = geom.Rect
 // Edges holds the inset on each side of a rectangle.
 type Edges = geom.Edges
 
-// Clipboard provides access to clipboard data.
+// Clipboard is the W3C asynchronous clipboard of one window or panel.
 type Clipboard = clipboard.Clipboard
+
+// ClipboardProvider is the raw system clipboard the app shares across its
+// windows and panels.
+type ClipboardProvider = clipboard.Provider
 
 // ColorScheme is the host's preferred background appearance.
 type ColorScheme = theme.Scheme
