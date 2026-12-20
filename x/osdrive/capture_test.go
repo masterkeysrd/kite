@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"testing"
+	"time"
 )
 
 func TestCapturePlan(t *testing.T) {
@@ -38,6 +39,25 @@ func TestCapturePlan(t *testing.T) {
 		}
 		if _, err := (Display{}).Capture(opts); err == nil || errors.Is(err, ErrUnsupported) {
 			t.Errorf("display mode %d: %v", tc.mode, err)
+		}
+	}
+}
+
+func TestCapturePlanDeadline(t *testing.T) {
+	w := Window{ID: 7, OnScreen: true, Display: 1}
+	for _, tc := range []struct {
+		timeout, want time.Duration
+	}{
+		{want: desktopDeadline},
+		{timeout: -time.Second, want: desktopDeadline},
+		{timeout: time.Second, want: time.Second},
+	} {
+		p, err := w.plan(CaptureOptions{Timeout: tc.timeout})
+		if err != nil || p.deadline() != tc.want {
+			t.Errorf("timeout %v: deadline %v, %v", tc.timeout, p.deadline(), err)
+		}
+		if got := (Display{}).plan(Rect{}); got.deadline() != desktopDeadline {
+			t.Errorf("display default deadline %v", got.deadline())
 		}
 	}
 }

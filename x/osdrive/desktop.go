@@ -271,13 +271,46 @@ func uncovered(
 	return ErrNotFound
 }
 
+// captureGate serializes synchronous native captures process-wide.
+var captureGate = newCaptureLimiter()
+
+// captureLimiter admits one native capture call at a time. A call that outlives
+// its deadline keeps the slot, so wedged OS calls never pile up goroutines.
+type captureLimiter struct {
+	slot chan struct{}
+}
+
+func newCaptureLimiter() *captureLimiter {
+	return &captureLimiter{slot: make(chan struct{}, 1)}
+}
+
 func boundedCapture(p capturePlan, take func(capturePlan) (Capture, error)) (Capture, error) {
+	return captureGate.run(p, take)
+}
+
+// run waits for the slot and then for take, both within the plan's deadline.
+func (l *captureLimiter) run(
+	p capturePlan,
+	take func(capturePlan) (Capture, error),
+) (Capture, error) {
 	type result struct {
 		shot Capture
 		err  error
 	}
+
+	timer := time.NewTimer(p.deadline())
+	defer timer.Stop()
+
+	select {
+	case l.slot <- struct{}{}:
+	case <-timer.C:
+		return Capture{}, ErrTimeout
+	}
+
 	done := make(chan result, 1)
 	go func() {
+		defer func() { <-l.slot }()
+
 		shot, err := take(p)
 		done <- result{shot: shot, err: err}
 	}()
@@ -285,7 +318,7 @@ func boundedCapture(p capturePlan, take func(capturePlan) (Capture, error)) (Cap
 	select {
 	case got := <-done:
 		return got.shot, got.err
-	case <-time.After(desktopDeadline):
+	case <-timer.C:
 		return Capture{}, ErrTimeout
 	}
 }

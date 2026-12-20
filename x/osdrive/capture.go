@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"time"
 )
 
 // Capture pairs backing pixels with their global point bounds and pixels per point.
@@ -16,9 +17,11 @@ type Capture struct {
 
 // CaptureOptions selects a region relative to the object's origin in points.
 // Zero Region includes the entire object. Mode applies only to windows.
+// Timeout bounds the native capture call; zero or negative selects five seconds.
 type CaptureOptions struct {
-	Region Rect
-	Mode   CaptureMode
+	Region  Rect
+	Mode    CaptureMode
+	Timeout time.Duration
 }
 
 // ErrTimeout indicates that a capture request exceeded its deadline.
@@ -51,6 +54,16 @@ type capturePlan struct {
 	window  WindowID
 	flags   uint32
 	region  Rect
+	timeout time.Duration
+}
+
+// deadline returns the request's timeout, or the default when unset.
+func (p capturePlan) deadline() time.Duration {
+	if p.timeout <= 0 {
+		return desktopDeadline
+	}
+
+	return p.timeout
 }
 
 type bitmap struct {
@@ -70,7 +83,10 @@ func (d Display) Capture(opts CaptureOptions) (Capture, error) {
 		return Capture{}, err
 	}
 
-	return capture(live.plan(opts.Region))
+	p := live.plan(opts.Region)
+	p.timeout = opts.Timeout
+
+	return capture(p)
 }
 
 func (d Display) plan(region Rect) capturePlan {
@@ -109,6 +125,7 @@ func (w Window) plan(opts CaptureOptions) (capturePlan, error) {
 		window:  w.ID,
 		flags:   bestResolution,
 		region:  opts.Region,
+		timeout: opts.Timeout,
 	}
 	switch opts.Mode {
 	case WindowOnly:

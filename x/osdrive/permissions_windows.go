@@ -94,5 +94,3 @@ func (g ProcessGuard) Frontmost() (bool, error) {
 
 	return err == nil && g > 0 && app.PID == int(g), err
 }
-
-func read(Window, ReadOptions) (*Tree, error) { return nil, ErrUnsupported }

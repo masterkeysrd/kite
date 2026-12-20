@@ -19,8 +19,11 @@
 // macOS serves one capturing process at a time. While it lives, a second
 // capturer can stall about 30 seconds per call. Use one capturing process or
 // serialize short-lived processes, one per capture. See docs/tooling/osdrive.md.
-// Asynchronous requests have independent five-second deadlines and return
-// errors wrapping ErrTimeout without retrying.
+// CaptureOptions.Timeout bounds each capture (zero selects five seconds) and
+// errors wrap ErrTimeout without retrying. Synchronous native captures run one
+// at a time: a call that outlives its deadline keeps the slot until the OS
+// returns, so later captures wait up to their own deadline and then report
+// ErrTimeout instead of piling up blocked threads.
 //
 // Check reports desktop readiness without prompting. On macOS, windows,
 // accessibility trees and input require Accessibility. Other apps' window
@@ -34,8 +37,9 @@
 // releases. Use a session from one goroutine and always call Close to
 // restore the original input source.
 //
-// The desktop drivers support macOS, Windows and Linux X11. Window.Read
-// returns ErrUnsupported on Windows and X11. Windows requires an unlocked
+// The desktop drivers support macOS, Windows and Linux X11. Window.Read works
+// on macOS (Accessibility) and Windows (UI Automation control view) and
+// returns ErrUnsupported on X11. Windows requires an unlocked
 // interactive desktop and cannot inject into higher-integrity apps. X11 input
 // requires XTEST. InputSources and IME selection are unsupported on X11, as
 // is isolated covered-window capture without a redirected Composite pixmap.

@@ -173,7 +173,7 @@ func TestCompletion(t *testing.T) {
 func TestLateCompletion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var service fakeService
-		ref, err := service.request().wait("content", contentTimeout)
+		ref, err := service.request().wait("content", desktopDeadline)
 		if ref != 0 || !errors.Is(err, ErrTimeout) || err == ErrTimeout {
 			t.Fatalf("timeout: %d, %v", ref, err)
 		}
@@ -222,7 +222,7 @@ func checkCompletion(t *testing.T, token uintptr, want error) {
 		request := service.request()
 		result := make(chan scResult, 1)
 		go func() {
-			ref, err := request.wait("image", imageTimeout)
+			ref, err := request.wait("image", desktopDeadline)
 			result <- scResult{ref: ref, err: err}
 		}()
 

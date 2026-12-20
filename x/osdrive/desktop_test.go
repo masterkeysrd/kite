@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -139,17 +140,108 @@ func TestNativeErrors(t *testing.T) {
 			t.Errorf("X error %d: %v", code, xFailure(code))
 		}
 	}
+}
+
+func TestBoundedCaptureTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		timeout time.Duration
+		want    time.Duration
+	}{
+		{name: "default", want: desktopDeadline},
+		{name: "negative", timeout: -time.Second, want: desktopDeadline},
+		{name: "custom", timeout: 750 * time.Millisecond, want: 750 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				release := make(chan struct{})
+				defer close(release)
+
+				plan := capturePlan{timeout: tc.timeout}
+				_, err := newCaptureLimiter().run(plan, func(capturePlan) (Capture, error) {
+					<-release
+
+					return Capture{}, nil
+				})
+				if !errors.Is(err, ErrTimeout) || time.Since(start) != tc.want {
+					t.Fatalf("err %v after %v, want %v", err, time.Since(start), tc.want)
+				}
+			})
+		})
+	}
+}
+
+func TestBoundedCaptureDelivers(t *testing.T) {
+	shot, err := boundedCapture(capturePlan{}, func(capturePlan) (Capture, error) {
+		return Capture{Scale: 5}, nil
+	})
+	if err != nil || shot.Scale != 5 {
+		t.Fatalf("capture through the shared gate: %+v, %v", shot, err)
+	}
+}
+
+func TestBoundedCaptureSerializes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		start := time.Now()
+		gate := newCaptureLimiter()
 		release := make(chan struct{})
-		defer close(release)
-		_, err := boundedCapture(capturePlan{}, func(capturePlan) (Capture, error) {
+		var calls atomic.Int32
+		take := func(capturePlan) (Capture, error) {
+			calls.Add(1)
 			<-release
+
+			return Capture{Scale: 2}, nil
+		}
+		plan := capturePlan{timeout: time.Second}
+
+		if _, err := gate.run(plan, take); !errors.Is(err, ErrTimeout) {
+			t.Fatalf("first capture: %v", err)
+		}
+
+		start := time.Now()
+		_, err := gate.run(plan, take)
+		if !errors.Is(err, ErrTimeout) || time.Since(start) != plan.timeout {
+			t.Fatalf("retry: %v after %v", err, time.Since(start))
+		}
+		if got := calls.Load(); got != 1 {
+			t.Fatalf("take ran %d times while the slot was held", got)
+		}
+
+		close(release)
+		synctest.Wait()
+
+		shot, err := gate.run(plan, func(capturePlan) (Capture, error) {
+			return Capture{Scale: 3}, nil
+		})
+		if err != nil || shot.Scale != 3 {
+			t.Fatalf("after release: %+v, %v", shot, err)
+		}
+	})
+}
+
+func TestBoundedCaptureWaitsForSlot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := newCaptureLimiter()
+		plan := capturePlan{timeout: 2 * time.Second}
+		first := make(chan struct{})
+		go gate.run(plan, func(capturePlan) (Capture, error) {
+			time.Sleep(time.Second)
+			close(first)
 
 			return Capture{}, nil
 		})
-		if !errors.Is(err, ErrTimeout) || time.Since(start) != desktopDeadline {
-			t.Fatal(err)
+		synctest.Wait()
+
+		shot, err := gate.run(plan, func(capturePlan) (Capture, error) {
+			return Capture{Scale: 4}, nil
+		})
+		if err != nil || shot.Scale != 4 {
+			t.Fatalf("queued capture: %+v, %v", shot, err)
+		}
+		select {
+		case <-first:
+		default:
+			t.Fatal("second capture ran before the first finished")
 		}
 	})
 }

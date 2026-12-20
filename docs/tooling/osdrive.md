@@ -48,8 +48,21 @@ use the redirected Composite pixmap if available. Without it a covered region
 returns `ErrUnsupported` instead of unrelated pixels. `OnScreen` reads the root.
 The image reader expects little-endian 32-bit BGRX pixels.
 
-`Window.Read` returns `ErrUnsupported` on Windows and X11. Native image reads
-have a five-second deadline; a timeout does not cancel a blocked OS call.
+`Window.Read` works on macOS (Accessibility) and **Windows**, and returns
+`ErrUnsupported` on X11 and Wayland. On Windows it walks the UI Automation
+control view through `IUIAutomation`. Roles are UIA control types such as
+`button`, `edit` and `window`. `Actions` lists the supported patterns:
+`Invoke`, `Toggle`, `SetValue`, `Select`, `ExpandCollapse` and `Scroll`.
+Password fields get the `securetextfield` subrole and an empty `Value`. Bounds
+are physical pixels converted to global points. A closed window reports
+`ErrNotFound`; a locked desktop or denied COM access reports `ErrPermission`.
+
+`CaptureOptions.Timeout` bounds one capture. Zero or negative selects five
+seconds. A timeout does not cancel a blocked OS call, so synchronous native
+captures (Windows and X11) run one at a time. While a timed-out call is still
+in the OS, later captures wait up to their own timeout for the slot and then
+return `ErrTimeout` without starting another OS call. The slot frees when the
+stuck call returns.
 
 ## Coordinate capture across processes on macOS
 

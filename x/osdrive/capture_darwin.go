@@ -14,9 +14,7 @@ import (
 )
 
 const (
-	contentTimeout = 5 * time.Second // Include framework startup and window enumeration.
-	imageTimeout   = 5 * time.Second // Bound a stalled screenshot service independently.
-	resolutionBest = 1               // SCCaptureResolutionBest requests backing pixels.
+	resolutionBest = 1 // SCCaptureResolutionBest requests backing pixels.
 )
 
 var hasScreenshots = sync.OnceValue(func() bool {
@@ -134,7 +132,7 @@ func (p capturePlan) snapshotImage(area Rect) (Capture, error) {
 		},
 		release: releaseObject,
 	}
-	ref, err := content.wait("SCShareableContent", contentTimeout)
+	ref, err := content.wait("SCShareableContent", p.deadline())
 	if err != nil {
 		return Capture{}, err
 	}
@@ -148,7 +146,7 @@ func (p capturePlan) snapshotImage(area Rect) (Capture, error) {
 		retain:  cf.retain,
 		release: cf.release,
 	}
-	image, err := shot.wait("SCScreenshotManager", imageTimeout)
+	image, err := shot.wait("SCScreenshotManager", p.deadline())
 	if err != nil {
 		return Capture{}, err
 	}
