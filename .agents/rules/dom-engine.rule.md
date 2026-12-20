@@ -95,6 +95,19 @@ load the `dom-operations` skill.
   body fallback, never a node inside a control's closed subtree.
 - Ask `IsElementFocused(el)` for real focus; `IsElementActive` includes the body fallback.
 
+**Clipboard**
+- Hosts run copy, cut and paste through `engine.RunClipboardAction`, only after a shortcut
+  `keydown` (`ClipboardActionForKey`) that is unprevented and not composing, before the keyup.
+  The Synthesizer never emits clipboard events.
+- The action fires one trusted `ClipboardEvent` with a store mode (read-write for copy and cut,
+  read-only for paste), disables it after dispatch, then writes the provider or edits the
+  control unless a listener prevented it. A prevented copy or cut writes the store, never the
+  selection, and never deletes. Provider calls run on a worker in submission order
+  (`ClipboardQueue`); `paste` fires even on an empty clipboard or a non-editable target.
+- Editable controls register `internaldom.SetEditableClipboard` on their private target. They
+  never call `PreventDefault` on clipboard events and never change `ClipboardData()`. Events
+  built with `event.NewClipboardEvent` are untrusted and never reach the provider or a control.
+
 **Scroll**
 - Every element has `Scroll()`, `ScrollTo(x, y)`, `ScrollBy(dx, dy)`; state is a lazy
   `*scrollState`. Programmatic scroll works on any element, but paint translates only scroll

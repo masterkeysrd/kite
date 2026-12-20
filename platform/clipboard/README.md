@@ -1,34 +1,8 @@
 # `platform/clipboard`
 
-Optional OS-native [`clipboard.Clipboard`](../../core/clipboard/clipboard.go) provider for Kite. The clipboard holds one item, and an item carries one piece of content in several formats (`text/plain`, `text/html`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, and `text/uri-list`).
+Optional OS-native [`clipboard.Provider`](../../core/clipboard/provider.go) for Kite: the raw system clipboard with no W3C logic. The clipboard holds one item, and an item carries one piece of content in several formats (`text/plain`, `text/html`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, and `text/uri-list`).
 
-The package is port-neutral. On the GFX port, windows and panels use this provider by default (`AppConfig.Clipboard` nil installs the operating system's clipboard), and `AppConfig.Clipboard` replaces it for every surface. On the Terminal port, Kite uses terminal OSC 52 via [`runtime.ClipboardProxy`](../../internal/term/runtime/terminal.go) by default, which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `term.WithClipboard(clipboard.New())` when constructing the app.
-
-## Usage
-
-Paste handling is the same on both ports: listen for `EventPaste` on any element.
-
-```go
-func setup(el dom.Element, attachImage func(string, []byte)) {
-	el.AddEventListener(event.EventPaste, func(e event.Event) {
-		ce, ok := e.(*event.ClipboardEvent)
-		if !ok {
-			return
-		}
-
-		if !slices.Contains(ce.Formats(), "image/png") {
-			return
-		}
-
-		ce.PreventDefault() // skips the field's default text insertion
-		ce.Read("image/png").Then(func(data []byte) {
-			attachImage("image/png", data)
-		}, nil)
-	})
-}
-```
-
-A paste event lists the formats on offer and carries the text. Any other format is read when the listener asks for it, and `Then` runs on the listener's loop.
+The package is port-neutral. On the GFX port, the app shares one provider (`AppConfig.Clipboard` nil installs `clipboard.New()`), and each window wraps it in its own W3C `clipboard.Clipboard`. On the Terminal port, Kite uses terminal OSC 52 via [`runtime.ClipboardProxy`](../../internal/term/runtime/terminal.go) by default, which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `term.WithClipboard(clipboard.New())` when constructing the app.
 
 ## Examples
 
@@ -40,7 +14,7 @@ See also the [clipboard guide](../../docs/platforms/clipboard.md).
 ## How It Works with Kite's Paste Pipeline
 
 1. **`KeyDown` cancellation:** On the Terminal port, calling `PreventDefault()` on a `Ctrl+V` / `Cmd+V` `KeyDown` event aborts `EventPaste`.
-2. **Formats first, data on request:** Before dispatching `EventPaste` to the focused element, the host lists the clipboard's formats once and loads `text/plain` when the paste does not already carry text. A paste that arrives with content, such as a terminal bracketed paste, keeps it. No other format is read until a listener calls `ce.Read(mime)`.
+2. **Formats first, data on request:** Before dispatching `EventPaste` to the focused element, the host snapshots the clipboard's formats once and loads `text/plain` when the paste does not already carry text. A paste that arrives with content, such as a terminal bracketed paste, keeps it. No other format is read until a listener calls `ce.Read(mime)`.
 3. **Cancelable default action:** `<input>` and `<textarea>` insert `ce.Text()` as a post-dispatch default action only when `!ce.DefaultPrevented()`.
 
 ## Platform Support
@@ -70,10 +44,12 @@ A terminal over OSC 52 keeps `text/plain` only.
 
 ## Direct API
 
-`SystemClipboard` implements `clipboard.Clipboard` (also exposed as `term.Clipboard` and `gfx.Clipboard`):
+`SystemProvider` (returned by `New`) implements `clipboard.Provider`, the machinery behind `term.ClipboardProvider` and `gfx.ClipboardProvider`:
 
-- `ListFormats(ctx) *promise.Promise[[]string]`
-- `Read(ctx, mime string) *promise.Promise[[]byte]`
-- `ReadText(ctx) *promise.Promise[string]`
-- `Write(ctx, item clipboard.Item) *promise.Promise[[]string]` replaces the clipboard with one item and resolves with the formats it kept. It rejects when nothing could be stored.
-- `WriteText(ctx, text string) *promise.Void` writes an item with `text/plain` alone.
+- `ChangeCount() uint64` is the native counter (`NSPasteboard.changeCount` on macOS, `GetClipboardSequenceNumber` on Windows) or a counter of this process's writes elsewhere. It reads no payload.
+- `Snapshot(ctx)` lists the formats of the single system item with its change count.
+- `ReadRepresentation(ctx, itemIndex, mime, isCustom)` reads one payload. Only item 0 and well-known formats exist.
+- `Write(ctx, items)` replaces the clipboard with the first item; `"web "` custom formats fail with `ErrUnsupported`.
+- `Clear(ctx)` empties the clipboard.
+
+Apps use the W3C `clipboard.Clipboard` from `win.Platform().Clipboard()` (GFX) or `term.TerminalFrom(doc).Clipboard()` (terminal), which wraps the provider with `clipboard.NewHost`.

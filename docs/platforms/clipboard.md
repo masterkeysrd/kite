@@ -47,80 +47,108 @@ without replacing the previous item. `WriteText(ctx, "")` is valid.
 
 ## Customize copy and cut
 
-`copy`, `cut`, and `paste` bubble as `*event.ClipboardEvent`. After a user copy or cut,
-the host writes once. If a listener called `PreventDefault()`, the host writes all formats
-in `Item` together. Otherwise it ignores listener data and writes the document selection as
-`text/plain`. An empty item or empty default selection leaves the clipboard alone. The
-focused editable handles deleting cut text. Do not also call `Write` from the listener.
+`copy`, `cut` and `paste` bubble as `*event.ClipboardEvent`. A shortcut runs the action
+only after its `keydown` goes unprevented: `Cmd+C`, `Cmd+X` and `Cmd+V` on macOS, and
+`Ctrl+C`, `Ctrl+Insert`, `Ctrl+X`, `Shift+Delete`, `Ctrl+V` and `Shift+Insert` elsewhere.
+Calling `PreventDefault()` on that `keydown` suppresses the action.
+
+The host fires the event with an empty read-write `ClipboardData()`. After dispatch the
+data is disabled. If no listener called `PreventDefault()`, the host reads the selection
+as the listeners left it and writes it as `text/plain`. An empty selection and a masked
+password field leave the clipboard alone. If a listener prevented the event, the host
+writes the data it set instead, and `ClearData("")` empties the clipboard. A prevented
+`cut` also keeps the selection in the control.
 
 ```go
 editor.AddEventListener(event.EventCopy, func(e event.Event) {
-    copyEvent := e.(*event.ClipboardEvent)
-    copyEvent.SetText("Hello")
-    copyEvent.Item["text/html"] = []byte("<b>Hello</b>")
-    copyEvent.PreventDefault()
+    data := e.(*event.ClipboardEvent).ClipboardData()
+    data.SetData("text/plain", "Hello")
+    data.SetData("text/html", "<b>Hello</b>")
+    e.PreventDefault()
 })
 ```
+
+Events you build with `event.NewClipboardEvent` are untrusted. Dispatching them only runs
+listeners; they never read or write the clipboard and never edit a control.
 
 ## Handle paste, not the shortcut
 
-The host lists the clipboard formats once before dispatch. For a shortcut it loads
-only `text/plain`, if offered. Terminal bracketed paste and GFX raw paste keep their
-own text without reading it again. `Formats()` returns the sorted union of the
-advertised formats and the data already in `Item`. `Text()` returns the loaded text.
+`paste` always fires, including on an empty clipboard and on a target that cannot be
+edited. Its `ClipboardData()` is read-only and lists `text/plain`, `text/html` and
+`text/uri-list` as strings, and `image/png` as a file. `SetData` is a no-op. If the
+system clipboard changes during dispatch, the payloads are hidden and only `Types()`
+remains. Terminal bracketed paste exposes only its own text as `text/plain`.
 
-Decide during dispatch whether to take the paste. For example, use `slices.Contains`
-to check for a PNG, prevent text insertion, then read the image on demand:
+Read what you need during dispatch, because the data is disabled afterwards. For
+example, take a pasted PNG and keep it out of the text control:
 
 ```go
 editor.AddEventListener(event.EventPaste, func(e event.Event) {
-    paste := e.(*event.ClipboardEvent)
-    if !slices.Contains(paste.Formats(), "image/png") {
+    for _, file := range e.(*event.ClipboardEvent).ClipboardData().Files() {
+        if file.Type() != "image/png" {
+            continue
+        }
+
+        e.PreventDefault()
+        attach(file)
+
         return
     }
-
-    paste.PreventDefault()
-    paste.Read("image/png").Then(func(data []byte) {
-        attach("image/png", data)
-    }, nil)
 })
 ```
 
-`Then` runs on the dispatching loop. Without `PreventDefault()`, the focused text
-control inserts `Text()` after bubbling. `Read` returns a copy of data already in
-`Item`. Otherwise it reads that one format from the current clipboard, which may
-have changed if you call it after dispatch. A missing format on an event made
-without a provider rejects the promise.
-
-With no input data, an empty or failed listing produces no event. If listing fails
-with input data, the event still offers that data. A failed text read leaves text
-absent but other formats readable. A failed listener read rejects only that promise.
+Without `PreventDefault()`, an enabled text control inserts the `text/plain` data. A
+single-line control drops line breaks and a multi-line one converts them to `\n`; neither
+changes `ClipboardData()`.
 
 ## Read or write explicitly
 
-For plain text use `WriteText(ctx, text)`. It replaces the entire clipboard with
+For plain text use `WriteText(text)`. It replaces the entire clipboard with
 text alone and resolves with `promise.None`. To offer multiple representations
-of the same content, import `github.com/masterkeysrd/kite/core/clipboard` as
-`coreclip` and submit them together from an asynchronous handler:
+of the same content, import `github.com/masterkeysrd/kite/core/clipboard` and
+submit them together from an asynchronous handler:
 
 ```go
-item := coreclip.Item{
-    "text/plain": []byte("Kite"),
-    "text/html":  []byte("<strong>Kite</strong>"),
-}
-kept, err := cb.Write(ctx, item).Await(ctx)
+item, err := clipboard.NewItem(map[string]clipboard.ItemData{
+    "text/plain": clipboard.StringData("Kite"),
+    "text/html":  clipboard.StringData("<strong>Kite</strong>"),
+})
 if err != nil {
     logClipboardError(err)
     return
 }
-showFormats(kept)
+if err := cb.Write(item).Wait(ctx); err != nil {
+    logClipboardError(err)
+    return
+}
 ```
 
-`Write` snapshots the bytes and returns a promise on the caller's loop. It
-replaces the previous item, never appends to it. The result lists the formats
-kept in lexical order, not preference order. If none can be stored, the promise
-rejects. An empty item is not a clear command; an empty plain string is valid.
-Use `ListFormats(ctx)` and `Read(ctx, mime)` to inspect the current item.
+`Write` takes any number of items, snapshots their bytes and returns a promise
+on the caller's loop. `Wait` blocks until it settles and returns the rejection,
+if any. Writing replaces the previous contents, never appends to them, and
+writing no items clears the clipboard. Use `NewItemWithOptions` to set a
+presentation style. Any MIME type outside the well-known ones travels as a
+`"web "` custom format: `clipboard.CustomType(mime)` adds the prefix and
+`clipboard.ParseCustomType(typ)` removes it.
+
+`Read()` resolves with lazy sanitized items; `ReadWith(clipboard.ReadOptions{
+Unsanitized: []string{"text/html"}})` reads HTML unsanitized. Use
+`item.HasType(name)` to test for a representation and `item.GetType(name)` to
+read its blob:
+
+```go
+items, err := cb.Read().Await(ctx)
+if err != nil {
+    logClipboardError(err)
+    return
+}
+for _, item := range items {
+    if item.HasType("text/html") {
+        html, _ := item.GetType("text/html").Await(ctx)
+        showHTML(html)
+    }
+}
+```
 
 | Provider | What one write keeps |
 | --- | --- |
