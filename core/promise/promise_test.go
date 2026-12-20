@@ -364,3 +364,50 @@ func exerciseTaskContext(t *testing.T) {
 		t.Error("blocking Await queued loop work")
 	}
 }
+
+func TestPromise_Wait(t *testing.T) {
+	failure := errors.New("failure")
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tests := []struct {
+		name    string
+		promise *Void
+		ctx     context.Context
+		want    error
+	}{
+		{
+			name:    "resolved",
+			promise: Resolved(None{}),
+			ctx:     context.Background(),
+		},
+		{
+			name:    "rejected",
+			promise: RejectedPromise[None](failure),
+			ctx:     context.Background(),
+			want:    failure,
+		},
+		{
+			name:    "canceled",
+			promise: neverSettled(),
+			ctx:     canceled,
+			want:    context.Canceled,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.promise.Wait(tc.ctx); !errors.Is(err, tc.want) {
+				t.Fatalf("Wait() = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+// neverSettled returns a Void promise that stays pending.
+func neverSettled() *Void {
+	p, _ := Deferred[None](context.Background())
+
+	return p
+}

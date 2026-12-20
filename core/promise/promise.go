@@ -199,6 +199,14 @@ func (p *Promise[T]) Await(ctx context.Context) (T, error) {
 	}
 }
 
+// Wait blocks until the promise settles or ctx is canceled and returns any
+// rejection or cancellation error. It is intended for [Void] promises.
+func (p *Promise[T]) Wait(ctx context.Context) error {
+	_, err := p.Await(ctx)
+
+	return err
+}
+
 var settled = func() chan struct{} {
 	done := make(chan struct{})
 	close(done)
