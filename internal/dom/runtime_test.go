@@ -50,9 +50,9 @@ func (h *testHost) advance(d time.Duration) {
 var _ Runtime = (*testHost)(nil)
 var _ dom.Host = (*testHost)(nil)
 
-func (h *testHost) Host() dom.Host                             { return h }
-func (h *testHost) Document() dom.Document                     { return h.doc }
-func (h *testHost) Layout() dom.Layout                         { return h.geometry }
+func (h *testHost) Host() dom.Host           { return h }
+func (h *testHost) Document() dom.Document   { return h.doc }
+func (h *testHost) Layout() dom.Layout       { return h.geometry }
 func (h *testHost) CaretLayout() CaretLayout { return nil }
 
 func (h *testHost) IsUserSelectable(n dom.Node) bool {

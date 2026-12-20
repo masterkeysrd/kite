@@ -25,6 +25,7 @@ func apply(el element.Element, p ElementProps) {
 	listen(el, event.EventWheel, p.OnWheel)
 	listen(el, event.EventFocus, p.OnFocus)
 	listen(el, event.EventBlur, p.OnBlur)
+	listen(el, event.EventBeforeInput, p.OnBeforeInput)
 	listen(el, event.EventInput, p.OnInput)
 	listen(el, event.EventScroll, p.OnScroll)
 }

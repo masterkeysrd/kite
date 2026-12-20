@@ -524,6 +524,7 @@ See [Clipboard](../platforms/clipboard.md).
 
 | Event | Type | Description |
 | --- | --- | --- |
+| `OnBeforeInput` | `func(*event.InputEvent)` | Handles cancelable beforeinput events during bubble phase. |
 | `OnBlur` | `func(*event.FocusEvent)` | Handles blur events (does not bubble). |
 | `OnChange` | `func(*event.ChangeEvent)` | Handles change events during bubble phase. |
 | `OnClick` | `func(*event.MouseEvent)` | Handles click events during bubble phase. |
@@ -548,7 +549,7 @@ See [Clipboard](../platforms/clipboard.md).
 | `OnSelectionChange` | `func(*event.SelectionChangeEvent)` | Handles text selection change events during bubble phase. |
 | `OnWheel` | `func(*event.WheelEvent)` | Handles mouse wheel events during bubble phase. |
 
-Every bubbling event prop also has an `On<Event>Capture` counterpart for the capture phase (21 capture handlers omitted).
+Every bubbling event prop also has an `On<Event>Capture` counterpart for the capture phase (22 capture handlers omitted).
 
 </details>
 <!-- genref:end -->

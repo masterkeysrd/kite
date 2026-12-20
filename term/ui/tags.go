@@ -79,6 +79,10 @@ type ElementProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.

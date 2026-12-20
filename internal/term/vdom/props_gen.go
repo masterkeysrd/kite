@@ -47,6 +47,8 @@ type ElementProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -103,6 +105,8 @@ type CanvasProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -163,6 +167,8 @@ func (p CanvasProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -220,6 +226,8 @@ type LabelProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -278,6 +286,8 @@ func (p LabelProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -335,6 +345,8 @@ type ButtonProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -395,6 +407,8 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -452,6 +466,8 @@ type CheckboxProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -514,6 +530,8 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -571,6 +589,8 @@ type RadioGroupProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -630,6 +650,8 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -687,6 +709,8 @@ type RadioProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -748,6 +772,8 @@ func (p RadioProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -805,6 +831,8 @@ type SelectProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -865,6 +893,8 @@ func (p SelectProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -922,6 +952,8 @@ type OptionProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -981,6 +1013,8 @@ func (p OptionProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1038,6 +1072,8 @@ type InputProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -1102,6 +1138,8 @@ func (p InputProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1159,6 +1197,8 @@ type TextAreaProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -1221,6 +1261,8 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1278,6 +1320,8 @@ type TDProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -1337,6 +1381,8 @@ func (p TDProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1394,6 +1440,8 @@ type OverlayProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -1455,6 +1503,8 @@ func (p OverlayProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1512,6 +1562,8 @@ type DialogProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -1570,6 +1622,8 @@ func (p DialogProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1627,6 +1681,8 @@ type FormProps struct {
 	OnFocusOutCapture        func(*event.FocusEvent)
 	OnChange                 func(*event.ChangeEvent)
 	OnChangeCapture          func(*event.ChangeEvent)
+	OnBeforeInput            func(*event.InputEvent)
+	OnBeforeInputCapture     func(*event.InputEvent)
 	OnInput                  func(*event.InputEvent)
 	OnInputCapture           func(*event.InputEvent)
 	OnScroll                 func(*event.ScrollEvent)
@@ -1685,6 +1741,8 @@ func (p FormProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,

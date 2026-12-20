@@ -45,6 +45,8 @@ type ButtonProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -71,6 +73,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -120,6 +123,8 @@ type TextInputProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -154,6 +159,7 @@ func (p TextInputProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -203,6 +209,8 @@ type OverlayProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -229,6 +237,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -278,6 +287,8 @@ type ImageProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -304,6 +315,7 @@ func (p ImageProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -354,6 +366,8 @@ type TableCellProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -382,6 +396,7 @@ func (p TableCellProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -432,6 +447,8 @@ type LabelProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -459,6 +476,7 @@ func (p LabelProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -509,6 +527,8 @@ type CheckboxProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -540,6 +560,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -590,6 +611,8 @@ type RadioGroupProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -621,6 +644,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -671,6 +695,8 @@ type RadioProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -699,6 +725,7 @@ func (p RadioProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -749,6 +776,8 @@ type ProgressProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -782,6 +811,7 @@ func (p ProgressProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -832,6 +862,8 @@ type DialogProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -861,6 +893,7 @@ func (p DialogProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -911,6 +944,8 @@ type TextAreaProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -943,6 +978,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -993,6 +1029,8 @@ type SelectProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -1026,6 +1064,7 @@ func (p SelectProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -1076,6 +1115,8 @@ type SelectOptionProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
@@ -1104,6 +1145,7 @@ func (p SelectOptionProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}

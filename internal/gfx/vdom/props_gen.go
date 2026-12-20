@@ -29,6 +29,7 @@ type ElementProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 }
@@ -50,6 +51,7 @@ type ButtonProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	OnPress         func()
@@ -73,6 +75,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -95,6 +98,7 @@ type TextInputProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Value           string
@@ -122,6 +126,7 @@ func (p TextInputProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -144,6 +149,7 @@ type OverlayProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Config          element.OverlayConfig
@@ -167,6 +173,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -189,6 +196,7 @@ type ImageProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Source          image.Image
@@ -212,6 +220,7 @@ func (p ImageProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -234,6 +243,7 @@ type TableCellProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	ColSpan         int
@@ -258,6 +268,7 @@ func (p TableCellProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -280,6 +291,7 @@ type LabelProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	For             string
@@ -303,6 +315,7 @@ func (p LabelProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -325,6 +338,7 @@ type CheckboxProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Checked         bool
@@ -350,6 +364,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -372,6 +387,7 @@ type RadioGroupProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Value           string
@@ -397,6 +413,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -419,6 +436,7 @@ type RadioProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Value           string
@@ -443,6 +461,7 @@ func (p RadioProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -465,6 +484,7 @@ type ProgressProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Value           float32
@@ -491,6 +511,7 @@ func (p ProgressProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -513,6 +534,7 @@ type DialogProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	ZIndex          int
@@ -537,6 +559,7 @@ func (p DialogProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -559,6 +582,7 @@ type TextAreaProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Value           string
@@ -585,6 +609,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -607,6 +632,7 @@ type SelectProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Value           string
@@ -633,6 +659,7 @@ func (p SelectProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}
@@ -655,6 +682,7 @@ type OptionProps struct {
 	OnWheel         func(*event.WheelEvent)
 	OnFocus         func(*event.FocusEvent)
 	OnBlur          func(*event.FocusEvent)
+	OnBeforeInput   func(*event.InputEvent)
 	OnInput         func(*event.InputEvent)
 	OnScroll        func(*event.ScrollEvent)
 	Value           string
@@ -679,6 +707,7 @@ func (p OptionProps) elementProps() ElementProps {
 		OnWheel:         p.OnWheel,
 		OnFocus:         p.OnFocus,
 		OnBlur:          p.OnBlur,
+		OnBeforeInput:   p.OnBeforeInput,
 		OnInput:         p.OnInput,
 		OnScroll:        p.OnScroll,
 	}

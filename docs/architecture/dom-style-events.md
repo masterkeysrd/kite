@@ -141,7 +141,13 @@ opener. Document `load` stops at the document. Host events, including `resize`, 
 `deactivate` and `closerequest`, target the handle alone. Application events target the
 application alone. A parentless overlay continues through its anchor without changing
 `Target()`. Only a closed control subtree retargets events to its host. `StopPropagation()`
-stops propagation. `PreventDefault()` cancels the default action except in a passive
+finishes the current target and stops delivery to others; `StopImmediatePropagation()`
+also skips that target's remaining listeners. `Cancelable()`, `Composed()`,
+`ComposedPath()`, `IsTrusted()` and `TimeStamp()` describe every event.
+`Host.NewEventTarget()` creates a standalone target, and `Host.NewAbortController()`,
+`AbortedSignal`, `TimeoutSignal` and `AnySignal` create signals that detach listeners
+registered with `dom.WithSignal`. Failures wrap `dom.Error` constants (the
+`DOMException` names) for `errors.Is`. `PreventDefault()` cancels the default action except in a passive
 listener. Passive mode lasts through the listener's microtask checkpoint
 (see [Events and focus](../core/events-and-focus.md)).
 
@@ -153,7 +159,19 @@ scope membership and a live rendered predicate supplied by the runtime. Tab visi
 children only. Spatial navigation reads bounds through `dom.LayoutOf(doc).BoundingClientRect`.
 Before unlinking a focused subtree the document notifies the manager, which focuses the
 nearest eligible ancestor or clears focus. Each transition records the new element before
-`blur`, `focusout`, `focus` and `focusin`. The terminal handles caret movement itself.
+`blur`, `focusout`, `focus` and `focusin`; focus moved during `blur` redirects the
+transition. The terminal handles caret movement itself.
+
+Text editing dispatches a cancelable `beforeinput` before the value changes and a
+non-cancelable `input` after it; both carry an `InputEvent` with `InputType`, `Data`
+and `IsComposing`. IME sessions dispatch `compositionstart`, `compositionupdate` and
+`compositionend` around composing edits, with the commit visible at `compositionend`.
+
+`Visibility`, `PointerEvents` and `UserSelect` in both style packages feed these
+paths: hidden boxes keep layout but skip paint, focus and hits; `pointer-events: none`
+lets hits fall through; and `user-select` filters `Selection.String()` only.
+`Host.Layout()` returns the six-method `dom.Layout`. Caret geometry and selectability
+queries stay internal to `internaldom.Runtime`.
 
 Both runtimes use `internal/engine` for clipboard and drag defaults. The document stores
 selection ranges. The host passes the hit node to the drag handler to check for disabled

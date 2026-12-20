@@ -20,6 +20,13 @@
 // children in tree order and empties it. [ParentNode] queries search public
 // descendants only; [Element.Matches] tests the element itself. Cloning copies
 // public content without listeners, focus or overlay registration.
+// [AbstractRange] reads boundary points from either kind of range. [Range]
+// is live and edits the tree; [StaticRange] keeps its original nodes and
+// offsets. [Selection] holds one live range with a fixed anchor and a
+// moving focus, so [Selection.Extend] can select backward or forward and
+// [Selection.Direction] reports which. [Selection.String] omits text that
+// the style's user-select excludes, while [Range.String] and
+// [Range.CloneContents] read the pure tree.
 // A [Document] owns [Element] and [TextNode] nodes and records selection,
 // overlays and the visible focused element. With no focus, ActiveElement
 // returns the body. IsElementActive includes this fallback; IsElementFocused
@@ -27,9 +34,10 @@
 // scopes. Tree traversal visits application children, not the private nodes
 // that implement built-in controls. [Lifecycle] provides callbacks for nodes
 // entering or leaving a connected tree. A host binds its document once and
-// provides geometry and one-shot animation frames. [LayoutOf] looks up host
-// geometry. Selection changes immediately; the host queues one selectionchange
-// task for changes made before delivery.
+// provides geometry and one-shot animation frames. [Host.Layout] and
+// [LayoutOf] return the [Layout] geometry queries. [Document.HasFocus]
+// reports host focus. Selection changes immediately; the host queues one
+// selectionchange task for changes made before delivery.
 // [RoleOf] and [AccessibleName] describe public elements for accessibility
 // and testing.
 package dom

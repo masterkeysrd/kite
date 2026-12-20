@@ -106,6 +106,8 @@ func updateListeners(el dom.Element, old, new *ElementProps) {
 	capture(el, event.EventFocusOut, old.OnFocusOutCapture, new.OnFocusOutCapture)
 	listen(el, event.EventChange, old.OnChange, new.OnChange)
 	capture(el, event.EventChange, old.OnChangeCapture, new.OnChangeCapture)
+	listen(el, event.EventBeforeInput, old.OnBeforeInput, new.OnBeforeInput)
+	capture(el, event.EventBeforeInput, old.OnBeforeInputCapture, new.OnBeforeInputCapture)
 	listen(el, event.EventInput, old.OnInput, new.OnInput)
 	capture(el, event.EventInput, old.OnInputCapture, new.OnInputCapture)
 	listen(el, event.EventScroll, old.OnScroll, new.OnScroll)

@@ -58,9 +58,40 @@ update and the committed text on end. An empty end cancels the edit. `Cursor` an
 `core/composition` covers `[Start, End)` and is raw (`composition.ClauseRaw`), converted
 (`composition.ClauseConverted`) or selected for conversion (`composition.ClauseTarget`).
 
+`compositionstart` is cancelable and its `Data` holds the selected text. Preventing
+it ends the session: later composition events and edits are skipped. Each preedit
+update and the commit run `beforeinput` and `input` with
+`event.InputInsertCompositionText` and `IsComposing: true`; neither is cancelable.
+`compositionend` runs after the commit, so listeners already see the final value.
+
 `KeyEvent.IsComposing` identifies keys owned by the input method. Ignore them in
 shortcut handlers. A commit produces `input`, not `paste`. Terminal emulators draw
 preedit at the hardware cursor and send text without composition events.
+
+## Editing events
+
+A keystroke in a text field runs `keydown` (cancelable), then `beforeinput`, the
+value update, `input` and finally `keyup`. The document's coalesced `selectionchange`
+task runs after the edit, before `keyup`.
+
+`beforeinput` bubbles and is cancelable unless `IsComposing` is true. Its
+`*event.InputEvent` reports `InputType` (such as `event.InputInsertText` or
+`event.InputDeleteContentBackward`), `Data`, `IsComposing` and `GetTargetRanges()`.
+Calling `PreventDefault()` leaves the value and selection unchanged and suppresses
+`input`. `input` carries the same fields and is not cancelable.
+
+Kitex tags expose both phases as `OnBeforeInput` (and `OnBeforeInputCapture` in the
+terminal port):
+
+```go
+ui.Input(ui.InputProps{
+    OnBeforeInput: func(ev *event.InputEvent) {
+        if ev.InputType == event.InputInsertText && ev.Data == " " {
+            ev.PreventDefault()
+        }
+    },
+})
+```
 
 ## Mouse and keyboard events
 
@@ -242,6 +273,13 @@ Select the minimum terminal mouse reporting your UI needs with `term.WithMouseMo
 | `term.MouseModeDrag` | Clicks plus motion while a button is held (default) |
 | `term.MouseModeTrack` | All mouse motion, including unpressed hover movement |
 
+## Stopping propagation
+
+`StopPropagation()` lets the current target's remaining listeners run, then stops
+delivery to other targets in the capture, target or bubble phase.
+`StopImmediatePropagation()` also skips the remaining listeners on the current
+target. Both leave `ComposedPath()` unchanged for the listeners that still run.
+
 ## Focus and FocusScope
 
 `doc.ActiveElement()` returns the focused control. Focus inside a control's private subtree
@@ -269,6 +307,11 @@ redirects focus and the destination remains eligible, it becomes active before
 and `Shift+Tab`. They wrap in tree order and return false if no candidate exists. Use
 `WithTabIndex(-1)` to allow programmatic focus but skip Tab (on GFX tags, use a `Ref`).
 Disable a control with `Disabled(true)` or the GFX `Disabled` prop rather than styling it gray.
+
+A focus move dispatches `blur` and `focusout` on the old element, then `focus` and
+`focusin` on the new one. A listener that moves focus during `blur` redirects the
+transition: the original destination receives no `focus` events and the redirect
+target receives its own. `doc.HasFocus()` reports whether the host currently has focus.
 
 `doc.NavigateFocus(dir)` asks the host to move focus up, down, left or right and reports
 whether focus moved. Use `dom.DirectionUp`, `dom.DirectionDown`, `dom.DirectionLeft` or
@@ -328,6 +371,10 @@ offsets across edits without copying the nodes. It rejects nil containers and
 negative offsets but does not check boundary order or current node lengths.
 Read either kind of range through `dom.NodeRange`, or use `dom.AbstractRange`
 when only offsets and collapse state matter.
+
+`Selection.String()` skips text whose style sets `UserSelect` to none, while
+`Range.String()` and `CloneContents()` read the pure tree. `Selection.Direction()`
+reports `dom.SelectionDirectionForward`, `Backward` or `None`.
 
 `doc.Selection()` holds at most one live range. `AddRange` only works when empty;
 `SetBaseAndExtent` replaces the range. `Extend` keeps the anchor fixed and moves the

@@ -6,12 +6,15 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
+	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -247,5 +250,50 @@ func TestContainerTagStyle_NilGuardAndProps(t *testing.T) {
 	}
 	if !reflect.DeepEqual(props.Style, s) {
 		t.Fatalf("ui.Box.Style() did not attach Style")
+	}
+}
+
+func TestTextInputOnBeforeInput(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		name := "allows the edit"
+		if cancel {
+			name = "PreventDefault cancels the edit"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			var before *event.InputEvent
+			var inputs int
+
+			h := uitest.Render(t, ui.TextInput(ui.TextInputProps{
+				OnBeforeInput: func(ev *event.InputEvent) {
+					before = ev
+					if cancel {
+						ev.PreventDefault()
+					}
+				},
+				OnInput: func(*event.InputEvent) { inputs++ },
+			}), gfxtest.Config{})
+
+			field := h.Screen().GetByRole(dom.RoleTextbox, "")
+			h.User().Type(field, "a")
+
+			want, wantInputs := "a", 1
+			if cancel {
+				want, wantInputs = "", 0
+			}
+			domtest.Expect(t, field).ToHaveValue(want)
+			if inputs != wantInputs {
+				t.Errorf("input events = %d, want %d", inputs, wantInputs)
+			}
+			if before == nil {
+				t.Fatal("OnBeforeInput did not run")
+			}
+			if before.InputType != event.InputInsertText || before.Data != "a" {
+				t.Errorf("beforeinput = %q %q", before.InputType, before.Data)
+			}
+			if !before.Cancelable() {
+				t.Error("beforeinput must be cancelable")
+			}
+		})
 	}
 }

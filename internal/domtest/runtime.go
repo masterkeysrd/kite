@@ -19,11 +19,11 @@ type StandaloneHost struct {
 	internaldom.Target
 	internaldom.Realm
 	*focus.Manager
-	now         time.Time
-	timeouts    internaldom.Timeouts
-	doc         dom.Document
-	owner       internaldom.Loop
-	scratch     internaldom.DispatchScratch
+	now          time.Time
+	timeouts     internaldom.Timeouts
+	doc          dom.Document
+	owner        internaldom.Loop
+	scratch      internaldom.DispatchScratch
 	Scope        internaldom.CallbackScope
 	Geometry     dom.Layout
 	TextGeometry internaldom.CaretLayout
@@ -88,8 +88,8 @@ func (h *StandaloneHost) Loop() internaldom.Loop {
 	return h.owner
 }
 
-func (h *StandaloneHost) Document() dom.Document           { return h.doc }
-func (h *StandaloneHost) Layout() dom.Layout               { return h.Geometry }
+func (h *StandaloneHost) Document() dom.Document               { return h.doc }
+func (h *StandaloneHost) Layout() dom.Layout                   { return h.Geometry }
 func (h *StandaloneHost) CaretLayout() internaldom.CaretLayout { return h.TextGeometry }
 
 func (h *StandaloneHost) IsUserSelectable(n dom.Node) bool {

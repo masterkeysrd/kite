@@ -81,6 +81,10 @@ type CanvasProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -163,6 +167,8 @@ func (p CanvasProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -265,6 +271,10 @@ type LabelProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -343,6 +353,8 @@ func (p LabelProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -445,6 +457,10 @@ type ButtonProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -527,6 +543,8 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -629,6 +647,10 @@ type CheckboxProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -715,6 +737,8 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -817,6 +841,10 @@ type RadioGroupProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -897,6 +925,8 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -999,6 +1029,10 @@ type RadioProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -1083,6 +1117,8 @@ func (p RadioProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1185,6 +1221,10 @@ type SelectProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -1267,6 +1307,8 @@ func (p SelectProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1369,6 +1411,10 @@ type OptionProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -1449,6 +1495,8 @@ func (p OptionProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1551,6 +1599,10 @@ type InputProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -1641,6 +1693,8 @@ func (p InputProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1743,6 +1797,10 @@ type TextAreaProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -1829,6 +1887,8 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -1931,6 +1991,10 @@ type TDProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -2011,6 +2075,8 @@ func (p TDProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -2113,6 +2179,10 @@ type OverlayProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -2197,6 +2267,8 @@ func (p OverlayProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -2299,6 +2371,10 @@ type DialogProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -2377,6 +2453,8 @@ func (p DialogProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,
@@ -2479,6 +2557,10 @@ type FormProps struct {
 	OnChange func(*event.ChangeEvent)
 	// OnChangeCapture handles change events during capture phase.
 	OnChangeCapture func(*event.ChangeEvent)
+	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
+	OnBeforeInput func(*event.InputEvent)
+	// OnBeforeInputCapture handles beforeinput events during capture phase.
+	OnBeforeInputCapture func(*event.InputEvent)
 	// OnInput handles input events during bubble phase.
 	OnInput func(*event.InputEvent)
 	// OnInputCapture handles input events during capture phase.
@@ -2557,6 +2639,8 @@ func (p FormProps) elementProps() ElementProps {
 		OnFocusOutCapture:        p.OnFocusOutCapture,
 		OnChange:                 p.OnChange,
 		OnChangeCapture:          p.OnChangeCapture,
+		OnBeforeInput:            p.OnBeforeInput,
+		OnBeforeInputCapture:     p.OnBeforeInputCapture,
 		OnInput:                  p.OnInput,
 		OnInputCapture:           p.OnInputCapture,
 		OnScroll:                 p.OnScroll,

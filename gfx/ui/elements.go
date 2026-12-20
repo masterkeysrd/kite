@@ -47,6 +47,8 @@ type ElementProps struct {
 	OnFocus func(*event.FocusEvent)
 	// OnBlur runs when the element loses focus.
 	OnBlur func(*event.FocusEvent)
+	// OnBeforeInput handles cancelable beforeinput events.
+	OnBeforeInput func(*event.InputEvent)
 	// OnInput handles input events.
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.

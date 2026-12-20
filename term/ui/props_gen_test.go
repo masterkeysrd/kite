@@ -47,6 +47,8 @@ func TestGeneratedProps_ForwardAllElementProps(t *testing.T) {
 		OnFocusOutCapture:        func(*event.FocusEvent) {},
 		OnChange:                 func(*event.ChangeEvent) {},
 		OnChangeCapture:          func(*event.ChangeEvent) {},
+		OnBeforeInput:            func(*event.InputEvent) {},
+		OnBeforeInputCapture:     func(*event.InputEvent) {},
 		OnInput:                  func(*event.InputEvent) {},
 		OnInputCapture:           func(*event.InputEvent) {},
 		OnScroll:                 func(*event.ScrollEvent) {},

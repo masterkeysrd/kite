@@ -499,6 +499,7 @@ There is no separate scroll element: any `Box` scrolls when it has a constrained
 
 | Event | Type | Description |
 | --- | --- | --- |
+| `OnBeforeInput` | `func(*event.InputEvent)` | Handles cancelable beforeinput events. |
 | `OnBlur` | `func(*event.FocusEvent)` | Runs when the element loses focus. |
 | `OnClick` | `func(*event.MouseEvent)` | Handles click events. |
 | `OnFocus` | `func(*event.FocusEvent)` | Runs when the element gains focus. |
