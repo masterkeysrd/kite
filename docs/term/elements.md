@@ -514,6 +514,7 @@ See [Clipboard](../platforms/clipboard.md).
 | `Class` | `string` | Sets the element's class attribute. |
 | `CursorNavigable` | `bool` | Enables spatial cursor navigation for this element. |
 | `Disabled` | `bool` | Disables the element and removes it from focus order. |
+| `Draggable` | `bool` | Makes the element a drag source. |
 | `Hidden` | `bool` | Hides the element from layout and paint. |
 | `ID` | `string` | Identifies the element in the document for lookup and label association. |
 | `Key` | `string` | Identifies this element among its siblings during reconciliation. |
@@ -531,6 +532,12 @@ See [Clipboard](../platforms/clipboard.md).
 | `OnCopy` | `func(*event.ClipboardEvent)` | Handles copy events during bubble phase. |
 | `OnCut` | `func(*event.ClipboardEvent)` | Handles cut events during bubble phase. |
 | `OnDrag` | `func(*event.DragEvent)` | Handles pointer drag events during bubble phase. |
+| `OnDragEnd` | `func(*event.DragEvent)` | Handles drag end events during bubble phase. |
+| `OnDragEnter` | `func(*event.DragEvent)` | Handles drag enter events during bubble phase. |
+| `OnDragLeave` | `func(*event.DragEvent)` | Handles drag leave events during bubble phase. |
+| `OnDragOver` | `func(*event.DragEvent)` | Handles drag over events during bubble phase. |
+| `OnDragStart` | `func(*event.DragEvent)` | Handles drag start events during bubble phase. |
+| `OnDrop` | `func(*event.DragEvent)` | Handles drop events during bubble phase. |
 | `OnFocus` | `func(*event.FocusEvent)` | Handles focus events (does not bubble). |
 | `OnFocusIn` | `func(*event.FocusEvent)` | Handles bubbling focus-in events. |
 | `OnFocusOut` | `func(*event.FocusEvent)` | Handles bubbling focus-out events. |
@@ -545,11 +552,19 @@ See [Clipboard](../platforms/clipboard.md).
 | `OnMouseOver` | `func(*event.MouseEvent)` | Handles bubbling pointer-over events. |
 | `OnMouseUp` | `func(*event.MouseEvent)` | Handles mouse button release events during bubble phase. |
 | `OnPaste` | `func(*event.ClipboardEvent)` | Handles paste events during bubble phase. |
+| `OnPointerCancel` | `func(*event.PointerEvent)` | Handles canceled pointer events during bubble phase. |
+| `OnPointerDown` | `func(*event.PointerEvent)` | Handles pointer press events during bubble phase. |
+| `OnPointerEnter` | `func(*event.PointerEvent)` | Handles pointer enter events (does not bubble). |
+| `OnPointerLeave` | `func(*event.PointerEvent)` | Handles pointer leave events (does not bubble). |
+| `OnPointerMove` | `func(*event.PointerEvent)` | Handles pointer movement events during bubble phase. |
+| `OnPointerOut` | `func(*event.PointerEvent)` | Handles bubbling pointer-out events. |
+| `OnPointerOver` | `func(*event.PointerEvent)` | Handles bubbling pointer-over events. |
+| `OnPointerUp` | `func(*event.PointerEvent)` | Handles pointer release events during bubble phase. |
 | `OnScroll` | `func(*event.ScrollEvent)` | Handles scroll events during bubble phase. |
 | `OnSelectionChange` | `func(*event.SelectionChangeEvent)` | Handles text selection change events during bubble phase. |
 | `OnWheel` | `func(*event.WheelEvent)` | Handles mouse wheel events during bubble phase. |
 
-Every bubbling event prop also has an `On<Event>Capture` counterpart for the capture phase (22 capture handlers omitted).
+Every bubbling event prop also has an `On<Event>Capture` counterpart for the capture phase (38 capture handlers omitted).
 
 </details>
 <!-- genref:end -->

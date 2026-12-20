@@ -28,6 +28,36 @@ func apply(el element.Element, p ElementProps) {
 	listen(el, event.EventBeforeInput, p.OnBeforeInput)
 	listen(el, event.EventInput, p.OnInput)
 	listen(el, event.EventScroll, p.OnScroll)
+	if el.Draggable() != p.Draggable {
+		el.SetDraggable(p.Draggable)
+	}
+	applyPointerListeners(el, p)
+	applyDragListeners(el, p)
+}
+
+// applyPointerListeners binds the pointer event props.
+func applyPointerListeners(el element.Element, p ElementProps) {
+	listen(el, event.EventPointerDown, p.OnPointerDown)
+	listen(el, event.EventPointerMove, p.OnPointerMove)
+	listen(el, event.EventPointerUp, p.OnPointerUp)
+	listen(el, event.EventPointerCancel, p.OnPointerCancel)
+	listen(el, event.EventPointerEnter, p.OnPointerEnter)
+	listen(el, event.EventPointerLeave, p.OnPointerLeave)
+	listen(el, event.EventPointerOver, p.OnPointerOver)
+	listen(el, event.EventPointerOut, p.OnPointerOut)
+	listen(el, event.EventGotPointerCapture, p.OnGotPointerCapture)
+	listen(el, event.EventLostPointerCapture, p.OnLostPointerCapture)
+}
+
+// applyDragListeners binds the drag-and-drop event props.
+func applyDragListeners(el element.Element, p ElementProps) {
+	listen(el, event.EventDragStart, p.OnDragStart)
+	listen(el, event.EventDrag, p.OnDrag)
+	listen(el, event.EventDragEnter, p.OnDragEnter)
+	listen(el, event.EventDragOver, p.OnDragOver)
+	listen(el, event.EventDragLeave, p.OnDragLeave)
+	listen(el, event.EventDrop, p.OnDrop)
+	listen(el, event.EventDragEnd, p.OnDragEnd)
 }
 
 type BoxProps ElementProps

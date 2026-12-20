@@ -297,3 +297,96 @@ func TestTextInputOnBeforeInput(t *testing.T) {
 		})
 	}
 }
+
+func TestDraggableProp(t *testing.T) {
+	h := uitest.Render(t, ui.Box(ui.BoxProps{ID: "src", Draggable: true}), gfxtest.Config{})
+
+	for _, draggable := range []bool{true, false, true} {
+		h.Rerender(ui.Box(ui.BoxProps{ID: "src", Draggable: draggable}))
+
+		src := domtest.ByID[dom.Element](t, h.Environment, "src")
+		if src.Draggable() != draggable {
+			t.Fatalf("Draggable() = %v, want %v", src.Draggable(), draggable)
+		}
+	}
+}
+
+func TestPointerCaptureProps(t *testing.T) {
+	var got []event.EventType
+
+	record := func(ev *event.PointerEvent) { got = append(got, ev.Type()) }
+
+	var src dom.Element
+
+	h := uitest.Render(t, ui.Box(ui.BoxProps{
+		ID: "src",
+		OnPointerDown: func(ev *event.PointerEvent) {
+			record(ev)
+
+			if err := src.SetPointerCapture(ev.PointerID); err != nil {
+				t.Errorf("SetPointerCapture = %v", err)
+			}
+		},
+		OnGotPointerCapture:  record,
+		OnPointerMove:        record,
+		OnPointerUp:          record,
+		OnLostPointerCapture: record,
+	}, kitex.Text("Source")), gfxtest.Config{})
+
+	src = domtest.ByID[dom.Element](t, h.Environment, "src")
+	rect, _ := src.GetBoundingClientRect()
+
+	h.DragAndDrop(rect.Origin.X+1, rect.Origin.Y+1, rect.Origin.X+20, rect.Origin.Y+20)
+
+	want := []event.EventType{
+		event.EventPointerDown,
+		event.EventGotPointerCapture,
+		event.EventPointerMove,
+		event.EventPointerUp,
+		event.EventLostPointerCapture,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+}
+
+func TestDragAndDropProps(t *testing.T) {
+	var got []event.EventType
+
+	record := func(ev *event.DragEvent) { got = append(got, ev.Type()) }
+
+	h := uitest.Render(t, ui.Box(ui.BoxProps{},
+		ui.Box(ui.BoxProps{
+			ID:          "src",
+			Draggable:   true,
+			OnDragStart: record,
+			OnDragEnd:   record,
+		}, kitex.Text("Source")),
+		ui.Box(ui.BoxProps{
+			ID:     "dst",
+			OnDrop: record,
+			OnDragOver: func(ev *event.DragEvent) {
+				ev.PreventDefault()
+				record(ev)
+			},
+		}, kitex.Text("Target")),
+	), gfxtest.Config{})
+
+	src := domtest.ByID[dom.Element](t, h.Environment, "src")
+	dst := domtest.ByID[dom.Element](t, h.Environment, "dst")
+	from, _ := src.GetBoundingClientRect()
+	to, _ := dst.GetBoundingClientRect()
+
+	h.DragAndDrop(from.Origin.X+1, from.Origin.Y+1, to.Origin.X+1, to.Origin.Y+1)
+
+	for _, typ := range []event.EventType{
+		event.EventDragStart,
+		event.EventDragOver,
+		event.EventDrop,
+		event.EventDragEnd,
+	} {
+		if !slices.Contains(got, typ) {
+			t.Errorf("%s did not fire; events = %v", typ, got)
+		}
+	}
+}

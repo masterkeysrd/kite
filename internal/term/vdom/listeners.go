@@ -59,6 +59,9 @@ func updateElementBase(el element.Element, old, new *ElementProps) {
 			dis.SetDisabled(new.Disabled)
 		}
 	}
+	if old.Draggable != new.Draggable {
+		el.SetDraggable(new.Draggable)
+	}
 	if old.CursorNavigable != new.CursorNavigable {
 		el.SetCursorNavigable(new.CursorNavigable)
 	}
@@ -127,4 +130,49 @@ func updateListeners(el dom.Element, old, new *ElementProps) {
 	capture(el, event.EventMouseOver, old.OnMouseOverCapture, new.OnMouseOverCapture)
 	listen(el, event.EventMouseOut, old.OnMouseOut, new.OnMouseOut)
 	capture(el, event.EventMouseOut, old.OnMouseOutCapture, new.OnMouseOutCapture)
+	updatePointerListeners(el, old, new)
+	updateDragListeners(el, old, new)
+}
+
+// updatePointerListeners rebinds changed pointer event props.
+func updatePointerListeners(el dom.Element, old, new *ElementProps) {
+	listen(el, event.EventPointerDown, old.OnPointerDown, new.OnPointerDown)
+	capture(el, event.EventPointerDown, old.OnPointerDownCapture, new.OnPointerDownCapture)
+	listen(el, event.EventPointerMove, old.OnPointerMove, new.OnPointerMove)
+	capture(el, event.EventPointerMove, old.OnPointerMoveCapture, new.OnPointerMoveCapture)
+	listen(el, event.EventPointerUp, old.OnPointerUp, new.OnPointerUp)
+	capture(el, event.EventPointerUp, old.OnPointerUpCapture, new.OnPointerUpCapture)
+	listen(el, event.EventPointerCancel, old.OnPointerCancel, new.OnPointerCancel)
+	capture(el, event.EventPointerCancel,
+		old.OnPointerCancelCapture, new.OnPointerCancelCapture)
+	listen(el, event.EventPointerEnter, old.OnPointerEnter, new.OnPointerEnter)
+	listen(el, event.EventPointerLeave, old.OnPointerLeave, new.OnPointerLeave)
+	listen(el, event.EventPointerOver, old.OnPointerOver, new.OnPointerOver)
+	capture(el, event.EventPointerOver, old.OnPointerOverCapture, new.OnPointerOverCapture)
+	listen(el, event.EventPointerOut, old.OnPointerOut, new.OnPointerOut)
+	capture(el, event.EventPointerOut, old.OnPointerOutCapture, new.OnPointerOutCapture)
+	listen(el, event.EventGotPointerCapture,
+		old.OnGotPointerCapture, new.OnGotPointerCapture)
+	capture(el, event.EventGotPointerCapture,
+		old.OnGotPointerCaptureCapture, new.OnGotPointerCaptureCapture)
+	listen(el, event.EventLostPointerCapture,
+		old.OnLostPointerCapture, new.OnLostPointerCapture)
+	capture(el, event.EventLostPointerCapture,
+		old.OnLostPointerCaptureCapture, new.OnLostPointerCaptureCapture)
+}
+
+// updateDragListeners rebinds changed drag-and-drop event props.
+func updateDragListeners(el dom.Element, old, new *ElementProps) {
+	listen(el, event.EventDragStart, old.OnDragStart, new.OnDragStart)
+	capture(el, event.EventDragStart, old.OnDragStartCapture, new.OnDragStartCapture)
+	listen(el, event.EventDragEnter, old.OnDragEnter, new.OnDragEnter)
+	capture(el, event.EventDragEnter, old.OnDragEnterCapture, new.OnDragEnterCapture)
+	listen(el, event.EventDragOver, old.OnDragOver, new.OnDragOver)
+	capture(el, event.EventDragOver, old.OnDragOverCapture, new.OnDragOverCapture)
+	listen(el, event.EventDragLeave, old.OnDragLeave, new.OnDragLeave)
+	capture(el, event.EventDragLeave, old.OnDragLeaveCapture, new.OnDragLeaveCapture)
+	listen(el, event.EventDrop, old.OnDrop, new.OnDrop)
+	capture(el, event.EventDrop, old.OnDropCapture, new.OnDropCapture)
+	listen(el, event.EventDragEnd, old.OnDragEnd, new.OnDragEnd)
+	capture(el, event.EventDragEnd, old.OnDragEndCapture, new.OnDragEndCapture)
 }

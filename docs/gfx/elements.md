@@ -488,6 +488,7 @@ There is no separate scroll element: any `Box` scrolls when it has a constrained
 | `AccessibleLabel` | `string` | Names the element for assistive technology. |
 | `Class` | `string` | Sets the element's class attribute. |
 | `Disabled` | `bool` | Sets the disabled state on elements that support it. |
+| `Draggable` | `bool` | Makes the element a drag source. |
 | `Hidden` | `bool` | Hides the element from view. |
 | `ID` | `string` | Identifies the element in the document. |
 | `Key` | `string` | Identifies this element among its siblings during reconciliation. |
@@ -502,11 +503,28 @@ There is no separate scroll element: any `Box` scrolls when it has a constrained
 | `OnBeforeInput` | `func(*event.InputEvent)` | Handles cancelable beforeinput events. |
 | `OnBlur` | `func(*event.FocusEvent)` | Runs when the element loses focus. |
 | `OnClick` | `func(*event.MouseEvent)` | Handles click events. |
+| `OnDrag` | `func(*event.DragEvent)` | Handles repeated drag events on the source. |
+| `OnDragEnd` | `func(*event.DragEvent)` | Handles the end of a drag on the source. |
+| `OnDragEnter` | `func(*event.DragEvent)` | Handles a drag entering the element. |
+| `OnDragLeave` | `func(*event.DragEvent)` | Handles a drag leaving the element. |
+| `OnDragOver` | `func(*event.DragEvent)` | Handles a drag over the element; preventing it allows a drop. |
+| `OnDragStart` | `func(*event.DragEvent)` | Handles the start of a drag on this source. |
+| `OnDrop` | `func(*event.DragEvent)` | Handles a drop on the element. |
 | `OnFocus` | `func(*event.FocusEvent)` | Runs when the element gains focus. |
+| `OnGotPointerCapture` | `func(*event.PointerEvent)` | Runs when the element captures the pointer. |
 | `OnInput` | `func(*event.InputEvent)` | Handles input events. |
 | `OnKeyDown` | `func(*event.KeyEvent)` | Handles key presses. |
+| `OnLostPointerCapture` | `func(*event.PointerEvent)` | Runs when the element loses pointer capture. |
 | `OnMouseDown` | `func(*event.MouseEvent)` | Handles mouse button presses. |
 | `OnMouseUp` | `func(*event.MouseEvent)` | Handles mouse button releases. |
+| `OnPointerCancel` | `func(*event.PointerEvent)` | Handles canceled pointer interactions. |
+| `OnPointerDown` | `func(*event.PointerEvent)` | Handles pointer presses. |
+| `OnPointerEnter` | `func(*event.PointerEvent)` | Handles the pointer entering the element (does not bubble). |
+| `OnPointerLeave` | `func(*event.PointerEvent)` | Handles the pointer leaving the element (does not bubble). |
+| `OnPointerMove` | `func(*event.PointerEvent)` | Handles pointer movement. |
+| `OnPointerOut` | `func(*event.PointerEvent)` | Handles bubbling pointer-out events. |
+| `OnPointerOver` | `func(*event.PointerEvent)` | Handles bubbling pointer-over events. |
+| `OnPointerUp` | `func(*event.PointerEvent)` | Handles pointer releases. |
 | `OnScroll` | `func(*event.ScrollEvent)` | Handles scroll events. |
 | `OnWheel` | `func(*event.WheelEvent)` | Handles wheel input. |
 <!-- genref:end -->

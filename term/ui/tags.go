@@ -119,6 +119,68 @@ type ElementProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 }

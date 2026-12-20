@@ -53,6 +53,42 @@ type ElementProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer presses.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerUp handles pointer releases.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer interactions.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerEnter handles the pointer entering the element (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles the pointer leaving the element (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnGotPointerCapture runs when the element captures the pointer.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCapture runs when the element loses pointer capture.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnDragStart handles the start of a drag on this source.
+	OnDragStart func(*event.DragEvent)
+	// OnDrag handles repeated drag events on the source.
+	OnDrag func(*event.DragEvent)
+	// OnDragEnter handles a drag entering the element.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragOver handles a drag over the element; preventing it allows a drop.
+	OnDragOver func(*event.DragEvent)
+	// OnDragLeave handles a drag leaving the element.
+	OnDragLeave func(*event.DragEvent)
+	// OnDrop handles a drop on the element.
+	OnDrop func(*event.DragEvent)
+	// OnDragEnd handles the end of a drag on the source.
+	OnDragEnd func(*event.DragEvent)
 }
 
 func (p ElementProps) withStyle(s style.Style) ElementProps { p.Style = s; return p }

@@ -121,6 +121,68 @@ type CanvasProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// Width sets the bitmap width in drawing units.
@@ -133,61 +195,92 @@ type CanvasProps struct {
 
 func (p CanvasProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -311,6 +404,68 @@ type LabelProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// For ID of the target control; when empty, targets the first labelable descendant.
@@ -319,61 +474,92 @@ type LabelProps struct {
 
 func (p LabelProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -497,6 +683,68 @@ type ButtonProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// OnPress Runs on click, Space, or Enter when the button is enabled.
@@ -509,61 +757,92 @@ type ButtonProps struct {
 
 func (p ButtonProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -687,6 +966,68 @@ type CheckboxProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// Checked Initial checked state; updates the control when the prop changes.
@@ -703,61 +1044,92 @@ type CheckboxProps struct {
 
 func (p CheckboxProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -881,6 +1253,68 @@ type RadioGroupProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// Value Selected radio value; synchronizes descendant Radio elements.
@@ -891,61 +1325,92 @@ type RadioGroupProps struct {
 
 func (p RadioGroupProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -1069,6 +1534,68 @@ type RadioProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// Value Option value reported to the enclosing RadioGroup.
@@ -1083,61 +1610,92 @@ type RadioProps struct {
 
 func (p RadioProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -1261,6 +1819,68 @@ type SelectProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// Value Selected option value.
@@ -1273,61 +1893,92 @@ type SelectProps struct {
 
 func (p SelectProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -1451,6 +2102,68 @@ type OptionProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// Text Display label shown in the dropdown menu.
@@ -1461,61 +2174,92 @@ type OptionProps struct {
 
 func (p OptionProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -1639,6 +2383,68 @@ type InputProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// OnValueChange Runs with the updated string after each user edit.
@@ -1659,61 +2465,92 @@ type InputProps struct {
 
 func (p InputProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -1837,6 +2674,68 @@ type TextAreaProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// OnValueChange Runs with the full text after each user edit.
@@ -1853,61 +2752,92 @@ type TextAreaProps struct {
 
 func (p TextAreaProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -2031,6 +2961,68 @@ type TDProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// ColSpan Number of columns the cell spans (0 means 1).
@@ -2041,61 +3033,92 @@ type TDProps struct {
 
 func (p TDProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -2219,6 +3242,68 @@ type OverlayProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// Anchor Reference element used to position the overlay.
@@ -2233,61 +3318,92 @@ type OverlayProps struct {
 
 func (p OverlayProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -2411,6 +3527,68 @@ type DialogProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// ZIndex Stacking order in the document overlay list.
@@ -2419,61 +3597,92 @@ type DialogProps struct {
 
 func (p DialogProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
@@ -2597,6 +3806,68 @@ type FormProps struct {
 	OnMouseOut func(*event.MouseEvent)
 	// OnMouseOutCapture handles pointer-out events during capture phase.
 	OnMouseOutCapture func(*event.MouseEvent)
+	// Draggable makes the element a drag source.
+	Draggable bool
+	// OnPointerDown handles pointer press events during bubble phase.
+	OnPointerDown func(*event.PointerEvent)
+	// OnPointerDownCapture handles pointer press events during capture phase.
+	OnPointerDownCapture func(*event.PointerEvent)
+	// OnPointerMove handles pointer movement events during bubble phase.
+	OnPointerMove func(*event.PointerEvent)
+	// OnPointerMoveCapture handles pointer movement events during capture phase.
+	OnPointerMoveCapture func(*event.PointerEvent)
+	// OnPointerUp handles pointer release events during bubble phase.
+	OnPointerUp func(*event.PointerEvent)
+	// OnPointerUpCapture handles pointer release events during capture phase.
+	OnPointerUpCapture func(*event.PointerEvent)
+	// OnPointerCancel handles canceled pointer events during bubble phase.
+	OnPointerCancel func(*event.PointerEvent)
+	// OnPointerCancelCapture handles canceled pointer events during capture phase.
+	OnPointerCancelCapture func(*event.PointerEvent)
+	// OnPointerEnter handles pointer enter events (does not bubble).
+	OnPointerEnter func(*event.PointerEvent)
+	// OnPointerLeave handles pointer leave events (does not bubble).
+	OnPointerLeave func(*event.PointerEvent)
+	// OnPointerOver handles bubbling pointer-over events.
+	OnPointerOver func(*event.PointerEvent)
+	// OnPointerOverCapture handles pointer-over events during capture phase.
+	OnPointerOverCapture func(*event.PointerEvent)
+	// OnPointerOut handles bubbling pointer-out events.
+	OnPointerOut func(*event.PointerEvent)
+	// OnPointerOutCapture handles pointer-out events during capture phase.
+	OnPointerOutCapture func(*event.PointerEvent)
+	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
+	OnGotPointerCapture func(*event.PointerEvent)
+	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
+	OnGotPointerCaptureCapture func(*event.PointerEvent)
+	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
+	OnLostPointerCapture func(*event.PointerEvent)
+	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
+	OnLostPointerCaptureCapture func(*event.PointerEvent)
+	// OnDragStart handles drag start events during bubble phase.
+	OnDragStart func(*event.DragEvent)
+	// OnDragStartCapture handles drag start events during capture phase.
+	OnDragStartCapture func(*event.DragEvent)
+	// OnDragEnter handles drag enter events during bubble phase.
+	OnDragEnter func(*event.DragEvent)
+	// OnDragEnterCapture handles drag enter events during capture phase.
+	OnDragEnterCapture func(*event.DragEvent)
+	// OnDragOver handles drag over events during bubble phase.
+	OnDragOver func(*event.DragEvent)
+	// OnDragOverCapture handles drag over events during capture phase.
+	OnDragOverCapture func(*event.DragEvent)
+	// OnDragLeave handles drag leave events during bubble phase.
+	OnDragLeave func(*event.DragEvent)
+	// OnDragLeaveCapture handles drag leave events during capture phase.
+	OnDragLeaveCapture func(*event.DragEvent)
+	// OnDrop handles drop events during bubble phase.
+	OnDrop func(*event.DragEvent)
+	// OnDropCapture handles drop events during capture phase.
+	OnDropCapture func(*event.DragEvent)
+	// OnDragEnd handles drag end events during bubble phase.
+	OnDragEnd func(*event.DragEvent)
+	// OnDragEndCapture handles drag end events during capture phase.
+	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
 	// OnSubmit Runs on form submission with the map of named control values.
@@ -2605,61 +3876,92 @@ type FormProps struct {
 
 func (p FormProps) elementProps() ElementProps {
 	return ElementProps{
-		Key:                      p.Key,
-		ID:                       p.ID,
-		Class:                    p.Class,
-		Style:                    p.Style,
-		Hidden:                   p.Hidden,
-		Disabled:                 p.Disabled,
-		CursorNavigable:          p.CursorNavigable,
-		Attributes:               p.Attributes,
-		OnKeyDown:                p.OnKeyDown,
-		OnKeyDownCapture:         p.OnKeyDownCapture,
-		OnKeyUp:                  p.OnKeyUp,
-		OnKeyUpCapture:           p.OnKeyUpCapture,
-		OnMouseDown:              p.OnMouseDown,
-		OnMouseDownCapture:       p.OnMouseDownCapture,
-		OnMouseUp:                p.OnMouseUp,
-		OnMouseUpCapture:         p.OnMouseUpCapture,
-		OnMouseMove:              p.OnMouseMove,
-		OnMouseMoveCapture:       p.OnMouseMoveCapture,
-		OnClick:                  p.OnClick,
-		OnClickCapture:           p.OnClickCapture,
-		OnDrag:                   p.OnDrag,
-		OnDragCapture:            p.OnDragCapture,
-		OnWheel:                  p.OnWheel,
-		OnWheelCapture:           p.OnWheelCapture,
-		OnFocus:                  p.OnFocus,
-		OnFocusCapture:           p.OnFocusCapture,
-		OnBlur:                   p.OnBlur,
-		OnBlurCapture:            p.OnBlurCapture,
-		OnFocusIn:                p.OnFocusIn,
-		OnFocusInCapture:         p.OnFocusInCapture,
-		OnFocusOut:               p.OnFocusOut,
-		OnFocusOutCapture:        p.OnFocusOutCapture,
-		OnChange:                 p.OnChange,
-		OnChangeCapture:          p.OnChangeCapture,
-		OnBeforeInput:            p.OnBeforeInput,
-		OnBeforeInputCapture:     p.OnBeforeInputCapture,
-		OnInput:                  p.OnInput,
-		OnInputCapture:           p.OnInputCapture,
-		OnScroll:                 p.OnScroll,
-		OnScrollCapture:          p.OnScrollCapture,
-		OnSelectionChange:        p.OnSelectionChange,
-		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
-		OnPaste:                  p.OnPaste,
-		OnPasteCapture:           p.OnPasteCapture,
-		OnCopy:                   p.OnCopy,
-		OnCopyCapture:            p.OnCopyCapture,
-		OnCut:                    p.OnCut,
-		OnCutCapture:             p.OnCutCapture,
-		OnMouseEnter:             p.OnMouseEnter,
-		OnMouseLeave:             p.OnMouseLeave,
-		OnMouseOver:              p.OnMouseOver,
-		OnMouseOverCapture:       p.OnMouseOverCapture,
-		OnMouseOut:               p.OnMouseOut,
-		OnMouseOutCapture:        p.OnMouseOutCapture,
-		Ref:                      p.Ref,
+		Key:                         p.Key,
+		ID:                          p.ID,
+		Class:                       p.Class,
+		Style:                       p.Style,
+		Hidden:                      p.Hidden,
+		Disabled:                    p.Disabled,
+		CursorNavigable:             p.CursorNavigable,
+		Attributes:                  p.Attributes,
+		OnKeyDown:                   p.OnKeyDown,
+		OnKeyDownCapture:            p.OnKeyDownCapture,
+		OnKeyUp:                     p.OnKeyUp,
+		OnKeyUpCapture:              p.OnKeyUpCapture,
+		OnMouseDown:                 p.OnMouseDown,
+		OnMouseDownCapture:          p.OnMouseDownCapture,
+		OnMouseUp:                   p.OnMouseUp,
+		OnMouseUpCapture:            p.OnMouseUpCapture,
+		OnMouseMove:                 p.OnMouseMove,
+		OnMouseMoveCapture:          p.OnMouseMoveCapture,
+		OnClick:                     p.OnClick,
+		OnClickCapture:              p.OnClickCapture,
+		OnDrag:                      p.OnDrag,
+		OnDragCapture:               p.OnDragCapture,
+		OnWheel:                     p.OnWheel,
+		OnWheelCapture:              p.OnWheelCapture,
+		OnFocus:                     p.OnFocus,
+		OnFocusCapture:              p.OnFocusCapture,
+		OnBlur:                      p.OnBlur,
+		OnBlurCapture:               p.OnBlurCapture,
+		OnFocusIn:                   p.OnFocusIn,
+		OnFocusInCapture:            p.OnFocusInCapture,
+		OnFocusOut:                  p.OnFocusOut,
+		OnFocusOutCapture:           p.OnFocusOutCapture,
+		OnChange:                    p.OnChange,
+		OnChangeCapture:             p.OnChangeCapture,
+		OnBeforeInput:               p.OnBeforeInput,
+		OnBeforeInputCapture:        p.OnBeforeInputCapture,
+		OnInput:                     p.OnInput,
+		OnInputCapture:              p.OnInputCapture,
+		OnScroll:                    p.OnScroll,
+		OnScrollCapture:             p.OnScrollCapture,
+		OnSelectionChange:           p.OnSelectionChange,
+		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
+		OnPaste:                     p.OnPaste,
+		OnPasteCapture:              p.OnPasteCapture,
+		OnCopy:                      p.OnCopy,
+		OnCopyCapture:               p.OnCopyCapture,
+		OnCut:                       p.OnCut,
+		OnCutCapture:                p.OnCutCapture,
+		OnMouseEnter:                p.OnMouseEnter,
+		OnMouseLeave:                p.OnMouseLeave,
+		OnMouseOver:                 p.OnMouseOver,
+		OnMouseOverCapture:          p.OnMouseOverCapture,
+		OnMouseOut:                  p.OnMouseOut,
+		OnMouseOutCapture:           p.OnMouseOutCapture,
+		Draggable:                   p.Draggable,
+		OnPointerDown:               p.OnPointerDown,
+		OnPointerDownCapture:        p.OnPointerDownCapture,
+		OnPointerMove:               p.OnPointerMove,
+		OnPointerMoveCapture:        p.OnPointerMoveCapture,
+		OnPointerUp:                 p.OnPointerUp,
+		OnPointerUpCapture:          p.OnPointerUpCapture,
+		OnPointerCancel:             p.OnPointerCancel,
+		OnPointerCancelCapture:      p.OnPointerCancelCapture,
+		OnPointerEnter:              p.OnPointerEnter,
+		OnPointerLeave:              p.OnPointerLeave,
+		OnPointerOver:               p.OnPointerOver,
+		OnPointerOverCapture:        p.OnPointerOverCapture,
+		OnPointerOut:                p.OnPointerOut,
+		OnPointerOutCapture:         p.OnPointerOutCapture,
+		OnGotPointerCapture:         p.OnGotPointerCapture,
+		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
+		OnLostPointerCapture:        p.OnLostPointerCapture,
+		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
+		OnDragStart:                 p.OnDragStart,
+		OnDragStartCapture:          p.OnDragStartCapture,
+		OnDragEnter:                 p.OnDragEnter,
+		OnDragEnterCapture:          p.OnDragEnterCapture,
+		OnDragOver:                  p.OnDragOver,
+		OnDragOverCapture:           p.OnDragOverCapture,
+		OnDragLeave:                 p.OnDragLeave,
+		OnDragLeaveCapture:          p.OnDragLeaveCapture,
+		OnDrop:                      p.OnDrop,
+		OnDropCapture:               p.OnDropCapture,
+		OnDragEnd:                   p.OnDragEnd,
+		OnDragEndCapture:            p.OnDragEndCapture,
+		Ref:                         p.Ref,
 	}
 }
 
