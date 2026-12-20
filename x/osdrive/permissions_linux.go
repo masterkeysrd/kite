@@ -9,6 +9,8 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+
+	"github.com/masterkeysrd/kite/x/osdrive/internal/wayland"
 )
 
 const (
@@ -63,11 +65,7 @@ func onXError(d uintptr, e *xError) uintptr {
 	return 0
 }
 
-func waylandSession() bool {
-	session := os.Getenv("XDG_SESSION_TYPE")
-
-	return session == "wayland" || session == "" && os.Getenv("WAYLAND_DISPLAY") != ""
-}
+func waylandSession() bool { return wayland.IsSession(os.Getenv) }
 
 func connectX() (*xConnection, error) {
 	if os.Getenv("DISPLAY") == "" || waylandSession() {
@@ -161,6 +159,10 @@ func (c *xConnection) owner(w uintptr) App {
 }
 
 func frontmost() (App, error) {
+	if waylandActive() {
+		return waylandFrontmost()
+	}
+
 	c, err := connectX()
 	if err != nil {
 		return App{}, err
@@ -196,7 +198,12 @@ func (c *xConnection) requireTest() error {
 }
 
 // Request checks X11 connectivity and the XTEST extension without prompting.
+// On Wayland it also starts the portal session, which asks the user once.
 func Request() (Permissions, error) {
+	if waylandActive() {
+		return waylandRequest()
+	}
+
 	c, err := connectX()
 	if err != nil {
 		return Permissions{}, err
@@ -209,8 +216,12 @@ func Request() (Permissions, error) {
 	return Permissions{Accessibility: true, ScreenRecording: true, Unlocked: true}, nil
 }
 
-// Check reports X11 and XTEST availability.
+// Check reports X11 and XTEST availability, or on Wayland the portal, capture
+// and AT-SPI2 readiness without prompting.
 func Check() Permissions {
+	if waylandActive() {
+		return waylandCheck()
+	}
 	p, _ := Request()
 
 	return p

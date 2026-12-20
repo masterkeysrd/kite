@@ -78,6 +78,10 @@ func (c *xConnection) desktop() (desktop, error) {
 }
 
 func displays() ([]Display, error) {
+	if waylandActive() {
+		return waylandDisplays()
+	}
+
 	c, err := connectX()
 	if err != nil {
 		return nil, err
@@ -119,6 +123,10 @@ func (c *xConnection) window(w uintptr) nativeWindow {
 }
 
 func windows(opts WindowOptions) ([]Window, error) {
+	if waylandActive() {
+		return waylandWindows(opts)
+	}
+
 	c, err := connectX()
 	if err != nil {
 		return nil, err
@@ -137,6 +145,9 @@ func windows(opts WindowOptions) ([]Window, error) {
 }
 
 func focus(w Window) error {
+	if waylandActive() {
+		return errWaylandFocus
+	}
 	if _, err := w.refresh(); err != nil {
 		return err
 	}

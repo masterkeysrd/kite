@@ -33,7 +33,8 @@ capture use the desktop composite instead. Foreground policy may refuse focus.
 
 On **Linux**, use a local X11 session with `DISPLAY`, XKB, XTEST, RandR 1.5
 and an EWMH window manager. `Check` tests the display and XTEST, not a screen
-locker. `Request` names missing dependencies. Wayland is unsupported. The guard
+locker. `Request` names missing dependencies. Wayland sessions use the portal
+driver described [below](#linux-wayland). The guard
 uses `_NET_ACTIVE_WINDOW` and the client's `_NET_WM_PID`; a missing PID denies
 input. These properties are not security credentials. Use a trusted desktop.
 `Focus` requests activation asynchronously. `InputSources` lists the keyboard's
@@ -54,8 +55,8 @@ use the redirected Composite pixmap if available. Without it a covered region
 returns `ErrUnsupported` instead of unrelated pixels. `OnScreen` reads the root.
 The image reader expects little-endian 32-bit BGRX pixels.
 
-`Window.Read` works on macOS (Accessibility), **Windows** and **Linux X11**, and
-returns `ErrUnsupported` on Wayland. On Windows it walks the UI Automation
+`Window.Read` works on macOS (Accessibility), **Windows**, **Linux X11** and
+**Linux Wayland** (through AT-SPI2, see below). On Windows it walks the UI Automation
 control view through `IUIAutomation`. Roles are UIA control types such as
 `button`, `edit` and `window`. `Actions` lists the supported patterns:
 `Invoke`, `Toggle`, `SetValue`, `Select`, `ExpandCollapse` and `Scroll`.
@@ -81,10 +82,83 @@ when the bus is running); if the bus is missing, `Read` returns
 
 `CaptureOptions.Timeout` bounds one capture. Zero or negative selects five
 seconds. A timeout does not cancel a blocked OS call, so synchronous native
-captures (Windows and X11) run one at a time. While a timed-out call is still
+captures (Windows, X11 and Wayland) run one at a time. While a timed-out call is still
 in the OS, later captures wait up to their own timeout for the slot and then
 return `ErrTimeout` without starting another OS call. The slot frees when the
 stuck call returns.
+
+## Linux Wayland
+
+Wayland has no protocol for reading the screen, listing other clients' windows
+or injecting input, so `x/osdrive` uses the desktop portal. The driver runs
+when `WAYLAND_DISPLAY` is set and either `DISPLAY` is empty or the session type
+is Wayland (a `DISPLAY` that only names XWayland does not select X11). A plain
+X11 session keeps the X11 driver. No cgo, no libraries to install beyond what
+the desktop already has.
+
+**One portal session.** The first call that needs the desktop (`Displays`,
+`Windows`, `Open`, a capture or `Request`) starts a combined
+`org.freedesktop.portal.RemoteDesktop` and `ScreenCast` session on the user
+bus. That call can block while the compositor shows its sharing dialog, for at
+most two minutes. The session offers every monitor with the cursor embedded and
+keyboard and pointer control. It is shared by the whole process and stays open
+until the process exits or the user revokes it, so the sharing indicator stays
+visible. `Session.Close` ends input only; it does not end the portal session.
+
+**Restore token.** The portal grant persists until revoked, so later runs skip
+the dialog. The portal returns a new single-use `restore_token` on every start,
+and `x/osdrive` saves it at once, mode `0600`, in
+`$XDG_CONFIG_HOME/osdrive/wayland_restore_token` (`~/.config/osdrive/...` when
+the variable is unset). A missing, expired or revoked token only causes another
+dialog. Delete the file to force a fresh grant.
+
+| Call | Wayland behaviour |
+| --- | --- |
+| `Check` | Never prompts. Reports whether AT-SPI2 answers, and screen access only when a saved token exists. |
+| `Request` | Probes the portal and capture support, then starts the session (the dialog). Returns `ErrUnsupported` naming what is missing. |
+| `Displays`, `DisplayByID` | The portal's monitor streams in compositor logical coordinates, main (the stream at 0,0) first, `Scale` 1. |
+| `Display.Capture` | One PipeWire frame per monitor. `Capture.Scale` is measured from the frame, so fractional scaling is exact. |
+| `Window.Capture` | A crop of the display composite, joined across monitors. Wayland cannot isolate a window, so covering windows show; `WindowOnly` behaves like `OnScreen`. |
+| `Windows`, `Frontmost`, `ProcessGuard` | Best effort through AT-SPI2, see below. |
+| `Window.Read` | The AT-SPI2 tree, as on X11. |
+| `Window.Focus` | `ErrUnsupported`. The Wayland security model forbids taking focus. |
+| `Open`, `Key`, `Type`, `Mouse`, `Scroll`, `Drag` | Portal `Notify*` calls. Guards are checked before every event. |
+| `InputSources`, `SelectInputSource` | `ErrUnsupported`. There is no input-source API. |
+
+**Capture needs GStreamer.** The portal hands out a PipeWire connection, and a
+frame must then be read from the stream. Doing that through `libpipewire` means
+building SPA pods and stream callback tables from C macros and inline functions
+over raw structs. That cannot be checked without a Linux desktop and a wrong
+layout crashes the process, so `x/osdrive` runs `gst-launch-1.0` once per
+monitor frame instead:
+`pipewiresrc fd=3 path=<node> num-buffers=1 ! videoconvert ! pngenc`. It passes
+a fresh PipeWire connection from `OpenPipeWireRemote` as the child's fd 3,
+writes the PNG to a private temporary directory and bounds the child by
+`CaptureOptions.Timeout`. Install GStreamer with its PipeWire plugin
+(`gstreamer1.0-pipewire`, `gst-plugin-pipewire` or similar). Without
+`gst-launch-1.0` or `pipewiresrc`, `Request` and captures return
+`ErrUnsupported` with the missing package. Input and `Window.Read` need no
+GStreamer.
+
+**Windows and the guard use AT-SPI2.** No Wayland API lists other clients'
+windows, so `Windows`, `Frontmost` and `ProcessGuard` read the accessibility
+bus: each application's top-level frames, with the process ID from the bus
+daemon. The frame in the `ACTIVE` state is frontmost, and a guard fails closed
+when none is active or its PID is unknown. Applications that do not enable
+accessibility are missing. Window IDs are a hash of the frame's bus name and
+object path. Most important: **Wayland toolkits cannot see global positions,**
+so AT-SPI2 usually reports `GetExtents` relative to the window itself, with the
+origin at 0,0, and `Window.Bounds` is then wrong. Treat window bounds, the
+`Display` assignment and `Window.Capture` crops on Wayland as approximate; use
+`Display.Capture` for reliable pixels and the tree's own geometry only relative
+to its window. Ordering lists the active window first and the rest in bus
+order, not by stacking.
+
+**Input mapping.** `Key` sends evdev key codes, so the compositor's layout
+applies like a physical keyboard. `Type` with `Unicode` sends keysyms. Pointer
+positions go to the monitor stream under the point, relative to that stream,
+and a point on no monitor reports `ErrNotFound`. A wheel notch is 40 smooth
+axis units. Portal denial reports `ErrPermission`.
 
 ## Coordinate capture across processes on macOS
 

@@ -3,6 +3,7 @@ package osdrive
 import (
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -12,7 +13,16 @@ import (
 )
 
 func TestNoKiteImports(t *testing.T) {
-	files, err := filepath.Glob("*.go")
+	const internalPrefix = "github.com/masterkeysrd/kite/x/osdrive/internal/"
+
+	var files []string
+	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && strings.HasSuffix(path, ".go") {
+			files = append(files, path)
+		}
+
+		return err
+	})
 	if err != nil || len(files) == 0 {
 		t.Fatalf("listing package files: %v", err)
 	}
@@ -26,7 +36,8 @@ func TestNoKiteImports(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.HasPrefix(path, "github.com/masterkeysrd/kite/") {
+			kite := strings.HasPrefix(path, "github.com/masterkeysrd/kite/")
+			if kite && !strings.HasPrefix(path, internalPrefix) {
 				t.Errorf("%s imports %s", file, path)
 			}
 		}

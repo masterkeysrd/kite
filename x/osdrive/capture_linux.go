@@ -18,7 +18,13 @@ var (
 	loadComposite = sync.OnceValue(xComposite.load)
 )
 
-func capture(p capturePlan) (Capture, error) { return boundedCapture(p, captureX) }
+func capture(p capturePlan) (Capture, error) {
+	if waylandActive() {
+		return boundedCapture(p, captureWayland)
+	}
+
+	return boundedCapture(p, captureX)
+}
 
 func captureX(p capturePlan) (Capture, error) {
 	c, err := connectX()

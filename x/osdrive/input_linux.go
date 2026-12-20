@@ -50,6 +50,10 @@ type xInput struct {
 // sources lists the XKB layout groups, or selects the matching one when want
 // is set. Selection outlives the connection; Session restores it on Close.
 func sources(want InputSource) ([]InputSource, error) {
+	if waylandActive() {
+		return nil, errWaylandSources
+	}
+
 	c, err := connectX()
 	if err != nil {
 		return nil, err
@@ -133,6 +137,10 @@ func (c *xConnection) lockGroup(group uintptr) error {
 }
 
 func open(g Guard) (*Session, error) {
+	if waylandActive() {
+		return waylandOpen(g)
+	}
+
 	c, err := connectX()
 	if err != nil {
 		return nil, err
