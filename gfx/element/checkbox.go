@@ -47,6 +47,7 @@ func choiceStyle(checked bool, radius float32) style.Style {
 		Background(fill).
 		Border(style.BorderRounded(1.5, edge, radius)).
 		Cursor(style.CursorPointer).
+		UserSelect(style.UserSelectNone).
 		FocusVisible(&ring).
 		Disabled(&disabled).
 		Media(uaDarkQuery, style.S().

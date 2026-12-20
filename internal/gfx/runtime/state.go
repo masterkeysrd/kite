@@ -111,6 +111,22 @@ func (r documentRuntime) DispatchState() internaldom.DispatchState {
 	return r.window.loop.DispatchState()
 }
 
+func (r documentRuntime) CaretLayout() internaldom.CaretLayout {
+	if r.window.layout == nil {
+		return nil
+	}
+
+	return r.window.layout
+}
+
+func (r documentRuntime) IsUserSelectable(n dom.Node) bool {
+	if r.window.layout == nil {
+		return true
+	}
+
+	return r.window.layout.IsUserSelectable(n)
+}
+
 // BindHost assigns the public event target before the first loop turn.
 func BindHost(e *Window, target dom.Host) {
 	r := documentRuntime{

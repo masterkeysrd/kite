@@ -466,3 +466,75 @@ func TestPseudoRuleMediaRules(t *testing.T) {
 		})
 	}
 }
+
+func TestInteractionCascadeAndLayoutProjection(t *testing.T) {
+	parentBox := &styledBox{
+		author: style.S().
+			Visibility(style.VisibilityHidden).
+			PointerEvents(style.PointerEventsNone).
+			UserSelect(style.UserSelectNone),
+	}
+	parentBox.Element = internaldom.NewElement(nil, "parent", parentBox)
+	childBox := &styledBox{}
+	childBox.Element = internaldom.NewElement(nil, "child", childBox)
+	overrideBox := &styledBox{
+		author: style.S().
+			Visibility(style.VisibilityVisible).
+			PointerEvents(style.PointerEventsAuto),
+	}
+	overrideBox.Element = internaldom.NewElement(nil, "override", overrideBox)
+
+	resolver := styler.NewResolver(NewStyleSpec(nil))
+	parent := resolver.Resolve(render.NewBox(parentBox, parentBox), nil)
+	child := resolver.Resolve(render.NewBox(childBox, childBox), parent)
+	override := resolver.Resolve(render.NewBox(overrideBox, overrideBox), parent)
+
+	inherited := child.Visibility == style.VisibilityHidden &&
+		child.PointerEvents == style.PointerEventsNone
+	if !inherited {
+		t.Errorf("child must inherit visibility and pointer-events, got %v/%v",
+			child.Visibility, child.PointerEvents)
+	}
+	if child.UserSelect != style.UserSelectAuto {
+		t.Errorf("user-select must not inherit, got %v", child.UserSelect)
+	}
+	if override.Visibility != style.VisibilityVisible ||
+		override.PointerEvents != style.PointerEventsAuto {
+		t.Errorf("descendant overrides were lost: %v/%v",
+			override.Visibility, override.PointerEvents)
+	}
+
+	projected := LayoutStyle(parent)
+	if projected.Visibility != layout.VisibilityHidden ||
+		projected.PointerEvents != layout.PointerEventsNone ||
+		projected.UserSelect != layout.UserSelectNone {
+		t.Errorf("layout projection = %v/%v/%v",
+			projected.Visibility, projected.PointerEvents, projected.UserSelect)
+	}
+	if LayoutStyle(child).UserSelect != layout.UserSelectAuto {
+		t.Error("child layout style must report auto user-select")
+	}
+
+	if AffectsLayout(child, parent) || !AffectsPaint(child, override) {
+		t.Error("interaction changes must be paint-only")
+	}
+}
+
+func TestProjectInteractionRefreshesOnlyInteractionFields(t *testing.T) {
+	computed := style.DefaultStyle()
+	computed.Visibility = style.VisibilityHidden
+	computed.PointerEvents = style.PointerEventsNone
+	computed.UserSelect = style.UserSelectAll
+	ls := layout.Style{Display: layout.DisplayFlex}
+
+	ProjectInteraction(&computed, &ls)
+
+	if ls.Display != layout.DisplayFlex {
+		t.Error("ProjectInteraction must leave layout fields untouched")
+	}
+	if ls.Visibility != layout.VisibilityHidden ||
+		ls.PointerEvents != layout.PointerEventsNone ||
+		ls.UserSelect != layout.UserSelectAll {
+		t.Errorf("projection = %v/%v/%v", ls.Visibility, ls.PointerEvents, ls.UserSelect)
+	}
+}

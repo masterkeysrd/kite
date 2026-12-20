@@ -9,12 +9,13 @@ import (
 
 type testHost struct {
 	Target
-	doc      dom.Document
-	geometry dom.Layout
-	record   func(dom.Element)
-	scratch  DispatchScratch
-	now      time.Time
-	timeouts Timeouts
+	doc        dom.Document
+	geometry   dom.Layout
+	selectable func(dom.Node) bool
+	record     func(dom.Element)
+	scratch    DispatchScratch
+	now        time.Time
+	timeouts   Timeouts
 }
 
 func (h *testHost) realm() Realm {
@@ -52,6 +53,11 @@ var _ dom.Host = (*testHost)(nil)
 func (h *testHost) Host() dom.Host                             { return h }
 func (h *testHost) Document() dom.Document                     { return h.doc }
 func (h *testHost) Layout() dom.Layout                         { return h.geometry }
+func (h *testHost) CaretLayout() CaretLayout { return nil }
+
+func (h *testHost) IsUserSelectable(n dom.Node) bool {
+	return h.selectable == nil || h.selectable(n)
+}
 func (h *testHost) RequestFocus(el dom.Element)                { h.record(el) }
 func (h *testHost) FocusLeaving(dom.Node)                      { h.record(nil) }
 func (*testHost) FocusNext() bool                              { return false }

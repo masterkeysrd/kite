@@ -24,11 +24,13 @@ type StandaloneHost struct {
 	doc         dom.Document
 	owner       internaldom.Loop
 	scratch     internaldom.DispatchScratch
-	Scope       internaldom.CallbackScope
-	Geometry    dom.Layout
-	Changes     internaldom.Changes
-	Public      dom.Host
-	Unavailable bool
+	Scope        internaldom.CallbackScope
+	Geometry     dom.Layout
+	TextGeometry internaldom.CaretLayout
+	Selectable   func(dom.Node) bool
+	Changes      internaldom.Changes
+	Public       dom.Host
+	Unavailable  bool
 }
 
 var _ dom.Host = (*StandaloneHost)(nil)
@@ -86,8 +88,13 @@ func (h *StandaloneHost) Loop() internaldom.Loop {
 	return h.owner
 }
 
-func (h *StandaloneHost) Document() dom.Document { return h.doc }
-func (h *StandaloneHost) Layout() dom.Layout     { return h.Geometry }
+func (h *StandaloneHost) Document() dom.Document           { return h.doc }
+func (h *StandaloneHost) Layout() dom.Layout               { return h.Geometry }
+func (h *StandaloneHost) CaretLayout() internaldom.CaretLayout { return h.TextGeometry }
+
+func (h *StandaloneHost) IsUserSelectable(n dom.Node) bool {
+	return h.Selectable == nil || h.Selectable(n)
+}
 
 // BindFocus installs the host on its document through the focus manager.
 func (h *StandaloneHost) BindFocus() *focus.Manager {

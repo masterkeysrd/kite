@@ -258,11 +258,24 @@ const (
 	visWordBreak
 	visOverflowWrap
 	visBackgroundClip
+	visInteract
 )
 
 const (
 	visAttrMask = visBold | visItalic | visUnderline | visStrikethrough | visReverse
 	visTextMask = visTextAlign | visTextWrap | visTextOverflow | visWhiteSpace | visWordBreak | visOverflowWrap
+)
+
+// Bit layout of visualStyle.interact. Values come first, then one presence
+// bit per property; visInteract in the mask is set whenever any is present.
+const (
+	interactVisibilityBit    uint8 = 1 << 0
+	interactPointerEventsBit uint8 = 1 << 1
+	interactUserSelectShift        = 2
+	interactUserSelectMask   uint8 = 0b11 << interactUserSelectShift
+	interactHasVisibility    uint8 = 1 << 4
+	interactHasPointerEvents uint8 = 1 << 5
+	interactHasUserSelect    uint8 = 1 << 6
 )
 
 const (
@@ -273,12 +286,17 @@ const (
 	attrReverse
 )
 
+// visualStyle stores hot paint declarations inline with a presence mask.
+// interact packs the Visibility, PointerEvents and UserSelect declarations
+// into the padding after attrs, so the group keeps its size; the interact*
+// constants describe its bit layout.
 type visualStyle struct {
 	foreground     color.Color
 	background     color.Color
 	opacity        float32
 	set            uint16
 	attrs          uint8
+	interact       uint8
 	textAlign      TextAlign
 	textWrap       TextWrap
 	textOverflow   TextOverflow
@@ -304,6 +322,106 @@ func (v visualStyle) attrOpt(visBit uint16, attrBit uint8) Optional[bool] {
 	return Some(v.attrs&attrBit != 0)
 }
 
+func (v *visualStyle) setVisibility(val Visibility) {
+	v.interact &^= interactVisibilityBit
+	if val == VisibilityHidden {
+		v.interact |= interactVisibilityBit
+	}
+	v.interact |= interactHasVisibility
+	v.set |= visInteract
+}
+
+func (v *visualStyle) setPointerEvents(val PointerEvents) {
+	v.interact &^= interactPointerEventsBit
+	if val == PointerEventsNone {
+		v.interact |= interactPointerEventsBit
+	}
+	v.interact |= interactHasPointerEvents
+	v.set |= visInteract
+}
+
+func (v *visualStyle) setUserSelect(val UserSelect) {
+	v.interact &^= interactUserSelectMask
+	v.interact |= (uint8(val) << interactUserSelectShift) & interactUserSelectMask
+	v.interact |= interactHasUserSelect
+	v.set |= visInteract
+}
+
+func (v visualStyle) visibilityOpt() Optional[Visibility] {
+	if v.interact&interactHasVisibility == 0 {
+		return Optional[Visibility]{}
+	}
+	if v.interact&interactVisibilityBit != 0 {
+		return Some(VisibilityHidden)
+	}
+
+	return Some(VisibilityVisible)
+}
+
+func (v visualStyle) pointerEventsOpt() Optional[PointerEvents] {
+	if v.interact&interactHasPointerEvents == 0 {
+		return Optional[PointerEvents]{}
+	}
+	if v.interact&interactPointerEventsBit != 0 {
+		return Some(PointerEventsNone)
+	}
+
+	return Some(PointerEventsAuto)
+}
+
+func (v visualStyle) userSelectOpt() Optional[UserSelect] {
+	if v.interact&interactHasUserSelect == 0 {
+		return Optional[UserSelect]{}
+	}
+
+	bits := (v.interact & interactUserSelectMask) >> interactUserSelectShift
+
+	return Some(UserSelect(bits))
+}
+
+// mergeInteract overlays the properties present in other onto v.
+func (v *visualStyle) mergeInteract(other visualStyle) {
+	if other.interact&interactHasVisibility != 0 {
+		v.interact &^= interactVisibilityBit
+		v.interact |= other.interact & interactVisibilityBit
+		v.interact |= interactHasVisibility
+	}
+	if other.interact&interactHasPointerEvents != 0 {
+		v.interact &^= interactPointerEventsBit
+		v.interact |= other.interact & interactPointerEventsBit
+		v.interact |= interactHasPointerEvents
+	}
+	if other.interact&interactHasUserSelect != 0 {
+		v.interact &^= interactUserSelectMask
+		v.interact |= other.interact & interactUserSelectMask
+		v.interact |= interactHasUserSelect
+	}
+}
+
+func (v visualStyle) applyInteract(base *Computed) {
+	if opt := v.visibilityOpt(); opt.IsSet() {
+		base.Visibility = opt.Value()
+	}
+	if opt := v.pointerEventsOpt(); opt.IsSet() {
+		base.PointerEvents = opt.Value()
+	}
+	if opt := v.userSelectOpt(); opt.IsSet() {
+		base.UserSelect = opt.Value()
+	}
+}
+
+func (v visualStyle) marshalInteract(m map[string]any) {
+	if opt := v.visibilityOpt(); opt.IsSet() {
+		m["Visibility"] = opt.Value()
+	}
+	if opt := v.pointerEventsOpt(); opt.IsSet() {
+		m["PointerEvents"] = opt.Value()
+	}
+	if opt := v.userSelectOpt(); opt.IsSet() {
+		m["UserSelect"] = opt.Value()
+	}
+}
+
 func (v *visualStyle) merge(other visualStyle) {
 	s := other.set
 	if v.set == 0 {
@@ -327,6 +445,9 @@ func (v *visualStyle) merge(other visualStyle) {
 	}
 	if s&visTextMask != 0 {
 		v.mergeText(other)
+	}
+	if s&visInteract != 0 {
+		v.mergeInteract(other)
 	}
 	v.set |= s
 }
@@ -365,6 +486,9 @@ func (v visualStyle) apply(base *Computed) {
 	if s&visTextMask != 0 {
 		v.applyText(base)
 	}
+	if s&visInteract != 0 {
+		v.applyInteract(base)
+	}
 }
 
 func (v visualStyle) equal(other visualStyle) bool {
@@ -375,7 +499,7 @@ func (v visualStyle) equal(other visualStyle) bool {
 	if s == 0 {
 		return true
 	}
-	if v.attrs != other.attrs {
+	if v.attrs != other.attrs || v.interact != other.interact {
 		return false
 	}
 	if s&visForeground != 0 && !equalColor(v.foreground, other.foreground) {
@@ -436,6 +560,9 @@ func (v visualStyle) marshalJSON(m map[string]any) {
 	}
 	if s&visTextMask != 0 {
 		v.marshalText(m)
+	}
+	if s&visInteract != 0 {
+		v.marshalInteract(m)
 	}
 }
 

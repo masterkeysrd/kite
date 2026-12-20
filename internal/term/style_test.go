@@ -55,3 +55,63 @@ func TestLayoutStyleDecorations(t *testing.T) {
 		t.Error("Y should reserve scrollbar space only on overflow")
 	}
 }
+
+func TestInteractionCascadeAndLayoutProjection(t *testing.T) {
+	parent := style.DefaultStyle()
+	parent.Visibility = style.VisibilityHidden
+	parent.PointerEvents = style.PointerEventsNone
+	parent.UserSelect = style.UserSelectNone
+
+	child := inheritStyle(&parent)
+
+	inherited := child.Visibility == style.VisibilityHidden &&
+		child.PointerEvents == style.PointerEventsNone
+	if !inherited {
+		t.Errorf("child must inherit visibility and pointer-events, got %v/%v",
+			child.Visibility, child.PointerEvents)
+	}
+	if child.UserSelect != style.UserSelectAuto {
+		t.Errorf("user-select must not inherit, got %v", child.UserSelect)
+	}
+
+	explicit := style.S().
+		Visibility(style.VisibilityVisible).
+		PointerEvents(style.PointerEventsAuto).
+		Apply(child)
+	if explicit.Visibility != style.VisibilityVisible ||
+		explicit.PointerEvents != style.PointerEventsAuto {
+		t.Errorf("descendant overrides were lost: %v/%v",
+			explicit.Visibility, explicit.PointerEvents)
+	}
+
+	projected := LayoutStyle(&parent)
+	if projected.Visibility != layout.VisibilityHidden ||
+		projected.PointerEvents != layout.PointerEventsNone ||
+		projected.UserSelect != layout.UserSelectNone {
+		t.Errorf("layout projection = %v/%v/%v",
+			projected.Visibility, projected.PointerEvents, projected.UserSelect)
+	}
+
+	if parent.AffectsLayout(&child) || !parent.AffectsPaint(&child) {
+		t.Error("interaction changes must be paint-only")
+	}
+}
+
+func TestProjectInteractionRefreshesOnlyInteractionFields(t *testing.T) {
+	computed := style.DefaultStyle()
+	computed.Visibility = style.VisibilityHidden
+	computed.PointerEvents = style.PointerEventsNone
+	computed.UserSelect = style.UserSelectAll
+	ls := layout.Style{Display: layout.DisplayFlex}
+
+	ProjectInteraction(&computed, &ls)
+
+	if ls.Display != layout.DisplayFlex {
+		t.Error("ProjectInteraction must leave layout fields untouched")
+	}
+	if ls.Visibility != layout.VisibilityHidden ||
+		ls.PointerEvents != layout.PointerEventsNone ||
+		ls.UserSelect != layout.UserSelectAll {
+		t.Errorf("projection = %v/%v/%v", ls.Visibility, ls.PointerEvents, ls.UserSelect)
+	}
+}

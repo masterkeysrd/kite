@@ -395,3 +395,82 @@ func BenchmarkRange_String_UAContent(b *testing.B) {
 		_ = r.String()
 	}
 }
+
+func TestSelection_String_HostSelectableCheck(t *testing.T) {
+	doc := NewDocument()
+	box := doc.CreateElement("box")
+	locked := doc.CreateElement("locked")
+	reopened := doc.CreateElement("reopened")
+	before := doc.CreateTextNode("before ")
+	secret := doc.CreateTextNode("secret ")
+	inside := doc.CreateTextNode("inside ")
+	after := doc.CreateTextNode("after")
+	doc.AppendChild(box)
+	box.AppendChild(before)
+	box.AppendChild(locked)
+	locked.AppendChild(secret)
+	locked.AppendChild(reopened)
+	reopened.AppendChild(inside)
+	box.AppendChild(after)
+
+	sel := doc.Selection()
+	if err := sel.SelectAllChildren(box); err != nil {
+		t.Fatal(err)
+	}
+
+	const everything = "before secret inside after"
+	if got := sel.String(); got != everything {
+		t.Fatalf("without a host check String() = %q, want %q", got, everything)
+	}
+
+	host := &testHost{
+		doc:        doc,
+		selectable: func(n dom.Node) bool { return n != secret },
+	}
+	BindHost(doc, host)
+
+	if got := sel.String(); got != "before inside after" {
+		t.Errorf("Selection.String() = %q, want unselectable text skipped", got)
+	}
+	if got := sel.GetRangeAt(0).String(); got != everything {
+		t.Errorf("Range.String() = %q, must stay pure DOM", got)
+	}
+
+	if err := sel.SetBaseAndExtent(secret, 2, inside, 3); err != nil {
+		t.Fatal(err)
+	}
+	if got := sel.String(); got != "ins" {
+		t.Errorf("partial selection String() = %q, want %q", got, "ins")
+	}
+	if got := sel.GetRangeAt(0).String(); got != "cret ins" {
+		t.Errorf("partial Range.String() = %q, want %q", got, "cret ins")
+	}
+
+	host.selectable = nil
+
+	if got := sel.String(); got != "cret ins" {
+		t.Errorf("clearing the check must restore DOM text, got %q", got)
+	}
+}
+
+func BenchmarkSelection_String_HostSelectableCheck(b *testing.B) {
+	doc := NewDocument()
+	box := doc.CreateElement("box")
+	doc.AppendChild(box)
+	for range 64 {
+		box.AppendChild(doc.CreateTextNode("segment "))
+	}
+	sel := doc.Selection()
+	if err := sel.SelectAllChildren(box); err != nil {
+		b.Fatal(err)
+	}
+	BindHost(doc, &testHost{
+		doc:        doc,
+		selectable: func(dom.Node) bool { return true },
+	})
+
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = sel.String()
+	}
+}

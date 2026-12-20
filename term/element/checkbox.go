@@ -36,7 +36,10 @@ func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 	}
 
 	el := newStorage(doc, "checkbox", c)
-	c.initBase(el, c, elementStyles{Intrinsic: &displayInlineBlockStyle})
+	c.initBase(el, c, elementStyles{
+		Default:   &userSelectNoneStyle,
+		Intrinsic: &displayInlineBlockStyle,
+	})
 
 	// UA Shadow Subtree: a box containing the glyph text.
 	c.uaText = doc.CreateTextNode(c.currentGlyph())

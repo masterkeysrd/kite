@@ -12,6 +12,9 @@ type contentWalk struct {
 	start, end boundary
 	remove     bool
 	text       *strings.Builder
+	// selectable, when set, drops text nodes it rejects from the string
+	// output while the walk still visits their siblings and descendants.
+	selectable func(dom.Node) bool
 }
 
 // String returns selected text, preserving control line breaks.
@@ -21,6 +24,23 @@ func (r *liveRange) String() string {
 	}
 	var text strings.Builder
 	walk := contentWalk{start: r.start, end: r.end, text: &text}
+	walk.partial(r.commonAncestor(), nil)
+
+	return text.String()
+}
+
+// selectedString is String limited to text the host reports as user
+// selectable. The range itself stays pure DOM; only Selection applies this.
+func (r *liveRange) selectedString(selectable func(dom.Node) bool) string {
+	if selectable == nil {
+		return r.String()
+	}
+	if r.IsCollapsed() {
+		return ""
+	}
+
+	var text strings.Builder
+	walk := contentWalk{start: r.start, end: r.end, text: &text, selectable: selectable}
 	walk.partial(r.commonAncestor(), nil)
 
 	return text.String()
@@ -239,7 +259,7 @@ func (w contentWalk) branch(node, dst dom.Node) {
 func (w contentWalk) whole(node, dst dom.Node) {
 	switch {
 	case w.text != nil:
-		writeSelectedText(w.text, node)
+		writeSelectedText(w.text, node, w.selectable)
 	case !w.remove:
 		dst.AppendChild(node.CloneNode(true))
 	case dst != nil:
@@ -259,7 +279,9 @@ func (w contentWalk) characters(node dom.TextNode, dst dom.Node) {
 		end = min(w.end.offset, end)
 	}
 	if w.text != nil {
-		w.text.WriteString(string(runes[start:end]))
+		if w.selectable == nil || w.selectable(node) {
+			w.text.WriteString(string(runes[start:end]))
+		}
 
 		return
 	}
@@ -274,16 +296,20 @@ func (w contentWalk) characters(node dom.TextNode, dst dom.Node) {
 	}
 }
 
-func writeSelectedText(text *strings.Builder, node dom.Node) {
+func writeSelectedText(text *strings.Builder, node dom.Node, selectable func(dom.Node) bool) {
 	if node.Kind() == dom.KindText {
-		text.WriteString(node.(dom.TextNode).Data())
+		if selectable == nil || selectable(node) {
+			text.WriteString(node.(dom.TextNode).Data())
+		}
 
 		return
 	}
 	if br, ok := node.(lineBreak); ok && br.IsBr() {
-		text.WriteByte('\n')
+		if selectable == nil || selectable(node) {
+			text.WriteByte('\n')
+		}
 	}
 	for child := range node.ChildNodes() {
-		writeSelectedText(text, child)
+		writeSelectedText(text, child, selectable)
 	}
 }

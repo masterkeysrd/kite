@@ -177,3 +177,83 @@ func BenchmarkResolver_LargeTree_PartialDirty(b *testing.B) {
 		r.ResolveTree(root, nil, false)
 	}
 }
+
+// A paint-only change must refresh the interaction fields of the layout style
+// through ProjectInteraction without a full projection or layout invalidation.
+func TestResolveTreePaintOnlyChangeProjectsInteraction(t *testing.T) {
+	full := 0
+	spec := styler.Spec[string, string]{
+		Inherit: func(parent *string) string { return *parent },
+		ResolveNode: func(_ render.Object, node dom.Node, base string) string {
+			if value, ok := node.(dom.Element).Attribute("color"); ok {
+				return value
+			}
+
+			return base
+		},
+		ProjectLayout: func(*string) layout.Style {
+			full++
+
+			return layout.Style{}
+		},
+		ProjectInteraction: func(c *string, ls *layout.Style) {
+			if *c == "hidden" {
+				ls.Visibility = layout.VisibilityHidden
+			} else {
+				ls.Visibility = layout.VisibilityVisible
+			}
+		},
+		AffectsLayout: func(_, _ *string) bool { return false },
+		AffectsPaint:  func(old, next *string) bool { return *old != *next },
+	}
+	r := styler.NewResolver(spec)
+	doc := internaldom.NewDocument()
+	box := colorBox(doc, "visible")
+	r.ResolveTree(box, nil, false)
+	box.ClearDirty(render.DirtyLayout | render.DirtyPaint)
+	fullBefore := full
+
+	box.LogicalNode().(dom.Element).SetAttribute("color", "hidden")
+	box.MarkDirty(render.DirtyStyle)
+	r.ResolveTree(box, nil, false)
+
+	if got := box.LayoutStyle().Visibility; got != layout.VisibilityHidden {
+		t.Errorf("layout visibility = %v, want hidden", got)
+	}
+	if full != fullBefore {
+		t.Error("paint-only change ran the full layout projection")
+	}
+	if box.Flags()&render.DirtyLayout != 0 {
+		t.Error("paint-only change must not mark layout dirty")
+	}
+	if box.Flags()&render.DirtyPaint == 0 {
+		t.Error("paint-only change must mark paint dirty")
+	}
+}
+
+func BenchmarkResolver_PaintOnlyInteraction(b *testing.B) {
+	flip := 0
+	spec := styler.Spec[int, int]{
+		Inherit: func(parent *int) int { return *parent },
+		ResolveNode: func(_ render.Object, _ dom.Node, base int) int {
+			flip++
+
+			return base + flip%2
+		},
+		ProjectLayout: func(*int) layout.Style { return layout.Style{} },
+		ProjectInteraction: func(c *int, ls *layout.Style) {
+			ls.UserSelect = layout.UserSelect(*c & 3)
+		},
+		AffectsLayout: func(_, _ *int) bool { return false },
+		AffectsPaint:  func(old, next *int) bool { return *old != *next },
+	}
+	r := styler.NewResolver(spec)
+	box := render.NewBox(internaldom.NewDocument().CreateElement("box"), nil)
+	r.ResolveTree(box, nil, false)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		box.MarkDirty(render.DirtyStyle)
+		r.ResolveTree(box, nil, false)
+	}
+}

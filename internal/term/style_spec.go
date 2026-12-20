@@ -30,9 +30,10 @@ func NewStyleSpec(opts StyleSpecOptions) styler.Spec[style.Style, style.Computed
 		ResolveNode: func(ro render.Object, n dom.Node, c style.Computed) style.Computed {
 			return resolveStyle(ro, n, c, opts)
 		},
-		ProjectLayout: LayoutStyle,
-		AffectsLayout: (*style.Computed).AffectsLayout,
-		AffectsPaint:  (*style.Computed).AffectsPaint,
+		ProjectLayout:      LayoutStyle,
+		ProjectInteraction: ProjectInteraction,
+		AffectsLayout:      (*style.Computed).AffectsLayout,
+		AffectsPaint:       (*style.Computed).AffectsPaint,
 	}
 }
 
@@ -41,6 +42,8 @@ func inheritStyle(parent *style.Computed) style.Computed {
 	if parent != nil {
 		c.Cursor = parent.Cursor
 		c.BorderCollapse = parent.BorderCollapse
+		c.Visibility = parent.Visibility
+		c.PointerEvents = parent.PointerEvents
 	}
 	return c
 }

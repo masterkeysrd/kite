@@ -940,6 +940,37 @@ func (s Style) BackgroundClip(v BackgroundClip) Style {
 	return s
 }
 
+// VisibilityOpt returns the optional visibility.
+func (s Style) VisibilityOpt() Optional[Visibility] { return s.visual.visibilityOpt() }
+
+// Visibility sets whether the box paints itself and takes focus and hits.
+// Layout is unaffected, and descendants may set VisibilityVisible again.
+func (s Style) Visibility(v Visibility) Style {
+	s.visual.setVisibility(v)
+
+	return s
+}
+
+// PointerEventsOpt returns the optional pointer-events mode.
+func (s Style) PointerEventsOpt() Optional[PointerEvents] { return s.visual.pointerEventsOpt() }
+
+// PointerEvents sets whether the box is a pointer hit-test target.
+func (s Style) PointerEvents(v PointerEvents) Style {
+	s.visual.setPointerEvents(v)
+
+	return s
+}
+
+// UserSelectOpt returns the optional user-select mode.
+func (s Style) UserSelectOpt() Optional[UserSelect] { return s.visual.userSelectOpt() }
+
+// UserSelect sets whether the user can select the box's text.
+func (s Style) UserSelect(v UserSelect) Style {
+	s.visual.setUserSelect(v)
+
+	return s
+}
+
 // BoldOpt returns the optional value of Bold.
 func (s Style) BoldOpt() Optional[bool] { return s.visual.attrOpt(visBold, attrBold) }
 

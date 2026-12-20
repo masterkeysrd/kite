@@ -57,6 +57,9 @@ func LayoutStyle(c *style.Computed) layout.Style {
 		OverflowY:           layout.Overflow(c.OverflowY),
 		BorderWidth:         layoutEdges(c.Border.Widths),
 		BorderCollapse:      layout.BorderCollapseMode(c.BorderCollapse),
+		Visibility:          layout.Visibility(c.Visibility),
+		PointerEvents:       layout.PointerEvents(c.PointerEvents),
+		UserSelect:          layout.UserSelect(c.UserSelect),
 		BorderPrecedence:    borderPrecedence(c.Border.Widths),
 		ReserveScrollbarX:   reserveX,
 		AutoScrollbarX:      autoX,
@@ -65,6 +68,14 @@ func LayoutStyle(c *style.Computed) layout.Style {
 		ScrollbarWidth:      sbSize,
 		ScrollbarHeight:     sbSize,
 	}
+}
+
+// ProjectInteraction refreshes only the interaction fields of ls from c, for
+// paint-only style changes that skip the full layout projection.
+func ProjectInteraction(c *style.Computed, ls *layout.Style) {
+	ls.Visibility = layout.Visibility(c.Visibility)
+	ls.PointerEvents = layout.PointerEvents(c.PointerEvents)
+	ls.UserSelect = layout.UserSelect(c.UserSelect)
 }
 
 func dimension(d style.Dimension) layout.Dimension {

@@ -29,9 +29,12 @@ type CaretController struct {
 
 // Move moves the caret inside the element in the given direction.
 // Returns (newOffset, boundaryReached).
-func (c *CaretController) Move(dir dom.Direction, geometry dom.Layout) (int, bool) {
-	layout := text.CaretLayoutOf(geometry)
-	if layout == nil || c.Element == nil {
+func (c *CaretController) Move(dir dom.Direction) (int, bool) {
+	if c.Element == nil {
+		return c.Offset, false
+	}
+	layout := internaldom.CaretLayoutFor(c.Element.OwnerDocument())
+	if layout == nil {
 		return c.Offset, false
 	}
 
@@ -39,66 +42,47 @@ func (c *CaretController) Move(dir dom.Direction, geometry dom.Layout) (int, boo
 
 	switch dir {
 	case dom.DirectionLeft:
-		if c.Offset <= 0 {
-			return 0, true // Boundary reached: left edge
-		}
-		curPos, curOk := c.getParentRelativeCaretPosition(c.Offset, layout)
-		c.Offset--
-		// Skip collapsed characters that share the same visual position
-		for c.Offset > 0 {
-			pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout)
-			if ok && curOk && pos == curPos {
-				c.Offset--
-			} else {
-				break
-			}
-		}
-		// Update virtual column tracking
-		if pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout); ok {
-			c.lastKnownCX = pos.X
-			c.lastKnownCY = pos.Y
-		}
-		return c.Offset, false
-
+		return c.moveHorizontal(-1, 0, layout)
 	case dom.DirectionRight:
-		if c.Offset >= textLen {
-			return textLen, true // Boundary reached: right edge
-		}
-		curPos, curOk := c.getParentRelativeCaretPosition(c.Offset, layout)
-		c.Offset++
-		// Skip collapsed characters that share the same visual position
-		for c.Offset < textLen {
-			pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout)
-			if ok && curOk && pos == curPos {
-				c.Offset++
-			} else {
-				break
-			}
-		}
-		if pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout); ok {
-			c.lastKnownCX = pos.X
-			c.lastKnownCY = pos.Y
-		}
-		return c.Offset, false
-
+		return c.moveHorizontal(1, textLen, layout)
 	case dom.DirectionUp:
-		pos := geom.Point{X: c.lastKnownCX, Y: c.lastKnownCY}
-		newOffset := layout.MoveCursorVertically(c.Element, c.Offset, -1, pos)
-		if newOffset == c.Offset {
-			return c.Offset, true // Boundary reached: top edge of text
-		}
-		c.Offset = newOffset
-		return c.Offset, false
-
+		return c.moveVertical(-1, layout)
 	case dom.DirectionDown:
-		pos := geom.Point{X: c.lastKnownCX, Y: c.lastKnownCY}
-		newOffset := layout.MoveCursorVertically(c.Element, c.Offset, 1, pos)
-		if newOffset == c.Offset {
-			return c.Offset, true // Boundary reached: bottom edge of text
-		}
-		c.Offset = newOffset
-		return c.Offset, false
+		return c.moveVertical(1, layout)
 	}
+
+	return c.Offset, false
+}
+
+func (c *CaretController) moveHorizontal(step, limit int, layout text.CaretLayout) (int, bool) {
+	if (step < 0 && c.Offset <= limit) || (step > 0 && c.Offset >= limit) {
+		return limit, true
+	}
+
+	curPos, curOk := c.getParentRelativeCaretPosition(c.Offset, layout)
+	c.Offset += step
+	for (step < 0 && c.Offset > limit) || (step > 0 && c.Offset < limit) {
+		pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout)
+		if !ok || !curOk || pos != curPos {
+			break
+		}
+		c.Offset += step
+	}
+	if pos, ok := c.getParentRelativeCaretPosition(c.Offset, layout); ok {
+		c.lastKnownCX = pos.X
+		c.lastKnownCY = pos.Y
+	}
+
+	return c.Offset, false
+}
+
+func (c *CaretController) moveVertical(delta int, layout text.CaretLayout) (int, bool) {
+	pos := geom.Point{X: c.lastKnownCX, Y: c.lastKnownCY}
+	newOffset := layout.MoveCursorVertically(c.Element, c.Offset, delta, pos)
+	if newOffset == c.Offset {
+		return c.Offset, true
+	}
+	c.Offset = newOffset
 
 	return c.Offset, false
 }
@@ -184,8 +168,7 @@ func (b *elementBase[Self]) MoveCaret(dir dom.Direction) (boundaryReached bool) 
 	if !b.cursorNavigable || b.caret == nil {
 		return true // Default: boundary reached immediately (jump focus)
 	}
-	layout := dom.LayoutOf(any(b.self).(dom.Element))
-	_, boundaryReached = b.caret.Move(dir, layout)
+	_, boundaryReached = b.caret.Move(dir)
 	if !boundaryReached {
 		b.updateSelection()
 	}
@@ -213,7 +196,7 @@ func (b *elementBase[Self]) updateSelection() {
 	if doc == nil || b.caret == nil {
 		return
 	}
-	layout := text.CaretLayoutOf(dom.LayoutOf(doc))
+	layout := internaldom.CaretLayoutFor(doc)
 	if layout == nil {
 		return
 	}

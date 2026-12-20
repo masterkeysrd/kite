@@ -64,6 +64,9 @@ type Computed struct {
 	BorderCollapse BorderCollapseMode // Table border model (separate or collapse).
 	BackgroundClip BackgroundClip     // Painting area for the background fill.
 	MixBlendMode   MixBlendMode       // CSS separable blend mode for compositing onto the backdrop.
+	Visibility     Visibility         // Paint, focus and hit eligibility; inherited.
+	PointerEvents  PointerEvents      // Pointer hit-test eligibility; inherited.
+	UserSelect     UserSelect         // Text selectability; not inherited.
 }
 
 // ScrollbarStyle returns the resolved scrollbar styling for c, falling back to
@@ -206,6 +209,9 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Border != other.Border ||
 		c.Cursor != other.Cursor ||
 		c.MixBlendMode != other.MixBlendMode ||
+		c.Visibility != other.Visibility ||
+		c.PointerEvents != other.PointerEvents ||
+		c.UserSelect != other.UserSelect ||
 		c.BackdropFilter != other.BackdropFilter ||
 		scrollbarPaintDiff(c.Scrollbar, other.Scrollbar) ||
 		c.ScrollbarX != other.ScrollbarX ||

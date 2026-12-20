@@ -977,6 +977,58 @@ func (s Style) BackgroundClipOpt() Optional[BackgroundClip] {
 	return Some(s.visual.backgroundClip)
 }
 
+// Visibility sets whether the box paints itself and takes focus and hits.
+// Layout is unaffected, and descendants may set VisibilityVisible again.
+func (s Style) Visibility(v Visibility) Style {
+	s.visual.visibility = v
+	s.visual.set |= visualVisibility
+
+	return s
+}
+
+// VisibilityOpt returns the optional visibility.
+func (s Style) VisibilityOpt() Optional[Visibility] {
+	if s.visual.set&visualVisibility == 0 {
+		return None[Visibility]()
+	}
+
+	return Some(s.visual.visibility)
+}
+
+// PointerEvents sets whether the box is a pointer hit-test target.
+func (s Style) PointerEvents(v PointerEvents) Style {
+	s.visual.pointerEvents = v
+	s.visual.set |= visualPointerEvents
+
+	return s
+}
+
+// PointerEventsOpt returns the optional pointer-events mode.
+func (s Style) PointerEventsOpt() Optional[PointerEvents] {
+	if s.visual.set&visualPointerEvents == 0 {
+		return None[PointerEvents]()
+	}
+
+	return Some(s.visual.pointerEvents)
+}
+
+// UserSelect sets whether the user can select the box's text.
+func (s Style) UserSelect(v UserSelect) Style {
+	s.visual.userSelect = v
+	s.visual.set |= visualUserSelect
+
+	return s
+}
+
+// UserSelectOpt returns the optional user-select mode.
+func (s Style) UserSelectOpt() Optional[UserSelect] {
+	if s.visual.set&visualUserSelect == 0 {
+		return None[UserSelect]()
+	}
+
+	return Some(s.visual.userSelect)
+}
+
 // Border sets the box's border widths, color, and corner radii.
 func (s Style) Border(v Border) Style {
 	s.visual.border = v

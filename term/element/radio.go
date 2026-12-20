@@ -162,7 +162,10 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 	}
 
 	el := newStorage(doc, "radio", r)
-	r.initBase(el, r, elementStyles{Intrinsic: &displayInlineBlockStyle})
+	r.initBase(el, r, elementStyles{
+		Default:   &userSelectNoneStyle,
+		Intrinsic: &displayInlineBlockStyle,
+	})
 
 	// UA Shadow Subtree: a box containing the glyph text.
 	r.uaText = doc.CreateTextNode("")

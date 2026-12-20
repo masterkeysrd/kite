@@ -73,6 +73,7 @@ func NewPipeline[S any, C comparable, Surf comparable](
 	}
 	p := &Pipeline[S, C, Surf]{Document: doc, View: tree, Focus: manager, Port: port}
 	p.layout.pipeline = p
+	p.layout.public = publicLayout[S, C, Surf]{dl: &p.layout}
 	if p.Context != nil {
 		p.Context.Styles = &p.layout
 	}

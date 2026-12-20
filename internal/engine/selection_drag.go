@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/internal/layout"
 )
 
 // SelectionDrag tracks the node where a host's pointer selection began.
@@ -15,7 +16,7 @@ type SelectionDrag struct {
 // Handle applies a mouse default action on the host loop after dispatch.
 func (d *SelectionDrag) Handle(
 	doc dom.Document,
-	layout InputLayout,
+	il InputLayout,
 	hit dom.Node,
 	ev *event.MouseEvent,
 ) {
@@ -35,7 +36,11 @@ func (d *SelectionDrag) Handle(
 			return
 		}
 
-		node, offset := layout.NodeAtPoint(ev.Screen.X, ev.Screen.Y)
+		if d.startUserSelect(doc, il, hit) {
+			return
+		}
+
+		node, offset := il.NodeAtPoint(ev.Screen.X, ev.Screen.Y)
 		if node == nil || node.OwnerDocument() != doc || !node.IsConnected() {
 			doc.Selection().RemoveAllRanges()
 
@@ -59,12 +64,37 @@ func (d *SelectionDrag) Handle(
 			return
 		}
 		if !ev.DefaultPrevented() {
-			d.extend(doc, layout, ev)
+			d.extend(doc, il, ev)
 		}
 	case event.EventMouseUp:
 		if d.anchor != nil {
 			d.finish(doc.Selection())
 		}
+	}
+}
+
+// startUserSelect applies user-select to a mouse down on hit. It reports
+// whether the press was fully handled: unselectable content clears the
+// selection and user-select: all selects the whole element, so neither starts
+// a drag.
+func (d *SelectionDrag) startUserSelect(doc dom.Document, il InputLayout, hit dom.Node) bool {
+	switch il.EffectiveUserSelect(hit) {
+	case layout.UserSelectNone:
+		doc.Selection().RemoveAllRanges()
+
+		return true
+	case layout.UserSelectAll:
+		root := il.UserSelectAllRoot(hit)
+		if root == nil {
+			return false
+		}
+		if err := doc.Selection().SelectAllChildren(root); err != nil {
+			doc.Selection().RemoveAllRanges()
+		}
+
+		return true
+	default:
+		return false
 	}
 }
 
@@ -81,9 +111,12 @@ func insideActivationControl(hit dom.Node) bool {
 	return false
 }
 
-func (d *SelectionDrag) extend(doc dom.Document, layout InputLayout, ev *event.MouseEvent) {
-	node, offset := layout.NodeAtPoint(ev.Screen.X, ev.Screen.Y)
+func (d *SelectionDrag) extend(doc dom.Document, il InputLayout, ev *event.MouseEvent) {
+	node, offset := il.NodeAtPoint(ev.Screen.X, ev.Screen.Y)
 	if node == nil || node.OwnerDocument() != doc || !node.IsConnected() {
+		return
+	}
+	if il.EffectiveUserSelect(node) == layout.UserSelectNone {
 		return
 	}
 	sel := doc.Selection()

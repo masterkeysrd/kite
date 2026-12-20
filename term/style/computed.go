@@ -86,6 +86,12 @@ type Computed struct {
 	MixBlendMode   MixBlendMode       `json:"mixBlendMode"`
 	// BackgroundClip limits the background fill, not the border or children.
 	BackgroundClip BackgroundClip `json:"backgroundClip"`
+	// Visibility hides the box's own paint, focus and hits; inherited.
+	Visibility Visibility `json:"visibility"`
+	// PointerEvents controls pointer hit-test eligibility; inherited.
+	PointerEvents PointerEvents `json:"pointerEvents"`
+	// UserSelect controls text selectability; not inherited.
+	UserSelect UserSelect `json:"userSelect"`
 }
 
 // AffectsLayout returns true if the change between c and other requires a re-layout.
@@ -157,6 +163,9 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Reverse != other.Reverse ||
 		c.Opacity != other.Opacity ||
 		c.MixBlendMode != other.MixBlendMode ||
+		c.Visibility != other.Visibility ||
+		c.PointerEvents != other.PointerEvents ||
+		c.UserSelect != other.UserSelect ||
 		c.BackdropFilter != other.BackdropFilter ||
 		c.Transform != other.Transform ||
 		c.Animation != other.Animation ||

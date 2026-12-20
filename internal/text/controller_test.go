@@ -107,8 +107,10 @@ func TestCaretLineAffinity(t *testing.T) {
 func TestCaretScrollIntoPadding(t *testing.T) {
 	for _, padding := range []float32{1, 2, 3} {
 		editor, owner, doc := newTestEditor("abcdef")
+		layout := singleLineLayout{padding: padding}
 		services := domtest.NewStandaloneHost(doc, nil, nil)
-		services.Geometry = singleLineLayout{padding: padding}
+		services.Geometry = layout
+		services.TextGeometry = layout
 		internaldom.BindHost(doc, services)
 		editor.RequestCaretScroll()
 		editor.ScrollCursorIntoView()
@@ -131,8 +133,10 @@ func (singleLineLayout) MaxScroll(dom.Node) (float32, float32) { return 10, 0 }
 
 func TestCaretScrollKeepsTheInsertionPointVisible(t *testing.T) {
 	editor, owner, doc := newTestEditor("abcdef")
+	layout := singleLineLayout{}
 	services := domtest.NewStandaloneHost(doc, nil, nil)
-	services.Geometry = singleLineLayout{}
+	services.Geometry = layout
+	services.TextGeometry = layout
 	internaldom.BindHost(doc, services)
 	editor.RequestCaretScroll()
 	editor.ScrollCursorIntoView()

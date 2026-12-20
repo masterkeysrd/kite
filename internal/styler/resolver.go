@@ -10,11 +10,15 @@ import (
 // must be comparable: the resolver interns equal values so identical nodes
 // share one *C, and pointer equality then implies value equality.
 type Spec[S any, C comparable] struct {
-	Defaults, Root              C
-	Inherit                     func(parent *C) C
-	ApplyElementDefaults        func(n dom.Node, base C, parent *C) C
-	ResolveNode                 func(ro render.Object, n dom.Node, base C) C
-	ProjectLayout               func(*C) layout.Style
+	Defaults, Root       C
+	Inherit              func(parent *C) C
+	ApplyElementDefaults func(n dom.Node, base C, parent *C) C
+	ResolveNode          func(ro render.Object, n dom.Node, base C) C
+	ProjectLayout        func(*C) layout.Style
+	// ProjectInteraction refreshes the interaction fields of a layout style
+	// without invalidating layout. The resolver calls it for paint-only
+	// changes, which skip ProjectLayout.
+	ProjectInteraction          func(c *C, ls *layout.Style)
 	AffectsLayout, AffectsPaint func(old, next *C) bool
 }
 
@@ -150,6 +154,9 @@ func (r *Resolver[S, C]) ResolveTree(ro render.Object, parent *C, force bool) {
 		if old == nil || r.spec.AffectsLayout(old, computed) {
 			ro.SetLayoutStyle(r.spec.ProjectLayout(computed))
 		} else if r.spec.AffectsPaint(old, computed) {
+			if project := r.spec.ProjectInteraction; project != nil {
+				project(computed, ro.LayoutStyle())
+			}
 			ro.MarkDirty(render.DirtyPaint)
 		}
 	}

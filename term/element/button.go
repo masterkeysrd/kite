@@ -45,6 +45,7 @@ var defaultButtonStyle = style.S().
 	JustifyContent(style.JustifyCenter).
 	WhiteSpace(style.WhiteSpacePre).
 	TextAlign(style.TextAlignCenter).
+	UserSelect(style.UserSelectNone).
 	PaddingHorizontal(1).
 	Border(style.SingleBorder()).
 	Background(style.TerminalDefault).

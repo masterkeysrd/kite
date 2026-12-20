@@ -42,6 +42,7 @@ var (
 	defaultButtonStyle = style.S().
 				Display(style.DisplayInlineBlock).
 				TextAlign(style.TextAlignCenter).
+				UserSelect(style.UserSelectNone).
 				Padding(6, 8).
 				Border(controlBorder).
 				Media(uaDarkQuery, style.S().Border(uaDarkControlBorder4))

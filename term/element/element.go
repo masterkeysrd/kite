@@ -407,6 +407,7 @@ var (
 	displayBlockStyle       = style.S().Display(style.DisplayBlock)
 	displayInlineStyle      = style.S().Display(style.DisplayInline)
 	displayInlineBlockStyle = style.S().Display(style.DisplayInlineBlock)
+	userSelectNoneStyle     = style.S().UserSelect(style.UserSelectNone)
 )
 
 func (b *elementBase[Self]) cloneIn(doc dom.Document) dom.Element {

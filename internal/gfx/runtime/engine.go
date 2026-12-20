@@ -443,7 +443,7 @@ func (e *Window) Layout() dom.Layout {
 		return nil
 	}
 
-	return e.layout
+	return e.layout.PublicLayout()
 }
 
 func (e *Window) initDocument() {

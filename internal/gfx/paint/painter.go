@@ -648,9 +648,7 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, painted render.Obje
 		}
 		if ro != nil {
 			if c, ok := ro.Computed().(*style.Computed); ok {
-				inline := p.openInlineLayer(ro, painted)
-				p.text(f, o, c)
-				p.closeLayer(inline)
+				p.inlineText(f, o, c, ro, painted)
 			}
 		}
 		return
@@ -702,6 +700,21 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, painted render.Obje
 		p.finishBox(&p.cleanups[idx])
 		p.cleanups[idx] = boxCleanup{}
 		p.cleanups = p.cleanups[:idx]
+	}
+	p.closeLayer(inline)
+}
+
+// inlineText paints a text run inside its inline layers, skipping the glyphs
+// when the owning element is hidden.
+func (p *Painter) inlineText(
+	f *layout.Fragment,
+	o geom.Point,
+	c *style.Computed,
+	ro, painted render.Object,
+) {
+	inline := p.openInlineLayer(ro, painted)
+	if c.Visibility == style.VisibilityVisible {
+		p.text(f, o, c)
 	}
 	p.closeLayer(inline)
 }
@@ -821,7 +834,8 @@ func (p *Painter) box(
 	} else if len(p.animEpochs) > 0 {
 		delete(p.animEpochs, ro)
 	}
-	if ro == p.spreadRoot && !c.Background.IsTransparent() {
+	hidden := c.Visibility == style.VisibilityHidden
+	if ro == p.spreadRoot && !c.Background.IsTransparent() && !hidden {
 		p.surf.DrawRect(backend.Rect{
 			Bounds:     geom.Rect{Size: p.Scene.Viewport()},
 			Background: color(c.Background),
@@ -861,7 +875,7 @@ func (p *Painter) box(
 	}
 	radii := backend.CornerRadii(c.Border.Radius)
 
-	if bf, ok := c.BackdropFilter.Get(); ok &&
+	if bf, ok := c.BackdropFilter.Get(); ok && !hidden &&
 		bounds.Size.Width > 0 && bounds.Size.Height > 0 &&
 		activeClip.Overlaps(bounds) {
 		p.surf.DrawBackdropFilter(backend.BackdropFilter{
@@ -878,7 +892,7 @@ func (p *Painter) box(
 	}
 
 	s := c.BoxShadow
-	if !s.Color.IsTransparent() &&
+	if !hidden && !s.Color.IsTransparent() &&
 		(s.Blur > 0 || s.Spread != 0 || s.OffsetX != 0 || s.OffsetY != 0) {
 		pad := max(s.Spread, 0) + 3*max(s.Blur, 0)
 		shadowBounds := rect(
@@ -948,10 +962,11 @@ func (p *Painter) box(
 		}
 	}
 
-	if (!c.Background.IsTransparent() || b != (style.Edges{})) && activeClip.Overlaps(bounds) {
+	if !hidden && (!c.Background.IsTransparent() || b != (style.Edges{})) &&
+		activeClip.Overlaps(bounds) {
 		paintBox()
 	}
-	if grow := c.Outline.Offset + c.Outline.Width; c.Outline.Width > 0 && grow > 0 {
+	if grow := c.Outline.Offset + c.Outline.Width; !hidden && c.Outline.Width > 0 && grow > 0 {
 		outlineBounds := rect(
 			bounds.Origin.X-grow,
 			bounds.Origin.Y-grow,
@@ -972,7 +987,7 @@ func (p *Painter) box(
 	}
 
 	paintVisibleImage := func() {
-		if activeClip.Overlaps(bounds) {
+		if !hidden && activeClip.Overlaps(bounds) {
 			if img, ok := ro.LogicalNode().(interface{ ImageSource() (uint64, image.Image) }); ok {
 				l, t, r, bt := b.Left+c.Padding.Left,
 					b.Top+c.Padding.Top,
@@ -1027,14 +1042,15 @@ func (p *Painter) box(
 		p.clipDescendants(c, backend.Clip{Bounds: port.PaddingBox(bounds, b), Radii: inner})
 		childClip.Radii = backend.CornerRadii{}
 	}
-	if activeClip.Overlaps(content) {
+	if !hidden && activeClip.Overlaps(content) {
 		if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
 			id, src := img.ImageSource()
 			p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), inner)
 		}
 	}
+	drawBars := hasBars && !hidden
 	if culled {
-		if hasBars {
+		if drawBars {
 			p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY)
 		}
 		p.surf = unclip
@@ -1050,7 +1066,8 @@ func (p *Painter) box(
 
 	var caretQuad backend.Rect
 	var hasCaret bool
-	if input != nil && !input.IsDisabled() && el.OwnerDocument().IsElementFocused(el) {
+	if !hidden && input != nil && !input.IsDisabled() &&
+		el.OwnerDocument().IsElementFocused(el) {
 		if !p.CaretHidden && !input.PreeditCaretHidden() {
 			caretQuad, hasCaret = p.caret(input, f, o, c)
 		}
@@ -1069,7 +1086,7 @@ func (p *Painter) box(
 	p.cleanups = append(p.cleanups, boxCleanup{
 		hasCaret: hasCaret,
 		hasClip:  true,
-		hasBars:  hasBars,
+		hasBars:  drawBars,
 		caret:    caretQuad,
 		ro:       ro,
 		bounds:   bounds,

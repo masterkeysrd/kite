@@ -21,6 +21,11 @@ type InputLayout interface {
 	IsRendered(dom.Node) bool
 	// NodeAtPoint returns the text position at logical coordinates, or nil and zero.
 	NodeAtPoint(x, y float32) (dom.Node, int)
+	// EffectiveUserSelect resolves the user-select value that applies to a node.
+	EffectiveUserSelect(dom.Node) layout.UserSelect
+	// UserSelectAllRoot returns the outermost element whose content a click
+	// inside n selects as a whole, or nil when n is not under user-select: all.
+	UserSelectAllRoot(dom.Node) dom.Node
 }
 
 var _ InputLayout = (*DocumentLayout[struct{}, struct{}, int])(nil)
@@ -46,11 +51,56 @@ type ScrollbarQuery struct {
 // layout queries and input. It converts layout quanta to logical port units.
 type DocumentLayout[S any, C comparable, Surf comparable] struct {
 	pipeline *Pipeline[S, C, Surf]
+	public   dom.Layout
 
 	cachedHitValid  bool
 	cachedHitX      float32
 	cachedHitY      float32
 	cachedHitTarget event.EventTarget
+}
+
+// PublicLayout returns a dom.Layout view that exposes only the six public
+// geometry methods, keeping internal engine and caret methods unreachable
+// through interface assertions on Host.Layout().
+func (dl *DocumentLayout[S, C, Surf]) PublicLayout() dom.Layout {
+	if dl == nil {
+		return nil
+	}
+	if dl.public == nil {
+		dl.public = publicLayout[S, C, Surf]{dl: dl}
+	}
+
+	return dl.public
+}
+
+type publicLayout[S any, C comparable, Surf comparable] struct {
+	dl *DocumentLayout[S, C, Surf]
+}
+
+var _ dom.Layout = publicLayout[struct{}, struct{}, int]{}
+
+func (p publicLayout[S, C, Surf]) ContentRect(n dom.Node) (geom.Rect, bool) {
+	return p.dl.ContentRect(n)
+}
+
+func (p publicLayout[S, C, Surf]) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
+	return p.dl.BoundingClientRect(n)
+}
+
+func (p publicLayout[S, C, Surf]) Size(n dom.Node) (geom.Size, bool) {
+	return p.dl.Size(n)
+}
+
+func (p publicLayout[S, C, Surf]) ScrollbarSize(n dom.Node) geom.Size {
+	return p.dl.ScrollbarSize(n)
+}
+
+func (p publicLayout[S, C, Surf]) MaxScroll(n dom.Node) (float32, float32) {
+	return p.dl.MaxScroll(n)
+}
+
+func (p publicLayout[S, C, Surf]) ViewportSize() geom.Size {
+	return p.dl.ViewportSize()
 }
 
 // EnsureFreshLayout synchronizes pending geometry without painting.
@@ -176,19 +226,23 @@ func (dl *DocumentLayout[S, C, Surf]) NodeAtPoint(x, y float32) (dom.Node, int) 
 	for _, overlay := range slices.Backward(overlays) {
 		offset := overlay.Offset()
 		frag := overlay.Fragment()
-		if frag != nil {
-			bounds := layout.Rect{Origin: offset, Size: frag.Size}
-			if bounds.Contains(point) {
-				node, runeOffset, ok := dl.textPositionAtPoint(frag, offset, bounds, point)
-				if ok {
-					return node, runeOffset
-				}
-				local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
-				byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(frag, local)
-				if ln := overlay.LogicalNode(); ln != nil {
-					return internaldom.FindNodeAtByteOffset(ln, byteOffset)
-				}
-			}
+		if frag == nil {
+			continue
+		}
+		bounds := layout.Rect{Origin: offset, Size: frag.Size}
+		if !bounds.Contains(point) {
+			continue
+		}
+		if node, runeOffset, ok := dl.textPositionAtPoint(frag, offset, bounds, point); ok {
+			return node, runeOffset
+		}
+		if !hitEligible(overlay) {
+			continue
+		}
+		local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
+		byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(frag, local)
+		if ln := overlay.LogicalNode(); ln != nil {
+			return internaldom.FindNodeAtByteOffset(ln, byteOffset)
 		}
 	}
 
@@ -268,6 +322,9 @@ func (dl *DocumentLayout[S, C, Surf]) findNearestTextFragment(
 
 	considerText := func() {
 		if len(frag.Text) == 0 || frag.Node == nil {
+			return
+		}
+		if ro, ok := frag.Node.(render.Object); ok && !hitEligible(ro) {
 			return
 		}
 		tn, ok := frag.Node.LogicalNode().(dom.TextNode)
@@ -431,7 +488,76 @@ func (dl *DocumentLayout[S, C, Surf]) IsRendered(n dom.Node) bool {
 		}
 	}
 
-	return true
+	return ro.LayoutStyle().Visibility != layout.VisibilityHidden
+}
+
+// EffectiveUserSelect resolves the user-select value that applies to n by
+// walking from n (or its parent for a text node) up to the nearest ancestor
+// with a value other than auto. It returns auto when none declares one.
+func (dl *DocumentLayout[S, C, Surf]) EffectiveUserSelect(n dom.Node) layout.UserSelect {
+	if n == nil {
+		return layout.UserSelectAuto
+	}
+	dl.EnsureFreshLayout()
+	if n.Kind() == dom.KindText {
+		n = n.Parent()
+	}
+	for cur := n; cur != nil; cur = cur.Parent() {
+		if value := dl.userSelectOf(cur); value != layout.UserSelectAuto {
+			return value
+		}
+	}
+
+	return layout.UserSelectAuto
+}
+
+// UserSelectAllRoot returns the outermost element a click inside n selects as
+// a whole. It starts at the element that gives n an effective value of all and
+// climbs through ancestors that are also all, skipping auto ones.
+func (dl *DocumentLayout[S, C, Surf]) UserSelectAllRoot(n dom.Node) dom.Node {
+	if n == nil {
+		return nil
+	}
+	dl.EnsureFreshLayout()
+	if n.Kind() == dom.KindText {
+		n = n.Parent()
+	}
+
+	var root dom.Node
+	for cur := n; cur != nil; cur = cur.Parent() {
+		value := dl.userSelectOf(cur)
+		if value == layout.UserSelectAuto {
+			continue
+		}
+		if value != layout.UserSelectAll {
+			break
+		}
+		root = cur
+	}
+
+	return root
+}
+
+// IsUserSelectable reports whether the text of n may appear in a selection's
+// string: n must be rendered and must not resolve to user-select: none.
+func (dl *DocumentLayout[S, C, Surf]) IsUserSelectable(n dom.Node) bool {
+	if n == nil {
+		return false
+	}
+	if !dl.IsRendered(n) {
+		return false
+	}
+
+	return dl.EffectiveUserSelect(n) != layout.UserSelectNone
+}
+
+func (dl *DocumentLayout[S, C, Surf]) userSelectOf(n dom.Node) layout.UserSelect {
+	ro := dl.pipeline.RenderObject(n)
+	if ro == nil {
+		return layout.UserSelectAuto
+	}
+
+	return ro.LayoutStyle().UserSelect
 }
 
 // ContentRect excludes borders, padding, and reserved scrollbar space.
@@ -485,6 +611,16 @@ func (dl *DocumentLayout[S, C, Surf]) HitTest(x, y float32) event.EventTarget {
 func (dl *DocumentLayout[S, C, Surf]) HitTestScrollbar(x, y float32) (ScrollbarHit, bool) {
 	hit := dl.HitTestPoint(x, y)
 	return hit.Scrollbar, hit.HasScrollbar
+}
+
+// hitEligible reports whether ro may be returned as a pointer hit target.
+// Hidden and pointer-events: none boxes are skipped, but their descendants
+// are still visited because they may override either property.
+func hitEligible(ro render.Object) bool {
+	ls := ro.LayoutStyle()
+
+	return ls.Visibility == layout.VisibilityVisible &&
+		ls.PointerEvents == layout.PointerEventsAuto
 }
 
 type hitContext struct {
@@ -588,7 +724,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 	// Leaf fragments (including text runs) have no children or scrollable overflow.
 	// Invariant: activeClip always contains ptU.
 	if len(frag.Children) == 0 {
-		if inBounds && ro != nil && !frag.IsLineBox {
+		if inBounds && ro != nil && !frag.IsLineBox && hitEligible(ro) {
 			return PointHit{Target: ro.EventTarget()}, true
 		}
 		return PointHit{}, false
@@ -649,7 +785,8 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 
 	hitScrollbar := func() (PointHit, bool) {
 		port := &dl.pipeline.Port
-		if port.ScrollbarHitTest == nil || el == nil || !(hasBar || maxX > 0 || maxY > 0) {
+		if port.ScrollbarHitTest == nil || el == nil || !(hasBar || maxX > 0 || maxY > 0) ||
+			!hitEligible(ro) {
 			return PointHit{}, false
 		}
 		bounds := layout.Rect{Origin: origin, Size: frag.Size}
@@ -717,7 +854,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 				continue
 			} else if len(cf.Children) == 0 {
 				cro, ok := cf.Node.(render.Object)
-				if !cf.IsLineBox && ok {
+				if !cf.IsLineBox && ok && hitEligible(cro) {
 					return PointHit{Target: cro.EventTarget()}, true
 				}
 
@@ -738,7 +875,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 		}
 	}
 
-	if inBounds && ro != nil && !frag.IsLineBox {
+	if inBounds && ro != nil && !frag.IsLineBox && hitEligible(ro) {
 		return PointHit{Target: ro.EventTarget()}, true
 	}
 	return PointHit{}, false

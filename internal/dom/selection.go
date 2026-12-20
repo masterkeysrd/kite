@@ -285,7 +285,12 @@ func (s *selection) String() string {
 		return ""
 	}
 
-	return s.active.String()
+	var selectable func(dom.Node) bool
+	if s.doc.runtime != nil {
+		selectable = s.doc.runtime.IsUserSelectable
+	}
+
+	return s.active.selectedString(selectable)
 }
 
 func (s *selection) associate(r *liveRange, backward bool) {

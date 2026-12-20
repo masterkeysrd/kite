@@ -538,6 +538,8 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 		inheritBoxOpacity()
 	}
 
+	hidden := s != nil && s.Visibility == style.VisibilityHidden
+
 	// 0. Resolve paint-only Transform before visibility gating & frustum culling.
 	transformed := false
 
@@ -606,7 +608,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	}
 
 	// 0b. Apply backdrop-filter to existing backdrop cells before painting self.
-	if !isTextNode && !frag.IsLineBox && s != nil && s.BackdropFilter.IsSet() {
+	if !hidden && !isTextNode && !frag.IsLineBox && s != nil && s.BackdropFilter.IsSet() {
 		visibleRect := fragRect.Intersect(clip)
 		if visibleRect.Size.Width > 0 && visibleRect.Size.Height > 0 {
 			bf, _ := s.BackdropFilter.Get()
@@ -675,12 +677,12 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 		}
 	}
 
-	if !isTextNode && s != nil {
+	if !isTextNode && s != nil && !hidden {
 		paintBox()
 	}
 
 	// 2. Render text clusters for THIS fragment.
-	if len(frag.Text) > 0 {
+	if len(frag.Text) > 0 && !hidden {
 		fg, bg, attrs := p.getInheritedStyleWithOverride(frag, hasInlineAnim, inlineAnimBg, hasInlineAnimBg)
 		if alpha < 1 {
 			fg = p.rootSurface.scaledColor(fg, alpha)
@@ -733,7 +735,9 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	}
 
 	p.rootSurface = parent
-	p.paintScrollbars(frag, s, origin, size, alpha, blend.Mode(blendMode))
+	if !hidden {
+		p.paintScrollbars(frag, s, origin, size, alpha, blend.Mode(blendMode))
+	}
 
 	p.borderGroup = prevBorderGroup
 	if pushedAnimText {

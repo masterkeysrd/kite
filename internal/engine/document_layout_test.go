@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -384,5 +385,359 @@ func TestDocumentLayout_HitTargetCache(t *testing.T) {
 	dl.ClearHitCache()
 	if got := dl.HitTest(2, 2); got != a {
 		t.Fatalf("cleared HitTest(2,2) = %v, want %v", got, a)
+	}
+}
+
+// styledFragment registers a render box for el with ls and returns its fragment.
+func styledFragment(
+	dl *DocumentLayout[benchComputed, benchComputed, int],
+	el dom.Element,
+	ls layout.Style,
+	size layout.Size,
+	children ...layout.FragmentLink,
+) (*render.Box, *layout.Fragment) {
+	box := render.NewBox(el, el)
+	box.SetLayoutStyle(ls)
+	dl.pipeline.SetRenderObject(el, box)
+
+	return box, &layout.Fragment{Node: box, Size: size, Children: children}
+}
+
+func TestHitTest_VisibilityAndPointerEvents(t *testing.T) {
+	t.Parallel()
+
+	hidden := layout.Style{Visibility: layout.VisibilityHidden}
+	passive := layout.Style{PointerEvents: layout.PointerEventsNone}
+	revealed := layout.Style{Visibility: layout.VisibilityVisible}
+	active := layout.Style{PointerEvents: layout.PointerEventsAuto}
+
+	tests := []struct {
+		name   string
+		parent layout.Style
+		child  layout.Style
+	}{
+		{"visibility hidden with visible child", hidden, revealed},
+		{"pointer-events none with auto child", passive, active},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			doc := internaldom.NewDocument()
+			under, parent, child := doc.CreateElement("under"), doc.CreateElement("parent"),
+				doc.CreateElement("child")
+			dl := hitTestLayout(nil)
+			size := layout.Size{Width: 40, Height: 20}
+
+			_, underFrag := styledFragment(dl, under, layout.Style{}, size)
+			_, childFrag := styledFragment(dl, child, tc.child, layout.Size{Width: 10, Height: 10})
+			_, parentFrag := styledFragment(dl, parent, tc.parent, size, layout.FragmentLink{
+				Offset:   layout.Pt(10, 5),
+				Fragment: childFrag,
+			})
+			root := dl.pipeline.View.Fragment()
+			root.Children = []layout.FragmentLink{
+				{Fragment: underFrag},
+				{Fragment: parentFrag},
+			}
+			clearFixtureLayout(dl.pipeline.View)
+
+			if got := dl.HitTest(12, 7); got != child {
+				t.Errorf("hit on the overriding child = %v, want child", got)
+			}
+			if got := dl.HitTest(2, 2); got != under {
+				t.Errorf("hit on the skipped parent = %v, want the box underneath", got)
+			}
+		})
+	}
+}
+
+func TestHitTest_SkippedLeafFallsThrough(t *testing.T) {
+	t.Parallel()
+
+	for name, ls := range map[string]layout.Style{
+		"hidden":         {Visibility: layout.VisibilityHidden},
+		"pointer events": {PointerEvents: layout.PointerEventsNone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			doc := internaldom.NewDocument()
+			back, front, container := doc.CreateElement("back"), doc.CreateElement("front"),
+				doc.CreateElement("container")
+			dl := hitTestLayout(nil)
+			size := layout.Size{Width: 10, Height: 10}
+
+			_, backFrag := styledFragment(dl, back, layout.Style{}, size)
+			_, frontFrag := styledFragment(dl, front, ls, size)
+			_, containerFrag := styledFragment(dl, container, layout.Style{}, size,
+				layout.FragmentLink{Fragment: backFrag},
+				layout.FragmentLink{Fragment: frontFrag},
+			)
+			dl.pipeline.View.Fragment().Children = []layout.FragmentLink{{Fragment: containerFrag}}
+			clearFixtureLayout(dl.pipeline.View)
+
+			if got := dl.HitTest(3, 3); got != back {
+				t.Errorf("hit = %v, want the sibling beneath the skipped leaf", got)
+			}
+		})
+	}
+}
+
+func TestHitTest_SkippedOverlayFallsThroughToDocument(t *testing.T) {
+	t.Parallel()
+
+	doc := internaldom.NewDocument()
+	page, overlay, button := doc.CreateElement("page"), doc.CreateElement("overlay"),
+		doc.CreateElement("button")
+	dl := hitTestLayout(nil)
+
+	_, pageFrag := styledFragment(dl, page, layout.Style{}, layout.Size{Width: 40, Height: 20})
+	dl.pipeline.View.Fragment().Children = []layout.FragmentLink{{Fragment: pageFrag}}
+
+	_, buttonFrag := styledFragment(dl, button, layout.Style{}, layout.Size{Width: 5, Height: 5})
+	overlayBox, overlayFrag := styledFragment(
+		dl,
+		overlay,
+		layout.Style{PointerEvents: layout.PointerEventsNone},
+		layout.Size{Width: 30, Height: 15},
+		layout.FragmentLink{Offset: layout.Pt(20, 0), Fragment: buttonFrag},
+	)
+	overlayBox.SetCachedLayout(layout.ConstraintSpace{}, overlayFrag)
+	dl.pipeline.View.SetOverlays([]render.Object{overlayBox})
+	clearFixtureLayout(dl.pipeline.View)
+
+	if got := dl.HitTest(5, 5); got != page {
+		t.Errorf("click through the overlay = %v, want the page", got)
+	}
+	if got := dl.HitTest(22, 2); got != button {
+		t.Errorf("click on the overlay's auto child = %v, want the button", got)
+	}
+}
+
+func TestHitTest_HiddenWithoutVisibleDescendantMisses(t *testing.T) {
+	t.Parallel()
+
+	doc := internaldom.NewDocument()
+	solo := doc.CreateElement("solo")
+	dl := hitTestLayout(nil)
+
+	_, frag := styledFragment(
+		dl,
+		solo,
+		layout.Style{Visibility: layout.VisibilityHidden},
+		layout.Size{Width: 10, Height: 10},
+	)
+	dl.pipeline.View.Fragment().Children = []layout.FragmentLink{{Fragment: frag}}
+	clearFixtureLayout(dl.pipeline.View)
+
+	if got := dl.HitTest(3, 3); got != nil {
+		t.Errorf("hit on a lone hidden box = %v, want nil", got)
+	}
+}
+
+func TestDocumentLayoutIsRenderedVisibility(t *testing.T) {
+	t.Parallel()
+
+	doc := internaldom.NewDocument()
+	parent, shown, hiddenChild, gone := doc.CreateElement("parent"), doc.CreateElement("shown"),
+		doc.CreateElement("hidden"), doc.CreateElement("gone")
+	parent.AppendChild(shown)
+	parent.AppendChild(hiddenChild)
+	parent.AppendChild(gone)
+	tree := render.NewRenderView()
+	dl := testLayoutPipeline(doc, tree).DocumentLayout()
+
+	parentBox := render.NewBox(parent, parent)
+	parentBox.SetLayoutStyle(layout.Style{
+		Visibility:    layout.VisibilityHidden,
+		PointerEvents: layout.PointerEventsNone,
+	})
+	register := func(el dom.Element, ls layout.Style) {
+		box := render.NewBox(el, el)
+		box.SetLayoutStyle(ls)
+		parentBox.InsertChild(box, nil)
+		dl.pipeline.SetRenderObject(el, box)
+	}
+	dl.pipeline.SetRenderObject(parent, parentBox)
+	register(shown, layout.Style{Visibility: layout.VisibilityVisible})
+	register(hiddenChild, layout.Style{Visibility: layout.VisibilityHidden})
+	register(gone, layout.Style{Visibility: layout.VisibilityVisible, Display: layout.DisplayNone})
+	clearFixtureLayout(tree)
+
+	tests := []struct {
+		name string
+		node dom.Node
+		want bool
+	}{
+		{"hidden parent", parent, false},
+		{"visible child of hidden parent", shown, true},
+		{"hidden child", hiddenChild, false},
+		{"display none child", gone, false},
+	}
+	for _, tc := range tests {
+		if got := dl.IsRendered(tc.node); got != tc.want {
+			t.Errorf("%s: IsRendered = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestDocumentLayoutUserSelect(t *testing.T) {
+	t.Parallel()
+
+	doc := internaldom.NewDocument()
+	outer, inner, deep, loose := doc.CreateElement("outer"), doc.CreateElement("inner"),
+		doc.CreateElement("deep"), doc.CreateElement("loose")
+	label := doc.CreateTextNode("label")
+	deep.AppendChild(label)
+	inner.AppendChild(deep)
+	outer.AppendChild(inner)
+	tree := render.NewRenderView()
+	dl := testLayoutPipeline(doc, tree).DocumentLayout()
+
+	for el, value := range map[dom.Element]layout.UserSelect{
+		outer: layout.UserSelectNone,
+		inner: layout.UserSelectText,
+		deep:  layout.UserSelectAuto,
+		loose: layout.UserSelectAuto,
+	} {
+		box := render.NewBox(el, el)
+		box.SetLayoutStyle(layout.Style{UserSelect: value})
+		dl.pipeline.SetRenderObject(el, box)
+	}
+	textBox := render.NewText(label, label)
+	dl.pipeline.SetRenderObject(label, textBox)
+	clearFixtureLayout(tree)
+
+	tests := []struct {
+		name string
+		node dom.Node
+		want layout.UserSelect
+	}{
+		{"own value", outer, layout.UserSelectNone},
+		{"descendant override", inner, layout.UserSelectText},
+		{"auto inherits the nearest declared ancestor", deep, layout.UserSelectText},
+		{"text node uses its parent", label, layout.UserSelectText},
+		{"no declared ancestor", loose, layout.UserSelectAuto},
+		{"nil node", nil, layout.UserSelectAuto},
+	}
+	for _, tc := range tests {
+		if got := dl.EffectiveUserSelect(tc.node); got != tc.want {
+			t.Errorf("%s: EffectiveUserSelect = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	if dl.IsUserSelectable(outer) {
+		t.Error("user-select: none must not be selectable")
+	}
+	if !dl.IsUserSelectable(label) {
+		t.Error("text under a user-select: text descendant must stay selectable")
+	}
+	if dl.IsUserSelectable(nil) {
+		t.Error("nil is not selectable")
+	}
+}
+
+func TestDocumentLayoutUserSelectAllRoot(t *testing.T) {
+	t.Parallel()
+
+	doc := internaldom.NewDocument()
+	page, card, row, cell, plain := doc.CreateElement("page"), doc.CreateElement("card"),
+		doc.CreateElement("row"), doc.CreateElement("cell"), doc.CreateElement("plain")
+	word := doc.CreateTextNode("word")
+	cell.AppendChild(word)
+	row.AppendChild(cell)
+	card.AppendChild(row)
+	page.AppendChild(card)
+	page.AppendChild(plain)
+	tree := render.NewRenderView()
+	dl := testLayoutPipeline(doc, tree).DocumentLayout()
+
+	for el, value := range map[dom.Element]layout.UserSelect{
+		page:  layout.UserSelectNone,
+		card:  layout.UserSelectAll,
+		row:   layout.UserSelectAuto,
+		cell:  layout.UserSelectAll,
+		plain: layout.UserSelectAuto,
+	} {
+		box := render.NewBox(el, el)
+		box.SetLayoutStyle(layout.Style{UserSelect: value})
+		dl.pipeline.SetRenderObject(el, box)
+	}
+	clearFixtureLayout(tree)
+
+	if got := dl.UserSelectAllRoot(cell); got != card {
+		t.Errorf("root from the inner all = %v, want the outermost contiguous all", got)
+	}
+	if got := dl.UserSelectAllRoot(word); got != card {
+		t.Errorf("root from a text node = %v, want card", got)
+	}
+	if got := dl.UserSelectAllRoot(plain); got != nil {
+		t.Errorf("root outside user-select: all = %v, want nil", got)
+	}
+	if got := dl.UserSelectAllRoot(nil); got != nil {
+		t.Errorf("root of nil = %v, want nil", got)
+	}
+}
+
+func BenchmarkHitTest_InteractionTree(b *testing.B) {
+	const cols, rows = 80, 24
+	doc := internaldom.NewDocument()
+	dl := hitTestLayout(nil)
+	hiddenLayer := doc.CreateElement("layer")
+	layer := &layout.Fragment{Size: layout.Size{Width: cols, Height: rows}}
+	layer.Children = make([]layout.FragmentLink, 0, cols*rows)
+	for y := range rows {
+		for x := range cols {
+			cell := doc.CreateElement("cell")
+			ls := layout.Style{}
+			if (x+y)%2 == 0 {
+				ls.PointerEvents = layout.PointerEventsNone
+			}
+			_, frag := styledFragment(dl, cell, ls, layout.Size{Width: 1, Height: 1})
+			layer.Children = append(layer.Children, layout.FragmentLink{
+				Offset:   layout.Pt(layout.Unit(x), layout.Unit(y)),
+				Fragment: frag,
+			})
+		}
+	}
+	box := render.NewBox(hiddenLayer, hiddenLayer)
+	box.SetLayoutStyle(layout.Style{Visibility: layout.VisibilityHidden})
+	layer.Node = box
+	dl.pipeline.View.Fragment().Children = []layout.FragmentLink{{Fragment: layer}}
+	clearFixtureLayout(dl.pipeline.View)
+
+	b.ReportAllocs()
+
+	i := 0
+	for b.Loop() {
+		_ = dl.HitTest(float32(i%cols), float32((i/cols)%rows))
+		i++
+	}
+}
+
+func TestDocumentLayoutPublicLayoutSealsInternals(t *testing.T) {
+	t.Parallel()
+
+	p, _, _ := newBenchPipeline(1, 1)
+	dl := p.DocumentLayout()
+	pub := dl.PublicLayout()
+	if pub == nil {
+		t.Fatal("PublicLayout returned nil")
+	}
+	if pub != dl.PublicLayout() {
+		t.Error("PublicLayout must return equal values across calls")
+	}
+	if _, ok := pub.(internaldom.CaretLayout); ok {
+		t.Error("PublicLayout must not satisfy internaldom.CaretLayout")
+	}
+	wantMethods := reflect.TypeFor[dom.Layout]().NumMethod()
+	if got := reflect.TypeOf(pub).NumMethod(); got != wantMethods {
+		t.Errorf("PublicLayout exposes %d methods, want only the %d dom.Layout methods",
+			got, wantMethods)
+	}
+	var nilDL *DocumentLayout[struct{}, struct{}, int]
+	if nilDL.PublicLayout() != nil {
+		t.Error("nil DocumentLayout.PublicLayout must return nil")
 	}
 }

@@ -154,6 +154,42 @@ const (
 	BorderCollapse
 )
 
+// Visibility selects whether a box paints itself and is eligible for focus
+// and hit testing. Hidden boxes keep their layout geometry.
+type Visibility uint8
+
+const (
+	// VisibilityVisible paints the box and keeps it focusable and hittable.
+	VisibilityVisible Visibility = iota
+	// VisibilityHidden skips the box's own paint, focus and hit testing.
+	VisibilityHidden
+)
+
+// PointerEvents selects whether a box is a pointer hit-test target.
+type PointerEvents uint8
+
+const (
+	// PointerEventsAuto lets the box be hit.
+	PointerEventsAuto PointerEvents = iota
+	// PointerEventsNone skips the box as a hit target; descendants are still
+	// visited.
+	PointerEventsNone
+)
+
+// UserSelect selects whether a box's text can be selected by the user.
+type UserSelect uint8
+
+const (
+	// UserSelectAuto defers to the nearest ancestor with a non-auto value.
+	UserSelectAuto UserSelect = iota
+	// UserSelectNone makes the box's text unselectable.
+	UserSelectNone
+	// UserSelectText makes the box's text selectable.
+	UserSelectText
+	// UserSelectAll selects the whole box on a click inside it.
+	UserSelectAll
+)
+
 // BorderPrecedence holds per-edge border style tie-break ranks for CSS border-collapse
 // conflict resolution (0=none, 1=dotted, 2=dashed, 3=solid/single/rounded, 4=thick,
 // 5=double, 255=hidden).
@@ -294,6 +330,9 @@ type Style struct {
 	BorderPrecedence                     BorderPrecedence
 	ReserveScrollbarX, ReserveScrollbarY bool
 	AutoScrollbarX, AutoScrollbarY       bool
+	Visibility                           Visibility
+	PointerEvents                        PointerEvents
+	UserSelect                           UserSelect
 }
 
 // DefaultStyle returns the layout defaults, including stretch alignment and a

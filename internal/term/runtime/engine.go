@@ -221,6 +221,22 @@ func (e *documentLoop) DispatchState() internaldom.DispatchState {
 	return e.loop.DispatchState()
 }
 
+func (e *documentLoop) CaretLayout() internaldom.CaretLayout {
+	if e.layout == nil {
+		return nil
+	}
+
+	return e.layout
+}
+
+func (e *documentLoop) IsUserSelectable(n dom.Node) bool {
+	if e.layout == nil {
+		return true
+	}
+
+	return e.layout.IsUserSelectable(n)
+}
+
 // New creates a Terminal configured with the given backend and options.
 //
 // Call Terminal.Run to start the event loop (blocking), or call Terminal.Frame
@@ -374,7 +390,7 @@ func (e *Terminal) Layout() dom.Layout {
 		return nil
 	}
 
-	return e.layout
+	return e.layout.PublicLayout()
 }
 
 // Document returns the logical document root.

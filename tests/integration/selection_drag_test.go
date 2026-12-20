@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/engine"
 	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
+	"github.com/masterkeysrd/kite/internal/layout"
 	termruntime "github.com/masterkeysrd/kite/internal/term/runtime"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
@@ -34,6 +35,12 @@ var _ engine.InputLayout = (*staleLayout)(nil)
 func (s *staleLayout) NodeAtPoint(float32, float32) (dom.Node, int) {
 	return s.node, s.offset
 }
+
+func (s *staleLayout) EffectiveUserSelect(dom.Node) layout.UserSelect {
+	return layout.UserSelectAuto
+}
+
+func (s *staleLayout) UserSelectAllRoot(dom.Node) dom.Node { return nil }
 
 func newDragHost(t *testing.T, port string) dragHost {
 	if port == "term" {

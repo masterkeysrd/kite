@@ -270,7 +270,7 @@ func (b *Controller) CaretPosition() geom.Point {
 }
 
 func (b *Controller) caretLayout() CaretLayout {
-	return CaretLayoutOf(dom.LayoutOf(b.owner.OwnerDocument()))
+	return internaldom.CaretLayoutFor(b.owner.OwnerDocument())
 }
 
 func (b *Controller) updateCaret(layout CaretLayout, resized bool) {

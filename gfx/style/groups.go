@@ -605,10 +605,14 @@ const (
 	visualBackground
 	visualOpacity
 	visualBackgroundClip
+	visualVisibility
+	visualPointerEvents
+	visualUserSelect
 )
 
 // visualStyle stores hot paint declarations inline with a presence mask.
-// Fields are ordered largest-alignment first (4 -> 1).
+// Fields are ordered largest-alignment first (4 -> 1). The three interaction
+// enums sit in the padding that follows the mask.
 type visualStyle struct {
 	border         Border
 	opacity        float32
@@ -616,6 +620,9 @@ type visualStyle struct {
 	background     Color
 	backgroundClip BackgroundClip
 	set            uint8
+	visibility     Visibility
+	pointerEvents  PointerEvents
+	userSelect     UserSelect
 }
 
 func (v *visualStyle) merge(o visualStyle) {
@@ -642,6 +649,15 @@ func (v *visualStyle) merge(o visualStyle) {
 	if s&visualOpacity != 0 {
 		v.opacity = o.opacity
 	}
+	if s&visualVisibility != 0 {
+		v.visibility = o.visibility
+	}
+	if s&visualPointerEvents != 0 {
+		v.pointerEvents = o.pointerEvents
+	}
+	if s&visualUserSelect != 0 {
+		v.userSelect = o.userSelect
+	}
 	v.set |= s
 }
 
@@ -661,6 +677,15 @@ func (v *visualStyle) apply(base *Computed) {
 	}
 	if s&visualOpacity != 0 {
 		base.Opacity = v.opacity
+	}
+	if s&visualVisibility != 0 {
+		base.Visibility = v.visibility
+	}
+	if s&visualPointerEvents != 0 {
+		base.PointerEvents = v.pointerEvents
+	}
+	if s&visualUserSelect != 0 {
+		base.UserSelect = v.userSelect
 	}
 }
 
@@ -687,6 +712,15 @@ func (v visualStyle) equal(o visualStyle) bool {
 	if s&visualOpacity != 0 && v.opacity != o.opacity {
 		return false
 	}
+	if s&visualVisibility != 0 && v.visibility != o.visibility {
+		return false
+	}
+	if s&visualPointerEvents != 0 && v.pointerEvents != o.pointerEvents {
+		return false
+	}
+	if s&visualUserSelect != 0 && v.userSelect != o.userSelect {
+		return false
+	}
 	return true
 }
 
@@ -706,6 +740,15 @@ func (v *visualStyle) marshalJSON(m map[string]any) {
 	}
 	if s&visualOpacity != 0 {
 		m["Opacity"] = v.opacity
+	}
+	if s&visualVisibility != 0 {
+		m["Visibility"] = v.visibility
+	}
+	if s&visualPointerEvents != 0 {
+		m["PointerEvents"] = v.pointerEvents
+	}
+	if s&visualUserSelect != 0 {
+		m["UserSelect"] = v.userSelect
 	}
 }
 

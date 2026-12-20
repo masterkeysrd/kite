@@ -36,9 +36,10 @@ func NewStyleSpec(state InteractionState) styler.Spec[style.Style, style.Compute
 		ResolveNode: func(_ render.Object, n dom.Node, c style.Computed) style.Computed {
 			return resolve(n, c, state)
 		},
-		ProjectLayout: LayoutStyle,
-		AffectsLayout: AffectsLayout,
-		AffectsPaint:  AffectsPaint,
+		ProjectLayout:      LayoutStyle,
+		ProjectInteraction: ProjectInteraction,
+		AffectsLayout:      AffectsLayout,
+		AffectsPaint:       AffectsPaint,
 	}
 }
 
@@ -63,6 +64,8 @@ func inherit(p *style.Computed) style.Computed {
 		c.SelectionBackground = p.SelectionBackground
 		c.Scrollbar = p.Scrollbar
 		c.BorderCollapse = p.BorderCollapse
+		c.Visibility = p.Visibility
+		c.PointerEvents = p.PointerEvents
 	}
 	return c
 }
