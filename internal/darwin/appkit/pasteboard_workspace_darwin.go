@@ -42,6 +42,12 @@ func (p Pasteboard) DataForType(uti string) ([]byte, bool) {
 	return data.Bytes(), !data.IsNil()
 }
 
+// ChangeCount returns the pasteboard's change count, which grows with every
+// change to its contents. Reading it touches no payload.
+func (p Pasteboard) ChangeCount() int {
+	return int(foundation.Send0(p.id, selChangeCount))
+}
+
 // ClearContents starts a new item before setting its representations.
 func (p Pasteboard) ClearContents() {
 	foundation.Send0(p.id, selClearContents)

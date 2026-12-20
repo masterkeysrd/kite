@@ -26,6 +26,7 @@ var (
 	procOpenClipboard              = user32.NewProc("OpenClipboard")
 	procCloseClipboard             = user32.NewProc("CloseClipboard")
 	procEmptyClipboard             = user32.NewProc("EmptyClipboard")
+	procGetClipboardSequenceNumber = user32.NewProc("GetClipboardSequenceNumber")
 	procEnumClipboardFormats       = user32.NewProc("EnumClipboardFormats")
 	procIsClipboardFormatAvailable = user32.NewProc("IsClipboardFormatAvailable")
 	procRegisterClipboardFormat    = user32.NewProc("RegisterClipboardFormatW")
@@ -96,6 +97,15 @@ func EmptyClipboard() error {
 		return fmt.Errorf("EmptyClipboard: %w", err)
 	}
 	return nil
+}
+
+// GetClipboardSequenceNumber returns the system-wide clipboard sequence
+// number. It grows whenever the clipboard contents change and needs no open
+// clipboard.
+func GetClipboardSequenceNumber() uint32 {
+	seq, _, _ := procGetClipboardSequenceNumber.Call()
+
+	return uint32(seq)
 }
 
 func EnumClipboardFormats() ([]uint32, error) {

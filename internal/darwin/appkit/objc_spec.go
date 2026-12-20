@@ -56,6 +56,7 @@ const (
 	selBitmapData                                                                           = "bitmapData"
 	selCanBecomeKeyWindow                                                                   = "canBecomeKeyWindow"
 	selCanBecomeMainWindow                                                                  = "canBecomeMainWindow"
+	selChangeCount                                                                          = "changeCount"
 	selClearColor                                                                           = "clearColor"
 	selClearContents                                                                        = "clearContents"
 	selColorWithWhiteAlpha                                                                  = "colorWithWhite:alpha:"

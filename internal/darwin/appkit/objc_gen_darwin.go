@@ -96,6 +96,7 @@ var (
 	selCanBecomeKeyWindow                                                                   = objc.RegisterName("canBecomeKeyWindow")
 	selCanBecomeMainWindow                                                                  = objc.RegisterName("canBecomeMainWindow")
 	selCenter                                                                               = objc.RegisterName("center")
+	selChangeCount                                                                          = objc.RegisterName("changeCount")
 	selCharacters                                                                           = objc.RegisterName("characters")
 	selCharactersIgnoringModifiers                                                          = objc.RegisterName("charactersIgnoringModifiers")
 	selClearColor                                                                           = objc.RegisterName("clearColor")
