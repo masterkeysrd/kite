@@ -717,3 +717,27 @@ func TestTextArea_ProgrammaticFocusBlur(t *testing.T) {
 		t.Error("expected textarea to be focused after txa.Focus()")
 	}
 }
+
+func TestTextArea_EnterFiresInsertLineBreak(t *testing.T) {
+	txa := element.NewTextArea(term.NewDocument(), "ab")
+	var seen []*event.InputEvent
+	for _, typ := range []event.EventType{event.EventBeforeInput, event.EventInput} {
+		txa.AddEventListener(typ, func(e event.Event) { seen = append(seen, e.(*event.InputEvent)) })
+	}
+
+	internaldom.Dispatch(nil, event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter}),
+		[]event.EventTarget{txa})
+
+	if len(seen) != 2 || seen[0].Type() != event.EventBeforeInput || seen[1].Type() != event.EventInput {
+		t.Fatalf("events = %v", seen)
+	}
+	for _, ev := range seen {
+		if ev.InputType != event.InputInsertLineBreak || ev.Data != "" ||
+			len(ev.GetTargetRanges()) != 0 {
+			t.Errorf("%s = %+v", ev.Type(), ev)
+		}
+	}
+	if got := txa.Value(); got != "ab\n" {
+		t.Errorf("value = %v, want a trailing newline", got)
+	}
+}

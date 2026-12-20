@@ -69,13 +69,21 @@ func (b *Controller) composition(e *event.CompositionEvent) {
 	if e.Type() == event.EventCompositionEnd {
 		b.restoreSelection()
 		if data != "" {
-			b.insertTyped(data)
+			b.insertEdit(event.InputInsertCompositionText, data, data)
 		} else {
 			b.syncCallback()
 		}
 
 		return
 	}
+	b.updatePreedit(e, data)
+}
+
+// updatePreedit replaces the provisional text. The beforeinput it dispatches
+// reports IsComposing and is never cancelable, so listeners cannot corrupt the
+// input method session.
+func (b *Controller) updatePreedit(e *event.CompositionEvent, data string) {
+	b.beforeEdit(event.InputInsertCompositionText, data, true)
 	if b.preedit == nil {
 		b.preedit = &preedit{
 			value: b.buf.Value(), anchor: b.selectionStart, focus: b.selectionEnd,
@@ -95,6 +103,7 @@ func (b *Controller) composition(e *event.CompositionEvent) {
 	b.buf.SetOffset(p.start + cursor)
 	b.selectionStart, b.selectionEnd = b.buf.ByteOffset(), b.buf.ByteOffset()
 	b.syncCallback()
+	b.afterEdit(event.InputInsertCompositionText, data, true)
 }
 
 func (b *Controller) restoreSelection() {
@@ -119,14 +128,4 @@ func (b *Controller) typedText(s string) string {
 	}
 
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r", ""), "\n", "")
-}
-
-func (b *Controller) insertTyped(s string) {
-	b.deleteSelection()
-	b.buf.Insert(s)
-	b.preferLineEnd = b.isMultiline
-	b.selectionStart = b.buf.ByteOffset()
-	b.selectionEnd = b.selectionStart
-	b.syncCallback()
-	b.emitInput()
 }

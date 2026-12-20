@@ -574,6 +574,7 @@ func (s *SelectElement) choose(option *OptionElement) {
 		if s.onChange != nil {
 			s.onChange(s.value)
 		}
+		s.fire(event.NewInput(s.value))
 		s.fire(event.NewChange(s.value))
 	}
 }

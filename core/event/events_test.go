@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
@@ -186,5 +187,145 @@ func TestClipboardEventWithoutProvider(t *testing.T) {
 				t.Error("missing format should reject")
 			}
 		})
+	}
+}
+
+func TestInputEventConstructors(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		ev         *event.InputEvent
+		typ        event.EventType
+		inputType  event.InputType
+		data       string
+		value      string
+		composing  bool
+		bubbles    bool
+		cancelable bool
+		composed   bool
+	}{
+		{
+			name:       "beforeinput insertText",
+			ev:         event.NewBeforeInput(event.InputInsertText, "a", false),
+			typ:        event.EventBeforeInput,
+			inputType:  event.InputInsertText,
+			data:       "a",
+			bubbles:    true,
+			cancelable: true,
+			composed:   true,
+		},
+		{
+			name:      "beforeinput composing is not cancelable",
+			ev:        event.NewBeforeInput(event.InputInsertCompositionText, "に", true),
+			typ:       event.EventBeforeInput,
+			inputType: event.InputInsertCompositionText,
+			data:      "に",
+			composing: true,
+			bubbles:   true,
+			composed:  true,
+		},
+		{
+			name:      "typed input",
+			ev:        event.NewTypedInput(event.InputDeleteByCut, "", "rest", false),
+			typ:       event.EventInput,
+			inputType: event.InputDeleteByCut,
+			value:     "rest",
+			bubbles:   true,
+			composed:  true,
+		},
+		{
+			name:     "legacy input",
+			ev:       event.NewInput("v"),
+			typ:      event.EventInput,
+			value:    "v",
+			bubbles:  true,
+			composed: true,
+		},
+		{
+			name: "bare constructor",
+			ev:   event.NewInputEvent(event.EventBeforeInput),
+			typ:  event.EventBeforeInput,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ev := tc.ev
+			if ev.Type() != tc.typ || ev.InputType != tc.inputType {
+				t.Errorf("type %q inputType %q, want %q %q",
+					ev.Type(), ev.InputType, tc.typ, tc.inputType)
+			}
+			if ev.Data != tc.data || ev.Value != tc.value || ev.IsComposing != tc.composing {
+				t.Errorf("data %q value %q composing %v, want %q %q %v",
+					ev.Data, ev.Value, ev.IsComposing, tc.data, tc.value, tc.composing)
+			}
+			if ev.Bubbles() != tc.bubbles || ev.Cancelable() != tc.cancelable ||
+				ev.Composed() != tc.composed {
+				t.Errorf("bubbles/cancelable/composed = %v/%v/%v, want %v/%v/%v",
+					ev.Bubbles(), ev.Cancelable(), ev.Composed(),
+					tc.bubbles, tc.cancelable, tc.composed)
+			}
+		})
+	}
+}
+
+func TestInputEventTargetRanges(t *testing.T) {
+	t.Parallel()
+
+	doc := internaldom.NewDocument()
+	node := doc.CreateTextNode("abc")
+	first, err := dom.NewStaticRange(dom.StaticRangeInit{
+		StartContainer: node,
+		EndContainer:   node,
+		EndOffset:      1,
+	})
+	if err != nil {
+		t.Fatalf("NewStaticRange: %v", err)
+	}
+	second, err := dom.NewStaticRange(dom.StaticRangeInit{
+		StartContainer: node,
+		StartOffset:    1,
+		EndContainer:   node,
+		EndOffset:      2,
+	})
+	if err != nil {
+		t.Fatalf("NewStaticRange: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		typ  event.EventType
+		want int
+	}{
+		{name: "beforeinput copies ranges", typ: event.EventBeforeInput, want: 2},
+		{name: "input never exposes ranges", typ: event.EventInput, want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ranges := []dom.StaticRange{first, second}
+			ev := event.NewInputEvent(tc.typ, event.InputEventInit{TargetRanges: ranges})
+			ranges[0] = second
+
+			got := ev.GetTargetRanges()
+			if len(got) != tc.want {
+				t.Fatalf("len(GetTargetRanges()) = %d, want %d", len(got), tc.want)
+			}
+			if tc.want == 0 {
+				return
+			}
+			if got[0] != first {
+				t.Error("GetTargetRanges aliases the init slice")
+			}
+			got[0] = second
+			if ev.GetTargetRanges()[0] != first {
+				t.Error("GetTargetRanges returned shared storage")
+			}
+		})
+	}
+
+	if got := event.NewBeforeInput(event.InputInsertText, "a", false).GetTargetRanges(); got == nil {
+		t.Error("GetTargetRanges() = nil, want empty slice")
 	}
 }

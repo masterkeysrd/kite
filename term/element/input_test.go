@@ -919,3 +919,61 @@ func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
 		ToContainText("•••").
 		ToNotContainText("123")
 }
+
+func TestInput_BeforeInputPrecedesAndCanCancelTheEdit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cancel bool
+		want   string
+	}{
+		{name: "allowed", want: "abx"},
+		{name: "canceled", cancel: true, want: "ab"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inp := element.NewInput(term.NewDocument(), "ab")
+			var seen []*event.InputEvent
+			var valueAtBefore string
+			inp.AddEventListener(event.EventBeforeInput, func(e event.Event) {
+				valueAtBefore = inp.Value().(string)
+				seen = append(seen, e.(*event.InputEvent))
+				if tc.cancel {
+					e.PreventDefault()
+				}
+			})
+			inp.AddEventListener(event.EventInput, func(e event.Event) {
+				seen = append(seen, e.(*event.InputEvent))
+			})
+
+			dispatchKeyDown(inp, key.Key{Code: 'x', Text: "x"})
+
+			if got := inp.Value(); got != tc.want {
+				t.Errorf("value = %v, want %q", got, tc.want)
+			}
+			if valueAtBefore != "ab" {
+				t.Errorf("value at beforeinput = %q, want ab", valueAtBefore)
+			}
+			wantEvents := 2
+			if tc.cancel {
+				wantEvents = 1
+			}
+			if len(seen) != wantEvents {
+				t.Fatalf("got %d input events, want %d", len(seen), wantEvents)
+			}
+			before := seen[0]
+			if before.Type() != event.EventBeforeInput || before.InputType != event.InputInsertText ||
+				before.Data != "x" || !before.Cancelable() || !before.Bubbles() ||
+				!before.Composed() || !before.IsTrusted() || len(before.GetTargetRanges()) != 0 {
+				t.Errorf("beforeinput = %+v", before)
+			}
+			if tc.cancel {
+				return
+			}
+			after := seen[1]
+			if after.Type() != event.EventInput || after.InputType != event.InputInsertText ||
+				after.Data != "x" || after.Value != "abx" || after.Cancelable() ||
+				after.IsComposing || len(after.GetTargetRanges()) != 0 {
+				t.Errorf("input = %+v", after)
+			}
+		})
+	}
+}

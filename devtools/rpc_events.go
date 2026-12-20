@@ -85,6 +85,9 @@ func eventFields(e event.Event) map[string]any {
 		row["caretHidden"] = value.CursorHidden
 	case *event.InputEvent:
 		row["input"] = value.Value
+		row["inputType"] = string(value.InputType)
+		row["data"] = value.Data
+		row["isComposing"] = value.IsComposing
 	}
 
 	return row

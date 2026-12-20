@@ -188,15 +188,20 @@ func (c *CheckboxElement) toggle() {
 	if c.onChange != nil {
 		c.onChange(c.checked)
 	}
+	c.fire(event.NewInput(c.checkedValue()))
 	c.emitChange()
 }
 
-func (c *CheckboxElement) emitChange() {
-	value := "false"
+func (c *CheckboxElement) checkedValue() string {
 	if c.checked {
-		value = "true"
+		return "true"
 	}
-	c.fire(event.NewChange(value))
+
+	return "false"
+}
+
+func (c *CheckboxElement) emitChange() {
+	c.fire(event.NewChange(c.checkedValue()))
 }
 
 // IsFocusable reports whether the checkbox can receive focus.
@@ -305,7 +310,11 @@ func (g *RadioGroupElement) selectFromUser(value string) {
 	if g.value == value {
 		return
 	}
-	g.SetValue(value)
+	g.assertMutable()
+	g.value = value
+	g.syncRadios()
+	g.fire(event.NewInput(value))
+	g.fire(event.NewChange(value))
 	if g.onChange != nil {
 		g.onChange(value)
 	}

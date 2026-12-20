@@ -49,8 +49,15 @@ func checkCompositionCase(t *testing.T, tc compositionCase) {
 	field.Focus()
 	field.SetSelectionRange(1, 2)
 
-	var inputs, pastes, shortcuts, keys int
-	field.AddEventListener(event.EventInput, func(event.Event) { inputs++ })
+	var inputs, composingInputs, pastes, shortcuts, keys int
+	field.AddEventListener(event.EventInput, func(ev event.Event) {
+		if in, ok := ev.(*event.InputEvent); ok && in.IsComposing {
+			composingInputs++
+
+			return
+		}
+		inputs++
+	})
 	field.AddEventListener(event.EventPaste, func(event.Event) { pastes++ })
 	field.AddEventListener(event.EventKeyDown, func(ev event.Event) {
 		if k, ok := ev.(*event.KeyEvent); ok && k.IsComposing {
@@ -88,8 +95,8 @@ func checkCompositionCase(t *testing.T, tc compositionCase) {
 	if keys != 4 || shortcuts != 0 || e.FocusedTarget() != field {
 		t.Fatalf("keys %d shortcuts %d focused %T", keys, shortcuts, e.FocusedTarget())
 	}
-	if field.Value() != "abc" || inputs != 0 {
-		t.Errorf("preedit changed value: %v, inputs %d", field.Value(), inputs)
+	if field.Value() != "abc" || inputs != 0 || composingInputs != 2 {
+		t.Errorf("preedit value %v, inputs %d, composing %d", field.Value(), inputs, composingInputs)
 	}
 	e.HandleBackendInput(&backend.RawCompositionEvent{
 		Phase: backend.CompositionEnd, Commit: tc.commit,

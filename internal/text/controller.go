@@ -89,12 +89,38 @@ func (b *Controller) isMasked() bool {
 	return b.isMaskedFn != nil && b.isMaskedFn()
 }
 
-func (b *Controller) emitInput() {
-	val := b.buf.Value()
-	if b.onChange != nil {
+// beforeEdit dispatches the trusted beforeinput event for a pending edit and
+// reports whether the edit may proceed. Composition edits cannot be canceled.
+func (b *Controller) beforeEdit(inputType event.InputType, data string, composing bool) bool {
+	before := event.NewBeforeInput(inputType, data, composing)
+	before.Value = b.buf.Value()
+	internaldom.Fire(b.owner, before)
+
+	return composing || !before.DefaultPrevented()
+}
+
+// afterEdit reports a finished edit to the change handler and dispatches the
+// trusted input event. Provisional composition text never reaches the change
+// handler, and input events report the value Value() returns.
+func (b *Controller) afterEdit(inputType event.InputType, data string, composing bool) {
+	val := b.CommittedValue()
+	if b.onChange != nil && !composing {
 		b.onChange(val)
 	}
-	internaldom.Fire(b.owner, event.NewInput(val))
+	internaldom.Fire(b.owner, event.NewTypedInput(inputType, data, val, composing))
+}
+
+// edit runs one user edit: beforeinput, the mutation, then input. A canceled
+// beforeinput leaves the buffer, selection and listeners untouched.
+func (b *Controller) edit(inputType event.InputType, data string, mutate func()) bool {
+	if !b.beforeEdit(inputType, data, false) {
+		return false
+	}
+
+	mutate()
+	b.afterEdit(inputType, data, false)
+
+	return true
 }
 
 // Init initialises the base with its dependencies.
@@ -447,9 +473,9 @@ func (b *Controller) handleKeyDown(ev event.Event) {
 
 	switch {
 	case ke.MatchString("backspace"):
-		b.deleteText(ke, b.buf.DeletePrevious)
+		b.deleteText(ke, event.InputDeleteContentBackward, true, b.buf.DeletePrevious)
 	case ke.MatchString("delete"):
-		b.deleteText(ke, b.buf.DeleteNext)
+		b.deleteText(ke, event.InputDeleteContentForward, false, b.buf.DeleteNext)
 	case ke.Code == key.KeyLeft:
 		b.buf.MoveLeft()
 		b.preferLineEnd = b.isMultiline
@@ -474,12 +500,7 @@ func (b *Controller) handleKeyDown(ev event.Event) {
 		ke.PreventDefault()
 	case ke.Code == key.KeyEnter:
 		if b.isMultiline {
-			b.deleteSelection()
-			b.buf.Insert("\n")
-			b.selectionStart = b.buf.ByteOffset()
-			b.selectionEnd = b.buf.ByteOffset()
-			b.syncCallback()
-			b.emitInput()
+			b.insertEdit(event.InputInsertLineBreak, "", "\n")
 			ke.PreventDefault()
 		}
 		// single-line: do not prevent so the engine can handle submit
@@ -497,17 +518,20 @@ func (b *Controller) handleKeyDown(ev event.Event) {
 		b.buf.SetOffset(b.selectionEnd)
 		b.syncCallback()
 		ke.PreventDefault()
-	case ke.MatchString("ctrl+w"), ke.MatchString("alt+backspace"):
-		b.deleteText(ke, b.buf.DeleteWordPrevious)
-	case ke.MatchString("ctrl+k"):
-		b.deleteText(ke, b.buf.DeleteWordNext)
-	case ke.MatchString("ctrl+u"):
-		b.deleteText(ke, b.buf.DeleteWordPrevious)
+	case ke.MatchString("ctrl+w"),
+		ke.MatchString("alt+backspace"),
+		ke.MatchString("ctrl+backspace"),
+		ke.MatchString("ctrl+u"):
+		b.deleteText(ke, event.InputDeleteWordBackward, true, b.buf.DeleteWordPrevious)
+	case ke.MatchString("ctrl+k"),
+		ke.MatchString("alt+delete"),
+		ke.MatchString("ctrl+delete"):
+		b.deleteText(ke, event.InputDeleteWordForward, false, b.buf.DeleteWordNext)
 	default:
 		// Printable character: insert if non-empty Text field and no ctrl/alt.
 		if ke.Text != "" && !ctrl && ke.Mod&key.ModAlt == 0 && ke.Mod&key.ModMeta == 0 {
 			if text := b.typedText(ke.Text); text != "" {
-				b.insertTyped(text)
+				b.insertEdit(event.InputInsertText, text, text)
 			}
 			ke.PreventDefault()
 		}
@@ -522,22 +546,52 @@ func (b *Controller) syncCaretSelection(extend bool) {
 	b.syncCallback()
 }
 
-func (b *Controller) deleteText(ke *event.KeyEvent, deleteAtCursor func()) {
-	ke.PreventDefault()
-
-	previousLength := b.buf.Len()
-	if !b.deleteSelection() {
-		deleteAtCursor()
+// canDelete reports whether a deletion in the given direction would change the
+// buffer: a selection exists, or the caret has content on that side.
+func (b *Controller) canDelete(backward bool) bool {
+	if b.selectionStart != b.selectionEnd {
+		return true
+	}
+	if backward {
+		return b.buf.ByteOffset() > 0
 	}
 
-	if b.buf.Len() == previousLength {
+	return b.buf.ByteOffset() < len(b.buf.Value())
+}
+
+// insertEdit replaces the selection with text as one insertion edit. data is
+// the InputEvent data, which stays empty for line breaks.
+func (b *Controller) insertEdit(inputType event.InputType, data, text string) {
+	b.edit(inputType, data, func() {
+		b.deleteSelection()
+		b.buf.Insert(text)
+		b.preferLineEnd = b.isMultiline
+		b.selectionStart = b.buf.ByteOffset()
+		b.selectionEnd = b.selectionStart
+		b.syncCallback()
+	})
+}
+
+func (b *Controller) deleteText(
+	ke *event.KeyEvent,
+	inputType event.InputType,
+	backward bool,
+	deleteAtCursor func(),
+) {
+	ke.PreventDefault()
+
+	if !b.canDelete(backward) {
 		return
 	}
 
-	b.selectionStart = b.buf.ByteOffset()
-	b.selectionEnd = b.selectionStart
-	b.syncCallback()
-	b.emitInput()
+	b.edit(inputType, "", func() {
+		if !b.deleteSelection() {
+			deleteAtCursor()
+		}
+		b.selectionStart = b.buf.ByteOffset()
+		b.selectionEnd = b.selectionStart
+		b.syncCallback()
+	})
 }
 
 func (b *Controller) handlePaste(ev event.Event) {
@@ -554,14 +608,7 @@ func (b *Controller) handlePaste(ev event.Event) {
 		return
 	}
 
-	b.deleteSelection()
-	b.buf.Insert(text)
-	b.selectionStart = b.buf.ByteOffset()
-	b.selectionEnd = b.buf.ByteOffset()
-	b.syncCallback()
-
-	// Dispatch TypeInput
-	b.emitInput()
+	b.insertEdit(event.InputInsertFromPaste, text, text)
 
 	ev.PreventDefault()
 }
@@ -609,13 +656,12 @@ func (b *Controller) handleCut(ev event.Event) {
 	}
 
 	ce.SetText(text)
-	b.buf.DeleteRange(b.selectionStart, b.selectionEnd)
-	b.selectionStart = b.buf.ByteOffset()
-	b.selectionEnd = b.buf.ByteOffset()
-	b.syncCallback()
-
-	// Dispatch TypeInput
-	b.emitInput()
+	b.edit(event.InputDeleteByCut, "", func() {
+		b.buf.DeleteRange(b.selectionStart, b.selectionEnd)
+		b.selectionStart = b.buf.ByteOffset()
+		b.selectionEnd = b.buf.ByteOffset()
+		b.syncCallback()
+	})
 
 	ev.PreventDefault()
 }

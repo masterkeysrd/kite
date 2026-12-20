@@ -84,7 +84,7 @@ func (c *CheckboxElement) SetChecked(checked bool) *CheckboxElement {
 	}
 	c.checked = checked
 	c.uaText.SetData(c.currentGlyph())
-	c.emitChange()
+	c.emitChange(false)
 	return c
 }
 
@@ -135,13 +135,17 @@ func (c *CheckboxElement) toggle() {
 	if c.onChange != nil {
 		c.onChange(c.checked)
 	}
-	c.emitChange()
+	c.emitChange(true)
 }
 
-func (c *CheckboxElement) emitChange() {
+// emitChange dispatches change. User activation dispatches input first.
+func (c *CheckboxElement) emitChange(user bool) {
 	val := "false"
 	if c.checked {
 		val = "true"
+	}
+	if user {
+		c.fire(event.NewInput(val))
 	}
 	c.fire(event.NewChange(val))
 	if d := internaldom.AsDirty(c); d != nil {

@@ -263,13 +263,18 @@ func (s *SelectElement) Name() string {
 
 // SetValue updates the selected value and updates the trigger button text.
 func (s *SelectElement) SetValue(value string) *SelectElement {
+	return s.setValue(value, false)
+}
+
+// setValue selects value. A user choice dispatches input before change.
+func (s *SelectElement) setValue(value string, user bool) *SelectElement {
 	s.assertMutable()
 	if s.value == value {
 		return s
 	}
 	s.value = value
 	s.syncValue()
-	s.emitChange()
+	s.emitChange(user)
 	return s
 }
 
@@ -473,7 +478,7 @@ func (s *SelectElement) watchDropdown(doc dom.Document) {
 }
 
 func (s *SelectElement) selectOption(opt *OptionElement) {
-	s.SetValue(opt.value)
+	s.setValue(opt.value, true)
 	s.closeDropdown()
 }
 
@@ -503,9 +508,13 @@ func (s *SelectElement) closeDropdown() {
 	s.uaButton.Focus()
 }
 
-func (s *SelectElement) emitChange() {
+// emitChange dispatches change. User choices dispatch input first.
+func (s *SelectElement) emitChange(user bool) {
 	if s.onChange != nil {
 		s.onChange(s.value)
+	}
+	if user {
+		s.fire(event.NewInput(s.value))
 	}
 	s.fire(event.NewChange(s.value))
 	if d := internaldom.AsDirty(s); d != nil {

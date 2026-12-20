@@ -161,3 +161,27 @@ func TestRadioGroup_ArrowNavigation(t *testing.T) {
 		t.Error("expected r3 to be checked")
 	}
 }
+
+func TestRadioGroup_UserSelectionFiresInputBeforeChange(t *testing.T) {
+	r1 := element.Radio("1")
+	r2 := element.Radio("2")
+	rg := element.RadioGroup(r1, r2)
+	var order []event.EventType
+	for _, typ := range []event.EventType{event.EventInput, event.EventChange} {
+		rg.AddEventListener(typ, func(e event.Event) { order = append(order, e.Type()) })
+	}
+
+	click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
+	internaldom.Dispatch(nil, click, []event.EventTarget{rg, r2})
+
+	want := []event.EventType{event.EventInput, event.EventChange}
+	if len(order) != 2 || order[0] != want[0] || order[1] != want[1] {
+		t.Fatalf("events = %v, want %v", order, want)
+	}
+
+	order = nil
+	rg.SetValue("1")
+	if len(order) != 1 || order[0] != event.EventChange {
+		t.Errorf("SetValue events = %v, want only change", order)
+	}
+}

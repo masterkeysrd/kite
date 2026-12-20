@@ -48,13 +48,18 @@ func (rg *RadioGroupElement) DefaultValue(value string) *RadioGroupElement {
 
 // SetValue updates the selected value and synchronizes all child radio buttons.
 func (rg *RadioGroupElement) SetValue(value string) *RadioGroupElement {
+	return rg.setValue(value, false)
+}
+
+// setValue selects value. A user choice dispatches input before change.
+func (rg *RadioGroupElement) setValue(value string, user bool) *RadioGroupElement {
 	rg.assertMutable()
 	if rg.value == value {
 		return rg
 	}
 	rg.value = value
 	rg.syncRadios()
-	rg.emitChange()
+	rg.emitChange(user)
 	return rg
 }
 
@@ -88,12 +93,16 @@ func (rg *RadioGroupElement) radios() []*RadioElement {
 }
 
 func (rg *RadioGroupElement) notifySelected(value string) {
-	rg.SetValue(value)
+	rg.setValue(value, true)
 }
 
-func (rg *RadioGroupElement) emitChange() {
+// emitChange dispatches change. User choices dispatch input first.
+func (rg *RadioGroupElement) emitChange(user bool) {
 	if rg.onChange != nil {
 		rg.onChange(rg.value)
+	}
+	if user {
+		rg.fire(event.NewInput(rg.value))
 	}
 	rg.fire(event.NewChange(rg.value))
 }

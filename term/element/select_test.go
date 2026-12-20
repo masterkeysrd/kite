@@ -328,3 +328,39 @@ func findUAButton(el element.Element) *element.ButtonElement {
 	}
 	return nil
 }
+
+func TestSelect_UserChoiceFiresInputBeforeChange(t *testing.T) {
+	doc := term.NewDocument()
+	fm := domtest.NewStandaloneHost(doc, nil, nil).BindFocus()
+	s := element.NewSelect(doc,
+		element.Option("Option 1", "opt1"),
+		element.Option("Option 2", "opt2"),
+	)
+	doc.AppendChild(s)
+	var order []event.EventType
+	for _, typ := range []event.EventType{event.EventInput, event.EventChange} {
+		s.AddEventListener(typ, func(e event.Event) { order = append(order, e.Type()) })
+	}
+
+	fm.SetFocus(s, focus.ReasonKeyboard)
+	s.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyDown}))
+	if scope := doc.ActiveScope(); scope != nil && scope.Autofocus != nil {
+		fm.SetFocus(scope.Autofocus, focus.ReasonProgrammatic)
+	}
+	btn, ok := doc.ActiveElement().(*element.ButtonElement)
+	if !ok {
+		t.Fatalf("focused %T, want the first option button", doc.ActiveElement())
+	}
+	btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
+
+	want := []event.EventType{event.EventInput, event.EventChange}
+	if len(order) != 2 || order[0] != want[0] || order[1] != want[1] {
+		t.Fatalf("events = %v, want %v", order, want)
+	}
+
+	order = nil
+	s.SetValue("opt2")
+	if len(order) != 1 || order[0] != event.EventChange {
+		t.Errorf("SetValue events = %v, want only change", order)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/promise"
@@ -130,6 +131,10 @@ const (
 
 	// EventInput bubbles when the user edits a control's value.
 	EventInput EventType = "input"
+
+	// EventBeforeInput bubbles before an editable control changes. It is
+	// cancelable unless it reports IsComposing.
+	EventBeforeInput EventType = "beforeinput"
 
 	// EventPaste bubbles from the focused node with one clipboard item.
 	EventPaste EventType = "paste"
@@ -499,20 +504,164 @@ func NewChange(value string) *ChangeEvent {
 	}
 }
 
-// InputEvent is dispatched for every user-initiated change to an input or textarea value.
+// InputType names the edit an InputEvent describes, as defined by W3C Input
+// Events Level 2.
+type InputType string
+
+// Standard input types.
+const (
+	// InputInsertText inserts typed text.
+	InputInsertText InputType = "insertText"
+	// InputInsertLineBreak inserts a soft line break.
+	InputInsertLineBreak InputType = "insertLineBreak"
+	// InputInsertParagraph inserts a paragraph break.
+	InputInsertParagraph InputType = "insertParagraph"
+	// InputInsertFromPaste inserts pasted content.
+	InputInsertFromPaste InputType = "insertFromPaste"
+	// InputInsertFromDrop inserts dropped content.
+	InputInsertFromDrop InputType = "insertFromDrop"
+	// InputInsertCompositionText replaces IME composition text.
+	InputInsertCompositionText InputType = "insertCompositionText"
+	// InputInsertReplacementText replaces text, for example after a
+	// spelling correction.
+	InputInsertReplacementText InputType = "insertReplacementText"
+	// InputDeleteContentBackward deletes the content before the caret.
+	InputDeleteContentBackward InputType = "deleteContentBackward"
+	// InputDeleteContentForward deletes the content after the caret.
+	InputDeleteContentForward InputType = "deleteContentForward"
+	// InputDeleteWordBackward deletes the word before the caret.
+	InputDeleteWordBackward InputType = "deleteWordBackward"
+	// InputDeleteWordForward deletes the word after the caret.
+	InputDeleteWordForward InputType = "deleteWordForward"
+	// InputDeleteSoftLineBackward deletes to the start of the visual line.
+	InputDeleteSoftLineBackward InputType = "deleteSoftLineBackward"
+	// InputDeleteSoftLineForward deletes to the end of the visual line.
+	InputDeleteSoftLineForward InputType = "deleteSoftLineForward"
+	// InputDeleteHardLineBackward deletes to the start of the line.
+	InputDeleteHardLineBackward InputType = "deleteHardLineBackward"
+	// InputDeleteHardLineForward deletes to the end of the line.
+	InputDeleteHardLineForward InputType = "deleteHardLineForward"
+	// InputDeleteByCut deletes the selection moved to the clipboard.
+	InputDeleteByCut InputType = "deleteByCut"
+	// InputHistoryUndo undoes the previous edit.
+	InputHistoryUndo InputType = "historyUndo"
+	// InputHistoryRedo redoes the previously undone edit.
+	InputHistoryRedo InputType = "historyRedo"
+)
+
+// InputEventInit configures an InputEvent created by a program.
+type InputEventInit struct {
+	// Bubbles delivers the event to ancestors after the target.
+	Bubbles bool
+	// Cancelable allows listeners to prevent the edit.
+	Cancelable bool
+	// Composed allows the event to cross a private control boundary.
+	Composed bool
+	// Detail is the UIEvent detail value.
+	Detail int
+	// Data is the inserted or composed text. It is empty for deletions and
+	// line breaks.
+	Data string
+	// InputType names the edit.
+	InputType InputType
+	// IsComposing reports that an IME composition session is active.
+	IsComposing bool
+	// TargetRanges lists the ranges the edit affects. NewInputEvent copies it.
+	TargetRanges []dom.StaticRange
+	// Value is the control value the event carries.
+	Value string
+}
+
+// InputEvent describes an edit to an input or textarea. The user agent
+// dispatches a cancelable beforeinput before the edit and a non-cancelable
+// input after it.
 type InputEvent struct {
 	BaseEvent
+	// Detail is the UIEvent detail value.
+	Detail int
+	// Data is the inserted or composed text. It is empty for deletions and
+	// line breaks.
+	Data string
+	// InputType names the edit.
+	InputType InputType
+	// IsComposing reports that an IME composition session is active.
+	IsComposing bool
+	// Value is the control value: the value before the edit on beforeinput
+	// and the value after it on input.
 	Value string
+
+	targetRanges []dom.StaticRange
 }
 
 var _ Event = (*InputEvent)(nil)
 
-// NewInput creates an InputEvent.
-func NewInput(value string) *InputEvent {
-	return &InputEvent{
-		BaseEvent: newBase(EventInput, Init{Bubbles: true, Composed: true}),
-		Value:     value,
+// NewInputEvent creates an InputEvent of type typ. Without init the event does
+// not bubble, matching the W3C constructor.
+func NewInputEvent(typ EventType, init ...InputEventInit) *InputEvent {
+	var cfg InputEventInit
+	if len(init) > 0 {
+		cfg = init[0]
 	}
+
+	return &InputEvent{
+		BaseEvent: newBase(typ, Init{
+			Bubbles:    cfg.Bubbles,
+			Cancelable: cfg.Cancelable,
+			Composed:   cfg.Composed,
+		}),
+		Detail:       cfg.Detail,
+		Data:         cfg.Data,
+		InputType:    cfg.InputType,
+		IsComposing:  cfg.IsComposing,
+		Value:        cfg.Value,
+		targetRanges: slices.Clone(cfg.TargetRanges),
+	}
+}
+
+// NewBeforeInput creates the beforeinput event the user agent dispatches
+// before an edit. It is not cancelable while composing.
+func NewBeforeInput(inputType InputType, data string, composing bool) *InputEvent {
+	return NewInputEvent(EventBeforeInput, InputEventInit{
+		Bubbles:     true,
+		Cancelable:  !composing,
+		Composed:    true,
+		Data:        data,
+		InputType:   inputType,
+		IsComposing: composing,
+	})
+}
+
+// NewInput creates an input event that carries only the new value.
+func NewInput(value string) *InputEvent {
+	return NewInputEvent(EventInput, InputEventInit{
+		Bubbles:  true,
+		Composed: true,
+		Value:    value,
+	})
+}
+
+// NewTypedInput creates the input event the user agent dispatches after an
+// edit. value is the control value after the edit.
+func NewTypedInput(inputType InputType, data, value string, composing bool) *InputEvent {
+	return NewInputEvent(EventInput, InputEventInit{
+		Bubbles:     true,
+		Composed:    true,
+		Data:        data,
+		InputType:   inputType,
+		IsComposing: composing,
+		Value:       value,
+	})
+}
+
+// GetTargetRanges returns a copy of the ranges the edit affects. User agent
+// events never expose ranges inside a control's closed subtree, so it is empty
+// for input and textarea edits and for every input event.
+func (e *InputEvent) GetTargetRanges() []dom.StaticRange {
+	if e.Type() == EventInput || len(e.targetRanges) == 0 {
+		return []dom.StaticRange{}
+	}
+
+	return slices.Clone(e.targetRanges)
 }
 
 // ClipboardType identifies the clipboard operation.

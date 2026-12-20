@@ -1,6 +1,10 @@
 package element
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/masterkeysrd/kite/core/event"
+)
 
 func TestSelectOptionRemoval(t *testing.T) {
 	first := Option("a", "First")
@@ -18,5 +22,27 @@ func TestSelectOptionRemoval(t *testing.T) {
 	s.SetValue("b")
 	if s.labelNode.Data() != "Second" {
 		t.Error("select lost the remaining option")
+	}
+}
+
+func TestSelectUserChoiceFiresInputBeforeChange(t *testing.T) {
+	first := Option("a", "First")
+	s := Select(first, Option("b", "Second"))
+	var order []event.EventType
+	for _, typ := range []event.EventType{event.EventInput, event.EventChange} {
+		s.AddEventListener(typ, func(e event.Event) { order = append(order, e.Type()) })
+	}
+
+	s.choose(first)
+
+	want := []event.EventType{event.EventInput, event.EventChange}
+	if len(order) != 2 || order[0] != want[0] || order[1] != want[1] {
+		t.Fatalf("events = %v, want %v", order, want)
+	}
+
+	order = nil
+	s.SetValue("b")
+	if len(order) != 1 || order[0] != event.EventChange {
+		t.Errorf("SetValue events = %v, want only change", order)
 	}
 }
