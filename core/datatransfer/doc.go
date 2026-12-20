@@ -1,0 +1,27 @@
+// Package datatransfer models the WHATWG HTML drag data store that backs
+// ClipboardEvent.clipboardData and, later, DragEvent.dataTransfer.
+//
+// A [DataTransfer] is the public, W3C-shaped object handed to event
+// listeners. It exposes an [ItemList] of [Item] values, each of which is a
+// string with a MIME-like type or a [blob.File]. Listeners can only do what
+// the current [StoreMode] allows.
+//
+// The store has four modes:
+//
+//   - [ModeReadWrite]: items can be read, added, replaced and removed. Used
+//     while copy and cut events dispatch and for [New].
+//   - [ModeReadOnly]: items and payloads can be read but not changed. Used
+//     while a paste event dispatches.
+//   - [ModeProtected]: only the types are visible. A read-only store enters
+//     this mode when the OS clipboard changed during dispatch.
+//   - [ModeDisabled]: the zero mode. Every read is empty and every write is
+//     a no-op. Used after dispatch finishes.
+//
+// The engine controls the store through a [Store] handle returned only by
+// [NewStore]. The handle changes the mode, installs the clipboard sequence
+// guard, reads the clear-tracking state and snapshots the items. Listeners
+// that hold a [DataTransfer] can never reach it, so they cannot raise their
+// own privileges.
+//
+// The package imports only the standard library, core/dom and core/blob.
+package datatransfer
