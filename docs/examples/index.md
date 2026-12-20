@@ -18,7 +18,7 @@ Run `go run ./examples/term/<name>` in an interactive terminal. Each browser-ena
 
 Two programs under `examples/term/` need a host terminal or OS desktop environment, so they run natively and have no browser preview:
 
-- `go run ./examples/term/clipboard` reads and writes multi-MIME clipboard contents through the OS-native `platform/clipboard` provider.
+- `go run ./examples/term/clipboard` shows `ClipboardEvent.ClipboardData()` for copy, cut and paste, live `clipboardchange` updates and `"web "` custom formats through the OS-native `platform/clipboard` provider (`-strict-clipboard` applies the W3C permission policy).
 - `go run ./examples/term/trail` streams completed task lines above a live inline region on a real TTY scrollback buffer.
 
 ### Debug without overwriting the UI
@@ -39,5 +39,5 @@ Run `go run ./examples/gfx/<name>` to open a native window on macOS, Linux, or W
 
 Two more programs under `examples/gfx/` exercise OS-native platform services or system font stacks, so they run natively and have no browser preview:
 
-- `go run ./examples/gfx/capabilities` showcases multi-surface `gfx.App`, application menu presentation (`OS Global Bar` vs the in-window `ui.AppMenu` slot, a bar at the top and a button in the titlebar), the context menu presentation (`Auto`/`Native`/`Managed`) with a declarative `ui.ContextMenu` trigger, system tray, auto-height floating tray panels, native backdrops & theme sync, plus the **Clipboard** workbench and **Launcher** (`platform/open`) tabs (supports `-tray-only` and `-custom-menus`).
+- `go run ./examples/gfx/capabilities` showcases multi-surface `gfx.App`, application menu presentation (`OS Global Bar` vs the in-window `ui.AppMenu` slot, a bar at the top and a button in the titlebar), the context menu presentation (`Auto`/`Native`/`Managed`) with a declarative `ui.ContextMenu` trigger, system tray, auto-height floating tray panels, native backdrops & theme sync, plus the **Clipboard** workbench (`clipboardchange` badge, sanitized vs unsanitized HTML, delayed read) and **Launcher** (`platform/open`) tabs (supports `-tray-only`, `-custom-menus` and `-strict-clipboard`).
 - `go run ./examples/gfx/text` showcases per-rune OS font fallback, BiDi shaping, color emoji (`sbix`/`CBDT`/`COLRv1`), variable weights, and native IME candidate positioning.

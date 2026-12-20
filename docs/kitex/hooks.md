@@ -442,5 +442,5 @@ var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
 
 Host integrations such as keyboard shortcuts, viewport dimensions, window titles, and color scheme live in each port's package:
 
-- **[Terminal hooks](../term/hooks.md)** — `ui.UseKey`, `ui.UseKeyboard`, `ui.UseFocus`, `ui.UseWindowFocus`, `ui.UseViewportSize`, `ui.UseColorScheme`, `ui.UseTitle`, `ui.UseBell`, `ui.UseProgressBar`, `ui.UseProgramResume`, `ui.UseElement`, `ui.UseDocument`, and `ui.UseTerminal`.
+- **[Terminal hooks](../term/hooks.md)** — `ui.UseKey`, `ui.UseKeyboard`, `ui.UseFocus`, `ui.UseWindowFocus`, `ui.UseViewportSize`, `ui.UseColorScheme`, `ui.UseTitle`, `ui.UseBell`, `ui.UseProgressBar`, `ui.UseProgramResume`, `ui.UseElement`, `ui.UseDocument`, `ui.UseTerminal`, and `ui.UseClipboard`.
 - **[GFX hooks](../gfx/hooks.md)** — `ui.UseColorScheme` and `ui.UseDocument`.

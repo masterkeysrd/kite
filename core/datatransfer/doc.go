@@ -17,6 +17,13 @@
 //   - [ModeDisabled]: the zero mode. Every read is empty and every write is
 //     a no-op. Used after dispatch finishes.
 //
+// [DataTransfer.Types] lists the string formats in insertion order, followed
+// by "Files" when the store holds files. [DataTransfer.GetData] and
+// [DataTransfer.SetData] read and write strings by type, and
+// [DataTransfer.Files] lists the files. A copy or cut listener fills the
+// store with several formats, such as "text/plain" and "text/html"; a paste
+// listener reads them.
+//
 // The engine controls the store through a [Store] handle returned only by
 // [NewStore]. The handle changes the mode, installs the clipboard sequence
 // guard, reads the clear-tracking state and snapshots the items. Listeners

@@ -14,9 +14,14 @@
 // text/plain, text/html, image/png, text/uri-list and image/svg+xml, and
 // other MIME types are unsupported.
 //
-// Both hosts snapshot paste formats and load only missing plain text before
-// dispatch. Raw input keeps its own text. Listeners inspect Formats and call
-// Read for other data on demand. Copy and cut replace the
-// clipboard once after dispatch, using the event item when prevented or the
-// document selection as plain text otherwise.
+// The terminal and GFX hosts wrap the provider in a W3C clipboard whose
+// Read returns lazy items that fetch a payload only on GetType, and whose
+// Write replaces the clipboard with any number of items at once. Both hosts
+// snapshot the formats before a paste event, so ClipboardData lists
+// text/plain, text/html and text/uri-list as strings and image/png as a file.
+// Raw terminal input keeps its own text. Copy and cut replace the clipboard
+// once after dispatch: with the data the listener set when it prevented the
+// event, otherwise with the document selection as text/plain plus a
+// text/html form when the selection carries bold, italic, underline,
+// strikethrough or block formatting.
 package clipboard

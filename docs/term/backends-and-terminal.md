@@ -57,6 +57,7 @@ app := term.New(b,
 | `WithOptions(opts)` | Replace the baseline `term.Options` struct without changing mouse mode |
 | `WithMouseMode(mode)` | Select mouse reporting (`MouseModeOff`, `MouseModeClick`, `MouseModeDrag`, `MouseModeTrack`) |
 | `WithClipboard(cb)` | Override the default OSC 52 clipboard provider (e.g. `clipboard.New()`) |
+| `WithStrictClipboard(strict)` | Apply the W3C clipboard permission policy: system focus, five seconds of user activation and sticky activation for `clipboardchange` (defaults to trusting the app) |
 | `WithInline(enabled)` | Render inline at the current cursor position instead of the alternate screen |
 | `WithProfiler(enabled)` | Enable phase profiling and tracing at startup |
 | `WithClock(clk)` | Supply a custom `term.Clock` (defaults to `term.RealClock()`) |
@@ -127,7 +128,7 @@ Use `term.TerminalFrom(doc)` rather than writing terminal escapes into standard 
 | Method (`term.Terminal`) | Service |
 | --- | --- |
 | `Cursor()` | Per-frame hardware cursor control (`SetPosition`, `SetShape`, `Hide`) |
-| `Clipboard()` | Asynchronous plain-text and MIME-typed clipboard (`ReadText`, `WriteText`, `ListFormats`, `Read`, `Write`) |
+| `Clipboard()` | W3C asynchronous clipboard (`Read`, `ReadWith`, `ReadText`, `Write`, `WriteText`) that also fires `clipboardchange` |
 | `ColorScheme()` | Effective terminal color scheme |
 | `RequestFrame()` | Request a repaint |
 | `RequestAnimationFrame(fn)` | Schedule a one-shot callback on the document loop |
@@ -141,18 +142,17 @@ Use `term.TerminalFrom(doc)` rather than writing terminal escapes into standard 
 | `OnClose(fn)` / `IsClosed()` | Register a host shutdown callback and query shutdown state |
 
 The default `Clipboard()` proxy submits `text/plain` once through the backend's
-`Set`. `Write(ctx, item)` resolves with just `text/plain` or rejects if the item
-lacks it. The result confirms submission, not delivery. UV sends OSC 52, WASM
-stores text in memory, and the headless backend discards it. For multi-format
-writes, install a [local clipboard provider](../platforms/clipboard.md).
+`Set` and keeps only that format. The result confirms submission, not delivery. UV
+sends OSC 52, WASM stores text in memory, and the headless backend discards it. For
+multi-format writes, install a [local clipboard provider](../platforms/clipboard.md).
+In a Kitex component, `ui.UseClipboard()` returns this clipboard.
 
-Bracketed paste keeps its own text. The host lists formats once; with OSC 52 this
-is a local text-only list, so no terminal request is made. A shortcut loads only
-plain text if offered. A native provider can also offer images in `Formats()`;
-`Read(mime).Then` fetches one on demand. `OnPasteCapture` or `OnPaste` can prevent
-insertion before the read completes.
-For copy and cut the host writes the selection once, or the event's entire `Item`
-when a listener calls `PreventDefault()`.
+Bracketed paste keeps its own text and exposes it as `text/plain` in `ClipboardData()`.
+A native provider can also offer `text/html`, `text/uri-list` and images, which a
+`paste` listener reads from `ClipboardData()`; `Clipboard().Read()` lists them lazily.
+`OnPasteCapture` or `OnPaste` can prevent insertion before the read completes.
+For copy and cut the host writes the selection once, or the data a listener set when it
+calls `PreventDefault()`.
 
 ## Running an interactive command
 

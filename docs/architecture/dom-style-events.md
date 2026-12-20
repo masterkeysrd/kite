@@ -178,11 +178,31 @@ selection ranges. The host passes the hit node to the drag handler to check for 
 controls, then uses layout to find the text offset after dispatch. Canceling the press
 prevents a drag; release ends it even outside the document.
 
-The host lists clipboard formats before dispatching paste. It reads only offered plain
-text, and only if the input contains no data. `Formats()` includes the input formats;
-`Read(mime).Then` delivers other data on the dispatching loop when requested.
-After copy or cut dispatch, the host writes the listener's item if
-prevented, otherwise the document selection as plain text. The focused editable owns cut
-deletion and inserts unprevented paste text. See [Clipboard](../platforms/clipboard.md).
+Clipboard events carry a `core/datatransfer.DataTransfer` through
+`ClipboardEvent.ClipboardData()`. Its store has four modes: read-write while `copy` and
+`cut` dispatch, read-only while `paste` dispatches, protected (types only) when the system
+clipboard changed during a paste, and disabled once dispatch ends. Strings and
+`core/blob` files live in the same ordered list, and listeners can never raise the mode.
+
+The host snapshots the clipboard formats before dispatching paste and fills the store
+with `text/plain`, `text/html` and `text/uri-list` strings and `image/png` as a file.
+After copy or cut dispatch, the host writes the store if a listener prevented the event.
+Otherwise it writes the document selection as `text/plain`, plus a `text/html` form when the
+selection carries bold, italic, underline, strikethrough or block formatting. That
+serializer reads resolved styles through each port and emits no colors or fonts. The
+focused editable owns cut deletion and inserts unprevented paste text.
+
+The asynchronous Clipboard API is separate from these events. Each host owns a
+`core/clipboard.Clipboard`, an event target whose `Read`, `ReadWith`, `ReadText`, `Write`
+and `WriteText` run provider calls on workers and settle their promises on the host loop.
+`Read` returns lazy items that load a payload only in `GetType`, which rejects when the
+clipboard changed after the read. `text/html` passes through
+`internal/htmlsanitize` on every read and write unless `ReadOptions.Unsanitized` names it.
+When the system clipboard changes while the host has focus, the host fires a
+`ClipboardChangeEvent` on that clipboard with the mandatory types and a change ID. A host
+policy decides which of these calls it grants: the default trusts the app, and a strict
+host (`AppConfig.StrictClipboard`, `term.WithStrictClipboard`) requires system focus,
+five seconds of transient user activation for reads and writes, and sticky activation for
+`clipboardchange`. See [Clipboard](../platforms/clipboard.md).
 
 Continue to [Layout Engine (LayoutNG)](./layout.md) to see how `render.Box` objects turn `style.Computed` into immutable geometry, or jump back to [Overview & Pipeline](./index.md).

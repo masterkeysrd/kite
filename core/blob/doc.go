@@ -12,6 +12,9 @@
 // [FromFS] stat the file during construction but read its bytes only when the
 // blob is opened.
 //
+// Clipboard items resolve their payloads as a Blob through Item.GetType, and
+// ClipboardEvent.ClipboardData exposes pasted images as a File.
+//
 // [ParseMIME] strictly validates a MIME type for clipboard and data transfer
 // items, while [NormalizeType] applies the lenient Blob.type rule of the File
 // API.

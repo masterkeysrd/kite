@@ -244,10 +244,12 @@ var SessionShell = kitex.FC("SessionShell", func(p SessionProps) kitex.Node {
 
 `ui.UseTerminal()` gives access to the full [`term.Terminal`](backends-and-terminal.md#services-on-the-document) service surface — including `Clipboard()`, `Cursor()`, `Window()`, `Scheduler()`, `SetProgramStatus(...)`, and `ExecProcess(...)`.
 
-Use `host.Clipboard().WriteText(ctx, text)` for plain text. For rich content,
-pass a single `core/clipboard.Item` to `Write(ctx, item)` and check the returned
-MIME types. Include `text/plain` for the default terminal proxy. Each call
-replaces the whole item; see the [clipboard guide](../platforms/clipboard.md).
+Use `host.Clipboard().WriteText(text)` for plain text. For rich content,
+pass a single `core/clipboard.Item` to `Write(item)`. Include `text/plain` for the
+default terminal proxy. Each call replaces the whole clipboard; see the
+[clipboard guide](../platforms/clipboard.md). Components that only need the clipboard
+use `ui.UseClipboard()`, which returns the host's `term.Clipboard` and is `nil` while the
+component is unmounted.
 
 ```go
 var LogActions = kitex.FC("LogActions", func(kitex.NoProps) kitex.Node {
@@ -270,7 +272,7 @@ var LogActions = kitex.FC("LogActions", func(kitex.NoProps) kitex.Node {
 			return
 		}
 		if target := doc.GetElementByID("build-log"); target != nil {
-			_, err := host.Clipboard().WriteText(ctx, target.TextContent()).Await(ctx)
+			err := host.Clipboard().WriteText(target.TextContent()).Wait(ctx)
 			setCopied(err == nil)
 		}
 	})
@@ -305,3 +307,4 @@ var LogActions = kitex.FC("LogActions", func(kitex.NoProps) kitex.Node {
 | `UseDocument` | `ui.UseDocument() func() dom.Document` | Return a resolver for the mounted `dom.Document` (`nil` before mount / after unmount) |
 | `UseElement` | `ui.UseElement() func() dom.Node` | Return a resolver for the component's first mounted `dom.Node` (`nil` if unmounted/empty) |
 | `UseTerminal` | `ui.UseTerminal() func() term.Terminal` | Return a resolver for the host `term.Terminal` (`nil` before mount / after unmount) |
+| `UseClipboard` | `ui.UseClipboard() term.Clipboard` | Return the host's W3C clipboard, the same object on every render (`nil` while unmounted) |

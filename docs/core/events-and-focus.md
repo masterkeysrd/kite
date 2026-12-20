@@ -343,11 +343,14 @@ manage their overlay and scope automatically on connection and disconnection.
 
 The host updates the document selection after mouse dispatch. Prevent `mousedown`
 to suppress drag selection. `EventCopy`, `EventCut`, and `EventPaste` all bubble
-as `*event.ClipboardEvent`. To provide your own copy or cut data, set `Item` and
-call `PreventDefault()`; otherwise the host copies the document selection as text.
-Paste listeners see `Formats()` and `Text()` before the focused control inserts text.
-`Item` holds loaded data, not every offer. Call `PreventDefault()` during dispatch
-to take the paste, then use `Read(mime).Then` to receive that format on the same loop.
+as `*event.ClipboardEvent`. Its `ClipboardData()` is a W3C `DataTransfer`. To provide
+your own copy or cut data, call `SetData(type, text)` once per format and then
+`PreventDefault()`; otherwise the host copies the document selection as `text/plain`,
+plus `text/html` when the selection carries bold, italic, underline, strikethrough or
+block formatting. A paste listener reads `Types()`, `GetData(type)` and `Files()` before the
+focused control inserts text. The data is read-only during `paste` and disabled after
+dispatch, so read what you need inside the listener. Call `PreventDefault()` to take the
+paste yourself.
 
 `doc.CreateRange()` starts collapsed at `(doc, 0)`. Offsets count runes in text and
 public children elsewhere. Check errors from `SetStart` and `SetEnd` before using the
@@ -427,35 +430,41 @@ cb := clipboard.New()
 
 </kite-platforms>
 
-`event.ClipboardEvent.Item` is a `core/clipboard.Item`. To copy several
-representations explicitly, send one item rather than separate writes. Import
+In a Kitex component, `ui.UseClipboard()` returns the same clipboard in both ports. It is
+a `dom.EventTarget`, so `AddEventListener(event.EventClipboardChange, ...)` reports
+changes of the system clipboard, with `Types()` and a `ChangeID()` per change. To copy
+several representations explicitly, send one item rather than separate writes. Import
 `core/clipboard` as `coreclip` and use the asynchronous handler's `ctx`:
 
 ```go
-item := coreclip.Item{
-	"text/plain": []byte("selected"),
-	"text/html":  []byte("<strong>selected</strong>"),
-}
-
-kept, err := cb.Write(ctx, item).Await(ctx)
+item, err := coreclip.NewItem(map[string]coreclip.ItemData{
+	"text/plain": coreclip.StringData("selected"),
+	"text/html":  coreclip.StringData("<strong>selected</strong>"),
+})
 if err != nil {
 	logClipboardError(err)
 	return
 }
-showFormats(kept)
 
-formats, err := cb.ListFormats(ctx).Await(ctx)
+if err := cb.Write(item).Wait(ctx); err != nil {
+	logClipboardError(err)
+	return
+}
+
+items, err := cb.Read().Await(ctx)
 if err != nil {
 	logClipboardError(err)
 	return
 }
-if slices.Contains(formats, "image/png") {
-	cb.Read(ctx, "image/png").Then(attachImage, logClipboardError)
-} else {
-	cb.ReadText(ctx).Then(insertText, logClipboardError)
+for _, it := range items {
+	if it.HasType("image/png") {
+		it.GetType("image/png").Then(attachImage, logClipboardError)
+	}
 }
 ```
 
 Handle errors explicitly rather than assuming every platform or terminal supports every
-MIME format. For `Write(ctx, item)` and custom paste handling, see
-[Clipboard](../platforms/clipboard.md).
+MIME format. A strict clipboard (`gfx.AppConfig.StrictClipboard`,
+`term.WithStrictClipboard`) also rejects calls with `dom.NotAllowedError` without focus or
+recent user activation. For `Write`, `ReadWith`, sanitized HTML, `"web "` custom formats
+and the permission policy, see [Clipboard](../platforms/clipboard.md).

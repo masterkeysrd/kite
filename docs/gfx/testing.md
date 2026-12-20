@@ -71,8 +71,13 @@ Use `win.Clipboard()` or `env.Window.Clipboard()` to seed it and inspect writes:
 
 ```go
 board := env.Window.Clipboard()
-board.Seed(clipboard.Item{"text/plain": []byte("notes")})
+board.SeedText("notes")
 ```
+
+To test the W3C permission policy, set `WindowConfig.App.StrictClipboard` and freeze the
+clock with `WindowConfig.Start`. Give the window focus with `env.SetActive(true)`; user
+input from `env.User()` counts as a gesture, and `env.Window.Driver.Advance(d)` moves the
+clock past the five second activation window.
 
 With `gfxtest.NewApp`, use `driver.Clipboard()` after creating the app. All
 windows and panels on that simulated desktop share it, not the OS clipboard.

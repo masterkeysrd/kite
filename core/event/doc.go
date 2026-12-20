@@ -20,5 +20,11 @@
 // store for copy and cut and a read-only one for paste, then disable it once
 // dispatch ends. Preventing the event suppresses the host's default action;
 // a prevented copy or cut writes the store instead of the selection.
+// [ClipboardChangeEvent] is the W3C clipboardchange event. A host fires it on
+// its clipboard, not on the document, and it does not bubble. Types lists the
+// mandatory formats of the new content, ChangeID returns the 128-bit change
+// identifier as a number and ChangeIDBytes as big-endian bytes; compare the
+// bytes to ignore a repeated delivery of one change. A strict host fires it
+// only after the user has interacted with the window.
 // The DOM builds the event path and invokes each listener on its owning loop.
 package event

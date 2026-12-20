@@ -153,7 +153,7 @@ when no window has focus.
 
 `PanelConfig` and `TrayConfig` follow the same rules. `WindowConfig` and `PanelConfig` share `Width`, `Height`, `Backdrop`, `ColorSchemePreference`, `MacOS`, `Windows` and `Linux` with identical meaning. Whole-window opacity is live state, not configuration: call `SetOpacity` on the handle.
 
-App-wide services and settings (`Fonts`, `Clipboard`, `ColorSchemePreference`, `Renderer`, `Diagnostics`, `Accessory`) belong to `gfx.AppConfig`, which `gfx.New` validates immediately and returns as an error rather than failing later in `Run`. Settings that only a backend decides (the GPU driver, validation layers, the Linux display server, Wayland decorations, and in a browser the canvas) belong to `skyglow.Config` and `web.Config`. The first browser window draws into the canvas named by `web.Config.Canvas`; further windows get canvases the backend creates.
+App-wide services and settings (`Fonts`, `Clipboard`, `StrictClipboard`, `ColorSchemePreference`, `Renderer`, `Diagnostics`, `Accessory`) belong to `gfx.AppConfig`, which `gfx.New` validates immediately and returns as an error rather than failing later in `Run`. Settings that only a backend decides (the GPU driver, validation layers, the Linux display server, Wayland decorations, and in a browser the canvas) belong to `skyglow.Config` and `web.Config`. The first browser window draws into the canvas named by `web.Config.Canvas`; further windows get canvases the backend creates.
 
 ```go
 b, err := skyglow.New(skyglow.Config{})
@@ -366,20 +366,27 @@ The app owns the tray registrations, independently of that capability.
 
 An `App` installs `platform/clipboard`, the operating system's clipboard, so clipboard access works with no setup. The [GFX test harness](testing.md) installs a private memory clipboard instead, both for stepped windows and for live test apps. Supply your own `core/clipboard.Clipboard` with `AppConfig.Clipboard` or `gfxtest.WindowConfig.Clipboard` to override the default.
 
-Before `event.EventPaste` bubbles, the host lists the provider's formats and loads
-only missing plain text. Canvas input carries text but no image data. `Formats()` also
-includes provider offers; use `Read(mime).Then` to receive an image on the window loop.
-For user copy and cut, call `PreventDefault()`
-to substitute the event's `Item` for the document selection. The host writes once.
+Before `event.EventPaste` bubbles, the host snapshots the provider's formats into the
+event's read-only `ClipboardData()`. Canvas input carries text but no image data.
+For user copy and cut, call `SetData` for each format and `PreventDefault()` to
+substitute that data for the document selection. The host writes once. Without
+`PreventDefault()`, a selection with formatting is written as `text/plain` plus
+`text/html`.
 
-For explicit copy and paste buttons, pass the handler context to the provider. A shared
-clipboard routes each result to the loop carried by that invocation's context.
+By default the app is trusted and every clipboard call is granted. Set
+`AppConfig.StrictClipboard` to apply the W3C permission model to every window and
+panel: calls need system focus, `Read` and `Write` need user activation within the last
+five seconds, and `clipboardchange` needs sticky activation. A refused call rejects with
+`dom.NotAllowedError`. The setting is fixed when the app is created.
+
+For explicit copy and paste buttons, call the clipboard from an asynchronous handler.
+Each result settles on the loop of the window that owns the clipboard.
 
 ```go
 board := ui.UseClipboard()
 
 copyText := kitex.UseAsync(func(ctx context.Context) {
-	if _, err := board.WriteText(ctx, draft()).Await(ctx); err != nil {
+	if err := board.WriteText(draft()).Wait(ctx); err != nil {
 		setStatus("Copy failed: " + err.Error())
 		return
 	}
@@ -387,12 +394,14 @@ copyText := kitex.UseAsync(func(ctx context.Context) {
 })
 ```
 
-Use `ListFormats(ctx)` and `Read(ctx, mime)` for rich data. `Write(ctx, item)`
-replaces the clipboard with one `core/clipboard.Item` and resolves with the
-sorted MIME types kept. Include `text/plain` with HTML for text-only providers.
-Handle read and write rejections. See the [Clipboard guide](../platforms/clipboard.md)
-for platform support. To try a combined write, run `go run ./examples/gfx/capabilities`,
-open **Clipboard**, select the HTML preset and choose **Write MIME**.
+Use `Read()` for rich data: it lists lazy items, and `item.GetType(mime)` loads one
+format. `Write(items...)` replaces the clipboard with the items you pass, and
+`WriteText(text)` with one `text/plain` item. Include `text/plain` with HTML for text-only
+providers. Handle read and write rejections. Listen for `event.EventClipboardChange` on the
+clipboard to follow changes made by other programs. See the
+[Clipboard guide](../platforms/clipboard.md) for platform support, sanitized HTML and
+`"web "` custom formats. To try them, run `go run ./examples/gfx/capabilities` (add
+`-strict-clipboard` for the strict policy) and open **Clipboard**.
 
 ## Open links and files
 
