@@ -47,6 +47,54 @@ func TestExitContext(t *testing.T) {
 	}
 }
 
+func TestExitContextCtrlCCopiesSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		selected bool
+		wantExit bool
+	}{
+		{name: "selection copies", selected: true},
+		{name: "nothing selected exits", wantExit: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := termtest.New(t, termtest.Config{Width: 60, Height: 3})
+			defer env.Close()
+
+			field := element.Input("abc")
+			env.Mount(element.Box(field))
+			field.Focus()
+
+			if tc.selected {
+				field.SetSelectionRange(0, 3)
+			}
+
+			ctx, cancel := ExitContext(t.Context(), env.App)
+			defer cancel()
+
+			env.Play("<Ctrl+c>")
+			env.Flush()
+
+			if exited := ctx.Err() != nil; exited != tc.wantExit {
+				t.Fatalf("exited = %v, want %v", exited, tc.wantExit)
+			}
+		})
+	}
+}
+
+func TestExitContextCancelAfterClose(t *testing.T) {
+	env := termtest.New(t, termtest.Config{Width: 60, Height: 3})
+	env.Mount(element.Box("demo"))
+
+	ctx, cancel := ExitContext(t.Context(), env.App)
+
+	env.Close()
+	cancel()
+
+	if ctx.Err() == nil {
+		t.Fatal("cancel did not end the context")
+	}
+}
+
 func TestExitBars(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

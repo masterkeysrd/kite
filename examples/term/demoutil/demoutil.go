@@ -125,7 +125,9 @@ func SetupLogging() func() {
 }
 
 // ExitContext returns a context canceled when one of keys (default ctrl+c)
-// is pressed.
+// is pressed. Ctrl+C with selected text copies instead of exiting. The
+// returned cancel function never touches the document, so it is safe to call
+// after the app stopped; the key listener removes itself on the document loop.
 func ExitContext(
 	parent context.Context,
 	app *term.App,
@@ -134,16 +136,45 @@ func ExitContext(
 	if len(keys) == 0 {
 		keys = []string{"ctrl+c"}
 	}
+
 	ctx, cancel := context.WithCancel(parent)
-	sub := app.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok && ke.MatchString(keys...) {
-			cancel()
+	doc := app.Document()
+
+	var sub dom.Subscription
+
+	sub = doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+		if ctx.Err() != nil {
+			sub.Cancel()
+
+			return
 		}
-	})
-	return ctx, func() {
+
+		ke, ok := e.(*event.KeyEvent)
+		if !ok || !ke.MatchString(keys...) {
+			return
+		}
+
+		if ke.MatchString("ctrl+c") && hasSelection(doc) {
+			return
+		}
+
 		sub.Cancel()
 		cancel()
+	})
+
+	return ctx, cancel
+}
+
+// hasSelection reports whether text is selected in the document or in the
+// active control, so Ctrl+C can copy it.
+func hasSelection(doc dom.Document) bool {
+	if !doc.Selection().IsCollapsed() {
+		return true
 	}
+
+	provider, ok := doc.ActiveElement().(event.SelectionProvider)
+
+	return ok && provider.SelectedText() != ""
 }
 
 func hasHintKey(hints []Hint, key string) bool {
