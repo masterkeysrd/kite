@@ -164,6 +164,7 @@ Closing a window releases its slot and removes only a canvas the backend created
 | OS theme and color scheme | Yes | Yes | Yes | Yes | Yes |
 | Backdrop (`BackdropTransparent` and materials) | Yes | Yes | Yes | `BackdropTransparent` with an ARGB visual | `BackdropTransparent` when created with it |
 | Whole-window opacity | Yes | Yes | Yes | Yes | Yes |
+| External file drop (`RawDropEvent` into the `drag*` / `drop` events) | Yes (`NSDraggingDestination`) | Yes (`WM_DROPFILES`, delivered as one drop) | — (no `wl_data_device` binding yet) | Yes (XDND v5, `text/uri-list`) | Yes (`dragenter` / `dragover` / `drop`) |
 | Runtime titlebar style | Yes | Yes | Yes | Yes | — |
 | Window controls (drag, resize, min/max) | Yes | Yes | Yes | Yes | — |
 | Live size, size limits, resizable | Yes | Yes | Yes | Yes | — |

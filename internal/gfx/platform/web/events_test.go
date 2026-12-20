@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/mouse"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestNamedKeys(t *testing.T) {
@@ -59,6 +60,26 @@ func TestMouseActions(t *testing.T) {
 		}
 		delete(want, binding.name)
 	}
+	if len(want) != 0 {
+		t.Errorf("missing bindings: %v", want)
+	}
+}
+
+func TestDropBindings(t *testing.T) {
+	want := map[string]backend.DropPhase{
+		"dragenter": backend.DropEnter,
+		"dragover":  backend.DropOver,
+		"dragleave": backend.DropLeave,
+		"drop":      backend.DropPerform,
+	}
+	for _, binding := range dropBindings {
+		if phase, ok := want[binding.name]; !ok || binding.phase != phase {
+			t.Errorf("unexpected binding: %+v", binding)
+		}
+
+		delete(want, binding.name)
+	}
+
 	if len(want) != 0 {
 		t.Errorf("missing bindings: %v", want)
 	}

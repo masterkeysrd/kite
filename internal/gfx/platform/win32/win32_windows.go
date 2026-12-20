@@ -650,6 +650,8 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		return nil, fmt.Errorf("win32: CreateWindowExW: %w", createErr)
 	}
 
+	w.acceptDrops()
+
 	dpi := getWindowDPI(hwnd)
 	scale := dpiToScale(dpi)
 	physW := max(int32(1), logicalToPhysical(opts.Width, scale))
@@ -1702,6 +1704,11 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			Action: mouse.ActionMove,
 			Mod:    currentKeyModifiers(),
 		})
+		return 0
+
+	case wmDropFiles:
+		w.handleDropFiles(wParam)
+
 		return 0
 
 	case wmMouseLeave:

@@ -2,6 +2,31 @@ package backend
 
 import "testing"
 
+func TestRawDropEventIsRawEvent(t *testing.T) {
+	var ev RawEvent = &RawDropEvent{Phase: DropPerform}
+
+	drop, ok := ev.(*RawDropEvent)
+	if !ok || drop.Phase != DropPerform {
+		t.Fatalf("got %#v, want a DropPerform *RawDropEvent", ev)
+	}
+}
+
+func TestDropPhaseOrder(t *testing.T) {
+	for _, tc := range []struct {
+		phase DropPhase
+		want  uint8
+	}{
+		{DropEnter, 0},
+		{DropOver, 1},
+		{DropLeave, 2},
+		{DropPerform, 3},
+	} {
+		if uint8(tc.phase) != tc.want {
+			t.Errorf("phase %d, want %d", tc.phase, tc.want)
+		}
+	}
+}
+
 func TestDisplayStateOf(t *testing.T) {
 	const all = DisplayMinimized | DisplayMaximized | DisplayFullscreen
 	for _, tc := range []struct {

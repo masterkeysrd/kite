@@ -285,6 +285,7 @@ type Window struct {
 	window          uintptr
 	connFD          int
 	wmDelete        uintptr
+	drop            dropState
 	netWMName       uintptr
 	utf8String      uintptr
 	motifHints      uintptr
@@ -544,6 +545,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		structureNotifyMask | focusChangeMask | propertyChangeMask)
 	xlib.selectInput(dpy, win, mask)
 	w.openInputMethod()
+	w.setupDrops()
 	if opts.NonActivating {
 		w.applyNonActivatingHints()
 	}
@@ -1319,9 +1321,14 @@ func (w *Window) handleEvent(ev *xEvent) {
 		w.handlePropertyNotify(ev)
 	case evClientMessage:
 		cm := (*xClientMessageEvent)(unsafe.Pointer(ev))
+		if w.handleDropMessage(cm) {
+			return
+		}
 		if w.wmDelete != 0 && uintptr(cm.Data[0]) == w.wmDelete {
 			w.emit(&backend.RawCloseRequestEvent{})
 		}
+	case evSelectionNotify:
+		w.handleSelectionNotify(ev)
 	case evFocusIn:
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {

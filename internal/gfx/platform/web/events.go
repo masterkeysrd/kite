@@ -104,6 +104,17 @@ var mouseBindings = [...]struct {
 	{"wheel", mouse.ActionWheel},
 }
 
+// dropBindings maps the browser drag events of an external drag to phases.
+var dropBindings = [...]struct {
+	name  string
+	phase backend.DropPhase
+}{
+	{"dragenter", backend.DropEnter},
+	{"dragover", backend.DropOver},
+	{"dragleave", backend.DropLeave},
+	{"drop", backend.DropPerform},
+}
+
 func mouseButton(button int) mouse.Button {
 	switch button {
 	case 0:

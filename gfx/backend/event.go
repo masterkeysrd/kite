@@ -213,3 +213,42 @@ func (*RawThemeEvent) rawEvent() {}
 type RawBackdropActiveEvent struct{ Active bool }
 
 func (*RawBackdropActiveEvent) rawEvent() {}
+
+// DropPhase identifies a transition of a drag that came from outside the app.
+type DropPhase uint8
+
+const (
+	// DropEnter reports that an external drag entered the window.
+	DropEnter DropPhase = iota
+	// DropOver reports that an external drag moved over the window.
+	DropOver
+	// DropLeave reports that an external drag left without dropping.
+	DropLeave
+	// DropPerform reports that the user released the drag onto the window.
+	DropPerform
+)
+
+// DroppedFile describes one file of an external drag. A native drop sets Path
+// and leaves Data empty so the file is read lazily; a browser or headless
+// drop carries the payload in Data.
+type DroppedFile struct {
+	// Name is the file name, such as "photo.png".
+	Name string
+	// Type is the optional MIME type, such as "image/png".
+	Type string
+	// Data is the in-memory payload used when Path is empty.
+	Data []byte
+	// Path is the OS file system path of a native drop.
+	Path string
+}
+
+// RawDropEvent reports a drag from outside the app (files from the desktop)
+// over the window. Position is in logical window units. Files is set on
+// [DropPerform] and may carry metadata on [DropEnter] and [DropOver].
+type RawDropEvent struct {
+	Phase    DropPhase
+	Position geom.Point
+	Files    []DroppedFile
+}
+
+func (*RawDropEvent) rawEvent() {}

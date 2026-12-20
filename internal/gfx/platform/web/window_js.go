@@ -246,6 +246,7 @@ func CreateWindow(opts backend.WindowOptions, choice Canvas) (*Window, error) {
 		watchMedia()
 	}
 	w.bindInput()
+	w.bindDrops()
 	return w, nil
 }
 

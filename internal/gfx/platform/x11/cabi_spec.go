@@ -37,6 +37,9 @@ type x11ABI interface {
 	//gencabi:sym XGetWindowProperty
 	//gencabi:optional
 	getWindowProperty(dpy, win, property uintptr, longOffset, longLength int64, del int32, reqType uintptr, actualType *uintptr, actualFormat *int32, nitems, bytesAfter *uint64, prop **uint64) int32
+	//gencabi:sym XConvertSelection
+	//gencabi:optional
+	convertSelection(dpy, selection, target, property, requestor uintptr, time uint64) int32
 	//gencabi:sym XFree
 	//gencabi:optional
 	free(data unsafe.Pointer) int32

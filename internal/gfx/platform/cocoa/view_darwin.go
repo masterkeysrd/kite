@@ -364,6 +364,10 @@ func registerView() error {
 	if p := objc.GetProtocol("NSTextInputClient"); p != nil {
 		protocols = append(protocols, p)
 	}
+	if p := objc.GetProtocol("NSDraggingDestination"); p != nil {
+		protocols = append(protocols, p)
+	}
+	methods = append(methods, dropMethods()...)
 
 	var err error
 	viewClass, err = objc.RegisterClass(

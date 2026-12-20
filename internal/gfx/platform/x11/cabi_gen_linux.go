@@ -27,6 +27,7 @@ type x11Lib struct {
 	selectInput           func(dpy uintptr, w uintptr, mask int64) int32
 	internAtom            func(dpy uintptr, name *byte, onlyIfExists int32) uintptr
 	getWindowProperty     func(dpy uintptr, win uintptr, property uintptr, longOffset int64, longLength int64, del int32, reqType uintptr, actualType *uintptr, actualFormat *int32, nitems *uint64, bytesAfter *uint64, prop **uint64) int32
+	convertSelection      func(dpy uintptr, selection uintptr, target uintptr, property uintptr, requestor uintptr, time uint64) int32
 	free                  func(data unsafe.Pointer) int32
 	setWMProtocols        func(dpy uintptr, w uintptr, protocols *uintptr, count int32) int32
 	changeProperty        func(dpy uintptr, w uintptr, property uintptr, typ uintptr, format int32, mode int32, data unsafe.Pointer, nelements int32) int32
@@ -167,6 +168,12 @@ func (l *x11Lib) load() error {
 		addr, err := purego.Dlsym(handle, "XGetWindowProperty")
 		if err == nil && addr != 0 {
 			purego.RegisterFunc(&l.getWindowProperty, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XConvertSelection")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.convertSelection, addr)
 		}
 	}
 	{

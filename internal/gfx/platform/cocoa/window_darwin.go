@@ -210,6 +210,7 @@ func openWindow(opts backend.WindowOptions, appOwner *App, in backend.Inbox) (*W
 	}
 
 	windows[w.view.ID()] = w
+	w.registerForDrops()
 	// SetLayer MUST precede SetWantsLayer(true) so AppKit creates a
 	// layer-hosting NSView (letting CAMetalLayer.opaque control transparency
 	// instead of a layer-backed view whose backing opacity AppKit overwrites).

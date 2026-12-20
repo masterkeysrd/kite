@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"github.com/masterkeysrd/kite/core/blob"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/mouse"
@@ -182,6 +183,11 @@ func (e *Window) HandleBackendInput(raw backend.RawEvent) {
 		e.Repaint()
 		return
 	}
+	if drop, ok := raw.(*backend.RawDropEvent); ok {
+		e.handleDrop(drop)
+
+		return
+	}
 	if _, mouse := raw.(*backend.RawMouseEvent); mouse {
 		if pending, ok := e.loop.PendingResize(); ok {
 			size := pending.(*backend.RawResizeEvent)
@@ -191,6 +197,45 @@ func (e *Window) HandleBackendInput(raw backend.RawEvent) {
 	if in := convertRawInput(raw); in != nil {
 		e.HandleInput(in)
 	}
+}
+
+// handleDrop routes an external drag from the OS into the drag session.
+func (e *Window) handleDrop(ev *backend.RawDropEvent) {
+	switch ev.Phase {
+	case backend.DropEnter:
+		e.drag.ExternalEnter(ev.Position, droppedBlobs(ev.Files))
+	case backend.DropOver:
+		e.drag.ExternalOver(ev.Position)
+	case backend.DropLeave:
+		e.drag.ExternalLeave()
+	case backend.DropPerform:
+		e.drag.ExternalDrop(ev.Position, droppedBlobs(ev.Files))
+	}
+
+	e.RequestFrame()
+}
+
+// droppedBlobs converts dropped files to blobs, skipping directories and
+// paths that cannot be read.
+func droppedBlobs(files []backend.DroppedFile) []*blob.File {
+	out := make([]*blob.File, 0, len(files))
+	for _, f := range files {
+		if f.Path == "" {
+			opts := blob.FileOptions{Type: f.Type}
+			out = append(out, blob.NewFile(f.Data, f.Name, opts))
+
+			continue
+		}
+
+		file, err := blob.FromOSFile(f.Path, f.Type)
+		if err != nil {
+			continue
+		}
+
+		out = append(out, file)
+	}
+
+	return out
 }
 
 func convertRawInput(raw backend.RawEvent) input.RawInput {

@@ -1,14 +1,21 @@
 package runtime
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/blob"
+	"github.com/masterkeysrd/kite/core/datatransfer"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/element"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
@@ -189,6 +196,102 @@ func TestDispatchWindowFocusChange(t *testing.T) {
 		if got := DispatchWindow(e, step.raw).Focus; got != step.want {
 			t.Errorf("step %d: Focus = %d, want %d", i, got, step.want)
 		}
+	}
+}
+
+func TestRawDropEventDeliversFiles(t *testing.T) {
+	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
+	e.Bind(new(gputest.Recorder))
+	t.Cleanup(e.Close)
+	e.Mount(element.Box(element.Span("drop zone")))
+	e.StepFrame()
+
+	diskPath := filepath.Join(t.TempDir(), "disk.txt")
+	if err := os.WriteFile(diskPath, []byte("on disk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		seen  []event.EventType
+		files []*blob.File
+		trans *datatransfer.DataTransfer
+	)
+	doc := e.Document()
+	doc.AddEventListener(event.EventDragOver, func(ev event.Event) {
+		seen = append(seen, ev.Type())
+		ev.PreventDefault()
+	})
+	doc.AddEventListener(event.EventDrop, func(ev event.Event) {
+		seen = append(seen, ev.Type())
+		drag := ev.(*event.DragEvent)
+		trans = drag.DataTransfer()
+		files = trans.Files()
+		ev.PreventDefault()
+	})
+
+	at := geom.Point{X: 5, Y: 5}
+	e.HandleBackendInput(&backend.RawDropEvent{Phase: backend.DropEnter, Position: at})
+	e.HandleBackendInput(&backend.RawDropEvent{Phase: backend.DropOver, Position: at})
+	e.HandleBackendInput(&backend.RawDropEvent{
+		Phase:    backend.DropPerform,
+		Position: at,
+		Files: []backend.DroppedFile{
+			{Path: diskPath, Type: "text/plain"},
+			{Name: "mem.png", Type: "image/png", Data: []byte("png")},
+			{Path: filepath.Join(t.TempDir(), "missing.txt")},
+			{Path: t.TempDir()},
+		},
+	})
+
+	if !slices.Contains(seen, event.EventDrop) {
+		t.Fatalf("events = %v, want a drop", seen)
+	}
+	if len(files) != 2 {
+		t.Fatalf("got %d files, want 2 (missing and directory skipped)", len(files))
+	}
+	for i, want := range []struct{ name, typ, data string }{
+		{"disk.txt", "text/plain", "on disk"},
+		{"mem.png", "image/png", "png"},
+	} {
+		got, err := files[i].Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if files[i].Name() != want.name || files[i].Type() != want.typ ||
+			string(got) != want.data {
+			t.Errorf("file %d = %q %q %q, want %+v",
+				i, files[i].Name(), files[i].Type(), got, want)
+		}
+	}
+	if left := trans.Files(); len(left) != 0 {
+		t.Errorf("Files() after drop = %d, want none (store disabled)", len(left))
+	}
+}
+
+func TestRawDropEventLeaveCancels(t *testing.T) {
+	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
+	e.Bind(new(gputest.Recorder))
+	t.Cleanup(e.Close)
+	e.Mount(element.Box(element.Span("drop zone")))
+	e.StepFrame()
+
+	var seen []event.EventType
+	doc := e.Document()
+	for _, typ := range []event.EventType{
+		event.EventDragEnter, event.EventDragLeave, event.EventDrop,
+	} {
+		doc.AddEventListener(typ, func(ev event.Event) { seen = append(seen, ev.Type()) })
+	}
+
+	at := geom.Point{X: 5, Y: 5}
+	e.HandleBackendInput(&backend.RawDropEvent{Phase: backend.DropEnter, Position: at})
+	e.HandleBackendInput(&backend.RawDropEvent{Phase: backend.DropLeave})
+
+	if slices.Contains(seen, event.EventDrop) {
+		t.Errorf("events = %v, a left drag must not drop", seen)
+	}
+	if !slices.Contains(seen, event.EventDragLeave) {
+		t.Errorf("events = %v, want a dragleave", seen)
 	}
 }
 
