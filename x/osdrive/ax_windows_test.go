@@ -13,6 +13,8 @@ type fakeCOM struct {
 	vtable   *[vtableSlots]uintptr
 	releases int
 	number   int32
+	flagCode uintptr
+	flagBool int32
 }
 
 const (
@@ -35,6 +37,13 @@ func newFakeCOM(t *testing.T) *fakeCOM {
 
 		return 0
 	})
+	flagCall := syscall.NewCallback(func(this uintptr, out *int32) uintptr {
+		*out = f.flagBool
+
+		return f.flagCode
+	})
+	f.vtable[slotIsEnabled] = flagCall
+	f.vtable[slotHasKeyboardFocus] = flagCall
 	f.vtable[fakeChildSlot] = syscall.NewCallback(
 		func(this uintptr, out *unsafe.Pointer) uintptr {
 			*out = unsafe.Pointer(f)
@@ -77,6 +86,66 @@ func TestComObjectCalls(t *testing.T) {
 		t.Errorf("released %d times, want 1", f.releases)
 	}
 	runtime.KeepAlive(f)
+}
+
+func TestComObjectFlag(t *testing.T) {
+	tests := []struct {
+		name     string
+		slot     int
+		fallback bool
+		code     uintptr
+		value    int32
+		want     bool
+	}{
+		{
+			name:     "enabled failed",
+			slot:     slotIsEnabled,
+			fallback: true,
+			code:     hresultElementGone,
+			want:     true,
+		},
+		{
+			name:     "enabled zero",
+			slot:     slotIsEnabled,
+			fallback: true,
+			value:    0,
+			want:     false,
+		},
+		{
+			name:     "enabled one",
+			slot:     slotIsEnabled,
+			fallback: true,
+			value:    1,
+			want:     true,
+		},
+		{
+			name:     "focus failed",
+			slot:     slotHasKeyboardFocus,
+			fallback: false,
+			code:     hresultElementGone,
+			want:     false,
+		},
+		{
+			name:     "focus one",
+			slot:     slotHasKeyboardFocus,
+			fallback: false,
+			value:    1,
+			want:     true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeCOM(t)
+			f.flagCode = tt.code
+			f.flagBool = tt.value
+
+			if got := f.object().flag(tt.slot, tt.fallback); got != tt.want {
+				t.Errorf("flag(%d, %v) = %v, want %v", tt.slot, tt.fallback, got, tt.want)
+			}
+			runtime.KeepAlive(f)
+		})
+	}
 }
 
 func TestInitCOMBalances(t *testing.T) {

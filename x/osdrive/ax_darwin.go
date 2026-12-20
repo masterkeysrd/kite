@@ -64,6 +64,24 @@ func (e *axElement) text(name string) string {
 	return scalar(ref)
 }
 
+// flag reads a boolean attribute, returning fallback when it is absent or
+// unsupported by the element.
+func (e *axElement) flag(name string, fallback bool) bool {
+	return parseAXBool(e.text(name), fallback)
+}
+
+// parseAXBool maps the scalar text of a boolean attribute to its value.
+func parseAXBool(raw string, fallback bool) bool {
+	switch raw {
+	case "true":
+		return true
+	case "false":
+		return false
+	default:
+		return fallback
+	}
+}
+
 func (e *axElement) pair(name string, kind uint32) cgPoint {
 	ref := e.copy(name)
 	if ref == 0 {
@@ -117,8 +135,8 @@ func axNode(id uintptr, visit func(uintptr) bool) Node {
 		Description: e.text("AXDescription"),
 		Bounds:      e.bounds(),
 		Actions:     e.actions(),
-		Enabled:     e.text("AXEnabled") == "true",
-		Focused:     e.text("AXFocused") == "true",
+		Enabled:     e.flag("AXEnabled", true),
+		Focused:     e.flag("AXFocused", false),
 	}
 	if !secure(n.Role, n.Subrole) {
 		n.Value = e.text("AXValue")

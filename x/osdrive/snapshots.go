@@ -16,6 +16,10 @@ const (
 )
 
 // Node holds copied accessibility attributes. Ref belongs to a single Tree.
+//
+// Enabled defaults to true when the platform omits the enabled attribute, so
+// containers and controls without an explicit disabled state are not reported
+// disabled. Focused defaults to false.
 type Node struct {
 	Ref         string
 	Role        string

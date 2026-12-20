@@ -106,6 +106,16 @@ func (o comObject) number(slot int) int32 {
 	return value
 }
 
+// flag reads a BOOL property; failures read as fallback.
+func (o comObject) flag(slot int, fallback bool) bool {
+	var value int32
+	if failedHRESULT(o.call(slot, uintptr(unsafe.Pointer(&value)))) {
+		return fallback
+	}
+
+	return value != 0
+}
+
 // text reads a BSTR property and frees it; failures read as empty.
 func (o comObject) text(slot int) string {
 	var bstr unsafe.Pointer
@@ -220,8 +230,8 @@ func (r *uiaReader) attributes(element comObject) Node {
 		Description: element.text(slotHelpText),
 		Bounds:      uiaBounds(r.desk, element.pixels()),
 		Actions:     uiaActions(held.has),
-		Enabled:     element.number(slotIsEnabled) != 0,
-		Focused:     element.number(slotHasKeyboardFocus) != 0,
+		Enabled:     element.flag(slotIsEnabled, true),
+		Focused:     element.flag(slotHasKeyboardFocus, false),
 	}
 	if !password {
 		n.Value = held.value()
