@@ -13,6 +13,8 @@ type Owner interface {
 	dom.Element
 }
 
+type placeholderBreak interface{ IsPlaceholderBr() bool }
+
 type Controller struct {
 	owner          Owner
 	ContentElement dom.Element
@@ -92,7 +94,7 @@ func (b *Controller) emitInput() {
 	if b.onChange != nil {
 		b.onChange(val)
 	}
-	b.owner.DispatchEvent(event.NewInput(val))
+	internaldom.Fire(b.owner, event.NewInput(val))
 }
 
 // Init initialises the base with its dependencies.
@@ -632,7 +634,7 @@ func (b *Controller) notifySelectionChange() {
 	}
 	b.lastNotifiedSelStart = b.selectionStart
 	b.lastNotifiedSelEnd = b.selectionEnd
-	b.owner.DispatchEvent(event.NewSelectionChange(b.selectionStart, b.selectionEnd))
+	internaldom.Fire(b.owner, event.NewSelectionChange(b.selectionStart, b.selectionEnd))
 }
 
 // UpdateSelectionRange programmatically updates the document's selection
@@ -728,7 +730,7 @@ func (b *Controller) resolveOffset(targetByteOffset int) (dom.Node, int) {
 			// Content <br> represents exactly 1 byte (\n).
 			// Placeholder <br> is 0 bytes.
 			isPlaceholderBr := false
-			if p, ok := el.(interface{ IsPlaceholderBr() bool }); ok {
+			if p, ok := el.(placeholderBreak); ok {
 				isPlaceholderBr = p.IsPlaceholderBr()
 			}
 

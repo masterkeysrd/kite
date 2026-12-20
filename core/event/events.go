@@ -143,7 +143,7 @@ const (
 	// EventClipboard identifies delivery of clipboard data.
 	EventClipboard EventType = "clipboard"
 
-	// EventScroll bubbles from a node when its scroll offset changes.
+	// EventScroll reports a scroll offset change and bubbles only on a document.
 	EventScroll EventType = "scroll"
 
 	// EventSelectionChange reports a selection change without bubbling.
@@ -168,7 +168,14 @@ var _ Event = (*KeyEvent)(nil)
 
 // NewKeyEvent creates a KeyEvent of the given type.
 func NewKeyEvent(typ EventType, k key.Key) *KeyEvent {
-	return &KeyEvent{BaseEvent: newBase(typ, Init{Bubbles: true}), Key: k}
+	return &KeyEvent{
+		Key: k,
+		BaseEvent: newBase(typ, Init{
+			Bubbles:    true,
+			Cancelable: true,
+			Composed:   true,
+		}),
+	}
 }
 
 // HitResult caches the hit-test result computed when a MouseEvent is
@@ -216,12 +223,15 @@ func NewMouseEvent(
 	mods Modifiers,
 ) *MouseEvent {
 	bubbles := typ != EventMouseEnter && typ != EventMouseLeave
-
 	return &MouseEvent{
-		BaseEvent: newBase(typ, Init{Bubbles: bubbles}),
-		Screen:    screen,
-		Button:    button,
-		Mods:      mods,
+		Screen: screen,
+		Button: button,
+		Mods:   mods,
+		BaseEvent: newBase(typ, Init{
+			Bubbles:    bubbles,
+			Cancelable: bubbles,
+			Composed:   bubbles,
+		}),
 	}
 }
 
@@ -246,11 +256,15 @@ var _ Event = (*WheelEvent)(nil)
 // NewWheelEvent creates a WheelEvent.
 func NewWheelEvent(screen geom.Point, dx, dy float32, mods Modifiers) *WheelEvent {
 	return &WheelEvent{
-		BaseEvent: newBase(EventWheel, Init{Bubbles: true}),
-		Screen:    screen,
-		DeltaX:    dx,
-		DeltaY:    dy,
-		Mods:      mods,
+		Screen: screen,
+		DeltaX: dx,
+		DeltaY: dy,
+		Mods:   mods,
+		BaseEvent: newBase(EventWheel, Init{
+			Bubbles:    true,
+			Cancelable: true,
+			Composed:   true,
+		}),
 	}
 }
 
@@ -271,8 +285,11 @@ func NewFocusEvent(typ EventType, related EventTarget) *FocusEvent {
 	bubbles := typ == EventFocusIn || typ == EventFocusOut
 
 	return &FocusEvent{
-		BaseEvent:     newBase(typ, Init{Bubbles: bubbles}),
 		RelatedTarget: related,
+		BaseEvent: newBase(typ, Init{
+			Bubbles:  bubbles,
+			Composed: true,
+		}),
 	}
 }
 
@@ -357,7 +374,7 @@ var _ Event = (*CloseRequestEvent)(nil)
 // NewCloseRequestEvent creates a CloseRequestEvent for reason.
 func NewCloseRequestEvent(reason CloseReason) *CloseRequestEvent {
 	return &CloseRequestEvent{
-		BaseEvent: newBase(EventCloseRequest, Init{}),
+		BaseEvent: newBase(EventCloseRequest, Init{Cancelable: true}),
 		Reason:    reason,
 	}
 }
@@ -411,7 +428,7 @@ var _ Event = (*InputEvent)(nil)
 // NewInput creates an InputEvent.
 func NewInput(value string) *InputEvent {
 	return &InputEvent{
-		BaseEvent: newBase(EventInput, Init{Bubbles: true}),
+		BaseEvent: newBase(EventInput, Init{Bubbles: true, Composed: true}),
 		Value:     value,
 	}
 }
@@ -453,9 +470,13 @@ var _ Event = (*ClipboardEvent)(nil)
 // NewClipboardEvent creates a ClipboardEvent without a clipboard provider.
 func NewClipboardEvent(typ EventType, ct ClipboardType) *ClipboardEvent {
 	return &ClipboardEvent{
-		BaseEvent: newBase(typ, Init{Bubbles: true}),
-		ClipType:  ct,
-		Item:      make(clipboard.Item),
+		ClipType: ct,
+		Item:     make(clipboard.Item),
+		BaseEvent: newBase(typ, Init{
+			Bubbles:    true,
+			Cancelable: true,
+			Composed:   true,
+		}),
 	}
 }
 
@@ -463,11 +484,15 @@ func NewClipboardEvent(typ EventType, ct ClipboardType) *ClipboardEvent {
 // offered formats. The supplied item becomes the event's mutable Item.
 func NewPaste(board clipboard.Clipboard, formats []string, item clipboard.Item) *ClipboardEvent {
 	return &ClipboardEvent{
-		BaseEvent: newBase(EventPaste, Init{Bubbles: true}),
-		board:     board,
-		offered:   slices.Clone(formats),
-		ClipType:  ClipboardPaste,
-		Item:      item,
+		board:    board,
+		offered:  slices.Clone(formats),
+		ClipType: ClipboardPaste,
+		Item:     item,
+		BaseEvent: newBase(EventPaste, Init{
+			Bubbles:    true,
+			Cancelable: true,
+			Composed:   true,
+		}),
 	}
 }
 
@@ -533,7 +558,7 @@ type SelectionProvider interface {
 }
 
 // ScrollEvent is dispatched when an element's scroll offset changes.
-// ScrollEvent bubbles.
+// ScrollEvent bubbles only when dispatched on a document.
 type ScrollEvent struct {
 	BaseEvent
 	X, Y           float32 // New absolute offset
@@ -545,11 +570,13 @@ var _ Event = (*ScrollEvent)(nil)
 // NewScrollEvent creates a ScrollEvent with the given offset and delta.
 func NewScrollEvent(x, y, dx, dy float32) *ScrollEvent {
 	return &ScrollEvent{
-		BaseEvent: newBase(EventScroll, Init{Bubbles: true}),
-		X:         x,
-		Y:         y,
-		DeltaX:    dx,
-		DeltaY:    dy,
+		X:      x,
+		Y:      y,
+		DeltaX: dx,
+		DeltaY: dy,
+		BaseEvent: internaldom.NewEvent(EventScroll, internaldom.EventInit{
+			DocumentBubbles: true,
+		}),
 	}
 }
 
@@ -564,8 +591,11 @@ var _ Event = (*SubmitEvent)(nil)
 // NewSubmitEvent creates a SubmitEvent.
 func NewSubmitEvent(formData map[string]any) *SubmitEvent {
 	return &SubmitEvent{
-		BaseEvent: newBase(EventSubmit, Init{Bubbles: true}),
-		FormData:  formData,
+		FormData: formData,
+		BaseEvent: newBase(EventSubmit, Init{
+			Bubbles:    true,
+			Cancelable: true,
+		}),
 	}
 }
 

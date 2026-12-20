@@ -53,7 +53,7 @@ func (f *FormElement) Values() map[string]any {
 }
 
 // Submit collects all FormControl values in f's subtree and dispatches EventSubmit.
-func (f *FormElement) Submit() { f.DispatchEvent(event.NewSubmitEvent(f.Values())) }
+func (f *FormElement) Submit() { f.fire(event.NewSubmitEvent(f.Values())) }
 
 // SetValues updates named descendant form controls from values.
 // Exact name matches take precedence, falling back to case-insensitive matches.
@@ -124,9 +124,9 @@ func (f *FormElement) Reset() {
 	}
 	f.resetting = true
 	defer func() { f.resetting = false }()
-	e := &FormResetEvent{BaseEvent: event.New(event.EventReset, event.Init{Bubbles: true})}
-	f.DispatchEvent(e)
-	if e.DefaultPrevented() {
+	init := event.Init{Bubbles: true, Cancelable: true}
+	e := &FormResetEvent{BaseEvent: event.New(event.EventReset, init)}
+	if !f.fire(e) {
 		return
 	}
 	walkControls(f, func(c dom.FormControl) {

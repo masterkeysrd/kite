@@ -315,7 +315,7 @@ func (s *SelectElement) SetValue(value string) *SelectElement {
 	}
 	s.value = value
 	s.syncLabel()
-	s.DispatchEvent(event.NewChange(value))
+	s.fire(event.NewChange(value))
 	return s
 }
 
@@ -574,7 +574,7 @@ func (s *SelectElement) choose(option *OptionElement) {
 		if s.onChange != nil {
 			s.onChange(s.value)
 		}
-		s.DispatchEvent(event.NewChange(s.value))
+		s.fire(event.NewChange(s.value))
 	}
 }
 

@@ -1,6 +1,9 @@
 package dom
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // EventType identifies an event by name and can be used on any loop.
 type EventType string
@@ -19,8 +22,8 @@ const (
 	PhaseBubble
 )
 
-// Event is a notification delivered synchronously on the target's owning loop.
-// Access the event on that loop. The context itself is safe across goroutines.
+// Event is delivered synchronously on the owning loop. Only its context is
+// safe to share with other goroutines.
 type Event interface {
 	// Type returns the name used to select listeners on the dispatch loop.
 	Type() EventType
@@ -36,27 +39,40 @@ type Event interface {
 	Phase() EventPhase
 	// Bubbles reports whether the dispatch loop visits ancestors after the target.
 	Bubbles() bool
-	// StopPropagation stops subsequent listeners on the dispatch loop.
+	// Cancelable reports whether PreventDefault can cancel the default action.
+	Cancelable() bool
+	// Composed reports whether the event can leave a private control subtree.
+	Composed() bool
+	// ComposedPath returns the visible path from target to outermost receiver.
+	// It excludes closed subtrees hidden from the caller and is empty outside
+	// dispatch. Changing the returned slice does not affect delivery.
+	ComposedPath() []EventTarget
+	// IsTrusted distinguishes runtime notifications from author dispatches.
+	IsTrusted() bool
+	// TimeStamp returns the creation time relative to Kite's event clock.
+	TimeStamp() time.Duration
+	// StopPropagation stops delivery to other targets after this target finishes.
 	StopPropagation()
+	// StopImmediatePropagation also skips remaining listeners on this target.
+	StopImmediatePropagation()
 	// PropagationStopped reports whether delivery stopped on the dispatch loop.
 	PropagationStopped() bool
-	// PreventDefault suppresses the default action on the dispatch loop without
-	// stopping propagation. It has no effect in a passive listener or in
-	// microtasks run at that listener's checkpoint.
+	// PreventDefault suppresses a cancelable default without stopping delivery.
+	// It has no effect in a passive listener or its checkpoint microtasks.
 	PreventDefault()
 	// DefaultPrevented reports whether the dispatch loop will skip the default.
 	DefaultPrevented() bool
 }
 
-// EventTarget receives events on its owning loop. Other packages may implement it.
-// Only Kite's nodes, hosts and application have Kite's internal listener storage.
-// The dispatch walk treats targets without that storage as having no listeners.
+// EventTarget receives events synchronously. Other packages may implement it.
+// Nodes, hosts and applications share listener storage semantics with standalone
+// objects such as [AbortSignal]. Use [Host.NewEventTarget] for a non-tree target.
 type EventTarget interface {
 	// AddEventListener registers fn on the owning loop and returns a subscription
 	// that removes this registration independently of other listeners.
 	AddEventListener(typ EventType, fn Listener, opts ...ListenerOption) Subscription
-	// DispatchEvent walks the target's path synchronously in the calling task on
-	// the owning loop. It returns false if the default was prevented.
+	// DispatchEvent walks the target's path synchronously. It returns false
+	// if the default was prevented or the event was already in flight.
 	DispatchEvent(ev Event) bool
 }
 
@@ -85,6 +101,22 @@ type ListenerOptions struct {
 	Once bool
 	// Passive makes PreventDefault a no-op through the listener's microtask checkpoint.
 	Passive bool
+	// Signal cancels this registration on abort, or skips it if already aborted.
+	Signal AbortSignal
+}
+
+// WithSignal ties the registration to sig. A nil signal leaves the
+// registration independent. Cancel detaches it early.
+func WithSignal(sig AbortSignal) ListenerOption {
+	return func(o *ListenerOptions) { o.Signal = sig }
+}
+
+// RemoveEventListener removes exactly the registration returned by
+// AddEventListener, without comparing Go functions. A nil handle is ignored.
+func RemoveEventListener(sub Subscription) {
+	if sub != nil {
+		sub.Cancel()
+	}
 }
 
 // ListenerOption configures a listener before registration on the owning loop.

@@ -94,7 +94,7 @@ func (rg *RadioGroupElement) emitChange() {
 	if rg.onChange != nil {
 		rg.onChange(rg.value)
 	}
-	rg.DispatchEvent(event.NewChange(rg.value))
+	rg.fire(event.NewChange(rg.value))
 }
 
 // AddChild overrides elementBase.AddChild to sync new radio children.

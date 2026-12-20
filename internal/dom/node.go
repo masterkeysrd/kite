@@ -54,9 +54,11 @@ func treeNode(n dom.Node) *BaseNode {
 	return base
 }
 
+type backedNode interface{ asBase() *BaseNode }
+
 // asBase returns the underlying *BaseNode for any dom.Node produced by this package.
 func asBase(n any) *BaseNode {
-	if b, ok := n.(interface{ asBase() *BaseNode }); ok {
+	if b, ok := n.(backedNode); ok {
 		return b.asBase()
 	}
 
@@ -80,9 +82,7 @@ func (b *BaseNode) AddEventListener(
 // DispatchEvent runs the event synchronously on the owning document loop.
 func (b *BaseNode) DispatchEvent(ev dom.Event) bool {
 	b.assertMutable()
-	DispatchEvent(b.self, ev)
-
-	return !ev.DefaultPrevented()
+	return dispatchNode(b.self, ev, false)
 }
 
 func (b *BaseNode) MarkStyleChildDirty() {

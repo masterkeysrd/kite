@@ -898,7 +898,8 @@ func TestDispatchEventPath(t *testing.T) {
 				watch(overlay, "overlay")
 			}
 
-			leaf.DispatchEvent(event.New(event.EventChange, event.Init{Bubbles: true}))
+			init := event.Init{Bubbles: true, Composed: true}
+			leaf.DispatchEvent(event.New(event.EventChange, init))
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("path = %v, want %v", got, tc.want)
 			}

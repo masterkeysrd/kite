@@ -206,6 +206,9 @@ func TestEngine_KeyDownPreventDefaultCancelsPaste(t *testing.T) {
 
 	pasteCount := 0
 	ta.AddEventListener(event.EventKeyDown, func(e event.Event) {
+		if !e.IsTrusted() || !e.Cancelable() || !e.Composed() || !e.Bubbles() {
+			t.Error("wrong host keydown flags")
+		}
 		e.PreventDefault()
 	})
 	ta.AddEventListener(event.EventPaste, func(e event.Event) {

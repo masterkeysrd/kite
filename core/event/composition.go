@@ -26,8 +26,10 @@ var _ Event = (*CompositionEvent)(nil)
 
 // NewCompositionEvent constructs a bubbling input method event.
 func NewCompositionEvent(typ EventType, data string) *CompositionEvent {
+	init := Init{Bubbles: true, Cancelable: typ == EventCompositionStart, Composed: true}
+
 	return &CompositionEvent{
-		BaseEvent: newBase(typ, Init{Bubbles: true}),
+		BaseEvent: newBase(typ, init),
 		Data:      data,
 	}
 }

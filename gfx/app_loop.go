@@ -37,22 +37,27 @@ var _ scheduler.Scheduler = (*appLoop)(nil)
 var _ event.EventTarget = (*App)(nil)
 
 func (a *App) emit(typ event.EventType) event.Event {
-	ev := event.New(typ, event.Init{})
-	a.DispatchEvent(ev)
+	ev := event.New(typ, event.Init{
+		Cancelable: typ == event.EventQuitRequest,
+	})
+	internaldom.FireLocal(a.eventState(), ev, a)
 
 	return ev
 }
 
 func (a *App) DispatchEvent(ev event.Event) bool {
+	return internaldom.DispatchLocal(a.eventState(), ev, a)
+}
+
+func (a *App) eventState() internaldom.DispatchState {
 	a.checkRegistration()
 	l := &a.callbacks
 	state := internaldom.DispatchState{DispatchScratch: &l.scratch, Context: l.taskCtx}
 	if l.taskCtx != nil {
 		state.Scope = l
 	}
-	internaldom.DispatchLocal(state, ev, a)
 
-	return !ev.DefaultPrevented()
+	return state
 }
 
 func (l *appLoop) AssertInTask() {

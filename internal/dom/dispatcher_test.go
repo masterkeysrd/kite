@@ -8,9 +8,64 @@ import (
 )
 
 func testEvent(typ dom.EventType) *BaseEvent {
-	ev := NewEvent(typ, EventInit{Bubbles: true})
+	ev := NewEvent(typ, EventInit{Bubbles: true, Cancelable: true, Composed: true})
 
 	return &ev
+}
+
+func TestFireCancellation(t *testing.T) {
+	doc := NewDocument()
+	doc.AddEventListener("test", func(e dom.Event) {
+		if !e.IsTrusted() || Fire(doc, e) {
+			t.Error("wrong trust or reentrant fire accepted")
+		}
+		e.PreventDefault()
+	})
+	if Fire(doc, testEvent("test")) || FireLocal(DispatchState{}, testEvent("test"), doc) {
+		t.Fatal("trusted delivery ignored cancellation")
+	}
+}
+
+func TestDispatchLifecycle(t *testing.T) {
+	for _, immediate := range []bool{false, true} {
+		doc := NewDocument()
+		child := doc.CreateElement("child")
+		doc.AppendChild(child)
+		e := NewEvent("test", EventInit{Bubbles: true})
+		var calls int
+		child.AddEventListener("test", func(ev dom.Event) {
+			calls++
+			if doc.DispatchEvent(ev) || ev.CurrentTarget() != child || ev.Phase() != dom.PhaseTarget {
+				t.Fatal("reentrant dispatch changed delivery")
+			}
+			ev.PreventDefault()
+			if immediate {
+				ev.StopImmediatePropagation()
+			} else {
+				ev.StopPropagation()
+			}
+		}, dom.Capture())
+		child.AddEventListener("test", func(dom.Event) { calls++ }, dom.Capture())
+		child.AddEventListener("test", func(dom.Event) { calls++ })
+		doc.AddEventListener("test", func(dom.Event) { t.Error("event propagated") })
+
+		if !Fire(child, &e) || !e.IsTrusted() || e.TimeStamp() <= 0 || e.DefaultPrevented() {
+			t.Fatal("wrong runtime flags")
+		}
+		if !child.DispatchEvent(&e) || e.IsTrusted() || e.Target() != child {
+			t.Fatal("wrong author dispatch state")
+		}
+		if e.CurrentTarget() != nil || e.Phase() != dom.PhaseNone || len(e.ComposedPath()) != 0 {
+			t.Fatal("stale path after dispatch")
+		}
+		want := 6
+		if immediate {
+			want = 2
+		}
+		if calls != want {
+			t.Errorf("calls = %d, want %d", calls, want)
+		}
+	}
 }
 
 func TestPassiveListener(t *testing.T) {
@@ -247,6 +302,25 @@ func TestDispatcher_PreventDefault_FlagOnly(t *testing.T) {
 	}
 	if !rootReached {
 		t.Error("PreventDefault should not stop propagation; root should still be reached")
+	}
+}
+
+func BenchmarkDispatchEventDepth10(b *testing.B) {
+	doc := NewDocument()
+	var leaf dom.Node = doc
+	for range 10 {
+		child := doc.CreateElement("div")
+		leaf.AppendChild(child)
+		leaf = child
+	}
+	doc.AddEventListener("sample", func(dom.Event) {}, dom.Capture())
+	leaf.AddEventListener("sample", func(dom.Event) {})
+	doc.AddEventListener("sample", func(dom.Event) {})
+	e := testEvent("sample")
+	leaf.DispatchEvent(e)
+
+	for b.Loop() {
+		leaf.DispatchEvent(e)
 	}
 }
 

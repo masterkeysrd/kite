@@ -98,11 +98,12 @@ func (e *Window) beginSession(done <-chan struct{}) {
 	e.sched.Activate()
 	e.loop.DrainSetup(e.sched.PendingMacrotasks())
 	load := event.New(event.EventLoad, event.Init{})
-	internaldom.DispatchLocal(e.loop.DispatchState(), load, e.doc)
+	internaldom.FireLocal(e.loop.DispatchState(), load, e.doc)
 }
 
 func (e *Window) endSession() {
 	NotifyClose(e)
+	e.loop.ClearTimeouts()
 	e.sched.Suspend()
 	e.loop.ResetInput()
 	e.sessionInput = nil
@@ -172,8 +173,11 @@ type Options struct {
 
 type listeners interface{ internaldom.ListenerStorage }
 
+type realm = internaldom.Realm
+
 type Window struct {
 	listeners
+	realm
 
 	// Document and rendering pipeline.
 	doc           *internaldom.Document
@@ -504,6 +508,7 @@ func (e *Window) initLoop(version uint64) {
 		MacroTaskBudget: math.MaxInt,
 	}
 	e.loop.SetDone(e.stopReq)
+	e.realm = internaldom.HostRealm(e, e.loop.DispatchState, e.loop.ScheduleTimeout)
 }
 
 var _ engine.InputHandler[backend.RawEvent] = (*Window)(nil)
@@ -863,6 +868,7 @@ func (e *Window) shutdown() {
 	if e.closed.Swap(true) {
 		return
 	}
+	defer e.loop.ClearTimeouts()
 	close(e.done)
 	e.blink.stopTimer()
 	e.loop.ClearRAF()
@@ -962,7 +968,7 @@ func (e *Window) StepFrame() bool {
 	if e.paused.Load() {
 		return false
 	}
-	if e.IsClosed() || !e.requested.Load() {
+	if e.IsClosed() || (!e.requested.Load() && !e.loop.TimeoutDue()) {
 		return false
 	}
 	if !e.Visible() {
@@ -1100,7 +1106,7 @@ func (f frames) EndFrame() error {
 	if outcome == backend.FrameKept && !e.ready {
 		e.ready = true
 		e.initialFrame = false
-		ev := event.New(event.EventReadyToShow, event.Init{})
+		ev := event.New(event.EventReadyToShow, event.Init{Cancelable: true})
 		e.emit(ev)
 		if !ev.DefaultPrevented() && e.show != nil && !e.IsClosed() {
 			e.show()

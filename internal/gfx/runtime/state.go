@@ -88,9 +88,7 @@ func (e *Window) emit(ev event.Event) {
 
 func (e *Window) DispatchEvent(ev event.Event) bool {
 	e.loop.AssertInTask()
-	internaldom.DispatchLocal(e.loop.DispatchState(), ev, e.eventHost)
-
-	return !ev.DefaultPrevented()
+	return internaldom.DispatchLocal(e.loop.DispatchState(), ev, e.eventHost)
 }
 
 // Target returns the handle on the window loop.

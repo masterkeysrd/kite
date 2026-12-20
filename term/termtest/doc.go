@@ -1,7 +1,8 @@
 // Package termtest drives the terminal runtime over term/backend/headless.
 // Create an environment with New(t, Config{}), mount an element and flush
 // before checking layout or cells. Keyboard dispatch uses the host
-// loop's listener checkpoints.
+// loop's listener checkpoints. Supply [NewClock] in [Config.Clock] to step
+// host timeouts with [Clock.Advance] followed by [Environment.Flush].
 //
 // [New] and [Bind] with a nil app install a single-format memory clipboard
 // unless given a provider. [Environment.MemoryClipboard] returns it for

@@ -451,7 +451,7 @@ func (s *SelectElement) watchDropdown(doc dom.Document) {
 			btn, ok := doc.ActiveElement().(*ButtonElement)
 			if ok && doc.IsElementFocused(btn) {
 				click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
-				btn.DispatchEvent(click)
+				btn.fire(click)
 				e.PreventDefault()
 				e.StopPropagation()
 			}
@@ -507,7 +507,7 @@ func (s *SelectElement) emitChange() {
 	if s.onChange != nil {
 		s.onChange(s.value)
 	}
-	s.DispatchEvent(event.NewChange(s.value))
+	s.fire(event.NewChange(s.value))
 	if d := internaldom.AsDirty(s); d != nil {
 		d.MarkNeedsSync()
 	}

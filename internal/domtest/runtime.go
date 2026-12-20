@@ -1,11 +1,13 @@
 package domtest
 
 import (
+	"context"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/scheduler"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 )
@@ -15,7 +17,10 @@ import (
 // BindFocus to supply a rendered check. Focus works only after BindFocus.
 type StandaloneHost struct {
 	internaldom.Target
+	internaldom.Realm
 	*focus.Manager
+	now         time.Time
+	timeouts    internaldom.Timeouts
 	doc         dom.Document
 	owner       internaldom.Loop
 	scratch     internaldom.DispatchScratch
@@ -35,11 +40,30 @@ func NewStandaloneHost(
 	owner internaldom.Loop,
 	scope internaldom.CallbackScope,
 ) *StandaloneHost {
-	return &StandaloneHost{
+	h := &StandaloneHost{
 		Manager: focus.NewManager(doc, nil),
 		doc:     doc,
 		owner:   owner,
 		Scope:   scope,
+	}
+	h.Realm = internaldom.NewRealm(h.AssertInTask, h.DispatchState, h.schedule)
+
+	return h
+}
+
+func (h *StandaloneHost) schedule(d time.Duration, fn func()) {
+	h.timeouts.Add(h.now.Add(max(0, d)), fn)
+}
+
+// Advance moves the fixture's clock and delivers due tasks on its owner.
+// Without a scheduler the test goroutine serves as the host loop.
+func (h *StandaloneHost) Advance(d time.Duration) {
+	h.AssertInTask()
+	h.now = h.now.Add(d)
+	if h.owner == nil {
+		h.timeouts.Drain(h.now, func(fn func()) { fn() })
+	} else if !h.owner.IsClosed() {
+		h.timeouts.Drain(h.now, h.owner.Scheduler().QueueMacrotask)
 	}
 }
 
@@ -83,13 +107,16 @@ func (h *StandaloneHost) AssertInTask() {
 }
 
 func (h *StandaloneHost) DispatchState() internaldom.DispatchState {
-	return internaldom.DispatchState{DispatchScratch: &h.scratch, Scope: h.Scope}
+	state := internaldom.DispatchState{DispatchScratch: &h.scratch, Scope: h.Scope}
+	if h.owner != nil {
+		state.Context = scheduler.WithTask(context.Background(), h.owner.Scheduler())
+	}
+
+	return state
 }
 
 func (h *StandaloneHost) DispatchEvent(ev event.Event) bool {
-	internaldom.DispatchLocal(h.DispatchState(), ev, h)
-
-	return !ev.DefaultPrevented()
+	return internaldom.DispatchLocal(h.DispatchState(), ev, h)
 }
 
 func (h *StandaloneHost) Scrolled(node dom.Node, from, to geom.Point) {

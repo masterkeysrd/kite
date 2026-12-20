@@ -70,12 +70,13 @@ func markDirty(el dom.Element) {
 }
 
 // pressOnKey turns Space on a focused control into a click, as buttons do.
-func pressOnKey(el Element, e event.Event) {
+func pressOnKey(el eventFirer, e event.Event) {
 	ke, ok := e.(*event.KeyEvent)
 	if !ok || !ke.MatchString(" ") {
 		return
 	}
-	el.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod))
+	click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod)
+	el.fire(click)
 	e.PreventDefault()
 	e.StopPropagation()
 }
@@ -210,7 +211,7 @@ func (c *CheckboxElement) emitChange() {
 	if c.checked {
 		value = "true"
 	}
-	c.DispatchEvent(event.NewChange(value))
+	c.fire(event.NewChange(value))
 }
 
 // IsFocusable reports whether the checkbox can receive focus.
@@ -286,7 +287,7 @@ func (g *RadioGroupElement) SetValue(v string) *RadioGroupElement {
 	}
 	g.value = v
 	g.syncRadios()
-	g.DispatchEvent(event.NewChange(v))
+	g.fire(event.NewChange(v))
 	return g
 }
 

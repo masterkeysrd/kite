@@ -56,9 +56,7 @@ type listeners interface{ internaldom.ListenerStorage }
 var _ event.EventTarget = (*SteppedApp)(nil)
 
 func (a *SteppedApp) DispatchEvent(ev event.Event) bool {
-	internaldom.DispatchLocal(internaldom.DispatchState{}, ev, a)
-
-	return !ev.DefaultPrevented()
+	return internaldom.DispatchLocal(internaldom.DispatchState{}, ev, a)
 }
 
 // RegisterTray returns a handle for t and dispatches traychange on the test goroutine.
@@ -68,7 +66,8 @@ func (a *SteppedApp) RegisterTray(t gfx.Tray) *gfx.TrayHandle {
 	}
 
 	h := gfx.NewHeadlessTray(t)
-	a.DispatchEvent(event.New(event.EventTrayChange, event.Init{}))
+	ev := event.New(event.EventTrayChange, event.Init{})
+	internaldom.FireLocal(internaldom.DispatchState{}, ev, a)
 
 	return h
 }

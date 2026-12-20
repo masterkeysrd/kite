@@ -18,8 +18,17 @@ goroutine. Use a hosted document for layout and input.
 
 Nodes, hosts and the application implement `event.EventTarget`. Register, cancel and
 call `DispatchEvent` on the owning loop. Dispatch runs synchronously and returns
-`false` when a listener prevents the default. `Target()` reports the control for
-an event from its private subtree. Events from a parentless overlay travel through
+`false` if cancellation succeeds or the event is already being dispatched.
+`event.Init` defaults `Bubbles`, `Cancelable` and `Composed` to false. A non-composed
+notification stays inside a private subtree. Outside a control, a composed event's
+`Target()` is the control and `ComposedPath()` omits private nodes. The path runs
+from the visible target to the outermost receiver and is empty after dispatch.
+`Phase()` then returns `dom.PhaseNone` and `CurrentTarget()` returns nil, while
+`Target()` and `DefaultPrevented()` remain available. `TimeStamp()` is a monotonic
+creation time relative to Kite's event clock. `IsTrusted()` distinguishes runtime
+notifications from public `DispatchEvent` calls, including redispatched events.
+Element `scroll` does not bubble; use capture to observe descendant scrolling.
+Document `scroll` bubbles to its host. Events from a parentless overlay travel through
 its anchor without changing the target: a click still identifies the clicked element.
 `CurrentTarget()` is the object whose listener is running. The application is not
 a document ancestor.
@@ -78,7 +87,31 @@ Pass `event.Capture()` to `AddEventListener` to intercept events before a focuse
 descendant handles them. Register `event.Once()` for one-shot listeners.
 `PreventDefault()` has no effect in an `event.Passive()` listener or in microtasks
 run at its checkpoint. It does not undo an earlier listener's prevention.
-Call `sub.Cancel()` to unsubscribe.
+Call `sub.Cancel()` or `dom.RemoveEventListener(sub)` to remove one registration.
+Get the host with `host := doc.Host()`. To cancel several listeners together,
+create `ctrl := host.NewAbortController()` and pass
+`dom.WithSignal(ctrl.Signal())` to each `AddEventListener`. Calling `ctrl.Abort()`
+removes them before the signal dispatches its non-bubbling `abort` event. A signal
+that has already aborted skips new registrations using that option. The first
+reason wins; `signal.ThrowIfAborted()` returns nil until abort and then the reason
+(default `dom.AbortError`). DOM exceptions are typed string constants. Wrap
+one with `fmt.Errorf("%w: offset %d", dom.IndexSizeError, offset)` and match
+with `errors.Is(err, dom.IndexSizeError)`. To extract a wrapped exception,
+declare `var kind dom.Error` and call `errors.As(err, &kind)`. `dom.TypeError`
+models WebIDL `TypeError`.
+
+`host.AbortedSignal(reason)` starts aborted without firing an event.
+`host.TimeoutSignal(d)` aborts with `dom.TimeoutError` in a task on the host
+loop after the duration on its clock. Even a zero delay schedules a later task.
+Its listeners can mutate the document directly. Closing the host cancels pending
+timeouts. `host.AnySignal(signals...)` takes the first already-aborted reason
+in argument order or the first future abort and detaches from the other inputs.
+Use signals from the same loop. Cleanup runs in registration order before the
+signal fires its trusted `abort` event.
+
+Use `host.NewEventTarget()` for a target without ancestors. Create targets and
+controllers during setup or on the host loop. Standalone targets use the same
+task context, listener options and microtask checkpoints as tree targets.
 
 ```go
 doc := eng.Document()
@@ -138,13 +171,14 @@ To see all three phases in order, click the button inside this panel:
 Built-in default behavior runs through three distinct mechanisms:
 
 - **`dom.DefaultActionHandler`**: runs post-dispatch when `!e.DefaultPrevented()` (used by text controls for `EventPaste`).
-- **Post-dispatch key actions**: `Tab`/`Shift+Tab` focus traversal and arrow-key navigation also run after dispatch. The terminal runtime skips them when `PreventDefault()` was called; the GFX runtime skips them when `StopPropagation()` was called.
-- **Built-in control listeners**: behaviors such as text-control keydown editing and checkbox click/`Space` toggling (terminal port) are registered on the control at construction. Intercept them in the **capture** phase (`event.Capture()`) with `PreventDefault()` (for text-control keydown) and/or `StopPropagation()` (required for checkboxes).
+- **Post-dispatch key actions**: use `PreventDefault()` to suppress focus traversal and arrow-key navigation.
+- **Built-in control listeners**: to intercept a listener registered on a control, use capture on an ancestor and stop propagation there, or use `StopImmediatePropagation()` in target capture. `StopPropagation()` at the target still lets both capture and non-capture listeners on that target finish.
 
-| Method | Stops current target listeners? | Stops ancestor phases? | Suppresses built-in default action? |
+| Method | Stops current target listeners? | Stops later targets? | Suppresses post-dispatch default? |
 | --- | --- | --- | --- |
-| `e.PreventDefault()` | No | No | Yes (`e.DefaultPrevented()` becomes `true`) |
-| `e.StopPropagation()` | Yes (skips remaining listeners on current target) | Yes (skips remaining capture/bubble steps) | No for post-dispatch actions (call `PreventDefault()` too; capture-phase `StopPropagation()` skips target listeners) |
+| `e.PreventDefault()` | No | No | Only for a cancelable event outside a passive callback and its checkpoint |
+| `e.StopPropagation()` | No | Yes | No |
+| `e.StopImmediatePropagation()` | Yes | Yes | No |
 
 Some events do not bubble (`e.Bubbles()` is `false`): for example, `EventFocus`, `EventBlur`, `EventMouseEnter`, `EventMouseLeave`, and `EventSelectionChange`. Listen for `EventFocusIn` and `EventFocusOut` when a parent needs to observe descendant focus changes.
 

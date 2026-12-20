@@ -11,6 +11,10 @@ type BaseEvent = internaldom.BaseEvent
 type Init struct {
 	// Bubbles delivers the event to ancestors after the target.
 	Bubbles bool
+	// Cancelable allows listeners to prevent the default action.
+	Cancelable bool
+	// Composed allows the event to cross a private control boundary.
+	Composed bool
 }
 
 // CustomEvent carries a program-defined payload.
@@ -37,6 +41,8 @@ func NewCustom(typ EventType, detail any, init Init) *CustomEvent {
 func newBase(typ EventType, init Init) BaseEvent {
 	return internaldom.NewEvent(typ, internaldom.EventInit{
 		Bubbles:     init.Bubbles,
+		Cancelable:  init.Cancelable,
+		Composed:    init.Composed,
 		Interaction: isInteractionEvent(typ),
 	})
 }

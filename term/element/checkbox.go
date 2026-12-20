@@ -167,7 +167,7 @@ func (c *CheckboxElement) emitChange() {
 	if c.checked {
 		val = "true"
 	}
-	c.DispatchEvent(event.NewChange(val))
+	c.fire(event.NewChange(val))
 	if d := internaldom.AsDirty(c); d != nil {
 		d.MarkNeedsSync()
 	}

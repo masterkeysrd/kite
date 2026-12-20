@@ -54,6 +54,14 @@ type elementStyles struct {
 	Intrinsic *style.Style
 }
 
+type eventFirer interface {
+	fire(event.Event) bool
+}
+
+func (b *elementBase[Self]) fire(ev event.Event) bool {
+	return internaldom.Fire(internaldom.Identity(b.elementStorage), ev)
+}
+
 func (b *elementBase[Self]) assertMutable() {
 	if internaldom.CheckPhases {
 		internaldom.AssertMutable(b.elementStorage)

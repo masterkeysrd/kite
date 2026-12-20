@@ -8,6 +8,8 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 )
 
+type lineBreak interface{ IsBr() bool }
+
 type Range struct {
 	doc            dom.Document
 	startContainer dom.Node
@@ -120,7 +122,7 @@ func (r *Range) String() string {
 	writeText = func(n dom.Node) {
 		if t, ok := n.(dom.TextNode); ok {
 			sb.WriteString(t.Data())
-		} else if el, ok := n.(interface{ IsBr() bool }); ok && el.IsBr() {
+		} else if el, ok := n.(lineBreak); ok && el.IsBr() {
 			sb.WriteString("\n")
 		}
 		for child := range LayoutChildren(n) {
@@ -221,7 +223,7 @@ func (r *Range) String() string {
 		if started && !isStart {
 			if t, ok := n.(dom.TextNode); ok {
 				sb.WriteString(t.Data())
-			} else if el, ok := n.(interface{ IsBr() bool }); ok && el.IsBr() {
+			} else if el, ok := n.(lineBreak); ok && el.IsBr() {
 				sb.WriteString("\n")
 			}
 		}

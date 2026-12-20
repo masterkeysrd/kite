@@ -282,7 +282,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 }
 
 func (e *Window) defaultKeyAction(v *event.KeyEvent) {
-	if v.IsComposing || v.Type() != event.EventKeyDown || v.PropagationStopped() {
+	if v.IsComposing || v.Type() != event.EventKeyDown {
 		return
 	}
 	if fn, ok := e.matchMenuShortcut(v.Key); ok {

@@ -12,6 +12,16 @@ import (
 	"github.com/masterkeysrd/kite/term/element"
 )
 
+func dispatchFormEvent(e event.Event, path []event.EventTarget) bool {
+	stopped := false
+	path[0].AddEventListener(e.Type(), func(ev event.Event) {
+		stopped = ev.PropagationStopped()
+	}, event.Capture())
+	internaldom.Dispatch(nil, e, path)
+
+	return stopped
+}
+
 func TestFormReset(t *testing.T) {
 	unnamed := element.Input("initial")
 	btn := element.Button("Reset").Type("reset")
@@ -125,12 +135,12 @@ func TestForm_ImplicitSubmit_EnterOnInput(t *testing.T) {
 	path := []event.EventTarget{form, inp}
 
 	ke := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter})
-	internaldom.Dispatch(nil, ke, path)
+	stopped := dispatchFormEvent(ke, path)
 
 	if !submitted {
 		t.Error("Enter key on InputElement did not trigger form submission")
 	}
-	if !ke.PropagationStopped() {
+	if !stopped {
 		t.Error("expected enter key propagation to be stopped")
 	}
 }
@@ -150,12 +160,12 @@ func TestForm_ImplicitSubmit_ClickOnSubmitButton(t *testing.T) {
 	path := []event.EventTarget{form, btn}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
-	internaldom.Dispatch(nil, ce, path)
+	stopped := dispatchFormEvent(ce, path)
 
 	if !submitted {
 		t.Error("Click on submit button did not trigger form submission")
 	}
-	if !ce.PropagationStopped() {
+	if !stopped {
 		t.Error("expected click propagation to be stopped")
 	}
 }
@@ -175,12 +185,12 @@ func TestForm_ImplicitSubmit_ClickOnNormalButton_NoSubmit(t *testing.T) {
 	path := []event.EventTarget{form, btn}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
-	internaldom.Dispatch(nil, ce, path)
+	stopped := dispatchFormEvent(ce, path)
 
 	if submitted {
 		t.Error("Click on non-submit button triggered form submission")
 	}
-	if ce.PropagationStopped() {
+	if stopped {
 		t.Error("expected propagation not to be stopped for non-submit button")
 	}
 }
@@ -204,12 +214,12 @@ func TestForm_ImplicitSubmit_ClickOnSubmitButtonTextChild(t *testing.T) {
 	path := []event.EventTarget{form, btn, textChild}
 
 	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
-	internaldom.Dispatch(nil, ce, path)
+	stopped := dispatchFormEvent(ce, path)
 
 	if !submitted {
 		t.Error("click targeting text child inside submit button did not trigger form submission")
 	}
-	if !ce.PropagationStopped() {
+	if !stopped {
 		t.Error("expected click propagation to be stopped")
 	}
 }

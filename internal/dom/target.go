@@ -2,24 +2,35 @@ package dom
 
 import (
 	"slices"
-	"sync/atomic"
 
 	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // Target stores listeners on the owning loop. Its zero value is ready for use.
 type Target struct {
-	listeners map[dom.EventType][]*registration
+	listeners map[dom.EventType]listenerGroup
 	verify    func()
 }
 
+type listenerGroup []*registration
+
+type registration struct {
+	target  *Target
+	typ     dom.EventType
+	fn      dom.Listener
+	options dom.ListenerOptions
+	detach  func()
+}
+
+var _ dom.Subscription = (*registration)(nil)
 var _ dom.EventTarget = (*Target)(nil)
 
 type backedTarget interface {
 	listenerStorage() *Target
 }
 
-// ListenerStorage gives hosts private listener access but promotes only dom.EventTarget publicly.
+// ListenerStorage gives hosts private access to registrations without
+// promoting more than dom.EventTarget publicly.
 type ListenerStorage interface {
 	dom.EventTarget
 	backedTarget
@@ -27,26 +38,14 @@ type ListenerStorage interface {
 
 var _ ListenerStorage = (*Target)(nil)
 
-type registration struct {
-	options   dom.ListenerOptions
-	target    *Target
-	typ       dom.EventType
-	listener  dom.Listener
-	cancelled atomic.Bool
-}
-
-var _ dom.Subscription = (*registration)(nil)
-
 // BindOwner connects registration changes to the target's own mutation check.
 func BindOwner(t ListenerStorage, verify func()) { t.listenerStorage().verify = verify }
 
 func (t *Target) listenerStorage() *Target { return t }
 
-// DispatchEvent dispatches at a standalone target without a loop.
+// DispatchEvent dispatches at a detached target without a loop.
 func (t *Target) DispatchEvent(ev dom.Event) bool {
-	DispatchLocal(DispatchState{}, ev, t)
-
-	return !ev.DefaultPrevented()
+	return DispatchLocal(DispatchState{}, ev, t)
 }
 
 // AddEventListener registers fn on the owning loop until cancelled.
@@ -58,33 +57,71 @@ func (t *Target) AddEventListener(
 	if t.verify != nil {
 		t.verify()
 	}
-
-	reg := &registration{target: t, typ: typ, listener: fn}
+	r := &registration{typ: typ, fn: fn}
 	for _, option := range opts {
-		option(&reg.options)
+		option(&r.options)
 	}
-	if t.listeners == nil {
-		t.listeners = make(map[dom.EventType][]*registration)
+	if signal := r.options.Signal; signal != nil {
+		r.options.Signal = nil
+		r.detach = onAbort(signal, r.Cancel)
+		if r.detach == nil {
+			return r
+		}
 	}
-	t.listeners[typ] = append(t.listeners[typ], reg)
 
-	return reg
+	if t.listeners == nil {
+		t.listeners = make(map[dom.EventType]listenerGroup)
+	}
+	r.target = t
+	t.listeners[typ] = append(t.listeners[typ], r)
+
+	return r
 }
 
-// Cancel removes the registration on the owner loop, including during dispatch.
+// Cancel removes the registration on its owning task and detaches its hook.
 func (r *registration) Cancel() {
-	if r.cancelled.Load() {
+	t := r.target
+	if t == nil {
 		return
 	}
-
-	t := r.target
 	if t.verify != nil {
 		t.verify()
 	}
-	if r.cancelled.CompareAndSwap(false, true) {
-		regs := t.listeners[r.typ]
-		i := slices.Index(regs, r)
-		t.listeners[r.typ] = slices.Delete(regs, i, i+1)
+	r.target = nil
+	group := t.listeners[r.typ]
+	i := slices.Index(group, r)
+	t.listeners[r.typ] = slices.Delete(group, i, i+1)
+	if r.detach != nil {
+		r.detach()
+		r.detach = nil
+	}
+}
+
+func (g listenerGroup) deliver(e dom.Event, base *BaseEvent, scope CallbackScope, capture bool) {
+	for _, r := range g {
+		if base.immediate {
+			return
+		}
+		if r.options.Capture != capture || r.target == nil {
+			continue
+		}
+		if r.options.Once {
+			r.Cancel()
+		}
+		r.invoke(e, base, scope)
+	}
+}
+
+func (r *registration) invoke(e dom.Event, base *BaseEvent, scope CallbackScope) {
+	previous := base.passive
+	base.passive = r.options.Passive
+	defer func() { base.passive = previous }()
+
+	if scope == nil {
+		r.fn(e)
+	} else {
+		scope.AssertInTask()
+		scope.InvokeListener(r.fn, e)
 	}
 }
 

@@ -105,7 +105,7 @@ func TestNestedDispatchBuffers(t *testing.T) {
 			first := testEvent(typ)
 			second := testEvent("nested")
 			calls := 0
-			outer.AddEventListener(typ, func(dom.Event) { DispatchEvent(inner, second) })
+			outer.AddEventListener(typ, func(dom.Event) { Fire(inner, second) })
 			doc.AddEventListener(typ, func(e dom.Event) {
 				if e.Target() != outer {
 					t.Error("nested dispatch changed outer target")
@@ -114,7 +114,7 @@ func TestNestedDispatchBuffers(t *testing.T) {
 			})
 
 			const runs = 100
-			allocs := testing.AllocsPerRun(runs, func() { DispatchEvent(outer, first) })
+			allocs := testing.AllocsPerRun(runs, func() { Fire(outer, first) })
 			if allocs != 0 || calls != runs+1 {
 				t.Errorf("allocations = %v, outer calls including warmup = %d", allocs, calls)
 			}

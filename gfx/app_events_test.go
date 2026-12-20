@@ -682,10 +682,10 @@ func TestExplicitDispatch(t *testing.T) {
 			t.Errorf("cancelled listener ran on %T", target)
 		})
 
-		if target.DispatchEvent(event.New("probe", event.Init{})) {
+		if target.DispatchEvent(event.New("probe", event.Init{Cancelable: true})) {
 			t.Errorf("%T accepted prevented event", target)
 		}
-		if !target.DispatchEvent(event.New("probe", event.Init{})) || calls != 1 {
+		if !target.DispatchEvent(event.New("probe", event.Init{Cancelable: true})) || calls != 1 {
 			t.Errorf("%T once listener ran %d times", target, calls)
 		}
 	}

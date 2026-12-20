@@ -182,7 +182,8 @@ func selectionByteLength(ro render.Object) int {
 		return len(text.Data())
 	}
 
-	if br, ok := node.(interface{ IsBr() bool }); ok && br.IsBr() {
+	type lineBreak interface{ IsBr() bool }
+	if br, ok := node.(lineBreak); ok && br.IsBr() {
 		return 1
 	}
 

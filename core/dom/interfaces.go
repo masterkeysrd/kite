@@ -50,6 +50,22 @@ type AnchoredOverlay interface {
 type Host interface {
 	EventTarget
 
+	// NewEventTarget creates a target without ancestors. Its listeners run
+	// synchronously with this host's task context and microtask checkpoints.
+	NewEventTarget() EventTarget
+	// NewAbortController creates a controller and signal on this host's loop.
+	NewAbortController() AbortController
+	// AbortedSignal returns a signal already aborted with the first reason
+	// or [AbortError] if omitted or nil. It does not fire an event.
+	AbortedSignal(reason ...error) AbortSignal
+	// TimeoutSignal aborts with [TimeoutError] in a host task after d on
+	// the host clock. Closing the host cancels outstanding timeouts.
+	TimeoutSignal(d time.Duration) AbortSignal
+	// AnySignal follows the first already-aborted input in argument order
+	// or the first future abort. Use signals on this loop. Nil inputs are
+	// ignored; with no inputs the signal never aborts.
+	AnySignal(signals ...AbortSignal) AbortSignal
+
 	// Document returns the hosted tree during setup or on the host loop.
 	Document() Document
 

@@ -140,7 +140,7 @@ func (b *ButtonElement) handleKeyDown(e event.Event) {
 
 	if ke.MatchString(" ") || ke.MatchString("enter") {
 		click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod)
-		b.DispatchEvent(click)
+		b.fire(click)
 		e.StopPropagation()
 	}
 }

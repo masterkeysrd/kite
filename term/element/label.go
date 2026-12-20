@@ -127,6 +127,7 @@ func (l *LabelElement) handleClick(e event.Event) {
 	ctrl.Focus()
 	switch ctrl.(type) {
 	case *CheckboxElement, *RadioElement, *ButtonElement, *SelectElement:
-		ctrl.DispatchEvent(event.NewMouseEvent(event.EventClick, me.Screen, event.ButtonLeft, me.Mods))
+		click := event.NewMouseEvent(event.EventClick, me.Screen, event.ButtonLeft, me.Mods)
+		ctrl.(eventFirer).fire(click)
 	}
 }

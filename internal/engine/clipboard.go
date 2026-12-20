@@ -32,14 +32,14 @@ func DispatchClipboard(
 		readPaste(board, ev.Item, loop, func(paste *event.ClipboardEvent) {
 			stale := target != clipboardTarget(doc) || !target.IsConnected()
 			if !stale && !hasDisabledAncestor(target) {
-				target.DispatchEvent(paste)
+				internaldom.Fire(target, paste)
 			}
 		})
 
 		return
 	}
 
-	target.DispatchEvent(ev)
+	internaldom.Fire(target, ev)
 	if board == nil || (ev.Type() != event.EventCopy && ev.Type() != event.EventCut) {
 		return
 	}

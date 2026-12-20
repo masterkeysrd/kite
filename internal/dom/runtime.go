@@ -49,7 +49,9 @@ type Changes interface {
 
 // CallbackScope checks access and runs listeners with loop checkpoints.
 type CallbackScope interface {
+	// AssertInTask checks that the current task owns the document.
 	AssertInTask()
+	// InvokeListener runs a listener followed by its microtask checkpoint.
 	InvokeListener(dom.Listener, dom.Event)
 }
 

@@ -14,13 +14,14 @@ type DispatchState struct {
 	*DispatchScratch
 	Scope   CallbackScope
 	Context context.Context
+	trusted bool
 }
 
 // DispatchScratch holds reusable path and listener buffers for one loop.
 // Nested dispatches reserve disjoint suffixes until their listeners return.
 type DispatchScratch struct {
 	entries   []dispatchEntry
-	listeners []*registration
+	listeners listenerGroup
 }
 
 type dispatchEntry struct {
@@ -35,14 +36,25 @@ var detachedBuffers struct {
 	free []*DispatchScratch
 }
 
-// DispatchEvent routes e through the logical ancestry of target on its owning loop.
-func DispatchEvent(target dom.Node, e dom.Event) {
+// Fire fires a trusted event through the target's logical ancestry. It returns
+// false if the event is already in flight or its default was prevented.
+func Fire(target dom.Node, e dom.Event) bool {
+	return dispatchNode(target, e, true)
+}
+
+func dispatchNode(target dom.Node, e dom.Event, trusted bool) bool {
+	if e.Phase() != dom.PhaseNone {
+		return false
+	}
 	d, host := dispatchInputs(target.OwnerDocument())
+	d.trusted = trusted
 	if d.DispatchScratch == nil {
 		d.DispatchScratch = acquireDetached()
 		defer releaseDetached(d.DispatchScratch)
 	}
 	d.dispatchFrom(target, e, host)
+
+	return !e.DefaultPrevented()
 }
 
 func acquireDetached() *DispatchScratch {
@@ -163,12 +175,25 @@ func dispatchInputs(doc dom.Document) (DispatchState, dom.Host) {
 // Dispatch routes e along a root-to-target path on the owning loop.
 func Dispatch(doc dom.Document, e dom.Event, path []dom.EventTarget) {
 	d, host := dispatchInputs(doc)
+	d.trusted = true
 	d.dispatchPath(host, e, path)
 }
 
+// FireLocal fires a trusted event at its owner without visiting ancestors.
+func FireLocal(d DispatchState, e dom.Event, target dom.EventTarget) bool {
+	d.trusted = true
+
+	return DispatchLocal(d, e, target)
+}
+
 // DispatchLocal delivers only to target, without visiting the document's host.
-func DispatchLocal(d DispatchState, e dom.Event, target dom.EventTarget) {
+func DispatchLocal(d DispatchState, e dom.Event, target dom.EventTarget) bool {
+	if e.Phase() != dom.PhaseNone {
+		return false
+	}
 	d.dispatchPath(nil, e, []dom.EventTarget{target})
+
+	return !e.DefaultPrevented()
 }
 
 func (d DispatchState) dispatchPath(host dom.Host, e dom.Event, path []dom.EventTarget) {
@@ -182,7 +207,7 @@ func (d DispatchState) dispatchPath(host dom.Host, e dom.Event, path []dom.Event
 
 func (d *DispatchState) dispatch(e dom.Event, path []dispatchEntry, host dom.Host) {
 	ev, ok := e.(dispatchable)
-	if !ok || len(path) == 0 {
+	if !ok || len(path) == 0 || ev.eventBase().dispatching {
 		return
 	}
 
@@ -216,6 +241,7 @@ type route[S steps] struct {
 func DispatchSteps[S steps](doc dom.Document, e dom.Event, path []dom.EventTarget, hook S) {
 	if ev, ok := e.(dispatchable); ok && len(path) != 0 {
 		d, host := dispatchInputs(doc)
+		d.trusted = true
 		if d.DispatchScratch == nil {
 			d.DispatchScratch = acquireDetached()
 			defer releaseDetached(d.DispatchScratch)
@@ -226,14 +252,32 @@ func DispatchSteps[S steps](doc dom.Document, e dom.Event, path []dom.EventTarge
 }
 
 func propagate[S steps](d *DispatchState, e dispatchable, path []dispatchEntry, r route[S]) {
+	base := e.eventBase()
+	if base.dispatching {
+		return
+	}
+	base.dispatching = true
+	base.trusted = d.trusted
+	defer base.finish()
+
+	if !base.Composed() {
+		for i, entry := range path {
+			if entry.node != nil && entry.node.inUASubtree && entry.node.parent == nil {
+				path = path[:i+1]
+
+				break
+			}
+		}
+	}
 	retarget(path)
 	last := len(path) - 1
-	base := e.eventBase()
+	base.path = path
 	base.ctx = d.Context
 	base.phase = dom.PhaseCapture
 
 	var host *Target
 	if _, documentRoot := path[last].current.(*Document); documentRoot && r.host != nil {
+		base.host = r.host
 		host = storageOf(r.host)
 		base.target, base.currentTarget = path[last].visible, r.host
 		d.invoke(e, base, host, nil)
@@ -256,7 +300,7 @@ func propagate[S steps](d *DispatchState, e dispatchable, path []dispatchEntry, 
 	base.target, base.currentTarget = path[0].current, path[0].current
 	d.invoke(e, base, path[0].storage, path[0].node)
 	r.hook.Step(last)
-	if base.propagationStop || !base.init.Bubbles {
+	if base.propagationStop || !base.Bubbles() {
 		return
 	}
 
@@ -278,65 +322,29 @@ func propagate[S steps](d *DispatchState, e dispatchable, path []dispatchEntry, 
 }
 
 func (d *DispatchState) invoke(e dom.Event, base *BaseEvent, storage *Target, node *BaseNode) {
-	if storage == nil || len(storage.listeners) == 0 {
+	if storage == nil || storage.listeners == nil {
 		return
 	}
 	if base.init.Interaction && isDisabled(base.currentTarget, node) {
 		return
 	}
 
-	group := storage.listeners[base.typ]
-	if len(group) == 0 {
+	start := len(d.listeners)
+	d.listeners = append(d.listeners, storage.listeners[base.typ]...)
+	if len(d.listeners) == start {
 		return
 	}
-
-	start := len(d.listeners)
-	d.listeners = append(d.listeners, group...)
 	defer func() {
 		clear(d.listeners[start:])
 		d.listeners = d.listeners[:start]
 	}()
 
-	snapshot := d.listeners[start:]
+	group := d.listeners[start:]
 	if base.phase != dom.PhaseBubble {
-		d.invokeGroup(e, base, snapshot, dom.PhaseCapture)
+		group.deliver(e, base, d.Scope, true)
 	}
-	if base.phase == dom.PhaseBubble || (base.phase == dom.PhaseTarget && !base.propagationStop) {
-		d.invokeGroup(e, base, snapshot, dom.PhaseBubble)
-	}
-}
-
-func (d *DispatchState) invokeGroup(
-	e dom.Event,
-	base *BaseEvent,
-	snapshot []*registration,
-	phase dom.EventPhase,
-) {
-	for _, reg := range snapshot {
-		if reg.options.Capture != (phase == dom.PhaseCapture) || reg.cancelled.Load() {
-			continue
-		}
-		if reg.options.Once {
-			reg.Cancel()
-		}
-
-		d.invokeListener(e, base, reg)
-		if e.PropagationStopped() {
-			return
-		}
-	}
-}
-
-func (d *DispatchState) invokeListener(e dom.Event, base *BaseEvent, reg *registration) {
-	previous := base.passive
-	base.passive = reg.options.Passive
-	defer func() { base.passive = previous }()
-
-	if d.Scope != nil {
-		d.Scope.AssertInTask()
-		d.Scope.InvokeListener(reg.listener, e)
-	} else {
-		reg.listener(e)
+	if base.phase != dom.PhaseCapture {
+		group.deliver(e, base, d.Scope, false)
 	}
 }
 

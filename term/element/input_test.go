@@ -886,13 +886,16 @@ func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
 
 	path := []event.EventTarget{env.Document(), inp}
 
+	env.Document().AddEventListener(event.EventCopy, func(event.Event) {
+		t.Error("masked copy propagated to document")
+	})
 	copyEv := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	internaldom.Dispatch(nil, copyEv, path)
 	if copyEv.Text() != "" {
 		t.Errorf("expected Copy on masked input to yield empty text, got %q", copyEv.Text())
 	}
-	if !copyEv.DefaultPrevented() || !copyEv.PropagationStopped() {
-		t.Errorf("expected Copy on masked input to stop propagation and prevent default")
+	if !copyEv.DefaultPrevented() || copyEv.PropagationStopped() {
+		t.Error("expected cancellation to persist but propagation flags to reset")
 	}
 
 	cutEv := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)

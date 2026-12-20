@@ -64,6 +64,22 @@ func TestCustomPropagation(t *testing.T) {
 	}
 }
 
+func TestDocumentScroll(t *testing.T) {
+	doc := internaldom.NewDocument()
+	e := event.NewScrollEvent(1, 1, 1, 1)
+	if e.Bubbles() || e.Cancelable() || e.Composed() {
+		t.Fatal("wrong initial scroll flags")
+	}
+	doc.DispatchEvent(e)
+	if !e.Bubbles() {
+		t.Error("document scroll must bubble")
+	}
+	doc.CreateElement("child").DispatchEvent(e)
+	if e.Bubbles() {
+		t.Error("element scroll must not bubble")
+	}
+}
+
 func TestClosedSubtreeTarget(t *testing.T) {
 	doc := internaldom.NewDocument()
 	host := doc.CreateElement("input")
@@ -74,13 +90,29 @@ func TestClosedSubtreeTarget(t *testing.T) {
 	var got []dom.EventPhase
 	record := func(e event.Event) {
 		got = append(got, e.Phase())
+		if !slices.Equal(e.ComposedPath(), []dom.EventTarget{host, doc}) {
+			t.Error("private path leaked outside the control")
+		}
 		if e.Target() != host {
 			t.Errorf("wrong visible target in phase %v", e.Phase())
 		}
 	}
 	doc.AddEventListener("probe", record, event.Capture())
 	doc.AddEventListener("probe", record)
+	inner.AddEventListener("probe", func(e event.Event) {
+		want := []dom.EventTarget{inner}
+		if e.Composed() {
+			want = append(want, host, doc)
+		}
+		if !slices.Equal(e.ComposedPath(), want) {
+			t.Error("wrong path inside the control")
+		}
+	})
 	inner.DispatchEvent(event.New("probe", event.Init{Bubbles: true}))
+	if len(got) != 0 {
+		t.Fatal("non-composed event escaped private subtree")
+	}
+	inner.DispatchEvent(event.New("probe", event.Init{Bubbles: true, Composed: true}))
 	if !slices.Equal(got, []dom.EventPhase{dom.PhaseCapture, dom.PhaseBubble}) {
 		t.Errorf("phases = %v", got)
 	}

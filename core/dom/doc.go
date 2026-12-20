@@ -1,6 +1,15 @@
 // Package dom defines Kite's logical tree and its [Host] event boundary.
 // [EventTarget] registers [Listener] callbacks and dispatches an [Event]
 // synchronously through capture, target and bubble on the owning loop.
+// [Host.NewEventTarget] creates a target without ancestors on the same loop.
+// [Event.StopPropagation] finishes the current target; only
+// [Event.StopImmediatePropagation] skips its remaining listeners.
+// [Host.NewAbortController] creates a controller whose signal cancels listeners
+// through [WithSignal]. [Host.AbortedSignal], [Host.TimeoutSignal] and
+// [Host.AnySignal] create immediate, timed and combined signals. Timeout
+// listeners run in a host task and can access the document directly.
+// Use errors.Is with [Error] constants such as [AbortError]. Wrap them with
+// fmt.Errorf and %w to add context without losing the exception name.
 // Obtain a document from a host or create a standalone tree with
 // term.NewDocument or gfx.NewDocument. Use document operations during setup
 // or on the owning loop. Keep an unhosted tree on one goroutine. Read the

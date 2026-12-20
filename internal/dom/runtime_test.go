@@ -13,6 +13,37 @@ type testHost struct {
 	geometry dom.Layout
 	record   func(dom.Element)
 	scratch  DispatchScratch
+	now      time.Time
+	timeouts Timeouts
+}
+
+func (h *testHost) realm() Realm {
+	return NewRealm(h.AssertInTask, h.DispatchState, func(d time.Duration, fn func()) {
+		h.timeouts.Add(h.now.Add(d), fn)
+	})
+}
+
+func (h *testHost) NewEventTarget() dom.EventTarget { return h.realm().NewEventTarget() }
+
+func (h *testHost) NewAbortController() dom.AbortController {
+	return h.realm().NewAbortController()
+}
+
+func (h *testHost) AbortedSignal(reason ...error) dom.AbortSignal {
+	return h.realm().AbortedSignal(reason...)
+}
+
+func (h *testHost) TimeoutSignal(d time.Duration) dom.AbortSignal {
+	return h.realm().TimeoutSignal(d)
+}
+
+func (h *testHost) AnySignal(signals ...dom.AbortSignal) dom.AbortSignal {
+	return h.realm().AnySignal(signals...)
+}
+
+func (h *testHost) advance(d time.Duration) {
+	h.now = h.now.Add(d)
+	h.timeouts.Drain(h.now, func(fn func()) { fn() })
 }
 
 var _ Runtime = (*testHost)(nil)

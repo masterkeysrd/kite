@@ -162,6 +162,9 @@ func TestDocumentTaskScope(t *testing.T) {
 		fixture := domtest.NewStandaloneHost(doc, nil, &loop)
 		internaldom.BindHost(doc, fixture)
 		body := doc.Body()
+		target := fixture.NewEventTarget()
+		controller := fixture.NewAbortController()
+		sub := target.AddEventListener("probe", func(event.Event) {})
 		checkIdle := func(phase string) {
 			t.Helper()
 			var want any
@@ -175,6 +178,12 @@ func TestDocumentTaskScope(t *testing.T) {
 				{"document", func() { doc.Body() }},
 				{"node", func() { body.FirstChild() }},
 				{"element", func() { body.SetID("idle") }},
+				{name: "register", call: func() { target.AddEventListener("probe", nil) }},
+				{name: "cancel", call: sub.Cancel},
+				{name: "abort", call: func() { controller.Abort() }},
+				{name: "dispatch", call: func() {
+					target.DispatchEvent(event.New("test", event.Init{}))
+				}},
 			} {
 				result := make(chan any, 1)
 				go func() {

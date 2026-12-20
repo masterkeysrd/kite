@@ -88,7 +88,15 @@ func TestScroll_EventBubbling(t *testing.T) {
 	env.Mount(parent)
 	env.Flush()
 
-	domtest.ExpectEvent(t, parent, event.EventScroll).ToFireWhen(func() {
+	parent.AddEventListener(event.EventScroll, func(event.Event) {
+		t.Error("element scroll bubbled")
+	})
+	parent.AddEventListener(event.EventScroll, func(e event.Event) {
+		if e.Target() != child || e.Bubbles() || !e.IsTrusted() {
+			t.Error("unexpected scroll target or flags")
+		}
+	}, event.Capture())
+	domtest.ExpectEvent(t, child, event.EventScroll).ToFireWhen(func() {
 		child.ScrollTo(1, 1)
 		env.Flush()
 	})

@@ -70,6 +70,8 @@ type Loop[R any] struct {
 	checking     bool
 
 	selectionPending bool
+	timeouts         internaldom.Timeouts
+	timeoutSession   uint64
 	scratch          internaldom.DispatchScratch
 	TaskContext      context.Context
 }
@@ -157,7 +159,7 @@ func (l *Loop[R]) DispatchHost(host event.EventTarget, ev event.Event) {
 	l.depth = 0
 	defer func() { l.depth = outer }()
 
-	internaldom.DispatchLocal(l.DispatchState(), ev, host)
+	internaldom.FireLocal(l.DispatchState(), ev, host)
 }
 
 // InvokeListener runs a listener in the loop's callback scope.
@@ -313,6 +315,7 @@ func (l *Loop[R]) Frame(tracer *trace.Tracer) error {
 		defer tracer.BeginThread("Frame", 1)()
 		end = tracer.Begin("Phase:Tasks")
 	}
+	l.queueTimeouts()
 	var tasks bool
 	if l.Inbox != nil {
 		tasks, _ = l.pending()
@@ -341,6 +344,7 @@ func (l *Loop[R]) turn() (time.Duration, error) {
 	tracer := l.Driver.Tracer()
 	defer tracer.BeginThread("Frame", 1)()
 	end := tracer.Begin("Phase:Tasks")
+	l.queueTimeouts()
 	l.task()
 	end()
 	select {
@@ -409,6 +413,7 @@ func (l *Loop[R]) runTurn(ctx context.Context, timer *time.Timer) (bool, error) 
 		return true, nil
 	}
 	var tick <-chan time.Time
+	delay = l.wakeDelay(delay)
 	if delay > 0 {
 		timer.Reset(delay)
 		tick = timer.C

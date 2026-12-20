@@ -96,7 +96,7 @@ func (l *Loop[R]) observe() *Activity {
 // FrameClean reports whether the current manually stepped frame has no more
 // document changes. Only the owner may call it between frame opportunities.
 func (l *Loop[R]) FrameClean() bool {
-	if l.Scheduler.HasPendingTasks() {
+	if l.Scheduler.HasPendingTasks() || l.TimeoutDue() {
 		return false
 	}
 	visible := !l.Driver.FrameState().Hidden

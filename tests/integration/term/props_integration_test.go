@@ -62,7 +62,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 		}
 	})
 
-	t.Run("StopPropagation suppresses TextArea default and bubble listeners", func(t *testing.T) {
+	t.Run("StopImmediatePropagation suppresses TextArea default and bubble listeners", func(t *testing.T) {
 		bubbleCalled := false
 
 		h := uitest.Render(t, ui.TextArea(ui.TextAreaProps{
@@ -70,7 +70,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 			Value: "hello",
 			OnKeyDownCapture: func(ev *event.KeyEvent) {
 				if ev.Code == key.KeyEnter {
-					ev.StopPropagation()
+					ev.StopImmediatePropagation()
 				}
 			},
 			OnKeyDown: func(ev *event.KeyEvent) {
@@ -85,7 +85,7 @@ func TestTextArea_OnKeyDownCapture_InterceptsEnter(t *testing.T) {
 			t.Fatalf("TextArea.Text() = %q, want %q", got, "hello")
 		}
 		if bubbleCalled {
-			t.Fatalf("expected bubble OnKeyDown not to fire after StopPropagation")
+			t.Fatalf("expected bubble OnKeyDown not to fire after StopImmediatePropagation")
 		}
 	})
 }

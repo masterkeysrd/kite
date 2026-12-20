@@ -73,6 +73,7 @@ const (
 )
 
 type listeners interface{ internaldom.ListenerStorage }
+type realm = internaldom.Realm
 
 // Terminal orchestrates the five-phase frame pipeline (Tasks → Style → Layout →
 // Paint → Sync), the worker pool, and the macrotask / microtask queues.
@@ -82,6 +83,7 @@ type listeners interface{ internaldom.ListenerStorage }
 // task only.
 type Terminal struct {
 	listeners
+	realm
 	layout        *engine.DocumentLayout[style.Style, style.Computed, *paint.Canvas]
 	document      dom.Document
 	selectionDrag engine.SelectionDrag
@@ -322,6 +324,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		MacroTaskBudget: macroTaskBudget,
 	}
 	e.loop.SetDone(e.closeCh)
+	e.realm = internaldom.HostRealm(e, e.loop.DispatchState, e.loop.ScheduleTimeout)
 	provider := opts.Clipboard
 	if provider == nil {
 		provider = &ClipboardProxy{e: e}
@@ -390,9 +393,7 @@ var _ dom.Host = (*Terminal)(nil)
 
 func (e *Terminal) DispatchEvent(ev event.Event) bool {
 	e.loop.AssertInTask()
-	internaldom.DispatchLocal(e.loop.DispatchState(), ev, e)
-
-	return !ev.DefaultPrevented()
+	return internaldom.DispatchLocal(e.loop.DispatchState(), ev, e)
 }
 
 // FocusedTarget returns the currently focused event target, or nil.
@@ -1062,6 +1063,7 @@ func (e *Terminal) shutdownLocked() {
 		e.loop.DispatchHost(e, event.New(event.EventClose, event.Init{}))
 	})
 	e.loop.ClearRAF()
+	e.loop.ClearTimeouts()
 	e.scheduler.Stop(e.shutdownTimeout)
 }
 
@@ -1153,7 +1155,11 @@ func (e *Terminal) dispatchEvent(result internalevent.Result) {
 		if target == nil {
 			target = e.document
 		}
-		target.DispatchEvent(evt)
+		if node, ok := target.(dom.Node); ok {
+			internaldom.Fire(node, evt)
+		} else {
+			e.loop.DispatchHost(target, evt)
+		}
 	}
 }
 

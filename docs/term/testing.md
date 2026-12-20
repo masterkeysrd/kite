@@ -12,6 +12,10 @@ Set `Width`, `Height` and `Caps` in `termtest.Config` to model another terminal.
 `env.App` is the embedded `*term.App`. To drive an existing app, use
 `termtest.Bind(t, app, backend)` with its headless backend.
 
+For deterministic host timeouts, create `clock := termtest.NewClock(time.Unix(0, 0))`
+and pass `termtest.Config{Clock: clock}` to `termtest.New`. Call `clock.Advance(d)`
+then `env.Flush()` to run due `host.TimeoutSignal(d)` callbacks on the terminal loop.
+
 Mount the tree and flush before reading geometry or screen contents. A value can
 exist in the DOM yet be clipped off screen, so check the two separately:
 

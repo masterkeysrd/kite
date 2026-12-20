@@ -93,6 +93,8 @@ type Config struct {
 	Height int
 	// Caps describes the simulated terminal.
 	Caps backend.Caps
+	// Clock optionally controls host deadlines and frame timestamps.
+	Clock term.Clock
 	// Clipboard overrides the single-format in-memory clipboard.
 	Clipboard term.Clipboard
 }
@@ -108,17 +110,23 @@ func New(t testing.TB, cfg Config) *Environment {
 
 	b := headless.NewWithCaps(cfg.Width, cfg.Height, cfg.Caps)
 
-	return bind(t, nil, b, cfg.Clipboard)
+	return bind(t, nil, b, cfg.Clipboard, cfg.Clock)
 }
 
 // Bind drives an existing app without changing its clipboard. A nil app
 // creates one with unlimited task duration and a single-format memory
 // clipboard. Test cleanup stops the app.
 func Bind(t testing.TB, app *term.App, b *headless.Backend) *Environment {
-	return bind(t, app, b, nil)
+	return bind(t, app, b, nil, nil)
 }
 
-func bind(t testing.TB, app *term.App, b *headless.Backend, board term.Clipboard) *Environment {
+func bind(
+	t testing.TB,
+	app *term.App,
+	b *headless.Backend,
+	board term.Clipboard,
+	clock term.Clock,
+) *Environment {
 	var memory *clipboard.Memory
 	if app == nil {
 		if board == nil {
@@ -126,6 +134,7 @@ func bind(t testing.TB, app *term.App, b *headless.Backend, board term.Clipboard
 			board = memory
 		}
 		app = term.New(b, term.WithOptions(term.Options{
+			Clock:             clock,
 			MacroTaskDuration: term.UnlimitedMacroTaskDuration,
 			Clipboard:         board,
 		}))

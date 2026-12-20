@@ -93,6 +93,27 @@ func newSurface(
 	return s
 }
 
+// NewEventTarget creates a standalone target on the retained window loop.
+func (s *surface) NewEventTarget() dom.EventTarget { return s.host.NewEventTarget() }
+
+// NewAbortController creates a controller bound to this surface's loop.
+func (s *surface) NewAbortController() dom.AbortController { return s.host.NewAbortController() }
+
+// AbortedSignal creates an already-aborted signal without firing an event.
+func (s *surface) AbortedSignal(reason ...error) dom.AbortSignal {
+	return s.host.AbortedSignal(reason...)
+}
+
+// TimeoutSignal schedules an abort using this surface's clock.
+func (s *surface) TimeoutSignal(d time.Duration) dom.AbortSignal {
+	return s.host.TimeoutSignal(d)
+}
+
+// AnySignal follows the first input that aborts on the surface loop.
+func (s *surface) AnySignal(signals ...dom.AbortSignal) dom.AbortSignal {
+	return s.host.AnySignal(signals...)
+}
+
 func (s *surface) checkRegistration() {
 	if s.app == nil || !s.app.running.Load() {
 		return
