@@ -54,9 +54,9 @@ type CanvasProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -244,9 +244,9 @@ type LabelProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -430,9 +430,9 @@ type ButtonProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -620,9 +620,9 @@ type CheckboxProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -814,9 +814,9 @@ type RadioGroupProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -1002,9 +1002,9 @@ type RadioProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -1194,9 +1194,9 @@ type SelectProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -1384,9 +1384,9 @@ type OptionProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -1572,9 +1572,9 @@ type InputProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -1770,9 +1770,9 @@ type TextAreaProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -1964,9 +1964,9 @@ type TDProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -2152,9 +2152,9 @@ type OverlayProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -2344,9 +2344,9 @@ type DialogProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.
@@ -2530,9 +2530,9 @@ type FormProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.

@@ -105,6 +105,9 @@ func (e *Terminal) processInput(raw backend.RawEvent) []input.Result {
 		return e.synthesizer.Process(&input.RawResize{Width: float32(r.Width), Height: float32(r.Height)})
 	case *backend.RawFocusEvent:
 		internaldom.SetDocumentFocus(e.document, r.Focused)
+		if !r.Focused {
+			e.drag.Cancel()
+		}
 		e.clipboard.host.SyncFocus(r.Focused)
 		return e.synthesizer.Process((*input.RawFocus)(r))
 	case *backend.RawColorSchemeEvent:

@@ -30,6 +30,9 @@ func (d *SelectionDrag) Handle(
 		if ev.DefaultPrevented() || localSelection {
 			return
 		}
+		if draggableSource(hit) != nil {
+			return
+		}
 		if hasDisabledAncestor(hit) || insideActivationControl(hit) {
 			doc.Selection().RemoveAllRanges()
 

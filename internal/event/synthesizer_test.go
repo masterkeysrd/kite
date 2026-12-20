@@ -587,7 +587,9 @@ func TestSynthesizer_DragBeyondTolerance(t *testing.T) {
 		X: 10, Y: 0, Button: mouse.ButtonLeft, Action: mouse.ActionMove,
 	})
 	hasType(t, evts, event.EventMouseMove)
-	hasType(t, evts, event.EventDrag)
+	if containsType(evts, event.EventDrag) {
+		t.Error("synthesizer must not emit drag on mouse movement")
+	}
 
 	// Mouse up — no click because drag cancelled it.
 	evts = s.Process(&internal.RawMouse{

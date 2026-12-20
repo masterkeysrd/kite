@@ -232,6 +232,9 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		if e.synth.SuppressedMouse(result) {
 			continue
 		}
+		if e.drag.Handle(ev) {
+			continue
+		}
 
 		keyConsumed := e.deliver(n, ev)
 		if ev.Type() == event.EventPointerDown && ev.DefaultPrevented() {
@@ -303,6 +306,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) (keyConsumed bool) {
 	internaldom.Dispatch(e.doc, ev, path)
 	if mouse, ok := ev.(*event.MouseEvent); ok {
 		e.selectionDrag.Handle(e.doc, e.layout, n, mouse)
+		e.drag.Press(n, mouse)
 	}
 	if ev.DefaultPrevented() {
 		return ev.Type() == event.EventKeyDown
@@ -429,6 +433,17 @@ func (e *Window) scroll(n dom.Node, w *event.WheelEvent) {
 			return
 		}
 	}
+}
+
+// dragThreshold is the pointer travel in logical pixels that turns a press on
+// a draggable element into a drag.
+const dragThreshold float32 = 4
+
+// dragHit resolves a viewport point for the drag session.
+func (e *Window) dragHit(at geom.Point) dom.Node {
+	node, _ := e.HitTest(at).(dom.Node)
+
+	return node
 }
 
 // HitTest returns the synthesizer's target on the document loop.

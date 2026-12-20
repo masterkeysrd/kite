@@ -89,6 +89,7 @@ type Terminal struct {
 	layout        *engine.DocumentLayout[style.Style, style.Computed, *paint.Canvas]
 	document      dom.Document
 	selectionDrag engine.SelectionDrag
+	drag          engine.DragSession
 	renderView    *render.RenderView
 
 	// paintEngine drives the Paint pipeline.
@@ -420,6 +421,11 @@ func New(b backend.Backend, opts Options) *Terminal {
 		ClickRadius: internalevent.CellTolerance,
 		Initial:     initial,
 	})
+	e.drag = engine.DragSession{
+		Document:  e.document,
+		Hit:       e.dragHit,
+		Threshold: dragThreshold,
+	}
 
 	e.document.AddEventListener(event.EventSelectionChange, func(ev event.Event) {
 		if e.renderView != nil {
@@ -1211,12 +1217,24 @@ func (e *Terminal) dispatchEvent(result internalevent.Result) {
 	target := result.Destination
 	switch evt := result.Event.(type) {
 	case *event.PointerEvent:
+		if e.drag.Handle(evt) {
+			return
+		}
 		e.dispatchPointerEvent(evt, target)
 	case *event.MouseEvent:
-		e.dispatchMouseEvent(evt, target, !e.synthesizer.SuppressedMouse(result))
+		deliver := !e.synthesizer.SuppressedMouse(result)
+		if deliver && e.drag.Handle(evt) {
+			e.finishDragPress(evt)
+
+			return
+		}
+		e.dispatchMouseEvent(evt, target, deliver)
 	case *event.WheelEvent:
 		e.dispatchWheelEvent(evt, target)
 	case *event.KeyEvent:
+		if e.drag.Handle(evt) {
+			return
+		}
 		e.dispatchKeyEvent(evt, target)
 	case *event.ColorSchemeEvent:
 		e.handleColorScheme(evt)
@@ -1423,6 +1441,7 @@ func (e *Terminal) dispatchMouseEvent(
 
 	internaldom.Dispatch(e.document, ev, path)
 	e.selectionDrag.Handle(e.document, e.layout, node, ev)
+	e.drag.Press(node, ev)
 
 	// Move focus to the clicked node if it is focusable and the event
 	// was a mousedown that was not cancelled by a listener. Focus on
@@ -1440,6 +1459,25 @@ func (e *Terminal) dispatchMouseEvent(
 		}
 	}
 	e.focusManager.Blur()
+}
+
+// dragThreshold is the pointer travel in cells that turns a press on a
+// draggable element into a drag.
+const dragThreshold float32 = 1
+
+// dragHit resolves a viewport point for the drag session.
+func (e *Terminal) dragHit(at geom.Point) dom.Node {
+	node, _ := e.HitTest(int(at.X), int(at.Y)).(dom.Node)
+
+	return node
+}
+
+// finishDragPress clears the pressed state a drag that ended at mouse up
+// leaves behind, since the mouse up never reached the normal path.
+func (e *Terminal) finishDragPress(ev *event.MouseEvent) {
+	if ev.Type() == event.EventMouseUp && ev.Button == event.ButtonLeft {
+		e.clearActiveElements()
+	}
 }
 
 func (e *Terminal) activatePath(node dom.Node) {

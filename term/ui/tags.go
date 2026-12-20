@@ -52,9 +52,9 @@ type ElementProps struct {
 	// OnClickCapture handles click events during capture phase.
 	OnClickCapture func(*event.MouseEvent)
 	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.MouseEvent)
+	OnDrag func(*event.DragEvent)
 	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.MouseEvent)
+	OnDragCapture func(*event.DragEvent)
 	// OnWheel handles mouse wheel events during bubble phase.
 	OnWheel func(*event.WheelEvent)
 	// OnWheelCapture handles mouse wheel events during capture phase.

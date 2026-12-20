@@ -320,3 +320,68 @@ func TestDetachReportsPointerCaptureLeaving(t *testing.T) {
 		t.Errorf("removing from a disconnected tree reported leaving: %v", host.captureOut)
 	}
 }
+
+func TestElementDraggable(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(dom.Element)
+		want  bool
+		attr  string
+	}{
+		{name: "default", setup: func(dom.Element) {}, want: false},
+		{
+			name:  "set true",
+			setup: func(el dom.Element) { el.SetDraggable(true) },
+			want:  true,
+			attr:  "true",
+		},
+		{
+			name:  "set false",
+			setup: func(el dom.Element) { el.SetDraggable(false) },
+			attr:  "false",
+		},
+		{
+			name:  "attribute mixed case",
+			setup: func(el dom.Element) { el.SetAttribute("draggable", "TRUE") },
+			want:  true,
+			attr:  "TRUE",
+		},
+		{
+			name:  "attribute other value",
+			setup: func(el dom.Element) { el.SetAttribute("draggable", "auto") },
+			attr:  "auto",
+		},
+		{
+			name: "attribute removed",
+			setup: func(el dom.Element) {
+				el.SetDraggable(true)
+				el.RemoveAttribute("draggable")
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			el := NewDocument().CreateElement("div")
+			tc.setup(el)
+
+			if got := el.Draggable(); got != tc.want {
+				t.Errorf("Draggable() = %v, want %v", got, tc.want)
+			}
+			if got, _ := el.Attribute("draggable"); got != tc.attr {
+				t.Errorf("attribute = %q, want %q", got, tc.attr)
+			}
+		})
+	}
+}
+
+func TestElementDraggableSurvivesCloneNode(t *testing.T) {
+	el := NewDocument().CreateElement("div")
+	el.SetDraggable(true)
+
+	clone, ok := el.CloneNode(false).(dom.Element)
+	if !ok {
+		t.Fatal("clone is not an element")
+	}
+	if !clone.Draggable() {
+		t.Error("clone lost the draggable attribute")
+	}
+}

@@ -530,7 +530,7 @@ See [Clipboard](../platforms/clipboard.md).
 | `OnClick` | `func(*event.MouseEvent)` | Handles click events during bubble phase. |
 | `OnCopy` | `func(*event.ClipboardEvent)` | Handles copy events during bubble phase. |
 | `OnCut` | `func(*event.ClipboardEvent)` | Handles cut events during bubble phase. |
-| `OnDrag` | `func(*event.MouseEvent)` | Handles pointer drag events during bubble phase. |
+| `OnDrag` | `func(*event.DragEvent)` | Handles pointer drag events during bubble phase. |
 | `OnFocus` | `func(*event.FocusEvent)` | Handles focus events (does not bubble). |
 | `OnFocusIn` | `func(*event.FocusEvent)` | Handles bubbling focus-in events. |
 | `OnFocusOut` | `func(*event.FocusEvent)` | Handles bubbling focus-out events. |

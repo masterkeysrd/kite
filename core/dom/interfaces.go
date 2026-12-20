@@ -305,6 +305,12 @@ type Element interface {
 	TabIndex() int
 	// SetTabIndex updates the keyboard navigation index on the document loop.
 	SetTabIndex(index int)
+	// Draggable reports whether the "draggable" attribute is "true", ignoring
+	// ASCII case, on the document loop.
+	Draggable() bool
+	// SetDraggable sets the "draggable" attribute to "true" or "false" on the
+	// document loop.
+	SetDraggable(draggable bool)
 	// Focus requests focus on the document loop.
 	Focus()
 	// Blur releases focus on the document loop.

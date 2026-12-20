@@ -9,7 +9,12 @@
 // shortcut keydown goes unprevented: it fires the trusted clipboard event on
 // the host loop, then writes the clipboard or edits the target control unless
 // a listener prevented it. [SelectionDrag] uses the host layout after mouse
-// dispatch to update the document's selection.
+// dispatch to update the document's selection; it skips presses on draggable
+// elements. [DragSession] runs the in-app drag-and-drop state machine for a
+// host: it arms on a press, starts after the pointer travels its threshold,
+// fires the drag events with a protected data store and swallows the mouse
+// events of the gesture. Its External methods accept drags from outside the
+// app.
 //
 // Sync projects the DOM
 // into a render tree, Style resolves computed styles, and Layout builds fragments.

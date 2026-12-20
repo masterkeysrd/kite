@@ -534,7 +534,6 @@ func (s *Synthesizer) mouseActions(
 		emitPointer(event.EventPointerMove)
 		emit(event.EventMouseMove, 0)
 		if s.pending && s.beyondTolerance(s.pendingDownPos, pos) {
-			emit(event.EventDrag, 0)
 			s.pending, s.pendingDown = false, nil
 		}
 	case mouse.ActionDown:

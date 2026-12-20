@@ -32,5 +32,14 @@
 // mouse event. Preventing pointerdown holds back mousedown, mousemove, mouseup
 // and the hover mouse events until the press ends; pointer events and click
 // still fire.
+// [DragEvent] embeds [MouseEvent] and carries a [datatransfer.DataTransfer]
+// through DataTransfer. A host starts a drag when the pointer travels past a
+// threshold from a press on an element whose Draggable is true, and fires
+// dragstart, drag, dragenter, dragover, dragleave, drop and dragend. Only a
+// prevented dragover marks a drop target. The store is read-write in
+// dragstart, protected in the other events, read-only in drop and disabled
+// afterwards. A prevented dragstart cancels the drag, and Escape or window
+// blur ends it with a drop effect of none. Author-made drag events are
+// untrusted and never start or finish a drag.
 // The DOM builds the event path and invokes each listener on its owning loop.
 package event

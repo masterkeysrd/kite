@@ -3,6 +3,7 @@ package dom
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -480,6 +481,25 @@ func (e *Element) SetTabIndex(index int) {
 	e.assertMutable()
 	e.tabIndex = index
 	e.hasTabIndex = true
+}
+
+// Draggable reports whether the "draggable" attribute is "true", ignoring
+// ASCII case.
+func (e *Element) Draggable() bool {
+	value, _ := e.Attribute("draggable")
+
+	return strings.EqualFold(value, "true")
+}
+
+// SetDraggable sets the "draggable" attribute to "true" or "false".
+func (e *Element) SetDraggable(draggable bool) {
+	if draggable {
+		e.SetAttribute("draggable", "true")
+
+		return
+	}
+
+	e.SetAttribute("draggable", "false")
 }
 
 func (e *Element) Focus() {

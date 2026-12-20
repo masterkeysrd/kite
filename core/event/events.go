@@ -53,9 +53,6 @@ const (
 	// EventContextMenu requests a context menu. PreventDefault suppresses it.
 	EventContextMenu EventType = "contextmenu"
 
-	// EventDrag bubbles during pointer movement with a button held down.
-	EventDrag EventType = "drag"
-
 	// EventWheel bubbles on wheel input. PreventDefault suppresses scrolling.
 	EventWheel EventType = "wheel"
 

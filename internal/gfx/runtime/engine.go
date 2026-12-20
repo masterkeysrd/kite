@@ -273,6 +273,7 @@ type Window struct {
 	synth         *input.Synthesizer
 	painter       *paint.Painter
 	selectionDrag engine.SelectionDrag
+	drag          engine.DragSession
 
 	// Native frame binding for the active session.
 	target        frameTarget
@@ -666,6 +667,11 @@ func (e *Window) initInput() {
 			},
 		},
 	})
+	e.drag = engine.DragSession{
+		Document:  e.doc,
+		Hit:       e.dragHit,
+		Threshold: dragThreshold,
+	}
 	e.doc.AddEventListener(event.EventSelectionChange, func(event.Event) {
 		e.restartCaretBlink()
 		e.RequestFrame()

@@ -103,6 +103,9 @@ type PointerEvent = event.PointerEvent
 // PointerType names the kind of device behind a [PointerEvent].
 type PointerType = event.PointerType
 
+// DragEvent reports a step of an HTML drag-and-drop operation.
+type DragEvent = event.DragEvent
+
 // WheelEvent reports scroll wheel input.
 type WheelEvent = event.WheelEvent
 
