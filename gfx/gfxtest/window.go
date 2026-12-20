@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/backend/headless"
+	internalclip "github.com/masterkeysrd/kite/internal/clipboard"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/runtime"
 )
@@ -150,10 +151,12 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 	if !cfg.NoClipboard {
 		memory = installClipboard(&cfg.Clipboard)
 	}
+	services := runtime.NewPlatformServices(cfg.Clipboard, cfg.Traits, &supported)
+	services.SetClipboardPolicy(internalclip.Policy{Strict: cfg.App.StrictClipboard})
 	eng := runtime.NewForHandle(runtime.Options{
 		Width: cfg.Width, Height: cfg.Height, ScaleFactor: cfg.ScaleFactor,
 		Fonts: cfg.App.Fonts, ColorScheme: cfg.ColorScheme,
-		Platform: runtime.NewPlatformServices(cfg.Clipboard, cfg.Traits, &supported),
+		Platform: services,
 		Theme:    cfg.Theme, ColorSchemePreference: cfg.ColorSchemePreference,
 		Backdrop: cfg.Backdrop, BackdropActive: cfg.BackdropActive, AppMenu: cfg.AppMenu.Clone(),
 		Hidden: cfg.Hidden,

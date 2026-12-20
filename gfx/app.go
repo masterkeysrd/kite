@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	internalclip "github.com/masterkeysrd/kite/internal/clipboard"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/resolve"
@@ -186,6 +187,7 @@ func New(b backend.Backend, cfg AppConfig) (*App, error) {
 		resolved: resolved,
 	}
 	a.platform = runtime.NewPlatformServices(a.clipboard(), a.traits(), &a.traySupported)
+	a.platform.SetClipboardPolicy(internalclip.Policy{Strict: cfg.StrictClipboard})
 	storage := new(internaldom.Target)
 	internaldom.BindOwner(storage, a.checkRegistration)
 	a.listeners = storage

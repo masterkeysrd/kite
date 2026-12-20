@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/scheduler"
+	internalclip "github.com/masterkeysrd/kite/internal/clipboard"
 	"github.com/masterkeysrd/kite/internal/term/runtime"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
 	"github.com/masterkeysrd/kite/term/backend"
@@ -111,6 +112,16 @@ func WithMouseMode(mode MouseMode) AppOption {
 func WithClipboard(cb ClipboardProvider) AppOption {
 	return func(cfg *config) {
 		cfg.opts.Clipboard = cb
+	}
+}
+
+// WithStrictClipboard applies the W3C permission model to the terminal's
+// [Clipboard]. The terminal must have focus, reads and writes need transient
+// user activation, and clipboardchange needs sticky activation. The default
+// trusts the terminal application and grants every call.
+func WithStrictClipboard(strict bool) AppOption {
+	return func(cfg *config) {
+		cfg.opts.ClipboardPolicy = internalclip.Policy{Strict: strict}
 	}
 }
 

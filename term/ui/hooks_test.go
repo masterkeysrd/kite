@@ -88,6 +88,7 @@ type mockTerminal struct {
 	scheduler term.Scheduler
 	title     string
 	resume    *term.ProgramResume
+	board     term.Clipboard
 }
 
 func (m *mockTerminal) bind() {
@@ -105,6 +106,8 @@ func (m *mockTerminal) SetProgramResume(resume *term.ProgramResume) { m.resume =
 func (m *mockTerminal) Scheduler() term.Scheduler { return m.scheduler }
 
 func (m *mockTerminal) IsClosed() bool { return false }
+
+func (m *mockTerminal) Clipboard() term.Clipboard { return m.board }
 
 var _ term.Terminal = (*mockTerminal)(nil)
 
@@ -154,6 +157,53 @@ func TestUseTerminal(t *testing.T) {
 	// Unmount
 	root.Unmount()
 	scheduler.Flush()
+}
+
+// stubClipboard is a distinct non-nil term.Clipboard for identity checks.
+type stubClipboard struct{ term.Clipboard }
+
+func TestUseClipboard(t *testing.T) {
+	tests := []struct {
+		name  string
+		board term.Clipboard
+	}{
+		{name: "host clipboard", board: &stubClipboard{}},
+		{name: "host without clipboard"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			scheduler := new(kitextest.Scheduler)
+			doc := term.NewDocument()
+			host := &mockTerminal{doc: doc, scheduler: scheduler, board: tc.board}
+			host.bind()
+
+			var got []term.Clipboard
+			probe := kitex.FC("ClipboardProbe", func(_ kitex.NoProps) kitex.Node {
+				got = append(got, ui.UseClipboard())
+
+				return ui.Box(ui.BoxProps{})
+			})
+
+			root := ui.CreateRoot(doc.Body())
+			defer root.Unmount()
+
+			root.Render(probe())
+			scheduler.Flush()
+			root.Render(probe())
+			scheduler.Flush()
+
+			if len(got) < 2 {
+				t.Fatalf("renders = %d, want at least 2", len(got))
+			}
+
+			for i, board := range got {
+				if board != tc.board {
+					t.Errorf("render %d: UseClipboard() = %v, want %v", i, board, tc.board)
+				}
+			}
+		})
+	}
 }
 
 type mockTitleBellTerminal struct {

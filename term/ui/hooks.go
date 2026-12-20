@@ -36,6 +36,33 @@ func UseTerminal() func() term.Terminal {
 	}
 }
 
+// UseClipboard returns the W3C [term.Clipboard] of the terminal host, or nil
+// while the component is unmounted. The same object is returned on every
+// render.
+func UseClipboard() term.Clipboard {
+	getTerm := UseTerminal()
+	cur, setCur := kitex.UseState(currentClipboard(getTerm()))
+	kitex.UseEffectCleanup(func() func() {
+		next := currentClipboard(getTerm())
+		if (next == nil) != (cur() == nil) {
+			setCur(next)
+		}
+
+		return nil
+	})
+
+	return cur()
+}
+
+// currentClipboard returns the clipboard of host, or nil without a host.
+func currentClipboard(host term.Terminal) term.Clipboard {
+	if host == nil {
+		return nil
+	}
+
+	return host.Clipboard()
+}
+
 // UseFocus returns whether the referenced DOM element currently has focus.
 func UseFocus(ref kitex.Ref[dom.Element]) bool {
 	focused, setFocused := kitex.UseState(false)

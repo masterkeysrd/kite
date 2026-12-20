@@ -31,7 +31,7 @@ type WindowConfig struct {
 	ScaleFactor float32
 	// Start freezes frame time until Driver.Advance. Zero uses real time.
 	Start time.Time
-	// App supplies the shared font registry.
+	// App supplies the shared font registry and the StrictClipboard policy.
 	App gfx.AppConfig
 	// Caps selects the simulated window capabilities.
 	Caps backend.Caps

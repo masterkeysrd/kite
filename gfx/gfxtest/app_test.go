@@ -2,10 +2,12 @@ package gfxtest_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -56,6 +58,40 @@ func TestNewAppClipboard(t *testing.T) {
 		if got := string(want.RawItems()[0]["text/plain"]); got != "notes" {
 			t.Fatalf("clipboard = %q", got)
 		}
+	}
+}
+
+func TestNewAppStrictClipboard(t *testing.T) {
+	tests := []struct {
+		name    string
+		strict  bool
+		wantErr error
+	}{
+		{name: "trusted native app", strict: false},
+		{name: "strict W3C policy", strict: true, wantErr: dom.NotAllowedError},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fp := gfxtest.NewDriver()
+			app := gfxtest.NewApp(t, gfx.AppConfig{StrictClipboard: tc.strict}, fp)
+			win := testWindow(app, gfx.WindowConfig{})
+
+			stop := runApp(t, app)
+			waitOpened(t, fp)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			_, err := win.Platform().Clipboard().WriteText("hello").Await(ctx)
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("WriteText() without a gesture error = %v, want %v", err, tc.wantErr)
+			}
+
+			if err := stop(); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+		})
 	}
 }
 

@@ -36,6 +36,11 @@ type AppConfig struct {
 	// Each surface wraps it in its own [Clipboard]. Nil installs the
 	// operating system's clipboard (platform/clipboard).
 	Clipboard ClipboardProvider
+	// StrictClipboard applies the W3C permission model to every clipboard
+	// call. A window must have system focus, reads and writes need transient
+	// user activation, and clipboardchange needs sticky activation. The
+	// zero value trusts the native app and grants every call (creation).
+	StrictClipboard bool
 	// ColorSchemePreference sets the default app-level color-scheme override
 	// inherited by windows and panels that do not specify their own preference.
 	ColorSchemePreference Preference

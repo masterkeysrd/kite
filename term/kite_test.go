@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	internalclip "github.com/masterkeysrd/kite/internal/clipboard"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 )
 
@@ -25,6 +26,7 @@ func TestAppOptions(t *testing.T) {
 	opts := []AppOption{
 		WithOptions(base),
 		WithClipboard(cb),
+		WithStrictClipboard(true),
 		WithInline(true),
 		WithProfiler(true),
 		WithClock(clk),
@@ -40,6 +42,7 @@ func TestAppOptions(t *testing.T) {
 	want := Options{
 		MacroTaskBudget: 13,
 		Clipboard:       cb,
+		ClipboardPolicy: internalclip.Policy{Strict: true},
 		Inline:          true,
 		Profiler:        true,
 		Clock:           clk,
