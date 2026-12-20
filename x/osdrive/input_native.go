@@ -20,6 +20,7 @@ type layoutRuntime struct {
 	list     func() []uintptr
 	current  func() (uintptr, error)
 	activate func(uintptr) error
+	describe func(uintptr) InputSource // Optional; layoutSource when nil.
 }
 
 var positions = keyPositions()
@@ -178,10 +179,18 @@ func layoutSource(handle uintptr) InputSource {
 	return s
 }
 
+func (r layoutRuntime) source(id uintptr) InputSource {
+	if r.describe != nil {
+		return r.describe(id)
+	}
+
+	return layoutSource(id)
+}
+
 func (r layoutRuntime) sources(want InputSource) ([]InputSource, error) {
 	var all []InputSource
 	for _, id := range r.list() {
-		s := layoutSource(id)
+		s := r.source(id)
 		if want.ID == s.ID || want.ID == "" && want.Kind != Current && want.Kind == s.Kind {
 			return nil, r.activate(id)
 		}

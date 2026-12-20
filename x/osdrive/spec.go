@@ -62,6 +62,10 @@ type xLibrary interface {
 	freeKeyboard(keyboard *xKeyboard, which uint32, all int32)
 	//gencabi:sym XkbGetState
 	state(d uintptr, device uint32, out *xState) int32
+	//gencabi:sym XkbLockGroup
+	lockGroup(d uintptr, device, group uint32) int32
+	//gencabi:sym XGetAtomName
+	atomName(d, atom uintptr) *byte
 	//gencabi:sym XkbKeycodeToKeysym
 	symbol(d uintptr, key uint8, group, level int32) uintptr
 	//gencabi:sym XGetKeyboardMapping

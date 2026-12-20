@@ -215,5 +215,3 @@ func Check() Permissions {
 
 	return p
 }
-
-func read(Window, ReadOptions) (*Tree, error) { return nil, ErrUnsupported }

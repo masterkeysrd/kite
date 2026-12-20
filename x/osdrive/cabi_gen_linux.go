@@ -71,6 +71,8 @@ type xLibrary struct {
 	names        func(d uintptr, which uint32, keyboard *xKeyboard) int32
 	freeKeyboard func(keyboard *xKeyboard, which uint32, all int32)
 	state        func(d uintptr, device uint32, out *xState) int32
+	lockGroup    func(d uintptr, device uint32, group uint32) int32
+	atomName     func(d uintptr, atom uintptr) *byte
 	symbol       func(d uintptr, key uint8, group int32, level int32) uintptr
 	mapping      func(d uintptr, key uint8, count int32, width *int32) *uintptr
 	change       func(d uintptr, key int32, width int32, symbols *uintptr, count int32) int32
@@ -235,6 +237,20 @@ func (l *xLibrary) load() error {
 			return fmt.Errorf("osdrive: symbol XkbGetState unavailable: %w", err)
 		}
 		purego.RegisterFunc(&l.state, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XkbLockGroup")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol XkbLockGroup unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.lockGroup, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XGetAtomName")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("osdrive: symbol XGetAtomName unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.atomName, addr)
 	}
 	{
 		addr, err := purego.Dlsym(handle, "XkbKeycodeToKeysym")

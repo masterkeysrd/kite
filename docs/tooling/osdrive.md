@@ -36,10 +36,16 @@ and an EWMH window manager. `Check` tests the display and XTEST, not a screen
 locker. `Request` names missing dependencies. Wayland is unsupported. The guard
 uses `_NET_ACTIVE_WINDOW` and the client's `_NET_WM_PID`; a missing PID denies
 input. These properties are not security credentials. Use a trusted desktop.
-`Focus` requests activation asynchronously. `InputSources` and source selection
-return `ErrUnsupported`. Physical typing uses the active keyboard. Unicode may
-borrow unused keycodes until `Close`; it needs clients that process mapping
-changes and can fail if no slots remain. Wheel pixels approximate discrete steps.
+`Focus` requests activation asynchronously. `InputSources` lists the keyboard's
+XKB layout groups. Each source has the ID `xkb:N` (group index N, 0 to 3) and a
+`Kind` inferred from the group name: US English is `Default`, Japanese,
+Korean and Chinese map to their kinds, and other layouts have no kind and are
+selected by ID. `SelectInputSource` locks the group with `XkbLockGroup`, and
+`Close` restores the group that was active at `Open`. Groups are layouts, not
+IMEs, so a Japanese layout does not start an input method. Physical typing uses
+the active keyboard. Unicode may borrow unused keycodes until `Close`; it needs
+clients that process mapping changes and can fail if no slots remain. Wheel
+pixels approximate discrete steps.
 
 X11 uses RandR geometry relative to the main monitor. Scale comes from positive
 `GDK_SCALE`, then `QT_SCALE_FACTOR`, then `Xft.dpi` divided by 96, otherwise 1.
@@ -48,14 +54,30 @@ use the redirected Composite pixmap if available. Without it a covered region
 returns `ErrUnsupported` instead of unrelated pixels. `OnScreen` reads the root.
 The image reader expects little-endian 32-bit BGRX pixels.
 
-`Window.Read` works on macOS (Accessibility) and **Windows**, and returns
-`ErrUnsupported` on X11 and Wayland. On Windows it walks the UI Automation
+`Window.Read` works on macOS (Accessibility), **Windows** and **Linux X11**, and
+returns `ErrUnsupported` on Wayland. On Windows it walks the UI Automation
 control view through `IUIAutomation`. Roles are UIA control types such as
 `button`, `edit` and `window`. `Actions` lists the supported patterns:
 `Invoke`, `Toggle`, `SetValue`, `Select`, `ExpandCollapse` and `Scroll`.
 Password fields get the `securetextfield` subrole and an empty `Value`. Bounds
 are physical pixels converted to global points. A closed window reports
 `ErrNotFound`; a locked desktop or denied COM access reports `ErrPermission`.
+
+On Linux, `Read` talks AT-SPI2 over D-Bus with a small built-in client (no
+libatspi, no cgo). It finds the accessibility bus from `AT_SPI_BUS_ADDRESS`, or
+by asking the session bus (`DBUS_SESSION_BUS_ADDRESS`, else
+`$XDG_RUNTIME_DIR/bus`) for `org.a11y.Bus.GetAddress`, and authenticates with
+`EXTERNAL`. It matches the window by owner PID and bounds, then walks its
+children. Roles are AT-SPI role names without spaces, such as `pushbutton` and
+`frame`. `Actions` come from the Action interface. `Value` is the text of an
+editable text object or the current value of a range control. Password text gets
+the `securetextfield` subrole and an empty `Value`. A node reports disabled only
+when it has neither the enabled nor the sensitive state; containers and labels
+that never carry them stay enabled. Bounds are screen pixels converted to global
+points. Each call is limited to two seconds and a whole read to twenty, and both
+report `ErrTimeout`. An application must enable accessibility (toolkits do so
+when the bus is running); if the bus is missing, `Read` returns
+`ErrUnsupported`, and a window the bus does not list returns `ErrNotFound`.
 
 `CaptureOptions.Timeout` bounds one capture. Zero or negative selects five
 seconds. A timeout does not cancel a blocked OS call, so synchronous native

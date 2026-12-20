@@ -8,9 +8,12 @@ import (
 )
 
 const (
-	coreKeyboard   = 0x100  // XkbUseCoreKbd
-	keyNamesMask   = 1 << 9 // XkbKeyNamesMask
-	keySymbolsMask = 1 << 1 // XkbKeySymsMask
+	coreKeyboard   = 0x100   // XkbUseCoreKbd
+	keyNamesMask   = 1 << 9  // XkbKeyNamesMask
+	keySymbolsMask = 1 << 1  // XkbKeySymsMask
+	groupNamesMask = 1 << 12 // XkbGroupNamesMask
+
+	maxAtomName = 1 << 12 // Bound untrusted atom names read from the server.
 )
 
 // Prefixes of XkbDescRec and XkbNamesRec through the physical key names.
@@ -23,8 +26,9 @@ type xKeyboard struct {
 }
 
 type xNames struct {
-	_    [5 + 16 + 32 + 4]uintptr // Components, virtual modifiers, indicators and groups.
-	keys *[4]byte
+	_      [5 + 16 + 32]uintptr // Components, virtual modifiers and indicators.
+	groups [xkbGroupCount]uintptr
+	keys   *[4]byte
 }
 
 type xState struct {
@@ -39,9 +43,94 @@ type xInput struct {
 	literal     uint32
 	shift       Mod
 	borrowed    map[uint32]uintptr
+	groups      layoutRuntime
+	reset       func() error
 }
 
-func sources(InputSource) ([]InputSource, error) { return nil, ErrUnsupported }
+// sources lists the XKB layout groups, or selects the matching one when want
+// is set. Selection outlives the connection; Session restores it on Close.
+func sources(want InputSource) ([]InputSource, error) {
+	c, err := connectX()
+	if err != nil {
+		return nil, err
+	}
+	defer c.close()
+
+	layouts, err := c.layouts()
+	if err != nil {
+		return nil, err
+	}
+	all, err := layouts.sources(want)
+	if err != nil {
+		return nil, err
+	}
+
+	return all, c.check()
+}
+
+// layouts reads the group names once and binds the active-group accessors.
+func (c *xConnection) layouts() (layoutRuntime, error) {
+	names, err := c.groupNames()
+	if err != nil {
+		return layoutRuntime{}, err
+	}
+
+	return xkbRuntime(names, c.activeGroup, c.lockGroup), nil
+}
+
+func (c *xConnection) groupNames() ([xkbGroupCount]string, error) {
+	var names [xkbGroupCount]string
+	board := xlib.keymap(c.d, keySymbolsMask, coreKeyboard)
+	if board == nil {
+		return names, ErrUnsupported
+	}
+	defer xlib.freeKeyboard(board, 0, 1)
+
+	status := xlib.names(c.d, groupNamesMask, board)
+	if status != 0 || board.names == nil {
+		return names, ErrUnsupported
+	}
+	for i, atom := range board.names.groups {
+		names[i] = c.atomName(atom)
+	}
+
+	return names, c.check()
+}
+
+func (c *xConnection) atomName(atom uintptr) string {
+	if atom == 0 {
+		return ""
+	}
+	name := xlib.atomName(c.d, atom)
+	if name == nil {
+		return ""
+	}
+	defer xlib.free(name)
+
+	length := 0
+	for length < maxAtomName && *(*byte)(unsafe.Add(unsafe.Pointer(name), length)) != 0 {
+		length++
+	}
+
+	return string(unsafe.Slice(name, length))
+}
+
+func (c *xConnection) activeGroup() (uintptr, error) {
+	var state xState
+	if xlib.state(c.d, coreKeyboard, &state) != 0 {
+		return 0, ErrUnsupported
+	}
+
+	return uintptr(state.group), nil
+}
+
+func (c *xConnection) lockGroup(group uintptr) error {
+	if xlib.lockGroup(c.d, coreKeyboard, uint32(group)) == 0 {
+		return ErrUnsupported
+	}
+
+	return c.check()
+}
 
 func open(g Guard) (*Session, error) {
 	c, err := connectX()
@@ -60,7 +149,37 @@ func open(g Guard) (*Session, error) {
 		return nil, err
 	}
 
-	return &Session{guard: g, send: input.send, restore: input.restore}, nil
+	input.saveLayout()
+
+	return &Session{
+		guard:   g,
+		send:    input.send,
+		restore: input.restore,
+		choose:  input.choose,
+	}, nil
+}
+
+// saveLayout remembers the active XKB group so Close can restore it. Servers
+// without readable group state simply skip the restore.
+func (i *xInput) saveLayout() {
+	layouts, err := i.xConnection.layouts()
+	if err != nil {
+		return
+	}
+	reset, err := layouts.restore()
+	if err != nil {
+		return
+	}
+	i.groups, i.reset = layouts, reset
+}
+
+func (i *xInput) choose(src InputSource) error {
+	if i.groups.list == nil {
+		return ErrUnsupported
+	}
+	_, err := i.groups.sources(src)
+
+	return err
 }
 
 func (i *xInput) loadNames() error {
@@ -190,6 +309,11 @@ func nonzero(v uintptr) bool { return v != 0 }
 
 func (i *xInput) restore() error {
 	defer i.close()
+
+	var layoutErr error
+	if i.reset != nil {
+		layoutErr = i.reset()
+	}
 	for key, symbol := range i.borrowed {
 		row := i.mapping(key)
 		if len(row) > 0 && row[0] == symbol {
@@ -198,7 +322,7 @@ func (i *xInput) restore() error {
 		}
 	}
 
-	return i.check()
+	return errors.Join(layoutErr, i.check())
 }
 
 func (i *xInput) mouse(e MouseEvent) error {

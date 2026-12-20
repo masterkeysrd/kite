@@ -38,10 +38,13 @@
 // restore the original input source.
 //
 // The desktop drivers support macOS, Windows and Linux X11. Window.Read works
-// on macOS (Accessibility) and Windows (UI Automation control view) and
-// returns ErrUnsupported on X11. Windows requires an unlocked
+// on macOS (Accessibility), Windows (UI Automation control view) and X11
+// (AT-SPI2 over D-Bus, through a built-in client). Without a running AT-SPI2
+// bus it returns ErrUnsupported on X11. Windows requires an unlocked
 // interactive desktop and cannot inject into higher-integrity apps. X11 input
-// requires XTEST. InputSources and IME selection are unsupported on X11, as
-// is isolated covered-window capture without a redirected Composite pixmap.
+// requires XTEST. On X11, InputSources lists the XKB layout groups (IDs
+// "xkb:0" to "xkb:3"), SelectInputSource locks one, and Close restores the
+// group active at Open; IME selection is unsupported. Isolated covered-window
+// capture on X11 needs a redirected Composite pixmap.
 // Wayland and systems without a driver report ErrUnsupported.
 package osdrive
