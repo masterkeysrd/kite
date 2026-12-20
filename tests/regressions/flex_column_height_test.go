@@ -1,3 +1,4 @@
+// Regression tests for flex column height — covers wrapping children.
 package regressions
 
 import (
@@ -12,8 +13,10 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
+var _ dom.Node = (*mockTextSource)(nil)
+
 type mockTextSource struct {
-	internaldom.Target
+	internaldom.BaseNode
 	data string
 }
 

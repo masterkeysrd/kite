@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 // WindowControlsDriver holds the callbacks and cached state
@@ -219,12 +220,13 @@ func SetTitleBarStyle(e *Window, style uint8, refused func()) bool {
 	return true
 }
 
-// SetWindowFocused records whether the window has keyboard focus, for
-// titlebars that dim while the window is inactive. It does not notify.
+// SetWindowFocused updates document and titlebar focus on the window loop
+// without dispatching events.
 func SetWindowFocused(e *Window, focused bool) {
 	if e == nil {
 		return
 	}
+	internaldom.SetDocumentFocus(e.doc, focused)
 	e.winCtrlMu.Lock()
 	e.winCtrl.Inactive = !focused
 	e.winCtrlMu.Unlock()

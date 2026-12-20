@@ -12,6 +12,7 @@ var _ dom.Node = (*BaseNode)(nil)
 type BaseNode struct {
 	Target
 
+	serial          uint64
 	name            string
 	kind            dom.Kind
 	self            dom.Node
@@ -237,6 +238,7 @@ func (b *BaseNode) HasChildNodes() bool {
 func (b *BaseNode) ChildNodes() iter.Seq[dom.Node] {
 	b.assertInTask()
 	return func(yield func(dom.Node) bool) {
+		b.assertInTask()
 		for n := b.firstChild; n != nil; {
 			next := n.NextSibling()
 			if !yield(n) {
@@ -255,38 +257,27 @@ func (b *BaseNode) AppendChild(child dom.Node) dom.Node {
 
 func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 	b.assertMutable()
-	if b.kind == dom.KindText {
-		panic("dom: text node does not support children")
-	}
-
-	newBase := treeNode(newChild)
-	if newBase == b {
-		panic("dom: cannot insert a node into itself")
-	}
-
-	var refBase *BaseNode
+	child := treeNode(newChild)
+	b.validateInsertion(child)
 	if ref != nil {
-		refBase = treeNode(ref)
-		if asBase(refBase.parent) != b {
-			panic("dom: reference node is not a child of this node")
+		r := treeNode(ref)
+		if asBase(r.parent) != b {
+			panic(dom.NotFoundError)
 		}
-		if refBase == newBase {
-			return newBase.self
+		if r == child {
+			return child.self
 		}
-		ref = refBase.self
+		ref = r.self
 	}
 
-	newChild = newBase.self
-	if newChild.OwnerDocument() != b.ownerDocument {
-		if newChild.IsConnected() {
-			panic("dom: cross-document insertion of connected nodes is forbidden")
-		}
-		newBase.adopt(b.ownerDocument)
-	}
+	b.insert(child, ref)
 
-	if p := newBase.parent; p != nil {
-		asBase(p).RemoveChild(newChild)
-	}
+	return child.self
+}
+
+func (b *BaseNode) linkBefore(newBase *BaseNode, ref dom.Node) {
+	newChild := newBase.self
+	refBase := asBase(ref)
 	newBase.parent = b.self
 	if b.inUASubtree {
 		setOuterRecursive(newChild, b.outer)
@@ -305,31 +296,29 @@ func (b *BaseNode) InsertBefore(newChild, ref dom.Node) dom.Node {
 		refBase.prev = newChild
 	}
 
-	// Trigger attach walk if connected.
-	if b.connected {
-		if d, ok := b.ownerDocument.(*Document); ok {
-			d.attachWalk(b.self, newChild)
-		}
-	}
-
 	// Propagate style dirty state to the new parent.
 	if de := AsDirtyElement(newChild); de != nil && de.IsDirtyStyle() {
 		b.MarkStyleChildDirty()
 	} else if dn := AsDirty(newChild); dn != nil && dn.HasDirtyStyleChild() {
 		b.MarkStyleChildDirty()
 	}
-
-	b.notifyStructureChange()
-	return newChild
 }
 
+// RemoveChild disconnects and unlinks a direct child.
 func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
 	b.assertMutable()
 	cBase := treeNode(child)
 	if asBase(cBase.parent) != b {
-		panic("dom: node to be removed is not a child of this node")
+		panic(dom.NotFoundError)
 	}
-	child = cBase.self
+	b.unlink(cBase)
+	b.notifyStructureChange()
+
+	return cBase.self
+}
+
+func (b *BaseNode) unlink(cBase *BaseNode) {
+	child := cBase.self
 
 	// Trigger detach walk if connected.
 	if b.connected {
@@ -354,19 +343,18 @@ func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
 	cBase.next = nil
 	cBase.prev = nil
 	cBase.connected = false
-
-	b.notifyStructureChange()
-	return child
 }
 
+// ReplaceChild substitutes a node or fragment for an existing child.
 func (b *BaseNode) ReplaceChild(newChild, oldChild dom.Node) dom.Node {
 	b.assertMutable()
-	treeNode(newChild)
-	ref := oldChild.NextSibling()
-	removed := b.RemoveChild(oldChild)
-	b.InsertBefore(newChild, ref)
+	old := treeNode(oldChild)
+	if asBase(old.parent) != b {
+		panic(dom.NotFoundError)
+	}
+	old.replaceWith([]dom.Node{newChild})
 
-	return removed
+	return old.self
 }
 
 func (b *BaseNode) Contains(descendant dom.Node) bool {
@@ -375,14 +363,10 @@ func (b *BaseNode) Contains(descendant dom.Node) bool {
 	if db == nil {
 		return false
 	}
-	for p := db; p != nil; {
+	db.assertInTask()
+	for p := db; p != nil; p = asBase(p.parent) {
 		if p == b {
 			return true
-		}
-		if p.inUASubtree && p.parent == nil && p.outer != nil {
-			p = asBase(p.outer)
-		} else {
-			p = asBase(p.parent)
 		}
 	}
 	return false

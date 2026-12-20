@@ -357,7 +357,7 @@ type viewportSetter interface {
 // New constructs a standalone window that hosts its own document.
 func New(opts Options) *Window {
 	e := NewForHandle(opts)
-	BindHost(e, e)
+	BindSteppedHost(e, e, nil)
 
 	return e
 }
@@ -748,6 +748,8 @@ func RequestQuit(e *Window) bool {
 
 // NotifyClose fires the final host event on the window loop.
 func NotifyClose(e *Window) {
+	SetWindowFocused(e, false)
+	e.synth.Process(&input.RawFocus{Focused: false})
 	e.emit(event.New(event.EventClose, event.Init{}))
 }
 
@@ -868,6 +870,7 @@ func (e *Window) shutdown() {
 	if e.closed.Swap(true) {
 		return
 	}
+	SetWindowFocused(e, false)
 	defer e.loop.ClearTimeouts()
 	close(e.done)
 	e.blink.stopTimer()

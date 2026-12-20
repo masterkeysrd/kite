@@ -659,6 +659,53 @@ func TestScheduleNeverWaitsForTheLoop(t *testing.T) {
 	}
 }
 
+func TestDocumentHasFocusFollowsWindow(t *testing.T) {
+	app, err := New(headless.New(headless.Config{}), AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := app.CreateWindow(WindowConfig{})
+	t.Cleanup(win.Destroy)
+	panel := app.CreatePanel(PanelConfig{})
+	t.Cleanup(panel.Destroy)
+	popup := app.CreatePopup(win, PopupConfig{})
+	t.Cleanup(popup.Destroy)
+
+	for _, tc := range []struct {
+		name string
+		host *surface
+	}{
+		{name: "window", host: win.surface},
+		{name: "panel", host: panel.surface},
+		{name: "popup", host: popup.surface},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := tc.host.Document()
+			if doc.HasFocus() {
+				t.Fatal("unfocused surface reported focus")
+			}
+			eng := tc.host.host
+			activate := &backend.RawFocusEvent{Focused: true}
+			runtime.DispatchWindow(eng, activate)
+			if !doc.HasFocus() {
+				t.Error("document missed activation")
+			}
+			runtime.NotifyClose(eng)
+			if doc.HasFocus() {
+				t.Error("document retained focus after close")
+			}
+			runtime.DispatchWindow(eng, activate)
+			if !doc.HasFocus() {
+				t.Error("document missed reactivation")
+			}
+			runtime.DispatchWindow(eng, &backend.RawFocusEvent{Focused: false})
+			if doc.HasFocus() {
+				t.Error("document retained focus after blur")
+			}
+		})
+	}
+}
+
 func TestExplicitDispatch(t *testing.T) {
 	app, err := New(newLifecycleBackend(backend.Traits{}), AppConfig{})
 	if err != nil {

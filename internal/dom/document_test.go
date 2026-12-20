@@ -6,6 +6,41 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 )
 
+func TestDocumentAdoption(t *testing.T) {
+	source, target := NewDocument(), NewDocument()
+	host := source.CreateElement("host")
+	leaf := source.CreateTextNode("child")
+	host.Append(leaf)
+	root := source.CreateElement("private")
+	secret := source.CreateElement("secret")
+	root.Append(secret)
+	AttachUARoot(host, root)
+	source.Body().Append(host)
+
+	if secret.GetRootNode() != root || host.Contains(secret) || secret.Matches("*") {
+		t.Error("closed tree boundary crossed")
+	}
+	found := root.QuerySelector("*") != nil || secret.Closest("*") != nil
+	if found || secret.CloneNode(true) != nil {
+		t.Error("private element escaped through public APIs")
+	}
+	if target.AdoptNode(host) != host || host.Parent() != nil || host.IsConnected() {
+		t.Fatal("adoption did not detach in place")
+	}
+	for _, n := range []dom.Node{host, leaf, root, secret} {
+		if n.OwnerDocument() != target {
+			t.Errorf("wrong owner for %s", n.NodeName())
+		}
+	}
+	if target.AdoptNode(secret) != nil || target.AdoptNode(source) != nil {
+		t.Error("adopted a private node or document")
+	}
+	target.Prepend(host)
+	if target.DocumentElement() != host || leaf.Parent() != host || target.HasFocus() {
+		t.Fatal("wrong document state after adoption")
+	}
+}
+
 func TestDocumentBody(t *testing.T) {
 	doc := NewDocument()
 	body := doc.Body()

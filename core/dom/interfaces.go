@@ -17,6 +17,26 @@ const (
 	KindElement
 	// KindText identifies a text leaf.
 	KindText
+	// KindDocumentFragment identifies a detached group of nodes.
+	KindDocumentFragment
+)
+
+// DocumentPosition describes another node relative to the receiver.
+type DocumentPosition uint8
+
+const (
+	// PositionDisconnected means the nodes have different roots.
+	PositionDisconnected DocumentPosition = 0x01
+	// PositionPreceding means the other node comes first.
+	PositionPreceding DocumentPosition = 0x02
+	// PositionFollowing means the other node comes later.
+	PositionFollowing DocumentPosition = 0x04
+	// PositionContains means the other node is an ancestor.
+	PositionContains DocumentPosition = 0x08
+	// PositionContainedBy means the other node is a descendant.
+	PositionContainedBy DocumentPosition = 0x10
+	// PositionImplementationSpecific marks an implementation-defined order.
+	PositionImplementationSpecific DocumentPosition = 0x20
 )
 
 // String returns the category name or "Unknown" on any goroutine.
@@ -28,6 +48,8 @@ func (k Kind) String() string {
 		return "Element"
 	case KindText:
 		return "Text"
+	case KindDocumentFragment:
+		return "DocumentFragment"
 	default:
 		return "Unknown"
 	}
@@ -77,14 +99,74 @@ type Host interface {
 	RequestAnimationFrame(fn func(now time.Time)) (cancel func())
 }
 
-// Node is a document, element or text leaf. Use nodes on the document loop.
+// ParentNode provides public child operations on the document loop.
+type ParentNode interface {
+	// Children iterates direct element children in tree order.
+	Children() iter.Seq[Element]
+	// FirstElementChild returns the first element child or nil.
+	FirstElementChild() Element
+	// LastElementChild returns the last element child or nil.
+	LastElementChild() Element
+	// ChildElementCount counts direct element children.
+	ChildElementCount() int
+	// Prepend moves nodes before the first child, expanding fragments.
+	Prepend(nodes ...Node)
+	// Append moves nodes after the last child, expanding fragments.
+	Append(nodes ...Node)
+	// ReplaceChildren replaces all children with nodes in order.
+	ReplaceChildren(nodes ...Node)
+	// QuerySelector returns the first matching public descendant or nil.
+	QuerySelector(selector string) Element
+	// QuerySelectorAll snapshots matching public descendants in tree order.
+	QuerySelectorAll(selector string) []Element
+}
+
+// NonDocumentTypeChildNode provides element navigation on the document loop.
+type NonDocumentTypeChildNode interface {
+	// NextElementSibling returns the next element sibling or nil.
+	NextElementSibling() Element
+	// PreviousElementSibling returns the previous element sibling or nil.
+	PreviousElementSibling() Element
+}
+
+// ChildNode provides relative mutations shared by elements and text nodes.
+// ReplaceWith has a separate return signature on each type.
+type ChildNode interface {
+	// Before inserts nodes immediately before this node if attached.
+	Before(nodes ...Node)
+	// After inserts nodes immediately after this node if attached.
+	After(nodes ...Node)
+	// Remove detaches this node from its parent, if any.
+	Remove()
+}
+
+// DocumentFragment groups detached nodes under "#document-fragment".
+// Inserting a fragment moves its children and leaves the fragment empty.
+type DocumentFragment interface {
+	Node
+	ParentNode
+	// GetElementByID returns the first public descendant with id or nil.
+	GetElementByID(id string) Element
+}
+
+// Node is a document, fragment, element or text leaf on the document loop.
 type Node interface {
 	EventTarget
+
+	// IsSameNode reports whether other has this node's identity.
+	IsSameNode(other Node) bool
+	// GetRootNode returns the inclusive root without crossing a closed tree.
+	GetRootNode() Node
+	// CompareDocumentPosition describes other relative to this node.
+	CompareDocumentPosition(other Node) DocumentPosition
+	// CloneNode copies this node and, if deep, its public descendants.
+	// Listeners, host state and private control trees are not copied.
+	CloneNode(deep bool) Node
 
 	// Kind returns the node category on the document loop.
 	Kind() Kind
 
-	// NodeName returns the tag, "#text" or "#document" on the document loop.
+	// NodeName returns the tag, "#text", "#document" or "#document-fragment".
 	NodeName() string
 
 	// Parent returns the parent or nil on the document loop.
@@ -151,6 +233,9 @@ type CaretOwner interface {
 // Element is a tagged node with attributes, geometry and focus on the document loop.
 type Element interface {
 	Node
+	ParentNode
+	ChildNode
+	NonDocumentTypeChildNode
 
 	// TagName returns the element's tag on the document loop.
 	TagName() string
@@ -182,9 +267,10 @@ type Element interface {
 	// EachAttribute visits attributes on the document loop until fn returns false.
 	EachAttribute(fn func(name, value string) bool)
 
-	// QuerySelector returns the first matching public descendant or nil on
-	// the document loop.
-	QuerySelector(selector string) Element
+	// Matches reports whether this public element matches selector.
+	Matches(selector string) bool
+	// Closest finds the nearest matching inclusive element ancestor or nil.
+	Closest(selector string) Element
 
 	// ReplaceWith substitutes nodes in order on the document loop and returns
 	// the replaced element. With no parent it does nothing.
@@ -219,6 +305,11 @@ type Element interface {
 // TextNode is a leaf containing character data on the document loop.
 type TextNode interface {
 	Node
+	ChildNode
+	NonDocumentTypeChildNode
+
+	// ReplaceWith substitutes nodes for this leaf if it has a parent.
+	ReplaceWith(nodes ...Node)
 
 	// Data returns the current text on the document loop.
 	Data() string
@@ -284,6 +375,20 @@ type Focusable interface {
 // Document owns a tree and creates nodes during setup or on its owning loop.
 type Document interface {
 	Node
+	ParentNode
+
+	// CreateDocumentFragment makes an empty detached group on the loop.
+	CreateDocumentFragment() DocumentFragment
+	// DocumentElement returns the first direct element child or nil.
+	DocumentElement() Element
+	// AdoptNode detaches node and transfers ownership without copying it.
+	// Documents and private nodes are unsupported and return nil.
+	AdoptNode(node Node) Node
+	// ImportNode makes a detached copy owned by this document. Documents
+	// and private nodes return nil instead of raising NotSupportedError.
+	ImportNode(node Node, deep bool) Node
+	// HasFocus reports host focus, or false for an inactive or unhosted tree.
+	HasFocus() bool
 
 	// CreateElement makes a detached plain element on the document loop.
 	CreateElement(tag string) Element
@@ -328,9 +433,6 @@ type Document interface {
 	// ActiveScope asks the host for its current focus scope on the document
 	// loop. It returns nil without a host.
 	ActiveScope() *FocusScope
-
-	// QuerySelector returns the first matching public element or nil on the document loop.
-	QuerySelector(selector string) Element
 
 	// ShowOverlay adds el to the top layer or changes its stacking order on
 	// the document loop.

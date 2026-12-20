@@ -336,6 +336,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		Changes:  &e.loop,
 		Manager:  e.focusManager,
 	})
+	internaldom.SetDocumentFocus(e.document, true)
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
 	size := b.Size()
@@ -1055,6 +1056,7 @@ func (e *Terminal) shutdownLocked() {
 	}()
 
 	e.loop.RunLifecycle(func() {
+		internaldom.SetDocumentFocus(e.document, false)
 		for _, fn := range hooks {
 			fn()
 		}

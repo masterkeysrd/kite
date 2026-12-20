@@ -126,6 +126,7 @@ func BindHost(e *Window, target dom.Host) {
 // BindSteppedHost connects a stepped test window to its application before use.
 func BindSteppedHost(e *Window, target dom.Host, app event.EventTarget) {
 	BindHost(e, target)
+	SetWindowFocused(e, true)
 	e.steppedApp = app
 }
 

@@ -26,7 +26,7 @@ type OverlayRecord struct {
 // Document is the concrete, exported implementation of Document.
 type Document struct {
 	lifecycle
-	BaseNode
+	parentNode
 	body     dom.Element
 	readOnly bool
 	byID     map[string]dom.Element
@@ -36,6 +36,7 @@ type Document struct {
 
 	runtime       Runtime
 	activeElement dom.Element
+	hasFocus      bool
 	selection     *Selection
 
 	// mutating is the reentrancy guard. It is true while an attach or detach
@@ -84,10 +85,18 @@ func (d *Document) Freeze() { d.readOnly = true }
 
 // NewDocumentWithBody adopts a detached port element as the document's body.
 func NewDocumentWithBody(body dom.Element) *Document {
+	d := newEmptyDocument()
+	SetBody(d, body)
+
+	return d
+}
+
+func newEmptyDocument() *Document {
 	d := &Document{
 		byID:    make(map[string]dom.Element),
 		visited: make(map[any]bool),
 	}
+	d.serial = creationOrder.Add(1)
 	d.self = d
 	d.ownerDocument = d // the document owns itself
 	d.connected = true  // the document is always connected
@@ -95,7 +104,6 @@ func NewDocumentWithBody(body dom.Element) *Document {
 	d.name = "#document"
 	d.needsSync = true
 	d.selection = newSelection(d)
-	SetBody(d, body)
 
 	return d
 }
@@ -110,6 +118,43 @@ func (d *Document) CreateElement(tag string) dom.Element {
 // by this document.
 func (d *Document) CreateTextNode(data string) dom.TextNode {
 	return NewTextNode(d, data, nil)
+}
+
+// HasFocus reports keyboard focus of the presenting host, not a body fallback.
+func (d *Document) HasFocus() bool {
+	d.assertInTask()
+
+	return d.hasFocus
+}
+
+// SetDocumentFocus records the presenting host's input focus on the document loop.
+func SetDocumentFocus(doc dom.Document, focused bool) {
+	d := doc.(*Document)
+	d.assertMutable()
+	d.hasFocus = focused
+}
+
+// DocumentElement returns the first public element, independently of Body.
+func (d *Document) DocumentElement() dom.Element {
+	return d.FirstElementChild()
+}
+
+// AdoptNode detaches a public subtree and changes ownership in place.
+func (d *Document) AdoptNode(node dom.Node) dom.Node {
+	d.assertMutable()
+	b := asBase(node)
+	if b == nil {
+		return nil
+	}
+	b.assertMutable()
+	if b.kind == dom.KindDocument || b.inUASubtree {
+		return nil
+	}
+
+	b.Remove()
+	b.adopt(d)
+
+	return b.self
 }
 
 // GetElementByID returns the Element whose ID equals id, or nil.

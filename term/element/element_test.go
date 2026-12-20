@@ -23,6 +23,37 @@ import (
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
+func TestCloneNode(t *testing.T) {
+	field := element.Input("hi")
+	box := element.Box(field).Style(style.S().Width(style.Cells(7))).Hidden(true)
+	box.OnPress(func() { t.Error("copied an event listener") })
+	copyBox, ok := box.CloneNode(true).(*element.BoxElement)
+	if !ok || copyBox == box || !copyBox.IsHidden() || !copyBox.RawStyle().Equal(box.RawStyle()) {
+		t.Fatal("box clone lost type or author state")
+	}
+	copyBox.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
+	copyField, ok := copyBox.FirstChild().(*element.InputElement)
+	if !ok || copyField == field || copyField.Parent() != copyBox {
+		t.Fatal("wrong control identity")
+	}
+	root := internaldom.UARoot(copyField)
+	if root == nil || root == internaldom.UARoot(field) || copyField.QuerySelector("*") != nil {
+		t.Fatal("expected a private, independent control tree")
+	}
+}
+
+func TestCloneNodeReplacedElement(t *testing.T) {
+	canvas := element.Canvas(3, 2, element.CanvasBlock)
+	clone, ok := canvas.CloneNode(false).(*element.CanvasElement)
+	if !ok || clone == canvas {
+		t.Fatal("expected a new canvas")
+	}
+	content := internaldom.ReplacedContent(clone)
+	if content == nil || content.Content == internaldom.ReplacedContent(canvas).Content {
+		t.Fatal("canvas clone needs independent bitmap storage")
+	}
+}
+
 func TestWidgetPhaseGuard(t *testing.T) {
 	if !internaldom.CheckPhases {
 		t.Skip("requires kitestrict")

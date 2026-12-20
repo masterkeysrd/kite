@@ -16,6 +16,10 @@
 // tree during rendering, but make changes only outside rendering.
 // Parents, queries and event targets use the element you created, even
 // after detachment or adoption. Use the port's element.Custom to define one.
+// A [DocumentFragment] groups detached children. Inserting it transfers its
+// children in tree order and empties it. [ParentNode] queries search public
+// descendants only; [Element.Matches] tests the element itself. Cloning copies
+// public content without listeners, focus or overlay registration.
 // A [Document] owns [Element] and [TextNode] nodes and records selection,
 // overlays and the visible focused element. With no focus, ActiveElement
 // returns the body. IsElementActive includes this fallback; IsElementFocused

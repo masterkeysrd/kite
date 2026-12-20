@@ -15,8 +15,10 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
+var _ dom.Element = (*fakeNode)(nil)
+
 type fakeNode struct {
-	internaldom.Target
+	dom.Element
 	rawStyle            style.Style
 	elementDefaultStyle style.Style // optional per-element-type default
 	intrinsicStyle      style.Style // optional UA-forced intrinsic style

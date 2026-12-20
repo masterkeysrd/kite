@@ -24,6 +24,11 @@ import (
 //	doc.Body().AppendChild(c)
 type Custom[Self any] struct{ elementBase[Self] }
 
+type customOwner[Self any] interface {
+	Element
+	customBase() *Custom[Self]
+}
+
 func (c *Custom[Self]) customBase() *Custom[Self] { return c }
 
 // Init creates a detached element for later adoption, like [Box]. Use
@@ -45,10 +50,7 @@ func (c *Custom[Self]) InitIn(doc dom.Document, self *Self, tag string) {
 		panic("element.Custom.InitIn: nil document")
 	}
 
-	owner, ok := any(self).(interface {
-		Element
-		customBase() *Custom[Self]
-	})
+	owner, ok := any(self).(customOwner[Self])
 	if !ok || self == nil || owner.customBase() != c {
 		panic("element.Custom: Init requires the embedding element")
 	}

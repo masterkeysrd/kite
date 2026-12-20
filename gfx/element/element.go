@@ -317,6 +317,89 @@ func (b *elementBase[Self]) initBase(el elementStorage, self *Self, styles eleme
 	b.self = self
 	b.defaultStyle = styles.Default
 	b.intrinsicStyle = styles.Intrinsic
+	if !internaldom.IsCustom(el) {
+		internaldom.SetElementCloner(el, b.cloneIn)
+	}
+}
+
+func (b *elementBase[Self]) cloneIn(doc dom.Document) dom.Element {
+	clone := freshElement(doc, any(b.self).(Element))
+	if clone != nil {
+		clone.SetStyle(b.rawStyle)
+		clone.SetHidden(b.hidden)
+	}
+
+	return clone
+}
+
+func freshElement(doc dom.Document, source Element) Element {
+	switch el := source.(type) {
+	case *BoxElement:
+		return NewBox(doc)
+	case *TextElement:
+		return NewText(doc)
+	case *SpanElement:
+		return NewSpan(doc)
+	case *BrElement:
+		if el.placeholder {
+			return NewPlaceholderBr(doc)
+		}
+
+		return NewBr(doc)
+	case *LabelElement:
+		return NewLabel(doc)
+	case *ButtonElement:
+		return NewButton(doc)
+	case *ImageElement:
+		return NewImage(doc, el.source)
+	case *ProgressElement:
+		return NewProgress(doc, el.Value())
+	case *CheckboxElement:
+		return NewCheckbox(doc, el.Checked())
+	case *RadioElement:
+		return NewRadio(doc, el.value)
+	case *RadioGroupElement:
+		return NewRadioGroup(doc)
+	case *OptionElement:
+		return NewOption(doc, el.value, el.label)
+	case *SelectElement:
+		return NewSelect(doc)
+	case *TextInputElement:
+		return NewTextInput(doc, el.editor.CommittedValue())
+	case *TextAreaElement:
+		return NewTextArea(doc, el.editor.CommittedValue())
+	case *OverlayElement:
+		return NewOverlay(doc)
+	case *DialogElement:
+		return NewDialog(doc)
+	case *OrderedListElement:
+		return NewOrderedList(doc)
+	case *UnorderedListElement:
+		return NewUnorderedList(doc)
+	case *ListItemElement:
+		return NewListItem(doc)
+	case *TableElement:
+		return NewTable(doc)
+	case *TableSectionElement:
+		switch el.TagName() {
+		case "thead":
+			return NewTableHeader(doc)
+		case "tfoot":
+			return NewTableFooter(doc)
+		}
+
+		return NewTableBody(doc)
+	case *TableRowElement:
+		return NewTableRow(doc)
+	case *TableCellElement:
+		if el.TagName() == "th" {
+			return NewTableHeaderCell(doc)
+		}
+
+		return NewTableCell(doc)
+	}
+
+	return nil
 }
 
 var orphanDocument = internaldom.NewOrphanDocument()

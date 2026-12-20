@@ -737,6 +737,21 @@ func TestEngine_Run_RestoresAfterPanic(t *testing.T) {
 	_ = eng.Run(ctx)
 }
 
+func TestDocumentHasFocusFollowsTerminal(t *testing.T) {
+	e, _ := newTestEngine(t)
+	doc := e.Document()
+	if !doc.HasFocus() {
+		t.Fatal("terminal should start focused")
+	}
+
+	for _, focused := range []bool{false, true} {
+		e.ProcessRawEvent(&backend.RawFocusEvent{Focused: focused})
+		if doc.HasFocus() != focused {
+			t.Errorf("expected document focus %t", focused)
+		}
+	}
+}
+
 // TestEngine_Run_StopHooksMayTouchTheDOM verifies that stop hooks, such as a
 // Kitex root unmounting its tree, run in the loop's task scope however Run
 // ends, so strict builds accept their DOM access.
@@ -765,6 +780,9 @@ func TestEngine_Run_StopHooksMayTouchTheDOM(t *testing.T) {
 			e.Mount(box)
 			touched := false
 			e.AddEventListener(event.EventStop, func(event.Event) {
+				if e.Document().HasFocus() {
+					t.Error("terminal retained focus during stop")
+				}
 				box.AppendChild(element.NewBox(e.Document()))
 				touched = box.FirstChild() != nil
 			})

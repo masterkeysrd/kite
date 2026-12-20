@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/mouse"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
@@ -85,6 +86,7 @@ func (e *Terminal) processInput(raw backend.RawEvent) []input.Result {
 	case *backend.RawResizeEvent:
 		return e.synthesizer.Process(&input.RawResize{Width: float32(r.Width), Height: float32(r.Height)})
 	case *backend.RawFocusEvent:
+		internaldom.SetDocumentFocus(e.document, r.Focused)
 		return e.synthesizer.Process((*input.RawFocus)(r))
 	case *backend.RawColorSchemeEvent:
 		return e.synthesizer.Process((*input.RawColorScheme)(r))

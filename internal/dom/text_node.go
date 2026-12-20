@@ -26,6 +26,7 @@ func NewTextNode(doc dom.Document, data string, self dom.Node) *TextNode {
 // newTextNode allocates a TextNode with the given data and owner document.
 func newTextNode(data string, doc dom.Document, self dom.Node) *TextNode {
 	t := &TextNode{data: data}
+	t.serial = creationOrder.Add(1)
 	t.ownerDocument = doc
 	if self == nil {
 		t.self = t
@@ -54,6 +55,11 @@ func (t *TextNode) SetData(data string) {
 		d.InvalidateTextNodeCache()
 	}
 	t.MarkNeedsSync()
+}
+
+// ReplaceWith substitutes nodes for this leaf when it has a parent.
+func (t *TextNode) ReplaceWith(nodes ...dom.Node) {
+	t.replaceWith(nodes)
 }
 
 // asBase returns the underlying *BaseNode.

@@ -9,8 +9,10 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
+var _ dom.Node = (*mockNode)(nil)
+
 type mockNode struct {
-	internaldom.Target
+	internaldom.BaseNode
 	style             *layout.Style
 	firstChild        layout.Node
 	nextSibling       layout.Node

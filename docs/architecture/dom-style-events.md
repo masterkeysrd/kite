@@ -16,6 +16,22 @@ layout or render packages. `Host.Layout()` returns the engine's `dom.Layout`. `d
 accepts a node or document and returns nil without a host or provider. Like browser layout
 queries, `GetBoundingClientRect` can refresh pending layout. Read geometry on the host loop.
 
+`CreateDocumentFragment` groups detached nodes. Inserting the fragment moves its
+children in order, leaving the fragment empty. `Children` skips text; `ChildNodes`
+includes it. `QuerySelector` and `QuerySelectorAll` search public descendants only.
+Use `Matches` to test the element itself and `Closest` to include its ancestors.
+Selectors support type, universal, ID, class and attribute tests, compounds,
+descendant, child and sibling combinators, and comma-separated lists.
+
+`GetRootNode` and `CompareDocumentPosition` follow logical parent links, not overlay
+or render order. `AdoptNode` detaches the original; `ImportNode` copies into the
+receiving document. Both return nil for document input. `CloneNode(true)` copies
+public descendants. Built-ins create fresh controls; custom elements fall back to
+plain elements. Listeners, focus and overlay registrations stay with the original.
+`DocumentElement` is the first element child, not necessarily `Body`. `HasFocus`
+reports the focus state recorded by the host on the document loop. Unhosted
+documents report false.
+
 The host binds one immutable `internal/dom.Runtime` to the document before publication.
 `Document.Host()` returns the public event target, or nil on an unhosted document. The
 runtime owns the geometry provider. Its loop lends dispatch the path and listener buffers,

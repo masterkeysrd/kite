@@ -1,8 +1,6 @@
 package dom
 
 import (
-	"iter"
-
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 )
@@ -11,7 +9,7 @@ import (
 type Element struct {
 	conditionalStyle bool
 	custom           bool
-	BaseNode
+	parentNode
 	tagName    string
 	id         string
 	class      string
@@ -19,6 +17,7 @@ type Element struct {
 	uaRoot     dom.Node          // closed UA shadow subtree root; nil by default (ADR-009)
 	scroll     *ScrollState
 	loopCache  LoopCache
+	cloner     func(dom.Document) dom.Element
 
 	dirtyStyle bool
 	hovered    bool
@@ -87,6 +86,7 @@ func IsCustom(n dom.Node) bool {
 // newElement allocates an element with the given tag name and owner document.
 func newElement(tag string, doc dom.Document, self dom.Node) *Element {
 	e := &Element{tagName: tag}
+	e.serial = creationOrder.Add(1)
 	e.ownerDocument = doc
 	if self == nil {
 		self = e
@@ -179,7 +179,7 @@ func (e *Element) SetAttribute(name, value string) {
 	if e.attributes == nil {
 		e.attributes = make(map[string]string)
 	}
-	if e.attributes[name] == value {
+	if old, present := e.attributes[name]; present && old == value {
 		return
 	}
 	e.attributes[name] = value
@@ -245,26 +245,9 @@ func (e *Element) EachAttribute(fn func(name, value string) bool) {
 
 // ReplaceWith replaces this element with the given nodes.
 func (e *Element) ReplaceWith(nodes ...dom.Node) dom.Element {
-	e.assertMutable()
-	self := e.self.(dom.Element)
-	if parent := e.parent; parent != nil {
-		ref := e.next
-		parent.RemoveChild(self)
-		for _, n := range nodes {
-			parent.InsertBefore(n, ref)
-		}
-	}
+	e.replaceWith(nodes)
 
-	return self
-}
-
-// ChildNodes (from dom.Node) is implemented by BaseNode.
-
-// Children is a helper that returns only Element children.
-// Deprecated: use ChildNodes() and filter by kind.
-func (e *Element) Children() iter.Seq[dom.Node] {
-	e.assertInTask()
-	return e.ChildNodes()
+	return e.self.(dom.Element)
 }
 
 func (e *Element) IsDirtyStyle() bool {

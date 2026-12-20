@@ -13,6 +13,25 @@ import (
 	"github.com/masterkeysrd/kite/internal/domtest"
 )
 
+func TestCloneNode(t *testing.T) {
+	field := element.TextInput("hi")
+	box := element.Box(field).Style(style.S().Width(style.Px(7))).Hidden(true)
+	box.OnPress(func() { t.Error("copied an event listener") })
+	copyBox, ok := box.CloneNode(true).(*element.BoxElement)
+	if !ok || copyBox == box || !copyBox.IsHidden() || !copyBox.RawStyle().Equal(box.RawStyle()) {
+		t.Fatal("box clone lost type or author state")
+	}
+	copyBox.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
+	copyField, ok := copyBox.FirstChild().(*element.TextInputElement)
+	if !ok || copyField == field || copyField.Parent() != copyBox {
+		t.Fatal("wrong control identity")
+	}
+	root := internaldom.UARoot(copyField)
+	if root == nil || root == internaldom.UARoot(field) || copyField.QuerySelector("*") != nil {
+		t.Fatal("expected a private, independent control tree")
+	}
+}
+
 func TestConcurrentDetachedDispatch(t *testing.T) {
 	for _, typ := range []event.EventType{event.EventChange, event.EventInput} {
 		t.Run(string(typ), func(t *testing.T) {

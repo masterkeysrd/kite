@@ -173,6 +173,9 @@ func TestDispatchWindowFocusChange(t *testing.T) {
 	in, out := &backend.RawFocusEvent{Focused: true}, &backend.RawFocusEvent{Focused: false}
 	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
 	t.Cleanup(e.Close)
+	if !e.Document().HasFocus() {
+		t.Fatal("standalone window should start focused")
+	}
 	DispatchWindow(e, in)
 	for i, step := range []struct {
 		raw  backend.RawEvent
