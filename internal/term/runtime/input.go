@@ -56,7 +56,26 @@ func (e *Terminal) Coalesce(_ engine.InputKey, raw []backend.RawEvent) backend.R
 	return last
 }
 
+// noteActivation records a key or pointer press as user activation of the
+// terminal's clipboard.
+func (e *Terminal) noteActivation(raw backend.RawEvent) {
+	pressed := false
+
+	switch r := raw.(type) {
+	case *backend.RawKeyEvent:
+		pressed = !r.Up
+	case *backend.RawMouseEvent:
+		pressed = r.Action == mouse.ActionDown
+	}
+
+	if pressed {
+		e.clipboard.host.NotifyActivation()
+	}
+}
+
 func (e *Terminal) processInput(raw backend.RawEvent) []input.Result {
+	e.noteActivation(raw)
+
 	switch r := raw.(type) {
 	case *backend.RawMouseEvent:
 		m := &input.RawMouse{

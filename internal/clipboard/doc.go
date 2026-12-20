@@ -12,6 +12,13 @@
 // identifier from a shared [Partition] ([ChangeIDFor]). [MandatoryTypes]
 // picks the formats a clipboardchange event reports.
 //
+// Host sanitizes text/html on the way in and out: [Host.Write] cleans it
+// before it reaches the provider and Item.GetType cleans it unless the read
+// asked for it unsanitized. [Policy] and [Activation] add the W3C permission
+// model: a strict host needs system focus and user activation for reads and
+// writes, and sticky activation for clipboardchange. The zero Policy trusts the
+// application like a native app.
+//
 // The package lives under internal/ because only the port runtimes create
 // hosts; applications use core/clipboard.Clipboard.
 package clipboard

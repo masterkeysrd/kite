@@ -256,7 +256,7 @@ func (h *Host) deliverChange(count uint64, types []string) {
 
 	h.notice.mu.Unlock()
 
-	if fire {
+	if fire && h.allowsChangeEvent() {
 		h.dispatch(event.NewClipboardChangeEvent(event.ClipboardChangeEventInit{
 			Types:    types,
 			ChangeID: ChangeIDFor(count, h.hub.Partition()),

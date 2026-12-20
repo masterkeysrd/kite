@@ -130,6 +130,7 @@ type PlatformServices struct {
 	clipboard *internalclip.Host
 	traits    backend.Traits
 	supported *atomic.Bool
+	policy    internalclip.Policy
 }
 
 // NewPlatformServices captures app resources before any document loop starts.
@@ -170,6 +171,20 @@ func (p *PlatformServices) NotifyClipboardChange() {
 	}
 }
 
+// SetClipboardPolicy selects the clipboard permission policy of every window
+// bound afterwards. Call it before any window starts.
+func (p *PlatformServices) SetClipboardPolicy(policy internalclip.Policy) {
+	p.policy = policy
+}
+
+// NotifyClipboardActivation records a trusted key or pointer press as user
+// activation of this window's clipboard. It runs on the window loop.
+func (p *PlatformServices) NotifyClipboardActivation() {
+	if p.clipboard != nil {
+		p.clipboard.NotifyActivation()
+	}
+}
+
 // syncClipboardFocus tells the window's clipboard whether the window has
 // system focus. It runs on the window loop.
 func (p *PlatformServices) syncClipboardFocus(focused bool) {
@@ -184,6 +199,7 @@ func (p *PlatformServices) bindClipboard(
 	loop scheduler.Scheduler,
 	target dom.EventTarget,
 	dispatch func(dom.Event),
+	now func() time.Time,
 ) *PlatformServices {
 	bound := *p
 	bound.clipboard = nil
@@ -194,6 +210,8 @@ func (p *PlatformServices) bindClipboard(
 			Loop:     loop,
 			Target:   target,
 			Hub:      p.hub,
+			Policy:   p.policy,
+			Now:      now,
 			Dispatch: dispatch,
 		})
 	}
@@ -579,6 +597,7 @@ func (e *Window) initLoop(version uint64) {
 		func(ev dom.Event) {
 			internaldom.FireLocal(e.loop.DispatchState(), ev, clipboardTarget)
 		},
+		func() time.Time { return e.clock.Now() },
 	)
 }
 

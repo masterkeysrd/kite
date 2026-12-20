@@ -113,10 +113,28 @@ func (e *Window) deliverFacts(raw input.RawInput) {
 	}
 }
 
+// noteActivation records a key or primary pointer press as user activation of
+// the window's clipboard.
+func (e *Window) noteActivation(raw input.RawInput) {
+	pressed := false
+
+	switch r := raw.(type) {
+	case *input.RawKey:
+		pressed = !r.Up
+	case *input.RawMouse:
+		pressed = r.Action == mouse.ActionDown
+	}
+
+	if pressed {
+		e.Platform().NotifyClipboardActivation()
+	}
+}
+
 func (e *Window) HandleInput(raw input.RawInput) {
 	if e.IsClosed() {
 		return
 	}
+	e.noteActivation(raw)
 	switch raw := raw.(type) {
 	case *input.RawResize:
 		scale := raw.Scale

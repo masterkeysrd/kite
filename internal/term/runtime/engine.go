@@ -189,6 +189,9 @@ type Options struct {
 	// Clipboard overrides the backend's default OSC 52 clipboard provider
 	// when non-nil. The terminal wraps it in its own W3C clipboard.
 	Clipboard clipboard.Provider
+	// ClipboardPolicy gates the terminal's clipboard. The zero value trusts
+	// the application.
+	ClipboardPolicy internalclip.Policy
 	// NumWorkers is the size of the worker pool (default DefaultWorkers).
 	NumWorkers int
 	// MacroTaskBudget caps macrotasks per frame by count (default DefaultMacroTaskBudget).
@@ -356,6 +359,8 @@ func New(b backend.Backend, opts Options) *Terminal {
 		Provider: provider,
 		Loop:     e.scheduler,
 		Target:   clipboardTarget,
+		Policy:   opts.ClipboardPolicy,
+		Now:      e.clock.Now,
 		Dispatch: func(ev dom.Event) {
 			internaldom.FireLocal(e.loop.DispatchState(), ev, clipboardTarget)
 		},

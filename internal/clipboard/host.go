@@ -6,12 +6,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/blob"
 	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/internal/htmlsanitize"
 )
 
 const (
@@ -42,6 +44,11 @@ type HostConfig struct {
 	// Dispatch delivers clipboardchange events. Hosts pass a function that
 	// fires the event as trusted. Nil dispatches through Target.
 	Dispatch func(dom.Event)
+	// Policy gates reads, writes and clipboardchange. The zero value trusts
+	// the application.
+	Policy Policy
+	// Now is the host clock behind user activation. Nil means [time.Now].
+	Now func() time.Time
 }
 
 // Host is the per-host [coreclip.Clipboard]. It owns the W3C algorithms and
@@ -56,6 +63,9 @@ type Host struct {
 	hub      *Hub
 	fire     func(dom.Event)
 	notice   changeNotice
+
+	policy     Policy
+	activation Activation
 }
 
 var _ coreclip.Clipboard = (*Host)(nil)
@@ -69,7 +79,10 @@ func NewHost(cfg HostConfig) *Host {
 		ctx:         cfg.Context,
 		hub:         cfg.Hub,
 		fire:        cfg.Dispatch,
+		policy:      cfg.Policy,
 	}
+
+	h.activation.Now = cfg.Now
 
 	if h.EventTarget == nil {
 		h.EventTarget = ignoringTarget{}
@@ -107,11 +120,17 @@ func (h *Host) Read() *promise.Promise[[]coreclip.Item] {
 
 // ReadWith is [Host.Read] configured by opts. It rejects with
 // [dom.NotAllowedError] when opts.Unsanitized names any format other than
-// text/html.
+// text/html. Without text/html there, GetType sanitizes text/html data.
 func (h *Host) ReadWith(opts coreclip.ReadOptions) *promise.Promise[[]coreclip.Item] {
 	if err := checkUnsanitized(opts.Unsanitized); err != nil {
 		return failed[[]coreclip.Item](h, err)
 	}
+
+	if err := h.checkRead(); err != nil {
+		return failed[[]coreclip.Item](h, err)
+	}
+
+	rawHTML := len(opts.Unsanitized) > 0
 
 	return runWork(h, func(ctx context.Context) ([]coreclip.Item, error) {
 		count, infos, err := h.provider.Snapshot(ctx)
@@ -119,13 +138,17 @@ func (h *Host) ReadWith(opts coreclip.ReadOptions) *promise.Promise[[]coreclip.I
 			return nil, err
 		}
 
-		return h.lazyItems(count, infos), nil
+		return h.lazyItems(count, infos, rawHTML), nil
 	})
 }
 
 // ReadText resolves with the text/plain data of the first item that has it
 // and rejects with [dom.NotFoundError] when no item does.
 func (h *Host) ReadText() *promise.Promise[string] {
+	if err := h.checkRead(); err != nil {
+		return failed[string](h, err)
+	}
+
 	return runWork(h, func(ctx context.Context) (string, error) {
 		_, infos, err := h.provider.Snapshot(ctx)
 		if err != nil {
@@ -155,6 +178,10 @@ func (h *Host) Write(items ...coreclip.Item) *promise.Void {
 		}
 	}
 
+	if err := h.checkWrite(); err != nil {
+		return failed[promise.None](h, err)
+	}
+
 	items = slices.Clone(items)
 
 	return runWork(h, func(ctx context.Context) (promise.None, error) {
@@ -173,6 +200,10 @@ func (h *Host) Write(items ...coreclip.Item) *promise.Void {
 
 // WriteText replaces the clipboard with one text/plain item.
 func (h *Host) WriteText(text string) *promise.Void {
+	if err := h.checkWrite(); err != nil {
+		return failed[promise.None](h, err)
+	}
+
 	item := coreclip.WriteItem{
 		Representations: []coreclip.WriteRepresentation{{MIME: mimePlain, Data: []byte(text)}},
 	}
@@ -219,7 +250,11 @@ func (h *Host) settle(fn func()) {
 }
 
 // lazyItems builds the items for one snapshot.
-func (h *Host) lazyItems(count uint64, infos []coreclip.ProviderItem) []coreclip.Item {
+func (h *Host) lazyItems(
+	count uint64,
+	infos []coreclip.ProviderItem,
+	rawHTML bool,
+) []coreclip.Item {
 	items := make([]coreclip.Item, len(infos))
 	for index, info := range infos {
 		style, err := normalizeStyle(info.PresentationStyle)
@@ -231,6 +266,7 @@ func (h *Host) lazyItems(count uint64, infos []coreclip.ProviderItem) []coreclip
 			host:              h,
 			index:             index,
 			changeCountAtRead: count,
+			rawHTML:           rawHTML,
 			style:             style,
 			cache:             make(map[formatKey]*promise.Promise[*blob.Blob]),
 		}
@@ -324,7 +360,7 @@ func collectItems(ctx context.Context, items []coreclip.Item) ([]coreclip.WriteI
 			out.Representations = append(out.Representations, coreclip.WriteRepresentation{
 				MIME:     key.essence,
 				IsCustom: key.custom,
-				Data:     data,
+				Data:     sanitizeForKey(key, data),
 			})
 		}
 
@@ -351,6 +387,16 @@ func representationBytes(ctx context.Context, item coreclip.Item, typ string) ([
 	}
 
 	return nil, fmt.Errorf("%w: %w", dom.NotAllowedError, err)
+}
+
+// sanitizeForKey sanitizes the bytes of a well-known text/html format. Other
+// formats, including "web " custom ones and images, pass through.
+func sanitizeForKey(key formatKey, data []byte) []byte {
+	if key.custom || key.essence != mimeHTML {
+		return data
+	}
+
+	return htmlsanitize.Sanitize(data)
 }
 
 // formatKey identifies a representation. Custom formats never collide with
@@ -403,6 +449,7 @@ type lazyItem struct {
 	host              *Host
 	index             int
 	changeCountAtRead uint64
+	rawHTML           bool
 	style             coreclip.PresentationStyle
 	keys              []formatKey
 
@@ -505,6 +552,10 @@ func (it *lazyItem) fetch(key formatKey, mime string, done func(*blob.Blob, erro
 
 		var b *blob.Blob
 		if err == nil {
+			if !it.rawHTML {
+				data = sanitizeForKey(key, data)
+			}
+
 			b = blob.FromBytes(data, mime)
 		}
 

@@ -702,3 +702,96 @@ func TestHostWriteVariadic(t *testing.T) {
 		t.Errorf("RawItems() = %v, want two items", got)
 	}
 }
+
+const dirtyHTML = `<b onclick="x()">a</b><script>evil()</script>`
+
+func TestHostWriteSanitizesHTML(t *testing.T) {
+	memory := coreclip.NewMemory(coreclip.AllFormats)
+	host := newHost(memory)
+
+	item, err := coreclip.NewItem(map[string]coreclip.ItemData{
+		"text/html":     coreclip.StringData(dirtyHTML),
+		"web text/html": coreclip.StringData(dirtyHTML),
+		"image/png":     coreclip.BlobData(blob.FromBytes([]byte("<script>"), "image/png")),
+	})
+	if err != nil {
+		t.Fatalf("NewItem() error = %v", err)
+	}
+
+	if _, err := await(t, host.Write(item)); err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+
+	raw := memory.RawItems()
+	if len(raw) != 1 {
+		t.Fatalf("RawItems() = %v, want one item", raw)
+	}
+
+	wants := map[string]string{
+		"text/html":     "<b>a</b>",
+		"web text/html": dirtyHTML,
+		"image/png":     "<script>",
+	}
+	for mime, want := range wants {
+		if got := string(raw[0][mime]); got != want {
+			t.Errorf("stored %q = %q, want %q", mime, got, want)
+		}
+	}
+}
+
+func TestHostReadSanitizesHTML(t *testing.T) {
+	tests := []struct {
+		name string
+		opts coreclip.ReadOptions
+		mime string
+		want string
+	}{
+		{name: "default html", mime: "text/html", want: "<b>a</b>"},
+		{
+			name: "unsanitized html",
+			opts: coreclip.ReadOptions{Unsanitized: []string{"text/html"}},
+			mime: "text/html",
+			want: dirtyHTML,
+		},
+		{name: "custom html", mime: "web text/html", want: dirtyHTML},
+		{name: "png", mime: "image/png", want: "<script>"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			memory := coreclip.NewMemory(coreclip.AllFormats)
+			memory.Seed(
+				map[string][]byte{"image/png": []byte("<script>")},
+				map[string][]byte{
+					"text/html":     []byte(dirtyHTML),
+					"web text/html": []byte(dirtyHTML),
+				},
+			)
+
+			items, err := await(t, newHost(memory).ReadWith(tc.opts))
+			if err != nil {
+				t.Fatalf("ReadWith() error = %v", err)
+			}
+
+			var got string
+
+			for _, item := range items {
+				if !item.HasType(tc.mime) {
+					continue
+				}
+
+				b, err := await(t, item.GetType(tc.mime))
+				if err != nil {
+					t.Fatalf("GetType(%q) error = %v", tc.mime, err)
+				}
+
+				data, _ := b.Bytes()
+				got = string(data)
+			}
+
+			if got != tc.want {
+				t.Errorf("GetType(%q) = %q, want %q", tc.mime, got, tc.want)
+			}
+		})
+	}
+}
