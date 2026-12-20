@@ -294,6 +294,51 @@ func TestClipboardPasteProtectedWhenClipboardChanges(t *testing.T) {
 	}
 }
 
+func TestClipboardCopyWritesHTML(t *testing.T) {
+	bold := func(dom.Node) CopyStyle { return CopyStyle{Bold: true} }
+
+	for _, tc := range []struct {
+		name     string
+		styleOf  func(dom.Node) CopyStyle
+		wantHTML string
+	}{
+		{
+			name:     "styled selection",
+			styleOf:  bold,
+			wantHTML: `<span style="font-weight:700">Clipboard</span>`,
+		},
+		{name: "no style callback"},
+		{
+			name:    "plain text",
+			styleOf: func(dom.Node) CopyStyle { return CopyStyle{} },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newClipboardFixture(t, true)
+
+			RunClipboardAction(ClipboardAction{
+				Document: f.doc,
+				Provider: f.board,
+				Type:     event.EventCopy,
+				StyleOf:  tc.styleOf,
+			})
+
+			items := f.board.RawItems()
+			if len(items) != 1 {
+				t.Fatalf("items = %d, want one", len(items))
+			}
+			if got := string(items[0]["text/plain"]); got != "Clipboard" {
+				t.Errorf("text/plain = %q, want %q", got, "Clipboard")
+			}
+
+			gotHTML, hasHTML := items[0]["text/html"]
+			if hasHTML != (tc.wantHTML != "") || string(gotHTML) != tc.wantHTML {
+				t.Errorf("text/html = %q (present %v), want %q", gotHTML, hasHTML, tc.wantHTML)
+			}
+		})
+	}
+}
+
 func TestClipboardQueueKeepsOrder(t *testing.T) {
 	var queue ClipboardQueue
 	var got []int

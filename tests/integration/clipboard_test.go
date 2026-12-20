@@ -15,12 +15,14 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	gfxbackend "github.com/masterkeysrd/kite/gfx/backend"
 	gfxelement "github.com/masterkeysrd/kite/gfx/element"
+	gfxstyle "github.com/masterkeysrd/kite/gfx/style"
 	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	termruntime "github.com/masterkeysrd/kite/internal/term/runtime"
 	termbackend "github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	termelement "github.com/masterkeysrd/kite/term/element"
+	termstyle "github.com/masterkeysrd/kite/term/style"
 )
 
 const clipboardWait = 2 * time.Second
@@ -459,5 +461,126 @@ func TestHostSyntheticClipboardEventsAreInert(t *testing.T) {
 				t.Errorf("calls=%v value=%q; want synthetic events to be inert", calls, h.value())
 			}
 		})
+	}
+}
+
+// copyDocHost is a window whose only content is one span of selectable text.
+type copyDocHost struct {
+	doc   dom.Document
+	text  dom.Node
+	press func(key.Key)
+	flush func()
+}
+
+const styledCopyText = "Bold italic"
+
+func newCopyDocHost(
+	t *testing.T,
+	port string,
+	board clipboard.Provider,
+	styled bool,
+) copyDocHost {
+	t.Helper()
+
+	if port == "term" {
+		app := termruntime.New(headless.New(80, 24), termruntime.Options{Clipboard: board})
+		t.Cleanup(app.Stop)
+
+		span := termelement.Span(styledCopyText)
+		if styled {
+			span.Style(termstyle.S().Bold(true).Italic(true))
+		}
+
+		app.Mount(termelement.Box(span))
+		settleFrames(app.Frame)
+
+		return copyDocHost{
+			doc:   app.Document(),
+			text:  span.FirstChild(),
+			press: func(k key.Key) { app.ProcessRawEvent(&termbackend.RawKeyEvent{Key: k}) },
+			flush: func() { settleFrames(app.Frame) },
+		}
+	}
+
+	win := gfxruntime.New(gfxruntime.Options{
+		Width: 360, Height: 160, ScaleFactor: 1,
+		Platform: gfxruntime.NewPlatformServices(board, gfxbackend.Traits{}, nil),
+	})
+	win.Bind(new(gputest.Recorder))
+	t.Cleanup(win.Close)
+
+	span := gfxelement.Span(styledCopyText)
+	if styled {
+		span.Style(gfxstyle.S().
+			FontWeight(gfxstyle.FontWeightBold).
+			FontStyle(gfxstyle.FontStyleItalic))
+	}
+
+	win.Mount(gfxelement.Box(span))
+	settleFrames(func() { win.StepFrame() })
+
+	return copyDocHost{
+		doc:   win.Document(),
+		text:  span.FirstChild(),
+		press: func(k key.Key) { win.HandleBackendInput(&gfxbackend.RawKeyEvent{Key: k}) },
+		flush: func() { settleFrames(func() { win.StepFrame() }) },
+	}
+}
+
+func TestHostCopyDocumentSelectionHTML(t *testing.T) {
+	for _, port := range []string{"gfx", "term"} {
+		for _, styled := range []bool{true, false} {
+			name := port + "/plain"
+			if styled {
+				name = port + "/styled"
+			}
+
+			t.Run(name, func(t *testing.T) {
+				assertCopyDocumentSelectionHTML(t, port, styled)
+			})
+		}
+	}
+}
+
+func assertCopyDocumentSelectionHTML(t *testing.T, port string, styled bool) {
+	t.Helper()
+
+	board := clipboard.NewMemory(clipboard.AllFormats)
+	h := newCopyDocHost(t, port, board, styled)
+
+	sel := h.doc.Selection()
+	length := len([]rune(styledCopyText))
+	if err := sel.SetBaseAndExtent(h.text, 0, h.text, length); err != nil {
+		t.Fatal(err)
+	}
+
+	h.press(ctrl('c'))
+	domtest.Eventually(t, func() bool {
+		h.flush()
+
+		return len(board.RawItems()) == 1
+	}, clipboardWait)
+
+	item := firstItem(board)
+	if got := string(item["text/plain"]); got != styledCopyText {
+		t.Errorf("text/plain = %q, want %q", got, styledCopyText)
+	}
+
+	markup, hasHTML := item["text/html"]
+	if hasHTML != styled {
+		t.Fatalf("text/html present = %v, want %v", hasHTML, styled)
+	}
+	if !styled {
+		return
+	}
+
+	for _, want := range []string{
+		"font-weight:700",
+		"font-style:italic",
+		styledCopyText,
+	} {
+		if !bytes.Contains(markup, []byte(want)) {
+			t.Errorf("text/html = %q, want it to contain %q", markup, want)
+		}
 	}
 }

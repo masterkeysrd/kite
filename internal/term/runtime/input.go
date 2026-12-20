@@ -166,5 +166,7 @@ func (e *Terminal) runClipboardAction(action event.EventType, raw string, hasRaw
 		Type:       action,
 		RawText:    raw,
 		HasRawText: hasRaw,
+		StyleOf:    e.copyStyler(),
+		Selectable: e.copySelectable(),
 	})
 }

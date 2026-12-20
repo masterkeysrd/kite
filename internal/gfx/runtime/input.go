@@ -340,6 +340,8 @@ func (e *Window) runClipboardAction(action event.EventType, raw string, hasRaw b
 		Type:       action,
 		RawText:    raw,
 		HasRawText: hasRaw,
+		StyleOf:    e.copyStyler(),
+		Selectable: e.copySelectable(),
 	})
 }
 

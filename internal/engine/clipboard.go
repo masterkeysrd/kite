@@ -57,6 +57,12 @@ type ClipboardAction struct {
 	RawText string
 	// HasRawText reports that RawText carries the pasted data.
 	HasRawText bool
+	// StyleOf resolves the formatting of an element for the text/html form
+	// of a default copy. A nil StyleOf writes text/plain only.
+	StyleOf func(dom.Node) CopyStyle
+	// Selectable reports whether the text of a node may be copied. It should
+	// match the check Selection.String applies.
+	Selectable func(dom.Node) bool
 }
 
 // RunClipboardAction runs a on the host loop. A paste that must read the
@@ -92,7 +98,21 @@ func (a ClipboardAction) copy() {
 		return
 	}
 
-	a.writeText(selectedClipboardText(a.Document, target))
+	a.writeSelection(target)
+}
+
+// writeSelection writes what a default copy takes from target. A document
+// selection with formatting also carries a text/html representation.
+func (a ClipboardAction) writeSelection(target dom.Node) {
+	plain := selectedClipboardText(a.Document, target)
+	if internaldom.EditableClipboardOf(target) != nil {
+		a.writeText(plain)
+
+		return
+	}
+
+	markup := SerializeSelectionHTML(a.Document, a.StyleOf, a.Selectable)
+	a.writeRich(plain, markup)
 }
 
 // cut runs the cut action. Only an unprevented cut on an enabled editable
@@ -188,6 +208,12 @@ func (a ClipboardAction) deliverPaste(snapshot pasteSnapshot) {
 // writeText replaces the clipboard with plain text. Empty text changes
 // nothing.
 func (a ClipboardAction) writeText(text string) {
+	a.writeRich(text, "")
+}
+
+// writeRich replaces the clipboard with one item holding text/plain and, when
+// markup is not empty, text/html. Empty text changes nothing.
+func (a ClipboardAction) writeRich(text, markup string) {
 	if a.Provider == nil || text == "" {
 		return
 	}
@@ -196,6 +222,12 @@ func (a ClipboardAction) writeText(text string) {
 		Representations: []clipboard.WriteRepresentation{
 			{MIME: mimePlain, Data: []byte(text)},
 		},
+	}
+	if markup != "" {
+		item.Representations = append(item.Representations, clipboard.WriteRepresentation{
+			MIME: mimeHTML,
+			Data: []byte(markup),
+		})
 	}
 
 	a.submit(func(ctx context.Context) {
