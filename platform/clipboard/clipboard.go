@@ -17,7 +17,8 @@ var ErrUnsupported = errors.New("clipboard: unsupported platform or format")
 // errNotPresent reports a format the clipboard does not hold.
 var errNotPresent = errors.New("clipboard: format not present")
 
-// payloads holds the representations of one item keyed by MIME type.
+// payloads holds the representations of one item keyed by MIME type. A "web "
+// custom format is keyed by its [coreclip.CustomPrefix] type string.
 type payloads map[string][]byte
 
 // formats returns the MIME types in lexical order.
@@ -60,7 +61,7 @@ type platformBackend interface {
 
 // SystemProvider is the host operating system clipboard as a raw
 // [coreclip.Provider]. It holds one item with several MIME types where the
-// system allows, and has no "web " custom formats yet.
+// system allows, and "web " custom formats where the system has a format map.
 type SystemProvider struct {
 	backend platformBackend
 }
@@ -89,10 +90,10 @@ func (p *SystemProvider) Snapshot(
 	}
 
 	var item coreclip.ProviderItem
-	for _, mime := range dedupeStrings(formats) {
-		mime = strings.ToLower(mime)
-		if !slices.Contains(item.Types, coreclip.Representation{MIME: mime}) {
-			item.Types = append(item.Types, coreclip.Representation{MIME: mime})
+	for _, format := range dedupeStrings(formats) {
+		rep := representationOf(format)
+		if !slices.Contains(item.Types, rep) {
+			item.Types = append(item.Types, rep)
 		}
 	}
 
@@ -103,24 +104,28 @@ func (p *SystemProvider) Snapshot(
 	return count, []coreclip.ProviderItem{item}, nil
 }
 
-// ReadRepresentation reads one payload of the system item. Only item 0 and
-// well-known formats exist.
+// ReadRepresentation reads one payload of the system item. Only item 0
+// exists. A "web " custom format is read through the OS format map.
 func (p *SystemProvider) ReadRepresentation(
 	ctx context.Context,
 	itemIndex int,
 	mime string,
 	isCustom bool,
 ) ([]byte, error) {
-	if itemIndex != 0 || isCustom {
+	if itemIndex != 0 {
 		return nil, errNotPresent
+	}
+
+	if isCustom {
+		mime = coreclip.CustomType(mime)
 	}
 
 	return p.backend.read(ctx, mime)
 }
 
 // Write replaces the clipboard with the first item. The system clipboard
-// holds one item, so later items are dropped. A "web " custom format fails
-// with [ErrUnsupported].
+// holds one item, so later items are dropped. "web " custom formats travel
+// through the OS format map on platforms that have one.
 func (p *SystemProvider) Write(ctx context.Context, items []coreclip.WriteItem) error {
 	if len(items) == 0 {
 		return p.backend.clear(ctx)
@@ -128,11 +133,12 @@ func (p *SystemProvider) Write(ctx context.Context, items []coreclip.WriteItem) 
 
 	set := make(payloads, len(items[0].Representations))
 	for _, rep := range items[0].Representations {
+		key := rep.MIME
 		if rep.IsCustom {
-			return ErrUnsupported
+			key = coreclip.CustomType(rep.MIME)
 		}
 
-		set[rep.MIME] = slices.Clone(rep.Data)
+		set[key] = slices.Clone(rep.Data)
 	}
 
 	if len(set) == 0 {
@@ -158,6 +164,16 @@ func (c *changeCounter) changeCount() uint64 { return c.count.Load() }
 
 // bump records one local change.
 func (c *changeCounter) bump() { c.count.Add(1) }
+
+// representationOf turns a backend format key into a representation. A key
+// with the "web " prefix is a custom format.
+func representationOf(format string) coreclip.Representation {
+	if mime, ok := coreclip.ParseCustomType(format); ok {
+		return coreclip.Representation{MIME: strings.ToLower(mime), IsCustom: true}
+	}
+
+	return coreclip.Representation{MIME: strings.ToLower(format)}
+}
 
 func dedupeStrings(in []string) []string {
 	var out []string

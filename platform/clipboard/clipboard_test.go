@@ -173,23 +173,43 @@ func TestSystemProviderWrite(t *testing.T) {
 	}
 }
 
-func TestSystemProviderWriteRejectsCustomFormats(t *testing.T) {
+func TestSystemProviderCustomFormats(t *testing.T) {
 	t.Parallel()
 
-	backend := &fakePlatformBackend{items: payloads{"text/plain": []byte("keep")}}
+	ctx := t.Context()
+	backend := &fakePlatformBackend{}
 	provider := &SystemProvider{backend: backend}
 
-	err := provider.Write(t.Context(), []coreclip.WriteItem{
+	err := provider.Write(ctx, []coreclip.WriteItem{
 		{Representations: []coreclip.WriteRepresentation{
 			{MIME: "text/plain", Data: []byte("x")},
 			{MIME: "text/x-mine", IsCustom: true, Data: []byte("y")},
 		}},
 	})
-	if !errors.Is(err, ErrUnsupported) {
-		t.Fatalf("Write error = %v, want ErrUnsupported", err)
+	if err != nil {
+		t.Fatalf("Write error: %v", err)
 	}
-	if string(backend.items["text/plain"]) != "keep" {
-		t.Error("rejected Write modified the clipboard")
+
+	if string(backend.items["web text/x-mine"]) != "y" {
+		t.Fatalf("backend items = %v, want the prefixed custom key", backend.items)
+	}
+
+	_, items, err := provider.Snapshot(ctx)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("Snapshot = %v, %v; want one item", items, err)
+	}
+
+	want := []coreclip.Representation{
+		{MIME: "text/plain"},
+		{MIME: "text/x-mine", IsCustom: true},
+	}
+	if !slices.Equal(items[0].Types, want) {
+		t.Fatalf("Snapshot types = %v, want %v", items[0].Types, want)
+	}
+
+	data, err := provider.ReadRepresentation(ctx, 0, "text/x-mine", true)
+	if err != nil || string(data) != "y" {
+		t.Fatalf("read custom = (%q, %v), want (y, nil)", data, err)
 	}
 }
 

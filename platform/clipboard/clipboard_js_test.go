@@ -25,6 +25,7 @@ func installClipboard(t *testing.T) js.Value {
 			}
 
 			async getType(mime) {
+				clipboard.getTypeCalls++;
 				return this.payloads[mime];
 			}
 		}
@@ -33,6 +34,8 @@ func installClipboard(t *testing.T) js.Value {
 			text: '',
 			items: [],
 			writes: 0,
+			reads: 0,
+			getTypeCalls: 0,
 
 			async writeText(text) {
 				this.writes++;
@@ -52,6 +55,7 @@ func installClipboard(t *testing.T) js.Value {
 			},
 
 			async read() {
+				this.reads++;
 				return this.items;
 			}
 		};
@@ -126,6 +130,139 @@ func TestBrowserClipboardRoundTrip(t *testing.T) {
 	_, err = provider.ReadRepresentation(ctx, 0, "text/html", false)
 	if !errors.Is(err, errNotPresent) {
 		t.Fatalf("read text/html error = %v, want errNotPresent", err)
+	}
+}
+
+func TestBrowserSnapshotIsLazy(t *testing.T) {
+	mock := installClipboard(t)
+	provider := New()
+	ctx := t.Context()
+
+	err := provider.Write(ctx, []coreclip.WriteItem{{
+		Representations: []coreclip.WriteRepresentation{
+			{MIME: "text/plain", Data: []byte("plain")},
+			{MIME: "text/html", Data: []byte("<b>plain</b>")},
+			{MIME: "image/svg+xml", Data: []byte("<svg/>")},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, items, err := provider.Snapshot(ctx)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("Snapshot = %v, %v", items, err)
+	}
+
+	if calls := mock.Get("getTypeCalls").Int(); calls != 0 {
+		t.Fatalf("Snapshot called getType %d times, want 0", calls)
+	}
+
+	want := []coreclip.Representation{
+		{MIME: "image/svg+xml"}, {MIME: "text/html"}, {MIME: "text/plain"},
+	}
+	got := slices.Clone(items[0].Types)
+	slices.SortFunc(got, func(a, b coreclip.Representation) int {
+		return strings.Compare(a.MIME, b.MIME)
+	})
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("Snapshot types = %v, want %v", got, want)
+	}
+
+	reads := mock.Get("reads").Int()
+
+	svg, err := provider.ReadRepresentation(ctx, 0, "image/svg+xml", false)
+	if err != nil || string(svg) != "<svg/>" {
+		t.Fatalf("read svg = %q, %v", svg, err)
+	}
+
+	if calls := mock.Get("getTypeCalls").Int(); calls != 1 {
+		t.Fatalf("getType called %d times after one read, want 1", calls)
+	}
+
+	if mock.Get("reads").Int() != reads {
+		t.Fatal("ReadRepresentation read the clipboard again instead of using the snapshot")
+	}
+}
+
+func TestBrowserSnapshotReleasedOnWrite(t *testing.T) {
+	installClipboard(t)
+	provider := New()
+	ctx := t.Context()
+
+	rich := []coreclip.WriteItem{{
+		Representations: []coreclip.WriteRepresentation{
+			{MIME: "text/plain", Data: []byte("one")},
+			{MIME: "text/html", Data: []byte("one")},
+		},
+	}}
+	if err := provider.Write(ctx, rich); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := provider.Snapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	rich[0].Representations[1].Data = []byte("two")
+	if err := provider.Write(ctx, rich); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := provider.ReadRepresentation(ctx, 0, "text/html", false)
+	if err != nil || string(got) != "two" {
+		t.Fatalf("read after rewrite = %q, %v; want two", got, err)
+	}
+}
+
+func TestBrowserCustomFormatPassthrough(t *testing.T) {
+	mock := installClipboard(t)
+	provider := New()
+	ctx := t.Context()
+
+	err := provider.Write(ctx, []coreclip.WriteItem{{
+		Representations: []coreclip.WriteRepresentation{
+			{MIME: "text/plain", Data: []byte("plain")},
+			{MIME: "application/x-note", IsCustom: true, Data: []byte("custom")},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	types := mock.Get("items").Index(0).Get("types")
+	if !types.Call("includes", "web application/x-note").Bool() {
+		t.Fatal("browser item lacks the native \"web \" type")
+	}
+
+	blob := mock.Get("items").Index(0).Get("payloads").Get("web application/x-note")
+	if blobType := blob.Get("type").String(); blobType != "application/x-note" {
+		t.Fatalf("custom blob type = %q, want application/x-note", blobType)
+	}
+
+	_, items, err := provider.Snapshot(ctx)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("Snapshot = %v, %v", items, err)
+	}
+
+	custom := coreclip.Representation{MIME: "application/x-note", IsCustom: true}
+	if !slices.Contains(items[0].Types, custom) {
+		t.Fatalf("Snapshot types = %v, want %v", items[0].Types, custom)
+	}
+
+	if calls := mock.Get("getTypeCalls").Int(); calls != 0 {
+		t.Fatalf("Snapshot called getType %d times, want 0", calls)
+	}
+
+	data, err := provider.ReadRepresentation(ctx, 0, "application/x-note", true)
+	if err != nil || string(data) != "custom" {
+		t.Fatalf("read custom = %q, %v", data, err)
+	}
+
+	_, err = provider.ReadRepresentation(ctx, 0, "application/x-note", false)
+	if !errors.Is(err, errNotPresent) {
+		t.Fatalf("read of the plain type error = %v, want errNotPresent", err)
 	}
 }
 

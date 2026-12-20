@@ -5,15 +5,68 @@ package clipboard
 import (
 	"context"
 	"errors"
+	"sync"
 	"syscall/js"
+
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 )
 
-type browserBackend struct{ *changeCounter }
+type browserBackend struct {
+	*changeCounter
+	snapshot *browserSnapshot
+}
 
 var _ platformBackend = browserBackend{}
 
 func newPlatformBackend() platformBackend {
-	return browserBackend{changeCounter: new(changeCounter)}
+	return browserBackend{
+		changeCounter: new(changeCounter),
+		snapshot:      new(browserSnapshot),
+	}
+}
+
+// browserSnapshot retains the ClipboardItem array of the latest listFormats
+// call so reads call getType lazily on the same items instead of reading the
+// clipboard again.
+type browserSnapshot struct {
+	mu    sync.Mutex
+	items js.Value
+	count uint64
+	held  bool
+}
+
+// retain replaces the retained items.
+func (s *browserSnapshot) retain(items js.Value, count uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.items = items
+	s.count = count
+	s.held = true
+}
+
+// release drops the retained items so the JS objects can be collected.
+func (s *browserSnapshot) release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.items = js.Undefined()
+	s.count = 0
+	s.held = false
+}
+
+// current returns the retained items while the clipboard has not changed
+// locally since they were read. A stale snapshot is released.
+func (s *browserSnapshot) current(count uint64) (js.Value, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.held && s.count != count {
+		s.items = js.Undefined()
+		s.held = false
+	}
+
+	return s.items, s.held
 }
 
 func browserClipboard(ctx context.Context) (js.Value, error) {
@@ -93,12 +146,16 @@ func awaitWithRelease(
 	}
 }
 
-func (browserBackend) listFormats(ctx context.Context) (formats []string, err error) {
+// listFormats reads the clipboard items and returns their types. It never
+// calls getType: the items are retained for later reads.
+func (b browserBackend) listFormats(ctx context.Context) (formats []string, err error) {
 	defer catchException(&err)
 	clipboard, err := browserClipboard(ctx)
 	if err != nil {
 		return nil, err
 	}
+
+	b.snapshot.release()
 
 	if clipboard.Get("read").Type() != js.TypeFunction {
 		if clipboard.Get("readText").Type() == js.TypeFunction {
@@ -107,10 +164,15 @@ func (browserBackend) listFormats(ctx context.Context) (formats []string, err er
 		return nil, ErrUnsupported
 	}
 
+	count := b.changeCount()
+
 	items, err := await(ctx, clipboard.Call("read"))
 	if err != nil {
 		return nil, err
 	}
+
+	b.snapshot.retain(items, count)
+
 	for index := range items.Length() {
 		types := items.Index(index).Get("types")
 		for format := range types.Length() {
@@ -120,11 +182,18 @@ func (browserBackend) listFormats(ctx context.Context) (formats []string, err er
 	return formats, nil
 }
 
-func (browserBackend) read(ctx context.Context, mime string) (data []byte, err error) {
+// read returns one format. mime is the JS clipboard type, so a "web " custom
+// format keeps its prefix. It calls getType on the items retained by the last
+// listFormats, and reads the clipboard afresh only when none are retained.
+func (b browserBackend) read(ctx context.Context, mime string) (data []byte, err error) {
 	defer catchException(&err)
 	clipboard, err := browserClipboard(ctx)
 	if err != nil {
 		return nil, err
+	}
+
+	if items, ok := b.snapshot.current(b.changeCount()); ok {
+		return readBrowserType(ctx, items, mime)
 	}
 
 	if mime == "text/plain" && clipboard.Get("readText").Type() == js.TypeFunction {
@@ -142,23 +211,30 @@ func (browserBackend) read(ctx context.Context, mime string) (data []byte, err e
 	if err != nil {
 		return nil, err
 	}
+
+	return readBrowserType(ctx, items, mime)
+}
+
+// readBrowserType reads one type from the first ClipboardItem that holds it.
+func readBrowserType(ctx context.Context, items js.Value, jsType string) ([]byte, error) {
 	for index := range items.Length() {
 		item := items.Index(index)
-		if !item.Get("types").Call("includes", mime).Bool() {
+		if !item.Get("types").Call("includes", jsType).Bool() {
 			continue
 		}
 
-		blob, err := await(ctx, item.Call("getType", mime))
+		blob, err := await(ctx, item.Call("getType", jsType))
 		if err != nil {
 			return nil, err
 		}
+
 		buffer, err := await(ctx, blob.Call("arrayBuffer"))
 		if err != nil {
 			return nil, err
 		}
 
 		bytes := js.Global().Get("Uint8Array").New(buffer)
-		data = make([]byte, bytes.Length())
+		data := make([]byte, bytes.Length())
 		js.CopyBytesToGo(data, bytes)
 
 		return data, nil
@@ -173,6 +249,8 @@ func (b browserBackend) clear(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
+
+	b.snapshot.release()
 
 	if board.Get("writeText").Type() != js.TypeFunction {
 		return ErrUnsupported
@@ -198,6 +276,8 @@ func (b browserBackend) write(ctx context.Context, item payloads) (kept []string
 	if err != nil {
 		return nil, err
 	}
+
+	b.snapshot.release()
 
 	ctor := js.Global().Get("ClipboardItem")
 	blob := js.Global().Get("Blob")
@@ -225,7 +305,9 @@ func (b browserBackend) write(ctx context.Context, item payloads) (kept []string
 		data := item[mime]
 		bytes := js.Global().Get("Uint8Array").New(len(data))
 		js.CopyBytesToJS(bytes, data)
-		payloads.Set(mime, blob.New([]any{bytes}, map[string]any{"type": mime}))
+
+		blobType, _ := coreclip.ParseCustomType(mime)
+		payloads.Set(mime, blob.New([]any{bytes}, map[string]any{"type": blobType}))
 		formats = append(formats, mime)
 	}
 	if len(formats) == 0 {
@@ -245,5 +327,14 @@ func browserSupports(ctor js.Value, mime string) bool {
 		return ctor.Call("supports", mime).Bool()
 	}
 
-	return mime == "text/plain" || mime == "text/html" || mime == "image/png"
+	if isCustomKey(mime) {
+		return true
+	}
+
+	switch mime {
+	case "text/plain", "text/html", "image/png", "image/svg+xml":
+		return true
+	default:
+		return false
+	}
 }
