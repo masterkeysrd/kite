@@ -16,6 +16,7 @@ type testHost struct {
 	scratch    DispatchScratch
 	now        time.Time
 	timeouts   Timeouts
+	captureOut []dom.Node
 }
 
 func (h *testHost) realm() Realm {
@@ -58,15 +59,29 @@ func (h *testHost) CaretLayout() CaretLayout { return nil }
 func (h *testHost) IsUserSelectable(n dom.Node) bool {
 	return h.selectable == nil || h.selectable(n)
 }
-func (h *testHost) RequestFocus(el dom.Element)                { h.record(el) }
-func (h *testHost) FocusLeaving(dom.Node)                      { h.record(nil) }
-func (*testHost) FocusNext() bool                              { return false }
-func (*testHost) FocusPrev() bool                              { return false }
-func (*testHost) NavigateFocus(dom.Direction) bool             { return false }
-func (*testHost) PushScope(*dom.FocusScope)                    {}
-func (*testHost) PopScope()                                    {}
-func (*testHost) ActiveScope() *dom.FocusScope                 { return nil }
-func (*testHost) Loop() Loop                                   { return nil }
+func (h *testHost) RequestFocus(el dom.Element)    { h.record(el) }
+func (h *testHost) FocusLeaving(dom.Node)          { h.record(nil) }
+func (*testHost) FocusNext() bool                  { return false }
+func (*testHost) FocusPrev() bool                  { return false }
+func (*testHost) NavigateFocus(dom.Direction) bool { return false }
+func (*testHost) PushScope(*dom.FocusScope)        {}
+func (*testHost) PopScope()                        {}
+func (*testHost) ActiveScope() *dom.FocusScope     { return nil }
+func (*testHost) Loop() Loop                       { return nil }
+
+func (*testHost) SetPointerCapture(dom.Element, int32) error {
+	return dom.NotFoundError
+}
+
+func (*testHost) ReleasePointerCapture(dom.Element, int32) error {
+	return dom.NotFoundError
+}
+
+func (*testHost) HasPointerCapture(dom.Element, int32) bool { return false }
+func (h *testHost) PointerCaptureLeaving(n dom.Node) {
+	h.captureOut = append(h.captureOut, n)
+}
+
 func (*testHost) AssertInTask()                                {}
 func (*testHost) Scrolled(dom.Node, geom.Point, geom.Point)    {}
 func (*testHost) SelectionChanged(dom.Document)                {}

@@ -311,6 +311,19 @@ type Element interface {
 	Blur()
 	// IsFocusable reports whether focus is allowed on the document loop.
 	IsFocusable() bool
+
+	// SetPointerCapture routes the events of an active pointer to this
+	// element until release, on the document loop. It returns
+	// InvalidStateError for a disconnected element and NotFoundError for a
+	// pointer that is not active.
+	SetPointerCapture(pointerID int32) error
+	// ReleasePointerCapture ends this element's capture of the pointer on the
+	// document loop. It returns NotFoundError for a pointer that is not
+	// active and does nothing when the element holds no capture.
+	ReleasePointerCapture(pointerID int32) error
+	// HasPointerCapture reports whether this element holds, or is about to
+	// hold, the capture of the pointer on the document loop.
+	HasPointerCapture(pointerID int32) bool
 }
 
 // TextNode is a leaf containing character data on the document loop.

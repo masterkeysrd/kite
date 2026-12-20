@@ -1,6 +1,7 @@
 package dom
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -240,5 +241,82 @@ func TestElement_ScrollClamping(t *testing.T) {
 	x, y = el.Scroll()
 	if x != 0 || y != 0 {
 		t.Errorf("ScrollBy(-60, -110) did not clamp: got (%v, %v), want (0, 0)", x, y)
+	}
+}
+
+func TestPointerCaptureErrors(t *testing.T) {
+	doc := NewDocument()
+	attached := doc.CreateElement("div")
+	doc.Body().AppendChild(attached)
+	detached := doc.CreateElement("div")
+
+	for _, tc := range []struct {
+		name string
+		call func() error
+		want error
+	}{
+		{
+			name: "set unhosted",
+			call: func() error { return attached.SetPointerCapture(1) },
+			want: dom.NotFoundError,
+		},
+		{
+			name: "set detached",
+			call: func() error { return detached.SetPointerCapture(1) },
+			want: dom.InvalidStateError,
+		},
+		{
+			name: "release unhosted",
+			call: func() error { return attached.ReleasePointerCapture(1) },
+			want: dom.NotFoundError,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.call(); !errors.Is(err, tc.want) {
+				t.Errorf("error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+
+	if attached.HasPointerCapture(1) {
+		t.Error("unhosted element reports a capture")
+	}
+}
+
+func TestPointerCaptureDelegatesToHost(t *testing.T) {
+	doc := NewDocument()
+	host := &testHost{doc: doc}
+	BindHost(doc, host)
+
+	el := doc.CreateElement("div")
+	doc.Body().AppendChild(el)
+
+	if err := el.SetPointerCapture(1); !errors.Is(err, dom.NotFoundError) {
+		t.Errorf("set error = %v, want the host's NotFoundError", err)
+	}
+	if err := el.ReleasePointerCapture(1); !errors.Is(err, dom.NotFoundError) {
+		t.Errorf("release error = %v, want the host's NotFoundError", err)
+	}
+}
+
+func TestDetachReportsPointerCaptureLeaving(t *testing.T) {
+	doc := NewDocument()
+	host := &testHost{doc: doc, record: func(dom.Element) {}}
+	BindHost(doc, host)
+
+	parent := doc.CreateElement("div")
+	child := doc.CreateElement("span")
+	parent.AppendChild(child)
+	doc.Body().AppendChild(parent)
+	doc.Body().RemoveChild(parent)
+
+	if len(host.captureOut) != 1 || host.captureOut[0] != dom.Node(parent) {
+		t.Errorf("leaving = %v, want only the removed subtree root", host.captureOut)
+	}
+
+	parent.RemoveChild(child)
+
+	if len(host.captureOut) != 1 {
+		t.Errorf("removing from a disconnected tree reported leaving: %v", host.captureOut)
 	}
 }

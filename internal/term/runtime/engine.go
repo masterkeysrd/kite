@@ -243,6 +243,41 @@ func (e *documentLoop) IsUserSelectable(n dom.Node) bool {
 	return e.layout.IsUserSelectable(n)
 }
 
+func (e *documentLoop) SetPointerCapture(el dom.Element, pointerID int32) error {
+	if e.synthesizer == nil {
+		return dom.NotFoundError
+	}
+
+	return e.synthesizer.SetPointerCapture(el, pointerID)
+}
+
+func (e *documentLoop) ReleasePointerCapture(el dom.Element, pointerID int32) error {
+	if e.synthesizer == nil {
+		return dom.NotFoundError
+	}
+
+	return e.synthesizer.ReleasePointerCapture(el, pointerID)
+}
+
+func (e *documentLoop) HasPointerCapture(el dom.Element, pointerID int32) bool {
+	return e.synthesizer != nil && e.synthesizer.HasPointerCapture(el, pointerID)
+}
+
+// PointerCaptureLeaving releases a capture held by a removed subtree and
+// reports lostpointercapture on the document after the removal finishes.
+func (e *documentLoop) PointerCaptureLeaving(subtree dom.Node) {
+	if e.synthesizer == nil {
+		return
+	}
+
+	lost := e.synthesizer.CaptureLeaving(subtree)
+	if lost == nil {
+		return
+	}
+
+	e.Post(func() { internaldom.Fire(e.document, lost) })
+}
+
 // New creates a Terminal configured with the given backend and options.
 //
 // Call Terminal.Run to start the event loop (blocking), or call Terminal.Frame
@@ -1309,7 +1344,8 @@ func (e *Terminal) clearActiveElements() {
 // A prevented pointerdown holds back the compatibility mouse events of the
 // press.
 func (e *Terminal) dispatchPointerEvent(ev *event.PointerEvent, target event.EventTarget) {
-	if target == nil && ev.Type() == event.EventPointerUp && e.document != nil {
+	toDocument := ev.Type() == event.EventPointerUp || ev.Type() == event.EventLostPointerCapture
+	if target == nil && toDocument && e.document != nil {
 		internaldom.Dispatch(e.document, ev, nodeAncestorPath(e.document))
 
 		return

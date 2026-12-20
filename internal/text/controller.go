@@ -53,10 +53,8 @@ type Controller struct {
 	// isDragging is true during a mouse selection drag.
 	isDragging bool
 
-	// mouseMoveSub and mouseUpSub track the global document listeners during
-	// a drag operation.
-	mouseMoveSub event.Subscription
-	mouseUpSub   event.Subscription
+	// dragPointerID is the pointer that captured the owner for the drag.
+	dragPointerID int32
 
 	// lastRenderedVersion tracks the buffer.Version() at the time of the last
 	// paint phase.
@@ -165,6 +163,10 @@ func (b *Controller) WireTextControlEvents() {
 
 	b.owner.AddEventListener(event.EventBlur, func(event.Event) { b.abortComposition() })
 	b.owner.AddEventListener(event.EventMouseDown, b.handleMouseDown)
+	b.owner.AddEventListener(event.EventPointerDown, b.handlePointerDown)
+	b.owner.AddEventListener(event.EventPointerMove, b.handlePointerMove)
+	b.owner.AddEventListener(event.EventPointerUp, b.handlePointerEnd)
+	b.owner.AddEventListener(event.EventLostPointerCapture, b.handlePointerEnd)
 	b.owner.AddEventListener(event.EventKeyDown, b.handleKeyDown)
 }
 
@@ -335,26 +337,33 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 	b.selectionEnd = offset
 	b.isDragging = true
 
-	// Register global document listeners for dragging.
-	doc := b.owner.OwnerDocument()
-	b.clearDragSubscriptions()
-	b.mouseMoveSub = doc.AddEventListener(event.EventMouseMove, b.handleMouseMove)
-	b.mouseUpSub = doc.AddEventListener(event.EventMouseUp, b.handleMouseUp)
-
 	b.syncCallback()
 }
 
-func (b *Controller) handleMouseMove(ev event.Event) {
+// handlePointerDown captures the pointer of a primary-button press so the
+// drag that follows keeps reaching the control outside its bounds.
+func (b *Controller) handlePointerDown(ev event.Event) {
+	pe, ok := ev.(*event.PointerEvent)
+	if !ok || ev.DefaultPrevented() || pe.Button != event.ButtonLeft {
+		return
+	}
+
+	b.dragPointerID = pe.PointerID
+	_ = b.owner.SetPointerCapture(pe.PointerID)
+}
+
+// handlePointerMove extends the selection to the pointer while a drag runs.
+func (b *Controller) handlePointerMove(ev event.Event) {
 	if !b.isDragging {
 		return
 	}
-	me, ok := ev.(*event.MouseEvent)
+	me, ok := ev.(*event.PointerEvent)
 	if !ok {
 		return
 	}
 	if me.Button != event.ButtonLeft {
-		b.isDragging = false
-		b.clearDragSubscriptions()
+		b.endDrag()
+
 		return
 	}
 
@@ -383,22 +392,21 @@ func (b *Controller) handleMouseMove(ev event.Event) {
 	b.syncCallback()
 }
 
-func (b *Controller) handleMouseUp(_ event.Event) {
+// handlePointerEnd finishes the drag when the button is released or the
+// capture is lost.
+func (b *Controller) handlePointerEnd(event.Event) {
+	b.endDrag()
+}
+
+// endDrag stops extending the selection and releases the pointer capture.
+func (b *Controller) endDrag() {
 	if !b.isDragging {
 		return
 	}
-	b.isDragging = false
-	b.clearDragSubscriptions()
-}
 
-func (b *Controller) clearDragSubscriptions() {
-	if b.mouseMoveSub != nil {
-		b.mouseMoveSub.Cancel()
-		b.mouseMoveSub = nil
-	}
-	if b.mouseUpSub != nil {
-		b.mouseUpSub.Cancel()
-		b.mouseUpSub = nil
+	b.isDragging = false
+	if b.owner.HasPointerCapture(b.dragPointerID) {
+		_ = b.owner.ReleasePointerCapture(b.dragPointerID)
 	}
 }
 

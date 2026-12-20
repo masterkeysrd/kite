@@ -24,6 +24,7 @@ type Runtime interface {
 	// IsUserSelectable reports whether n's text is included in Selection.String.
 	IsUserSelectable(dom.Node) bool
 	Focus
+	PointerCapture
 }
 
 // CaretLayout extends document geometry with internal text-caret queries on
@@ -80,6 +81,21 @@ type Focus interface {
 	PopScope()
 	// ActiveScope returns the host's current focus scope.
 	ActiveScope() *dom.FocusScope
+}
+
+// PointerCapture holds the pointer capture state of the owning loop. The
+// host's synthesizer implements it behind the Element methods of the same
+// names.
+type PointerCapture interface {
+	// SetPointerCapture asks to route pointerID to el before its next event.
+	SetPointerCapture(el dom.Element, pointerID int32) error
+	// ReleasePointerCapture drops el's pending capture of pointerID.
+	ReleasePointerCapture(el dom.Element, pointerID int32) error
+	// HasPointerCapture reports whether el holds or awaits pointerID.
+	HasPointerCapture(el dom.Element, pointerID int32) bool
+	// PointerCaptureLeaving releases captures held inside a connected
+	// subtree about to be removed, before unlinking.
+	PointerCaptureLeaving(subtree dom.Node)
 }
 
 // Changes reports document mutations to the host on the owning loop.

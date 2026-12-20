@@ -127,6 +127,42 @@ func (r documentRuntime) IsUserSelectable(n dom.Node) bool {
 	return r.window.layout.IsUserSelectable(n)
 }
 
+func (r documentRuntime) SetPointerCapture(el dom.Element, pointerID int32) error {
+	if r.window.synth == nil {
+		return dom.NotFoundError
+	}
+
+	return r.window.synth.SetPointerCapture(el, pointerID)
+}
+
+func (r documentRuntime) ReleasePointerCapture(el dom.Element, pointerID int32) error {
+	if r.window.synth == nil {
+		return dom.NotFoundError
+	}
+
+	return r.window.synth.ReleasePointerCapture(el, pointerID)
+}
+
+func (r documentRuntime) HasPointerCapture(el dom.Element, pointerID int32) bool {
+	return r.window.synth != nil && r.window.synth.HasPointerCapture(el, pointerID)
+}
+
+// PointerCaptureLeaving releases a capture held by a removed subtree and
+// reports lostpointercapture on the document after the removal finishes.
+func (r documentRuntime) PointerCaptureLeaving(subtree dom.Node) {
+	e := r.window
+	if e.synth == nil {
+		return
+	}
+
+	lost := e.synth.CaptureLeaving(subtree)
+	if lost == nil {
+		return
+	}
+
+	e.sched.QueueMicrotask(func() { e.deliver(e.doc, lost) })
+}
+
 // BindHost assigns the public event target before the first loop turn.
 func BindHost(e *Window, target dom.Host) {
 	r := documentRuntime{

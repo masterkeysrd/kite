@@ -583,6 +583,10 @@ func (d *Document) walkAttach(n dom.Node, parentConnected bool) {
 
 func (d *Document) detachWalk(parent dom.Node, child dom.Node) {
 	parentConnected := parent.IsConnected()
+	if b := asBase(child); parentConnected && b != nil && b.connected && d.runtime != nil {
+		d.runtime.PointerCaptureLeaving(child)
+	}
+
 	d.walkDetach(child, parentConnected)
 }
 

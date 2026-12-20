@@ -2,6 +2,7 @@ package domtest
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -29,6 +30,7 @@ type StandaloneHost struct {
 	TextGeometry internaldom.CaretLayout
 	Selectable   func(dom.Node) bool
 	Changes      internaldom.Changes
+	Capture      internaldom.PointerCapture
 	Public       dom.Host
 	Unavailable  bool
 }
@@ -94,6 +96,36 @@ func (h *StandaloneHost) CaretLayout() internaldom.CaretLayout { return h.TextGe
 
 func (h *StandaloneHost) IsUserSelectable(n dom.Node) bool {
 	return h.Selectable == nil || h.Selectable(n)
+}
+
+// SetPointerCapture reports no active pointer unless Capture is installed.
+func (h *StandaloneHost) SetPointerCapture(el dom.Element, pointerID int32) error {
+	if h.Capture == nil {
+		return fmt.Errorf("pointer %d is not active: %w", pointerID, dom.NotFoundError)
+	}
+
+	return h.Capture.SetPointerCapture(el, pointerID)
+}
+
+// ReleasePointerCapture reports no active pointer unless Capture is installed.
+func (h *StandaloneHost) ReleasePointerCapture(el dom.Element, pointerID int32) error {
+	if h.Capture == nil {
+		return fmt.Errorf("pointer %d is not active: %w", pointerID, dom.NotFoundError)
+	}
+
+	return h.Capture.ReleasePointerCapture(el, pointerID)
+}
+
+// HasPointerCapture is false unless Capture is installed.
+func (h *StandaloneHost) HasPointerCapture(el dom.Element, pointerID int32) bool {
+	return h.Capture != nil && h.Capture.HasPointerCapture(el, pointerID)
+}
+
+// PointerCaptureLeaving forwards to Capture when installed.
+func (h *StandaloneHost) PointerCaptureLeaving(subtree dom.Node) {
+	if h.Capture != nil {
+		h.Capture.PointerCaptureLeaving(subtree)
+	}
 }
 
 // BindFocus installs the host on its document through the focus manager.

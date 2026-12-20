@@ -92,6 +92,9 @@ type Synthesizer struct {
 	suppressCompat bool
 	lastPos        geom.Point
 
+	// capture routes the mouse pointer to one element while it is held.
+	capture pointerCapture
+
 	clock          Clock
 	interval       time.Duration
 	menuAction     mouse.Action
@@ -194,6 +197,7 @@ func (s *Synthesizer) Process(raw RawInput) []Result {
 			s.buttons, s.pressCount = 0, 0
 			s.pending, s.pendingDown = false, nil
 			s.suppressCompat = false
+			s.releaseCapture(s.lastPos, 0)
 			s.focusChange(event.EventDeactivate)
 			if s.composing != nil {
 				end := newCompositionEvent(event.EventCompositionEnd, "")
@@ -397,11 +401,22 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []Result {
 
 	switch raw.Action {
 	case mouse.ActionDown:
+		if s.buttons&buttonMask(raw.Button) != 0 {
+			s.releaseCapture(pos, raw.Mod)
+		}
 		s.suppressCompat = false
 		s.buttons |= buttonMask(raw.Button)
 	case mouse.ActionUp:
 		s.buttons &^= buttonMask(raw.Button)
 	}
+
+	if raw.Action != mouse.ActionWheel {
+		s.processPendingCapture(pos, raw.Mod)
+		if captured := s.capture.active; captured != nil {
+			hitTarget = captured
+		}
+	}
+
 	s.prepareHover(hitTarget, pos, raw.Mod)
 
 	return s.mouseActions(raw, pos, hitTarget)
@@ -469,13 +484,8 @@ func (s *Synthesizer) prepareHover(hitTarget event.EventTarget, pos geom.Point, 
 		}
 	}
 
-	// Ensure capacity in s.outBuf
-	requiredCap := hoverCount*2 + 6
-	if cap(s.outBuf) < requiredCap {
-		s.outBuf = make([]Result, 0, requiredCap)
-	} else {
-		s.outBuf = s.outBuf[:0]
-	}
+	// Ensure capacity in s.outBuf, keeping the capture events already queued.
+	s.outBuf = slices.Grow(s.outBuf, hoverCount*2+6)
 
 	if hitTarget != s.lastHovered {
 		s.outBuf = s.appendHoverTransition(
@@ -544,6 +554,9 @@ func (s *Synthesizer) mouseActions(
 		emit(event.EventMouseUp, count)
 		if raw.Button == mouse.ButtonRight && s.menuAction == mouse.ActionUp {
 			emit(event.EventContextMenu, 0)
+		}
+		if s.buttons == 0 {
+			s.releaseCapture(pos, raw.Mod)
 		}
 		click := s.pending && count > 0 && s.pendingDown == hitTarget &&
 			!s.beyondTolerance(s.pendingDownPos, pos)
@@ -686,10 +699,14 @@ func (s *Synthesizer) newPointerEvent(
 	}
 
 	bubbles := kind != event.EventPointerEnter && kind != event.EventPointerLeave
+	cancelable := bubbles &&
+		kind != event.EventPointerCancel &&
+		kind != event.EventGotPointerCapture &&
+		kind != event.EventLostPointerCapture
 
 	return event.NewPointerEvent(kind, event.PointerEventInit{
 		Bubbles:     bubbles,
-		Cancelable:  bubbles && kind != event.EventPointerCancel,
+		Cancelable:  cancelable,
 		Composed:    bubbles,
 		Screen:      pos,
 		Client:      pos,
@@ -706,17 +723,23 @@ func (s *Synthesizer) newPointerEvent(
 // cancelPointer ends the active press and reports pointercancel on the last
 // hovered target. The compatibility mouse stream carries no cancel event.
 func (s *Synthesizer) cancelPointer() {
+	s.processPendingCapture(s.lastPos, 0)
+
 	target := s.lastHovered
+	if captured := s.capture.active; captured != nil {
+		target = captured
+	}
+
 	s.suppressCompat = false
 	s.buttons, s.pressCount = 0, 0
 	s.pending, s.pendingDown = false, nil
-	if target == nil {
-		return
+	if target != nil {
+		pe := s.newPointerEvent(event.EventPointerCancel, s.lastPos, mouse.ButtonNone, 0)
+		pe.Hit.Target = target
+		s.emit(pe, target)
 	}
 
-	pe := s.newPointerEvent(event.EventPointerCancel, s.lastPos, mouse.ButtonNone, 0)
-	pe.Hit.Target = target
-	s.emit(pe, target)
+	s.releaseCapture(s.lastPos, 0)
 }
 
 // SuppressCompatMouse holds back the compatibility mouse events of the press

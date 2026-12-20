@@ -1,6 +1,7 @@
 package dom
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -494,4 +495,41 @@ func (e *Element) Blur() {
 	if r != nil && e.ownerDocument.IsElementFocused(e.visible().(dom.Element)) {
 		r.RequestFocus(nil)
 	}
+}
+
+// SetPointerCapture routes pointerID to this element from the pointer's next
+// event on. A disconnected element or an unhosted document cannot capture.
+func (e *Element) SetPointerCapture(pointerID int32) error {
+	e.assertMutable()
+	if !e.IsConnected() {
+		return fmt.Errorf("setPointerCapture: element is disconnected: %w", dom.InvalidStateError)
+	}
+
+	r := runtimeFor(e.ownerDocument)
+	if r == nil {
+		return fmt.Errorf("setPointerCapture: document has no host: %w", dom.NotFoundError)
+	}
+
+	return r.SetPointerCapture(e.visible().(dom.Element), pointerID)
+}
+
+// ReleasePointerCapture ends this element's capture of pointerID.
+func (e *Element) ReleasePointerCapture(pointerID int32) error {
+	e.assertMutable()
+
+	r := runtimeFor(e.ownerDocument)
+	if r == nil {
+		return fmt.Errorf("releasePointerCapture: document has no host: %w", dom.NotFoundError)
+	}
+
+	return r.ReleasePointerCapture(e.visible().(dom.Element), pointerID)
+}
+
+// HasPointerCapture reports whether this element holds or awaits pointerID.
+func (e *Element) HasPointerCapture(pointerID int32) bool {
+	e.assertInTask()
+
+	r := runtimeFor(e.ownerDocument)
+
+	return r != nil && r.HasPointerCapture(e.visible().(dom.Element), pointerID)
 }
