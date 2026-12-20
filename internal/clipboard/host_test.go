@@ -795,3 +795,33 @@ func TestHostReadSanitizesHTML(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkHostClipboardReadLazy(b *testing.B) {
+	memory := coreclip.NewMemory(coreclip.AllFormats)
+	memory.Seed(
+		map[string][]byte{"text/plain": []byte("hello"), "image/png": {1, 2, 3}},
+		map[string][]byte{"text/html": []byte("<b>x</b>"), "web text/x-a": []byte("a")},
+	)
+	host := newHost(memory)
+
+	ctx := context.Background()
+
+	items, err := host.Read().Await(ctx)
+	if err != nil || len(items) != 2 {
+		b.Fatalf("Read() = %d items, %v", len(items), err)
+	}
+
+	if n := countCalls(memory.Calls(), coreclip.OpReadRepresentation); n != 0 {
+		b.Fatalf("Read() fetched %d payloads, want 0", n)
+	}
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		if _, err := host.Read().Await(ctx); err != nil {
+			b.Fatalf("Read() error = %v", err)
+		}
+
+		memory.ResetCalls()
+	}
+}

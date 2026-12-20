@@ -41,6 +41,7 @@ type AppProps struct {
 	Store     *capabilitiesStore
 	Actions   hostActions
 	Clipboard gfx.Clipboard
+	Host      clipboardHost
 }
 
 // AppStyle holds the styles for App.
@@ -183,6 +184,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 								Snap:            snap,
 								Actions:         p.Actions,
 								Clipboard:       p.Clipboard,
+								ClipboardHost:   p.Host,
 								Tray:            tr,
 								Custom:          snap.CustomTitleBar,
 								ShowContextMenu: showContextMenu,
@@ -242,6 +244,7 @@ type TabContentProps struct {
 	Snap            capabilitiesSnapshot
 	Actions         hostActions
 	Clipboard       gfx.Clipboard
+	ClipboardHost   clipboardHost
 	Tray            tray.Tray
 	Custom          bool
 	ShowContextMenu func(x, y float32)
@@ -310,6 +313,7 @@ var TabContent = kitex.FC("TabContent", func(p TabContentProps) kitex.Node {
 			return ClipboardTab.Props(ClipboardTabProps{
 				Store:     p.Store,
 				Clipboard: p.Clipboard,
+				Host:      p.ClipboardHost,
 			})
 		}),
 		kitex.If(tab == tabOpen, func() kitex.Node {
@@ -343,7 +347,7 @@ var prefChoices = []choice[gfx.Preference]{
 	{"cap-pref-" + gfx.PreferenceDark.String(), "Dark", gfx.PreferenceDark},
 }
 
-func runTrayOnly(store *capabilitiesStore) error {
+func runTrayOnly(store *capabilitiesStore, strictClipboard bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -372,7 +376,10 @@ func runTrayOnly(store *capabilitiesStore) error {
 	if err != nil {
 		return err
 	}
-	app, err = gfx.New(b, gfx.AppConfig{Accessory: true})
+	app, err = gfx.New(b, gfx.AppConfig{
+		Accessory:       true,
+		StrictClipboard: strictClipboard,
+	})
 	if err != nil {
 		_ = b.Close()
 		return err
@@ -399,7 +406,7 @@ func runTrayOnly(store *capabilitiesStore) error {
 
 func runMultiSurface(
 	store *capabilitiesStore,
-	customMenus, customTitleBar, transparent bool,
+	customMenus, customTitleBar, transparent, strictClipboard bool,
 ) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -408,7 +415,7 @@ func runMultiSurface(
 	if err != nil {
 		return err
 	}
-	app, err := gfx.New(b, gfx.AppConfig{})
+	app, err := gfx.New(b, gfx.AppConfig{StrictClipboard: strictClipboard})
 	if err != nil {
 		_ = b.Close()
 		return err
@@ -578,6 +585,7 @@ func runMultiSurface(
 			Tray:    trayHandle,
 			Store:   store,
 			Actions: actions,
+			Host:    clipboardHost{Strict: strictClipboard},
 		}))
 
 	ui.CreateRoot(customWin.Body()).
@@ -614,6 +622,10 @@ func main() {
 		"transparent", false,
 		"open the main window with a per-pixel transparent surface (no backdrop)",
 	)
+	strictClipboard := flag.Bool(
+		"strict-clipboard", false,
+		"enforce the W3C clipboard policy: window focus, 5s user activation and HTML sanitizing",
+	)
 	flag.Parse()
 
 	store := newCapabilitiesStore()
@@ -645,9 +657,11 @@ func main() {
 
 	var err error
 	if *trayOnly {
-		err = runTrayOnly(store)
+		err = runTrayOnly(store, *strictClipboard)
 	} else {
-		err = runMultiSurface(store, *customMenus, *customTitleBar, *transparent)
+		err = runMultiSurface(
+			store, *customMenus, *customTitleBar, *transparent, *strictClipboard,
+		)
 	}
 	if err != nil && !unsupportedPlatform(err) {
 		log.Fatal(err)

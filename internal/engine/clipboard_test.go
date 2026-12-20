@@ -18,7 +18,7 @@ type clipboardFixture struct {
 	text  dom.TextNode
 }
 
-func newClipboardFixture(t *testing.T, selection bool) clipboardFixture {
+func newClipboardFixture(t testing.TB, selection bool) clipboardFixture {
 	t.Helper()
 
 	doc := internaldom.NewDocument()
@@ -401,5 +401,21 @@ func TestClipboardQueueKeepsOrder(t *testing.T) {
 
 	if len(got) != 3 || got[0] != 0 || got[1] != 1 || got[2] != 2 {
 		t.Errorf("order = %v, want [0 1 2]", got)
+	}
+}
+
+func BenchmarkClipboardEventCopyDispatch(b *testing.B) {
+	f := newClipboardFixture(b, true)
+
+	f.doc.AddEventListener(event.EventCopy, func(e event.Event) {
+		if ce, ok := e.(*event.ClipboardEvent); ok {
+			ce.ClipboardData().SetData("text/plain", "bench")
+		}
+	})
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		f.run(event.EventCopy)
 	}
 }

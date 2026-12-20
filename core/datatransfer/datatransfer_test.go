@@ -327,3 +327,18 @@ func TestSequenceGuardIgnoredInReadWrite(t *testing.T) {
 		t.Error("guard must only apply to read-only mode")
 	}
 }
+
+func BenchmarkDataTransferSetGet(b *testing.B) {
+	dt := datatransfer.New()
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		dt.SetData("text/plain", "hello")
+		dt.SetData("text/html", "<b>hello</b>")
+
+		if dt.GetData("text/plain") != "hello" || len(dt.Types()) != 2 {
+			b.Fatal("data store lost an entry")
+		}
+	}
+}

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
 
@@ -16,6 +19,10 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 )
+
+// tallWindowHeight keeps the lower clipboard cards inside the viewport so a
+// test can click them without scrolling.
+const tallWindowHeight = 1600
 
 type rectNode interface{ GetBoundingClientRect() (gfx.Rect, bool) }
 
@@ -226,6 +233,171 @@ func exerciseClipboardMIMEAndPasteInspection(t *testing.T) {
 		ToHaveTextContent("text/html (11 B)")
 	domtest.Expect(t, env.Screen().GetByID("clip-paste-event")).
 		ToHaveTextContent("text/plain (4 B)")
+}
+
+func TestClipboardChangeBadge(t *testing.T) {
+	synctest.Test(t, exerciseClipboardChangeBadge)
+}
+
+func exerciseClipboardChangeBadge(t *testing.T) {
+	env := gfxtest.New(t, gfxtest.Config{
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
+	env.User().Click(env.Screen().GetByID("nav-clipboard"))
+
+	board := env.Window.Platform().Clipboard()
+	first := [16]byte{0xde, 0xad, 0xbe, 0xef, 0x01}
+	second := [16]byte{0xca, 0xfe, 0xba, 0xbe, 0x02}
+
+	steps := []struct {
+		name  string
+		types []string
+		id    [16]byte
+		want  []string
+	}{
+		{
+			name: "no change yet",
+			want: []string{clipboardNoChange},
+		},
+		{
+			name:  "first change shows types and a short ID",
+			types: []string{"text/plain", "text/html"},
+			id:    first,
+			want:  []string{"Types: text/plain, text/html", "deadbeef…", "Events: 1"},
+		},
+		{
+			name:  "repeat delivery of the same change is deduplicated",
+			types: []string{"text/plain", "text/html"},
+			id:    first,
+			want:  []string{"deadbeef…", "Events: 1"},
+		},
+		{
+			name:  "a new change ID updates the badge",
+			types: []string{"image/png"},
+			id:    second,
+			want:  []string{"Types: image/png", "cafebabe…", "Events: 2"},
+		},
+	}
+
+	for _, step := range steps {
+		if step.id != ([16]byte{}) {
+			board.DispatchEvent(event.NewClipboardChangeEvent(event.ClipboardChangeEventInit{
+				Types:    step.types,
+				ChangeID: step.id,
+			}))
+			settle(env)
+		}
+
+		for _, want := range step.want {
+			domtest.Expect(t, env.GetNodeByID("clip-change")).ToHaveTextContent(want)
+		}
+	}
+
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("clipboardchange cafebabe…")
+}
+
+func TestClipboardHTMLSanitizing(t *testing.T) {
+	synctest.Test(t, exerciseClipboardHTMLSanitizing)
+}
+
+func exerciseClipboardHTMLSanitizing(t *testing.T) {
+	const dirty = `<b onclick="x()">Bold</b><script>evil()</script>`
+
+	env := gfxtest.New(t, gfxtest.Config{
+		Headless: gfxtest.WindowConfig{Width: mainWindowWidth, Height: mainWindowHeight},
+	})
+	env.Window.Clipboard().Seed(map[string][]byte{"text/html": []byte(dirty)})
+	uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore()}))
+	env.User().Click(env.Screen().GetByID("nav-clipboard"))
+
+	output := func() dom.Node {
+		return env.GetNodeByID("clip-html-output")
+	}
+
+	env.User().Click(env.Screen().GetByID("clip-read-html"))
+	settle(env)
+	domtest.Expect(t, env.GetNodeByID("clip-status")).
+		ToHaveExactTextContent("Read sanitized text/html from the clipboard.")
+	domtest.Expect(t, output()).ToHaveTextContent("<b>Bold</b>")
+
+	if strings.Contains(env.GetNodeByID("clip-html-output").TextContent(), "<script>") {
+		t.Errorf("sanitized read kept the script: %q", output().TextContent())
+	}
+
+	env.User().Click(env.Screen().GetByID("clip-html-unsanitized"))
+	env.User().Click(env.Screen().GetByID("clip-read-html"))
+	settle(env)
+	domtest.Expect(t, env.GetNodeByID("clip-status")).
+		ToHaveExactTextContent("Read unsanitized text/html from the clipboard.")
+	domtest.Expect(t, output()).ToHaveTextContent(dirty)
+
+	env.User().Click(env.Screen().GetByID("clip-compare-html"))
+	settle(env)
+	domtest.Expect(t, env.GetNodeByID("clip-status")).
+		ToHaveExactTextContent("Compared sanitized and unsanitized text/html.")
+	domtest.Expect(t, output()).ToHaveTextContent("The sanitizer changed the markup.")
+}
+
+func TestClipboardDelayedRead(t *testing.T) {
+	tests := []struct {
+		name       string
+		strict     bool
+		wantStatus string
+		wantPill   string
+	}{
+		{
+			name:       "trusted app keeps reading",
+			wantStatus: "Delayed read succeeded after 6s.",
+			wantPill:   "Trusted app",
+		},
+		{
+			name:       "strict policy expires the user activation",
+			strict:     true,
+			wantStatus: "reading needs user activation",
+			wantPill:   "Strict W3C",
+		},
+	}
+
+	for _, tc := range tests {
+		run := func(t *testing.T) {
+			env := gfxtest.New(t, gfxtest.Config{
+				Headless: gfxtest.WindowConfig{
+					Width:  mainWindowWidth,
+					Height: tallWindowHeight,
+					Start:  time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
+					App:    gfx.AppConfig{StrictClipboard: tc.strict},
+				},
+			})
+			env.SetActive(true)
+
+			host := clipboardHost{
+				Strict: tc.strict,
+				Pause: func(_ context.Context, d time.Duration) error {
+					env.Window.Driver.Advance(d)
+
+					return nil
+				},
+			}
+			uitest.Mount(t, env, App.Props(AppProps{Store: newCapabilitiesStore(), Host: host}))
+			env.User().Click(env.Screen().GetByID("nav-clipboard"))
+
+			pill := env.GetNodeByID("clip-policy-pill")
+			domtest.Expect(t, pill).ToHaveExactTextContent(tc.wantPill)
+
+			env.User().Click(env.Screen().GetByID("clip-paste"))
+			settle(env)
+			domtest.Expect(t, env.GetNodeByID("clip-status")).
+				ToHaveExactTextContent("Read text from the clipboard.")
+
+			env.User().Click(env.Screen().GetByID("clip-delayed-read"))
+			settle(env)
+			domtest.Expect(t, env.GetNodeByID("clip-status")).ToHaveTextContent(tc.wantStatus)
+		}
+
+		t.Run(tc.name, func(t *testing.T) { synctest.Test(t, run) })
+	}
 }
 
 func TestClipboardUnavailableHost(t *testing.T) {

@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"strings"
 
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
@@ -30,6 +33,7 @@ type AppStyle struct {
 	StatusLabel     st.Style
 	StatusValue     st.Style
 	StatusContainer st.Style
+	StatusLine      st.Style
 }
 
 var appStyle = AppStyle{
@@ -86,12 +90,25 @@ var appStyle = AppStyle{
 		Border(st.SingleBorder().
 			Top(true)).
 		Background(st.RGB(25, 25, 30)),
+
+	StatusLine: st.S().
+		Display(st.DisplayBlock),
 }
+
+const (
+	readyStatus    = "Ready. Try selecting text and pressing Ctrl+C."
+	noChangeStatus = "Waiting for a clipboardchange event."
+
+	// changeIDPreviewBytes is how many leading bytes of a change ID the
+	// status line shows.
+	changeIDPreviewBytes = 4
+)
 
 // App builds the clipboard showcase.
 func App() dom.Element {
 	s := appStyle
-	var status *el.SpanElement
+
+	var status, change *el.SpanElement
 
 	root := el.Box(s.Root,
 		el.Box(s.Title, "📋 Clipboard Integration Showcase"),
@@ -100,42 +117,90 @@ func App() dom.Element {
 			"Kite System Clipboard Demo\n\n"+
 				"This text is in a standard Box element. "+
 				"You can click and drag to select parts of this text, "+
-				"then press Ctrl+C to copy it to your system clipboard.",
+				"then press Ctrl+C to copy it or Ctrl+X to cut it.",
 		),
 		el.Box(s.LabelWithMargin, "Paste Target (Input):"),
 		el.Input("").Style(s.Input),
 		el.Box(s.Spacer),
 		el.Box(s.StatusContainer,
-			el.Span(s.StatusLabel, "Status: "),
-			el.Span(s.StatusValue, "Ready. Try selecting text and pressing Ctrl+C.").
-				Ref(&status),
+			el.Box(s.StatusLine,
+				el.Span(s.StatusLabel, "Status: "),
+				el.Span(s.StatusValue, readyStatus).Ref(&status),
+			),
+			el.Box(s.StatusLine,
+				el.Span(s.StatusLabel, "Change: "),
+				el.Span(s.StatusValue, noChangeStatus).Ref(&change),
+			),
+			el.Box(s.StatusLine,
+				el.Span(s.StatusLabel, "Supports: "),
+				el.Span(s.StatusValue, supportSummary()),
+			),
 		),
 	)
 
-	var copySub, pasteSub event.Subscription
+	var subs []event.Subscription
 	root.OnConnect(func() {
 		doc := root.OwnerDocument()
-		copySub = doc.AddEventListener(event.EventCopy, func(e event.Event) {
-			text := e.(*event.ClipboardEvent).ClipboardData().GetData("text/plain")
-			if text == "" {
-				text = doc.Selection().String()
-			}
-			if text == "" {
-				status.SetText("Copy failed: nothing selected")
-				return
-			}
-			status.SetTextf("Copied: %q", truncate(text, 30))
-		})
-		pasteSub = doc.AddEventListener(event.EventPaste, func(e event.Event) {
-			handlePaste(e.(*event.ClipboardEvent), status)
-		})
+		subs = append(subs,
+			doc.AddEventListener(event.EventCopy, func(e event.Event) {
+				handleCopy(doc, e.(*event.ClipboardEvent), "Copied", status)
+			}),
+			doc.AddEventListener(event.EventCut, func(e event.Event) {
+				handleCopy(doc, e.(*event.ClipboardEvent), "Cut", status)
+			}),
+			doc.AddEventListener(event.EventPaste, func(e event.Event) {
+				handlePaste(e.(*event.ClipboardEvent), status)
+			}),
+		)
+
+		if board := hostClipboard(doc); board != nil {
+			var last changeState
+			subs = append(subs,
+				board.AddEventListener(event.EventClipboardChange, func(e event.Event) {
+					if text, fresh := last.next(e.(*event.ClipboardChangeEvent)); fresh {
+						change.SetText(text)
+					}
+				}),
+			)
+		}
 	})
 	root.OnDisconnect(func() {
-		copySub.Cancel()
-		pasteSub.Cancel()
+		for _, sub := range subs {
+			sub.Cancel()
+		}
+
+		subs = nil
 	})
 
 	return root
+}
+
+// hostClipboard returns the W3C clipboard of the terminal that shows doc.
+func hostClipboard(doc dom.Document) term.Clipboard {
+	host := term.TerminalFrom(doc)
+	if host == nil {
+		return nil
+	}
+
+	return host.Clipboard()
+}
+
+// handleCopy reports a copy or cut and the formats its ClipboardData carries.
+func handleCopy(doc dom.Document, e *event.ClipboardEvent, verb string, status *el.SpanElement) {
+	data := e.ClipboardData()
+
+	text := data.GetData("text/plain")
+	if text == "" {
+		text = doc.Selection().String()
+	}
+
+	if text == "" {
+		status.SetTextf("%s failed: nothing selected", verb)
+
+		return
+	}
+
+	status.SetTextf("%s: %q [%s]", verb, truncate(text, 30), formatTypes(data.Types()))
 }
 
 func handlePaste(e *event.ClipboardEvent, status *el.SpanElement) {
@@ -164,6 +229,70 @@ func pasteStatus(text string) string {
 	return fmt.Sprintf("Pasted Text: %q", truncate(text, 50))
 }
 
+// supportSummary lists which formats a clipboard item can carry. Types the
+// clipboard does not know travel as "web " custom formats.
+func supportSummary() string {
+	formats := []string{"text/html", "image/png", "application/json"}
+	parts := make([]string, 0, len(formats))
+
+	for _, mime := range formats {
+		name := mime
+		if !coreclip.Supports(name) {
+			name = coreclip.CustomType(mime)
+		}
+
+		parts = append(parts, fmt.Sprintf("%s → %q", mime, name))
+	}
+
+	return strings.Join(parts, ", ")
+}
+
+// formatTypes joins types for display, naming "web " custom formats by their
+// MIME type.
+func formatTypes(types []string) string {
+	if len(types) == 0 {
+		return "no formats"
+	}
+
+	names := make([]string, len(types))
+	for i, typ := range types {
+		names[i] = typ
+
+		if mime, custom := coreclip.ParseCustomType(typ); custom {
+			names[i] = mime + " (custom)"
+		}
+	}
+
+	return strings.Join(names, ", ")
+}
+
+// changeState remembers the last clipboardchange the status line showed.
+type changeState struct {
+	seen  bool
+	id    [16]byte
+	count int
+}
+
+// next folds e into the state. It reports false for a change ID that was
+// already shown, such as a repeat delivery of the same change.
+func (c *changeState) next(e *event.ClipboardChangeEvent) (string, bool) {
+	id := e.ChangeIDBytes()
+	if c.seen && c.id == id {
+		return "", false
+	}
+
+	c.seen = true
+	c.id = id
+	c.count++
+
+	text := fmt.Sprintf(
+		"#%d %s… [%s]",
+		c.count, hex.EncodeToString(id[:changeIDPreviewBytes]), formatTypes(e.Types()),
+	)
+
+	return text, true
+}
+
 func truncate(s string, n int) string {
 	runes := []rune(s)
 	if len(runes) <= n {
@@ -173,6 +302,12 @@ func truncate(s string, n int) string {
 }
 
 func main() {
+	strictClipboard := flag.Bool(
+		"strict-clipboard", false,
+		"enforce the W3C clipboard policy: focus, 5s user activation and HTML sanitizing",
+	)
+	flag.Parse()
+
 	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
@@ -181,9 +316,14 @@ func main() {
 		return
 	}
 
-	eng := term.New(b, term.WithClipboard(clipboard.New()))
+	eng := term.New(
+		b,
+		term.WithClipboard(clipboard.New()),
+		term.WithStrictClipboard(*strictClipboard),
+	)
 	eng.Mount(demoutil.WithExitBar(App(),
 		demoutil.H("Ctrl+C", "copy"),
+		demoutil.H("Ctrl+X", "cut"),
 		demoutil.H("Ctrl+V", "paste"),
 		demoutil.H("q", "quit"),
 	))

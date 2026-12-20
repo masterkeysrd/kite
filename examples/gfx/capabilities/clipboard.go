@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/blob"
@@ -25,8 +26,19 @@ const (
 	clipboardNoFormats    = "Select List formats to inspect the clipboard."
 	clipboardNoMIMEData   = "Read MIME payload will appear here."
 	clipboardNoPasteEvent = "Paste into any input (Ctrl+V / Cmd+V) to inspect MIME formats."
+	clipboardNoChange     = "Copy in any app to see a clipboardchange event."
+	clipboardNoHTML       = "Read text/html to compare sanitized and unsanitized markup."
 	initialMIMEType       = "text/html"
 	initialMIMEData       = "<b>Hello</b> from <i>Kite</i>!"
+	htmlMIME              = "text/html"
+
+	// delayedReadWait outlasts the five second transient activation window of
+	// the strict clipboard policy, so the read it delays is rejected.
+	delayedReadWait = 6 * time.Second
+
+	// changeIDPreviewBytes is how many leading bytes of a change ID the
+	// workbench shows.
+	changeIDPreviewBytes = 4
 )
 
 type clipboardOperationStatus struct {
@@ -35,20 +47,41 @@ type clipboardOperationStatus struct {
 	Failed  bool
 }
 
+// clipboardHost describes how the program configured the app clipboard.
+type clipboardHost struct {
+	// Strict reports that the app runs the W3C permission policy
+	// (-strict-clipboard).
+	Strict bool
+	// Pause waits for d or until ctx ends. Nil waits on the real clock.
+	Pause func(ctx context.Context, d time.Duration) error
+}
+
 // clipboardOps bundles the shared status and bookkeeping of clipboard calls.
 type clipboardOps struct {
 	Service gfx.Clipboard
+	Strict  bool
 	Status  clipboardOperationStatus
 	Begin   func(action string) bool
 	Done    func(message, logDetail string)
 	Fail    func(action string) func(error)
 	Reject  func(message string)
+	Log     func(line string)
+	Pause   func(ctx context.Context, d time.Duration) error
+}
+
+// changeView is the latest clipboardchange the workbench has seen.
+type changeView struct {
+	Seen   bool
+	Types  []string
+	ID     [16]byte
+	Events int
 }
 
 // ClipboardTabProps configures ClipboardTab.
 type ClipboardTabProps struct {
 	Store     *capabilitiesStore
 	Clipboard gfx.Clipboard
+	Host      clipboardHost
 }
 
 // ClipboardTab is the clipboard workbench: text actions and MIME payloads.
@@ -89,6 +122,8 @@ var ClipboardTab = kitex.FC("ClipboardTab", func(p ClipboardTabProps) kitex.Node
 	return kitex.Fragment(
 		ClipboardCard.Props(ClipboardCardProps{Ops: ops}),
 		MIMECard.Props(MIMECardProps{Ops: ops, PasteInfo: pasteInfo()}),
+		ChangeCard.Props(ChangeCardProps{Ops: ops}),
+		SanitizeCard.Props(SanitizeCardProps{Ops: ops}),
 	)
 })
 
@@ -141,13 +176,21 @@ func useClipboardOps(p ClipboardTabProps) clipboardOps {
 		setStatus(clipboardOperationStatus{Message: message, Failed: true})
 	}
 
+	pause := p.Host.Pause
+	if pause == nil {
+		pause = waitFor
+	}
+
 	return clipboardOps{
 		Service: service,
+		Strict:  p.Host.Strict,
 		Status:  status(),
 		Begin:   begin,
 		Done:    done,
 		Fail:    fail,
 		Reject:  reject,
+		Log:     logLine,
+		Pause:   pause,
 	}
 }
 
@@ -380,7 +423,7 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 		if !ops.Begin("Reading " + mime) {
 			return
 		}
-		data, err := readClipboardType(ctx, ops.Service, mime)
+		data, err := readClipboardType(ctx, ops.Service, mime, clipboard.ReadOptions{})
 		if err != nil {
 			ops.Fail("Read MIME")(err)
 			return
@@ -486,6 +529,206 @@ var PasteInspector = kitex.FC("PasteInspector", func(p PasteInspectorProps) kite
 	)
 })
 
+// ChangeCardProps configures a ChangeCard.
+type ChangeCardProps struct {
+	Ops clipboardOps
+}
+
+// ChangeCard shows the latest clipboardchange event of the window clipboard.
+var ChangeCard = kitex.FC("ChangeCard", func(p ChangeCardProps) kitex.Node {
+	ops := p.Ops
+
+	change, setChange := kitex.UseState(changeView{})
+
+	kitex.UseEffectCleanup(func() func() {
+		if ops.Service == nil {
+			return nil
+		}
+
+		sub := ops.Service.AddEventListener(event.EventClipboardChange, func(ev event.Event) {
+			ce, ok := ev.(*event.ClipboardChangeEvent)
+			if !ok {
+				return
+			}
+
+			next, fresh := nextChange(change(), ce)
+			if !fresh {
+				return
+			}
+
+			setChange(next)
+			ops.Log(formatChangeLog(next))
+		})
+
+		return sub.Cancel
+	}, ops.Service)
+
+	watch := Pill.Props(PillProps{ID: "clip-change-pill", Text: "Watching"})
+	if ops.Service == nil {
+		watch = Pill.Props(PillProps{ID: "clip-change-pill", Text: "Unavailable", Muted: true})
+	}
+
+	return Card.Props(CardProps{ID: "card-clipboard-change", Title: "clipboardchange", Tag: watch},
+		OutputWell.Props(OutputWellProps{
+			Label: "Latest change",
+			ID:    "clip-change",
+			Text:  formatChange(change()),
+		}),
+	)
+})
+
+// SanitizeCardProps configures a SanitizeCard.
+type SanitizeCardProps struct {
+	Ops clipboardOps
+}
+
+// htmlModeChoices picks whether HTML reads skip the clipboard sanitizer.
+var htmlModeChoices = []choice[bool]{
+	{"clip-html-sanitized", "Sanitized", false},
+	{"clip-html-unsanitized", "Unsanitized", true},
+}
+
+// SanitizeCard compares sanitized and unsanitized HTML reads and shows the
+// permission policy rejecting a read that outlives its user activation.
+var SanitizeCard = kitex.FC("SanitizeCard", func(p SanitizeCardProps) kitex.Node {
+	s := formStyle
+	ops := p.Ops
+
+	unsanitized, setUnsanitized := kitex.UseState(false)
+	htmlOutput, setHTMLOutput := kitex.UseState(clipboardNoHTML)
+
+	readHTML := kitex.UseAsync(func(ctx context.Context) {
+		mode := htmlModeName(unsanitized())
+		if !ops.Begin("Reading " + mode + " " + htmlMIME) {
+			return
+		}
+
+		data, err := readClipboardType(ctx, ops.Service, htmlMIME, htmlReadOptions(unsanitized()))
+		if err != nil {
+			ops.Fail("Read HTML")(err)
+
+			return
+		}
+
+		if ctx.Err() != nil {
+			return
+		}
+
+		setHTMLOutput(formatMIMEPayload(htmlMIME, data))
+		ops.Done(
+			fmt.Sprintf("Read %s %s from the clipboard.", mode, htmlMIME),
+			fmt.Sprintf("read %s %s (%d bytes)", mode, htmlMIME, len(data)),
+		)
+	})
+
+	compareHTML := kitex.UseAsync(func(ctx context.Context) {
+		if !ops.Begin("Comparing " + htmlMIME) {
+			return
+		}
+
+		safe, err := readClipboardType(ctx, ops.Service, htmlMIME, htmlReadOptions(false))
+		if err != nil {
+			ops.Fail("Compare HTML")(err)
+
+			return
+		}
+
+		raw, err := readClipboardType(ctx, ops.Service, htmlMIME, htmlReadOptions(true))
+		if err != nil {
+			ops.Fail("Compare HTML")(err)
+
+			return
+		}
+
+		if ctx.Err() != nil {
+			return
+		}
+
+		setHTMLOutput(formatHTMLComparison(safe, raw))
+		ops.Done(
+			"Compared sanitized and unsanitized "+htmlMIME+".",
+			fmt.Sprintf("compared %s (%d B vs %d B)", htmlMIME, len(safe), len(raw)),
+		)
+	})
+
+	delayedRead := kitex.UseAsync(func(ctx context.Context) {
+		if !ops.Begin("Waiting " + delayedReadWait.String() + " before reading") {
+			return
+		}
+
+		if err := ops.Pause(ctx, delayedReadWait); err != nil {
+			ops.Fail("Delayed read")(err)
+
+			return
+		}
+
+		_, err := ops.Service.ReadText().Await(ctx)
+		if err != nil && !errors.Is(err, dom.NotFoundError) {
+			ops.Fail("Delayed read")(err)
+
+			return
+		}
+
+		if ctx.Err() != nil {
+			return
+		}
+
+		ops.Done(
+			"Delayed read succeeded after "+delayedReadWait.String()+".",
+			"delayed read succeeded after "+delayedReadWait.String(),
+		)
+	})
+
+	modes := chipsOf(htmlModeChoices, unsanitized(), setUnsanitized)
+
+	policy := Pill.Props(PillProps{ID: "clip-policy-pill", Text: "Trusted app", Muted: true})
+	if ops.Strict {
+		policy = Pill.Props(PillProps{ID: "clip-policy-pill", Text: "Strict W3C"})
+	}
+
+	return Card.Props(CardProps{ID: "card-clipboard-policy", Title: "Sanitizing", Tag: policy},
+		ControlRow.Props(ControlRowProps{Label: "HTML read:"},
+			ui.Box.Style(controlStyle.Wrap,
+				kitex.Map(modes, func(c chipSpec, _ int) kitex.Node {
+					return ChipButton.Props(ChipButtonProps{Key: c.ID, Spec: c})
+				}),
+			),
+		),
+		ButtonRow(
+			Action.Props(ActionProps{
+				ID:       "clip-read-html",
+				Label:    "Read HTML",
+				Kind:     actionPrimary,
+				Disabled: ops.Status.Busy,
+				OnPress:  readHTML,
+			}),
+			Action.Props(ActionProps{
+				ID:       "clip-compare-html",
+				Label:    "Compare HTML",
+				Disabled: ops.Status.Busy,
+				OnPress:  compareHTML,
+			}),
+		),
+		OutputWell.Props(OutputWellProps{
+			Label: "HTML read result",
+			ID:    "clip-html-output",
+			Text:  htmlOutput(),
+		}),
+		ui.Box.Style(s.Divider),
+		ui.Box.Style(s.Label,
+			kitex.Text("Strict mode: a read that waits past the 5s user activation window fails."),
+		),
+		ButtonRow(
+			Action.Props(ActionProps{
+				ID:       "clip-delayed-read",
+				Label:    "Delayed read (6s)",
+				Disabled: ops.Status.Busy,
+				OnPress:  delayedRead,
+			}),
+		),
+	)
+})
+
 type mimePreset struct {
 	id     string
 	mime   string
@@ -542,13 +785,104 @@ func clipboardFormats(items []clipboard.Item) []string {
 	return formats
 }
 
+// htmlReadOptions selects whether a read skips the HTML sanitizer.
+func htmlReadOptions(unsanitized bool) clipboard.ReadOptions {
+	if unsanitized {
+		return clipboard.ReadOptions{Unsanitized: []string{htmlMIME}}
+	}
+
+	return clipboard.ReadOptions{}
+}
+
+// htmlModeName names the read mode for status messages.
+func htmlModeName(unsanitized bool) string {
+	if unsanitized {
+		return "unsanitized"
+	}
+
+	return "sanitized"
+}
+
+// formatHTMLComparison lays the two HTML reads out one after the other.
+func formatHTMLComparison(sanitized, unsanitized []byte) string {
+	verdict := "The sanitizer left the markup unchanged."
+	if string(sanitized) != string(unsanitized) {
+		verdict = "The sanitizer changed the markup."
+	}
+
+	return fmt.Sprintf(
+		"%s\n\nSanitized:\n%s\n\nUnsanitized:\n%s",
+		verdict, sanitized, unsanitized,
+	)
+}
+
+// waitFor blocks for d or until ctx ends.
+func waitFor(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// nextChange folds ce into cur. It reports false for a change ID the
+// workbench has already shown, such as a repeat delivery of the same change.
+func nextChange(cur changeView, ce *event.ClipboardChangeEvent) (changeView, bool) {
+	id := ce.ChangeIDBytes()
+	if cur.Seen && cur.ID == id {
+		return cur, false
+	}
+
+	return changeView{
+		Seen:   true,
+		Types:  ce.Types(),
+		ID:     id,
+		Events: cur.Events + 1,
+	}, true
+}
+
+// shortChangeID shows the leading bytes of a change ID in hex.
+func shortChangeID(id [16]byte) string {
+	return hex.EncodeToString(id[:changeIDPreviewBytes])
+}
+
+// formatChange describes the latest clipboardchange for the status well.
+func formatChange(view changeView) string {
+	if !view.Seen {
+		return clipboardNoChange
+	}
+
+	types := "none"
+	if len(view.Types) > 0 {
+		types = strings.Join(view.Types, ", ")
+	}
+
+	return fmt.Sprintf(
+		"Types: %s\nChange ID: %s…\nEvents: %d",
+		types, shortChangeID(view.ID), view.Events,
+	)
+}
+
+// formatChangeLog is the event log line of a clipboardchange.
+func formatChangeLog(view changeView) string {
+	return fmt.Sprintf(
+		"clipboardchange %s… (%s)",
+		shortChangeID(view.ID), strings.Join(view.Types, ", "),
+	)
+}
+
 // readClipboardType reads the payload of mime from the first item holding it.
 func readClipboardType(
 	ctx context.Context,
 	board gfx.Clipboard,
 	mime string,
+	opts clipboard.ReadOptions,
 ) ([]byte, error) {
-	items, err := board.Read().Await(ctx)
+	items, err := board.ReadWith(opts).Await(ctx)
 	if err != nil {
 		return nil, err
 	}
