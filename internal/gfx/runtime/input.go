@@ -342,6 +342,7 @@ func (e *Window) runClipboardAction(action event.EventType, raw string, hasRaw b
 		HasRawText: hasRaw,
 		StyleOf:    e.copyStyler(),
 		Selectable: e.copySelectable(),
+		Changed:    e.Platform().NotifyClipboardChange,
 	})
 }
 

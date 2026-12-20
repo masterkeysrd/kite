@@ -3,7 +3,11 @@ package clipboard_test
 import (
 	"context"
 	"errors"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/blob"
@@ -11,6 +15,40 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/promise"
 )
+
+func TestPackageImportsOnlyContracts(t *testing.T) {
+	forbidden := []string{
+		"github.com/masterkeysrd/kite/core/scheduler",
+		"github.com/masterkeysrd/kite/core/event",
+		"github.com/masterkeysrd/kite/internal/",
+		"github.com/masterkeysrd/kite/gfx",
+		"github.com/masterkeysrd/kite/term",
+	}
+
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("Glob() = %v, %v; want the package files", files, err)
+	}
+
+	fset := token.NewFileSet()
+
+	for _, name := range files {
+		file, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("ParseFile(%q) error = %v", name, err)
+		}
+
+		for _, spec := range file.Imports {
+			path := strings.Trim(spec.Path.Value, `"`)
+
+			for _, prefix := range forbidden {
+				if strings.HasPrefix(path, prefix) {
+					t.Errorf("%s imports %s; the package is a pure contract", name, path)
+				}
+			}
+		}
+	}
+}
 
 func TestNewItemRejectsInvalidInput(t *testing.T) {
 	tests := []struct {
@@ -368,11 +406,9 @@ func TestItemHasType(t *testing.T) {
 		t.Fatalf("NewItem() error = %v", err)
 	}
 
-	var missing *clipboard.Item
-
 	tests := []struct {
 		name string
-		item *clipboard.Item
+		item clipboard.Item
 		typ  string
 		want bool
 	}{
@@ -383,7 +419,6 @@ func TestItemHasType(t *testing.T) {
 		{name: "standard is not custom", item: item, typ: "web text/plain"},
 		{name: "absent", item: item, typ: "text/html"},
 		{name: "invalid MIME", item: item, typ: "not a mime"},
-		{name: "nil item", item: missing, typ: "text/plain"},
 	}
 
 	for _, tc := range tests {

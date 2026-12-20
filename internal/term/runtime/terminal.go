@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
+	internalclip "github.com/masterkeysrd/kite/internal/clipboard"
 	"github.com/masterkeysrd/kite/internal/collections"
 	"github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
@@ -154,7 +155,7 @@ type pendingRead struct {
 
 type clipboardState struct {
 	provider clipboard.Provider
-	host     *clipboard.HostClipboard
+	host     *internalclip.Host
 	changes  atomic.Uint64
 	mu       sync.Mutex
 	pending  []pendingRead

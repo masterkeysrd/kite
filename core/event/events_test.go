@@ -1,6 +1,7 @@
 package event_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/datatransfer"
@@ -239,6 +240,103 @@ func TestClipboardEventPreventDefault(t *testing.T) {
 		if ev.DefaultPrevented() != cancelable {
 			t.Errorf("cancelable=%v: DefaultPrevented() = %v", cancelable, ev.DefaultPrevented())
 		}
+	}
+}
+
+func TestNewClipboardChangeEvent(t *testing.T) {
+	t.Parallel()
+
+	changeID := [16]byte{15: 0x2a}
+	wide := [16]byte{0: 0x80, 15: 0x01}
+
+	for _, tc := range []struct {
+		name       string
+		init       event.ClipboardChangeEventInit
+		bubbles    bool
+		cancelable bool
+		composed   bool
+		wantTypes  []string
+		wantID     [16]byte
+		wantNumber string
+	}{
+		{name: "zero init", wantTypes: []string{}, wantNumber: "0"},
+		{
+			name: "types and id",
+			init: event.ClipboardChangeEventInit{
+				Types:    []string{"text/plain", "image/png"},
+				ChangeID: changeID,
+			},
+			wantTypes:  []string{"text/plain", "image/png"},
+			wantID:     changeID,
+			wantNumber: "42",
+		},
+		{
+			name: "all flags and a full width id",
+			init: event.ClipboardChangeEventInit{
+				Bubbles:    true,
+				Cancelable: true,
+				Composed:   true,
+				ChangeID:   wide,
+			},
+			bubbles:    true,
+			cancelable: true,
+			composed:   true,
+			wantTypes:  []string{},
+			wantID:     wide,
+			wantNumber: "170141183460469231731687303715884105729",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ev := event.NewClipboardChangeEvent(tc.init)
+			if ev.Type() != event.EventClipboardChange {
+				t.Errorf("Type() = %q, want %q", ev.Type(), event.EventClipboardChange)
+			}
+			if ev.Bubbles() != tc.bubbles || ev.Cancelable() != tc.cancelable ||
+				ev.Composed() != tc.composed {
+				t.Errorf(
+					"flags = %v/%v/%v, want %v/%v/%v",
+					ev.Bubbles(), ev.Cancelable(), ev.Composed(),
+					tc.bubbles, tc.cancelable, tc.composed,
+				)
+			}
+			if ev.IsTrusted() {
+				t.Error("constructed event is trusted")
+			}
+			if got := ev.Types(); !slices.Equal(got, tc.wantTypes) || got == nil {
+				t.Errorf("Types() = %#v, want %#v", got, tc.wantTypes)
+			}
+			if got := ev.ChangeIDBytes(); got != tc.wantID {
+				t.Errorf("ChangeIDBytes() = %x, want %x", got, tc.wantID)
+			}
+			if got := ev.ChangeID().String(); got != tc.wantNumber {
+				t.Errorf("ChangeID() = %s, want %s", got, tc.wantNumber)
+			}
+		})
+	}
+}
+
+func TestClipboardChangeEventDefensiveCopies(t *testing.T) {
+	t.Parallel()
+
+	types := []string{"text/plain"}
+	ev := event.NewClipboardChangeEvent(event.ClipboardChangeEventInit{Types: types})
+
+	types[0] = "mutated-input"
+
+	got := ev.Types()
+	got[0] = "mutated-output"
+
+	if again := ev.Types(); again[0] != "text/plain" {
+		t.Errorf("Types() = %v, want the original text/plain", again)
+	}
+
+	number := ev.ChangeID()
+	number.SetInt64(7)
+
+	if again := ev.ChangeID(); again.Sign() != 0 {
+		t.Errorf("ChangeID() = %v after mutating a result, want 0", again)
 	}
 }
 

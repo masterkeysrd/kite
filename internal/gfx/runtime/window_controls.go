@@ -227,6 +227,7 @@ func SetWindowFocused(e *Window, focused bool) {
 		return
 	}
 	internaldom.SetDocumentFocus(e.doc, focused)
+	e.options.Platform.syncClipboardFocus(focused)
 	e.winCtrlMu.Lock()
 	e.winCtrl.Inactive = !focused
 	e.winCtrlMu.Unlock()

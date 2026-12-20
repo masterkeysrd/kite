@@ -1,6 +1,7 @@
 package event
 
 import (
+	"math/big"
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/datatransfer"
@@ -142,6 +143,11 @@ const (
 
 	// EventCut bubbles when the user requests a cut of the selection.
 	EventCut EventType = "cut"
+
+	// EventClipboardChange fires on a host's clipboard when the system
+	// clipboard contents change while the host has system focus. It does not
+	// bubble.
+	EventClipboardChange EventType = "clipboardchange"
 
 	// EventScroll reports a scroll offset change and bubbles only on a document.
 	EventScroll EventType = "scroll"
@@ -708,6 +714,65 @@ func NewClipboardEvent(typ EventType, init ClipboardEventInit) *ClipboardEvent {
 func (e *ClipboardEvent) ClipboardData() *datatransfer.DataTransfer {
 	return e.clipboardData
 }
+
+// ClipboardChangeEventInit configures [NewClipboardChangeEvent]. The zero
+// value is a non-bubbling, non-cancelable, non-composed event with no types
+// and a zero change ID, like the W3C constructor defaults.
+type ClipboardChangeEventInit struct {
+	// Bubbles reports whether the event bubbles.
+	Bubbles bool
+	// Cancelable reports whether PreventDefault has an effect.
+	Cancelable bool
+	// Composed reports whether the event crosses a control's closed subtree.
+	Composed bool
+	// Types lists the mandatory MIME types on the clipboard.
+	Types []string
+	// ChangeID is the 128-bit identifier of the clipboard change.
+	ChangeID [16]byte
+}
+
+// ClipboardChangeEvent is the W3C ClipboardChangeEvent that clipboardchange
+// delivers to a host's clipboard.
+type ClipboardChangeEvent struct {
+	BaseEvent
+	types    []string
+	changeID [16]byte
+}
+
+var _ Event = (*ClipboardChangeEvent)(nil)
+
+// NewClipboardChangeEvent creates an untrusted clipboardchange event. It
+// copies init.Types.
+func NewClipboardChangeEvent(init ClipboardChangeEventInit) *ClipboardChangeEvent {
+	return &ClipboardChangeEvent{
+		types:    slices.Clone(init.Types),
+		changeID: init.ChangeID,
+		BaseEvent: newBase(EventClipboardChange, Init{
+			Bubbles:    init.Bubbles,
+			Cancelable: init.Cancelable,
+			Composed:   init.Composed,
+		}),
+	}
+}
+
+// Types returns a copy of the MIME types on the clipboard at the change.
+func (e *ClipboardChangeEvent) Types() []string {
+	if e.types == nil {
+		return []string{}
+	}
+
+	return slices.Clone(e.types)
+}
+
+// ChangeID returns the change identifier as a new unsigned 128-bit integer,
+// like the bigint changeId attribute.
+func (e *ClipboardChangeEvent) ChangeID() *big.Int {
+	return new(big.Int).SetBytes(e.changeID[:])
+}
+
+// ChangeIDBytes returns the change identifier as big-endian bytes. Compare
+// values of it instead of allocating with [ClipboardChangeEvent.ChangeID].
+func (e *ClipboardChangeEvent) ChangeIDBytes() [16]byte { return e.changeID }
 
 // Scrollable is implemented by render objects that handle wheel events.
 // The host offers the event to scrollable ancestors until one consumes it.

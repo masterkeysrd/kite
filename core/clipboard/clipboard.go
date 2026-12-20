@@ -22,16 +22,16 @@ type Clipboard interface {
 
 	// Read resolves with the sanitized system clipboard items. The items
 	// are lazy: no payload is read until [Item.GetType].
-	Read() *promise.Promise[[]*Item]
+	Read() *promise.Promise[[]Item]
 	// ReadWith is [Clipboard.Read] configured by opts.
-	ReadWith(opts ReadOptions) *promise.Promise[[]*Item]
+	ReadWith(opts ReadOptions) *promise.Promise[[]Item]
 	// ReadText resolves with the first text/plain representation and
 	// rejects with [dom.NotFoundError] when there is none.
 	ReadText() *promise.Promise[string]
 	// Write replaces the clipboard with items. It rejects with
 	// [dom.NotAllowedError] when a representation is unsupported or an
 	// item's data promise rejects, leaving the clipboard untouched.
-	Write(items ...*Item) *promise.Void
+	Write(items ...Item) *promise.Void
 	// WriteText replaces the clipboard with one text/plain item.
 	WriteText(text string) *promise.Void
 }

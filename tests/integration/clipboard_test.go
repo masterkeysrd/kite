@@ -542,6 +542,36 @@ func TestHostCopyDocumentSelectionHTML(t *testing.T) {
 	}
 }
 
+func TestHostCopyDocumentSelectionWithEmptyFocusedInput(t *testing.T) {
+	for _, port := range []string{"gfx", "term"} {
+		t.Run(port, func(t *testing.T) {
+			board := clipboard.NewMemory(clipboard.AllFormats)
+			h := newClipboardHost(t, port, board, "")
+
+			span := h.doc.CreateElement("span")
+			span.AppendChild(h.doc.CreateTextNode(styledCopyText))
+			h.doc.Body().AppendChild(span)
+			h.flush()
+
+			text := span.FirstChild()
+			length := len([]rune(styledCopyText))
+			if err := h.doc.Selection().SetBaseAndExtent(text, 0, text, length); err != nil {
+				t.Fatal(err)
+			}
+			if !h.doc.IsElementFocused(h.field) {
+				t.Fatal("input lost focus before the copy")
+			}
+
+			h.press(ctrl('c'))
+			h.waitFor(t, func() bool { return len(board.RawItems()) == 1 })
+
+			if got := string(firstItem(board)["text/plain"]); got != styledCopyText {
+				t.Errorf("text/plain = %q, want %q", got, styledCopyText)
+			}
+		})
+	}
+}
+
 func assertCopyDocumentSelectionHTML(t *testing.T, port string, styled bool) {
 	t.Helper()
 

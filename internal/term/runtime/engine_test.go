@@ -261,6 +261,78 @@ func TestClipboardProxyReadRejectsOtherFormats(t *testing.T) {
 	}
 }
 
+// syncClipboardBackend records OSC 52 writes made from the clipboard worker.
+type syncClipboardBackend struct {
+	*headless.Backend
+	mu   sync.Mutex
+	sets map[string]string
+}
+
+var _ backend.Clipboard = (*syncClipboardBackend)(nil)
+
+func (b *syncClipboardBackend) Clipboard() backend.Clipboard { return b }
+func (b *syncClipboardBackend) Request(string)               {}
+func (b *syncClipboardBackend) Set(mime string, data []byte) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if b.sets == nil {
+		b.sets = make(map[string]string)
+	}
+
+	b.sets[mime] = string(data)
+}
+
+func (b *syncClipboardBackend) get(mime string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.sets[mime]
+}
+
+func TestCtrlCCopiesStyledDocumentTextWithInputOnPage(t *testing.T) {
+	const copied = "Bold italic"
+
+	b := &syncClipboardBackend{Backend: headless.New(80, 24)}
+	app := runtime.New(b, runtime.Options{})
+	t.Cleanup(app.Stop)
+
+	field := element.Input("")
+	span := element.Span(copied)
+	span.Style(style.S().Bold(true).Italic(true))
+	app.Mount(element.Box(field, span))
+	settleFrames(app)
+
+	doc := app.Document()
+	text := span.FirstChild()
+	if err := doc.Selection().SetBaseAndExtent(text, 0, text, len(copied)); err != nil {
+		t.Fatal(err)
+	}
+
+	field.Blur()
+
+	if doc.IsElementFocused(field) {
+		t.Fatal("input still focused after Blur")
+	}
+
+	app.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'c', Mod: key.ModCtrl}})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for b.get("text/plain") == "" && time.Now().Before(deadline) {
+		settleFrames(app)
+	}
+
+	if got := b.get("text/plain"); got != copied {
+		t.Errorf("OSC 52 text/plain = %q, want %q", got, copied)
+	}
+	if doc.IsElementFocused(field) {
+		t.Error("Ctrl+C focused the input and dropped the document selection")
+	}
+	if got := doc.Selection().String(); got != copied {
+		t.Errorf("document selection = %q, want %q", got, copied)
+	}
+}
+
 // settleFrames steps the terminal several times so that provider work done on
 // a worker can settle on the loop.
 func settleFrames(eng *runtime.Terminal) {

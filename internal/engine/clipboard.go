@@ -63,6 +63,9 @@ type ClipboardAction struct {
 	// Selectable reports whether the text of a node may be copied. It should
 	// match the check Selection.String applies.
 	Selectable func(dom.Node) bool
+	// Changed runs on the worker after a copy or cut changed the system
+	// clipboard. Hosts use it to deliver clipboardchange. It may be nil.
+	Changed func()
 }
 
 // RunClipboardAction runs a on the host loop. A paste that must read the
@@ -81,7 +84,7 @@ func RunClipboardAction(a ClipboardAction) {
 // copy runs the copy action: fire the event, then write the selection the
 // listeners left behind, or the data they set when they prevented it.
 func (a ClipboardAction) copy() {
-	target := clipboardTarget(a.Document)
+	target := clipboardTarget(a.Document, event.EventCopy)
 	if hasDisabledAncestor(target) {
 		return
 	}
@@ -118,7 +121,7 @@ func (a ClipboardAction) writeSelection(target dom.Node) {
 // cut runs the cut action. Only an unprevented cut on an enabled editable
 // control with a selection changes the control.
 func (a ClipboardAction) cut() {
-	target := clipboardTarget(a.Document)
+	target := clipboardTarget(a.Document, event.EventCut)
 	if hasDisabledAncestor(target) {
 		return
 	}
@@ -176,7 +179,7 @@ func (a ClipboardAction) rawSnapshot() pasteSnapshot {
 // deliverPaste fires paste with a read-only store, then inserts the plain
 // text into an enabled editable target unless a listener prevented it.
 func (a ClipboardAction) deliverPaste(snapshot pasteSnapshot) {
-	target := clipboardTarget(a.Document)
+	target := clipboardTarget(a.Document, event.EventPaste)
 	if hasDisabledAncestor(target) {
 		return
 	}
@@ -231,7 +234,15 @@ func (a ClipboardAction) writeRich(text, markup string) {
 	}
 
 	a.submit(func(ctx context.Context) {
-		_ = a.Provider.Write(ctx, []clipboard.WriteItem{item})
+		err := a.Provider.Write(ctx, []clipboard.WriteItem{item})
+		if err != nil && markup != "" {
+			plainOnly := clipboard.WriteItem{
+				Representations: item.Representations[:1],
+			}
+			err = a.Provider.Write(ctx, []clipboard.WriteItem{plainOnly})
+		}
+
+		a.reportChange(err)
 	})
 }
 
@@ -249,7 +260,7 @@ func (a ClipboardAction) writeStore(store *datatransfer.Store) {
 
 	if len(entries) == 0 {
 		if cleared && len(typesToClear) == 0 {
-			a.submit(func(ctx context.Context) { _ = a.Provider.Clear(ctx) })
+			a.submit(func(ctx context.Context) { a.reportChange(a.Provider.Clear(ctx)) })
 		}
 
 		return
@@ -261,8 +272,15 @@ func (a ClipboardAction) writeStore(store *datatransfer.Store) {
 			return
 		}
 
-		_ = a.Provider.Write(ctx, []clipboard.WriteItem{item})
+		a.reportChange(a.Provider.Write(ctx, []clipboard.WriteItem{item}))
 	})
+}
+
+// reportChange tells the host that a provider write succeeded.
+func (a ClipboardAction) reportChange(err error) {
+	if err == nil && a.Changed != nil {
+		a.Changed()
+	}
 }
 
 // submit queues a provider call behind the host's earlier ones.
@@ -473,10 +491,11 @@ func selectedClipboardText(doc dom.Document, target dom.Node) string {
 
 // clipboardTarget picks where a clipboard event fires: the focused editable
 // control, else the element holding the document selection, else the active
-// element, the body, and finally the document.
-func clipboardTarget(doc dom.Document) dom.Node {
+// element, the body, and finally the document. A copy or cut keeps the
+// document selection when the focused control has no selection of its own.
+func clipboardTarget(doc dom.Document, action event.EventType) dom.Node {
 	active := doc.ActiveElement()
-	if active != nil && isEnabledEditable(active) {
+	if active != nil && isEnabledEditable(active) && prefersEditable(doc, active, action) {
 		return active
 	}
 	if owner := selectionOwner(doc); owner != nil {
@@ -490,6 +509,23 @@ func clipboardTarget(doc dom.Document) dom.Node {
 	}
 
 	return doc
+}
+
+// prefersEditable reports whether action should fire on the focused editable
+// control rather than on the document selection.
+func prefersEditable(doc dom.Document, active dom.Node, action event.EventType) bool {
+	if action == event.EventPaste {
+		return true
+	}
+
+	selection := doc.Selection()
+	if selection == nil || selection.IsCollapsed() {
+		return true
+	}
+
+	editable := internaldom.EditableClipboardOf(active)
+
+	return editable != nil && editable.SelectedText() != ""
 }
 
 // isEnabledEditable reports whether node is an editable control that accepts

@@ -20,6 +20,7 @@ import (
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/core/scheduler"
 	"github.com/masterkeysrd/kite/core/theme"
+	internalclip "github.com/masterkeysrd/kite/internal/clipboard"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -348,11 +349,16 @@ func New(b backend.Backend, opts Options) *Terminal {
 		provider = &ClipboardProxy{e: e}
 	}
 
+	clipboardTarget := e.NewEventTarget()
+
 	e.clipboard.provider = provider
-	e.clipboard.host = clipboard.NewHost(clipboard.HostConfig{
+	e.clipboard.host = internalclip.NewHost(internalclip.HostConfig{
 		Provider: provider,
 		Loop:     e.scheduler,
-		Target:   e.NewEventTarget(),
+		Target:   clipboardTarget,
+		Dispatch: func(ev dom.Event) {
+			internaldom.FireLocal(e.loop.DispatchState(), ev, clipboardTarget)
+		},
 	})
 	e.focusManager.BindHost(&documentLoop{
 		Terminal: e,
@@ -360,6 +366,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		Manager:  e.focusManager,
 	})
 	internaldom.SetDocumentFocus(e.document, true)
+	e.clipboard.host.SyncFocus(true)
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
 	size := b.Size()
@@ -1083,6 +1090,7 @@ func (e *Terminal) shutdownLocked() {
 
 	e.loop.RunLifecycle(func() {
 		internaldom.SetDocumentFocus(e.document, false)
+		e.clipboard.host.SyncFocus(false)
 		for _, fn := range hooks {
 			fn()
 		}
@@ -1385,7 +1393,9 @@ func nodeAncestorPathBuf(n dom.Node, buf []event.EventTarget) []event.EventTarge
 func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget) {
 	focused, ok := target.(dom.Node)
 	autoFocus := ev.Type() == event.EventKeyDown && !ev.IsComposing && !ev.DefaultPrevented()
-	if !ok && autoFocus && !ev.MatchString("tab", "shift+tab") && e.focusManager.FocusNext() {
+	_, isClip := internalevent.ClipboardActionForTerminalKey(ev.Key)
+	if !ok && autoFocus && !isClip && !ev.MatchString("tab", "shift+tab") &&
+		e.focusManager.FocusNext() {
 		focused, _ = e.FocusedTarget().(dom.Node)
 	}
 
@@ -1400,7 +1410,7 @@ func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget
 	if ev.Type() == event.EventKeyDown && !ev.IsComposing && !ev.DefaultPrevented() {
 		e.handleDefaultKeyAction(ev)
 
-		if action, ok := internalevent.ClipboardActionForKey(ev.Key, false); ok {
+		if action, ok := internalevent.ClipboardActionForTerminalKey(ev.Key); ok {
 			e.runClipboardAction(action, "", false)
 		}
 	}

@@ -16,6 +16,9 @@ import (
 // CustomPrefix marks a "web " custom format, like "web text/html".
 const CustomPrefix = "web "
 
+// mimePlain is the text/plain essence.
+const mimePlain = "text/plain"
+
 // CustomType returns the custom format type string of mime. A mime that
 // already has [CustomPrefix] is returned unchanged.
 func CustomType(mime string) string {
@@ -136,19 +139,32 @@ type authored struct {
 // Item is a W3C ClipboardItem: the representations of one piece of content.
 // Build one with [NewItem] to write it, or receive lazy ones from
 // [Clipboard.Read]. All methods are safe from any goroutine.
-type Item struct {
+type Item interface {
+	// PresentationStyle returns the item's presentation hint.
+	PresentationStyle() PresentationStyle
+	// Types returns a copy of the item's MIME types in order.
+	Types() []string
+	// HasType reports whether the item carries mimeType without allocating.
+	HasType(mimeType string) bool
+	// GetType resolves with the payload of mimeType as a Blob.
+	GetType(mimeType string) *promise.Promise[*blob.Blob]
+}
+
+// authorItem is the [Item] built by [NewItem] from author-supplied data.
+type authorItem struct {
 	style  PresentationStyle
 	keys   []formatKey
 	author map[formatKey]authored
-	source *itemSource
 
 	mu    sync.Mutex
 	cache map[formatKey]*promise.Promise[*blob.Blob]
 }
 
+var _ Item = (*authorItem)(nil)
+
 // NewItem creates an item with an unspecified presentation style. See
 // [NewItemWithOptions] for the rules and errors.
-func NewItem(items map[string]ItemData) (*Item, error) {
+func NewItem(items map[string]ItemData) (Item, error) {
 	return NewItemWithOptions(items, ItemOptions{})
 }
 
@@ -157,7 +173,7 @@ func NewItem(items map[string]ItemData) (*Item, error) {
 // [dom.TypeError] for an empty map, an invalid type, an invalid
 // representation, an unknown presentation style, or two types with the same
 // essence and custom flag. The types keep lexical order.
-func NewItemWithOptions(items map[string]ItemData, opts ItemOptions) (*Item, error) {
+func NewItemWithOptions(items map[string]ItemData, opts ItemOptions) (Item, error) {
 	if len(items) == 0 {
 		return nil, fmt.Errorf("%w: clipboard item needs a representation", dom.TypeError)
 	}
@@ -173,7 +189,7 @@ func NewItemWithOptions(items map[string]ItemData, opts ItemOptions) (*Item, err
 	}
 	sort.Strings(raws)
 
-	item := &Item{
+	item := &authorItem{
 		style:  style,
 		author: make(map[formatKey]authored, len(items)),
 		cache:  make(map[formatKey]*promise.Promise[*blob.Blob]),
@@ -188,7 +204,7 @@ func NewItemWithOptions(items map[string]ItemData, opts ItemOptions) (*Item, err
 }
 
 // add validates one representation and stores it.
-func (it *Item) add(raw string, data ItemData) error {
+func (it *authorItem) add(raw string, data ItemData) error {
 	key, mime, err := parseFormat(raw)
 	if err != nil {
 		return err
@@ -230,11 +246,11 @@ func Supports(mimeType string) bool {
 }
 
 // PresentationStyle returns the presentation hint, never empty.
-func (it *Item) PresentationStyle() PresentationStyle { return it.style }
+func (it *authorItem) PresentationStyle() PresentationStyle { return it.style }
 
 // Types returns a fresh copy of the type strings in item order, with the
 // "web " prefix on custom formats.
-func (it *Item) Types() []string {
+func (it *authorItem) Types() []string {
 	types := make([]string, len(it.keys))
 	for i, key := range it.keys {
 		types[i] = key.String()
@@ -245,12 +261,8 @@ func (it *Item) Types() []string {
 
 // HasType reports whether the item has a representation named mimeType, with
 // the "web " prefix for custom formats. The MIME type is matched
-// case-insensitively; an invalid type or a nil item reports false.
-func (it *Item) HasType(mimeType string) bool {
-	if it == nil {
-		return false
-	}
-
+// case-insensitively; an invalid type reports false.
+func (it *authorItem) HasType(mimeType string) bool {
 	key, _, err := parseFormat(mimeType)
 	if err != nil {
 		return false
@@ -261,82 +273,24 @@ func (it *Item) HasType(mimeType string) bool {
 
 // GetType resolves with the representation named mimeType as a Blob. It
 // rejects with [dom.TypeError] for an invalid type and [dom.NotFoundError]
-// for a missing one. An item from [Clipboard.Read] also rejects with
-// [dom.InvalidStateError], even for a cached type, once the system
-// clipboard changed after the read. Concurrent calls share one read.
-func (it *Item) GetType(mimeType string) *promise.Promise[*blob.Blob] {
-	key, mime, err := parseFormat(mimeType)
+// for a missing one. Concurrent calls share one conversion.
+func (it *authorItem) GetType(mimeType string) *promise.Promise[*blob.Blob] {
+	key, _, err := parseFormat(mimeType)
 	if err != nil {
-		return it.rejected(err)
+		return promise.RejectedPromise[*blob.Blob](err)
 	}
 
 	if !slices.Contains(it.keys, key) {
-		return it.rejected(fmt.Errorf("%w: clipboard has no %q", dom.NotFoundError, mimeType))
-	}
+		err = fmt.Errorf("%w: clipboard has no %q", dom.NotFoundError, mimeType)
 
-	if it.source != nil {
-		return it.lazyType(key, mime)
+		return promise.RejectedPromise[*blob.Blob](err)
 	}
 
 	return it.authoredType(key)
 }
 
-// rejected returns a promise already rejected with err.
-func (it *Item) rejected(err error) *promise.Promise[*blob.Blob] {
-	if it.source == nil {
-		return promise.RejectedPromise[*blob.Blob](err)
-	}
-
-	p, complete := promise.Deferred[*blob.Blob](it.source.ctx)
-	complete(nil, err)
-
-	return p
-}
-
-// lazyType shares one provider read per key while the change count holds.
-func (it *Item) lazyType(key formatKey, mime string) *promise.Promise[*blob.Blob] {
-	src := it.source
-
-	it.mu.Lock()
-	if src.provider.ChangeCount() != src.changeCount {
-		it.mu.Unlock()
-
-		return it.rejected(errStale)
-	}
-
-	if cached, ok := it.cache[key]; ok {
-		it.mu.Unlock()
-
-		return cached
-	}
-
-	p, complete := promise.Deferred[*blob.Blob](src.ctx)
-	it.cache[key] = p
-	it.mu.Unlock()
-
-	src.fetch(key, mime, func(b *blob.Blob, err error) {
-		if err != nil {
-			it.forget(key, p)
-		}
-
-		complete(b, err)
-	})
-
-	return p
-}
-
-// forget drops a failed read so that a later call can try again.
-func (it *Item) forget(key formatKey, p *promise.Promise[*blob.Blob]) {
-	it.mu.Lock()
-	defer it.mu.Unlock()
-
-	if it.cache[key] == p {
-		delete(it.cache, key)
-	}
-}
-
 // authoredType converts one author-supplied representation, once.
-func (it *Item) authoredType(key formatKey) *promise.Promise[*blob.Blob] {
+func (it *authorItem) authoredType(key formatKey) *promise.Promise[*blob.Blob] {
 	it.mu.Lock()
 	defer it.mu.Unlock()
 
@@ -377,38 +331,6 @@ func convertData(data ItemData, mime string) *promise.Promise[*blob.Blob] {
 		})
 
 		return p
-	}
-}
-
-// errStale reports a clipboard that changed after the item was read.
-var errStale = fmt.Errorf("%w: the clipboard changed after it was read", dom.InvalidStateError)
-
-// itemSource backs an item created by [Clipboard.Read].
-type itemSource struct {
-	host        *HostClipboard
-	provider    Provider
-	ctx         context.Context
-	index       int
-	changeCount uint64
-}
-
-// fetch reads one payload on a worker and calls done on the host loop.
-func (s *itemSource) fetch(key formatKey, mime string, done func(*blob.Blob, error)) {
-	accepted := s.host.background(func(ctx context.Context) {
-		data, err := s.provider.ReadRepresentation(ctx, s.index, key.essence, key.custom)
-		if err == nil && s.provider.ChangeCount() != s.changeCount {
-			err = errStale
-		}
-
-		var b *blob.Blob
-		if err == nil {
-			b = blob.FromBytes(data, mime)
-		}
-
-		s.host.settle(func() { done(b, err) })
-	})
-	if !accepted {
-		done(nil, context.Canceled)
 	}
 }
 

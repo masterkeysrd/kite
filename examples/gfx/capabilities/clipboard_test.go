@@ -89,6 +89,7 @@ func exerciseClipboardActions(t *testing.T) {
 	want := []clipboard.Call{
 		{Op: clipboard.OpWrite},
 		{Op: clipboard.OpSnapshot},
+		{Op: clipboard.OpSnapshot},
 		{Op: clipboard.OpReadRepresentation, MIME: "text/plain"},
 		{Op: clipboard.OpSnapshot},
 	}

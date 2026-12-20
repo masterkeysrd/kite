@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/blob"
-	"github.com/masterkeysrd/kite/core/clipboard"
+	coreclip "github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/internal/clipboard"
 )
 
 // fakeLoop is a scheduler that runs everything inline, or on goroutines when
@@ -42,7 +43,7 @@ func (l *fakeLoop) QueueMacrotask(fn func())            { fn() }
 
 // gatedProvider holds payload reads until the gate opens and counts them.
 type gatedProvider struct {
-	*clipboard.Memory
+	*coreclip.Memory
 	gate  chan struct{}
 	reads atomic.Int32
 }
@@ -59,7 +60,7 @@ func (g *gatedProvider) ReadRepresentation(
 	return g.Memory.ReadRepresentation(ctx, itemIndex, mime, isCustom)
 }
 
-func newHost(provider clipboard.Provider) *clipboard.HostClipboard {
+func newHost(provider coreclip.Provider) *clipboard.Host {
 	return clipboard.NewHost(clipboard.HostConfig{Provider: provider, Loop: new(fakeLoop)})
 }
 
@@ -69,7 +70,7 @@ func await[T any](t *testing.T, p *promise.Promise[T]) (T, error) {
 	return p.Await(context.Background())
 }
 
-func countCalls(calls []clipboard.Call, op clipboard.Operation) int {
+func countCalls(calls []coreclip.Call, op coreclip.Operation) int {
 	n := 0
 	for _, call := range calls {
 		if call.Op == op {
@@ -81,7 +82,7 @@ func countCalls(calls []clipboard.Call, op clipboard.Operation) int {
 }
 
 func TestHostReadIsLazy(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	memory.Seed(
 		map[string][]byte{"text/plain": []byte("hello"), "image/png": {1, 2, 3}},
 		map[string][]byte{"text/html": []byte("<b>x</b>"), "web text/x-a": []byte("a")},
@@ -107,7 +108,7 @@ func TestHostReadIsLazy(t *testing.T) {
 		t.Errorf("items[1].Types() = %v, want %v", got, want1)
 	}
 
-	if n := countCalls(memory.Calls(), clipboard.OpReadRepresentation); n != 0 {
+	if n := countCalls(memory.Calls(), coreclip.OpReadRepresentation); n != 0 {
 		t.Fatalf("Read() fetched %d payloads, want 0", n)
 	}
 
@@ -121,8 +122,8 @@ func TestHostReadIsLazy(t *testing.T) {
 		t.Errorf("GetType() = %q %q, want %q %q", got.Type(), data, "text/x-a", "a")
 	}
 
-	want := clipboard.Call{Op: clipboard.OpReadRepresentation, MIME: "web text/x-a"}
-	if n := countCalls(memory.Calls(), clipboard.OpReadRepresentation); n != 1 {
+	want := coreclip.Call{Op: coreclip.OpReadRepresentation, MIME: "web text/x-a"}
+	if n := countCalls(memory.Calls(), coreclip.OpReadRepresentation); n != 1 {
 		t.Errorf("GetType() fetched %d payloads (%v), want 1 like %v", n, memory.Calls(), want)
 	}
 }
@@ -149,11 +150,11 @@ func TestHostReadUnsanitized(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			memory := clipboard.NewMemory(clipboard.AllFormats)
+			memory := coreclip.NewMemory(coreclip.AllFormats)
 			memory.SeedText("x")
 			host := newHost(memory)
 
-			_, err := await(t, host.ReadWith(clipboard.ReadOptions{Unsanitized: tc.unsanitized}))
+			_, err := await(t, host.ReadWith(coreclip.ReadOptions{Unsanitized: tc.unsanitized}))
 			if !errors.Is(err, tc.want) {
 				t.Errorf("Read() error = %v, want %v", err, tc.want)
 			}
@@ -166,7 +167,7 @@ func TestHostReadUnsanitized(t *testing.T) {
 }
 
 func TestHostReadEmptyClipboard(t *testing.T) {
-	host := newHost(clipboard.NewMemory(clipboard.AllFormats))
+	host := newHost(coreclip.NewMemory(coreclip.AllFormats))
 
 	items, err := await(t, host.Read())
 	if err != nil || len(items) != 0 {
@@ -176,8 +177,8 @@ func TestHostReadEmptyClipboard(t *testing.T) {
 
 func TestHostReadPropagatesProviderError(t *testing.T) {
 	failure := errors.New("denied")
-	memory := clipboard.NewMemory(clipboard.AllFormats)
-	memory.Fail(clipboard.OpSnapshot, "", failure)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
+	memory.Fail(coreclip.OpSnapshot, "", failure)
 	host := newHost(memory)
 
 	if _, err := await(t, host.Read()); !errors.Is(err, failure) {
@@ -186,7 +187,7 @@ func TestHostReadPropagatesProviderError(t *testing.T) {
 }
 
 func TestItemGetTypeSharesConcurrentReads(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	memory.Seed(map[string][]byte{"image/png": {9, 9}, "text/plain": []byte("t")})
 	provider := &gatedProvider{Memory: memory, gate: make(chan struct{})}
 	loop := &fakeLoop{async: true}
@@ -227,21 +228,21 @@ func TestItemGetTypeSharesConcurrentReads(t *testing.T) {
 func TestItemGetTypeRejectsStaleItem(t *testing.T) {
 	tests := []struct {
 		name   string
-		mutate func(*clipboard.Memory)
+		mutate func(*coreclip.Memory)
 	}{
-		{name: "seed", mutate: func(m *clipboard.Memory) { m.SeedText("new") }},
+		{name: "seed", mutate: func(m *coreclip.Memory) { m.SeedText("new") }},
 		{
 			name: "write",
-			mutate: func(m *clipboard.Memory) {
-				_ = m.Write(context.Background(), []clipboard.WriteItem{})
+			mutate: func(m *coreclip.Memory) {
+				_ = m.Write(context.Background(), []coreclip.WriteItem{})
 			},
 		},
-		{name: "clear", mutate: func(m *clipboard.Memory) { _ = m.Clear(context.Background()) }},
+		{name: "clear", mutate: func(m *coreclip.Memory) { _ = m.Clear(context.Background()) }},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			memory := clipboard.NewMemory(clipboard.AllFormats)
+			memory := coreclip.NewMemory(coreclip.AllFormats)
 			memory.Seed(map[string][]byte{"text/plain": []byte("old"), "image/png": {1}})
 			host := newHost(memory)
 
@@ -272,7 +273,7 @@ func TestItemGetTypeRejectsStaleItem(t *testing.T) {
 }
 
 func TestItemGetTypeRejectsChangeDuringRead(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	memory.Seed(map[string][]byte{"text/plain": []byte("old")})
 	provider := &gatedProvider{Memory: memory, gate: make(chan struct{})}
 	loop := &fakeLoop{async: true}
@@ -295,7 +296,7 @@ func TestItemGetTypeRejectsChangeDuringRead(t *testing.T) {
 }
 
 func TestItemGetTypeMissingAndInvalid(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	memory.SeedText("x")
 	host := newHost(memory)
 
@@ -316,26 +317,26 @@ func TestItemGetTypeMissingAndInvalid(t *testing.T) {
 		}
 	}
 
-	if n := countCalls(memory.Calls(), clipboard.OpReadRepresentation); n != 0 {
+	if n := countCalls(memory.Calls(), coreclip.OpReadRepresentation); n != 0 {
 		t.Errorf("rejected GetType() fetched %d payloads", n)
 	}
 }
 
 func TestItemGetTypeRetriesAfterProviderFailure(t *testing.T) {
 	failure := errors.New("transient")
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	memory.SeedText("x")
 	host := newHost(memory)
 
 	items, _ := await(t, host.Read())
 
-	memory.Fail(clipboard.OpReadRepresentation, "text/plain", failure)
+	memory.Fail(coreclip.OpReadRepresentation, "text/plain", failure)
 
 	if _, err := await(t, items[0].GetType("text/plain")); !errors.Is(err, failure) {
 		t.Fatalf("GetType() error = %v, want %v", err, failure)
 	}
 
-	memory.Fail(clipboard.OpReadRepresentation, "text/plain", nil)
+	memory.Fail(coreclip.OpReadRepresentation, "text/plain", nil)
 
 	got, err := await(t, items[0].GetType("text/plain"))
 	if err != nil {
@@ -386,7 +387,7 @@ func TestHostReadText(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			memory := clipboard.NewMemory(clipboard.AllFormats)
+			memory := coreclip.NewMemory(coreclip.AllFormats)
 			memory.Seed(tc.seed...)
 			host := newHost(memory)
 
@@ -399,7 +400,7 @@ func TestHostReadText(t *testing.T) {
 }
 
 func TestHostWriteText(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	host := newHost(memory)
 
 	if _, err := await(t, host.WriteText("héllo")); err != nil {
@@ -421,15 +422,15 @@ func TestHostWriteText(t *testing.T) {
 }
 
 func TestHostWriteRoundTrip(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	host := newHost(memory)
 
-	item, err := clipboard.NewItemWithOptions(map[string]clipboard.ItemData{
-		"text/plain":    clipboard.StringData("t"),
-		"text/html":     clipboard.PromiseStringData(promise.Resolved("<b>t</b>")),
-		"image/png":     clipboard.BlobData(blob.FromBytes([]byte{7}, "image/png")),
-		"web text/x-me": clipboard.StringData("mine"),
-	}, clipboard.ItemOptions{PresentationStyle: clipboard.PresentationAttachment})
+	item, err := coreclip.NewItemWithOptions(map[string]coreclip.ItemData{
+		"text/plain":    coreclip.StringData("t"),
+		"text/html":     coreclip.PromiseStringData(promise.Resolved("<b>t</b>")),
+		"image/png":     coreclip.BlobData(blob.FromBytes([]byte{7}, "image/png")),
+		"web text/x-me": coreclip.StringData("mine"),
+	}, coreclip.ItemOptions{PresentationStyle: coreclip.PresentationAttachment})
 	if err != nil {
 		t.Fatalf("NewItem() error = %v", err)
 	}
@@ -456,7 +457,7 @@ func TestHostWriteRoundTrip(t *testing.T) {
 	}
 
 	_, infos, _ := memory.Snapshot(context.Background())
-	if infos[0].PresentationStyle != clipboard.PresentationAttachment {
+	if infos[0].PresentationStyle != coreclip.PresentationAttachment {
 		t.Errorf("stored style = %q, want attachment", infos[0].PresentationStyle)
 	}
 
@@ -465,7 +466,7 @@ func TestHostWriteRoundTrip(t *testing.T) {
 		t.Fatalf("Read() = %v, %v", read, err)
 	}
 
-	if read[0].PresentationStyle() != clipboard.PresentationAttachment {
+	if read[0].PresentationStyle() != coreclip.PresentationAttachment {
 		t.Errorf("Read() style = %q, want attachment", read[0].PresentationStyle())
 	}
 }
@@ -475,8 +476,8 @@ func TestHostWriteRejects(t *testing.T) {
 	rejected, resolve := promise.Deferred[string](context.Background())
 	resolve("", failure)
 
-	build := func(items map[string]clipboard.ItemData) *clipboard.Item {
-		item, err := clipboard.NewItem(items)
+	build := func(items map[string]coreclip.ItemData) coreclip.Item {
+		item, err := coreclip.NewItem(items)
 		if err != nil {
 			t.Fatalf("NewItem() error = %v", err)
 		}
@@ -486,35 +487,35 @@ func TestHostWriteRejects(t *testing.T) {
 
 	tests := []struct {
 		name  string
-		items []*clipboard.Item
+		items []coreclip.Item
 	}{
 		{
 			name: "unsupported type",
-			items: []*clipboard.Item{
-				build(map[string]clipboard.ItemData{"text/css": clipboard.StringData("a{}")}),
+			items: []coreclip.Item{
+				build(map[string]coreclip.ItemData{"text/css": coreclip.StringData("a{}")}),
 			},
 		},
 		{
 			name: "one unsupported among valid items",
-			items: []*clipboard.Item{
-				build(map[string]clipboard.ItemData{"text/plain": clipboard.StringData("ok")}),
-				build(map[string]clipboard.ItemData{"image/gif": clipboard.StringData("x")}),
+			items: []coreclip.Item{
+				build(map[string]coreclip.ItemData{"text/plain": coreclip.StringData("ok")}),
+				build(map[string]coreclip.ItemData{"image/gif": coreclip.StringData("x")}),
 			},
 		},
 		{
 			name: "rejected data promise",
-			items: []*clipboard.Item{
-				build(map[string]clipboard.ItemData{
-					"text/plain": clipboard.PromiseStringData(rejected),
+			items: []coreclip.Item{
+				build(map[string]coreclip.ItemData{
+					"text/plain": coreclip.PromiseStringData(rejected),
 				}),
 			},
 		},
-		{name: "nil item", items: []*clipboard.Item{nil}},
+		{name: "nil item", items: []coreclip.Item{nil}},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			memory := clipboard.NewMemory(clipboard.AllFormats)
+			memory := coreclip.NewMemory(coreclip.AllFormats)
 			memory.SeedText("keep")
 			host := newHost(memory)
 			before := memory.ChangeCount()
@@ -533,7 +534,7 @@ func TestHostWriteRejects(t *testing.T) {
 }
 
 func TestHostWriteEmptyClears(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	memory.SeedText("old")
 	host := newHost(memory)
 
@@ -545,13 +546,13 @@ func TestHostWriteEmptyClears(t *testing.T) {
 		t.Errorf("RawItems() = %v, want none", got)
 	}
 
-	if n := countCalls(memory.Calls(), clipboard.OpClear); n != 1 {
+	if n := countCalls(memory.Calls(), coreclip.OpClear); n != 1 {
 		t.Errorf("Write() cleared %d times, want 1", n)
 	}
 }
 
 func TestHostWriteRejectsStaleReadItem(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	memory.SeedText("old")
 	host := newHost(memory)
 
@@ -609,7 +610,7 @@ func TestHostCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	host := clipboard.NewHost(clipboard.HostConfig{Provider: memory, Context: ctx})
 
 	if _, err := await(t, host.ReadText()); !errors.Is(err, context.Canceled) {
@@ -641,11 +642,11 @@ type nopSubscription struct{}
 func (nopSubscription) Cancel() {}
 
 func TestHostReadWithUnsanitizedHTML(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	memory.SeedText("hello")
 	host := newHost(memory)
 
-	opts := clipboard.ReadOptions{Unsanitized: []string{"text/html"}}
+	opts := coreclip.ReadOptions{Unsanitized: []string{"text/html"}}
 
 	configured, err := await(t, host.ReadWith(opts))
 	if err != nil {
@@ -664,19 +665,19 @@ func TestHostReadWithUnsanitizedHTML(t *testing.T) {
 		)
 	}
 
-	bad := clipboard.ReadOptions{Unsanitized: []string{"image/png"}}
+	bad := coreclip.ReadOptions{Unsanitized: []string{"image/png"}}
 	if _, err := await(t, host.ReadWith(bad)); !errors.Is(err, dom.NotAllowedError) {
 		t.Errorf("ReadWith(image/png) error = %v, want NotAllowedError", err)
 	}
 }
 
 func TestHostWriteVariadic(t *testing.T) {
-	memory := clipboard.NewMemory(clipboard.AllFormats)
+	memory := coreclip.NewMemory(coreclip.AllFormats)
 	host := newHost(memory)
 
-	build := func(text string) *clipboard.Item {
-		item, err := clipboard.NewItem(map[string]clipboard.ItemData{
-			"text/plain": clipboard.StringData(text),
+	build := func(text string) coreclip.Item {
+		item, err := coreclip.NewItem(map[string]coreclip.ItemData{
+			"text/plain": coreclip.StringData(text),
 		})
 		if err != nil {
 			t.Fatalf("NewItem() error = %v", err)

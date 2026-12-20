@@ -1,6 +1,8 @@
 package event
 
 import (
+	"unicode"
+
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 )
@@ -23,6 +25,27 @@ func ClipboardActionForKey(k key.Key, primaryMeta bool) (event.EventType, bool) 
 	}
 
 	return primaryClipboardAction(k, "ctrl")
+}
+
+// ClipboardActionForTerminalKey maps a terminal clipboard shortcut to the
+// action it requests. Terminals accept the Ctrl forms and Cmd where the
+// terminal reports it, and also Ctrl+Shift+C, +X and +V, the convention of
+// terminal emulators. Hosts apply the same unprevented, non-composing keydown
+// rule as for [ClipboardActionForKey].
+func ClipboardActionForTerminalKey(k key.Key) (event.EventType, bool) {
+	if action, ok := ClipboardActionForKey(k, false); ok {
+		return action, true
+	}
+
+	k.Code = unicode.ToLower(k.Code)
+
+	for _, modifier := range []string{"ctrl+shift", "cmd"} {
+		if action, ok := primaryClipboardAction(k, modifier); ok {
+			return action, true
+		}
+	}
+
+	return "", false
 }
 
 // primaryClipboardAction maps modifier+c, +x and +v to copy, cut and paste.

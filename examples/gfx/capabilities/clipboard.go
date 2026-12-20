@@ -528,7 +528,7 @@ func clipboardType(mime string) string {
 
 // clipboardFormats lists the distinct types of items in clipboard order,
 // without the "web " prefix.
-func clipboardFormats(items []*clipboard.Item) []string {
+func clipboardFormats(items []clipboard.Item) []string {
 	var formats []string
 	for _, item := range items {
 		for _, typ := range item.Types() {

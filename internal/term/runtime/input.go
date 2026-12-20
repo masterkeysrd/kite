@@ -86,6 +86,7 @@ func (e *Terminal) processInput(raw backend.RawEvent) []input.Result {
 		return e.synthesizer.Process(&input.RawResize{Width: float32(r.Width), Height: float32(r.Height)})
 	case *backend.RawFocusEvent:
 		internaldom.SetDocumentFocus(e.document, r.Focused)
+		e.clipboard.host.SyncFocus(r.Focused)
 		return e.synthesizer.Process((*input.RawFocus)(r))
 	case *backend.RawColorSchemeEvent:
 		return e.synthesizer.Process((*input.RawColorScheme)(r))
@@ -152,6 +153,7 @@ func (e *Terminal) clipboardReport(text string) {
 	}
 
 	e.clipboard.received()
+	e.clipboard.host.NotifyChange()
 	e.runClipboardAction(event.EventPaste, text, true)
 }
 
@@ -168,5 +170,6 @@ func (e *Terminal) runClipboardAction(action event.EventType, raw string, hasRaw
 		HasRawText: hasRaw,
 		StyleOf:    e.copyStyler(),
 		Selectable: e.copySelectable(),
+		Changed:    e.clipboard.host.NotifyChange,
 	})
 }

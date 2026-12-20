@@ -339,6 +339,58 @@ func TestClipboardCopyWritesHTML(t *testing.T) {
 	}
 }
 
+// htmlRejectingProvider refuses text/html like the terminal's OSC 52 proxy.
+type htmlRejectingProvider struct {
+	*clipboard.Memory
+	writes [][]string
+}
+
+func (p *htmlRejectingProvider) Write(ctx context.Context, items []clipboard.WriteItem) error {
+	var mimes []string
+
+	for _, item := range items {
+		for _, rep := range item.Representations {
+			mimes = append(mimes, rep.MIME)
+		}
+	}
+
+	p.writes = append(p.writes, mimes)
+
+	for _, mime := range mimes {
+		if mime != "text/plain" {
+			return dom.NotAllowedError
+		}
+	}
+
+	return p.Memory.Write(ctx, items)
+}
+
+func TestClipboardCopyFallsBackToPlainWhenHTMLRejected(t *testing.T) {
+	bold := func(dom.Node) CopyStyle { return CopyStyle{Bold: true} }
+	f := newClipboardFixture(t, true)
+	provider := &htmlRejectingProvider{Memory: f.board}
+
+	changed := 0
+
+	RunClipboardAction(ClipboardAction{
+		Document: f.doc,
+		Provider: provider,
+		Type:     event.EventCopy,
+		StyleOf:  bold,
+		Changed:  func() { changed++ },
+	})
+
+	if got := f.plain(); got != "Clipboard" {
+		t.Errorf("text/plain = %q, want %q", got, "Clipboard")
+	}
+	if len(provider.writes) != 2 || len(provider.writes[1]) != 1 {
+		t.Errorf("writes = %v, want a rich write then a plain-only write", provider.writes)
+	}
+	if changed != 1 {
+		t.Errorf("Changed calls = %d, want 1", changed)
+	}
+}
+
 func TestClipboardQueueKeepsOrder(t *testing.T) {
 	var queue ClipboardQueue
 	var got []int

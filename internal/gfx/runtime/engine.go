@@ -21,6 +21,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internalclip "github.com/masterkeysrd/kite/internal/clipboard"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine"
 	input "github.com/masterkeysrd/kite/internal/event"
@@ -125,7 +126,8 @@ type Driver interface {
 // its host-bound [clipboard.Clipboard].
 type PlatformServices struct {
 	provider  clipboard.Provider
-	clipboard clipboard.Clipboard
+	hub       *internalclip.Hub
+	clipboard *internalclip.Host
 	traits    backend.Traits
 	supported *atomic.Bool
 }
@@ -137,7 +139,12 @@ func NewPlatformServices(
 	traits backend.Traits,
 	supported *atomic.Bool,
 ) *PlatformServices {
-	return &PlatformServices{provider: provider, traits: traits, supported: supported}
+	services := &PlatformServices{provider: provider, traits: traits, supported: supported}
+	if provider != nil {
+		services.hub = internalclip.NewHub()
+	}
+
+	return services
 }
 
 // ClipboardProvider returns the app's shared clipboard provider, or nil
@@ -146,22 +153,48 @@ func (p *PlatformServices) ClipboardProvider() clipboard.Provider { return p.pro
 
 // Clipboard returns the W3C clipboard of the window that owns p, or nil when
 // the app has no clipboard provider or p belongs to no window.
-func (p *PlatformServices) Clipboard() clipboard.Clipboard { return p.clipboard }
+func (p *PlatformServices) Clipboard() clipboard.Clipboard {
+	if p.clipboard == nil {
+		return nil
+	}
+
+	return p.clipboard
+}
+
+// NotifyClipboardChange reports a change of the shared clipboard to every
+// window of the app. It does nothing without a clipboard provider and is safe
+// from any goroutine.
+func (p *PlatformServices) NotifyClipboardChange() {
+	if p.hub != nil {
+		p.hub.Notify()
+	}
+}
+
+// syncClipboardFocus tells the window's clipboard whether the window has
+// system focus. It runs on the window loop.
+func (p *PlatformServices) syncClipboardFocus(focused bool) {
+	if p.clipboard != nil {
+		p.clipboard.SyncFocus(focused)
+	}
+}
 
 // bindClipboard returns a copy of p whose clipboard belongs to one host. The
 // copy shares the provider, traits and tray capability.
 func (p *PlatformServices) bindClipboard(
 	loop scheduler.Scheduler,
 	target dom.EventTarget,
+	dispatch func(dom.Event),
 ) *PlatformServices {
 	bound := *p
 	bound.clipboard = nil
 
 	if p.provider != nil {
-		bound.clipboard = clipboard.NewHost(clipboard.HostConfig{
+		bound.clipboard = internalclip.NewHost(internalclip.HostConfig{
 			Provider: p.provider,
 			Loop:     loop,
 			Target:   target,
+			Hub:      p.hub,
+			Dispatch: dispatch,
 		})
 	}
 
@@ -539,7 +572,14 @@ func (e *Window) initLoop(version uint64) {
 	}
 	e.loop.SetDone(e.stopReq)
 	e.realm = internaldom.HostRealm(e, e.loop.DispatchState, e.loop.ScheduleTimeout)
-	e.options.Platform = e.options.Platform.bindClipboard(e.sched, e.NewEventTarget())
+	clipboardTarget := e.NewEventTarget()
+	e.options.Platform = e.options.Platform.bindClipboard(
+		e.sched,
+		clipboardTarget,
+		func(ev dom.Event) {
+			internaldom.FireLocal(e.loop.DispatchState(), ev, clipboardTarget)
+		},
+	)
 }
 
 var _ engine.InputHandler[backend.RawEvent] = (*Window)(nil)
