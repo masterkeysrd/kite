@@ -20,6 +20,7 @@ type Controller struct {
 	ContentElement dom.Element
 	buf            *Buffer
 	preedit        *preedit
+	composing      bool
 	isMultiline    bool
 	preferLineEnd  bool
 	syncCallback   func()
@@ -141,6 +142,9 @@ func (b *Controller) Init(
 	b.buf = buf
 	b.isMultiline = isMultiline
 	b.syncCallback = sync
+	if ls, ok := owner.(internaldom.ListenerStorage); ok {
+		internaldom.SetCompositionFinisher(ls, b.finishComposition)
+	}
 	b.lastRenderedVersion = -1 // force first paint
 	b.lastSyncedOffset = -1    // force first cursor calc
 	b.selectionStart = buf.ByteOffset()
@@ -156,7 +160,7 @@ func (b *Controller) WireTextControlEvents() {
 		b.UpdateSelectionRange()
 	})
 
-	b.owner.AddEventListener(event.EventBlur, func(event.Event) { b.cancelComposition() })
+	b.owner.AddEventListener(event.EventBlur, func(event.Event) { b.abortComposition() })
 	b.owner.AddEventListener(event.EventMouseDown, b.handleMouseDown)
 	b.owner.AddEventListener(event.EventKeyDown, b.handleKeyDown)
 	b.owner.AddEventListener(event.EventCopy, b.handleCopy)
@@ -165,6 +169,8 @@ func (b *Controller) WireTextControlEvents() {
 
 // HandleDefaultAction performs post-dispatch default actions for the text
 // control (e.g., inserting pasted text) unless a listener called PreventDefault().
+// The end of an input method session is not a default action: the host runs
+// the registered composition finisher before it dispatches compositionend.
 func HandleDefaultAction(b *Controller, ev event.Event) {
 	if ev.DefaultPrevented() {
 		return
@@ -173,7 +179,7 @@ func HandleDefaultAction(b *Controller, ev event.Event) {
 		b.composition(ce)
 	}
 	if ev.Type() == event.EventPaste {
-		b.cancelComposition()
+		b.abortComposition()
 		b.handlePaste(ev)
 	}
 }
@@ -296,7 +302,7 @@ func (b *Controller) handleMouseDown(ev event.Event) {
 	if me.Button != event.ButtonLeft {
 		return
 	}
-	b.cancelComposition()
+	b.abortComposition()
 
 	ev.StopPropagation()
 

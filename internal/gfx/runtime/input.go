@@ -202,6 +202,11 @@ func (e *Window) HandleInput(raw input.RawInput) {
 
 			continue
 		}
+		if _, ok := ev.(*event.CompositionEvent); ok {
+			e.deliverComposition(n, result)
+
+			continue
+		}
 
 		if keyConsumed := e.deliver(n, ev); keyConsumed {
 			break
@@ -236,6 +241,22 @@ func (e *Window) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 			X: ev.Screen.X - bounds.Origin.X,
 			Y: ev.Screen.Y - bounds.Origin.Y,
 		}
+	}
+}
+
+// deliverComposition dispatches one input method event. A canceled session is
+// skipped, the target commits or restores its text before compositionend
+// reaches listeners, and a prevented compositionstart cancels the session.
+func (e *Window) deliverComposition(n dom.Node, result input.Result) {
+	if e.synth.SuppressedComposition(result) {
+		return
+	}
+
+	input.FinishComposition(result)
+	e.deliver(n, result.Event)
+
+	if result.Type() == event.EventCompositionStart && result.DefaultPrevented() {
+		e.synth.CancelComposition()
 	}
 }
 

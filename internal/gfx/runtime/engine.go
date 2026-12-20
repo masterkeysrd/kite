@@ -580,6 +580,9 @@ func (e *Window) initInput() {
 		e.restartCaretBlink()
 		e.RequestFrame()
 	})
+	e.doc.AddEventListener(event.EventCompositionEnd, func(ev event.Event) {
+		e.synth.ComposingEnded(ev.Target())
+	})
 }
 
 type documentBody struct {

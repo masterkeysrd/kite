@@ -1,6 +1,7 @@
 package text
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -403,7 +404,7 @@ func TestCompositionBeforeInputCannotBeCanceled(t *testing.T) {
 	editor.SetSelectionRange(1, 2)
 	log := recordInputs(editor, owner, true)
 
-	update := event.NewCompositionEvent(event.EventCompositionUpdate, "にほん")
+	update := newCompositionEvent(event.EventCompositionUpdate, "にほん")
 	update.Cursor = len("にほん")
 	HandleDefaultAction(editor, update)
 
@@ -426,35 +427,305 @@ func TestCompositionBeforeInputCannotBeCanceled(t *testing.T) {
 	}
 
 	editor.SetChangeHandler(func(string) { t.Error("change handler ran during composition") })
-	HandleDefaultAction(editor, event.NewCompositionEvent(event.EventCompositionUpdate, "に"))
+	HandleDefaultAction(editor, newCompositionEvent(event.EventCompositionUpdate, "に"))
 }
 
-func TestCompositionCommitIsACancelableInsertCompositionText(t *testing.T) {
+// sessionRecord captures one event of an input method session and the
+// committed value the control reported when it fired.
+type sessionRecord struct {
+	typ        event.EventType
+	inputType  event.InputType
+	data       string
+	value      string
+	composing  bool
+	cancelable bool
+}
+
+// recordSession listens for every composition and input-family event on owner.
+func recordSession(editor *Controller, owner *testOwner) *[]sessionRecord {
+	var log []sessionRecord
+	for _, typ := range []event.EventType{
+		event.EventCompositionStart,
+		event.EventCompositionUpdate,
+		event.EventCompositionEnd,
+		event.EventBeforeInput,
+		event.EventInput,
+	} {
+		owner.AddEventListener(typ, func(ev event.Event) {
+			rec := sessionRecord{
+				typ:        ev.Type(),
+				value:      editor.CommittedValue(),
+				cancelable: ev.Cancelable(),
+			}
+			switch v := ev.(type) {
+			case *event.CompositionEvent:
+				rec.data = v.Data
+			case *event.InputEvent:
+				rec.data, rec.inputType, rec.composing = v.Data, v.InputType, v.IsComposing
+			}
+			log = append(log, rec)
+		})
+	}
+
+	return &log
+}
+
+// sendComposition dispatches an input method event the way a host does: the
+// target finishes the session before compositionend, and default actions run
+// after dispatch.
+func sendComposition(
+	editor *Controller,
+	owner *testOwner,
+	typ event.EventType,
+	data string,
+) *event.CompositionEvent {
+	ev := newCompositionEvent(typ, data)
+	if typ == event.EventCompositionUpdate {
+		ev.Cursor = len(data)
+	}
+	if typ == event.EventCompositionEnd {
+		internaldom.FinishComposition(owner, data)
+	}
+
+	owner.DispatchEvent(ev)
+	HandleDefaultAction(editor, ev)
+
+	return ev
+}
+
+func sessionTypes(log []sessionRecord) []event.EventType {
+	types := make([]event.EventType, len(log))
+	for i, rec := range log {
+		types[i] = rec.typ
+	}
+
+	return types
+}
+
+func TestCompositionEventOrder(t *testing.T) {
+	const (
+		start  = event.EventCompositionStart
+		update = event.EventCompositionUpdate
+		end    = event.EventCompositionEnd
+		before = event.EventBeforeInput
+		input  = event.EventInput
+	)
+
 	for _, tc := range []struct {
-		name   string
-		cancel bool
-		want   string
+		name      string
+		commit    string
+		wantValue string
+		wantOrder []event.EventType
 	}{
-		{name: "committed", want: "a日本c"},
-		{name: "canceled", cancel: true, want: "abc"},
+		{
+			name:      "commit",
+			commit:    "日本",
+			wantValue: "a日本c",
+			wantOrder: []event.EventType{start, update, before, input, before, input, end},
+		},
+		{
+			name:      "cancel restores the selection",
+			wantValue: "abc",
+			wantOrder: []event.EventType{start, update, before, input, before, input, end},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			editor, owner, _ := newTestEditor("abc")
 			editor.SetSelectionRange(1, 2)
-			HandleDefaultAction(editor, event.NewCompositionEvent(event.EventCompositionUpdate, "nihon"))
-			log := recordInputs(editor, owner, tc.cancel)
+			log := recordSession(editor, owner)
+			changes := 0
+			editor.SetChangeHandler(func(string) { changes++ })
 
-			HandleDefaultAction(editor, event.NewCompositionEvent(event.EventCompositionEnd, "日本"))
+			sendComposition(editor, owner, start, "")
+			sendComposition(editor, owner, update, "nihon")
+			sendComposition(editor, owner, end, tc.commit)
 
-			if len(*log) == 0 || (*log)[0].typ != event.EventBeforeInput ||
-				(*log)[0].inputType != event.InputInsertCompositionText ||
-				(*log)[0].data != "日本" || !(*log)[0].cancelable || (*log)[0].composing {
-				t.Fatalf("events = %+v", *log)
+			if got := sessionTypes(*log); !slices.Equal(got, tc.wantOrder) {
+				t.Fatalf("order = %v, want %v", got, tc.wantOrder)
 			}
-			if got := editor.Buffer().Value(); got != tc.want {
-				t.Errorf("value = %q, want %q", got, tc.want)
+			checkSessionLog(t, *log, tc.commit, tc.wantValue)
+			if got := editor.Buffer().Value(); got != tc.wantValue {
+				t.Errorf("value = %q, want %q", got, tc.wantValue)
+			}
+			if a, b := editor.SelectionRange(); tc.commit == "" && (a != 1 || b != 2) {
+				t.Errorf("selection = %d:%d, want 1:2", a, b)
+			}
+			wantChanges := 0
+			if tc.commit != "" {
+				wantChanges = 1
+			}
+			if changes != wantChanges {
+				t.Errorf("change handler ran %d times, want %d", changes, wantChanges)
 			}
 		})
+	}
+}
+
+// checkSessionLog verifies the payload and flags of the seven events of a
+// session that selected "b" and composed "nihon" before ending.
+func checkSessionLog(t *testing.T, log []sessionRecord, commit, wantValue string) {
+	t.Helper()
+
+	if log[0].data != "" || log[0].value != "abc" {
+		t.Errorf("compositionstart = %+v", log[0])
+	}
+	if !log[0].cancelable || log[1].cancelable || log[6].cancelable {
+		t.Errorf("cancelable: start %v update %v end %v",
+			log[0].cancelable, log[1].cancelable, log[6].cancelable)
+	}
+	if log[1].data != "nihon" {
+		t.Errorf("compositionupdate data = %q", log[1].data)
+	}
+	for i, wantData := range map[int]string{2: "nihon", 3: "nihon", 4: commit, 5: commit} {
+		rec := log[i]
+		if rec.inputType != event.InputInsertCompositionText || !rec.composing ||
+			rec.cancelable || rec.data != wantData {
+			t.Errorf("event %d = %+v, want composing %q", i, rec, wantData)
+		}
+	}
+	if log[4].value != "abc" || log[5].value != wantValue {
+		t.Errorf("commit values: beforeinput %q input %q", log[4].value, log[5].value)
+	}
+	if log[6].data != commit || log[6].value != wantValue {
+		t.Errorf("compositionend = %+v, want data %q value %q", log[6], commit, wantValue)
+	}
+}
+
+func TestCompositionStartCarriesSelectedText(t *testing.T) {
+	editor, owner, _ := newTestEditor("abc")
+	editor.SetSelectionRange(1, 3)
+
+	start := newCompositionEvent(event.EventCompositionStart, editor.SelectedText())
+	owner.DispatchEvent(start)
+	HandleDefaultAction(editor, start)
+
+	if start.Data != "bc" {
+		t.Errorf("start data = %q, want bc", start.Data)
+	}
+	if got := editor.Buffer().Value(); got != "abc" || editor.PreeditText() != "" {
+		t.Errorf("start edited the buffer: value %q preedit %q", got, editor.PreeditText())
+	}
+}
+
+func TestCompositionStartDoesNotEdit(t *testing.T) {
+	editor, owner, _ := newTestEditor("abc")
+	editor.SetSelectionRange(1, 2)
+	log := recordInputs(editor, owner, false)
+
+	sendComposition(editor, owner, event.EventCompositionStart, "b")
+
+	if len(*log) != 0 {
+		t.Errorf("events = %+v, want no beforeinput or input", *log)
+	}
+	if a, b := editor.SelectionRange(); a != 1 || b != 2 || editor.Buffer().Value() != "abc" {
+		t.Errorf("selection %d:%d value %q", a, b, editor.Buffer().Value())
+	}
+}
+
+func TestCompositionStartPreventDefaultCancelsSession(t *testing.T) {
+	editor, owner, _ := newTestEditor("abc")
+	editor.SetSelectionRange(1, 2)
+	log := recordSession(editor, owner)
+	owner.AddEventListener(event.EventCompositionStart, func(ev event.Event) {
+		ev.PreventDefault()
+	})
+
+	start := sendComposition(editor, owner, event.EventCompositionStart, "b")
+	sendComposition(editor, owner, event.EventCompositionEnd, "日本")
+
+	if !start.DefaultPrevented() {
+		t.Fatal("compositionstart must be cancelable")
+	}
+	if got := sessionTypes(*log); !slices.Equal(got, []event.EventType{
+		event.EventCompositionStart, event.EventCompositionEnd,
+	}) {
+		t.Errorf("events = %v, want only the canceled start and the end", got)
+	}
+	if got := editor.Buffer().Value(); got != "abc" {
+		t.Errorf("value = %q, want the prevented session to leave abc", got)
+	}
+}
+
+func TestCompositionAbort(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		interrupt func(*Controller, *testOwner)
+		wantTail  []event.EventType
+		wantValue string
+	}{
+		{
+			name: "blur",
+			interrupt: func(_ *Controller, o *testOwner) {
+				o.DispatchEvent(event.New(event.EventBlur, event.Init{}))
+			},
+			wantValue: "abc",
+		},
+		{
+			name: "paste",
+			interrupt: func(c *Controller, _ *testOwner) {
+				paste := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
+				paste.SetText("X")
+				HandleDefaultAction(c, paste)
+			},
+			wantTail:  []event.EventType{event.EventBeforeInput, event.EventInput},
+			wantValue: "aXc",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			editor, owner, _ := newTestEditor("abc")
+			editor.SetSelectionRange(1, 2)
+			log := recordSession(editor, owner)
+
+			sendComposition(editor, owner, event.EventCompositionStart, "b")
+			sendComposition(editor, owner, event.EventCompositionUpdate, "nihon")
+			tc.interrupt(editor, owner)
+
+			want := []event.EventType{
+				event.EventCompositionStart, event.EventCompositionUpdate,
+				event.EventBeforeInput, event.EventInput,
+				event.EventBeforeInput, event.EventInput,
+				event.EventCompositionEnd,
+			}
+			want = append(want, tc.wantTail...)
+			if got := sessionTypes(*log); !slices.Equal(got, want) {
+				t.Fatalf("events = %v, want %v", got, want)
+			}
+
+			end := (*log)[6]
+			if end.data != "" || end.value != "abc" || end.cancelable {
+				t.Errorf("compositionend = %+v, want empty data and the restored abc", end)
+			}
+			if got := editor.Buffer().Value(); got != tc.wantValue {
+				t.Errorf("value = %q, want %q", got, tc.wantValue)
+			}
+			if got := editor.PreeditText(); got != "" {
+				t.Errorf("preedit = %q after the session ended", got)
+			}
+		})
+	}
+}
+
+func TestCompositionAbortWithoutPreeditOnlyEnds(t *testing.T) {
+	editor, owner, _ := newTestEditor("abc")
+	log := recordSession(editor, owner)
+
+	sendComposition(editor, owner, event.EventCompositionStart, "")
+	owner.DispatchEvent(event.New(event.EventBlur, event.Init{}))
+
+	want := []event.EventType{event.EventCompositionStart, event.EventCompositionEnd}
+	if got := sessionTypes(*log); !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+}
+
+func TestFinishCompositionWithoutSessionIsIgnored(t *testing.T) {
+	editor, owner, _ := newTestEditor("abc")
+	log := recordSession(editor, owner)
+
+	internaldom.FinishComposition(owner, "日本")
+
+	if got := editor.Buffer().Value(); got != "abc" || len(*log) != 0 {
+		t.Errorf("value %q events %v, want no effect", got, *log)
 	}
 }
 

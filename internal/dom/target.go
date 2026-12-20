@@ -8,10 +8,11 @@ import (
 
 // Target stores listeners on the owning loop. Its zero value is ready for use.
 type Target struct {
-	listeners     map[dom.EventType]listenerGroup
-	verify        func()
-	defaultAction func(dom.Event)
-	activation    func(dom.Event)
+	listeners         map[dom.EventType]listenerGroup
+	verify            func()
+	defaultAction     func(dom.Event)
+	activation        func(dom.Event)
+	finishComposition func(string)
 }
 
 func SetDefaultAction(target ListenerStorage, fn func(dom.Event)) {
@@ -20,6 +21,23 @@ func SetDefaultAction(target ListenerStorage, fn func(dom.Event)) {
 		t.verify()
 	}
 	t.defaultAction = fn
+}
+
+// SetCompositionFinisher registers the internal hook that commits or discards
+// an active input method session before compositionend is dispatched.
+func SetCompositionFinisher(target ListenerStorage, fn func(string)) {
+	t := target.listenerStorage()
+	if t.verify != nil {
+		t.verify()
+	}
+	t.finishComposition = fn
+}
+
+// FinishComposition invokes target's registered composition finisher, if any.
+func FinishComposition(target dom.EventTarget, commit string) {
+	if t := storageOf(target); t != nil && t.finishComposition != nil {
+		t.finishComposition(commit)
+	}
 }
 
 type listenerGroup []*registration

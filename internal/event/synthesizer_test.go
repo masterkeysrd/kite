@@ -264,6 +264,236 @@ func TestComposition(t *testing.T) {
 	}
 }
 
+func compositionTypes(out []internal.Result) []event.EventType {
+	types := make([]event.EventType, len(out))
+	for i, result := range out {
+		types[i] = result.Type()
+	}
+
+	return types
+}
+
+func TestCompositionStartCarriesSelectedText(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		selected string
+	}{
+		{name: "selection", selected: "selected text"},
+		{name: "collapsed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := &stubSelectionProvider{Target: new(internaldom.Target), selected: tc.selected}
+			s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
+
+			out := s.Process(&internal.RawComposition{Type: event.EventCompositionStart})
+
+			if len(out) != 1 {
+				t.Fatalf("got %d events, want compositionstart", len(out))
+			}
+			start := out[0].Event.(*event.CompositionEvent)
+			if start.Data != tc.selected {
+				t.Errorf("data = %q, want %q", start.Data, tc.selected)
+			}
+		})
+	}
+}
+
+func TestCompositionEventFlags(t *testing.T) {
+	target := new(internaldom.Target)
+	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
+
+	for _, tc := range []struct {
+		raw        internal.RawComposition
+		cancelable bool
+	}{
+		{internal.RawComposition{Type: event.EventCompositionStart}, true},
+		{internal.RawComposition{Type: event.EventCompositionUpdate, Data: "に"}, false},
+		{internal.RawComposition{Type: event.EventCompositionEnd, Data: "に"}, false},
+	} {
+		out := s.Process(&tc.raw)
+		ev := out[len(out)-1].Event.(*event.CompositionEvent)
+
+		if ev.Type() != tc.raw.Type || !ev.Bubbles() || !ev.Composed() ||
+			ev.Cancelable() != tc.cancelable {
+			t.Errorf("%s: bubbles %v composed %v cancelable %v, want true true %v",
+				tc.raw.Type, ev.Bubbles(), ev.Composed(), ev.Cancelable(), tc.cancelable)
+		}
+	}
+}
+
+func TestCompositionAlwaysPairsStartAndEnd(t *testing.T) {
+	const (
+		start  = event.EventCompositionStart
+		update = event.EventCompositionUpdate
+		end    = event.EventCompositionEnd
+	)
+
+	for _, tc := range []struct {
+		name string
+		raws []internal.RawComposition
+		want [][]event.EventType
+	}{
+		{
+			name: "explicit session",
+			raws: []internal.RawComposition{{Type: start}, {Type: update, Data: "に"}, {Type: end}},
+			want: [][]event.EventType{{start}, {update}, {end}},
+		},
+		{
+			name: "update opens the session",
+			raws: []internal.RawComposition{{Type: update, Data: "に"}, {Type: end, Data: "日"}},
+			want: [][]event.EventType{{start, update}, {end}},
+		},
+		{
+			name: "commit without a session",
+			raws: []internal.RawComposition{{Type: end, Data: "日"}},
+			want: [][]event.EventType{{start, end}},
+		},
+		{
+			name: "end without a session or text",
+			raws: []internal.RawComposition{{Type: end}},
+			want: [][]event.EventType{{}},
+		},
+		{
+			name: "repeated start",
+			raws: []internal.RawComposition{{Type: start}, {Type: start}},
+			want: [][]event.EventType{{start}, {}},
+		},
+		{
+			name: "second end",
+			raws: []internal.RawComposition{{Type: start}, {Type: end}, {Type: end}},
+			want: [][]event.EventType{{start}, {end}, {}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := internal.NewSynthesizer(nil, &stubFocus{new(internaldom.Target)},
+				internal.SynthesizerOptions{})
+
+			for i, raw := range tc.raws {
+				got := compositionTypes(s.Process(&raw))
+				if !slices.Equal(got, tc.want[i]) {
+					t.Errorf("step %d (%s) = %v, want %v", i, raw.Type, got, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestCompositionCancel(t *testing.T) {
+	target := new(internaldom.Target)
+	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
+	keyA := &internal.RawKey{Key: key.Key{Code: 'a'}}
+	ctrlV := &internal.RawKey{Key: key.Key{Code: 'v', Mod: key.ModCtrl}}
+
+	start := s.Process(&internal.RawComposition{Type: event.EventCompositionStart})
+	if ke := s.Process(keyA)[0].Event.(*event.KeyEvent); !ke.IsComposing {
+		t.Fatal("keys must report IsComposing during a session")
+	}
+	s.CancelComposition()
+
+	if s.SuppressedComposition(start[0]) {
+		t.Error("the canceled start itself was already dispatched")
+	}
+	if ke := s.Process(ctrlV)[0].Event.(*event.KeyEvent); ke.IsComposing {
+		t.Error("IsComposing stuck after the session was canceled")
+	}
+
+	update := s.Process(&internal.RawComposition{Type: event.EventCompositionUpdate, Data: "に"})
+	if len(update) != 0 {
+		t.Errorf("update after cancel = %v, want ignored", compositionTypes(update))
+	}
+	end := s.Process(&internal.RawComposition{Type: event.EventCompositionEnd, Data: "日"})
+	if len(end) != 0 {
+		t.Errorf("end after cancel = %v, want ignored", compositionTypes(end))
+	}
+
+	next := s.Process(&internal.RawComposition{Type: event.EventCompositionStart})
+	wantNext := []event.EventType{event.EventCompositionStart}
+	if got := compositionTypes(next); !slices.Equal(got, wantNext) {
+		t.Errorf("new session after cancel = %v", got)
+	}
+}
+
+func TestSuppressedCompositionSkipsRestOfCanceledBatch(t *testing.T) {
+	s := internal.NewSynthesizer(nil, &stubFocus{new(internaldom.Target)},
+		internal.SynthesizerOptions{})
+
+	batch := s.Process(&internal.RawComposition{Type: event.EventCompositionUpdate, Data: "に"})
+	if got := compositionTypes(batch); len(got) != 2 {
+		t.Fatalf("batch = %v, want implicit start and update", got)
+	}
+	s.CancelComposition()
+
+	if s.SuppressedComposition(batch[0]) || !s.SuppressedComposition(batch[1]) {
+		t.Error("only the events after the canceled start are suppressed")
+	}
+	endBatch := s.Process(&internal.RawComposition{Type: event.EventCompositionEnd})
+	if len(endBatch) != 0 {
+		t.Errorf("end of a canceled session = %v", compositionTypes(endBatch))
+	}
+	next := s.Process(&internal.RawComposition{Type: event.EventCompositionStart})
+	if len(next) != 1 {
+		t.Errorf("session after the canceled one = %v", compositionTypes(next))
+	}
+}
+
+func TestComposingEndedClearsOnlyThatTarget(t *testing.T) {
+	target, other := new(internaldom.Target), new(internaldom.Target)
+	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
+	keyA := &internal.RawKey{Key: key.Key{Code: 'a'}}
+	s.Process(&internal.RawComposition{Type: event.EventCompositionStart})
+
+	s.ComposingEnded(other)
+	if ke := s.Process(keyA)[0].Event.(*event.KeyEvent); !ke.IsComposing {
+		t.Error("another target ending must not clear the session")
+	}
+	s.ComposingEnded(target)
+	if ke := s.Process(keyA)[0].Event.(*event.KeyEvent); ke.IsComposing {
+		t.Error("IsComposing stuck after the target ended its session")
+	}
+	if got := s.Process(&internal.RawComposition{Type: event.EventCompositionEnd}); len(got) != 0 {
+		t.Errorf("late end = %v, want dropped: the target already ended", compositionTypes(got))
+	}
+}
+
+func TestCompositionWindowBlurEndsSession(t *testing.T) {
+	target := new(internaldom.Target)
+	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
+	s.Process(&internal.RawComposition{Type: event.EventCompositionStart})
+
+	out := s.Process(&internal.RawFocus{Focused: false})
+	want := []event.EventType{event.EventDeactivate, event.EventCompositionEnd}
+	if got := compositionTypes(out); !slices.Equal(got, want) {
+		t.Fatalf("blur = %v, want %v", got, want)
+	}
+	end := out[1].Event.(*event.CompositionEvent)
+	if end.Data != "" || out[1].Destination != target {
+		t.Errorf("end = %+v for %v", end, out[1].Destination)
+	}
+}
+
+func TestFinishCompositionRunsOnlyForCompositionEnd(t *testing.T) {
+	target := new(internaldom.Target)
+	var commits []string
+	internaldom.SetCompositionFinisher(target, func(commit string) {
+		commits = append(commits, commit)
+	})
+	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})
+
+	for _, raw := range []internal.RawComposition{
+		{Type: event.EventCompositionStart},
+		{Type: event.EventCompositionUpdate, Data: "に"},
+		{Type: event.EventCompositionEnd, Data: "日本"},
+	} {
+		for _, result := range s.Process(&raw) {
+			internal.FinishComposition(result)
+		}
+	}
+
+	if len(commits) != 1 || commits[0] != "日本" {
+		t.Errorf("commits = %q, want one commit of the final text", commits)
+	}
+}
+
 func TestKeyboardContextMenu(t *testing.T) {
 	target := new(internaldom.Target)
 	s := internal.NewSynthesizer(nil, &stubFocus{target}, internal.SynthesizerOptions{})

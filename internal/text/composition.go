@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/composition"
 	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 type preedit struct {
@@ -64,19 +65,92 @@ func (b *Controller) Preedit() (int, int, iter.Seq2[int, int]) {
 		}
 }
 
+// composition runs the default action of compositionstart and
+// compositionupdate. Starting a session only marks it: the buffer, the
+// selection and the listeners stay untouched until the first update.
 func (b *Controller) composition(e *event.CompositionEvent) {
-	data := b.typedText(e.Data)
-	if e.Type() == event.EventCompositionEnd {
-		b.restoreSelection()
-		if data != "" {
-			b.insertEdit(event.InputInsertCompositionText, data, data)
-		} else {
-			b.syncCallback()
-		}
+	switch e.Type() {
+	case event.EventCompositionStart:
+		b.composing = true
+	case event.EventCompositionUpdate:
+		b.composing = true
+		b.updatePreedit(e, b.typedText(e.Data))
+	}
+}
+
+// finishComposition ends the open session before compositionend is
+// dispatched. A non-empty commit replaces the text the session covered; an
+// empty one restores the text from before the session. Both report
+// beforeinput and input with InsertCompositionText, never cancelable, so
+// compositionend listeners observe the final value.
+func (b *Controller) finishComposition(commit string) {
+	if !b.composing {
+		return
+	}
+	b.composing = false
+
+	if data := b.typedText(commit); data != "" {
+		b.commitPreedit(data)
 
 		return
 	}
-	b.updatePreedit(e, data)
+	b.discardPreedit()
+}
+
+// abortComposition ends the open session without a commit and dispatches the
+// compositionend that pairs with its compositionstart. Focus loss, paste and
+// a click inside the control end a session this way.
+func (b *Controller) abortComposition() {
+	if !b.composing {
+		return
+	}
+
+	b.finishComposition("")
+	internaldom.Fire(b.owner, newCompositionEvent(event.EventCompositionEnd, ""))
+}
+
+// newCompositionEvent builds the trusted event an input method transition
+// produces, with the flags of the UI Events summary table: all three types
+// bubble and are composed, and only compositionstart is cancelable.
+func newCompositionEvent(typ event.EventType, data string) *event.CompositionEvent {
+	return event.NewCompositionEvent(typ, event.CompositionEventInit{
+		Bubbles:    true,
+		Cancelable: typ == event.EventCompositionStart,
+		Composed:   true,
+		Data:       data,
+	})
+}
+
+// commitPreedit replaces the pre-composition selection with data. The change
+// handler runs once, for the final text.
+func (b *Controller) commitPreedit(data string) {
+	b.restoreSelection()
+	b.beforeEdit(event.InputInsertCompositionText, data, true)
+
+	b.deleteSelection()
+	b.buf.Insert(data)
+	b.preferLineEnd = b.isMultiline
+	b.selectionStart = b.buf.ByteOffset()
+	b.selectionEnd = b.selectionStart
+	b.syncCallback()
+
+	if b.onChange != nil {
+		b.onChange(b.buf.Value())
+	}
+	b.afterEdit(event.InputInsertCompositionText, data, true)
+}
+
+// discardPreedit restores the text from before the session. Without
+// provisional text there is nothing to report.
+func (b *Controller) discardPreedit() {
+	if b.preedit == nil {
+		return
+	}
+
+	b.beforeEdit(event.InputInsertCompositionText, "", true)
+	b.restoreSelection()
+	b.syncCallback()
+	b.afterEdit(event.InputInsertCompositionText, "", true)
 }
 
 // updatePreedit replaces the provisional text. The beforeinput it dispatches
@@ -112,13 +186,6 @@ func (b *Controller) restoreSelection() {
 		b.buf.Reset(p.value)
 		b.buf.SetOffset(p.focus)
 		b.selectionStart, b.selectionEnd = p.anchor, p.focus
-	}
-}
-
-func (b *Controller) cancelComposition() {
-	if b.preedit != nil {
-		b.restoreSelection()
-		b.syncCallback()
 	}
 }
 

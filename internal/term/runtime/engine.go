@@ -357,6 +357,9 @@ func New(b backend.Backend, opts Options) *Terminal {
 		}
 		e.RequestFrame()
 	})
+	e.document.AddEventListener(event.EventCompositionEnd, func(ev event.Event) {
+		e.synthesizer.ComposingEnded(ev.Target())
+	})
 
 	return e
 }
@@ -1153,6 +1156,8 @@ func (e *Terminal) dispatchEvent(result internalevent.Result) {
 		e.loop.DispatchHost(e, evt)
 	case *event.ClipboardEvent:
 		engine.DispatchClipboard(e.document, e.Clipboard(), e.scheduler, target, evt)
+	case *event.CompositionEvent:
+		e.dispatchCompositionEvent(result, evt)
 	default:
 		if target == nil {
 			target = e.document
@@ -1162,6 +1167,27 @@ func (e *Terminal) dispatchEvent(result internalevent.Result) {
 		} else {
 			e.loop.DispatchHost(target, evt)
 		}
+	}
+}
+
+// dispatchCompositionEvent dispatches one input method event. A canceled
+// session is skipped, the target commits or restores its text before
+// compositionend reaches listeners, and a prevented compositionstart cancels
+// the session.
+func (e *Terminal) dispatchCompositionEvent(
+	result internalevent.Result,
+	evt *event.CompositionEvent,
+) {
+	node, ok := result.Destination.(dom.Node)
+	if !ok || e.synthesizer.SuppressedComposition(result) {
+		return
+	}
+
+	internalevent.FinishComposition(result)
+	internaldom.Fire(node, evt)
+
+	if evt.Type() == event.EventCompositionStart && evt.DefaultPrevented() {
+		e.synthesizer.CancelComposition()
 	}
 }
 

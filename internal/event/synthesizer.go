@@ -78,6 +78,7 @@ type Synthesizer struct {
 	clickRadius float32
 	lastHovered event.EventTarget
 	composing   event.EventTarget
+	canceled    bool
 
 	clock          Clock
 	interval       time.Duration
@@ -180,7 +181,7 @@ func (s *Synthesizer) Process(raw RawInput) []Result {
 			s.pending, s.pendingDown = false, nil
 			s.focusChange(event.EventDeactivate)
 			if s.composing != nil {
-				end := event.NewCompositionEvent(event.EventCompositionEnd, "")
+				end := newCompositionEvent(event.EventCompositionEnd, "")
 				s.emit(end, s.composing)
 				s.composing = nil
 			}
@@ -201,22 +202,125 @@ func (s *Synthesizer) focused() event.EventTarget {
 	return s.focus.FocusedTarget()
 }
 
+// processComposition emits the events of one input method transition. Every
+// compositionend pairs with a compositionstart: a session that begins without
+// one gets it synthesized, and an end with nothing to finish is dropped.
 func (s *Synthesizer) processComposition(raw *RawComposition) {
-	if raw.Type == event.EventCompositionEnd {
-		s.composing = nil
-	}
 	target := s.focused()
 	if target == nil {
+		s.composing, s.canceled = nil, false
+
 		return
 	}
-	if raw.Type != event.EventCompositionEnd {
-		s.composing = target
+	if s.composing != target {
+		s.composing = nil
 	}
 
-	ce := event.NewCompositionEvent(raw.Type, raw.Data)
+	switch raw.Type {
+	case event.EventCompositionStart:
+		s.canceled = false
+		s.startComposition(target)
+	case event.EventCompositionUpdate:
+		if !s.canceled {
+			s.startComposition(target)
+			s.emit(compositionEvent(raw), target)
+		}
+	case event.EventCompositionEnd:
+		s.endComposition(raw, target)
+	}
+}
+
+// startComposition opens a session on target unless one is already open. The
+// start event carries the text the session will replace.
+func (s *Synthesizer) startComposition(target event.EventTarget) {
+	if s.composing != nil {
+		return
+	}
+	s.composing = target
+
+	var selected string
+	if sp, ok := target.(event.SelectionProvider); ok {
+		selected = sp.SelectedText()
+	}
+	s.emit(newCompositionEvent(event.EventCompositionStart, selected), target)
+}
+
+func (s *Synthesizer) endComposition(raw *RawComposition, target event.EventTarget) {
+	if s.canceled {
+		s.canceled = false
+
+		return
+	}
+	if raw.Data != "" {
+		s.startComposition(target)
+	}
+	if s.composing == nil {
+		return
+	}
+
+	s.composing = nil
+	s.emit(compositionEvent(raw), target)
+}
+
+// newCompositionEvent builds the trusted event an input method transition
+// produces, with the flags of the UI Events summary table: all three types
+// bubble and are composed, and only compositionstart is cancelable.
+func newCompositionEvent(typ event.EventType, data string) *event.CompositionEvent {
+	return event.NewCompositionEvent(typ, event.CompositionEventInit{
+		Bubbles:    true,
+		Cancelable: typ == event.EventCompositionStart,
+		Composed:   true,
+		Data:       data,
+	})
+}
+
+func compositionEvent(raw *RawComposition) *event.CompositionEvent {
+	ce := newCompositionEvent(raw.Type, raw.Data)
 	ce.Cursor, ce.Clauses = raw.Cursor, raw.Clauses
 	ce.CursorHidden = raw.CursorHidden
-	s.emit(ce, target)
+
+	return ce
+}
+
+// CancelComposition abandons the open session after a listener prevented its
+// compositionstart. Keys stop reporting IsComposing, and the rest of the
+// session is ignored until the next compositionstart.
+func (s *Synthesizer) CancelComposition() {
+	s.composing = nil
+	s.canceled = true
+}
+
+// ComposingEnded forgets the session on target when something other than the
+// synthesizer ended it, such as the control losing focus.
+func (s *Synthesizer) ComposingEnded(target event.EventTarget) {
+	if s.composing == target {
+		s.composing = nil
+	}
+}
+
+// SuppressedComposition reports whether r belongs to a session the author
+// canceled, so the host skips it. The end of that session resets the state.
+func (s *Synthesizer) SuppressedComposition(r Result) bool {
+	ce, ok := r.Event.(*event.CompositionEvent)
+	if !ok || !s.canceled || ce.Type() == event.EventCompositionStart {
+		return false
+	}
+	if ce.Type() == event.EventCompositionEnd {
+		s.canceled = false
+	}
+
+	return true
+}
+
+// FinishComposition lets the destination of a compositionend commit or
+// restore its text. Hosts call it before they dispatch the event, so
+// listeners observe the final value.
+func FinishComposition(r Result) {
+	ce, ok := r.Event.(*event.CompositionEvent)
+	if !ok || ce.Type() != event.EventCompositionEnd {
+		return
+	}
+	internaldom.FinishComposition(r.Destination, ce.Data)
 }
 
 func (s *Synthesizer) processKey(raw *RawKey) []Result {

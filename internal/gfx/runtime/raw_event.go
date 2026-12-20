@@ -152,7 +152,7 @@ func (e *Window) applyWindowFocus(raw input.RawInput) FocusChange {
 	for _, item := range events {
 		if item.Type() == event.EventCompositionEnd {
 			if n, ok := item.Destination.(dom.Node); ok {
-				e.deliver(n, item.Event)
+				e.deliverComposition(n, item)
 			}
 		} else {
 			ev = item.Event
