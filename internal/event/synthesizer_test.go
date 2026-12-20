@@ -185,9 +185,9 @@ func checkClickCase(
 			checkClickEvent(t, ev, hit.result, tc.button, tc.count)
 		}
 		if action == mouse.ActionDown {
-			want = append(want, event.EventMouseDown)
+			want = append(want, event.EventPointerDown, event.EventMouseDown)
 		} else {
-			want = append(want, event.EventMouseUp)
+			want = append(want, event.EventPointerUp, event.EventMouseUp)
 		}
 		if tc.button == mouse.ButtonRight && action == timing {
 			want = append(want, event.EventContextMenu)
@@ -212,13 +212,29 @@ func checkClickEvent(
 ) {
 	t.Helper()
 
-	m, ok := ev.Event.(*event.MouseEvent)
-	if !ok || ev.Destination != target || m.Target() != nil || m.Button != button {
+	m := mouseOf(ev.Event)
+	if m == nil || ev.Destination != target || m.Target() != nil || m.Button != button {
 		t.Fatalf("unexpected event: %+v", ev)
+	}
+	if _, isPointer := ev.Event.(*event.PointerEvent); isPointer {
+		return
 	}
 	if ev.Type() != event.EventContextMenu && m.ClickCount != count {
 		t.Errorf("%s count = %d, want %d", ev.Type(), m.ClickCount, count)
 	}
+}
+
+// mouseOf returns the mouse state of a MouseEvent or of the MouseEvent a
+// PointerEvent embeds, and nil for any other event.
+func mouseOf(ev event.Event) *event.MouseEvent {
+	switch v := ev.(type) {
+	case *event.MouseEvent:
+		return v
+	case *event.PointerEvent:
+		return &v.MouseEvent
+	}
+
+	return nil
 }
 
 func TestClickRequiresSameTarget(t *testing.T) {
@@ -595,9 +611,9 @@ func TestSynthesizer_ResolvesHitTarget(t *testing.T) {
 	if len(evts) == 0 {
 		t.Fatal("expected event from synthesizer")
 	}
-	me, ok := evts[0].Event.(*event.MouseEvent)
-	if !ok {
-		t.Fatal("expected *MouseEvent")
+	me := mouseOf(evts[0].Event)
+	if me == nil {
+		t.Fatal("expected a mouse or pointer event")
 	}
 	if me.Hit.Target != target {
 		t.Errorf("expected hit target to be target, got %v", me.Hit.Target)
@@ -731,17 +747,22 @@ func TestHoverRelatedTargetHidesPrivateNodes(t *testing.T) {
 	for _, target := range []dom.Node{other, private} {
 		hit.result = target
 		for _, result := range s.Process(move) {
-			if result.Destination != other || result.Type() == event.EventMouseMove {
+			move := result.Type() == event.EventMouseMove ||
+				result.Type() == event.EventPointerMove
+			if result.Destination != other || move {
 				continue
 			}
 			got = append(got, result.Type())
-			if result.Event.(*event.MouseEvent).RelatedTarget != host {
+			if mouseOf(result.Event).RelatedTarget != host {
 				t.Errorf("%s did not expose the visible host", result.Type())
 			}
 		}
 	}
 	want := []event.EventType{
-		event.EventMouseOver, event.EventMouseEnter, event.EventMouseOut, event.EventMouseLeave,
+		event.EventPointerOver, event.EventPointerEnter,
+		event.EventMouseOver, event.EventMouseEnter,
+		event.EventPointerOut, event.EventPointerLeave,
+		event.EventMouseOut, event.EventMouseLeave,
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("hover events = %v, want %v", got, want)
@@ -756,11 +777,12 @@ func TestMouseState(t *testing.T) {
 	s.Process(&internal.RawMouse{Button: mouse.ButtonRight})
 	hit.result = next
 	results := s.Process(&internal.RawMouse{Action: mouse.ActionMove})
-	if len(results) != 5 {
+	if len(results) != 10 {
 		t.Fatalf("unexpected hover sequence %v", typeNames(results))
 	}
-	for i, want := range []event.EventTarget{next, next, old, old, nil} {
-		me := results[i].Event.(*event.MouseEvent)
+	related := []event.EventTarget{next, next, old, old, next, next, old, old, nil, nil}
+	for i, want := range related {
+		me := mouseOf(results[i].Event)
 		if me.RelatedTarget != want || me.Buttons != 3 {
 			t.Errorf("%s: related=%p buttons=%d", me.Type(), me.RelatedTarget, me.Buttons)
 		}
@@ -768,7 +790,7 @@ func TestMouseState(t *testing.T) {
 
 	s.Process(&internal.RawMouse{Button: mouse.ButtonMiddle})
 	up := s.Process(&internal.RawMouse{Button: mouse.ButtonRight, Action: mouse.ActionUp})
-	if got := up[0].Event.(*event.MouseEvent).Buttons; got != 5 {
+	if got := mouseOf(up[0].Event).Buttons; got != 5 {
 		t.Errorf("buttons after secondary release = %d, want 5", got)
 	}
 	wheel := func() *event.WheelEvent {
@@ -802,15 +824,16 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 	hit.result = parent
 	evts := s.Process(&internal.RawMouse{X: 1, Y: 1, Action: mouse.ActionMove})
 
-	// Expecting:
-	// - mouseover on parent (bubbles)
-	// - mouseenter on root
-	// - mouseenter on parent
-	// - mousemove on parent
+	// Expecting the pointer events, then their compatibility mouse events:
+	// over on parent (bubbles), enter on root and parent, move on parent.
 	expectedTypes := []event.EventType{
+		event.EventPointerOver,
+		event.EventPointerEnter,
+		event.EventPointerEnter,
 		event.EventMouseOver,
 		event.EventMouseEnter,
 		event.EventMouseEnter,
+		event.EventPointerMove,
 		event.EventMouseMove,
 	}
 	for i, typ := range expectedTypes {
@@ -826,15 +849,16 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 	hit.result = child
 	evts = s.Process(&internal.RawMouse{X: 1, Y: 2, Action: mouse.ActionMove})
 
-	// Expecting:
-	// - mouseout on parent
-	// - mouseover on child
-	// - mouseenter on child
-	// - mousemove on child
+	// Expecting the pointer events, then their compatibility mouse events:
+	// out on parent, over and enter on child, move on child.
 	expectedTypes2 := []event.EventType{
+		event.EventPointerOut,
+		event.EventPointerOver,
+		event.EventPointerEnter,
 		event.EventMouseOut,
 		event.EventMouseOver,
 		event.EventMouseEnter,
+		event.EventPointerMove,
 		event.EventMouseMove,
 	}
 	for i, typ := range expectedTypes2 {
@@ -850,19 +874,20 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 	hit.result = sibling
 	evts = s.Process(&internal.RawMouse{X: 2, Y: 1, Action: mouse.ActionMove})
 
-	// Expecting:
-	// - mouseout on child
-	// - mouseleave on child
-	// - mouseleave on parent
-	// - mouseover on sibling
-	// - mouseenter on sibling
-	// - mousemove on sibling
+	// Expecting the pointer events, then their compatibility mouse events:
+	// out and leave on child and parent, over and enter on sibling, move.
 	expectedTypes3 := []event.EventType{
+		event.EventPointerOut,
+		event.EventPointerLeave,
+		event.EventPointerLeave,
+		event.EventPointerOver,
+		event.EventPointerEnter,
 		event.EventMouseOut,
 		event.EventMouseLeave,
 		event.EventMouseLeave,
 		event.EventMouseOver,
 		event.EventMouseEnter,
+		event.EventPointerMove,
 		event.EventMouseMove,
 	}
 	for i, typ := range expectedTypes3 {
@@ -946,5 +971,264 @@ func BenchmarkSynthesizer_HoverTransition_DeepTree(b *testing.B) {
 			hit.result = lastB
 		}
 		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Action: mouse.ActionMove})
+	}
+}
+
+func TestSynthesizerPointerPrecedesCompatibilityMouse(t *testing.T) {
+	hit := &stubHitTester{result: new(internaldom.Target)}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+	s.Process(&internal.RawMouse{Action: mouse.ActionMove})
+
+	for _, tc := range []struct {
+		name string
+		raw  *internal.RawMouse
+		want []event.EventType
+	}{
+		{
+			name: "down",
+			raw:  &internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionDown},
+			want: []event.EventType{event.EventPointerDown, event.EventMouseDown},
+		},
+		{
+			name: "move",
+			raw:  &internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionMove},
+			want: []event.EventType{event.EventPointerMove, event.EventMouseMove},
+		},
+		{
+			name: "up",
+			raw:  &internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionUp},
+			want: []event.EventType{
+				event.EventPointerUp, event.EventMouseUp, event.EventClick,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := typeNames(s.Process(tc.raw))
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("events = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSynthesizerPointerIdentityAndPressure(t *testing.T) {
+	hit := &stubHitTester{result: new(internaldom.Target)}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+	s.Process(&internal.RawMouse{Action: mouse.ActionMove})
+
+	for _, tc := range []struct {
+		name     string
+		raw      *internal.RawMouse
+		typ      event.EventType
+		pressure float32
+		buttons  uint16
+	}{
+		{"idle move", &internal.RawMouse{Action: mouse.ActionMove}, event.EventPointerMove, 0, 0},
+		{
+			"down",
+			&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionDown},
+			event.EventPointerDown, 0.5, 1,
+		},
+		{
+			"drag move",
+			&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionMove},
+			event.EventPointerMove, 0.5, 1,
+		},
+		{
+			"up",
+			&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionUp},
+			event.EventPointerUp, 0, 0,
+		},
+		{
+			"move after up",
+			&internal.RawMouse{Action: mouse.ActionMove},
+			event.EventPointerMove, 0, 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pe := findPointer(t, s.Process(tc.raw), tc.typ)
+			if pe.Pressure != tc.pressure || pe.Buttons != tc.buttons {
+				t.Errorf("pressure/buttons = %v/%d, want %v/%d",
+					pe.Pressure, pe.Buttons, tc.pressure, tc.buttons)
+			}
+			if pe.PointerID != 1 || pe.PointerType != event.PointerMouse || !pe.IsPrimary {
+				t.Errorf("identity = %d/%q/%v", pe.PointerID, pe.PointerType, pe.IsPrimary)
+			}
+			if pe.Width != 1 || pe.Height != 1 {
+				t.Errorf("size = %vx%v, want 1x1", pe.Width, pe.Height)
+			}
+			if !pe.Bubbles() || !pe.Cancelable() || !pe.Composed() {
+				t.Errorf(
+					"%s flags = %v/%v/%v",
+					tc.typ, pe.Bubbles(), pe.Cancelable(), pe.Composed(),
+				)
+			}
+		})
+	}
+}
+
+// findPointer returns the first PointerEvent of type typ in results.
+func findPointer(
+	t *testing.T,
+	results []internal.Result,
+	typ event.EventType,
+) *event.PointerEvent {
+	t.Helper()
+
+	for _, result := range results {
+		if pe, ok := result.Event.(*event.PointerEvent); ok && pe.Type() == typ {
+			return pe
+		}
+	}
+	t.Fatalf("no %s in %v", typ, typeNames(results))
+
+	return nil
+}
+
+func TestSynthesizerPointerBoundaryTransitions(t *testing.T) {
+	root := &mockDomNode{target: new(internaldom.Target)}
+	parent := &mockDomNode{target: new(internaldom.Target), parent: root}
+	child := &mockDomNode{target: new(internaldom.Target), parent: parent}
+	sibling := &mockDomNode{target: new(internaldom.Target), parent: root}
+	hit := &stubHitTester{result: child}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+	s.Process(&internal.RawMouse{Action: mouse.ActionMove})
+
+	hit.result = sibling
+	results := s.Process(&internal.RawMouse{Action: mouse.ActionMove})
+
+	type step struct {
+		typ         event.EventType
+		destination event.EventTarget
+		related     event.EventTarget
+		bubbles     bool
+	}
+	want := []step{
+		{event.EventPointerOut, child, sibling, true},
+		{event.EventPointerLeave, child, sibling, false},
+		{event.EventPointerLeave, parent, sibling, false},
+		{event.EventPointerOver, sibling, child, true},
+		{event.EventPointerEnter, sibling, child, false},
+		{event.EventMouseOut, child, sibling, true},
+		{event.EventMouseLeave, child, sibling, false},
+		{event.EventMouseLeave, parent, sibling, false},
+		{event.EventMouseOver, sibling, child, true},
+		{event.EventMouseEnter, sibling, child, false},
+		{event.EventPointerMove, sibling, nil, true},
+		{event.EventMouseMove, sibling, nil, true},
+	}
+	if len(results) != len(want) {
+		t.Fatalf("events = %v, want %d", typeNames(results), len(want))
+	}
+	for i, w := range want {
+		got := results[i]
+		me := mouseOf(got.Event)
+		if got.Type() != w.typ || got.Destination != w.destination {
+			t.Errorf("event %d = %s on %p, want %s on %p",
+				i, got.Type(), got.Destination, w.typ, w.destination)
+		}
+		if me.RelatedTarget != w.related || got.Event.Bubbles() != w.bubbles {
+			t.Errorf("event %d related=%p bubbles=%v, want %p/%v",
+				i, me.RelatedTarget, got.Event.Bubbles(), w.related, w.bubbles)
+		}
+	}
+}
+
+func TestSynthesizerPreventedPointerDownSuppressesCompatibilityMouse(t *testing.T) {
+	hit := &stubHitTester{result: new(internaldom.Target)}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+	s.Process(&internal.RawMouse{Action: mouse.ActionMove})
+
+	down := s.Process(&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionDown})
+	down[0].PreventDefault()
+	if !down[0].DefaultPrevented() {
+		t.Fatal("pointerdown is not cancelable")
+	}
+	s.SuppressCompatMouse()
+
+	type verdict struct {
+		typ        event.EventType
+		suppressed bool
+	}
+	check := func(name string, results []internal.Result, want []verdict) {
+		t.Helper()
+
+		var got []verdict
+		for _, result := range results {
+			got = append(got, verdict{result.Type(), s.SuppressedMouse(result)})
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+
+	check("pointerdown batch", down, []verdict{
+		{event.EventPointerDown, false},
+		{event.EventMouseDown, true},
+	})
+	check(
+		"move",
+		s.Process(&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionMove}),
+		[]verdict{{event.EventPointerMove, false}, {event.EventMouseMove, true}},
+	)
+	check(
+		"up",
+		s.Process(&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionUp}),
+		[]verdict{
+			{event.EventPointerUp, false},
+			{event.EventMouseUp, true},
+			{event.EventClick, false},
+		},
+	)
+	check(
+		"move after release",
+		s.Process(&internal.RawMouse{Action: mouse.ActionMove}),
+		[]verdict{{event.EventPointerMove, false}, {event.EventMouseMove, false}},
+	)
+}
+
+func TestSynthesizerNextPointerDownEndsSuppression(t *testing.T) {
+	hit := &stubHitTester{result: new(internaldom.Target)}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+	s.Process(&internal.RawMouse{Action: mouse.ActionMove})
+	s.SuppressCompatMouse()
+
+	for _, result := range s.Process(&internal.RawMouse{Button: mouse.ButtonLeft}) {
+		if s.SuppressedMouse(result) {
+			t.Errorf("%s suppressed after a new pointerdown", result.Type())
+		}
+	}
+}
+
+func TestSynthesizerPointerCancel(t *testing.T) {
+	target := new(internaldom.Target)
+	hit := &stubHitTester{result: target}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+	s.Process(&internal.RawMouse{X: 3, Y: 4, Action: mouse.ActionMove})
+	s.Process(&internal.RawMouse{X: 3, Y: 4, Button: mouse.ButtonLeft})
+	s.SuppressCompatMouse()
+
+	results := s.Process(&internal.RawPointerCancel{})
+	if got := typeNames(results); !slices.Equal(got, []event.EventType{event.EventPointerCancel}) {
+		t.Fatalf("events = %v, want pointercancel", got)
+	}
+
+	pe := findPointer(t, results, event.EventPointerCancel)
+	if results[0].Destination != target || pe.Cancelable() || !pe.Bubbles() {
+		t.Errorf("cancel dest=%p cancelable=%v bubbles=%v",
+			results[0].Destination, pe.Cancelable(), pe.Bubbles())
+	}
+	if pe.Buttons != 0 || pe.Pressure != 0 || pe.Screen != (geom.Point{X: 3, Y: 4}) {
+		t.Errorf("cancel buttons=%d pressure=%v at %v", pe.Buttons, pe.Pressure, pe.Screen)
+	}
+
+	move := s.Process(&internal.RawMouse{Action: mouse.ActionMove})
+	for _, result := range move {
+		if s.SuppressedMouse(result) {
+			t.Errorf("%s suppressed after pointercancel", result.Type())
+		}
+	}
+	if got := mouseOf(move[1].Event).Buttons; got != 0 {
+		t.Errorf("buttons after cancel = %d, want 0", got)
 	}
 }

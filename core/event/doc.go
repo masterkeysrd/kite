@@ -26,5 +26,11 @@
 // identifier as a number and ChangeIDBytes as big-endian bytes; compare the
 // bytes to ignore a repeated delivery of one change. A strict host fires it
 // only after the user has interacted with the window.
+// [PointerEvent] embeds [MouseEvent]. Hosts fire each pointer event before
+// its compatibility mouse event: pointerover, pointerenter, pointerdown,
+// pointermove, pointerup, pointerout and pointerleave precede the matching
+// mouse event. Preventing pointerdown holds back mousedown, mousemove, mouseup
+// and the hover mouse events until the press ends; pointer events and click
+// still fire.
 // The DOM builds the event path and invokes each listener on its owning loop.
 package event

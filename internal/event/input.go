@@ -22,6 +22,12 @@ type RawMouse struct {
 
 func (*RawMouse) rawInput() {}
 
+// RawPointerCancel reports that the host abandoned the active pointer, for
+// example because the platform took over the gesture.
+type RawPointerCancel struct{}
+
+func (*RawPointerCancel) rawInput() {}
+
 // RawKey reports a logical key press or release.
 type RawKey struct {
 	key.Key

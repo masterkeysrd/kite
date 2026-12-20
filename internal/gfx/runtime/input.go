@@ -203,6 +203,8 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		switch pointer := ev.(type) {
 		case *event.MouseEvent:
 			e.setLocalMouseCoords(pointer, n)
+		case *event.PointerEvent:
+			e.setLocalMouseCoords(&pointer.MouseEvent, n)
 		case *event.WheelEvent:
 			e.setLocalMouseCoords(&pointer.MouseEvent, n)
 		}
@@ -227,7 +229,15 @@ func (e *Window) HandleInput(raw input.RawInput) {
 			continue
 		}
 
-		if keyConsumed := e.deliver(n, ev); keyConsumed {
+		if e.synth.SuppressedMouse(result) {
+			continue
+		}
+
+		keyConsumed := e.deliver(n, ev)
+		if ev.Type() == event.EventPointerDown && ev.DefaultPrevented() {
+			e.synth.SuppressCompatMouse()
+		}
+		if keyConsumed {
 			break
 		}
 		if _, isWheel := ev.(*event.WheelEvent); isWheel {

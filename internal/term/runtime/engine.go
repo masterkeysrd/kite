@@ -1175,8 +1175,10 @@ func (e *Terminal) ProcessRawEvent(raw backend.RawEvent) {
 func (e *Terminal) dispatchEvent(result internalevent.Result) {
 	target := result.Destination
 	switch evt := result.Event.(type) {
+	case *event.PointerEvent:
+		e.dispatchPointerEvent(evt, target)
 	case *event.MouseEvent:
-		e.dispatchMouseEvent(evt, target)
+		e.dispatchMouseEvent(evt, target, !e.synthesizer.SuppressedMouse(result))
 	case *event.WheelEvent:
 		e.dispatchWheelEvent(evt, target)
 	case *event.KeyEvent:
@@ -1302,13 +1304,50 @@ func (e *Terminal) clearActiveElements() {
 	e.activeElements = e.activeElements[:0]
 }
 
-func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent, target event.EventTarget) {
+// dispatchPointerEvent dispatches one pointer event through the same path a
+// compatibility mouse event takes. Enter and leave reach only their element.
+// A prevented pointerdown holds back the compatibility mouse events of the
+// press.
+func (e *Terminal) dispatchPointerEvent(ev *event.PointerEvent, target event.EventTarget) {
+	if target == nil && ev.Type() == event.EventPointerUp && e.document != nil {
+		internaldom.Dispatch(e.document, ev, nodeAncestorPath(e.document))
+
+		return
+	}
+
+	node, ok := target.(dom.Node)
+	if !ok {
+		return
+	}
+
+	e.setLocalMouseCoords(&ev.MouseEvent, node)
+
+	path := []event.EventTarget{node}
+	if ev.Bubbles() {
+		path = nodeAncestorPath(node)
+	}
+
+	internaldom.Dispatch(e.document, ev, path)
+
+	if ev.Type() == event.EventPointerDown && ev.DefaultPrevented() {
+		e.synthesizer.SuppressCompatMouse()
+	}
+}
+
+// dispatchMouseEvent delivers one mouse event. A compatibility event held
+// back by a prevented pointerdown (deliver is false) still updates the hover
+// and active state but reaches no listener and runs no default action.
+func (e *Terminal) dispatchMouseEvent(
+	ev *event.MouseEvent,
+	target event.EventTarget,
+	deliver bool,
+) {
 	if ev.Type() == event.EventMouseUp && ev.Button == event.ButtonLeft {
 		e.clearActiveElements()
 	}
 
 	if target == nil {
-		if ev.Type() == event.EventMouseUp && e.document != nil {
+		if ev.Type() == event.EventMouseUp && e.document != nil && deliver {
 			internaldom.Dispatch(e.document, ev, nodeAncestorPath(e.document))
 			e.selectionDrag.Handle(e.document, e.layout, nil, ev)
 		}
@@ -1333,6 +1372,10 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent, target event.EventTa
 		if ev.Button == event.ButtonLeft {
 			e.activatePath(node)
 		}
+	}
+
+	if !deliver {
+		return
 	}
 
 	var path []event.EventTarget

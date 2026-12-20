@@ -96,6 +96,13 @@ type KeyEvent = event.KeyEvent
 // MouseEvent reports mouse movement, button activity, or a click.
 type MouseEvent = event.MouseEvent
 
+// PointerEvent reports pointer activity and precedes its compatibility
+// [MouseEvent].
+type PointerEvent = event.PointerEvent
+
+// PointerType names the kind of device behind a [PointerEvent].
+type PointerType = event.PointerType
+
 // WheelEvent reports scroll wheel input.
 type WheelEvent = event.WheelEvent
 

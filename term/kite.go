@@ -162,6 +162,8 @@ func WithWorkers(n int) AppOption {
 
 type KeyEvent = event.KeyEvent
 type MouseEvent = event.MouseEvent
+type PointerEvent = event.PointerEvent
+type PointerType = event.PointerType
 type Rect = geom.Rect
 type Key = key.Key
 

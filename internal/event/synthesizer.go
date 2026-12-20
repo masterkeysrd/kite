@@ -20,6 +20,13 @@ type FocusReader interface {
 	FocusedTarget() event.EventTarget
 }
 
+const (
+	// mousePointerID identifies the mouse, the primary pointer of its type.
+	mousePointerID int32 = 1
+	// mousePressure is the pressure Pointer Events assigns to a pressed mouse.
+	mousePressure float32 = 0.5
+)
+
 // HitTolerance measures pointer travel in the port's logical units.
 type HitTolerance float32
 
@@ -80,6 +87,11 @@ type Synthesizer struct {
 	composing   event.EventTarget
 	canceled    bool
 
+	// suppressCompat holds back compatibility mouse events after a
+	// pointerdown listener prevented its default action.
+	suppressCompat bool
+	lastPos        geom.Point
+
 	clock          Clock
 	interval       time.Duration
 	menuAction     mouse.Action
@@ -136,6 +148,8 @@ func (s *Synthesizer) Process(raw RawInput) []Result {
 	switch e := raw.(type) {
 	case *RawMouse:
 		return s.processMouse(e)
+	case *RawPointerCancel:
+		s.cancelPointer()
 	case *RawComposition:
 		s.processComposition(e)
 	case *RawKey:
@@ -179,6 +193,7 @@ func (s *Synthesizer) Process(raw RawInput) []Result {
 		} else {
 			s.buttons, s.pressCount = 0, 0
 			s.pending, s.pendingDown = false, nil
+			s.suppressCompat = false
 			s.focusChange(event.EventDeactivate)
 			if s.composing != nil {
 				end := newCompositionEvent(event.EventCompositionEnd, "")
@@ -378,9 +393,11 @@ func (s *Synthesizer) recordPress(button mouse.Button, pos geom.Point) {
 func (s *Synthesizer) processMouse(raw *RawMouse) []Result {
 	pos := geom.Point{X: raw.X, Y: raw.Y}
 	hitTarget := s.hitTest(pos)
+	s.lastPos = pos
 
 	switch raw.Action {
 	case mouse.ActionDown:
+		s.suppressCompat = false
 		s.buttons |= buttonMask(raw.Button)
 	case mouse.ActionUp:
 		s.buttons &^= buttonMask(raw.Button)
@@ -453,7 +470,7 @@ func (s *Synthesizer) prepareHover(hitTarget event.EventTarget, pos geom.Point, 
 	}
 
 	// Ensure capacity in s.outBuf
-	requiredCap := hoverCount + 3
+	requiredCap := hoverCount*2 + 6
 	if cap(s.outBuf) < requiredCap {
 		s.outBuf = make([]Result, 0, requiredCap)
 	} else {
@@ -497,8 +514,14 @@ func (s *Synthesizer) mouseActions(
 		me.ClickCount = count
 		s.emit(me, hitTarget)
 	}
+	emitPointer := func(kind event.EventType) {
+		pe := s.newPointerEvent(kind, pos, raw.Button, raw.Mod)
+		pe.Hit.Target = hitTarget
+		s.emit(pe, hitTarget)
+	}
 	switch raw.Action {
 	case mouse.ActionMove:
+		emitPointer(event.EventPointerMove)
 		emit(event.EventMouseMove, 0)
 		if s.pending && s.beyondTolerance(s.pendingDownPos, pos) {
 			emit(event.EventDrag, 0)
@@ -507,6 +530,7 @@ func (s *Synthesizer) mouseActions(
 	case mouse.ActionDown:
 		s.recordPress(raw.Button, pos)
 		s.pending, s.pendingDown = true, hitTarget
+		emitPointer(event.EventPointerDown)
 		emit(event.EventMouseDown, s.pressCount)
 		if raw.Button == mouse.ButtonRight && s.menuAction == mouse.ActionDown {
 			emit(event.EventContextMenu, 0)
@@ -516,6 +540,7 @@ func (s *Synthesizer) mouseActions(
 		if raw.Button == s.pressButton {
 			count = s.pressCount
 		}
+		emitPointer(event.EventPointerUp)
 		emit(event.EventMouseUp, count)
 		if raw.Button == mouse.ButtonRight && s.menuAction == mouse.ActionUp {
 			emit(event.EventContextMenu, 0)
@@ -571,6 +596,31 @@ func (s *Synthesizer) beyondTolerance(a, b geom.Point) bool {
 	return dx > s.clickRadius || dy > s.clickRadius
 }
 
+// boundaryKinds names the four events of a hover transition and says which
+// family builds them.
+type boundaryKinds struct {
+	out, leave, over, enter event.EventType
+	pointer                 bool
+}
+
+var (
+	pointerBoundary = boundaryKinds{
+		out:     event.EventPointerOut,
+		leave:   event.EventPointerLeave,
+		over:    event.EventPointerOver,
+		enter:   event.EventPointerEnter,
+		pointer: true,
+	}
+	mouseBoundary = boundaryKinds{
+		out:   event.EventMouseOut,
+		leave: event.EventMouseLeave,
+		over:  event.EventMouseOver,
+		enter: event.EventMouseEnter,
+	}
+)
+
+// appendHoverTransition appends the pointer boundary events of a hover change
+// followed by their compatibility mouse events.
 func (s *Synthesizer) appendHoverTransition(
 	events []Result,
 	oldTarget, newTarget event.EventTarget,
@@ -578,45 +628,129 @@ func (s *Synthesizer) appendHoverTransition(
 	mods key.Mod,
 	oldNode, newNode, commonAncestor dom.Node,
 ) []Result {
-	appendHover := func(kind event.EventType, target, related event.EventTarget) {
-		me := event.NewMouseEvent(kind, pos, mouse.ButtonNone, mods)
-		me.Buttons = s.buttons
-		me.Hit.Target = target
-		me.RelatedTarget = internaldom.VisibleTarget(related)
-		events = append(events, Result{Event: me, Destination: target})
-	}
-	if oldTarget != nil {
-		appendHover(event.EventMouseOut, oldTarget, newTarget)
-	}
-	for n := oldNode; n != nil && n != commonAncestor; n = n.Parent() {
-		appendHover(event.EventMouseLeave, n, newTarget)
-	}
-	if newTarget != nil {
-		appendHover(event.EventMouseOver, newTarget, oldTarget)
-	}
+	for _, kinds := range [...]boundaryKinds{pointerBoundary, mouseBoundary} {
+		appendHover := func(kind event.EventType, target, related event.EventTarget) {
+			related = internaldom.VisibleTarget(related)
+			if kinds.pointer {
+				pe := s.newPointerEvent(kind, pos, mouse.ButtonNone, mods)
+				pe.Hit.Target = target
+				pe.RelatedTarget = related
+				events = append(events, Result{Event: pe, Destination: target})
 
-	// 4. Dispatch mouseenter on newNode and its ancestors up to commonAncestor (does not bubble)
-	var enterBuf [64]dom.Node
-	enterNodes := enterBuf[:0]
-	for n := newNode; n != nil && n != commonAncestor; n = n.Parent() {
-		if len(enterNodes) < len(enterBuf) {
-			enterNodes = append(enterNodes, n)
-		} else {
-			// Fallback to heap allocation for extremely deep trees (should almost never happen)
-			if len(enterNodes) == len(enterBuf) {
-				temp := make([]dom.Node, len(enterNodes), len(enterNodes)+8)
-				copy(temp, enterNodes)
-				enterNodes = temp
+				return
 			}
+			me := event.NewMouseEvent(kind, pos, mouse.ButtonNone, mods)
+			me.Buttons = s.buttons
+			me.Hit.Target = target
+			me.RelatedTarget = related
+			events = append(events, Result{Event: me, Destination: target})
+		}
+		if oldTarget != nil {
+			appendHover(kinds.out, oldTarget, newTarget)
+		}
+		for n := oldNode; n != nil && n != commonAncestor; n = n.Parent() {
+			appendHover(kinds.leave, n, newTarget)
+		}
+		if newTarget != nil {
+			appendHover(kinds.over, newTarget, oldTarget)
+		}
+
+		// Enter fires on newNode and its ancestors up to commonAncestor without
+		// bubbling, from the highest ancestor down to the target.
+		var enterBuf [64]dom.Node
+		enterNodes := enterBuf[:0]
+		for n := newNode; n != nil && n != commonAncestor; n = n.Parent() {
 			enterNodes = append(enterNodes, n)
 		}
-	}
-	// Reverse so we dispatch from highest ancestor down to target
-	for _, n := range slices.Backward(enterNodes) {
-		appendHover(event.EventMouseEnter, n, oldTarget)
+		for _, n := range slices.Backward(enterNodes) {
+			appendHover(kinds.enter, n, oldTarget)
+		}
 	}
 
 	return events
+}
+
+// newPointerEvent builds the trusted event of the mouse pointer: the primary
+// pointer, identified by one, pressed with half pressure while a button is
+// down. Boundary events bubble and cancel except enter and leave, and
+// pointercancel cannot be canceled.
+func (s *Synthesizer) newPointerEvent(
+	kind event.EventType,
+	pos geom.Point,
+	button mouse.Button,
+	mods key.Mod,
+) *event.PointerEvent {
+	var pressure float32
+	if s.buttons != 0 {
+		pressure = mousePressure
+	}
+
+	bubbles := kind != event.EventPointerEnter && kind != event.EventPointerLeave
+
+	return event.NewPointerEvent(kind, event.PointerEventInit{
+		Bubbles:     bubbles,
+		Cancelable:  bubbles && kind != event.EventPointerCancel,
+		Composed:    bubbles,
+		Screen:      pos,
+		Client:      pos,
+		Button:      button,
+		Buttons:     s.buttons,
+		Mod:         mods,
+		PointerID:   mousePointerID,
+		Pressure:    pressure,
+		PointerType: event.PointerMouse,
+		IsPrimary:   true,
+	})
+}
+
+// cancelPointer ends the active press and reports pointercancel on the last
+// hovered target. The compatibility mouse stream carries no cancel event.
+func (s *Synthesizer) cancelPointer() {
+	target := s.lastHovered
+	s.suppressCompat = false
+	s.buttons, s.pressCount = 0, 0
+	s.pending, s.pendingDown = false, nil
+	if target == nil {
+		return
+	}
+
+	pe := s.newPointerEvent(event.EventPointerCancel, s.lastPos, mouse.ButtonNone, 0)
+	pe.Hit.Target = target
+	s.emit(pe, target)
+}
+
+// SuppressCompatMouse holds back the compatibility mouse events of the press
+// in progress. Hosts call it right after dispatching a pointerdown whose
+// default action a listener prevented.
+func (s *Synthesizer) SuppressCompatMouse() {
+	s.suppressCompat = true
+}
+
+// SuppressedMouse reports whether r is a compatibility mouse event the host
+// skips because pointerdown was prevented. The mouseup of that press ends the
+// suppression. Pointer events, click, auxclick, dblclick and contextmenu are
+// never suppressed.
+func (s *Synthesizer) SuppressedMouse(r Result) bool {
+	me, ok := r.Event.(*event.MouseEvent)
+	if !ok || !s.suppressCompat {
+		return false
+	}
+
+	switch me.Type() {
+	case event.EventMouseUp:
+		s.suppressCompat = false
+
+		return true
+	case event.EventMouseDown,
+		event.EventMouseMove,
+		event.EventMouseOver,
+		event.EventMouseOut,
+		event.EventMouseEnter,
+		event.EventMouseLeave:
+		return true
+	}
+
+	return false
 }
 
 func (s *Synthesizer) focusChange(next event.EventType) {
