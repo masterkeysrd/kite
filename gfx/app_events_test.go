@@ -10,7 +10,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/promise"
@@ -60,9 +59,7 @@ type quitProbe struct {
 	reason   event.CloseReason
 }
 
-var _ dom.DefaultActionHandler = (*quitProbe)(nil)
-
-func (p *quitProbe) HandleDefaultAction(ev event.Event) {
+func (p *quitProbe) handleDefaultAction(ev event.Event) {
 	if request, ok := ev.(*event.CloseRequestEvent); ok && request.Target() == p {
 		p.requests++
 		p.reason = request.Reason
@@ -80,6 +77,7 @@ func TestQuitAsksHostsWithoutListeners(t *testing.T) {
 
 			probe := &quitProbe{Window: eng}
 			runtime.BindHost(eng, probe)
+			internaldom.SetDefaultAction(probe, probe.handleDefaultAction)
 			w := &windowEvents{eng: eng}
 			a := &App{
 				listeners: new(internaldom.Target),

@@ -7,6 +7,30 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
+func TestAttributeNamesAndToggle(t *testing.T) {
+	el := NewDocument().CreateElement("p")
+	if el.HasAttributes() || el.ToggleAttribute("disabled", false) {
+		t.Fatal("unexpected initial attributes")
+	}
+	el.SetAttribute("title", "old")
+	el.SetID("note")
+	if !el.ToggleAttribute("class") || !el.ToggleAttribute("title", true) {
+		t.Fatal("attributes not present")
+	}
+	if value, _ := el.Attribute("title"); value != "old" {
+		t.Fatal("force changed a retained value")
+	}
+	names := el.GetAttributeNames()
+	if len(names) != 3 || names[0] != "title" || names[1] != "id" || names[2] != "class" {
+		t.Fatalf("names: %v", names)
+	}
+	names[0] = "changed"
+	clone := el.CloneNode(false)
+	if !el.IsEqualNode(clone) || el.ToggleAttribute("class") || el.IsEqualNode(clone) {
+		t.Fatal("attribute snapshots or equality failed")
+	}
+}
+
 func TestSetIDConnectedWrapper(t *testing.T) {
 	doc := NewDocument()
 	el := new(struct{ *Element })

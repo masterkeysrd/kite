@@ -3,6 +3,7 @@ package element
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
@@ -238,27 +239,8 @@ func (r *RadioElement) findGroup() *RadioGroupElement {
 }
 
 func (r *RadioElement) wireEvents() {
-	r.OnEvent(event.EventMouseDown, r.handleMouseDown)
-	r.OnEvent(event.EventClick, r.handleClick)
-	r.OnEvent(event.EventKeyDown, r.handleKeyDown)
-}
-
-func (r *RadioElement) handleMouseDown(e event.Event) {
-	if r.IsDisabled() {
-		return
-	}
-	if rg := r.findGroup(); rg != nil && rg.IsDisabled() {
-		return
-	}
-	me, ok := e.(*event.MouseEvent)
-	if !ok || me.Button != event.ButtonLeft {
-		return
-	}
-	r.Focus()
-	if doc := r.OwnerDocument(); doc != nil {
-		doc.Selection().RemoveAllRanges()
-	}
-	e.PreventDefault()
+	internaldom.SetDefaultAction(r, r.handleDefaultAction)
+	internaldom.SetActivation(r, r.handleClick)
 }
 
 func (r *RadioElement) handleClick(e event.Event) {
@@ -271,21 +253,17 @@ func (r *RadioElement) handleClick(e event.Event) {
 	r.selectSelf()
 }
 
-func (r *RadioElement) handleKeyDown(e event.Event) {
-	if r.IsDisabled() {
+func (r *RadioElement) handleDefaultAction(e dom.Event) {
+	ke := activationKey(e)
+	if ke == nil || r.IsDisabled() {
 		return
 	}
 	if rg := r.findGroup(); rg != nil && rg.IsDisabled() {
 		return
 	}
-	ke, ok := e.(*event.KeyEvent)
-	if !ok {
-		return
-	}
 	if ke.MatchString(" ") {
-		r.selectSelf()
-		e.PreventDefault()
-		e.StopPropagation()
+		r.fire(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod))
+
 		return
 	}
 
@@ -326,7 +304,6 @@ func (r *RadioElement) handleKeyDown(e event.Event) {
 	nextRadio.Focus()
 
 	e.PreventDefault()
-	e.StopPropagation()
 }
 
 func (r *RadioElement) selectSelf() {

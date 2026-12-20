@@ -165,49 +165,33 @@ func (m *Manager) setFocus(next dom.Element, reason Reason) {
 		return
 	}
 
-	if next != nil {
-		m.initialFocusDone = true
+	if old != nil {
+		m.recordActive(nil)
+		markFocusDirty(old)
+		internaldom.Fire(old, event.NewFocusEvent(event.EventBlur, next))
+		internaldom.Fire(old, event.NewFocusEvent(event.EventFocusOut, next))
 	}
 
+	if next == nil || m.readFocus() != nil || !m.IsFocusable(next, m.ActiveScopeInternal()) {
+		return
+	}
+
+	m.initialFocusDone = true
 	m.recordActive(next)
 	m.reason = reason
+	markFocusDirty(next)
+	internaldom.Fire(next, event.NewFocusEvent(event.EventFocus, old))
+	internaldom.Fire(next, event.NewFocusEvent(event.EventFocusIn, old))
+}
 
-	// Dispatch lose-focus event on old node.
-	if old != nil {
-		if d := internaldom.AsDirty(old); d != nil {
-			d.MarkNeedsSync()
-		}
-		for cur := dom.Node(old); cur != nil; cur = cur.Parent() {
-			if de := internaldom.AsDirtyElement(cur); de != nil {
-				de.MarkStyleDirty()
-			}
-		}
-		path := internaldom.AppendEventPath(nil, old)
-		etNext := event.EventTarget(nil)
-		if next != nil {
-			etNext = next
-		}
-		internaldom.Dispatch(m.doc, event.NewFocusEvent(event.EventBlur, etNext), path)
-		internaldom.Dispatch(m.doc, event.NewFocusEvent(event.EventFocusOut, etNext), path)
+func markFocusDirty(el dom.Element) {
+	if d := internaldom.AsDirty(el); d != nil {
+		d.MarkNeedsSync()
 	}
-
-	// Dispatch gain-focus event on new node.
-	if next != nil {
-		if d := internaldom.AsDirty(next); d != nil {
-			d.MarkNeedsSync()
+	for cur := dom.Node(el); cur != nil; cur = cur.Parent() {
+		if de := internaldom.AsDirtyElement(cur); de != nil {
+			de.MarkStyleDirty()
 		}
-		for cur := dom.Node(next); cur != nil; cur = cur.Parent() {
-			if de := internaldom.AsDirtyElement(cur); de != nil {
-				de.MarkStyleDirty()
-			}
-		}
-		path := internaldom.AppendEventPath(nil, next)
-		etOld := event.EventTarget(nil)
-		if old != nil {
-			etOld = old
-		}
-		internaldom.Dispatch(m.doc, event.NewFocusEvent(event.EventFocus, etOld), path)
-		internaldom.Dispatch(m.doc, event.NewFocusEvent(event.EventFocusIn, etOld), path)
 	}
 }
 

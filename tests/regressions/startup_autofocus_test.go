@@ -107,9 +107,16 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 			}
 		}, nav)
 
+		cancelActivation := func(e *event.KeyEvent) {
+			if e.MatchString("enter") {
+				e.PreventDefault()
+			}
+		}
+
 		return ui.Box(ui.BoxProps{},
 			ui.Button(ui.ButtonProps{
-				ID: "btn1",
+				ID:        "btn1",
+				OnKeyDown: cancelActivation,
 				OnClick: func(e *event.MouseEvent) {
 					nav.Push(Route2{})
 				},

@@ -229,15 +229,7 @@ func (b *elementBase[Self]) updateSelection() {
 	}
 
 	sel := doc.Selection()
-	if sel.RangeCount() > 0 {
-		r := sel.GetRangeAt(0)
-		r.SetStart(info.textNode, info.textOffset)
-		r.SetEnd(info.textNode, info.textOffset)
-		return
+	if err := sel.Collapse(info.textNode, info.textOffset); err != nil {
+		sel.RemoveAllRanges()
 	}
-	r := doc.CreateRange()
-	r.SetStart(info.textNode, info.textOffset)
-	r.SetEnd(info.textNode, info.textOffset)
-	sel.RemoveAllRanges()
-	sel.AddRange(r)
 }

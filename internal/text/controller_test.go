@@ -60,7 +60,7 @@ func TestClipboardEventsUseTheLocalSelection(t *testing.T) {
 	}
 	pasted := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	pasted.SetText("night")
-	editor.HandleDefaultAction(pasted)
+	HandleDefaultAction(editor, pasted)
 	if got := editor.Buffer().Value(); got != "night sky" {
 		t.Errorf("after paste: got %q, want night sky", got)
 	}

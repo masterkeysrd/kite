@@ -82,6 +82,7 @@ func cloneElement(src dom.Element, doc dom.Document) dom.Element {
 	to := AsDirtyElement(dst).(*Element)
 	to.id, to.class = from.id, from.class
 	to.attributes = maps.Clone(from.attributes)
+	to.attributeNames = from.GetAttributeNames()
 	to.tabIndex, to.hasTabIndex = from.tabIndex, from.hasTabIndex
 
 	return dst

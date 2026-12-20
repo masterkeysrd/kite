@@ -545,6 +545,10 @@ func TestElementTypedEventHelpers(t *testing.T) {
 	btnPressed := 0
 	btn := element.Button("OK").OnPress(func() { btnPressed++ })
 	btn.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter}))
+	if btnPressed != 0 {
+		t.Fatal("untrusted Enter activated the button")
+	}
+	internaldom.Fire(btn, event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter}))
 	if btnPressed != 1 {
 		t.Fatalf("button Enter should fire OnPress, got %d", btnPressed)
 	}

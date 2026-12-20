@@ -3,6 +3,7 @@ package runtime
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/term"
 	"github.com/masterkeysrd/kite/internal/term/terminal"
@@ -87,7 +88,8 @@ func (e *Terminal) resolveCursor() cursorRecord {
 	}
 
 	host := e.RenderObject(focused)
-	target := e.RenderObject(r.StartContainer())
+	start, _ := internaldom.LayoutRangeContainers(r)
+	target := e.RenderObject(start)
 	if host == nil || target == nil {
 		return cursorRecord{}
 	}

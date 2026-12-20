@@ -371,6 +371,72 @@ func TestManager_SetFocus_EmitsFocusevent(t *testing.T) {
 	}
 }
 
+func TestFocusUpdateSteps(t *testing.T) {
+	for _, mode := range []string{"normal", "redirect", "disable", "detach"} {
+		t.Run(mode, func(t *testing.T) {
+			root := newNonFocusable()
+			old, next, other := newFocusable(), newFocusable(), newFocusable()
+			link(root, old)
+			link(root, next)
+			link(root, other)
+			m := newBenchManager(root)
+			doc := m.Document()
+			m.SetFocus(old, focus.ReasonKeyboard)
+
+			var got []event.EventType
+			observe := func(e event.Event) {
+				got = append(got, e.Type())
+				if !e.IsTrusted() || !e.Composed() || e.Cancelable() {
+					t.Errorf("invalid flags on %s", e.Type())
+				}
+				if e.Target() == next {
+					if doc.ActiveElement() != next || e.(*event.FocusEvent).RelatedTarget != old {
+						t.Errorf("incorrect focus during %s", e.Type())
+					}
+
+					return
+				}
+				if doc.IsElementFocused(old) || e.(*event.FocusEvent).RelatedTarget != next {
+					t.Errorf("incorrect blur during %s", e.Type())
+				}
+				if mode != "redirect" || e.Type() == event.EventBlur {
+					if doc.ActiveElement() != doc.Body() {
+						t.Errorf("missing body fallback during %s", e.Type())
+					}
+				}
+			}
+			old.AddEventListener(event.EventBlur, observe)
+			old.AddEventListener(event.EventFocusOut, observe)
+			next.AddEventListener(event.EventFocus, observe)
+			next.AddEventListener(event.EventFocusIn, observe)
+			var want dom.Element = next
+			old.AddEventListener(event.EventBlur, func(event.Event) {
+				switch mode {
+				case "redirect":
+					m.SetFocus(other, focus.ReasonKeyboard)
+					want = other
+				case "disable":
+					next.disabled = true
+					want = doc.Body()
+				case "detach":
+					next.parent = nil
+					want = doc.Body()
+				}
+			})
+
+			m.SetFocus(next, focus.ReasonPointer)
+			order := []event.EventType{event.EventBlur, event.EventFocusOut}
+			if mode == "normal" {
+				order = append(order, event.EventFocus, event.EventFocusIn)
+			}
+			if doc.ActiveElement() != want || !slices.Equal(order, got) {
+				active := doc.ActiveElement()
+				t.Errorf("active=%p events=%v; want %p, %v", active, got, want, order)
+			}
+		})
+	}
+}
+
 // TestManager_Next_DOMOrderWithinScope verifies that Next walks focusable
 // nodes in DOM tree order within the active scope.
 func TestManager_Next_DOMOrderWithinScope(t *testing.T) {

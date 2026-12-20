@@ -47,6 +47,12 @@ type TextAreaElement struct {
 	uaPlaceholder *uaPlaceholderElement
 }
 
+func (txa *TextAreaElement) handleDefaultAction(e dom.Event) {
+	if !txa.disabled {
+		text.HandleDefaultAction(&txa.Controller, e)
+	}
+}
+
 // uaTextAreaRoot is the outer UA shadow root element.
 // It has Width:Content so it does not stretch to the host's width.
 type uaTextAreaRoot struct{ elementStorage }
@@ -133,6 +139,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 
 	// Initialise the shared text-control base with the ua-div and buffer.
 	txa.InitTextControlBase(txa, uaDiv, buf, true /* multi-line */, txa.syncText)
+	internaldom.SetDefaultAction(txa, txa.handleDefaultAction)
 
 	uaRoot := &uaTextAreaRoot{}
 	uaRoot.elementStorage = internaldom.NewElement(doc, "ua-textarea-root", uaRoot)

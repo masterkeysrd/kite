@@ -35,14 +35,13 @@ type TextInputElement struct {
 }
 
 var (
-	_ event.SelectionProvider  = (*TextInputElement)(nil)
-	_ dom.DefaultActionHandler = (*TextInputElement)(nil)
-	_ Element                  = (*TextInputElement)(nil)
-	_ dom.Focusable            = (*TextInputElement)(nil)
-	_ dom.Disableable          = (*TextInputElement)(nil)
-	_ dom.FormControl          = (*TextInputElement)(nil)
-	_ dom.CaretOwner           = (*TextInputElement)(nil)
-	_ text.Owner               = (*TextInputElement)(nil)
+	_ event.SelectionProvider = (*TextInputElement)(nil)
+	_ Element                 = (*TextInputElement)(nil)
+	_ dom.Focusable           = (*TextInputElement)(nil)
+	_ dom.Disableable         = (*TextInputElement)(nil)
+	_ dom.FormControl         = (*TextInputElement)(nil)
+	_ dom.CaretOwner          = (*TextInputElement)(nil)
+	_ text.Owner              = (*TextInputElement)(nil)
 )
 
 // passwordMask is the placeholder text laid out for each grapheme cluster of a
@@ -115,6 +114,7 @@ func NewTextInput(doc dom.Document, initialValue string) *TextInputElement {
 	internaldom.AttachUARoot(el, root)
 	el.inputEditing = &el.editor
 	el.editor.Init(el, content, text.NewBuffer(initialValue), false, el.syncText)
+	internaldom.SetDefaultAction(el, el.handleDefaultAction)
 	el.editor.SetDisplayMapping(el.DisplayOffset, el.bufferOffset, func() bool {
 		return el.password
 	})
@@ -266,13 +266,12 @@ func singleLine(v string) string {
 	return lineBreaks.Replace(v)
 }
 
-// HandleDefaultAction handles editing events for an enabled input, stripping line breaks from pasted text.
-func (el *TextInputElement) HandleDefaultAction(ev event.Event) {
+func (el *TextInputElement) handleDefaultAction(ev event.Event) {
 	if el.disabled {
 		return
 	}
 	if paste, ok := ev.(*event.ClipboardEvent); ok && ev.Type() == event.EventPaste {
 		paste.SetText(singleLine(paste.Text()))
 	}
-	el.editor.HandleDefaultAction(ev)
+	text.HandleDefaultAction(&el.editor, ev)
 }

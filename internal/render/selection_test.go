@@ -128,11 +128,9 @@ func TestResolveSelection_OutOfDOMOrderFragments(t *testing.T) {
 
 	t.Run("select spanned cell Release only", func(t *testing.T) {
 		sel := doc.Selection()
-		sel.RemoveAllRanges()
-		r := doc.CreateRange()
-		r.SetStart(txtRelease, 0)
-		r.SetEnd(txtRelease, len("Release"))
-		sel.AddRange(r)
+		if err := sel.SelectAllChildren(txtRelease); err != nil {
+			t.Fatal(err)
+		}
 
 		rects := ResolveSelection(root, nil, NewSelectionSource(sel, nodeOrder), nodeOrder, 1)
 		if len(rects) != 1 || rects[0].Rect != (layout.Rect{Origin: layout.Pt(0, 0), Size: layout.Sz(7, 1)}) {
@@ -142,11 +140,9 @@ func TestResolveSelection_OutOfDOMOrderFragments(t *testing.T) {
 
 	t.Run("select Release through Build", func(t *testing.T) {
 		sel := doc.Selection()
-		sel.RemoveAllRanges()
-		r := doc.CreateRange()
-		r.SetStart(txtRelease, 0)
-		r.SetEnd(txtBuild, len("Build"))
-		sel.AddRange(r)
+		if err := sel.SetBaseAndExtent(txtRelease, 0, txtBuild, len("Build")); err != nil {
+			t.Fatal(err)
+		}
 
 		rects := ResolveSelection(root, nil, NewSelectionSource(sel, nodeOrder), nodeOrder, 1)
 		if len(rects) != 2 {
@@ -156,11 +152,9 @@ func TestResolveSelection_OutOfDOMOrderFragments(t *testing.T) {
 
 	t.Run("select Release through Publish", func(t *testing.T) {
 		sel := doc.Selection()
-		sel.RemoveAllRanges()
-		r := doc.CreateRange()
-		r.SetStart(txtRelease, 2)
-		r.SetEnd(txtPublish, 3)
-		sel.AddRange(r)
+		if err := sel.SetBaseAndExtent(txtRelease, 2, txtPublish, 3); err != nil {
+			t.Fatal(err)
+		}
 
 		rects := ResolveSelection(root, nil, NewSelectionSource(sel, nodeOrder), nodeOrder, 1)
 		if len(rects) != 3 {
@@ -219,11 +213,9 @@ func BenchmarkResolveSelection_1000Rows(b *testing.B) {
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			sel := doc.Selection()
-			sel.RemoveAllRanges()
-			r := doc.CreateRange()
-			r.SetStart(texts[tc.idx], 0)
-			r.SetEnd(texts[tc.idx], 8)
-			sel.AddRange(r)
+			if err := sel.SelectAllChildren(texts[tc.idx]); err != nil {
+				b.Fatal(err)
+			}
 			src := NewSelectionSource(sel, nodeOrder)
 
 			b.ReportAllocs()

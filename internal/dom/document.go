@@ -37,7 +37,8 @@ type Document struct {
 	runtime       Runtime
 	activeElement dom.Element
 	hasFocus      bool
-	selection     *Selection
+	selection     *selection
+	ranges        rangeRegistry
 
 	// mutating is the reentrancy guard. It is true while an attach or detach
 	// walk is executing. Ancestor-mutation inside a lifecycle callback is
@@ -385,9 +386,11 @@ func BindHost(doc dom.Document, runtime Runtime) (func(dom.Element), func() dom.
 	return d.recordActive, d.readFocus
 }
 
+// CreateRange returns a live range collapsed at the document's start.
 func (d *Document) CreateRange() dom.Range {
-	d.assertMutable()
-	return &Range{doc: d}
+	origin := boundary{node: d}
+
+	return d.newRange(origin, origin)
 }
 
 func (d *Document) sortOverlays() {
@@ -552,63 +555,6 @@ func Identity(n dom.Node) dom.Node {
 	}
 
 	return n
-}
-
-// ComparePositions orders two range endpoints on the document loop.
-func (d *Document) ComparePositions(nodeA dom.Node, offsetA int, nodeB dom.Node, offsetB int) int {
-	if nodeA == nodeB {
-		return offsetA - offsetB
-	}
-
-	uA := Identity(nodeA)
-	uB := Identity(nodeB)
-	if uA == uB {
-		return offsetA - offsetB
-	}
-
-	if !d.preorderValid {
-		d.computePreorderIndices()
-	}
-
-	ordA, okA := d.preorderOrders[uA]
-	ordB, okB := d.preorderOrders[uB]
-	if okA && okB {
-		return ordA.First - ordB.First
-	}
-
-	// Fallback in case either node is not in the cache (e.g. detached nodes).
-	var first dom.Node
-	var walk func(dom.Node) bool
-	walk = func(n dom.Node) bool {
-		identity := Identity(n)
-		if identity == uA {
-			first = nodeA
-			return false
-		}
-		if identity == uB {
-			first = nodeB
-			return false
-		}
-		for child := range LayoutChildren(n) {
-			if !walk(child) {
-				return false
-			}
-		}
-		if n == d {
-			for el := range d.Overlays() {
-				if !walk(el) {
-					return false
-				}
-			}
-		}
-		return true
-	}
-	walk(d)
-
-	if first == nodeA {
-		return -1
-	}
-	return 1
 }
 
 // --- attach / detach walks --------------------------------------------------

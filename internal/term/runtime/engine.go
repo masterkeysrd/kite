@@ -1195,26 +1195,14 @@ func (e *Terminal) dispatchWheelEvent(ev *event.WheelEvent, target event.EventTa
 		return
 	}
 	if node, ok := target.(dom.Node); ok {
-		e.setLocalWheelCoords(ev, node)
+		ev.DeltaMode = event.DeltaLine
+		e.setLocalMouseCoords(&ev.MouseEvent, node)
 		e.dispatchPathBuf = nodeAncestorPathBuf(node, e.dispatchPathBuf)
 		e.scrollablesBuf = e.resolveScrollablesBuf(e.dispatchPathBuf, e.scrollablesBuf)
 		engine.DispatchWheel(e.document, ev, e.dispatchPathBuf, e.scrollablesBuf)
 		e.scrollbars.RefreshHover(
 			ev.Screen.X, ev.Screen.Y, e.layout.HitTestScrollbar, e.RenderObject,
 		)
-	}
-}
-
-func (e *Terminal) setLocalWheelCoords(ev *event.WheelEvent, target dom.Node) {
-	v := e.Layout()
-	if v == nil {
-		return
-	}
-	if bounds, found := v.BoundingClientRect(target); found {
-		ev.Local = e.localPoint(target, geom.Point{
-			X: ev.Screen.X - bounds.Origin.X,
-			Y: ev.Screen.Y - bounds.Origin.Y,
-		})
 	}
 }
 
@@ -1311,12 +1299,15 @@ func (e *Terminal) dispatchMouseEvent(ev *event.MouseEvent, target event.EventTa
 	// events fired before the button is released already land on the
 	// right target. Listeners may call ev.PreventDefault() on the
 	// mousedown to opt out.
-	if ev.Type() == event.EventMouseDown && !ev.DefaultPrevented() {
-		el, ok := node.(dom.Element)
-		if !ok || !e.focusManager.SetFocus(el, focus.ReasonPointer) {
-			e.focusManager.Blur()
+	if ev.Type() != event.EventMouseDown || ev.Button != event.ButtonLeft || ev.DefaultPrevented() {
+		return
+	}
+	for cur := node; cur != nil; cur = cur.Parent() {
+		if el, ok := cur.(dom.Element); ok && e.focusManager.SetFocus(el, focus.ReasonPointer) {
+			return
 		}
 	}
+	e.focusManager.Blur()
 }
 
 func (e *Terminal) activatePath(node dom.Node) {
@@ -1353,7 +1344,8 @@ func nodeAncestorPathBuf(n dom.Node, buf []event.EventTarget) []event.EventTarge
 
 func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget) {
 	focused, ok := target.(dom.Node)
-	if !ok && e.focusManager.FocusNext() {
+	autoFocus := ev.Type() == event.EventKeyDown && !ev.IsComposing && !ev.DefaultPrevented()
+	if !ok && autoFocus && !ev.MatchString("tab", "shift+tab") && e.focusManager.FocusNext() {
 		focused, _ = e.FocusedTarget().(dom.Node)
 	}
 
@@ -1365,7 +1357,7 @@ func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget
 	}
 
 	internaldom.Dispatch(e.document, ev, path)
-	if !ev.DefaultPrevented() {
+	if ev.Type() == event.EventKeyDown && !ev.IsComposing && !ev.DefaultPrevented() {
 		e.handleDefaultKeyAction(ev)
 	}
 }

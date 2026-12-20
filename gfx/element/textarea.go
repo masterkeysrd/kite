@@ -29,14 +29,13 @@ type TextAreaElement struct {
 }
 
 var (
-	_ event.SelectionProvider  = (*TextAreaElement)(nil)
-	_ dom.DefaultActionHandler = (*TextAreaElement)(nil)
-	_ Element                  = (*TextAreaElement)(nil)
-	_ dom.Focusable            = (*TextAreaElement)(nil)
-	_ dom.Disableable          = (*TextAreaElement)(nil)
-	_ dom.FormControl          = (*TextAreaElement)(nil)
-	_ dom.CaretOwner           = (*TextAreaElement)(nil)
-	_ text.Owner               = (*TextAreaElement)(nil)
+	_ event.SelectionProvider = (*TextAreaElement)(nil)
+	_ Element                 = (*TextAreaElement)(nil)
+	_ dom.Focusable           = (*TextAreaElement)(nil)
+	_ dom.Disableable         = (*TextAreaElement)(nil)
+	_ dom.FormControl         = (*TextAreaElement)(nil)
+	_ dom.CaretOwner          = (*TextAreaElement)(nil)
+	_ text.Owner              = (*TextAreaElement)(nil)
 )
 
 var textAreaStyles = struct {
@@ -100,6 +99,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 	internaldom.AttachUARoot(el, root)
 	el.inputEditing = &el.editor
 	el.editor.Init(el, el.content, text.NewBuffer(initialValue), true, el.syncText)
+	internaldom.SetDefaultAction(el, el.handleDefaultAction)
 	el.rebuild()
 	el.synced = el.editor.Buffer().Version()
 	el.editor.WireTextControlEvents()
@@ -180,15 +180,14 @@ func (el *TextAreaElement) Disabled(v bool) *TextAreaElement {
 	return el
 }
 
-// HandleDefaultAction handles editing events for an enabled field.
-func (el *TextAreaElement) HandleDefaultAction(ev event.Event) {
+func (el *TextAreaElement) handleDefaultAction(ev event.Event) {
 	if el.disabled {
 		return
 	}
 	if paste, ok := ev.(*event.ClipboardEvent); ok && ev.Type() == event.EventPaste {
 		paste.SetText(normalizeNewlines(paste.Text()))
 	}
-	el.editor.HandleDefaultAction(ev)
+	text.HandleDefaultAction(&el.editor, ev)
 }
 
 func (el *TextAreaElement) syncText() {

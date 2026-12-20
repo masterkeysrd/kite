@@ -65,22 +65,26 @@ func (a *selectionSourceAdapter) GetRangeAt(idx int) SelectionRange {
 }
 
 type selectionRangeAdapter struct {
-	r         dom.Range
+	r         dom.NodeRange
 	nodeOrder map[any]NodeOrder
 }
 
 func (a *selectionRangeAdapter) StartContainerAny() any {
-	return a.r.StartContainer()
+	start, _ := internaldom.LayoutRangeContainers(a.r)
+
+	return start
 }
 func (a *selectionRangeAdapter) EndContainerAny() any {
-	return a.r.EndContainer()
+	_, end := internaldom.LayoutRangeContainers(a.r)
+
+	return end
 }
 func (a *selectionRangeAdapter) StartOffset() int  { return a.r.StartOffset() }
 func (a *selectionRangeAdapter) EndOffset() int    { return a.r.EndOffset() }
 func (a *selectionRangeAdapter) IsCollapsed() bool { return a.r.IsCollapsed() }
 
 func (a *selectionRangeAdapter) StartIndex() int {
-	startNode := a.r.StartContainer()
+	startNode, _ := internaldom.LayoutRangeContainers(a.r)
 	if startNode == nil {
 		return 0
 	}
@@ -108,7 +112,7 @@ func (a *selectionRangeAdapter) StartIndex() int {
 }
 
 func (a *selectionRangeAdapter) EndIndex() int {
-	endNode := a.r.EndContainer()
+	_, endNode := internaldom.LayoutRangeContainers(a.r)
 	if endNode == nil {
 		return 0
 	}

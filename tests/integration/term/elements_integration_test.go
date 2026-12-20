@@ -826,7 +826,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 		btnHost, btnRoot := mountRoot(t, btnNode, doc)
 		btn := btnHost.(*element.ButtonElement)
 		btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
-		btn.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter}))
+		internaldom.Fire(btn, event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter}))
 		if clicks != 2 || presses != 2 {
 			t.Fatalf("expected clicks=2 presses=2, got clicks=%d presses=%d", clicks, presses)
 		}
@@ -886,7 +886,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 			OnCheckedChange: func(checked bool) { states = append(states, checked) },
 		})
 		cb := mountElement(t, cbNode, doc).(*element.CheckboxElement)
-		cb.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: ' '}))
+		internaldom.Fire(cb, event.NewKeyEvent(event.EventKeyDown, key.Key{Code: ' '}))
 		if len(states) != 1 || states[0] != true {
 			t.Fatalf("expected OnCheckedChange [true], got %v", states)
 		}

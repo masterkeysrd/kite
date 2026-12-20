@@ -17,6 +17,13 @@ import (
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
+func selectTextRange(t *testing.T, sel dom.Selection, a dom.Node, i int, b dom.Node, j int) {
+	t.Helper()
+	if err := sel.SetBaseAndExtent(a, i, b, j); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTextSelectionPaint(t *testing.T) {
 	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
@@ -37,10 +44,7 @@ func TestTextSelectionPaint(t *testing.T) {
 
 	// 2. Set selection on the middle text node.
 	sel := doc.Selection()
-	rng := doc.CreateRange()
-	rng.SetStart(t2, 0)
-	rng.SetEnd(t2, 9)
-	sel.AddRange(rng)
+	selectTextRange(t, sel, t2, 0, t2, 9)
 
 	env.Flush()
 
@@ -69,10 +73,7 @@ func TestTextSelectionCustomColors(t *testing.T) {
 	doc.Body().AppendChild(div)
 
 	sel := doc.Selection()
-	rng := doc.CreateRange()
-	rng.SetStart(t1, 0)
-	rng.SetEnd(t1, 8)
-	sel.AddRange(rng)
+	selectTextRange(t, sel, t1, 0, t1, 8)
 
 	env.Flush()
 
@@ -98,10 +99,7 @@ func TestPartialTextSelectionPaint(t *testing.T) {
 
 	// Select "234" (indices 2, 3, 4)
 	sel := doc.Selection()
-	rng := doc.CreateRange()
-	rng.SetStart(t1, 2)
-	rng.SetEnd(t1, 5)
-	sel.AddRange(rng)
+	selectTextRange(t, sel, t1, 2, t1, 5)
 
 	env.Flush()
 
@@ -139,11 +137,8 @@ func TestMultilineTextSelectionPaint(t *testing.T) {
 	// Line 2: "Line Two." (indices 10-19). Selected 10-12. -> "Li" (X: 0 to 2)
 
 	sel := doc.Selection()
-	rng := doc.CreateRange()
 	t1 := box.FirstChild().(dom.TextNode)
-	rng.SetStart(t1, 2)
-	rng.SetEnd(t1, 12)
-	sel.AddRange(rng)
+	selectTextRange(t, sel, t1, 2, t1, 12)
 
 	env.Flush()
 
@@ -174,10 +169,7 @@ func TestListItemTextSelectionPaint(t *testing.T) {
 	// Select "tem" (indices 1, 2, 3 of "Item One") -> X=5, 6, 7
 	t1 := li.FirstChild().(dom.TextNode)
 	sel := doc.Selection()
-	rng := doc.CreateRange()
-	rng.SetStart(t1, 1)
-	rng.SetEnd(t1, 4)
-	sel.AddRange(rng)
+	selectTextRange(t, sel, t1, 1, t1, 4)
 
 	env.Flush()
 
@@ -196,8 +188,7 @@ func TestListItemTextSelectionPaint(t *testing.T) {
 	// Since markers are synthesized, selecting the LI node should ideally select the marker.
 	// But our logic excludes markers from logical offsets.
 	// If we select the LI node itself:
-	rng.SetStart(li, 0)
-	rng.SetEnd(t1, 4) // End at "tem"
+	selectTextRange(t, sel, li, 0, t1, 4)
 	env.Flush()
 
 	// Marker "•" (X=2) is NOT selected because it's a synthesized marker and not part of the logical text buffer.
@@ -255,11 +246,8 @@ func TestListSelectInto(t *testing.T) {
 	// UL/LI is at Y=1. Marker at X=2,3. "Inside" at X=4...
 
 	sel := doc.Selection()
-	rng := doc.CreateRange()
-	rng.SetStart(t1, 2)
 	tInside := li.FirstChild().(dom.TextNode)
-	rng.SetEnd(tInside, 3) // "Ins"
-	sel.AddRange(rng)
+	selectTextRange(t, sel, t1, 2, tInside, 3)
 
 	env.Flush()
 
@@ -280,10 +268,7 @@ func TestListItemOmitAdornments(t *testing.T) {
 
 	// Select everything.
 	sel := doc.Selection()
-	rng := doc.CreateRange()
-	rng.SetStart(li1.FirstChild().(dom.TextNode), 0)
-	rng.SetEnd(li2.FirstChild().(dom.TextNode), 8)
-	sel.AddRange(rng)
+	selectTextRange(t, sel, li1.FirstChild(), 0, li2.FirstChild(), 8)
 
 	env.Flush()
 
@@ -490,10 +475,7 @@ func TestOverlaySelectionPaint(t *testing.T) {
 
 	// Select first 7 characters: "overlay"
 	sel := doc.Selection()
-	rng := doc.CreateRange()
-	rng.SetStart(textNode, 0)
-	rng.SetEnd(textNode, 7)
-	sel.AddRange(rng)
+	selectTextRange(t, sel, textNode, 0, textNode, 7)
 
 	env.Flush()
 
@@ -517,10 +499,7 @@ func TestSelection_ClearingSelectionRepaintsScreen(t *testing.T) {
 	env.Flush()
 
 	sel := env.Document().Selection()
-	rng := env.Document().CreateRange()
-	rng.SetStart(txt, 0)
-	rng.SetEnd(txt, 5)
-	sel.AddRange(rng)
+	selectTextRange(t, sel, txt, 0, txt, 5)
 	env.Flush()
 
 	for x := range 5 {

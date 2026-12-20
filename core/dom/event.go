@@ -85,12 +85,6 @@ type Subscription interface {
 	Cancel()
 }
 
-// DefaultActionHandler runs the target's default on its loop after propagation.
-type DefaultActionHandler interface {
-	// HandleDefaultAction runs on the owning loop unless the default was prevented.
-	HandleDefaultAction(e Event)
-}
-
 // ListenerOptions configures a registration on the target's owning loop.
 // By default a listener runs on every matching event outside capture and may
 // prevent the default.

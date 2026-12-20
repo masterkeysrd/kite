@@ -1,6 +1,8 @@
 package dom
 
 import (
+	"slices"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 )
@@ -10,14 +12,15 @@ type Element struct {
 	conditionalStyle bool
 	custom           bool
 	parentNode
-	tagName    string
-	id         string
-	class      string
-	attributes map[string]string // Lazily allocated
-	uaRoot     dom.Node          // closed UA shadow subtree root; nil by default (ADR-009)
-	scroll     *ScrollState
-	loopCache  LoopCache
-	cloner     func(dom.Document) dom.Element
+	tagName        string
+	id             string
+	class          string
+	attributeNames []string
+	attributes     map[string]string // Lazily allocated
+	uaRoot         dom.Node          // Closed UA shadow subtree root; nil by default.
+	scroll         *ScrollState
+	loopCache      LoopCache
+	cloner         func(dom.Document) dom.Element
 
 	dirtyStyle bool
 	hovered    bool
@@ -66,6 +69,12 @@ func NewElement(doc dom.Document, tag string, self dom.Node) *Element {
 	}
 
 	return newElement(tag, doc, self)
+}
+
+func SetActivation(storage ElementStorage, fn func(dom.Event)) {
+	el := AsDirtyElement(storage).(*Element)
+	el.assertMutable()
+	storage.listenerStorage().activation = fn
 }
 
 // NewCustomElement creates storage for an author-defined port element.
@@ -123,6 +132,7 @@ func (e *Element) Class() string {
 // SetClass sets the element's classification.
 func (e *Element) SetClass(class string) {
 	e.assertMutable()
+	e.trackAttribute("class", class != "")
 	e.class = class
 }
 
@@ -130,6 +140,11 @@ func (e *Element) SetClass(class string) {
 // applies IDs after attachment, so lookup must agree with a DOM walk.
 func (e *Element) SetID(id string) {
 	e.assertMutable()
+	e.trackAttribute("id", id != "")
+	e.setID(id)
+}
+
+func (e *Element) setID(id string) {
 	if e.id == id {
 		return
 	}
@@ -151,93 +166,112 @@ func (e *Element) SetID(id string) {
 	}
 }
 
+func (e *Element) trackAttribute(name string, present bool) {
+	index := slices.Index(e.attributeNames, name)
+	switch {
+	case present && index < 0:
+		e.attributeNames = append(e.attributeNames, name)
+	case !present && index >= 0:
+		e.attributeNames = slices.Delete(e.attributeNames, index, index+1)
+	}
+}
+
+// Attribute returns the current value and presence, including empty values.
 func (e *Element) Attribute(name string) (string, bool) {
 	e.assertInTask()
 	switch name {
 	case "id":
-		return e.id, e.id != ""
+		return e.id, e.id != "" || slices.Contains(e.attributeNames, name)
 	case "class":
-		return e.class, e.class != ""
-	}
-	if e.attributes == nil {
-		return "", false
+		return e.class, e.class != "" || slices.Contains(e.attributeNames, name)
 	}
 	val, ok := e.attributes[name]
+
 	return val, ok
 }
 
+// SetAttribute adds or updates an attribute without reordering existing names.
 func (e *Element) SetAttribute(name, value string) {
 	e.assertMutable()
+	if old, present := e.Attribute(name); present && old == value {
+		return
+	}
+	e.trackAttribute(name, true)
 	switch name {
 	case "id":
-		e.SetID(value)
-		return
+		e.setID(value)
 	case "class":
-		e.SetClass(value)
-		return
+		e.class = value
+	default:
+		if e.attributes == nil {
+			e.attributes = make(map[string]string)
+		}
+		e.attributes[name] = value
 	}
-	if e.attributes == nil {
-		e.attributes = make(map[string]string)
-	}
-	if old, present := e.attributes[name]; present && old == value {
-		return
-	}
-	e.attributes[name] = value
 	e.MarkNeedsSync()
 }
 
+// RemoveAttribute clears the named attribute if present.
 func (e *Element) RemoveAttribute(name string) {
 	e.assertMutable()
+	if !e.HasAttribute(name) {
+		return
+	}
+	e.trackAttribute(name, false)
 	switch name {
 	case "id":
-		e.SetID("")
-		return
+		e.setID("")
 	case "class":
-		e.SetClass("")
-		return
+		e.class = ""
+	default:
+		delete(e.attributes, name)
 	}
-	if e.attributes == nil {
-		return
-	}
-	if _, ok := e.attributes[name]; !ok {
-		return
-	}
-	delete(e.attributes, name)
 	e.MarkNeedsSync()
 }
 
+// HasAttribute reports whether name is present.
 func (e *Element) HasAttribute(name string) bool {
-	e.assertInTask()
-	switch name {
-	case "id":
-		return e.id != ""
-	case "class":
-		return e.class != ""
-	}
-	if e.attributes == nil {
-		return false
-	}
-	_, ok := e.attributes[name]
+	_, ok := e.Attribute(name)
+
 	return ok
 }
 
+// HasAttributes reports whether the element has any attributes.
+func (e *Element) HasAttributes() bool {
+	e.assertInTask()
+
+	return len(e.attributeNames) != 0
+}
+
+// GetAttributeNames returns an independent snapshot in insertion order.
+func (e *Element) GetAttributeNames() []string {
+	e.assertInTask()
+
+	return slices.Clone(e.attributeNames)
+}
+
+// ToggleAttribute flips or forces presence and returns the resulting state.
+func (e *Element) ToggleAttribute(name string, force ...bool) bool {
+	e.assertMutable()
+	present := e.HasAttribute(name)
+	if len(force) != 0 && force[0] == present {
+		return present
+	}
+	if present {
+		e.RemoveAttribute(name)
+	} else {
+		e.SetAttribute(name, "")
+	}
+
+	return !present
+}
+
+// EachAttribute visits attributes in insertion order until fn returns false.
 func (e *Element) EachAttribute(fn func(name, value string) bool) {
 	e.assertInTask()
-	if e.id != "" {
-		if !fn("id", e.id) {
-			return
-		}
-	}
-	if e.class != "" {
-		if !fn("class", e.class) {
-			return
-		}
-	}
-	for k, v := range e.attributes {
-		if k == "id" || k == "class" {
-			continue
-		}
-		if !fn(k, v) {
+	for _, name := range e.attributeNames {
+		value, _ := e.Attribute(name)
+		if !fn(name, value) {
 			return
 		}
 	}

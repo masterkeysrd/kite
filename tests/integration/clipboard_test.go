@@ -150,10 +150,9 @@ func checkCopy(t *testing.T, port string, action event.EventType, tc copyCase) {
 	if tc.selection {
 		text := h.doc.CreateTextNode("Hello Clipboard")
 		h.doc.Body().AppendChild(text)
-		r := h.doc.CreateRange()
-		r.SetStart(text, 6)
-		r.SetEnd(text, 15)
-		h.doc.Selection().AddRange(r)
+		if err := h.doc.Selection().SetBaseAndExtent(text, 6, text, 15); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if tc.control {
 		h.selectText(0, 15)

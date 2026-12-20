@@ -76,6 +76,25 @@ of the same button less than one [double-click interval](../platforms/index.md#m
 apart. The count is available on down, up and click events. The second primary
 `click` is immediately followed by `dblclick` with count 2. A drag cancels the click.
 
+`MouseEvent.Buttons` combines the held primary (1), secondary (2) and middle (4)
+buttons. `ClientX()` and `ClientY()` are viewport coordinates, `ScreenX()` and
+`ScreenY()` use screen coordinates when available, and `OffsetX()` and `OffsetY()`
+are local to the target. `Detail()` returns the click count. `RelatedTarget` is
+the other endpoint of a hover or focus transition. `WheelEvent` embeds `MouseEvent`;
+its `DeltaMode` is `DeltaPixel` on GFX and `DeltaLine` in the terminal.
+
+Cancel `mousedown` to prevent pointer focus and selection without suppressing
+`mouseup` or `click`. Cancel `keydown` to suppress navigation, control activation,
+clipboard shortcuts and keyboard context menus. A synthetic `DispatchEvent` key
+can notify listeners but cannot activate a button, checkbox or radio.
+
+`KeyEvent.KeyValue()` reports the character or key name, `CodeValue()` estimates
+the physical key, `Location()` distinguishes left, right, keypad and standard keys,
+and `Repeat` identifies auto-repeat. Keyboard, mouse and wheel events expose
+`CtrlKey()`, `ShiftKey()`, `AltKey()`, `MetaKey()` and `GetModifierState(name)`.
+Names are case-sensitive, e.g. `"Control"` or `"CapsLock"`. Super also counts as
+Meta. Untracked modifiers such as `"AltGraph"` return false.
+
 Listen for `keydown` and `keyup` for keys, and `input` for text changes. The Menu
 key and Shift+F10 request a `contextmenu` below the focused element unless `keydown`
 is cancelled. The secondary button requests it at the pointer. Register a listener
@@ -170,7 +189,7 @@ To see all three phases in order, click the button inside this panel:
 
 Built-in default behavior runs through three distinct mechanisms:
 
-- **`dom.DefaultActionHandler`**: runs post-dispatch when `!e.DefaultPrevented()` (used by text controls for `EventPaste`).
+- **Control defaults**: after propagation, an uncanceled event runs the first offered default, then click activation, then the original target’s own default (such as paste, composition or keyboard activation). A click activates only the nearest enabled activation host, starting at the target. Clicking text in a button triggers its `OnPress` callbacks; clicking a checkbox inside a label toggles only the checkbox. `OnClick` runs during propagation. Calling `PreventDefault()` in capture, target or bubble cancels activation, including label forwarding.
 - **Post-dispatch key actions**: use `PreventDefault()` to suppress focus traversal and arrow-key navigation.
 - **Built-in control listeners**: to intercept a listener registered on a control, use capture on an ancestor and stop propagation there, or use `StopImmediatePropagation()` in target capture. `StopPropagation()` at the target still lets both capture and non-capture listeners on that target finish.
 
@@ -241,8 +260,10 @@ Clipboard events use the active element as their destination, including the body
 
 `el.Focus()` asks the host to focus an eligible control. Hidden, disabled, detached and
 unrendered elements leave focus unchanged. `el.Blur()` clears focus only when that element
-has focus. Listeners see the new active element throughout
-`blur`, `focusout`, `focus` and `focusin`.
+has focus. Focus clears before `blur` and `focusout`, so `ActiveElement()` falls
+back to the body (or nil) unless a listener redirects focus. If no listener
+redirects focus and the destination remains eligible, it becomes active before
+`focus` and `focusin`.
 
 `doc.FocusNext()` and `doc.FocusPrev()` ask the host to move forward or backward like `Tab`
 and `Shift+Tab`. They wrap in tree order and return false if no candidate exists. Use
@@ -284,6 +305,37 @@ call `PreventDefault()`; otherwise the host copies the document selection as tex
 Paste listeners see `Formats()` and `Text()` before the focused control inserts text.
 `Item` holds loaded data, not every offer. Call `PreventDefault()` during dispatch
 to take the paste, then use `Read(mime).Then` to receive that format on the same loop.
+
+`doc.CreateRange()` starts collapsed at `(doc, 0)`. Offsets count runes in text and
+public children elsewhere. Check errors from `SetStart` and `SetEnd` before using the
+range. Crossing the other boundary or switching roots collapses both points. Ranges
+track tree edits even while unselected. `CloneContents` copies public content into a
+fragment; `ExtractContents` moves fully selected nodes and copies partial branches.
+Both extraction and `DeleteContents` collapse the range. `InsertNode` splits text
+at the start if needed and expands a caret over inserted children. `SurroundContents`
+wraps the selection unless it partly contains a non-text node. `ComparePoint`
+returns -1, 0 or 1 before, within or after the interval. `IsPointInRange` includes
+both endpoints and returns false for other roots. `Detach` is a no-op.
+
+`SplitText` takes a rune offset. `Normalize` joins adjacent text and removes empty
+text. Both update live ranges. `IsEqualNode` compares public structure and values.
+Use `HasAttributes` to check presence, `GetAttributeNames` to snapshot insertion
+order and `ToggleAttribute(name, force)` to set presence without replacing values.
+Omit `force` to invert presence.
+
+Use `dom.NewStaticRange(dom.StaticRangeInit{...})` to keep the original nodes and
+offsets across edits without copying the nodes. It rejects nil containers and
+negative offsets but does not check boundary order or current node lengths.
+Read either kind of range through `dom.NodeRange`, or use `dom.AbstractRange`
+when only offsets and collapse state matter.
+
+`doc.Selection()` holds at most one live range. `AddRange` only works when empty;
+`SetBaseAndExtent` replaces the range. `Extend` keeps the anchor fixed and moves the
+focus. A backward selection still has an ordered range. `Collapse(nil, 0)` clears it.
+Only the active range's boundary changes notify the document. `SetPosition` is
+an alias for `Collapse`. `Type()` reports `"None"`, `"Caret"` or `"Range"`.
+`GetComposedRanges()` returns zero or one static snapshot, placing boundaries
+outside a closed control at the public host's edges.
 
 Focus identifies a control; selection identifies a range of text. `doc.Selection()` changes
 immediately. On a hosted document, the first change queues a `selectionchange` task.

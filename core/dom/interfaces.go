@@ -155,6 +155,10 @@ type Node interface {
 
 	// IsSameNode reports whether other has this node's identity.
 	IsSameNode(other Node) bool
+	// IsEqualNode compares kind, name, attributes, data and public children.
+	IsEqualNode(other Node) bool
+	// Normalize removes empty text and joins adjacent text in the public tree.
+	Normalize()
 	// GetRootNode returns the inclusive root without crossing a closed tree.
 	GetRootNode() Node
 	// CompareDocumentPosition describes other relative to this node.
@@ -263,6 +267,13 @@ type Element interface {
 
 	// HasAttribute reports whether name is present on the document loop.
 	HasAttribute(name string) bool
+	// HasAttributes reports whether any attribute is present.
+	HasAttributes() bool
+	// GetAttributeNames snapshots the attribute names in insertion order.
+	GetAttributeNames() []string
+	// ToggleAttribute toggles presence or forces it to the supplied value.
+	// It returns the resulting presence without changing a retained value.
+	ToggleAttribute(name string, force ...bool) bool
 
 	// EachAttribute visits attributes on the document loop until fn returns false.
 	EachAttribute(fn func(name, value string) bool)
@@ -316,6 +327,10 @@ type TextNode interface {
 
 	// SetData replaces the text on the document loop.
 	SetData(data string)
+	// SplitText moves the suffix at a rune offset to a new text node,
+	// inserting it after this node if attached. Invalid offsets return
+	// IndexSizeError without changing either the data or live ranges.
+	SplitText(offset int) (TextNode, error)
 }
 
 // Lifecycle receives synchronous notifications on the document loop before
@@ -448,7 +463,7 @@ type Document interface {
 	// Selection returns the current text selection or caret on the document loop.
 	Selection() Selection
 
-	// CreateRange makes a new range on the document loop.
+	// CreateRange makes a live range collapsed at (document, 0).
 	CreateRange() Range
 
 	// Host returns the permanent host or nil for an unhosted tree on the document loop.
@@ -502,43 +517,166 @@ type SpatialCaret interface {
 	ResetCaret(dir Direction)
 }
 
-// Range identifies an interval in a document on its owning loop.
-type Range interface {
-	// StartContainer returns the starting node on the document loop.
-	StartContainer() Node
-	// StartOffset returns the starting offset on the document loop, in runes
-	// for text or child positions for other nodes.
-	StartOffset() int
-	// EndContainer returns the ending node on the document loop.
-	EndContainer() Node
-	// EndOffset returns the ending offset on the document loop.
-	EndOffset() int
+// BoundaryComparison selects which endpoints CompareBoundaryPoints compares.
+type BoundaryComparison uint8
 
-	// SetStart moves the start boundary on the document loop.
-	SetStart(node Node, offset int)
-	// SetEnd moves the end boundary on the document loop.
-	SetEnd(node Node, offset int)
+const (
+	// StartToStart compares this start to the source start.
+	StartToStart BoundaryComparison = iota
+	// StartToEnd compares this end to the source start.
+	StartToEnd
+	// EndToEnd compares this end to the source end.
+	EndToEnd
+	// EndToStart compares this start to the source end.
+	EndToStart
+)
+
+// SelectionDirection describes the focus relative to the anchor.
+type SelectionDirection uint8
+
+const (
+	// SelectionDirectionNone describes an empty or collapsed selection.
+	SelectionDirectionNone SelectionDirection = iota
+	// SelectionDirectionForward places the anchor at the start.
+	SelectionDirectionForward
+	// SelectionDirectionBackward places the anchor at the end.
+	SelectionDirectionBackward
+)
+
+// String returns the Selection API direction name.
+func (d SelectionDirection) String() string {
+	switch d {
+	case SelectionDirectionForward:
+		return "forward"
+	case SelectionDirectionBackward:
+		return "backward"
+	default:
+		return "none"
+	}
+}
+
+// Range identifies a live, ordered interval on the document loop.
+// Offsets count runes in text and public children elsewhere. Invalid points
+// return InvalidNodeTypeError, WrongDocumentError or IndexSizeError.
+type Range interface {
+	NodeRange
+
+	// CommonAncestorContainer returns the lowest shared inclusive ancestor.
+	CommonAncestorContainer() Node
+	// SetStart moves the start, collapsing crossed or disconnected endpoints.
+	SetStart(node Node, offset int) error
+	// SetEnd moves the end, collapsing crossed or disconnected endpoints.
+	SetEnd(node Node, offset int) error
+	// SetStartBefore moves the start immediately before node in its parent.
+	SetStartBefore(node Node) error
+	// SetStartAfter moves the start immediately after node in its parent.
+	SetStartAfter(node Node) error
+	// SetEndBefore moves the end immediately before node in its parent.
+	SetEndBefore(node Node) error
+	// SetEndAfter moves the end immediately after node in its parent.
+	SetEndAfter(node Node) error
+	// SelectNode surrounds node in its parent.
+	SelectNode(node Node) error
+	// SelectNodeContents spans all children or character data of node.
+	SelectNodeContents(node Node) error
+	// CompareBoundaryPoints returns -1, 0 or 1 for earlier, equal or later
+	// endpoints, or WrongDocumentError for disconnected roots.
+	CompareBoundaryPoints(how BoundaryComparison, source Range) (int, error)
+	// IntersectsNode reports whether the interval overlaps node.
+	IntersectsNode(node Node) bool
+	// CloneRange returns an independently live copy of both boundaries.
+	CloneRange() Range
+	// Detach does nothing. Under DOM §5.2 the range remains live.
+	Detach()
+	// ComparePoint returns -1 before, 0 within or 1 after this interval.
+	// Private or disconnected points return WrongDocumentError.
+	ComparePoint(node Node, offset int) (int, error)
+	// IsPointInRange includes both endpoints. Private and disconnected
+	// points are outside; invalid offsets in this tree return IndexSizeError.
+	IsPointInRange(node Node, offset int) (bool, error)
+	// InsertNode inserts at the start, splitting text if needed. A collapsed
+	// range expands to include the inserted nodes.
+	InsertNode(node Node) error
+	// SurroundContents wraps the interval and selects the wrapper. Partially
+	// selected non-text nodes cause InvalidStateError.
+	SurroundContents(newParent Node) error
+	// DeleteContents removes selected content and collapses the range.
+	DeleteContents() error
+	// ExtractContents moves selected content into a detached fragment,
+	// copying partially selected ancestors and collapsing the range.
+	ExtractContents() (DocumentFragment, error)
+	// CloneContents copies selected public content into a detached fragment.
+	CloneContents() (DocumentFragment, error)
 	// Collapse moves both boundaries to the start if toStart is true, or to
 	// the end otherwise, on the document loop.
 	Collapse(toStart bool)
-	// IsCollapsed reports whether the boundaries coincide on the document loop.
-	IsCollapsed() bool
 
 	// String returns the text in the range on the document loop.
 	String() string
 }
 
-// Selection holds the selected ranges or caret on the document loop.
+// SelectionType is the case-sensitive Selection API type value.
+type SelectionType string
+
+const (
+	// SelectionTypeNone means no range is associated.
+	SelectionTypeNone SelectionType = "None"
+	// SelectionTypeCaret means the active range is collapsed.
+	SelectionTypeCaret SelectionType = "Caret"
+	// SelectionTypeRange means the active range spans distinct points.
+	SelectionTypeRange SelectionType = "Range"
+)
+
+// Selection associates at most one live range with the document on its loop.
 type Selection interface {
-	// RangeCount returns the number of ranges on the document loop.
+	// Type distinguishes no selection, a caret and a nonempty interval.
+	Type() SelectionType
+	// SetPosition is an alias for Collapse, including clearing on nil.
+	SetPosition(node Node, offset int) error
+	// GetComposedRanges snapshots the active range, if any, with private
+	// control boundaries rescaled to the public host's position.
+	GetComposedRanges() []StaticRange
+	// AnchorNode returns the fixed endpoint's container or nil when empty.
+	AnchorNode() Node
+	// AnchorOffset returns the fixed endpoint's offset or zero when empty.
+	AnchorOffset() int
+	// FocusNode returns the moving endpoint's container or nil when empty.
+	FocusNode() Node
+	// FocusOffset returns the moving endpoint's offset or zero when empty.
+	FocusOffset() int
+	// Direction reports the selection's orientation in tree order.
+	Direction() SelectionDirection
+	// IsCollapsed reports whether the selection is empty or a caret.
+	IsCollapsed() bool
+	// RangeCount returns zero or one.
 	RangeCount() int
-	// GetRangeAt returns the indexed range on the document loop.
+	// GetRangeAt returns the active range at index zero, otherwise nil.
 	GetRangeAt(index int) Range
-	// AddRange adds a range on the document loop.
+	// AddRange associates r by reference if the selection is empty.
 	AddRange(r Range)
-	// RemoveAllRanges clears the selection on the document loop.
+	// RemoveRange clears the selection or returns NotFoundError if r is inactive.
+	RemoveRange(r Range) error
+	// RemoveAllRanges clears the selection.
 	RemoveAllRanges()
-	// String returns the combined selected text on the document loop.
+	// Empty is equivalent to RemoveAllRanges.
+	Empty()
+	// Collapse places a caret or clears the selection if node is nil.
+	Collapse(node Node, offset int) error
+	// CollapseToStart places a caret at the earlier boundary.
+	CollapseToStart() error
+	// CollapseToEnd places a caret at the later boundary.
+	CollapseToEnd() error
+	// Extend moves the focus without moving the anchor.
+	Extend(node Node, offset int) error
+	// SetBaseAndExtent sets both endpoints in the supplied direction.
+	SetBaseAndExtent(anchorNode Node, anchorOffset int, focusNode Node, focusOffset int) error
+	// SelectAllChildren selects the contents of node.
+	SelectAllChildren(node Node) error
+	// ContainsNode tests full containment or, if requested, any overlap.
+	ContainsNode(node Node, allowPartialContainment bool) bool
+	// DeleteFromDocument removes selected content and leaves a caret.
+	DeleteFromDocument() error
+	// String returns the selected text in document order.
 	String() string
 }
 

@@ -591,6 +591,73 @@ func (m *mockDomNode) AddEventListener(
 	return m.target.AddEventListener(typ, fn, opts...)
 }
 
+func TestHoverRelatedTargetHidesPrivateNodes(t *testing.T) {
+	doc := internaldom.NewDocument()
+	host := doc.CreateElement("button")
+	private := doc.CreateElement("private")
+	internaldom.AttachUARoot(host, private)
+	other := doc.CreateElement("button")
+	hit := &stubHitTester{result: private}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+	move := &internal.RawMouse{Action: mouse.ActionMove}
+	s.Process(move)
+
+	var got []event.EventType
+	for _, target := range []dom.Node{other, private} {
+		hit.result = target
+		for _, result := range s.Process(move) {
+			if result.Destination != other || result.Type() == event.EventMouseMove {
+				continue
+			}
+			got = append(got, result.Type())
+			if result.Event.(*event.MouseEvent).RelatedTarget != host {
+				t.Errorf("%s did not expose the visible host", result.Type())
+			}
+		}
+	}
+	want := []event.EventType{
+		event.EventMouseOver, event.EventMouseEnter, event.EventMouseOut, event.EventMouseLeave,
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("hover events = %v, want %v", got, want)
+	}
+}
+
+func TestMouseState(t *testing.T) {
+	old, next := &mockDomNode{}, &mockDomNode{}
+	hit := &stubHitTester{result: old}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+	s.Process(&internal.RawMouse{Button: mouse.ButtonLeft})
+	s.Process(&internal.RawMouse{Button: mouse.ButtonRight})
+	hit.result = next
+	results := s.Process(&internal.RawMouse{Action: mouse.ActionMove})
+	if len(results) != 5 {
+		t.Fatalf("unexpected hover sequence %v", typeNames(results))
+	}
+	for i, want := range []event.EventTarget{next, next, old, old, nil} {
+		me := results[i].Event.(*event.MouseEvent)
+		if me.RelatedTarget != want || me.Buttons != 3 {
+			t.Errorf("%s: related=%p buttons=%d", me.Type(), me.RelatedTarget, me.Buttons)
+		}
+	}
+
+	s.Process(&internal.RawMouse{Button: mouse.ButtonMiddle})
+	up := s.Process(&internal.RawMouse{Button: mouse.ButtonRight, Action: mouse.ActionUp})
+	if got := up[0].Event.(*event.MouseEvent).Buttons; got != 5 {
+		t.Errorf("buttons after secondary release = %d, want 5", got)
+	}
+	wheel := func() *event.WheelEvent {
+		return s.Process(&internal.RawMouse{Action: mouse.ActionWheel})[0].Event.(*event.WheelEvent)
+	}
+	if w := wheel(); w.Buttons != 5 || w.Hit.Target != next {
+		t.Error("wheel lost button or hit state")
+	}
+	s.Process(&internal.RawFocus{})
+	if wheel().Buttons != 0 {
+		t.Error("buttons retained after window blur")
+	}
+}
+
 func TestSynthesizer_HoverTransitions(t *testing.T) {
 	t.Parallel()
 

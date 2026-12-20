@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/core/theme"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 // FocusReader returns the currently focused render object. The Synthesizer
@@ -82,6 +83,7 @@ type Synthesizer struct {
 	interval       time.Duration
 	menuAction     mouse.Action
 	pressTime      time.Time
+	buttons        uint16
 	pressButton    mouse.Button
 	pressCount     int
 	pending        bool
@@ -174,6 +176,8 @@ func (s *Synthesizer) Process(raw RawInput) []Result {
 		if e.Focused {
 			s.focusChange(event.EventActivate)
 		} else {
+			s.buttons, s.pressCount = 0, 0
+			s.pending, s.pendingDown = false, nil
 			s.focusChange(event.EventDeactivate)
 			if s.composing != nil {
 				end := event.NewCompositionEvent(event.EventCompositionEnd, "")
@@ -256,6 +260,7 @@ func (s *Synthesizer) emitMenu(target event.EventTarget, mods key.Mod) {
 		}
 	}
 	menu := event.NewMouseEvent(event.EventContextMenu, pos, mouse.ButtonNone, mods)
+	menu.Buttons = s.buttons
 	menu.Hit.Target = target
 	s.emit(menu, target)
 }
@@ -280,9 +285,28 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []Result {
 	pos := geom.Point{X: raw.X, Y: raw.Y}
 	hitTarget := s.hitTest(pos)
 
+	switch raw.Action {
+	case mouse.ActionDown:
+		s.buttons |= buttonMask(raw.Button)
+	case mouse.ActionUp:
+		s.buttons &^= buttonMask(raw.Button)
+	}
 	s.prepareHover(hitTarget, pos, raw.Mod)
 
 	return s.mouseActions(raw, pos, hitTarget)
+}
+
+func buttonMask(button mouse.Button) uint16 {
+	switch button {
+	case mouse.ButtonLeft:
+		return 1
+	case mouse.ButtonRight:
+		return 2
+	case mouse.ButtonMiddle:
+		return 4
+	}
+
+	return 0
 }
 
 func (s *Synthesizer) prepareHover(hitTarget event.EventTarget, pos geom.Point, mod key.Mod) {
@@ -365,6 +389,8 @@ func (s *Synthesizer) mouseActions(
 	if raw.Action == mouse.ActionWheel {
 		// Wheel event.
 		we := event.NewWheelEvent(pos, raw.DeltaX, raw.DeltaY, raw.Mod)
+		we.Buttons = s.buttons
+		we.Hit.Target = hitTarget
 		s.emit(we, hitTarget)
 
 		return s.outBuf
@@ -372,6 +398,7 @@ func (s *Synthesizer) mouseActions(
 
 	emit := func(kind event.EventType, count int) {
 		me := event.NewMouseEvent(kind, pos, raw.Button, raw.Mod)
+		me.Buttons = s.buttons
 		me.Hit.Target = hitTarget
 		me.ClickCount = count
 		s.emit(me, hitTarget)
@@ -465,25 +492,21 @@ func (s *Synthesizer) appendHoverTransition(
 	mods key.Mod,
 	oldNode, newNode, commonAncestor dom.Node,
 ) []Result {
-	// 1. Dispatch mouseout on oldTarget (bubbles)
+	appendHover := func(kind event.EventType, target, related event.EventTarget) {
+		me := event.NewMouseEvent(kind, pos, mouse.ButtonNone, mods)
+		me.Buttons = s.buttons
+		me.Hit.Target = target
+		me.RelatedTarget = internaldom.VisibleTarget(related)
+		events = append(events, Result{Event: me, Destination: target})
+	}
 	if oldTarget != nil {
-		mo := event.NewMouseEvent(event.EventMouseOut, pos, mouse.ButtonNone, mods)
-		mo.Hit = event.HitResult{Target: oldTarget}
-		events = append(events, Result{Event: mo, Destination: oldTarget})
+		appendHover(event.EventMouseOut, oldTarget, newTarget)
 	}
-
-	// 2. Dispatch mouseleave on oldNode and its ancestors up to commonAncestor (does not bubble)
 	for n := oldNode; n != nil && n != commonAncestor; n = n.Parent() {
-		ml := event.NewMouseEvent(event.EventMouseLeave, pos, mouse.ButtonNone, mods)
-		ml.Hit = event.HitResult{Target: n}
-		events = append(events, Result{Event: ml, Destination: n})
+		appendHover(event.EventMouseLeave, n, newTarget)
 	}
-
-	// 3. Dispatch mouseover on newTarget (bubbles)
 	if newTarget != nil {
-		mo := event.NewMouseEvent(event.EventMouseOver, pos, mouse.ButtonNone, mods)
-		mo.Hit = event.HitResult{Target: newTarget}
-		events = append(events, Result{Event: mo, Destination: newTarget})
+		appendHover(event.EventMouseOver, newTarget, oldTarget)
 	}
 
 	// 4. Dispatch mouseenter on newNode and its ancestors up to commonAncestor (does not bubble)
@@ -504,9 +527,7 @@ func (s *Synthesizer) appendHoverTransition(
 	}
 	// Reverse so we dispatch from highest ancestor down to target
 	for _, n := range slices.Backward(enterNodes) {
-		me := event.NewMouseEvent(event.EventMouseEnter, pos, mouse.ButtonNone, mods)
-		me.Hit = event.HitResult{Target: n}
-		events = append(events, Result{Event: me, Destination: n})
+		appendHover(event.EventMouseEnter, n, oldTarget)
 	}
 
 	return events

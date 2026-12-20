@@ -52,9 +52,36 @@ func (t *TextNode) SetData(data string) {
 	}
 	t.data = data
 	if d, ok := t.ownerDocument.(*Document); ok && d != nil {
+		d.ranges.clampText(t.self, data)
 		d.InvalidateTextNodeCache()
 	}
 	t.MarkNeedsSync()
+}
+
+// SplitText moves the suffix at a rune offset into a new following sibling.
+func (t *TextNode) SplitText(offset int) (dom.TextNode, error) {
+	t.assertMutable()
+	runes := []rune(t.data)
+	if offset < 0 || offset > len(runes) {
+		return nil, dom.IndexSizeError
+	}
+
+	var right dom.TextNode
+	suffix := string(runes[offset:])
+	if t.ownerDocument != nil {
+		right = t.ownerDocument.CreateTextNode(suffix)
+	} else {
+		right = NewTextNode(nil, suffix, nil)
+	}
+	if t.parent != nil {
+		t.parent.InsertBefore(right, t.next)
+		if d, ok := t.ownerDocument.(*Document); ok {
+			d.ranges.splitText(t.self, right, offset)
+		}
+	}
+	t.SetData(string(runes[:offset]))
+
+	return right, nil
 }
 
 // ReplaceWith substitutes nodes for this leaf when it has a parent.

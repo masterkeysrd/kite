@@ -8,8 +8,18 @@ import (
 
 // Target stores listeners on the owning loop. Its zero value is ready for use.
 type Target struct {
-	listeners map[dom.EventType]listenerGroup
-	verify    func()
+	listeners     map[dom.EventType]listenerGroup
+	verify        func()
+	defaultAction func(dom.Event)
+	activation    func(dom.Event)
+}
+
+func SetDefaultAction(target ListenerStorage, fn func(dom.Event)) {
+	t := target.listenerStorage()
+	if t.verify != nil {
+		t.verify()
+	}
+	t.defaultAction = fn
 }
 
 type listenerGroup []*registration

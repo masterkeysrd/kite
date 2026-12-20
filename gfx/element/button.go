@@ -11,6 +11,7 @@ import (
 // ButtonElement is a focusable control that supports mouse and keyboard activation.
 type ButtonElement struct {
 	elementBase[ButtonElement]
+	presses    []func()
 	active     bool
 	btnType    string
 	disabled   bool
@@ -55,9 +56,10 @@ func (b *ButtonElement) IsFocusable() bool {
 }
 
 func (b *ButtonElement) wireEvents() {
+	internaldom.SetDefaultAction(b, b.handleDefaultAction)
+	internaldom.SetActivation(b, b.activate)
 	b.OnEvent(event.EventMouseDown, b.handleMouseDown)
 	b.OnEvent(event.EventMouseUp, b.handleMouseUp)
-	b.OnEvent(event.EventKeyDown, b.handleKeyDown)
 }
 
 // IntrinsicStyle returns an empty style so authors can override the button's defaults.
@@ -89,11 +91,8 @@ func (b *ButtonElement) handleMouseDown(e event.Event) {
 	}
 
 	b.SetActive(true)
-	b.Focus()
 
 	if doc := b.OwnerDocument(); doc != nil {
-		doc.Selection().RemoveAllRanges()
-
 		if b.releaseSub != nil {
 			b.releaseSub.Cancel()
 		}
@@ -105,8 +104,6 @@ func (b *ButtonElement) handleMouseDown(e event.Event) {
 			}
 		}, event.Capture())
 	}
-
-	e.PreventDefault()
 }
 
 func (b *ButtonElement) clearReleaseSub() {
@@ -129,20 +126,45 @@ func (b *ButtonElement) handleMouseUp(e event.Event) {
 	b.SetActive(false)
 }
 
-func (b *ButtonElement) handleKeyDown(e event.Event) {
-	if b.IsDisabled() {
+func (b *ButtonElement) OnPress(fn func()) *ButtonElement {
+	if fn != nil {
+		b.assertMutable()
+		b.presses = append(b.presses, fn)
+	}
+
+	return b
+}
+
+func (b *ButtonElement) activate(e dom.Event) {
+	if b.disabled {
 		return
 	}
-	ke, ok := e.(*event.KeyEvent)
-	if !ok {
+	me, mouse := e.(*event.MouseEvent)
+	if mouse && me.Button != event.ButtonLeft && me.Button != event.ButtonNone {
 		return
 	}
 
-	if ke.MatchString(" ") || ke.MatchString("enter") {
-		click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod)
-		b.fire(click)
-		e.StopPropagation()
+	for _, fn := range b.presses {
+		fn()
 	}
+}
+
+func (b *ButtonElement) handleDefaultAction(e dom.Event) {
+	if ke := activationKey(e); ke != nil && !b.IsDisabled() && ke.MatchString(" ", "enter") {
+		b.fire(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod))
+	}
+}
+
+func activationKey(e dom.Event) *event.KeyEvent {
+	ke, ok := e.(*event.KeyEvent)
+	if !ok || ke.IsComposing || !e.IsTrusted() || e.DefaultPrevented() {
+		return nil
+	}
+	if e.Type() != event.EventKeyDown {
+		return nil
+	}
+
+	return ke
 }
 
 // SetData replaces all button children with a single text label.

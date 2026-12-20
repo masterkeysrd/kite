@@ -173,28 +173,23 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		return
 	}
 	previousHover := e.hover
-	var keyDown *event.KeyEvent
 	for _, result := range slices.Clone(e.synth.Process(raw)) {
 		ev := result.Event
-		if ev.Type() == event.EventContextMenu && keyDown != nil && keyDown.DefaultPrevented() {
-			continue
-		}
-		if ke, ok := ev.(*event.KeyEvent); ok && ke.Type() == event.EventKeyDown {
-			keyDown = ke
-		}
 		n, _ := result.Destination.(dom.Node)
+		switch pointer := ev.(type) {
+		case *event.MouseEvent:
+			e.setLocalMouseCoords(pointer, n)
+		case *event.WheelEvent:
+			e.setLocalMouseCoords(&pointer.MouseEvent, n)
+		}
 		switch ev.Type() {
 		case event.EventMouseDown:
 			change(&e.hover, n)
 			if m, ok := ev.(*event.MouseEvent); ok && m.Button == mouse.ButtonLeft {
-				e.setLocalMouseCoords(m, n)
 				change(&e.active, n)
 			}
 		case event.EventMouseUp:
 			change(&e.hover, n)
-			if m, ok := ev.(*event.MouseEvent); ok {
-				e.setLocalMouseCoords(m, n)
-			}
 			change(&e.active, nil)
 		case event.EventMouseMove, event.EventWheel:
 			change(&e.hover, n)
@@ -208,7 +203,9 @@ func (e *Window) HandleInput(raw input.RawInput) {
 			continue
 		}
 
-		e.deliver(n, ev)
+		if keyConsumed := e.deliver(n, ev); keyConsumed {
+			break
+		}
 		if _, isWheel := ev.(*event.WheelEvent); isWheel {
 			if m, ok := raw.(*input.RawMouse); ok {
 				e.scrollbars.RefreshHover(
@@ -242,14 +239,14 @@ func (e *Window) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 	}
 }
 
-func (e *Window) deliver(n dom.Node, ev event.Event) {
+func (e *Window) deliver(n dom.Node, ev event.Event) (keyConsumed bool) {
 	path := internaldom.AppendEventPath(nil, n)
 	for _, cur := range path {
 		if d, ok := cur.(dom.Disableable); ok && d.IsDisabled() {
 			switch ev.Type() {
 			case event.EventClick, event.EventAuxClick, event.EventDblClick,
 				event.EventContextMenu, event.EventMouseDown, event.EventKeyDown:
-				return
+				return ev.Type() == event.EventKeyDown
 			}
 		}
 	}
@@ -258,7 +255,7 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 		e.selectionDrag.Handle(e.doc, e.layout, n, mouse)
 	}
 	if ev.DefaultPrevented() {
-		return
+		return ev.Type() == event.EventKeyDown
 	}
 	switch v := ev.(type) {
 	case *event.MouseEvent:
@@ -277,19 +274,17 @@ func (e *Window) deliver(n dom.Node, ev event.Event) {
 	case *event.WheelEvent:
 		e.scroll(n, v)
 	case *event.KeyEvent:
-		e.defaultKeyAction(v)
+		return v.Type() == event.EventKeyDown && (v.IsComposing || e.defaultKeyAction(v))
 	}
+
+	return false
 }
 
-func (e *Window) defaultKeyAction(v *event.KeyEvent) {
-	if v.IsComposing || v.Type() != event.EventKeyDown {
-		return
-	}
-	if fn, ok := e.matchMenuShortcut(v.Key); ok {
-		fn()
-		v.PreventDefault()
+func (e *Window) defaultKeyAction(v *event.KeyEvent) (keyConsumed bool) {
+	if binding, ok := e.matchMenuShortcut(v.Key); ok {
+		binding.onClick()
 
-		return
+		return !binding.clipboardRole()
 	}
 
 	switch {
@@ -306,6 +301,8 @@ func (e *Window) defaultKeyAction(v *event.KeyEvent) {
 	case v.MatchString("right"):
 		e.focus.NavigateFocus(dom.DirectionRight)
 	}
+
+	return false
 }
 
 func (e *Window) scroll(n dom.Node, w *event.WheelEvent) {

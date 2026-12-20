@@ -4,7 +4,149 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/masterkeysrd/kite/core/dom"
 )
+
+func checkRange(t testing.TB, r dom.Range, start dom.Node, from int, end dom.Node, to int) {
+	t.Helper()
+	if err := r.SetStart(start, from); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetEnd(end, to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestComposedSelection(t *testing.T) {
+	d := NewDocument()
+	s := d.Selection()
+	if s.Type() != "None" || len(s.GetComposedRanges()) != 0 {
+		t.Fatal("expected empty selection")
+	}
+	text := d.CreateTextNode("abc")
+	d.Body().AppendChild(text)
+	if err := s.SetPosition(text, 2); err != nil || s.Type() != "Caret" {
+		t.Fatalf("caret: %v", err)
+	}
+	if err := s.Extend(text, 0); err != nil || s.Type() != "Range" {
+		t.Fatalf("range: %v", err)
+	}
+	fixed := s.GetComposedRanges()
+	text.SetData("")
+	if len(fixed) != 1 || fixed[0].StartOffset() != 0 || fixed[0].EndOffset() != 2 {
+		t.Fatal("snapshot changed with selection")
+	}
+
+	host := d.CreateElement("input")
+	d.Body().AppendChild(host)
+	private := d.CreateTextNode("private")
+	AttachUARoot(host, private)
+	if err := s.SetBaseAndExtent(private, 2, private, 5); err != nil {
+		t.Fatal(err)
+	}
+	fixed = s.GetComposedRanges()
+	if len(fixed) != 1 {
+		t.Fatalf("got %d composed ranges", len(fixed))
+	}
+	if fixed[0].StartContainer() != d.Body() || fixed[0].EndContainer() != d.Body() {
+		t.Fatal("private nodes escaped")
+	}
+	if fixed[0].StartOffset() != 1 || fixed[0].EndOffset() != 2 {
+		t.Fatal("snapshot does not surround host")
+	}
+	r := s.GetRangeAt(0)
+	if _, err := r.ComparePoint(private, 2); err != dom.WrongDocumentError {
+		t.Fatalf("private point: %v", err)
+	}
+	if inside, err := r.IsPointInRange(private, 2); inside || err != nil {
+		t.Fatalf("private point: %v, %v", inside, err)
+	}
+}
+
+func TestSelectionDirection(t *testing.T) {
+	d := NewDocument()
+	left := d.CreateTextNode("ab")
+	anchor := d.CreateTextNode("cd")
+	right := d.CreateTextNode("ef")
+	d.Body().Append(left, anchor, right)
+	s := d.Selection()
+	for _, tc := range []struct {
+		focus dom.Node
+		want  dom.SelectionDirection
+		name  string
+		text  string
+	}{
+		{focus: left, want: dom.SelectionDirectionBackward, name: "backward", text: "bc"},
+		{focus: right, want: dom.SelectionDirectionForward, name: "forward", text: "de"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := s.SetBaseAndExtent(anchor, 1, tc.focus, 1); err != nil {
+				t.Fatal(err)
+			}
+			if s.Direction() != tc.want || s.Direction().String() != tc.name {
+				t.Fatalf("direction: %s", s.Direction())
+			}
+			if err := s.Extend(anchor, 1); err != nil || !s.IsCollapsed() {
+				t.Fatalf("extend to anchor: %v", err)
+			}
+			if err := s.Extend(tc.focus, 1); err != nil {
+				t.Fatal(err)
+			}
+			if s.Direction() != tc.want || s.String() != tc.text || s.AnchorNode() != anchor {
+				t.Fatalf("extend: %s %q", s.Direction(), s.String())
+			}
+			partial := s.ContainsNode(anchor, true) && !s.ContainsNode(anchor, false)
+			if s.FocusNode() != tc.focus || !partial {
+				t.Fatal("incorrect focus or partial containment")
+			}
+			r := s.GetRangeAt(0)
+			if err := s.CollapseToStart(); err != nil || s.FocusNode() != r.StartContainer() {
+				t.Fatalf("collapse to start: %v", err)
+			}
+			if r.IsCollapsed() || s.Direction().String() != "none" {
+				t.Fatal("collapse should replace the range with a directionless caret")
+			}
+		})
+	}
+}
+
+func TestSelectionSingleRange(t *testing.T) {
+	d := NewDocument()
+	s := d.Selection()
+	if !s.IsCollapsed() || s.AnchorNode() != nil || s.FocusNode() != nil {
+		t.Fatal("expected empty selection")
+	}
+	for _, err := range []error{s.CollapseToStart(), s.CollapseToEnd(), s.Extend(d, 0)} {
+		if err != dom.InvalidStateError {
+			t.Errorf("empty selection error = %v", err)
+		}
+	}
+	r := d.CreateRange()
+	other := r.CloneRange()
+	s.AddRange(r)
+	s.AddRange(other)
+	if s.RangeCount() != 1 || s.GetRangeAt(0) != r || s.GetRangeAt(1) != nil {
+		t.Fatal("second AddRange replaced or extended the selection")
+	}
+	if err := s.RemoveRange(other); err != dom.NotFoundError {
+		t.Fatalf("remove inactive range: %v", err)
+	}
+	if err := s.RemoveRange(r); err != nil || s.RangeCount() != 0 {
+		t.Fatalf("remove active range: %v", err)
+	}
+	text := d.CreateTextNode("abc")
+	d.Body().AppendChild(text)
+	if err := s.SelectAllChildren(d.Body()); err != nil || !s.ContainsNode(text, false) {
+		t.Fatalf("select all: %v", err)
+	}
+	if err := s.CollapseToEnd(); err != nil || s.FocusOffset() != 1 {
+		t.Fatalf("collapse to end: %v", err)
+	}
+	if err := s.Collapse(nil, -1); err != nil || s.GetRangeAt(0) != nil {
+		t.Fatalf("nil collapse: %v", err)
+	}
+}
 
 func TestRange_String(t *testing.T) {
 	doc := NewDocument()
@@ -16,25 +158,22 @@ func TestRange_String(t *testing.T) {
 	div.AppendChild(t1)
 	div.AppendChild(t2)
 
-	r := &Range{doc: doc}
+	r := doc.CreateRange()
 
 	// Case 1: Within same text node
-	r.SetStart(t1, 0)
-	r.SetEnd(t1, 5)
+	checkRange(t, r, t1, 0, t1, 5)
 	if r.String() != "Hello" {
 		t.Errorf("expected 'Hello', got %q", r.String())
 	}
 
 	// Case 2: Across sibling text nodes
-	r.SetStart(t1, 0)
-	r.SetEnd(t2, 5)
+	checkRange(t, r, t1, 0, t2, 5)
 	if r.String() != "Hello World" {
 		t.Errorf("expected 'Hello World', got %q", r.String())
 	}
 
 	// Case 3: Partial across sibling text nodes
-	r.SetStart(t1, 3)
-	r.SetEnd(t2, 2)
+	checkRange(t, r, t1, 3, t2, 2)
 	if r.String() != "lo Wo" {
 		t.Errorf("expected 'lo Wo', got %q", r.String())
 	}
@@ -59,11 +198,10 @@ func TestRange_String_Elements(t *testing.T) {
 	div.AppendChild(s3)
 	doc.AppendChild(div)
 
-	r := &Range{doc: doc}
+	r := doc.CreateRange()
 
 	// Range from div start to child index 2 (before s3)
-	r.SetStart(div, 0)
-	r.SetEnd(div, 2)
+	checkRange(t, r, div, 0, div, 2)
 	// Should include s1 ("A") and s2 ("B")
 	if r.String() != "AB" {
 		t.Errorf("expected 'AB', got %q", r.String())
@@ -83,9 +221,7 @@ func TestRange_String_AncestorStart(t *testing.T) {
 
 	r := doc.CreateRange()
 	// Start at div, offset 2 (which is t2)
-	r.SetStart(div, 2)
-	// End at t2, offset 1 (the 'L' of "Line 2")
-	r.SetEnd(t2, 1)
+	checkRange(t, r, div, 2, t2, 1)
 
 	got := r.String()
 	want := "L"
@@ -94,50 +230,53 @@ func TestRange_String_AncestorStart(t *testing.T) {
 	}
 }
 
-func TestComparePositions(t *testing.T) {
-	doc := NewDocument()
-	div := doc.CreateElement("div")
-	t1 := doc.CreateTextNode("Hello")
-	t2 := doc.CreateTextNode("World")
-	div.AppendChild(t1)
-	div.AppendChild(t2)
-	doc.AppendChild(div)
+func TestSelectionRangePoints(t *testing.T) {
+	d := NewDocument()
+	div := d.Body()
+	left := d.CreateTextNode("Hello")
+	right := d.CreateTextNode("World")
+	div.Append(left, right)
+	r := d.CreateRange()
+	checkRange(t, r, left, 1, left, 2)
 
-	// Test 1: Compare within same node
-	if cmp := doc.ComparePositions(t1, 0, t1, 3); cmp >= 0 {
-		t.Errorf("expected negative comparison, got %d", cmp)
+	check := func(node dom.Node, offset, want int) {
+		t.Helper()
+		if got, err := r.ComparePoint(node, offset); err != nil || got != want {
+			t.Errorf("ComparePoint(%v, %d) = %d, %v; want %d", node, offset, got, err, want)
+		}
+		if got, err := r.IsPointInRange(node, offset); err != nil || got != (want == 0) {
+			t.Errorf("IsPointInRange(%v, %d) = %v, %v", node, offset, got, err)
+		}
 	}
-	if cmp := doc.ComparePositions(t1, 3, t1, 0); cmp <= 0 {
-		t.Errorf("expected positive comparison, got %d", cmp)
-	}
+	check(left, 0, -1)
+	check(left, 1, 0)
+	check(left, 2, 0)
+	check(left, 3, 1)
+	check(right, 0, 1)
+	checkRange(t, r, right, 0, right, 0)
+	check(left, 0, -1)
+	check(div, 0, -1)
+	check(div, 2, 1)
+	d.InvalidateTextNodeCache()
+	last := d.CreateTextNode("!")
+	div.AppendChild(last)
+	check(last, 0, 1)
 
-	// Test 2: Compare across different nodes (t1 before t2 in preorder)
-	if cmp := doc.ComparePositions(t1, 0, t2, 0); cmp >= 0 {
-		t.Errorf("expected negative comparison for t1 before t2, got %d", cmp)
+	for _, node := range []dom.Node{nil, d.CreateTextNode("detached"), NewDocument()} {
+		if _, err := r.ComparePoint(node, -1); err != dom.WrongDocumentError {
+			t.Errorf("disconnected point: %v", err)
+		}
+		if inside, err := r.IsPointInRange(node, -1); inside || err != nil {
+			t.Errorf("disconnected point: %v, %v", inside, err)
+		}
 	}
-	if cmp := doc.ComparePositions(t2, 0, t1, 0); cmp <= 0 {
-		t.Errorf("expected positive comparison for t2 after t1, got %d", cmp)
-	}
-
-	// Test 3: Element child comparisons (div before t2 in preorder)
-	if cmp := doc.ComparePositions(div, 0, t2, 0); cmp >= 0 {
-		t.Errorf("expected negative comparison for parent div before child t2, got %d", cmp)
-	}
-
-	// Test 4: Invalidation test
-	doc.InvalidateTextNodeCache()
-	t3 := doc.CreateTextNode("!")
-	div.AppendChild(t3)
-
-	if cmp := doc.ComparePositions(t2, 0, t3, 0); cmp >= 0 {
-		t.Errorf("expected negative comparison for t2 before new child t3, got %d", cmp)
-	}
-
-	// Test 5: Detached node fallback (a node not connected to the document)
-	detached := doc.CreateTextNode("detached")
-	if cmp := doc.ComparePositions(t1, 0, detached, 0); cmp >= 0 {
-		// Should fall back gracefully and order them (usually detached is not found in walk, so it's placed after/before depending on search)
-		t.Logf("Comparison with detached node: %d", cmp)
+	for _, offset := range []int{-1, 6} {
+		if _, err := r.ComparePoint(left, offset); err != dom.IndexSizeError {
+			t.Errorf("invalid comparison offset: %v", err)
+		}
+		if inside, err := r.IsPointInRange(left, offset); inside || err != dom.IndexSizeError {
+			t.Errorf("invalid containment offset: %v, %v", inside, err)
+		}
 	}
 }
 
@@ -168,9 +307,14 @@ func TestFindNodeAtByteOffset_Overlays(t *testing.T) {
 		t.Errorf("expected t2 at offset 2 (total offset 7), got %v with offset %d", node, offset)
 	}
 
-	// Compare t1 and t2 (t2 is in overlay, so should be after t1)
-	if cmp := doc.ComparePositions(t1, 0, t2, 0); cmp >= 0 {
-		t.Errorf("expected t1 in body before t2 in overlay, got %d", cmp)
+	orders := doc.PreorderOrders()
+	if orders[t1].First >= orders[t2].First {
+		t.Error("overlay must follow body in render order")
+	}
+	r := doc.CreateRange()
+	checkRange(t, r, t1, 0, t1, 5)
+	if _, err := r.ComparePoint(t2, 0); err != dom.WrongDocumentError {
+		t.Errorf("overlay has a separate logical root: %v", err)
 	}
 }
 
@@ -245,8 +389,7 @@ func BenchmarkRange_String_UAContent(b *testing.B) {
 	doc.AppendChild(host)
 
 	r := doc.CreateRange()
-	r.SetStart(uaRoot.FirstChild(), 0)
-	r.SetEnd(uaRoot.LastChild(), 10)
+	checkRange(b, r, uaRoot.FirstChild(), 0, uaRoot.LastChild(), 10)
 
 	for b.Loop() {
 		_ = r.String()

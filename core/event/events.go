@@ -156,10 +156,26 @@ const (
 	EventSubmit EventType = "submit"
 )
 
+// KeyLocation identifies a keyboard section under UI Events.
+type KeyLocation = key.KeyLocation
+
+const (
+	// LocationStandard identifies ordinary keys.
+	LocationStandard = key.LocationStandard
+	// LocationLeft identifies left-hand modifiers.
+	LocationLeft = key.LocationLeft
+	// LocationRight identifies right-hand modifiers.
+	LocationRight = key.LocationRight
+	// LocationNumpad identifies numeric keypad keys.
+	LocationNumpad = key.LocationNumpad
+)
+
 // KeyEvent is dispatched on keydown and keyup.
 type KeyEvent struct {
 	BaseEvent
 	key.Key
+	// Repeat reports an automatic repeat of a held key.
+	Repeat bool
 	// IsComposing means the input method owns the key's default action.
 	IsComposing bool
 }
@@ -169,7 +185,8 @@ var _ Event = (*KeyEvent)(nil)
 // NewKeyEvent creates a KeyEvent of the given type.
 func NewKeyEvent(typ EventType, k key.Key) *KeyEvent {
 	return &KeyEvent{
-		Key: k,
+		Key:    k,
+		Repeat: k.IsRepeat,
 		BaseEvent: newBase(typ, Init{
 			Bubbles:    true,
 			Cancelable: true,
@@ -177,6 +194,23 @@ func NewKeyEvent(typ EventType, k key.Key) *KeyEvent {
 		}),
 	}
 }
+
+// GetModifierState reports whether the named UI Events modifier was active.
+func (e *KeyEvent) GetModifierState(keyArg string) bool {
+	return e.Mod.ModifierState(keyArg)
+}
+
+// CtrlKey reports whether Control was held.
+func (e *KeyEvent) CtrlKey() bool { return e.GetModifierState("Control") }
+
+// ShiftKey reports whether Shift was held.
+func (e *KeyEvent) ShiftKey() bool { return e.GetModifierState("Shift") }
+
+// AltKey reports whether Alt was held.
+func (e *KeyEvent) AltKey() bool { return e.GetModifierState("Alt") }
+
+// MetaKey reports whether Meta, Super or Command was held.
+func (e *KeyEvent) MetaKey() bool { return e.GetModifierState("Meta") }
 
 // HitResult caches the hit-test result computed when a MouseEvent is
 // synthesized. It is valid only for the lifetime of the event.
@@ -190,10 +224,16 @@ type HitResult struct {
 type MouseEvent struct {
 	BaseEvent
 
-	// Screen holds the absolute screen-space coordinates.
+	// Client holds viewport coordinates in the port's logical units.
+	Client geom.Point
+	// Screen holds screen coordinates, falling back to Client.
 	Screen geom.Point
 	// Local holds the coordinates local to the Target's render bounds.
 	Local geom.Point
+	// Buttons is the pressed-button mask: primary 1, secondary 2, middle 4.
+	Buttons uint16
+	// RelatedTarget is the opposite endpoint of a hover transition.
+	RelatedTarget EventTarget
 	// Hit is the cached hit-test result from when the event was synthesized.
 	Hit HitResult
 	// ClickCount counts consecutive nearby presses of the same button on
@@ -224,6 +264,7 @@ func NewMouseEvent(
 ) *MouseEvent {
 	bubbles := typ != EventMouseEnter && typ != EventMouseLeave
 	return &MouseEvent{
+		Client: screen,
 		Screen: screen,
 		Button: button,
 		Mods:   mods,
@@ -235,36 +276,77 @@ func NewMouseEvent(
 	}
 }
 
-// WheelEvent is dispatched when the scroll wheel is turned. WheelEvent bubbles.
-type WheelEvent struct {
-	BaseEvent
+// ClientX returns the horizontal viewport coordinate.
+func (m *MouseEvent) ClientX() float32 { return m.Client.X }
 
-	// Screen holds the absolute screen-space coordinates.
-	Screen geom.Point
-	// Local holds the coordinates local to the Target's render bounds.
-	Local geom.Point
+// ClientY returns the vertical viewport coordinate.
+func (m *MouseEvent) ClientY() float32 { return m.Client.Y }
+
+// ScreenX returns the horizontal screen coordinate.
+func (m *MouseEvent) ScreenX() float32 { return m.Screen.X }
+
+// ScreenY returns the vertical screen coordinate.
+func (m *MouseEvent) ScreenY() float32 { return m.Screen.Y }
+
+// OffsetX returns the horizontal coordinate relative to the target.
+func (m *MouseEvent) OffsetX() float32 { return m.Local.X }
+
+// OffsetY returns the vertical coordinate relative to the target.
+func (m *MouseEvent) OffsetY() float32 { return m.Local.Y }
+
+// Detail returns the consecutive click count.
+func (m *MouseEvent) Detail() int { return m.ClickCount }
+
+// GetModifierState reports whether the named UI Events modifier was active.
+func (m *MouseEvent) GetModifierState(keyArg string) bool {
+	return m.Mods.ModifierState(keyArg)
+}
+
+// CtrlKey reports whether Control was held.
+func (m *MouseEvent) CtrlKey() bool { return m.GetModifierState("Control") }
+
+// ShiftKey reports whether Shift was held.
+func (m *MouseEvent) ShiftKey() bool { return m.GetModifierState("Shift") }
+
+// AltKey reports whether Alt was held.
+func (m *MouseEvent) AltKey() bool { return m.GetModifierState("Alt") }
+
+// MetaKey reports whether Meta, Super or Command was held.
+func (m *MouseEvent) MetaKey() bool { return m.GetModifierState("Meta") }
+
+// WheelDeltaMode indicates the units of all three wheel deltas.
+type WheelDeltaMode uint8
+
+const (
+	// DeltaPixel measures scrolling in logical pixels.
+	DeltaPixel WheelDeltaMode = iota
+	// DeltaLine measures scrolling in lines.
+	DeltaLine
+	// DeltaPage measures scrolling in pages.
+	DeltaPage
+)
+
+// WheelEvent bubbles from the pointer target on scroll wheel input.
+type WheelEvent struct {
+	MouseEvent
 	// DeltaX is the horizontal scroll delta (positive = right).
 	DeltaX float32
 	// DeltaY is the vertical scroll delta (positive = down).
 	DeltaY float32
-	// Mods holds the active modifier keys.
-	Mods Modifiers
+	// DeltaZ is the depth scroll delta.
+	DeltaZ float32
+	// DeltaMode identifies the units of the scroll deltas.
+	DeltaMode WheelDeltaMode
 }
 
 var _ Event = (*WheelEvent)(nil)
 
-// NewWheelEvent creates a WheelEvent.
+// NewWheelEvent creates a WheelEvent with pixel deltas.
 func NewWheelEvent(screen geom.Point, dx, dy float32, mods Modifiers) *WheelEvent {
 	return &WheelEvent{
-		Screen: screen,
-		DeltaX: dx,
-		DeltaY: dy,
-		Mods:   mods,
-		BaseEvent: newBase(EventWheel, Init{
-			Bubbles:    true,
-			Cancelable: true,
-			Composed:   true,
-		}),
+		MouseEvent: *NewMouseEvent(EventWheel, screen, ButtonNone, mods),
+		DeltaX:     dx,
+		DeltaY:     dy,
 	}
 }
 
@@ -285,7 +367,7 @@ func NewFocusEvent(typ EventType, related EventTarget) *FocusEvent {
 	bubbles := typ == EventFocusIn || typ == EventFocusOut
 
 	return &FocusEvent{
-		RelatedTarget: related,
+		RelatedTarget: internaldom.VisibleTarget(related),
 		BaseEvent: newBase(typ, Init{
 			Bubbles:  bubbles,
 			Composed: true,

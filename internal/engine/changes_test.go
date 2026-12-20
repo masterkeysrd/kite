@@ -53,20 +53,25 @@ func TestSelection_Events(t *testing.T) {
 	doc, loop := changeDocument()
 	fired := 0
 	doc.AddEventListener(event.EventSelectionChange, func(e event.Event) {
-		if e.Target() != doc {
-			t.Error("selectionchange did not target the document")
+		if e.Target() != doc || e.Bubbles() || e.Cancelable() {
+			t.Error("expected non-bubbling, non-cancelable document selectionchange")
 		}
 		fired++
 	})
 	sel := doc.Selection()
 	r := doc.CreateRange()
+	setStart := func(r dom.Range) {
+		if err := r.SetStart(doc.Body(), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, tc := range []struct {
 		name   string
 		run    func()
 		ranges int
 	}{
-		{name: "SetStart", run: func() { r.SetStart(doc, 0) }},
 		{name: "AddRange", run: func() { sel.AddRange(r) }, ranges: 1},
+		{name: "SetStart", run: func() { setStart(r) }, ranges: 1},
 		{name: "RemoveAllRanges", run: sel.RemoveAllRanges},
 	} {
 		fired = 0
@@ -77,6 +82,12 @@ func TestSelection_Events(t *testing.T) {
 		loop.Scheduler.drainMacrotasks(1, loop)
 		if fired != 1 {
 			t.Errorf("%s: got %d events after task, want 1", tc.name, fired)
+		}
+
+		setStart(doc.CreateRange())
+		loop.Scheduler.drainMacrotasks(1, loop)
+		if fired != 1 {
+			t.Fatalf("%s: standalone range fired selectionchange", tc.name)
 		}
 	}
 }
@@ -139,6 +150,8 @@ func TestChangesWithoutHost(t *testing.T) {
 	unexpected := func(e event.Event) { t.Errorf("unexpected %s without a host", e.Type()) }
 	doc.AddEventListener(event.EventSelectionChange, unexpected)
 	doc.Body().AddEventListener(event.EventScroll, unexpected)
-	doc.CreateRange().SetStart(doc, 0)
+	if err := doc.Selection().Collapse(doc, 0); err != nil {
+		t.Fatal(err)
+	}
 	doc.Body().ScrollTo(5, 10)
 }

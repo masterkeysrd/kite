@@ -271,12 +271,15 @@ func TestShortcutDispatchInHandleInput(t *testing.T) {
 		primaryMod = key.ModSuper
 	}
 
-	var defaultPrevented atomic.Bool
+	var keyDown event.Event
 	eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
-		defaultPrevented.Store(ev.DefaultPrevented())
+		keyDown = ev
 	})
 
 	eng.SendKey(key.Key{Code: 's', Mod: primaryMod})
+	if keyDown == nil || keyDown.DefaultPrevented() {
+		t.Fatal("running a menu shortcut must not cancel keydown")
+	}
 	if saveCount != 1 {
 		t.Fatalf("saveCount = %d, want 1", saveCount)
 	}
@@ -286,6 +289,30 @@ func TestShortcutDispatchInHandleInput(t *testing.T) {
 		t.Fatalf("disabledCount = %d, want 0", disabledCount)
 	}
 
+	originalMenu := eng.AppMenu()
+	var shortcutCount, copies int
+	eng.SetAppMenu(menu.New(menu.Item{
+		ID:       "custom",
+		Label:    "Custom",
+		Shortcut: "primary+c",
+		OnClick:  func() { shortcutCount++ },
+	}))
+	eng.Document().AddEventListener(event.EventCopy, func(event.Event) { copies++ })
+	eng.SendKey(key.Key{Code: 'c', Mod: primaryMod})
+	if shortcutCount != 1 || copies != 0 || keyDown.DefaultPrevented() {
+		t.Fatal("custom shortcut must consume copy without canceling keydown")
+	}
+
+	eng.SetAppMenu(menu.New(menu.Item{
+		Role:    menu.RoleCopy,
+		OnClick: func() { shortcutCount++ },
+	}))
+	eng.SendKey(key.Key{Code: 'c', Mod: primaryMod})
+	if shortcutCount != 2 || copies != 1 || keyDown.DefaultPrevented() {
+		t.Fatal("copy role must allow copy without canceling keydown")
+	}
+
+	eng.SetAppMenu(originalMenu)
 	// If a listener calls PreventDefault(), shortcut must not fire.
 	eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
 		ev.PreventDefault()
@@ -294,7 +321,9 @@ func TestShortcutDispatchInHandleInput(t *testing.T) {
 	if saveCount != 1 {
 		t.Fatalf("expected PreventDefault to block menu shortcut, saveCount = %d", saveCount)
 	}
-	_ = defaultPrevented.Load()
+	if !keyDown.DefaultPrevented() {
+		t.Fatal("listener cancellation was lost after dispatch")
+	}
 }
 
 func TestVisibilityPausesRenderAndRAFWhileDrainingTasks(t *testing.T) {

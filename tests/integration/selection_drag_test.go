@@ -129,12 +129,27 @@ func checkStaleOffsets(t *testing.T, doc dom.Document) {
 	drag.Handle(doc, layout, layout.node, move)
 	checkOffsets(t, doc.Selection(), 10, 33)
 
+	sel := doc.Selection()
+	if sel.Direction() != dom.SelectionDirectionBackward || sel.AnchorOffset() != 33 {
+		t.Fatalf("reverse drag: direction=%s anchor=%d", sel.Direction(), sel.AnchorOffset())
+	}
+	if sel.AnchorNode() != text || sel.FocusNode() != text || sel.FocusOffset() != 10 {
+		t.Fatal("reverse drag did not keep focus at the pointer")
+	}
+
 	body.RemoveChild(text)
+	if !sel.IsCollapsed() || sel.AnchorNode() != body {
+		t.Fatal("removal should collapse the live range at the former child position")
+	}
+	index := sel.AnchorOffset()
 	drag.Handle(doc, layout, layout.node, move)
 	body.AppendChild(text)
 	layout.offset = 2
 	drag.Handle(doc, layout, layout.node, move)
-	checkOffsets(t, doc.Selection(), 10, 33)
+	checkOffsets(t, sel, index, index)
+	if sel.AnchorNode() != body {
+		t.Fatal("reattachment resumed a canceled drag")
+	}
 
 	short := doc.CreateTextNode("short")
 	body.AppendChild(short)

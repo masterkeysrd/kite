@@ -8,6 +8,35 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 )
 
+func TestNormalizeAndEqualNode(t *testing.T) {
+	d := NewDocument()
+	parent := d.CreateElement("p")
+	d.Body().AppendChild(parent)
+	left, right := d.CreateTextNode("字"), d.CreateTextNode("éx")
+	parent.Append(d.CreateTextNode(""), left, right, d.CreateTextNode(""))
+	copyNode := parent.CloneNode(true)
+	if !parent.IsEqualNode(copyNode) || parent.IsEqualNode(nil) {
+		t.Fatal("incorrect structural equality")
+	}
+
+	r := d.CreateRange()
+	checkRange(t, r, parent, 2, right, 1)
+	d.Body().Normalize()
+	if parent.FirstChild() != left || left.NextSibling() != nil || left.Data() != "字éx" {
+		t.Fatal("text not merged")
+	}
+	if r.StartContainer() != left || r.StartOffset() != 1 || r.EndOffset() != 2 {
+		t.Fatal("merge lost boundary positions")
+	}
+	if parent.IsEqualNode(copyNode) {
+		t.Fatal("unmerged copy has different children")
+	}
+	copyNode.Normalize()
+	if !parent.IsEqualNode(copyNode) {
+		t.Fatal("normalized trees differ")
+	}
+}
+
 type countingParent struct {
 	ElementStorage
 	removals int

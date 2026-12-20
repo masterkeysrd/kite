@@ -249,6 +249,88 @@ func (b *BaseNode) ChildNodes() iter.Seq[dom.Node] {
 	}
 }
 
+// IsEqualNode compares public structure and values, ignoring identity.
+func (b *BaseNode) IsEqualNode(other dom.Node) bool {
+	b.assertInTask()
+	if other == nil || b.kind != other.Kind() || b.name != other.NodeName() {
+		return false
+	}
+	switch b.kind {
+	case dom.KindText:
+		return b.self.(dom.TextNode).Data() == other.(dom.TextNode).Data()
+	case dom.KindElement:
+		if !equalAttributes(b.self.(dom.Element), other.(dom.Element)) {
+			return false
+		}
+	}
+
+	peer := other.FirstChild()
+	for child := range b.ChildNodes() {
+		if !child.IsEqualNode(peer) {
+			return false
+		}
+		peer = peer.NextSibling()
+	}
+
+	return peer == nil
+}
+
+func equalAttributes(left, right dom.Element) bool {
+	names := left.GetAttributeNames()
+	if len(names) != len(right.GetAttributeNames()) {
+		return false
+	}
+	for _, name := range names {
+		value, _ := left.Attribute(name)
+		if other, ok := right.Attribute(name); !ok || other != value {
+			return false
+		}
+	}
+
+	return true
+}
+
+// Normalize removes empty text and merges adjacent public text siblings.
+func (b *BaseNode) Normalize() {
+	b.assertMutable()
+	for child := b.FirstChild(); child != nil; {
+		switch {
+		case child.Kind() != dom.KindText:
+			child.Normalize()
+		case child.(dom.TextNode).Data() == "":
+			empty := child
+			child = child.NextSibling()
+			b.RemoveChild(empty)
+
+			continue
+		default:
+			b.joinText(child.(dom.TextNode))
+		}
+		child = child.NextSibling()
+	}
+}
+
+func (b *BaseNode) joinText(first dom.TextNode) {
+	next := first.NextSibling()
+	if next == nil || next.Kind() != dom.KindText {
+		return
+	}
+
+	var data strings.Builder
+	data.WriteString(first.Data())
+	length := nodeLength(first)
+	for next != nil && next.Kind() == dom.KindText {
+		data.WriteString(next.(dom.TextNode).Data())
+		if d, ok := b.ownerDocument.(*Document); ok {
+			d.ranges.mergeText(first, next, length)
+		}
+		length += nodeLength(next)
+		b.RemoveChild(next)
+		next = first.NextSibling()
+	}
+	first.SetData(data.String())
+}
+
 func (b *BaseNode) AppendChild(child dom.Node) dom.Node {
 	b.assertMutable()
 
@@ -286,6 +368,9 @@ func (b *BaseNode) linkBefore(newBase *BaseNode, ref dom.Node) {
 	if ref == nil {
 		b.linkLast(newChild, newBase)
 	} else {
+		if d, ok := b.ownerDocument.(*Document); ok {
+			d.ranges.insertBefore(b.self, ref)
+		}
 		newBase.prev = refBase.prev
 		newBase.next = ref
 		if refBase.prev != nil {
@@ -325,6 +410,10 @@ func (b *BaseNode) unlink(cBase *BaseNode) {
 		if d, ok := b.ownerDocument.(*Document); ok {
 			d.detachWalk(b.self, child)
 		}
+	}
+
+	if d, ok := b.ownerDocument.(*Document); ok {
+		d.ranges.removeChild(b.self, child)
 	}
 
 	// Unlink.
@@ -398,6 +487,15 @@ func (b *BaseNode) adopt(newDoc dom.Document) {
 	b.assertMutable()
 	if b.ownerDocument == newDoc {
 		return
+	}
+	if old, ok := b.ownerDocument.(*Document); ok && b.parent == nil && len(old.ranges) > 0 {
+		old.ranges.adjust(func(p boundary) boundary {
+			if b.Contains(p.node) {
+				return boundary{node: old}
+			}
+
+			return p
+		})
 	}
 	b.ownerDocument = newDoc
 	el, _ := AsDirtyElement(b.self).(*Element)

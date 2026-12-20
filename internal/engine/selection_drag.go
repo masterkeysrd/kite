@@ -5,13 +5,11 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
-// SelectionDrag keeps the fixed endpoint of a host's pointer selection.
+// SelectionDrag tracks the node where a host's pointer selection began.
 type SelectionDrag struct {
 	anchor dom.Node
-	offset int
 }
 
 // Handle applies a mouse default action on the host loop after dispatch.
@@ -31,29 +29,31 @@ func (d *SelectionDrag) Handle(
 		if ev.DefaultPrevented() || localSelection {
 			return
 		}
-		if hasDisabledAncestor(hit) {
+		if hasDisabledAncestor(hit) || insideActivationControl(hit) {
 			doc.Selection().RemoveAllRanges()
 
 			return
 		}
 
 		node, offset := layout.NodeAtPoint(ev.Screen.X, ev.Screen.Y)
-		doc.Selection().RemoveAllRanges()
 		if node == nil || node.OwnerDocument() != doc || !node.IsConnected() {
+			doc.Selection().RemoveAllRanges()
+
 			return
 		}
-
-		d.anchor, d.offset = node, clampRangeOffset(node, offset)
-		r := doc.CreateRange()
-		r.SetStart(node, d.offset)
-		r.Collapse(true)
-		doc.Selection().AddRange(r)
+		if err := doc.Selection().Collapse(node, clampRangeOffset(node, offset)); err == nil {
+			d.anchor = node
+		}
 	case event.EventMouseMove:
 		if d.anchor == nil {
 			return
 		}
-		detached := d.anchor.OwnerDocument() != doc || !d.anchor.IsConnected()
-		if ev.Button != event.ButtonLeft || detached {
+		if d.anchor.OwnerDocument() != doc || !d.anchor.IsConnected() {
+			d.anchor = nil
+
+			return
+		}
+		if ev.Button != event.ButtonLeft {
 			d.finish(doc.Selection())
 
 			return
@@ -68,35 +68,38 @@ func (d *SelectionDrag) Handle(
 	}
 }
 
-func (d *SelectionDrag) extend(
-	doc dom.Document,
-	layout InputLayout,
-	ev *event.MouseEvent,
-) {
+func insideActivationControl(hit dom.Node) bool {
+	for cur := hit; cur != nil; cur = cur.Parent() {
+		if el, ok := cur.(dom.Element); ok {
+			switch el.TagName() {
+			case "button", "checkbox", "radio":
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func (d *SelectionDrag) extend(doc dom.Document, layout InputLayout, ev *event.MouseEvent) {
 	node, offset := layout.NodeAtPoint(ev.Screen.X, ev.Screen.Y)
 	if node == nil || node.OwnerDocument() != doc || !node.IsConnected() {
 		return
 	}
-	owner, ok := doc.(*internaldom.Document)
-	if !ok || doc.Selection().RangeCount() == 0 {
+	sel := doc.Selection()
+	if sel.AnchorNode() != d.anchor {
+		d.anchor = nil
+
 		return
 	}
-
-	d.offset = clampRangeOffset(d.anchor, d.offset)
-	offset = clampRangeOffset(node, offset)
-	r := doc.Selection().GetRangeAt(0)
-	if owner.ComparePositions(d.anchor, d.offset, node, offset) <= 0 {
-		r.SetStart(d.anchor, d.offset)
-		r.SetEnd(node, offset)
-	} else {
-		r.SetStart(node, offset)
-		r.SetEnd(d.anchor, d.offset)
+	if err := sel.Extend(node, clampRangeOffset(node, offset)); err != nil {
+		d.anchor = nil
 	}
 }
 
 func (d *SelectionDrag) finish(selection dom.Selection) {
 	d.anchor = nil
-	if selection.RangeCount() > 0 && selection.GetRangeAt(0).IsCollapsed() {
+	if selection.IsCollapsed() {
 		selection.RemoveAllRanges()
 	}
 }
@@ -105,11 +108,11 @@ func clampRangeOffset(n dom.Node, offset int) int {
 	if offset < 0 {
 		return 0
 	}
-	if text, ok := n.(dom.TextNode); ok {
-		return min(offset, utf8.RuneCountInString(text.Data()))
+	if n.Kind() == dom.KindText {
+		return min(offset, utf8.RuneCountInString(n.(dom.TextNode).Data()))
 	}
 	count := 0
-	for range internaldom.LayoutChildren(n) {
+	for range n.ChildNodes() {
 		count++
 	}
 

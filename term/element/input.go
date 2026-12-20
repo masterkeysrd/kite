@@ -16,6 +16,12 @@ import (
 // enabled without an explicit custom mask rune.
 const DefaultPasswordMask = '•'
 
+func (inp *InputElement) handleDefaultAction(e dom.Event) {
+	if !inp.disabled {
+		text.HandleDefaultAction(&inp.Controller, e)
+	}
+}
+
 // uaInputDiv is the inner UA block element inside the Input host's shadow
 // subtree. It has Width:MaxContent so the block algorithm does not constrain
 // it to the available width; the host's overflow:clip boundary and scroll
@@ -153,6 +159,7 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 
 	// Initialise the shared text-control base.
 	inp.InitTextControlBase(inp, uaInnerDiv, buf, false /* single-line */, inp.syncText)
+	internaldom.SetDefaultAction(inp, inp.handleDefaultAction)
 	inp.SetDisplayMapping(inp.realToDisplayOffset, inp.displayToRealOffset, inp.isMasked)
 
 	// Attach the UA shadow subtree.

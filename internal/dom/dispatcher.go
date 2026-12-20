@@ -94,7 +94,7 @@ func (d *DispatchState) dispatchFrom(target dom.Node, e dom.Event, host dom.Host
 		target = eventParent(target, node)
 	}
 
-	d.dispatch(e, d.entries[start:], host)
+	d.dispatchIfValid(e, d.entries[start:], host)
 }
 
 func (d *DispatchState) appendEntry(current dom.EventTarget, node *BaseNode) {
@@ -202,27 +202,68 @@ func (d DispatchState) dispatchPath(host dom.Host, e dom.Event, path []dom.Event
 		defer releaseDetached(d.DispatchScratch)
 	}
 	defer d.releaseEntries(len(d.entries))
-	d.dispatch(e, d.resolve(path), host)
+	d.dispatchIfValid(e, d.resolve(path), host)
 }
 
-func (d *DispatchState) dispatch(e dom.Event, path []dispatchEntry, host dom.Host) {
-	ev, ok := e.(dispatchable)
-	if !ok || len(path) == 0 || ev.eventBase().dispatching {
+func (d *DispatchState) dispatchIfValid(e dom.Event, path []dispatchEntry, host dom.Host) {
+	if ev, ok := e.(dispatchable); ok && len(path) != 0 && !ev.eventBase().dispatching {
+		d.dispatch(ev, path, host)
+	}
+}
+
+func (d *DispatchState) dispatch(e dispatchable, path []dispatchEntry, host dom.Host) {
+	base := e.eventBase()
+	var activationTarget *Target
+	if base.typ == "click" {
+		activationTarget = firstActivation(path, base.Composed())
+	}
+
+	propagate(d, e, path, route[ordinary]{host: host})
+	action := base.pending
+	base.pending = nil
+	if e.DefaultPrevented() {
 		return
 	}
 
-	propagate(d, ev, path, route[ordinary]{host: host})
-	base := ev.eventBase()
-	action := base.pending
-	base.pending = nil
-	if action != nil && !e.DefaultPrevented() {
+	if action != nil {
 		action()
 	}
-	if !e.DefaultPrevented() {
-		if handler, ok := path[0].current.(dom.DefaultActionHandler); ok {
-			handler.HandleDefaultAction(e)
+	if activationTarget != nil && activationTarget.activation != nil {
+		activationTarget.activation(e)
+	}
+	if target := path[0].storage; target != nil && target.defaultAction != nil {
+		target.defaultAction(e)
+	}
+}
+
+func firstActivation(path []dispatchEntry, composed bool) *Target {
+	for _, entry := range path {
+		n := entry.node
+		if n == nil {
+			continue
+		}
+		if n.kind == dom.KindElement {
+			storage := entry.storage
+			if storage != nil && storage.activation != nil && !isDisabled(entry.current, n) {
+				return storage
+			}
+		}
+		if !composed && n.inUASubtree && n.parent == nil {
+			break
 		}
 	}
+
+	return nil
+}
+
+// VisibleTarget replaces private UA nodes with their public host and leaves
+// non-node targets unchanged.
+func VisibleTarget(target dom.EventTarget) dom.EventTarget {
+	if n, ok := target.(dom.Node); ok {
+		return Outer(n)
+	}
+
+	return target
 }
 
 type steps interface{ Step(int) bool }

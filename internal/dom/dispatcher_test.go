@@ -13,6 +13,63 @@ func testEvent(typ dom.EventType) *BaseEvent {
 	return &ev
 }
 
+type activationControl struct {
+	ElementStorage
+	disabled bool
+}
+
+var _ dom.DisabledState = (*activationControl)(nil)
+
+func (c *activationControl) IsDisabled() bool { return c.disabled }
+
+func TestActivationTarget(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		typ      dom.EventType
+		cancel   dom.EventPhase
+		disabled bool
+		want     string
+	}{
+		{name: "text in nested control", typ: "click", want: "offer inner local"},
+		{name: "skip disabled", typ: "click", disabled: true, want: "offer outer local"},
+		{name: "keyboard", typ: "keydown", want: "offer local"},
+		{name: "capture", typ: "click", cancel: dom.PhaseCapture},
+		{name: "bubble", typ: "click", cancel: dom.PhaseBubble},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := NewDocument()
+			outer := NewElement(doc, "label", nil)
+			inner := &activationControl{disabled: tc.disabled}
+			inner.ElementStorage = NewElement(doc, "button", inner)
+			span := NewElement(doc, "span", nil)
+			leaf := NewTextNode(doc, "Save", nil)
+			span.AppendChild(leaf)
+			inner.AppendChild(span)
+			outer.AppendChild(inner)
+
+			var got string
+			SetActivation(outer, func(dom.Event) { got += "outer " })
+			SetActivation(inner, func(dom.Event) { got += "inner " })
+			SetDefaultAction(inner, func(dom.Event) { t.Error("ancestor default") })
+			SetDefaultAction(leaf, func(dom.Event) { got += "local" })
+			e := testEvent(tc.typ)
+			listen := func(ev dom.Event) {
+				OfferDefault(e, func() { got += "offer " })
+				if ev.Phase() == tc.cancel {
+					ev.PreventDefault()
+				}
+			}
+			outer.AddEventListener(tc.typ, listen, dom.Capture())
+			outer.AddEventListener(tc.typ, listen)
+
+			Fire(leaf, e)
+			if got != tc.want {
+				t.Fatalf("defaults = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFireCancellation(t *testing.T) {
 	doc := NewDocument()
 	doc.AddEventListener("test", func(e dom.Event) {

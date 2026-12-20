@@ -170,7 +170,14 @@ func TestHostFocusTransition(t *testing.T) {
 		for _, typ := range want {
 			defer f.doc.AddEventListener(typ, func(e event.Event) {
 				got = append(got, e.Type())
-				if !f.doc.IsElementActive(control) || f.doc.ActiveElement() != control {
+				expected := control
+				if e.Type() == event.EventBlur || e.Type() == event.EventFocusOut {
+					expected = f.doc.Body()
+					if f.doc.IsElementFocused(a) || f.doc.IsElementFocused(control) {
+						t.Errorf("unexpected focus during %s", e.Type())
+					}
+				}
+				if !f.doc.IsElementActive(expected) || f.doc.ActiveElement() != expected {
 					t.Errorf("wrong active element during %s", e.Type())
 				}
 			}, event.Capture()).Cancel()
@@ -275,8 +282,8 @@ func TestHostFocusLeaving(t *testing.T) {
 			t.Fatal("button not focused before removal")
 		}
 		button.AddEventListener(event.EventBlur, func(event.Event) {
-			if !button.IsConnected() || f.doc.ActiveElement() != ancestor {
-				t.Error("fallback must precede blur and unlinking")
+			if !button.IsConnected() || f.doc.ActiveElement() != f.doc.Body() {
+				t.Error("blur must precede ancestor focus and unlinking")
 			}
 		})
 		ancestor.RemoveChild(subtree)

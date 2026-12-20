@@ -909,8 +909,7 @@ func TestInput_MaskedClipboardBlocksCopyCutAllowsPaste(t *testing.T) {
 
 	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	pasteEv.SetText("123")
-	internaldom.Dispatch(nil, pasteEv, path)
-	inp.HandleDefaultAction(pasteEv)
+	internaldom.Fire(inp, pasteEv)
 	env.Flush()
 
 	if inp.Value() != "123" {

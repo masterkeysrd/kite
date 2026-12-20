@@ -139,7 +139,7 @@ func (b *Controller) WireTextControlEvents() {
 
 // HandleDefaultAction performs post-dispatch default actions for the text
 // control (e.g., inserting pasted text) unless a listener called PreventDefault().
-func (b *Controller) HandleDefaultAction(ev event.Event) {
+func HandleDefaultAction(b *Controller, ev event.Event) {
 	if ev.DefaultPrevented() {
 		return
 	}
@@ -663,25 +663,10 @@ func (b *Controller) UpdateSelectionRange() {
 	doc := b.owner.OwnerDocument()
 	if doc != nil && doc.IsElementFocused(b.owner) {
 		sel := doc.Selection()
-		startOffset := b.selectionStart
-		endOffset := b.selectionEnd
-		if startOffset > endOffset {
-			startOffset, endOffset = endOffset, startOffset
-		}
-
-		startNode, startRune := b.resolveOffset(b.bufferToDisplayOffset(startOffset))
-		endNode, endRune := b.resolveOffset(b.bufferToDisplayOffset(endOffset))
-
-		if startNode != nil && endNode != nil {
-			// Optimization: Create the range and set its bounds BEFORE adding it to the
-			// selection. This ensures we only trigger one 'selectionchange' event and
-			// avoid redundant snapshot allocations in the dispatcher.
-			r := doc.CreateRange()
-			r.SetStart(startNode, startRune)
-			r.SetEnd(endNode, endRune)
-
+		anchor, start := b.resolveOffset(b.bufferToDisplayOffset(b.selectionStart))
+		focus, end := b.resolveOffset(b.bufferToDisplayOffset(b.selectionEnd))
+		if err := sel.SetBaseAndExtent(anchor, start, focus, end); err != nil {
 			sel.RemoveAllRanges()
-			sel.AddRange(r)
 		}
 	}
 	b.notifySelectionChange()

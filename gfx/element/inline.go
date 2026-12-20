@@ -4,6 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 // SpanElement is an inline container, like an HTML span.
@@ -91,7 +92,7 @@ func NewLabel(doc dom.Document, children ...any) *LabelElement {
 	l.initBase(newStorage(doc, "label", l), l, elementStyles{Default: &displayInlineStyle})
 	processChildren(l, children)
 	l.OnEvent(event.EventMouseDown, l.handleMouseDown)
-	l.OnEvent(event.EventClick, l.handleClick)
+	internaldom.SetActivation(l, l.handleClick)
 	return l
 }
 

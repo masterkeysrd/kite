@@ -63,11 +63,9 @@ func TestScrolledPublicSelection(t *testing.T) {
 	env.Flush()
 
 	doc := env.Document()
-	r := doc.CreateRange()
-	r.SetStart(text, 5)
-	r.Collapse(true)
-	doc.Selection().RemoveAllRanges()
-	doc.Selection().AddRange(r)
+	if err := doc.Selection().Collapse(text, 5); err != nil {
+		t.Fatal(err)
+	}
 	env.App.Frame()
 	if env.Backend.CursorState().Visible {
 		t.Fatal("unscrolled caret should be outside the clip")

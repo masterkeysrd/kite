@@ -128,6 +128,73 @@ func (b *recordingClipboardBackend) Set(mime string, data []byte) {
 	b.text = string(data)
 }
 
+func TestCanceledInputDefaults(t *testing.T) {
+	e, _ := newTestEngine(t)
+	t.Cleanup(e.Stop)
+	button := element.Button(element.Span("press"))
+	other := element.Button("other")
+	root := element.Box(button, other)
+	e.Mount(root)
+	e.EnsureFreshLayout()
+	button.Focus()
+	doc := e.Document()
+	if !doc.IsElementFocused(button) {
+		t.Fatal("button not focused")
+	}
+
+	var downs, clicks, ups int
+	root.AddEventListener(event.EventKeyDown, func(ev event.Event) {
+		downs++
+		ev.PreventDefault()
+	})
+	root.AddEventListener(event.EventClick, func(event.Event) { clicks++ })
+	root.AddEventListener(event.EventMouseUp, func(event.Event) { ups++ })
+	for _, typ := range []event.EventType{
+		event.EventCopy, event.EventCut, event.EventPaste, event.EventContextMenu,
+	} {
+		root.AddEventListener(typ, func(ev event.Event) { t.Errorf("unexpected %s", ev.Type()) })
+	}
+	for _, code := range []rune{key.KeyEnter, key.KeySpace, key.KeyTab, key.KeyMenu} {
+		e.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: code}})
+	}
+	for _, mod := range []key.Mod{key.ModCtrl, key.ModSuper} {
+		for _, code := range "cxv" {
+			e.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: code, Mod: mod}})
+		}
+	}
+	if downs != 10 || clicks != 0 || !doc.IsElementFocused(button) {
+		t.Fatalf("canceled keys: downs=%d clicks=%d focus=%T", downs, clicks, doc.ActiveElement())
+	}
+
+	other.Focus()
+	cancel := root.AddEventListener(event.EventMouseDown, func(ev event.Event) {
+		ev.PreventDefault()
+	})
+	press := &backend.RawMouseEvent{X: 2, Y: 1, Button: mouse.ButtonLeft}
+	e.ProcessRawEvent(press)
+	release := *press
+	release.Action = mouse.ActionUp
+	e.ProcessRawEvent(&release)
+	if !doc.IsElementFocused(other) || clicks != 1 || ups != 1 {
+		t.Fatalf("canceled press: clicks=%d ups=%d focus=%T", clicks, ups, doc.ActiveElement())
+	}
+
+	var wheel *event.WheelEvent
+	root.AddEventListener(event.EventWheel, func(ev event.Event) {
+		wheel = ev.(*event.WheelEvent)
+	})
+	e.ProcessRawEvent(&backend.RawMouseEvent{X: 2, Y: 1, Action: mouse.ActionWheel, DeltaY: 1})
+	if wheel == nil || wheel.DeltaMode != event.DeltaLine {
+		t.Fatal("expected line-based wheel input")
+	}
+
+	cancel.Cancel()
+	e.ProcessRawEvent(press)
+	if !doc.IsElementFocused(button) {
+		t.Fatal("press did not focus the enclosing button")
+	}
+}
+
 func TestClipboardProxyItem(t *testing.T) {
 	for _, tc := range []struct {
 		name string

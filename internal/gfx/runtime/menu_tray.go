@@ -21,6 +21,7 @@ import (
 )
 
 type menuShortcutBinding struct {
+	role    menu.Role
 	spec    menu.ShortcutSpec
 	onClick func()
 }
@@ -35,7 +36,11 @@ func compileMenuShortcuts(m menu.Menu, shortcutOS string) []menuShortcutBinding 
 			}
 			if it.Kind == menu.KindAction && it.Shortcut != "" {
 				if spec, ok := menu.ParseShortcut(it.Shortcut, shortcutOS); ok {
-					out = append(out, menuShortcutBinding{spec: spec, onClick: it.OnClick})
+					out = append(out, menuShortcutBinding{
+						role:    it.Role,
+						spec:    spec,
+						onClick: it.OnClick,
+					})
 				}
 			}
 			if it.Kind == menu.KindSubmenu || len(it.Submenu.Items) > 0 {
@@ -47,17 +52,20 @@ func compileMenuShortcuts(m menu.Menu, shortcutOS string) []menuShortcutBinding 
 	return out
 }
 
-func (e *Window) matchMenuShortcut(k key.Key) (func(), bool) {
+func (b menuShortcutBinding) clipboardRole() bool {
+	return b.role == menu.RoleCopy || b.role == menu.RoleCut || b.role == menu.RolePaste
+}
+
+func (e *Window) matchMenuShortcut(k key.Key) (menuShortcutBinding, bool) {
 	e.menuMu.RLock()
+	defer e.menuMu.RUnlock()
 	for _, b := range e.menuShortcuts {
 		if b.spec.Matches(k) {
-			fn := b.onClick
-			e.menuMu.RUnlock()
-			return fn, fn != nil
+			return b, b.onClick != nil
 		}
 	}
-	e.menuMu.RUnlock()
-	return nil, false
+
+	return menuShortcutBinding{}, false
 }
 
 type bindingObservers map[*func()]struct{}

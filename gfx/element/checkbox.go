@@ -69,16 +69,10 @@ func markDirty(el dom.Element) {
 	}
 }
 
-// pressOnKey turns Space on a focused control into a click, as buttons do.
-func pressOnKey(el eventFirer, e event.Event) {
-	ke, ok := e.(*event.KeyEvent)
-	if !ok || !ke.MatchString(" ") {
-		return
+func (c *CheckboxElement) handleDefaultAction(e dom.Event) {
+	if ke := activationKey(e); ke != nil && !c.disabled && ke.MatchString(" ") {
+		c.fire(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod))
 	}
-	click := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod)
-	el.fire(click)
-	e.PreventDefault()
-	e.StopPropagation()
 }
 
 // focusOnMouseDown focuses a control when the left button goes down, without
@@ -126,19 +120,10 @@ func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 	internaldom.AttachUARoot(c, root)
 	c.SetRole("checkbox")
 	c.SetTabIndex(0)
-	c.OnEvent(event.EventMouseDown, func(e event.Event) {
-		if !c.disabled {
-			focusOnMouseDown(c, e)
-		}
-	})
-	c.OnEvent(event.EventClick, func(event.Event) {
+	internaldom.SetDefaultAction(c, c.handleDefaultAction)
+	internaldom.SetActivation(c, func(event.Event) {
 		if !c.disabled {
 			c.toggle()
-		}
-	})
-	c.OnEvent(event.EventKeyDown, func(e event.Event) {
-		if !c.disabled {
-			pressOnKey(c, e)
 		}
 	})
 	c.sync()
@@ -384,17 +369,12 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 	internaldom.AttachUARoot(r, root)
 	r.SetRole("radio")
 	r.SetTabIndex(0)
-	r.OnEvent(event.EventMouseDown, func(e event.Event) {
-		if r.usable() {
-			focusOnMouseDown(r, e)
-		}
-	})
-	r.OnEvent(event.EventClick, func(event.Event) {
+	internaldom.SetDefaultAction(r, r.handleDefaultAction)
+	internaldom.SetActivation(r, func(event.Event) {
 		if r.usable() {
 			r.selectSelf()
 		}
 	})
-	r.OnEvent(event.EventKeyDown, r.handleKeyDown)
 	r.updateVisual()
 	return r
 }
@@ -444,18 +424,14 @@ func (r *RadioElement) selectSelf() {
 	}
 }
 
-// handleKeyDown selects with Space and moves the selection with the arrow keys,
-// wrapping around the group.
-func (r *RadioElement) handleKeyDown(e event.Event) {
-	if !r.usable() {
-		return
-	}
-	ke, ok := e.(*event.KeyEvent)
-	if !ok {
+func (r *RadioElement) handleDefaultAction(e dom.Event) {
+	ke := activationKey(e)
+	if ke == nil || !r.usable() {
 		return
 	}
 	if ke.MatchString(" ") {
-		pressOnKey(r, e)
+		r.fire(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod))
+
 		return
 	}
 	forward := ke.MatchString("down") || ke.MatchString("right")
@@ -484,7 +460,6 @@ func (r *RadioElement) handleKeyDown(e event.Event) {
 	next.selectSelf()
 	next.Focus()
 	e.PreventDefault()
-	e.StopPropagation()
 }
 
 // OnConnected refreshes the radio once it has a group to read its state from.

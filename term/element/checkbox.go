@@ -3,6 +3,7 @@ package element
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
@@ -104,24 +105,8 @@ func (c *CheckboxElement) currentGlyph() string {
 }
 
 func (c *CheckboxElement) wireEvents() {
-	c.OnEvent(event.EventMouseDown, c.handleMouseDown)
-	c.OnEvent(event.EventClick, c.handleClick)
-	c.OnEvent(event.EventKeyDown, c.handleKeyDown)
-}
-
-func (c *CheckboxElement) handleMouseDown(e event.Event) {
-	if c.IsDisabled() {
-		return
-	}
-	me, ok := e.(*event.MouseEvent)
-	if !ok || me.Button != event.ButtonLeft {
-		return
-	}
-	c.Focus()
-	if doc := c.OwnerDocument(); doc != nil {
-		doc.Selection().RemoveAllRanges()
-	}
-	e.PreventDefault()
+	internaldom.SetDefaultAction(c, c.handleDefaultAction)
+	internaldom.SetActivation(c, c.handleClick)
 }
 
 func (c *CheckboxElement) handleClick(e event.Event) {
@@ -131,18 +116,9 @@ func (c *CheckboxElement) handleClick(e event.Event) {
 	c.toggle()
 }
 
-func (c *CheckboxElement) handleKeyDown(e event.Event) {
-	if c.IsDisabled() {
-		return
-	}
-	ke, ok := e.(*event.KeyEvent)
-	if !ok {
-		return
-	}
-	if ke.MatchString(" ") {
-		c.toggle()
-		e.PreventDefault()
-		e.StopPropagation()
+func (c *CheckboxElement) handleDefaultAction(e dom.Event) {
+	if ke := activationKey(e); ke != nil && !c.IsDisabled() && ke.MatchString(" ") {
+		c.fire(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonNone, ke.Mod))
 	}
 }
 
