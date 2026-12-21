@@ -332,3 +332,255 @@ func TestIntrinsicBlockSize_PercentWidthChild(t *testing.T) {
 			"(ContainerSpace not propagated in probe?)", h)
 	}
 }
+
+const (
+	autoViewportWidth  = layout.Unit(120)
+	autoViewportHeight = layout.Unit(40)
+	autoTurnHeight     = layout.Unit(2)
+	autoTurnCount      = 60
+)
+
+// countingNode wraps mockNode so a test can see how often a node was laid
+// out and make a dirty node miss its layout cache like a render object does.
+type countingNode struct {
+	*mockNode
+	layouts int
+}
+
+func (n *countingNode) CachedLayout(space layout.ConstraintSpace) *layout.Fragment {
+	if n.dirty {
+		return nil
+	}
+
+	return n.mockNode.CachedLayout(space)
+}
+
+func (n *countingNode) SetCachedLayout(space layout.ConstraintSpace, frag *layout.Fragment) {
+	n.layouts++
+	n.mockNode.SetCachedLayout(space, frag)
+}
+
+// autoScrollFixture is an OverflowAuto container holding fixed-height turns.
+type autoScrollFixture struct {
+	root     *countingNode
+	turns    []*countingNode
+	space    layout.ConstraintSpace
+	algo     layout.Algorithm
+	ctx      *layout.Context
+	turnSize layout.Unit
+}
+
+func newAutoScrollFixture(
+	display layout.Display,
+	turns int,
+	configure func(*layout.Style),
+) *autoScrollFixture {
+	rootStyle := layout.DefaultStyle()
+	rootStyle.Display = display
+	rootStyle.FlexDirection = layout.FlexColumn
+	rootStyle.OverflowX, rootStyle.OverflowY = layout.OverflowAuto, layout.OverflowAuto
+	rootStyle.AutoScrollbarX, rootStyle.AutoScrollbarY = true, true
+	rootStyle.Width = layout.Length(autoViewportWidth)
+	rootStyle.Height = layout.Length(autoViewportHeight)
+	if configure != nil {
+		configure(&rootStyle)
+	}
+
+	root := &countingNode{mockNode: &mockNode{style: &rootStyle}}
+	root.self = root
+
+	f := &autoScrollFixture{root: root, turnSize: autoTurnHeight}
+	for range turns {
+		f.appendTurn()
+	}
+
+	viewport := layout.Sz(autoViewportWidth, autoViewportHeight)
+	f.space = layout.NewConstraintSpaceBuilder(viewport).
+		SetIsFixedInlineSize(true).
+		SetContainerSpace(viewport).
+		ToConstraintSpace()
+	f.algo = layout.GetAlgorithm(root)
+	f.ctx = testCellContext()
+
+	return f
+}
+
+func (f *autoScrollFixture) appendTurn() {
+	style := layout.DefaultStyle()
+	style.Width = layout.Percent(100)
+	style.Height = layout.Length(f.turnSize)
+	style.Flex = layout.FlexItem{Basis: layout.Auto()}
+
+	turn := &countingNode{mockNode: &mockNode{style: &style}}
+	turn.self = turn
+	if len(f.turns) == 0 {
+		f.root.firstChild = turn
+	} else {
+		f.turns[len(f.turns)-1].nextSibling = turn
+	}
+	f.turns = append(f.turns, turn)
+}
+
+func (f *autoScrollFixture) removeTurns(count int) {
+	f.turns = f.turns[:len(f.turns)-count]
+	if len(f.turns) == 0 {
+		f.root.firstChild = nil
+
+		return
+	}
+	f.turns[len(f.turns)-1].nextSibling = nil
+}
+
+// frame dirties the container and the last turn, then lays out.
+func (f *autoScrollFixture) frame() *layout.Fragment {
+	f.root.dirty = true
+	if len(f.turns) > 0 {
+		f.turns[len(f.turns)-1].dirty = true
+	}
+	for _, turn := range f.turns {
+		turn.layouts = 0
+	}
+
+	return f.algo.Layout(f.ctx, f.root, f.space)
+}
+
+// unchangedLayouts counts layouts of every turn except the dirty last one.
+func (f *autoScrollFixture) unchangedLayouts() int {
+	total := 0
+	for _, turn := range f.turns[:len(f.turns)-1] {
+		total += turn.layouts
+	}
+
+	return total
+}
+
+var autoScrollDisplays = []struct {
+	name    string
+	display layout.Display
+}{
+	{"Block", layout.DisplayBlock},
+	{"Flex", layout.DisplayFlex},
+}
+
+func BenchmarkOverflowAutoStreaming(b *testing.B) {
+	for _, tc := range autoScrollDisplays {
+		b.Run(tc.name, func(b *testing.B) {
+			f := newAutoScrollFixture(tc.display, autoTurnCount, nil)
+			f.frame()
+			layouts := 0
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				f.frame()
+				layouts += f.unchangedLayouts()
+			}
+			b.ReportMetric(float64(layouts)/float64(b.N), "stale-layouts/op")
+		})
+	}
+}
+
+func TestOverflowAuto_SteadyStateLaysOutUnchangedChildrenOnce(t *testing.T) {
+	for _, tc := range autoScrollDisplays {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAutoScrollFixture(tc.display, autoTurnCount, nil)
+			f.frame()
+
+			for i := range 3 {
+				frag := f.frame()
+				if !frag.HasScrollbarY {
+					t.Fatalf("frame %d: want vertical scrollbar", i)
+				}
+				if got := f.unchangedLayouts(); got != 0 {
+					t.Errorf("frame %d: %d unchanged turns re-laid out, want 0", i, got)
+				}
+				if got := f.turns[len(f.turns)-1].layouts; got != 1 {
+					t.Errorf("frame %d: dirty turn laid out %d times, want 1", i, got)
+				}
+			}
+		})
+	}
+}
+
+func TestOverflowAuto_ShrinkingContentDropsScrollbar(t *testing.T) {
+	for _, tc := range autoScrollDisplays {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAutoScrollFixture(tc.display, autoTurnCount, nil)
+			if !f.frame().HasScrollbarY {
+				t.Fatal("setup: want vertical scrollbar")
+			}
+
+			f.removeTurns(autoTurnCount - 5)
+			frag := f.frame()
+
+			if frag.HasScrollbarY || frag.ScrollbarSize() != (layout.Size{}) {
+				t.Errorf("scrollbar = %v, want none", frag.ScrollbarSize())
+			}
+			for i, child := range frag.Children {
+				if got := child.Fragment.Size.Width; got != autoViewportWidth {
+					t.Errorf("turn %d width = %d, want %d", i, got, autoViewportWidth)
+				}
+			}
+		})
+	}
+}
+
+func TestOverflowAuto_GrowingContentAddsScrollbarThenStaysSinglePass(t *testing.T) {
+	for _, tc := range autoScrollDisplays {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAutoScrollFixture(tc.display, 5, nil)
+			if f.frame().HasScrollbarY {
+				t.Fatal("setup: want no scrollbar while content fits")
+			}
+
+			for range autoTurnCount {
+				f.appendTurn()
+			}
+			frag := f.frame()
+			if !frag.HasScrollbarY || frag.ScrollbarSize().Width == 0 {
+				t.Fatalf("scrollbar = %v, want vertical scrollbar", frag.ScrollbarSize())
+			}
+
+			f.frame()
+			if got := f.unchangedLayouts(); got != 0 {
+				t.Errorf("%d unchanged turns re-laid out after growth, want 0", got)
+			}
+		})
+	}
+}
+
+func TestOverflowAuto_HorizontalScrollbarBehavesTheSame(t *testing.T) {
+	wide := func(style *layout.Style) {
+		style.Height = layout.Length(autoViewportHeight)
+	}
+	for _, tc := range autoScrollDisplays {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAutoScrollFixture(tc.display, 3, wide)
+			for _, turn := range f.turns {
+				turn.style.Width = layout.Length(autoViewportWidth + 20)
+				turn.style.Height = layout.Length(2)
+				turn.style.Flex = layout.FlexItem{Basis: layout.Auto()}
+			}
+
+			if !f.frame().HasScrollbarX {
+				t.Fatal("want horizontal scrollbar for wide content")
+			}
+			f.frame()
+			frag := f.frame()
+			if !frag.HasScrollbarX {
+				t.Fatal("steady state: want horizontal scrollbar")
+			}
+			if got := f.unchangedLayouts(); got != 0 {
+				t.Errorf("%d unchanged turns re-laid out, want 0", got)
+			}
+
+			for _, turn := range f.turns {
+				turn.style.Width = layout.Length(10)
+				turn.dirty = true
+			}
+			if frag = f.frame(); frag.HasScrollbarX {
+				t.Errorf("scrollbar = %v after shrinking, want none", frag.ScrollbarSize())
+			}
+		})
+	}
+}

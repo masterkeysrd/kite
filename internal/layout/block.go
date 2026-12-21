@@ -16,11 +16,11 @@ func (a *BlockAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	comp := node.LayoutStyle()
 
 	// 1. Initial Scrollbar Decision
-	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
+	hasScrollbarX, hasScrollbarY := initialScrollbarReservation(node, comp)
 
 	frag, contentHeight := a.layoutInternal(ctx, node, space, hasScrollbarX, hasScrollbarY)
 
-	// 2. Check for Auto() Scrollbars
+	// 2. Reconcile Auto() Scrollbars
 	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
@@ -30,11 +30,9 @@ func (a *BlockAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 		contentWidth = max(contentWidth, child.Offset.X+child.Fragment.Size.Width-decor.Insets.Left)
 	}
 
-	needY := !hasScrollbarY && comp.AutoScrollbarY && contentHeight > viewport.Height
-	needX := !hasScrollbarX && comp.AutoScrollbarX && contentWidth > viewport.Width
-
-	if needY || needX {
-		frag, _ = a.layoutInternal(ctx, node, space, hasScrollbarX || needX, hasScrollbarY || needY)
+	wantX, wantY := wantedScrollbars(comp, Sz(contentWidth, contentHeight), viewport)
+	if wantX != hasScrollbarX || wantY != hasScrollbarY {
+		frag, _ = a.layoutInternal(ctx, node, space, wantX, wantY)
 	}
 
 	ctx.storeLayout(node, space, frag)

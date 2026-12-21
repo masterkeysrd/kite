@@ -191,19 +191,17 @@ func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	defer ctx.Begin("Layout(Flex)")()
 
 	// 1. Initial Scrollbar Decision
-	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
+	hasScrollbarX, hasScrollbarY := initialScrollbarReservation(node, comp)
 
 	frag, contentSize := a.layoutInternal(ctx, node, space, hasScrollbarX, hasScrollbarY)
 
-	// 2. Check for Auto() Scrollbars
+	// 2. Reconcile Auto() Scrollbars
 	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
-	needY := !hasScrollbarY && comp.AutoScrollbarY && contentSize.Height > viewport.Height
-	needX := !hasScrollbarX && comp.AutoScrollbarX && contentSize.Width > viewport.Width
-
-	if needY || needX {
-		frag, _ = a.layoutInternal(ctx, node, space, hasScrollbarX || needX, hasScrollbarY || needY)
+	wantX, wantY := wantedScrollbars(comp, contentSize, viewport)
+	if wantX != hasScrollbarX || wantY != hasScrollbarY {
+		frag, _ = a.layoutInternal(ctx, node, space, wantX, wantY)
 	}
 
 	ctx.storeLayout(node, cacheSpace, frag)

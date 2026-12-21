@@ -182,6 +182,35 @@ func ShouldReserveScrollbar(s *Style) (x, y bool) {
 	return s.ReserveScrollbarX, s.ReserveScrollbarY
 }
 
+// initialScrollbarReservation returns the scrollbars the first layout pass
+// assumes. Forced scrollbars always count. An auto scrollbar the previous
+// fragment showed is assumed again, so a steady-state overflowing container
+// lays out its children at one width instead of alternating between two and
+// evicting their single-entry layout caches every frame.
+func initialScrollbarReservation(node Node, comp *Style) (x, y bool) {
+	x, y = ShouldReserveScrollbar(comp)
+
+	prev := node.Fragment()
+	if prev == nil {
+		return x, y
+	}
+
+	x = x || (comp.AutoScrollbarX && prev.HasScrollbarX)
+	y = y || (comp.AutoScrollbarY && prev.HasScrollbarY)
+
+	return x, y
+}
+
+// wantedScrollbars returns the scrollbars the content requires: the forced
+// ones plus each auto scrollbar whose content exceeds the viewport.
+func wantedScrollbars(comp *Style, content, viewport Size) (x, y bool) {
+	x, y = ShouldReserveScrollbar(comp)
+	x = x || (comp.AutoScrollbarX && content.Width > viewport.Width)
+	y = y || (comp.AutoScrollbarY && content.Height > viewport.Height)
+
+	return x, y
+}
+
 // ViewportSize returns the available content area for a fragment of the given
 // outer size, accounting for decorations.
 func (d ResolvedDecorations) ViewportSize(outer Size) Size {
