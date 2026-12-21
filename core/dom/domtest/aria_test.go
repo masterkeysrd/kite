@@ -47,6 +47,12 @@ func (e *ariaEl) OwnerDocument() dom.Document    { return e.doc }
 func (e *ariaEl) ParentElement() dom.Element     { return e.parent }
 func (e *ariaEl) Parent() dom.Node               { return nil }
 func (e *ariaEl) ChildNodes() iter.Seq[dom.Node] { return slices.Values(e.children) }
+func (e *ariaEl) HasAttributes() bool            { return len(e.attrs) > 0 }
+func (e *ariaEl) HasAttribute(n string) bool {
+	_, ok := e.attrs[n]
+
+	return ok
+}
 func (e *ariaEl) Attribute(n string) (string, bool) {
 	v, ok := e.attrs[n]
 
