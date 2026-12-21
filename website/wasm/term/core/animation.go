@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/website/wasm/term/demo"
@@ -77,12 +78,18 @@ func WidthTween() dom.Element {
 
 	from := style.S().Width(style.Cells(8))
 	to := style.S().Width(style.Cells(32))
-	var play *animation.Playback
+	var play *animation.Animation
 
 	replay := func() {
-		play.Cancel()
-		play = panel.Animate(from, to, animation.Options{
-			Duration: 1200 * time.Millisecond,
+		if play != nil {
+			play.Cancel()
+		}
+		play = panel.Animate(animation.FromTo(from, to), animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: 1200 * time.Millisecond,
+				Easing:   animation.EaseOutQuad,
+				Fill:     animation.FillForwards,
+			},
 		})
 	}
 
@@ -114,20 +121,24 @@ func ColorTween() dom.Element {
 	to := style.S().
 		Background(style.Hex("#14532d")).
 		Foreground(style.Hex("#ffffff"))
-	var play *animation.Playback
+	var play *animation.Animation
 
 	replayBtn.OnPress(func() {
-		play.Cancel()
+		if play != nil {
+			play.Cancel()
+		}
 		badge.SetText("Deploying...")
 
-		opts := animation.Options{
-			Duration: 1200 * time.Millisecond,
-			Easing:   animation.EaseInOutCubic,
-			OnComplete: func() {
-				badge.SetText("Deployment complete")
+		play = badge.Animate(animation.FromTo(from, to), animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: 1200 * time.Millisecond,
+				Easing:   animation.EaseInOutCubic,
+				Fill:     animation.FillForwards,
 			},
-		}
-		play = badge.Animate(from, to, opts)
+		})
+		play.AddEventListener(event.EventFinish, func(dom.Event) {
+			badge.SetText("Deployment complete")
+		})
 	})
 	//snippet:end
 
@@ -152,15 +163,26 @@ func GridTrackTween() dom.Element {
 
 	from := []style.GridTrackSize{style.Cells(7), style.Fr(1)}
 	to := []style.GridTrackSize{style.Cells(18), style.Fr(1)}
-	var play *animation.Playback
+	var play *animation.Animation
 
 	toggleBtn.OnPress(func() {
-		play.Cancel()
+		if play != nil {
+			play.CommitStyles()
+			play.Cancel()
+		}
 		current := grid.RawStyle().GridTemplateColumnsOpt().Value()
 		play = grid.Animate(
-			style.S().GridTemplateColumns(current...),
-			style.S().GridTemplateColumns(to...),
-			animation.Options{Duration: time.Second},
+			animation.FromTo(
+				style.S().GridTemplateColumns(current...),
+				style.S().GridTemplateColumns(to...),
+			),
+			animation.KeyframeOptions{
+				EffectTiming: animation.EffectTiming{
+					Duration: time.Second,
+					Easing:   animation.EaseOutQuad,
+					Fill:     animation.FillForwards,
+				},
+			},
 		)
 		from, to = to, from
 	})

@@ -744,21 +744,31 @@ func TestFrameTween(t *testing.T) {
 	defer e.Stop()
 
 	var values []int
-	tween := animation.Int(0, 100, time.Second, func(v int) {
-		values = append(values, v)
-	}).Ease(animation.Linear)
-	p := animation.Play(e, tween)
-	for range 3 {
+	anim := animation.New(e, animation.KeyframeEffect[int]{
+		Keyframes:   animation.FromTo(0, 100),
+		Interpolate: animation.IntInterpolator,
+		Apply: func(v int) {
+			values = append(values, v)
+		},
+		Options: animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: time.Second,
+				Fill:     animation.FillForwards,
+				Easing:   animation.Linear,
+			},
+		},
+	})
+	for range 4 {
 		e.Frame()
 		clk.Advance(time.Second / 2)
 	}
-	if !p.IsDone() {
+	if anim.PlayState() != animation.PlayStateFinished {
 		t.Fatal("tween did not finish")
 	}
 	e.OnFrameRendered(func() { t.Error("rendered another frame after tween finished") })
 	e.Frame()
-	if !slices.Equal(values, []int{0, 50, 100}) {
-		t.Fatalf("tween values = %v, want [0 50 100]", values)
+	if !slices.Equal(values, []int{0, 0, 50, 100}) {
+		t.Fatalf("tween values = %v, want [0 0 50 100]", values)
 	}
 }
 

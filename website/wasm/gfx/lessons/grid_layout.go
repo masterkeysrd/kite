@@ -40,23 +40,31 @@ func gridLayout() dom.Element {
 	}
 	setTracks(cpuShare)
 
-	var play *animation.Playback
+	var play *animation.Animation
 	animateTracks := func(target float64) {
-		play.Cancel()
+		if play != nil {
+			play.Cancel()
+		}
+
 		host := grid.OwnerDocument().Host()
 		if host == nil {
 			setTracks(target)
 			return
 		}
 
-		tween := animation.Float(cpuShare, target, gridLayoutDuration, func(share float64) {
-			if !grid.IsConnected() {
-				play.Cancel()
-				return
-			}
-			setTracks(share)
-		}).Ease(animation.EaseInOutCubic)
-		play = animation.Play(host, tween)
+		play = animation.New(host, animation.KeyframeEffect[float64]{
+			Target:      grid,
+			Keyframes:   animation.FromTo(cpuShare, target),
+			Interpolate: animation.FloatInterpolator,
+			Apply:       setTracks,
+			Options: animation.KeyframeOptions{
+				EffectTiming: animation.EffectTiming{
+					Duration: gridLayoutDuration,
+					Fill:     animation.FillForwards,
+					Easing:   animation.EaseInOutCubic,
+				},
+			},
+		})
 	}
 	//snippet:end
 

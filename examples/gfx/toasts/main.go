@@ -289,9 +289,14 @@ var Toast = kitex.FC("Toast", func(p ToastProps) kitex.Node {
 		hidden := style.S().Opacity(0)
 		el.Style(el.RawStyle().Merge(hidden))
 		el.Animate(
-			hidden,
-			style.S().Opacity(1),
-			animation.Options{Duration: 180 * time.Millisecond},
+			animation.FromTo(hidden, style.S().Opacity(1)),
+			animation.KeyframeOptions{
+				EffectTiming: animation.EffectTiming{
+					Duration: 180 * time.Millisecond,
+					Easing:   animation.EaseOutQuad,
+					Fill:     animation.FillForwards,
+				},
+			},
 		)
 	}, id)
 	kitex.UseTimeout(func() {

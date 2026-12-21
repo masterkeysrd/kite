@@ -368,7 +368,12 @@ func TestOnConnectStartsEntranceAnimation(t *testing.T) {
 	from := style.S().Width(style.Cells(4))
 	to := style.S().Width(style.Cells(20))
 	panel.OnConnect(func() {
-		panel.Animate(from, to, animation.Options{Duration: time.Hour})
+		panel.Animate(animation.FromTo(from, to), animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: time.Hour,
+				Fill:     animation.FillBackwards,
+			},
+		})
 	})
 	env.Mount(panel)
 	env.Flush()

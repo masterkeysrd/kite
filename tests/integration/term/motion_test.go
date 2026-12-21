@@ -65,9 +65,16 @@ func TestMotion_ImperativeAnimateTransformAndBorderIsolation(t *testing.T) {
 	}
 
 	ctrl := floatingBox.Animate(
-		style.S().Transform(style.TranslateX(style.Cells(0))),
-		style.S().Transform(style.TranslateX(style.Cells(6))),
-		animation.Options{Duration: 40 * time.Millisecond},
+		animation.FromTo(
+			style.S().Transform(style.TranslateX(style.Cells(0))),
+			style.S().Transform(style.TranslateX(style.Cells(6))),
+		),
+		animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: 40 * time.Millisecond,
+				Fill:     animation.FillForwards,
+			},
+		},
 	)
 	if ctrl == nil {
 		t.Fatal("expected non-nil Animation controller")

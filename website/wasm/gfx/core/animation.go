@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
@@ -89,12 +90,18 @@ func WidthTween() dom.Element {
 
 	from := style.S().Width(style.Pct(28))
 	to := style.S().Width(style.Pct(100))
-	var play *animation.Playback
+	var play *animation.Animation
 
 	replayBtn.OnPress(func() {
-		play.Cancel()
-		play = panel.Animate(from, to, animation.Options{
-			Duration: 1200 * time.Millisecond,
+		if play != nil {
+			play.Cancel()
+		}
+		play = panel.Animate(animation.FromTo(from, to), animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: 1200 * time.Millisecond,
+				Easing:   animation.EaseOutQuad,
+				Fill:     animation.FillForwards,
+			},
 		})
 	})
 	//snippet:end
@@ -122,20 +129,24 @@ func ColorTween() dom.Element {
 	to := style.S().
 		Background(style.Hex("#0f766e")).
 		Color(style.White)
-	var play *animation.Playback
+	var play *animation.Animation
 
 	replayBtn.OnPress(func() {
-		play.Cancel()
+		if play != nil {
+			play.Cancel()
+		}
 		badge.SetText("Deploying...")
 
-		opts := animation.Options{
-			Duration: 1200 * time.Millisecond,
-			Easing:   animation.EaseInOutCubic,
-			OnComplete: func() {
-				badge.SetText("Deployment complete")
+		play = badge.Animate(animation.FromTo(from, to), animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: 1200 * time.Millisecond,
+				Easing:   animation.EaseInOutCubic,
+				Fill:     animation.FillForwards,
 			},
-		}
-		play = badge.Animate(from, to, opts)
+		})
+		play.AddEventListener(event.EventFinish, func(dom.Event) {
+			badge.SetText("Deployment complete")
+		})
 	})
 	//snippet:end
 
@@ -168,22 +179,30 @@ func GridTrackTween() dom.Element {
 	}
 	setWidth(width)
 
-	var play *animation.Playback
+	var play *animation.Animation
 
 	toggleBtn.OnPress(func() {
-		play.Cancel()
+		if play != nil {
+			play.Cancel()
+		}
+
 		host := grid.OwnerDocument().Host()
 		if host == nil {
 			setWidth(to)
 		} else {
-			tween := animation.Float(width, to, time.Second, func(px float64) {
-				if !grid.IsConnected() {
-					play.Cancel()
-					return
-				}
-				setWidth(px)
+			play = animation.New(host, animation.KeyframeEffect[float64]{
+				Target:      grid,
+				Keyframes:   animation.FromTo(width, to),
+				Interpolate: animation.FloatInterpolator,
+				Apply:       setWidth,
+				Options: animation.KeyframeOptions{
+					EffectTiming: animation.EffectTiming{
+						Duration: time.Second,
+						Fill:     animation.FillForwards,
+						Easing:   animation.EaseOutQuad,
+					},
+				},
 			})
-			play = animation.Play(host, tween)
 		}
 		from, to = to, from
 	})

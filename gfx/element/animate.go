@@ -6,44 +6,115 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
-// Animate interpolates from one style to another without replacing unrelated
-// author styles. It uses [animation.EaseOutQuad] if opts.Easing is nil.
-// Playback requires a connected element and a frame scheduler. If a frame
-// runs after the element is disconnected, playback is canceled.
+// animLayer is the style one running animation contributes on top of the
+// author style. Layers never write the author style, so canceling an
+// animation restores it exactly.
+type animLayer struct {
+	style style.Style
+	next  *animLayer
+}
+
+// Animate plays keyframes on the element like Element.animate in the Web
+// Animations API and returns the running animation. Keyframe styles overlay
+// the author style without replacing unrelated properties, and several
+// animations on the same element compose in creation order. Canceling the
+// animation, disconnecting the element, or finishing without a fill restores
+// the author style; [animation.Animation.CommitStyles] writes the animated
+// style into it. Without a connected element and a frame scheduler the
+// animation stays idle.
 func (b *elementBase[Self]) Animate(
-	from, to style.Style,
-	opts animation.Options,
-) *animation.Playback {
-	var win dom.Host
+	keyframes []animation.Keyframe[style.Style],
+	opts animation.KeyframeOptions,
+) *animation.Animation {
+	var host dom.Host
 	if doc := b.OwnerDocument(); doc != nil {
-		win = doc.Host()
-	}
-	if !b.IsConnected() || win == nil {
-		return animation.Play(nil, nil)
+		host = doc.Host()
 	}
 
-	easing := opts.Easing
-	if easing == nil {
-		easing = animation.EaseOutQuad
+	layer := &animLayer{}
+
+	return animation.New(host, animation.KeyframeEffect[style.Style]{
+		Target:      b.element(),
+		Keyframes:   keyframes,
+		Interpolate: style.Interpolate,
+		Apply:       func(frame style.Style) { b.applyAnimLayer(layer, frame) },
+		Commit:      b.commitAnimStyle,
+		Clear:       func() { b.clearAnimLayer(layer) },
+		Options:     opts,
+	})
+}
+
+// GetAnimations returns the animations of the element that are running,
+// paused or filling, in creation order.
+func (b *elementBase[Self]) GetAnimations() []*animation.Animation {
+	return animation.GetElementAnimations(b.element())
+}
+
+// element returns the concrete element as a [dom.Element], or nil.
+func (b *elementBase[Self]) element() dom.Element {
+	el, _ := any(b.self).(dom.Element)
+
+	return el
+}
+
+// applyAnimLayer stores frame as the output of layer and restyles.
+func (b *elementBase[Self]) applyAnimLayer(layer *animLayer, frame style.Style) {
+	layer.style = frame
+
+	if b.animHead == nil {
+		b.animHead = layer
+	} else {
+		cur := b.animHead
+		for cur != layer && cur.next != nil {
+			cur = cur.next
+		}
+		if cur != layer {
+			cur.next = layer
+		}
 	}
 
-	var playback *animation.Playback
-	tween := animation.NewTween(
-		from,
-		to,
-		opts.Duration,
-		easing,
-		style.Interpolate,
-		func(frame style.Style) {
-			if !b.IsConnected() {
-				playback.Cancel()
-				return
-			}
-			b.Style(b.RawStyle().Merge(frame))
-		},
-	)
-	tween.OnComplete(opts.OnComplete)
+	b.markDirtyStyle()
+}
 
-	playback = animation.Play(win, tween)
-	return playback
+// clearAnimLayer removes the output of layer and restyles.
+func (b *elementBase[Self]) clearAnimLayer(layer *animLayer) {
+	if b.animHead == nil {
+		return
+	}
+
+	if b.animHead == layer {
+		b.animHead = layer.next
+		layer.next = nil
+		b.markDirtyStyle()
+
+		return
+	}
+
+	prev := b.animHead
+	for prev.next != nil && prev.next != layer {
+		prev = prev.next
+	}
+	if prev.next != layer {
+		return
+	}
+
+	prev.next = layer.next
+	layer.next = nil
+	b.markDirtyStyle()
+}
+
+// commitAnimStyle writes frame into the author style.
+func (b *elementBase[Self]) commitAnimStyle(frame style.Style) {
+	b.rawStyle = b.rawStyle.Merge(frame)
+	b.markDirtyStyle()
+}
+
+// animatedStyle overlays the active animation layers on the author style.
+func (b *elementBase[Self]) animatedStyle() style.Style {
+	merged := b.rawStyle
+	for layer := b.animHead; layer != nil; layer = layer.next {
+		merged = merged.Merge(layer.style)
+	}
+
+	return merged
 }

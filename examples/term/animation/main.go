@@ -224,7 +224,7 @@ func buildBoxTweensPanel() (*el.BoxElement, func()) {
 		),
 	)
 
-	var activePlayback *animation.Playback
+	var activePlayback *animation.Animation
 	setRunning := func(running bool) {
 		easing.locked, duration.locked, property.locked = running, running, running
 		if running {
@@ -251,10 +251,17 @@ func buildBoxTweensPanel() (*el.BoxElement, func()) {
 		}
 		setRunning(true)
 		from, to := animationStyles(property.value, forward)
-		activePlayback = target.Animate(from, to, animation.Options{
-			Duration:   durations[duration.value],
-			Easing:     easings[easing.value],
-			OnComplete: finish,
+		activePlayback = target.Animate(animation.FromTo(from, to), animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: durations[duration.value],
+				Easing:   easings[easing.value],
+				Fill:     animation.FillForwards,
+			},
+		})
+		activePlayback.AddEventListener(event.EventFinish, func(dom.Event) {
+			activePlayback.CommitStyles()
+			activePlayback.Cancel()
+			finish()
 		})
 	})
 
@@ -332,18 +339,21 @@ func buildGridTracksPanel() (*el.BoxElement, func()) {
 	startCols := s.Container.GridTemplateColumnsOpt().Value()
 	endCols := []st.GridTrackSize{st.Fr(3), st.Fr(1), st.Cells(10)}
 
-	var playback *animation.Playback
+	var playback *animation.Animation
+	running := false
 	forward := true
 
 	finish := func() {
+		running = false
 		forward = !forward
 		triggerBtn.SetText(buttonLabel)
 	}
 
 	triggerBtn.OnPress(func() {
-		if !playback.IsDone() {
+		if running {
 			return
 		}
+		running = true
 		triggerBtn.SetText("Animating...")
 
 		start, end := startCols, endCols
@@ -353,15 +363,24 @@ func buildGridTracksPanel() (*el.BoxElement, func()) {
 
 		from := st.S().GridTemplateColumns(start...)
 		to := st.S().GridTemplateColumns(end...)
-		playback = gridContainer.Animate(from, to, animation.Options{
-			Duration:   time.Second,
-			Easing:     animation.EaseInOutCubic,
-			OnComplete: finish,
+		playback = gridContainer.Animate(animation.FromTo(from, to), animation.KeyframeOptions{
+			EffectTiming: animation.EffectTiming{
+				Duration: time.Second,
+				Easing:   animation.EaseInOutCubic,
+				Fill:     animation.FillForwards,
+			},
+		})
+		playback.AddEventListener(event.EventFinish, func(dom.Event) {
+			playback.CommitStyles()
+			playback.Cancel()
+			finish()
 		})
 	})
 
 	cleanup := func() {
-		playback.Cancel()
+		if playback != nil {
+			playback.Cancel()
+		}
 		triggerBtn.SetText(buttonLabel)
 	}
 	return panel, cleanup

@@ -55,6 +55,10 @@ type elementBase[Self any] struct {
 	// Style();
 	rawStyle style.Style
 
+	// animHead is the head of the singly-linked list of running animation
+	// layers in creation order. It is nil while nothing animates.
+	animHead *animLayer
+
 	// defaultStyle points at the element-type default style shared by every
 	// element of the type. The pointee is never mutated; nil means empty.
 	defaultStyle *style.Style
@@ -95,8 +99,15 @@ func (b *elementBase[Self]) assertMutable() {
 	}
 }
 
-// RawStyle returns the author-set style for this element.
-func (b *elementBase[Self]) RawStyle() style.Style { return b.rawStyle }
+// RawStyle returns the author-set style for this element, overlaid with the
+// output of running animations.
+func (b *elementBase[Self]) RawStyle() style.Style {
+	if b.animHead == nil {
+		return b.rawStyle
+	}
+
+	return b.animatedStyle()
+}
 
 // DefaultStyle returns the element-type default style.
 func (b *elementBase[Self]) DefaultStyle() style.Style {

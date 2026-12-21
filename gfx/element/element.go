@@ -40,6 +40,10 @@ type elementBase[Self any] struct {
 
 	rawStyle style.Style
 
+	// animHead is the head of the singly-linked list of running animation
+	// layers in creation order. It is nil while nothing animates.
+	animHead *animLayer
+
 	// defaultStyle and intrinsicStyle point at styles shared by every element
 	// of the type, or at a copy owned by this element. The pointees are never
 	// mutated; nil means an empty style.
@@ -68,9 +72,14 @@ func (b *elementBase[Self]) assertMutable() {
 	}
 }
 
-// RawStyle returns the element's author style before the cascade is applied.
+// RawStyle returns the element's author style before the cascade is applied,
+// overlaid with the output of running animations.
 func (b *elementBase[Self]) RawStyle() style.Style {
-	return b.rawStyle
+	if b.animHead == nil {
+		return b.rawStyle
+	}
+
+	return b.animatedStyle()
 }
 
 // DefaultStyle returns the element type's default style.
@@ -106,10 +115,15 @@ func (b *elementBase[Self]) IsHidden() bool {
 func (b *elementBase[Self]) Style(s style.Style) *Self {
 	b.assertMutable()
 	b.rawStyle = s
+	b.markDirtyStyle()
+
+	return b.self
+}
+
+func (b *elementBase[Self]) markDirtyStyle() {
 	if d := internaldom.AsDirtyElement(b.elementStorage); d != nil {
 		d.MarkStyleDirty()
 	}
-	return b.self
 }
 
 // SetStyle replaces the element's author style.

@@ -65,7 +65,7 @@ func GridLayout() dom.Element {
 
 	buttons := make([]*element.ButtonElement, len(presets))
 	activeIndex := 1
-	var play *animation.Playback
+	var play *animation.Animation
 
 	refreshButtons := func() {
 		for i, btn := range buttons {
@@ -85,18 +85,23 @@ func GridLayout() dom.Element {
 			activeIndex = idx
 			refreshButtons()
 
-			play.Cancel()
+			if play != nil {
+				play.CommitStyles()
+				play.Cancel()
+			}
 			current := grid.RawStyle().GridTemplateColumnsOpt().Value()
 			from := style.S().GridTemplateColumns(current...)
 			to := style.S().GridTemplateColumns(
 				style.Fr(preset.left),
 				style.Fr(preset.right),
 			)
-			opts := animation.Options{
-				Duration: 420 * time.Millisecond,
-				Easing:   animation.EaseInOutCubic,
-			}
-			play = grid.Animate(from, to, opts)
+			play = grid.Animate(animation.FromTo(from, to), animation.KeyframeOptions{
+				EffectTiming: animation.EffectTiming{
+					Duration: 420 * time.Millisecond,
+					Easing:   animation.EaseInOutCubic,
+					Fill:     animation.FillForwards,
+				},
+			})
 		})
 
 		buttons[idx] = btn
