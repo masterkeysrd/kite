@@ -130,6 +130,72 @@ func TestBucketsEscapeCancelsDrag(t *testing.T) {
 		ToHaveExactTextContent("Canceled: Write the spec stayed in Backlog.")
 }
 
+func TestOutboundDragHandsOffToOS(t *testing.T) {
+	env := dndEnv(t)
+
+	chip := centerOf(t, env, "dnd-outbound-text")
+	outside := geom.Point{X: mainWindowWidth + 40, Y: chip.Y}
+
+	domtest.Expect(t, env.GetNodeByID("dnd-outbound-outcome")).
+		ToHaveExactTextContent(dndNoOutbound)
+
+	sendMouse(env, chip, mouse.ActionDown)
+	sendMouse(env, geom.Point{X: chip.X + 12, Y: chip.Y}, mouse.ActionMove)
+	sendMouse(env, outside, mouse.ActionMove)
+	env.Flush()
+
+	req, ok := env.Window.Driver.PendingOutboundDrag()
+	if !ok {
+		t.Fatal("dragging outbound chip past viewport did not start an OS drag")
+	}
+
+	if len(req.Items) != 2 ||
+		req.Items[0].Type != textPlainMIME ||
+		req.Items[1].Type != textHTMLMIME {
+		t.Fatalf("outbound drag items = %+v, want text/plain and text/html", req.Items)
+	}
+
+	if req.Image == nil || req.Image.Bounds().Empty() {
+		t.Fatal("outbound drag did not include a rasterized preview bitmap")
+	}
+
+	if req.Allowed != backend.DragEffectCopy|backend.DragEffectMove {
+		t.Errorf("outbound drag allowed = %d, want copy|move", req.Allowed)
+	}
+
+	if !env.Window.Driver.CompleteOutboundDrag(backend.DragEffectCopy) {
+		t.Fatal("no pending outbound drag to complete")
+	}
+	env.Flush()
+	env.Flush()
+
+	domtest.Expect(t, env.GetNodeByID("dnd-outbound-outcome")).
+		ToHaveExactTextContent("OS accepted Text & HTML (copy).")
+	domtest.Expect(t, env.Screen().GetByRole(dom.RoleLog, "Event log")).
+		ToHaveTextContent("DnD: outbound drag Text & HTML finished (copy)")
+}
+
+func TestOutboundDragCancelReportsCanceled(t *testing.T) {
+	env := dndEnv(t)
+
+	chip := centerOf(t, env, "dnd-outbound-text")
+	outside := geom.Point{X: mainWindowWidth + 40, Y: chip.Y}
+
+	sendMouse(env, chip, mouse.ActionDown)
+	sendMouse(env, geom.Point{X: chip.X + 12, Y: chip.Y}, mouse.ActionMove)
+	sendMouse(env, outside, mouse.ActionMove)
+	env.Flush()
+
+	if !env.Window.Driver.CompleteOutboundDrag(backend.DragEffectNone) {
+		t.Fatal("no pending outbound drag to cancel")
+	}
+	env.Flush()
+	env.Flush()
+
+	domtest.Expect(t, env.GetNodeByID("dnd-outbound-outcome")).
+		ToHaveExactTextContent("Canceled: Text & HTML was not dropped.")
+}
+
 func TestFileDropZoneListsDroppedFiles(t *testing.T) {
 	env := dndEnv(t)
 

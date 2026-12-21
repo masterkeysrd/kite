@@ -21,6 +21,8 @@ const (
 	zoneBacklog   = "backlog"
 	zoneDone      = "done"
 	textPlainMIME = "text/plain"
+	textHTMLMIME  = "text/html"
+	uriListMIME   = "text/uri-list"
 
 	// filesType is the DataTransfer type an external file drag reports.
 	filesType = "Files"
@@ -28,19 +30,24 @@ const (
 	// padHeight is the height of the pointer capture pad in logical pixels.
 	padHeight = 120
 
+	// outboundGhostOffset positions the custom drag image slightly under the pointer.
+	outboundGhostOffset = 12
+
 	// filePreviewBytes is how many leading bytes of a dropped file the
 	// workbench previews, enough to recognise it without flooding the well.
 	filePreviewBytes = 32
 
-	dndNoPointer = "Pointer: none yet"
-	dndNoDrag    = "Drag a card to the other bucket. Escape cancels the drag."
-	dndNoFiles   = "Drop files from your desktop onto the zone."
+	dndNoPointer  = "Pointer: none yet"
+	dndNoDrag     = "Drag a card to the other bucket. Escape cancels the drag."
+	dndNoOutbound = "Drag a chip outside this window into Notes, TextEdit, or a browser."
+	dndNoFiles    = "Drop files from your desktop onto the zone."
 )
 
 // DnDStyle holds the styles of the Pointer & DnD cards.
 type DnDStyle struct {
 	Pad, PadCaptured, PadHint, Columns, Zone, ZoneActive style.Style
-	Item, DropZone, DropZoneActive, FileRow              style.Style
+	Item, OutboundRow, GhostBadge                        style.Style
+	DropZone, DropZoneActive, FileRow                    style.Style
 }
 
 var dndStyle = newDnDStyle()
@@ -94,6 +101,21 @@ func newDnDStyle() DnDStyle {
 			Media(darkQ, style.S().
 				Background(demoutil.DarkSurfaceBg).
 				Border(style.BorderRounded(1, demoutil.DarkLine, 6))),
+		OutboundRow: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			FlexWrap(style.FlexWrapOn).
+			ColumnGap(8).
+			RowGap(8).
+			AlignItems(style.AlignCenter),
+		GhostBadge: style.S().
+			Padding(4, 10).
+			FontSize(11).
+			Background(demoutil.AccentSoft).
+			Border(style.BorderRounded(1, demoutil.Accent, 999)).
+			Media(darkQ, style.S().
+				Background(demoutil.SkySoft).
+				Border(style.BorderRounded(1, demoutil.Sky, 999))),
 		DropZone: dropZone,
 		DropZoneActive: dropZone.
 			Background(demoutil.AccentSoft).
@@ -111,11 +133,12 @@ type DnDTabProps struct {
 }
 
 // DnDTab is the Pointer & DnD workbench: pointer capture, in-app drag and
-// drop, and external file drops.
+// drop, outbound OS drags, and external file drops.
 var DnDTab = kitex.FC("DnDTab", func(p DnDTabProps) kitex.Node {
 	return kitex.Fragment(
 		PointerPadCard.Props(PointerPadCardProps(p)),
 		BucketsCard.Props(BucketsCardProps(p)),
+		OutboundDragCard.Props(OutboundDragCardProps(p)),
 		FileDropCard.Props(FileDropCardProps(p)),
 	)
 })
@@ -421,6 +444,157 @@ var DragItem = kitex.FC("DragItem", func(p DragItemProps) kitex.Node {
 		OnDragEnd:   endDrag,
 	},
 		kitex.Text(p.Card.Title),
+	)
+})
+
+// outboundItem describes one payload chip that can be dragged out to the OS.
+type outboundItem struct {
+	ID      string
+	Label   string
+	Allowed datatransfer.EffectAllowed
+	Plain   string
+	HTML    string
+	URI     string
+}
+
+var outboundItems = []outboundItem{
+	{
+		ID:      "text",
+		Label:   "Text & HTML",
+		Allowed: datatransfer.EffectAllowedCopyMove,
+		Plain:   "Hello from Kite! Dragged across apps.",
+		HTML:    "<p><strong>Hello from Kite!</strong> Dragged across apps.</p>",
+	},
+	{
+		ID:      "link",
+		Label:   "URL",
+		Allowed: datatransfer.EffectAllowedCopyLink,
+		Plain:   "https://github.com/masterkeysrd/kite",
+		URI:     "https://github.com/masterkeysrd/kite",
+	},
+}
+
+// outboundState records the status banner of OutboundDragCard.
+type outboundState struct {
+	Status   string
+	Canceled bool
+}
+
+// OutboundDragCardProps configures OutboundDragCard.
+type OutboundDragCardProps struct {
+	Store *capabilitiesStore
+}
+
+// OutboundDragCard starts drags that hand off to the operating system when the
+// pointer leaves the window, with a custom SetDragImage preview badge.
+var OutboundDragCard = kitex.FC("OutboundDragCard", func(p OutboundDragCardProps) kitex.Node {
+	s := dndStyle
+
+	ghostRef := kitex.UseRef[dom.Element](nil)
+	state, setState := kitex.UseState(outboundState{Status: dndNoOutbound})
+
+	startOutbound := func(item outboundItem, ev *event.DragEvent) {
+		dt := ev.DataTransfer()
+		if item.Plain != "" {
+			dt.SetData(textPlainMIME, item.Plain)
+		}
+		if item.HTML != "" {
+			dt.SetData(textHTMLMIME, item.HTML)
+		}
+		if item.URI != "" {
+			dt.SetData(uriListMIME, item.URI)
+		}
+		dt.SetEffectAllowed(item.Allowed)
+
+		if ghost := ghostRef.Current; ghost != nil {
+			dt.SetDragImage(ghost, outboundGhostOffset, outboundGhostOffset)
+		}
+
+		setState(outboundState{
+			Status: fmt.Sprintf("Dragging %s — release over another app.", item.Label),
+		})
+		logDnD(p.Store, "outbound drag started: "+item.Label)
+	}
+
+	endOutbound := func(item outboundItem, effect datatransfer.DropEffect) {
+		if effect == datatransfer.DropEffectNone {
+			setState(outboundState{
+				Status:   fmt.Sprintf("Canceled: %s was not dropped.", item.Label),
+				Canceled: true,
+			})
+			logDnD(p.Store, "outbound drag canceled: "+item.Label)
+
+			return
+		}
+
+		setState(outboundState{
+			Status: fmt.Sprintf("OS accepted %s (%s).", item.Label, effect),
+		})
+		logDnD(p.Store, fmt.Sprintf("outbound drag %s finished (%s)", item.Label, effect))
+	}
+
+	current := state()
+
+	return Card.Props(CardProps{
+		ID:    "card-dnd-outbound",
+		Title: "Outbound OS drag",
+		Tag:   Pill.Props(PillProps{Text: "Cross-app + SetDragImage", Muted: true}),
+	},
+		ui.Box.Style(s.OutboundRow,
+			kitex.Map(outboundItems, func(item outboundItem, _ int) kitex.Node {
+				return OutboundChip.Props(OutboundChipProps{
+					Key:     item.ID,
+					Item:    item,
+					OnStart: startOutbound,
+					OnEnd:   endOutbound,
+				})
+			}),
+			ui.Box(ui.BoxProps{
+				ID:    "dnd-outbound-ghost",
+				Style: s.GhostBadge,
+				Ref:   ghostRef,
+			},
+				kitex.Text("Kite Drag Preview"),
+			),
+		),
+		Banner.Props(BannerProps{
+			ID:     "dnd-outbound-outcome",
+			Text:   current.Status,
+			Failed: current.Canceled,
+		}),
+	)
+})
+
+// OutboundChipProps configures an OutboundChip.
+type OutboundChipProps struct {
+	Key     string
+	Item    outboundItem
+	OnStart func(item outboundItem, ev *event.DragEvent)
+	OnEnd   func(item outboundItem, effect datatransfer.DropEffect)
+}
+
+// OutboundChip is a draggable payload chip exported to external applications.
+var OutboundChip = kitex.FC("OutboundChip", func(p OutboundChipProps) kitex.Node {
+	s := dndStyle
+
+	id := "dnd-outbound-" + p.Item.ID
+
+	startDrag := func(ev *event.DragEvent) {
+		p.OnStart(p.Item, ev)
+	}
+
+	endDrag := func(ev *event.DragEvent) {
+		p.OnEnd(p.Item, ev.DataTransfer().DropEffect())
+	}
+
+	return ui.Box(ui.BoxProps{
+		ID:          id,
+		Style:       s.Item,
+		Draggable:   true,
+		OnDragStart: startDrag,
+		OnDragEnd:   endDrag,
+	},
+		kitex.Text("Drag "+p.Item.Label),
 	)
 })
 
