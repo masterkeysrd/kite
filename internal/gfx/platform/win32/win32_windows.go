@@ -480,6 +480,10 @@ type Window struct {
 	visible     atomic.Bool
 	pinned      atomic.Bool
 
+	// uia serves the accessibility tree to UI Automation once the engine
+	// publishes one.
+	uia atomic.Pointer[uiaBridge]
+
 	in             backend.Inbox
 	lastFrameState backend.RawWindowStateEvent
 	app            *App
@@ -1350,6 +1354,7 @@ func (w *Window) destroyWindow() {
 		return
 	}
 	w.ticks.close()
+	w.disconnectAccessibility()
 	hwnd := w.hwnd
 	if hwnd == 0 {
 		return
@@ -1827,6 +1832,13 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		w.pressedButtons = 0
 		w.emit(&backend.RawFocusEvent{Focused: false})
 		return 0
+
+	case wmGetObject:
+		if int32(lParam) == uiaRootObjectID {
+			if result, ok := w.handleGetObject(hwnd, wParam, lParam); ok {
+				return result
+			}
+		}
 
 	case wmWindowClose:
 		if w.app != nil {

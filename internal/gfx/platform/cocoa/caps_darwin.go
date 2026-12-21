@@ -22,5 +22,5 @@ func (*Window) Capabilities() backend.Caps {
 		backend.CapWindowControls | backend.CapOverlayControls | backend.CapWindowSize |
 		backend.CapWindowPosition | backend.CapDisplay | backend.CapAlwaysOnTop |
 		backend.CapFullscreen | backend.CapWindowState | backend.CapActivation |
-		backend.CapOutboundDrag
+		backend.CapOutboundDrag | backend.CapAccessibility
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -90,6 +91,8 @@ func (nativeLayerWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
 func (nativeLayerWindow) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
 	done(backend.DragEffectNone)
 }
+func (nativeLayerWindow) UpdateAccessibility(a11y.Tree)           {}
+func (nativeLayerWindow) AnnounceAccessibility(a11y.Announcement) {}
 func (nativeLayerWindow) MapPoint(_ geom.Point, done func(geom.Point, bool)) {
 	done(geom.Point{}, false)
 }

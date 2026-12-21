@@ -172,6 +172,7 @@ func NewWindow(tb testing.TB, cfg WindowConfig) *Window {
 	eng.SetCaps(target.Capabilities())
 	runtime.BindWindow(eng, target)
 	runtime.BindOutboundDrag(eng, target)
+	runtime.BindAccessibility(eng, target)
 	runtime.OnReady(eng, target.Show)
 	w := &Window{
 		document: eng,

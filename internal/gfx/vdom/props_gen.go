@@ -5,6 +5,7 @@ package vdom
 import (
 	"image"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -18,6 +19,7 @@ type ElementProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -58,6 +60,7 @@ type ButtonProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -100,6 +103,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -141,6 +145,7 @@ type TextInputProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -187,6 +192,7 @@ func (p TextInputProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -228,6 +234,7 @@ type OverlayProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -270,6 +277,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -311,6 +319,7 @@ type ImageProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -353,6 +362,7 @@ func (p ImageProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -394,6 +404,7 @@ type TableCellProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -437,6 +448,7 @@ func (p TableCellProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -478,6 +490,7 @@ type LabelProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -520,6 +533,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -561,6 +575,7 @@ type CheckboxProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -605,6 +620,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -646,6 +662,7 @@ type RadioGroupProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -690,6 +707,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -731,6 +749,7 @@ type RadioProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -774,6 +793,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -815,6 +835,7 @@ type ProgressProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -860,6 +881,7 @@ func (p ProgressProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -901,6 +923,7 @@ type DialogProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -944,6 +967,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -985,6 +1009,7 @@ type TextAreaProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -1030,6 +1055,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -1071,6 +1097,7 @@ type SelectProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -1116,6 +1143,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -1157,6 +1185,7 @@ type OptionProps struct {
 	Class                string
 	Role                 string
 	AccessibleLabel      string
+	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
 	Disabled             bool
@@ -1200,6 +1229,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,

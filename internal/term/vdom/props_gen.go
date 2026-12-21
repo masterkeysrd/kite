@@ -16,6 +16,7 @@ type ElementProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -105,6 +106,7 @@ type CanvasProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -198,6 +200,7 @@ func (p CanvasProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -288,6 +291,7 @@ type LabelProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -379,6 +383,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -469,6 +474,7 @@ type ButtonProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -562,6 +568,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -652,6 +659,7 @@ type CheckboxProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -747,6 +755,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -837,6 +846,7 @@ type RadioGroupProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -929,6 +939,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1019,6 +1030,7 @@ type RadioProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -1113,6 +1125,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1203,6 +1216,7 @@ type SelectProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -1296,6 +1310,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1386,6 +1401,7 @@ type OptionProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -1478,6 +1494,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1568,6 +1585,7 @@ type InputProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -1665,6 +1683,7 @@ func (p InputProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1755,6 +1774,7 @@ type TextAreaProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -1850,6 +1870,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1940,6 +1961,7 @@ type TDProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -2032,6 +2054,7 @@ func (p TDProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -2122,6 +2145,7 @@ type OverlayProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -2216,6 +2240,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -2306,6 +2331,7 @@ type DialogProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -2397,6 +2423,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -2487,6 +2514,7 @@ type FormProps struct {
 	Key                         string
 	ID                          string
 	Class                       string
+	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
 	Disabled                    bool
@@ -2578,6 +2606,7 @@ func (p FormProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,

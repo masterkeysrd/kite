@@ -4,6 +4,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -47,6 +48,8 @@ func (*controlsTestWindow) StartOutboundDrag(
 ) {
 	done(backend.DragEffectNone)
 }
+func (*controlsTestWindow) UpdateAccessibility(a11y.Tree)           {}
+func (*controlsTestWindow) AnnounceAccessibility(a11y.Announcement) {}
 
 // controlsTestWindow answers inline only in controls tests without a backend or app.
 type controlsTestWindow struct {

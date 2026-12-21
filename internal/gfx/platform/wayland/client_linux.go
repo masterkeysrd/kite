@@ -497,6 +497,7 @@ type Window struct {
 	transparent          bool
 	linuxCfg             backend.LinuxWindowConfig
 	env                  backend.Environment
+	a11y                 a11yHost
 	transparency         float32
 
 	surface       uintptr
@@ -2406,6 +2407,7 @@ func (w *Window) Wake() {
 // Close marks the window closed and wakes the event loop.
 func (w *Window) Close() {
 	w.closed.Store(true)
+	w.closeAccessibility()
 	w.mu.Lock()
 	waker := w.waker
 	app := w.app

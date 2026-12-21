@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -292,6 +293,14 @@ type Window interface {
 	// operation the receiver performed. Windows without CapOutboundDrag, and
 	// drags that are canceled or rejected, answer [DragEffectNone].
 	StartOutboundDrag(OutboundDrag, func(DragEffect))
+	// UpdateAccessibility publishes the latest accessibility tree from any
+	// goroutine without waiting. The window keeps its own copy, so the caller
+	// may reuse the tree. Windows without CapAccessibility ignore it.
+	UpdateAccessibility(a11y.Tree)
+	// AnnounceAccessibility asks assistive technology to speak a message from
+	// any goroutine without waiting. Windows without CapAccessibility ignore
+	// it.
+	AnnounceAccessibility(a11y.Announcement)
 }
 
 // IMECaret anchors candidate windows in logical client coordinates.

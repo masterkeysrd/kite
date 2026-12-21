@@ -59,6 +59,10 @@ const (
 	// can hand a running in-app drag to the OS so other applications can
 	// receive it.
 	CapOutboundDrag
+	// CapAccessibility reports [Window.UpdateAccessibility] and
+	// [Window.AnnounceAccessibility] support: the window exposes the app's
+	// accessibility tree to assistive technology.
+	CapAccessibility
 )
 
 var capNames = [...]string{
@@ -67,7 +71,7 @@ var capNames = [...]string{
 	"Opacity", "TitleBar", "WindowControls", "OverlayControls",
 	"HitTestRegions", "WindowSize", "WindowPosition", "Display",
 	"AlwaysOnTop", "Fullscreen", "WindowState", "Activation", "Capture",
-	"OutboundDrag",
+	"OutboundDrag", "Accessibility",
 }
 
 // Has reports whether every capability in c is present in the set.

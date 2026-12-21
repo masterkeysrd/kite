@@ -118,6 +118,9 @@ type Window struct {
 	// button that is held, which AppKit needs to start an outbound drag. It
 	// is nil while no button is held.
 	lastMouseEvent appkit.Event
+	// ax is the NSAccessibility tree the window exposes. Only the main thread
+	// touches it.
+	ax axState
 }
 
 func openWindow(opts backend.WindowOptions, appOwner *App, in backend.Inbox) (*Window, error) {
@@ -1049,6 +1052,7 @@ func (w *Window) dispose() {
 	}
 	w.displayClock.close()
 	w.rememberMouseEvent(appkit.Event{})
+	w.releaseAccessibility()
 	if w.menuBarCleanup != nil {
 		w.menuBarCleanup()
 		w.menuBarCleanup = nil

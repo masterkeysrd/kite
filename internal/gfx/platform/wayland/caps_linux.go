@@ -20,7 +20,7 @@ func (w *Window) Capabilities() backend.Caps {
 		backend.CapPanel | backend.CapChildPopupWindow | backend.CapTheme |
 		backend.CapBackdrop | backend.CapOpacity | backend.CapTitleBar |
 		backend.CapWindowControls | backend.CapWindowSize | backend.CapFullscreen |
-		backend.CapWindowState | backend.CapActivation
+		backend.CapWindowState | backend.CapActivation | backend.CapAccessibility
 	if !w.HasAppMenuHost() {
 		c &^= backend.CapAppMenu
 	}

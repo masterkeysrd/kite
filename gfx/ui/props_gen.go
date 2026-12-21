@@ -5,6 +5,7 @@ package ui
 import (
 	"image"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -23,6 +24,9 @@ type ButtonProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -98,6 +102,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -155,6 +160,9 @@ type TextInputProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -238,6 +246,7 @@ func (p TextInputProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -295,6 +304,9 @@ type OverlayProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -370,6 +382,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -427,6 +440,9 @@ type ImageProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -502,6 +518,7 @@ func (p ImageProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -560,6 +577,9 @@ type TableCellProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -637,6 +657,7 @@ func (p TableCellProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -695,6 +716,9 @@ type LabelProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -771,6 +795,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -829,6 +854,9 @@ type CheckboxProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -909,6 +937,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -967,6 +996,9 @@ type RadioGroupProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -1047,6 +1079,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -1105,6 +1138,9 @@ type RadioProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -1182,6 +1218,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -1240,6 +1277,9 @@ type ProgressProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -1322,6 +1362,7 @@ func (p ProgressProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -1380,6 +1421,9 @@ type DialogProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -1458,6 +1502,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -1516,6 +1561,9 @@ type TextAreaProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -1597,6 +1645,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -1655,6 +1704,9 @@ type SelectProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -1737,6 +1789,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,
@@ -1795,6 +1848,9 @@ type SelectOptionProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.
@@ -1872,6 +1928,7 @@ func (p SelectOptionProps) elementProps() ElementProps {
 		Class:                p.Class,
 		Role:                 p.Role,
 		AccessibleLabel:      p.AccessibleLabel,
+		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Disabled:             p.Disabled,

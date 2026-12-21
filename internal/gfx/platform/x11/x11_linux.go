@@ -281,6 +281,7 @@ type Window struct {
 	ime             inputMethod
 	ticks           xTicks
 	env             backend.Environment
+	a11y            a11yHost
 	display         uintptr
 	window          uintptr
 	connFD          int
@@ -1240,6 +1241,7 @@ func (w *Window) Close() {
 	if !w.closed.Swap(true) {
 		w.finishOutbound(backend.DragEffectNone)
 		w.closeInputMethod()
+		w.closeAccessibility()
 	}
 	w.mu.Lock()
 	waker := w.waker

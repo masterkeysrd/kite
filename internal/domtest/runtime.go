@@ -3,6 +3,7 @@ package domtest
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -12,6 +13,14 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 )
+
+// Announcement is one recorded AriaNotify call.
+type Announcement struct {
+	// Text is the announced string.
+	Text string
+	// Options are the announcement options.
+	Options dom.AriaNotifyOptions
+}
 
 // StandaloneHost provides a runtime binding with optional test dependencies.
 // Its focus manager treats every element as rendered; replace Manager before
@@ -36,6 +45,9 @@ type StandaloneHost struct {
 	Unavailable  bool
 	// ResizeObservers backs NewResizeObserver. Without it the observers are inert.
 	ResizeObservers func(dom.ResizeObserverCallback) dom.ResizeObserver
+	// announcements records AriaNotify calls for tests.
+	announceMu    sync.Mutex
+	announcements []Announcement
 	// IntersectionObservers backs NewIntersectionObserver. Without it the
 	// observers are inert.
 	IntersectionObservers func(
@@ -215,6 +227,22 @@ func (h *StandaloneHost) BindFocus() *focus.Manager {
 
 func (h *StandaloneHost) RequestAnimationFrame(func(time.Time)) func() {
 	return func() {}
+}
+
+// AriaNotify records the announcement for Announcements.
+func (h *StandaloneHost) AriaNotify(announcement string, opts dom.AriaNotifyOptions) {
+	h.announceMu.Lock()
+	defer h.announceMu.Unlock()
+
+	h.announcements = append(h.announcements, Announcement{Text: announcement, Options: opts})
+}
+
+// Announcements returns a snapshot of recorded announcements in order.
+func (h *StandaloneHost) Announcements() []Announcement {
+	h.announceMu.Lock()
+	defer h.announceMu.Unlock()
+
+	return append([]Announcement(nil), h.announcements...)
 }
 
 func (h *StandaloneHost) AssertInTask() {

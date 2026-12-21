@@ -94,11 +94,19 @@ func DispatchWindow(e *Window, raw backend.RawEvent) WindowUpdate {
 	case *backend.RawFocusEvent:
 		return WindowUpdate{Focus: e.applyWindowFocus(convertRawInput(raw))}
 	case *backend.RawCapsChangeEvent:
+		gained := r.Caps.Has(backend.CapAccessibility) && !e.Caps().Has(backend.CapAccessibility)
 		e.SetCaps(r.Caps)
 		if !r.Caps.Has(backend.CapBackdrop) {
 			e.SetBackdropActive(false)
 		}
+		if gained {
+			e.refreshAccessibility()
+		}
 		return WindowUpdate{CapsChanged: true}
+	case *backend.RawAccessibilityActionEvent:
+		e.handleAccessibilityAction(r.Request)
+
+		return WindowUpdate{}
 	case *backend.RawResizeEvent:
 		e.Resize(r.Width, r.Height, r.Scale)
 		RefreshWindowControls(e)

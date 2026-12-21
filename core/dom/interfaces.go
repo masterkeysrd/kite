@@ -112,6 +112,10 @@ type Host interface {
 	// RequestAnimationFrame runs fn once on the document loop with the frame's
 	// shared timestamp. Registration and cancellation are safe from any goroutine.
 	RequestAnimationFrame(fn func(now time.Time)) (cancel func())
+
+	// AriaNotify asks assistive technology to announce text on the host
+	// loop. Hosts without an accessibility bridge drop it.
+	AriaNotify(announcement string, opts AriaNotifyOptions)
 }
 
 // ParentNode provides public child operations on the document loop.
@@ -311,6 +315,10 @@ type Element interface {
 
 	// ScrollBy shifts the offset by the given delta on the document loop.
 	ScrollBy(dx, dy float32)
+
+	// AriaNotify forwards an announcement to the owner document's host on
+	// the document loop. An unhosted element drops it.
+	AriaNotify(announcement string, opts AriaNotifyOptions)
 
 	// GetBoundingClientRect returns the union of the element's border boxes in
 	// viewport coordinates, after scrolling and transforms, on the document
@@ -526,6 +534,10 @@ type Document interface {
 
 	// Host returns the permanent host or nil for an unhosted tree on the document loop.
 	Host() Host
+
+	// AriaNotify forwards an announcement to the host on the document loop.
+	// An unhosted tree drops it.
+	AriaNotify(announcement string, opts AriaNotifyOptions)
 
 	// ElementFromPoint returns the topmost public element at the viewport
 	// point on the document loop, or nil outside the viewport or over nothing.

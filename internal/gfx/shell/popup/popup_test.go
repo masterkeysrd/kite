@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
@@ -76,6 +77,8 @@ func (*fakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) { done(false) 
 func (*fakeWindow) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
 	done(backend.DragEffectNone)
 }
+func (*fakeWindow) UpdateAccessibility(a11y.Tree)           {}
+func (*fakeWindow) AnnounceAccessibility(a11y.Announcement) {}
 func (*fakeWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
 	done(false)
 }

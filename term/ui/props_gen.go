@@ -19,6 +19,9 @@ type CanvasProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -198,6 +201,7 @@ func (p CanvasProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -302,6 +306,9 @@ type LabelProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -477,6 +484,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -581,6 +589,9 @@ type ButtonProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -760,6 +771,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -864,6 +876,9 @@ type CheckboxProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -1047,6 +1062,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1151,6 +1167,9 @@ type RadioGroupProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -1328,6 +1347,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1432,6 +1452,9 @@ type RadioProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -1613,6 +1636,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -1717,6 +1741,9 @@ type SelectProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -1896,6 +1923,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -2000,6 +2028,9 @@ type OptionProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -2177,6 +2208,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -2281,6 +2313,9 @@ type InputProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -2468,6 +2503,7 @@ func (p InputProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -2572,6 +2608,9 @@ type TextAreaProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -2755,6 +2794,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -2859,6 +2899,9 @@ type TDProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -3036,6 +3079,7 @@ func (p TDProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -3140,6 +3184,9 @@ type OverlayProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -3321,6 +3368,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -3425,6 +3473,9 @@ type DialogProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -3600,6 +3651,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,
@@ -3704,6 +3756,9 @@ type FormProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
@@ -3879,6 +3934,7 @@ func (p FormProps) elementProps() ElementProps {
 		Key:                         p.Key,
 		ID:                          p.ID,
 		Class:                       p.Class,
+		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Disabled:                    p.Disabled,

@@ -371,6 +371,19 @@ func (d *Document) Host() dom.Host {
 	return d.runtime.Host()
 }
 
+// AriaNotify forwards an announcement to the presenting host.
+func (d *Document) AriaNotify(announcement string, opts dom.AriaNotifyOptions) {
+	d.assertInTask()
+
+	if d.runtime == nil {
+		return
+	}
+
+	if host := d.runtime.Host(); host != nil {
+		host.AriaNotify(announcement, opts)
+	}
+}
+
 // geometry returns the host's CSSOM View provider, or nil unhosted.
 func (d *Document) geometry() Geometry {
 	if d.runtime == nil {

@@ -25,6 +25,9 @@ type ElementProps struct {
 	Role string
 	// AccessibleLabel names the element for assistive technology.
 	AccessibleLabel string
+	// Aria declares typed ARIA attributes. Name the element with
+	// AccessibleLabel and set the role with Role.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from view.

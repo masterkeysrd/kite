@@ -178,13 +178,16 @@ func TestNewWindowIDIsUniqueAndNeverZero(t *testing.T) {
 }
 
 func TestCapsStringAllNamed(t *testing.T) {
-	if len(capNames) != 23 {
-		t.Fatalf("capNames has %d entries, want 23", len(capNames))
+	if len(capNames) != 24 {
+		t.Fatalf("capNames has %d entries, want 24", len(capNames))
 	}
 	if got := CapCapture.String(); got != "Capture" {
 		t.Fatalf("capture cap = %q", got)
 	}
 	if got := CapOutboundDrag.String(); got != "OutboundDrag" {
+		t.Fatalf("outbound drag cap = %q", got)
+	}
+	if got := CapAccessibility.String(); got != "Accessibility" {
 		t.Fatalf("last cap = %q", got)
 	}
 	if got := CapActivation.String(); got != "Activation" {

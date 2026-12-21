@@ -47,6 +47,8 @@ type Window struct {
 	// pixels the browser composites and the canvas is never resampled.
 	devicePx      [2]float64
 	devicePxKnown bool
+	// mirror is the hidden ARIA DOM that exposes the accessibility tree.
+	mirror ariaMirror
 }
 
 // Canvas selects the canvas element a window draws into. The zero value uses
@@ -500,6 +502,7 @@ func (w *Window) Close() {
 		w.browser.Call("cancelAnimationFrame", w.frameID)
 	}
 	w.frame.Release()
+	w.closeAccessibility()
 	for _, cleanup := range slices.Backward(w.cleanup) {
 		cleanup()
 	}

@@ -252,3 +252,123 @@ func (a *Assertion) ToNotBeFocused(msgs ...any) *Assertion {
 	a.check("focused", a.focused(), false, msgs)
 	return a
 }
+
+// ariaState snapshots the element's ARIA state, reporting non-elements.
+func (a *Assertion) ariaState() (dom.AriaState, bool) {
+	a.tb.Helper()
+	el, ok := state[dom.Element](a)
+	if !ok {
+		return dom.AriaState{}, false
+	}
+
+	return dom.AriaOf(el), true
+}
+
+// ToHaveRole checks the explicit or implicit role.
+func (a *Assertion) ToHaveRole(want dom.Role, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if s, ok := a.ariaState(); ok {
+		a.check("role", s.Role, want, msgs)
+	}
+
+	return a
+}
+
+// ToHaveAccessibleDescription checks the computed accessible description.
+func (a *Assertion) ToHaveAccessibleDescription(want string, msgs ...any) *Assertion {
+	a.tb.Helper()
+	if el, ok := state[dom.Element](a); ok {
+		a.check("accessible description", dom.AccessibleDescription(el), want, msgs)
+	}
+
+	return a
+}
+
+// ToBeExpanded checks that the element is expandable and expanded.
+func (a *Assertion) ToBeExpanded(msgs ...any) *Assertion {
+	a.tb.Helper()
+	if s, ok := a.ariaState(); ok {
+		a.check("expanded", s.Expanded, dom.ExpandedTrue, msgs)
+	}
+
+	return a
+}
+
+// ToBeCollapsed checks that the element is expandable and collapsed.
+func (a *Assertion) ToBeCollapsed(msgs ...any) *Assertion {
+	a.tb.Helper()
+	if s, ok := a.ariaState(); ok {
+		a.check("expanded", s.Expanded, dom.ExpandedFalse, msgs)
+	}
+
+	return a
+}
+
+// ToBeSelected checks that the element is selected.
+func (a *Assertion) ToBeSelected(msgs ...any) *Assertion {
+	a.tb.Helper()
+	if s, ok := a.ariaState(); ok {
+		a.check("selected", s.Selected, dom.SelectedTrue, msgs)
+	}
+
+	return a
+}
+
+// ToBeMixed checks that the checked state is mixed.
+func (a *Assertion) ToBeMixed(msgs ...any) *Assertion {
+	a.tb.Helper()
+	if s, ok := a.ariaState(); ok {
+		a.check("checked", s.Checked, dom.CheckedMixed, msgs)
+	}
+
+	return a
+}
+
+// ToBePressed checks that the toggle button is pressed.
+func (a *Assertion) ToBePressed(msgs ...any) *Assertion {
+	a.tb.Helper()
+	if s, ok := a.ariaState(); ok {
+		a.check("pressed", s.Pressed, dom.PressedTrue, msgs)
+	}
+
+	return a
+}
+
+// ToBeEnabled checks that the element is not disabled.
+func (a *Assertion) ToBeEnabled(msgs ...any) *Assertion {
+	a.tb.Helper()
+	if s, ok := a.ariaState(); ok {
+		a.check("disabled", s.Disabled, false, msgs)
+	}
+
+	return a
+}
+
+// ToBeBusy checks that aria-busy is true.
+func (a *Assertion) ToBeBusy(msgs ...any) *Assertion {
+	a.tb.Helper()
+	if s, ok := a.ariaState(); ok {
+		a.check("busy", s.Busy, true, msgs)
+	}
+
+	return a
+}
+
+// ToHaveValueNow checks aria-valuenow.
+func (a *Assertion) ToHaveValueNow(want float64, msgs ...any) *Assertion {
+	a.tb.Helper()
+	s, ok := a.ariaState()
+	if !ok {
+		return a
+	}
+
+	if !s.HasValueNow {
+		a.tb.Errorf("%T has no aria-valuenow%s", a.node, suffix(msgs))
+
+		return a
+	}
+
+	a.check("value now", s.ValueNow, want, msgs)
+
+	return a
+}

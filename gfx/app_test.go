@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
@@ -496,6 +497,8 @@ func (w *mockWaylandWindow) StartOutboundDrag(
 ) {
 	w.base.enqueue(func() { done(backend.DragEffectNone) })
 }
+func (w *mockWaylandWindow) UpdateAccessibility(a11y.Tree)           {}
+func (w *mockWaylandWindow) AnnounceAccessibility(a11y.Announcement) {}
 
 func (w *mockWaylandWindow) ID() backend.WindowID              { return w.base.ID() }
 func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.Size() }

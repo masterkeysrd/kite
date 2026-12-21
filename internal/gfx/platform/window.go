@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -95,6 +96,10 @@ type Window interface {
 	// StartOutboundDrag hands a drag to the OS and reports the operation the
 	// receiver performed, or backend.DragEffectNone when unsupported.
 	StartOutboundDrag(backend.OutboundDrag, func(backend.DragEffect))
+	// UpdateAccessibility queues a copy of the tree for the native bridge.
+	UpdateAccessibility(a11y.Tree)
+	// AnnounceAccessibility queues a spoken message for the native bridge.
+	AnnounceAccessibility(a11y.Announcement)
 	// SetColorSchemePreference queues the requested appearance.
 	SetColorSchemePreference(theme.Preference)
 	// SetControlRegions copies the hit regions before dispatch.
@@ -161,6 +166,11 @@ type Native interface {
 	// thread if the session outlives the call. A platform without
 	// backend.CapOutboundDrag calls done with backend.DragEffectNone.
 	StartOutboundDrag(backend.OutboundDrag, func(backend.DragEffect))
+	// UpdateAccessibility replaces the tree exposed to assistive technology
+	// on the window thread. The tree is owned by the callee.
+	UpdateAccessibility(a11y.Tree)
+	// AnnounceAccessibility speaks a message on the window thread.
+	AnnounceAccessibility(a11y.Announcement)
 	// BackdropActive reads the native effect on the window thread before GPU validation.
 	BackdropActive() bool
 	// PlacePopup assigns a child role or returns false if unavailable.
@@ -497,6 +507,25 @@ func (w *Commands) StartOutboundDrag(req backend.OutboundDrag, done func(backend
 		}
 
 		w.n.StartOutboundDrag(req, done)
+	})
+}
+
+// UpdateAccessibility: any goroutine; runs on the window system's thread; never waits.
+func (w *Commands) UpdateAccessibility(tree a11y.Tree) {
+	tree = tree.Clone()
+	w.post(func() {
+		if !w.closed && w.Facts().Caps.Has(backend.CapAccessibility) {
+			w.n.UpdateAccessibility(tree)
+		}
+	})
+}
+
+// AnnounceAccessibility: any goroutine; runs on the window system's thread; never waits.
+func (w *Commands) AnnounceAccessibility(msg a11y.Announcement) {
+	w.post(func() {
+		if !w.closed && w.Facts().Caps.Has(backend.CapAccessibility) {
+			w.n.AnnounceAccessibility(msg)
+		}
 	})
 }
 

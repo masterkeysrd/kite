@@ -369,6 +369,7 @@ func registerView() error {
 		protocols = append(protocols, p)
 	}
 	methods = append(methods, dropMethods()...)
+	methods = append(methods, axViewMethods()...)
 
 	var err error
 	viewClass, err = objc.RegisterClass(

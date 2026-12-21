@@ -1,6 +1,7 @@
 package platformtest
 
 import (
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -107,3 +108,9 @@ func (Window) SetBackdrop(_ theme.Backdrop, done func(bool)) { done(false) }
 func (Window) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
 	done(backend.DragEffectNone)
 }
+
+// UpdateAccessibility ignores the tree.
+func (Window) UpdateAccessibility(a11y.Tree) {}
+
+// AnnounceAccessibility ignores the message.
+func (Window) AnnounceAccessibility(a11y.Announcement) {}

@@ -266,6 +266,134 @@ func (dl *DocumentLayout[S, C, Surf]) collect(c *fragmentCollector, n dom.Node) 
 	return c.count > 0
 }
 
+// CollectElementBounds fills out with the post-transform viewport bounding
+// rectangle of every rendered element in one top-down O(N) pass.
+func (dl *DocumentLayout[S, C, Surf]) CollectElementBounds(out map[dom.Element]geom.Rect) {
+	dl.EnsureFreshLayout()
+
+	p := dl.pipeline
+	dirty := p.View.HasDirty(paintFlags)
+	hasTransforms := p.TransformOffset != nil &&
+		(dirty || p.HasAnyTransform == nil || p.HasAnyTransform())
+
+	var transform func(render.Object, geom.Size) geom.Point
+	if hasTransforms {
+		transform = p.TransformOffset
+	}
+
+	w := elementBoundsWalker{
+		out:       out,
+		scale:     p.QuantumScale,
+		invScale:  1 / p.QuantumScale,
+		transform: transform,
+	}
+
+	w.walk(p.View.Fragment(), dl.rootOffset())
+
+	for _, overlay := range p.View.Overlays() {
+		w.walk(overlay.Fragment(), overlay.Offset())
+	}
+}
+
+type elementBoundsWalker struct {
+	out       map[dom.Element]geom.Rect
+	scale     float32
+	invScale  float32
+	transform func(render.Object, geom.Size) geom.Point
+}
+
+func (w *elementBoundsWalker) walk(frag *layout.Fragment, origin layout.Point) {
+	if frag == nil {
+		return
+	}
+
+	own := w.shiftedOrigin(frag, origin)
+	w.recordFragment(frag, own)
+
+	childOrigin, _ := frag.ChildViewportAtScale(own, layout.InfiniteRect(), w.scale)
+	for _, link := range frag.Children {
+		w.walk(link.Fragment, addPoints(childOrigin, link.Offset))
+	}
+}
+
+func (w *elementBoundsWalker) shiftedOrigin(
+	frag *layout.Fragment,
+	origin layout.Point,
+) layout.Point {
+	if w.transform == nil || frag.Node == nil {
+		return origin
+	}
+
+	ro, ok := frag.Node.(render.Object)
+	if !ok {
+		return origin
+	}
+
+	size := geom.Size{
+		Width:  float32(frag.Size.Width) * w.invScale,
+		Height: float32(frag.Size.Height) * w.invScale,
+	}
+	shift := w.transform(ro, size)
+	if shift.X == 0 && shift.Y == 0 {
+		return origin
+	}
+
+	return addPoints(origin, layout.Point{
+		X: layout.Unit(shift.X * w.scale),
+		Y: layout.Unit(shift.Y * w.scale),
+	})
+}
+
+func (w *elementBoundsWalker) recordFragment(frag *layout.Fragment, own layout.Point) {
+	if frag.Node == nil {
+		return
+	}
+
+	ro, ok := frag.Node.(render.Object)
+	if !ok {
+		return
+	}
+
+	rect := geom.Rect{
+		Origin: geom.Point{
+			X: float32(own.X) * w.invScale,
+			Y: float32(own.Y) * w.invScale,
+		},
+		Size: geom.Size{
+			Width:  float32(frag.Size.Width) * w.invScale,
+			Height: float32(frag.Size.Height) * w.invScale,
+		},
+	}
+
+	if el, ok := ro.LogicalNode().(dom.Element); ok {
+		w.record(el, rect)
+	}
+
+	if len(frag.Text) == 0 {
+		return
+	}
+
+	for cur := ro.Parent(); cur != nil; cur = cur.Parent() {
+		ls := cur.LayoutStyle()
+		if ls == nil || ls.Display != layout.DisplayInline {
+			break
+		}
+		if el, ok := cur.LogicalNode().(dom.Element); ok {
+			w.record(el, rect)
+		}
+	}
+}
+
+func (w *elementBoundsWalker) record(el dom.Element, rect geom.Rect) {
+	if prev, ok := w.out[el]; ok {
+		w.out[el] = unionGeomRects(prev, rect)
+
+		return
+	}
+
+	w.out[el] = rect
+}
+
 // BoundingClientRect returns the union of n's boxes in viewport coordinates
 // after scroll and transforms.
 func (dl *DocumentLayout[S, C, Surf]) BoundingClientRect(n dom.Node) (geom.Rect, bool) {

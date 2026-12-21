@@ -451,6 +451,17 @@ func (e *Element) geometry() Geometry {
 	return nil
 }
 
+// AriaNotify forwards an announcement to the owner document's host.
+func (e *Element) AriaNotify(announcement string, opts dom.AriaNotifyOptions) {
+	e.assertInTask()
+
+	if r := runtimeFor(e.ownerDocument); r != nil {
+		if host := r.Host(); host != nil {
+			host.AriaNotify(announcement, opts)
+		}
+	}
+}
+
 func (e *Element) GetBoundingClientRect() (geom.Rect, bool) {
 	e.assertInTask()
 

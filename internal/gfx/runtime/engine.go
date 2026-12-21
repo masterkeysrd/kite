@@ -277,6 +277,7 @@ type Window struct {
 	painter       *paint.Painter
 	selectionDrag engine.SelectionDrag
 	drag          engine.DragSession
+	a11y          accessibility
 	ghostShown    bool
 
 	// Native frame binding for the active session.
@@ -1275,6 +1276,10 @@ func PresentCount(e *Window) uint64 {
 
 // AfterFrame invokes window frame observers on the loop.
 func (e *Window) AfterFrame() {
+	if e.a11y.publish != nil {
+		e.loop.Invoke(e.a11y.publish)
+	}
+
 	e.mu.Lock()
 	callbacks := append([]func(){}, e.frames...)
 	e.mu.Unlock()

@@ -170,6 +170,7 @@ type desktop struct {
 	// nativeOpacity holds the titles of windows that apply opacity natively.
 	nativeOpacity map[string]bool
 	outbound      []*outboundDrag
+	access        accessibility
 	wake          chan struct{}
 	announced     int
 	opened        chan *Window
@@ -220,7 +221,7 @@ func (a *desktop) CreateWindow(
 	hosted := a.hostAppMenu
 	hide := a.hide | a.hideByTitle[opts.Title]
 	opacity := a.nativeOpacity[opts.Title]
-	caps := a.cfg.Caps | backend.CapOutboundDrag
+	caps := a.cfg.Caps | backend.CapOutboundDrag | backend.CapAccessibility
 	if a.popupWindows {
 		caps |= backend.CapChildPopupWindow
 	}

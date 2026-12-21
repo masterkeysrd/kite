@@ -59,6 +59,9 @@ func updateElementBase(el element.Element, old, new *ElementProps) {
 			dis.SetDisabled(new.Disabled)
 		}
 	}
+	if old.Aria != new.Aria {
+		dom.WriteAria(el, new.Aria)
+	}
 	if old.Draggable != new.Draggable {
 		el.SetDraggable(new.Draggable)
 	}

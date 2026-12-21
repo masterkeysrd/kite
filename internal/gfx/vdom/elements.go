@@ -15,6 +15,7 @@ func apply(el element.Element, p ElementProps) {
 	el.SetHidden(p.Hidden)
 	el.SetRole(p.Role)
 	el.SetAccessibleLabel(p.AccessibleLabel)
+	dom.WriteAria(el, p.Aria)
 	if d, ok := el.(dom.Disableable); ok {
 		d.SetDisabled(p.Disabled)
 	}

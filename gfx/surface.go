@@ -320,6 +320,15 @@ func (s *surface) OnFrameRendered(fn func()) {
 	}
 }
 
+// AriaNotify forwards an announcement to the window host.
+func (s *surface) AriaNotify(announcement string, opts dom.AriaNotifyOptions) {
+	if s.destroyed.Load() {
+		return
+	}
+
+	s.host.AriaNotify(announcement, opts)
+}
+
 // RequestAnimationFrame queues a one-shot callback and returns its cancellation.
 func (s *surface) RequestAnimationFrame(fn func(time.Time)) func() {
 	if s.destroyed.Load() {

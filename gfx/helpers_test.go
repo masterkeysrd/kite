@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
@@ -167,7 +168,9 @@ func (w *mockPlatformWindow) StartOutboundDrag(
 ) {
 	w.enqueue(func() { done(backend.DragEffectNone) })
 }
-func (w *mockPlatformWindow) Show() { w.enqueue(w.show) }
+func (w *mockPlatformWindow) UpdateAccessibility(a11y.Tree)           {}
+func (w *mockPlatformWindow) AnnounceAccessibility(a11y.Announcement) {}
+func (w *mockPlatformWindow) Show()                                   { w.enqueue(w.show) }
 func (w *mockPlatformWindow) show() {
 	w.shows.Add(1)
 	w.mu.Lock()

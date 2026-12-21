@@ -698,6 +698,9 @@ func (e *Terminal) RequestFrame() {
 	e.loop.Wake()
 }
 
+// AriaNotify drops the announcement; terminals have no accessibility bridge.
+func (e *Terminal) AriaNotify(string, dom.AriaNotifyOptions) {}
+
 func (e *Terminal) RequestAnimationFrame(fn func(time.Time)) func() {
 	return e.loop.RequestAnimationFrame(fn)
 }

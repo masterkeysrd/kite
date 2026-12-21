@@ -60,13 +60,19 @@ func (q Queries) elements(match func(dom.Element) bool) []dom.Element {
 // QueryAllByRole returns matches in document order. An empty name accepts any name.
 func (q Queries) QueryAllByRole(role dom.Role, name string) []dom.Element {
 	return q.elements(func(el dom.Element) bool {
+		if dom.IsAriaHidden(el) {
+			return false
+		}
+
 		return dom.RoleOf(el) == role && (name == "" || dom.AccessibleName(el) == name)
 	})
 }
 
 // QueryAllByLabelText returns controls named by a label or aria-label.
 func (q Queries) QueryAllByLabelText(name string) []dom.Element {
-	return q.elements(func(el dom.Element) bool { return name != "" && dom.LabelText(el) == name })
+	return q.elements(func(el dom.Element) bool {
+		return name != "" && !dom.IsAriaHidden(el) && dom.LabelText(el) == name
+	})
 }
 
 // QueryAllByID returns all public elements with the given ID.

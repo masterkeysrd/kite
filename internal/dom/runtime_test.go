@@ -146,6 +146,7 @@ func (*testHost) AssertInTask()                                {}
 func (*testHost) Scrolled(dom.Node, geom.Point, geom.Point)    {}
 func (*testHost) SelectionChanged(dom.Document)                {}
 func (*testHost) RequestAnimationFrame(func(time.Time)) func() { return func() {} }
+func (*testHost) AriaNotify(string, dom.AriaNotifyOptions)     {}
 
 func (h *testHost) DispatchState() DispatchState {
 	return DispatchState{DispatchScratch: &h.scratch}

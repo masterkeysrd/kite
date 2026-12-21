@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/a11y"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
@@ -197,6 +198,8 @@ func (w *runFakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
 func (w *runFakeWindow) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
 	w.enqueue(func() { done(backend.DragEffectNone) })
 }
+func (w *runFakeWindow) UpdateAccessibility(a11y.Tree)           {}
+func (w *runFakeWindow) AnnounceAccessibility(a11y.Announcement) {}
 
 type runFakeWindow struct {
 	backend *runFakeApp

@@ -17,6 +17,9 @@ type ElementProps struct {
 	ID string
 	// Class sets the element's class attribute.
 	Class string
+	// Aria declares typed ARIA attributes. Set the role and aria-label
+	// through Attributes.
+	Aria dom.AriaProps
 	// Style supplies the element's author-defined style.
 	Style style.Style
 	// Hidden hides the element from layout and paint.
