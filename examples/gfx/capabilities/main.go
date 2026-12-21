@@ -322,6 +322,9 @@ var TabContent = kitex.FC("TabContent", func(p TabContentProps) kitex.Node {
 		kitex.If(tab == tabObservers, func() kitex.Node {
 			return ObserversTab.Props(ObserversTabProps{Store: p.Store})
 		}),
+		kitex.If(tab == tabAnimA11y, func() kitex.Node {
+			return AnimA11yTab.Props(AnimA11yTabProps{Store: p.Store})
+		}),
 		kitex.If(tab == tabOpen, func() kitex.Node {
 			return OpenCard.Props(OpenCardProps{Store: p.Store, Actions: p.Actions})
 		}),
@@ -346,6 +349,7 @@ var capabilitySections = []demoutil.NavItem{
 	{ID: string(tabClipboard), Label: "Clipboard", Title: "Clipboard"},
 	{ID: string(tabDnD), Label: "Pointer & DnD", Title: "Pointer & DnD"},
 	{ID: string(tabObservers), Label: "Observers", Title: "Observers & View"},
+	{ID: string(tabAnimA11y), Label: "Animations & A11y", Title: "Animations & A11y"},
 	{ID: string(tabOpen), Label: "Open", Title: "Open"},
 }
 

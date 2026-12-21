@@ -82,6 +82,7 @@ const (
 	tabClipboard sectionTab = "clipboard"
 	tabDnD       sectionTab = "dnd"
 	tabObservers sectionTab = "observers"
+	tabAnimA11y  sectionTab = "anima11y"
 	tabOpen      sectionTab = "open"
 )
 
