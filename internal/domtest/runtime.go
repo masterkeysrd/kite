@@ -48,12 +48,33 @@ type StandaloneHost struct {
 	// announcements records AriaNotify calls for tests.
 	announceMu    sync.Mutex
 	announcements []Announcement
+	// CloseWatchers backs NewCloseWatcher. Without it the watchers are inert.
+	CloseWatchers func(dom.CloseWatcherOptions) dom.CloseWatcher
 	// IntersectionObservers backs NewIntersectionObserver. Without it the
 	// observers are inert.
 	IntersectionObservers func(
 		dom.IntersectionObserverCallback,
 		dom.IntersectionObserverInit,
 	) (dom.IntersectionObserver, error)
+}
+
+// inertCloseWatcher never closes; it stands in when a fixture has no host
+// close requests.
+type inertCloseWatcher struct{ dom.EventTarget }
+
+var _ dom.CloseWatcher = inertCloseWatcher{}
+
+func (inertCloseWatcher) RequestClose() {}
+func (inertCloseWatcher) Close()        {}
+func (inertCloseWatcher) Destroy()      {}
+
+// NewCloseWatcher returns the CloseWatchers hook's watcher, or an inert one.
+func (h *StandaloneHost) NewCloseWatcher(opts dom.CloseWatcherOptions) dom.CloseWatcher {
+	if h.CloseWatchers != nil {
+		return h.CloseWatchers(opts)
+	}
+
+	return inertCloseWatcher{EventTarget: h.NewEventTarget()}
 }
 
 // inertIntersectionObserver observes nothing; it stands in when a fixture has

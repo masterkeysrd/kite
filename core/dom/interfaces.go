@@ -87,6 +87,10 @@ type Host interface {
 	// or the first future abort. Use signals on this loop. Nil inputs are
 	// ignored; with no inputs the signal never aborts.
 	AnySignal(signals ...AbortSignal) AbortSignal
+	// NewCloseWatcher creates a watcher that receives this host's close
+	// requests, such as Escape, on this host's loop. Watchers created
+	// without a user activation share one group and close together.
+	NewCloseWatcher(opts CloseWatcherOptions) CloseWatcher
 	// NewMutationObserver creates an observer whose callback runs on this
 	// host's loop at the next microtask checkpoint after a mutation.
 	NewMutationObserver(callback MutationCallback) MutationObserver

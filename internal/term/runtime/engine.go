@@ -102,6 +102,9 @@ type Terminal struct {
 
 	focusManager *focus.Manager
 
+	// closeWatchers routes close requests such as Escape to watchers.
+	closeWatchers *engine.CloseWatcherManager
+
 	// backend is the output target.
 	backend backend.Backend
 
@@ -400,6 +403,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		provider = &ClipboardProxy{e: e}
 	}
 
+	e.closeWatchers = engine.NewCloseWatcherManager(e.loop.AssertInTask)
 	clipboardTarget := e.NewEventTarget()
 
 	e.clipboard.provider = provider
@@ -469,6 +473,11 @@ func (e *Terminal) ViewportSize() geom.Size {
 
 // Document returns the logical document root.
 func (e *Terminal) Document() dom.Document { return e.document }
+
+// NewCloseWatcher creates a watcher for the terminal's close requests.
+func (e *Terminal) NewCloseWatcher(opts dom.CloseWatcherOptions) dom.CloseWatcher {
+	return e.closeWatchers.New(e, opts)
+}
 
 // NewResizeObserver creates an observer of element sizes in the terminal.
 func (e *Terminal) NewResizeObserver(cb dom.ResizeObserverCallback) dom.ResizeObserver {
@@ -1400,6 +1409,10 @@ func (e *Terminal) clearActiveElements() {
 // A prevented pointerdown holds back the compatibility mouse events of the
 // press.
 func (e *Terminal) dispatchPointerEvent(ev *event.PointerEvent, target event.EventTarget) {
+	if engine.GrantsUserActivation(ev) {
+		e.closeWatchers.NotifyUserActivation()
+	}
+
 	toDocument := ev.Type() == event.EventPointerUp || ev.Type() == event.EventLostPointerCapture
 	if target == nil && toDocument && e.document != nil {
 		internaldom.Dispatch(e.document, ev, nodeAncestorPath(e.document))
@@ -1434,6 +1447,10 @@ func (e *Terminal) dispatchMouseEvent(
 	target event.EventTarget,
 	deliver bool,
 ) {
+	if deliver && engine.GrantsUserActivation(ev) {
+		e.closeWatchers.NotifyUserActivation()
+	}
+
 	if ev.Type() == event.EventMouseUp && ev.Button == event.ButtonLeft {
 		e.clearActiveElements()
 	}
@@ -1587,9 +1604,17 @@ func (e *Terminal) dispatchKeyEvent(ev *event.KeyEvent, target event.EventTarget
 		path = []event.EventTarget{e.document}
 	}
 
+	if engine.GrantsUserActivation(ev) {
+		e.closeWatchers.NotifyUserActivation()
+	}
+
 	internaldom.Dispatch(e.document, ev, path)
 	if ev.Type() == event.EventKeyDown && !ev.IsComposing && !ev.DefaultPrevented() {
 		e.handleDefaultKeyAction(ev)
+
+		if ev.MatchString("escape") {
+			e.closeWatchers.RequestCloseTop()
+		}
 
 		if action, ok := internalevent.ClipboardActionForTerminalKey(ev.Key); ok {
 			e.runClipboardAction(action, "", false)

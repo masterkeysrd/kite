@@ -1,6 +1,7 @@
 package termtest_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -149,4 +150,47 @@ func TestIntersectionObserverDeliversOnTerminalLoop(t *testing.T) {
 	}
 
 	observer.Disconnect()
+}
+
+func TestCloseWatcherEscape(t *testing.T) {
+	tests := []struct {
+		name          string
+		preventKey    bool
+		preventCancel bool
+		want          []string
+	}{
+		{name: "escape closes", want: []string{"cancel", "close"}},
+		{name: "prevented cancel keeps open", preventCancel: true, want: []string{"cancel"}},
+		{name: "prevented keydown skips watcher", preventKey: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := termtest.New(t, termtest.Config{})
+			doc := env.Document()
+			watcher := doc.Host().NewCloseWatcher(dom.CloseWatcherOptions{})
+
+			var got []string
+			watcher.AddEventListener(event.EventCancel, func(ev dom.Event) {
+				got = append(got, "cancel")
+				if tt.preventCancel {
+					ev.PreventDefault()
+				}
+			})
+			watcher.AddEventListener(event.EventClose, func(dom.Event) {
+				got = append(got, "close")
+			})
+			doc.AddEventListener(event.EventKeyDown, func(ev dom.Event) {
+				if tt.preventKey {
+					ev.PreventDefault()
+				}
+			})
+
+			env.Press("esc")
+
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("events = %v, want %v", got, tt.want)
+			}
+		})
+	}
 }

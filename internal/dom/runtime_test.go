@@ -27,6 +27,16 @@ func (h *testHost) realm() Realm {
 
 func (h *testHost) NewEventTarget() dom.EventTarget { return h.realm().NewEventTarget() }
 
+type inertCloseWatcher struct{ dom.EventTarget }
+
+func (inertCloseWatcher) RequestClose() {}
+func (inertCloseWatcher) Close()        {}
+func (inertCloseWatcher) Destroy()      {}
+
+func (h *testHost) NewCloseWatcher(dom.CloseWatcherOptions) dom.CloseWatcher {
+	return inertCloseWatcher{EventTarget: h.NewEventTarget()}
+}
+
 func (h *testHost) NewAbortController() dom.AbortController {
 	return h.realm().NewAbortController()
 }

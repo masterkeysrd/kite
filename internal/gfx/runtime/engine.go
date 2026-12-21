@@ -270,6 +270,7 @@ type Window struct {
 	loop          engine.Loop[backend.RawEvent]
 	sched         *engine.Scheduler
 	clipQueue     engine.ClipboardQueue
+	closeWatchers *engine.CloseWatcherManager
 	focus         *focus.Manager
 	eventHost     dom.Host
 	steppedApp    event.EventTarget
@@ -600,6 +601,7 @@ func (e *Window) initLoop(version uint64) {
 	}
 	e.loop.SetDone(e.stopReq)
 	e.realm = internaldom.HostRealm(e, e.loop.DispatchState, e.loop.ScheduleTimeout)
+	e.closeWatchers = engine.NewCloseWatcherManager(e.loop.AssertInTask)
 	clipboardTarget := e.NewEventTarget()
 	e.options.Platform = e.options.Platform.bindClipboard(
 		e.sched,
@@ -865,6 +867,11 @@ func NotifyClose(e *Window) {
 
 func (e *Window) Document() dom.Document {
 	return e.doc
+}
+
+// NewCloseWatcher creates a watcher for the window's close requests.
+func (e *Window) NewCloseWatcher(opts dom.CloseWatcherOptions) dom.CloseWatcher {
+	return e.closeWatchers.New(e, opts)
 }
 
 // NewResizeObserver creates an observer of element sizes in the window.

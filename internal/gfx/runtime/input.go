@@ -295,6 +295,10 @@ func (e *Window) deliverComposition(n dom.Node, result input.Result) {
 }
 
 func (e *Window) deliver(n dom.Node, ev event.Event) (keyConsumed bool) {
+	if engine.GrantsUserActivation(ev) {
+		e.closeWatchers.NotifyUserActivation()
+	}
+
 	path := internaldom.AppendEventPath(nil, n)
 	for _, cur := range path {
 		if d, ok := cur.(dom.Disableable); ok && d.IsDisabled() {
@@ -353,6 +357,12 @@ func (e *Window) keyDownDefault(v *event.KeyEvent) bool {
 	}
 	if e.defaultKeyAction(v) {
 		return true
+	}
+
+	if v.MatchString("escape") {
+		e.closeWatchers.RequestCloseTop()
+
+		return false
 	}
 
 	primaryMeta := e.Platform().Traits().ShortcutOS == shortcutOSDarwin

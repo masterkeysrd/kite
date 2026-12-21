@@ -115,6 +115,11 @@ func (s *surface) AnySignal(signals ...dom.AbortSignal) dom.AbortSignal {
 	return s.host.AnySignal(signals...)
 }
 
+// NewCloseWatcher creates a watcher for this surface's close requests.
+func (s *surface) NewCloseWatcher(opts dom.CloseWatcherOptions) dom.CloseWatcher {
+	return s.host.NewCloseWatcher(opts)
+}
+
 // NewResizeObserver creates an observer of element sizes in this surface.
 func (s *surface) NewResizeObserver(cb dom.ResizeObserverCallback) dom.ResizeObserver {
 	return s.host.NewResizeObserver(cb)
