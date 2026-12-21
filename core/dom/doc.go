@@ -101,8 +101,11 @@
 // lostpointercapture. [Element.Draggable] and [Element.SetDraggable] mark an
 // element as an HTML drag source.
 //
-// [RoleOf] and [AccessibleName] expose public element semantics for
-// accessibility and testing. Match DOM exceptions with errors.Is against
+// [RoleOf], [AriaOf], [AccessibleName] and [AccessibleDescription] expose
+// public element semantics for accessibility and testing, [IsAriaHidden]
+// reports whether an element or an ancestor is hidden from assistive
+// technology, and [Document.AriaNotify] asks the host to announce a message.
+// Match DOM exceptions with errors.Is against
 // [Error] constants such as [AbortError] or [RangeError], and wrap them with
 // fmt.Errorf and %w to add context without losing the exception name.
 package dom

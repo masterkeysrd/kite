@@ -486,6 +486,7 @@ There is no separate scroll element: any `Box` scrolls when it has a constrained
 | Property | Type | Description |
 | --- | --- | --- |
 | `AccessibleLabel` | `string` | Names the element for assistive technology. |
+| `Aria` | `dom.AriaProps` | Declares typed ARIA attributes. Name the element with AccessibleLabel and set the role with Role. |
 | `Class` | `string` | Sets the element's class attribute. |
 | `Disabled` | `bool` | Sets the disabled state on elements that support it. |
 | `Draggable` | `bool` | Makes the element a drag source. |

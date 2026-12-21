@@ -59,13 +59,14 @@ Attach a declarative `*style.Animation` for repeating or paint-only motion (`Tra
 
 <kite-example port="gfx" name="doc-styling-animation" reactive="doc-styling-animation-reactive" imperative="doc-styling-animation-imperative" title="Declarative paint-only animation" hint="Pause or resume the alternating sweep animation."></kite-example>
 
-For one-shot imperative transitions on layout or paint properties, call `el.Animate(from, to, opts)` on a mounted element:
+For one-shot imperative transitions on layout or paint properties, call `el.Animate(keyframes, opts)` on a mounted element:
 
 ```go
 card.Animate(
-	style.S().Opacity(0),
-	style.S().Opacity(1),
-	animation.Options{Duration: 200 * time.Millisecond},
+	animation.FromTo(style.S().Opacity(0), style.S().Opacity(1)),
+	animation.KeyframeOptions{
+		EffectTiming: animation.EffectTiming{Duration: 200 * time.Millisecond},
+	},
 )
 ```
 

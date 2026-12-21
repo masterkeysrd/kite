@@ -510,6 +510,7 @@ See [Clipboard](../platforms/clipboard.md).
 
 | Property | Type | Description |
 | --- | --- | --- |
+| `Aria` | `dom.AriaProps` | Declares typed ARIA attributes. Set the role and aria-label through Attributes. |
 | `Attributes` | `map[string]string` | Sets arbitrary string attributes on the element. |
 | `Class` | `string` | Sets the element's class attribute. |
 | `CursorNavigable` | `bool` | Enables spatial cursor navigation for this element. |

@@ -128,6 +128,16 @@ load the `dom-operations` skill.
 **Animation**
 - `RequestAnimationFrame` callbacks are cancellable one-shots; the engine snapshots the queue
   per frame and passes one host timestamp to the whole batch.
-- `animation.Play(win, animator)` drives tweens; the engine never owns animator state.
-- `el.Animate(from, to, opts)` interpolates sparse styles, preserves unrelated author styles,
-  and stops when the element disconnects.
+- `animation.New` builds a Web Animations `*Animation` on the host's frame scheduler; the engine
+  never owns animation state, and stepped clocks drive it with no sleeps.
+- `el.Animate(keyframes, opts)` follows Web Animations. Each animation owns a style layer
+  (`animLayers`, nil when idle) that `RawStyle()` merges over the author style, so layers
+  compose without clobbering each other and `Cancel`, disconnect and an unfilled finish
+  restore it. Only `CommitStyles` writes `rawStyle`; `Style` never clears layers.
+  `GetAnimations()` and `animation.GetAnimations(doc)` list live animations.
+
+**Accessibility**
+- `dom.AriaOf`, `AccessibleName`, `AccessibleDescription` and `IsAriaHidden` read semantics from
+  public attributes and implicit control state. `Document.AriaNotify` forwards to the host.
+- `core/a11y` holds the port-neutral tree snapshot, action requests and announcements. The engine
+  projects the tree and handles actions on the document loop; backends only publish and relay.

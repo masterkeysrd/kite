@@ -4,11 +4,8 @@ Package `animation` provides a generic, imperative framework for property interp
 
 ## 🚀 Key Concepts
 
-### Animator
-The core interface for any time-based animation: `Tick(dt time.Duration) bool` advances the animation and reports whether it has finished.
-
-### Tween
-A `Tween[T]` is a concrete implementation of `Animator` that interpolates a value of type `T` from a `Start` value to an `End` value over a specific `Duration`.
+### Animation
+`animation.New(host, animation.KeyframeEffect[S]{...})` creates and plays a W3C Web Animations `Animation` over typed `Keyframe[S]` stops, with `EffectTiming` (delay, fill, iterations, direction, easing), play/pause/reverse/finish/cancel, finish and cancel events, and `Ready`/`Finished` promises.
 
 ### Easing Functions
 Easing functions control the rate of change of a parameter over time. The package includes several common easing functions:
@@ -25,22 +22,28 @@ Interpolators define how to calculate a value between two points given a progres
 
 ## 🛠 Usage Example
 
-For style changes, call `el.Animate(from, to, animation.Options{Duration: time.Second})` on an element; each port animates its own `Style` (terminal cells or GFX logical pixels). See the [animation example](../../examples/term/animation/).
+For style changes, call `el.Animate(animation.FromTo(from, to), animation.KeyframeOptions{...})` on an element; each port animates its own `Style` (terminal cells or GFX logical pixels). See the [animation example](../../examples/term/animation/).
 
-For other values, schedule an `Animator` on a frame clock. Both ports' hosts satisfy `animation.FrameScheduler`: the terminal app (`*term.App`) and a GFX window, panel or popup handle:
+For other values, animate a typed value with `animation.New` and apply it in `Apply`. Both ports' hosts satisfy `animation.FrameScheduler`; pass the document's `dom.Host`:
 
 ```go
-// countUp runs on any port: both hosts satisfy animation.FrameScheduler.
-func countUp(win animation.FrameScheduler, update func(int)) *animation.Playback {
-    return animation.Play(win, animation.Int(0, 100, time.Second, update))
+func countUp(host dom.Host, update func(int)) *animation.Animation {
+    return animation.New(host, animation.KeyframeEffect[int]{
+        Keyframes:   animation.FromTo(0, 100),
+        Interpolate: animation.IntInterpolator,
+        Apply:       update,
+        Options: animation.KeyframeOptions{
+            EffectTiming: animation.EffectTiming{Duration: time.Second},
+        },
+    })
 }
 ```
 
-Playback requests one frame at a time. `Cancel()` prevents further ticks, and `IsDone()` reports completion or cancellation. Use `win.RequestAnimationFrame(fn)` directly for a single frame timestamp.
+Call `Cancel()` on the returned `Animation` to stop it; `Finished()` settles on completion.
 
 ## Examples
 
-- [`examples/term/animation`](../../examples/term/animation/): tweens and style animation (`go run ./examples/term/animation`).
+- [`examples/term/animation`](../../examples/term/animation/): style animation (`go run ./examples/term/animation`).
 
 ## Learn more
 

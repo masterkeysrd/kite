@@ -131,6 +131,12 @@ Coordinates are logical pixels in window space.
 | `ToBeDisabled(want)` | Read-only disabled state from `dom.DisabledState` |
 | `ToBeFocused()` / `ToNotBeFocused()` | Focus in the owning document |
 | `ToBeChecked(want)` | Checked state from `dom.Checkable`, independent of the form value |
+| `ToHaveRole(role)` | Explicit or implicit role |
+| `ToHaveAccessibleDescription(want)` | `aria-describedby`, then `aria-description` |
+| `ToBeExpanded()` / `ToBeCollapsed()` | `aria-expanded` is true / false |
+| `ToBeSelected()` / `ToBePressed()` / `ToBeMixed()` | `aria-selected`, `aria-pressed` true; `aria-checked` mixed |
+| `ToBeEnabled()` / `ToBeBusy()` | Not disabled; `aria-busy` is true |
+| `ToHaveValueNow(want)` | `aria-valuenow` |
 | `ToHaveClass(class)` | The entire class string |
 | `ToHaveChildCount(n)` / `ToHaveChildrenText(texts)` | Direct public children in order |
 

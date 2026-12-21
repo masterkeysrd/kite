@@ -3,11 +3,13 @@ title: Animation
 description: Animate values and styles on the terminal and GFX ports using the engine frame clock.
 ---
 
-Animation is shared by the terminal and GFX ports. `core/animation` supplies tweens, easings, and `animation.Play`. Each port supplies its own style package, so the style you animate and the units differ; live previews below offer both **Terminal** and **GFX** tabs.
+Animation is shared by the terminal and GFX ports. `core/animation` supplies the Web Animations model (`animation.New`), easings and interpolators. Each port supplies its own style package, so the style you animate and the units differ; live previews below offer both **Terminal** and **GFX** tabs.
 
 ## Animate element styles
 
-Pass two sparse styles to `el.Animate(from, to, animation.Options{Duration: time.Second})`. Only the animated properties are merged into the current author style on each frame. Matching dimensions, colors, and spacing interpolate on both ports; discrete properties and mismatched units switch halfway through eased progress. The element must be connected to a running engine, or nothing plays.
+Call `el.Animate(keyframes, animation.KeyframeOptions{...})`, which follows the Web Animations API `Element.animate`. `animation.FromTo(from, to)` builds two keyframes; `animation.At(offset, style)` and `animation.Key(style)` add more stops with explicit or evenly spaced offsets. Timing lives in `KeyframeOptions.EffectTiming` (`Duration`, `Delay`, `Fill`, `Iterations`, `Direction`, `Easing`). The returned `*animation.Animation` has `Play`, `Pause`, `Reverse`, `Finish`, `Cancel`, `SetPlaybackRate`, `CommitStyles`, `Ready()` and `Finished()`, and fires `finish` and `cancel` events. `el.GetAnimations()` lists the running, paused or filling animations of the element.
+
+Animated styles are a layer over the author style, never written into it. Concurrent animations on different properties compose in creation order, `el.Style(...)` calls keep working while they run, and cancelling, disconnecting or finishing without a fill restores the author style. Use `FillForwards` to hold the last frame, and `CommitStyles()` to write the current animated style into the author style. Matching dimensions, colors, and spacing interpolate on both ports; discrete properties and mismatched units switch halfway through eased progress. The element must be connected to a running engine, or the animation stays idle.
 
 <kite-platforms>
 
@@ -17,9 +19,17 @@ Import `term/style`. Lengths are in cells, and grid tracks also interpolate.
 
 ```go
 panel.Animate(
-	style.S().Width(style.Cells(8)),
-	style.S().Width(style.Cells(32)),
-	animation.Options{Duration: time.Second},
+	animation.FromTo(
+		style.S().Width(style.Cells(8)),
+		style.S().Width(style.Cells(32)),
+	),
+	animation.KeyframeOptions{
+		EffectTiming: animation.EffectTiming{
+			Duration: time.Second,
+			Easing:   animation.EaseOutQuad,
+			Fill:     animation.FillForwards,
+		},
+	},
 )
 ```
 
@@ -31,9 +41,16 @@ Import `gfx/style`. Lengths are in pixels. Width, height, min and max sizes, pad
 
 ```go
 panel.Animate(
-	style.S().Width(style.Px(120)).Opacity(0),
-	style.S().Width(style.Px(480)).Opacity(1),
-	animation.Options{Duration: 300 * time.Millisecond},
+	animation.FromTo(
+		style.S().Width(style.Px(120)).Opacity(0),
+		style.S().Width(style.Px(480)).Opacity(1),
+	),
+	animation.KeyframeOptions{
+		EffectTiming: animation.EffectTiming{
+			Duration: 300 * time.Millisecond,
+			Fill:     animation.FillForwards,
+		},
+	},
 )
 ```
 
@@ -53,9 +70,9 @@ GFX elements have no `OnConnect`. Start the animation from an effect or event ha
 
 </kite-platforms>
 
-Easing defaults to `animation.EaseOutQuad`. Set `Options.Easing` to change the curve or `Options.OnComplete` to run code after the final update. Keep the returned playback and call `Cancel()` before replaying. Cancellation leaves the last applied style in place and skips completion. A disconnected element stops updating on its next tick.
+Easing defaults to linear. Set `EffectTiming.Easing` (or a keyframe's `Easing` for one segment) to change the curve, and listen for `event.EventFinish` or await `Finished()` to run code after the final update. Keep the returned animation and call `Cancel()` before replaying; cancelling restores the author style and rejects `Finished()` with `dom.AbortError`. A disconnected element cancels its animations on the next tick.
 
-The two previews below show a color tween and animated grid tracks. On GFX, `style.Interpolate` doesn't blend grid tracks, so the GFX tab tweens a number with `animation.Float` and rebuilds the tracks in its update callback.
+The two previews below show a color tween and animated grid tracks. On GFX, `style.Interpolate` doesn't blend grid tracks, so the GFX tab animates a number with `animation.New` and `animation.FloatInterpolator` and rebuilds the tracks in `Apply`.
 
 <kite-platforms>
 
@@ -83,21 +100,30 @@ The two previews below show a color tween and animated grid tracks. On GFX, `sty
 
 ## Drive a custom value or schedule a single frame
 
-For a counter or scroll position, pass the document's host directly to `animation.Play`.
-Look it up during setup or on the document loop. With the host in hand, you can request
-or cancel a frame from any goroutine. The callback runs on the document loop.
-The first tick has zero elapsed time; subsequent ticks use the host's frame timestamps.
-A custom `animation.Animator` can return `true` from `Tick` to finish. This works on both ports:
+For a counter or scroll position, call `animation.New(host, animation.KeyframeEffect[S]{...})` with the document's host.
+Look it up during setup or on the document loop. `Keyframes` holds the stops, `Interpolate` blends two of them
+and `Apply` receives each sampled value; `Options` carries the timing. The animation is the same
+`*animation.Animation` that `el.Animate` returns, so it can be paused, reversed or cancelled. This works on both ports:
 
 ```go
 win := panel.OwnerDocument().Host()
 if win == nil {
     return
 }
-tween := animation.Float(0, 100, time.Second, func(y float64) {
-    panel.ScrollTo(0, float32(y))
+anim := animation.New(win, animation.KeyframeEffect[float64]{
+    Target:      panel,
+    Keyframes:   animation.FromTo(0.0, 100.0),
+    Interpolate: animation.FloatInterpolator,
+    Apply: func(y float64) {
+        panel.ScrollTo(0, float32(y))
+    },
+    Options: animation.KeyframeOptions{
+        EffectTiming: animation.EffectTiming{
+            Duration: time.Second,
+            Fill:     animation.FillForwards,
+        },
+    },
 })
-playback := animation.Play(win, tween)
 ```
 
 For a one-shot callback, use `cancel := win.RequestAnimationFrame(func(now time.Time) { ... })`. Call `cancel()` before execution to skip it. All callbacks in a frame receive the same timestamp; requesting another frame inside a callback schedules it for the next frame.
@@ -108,10 +134,10 @@ For a one-shot callback, use `cancel := win.RequestAnimationFrame(func(now time.
 | --- | --- | --- |
 | `animation.Linear` | `EasingFunction` | Constant speed (`t`) |
 | `animation.EaseInQuad` | `EasingFunction` | Accelerates from zero velocity (`t * t`) |
-| `animation.EaseOutQuad` | `EasingFunction` | Decelerates to zero velocity; default for `Int`, `Float`, `Color` |
+| `animation.EaseOutQuad` | `EasingFunction` | Decelerates to zero velocity |
 | `animation.EaseInOutCubic` | `EasingFunction` | Softens both acceleration and deceleration |
-| `animation.IntInterpolator` | `Interpolator[int]` | Linearly interpolates `int` values (shorthand: `animation.Int`) |
-| `animation.FloatInterpolator` | `Interpolator[float64]` | Linearly interpolates `float64` values (shorthand: `animation.Float`) |
-| `animation.ColorInterpolator` | `Interpolator[color.Color]` | Interpolates alpha-premultiplied RGBA64 channels (shorthand: `animation.Color`) |
+| `animation.IntInterpolator` | `Interpolator[int]` | Linearly interpolates `int` values |
+| `animation.FloatInterpolator` | `Interpolator[float64]` | Linearly interpolates `float64` values |
+| `animation.ColorInterpolator` | `Interpolator[color.Color]` | Interpolates alpha-premultiplied RGBA64 channels |
 | `style.Interpolate` | Style interpolator in `term/style` and `gfx/style` | Blends sparse `style.Style` values, snapping discrete or mismatched kinds at `0.5` |
 | `style.InterpolateGridTracks` | Style interpolator in `term/style` only | Blends matching numeric grid tracks |
