@@ -94,6 +94,7 @@ func (o *testObject) PreviousSibling() dom.Node {
 }
 func (o *testObject) OwnerDocument() dom.Document { return nil }
 func (o *testObject) IsConnected() bool           { return !o.disconnected }
+func (o *testObject) Inert() bool                 { return false }
 func (o *testObject) AppendChild(n dom.Node) dom.Node {
 	o.children = append(o.children, n.(*testObject))
 	n.(*testObject).parent = o

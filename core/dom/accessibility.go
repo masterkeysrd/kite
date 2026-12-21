@@ -281,6 +281,18 @@ func AccessibleDescription(el Element) string {
 	return normalized(description)
 }
 
+// IsInert reports whether el or an ancestor has the inert attribute. It does
+// not include inertness a modal dialog imposes on the rest of the document.
+func IsInert(el Element) bool {
+	for cur := el; cur != nil; cur = cur.ParentElement() {
+		if cur.Inert() {
+			return true
+		}
+	}
+
+	return false
+}
+
 // IsAriaHidden reports whether el or an ancestor has aria-hidden="true".
 func IsAriaHidden(el Element) bool {
 	for cur := el; cur != nil; cur = cur.ParentElement() {

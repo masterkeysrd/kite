@@ -13,6 +13,7 @@ func apply(el element.Element, p ElementProps) {
 	el.SetClass(p.Class)
 	el.SetStyle(p.Style)
 	el.SetHidden(p.Hidden)
+	el.SetInert(p.Inert)
 	el.SetRole(p.Role)
 	el.SetAccessibleLabel(p.AccessibleLabel)
 	dom.WriteAria(el, p.Aria)

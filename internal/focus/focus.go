@@ -301,12 +301,13 @@ func (m *Manager) SetInitialFocus() {
 // --- Focusable filter --------------------------------------------------------
 
 // IsFocusable reports whether el is a valid focus target within scope.
-// An element is focusable iff all four conditions hold:
+// An element is focusable iff all five conditions hold:
 //
 //  1. el's IsFocusable() returns true.
 //  2. If the element implements dom.Disableable, IsDisabled() must be false.
 //  3. The host's rendered check, if supplied, accepts el.
-//  4. el is a descendant of (or equal to) scope.Root
+//  4. el is not inert (itself, an ancestor, or outside an open modal).
+//  5. el is a descendant of (or equal to) scope.Root
 //
 // IsFocusable is the single source of truth; all callers (Focus, Next,
 // Previous, PushScope Autofocus) delegate to it.
@@ -326,6 +327,10 @@ func (m *Manager) IsFocusable(el dom.Element, scope *dom.FocusScope) bool {
 	}
 
 	if m.isRendered != nil && !m.isRendered(el) {
+		return false
+	}
+
+	if internaldom.IsInert(el) {
 		return false
 	}
 

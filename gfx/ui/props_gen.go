@@ -31,6 +31,9 @@ type ButtonProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -105,6 +108,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -167,6 +171,9 @@ type TextInputProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -249,6 +256,7 @@ func (p TextInputProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -311,6 +319,9 @@ type OverlayProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -385,6 +396,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -447,6 +459,9 @@ type ImageProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -521,6 +536,7 @@ func (p ImageProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -584,6 +600,9 @@ type TableCellProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -660,6 +679,7 @@ func (p TableCellProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -723,6 +743,9 @@ type LabelProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -798,6 +821,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -861,6 +885,9 @@ type CheckboxProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -940,6 +967,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1003,6 +1031,9 @@ type RadioGroupProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1082,6 +1113,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1145,6 +1177,9 @@ type RadioProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1221,6 +1256,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1284,6 +1320,9 @@ type ProgressProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1365,6 +1404,7 @@ func (p ProgressProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1428,6 +1468,9 @@ type DialogProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1505,6 +1548,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1568,6 +1612,9 @@ type TextAreaProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1648,6 +1695,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1711,6 +1759,9 @@ type SelectProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1792,6 +1843,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1855,6 +1907,9 @@ type SelectOptionProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1931,6 +1986,7 @@ func (p SelectOptionProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,

@@ -98,6 +98,7 @@ func (o *spatialObj) PreviousSibling() dom.Node {
 }
 func (o *spatialObj) OwnerDocument() dom.Document { return nil }
 func (o *spatialObj) IsConnected() bool           { return true }
+func (o *spatialObj) Inert() bool                 { return false }
 func (o *spatialObj) AppendChild(n dom.Node) dom.Node {
 	o.children = append(o.children, n.(*spatialObj))
 	n.(*spatialObj).parent = o

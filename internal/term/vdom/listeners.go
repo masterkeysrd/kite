@@ -54,6 +54,9 @@ func updateElementBase(el element.Element, old, new *ElementProps) {
 	if old.Hidden != new.Hidden {
 		el.SetHidden(new.Hidden)
 	}
+	if old.Inert != new.Inert {
+		el.SetInert(new.Inert)
+	}
 	if old.Disabled != new.Disabled {
 		if dis, ok := el.(dom.Disableable); ok {
 			dis.SetDisabled(new.Disabled)

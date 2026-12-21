@@ -286,6 +286,15 @@ type Element interface {
 
 	// HasAttribute reports whether name is present on the document loop.
 	HasAttribute(name string) bool
+
+	// Inert reports the boolean inert attribute on the document loop. The
+	// element and its subtree ignore hit testing, focus, selection and
+	// accessibility while it is set.
+	Inert() bool
+
+	// SetInert adds or removes the inert attribute on the document loop.
+	SetInert(inert bool)
+
 	// HasAttributes reports whether any attribute is present.
 	HasAttributes() bool
 	// GetAttributeNames snapshots the attribute names in insertion order.

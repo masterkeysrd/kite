@@ -24,6 +24,9 @@ type ElementProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.

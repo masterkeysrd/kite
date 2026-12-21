@@ -48,6 +48,11 @@ func (e *ariaEl) ParentElement() dom.Element     { return e.parent }
 func (e *ariaEl) Parent() dom.Node               { return nil }
 func (e *ariaEl) ChildNodes() iter.Seq[dom.Node] { return slices.Values(e.children) }
 func (e *ariaEl) HasAttributes() bool            { return len(e.attrs) > 0 }
+func (e *ariaEl) Inert() bool {
+	_, ok := e.attrs["inert"]
+
+	return ok
+}
 func (e *ariaEl) HasAttribute(n string) bool {
 	_, ok := e.attrs[n]
 
@@ -137,5 +142,24 @@ func TestQueriesSkipAriaHidden(t *testing.T) {
 	labels := queries.QueryAllByLabelText("Go")
 	if len(labels) != 1 || labels[0] != dom.Element(shown) {
 		t.Errorf("label matches = %v, want only the visible button", labels)
+	}
+}
+
+func TestQueriesSkipInert(t *testing.T) {
+	doc := newAriaDoc()
+	wrapper := doc.add("w", "", nil, "inert", "")
+	doc.add("c", "", wrapper, "role", "button", "aria-label", "Go")
+	shown := doc.add("s", "", nil, "role", "button", "aria-label", "Go")
+
+	queries := domtest.Within(doc)
+
+	roles := queries.QueryAllByRole(dom.RoleButton, "Go")
+	if len(roles) != 1 || roles[0] != dom.Element(shown) {
+		t.Errorf("role matches = %v, want only the interactive button", roles)
+	}
+
+	labels := queries.QueryAllByLabelText("Go")
+	if len(labels) != 1 || labels[0] != dom.Element(shown) {
+		t.Errorf("label matches = %v, want only the interactive button", labels)
 	}
 }

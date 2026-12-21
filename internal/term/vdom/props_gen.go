@@ -19,6 +19,7 @@ type ElementProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -109,6 +110,7 @@ type CanvasProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -203,6 +205,7 @@ func (p CanvasProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -294,6 +297,7 @@ type LabelProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -386,6 +390,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -477,6 +482,7 @@ type ButtonProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -571,6 +577,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -662,6 +669,7 @@ type CheckboxProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -758,6 +766,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -849,6 +858,7 @@ type RadioGroupProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -942,6 +952,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1033,6 +1044,7 @@ type RadioProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1128,6 +1140,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1219,6 +1232,7 @@ type SelectProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1313,6 +1327,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1404,6 +1419,7 @@ type OptionProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1497,6 +1513,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1588,6 +1605,7 @@ type InputProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1686,6 +1704,7 @@ func (p InputProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1777,6 +1796,7 @@ type TextAreaProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1873,6 +1893,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1964,6 +1985,7 @@ type TDProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -2057,6 +2079,7 @@ func (p TDProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2148,6 +2171,7 @@ type OverlayProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -2243,6 +2267,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2334,6 +2359,7 @@ type DialogProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -2426,6 +2452,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2517,6 +2544,7 @@ type FormProps struct {
 	Aria                        dom.AriaProps
 	Style                       style.Style
 	Hidden                      bool
+	Inert                       bool
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -2609,6 +2637,7 @@ func (p FormProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,

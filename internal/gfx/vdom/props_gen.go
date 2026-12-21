@@ -22,6 +22,7 @@ type ElementProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -63,6 +64,7 @@ type ButtonProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -106,6 +108,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -148,6 +151,7 @@ type TextInputProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -195,6 +199,7 @@ func (p TextInputProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -237,6 +242,7 @@ type OverlayProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -280,6 +286,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -322,6 +329,7 @@ type ImageProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -365,6 +373,7 @@ func (p ImageProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -407,6 +416,7 @@ type TableCellProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -451,6 +461,7 @@ func (p TableCellProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -493,6 +504,7 @@ type LabelProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -536,6 +548,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -578,6 +591,7 @@ type CheckboxProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -623,6 +637,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -665,6 +680,7 @@ type RadioGroupProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -710,6 +726,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -752,6 +769,7 @@ type RadioProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -796,6 +814,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -838,6 +857,7 @@ type ProgressProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -884,6 +904,7 @@ func (p ProgressProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -926,6 +947,7 @@ type DialogProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -970,6 +992,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1012,6 +1035,7 @@ type TextAreaProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -1058,6 +1082,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1100,6 +1125,7 @@ type SelectProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -1146,6 +1172,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1188,6 +1215,7 @@ type OptionProps struct {
 	Aria                 dom.AriaProps
 	Style                style.Style
 	Hidden               bool
+	Inert                bool
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -1232,6 +1260,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Aria:                 p.Aria,
 		Style:                p.Style,
 		Hidden:               p.Hidden,
+		Inert:                p.Inert,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,

@@ -33,6 +33,7 @@ type Document struct {
 
 	overlays  []OverlayRecord
 	nextOrder int
+	modals    []dom.Element
 
 	runtime       Runtime
 	activeElement dom.Element

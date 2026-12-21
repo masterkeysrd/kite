@@ -221,7 +221,7 @@ func (dl *DocumentLayout[S, C, Surf]) NodeAtPoint(x, y float32) (dom.Node, int) 
 		}
 		local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
 		byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(frag, local)
-		if ln := overlay.LogicalNode(); ln != nil {
+		if ln := overlay.LogicalNode(); ln != nil && !internaldom.IsInert(ln) {
 			return internaldom.FindNodeAtByteOffset(ln, byteOffset)
 		}
 	}
@@ -243,7 +243,12 @@ func (dl *DocumentLayout[S, C, Surf]) NodeAtPoint(x, y float32) (dom.Node, int) 
 	}
 	local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
 	byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(root, local)
-	return internaldom.FindNodeAtByteOffset(dl.pipeline.Document, byteOffset)
+	node, runeOffset := internaldom.FindNodeAtByteOffset(dl.pipeline.Document, byteOffset)
+	if node != nil && internaldom.IsInert(node) {
+		return nil, 0
+	}
+
+	return node, runeOffset
 }
 
 type textPointHit struct {
@@ -253,6 +258,8 @@ type textPointHit struct {
 	origin layout.Point
 	dy, dx int64
 	found  bool
+	// modalOpen enables the full inert walk because a modal is on top.
+	modalOpen bool
 }
 
 func (dl *DocumentLayout[S, C, Surf]) textPositionAtPoint(
@@ -264,7 +271,12 @@ func (dl *DocumentLayout[S, C, Surf]) textPositionAtPoint(
 	if root == nil {
 		return nil, 0, false
 	}
-	best := textPointHit{point: point, dy: math.MaxInt64, dx: math.MaxInt64}
+	best := textPointHit{
+		point:     point,
+		dy:        math.MaxInt64,
+		dx:        math.MaxInt64,
+		modalOpen: internaldom.TopModal(dl.pipeline.Document) != nil,
+	}
 	dl.findNearestTextFragment(root, origin, clip, &best)
 	if !best.found {
 		return nil, 0, false
@@ -298,6 +310,11 @@ func (dl *DocumentLayout[S, C, Surf]) findNearestTextFragment(
 	point := best.point
 	if frag == nil {
 		return
+	}
+	if ro, ok := frag.Node.(render.Object); ok && !frag.IsLineBox {
+		if _, prune := objectInert(ro, best.modalOpen); prune {
+			return
+		}
 	}
 
 	considerText := func() {
@@ -524,7 +541,7 @@ func (dl *DocumentLayout[S, C, Surf]) IsUserSelectable(n dom.Node) bool {
 	if n == nil {
 		return false
 	}
-	if !dl.IsRendered(n) {
+	if !dl.IsRendered(n) || internaldom.IsInert(n) {
 		return false
 	}
 
@@ -610,9 +627,46 @@ type hitContext struct {
 	invScale      float32
 	hasTransforms bool
 	canPrune      func(render.Object) bool
+	// modal is the topmost open modal element, nil when none is open.
+	modal dom.Element
 	// stack collects every eligible target in paint order instead of
 	// stopping at the first, for ElementsFromPoint.
 	stack *[]event.EventTarget
+}
+
+// inertObject reports whether ro is excluded from interaction and whether its
+// whole subtree is. Unlike pointer-events: none, inert descendants can never
+// opt back in.
+func (h *hitContext) inertObject(ro render.Object) (skip, prune bool) {
+	return objectInert(ro, h.modal != nil)
+}
+
+// objectInert checks the inert attribute on ro's element. The full ancestor
+// and modal walk only runs while a modal is open, so the common path costs one
+// attribute lookup.
+func objectInert(ro render.Object, modalOpen bool) (skip, prune bool) {
+	if ro == nil {
+		return false, false
+	}
+
+	return nodeInert(ro.LogicalNode(), modalOpen)
+}
+
+// nodeInert is objectInert for a logical node.
+func nodeInert(n dom.Node, modalOpen bool) (skip, prune bool) {
+	if n == nil {
+		return false, false
+	}
+
+	if el, ok := n.(dom.Element); ok && el.Inert() {
+		return true, true
+	}
+
+	if !modalOpen {
+		return false, false
+	}
+
+	return internaldom.InertState(n)
 }
 
 // hit records target and reports whether the walk may stop. A stacking walk
@@ -652,6 +706,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestInto(
 		invScale: 1 / scale,
 		hasTransforms: p.TransformOffset != nil &&
 			(dirty || p.HasAnyTransform == nil || p.HasAnyTransform()),
+		modal: internaldom.TopModal(p.Document),
 	}
 	if !dirty {
 		hctx.canPrune = p.CanPruneSubtree
@@ -701,6 +756,9 @@ func (h *hitContext) hitLeaf(frag *layout.Fragment) (PointHit, bool) {
 	if frag.IsLineBox || !ok || !hitEligible(ro) {
 		return PointHit{}, false
 	}
+	if skip, _ := h.inertObject(ro); skip {
+		return PointHit{}, false
+	}
 
 	return h.hit(ro.EventTarget())
 }
@@ -718,6 +776,15 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 	ptU := hctx.ptU
 	ro, _ := frag.Node.(render.Object)
 	childOrigin := origin
+
+	selfInert := false
+	if ro != nil && !frag.IsLineBox {
+		skip, prune := hctx.inertObject(ro)
+		if prune {
+			return PointHit{}, false
+		}
+		selfInert = skip
+	}
 
 	if hctx.hasTransforms && ro != nil && !frag.IsLineBox {
 		size := geom.Size{
@@ -802,7 +869,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 	hitScrollbar := func() (PointHit, bool) {
 		port := &dl.pipeline.Port
 		if hctx.stack != nil || port.ScrollbarHitTest == nil || el == nil ||
-			!(hasBar || maxX > 0 || maxY > 0) || !hitEligible(ro) {
+			!(hasBar || maxX > 0 || maxY > 0) || !hitEligible(ro) || selfInert {
 			return PointHit{}, false
 		}
 		bounds := layout.Rect{Origin: origin, Size: frag.Size}
@@ -890,7 +957,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 		}
 	}
 
-	if inBounds && ro != nil && !frag.IsLineBox && hitEligible(ro) {
+	if inBounds && ro != nil && !frag.IsLineBox && !selfInert && hitEligible(ro) {
 		return hctx.hit(ro.EventTarget())
 	}
 	return PointHit{}, false

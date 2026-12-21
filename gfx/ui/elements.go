@@ -32,6 +32,9 @@ type ElementProps struct {
 	Style style.Style
 	// Hidden hides the element from view.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.

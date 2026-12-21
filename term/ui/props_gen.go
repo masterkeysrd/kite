@@ -26,6 +26,9 @@ type CanvasProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -204,6 +207,7 @@ func (p CanvasProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -313,6 +317,9 @@ type LabelProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -487,6 +494,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -596,6 +604,9 @@ type ButtonProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -774,6 +785,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -883,6 +895,9 @@ type CheckboxProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -1065,6 +1080,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1174,6 +1190,9 @@ type RadioGroupProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -1350,6 +1369,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1459,6 +1479,9 @@ type RadioProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -1639,6 +1662,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1748,6 +1772,9 @@ type SelectProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -1926,6 +1953,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2035,6 +2063,9 @@ type OptionProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -2211,6 +2242,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2320,6 +2352,9 @@ type InputProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -2506,6 +2541,7 @@ func (p InputProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2615,6 +2651,9 @@ type TextAreaProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -2797,6 +2836,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2906,6 +2946,9 @@ type TDProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -3082,6 +3125,7 @@ func (p TDProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -3191,6 +3235,9 @@ type OverlayProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -3371,6 +3418,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -3480,6 +3528,9 @@ type DialogProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -3654,6 +3705,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -3763,6 +3815,9 @@ type FormProps struct {
 	Style style.Style
 	// Hidden hides the element from layout and paint.
 	Hidden bool
+	// Inert makes the element and its subtree ignore pointer, focus,
+	// selection and accessibility interaction.
+	Inert bool
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -3937,6 +3992,7 @@ func (p FormProps) elementProps() ElementProps {
 		Aria:                        p.Aria,
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
+		Inert:                       p.Inert,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,

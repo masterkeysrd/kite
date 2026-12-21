@@ -538,7 +538,7 @@ func (dl *DocumentLayout[S, C, Surf]) CaretPositionFromPoint(
 	}
 
 	node, offset := dl.NodeAtPoint(x, y)
-	if node == nil {
+	if node == nil || internaldom.IsInert(node) {
 		return dom.CaretPosition{}, false
 	}
 

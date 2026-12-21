@@ -518,6 +518,7 @@ See [Clipboard](../platforms/clipboard.md).
 | `Draggable` | `bool` | Makes the element a drag source. |
 | `Hidden` | `bool` | Hides the element from layout and paint. |
 | `ID` | `string` | Identifies the element in the document for lookup and label association. |
+| `Inert` | `bool` | Makes the element and its subtree ignore pointer, focus, selection and accessibility interaction. |
 | `Key` | `string` | Identifies this element among its siblings during reconciliation. |
 | `Ref` | `kitex.RefSetter` | Receives the underlying host element. |
 | `Style` | `style.Style` | Supplies the element's author-defined style. |

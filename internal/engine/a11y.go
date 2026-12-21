@@ -87,6 +87,7 @@ type projection struct {
 	scratch   *projectionScratch
 	hasBounds bool
 	active    dom.Element
+	modalOpen bool
 }
 
 // emittedNode remembers an element's node and ARIA snapshot so ID references
@@ -127,6 +128,7 @@ func (p *AccessibilityProjector) Project(
 		scratch:   scratch,
 		hasBounds: hasBounds,
 		active:    focusedElement(doc),
+		modalOpen: internaldom.TopModal(doc) != nil,
 	}
 
 	root := proj.rootOf(doc)
@@ -260,6 +262,16 @@ func (j *projection) rootOf(doc dom.Document) dom.Element {
 func (j *projection) visit(el dom.Element, parent a11y.NodeID, collect bool) {
 	state := dom.AriaOf(el)
 	if state.Hidden {
+		return
+	}
+
+	inert, prune := nodeInert(el, j.modalOpen)
+	if prune {
+		return
+	}
+	if inert {
+		j.visitChildren(el, parent, collect)
+
 		return
 	}
 

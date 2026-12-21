@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
@@ -30,7 +31,7 @@ func (d *SelectionDrag) Handle(
 		if ev.DefaultPrevented() || localSelection {
 			return
 		}
-		if draggableSource(hit) != nil {
+		if draggableSource(hit) != nil || internaldom.IsInert(hit) {
 			return
 		}
 		if hasDisabledAncestor(hit) || insideActivationControl(hit) {
@@ -119,7 +120,7 @@ func (d *SelectionDrag) extend(doc dom.Document, il InputLayout, ev *event.Mouse
 	if node == nil || node.OwnerDocument() != doc || !node.IsConnected() {
 		return
 	}
-	if il.EffectiveUserSelect(node) == layout.UserSelectNone {
+	if il.EffectiveUserSelect(node) == layout.UserSelectNone || internaldom.IsInert(node) {
 		return
 	}
 	sel := doc.Selection()
