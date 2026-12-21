@@ -60,6 +60,7 @@ func LayoutStyle(c *style.Computed) layout.Style {
 		Visibility:          layout.Visibility(c.Visibility),
 		PointerEvents:       layout.PointerEvents(c.PointerEvents),
 		UserSelect:          layout.UserSelect(c.UserSelect),
+		Anchor:              anchorPosition(c.Anchor),
 		BorderPrecedence:    borderPrecedence(c.Border.Widths),
 		ReserveScrollbarX:   reserveX,
 		AutoScrollbarX:      autoX,
@@ -76,6 +77,23 @@ func ProjectInteraction(c *style.Computed, ls *layout.Style) {
 	ls.Visibility = layout.Visibility(c.Visibility)
 	ls.PointerEvents = layout.PointerEvents(c.PointerEvents)
 	ls.UserSelect = layout.UserSelect(c.UserSelect)
+}
+
+// anchorPosition projects the interned anchor configuration into the
+// allocation-free layout form.
+func anchorPosition(spec style.AnchorSpec) layout.AnchorPosition {
+	if !spec.IsSet() {
+		return layout.AnchorPosition{}
+	}
+
+	data := spec.Value()
+	var buf [layout.MaxAnchorFallbacks]layout.AnchorFallback
+	n := min(len(data.Fallbacks), layout.MaxAnchorFallbacks)
+	for i := range n {
+		buf[i] = layout.AnchorFallback(data.Fallbacks[i])
+	}
+
+	return layout.NewAnchorPosition(layout.PositionArea(data.Area), buf[:n]...)
 }
 
 func dimension(d style.Dimension) layout.Dimension {

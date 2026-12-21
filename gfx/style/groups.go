@@ -914,10 +914,11 @@ const (
 	effectsAnimation
 	effectsBackdropFilter
 	effectsMixBlendMode
+	effectsAnchor
 )
 
 // effectsStyle is a cold, copy-on-write group for shadows, outlines, transforms,
-// animations, blend modes, and backdrop filters.
+// animations, blend modes, backdrop filters, and anchor positioning.
 type effectsStyle struct {
 	animation      *Animation
 	backdropFilter BackdropFilter
@@ -925,6 +926,7 @@ type effectsStyle struct {
 	transform      Transform
 	outline        Outline
 	mixBlendMode   MixBlendMode
+	anchor         anchorStyle
 	set            uint8
 }
 
@@ -951,6 +953,9 @@ func effectsMergeChanges(a, b *effectsStyle) bool {
 	if s&effectsBackdropFilter != 0 && !a.backdropFilter.Equal(b.backdropFilter) {
 		return true
 	}
+	if s&effectsAnchor != 0 && a.anchor.changes(&b.anchor) {
+		return true
+	}
 	return false
 }
 
@@ -964,7 +969,7 @@ func mergeEffectsPtr(a, b *effectsStyle) *effectsStyle {
 	if a == b {
 		return a
 	}
-	if a.set&^b.set == 0 {
+	if a.set&^b.set == 0 && a.anchor.set&^b.anchor.set == 0 {
 		return b
 	}
 	if !effectsMergeChanges(a, b) {
@@ -995,6 +1000,9 @@ func (e *effectsStyle) merge(o *effectsStyle) {
 	if s&effectsMixBlendMode != 0 {
 		e.mixBlendMode = o.mixBlendMode
 	}
+	if s&effectsAnchor != 0 {
+		e.anchor.mergeFrom(&o.anchor)
+	}
 	e.set |= s
 }
 
@@ -1017,6 +1025,9 @@ func (e *effectsStyle) apply(base *Computed) {
 	}
 	if s&effectsBackdropFilter != 0 {
 		base.BackdropFilter = NewBackdropFilterRef(e.backdropFilter)
+	}
+	if s&effectsAnchor != 0 {
+		e.anchor.applyTo(base)
 	}
 }
 
@@ -1055,6 +1066,10 @@ func equalEffects(a, b *effectsStyle) bool {
 	if s&effectsBackdropFilter != 0 && !a.backdropFilter.Equal(b.backdropFilter) {
 		return false
 	}
+	if s&effectsAnchor != 0 &&
+		(a.anchor.set != b.anchor.set || !a.anchor.equalOn(&b.anchor, a.anchor.set)) {
+		return false
+	}
 	return true
 }
 
@@ -1077,6 +1092,9 @@ func (e *effectsStyle) marshalJSON(m map[string]any) {
 	}
 	if s&effectsBackdropFilter != 0 {
 		m["BackdropFilter"] = e.backdropFilter
+	}
+	if s&effectsAnchor != 0 {
+		e.anchor.marshalJSON(m)
 	}
 }
 

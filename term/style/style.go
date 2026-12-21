@@ -1429,6 +1429,19 @@ const (
 	PseudoChecked
 	// PseudoIndeterminate matches when a control is in an indeterminate state.
 	PseudoIndeterminate
+	// PseudoPopoverOpen matches when a popover is showing.
+	PseudoPopoverOpen
+	// PseudoModal matches when an element is in the top layer as a modal.
+	PseudoModal
+	// PseudoOpen matches when a dialog or details-like element is open.
+	PseudoOpen
+	// PseudoValid matches when a control satisfies its constraints.
+	PseudoValid
+	// PseudoInvalid matches when a control violates its constraints.
+	PseudoInvalid
+	// PseudoUserInvalid matches when a control is invalid after user
+	// interaction.
+	PseudoUserInvalid
 )
 
 var pseudoStateNames = [...]struct {
@@ -1443,6 +1456,12 @@ var pseudoStateNames = [...]struct {
 	{PseudoChecked, "checked"},
 	{PseudoIndeterminate, "indeterminate"},
 	{PseudoDisabled, "disabled"},
+	{PseudoPopoverOpen, "popover-open"},
+	{PseudoModal, "modal"},
+	{PseudoOpen, "open"},
+	{PseudoValid, "valid"},
+	{PseudoInvalid, "invalid"},
+	{PseudoUserInvalid, "user-invalid"},
 }
 
 // Names returns the canonical lowercase names of all element-scoped pseudo-state
@@ -1538,6 +1557,36 @@ func (s Style) Indeterminate(ruleStyle Style) Style {
 // Disabled registers a style override applied when [PseudoDisabled] is active.
 func (s Style) Disabled(ruleStyle Style) Style {
 	return s.Pseudo(PseudoDisabled, ruleStyle)
+}
+
+// PopoverOpen registers a style override applied when [PseudoPopoverOpen] is active.
+func (s Style) PopoverOpen(ruleStyle Style) Style {
+	return s.Pseudo(PseudoPopoverOpen, ruleStyle)
+}
+
+// Modal registers a style override applied when [PseudoModal] is active.
+func (s Style) Modal(ruleStyle Style) Style {
+	return s.Pseudo(PseudoModal, ruleStyle)
+}
+
+// Open registers a style override applied when [PseudoOpen] is active.
+func (s Style) Open(ruleStyle Style) Style {
+	return s.Pseudo(PseudoOpen, ruleStyle)
+}
+
+// Valid registers a style override applied when [PseudoValid] is active.
+func (s Style) Valid(ruleStyle Style) Style {
+	return s.Pseudo(PseudoValid, ruleStyle)
+}
+
+// Invalid registers a style override applied when [PseudoInvalid] is active.
+func (s Style) Invalid(ruleStyle Style) Style {
+	return s.Pseudo(PseudoInvalid, ruleStyle)
+}
+
+// UserInvalid registers a style override applied when [PseudoUserInvalid] is active.
+func (s Style) UserInvalid(ruleStyle Style) Style {
+	return s.Pseudo(PseudoUserInvalid, ruleStyle)
 }
 
 // Selection registers a style override applied to the portion of the element

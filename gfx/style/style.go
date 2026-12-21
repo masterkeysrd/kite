@@ -1511,6 +1511,19 @@ const (
 	PseudoIndeterminate
 	// PseudoDisabled matches when a disableable element is disabled.
 	PseudoDisabled
+	// PseudoPopoverOpen matches when a popover is showing.
+	PseudoPopoverOpen
+	// PseudoModal matches when an element is in the top layer as a modal.
+	PseudoModal
+	// PseudoOpen matches when a dialog or details-like element is open.
+	PseudoOpen
+	// PseudoValid matches when a control satisfies its constraints.
+	PseudoValid
+	// PseudoInvalid matches when a control violates its constraints.
+	PseudoInvalid
+	// PseudoUserInvalid matches when a control is invalid after user
+	// interaction.
+	PseudoUserInvalid
 )
 
 var pseudoStateNames = [...]struct {
@@ -1525,6 +1538,12 @@ var pseudoStateNames = [...]struct {
 	{PseudoChecked, "checked"},
 	{PseudoIndeterminate, "indeterminate"},
 	{PseudoDisabled, "disabled"},
+	{PseudoPopoverOpen, "popover-open"},
+	{PseudoModal, "modal"},
+	{PseudoOpen, "open"},
+	{PseudoValid, "valid"},
+	{PseudoInvalid, "invalid"},
+	{PseudoUserInvalid, "user-invalid"},
 }
 
 // Names returns the canonical lowercase names of all pseudo-state flags set in p.

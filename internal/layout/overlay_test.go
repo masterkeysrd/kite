@@ -295,3 +295,268 @@ func TestOverlayAlgorithm_ShrinkWrapRespectsChildMinWidth(t *testing.T) {
 		t.Fatalf("separator width = %d, want 212", got)
 	}
 }
+
+// anchorOverlayOffset lays out a 10x10 overlay in an 80x24 viewport against
+// anchor and returns where the algorithm placed it.
+func anchorOverlayOffset(anchor layout.Rect, position layout.AnchorPosition) layout.Point {
+	node, space := anchorOverlay(anchor, position)
+	layout.GetAlgorithm(node).Layout(nil, node, space)
+
+	return node.offset
+}
+
+func anchorOverlay(
+	anchor layout.Rect,
+	position layout.AnchorPosition,
+) (*capturedOffsetNode, layout.ConstraintSpace) {
+	viewport := layout.Sz(80, 24)
+	space := layout.NewConstraintSpaceBuilder(viewport).
+		SetContainingSpace(viewport).
+		SetContainerSpace(viewport).
+		ToConstraintSpace()
+	content := &mockNode{
+		style: &layout.Style{Width: layout.Length(10), Height: layout.Length(10)},
+	}
+	node := &capturedOffsetNode{
+		mockOverlayNode: mockOverlayNode{
+			mockNode: mockNode{
+				style: &layout.Style{
+					Display: layout.DisplayInlineBlock,
+					Anchor:  position,
+				},
+				firstChild: content,
+			},
+			anchor: &mockAnchor{rect: anchor},
+		},
+	}
+	content.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{Size: layout.Sz(10, 10)})
+	node.SetCachedLayout(space, &layout.Fragment{Size: layout.Sz(10, 10)})
+
+	return node, space
+}
+
+func TestOverlayAnchorPositionAreas(t *testing.T) {
+	anchor := layout.Rect{Origin: layout.Pt(30, 10), Size: layout.Sz(20, 4)}
+
+	tests := []struct {
+		name string
+		area layout.PositionArea
+		want layout.Point
+	}{
+		{"top-start", layout.PositionAreaTopStart, layout.Pt(30, 0)},
+		{"top-center", layout.PositionAreaTopCenter, layout.Pt(35, 0)},
+		{"top-end", layout.PositionAreaTopEnd, layout.Pt(40, 0)},
+		{"bottom-start", layout.PositionAreaBottomStart, layout.Pt(30, 14)},
+		{"bottom-center", layout.PositionAreaBottomCenter, layout.Pt(35, 14)},
+		{"bottom-end", layout.PositionAreaBottomEnd, layout.Pt(40, 14)},
+		{"left-start", layout.PositionAreaLeftStart, layout.Pt(20, 10)},
+		{"left-center", layout.PositionAreaLeftCenter, layout.Pt(20, 7)},
+		{"left-end", layout.PositionAreaLeftEnd, layout.Pt(20, 4)},
+		{"right-start", layout.PositionAreaRightStart, layout.Pt(50, 10)},
+		{"right-center", layout.PositionAreaRightCenter, layout.Pt(50, 7)},
+		{"right-end", layout.PositionAreaRightEnd, layout.Pt(50, 4)},
+		{"center", layout.PositionAreaCenter, layout.Pt(35, 7)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := anchorOverlayOffset(anchor, layout.NewAnchorPosition(tt.area))
+			if got != tt.want {
+				t.Errorf("offset = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOverlayAnchorPositionFallbacks(t *testing.T) {
+	const (
+		flipBlock  = layout.AnchorFallbackFlipBlock
+		flipInline = layout.AnchorFallbackFlipInline
+		flipStart  = layout.AnchorFallbackFlipStart
+	)
+
+	tests := []struct {
+		name      string
+		anchor    layout.Rect
+		area      layout.PositionArea
+		fallbacks []layout.AnchorFallback
+		want      layout.Point
+	}{
+		{
+			name:   "preferred fits so fallbacks are ignored",
+			anchor: layout.Rect{Origin: layout.Pt(30, 12), Size: layout.Sz(20, 4)},
+			area:   layout.PositionAreaTopStart, fallbacks: []layout.AnchorFallback{flipBlock},
+			want: layout.Pt(30, 2),
+		},
+		{
+			name:   "flip-block top to bottom",
+			anchor: layout.Rect{Origin: layout.Pt(30, 2), Size: layout.Sz(20, 4)},
+			area:   layout.PositionAreaTopStart, fallbacks: []layout.AnchorFallback{flipBlock},
+			want: layout.Pt(30, 6),
+		},
+		{
+			name:   "flip-block bottom to top keeps alignment",
+			anchor: layout.Rect{Origin: layout.Pt(30, 18), Size: layout.Sz(20, 4)},
+			area:   layout.PositionAreaBottomEnd, fallbacks: []layout.AnchorFallback{flipBlock},
+			want: layout.Pt(40, 8),
+		},
+		{
+			name:   "flip-block on left swaps start and end",
+			anchor: layout.Rect{Origin: layout.Pt(30, 20), Size: layout.Sz(20, 4)},
+			area:   layout.PositionAreaLeftStart, fallbacks: []layout.AnchorFallback{flipBlock},
+			want: layout.Pt(20, 14),
+		},
+		{
+			name:   "flip-inline left to right",
+			anchor: layout.Rect{Origin: layout.Pt(2, 10), Size: layout.Sz(4, 4)},
+			area:   layout.PositionAreaLeftStart, fallbacks: []layout.AnchorFallback{flipInline},
+			want: layout.Pt(6, 10),
+		},
+		{
+			name:   "flip-inline on top swaps start and end",
+			anchor: layout.Rect{Origin: layout.Pt(65, 12), Size: layout.Sz(20, 4)},
+			area:   layout.PositionAreaTopEnd, fallbacks: []layout.AnchorFallback{flipInline},
+			want: layout.Pt(65, 2),
+		},
+		{
+			name:   "flip-start top-start to left-start",
+			anchor: layout.Rect{Origin: layout.Pt(30, 2), Size: layout.Sz(20, 4)},
+			area:   layout.PositionAreaTopStart, fallbacks: []layout.AnchorFallback{flipStart},
+			want: layout.Pt(20, 2),
+		},
+		{
+			name:   "flip-start bottom-end to right-end",
+			anchor: layout.Rect{Origin: layout.Pt(30, 18), Size: layout.Sz(20, 6)},
+			area:   layout.PositionAreaBottomEnd, fallbacks: []layout.AnchorFallback{flipStart},
+			want: layout.Pt(50, 14),
+		},
+		{
+			name:   "chain stops at first candidate that fits",
+			anchor: layout.Rect{Origin: layout.Pt(2, 2), Size: layout.Sz(4, 4)},
+			area:   layout.PositionAreaLeftStart,
+			fallbacks: []layout.AnchorFallback{
+				flipBlock,
+				flipInline,
+				flipStart,
+			},
+			want: layout.Pt(6, 2),
+		},
+		{
+			name:   "chain reaches the last fallback",
+			anchor: layout.Rect{Origin: layout.Pt(2, 20), Size: layout.Sz(4, 4)},
+			area:   layout.PositionAreaLeftStart,
+			fallbacks: []layout.AnchorFallback{
+				flipBlock,
+				flipInline,
+				flipStart,
+			},
+			want: layout.Pt(2, 10),
+		},
+		{
+			name:      "none fallback is skipped",
+			anchor:    layout.Rect{Origin: layout.Pt(30, 2), Size: layout.Sz(20, 4)},
+			area:      layout.PositionAreaTopStart,
+			fallbacks: []layout.AnchorFallback{layout.AnchorFallbackNone, flipBlock},
+			want:      layout.Pt(30, 6),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			position := layout.NewAnchorPosition(tt.area, tt.fallbacks...)
+			if got := anchorOverlayOffset(tt.anchor, position); got != tt.want {
+				t.Errorf("offset = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOverlayAnchorPositionBestFitAndClamp(t *testing.T) {
+	tests := []struct {
+		name      string
+		anchor    layout.Rect
+		area      layout.PositionArea
+		fallbacks []layout.AnchorFallback
+		want      layout.Point
+	}{
+		{
+			name:   "no fallback clamps into the viewport",
+			anchor: layout.Rect{Origin: layout.Pt(30, 4), Size: layout.Sz(20, 12)},
+			area:   layout.PositionAreaTopStart,
+			want:   layout.Pt(30, 0),
+		},
+		{
+			name:      "largest visible candidate wins then clamps",
+			anchor:    layout.Rect{Origin: layout.Pt(30, 4), Size: layout.Sz(20, 12)},
+			area:      layout.PositionAreaTopStart,
+			fallbacks: []layout.AnchorFallback{layout.AnchorFallbackFlipBlock},
+			want:      layout.Pt(30, 14),
+		},
+		{
+			name:   "horizontal overflow clamps to the right edge",
+			anchor: layout.Rect{Origin: layout.Pt(75, 10), Size: layout.Sz(3, 4)},
+			area:   layout.PositionAreaBottomStart,
+			want:   layout.Pt(70, 14),
+		},
+		{
+			name:   "negative origin clamps to zero",
+			anchor: layout.Rect{Origin: layout.Pt(-5, -3), Size: layout.Sz(4, 2)},
+			area:   layout.PositionAreaCenter,
+			want:   layout.Pt(0, 0),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			position := layout.NewAnchorPosition(tt.area, tt.fallbacks...)
+			if got := anchorOverlayOffset(tt.anchor, position); got != tt.want {
+				t.Errorf("offset = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOverlayAnchorPositionKeepsPlacementWhenAreaIsAuto(t *testing.T) {
+	anchor := layout.Rect{Origin: layout.Pt(10, 5), Size: layout.Sz(10, 2)}
+	node, space := anchorOverlay(anchor, layout.AnchorPosition{})
+	node.placement = geom.PlacementBottom
+
+	layout.GetAlgorithm(node).Layout(nil, node, space)
+
+	if want := layout.Pt(10, 7); node.offset != want {
+		t.Fatalf("offset = %v, want legacy placement %v", node.offset, want)
+	}
+}
+
+func TestNewAnchorPositionDropsExtraFallbacks(t *testing.T) {
+	position := layout.NewAnchorPosition(
+		layout.PositionAreaTopStart,
+		layout.AnchorFallbackFlipBlock,
+		layout.AnchorFallbackFlipInline,
+		layout.AnchorFallbackFlipStart,
+		layout.AnchorFallbackFlipBlock,
+		layout.AnchorFallbackFlipInline,
+	)
+
+	if position.FallbackCount != layout.MaxAnchorFallbacks {
+		t.Fatalf("FallbackCount = %d, want %d", position.FallbackCount, layout.MaxAnchorFallbacks)
+	}
+}
+
+func BenchmarkOverlayAlgorithmAnchorPosition(b *testing.B) {
+	anchor := layout.Rect{Origin: layout.Pt(2, 20), Size: layout.Sz(4, 4)}
+	position := layout.NewAnchorPosition(
+		layout.PositionAreaLeftStart,
+		layout.AnchorFallbackFlipBlock,
+		layout.AnchorFallbackFlipInline,
+		layout.AnchorFallbackFlipStart,
+	)
+	node, space := anchorOverlay(anchor, position)
+	algo := layout.GetAlgorithm(node)
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		algo.Layout(nil, node, space)
+	}
+}

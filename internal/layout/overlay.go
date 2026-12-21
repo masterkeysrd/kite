@@ -41,7 +41,12 @@ func (a *OverlayAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace
 	// Default position
 	var x, y Unit
 
-	if anchor, ok := lever.AnchorBounds(); ok {
+	anchorPosition := node.LayoutStyle().Anchor
+
+	if anchor, ok := lever.AnchorBounds(); ok && anchorPosition.Area != PositionAreaAuto {
+		pos := positionByAnchorArea(anchor, frag.Size, anchorPosition, space.AvailableSize)
+		x, y = pos.X, pos.Y
+	} else if ok {
 		x, y = a.calculatePosition(anchor, frag.Size, placement, flip, space.AvailableSize)
 	} else {
 		ls := node.LayoutStyle()

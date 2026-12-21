@@ -14,6 +14,7 @@ type Computed struct {
 	Animation           *Animation        // Optional paint-only animation, compared by identity.
 	Scrollbar           ScrollbarStyle    // Resolved scrollbar mode and visuals (zero means defaults).
 	BackdropFilter      BackdropFilterRef // Optional backdrop filter applied behind the box.
+	Anchor              AnchorSpec        // Interned anchor positioning (zero means none).
 
 	Gap        Gap       // Spacing in a flex container.
 	GridGap    Gap       // Spacing between grid tracks.
@@ -184,7 +185,8 @@ func (c *Computed) AffectsLayout(other *Computed) bool {
 		c.FontWeight != other.FontWeight ||
 		c.FontStyle != other.FontStyle ||
 		c.Border.Widths != other.Border.Widths ||
-		c.BorderCollapse != other.BorderCollapse
+		c.BorderCollapse != other.BorderCollapse ||
+		c.Anchor != other.Anchor
 }
 
 // AffectsPaint reports whether paint or cursor properties differ, independently

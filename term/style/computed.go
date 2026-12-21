@@ -56,7 +56,9 @@ type Computed struct {
 	// --- Compositing & Motion -------------------------------------------------
 
 	BackdropFilter BackdropFilterRef `json:"backdropFilter"`
-	Transform      Transform         `json:"transform"`
+	// Anchor is the interned anchor-positioning configuration (zero means none).
+	Anchor    AnchorSpec `json:"anchor"`
+	Transform Transform  `json:"transform"`
 	// Animation compares by identity: the paint engine tracks epochs per
 	// *Animation, so sharing one pointer is what makes two nodes equal.
 	Animation *Animation `json:"animation,omitempty"`
@@ -141,7 +143,8 @@ func (c *Computed) AffectsLayout(other *Computed) bool {
 		c.Scrollbar.Y != other.Scrollbar.Y ||
 		c.Cursor.Shape != other.Cursor.Shape ||
 		c.Cursor.Blink != other.Cursor.Blink ||
-		c.Cursor.Color != other.Cursor.Color
+		c.Cursor.Color != other.Cursor.Color ||
+		c.Anchor != other.Anchor
 }
 
 // AffectsPaint returns true if the change between c and other requires a repaint

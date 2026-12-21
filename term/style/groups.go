@@ -751,6 +751,7 @@ const (
 	effTransform
 	effAnimation
 	effMixBlendMode
+	effAnchor
 )
 
 type effectsStyle struct {
@@ -758,6 +759,7 @@ type effectsStyle struct {
 	animation      *Animation
 	transform      Transform
 	mixBlendMode   MixBlendMode
+	anchor         anchorStyle
 	set            uint8
 }
 
@@ -786,6 +788,9 @@ func effectsMergeChanges(a, b *effectsStyle) bool {
 	if s&effAnimation != 0 && a.animation != b.animation {
 		return true
 	}
+	if s&effAnchor != 0 && a.anchor.changes(&b.anchor) {
+		return true
+	}
 	return false
 }
 
@@ -799,7 +804,7 @@ func mergeEffects(base, override *effectsStyle) *effectsStyle {
 	if base == override {
 		return base
 	}
-	if base.set&^override.set == 0 {
+	if base.set&^override.set == 0 && base.anchor.set&^override.anchor.set == 0 {
 		return override
 	}
 	if !effectsMergeChanges(base, override) {
@@ -824,6 +829,9 @@ func (e *effectsStyle) merge(other effectsStyle) {
 	if s&effMixBlendMode != 0 {
 		e.mixBlendMode = other.mixBlendMode
 	}
+	if s&effAnchor != 0 {
+		e.anchor.mergeFrom(&other.anchor)
+	}
 	e.set |= s
 }
 
@@ -840,6 +848,9 @@ func (e *effectsStyle) apply(base *Computed) {
 	}
 	if s&effAnimation != 0 {
 		base.Animation = e.animation
+	}
+	if s&effAnchor != 0 {
+		e.anchor.applyTo(base)
 	}
 }
 
@@ -869,6 +880,10 @@ func equalEffectsPtr(a, b *effectsStyle) bool {
 	if s&effAnimation != 0 && a.animation != b.animation {
 		return false
 	}
+	if s&effAnchor != 0 &&
+		(a.anchor.set != b.anchor.set || !a.anchor.equalOn(&b.anchor, a.anchor.set)) {
+		return false
+	}
 	return true
 }
 
@@ -885,6 +900,9 @@ func (e *effectsStyle) marshalJSON(m map[string]any) {
 	}
 	if s&effAnimation != 0 {
 		m["Animation"] = e.animation
+	}
+	if s&effAnchor != 0 {
+		e.anchor.marshalJSON(m)
 	}
 }
 

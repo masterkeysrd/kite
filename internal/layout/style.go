@@ -190,6 +190,78 @@ const (
 	UserSelectAll
 )
 
+// PositionArea selects where an overlay sits relative to its anchor. The zero
+// value, PositionAreaAuto, leaves placement to the overlay's own Placement.
+type PositionArea uint8
+
+const (
+	// PositionAreaAuto applies no anchor-relative area.
+	PositionAreaAuto PositionArea = iota
+	PositionAreaTopStart
+	PositionAreaTopCenter
+	PositionAreaTopEnd
+	PositionAreaBottomStart
+	PositionAreaBottomCenter
+	PositionAreaBottomEnd
+	PositionAreaLeftStart
+	PositionAreaLeftCenter
+	PositionAreaLeftEnd
+	PositionAreaRightStart
+	PositionAreaRightCenter
+	PositionAreaRightEnd
+	PositionAreaCenter
+)
+
+// AnchorFallback is one position-try step tried when the preferred area does
+// not fit inside the available space.
+type AnchorFallback uint8
+
+const (
+	// AnchorFallbackNone is a no-op step.
+	AnchorFallbackNone AnchorFallback = iota
+	// AnchorFallbackFlipBlock mirrors the area across the block (vertical) axis.
+	AnchorFallbackFlipBlock
+	// AnchorFallbackFlipInline mirrors the area across the inline (horizontal) axis.
+	AnchorFallbackFlipInline
+	// AnchorFallbackFlipStart swaps the block and inline axes.
+	AnchorFallbackFlipStart
+)
+
+// MaxAnchorFallbacks is the number of fallback steps an AnchorPosition keeps;
+// extra steps are dropped so the type stays allocation free.
+const MaxAnchorFallbacks = 4
+
+// AnchorPosition is the CSS anchor-positioning request of an overlay. Its
+// up to MaxAnchorFallbacks 2-bit fallback steps pack into one byte so the
+// struct fits in 3 bytes of existing layout.Style tail padding.
+type AnchorPosition struct {
+	Area          PositionArea
+	fallbacks     uint8
+	FallbackCount uint8
+}
+
+// NewAnchorPosition builds an AnchorPosition, keeping at most
+// MaxAnchorFallbacks fallback steps.
+func NewAnchorPosition(area PositionArea, fallbacks ...AnchorFallback) AnchorPosition {
+	p := AnchorPosition{Area: area}
+	n := min(len(fallbacks), MaxAnchorFallbacks)
+	p.FallbackCount = uint8(n)
+	for i := range n {
+		p.fallbacks |= (uint8(fallbacks[i]) & 0x3) << (uint(i) * 2)
+	}
+
+	return p
+}
+
+// FallbackAt returns the i-th fallback step, or AnchorFallbackNone if out of range.
+func (p AnchorPosition) FallbackAt(i int) AnchorFallback {
+	if i < 0 || i >= int(p.FallbackCount) || i >= MaxAnchorFallbacks {
+		return AnchorFallbackNone
+	}
+
+	return AnchorFallback((p.fallbacks >> (uint(i) * 2)) & 0x3)
+}
+
 // BorderPrecedence holds per-edge border style tie-break ranks for CSS border-collapse
 // conflict resolution (0=none, 1=dotted, 2=dashed, 3=solid/single/rounded, 4=thick,
 // 5=double, 255=hidden).
@@ -333,6 +405,7 @@ type Style struct {
 	Visibility                           Visibility
 	PointerEvents                        PointerEvents
 	UserSelect                           UserSelect
+	Anchor                               AnchorPosition
 }
 
 // DefaultStyle returns the layout defaults, including stretch alignment and a
