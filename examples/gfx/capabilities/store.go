@@ -80,6 +80,7 @@ const (
 	tabMenus     sectionTab = "menus"
 	tabTray      sectionTab = "tray"
 	tabClipboard sectionTab = "clipboard"
+	tabDnD       sectionTab = "dnd"
 	tabOpen      sectionTab = "open"
 )
 

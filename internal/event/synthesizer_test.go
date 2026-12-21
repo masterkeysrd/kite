@@ -976,6 +976,24 @@ func BenchmarkSynthesizer_HoverTransition_DeepTree(b *testing.B) {
 	}
 }
 
+// BenchmarkSynthesizerPointerMove measures one pointer move: the synthesizer
+// builds pointermove and its compatibility mousemove for a moving pointer.
+func BenchmarkSynthesizerPointerMove(b *testing.B) {
+	target := new(internaldom.Target)
+	hit := &stubHitTester{result: target}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+
+	s.Process(&internal.RawMouse{X: 1, Y: 1, Action: mouse.ActionMove})
+
+	b.ReportAllocs()
+	b.ResetTimer()
+
+	for i := range b.N {
+		x := float32(i%64) + 2
+		s.Process(&internal.RawMouse{X: x, Y: 1, Action: mouse.ActionMove})
+	}
+}
+
 func TestSynthesizerPointerPrecedesCompatibilityMouse(t *testing.T) {
 	hit := &stubHitTester{result: new(internaldom.Target)}
 	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})

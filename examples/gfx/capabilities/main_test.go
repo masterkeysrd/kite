@@ -32,12 +32,13 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 
 	overview := []string{
 		"overview-window", "overview-menus", "overview-tray",
-		"overview-clipboard", "overview-open",
+		"overview-clipboard", "overview-dnd", "overview-open",
 	}
 	detail := []string{
 		"card-theme-backdrop", "card-transparency", "card-titlebar", "card-glass",
 		"card-menus", "card-context", "card-tray", "card-panel",
-		"card-clipboard", "card-clipboard-mime", "card-open",
+		"card-clipboard", "card-clipboard-mime", "card-dnd-pointer", "card-dnd-buckets",
+		"card-dnd-files", "card-open",
 	}
 	screen := env.Screen()
 	for _, id := range overview {
@@ -67,6 +68,7 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 		{"nav-menus", []string{"card-menus", "card-context"}},
 		{"nav-tray", []string{"card-tray", "card-panel"}},
 		{"nav-clipboard", []string{"card-clipboard", "card-clipboard-mime"}},
+		{"nav-dnd", []string{"card-dnd-pointer", "card-dnd-buckets", "card-dnd-files"}},
 		{"nav-open", []string{"card-open"}},
 	} {
 		env.User().Click(env.Screen().GetByID(tc.nav))
@@ -105,6 +107,7 @@ func TestOverviewDetailsButtonsSelectTheirTab(t *testing.T) {
 		{"details-menus", "card-menus"},
 		{"details-tray", "card-tray"},
 		{"details-clipboard", "card-clipboard"},
+		{"details-dnd", "card-dnd-pointer"},
 		{"details-open", "card-open"},
 	} {
 		t.Run(tc.details, func(t *testing.T) {

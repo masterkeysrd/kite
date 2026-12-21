@@ -105,6 +105,13 @@ var Overview = kitex.FC("Overview", func(p OverviewProps) kitex.Node {
 			OnSelect: p.OnSelect,
 		}),
 		OverviewCard.Props(OverviewCardProps{
+			ID:       "overview-dnd",
+			Title:    "Pointer & DnD",
+			Tab:      tabDnD,
+			Summary:  "Capture the pointer, drag cards between buckets, drop files.",
+			OnSelect: p.OnSelect,
+		}),
+		OverviewCard.Props(OverviewCardProps{
 			ID:       "overview-open",
 			Title:    "Open",
 			Tab:      tabOpen,
