@@ -1,6 +1,6 @@
 ---
 title: Elements
-description: Compose terminal interfaces with reactive term/ui tags or retained term/element trees, from text and form controls to lists, tables, and overlays.
+description: Compose terminal interfaces with reactive term/ui tags or retained term/element trees, from text and form controls to lists, tables, popovers, and dialogs.
 platforms: [Terminal]
 ---
 
@@ -8,8 +8,7 @@ Kite offers two authoring layers for the terminal port: **Reactive (Kitex)** use
 
 `OnEvent` and typed helpers such as `OnClick` register on the DOM target and
 ignore nil handlers. Use `AddEventListener` when you need a subscription to
-cancel. `DispatchEvent` follows parents, crossing a private root to its host
-and a parentless overlay to its anchor. A detached tree does not bubble to
+cancel. `DispatchEvent` follows parents, crossing a private root to its host. A detached tree does not bubble to
 its owner document. The DOM invokes each listener in the current document's
 callback scope, including when the element moves between documents.
 
@@ -328,7 +327,9 @@ Also accepts all shared `ElementProps` fields.
 
 - `Values()` returns a `map[string]any` of all named controls in the subtree.
 - `SetValues(values)` writes matching named controls in place.
-- `Submit()` (also triggered by Enter in an `Input` or a `"submit"` button) dispatches `event.EventSubmit` with the collected values.
+- `Submit()` (also triggered by Enter in an `Input` or a `"submit"` button) dispatches `event.EventSubmit` with the collected values. Unless the form has the `novalidate` attribute, it first calls `ReportValidity()` and cancels the submission when a control is invalid.
+- `CheckValidity()` fires a cancelable `event.EventInvalid` on every invalid descendant control and reports whether all are valid. `ReportValidity()` does the same, marks the controls as user-interacted (`:user-invalid`) and focuses the first invalid control unless its `invalid` event was prevented. `Reset()` clears the interaction.
+- `Input`, `TextArea`, `Select`, `Checkbox` and `Radio` implement `dom.Validatable` (`Validity()`, `ValidationMessage()`, `WillValidate()`, `CheckValidity()`, `ReportValidity()`, `SetCustomValidity()`). They read the `required`, `minlength`, `maxlength`, `pattern`, `type` (`email`, `url`, `number`), `min`, `max` and `step` attributes; `step` applies only when the attribute is set. Disabled, read-only and inert controls are exempt. Style the states with `Valid`, `Invalid` and `UserInvalid`.
 - `Reset()` (also triggered by a `"reset"` button) dispatches a cancelable `event.EventReset` and restores initial values unless a listener calls `PreventDefault()`.
 
 <kite-example name="doc-elements-form" reactive="doc-elements-form-reactive" imperative="doc-elements-form-imperative" title="Form" hint="Click Fill, edit fields, Submit, or Reset."></kite-example>
@@ -375,31 +376,15 @@ Also accepts all shared `ElementProps` fields.
 </details>
 <!-- genref:end -->
 
-## Overlay
+## Popover
 
-Attach an `Overlay` to show floating content and detach it to hide it; it shrink-wraps to its content by default. `Anchor` controls **position**, not DOM parentage—in Kitex, read the anchor element from a `Ref` after the first render. When flipping is enabled and neither the preferred nor opposite side fits in the viewport, layout picks the side with more available space.
+A popover is any element with `popover` set (`Popover: dom.PopoverManual` in Kitex, `SetPopover` on an element). It stays connected but renders as `display: none` until `ShowPopover` puts it in the top layer. Anchor it with `PositionArea` and `PositionTryFallbacks`; the popover shrink-wraps with `Display(style.DisplayInlineBlock)`, and passing the invoking element as `PopoverOptions.Source` anchors it to that element. When the preferred area overflows the viewport, the first fallback that fits wins. In Kitex, call `ShowPopover` from `UseLayoutEffect` once the popover mounts, with the anchor read from a `Ref`.
 
-<kite-example name="doc-elements-overlay" reactive="doc-elements-overlay-reactive" imperative="doc-elements-overlay-imperative" title="Overlay" hint="Press Help to toggle the anchored hint."></kite-example>
-
-<!-- genref:start props pkg=term/ui type=OverlayProps omit=ElementProps details="Props (`ui.OverlayProps`)" -->
-<details>
-<summary>Props (<code>ui.OverlayProps</code>)</summary>
-
-| Property | Type | Description |
-| --- | --- | --- |
-| `Anchor` | `dom.Element` | Reference element used to position the overlay. |
-| `Flip` | `bool` | Flips to the opposite side when the preferred placement overflows the viewport. |
-| `Placement` | `geom.Placement` | Preferred side relative to Anchor. |
-| `ZIndex` | `int` | Stacking order among overlays; higher values paint on top. |
-
-Also accepts all shared `ElementProps` fields.
-
-</details>
-<!-- genref:end -->
+<kite-example name="doc-elements-overlay" reactive="doc-elements-overlay-reactive" imperative="doc-elements-overlay-imperative" title="Popover" hint="Press Help to toggle the anchored hint."></kite-example>
 
 ## Dialog
 
-`Dialog` covers the full viewport in the top layer and traps keyboard focus inside its own focus scope. Connecting it registers the top-layer entry and pushes its focus scope; disconnecting it removes both. A dialog never closes itself, so always provide an explicit dismissal control inside it.
+`Dialog` is the HTML dialog element. It is closed, and renders as `display: none`, until `Show` or `ShowModal` opens it. `ShowModal` covers the full viewport in the top layer, makes the rest of the document inert, traps keyboard focus in its own focus scope and restores prior focus when it closes. Escape closes a modal dialog; set `ClosedBy` to `dom.DialogClosedByAny` to close on a backdrop click too, or `dom.DialogClosedByNone` to ignore user close requests. Listen for `cancel` (cancelable), `close`, `beforetoggle` and `toggle` with `OnEvent`. In Kitex, `Open` and `Modal` reconcile `Show`, `ShowModal` and `Close`; stop rendering the dialog or set `Open` to false from `OnClose`.
 
 <kite-example name="doc-elements-dialog" reactive="doc-elements-dialog-reactive" imperative="doc-elements-dialog-imperative" title="Dialog" hint="Open About and dismiss it with Close."></kite-example>
 
@@ -407,9 +392,22 @@ Also accepts all shared `ElementProps` fields.
 <details>
 <summary>Props (<code>ui.DialogProps</code>)</summary>
 
+**Properties**
+
 | Property | Type | Description |
 | --- | --- | --- |
-| `ZIndex` | `int` | Stacking order in the document overlay list. |
+| `ClosedBy` | `dom.DialogClosedBy` | Picks which user actions close the dialog. |
+| `Modal` | `bool` | Opens the dialog in the top layer with the rest of the document inert. A non-modal dialog stays in the normal flow. |
+| `Open` | `bool` | Shows the dialog while true and closes it while false. A dialog is closed until Open is true. The prop is applied when it changes. |
+| `ReturnValue` | `string` | The dialog's return value, reported with close. |
+| `ZIndex` | `int` | Stacking order of the modal dialog among overlays. Zero means 1000. |
+
+**Events**
+
+| Event | Type | Description |
+| --- | --- | --- |
+| `OnCancel` | `func(event.Event)` | Runs when the user asks to close the dialog, with Escape or a click on the backdrop. Preventing the event keeps the dialog open. |
+| `OnClose` | `func(event.Event)` | Runs after the dialog closed. Set Open to false here. |
 
 Also accepts all shared `ElementProps` fields.
 
@@ -420,12 +418,13 @@ Also accepts all shared `ElementProps` fields.
 
 Register `OnConnect(func() { ... })` on an imperative element to run setup each time it joins a live document, including on reattachment, and `OnDisconnect(func() { ... })` for cleanup right before it leaves. Both hooks run synchronously in registration order while `IsConnected()` is true; adding a child to a detached tree defers its connect hooks until the tree is mounted.
 
-For an ordinary mounted element that needs top-layer stacking without `Overlay` or `Dialog`, manage membership directly on the document. Calling `ShowOverlay` for an existing element updates its z-index; `HideOverlay` removes the top-layer entry without detaching the DOM node (not a substitute for disconnecting a modal `Dialog`).
+For a mounted element that needs top-layer stacking, make it a manual popover. The top layer is internal to the engine; `ShowPopover` adds the element and `HidePopover` removes it without detaching the DOM node. Use `Dialog` for modal content.
 
 ```go
-func pinNotice(doc dom.Document, notice dom.Element) func() {
-	doc.ShowOverlay(notice, 10)
-	return func() { doc.HideOverlay(notice) }
+func pinNotice(notice dom.Element) func() {
+	notice.SetPopover(dom.PopoverManual)
+	_ = notice.ShowPopover(dom.PopoverOptions{})
+	return func() { _ = notice.HidePopover() }
 }
 ```
 
@@ -489,7 +488,6 @@ on `*CardElement` to start and clean up work each time it enters or leaves the t
 | `ui.Form` | `element.Form` | Groups named controls to collect values, submit, and reset. |
 | `ui.UL`, `ui.OL`, `ui.LI` | `element.UL`, `element.OL`, `element.LI` | Bulleted (`UL`) and numbered (`OL`) lists of `LI` items. |
 | `ui.Table`, `ui.THead`, `ui.TBody`, `ui.TFoot`, `ui.TR`, `ui.TH`, `ui.TD` | `element.Table`, `element.THead`, `element.TBody`, `element.TFoot`, `element.TR`, `element.TH`, `element.TD` | Lays out rows, columns, and spanned cells. |
-| `ui.Overlay` | `element.Overlay` | Renders a floating layer positioned against an anchor element. |
 | `ui.Dialog` | `element.Dialog` | Renders a full-viewport modal layer that traps keyboard focus. |
 <!-- genref:end -->
 
@@ -520,6 +518,7 @@ See [Clipboard](../platforms/clipboard.md).
 | `ID` | `string` | Identifies the element in the document for lookup and label association. |
 | `Inert` | `bool` | Makes the element and its subtree ignore pointer, focus, selection and accessibility interaction. |
 | `Key` | `string` | Identifies this element among its siblings during reconciliation. |
+| `Popover` | `dom.PopoverMode` | Makes the element a popover of the given mode. A popover is hidden until ShowPopover or TogglePopover shows it in the top layer. |
 | `Ref` | `kitex.RefSetter` | Receives the underlying host element. |
 | `Style` | `style.Style` | Supplies the element's author-defined style. |
 
@@ -528,6 +527,7 @@ See [Clipboard](../platforms/clipboard.md).
 | Event | Type | Description |
 | --- | --- | --- |
 | `OnBeforeInput` | `func(*event.InputEvent)` | Handles cancelable beforeinput events during bubble phase. |
+| `OnBeforeToggle` | `func(*event.ToggleEvent)` | Handles beforetoggle events before a popover opens or closes. Preventing the default of an opening event keeps it closed. |
 | `OnBlur` | `func(*event.FocusEvent)` | Handles blur events (does not bubble). |
 | `OnChange` | `func(*event.ChangeEvent)` | Handles change events during bubble phase. |
 | `OnClick` | `func(*event.MouseEvent)` | Handles click events during bubble phase. |
@@ -544,6 +544,7 @@ See [Clipboard](../platforms/clipboard.md).
 | `OnFocusIn` | `func(*event.FocusEvent)` | Handles bubbling focus-in events. |
 | `OnFocusOut` | `func(*event.FocusEvent)` | Handles bubbling focus-out events. |
 | `OnInput` | `func(*event.InputEvent)` | Handles input events during bubble phase. |
+| `OnInvalid` | `func(event.Event)` | Handles invalid events when a control fails constraint validation. Preventing the default keeps ReportValidity from focusing it. |
 | `OnKeyDown` | `func(*event.KeyEvent)` | Handles key press events during bubble phase. |
 | `OnKeyUp` | `func(*event.KeyEvent)` | Handles key release events during bubble phase. |
 | `OnMouseDown` | `func(*event.MouseEvent)` | Handles mouse button press events during bubble phase. |
@@ -564,6 +565,7 @@ See [Clipboard](../platforms/clipboard.md).
 | `OnPointerUp` | `func(*event.PointerEvent)` | Handles pointer release events during bubble phase. |
 | `OnScroll` | `func(*event.ScrollEvent)` | Handles scroll events during bubble phase. |
 | `OnSelectionChange` | `func(*event.SelectionChangeEvent)` | Handles text selection change events during bubble phase. |
+| `OnToggle` | `func(*event.ToggleEvent)` | Handles toggle events after a popover opened or closed. |
 | `OnWheel` | `func(*event.WheelEvent)` | Handles mouse wheel events during bubble phase. |
 
 Every bubbling event prop also has an `On<Event>Capture` counterpart for the capture phase (38 capture handlers omitted).

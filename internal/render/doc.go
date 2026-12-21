@@ -6,10 +6,11 @@
 // defaults); they act as stateless proxies that query their underlying logical
 // DOM node dynamically.
 //
-// # RenderView and Overlays
+// # RenderView and layers
 //
 // The RenderView is the root of the render tree and represents the viewport.
-// It manages the main document flow and a list of overlay render roots that
-// are painted on top of the main flow. LayoutPhase handles both the main tree
-// and all active overlays in a single pass.
+// Layers lists every paint layer from the bottom: the first layer is always
+// the view itself (the main document flow) and the rest are the roots of the
+// CSS top layer, painted on top of it. LayoutPhase lays out the main tree and
+// all top-layer roots in a single pass.
 package render

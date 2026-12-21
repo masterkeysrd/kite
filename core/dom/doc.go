@@ -86,7 +86,27 @@
 // Selection updates apply immediately and coalesce into one selectionchange
 // task.
 //
-// [Document] tracks overlays, host focus ([Document.HasFocus]), and the active
+// # Inert, Popovers, Dialogs, and Close Requests
+//
+// [Element.SetInert] removes a subtree from hit testing, focus, selection and
+// the accessibility tree while programmatic events still reach it. A popover
+// ([Element.SetPopover] with [PopoverAuto] or [PopoverManual]) is display:none
+// until [Element.ShowPopover] puts it in the top layer, firing a cancelable
+// beforetoggle and a coalesced toggle ToggleEvent; auto popovers dismiss on an
+// outside click or Escape. A [Dialog] is closed until Show or ShowModal; a
+// modal dialog enters the top layer, makes the rest of the document inert,
+// traps focus and closes through cancel and close events with a ReturnValue.
+// [Host.NewCloseWatcher] creates a [CloseWatcher] that receives Escape as a
+// cancelable cancel followed by close.
+//
+// # Constraint Validation
+//
+// A [Validatable] control reports a [ValidityState] from its required,
+// minlength, maxlength, pattern, type and custom-validity constraints.
+// CheckValidity fires a cancelable invalid event on a failing control;
+// ReportValidity also focuses the first invalid one and enables :user-invalid.
+//
+// [Document] tracks host focus ([Document.HasFocus]) and the active
 // element. When nothing is focused, [Document.ActiveElement] falls back to
 // [Document.Body]; [Document.IsElementActive] includes this fallback, while
 // [Document.IsElementFocused] checks actual focus. Focus traversal and

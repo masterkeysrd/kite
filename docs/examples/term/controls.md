@@ -11,7 +11,7 @@ platforms: [Terminal]
 
 Run `go run ./examples/term/widgets` to browse one live card for every terminal element:
 `Box`, `Span` and `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`,
-`Select`, `Table`, `Overlay`, `Dialog`, and `Canvas`. Pick a category in the sidebar or search
+`Select`, `Table`, popover, `Dialog`, and `Canvas`. Pick a category in the sidebar or search
 by name. Choose **Display** to see the Braille sparkline. For full charts, see
 [Canvas charts](#canvas-charts-examplestermcanvas) below.
 

@@ -60,7 +60,7 @@ load the `dom-operations` skill.
   `render.Flex`: `render.Box` picks the layout algorithm from `ComputedStyle.Display`.
 - Custom render objects go through `render.CustomObjectProvider`. Built-in `<port>/element`
   code never imports `internal/render` or `internal/layout`; the engine creates
-  `render.Overlay` from `dom.AnchoredOverlay` and resolves anchor bounds.
+  `render.Overlay` for showing popovers and resolves anchor bounds.
 
 **Identity and adoption**
 - Bind an element's identity once, at creation. Never re-point it, including on adoption and
@@ -118,12 +118,19 @@ load the `dom-operations` skill.
   object `DirtyScroll`; paint clears it.
 
 **Overlays and dialogs**
-- `dom.Document` keeps an explicit overlay list (`ShowOverlay` / `HideOverlay`) sorted by
-  `zIndex`. `element.Overlay` positions against its `Anchor` via `OverlayAlgorithm` and
+- The CSS top layer is internal: `internaldom.AddTopLayer` / `RemoveTopLayer` / `TopLayer`
+  (and `TopLayerCount` / `TopLayerAt` for zero-alloc frame paths) keep it sorted by `zIndex`;
+  the public document has no overlay API. `render.RenderView.Layers()` has the main tree at
+  index 0 and the top-layer roots after it. Paint, hit testing and geometry make one pass over
+  `Layers()` using each layer's `Offset()`; the engine writes `Port.RootOffset` into the view's
+  offset after layout. Showing popovers position against their anchor via `OverlayAlgorithm` and
   `GetBoundingClientRect`, flipping sides on overflow and using best fit when both overflow.
 - Overlays default to `Display: InlineBlock` so they shrink-wrap. Overlays without a custom
   positioner fall back to margin-based absolute positioning relative to the viewport.
-- `element.Dialog` traps focus with `dom.FocusScope`.
+- `element.Dialog` is the HTML `<dialog>`: closed (`display: none`) until `Show` / `ShowModal`.
+  The shared algorithms live in `internal/dialog`. A modal dialog enters the top layer, the
+  modal stack (`internaldom.PushModal`) and a `dom.FocusScope`. Push the scope before the modal
+  so the scope saves the focus the modal makes inert, and pop the modal before the scope.
 
 **Animation**
 - `RequestAnimationFrame` callbacks are cancellable one-shots; the engine snapshots the queue

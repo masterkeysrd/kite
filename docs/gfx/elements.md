@@ -1,6 +1,6 @@
 ---
 title: Elements
-description: Compose GFX windows with reactive gfx/ui tags or retained gfx/element trees from Box, Text, Button, TextInput, TextArea, Checkbox, Radio, Select, Progress, Dialog, lists, tables, Image, and Overlay.
+description: Compose GFX windows with reactive gfx/ui tags or retained gfx/element trees from Box, Text, Button, TextInput, TextArea, Checkbox, Radio, Select, Progress, Dialog, popovers, lists, tables, and Image.
 platforms: [GFX]
 ---
 
@@ -8,8 +8,7 @@ Kite offers two authoring layers for the GFX port: **Reactive (Kitex)** uses tag
 
 `OnEvent` and typed helpers such as `OnClick` register on the DOM target and
 ignore nil handlers. Use `AddEventListener` when you need a subscription to
-cancel. `DispatchEvent` follows parents, crossing a private root to its host
-and a parentless overlay to its anchor. A detached tree does not bubble to
+cancel. `DispatchEvent` follows parents, crossing a private root to its host. A detached tree does not bubble to
 its owner document. The DOM invokes each listener in the current document's
 callback scope, including when the element moves between documents.
 
@@ -165,6 +164,10 @@ Also accepts all shared `ElementProps` fields.
 
 </details>
 <!-- genref:end -->
+
+## Constraint validation
+
+`TextInput`, `TextArea`, `Select`, `Checkbox` and `Radio` implement `dom.Validatable`: `Validity()`, `ValidationMessage()`, `WillValidate()`, `CheckValidity()`, `ReportValidity()` and `SetCustomValidity()`. They read the `required`, `minlength`, `maxlength`, `pattern`, `type` (`email`, `url`, `number`), `min`, `max` and `step` attributes; `step` applies only when the attribute is set. Disabled, read-only and inert controls are exempt. `CheckValidity()` fires a cancelable `invalid` event (`OnInvalid`) on a failing control. `ReportValidity()` also marks the control as user-interacted and focuses it unless the event was prevented. Style the states with `Valid`, `Invalid` and `UserInvalid`; `:user-invalid` matches only after the user edited or left the control, or after `ReportValidity()`.
 
 ## RadioGroup and Radio
 
@@ -337,26 +340,15 @@ Also accepts all shared `ElementProps` fields.
 </details>
 <!-- genref:end -->
 
-## Overlay
+## Popover
 
-`Overlay` renders its children above the window while connected and shrink-wraps to its content by default. `Anchor` controls position rather than DOM parentage; with flipping enabled, it moves to the opposite side on overflow or picks the side with more space when neither fits. Placement is configured via `Config` (`element.OverlayConfig`):
+A popover is any element with `popover` set (`Popover: dom.PopoverManual` in Kitex, `SetPopover` on an element). It stays connected but renders as `display: none` until `ShowPopover` puts it in the top layer. Anchor it with `PositionArea` and `PositionTryFallbacks`; the popover shrink-wraps with `Display(style.DisplayInlineBlock)`, and passing the invoking element as `PopoverOptions.Source` anchors it to that element. When the preferred area overflows the viewport, the first fallback that fits wins. In Kitex, call `ShowPopover` from `UseLayoutEffect` once the popover mounts, with the anchor read from a `Ref`.
 
-<!-- genref:start props pkg=gfx/element type=OverlayConfig -->
-| Property | Type | Description |
-| --- | --- | --- |
-| `Anchor` | `dom.Element` | The element used as the reference for placement. |
-| `Flip` | `bool` | Allows placement on the opposite side if the preferred side lacks space. |
-| `Placement` | `geom.Placement` | The preferred position relative to Anchor. |
-| `ZIndex` | `int` | Controls stacking order; higher values appear above lower ones. |
-<!-- genref:end -->
-
-In Kitex, read the anchor element from a `Ref` after the first render.
-
-<kite-example port="gfx" name="doc-elements-overlay" reactive="doc-elements-overlay-reactive" imperative="doc-elements-overlay-imperative" title="Overlay" hint="Click Info to toggle the floating popover anchored below the button."></kite-example>
+<kite-example port="gfx" name="doc-elements-overlay" reactive="doc-elements-overlay-reactive" imperative="doc-elements-overlay-imperative" title="Popover" hint="Click Info to toggle the floating popover anchored below the button."></kite-example>
 
 ## Dialog
 
-`Dialog` opens in the top layer with a dimmed backdrop (customizable via `Background` in `Style`), centers its child, traps keyboard focus while connected, and restores prior focus when removed. Scrolling inside the dialog is isolated from the content behind it. It never closes itself—wire `OnCancel` (triggered by Escape or backdrop clicks) to unmount or detach it.
+`Dialog` is the HTML dialog element. It is closed, and renders as `display: none`, until `Show` or `ShowModal` opens it. `ShowModal` puts it in the top layer with a dimmed backdrop (customizable via `Background` in `Style` or the `:modal` style), centers its children, makes the rest of the document inert, traps keyboard focus and restores prior focus when it closes. Escape closes a modal dialog; set `ClosedBy` to `dom.DialogClosedByAny` to close on a backdrop click too, or `dom.DialogClosedByNone` to ignore user close requests. Listen for `cancel` (cancelable), `close`, `beforetoggle` and `toggle` with `OnEvent`. In Kitex, `Open` and `Modal` reconcile `Show`, `ShowModal` and `Close`; stop rendering the dialog or set `Open` to false from `OnClose`.
 
 <kite-example port="gfx" name="doc-elements-dialog" reactive="doc-elements-dialog-reactive" imperative="doc-elements-dialog-imperative" title="Dialog" hint="Click Discard… to open the modal, then press Escape, Keep, or Discard."></kite-example>
 
@@ -368,13 +360,18 @@ In Kitex, read the anchor element from a `Ref` after the first render.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `ZIndex` | `int` | The dialog's stacking order among overlays. Zero means 1000. |
+| `ClosedBy` | `dom.DialogClosedBy` | Picks which user actions close the dialog. |
+| `Modal` | `bool` | Opens the dialog in the top layer with the rest of the document inert. A non-modal dialog stays in the normal flow. |
+| `Open` | `bool` | Shows the dialog while true and closes it while false. A dialog is closed until Open is true. The prop is applied when it changes. |
+| `ReturnValue` | `string` | The dialog's return value, reported with close. |
+| `ZIndex` | `int` | The modal dialog's stacking order among overlays. Zero means 1000. |
 
 **Events**
 
 | Event | Type | Description |
 | --- | --- | --- |
-| `OnCancel` | `func()` | Runs when the user presses Escape or clicks the dimmed area around the content. The dialog stays open until you stop rendering it. |
+| `OnCancel` | `func(event.Event)` | Runs when the user asks to close the dialog, with Escape or a click on the backdrop. Preventing the event keeps the dialog open. |
+| `OnClose` | `func(event.Event)` | Runs after the dialog closed. Set Open to false here. |
 
 Also accepts all shared `ElementProps` fields.
 
@@ -470,11 +467,10 @@ on `*CardElement` to start and clean up work each time it enters or leaves the t
 | `ui.Image` | `element.Image` | Displays the source supplied in `ImageProps`. |
 | `ui.UL`, `ui.OL`, `ui.LI` | `element.UL`, `element.OL`, `element.LI` | Bulleted (`UL`) and numbered (`OL`) lists of `LI` items. |
 | `ui.Table`, `ui.THead`, `ui.TBody`, `ui.TFoot`, `ui.TR`, `ui.TH`, `ui.TD` | `element.Table`, `element.THead`, `element.TBody`, `element.TFoot`, `element.TR`, `element.TH`, `element.TD` | Lays its rows and cells out as a grid. |
-| `ui.Overlay` | `element.Overlay` | Creates a container that can be positioned relative to an anchor element. |
-| `ui.Dialog` | `element.Dialog` | A modal layer that centers its child and traps focus. |
+| `ui.Dialog` | `element.Dialog` | An HTML dialog. It is closed until Open is true, and a modal dialog centers its children, traps focus and makes the rest inert. |
 <!-- genref:end -->
 
-There is no separate scroll element: any `Box` scrolls when it has a constrained height and `OverflowY(style.OverflowAuto)`. For menus other than a select, build them from `Button` and `Overlay`.
+There is no separate scroll element: any `Box` scrolls when it has a constrained height and `OverflowY(style.OverflowAuto)`. For menus other than a select, build them from `Button` and a popover.
 
 ## Props shared by every element
 
@@ -494,6 +490,7 @@ There is no separate scroll element: any `Box` scrolls when it has a constrained
 | `ID` | `string` | Identifies the element in the document. |
 | `Inert` | `bool` | Makes the element and its subtree ignore pointer, focus, selection and accessibility interaction. |
 | `Key` | `string` | Identifies this element among its siblings during reconciliation. |
+| `Popover` | `dom.PopoverMode` | Makes the element a popover of the given mode. A popover is hidden until ShowPopover or TogglePopover shows it in the top layer. |
 | `Ref` | `kitex.RefSetter` | Receives the underlying host element. |
 | `Role` | `string` | Sets the element's accessibility role. |
 | `Style` | `style.Style` | Supplies the element's author-defined style. |
@@ -503,6 +500,7 @@ There is no separate scroll element: any `Box` scrolls when it has a constrained
 | Event | Type | Description |
 | --- | --- | --- |
 | `OnBeforeInput` | `func(*event.InputEvent)` | Handles cancelable beforeinput events. |
+| `OnBeforeToggle` | `func(*event.ToggleEvent)` | Handles beforetoggle events before a popover opens or closes. Preventing the default of an opening event keeps it closed. |
 | `OnBlur` | `func(*event.FocusEvent)` | Runs when the element loses focus. |
 | `OnClick` | `func(*event.MouseEvent)` | Handles click events. |
 | `OnDrag` | `func(*event.DragEvent)` | Handles repeated drag events on the source. |
@@ -515,6 +513,7 @@ There is no separate scroll element: any `Box` scrolls when it has a constrained
 | `OnFocus` | `func(*event.FocusEvent)` | Runs when the element gains focus. |
 | `OnGotPointerCapture` | `func(*event.PointerEvent)` | Runs when the element captures the pointer. |
 | `OnInput` | `func(*event.InputEvent)` | Handles input events. |
+| `OnInvalid` | `func(event.Event)` | Handles invalid events when a control fails constraint validation. Preventing the default keeps ReportValidity from focusing it. |
 | `OnKeyDown` | `func(*event.KeyEvent)` | Handles key presses. |
 | `OnLostPointerCapture` | `func(*event.PointerEvent)` | Runs when the element loses pointer capture. |
 | `OnMouseDown` | `func(*event.MouseEvent)` | Handles mouse button presses. |
@@ -528,6 +527,7 @@ There is no separate scroll element: any `Box` scrolls when it has a constrained
 | `OnPointerOver` | `func(*event.PointerEvent)` | Handles bubbling pointer-over events. |
 | `OnPointerUp` | `func(*event.PointerEvent)` | Handles pointer releases. |
 | `OnScroll` | `func(*event.ScrollEvent)` | Handles scroll events. |
+| `OnToggle` | `func(*event.ToggleEvent)` | Handles toggle events after a popover opened or closed. |
 | `OnWheel` | `func(*event.WheelEvent)` | Handles wheel input. |
 <!-- genref:end -->
 

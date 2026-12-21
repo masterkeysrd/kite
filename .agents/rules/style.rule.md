@@ -33,5 +33,5 @@ Style-resolution changes need a `testing.B` benchmark.
   `IntrinsicStyle()`. UA-mandated properties belong in `IntrinsicStyle()`.
 - Both ports support the same `PseudoState` (`uint16`) set — `:hover`, `:focus`,
   `:focus-visible`, `:focus-within`, `:active`, `:checked`, `:indeterminate`, `:disabled`,
-  plus `::selection` — resolved on both `DefaultStyle()` and `RawStyle()`, and serialized under
-  `"Pseudo"` by `Style.MarshalJSON()`. Keep the two ports in step.
+  `:valid`, `:invalid`, `:user-invalid`, plus `::selection` — resolved on both `DefaultStyle()`
+  and `RawStyle()`, and serialized under `"Pseudo"` by `Style.MarshalJSON()`. Keep the two ports in step.

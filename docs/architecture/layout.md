@@ -72,6 +72,6 @@ Border collapse is controlled port-agnostically by the inherited CSS `BorderColl
 
 ### Anchored Overlays
 
-Outside normal flow, `OverlayAlgorithm` (`overlay.go`) positions `dom.AnchoredOverlay` elements against their anchor's bounding rectangle in viewport coordinates, applying smart flipping and best-fit fallback as described in [DOM, Style & Events](./dom-style-events.md).
+Outside normal flow, `OverlayAlgorithm` (`overlay.go`) positions showing popovers against their anchor's bounding rectangle in viewport coordinates, applying smart flipping and best-fit fallback as described in [DOM, Style & Events](./dom-style-events.md).
 
 Continue to [Reactive Layer & Tooling](./kitex-and-tooling.md) to explore how `kitex`, DevTools, and headless test harnesses build on top of the engine.

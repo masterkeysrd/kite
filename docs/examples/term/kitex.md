@@ -15,6 +15,6 @@ Run `go run ./examples/term/kitex` to explore Kitex's core primitives across six
 
 ## Autocomplete (`examples/term/autocomplete`)
 
-Run `go run ./examples/term/autocomplete` to filter commands and select suggestions inside an anchored `ui.Overlay`.
+Run `go run ./examples/term/autocomplete` to filter commands and select suggestions inside an anchored popover.
 
 <kite-example name="example-autocomplete" title="examples/term/autocomplete" hint="Type a filter like git or go, press Ctrl+Space, then Up/Down and Enter." layout="tabs"></kite-example>
