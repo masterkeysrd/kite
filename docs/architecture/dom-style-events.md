@@ -178,6 +178,27 @@ selection ranges. The host passes the hit node to the drag handler to check for 
 controls, then uses layout to find the text offset after dispatch. Canceling the press
 prevents a drag; release ends it even outside the document.
 
+The `Synthesizer` also owns Pointer Events Level 3 for the mouse: each raw mouse input
+becomes a `PointerEvent` followed by its compatibility mouse event, and a prevented
+`pointerdown` suppresses the compatibility events until release. Element pointer capture
+lives in the same type. `SetPointerCapture` records a pending target that becomes active
+when the pointer's next event is processed, after which every pointer and mouse event of
+that pointer is retargeted to the captured element. Release, removal from the document
+(`CaptureLeaving`) or `pointercancel` ends it with `lostpointercapture`. Capture is
+resolved before the hover walk, so captured moves do not fire hover transitions on the
+elements the pointer crosses.
+
+`internal/engine.DragSession` runs HTML drag and drop for both hosts. A press on a
+`Draggable` element arms it, travel past the threshold fires `dragstart`, and each later
+mouse move fires `drag`, the `dragenter`/`dragleave` boundary and `dragover`; the session
+consumes these mouse events and the pointer events of the gesture. Its
+`core/datatransfer` store switches between read-write (`dragstart`), protected,
+read-only (`drop`) and disabled as the events fire. Escape or window blur cancels the
+drag with a drop effect of none. External file drags enter through the same session:
+`backend.RawDropEvent` phases (`DropEnter`, `DropOver`, `DropLeave`, `DropPerform`)
+become `ExternalEnter`, `ExternalOver`, `ExternalLeave` and `ExternalDrop`, which fire
+the drag events with a store holding `*blob.File` values whose payload loads lazily.
+
 Clipboard events carry a `core/datatransfer.DataTransfer` through
 `ClipboardEvent.ClipboardData()`. Its store has four modes: read-write while `copy` and
 `cut` dispatch, read-only while `paste` dispatches, protected (types only) when the system

@@ -131,6 +131,52 @@ key and Shift+F10 request a `contextmenu` below the focused element unless `keyd
 is cancelled. The secondary button requests it at the pointer. Register a listener
 with `event.EventContextMenu` and call `PreventDefault()` to suppress Kite's menu.
 
+## Pointer events, pointer capture, and drag and drop
+
+`event.PointerEvent` embeds `MouseEvent` and adds `PointerID`, `PointerType`
+(`PointerMouse`, `PointerPen`, `PointerTouch`), `IsPrimary`, `Pressure`, contact
+`Width` and `Height`, `TiltX`, `TiltY` and `Twist`. The host fires each pointer event
+(`pointerover`, `pointerenter`, `pointerdown`, `pointermove`, `pointerup`,
+`pointerout`, `pointerleave`, `pointercancel`) before its compatibility mouse event.
+Cancel `pointerdown` to hold back `mousedown`, `mousemove` and `mouseup` until the
+press ends; the pointer events and `click` still fire. A mouse reports pointer ID 1.
+
+`Element.SetPointerCapture(id)` routes the events of an active pointer to that element
+until the pointer is released, so a drag keeps reporting positions outside its bounds.
+The call fails with `dom.NotFoundError` unless the pointer is active (a mouse button is
+held) and with `dom.InvalidStateError` for a disconnected element. The capture stays
+pending until the pointer's next event, which fires `gotpointercapture` first.
+`ReleasePointerCapture(id)` drops a pending capture and `HasPointerCapture(id)` reports a
+pending or active one. Releasing the pointer, or removing the element from the document,
+ends the capture with `lostpointercapture`.
+
+```go
+pad.AddEventListener(event.EventPointerDown, func(ev event.Event) {
+	pe := ev.(*event.PointerEvent)
+	_ = pad.SetPointerCapture(pe.PointerID)
+})
+```
+
+`Element.SetDraggable(true)` makes an element a drag source. When the pointer travels
+past the host's threshold from a press on it, the host fires `dragstart` on the source,
+then `drag` on the source and `dragenter`, `dragover` and `dragleave` on the elements
+under the pointer. A `dragover` that calls `PreventDefault()` marks its element as a
+drop target; releasing over one fires `drop`, and `dragend` always follows on the source.
+Escape, window blur or a prevented `dragstart` or `drag` ends the drag without a drop.
+`DragEvent.DataTransfer()` carries the payload: write it with `SetData` in `dragstart`,
+set `SetEffectAllowed` there and `SetDropEffect` in `dragover`, and read it with
+`GetData` in `drop`. The store is read-write in `dragstart`, protected (types only) in
+the other events, read-only in `drop` and disabled after dispatch.
+
+Files dragged in from the operating system fire the same `dragenter`, `dragover`,
+`dragleave` and `drop` events on the element under the pointer, without `dragstart` or
+`dragend`. While the drag is over the window, `DataTransfer().Types()` includes
+`"Files"`; in `drop`, `DataTransfer().Files()` returns the `*blob.File` values with their
+`Name()`, `Type()` and `Size()`.
+
+The **Pointer & DnD** tab of `go run ./examples/gfx/capabilities` shows all three: a
+capture pad, two buckets of draggable cards, and a drop zone for desktop files.
+
 ## Capture, target, and bubble
 
 Pass `event.Capture()` to `AddEventListener` to intercept events before a focused

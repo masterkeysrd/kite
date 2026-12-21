@@ -38,6 +38,13 @@
 // [LayoutOf] return the [Layout] geometry queries. [Document.HasFocus]
 // reports host focus. Selection changes immediately; the host queues one
 // selectionchange task for changes made before delivery.
+// [Element.SetPointerCapture] routes the events of an active pointer to the
+// element, such as a mouse with a button held. The capture is pending until
+// the pointer's next event, which fires gotpointercapture first;
+// [Element.ReleasePointerCapture] drops it, [Element.HasPointerCapture]
+// reports a pending or active capture, and releasing the pointer ends it
+// with lostpointercapture. [Element.Draggable] and [Element.SetDraggable]
+// make an element a drag source for HTML drag and drop.
 // [RoleOf] and [AccessibleName] describe public elements for accessibility
 // and testing.
 package dom
