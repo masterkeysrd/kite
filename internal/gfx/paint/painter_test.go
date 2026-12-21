@@ -1249,3 +1249,107 @@ func benchmarkText(b *testing.B, repeats int) {
 		paintFrame(p, view)
 	}
 }
+
+// ghostScene paints a tree holding one red box at (10, 10) with the drag
+// ghost placed at ghostAt, and returns the frame and the box.
+func ghostScene(
+	t testing.TB,
+	p *Painter,
+	ghostAt geom.Point,
+) (gputest.FrameSnapshot, *render.RenderView) {
+	t.Helper()
+
+	doc := internaldom.NewDocument()
+	size := sized(200, 100)
+	view := render.NewRenderView()
+	view.SetViewportSize(size)
+
+	root := &layout.Fragment{
+		Node: view,
+		Size: layout.Size{Width: port.PxToUnit(size.Width), Height: port.PxToUnit(size.Height)},
+	}
+	card := paintBox{
+		style: filled("#ff0000"),
+		size:  sized(40, 20),
+		at:    geom.Point{X: 10, Y: 10},
+	}.fragment(doc)
+	root.Children = append(
+		root.Children,
+		emptyRootLink(doc),
+		layout.FragmentLink{
+			Offset:   layout.Pt(port.PxToUnit(10), port.PxToUnit(10)),
+			Fragment: card,
+		},
+	)
+	view.SetCachedLayout(layout.ConstraintSpace{}, root)
+
+	ro, _ := card.Node.(render.Object)
+	ro.SetCachedLayout(layout.ConstraintSpace{}, card)
+	origin := layout.Pt(port.PxToUnit(ghostAt.X), port.PxToUnit(ghostAt.Y))
+	view.SetDragGhost(ro, origin, 0.65)
+
+	p.Scene.SetViewport(size, 1)
+	paintFrame(p, view)
+
+	return lastFrame(p), view
+}
+
+func TestPainterDragGhostPaintsAtOriginInTranslucentLayer(t *testing.T) {
+	frame, view := ghostScene(t, New(text.NewFontRegistry()), geom.Point{X: 120, Y: 60})
+
+	if len(frame.Rects) != 2 {
+		t.Fatalf("rects = %d, want the card and its ghost", len(frame.Rects))
+	}
+
+	card, ghost := frame.Commands[0], frame.Commands[1]
+	if got := frame.RectFor(card).Bounds.Origin; got != (geom.Point{X: 10, Y: 10}) {
+		t.Errorf("card origin = %v, want it untouched", got)
+	}
+
+	if got := frame.RectFor(ghost).Bounds.Origin; got != (geom.Point{X: 120, Y: 60}) {
+		t.Errorf("ghost origin = %v, want the ghost origin outside the original bounds", got)
+	}
+
+	if card.Layer != backend.NoLayer {
+		t.Errorf("the card is drawn in layer %v, want the plain surface", card.Layer)
+	}
+
+	if ghost.Layer == backend.NoLayer {
+		t.Fatal("the ghost must draw through an opacity layer")
+	}
+
+	got := frame.Layers[ghost.Layer].Options.Transparency
+	if want := float32(1) - 0.65; got != want {
+		t.Errorf("ghost transparency = %v, want %v", got, want)
+	}
+
+	if len(view.Overlays()) != 0 {
+		t.Error("painting the ghost added an overlay")
+	}
+}
+
+func TestPainterDragGhostClearedPaintsNothingExtra(t *testing.T) {
+	p := New(text.NewFontRegistry())
+	_, view := ghostScene(t, p, geom.Point{X: 120, Y: 60})
+
+	view.ClearDragGhost()
+	paintFrame(p, view)
+
+	if got := len(lastFrame(p).Rects); got != 1 {
+		t.Errorf("rects = %d after clearing the ghost, want only the card", got)
+	}
+}
+
+func BenchmarkPainter_DragGhost(b *testing.B) {
+	p := New(text.NewFontRegistry())
+	_, view := ghostScene(b, p, geom.Point{X: 120, Y: 60})
+	ro, _, opacity, _ := view.DragGhost()
+
+	b.ReportAllocs()
+
+	for i := 0; b.Loop(); i++ {
+		offset := layout.Unit(i % 64)
+		view.SetDragGhost(ro, layout.Pt(port.PxToUnit(120)+offset, port.PxToUnit(60)), opacity)
+		paintFrame(p, view)
+	}
+}

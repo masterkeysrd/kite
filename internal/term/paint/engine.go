@@ -326,6 +326,34 @@ func (p *PaintEngine) PaintFragment(
 	origin layout.Point,
 	surface *Canvas,
 ) {
+	p.paintRoot(ctx, frag, origin, surface, 1.0)
+}
+
+// PaintDragGhost draws the floating drag preview of view above everything
+// painted so far, dimmed to the ghost opacity. Call it before ResolveBorders.
+// The preview reuses the fragment of an element already in the tree, so it
+// costs no layout.
+func (p *PaintEngine) PaintDragGhost(
+	ctx *Context,
+	view *render.RenderView,
+	surface *Canvas,
+) {
+	ro, origin, opacity, ok := view.DragGhost()
+	if !ok {
+		return
+	}
+
+	p.paintRoot(ctx, ro.Fragment(), origin, surface, clamp01(opacity))
+}
+
+// paintRoot paints frag at origin as a root of the surface under alpha.
+func (p *PaintEngine) paintRoot(
+	ctx *Context,
+	frag *layout.Fragment,
+	origin layout.Point,
+	surface *Canvas,
+	alpha float32,
+) {
 	if frag == nil {
 		return
 	}
@@ -338,7 +366,7 @@ func (p *PaintEngine) PaintFragment(
 		p.nextBorderGroup = 1
 	}
 	p.borderGroup = 1
-	p.paintFragment(ctx, frag, origin, color.Transparent, 1.0)
+	p.paintFragment(ctx, frag, origin, color.Transparent, alpha)
 }
 
 // ResolveBorders resolves border junctions across the entire surface.

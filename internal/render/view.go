@@ -394,7 +394,16 @@ type RenderView struct {
 	BaseRender
 	viewportSize geom.Size
 	overlays     []Object
+	ghost        dragGhost
 	inline       bool
+}
+
+// dragGhost is the paint-only drag preview of a RenderView. It is never part
+// of the render tree, so it takes no part in layout or hit testing.
+type dragGhost struct {
+	object  Object
+	origin  layout.Point
+	opacity float32
 }
 
 // NewRenderView creates a new RenderView.
@@ -455,6 +464,38 @@ func (v *RenderView) HasDirty(mask DirtyFlag) bool {
 		}
 	}
 	return false
+}
+
+// SetDragGhost shows ro as a floating preview whose top-left corner sits at
+// origin in the viewport, painted at opacity above the overlays. The preview
+// is paint-only: it never joins the tree, so moving it marks only
+// [DirtyPaint] and never runs layout or changes hit testing.
+func (v *RenderView) SetDragGhost(ro Object, origin layout.Point, opacity float32) {
+	next := dragGhost{object: ro, origin: origin, opacity: opacity}
+	if v.ghost == next {
+		return
+	}
+
+	v.ghost = next
+	v.MarkDirty(DirtyPaint)
+}
+
+// ClearDragGhost removes the floating preview.
+func (v *RenderView) ClearDragGhost() {
+	if v.ghost == (dragGhost{}) {
+		return
+	}
+
+	v.ghost = dragGhost{}
+	v.MarkDirty(DirtyPaint)
+}
+
+// DragGhost returns the floating preview object, its viewport origin and its
+// opacity. The boolean is false when no preview is set.
+func (v *RenderView) DragGhost() (Object, layout.Point, float32, bool) {
+	ghost := v.ghost
+
+	return ghost.object, ghost.origin, ghost.opacity, ghost.object != nil
 }
 
 // SetOverlays replaces the list of overlay render trees.

@@ -13,6 +13,7 @@ import (
 	gfxelement "github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
+	"github.com/masterkeysrd/kite/internal/render"
 	termelement "github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
@@ -24,6 +25,7 @@ type dndPort struct {
 	source, target dom.Element
 	down, move, up func(geom.Point)
 	escape         func()
+	view           func() *render.RenderView
 }
 
 // dndLog records the drag events of a port and what listeners saw.
@@ -82,6 +84,7 @@ func newTermDndPort(t *testing.T) *dndPort {
 			env.Press("escape")
 			env.Flush()
 		},
+		view: env.App.RenderView,
 	}
 }
 
@@ -123,6 +126,7 @@ func newGfxDndPort(t *testing.T) *dndPort {
 			win.SendKey(key.Key{Code: key.KeyEscape})
 			env.Flush()
 		},
+		view: win.RenderView,
 	}
 }
 
@@ -279,5 +283,78 @@ func TestPressWithoutMovementStillClicksDraggable(t *testing.T) {
 				t.Errorf("clicks = %d, want 1", log.clicks)
 			}
 		})
+	}
+}
+
+// hasGhost reports whether the port's render view shows a drag ghost.
+func (p *dndPort) hasGhost() bool {
+	_, _, _, ok := p.view().DragGhost()
+
+	return ok
+}
+
+func TestDragGhostLifecycleAcrossPorts(t *testing.T) {
+	ends := map[string]func(p *dndPort, over geom.Point){
+		"drop":   func(p *dndPort, over geom.Point) { p.up(over) },
+		"escape": func(p *dndPort, _ geom.Point) { p.escape() },
+	}
+
+	for _, port := range []string{"term", "gfx"} {
+		for name, end := range ends {
+			t.Run(port+"/"+name, func(t *testing.T) {
+				p := newDndPort(t, port)
+				p.doc.AddEventListener(event.EventDragOver, func(ev event.Event) {
+					ev.PreventDefault()
+				})
+
+				runGhostLifecycle(t, p, end)
+			})
+		}
+	}
+}
+
+// runGhostLifecycle drags the source over the target, checks the ghost while
+// the drag runs and calls end to finish it.
+func runGhostLifecycle(t *testing.T, p *dndPort, end func(*dndPort, geom.Point)) {
+	t.Helper()
+
+	bodyChildren := len(slices.Collect(p.doc.Body().Children()))
+	log := p.record()
+	start := p.inside(t, p.source, 0)
+	over := p.inside(t, p.target, 0)
+
+	p.down(start)
+
+	if p.hasGhost() {
+		t.Fatal("ghost shown before the drag started")
+	}
+
+	p.move(over)
+
+	if !p.hasGhost() {
+		t.Fatal("no ghost while the drag runs")
+	}
+
+	ro, _, opacity, _ := p.view().DragGhost()
+	if ro.Fragment() == nil || opacity != 0.65 {
+		t.Errorf("ghost fragment = %v, opacity = %v", ro.Fragment(), opacity)
+	}
+
+	if got := len(slices.Collect(p.doc.Body().Children())); got != bodyChildren {
+		t.Errorf("body children = %d, want %d: DOM touched", got, bodyChildren)
+	}
+
+	if len(p.view().Overlays()) != 0 {
+		t.Error("the ghost joined the overlay list")
+	}
+
+	if !slices.Contains(log.events, "dragover:target") {
+		t.Errorf("events = %v: the ghost blocked dragover hit testing", log.events)
+	}
+
+	end(p, over)
+
+	if p.hasGhost() {
+		t.Error("ghost survived the end of the drag")
 	}
 }

@@ -103,6 +103,37 @@ func (p publicLayout[S, C, Surf]) ViewportSize() geom.Size {
 	return p.dl.ViewportSize()
 }
 
+// SyncDragGhost mirrors the drag preview of session onto view. A running drag
+// with a rendered preview element sets it, anything else clears it. It
+// reports whether the preview is shown.
+func (dl *DocumentLayout[S, C, Surf]) SyncDragGhost(
+	view *render.RenderView,
+	session *DragSession,
+) bool {
+	if view == nil {
+		return false
+	}
+
+	ghost, ok := session.Ghost()
+	if !ok {
+		view.ClearDragGhost()
+
+		return false
+	}
+
+	ro := dl.pipeline.RenderObject(ghost.Element)
+	if ro == nil {
+		view.ClearDragGhost()
+
+		return false
+	}
+
+	origin := layout.Pt(dl.unit(ghost.Origin.X), dl.unit(ghost.Origin.Y))
+	view.SetDragGhost(ro, origin, ghost.Opacity)
+
+	return true
+}
+
 // EnsureFreshLayout synchronizes pending geometry without painting.
 func (dl *DocumentLayout[S, C, Surf]) EnsureFreshLayout() {
 	dl.pipeline.EnsureFreshLayout()

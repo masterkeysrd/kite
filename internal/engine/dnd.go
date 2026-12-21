@@ -32,6 +32,21 @@ const (
 // primaryButtons is the pressed-button mask of the primary button.
 const primaryButtons uint16 = 1
 
+// ghostOpacity is the opacity of the floating drag preview.
+const ghostOpacity float32 = 0.65
+
+// DragGhost describes the translucent floating preview painted during an
+// active in-app drag.
+type DragGhost struct {
+	// Element is the SetDragImage element or, by default, the drag source.
+	Element dom.Element
+	// Origin is the top-left viewport position of the preview, in logical
+	// units: the pointer minus the hotspot.
+	Origin geom.Point
+	// Opacity is the preview opacity, 0.65 for a running drag.
+	Opacity float32
+}
+
 // DragSession runs the WHATWG drag-and-drop processing model for one host.
 // It starts a drag when the pointer travels Threshold from a press on a
 // draggable element, fires dragstart, drag, dragenter, dragover, dragleave,
@@ -47,11 +62,19 @@ type DragSession struct {
 	// Threshold is the pointer travel that starts a drag, in the port's
 	// logical units. Zero starts the drag on the first movement.
 	Threshold float32
+	// Bounds resolves an element to its viewport border box, in logical
+	// units. The default drag preview uses it to keep the pointer on the
+	// spot of the source that was pressed. Nil places the hotspot at the
+	// top-left corner.
+	Bounds func(dom.Element) (geom.Rect, bool)
 
 	phase            dragPhase
 	source           dom.Element
 	current          dom.Element
 	pressAt          geom.Point
+	pressClient      geom.Point
+	ghostElement     dom.Element
+	ghostHotspot     geom.Point
 	screen           geom.Point
 	client           geom.Point
 	mods             key.Mod
@@ -67,6 +90,23 @@ type DragSession struct {
 // Active reports whether a drag is running, internal or external.
 func (s *DragSession) Active() bool {
 	return s.phase == dragActive || s.phase == dragExternal
+}
+
+// Ghost returns the floating drag preview while an in-app drag runs. It is
+// false when idle, pending, ending or during an external drag.
+func (s *DragSession) Ghost() (DragGhost, bool) {
+	if s.phase != dragActive || s.ghostElement == nil {
+		return DragGhost{}, false
+	}
+
+	return DragGhost{
+		Element: s.ghostElement,
+		Origin: geom.Point{
+			X: s.client.X - s.ghostHotspot.X,
+			Y: s.client.Y - s.ghostHotspot.Y,
+		},
+		Opacity: ghostOpacity,
+	}, true
 }
 
 // Press arms a drag when ev is an unprevented primary mousedown on or inside
@@ -93,6 +133,7 @@ func (s *DragSession) Press(hit dom.Node, ev *event.MouseEvent) {
 	s.phase = dragPending
 	s.source = source
 	s.pressAt = ev.Screen
+	s.pressClient = ev.Client
 }
 
 // Handle reports whether the session consumed ev. A consumed event must not
@@ -298,10 +339,44 @@ func (s *DragSession) start(ev *event.MouseEvent) bool {
 	}
 
 	s.store.SetMode(datatransfer.ModeProtected)
+	s.chooseGhost()
 	s.phase = dragActive
 	s.advance(hitNode(ev))
 
 	return true
+}
+
+// chooseGhost picks the preview element and hotspot: the listener's
+// SetDragImage choice, else the source with the pointer held where the user
+// pressed it.
+func (s *DragSession) chooseGhost() {
+	custom, hotspot, ok := s.store.DragImage()
+	if ok {
+		s.ghostElement, s.ghostHotspot = custom, hotspot
+
+		return
+	}
+
+	s.ghostElement = s.source
+	s.ghostHotspot = s.pressedHotspot()
+}
+
+// pressedHotspot returns where inside the source's border box the press
+// landed, clamped to the box.
+func (s *DragSession) pressedHotspot() geom.Point {
+	if s.Bounds == nil {
+		return geom.Point{}
+	}
+
+	bounds, ok := s.Bounds(s.source)
+	if !ok {
+		return geom.Point{}
+	}
+
+	return geom.Point{
+		X: min(max(s.pressClient.X-bounds.Origin.X, 0), bounds.Size.Width),
+		Y: min(max(s.pressClient.Y-bounds.Origin.Y, 0), bounds.Size.Height),
+	}
 }
 
 // advance fires drag, the boundary events and dragover for a pointer move.
@@ -457,6 +532,7 @@ func (s *DragSession) clear() {
 		Document:     s.Document,
 		Hit:          s.Hit,
 		Threshold:    s.Threshold,
+		Bounds:       s.Bounds,
 		swallowClick: s.swallowClick,
 	}
 }

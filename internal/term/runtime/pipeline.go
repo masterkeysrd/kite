@@ -92,6 +92,7 @@ func (p *terminalPainter) Paint(root *render.RenderView, canvas *paint.Canvas) {
 	for _, overlay := range root.Overlays() {
 		e.paintEngine.PaintFragment(ctx, overlay.Fragment(), overlay.Offset(), canvas)
 	}
+	e.paintEngine.PaintDragGhost(ctx, root, canvas)
 	e.paintEngine.ResolveBorders(ctx, canvas)
 	e.paintEngine.PruneAnimations(root)
 	e.paintEngine.ApplySelection(canvas, ctx.Selection)

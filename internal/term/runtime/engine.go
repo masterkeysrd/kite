@@ -90,6 +90,7 @@ type Terminal struct {
 	document      dom.Document
 	selectionDrag engine.SelectionDrag
 	drag          engine.DragSession
+	ghostShown    bool
 	renderView    *render.RenderView
 
 	// paintEngine drives the Paint pipeline.
@@ -424,6 +425,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 	e.drag = engine.DragSession{
 		Document:  e.document,
 		Hit:       e.dragHit,
+		Bounds:    e.dragBounds,
 		Threshold: dragThreshold,
 	}
 
@@ -1214,6 +1216,8 @@ func (e *Terminal) ProcessRawEvent(raw backend.RawEvent) {
 }
 
 func (e *Terminal) dispatchEvent(result internalevent.Result) {
+	defer e.syncDragGhost()
+
 	target := result.Destination
 	switch evt := result.Event.(type) {
 	case *event.PointerEvent:
@@ -1470,6 +1474,27 @@ func (e *Terminal) dragHit(at geom.Point) dom.Node {
 	node, _ := e.HitTest(int(at.X), int(at.Y)).(dom.Node)
 
 	return node
+}
+
+// dragBounds returns the viewport border box of el for the drag preview.
+func (e *Terminal) dragBounds(el dom.Element) (geom.Rect, bool) {
+	return e.layout.BoundingClientRect(el)
+}
+
+// syncDragGhost mirrors the drag preview onto the render view and asks for a
+// frame while it is shown or has just gone, so it follows the pointer
+// without layout work.
+func (e *Terminal) syncDragGhost() {
+	if e.layout == nil {
+		return
+	}
+
+	shown := e.layout.SyncDragGhost(e.renderView, &e.drag)
+	if shown || e.ghostShown {
+		e.RequestFrame()
+	}
+
+	e.ghostShown = shown
 }
 
 // finishDragPress clears the pressed state a drag that ended at mouse up

@@ -9,7 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/blend"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -2496,5 +2498,73 @@ func BenchmarkPaint_MixBlendMode(b *testing.B) {
 	for b.Loop() {
 		fb.resetMetadata()
 		pe.PaintFragment(nil, root, layout.Point{}, fb)
+	}
+}
+
+// ghostView returns a render view whose drag ghost is a 3x1 red box placed at
+// origin, backed by a render object that is not part of the view's tree.
+func ghostView(origin layout.Point) *render.RenderView {
+	doc := internaldom.NewDocument()
+	el := doc.CreateElement("card")
+	ro := render.NewBox(el, el)
+
+	red := color.RGBA{R: 255, A: 255}
+	frag := makeBoxFrag(
+		layout.Size{Width: 3, Height: 1},
+		&style.Computed{Opacity: 1, Background: red},
+	)
+	ro.SetCachedLayout(layout.ConstraintSpace{}, frag)
+
+	view := render.NewRenderView()
+	view.SetDragGhost(ro, origin, 0.65)
+
+	return view
+}
+
+func TestPaintDragGhostPaintsAtOriginOutsideTree(t *testing.T) {
+	view := ghostView(layout.Pt(6, 1))
+	fb := NewFrameBuffer(0, 0, 12, 3)
+	pe := NewPaintEngine()
+
+	pe.PaintDragGhost(nil, view, fb)
+
+	for x := range 12 {
+		for y := range 3 {
+			painted := fb.CellAt(x, y).Bg != nil
+			inGhost := x >= 6 && x < 9 && y == 1
+
+			if painted != inGhost {
+				t.Errorf("cell (%d,%d) painted = %v, want %v", x, y, painted, inGhost)
+			}
+		}
+	}
+
+	if len(view.Overlays()) != 0 {
+		t.Error("painting the ghost added an overlay")
+	}
+}
+
+func TestPaintDragGhostWithoutGhostPaintsNothing(t *testing.T) {
+	fb := NewFrameBuffer(0, 0, 4, 1)
+
+	NewPaintEngine().PaintDragGhost(nil, render.NewRenderView(), fb)
+
+	for x := range 4 {
+		if fb.CellAt(x, 0).Bg != nil {
+			t.Errorf("cell (%d,0) painted without a ghost", x)
+		}
+	}
+}
+
+func BenchmarkPaintDragGhost(b *testing.B) {
+	view := ghostView(layout.Pt(6, 1))
+	fb := NewFrameBuffer(0, 0, 12, 3)
+	pe := NewPaintEngine()
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		fb.resetMetadata()
+		pe.PaintDragGhost(nil, view, fb)
 	}
 }

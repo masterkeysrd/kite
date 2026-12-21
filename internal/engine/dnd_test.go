@@ -769,6 +769,225 @@ func TestEffectFor(t *testing.T) {
 	}
 }
 
+// dndGhostBounds is the border box the ghost tests give the drag source.
+var dndGhostBounds = geom.Rect{
+	Origin: geom.Point{X: 10, Y: 20},
+	Size:   geom.Size{Width: 100, Height: 50},
+}
+
+// ghostFixture returns a fixture whose source reports dndGhostBounds.
+func ghostFixture() *dndFixture {
+	f := newDndFixture()
+	f.acceptDrops()
+	f.session.Bounds = func(el dom.Element) (geom.Rect, bool) {
+		return dndGhostBounds, el == f.source
+	}
+
+	return f
+}
+
+// pressAt arms a drag with the primary button down at at.
+func (f *dndFixture) pressAt(at geom.Point) {
+	down := event.NewMouseEvent(event.EventMouseDown, at, mouse.ButtonLeft, 0)
+	down.Hit.Target = f.source
+	f.session.Press(f.source, down)
+}
+
+// moveAt feeds a mouse move at at over the target.
+func (f *dndFixture) moveAt(at geom.Point) bool {
+	move := event.NewMouseEvent(event.EventMouseMove, at, mouse.ButtonLeft, 0)
+	move.Hit.Target = f.target
+	move.Buttons = primaryButtons
+
+	return f.session.Handle(move)
+}
+
+func TestDragSessionGhostKeepsPressedSpotUnderPointer(t *testing.T) {
+	f := ghostFixture()
+	f.pressAt(geom.Point{X: 15, Y: 25})
+
+	if _, ok := f.session.Ghost(); ok {
+		t.Fatal("pending drag already has a ghost")
+	}
+
+	f.moveAt(geom.Point{X: 50, Y: 60})
+
+	ghost, ok := f.session.Ghost()
+	if !ok {
+		t.Fatal("running drag has no ghost")
+	}
+
+	if ghost.Element != f.source {
+		t.Errorf("ghost element = %v, want the source", ghost.Element)
+	}
+
+	if want := (geom.Point{X: 45, Y: 55}); ghost.Origin != want {
+		t.Errorf("ghost origin = %v, want %v", ghost.Origin, want)
+	}
+
+	if ghost.Opacity != ghostOpacity {
+		t.Errorf("ghost opacity = %v, want %v", ghost.Opacity, ghostOpacity)
+	}
+}
+
+func TestDragSessionGhostFollowsPointer(t *testing.T) {
+	f := ghostFixture()
+	f.pressAt(geom.Point{X: 15, Y: 25})
+	f.moveAt(geom.Point{X: 50, Y: 60})
+	f.moveAt(geom.Point{X: 80, Y: 90})
+
+	ghost, ok := f.session.Ghost()
+	if !ok {
+		t.Fatal("running drag has no ghost")
+	}
+
+	if want := (geom.Point{X: 75, Y: 85}); ghost.Origin != want {
+		t.Errorf("ghost origin = %v, want %v", ghost.Origin, want)
+	}
+}
+
+func TestDragSessionGhostHotspotClampsToSource(t *testing.T) {
+	tests := []struct {
+		name  string
+		press geom.Point
+		want  geom.Point
+	}{
+		{name: "before origin", press: geom.Point{}, want: geom.Point{}},
+		{
+			name:  "past far corner",
+			press: geom.Point{X: 500, Y: 500},
+			want:  geom.Point{X: 100, Y: 50},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := ghostFixture()
+			f.pressAt(tt.press)
+
+			at := geom.Point{X: tt.press.X + 10, Y: tt.press.Y + 10}
+			f.moveAt(at)
+
+			ghost, ok := f.session.Ghost()
+			if !ok {
+				t.Fatal("running drag has no ghost")
+			}
+
+			got := geom.Point{X: at.X - ghost.Origin.X, Y: at.Y - ghost.Origin.Y}
+			if got != tt.want {
+				t.Errorf("hotspot = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDragSessionGhostWithoutBoundsUsesTopLeft(t *testing.T) {
+	f := newDndFixture()
+	f.acceptDrops()
+	f.pressAt(geom.Point{X: 15, Y: 25})
+	f.moveAt(geom.Point{X: 50, Y: 60})
+
+	ghost, ok := f.session.Ghost()
+	if !ok || ghost.Origin != (geom.Point{X: 50, Y: 60}) {
+		t.Errorf("ghost = %+v, %v; want origin at the pointer", ghost, ok)
+	}
+}
+
+func TestDragSessionGhostCustomDragImageOverridesDefault(t *testing.T) {
+	f := ghostFixture()
+	f.hook[event.EventDragStart] = func(ev *event.DragEvent) {
+		ev.DataTransfer().SetDragImage(f.other, 3, 4)
+	}
+
+	f.pressAt(geom.Point{X: 15, Y: 25})
+	f.moveAt(geom.Point{X: 50, Y: 60})
+
+	ghost, ok := f.session.Ghost()
+	if !ok {
+		t.Fatal("running drag has no ghost")
+	}
+
+	if ghost.Element != f.other {
+		t.Errorf("ghost element = %v, want the custom image", ghost.Element)
+	}
+
+	if want := (geom.Point{X: 47, Y: 56}); ghost.Origin != want {
+		t.Errorf("ghost origin = %v, want %v", ghost.Origin, want)
+	}
+}
+
+func TestDragSessionGhostIgnoresDragImageAfterDragStart(t *testing.T) {
+	f := ghostFixture()
+	f.hook[event.EventDragOver] = func(ev *event.DragEvent) {
+		ev.PreventDefault()
+		ev.DataTransfer().SetDragImage(f.other, 3, 4)
+	}
+
+	f.pressAt(geom.Point{X: 15, Y: 25})
+	f.moveAt(geom.Point{X: 50, Y: 60})
+
+	ghost, _ := f.session.Ghost()
+	if ghost.Element != f.source {
+		t.Errorf("ghost element = %v, want the source", ghost.Element)
+	}
+}
+
+func TestDragSessionGhostClearsWhenDragEnds(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(*dndFixture)
+	}{
+		{name: "drop", end: func(f *dndFixture) { f.release(50, f.target) }},
+		{name: "cancel", end: func(f *dndFixture) { f.session.Cancel() }},
+		{
+			name: "escape",
+			end: func(f *dndFixture) {
+				esc := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEscape})
+				f.session.Handle(esc)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := ghostFixture()
+			f.pressAt(geom.Point{X: 15, Y: 25})
+			f.moveAt(geom.Point{X: 50, Y: 60})
+
+			if _, ok := f.session.Ghost(); !ok {
+				t.Fatal("running drag has no ghost")
+			}
+
+			tt.end(f)
+
+			if ghost, ok := f.session.Ghost(); ok {
+				t.Errorf("ghost %+v survived the end of the drag", ghost)
+			}
+		})
+	}
+}
+
+func TestDragSessionGhostAbsentWhenDragStartCanceled(t *testing.T) {
+	f := ghostFixture()
+	f.hook[event.EventDragStart] = func(ev *event.DragEvent) { ev.PreventDefault() }
+
+	f.pressAt(geom.Point{X: 15, Y: 25})
+	f.moveAt(geom.Point{X: 50, Y: 60})
+
+	if _, ok := f.session.Ghost(); ok {
+		t.Error("a canceled dragstart left a ghost")
+	}
+}
+
+func TestDragSessionGhostAbsentForExternalDrag(t *testing.T) {
+	f := ghostFixture()
+	f.session.ExternalEnter(geom.Point{X: 5, Y: 5}, nil)
+
+	if _, ok := f.session.Ghost(); ok {
+		t.Error("an external drag has an in-app ghost")
+	}
+}
+
 // BenchmarkDragSessionMoveOver measures one mouse move of a running drag:
 // the session fires drag on the source and dragover on the accepting target.
 func BenchmarkDragSessionMoveOver(b *testing.B) {

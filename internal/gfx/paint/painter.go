@@ -208,6 +208,7 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 		p.fragment(o.Fragment(), point(o.Offset()), nil)
 		p.flushOutlines(0)
 	}
+	p.dragGhost(tree)
 	p.surf = frame
 	// Highlights normally paint inside text(), under the glyphs they cover so
 	// selected text keeps its own color. Any rect that matched no text
@@ -226,6 +227,33 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 		p.drawHighlight(p.highlightBounds, &p.highlightStyle)
 	}
 	p.pruneAnimations(tree)
+}
+
+// dragGhost paints the floating drag preview above the overlays. The preview
+// is the fragment of an element that already exists in the tree, drawn at the
+// ghost origin inside one opacity layer, so moving it costs no layout.
+func (p *Painter) dragGhost(tree *render.RenderView) {
+	ro, origin, opacity, ok := tree.DragGhost()
+	if !ok {
+		return
+	}
+
+	frag := ro.Fragment()
+	if frag == nil {
+		return
+	}
+
+	selection := p.selection
+	p.selection = nil
+
+	layer := p.beginLayer(backend.LayerOptions{
+		Transparency: 1 - min(max(opacity, 0), 1),
+	})
+	p.fragment(frag, point(origin), ro.Parent())
+	p.closeLayer(layer)
+	p.flushOutlines(0)
+
+	p.selection = selection
 }
 
 // canvasRoot returns the root element, the first box under the view, and its

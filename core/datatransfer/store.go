@@ -5,6 +5,8 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite/core/blob"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // StoreMode is the WHATWG drag data store mode.
@@ -54,6 +56,9 @@ type state struct {
 
 	clearWasCalled bool
 	typesToClear   []string
+
+	dragImage   dom.Element
+	dragHotspot geom.Point
 
 	list *ItemList
 }
@@ -106,6 +111,18 @@ func (s *Store) ClearState() (clearWasCalled bool, typesToClear []string) {
 	defer s.state.mu.Unlock()
 
 	return s.state.clearWasCalled, slices.Clone(s.state.typesToClear)
+}
+
+// DragImage returns the element and hotspot a listener chose with
+// [DataTransfer.SetDragImage], regardless of the mode, so the user agent can
+// read it after locking the store. The boolean is false when none is set.
+func (s *Store) DragImage() (dom.Element, geom.Point, bool) {
+	s.state.mu.Lock()
+	defer s.state.mu.Unlock()
+
+	image := s.state.dragImage
+
+	return image, s.state.dragHotspot, image != nil
 }
 
 // PopulateString adds a string item for user-agent setup. It ignores the

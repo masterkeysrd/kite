@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/blob"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // DropEffect is the DataTransfer.dropEffect value. The zero value behaves as
@@ -248,6 +250,30 @@ func (dt *DataTransfer) Files() []*blob.File {
 	}
 
 	return files
+}
+
+// SetDragImage chooses the element painted as the drag preview and the point
+// of it, in logical units from its top-left corner, that stays under the
+// pointer. A nil image restores the default preview. It does nothing outside
+// [ModeReadWrite].
+func (dt *DataTransfer) SetDragImage(image dom.Element, x, y float32) {
+	s := dt.state
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.mode != ModeReadWrite {
+		return
+	}
+
+	if image == nil {
+		s.dragImage = nil
+		s.dragHotspot = geom.Point{}
+
+		return
+	}
+
+	s.dragImage = image
+	s.dragHotspot = geom.Point{X: x, Y: y}
 }
 
 // normalizeFormat maps the legacy "text" and "url" formats to their types.

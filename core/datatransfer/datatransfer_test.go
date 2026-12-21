@@ -6,6 +6,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/blob"
 	"github.com/masterkeysrd/kite/core/datatransfer"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 const uriList = "# c\n\nhttp://a\nhttp://b"
@@ -325,6 +327,75 @@ func TestSequenceGuardIgnoredInReadWrite(t *testing.T) {
 
 	if dt.GetData("text") != "hello" || store.Mode() != datatransfer.ModeReadWrite {
 		t.Error("guard must only apply to read-only mode")
+	}
+}
+
+// stubImage is a drag image candidate; only its identity matters.
+type stubImage struct {
+	dom.Element
+}
+
+func TestSetDragImageHonorsStoreMode(t *testing.T) {
+	image := &stubImage{}
+	hotspot := geom.Point{X: 3, Y: 4}
+
+	tests := []struct {
+		name string
+		mode datatransfer.StoreMode
+		want bool
+	}{
+		{name: "read-write", mode: datatransfer.ModeReadWrite, want: true},
+		{name: "read-only", mode: datatransfer.ModeReadOnly},
+		{name: "protected", mode: datatransfer.ModeProtected},
+		{name: "disabled", mode: datatransfer.ModeDisabled},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dt, store := datatransfer.NewStore(tt.mode)
+			dt.SetDragImage(image, hotspot.X, hotspot.Y)
+
+			got, gotHotspot, ok := store.DragImage()
+			if ok != tt.want {
+				t.Fatalf("DragImage ok = %v, want %v", ok, tt.want)
+			}
+
+			if tt.want && (got != dom.Element(image) || gotHotspot != hotspot) {
+				t.Errorf("DragImage = %v, %v", got, gotHotspot)
+			}
+		})
+	}
+}
+
+func TestSetDragImageNilClears(t *testing.T) {
+	dt, store := datatransfer.NewStore(datatransfer.ModeReadWrite)
+	dt.SetDragImage(&stubImage{}, 1, 2)
+	dt.SetDragImage(nil, 9, 9)
+
+	image, hotspot, ok := store.DragImage()
+	if ok || image != nil || hotspot != (geom.Point{}) {
+		t.Errorf("DragImage = %v, %v, %v after nil", image, hotspot, ok)
+	}
+}
+
+func TestDragImageReadableAfterLock(t *testing.T) {
+	dt, store := datatransfer.NewStore(datatransfer.ModeReadWrite)
+	image := &stubImage{}
+	dt.SetDragImage(image, 5, 6)
+	store.SetMode(datatransfer.ModeProtected)
+	dt.SetDragImage(nil, 0, 0)
+
+	got, hotspot, ok := store.DragImage()
+	if !ok || got != dom.Element(image) || hotspot != (geom.Point{X: 5, Y: 6}) {
+		t.Errorf("DragImage = %v, %v, %v in protected mode", got, hotspot, ok)
+	}
+}
+
+func TestNewStoreHasNoDragImage(t *testing.T) {
+	_, store := datatransfer.NewStore(datatransfer.ModeReadWrite)
+
+	if _, _, ok := store.DragImage(); ok {
+		t.Error("fresh store reports a drag image")
 	}
 }
 

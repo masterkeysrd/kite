@@ -30,5 +30,10 @@
 // that hold a [DataTransfer] can never reach it, so they cannot raise their
 // own privileges.
 //
-// The package imports only the standard library, core/dom and core/blob.
+// [DataTransfer.SetDragImage] picks the element painted as the drag preview
+// during an in-app drag. It works only in [ModeReadWrite]; the engine reads
+// the choice back with [Store.DragImage] after locking the store.
+//
+// The package imports only the standard library, core/dom, core/geom and
+// core/blob.
 package datatransfer

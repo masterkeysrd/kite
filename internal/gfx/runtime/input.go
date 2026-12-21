@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"github.com/masterkeysrd/kite/internal/render"
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -135,6 +136,7 @@ func (e *Window) HandleInput(raw input.RawInput) {
 		return
 	}
 	e.noteActivation(raw)
+	defer e.syncDragGhost()
 	switch raw := raw.(type) {
 	case *input.RawResize:
 		scale := raw.Scale
@@ -444,6 +446,30 @@ func (e *Window) dragHit(at geom.Point) dom.Node {
 	node, _ := e.HitTest(at).(dom.Node)
 
 	return node
+}
+
+// RenderView returns the render tree root of the window.
+func (e *Window) RenderView() *render.RenderView { return e.tree }
+
+// dragBounds returns the viewport border box of el for the drag preview.
+func (e *Window) dragBounds(el dom.Element) (geom.Rect, bool) {
+	return e.layout.BoundingClientRect(el)
+}
+
+// syncDragGhost mirrors the drag preview onto the render view and asks for a
+// frame while it is shown or has just gone, so it follows the pointer
+// without layout work.
+func (e *Window) syncDragGhost() {
+	if e.layout == nil {
+		return
+	}
+
+	shown := e.layout.SyncDragGhost(e.tree, &e.drag)
+	if shown || e.ghostShown {
+		e.RequestFrame()
+	}
+
+	e.ghostShown = shown
 }
 
 // HitTest returns the synthesizer's target on the document loop.

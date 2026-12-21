@@ -107,6 +107,7 @@ func (e *Terminal) processInput(raw backend.RawEvent) []input.Result {
 		internaldom.SetDocumentFocus(e.document, r.Focused)
 		if !r.Focused {
 			e.drag.Cancel()
+			e.syncDragGhost()
 		}
 		e.clipboard.host.SyncFocus(r.Focused)
 		return e.synthesizer.Process((*input.RawFocus)(r))

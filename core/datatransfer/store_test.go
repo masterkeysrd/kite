@@ -91,6 +91,7 @@ func TestImportsStayPortNeutral(t *testing.T) {
 	allowed := []string{
 		"github.com/masterkeysrd/kite/core/blob",
 		"github.com/masterkeysrd/kite/core/dom",
+		"github.com/masterkeysrd/kite/core/geom",
 	}
 
 	imports := append(pkg.Imports, pkg.TestImports...)

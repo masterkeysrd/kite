@@ -233,3 +233,70 @@ func TestRenderView_SetViewportSize_DirtyFlags(t *testing.T) {
 		t.Error("expected DirtyPaint after SetViewportSize")
 	}
 }
+
+func TestRenderView_DragGhostIsPaintOnly(t *testing.T) {
+	view := NewRenderView()
+	ghost := NewText(nil, &mockTarget{})
+	view.ClearDirtyRecursive(DirtyLayout | DirtyPaint)
+
+	if _, _, _, ok := view.DragGhost(); ok {
+		t.Fatal("fresh view has a drag ghost")
+	}
+
+	origin := layout.Pt(64, 128)
+	view.SetDragGhost(ghost, origin, 0.65)
+
+	got, gotOrigin, opacity, ok := view.DragGhost()
+	if !ok || got != Object(ghost) || gotOrigin != origin || opacity != 0.65 {
+		t.Fatalf("DragGhost = %v, %v, %v, %v", got, gotOrigin, opacity, ok)
+	}
+
+	if view.Flags()&DirtyPaint == 0 {
+		t.Error("setting the ghost must mark DirtyPaint")
+	}
+
+	if view.Flags()&DirtyLayout != 0 {
+		t.Error("setting the ghost must not mark DirtyLayout")
+	}
+
+	if len(view.Overlays()) != 0 {
+		t.Error("the ghost must not join the overlay list")
+	}
+}
+
+func TestRenderView_DragGhostUnchangedStaysClean(t *testing.T) {
+	view := NewRenderView()
+	ghost := NewText(nil, &mockTarget{})
+	view.SetDragGhost(ghost, layout.Pt(1, 2), 0.65)
+	view.ClearDirtyRecursive(DirtyLayout | DirtyPaint)
+
+	view.SetDragGhost(ghost, layout.Pt(1, 2), 0.65)
+
+	if view.Flags()&DirtyPaint != 0 {
+		t.Error("an identical ghost must not repaint")
+	}
+
+	view.SetDragGhost(ghost, layout.Pt(3, 2), 0.65)
+
+	if view.Flags()&DirtyPaint == 0 {
+		t.Error("a moved ghost must repaint")
+	}
+
+	view.ClearDirtyRecursive(DirtyPaint)
+	view.ClearDragGhost()
+
+	if _, _, _, ok := view.DragGhost(); ok {
+		t.Error("ghost survived ClearDragGhost")
+	}
+
+	if view.Flags()&DirtyPaint == 0 {
+		t.Error("clearing the ghost must repaint")
+	}
+
+	view.ClearDirtyRecursive(DirtyPaint)
+	view.ClearDragGhost()
+
+	if view.Flags()&DirtyPaint != 0 {
+		t.Error("clearing an absent ghost must stay clean")
+	}
+}
